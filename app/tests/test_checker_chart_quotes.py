@@ -88,3 +88,16 @@ def test_a_drawn_bridge_is_told_by_its_steps(tmp_path, steps):
     assert not r.get("errors")
     (_where, _about, rows), = T.slide_tables(tmp_path / "b.pptx")
     assert rows[1:] == [["Staff", *map(str, steps)]]
+
+
+def test_the_reader_sees_what_the_files_say_of_a_figure(tmp_path):
+    """"Services employ 190 people" beside a bar of 190 was read as a misquote of the bar: the line of the file settles it."""
+    from engines.forge.render import render
+    c = {"kind": "bar", "measure": "Revenue by segment, $m", "unit": "$m", "categories": ["Cloud", "Devices", "Services"], "series": [{"name": "Revenue", "values": [420, 310, 190], "prov": ["F1"]}]}
+    facts = [{"id": "F1", "text": "Revenue $m; Cloud: 420; Devices: 310; Services: 190"}, {"id": "F2", "text": "Headcount at year end. Cloud 610 people, Services 190 people, Devices 270 people"},
+             {"id": "F3", "text": "The lease runs to 2031 and costs 190 a month"}]
+    out = tmp_path / "f.pptx"
+    assert not render([page(c, s) for s in ("Services employ 190 people", "Devices contribute $420m", "Cloud leads")], str(out)).get("errors")
+    shown = [[r[1] for r in rows if r[0] == "the files say"] for _w, _a, rows in T.slide_tables(out, facts)]
+    assert shown[0] == [facts[1]["text"]]                                                    # the line that shares the most words
+    assert shown[1] == [facts[0]["text"]] and shown[2] == []

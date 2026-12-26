@@ -383,6 +383,21 @@ def tables(charts: list, texts: list, about: str = "", agreement: dict | None = 
     return out
 
 
+def files_say(texts: list, facts: list | None) -> list[list]:
+    """["the files say", a line of the files, the words of the page] for each sentence with a figure that such a line gives and that
+    shares a word with it: "Services employ 190 people" beside a bar of 190 is right when the files count 190 people there."""
+    rows, words = [], lambda t: {w for w in re.findall(r"[^\W\d_]{3,}", str(t).lower())}
+    lines = [(str(f.get("text")), words(f.get("text")), {v for q in Q.read(str(f.get("text"))) if not q.year() for v in q.values})
+             for f in facts or [] if isinstance(f, dict) and f.get("text") and not f.get("agent_asserted")]
+    for said in dict.fromkeys(x.strip() for t in texts for x in _sentences(str(t or ""))):
+        figs, own = [f for f in Q.read(said) if not f.year()], words(said)
+        found = [(sum(bool(set(f.values) & vals) for f in figs), len(own & ws), t) for t, ws, vals in lines if own & ws]
+        best = max((x for x in found if x[0]), key=lambda x: x[1] + x[0], default=None)
+        if best:
+            rows.append(["the files say", best[2] if len(best[2]) <= 240 else best[2][:240] + " ...", said])
+    return rows
+
+
 def slide_tables(path, facts: list | None = None) -> list[tuple[str, str, list]]:
     """[(where, what the chart is called, rows)] of a finished deck, for the reader of the finished files: tables() of every slide."""
     from . import measure_pptx as M
@@ -393,6 +408,9 @@ def slide_tables(path, facts: list | None = None) -> list[tuple[str, str, list]]
     for s in M.measure(str(path))["slides"]:
         words = [(sh["text"], str(sh.get("name") or "")) for sh in s["shapes"] if sh.get("text") and sh["role"] in ("title", "title_inferred", "subtitle", "body")]
         about = " ".join(t for t, name in words if "subtitle" in name.lower())
-        out += [(f"slide {s['n']}", about, rows) for rows in
-                tables(sources.named(s["n"], s["charts"]), [t for t, name in words if not name.startswith("ov_")], about, known, sources.ids.get(str(s["n"])))]
+        said = [t for t, name in words if not name.startswith("ov_") or "Label" not in name and len(re.findall(r"[^\W\d_]{2,}", t)) > 2]      # no label of the chart
+        found = tables(sources.named(s["n"], s["charts"]), said, about, known, sources.ids.get(str(s["n"])))
+        if found:
+            found[-1] += files_say(said, facts)
+        out += [(f"slide {s['n']}", about, rows) for rows in found]
     return out
