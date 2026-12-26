@@ -17,7 +17,9 @@ from pathlib import Path
 from meshpool_harness.core.swallowed import swallowed
 from meshpool_harness.ui import job_api as J
 
-MOST_FIND, MOST_PAGES = 80, 60
+_rows = J._rows
+
+MOST_FIND, MOST_PAGES, MOST_ROWS = 80, 60, 60
 _END = re.compile(r"[.!?\u061f]['\")\u201d]?\s|\n\s*\n")
 _SEEN: dict = {}                       # (file key, book stamp) -> pages
 
@@ -37,7 +39,7 @@ def view(s) -> dict | None:
 
 def _by(book: dict) -> dict:
     out: dict = {}
-    for f in J._rows(book, "figures"):
+    for f in _rows(book, "figures"):
         out.setdefault(str(f.get("id")), f)
     return out
 
@@ -74,11 +76,11 @@ def _flat(t) -> str:
 
 def find(book: dict, said: list) -> list:
     """For each written figure its id, or None when it is in no workbook or could be one of several."""
-    eng, uses = _engine(), J._rows(book, "used")
+    eng, uses = _engine(), _rows(book, "used")
     texts: dict = {}
     for u in uses:
         texts.setdefault(_flat(u.get("text")), set()).add(u.get("id"))
-    for f in J._rows(book, "figures"):
+    for f in _rows(book, "figures"):
         texts.setdefault(_flat(written(f)), set()).add(f.get("id"))
     out, until = [], time.monotonic() + 3
     for x in said[:MOST_FIND]:
@@ -100,11 +102,33 @@ def card(book: dict, fid: str) -> dict:
     f = _by(book).get(str(fid))
     if not f:
         raise ValueError("This figure is no longer in the workbook.")
-    uses = [u for u in J._rows(book, "used") if u.get("id") == f.get("id")]
+    uses = [u for u in _rows(book, "used") if u.get("id") == f.get("id")]
     made = [m if isinstance(m, dict) else {"name": str(m)} for m in f.get("made_from") or []][:4]
     return {"id": f["id"], "text": _shown(f, uses), **{k: str(f.get(k) or "") for k in ("name", "case", "date", "file", "sheet", "cell", "source")},
             "from": str(f.get("from") or ""), "made_from": [{"name": str(m.get("name") or ""), "value": str(m.get("text") or m.get("value") or "")} for m in made],
             "used": list(dict.fromkeys(Path(str(u.get("file") or "")).name for u in uses if u.get("file")))[:4]}
+
+
+# ---- what a turn changed ---------------------------------------------------------------------------------------------------------
+def _change(book: dict | None) -> dict:
+    c = (book or {}).get("change")
+    c = c if isinstance(c, dict) else {}
+    keep = {"inputs": ("id", "name", "old", "new"), "moved": ("id", "name", "case", "old", "new", "files"), "words": ("id", "file", "place", "old", "new")}
+    return {k: [{x: r[x] for x in names if r.get(x) not in (None, "")} for r in _rows(c, k)][:MOST_ROWS] for k, names in keep.items()}
+
+
+def ended(s) -> None:
+    """At the end of a turn that changed the figures: one "changed" event with what the person changed, what moved with it and the words that changed."""
+    try:
+        turn, stamp = s.__dict__.get("_turn_t0"), J._stamp(s.id)[1]
+        if not turn or not stamp or stamp[0] < turn * 1e9:
+            return
+        now = _change(J._load(s.id, "book.json"))
+        last = next((e for e in reversed(s.events) if e.get("type") == "changed"), {})
+        if any(now.values()) and any(now[k] != last.get(k) for k in now):
+            s.emit({"type": "changed", **now})
+    except Exception as e:  # noqa: BLE001 - a record that cannot be read never keeps a turn from ending
+        swallowed(e, "ui.figure_api.ended")
 
 
 # ---- where the figures of a file stand on its pages ------------------------------------------------------------------------------
@@ -137,7 +161,7 @@ def _rects(tp, a: int, b: int) -> list[tuple]:
 def pages(book: dict, root: str, rel: str) -> dict:
     from meshpool_harness import pdfium_lock as PL
     name = str(rel).replace("\\", "/")
-    uses = [u for u in J._rows(book, "used") if u.get("text") and (str(u.get("file")) == name or name.endswith("/" + str(u.get("file")))
+    uses = [u for u in _rows(book, "used") if u.get("text") and (str(u.get("file")) == name or name.endswith("/" + str(u.get("file")))
                                                                  or str(u.get("file")).endswith("/" + name))]
     got = _pdf(root, rel) if uses else None
     if not got:
@@ -199,7 +223,7 @@ def answer(s, b: dict) -> dict:
                     _SEEN.clear()
                 got = pages(book, root, rel)
                 if not key[2]:
-                    return {"pages": {}, "wait": bool(J._rows(book, "used"))}
+                    return {"pages": {}, "wait": bool(_rows(book, "used"))}
                 _SEEN[key] = got
             return {"pages": _SEEN[key]}
         except Exception as e:  # noqa: BLE001 - a page without marks is still a page

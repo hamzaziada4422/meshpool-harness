@@ -1449,3 +1449,19 @@ pre.live{max-height:180px;overflow:auto;opacity:.85}
 .fg-pop dl{display:grid;grid-template-columns:max-content 1fr;gap:4px 12px;margin:12px 0}
 .fg-pop dt{color:var(--ink-3)}.fg-pop dd{margin:0;min-width:0;overflow-wrap:anywhere;text-align:start}.fg-pop dd.warn{color:var(--warn)}
 .fg-a{display:flex;gap:8px;flex-wrap:wrap}
+/* what a turn changed, before and now (figure.js) */
+.wasnow{border:1px solid var(--line);border-radius:var(--r-l);background:var(--surface);margin:12px 0;padding:8px 16px 12px;font-size:var(--fs-s);max-width:100%;overflow-x:auto}
+.wasnow table{width:100%;border-collapse:collapse}
+.wasnow .wt{display:block;font-weight:600;padding:4px 0}
+.wasnow :is(th,td){padding:6px 0;text-align:start;vertical-align:baseline;font-weight:400}
+.wasnow :is(td,thead th){text-align:end;padding-inline-start:16px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.wasnow thead th,.wasnow .h th{color:var(--ink-3);font-size:var(--fs-xs);font-weight:500}
+.wasnow .h th{text-align:start;padding:12px 0 6px;white-space:normal}.wasnow thead+tbody .h th{padding-top:0}
+.wasnow tbody tr:not(.h){border-top:1px solid var(--line-2)}
+.wasnow small{color:var(--ink-3);font-size:var(--fs-xs)}.wasnow tbody th>bdi{margin-inline-end:4px}
+.wasnow .o{color:var(--ink-3)}.wasnow .w{font-weight:600}
+.wasnow .a{width:1%}.wasnow .a:empty{padding:0}.wasnow .a .btn{margin-block:-4px}
+.wasnow:not(.all) .more{display:none}
+.wasnow footer{display:flex;align-items:center;gap:12px;padding:8px 0;border-top:1px solid var(--line-2)}
+.wasnow .wt2{table-layout:fixed}.wt2 :is(td,thead th){text-align:start;white-space:normal;padding-inline:0 16px;overflow-wrap:anywhere}
+.wt2 tbody th{padding-bottom:0}.wasnow .wt2 tbody tr+tr{border-top:0}

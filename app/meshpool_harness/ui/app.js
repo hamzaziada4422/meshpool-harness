@@ -2849,6 +2849,7 @@ function applyEvRaw(ev) {
       break; }
     case "steps_failed": { stepsFailed(cur, ev); break; }
     case "turn_end": evTurnEnd(ev, cur, add); setTimeout(pvFreshThumbs, 2500); break;
+    case "changed": figChanged(cur, ev, add); break;           // what the turn changed in the figures, before and now (figure.js)
     case "job": jobPlace(cur, ev); break;                      // the sheet of this turn's job was read: its card stands here
   }
 }

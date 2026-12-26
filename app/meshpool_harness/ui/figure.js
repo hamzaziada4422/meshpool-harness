@@ -122,3 +122,26 @@ function figSpots(box, i) {
     b.style.cssText = `left:${f.x * 100}%;top:${f.y * 100}%;width:${f.w * 100}%;height:${f.h * 100}%`; box.appendChild(b);
   }
 }
+
+// ---- what a turn changed: one table for everything, with what it was before and what it is now
+const FG_ROWS = 6;
+function figChanged(cur, ev, add) {
+  $$(".wasnow [data-back], .wasnow [data-all]", colEl()).forEach(b => b.remove());      // only the last change can be put back
+  const el = add("", "wasnow"), base = f => String(f).split("/").pop(), bdi = v => `<bdi>${esc(v ?? "")}</bdi>`;
+  const row = (r, small, act = "", cls = "") => `<tr class="${cls}"><th scope="row">${bdi(r.name)}${small.map(x => ` <small>${x}</small>`).join("")}</th><td class="o">${bdi(r.old)}</td><td class="w">${r.id ? `<span data-f="${esc(r.id)}">${esc(r.new ?? "")}</span>` : bdi(r.new)}</td><td class="a">${act}</td></tr>`;
+  const part = (title, rows) => rows.length ? `<tbody><tr class="h"><th scope="colgroup" colspan="4">${esc(title)}</th></tr>${rows.join("")}</tbody>` : "";
+  const moved = ev.moved || [], inputs = ev.inputs || [], over = moved.length > FG_ROWS ? moved.length - FG_ROWS : 0;
+  const used = r => (r.files || []).map(f => ltr(base(f))).join(T("common.comma")), same = moved.length && used(moved[0]) && moved.every(r => used(r) === used(moved[0]));      // the files are named once when every line has the same
+  const where = r => [r.case && bdi(r.case), !same && used(r) && esc(T("wn.used", {files: used(r)}))].filter(Boolean);
+  const words = ev.words || [], heads = `<th scope="col">${T("wn.before")}</th><th scope="col">${T("wn.now")}</th>`;
+  const back = r => r.id ? `<button type="button" class="btn sm" data-back="${esc(r.id)}" aria-label="${esc(T("wn.back_named", {name: r.name, value: ltr(r.old)}))}">${T("wn.back")}</button>` : "";
+  el.innerHTML = `<b class="wt">${T("wn.title")}</b>${inputs.length || moved.length ? `<table><thead><tr><td></td>${heads}<td></td></tr></thead>
+    ${part(T("wn.inputs"), inputs.map(r => row(r, [], back(r))))}${part(same ? T("wn.moved_in", {files: used(moved[0])}) : T("wn.moved"), moved.map((r, i) => row(r, where(r), "", i >= FG_ROWS ? "more" : "")))}</table>` : ""}`
+    + (over || inputs.length > 1 ? `<footer>${inputs.length > 1 ? `<button type="button" class="btn sm" data-all>${T("wn.back_all")}</button>` : ""}${over ? `<button type="button" class="linkbtn" data-more>${esc(SAY([["wn.more", {n: over}]]))}</button>` : ""}</footer>` : "")
+    + (words.length ? `<table class="wt2"><thead><tr class="h"><th scope="colgroup" colspan="2">${T("wn.words")}</th></tr><tr>${heads}</tr></thead>${words.map(r => `<tbody><tr><th scope="rowgroup" colspan="2"><small>${[base(r.file || ""), r.place].filter(Boolean).map(bdi).join(T("common.comma"))}</small></th></tr><tr><td class="o" dir="auto">${esc(r.old ?? "")}</td><td dir="auto">${esc(r.new ?? "")}</td></tr></tbody>`).join("")}</table>` : "");
+  $$("[data-f]", el).forEach(x => figMark(x, x.dataset.f, x.textContent));
+  const was = r => T("wn.to", {name: r.name, cell: ltr(r.id), value: ltr(r.old)}), all = $("[data-all]", el), more = $("[data-more]", el);
+  $$("[data-back]", el).forEach(b => b.onclick = () => jobAsk(T("wn.ask", {what: was(inputs.find(r => r.id === b.dataset.back))})));
+  if (all) all.onclick = () => jobAsk(T("wn.ask_all", {what: inputs.filter(r => r.id).map(was).join(T("common.comma"))}));
+  if (more) more.onclick = () => { el.classList.add("all"); more.hidden = true; };
+}
