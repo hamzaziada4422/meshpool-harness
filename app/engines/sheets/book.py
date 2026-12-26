@@ -994,7 +994,10 @@ def fill(text: str, book) -> tuple[str, list[dict], list[dict]]:
     out, used, unknown, units = [], [], [], {}
     lines = text.split("\n")
     head: list[str] = []
-    for n, line in enumerate(lines):
+    chart = False                                          # in a ```chart block: a value there is a bare number
+    for line in lines:
+        if line.lstrip().startswith("```"):
+            chart = not chart and line.strip().lower().startswith("```chart")
         cells = _cells(line) if line.lstrip().startswith("|") else None
         if cells is None:
             head = []
@@ -1016,6 +1019,8 @@ def fill(text: str, book) -> tuple[str, list[dict], list[dict]]:
                 known = next((u for t in given if (u := U.label_unit(REF.sub("", t))[1] or U.parse_unit(REF.sub("", t)))), "") if alone else None
             say = show(fig, known)
             before = done + line[at:m.start()]
+            if chart and (before.rstrip()[-1:] or ",") in ":,[":
+                say = _write(float(fig["value"]) * (100 if fig.get("unit") == "%" else 1), len(str(fig.get("format") or "0").partition(".")[2]), False)
             after = line[m.end():]
             if known is None or known == "":
                 b = _currency_before(before)
@@ -1027,7 +1032,7 @@ def fill(text: str, book) -> tuple[str, list[dict], list[dict]]:
             start = sum(len(x) + 1 for x in out) + len(before)
             done = before + say
             at = len(line) - len(after)
-            used.append({"id": fig["id"], "file": fig["file"], "text": say, "at": start})
+            used.append({"id": fig["id"], "file": fig["file"], "text": say, "at": start, **({"drawn": True} if chart else {})})
         out.append(done + line[at:])
     text = "\n".join(out)
     for u in used:
@@ -1044,7 +1049,103 @@ def unknown_note(unknown: list[dict]) -> str:
     """What the writer gets back for a reference nobody knows."""
     rows = [f"- {{{{{u['said']}}}}}: " + ("which one? " if len(u["near"]) > 1 and any(u["said"].lower() in n.lower() for n in u["near"]) else "not in the figure book. Near it: " if u["near"] else "not in the figure book, and nothing like it")
             + "; ".join(u["near"]) for u in unknown[:12]]
-    return "These references name no single figure of the workbook:\n" + "\n".join(rows) + "\nWrite {{Sheet!Cell}} or {{Name | case | year}} as given here."
+    return "These references name no single figure of the workbook:\n" + "\n".join(rows) + "\nWrite {{Sheet!Cell}} or {{Name | case | year}} as given here; a field that somebody fills in later is {{like_this}}."
+
+
+def _ours(said: str, near) -> bool:
+    """Is {{this}} a reference to a figure, or a field of somebody's template ({{name}}, {{ name | upper }})?"""
+    last = said.rpartition("|")[2].strip()
+    return bool(near) or _address(said) is not None or "|" in said and not (last.isascii() and last.islower() and last.isalpha())
+
+
+def open_refs(text: str, book) -> list[dict]:
+    """The references in a text that name no single figure: [{"said", "near"}]."""
+    figs, out = _figs(book), []
+    for m in REF.finditer(str(text or "")):
+        fig, near = resolve(m.group(1), figs) if figs else (None, [])
+        if fig is None and _ours(m.group(1), near):
+            out.append({"said": m.group(1), "near": near})
+    return out
+
+
+def left_open(text: str, book) -> tuple[str, list[dict]]:
+    """The text without the sentences that hold a reference nobody can fill, and those references. In a table the cell is a dash."""
+    from engines.sheets import said as S
+    out, gone, code = [], [], False
+    for line in str(text or "").split("\n"):
+        code ^= line.lstrip().startswith("```")
+        bad = [] if code or "{{" not in line else open_refs(line, book)
+        if not bad:
+            out.append(line)
+            continue
+        gone += bad
+        said = {b["said"] for b in bad}
+        if line.lstrip().startswith("|"):
+            out.append(REF.sub(lambda m: "\u2013" if m.group(1) in said else m.group(0), line))
+            continue
+        n = next((i for i, c in enumerate(line) if c.isalnum() or c in "{*_\"'\u201c(`[$"), 0)          # "- ", "## ", "> " stay
+        keep = [line[n:][a:b] for a, b in S._sentences(line[n:]) if not any(m.group(1) in said for m in REF.finditer(line[n:][a:b]))]
+        if keep:
+            out.append(line[:n] + " ".join(keep))
+    return "\n".join(out), gone
+
+
+def settle(path, book, write: bool = True) -> tuple[list[dict], list[dict], list[str]]:
+    """The references that a script wrote into a file: each becomes its figure, and the sentence of one that names none goes. ->
+    (what was put in, what could not be, the fields of a template that stay)."""
+    from engines.sheets import said as S
+    p, figs = Path(path), _figs(book)
+    if p.suffix.lower() in (".md", ".txt", ".html", ".htm"):
+        old = p.read_text(encoding="utf-8")
+        if "{{" not in old:
+            return [], [], []
+        text, used, _ = fill(old, figs)
+        text, gone = left_open(text, figs)
+        if write and text != old:
+            from meshpool_harness import fsio
+            fsio.atomic_write_text(p, text)
+        return used, gone, [m.group(1) for m in REF.finditer(text)]
+    doc = S.open_file(p)
+    pls = S.places(p, doc)
+    used, gone, done = [], [], False
+    for x in pls:
+        if x.value is not None or "{{" not in x.text:
+            continue
+        bad = open_refs(x.text, figs)
+        said = {b["said"] for b in bad}
+        gone += bad
+        alone = x.table is not None and not REF.sub("", x.text).strip()
+        jobs = [(m.start(), m.end(), fig) for m in REF.finditer(x.text) if m.group(1) not in said and (fig := resolve(m.group(1), figs)[0] if figs else None)]
+        drop = [(m.start(), m.end()) for m in REF.finditer(x.text) if m.group(1) in said] if x.table is not None else \
+            [(a, b + len(x.text[b:]) - len(x.text[b:].lstrip())) for a, b in S._sentences(x.text) if any(m.group(1) in said for m in REF.finditer(x.text[a:b]))]
+        for a, b, fig in sorted([(a, b, None) for a, b in drop] + [j for j in jobs if not any(a <= j[0] < b for a, b in drop)], key=lambda j: -j[0]):
+            _splice(x.nodes, a, b, show(fig, x.unit if alone else None) if fig else "\u2013" if x.table is not None else "")
+            done = True
+        x.text = S._joined(x.nodes)
+        used += [{"id": f["id"], "file": f["file"], "text": show(f, x.unit if alone else None), "before": x.text[max(0, a - 80):a], "after": ""} for a, _, f in sorted(jobs, key=lambda j: j[0])]
+    if done and write:
+        from meshpool_harness import fsio
+        fsio.save_office(doc, p)
+    return used, gone, [m.group(1) for m in REF.finditer(_all_text(p, pls))]
+
+
+def left_out(rows: list[tuple[str, list[dict], list[str]]], lang: str = "en") -> str:
+    """For the person: which sentences went, and which fields a file still has. rows: [(name of the file, "" for the reply, open references, fields)]."""
+    say = _LEFT.get(lang[:2], _LEFT["en"])
+    out = []
+    for f, gone, fields in rows:
+        for u in list({u["said"]: u for u in gone}.values())[:3]:
+            near = [n.partition(" (")[0].replace(" | ", ", ") for n in u["near"]] if len(u["near"]) > 1 and any(u["said"].lower() in n.lower() for n in u["near"]) else []
+            out.append(say[0].format(f=say[4].format(f=f) if f else say[3], n=u["said"].replace(" | ", ", "), w=say[2].format(n="; ".join(near[:4])) if near else say[1]))
+        if fields:
+            out.append(say[5].format(f=f, n=", ".join(dict.fromkeys(fields))))
+    return " ".join(out)
+
+
+_LEFT = {"en": ("A sentence was left out of {f}: \u201c{n}\u201d {w}.", "names no figure of the workbook", "can be more than one figure ({n})", "this answer", "{f}", "{f} has fields to fill in: {n}."),
+         "fr": ("Une phrase a \u00e9t\u00e9 retir\u00e9e de {f} : \u00ab {n} \u00bb {w}.", "ne d\u00e9signe aucun chiffre du classeur", "peut d\u00e9signer plusieurs chiffres ({n})", "cette r\u00e9ponse", "{f}", "{f} contient des champs \u00e0 remplir : {n}."),
+         "ar": ("\u062d\u064f\u0630\u0641\u062a \u062c\u0645\u0644\u0629 \u0645\u0646 {f}: \u00ab{n}\u00bb {w}.", "\u0644\u0627 \u064a\u0634\u064a\u0631 \u0625\u0644\u0649 \u0631\u0642\u0645 \u0641\u064a \u0627\u0644\u0645\u0635\u0646\u0641", "\u0642\u062f \u064a\u0639\u0646\u064a \u0623\u0643\u062b\u0631 \u0645\u0646 \u0631\u0642\u0645 ({n})",
+                "\u0647\u0630\u0627 \u0627\u0644\u0631\u062f", "{f}", "\u0641\u064a {f} \u062d\u0642\u0648\u0644 \u062a\u064f\u0645\u0644\u0623: {n}.")}
 
 
 # ---- a written figure --------------------------------------------------------------------------------------------------------------
@@ -1064,7 +1165,16 @@ def check(paths, book, sheet=None, words: str = "", root=None) -> list[dict]:
     if isinstance(book, dict) and any(f.get("part") for f in (book.get("files") or {}).values()):
         return []
     paths = [p for p in paths if Path(p).suffix.lower() in (".docx", ".pptx", ".pdf")]
-    return S.check(paths, _figs(book), S.Given(given(words, root, sheet)), show) if paths and _figs(book) else []
+    figs = _figs(book)
+    if not paths or not figs:
+        return []
+    out = []
+    for p in paths:                                        # a script wrote a reference that nothing can fill: said while the writer can still put it right
+        for x in S.places(p) if Path(p).suffix.lower() != ".pdf" else ():
+            for u in open_refs(x.text, figs) if "{{" in x.text else ():
+                out.append({"rule": "reference", "file": Path(p).name, "where": x.here, "said": u["said"], "should": "", "why": "names no single figure", "scope": "content",
+                            "message": f"{x.here}: {{{{{u['said']}}}}} names no single figure of the workbook." + (f" Near it: {'; '.join(u['near'][:4])}." if u["near"] else "")})
+    return out + S.check(paths, figs, S.Given(given(words, root, sheet)), show)
 
 
 def given(words: str, root=None, sheet=None) -> list[str]:
@@ -1386,6 +1496,9 @@ def record(chat, root, path, used=None, ids=None, made=None) -> list[dict]:
             if best:
                 note(best[1], best[2], f, True)
                 last = (best[1], best[2].start)
+            elif u.get("drawn") and made:                  # in a picture that is drawn again from its numbers
+                lost.append({"file": k, "where": "", "id": f["id"], "book": f["file"], "text": u["text"], "at": None, "around": "", "mult": _mult(said[0].n, said[0].places, float(f["value"])) or 1.0,
+                             "places": said[0].places, "unit": f["unit"], "name": label(f), "ref": True})
             else:                                          # put in, and not to be seen where a reader looks: never forgotten
                 lost.append({"file": k, "where": "", "id": f["id"], "book": f["file"], "text": u["text"], "at": 0, "around": "", "mult": (_mult(said[0].n, said[0].places, float(f["value"])) if said else 0) or 1.0,
                              "places": said[0].places if said else 0, "unit": f["unit"], "name": label(f), "ref": False, "lost": True})
