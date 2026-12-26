@@ -94,6 +94,7 @@ def told(fig: dict) -> bool:
     return fig.get("from") == "assumed" and bool(fig.get("mark"))
 
 
+@lru_cache(maxsize=50000)
 def words(t) -> str:
     """A label to compare: lower case, no signs, no unit in brackets."""
     t = U.label_unit(U.western(t).lower())[0] if t else ""
@@ -864,9 +865,11 @@ def build(path, recalc: bool = True) -> list[dict]:
         from openpyxl import load_workbook
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")
-            wb, shown = load_workbook(str(p)), load_workbook(str(p), data_only=True)
+            wb = load_workbook(str(p))
+            worked = any(c.data_type == "f" for ws in wb.worksheets for row in ws.iter_rows(max_row=min(ws.max_row or 0, MOST_ROWS), max_col=min(ws.max_column or 0, MOST_COLS)) for c in row)
+            shown = load_workbook(str(p), data_only=True) if worked else None      # a list without a formula shows what it holds
         values: dict = {}
-        if recalc:
+        if recalc and worked:
             from meshpool_harness import xl_values
             values = xl_values.values(p) or {}
         return _figures(wb, values, p.name, shown)
@@ -878,6 +881,8 @@ def build(path, recalc: bool = True) -> list[dict]:
 
 # ---- a figure as it is written ------------------------------------------------------------------------------------------------
 def _figs(book) -> list[dict]:
+    if isinstance(book, _Refs):
+        return book.figs
     return book if isinstance(book, list) else list((book or {}).get("figures") or [])
 
 
@@ -948,14 +953,61 @@ def _currency_before(t: str) -> int:
     return len(t) - len(sign) if sign else -1
 
 
+class _Refs:
+    """The figures by address and by the words of their names: a text with 200 references looks each up and does not go through the workbook 200 times."""
+
+    def __init__(self, book):
+        self.figs = _figs(book)
+        self.ids: dict = defaultdict(list)
+        self.names: dict = defaultdict(list)               # a name as a whole -> its figures, a word of a name -> the figures with it
+        self.word: dict = defaultdict(set)
+        self.files = {f["file"].lower() for f in self.figs}
+        for i, f in enumerate(self.figs):
+            self.ids[f["id"].lower()].append(f)
+            if f.get("axis"):
+                continue
+            for n in dict.fromkeys(self.fields(i)[0]):
+                self.names[n].append(i)
+                for w in n.split():
+                    self.word[w].add(i)
+
+    def fields(self, i: int) -> tuple:
+        f = self.figs[i]
+        return (words(f["name"]), words(_no_year(f["name"]))), [words(f["case"]), words(f.get("section") or ""), words(f["sheet"])], f["date"]
+
+    def named(self, parts: list[str], loose: bool) -> list[int]:
+        got: set = set()
+        for p in parts:
+            got |= set(self.names.get(p, ())) if not loose else set.intersection(*(self.word.get(w, set()) for w in p.split()))
+        return sorted(got)
+
+    def near(self, parts: list[str]) -> list[str]:
+        """The figures that somebody may have meant."""
+        from difflib import SequenceMatcher
+        want, some = " ".join(parts), {w for w in " ".join(parts).split() if len(w) > 2}
+        like: dict = {}
+        got = []
+        for i, f in enumerate(self.figs):
+            if f.get("axis"):
+                continue
+            name = words(_no_year(f["name"]))
+            if name not in like:
+                like[name] = SequenceMatcher(None, parts[0], name).ratio()
+            whole = words(label(f).replace("|", " "))
+            if like[name] > .75 or some & set(whole.split()):      # a word in common or a slip of the pen
+                got.append((like[name], len(some & set(whole.split())), -i, whole))
+        best = sorted(((SequenceMatcher(None, want, whole).ratio() + .5 * r, i) for r, _, i, whole in sorted(got, reverse=True)[:400]), reverse=True)
+        return [f"{label(self.figs[-i])} = {show(self.figs[-i])} ({self.figs[-i]['id']})" for r, i in best[:5] if r > .55]
+
+
 def resolve(ref: str, book) -> tuple[dict | None, list[str]]:
     """(the figure, []) or (None, the nearest names)."""
-    figs = _figs(book)
+    refs = book if isinstance(book, _Refs) else _Refs(book)
+    figs = refs.figs
     ref = " ".join(str(ref).split())
     if at := _address(ref):
         file, sheet, col, row = at
-        want = f"{sheet}!{col}{row}".lower()
-        got = [f for f in figs if f["id"].lower() == want and (not file or f["file"].lower() == file.lower())]
+        got = [f for f in refs.ids.get(f"{sheet}!{col}{row}".lower(), ()) if not file or f["file"].lower() == file.lower()]
         if len({f["file"] for f in got}) == 1:
             return got[0], []
         if got:
@@ -964,14 +1016,10 @@ def resolve(ref: str, book) -> tuple[dict | None, list[str]]:
         near = sorted(same, key=lambda f: (abs(int(digits(f["cell"])) - int(row)), f["cell"]))[:4]
         return None, [f"{f['id']} = {label(f)}, {show(f)}" for f in near]
     parts = [words(p) for p in ref.split("|") if words(p)]
-    file = next((p for p in ref.split("|") if any(p.strip().lower() == f["file"].lower() for f in figs)), "").strip().lower()
+    file = next((p.strip().lower() for p in ref.split("|") if p.strip().lower() in refs.files), "")
     parts = [p for p in parts if p != words(file)] if file else parts
     if not parts:
         return None, []
-
-    def fields(f):
-        n = words(f["name"])
-        return (n, words(_no_year(f["name"]))), [words(f["case"]), words(f.get("section") or ""), words(f["sheet"])], f["date"]
 
     def fits(p: str, vals, loose: bool) -> bool:
         have = [v for v in vals if v]
@@ -979,10 +1027,11 @@ def resolve(ref: str, book) -> tuple[dict | None, list[str]]:
 
     for loose in (False, True):
         got = []
-        for f in figs:
-            if f.get("axis") or file and f["file"].lower() != file:
+        for f_ in refs.named(parts, loose):
+            f = figs[f_]
+            if file and f["file"].lower() != file:
                 continue
-            names, rest, when = fields(f)
+            names, rest, when = refs.fields(f_)
             for i, p in enumerate(parts):
                 if not fits(p, names, loose):
                     continue
@@ -999,21 +1048,14 @@ def resolve(ref: str, book) -> tuple[dict | None, list[str]]:
             if len({(show(f), f["unit"]) for f in seen}) == 1:
                 return next((f for f in seen if not f.get("link")), seen[0]), []
             return None, [f"{label(f)} = {show(f)} ({f['id']})" for f in _spread(seen, 6)]
-    from difflib import SequenceMatcher
-    want = " ".join(parts)
-    best = []
-    for i, f in enumerate(figs):
-        whole, name = words(label(f).replace("|", " ")), words(_no_year(f["name"]))
-        like = SequenceMatcher(None, parts[0], name).ratio()
-        if not f.get("axis") and (like > .75 or {w for w in want.split() if len(w) > 2} & set(whole.split())):      # a word in common or a slip of the pen
-            best.append((SequenceMatcher(None, want, whole).ratio() + .5 * like, -i))
-    return None, [f"{label(figs[-i])} = {show(figs[-i])} ({figs[-i]['id']})" for r, i in sorted(best, reverse=True)[:5] if r > .55]
+    return None, refs.near(parts)
 
 
 def _spread(figs: list[dict], n: int) -> list[dict]:
     return figs if len(figs) <= n else [figs[round(i * (len(figs) - 1) / (n - 1))] for i in range(n)]
 
 
+@lru_cache(maxsize=50000)
 def _no_year(name: str) -> str:
     return " ".join(U.undated(name).split()).strip(" ,-") or name
 
@@ -1025,7 +1067,8 @@ def fill(text: str, book) -> tuple[str, list[dict], list[dict]]:
     figs = _figs(book)
     if "{{" not in text or not figs:
         return text, [], []
-    out, used, unknown, units = [], [], [], {}
+    out, used, unknown, long = [], [], [], 0
+    refs = book if isinstance(book, _Refs) else _Refs(figs)
     lines = text.split("\n")
     head: list[str] = []
     chart = False                                          # in a ```chart block: a value there is a bare number
@@ -1039,7 +1082,7 @@ def fill(text: str, book) -> tuple[str, list[dict], list[dict]]:
             head = cells
         done, at = "", 0
         for m in REF.finditer(line):
-            fig, near = resolve(m.group(1), figs)
+            fig, near = resolve(m.group(1), refs)
             if fig is None:
                 if not (m.group(1)[0].isalpha() and set(m.group(1)) & {"_", "."} and m.group(1).isascii() and all(x.isalnum() for x in m.group(1).replace("_", ".").split("."))):       # {{client_name}} is a field of somebody's template
                     unknown.append({"said": m.group(1), "near": near})
@@ -1063,11 +1106,12 @@ def fill(text: str, book) -> tuple[str, list[dict], list[dict]]:
                 a = _AFTER.starts(after)
                 if a and after[:a.start] in ("", " ") and say.endswith(("%", "x", "bps", "k", "m", "bn")):
                     after = after[a.end:]
-            start = sum(len(x) + 1 for x in out) + len(before)
+            start = long + len(before)
             done = before + say
             at = len(line) - len(after)
             used.append({"id": fig["id"], "file": fig["file"], "text": say, "at": start, **({"drawn": True} if chart else {})})
         out.append(done + line[at:])
+        long += len(out[-1]) + 1
     text = "\n".join(out)
     for u in used:
         u["before"], u["after"] = text[max(0, u["at"] - 80):u["at"]], text[u["at"] + len(u["text"]):u["at"] + len(u["text"]) + 60]
@@ -1094,9 +1138,10 @@ def _ours(said: str, near) -> bool:
 
 def open_refs(text: str, book) -> list[dict]:
     """The references in a text that name no single figure: [{"said", "near"}]."""
-    figs, out = _figs(book), []
+    out: list[dict] = []
+    refs = book if isinstance(book, _Refs) else _Refs(book)
     for m in REF.finditer(str(text or "")):
-        fig, near = resolve(m.group(1), figs) if figs else (None, [])
+        fig, near = resolve(m.group(1), refs)
         if fig is None and _ours(m.group(1), near):
             out.append({"said": m.group(1), "near": near})
     return out
@@ -1106,9 +1151,10 @@ def left_open(text: str, book) -> tuple[str, list[dict]]:
     """The text without the sentences that hold a reference nobody can fill, and those references. In a table the cell is a dash."""
     from engines.sheets import said as S
     out, gone, code = [], [], False
+    refs = book if isinstance(book, _Refs) else _Refs(book) if "{{" in str(text or "") else None
     for line in str(text or "").split("\n"):
         code ^= line.lstrip().startswith("```")
-        bad = [] if code or "{{" not in line else open_refs(line, book)
+        bad = [] if code or "{{" not in line else open_refs(line, refs)
         if not bad:
             out.append(line)
             continue
@@ -1128,7 +1174,7 @@ def settle(path, book, write: bool = True) -> tuple[list[dict], list[dict], list
     """The references that a script wrote into a file: each becomes its figure, and the sentence of one that names none goes. ->
     (what was put in, what could not be, the fields of a template that stay)."""
     from engines.sheets import said as S
-    p, figs = Path(path), _figs(book)
+    p, figs = Path(path), _Refs(book)
     if p.suffix.lower() in (".md", ".txt", ".html", ".htm"):
         old = p.read_text(encoding="utf-8")
         if "{{" not in old:
@@ -1149,7 +1195,7 @@ def settle(path, book, write: bool = True) -> tuple[list[dict], list[dict], list
         said = {b["said"] for b in bad}
         gone += bad
         alone = x.table is not None and not REF.sub("", x.text).strip()
-        jobs = [(m.start(), m.end(), fig) for m in REF.finditer(x.text) if m.group(1) not in said and (fig := resolve(m.group(1), figs)[0] if figs else None)]
+        jobs = [(m.start(), m.end(), fig) for m in REF.finditer(x.text) if m.group(1) not in said and (fig := resolve(m.group(1), figs)[0])]
         drop = [(m.start(), m.end()) for m in REF.finditer(x.text) if m.group(1) in said] if x.table is not None else \
             [(a, b + len(x.text[b:]) - len(x.text[b:].lstrip())) for a, b in S._sentences(x.text) if any(m.group(1) in said for m in REF.finditer(x.text[a:b]))]
         for a, b, fig in sorted([(a, b, None) for a, b in drop] + [j for j in jobs if not any(a <= j[0] < b for a, b in drop)], key=lambda j: -j[0]):
@@ -1202,10 +1248,10 @@ def check(paths, book, sheet=None, words: str = "", root=None) -> list[dict]:
     figs = _figs(book)
     if not paths or not figs:
         return []
-    out = []
+    out, refs = [], None
     for p in paths:                                        # a script wrote a reference that nothing can fill: said while the writer can still put it right
         for x in S.places(p) if Path(p).suffix.lower() != ".pdf" else ():
-            for u in open_refs(x.text, figs) if "{{" in x.text else ():
+            for u in open_refs(x.text, (refs := refs or _Refs(figs))) if "{{" in x.text else ():
                 out.append({"rule": "reference", "file": Path(p).name, "where": x.here, "said": u["said"], "should": "", "why": "names no single figure", "scope": "content",
                             "message": f"{x.here}: {{{{{u['said']}}}}} names no single figure of the workbook." + (f" Near it: {'; '.join(u['near'][:4])}." if u["near"] else "")})
     return out + S.check(paths, figs, S.Given(given(words, root, sheet)), show)

@@ -7,6 +7,7 @@
 from __future__ import annotations
 
 import re
+import time
 from bisect import bisect_left, bisect_right
 from collections import defaultdict
 from dataclasses import dataclass, field, replace
@@ -127,7 +128,7 @@ def value(text: str) -> float | None:
 
 def _names_a_thing(t: str, m, n: float, places: int, sep: bool, b: int) -> bool:
     """A number without a unit that is no figure: "3rd", "COVID-19", "page 4", "2026", "2.1 Returns", "3-year"."""
-    before, after = t[:m.start()], t[b:b + 24]
+    before, after = t[max(0, m.start() - 60):m.start()], t[b:b + 24]       # what stands far away says nothing, and a long text is not cut again for each figure
     x = after[1:] if after[:1] in ("-", "\u2010", "\u2011") else after
     if x[:1].isascii() and x[:1].isalpha() or after[:1] in ("-", "\u2010", "\u2011", "/") and digits(after[1:2]):
         range_ = _SAID.match(t, b + 1 + (after[1:2] in (" ", *"$\u20ac\u00a3"))) if after[:1] == "-" else None
@@ -136,7 +137,7 @@ def _names_a_thing(t: str, m, n: float, places: int, sep: bool, b: int) -> bool:
         return True
     if before[-1:] in ("-", "\u2010", "\u2011", "&") and before[-2:-1].isascii() and before[-2:-1].isalpha():
         return True
-    if before.strip():
+    if before.strip() or m.start() > 60 and t[:m.start()].strip():
         return False
     rest = after.lstrip("0123456789.)")                     # the number of a list or of a heading
     return after[:1] in (".", ")") and after[1:2].isspace() and n < 100 and not places or bool(places) and n < 30 and rest[:1].isspace() and "A" <= rest.lstrip()[:1] <= "Z"
@@ -183,7 +184,7 @@ def mentions(text: str) -> list[Said]:
         scale = 1e3 if s in ("t", "miles", "mil", "mila") else U._SCALE.get(s, 1.0)
         kind = "%" if unit.startswith(("%", "\u066a", "per", "pour", "pp")) else "bps" if unit.startswith(("bps", "basis")) else "x" if unit else "money" if cur or s else "num"
         scale = .01 if kind == "%" else 1e-4 if kind == "bps" else scale
-        neg = bool(m.group("neg") or m.group("neg2")) and ("(" not in (m.group("neg") or "") + (m.group("neg2") or "") or t[b:b + 1] == ")" and not t[:m.start()][-2:].strip()[-1:].isalpha())
+        neg = bool(m.group("neg") or m.group("neg2")) and ("(" not in (m.group("neg") or "") + (m.group("neg2") or "") or t[b:b + 1] == ")" and not t[max(0, m.start() - 2):m.start()].strip()[-1:].isalpha())
         start = m.start("cur") if m.group("cur") and cur else a
         out.append(Said(start, b, text[start:b], n, places, kind, scale, code, neg, _ABOUT.ends(t[max(0, start - 16):start]) is not None, sep, may, other))
     for x, y in zip(out, out[1:]):                          # "3 to 5%", "$10-12m": the first has the unit of the second
@@ -787,6 +788,9 @@ def _worked_out(s: Said, idx: Index, names: list, beside: list[Said], sums: list
     return False
 
 
+LIMIT = 5.0            # seconds of work for the files of one check: what is left over is said, not waited for
+
+
 def check(paths, figures, given: Given, show) -> list[dict]:
     idx = Index(figures)
     if not idx.figs:
@@ -795,17 +799,18 @@ def check(paths, figures, given: Given, show) -> list[dict]:
     books = {f["file"] for f in idx.figs}
     labels = Given(sorted({x for f in idx.figs for x in (f["name"], f["case"], f.get("section", ""), f.get("source", ""), f.get("mark", "")) if digits(x or "")}), labels=True)
     given.things = idx.things
+    end = time.thread_time() + LIMIT
     for path in paths:
         p = Path(path)
         try:
             pls = places(p)
         except Exception:  # noqa: BLE001 - a file that does not open is told by its own check
             continue
-        out += _file(p, pls, idx, given, labels, show, books)
+        out += _file(p, pls, idx, given, labels, show, books, end)
     return out
 
 
-def _file(path: Path, pls: list[Place], idx: Index, given: Given, labels: Given, show, books: set) -> list[dict]:
+def _file(path: Path, pls: list[Place], idx: Index, given: Given, labels: Given, show, books: set, end: float) -> list[dict]:
     found: list[dict] = []
     model = " and ".join(sorted(books)[:2])
     by_table: dict = defaultdict(dict)
@@ -854,6 +859,10 @@ def _file(path: Path, pls: list[Place], idx: Index, given: Given, labels: Given,
     used = [sorted(v)[:12] for v in pools.values() if len(v) > 1]
     facts: list = []
     for i, p in enumerate(pls):
+        if time.thread_time() > end:
+            from meshpool_harness import checks as CK
+            CK.not_checked("figures_told", "the figures in the last part against the model" if i else "the figures against the model", "the files are too long to compare in full", path.name)
+            break
         if not digits(U.western(p.text)) or (h := _SOURCE.starts(p.text)) and not p.text[:h.start].strip():
             continue
         cell = p.table is not None

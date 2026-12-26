@@ -13,6 +13,8 @@ amounts, or a turn with no workbook, records nothing: no check ran, so none is c
 from __future__ import annotations
 
 import io
+import time
+from bisect import bisect_left, bisect_right
 from pathlib import Path
 from string import ascii_letters
 
@@ -86,41 +88,71 @@ def text_of(path: Path) -> str:
     return decode_text(path.read_bytes())[:400_000]
 
 
-def _matches(val: float, pct: bool, pool: set[float]) -> bool:
-    cands = [val, abs(val)] + ([val / 100, abs(val) / 100] if pct else [])
-    for c in cands:
-        tol = max(0.011, abs(c) * 0.0005)                # a cent, or rounding to four significant figures
-        if any(abs(c - v) <= tol for v in pool):
-            return True
-        if pct and any(abs(c - round(v, 4)) <= 0.0006 for v in pool):   # 12.5% shown for 0.12497
-            return True
-    for v in pool:                                       # shown in thousands or millions ("1.2m", "12,450" for 12,450,312)
-        for unit in (1000.0, 1_000_000.0):
-            if abs(v) >= unit and abs(abs(val) - abs(v) / unit) <= max(0.051, abs(v) / unit * 0.005):
-                return True
-    return False
+class _Pool:
+    """The numbers of the workbooks, sorted: a figure is looked up, not held against each of them."""
+
+    def __init__(self, vals: set[float]):
+        self.vals = sorted(vals)
+        self.sizes = sorted(abs(v) for v in vals)
+
+    @staticmethod
+    def _between(vals: list, lo: float, hi: float) -> list:
+        return vals[bisect_left(vals, lo):bisect_right(vals, hi)]
+
+    def has(self, val: float, pct: bool) -> bool:
+        for c in [val, abs(val)] + ([val / 100, abs(val) / 100] if pct else []):
+            tol = max(0.011, abs(c) * 0.0005)            # a cent, or rounding to four significant figures
+            if any(abs(c - v) <= tol for v in self._between(self.vals, c - 2 * tol, c + 2 * tol)):
+                return True                              # 12.5% shown for 0.12497 is within a cent too
+        x = abs(val)
+        for unit in (1000.0, 1_000_000.0):               # shown in thousands or millions ("1.2m", "12,450" for 12,450,312)
+            for v in self._between(self.sizes, max(unit, min(x - .06, x / 1.006) * unit), max(x + .06, x / .994) * unit):
+                if abs(x - v / unit) <= max(0.051, v / unit * 0.005):
+                    return True
+        return False
 
 
-def compare(workbooks: list[Path], docs: list[Path]) -> list[dict]:
-    """[{"doc": name, "checked": n, "off": [figures as written]}] for each document that states amounts."""
-    pool: set[float] = set()
+LIMIT = 5.0            # seconds of work for the figures of one turn's files: what is left over is said, not waited for
+
+
+def _parts(text: str, size: int = 8000):
+    """The text in pieces of whole lines."""
+    piece, n = [], 0
+    for line in text.split("\n"):
+        piece.append(line)
+        n += len(line)
+        if n > size:
+            yield "\n".join(piece)
+            piece, n = [], 0
+    yield "\n".join(piece)
+
+
+def compare(workbooks: list[Path], docs: list[Path], limit: float = LIMIT) -> list[dict]:
+    """[{"doc": name, "checked": n, "off": [figures as written]}] for each document that states amounts; "left": True when time ran out before its end."""
+    vals: set[float] = set()
     for w in workbooks:
         try:
-            pool |= workbook_values(w)
+            vals |= workbook_values(w)
         except Exception:  # noqa: BLE001 - an unreadable workbook gives no values to compare with
             continue
-    if not pool:
+    if not vals:
         return []
+    pool, end = _Pool(vals), time.thread_time() + limit
     out = []
     for d in docs:
+        found, left = [], False
         try:
-            found = amounts(text_of(d))
+            for part in _parts(text_of(d)):
+                if time.thread_time() > end:
+                    left = True
+                    break
+                found += amounts(part)
         except Exception:  # noqa: BLE001
             continue
-        if not found:
+        if not found and not left:
             continue
-        off = list(dict.fromkeys(raw for raw, val, pct in found if not _matches(val, pct, pool)))
-        out.append({"doc": d.name, "checked": len(found), "off": off})
+        off = list(dict.fromkeys(raw for raw, val, pct in found if not pool.has(val, pct)))
+        out.append({"doc": d.name, "checked": len(found), "off": off, **({"left": True} if left else {})})
     return out
 
 
@@ -314,6 +346,8 @@ def record(workbooks: list[Path], docs: list[Path], sources: list[Path] | None =
             CK.failed("figures_match", label, len(r["off"]), r["doc"])
             shown = ", ".join(r["off"][:5]) + (f" and {len(r['off']) - 5} more" if len(r["off"]) > 5 else "")
             CK._detail("figures_match", r["doc"], [f"{RULE}: in {r['doc']}, {shown} match no value in the workbook"])
-        else:
+        elif r["checked"]:
             CK.passed("figures_match", label, r["checked"], r["doc"])
+        if r.get("left"):
+            CK.not_checked("figures_match", "the figures in the last part against the workbook" if r["checked"] else "the figures against the workbook", "the files are too long to compare in full", r["doc"])
     return res + extra

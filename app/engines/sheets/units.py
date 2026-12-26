@@ -390,7 +390,7 @@ def _year(s: str) -> int:
 
 _DAY = r"\d{1,2}(?:st|nd|rd|th|er)?"
 # whatever has digits in a text and is no figure: a date, a span of years, a clock, a link, a file name, the mark of a source
-_IN_TEXT = re.compile(rf"""(?ix)(?P<name>https?://\S+|\S+@\S+|\[\d+(?:,\s?\d+)*\]|\w+\.(?:xlsx|docx|pptx|pdf)\b)
+_IN_TEXT = re.compile(rf"""(?ix)(?P<name>(?:https?://|data:\w+/)\S+|(?<!\S)\S+@\S+|\[\d+(?:,\s?\d+)*\]|(?<!\w)\w+\.(?:xlsx|docx|pptx|pdf)\b)
     |(?P<day>\b{_DAY}\s+(?:of\s+)?(?:{_M})\b\.?(?:,?\s+{_Y})?|\b(?:{_M})\.?\s+{_DAY}\b(?!\d)(?:,?\s+{_Y})?
         |\b\d{{1,2}}[/.-]\d{{1,2}}[/.-](?:19|20)?\d\d\b|\b{_Y}-(?:0\d|1[0-2])(?:-\d\d)?\b)
     |(?P<clock>\b\d{{1,2}}:\d\d\b|\b\d{{1,2}}\s?(?:am|pm)\b)
