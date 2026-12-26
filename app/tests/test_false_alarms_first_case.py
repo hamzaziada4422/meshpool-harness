@@ -228,6 +228,29 @@ def test_zeros_at_the_end_are_rounding_only_as_far_as_the_sheet_shows(raw, value
     assert (got == {}) is right, got
 
 
+def _bars(categories, values, **chart):
+    from engines.forge import build as B
+    got = B.chart_checks([{"archetype": "exhibit_argument", "title": "t", "chart": dict({"kind": "bar", "categories": categories, "series": [
+        {"name": "Value", "values": values}]}, **chart)}])
+    return [m for m in got.get(1, []) if "puts a percentage" in m]
+
+
+@pytest.mark.parametrize("name,value", [("Loan to value 65%", 65), ("Net IRR 14.2%", 14.2), ("Taux de marge 38 %", 38), ("نسبة السيولة ٣٨٪", 38), ("Yield 5%", 0.05), ("Margin %", 38)])
+def test_a_percentage_among_amounts_is_held_by_its_value(name, value):
+    assert _bars(["Senior loan, £m", "Junior loan, £m", name, "Equity, £m"], [46, 12, value, 22])
+
+
+@pytest.mark.parametrize("names", [["Orders 20% lower"], ["Rates up 2 pp", "Rates up 1 pp, sales flat"], ["Sales down 20 per cent"], ["Loyers -10 %"], ["انخفاض ٢٠٪"]])
+def test_a_case_named_by_a_percentage_is_an_amount_like_the_others(names):
+    assert _bars(["Plan", *names, "No resale"], [412, *[161, 187][:len(names)], 234]) == []
+
+
+def test_a_block_with_no_words_is_no_argument_beside_a_chart():
+    from engines.forge import build as B
+    s = {"archetype": "exhibit_argument", "title": "t", "chart": KILN["chart"]}
+    assert B.lone_exhibits([dict(s, blocks=[{"label": "", "text": " "}])]) and not B.lone_exhibits([dict(s, blocks=[{"label": "", "text": "Buying wins"}])])
+
+
 def test_a_whole_sentence_is_not_cut_off_whatever_word_it_ends_on(tmp_path):
     from pptx import Presentation
     from pptx.util import Inches
@@ -242,6 +265,18 @@ def test_a_whole_sentence_is_not_cut_off_whatever_word_it_ends_on(tmp_path):
     prs.save(tmp_path / "d.pptx")
     got = cutoff.findings(tmp_path / "d.pptx")
     assert len(got) == 1 and "because the maker bills the' is cut off" in got[0][1]          # shown where it stops
+
+
+@pytest.mark.parametrize("text,whole", [
+    ("Orsa breaches the covenant in June because the.", False), ("The auditor found three errors in the ledger of.", False),
+    ("Claims rose 12% on flood cover, which is.", False), ("Should we renew the lease or.", False), ("Revenue grew in every region but the...", False),
+    ("The board must decide whether or not", False), ("Lys paie l'impôt en mars parce que la", False),
+    ("This is the rent the landlord settled at.", True), ("Pay for the kiln, whether orders fall or not", True), ("Three entries carry an approval; two do not", True),
+    ("What Atlas holds, and what for", True), ("Leave the flood limits as they are", True), ("The kiln costs less than we thought it would.", True),
+    ("Orsa pays what it has to.", True), ("The case is in the UN", True)])
+def test_a_full_stop_alone_does_not_make_a_sentence_whole(text, whole):
+    from engines.forge import cutoff
+    assert cutoff.dangling(text) is not whole
 
 
 # ---- row 9: the answer of a build says one thing, and names the overlap the drawn page shows ---------------------------

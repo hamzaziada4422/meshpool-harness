@@ -27,6 +27,11 @@ _OPEN, _CLOSE = "([{“‘", ")]}”’"
 DEMONSTRATIVE = {"that", "this", "these", "those"}
 PREPS = {"of", "on", "in", "for", "with", "by", "at", "from", "about", "than", "to", "after", "before", "over", "under",
          "into", "onto", "through", "beyond", "like"}
+AUX = {"is", "are", "was", "were", "be", "been", "has", "have", "had", "do", "does", "did", "will", "would", "should", "could", "can", "may", "might", "must"}
+SUBJECT = {"i", "you", "he", "she", "it", "we", "they", "there"}
+ASKING = {"what", "which", "who", "whom", "where", "how"}
+# the small words of French and Arabic that no sentence ends on, as written: "UN" and "La" are names
+ELSEWHERE = set("la le les une des du et que dans leur leurs aux في من على إلى عن أن التي الذي أو لأن".split())
 # verbs whose particle ends a sentence ("the freshwater we draw on", "the share life depends on"), by particle
 PHRASAL = {"on": {"depend", "rely", "draw", "count", "build", "act", "focus", "hinge", "live", "carry", "base", "agree",
                   "insist", "call", "move", "touch", "turn", "pass", "follow", "catch", "keep", "go", "spend", "comment",
@@ -45,6 +50,7 @@ PHRASAL = {"on": {"depend", "rely", "draw", "count", "build", "act", "focus", "h
            "over": {"take", "hand", "think", "carry", "roll", "win", "look", "pass", "start", "move"},
            "after": {"look", "come", "follow", "take", "seek"},
            "by": {"stand", "abide", "go", "pass", "come", "drop"},
+           "at": {"settle", "look", "aim", "arrive", "stay", "meet", "stand", "sell", "value", "hold", "start", "stop", "point", "work"},
            "to": {"listen", "respond", "react", "agree", "stick", "commit", "add", "lead", "belong", "refer", "point",
                   "adapt", "object", "contribute", "amount", "come", "get", "turn", "look"}}
 
@@ -61,12 +67,19 @@ def _stem(w: str) -> set[str]:
 
 
 def phrase_end(ws: list[str]) -> bool:
-    """True when the last word ends the phrase although it is a joining word: a demonstrative pronoun after a
-    preposition, or the particle of a verb that takes it ("depends on", "draw on", "account for")."""
+    """True when the last word ends the phrase although it is a joining word: a demonstrative pronoun after a preposition,
+    the particle of a verb that takes it ("depends on", "draw on", "account for"), or a verb whose rest was said before."""
     if len(ws) < 2:
         return False
     last, prev = ws[-1].lower().strip("'"), ws[-2].lower().strip("'")
-    if last in DEMONSTRATIVE and prev in PREPS or (prev, last) == ("or", "not"):
+    before = [w.lower() for w in ws[:-2]]
+    if last in DEMONSTRATIVE and prev in PREPS:
+        return True
+    if last == "not" and (prev in AUX or prev == "or" and before[-1:] != ["whether"]):          # "two do not", "whether orders fall or not"
+        return True
+    if last in AUX and prev in SUBJECT:                                                         # "as they are", "than we thought it would"
+        return True
+    if last in PREPS and (prev in ASKING or prev in AUX and ASKING & set(before)):              # "and what for", "what it has to"
         return True
     verbs = PHRASAL.get(last)
     return bool(verbs and _stem(prev) & verbs)
@@ -92,8 +105,8 @@ def dangling(t: str, as_cut: bool = False) -> bool:
         return True
     ws = _words(s)
     last = ws[-1].lower().strip("'")
-    if last in STOP:                       # a sentence its writer ended with a full stop is whole; a cut by code has none to trust
-        return not phrase_end(ws) and (as_cut or not re.search(r"[.!?][\"'”’)\]]*$", s))
+    if last in STOP or ws[-1] in ELSEWHERE:              # whatever stands behind it: a full stop is put on a cut text too
+        return not phrase_end(ws)
     return as_cut and last in VERBS
 
 

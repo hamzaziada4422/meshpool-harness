@@ -2183,13 +2183,24 @@ def lone_exhibits(slides) -> dict[int, list[str]]:
         charts = ([s["chart"]] if isinstance(s.get("chart"), dict) else []) + \
                  [p for p in parts if p.get("type") == "chart" or isinstance(p.get("chart"), dict)]
         others = [p for p in parts if not (p.get("type") == "chart" or isinstance(p.get("chart"), dict))]
-        said = any(s.get(k) for k in talk) or any(any(p.get(k) for k in talk) or p.get("type") not in (None, "chart")
+        said = any(t.strip() for k in talk for _, t in _strings(s.get(k))) or any(any(p.get(k) for k in talk) or p.get("type") not in (None, "chart")
                                                   for p in others)
         if len(charts) == 1 and not said:
             out[n] = ["the body is one chart and nothing else: pair the exhibit with its argument (a takeaway box or "
                       "two or three short points beside it saying what to read off the chart and why it matters), "
                       "without restating the chart's figures more than once"]
     return out
+
+
+def _is_share(name: str, values: list) -> bool:
+    """Is the bar a percentage among amounts? By its value, not its name: "Loan to value 65%" plots 65, "Orders 20% lower" plots the
+    amount of that case. A name with a percent sign and no figure ("Margin %") says the unit of its bar."""
+    from engines.sheets.units import western
+    said = re.findall(r"(\d+(?:[.,]\d+)?)\s?(?:%|٪|per ?cent|pp\b)", western(name), re.I)
+    if not said:
+        return bool(re.search(r"%|٪|percent|\bpp\b", name, re.I))
+    return any(isinstance(v[0], (int, float)) and abs(abs(v[0]) * k - float(x.replace(",", "."))) <= 0.05 + 1e-9
+               for v in values if v for k in (1, 100) for x in said)
 
 
 @a_check(dict)
@@ -2276,8 +2287,7 @@ def chart_checks(slides) -> dict[int, list[str]]:
                         f"a football field with {len(cats)} method is not a valuation range; it needs >= 2 methods "
                         "(ideally 3+) in the same unit as the offer; with fewer, state the one range in the text")
             if kind != "range":
-                pct = [bool(re.search(r"%|percent|\bpp\b", re.sub(r"\d\s?(?:%|percent)", "", cat), re.I))
-                       for cat in cats]                    # "Margin %" is a measure; "Orders 20% lower" is a case with a name
+                pct = [_is_share(cat, [(se.get("values") or [])[i:i + 1] for se in series]) for i, cat in enumerate(cats)]
                 if any(pct) and not all(pct):
                     out.setdefault(n, []).append(
                         f"chart puts a percentage ({cats[pct.index(True)]}) on the same axis as amounts "
