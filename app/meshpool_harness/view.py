@@ -123,6 +123,26 @@ def _screenshot_page(launch, url: str, out_file: Path, width: int, full: bool = 
         browser.close()
 
 
+def _as_finished(p: Path, tmp: Path) -> Path:
+    """A workbook as it stands when the turn is over: xl_charts sets a sheet without a page set-up to one page wide then, and the look
+    before that showed a table cut over three pages, to be "fixed" (covenant case, 26 Dec 2026). On a copy; the file stays as it is."""
+    if p.suffix.lower() != ".xlsx":
+        return p
+    import shutil
+
+    from meshpool_harness import xl_charts
+    copy = tmp / "as-finished" / p.name
+    copy.parent.mkdir()
+    try:
+        shutil.copyfile(p, copy)
+        xl_charts.free_charts(copy)
+        xl_charts.print_one_page_wide(copy)
+    except Exception as e:  # noqa: BLE001 - then it is drawn as it is
+        swallowed(e, "view._as_finished")
+        return p
+    return copy
+
+
 def render(path: str, pages=None, out_dir: Path | None = None, launch=None, width: int = 1280) -> dict:
     p = Path(path).expanduser()
     if not p.is_absolute():
@@ -160,7 +180,7 @@ def render(path: str, pages=None, out_dir: Path | None = None, launch=None, widt
     elif k == "office":
         from engines.forge.common import soffice_convert
         with tempfile.TemporaryDirectory() as tmp:
-            pdf = soffice_convert(str(p), "pdf", tmp)
+            pdf = soffice_convert(str(_as_finished(p, Path(tmp))), "pdf", tmp)
             shots, notes = _pdf_pages(pdf, pages, out, stem)
         _own_text(p, shots)
     elif k == "web":

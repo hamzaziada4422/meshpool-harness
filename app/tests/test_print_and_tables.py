@@ -48,3 +48,22 @@ def test_headings_of_a_script_get_the_typeface_of_the_workbook(tmp_path):
     got = [(ws[a].font.name, ws[a].font.sz, bool(ws[a].font.b)) for a in ("A1", "A2", "A3", "A4")]
     assert got == [("Calibri", 14, True), ("Calibri", 11, True), ("Calibri", 11, False), ("Georgia", 9, False)]
     assert ws["A2"].font.color.rgb == "00FFFFFF"
+
+
+def test_a_look_at_a_new_workbook_shows_it_as_the_turn_will_leave_it(tmp_path):
+    """The model saw a five-column table cut over two pages, though the finished file prints one page wide (26 Dec 2026)."""
+    from openpyxl import Workbook
+
+    from meshpool_harness import view as V
+    wb = Workbook()
+    ws = wb.active
+    for r in range(1, 9):
+        ws.append([f"Line {r}", *range(r, r + 9)])
+    for c in "ABCDEFGHIJ":
+        ws.column_dimensions[c].width = 16
+    p = tmp_path / "Wide.xlsx"
+    wb.save(p)
+    was = p.read_bytes()
+    got = V.render(str(p), out_dir=tmp_path / "out")
+    assert len(got["shots"]) == 1 and p.read_bytes() == was, got
+    assert "Line 8" in V.texts[got["shots"][0][1]]
