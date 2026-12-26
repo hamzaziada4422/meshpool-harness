@@ -7,6 +7,7 @@ The base commit `07d36e7c6`, an agent as the person, another as the model, a thi
 | credit fund analyst, one-page quarterly note | yes | yes | yes | 8 | 30 | 7.8 for the note, 7.5 with the replies |
 | accountant in Egypt, bank reconciliation in Arabic, then journal entries | yes | after about ten minutes of their own work | yes | 7 | 17 | 7 for the workbook, 6.5 with the replies |
 | planner in Czechia, monthly slides and workbook like October's | yes | after five minutes of their own work | yes | 8 | 33 | 8.4 for the slides, 8.4 for the workbook |
+| landlord of a few flats, who has paid the rent | yes | after rubbing out two lines, two minutes | yes | 8 | 17, six of them the test tool's | being read |
 
 ## What went wrong
 
@@ -55,3 +56,10 @@ The reader found every figure right. What kept the files from a 9:
 27. One formula reads the first of four correction rows, so December would break it. (E1)
 
 About the tool: for people with a zoomed screen the clicks landed beside what the picture showed (0.8 of the place at zoom 1.25). The landlord's five dead presses on "sign in" and the first lost day come from that, not from meshpool; they don't count as a fault or as time. It is mended before the next round (U0). The planner's wrong click in 17 is meshpool's: the page moved 143 px, exactly the distance between the two places.
+
+The landlord's session:
+
+28. A text to paste into an email held sentences meant for the person ("you can paste this in", "change that line before you send it"). (E1)
+29. The last column of a table ran off the edge of the reply. (G1)
+30. "No spending limit is set" and small dollar figures: four users in a row asked what they are paying. (G1)
+31. A PDF nobody asked for, made from the reply and named after their message; the app had told the model "this message asks for a PDF". The same as the Word file in 22. (A1)
