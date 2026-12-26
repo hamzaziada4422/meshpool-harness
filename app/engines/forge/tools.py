@@ -163,8 +163,8 @@ def _formulas_note(path: str) -> str:
         if why:
             return f"\nThe formulas were not read by a second model: {why}. Tell the person."
         lines = ["\nAnother model read what the formulas mean. " + (
-            "Each point was worked out in the workbook. If the person got this file from somebody else, tell them each point with both values and "
-            "change nothing they did not ask for:" if found[path] else "It found nothing that changes a result."), *RM.asked(found[path])]
+            "Where a point says what goes from what to what, code worked it out in the workbook; judge the others yourself before you repeat them. If the "
+            "person got this file from somebody else, tell them each point with both values and change nothing they did not ask for:" if found[path] else "It found nothing that changes a result."), *RM.asked(found[path])]
         return _READINGS.setdefault(m.version, "\n".join(lines))
     except Exception as e:  # noqa: BLE001 - the reading never stops the workbook check
         from meshpool_harness.core.swallowed import swallowed

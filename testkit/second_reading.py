@@ -2,7 +2,8 @@
 
     python testkit/second_reading.py prompts FOLDER OUT        one prompt for each workbook in FOLDER: OUT/01.txt, 02.txt ... Which is which stands
                                                                beside OUT, in OUT.files.json: whoever answers gets OUT alone
-    python testkit/second_reading.py proof OUT [ANSWERS]       takes ANSWERS/01.txt ... (else OUT/01.answer.txt ...), says what remains after the proof
+    python testkit/second_reading.py proof OUT [ANSWERS]       takes ANSWERS/01.txt ... (else OUT/01.answer.txt ...), says what each reader found, what remains after the
+                                                               proof, and every objection that was dropped, with the reason
     python testkit/second_reading.py practice FOLDER           the practice models of practice_readings.py; what is planted: FOLDER.key.json
 
 With --own the second step of the brief, measured by itself: the reader gets the inputs and the names of the headline figures alone, works them out
@@ -12,6 +13,7 @@ No model is called here. An answer somebody writes by hand shows that the pipe w
 import hashlib
 import json
 import sys
+from collections import Counter
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -148,7 +150,7 @@ def prompts(folder: Path, out: Path, own: bool) -> None:
 
 def proof(out: Path, answers: Path | None, own: bool) -> dict:
     from engines.sheets import read_model as R
-    files, result, spent = json.loads(Path(f"{out}.files.json").read_text()), {}, []
+    files, result, spent, count = json.loads(Path(f"{out}.files.json").read_text()), {}, [], Counter()
     for n, file in files.items():
         a = answers / f"{n}.txt" if answers else out / f"{n}.answer.txt"
         if not a.is_file():
@@ -163,15 +165,26 @@ def proof(out: Path, answers: Path | None, own: bool) -> dict:
             for where, name, a_, z, took in gaps or []:
                 print(f"   {where} {name}: {R._figure(a_)} in the model, {R._figure(z)} worked out apart ({took})")
             continue
-        got, dropped = R.answer(said), []
-        found = None if got is None else R.prove(m, got, dropped=dropped)
-        result[Path(file).name] = found
-        print(f"{n} {Path(file).name}: " + ("no usable answer" if got is None else f"{len(found)} hold, {len(dropped)} dropped"))
-        for f in found or []:
-            print("   HOLDS  ", f["message"])
-        for p, why in dropped:
-            print(f"   dropped {p.get('cell')} {p.get('formula')} -> {p.get('right')}: {why}")
+        got = R.answer(said)
+        found = None if got is None else R.prove(m, got)
+        if found is None:
+            result[Path(file).name] = None
+            count["answers that could not be read"] += 1
+            print(f"{n} {Path(file).name}: no usable answer")
+            continue
+        held, asked = [f for f in found if f["proved"]], [f for f in found if not f["proved"]]
+        cut = m.said - len(found) - len(m.dropped)
+        count.update({"said by the readers": m.said, "hold, with both values": len(held), "asked without figures": len(asked), "past the most that is asked": cut})
+        count.update(f"dropped: {why}" for _, why in m.dropped)
+        result[Path(file).name] = {"said": got, "found": found, "dropped": [{**p, "why": why} for p, why in m.dropped], "cut": cut}
+        print(f"{n} {Path(file).name}: {m.said} said, {len(held)} hold, {len(asked)} asked without figures, {len(m.dropped)} dropped")
+        for f in found:
+            print("   HOLDS  " if f["proved"] else "   ASKED  ", f["message"])
+        for p, why in m.dropped:
+            print(f"   DROPPED {p.get('cell')} {p.get('formula')} -> {p.get('right')}: {why}. The reader: {p.get('wrong')}")
     Path(f"{out}.result.json").write_text(json.dumps(result, indent=1, ensure_ascii=False))
+    if count:
+        print("\nIn all: " + "; ".join(f"{k}: {v}" for k, v in count.items() if v))
     if spent:
         a, z = (sum(x[k] for x in spent) // len(spent) for k in (0, 1))
         print(f"\n{len(spent)} answers. For one model: {a} tokens in, {z} out (thinking not counted): {_cost(a, z)}. All of it: {out}.result.json")

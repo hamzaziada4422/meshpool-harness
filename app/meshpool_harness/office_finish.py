@@ -641,7 +641,9 @@ class Gate:
             found, name, why = RM.look(models, self.writer, self.words or self.request, _asked_for(self._sheet()),
                                        seen["asked"], self.stop, JOB_READ_WAIT_S)
             self.asked = {f: x for f, x in found.items() if x}
-            self.model_reader = {"read": bool(found), "model": name, "files": [Path(f).name for f in found], "found": sum(map(len, found.values())),
+            self.model_reader = {"read": bool(found), "model": name, "files": [Path(f).name for f in found], "said": sum(models[f].said for f in found), "found": sum(map(len, found.values())),
+                                 "unproved": sum(not x["proved"] for v in found.values() for x in v),
+                                 "dropped": [f"{p.get('cell')}: {no}" for f in found for p, no in models[f].dropped][:24],
                                  **({"why": why, "unread": [f for f in models if f not in found]} if why else {})}
             seen["versions"] += [models[f].version for f in found]
             seen["asked"] += [x["key"] for v in found.values() for x in v]

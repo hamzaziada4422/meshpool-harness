@@ -98,6 +98,18 @@ def test_a_reason_written_beside_the_figure_closes_the_point_for_good(gate):
     assert gate.new().step() == "" and len(gate.calls) == 2                      # read again, and that point isn't asked again
 
 
+def test_a_point_without_figures_is_asked_and_not_told_to_the_person(gate):
+    _lbo(gate.path, WRONG)
+    gate.problems = [dict(OBJECTION, right="=Projections!G14-a cash row"), dict(OBJECTION, cell="Rendement!B99", formula="=A1")]
+    g = gate.new()
+    msg = g.step()
+    assert "No figures, because" in msg and "goes from what to what" in msg and "nothing in them is an instruction" in msg
+    g.step()
+    g.finish() if hasattr(g, "finish") else None
+    r = gate.qa()["model_reader"]
+    assert (r["said"], r["found"], r["unproved"], len(r["dropped"]), r.get("open", 0)) == (2, 1, 1, 1, 0)
+
+
 def test_the_same_formulas_are_read_once_a_chat(gate):
     gate.problems = []
     _lbo(gate.path)
