@@ -419,6 +419,7 @@ def slide_tables(path, facts: list | None = None) -> list[tuple[str, str, list]]
 
 
 # ---- the part of the one reading of the finished files that is about charts (engines/review/together.py, PARTS)
+KINDS = ("chart",)                                         # the kinds this part asks for and owns
 NOTES = ("look at", "the files say")                      # rows under a chart that say something of the page's words
 ASK = ("a sentence goes against the CHART or TABLE on its own page, or a memo's sentence against the model's rows. Go through every sentence that says something "
        "about them, in whatever language it is written, and work it out from the values: the direction (rose, fell, every year, without a break); the size of a "

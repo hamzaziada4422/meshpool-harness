@@ -508,8 +508,7 @@ class ReviewLoopMixin:
             settled = out != alone                              # the words of an earlier round stand
             note = str(getattr(g.get("office_gate"), "note", "") or "")
             if note:
-                from meshpool_harness.office_finish import answer_note
-                note = answer_note(g["office_gate"].report or {}, lang if (lang := g["office_gate"].lang) != "en" else FR.language(asks), out)
+                note = g["office_gate"].closing_note(lang if (lang := g["office_gate"].lang) != "en" else FR.language(asks), out)
                 out = (out.rstrip() + "\n\n" + note).strip() if note else out
             if line := str(getattr(g.get("office_gate"), "answer_line", "") or ""):
                 out = out.rstrip() + "\n\n" + line             # a figure of the answer that still goes against the files

@@ -19,6 +19,7 @@ from dataclasses import dataclass, field
 from datetime import date, datetime
 from pathlib import Path
 
+KINDS = ("claim", "cause")                                 # the kinds this part asks for and owns
 REPLY = "the reply"
 BOOKS = (".xlsx", ".xlsm")
 FIGURES, NEAR, LINES = 4200, 3000, 2600                    # characters of the figures, of the rows they stand in or the text names, of the sentences of the files
@@ -194,7 +195,7 @@ def for_reader(job):
     from engines.review import together as T
     said = [(REPLY, job.reply or "")] + [(f.path.name, "\n".join([t for _, t, _ in f.lines] + [" | ".join(map(str, r)) for _, rows in f.tables for r in rows]))
                                          for f in job.files if f.kind != "model"]
-    said = [(n, t) for n, t in said if any(c.isdigit() for c in t)]
+    said = [(n, t) for n, t in said if any(c.isdigit() for c in t)] or [(n, t) for n, t in said if job.files and t.strip()]      # "half of the rent" has no digit
     if not said:
         return None
     g = given(job)
@@ -358,10 +359,10 @@ def sentences(g: Given, words: str, shown: set, room: int) -> tuple[list, list]:
     def told(some: list) -> list:
         out, last = [], ""
         for _, name, line in some:
-            if line not in out:
+            if "> " + line not in out:
                 out += [f"{name}:"] if name != last else []
                 last = name
-                out.append(line)
+                out.append("> " + line)                    # a sentence of a file, never a note of the app
         return out
     return told([x for i, x in enumerate(todo) if i in taken]), told([x for i, x in enumerate(todo) if i not in taken])
 
