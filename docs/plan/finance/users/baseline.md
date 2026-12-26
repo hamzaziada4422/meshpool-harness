@@ -6,7 +6,7 @@ The base commit `07d36e7c6`, an agent as the person, another as the model, a thi
 |---|---|---|---|---|---|---|
 | credit fund analyst, one-page quarterly note | yes | yes | yes | 8 | 30 | 7.8 for the note, 7.5 with the replies |
 | accountant in Egypt, bank reconciliation in Arabic, then journal entries | yes | after about ten minutes of their own work | yes | 7 | 17 | 7 for the workbook, 6.5 with the replies |
-| planner in Czechia, monthly slides and workbook like October's | yes | after five minutes of their own work | yes | 8 | 33 | being read |
+| planner in Czechia, monthly slides and workbook like October's | yes | after five minutes of their own work | yes | 8 | 33 | 8.4 for the slides, 8.4 for the workbook |
 
 ## What went wrong
 
@@ -46,3 +46,10 @@ The planner's session:
 21. "No slide file was made. Ask again", twice, after they had asked to leave the slides alone. (G1)
 22. Files nobody asked for: "nothing to store", `restyled_tmp.pdf`, an empty Word file named after their own message. (A3, G1)
 23. The new sheet came without the look of the others, as with 12. (A3)
+
+The reader found every figure right. What kept the files from a 9:
+
+24. The last slide repeats the differences and gives no cause; the files hold none, and only the chat said so. (E1)
+25. What October's slide had announced, two export orders moved to November, isn't answered. (E1)
+26. Rounded figures on a slide don't add up in sight, and nothing says why. (E1)
+27. One formula reads the first of four correction rows, so December would break it. (E1)
