@@ -121,3 +121,10 @@
 - How long a job of many small steps may go on follows the numbers in the request.
 - Undo doesn't keep files in folders that Git ignores, such as "build". Left as it is.
 - Codex, Pi and Hermes make a new deck the way meshpool's own agent does.
+
+## 27 December: the run to 0.0.55 (`brief-0.0.55.md`)
+
+- 0.0.54 was never published: the public release and `main` are 0.0.53. The blind comparison uses the 0.0.54 commit (e6d1b416f) as asked, the update is tested from 0.0.53 and from 0.0.54, and the release notes carry the news of both.
+- `swarm_env.sh` shuts the network. A shell without it is used only for `git`, `gh` and fetching public material (logos, skills, documentation), never to start the app or a test.
+- The stand-in writers that play cases are not builders. They run a few at a time, on the smallest Claude model.
+- Test 2 of "Look here for trouble" (a messy workbook) belongs to the lead, 1, 3 and 5 to task 1, 4 to task 2.
