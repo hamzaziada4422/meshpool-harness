@@ -10,7 +10,7 @@ from pathlib import Path
 from openpyxl import load_workbook
 
 from meshpool_harness.core.swallowed import swallowed
-from engines.sheets.graph import assumed as _assumed
+from engines.sheets.graph import assumed as _assumed, ties as _ties
 from engines.sheets.words import money_unit as _money_unit, names_source as _names_source, period as _period, unit as _unit
 
 ERRORS = ("#REF!", "#DIV/0!", "#VALUE!", "#NAME?", "#N/A", "#NUM!", "#NULL!", "Err:", "#ERR", "#SPILL!", "#CALC!", "#GETTING_DATA")
@@ -319,6 +319,9 @@ def check(xlsx_path: str, expect_sheets: list[str] | None = None, allow_hardcode
                         kind = "circular_ref" if "522" in cv or "523" in cv else "formula_error"
                         issues.append({"check": kind, "cell": f"{ws.title}!{c.coordinate}", "detail": f"{cv} <- {v[:80]}"})
                     elif is_checks and _failing(cv) and c.row not in judged:   # the recalculated copy, never the cache
+                        if not _ties(wb_f, v, ws.title):              # a covenant or a target that is missed: a result, not a slip
+                            issues.append({"check": "limit_missed", "cell": f"{ws.title}!{c.coordinate}", "detail": f"'{_row_label(ws, c)}' shows {cv} ({v[:80]})"})
+                            continue
                         issues.append({"check": "check_not_tying", "cell": f"{ws.title}!{c.coordinate}",
                                        "detail": f"'{_row_label(ws, c)}' shows {cv} after recalculation: the figures "
                                                  f"it compares do not tie ({v[:80]})"})

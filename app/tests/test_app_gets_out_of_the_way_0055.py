@@ -299,3 +299,36 @@ def test_a_cost_of_one_year_is_no_slip_in_the_row(tmp_path, cell, formula, wrong
     wb.save(tmp_path / "m.xlsx")
     odd = [f for f in shake.check(str(tmp_path / "m.xlsx"))[0] if f["rule"] == "odd_one"]
     assert bool(odd) is wrong, odd
+
+
+@pytest.mark.parametrize("formula, tie", [
+    ('=IF(ABS(Model!B2-Model!B3)<0.01,"PASS","FAIL")', True), ("=Model!B2=Model!B3", True), ('=IF(ROUND(Model!B2-Model!B3,0)=0,"OK","CHECK")', True),
+    ('=IF(ABS(Model!B4)<0.5,"OK","CHECK")', True), ('=IF(B9,"OK","CHECK")', True),
+    ('=IF(Model!B4>=0,"PASS","FAIL")', False), ("=Model!B2<=Model!B3", False), ('=IF(ABS(Model!B2/Model!B3-1)<0.1,"OK","CHECK")', False),
+    ('=IF(B8="PASS","OK","FAIL")', False)])
+def test_a_limit_that_is_missed_is_a_result_and_a_total_that_does_not_tie_is_a_fault(formula, tie):
+    """A merger model that showed its price fails a test of value was told its figures do not tie (27 Dec 2026)."""
+    from openpyxl import Workbook
+
+    from engines.sheets.graph import ties
+    wb = Workbook()
+    m, c = wb.active, wb.create_sheet("Checks")
+    m.title = "Model"
+    m["B2"], m["B3"], m["B4"], c["B9"] = 100, 90, "=B2-B3", "=Model!B2=Model!B3"
+    assert ties(wb, formula, "Checks") is tie
+
+
+def test_a_growth_rate_on_the_checks_tab_is_no_check_that_checks_nothing(tmp_path):
+    """=B4/B5-1 beside figures typed from the files stood under a reply as a thing to look at (27 Dec 2026)."""
+    from openpyxl import Workbook
+
+    from meshpool_harness import office_finish as OF
+    wb = Workbook()
+    wb.active.title = "Model"
+    wb["Model"].append(["Revenue (SEK m)", 345])
+    c = wb.create_sheet("Checks")
+    for r in (["Figures from the files", None], ["ARR, Oct 2026 (SEK m)", 345], ["ARR, Oct 2025 (SEK m)", 303], ["Growth (%)", "=B2/B3-1"]):
+        c.append(r)
+    wb.save(tmp_path / "m.xlsx")
+    got = OF.review(tmp_path, 0, render=False)["files"][0]
+    assert not got["fails"] and any("only reads typed values" in x["message"] for x in got["opinions"]), got

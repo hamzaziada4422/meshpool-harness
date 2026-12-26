@@ -944,7 +944,7 @@ def validate(path: str, rules: dict | None = None, recompute: dict | None = None
                 bad = [loc for loc, val in flags if not (master and loc == master[0]) and not val]
                 where = "; ".join(f"{XC.quote_sheet(sh)}!{XC.cell_list([c for s_, c in bad if s_ == sh], 12)}"
                                   for sh in dict.fromkeys(s_ for s_, _ in bad))
-                failures.append(F("X12", "checks_failing", f"{len(bad)} integrity checks are FALSE: {where}.",
+                failures.append(F("X12", "checks_failing", f"{len(bad)} integrity check{'s are' if len(bad) != 1 else ' is'} FALSE: {where}.",
                                   sheet=bad[0][0], cell=bad[0][1], measured=len(bad), limit=0))
                 failures[-1]["cells"] = [f"{sh}!{c}" for sh, c in bad]
 

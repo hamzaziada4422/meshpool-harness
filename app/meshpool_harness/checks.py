@@ -473,6 +473,7 @@ def _problems(run_id: str) -> list[str]:
     kind of check instead: "the balance sheet does not balance" stood under a buyout model that has no balance sheet, for a
     row of the sources and uses called a plug (27 Dec 2026)."""
     out = [re.split(r"(?<=[a-z0-9!)])\. (?=[A-Z])", x)[0].strip().rstrip(".").replace("; ", ", ")[:200] for x in _details(run_id)]
+    out = list(dict.fromkeys(out))
     return out if len(out) <= 3 else [*out[:3], f"{len(out) - 3} more"]
 
 

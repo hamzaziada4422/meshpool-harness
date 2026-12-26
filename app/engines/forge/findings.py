@@ -63,7 +63,8 @@ def report(res: dict, fails: list, limit: int = 40) -> str:
     head += (f" {len(layout)} from the layout." if layout else "") + (f" {len(small)} smaller." if small else "") \
         + (f" {len(unseen)} not looked at." if unseen else "")
     lines = [head]
-    told = {f.get("rule") for f in fails}
+    told = {f.get("rule") for f in fails} - {f.get("rule") for f in res.get("failures") or []        # its line names the opinions as well
+                                             if f.get("status") == "fail" and not proved(f)}
     where = [re.sub(r"^\S+(?: M\d+)? (?:fail|warn): ", "", d) for d in res.get("digest") or [] if d.split(" ")[0] in told] if told else []
     if where:
         lines += ["Every place, by kind:"] + [f"- {d}" for d in where]
