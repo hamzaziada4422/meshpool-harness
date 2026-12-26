@@ -208,7 +208,7 @@ async function pagePlugins() {
   else plgDraw();
   const had = kept ? JSON.stringify(G.plg) : "";
   try { const [c, sk, pl] = await Promise.all([api("/api/connectors"), api("/api/skills"), api("/api/plugins").catch(() => ({plugins: [], catalog: []})),
-    S.officeSt || api("/api/office").then(r => { S.officeSt = r; }, () => {}), S.brandIcons || fetch("/brand/connectors.json").then(r => r.ok ? r.json() : {}).then(j => { S.brandIcons = j.icons || {}; }).catch(() => { S.brandIcons = {}; })]); S.connCache = c.connectors; S.skills = sk.skills; S.skillProblems = sk.problems || []; G.plg = {conns: c.connectors, skills: sk.skills, problems: sk.problems || [], plugins: pl.plugins || [], catalog: pl.catalog || []}; }
+    S.officeSt || api("/api/office").then(r => { S.officeSt = r; }, () => {}), loadMarks()]); S.connCache = c.connectors; S.skills = sk.skills; S.skillProblems = sk.problems || []; G.plg = {conns: c.connectors, skills: sk.skills, problems: sk.problems || [], plugins: pl.plugins || [], catalog: pl.catalog || []}; }
   catch (e) { if (kept || S.view !== "page" || S.page !== "plugins") return; return shell0(`<header class="gh"><h1>${T('shell.plugins')}</h1></header><div class="gempty"><b>Could not load plugins.</b><span>${esc(e.message)}</span></div>`); }
   if (S.view !== "page" || S.page !== "plugins") return;
   if (!kept || JSON.stringify(G.plg) !== had) plgDraw();
@@ -224,7 +224,7 @@ function plgDraw(top) {
   const hue = s => { let h = 0; for (const ch of String(s)) h = (h * 31 + ch.charCodeAt(0)) % 360; return h; };
   const logo = (name, icon) => `<span class="plogo" style="--hue:${hue(name)}">${icon || esc(String(name).slice(0, 1).toUpperCase())}</span>`;
   const sw = (attr, on, label) => `<label class="switch" title="${on ? "On" : "Off"}"><input type="checkbox" ${attr} ${on ? "checked" : ""} aria-label="${esc(label)}"><span></span></label>`;
-  const clogo = c => S.brandIcons && S.brandIcons[c.id] ? connLogo(c).replace('class="clogo"', 'class="clogo plogo"') : logo(c.name);
+  const clogo = c => connLogo(c, "plogo");
   const host = c => c.custom ? (() => { try { return new URL(c.url || "https://custom.local").host; } catch { return c.name || "Custom"; } })() : "meshpool directory";
   const draw = plgDraw, conv = $("#conv");
   {
