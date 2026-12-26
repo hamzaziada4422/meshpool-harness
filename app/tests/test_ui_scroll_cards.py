@@ -82,7 +82,7 @@ def test_a_reader_at_the_end_keeps_the_newest_line(rig):
         pg = rig.page(pw, 1280, 700)
         _work(rig, pg, 12)
         gap = "() => { const c = document.querySelector('#conv'); return c.scrollHeight - c.scrollTop - c.clientHeight; }"
-        pg.evaluate("() => { scrollConv(true); document.querySelector('.jobat')._until = Date.now() - 1; }")
+        pg.evaluate("() => { scrollConv(S.cur, true); document.querySelector('.jobat')._until = Date.now() - 1; }")
         pg.wait_for_selector("#jobNow", state="attached")
         pg.wait_for_timeout(500)
         assert pg.evaluate(gap) < 2
@@ -101,9 +101,9 @@ def test_a_chat_in_the_background_does_not_move_the_page_that_is_open(rig):
         pg.wait_for_timeout(500)
         pg.evaluate("() => { const e = document.createElement('div'); e.innerHTML = '<p style=\"height:40px;margin:0\">x</p>'.repeat(60); document.querySelector('#col').append(e); document.querySelector('#conv').scrollTop = 100; }")
         pg.wait_for_timeout(100)
-        pg.evaluate("() => { S.pinned = true; scrollConv(); }")
+        pg.evaluate("() => { S.pinned = true; scrollConv(S.cur); }")
         assert pg.evaluate(CONV) == 100
-        pg.evaluate("() => scrollConv(true)")
+        pg.evaluate("() => scrollConv(S.cur, true)")
         assert pg.evaluate(CONV) == 100
 
 

@@ -535,7 +535,7 @@ function editHere(mine, ei, later) {
   drawFiles(); ta.value = was.text; fit(); ta.focus({preventScroll: true}); ta.setSelectionRange(ta.value.length, ta.value.length);
   bringUp(box); bringUp(ta);                    // all of it, and the field in any case
   const at = c.scrollTop;
-  const cancel = () => { const back = followed && Math.abs(c.scrollTop - at) < 2; end(); if (back || convLen(c) - c.scrollTop < 8) scrollConv(true); $('[data-ma="edit"]', mine)?.focus({preventScroll: true}); };
+  const cancel = () => { const back = followed && Math.abs(c.scrollTop - at) < 2; end(); if (back || convLen(c) - c.scrollTop < 8) scrollConv(cur, true); $('[data-ma="edit"]', mine)?.focus({preventScroll: true}); };
   const send = async () => {
     if (go.disabled || S.cur !== cur) return;
     if (cur.busy) return toast(T("chat.wait_first"));

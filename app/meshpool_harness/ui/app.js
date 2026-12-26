@@ -943,7 +943,7 @@ async function sendNow(interrupt) {
   // moved the composer and everything above it. (fitInput lets go on the first key.)
   inp.value = ""; resetInput(inp);                         // an empty box never stays tall after a send
   // Doherty threshold: answer the press at once, before the server does
-  S.sendHold = Date.now() + 2500; setWorking("Sending"); scrollConv(true);
+  S.sendHold = Date.now() + 2500; setWorking("Sending"); scrollConv(S.cur, true);
   let created = null; const draft0 = {project: S.draft.project, pid: S.draft.pid, incognito: !!S.draft.incognito};
   try {
     if (!S.cur) {
@@ -1503,33 +1503,35 @@ function commitStage(cur) {
   // that jump arrived after the real heights, read as the reader scrolling up and unpinned the chat, so about one open
   // in six stayed at the top (UX audit 0.0.18). The newest items get their real size before the first paint (.settle
   // in app.css), and scroll events until the second frame never unpin.
-  col.classList.add("settle"); S.settling = true;
+  col.classList.add("settle"); const mine = S.settling = {};         // the chat drawn after this one has its own
   const find = cur.find; cur.find = "";
-  const place = find ? null : toPlace(cur), still = () => { if (place && S.cur === cur && !S.pinned && !S.userScrollAt) place(); };
+  const place = find ? null : toPlace(cur), still = () => { if (place && onScreen(cur) && !S.pinned && !S.userScrollAt) place(); };
   S.placing = still;                              // sizes that turn real within a frame are answered before it is painted (setupScroll)
-  if (!place) scrollConv(true);
+  if (!place) scrollConv(cur, true);
   if (cur.live) easeStart(cur.live);
   requestAnimationFrame(() => { still(); requestAnimationFrame(() => {
+    if (S.settling && S.settling !== mine) return;
     still(); col.classList.remove("settle"); still(); S.settling = false; if (S.placing === still) S.placing = null;
-    if (find && S.cur === cur) findInChat(find); else if (S.pinned) scrollConv();
+    if (find && onScreen(cur)) findInChat(find); else if (S.pinned) scrollConv(cur);
   }); });
 }
 // Coming from a search: scroll to the first message that holds the words and mark the match for a moment.
 function findInChat(q) {
-  const col = $("#col"), conv = $("#conv"); if (!col || !conv) return false;
+  const col = $("#col"), conv = $("#conv"), cur = S.cur, moved = S.userScrollAt; if (!col || !conv) return false;
+  const again = go => setTimeout(() => { if (onScreen(cur) && S.userScrollAt === moved) go(); }, 250);      // once more when the heights are real, unless the person has moved
   unparkAll();                                       // the search reads every message
   const words = String(q || "").toLowerCase().split(/\s+/).filter(Boolean); if (!words.length) return false;
   const phrase = words.join(" "), msgs = $$(".msg-user .b, .msg-ai", col);
   const text = el => (el.textContent || "").replace(/\s+/g, " ").toLowerCase();
   const el = msgs.find(m => text(m).includes(phrase)) || msgs.find(m => words.every(w => text(m).includes(w)));
-  if (!el) { S.pinned = true; scrollConv(true); return false; }
+  if (!el) { S.pinned = true; scrollConv(cur, true); return false; }
   const tw = document.createTreeWalker(el, NodeFilter.SHOW_TEXT); let hit = null;
   for (const w of [phrase, ...words]) { tw.currentNode = el; for (let t; (t = tw.nextNode());) { const i = t.data.toLowerCase().indexOf(w); if (i >= 0) { hit = [t, i, w.length]; break; } } if (hit) break; }
   if (words.length > 3 && !(hit && hit[2] === phrase.length)) {      // a passage with bold words or links in it: its paragraph is marked, not its first "the"
     const box = $$("p, li, td, tr, h1, h2, h3, h4, blockquote", el).filter(n => text(n).includes(phrase)).pop();
     if (box) {
       const go = () => { const b = box.getBoundingClientRect(), cb = conv.getBoundingClientRect(); conv.scrollTop += b.top - cb.top - cb.height / 3; };
-      S.pinned = false; box.classList.add("findline"); go(); setTimeout(go, 250);
+      S.pinned = false; box.classList.add("findline"); go(); again(go);
       setTimeout(() => box.classList.remove("findline"), 3500);
       return true;
     }
@@ -1538,7 +1540,7 @@ function findInChat(q) {
   let mk = null;
   if (hit) { const r = document.createRange(); r.setStart(hit[0], hit[1]); r.setEnd(hit[0], hit[1] + hit[2]); mk = document.createElement("mark"); mk.className = "findhit"; r.surroundContents(mk); }
   const go = () => { const box = (mk || el).getBoundingClientRect(), cb = conv.getBoundingClientRect(); conv.scrollTop += box.top - cb.top - cb.height / 3; };
-  go(); setTimeout(go, 250);
+  go(); again(go);
   setTimeout(() => { if (mk && mk.isConnected) { mk.replaceWith(document.createTextNode(mk.textContent)); el.normalize(); } }, 3500);
   return true;
 }
@@ -1578,7 +1580,7 @@ function parkBlock(w) {
 function unparkBlock(w) {
   const p = PARKED.get(w); if (!p) return;
   PARKED.delete(w); delete w.dataset.parked;
-  const conv = $("#conv"), above = conv && w.getBoundingClientRect().bottom < conv.getBoundingClientRect().top;
+  const conv = $("#conv"), above = conv && w.isConnected && w.getBoundingClientRect().bottom < conv.getBoundingClientRect().top;
   w.replaceChildren(...p.kids); w.style.height = "";
   if (above) { const d = realH(w) - p.h; if (Math.abs(d) >= .5) conv.scrollTop += d; }
 }
@@ -1812,7 +1814,7 @@ function ingest(cur, v) {
   if ("goal_state" in v) window.renderGoal010?.(cur);   // goal mode: the card above the thread (goal.js)
   renderTrust(cur);
   if (first && S.panel) panelAgain();
-  if (first && S.pinned) scrollConv(true);
+  if (first && S.pinned) scrollConv(cur, true);
   if (!cur.stage) cur.place = null;                          // used: a chat rebuilt later (undo, rewind) opens at its end
   if (!cur.ready) setTimeout(() => { if (S.cur === cur && !cur.stage) cur.ready = true; }, 50);
   if (prevState && prevState !== v.state && S.panel === "session") S.spTick?.();     // 4 s while it works, 15 s while idle
@@ -2125,7 +2127,7 @@ function waitNote(secs, stuck, again, text) {
     n.innerHTML = `<span class="dot run"></span><span class="wn"></span><button class="linkbtn" data-retry type="button" hidden>${T("chat.try_again")}</button><button class="linkbtn" data-stop type="button">${T("composer.stop")}</button>`;
     $("[data-stop]", n).onclick = () => stopNow();
     $("[data-retry]", n).onclick = () => retryLast();
-    col.appendChild(n); scrollConv();
+    col.appendChild(n); scrollConv(S.cur);
   }
   // The last step in plain words, so a long wait says where the work stands ("Last step: converted. Still
   // working."), not only that it waits (Sara, round 3).
@@ -2141,12 +2143,15 @@ function waitNote(secs, stuck, again, text) {
 const convLen = c => c.scrollHeight - c.clientHeight;
 function bringUp(el) { const c = $("#conv"), was = c?.scrollTop; el?.scrollIntoView({block: "nearest"}); if (c && c.scrollTop < was - 2) S.pinned = false; }
 // The same box holds the pages: a chat at work behind an open page moves nothing in it.
-function scrollConv(force) { const c = $("#conv"); if (!c || S.view !== "chat" || !S.cur) return; if (force) { S.pinned = true; S.userScrollAt = 0; } if (S.pinned) { c.scrollTop = c.scrollHeight; S.convTop = c.scrollTop; S.convLen = convLen(c); $(".jumpdown")?.setAttribute("hidden", ""); } }
+// Every move of the box #conv that is made later belongs to one chat. Pages and the other chats use the same box, and a move for a chat that was
+// left threw them to their end (gate 13): asked is the chat that wants it, and without it nothing moves.
+const onScreen = cur => S.view === "chat" && !!cur && S.cur === cur;
+function scrollConv(asked, force) { const c = $("#conv"); if (!c || !onScreen(asked)) return; if (force) { S.pinned = true; S.userScrollAt = 0; } if (S.pinned) { c.scrollTop = c.scrollHeight; S.convTop = c.scrollTop; S.convLen = convLen(c); $(".jumpdown")?.setAttribute("hidden", ""); } }
 // A card that needs an answer (an approval, a question): brought into view only for a reader at the end. Someone who
 // scrolled up to read is not pulled down (owner, Dec 2026: "I need to be able to swipe away without it constantly
 // bringing me back"); the pill says an answer is waiting instead.
 function answerWaiting() {
-  if (S.pinned) return scrollConv(true);
+  if (S.pinned) return scrollConv(S.cur, true);
   const jd = $(".jumpdown"); if (!jd) return;
   jd.textContent = "A question is waiting"; jd.hidden = false;
 }
@@ -3223,14 +3228,14 @@ let flipBusy = false;
 // after the change. Without it the text re-wrapped, the chat scrolled, and "Jump to latest" showed over the reply.
 function readerAnchor() {
   const c = $("#conv"), col = $("#col");
-  if (!c || !col || S.view !== "chat") return () => {};
+  const cur = S.cur; if (!c || !col || !onScreen(cur)) return () => {};
   const gap = c.scrollHeight - c.scrollTop - c.clientHeight, top = c.getBoundingClientRect().top;
   const atEnd = gap < 80;
   let el = null, off = 0;
   if (!atEnd) for (const k of col.children) { const r = k.getBoundingClientRect(); if (r.bottom > top + 1) { el = k; off = r.top - top; break; } }
   const was = c.scrollTop;
   const put = () => {
-    if (!c.isConnected) return;
+    if (!c.isConnected || !onScreen(cur)) return;
     if (atEnd) { if (S.pinned) c.scrollTop = c.scrollHeight; return; }
     if (el && el.isConnected) c.scrollTop += (el.getBoundingClientRect().top - c.getBoundingClientRect().top) - off;
     else c.scrollTop = was;
@@ -3241,7 +3246,7 @@ function readerAnchor() {
     put();
     let n = 0, stop = false; const quit = () => { stop = true; };
     for (const ev of ["wheel", "touchstart", "keydown", "mousedown"]) c.addEventListener(ev, quit, {once: true, passive: true});
-    const tick = () => { if (stop || ++n > 45) return; put(); requestAnimationFrame(tick); };
+    const tick = () => { if (stop || ++n > 45 || !onScreen(cur)) return; put(); requestAnimationFrame(tick); };
     requestAnimationFrame(tick);
   };
 }

@@ -209,9 +209,9 @@ def test_the_field_stays_in_view_when_a_message_with_files_is_edited(page, app, 
         _send(page, app, f"What does this cost, round {n}?", n)
     top = "() => document.querySelectorAll('#col .msg-user')[2].getBoundingClientRect().top - document.querySelector('#conv').getBoundingClientRect().top"
     for room in range(8, 120, 16):                               # the message stands just below the top edge, at the end of the chat
-        page.evaluate("() => { S.pinned = true; scrollConv(true); }")
+        page.evaluate("() => { S.pinned = true; scrollConv(S.cur, true); }")
         page.evaluate("""([want, top]) => { const c = document.querySelector('#col'), f = [...c.children].find(x => x.dataset.fill) || c.appendChild(Object.assign(document.createElement('div'), {}));
-          f.dataset.fill = '1'; f.style.height = '0px'; scrollConv(true); const d = eval(top)() - want; f.style.height = Math.max(0, d) + 'px'; scrollConv(true); }""", [room, top])
+          f.dataset.fill = '1'; f.style.height = '0px'; scrollConv(S.cur, true); const d = eval(top)() - want; f.style.height = Math.max(0, d) + 'px'; scrollConv(S.cur, true); }""", [room, top])
         page.wait_for_timeout(150)
         was = page.evaluate("document.querySelector('#conv').scrollTop")
         page.evaluate("document.querySelectorAll(\"#col .msg-user [data-ma='edit']\")[2].click()")
