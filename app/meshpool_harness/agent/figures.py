@@ -13,6 +13,7 @@ import shutil
 import sys
 import threading
 import time
+from contextlib import nullcontext
 from pathlib import Path
 
 from meshpool_harness.core.swallowed import swallowed
@@ -23,6 +24,7 @@ EDITS = ("edit_office_file", "add_table", "add_chart")          # their text may
 LOOKS = ("read_document", "read_financials", "recalc_and_read", "company_logo", "find_icon", "check_deck", "check_workbook", "check_document", "measure_office_file",
          "slide_layouts", "deck_search", "deck_check", "excel_map", "excel_trace", "excel_diff", "excel_audit", "office_find", "fit_text", "place_on_grid")
 DOCS = (".docx", ".pptx", ".pdf")
+TEXTS = (".md", ".txt", ".html", ".htm")
 _NOW = threading.local()                                         # the call that runs: what its references were, what it wrote
 
 
@@ -105,6 +107,8 @@ def start(tool: str, args: dict) -> tuple[dict, str]:
         whole = tool in WRITERS
         if not any("{{" in t for t in _texts(args)):
             return args, ""
+        if tool in EDITS:                                      # a file with fields of its own is a template: a plain {{name}} in it is one of them
+            whole = not any(m for p in _paths(args) if p.suffix.lower() in DOCS[:2] for m in B.REF.finditer(B._all_text(p, [])))
         book = B.load(chat)
         out, used, unknown = _fill(B, args, book, whole)
         if unknown or not book["figures"]:                     # a script saved the workbook, and no tool of ours saw it
@@ -116,8 +120,7 @@ def start(tool: str, args: dict) -> tuple[dict, str]:
             else:
                 book = {"figures": [f for p in more for f in B.build(p)]}
             out, used, unknown = _fill(B, args, book, whole)
-        unknown = [u for u in unknown if "!" in u["said"] or "|" in u["said"] or whole and u["near"]]
-        if unknown:
+        if unknown and (used and whole or any("!" in u["said"] or "|" in u["said"] or whole and u["near"] for u in unknown)):
             return args, B.unknown_note(unknown) + "\nNothing was made or changed."
         _NOW.used = used
         return out, ""
@@ -305,20 +308,48 @@ def closing(chat: str, root, final: str, wrote=(), since: float = 0, own=None, l
         B, root = _book(), Path(root)
         paths = [p for w in wrote or () if (p := Path(root) / w).is_file() and not p.name.startswith("~$") and ".meshpool" not in p.parts]
         books, docs = [p for p in paths if p.suffix.lower() in B.BOOKS][:12], [p for p in paths if p.suffix.lower() in DOCS][:24]
-        if not books and not B.load(chat)["files"] and "{{" not in final:
+        if not books and not docs and not B.load(chat)["files"] and "{{" not in final:
             return final
         B.note(chat, root, books)
+        rows = []
         if write:
             B.sync(chat, root, add=[], own=own, remake=_remake(chat, root), lang=lang)
             book = B.load(chat)
-            for p in docs:
-                if (book["made"].get(B._key(p, root)) or {}).get("sha") != B._sha(p):
-                    B.record(chat, root, p)
+            for p in [*docs, *(p for p in paths if p.suffix.lower() in TEXTS)][:36]:
+                known = (book["made"].get(B._key(p, root)) or {}).get("sha") == B._sha(p)
+                used, gone, fields = _settle(B, chat, root, p, own)
+                if used or gone or fields:
+                    rows.append((p.name, gone, fields))
+                if p.suffix.lower() in DOCS and (used or gone or not known):
+                    B.record(chat, root, p, used=used or None)
         else:
             B.refresh(chat, root, add=[])
-        out, _, _ = B.fill(final, B.load(chat))
-        say = B.told_once(chat, since, lang)
-        return f"{out.rstrip()}\n\n{say}".strip() if say and say not in out else out
+        if "{{" in final and not B.load(chat)["figures"] or B.open_refs(final, B.load(chat)):                   # a script saved the workbook, and no tool of ours saw it
+            B.note(chat, root, _of_folder(root))
+            B.refresh(chat, root, add=[])
+        book = B.load(chat)
+        out, gone = B.left_open(B.fill(final, book)[0], book)
+        say = "\n\n".join(t for t in (B.told_once(chat, since, lang), B.left_out([("", gone, [])] + rows, lang)) if t and t not in out)
+        return f"{out.rstrip()}\n\n{say}".strip() if say else out
     except Exception as e:  # noqa: BLE001 - the reply stands as written
         swallowed(e, "agent.figures.closing")
-        return final
+        return _book().left_open(final, [])[0]
+
+
+def _settle(B, chat: str, root, p: Path, own) -> tuple[list, list, list]:
+    """The references a script left in a file, filled or taken out (book.settle)."""
+    if p.suffix.lower() == ".pdf":
+        return [], [], []
+    try:
+        if "{{" not in (p.read_text(encoding="utf-8", errors="replace") if p.suffix.lower() in TEXTS else B._all_text(p, [])):
+            return [], [], []
+        book = B.load(chat)
+        if any(B.settle(p, book, write=False)[:2]) and not book["files"] or B.settle(p, book, write=False)[1]:
+            B.note(chat, root, _of_folder(Path(root)))
+            B.refresh(chat, root, add=[])
+            book = B.load(chat)
+        with own([p]) if own else nullcontext():
+            return B.settle(p, book)
+    except Exception as e:  # noqa: BLE001 - open elsewhere, or no text: the other files go on
+        swallowed(e, "agent.figures._settle")
+        return [], [], []
