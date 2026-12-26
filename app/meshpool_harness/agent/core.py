@@ -37,6 +37,7 @@ from meshpool_harness.agent.history_repair import repair_tool_pairs
 from meshpool_harness.agent import after_build as AB
 from meshpool_harness.agent import own_programs as OP
 from meshpool_harness.agent import repeats as RP
+from meshpool_harness.agent import step_files as SF
 from meshpool_harness.agent import ask as ASK
 from meshpool_harness.agent import command_words as CW
 from meshpool_harness.agent import outside as OUT
@@ -45,6 +46,7 @@ from meshpool_harness.core import gateway as GW
 from meshpool_harness.core import nocure as NC
 from meshpool_harness.core import http as _mhttp
 from meshpool_harness.core import permrules as PR
+from meshpool_harness.core import write_hold as WH
 from meshpool_harness.core import wincmd as WC
 from meshpool_harness.core import tools as T
 from meshpool_harness.core import usage
@@ -1676,6 +1678,7 @@ def _shrink_context(messages: list, limit: int, hard: bool = False, keep_images:
     _shrink_args(messages)
 
 
+_SHORT_SEARCHES = 8           # web_research calls a turn may still make once its research time is used up
 _RESEARCH_MIN_S = 20.0       # less research time than this left in the turn: the call is not started
 
 
@@ -6578,13 +6581,14 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                 said = ""
                 shots = []
                 step_out = []
-                edit_failed = False
+                edit_failed: list = []                   # the files whose edit failed in this step
                 held = False
                 for batch in _batches(calls):
                     self._check_stop()
                     # an edit in this step failed: a check, a commit or a deck may be built on it, so those wait. A look, or
                     # another edit (it fails by itself when it needs the first one), does not
-                    if edit_failed and any(_changes_things(c) and not self._looks_or_edits(c) for c in batch):
+                    if edit_failed and any(_changes_things(c) and not self._looks_or_edits(c)
+                                           and not self._apart_from(c, edit_failed) for c in batch):
                         for c in batch:
                             self.messages.append({"role": "tool", "tool_call_id": c["id"], "content": (
                                 "Not run: an edit earlier in this turn failed, so this call was skipped. Fix the edit "
@@ -6629,7 +6633,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                         note_result(self, c, out)    # a conversion of the person's own file is no draft
                         if (c.get("function") or {}).get("name") in self._EDIT_TOOLS \
                                 and str(out).lstrip().startswith(("ERROR", "Error", "error:")):
-                            edit_failed = True
+                            edit_failed += self._edited_files(c)
                     if self.mcp is not None and getattr(self.mcp, "last_images", None):
                         shots += [(batch[-1].get("function", {}).get("name", ""), im) for im in self.mcp.last_images]
                         self.mcp.last_images = []
@@ -6670,6 +6674,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                     f"Stopped after {cap} steps in one turn. What was done so far is kept. Send a message (for example "
                     "\"continue\") to carry on. The limit is \"Max steps per reply\" in Settings (MH_MAX_STEPS; 0 = no "
                     "limit).")})
+            final = SF.say_dropped(self, final)
             final = PRULE.close(self, g, final)          # no picture was made: said below the reply, in one true line (G1)
         except (Interrupted, KeyboardInterrupt):
             n0 = len(self.messages)
@@ -7076,6 +7081,37 @@ class Agent(GuardsMixin, ReviewLoopMixin):
         return _PLAN.state(self._todos)
 
     _EDIT_TOOLS = ("apply_patch", "edit", "write_file", "edit_file")
+
+    @staticmethod
+    def _edited_files(c: dict) -> list:
+        """The files an edit names, [""] when it names none."""
+        try:
+            a = json.loads((c.get("function") or {}).get("arguments") or "{}")
+        except ValueError:
+            a = {}
+        text = "\n".join(str(v) for v in a.values()) if isinstance(a, dict) else ""
+        return re.findall(r"(?m)^\*\*\* (?:Update|Add|Delete) File: (.+?)\s*$", text) or \
+            [str(a.get("path") or a.get("file_path") or "") if isinstance(a, dict) else ""]
+
+    def _apart_from(self, c: dict, failed: list) -> bool:
+        """A command on other files than the ones whose edit failed: it names files of the folder, none of them one of
+        those and none a program (which may read them), it is no git command and it sends and destroys nothing. Nothing in it
+        can rest on that edit."""
+        f = c.get("function") or {}
+        if f.get("name") not in ("shell", "exec_command", "bash", "bash_many"):
+            return False
+        text = str(f.get("arguments") or "")
+        try:
+            args = json.loads(text or "{}")
+        except ValueError:
+            return False
+        if self._leaves(f["name"], args)[0] or self._skip_reason(f["name"], args) or self._no_way_back(f["name"], args):
+            return False                                  # what cannot be taken back waits for the edit
+        if "" in failed or re.search(r"\bgit\b|glob|listdir|iterdir|walk\(|\*", text) or any(os.path.basename(p) in text for p in failed):
+            return False
+        named = {m for m in re.findall(r"[\w][\w. -]*\.\w{1,5}\b", text)} | set(re.findall(r"[\w./-]+\.\w{1,5}\b", text))
+        there = [n for n in named if (Path(self.root) / n).is_file()]
+        return bool(there) and not any(n.lower().endswith(SF.CODE) for n in there)
 
     def _looks_or_edits(self, c: dict) -> bool:
         """A call that changes nothing (a read, a read-only command, a connected app's list_ or get_), or an edit of a file."""
@@ -9863,12 +9899,24 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                     "python-pptx or pptxgenjs. Call make_deck with the user's request in their own words (add_slides "
                     "to add pages to a deck they have). It plans the storyline, draws the charts and tables, and "
                     "checks every page.")
-        if draws_slide_picture(text, asked, followup):
+        # with a deck made by the engine in this turn, a drawing is not a slide in its place: the structure chart for the memo
+        if (followup or not self._deck_made_this_turn()) and draws_slide_picture(text, asked, followup):
             return ("Not run: a slide is a .pptx built by the slides engine, never a picture drawn with code. "
                     + ("Use revise_slides to change the deck this chat built. " if followup else
                        "Use make_deck (one slide: slides=1) with what the slide must show. ")
                     + "If the user wants an image of it, make the .pptx first, then export it with convert_document.")
         return ""
+
+    def _deck_made_this_turn(self) -> bool:
+        for m in reversed(self.messages):
+            if m.get("role") == "user" and not str(m.get("content") or "").startswith("[meshpool]"):
+                return False
+            for tc in m.get("tool_calls") or []:
+                if str((tc.get("function") or {}).get("name") or "").endswith("make_deck"):
+                    done = next((str(t.get("content") or "") for t in self.messages if t.get("tool_call_id") == tc.get("id")), "")
+                    if done and not re.match(r"\s*(?:ERROR|Error|Not run|\[meshpool\] Not)", done):
+                        return True
+        return False
 
     def _offered_tool(self, suffix: str) -> str:
         """The full name of an offered tool that ends with `suffix` ("" when none is offered)."""
@@ -9970,6 +10018,33 @@ class Agent(GuardsMixin, ReviewLoopMixin):
             swallowed(e, "agent.core._skip_reason")
             return ""
 
+    def _no_way_back(self, name: str, args: dict) -> str:
+        """The question for a command that writes over or deletes a file Undo keeps no copy of (core/write_hold), or ""."""
+        try:
+            wd = os.path.join(str(self.root), args["workdir"]) if isinstance(args.get("workdir"), str) and args["workdir"] else None
+            made = self._chat_made()
+            return next((q for c in PR.commands_of(name, args) if (q := WH.question(
+                c, self.root, wd, made, self.mode in ("ask", "edits") and not self._sandboxed()))), "")
+        except Exception as e:  # noqa: BLE001 - the other checks still stand
+            swallowed(e, "agent.core._no_way_back")
+            return ""
+
+    def _ask_held(self) -> str:
+        """A program of the step that just ran was stopped before a write Undo could not take back: the person is asked
+        now, and a yes lets the agent run it again. "" when nothing was stopped."""
+        said = []
+        for kind, path in WH.taken(self.ws):
+            n = os.path.basename(path)
+            decision, note = self._asked(PR.approve_with_scope, self.approve, "edit", WH.card(path, kind, self.root), path, "once") \
+                if self.approve else ("no", "Nobody can answer here: leave it to the user.")
+            if decision in ("yes", "always", "save"):
+                self.ws.__dict__.setdefault("may_write", set()).add(path)
+                said.append(f"The program was stopped before it wrote {n}, and the user has now allowed it. Run it again." + (f" Their note: {note}" if note else ""))
+            else:
+                said.append(f"The program was stopped before it wrote {n}, and the user did not allow it. Leave that file as it is, and "
+                            f"save the result in the project folder under another name. {note or ''}".rstrip())
+        return "".join(f"\n\n[meshpool] {x}" for x in said)
+
     def _leaves(self, name: str, args: dict) -> tuple[str, str]:
         """(question, what a yes for the chat covers) when a call in Skip permissions sends something private out: an
         address that carries what this chat read, or a file given to another computer; ("", "") otherwise."""
@@ -9990,7 +10065,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
         once (no "always" for it), and something private leaving this computer (_leaves). Bypass permissions: nothing asks, not even that."""
         if self.mode == "bypass":
             return True, ""
-        why, scope = self._skip_reason(name, args), "once"
+        why, scope = self._skip_reason(name, args) or self._no_way_back(name, args), "once"
         if not why:
             why, scope = self._leaves(name, args)      # something private leaving this computer: a yes can cover the chat
         if not why or scope != "once" and scope in self.ws.__dict__.setdefault("may_leave", set()):
@@ -10001,7 +10076,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
         shown = [str(args.get("code") or "")] if name == "run_code" else PR.commands_of(name, args)
         detail = "\n".join(c for c in shown if c) or json.dumps(args, indent=1, ensure_ascii=False)[:3000]
         kind = "mcp" if name.startswith("mcp__") else "bash"
-        decision, note = self._asked(PR.approve_with_scope, self.approve, kind, why if why.startswith("Send this") else f"{why} Go ahead?", detail[:3000], scope)
+        decision, note = self._asked(PR.approve_with_scope, self.approve, kind, why if why.startswith(("Send this", "Change ")) else f"{why} Go ahead?", detail[:3000], scope)
         if decision in ("always", "save") and scope != "once":
             self.ws.may_leave.add(scope)
         if decision in ("yes", "always", "save"):
@@ -10123,6 +10198,8 @@ class Agent(GuardsMixin, ReviewLoopMixin):
             if _allow_hit([r for r in rules["allow"] if r.startswith("bash:")], name, args, root=self.root):   # can bring back ...
                 return True, ""          # ... unless the user allowlisted this command ("bash:rm -rf build*"; a bare
             risky = risky or "destructive"                    # "bash" or --allowed-tools bash allows the tool, not this)
+        no_way_back = "" if risky or destr else self._no_way_back(name, args)
+        risky = risky or no_way_back
         if name == "diagnostics" and self.mode != "auto" and not risky:
             from meshpool_harness import trust as TRD
             if not TRD.is_trusted(self.root):      # cargo check, dotnet build run the project's own build code
@@ -10193,7 +10270,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                     all(PR.granted(c, pats) and not PR.deletes(c) and not CW.takes_out(c, self.root) for c in cmds):
                 return True, ""                # the chat grant covers only the command patterns the user allowed
         elif group in self.always and risky != "destructive" and not _destructive(args, self.root) and not destr \
-                and not orisk and sends_scope != "once":
+                and not orisk and not no_way_back and sends_scope != "once":
             return True, ""                    # a chat grant never covers a destructive command (OSS-18)
         if self._judged_safe(name, args, group, cmds, wd, wd_ok, risky, destr):
             return True, ""                    # MH_COMMAND_JUDGE: a second opinion turned this question into a yes
@@ -10289,7 +10366,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
         if folder:                                 # why this asks: said once in the app, with the fix where there is one
             self._say_no_sandbox()
         scope = (sends_scope if sends else
-                 "once" if risky == "destructive" or _destructive(args, self.root) or orisk or outside_edit or gone else   # a destructive command: this once only
+                 "once" if risky == "destructive" or no_way_back or _destructive(args, self.root) or orisk or outside_edit or gone else   # a destructive command: this once only
                  # no sandbox: one yes for the chat. Said plainly (review, 0.0.18): nothing isolates these commands
                  "ordinary steps in this folder" if folder else
                  "all file edits" if group == "edit" else "this tool" if group != "bash" else
@@ -10886,9 +10963,17 @@ class Agent(GuardsMixin, ReviewLoopMixin):
         tno = getattr(self, "_turn_no", 0)
         rec = self.__dict__.get("_research_t")
         if not rec or rec.get("turn") != tno:
-            rec = self.__dict__["_research_t"] = {"turn": tno, "s": 0.0}
+            rec = self.__dict__["_research_t"] = {"turn": tno, "s": 0.0, "past": 0}
         rec["s"] += max(0.0, add)
         return rec["s"]
+
+    def _research_over(self) -> bool:
+        """Whether the searches allowed past the turn's research time have run too; counts this one when not."""
+        if _research_turn_s() - self._research_spent() >= _RESEARCH_MIN_S:
+            return False
+        rec = self.__dict__["_research_t"]
+        rec["past"] = rec.get("past", 0) + 1
+        return rec["past"] > _SHORT_SEARCHES
 
     def _run_tool(self, c: dict, cut: bool = False) -> str:
         """One tool call, on the run's trace (core/runtrace.py): name, arguments, result, seconds, and the traceback of a crash."""
@@ -11114,6 +11199,9 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                 try:
                     if args.get("check"):
                         out = WEB.verify_numbers(args["check"], args.get("ledger", ""))
+                    elif self._research_over():
+                        out = (f"Not run: this turn's research time is used up and {_SHORT_SEARCHES} more searches have run since. Write the "
+                               "answer from the sources you have, and say which part has no source yet. The user can ask for more research.")
                     elif (args.get("deep") or args.get("subquestions")) and \
                             (left := _research_turn_s() - self._research_spent()) >= _RESEARCH_MIN_S:
                         t_r = time.time()            # past the turn's budget it is the short search below, never a refusal
@@ -11243,7 +11331,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                 if ok and not denied and (name == "bash_start" or (
                         name == "exec_command" and T.exec_session_id(locals().get("out")) is not None)):
                     cp.window_open()                    # the background process may still change files
-        out = clean(str(out))
+        out = clean(str(out)) + self._ask_held() + (SF.after(self, name, args) if cp_on and isinstance(args, dict) else "")
         if ci_note:
             out += "\n\n" + ci_note
         if name in ("bash", "shell", "exec_command") and not denied and not bad and len(self.ws.commands) > n_cmds0:

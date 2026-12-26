@@ -20,6 +20,7 @@ from meshpool_harness import fsio
 from meshpool_harness import leftovers as _leftovers
 from meshpool_harness import proctree as _proctree
 from meshpool_harness.core import doc_hints
+from meshpool_harness.core import write_hold as WH
 
 
 def swallowed(exc, where):                 # one debug-log line for an error carried on after (core/swallowed.py);
@@ -2626,6 +2627,8 @@ class Workspace:
             else:
                 env.setdefault("PYTHONUTF8", "1")
                 self._scratch(env)
+                WH.env(self, env, command)            # a write Undo cannot take back stops for the person
+                run_cmd = WH.keep_first(run_cmd, env)
                 bash = _bash()
                 from meshpool_harness.core import sandbox as _SB
                 mode = self.get_mode() if self.get_mode else None
@@ -2720,6 +2723,7 @@ class Workspace:
         env.setdefault("PYTHONUTF8", "1")
         env["PYTHONUNBUFFERED"] = "1"
         self._scratch(env)
+        WH.env(self, env, command)
         from meshpool_harness.core import sandbox as _SBX       # as in _run: never the user's own LibreOffice
         command = _SBX.system_office_rewrite(command, powershell=os.name == "nt" and not _bash())[0]
         held = _SBX.system_office_refusal(command, cwd=self.root)
@@ -2733,7 +2737,7 @@ class Workspace:
         bash = _bash()
         kw = {"creationflags": 0x00000200 | 0x08000000 | _held()} if os.name == "nt" else {"start_new_session": True}
         if bash:
-            args, shell = [bash, "-c", command], False
+            args, shell = [bash, "-c", WH.keep_first(command, env)], False
             if os.name != "nt":
                 from meshpool_harness.core import sandbox as _SB
                 mode = self.get_mode() if self.get_mode else None
@@ -2742,7 +2746,7 @@ class Workspace:
                 elif net_off:
                     args = _SB.net_cut(args) or args
             else:
-                args = [bash, "-c", fix_nul_redirect(command)]
+                args = [bash, "-c", fix_nul_redirect(args[2])]
         elif os.name == "nt":
             args, shell = ["powershell", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command",
                            "[Console]::OutputEncoding=[Text.Encoding]::UTF8; " + command], False

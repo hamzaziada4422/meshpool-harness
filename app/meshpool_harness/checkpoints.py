@@ -73,6 +73,37 @@ SKIP_DIRS = {".git", ".hg", ".svn", "node_modules", ".venv", "venv", "__pycache_
              ".next", ".nuxt", "dist", "build", ".cache", ".turbo", ".gradle", "target", ".idea", ".DS_Store",
              "Pods", ".terraform", ".tox", "coverage"}
 SKIP_FILES = {".DS_Store"}
+# Of those names, the ones that are ordinary words too: a deal folder has a "target" and a "build" with the person's own
+# files in it. Such a folder is skipped only when a tool made it: (what stands beside it, what stands in it).
+_JS, _PY = ("package.json",), ("pyproject.toml", "setup.py", "setup.cfg")
+_GRADLE = ("build.gradle", "build.gradle.kts")
+MADE_BY = {"target": (("Cargo.toml", "pom.xml", "build.sbt", "project.clj"), (".rustc_info.json", "maven-status")),
+           "build": ((*_JS, *_PY, *_GRADLE, "CMakeLists.txt", "Makefile", "meson.build", "pubspec.yaml"),
+                     ("CMakeCache.txt", "build.ninja")),
+           "dist": ((*_JS, *_PY, "Makefile", ".goreleaser.yml", ".goreleaser.yaml"), ()),
+           "coverage": ((*_JS, *_PY, ".nycrc"), ("lcov.info", "lcov-report", "clover.xml", "coverage-final.json")),
+           "htmlcov": (_PY, ("status.json", "coverage_html.js")),
+           "node_modules": (_JS, (".bin", ".package-lock.json", ".modules.yaml", ".yarn-integrity")),
+           "venv": ((), ("pyvenv.cfg",)), "Pods": (("Podfile",), ("Manifest.lock",))}
+# The person's documents: Undo keeps them also where .gitignore lists them, up to IGNORED_BYTES of them in one folder.
+DOCUMENTS = frozenset(".xlsx .xlsm .xlsb .xls .xltx .docx .docm .doc .dotx .pptx .pptm .ppt .potx .odt .ods .odp .rtf "
+                      ".pdf .csv .tsv .pages .numbers .key".split())
+IGNORED_BYTES = 200_000_000
+IGNORED_LOOK = 20_000            # entries looked at in ignored folders in one scan; a bigger one is not walked to its end
+NOT_KEPT: dict = {}              # folder -> what the last scan found there and did not keep ("data/" for a whole folder)
+
+
+def made_by_tool(d) -> bool:
+    """The folder d is the output of a build or an install, or a tool's own folder: made again when it is gone."""
+    d = Path(d)
+    if d.name not in MADE_BY:
+        return d.name in SKIP_DIRS or d.name.startswith(".meshpool")
+    beside, inside = MADE_BY[d.name]
+    return any((d.parent / x).exists() for x in beside) or any((d / x).exists() for x in (*inside, "CACHEDIR.TAG"))
+
+
+def is_document(path) -> bool:
+    return os.path.splitext(str(path))[1].lower() in DOCUMENTS
 MAX_FILE = 2_000_000             # files up to this always get a saved copy
 MAX_BIG = int(float(os.environ.get("MH_UNDO_BIG_MB", "200") or 200) * 1_000_000)   # bigger ones too, up to this size,
 BIG_BUDGET = int(float(os.environ.get("MH_UNDO_BIG_BUDGET_MB", "1000") or 1000) * 1_000_000)  # this much per chat;
@@ -297,7 +328,8 @@ def _unknown(path: str, manifest: dict) -> bool:
     if v is not None and not _stored(v):
         return True
     parts = path.split("/")
-    return any("/".join(parts[:i]) + "/" in manifest for i in range(1, len(parts)))
+    over = [manifest[d] for i in range(1, len(parts)) if (d := "/".join(parts[:i]) + "/") in manifest]
+    return any(v != "!documents" or not is_document(path) for v in over)   # an ignored folder: its documents were read
 
 
 def default_shared_dir(root) -> Path:
@@ -763,6 +795,7 @@ class Checkpoints:
         rules = _ignore_rules(self.root)
         files, count, new_cache, hashed = {}, 0, {}, False
         racy = time.time_ns() - RACY_NS
+        within, looked, ignored_bytes, not_kept = {}, 0, 0, set()     # within: ignored folder -> the outermost one
 
         def note(rel: str, marker: str) -> bool:
             nonlocal count
@@ -778,25 +811,33 @@ class Checkpoints:
             d = Path(dirpath)
             rel_d = "" if d == self.root else d.relative_to(self.root).as_posix()
             keep = []
+            top = within.get(rel_d)
+            if top is not None:
+                looked += len(dirnames) + len(filenames)
+                if looked > IGNORED_LOOK:
+                    files[top + "/"] = "!ignored"
+                    not_kept.add(top + "/")
+                    dirnames[:] = []
+                    continue
             for n in dirnames:
                 rel = f"{rel_d}/{n}" if rel_d else n
-                if n in SKIP_DIRS or n.startswith(".meshpool"):
+                if made_by_tool(d / n):
                     continue
                 if (d / n).is_symlink():
                     if not note(rel + "/", "!link"):
                         return None
                     continue
-                if _ignored(rel, True, rules):
-                    if not note(rel + "/", "!ignored"):
+                if top is not None or _ignored(rel, True, rules):
+                    if top is None and not note(rel + "/", "!documents"):
                         return None
-                    continue
+                    within[rel] = top if top is not None else rel
                 keep.append(n)
                 if dirs is not None:
                     dirs.add(rel)
             dirnames[:] = keep
             for n in filenames:
                 rel = f"{rel_d}/{n}" if rel_d else n
-                if n in SKIP_FILES:
+                if n in SKIP_FILES or top is not None and not is_document(n):
                     continue
                 p = d / n
                 try:
@@ -806,7 +847,12 @@ class Checkpoints:
                         return None
                     continue
                 marker = ("!link" if stat.S_ISLNK(st.st_mode) else "!special" if not stat.S_ISREG(st.st_mode)
-                          else "!ignored" if _ignored(rel, False, rules) else _big(st) if st.st_size > MAX_HASH else "")
+                          else _big(st) if st.st_size > MAX_HASH else "")
+                if not marker and (top is not None or _ignored(rel, False, rules)):
+                    ignored_bytes += st.st_size if is_document(n) else 0
+                    marker = "!ignored" if not is_document(n) else _big(st) if ignored_bytes > IGNORED_BYTES else ""
+                if marker and is_document(n):
+                    not_kept.add(rel)
                 if marker:
                     if not note(rel, marker):
                         return None
@@ -827,6 +873,8 @@ class Checkpoints:
                 if sha and st.st_mtime_ns < racy:
                     new_cache[rel] = [st.st_size, st.st_mtime_ns, sha]
                 hashed = True
+        if store:                                       # a big file past the chat's budget has only its hash kept
+            NOT_KEPT[str(self.root)] = not_kept | {r for r, v in files.items() if v.startswith(HASHED)}
         if persist:
             if hashed or len(new_cache) != len(cache):
                 self._cache_dirty = True
@@ -837,7 +885,7 @@ class Checkpoints:
     def _value_of(self, rel: str, rules=None, store: bool = True, durable: bool = False):
         """The recorded value of one path now, the way a scan would see it."""
         parts = rel.split("/")
-        if any(x in SKIP_DIRS or x.startswith(".meshpool") for x in parts[:-1]) or parts[-1] in SKIP_FILES:
+        if any(made_by_tool(self.root.joinpath(*parts[:i])) for i in range(1, len(parts))) or parts[-1] in SKIP_FILES:
             return None
         rules = _ignore_rules(self.root) if rules is None else rules
         cur = self.root
@@ -851,7 +899,7 @@ class Checkpoints:
                 return "!link"
             if not stat.S_ISDIR(st.st_mode):
                 return None
-            if _ignored("/".join(parts[:i + 1]), True, rules):
+            if not is_document(rel) and _ignored("/".join(parts[:i + 1]), True, rules):
                 return "!ignored"
         p = self.root / rel
         try:
@@ -864,7 +912,7 @@ class Checkpoints:
             return "!link"
         if not stat.S_ISREG(st.st_mode):
             return "!special"
-        if _ignored(rel, False, rules):
+        if not is_document(rel) and _ignored(rel, False, rules):
             return "!ignored"
         if st.st_size > MAX_HASH:
             return _big(st)
@@ -1127,6 +1175,7 @@ class Checkpoints:
     def tool(self, name: str, args: dict, read_only: bool = False):
         """Wrap one tool call (journal mode). See the module docstring."""
         t = None if (self.mode != "journal" or read_only) else self._open_turn()
+        self.step = None
         if t is None:
             yield
             return
@@ -1140,7 +1189,9 @@ class Checkpoints:
         try:
             yield
         finally:
-            self._book(t, *self._end_window(w))
+            seen = self._end_window(w)
+            self.step = seen[:2]                       # what this one call changed: value before, value after
+            self._book(t, *seen)
             self._flush()
             self._save_cache()
 
@@ -1169,7 +1220,12 @@ class Checkpoints:
         """The files (relative paths) the open turn wrote so far: booked by its tools (journal) or seen changed since
         it began (scan). None when no turn is open or it cannot tell (Undo off). meshpool's own end-of-turn writes
         (xl_values.fill) touch only these: a workbook the turn only read is never rewritten (Lina, round 3: a pandas
-        check turn left region_summary.xlsx with a new size and md5, and no "file changed")."""
+        check turn left region_summary.xlsx with a new size and md5, and no "file changed"). A person's file that was put
+        aside as it was (agent/step_files.py) is not the turn's work and stays byte for byte."""
+        got = self._turn_wrote()
+        return got and [p for p in got if p not in getattr(self, "put_aside", ())]
+
+    def _turn_wrote(self) -> list[str] | None:
         with self._lk:
             t = self._open_turn()
             if t is None:

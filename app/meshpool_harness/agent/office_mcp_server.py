@@ -2696,57 +2696,7 @@ _XLSX_ALIASES = {"set_formula": "set_cell", "set_value": "set_cell", "write_cell
                  "column_width": "set_column_width", "set_width": "set_column_width", "widen_column": "set_column_width"}
 
 
-# Sheet extensions (extLst ext uri) openpyxl drops on save, by what the user sees.
-_XLSX_EXT_NAMES = {"{78C0D931-6437-407D-A8EE-F0AAD7539E65}": "data bars or other Excel 2010 conditional formats",
-                   "{05C60535-1F16-4FD2-B633-F4F36F0B64E0}": "sparklines",
-                   "{CCE6A557-97BC-4B89-ADB6-D9C93CAAB3DF}": "Excel 2010 data validation lists",
-                   "{A8765BA9-456A-4DAB-B4F3-ACF838C121DE}": "slicers",
-                   "{3A4CF648-6AED-40F4-86FF-DC5316D8AED3}": "slicers"}
-_SHAPE = re.compile(rb"<(?:\w+:)?(?:sp|grpSp|cxnSp)[\s>/]")
-_EXT_URI = re.compile(rb"<(?:\w+:)?ext\b[^>]*?\suri=\"(\{[^\"]+\})\"")
-
-
-def _xlsx_lost_parts(p: Path) -> list[str]:
-    """What an openpyxl load and save would drop from this workbook, in words for the user; [] when nothing.
-    openpyxl keeps cells, styles, charts, images and plain comments, but not shapes and text boxes, form controls,
-    slicers, timelines, threaded comments or the Excel 2010 extensions in a sheet (data bars, sparklines)."""
-    import zipfile
-    found: list[str] = []
-
-    def add(what):
-        if what not in found:
-            found.append(what)
-    try:
-        with zipfile.ZipFile(p) as z:
-            for name in z.namelist():
-                low = name.lower()
-                if low.startswith("xl/drawings/drawing") and low.endswith(".xml"):
-                    if _SHAPE.search(z.read(name)):
-                        add("shapes or text boxes")
-                elif low.startswith("xl/ctrlprops/"):
-                    add("form controls")
-                elif low.startswith(("xl/slicers/", "xl/slicercaches/")):
-                    add("slicers")
-                elif low.startswith(("xl/timelines/", "xl/timelinecaches/")):
-                    add("timelines")
-                elif low.startswith("xl/threadedcomments/"):
-                    add("threaded comments")
-                elif low.startswith("xl/worksheets/sheet") and low.endswith(".xml"):
-                    tail = b""                       # streamed: a big sheet is never held whole
-                    with z.open(name) as f:
-                        while chunk := f.read(1 << 20):
-                            text = tail + chunk
-                            if b"extLst" in text:
-                                for uri in _EXT_URI.findall(text):
-                                    what = _XLSX_EXT_NAMES.get(uri.decode("ascii", "replace").upper())
-                                    if what:
-                                        add(what)
-                                    elif uri.upper() != b"{B025F937-C7B1-47D3-B67F-A62EFF666E3E}":
-                                        add("other Excel 2010 sheet extensions")   # that uri only links a rule to its x14 part
-                            tail = text[-400:]
-    except (OSError, zipfile.BadZipFile, KeyError):
-        return []                                    # openpyxl reports a damaged file itself
-    return found
+from meshpool_harness.agent.step_files import xlsx_extras as _xlsx_lost_parts  # noqa: E402 - what an openpyxl save drops
 
 
 def _open_in(p: Path) -> tuple[str, str]:

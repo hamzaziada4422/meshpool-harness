@@ -273,7 +273,9 @@ def _regen(p: Path, r: Path) -> bool:
         rel = p.relative_to(r).parts
     except ValueError:
         return False
-    return any(x in _REGEN_DIRS or x.endswith(".egg-info") for x in rel)
+    from meshpool_harness.checkpoints import MADE_BY, made_by_tool
+    return any(made_by_tool(r.joinpath(*rel[:i + 1])) if x in MADE_BY else x in _REGEN_DIRS or x.endswith(".egg-info")
+               for i, x in enumerate(rel))
 
 
 def _git_restorable(p: Path, r: Path) -> bool:
@@ -301,20 +303,8 @@ def _git_restorable(p: Path, r: Path) -> bool:
 
 def _undo_keeps(p: Path, r: Path) -> bool:
     """Undo (checkpoints.py) holds a copy of every file at p, so a delete there can be put back."""
-    from meshpool_harness import checkpoints as CK
-    try:
-        rules = CK._ignore_rules(r)
-    except Exception:  # noqa: BLE001
-        return False
-
     def kept(f: Path) -> bool:
-        try:
-            rel = f.relative_to(r).as_posix().split("/")
-            if f.is_symlink() or f.stat().st_size > CK.MAX_FILE:
-                return False
-        except (OSError, ValueError):
-            return False
-        return not any(CK._ignored("/".join(rel[:i]), i < len(rel), rules) for i in range(1, len(rel) + 1))
+        return not f.is_symlink() and not undo_covers(f, r)
     if p.is_symlink() or p.is_file():
         return kept(p) if not p.is_symlink() else True       # deleting a link never deletes what it points to
     n = 0
@@ -1534,15 +1524,21 @@ def undo_covers(path, root) -> str:
         rel = p.relative_to(r)
     except (OSError, ValueError):
         return "it is outside the folder"
-    if any(x in CK.SKIP_DIRS for x in rel.parts[:-1]):
+    parts = rel.as_posix().split("/")
+    if any(CK.made_by_tool(r.joinpath(*parts[:i])) for i in range(1, len(parts))):
         return "Undo does not keep files in that folder"
     try:
-        if p.exists() and p.stat().st_size > CK.MAX_FILE:
-            return f"Undo does not keep files over {CK.MAX_FILE // 1_000_000} MB"
+        lost = CK.NOT_KEPT.get(str(r))                          # None: the folder was not looked at yet
+        most = CK.MAX_FILE if lost is None else CK.MAX_BIG      # a bigger file is kept while the chat's room lasts
+        if p.exists() and p.stat().st_size > most:
+            return f"Undo does not keep files over {most // 1_000_000} MB"
     except OSError:
         return "it cannot be read"
+    if any(x in (lost or ()) for x in ("/".join(parts), *("/".join(parts[:i]) + "/" for i in range(1, len(parts))))):
+        return "the files Undo keeps in this folder take up all its room, so it kept no copy of this one"
+    if CK.is_document(p):
+        return ""
     rules = CK._ignore_rules(r)
-    parts = rel.as_posix().split("/")
     if any(CK._ignored("/".join(parts[:i]), i < len(parts), rules) for i in range(1, len(parts) + 1)):
         return "the folder's .gitignore lists it, so Undo does not keep it"
     return ""
