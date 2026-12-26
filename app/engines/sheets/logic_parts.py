@@ -17,7 +17,8 @@ _DEBT, _EQUITY = W._phrases("debt|borrowing|loan|dette|emprunt|الدين|الق
 _LOAN = W._phrases("loan amount|debt capacity|maximum loan|max loan|loan size|sized loan|borrowing base|capacite d'endettement|montant du pret|مبلغ القرض|الحد الاقصى للقرض|القدرة على الاقتراض")
 _WHOLE = W._phrases("total|portfolio|group|book|overall|ensemble|portefeuille|الاجمالي|اجمالي|المحفظة")
 _SAVED = W._phrases("saving|discount|reduction|decline|decrease|fall|down|loss|attrition|baisse|تخفيض|انخفاض")
-_BY = {12: "month", 4: "quarter", 2: "half-year", 52: "week"}
+_GAIN = W._phrases("profit|gain|plus value|benefice|ربح|الربح|مكسب")
+_PUT_IN = W._phrases("invested|investment|capital called|called capital|paid in|contributed|contributions|purchase price|cost basis|investi|prix d'achat|المستثمر|سعر الشراء")
 
 
 class Parts:
@@ -281,6 +282,21 @@ class Parts:
             down = [y for s, y in ps if s > 0 and y.v > 0 and b.kind(y) in ("cost", "outflow")]
             if up and down and len(up) + len(down) == len(ps) and not any(f["where"] == x.where for f in self.out):
                 self.say("sign", x, f"{x.f[:60]} adds {b.called(down[0])} ({down[0].at}, {self.show(down[0].v, down[0])}) to {b.called(up[0])}", "What is spent lowers the result", "Take it off")
+
+    def gain_on_cost(self) -> None:
+        """A profit on an investment that adds the money put in."""
+        b = self.b
+        for x in b.formulas:
+            if x.tree is None or not W._has(b.name(x), _GAIN) or b.is_ratio(x):
+                continue
+            ps = self._parts(x)
+            put = [y for s, y in ps if s > 0 and y.v > 0 and W._has(self._said(y), _PUT_IN)]
+            if len(ps) == 2 and len(put) == 1 and all(s > 0 and y.v > 0 for s, y in ps):
+                self.say("sign", x, f"{x.f[:60]} adds {put[0].where} ({self._said(put[0]).strip()[:40]}, {self.show(put[0].v, put[0])})", "A profit is what came back less what was put in", "Take it off")
+
+    def _said(self, y: Cell) -> str:
+        h = self.b.header(y.sheet, y.r, y.c)
+        return f"{self.b.name(y)} {h.text if h else ''}"
 
     def one_date(self) -> None:
         """The value of a company from the profit of one year less the debt of another."""

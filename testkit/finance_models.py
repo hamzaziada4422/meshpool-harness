@@ -413,7 +413,8 @@ FAULTS = {
     "mine: closure never counted": ("mine", [("Mine plan", f"{c}10", f"=SUM({c}6:{c}8)") for c in "BCDEFGH"], ("Mine plan!", "Closure")),
     "mine: discount factor rises": ("mine", [("Mine plan", f"{c}12", f"=(1+Inputs!$B$8)^{c}11") for c in "BCDEFGH"], ("Mine plan!",)),
     # fund
-    "fund: DPI on the commitments not paid in": ("fund", [("Returns", "B5", "=Flows!D8+Flows!B8")], ("Returns!B5",)),
+    "fund: DPI adds what was paid in": ("fund", [("Returns", "B3", "=Flows!D8+Flows!B8")], ("Returns!B3",)),
+    "fund: profit adds what was paid in": ("fund", [("Returns", "B5", "=Flows!D8+Flows!B8")], ("Returns!B5",)),
     "fund: IRR stops a year early": ("fund", [("Returns", "B2", "=IRR(Flows!E2:E6)")], ("Returns!B2",)),
     "fund: one year's flow turned round": ("fund", [("Flows", "E5", "=B5-D5")], ("Flows!E5",)),
     # wacc

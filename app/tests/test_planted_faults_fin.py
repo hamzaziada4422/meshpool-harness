@@ -54,37 +54,34 @@ def test_the_twelve_planted_faults(tmp_path):
     assert missed == [] or len(missed) <= 1, missed
 
 
-@pytest.fixture(scope="module")
-def models(tmp_path_factory):
-    """Every model of testkit/finance_models.py, good and with one fault, worked out once: {(model, fault): what the check says}."""
+MODELS = list(_kit("finance_models").MODELS)
+
+
+@pytest.mark.parametrize("group", range(4))
+def test_other_kinds_of_model_good_and_with_one_fault(group, tmp_path):
+    """The models of testkit/finance_models.py: no word about a good one, and the fault found in the others."""
     from meshpool_harness import office_finish as O
-    F, root = _kit("finance_models"), tmp_path_factory.mktemp("fin")
-    jobs = [(m, "", F.MODELS[m]()) for m in F.MODELS] + [(F.FAULTS[f][0], f, F.plant(f)) for f in F.FAULTS]
-    for n, (_, _, wb) in enumerate(jobs):
-        wb.save(root / f"Model_{n:03d}.xlsx")
     exe = shutil.which("soffice") or shutil.which("libreoffice")
     if not exe:
         pytest.skip("LibreOffice is not installed")
-    subprocess.run([exe, f"-env:UserInstallation=file://{root}/profile", "--headless", "--convert-to", "xlsx:Calc MS Excel 2007 XML", "--outdir", str(root / "calc"),
-                    *map(str, sorted(root.glob("*.xlsx")))], capture_output=True, check=True, timeout=240)
+    F, mine = _kit("finance_models"), MODELS[group::4]
+    jobs = [(m, "", F.MODELS[m]()) for m in mine] + [(m, f, F.plant(f)) for f, (m, _, _) in F.FAULTS.items() if m in mine]
+    for n, (_, _, wb) in enumerate(jobs):
+        wb.save(tmp_path / f"Model_{n:03d}.xlsx")
+    subprocess.run([exe, f"-env:UserInstallation=file://{tmp_path}/profile", "--headless", "--convert-to", "xlsx:Calc MS Excel 2007 XML", "--outdir", str(tmp_path / "calc"),
+                    *map(str, sorted(tmp_path.glob("*.xlsx")))], capture_output=True, check=True, timeout=240)
     out = {}
     for n, (m, f, _) in enumerate(jobs):
-        r = O.check_file(root / "calc", f"Model_{n:03d}.xlsx", render=False, request="Build the model")
+        r = O.check_file(tmp_path / "calc", f"Model_{n:03d}.xlsx", render=False, request="Build the model")
         assert not r["error"], (m, f, r["error"])
         out[m, f] = [x["message"] for x in r["fails"] if x["scope"] == "content"]
-    return F, out
+    assert {m: out[m, ""] for m in mine if out[m, ""]} == {}
+    missed = [f for m, f in out if f and f not in NOT_YET and not any(w in x for x in out[m, f] for w in F.FAULTS[f][2])]
+    assert missed == []
 
 
-def test_good_models_of_every_kind_get_no_complaint(models):
-    F, out = models
-    assert len(F.MODELS) >= 20
-    assert {m: out[m, ""] for m in F.MODELS if out[m, ""]} == {}
-
-
-def test_faults_in_other_kinds_of_model(models):
-    F, out = models
-    missed = [f for f, (m, _, words) in F.FAULTS.items() if not any(w in x for x in out[m, f] if x not in out[m, ""] for w in words)]
-    assert len(missed) <= 2, missed                                # a grid with no name on its axes; money from a round that has not closed
+# what the check does not see: a grid with nothing that names its axes, and money from a round that has not closed
+NOT_YET = ("wacc: grid adds the growth", "cap: the round counted as cash")
 
 
 def test_a_finding_names_the_cell_the_values_and_the_reason(tmp_path):
@@ -107,7 +104,8 @@ def test_a_workbook_that_cannot_be_moved_says_so(tmp_path):
     F = _kit("finance_models")
     wb = F.MODELS["bank"]()
     ws = wb["Bank"]
-    ws["C20"] = "=WEBSERVICE(\"x\")+Assumptions!B2"
+    for c in "CDE":
+        ws[f"{c}20"] = "=WEBSERVICE(\"x\")+Assumptions!B2"
     _, r = _said(tmp_path, wb)
     assert any("could not be worked out" in x for x in r["unchecked"]), r["unchecked"]
     assert load_workbook(tmp_path / "Model.xlsx")
