@@ -153,6 +153,16 @@ def test_a_harmless_habit_is_no_fault(group, tmp_path):
     assert {m: v for m, v in said.items() if v} == {}
 
 
+def _asked(tmp_path):
+    from openpyxl import load_workbook
+
+    from engines.sheets import qa, shake
+    from engines.sheets.graph import Book
+    vals, why = qa.values_or_why(str(tmp_path / "Model.xlsx"))
+    assert vals is not None, why
+    return [x["message"] for x in shake.questions(Book(load_workbook(tmp_path / "Model.xlsx"), vals))]
+
+
 def _habit(tmp_path, model, *cells):
     wb = _kit("finance_habits").MODELS[model]()
     for sheet, ref, value in cells:
@@ -167,9 +177,9 @@ def test_the_fault_that_looks_like_the_habit_is_still_found(tmp_path):
     # a result typed beside the axis it belongs to
     said, _ = _habit(tmp_path, "exit_table", ("Returns", "B5", 295))
     assert any(x.startswith("Returns: 1 typed-in") and "(B5)" in x for x in said), said
-    # a cost added to a profit
-    said, _ = _habit(tmp_path, "net_assets", *[("Model", f"{k}6", f"={k}3+{k}4-{k}5") for k in "CDE"])
-    assert any(x.startswith("Model!C6 adds 'Interest'") for x in said), said
+    # interest added to a profit: a question for the second reader
+    _habit(tmp_path, "net_assets", *[("Model", f"{k}6", f"={k}3+{k}4-{k}5") for k in "CDE"])
+    assert any("Model!C6" in x and "'Interest'" in x for x in _asked(tmp_path))
 
 
 def test_a_fault_is_told_once_for_the_formula_and_its_copies(tmp_path):
@@ -189,10 +199,5 @@ def test_a_block_without_a_source_line_still_needs_one(tmp_path):
 
 
 def test_repaying_more_and_waiting_longer_are_no_faults(tmp_path):
-    from openpyxl import load_workbook
-
-    from engines.sheets import shake
-    from engines.sheets.graph import Book
     _habit(tmp_path, "longer_terms")
-    wb = load_workbook(tmp_path / "Model.xlsx")
-    assert shake.questions(Book(wb, load_workbook(tmp_path / "Model.xlsx", data_only=True))) == []
+    assert _asked(tmp_path) == []
