@@ -161,6 +161,20 @@ def test_conditional_and_comparative_sentences_are_not_claims():
         assert KF.claims(text) == [], text
 
 
+def test_a_step_of_a_figure_is_not_the_figure(tmp_path):
+    """A buyout reply ("each extra 1.0x of exit multiple adds about 1.7 points of base IRR") was sent back as if it had said
+    that the exit multiple is 1.0x."""
+    figs = [{"key": "exit_multiple", "label": "Exit multiple, base", "sheet": "Inputs", "cells": [["B23", 14.0]], "rank": 0},
+            {"key": "irr", "label": "IRR", "sheet": "Returns", "cells": [["C9", 0.1742]], "rank": 0},
+            {"key": "wacc", "label": "WACC", "sheet": "Inputs", "cells": [["B4", 0.29]], "rank": 0}]
+    for ok in ("Around the plan, each extra 1.0x of exit multiple adds about 1.7 points of base IRR.",
+               "Each 1.0x exit multiple is worth SEK 305m.", "Every point of WACC, so a 1% WACC step, costs EGP 0.4 a share.",
+               "The exit multiple is 14.0x and the IRR is 17.4%."):
+        assert KF.check(KF.claims(ok), figs)[0] == [], ok
+    for wrong in ("The exit multiple is 12.0x.", "The base case IRR is 21.3%.", "WACC is 20%."):
+        assert len(KF.check(KF.claims(wrong), figs)[0]) == 1, wrong
+
+
 def test_drift_of_a_named_figure_is_flagged_while_the_workbook_is_unchanged(tmp_path):
     figs = _figs(tmp_path)
     led = KF.remember(KF.claims("Revenue growth is 22% next year."), {"said": {}}, "sha1", 3)
