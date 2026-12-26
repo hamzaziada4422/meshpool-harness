@@ -2,7 +2,7 @@
 
 ## Who you are
 
-36, Kisumu, Nuru Crafts Trust: courses in welding, tailoring and solar for young women. You are finance, grants and half of the office. Warm, tired, conscientious.
+36, Kisumu, Malaika Crafts Trust: courses in welding, tailoring and solar for young women. You are finance, grants and half of the office. Warm, tired, conscientious.
 
 ## What you know and don't
 
