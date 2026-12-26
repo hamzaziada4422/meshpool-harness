@@ -559,3 +559,16 @@ def test_a_good_model_is_not_asked_about_a_figure_nobody_reads_as_a_result(tmp_p
 def test_the_last_digit_of_the_arithmetic_is_no_change_of_a_line(built):
     p = built("statements")
     assert _read(p, {"cell": "Statements!C3", "formula": "=C2*Inputs!$B$3", "wrong": "It is not the share of revenue.", "right": "=C2-C2*(1-Inputs!$B$3)"}) == []
+
+
+def test_the_same_formula_written_another_way_is_never_told(tmp_path):
+    """Each formula of the thirteen good practice models with nothing added to it: about 230 objections, none of them right."""
+    _kit("finance_models")
+    P, told, n = _kit("practice_readings"), [], 0
+    for k, (name, (model, cells, *_)) in enumerate(P.RIGHT.items()):
+        P.built(model, cells).save(tmp_path / f"{k}.xlsx")
+        m = R.Model(tmp_path / f"{k}.xlsx")
+        for x in (b.cells[0] for b in m.blocks if b.cells[0].num and b.cells[0].tree is not None and b.cells[0].key not in m.b.arrays):
+            n += 1
+            told += [(name, f["message"]) for f in R.prove(m, [{"cell": f"{x.sheet}!{x.at}", "formula": x.f, "wrong": "It is wrong.", "right": f"{x.f}+0*({x.f[1:]})"}])]
+    assert n > 200 and told == []
