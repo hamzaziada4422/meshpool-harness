@@ -3175,17 +3175,19 @@ def _template_format_miss(asked: str, root, since: float) -> str:
             "again.")
 
 
-def _off_slide_miss(root, since: float, scope: str = "") -> str:
+def _off_slide_miss(root, since: float, scope: str = "", sent=()) -> str:
     """Shapes outside the slide in a deck written this turn, as a note; else "". Office-7 on 9cd021c0: pptx_chart r1
     failed with 2 shapes past the slide's edge after 3-5 check_deck runs. A deck the slides engine built this turn is
     left out: the engine keeps its shapes inside (build.keep_inside), and sending the agent to hand-edit it made a new
-    file per fix (8 decks for one slide)."""
+    file per fix (8 decks for one slide). A shape that stands in the same place in a deck the person sent is theirs."""
     try:
         from pptx import Presentation
     except ImportError:
         return ""
     out = []
     try:
+        theirs = {(sh.left, sh.top, sh.width, sh.height) for f in sent if str(f).lower().endswith(".pptx")
+                  for slide in Presentation(str(f)).slides for sh in slide.shapes}
         for f in _recent_office(root, since, ".pptx"):
             if scope:
                 from meshpool_harness.agent import office_jobs as _OJ
@@ -3196,7 +3198,7 @@ def _off_slide_miss(root, since: float, scope: str = "") -> str:
             for i, slide in enumerate(prs.slides, 1):
                 for sh in slide.shapes:
                     x, y, w, h = sh.left, sh.top, sh.width, sh.height
-                    if None in (x, y, w, h) or not W or not H:
+                    if None in (x, y, w, h) or not W or not H or (x, y, w, h) in theirs:
                         continue
                     if x < 0 or y < 0 or x + w > W * 1.01 or y + h > H * 1.01:
                         out.append(f"{f.name} slide {i}: \"{sh.name}\"")
@@ -6215,12 +6217,14 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                         ask, t0 = getattr(self, "_asked_text", ""), g.get("t0", 0)
                         done = g.setdefault("office_checks", set())
                         miss = ""
+                        from meshpool_harness.agent.honesty import attached
                         for key, check in (("slides", lambda: _slide_count_miss(ask, self.root, t0)),
                                            ("total", lambda: _total_row_miss(ask, self.root, t0)),
                                            ("template", lambda: _template_format_miss(ask, self.root, t0)),
                                            ("offslide", lambda: _off_slide_miss(
                                                self.root, t0, str(getattr(getattr(self, "mcp", None), "chat", "")
-                                                                  or "") or str(getattr(self, "id", "") or ""))),
+                                                                  or "") or str(getattr(self, "id", "") or ""),
+                                               attached(self.messages))),
                                            ("unchanged", lambda: _unchanged_output_miss(ask, self.root, t0)),
                                            ("volatile", lambda: _volatile_date_miss(ask, self.root, t0)),
                                            ("formula", lambda: _formula_result_miss(ask, self.root, t0, getattr(self, "checkpoint", None)))):
@@ -7797,7 +7801,9 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                 key = (f, st.st_mtime_ns, st.st_size)
                 if key not in cache:
                     from engines.forge.integrity import final_gate
-                    cache[key] = final_gate(f, Path(self.dir) / "office-jobs" if getattr(self, "dir", None) else None)
+                    from meshpool_harness.agent.honesty import attached
+                    cache[key] = final_gate(f, Path(self.dir) / "office-jobs" if getattr(self, "dir", None) else None,
+                                            attached(self.messages))
             except Exception as e:  # noqa: BLE001
                 swallowed(e, "agent.gate_send_back")
                 continue
@@ -7837,7 +7843,9 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                 key = (f, st.st_mtime_ns, st.st_size)
                 if key not in cache:
                     from engines.forge.integrity import final_gate
-                    cache[key] = final_gate(f, Path(self.dir) / "office-jobs" if getattr(self, "dir", None) else None)
+                    from meshpool_harness.agent.honesty import attached
+                    cache[key] = final_gate(f, Path(self.dir) / "office-jobs" if getattr(self, "dir", None) else None,
+                                            attached(self.messages))
                 results.append(cache[key])
             except Exception as e:  # noqa: BLE001 - the gate never stops the receipt
                 swallowed(e, "agent.final_gate")

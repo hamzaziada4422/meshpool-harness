@@ -60,8 +60,9 @@ def base_of(path, sent=()) -> Path | None:
 
 
 def _key(f: dict) -> tuple:
-    """A finding without its figures and quoted words: the same place, the same thing."""
-    said = re.sub(r"\"[^\"]*\"|'[^']*'|[-+(]?\d[\d.,:x%)]*", "", str(f.get("message") or ""))
+    """A finding without its figures and quoted words: the same place, the same thing. A size of text keeps its figure:
+    smaller than the person's own is new."""
+    said = str(f.get("message") or "") if f.get("check") == "font_below_minimum" else re.sub(r"\"[^\"]*\"|'[^']*'|[-+(]?\d[\d.,:x%)]*", "", str(f.get("message") or ""))
     return f.get("rule"), f.get("check"), f.get("slide"), f.get("shape"), f.get("sheet"), f.get("cell"), " ".join(said.split())
 
 
@@ -69,18 +70,18 @@ def _key(f: dict) -> tuple:
 # whoever made it.
 _LOOK = {"P4", "P6", "P7", "P9", "P10", "P11", "P12", "P15", "P17", "P18", "P19", "P20", "P21", "P26", "P30", "P32", "P39", "P41",
          "X1", "X2", "X4", "X9", "X10"}
-_LOOK_CHECKS = {"no_source_line", "source_position", "no_provenance", "left_edges", "outside_margin", "no_checks_sheet", "no_master_flag"}
+_LOOK_CHECKS = {"font_below_minimum", "no_source_line", "source_position", "no_provenance", "left_edges", "outside_margin", "no_checks_sheet", "no_master_flag"}
 
 
-def leave_out(path, res: dict, sent, look) -> str:
+def leave_out(path, res: dict, sent, look, drawn: bool = False) -> str:
     """Takes out of res["failures"] what the person's own file has too. sent: the files they sent in this chat. look(path) -> the same check's result for that
-    file. Returns the line that says so, "" when the file comes from none of theirs."""
+    file, drawn: with its pages drawn. Returns the line that says so, "" when the file comes from none of theirs."""
     fails = [f for f in res.get("failures", []) if f.get("status") == "fail" and (f.get("rule") in _LOOK or f.get("check") in _LOOK_CHECKS)]
     old = base_of(path, sent) if fails else None
     if old is None:
         return ""
     st = old.stat()
-    at = (str(old), st.st_size, st.st_mtime)
+    at = (str(old), st.st_size, st.st_mtime, bool(drawn))
     if at not in _FOUND:
         _FOUND[at] = {_key(f) for f in look(str(old)).get("failures", []) if f.get("status") == "fail"}
     same = [f for f in fails if _key(f) in _FOUND[at]]

@@ -155,7 +155,7 @@ def check_file(root, rel: str, render: bool | None = None, light: bool = False, 
             from engines.forge.validate_pptx import validate
             res = validate(str(p), brief=_sidecar(p, "brief"), provenance=_sidecar(p, "provenance"),
                            storyline=_sidecar(p, "storyline"), render=render)
-            leave_out(p, res, sent, lambda q: validate(q, render=render))   # the look of the person's own deck
+            leave_out(p, res, sent, lambda q: validate(q, render=render), bool(render))   # the look of the person's own deck
             _forge(res, out)
         elif ext in (".xlsx", ".xlsm"):
             from engines.forge.tools import _sidecar

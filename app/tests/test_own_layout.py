@@ -164,3 +164,51 @@ def test_the_end_of_turn_check_holds_the_new_deck_to_the_one_that_was_sent(tmp_p
     alone = [f["rule"] for f in check_file(chat, "November.pptx", render=False)["fails"]]
     held = [f["rule"] for f in check_file(chat, "November.pptx", render=False, sent=[old])["fails"]]
     assert "P11" in alone and "P11" not in held
+
+
+def test_a_box_past_the_edge_in_the_person_s_own_slides_is_theirs(tmp_path):
+    from pptx import Presentation
+    from pptx.util import Inches
+    from meshpool_harness.agent.core import _off_slide_miss
+    chat = tmp_path / "chat"
+    chat.mkdir()
+
+    def deck(path, *left):
+        d = Presentation()
+        s = d.slides.add_slide(d.slide_layouts[6])
+        for x in left:
+            s.shapes.add_textbox(Inches(x), Inches(1), Inches(3), Inches(1)).text_frame.text = "Prague"
+        d.save(path)
+        return path
+    old = deck(tmp_path / "October.pptx", 9)
+    deck(chat / "November.pptx", 9)
+    assert "reach past the edge" in _off_slide_miss(chat, 0)
+    assert _off_slide_miss(chat, 0, sent=[old]) == ""
+    deck(chat / "November.pptx", 9, 8.5)                      # a new one is told, and only that one
+    assert _off_slide_miss(chat, 0, sent=[old]).count("TextBox") == 1
+
+
+def test_the_closing_line_holds_the_new_deck_to_the_one_that_was_sent(tmp_path):
+    """The third place that runs the same check: it wrote "Not verified: 3 problems" under a deck the other two had passed."""
+    from engines.forge.integrity import final_gate
+    (tmp_path / "sent").mkdir()
+    (tmp_path / "chat").mkdir()
+    old = _deck(tmp_path / "sent" / "October.pptx", "October")
+    new = _deck(tmp_path / "chat" / "November.pptx", "November")
+    alone, held = final_gate(new), final_gate(new, sent=[old])
+    assert alone["status"] == "fail" and held["status"] != "fail", (alone, held)
+
+
+def test_text_smaller_than_in_the_person_s_own_deck_is_still_told(tmp_path):
+    from pptx import Presentation
+    from pptx.util import Pt
+    from engines.forge.integrity import final_gate
+    (tmp_path / "sent").mkdir()
+    (tmp_path / "chat").mkdir()
+    old = _deck(tmp_path / "sent" / "October.pptx", "October")
+    new = _deck(tmp_path / "chat" / "November.pptx", "November")
+    d = Presentation(str(new))
+    d.slides[1].shapes[0].text_frame.paragraphs[0].runs[0].font.size = Pt(11)
+    d.save(new)
+    held = final_gate(new, sent=[old])
+    assert held["status"] == "fail" and [p[:7] for p in held["problems"]] == ["Slide 2"], held

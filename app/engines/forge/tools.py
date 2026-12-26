@@ -92,7 +92,7 @@ def check_deck(path: str, slide_count: int | None = None, render: bool = True, d
     res["failures"] += p22
     if p22:
         res["rules"]["P22"] = "fail"
-    theirs = leave_out(p, res, sent, lambda q: validate(q, render=render))
+    theirs = leave_out(p, res, sent, lambda q: validate(q, render=render), render)
     return report_text(res, 30) + theirs + _scope_note(res) + _unchecked_note(res, "check_deck") + _for_you(), False
 
 

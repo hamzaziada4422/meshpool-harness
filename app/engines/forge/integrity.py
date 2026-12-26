@@ -244,11 +244,11 @@ def _record_gone(deck: Path) -> bool:
     return False
 
 
-def final_gate(path: str | Path, jobs: str | Path | None = None) -> dict:
+def final_gate(path: str | Path, jobs: str | Path | None = None, sent=()) -> dict:
     """The harness's own check of a finished file: built-in rules only, on a copy in a private folder, with only the
     check files an engine signed (copied beside it under the same names, so the signatures still hold). Returns
     {"file", "status": "pass" | "fail" | "not_run", "why"}. It never reads a rules override, a command line or
-    anything the agent printed."""
+    anything the agent printed. sent: the files the person sent; what stands the same way in the one it follows is theirs."""
     import shutil
     import tempfile
     p = Path(path)
@@ -268,6 +268,7 @@ def final_gate(path: str | Path, jobs: str | Path | None = None) -> dict:
                 if src.is_file():
                     shutil.copy2(src, d.with_name(src.name))
         from . import tools
+        from .own_layout import leave_out
         if ext == ".docx":
             from .ooxml_check import check
             r = check(str(d))
@@ -280,9 +281,11 @@ def final_gate(path: str | Path, jobs: str | Path | None = None) -> dict:
             from .validate_pptx import validate
             res = validate(str(d), tools.rules_for(p, jobs), brief=tools._sidecar(d, "brief"), provenance=tools._sidecar(d, "provenance"),
                            storyline=tools._sidecar(d, "storyline"), render=False)
+            leave_out(p, res, sent, lambda q: validate(q, render=False))
         else:
             from .validate_xlsx import validate
             res = validate(str(d), recompute=tools._sidecar(d, "recompute"))
+            leave_out(p, res, sent, validate)
     fails = [f for f in res.get("failures", []) if f.get("status") == "fail" and f.get("severity") == "error"
              and f.get("fix_scope", "content") == "content"]
     if ext != ".pptx":
