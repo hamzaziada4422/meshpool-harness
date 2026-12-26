@@ -197,3 +197,19 @@ def test_a_value_that_stands_twice_is_told_with_both_its_labels(tmp_path):
     p = plain(tmp_path / "d.pptx", ("Sales have risen every year", [], [(["2021", *YEARS], {"Sales": (500, 540, 610, 640, 610)}, "0")]))
     assert held(p, "Sales have risen every year", ["640", "610"])["shown"] == "2023 610, 2024 640, 2025 610"
     assert held(p, "Sales have risen every year", ["500", "610 in 2025"])["shown"] == "2021 500, 2025 610"       # 540 is not 500 rounded
+
+
+def test_a_sentence_is_held_against_a_chart_on_another_page_or_in_another_file(tmp_path):
+    from docx import Document
+    lev = (YEARS, {"Leverage": (4.2, 3.8, 3.1, 2.6)}, "0.0")
+    deck = plain(tmp_path / "Slides.pptx", ("Leverage", [], [lev]), ("Margin", [], [(YEARS, {"Margin": (8, 7, 6, 9)}, "0")]), ("Leverage rose every year", [], []))
+    d = Document()
+    d.add_paragraph("Leverage rose every year.")
+    d.save(tmp_path / "Memo.docx")
+    job = T.Job([T.load(tmp_path / "Memo.docx"), T.load(deck)])
+    holds = lambda **k: CT.for_reader(job).holds({"kind": "chart", "quote": "Leverage rose every year", "against": "", "fix": "", **k}, job)  # noqa: E731
+    got = holds(file="Memo.docx", values="Leverage | 4.2 | 3.8 | 3.1 | 2.6")
+    assert got == {"where": "", "why": "The chart on slide 1 of Slides.pptx shows 2022 4.2, 2023 3.8, 2024 3.1, 2025 2.6.", "shown": "2022 4.2, 2023 3.8, 2024 3.1, 2025 2.6"}
+    got = holds(file="Slides.pptx", values=["2022 4.2", "2025 2.6"], places=["slide 3"])
+    assert got["where"] == "slide 3" and got["why"].startswith("The chart on slide 1 of Slides.pptx shows 2022 4.2") and got["shown"] == "2022 4.2, 2025 2.6"
+    assert holds(file="Memo.docx", values=[]) == {"where": "", "why": "", "shown": ""}         # nothing quoted: nobody can tell which chart it is

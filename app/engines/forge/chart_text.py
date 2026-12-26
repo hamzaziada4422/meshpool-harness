@@ -503,7 +503,7 @@ def in_words(rows: list, row: str = "") -> str:
 
 def _holds(problem: dict, job, tables: dict, model: list, cells: list) -> bool | dict:
     """Does an objection rest on what the files show? Its figures, wherever the form has them, have to be there: one that names only
-    figures nobody shows falls. It is held against each page that has the quoted words, and told with what the chart, table or row
+    figures nobody shows falls. It is held against each page that has the quoted words, then against the model and the other pages and files, and told with what the chart, table or row
     shows that it quotes; when nobody can say which one that is, without a value. cells: (size of a figure, the row of `model` it is in)."""
     from engines.review import together as T
     quote, f = T._line(problem.get("quote")), next((x for x in job.files if x.path.name == problem["file"]), None)
@@ -516,20 +516,25 @@ def _holds(problem: dict, job, tables: dict, model: list, cells: list) -> bool |
         return False
     pages = problem.get("places") or [T._where(f, quote)]
     first = next((x for x in fields if T._line(x).strip()), None)
+    quoted = lambda ts: any(_quoted(t[2], x)[0] for t in ts for x in fields)  # noqa: E731
     where, best = _which([t for t in tables[f.path.name] if t[0] in pages], fields, quote)
-    if not any(_quoted(t[2], x)[0] for t in best for x in fields):                          # it goes against a row of the model
+    on = ", ".join(w for w in where or pages if w)
+    spot = f" on {on}" if on else ""
+    if not quoted(best):                                   # it goes against a row of the model, or a chart or a table elsewhere
         fit, text = Counter(i for hit in there for i in hit if i is not None), T._line([quote, *fields]).lower()
         rank = {i: (str(model[i][1][1]).lower() in text, n) for i, n in fit.items()}
         rows = [model[i] for i, x in rank.items() if x == max(rank.values())][:2]
         best = [(n, "row", [["", *map(str, r[2])], [r[1], *(f"{v:.6g}" if _num(v) else str(v) for v in r[2].values())]]) for n, r in rows] if len(rows) == 1 else best
-    on = ", ".join(w for w in where or pages if w)
+        far = [(f" on {w} of {n}" if w else f" in {n}", kind, rows) for n, ts in tables.items() for w, kind, rows in ts if n != f.path.name or w not in pages]
+        if not quoted(best) and quoted(got := _which(far, fields, quote)[1]):
+            best, spot = got, got[0][0]
     if not best or len({in_words(t[2]) for t in best}) > 1:
         return {"where": on, "why": "", "shown": ""}
     name, kind, rows = best[0]
     whole, cells, figs = in_words(rows, " ".join(map(str, rows[1])) if kind == "row" else ""), *_quoted(rows, first)
     part, size = _say(cells, len(rows) > 2), len(_bars(rows))
     tell = whole if size <= 24 else part
-    at = f"{name} has" if kind == "row" else f"The {kind} on {on} shows" if on else f"The {kind} shows"
+    at = f"{name} has" if kind == "row" else f"The {kind}{spot} shows"
     return {"where": on, "why": f"{at} {tell}." if tell else "", "shown": whole if size <= 8 and (not cells or len(cells) == 1 < figs) else part}
 
 
