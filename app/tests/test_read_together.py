@@ -270,7 +270,7 @@ def test_what_stays_open_after_the_one_repair_is_told_in_plain_words(gate, job, 
 
 @pytest.mark.parametrize("how", ["slow", "broken"])
 def test_a_slow_or_broken_reader_never_holds_the_turn_or_counts_as_a_reading(gate, job, monkeypatch, how):
-    monkeypatch.setattr(OF, "JOB_READ_WAIT_S", 0.3)
+    monkeypatch.setattr(OF, "JOB_READ_WAIT_S", 0.3 if how == "slow" else 60)
     gate.wait, gate.fail = (8.0, False) if how == "slow" else (0.0, True)
     g = gate.new()
     assert g.step() == "" and gate.answered is (how == "broken")      # nobody waited for the slow one
