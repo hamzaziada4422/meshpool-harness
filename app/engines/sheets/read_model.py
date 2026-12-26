@@ -1,0 +1,705 @@
+"""A finance model written out for a reader who knows finance, that reader's objections, and the proof of each one.
+
+The checks in logic.py and shake.py know labels, links and what moves. A formula that looks right and works out the wrong idea (a price per share
+on the basic count, a cover before tax, a terminal value on this year's cash) passes them. That takes somebody who knows what the figure is by
+definition and reads the formula. So code writes the workbook down once, short enough for one call, another model than the one that built it says
+what is wrong and which formula would be right, and code works that formula out in the model. What can't be proved is never told.
+
+    Model(path)                     the workbook as a graph, its formulas once each, its headline figures and its checks
+    Model.page() -> str             what the reader gets; Model.version: the formulas as they are now, layout and inputs left out
+    Model.wants() -> bool           is this a model with a result, not a list or a table?
+    read(ask, model, ...)           one call; [finding] that hold, None when there was no usable answer
+    prove(model, problems)          the findings that hold, each with the figure that changes, from what to what
+    still(model, found) -> [finding] those neither corrected nor explained in the workbook since
+
+Nothing here writes to the workbook, and nothing here says what is right in finance: no word lists beyond those graph.py reads labels with."""
+from __future__ import annotations
+
+import hashlib
+import json
+import time
+from collections import defaultdict
+from dataclasses import dataclass
+from itertools import groupby
+
+from engines.sheets import graph as G
+from engines.sheets import qa
+from engines.sheets.logic import show
+from engines.sheets.shake import Shake, _says
+from meshpool_harness.xl_eval import Unsupported, XlError
+
+ROOM = 10_700                             # tokens of one page, by tokens(), whatever the size of the model: with the question below 12,000
+MIN_FORMULAS, MIN_DIFFERENT = 18, 6       # fewer than this is a table, or a list with a total
+MOST = 8                                  # objections of one reading
+WORK_SECONDS = 20.0                       # to work the objections out
+
+
+def tokens(text: str) -> int:
+    """About how many tokens a text takes, a little on the high side: words by six letters, figures by three, signs by themselves."""
+    def kind(ch):
+        return "d" if ch.isdigit() else ("a" if ch.isascii() else "u") if ch.isalpha() else " " if ch == " " else "s"
+    n = 0.0
+    for k, g in groupby(text, kind):
+        size = sum(1 for _ in g)
+        n += {"d": (size + 2) // 3, "a": 1 + (size - 1) // 6, "u": size / 2, " ": 0 if size < 3 else 1, "s": 0.75 * size}[k]
+    return int(n)
+
+
+@dataclass
+class Block:
+    """One formula and its copies: the cells of a row (or of a column, in a table on its side) that do the same sum."""
+    cells: list
+    lines: int = 1                         # rows (or columns) it covers
+
+    @property
+    def first(self):
+        return self.cells[0]
+
+
+def _spans(ns: list) -> list:
+    out = []
+    for n in sorted(ns):
+        if out and out[-1][1] == n - 1:
+            out[-1][1] = n
+        else:
+            out.append([n, n])
+    return out
+
+
+def _area(cells: list) -> str:
+    """C5:E5,G5 for the cells of a block."""
+    rows, cols = _spans({x.r for x in cells}), _spans({x.c for x in cells})
+    return ",".join(f"{G.letters(c1)}{r1}" + (f":{G.letters(c2)}{r2}" if (c1, r1) != (c2, r2) else "") for r1, r2 in rows for c1, c2 in cols)
+
+
+def _raw(x) -> str:
+    return (x.f or str(x.raw)).replace("_xlfn.", "")
+
+
+def _bare(formula) -> str:
+    """A formula to compare: without spaces, the $ of a copy and the case of its letters."""
+    t = str(formula).strip().removeprefix("{").removesuffix("}").replace("_xlfn.", "")
+    return "".join(p if k % 2 else "".join(p.split()).upper().replace("$", "") for k, p in enumerate(t.split('"')))
+
+
+def _short(t: str, most: int) -> str:
+    t = " ".join(str(t).split())
+    return t if len(t) <= most else t[:most - 1].rstrip() + "\u2026"
+
+
+def _figure(v, x=None) -> str:
+    if isinstance(v, (XlError, bool)):
+        return v.code if isinstance(v, XlError) else str(v).upper()
+    if isinstance(v, float) and v.is_integer() and "%" not in str(getattr(x, "fmt", "")):
+        v = int(v)
+    if isinstance(v, int) and abs(v) < 1e7:
+        return str(v)
+    return "empty" if v is None else show(v, x)
+
+
+class Model:
+    def __init__(self, path):
+        from openpyxl import load_workbook
+        self.why = ""
+        wb = load_workbook(str(path))
+        vals, why = qa.values_or_why(str(path))
+        if vals is None:
+            vals = load_workbook(str(path), data_only=True)
+        self.b = b = G.Book(wb, vals)
+        self.blocks, self.headlines, self.checks, self.same, self._worded = [], [], [], {}, set()
+        if b.too_big:
+            self.why = "it holds too many cells"
+        elif b.formulas and not any(x.v is not None for x in b.formulas[:50]):
+            self.why = why or "its figures were not worked out"
+        if self.why or not b.formulas:
+            return
+        self.shake = Shake(b)
+        self.m = self.shake.m
+        self.checks = [x for x, _ in self.shake._check_cells() if x.f]
+        self._checks = {x.key for x in self.checks}
+        self._comments = {(ws.title, c.row, c.column): c.comment.text for ws in wb.worksheets for c in getattr(ws, "_cells", {}).values() if c.comment}
+        self._hidden = {ws.title for ws in wb.worksheets if ws.sheet_state != "visible"}
+        self._down = {x.key for t in b.tables if t.down for ln in t.lines for x in ln.cells.values()}
+        self._find_blocks()
+        self._find_same()
+        self._find_headlines()
+
+    @property
+    def version(self) -> str:
+        """The logic of the workbook: its formulas and where they stand. A new input, colour or note is no new version."""
+        return hashlib.sha1("\n".join(f"{x.where}{_bare(x.f)}" for x in sorted(self.b.formulas, key=lambda x: x.key)).encode()).hexdigest()
+
+    def wants(self) -> bool:
+        return bool(not self.why and self.headlines and len(self.b.formulas) >= MIN_FORMULAS and len(self.blocks) >= MIN_DIFFERENT
+                    and any(x.typed and self.b.readers(x.key) for x in self.b.cells.values()))
+
+    # ---- each formula once
+    def _find_blocks(self) -> None:
+        runs: dict = defaultdict(list)
+        for x in sorted(self.b.formulas, key=lambda x: (x.r, x.c)):
+            down = x.key in self._down
+            runs[x.sheet, down, x.c if down else x.r, G._far(x) if x.tree is not None else x.f].append(x)
+        self.run = {x.key: xs for xs in runs.values() for x in xs}         # a cell -> the copies of its formula along its line
+        over: dict = {}
+        for (sh, down, at, sig), xs in runs.items():
+            old = over.get((sh, sig)) if not down and self._own_row(xs[0]) else None
+            if old and {x.c for x in old.cells} == {x.c for x in xs} and at - max(x.r for x in old.cells) == 1:
+                old.cells += xs                                            # a list: each row does the same with its own figures
+                old.lines += 1
+                continue
+            b = over[sh, sig] = Block(list(xs))
+            self.blocks.append(b)
+        self.of = {x.key: b for b in self.blocks for x in b.cells}
+
+    @staticmethod
+    def _own_row(x) -> bool:
+        """Does it read nothing but its own row and fixed cells? Then the row below may be its copy."""
+        return x.tree is not None and all(n[0] != "r" or (n[1] == x.sheet and n[2] == n[4] == x.r) or (n[6][0] and n[6][2]) for n in G.walk(x.tree)) \
+            and any(n[0] == "r" and n[1] == x.sheet and n[2] == x.r for n in G.walk(x.tree))
+
+    def _find_same(self) -> None:
+        """Sheets built like an earlier one (one for each company or site): {sheet: that earlier sheet}."""
+        form = {s: {} for s in self.b.sheets}
+        for x in self.b.formulas:
+            form[x.sheet][x.r, x.c] = (G._far(x) if x.tree is not None else x.f, self.b.label(x))
+        for k, s in enumerate(self.b.sheets):
+            like = next((t for t in self.b.sheets[:k] if t not in self.same and len(form[s]) >= 6 and form[s] == form[t]), None)
+            if like:
+                self.same[s] = like
+
+    def _find_headlines(self) -> None:
+        """The figures that nothing else in the model is worked out from, those with most of the model behind them first."""
+        b, behind = self.b, {}
+
+        def depth(key) -> frozenset:
+            seen, todo = set(), [key]
+            while todo:
+                for y in b.reads(b.cells[todo.pop()]):
+                    if y.key not in seen:
+                        seen.add(y.key)
+                        if y.f:
+                            todo.append(y.key)
+            return seen
+        ends = [x for x in b.formulas if x.num and x.key not in self._checks and all(y.key in self._checks or isinstance(y.v, str) for y in b.readers(x.key))]
+        for x in ends:
+            block = self.of[x.key]
+            if x is not block.cells[-1] and block.cells[-1] not in ends:
+                continue                                                   # the year before the forecast, which only stands there
+            if id(block) not in behind:
+                behind[id(block)] = (len(depth(x.key)), block)
+        self.headlines = [q for n, q in sorted(behind.values(), key=lambda t: -t[0]) if n >= 2]
+        self.ends = ends
+
+    # ---- names
+    def title(self, x) -> tuple:
+        """(the line a figure stands in, the heading over or beside it)."""
+        for t, ln, i in self.b.place.get(x.key, ()):
+            if t.down:
+                return ln.label, t.heads[i]
+        return self.b.label(x), self.b.header(x.sheet, x.r, x.c)
+
+    def _head(self, x) -> str:
+        """The period, case or column of a figure, when its line has more than one."""
+        name, h = self.title(x)
+        if h is None or not h.text or h.text == name:
+            return ""
+        if x.key in self._down:
+            return h.text
+        row = self.b.by_sheet[x.sheet][x.r]
+        alone = sum(1 for y in row.values() if y.num and y.r == x.r) < 2        # one figure in the first column: 'Value', or a total under the years
+        return "" if alone and (not (h.period or h.case) or x.c == min(c for c, k in self.b.head_rows[x.sheet][h.cell.r].items() if c > 1 or k.period)) else h.text
+
+    def _name(self, x, most: int = 60) -> str:
+        """The name of a line, with the heading over it where the sheet has two of that name."""
+        name = self.title(x)[0] or self.b.row_name(*x.key)[1]
+        if not name:
+            return x.at
+        if (x.sheet, name) not in self._twice:
+            return _short(name, most)
+        return _short(f"{self.b.section(x.sheet, x.r, x.c) or x.at}: {name}", most)
+
+    @property
+    def _twice(self) -> set:
+        if not hasattr(self, "_twos"):
+            rows: dict = defaultdict(set)
+            for x in self.b.cells.values():
+                if x.num and x.key not in self._down:
+                    rows[x.sheet, self.b.label(x)].add(x.r)
+            self._twos = {k for k, rs in rows.items() if len(rs) > 1}
+        return self._twos
+
+    def _called(self, n, at, most: int) -> str:
+        """What a reference points at, seen from the cell that reads it: 'Closing debt (2026)' in the column of 2027."""
+        b, sh = self.b, n[1]
+        a, z = b.cells.get((sh, n[2], n[3])), b.cells.get((sh, n[4], n[5]))
+        if not n[7]:
+            if a is None:
+                return f"the empty cell {sh + '!' if sh != at.sheet else ''}{G.letters(n[3])}{n[2]}"
+            if a.f is None and isinstance(a.v, str):
+                return f'"{_short(a.v, most)}"'
+            return self._with_head(self._name(a, most), self._head(a), at, a)
+        inside = b.inside(n)
+        if not inside:
+            return f"the empty cells {sh + '!' if sh != at.sheet else ''}{G.letters(n[3])}{n[2]}:{G.letters(n[5])}{n[4]}"
+        a, z = a if a is not None and a.v is not None else inside[0], z if z is not None and z.v is not None else inside[-1]
+        na, nz, ha, hz = self._name(a, most), self._name(z, most), self._head(a), self._head(z)
+        name = na if na == nz else f"{na} to {nz}"
+        return self._with_head(name, ha, at, a) if ha == hz else f"{name} ({ha or a.at} to {hz or z.at})"
+
+    def _with_head(self, name: str, head: str, at, x) -> str:
+        if not head or head == self._head(at) and (at.sheet, at.r) != (x.sheet, x.r):
+            return name
+        h = self.title(x)[1]
+        if x.sheet == at.sheet and x.r == at.r and x.key not in self._down and not (h.period or h.case):
+            return head                                                    # =B3-C3 in one row of a table: its columns say it
+        return f"{name} ({head})"
+
+    def words(self, x, most: int = 60) -> str:
+        """A formula with the names of what it reads."""
+        def say(n, over: int) -> str:
+            t = n[0]
+            if t == "r":
+                return self._called(n, x, most)
+            if t == "n":
+                return f"{n[1]:g}" if n[1] >= 0 else f"({n[1]:g})"
+            if t == "s":
+                return f'"{n[1]}"'
+            if t == "b":
+                return str(n[1]).upper()
+            if t == "u":
+                return f"-{say(n[2], 5)}" if n[1] == "-" else f"{say(n[2], 5)}%"
+            if t == "f":
+                return f"{n[1]}({', '.join(say(a, 0) for a in n[2])})"
+            if t == "o":
+                k = next(i for i, ops in enumerate(G._LEVELS) if n[1] in ops) + 1
+                s = f"{say(n[2], k)} {n[1]} {say(n[3], k + (n[1] in '-/'))}"
+                return f"({s})" if k < over else s
+            return ""
+        return say(x.tree, 0) if x.tree is not None else ""
+
+    # ---- the page
+    def _values(self, xs: list, level: int = 0) -> str:
+        """The first and the last period, and each case or column. From level 1 the line over the columns says which they are."""
+        heads = [self.title(x)[1] for x in xs]
+        if len(xs) > 2 and all(h is not None and h.period for h in heads):
+            xs = [xs[0], xs[-1]]
+        elif len(xs) > 8:
+            xs = [*xs[:4], *xs[-2:]]
+        return ", ".join((f"{_short(h, 24)}: " if not level and (h := self._head(x)) else "") + _figure(x.v, x) for x in xs)
+
+    def _beside(self, x) -> str:
+        """The words of its row that are neither its name nor its unit: a note, a source, a kind."""
+        name, unit, rest = self.b.row_name(x.sheet, x.r, x.c)
+        got = [t for t in [rest, *self.b.beside(x).split(" | ")] if t and t != unit and t != name]
+        c = self._comments.get(x.key)
+        return "; ".join([*dict.fromkeys(got), *([f"comment: {c}"] if c else [])])
+
+    def _odd(self, block) -> str:
+        """Does it stand where the rest of its row, on both sides or behind it, does another sum?"""
+        x = block.first
+        if block.lines > 1:
+            return ""
+        down = x.key in self._down
+        pos, line = (lambda y: y.r if down else y.c), (lambda y: y.c if down else y.r)
+        others = [y for y in self.b.formulas if y.sheet == x.sheet and line(y) == line(x) and (y.key in self._down) is down and self.of[y.key] is not block]
+        main = max((self.of[y.key] for y in others), key=lambda q: len(q.cells), default=None)
+        if main is None or len(main.cells) < max(2, len(block.cells) + 1) or min(map(pos, block.cells)) < min(map(pos, main.cells)):
+            return ""
+        h, k = self.title(x)[1], self.title(main.first)[1]
+        same = h is not None and k is not None and bool(h.period) == bool(k.period) and bool(h.case) == bool(k.case) and (h.period or h.case)
+        return f"differs from the rest of its row, {_area(main.cells)} {_raw(main.first)}" if same else ""
+
+    def _line(self, block, level: int, unit: str, last: str) -> str:
+        """level 0: everything; 1: shorter names; 2: words only for the formulas page() chose. unit: the one the whole sheet has; last: the name in
+        the line above."""
+        x = block.first
+        most = 28 if level else 60
+        name = self._name(x, most)
+        words = "" if level == 2 and id(block) not in self._worded or x.link is not None and self._called(x.link, x, 200) == self._name(x, 200) else self.words(x, most)
+        if block.lines > 1:
+            rows = [y for y in block.cells if y.c == x.c]
+            names = list(dict.fromkeys(self._name(y, 28) for y in rows))
+            name = ", ".join(names if len(names) <= 14 else [*names[:12], f"{len(names) - 13} more", names[-1]]) + " (each row by itself)"
+            shown = [y for y in block.cells if y.r in (x.r, rows[-1].r)]
+            values = "; ".join(f"{self._name(k[0], 28)} {self._values(k, level)}" for k in ([y for y in shown if y.r == r] for r in dict.fromkeys(y.r for y in shown)))
+        else:
+            values = self._values(block.cells, level)
+        own = self.b.row_name(*x.key)[1]
+        out = f"{_area(block.cells)}: {'same line' if name == last else name}" + (f" ({own})" if own not in ("", unit) else "") + (f" = {words}" if words else "") + f" [{_raw(x)}] {values}"
+        notes = [self._odd(block), _short(self._beside(x), 200)]
+        return out + "".join(f" ({t})" for t in notes if t)
+
+    def _typed(self, xs: list, level: int, unit: str) -> str:
+        """The typed figures of one row."""
+        x = xs[0]
+        own = self.b.row_name(*x.key)[1]
+        notes = []
+        if not any(self.b.readers(y.key) for y in xs) and any(y.v for y in xs):
+            notes.append("no formula reads it")
+        odd = [y for y in xs if self.b._gap(y)]
+        if odd:
+            notes.append(f"{_area(odd)} typed among formulas")
+        notes.append(_short(self._beside(x), 200))
+        return f"{_area(xs)}: {self._name(x)} = {self._values(xs, level)}" + (f" {own}" if own not in ("", unit) else "") + "".join(f" ({t})" for t in notes if t)
+
+    def _sheet(self, sh: str, level: int) -> list:
+        """The lines of one sheet, in the order of its rows."""
+        b, out = self.b, []
+        rows, heads = b.by_sheet[sh], b.head_rows[sh]
+        units = {b.row_name(*x.key)[1] for row in rows.values() for x in row.values() if x.num and x.key not in self._down}
+        unit = units.pop() if len(units) == 1 else ""
+        if unit:
+            out.append(f"All figures in: {unit}")
+        starts = defaultdict(list)
+        for q in self.blocks:
+            if q.first.sheet == sh:
+                starts[q.first.r].append(q)
+        like = self.same.get(sh)
+        if like:
+            out.append(f"Every formula is the one of the same cell in {like}. Its figures:")
+        plain: list = []                                                   # rows of typed figures one under another: a list
+
+        def flush():
+            many = [r for r in plain if len(plain) > 12]
+            for k, r in enumerate(plain):
+                if k < 4 or not many or k == len(plain) - 1:
+                    typed = [x for x in rows[r].values() if x.typed and x.r == r]
+                    out.append(self._typed(typed, level, unit))
+                elif k == 4:
+                    out.append(f"({len(plain) - 5} more rows of the same kind, to row {plain[-2]})")
+            plain.clear()
+        for r, row in rows.items():
+            own = {c: x for c, x in row.items() if x.r == r and x.c == c}
+            typed = [x for x in own.values() if x.typed]
+            if r in heads:
+                flush()
+                out.append(self._columns(heads[r]))
+                continue
+            if typed and r not in starts and not any(x.f for x in own.values()):
+                plain.append(r)
+                continue
+            flush()
+            last = ""
+            if typed and not any(x.key in self._down for x in typed):
+                out.append(self._typed(typed, level, unit))
+                last = self._name(typed[0], 28)
+            for q in starts.get(r, ()):
+                if like:
+                    out.append(f"{_area(q.cells)}: {self._name(q.first, 28)} {self._values(q.cells, level)}")
+                else:
+                    out.append(self._line(q, level, unit, last))
+                last = self._name(q.first, 28)
+            if not any(x.num or x.f for x in own.values()):
+                t = " | ".join(b._text(x) for x in own.values() if b._text(x))
+                if t:
+                    out.append(f"{next(iter(own.values())).at}: {_short(t, 400)}")
+        flush()
+        return out
+
+    def _columns(self, hs: dict) -> str:
+        """What stands over the columns: 'C:G are 31/03/2027 to 31/03/2031'."""
+        out = []
+        for (kind, _), g in groupby(sorted(hs.items()), lambda t: (t[1].period and t[1].period[0], t[1].case if t[1].period else 0)):
+            g = list(g)
+            if kind and len(g) > 2:
+                out.append(f"{G.letters(g[0][0])}:{G.letters(g[-1][0])} = {g[0][1].text} to {g[-1][1].text}")
+            else:
+                out += [f"{G.letters(c)} = {_short(h.text, 40)}" for c, h in g if h.text]
+        return "Columns: " + ", ".join(out)
+
+    def page(self, room: int = ROOM) -> str:
+        top = ["The headline figures (nothing else in the model is worked out from them):"]
+        top += [f"- {q.first.sheet}!{_area(q.cells)}: {self._name(q.first)} {self._values(q.cells)}" for q in self.headlines[:14]]
+        if len(self.headlines) > 14:
+            top.append(f"- and {len(self.headlines) - 14} more: " + ", ".join(f"{q.first.sheet}!{q.first.at}" for q in self.headlines[14:40]))
+        if self.checks:
+            top.append("The checks of the model: " + "; ".join(f"{x.where} {self._name(x)}: {_figure(x.v)}" for x in self.checks[:20]))
+        self._worded = set()
+
+        def whole(level: int) -> list:
+            body = []
+            for sh in self.b.sheets:
+                lines = self._sheet(sh, level)
+                if lines:
+                    body += ["", f"## {sh}" + (" (hidden)" if sh in self._hidden else ""), *lines]
+            return [*top, *body]
+        for level in (0, 1):
+            text = "\n".join(whole(level))
+            if tokens(text) <= room:
+                return text
+        left = room - tokens("\n".join(whole(2)))                            # long: words for the formulas nearest to the headline figures
+        for q in self._nearest():
+            n = tokens(self.words(q.first, 28)) + 2
+            if n > left:
+                break
+            left -= n
+            self._worded.add(id(q))
+        lines = whole(2)
+        if left >= 0:
+            return "\n".join(lines)
+        out, n = [], 0                                                     # still too long: what stands furthest down is left out, and said
+        for k, x in enumerate(lines):
+            n += tokens(x) + 1
+            if n > room - 40:
+                return "\n".join([*out, f"({len(lines) - k} more lines are left out: do not judge what is not here)"])
+            out.append(x)
+        return "\n".join(out)
+
+    def _nearest(self) -> list:
+        """The blocks, those that lead to a headline figure in the fewest steps first."""
+        todo, out = [*self.headlines], {}
+        for q in todo:
+            if id(q) not in out:
+                out[id(q)] = q
+                todo += [self.of[y.key] for y in self.b.reads(q.first) if y.key in self.of]
+        return [*out.values(), *(q for q in self.blocks if id(q) not in out)]
+
+
+# ------------------------------------------------------------------------------------------------ the reader
+SYSTEM = """You are the second pair of eyes on a finance model that somebody else built. You know what each figure is by definition: in lending, valuation, deals, accounts, planning, treasury, property, insurance, funds. Links, sums and typed numbers were checked by a program. What is left, and what you look for, is a formula that looks right and works out the wrong thing.
+
+How the model is written down: each different formula stands once, for its first cell, with the cells it was copied to:
+C9:G9: DSCR (x) = Cash for debt service / (Interest + Repayment) [=C5/(C6+C7)] 2027: 1.31, 2031: 1.52 (note)
+That is: the cells, the name of the line, the formula in the names of what it reads, the formula itself in [ ], the first and last value or one for each case, notes. A name with a period or case behind it, "Closing debt (2026)", is read from that column; without one, from the same column. A line without [ ] holds typed figures.
+
+Go through the headline figures one by one, and through every formula that leads to them. For each ask:
+1. What is this figure by definition? Say it to yourself before you read the formula.
+2. Does the formula do that? Above and below the line of a ratio. The right period: this year, the year before, the year after, opening, closing or average, months or a whole year, how many years a rate runs or a flow is discounted. The right basis: per share, before or after debt, interest, tax or minorities, gross or net, own part or the whole group, average or closing exchange rate, real or nominal. The sign. The unit. The right case. The right one of two lines with similar names.
+3. What belongs in it and is missing? A line that is modelled and never taken off, an input that no formula reads, a claim that ranks first, a cost, a tax, a fee, a part of the year.
+4. Does it do what its own name, note or heading says, and what the same figure does elsewhere in the model?
+
+It is no fault, and you leave it out, when:
+- the model says in words that it is done this way on purpose, or it is a convention that professionals do use and nothing in the model says otherwise (cash flows at the end or the middle of the year, 360 or 365 days, interest on the opening or the average balance, a simplification that is named);
+- you would have chosen another assumption, more detail, another layout, or rounded in another way;
+- the difference is only that a figure could also be worked out in another way with the same result.
+But a figure whose name says one thing and whose formula does another is a fault, however usual the formula is.
+
+Answer with JSON alone:
+{"headlines": [{"cell": "Sheet!B7", "is": what it is by definition, at most 15 words, "formula_does_that": true or false}],
+ "problems": [{"cell": the first cell of the formula that has to change, with its sheet, "Sheet!C9", "formula": the text in [ ] of that line, copied sign for sign, "wrong": one sentence, at most 30 words: what the figure should be and what the formula does instead, "right": the formula that would be right in that same cell, as Excel takes it, "written": the words in the model that say it is done this way on purpose, copied, else ""}]}
+"right" is one formula. It reads cells of this model (keep the $ signs, so that it can be copied along the line) and types no figure that the model does not hold. It is worked out in the model by a program: one that does not calculate, or changes no headline figure and no check, is thrown away. Change the cell where the mistake is made, not one that reads it. At most 8 problems, the most harmful first, each one once. If there is none, "problems" is []: a good model is common, and a false alarm costs the reader's trust.
+Write "wrong" in the language of the person's request; without a request, in the language of the model."""
+
+
+def question(model: Model, words: str = "", settled: str = "") -> str:
+    return "".join((f"The person asked:\n{words[:1500]}\n\n" if words.strip() else "", f"Settled before the work:\n{settled[:1500]}\n\n" if settled else "",
+                    f"The model:\n{model.page()}"))
+
+
+def answer(text) -> list | None:
+    """The objections in what the reader wrote; None when it can't be read."""
+    t = str(text or "")
+    try:
+        got = json.loads(t[t.index("{"):t.rindex("}") + 1])["problems"]
+    except (ValueError, KeyError, TypeError):
+        return None
+    return [p for p in got if isinstance(p, dict)][:MOST] if isinstance(got, list) else None
+
+
+def read(ask, model: Model, words: str = "", settled: str = "", known=()) -> list | None:
+    """ask(system, user) -> the reader's words. None: no usable answer, so nobody may say that the model was read."""
+    got = answer(ask(SYSTEM, question(model, words, settled)))
+    return None if got is None else prove(model, got, known)
+
+
+# ------------------------------------------------------------------------------------------------ the proof
+_COMMON = frozenset([*range(14), 0.5, 24, 30, 52, 90, 100, 180, 250, 252, 260, 300, 360, 364, 365, 366, 1000, 10_000, 1e6, 1e9])      # counts, the calendar and scales
+
+
+class _Not(Exception):
+    """An objection that does not hold."""
+
+
+def _place(model: Model, cell, formula) -> list:
+    """The cells an objection is about, the first with the formula as it was quoted."""
+    b, t = model.b, str(cell).strip().lstrip("=").replace("$", "")
+    sh, _, area = t.rpartition("!")
+    sh = sh.strip("'").replace("''", "'")
+    said = _bare(formula)
+    try:
+        n = G.ref(area.split(",")[0].strip(), "")
+    except (ValueError, IndexError):
+        raise _Not("no cell") from None
+    sheets = [s for s in b.sheets if s.casefold() == sh.casefold()] if sh else b.sheets
+    for s in sheets:
+        x = b.cells.get((s, n[2], n[3]))
+        if x is None:
+            continue
+        if x.f is None:                                                    # a typed figure where a formula belongs
+            if x.num and _bare(formula).strip("=[]") in (_bare(x.raw), _bare(_figure(x.v, x)), _bare(show(x.v, x))):
+                return [x]
+            continue
+        inside = [y for y in b.inside(("r", s, *n[2:6])) if y.f] if n[7] else []
+        near = {y.key: y for y in [x, *model.run[x.key], *inside]}
+        first = next((y for y in near.values() if _bare(_raw(y)) == said), None)
+        if first is None:
+            continue
+        run = [y for y in model.of[first.key].cells if any(z is y for z in inside)] if len({y.r for y in inside}) > 1 else model.run[first.key]
+        return sorted({y.key: y for y in [first, *run]}.values(), key=lambda y: (y is not first, y.key))
+    raise _Not("no such formula")
+
+
+def _numbers(tree) -> set:
+    return {abs(n[1]) for n in G.walk(tree) if n[0] == "n"}
+
+
+def _copies(model: Model, cells: list, right: str) -> dict:
+    """{cell: the tree of the proposed formula, moved along the line as Excel copies it}"""
+    from openpyxl.formula.translate import Translator
+    b, x, out = model.b, cells[0], {}
+    right = "=" + str(right).strip().strip("[]").removeprefix("{").removesuffix("}").strip().lstrip("=")
+    if _bare(right) == _bare(_raw(x)):
+        raise _Not("the same formula")
+    for y in cells:
+        try:
+            f = right if y is x else Translator(right, origin=x.at).translate_formula(y.at)
+            tree = G._Parser(f[1:], y.sheet, b.names).whole()
+        except (Unsupported, RecursionError, ValueError, IndexError, KeyError):
+            raise _Not("it does not calculate") from None
+        out[y.key] = (y, f, tree)
+    old = {n[1:6] for n in G.walk(x.tree) if n[0] == "r"} if x.tree is not None else set()
+    refs = [n for n in G.walk(out[x.key][2]) if n[0] == "r"]
+    if not refs and x.f:
+        raise _Not("it reads no cell")
+    if any(n[1:6] not in old and not any(z.v is not None for z in b.inside(b._clip(n))) for n in refs):
+        raise _Not("it reads an empty cell")
+    held = (_numbers(x.tree) if x.tree is not None else {abs(x.v)} if x.num else set()) | _COMMON
+    if _numbers(out[x.key][2]) - held:
+        raise _Not("it types a figure the model does not hold")
+    return out
+
+
+def _work_out(model: Model, new: dict) -> dict:
+    """{cell: figure} with the proposed formulas in place. The model stands as before afterwards."""
+    b, m = model.b, model.m
+    if m.why:
+        raise _Not(m.why)
+    was = [(x, x.f, x.tree, x.refs) for x, _, _ in new.values()]
+    kept = (m.at, m.users, m.direct, m.loops, m._reach, m._needs, m.lost, b.formulas)
+    try:
+        for x, f, tree in new.values():
+            x.f, x.tree = f, tree
+            x.refs = tuple(b._clip(n) for n in G.walk(tree) if n[0] == "r")
+        b.formulas = [*b.formulas, *(x for x, f, _, _ in was if f is None)]
+        m._reach, m._needs, m.lost = {}, {}, m.lost - set(new)
+        m._order()
+        if m.why or len(m.loops) > len(kept[3]):
+            raise _Not("it reads itself")
+        from engines.sheets.shake import _Unknown
+        first = {}
+        for k in sorted(new, key=m.at.get):
+            try:
+                first[k] = m.run(b.cells[k])
+            except (_Unknown, Unsupported, RecursionError, TypeError, IndexError, KeyError, ValueError, OverflowError):
+                raise _Not("it does not calculate") from None
+        out = m.move(first)
+        got = {**first, **out}
+        if any(isinstance(got[k], XlError) and not isinstance(m.v.get(k), XlError) for k in new):
+            raise _Not("it does not calculate")
+        return got
+    except TimeoutError:
+        raise _Not("it takes too long") from None
+    finally:
+        m.why = ""
+        (m.at, m.users, m.direct, m.loops, m._reach, m._needs, m.lost, b.formulas) = kept
+        for x, f, tree, refs in was:
+            x.f, x.tree, x.refs = f, tree, refs
+
+
+def _far(a, z) -> float:
+    if isinstance(a, float) and isinstance(z, float):
+        return abs(z - a) / max(abs(a), abs(z), 1e-12)
+    return 9.0 if _figure(a) != _figure(z) else 0.0
+
+
+def _changed(model: Model, got: dict) -> list:
+    """[(cell, before, after)] of the headline figures and checks that change: the one that says most first."""
+    m, out = model.m, []
+    for x in model.checks:
+        a, z = m.v.get(x.key), got.get(x.key)
+        if x.key in got and _says(x, a) is not _says(x, z):
+            out.append((3, x, a, z))
+    rank = {id(q): k for k, q in enumerate(model.headlines)}
+    best: dict = {}
+    for x in model.ends:
+        a, z = m.v.get(x.key), got.get(x.key)
+        if x.key not in got or _figure(a, x) == _figure(z, x) or isinstance(z, XlError) and not isinstance(a, XlError):
+            continue
+        q = id(model.of[x.key])
+        if q not in best or _far(a, z) > _far(*best[q][2:]):
+            best[q] = (rank.get(q, 99), x, a, z)
+    big = sorted(best.values(), key=lambda t: (_far(*t[2:]) < 0.01, t[0]))[:2]
+    return [t[1:] for t in [*big[:1], *out[:2], *big[1:]]]
+
+
+def _plain(t) -> str:
+    return " ".join("".join(c.lower() if c.isalnum() else " " for c in str(t)).split())
+
+
+def _on_purpose(model: Model, said) -> bool:
+    """Are these words a note in the workbook, not only the name of a line?"""
+    t = _plain(said)
+    if len(t) < 12:
+        return False
+    cells = [_plain(x.v) for x in model.b.cells.values() if isinstance(x.v, str) and x.f is None]
+    names = {_plain(model.title(x)[0]) for x in model.b.cells.values() if x.num}
+    return any(t in c and c not in names for c in [*cells, *map(_plain, model._comments.values())])
+
+
+def mark(model: Model, x) -> str:
+    """An objection told apart from others, wherever the line moves: the name of the line and its formula in names."""
+    return f"{x.sheet}|{model._name(x, 200)}|{model.words(x, 200) or _bare(x.raw)}"
+
+
+def prove(model: Model, problems: list, known=(), dropped: list | None = None) -> list:
+    """The objections that hold, in the shape every check returns (docs/plan/finance/shape.md). known: the marks of those that were asked before in this
+    chat. dropped, a list to fill: (objection, why), for the measurement; nobody is told."""
+    out, seen = [], set()
+    model.m.end = time.monotonic() + WORK_SECONDS
+    for p in problems:
+        try:
+            cells = _place(model, p.get("cell"), p.get("formula"))
+            x = cells[0]
+            key = mark(model, x)
+            if key in known or x.key in seen:
+                raise _Not("asked before")
+            if _on_purpose(model, p.get("written")):
+                raise _Not("the model says it is on purpose")
+            wrong = " ".join(str(p.get("wrong") or "").split())[:300].rstrip(".")
+            if not wrong:
+                raise _Not("it does not say what is wrong")
+            new = _copies(model, cells, p.get("right"))
+            changed = _changed(model, _work_out(model, new))
+            if not changed:
+                raise _Not("no headline figure and no check changes")
+        except _Not as e:
+            if dropped is not None:
+                dropped.append((p, str(e)))
+            continue
+        seen.update(new)
+        out.append(_finding(model, cells, _raw(x), new[x.key][1], wrong, changed, key))
+    return out
+
+
+def _finding(model: Model, cells: list, old: str, right: str, wrong: str, changed: list, key: str) -> dict:
+    x = cells[0]
+    where = f"{x.sheet}!{_area(cells)}"
+    told = [f"{model.b.called(y)} ({y.where}) goes from {_figure(a, y)} to {_figure(z, y)}" for y, a, z in changed]
+    y, a, z = changed[0]
+    values = f" ({_short(model._name(y), 40)}: {_figure(a, y)} / {_figure(z, y)})"
+    return {"rule": "model:read", "where": where, "said": old, "should": right, "why": wrong, "scope": "content", "n": 1, "key": key, "beside": sorted(_words(model, x)),
+            "message": f"{where}, {model._name(x)}: {old}. {wrong}. With {right} in {x.at}, " + ", and ".join(told) + ".",
+            "short": _short(wrong, 170 - len(values)) + values}
+
+
+def still(model: Model, found: list) -> list:
+    """After the one round, the workbook read again: the objections whose formula stands as it was and that nobody gave a reason for beside it."""
+    now = {mark(model, q.first): q.first for q in model.blocks}
+    now.update({mark(model, x): x for x in model.b.cells.values() if x.typed and any(f["key"].endswith(_bare(x.raw)) for f in found)})
+    return [f for f in found if (x := now.get(f["key"])) is not None and not _words(model, x) - set(f["beside"])]
+
+
+def _words(model: Model, x) -> set:
+    """The words in the row of a figure, its comments too."""
+    row = [y for y in model.b.by_sheet[x.sheet][x.r].values() if y.r == x.r]
+    return {_plain(y.v) for y in row if y.f is None and isinstance(y.v, str)} | {_plain(model._comments[y.key]) for y in row if y.key in model._comments}
