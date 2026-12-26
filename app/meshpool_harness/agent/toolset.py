@@ -393,6 +393,8 @@ def start(agent, asked: str, deck: str = "", how: str = "engine") -> None:
     elif kind and not waits:                       # "should we?" about the paper it made: the list stays as it was
         want = {n for j in {kind + " edit"} | then for n in JOBS.get(j, ())} | used
     want |= {n for j in jobs for n in JOBS.get(j, ())}
+    if kind and not waits:                         # nothing leaves the list of a chat with a file: a shorter list costs more
+        want |= getattr(agent, "_tools_for", None) or set()
     if office or deck:                             # the note beside the pack: what else is wanted often stands in a file of theirs
         want.add("make_document")
     if deck and (follows or any(j.startswith("deck") for j in jobs)):
