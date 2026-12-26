@@ -35,7 +35,7 @@ A person who can't see the screen has  hear DIR [--all] [--from N]  and  go DIR 
 
 DIR/user is all the person may open. DIR/log has everything with its time: did.jsonl, notes.jsonl, waits.jsonl (over 10 seconds
 at work with nothing moving), moved.jsonl (a line being read that moved without the person moving it, both pictures),
-messages.jsonl, files/N (the files after message N), marks.json. No paid call can leave: the app has no way out, its only
+messages.jsonl, files/N (after message N) and files/at the end, marks.json. No paid call can leave: the app has no way out, its only
 model is on this computer, and start refuses any other address.
 """
 from __future__ import annotations
