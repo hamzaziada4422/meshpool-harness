@@ -503,8 +503,11 @@ def _fig(t: Table, r: int, c: int) -> dict:
     return dict(f, unit=_unit(t, r, c))
 
 
-def _same(s, value: float, known: bool) -> bool:
-    """Is the figure of the sentence this value? Without a unit in the file its size and its percent sign are open."""
+def _same(s, value: float, known: bool, cur: str = "") -> bool:
+    """Is the figure of the sentence this value? Without a unit in the file its size and its percent sign are open. cur: the currency of the
+    value, when the file gives one; 117,420 dollars are not 117,420 Egyptian pounds."""
+    if s.other_money(cur):
+        return False
     v = abs(value)
     tries = [(s.value, _slack(s))]
     if s.kind == "%":
@@ -528,7 +531,7 @@ def _in_cell(at: str, s, figure: str, right: str, g: Given, lang: str):
     if s is None or isinstance(v, (str, bool)):
         return False
     f = _fig(t, r, c)
-    if not _same(s, S.base(f)[1], bool(f["unit"])):
+    if not _same(s, S.base(f)[1], bool(f["unit"]), S.U.parts(f["unit"])[0]):
         if (k := _in_twin(t, r, c)) and isinstance(k[0].cells[k[1:]], (int, float)) and _same(s, S.base(w := _fig(*k))[1], bool(w["unit"])):
             if t.older:                                    # the sentence has the value that counts now
                 return False
@@ -585,7 +588,7 @@ def _in_words(other: str, file: str, s, figure: str, right: str, quote: str, g: 
     there = S.mentions(other)
     if not there:
         return False
-    if not any(_same(s, x.value, x.kind != "num") for x in there):
+    if not any(_same(s, x.value, x.kind != "num", x.cur) for x in there):
         return _say(lang, home, line, figure)
     # the words hold both values, one for another time or case than the other: which one the sentence speaks of, code cannot tell
     return _ask(lang, home, line, figure) if any(_same(r, x.value, x.kind != "num") and not _same(s, r.value, True) for r in S.mentions(right) for x in there) else False
@@ -725,6 +728,8 @@ def _nowhere(s, quote: str, other: str, g: Given, job, clear: str):
     if not fact["at"]:
         if not g.whole or any(w["named"] for w in fact["worked"]) or _shown_sum(s, g, job):
             return False
+        if spot := _other_money(s, g):
+            return _say(lang, *spot, s.text.strip())
         if s.kind in ("%", "x", "bps") or s.kind == "num" and s.places:
             # an IRR, a weighted average, a discount: code tried simple sums only, so it asks for the calculation
             return Shown(_SAY["sum"].get(lang, _SAY["sum"]["en"]).format(x=s.text.strip()))
@@ -737,6 +742,22 @@ def _nowhere(s, quote: str, other: str, g: Given, job, clear: str):
         return _say(lang, _place(*k), _amount(*k), s.text.strip())        # the value of an older version, and the one that counts now
     at = sorted(fact["at"], key=lambda p: not (p.get("line") and T._plain(other) in T._plain(str(p["line"]))) if other else 0)[:2]
     return _SAY["else"].get(lang, _SAY["else"]["en"]).format(x=s.text.strip(), place="; ".join(_home(p, g) for p in at))
+
+
+def _other_money(s, g: Given) -> tuple[str, str] | None:
+    """(where the same amount stands in another currency, how it stands there): not nowhere, and the finding itself."""
+    from engines.sheets import said as S
+    if not s.cur:
+        return None
+    for t in g.tables:
+        for a, f in t.figs.items():
+            if s.other_money(S.U.parts(f["unit"])[0]) and _same(s, S.base(f)[1], True):
+                return _place(t, *_rc(a)), _amount(t, *_rc(a))
+    for name, text in g.texts:
+        for a, b in S._sentences(text):
+            if any(s.other_money(x.cur) and _same(s, x.value, True) for x in S.mentions(text[a:b])):
+                return name, "\u201c" + ", ".join(x for c in text[a:b][:200].split("|") if (x := " ".join(c.split()))) + "\u201d"
+    return None
 
 
 def _shown_sum(s, g: Given, job) -> bool:
@@ -773,10 +794,12 @@ def _speaks_of(quote: str, p: dict) -> bool:
         name = S.U.undated(str(p.get("line") or ""))
         for m in reversed([x for x in S.mentions(name) if x.kind != "num"]):
             name = name[:m.start] + " " + name[m.end:]
-    want = S._set(name)
+    want, have = S._set(name), S._set(quote)
+    if not want:                                           # "Total: EGP 117,420": a name of a small word only is a name
+        want, have = set(S.toks(name)), set(S.toks(quote))
     told = S.U.periods(quote)
     when = str(p.get("period") or "")
-    return bool(want) and want <= S._set(quote) and not (told and when and S.U.period(when) and not any(S.U.same_period(x, S.U.period(when)) for x in told))
+    return bool(want) and want <= have and not (told and when and S.U.period(when) and not any(S.U.same_period(x, S.U.period(when)) for x in told))
 
 
 def _home(p: dict, g: Given) -> str:

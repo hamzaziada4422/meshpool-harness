@@ -42,16 +42,16 @@ RIGHT = {
 }
 
 
-def _play(case, tmp_path, monkeypatch):
+def _play(case, tmp_path, monkeypatch, fixed=""):
     files, ask, reply = case
-    p = play(one({"files": files, "attach": list(files)}, ask, [read(f) for f in files], reply), tmp_path, monkeypatch, stubborn=True)
+    p = play(one({"files": files, "attach": list(files)}, ask, [read(f) for f in files], reply, fixed=fixed, reader=bool(fixed)), tmp_path, monkeypatch, stubborn=True)
     assert not p.errors, p.errors
     return p
 
 
 @pytest.mark.parametrize("name", WRONG)
 def test_a_figure_named_by_one_word_and_a_year_is_checked(name, tmp_path, monkeypatch):
-    p = _play(WRONG[name], tmp_path, monkeypatch)
+    p = _play(WRONG[name], tmp_path, monkeypatch, fixed=WRONG[name][2].replace("6.8", "4.2").replace("6,800", "4,200"))
     assert "4.2 million" in p.final or "4,200,000" in p.final, p.final
 
 

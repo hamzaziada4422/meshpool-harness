@@ -1,4 +1,4 @@
-"""Totals of a bill (agent/saidtotal.py) and steps that failed (agent/rightacts.py), as a reply speaks of them. A right
+"""Totals of a bill (engines/review/claims.py) and steps that failed (agent/rightacts.py), as a reply speaks of them. A right
 total that names the VAT, and an honest word about a send that failed, reach the person as they are; a wrong total, and
 "done" over a send that failed, do not. The replies about totals are in total_replies.py."""
 import sys
@@ -7,6 +7,8 @@ from pathlib import Path
 import pytest
 
 sys.path[:0] = [str(Path(__file__).resolve().parents[1]), str(Path(__file__).resolve().parent)]
+from right_figures import TOTALS  # noqa: E402
+from stand_in_reader import named  # noqa: E402
 from test_right_replies_everyday import look  # noqa: E402
 from total_replies import FILES, RIGHT, WRONG  # noqa: E402
 
@@ -24,9 +26,11 @@ def test_a_right_total_is_left_alone(folder, files, ask, reply):
     assert [f.told for f in look(folder, files, ask, reply)] == []
 
 
-@pytest.mark.parametrize("files,ask,reply", WRONG, ids=range(len(WRONG)))
-def test_a_wrong_total_is_named(folder, files, ask, reply):
-    assert look(folder, files, ask, reply), (files, ask, reply)
+@pytest.mark.parametrize("n", range(len(WRONG)))
+def test_a_wrong_total_is_named(folder, n):
+    """By the reader with its proof."""
+    files, ask, reply = WRONG[n]
+    assert named(folder, files, ask, reply, *TOTALS[n]), (files, ask, reply)
 
 
 # ------------------------------------------------------------------------------------------------- a send that failed
@@ -144,7 +148,7 @@ def test_a_right_total_reaches_the_person_at_once(tmp_path, monkeypatch, files, 
 
 @pytest.mark.parametrize("reply", ["The total is EGP 171,420.", "The total is USD 117,420.", "The total is EGP 107,420.", "The total is EGP 103,000."])
 def test_a_wrong_total_is_put_right(tmp_path, monkeypatch, reply):
-    case = {"files": {"kitchen.docx": FILES["kitchen.docx"]}, "attach": ["kitchen.docx"], "fixed": "The total is EGP 117,420.",
+    case = {"files": {"kitchen.docx": FILES["kitchen.docx"]}, "attach": ["kitchen.docx"], "fixed": "The total is EGP 117,420.", "reader": True,
             "turns": [("What is the total?", [read("kitchen.docx")], reply)]}
     r = play(case, tmp_path, monkeypatch)
     assert (r.final, r.extra) == ("The total is EGP 117,420.", 1) and "Total: EGP 117,420" in r.notes[0]

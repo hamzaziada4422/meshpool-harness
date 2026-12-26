@@ -8,7 +8,7 @@ import types
 from pathlib import Path
 
 from meshpool_harness import attach_notes as AN
-from meshpool_harness.agent import core, honesty
+from meshpool_harness.agent import core, honesty, intent
 
 READ = "mcp__meshpool-office__read_document"
 FETCH = "mcp__meshpool-web__fetch_url"
@@ -116,6 +116,12 @@ def play(case, tmp_path, monkeypatch, *, stubborn=False):
     root.mkdir()
     for name, make in (case.get("files") or {}).items():
         make(root / name) if callable(make) else (root / name).write_text(make, encoding="utf-8")
+    # The job sheet is read by a model too (engines/review/job.py), and these turns have none: it says that nothing is left to do, so
+    # the reply gets no "No file was changed." under it (agent/outcome.py, tested in test_outcome.py).
+    monkeypatch.setattr(intent, "all_done", lambda agent: True)
+    if case.get("reader"):
+        from stand_in_reader import Reader, slip
+        case = {**case, "seen": Reader(monkeypatch, *slip(case["turns"][-1][-1], case.get("fixed", "")))}
     events = []
     a = core.Agent(str(root), mcp=Apps(root, case.get("pages"), case.get("mail_error", ""), case.get("meanwhile")), emit=events.append,
                    mode="bypass", profile="work", sessions_dir=str(tmp_path / "s"))

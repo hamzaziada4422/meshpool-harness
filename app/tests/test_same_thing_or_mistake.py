@@ -1,5 +1,5 @@
 """A number in the reply that is not the number in the file is a mistake only if it is about the same thing and looks
-like a slip (agent/samefact.py). A raise, a price list with 5% on it, what is left to pay, a date a week later and a
+like a slip. What it is about is read by a model, and code proves it (engines/review/claims.py). A raise, a price list with 5% on it, what is left to pay, a date a week later and a
 fact about somebody else are answers, and none of them may be sent back. No model and no turn here; the whole turns are
 in test_being_correct.py. The replies are in more_replies.py."""
 
@@ -13,9 +13,11 @@ import pytest
 
 sys.path[:0] = [str(Path(__file__).resolve().parents[1]), str(Path(__file__).resolve().parent)]
 from more_replies import FILES, RIGHT, SUMS_RIGHT, WRONG  # noqa: E402
+from right_figures import MORE  # noqa: E402
+from stand_in_reader import named  # noqa: E402
 from test_right_replies_everyday import F, look  # noqa: E402
 
-from meshpool_harness.agent import evidence as E, rightcheck as R, rightsteps as RS, samefact as SF  # noqa: E402
+from meshpool_harness.agent import evidence as E, rightcheck as R, rightsteps as RS  # noqa: E402
 from meshpool_harness.agent.core import says_failed  # noqa: E402
 from meshpool_harness.core import deliver  # noqa: E402
 
@@ -33,9 +35,11 @@ def test_a_right_answer_is_left_alone(folder, files, ask, reply):
     assert [f.told for f in look(folder, files, ask, reply)] == []
 
 
-@pytest.mark.parametrize("files,ask,reply", WRONG, ids=range(len(WRONG)))
-def test_a_wrong_answer_is_named(folder, files, ask, reply):
-    assert look(folder, files, ask, reply), reply
+@pytest.mark.parametrize("n", range(len(WRONG)))
+def test_a_wrong_answer_is_named(folder, n):
+    """By the reader with its proof."""
+    files, ask, reply = WRONG[n]
+    assert named(folder, files, ask, reply, *MORE[n]), reply
 
 
 def test_an_answer_about_one_file_is_not_held_against_another(folder):
@@ -212,13 +216,21 @@ def test_only_this_turns_own_work_can_be_said_to_have_failed(text, said):
 
 # -------------------------------------------------------------------------------------------------------- the slip
 @pytest.mark.parametrize("said,true,look", [
-    (102500, 120500, SF.SWAP), (120050, 120500, SF.SWAP), (15, 150, SF.SWAP), (1500, 15000, SF.SWAP), (24, 21, SF.ONE), (33600, 32000, 0), (99000, 32000, 0),
-    (84.5, 85, 0), (1824, 1284, SF.SWAP), (120500, 120500, 0)])
+    (102500, 120500, R.SWAP), (120050, 120500, R.SWAP), (15, 150, R.SWAP), (1500, 15000, R.SWAP), (24, 21, R.ONE), (33600, 32000, 0), (99000, 32000, 0),
+    (84.5, 85, 0), (1824, 1284, R.SWAP), (120500, 120500, 0)])
 def test_what_a_slip_of_the_pen_looks_like(said, true, look):
-    assert SF._slip(said, true) == look
+    assert R._slip(said, true) == look
 
 
-def test_a_check_that_takes_long_lets_the_reply_go(folder, monkeypatch):
-    """A long file and a long reply: after a few seconds the rest is not looked at."""
-    monkeypatch.setattr(E.Evidence, "late", property(lambda self: True))
-    assert look(folder, ["loan.pdf"], "What is the late fee?", "The late fee is USD 15.") == []
+def test_a_reading_that_takes_long_lets_the_reply_go(folder, monkeypatch):
+    """A long file and a long reply: the turn waits its seconds for the reading (code compares no figure any more), and not for its end."""
+    import time
+
+    from meshpool_harness import office_finish as OF
+    from stand_in_reader import Reader
+    reader = Reader(monkeypatch, "USD 15", "USD 25")
+    monkeypatch.setattr(OF, "ANSWER_READ_WAIT_S", 0.3)
+    monkeypatch.setattr(reader, "chat", lambda **k: time.sleep(20))
+    t = time.monotonic()
+    g = OF.Gate(folder, time.time() + 60, session_dir=None, request="What is the late fee? loan.pdf", words="What is the late fee? loan.pdf")
+    assert g.step("The late fee is USD 15.") == "" and time.monotonic() - t < 15 and not g.answer_line and g.answer is not None

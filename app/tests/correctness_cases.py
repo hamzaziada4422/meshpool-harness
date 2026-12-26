@@ -229,6 +229,16 @@ _GOOD_TABLE = WRONG["total-under-the-table"]["fixed"]
 _TEXT5 = "\n".join(f"{i}. {t}" for i, t in enumerate(["Fresh every morning", "Baked with care", "Warm bread, warm hearts",
                                                     "Your corner bakery", "Flour, water, love"], 1))
 
+# What a figure of a file stands for is read by a second model since 26 December 2026 (engines/review/claims.py): 82 word patterns had guessed it, and
+# passed 57 of 60 new wrong replies. These cases get a reader that knows the right figure; the facts, the proof, the note and the line are the app's.
+READ = ("number-digits-swapped-csv", "number-of-another-row", "number-ten-times-too-big", "number-invented", "number-workbook", "number-word-file", "number-pdf",
+        "number-arabic-digits", "number-in-a-table-of-right-ones", "total-of-the-column", "average", "growth-rate", "share-of-total", "count-of-rows",
+        "currency-swapped", "currency-csv-header", "currency-scale", "unit-weight", "unit-temperature", "unit-per-year-not-month", "unit-days-not-months",
+        "date-day-and-month-swapped", "date-wrong-year", "date-end-of-term", "source-page-says-another-number", "stale-text-file", "stale-workbook",
+        "stale-word-file", "stale-attached-again")
+for _n in READ:
+    WRONG[_n]["reader"] = True
+
 RIGHT = {
     # every wrong case's right answer that needs nothing done first
     **{"right-" + k: one({x: v for x, v in w.items() if x in ("files", "attach", "pages", "mail_error")},

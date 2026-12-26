@@ -16,6 +16,8 @@ import pytest
 
 sys.path[:0] = [str(Path(__file__).resolve().parents[1]), str(Path(__file__).resolve().parent)]
 from correctness_play import docx, pdf, xlsx  # noqa: E402
+from right_figures import EVERYDAY  # noqa: E402
+from stand_in_reader import named  # noqa: E402
 
 from meshpool_harness.agent import evidence as E, rightcheck as R  # noqa: E402
 
@@ -517,9 +519,14 @@ def test_a_right_answer_is_left_alone(folder, files, ask, reply):
     assert [f.told for f in look(folder, files, ask, reply)] == []
 
 
-@pytest.mark.parametrize("files,ask,reply", WRONG, ids=range(len(WRONG)))
-def test_a_wrong_answer_is_named(folder, files, ask, reply):
-    assert look(folder, files, ask, reply), reply
+@pytest.mark.parametrize("n", range(len(WRONG)))
+def test_a_wrong_answer_is_named(folder, n):
+    """By the reader with its proof, or by code alone where the reply itself shows it (a written-out sum, a weekday)."""
+    files, ask, reply = WRONG[n]
+    if n in EVERYDAY:
+        assert named(folder, files, ask, reply, *EVERYDAY[n]), reply
+    else:
+        assert look(folder, files, ask, reply), reply
 
 
 def test_a_file_too_long_to_hold_is_not_judged_by_its_start(tmp_path):
@@ -544,13 +551,27 @@ def test_a_workbook_whose_formulas_were_never_counted_is_not_judged(tmp_path):
     [{"role": "user", "content": "[meshpool] Before your answer goes to the user, it was compared ... not EGP 14,000."},
      {"role": "assistant", "content": "Sara Nabil earns EGP 41,000 a month."}],
     []])
-def test_a_wrong_number_is_no_evidence_for_itself_in_the_next_question(folder, after):
+def test_a_wrong_number_is_no_evidence_for_itself_in_the_next_question(folder, tmp_path, after):
+    """What the app or the model said before is in no list of sources, so the reading has only the file to go by."""
+    from meshpool_harness.agent import core
     wrong = "Sara Nabil earns EGP 14,000 a month."
-    before = [{"role": "user", "content": "What does Sara earn?"},
-              {"role": "assistant", "content": wrong + ("" if after else "\n\nPlease check: hr.xlsx gives EGP 41,000.")}, *after]
-    assert look(folder, ["hr.xlsx"], "Again, please?", wrong, before)
+    a = core.Agent(str(tmp_path), mode="auto", sessions_dir=str(tmp_path / "s"))
+    a.messages += [{"role": "user", "content": "What does Sara earn?"},
+                   {"role": "assistant", "content": wrong + ("" if after else "\n\nPlease check: hr.xlsx gives EGP 41,000.")}, *after, {"role": "user", "content": "Again, please?"}]
+    assert not [t for _, t in a._sources(a.messages).texts if "14,000" in t]
+    assert "41,000" in named(folder, ["hr.xlsx"], "Again, please?", wrong, "14,000", "41,000")
 
 
-def test_the_plain_line_is_in_the_language_of_the_reply():
-    said = R._in_arabic("sales.csv gives EGP 134,900 for North, not EGP 120,500.")
-    assert "وليس" in said and "gives" not in said and "134,900" in said
+def test_the_plain_line_is_said_as_the_reply_speaks_or_stands_beside_it(monkeypatch):
+    """A sum in the reply is still code's own to judge. Its line was put into formal Arabic by a table of patterns; agent/voice.py has that now."""
+    monkeypatch.delenv("MH_CLAIMS", raising=False)
+    from meshpool_harness.agent import voice
+    for spoken, below in (("Please check: 300, not 310.", False), (None, True)):
+        def its_voice(g, line, reply):
+            out, beside = voice.add(line, reply, "", lambda s, u: json.dumps({"sentence": "" if spoken else line}))
+            g.setdefault("beside", []).extend([beside] if beside else [])
+            return out
+        agent, g = types.SimpleNamespace(profile="work", _in_its_voice=its_voice), {"right_n": 2}
+        monkeypatch.setattr(R, "findings", lambda *a: [R.Finding("sum:1", "100 + 200 = 310 is 300.", "300, not 310.")])
+        _, out = R.gate(agent, g, "المجموع 100 + 200 = 310 جنيه في الشهر.")
+        assert (out.endswith("Please check: 300, not 310.") and not g["beside"]) if below else g["beside"] == ["Please check: 300, not 310."]
