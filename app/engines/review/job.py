@@ -62,6 +62,7 @@ class Limit:
     quote: str = ""
     outside: str = ""               # what it does not count
     below: bool = False             # the number itself is too many: "under 15 pages"
+    odd: bool = False               # its words have other digits than the number: the person reads them beside it
 
     def most_of(self) -> int:
         """The whole number of pages, slides, words or sheets it comes to: half a page is one, under 15 is 14."""
@@ -363,10 +364,13 @@ def _hear(words: str, root, ask, record: dict | None, files=None):
         return None                                        # not one of its quotes is in the text
 
     def on(sheet: dict, root=None) -> dict:
-        if sheet["from"] != "model":                       # what code guessed gives way
+        guess = json.loads(json.dumps({k: sheet[k] for k in ("files", "decisions")})) if sheet["from"] != "model" else None
+        if guess:                                          # what code guessed gives way
             sheet.update(files=[], decisions=[], tasks=[], terms=[], dropped=[])
         kinds = {f["kind"] or next((o["kind"] for o in sheet["files"] if o["id"] == f["id"]), "") for f in lines["files"]}
         _apply(sheet, lines, root)
+        if guess:
+            _keep_settled(sheet, guess)
         sheet.update({"from": "model", "read": True, "now": lines["work"], "unread": [], "reading": 0, "guess": 0, "lang": lines["lang"] or sheet["lang"],
                       "only": "" if any(lines[k] for k in ("decisions", "tasks", "terms")) else kinds.pop() if len(kinds) == 1 else ""})
         return sheet
@@ -399,6 +403,34 @@ def judges(sheet: dict | None) -> bool:
 def _log(e: Exception, where: str) -> None:
     from meshpool_harness.core.swallowed import swallowed
     swallowed(e, "engines.review." + where)
+
+
+def _keep_settled(sheet: dict, guess: dict) -> None:
+    """What the agent settled or closed on the lines that code had guessed, before the reader was there, goes on the reader's lines. A line keeps the id
+    the agent has seen: "d1" is the same question before and after."""
+    def quotes(a, b):
+        a, b = _flat(a["quote"]), _flat(b["quote"])
+        return bool(a and b) and (a in b or b in a)
+    for key, letter, same in (("decisions", "d", quotes), ("files", "f", lambda a, b: a["kind"] == b["kind"])):
+        old, new = guess[key], list(sheet[key])
+        done, free = [o for o in old if o.get("answer") or o.get("closed")], list(new)
+        for o in old if key == "decisions" else done:
+            hits = [n for n in free if same(o, n)] or (free if key == "decisions" and o in done and len(done) == len(new) == 1 else [])
+            if len(hits) == 1 or hits and key == "decisions":
+                free.remove(hits[0])
+                hits[0].update({k: o[k] for k in ("id", "answer", "reasons", "worst", "first", "closed", "sure", "by") if o.get(k) not in (None, "", [])})
+            elif o in done and key == "decisions":
+                sheet[key].append(o)                       # the reader has no such question: what was settled is not lost
+        for n in free:                                     # no line of the guess: a number of its own
+            if any(x is not n and x["id"] == n["id"] for x in sheet[key]):
+                n["id"] = _id(letter, [*sheet[key], *old])
+
+
+def at_work(sheet: dict, root) -> bool:
+    """This turn made a file or settled something, so what was asked for matters at its end."""
+    began = _began(sheet)
+    return any(x.get("by") == sheet["turn"] or (c := x.get("closed")) and any(y.get("turn") == sheet["turn"] for y in c.values()) for x in [*sheet["files"], *sheet["decisions"]]) or any(
+        p.stat().st_mtime >= began for p in _made(sheet, root))
 
 
 def _object(text, *keys) -> dict | None:
@@ -440,10 +472,10 @@ def _checked(got: dict, src: list[tuple[str, str, int]]) -> tuple[dict, int]:
         limits = [] if isinstance(f.get("limits"), list) else None
         for x in [x for x in f.get("limits") or [] if isinstance(x, dict)][:12]:
             n, unit = _number(x.get("n")), str(x.get("unit") or "").lower().rstrip("s")
-            if at := find(x):                              # what the number is, is the reader's to say. One that is no number, or that the digits it quotes speak against, is a limit nobody knows
-                known, below = bool(n and unit in UNITS and _agrees(n, at["quote"])), x.get("below") is True
+            if at := find(x):                              # what the number is, is the reader's to say. One that is no number is a limit nobody knows
+                known, below = bool(n and unit in UNITS), x.get("below") is True
                 limits.append({"n": n if known else None, "unit": unit if known else "", "hard": x.get("hard") is not False, "most": below or bool(x.get("most")), "below": below,
-                               "least": _number(x.get("least")), "outside": _line(x.get("outside"), 80), **at})
+                               "least": _number(x.get("least")), "outside": _line(x.get("outside"), 80), "odd": known and not _agrees(n, at["quote"]), **at})
         at = find(f) or (limits[0] if limits else None)
         if at is None:
             continue
@@ -489,7 +521,7 @@ def _list(x) -> list:
 
 
 def _agrees(n: float, quote: str) -> bool:
-    """The digits in the quote do not speak against this number. Words without digits never do. "Under 15" may be given as 14, "2k" as 2000, "4 slides and
+    """The digits in the quote do not speak against this number. It decides nothing: where they do, the person reads the words beside the number. Words without digits never do. "Under 15" may be given as 14, "2k" as 2000, "4 slides and
     1 cover" as 5, "2 pages for each of 3 funds" as 6."""
     there = {*_numbers(quote), *_numbers(re.sub(r"(?<=\d)\.(?=\d{3}(?!\d))", "", _digits(quote)))}
     if not there:
@@ -632,7 +664,7 @@ def _long(x: dict) -> str:
 
 
 def _set_limit(o: dict, best: dict, also: list = ()) -> None:
-    o.update(unclear="" if best["n"] else best["quote"], below=best.get("below", False), limit=best["n"], unit=best["unit"], hard=best["hard"], most=best["most"], least=best.get("least"), outside=best["outside"], limit_quote=best["quote"], source_of_limit=best["source"],
+    o.update(unclear="" if best["n"] else best["quote"], below=best.get("below", False), limit=best["n"], unit=best["unit"], hard=best["hard"], most=best["most"], least=best.get("least"), outside=best["outside"], odd=best.get("odd", False), limit_quote=best["quote"], source_of_limit=best["source"],
              whose=best["whose"], also=[{k: x[k] for k in ("n", "unit", "hard", "outside", "below")} for x in also])
 
 
@@ -670,7 +702,7 @@ def limit_of(f: dict) -> Limit | None:
         return None
     source = f.get("source_of_limit") or f.get("source") or "message"
     return Limit(f["kind"], f["limit"], f.get("unit") or "page", f.get("hard") is not False, bool(f.get("most")), "" if source == "message" else source,
-                 f.get("limit_quote") or f.get("quote") or "", f.get("outside") or "", bool(f.get("below")))
+                 f.get("limit_quote") or f.get("quote") or "", f.get("outside") or "", bool(f.get("below")), bool(f.get("odd")))
 
 
 def _open(sheet: dict | None) -> list[dict]:
@@ -732,9 +764,9 @@ def wait_for(chat, wait: float, stopped=lambda: False) -> dict | None:
     return s
 
 
-def waits(chat) -> bool:
-    """The agent's last reply asks the person for something it cannot go on without. Only the reader says so, at the end of a turn."""
-    return bool((load(chat) or {}).get("waits"))
+def waits(chat) -> bool | None:
+    """The agent's last reply asks the person for something it cannot go on without. Only the reader says so, at the end of a turn. None: nobody read it."""
+    return (load(chat) or {}).get("waits")
 
 
 def _runs(reader: str) -> bool:
@@ -763,9 +795,9 @@ def small(words: str, root=None, sheet: dict | None = None) -> bool:
         return True
     if _several(sheet):
         return False                                       # "use 10% instead" is short, and touches every file; "check the interest formula" may end in a change
-    plain = TS._plain(text)
+    plain, n = TS._plain(text), len(text.split()) + sum(ord(c) > 0x2E80 for c in text) // 2          # Chinese and Japanese put no space between words
     make, edit = TS._acts(plain)
-    return len(text.split()) < 10 and edit and (not make or bool(TS._ITS.search(plain))) or not make and len(text.split()) < 4      # "make the title blue" changes, "put together the pack" makes
+    return n < 10 and edit and (not make or bool(TS._ITS.search(plain))) or not make and n < 4      # "make the title blue" changes, "put together the pack" makes
 
 
 # ---- a message comes in ---------------------------------------------------------------------------------------------------------
@@ -813,6 +845,9 @@ def begin(chat, messages, root=None, ask=None, during: bool = False) -> str:
     first, done = threading.Event(), threading.Event()
 
     def mine(fn):
+        if (load(chat) or {}).get("turn") != turn:
+            return None                                    # nothing is written: the chat may be deleted, and its folder does not come back
+
         def on(s):
             return fn(s) if s and s["turn"] == turn else s                 # another message, Stop or a rewind came in between
         return update(chat, on)
@@ -872,7 +907,7 @@ def news(chat) -> str:
 
 
 def stop(chat) -> None:
-    """The person pressed Stop: whatever the reader still says is not taken."""
+    """The person pressed Stop, or deletes the chat: whatever the reader still says is not taken, and nothing of it is written after this returns."""
     s = load(chat)
     if s and s["reading"]:
         update(chat, lambda s: s.update(turn="", reading=0, fresh=False) if s else None)
@@ -905,8 +940,8 @@ def answer(chat, id: str, answer: str, reasons=(), worst: str = "", first=()) ->
             raise ValueError("There is no decision " + repr(str(id)) + ". " + ("The open ones: " + "; ".join(f"{x['id']}: {x['question']}" for x in lines) if lines else "The request asks for none."))
         if not _line(answer):
             raise ValueError("Give the answer in a few words.")
-        if (words := {w[:4] for x in d.get("options") or [] for w in _flat(x).split() if len(w) > 1}) and not words & {w[:4] for w in _flat(answer).split()}:
-            raise ValueError(f"The request asks for one of these: {' / '.join(d['options'])}. The answer names none of them, so {d['id']} stays open. Name one, or give the reason why none can be given, as why_not.")
+        named = {w[:4] for x in d.get("options") or [] for w in _digits(x).casefold().split() if len(w) > 1}
+        d.update(sure=not named or bool(named & {w[:4] for w in _digits(answer).casefold().split()}), by=sheet["turn"])          # it names none of the options: the reader looks at it once more (_look_again)
         d.pop("closed", None)
         d.update(answer=_line(answer, 400), reasons=[_line(x, 400) for x in _list(reasons) if _line(x)][:6], worst=_line(worst, 400), first=[_line(x, 300) for x in _list(first) if _line(x)][:6])
         out.update(d)
@@ -1150,7 +1185,10 @@ def _look_again(sheet: dict, root: Path, reply: str | None, ask, wait: float = L
     files = [root / f["path"] for f in _open(sheet) if f["path"] and (root / f["path"]).is_file()]
     files += [p for p in _made(sheet, root)[:8] if p not in files]
     texts = {REPLY: str(reply or ""), **{p.name: (", ".join(_tabs(p)) + "\n" + (_text(p) or ""))[:PART * 2] for p in files[:10]}}
-    left = [f"{d['id']}: {d['question']}" for d in sheet["decisions"] if not d["answer"] and not d.get("closed")]
+    word = [d for d in sheet["decisions"] if d["answer"] and d.get("sure") is False and not d.get("closed")]             # settled, in words that name none of the options
+    if word:
+        texts["the agent's answers"] = "\n".join(f"{d['question']}\n{d['answer']}" for d in word)
+    left = [f"{d['id']}: {d['question']}" for d in sheet["decisions"] if (not d["answer"] or d in word) and not d.get("closed")]
     gone = [f for f in _open(sheet) if not f["path"] and not f.get("held")]
     if not any(t.strip() for t in texts.values()) or wait <= 0:
         return False, False
@@ -1173,6 +1211,9 @@ def _look_again(sheet: dict, root: Path, reply: str | None, ask, wait: float = L
     if not got or got[0] is None:
         return False, False
     flat = {name: _flat(t) for name, t in texts.items()}
+    given = {str(a.get("id") or "") for a in _list(got[0].get("answers")) if isinstance(a, dict)}
+    for d in word:
+        d.update(sure=True) if d["id"] in given else d.update(answer="", sure=True)                                     # "left open" is no answer, and only a reader can tell
     for a in [a for a in _list(got[0].get("answers")) if isinstance(a, dict)]:
         d = next((d for d in sheet["decisions"] if not d["answer"] and d["id"] == str(a.get("id") or "")), None)
         if d and _line(a.get("answer")) and any(_where(a.get("quote"), t) >= 0 for t in flat.values()):
@@ -1256,7 +1297,7 @@ def missing(sheet: dict | None, root, reply: str | None = None, ask=None, wait: 
     look(sheet, root)
     wanted = any(not f.get("optional") and f["kind"] != "email" for f in _open(sheet))
     lost = any((m := _amiss(f, root)) and m["rule"] == "asked:file" and not f["path"] and not _is_closed(f, m) for f in _open(sheet))
-    if ask and (lost or wanted and any(not d["answer"] and not d.get("closed") for d in sheet["decisions"])):
+    if ask and (lost or wanted and any((not d["answer"] or d.get("sure") is False) and not d.get("closed") for d in sheet["decisions"])):
         heard, waits = _look_again(sheet, root, reply, ask, wait, stopped)
         if not heard and lost and not any(f["path"] for f in _open(sheet)):          # nobody could say whether it waits, and the reply is one question and nothing else
             waits = str(reply or "").strip()[-1:] in ("?", "\u061f", "\uff1f") and not any(x in str(reply).strip() for x in (". ", "! ", "\n", "\u3002"))
@@ -1281,7 +1322,7 @@ def missing(sheet: dict | None, root, reply: str | None = None, ask=None, wait: 
     for d in sheet["decisions"]:
         if d.get("closed") and not d["answer"]:
             closed(d, "decision", _miss("decision", f"{d['id']} is closed.", said=d["question"], id=d["id"]))
-    sheet["waits"] = waits
+    sheet["waits"] = waits if heard or waits else None
     if waits:                          # the agent needs an answer first, and that is what the person has to see
         return shut
     left = [d for d in sheet["decisions"] if not d["answer"] and not d.get("closed")]
@@ -1406,7 +1447,8 @@ def long_(p, got: tuple[int, Limit], lang: str = "en") -> str:
     n, a = got
     say, unit = _SAY.get(lang, _SAY["en"]), "slide" if a.kind == "deck" and a.unit == "page" else a.unit
     who = f"{a.source} asks for" if a.source else "the request asks for"
-    return say["below" if a.below else "length"].replace("the request asks for", who).format(f=Path(p).name, n=f"{n:,}", m=f"{a.n:,g}", most=a.words(), u=say["u"][unit] if "u" in say else unit + ("s" if n != 1 else ""))
+    line = say["below" if a.below else "length"].replace("the request asks for", who).format(f=Path(p).name, n=f"{n:,}", m=f"{a.n:,g}", most=a.words(), u=say["u"][unit] if "u" in say else unit + ("s" if n != 1 else ""))
+    return line[:-1] + f" (\u201c{a.quote[:120]}\u201d)." if a.odd else line
 
 
 def too_long(sheet: dict | None, path, root=None) -> str:

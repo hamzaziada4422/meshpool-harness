@@ -106,11 +106,14 @@ def test_the_reader_says_what_number_the_words_give(tmp_path, words, n, unit):
     assert s["files"][0]["limit"] is None              # the words have to be there
 
 
-@pytest.mark.parametrize("words,n,unit", [("at most 3 pages", 5, "page"), ("2 slides", 12, "slide"), ("1,500 words", 150, "word"), ("1 sheet, both sides", 2, "page")])
-def test_a_number_that_its_own_quote_speaks_against_is_not_known(tmp_path, words, n, unit):
-    """Taken as it came, a slip of the reader was held against the file. The last one is right and is asked about all the same: code cannot tell."""
+@pytest.mark.parametrize("words,n,unit", [("at most 3 pages", 5, "page"), ("2 slides", 12, "slide"), ("1,500 words", 150, "word"), ("One sheet of A4, printed both sides", 2, "page"),
+                                          ("1 title, 3 on trading, 1 on covenants, 1 on asks", 6, "slide"), ("a two-page memo on the 2025 accounts", 2, "page"), ("2 pages", 2, "page")])
+def test_a_number_whose_words_have_other_digits_stands_and_is_told_with_them(tmp_path, words, n, unit):
+    """It was dropped as a slip of the reader, and so were lengths that were read well. The meaning is the reader's to say; the person sees their own words beside the number."""
     s = J.read_request(f"Write a note on Acme, {words}", tmp_path, says({"files": [file("document", "note", "a note on Acme", (n, unit, words, "message"))]}))
-    assert s["files"][0]["limit"] is None and s["files"][0]["unclear"] == words
+    f = s["files"][0]
+    assert f["limit"] == n and not f["unclear"]
+    assert (f"(\u201c{words}\u201d)." in J.long_("Note.docx", (999, J.limit_of(f)))) == (words != "2 pages")
 
 
 @pytest.mark.parametrize("below,most,said,lang", [(True, 14, "asks for under 15 pages", "en"), (False, 15, "asks for at most 15 pages", "en"), (True, 14, "moins de 15", "fr")])

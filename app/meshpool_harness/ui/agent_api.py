@@ -3417,7 +3417,8 @@ class Session:
         ask = getattr(self, "_file_net_ask", "") or ""
         kinds = FN.wanted(ask, self.id, still=True)
         from engines.review import job
-        if not kinds or job.waits(self.id):              # the agent asked first, by the one who read its reply
+        waits = job.waits(self.id)
+        if not kinds or waits or waits is None and FN.asks(out["reply"]):        # the agent asked first; where nobody read its reply, any question in it stands
             return None
         folder = Path(self.cp.root if self.cp else self.workdir)
         wrote = self.cp.turn_written() if self.cp else None
@@ -5777,6 +5778,7 @@ def _purge(sid: str, force: bool = False) -> None:
             time.sleep(0.1)
     d = SESSIONS / sid
     if d.is_dir() and d.parent == SESSIONS:
+        _job_stop(sid)                                # a reader at work wrote its sheet into the folder again
         shutil.rmtree(d, ignore_errors=True)
     att = C.runs_dir() / "_uploads" / f"chat-{sid}"   # the files dropped into it go with it
     if att.is_dir() and "/" not in sid and "\\" not in sid and sid not in ("", ".", ".."):

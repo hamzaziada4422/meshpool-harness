@@ -476,6 +476,8 @@ class Gate:
             from engines.review import job
             self.left = job.LOOK_S if self.left is None else self.left
             sheet = job.load(self.session_dir) if self.session_dir else None
+            if sheet and sheet["reading"] and sheet["little"] and not job.at_work(sheet, self.root):
+                return []                               # "hi", and nothing was made: the turn ends with its reply, and the reading serves the next message
             if sheet and sheet["reading"]:              # the agent was quicker than the reader of the request
                 t = time.monotonic()
                 sheet = job.wait_for(self.session_dir, self.left, self.stopped)
@@ -489,7 +491,7 @@ class Gate:
             out = job.missing(sheet, self.root, self.reply, job.model(), self.left, self.stopped)
             self.left -= sheet.get("took", 0)
             paths = {f["id"]: (f.get("path", ""), f["state"], f.get("held", "")) for f in sheet["files"]}
-            given = {d["id"]: d["answer"] for d in sheet["decisions"]}
+            given = {d["id"]: (d["answer"], d.get("sure")) for d in sheet["decisions"]}
 
             def put(s):
                 if s and s["turn"] == sheet["turn"]:
@@ -498,7 +500,9 @@ class Gate:
                         if f["id"] in paths and f["state"] != "dropped":
                             f["path"], f["state"], f["held"] = paths[f["id"]]
                     for d in s["decisions"]:
-                        d["answer"] = d["answer"] or given.get(d["id"], "")
+                        if d.get("sure") is False and d["id"] in given:           # the reader has looked at it
+                            d.update(answer=given[d["id"]][0], sure=given[d["id"]][1])
+                        d["answer"] = d["answer"] or given.get(d["id"], [""])[0]
             job.update(self.session_dir, put)
             return out
         except Exception as e:  # noqa: BLE001 - a gate never breaks the turn

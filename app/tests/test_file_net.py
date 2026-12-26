@@ -24,10 +24,12 @@ def test_what_counts_as_asking_for_a_file():
 
 
 def test_only_the_reader_says_that_the_agent_waits(tmp_path):
-    """A question mark at the end, or "shall I", used to end it. The deck was then not missed after "Ready. Shall I shorten it?"."""
+    """A question mark at the end, or "shall I", used to end it. The deck was then not missed after "Ready. Shall I shorten it?". Where nobody has read
+    the reply, a question stands: the agent that asked "2024 or 2025?" was told to save the file at once."""
     from engines.review import job
     for i, (reply, waits, want) in enumerate([("Which quarter's numbers should I use?", True, None), ("Please send me the numbers of the third quarter.", True, None),
-                                              ("The deck is ready. Would you like me to change anything?", False, (FN.WRITE_NEXT, None)), ("Which quarter's numbers should I use?", None, (FN.WRITE_NEXT, None))]):
+                                              ("The deck is ready. Would you like me to change anything?", False, (FN.WRITE_NEXT, None)), ("Which quarter's numbers should I use?", None, None),
+                                              ("\u0623\u064a \u0631\u0628\u0639 \u062a\u0642\u0635\u062f\u061f", None, None), ("The numbers are at https://acme.example/q?id=3 now.", None, (FN.WRITE_NEXT, None))]):
         s = Stub(tmp_path, "build a deck on Q3", reply)
         s.id = f"chat-file-net-{i}"
         job.save(s.id, {**job._new(), "waits": waits})

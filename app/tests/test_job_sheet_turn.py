@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import sys
+import threading
 import time
 from pathlib import Path
 
@@ -612,12 +613,72 @@ def test_a_reason_is_a_sentence(tmp_path, monkeypatch, why):
     assert "was not made" in a.send(ASK) and got[0][1] and "one full sentence" in got[0][0]
 
 
-@pytest.mark.parametrize("said,taken", [("Left open", False), ("The committee has to decide this", False), ("Lend 30m, not 40m", True), ("Declining is right", True)])
-def test_an_answer_names_one_of_the_choices(tmp_path, monkeypatch, said, taken):
-    a = own(tmp_path, monkeypatch, {"files": [], "decisions": READ["decisions"]})
-    J.begin(a.dir, [ASK], tmp_path, says({"files": [], "decisions": READ["decisions"]}))
-    text, failed = tool(a, "d1", said)
-    assert failed != taken and (taken or "lend / decline" in text) and bool(J.load(a.dir)["decisions"][0]["answer"]) == taken
+@pytest.mark.parametrize("said,asked,back", [("Left open", True, 1), ("Approve the loan", True, 0), ("Lend 30m, not 40m", False, 0), ("Declining is right", False, 0)])
+def test_the_agents_word_stands_and_the_reader_says_whether_it_is_an_answer(tmp_path, monkeypatch, said, asked, back):
+    """The tool refused every answer that named none of the options in their own words, "Approve the loan" for lend or decline too. It takes them now. One
+    that names no option is shown to the reader at the end of the turn, and is open again when it settles nothing."""
+    want = {"files": READ["files"][:1], "decisions": READ["decisions"]}
+    a = own(tmp_path, monkeypatch, want)
+    read = says(want, answered=[] if said == "Left open" else [{"id": "d1", "answer": "lend", "quote": said}])
+    monkeypatch.setattr(J, "model", lambda: read)
+    took = []
+
+    def work(n):
+        if n == 1:
+            took.append(tool(a, "d1", said))
+            doc(a.root / "Credit memo.docx", "Acme makes pumps.")
+    seen = answers(a, "Everything is in the folder.", makes=work)
+    a.send(ASK)
+    assert not took[0][1] and len(seen) == 1 + back and any("the agent's answers" in x for x in read.looked) == asked
+    assert J.load(a.dir)["decisions"][0]["answer"] == ("" if back else said)
+
+
+def test_a_chinese_sentence_is_not_one_word():
+    assert not J.small("\u51c6\u5907\u4e00\u4efd\u5173\u4e8eAcme\u7684\u5907\u5fd8\u5f55") and J.small("\u4f60\u597d")
+
+
+def test_the_app_stops_waiting_when_the_turn_made_nothing(tmp_path, monkeypatch):
+    """ "hi" was answered, and the chat stayed busy until the reader was through: 4 s, or 8 s with one that hangs."""
+    monkeypatch.setattr(J, "READER_AT_ONCE", 0.0)
+    slow, done = says({"files": [], "decisions": [], "tasks": [], "terms": [], "work": False}), []
+
+    def ask(system, user):
+        time.sleep(1.5)
+        done.append(1)
+        return slow(system, user)
+    (tmp_path / "proj").mkdir()
+    J.begin(tmp_path / "chat", ["hi"], tmp_path / "proj", ask)
+    t = time.monotonic()
+    assert OF.run(tmp_path / "proj", time.time() - 1, lambda m: "never", tmp_path / "chat", request="hi", reply="Hello.") == "" and time.monotonic() - t < 1 and not done
+    assert J.wait_for(tmp_path / "chat", 8)["read"] and done          # it went on behind the turn, for the next message
+
+
+@pytest.mark.parametrize("quote", ["Should we lend or decline?", "the loan"])
+def test_what_the_agent_settled_before_the_reader_was_there_stays_settled(tmp_path, monkeypatch, quote):
+    monkeypatch.setattr(J, "READER_AT_ONCE", 0.0)
+    words, go = "Write a memo on the loan. Should we lend or decline?", threading.Event()
+    read = says({"files": [], "decisions": [{"question": "Lend?", "options": ["lend", "decline"], "quote": quote, "source": "message"}], "tasks": [], "terms": []})
+
+    def ask(system, user):
+        go.wait(5)
+        return read(system, user)
+    J.begin(tmp_path / "chat", [words], tmp_path, ask)
+    d = J.load(tmp_path / "chat")["decisions"][0]
+    J.answer(tmp_path / "chat", d["id"], "Lend, with a cap", ["covered 2.1x"])
+    go.set()
+    s = J.wait_for(tmp_path / "chat", 5)
+    assert s["from"] == "model" and [(x["id"], x["question"], x["answer"], x["reasons"]) for x in s["decisions"]] == [(d["id"], "Lend?", "Lend, with a cap", ["covered 2.1x"])]
+
+
+def test_a_deleted_chat_stays_deleted_while_the_reader_is_at_work(tmp_path, monkeypatch):
+    import shutil
+    monkeypatch.setattr(J, "READER_AT_ONCE", 0.0)
+    read = says(READ)
+    J.begin(tmp_path / "chat", [ASK], tmp_path, lambda s, u: time.sleep(0.5) or read(s, u))
+    J.stop(tmp_path / "chat")
+    shutil.rmtree(tmp_path / "chat")
+    time.sleep(1.0)
+    assert read.seen and not (tmp_path / "chat").exists()
 
 
 @pytest.mark.parametrize("reply,back", [("Which Acme do you mean, Acme Pumps or Acme Foods?", 0), ("Acme makes pumps. Shall I go on?", 1), ("Acme makes pumps.", 1)])

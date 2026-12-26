@@ -52,6 +52,12 @@ def wanted(text: str, chat: str = "", still: bool = False) -> list[str]:
         return []
 
 
+def asks(reply: str) -> bool:
+    """A question to the person stands in the reply. Only for a reply that nobody has read: whether the agent really waits is not known then, and the
+    app does not overrule it on a guess."""
+    return any(w.rstrip("\"'\u201d\u2019\u00bb)*_").endswith(("?", "\u061f", "\uff1f")) for w in str(reply or "").replace("\uff1f", "\uff1f ").split())
+
+
 def missing(kinds: list[str], wrote: list[str]) -> list[str]:
     """The kinds asked for that no saved file satisfies."""
     exts = {Path(w).suffix.lower() for w in wrote}
