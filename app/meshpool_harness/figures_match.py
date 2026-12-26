@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import io
 import re
+import time
 from pathlib import Path
 from string import ascii_letters
 
@@ -111,8 +112,12 @@ def _places(path: Path) -> list:
     return [S.Place(f"l{i}", x, "") for i, x in enumerate(text_of(path).splitlines()) if x.strip()]
 
 
-def compare(workbooks: list[Path], docs: list[Path], given=None) -> list[dict]:
-    """[{"doc": name, "checked": n, "off": [figures as written]}] for each document that states amounts. Whether a figure is one of the
+LIMIT = 5.0            # seconds of work for the figures of one turn's files: what is left over is said, not waited for
+
+
+def compare(workbooks: list[Path], docs: list[Path], given=None, limit: float = LIMIT) -> list[dict]:
+    """[{"doc": name, "checked": n, "off": [figures as written]}] for each document that states amounts; "left": True when time ran out
+    before its end. Whether a figure is one of the
     workbook's is the figure book's answer (engines/sheets): it knows the units and the scale of the sheet. given: the list of what the
     person gave (agent/sources.py), or their words; a figure from there (a target, last year's number) need not be in the workbook."""
     from engines.sheets import said as S
@@ -122,15 +127,18 @@ def compare(workbooks: list[Path], docs: list[Path], given=None) -> list[dict]:
         return []
     given = (SRC.Sources([("your messages", given, None)]) if isinstance(given, str) else given or SRC.Sources()).without([*workbooks, *docs])
     held = SRC.Held(given.texts, figures + SRC.book_figures([p for p in given.files if p.suffix.lower() in SRC.BOOKS]))
-    own = S.Index(figures)
+    own, end = S.Index(figures), time.thread_time() + limit
     out = []
     for d in docs:
+        found, off, left = 0, [], False
         try:
             pls = _places(d)
         except Exception:  # noqa: BLE001
             continue
-        found, off = 0, []
         for p in pls:
+            if time.thread_time() > end:
+                left = True
+                break
             said = S.said_in(p)
             for s in said:
                 if p.value is None and not _amount(s, p.table is not None):      # a chart holds figures only
@@ -138,8 +146,8 @@ def compare(workbooks: list[Path], docs: list[Path], given=None) -> list[dict]:
                 found += 1
                 if not held.has(s) and not _is_change(s, p.text, said, own) and not _is_share(s, p.text, said, own):
                     off.append(s.text.strip() if p.value is None else f"{p.value:,.2f}")
-        if found:
-            out.append({"doc": d.name, "checked": found, "off": list(dict.fromkeys(off))})
+        if found or left:
+            out.append({"doc": d.name, "checked": found, "off": list(dict.fromkeys(off)), **({"left": True} if left else {})})
     return out
 
 
@@ -333,6 +341,8 @@ def record(workbooks: list[Path], docs: list[Path], sources: list[Path] | None =
             CK.failed("figures_match", label, len(r["off"]), r["doc"])
             shown = ", ".join(r["off"][:5]) + (f" and {len(r['off']) - 5} more" if len(r["off"]) > 5 else "")
             CK._detail("figures_match", r["doc"], [f"{RULE}: in {r['doc']}, {shown} match no value in the workbook"])
-        else:
+        elif r["checked"]:
             CK.passed("figures_match", label, r["checked"], r["doc"])
+        if r.get("left"):
+            CK.not_checked("figures_match", "the figures in the last part against the workbook" if r["checked"] else "the figures against the workbook", "the files are too long to compare in full", r["doc"])
     return res + extra
