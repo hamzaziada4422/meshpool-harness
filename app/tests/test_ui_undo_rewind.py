@@ -199,7 +199,7 @@ def test_the_way_back_after_undo(page, app, tmp_path):
     assert (proj / "notes (older version).txt").read_text() == "hello\n"
     page.screenshot(path=str(tmp_path / "older.png"))
 
-    said = page.evaluate("""() => { const c = S.cur; c.working = true; c.view.undoing = {done: 1200, total: 10000}; workTick(c);
+    said = page.evaluate("""() => { const c = S.cur; c.working = true; c.overAt = 0; c.view.undoing = {done: 1200, total: 10000}; workTick(c);
         const t = document.querySelector('#working .wt').textContent; c.working = false; c.view.undoing = null; workTick(c); return t; }""")
     assert said.startswith("Undoing: 1,200 of 10,000 files"), said
     assert page.errors == [], page.errors
