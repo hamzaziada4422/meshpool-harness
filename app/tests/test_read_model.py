@@ -467,3 +467,90 @@ def test_a_calculator_that_misses_the_workbooks_own_figures_tells_none(tmp_path,
     monkeypatch.setattr(Calc, "_func", lambda self, name, a: real(self, name, a) * (1.01 if name == "SUM" else 1))
     (f,) = _read(_shop(tmp_path / "b.xlsx", _by_cost([2])), said)
     assert not f["proved"] and " goes from " not in f["message"] and "the figures that the workbook holds" in f["message"]
+
+
+# ---------------------------------------------------------------- a total in a table by company, currency or instrument, or in one column
+def _group(note="", sister=(300, 200, 0)):
+    """Three companies side by side: what they sell to each other comes out of the sales and out of the cost of the group."""
+    rows = [["EUR 000", "Nordlicht GmbH", "Suedwind GmbH", "Hafen GmbH", "Elimination", "Group"], ["Sales", 5200, 3100, 1400, "=-E4", "=SUM(B2:E2)", note], ["Cost of goods", 2900, 1700, 800, "=-E4", "=SUM(B3:E3)"],
+            ["Sold to sister companies", *sister, "=B4"], ["Gross profit", *(f"={c}2-{c}3" for c in "BCDEF")], ["Overheads", 900, 600, 250, None, "=SUM(B6:E6)"],
+            ["Operating profit", *(f"={c}5-{c}6" for c in "BCDEF")]]
+    return {"Group": rows, "Result": [["Operating profit of the group", "=Group!F7"], ["Tax", "=B1*0.3"], ["Profit after tax", "=B1-B2"]]}
+
+
+def _treasury(overdraft=(80, 60, 45)):
+    """Loans and cash by currency; the overdraft of the cash pool stands in the debt and in the cash."""
+    rows = [["In EUR 000", "EUR", "USD", "GBP", "All"], ["Closing rate", 1, 0.9, 1.15], ["Average rate", 1, 0.8, 1.1], ["Loans", 900, 700, 400], ["Pool overdraft", *overdraft], ["Cash", 300, 250, 90],
+            ["Overdraft in EUR", *(f"={c}5*{c}3" for c in "BCD")], ["Gross debt", *(f"={c}4*{c}2+{c}7" for c in "BCD"), "=SUM(B8:D8)"], ["Cash before the pool", *(f"={c}6*{c}2+{c}7" for c in "BCD"), "=SUM(B9:D9)"],
+            ["Net debt", *(f"={c}8-{c}9" for c in "BCDE")], ["Share", *(f"={c}10/$E$10" for c in "BCD")]]
+    return {"Currencies": rows, "Result": [["Net debt", "=Currencies!E10"], ["Operating profit", 640], ["Net debt to profit", "=B1/B2"]]}
+
+
+def _fund():
+    """Bonds one under another: the accrued interest stands in the cost and in the value."""
+    rows = [["Bond", "Nominal", "Coupon", "Days", "Paid", "Price", "Held", "Accrued", "Cost with interest", "Value with interest", "Gain", "Share"]]
+    rows += [[n, *typed, f"=IF(B{r}>0,1,0)", f"=B{r}*C{r}*D{r}/360", f"=(E{r}+H{r})*G{r}", f"=(B{r}*F{r}+H{r})*G{r}", f"=J{r}-I{r}", f"=K{r}/K$6"]
+             for r, (n, *typed) in enumerate((("Alder 2031", 500, 0.04, 90, 480, 0.98), ("Birch 2029", 800, 0.05, 120, 810, 1.02), ("Cedar 2034", 300, 0.03, 45, 270, 0.93), ("Dogwood 2027", 0, 0.04, 0, 0, 0.99)), 2)]
+    rows += [["Portfolio", None, None, None, None, None, None, None, "=SUM(I2:I5)", "=SUM(J2:J5)", "=J6-I6"]]
+    return {"Bonds": rows, "Result": [["Gain on the portfolio", "=Bonds!K6"], ["Fee on the gain", "=B1*0.1"], ["Gain after the fee", "=B1-B2"]]}
+
+
+def _yard():
+    """The balance sheet of a shipyard in one column without a heading: the lease stands on both sides. Its fee has a cap that is not reached."""
+    rows = [["Rent a year", 120, None, "Longest lease", "=B2*2"], ["Years left", 5], ["Lease", "=B1*MIN(B2-1,E1)"], ["Yard and cranes", 2400], ["Stock", 700], ["Total assets", "=SUM(B3:B5)"], ["Bank loan", 1300], ["Total debt", "=B7+B3"], ["Equity", "=B6-B8"]]
+    fee = [["Assumption", "Value", "Source"], ["Repairs sold", 4000, "Order book"], ["Fee", 0.02, "Contract"], ["Highest share", 0.1, "Contract"], ["Lowest share", 0.001, "Contract"],
+           ["Most it can be", "=B2*B4", "Contract"], ["Least it can be", "=B2*B5", "Contract"]]
+    return {"Balance": rows, "Terms": fee, "Result": [["Equity", "=Balance!B9"], ["Fee", "=MAX(MIN(Terms!B2*Terms!B3,Terms!B6),Terms!B7)"], ["Equity after the fee", "=B1-B2"]]}
+
+
+def _table(path, sheets, hide="", columns="", area=""):
+    from openpyxl import Workbook
+    wb = Workbook()
+    wb.remove(wb.active)
+    for name, rows in sheets.items():
+        for row in rows:
+            (wb[name] if name in wb.sheetnames else wb.create_sheet(name)).append(row)
+    first = wb.worksheets[0]
+    if hide:
+        wb[hide].sheet_state = "hidden"
+    for c in columns:
+        first.column_dimensions[c].hidden = True
+    if area:
+        first.print_area = area
+    wb.save(path)
+    return path
+
+
+SISTER = {"cell": "Group!E4", "formula": "=B4", "wrong": "What Suedwind sells to the others is left in.", "right": "=SUM(B4:D4)"}
+CLOSING = {"cell": "Currencies!B7", "formula": "=B5*B3", "wrong": "The overdraft is a balance, at the average rate.", "right": "=B5*B2"}
+ACCRUED = {"cell": "Bonds!H2", "formula": "=B2*C2*D2/360", "wrong": "These bonds count 365 days.", "right": "=B2*C2*D2/365"}
+LEASE = {"cell": "Balance!B3", "formula": "=B1*MIN(B2-1,E1)", "wrong": "One year of rent is left out.", "right": "=B1*MIN(B2,E1)"}
+
+
+@pytest.mark.parametrize("sheets, said, line, before, after", [(_group(), SISTER, "'Sales' (Group) (Group!F2)", "9400", "9200"), (_treasury(), CLOSING, "'Overdraft in EUR' (USD)", "48", "54"), (_fund(), ACCRUED, "(Accrued)", "", ""),
+                                                               (_yard(), LEASE, "'Total assets' (Balance!B6)", "3580", "3700")], ids=["group", "treasury", "fund", "yard"])
+def test_a_total_that_somebody_reads_is_asked_even_when_the_result_below_it_stays(tmp_path, sheets, said, line, before, after):
+    (f,) = _read(_table(tmp_path / "a.xlsx", sheets), said)
+    assert not f["proved"] and "no headline figure and no check changes, but " in f["message"], f["message"]
+    assert line in f["message"] and f"goes from {before}" in f["message"] and f" to {after}" in f["message"], f["message"]
+
+
+KEPT = "Sales to sister companies stay in here, as the bank asks for them"
+FINE = {   # a good model, an objection to it that is wrong or changes nothing anybody reads, and why no question comes
+    "the group says so itself": (_group(KEPT), {}, dict(SISTER, written=KEPT)),
+    "another way to write the same sum": (_group(), {}, {"cell": "Group!F2", "formula": "=SUM(B2:E2)", "wrong": "Hafen is not added.", "right": "=B2+C2+D2+E2"}),
+    "the companies left out sell nothing to the others": (_group(sister=(300, 0, 0)), {}, SISTER),
+    "less than the figures show": (_group(sister=(300, 0.02, 0)), {}, SISTER),
+    "a sheet that is put away": (_treasury(), {"hide": "Currencies"}, CLOSING),
+    "beside the printed page": (_treasury(), {"area": "A1:E6"}, CLOSING),
+    "columns that are put away": (_fund(), {"columns": "HIJ"}, ACCRUED),
+    "a switch in a column of its own": (_fund(), {}, {"cell": "Bonds!G5", "formula": "=IF(B5>0,1,0)", "wrong": "A bond that was sold stays in the list.", "right": "=IF(B5>=0,1,0)"}),
+    "a cap that is not reached, in a list of assumptions": (_yard(), {}, {"cell": "Terms!B6", "formula": "=B2*B4", "wrong": "The cap comes on top of the fee.", "right": "=B2*(B4+B3)"}),
+    "a figure on the way, with no table around it": (_yard(), {}, {"cell": "Balance!E1", "formula": "=B2*2", "wrong": "A lease runs three times as long.", "right": "=B2+B2+B2"}),
+}
+
+
+@pytest.mark.parametrize("why", FINE)
+def test_a_good_model_is_not_asked_about_a_figure_nobody_reads_as_a_result(tmp_path, why):
+    sheets, how, said = FINE[why]
+    assert _read(_table(tmp_path / "a.xlsx", sheets, **how), said) == []

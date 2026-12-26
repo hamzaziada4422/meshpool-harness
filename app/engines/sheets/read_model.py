@@ -258,8 +258,8 @@ class Model:
             m.v = keep
 
     def shown(self, x) -> bool:
-        """Does somebody who opens or prints the workbook see this line? It has a name and stands in no hidden sheet, row or column, and inside
-        the print area of its sheet or, where there is none, in a table by periods or cases."""
+        """Does somebody who opens or prints the workbook read this figure as a result? It has a name and stands in no hidden sheet, row or column, and
+        inside the print area of its sheet or, where there is none, in a table by periods, cases or parts (_compared), or it adds up its row or column."""
         from openpyxl.utils import range_boundaries
         ws = self._sheets[x.sheet]
         columns = [d for d in ws.column_dimensions.values() if d.hidden and (d.min or 0) <= x.c <= (d.max or 0)]
@@ -269,7 +269,21 @@ class Model:
             areas = [range_boundaries(a.rpartition("!")[2]) for a in str(ws.print_area).split(",")]
             return any(c1 <= x.c <= c2 and r1 <= x.r <= r2 for c1, r1, c2, r2 in areas)
         h = self.title(x)[1]
-        return h is not None and bool(h.period or h.case)
+        return h is not None and bool(h.period or h.case) or self._adds_up(x) or self._compared(x)
+
+    def _adds_up(self, x) -> bool:
+        """Is it the total of figures over or beside it?"""
+        if x.tree is None:
+            return False
+        sums = [n for f in G.walk(x.tree) if f[0] == "f" and (f[1].startswith("SUM") or f[1] == "SUBTOTAL") for a in f[2] for n in G.walk(a)]
+        found = {y.key: y for n in [*sums, *(n for sign, n in G.terms(x.tree) if sign > 0)] if n[0] == "r" for y in self.b.inside(n) if y.num}
+        return max(sum(y.sheet == x.sheet and y.c == x.c for y in found.values()), sum(y.sheet == x.sheet and y.r == x.r for y in found.values())) > 1
+
+    def _compared(self, x) -> bool:
+        """Does it stand in a table that sets companies, funds, currencies or the like side by side? Its headings are words, two columns or more hold
+        figures, and it is worked out in the same way for each of them. A switch that is 0 or 1 is no figure of theirs."""
+        alike = self.of[x.key].cells if x.key in self.of else []
+        return len(alike) > 1 and any(y.v not in (0, 1) for y in alike) and any(len({i for ln in t.lines for i in ln.cells}) > 1 for t, _, _ in self.b.place.get(x.key, ()))
 
     @staticmethod
     def version_of(wb) -> str:
@@ -1162,17 +1176,21 @@ def _together(model: Model, g: _Point, points: list) -> None:
 
 
 def _seen(model: Model, g: _Point) -> list:
-    """[(cell, before, after)] of the lines that stand in a statement or a printed table, when no headline figure and no check changes: its own first."""
+    """[(cell, before, after)] of the lines that stand in a statement or a printed table, when no headline figure and no check changes: its own
+    first, then the totals."""
     best: dict = {}
     for k, z in g.got.items():
         y, a = model.b.cells.get(k), model.m.v.get(k)
-        if y is None or not isinstance(z, float) or not isinstance(a, float) or _figure(a, y) == _figure(z, y) or not model.shown(y):
+        if y is None or not all(isinstance(v, (int, float)) and not isinstance(v, bool) for v in (a, z)) or not model.shown(y):
             continue
-        q = id(model.of.get(k, y))
+        if _figure(a, y).replace(",", "") == _figure(z, y).replace(",", ""):       # 5100 and 5100.02 are written '5100' and '5,100'
+            continue
+        q = (y.sheet, k in model._down, y.c if k in model._down else y.r)
         if q not in best or _far(a, z) > _far(*best[q][1:]):
             best[q] = (y, a, z)
-    own = {y.key for y in g.cells}
-    return sorted(best.values(), key=lambda t: (t[0].key not in own, -_far(*t[1:])))[:2]
+    own, most = {y.key for y in g.cells}, sorted(best.values(), key=lambda t: -_far(*t[1:]))
+    first = next((t for t in most if t[0].key in own), None)
+    return [*([first] if first else []), *sorted((t for t in most if t is not first), key=lambda t: not model._adds_up(t[0]))][:2]
 
 
 def prove(model: Model, problems: list, known=()) -> list:
