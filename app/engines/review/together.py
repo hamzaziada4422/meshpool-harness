@@ -552,6 +552,7 @@ def _finding(p: dict, files: list[Read], texts: dict, request: str, pool: list, 
     if not part and kind not in FAULTS or quote and not home or not quote and not (absent and named):
         return None
     f = home or named[0]
+    problem = dict(p, kind=kind, file=f.path.name)         # the objection as it came, with the file its quote stands in, for the part that proves it
     ground = next((x.path.name for x in sorted(files, key=lambda x: x is f) if other and _there(other, texts[x.path])), "")
     if other and not ground and not _there(other, request):
         if kind != "chart" and not (part and part.holds):
@@ -566,7 +567,7 @@ def _finding(p: dict, files: list[Read], texts: dict, request: str, pool: list, 
     told = True
     if part and part.holds:
         try:
-            told = part.holds(dict(p, kind=kind, file=f.path.name), job)
+            told = part.holds(problem, job)
         except Exception as e:  # noqa: BLE001 - what cannot be proved is not said
             from meshpool_harness.core.swallowed import swallowed
             swallowed(e, "together.holds." + kind)
@@ -576,11 +577,12 @@ def _finding(p: dict, files: list[Read], texts: dict, request: str, pool: list, 
     new = [n for n in F.numbers(fix) if F.counts(n) and not F.known(n, pool)]
     if new and not all(F.worked_out(n, F.numbers(f"{other}\n{shown}\n{said}") + [x for x in F.numbers(fix) if F.known(x, pool)]) for n in new):
         fix = ""                                           # a figure nobody has is not proposed to the one who mends the file
+    person = bool(getattr(told, "person", False))          # a question that only the person can answer: it is told, and not sent back
     told = told if isinstance(told, str) else ""
     why = told or (f"Against it, in {ground or 'the request'}: {_q(other, 160)}." if other else f"The figures there are {shown}." if shown else "")
     return dict(_fail(kind, " ".join(x for x in (_q(said, 200) + "." if quote else "", why, f"The reader proposes: {_q(fix, 300)}" if fix else "") if x)),
                 file=f.path.name, where=_where(f, quote), said=said, should=fix[:300], why=why, scope="content", against=other, against_file=ground,
-                shown=shown, told=told, problem=dict(p, kind=kind, file=f.path.name), stands={"kind": kind, "quote": said, "against": other, "adds": kind in (*_ADDS, *(part.adds if part else ()))},
+                shown=shown, told=told, problem=problem, person=person, stands={"kind": kind, "quote": said, "against": other, "adds": kind in (*_ADDS, *(part.adds if part else ()))},
                 held=[str(n.value) for n in F.numbers(shown) if F.counts(n) and F.known(n, pool)], was=hash(texts[f.path]))
 
 
@@ -624,6 +626,16 @@ def _whole(f: Read) -> str:
     return _plain(f.text()) + " \n " + _plain(_digest(f, 10 ** 8)[0])
 
 
+def _holds_again(part: Part, problem: dict, job: Job) -> bool:
+    """Does the part still prove its point? When it cannot say, the point stays open: nobody knows that it was put right."""
+    try:
+        return bool(part.holds(problem, job))
+    except Exception as e:  # noqa: BLE001 - the end of the turn does not hang on one part
+        from meshpool_harness.core.swallowed import swallowed
+        swallowed(e, "together.still." + str(problem.get("kind")))
+        return True
+
+
 def still(paths, found: dict, job: Job | None = None) -> dict:
     """job: as it is now, with the new reply, for the texts of the parts. After the repair: the findings that rest on words the files still have. One that is mended by adding words is open only when its
     file did not change, one about a chart only while the values it named are there."""
@@ -638,7 +650,7 @@ def still(paths, found: dict, job: Job | None = None) -> dict:
         for x in fails if text is not None else ():
             s = x["stands"]
             if part := next((y for y in parts if y.again and s["kind"] in y.asks), None):
-                if _there(s["quote"], text) and part.holds(x["problem"], job):
+                if _there(s["quote"], text) and _holds_again(part, x["problem"], job):
                     out.setdefault(path, []).append(x)
                 continue
             if hash(text) == x["was"] if s["adds"] else (_there(s["quote"], text) and (s["kind"] in ("chart", "making") or not s["against"]

@@ -122,13 +122,14 @@ def for_reader(job) -> Part | None:                        # None: nothing to as
                 facts="[charts]\n...",                      # text; the most important lines first
                 texts={"Your answer": job.reply},          # optional: read and quoted like a file
                 holds=proof,                               # optional: proof(problem, job) -> bool | str
-                adds=())                                   # kinds that are mended by adding words
+                adds=(),                                   # kinds that are mended by adding words
+                again=False)                               # True: after the repair holds() is asked again, with the new files and reply
 ```
 
 - `job` holds `files` (as read: `path`, `kind`, `lines`, `rows`, `tables`), `words`, `root`, `sheet`, `reply`, `lang`, and `theirs`: the person's own files, `{path: what stood there before the chat wrote to it}`.
 - `asks`: a kind that is in `FAULTS` already is replaced by the part's text, a new one is added. Say what is no fault too, and what the fields hold. Kinds are single lower case words, one owner each.
 - `facts`: start with a name in brackets that `asks` can point to. A part must not call a model, and must be quick.
-- `holds(problem, job)`: `problem` has `kind`, `file`, `quote`, `against`, `values` and `fix` as the model gave them: any of them may be a string, a number, a list or missing. `False` drops the objection, `True` keeps it, a string keeps it and is the reason the agent and the person read, in plain words. An exception drops it.
+- `holds(problem, job)`: `problem` has `kind`, `file`, `quote`, `against`, `values` and `fix` as the model gave them: any of them may be a string, a number, a list or missing. `False` drops the objection, `True` keeps it, a string keeps it and is the reason the agent and the person read, in plain words. A string with the attribute `person` set is a question for the person alone: it is told at the end and never sent back. An exception drops it. With `again`, `holds` gets the same `problem` after the repair, and an exception there leaves the point open. `file` is the file that `quote` stands in, also when the point is told against a file of ours that clashes with it.
 
 What this module does for every part, so that nobody does it again:
 

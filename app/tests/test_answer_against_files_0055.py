@@ -232,3 +232,11 @@ def test_meshpools_own_agent_puts_its_answer_right_before_the_person_reads_it(fo
     out = a.send("What does Pellworm Dairy owe?")
     assert len(reader.calls) == 1 and "12,800" in seen[1]
     assert "$12.8 million" in out and "$11.34" not in out and "check" not in out.lower()
+
+
+def test_a_question_only_the_person_can_answer_is_asked_once_and_never_sent_back(folder, reader):
+    reply = "Quillon Freight grew because of a merger in the north, to $11.34 million."
+    reader.problem = {"kind": "cause", "file": C.REPLY, "quote": reply, "figure": "because of a merger in the north"}
+    sent, note = [], OF.run(folder, time.time(), lambda m: sent.append(m) or reply, folder / "s", render=False, request="How is Quillon doing?", writer="m-main", reply=reply)
+    assert sent == [] and len(reader.calls) == 1
+    assert note.count("No file gives this reason") == 1 and "a merger in the north" in note
