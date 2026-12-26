@@ -31,3 +31,5 @@
 - Which of the 40 were missed is told to nobody who fixes. Only the score is written down here.
 - Trial merge of the old desktop faults (G1): 5435 passed, 7 failed, 4 errors. The seven are real and pass on 07d36e7c6; the errors were a page that took over 15 s on the full machine and passes alone. Not joined.
 - The lead reported this run as "no failures so far" from 39% to 95%, from the last lines of the log. The first two failures stood at 5%. `testkit/run_state.sh` counts them over the whole log and is used from now on.
+- The files of a chat go only to a service that this chat already uses. A second reading by a model of the same service is fine; another service only when the person chose it. Without that there is no second reading, and the footer says so.
+- After a repair that a reader asked for, code compares all figures. One that changed without an objection to it puts the file back.
