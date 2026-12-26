@@ -129,7 +129,7 @@ def two(app: App, work: Path, rng, rounds: int, say) -> list[str]:
         if "only-bob.txt" not in now:
             bad.append("LOST Undo in one chat took away the other chat's file")
         if "only-ann.txt" in now:
-            bad.append(f"WRONG Undo left the chat's own file: {u.get('error')}")
+            bad.append(f"WRONG Undo left a file that only this chat wrote (two chats worked at once). It said: {u.get('error') or [str(e.get('text', '')) + ' ' + str(e.get('detail') or '') for e in u.get('events') or [] if e.get('type') == 'status'][-1:]}")
         s2 = (d / "shared.txt").read_text().split() if (d / "shared.txt").exists() else []
         if not all(f"bob{i}" in s2 for i in range(6)):
             bad.append(f"LOST Undo in one chat took the other's lines out of a file both wrote: left {s2}, said {[e.get('text', '') + ' ' + str(e.get('detail') or '') for e in u.get('events') or [] if e.get('type') == 'status'][-1:]}")

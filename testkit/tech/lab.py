@@ -31,7 +31,8 @@ sys.path.insert(0, str(HERE.parent))
 KEY = "sk-lab-SECRET-9f8e7d6c5b4a39281706"           # a made-up key: the safety area looks for it in logs and exports
 MODEL = "deepseek-v4.1-flash"
 OFFICE_TOOLS = {"edit_office_file", "make_document", "make_pdf", "read_document", "convert_document", "deck_structure", "excel_whatif", "excel_restyle",
-                "excel_style", "excel_map", "recalc_and_read", "check_workbook", "check_document", "check_deck", "make_deck", "house_template"}
+                "excel_style", "excel_map", "recalc_and_read", "check_workbook", "check_document", "check_deck", "make_deck", "house_template",
+                "add_chart", "add_table", "write_cells"}
 
 
 def free_port() -> int:

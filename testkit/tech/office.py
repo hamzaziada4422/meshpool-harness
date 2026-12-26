@@ -122,6 +122,8 @@ def package(p: Path) -> list[str]:
                 kinds: dict[str, int] = {}
                 for e in s.error_log:
                     m = re.sub(r"\{[^}]*\}", "", e.message)
+                    if "'zoom'" in m and "'percent'" in m:      # Word's own old templates leave it out, and Word opens them without a word
+                        continue
                     kinds[m[:230]] = kinds.get(m[:230], 0) + 1
                 bad += [f"{n}: {m}" + (f" ({k} times)" if k > 1 else "") for m, k in sorted(kinds.items(), key=lambda x: -x[1])[:4]]
         if n.startswith("ppt/slides/slide"):
@@ -219,7 +221,7 @@ def check(p: Path, work: Path) -> dict:
                     de = de.get_object() if hasattr(de, "get_object") else de
                     de = de.get("/FontDescriptor", de)
                     de = de.get_object() if hasattr(de, "get_object") else de
-                    if not any(k in de for k in ("/FontFile", "/FontFile2", "/FontFile3")):
+                    if not any(k in de for k in ("/FontFile", "/FontFile2", "/FontFile3")) and not re.match(r"/(Helvetica|Times|Courier|Symbol|ZapfDingbats)", str(fo.get("/BaseFont"))):      # those every reader has
                         bad.append(f"font {fo.get('/BaseFont')} is not in the file")
             doc = pypdfium2.PdfDocument(str(p))
             for i in range(len(doc)):

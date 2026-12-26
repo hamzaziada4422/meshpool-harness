@@ -71,6 +71,14 @@ def run(app_dir: Path, work: Path, seed: int = 1, amount: int = 1, only: str = "
         mem, sett = old.api("/api/memory"), old.api("/api/settings")
         folders = {str(d): snap(d) for d in dirs}
         old.kill()                                         # as an update does it: the old one is closed, not asked
+        # what the old one shows after a start of its own is the measure: the new one has to show the same
+        old.start()
+        for s in ids:
+            again = old.wait(s, 5) if s in keep else old.view(s)
+            if shape(again) != shape(keep[s]):
+                say(f"note: the old version itself shows chat {ids.index(s) + 1} differently after a new start")
+            keep[s] = again
+        old.kill()
     finally:
         if old.proc:
             old.stop()
@@ -80,7 +88,7 @@ def run(app_dir: Path, work: Path, seed: int = 1, amount: int = 1, only: str = "
         for n in (1, 2):
             new.start()
             for s, v in keep.items():
-                w = new.view(s)
+                w = new.wait(s, 30)
                 a, b = shape(v), shape(w)
                 if a != b:
                     i = next((i for i, (x, y) in enumerate(zip(a, b)) if x != y), min(len(a), len(b)))
@@ -88,7 +96,7 @@ def run(app_dir: Path, work: Path, seed: int = 1, amount: int = 1, only: str = "
                 for key in ("title", "workdir", "mode", "kind", "harness"):
                     if key in v and v.get(key) != w.get(key):
                         bad.append(f"WRONG start {n}: {key} of chat {ids.index(s) + 1} was {v.get(key)!r}, is {w.get(key)!r}")
-                if w.get("state") not in ("idle", "error"):
+                if w.get("state") not in ("idle", "error") and w.get("state") != v.get("state"):
                     bad.append(f"STUCK start {n}: an old chat stands at {w.get('state')}")
             if {str(d): snap(d) for d in dirs} != folders:
                 bad.append("WRONG the person's files changed when the new version started")

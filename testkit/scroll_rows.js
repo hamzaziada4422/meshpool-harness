@@ -152,7 +152,8 @@ const ROWS = {
   },
   "a preview made again": async () => {
     const id = SET.reader, k = "a preview made again"; await openChat(id);
-    for (const [name, file, cmd] of SET.previews) {
+    const pick = new RegExp(process.env.EVENT || ".");      // EVENT=deck, memo, sheet or clicked
+    for (const [name, file, cmd] of SET.previews) { if (!pick.test(name)) continue;
       await ev(f => openPreview(curRoot(), f), file);
       const sel = await p.waitForFunction(() => { const e = [...document.querySelectorAll("#pvStage *")].filter(e => /(auto|scroll)/.test(getComputedStyle(e).overflowY) && e.scrollHeight > e.clientHeight + 60 && e.clientHeight > 150).sort((a, b) => b.clientWidth - a.clientWidth)[0]; return !!e; }, null, {timeout: 90000}).then(() => ev(() => { const e = [...document.querySelectorAll("#pvStage *")].filter(e => /(auto|scroll)/.test(getComputedStyle(e).overflowY) && e.scrollHeight > e.clientHeight + 60 && e.clientHeight > 150).sort((a, b) => b.clientWidth - a.clientWidth)[0]; return "." + e.className.trim().split(/\s+/)[0]; })).catch(() => "");
       if (!sel) { say(k, name, false, "the preview did not open"); continue; }
@@ -169,7 +170,7 @@ const ROWS = {
     }
     await ev(() => closePreview()); await sleep(500);
     // a file clicked while its chat is still being drawn: once the preview was made and cleared again
-    for (const wait of [0, 40, 150, 400]) { await openChat(SET.other); await ev(([id, f, w, root]) => { openThread(id); setTimeout(() => openPreview(root, f), w); }, [SET.long, "notes.docx", wait, SET.root]); await sleep(6000);
+    for (const wait of pick.test("clicked") ? [0, 40, 150, 400] : []) { await openChat(SET.other); await ev(([id, f, w, root]) => { openThread(id); setTimeout(() => openPreview(root, f), w); }, [SET.long, "notes.docx", wait, SET.root]); await sleep(6000);
       const r = await ev(() => ({open: PVX.open, shown: !document.querySelector("#pvp")?.hidden, drawn: (document.querySelector("#pvStage")?.innerHTML || "").length > 200, name: document.querySelector("#pvName")?.textContent})); const ok = r.open && r.shown && r.drawn;
       say(k, `a file clicked ${wait} ms after its long chat`, ok, ok ? "stays open" : `the preview is gone again: ${JSON.stringify(r)}`); await ev(() => closePreview()); await sleep(300); }
   },
