@@ -455,7 +455,7 @@ button.chip:hover{background:var(--hover);color:var(--ink)}
 .outs button{width:100%;display:flex;align-items:center;gap:8px;text-align:start;border:1px solid var(--line-3);background:var(--surface);border-radius:var(--r-m);padding:8px 12px}
 .outs button:hover{background:var(--hover)}
 .outs .fi{display:inline-grid;color:var(--ink-3)}
-.fp{display:flex;flex-direction:column;min-width:0;font-size:var(--fs-s);font-weight:500}
+.fp{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:var(--fs-s);font-weight:500}.fp small{display:block}
 .fp small,.ctxl small{font-weight:400;color:var(--ink-3);font-size:var(--fs-xs);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .ctxl{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
 .ctxl li{display:flex;gap:8px;align-items:flex-start;font-size:var(--fs-s)}
@@ -523,7 +523,7 @@ button.chip:hover{background:var(--hover);color:var(--ink)}
 .rows2:empty{display:none}.rows2 .tg{flex:1;min-width:0}
 .rows2 li>:is(.btn,.iconbtn,.badge){align-self:center}.rows2 .switchrow{margin-top:0}.rows2 .row2{align-items:center}
 .rows2 .tg b{font-weight:500}
-.rows2 .tg small:not(.clip2){display:block}.rows2 .tg small{color:var(--ink-3);font-size:var(--fs-xs);margin-top:2px}
+.rows2 .tg small:not(.clip2){display:block}.rows2 .tg small:empty{display:none}.rows2 .tg small{color:var(--ink-3);font-size:var(--fs-xs);margin-top:2px}
 .rows2 .tg code{font-size:var(--fs-xs);color:var(--ink-3)}
 .switch{position:relative;width:32px;height:18px;flex:none;margin-top:2px}.switch::before{content:"";position:absolute;inset:-4px}      /* the room to click around it */
 .switch input{opacity:0;width:0;height:0}

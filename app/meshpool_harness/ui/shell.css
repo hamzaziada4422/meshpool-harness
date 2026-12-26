@@ -266,7 +266,7 @@
 .ssub{color:var(--ink-3);font-size:var(--fs-s);white-space:nowrap;max-width:40%;overflow:hidden;text-overflow:ellipsis}
 .sres .smore,.sres .sret{display:none;color:var(--ink-3)}
 .sres.act .smore,.sres.act .sret{display:inline-grid}.sres.act .ssub{display:none}
-.sres:has(.sbody) .smore{position:relative;top:-3px}
+.sres:has(.sbody) .smore{position:relative;top:-4px}
 .sres:has(.sbody){align-items:flex-start;height:auto;min-height:52px;padding-top:8px;padding-bottom:8px}
 .sbody{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
 .ssn{color:var(--ink-3);font-size:var(--fs-s);overflow:hidden;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2}

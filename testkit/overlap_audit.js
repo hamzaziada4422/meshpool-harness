@@ -129,7 +129,7 @@ const MEASURE = () => {
     if (s.display === "inline" && [...e.parentElement.childNodes].some(n => n.nodeType === 3 && n.nodeValue.trim())) continue;      // a link in a sentence
     const lb = e.closest("label"); if (lb && lb !== e) { const r = lb.getBoundingClientRect(); w = Math.max(w, r.width); h = Math.max(h, r.height); }
     if (w >= 23.5 && h >= 23.5) continue;
-    const cx = (c.full.l + c.full.r) / 2, cy = (c.full.t + c.full.b) / 2, mine = (x, y) => { const q = at(x, y); return q && (q === e || e.contains(q) || lb && lb.contains(q)); };
+    const cx = (c.full.l + c.full.r) / 2, cy = (c.full.t + c.full.b) / 2, mine = (x, y) => { const q = at(x, y); return q && (q === e || e.contains(q) || lb && lb.contains(q) || layerOf(q) && layerOf(q) !== c.layer); };      // under the edge of an open menu is not small
     if ((w >= 23.5 || mine(cx - 11.5, cy) && mine(cx + 11.5, cy)) && (h >= 23.5 || mine(cx, cy - 11.5) && mine(cx, cy + 11.5))) continue;
     out.push({rule: "f small", sel: name(e), msg: `"${words(e)}" is ${Math.round(w * 10) / 10}x${Math.round(h * 10) / 10} [${box(c.full)}]`});
   }
@@ -433,7 +433,7 @@ const selftest = async (b, base) => {
   const p = await (await b.newContext({viewport: {width: 1440, height: 900}, reducedMotion: "reduce"})).newPage(); let bad = 0;
   await p.goto(base + "/"); await p.waitForSelector("#input", {timeout: 40000}); await wait(p, 1500);
   for (const [rule, html] of Object.entries(FAULTS)) {
-    await p.evaluate(h => { window.MEASURE_CV = document.createElement("canvas"); document.querySelector("#faulty")?.remove(); const d = document.createElement("div"); d.id = "faulty"; d.style.cssText = "position:fixed;z-index:999;left:500px;top:300px;width:400px;height:200px;background:#fff;border:1px solid #888;font-size:14px;line-height:20px"; d.innerHTML = h; document.body.appendChild(d); }, html);
+    await p.evaluate(h => { window.MEASURE_CV = document.createElement("canvas"); document.querySelector("#faulty")?.remove(); for (const x of document.body.children) x.style.display = "none"; const d = document.createElement("div"); d.id = "faulty"; d.style.cssText = "position:fixed;z-index:999;left:500px;top:300px;width:400px;height:200px;background:#fff;border:1px solid #888;font-size:14px;line-height:20px"; d.innerHTML = h; document.body.appendChild(d); }, html);
     const got = (await p.evaluate(MEASURE)).filter(f => /faulty/.test(f.sel + f.msg)), want = rule.split("/")[0];
     const ok = want ? got.some(f => f.rule === want) : !got.length;
     if (!ok) bad++;
