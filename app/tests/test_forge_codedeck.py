@@ -165,15 +165,16 @@ def _deck(pages):
 
 
 def test_gates_catch_the_ceo_s_rejection_points():
+    """What code can see: a copied column and an unfinished table. The other three points (no answer to the question, no other way than to buy,
+    no path to control) are asked of the reader of the finished files (engines/forge/takeover.py)."""
     from engines.forge import gates as G
-    deal = {"buyer": "Ferrari", "company": "Pirelli"}               # the field the plan of the deck gives (intent.py)
+    from engines.forge import takeover as TK
     prs = _deck([[["Measure", "Ferrari", "Pirelli"], ["EBITDA margin 2024A", "26.3% to 27.2%", "26.3% to 27.2%"]],
                  [["a", "b", "c"], ["BUY Pirelli at 5.94 watch-list", "x", "–"], ["c", "d", "–"]]])
-    got = " ".join(m for _, m in G.check(prs, deal))
-    for needle in ("does not answer the question", "identical for every company", "minority stake", "path to control",
-                   "different question"):
-        assert needle in got, needle
-    assert "path to control" not in " ".join(m for _, m in G.check(prs))
+    assert [(n, next(x for x in ("identical for every company", "dash cells") if x in m)) for n, m in G.check(prs)] == [(1, "identical for every company"), (2, "dash cells")]
+    needs = " ".join(TK.NEEDS)
+    for needle in ("the answer", "the other ways", "who sells the company, and who has to approve"):
+        assert needle in needs, needle
 
 
 def test_weak_sources_and_split_conflicts_are_caught():
