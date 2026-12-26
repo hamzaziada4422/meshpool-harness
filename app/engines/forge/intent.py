@@ -147,9 +147,10 @@ def for_reader(job):
         n = int(m.group()) if (m := re.search(r"\d+", str(problem.get("against") or ""))) else 0
         return f"No slide deals with this: {NEEDS[n - 1]}." if problem["file"] in decks and 0 < n <= len(NEEDS) else False
     return Part(name="what a buyer's committee needs", facts="\n".join(facts), holds=holds, adds=("part",), asks={
-        "part": 'something on the list under [takeover] that no slide of that file deals with. A thing is there when a slide deals with it, however briefly, in any words and '
-                'any language, or says that it is not known yet. What the person asked to leave out is no fault, nor is it when they named each slide they want. One problem for each '
-                'missing thing: "file" is the presentation, "against" the number on the list, "quote" the title of the slide that comes nearest to it or empty, "fix" what to add.'})
+        "part": 'something on the list under [takeover] that no slide of that file deals with, so that the committee could not vote before it had asked for it. A thing is there '
+                'when any slide, title, table or chart deals with it, however briefly, in any words and any language, or says that it is not known yet or does not apply. What the '
+                'person asked to leave out is no fault, nor is a missing thing when they named the slides they want. One problem for each missing thing: "file" is the '
+                'presentation, "against" the number on the list, "quote" the title of the slide that comes nearest to it or empty, "fix" what to add.'})
 
 
 def _valid(got: dict) -> bool:
