@@ -44,7 +44,11 @@ _TIMES = Words("dscr; icr; fccr; moic; tvpi; dpi; cover(age); multiple(s); lever
                + "; ".join(f"{a}/{b}" for a in ("debt", "ev", "price", "p") for b in ("ebitda", "ebit", "sales", "e", "book", "equity")))
 _SHARE = Words("irr; xirr; ltv; ltc; wacc; margin(s); growth; yield(s); rate(s); probabilit*; roe; roic; roa; occupancy; churn; haircut; shock; discount; premium; percent*; weight(s); taux; marge(s); croissance; rendement; "
                "*\u0646\u0633\u0628\u0629*; *\u0645\u0639\u062f\u0644*; *\u0647\u0627\u0645\u0634*; *\u0646\u0645\u0648*")
-_COUNT = Words("shares; number; count; units; day(s); month(s); year(s); headcount; employees; rooms; stores; sites; selector; switch; flag; check(s); toggle; beta; *\u0639\u062f\u062f*")
+_COUNT = Words("day(s); month(s); year(s); selector; switch; flag; check(s); toggle; beta")
+_NUMBER_OF = Words("number; count; headcount; fte(s); nombre; effectif(s); *\u0639\u062f\u062f*")          # whatever stands beside it, this is a count
+_THINGS = Words("shares; units; employees; rooms; stores; sites")
+_PEOPLE = Words("staff; people; persons; workers; workforce; customers; subscribers; patients; salari\u00e9(s); \u0645\u0648\u0638\u0641*")
+_OF = Words("of; to; from; for; per; by; with; on; and; de; des; du; par; pour")
 _PER = Words("per share*; per unit*; per room*; per sq*; /share*; share price; price per; par action; nav/s*; \u0644\u0644\u0633\u0647\u0645")
 _SPAN = Words("day(s); week(s); month(s); quarter(s); year(s); jour(s); mois; ans; ann\u00e9e(s)")
 
@@ -54,12 +58,24 @@ def _empty_text(t: str) -> bool:
 
 
 def _counts(name: str) -> bool:
-    """A name of how many there are of something, or of a switch: "Rooms", "Case (1 = base)", "Include tax (1 yes, 0 no)"."""
+    """A name of how many there are of something, or of a switch: "Rooms", "Number of staff", "Case (1 = base)", "Include tax (1 yes, 0 no)".
+    What is about people or things in money is none: "Cost of stores"."""
     for _, _, x in brackets(name):
         ps = [w for w, _, _ in cut(x)]
         if ps[:1] in (["0"], ["1"]) and (ps[1:2] == ["="] or {"0", "1"} & set(ps[1:])):
             return True
-    return _COUNT.find(name) is not None
+    if _COUNT.find(name) or _NUMBER_OF.find(name):
+        return True
+    return _THINGS.find(name) is not None and not U.AMOUNT.find(name)
+
+
+def _people(name: str) -> bool:
+    """ "Full-time staff", "Staff at year end": how many there are, or what they are paid. "Staff costs" and "Payments to staff" are money."""
+    who = _PEOPLE.find(name)
+    if not who or U.AMOUNT.find(name) or _OF.find(name[:who.start]):
+        return False
+    after = next((w for w, a, _ in cut(name) if a >= who.end), "")
+    return not after.isalpha() or after in ("at", "in", "employed")
 
 
 def _spans(name: str) -> bool:
@@ -140,7 +156,8 @@ class _Sheet:
         from datetime import date
         for k, v in self.v.items():
             if isinstance(v, date) or isinstance(v, str):
-                if p := U.period(v):
+                name, unit = U.label_unit(v) if isinstance(v, str) and len(v) < 40 else ("", "")
+                if p := U.period(v) or (U.period(name) if U.money(unit) else ""):          # "2026 \u00a3k" is a year
                     self.period[k] = p
         for r in self.at:                                  # a row of years
             cs = [c for c, v in self.rows[r].items() if self.number(v)]
@@ -456,22 +473,35 @@ def _read(sh: _Sheet, file: str) -> list[dict]:
         # ---- the unit
         unit, places, div = U.format_unit(fmt)
         unit_cell = next((u for x in row if x not in run and sh.kind[r, x] == "t" and (u := U.parse_unit(sh.v[r, x]))), "")
-        head_unit = next((u for x in reversed(heads) if (u := U.label_unit(x)[1] or U.parse_unit(x))), "")
+        head_unit = next((u for x in reversed([text(k) for k in stack]) if (u := U.label_unit(x)[1] or U.parse_unit(x))), "")
         said = unit_cell or name_unit or head_unit
+        thing = U.format_thing(fmt)
+        own = "" if unit_cell else next((text((r, x)) for x in row if x not in run and x != c and sh.kind[r, x] == "t" and _UNIT_HEAD.whole(head_text(h, x))
+                                         and not _empty_text(sh.v[r, x]) and text((r, x)) not in labels), "")
+        exchange = exchange or _exchange(own)
+        maybe = ""
+        if own:
+            thing, said = thing or _people(own) or _NUMBER_OF.find(own) is not None, ""
+        elif said and said == head_unit and _NUMBER_OF.find(name) and not U.parts(unit)[0] and all(not U.label_unit(x)[0].strip() or U.parse_unit(x) for x in heads):
+            thing, said = "in number", ""                  # "Number of staff" under "2026 \u00a3k"
         each = _per_one(name) or any(U.rate(t) for t in (*(text((r, x)) for x in row if x not in run and sh.kind[r, x] == "t" and U.parse_unit(sh.v[r, x])), full, *heads))
         cur, scale = U.parts(unit)
         value, points, counted, unsaid = v / div, False, False, None
-        if unit in ("%", "x", "bps"):
-            pass
-        elif exchange:
-            unit = ""
-        elif said and not U.money(said):
+        if said and not U.money(said) and unit not in ("%", "x", "bps"):
             unit, points = said, said == "%"
+        elif unit in ("%", "x", "bps") or unit and not U.money(unit):
+            pass
+        elif thing and not cur:
+            unit, counted = "", True
+        elif exchange or own and not cur:                  # the sheet gives a unit, one that nobody here knows: it is not the money of the heading
+            unit = ""
         elif said:
             c2, s2 = U.parts(said)
             unit = U.make(c2 or cur, s2 if scale == 1.0 else scale)
         elif _counts(name) and not cur and not grid:
             counted, unsaid = True, (cur, wide_of(section, corner, cur))
+        elif _people(name) and v >= 0 and not cur and not grid:
+            unit, maybe = "", _by_sheet(False, cur, wide_of(section, corner, cur))
         elif _TIMES.find(name) and abs(v) < 1000 and not grid:
             unit = "x"
         elif _SHARE.find(name) and not cur and abs(v) <= 1.5 and not grid:
@@ -496,6 +526,8 @@ def _read(sh: _Sheet, file: str) -> list[dict]:
             fig["points"] = True
         if counted:
             fig["counted"] = True
+        if maybe and U.money(maybe):
+            fig["maybe"] = maybe
         if exchange:
             fig["exchange"] = True
         if each:
@@ -618,6 +650,7 @@ def _figures(wb, values: dict, file: str, shown=None) -> list[dict]:
     for f in figs:
         if f["from"] == "typed":                           # no word about it: the model runs on it, or it is data somebody entered
             f["from"] = "assumed" if f["id"] in used and not _past(f["date"]) else "reported"
+    _people_or_pay(figs, by)
     _worked_out(figs, by)
     for f in figs:
         seen, end = set(), f
@@ -710,6 +743,20 @@ def _worked_out(figs: list[dict], by: dict) -> None:
         f.pop("unsaid", None)
 
 
+def _people_or_pay(figs: list[dict], by: dict) -> None:
+    """ "Staff" in a sheet of money: summed with money it is money, else it is how many there are."""
+    for f in figs:
+        toks = (D.tokens(f["formula"]) or []) if f.get("formula") else []
+        if all(k in ("ref", "op") and t not in ("*", "/", "^") or k == "fn" and t.upper() == "SUM" for k, t in toks if t not in ("(", ")", ",")):
+            refs = [by[k] for k in {f"{s}!{a}" for s, a in _refs(f["formula"], f["sheet"])} | _ranges(f["formula"], f["sheet"]) if k in by] if toks else []
+            if any("maybe" not in x and U.money(x["unit"]) for x in refs):
+                for x in refs:
+                    x["unit"] = x.pop("maybe", x["unit"])
+    for f in figs:
+        if f.pop("maybe", ""):
+            f["counted"] = True
+
+
 def _inherit(figs: list[dict], by: dict) -> None:
     """A figure worked out from amounts in $m is in $m, also on a sheet that does not say so."""
     todo = [f for f in figs if f["from"] == "worked out" and not f["unit"] and not f.get("counted") and not f.get("axis")]
@@ -800,9 +847,16 @@ def _figs(book) -> list[dict]:
     return book if isinstance(book, list) else list((book or {}).get("figures") or [])
 
 
+def _round(v: float, places: int) -> str:
+    """The digits of a figure, rounded as Excel does: half away from zero, on the fifteen digits it keeps."""
+    from decimal import ROUND_HALF_UP, Decimal
+    return f"{Decimal(f'{abs(v):.15g}').quantize(Decimal(1).scaleb(-places), ROUND_HALF_UP):f}"
+
+
 def _write(v: float, places: int, sep: bool = True) -> str:
-    t = f"{abs(v):,.{places}f}" if sep else f"{abs(v):.{places}f}"
-    return ("-" if v < 0 and float(t.replace(",", "")) else "") + t
+    whole, dot, rest = _round(v, places).partition(".")
+    t = (f"{int(whole):,}" if sep else whole) + dot + rest
+    return ("-" if v < 0 and digits(t).strip("0") else "") + t
 
 
 def show(fig: dict, known: str | None = None) -> str:
@@ -940,7 +994,10 @@ def fill(text: str, book) -> tuple[str, list[dict], list[dict]]:
     out, used, unknown, units = [], [], [], {}
     lines = text.split("\n")
     head: list[str] = []
-    for n, line in enumerate(lines):
+    chart = False                                          # in a ```chart block: a value there is a bare number
+    for line in lines:
+        if line.lstrip().startswith("```"):
+            chart = not chart and line.strip().lower().startswith("```chart")
         cells = _cells(line) if line.lstrip().startswith("|") else None
         if cells is None:
             head = []
@@ -962,6 +1019,8 @@ def fill(text: str, book) -> tuple[str, list[dict], list[dict]]:
                 known = next((u for t in given if (u := U.label_unit(REF.sub("", t))[1] or U.parse_unit(REF.sub("", t)))), "") if alone else None
             say = show(fig, known)
             before = done + line[at:m.start()]
+            if chart and (before.rstrip()[-1:] or ",") in ":,[":
+                say = _write(float(fig["value"]) * (100 if fig.get("unit") == "%" else 1), len(str(fig.get("format") or "0").partition(".")[2]), False)
             after = line[m.end():]
             if known is None or known == "":
                 b = _currency_before(before)
@@ -973,7 +1032,7 @@ def fill(text: str, book) -> tuple[str, list[dict], list[dict]]:
             start = sum(len(x) + 1 for x in out) + len(before)
             done = before + say
             at = len(line) - len(after)
-            used.append({"id": fig["id"], "file": fig["file"], "text": say, "at": start})
+            used.append({"id": fig["id"], "file": fig["file"], "text": say, "at": start, **({"drawn": True} if chart else {})})
         out.append(done + line[at:])
     text = "\n".join(out)
     for u in used:
@@ -990,7 +1049,103 @@ def unknown_note(unknown: list[dict]) -> str:
     """What the writer gets back for a reference nobody knows."""
     rows = [f"- {{{{{u['said']}}}}}: " + ("which one? " if len(u["near"]) > 1 and any(u["said"].lower() in n.lower() for n in u["near"]) else "not in the figure book. Near it: " if u["near"] else "not in the figure book, and nothing like it")
             + "; ".join(u["near"]) for u in unknown[:12]]
-    return "These references name no single figure of the workbook:\n" + "\n".join(rows) + "\nWrite {{Sheet!Cell}} or {{Name | case | year}} as given here."
+    return "These references name no single figure of the workbook:\n" + "\n".join(rows) + "\nWrite {{Sheet!Cell}} or {{Name | case | year}} as given here; a field that somebody fills in later is {{like_this}}."
+
+
+def _ours(said: str, near) -> bool:
+    """Is {{this}} a reference to a figure, or a field of somebody's template ({{name}}, {{ name | upper }})?"""
+    last = said.rpartition("|")[2].strip()
+    return bool(near) or _address(said) is not None or "|" in said and not (last.isascii() and last.islower() and last.isalpha())
+
+
+def open_refs(text: str, book) -> list[dict]:
+    """The references in a text that name no single figure: [{"said", "near"}]."""
+    figs, out = _figs(book), []
+    for m in REF.finditer(str(text or "")):
+        fig, near = resolve(m.group(1), figs) if figs else (None, [])
+        if fig is None and _ours(m.group(1), near):
+            out.append({"said": m.group(1), "near": near})
+    return out
+
+
+def left_open(text: str, book) -> tuple[str, list[dict]]:
+    """The text without the sentences that hold a reference nobody can fill, and those references. In a table the cell is a dash."""
+    from engines.sheets import said as S
+    out, gone, code = [], [], False
+    for line in str(text or "").split("\n"):
+        code ^= line.lstrip().startswith("```")
+        bad = [] if code or "{{" not in line else open_refs(line, book)
+        if not bad:
+            out.append(line)
+            continue
+        gone += bad
+        said = {b["said"] for b in bad}
+        if line.lstrip().startswith("|"):
+            out.append(REF.sub(lambda m: "\u2013" if m.group(1) in said else m.group(0), line))
+            continue
+        n = next((i for i, c in enumerate(line) if c.isalnum() or c in "{*_\"'\u201c(`[$"), 0)          # "- ", "## ", "> " stay
+        keep = [line[n:][a:b] for a, b in S._sentences(line[n:]) if not any(m.group(1) in said for m in REF.finditer(line[n:][a:b]))]
+        if keep:
+            out.append(line[:n] + " ".join(keep))
+    return "\n".join(out), gone
+
+
+def settle(path, book, write: bool = True) -> tuple[list[dict], list[dict], list[str]]:
+    """The references that a script wrote into a file: each becomes its figure, and the sentence of one that names none goes. ->
+    (what was put in, what could not be, the fields of a template that stay)."""
+    from engines.sheets import said as S
+    p, figs = Path(path), _figs(book)
+    if p.suffix.lower() in (".md", ".txt", ".html", ".htm"):
+        old = p.read_text(encoding="utf-8")
+        if "{{" not in old:
+            return [], [], []
+        text, used, _ = fill(old, figs)
+        text, gone = left_open(text, figs)
+        if write and text != old:
+            from meshpool_harness import fsio
+            fsio.atomic_write_text(p, text)
+        return used, gone, [m.group(1) for m in REF.finditer(text)]
+    doc = S.open_file(p)
+    pls = S.places(p, doc)
+    used, gone, done = [], [], False
+    for x in pls:
+        if x.value is not None or "{{" not in x.text:
+            continue
+        bad = open_refs(x.text, figs)
+        said = {b["said"] for b in bad}
+        gone += bad
+        alone = x.table is not None and not REF.sub("", x.text).strip()
+        jobs = [(m.start(), m.end(), fig) for m in REF.finditer(x.text) if m.group(1) not in said and (fig := resolve(m.group(1), figs)[0] if figs else None)]
+        drop = [(m.start(), m.end()) for m in REF.finditer(x.text) if m.group(1) in said] if x.table is not None else \
+            [(a, b + len(x.text[b:]) - len(x.text[b:].lstrip())) for a, b in S._sentences(x.text) if any(m.group(1) in said for m in REF.finditer(x.text[a:b]))]
+        for a, b, fig in sorted([(a, b, None) for a, b in drop] + [j for j in jobs if not any(a <= j[0] < b for a, b in drop)], key=lambda j: -j[0]):
+            _splice(x.nodes, a, b, show(fig, x.unit if alone else None) if fig else "\u2013" if x.table is not None else "")
+            done = True
+        x.text = S._joined(x.nodes)
+        used += [{"id": f["id"], "file": f["file"], "text": show(f, x.unit if alone else None), "before": x.text[max(0, a - 80):a], "after": ""} for a, _, f in sorted(jobs, key=lambda j: j[0])]
+    if done and write:
+        from meshpool_harness import fsio
+        fsio.save_office(doc, p)
+    return used, gone, [m.group(1) for m in REF.finditer(_all_text(p, pls))]
+
+
+def left_out(rows: list[tuple[str, list[dict], list[str]]], lang: str = "en") -> str:
+    """For the person: which sentences went, and which fields a file still has. rows: [(name of the file, "" for the reply, open references, fields)]."""
+    say = _LEFT.get(lang[:2], _LEFT["en"])
+    out = []
+    for f, gone, fields in rows:
+        for u in list({u["said"]: u for u in gone}.values())[:3]:
+            near = [n.partition(" (")[0].replace(" | ", ", ") for n in u["near"]] if len(u["near"]) > 1 and any(u["said"].lower() in n.lower() for n in u["near"]) else []
+            out.append(say[0].format(f=say[4].format(f=f) if f else say[3], n=u["said"].replace(" | ", ", "), w=say[2].format(n="; ".join(near[:4])) if near else say[1]))
+        if fields:
+            out.append(say[5].format(f=f, n=", ".join(dict.fromkeys(fields))))
+    return " ".join(out)
+
+
+_LEFT = {"en": ("A sentence was left out of {f}: \u201c{n}\u201d {w}.", "names no figure of the workbook", "can be more than one figure ({n})", "this answer", "{f}", "{f} has fields to fill in: {n}."),
+         "fr": ("Une phrase a \u00e9t\u00e9 retir\u00e9e de {f} : \u00ab {n} \u00bb {w}.", "ne d\u00e9signe aucun chiffre du classeur", "peut d\u00e9signer plusieurs chiffres ({n})", "cette r\u00e9ponse", "{f}", "{f} contient des champs \u00e0 remplir : {n}."),
+         "ar": ("\u062d\u064f\u0630\u0641\u062a \u062c\u0645\u0644\u0629 \u0645\u0646 {f}: \u00ab{n}\u00bb {w}.", "\u0644\u0627 \u064a\u0634\u064a\u0631 \u0625\u0644\u0649 \u0631\u0642\u0645 \u0641\u064a \u0627\u0644\u0645\u0635\u0646\u0641", "\u0642\u062f \u064a\u0639\u0646\u064a \u0623\u0643\u062b\u0631 \u0645\u0646 \u0631\u0642\u0645 ({n})",
+                "\u0647\u0630\u0627 \u0627\u0644\u0631\u062f", "{f}", "\u0641\u064a {f} \u062d\u0642\u0648\u0644 \u062a\u064f\u0645\u0644\u0623: {n}.")}
 
 
 # ---- a written figure --------------------------------------------------------------------------------------------------------------
@@ -1010,7 +1165,16 @@ def check(paths, book, sheet=None, words: str = "", root=None) -> list[dict]:
     if isinstance(book, dict) and any(f.get("part") for f in (book.get("files") or {}).values()):
         return []
     paths = [p for p in paths if Path(p).suffix.lower() in (".docx", ".pptx", ".pdf")]
-    return S.check(paths, _figs(book), S.Given(given(words, root, sheet)), show) if paths and _figs(book) else []
+    figs = _figs(book)
+    if not paths or not figs:
+        return []
+    out = []
+    for p in paths:                                        # a script wrote a reference that nothing can fill: said while the writer can still put it right
+        for x in S.places(p) if Path(p).suffix.lower() != ".pdf" else ():
+            for u in open_refs(x.text, figs) if "{{" in x.text else ():
+                out.append({"rule": "reference", "file": Path(p).name, "where": x.here, "said": u["said"], "should": "", "why": "names no single figure", "scope": "content",
+                            "message": f"{x.here}: {{{{{u['said']}}}}} names no single figure of the workbook." + (f" Near it: {'; '.join(u['near'][:4])}." if u["near"] else "")})
+    return out + S.check(paths, figs, S.Given(given(words, root, sheet)), show)
 
 
 def given(words: str, root=None, sheet=None) -> list[str]:
@@ -1099,8 +1263,18 @@ def _moved(old: list[dict], new: list[dict]) -> dict:
     a, b = one(old), one(new)
     by = {f["id"]: f for f in new}
     out = {}
+    names = {f["sheet"] for f in new}
+    gone = [f for f in old if f["sheet"] not in names]     # the sheet has another name now: the one that holds the same cells
+    for sheet in {f["sheet"] for f in gone}:
+        mine = {f["cell"]: _label_key(f)[2:] for f in gone if f["sheet"] == sheet}
+        fits = Counter(f["sheet"] for f in new if f["sheet"] not in {x["sheet"] for x in old} and mine.get(f["cell"]) == _label_key(f)[2:])
+        for to, n in fits.most_common(1):
+            if 2 * n >= len(mine):
+                out |= {f["id"]: by[f"{to}!{f['cell']}"] for f in gone if f["sheet"] == sheet and f"{to}!{f['cell']}" in by}
     for f in old:
         k = _label_key(f)
+        if f["id"] in out:
+            continue
         if a.get(k) is f and k in b:
             out[f["id"]] = b[k]
         elif f["id"] in by and (by[f["id"]]["sheet"] == f["sheet"]):
@@ -1108,6 +1282,16 @@ def _moved(old: list[dict], new: list[dict]) -> dict:
             if _label_key(g) not in a or _label_key(g) == k or a.get(_label_key(g), {}).get("id") == f["id"]:
                 out[f["id"]] = g                           # the same cell, under another name or one of several of that name
     return out
+
+
+def _is(figs: list[dict]) -> set[str]:
+    """What a workbook is about: the names and cases of its figures, wherever they stand."""
+    return {f"{words(f['name'])}|{words(f['case'])}" for f in figs}
+
+
+def _same_book(old: set, new: set) -> bool:
+    """A model that somebody worked on keeps most of its lines. Another one saved under the same name has its own."""
+    return 2 * len(old & new) >= len(old)
 
 
 def note(chat, root, paths) -> list[str]:
@@ -1136,7 +1320,7 @@ def refresh(chat, root, add=None) -> list[dict]:
         p = _path(str(p), root)
         if p.suffix.lower() in BOOKS and p.is_file() and p not in paths and not p.name.startswith("~$"):
             paths.append(p)
-    changes, fresh = [], {}
+    changes, fresh, swapped = [], {}, []
     for p in paths:
         k = _key(p, root)
         was = book["files"].get(k) or {}
@@ -1148,7 +1332,7 @@ def refresh(chat, root, add=None) -> list[dict]:
         except OSError:
             continue                                       # moved away or open elsewhere: what is known stays
         if was.get("sha") == sha:
-            fresh[k] = ({**was, "stat": st}, None)
+            fresh[k] = ({**was, "stat": st}, None, None)
             continue
         figs = build(p)
         for f in figs:
@@ -1157,9 +1341,18 @@ def refresh(chat, root, add=None) -> list[dict]:
         old = [f for f in book["figures"] if f["file"] == k]
         if not figs and old:
             continue                                       # half written, or open: the next look finds it whole
-        fresh[k] = ({"sha": sha, "at": _now(), "stat": st, **({"part": True} if len(figs) >= MOST else {})}, figs)
-        if old:
-            to = _moved(old, figs)
+        info = {"sha": sha, "at": _now(), "stat": st, **({"part": True} if len(figs) >= MOST else {})}
+        first, new = set(was.get("first") or ()), _is(figs)
+        back = bool(first) and _same_book(first, new)     # the workbook the files were made from is in its place again
+        other = not back and bool(old) and not _same_book(_is(old), new)
+        if other or first and not back:
+            info["first"] = sorted(first or _is(old))
+        fresh[k] = (info, figs, None)
+        if other:
+            swapped.append(k)
+            fresh[k] = (info, figs, {f["id"]: "" for f in old})
+        elif old:
+            to = {} if back else _moved(old, figs)
             used = defaultdict(list)
             for u in book["used"]:
                 used[u["id"]].append(u["file"])
@@ -1167,22 +1360,35 @@ def refresh(chat, root, add=None) -> list[dict]:
                     used[u["less"]["id"]].append(u["file"])
             for f in old:
                 g = to.get(f["id"])
+                if not g and not back and used.get(f["id"]):
+                    changes.append({"id": f["id"], "old": show(f), "new": "", "name": label(f), "book": k, "typed": False, "files": list(dict.fromkeys(used[f["id"]]))})
                 if g and (show(f) != show(g)):
                     changes.append({"id": g["id"], "old": show(f), "new": show(g), "name": label(g), "book": k, "typed": g["from"] != "worked out" and not g.get("link"),
                                     "files": list(dict.fromkeys(used.get(f["id"], [])))})
-            fresh[k] = (*fresh[k], {f["id"]: to[f["id"]]["id"] if f["id"] in to else "" for f in old if f["id"] not in to or to[f["id"]]["id"] != f["id"]})
+            if not back:
+                fresh[k] = (info, figs, {f["id"]: to[f["id"]]["id"] if f["id"] in to else "" for f in old if f["id"] not in to or to[f["id"]]["id"] != f["id"]})
     if fresh:
         def put(d):
             d["root"] = str(root)
-            for k, (info, figs, *ids) in fresh.items():
+            for k, (info, figs, ids) in fresh.items():
                 d["files"][k] = info
                 if figs is None:
                     continue
+                was = {f["id"]: _is([f]).pop() for f in d["figures"] if f["file"] == k}
+                now = {f["id"]: _is([f]).pop() for f in figs}
                 d["figures"] = [f for f in d["figures"] if f["file"] != k] + figs
-                for u in d["used"]:
+                for u in [*d["used"], *(u for f in (d.get("past") or {}).values() for uses in f.values() for u in uses)]:
                     for x in (u, u.get("less") or {}):
-                        if ids and x.get("id") and x.get("book", k) == k and x["id"] in ids[0]:
-                            x["id"] = ids[0][x["id"]] or x["id"] + "?"       # its row is gone
+                        if not x.get("id") or x.get("book", k) != k:
+                            continue
+                        if ids and x["id"] in ids:
+                            new = ids[x["id"]]
+                            x["gone"] = was.get(x["id"], "")
+                            x["id"] = new or x["id"] + "?"       # its row is gone
+                        elif x["id"].endswith("?") and not info.get("first") and now.get(x["id"][:-1]) == x.get("gone"):
+                            x["id"] = x["id"][:-1]             # and here it is again
+            if swapped:
+                d.setdefault("news", {"changes": [], "filled": []})["other"] = swapped
             return d
         _update(chat, put)
     changes.sort(key=lambda c: (not c["files"], not c["typed"]))
@@ -1214,6 +1420,31 @@ def _around(text: str, at: int, end: int) -> str:
     return (_mask(text[:at])[-40:] + "\x00" + _mask(text[end:])[:40]).strip()
 
 
+def _ctx(p, at: int, end: int) -> str:
+    """What tells this place from the others, the same after figures changed: the words around it, of a cell the names of its row and column too."""
+    t = _around(p.text, at, end)
+    if p.table is not None:
+        return f"{t}\x00{_mask(p.row)}\x00{_mask(p.col)}"
+    return t if t.strip("\x00 ") else f"{t}\x00{_mask(p.head)}"
+
+
+def _new_file(d: dict, k: str, uses: list[dict], sha: str, **more) -> None:
+    """The record of a file as it is now, kept beside its fingerprint: Undo that puts back the file puts back the record."""
+    d["used"] = [u for u in d["used"] if u["file"] != k] + uses
+    d["made"][k] = {"at": 0, **(d["made"].get(k) or {}), "sha": sha, **more}
+    past = d.setdefault("past", {}).setdefault(k, {})
+    past.pop(sha, None)
+    past[sha] = [dict(u) for u in uses]
+    for old in list(past)[:-(12 if len(uses) <= 200 else 4)]:
+        del past[old]
+
+
+def _placed(u: dict, p, j: int | None) -> dict:
+    """The use at the place where it is now. j None: the words around it are new, so it is no reference any more."""
+    out = {k: v for k, v in u.items() if k not in ("mark", "key", "lost")} | {"where": p.where, **({"key": p.key} if p.key else {}), **({"mark": p.mark} if p.mark else {})}
+    return {**out, "ref": False} if j is None else {**out, "at": j, "around": _ctx(p, j, j + len(u["text"]))}
+
+
 def record(chat, root, path, used=None, ids=None, made=None) -> list[dict]:
     """Which figures a file uses, and where. used: what fill() put in; ids: the figures an engine made the file from. Every other figure that is one of the
     book is noted too, without `ref`: when it changes, the file is out of date, and nobody writes into it. made: how to make the file again (a PDF)."""
@@ -1233,14 +1464,16 @@ def record(chat, root, path, used=None, ids=None, made=None) -> list[dict]:
     had = [u for u in book["used"] if u["file"] == k and u.get("ref") and not u.get("less") and (u.get("book", ""), u["id"]) in by]
     spots = [(i, s) for i, pl in enumerate(pls) for s in S.said_in(pl)]
     taken: set = set()
+    lost: list[dict] = []
 
     def note(i, s, f, ref):
         m = _mult(s.n, s.places, float(f["value"]))
         if m is None:
             ref, m = False, 1.0
         taken.add((i, s.start))
-        u = {"file": k, "where": pls[i].where, "id": f["id"], "book": f["file"], "text": pls[i].text[s.start:s.end], "at": s.start, "around": _around(pls[i].text, s.start, s.end),
-             "mult": m, "places": s.places, "ref": bool(ref)}
+        u = {"file": k, "where": pls[i].where, "id": f["id"], "book": f["file"], "text": pls[i].text[s.start:s.end], "at": s.start, "around": _ctx(pls[i], s.start, s.end),
+             "mult": m, "places": s.places, "unit": f["unit"], "name": label(f), "ref": bool(ref), **({"key": pls[i].key} if pls[i].key else {}), **({"mark": pls[i].mark} if pls[i].mark else {}),
+             **({"bar": True} if pls[i].value is not None else {})}
         if float(f["value"]) < 0 or s.neg:                 # the words or a sign before the figure say "less"
             u["sign"] = -1 if float(f["value"]) < 0 else 1
         uses.append(u)
@@ -1250,11 +1483,11 @@ def record(chat, root, path, used=None, ids=None, made=None) -> list[dict]:
         for u in used:
             f = by.get((u.get("file", ""), u["id"])) or next((x for x in figs if x["id"] == u["id"]), None)
             said = S.mentions(u["text"])
-            if not f or not said:
+            if not f:
                 continue
             best = None
             for i, s in spots:
-                if (i, s.start) in taken or abs(s.n - said[0].n) > 1e-9 or s.places != said[0].places:
+                if not said or (i, s.start) in taken or abs(s.n - said[0].n) > 1e-9 or s.places != said[0].places:
                     continue
                 fit = whole.like(i, s, u.get("before", ""), u.get("after", ""))
                 key = (fit, (i, s.start) > last if isinstance(last, tuple) else True, -i, -s.start)
@@ -1263,9 +1496,16 @@ def record(chat, root, path, used=None, ids=None, made=None) -> list[dict]:
             if best:
                 note(best[1], best[2], f, True)
                 last = (best[1], best[2].start)
+            elif u.get("drawn") and made:                  # in a picture that is drawn again from its numbers
+                lost.append({"file": k, "where": "", "id": f["id"], "book": f["file"], "text": u["text"], "at": None, "around": "", "mult": _mult(said[0].n, said[0].places, float(f["value"])) or 1.0,
+                             "places": said[0].places, "unit": f["unit"], "name": label(f), "ref": True})
+            else:                                          # put in, and not to be seen where a reader looks: never forgotten
+                lost.append({"file": k, "where": "", "id": f["id"], "book": f["file"], "text": u["text"], "at": 0, "around": "", "mult": (_mult(said[0].n, said[0].places, float(f["value"])) if said else 0) or 1.0,
+                             "places": said[0].places if said else 0, "unit": f["unit"], "name": label(f), "ref": False, "lost": True})
+    lost += [u for u in book["used"] if u["file"] == k and (u.get("lost") or u.get("own"))] if not made else []
     at = _locate(had, pls) if had else {}                   # an edit of the file leaves its other references what they are
     for n, u in enumerate(had):
-        if n in at and at[n][1] is not None:
+        if n in at and at[n][1] is not None and at[n][2] == u["text"]:
             i = pls.index(at[n][0])
             s = next((s for j, s in spots if j == i and s.start == at[n][1]), None)
             if s and (i, s.start) not in taken:
@@ -1298,15 +1538,51 @@ def record(chat, root, path, used=None, ids=None, made=None) -> list[dict]:
                 note(i, s, f, a["ref"] and b["ref"])
                 uses[-1]["less"] = {"book": b["book"], "id": b["id"]}
 
+    own = {(u["where"], u["at"]) for u in lost if u.get("own")}
+    uses = [u for u in uses if (u["where"], u["at"]) not in own]
+    if p.suffix.lower() == ".docx" and any(u["ref"] and not u.get("mark") for u in uses):
+        _anchor(p, uses)
+    uses += lost
+
     def put(d):
         d["root"] = d["root"] or str(root)
-        d["used"] = [u for u in d["used"] if u["file"] != k] + uses
         if p.is_file():
-            d["made"][k] = {"sha": _sha(p), "at": (d["made"].get(k) or {}).get("at") or time.time(), **({"by": made} if made else {})}
+            at = (d["made"].pop(k, None) or {}).get("at") or time.time()
+            _new_file(d, k, uses, _sha(p), at=at, **({"by": made} if made else {}))
         return d
     if uses or k in book["made"] or made:
         _update(chat, put)
     return uses
+
+
+def _anchor(path: Path, uses: list[dict]) -> None:
+    """A hidden bookmark in each paragraph that holds a reference: Word and LibreOffice keep it when lines and tables move around it."""
+    import uuid
+
+    from engines.sheets import said as S
+    try:
+        doc = S.open_file(path)
+        by = {p.where: p for p in S.places(path, doc)}
+        n = max((int(i) for e in doc.element.body.iter(S.W + "bookmarkStart") if (i := e.get(S.W + "id") or "").isdigit()), default=0)
+        new: dict = {}
+        for u in uses:
+            w = u["where"]
+            if not u["ref"] or u.get("mark") or w in new or w not in by or not by[w].nodes:
+                continue
+            el = next(e for e in by[w].nodes[0].iterancestors(S.W + "p"))
+            n += 1
+            new[w] = f"_mp{uuid.uuid4().hex[:10]}"
+            el.insert(1 if el[0].tag == S.W + "pPr" else 0, el.makeelement(S.W + "bookmarkStart", {S.W + "id": str(n), S.W + "name": new[w]}))
+            el.append(el.makeelement(S.W + "bookmarkEnd", {S.W + "id": str(n)}))
+        if new:
+            from meshpool_harness import fsio
+            fsio.save_office(doc, path)
+            for u in uses:
+                if u["where"] in new:
+                    u["mark"] = new[u["where"]]
+    except Exception as e:  # noqa: BLE001 - open in Word: the words around a figure are its place
+        from meshpool_harness.core.swallowed import swallowed
+        swallowed(e, "engines.sheets.book._anchor")
 
 
 class _Letters:
@@ -1334,10 +1610,39 @@ class _Letters:
         return min(n, 40) + min(next((k for k, (p, q) in enumerate(zip(x, y)) if p != q), min(len(x), len(y))), 20)
 
 
+def _scale(u: dict, f: dict) -> tuple[float, str, str] | None:
+    """(what the value is multiplied with, the currency the place writes, the one it has now): a workbook that went from $m to $k says the same.
+    None when a place cannot follow the new unit."""
+    a, b = u.get("unit", f["unit"]), f["unit"]
+    if a == b:
+        return 1.0, "", ""
+    if U.money(a) and U.money(b):
+        (c1, s1), (c2, s2) = U.parts(a), U.parts(b)
+        return None if c1 and not c2 else (s2 / s1, *((c1, c2) if c1 and c1 != c2 else ("", "")))
+    same = a and b and not {a, b} & {"%", "x", "bps"} and a.split()[-1] == b.split()[-1]
+    return (U.size(b) / U.size(a), "", "") if same and U.size(a) and U.size(b) else None
+
+
+def _other_money(text: str, a: str, b: str) -> str | None:
+    """ "$150m" in pounds. None when the place gives no currency itself: a heading does, and nobody writes into that."""
+    a, b = U.make(a, 1.0), U.make(b, 1.0)
+    i = text.find(a)
+    if i < 0 or i and text[i - 1].isalpha() or a[-1:].isalpha() and text[i + len(a):i + len(a) + 1].isalpha():
+        return None
+    rest = text[i + len(a):]
+    return text[:i] + b + ((" " if b[-1:].isalpha() else "") + rest.lstrip() if rest.strip() else rest)
+
+
 def _now_written(u: dict, f: dict) -> str | None:
-    """The figure as this place writes it, with the value it has now; None when it cannot be put in without the words changing."""
-    text = u["text"]
-    v = float(f["value"]) * u["mult"]
+    """The figure as this place writes it, with the value and the unit it has now; None when it cannot be put in without the words changing."""
+    fit = _scale(u, f)
+    text = u["text"] if fit and not fit[1] else _other_money(u["text"], *fit[1:]) if fit else None
+    if text is None:
+        return None
+    v = float(f["value"]) * fit[0] * u["mult"]
+    if u.get("bar"):                                       # the number behind a bar
+        t = f"{float(_round(v, u['places'])) * (-1 if v < 0 else 1):.10g}"
+        return text if abs(float(text) - float(t)) < 1e-9 * max(1.0, abs(v)) else t
     if u.get("sign"):
         if (v < 0) != (u["sign"] < 0):
             return None                                    # "a loss of $12m" is a gain now
@@ -1351,7 +1656,7 @@ def _now_written(u: dict, f: dict) -> str | None:
     space = next((c for c in "\u00a0\u202f " if c in raw), "")
     whole = raw.rsplit(dec, 1)[0] if places else raw
     sep = bool(space) or "," in whole or "." in whole and dec == "," or len(digits(whole)) < 4
-    t = f"{abs(v):,.{places}f}" if sep else f"{abs(v):.{places}f}"
+    t = _write(abs(v), places, sep)
     if dec == "," or space:
         t = t.replace(",", "\x00").replace(".", dec).replace("\x00", space or ".")
     if any("\u0660" <= c <= "\u0669" for c in text):
@@ -1377,7 +1682,7 @@ def _old(book: dict, root) -> dict:
         f = _of(u, by)
         new = _now_written(u, f) if f else None
         if new is None or new != u["text"]:
-            out[u["file"]].append((u, new))
+            out[u["file"]].append((u, None if u.get("lost") else new))
     return out
 
 
@@ -1405,62 +1710,155 @@ def _kind(where: str) -> str:
     return "".join(c for c in where if not c.isdigit())
 
 
-def _locate(uses: list[dict], pls: list) -> dict:
-    """{index of the use: (place, where in it)}; a use whose words are gone is left out, one whose words changed has None for its position."""
-    by = {p.where: p for p in pls}
-    out = {}
-    for i, u in enumerate(uses):
-        def spots(p, near=True):
-            t, x, got = p.text, u["text"], []
-            j = t.find(x)
-            while j >= 0:
-                if not near or _around(t, j, j + len(x)) == u["around"]:
-                    got.append(j)
-                j = t.find(x, j + 1)
-            return got
-        p = by.get(u["where"])
-        if p is not None and (got := spots(p)):
-            out[i] = (p, min(got, key=lambda j: abs(j - u["at"])))
-            continue
-        kind = _kind(u["where"])
-        far = [(q, j) for q in pls if _kind(q.where) == kind for j in spots(q)] if u["around"].strip("\x00 ") else []
-        if len(far) == 1:
-            out[i] = far[0]
-        elif p is not None and spots(p, near=False):
-            out[i] = (p, None)
+def _finds(t: str, x: str) -> list[int]:
+    """Where a figure stands in a text, not where it is part of a longer number."""
+    out, j = [], t.find(x) if x else -1
+    while j >= 0:
+        a, b = t[:j], t[j + len(x):]
+        if not (x[0].isdigit() and (a[-1:].isdigit() or a[-1:] in (".", ",") and a[-2:-1].isdigit())) and not (x[-1].isdigit() and (b[:1].isdigit() or b[:1] in (".", ",") and b[1:2].isdigit())):
+            out.append(j)
+        j = t.find(x, j + 1)
     return out
 
 
-def _put_in(path: Path, uses: list[tuple[dict, str]], save=None) -> tuple[list[dict], list[str]]:
-    """Writes the new figures into a document or a deck, and nothing else. -> (the uses that were written, the sentences they stand in)."""
+def _spots(p, u: dict) -> list[int]:
+    return ([0] if p.text == u["text"] else []) if p.value is not None else _finds(p.text, u["text"])
+
+
+def _locate(uses: list[dict], pls: list) -> dict:
+    """{index of the use: (place, where in it, what stands there)}. The surest first: its anchor with the same words around it, one other place with those
+    words, then another figure between them (somebody typed over it). Where the words themselves are new the position is None; a use that is nowhere is left out."""
+    from engines.sheets import said as S
+    marks, keys, wheres = {}, {}, {}
+    for p in pls:
+        wheres[p.where] = p
+        keys.setdefault(p.key, p)
+        marks.setdefault(p.mark, p)
+    taken: set = set()
+    out: dict = {}
+
+    def home(u):
+        return u.get("mark") and marks.get(u["mark"]) or u.get("key") and keys.get(u["key"]) or wheres.get(u["where"])
+
+    def near(p, u) -> list[int]:
+        return [j for j in _spots(p, u) if (id(p), j) not in taken and _ctx(p, j, j + len(u["text"])) == u["around"]]
+
+    def put(i, p, j, text):
+        taken.add((id(p), j))
+        out[i] = (p, j, text)
+
+    for i, u in enumerate(uses):
+        if (p := home(u)) is not None and (got := near(p, u)):
+            put(i, p, min(got, key=lambda j: abs(j - (u["at"] or 0))), u["text"])
+    alike: dict = defaultdict(list)
+    for i, u in enumerate(uses):
+        if i not in out and u["around"].strip("\x00 "):
+            alike[u["text"], u["around"], _kind(u["where"])].append(i)
+    for (text, _, kind), same in alike.items():
+        far = [(p, j) for p in pls if _kind(p.where) == kind for j in near(p, uses[same[0]])]
+        if len(far) == len(same):
+            for i, (p, j) in zip(same, far):
+                put(i, p, j, text)
+    for i, u in enumerate(uses):
+        if i in out or not u["around"].strip("\x00 "):
+            continue
+        kind = [s.kind for s in S.mentions(u["text"])][:1]
+        for p in [q for q in (home(u), *pls) if q is not None]:
+            if p.table is not None and _mask(p.row) not in u["around"]:
+                continue
+            if s := next((s for s in S.mentions(p.text) if (id(p), s.start) not in taken and [s.kind] == kind and _ctx(p, s.start, s.end) == u["around"]), None):
+                put(i, p, s.start, p.text[s.start:s.end])
+                break
+    for i, u in enumerate(uses):
+        if i not in out and (p := home(u)) is not None and any((id(p), j) not in taken for j in _spots(p, u)):
+            out[i] = (p, None, u["text"])
+    return out
+
+
+def _twins(uses: list[dict], at: dict, pls: list) -> list[dict]:
+    """The same figure between the same words once more: somebody copied a table or a slide. Nobody writes into the copy, and it is not forgotten."""
+    taken = {(id(p), j) for p, j, _ in at.values()}
+    out = []
+    for i, (_, j, text) in at.items():
+        u = uses[i]
+        if j is None or text != u["text"] or not u["around"].strip("\x00 "):
+            continue
+        for q in pls:
+            for n in _spots(q, u):
+                if (id(q), n) not in taken and _ctx(q, n, n + len(text)) == u["around"]:
+                    taken.add((id(q), n))
+                    out.append({**_placed(u, q, n), "ref": False})
+    return out
+
+
+def _all_text(path: Path, pls: list) -> str:
+    """Every word of a document or deck, also in headers, notes and boxes: what is not in here is not in the file."""
+    import zipfile
+
+    from lxml import etree
+
+    from engines.sheets import said as S
+    if path.suffix.lower() == ".pdf":
+        return "\n".join(p.text for p in pls)
+    out = []
+    with zipfile.ZipFile(path) as z:
+        for n in z.namelist():
+            if n.endswith(".xml") and n.startswith(("word/", "ppt/slides/", "ppt/notesSlides/", "ppt/charts/", "ppt/diagrams/")):
+                root = etree.fromstring(z.read(n), etree.XMLParser(resolve_entities=False, huge_tree=True))
+                for tag_p, tag_t in ((S.W + "p", S.W + "t"), (S.A + "p", S.A + "t")):
+                    out += [S._joined(S._own(p, tag_p, tag_t)) for p in root.iter(tag_p) if not any(a.tag.endswith(S._SKIP) for a in p.iterancestors())]
+                out += [v.text or "" for v in root.iter(S.C + "v")]
+    return "\n".join(out)
+
+
+def _now_at(path: Path, uses: list[dict], pls: list) -> list[dict]:
+    """The uses of a file somebody changed, each accounted for: it is in its place, or provably nowhere in the file, or it stays in the record as lost
+    and marks the file when it changes."""
+    from engines.sheets import said as S
+    at = _locate(uses, pls)
+    out, whole = [], None
+    n = Counter(t for _, j, t in at.values() if j is not None)
+    for i, u in enumerate(uses):
+        if i in at:
+            p, j, text = at[i]
+            typed = {} if j is None or text == u["text"] else {"text": text, "places": next((s.places for s in S.mentions(text)), 0), "ref": False, "own": True, "told": ""}
+            out.append({**_placed(u, p, j), **typed})
+            continue
+        whole = _all_text(path, pls) if whole is None else whole
+        if not u["where"] or len(_finds(whole, u["text"])) > n[u["text"]]:
+            out.append({**u, "ref": False, "lost": True})
+    return out + _twins(uses, at, pls)
+
+
+def _put_in(path: Path, uses: list[tuple[dict, str]]) -> list[str]:
+    """Writes the new figures into a document or a deck, and nothing else. What came of it is read from the file afterwards. -> the sentences they stand in."""
     from engines.sheets import said as S
     doc = S.open_file(path)
     pls = S.places(path, doc)
     where = _locate([u for u, _ in uses], pls)
     todo: dict = defaultdict(list)
     for i, (u, new) in enumerate(uses):
-        if i in where and where[i][1] is not None:
+        if i in where and where[i][1] is not None and where[i][2] == u["text"]:
             todo[id(where[i][0])].append((where[i][0], where[i][1], u, new))
-    done, sentences = [], []
+    sentences = []
     charts: dict = {}
     for jobs in todo.values():
         for p, at, u, new in sorted(jobs, key=lambda j: -j[1]):
             if p.value is not None:
-                p.nodes[0].text = f"{round(float(u['now']) * u['mult'], max(u['places'], 0)):.10g}"
+                p.nodes[0].text = new
                 charts.setdefault(p.where.rsplit("/", 1)[0], []).append((p.where.rsplit("/v", 1)[1], p.nodes[0].text))
             else:
                 _splice(p.nodes, at, at + len(u["text"]), new)
-            done.append(u)
         p = jobs[0][0]
         p.text = S._joined(p.nodes)
         if p.table is None and p.value is None:
             sentences.append(" ".join(p.text.split())[:240])
     for at, vals in charts.items():
         _chart_data(doc, at, vals)
-    if done:
+    if todo:
         from meshpool_harness import fsio
         fsio.save_office(doc, path)
-    return done, sentences
+    return sentences
 
 
 def _chart_data(prs, at: str, vals: list) -> None:
@@ -1492,56 +1890,70 @@ def _chart_data(prs, at: str, vals: list) -> None:
 
 
 def _follow(chat, root) -> None:
-    """The places of the files that were changed since they were noted: a use moves with its words; where the words around it are new it is no reference any more."""
+    """The places of the files that were changed since they were noted. A file that is what it was before (Undo) has the record it had then."""
     from engines.sheets import said as S
     book = load(chat)
-    gone, moved = [], {}
+    moved = {}
     for k, m in list(book["made"].items()):
         p = _path(k, root)
         try:
-            if not p.is_file() or _sha(p) == m.get("sha"):
+            if not p.is_file() or (sha := _sha(p)) == m.get("sha"):
                 continue
-            sha = _sha(p)
             uses = [u for u in book["used"] if u["file"] == k]
-            if p.suffix.lower() == ".pdf":
-                moved[k] = (sha, [{**u, "ref": False} for u in uses])
-                continue
-            pls = S.places(p)
-            at = _locate(uses, pls)
+            was = (book.get("past") or {}).get(k, {}).get(sha)
+            moved[k] = (sha, was if was is not None else [{**u, "ref": False} for u in uses] if p.suffix.lower() == ".pdf" else _now_at(p, uses, S.places(p)))
         except Exception as e:  # noqa: BLE001 - open or half written: the next look finds it whole
             from meshpool_harness.core.swallowed import swallowed
             swallowed(e, "engines.sheets.book._follow")
-            continue
-        new = []
-        for i, u in enumerate(uses):
-            if i in at:
-                pl, pos = at[i]
-                new.append({**u, "where": pl.where, "at": pos, "around": _around(pl.text, pos, pos + len(u["text"]))} if pos is not None else {**u, "ref": False})
-            else:
-                gone.append(u)
-        moved[k] = (sha, new)
     if moved:
         def put(d):
             for k, (sha, new) in moved.items():
-                d["used"] = [u for u in d["used"] if u["file"] != k] + new
-                d["made"][k] = {"sha": sha, "at": (d["made"].get(k) or {}).get("at", 0)}
+                _new_file(d, k, new, sha)
             return d
         _update(chat, put)
+
+
+def _read_again(p: Path, book: dict, uses: list[dict], todo: list[tuple[dict, str]]) -> list[dict]:
+    """The record of a file that was written to, from the file as anybody finds it now. Nothing but the figures moved, so each has one place where it must be.
+    One that is not there with its new value keeps the old text in the record, and that marks the file."""
+    from engines.sheets import said as S
+    by = {(f["file"], f["id"]): f for f in book["figures"]}
+    new = {id(u): t for u, t in todo}
+    pls = defaultdict(list)
+    for x in S.places(p):
+        pls[x.where].append(x)
+    out, longer = [], Counter()
+    for u in sorted(uses, key=lambda u: u["at"] or 0):
+        if u.get("lost") or u["at"] is None:
+            out.append(u)
+            continue
+        text = new.get(id(u), u["text"])
+        at = u["at"] + longer[u["where"]]
+        x = next((x for x in pls[u["where"]] if x.text[at:at + len(text)] == text and at in _spots(x, {"text": text})), None)
+        if x is None:
+            out.append(u)
+            continue
+        longer[u["where"]] += len(text) - len(u["text"])
+        if id(u) in new:
+            f = _of(u, by)
+            u = {**u, "text": text, "mult": u["mult"] * _scale(u, f)[0], "unit": f["unit"]}
+        out.append({**u, "at": at, "around": _ctx(x, at, at + len(text))})
+    return out
 
 
 def sync(chat, root, add=None, own=None, remake=None, lang: str = "en") -> dict:
     """The book, and then the files, brought up to the workbooks: {"changes", "filled": [path], "stale": [path], "read": [sentence], "line"}.
     A file made with references gets the new figures in the same places and nothing else in it moves; any other file is out of date.
+    Filled is a file that was read again afterwards and holds every figure recorded for it, each with the value it has now.
     own(paths): a context manager around each write, for Undo. remake(path, how): makes a PDF again."""
     from contextlib import nullcontext
     _follow(chat, root)
     changes = refresh(chat, root, add)
     book = load(chat)
-    by = {(f["file"], f["id"]): f for f in book["figures"]}
-    filled, read, texts = [], [], []
+    wrote, read, texts = [], [], {}
     for k, uses in _old(book, root).items():
         p = _path(k, root)
-        todo = [({**u, "now": _of(u, by)["value"]}, new) for u, new in uses if u.get("ref") and new is not None]
+        todo = [(u, new) for u, new in uses if u.get("ref") and new is not None]
         if not todo or not p.is_file():
             continue
         try:
@@ -1550,40 +1962,33 @@ def sync(chat, root, add=None, own=None, remake=None, lang: str = "en") -> dict:
                 if how and remake and len(todo) == len(uses):
                     with own([p]) if own else nullcontext():
                         if remake(p, how):
-                            filled.append(p)
+                            wrote.append(k)
+                            texts[k] = ({(u["book"], u["id"]): u["text"] for u, _ in todo}, "")
                 continue
             with own([p]) if own else nullcontext():
-                done, sentences = _put_in(p, todo)
+                read += [f"{p.name}: {x}" for x in _put_in(p, todo)]
+            wrote.append(k)
+            texts[k] = (_read_again(p, book, [u for u in book["used"] if u["file"] == k], todo), _sha(p))
         except Exception as e:  # noqa: BLE001 - open in Word or PowerPoint: it stays marked out of date
             from meshpool_harness.core.swallowed import swallowed
             swallowed(e, "engines.sheets.book.sync")
-            continue
-        if done:
-            filled.append(p)
-            read += [f"{p.name}: {x}" for x in sentences]
-            texts.append((k, {(u["where"], u["at"], u["id"]): new for u, new in todo if u in done}, _sha(p)))
     if texts:
-        from engines.sheets import said as S
-
         def put(d):
-            for k, new, sha in texts:
-                pls = {x.where: x for x in S.places(_path(k, root))}
-                for u in d["used"]:
-                    if u["file"] == k and (t := new.get((u["where"], u["at"], u["id"]))):
-                        u["text"] = pls[u["where"]].text if pls[u["where"]].value is not None else t
-                for where in {u["where"] for u in d["used"] if u["file"] == k}:       # figures of one line that got longer or shorter moved the next ones
-                    at = 0
-                    for u in sorted((u for u in d["used"] if u["file"] == k and u["where"] == where), key=lambda u: u["at"]):
-                        j = pls[where].text.find(u["text"], at) if where in pls else -1
-                        if j >= 0:
-                            u["at"], u["around"], at = j, _around(pls[where].text, j, j + len(u["text"])), j + len(u["text"])
-                d["made"][k] = {**(d["made"].get(k) or {}), "sha": sha}
+            for k, (now, sha) in texts.items():
+                if sha:
+                    _new_file(d, k, now, sha)
+                    continue
+                for u in d["used"]:                        # a PDF made again: a figure that cannot be read in it may still be the old one
+                    if u["file"] == k and u.get("lost"):
+                        u["text"] = now.get((u["book"], u["id"]), u["text"])
             return d
         _update(chat, put)
-    left = stale(chat) if changes or filled else []
+    left = stale(chat) if changes or wrote else []
+    late = {_key(p, root) for p in left}
+    filled = [_path(k, root) for k in wrote if k not in late]
     if changes or filled:
         _tell(chat, changes, [_key(p, root) for p in filled])
-    return {"changes": changes, "filled": filled, "stale": left, "read": read[:12], "line": line(changes, filled, left, lang) if changes else ""}
+    return {"changes": changes, "filled": filled, "stale": left, "read": read[:12], "line": line(changes, filled, left, lang, marks(chat) if left else ()) if changes else ""}
 
 
 def _tell(chat, changes: list[dict], filled: list[str]) -> None:
@@ -1607,14 +2012,34 @@ def told_once(chat, since: float = 0, lang: str = "en") -> str:
     is touched: figures that moved while the model and its memo were being made are no news to the person."""
     book = load(chat)
     news = book.get("news") or {}
-    if not news.get("changes"):
-        return ""
+    say = _SAY.get(lang[:2], _SAY["en"])
+    by = {(f["file"], f["id"]): f for f in book["figures"]}
     root = Path(book["root"] or ".")
-    left = [_key(p, root) for p in stale(chat)]
-    hit = [k for k in dict.fromkeys(news["filled"] + left) if not since or (book["made"].get(k) or {}).get("at", 0) < since]
-    changes = [c for c in news["changes"] if set(c["files"]) & set(hit) or c["typed"]]
-    _update(chat, lambda d: {k: v for k, v in d.items() if k != "news"})
-    return line(changes, [k for k in news["filled"] if k in hit and k not in left], [k for k in left if k in hit], lang) if hit and changes else ""
+    out = []
+    if news.get("changes"):
+        rows = marks(chat)
+        left = [r["path"] for r in rows]
+        hit = [k for k in dict.fromkeys(news["filled"] + left) if not since or (book["made"].get(k) or {}).get("at", 0) < since]
+        changes = [c for c in news["changes"] if set(c["files"]) & set(hit) or c["typed"]]
+        if hit and changes:
+            own = {r["path"] for r in rows if all(f.get("own") for f in r["figures"])}       # told below in words of its own
+            out.append(line(changes, [k for k in news["filled"] if k in hit and k not in left], [k for k in left if k in hit and k not in own], lang, rows))
+    for k in news.get("other") or ():
+        files = sorted({Path(u["file"]).name for u in book["used"] if u["book"] == k and _path(u["file"], root).is_file()})
+        if files:
+            out.append(say[7].format(b=Path(k).name, f=", ".join(files)))
+    typed = [(u, f, new) for u in book["used"] if u.get("own") and (f := _of(u, by)) and (new := _now_written(u, f)) not in (None, u["text"], u.get("told")) and _path(u["file"], root).is_file()]
+    out += [say[6].format(f=Path(u["file"]).name, a=u["text"], n=label(f), b=new) for u, f, new in typed[:3]]
+    if news or typed:
+        def put(d):
+            d.pop("news", None)
+            now = {(u["file"], u["where"], u["at"]): new for u, _, new in typed[:3]}
+            for u in d["used"]:
+                if u.get("own") and (u["file"], u["where"], u["at"]) in now:
+                    u["told"] = now[u["file"], u["where"], u["at"]]
+            return d
+        _update(chat, put)
+    return " ".join(out)
 
 
 def marks(chat) -> list[dict]:
@@ -1626,25 +2051,38 @@ def marks(chat) -> list[dict]:
     for k, uses in sorted(_old(book, root).items()):
         p = _path(k, root)
         if p.is_file():
-            rows = [{"text": u["text"], "now": new or "", "name": label(f) if (f := _of(u, by)) else ""} for u, new in uses]
+            rows = [{"text": u["text"], "now": new or "", "name": label(f) if (f := _of(u, by)) else u.get("name", ""), **({"own": True} if u.get("own") else {})} for u, new in uses]
             out.append({"path": k, "name": p.name, "figures": [dict(t) for t in dict.fromkeys(tuple(r.items()) for r in rows)][:20]})
     return out
 
 
-_SAY = {"en": ("{b} changed: {c}.", "{a} to {b}", "and {n} more", " Updated to match: {f}.", " Out of date: {f}."),
-        "fr": ("{b} a chang\u00e9 : {c}.", "de {a} \u00e0 {b}", "et {n} autres", " Mis \u00e0 jour : {f}.", " \u00c0 revoir, plus \u00e0 jour : {f}."),
-        "ar": ("\u062a\u063a\u064a\u0651\u0631 {b}: {c}.", "\u0645\u0646 {a} \u0625\u0644\u0649 {b}", "\u0648{n} \u0623\u062e\u0631\u0649", " \u062a\u0645 \u0627\u0644\u062a\u062d\u062f\u064a\u062b: {f}.", " \u0644\u0645 \u062a\u0639\u062f \u0645\u062d\u062f\u0651\u062b\u0629: {f}.")}
+_SAY = {"en": ("{b} changed: {c}.", "{a} to {b}", "and {n} more", " Updated to match: {f}.", " Out of date: {f}.", "{n} still says {a}", "{f} says {a} for {n}, put in by hand, so it was kept. The workbook says {b}.",
+               "{b} is now another workbook. {f} still hold the figures of the first one. Should they be made again from the new one?",
+               "{n} may still say {a}", "{n} is no longer there"),
+        "fr": ("{b} a chang\u00e9 : {c}.", "de {a} \u00e0 {b}", "et {n} autres", " Mis \u00e0 jour : {f}.", " \u00c0 revoir, plus \u00e0 jour : {f}.", "{n} : encore {a}",
+               "{f} indique {a} pour {n}, saisi \u00e0 la main, donc conserv\u00e9. Le classeur indique {b}.",
+               "{b} est maintenant un autre classeur. Les chiffres du premier restent dans {f}. Faut-il refaire ces fichiers \u00e0 partir du nouveau ?",
+               "{n} : peut-\u00eatre encore {a}", "{n} n\u2019y est plus"),
+        "ar": ("\u062a\u063a\u064a\u0651\u0631 {b}: {c}.", "\u0645\u0646 {a} \u0625\u0644\u0649 {b}", "\u0648{n} \u0623\u062e\u0631\u0649", " \u062a\u0645 \u0627\u0644\u062a\u062d\u062f\u064a\u062b: {f}.", " \u0644\u0645 \u062a\u0639\u062f \u0645\u062d\u062f\u0651\u062b\u0629: {f}.", "{n}: \u0645\u0627 \u0632\u0627\u0644 {a}",
+               "\u0641\u064a {f} \u0642\u064a\u0645\u0629 {n} \u0647\u064a {a}\u060c \u0643\u064f\u062a\u0628\u062a \u064a\u062f\u0648\u064a\u064b\u0627 \u0641\u0623\u064f\u0628\u0642\u064a\u062a. \u0641\u064a \u0627\u0644\u0645\u0635\u0646\u0641 {b}.",
+               "{b} \u0623\u0635\u0628\u062d \u0645\u0635\u0646\u0641\u064b\u0627 \u0622\u062e\u0631. \u0645\u0627 \u0632\u0627\u0644\u062a \u0623\u0631\u0642\u0627\u0645 \u0627\u0644\u0623\u0648\u0644 \u0641\u064a {f}. \u0647\u0644 \u0646\u0639\u064a\u062f \u0625\u0639\u062f\u0627\u062f\u0647\u0627 \u0645\u0646 \u0627\u0644\u062c\u062f\u064a\u062f\u061f",
+               "{n}: \u0631\u0628\u0645\u0627 \u0645\u0627 \u0632\u0627\u0644 {a}", "{n} \u0644\u0645 \u064a\u0639\u062f \u0645\u0648\u062c\u0648\u062f\u064b\u0627")}
 
 
-def line(changes: list[dict], filled: list, left: list, lang: str = "en") -> str:
-    """One line for the person: what changed, which files follow it, which do not."""
+def line(changes: list[dict], filled: list, left: list, lang: str = "en", rows=()) -> str:
+    """One line for the person: what changed, which files follow it, which do not and what they still say. rows: marks()."""
     say = _SAY.get(lang[:2], _SAY["en"])
     want = [c for c in changes if c["files"]] or changes
     want = [c for c in changes if c["typed"]][:2] + [c for c in want if not c["typed"]] if any(c["typed"] for c in changes) else want
     want = list({(c["name"], c["old"], c["new"]): c for c in want}.values())
-    rows = [f"{c['name'].replace(' | ', ', ')} " + say[1].format(a=c["old"], b=c["new"]) for c in want[:6]]
-    more = len({(c["name"], c["old"], c["new"]) for c in changes}) - len(rows)
-    what = "; ".join(rows) + (f" {say[2].format(n=more)}" if more > 0 else "")
+    told = [f"{c['name'].replace(' | ', ', ')} " + say[1].format(a=c["old"], b=c["new"]) if c["new"] else say[9].format(n=c["name"].replace(" | ", ", ")) for c in want[:6]]
+    more = len({(c["name"], c["old"], c["new"]) for c in changes}) - len(told)
+    what = "; ".join(told) + (f" {say[2].format(n=more)}" if more > 0 else "")
     books = ", ".join(dict.fromkeys(Path(c["book"]).name for c in changes))
     names = lambda ps: ", ".join(Path(p).name for p in ps)  # noqa: E731
-    return say[0].format(b=books, c=what) + (say[3].format(f=names(filled)) if filled else "") + (say[4].format(f=names(left)) if left else "")
+
+    def late(p) -> str:
+        figs = next((r["figures"] for r in rows if Path(r["path"]).name == Path(p).name), [])
+        old = [say[5 if f["now"] else 8].format(n=f["name"].replace(" | ", ", "), a=f["text"]) for f in figs if f["name"] and not f.get("own")]
+        return Path(p).name + (f" ({old[0]}{' ' + say[2].format(n=len(figs) - 1) if len(figs) > 1 else ''})" if old else "")
+    return say[0].format(b=books, c=what) + (say[3].format(f=names(filled)) if filled else "") + (say[4].format(f="; ".join(late(p) for p in left)) if left else "")

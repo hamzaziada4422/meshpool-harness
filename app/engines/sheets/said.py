@@ -226,6 +226,9 @@ class Index:
             vals.append((abs(v), i))
         vals.sort()
         self.things = {w[-1] for f, k in zip(self.figs, self.kind) if k == "num" and f.get("unit") and (w := toks(f["unit"]))}      # what the book counts: "cases"
+        priced = {w[0] for f in self.figs for x in (f["name"], f.get("unit") or "") for a, y, _ in U.per(x) if (w := toks(x[y:])[:1]) and not U.TIME.starts(x[y:])}
+        self.count = [k != "%" and k != "x" and not c and not f.get("each") and not U.AMOUNT.find(f["name"]) and bool(f.get("counted") or k == "num" and f.get("unit") or (w := _core(f)) and {w[0], w[-1]} & (self.things | priced))
+                      for f, k, c in zip(self.figs, self.kind, self.cur)]              # "Total cases": how many, whatever scale stands beside it
         self.vals, self.at = [v for v, _ in vals], [i for _, i in vals]
         self.own = [abs(float(f["value"])) for f in self.figs]
         order = sorted(range(len(self.figs)), key=lambda i: self.own[i])
@@ -257,7 +260,7 @@ class Index:
             if (gap := abs(base(self.figs[i])[1]) - s.value) and abs(gap) > max(tol, min(zeros, .5 * _step(self.figs[i])) + 1e-9 * s.value):
                 continue
             if k == s.kind or s.kind == "bps" and k == "%" or {k, s.kind} == {"%", "x"} and self.own[i] < 1.5 or k == "num" and s.kind != "x" and s.kind != "%" or s.kind == "num" and s.scale == 1:
-                if not s.other_money(self.cur[i]) and not (s.kind == "money" and k == "num" and self.figs[i].get("unit")):      # cases are not pounds
+                if not s.other_money(self.cur[i]) and not (s.kind == "money" and k == "num" and self.figs[i].get("unit")) and not (s.cur and self.count[i]):      # cases are not pounds
                     out.append(i)
         if s.kind in ("num", "money"):                       # the number of the cell itself: a table that gives the unit once, a sheet that gives none
             tol = max(.505 * 10 ** -s.places, .05 * s.n if s.about else 0.0) + 1e-9 * max(1.0, s.n)
@@ -379,6 +382,8 @@ class Place:
     table: object = None
     rc: tuple = ()
     value: float | None = None      # of a chart value
+    key: str = ""                   # an address that outlives a slide put in front, and the name of our bookmark in a paragraph
+    mark: str = ""
 
 
 W = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
@@ -470,6 +475,7 @@ def _word(doc) -> list[Place]:
         if up is not None and up.tag.endswith(_SKIP):
             continue
         pl = Place(f"p{i}", text, f"\u201c{head[:60]}\u201d" if head else f"paragraph {i + 1}", nodes, head=head)
+        pl.mark = next((n for b in p.iter(W + "bookmarkStart") if (n := b.get(W + "name") or "").startswith("_mp")), "")
         if up is not None and up.tag == W + "tc":
             tr = up.getparent()
             tb = tr.getparent()
@@ -516,7 +522,9 @@ def _shapes(tree):
 
 def _deck(prs) -> list[Place]:
     out: list[Place] = []
+    ids = {}
     for n, s in enumerate(prs.slides, 1):
+        ids[f"s{n}"] = f"i{s.slide_id}"
         shapes = list(_shapes(s.shapes))
         boxes = [x for x in shapes if x.has_text_frame and x.text_frame.text.strip()]
         own = s.shapes.title
@@ -545,6 +553,9 @@ def _deck(prs) -> list[Place]:
             for j, p in enumerate(s.notes_slide.notes_text_frame._txBody.iter(A + "p")):
                 nodes = _own(p, A + "p", A + "t")
                 out.append(Place(f"s{n}/n/p{j}", _joined(nodes), f"slide {n}, notes", nodes, head=head))
+    for p in out:
+        slide, _, rest = p.where.partition("/")
+        p.key = f"{ids[slide]}/{rest}"
     return out
 
 
@@ -833,7 +844,7 @@ def _file(path: Path, pls: list[Place], idx: Index, given: Given, labels: Given,
                 if s.counts and not cell or s.kind in ("%", "x") and s.value in (0.0, 1.0) or s.value == 0:
                     continue
                 core = _name_of(s, spots, here, a) if not cell else (names[0][2] if names else None)
-                mine = [j for j in idx.names.get(core, ()) if core and _alike(idx.kind[j], s.kind)] if core else []
+                mine = [j for j in idx.names.get(core, ()) if _alike(idx.kind[j], s.kind) and not (s.cur and idx.count[j])] if core else []
                 fit = idx.fits(s)
                 good = [j for j in mine if j in fit]
                 slip = idx.slip(s, _set(ctx + " " + p.head), _set(p.text + " " + near(p)), periods(ctx), fit) if not good and not given.has(s) and not labels.has(s) else None

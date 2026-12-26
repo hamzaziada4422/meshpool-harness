@@ -1775,7 +1775,7 @@ class ACPAgent:
             return final
         if asked:
             final = "".join(self._text) or final
-        out = OF.closing(final, drafts, self.root, getattr(self, "_turn_t0", 0), getattr(self, "_turn_text", "") or "", note, undone, chat="" if self.plan else str(getattr(self, "id", "") or ""))
+        out = OF.closing(final, drafts, self.root, getattr(self, "_turn_t0", 0), getattr(self, "_turn_text", "") or "", note, undone, chat="" if getattr(self, "plan", False) else str(getattr(self, "id", "") or ""))
         if out != final:
             self._text = self._text or [final]
             self._flush_text()
