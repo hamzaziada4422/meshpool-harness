@@ -191,7 +191,9 @@ def of_files(done: dict, final: str, lang: str, root, extra=()) -> list[str]:
             elif text and n < 20 and _ext(p) in (".docx", ".md", ".txt"):
                 out.append(say("short", lang, f=p.name, n=n))
             continue
-        got = None if was == UNKNOWN else changes(was, now, _ext(p))
+        if was == UNKNOWN:                                  # new or changed: nobody can say, so nothing is said
+            continue
+        got = changes(was, now, _ext(p))
         if got is None:
             out.append(say("changed file", lang, f=p.name))
         elif not got:

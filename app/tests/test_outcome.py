@@ -179,7 +179,7 @@ def test_many_changes_are_counted_and_a_long_line_is_quoted_around_the_change(tm
 
 def test_a_file_that_does_not_open_and_one_with_no_copy(tmp_path):
     assert "a.docx cannot be opened." in OC.of_files({"a.docx": (None, b"nonsense")}, "a.docx is ready", "en", tmp_path)
-    assert OC.of_files({"a.md": (OC.UNKNOWN, b"some text")}, "", "en", tmp_path)[0] == "a.md was changed."
+    assert OC.of_files({"a.md": (OC.UNKNOWN, b"some text")}, "", "en", tmp_path) == []                 # new or changed: not known
 
 
 def test_what_is_on_no_line_of_the_job_sheet_is_named_as_that(tmp_path):

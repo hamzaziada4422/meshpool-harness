@@ -260,8 +260,9 @@ def arguments(raw, schema: dict | None = None, finished: bool = False) -> dict |
 
 
 def _almost(text: str, finished: bool):
+    from .wire import _FENCE
     t = text.strip()
-    m = re.match(r"```[\w-]*\s*\n?(.*?)\n?```\s*\Z", t, re.S)
+    m = _FENCE.match(t)
     t = m.group(1).strip() if m else t
     odd, unsure = slashes(t)
     if t[:1] not in "{[" or unsure:
