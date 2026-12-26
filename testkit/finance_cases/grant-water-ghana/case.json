@@ -1,0 +1,23 @@
+{
+ "id": "grant-water-ghana",
+ "area": "next door: grant application with word counts",
+ "person": "programme officer, small water charity",
+ "messages": [
+  {
+   "text": "can you fill in the halden form? closing is end of january. abenas notes are messy sorry. dont go over the word limits, their system cuts it",
+   "files": [
+    "Halden application form 2027.docx",
+    "Halden guidance for applicants 2027.pdf",
+    "costs six villages.xlsx",
+    "villages.csv",
+    "letter water office.jpg",
+    "notes from the field, Abena.txt"
+   ]
+  },
+  {
+   "text": "whats the word count of each box? and are we ok to ask for the full 150?",
+   "files": []
+  }
+ ],
+ "lang": "en"
+}

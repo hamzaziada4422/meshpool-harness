@@ -509,7 +509,7 @@ class ReviewLoopMixin:
             note = str(getattr(g.get("office_gate"), "note", "") or "")
             if note:
                 from meshpool_harness.office_finish import answer_note
-                note = answer_note(g["office_gate"].report or {}, FR.language(asks), out)
+                note = answer_note(g["office_gate"].report or {}, lang if (lang := g["office_gate"].lang) != "en" else FR.language(asks), out)
                 out = (out.rstrip() + "\n\n" + note).strip() if note else out
             if out == said:
                 return final

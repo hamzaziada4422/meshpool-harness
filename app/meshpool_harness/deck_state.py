@@ -117,5 +117,6 @@ def _hint(asked: str, deck) -> bool:
 
 def says_change(body: str) -> bool:
     """Whether a message as sent to an outside agent is about changing slides: another note names revise_slides, or
-    this one carries the hint. The state alone goes with every message and says nothing about it."""
-    return any(HINT in part or ("revise_slides" in part and HEAD not in part) for part in str(body or "").split(SEP))
+    this one carries the hint. The state alone goes with every message and says nothing about it, nor does the job sheet."""
+    from engines.review.job import HEAD as JOB
+    return any(HINT in part or ("revise_slides" in part and HEAD not in part and JOB not in part) for part in str(body or "").split(SEP))

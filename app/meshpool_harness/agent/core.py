@@ -3058,49 +3058,6 @@ def _rename_generic_outputs(agent, since: float, pre: set) -> str:
     return "\nRenamed because a file name must say what it is: " + "; ".join(notes) + ". Use the new name from now on."
 
 
-_SLIDES = re.compile(r"\b(\d{1,2})\s*(?:to|-|–|or)\s*(\d{1,2})[\s-]+slides?\b|\b(\d{1,2})[\s-]+slides?\b", re.I)
-
-
-def _pptx_slide_count(z) -> int:
-    """The slides a deck shows: the slide list in ppt/presentation.xml (sldId), not the slideN.xml parts in the zip
-    (a removed slide's part is often left behind; a part need not be named slideN.xml)."""
-    try:
-        xml = z.read("ppt/presentation.xml").decode("utf-8", "replace")
-    except KeyError:
-        return sum(1 for x in z.namelist() if re.fullmatch(r"ppt/slides/slide\d+\.xml", x))
-    return len(re.findall(r"<(?:[\w.-]+:)?sldId\b", xml))
-
-
-def _slide_count_miss(asked: str, root, since: float) -> str:
-    """A deck written this turn whose slide count is outside the count the request states ("4 to 6 slides", "a
-    10-slide deck"), as a note for the agent; "" when there is no stated count or it is met. Office-7 on 59e49c8b:
-    pptx_chart built 3 slides for "Make deck.pptx, 4 to 6 slides ..." and answered done."""
-    import zipfile
-    from meshpool_harness.capabilities import SEP as _SEP
-    text = str(asked or "").split(_SEP)[0]
-    m = _SLIDES.search(text)
-    # a deck the request makes ("Make deck.pptx, 4 to 6 slides"), not "the first 3 slides of" or "add 2 slides to"
-    if not m or not re.search(r"\b(?:make|create|build|prepare|produce|generate|draft|put together|turn)\b", text, re.I) \
-            or re.search(r"\b(?:first|last|top|add|insert|remove|delete|drop|of the)\s+\d{1,2}\s+slides?\b", text, re.I):
-        return ""
-    lo, hi = (int(m.group(1)), int(m.group(2))) if m.group(1) else (int(m.group(3)), int(m.group(3)))
-    lo, hi = min(lo, hi), max(lo, hi)
-    out = []
-    try:
-        for f in _recent_office(root, since, ".pptx"):
-            with zipfile.ZipFile(f) as z:
-                n = _pptx_slide_count(z)
-            if not lo <= n <= hi:
-                out.append(f"{f.name} has {n} slides")
-    except (OSError, zipfile.BadZipFile):
-        return ""
-    if not out:
-        return ""
-    want = f"{lo} to {hi}" if lo != hi else str(lo)
-    return (f"The request asks for {want} slides, but " + "; ".join(out) + ". The job is not done: change the deck "
-            "so it has the number of slides asked for, save it and check again.")
-
-
 _TOTAL_ROW = re.compile(r"\b(?:a\s+|the\s+)?totals?\s+row\b|\brow\s+(?:of|for|with)\s+(?:the\s+)?totals?\b", re.I)
 
 
@@ -5038,6 +4995,11 @@ class Agent(GuardsMixin, ReviewLoopMixin):
     def stop(self):
         self._gen = getattr(self, "_gen", 0) + 1         # anything still running from this turn sees it is stale
         self._stop = True
+        try:                                             # the request may still be being read
+            from engines.review import job
+            job.stop(getattr(self, "dir", None))
+        except Exception as _e:  # noqa: BLE001 - Stop never fails
+            swallowed(_e, "agent.core.stop")
         try:                                             # builds of this chat running in the background end too
             fn = getattr(getattr(self, "mcp", None), "stop_chat", None)
             if fn and not getattr(self, "keep_builds", False):     # (not the user's Stop: the chat closes)
@@ -5367,6 +5329,8 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                         "and the rule against creating or changing files no longer apply. Do what they asked.")})
             body = "[Added by the user while you were working] " + text
             TS.add(self, text)
+            self._user_said = (list(getattr(self, "_user_said", None) or []) + [text])[-8:]
+            body += self._job_sheet(during=True)[0]  # the same door as a message that starts a turn
             if images:
                 parts = [{"type": "text", "text": body}] + [_image_part(im) for im in images[:6]]
                 self.messages.append({"role": "user", "content": parts})
@@ -5547,6 +5511,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                 if self.office_revisions:
                     self.office_on = True
         TS.start(self, asked, deck)                          # this message's tools: fixed for the turn, they only grow
+        job_note, job_leads = self._job_sheet()
         if self._office_direct_raw() and os.environ.get("MH_WORK_OFFICE_STYLE", "c171") == "c171":
             want = self.office_c171_for(asked)
             self.office_c171 = want                      # another tool list, the same instructions
@@ -5590,9 +5555,12 @@ class Agent(GuardsMixin, ReviewLoopMixin):
         if getattr(self, "unfinished", False):
             self.unfinished = False
             body += RESUME_NOTE                      # hidden in the chat (after \u200b)
-        if deck:
+        if job_leads:                                # a job of several files: only its sheet says how to begin
+            body = CHAT.beside_job(body, asked)
+        elif deck:
             from meshpool_harness import deck_state as DS
             body += DS.note(deck, self.root, asked)  # the deck as it is now; the model chooses the tool
+        body += job_note                             # what was asked for: files, limits, decisions
         lean = self._lean() or self._bare_codex()
         if self.profile == "code" and not self.plan and not lean and os.environ.get("MH_KEEP_NOTE", "1") != "0" \
                 and _KEEP.search(text):
@@ -5866,6 +5834,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
             for step in (range(cap) if cap else itertools.count()):
                 self._check_stop()                 # the spending limit: usage.reserve raises BudgetExceeded
                 self._take_inbox()
+                self._job_news()
                 goes_on = False                    # this reply is the rest of the one before it (cut at the output limit)
                 if (step and len(self.messages) >= 2 and len(self.messages) - 2 > g["msg0"]
                         and g.get("superseded_at") != len(self.messages)
@@ -6241,8 +6210,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                         ask, t0 = getattr(self, "_asked_text", ""), g.get("t0", 0)
                         done = g.setdefault("office_checks", set())
                         miss = ""
-                        for key, check in (("slides", lambda: _slide_count_miss(ask, self.root, t0)),
-                                           ("total", lambda: _total_row_miss(ask, self.root, t0)),
+                        for key, check in (("total", lambda: _total_row_miss(ask, self.root, t0)),
                                            ("template", lambda: _template_format_miss(ask, self.root, t0)),
                                            ("offslide", lambda: _off_slide_miss(
                                                self.root, t0, str(getattr(getattr(self, "mcp", None), "chat", "")
@@ -7018,10 +6986,35 @@ class Agent(GuardsMixin, ReviewLoopMixin):
         except Exception:  # noqa: BLE001
             return False
 
-    def _said_words(self) -> str:
-        """The person's messages, the latest first, with the lines that name their files."""
-        from engines.forge.units import latest_first
-        return latest_first([str(t).split("\u200b")[0] for t in getattr(self, "_user_said", None) or []])
+    def _job_sheet(self, during: bool = False) -> tuple[str, bool]:
+        """A message goes to the chat's job sheet (engines/review/job.py): what is known at once as its hidden note, and whether that is the only
+        note on how to go about the files. The reader works beside the turn; _job_news has the rest."""
+        if (self.profile != "work" or self.plan or getattr(self, "_is_grader", False) or getattr(self, "_delegate_depth", 0)
+                or getattr(self, "reports_to_agent", False)):
+            return "", False
+        try:
+            from engines.review import job
+            note = job.begin(self.dir, [str(t) for t in self._user_said], self.root, job.model(), during=during)
+            sheet = job.load(self.dir)
+            TS.for_sheet(self, sheet, during)
+            return note, job.leads(sheet)
+        except (Interrupted, KeyboardInterrupt, usage.BudgetExceeded):
+            raise
+        except Exception as e:  # noqa: BLE001 - the work goes on without it
+            swallowed(e, "agent.core._job_sheet")
+            return "", False
+
+    def _job_news(self) -> None:
+        """What the reader found since the last step goes to the model with the results of its tools."""
+        if not self.messages or self.messages[-1].get("role") != "tool":
+            return
+        try:
+            from engines.review import job
+            if note := job.news(getattr(self, "dir", None)):
+                TS.for_sheet(self, job.load(self.dir), True)
+                self.messages.append({"role": "user", "content": note.split("\u200b", 1)[-1]})
+        except Exception as e:  # noqa: BLE001 - the work goes on without it
+            swallowed(e, "agent.core._job_news")
 
     def _office_finish_gate(self, g: dict, final: str, tools_off: bool = False) -> tuple[bool, str]:
         """office_finish: every .pptx/.xlsx/.docx written or changed in this turn checked with meshpool's validators.
@@ -7037,7 +7030,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
             if gate is None:
                 gate = g["office_gate"] = OF.Gate(self.root, g.get("t0", 0), getattr(self, "dir", None),
                                                   request=getattr(self, "_asked_text", "") or "",   # this turn's ask
-                                                  words=self._said_words(),
+                                                  stopped=lambda: bool(getattr(self, "_stop", False)),
                                                   before=getattr(self, "_tidy_before", None),
                                                   scope=str(getattr(getattr(self, "mcp", None), "chat", "") or ""),
                                                   allow=lambda st, lines, by: self._review_allows(g, st, lines, by),
@@ -7047,12 +7040,14 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                                                       m.get("role") == "tool" and OF.TOLD in str(m.get("content"))
                                                       and name in str(m.get("content")).split("\n")[0]
                                                       for m in self.messages[g.get("msg0", -60):]))
-            msg = gate.step()
+            msg = gate.step(final)
             if msg:
                 g.pop("office_done", None)             # a finished file is open again: this asks for its repair
                 self._keep_draft(g, final)
                 self.emit({"type": "review_round", "office_gate": gate.rounds})
                 self.messages.append({"role": "user", "content": msg})
+                from engines.review import job
+                TS.for_sheet(self, job.load(self.dir), True)          # what the message names is there to be called
                 return True, final
         except (Interrupted, KeyboardInterrupt, usage.BudgetExceeded):
             raise
@@ -7418,8 +7413,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
             kind = self._OFFICE_KIND.get(ext)
             if not kind:
                 return ""
-            texts = list(getattr(self, "_user_said", None) or []) or [getattr(self, "_asked_text", "") or ""]
-            exts, names = TD.asked(texts)
+            exts, names = TD.asked(TD._said(self))
             wanted = {self._OFFICE_KIND[e] for e in exts if e in self._OFFICE_KIND}
             if not wanted or kind in wanted or os.path.basename(path).lower() in names:
                 return ""

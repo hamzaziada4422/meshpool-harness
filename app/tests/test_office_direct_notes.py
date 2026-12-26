@@ -118,19 +118,22 @@ def _deck(path, n):
 
 
 def test_slide_count_check(tmp_path):
-    import time as _t
-    from meshpool_harness.agent.core import _slide_count_miss
-    t0 = _t.time() - 1
+    """The count comes from the chat's job sheet, not from a pattern on the message."""
+    from engines.review import job as J
     _deck(tmp_path / "deck.pptx", 3)
-    ask = "Make deck.pptx, 4 to 6 slides presenting quarterly.csv to leadership."
-    miss = _slide_count_miss(ask, tmp_path, t0)
-    assert "4 to 6 slides" in miss and "deck.pptx has 3 slides" in miss
+    from test_job_sheet import says
+    msg = "Make deck.pptx, 4 to 6 slides presenting quarterly.csv to leadership."
+    s = J.read_request(msg, tmp_path, says({"files": [{"kind": "deck", "what": "deck", "quote": "Make deck.pptx", "source": "message", "limits": [
+        {"n": 6, "least": 4, "unit": "slide", "hard": True, "most": False, "quote": "4 to 6 slides", "source": "message"}]}]}))
+    line = s["files"][0]
+    miss = J.missing(s, tmp_path, "Done.")
+    assert "4 to 6" in miss[0]["message"] and "deck.pptx has 3 slides" in miss[0]["message"]
     _deck(tmp_path / "deck.pptx", 5)
-    assert _slide_count_miss(ask, tmp_path, t0) == ""
-    assert _slide_count_miss("Make a 5-slide deck", tmp_path, t0) == ""
-    assert "deck.pptx has 5 slides" in _slide_count_miss("Make a 3-slide deck", tmp_path, t0)
-    assert _slide_count_miss("Make a deck about sales", tmp_path, t0) == ""            # no stated count
-    assert _slide_count_miss(ask, tmp_path, _t.time() + 60) == ""                       # not written this turn
+    assert J.missing(s, tmp_path, "Done.") == []
+    _deck(tmp_path / "deck.pptx", 7)
+    assert "7 slides" in J.missing(s, tmp_path, "Done.")[0]["message"]
+    line.update(limit=None, least=None)                                 # no stated count
+    assert J.missing(s, tmp_path, "Done.") == []
 
 
 def test_total_row_check(tmp_path):
@@ -276,12 +279,9 @@ def test_office_looks_are_capped_per_request(tmp_path):
 def test_review_request_checks_only_fire_on_what_was_asked(tmp_path):
     import time as _t
     import openpyxl
-    from meshpool_harness.agent.core import _slide_count_miss, _total_row_miss, _unchanged_output_miss
+    from meshpool_harness.agent.core import _total_row_miss, _unchanged_output_miss
     from meshpool_harness.office_intent import wants_revisions
     t0 = _t.time() - 1
-    _deck(tmp_path / "deck.pptx", 8)
-    assert _slide_count_miss("Summarise the first 3 slides of deck.pptx", tmp_path, t0) == ""
-    assert _slide_count_miss("Add 2 slides to deck.pptx about pricing", tmp_path, t0) == ""
     wb = openpyxl.Workbook()
     wb.active.append(["a", 1])
     wb.save(tmp_path / "b.xlsx")

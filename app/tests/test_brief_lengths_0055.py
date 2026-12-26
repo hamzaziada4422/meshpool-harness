@@ -11,6 +11,7 @@ APP = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(APP))
 from engines.forge import brief as B  # noqa: E402
 from engines.review import asks as K  # noqa: E402
+from engines.review import job as J  # noqa: E402
 
 CASE = """Case study: Northfield Water
 Instructions: Please complete the following case study. It should include two clear recommendations.
@@ -81,6 +82,11 @@ def write(p, text):
     return p
 
 
+def limit(kind, said, called=""):
+    """What holds by the job sheet, which took over from asks.length (code reads it here: no model in these tests)."""
+    return J.limit(J.read_request(said), kind, called)
+
+
 def words(msg, *files):
     return msg + (f"\n\nAttached files (in meshpool's attachments for this chat): {', '.join(map(str, files))}" if files else "")
 
@@ -88,23 +94,23 @@ def words(msg, *files):
 def test_the_limit_of_the_attached_file_holds(tmp_path):
     f = write(tmp_path / "Case study.docx", CASE)
     said = words("Complete the attached case study", f)
-    a = K.length("deck", said)
+    a = limit("deck", said)
     assert (a.n, a.source) == (2, "Case study.docx")
-    assert K.length("document", said).n == 2
-    assert K.length("model", said) is None
+    assert limit("document", said).n == 2
+    assert limit("model", said) is None
 
 
 def test_the_message_wins_over_the_file_and_the_latest_over_the_earlier(tmp_path):
     f = write(tmp_path / "Case study.docx", CASE)
-    assert K.length("deck", words("Complete the case study, but give me 5 slides", f)).n == 5
+    assert limit("deck", words("Complete the case study, but give me 5 slides", f)).n == 5
     both = "Latest message:\nit says max 2 slides\n\nEarlier messages:\n" + words("Make a 12-slide deck", f)
-    assert K.length("deck", both).n == 2
+    assert limit("deck", both).n == 2
 
 
 @pytest.mark.parametrize("ask", ["Summarise this case study for me", "Translate the attached brief", "Is this case study fair?", "What does the attached case ask for?"])
 def test_a_brief_that_is_only_talked_about_binds_nobody(tmp_path, ask):
     f = write(tmp_path / "Case study.docx", CASE)
-    assert K.length("deck", words(ask, f)) is None and K.note(words(ask, f)) == ""
+    assert limit("deck", words(ask, f)) is None and J.note(J.read_request(words(ask, f))) == ""
 
 
 def test_the_app_does_not_write_its_own_count_over_the_brief(tmp_path):
@@ -122,12 +128,12 @@ def test_word_numbers_and_the_right_file_are_read_as_the_slide_count():
 
 def test_the_agent_gets_what_the_brief_asks_for(tmp_path):
     f = write(tmp_path / "Case study.docx", CASE)
-    n = K.note(words("Complete the attached case study", f))
+    n = J.note(J.read_request(words("Complete the attached case study", f)))
     assert n.startswith("\n\n\u200b")                              # hidden from the chat
-    for x in ("2-page investment memo", "2-page presentation", "Supporting Excel model", "Identify 3 key investment risks", "Case study.docx"):
+    for x in ("investment memo (document), at most 2 pages", "presentation (deck), at most 2 pages", "Supporting Excel model", "Identify 3 key investment risks", "Case study.docx"):
         assert x in n
-    assert "one version of each" in n and "worst case" in n
-    assert K.note(words("Hello")) == "" and K.note("") == ""
+    assert "one version of each" in n and "Decisions to give" not in n      # "with your recommendations" names no choice: code leaves it to the reader
+    assert J.note(J.read_request(words("Hello"))) == "" and J.note(J.read_request("")) == ""
 
 
 def test_the_deck_tool_builds_the_count_of_the_brief(tmp_path, monkeypatch):
@@ -161,29 +167,32 @@ def test_the_last_check_names_a_file_that_is_too_long(tmp_path):
     for _ in range(5):
         prs.slides.add_slide(prs.slide_layouts[5]).shapes.title.text = "Northfield"
     prs.save(tmp_path / "IC presentation.pptx")
-    got = K.too_long(tmp_path / "IC presentation.pptx", words("Complete the attached case study", f))
-    assert got and got["rule"] == "asked:length" and "5 slides" in got["message"] and "2" in got["message"]
-    assert K.too_long(tmp_path / "IC presentation.pptx", words("Make a deck on Northfield")) is None
+    said = words("Complete the attached case study", f)
+    sheet = {**J.read_request(said), "from": "model", "read": True}       # a length only code read is not held against a file
+    assert J.too_long(J.read_request(said), tmp_path / "IC presentation.pptx") == ""
+    got = J.too_long(sheet, tmp_path / "IC presentation.pptx")
+    assert "5 slides" in got and "2 pages" in got and "Case study.docx" in got
+    assert J.too_long(J.read_request("Make a deck on Northfield"), tmp_path / "IC presentation.pptx") == ""
 
 
 def test_the_decisions_the_brief_wants_are_in_the_note_and_page_marks_are_not(tmp_path):
     f = write(tmp_path / "Case.docx", CASE.replace("two clear recommendations.", "two clear recommendations.\n1) Buy / Hold / Pass on the equity") + "[footer] Northfield Capital 1\n")
-    n = K.note(words("Complete the attached case", f))
-    assert "Buy / Hold / Pass on the equity" in n and "[footer]" not in n and "gives no permission" in n
+    n = J.note(J.read_request(words("Complete the attached case", f)))
+    assert "Buy / Hold / Pass on the equity" in n and "[footer]" not in n and "gives no permission" in n and "worst case" in n
 
 
 def test_a_later_message_keeps_the_brief_and_plans_again(tmp_path):
-    from engines.forge.units import latest_first
     f = write(tmp_path / "Case.docx", CASE)
-    n = K.again(latest_first([words("Complete the attached case", f), "it says max 2 slides"]))
-    assert "at most 2 slides" in n and "2 pages (Case.docx)" in n and "plan that file again" in n
-    assert K.again(latest_first(["Make a deck", "it says max 2 slides"])) == ""
+    J.begin(tmp_path / "chat", [words("Complete the attached case", f)], tmp_path)
+    n = J.begin(tmp_path / "chat", [words("Complete the attached case", f), "it says max 2 slides"], tmp_path)
+    assert "at most 2 slides" in n and "2 pages (Case.docx)" in n and "takes the place of any earlier note" in n
+    assert J.begin(tmp_path / "other", ["Make a deck", "thanks"], tmp_path) == ""
 
 
 def test_a_brief_in_word_is_no_wish_for_word_only(tmp_path):
     from meshpool_harness.agent import tidy
     f = write(tmp_path / "Case study.docx", CASE)
-    exts, names = tidy.asked([words("Complete the attached case study", f)])
+    exts, names = tidy.asked([words("Complete the attached case study", f), {**J.read_request(words("Complete the attached case study", f)), "from": "model"}])
     assert {".pptx", ".docx", ".xlsx"} <= exts and not names
 
 
@@ -206,6 +215,7 @@ def test_the_end_of_the_turn_sends_a_long_deck_back(tmp_path, monkeypatch):
     for _ in range(12):
         prs.slides.add_slide(prs.slide_layouts[5]).shapes.title.text = "Northfield"
     prs.save(tmp_path / "IC presentation.pptx")
-    r = OF.review(tmp_path, 0, render=False, request="Complete the attached case", words=words("Complete the attached case", f))
+    r = OF.review(tmp_path, 0, render=False, request="Complete the attached case",
+                  sheet={**J.read_request(words("Complete the attached case", f)), "from": "model", "read": True})
     deck = next(x for x in r["files"] if x["file"] == "IC presentation.pptx")
     assert any(x["rule"] == "asked:length" for x in deck["fails"])

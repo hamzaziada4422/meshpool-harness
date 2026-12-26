@@ -368,9 +368,24 @@ def _rewind(sid: str, message_index: int, files: bool, session, pos=None) -> dic
         new = _fork_state(st, mi, before=True, pos=pos)
         return {"forked": new, "text": text, "undo": undo}
     _cut(st, mi, pos, session)
+    _job_back(st, mi)
     if session is None:
         _api().write_meta(sid, unread=False)
     return {"text": text, "undo": undo}
+
+
+def _job_back(st: _State, before, to: Path | None = None) -> None:
+    """The chat's job sheet as it stood before that message (None: as it is), here or for the chat that begins there."""
+    from meshpool_harness.core.swallowed import swallowed
+    try:
+        from engines.review import job
+        said = [t.removeprefix("[Added by the user while you were working] ") for i, t, _ in st.user_messages() if before is None or i < before]
+        job.back(st.dir, said, to)
+        a = getattr(st.live, "agent", None)
+        if to is None and getattr(a, "_user_said", None):
+            a._user_said = said[-8:]                      # what was cut is no request any more
+    except Exception as e:  # noqa: BLE001 - the words of the chat still say what was asked
+        swallowed(e, "chat_rewind.job")
 
 
 def fork(sid: str, message_index=None, session=None) -> str:
@@ -520,6 +535,7 @@ def _fork_state(st: _State, message_index, before: bool = False, pos=None) -> st
                      "route": a.route.to_dict() if getattr(a, "route", None) is not None else None,
                      "route_text": getattr(a, "_route_text", "")})
     SS.write_snapshot(d, snap)
+    _job_back(st, end_msg, d)
     evs = _shown(st.events if end_msg is None else st.events[:end_pos]) if end_msg is None or end_pos is not None else []
     SS.TranscriptLog(d).rewrite(evs or [{k: v for k, v in e.items() if k != "i"} for e in A.events_from_messages(msgs)], False)
     keep = {k: meta_old[k] for k in _META_KEEP if meta_old.get(k) not in (None, "") and

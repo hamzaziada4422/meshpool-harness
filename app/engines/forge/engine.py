@@ -2210,11 +2210,9 @@ def solve(task: str, *, workdir: str, task_id: str, client=None, files: list[str
     # an open brief (audience, density, length, look) gets the recommended answers (engines/forge/brief.py)
     n = (options or {}).get("slides")                           # an explicit slides field wins over the wording
     if not n and words:                                         # ...and so does a count in the user's latest message
-        n = slide_count(re.sub(r"(?m)^Attached files \(in .+$", " ", _UN.latest_of(words)))   # ("one slide", "3 slides"), over the agent's wording
-        if not n:                                               # ...then the brief they attached: "2-page presentation"
-            from engines.forge.brief import of_brief
-            from engines.review.asks import beside
-            n = getattr(None if beside(task[-400:]) else of_brief(None, words), "n", None)
+        from engines.forge.brief import of_sheet                # ...or in the brief they attached, by the chat's job sheet
+        own = of_sheet(None, words, task[-400:], 15.0)          # ("one slide", "2-page presentation"), over the agent's wording
+        n = own.most_of() if own else None
     task = complete(task, attached, {"slides": n} if n else None)
     from engines.forge import follow as FW
     example = FW.example_in(words or task, attached) if client is not None else None
@@ -2458,9 +2456,7 @@ def solve(task: str, *, workdir: str, task_id: str, client=None, files: list[str
                 _src += _DG.source_texts(json.loads((Path(workdir) / _nm_).read_text()))
             except Exception as _e8:  # noqa: BLE001 - no working file, no source to compare with
                 swallowed(_e8, "forge.engine.gate_sources")
-        _rng = re.search(r"(\d+)\s*(?:-|–|to)\s*(\d+)\s*slides?", str(words or task), re.I)
-        _lf = _DG.run(pptx, template=_tpl if _tpl and Path(str(_tpl)).is_file() else None, facts=_facts or None,
-                      requested=f"{_rng.group(1)}-{_rng.group(2)}" if _rng else None, sources=_src or None)
+        _lf = _DG.run(pptx, template=_tpl if _tpl and Path(str(_tpl)).is_file() else None, facts=_facts or None, sources=_src or None)
         if _lf:
             answer = re.sub(r" (All checks that ran passed\.|All checks passed\.|Checks that did not fully pass: none[^.]*\.)", "", answer)
             answer += " " + _DG.reply_lines(_lf)
@@ -2475,8 +2471,8 @@ def solve(task: str, *, workdir: str, task_id: str, client=None, files: list[str
     answer += panel_sentence(res.get("panel"))
     give_model = False
     if built_model:                                            # the Excel model behind the numbers: delivered only when
-        from meshpool_harness.agent import tidy as _TD         # the request asks for a workbook too (owner, Dec 2026:
-        give_model = ".xlsx" in _TD.asked([words or task])[0]  # "I asked for one PowerPoint and got several files")
+        from engines.review import job as _JOB                 # the request asks for a workbook too (owner, Dec 2026:
+        give_model = ".xlsx" in _JOB.kinds_of(_JOB.load(os.environ.get("MH_CHAT_ID")))  # "I asked for one PowerPoint and got several files")
         answer = (" ".join((built_model.get("notes") or [])[:1]) + " " if built_model.get("notes") else "") + answer
         rest = " ".join((built_model.get("notes") or [])[1:])
         answer += (f" Every number on the deal pages comes from {Path(built_model['path']).name}, which is attached"

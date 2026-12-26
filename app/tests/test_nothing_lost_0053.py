@@ -77,7 +77,7 @@ def test_seventy_scratch_files_are_still_put_away(tmp_path):
     scratch = [f"sweep{i}.py" for i in range(40)] + [f"sheet{i}.csv" for i in range(20)] + ["map.json", "Model copy.xlsx", "check.pdf"]
     for f in ["Ferrari.pptx", *scratch]:
         (tmp_path / f).write_bytes(b"x")
-    ask = ["make a deck about Ferrari"]
+    ask = ["make a deck about Ferrari", {"from": "model", "files": [{"kind": "deck", "state": "asked"}]}]      # the words, and the chat's job sheet
     assert {p.name for p in tidy.strays(tmp_path, before, ask, 0.0, "Ferrari.pptx is ready.")} == set(scratch)
     assert {p.suffix for p in tidy.strays(tmp_path, before, ask, 0.0, "")} == {".py", ".json", ".pdf"}     # stopped: finished kinds stay
 

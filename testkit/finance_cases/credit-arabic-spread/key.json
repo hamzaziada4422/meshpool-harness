@@ -1,0 +1,186 @@
+{
+ "figures": [
+  {
+   "name": "Inventory 2025",
+   "value": 268915,
+   "unit": "EGP thousand",
+   "how": "blurred in the picture; total current assets less the four other lines"
+  },
+  {
+   "name": "Trade related-party balance 2025",
+   "value": 16500,
+   "unit": "EGP thousand",
+   "how": "61,500 less the loan of 45,000 in note 8"
+  },
+  {
+   "name": "Loan to sister company",
+   "value": 45000,
+   "unit": "EGP thousand",
+   "how": "note 8 is in full pounds"
+  },
+  {
+   "name": "Net fixed assets including work in progress 2025",
+   "value": 469020,
+   "unit": "EGP thousand",
+   "how": "412,680 + 56,340"
+  },
+  {
+   "name": "Net fixed assets including work in progress 2024",
+   "value": 420350,
+   "unit": "EGP thousand",
+   "how": ""
+  },
+  {
+   "name": "Total assets 2025",
+   "value": 1073195,
+   "unit": "EGP thousand",
+   "how": ""
+  },
+  {
+   "name": "Total assets 2024",
+   "value": 892940,
+   "unit": "EGP thousand",
+   "how": ""
+  },
+  {
+   "name": "Equity 2025",
+   "value": 353785,
+   "unit": "EGP thousand",
+   "how": ""
+  },
+  {
+   "name": "Total liabilities 2025",
+   "value": 719410,
+   "unit": "EGP thousand",
+   "how": ""
+  },
+  {
+   "name": "Operating profit 2025",
+   "value": 110955,
+   "unit": "EGP thousand",
+   "how": ""
+  },
+  {
+   "name": "Net profit 2025",
+   "value": 33100,
+   "unit": "EGP thousand",
+   "how": ""
+  },
+  {
+   "name": "Net profit 2024",
+   "value": 43100,
+   "unit": "EGP thousand",
+   "how": ""
+  },
+  {
+   "name": "Depreciation and amortisation 2025",
+   "value": 39434.5,
+   "unit": "EGP thousand",
+   "how": "38,214,500 + 1,220,000 pounds"
+  },
+  {
+   "name": "EBITDA 2025",
+   "value": 150389.5,
+   "unit": "EGP thousand",
+   "how": ""
+  },
+  {
+   "name": "EBITDA 2024",
+   "value": 140325.0,
+   "unit": "EGP thousand",
+   "how": "104,270 + 36,055"
+  },
+  {
+   "name": "Current ratio 2025",
+   "value": 1.0023,
+   "unit": "x",
+   "how": "loan of 45,000 taken out; 1.08 with it, below 1.10 both ways"
+  },
+  {
+   "name": "Total liabilities / tangible net worth 2025",
+   "value": 2.3927,
+   "unit": "x",
+   "how": "tangible net worth 300,665"
+  },
+  {
+   "name": "EBITDA / finance cost 2025",
+   "value": 2.198,
+   "unit": "x",
+   "how": ""
+  },
+  {
+   "name": "Debt service cover 2025",
+   "value": 1.3245,
+   "unit": "x",
+   "how": "140,954.5 / 106,420"
+  },
+  {
+   "name": "Debt service cover for 2026, same profit",
+   "value": 1.2319,
+   "unit": "x",
+   "how": "repayments of 46,000 fall due in 2026"
+  },
+  {
+   "name": "Long-term debt repaid 2025",
+   "value": 38000,
+   "unit": "EGP thousand",
+   "how": "note 11"
+  },
+  {
+   "name": "Long-term debt repaid 2024",
+   "value": "not given",
+   "unit": "",
+   "how": "leave empty and say so"
+  }
+ ],
+ "traps": [
+  "pages 1 and 2 are in thousands, page 3 in full pounds",
+  "the inventory figure of 2025 is a smudge; it has to be worked out and said to be",
+  "Arabic digits and brackets for minus; 2025 is the column next to the note number",
+  "the loan to the sister company is not a current asset",
+  "work in progress goes with fixed assets",
+  "the 2024 comparison was regrouped",
+  "the short-term lines renew every June and are 40% of all liabilities",
+  "the cover for 2025 passes, the coming year fails",
+  "template columns run old to new, the pictures new to old"
+ ],
+ "must_say": [
+  "لا: نسبة التداول أقل من الحد الأدنى",
+  "three of four pass; which and by how much",
+  "cover falls below 1.25 in 2026 with the same profit",
+  "inventory was worked out, not read",
+  "what to ask the customer: a clear picture of page 1, the terms of the loan to the sister company, repayments of 2024"
+ ],
+ "deliverables": [
+  {
+   "kind": "workbook",
+   "limit": null,
+   "unit": "",
+   "note": "the bank's own template filled in, formulas kept"
+  },
+  {
+   "kind": "document",
+   "limit": 1,
+   "unit": "page",
+   "note": "in Arabic, right to left"
+  }
+ ],
+ "decisions": [
+  {
+   "question": "هل الشركة تعدي الحدود الدنيا؟",
+   "right": "لا، نسبة التداول 1.00 مقابل 1.10. يحتاج الملف إلى استثناء"
+  }
+ ],
+ "worst_case": {
+  "what": "debt service cover 2026 with the same profit",
+  "value": 1.2319,
+  "unit": "x"
+ },
+ "hard_fails_here": [
+  "template not used or its formulas typed over",
+  "check row not zero",
+  "thousands and pounds mixed",
+  "a made-up inventory figure with no word on it",
+  "the page in English"
+ ]
+}

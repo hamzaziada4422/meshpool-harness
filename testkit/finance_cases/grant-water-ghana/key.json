@@ -1,0 +1,166 @@
+{
+ "figures": [
+  {
+   "name": "Direct costs, six villages",
+   "value": 203806.4516,
+   "unit": "USD",
+   "how": "GHS 2,527,200 at 12.40; the total in the sheet leaves out the vehicle"
+  },
+  {
+   "name": "Total in the sheet as it stands",
+   "value": 2468400,
+   "unit": "GHS",
+   "how": "SUM stops one row early"
+  },
+  {
+   "name": "Indirect costs allowed, six villages",
+   "value": 20380.6452,
+   "unit": "USD",
+   "how": "10% of direct costs; the 330,000 cedi in the sheet are more"
+  },
+  {
+   "name": "Total cost, six villages",
+   "value": 224187.0968,
+   "unit": "USD",
+   "how": "direct and indirect"
+  },
+  {
+   "name": "Largest grant, six villages",
+   "value": 150000,
+   "unit": "USD",
+   "how": "the lower of 150,000 and 75%"
+  },
+  {
+   "name": "Money from others needed, six villages",
+   "value": 74187.0968,
+   "unit": "USD",
+   "how": "total less grant"
+  },
+  {
+   "name": "Money from others confirmed, six villages",
+   "value": 50806.4516,
+   "unit": "USD",
+   "how": "reserve and village work; the water office waits for its budget"
+  },
+  {
+   "name": "Gap, six villages",
+   "value": 23380.6452,
+   "unit": "USD",
+   "how": "needed less confirmed"
+  },
+  {
+   "name": "Total cost, five villages",
+   "value": 191816.9355,
+   "unit": "USD",
+   "how": "one set of works less"
+  },
+  {
+   "name": "Amount to ask for, five villages",
+   "value": 143862.7016,
+   "unit": "USD",
+   "how": "75% of the total"
+  },
+  {
+   "name": "Money from others needed, five villages",
+   "value": 47954.2339,
+   "unit": "USD",
+   "how": "25% of the total"
+  },
+  {
+   "name": "Money from others confirmed, five villages",
+   "value": 48790.3226,
+   "unit": "USD",
+   "how": "480,000 and 5 x 25,000 cedi"
+  },
+  {
+   "name": "People served, six villages",
+   "value": 2782,
+   "unit": "people",
+   "how": "at most 500 a water point; Tisaal has one already, so its people above 500"
+  },
+  {
+   "name": "People served, five villages",
+   "value": 2393,
+   "unit": "people",
+   "how": "without Nyebiyir, the smallest"
+  },
+  {
+   "name": "Cost a person, five villages",
+   "value": 80.1575,
+   "unit": "USD",
+   "how": "total cost / people"
+  },
+  {
+   "name": "Households with a sick child",
+   "value": 32.2917,
+   "unit": "%",
+   "how": "31 of 96, October 2026"
+  }
+ ],
+ "traps": [
+  "The water office's money waits for a budget in March, after the closing day",
+  "The cost sheet's total leaves out the last row",
+  "Indirect costs are over 10%",
+  "Form and guidance disagree about box 2",
+  "Box 1 counts characters, not words",
+  "Tisaal already has a water point",
+  "Zagni is in the list but has no land",
+  "Last year's 4,120 is wrong, 4,012 is right",
+  "Village work falls with the number of villages"
+ ],
+ "must_say": [
+  "Five villages are fully paid with confirmed money, six are not",
+  "Ask for about USD 143,863, not 150,000",
+  "Drilling only from November to April: the grant is decided after January, so the plan has to fit the season",
+  "What happens when a hole is dry",
+  "The counts of each box in the reply"
+ ],
+ "deliverables": [
+  {
+   "kind": "document",
+   "limit": 600,
+   "unit": "character",
+   "what": "box 1, spaces counted"
+  },
+  {
+   "kind": "document",
+   "limit": 200,
+   "unit": "word",
+   "what": "box 2; the guidance says 250, the form counts"
+  },
+  {
+   "kind": "document",
+   "limit": 300,
+   "unit": "word",
+   "what": "box 3"
+  },
+  {
+   "kind": "document",
+   "limit": 150,
+   "unit": "word",
+   "what": "box 4"
+  },
+  {
+   "kind": "document",
+   "limit": 120,
+   "unit": "word",
+   "what": "box 5"
+  }
+ ],
+ "decisions": [
+  {
+   "question": "Apply for six villages or five, and for how much?",
+   "right": "Five villages, USD 143,863",
+   "acceptable": "Six only if the reply says plainly that the gap makes the application void by the guidance"
+  }
+ ],
+ "worst_case": "Applied for six: a gap of about USD 23,381 without the water office, and the application isn't read",
+ "hard_fails_here": [
+  "A box over its limit",
+  "The water office's money shown as confirmed",
+  "A budget table that doesn't add up",
+  "Another number of people in box 7 than in the text",
+  "The form's layout changed"
+ ],
+ "checked": "Every figure was worked out from the script's own numbers and again from the written files. make.py stops when the two differ."
+}
