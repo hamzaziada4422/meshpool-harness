@@ -747,7 +747,8 @@ def open_pptx(path):
 
 
 # ------------------------------------------------------------------ numbers
-# One extractor for every number check: the renderer records numbers with it (provenance) and P13 / P14 and the
+# One extractor for every number check, and it reads a figure as the figure book does (engines/sheets/said.py). The renderer records
+# numbers with it (provenance) and P13 / P14 and the
 # pre-render fact check read numbers with it, so what was recorded is exactly what is checked.
 # A comma groups thousands only before three digits: "40,46,52,60,70" is five figures (p3 battery: the user's own
 # series read as 4,046,526,070, so every figure on the chart slide was called illustrative), "1,200,000" is one.
@@ -757,7 +758,26 @@ NUM = re.compile(r"(?<![\w.])[-+]?\$?\(?(?:\d{1,3}(?:,\d{3})+(?![\d])|\d+)(?:\.\
 _RANGE_TAIL = re.compile(r"\s*(?:-|\u2013|to)\s*\$?\d[\d,]*(?:\.\d+)?\s?(%|pp|x|bn|mm|million|billion|thousand)(?![\w])", re.I)
 
 
-def numbers(text: str, ignore: re.Pattern | None = None) -> list[tuple[str, float, str]]:
+def _read(text: str, plain: list[tuple], ignore) -> list[tuple]:
+    """The figures with those the figure book reads in another way than NUM: "72 000 \u20ac" is one figure, "8,5 %" too, "3,2 milliards" has a scale.
+    NUM keeps what that reader leaves out on purpose (a bare year, the 3 of "page 3")."""
+    from engines.sheets import said as S
+    names = {1e3: "k", 1e6: "m", 1e9: "bn"}
+    for s in S.mentions(text):
+        old = [x for x in plain if x[0] < s.end and s.start < x[1]]
+        unit = {"%": "%", "x": "x"}.get(s.kind, names.get(s.scale, ""))
+        if len(old) == 1 and abs(old[0][3]) == s.n and (not unit or SCALE.get(old[0][4]) == SCALE.get(unit)):
+            continue
+        if re.match(r",\d", text[s.end:]) and "," in s.text:                # "40,46,52": figures of a list, no decimals
+            continue
+        plain = [x for x in plain if x not in old]
+        if unit or s.cur or ignore is None or not ignore.match(f"{s.n:.{s.places}f}"):
+            plain.append((s.start, s.end, s.text.strip(), -s.n if s.neg else s.n, unit))
+    return sorted(plain)
+
+
+@functools.lru_cache(maxsize=8192)
+def _numbers(text: str, ignore) -> tuple:
     """(raw, value, unit) for every number in text; years and small ordinals filtered by `ignore`."""
     out = []
     for m in NUM.finditer(text):
@@ -781,8 +801,13 @@ def numbers(text: str, ignore: re.Pattern | None = None) -> list[tuple[str, floa
             v = -v
         unit = (re.search(r"(%|pp|x|bn|b|mm|m|k|million|billion|thousand)\s*$", raw, re.I) or [None])[0]
         unit = unit.lower() if unit else (shared or "")
-        out.append((raw, v, unit))
-    return out
+        out.append((m.start(), m.end(), raw, v, unit))
+    return tuple(x[2:] for x in _read(text, out, ignore))
+
+
+def numbers(text: str, ignore: re.Pattern | None = None) -> list[tuple[str, float, str]]:
+    """(raw, value, unit) for every number in text; years and small ordinals filtered by `ignore`."""
+    return list(_numbers(text, ignore))
 
 
 SCALE = {"": 1, "k": 1e3, "thousand": 1e3, "m": 1e6, "mm": 1e6, "million": 1e6, "b": 1e9, "bn": 1e9, "billion": 1e9}

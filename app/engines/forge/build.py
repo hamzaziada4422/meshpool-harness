@@ -1170,8 +1170,8 @@ def _same_number(raw: str, v: float, u: str, fv: float, fu: str) -> bool:
     """Is the quoted number (raw, v, unit u) the fact's value (fv, fu)? Within 0.6% or the rounding of the decimals
     shown ($7m matches $7.2m, never $45m), and only through same-unit scalings ($7.2m = 7,200,000; never $7.2bn)."""
     v = abs(v)
-    m = re.search(r"\.(\d+)", raw)
-    half = 0.5 * 10 ** -(len(m.group(1)) if m else 0) + 1e-9   # a figure shown with d decimals is rounded to d
+    m = re.search(r"\.(\d+)|,(\d{1,2})(?!\d)", raw)
+    half = 0.5 * 10 ** -(len(m.group(1) or m.group(2)) if m else 0) + 1e-9   # a figure shown with d decimals is rounded to d
     # (the epsilon: 3.6 - 3.55 is 0.0500000000000003 in floating point, and 3.6x was refused for 7.1 / 2)
     pct = ("%", "pp")
     if (u in pct) != (fu in pct):

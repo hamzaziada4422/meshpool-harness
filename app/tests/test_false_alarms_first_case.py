@@ -129,6 +129,74 @@ def test_when_it_cannot_be_told_which_word_is_the_good_one_nothing_is_said_to_pa
     assert not any("FALSE" in f["message"] for f in got) and SAID not in recorder.summary("r")["line"]
 
 
+def _kiln_checks(path, rows, master, at="C2:C4"):
+    """The kiln book with three rows (room -100 or +50, parts add up 0, cost 350) and a master of its own."""
+    from openpyxl import load_workbook
+    _kiln_book(path, limit=250)
+    wb = load_workbook(path)
+    ws = wb["Checks"]
+    ws["A4"], ws["B4"], ws["C4"], ws["A9"], ws["C9"] = "Cost is there", "=Plan!B2", None, "All", master
+    for i, f in enumerate(rows, 2):
+        ws[f"C{i}"] = f
+    wb.defined_names["MasterCheck"].attr_text = "Checks!$C$9"
+    wb.save(path)
+    return str(path)
+
+
+def _three(good, bad, holds, first="good"):
+    """Room is short by 100: the first row holds or not, by the way its question is put. first="bad": the fault is tested first."""
+    tests = [("B2<0" if holds else "B2>=0", "B2>=0" if holds else "B2<0"), ("ABS(B3)<=Inputs!B5", "ABS(B3)>Inputs!B5"), ("B4>0", "B4<=0")]
+    return [f"=IF({t},{good},{bad})" if first == "good" else f"=IF({t2},{bad},{good})" for t, t2 in tests]
+
+
+@pytest.mark.parametrize("rows,master", [
+    (_three('"fine"', '"look again"', True, "bad"), '=IF(COUNTIF(C2:C4,"look again")=0,"fine","look again")'),
+    (_three('"سليم"', '"راجع"', True, "bad"), '=IF(COUNTIF(C2:C4,"راجع")=0,"جاهز","راجع")'),
+    (_three('"level"', '"out by "&B2', True), '=IF(COUNTIF(C2:C4,"level")=3,"ready","not ready")'),
+    (_three("1", "0", True), "=MIN(C2:C4)"), (_three("0", "1", True), "=SUM(C2:C4)"), (_three("0", "1", True), "=MAX(C2:C4)=0"),
+    (_three("FALSE", "TRUE", True), "=NOT(OR(C2:C4))")])
+def test_a_checks_sheet_that_holds_is_told_nothing_whatever_way_it_answers(tmp_path, recorder, rows, master):
+    from engines.forge.validate_xlsx import validate
+    got = validate(_kiln_checks(tmp_path / "Kiln.xlsx", rows, master))
+    assert [f["message"] for f in got["failures"] if f["rule"] == "X12"] == [] and SAID not in recorder.summary("r")["line"]
+
+
+@pytest.mark.parametrize("rows,master", [
+    (_three('"fine"', '"look again"', False, "bad"), '=IF(COUNTIF(C2:C4,"look again")=0,"fine","look again")'),
+    (_three('"level"', '"out by "&B2', False), '=IF(COUNTIF(C2:C4,"level")=3,"ready","not ready")'),
+    (_three("1", "0", False), "=MIN(C2:C4)"), (_three("0", "1", False), "=SUM(C2:C4)"),
+    # the master reads one row too few
+    (_three("TRUE", "FALSE", False), "=AND(C3:C4)"), (_three('"OK"', '"ERROR"', False), '=IF(COUNTIF(C3:C4,"ERROR")=0,"OK","ERROR")'),
+    (_three('"OK"', '"BREACH"', False), '=IF(COUNTIF(C3:C4,"BREACH")=0,"OK","BREACH")'), (_three("1", "0", False), "=MIN(C3:C4)"),
+    (_three('"level"', '"out by "&B2', False), '=IF(COUNTIF(C3:C4,"level")=2,"ready","not ready")')])
+def test_a_row_that_fails_is_told_to_the_person_whatever_the_master_says_of_it(tmp_path, recorder, rows, master):
+    from engines.forge.validate_xlsx import validate
+    got = validate(_kiln_checks(tmp_path / "Kiln.xlsx", rows, master))
+    assert ["Checks!C2" in f["message"] for f in got["failures"] if f["rule"] == "X12"] == [True], got["failures"]
+    assert SAID in recorder.summary("r")["line"]
+
+
+def test_a_second_total_beside_the_rows_is_no_row_the_master_leaves_out(tmp_path, recorder):
+    from openpyxl import load_workbook
+
+    from engines.forge.validate_xlsx import validate
+    p = _kiln_checks(tmp_path / "Kiln.xlsx", _three('"fine"', '"look again"', True), '=IF(COUNTIF(C2:C4,"fine")=3,"go","stop")')
+    wb = load_workbook(p)
+    wb["Checks"]["C5"] = '=IF(COUNTIF(C2:C4,"look again")=3,"fine","look again")'                # reads the rows itself
+    wb.save(p)
+    assert [f["message"] for f in validate(p)["failures"] if f["rule"] == "X12"] == [] and SAID not in recorder.summary("r")["line"]
+
+
+def test_a_count_of_the_true_answers_is_worked_out_as_excel_does():
+    from openpyxl import Workbook
+
+    from meshpool_harness.xl_eval import Calc
+    ws = (wb := Workbook()).active
+    ws["A1"], ws["A2"], ws["A3"], ws["A4"] = True, True, False, 1
+    calc = Calc(wb, wb)
+    assert [calc.run(f, ws.title) for f in ("COUNTIF(A1:A4,TRUE)", "COUNTIF(A1:A4,FALSE)")] == [2, 1]        # it gave 0 and 0
+
+
 def test_a_missing_check_row_is_not_told_as_a_failing_check(tmp_path, recorder):
     from openpyxl import load_workbook
 
@@ -404,6 +472,32 @@ def _title(title, unit, values, text="", **kw):
     ("The gain is £412 million", "£ thousand", ""), ("Headroom is £65 million", "£ million", "Loan to value may not pass 65%.")])
 def test_a_titles_amount_is_not_shown_by_a_number_of_something_else(title, unit, text):
     assert _title(title, unit, [412, 161, 87, 34], text)
+
+
+def test_the_checks_of_a_deck_read_a_figure_as_the_figure_book_does():
+    from engines.forge.common import numbers
+    got = lambda t: [(v, u) for _, v, u in numbers(t)]  # noqa: E731
+    assert got("72 000 \u20ac") == [(72000, "")] and got("8,5 %") == [(8.5, "%")] and got("1 250,5 \u20ac") == [(1250.5, "")]
+    assert got("3,2 milliards d'euros") == [(3.2, "bn")] and got("\u0665\u0668 \u0645\u0644\u064a\u0648\u0646 \u0631\u064a\u0627\u0644") == [(58, "m")]
+    assert got("$412.6m and 40,46,52 in 2027, (7.1%) of 1,200") == [(412.6, "m"), (40, ""), (46, ""), (52, ""), (2027, ""), (7.1, "%"), (1200, "")]
+    assert got("81-83% for 3 plants") == [(81, "%"), (83, "%"), (3, "")]
+
+
+@pytest.mark.parametrize("title,unit,cats,vals,text,shown", [
+    ("Chaque atelier co\u00fbte 64 000 \u20ac", "k\u20ac", ["A", "B", "C"], [71, 52, 38], "Le groupe compte 64 ateliers.", False),
+    ("Chaque atelier co\u00fbte 71 000 \u20ac", "k\u20ac", ["A", "B", "C"], [71, 52, 38], "Le groupe compte 64 ateliers.", True),
+    ("The three yards bring in $161 million", "$ million", ["A", "B", "C"], [71, 52, 38], "", True),
+    ("The first yard brings in 44% of the money", "$ million", ["A", "B", "C"], [71, 52, 38], "", True),
+    ("The two largest yards bring in 76%", "$ million", ["A", "B", "C"], [71, 52, 38], "", True),
+    ("Yard income grows 12% a year", "$ million", ["2024", "2025", "2026", "2027"], [50, 57, 62, 70], "", True),
+    ("Yard income grows 19% a year", "$ million", ["2024", "2025", "2026", "2027"], [50, 57, 62, 70], "", False),
+    ("The first yard brings in 61% of the money", "$ million", ["A", "B", "C"], [71, 52, 38], "", False),
+    ("The three yards bring in $171 million", "$ million", ["A", "B", "C"], [71, 52, 38], "", False)])
+def test_a_title_may_say_what_the_bars_add_up_to(title, unit, cats, vals, text, shown):
+    from engines.forge import build as B
+    s = {"archetype": "exhibit_argument", "title": title, "exhibit": {"title": "x", "unit": unit}, "blocks": [{"label": "y", "text": text}],
+         "chart": {"kind": "bar", "categories": cats, "series": [{"name": "z", "values": vals}]}}
+    assert ([m for m in B.fill_checks([s], "read", None, more=False).get(1, []) if "title states" in m] == []) is shown
 
 
 @pytest.mark.parametrize("title,unit", [("Buying wins by £412,000", "£ thousand"), ("Fewer orders cost us £251,000", "£ thousand"), ("Le gain est de 412,000 €", "k€"),

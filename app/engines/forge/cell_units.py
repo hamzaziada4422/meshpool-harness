@@ -74,21 +74,30 @@ def _fig(v: float, unit: str, points: bool = True) -> dict:
 
 
 def _bars(chart: dict, unit: str) -> list[dict]:
-    """The bars, and what they show between them: the change, the multiple, the gap ("grew 20%" over two bars is shown)."""
+    """The bars, and what they show between them: the change, the multiple, the gap ("grew 20%" over two bars is shown), the total and what a
+    bar or the largest few are of it. Over time a change runs forward only, and may be told for one period ("12% a year")."""
     out = []
     names = [str(c) for c in chart.get("categories") or []]
+    over_time = len(names) > 1 and all(map(U.period, names))
     unit = U.parse_unit(chart.get("unit") or "", loose=True) or unit
     for s in chart.get("series") or []:
         if not isinstance(s, dict):
             continue
         own = U.label_unit(s.get("name") or "")[1] or unit
-        vals = [(float(v), U.label_unit(names[i])[1] if i < len(names) else "") for i, v in enumerate(s.get("values") or [])
+        vals = [(i, float(v), U.label_unit(names[i])[1] if i < len(names) else "") for i, v in enumerate(s.get("values") or [])
                 if isinstance(v, (int, float)) and not isinstance(v, bool) and v]
-        out += [_fig(v, u or own) for v, u in vals]
-        for a, x in vals:
-            for b, y in vals:
-                if a != b and x == y:
+        out += [_fig(v, u or own) for _, v, u in vals]
+        for i, a, x in vals:
+            for j, b, y in vals:
+                if a != b and x == y and (i < j or not over_time):
                     out += [_fig(b - a, x or own), _fig(b / a - 1, "%", points=False), _fig(b / a, "x")]
+                    if over_time and j > i + 1 and b / a > 0:
+                        out.append(_fig((b / a) ** (1 / (j - i)) - 1, "%", points=False))
+        if len(vals) > 1 and len({u for *_, u in vals}) == 1 and all(v > 0 for _, v, _ in vals) and (vals[0][2] or own) not in ("%", "x", "bps"):
+            whole, first = sum(v for _, v, _ in vals), sorted((v for _, v, _ in vals), reverse=True)
+            tops = [sum(first[:k]) for k in range(2, len(first))]
+            out += [_fig(whole, vals[0][2] or own)] + [_fig(x, vals[0][2] or own) for x in tops if not over_time]
+            out += [_fig(x / whole, "%", points=False) for x in (first + tops if not over_time else [])]
     return out
 
 
