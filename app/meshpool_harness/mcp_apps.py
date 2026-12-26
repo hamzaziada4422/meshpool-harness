@@ -172,19 +172,19 @@ CATALOG = [
        "Finance and data"),
     _c("square", "Square", "https://mcp.squareup.com/sse", "Payments, orders, customers and catalog in Square.",
        "Finance and data", type="sse"),
-    _c("crunchbase", "Crunchbase", "https://mcp.crunchbase.com/mcp", "Companies, funding rounds and investors from "
-       "Crunchbase.", "Finance and data", needs_client=True, client_key="crunchbase"),
-    _c("morningstar", "Morningstar", "https://mcp.morningstar.com/mcp", "Fund, stock and market data from "
-       "Morningstar.", "Finance and data"),
-    _c("sp-global", "S&P Capital IQ", "https://kfinance.kensho.com/integrations/mcp", "Capital IQ financials, estimates, "
-       "prices and company data from S&P Global (Kensho kFinance). Sign in with your S&P Global login.",
+    _c("crunchbase", "Crunchbase", "https://mcp.crunchbase.com/mcp", "Companies, funding rounds and investors. "
+       "Needs a Crunchbase account with API access.", "Finance and data", needs_client=True, client_key="crunchbase"),
+    _c("morningstar", "Morningstar", "https://mcp.morningstar.com/mcp", "Fund, stock and market data. Needs a "
+       "Morningstar licence.", "Finance and data"),
+    _c("sp-global", "S&P Capital IQ", "https://kfinance.kensho.com/integrations/mcp", "Company financials, estimates and "
+       "prices. Needs an S&P Capital IQ licence.",
        "Finance and data"),
-    _c("factset", "FactSet", "https://mcp.factset.com/content/v1", "FactSet fundamentals, estimates and market data. "
-       "Sign in with your FactSet login.", "Finance and data"),
-    _c("daloopa", "Daloopa", "https://mcp.daloopa.com/server/mcp", "Audited-to-the-source company financials and "
-       "KPIs from Daloopa. Sign in with your Daloopa login.", "Finance and data"),
-    _c("pitchbook", "PitchBook", "https://premium.mcp.pitchbook.com/mcp", "Deals, companies, investors and "
-       "comparables from PitchBook Premium. Sign in with your PitchBook login.", "Finance and data",
+    _c("factset", "FactSet", "https://mcp.factset.com/content/v1", "Fundamentals, estimates, prices and ownership. "
+       "Needs a FactSet licence.", "Finance and data"),
+    _c("daloopa", "Daloopa", "https://mcp.daloopa.com/server/mcp", "Company financials and KPIs. Needs a Daloopa "
+       "account.", "Finance and data"),
+    _c("pitchbook", "PitchBook", "https://premium.mcp.pitchbook.com/mcp", "Private-market deals, companies "
+       "and investors. Needs a PitchBook licence.", "Finance and data",
        needs_client=True, client_key="pitchbook"),     # its sign-in service takes only apps PitchBook approved
     # Its sign-in service answers, but refuses to register an app by itself (checked 2026-12-27)
     _c("lseg", "LSEG", "https://api.analytics.lseg.com/lfa/mcp", "Fundamentals, estimates, macro and bond data, and "
@@ -198,12 +198,26 @@ CATALOG = [
     _c("firecrawl", "Firecrawl", "https://mcp.firecrawl.dev/mcp", "Scrape and search the web into clean text. No "
        "sign-in.", "Finance and data", auth="none"),
 ]
-# How people look for an app: by what they want done. Each connector gets one group (the order below is the order in
-# the app) and the words people search with, so "email" finds Gmail and Microsoft 365 and "crm" finds HubSpot.
-CATEGORIES = ["Email and calendar", "Files and documents", "Projects and tasks", "Chat and meetings", "CRM and sales",
-              "Marketing and web", "Design and content", "Finance and payments", "Market data and research",
+# How people look for an app: by what they want done. Each connector gets one group (the order of both tables below is
+# the order in the app, market data first: finance work starts from it) and the words people search with, so "email" finds Gmail and Microsoft 365 and "crm" finds HubSpot.
+CATEGORIES = ["Market data and research", "Email and calendar", "Files and documents", "Projects and tasks",
+              "Chat and meetings", "CRM and sales", "Marketing and web", "Design and content", "Finance and payments",
               "Automation", "Developer tools", "Cloud and databases"]
 _GROUPS = {
+    "sp-global": ("Market data and research", "capital iq capiq s&p spglobal kensho kfinance financials estimates "
+                                              "comps market data licensed"),
+    "factset": ("Market data and research", "factset financials estimates comps market data licensed"),
+    "bloomberg": ("Market data and research", "bloomberg terminal blpapi bbg market data prices estimates licensed"),
+    "lseg": ("Market data and research", "lseg refinitiv eikon workspace reuters news datastream financials estimates "
+                                         "macro bonds market data licensed"),
+    "pitchbook": ("Market data and research", "pitchbook deals private markets comps venture licensed"),
+    "morningstar": ("Market data and research", "funds stocks equities market data"),
+    "daloopa": ("Market data and research", "daloopa financials kpis models market data licensed"),
+    "aiera": ("Market data and research", "aiera earnings calls transcripts events filings licensed"),
+    "chronograph": ("Market data and research", "chronograph private equity credit portfolio funds monitoring licensed"),
+    "crunchbase": ("Market data and research", "companies funding investors private markets"),
+    "exa": ("Market data and research", "web search research"),
+    "firecrawl": ("Market data and research", "web scrape crawl research"),
     "google-gmail": ("Email and calendar", "email mail inbox google gmail"),
     "google-calendar": ("Email and calendar", "calendar meetings schedule events google"),
     "microsoft-365": ("Email and calendar", "outlook email mail inbox calendar onedrive excel word powerpoint office "
@@ -246,20 +260,6 @@ _GROUPS = {
     "stripe": ("Finance and payments", "payments billing subscriptions invoices"),
     "paypal": ("Finance and payments", "payments invoices"),
     "square": ("Finance and payments", "payments pos orders"),
-    "crunchbase": ("Market data and research", "companies funding investors private markets"),
-    "morningstar": ("Market data and research", "funds stocks equities market data"),
-    "sp-global": ("Market data and research", "capital iq capiq s&p spglobal kensho kfinance financials estimates "
-                                              "comps market data licensed"),
-    "factset": ("Market data and research", "factset financials estimates comps market data licensed"),
-    "daloopa": ("Market data and research", "daloopa financials kpis models market data licensed"),
-    "pitchbook": ("Market data and research", "pitchbook deals private markets comps venture licensed"),
-    "bloomberg": ("Market data and research", "bloomberg terminal blpapi bbg market data prices estimates licensed"),
-    "lseg": ("Market data and research", "lseg refinitiv eikon workspace reuters news datastream financials estimates "
-                                         "macro bonds market data licensed"),
-    "aiera": ("Market data and research", "aiera earnings calls transcripts events filings licensed"),
-    "chronograph": ("Market data and research", "chronograph private equity credit portfolio funds monitoring licensed"),
-    "exa": ("Market data and research", "web search research"),
-    "firecrawl": ("Market data and research", "web scrape crawl research"),
     "zapier": ("Automation", "workflows integrations"),
     "make": ("Automation", "workflows scenarios integrations"),
     "pipedream": ("Automation", "workflows integrations"),
@@ -294,8 +294,8 @@ LOCAL = [
     _c("microsoft-365", "Microsoft 365", "", "Outlook mail and calendar, OneDrive files, contacts, To Do and OneNote. "
        "Sign in with a short code; nothing to set up.", "Work and documents", auth="device"),
 ]
-LOCAL.append(_c("bloomberg", "Bloomberg Terminal", "", "Prices, fundamentals, consensus estimates and peers from the "
-                "Bloomberg Terminal on this computer. The Terminal must be open and logged in.", "Finance and data",
+LOCAL.append(_c("bloomberg", "Bloomberg Terminal", "", "Prices, fundamentals, estimates and peers. Needs a "
+                "Terminal logged in on this computer.", "Finance and data",
                 auth="terminal"))
 LOCAL += [
     _c("odoo", "Odoo", "", "Customers, sales orders, invoices, stock and any other record in your company's Odoo.",
@@ -1027,7 +1027,8 @@ def listing() -> list[dict]:
                      "enabled": connected and st.get(c["id"], True),
                      "read_only": bool(_read(_state_file()).get("read_only", {}).get(c["id"])),
                      "expired": bool((store.get(c["id"]) or {}).get("expired"))})
-    return rows
+    order = {cid: i for i, cid in enumerate(_GROUPS)}
+    return sorted(rows, key=lambda r: order.get(r["id"], len(order)))      # the user's own come last
 
 
 def set_enabled(cid: str, on: bool):

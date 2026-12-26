@@ -1336,6 +1336,7 @@ pre.live{max-height:180px;overflow:auto;opacity:.85}
   justify-content: center; margin-right: 12px; overflow: hidden;   /* the edge is an outline: it lies over a full-tile mark */
   outline: 1px solid color-mix(in srgb, var(--ink) 14%, transparent); outline-offset: -1px; }
 .clogo img { display: block; object-fit: contain; }
+.clogo svg { overflow: visible; }
 .clogo.mono { background: var(--fill); color: var(--ink); font: 600 11px/1 var(--body);   /* a mark, not text */
   letter-spacing: .02em; }
 
