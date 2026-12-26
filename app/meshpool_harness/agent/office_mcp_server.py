@@ -3113,7 +3113,10 @@ def _edit_office_file(path: str, operations: list, output: str | None, in_place:
                                           "its basis is given (set_cell again with source= a dated source or the research "
                                           "finding it rests on), and the reply must state the change and its basis")
                     else:
-                        done.append(f"{ws.title}!{o['cell']} set{where}")
+                        # what stood there in words is told: a bank's own heading was written over and nobody saw it
+                        gone = (f" (it said \"{old.strip()[:60]}\" before)" if isinstance(old, str) and re.search(r"[^\W\d_]{3}", old)
+                                and not _is_formula(old) and old != v else "")
+                        done.append(f"{ws.title}!{o['cell']} set{where}{gone}")
                 elif op == "clear_cell":
                     refs = [r for r in (o.get("cells") or [o.get("cell") or o.get("range")]) if r]
                     if not refs:
@@ -4545,6 +4548,8 @@ def _forge_tool(name):
             kw["data_files"] = [str(f) for f in df]
         if name == "check_deck":                    # the facts of the build that made it: its own figures are not "in no file"
             kw["jobs"] = str(OJ.scratch_root(_scope()))
+        if name in ("check_deck", "check_workbook"):    # with the files they sent: own_layout.py
+            kw["words"] = str(getattr(_CALL, "asked", None) or "")
         out = fn(str(p), **kw)
         if name == "check_deck":
             _note_deck_check(p, out)

@@ -1,0 +1,96 @@
+"""A file that carries on one the person already has: next month's slides made from last month's, a model with two cells
+put right. Its look is the person's. What the checks find in it and in the file it comes from alike is no fault of this
+work: it is told in one line and never sent back.
+
+December 2026, monthly slides: the October deck was copied and its figures changed, right, in two steps. check_deck then
+asked for the empty half of the person's own slide to be filled, a new title and a source line, and the finished deck went
+to the slides engine for forty more calls.
+
+Compared by where things stand, not by words: any language, any file name."""
+from __future__ import annotations
+
+import re
+from pathlib import Path
+
+_SENT = re.compile(r"(?:saved at: |[:,] )(/[^\n\]]+?\.(?:pptx|xlsx|xlsm)|[A-Za-z]:\\[^\n\]]+?\.(?:pptx|xlsx|xlsm))", re.I)
+_SAME = 0.6                                           # this share of the old file's parts stands where it stood
+_FOUND: dict = {}                                     # (path, size, time) -> what the check says of the person's own file
+
+
+def named_in(words: str) -> list[Path]:
+    """The Office files the notes on the person's messages name."""
+    return list(dict.fromkeys(Path(m) for m in _SENT.findall(str(words or ""))))
+
+
+def _parts(p: Path) -> set:
+    if p.suffix.lower() == ".pptx":
+        from pptx import Presentation
+        return {(i, s.shape_type, s.left, s.top, s.width) for i, sl in enumerate(Presentation(str(p)).slides) for s in sl.shapes}
+    from openpyxl import load_workbook
+    wb = load_workbook(str(p), read_only=True)
+    try:
+        return {(ws.title, c.coordinate, c.value) for ws in wb.worksheets for row in ws.iter_rows(max_row=80, max_col=20)
+                for c in row if isinstance(c.value, str) and not c.value.startswith("=")}
+    finally:
+        wb.close()
+
+
+def base_of(path, words: str = "") -> Path | None:
+    """The person's file this one was made from: one they sent, or an older one beside it."""
+    p = Path(path)
+    ext = p.suffix.lower()
+    try:
+        born = p.stat().st_mtime
+        near = [q for q in p.parent.glob(f"*{ext}") if q.stat().st_mtime < born and not q.name.startswith(("~$", "."))][:12]
+    except OSError:
+        return None
+    mine, best = None, (0.0, None)
+    for q in [q for q in named_in(words) if q.suffix.lower() == ext] + near:
+        try:
+            if q.resolve() == p.resolve() or not q.is_file() or q.stat().st_size > 30_000_000:
+                continue
+            mine = _parts(p) if mine is None else mine
+            old = _parts(q)
+            share = len(old & mine) / len(old) if len(old) >= 3 else 0.0
+        except Exception:  # noqa: BLE001, S112 - a file that can't be read is no base
+            continue
+        if share >= _SAME and share > best[0]:
+            best = (share, q)
+    return best[1]
+
+
+def _key(f: dict) -> tuple:
+    """A finding without its figures and quoted words: the same place, the same thing."""
+    said = re.sub(r"\"[^\"]*\"|'[^']*'|[-+(]?\d[\d.,:x%)]*", "", str(f.get("message") or ""))
+    return f.get("rule"), f.get("check"), f.get("slide"), f.get("shape"), f.get("sheet"), f.get("cell"), " ".join(said.split())
+
+
+# Only how it looks. What is wrong with a figure, what is cut off or overlaps, and a file that does not open are told
+# whoever made it.
+_LOOK = {"P4", "P6", "P7", "P9", "P10", "P11", "P12", "P15", "P17", "P18", "P19", "P20", "P21", "P26", "P30", "P32", "P39", "P41",
+         "X1", "X2", "X4", "X9", "X10"}
+_LOOK_CHECKS = {"no_source_line", "source_position", "no_provenance", "left_edges", "outside_margin", "no_checks_sheet", "no_master_flag"}
+
+
+def leave_out(path, res: dict, words: str, look) -> str:
+    """Takes out of res["failures"] what the person's own file has too. look(path) -> the same check's result for that
+    file. Returns the line that says so, "" when the file comes from none of theirs."""
+    fails = [f for f in res.get("failures", []) if f.get("status") == "fail" and (f.get("rule") in _LOOK or f.get("check") in _LOOK_CHECKS)]
+    old = base_of(path, words) if fails else None
+    if old is None:
+        return ""
+    st = old.stat()
+    at = (str(old), st.st_size, st.st_mtime)
+    if at not in _FOUND:
+        _FOUND[at] = {_key(f) for f in look(str(old)).get("failures", []) if f.get("status") == "fail"}
+    same = [f for f in fails if _key(f) in _FOUND[at]]
+    if not same:
+        return ""
+    gone = {id(f) for f in same}
+    res["failures"] = [f for f in res["failures"] if id(f) not in gone]
+    left = {f.get("rule") for f in res["failures"] if f.get("status") == "fail"}
+    for r in {f.get("rule") for f in same} - left:
+        if (res.get("rules") or {}).get(r) == "fail":
+            res["rules"][r] = "pass"
+    return (f"\nThis file follows {old.name}. What is left out here stands the same way there ({len(same)}: layout, titles, typed "
+            "cells). That is the person's own way of doing it: leave it, unless they asked for a new look.")

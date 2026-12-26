@@ -7371,11 +7371,13 @@ class Agent(GuardsMixin, ReviewLoopMixin):
             if not TD.enabled():
                 return ""
             a = json.loads((c.get("function") or {}).get("arguments") or "{}")
-            path = str((a if isinstance(a, dict) else {}).get("path") or "")
+            a = a if isinstance(a, dict) else {}
+            path = str(a.get("path") or "")
             ext = os.path.splitext(path)[1].lower()
             kind = self._OFFICE_KIND.get(ext)
-            if not kind:
-                return ""
+            out = str(a.get("output") or "")
+            if not kind or (out and os.path.basename(out) != os.path.basename(path)):
+                return ""                                   # saved as a copy: the person's file is as it was
             texts = list(getattr(self, "_user_said", None) or []) or [getattr(self, "_asked_text", "") or ""]
             exts, names = TD.asked(texts)
             wanted = {self._OFFICE_KIND[e] for e in exts if e in self._OFFICE_KIND}

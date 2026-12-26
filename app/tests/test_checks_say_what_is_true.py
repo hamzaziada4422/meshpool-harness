@@ -81,3 +81,23 @@ def test_a_guess_about_the_file_is_told_as_a_guess():
     from meshpool_harness import chat_text as CT
     n = CT.file_note(["document", "spreadsheet"])
     assert "asks for" not in n and "the message itself decides" in n
+
+
+def test_a_note_about_an_agreement_is_not_an_agreement():
+    from engines.review import doc_kinds as K
+    head = "Veldhaven Cold Chain, monitoring note Q3 2026\nLeverage is 4.18x on the definitions of the facility agreement."
+    assert K.classify("Need the Q3 monitoring note for Thursday. One page, Word.", "word", head) != "contract"
+    assert K.classify("Put this in Word.", "word", "Consulting agreement\nbetween A and B") == "contract"
+
+
+def test_a_corrected_copy_is_not_called_a_change_to_the_person_s_file(tmp_path):
+    import json
+    from types import SimpleNamespace
+    from meshpool_harness.agent.core import Agent
+    me = SimpleNamespace(profile="work", _user_said=["Write me a one-page Word note on the rating."], _asked_text="",
+                         _OFFICE_KIND=Agent._OFFICE_KIND)
+
+    def note(**a):
+        return Agent._scope_note(me, "edit_office_file", {"function": {"arguments": json.dumps(a)}})
+    assert "this changed model.xlsx" in note(path="/f/model.xlsx")
+    assert note(path="/f/model.xlsx", output="/c/model - corrected.xlsx") == ""

@@ -167,7 +167,9 @@ def classify(text: str, office: str = "word", head: str = "") -> str:
     but not by the first kind it mentions: "summarize the attached supply contract in a one-page memo" asks for a memo
     (0.0.36 review: it was graded as an agreement and sent back for parties and a signature). In order: a letter's
     opening "Dear"; the one kind a making verb or "in a" points at; the document's own kind when the request names it
-    too; the one kind the request names; the document's own kind; the first kind the request names."""
+    too; the one kind the request names; the kind its title names; the first kind the request names. What the text below
+    the title speaks of is no kind: a credit note that measures a loan agreement was sent back for parties and a
+    signature in every run (Dec 2026)."""
     try:
         if office == "word" and re.search(r"(?m)^\s*(?:dear|to whom it may concern|تحية طيبة)\b", (head or "").lower()):
             return "letter"                             # "Dear ..." opens a letter, under its letterhead
@@ -183,8 +185,10 @@ def classify(text: str, office: str = "word", head: str = "") -> str:
             return both[0]
         if len(asked) == 1:
             return asked[0]
-        if own:
-            return own[0]
+        title = next((x for x in (head or "").splitlines() if x.strip()), "")
+        named = _named(_VERB_USE.sub(" ", title.lower()), office)
+        if named:
+            return named[0]
         if asked:
             return asked[0]
     except Exception:  # noqa: BLE001, S110

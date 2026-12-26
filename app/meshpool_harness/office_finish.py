@@ -137,7 +137,7 @@ def _asked_for(p: Path, request: str, light: bool, out: dict) -> None:
 
 
 def check_file(root, rel: str, render: bool | None = None, light: bool = False, request: str = "",
-               new: bool = False) -> dict:
+               new: bool = False, words: str = "") -> dict:
     """{"file", "tool", "fails": [{"rule", "message", "scope"}], "unchecked": [str], "error": str, "light": bool} for one
     file. light: an edit or derivation, checked for breakage only (full_check). new: made in this turn on this request."""
     _engines()
@@ -150,15 +150,21 @@ def check_file(root, rel: str, render: bool | None = None, light: bool = False, 
         if light:
             _light(p, ext, out)
         elif ext == ".pptx":
+            from engines.forge.own_layout import leave_out
             from engines.forge.tools import _sidecar
             from engines.forge.validate_pptx import validate
-            _forge(validate(str(p), brief=_sidecar(p, "brief"), provenance=_sidecar(p, "provenance"),
-                            storyline=_sidecar(p, "storyline"), render=render), out)
+            res = validate(str(p), brief=_sidecar(p, "brief"), provenance=_sidecar(p, "provenance"),
+                           storyline=_sidecar(p, "storyline"), render=render)
+            leave_out(p, res, words or request, lambda q: validate(q, render=render))   # the look of the person's own deck
+            _forge(res, out)
         elif ext in (".xlsx", ".xlsm"):
             from engines.forge.tools import _sidecar
             from engines.forge.plain_budget import wants_sources
             from engines.forge.validate_xlsx import is_model, validate
-            _forge(validate(str(p), recompute=_sidecar(p, "recompute")), out)
+            from engines.forge.own_layout import leave_out
+            res = validate(str(p), recompute=_sidecar(p, "recompute"))
+            leave_out(p, res, words or request, validate)
+            _forge(res, out)
             from openpyxl import load_workbook
             wb = load_workbook(str(p), read_only=True)
             try:
@@ -257,9 +263,9 @@ def review(root, since: float, render: bool | None = None, request: str = "", be
     this turn is checked and reported, never sent back (engine_built: its own review rounds just ran on it)."""
     from meshpool_harness.one_review import is_change
     rels = changed(root, since)
-    files = [check_file(root, rel, render, light=not full_check(request, rel, before), request=request,
-                        new=not is_change(request, before is not None and rel in before)) for rel in rels]
     words = words or _words(scope, request)
+    files = [check_file(root, rel, render, light=not full_check(request, rel, before), request=request,
+                        new=not is_change(request, before is not None and rel in before), words=words) for rel in rels]
     for f in files:                                    # its length against the message and the brief attached to it
         try:
             from engines.review.asks import too_long

@@ -114,7 +114,7 @@ def _is_tolerance(toks: list, k: int, x: float) -> bool:
 
 
 def literals(formula: str, tolerance: bool = False) -> list[float]:
-    """The numbers typed in a formula. Not the parts of a DATE(2026,12,31), which are one date; with `tolerance`, not
+    """The numbers typed in a formula. Not the parts of a DATE(2026,12,31), which are one date, nor the places a ROUND rounds to; with `tolerance`, not
     what a check allows for rounding either."""
     toks, out, funcs = _tokens(formula), [], []
     for k, t in enumerate(toks):
@@ -128,7 +128,8 @@ def literals(formula: str, tolerance: bool = False) -> list[float]:
                 x = float(t.value)
             except ValueError:
                 continue
-            if not (funcs and funcs[-1] == "DATE(") and not (tolerance and _is_tolerance(toks, k, x)):
+            places = funcs and funcs[-1] in ("ROUND(", "ROUNDUP(", "ROUNDDOWN(") and Token.SEP in (toks[k - 1].type, toks[k - 2].type)
+            if not (funcs and funcs[-1] == "DATE(") and not places and not (tolerance and _is_tolerance(toks, k, x)):
                 out.append(x)
     return out
 

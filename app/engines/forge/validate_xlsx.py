@@ -494,6 +494,10 @@ def validate(path: str, rules: dict | None = None, recompute: dict | None = None
                                  "cross_sheet_formulas": st["cross_sheet_formulas"], "period_columns": len(pcols),
                                  "hardcoded_on_calc": len(const_cells), "formula_literals": len(literal_cells),
                                  "merged_ranges": len(merged), "frozen": ws.freeze_panes}
+        # a tab that no name calls a calculation and that is mostly typed figures (a trial balance, a budget) is the
+        # data itself: "replace each with a formula" had nothing to link to
+        if role == "calc" and not re.search(R["sheet_roles"]["calc"], ws.title) and st["constants"] >= 2 * st["formulas"]:
+            const_cells = []
         if const_cells:
             rule = "X9" if role == "output" else "X1"
             failures.append(F(rule, "hardcoded_value", f"{ws.title}: {len(const_cells)} typed-in numbers on a {role} "
