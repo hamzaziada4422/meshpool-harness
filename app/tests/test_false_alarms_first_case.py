@@ -173,7 +173,7 @@ def test_figures_of_a_column_another_unit_or_several_places_are_right(tmp_path, 
     "Gain in £ thousand: Plan 512; Orders lower 261; Orders lower and no minimum -1,274; Plan without the resale -134.",
     "Gain in £: Plan 512,000; Orders lower 261,000; Orders lower and no minimum -1,274,000; Plan without the resale -134,000.",
     "Price 2,300, gain 512, rent saved in the first year 311, cases 1,350"])
-def test_figures_that_stand_nowhere_in_the_workbook_are_still_refused(tmp_path, line):
+def test_figures_that_stand_nowhere_in_the_workbook_are_asked_about(tmp_path, line):
     from meshpool_harness.agent import series_check as SC
     got = SC.audit(line, [_kelda_cases(tmp_path / "k.xlsx")])
     assert len(got) == 1 and "not in any row or column" in got[0]
@@ -219,6 +219,52 @@ def test_the_wrong_companys_column_is_still_named(tmp_path):
     assert SC.audit("Kelda sales 6,634 7,202 7,681 8,080", [tmp_path / "two.xlsx"]) == []
     got = SC.audit("Tarnow sales 6,634 7,202 7,681 8,080\nKelda is the buyer", [tmp_path / "two.xlsx"])
     assert len(got) == 1 and "about kelda" in got[0]
+
+
+def _foundry(path):
+    from openpyxl import Workbook
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "Marle"
+    for r in [["Marle foundry", 2026, 2027, 2028, 2029], ["EUR thousand"], ["Net sales", 7140, 7820, 8350, 9210], ["Metal", 3410, 3720, 3990, 4380],
+              ["Wages", 1890, 1940, 2010, 2075], ["Staff", 214, 219, 223, 231]]:
+        ws.append(r)
+    ws = wb.create_sheet("Orders")
+    for r in [["Mois", "Commandes", "Livraisons"], ["janvier", 640, 612], ["f\u00e9vrier", 702, 655], ["mars", 588, 671], ["avril", 731, 690]]:
+        ws.append(r)
+    wb.save(path)
+    return path
+
+
+@pytest.mark.parametrize("line", [
+    "Ventes nettes : 7 140, 7 820, 8 350, 9 210", "Ventes nettes 7 140 7 820 8 350 9 210", "Umsatz: 7.140, 7.820, 8.350, 9.210", "Net sales 7\u2019140 7\u2019820 8\u2019350 9\u2019210",
+    "Commandes : 640 en janvier, 702 en f\u00e9vrier, 588 en mars, 731 en avril", "Orders month by month 640 702 588 731",
+    "Gross profit (net sales less metal): 3,730 4,100 4,360 4,830", "Gross profit = sales - metal: 7,140-3,410=3,730; 7,820-3,720=4,100; 8,350-3,990=4,360",
+    "Left after metal and wages 1,840 2,160 2,350 2,755", "Sales so far 7,140 14,960 23,310 32,520", "Net sales in dollars at 1.10: 7,854 8,602 9,185 10,131",
+    "Net sales 7,140 7,820 8,350 9,210 and, if the new furnace comes, 9,900"])
+def test_figures_written_another_way_or_worked_out_from_two_rows_raise_no_question(tmp_path, line):
+    from meshpool_harness.agent import series_check as SC
+    assert SC.audit(line, [_foundry(tmp_path / "f.xlsx")]) == []
+
+
+@pytest.mark.parametrize("line,theirs,ours", [
+    ("Net sales 7,140 7,280 8,350 9,210", "7,280", "7,820"), ("Commandes 640 655 588 690", "655, 690", "702, 731"), ("Ventes nettes 7 140 7 280 8 350 9 210", "7,280", "7,820"),
+    ("Net sales, EUR thousand: 7,140,000 7,820,000 8,350,000 9,210,000", "7,140,000", "7,140"), ("Net sales 6,900 7,300 8,800 9,900", "6,900, 7,300, 8,800, 9,900", "7,140, 7,820, 8,350, 9,210")])
+def test_a_figure_that_differs_from_the_workbook_is_a_question_with_both_values(tmp_path, line, theirs, ours):
+    from meshpool_harness.agent import series_check as SC
+    got = SC.audit(line, [_foundry(tmp_path / "f.xlsx")])
+    assert len(got) == 1 and f"says {theirs}" in got[0] and f"has {ours}" in got[0] and got[0].rstrip().endswith("?")
+
+
+def test_a_brief_that_differs_from_its_workbook_is_built_and_the_difference_asked(tmp_path, monkeypatch):
+    from meshpool_harness.agent import office_mcp_server as O
+    xl = _foundry(tmp_path / "f.xlsx")
+    monkeypatch.setattr(O.OJ, "resolve_files", lambda *_a: ([xl], []))
+    monkeypatch.setattr(O, "_engine", lambda *_a, **_k: ("Built: deck.pptx", False))
+    text, failed = O.make_deck("Slides for the board of Marle on next year's furnace.\nNet sales 7,140 7,280 8,350 9,210", files=[str(xl)], brief_ok=True)
+    assert not failed and text.startswith("Built: deck.pptx") and "7,280" in text and "7,820" in text and "Refused" not in text
+    text, _ = O.make_deck("Slides for the board of Marle on next year's furnace.\nNet sales 7,140 7,820 8,350 9,210", files=[str(xl)], brief_ok=True)
+    assert text == "Built: deck.pptx"
 
 
 # ---- a slide of the invented company, for the rows below --------------------------------------------------------------

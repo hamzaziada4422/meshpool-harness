@@ -510,24 +510,23 @@ def invented_figures(request: str, asked: str, file_texts: list[str] | None = No
 
 
 def _figure_audit(request: str, files: list | None) -> str:
-    """"" when the series in the request match the workbook they come from; else the refusal (series_check.py)."""
+    """"" when the series in the request match the workbook they come from; else the questions they raise (series_check.py), for the answer of the build."""
     # 0 stops a deck brief being checked against the workbook it says its figures come from (swapped or invented series)
     if os.environ.get("MH_FIGURE_AUDIT", "1") == "0":
         return ""
     try:
         from meshpool_harness.agent import series_check as SC
         paths, _ = OJ.resolve_files(_project(), files)
-        bad = SC.audit(request, paths)
+        odd = SC.audit(request, paths)
     except Exception as e:  # noqa: BLE001 - the audit is a safeguard, never the reason nothing is built
         swallowed(e, "office_mcp_server.figure_audit")
         return ""
-    if not bad:
+    if not odd:
         return ""
-    return ("Refused, nothing was built: the figures in this brief do not match the workbook it comes from. "
-            + " ".join(f"({i}) {b}." for i, b in enumerate(bad, 1))
-            + " Read the sheet for each company by name (the sheet's own rows, not a search of the whole workbook), "
-              "keep the company and the cell with every figure, and call make_deck again with those values. A figure "
-              "you worked out yourself needs its formula in the request.")
+    return ("\n\nThe deck is built with the figures of the request, and some of them differ from the workbook:\n" + "\n".join(f"({i}) {b}" for i, b in enumerate(odd, 1))
+            + "\nLook at the sheet of each company by name. A figure that you copied wrongly you correct now with revise_slides. For one that the person "
+              "gave, or that you can't settle, ask them in your reply, with both values, and say which one the deck shows.")
+
 
 def _input_texts(files: list | None) -> list[str]:
     from meshpool_harness.agent.honesty import read_text
@@ -552,9 +551,7 @@ def make_deck(request: str, files: list | None = None, audience: str | None = No
     if why:                                        # no deliverable described: refused before any brief questions
         return f"Refused, nothing was built: {why}", True
     files = _with_attached_data(_with_attached_template(files), request)
-    wrong = _figure_audit(request, files)
-    if wrong:
-        return wrong, True
+    differs = _figure_audit(request, files)
     made_up = invented_figures(request, str(getattr(_CALL, "asked", None) or ""), _input_texts(files))
     if made_up:                                    # never a deck built on the user's figures that the user never gave
         return ("Refused, nothing was built: the request gives figures for the user's own business that the user did "
@@ -577,7 +574,8 @@ def make_deck(request: str, files: list | None = None, audience: str | None = No
             sys.path.insert(0, str(APP))
         from engines.forge import brief as BR
     except Exception:  # noqa: BLE001  engines not shipped: build from the request as it is
-        return _engine("slides", request, files, save_as)
+        text, failed = _engine("slides", request, files, save_as)
+        return text + ("" if failed else differs), failed
     own = _asked_length("deck", f"{save_as or ''} {request[:200]}")
     if own:                                        # the user's message or the brief they attached, not the agent's own count
         fields["slides"] = own.n
@@ -589,7 +587,8 @@ def make_deck(request: str, files: list | None = None, audience: str | None = No
         ask = _peers_gate(request, files, "make_deck")
         if ask:
             return ask, False
-    return _engine("slides", BR.complete(request, files, fields), files, save_as)
+    text, failed = _engine("slides", BR.complete(request, files, fields), files, save_as)
+    return text + ("" if failed else differs), failed
 
 
 def _asked_length(kind: str, called: str = "", name: str = ""):

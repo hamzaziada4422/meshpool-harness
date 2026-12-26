@@ -189,7 +189,7 @@ def _two_company_workbook(path):
     wb.save(path)
 
 
-def test_a_brief_that_swaps_two_companies_rows_or_invents_a_series_is_refused(tmp_path, monkeypatch):
+def test_a_brief_that_swaps_two_companies_rows_or_invents_a_series_is_asked_about(tmp_path, monkeypatch):
     from meshpool_harness.agent import series_check as SC
     xl = tmp_path / "model.xlsx"
     _two_company_workbook(xl)
@@ -206,7 +206,7 @@ def test_a_brief_that_swaps_two_companies_rows_or_invents_a_series_is_refused(tm
     assert SC.audit("Ferrari growth 3.1% 7.5%", [xl]) == [] and SC.audit(swapped, []) == []
 
 
-def test_make_deck_refuses_a_swapped_brief_and_builds_nothing(tmp_path, monkeypatch):
+def test_make_deck_builds_a_swapped_brief_and_asks_which_company_is_meant(tmp_path, monkeypatch):
     OJ, O = _office(tmp_path, monkeypatch)
     xl = tmp_path / "model.xlsx"
     _two_company_workbook(xl)
@@ -214,9 +214,11 @@ def test_make_deck_refuses_a_swapped_brief_and_builds_nothing(tmp_path, monkeypa
     monkeypatch.setattr(O, "_engine", lambda *a, **k: (built.append(a) or "built", False))
     req = "Pirelli revenue 6,634 7,202 7,681 8,080 8,479 8,877\nFerrari net income 454 466 480 488 516 529"
     text, failed = O.make_deck(req, files=[str(xl)])
-    assert failed and not built and "do not match the workbook" in text and "by name" in text
+    assert not failed and "BRIEF NEEDED" in text and not built            # its own questions come first, as for every brief
+    text, failed = O.make_deck(req, files=[str(xl)], brief_ok=True)
+    assert built and not failed and text.startswith("built") and "about ferrari, not pirelli" in text and "?" in text
     monkeypatch.setenv("MH_FIGURE_AUDIT", "0")
-    O.make_deck(req, files=[str(xl)], brief_ok=True)
+    assert O.make_deck(req, files=[str(xl)], brief_ok=True)[0] == "built"
 
 
 def test_two_companies_with_the_same_margin_series_are_flagged(tmp_path):
