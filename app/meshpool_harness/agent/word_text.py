@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import copy
 import re
+import unicodedata
 
 _SAME = {**dict.fromkeys("\u2018\u2019\u201a\u201b\u2032\u02bc\u00b4`", "'"), **dict.fromkeys("\u201c\u201d\u201e\u201f\u2033\u00ab\u00bb", '"'),
          **dict.fromkeys(map(chr, (*range(0x2010, 0x2016), 0x2212)), "-"), "\u2026": "..."}
@@ -21,7 +22,7 @@ def even(text: str, fold: bool = False) -> tuple[str, list[int]]:
             if out and out[-1] == " ":
                 continue
             ch = " "
-        for c in _SAME.get(ch, ch.casefold() if fold else ch):
+        for c in _SAME.get(ch) or unicodedata.normalize("NFD", ch.casefold() if fold else ch):       # \u00e9 may be typed as e and its accent
             out.append(c)
             at.append(i)
     return "".join(out), at
@@ -76,11 +77,12 @@ class Finder:
             return None
         t, at = even(text, self.way == "fold")
         i = t.find(self.what)
-        while i >= 0 and at[i] < start:
+        e = i + len(self.what)
+        while i >= 0 and (at[i] < start or e < len(t) and unicodedata.combining(t[e])):       # "cafe" is no part of "caf\u00e9"
             i = t.find(self.what, i + 1)
+            e = i + len(self.what)
         if i < 0:
             return None
-        e = i + len(self.what)
         return at[i], max(at[e - 1] + 1, at[e] if e < len(at) else len(text))
 
     def all(self, text: str) -> list[tuple[int, int]]:
@@ -117,6 +119,85 @@ def cut_word(text: str, a: int, b: int) -> str:
     while b < len(text) and text[b].isalnum():
         b += 1
     return text[a:b]
+
+
+def _word(ch: str) -> bool:
+    return ch.isalnum() or ch == "_"
+
+
+def _tokens(t: str) -> list[str]:
+    """Words, figures ("3,250.50x" is one), runs of blanks, and every other sign alone."""
+    out, i = [], 0
+    while i < len(t):
+        j, kind = i + 1, 0 if _word(t[i]) else 1 if t[i].isspace() else 2
+        while j < len(t) and kind < 2:
+            inside = kind == 0 and t[j] in ".," and t[j - 1].isdigit() and t[j + 1:j + 2].isdigit()
+            if not (inside or (_word(t[j]) if kind == 0 else t[j].isspace())):
+                break
+            j += 1
+        out.append(t[i:j])
+        i = j
+    return out
+
+
+def beside(text: str, last: bool) -> str:
+    """The last word of a text with what follows it, or the first with what stands before it."""
+    order = range(len(text) - 1, -1, -1) if last else range(len(text))
+    seen, end = False, None
+    for i in order:
+        if _word(text[i]):
+            seen, end = True, i
+        elif seen:
+            break
+    return "" if end is None else text[end:] if last else text[:end + 1]
+
+
+def pieces(old: str, new: str) -> list[tuple[int, int, str]]:
+    """[(start, end, text)]: the parts of `old` that change and what stands there after, in order. Words that read the
+    same stay as they are typed in `old`, with their look. Two texts with little in common are one change."""
+    import difflib
+    a, b = _tokens(old), _tokens(new)
+    ka, kb = ([even(t)[0] or t for t in x] for x in (a, b))
+    if ka == kb:                                           # only the typing differs, and that is what was asked
+        ka, kb = a, b
+    lo, ha, hb = 0, len(a), len(b)
+    while lo < min(ha, hb) and ka[lo] == kb[lo]:
+        lo += 1
+    while ha > lo and hb > lo and ka[ha - 1] == kb[hb - 1]:
+        ha, hb = ha - 1, hb - 1
+    if ha == lo and hb == lo:
+        return []
+    pos = [0]
+    for t in a:
+        pos.append(pos[-1] + len(t))
+    blocks = [(i + lo, j + lo, k) for i, j, k in difflib.SequenceMatcher(None, ka[lo:ha], kb[lo:hb], autojunk=False).get_matching_blocks()
+              if any(x[0].isalnum() for x in ka[i + lo:i + lo + k])]
+    kept = sum(len(x) for i, _j, k in blocks for x in ka[i:i + k])
+    if 2 * kept < max(len("".join(ka[lo:ha])), len("".join(kb[lo:hb]))):
+        blocks = []
+    out, i0, j0 = [], lo, lo
+    for i, j, k in [*blocks, (ha, hb, 0)]:
+        if i > i0 or j > j0:
+            out.append((pos[i0], pos[i], "".join(b[j0:j])))
+        i0, j0 = i + k, j + k
+    return out
+
+
+def keep_endings(text: str, was: str) -> str:
+    """`text` (plain \\n) with the ending each line had in `was`, a file that mixes two; new lines end like the one before."""
+    import difflib
+    old, b = was.split("\n"), text.replace("\r\n", "\n").split("\n")
+    a, crlf = [ln.removesuffix("\r") for ln in old], [ln.endswith("\r") for ln in old]
+    lo, ha, hb = 0, len(a), len(b)
+    while lo < min(ha, hb) and a[lo] == b[lo]:
+        lo += 1
+    while ha > lo and hb > lo and a[ha - 1] == b[hb - 1]:
+        ha, hb = ha - 1, hb - 1
+    out = crlf[:lo] + [False] * (hb - lo) + crlf[ha:]
+    for tag, i1, i2, j1, j2 in difflib.SequenceMatcher(None, a[lo:ha], b[lo:hb], autojunk=False).get_opcodes():
+        for k in range(j2 - j1):
+            out[lo + j1 + k] = crlf[lo + i1 + k] if tag != "insert" and i1 + k < i2 else crlf[max(0, min(lo + i2, len(old)) - 1)]
+    return "".join(ln + ("" if i == len(b) - 1 else "\r\n" if out[i] else "\n") for i, ln in enumerate(b))
 
 
 def nearest(find: str, texts: list[str]) -> str:
@@ -281,7 +362,19 @@ def drop_run(r) -> None:
 
 
 def put(p, a: int, b: int, new: str) -> None:
-    """Write `new` over the characters [a, b), in the look of the first of them. **Bold** in it is made bold."""
+    """Write `new` over the characters [a, b): only the words that differ are touched, each in the look of the words it
+    takes the place of, so a bold amount in a sentence sent back whole stays bold. **Bold** in `new` is made bold."""
+    text = text_of(p)
+    for i, j, t in reversed(pieces(text[a:b], new) if new and "**" not in new and "\n" not in new else [(0, b - a, new)]):
+        i, j = a + i, a + j
+        if i == j and i > a:                               # words put in look like the word before them
+            i, t = i - 1, text[i - 1] + t
+        elif i == j and j < b:
+            j, t = j + 1, t + text[j]
+        _put(p, i, j, t)
+
+
+def _put(p, a: int, b: int, new: str) -> None:
     from meshpool_harness import mdblocks as M
     pos = 0
     # only stars ask for bold here: "x**2 and __init__" is written as given

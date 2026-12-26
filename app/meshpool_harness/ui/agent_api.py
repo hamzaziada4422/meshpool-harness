@@ -29,6 +29,7 @@ from meshpool_harness.harnesses.acp import ACPAgent
 from meshpool_harness.harnesses.pi_rpc import PiAgent
 from meshpool_harness.ui import carry_on as CARRY
 from meshpool_harness.ui import message_files as MF
+from meshpool_harness.ui import review_api as RVA
 from meshpool_harness.ui import waiting as WAIT
 
 
@@ -3167,6 +3168,7 @@ class Session:
                         commits.append(lambda: write_meta(self.id, undo_note=""))
                 except Exception as _e:  # noqa: BLE001
                     swallowed(_e, "ui.agent_api.Session._start_turn.go")
+                body += RVA.note(self.id, commits)      # changes the user put back since the last message
                 try:                                    # facts the user left out of this chat after its start
                     if not self.ctx_pending:
                         m1 = read_meta(self.id)
@@ -4586,6 +4588,7 @@ class Session:
                 OUT.mark(self.id, "undo", n)
         except Exception as _e:
             swallowed(_e, "ui.agent_api.Session._revert")
+        RVA.forget(self.id, turn)
         msg, detail = undo_message(r)
         self.emit({"type": "status", "text": msg, **({"detail": detail} if detail else {}),
                    "undo_files": {"deleted": list(r.get("deleted") or []), "restored": list(r.get("restored") or [])}})

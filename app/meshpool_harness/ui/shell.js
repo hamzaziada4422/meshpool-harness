@@ -167,7 +167,7 @@ function globalKeys(e) {
   else if (k === "/") { e.preventDefault(); showKeys(); }
   else if (k === "b") { e.preventDefault(); toggleSide(); }
   else if (k === "u" && !e.shiftKey && $("#fileIn") && !$(".scrim")) { e.preventDefault(); $("#fileIn").click(); }
-  else if (k === "d" && e.shiftKey) { e.preventDefault(); togglePanel("diff"); }
+  else if (k === "d" && e.shiftKey) { e.preventDefault(); if (S.panel === "diff") togglePanel("diff"); else rvOpen(); }
   else if (k === "j") { e.preventDefault(); togglePanel("term"); }
   else if (k === "e") { e.preventDefault(); toggleSteps(); }
   else if (k === ".") { e.preventDefault(); if (S.view === "chat") togglePanel(S.panel || panelSet()[0], !S.panel); }
@@ -831,7 +831,7 @@ function chatMode() {
   const row = v.code_mode === undefined ? (S.threads || []).find(t => t.id === v.id) : null;     // an older view lacks the flag: the list has it
   return !isCodeThread(row ? Object.assign({}, v, {code_mode: row.code_mode}) : v);
 }
-function panelSet() { const v = S.cur?.view; return !v || v.scratch || chatMode() ? PANELS.cowork : v.worktree ? ["worktree", ...PANELS[curMode()]] : PANELS[curMode()]; }
+function panelSet() { const v = S.cur?.view; return !v || v.scratch || chatMode() ? S.rv && v && S.rv.cid === v.id ? ["session", "progress", "outputs", "diff", "browser"] : PANELS.cowork : v.worktree ? ["worktree", ...PANELS[curMode()]] : PANELS[curMode()]; }
 function linkOf(pid) { return (S.pj.find(p => p.id === pid) || {}).link || null; }
 function curRoot() { return S.cur?.view?.workdir || S.draft.project || linkOf(S.draft.pid)?.path || ""; }
 

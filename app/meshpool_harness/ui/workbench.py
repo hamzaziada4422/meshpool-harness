@@ -1831,6 +1831,9 @@ def own_changes(turns: list, root) -> list:
         for c in ch:
             rel = str(c.get("path") or "")
             parts = rel.replace("\\", "/").split("/")
+            if c.get("back"):
+                keep.append(c)        # the person put this file back (review_edits): still one of the reply's changes
+                continue
             if root is not None and c.get("status") != "deleted" and rel and not _exists(root, rel):
                 continue      # made, then deleted (memo_check.pdf, Daniel 0.0.18): a card that leads nowhere
             if root is not None and c.get("status") == "added" and _in_outputs(parts[:-1]):

@@ -36,8 +36,8 @@ def fill(src, target, operations: list) -> tuple[list[str], list[str]]:
     fields = {k: f for k, f in (reader.get_fields() or {}).items() if f.get("/FT")}
     done, errors, new = [], [], {}
     if not fields:
-        return [], ["this PDF has no form fields to fill. To change its text, make a Word copy with convert_document "
-                    "(to: docx) and edit that"]
+        return [], ["this PDF has no form fields to fill. To change words that stand in it, use replace_text{find, replace}; for "
+                    "more, make a Word copy with convert_document (to: docx) and edit that"]
     by = {}
     for name, f in fields.items():
         for label in (name, name.rsplit(".", 1)[-1], f.get("/TU"), f.get("/TM")):
@@ -46,7 +46,7 @@ def fill(src, target, operations: list) -> tuple[list[str], list[str]]:
     for o in operations:
         given = o.get("fields")
         if o.get("op") != "fill_form" or not isinstance(given, dict) or not given:
-            errors.append(f"{str(o.get('op'))[:40]}: in a PDF only fill_form{{fields: {{name: value}}}} works. Its fields: {_named(fields)}")
+            errors.append(f"{str(o.get('op'))[:40]}: in a PDF replace_text{{find, replace}} and fill_form{{fields: {{name: value}}}} work. Its fields: {_named(fields)}")
             continue
         for want, value in given.items():
             name = want if want in fields else by.get(key(want))
