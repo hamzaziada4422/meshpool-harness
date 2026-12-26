@@ -1211,6 +1211,13 @@ def check(paths, book, sheet=None, words: str = "", root=None) -> list[dict]:
     return out + S.check(paths, figs, S.Given(given(words, root, sheet)), show)
 
 
+def facts(text: str, figs, texts=()) -> list[dict]:
+    """For each figure of a text, in the order written: every place where it stands, the places with the same digits and another unit or scale, and what
+    it can be worked out from (engines/sheets/facts.py). texts: [(name, text)] of whatever else the person gave. States this and judges nothing."""
+    from engines.sheets import facts as F
+    return F.facts(text, _figs(figs), texts, show)
+
+
 def given(words: str, root=None, sheet=None) -> list[str]:
     """The person's words, the text of what they attached, and the terms of the job sheet."""
     from engines.review import asks as K
