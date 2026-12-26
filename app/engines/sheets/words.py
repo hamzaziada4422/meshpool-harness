@@ -388,7 +388,7 @@ def _period_text(t: str) -> tuple | None:
             q, y = v, y or (2000 + int(z[1:]) if z[1:] else None)
         elif a in ("y", "yr", "m", "w", "wk", "s", "sem") and len(num) in (1, 2) and not z:
             step, n = {"y": "Y", "yr": "Y", "m": "M"}.get(a, "W"), v
-        elif a in ("h", "hy") and num[0] in "12" and len(num) in (1, 3) and not z:
+        elif a in ("h", "hy") and num[:1] in ("1", "2") and len(num) in (1, 3) and not z:
             half, y = int(num[0]), y or (2000 + int(num[1:]) if num[1:] else None)
         elif not a and v in (1, 2) and z[:1] == "h" and (len(z) == 1 or len(z) == 3 and z[1:].isdigit()):
             half, y = v, y or (2000 + int(z[1:]) if z[1:] else None)
@@ -489,10 +489,14 @@ _UNIT = re.compile(rf"(?<![a-z])(?:(?P<c1>{_CODE})\s*(?P<s1>{_SC})?|(?P<s2>{_SC}
 def money_unit(text) -> tuple | None:
     """(currency, scale) a text states: '$m' -> ('USD', 1e6), "SAR '000" -> ('SAR', 1e3), 'in thousands' -> ('', 1e3)."""
     t = str(text).translate(_DIGITS).lower().replace("us$", "$").replace("ريال سعودي", "ريال")
-    m = _UNIT.search(t)
-    if m:
-        s = m.group("s1") or m.group("s2")
-        return _CUR[m.group("c1") or m.group("c2")], _SCALE[s] if s else 1.0
+    said = [(_CUR[m.group("c1") or m.group("c2")], m.group("s1") or m.group("s2")) for m in _UNIT.finditer(t)]
+    if len({c for c, _ in said}) > 1:                              # "at the budget dollar rate, EGP m" is in EGP; "USD per EUR" in neither
+        said = [x for x in said if x[1]] if len({c for c, s in said if s}) == 1 else []
+        if not said:
+            return None
+    if said:
+        c, s = said[0]
+        return c, _SCALE[s] if s else 1.0
     ws = t.translate(_SAME).translate(_APART).split()
     for a, w in zip(["", *ws], ws):                                # "in thousands", "بالمليون"
         w = w if a in ("in", "en") else next((w[len(p):] for p in ("بال", "ب") if w.startswith(p)), "")

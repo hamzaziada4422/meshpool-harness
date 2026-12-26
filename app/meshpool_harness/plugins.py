@@ -39,15 +39,16 @@ MARK = ".from-plugin"                    # in each skill folder a plugin added: 
 INSTRUCTION_FILES = ("CLAUDE.md", "AGENTS.md", "instructions.md", "INSTRUCTIONS.md")
 
 KNOWLEDGE_WORK = "Anthropic knowledge-work plugins (Apache-2.0)"
-FINANCE_KIT = ["finance-buy-side-deal-analysis", "finance-trading-comps", "finance-precedent-transactions",
+FINANCE_KIT = ["finance-work", "finance-credit-paper", "finance-lbo", "finance-buy-side-deal-analysis", "finance-model-check",
+               "finance-results-note", "finance-teaser", "finance-deck-refresh", "finance-trading-comps", "finance-precedent-transactions",
                "finance-dcf-valuation", "finance-assumption-book", "finance-three-statement-model",
                "finance-valuation-method-selection", "finance-research-method"]
 BUILTIN = [
     {"id": "finance-kit", "name": "Finance kit", "prefix": None, "skills": FINANCE_KIT,
      "source": "meshpool", "license": "Apache-2.0",
-     "description": "Buy-side valuation work: deal analysis, trading comps, precedent transactions, spreading and "
-                    "three-statement models, DCF, method selection and weighting, and an assumption book where every "
-                    "input has a driver and a source."},
+     "description": "Credit papers, buyouts, mergers, results notes, teasers, model checks and updates of a deck you have. "
+                    "Also trading comps, precedent transactions, three-statement models, DCF, the choice of method, and an "
+                    "assumption book where every input has a driver and a source."},
     {"id": "ecc", "name": "Everything Claude Code (ECC)", "prefix": "ecc-", "source": "ECC (Affaan Mustafa, MIT)",
      "license": "MIT",
      "description": "Engineering skills from ECC: test-driven development, verification, security review, coding "

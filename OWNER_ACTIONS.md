@@ -156,6 +156,30 @@ How it works for every service below:
 4. Package it so that other orgs can allow it. Their administrator still has to turn on the MCP server in their Setup.
 5. Put the consumer key in `salesforce_client_id`.
 
+### LSEG
+
+1. Open https://www.lseg.com/en/solutions/ai-finance-solutions/lseg-mcp and press Request details. Ask to have meshpool
+   added as an app that LSEG customers can use with its MCP server. The page has no form where you register an app
+   yourself, and LSEG's sign-in service refused to register one (tried on 27 December 2026).
+2. Give them the redirect address `http://127.0.0.1:8765/oauth/callback`, and ask for a public client with PKCE.
+3. Put the client ID in `lseg_client_id`, unless it needs a secret.
+
+### PitchBook
+
+1. PitchBook signs in only AI platforms that it approved (https://pitchbook.com/help/getting-started-with-pitchbook-premium-connector
+   lists them). Its sign-in service refused to register meshpool on 27 December 2026. Ask PitchBook to approve it.
+2. Give them the redirect address `http://127.0.0.1:8765/oauth/callback`, and ask for a public client with PKCE.
+3. Put the client ID in `pitchbook_client_id`, unless it needs a secret.
+
+### Asana
+
+1. Open https://app.asana.com/0/my-apps, press Create new app and choose MCP app.
+2. Under OAuth, add the redirect address `http://127.0.0.1:8765/oauth/callback`.
+3. Under Manage distribution, choose Any workspace.
+4. See whether it signs in without its secret (check). Asana's sign-in service says that it takes a client with a
+   secret: then leave the value empty.
+5. Put the client ID in `asana_client_id`.
+
 ### Odoo and Shopify
 
 Nothing to register. Every customer has an address of their own and makes a key there; the app shows how. Both were

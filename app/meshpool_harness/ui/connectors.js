@@ -34,7 +34,7 @@ function cgPanel(c) {
     : field("client_id", T("cg.f.client_id")) + field("client_secret", T("cg.f.client_secret"), {secret: true, optional: true, eg: T("settings.client_secret")});
   return `${first ? "" : `<button class="linkbtn" data-setup="${id}" aria-expanded="${open}" aria-controls="cg-${id}">${T(c.own_client ? "cg.other" : "cg.yours")}</button>`}
     <form class="cguide" id="cg-${id}" data-cg="${id}" ${open ? "" : "hidden"} novalidate>
-      <p>${esc(T(site ? "cg.why_site" : "cg.why", {name: c.name}))}</p>
+      <p>${esc(T(g.why || (site ? "cg.why_site" : "cg.why"), {name: c.name}))}</p>
       <ol>${g.steps.map(s => `<li>${cgPic(s.pic, s.label)}<span>${esc(T(s.key, s.values))}</span></li>`).join("")}</ol>
       ${g.note ? `<p>${esc(T(g.note))}</p>` : ""}
       ${g.console ? `<a class="btn" href="${esc(g.console)}" target="_blank" rel="noopener">${esc(T(g.link, {name: c.name}))}</a>` : ""}

@@ -1,3 +1,3 @@
-This skill comes from Anthropic's knowledge-work plugins (finance plugin, skill `variance-analysis`), licensed under the Apache License 2.0 (LICENSE in this folder).
+This guide is adapted from Anthropic's knowledge-work plugins (finance plugin, skill `variance-analysis`) and financial-services repository (https://github.com/anthropics/financial-services, commit 18162e3, skill `variance-commentary`), licensed under the Apache License 2.0 (LICENSE in this folder).
 
-Changes made for Meshpool: the skill name is prefixed with the plugin name (`finance-variance-analysis`), and the plugin's CONNECTORS.md is copied into this folder with the link updated. The instructions are otherwise unchanged.
+Changes made for meshpool: rewritten and shortened to what a small model can follow in one reading, with a split that adds up and items sorted by what has to be done; the plugin's CONNECTORS.md is no longer needed and was taken out.

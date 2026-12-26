@@ -409,3 +409,25 @@ def test_a_file_sent_with_a_short_edit_gets_the_editor(tmp_path, text):
     sent = text + ("\n\nAttached files (in meshpool's attachments for this chat): /h/att/Client letter.docx\n\nThe user's own file is at: "
                    "/h/Client letter.docx. Read the attached copy; do not search for it.")
     assert {"edit_office_file", "check_document"} <= set(job(say(a, sent)[0]))
+
+
+def test_the_slides_engine_is_offered_only_for_a_company_look(tmp_path, monkeypatch):
+    """A finance chat listed office_task with "use it for slide decks": the model handed over a buyout case it had worked out,
+    and the engine drew a buyout of its own, in another currency (27 Dec 2026). A new deck is written by the model."""
+    from meshpool_harness import chat_text as CHAT
+    from meshpool_harness.agent import toolset as TS
+    from meshpool_harness.core import tools as T
+    whole = T.SCHEMAS["office_task"]["function"]
+    mine = TS._data_only(T.SCHEMAS["office_task"])["function"]
+    assert mine["parameters"]["properties"]["engine"]["enum"] == ["data"] and "slides.md" in mine["description"]
+    assert set(mine["parameters"]["properties"]) == {"engine", "request", "files"} and mine["parameters"]["required"] == ["engine", "request"]
+    assert whole["parameters"]["properties"]["engine"]["enum"] == ["slides", "data"]          # the whole one is not touched
+    a = chat(tmp_path)
+    say(a, "Build an LBO model from this")
+    assert a._tools_rest["office_task"]["function"]["parameters"]["properties"]["engine"]["enum"] == ["data"]
+    assert "slides.md" in a._lazy.search([], "powerpoint")
+    monkeypatch.setattr(CHAT, "company_look", lambda: True)
+    b = chat(tmp_path)
+    say(b, "Build an LBO model from this")
+    assert "slides" in b._tools_rest["office_task"]["function"]["parameters"]["properties"]["engine"]["enum"]
+    assert "slides.md" not in b._lazy.search([], "powerpoint")

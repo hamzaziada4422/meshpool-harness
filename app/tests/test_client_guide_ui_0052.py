@@ -8,7 +8,7 @@ import pytest
 from f1_support import App, new_page, shot, sync_api
 
 SERVICES = ["google-gmail", "google-calendar", "google-drive", "slack", "hubspot", "box", "docusign", "mailchimp",
-            "crunchbase"]
+            "crunchbase", "lseg", "pitchbook", "asana"]
 PORT = {"en": 20521, "ar": 20522}
 
 

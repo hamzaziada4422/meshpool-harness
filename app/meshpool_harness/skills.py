@@ -290,7 +290,7 @@ for _name, _old in {
                      "d46e49a807afb27e68fdee6c949f2915b7a175e8fef39fe2cec4bac9911503ad"},
     "deck-polish-review": {"d2ea64c60fc0f5dfeb091a3581f111509bb482c57a28d0bd86dfab091e910f86"},
     "deck-template-fill": {"16881250fb2dfb3d170a049e4d916967dca041103dd9800bd1997cd38eff8399"},
-    "excel-model": {"0046e143af9cf7651df14903f0273f7916a0117da029ca2473e3d54527914606", "84d5858f84ebf0bcfcd95d644e23eece5da3054ab3c8f58530143d9233cb75bd"},
+    "excel-model": {"0046e143af9cf7651df14903f0273f7916a0117da029ca2473e3d54527914606", "84d5858f84ebf0bcfcd95d644e23eece5da3054ab3c8f58530143d9233cb75bd", "9ab54b16ce3905cccd47936d7328bbdf8b594c51126040e50607f03cb077059b"},
     "feedback-synthesis": {"9758008219e2a763e8c805db24ee1a7c09554f994bbc1e8e43f92de775e57674"},
     "finance-dcf-valuation": {"19f57c710f1966944a43533e63e920350fe8d6dbef2892eec7c1fe9a1da4d758", "57d147c1a535dc4ea3eee405f7a338f43321d16a8cde12fa4d0da232fc87955c", "a711fdacaae10c16b9800c78ed2730a81c20bfb1bf16ef2adcce8d7727d513fe"},
     "finance-three-statement-model": {"058952880862221d5f5a256d590959ce6372347e5708935b168e3e7a486a0a66"},
@@ -304,6 +304,16 @@ for _name, _old in {
     "statements-to-excel": {"482c2eaec51e5d27eff1a7303bd104cffbf9087ddec5b938e2d0d51a0fa2ae6a", "d60653e5fa93c4788a08dec8137a5ee91dc1d620111f3fee26264f4e19f00f22"},
     "survey-analysis": {"f7b348f4fea53487a9544c5f9d73eb0841a06061c8dbaf7266ecd29c0c2d3466"},
     "translate-document": {"1fb7cbc2060c9a901e40d10911e0f7fe8b1f1f2c22ac8ae00bcb1a4252332bc6"},
+    # 0.0.55: one short guide for each finance job, merged with those of Anthropic's financial-services repository
+    "finance-buy-side-deal-analysis": {"6186a52f67fa2402078894fd5036bea03499286789ca09925fe70ed325c5038a"},
+    "finance-reconciliation": {"5a1786698dbae527a752b58d5ec5a8bdf03172dc4442befcd98fe7fc4e8ab268"},
+    "finance-trading-comps": {"647d4b3f30ee964297289fe6a5e71de3e572503aa075e8b84beb1d25a9b37438"},
+    "finance-variance-analysis": {"1fd201438fdda886195c66bc5d4a801c90199619e068fe8316f3c447a696bbaf"},
+    # never in a release, only in test builds
+    "slides": {"7bd63c4f1610ec4a99979e1335f08fdb0d6b2e993fc593efbde3e168643f30b3", "01c090e8ae1d01504b8b45aa2d6af13fc4ec008d985d82e412adccee497f8c38", "21658923513e794be03d830a656fade2d5027efa59c38e8a04aac383e535cbd9",
+               "553c46f972f98f0edf417c5fcf026312046e9a238cfc944420dc8cd331b99ab3",
+               "a367c49aced87ae5defee6c21de703f5cfe2805f4b3e03d11c8d4284a4fb600a", "bbcb11109aca97af841d44b8e4abb6bbeaf5f5cf3298eaf3e0afb8a183258ccb",
+               "fe7415753134226765ec5e81fd17348a35ca7d736db8d896696cb3cca386de78"},
 }.items():
     REFRESHED_DEFAULTS.setdefault(_name, set()).update(_old)
 
