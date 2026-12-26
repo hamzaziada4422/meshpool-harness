@@ -266,6 +266,23 @@ def test_what_goes_at_the_end_of_a_chat_never_pulls_the_text_down(rig, up):
         assert pg.evaluate("() => document.querySelector('#col').style.minHeight") == "" and pg.errors == []
 
 
+def test_a_short_reply_in_the_room_of_a_card_leaves_the_line_under_it(rig):
+    """After a question the reply opened its box downwards, into the room the card had left, and the cost line under it went down 8 px in three steps."""
+    with sync_api.sync_playwright() as pw:
+        pg = rig.page(pw, 1280, 700)
+        rig.new(pg)
+        rig.say(pg, "Say hello")
+        pg.evaluate(LINES, 60)
+        pg.evaluate("() => { const d = document.createElement('div'); d.id = 'goes'; d.style.height = '280px'; document.querySelector('#col').append(d); }")
+        pg.wait_for_timeout(500)
+        got = pg.evaluate("""() => new Promise(done => { document.querySelector('#goes').remove(); const at = [], t0 = performance.now(), ch = new MessageChannel();
+          setTimeout(() => { S.cur.q.push({type: 'user', text: 'Which months?', i: 90}, {type: 'text_delta', text: 'All twelve months, then.'}); drainQ(S.cur, true); }, 100);
+          setTimeout(() => { S.cur.q.push({type: 'assistant', text: 'All twelve months, then.', i: 91}, {type: 'turn_end', turn: {}, i: 92}); drainQ(S.cur, true); window._foot = [...document.querySelectorAll('.turnfoot')].pop(); }, 130);
+          ch.port1.onmessage = () => { if (window._foot) at.push(Math.round(window._foot.getBoundingClientRect().top)); };
+          const f = () => { ch.port2.postMessage(0); performance.now() - t0 < 1500 ? requestAnimationFrame(f) : done(at); }; f(); })""")
+        assert len(got) > 5 and max(got) - got[0] <= 1 and pg.errors == [], got
+
+
 @pytest.mark.parametrize("cards_first", [False, True])
 def test_a_deck_with_a_result_card_has_no_second_card(rig, cards_first):
     """A chat opened again drew the deck's file card too and took it away a moment later: 143 px, two seconds after the chat was there."""

@@ -1962,6 +1962,8 @@ const EASE = new Set();
 const lessMotion = () => document.documentElement.dataset.motion === "reduce" || !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
 function easeStart(node) { wakeFrame(); if (!node || EASE.has(node) || lessMotion()) return; node.classList.add("rv"); if (!node.style.height) node.style.height = Math.round($(":scope > .mdh", node)?.offsetHeight || 0) + "px"; EASE.add(node); }
 function easeEnd(node) { if (node) node.dataset.done = "1"; }
+// With room under the last line (setupScroll) the reply opens downwards, and what stands under it went down with it, 8 px in three steps: there it is open at once.
+function easeNow() { for (const n of EASE) if (n.dataset.done === "1") { n.style.height = ""; n.classList.remove("rv"); EASE.delete(n); } }
 function easeAll() {
   for (const n of EASE) {
     if (!n.isConnected) { EASE.delete(n); n.style.height = ""; n.classList.remove("rv"); continue; }
@@ -2210,7 +2212,7 @@ function setupScroll() {
   const natural = () => {
     let last = col.lastElementChild; while (last && !last.getClientRects().length) last = last.previousElementSibling;
     return last ? last.getBoundingClientRect().bottom - col.getBoundingClientRect().top + parseFloat(getComputedStyle(last).marginBottom) + parseFloat(getComputedStyle(col).paddingBottom) : 0; };
-  const room = h => { hold.h = h; col.style.minHeight = h + "px"; };
+  const room = h => { hold.h = h; col.style.minHeight = h + "px"; easeNow(); };
   const release = () => { col.style.minHeight = ""; hold.h = col.offsetHeight; };
   const keep = () => {
     const h = col.offsetHeight, w = col.offsetWidth;
@@ -2658,7 +2660,7 @@ function evTurnEnd(ev, cur, add) {
   endLook(cur, "");
   if (/^Checking it as\b/i.test(String(cur.activity || ""))) cur.activity = ""; cur.activityTool = "";      // the check is over: the status line does not keep its words
   cur.gateEl?.remove(); cur.gateEl = null; cur.jobStage = ""; cur.jobStageRaw = ""; cur.down = false; cur.downEl = null;
-  settleSteps(""); settleLive(cur);
+  settleSteps(""); settleLive(cur); if (col.style.minHeight) easeNow();
   closeGroup(); keepDraft(cur); joinSteps();
   // the reply is in: count the problems it reports, in the steps of this turn (all of the chat's, at every turn, was
   // most of the time a long chat took to open)
