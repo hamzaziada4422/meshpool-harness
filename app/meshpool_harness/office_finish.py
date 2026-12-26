@@ -325,8 +325,8 @@ def _words(scope: str, request: str) -> str:
 # What the workbook rules prove. The others say how a model is best laid out (a colour for inputs, a Source column, frozen
 # panes, a checks tab), and a sound one-page budget was sent back for each of them. None: every check of the rule.
 _PROVED_X = {"X0": None, "X3": ("bs_imbalance",), "X4": ("tieout_nonzero",), "X5": None, "X6": ("circular_reference",),
-             "X7": ("recompute_mismatch",), "X12": ("master_flag_wrong", "checks_failing", "check_refs_empty", "check_refs_own_sheet")}
-_GUESSED = ("sheets:hardcoded_number", "sheets:missing_sheets", "sheets:no_formulas", "asked:section", "md:source_missing", "logic:not_moved",
+             "X7": ("recompute_mismatch",), "X12": ("master_flag_wrong", "checks_failing", "check_refs_empty")}
+_GUESSED = ("sheets:hardcoded_number", "sheets:limit_missed", "sheets:check_refs_own_sheet", "sheets:missing_sheets", "sheets:no_formulas", "asked:section", "md:source_missing", "logic:not_moved",
             ASSUMPTION_RULE)
 _PROVED_DCF = ("dcf:units", "dcf:sanity", "dcf:errors")
 

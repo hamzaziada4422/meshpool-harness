@@ -759,6 +759,43 @@ _GOOD = frozenset(W._phrases("ok|okay|pass|passed|true|yes|met|complies|complian
 _BAD = frozenset(W._phrases("error|fail|failed|false|no|breach|breached|not met|not ok|check|review|mismatch|unbalanced|out of balance|non|non conforme|erreur|لا|خطا|غير مطابق|غير متوازن|اخلال|مخالف|خرق"))
 
 
+def _one(wb, n):
+    """The one cell a reference names, or None."""
+    if n[0] != "r" or n[7] and n[2:4] != n[4:6] or n[1] not in wb.sheetnames or not hasattr(wb[n[1]], "cell"):
+        return None
+    return wb[n[1]].cell(n[2], n[3])
+
+
+def ties(wb, formula: str, sheet: str, deeper: bool = True) -> bool:
+    """The formula asks whether two figures are the same: =B12=C12, ABS(B12-C12)<0.01, or a cell that holds that difference.
+    A limit that is met or missed (=IF(B14>=0,...)) is a result of the model, not a check that must hold."""
+    def tree(f, at):
+        try:
+            return _Parser(str(f)[1:], at, _names(wb)).whole() if isinstance(f, str) and f.startswith("=") else None
+        except (Unsupported, RecursionError, ValueError, IndexError):
+            return None
+
+    def gap(n) -> bool:                                 # the size of a difference between two figures, not of a rate against 1
+        if n[0] == "f" and n[1] in ("ABS", "ROUND") and n[2]:
+            parts = [m for _, m in terms(n[2][0])]
+            return n[1] == "ROUND" and gap(n[2][0]) or n[1] == "ABS" and not any(m[0] == "n" and m[1] for m in parts)
+        at = _one(wb, n)
+        t = tree(at.value, at.parent.title) if at is not None else None
+        return t is not None and gap(t)
+
+    t = tree(formula, sheet)
+    if t is None:
+        return False
+    for n in walk(t):
+        if n[0] == "o" and n[1] == "=" and not {n[2][0], n[3][0]} & {"s", "b"}:
+            return True
+        if n[0] == "o" and (n[1] in ("<", "<=") and gap(n[2]) or n[1] in (">", ">=") and gap(n[3])):
+            return True
+    if deeper and t[0] == "f" and t[1] == "IF" and (at := _one(wb, t[2][0])) is not None:      # =IF(C5,"OK","CHECK")
+        return ties(wb, at.value, at.parent.title, False)
+    return False
+
+
 def verdict(v) -> bool | None:
     """What a check says: True (it holds), False (it does not), None (neither)."""
     if isinstance(v, bool):

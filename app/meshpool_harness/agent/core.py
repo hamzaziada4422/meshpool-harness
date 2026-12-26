@@ -791,6 +791,9 @@ AUTO_NOTE = ("\n\n\u200b[meshpool] Full access is on: the user wants this done w
              "say what you assumed, and keep going. Stop only to ask a question you truly cannot settle yourself "
              "(ask_user), or when the task is done. meshpool itself asks the user before a delete that cannot be "
              "undone.")
+AUTO_GO = ("[meshpool] Full access is on, so the user has already said to go ahead. Do not ask for permission or "
+           "confirmation: carry on with the remaining work now and finish the task. Ask (ask_user) only a question you "
+           "cannot settle yourself.")
 SKIP_NOTE = ("\n\n\u200b[meshpool] Skip permissions is on: the user wants this done without any check-ins or "
              "permission questions. Act without asking: run commands, edit, create, overwrite and delete files, install "
              "packages, use the internet and work outside the folder as the task needs. Never ask for permission or "
@@ -802,6 +805,28 @@ SKIP_NOTE = ("\n\n\u200b[meshpool] Skip permissions is on: the user wants this d
              "disk, deleting cloud resources) and before a file or something private it read goes to another computer, so just "
              "make the call and meshpool will ask. Use ask_user only for a "
              "fact only the user has (a secret, a choice no file or tool can settle).")
+SKIP_GO = ("[meshpool] Skip permissions is on, so the user has already said yes to everything except real "
+           "destruction, which meshpool asks about itself. Do not ask for permission or confirmation: carry on with "
+           "the remaining work now and finish the task.")
+# A reply that ends by asking leave to go on ("Shall I proceed?"): in Full access the person said yes beforehand, and with
+# meshpool -p nobody can answer, so that is work announced and not started. It goes on, once a turn.
+_ASKS_TO_GO_ON = re.compile(
+    r"\b(?:shall|should|can|may) I (?:go ahead|proceed|continue|keep going|carry on|start|begin|implement|apply|"
+    r"make (?:these|the|those) changes|do (?:it|that|this))\b[^?\n]*\?"
+    r"|\b(?:do you )?want me to (?:go ahead|proceed|continue|keep going|carry on|start|implement|apply|fix)\b[^?\n]*\?"
+    r"|\bwould you like me to (?:go ahead|proceed|continue|keep going|carry on|start|implement|apply|fix)\b[^?\n]*\?"
+    r"|\b(?:let me know|tell me) (?:if|whether|when) (?:you(?:'d| would) like me to |I should |to )?"
+    r"(?:proceed|continue|go ahead|carry on)\b"
+    r"|\b(?:ready|ok|okay) to (?:proceed|continue)\?", re.I)
+
+
+def _asks_only_leave(text: str) -> bool:
+    """The reply ends by asking leave to go on, and asks nothing else: a second question or "A or B?" is the person's to answer."""
+    tail = str(text or "")[-500:]
+    m = _ASKS_TO_GO_ON.search(tail)
+    return bool(m) and tail.count("?") <= 1 and " or " not in m.group(0).lower()
+
+
 RESUME_NOTE = ("\n\n\u200b[meshpool] Your previous turn was cut off by an error (such as a rate limit or a lost "
                "connection) before you finished. Unless this message asks for something else, pick the task up exactly "
                "where it stopped: the tool calls and results above are what was already done, so do not redo finished "
@@ -6106,6 +6131,12 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
                             "you need the user's answer, say so briefly and end your turn.")})
                         continue
                     if self.has_steers():           # added while the checks above ran
+                        continue
+                    if (self.mode in C.FULL_MODES and not self.plan and not tools_off and not g.get("went_on")
+                            and (self._turn_steps or self.mode in C.SKIP_MODES) and not g.get("handed_back")
+                            and _asks_only_leave(content) and not self._look_only(g)):
+                        g["went_on"] = True
+                        NOTE.send(self, NOTE.CARRY_ON, "leave given beforehand", SKIP_GO if self.mode in C.SKIP_MODES else AUTO_GO)
                         continue
                     if (not self.plan and not tools_off and not self._pace_wrapped and not g.get("act_nudged")
                             and _announces_action(_prose_before_call(final)) and self._tools_offered()
