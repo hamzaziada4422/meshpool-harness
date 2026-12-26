@@ -114,23 +114,24 @@ _SAME = (("equity", "stake", "shares", "share", "stock", "round"), ("loan", "deb
 _ONLY_IF = re.compile(r"(?i)\b(?:if|unless|until|only|once|when|whether|would|could|should we|versus|vs|or)\b[^.;:]{0,50}$")
 
 
-def decisions(words: str, root=None) -> list[tuple[str, set[str]]]:
-    """[(the line, the words of the thing decided on)] of every choice the request or its brief asks for ("Buy / Hold / Pass on the equity")."""
-    from engines.review import asks as K
-    out = []
-    texts = [t for _, t in K.briefs(words, root)] + K._messages(words)
-    for line in "\n".join(texts).splitlines():
-        m = re.search(r"(?i)\b(?:buy|hold|pass|participate|approve|decline|accept|reject|invest|go|sell|lend)\s*(?:/|\bor\b)\s*[^/\n]{2,24}(?:/[^/\n]{2,24})?\bon\s+(?:the|our|this|an?)\s+([^().,;\n]{3,70})", line)
-        if not m:
-            continue
-        about = set(re.findall(r"[a-z]{4,}", m.group(1).lower()))
-        for same in _SAME:
-            if about & set(same):
-                about = set(same)
-                break
-        if about not in [a for _, a in out]:
-            out.append((" ".join(line.split())[:160], about))
+def decisions(words: str, root=None, sheet: dict | None = None) -> list[tuple[str, set[str]]]:
+    """[(the question, the words of the thing decided on)] of every decision on the job sheet; without a sheet, of those code finds in the request."""
+    from engines.review import job
+    out: list = []
+    for d in (sheet or job.read_request(words, root))["decisions"]:
+        if (thing := about(d["question"])) not in [a for _, a in out]:
+            out.append((d["question"][:160], thing))
     return out
+
+
+def about(question: str) -> set[str]:
+    """The words of the thing a decision is about ("the equity"): what a sentence has to name to be about it."""
+    m = re.search(r"(?i)\bon\s+(?:the|our|this|an?)\s+([^().,;?\n]{3,70})", question)
+    words = set(re.findall(r"[^\W\d_]{4,}", (m.group(1) if m else _SAID.sub(" ", question)).lower())) - _ASKING
+    return next((set(same) for same in _SAME if words & set(same)), words)
+
+
+_ASKING = {"should", "whether", "which", "what", "would", "could", "will", "with", "from", "this", "that", "your", "their", "recommend", "recommendation", "decision", "final", "clear", "have", "does", "committee"}
 
 
 def verdict(line: str, about: set[str]) -> str:
@@ -153,9 +154,9 @@ def verdict(line: str, about: set[str]) -> str:
     return found[0] if len(set(found)) == 1 else ""
 
 
-def _decided(files: list[Read], words: str, root) -> dict:
+def _decided(files: list[Read], words: str, root, sheet=None) -> dict:
     out: dict = {}
-    for line, about in decisions(words, root):
+    for line, about in decisions(words, root, sheet):
         said = []                                          # (file, where, text, verdict, title)
         for f in files:
             for where, t, title in f.lines:
@@ -292,11 +293,11 @@ def _assumed(files: list[Read]) -> dict:
 _WORST = re.compile(r"(?i)\b(?:worst|severe|extreme|stress(?:ed)?|bear|downside|adverse|contract (?:is )?lost|default|loss given)\b")
 
 
-def _worst(files: list[Read], words: str, root) -> dict:
+def _worst(files: list[Read], words: str, root, sheet=None) -> dict:
     """The model has a bad case and the file that recommends does not show one."""
     labels = [(m, label) for m in files if m.kind == "model" for _, label, vals, _ in m.rows if _WORST.search(label) and vals]
     labels += [(m, h) for m in files if m.kind == "model" for _, _, vals, _ in m.rows for h in vals if _WORST.search(h)]
-    if not labels or not decisions(words, root):
+    if not labels or not decisions(words, root, sheet):
         return {}
     out = {}
     for f in files:
@@ -305,12 +306,12 @@ def _worst(files: list[Read], words: str, root) -> dict:
     return out
 
 
-def check(paths, words: str = "", root=None) -> dict:
+def check(paths, words: str = "", root=None, sheet: dict | None = None) -> dict:
     files = [r for r in (load(p) for p in paths) if r]
     out: dict = {}
     parts = [_alone(files), _figures(files), _assumed(files)]
-    if words:
-        parts += [_decided(files, words, root), _worst(files, words, root)]
+    if words or sheet:
+        parts += [_decided(files, words, root, sheet), _worst(files, words, root, sheet)]
     for part in parts:
         for p, fails in part.items():
             out.setdefault(p, []).extend(fails)
@@ -358,7 +359,7 @@ def read(ask, paths, words: str = "", root=None) -> dict:
     if len(files) < 2:
         return {}
     brief = "\n\n".join(f"=== the brief: {n} ===\n{t[:6000]}" for n, t in K.briefs(words, root))
-    user = (f"The person asked:\n{K._messages(words)[0][:2000] if words else ''}\n\n{brief}\n\n"
+    user = (f"The person asked:\n{K.messages(words)[0][:2000] if words else ''}\n\n{brief}\n\n"
             + "\n\n".join(f"=== {f.path.name} ({f.kind}) ===\n{_digest(f, 16000 if f.kind == 'model' else 12000)}" for f in files))
     try:
         d = json.loads(re.search(r"\{.*\}", str(ask(SYSTEM, user) or ""), re.S).group(0))
