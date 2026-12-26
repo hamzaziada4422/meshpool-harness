@@ -11,7 +11,10 @@ An exhibit is headed by what it shows and holds the figures that show it. Its ki
     grid      one result under two drivers against its hurdle                   across, down, cells; hurdle; base [row, column]
     table     a few rows to read across                                         columns, rows; mark: the row that matters
 
-    settle(ex)            the exhibit with its numbers read ("1.31x" is 1.31 and its unit x), whatever wrote it
+A value is a number, with the unit of all of them in "in" ("\u20acm", "%", "x"), a figure of the workbook ({"n", "unit", "places"}), or words that hold
+one figure and can be read for certain (amount.py).
+
+    settle(ex)            the exhibit with its figures read and changed into one unit and one scale, whatever wrote it
     faults(ex)            why it shows nothing, or would mislead: words for its writer ([] when it is good)
     chart(shapes, ex, x, y, w, h, look)    a native chart on a slide
     chart_parts(ex, look, w, h)            the same chart as (xml, workbook) for a Word file
@@ -32,6 +35,10 @@ from pptx.enum.dml import MSO_LINE, MSO_THEME_COLOR as TC
 from pptx.oxml.ns import qn
 from pptx.util import Inches, Pt
 
+from engines.sheets import units as U
+
+from . import amount as A
+
 CHARTS = ("support", "cases", "path", "bridge", "peers")
 KINDS = CHARTS + ("flow", "grid", "table")
 RED = "C0392B"                                          # the one fixed colour: bad news (meaning.RED)
@@ -40,27 +47,10 @@ RED = "C0392B"                                          # the one fixed colour: 
 SLIDE_LOOK = {"main": TC.ACCENT_1, "dark": TC.TEXT_2, "quiet": TC.ACCENT_5, "bad": RED, "line": TC.TEXT_1, "text": TC.TEXT_1,
               "muted": TC.ACCENT_6, "ground": TC.BACKGROUND_1, "size": 12, "font": None}
 
-_NUM = re.compile(r"[-+\u2212(]?\s*(?:[^\d\s.,()+\-\u2212%]{0,4}\s?)[-\u2212]?\d[\d,\u066c]*(?:[.\u066b]\d+)?")
-_EASTERN = str.maketrans("\u0660\u0661\u0662\u0663\u0664\u0665\u0666\u0667\u0668\u0669\u066b", "0123456789.")
-
-
 def number(v) -> tuple[float | None, str, int]:
-    """(value, its unit when that is "x" or "%", decimals) of a figure as somebody wrote it: 1.31, "1.31x", "(4.2)", "\u20ac12.5m"."""
-    if isinstance(v, bool) or v is None:
-        return None, "", 0
-    if isinstance(v, (int, float)):
-        t = f"{v:.4f}".rstrip("0")
-        return float(v), "", min(2, len(t.split(".")[1]) if "." in t else 0)
-    t = str(v).translate(_EASTERN).replace("\u066a", "%").strip()
-    m = _NUM.search(t)
-    if not m:
-        return None, "", 0
-    core = re.sub(r"[^\d.]", "", m.group(0)).strip(".")
-    if not core:
-        return None, "", 0
-    neg = bool(re.search(r"[-\u2212]", m.group(0))) or m.group(0).strip().startswith("(") and ")" in t
-    unit = "%" if re.match(r"\s*%", t[m.end():]) else "x" if re.match(r"\s*[x\u00d7]\b", t[m.end():]) else ""
-    return (-1 if neg else 1) * float(core), unit, min(2, len(core.split(".")[1]) if "." in core else 0)
+    """(value, its unit, decimals) of a figure as somebody wrote it: 1.31, "1.31x", "(4.2)", "\u20ac12.5m"."""
+    a = A.read(v)
+    return a.n, a.unit, a.places
 
 
 def text(v) -> str:
@@ -69,49 +59,122 @@ def text(v) -> str:
 
 def _point(p) -> dict:
     p = p if isinstance(p, dict) else {"label": "", "value": p}
-    out = dict(p, label=text(p.get("label") or p.get("name")))
-    for k in ("value", "low", "high"):
-        if p.get(k) is not None:
-            out[k], out[f"_{k}u"], out[f"_{k}d"] = number(p[k])
-    return out
+    return dict(p, label=text(p.get("label") or p.get("name")))
+
+
+def _unit(ex: dict) -> str:
+    """The unit an exhibit gives for all its figures: in "in", else in the line under its head."""
+    return A.unit_of(ex["in"]) or text(ex["in"]) if text(ex.get("in")) else A.unit_of(ex.get("unit"))
 
 
 def settle(ex: dict) -> dict:
-    """The exhibit with every figure read and one unit and one number of decimals for all of them. The original is not changed."""
+    """The exhibit with every figure read, all of them in one unit and with one number of decimals. "asks" holds what could not be read for
+    certain; nothing is drawn then. The original is not changed."""
     ex = copy.deepcopy(ex) if isinstance(ex, dict) else {}
     if "decimals" in ex:                                   # settled already
         return ex
     ex["kind"] = text(ex.get("kind")).lower()
     for k in ("head", "unit", "source"):
         ex[k] = text(ex.get(k))
-    for k in ("rows", "steps") if ex["kind"] in CHARTS else ():
+    ex["lang"] = text(ex.get("lang")) or A.lang()
+    if ex["kind"] == "grid":
+        _grid_in_one_unit(ex)
+    if ex["kind"] not in CHARTS:
+        return ex
+    for k in ("rows", "steps"):
         ex[k] = [_point(r) for r in ex.get(k) or [] if r not in (None, "")] if isinstance(ex.get(k), list) else []
-    for k in ("start", "end", "line") if ex["kind"] in CHARTS else ():
-        if ex.get(k) not in (None, "", {}):
-            vals = ex[k].get("each") if isinstance(ex[k], dict) else None
-            ex[k] = _point(ex[k])
-            if isinstance(vals, list) and vals:
-                got = [number(v) for v in vals]
-                ex[k].update(each=[g[0] for g in got], _valueu=next((g[1] for g in got if g[1]), ""), _valued=max(g[2] for g in got))
-        else:
-            ex[k] = None
-    if ex["kind"] in CHARTS:
-        pts = [p for p in ex["rows"] + ex["steps"] + [ex["start"], ex["end"], ex["line"]] if p]
-        units = [p.get(f"_{k}u") for p in pts for k in ("value", "low", "high") if p.get(k) is not None]
-        said = "%" if re.search(r"%|\bper cent\b", ex["unit"]) and not any(units) else ""
-        ex["mark_unit"] = next((u for u in units if u), "") or said
-        ex["decimals"] = max([p.get(f"_{k}d") or 0 for p in pts for k in ("value", "low", "high")] or [0])
+    for k in ("start", "end", "line"):
+        ex[k] = _point(ex[k]) if ex.get(k) not in (None, "", {}) else None
+    was = A.LANG.set(ex["lang"])
+    try:
+        _figures_in_one_unit(ex)
+    finally:
+        A.LANG.reset(was)
     return ex
 
 
-_PERIOD = re.compile(r"(?i)^\W*(?:[^\W\d_]{1,9}\W{0,2})?(?:'?\d{1,4})(?:\s*[-/\u2013]\s*'?\d{2,4})?(?:\W{0,2}[^\W\d_]{0,6})?(?:\W{0,2}\d{2,4})?(?:\W{0,2}[^\W\d_]{1,2})?\W*$")
-_MONTH = re.compile(r"(?i)^(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]{0,6}\.?(?:\W*\d{2,4})?$")
+def _figures_in_one_unit(ex: dict) -> None:
+    said, slots, got = _unit(ex), [], []
+    for p in [*ex["rows"], *ex["steps"], *(p for p in (ex["start"], ex["end"], ex["line"]) if p)]:
+        own = A.unit_of(p["in"]) or text(p["in"]) if text(p.get("in")) else ""
+        at = [(p, k) for k in ("value", "low", "high") if p.get(k) is not None]
+        if isinstance(p.get("each"), list):
+            at += [(p["each"], i) for i in range(len(p["each"]))]
+        for holder, k in at:
+            a = A.read(holder[k])
+            slots.append((holder, k))
+            got.append(a._replace(unit=a.unit or own))
+    asks = list(dict.fromkeys(a.why for a in got if a.why))
+    unit, places, vals = "", 0, [None] * len(got)
+    if not asks:
+        unit, places, vals, why = A.one_scale(got, said)
+        asks = [why] if why else []
+    for (holder, k), v in zip(slots, vals if not asks else [None] * len(got)):
+        holder[k] = None if v is None else round(v, 10)
+    line = A.unit_of(ex["unit"])
+    ex["asks"], ex["in"] = asks, unit
+    ex["decimals"] = ex["places"] if isinstance(ex.get("places"), int) else places
+    ex["mark_unit"] = unit if unit in ("%", "x", "bps") or U.money(unit) and unit != line else ""
+    if unit and not ex["mark_unit"] and unit != line and unit.lower() not in ex["unit"].lower():
+        asks.append(f"say in its unit line what its figures count in ({unit})")
+    chances = [A.read(p.get("chance")) for p in ex["rows"]]
+    if any(c.n is not None for c in chances):
+        whole = any(c.unit == "%" for c in chances) or sum(c.n or 0 for c in chances) > 1.01      # 0.45 and 45 are the same probability
+        for p, c in zip(ex["rows"], chances):
+            if c.n is not None:
+                p["chance"] = round(c.n * (1 if whole else 100), 6)
+            elif text(p.get("chance")):
+                p["chance"] = None
+
+
+def _grid_in_one_unit(ex: dict) -> None:
+    h, cells = ex.get("hurdle"), ex.get("cells")
+    if not isinstance(cells, list) or not all(isinstance(r, list) for r in cells):
+        return
+    lim = h.get("value") if isinstance(h, dict) else h
+    was = A.LANG.set(ex["lang"])
+    try:
+        got = [A.read(v) for r in cells for v in r] + [A.read(lim)]
+    finally:
+        A.LANG.reset(was)
+    asks = list(dict.fromkeys(a.why for a in got if a.why))
+    unit, places, vals, why = A.one_scale(got, _unit(ex)) if not asks else ("", 0, [None] * len(got), "")
+    ex["asks"] = asks or ([why] if why else [])
+    vals = iter(vals if not ex["asks"] else [None] * len(got))
+    ex["cells"] = [[None if (v := next(vals)) is None else round(v, 10) for _ in r] for r in cells]
+    if lim not in (None, ""):
+        ex["hurdle"] = dict(h if isinstance(h, dict) else {"label": ""}, value=next(vals))
+    ex["in"], ex["decimals"] = unit, ex["places"] if isinstance(ex.get("places"), int) else places
+    ex["mark_unit"] = unit if unit in ("%", "x", "bps") or U.money(unit) and unit != A.unit_of(ex["unit"]) else ""
+
+
+def cell(v, lang: str = "") -> str:
+    """What stands in a cell of a table: words as they are, a number as the page's language writes it, a year as a year."""
+    if isinstance(v, bool) or not isinstance(v, (int, float)):
+        return text(v)
+    return str(int(v)) if float(v).is_integer() and 1900 <= v <= 2100 else A.say(v, A.read(v).places, "", lang)
 
 
 def period(label) -> bool:
-    """A label that names a period: 2027, FY27E, Q3 26, Week 4, W4, 2026/27, March."""
-    t = text(label).translate(_EASTERN)
-    return bool(_PERIOD.match(t) or _MONTH.match(t))
+    """A label that names a period: 2027, FY27E, Q3 26, March."""
+    t = text(label)
+    return bool(U.period(t) or not any(c.isdigit() for c in U.western(t)) and U.period(f"{t} 2027"))
+
+
+def _shape(label: str) -> str:
+    return re.sub(r"\d+", "0", U.western(text(label)))
+
+
+def _periods(rows: list[dict]) -> list[bool]:
+    """Which rows of a path are periods. "W1" to "W13" are, by running on; so is where a path starts: "At close", "Today"."""
+    labels = [p["label"] for p in rows]
+    runs = [sum(_shape(o) == _shape(t) for o in labels) >= 3 and any(c.isdigit() for c in t) for t in labels]
+    out = [period(t) or r for t, r in zip(labels, runs)]
+    if len(out) > 2 and not out[0] and all(out[1:3]):
+        rest = [p["value"] for p in rows[1:] if p.get("value") is not None]
+        v = rows[0].get("value")
+        out[0] = v is None or not rest or not any(abs(v - s) < 1e-9 + 1e-3 * abs(s) for s in (sum(rest), sum(rest) / len(rest)))
+    return out
 
 
 def head_words(ex: dict) -> int:
@@ -120,10 +183,12 @@ def head_words(ex: dict) -> int:
 
 def faults(ex: dict) -> list[str]:
     """Why this exhibit does not show an argument, or would mislead. For its writer, in plain words."""
-    ex = ex if "decimals" in (ex or {}) or (ex or {}).get("kind") not in CHARTS else settle(ex)
+    ex = settle(ex) if (ex or {}).get("kind") in CHARTS + ("grid",) else ex or {}
     kind, out = ex.get("kind"), []
     if kind not in KINDS:
         return [f"its kind is \"{kind}\"; use one of {', '.join(KINDS)}"]
+    if ex.get("asks"):                                     # what cannot be read for certain comes first: the rest rests on it
+        return list(ex["asks"])
     if head_words(ex) < 4:
         out.append("its head has to say what the exhibit shows, in a sentence, not name the measure")
     if kind in CHARTS:
@@ -147,7 +212,7 @@ def faults(ex: dict) -> list[str]:
             out.append("a grid needs one value for each pair of its two drivers (cells: a list for each of down.labels, with one figure for each of across.labels)")
         elif len(rows) > 7 or len(cols) > 7:
             out.append("at most 7 by 7 values: keep the range that can happen")
-        elif any(number(v)[0] is None for r in vals for v in r):
+        elif any(v is None or not isinstance(v, (int, float)) for r in settle(ex)["cells"] for v in r):
             out.append("every cell of a grid is a figure")
     else:
         cols, rows = ex.get("columns") or [], ex.get("rows") or []
@@ -205,10 +270,7 @@ def _chart_faults(ex: dict) -> list[str]:
     line = ex["line"]
     if len(pts) < 2 or len(pts) == 2 and not line:
         out.append("two figures are a sentence, not an exhibit: add the level they are held against, or a row for each case, period or peer")
-    units = {p.get(f"_{k}u") for p in pts + ([line] if line else []) for k in ("value", "low", "high") if p.get(k) is not None}
-    if len(units - {""}) > 1:
-        out.append("its rows are in different units (x and %): one exhibit, one measure")
-    times = [period(p["label"]) for p in pts]
+    times = _periods(pts) if kind == "path" else [period(p["label"]) for p in pts]
     if len(pts) >= 3 and sum(times) >= 0.6 * len(pts) and not all(times):
         odd = ", ".join(p["label"] for p, t in zip(pts, times) if not t)
         out.append(f"a row of periods holds periods only; {odd} is none: leave it out or say it in the head")
@@ -220,23 +282,19 @@ def _chart_faults(ex: dict) -> list[str]:
         out.append(f"line.each needs one figure for each of the {len(pts)} rows")
     if line and line.get("value") is None and not any(v is not None for v in line.get("each") or []):
         out.append("line needs a label and a figure")
-    chances = [number(p.get("chance"))[0] for p in pts if p.get("chance") not in (None, "")]
-    if chances and (len(chances) != len(pts) or None in chances):
+    chances = [p.get("chance") for p in pts if p.get("chance") not in (None, "")]
+    if chances and len(chances) != len(pts):
         out.append("give a probability for every case or for none")
-    elif chances:
-        total = sum(chances) * (100 if max(chances) <= 1 else 1)
-        if abs(total - 100) > 0.6:
-            out.append(f"the probabilities add up to {total:.0f}%, not 100%")
-    if len(pts) > {"path": 16, "support": 7, "cases": 7, "peers": 10}[kind]:
+    elif chances and abs(sum(chances) - 100) > 0.6:
+        out.append(f"the probabilities add up to {sum(chances):.0f}%, not 100%")
+    if len(pts) > {"path": 36, "support": 7, "cases": 7, "peers": 10}[kind]:
         out.append("too many rows to read: keep the ones the decision turns on")
     return out
 
 
-def show(ex: dict, v: float) -> str:
-    """A value as the exhibit writes it."""
-    if not v:
-        return "0" + (ex.get("mark_unit") or "")
-    return f"{v:,.{ex.get('decimals', 0)}f}{ex.get('mark_unit') or ''}"
+def show(ex: dict, v: float, plus: bool = False, bare: bool = False) -> str:
+    """A value as the exhibit writes it, in the language of its page."""
+    return A.say(v, ex.get("decimals", 0), "" if bare else ex.get("mark_unit") or "", ex.get("lang") or "", plus)
 
 
 def figures(ex: dict) -> list[float]:
@@ -247,7 +305,7 @@ def figures(ex: dict) -> list[float]:
         for p in ex["rows"] + ex["steps"] + [p for p in (ex["start"], ex["end"], ex["line"]) if p]:
             out += [p[k] for k in ("value", "low", "high") if p.get(k) is not None] + [v for v in p.get("each") or [] if v is not None]
     elif ex["kind"] == "grid":
-        out += [n for r in ex.get("cells") or [] for v in r if (n := number(v)[0]) is not None]
+        out += [v for r in ex.get("cells") or [] for v in r if isinstance(v, (int, float))]
     return out
 
 
@@ -286,13 +344,13 @@ def _colours(ex, vals, limits, look) -> list:
         if lim is not None:
             miss = v > lim if _below(ex) else v < lim
             out.append(look["bad"] if miss else look["main"])
-        elif v < 0:
+        elif v < 0 and not _below(ex):                     # a fall in costs is no bad news
             out.append(look["bad"])
         elif mark:
             out.append(look["main"] if p["label"].lower() == mark else look["quiet"])
         else:
             out.append(look["main"])
-    if _below(ex) and not mark and all(lim is None for lim in limits) and max(vals) > 0:      # losses side by side: the worst one is the news
+    if _below(ex) and not mark and all(lim is None for lim in limits) and max(vals) > max(0, min(vals)):      # losses side by side: the worst one is the news
         out[vals.index(max(vals))] = look["bad"]
     return out
 
@@ -313,14 +371,14 @@ def _series(ex: dict, look: dict) -> tuple[list[str], list[dict], str]:
             tops.append(hi)
             worse = v < 0 if not _below(ex) else v > 0
             inks.append(look["dark"] if total else look["bad"] if worse else look["main"])
-        words = [show(ex, v) if i in (0, len(vals) - 1) else ("+" if v > 0 else "\u2212" if v < 0 else "") + show(ex, abs(v)) for i, v in enumerate(vals)]
+        words = [show(ex, v, plus=0 < i < len(vals) - 1) for i, v in enumerate(vals)]
         return [p["label"] for p in pts], [{"name": "\u200b", "values": clear, "role": "clear"},
                                             {"name": ex["unit"] or ex["head"], "values": bars, "role": "bar", "colours": inks, "totals": True},
                                             {"name": "\u200b\u200b", "values": tops, "role": "words", "labels": words}], "column"
     cats = []
     for p in ex["rows"]:
-        c = number(p.get("chance"))[0] if p.get("chance") not in (None, "") else None
-        cats.append(p["label"] + (f"\n({c * 100 if c <= 1 else c:.0f}%)" if c is not None else ""))
+        c = p.get("chance")
+        cats.append(p["label"] + (f"\n({A.say(c, 1 if c % 1 else 0, '%', ex.get('lang') or '')})" if isinstance(c, (int, float)) else ""))
     line = ex.get("line")
     n = len(ex["rows"])
     limits = (line.get("each") or [line.get("value")] * n) if line else [None] * n
@@ -333,7 +391,7 @@ def _series(ex: dict, look: dict) -> tuple[list[str], list[dict], str]:
     if any(p.get("low") is not None for p in ex["rows"]):
         lows = [p["low"] if p.get("low") is not None else 0 for p in ex["rows"]]
         highs = [p["high"] if p.get("high") is not None else p["value"] for p in ex["rows"]]
-        words = [show(ex, h) if p.get("low") is None else f"{show(dict(ex, mark_unit=''), lo)}\u2013{show(ex, h)}" for p, lo, h in zip(ex["rows"], lows, highs)]
+        words = [show(ex, h) if p.get("low") is None else f"{show(ex, lo, bare=not A.parts(ex.get('mark_unit') or '', ex.get('lang') or '')[0])}\u2013{show(ex, h)}" for p, lo, h in zip(ex["rows"], lows, highs)]
         inks = [look["quiet"] if lim is not None and (h < lim if not _below(ex) else lo > lim) else look["main"] for lo, h, lim in zip(lows, highs, limits)]
         series = [{"name": "Low", "values": lows, "role": "clear"},
                   {"name": "High", "values": [h - lo for lo, h in zip(lows, highs)], "role": "bar", "colours": inks},
@@ -430,9 +488,9 @@ FACE: contextvars.ContextVar = contextvars.ContextVar("exhibit_face", default=No
 
 def _wide(t: str, size: float) -> float:
     """About how wide a line of this text is, in inches, in bold."""
-    from .common import font_file, text_width_in
+    from .common import ARABIC, font_file, text_width_in
     from .render import METRIC, _font
-    return text_width_in(t, size, font_file(FACE.get(), True, False, METRIC)[0] if FACE.get() else _font("body", True)) * 1.03
+    return text_width_in(t, size, font_file(FACE.get(), True, False, METRIC)[0] if FACE.get() else _font("body", True)) * (1.18 if ARABIC.search(t) else 1.03)
 
 
 def _wrapped(label: str, w: float, size: float) -> int:
@@ -462,7 +520,7 @@ def long_labels(ex: dict, w: float, most: int, size: float = 12) -> list[str]:
         return [c for c in cats if _wide(c, size) > 0.42 * w]
     slot = (w * 0.99 - _side(series, size)) / len(cats)
     size = cat_size(cats, slot, size)
-    return [c.split("\n")[0] for c in cats if _wrapped(c, slot * 0.97, size) > most]
+    return [c.split("\n")[0] for c in cats if _wrapped(c, slot * _every(cats, slot, size) * 0.97, size) > most]
 
 
 def _side(series: list[dict], size: float) -> float:
@@ -477,9 +535,7 @@ def chart(shapes, ex: dict, x: float, y: float, w: float, h: float, look: dict |
     ex = settle(ex)
     cats, series, way = _series(ex, look)
     size, n = look["size"], len(cats)
-    unit = f'"{ex["mark_unit"]}"' if ex["mark_unit"] else ""
-    fmt = "#,##0" + ("." + "0" * ex["decimals"] if ex["decimals"] else "") + unit
-    fmt = f"{fmt};\u2212{fmt};0{unit}"
+    fmt = A.number_format(ex["decimals"], ex["mark_unit"], ex.get("lang") or "")
     data = CategoryChartData(number_format=fmt)
     data.categories = cats
     for s in series:
@@ -514,12 +570,17 @@ def chart(shapes, ex: dict, x: float, y: float, w: float, h: float, look: dict |
     else:
         slot = w * (0.99 - side) / n
         size_c = cat_size(cats, slot, size)
-        lines = max(_wrapped(c, slot * 0.94, size_c) for c in cats)
+        lines = max(_wrapped(c, slot * _every(cats, slot, size_c) * 0.94, size_c) for c in cats)
         foot = (lines * size_c * 1.22 / 72 + 0.1) / h
         _area(ch, 0.005, 0.01, 0.99 - side, max(0.3, 0.985 - foot))
         plot.gap_width = 40 if n > 7 else 55 if n > 3 else 90
         if stacked:
             plot.overlap = 100
+        step = _every(cats, slot, size_c)
+        if step > 1:                                       # two years of months: every third is named, all are drawn
+            skip = etree.Element(qn("c:tickLblSkip"))
+            skip.set("val", str(step))
+            ca._element.find(qn("c:lblOffset")).addnext(skip)
     _text(ca.tick_labels.font, look, size=size_c)
     ca._element.find(f"{qn('c:txPr')}/{qn('a:bodyPr')}").set("rot", "0")      # never on their side
     turned = bool(look.get("rtl")) and way == "column" and ex["kind"] in ("support", "cases")      # read from the right; time runs on
@@ -528,7 +589,9 @@ def chart(shapes, ex: dict, x: float, y: float, w: float, h: float, look: dict |
     tall = h * 0.7
     # the width of a column's own figure decides its size
     slot_w = w * (0.99 - side) / n if way != "bar" else w
-    lab = max(10, min(size, int(size * slot_w * 0.98 / max(0.05, max(_wide(show(ex, v), size) for s in series if s["role"] == "bar" for v in s["values"])))))
+    own_size = int(size * slot_w * 0.98 / max(0.05, max(_wide(show(ex, v), size) for s in series if s["role"] == "bar" for v in s["values"])))
+    lab = max(10, min(size, own_size))
+    few = _worth_saying(ex, slot_w, lab) if ex["kind"] == "path" and own_size < 10 else None        # too many to write a figure over each
     by_name = {s.name: s for p in ch.plots for s in p.series}
     for s in series:
         se = by_name[s["name"]]
@@ -540,7 +603,11 @@ def chart(shapes, ex: dict, x: float, y: float, w: float, h: float, look: dict |
             _fill(se.format.fill, look["main"])
             for i, c in enumerate(s["colours"]):
                 _fill(se.points[i].format.fill, c)
-            if s.get("own") or way == "bar":
+            if few is not None:
+                for i in few:
+                    _place(se.points[i], fmt, POS.OUTSIDE_END, look, lab, "text")
+                    _lift(se.points[i], s["values"][i], line["values"][i] if line else None, lo, hi, lab, h)
+            elif s.get("own") or way == "bar":
                 dl = se.data_labels
                 dl.show_value, dl.number_format, dl.number_format_is_linked = True, fmt, False
                 dl.position = POS.OUTSIDE_END
@@ -554,8 +621,11 @@ def chart(shapes, ex: dict, x: float, y: float, w: float, h: float, look: dict |
                 if need and way != "bar" and need >= slot_w * 100 / (100 + plot.gap_width) * 0.94:      # wider columns, so that it goes inside
                     plot.gap_width = max(25, min(plot.gap_width, int(slot_w * 94 / need) - 101))
                 fits = {i for i in under if s["values"][i] - lo > band * 1.2 and _wide(show(ex, s["values"][i]), lab) < slot_w * 100 / (100 + plot.gap_width) * 0.94}
-                for i in under if close and fits.issuperset(under) else close:              # inside its column, with the others under the line where all have room
-                    _place(se.points[i], fmt, POS.INSIDE_END if i in fits else POS.OUTSIDE_END, look, lab, "ground" if i in fits else "text", i not in fits)
+                inside = bool(close) and fits.issuperset(under)
+                for i in under if inside else close:       # inside its column where all have room, else over the line, never on it
+                    _place(se.points[i], fmt, POS.INSIDE_END if inside else POS.OUTSIDE_END, look, lab, "ground" if inside else "text")
+                    if not inside:
+                        _lift(se.points[i], s["values"][i], limits[i], lo, hi, lab, h)
         elif s["role"] == "words":
             se.format.line.fill.background()
             _no_marker(se)
@@ -614,7 +684,42 @@ def _no_marker(se) -> None:
     (sp if sp is not None else se._element.find(qn("c:tx"))).addnext(m)
 
 
-def _place(point, fmt: str, pos, look, size, colour, over=False) -> None:
+def _every(cats: list[str], slot: float, size: float) -> int:
+    """Every how many columns a name stands under one: each, unless its longest word is wider than the column."""
+    word = max([_wide(w, size) for c in cats for w in c.split()] or [0])
+    return 1 if len(cats) < 8 or word <= slot * 0.98 else next((k for k in (2, 3, 4, 6, 12) if word <= slot * k * 0.9), 12)
+
+
+def _worth_saying(ex: dict, slot: float, size: float) -> list[int]:
+    """Of a path too long to write a figure over each column: the worst, where the limit is first missed, the last, the first and the best."""
+    vals = [p["value"] for p in ex["rows"]]
+    line = ex.get("line") or {}
+    limits = line.get("each") or [line.get("value")] * len(vals)
+    miss = [i for i, (v, lim) in enumerate(zip(vals, limits)) if lim is not None and (v > lim if _below(ex) else v < lim)]
+    low, high = vals.index(min(vals)), vals.index(max(vals))
+    out: list[int] = []
+    for i in [high if _below(ex) else low, *miss[:1], len(vals) - 1, 0, low if _below(ex) else high]:
+        if all(abs(i - j) * slot > _wide(show(ex, vals[i]), size) * 1.1 for j in out):
+            out.append(i)
+    return sorted(out)
+
+
+def _lift(point, v, lim, lo: float, hi: float, size: float, h: float) -> None:
+    """A figure that would stand on the line goes over it, still above its own column."""
+    band = size * 1.35 / 72 / (h * 0.7) * (hi - lo)
+    if None in (v, lim) or not v < lim < v + band * 1.1:
+        return
+    d = point.data_label._get_or_add_dLbl()
+    lay = etree.Element(qn("c:layout"))
+    man = etree.SubElement(lay, qn("c:manualLayout"))
+    etree.SubElement(man, qn("c:x")).set("val", "0")
+    etree.SubElement(man, qn("c:y")).set("val", f"{-((lim - v) / (hi - lo) * 0.78 + 0.012):.4f}")
+    for old in d.findall(qn("c:layout")):
+        d.remove(old)
+    d.find(qn("c:idx")).addnext(lay)
+
+
+def _place(point, fmt: str, pos, look, size, colour) -> None:
     """One column's own figure, somewhere else than the others: still the figure, so it follows the data when that is changed."""
     dl = point.data_label
     _text(dl.font, look, colour, True, size)
@@ -626,19 +731,9 @@ def _place(point, fmt: str, pos, look, size, colour, over=False) -> None:
     num.set("formatCode", fmt)
     num.set("sourceLinked", "0")
     ink.addprevious(num)
-    if over:
-        ink.addprevious(_behind(look))
 
 
-def _behind(look):
-    """The page's own ground behind a figure that stands on a line."""
-    sp, plain = etree.Element(qn("c:spPr")), isinstance(look.get("ground"), str)
-    etree.SubElement(etree.SubElement(sp, qn("a:solidFill")), qn("a:srgbClr" if plain else "a:schemeClr")).set("val", look["ground"] if plain else "bg1")
-    return sp
-
-
-def _label(point, words: str, pos, look, size, colour, over=False) -> None:
-    """over: the figure stands on a line, so it gets the page's own ground behind it."""
+def _label(point, words: str, pos, look, size, colour) -> None:
     dl = point.data_label
     tf = dl.text_frame
     tf.text = words
@@ -646,10 +741,7 @@ def _label(point, words: str, pos, look, size, colour, over=False) -> None:
         for r in p.runs:
             _text(r.font, look, colour, True, size)
     dl.position = pos
-    el = dl._get_or_add_dLbl()
     tf._txBody.find(qn("a:bodyPr")).set("wrap", "none")     # its lines are broken here, not by the program that opens it
-    if over:
-        next(el.iterchildren(qn("c:tx"))).addnext(_behind(look))
 
 
 def chart_parts(ex: dict, w: float, h: float, look: dict) -> tuple[bytes, bytes]:

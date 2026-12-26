@@ -12,13 +12,18 @@ from engines.forge import decide as DE, decision_page as DP, exhibits as X, reco
 
 
 class Writer:
-    """A writer that hands in the given answers, one after the other."""
+    """A writer that hands in the given answers, one after the other. `settled` is what a reader says a settled answer comes to, `reads` what
+    a second reader finds on the finished pages; those two calls are kept apart in `others`."""
 
-    def __init__(self, *answers):
-        self.answers, self.said, self.tasks = list(answers), [], []
+    def __init__(self, *answers, settled=None, reads=()):
+        self.answers, self.said, self.tasks, self.settled, self.reads, self.others = list(answers), [], [], settled, list(reads), []
 
     def chat(self, *, model, messages, **kw):
         tid = str(kw.get("task_id") or "")
+        if tid.endswith(("-decided", "-read")):
+            self.others.append((tid.rsplit("-", 1)[1], messages[1]["content"]))
+            got = {"values": self.settled or {}} if tid.endswith("-decided") else {"problems": self.reads.pop(0) if self.reads else []}
+            return {"choices": [{"message": {"content": json.dumps(got, ensure_ascii=False)}, "finish_reason": "stop"}], "usage": {}}
         self.tasks.append(tid)
         if not tid.endswith("-pages"):
             raise AssertionError(f"a call nobody planned: {tid}")
@@ -130,7 +135,7 @@ def test_figures_come_from_the_book_by_name(tmp_path):
     pages[0]["exhibits"][0]["rows"][3]["value"] = "{{Coverage | Base | 2030}}"
     sheet(B.LENDING, tmp_path)
     (tmp_path / ".meshpool" / "book.json").write_text(json.dumps({"v": 1, "files": {}, "used": [], "figures": [
-        {"id": "Coverage!E9", "file": "m.xlsx", "name": "Coverage", "case": "Base", "date": "2030", "value": 1.08, "unit": "x", "format": "0.00", "from": "worked out"}]}))
+        {"id": "Coverage!E9", "file": "m.xlsx", "sheet": "Coverage", "section": "", "name": "Coverage", "case": "Base", "date": "2030", "value": 1.08, "unit": "x", "format": "0.00", "from": "worked out"}]}))
     w = Writer({"pages": pages})
     res = make(B.LENDING, tmp_path, w)
     assert "{{Coverage!E9}} Coverage | Base | 2030: 1.08x" in w.said[0][1]

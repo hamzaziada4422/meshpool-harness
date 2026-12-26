@@ -14,7 +14,8 @@ from . import decide as DEC, doc_exhibits as DX, exhibits as X, record as REC
 
 SHAPE = ('A chart is a fenced ```exhibits block with a JSON list of one exhibit, or two that stand side by side: {"kind": "path" (periods against a floor or covenant), "cases" '
          '(a result by case), "support" (a price against ranges, rows with "low" and "high"), "bridge" ("start", "steps", "end") or "peers", "head": the finding, "unit", '
-         '"rows": [{"label", "value"}], "line": {"label", "value"}, "good": "below" when lower is better, "source"}')
+         '"rows": [{"label", "value"}], "line": {"label", "value"}, "good": "below" when lower is better, "source"}. Every value is a JSON number (8.9), "in" says once what '
+         'they count in ("%", "x", "\u20acm"), and "lang" is the language of the memo in two letters')
 
 _ABBR = re.compile(r"(?<![\w&/.-])([A-Z]{3,6})s?(?![\w&/-])")
 _WORDS = re.compile(r"[^\W_][\w'\u2019.,%-]*")
@@ -48,24 +49,18 @@ def weight(md: str) -> list[tuple[str, int]]:
     return sorted(((h or "the opening", len(_WORDS.findall(_plain(t)))) for _l, h, t in _sections(md)), key=lambda x: -x[1])
 
 
-class _Here:
-    """The figures of a text. A share never proves an amount: 4.00% is not €4.0 million."""
-
-    def __init__(self, text: str):
-        toks = DEC.tokens(text)
-        self.any, self.amounts = DEC.Known(), DEC.Known()
-        for _r, v, _d, kind in toks:
-            self.any.vals.setdefault(abs(v), "")
-            if kind not in ("%", "x", "bp"):
-                self.amounts.vals.setdefault(abs(v), "")
-
-    def has(self, tok) -> bool:
-        return (self.any if tok[3] in ("%", "x", "bp") else self.amounts).has(tok)
+def _here(text: str, exs: list[dict]) -> "DEC.Known":
+    """The figures of a memo, its charts' own among them. A share never proves an amount: 4.00% is not \u20ac4.0 million."""
+    here = DEC.Known([text])
+    for e in exs:
+        for t, _w in DEC._said_in(e):
+            here.put(t)
+    return here
 
 
 def said(words: str, here, text: str) -> list[str]:
     """What of a settled answer, a worst case or a condition the text does not hold: its figures, or most of its words."""
-    gone = [t[0] for t in DEC.tokens(words) if not here.has(t) and not DEC.small(t)]
+    gone = [t.raw for t in DEC.tokens(words) if not here.has(t) and not DEC.small(t)]
     if gone:
         return gone
     long_ = [w.lower() for w in re.findall(r"[^\W\d_]{5,}", words)]
@@ -101,7 +96,7 @@ def faults(md: str, sheet: dict | None = None, pages: float | None = None, over:
     shown = " ".join(DEC.X.text(t) for e in exs for t in DEC.exhibit_texts(e))
     text = _plain(md)
     whole = f"{text}\n{shown}"
-    here, low = _Here(whole), whole.lower()
+    here, low = _here(text, exs), whole.lower()
     top = "\n".join(t for _l, _h, t in secs[:2 + (bool(secs) and not secs[0][1])])
     first = next(iter(_tables(top)), None)
     if first is None or len(first) - 1 < len(ds):

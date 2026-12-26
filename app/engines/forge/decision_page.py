@@ -18,7 +18,7 @@ from pptx.enum.text import MSO_ANCHOR, PP_ALIGN
 from pptx.oxml.ns import qn
 from pptx.util import Inches, Pt
 
-from . import exhibits as X
+from . import amount as A, exhibits as X
 
 SIDE = 7                       # of the grid's 24 columns, for the words beside the exhibits; one column of air with a hairline in it
 SIZES = (14, 13, 12)           # the words beside the exhibits: the largest that fits, never under 12
@@ -27,29 +27,36 @@ UNIT = 12
 CELL = 12
 GAP = 0.24                     # between one exhibit and the next
 
-WORDS = {"zero": ("axis does not start at zero", "المحور مقطوع"),
-         "below": ("shaded: below {}", "المظلل: أقل من {}"), "above": ("shaded: above {}", "المظلل: أعلى من {}")}
-
-
-def _word(k: str, rtl: bool, *a) -> str:
-    return WORDS[k][bool(rtl)].format(*a)
-
-
 def _rtl(s) -> bool:
     from .common import is_rtl
     return is_rtl(X.text(s.get("title")))
 
 
-def unit_line(ex: dict, rtl: bool = False) -> str:
-    out = [ex.get("unit") or ""]
+def _sure(text: str, w: float, bold: bool = False) -> float:
+    """The width words may count on. Joined letters come out wider than their measure where Arial's own are not installed."""
+    from . import render as R
+    return w * (0.84 if bold else 0.92) if R._arabic(text) else w
+
+
+def _need(blocks: list[dict], w: float, safety: float = 0.98) -> float:
+    """render._need, with room for Arabic letters."""
+    from . import render as R
+    return R._need(blocks, min([_sure(b["text"], w, b.get("bold")) for b in blocks] or [w]), safety)
+
+
+def unit_line(ex: dict) -> str:
+    """The line under an exhibit's head: what is measured, and what our own drawing has to say, in the page's language."""
+    ex = X.settle(ex)
+    lang, out = ex.get("lang") or "", [ex.get("unit") or ""]
     if ex["kind"] in ("bridge", "support") and X.cut_axis(ex):
-        out.append(_word("zero", rtl))
+        out.append(A.word("zero", lang))
     h = ex.get("hurdle")
     if ex["kind"] == "grid" and h not in (None, ""):
-        said = X.text(f"{h.get('label', '')} {h.get('value', '')}" if isinstance(h, dict) else h)
-        out.append(_word("above" if X._below(ex) else "below", rtl, said))
+        v = h.get("value") if isinstance(h, dict) else h
+        said = X.text(f"{h.get('label', '') if isinstance(h, dict) else ''} {X.show(ex, v) if isinstance(v, (int, float)) else X.text(v)}")
+        out.append(A.word("above" if X._below(ex) else "below", lang, said))
     out = [t for t in out if t]
-    return ("، " if rtl else ", ").join(out)
+    return ("\u060c " if lang == "ar" else ", ").join(out)
 
 
 def wide(ex: dict) -> bool:
@@ -124,7 +131,7 @@ def _row_h(cells: list[str], widths: list[float], size: float, bold: bool = Fals
     from . import render as R
     from .common import wrap_lines
     f = R._font("body", bold)
-    lines = max(wrap_lines(re.sub(r"\*\*", "", c), max(0.3, w - 0.16), size, f, 0.94) for c, w in zip(cells, widths))
+    lines = max(wrap_lines(re.sub(r"\*\*", "", c), max(0.3, _sure(c, w - 0.16, bold)), size, f, 0.94) for c, w in zip(cells, widths))
     return lines * size * R._line_factor(f) / 72 + 0.1
 
 
@@ -138,13 +145,12 @@ def _term_w(terms, w: float, size: float) -> list[float]:
 def _side_parts(side, size, w) -> list[tuple[str, object, float]]:
     """The column cut into text and small tables of terms, with the height of each. Parts of words that follow each other are one text,
     so the space between them holds however the lines fall."""
-    from . import render as R
     out: list = []
     words: list = []
 
     def put():
         if words:
-            out.append(("words", list(words), R._need(words, w, 0.94)))
+            out.append(("words", list(words), _need(words, w, 0.94)))
             words.clear()
     for part in side:
         terms = [[X.text(a) for a in t] for t in part.get("terms") or [] if isinstance(t, (list, tuple)) and len(t) == 2]
@@ -209,18 +215,18 @@ def _table(sl, rows: list[list[str]], x, y, widths, size, name, heads=True, mark
 def _table_rows(ex: dict) -> tuple[list[list[str]], set, set, tuple | None]:
     """(rows with the heads first, the marked rows, the shaded cells, the base cell) of a table or a grid."""
     if ex["kind"] == "table":
-        rows = [[X.text(c) for c in ex["columns"]]] + [[X.text(c) for c in r] for r in ex["rows"]]
+        rows = [[X.text(c) for c in ex["columns"]]] + [[X.cell(c, ex.get("lang") or "") for c in r] for r in ex["rows"]]
         want = ex.get("mark")
         hit = {i for i, r in enumerate(rows) if i and (want == i or X.text(want).lower() == r[0].lower() and want)}
         return rows, hit, set(), None
+    ex = X.settle(ex)
     across, down = ex["across"], ex["down"]
     name = f"{X.text(down.get('name'))} \\ {X.text(across.get('name'))}".strip(" \\")
-    rows = [[name] + [X.text(c) for c in across["labels"]]]
-    rows += [[X.text(lab)] + [X.text(v) for v in vals] for lab, vals in zip(down["labels"], ex["cells"])]
+    rows = [[name] + [X.cell(c, ex.get("lang") or "") for c in across["labels"]]]
+    rows += [[X.cell(lab, ex.get("lang") or "")] + ["" if v is None else X.show(ex, v) for v in vals] for lab, vals in zip(down["labels"], ex["cells"])]
     h = ex.get("hurdle")
-    lim = X.number(h.get("value") if isinstance(h, dict) else h)[0]
-    shade = {(i + 1, j + 1) for i, r in enumerate(ex["cells"]) for j, v in enumerate(r)
-             if lim is not None and ((n := X.number(v)[0]) > lim if X._below(ex) else (n := X.number(v)[0]) < lim)}
+    lim = h.get("value") if isinstance(h, dict) else h
+    shade = {(i + 1, j + 1) for i, r in enumerate(ex["cells"]) for j, v in enumerate(r) if None not in (lim, v) and (v > lim if X._below(ex) else v < lim)}
     base = ex.get("base")
     boxed = (base[0] + 1, base[1] + 1) if isinstance(base, (list, tuple)) and len(base) == 2 and all(isinstance(b, int) for b in base) else None
     return rows, set(), shade, boxed
@@ -250,8 +256,9 @@ def _widths(rows, w, size) -> list[float]:
     return [min(o, max(x, lo)) for o, x in zip(one, word)]
 
 
-def _flow(ctx, sl, ex, x, y, w, h, name) -> float:
-    """Who pays whom: a line for each party, an arrow for each payment from the one that pays to the one that is paid."""
+def _flow(ctx, sl, ex, x, y, w, h, name, rtl=False) -> float:
+    """Who pays whom: a line for each party, an arrow for each payment from the one that pays to the one that is paid. rtl: the page is
+    turned over after it is drawn (render.apply_rtl). That moves a line and leaves its ends, so its ends are changed here."""
     from . import render as R
     ps = [p for p in ex["parties"] if X.text(p.get("name"))]
     pays = ex["payments"]
@@ -288,6 +295,7 @@ def _flow(ctx, sl, ex, x, y, w, h, name) -> float:
         tb.fill.solid()
         tb.fill.fore_color.theme_color = TC.BACKGROUND_1
         R._write(tb, [{"text": words, "size": size, "numbers": False, "accent": False, "align": PP_ALIGN.CENTER}], ctx, None)
+        a, b = (b, a) if rtl else (a, b)
         ar = sl.shapes.add_connector(MSO_CONNECTOR.STRAIGHT, Inches(a), Inches(yy), Inches(b), Inches(yy))
         ar.name = f"{name} payment {i + 1}"
         R._strip_style(ar)
@@ -301,14 +309,14 @@ def _flow(ctx, sl, ex, x, y, w, h, name) -> float:
 def _exhibit(ctx, sl, n, ex, no, box, rtl, prov) -> None:
     from . import render as R
     x, y, w, h = box
-    said = unit_line(ex, rtl)
+    said = unit_line(ex)
     blocks = [{"text": f"{no}  {ex['head']}", "size": HEAD, "bold": True, "numbers": False, "accent": False, "prov": prov}]
-    head_h = R._need(blocks, w)
+    head_h = _need(blocks, w)
     R._write(R._box(sl, x, y, w, head_h, f"Exhibit {no} head"), blocks, ctx, n)
     top = y + head_h
     if said:
         u = [{"text": said, "size": UNIT, "numbers": False, "color": TC.ACCENT_6}]
-        uh = R._need(u, w, 0.94)
+        uh = _need(u, w, 0.94)
         R._write(R._box(sl, x, top, w, uh, f"Exhibit {no} unit"), u, ctx, n)
         top += uh
     top += 0.06
@@ -323,7 +331,7 @@ def _exhibit(ctx, sl, n, ex, no, box, rtl, prov) -> None:
         for v in X.figures(ex):
             ctx.track(n, X.show(X.settle(ex), v), prov)
     elif ex["kind"] == "flow":
-        _flow(ctx, sl, ex, x, top, w, min(room, 0.75 + 0.62 * len(ex["payments"])), name)
+        _flow(ctx, sl, ex, x, top, w, min(room, 0.75 + 0.62 * len(ex["payments"])), name, rtl)
     else:
         rows, mark, shade, boxed = _table_rows(ex)
         _table(sl, rows, x, top, _widths(rows, w, CELL), CELL, name, True, mark, shade, boxed, room)
@@ -336,7 +344,7 @@ def alt(ex: dict) -> str:
     """The chart in words, for somebody who does not see it."""
     st = X.settle(ex)
     pts = [p for p in [st["start"], *st["steps"], st["end"]] if p] if st["kind"] == "bridge" else st["rows"]
-    said = ", ".join(f"{p['label']} {X.show(st, p['value']) if p.get('value') is not None else X.show(st, p['low']) + ' to ' + X.show(st, p['high'])}" for p in pts)
+    said = ", ".join(f"{p['label']} {X.show(st, p['value']) if p.get('value') is not None else A.word('until', st.get('lang') or '', X.show(st, p['low']), X.show(st, p['high']))}" for p in pts)
     return f"{st['head']}. {said}"[:250]
 
 
@@ -377,10 +385,9 @@ def _side_size(side, w, h) -> tuple[float, float]:
 
 def _least(ex: dict, w: float) -> float:
     """The height under which an exhibit cannot be read, with its head."""
-    from . import render as R
-    head = R._need([{"text": f"9  {ex['head']}", "size": HEAD, "bold": True}], w)
+    head = _need([{"text": f"9  {ex['head']}", "size": HEAD, "bold": True}], w)
     said = unit_line(ex)
-    head += (R._need([{"text": said, "size": UNIT}], w, 0.94) if said else 0) + 0.06
+    head += (_need([{"text": said, "size": UNIT}], w, 0.94) if said else 0) + 0.06
     if ex["kind"] in X.CHARTS:
         return head + (0.27 * len(ex["rows"]) if ex["kind"] == "peers" else 1.35)
     if ex["kind"] == "flow":
@@ -390,18 +397,37 @@ def _least(ex: dict, w: float) -> float:
     return head + sum(_row_h(r, wd, CELL, i == 0) for i, r in enumerate(rows))
 
 
+def arrange(exs: list[dict], side: list[dict]) -> tuple[list[tuple], tuple | None, float, float]:
+    """(where each exhibit stands, where the column beside them stands, its type size, the height it takes). A short column stands beside the first
+    exhibit only and the others take the whole width under both, so no corner of the page is left empty."""
+    from . import render as R
+    x, y, w, h, sx, sw = _frame(bool(side))
+    if not side:
+        return places(exs, x, y, w, h), None, 0, 0
+    size, got = _side_size(side, sw, h)
+    under = exs[1:]
+    full = sx + sw - x
+    if got <= 0.6 * h and (len(exs) == 3 and not any(wide(e) for e in under) or len(exs) == 2 and wide(exs[1])):
+        half = full if len(under) == 1 else (full - R.GUT) / 2
+        top, low, room = max(_least(exs[0], w), got + 0.05), max(_least(e, half) for e in under), h - GAP
+        if top + low <= room:
+            tall = min(max(top, room * 0.5), room - low)
+            return [(x, y, w, tall), *((x + (full - half) * i, y + tall + GAP, half, room - tall) for i in range(len(under)))], (sx, y, sw, tall), size, got
+    return places(exs, x, y, w, h), (sx, y, sw, h), size, got
+
+
 def too_long(page: dict) -> list[str]:
     """What does not fit the page at a size that can be read, for its writer. [] when all of it does."""
     out = []
     side = [p for p in page.get("side") or [] if isinstance(p, dict)]
-    x, y, w, h, _sx, sw = _frame(bool(side))
-    size, got = _side_size(side, sw, h) if side else (0, 0)
+    exs = order([X.settle(e) for e in page.get("exhibits") or []])
+    boxes, col, _size, got = arrange(exs, side) if exs else ([], None, 0, 0)
+    h = col[3] if col else 0
     if got > h:
         words = sum(len(X.text(t).split()) for p in page.get("side") or [] for t in [p.get("head"), *(_points(p) or []), *[" ".join(map(str, t)) for t in p.get("terms") or []]])
         out.append(f"the column beside the exhibits has {words} words and has room for about {int(words * h / got * 0.95)}: say the same in fewer words; "
                    "keep every condition, limit, fee and risk")
-    exs = order([X.settle(e) for e in page.get("exhibits") or []])
-    for ex, box in zip(exs, places(exs, x, y, w, h)):
+    for ex, box in zip(exs, boxes):
         need = _least(ex, box[2])
         if ex["kind"] in X.CHARTS and (long_ := X.long_labels(ex, box[2], 2 if _rtl(page) else 3)):
             out.append(f"the exhibit \"{ex['head'][:60]}\" has labels too long for their place: {', '.join(long_)}. Say each in two or three words")
@@ -428,19 +454,19 @@ def a_decision(ctx, s, sl, n) -> None:
     for t in s.get("traced") or []:                        # where each figure of the page comes from, found when it was written (decide.traced)
         ctx.prov.setdefault(str(n), []).append({"text": str(t[0]), "prov": str(t[1])})
     side = [p for p in s.get("side") or [] if isinstance(p, dict)]
-    x, y, w, h, sx, sw = _frame(bool(side))
     exs = order([X.settle(e) for e in s["exhibits"]])
     no = int(s.get("first") or 1)
-    for i, (ex, box) in enumerate(zip(exs, places(exs, x, y, w, h))):
+    boxes, col, size, got = arrange(exs, side)
+    for i, (ex, box) in enumerate(zip(exs, boxes)):
         _exhibit(ctx, sl, n, ex, no + i, box, rtl, ex.get("prov") or s.get("title_prov"))
     if not side:
         return
-    mid = (x + w + sx) / 2
+    sx, y, sw, h = col
+    mid = (boxes[0][0] + _frame()[2] + sx) / 2
     line = sl.shapes.add_connector(MSO_CONNECTOR.STRAIGHT, Inches(mid), Inches(y + 0.03), Inches(mid), Inches(y + h))
     line.name = "Side rule"
     R._strip_style(line)
     line.line.color.theme_color, line.line.width = TC.ACCENT_5, Pt(0.75)
-    size, got = _side_size(side, sw, h)
     if got > h + 0.02:
         ctx.miss(n, "the column beside the exhibits", 10)
     at = y

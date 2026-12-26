@@ -13,7 +13,7 @@ from __future__ import annotations
 import json
 import re
 
-from . import exhibits as X
+from . import amount as A, exhibits as X
 
 LOOK = {"main": "2F5D8C", "dark": "1F3A5F", "quiet": "A9B7C6", "bad": X.RED, "line": "222222", "text": "222222", "muted": "5F6B7A", "ground": "FFFFFF",
         "size": 10, "font": "Calibri"}
@@ -25,13 +25,29 @@ FENCE = re.compile(r"(?ms)^[ \t]*```[ \t]*exhibits?[ \t]*\n(.*?)^[ \t]*```[ \t]*
 HIGH = {1: 2.0, 2: 1.95}                                   # inches a chart is high, alone or beside another
 
 
+_COMMA = re.compile(r'"[^"\d]{0,4}\d[\d .\u00a0\u202f]*,\d{1,2}(?!\d)[^"\d]{0,14}"')            # "8,9 %", "41,5 M€"
+
+
+def _tongue(text: str, exs: list[dict]) -> str:
+    """The language the document is written in: what its writer says, what was asked for, else what the block itself shows. "xx" for figures with
+    a decimal comma in a language nobody named: they are written that way, and no word of ours stands beside them."""
+    from .common import is_rtl
+    from . import record as REC
+    said = next((str(e["lang"]) for e in exs if e.get("lang")), "") or next((str(f["lang"]) for f in (REC.sheet() or {}).get("files") or [] if f.get("kind") == "document" and f.get("lang")), "")
+    return said.lower()[:2] or ("ar" if any(is_rtl(X.text(e.get("head"))) for e in exs) else "xx" if _COMMA.search(text) else "en")
+
+
 def read(text: str) -> tuple[list[dict], list[str]]:
     try:
         got = json.loads(text)
     except ValueError as e:
         return [], [f"an exhibits block is no valid JSON ({str(e)[:80]})"]
-    exs = [X.settle(e) for e in (got if isinstance(got, list) else [got]) if isinstance(e, dict)]
+    exs = [e for e in (got if isinstance(got, list) else [got]) if isinstance(e, dict)]
+    lang = _tongue(text, exs)
+    exs = [X.settle(dict(e, lang=lang)) for e in exs]
     said = [f"the exhibit \"{e.get('head', '')[:60]}\": {f}" for e in exs for f in X.faults(e)]
+    if lang == "xx":
+        said.append('say in each exhibit which language the document is in, with two letters ("lang": "fr"): its figures and the words around them are written that way')
     if not exs:
         said.append("an exhibits block holds no exhibit")
     if len(exs) > 2:
@@ -61,15 +77,15 @@ def as_rows(ex: dict) -> list[list[str]]:
     """An exhibit that is no chart, or cannot be drawn as one: the table a reader still gets its figures from."""
     from .decision_page import _table_rows
     if ex["kind"] == "flow":
-        return [["From", "To", "What is paid"], *[[X.text(p.get(k)) for k in ("from", "to", "what")] for p in ex.get("payments") or [] if isinstance(p, dict)]]
+        return [[A.word(k, ex.get("lang") or "") for k in ("from", "to", "paid")], *[[X.text(p.get(k)) for k in ("from", "to", "what")] for p in ex.get("payments") or [] if isinstance(p, dict)]]
     if ex["kind"] in ("table", "grid"):
         try:
             return _table_rows(ex)[0]
         except (KeyError, TypeError, IndexError):
             return []
     pts = [p for p in [ex.get("start"), *(ex.get("steps") or []), ex.get("end"), *(ex.get("rows") or [])] if isinstance(p, dict)]
-    said = lambda p: X.show(ex, p["value"]) if p.get("value") is not None else " to ".join(X.show(ex, p[k]) for k in ("low", "high") if p.get(k) is not None)  # noqa: E731
-    return [["Case" if ex["kind"] == "cases" else "Item", "Value"], *[[p["label"], said(p)] for p in pts]] if pts else []
+    said = lambda p: X.show(ex, p["value"]) if p.get("value") is not None else A.word("until", ex.get("lang") or "", *(X.show(ex, p[k]) for k in ("low", "high"))) if None not in (p.get("low"), p.get("high")) else ""  # noqa: E731
+    return [[A.word("case" if ex["kind"] == "cases" else "item", ex.get("lang") or ""), A.word("value", ex.get("lang") or "")], *[[p["label"], said(p)] for p in pts]] if pts else []
 
 
 def _chart(doc, par, ex: dict, w: float, h: float, look: dict, no: int) -> None:
@@ -123,7 +139,7 @@ def _write(doc, exs: list[dict], room: float, first: int, font: str | None, tabl
         par.paragraph_format.space_after, par.paragraph_format.keep_with_next = Pt(0), True
         r = par.add_run(f"{k}  {ex['head']}")
         r.bold = True
-        if said := unit_line(ex, rtl):
+        if said := unit_line(ex):
             r2 = par.add_run()
             r2.add_break()
             r2 = par.add_run(said)
@@ -171,8 +187,8 @@ def _write(doc, exs: list[dict], room: float, first: int, font: str | None, tabl
     if src:
         p = doc.add_paragraph()
         p.paragraph_format.space_before, p.paragraph_format.space_after = Pt(2), Pt(8)
-        word = "المصدر: " if rtl else "Source: "
-        r = p.add_run(("" if re.match(r"(?i)\s*(?:source|المصدر)", src[0]) else word) + "; ".join(src))
+        word = A.word("source", next((e["lang"] for e in exs if e.get("lang")), ""))
+        r = p.add_run(("" if word and src[0].casefold().startswith(word.strip(" :\u00a0").casefold()) else word) + "; ".join(src))
         r.font.size, r.font.color.rgb = Pt(10), RGBColor.from_string(LOOK["muted"])
     return no
 

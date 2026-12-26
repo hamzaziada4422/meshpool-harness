@@ -74,6 +74,13 @@ def limit(sh: dict | None, kind: str) -> tuple[float, str, bool] | None:
     return None
 
 
+def fewest(sh: dict | None, kind: str, n: int) -> int:
+    """The fewest pages when n is the limit: "at most three" may be two, "three slides" is three."""
+    f = next((f for f in reversed((sh or {}).get("files") or []) if f.get("kind") == kind and f.get("limit") and f.get("state") != "dropped"), {})
+    least = f.get("least")
+    return min(n, max(1, int(least))) if isinstance(least, (int, float)) and least else 1 if f.get("most") else n
+
+
 def decisions(sh: dict | None) -> list[dict]:
     gone = {str(d.get("id")) for d in (sh or {}).get("dropped") or [] if isinstance(d, dict) and d.get("id")}
     return [d for d in (sh or {}).get("decisions") or [] if isinstance(d, dict) and str(d.get("question") or d.get("answer") or "").strip()
@@ -106,11 +113,46 @@ def written(f: dict) -> str:
     return f"{sign}{m.group(1)}{abs(v):,.{dec}f}{m.group(2)}"
 
 
+def figure(ref: str, bk: dict | None) -> dict | None:
+    """A figure of the book as a number: {"id", "n", "unit", "places"}. A percentage is stored as a fraction there and is 8.9 here."""
+    if BOOK is not None:
+        f = BOOK.resolve(ref, bk)[0] if (bk or {}).get("figures") else None
+    else:
+        hit = _named(ref, (bk or {}).get("figures") or [])
+        f = hit[0] if len(hit) == 1 else None
+    if not f or not isinstance(f.get("value"), (int, float)):
+        return None
+    unit = str(f.get("unit") or "")
+    return {**f, "n": round(f["value"] * (100 if unit == "%" else 1), 10), "unit": unit, "places": len(re.sub(r"[^0#]", "", str(f.get("format") or "0").split(";")[0].partition(".")[2]))}
+
+
+def _in_the_pages_words(text: str, used: list[dict]) -> str:
+    """The book writes a figure in English. A page in another language writes it its own way: 8,9 %, 1 200 M€."""
+    from . import amount as A
+    tongue = A.lang()
+    if tongue in ("", "en"):
+        return text
+    was = A.LANG.set("en")
+    try:
+        for u in sorted(used, key=lambda u: -u.get("at", 0)):
+            a, at = A.read(u["text"]), u.get("at", -1)
+            if a.n is not None and at >= 0 and text[at:at + len(u["text"])] == u["text"]:
+                own = A.say(a.n, a.places, a.unit, tongue)
+                text, u["text"] = text[:at] + own + text[at + len(u["text"]):], own
+    finally:
+        A.LANG.reset(was)
+    return text
+
+
 def fill(text: str, bk: dict | None) -> tuple[str, list[dict], list[str]]:
+    """unknown: for each name that is no single figure of the book, what its writer is told."""
     if "{{" not in str(text):
         return text, [], []
     if BOOK is not None and hasattr(BOOK, "fill"):
-        return BOOK.fill(text, bk)
+        text, used, lost = BOOK.fill(text, bk)
+        near = {u["said"]: u.get("near") or [] for u in lost}
+        names = dict.fromkeys([*near, *(m.group(1) for m in REF.finditer(text))])
+        return _in_the_pages_words(text, used), used, [n + (f" (near it: {'; '.join(near[n][:4])})" if near.get(n) else "") for n in names]
     used, unknown = [], []
     figures = (bk or {}).get("figures") or []
 

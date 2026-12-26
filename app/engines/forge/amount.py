@@ -9,6 +9,7 @@ Words are read by the figure book's one reader (engines/sheets/said.py). What it
 to ask the writer, and nothing is drawn. "1,250" is a thousand in English and one and a quarter in French."""
 from __future__ import annotations
 
+import contextlib
 import contextvars
 import math
 import re
@@ -20,8 +21,33 @@ LANG: contextvars.ContextVar = contextvars.ContextVar("page_language", default="
 _NB, _THIN = "\u00a0", "\u202f"
 # between thousands, before decimals, before a percent sign, the language number Office knows it by
 _WRITES = {"en": (",", ".", "", ""), "ar": (",", ".", "", ""), "fr": (_THIN, ",", _NB, "40C"), "de": (".", ",", _NB, "407"), "es": (".", ",", _NB, "C0A"),
+           "xx": (_THIN, ",", _NB, "40C"),                 # a language nobody named, whose figures have a decimal comma
            "it": (".", ",", "", "410"), "pt": (".", ",", "", "416"), "nl": (".", ",", "", "413")}
-_SCALES = {"fr": {1e3: "k", 1e6: "M", 1e9: "Md"}}
+_SCALES = {"fr": {1e3: "k", 1e6: "M", 1e9: "Md"}, "de": {1e3: "Tsd. ", 1e6: "Mio. ", 1e9: "Mrd. "}, "es": {1e3: "k", 1e6: "M", 1e9: "mil M"},
+           "it": {1e3: "k", 1e6: "mln ", 1e9: "mld "}, "pt": {1e3: "k", 1e6: "M", 1e9: "mil M"}, "nl": {1e3: "k", 1e6: "mln ", 1e9: "mld "},
+           "ar": {1e3: "\u0623\u0644\u0641 ", 1e6: "\u0645\u0644\u064a\u0648\u0646 ", 1e9: "\u0645\u0644\u064a\u0627\u0631 "}}
+_AR_MONEY = {"SAR": "\u0631\u064a\u0627\u0644", "AED": "\u062f\u0631\u0647\u0645", "EGP": "\u062c\u0646\u064a\u0647", "KWD": "\u062f\u064a\u0646\u0627\u0631", "$": "\u062f\u0648\u0644\u0627\u0631",
+             "\u20ac": "\u064a\u0648\u0631\u0648", "\u00a3": "\u062c\u0646\u064a\u0647 \u0625\u0633\u062a\u0631\u0644\u064a\u0646\u064a"}
+
+
+# the few words this code writes itself on a page, a memo or a summary tab, by language. One that is not here gets no English word: see word()
+WORDS = {
+    "en": {"zero": "axis does not start at zero", "below": "shaded: below {}", "above": "shaded: above {}", "source": "Source: ", "from": "From", "to": "To", "paid": "What is paid", "case": "Case", "item": "Item", "value": "Value", "until": "{} to {}"},
+    "fr": {"zero": "l'axe ne part pas de z\u00e9ro", "below": "gris\u00e9\u00a0: moins de {}", "above": "gris\u00e9\u00a0: plus de {}", "source": "Source\u00a0: ", "from": "De", "to": "\u00c0", "paid": "Ce qui est vers\u00e9", "case": "Cas", "item": "\u00c9l\u00e9ment", "value": "Valeur", "until": "{} \u00e0 {}"},
+    "de": {"zero": "Achse beginnt nicht bei null", "below": "schattiert: unter {}", "above": "schattiert: \u00fcber {}", "source": "Quelle: ", "from": "Von", "to": "An", "paid": "Was gezahlt wird", "case": "Fall", "item": "Posten", "value": "Wert", "until": "{} bis {}"},
+    "es": {"zero": "el eje no empieza en cero", "below": "sombreado: menos de {}", "above": "sombreado: m\u00e1s de {}", "source": "Fuente: ", "from": "De", "to": "A", "paid": "Qu\u00e9 se paga", "case": "Caso", "item": "Concepto", "value": "Valor", "until": "{} a {}"},
+    "it": {"zero": "l'asse non parte da zero", "below": "ombreggiato: sotto {}", "above": "ombreggiato: sopra {}", "source": "Fonte: ", "from": "Da", "to": "A", "paid": "Che cosa si paga", "case": "Caso", "item": "Voce", "value": "Valore", "until": "da {} a {}"},
+    "pt": {"zero": "o eixo n\u00e3o come\u00e7a em zero", "below": "sombreado: abaixo de {}", "above": "sombreado: acima de {}", "source": "Fonte: ", "from": "De", "to": "Para", "paid": "O que se paga", "case": "Caso", "item": "Item", "value": "Valor", "until": "{} a {}"},
+    "nl": {"zero": "as begint niet bij nul", "below": "gearceerd: onder {}", "above": "gearceerd: boven {}", "source": "Bron: ", "from": "Van", "to": "Aan", "paid": "Wat wordt betaald", "case": "Geval", "item": "Post", "value": "Waarde", "until": "{} tot {}"},
+    "ar": {"zero": "\u0627\u0644\u0645\u062d\u0648\u0631 \u0645\u0642\u0637\u0648\u0639", "below": "\u0627\u0644\u0645\u0638\u0644\u0644: \u0623\u0642\u0644 \u0645\u0646 {}", "above": "\u0627\u0644\u0645\u0638\u0644\u0644: \u0623\u0639\u0644\u0649 \u0645\u0646 {}", "source": "\u0627\u0644\u0645\u0635\u062f\u0631: ",
+           "from": "\u0645\u0646", "to": "\u0625\u0644\u0649", "paid": "\u0645\u0627 \u064a\u062f\u0641\u0639", "case": "\u0627\u0644\u062d\u0627\u0644\u0629", "item": "\u0627\u0644\u0628\u0646\u062f", "value": "\u0627\u0644\u0642\u064a\u0645\u0629", "until": "\u0645\u0646 {} \u0625\u0644\u0649 {}"},
+    "": {"zero": "\u2260 0", "below": "< {}", "above": "> {}", "until": "{}\u2013{}"}}
+
+
+def word(k: str, tongue: str | None = None, *a) -> str:
+    """A word of ours in the page's language; a sign, or nothing, for a language that is not in WORDS."""
+    tongue = LANG.get() if tongue is None else tongue
+    return WORDS.get(tongue or "en", WORDS[""]).get(k, "").format(*a)
 
 
 class Amount(NamedTuple):
@@ -33,6 +59,16 @@ class Amount(NamedTuple):
 
 def lang() -> str:
     return LANG.get()
+
+
+@contextlib.contextmanager
+def speaks(tongue: str):
+    """The language the page is written in, while its figures are read and written."""
+    was = LANG.set(str(tongue or "").lower()[:2])
+    try:
+        yield
+    finally:
+        LANG.reset(was)
 
 
 def _places(v: float) -> int:
@@ -93,6 +129,8 @@ def one_scale(amounts: list[Amount], said: str = "") -> tuple[str, int, list[flo
     that brings its own is changed into the one unit of the chart."""
     got = [a for a in amounts if a.n is not None]
     own = [a.unit for a in got if a.unit]
+    if not got:
+        return said, 0, [None] * len(amounts), ""
     whats = {_base(u)[0] for u in own}
     if any(w not in ("money ", "") for w in whats):
         whats -= {"money "} if any(w.startswith("money ") and w != "money " for w in whats) else set()
@@ -131,8 +169,8 @@ def one_scale(amounts: list[Amount], said: str = "") -> tuple[str, int, list[flo
     return unit, min(3, max(places)), [None if v is None else v / to for v in vals], ""
 
 
-def parts(unit: str, tongue: str | None = None) -> tuple[str, str] | None:
-    """What stands before and after a figure in this unit, None when the language has no short way to write it."""
+def parts(unit: str, tongue: str | None = None) -> tuple[str, str]:
+    """What stands before and after a figure in this unit."""
     tongue = lang() if tongue is None else tongue
     space = _WRITES.get(tongue, _WRITES["en"])[2]
     if unit in ("", "x"):
@@ -144,11 +182,11 @@ def parts(unit: str, tongue: str | None = None) -> tuple[str, str] | None:
     if not U.money(unit):
         return "", _NB + unit
     cur, scale = U.parts(unit)
-    if tongue in ("en", ""):
+    if tongue not in _SCALES:
         return cur + (_NB if len(cur) > 1 else ""), U.SUFFIX.get(scale, "")
-    if scale == 1:
-        return "", _NB + cur
-    return ("", _NB + _SCALES[tongue][scale] + (_NB if len(cur) > 1 else "") + cur) if scale in _SCALES.get(tongue, {}) else None
+    cur = _AR_MONEY.get(cur, cur) if tongue == "ar" else cur
+    big = _SCALES[tongue].get(scale, "").replace(" ", _NB)
+    return "", _NB + big + (_NB if len(cur) > 1 and big and not big.endswith(_NB) else "") + cur
 
 
 def say(v: float, places: int = 0, unit: str = "", tongue: str | None = None, plus: bool = False) -> str:
@@ -160,7 +198,7 @@ def say(v: float, places: int = 0, unit: str = "", tongue: str | None = None, pl
     if zero:
         t = "0"
     t = t.replace(",", "\x00").replace(".", point).replace("\x00", thousand)
-    before, after = parts(unit, tongue) or ("", "")
+    before, after = parts(unit, tongue)
     sign = "" if zero else "\u2212" if v < 0 else "+" if plus else ""
     out = sign + before + t + after
     return f"\u200e{out}\u200e" if tongue == "ar" and (sign or after) else out
@@ -170,7 +208,7 @@ def number_format(places: int, unit: str, tongue: str | None = None) -> str:
     """For a chart: its figures follow the data when somebody changes it. The language number puts a comma for the decimals where the page
     is made into a PDF; Office uses what the computer is set to."""
     tongue = lang() if tongue is None else tongue
-    before, after = (f'"{t}"' if t else "" for t in parts(unit, tongue) or ("", ""))
+    before, after = (f'"{t}"' if t else "" for t in parts(unit, tongue))
     code = _WRITES.get(tongue, _WRITES["en"])[3]
     f = before + "#,##0" + ("." + "0" * places if places else "") + after
     at = f"[$-{code}]" if code else ""

@@ -18,8 +18,11 @@ import json
 import operator
 import re
 from pathlib import Path
+from typing import NamedTuple
 
-from . import decision_page as D, exhibits as X, record as REC
+from engines.sheets import said as S, units as U
+
+from . import amount as A, decision_page as D, exhibits as X, record as REC
 
 MOST = 3                       # the longest deck that is all decision pages
 ROUNDS = 2                     # how often the pages go back to their writer
@@ -28,33 +31,39 @@ SYSTEM = """You write the pages a decision is taken from, for a reader who has t
 afterwards. You are the best person in the field the request is about: lending, equity, deals, planning, treasury, accounting, tax,
 insurance, audit or any other part of finance.
 
-Write exactly {n} page{s}. {share}There is no cover, agenda, summary or closing page.
+Write {count}. {share}There is no cover, agenda, summary or closing page.
 
 Each page:
 - "title": one sentence of at most {words} words that says what to do and why, with the one or two figures that decide it. Not a topic and
   not a question. The same answer as in the record below, never a different one.
 - "exhibits": two or three, each proving a part of the title that the others do not. Each has a "head", a sentence of at most 11 words
-  that says what the exhibit shows, and a "unit" line that says what is measured, in what unit, over what time.
+  that says what the exhibit shows, and a "unit" line that says what is measured, in what unit, over what time. The head has to hold for every
+  figure under it: count them before you write "every", "all", "below" or "falls".
+- "answers": for each decision the page carries, the one value its title gives, copied from the values listed with the decision: {{"d1": "decline"}}.
 - "side": two or three short parts beside the exhibits, each {{"head", "lines"}} or {{"head", "terms": [["Margin", "4.25%"]]}}. They hold what the
   reader has to know before saying yes: the conditions, the price or terms, the limits, the worst case with its figure, what would
   change the answer. At most 80 words together. Every condition, limit, fee and risk that matters is there, in few words.
 - "source": where the figures come from, as a reader would look them up (a sheet, a report and its date). Never how the page was made.
 - "notes": two to four sentences the presenter can say.
 
+Every "value", "low" and "high" is a JSON number with a decimal point and nothing else (1250, 8.9, -4.6), and "in" says once for the exhibit what all of
+them count in: "in": "€m", "%", "x", "bps", "days". One exhibit holds one unit and one scale; what counts in something else goes in an exhibit of its
+own. A figure of the workbook is its name in place of the number: "value": "{{{{Cash!E9}}}}". A figure that is not known is left out, never written as words.
+
 Pick each exhibit by what the reader has to compare:
 {{"kind": "support", ...}}  a price, a loan or an offer against each thing that supports it.
-    "rows": [{{"label": "Bank valuation", "low": 58, "high": 66}}], or "value" for one figure; "line": {{"label": "Loan", "value": 40}}
+    "rows": [{{"label": "Bank valuation", "low": 58, "high": 66}}], or "value" for one figure; "line": {{"label": "Loan", "value": 40}}, "in": "€m"
 {{"kind": "cases", ...}}    the loss, the return or the lowest cash in each case. With probabilities when there are any.
-    "rows": [{{"label": "Base case", "value": "12.1%", "chance": 45}}], "line": {{"label": "Hurdle", "value": "10%"}}
+    "rows": [{{"label": "Base case", "value": 12.1, "chance": 45}}], "line": {{"label": "Hurdle", "value": 10}}, "in": "%"
 {{"kind": "path", ...}}     cash by week against its floor, coverage by year against its covenant, any figure over time against its limit.
-    "rows": [{{"label": "2027", "value": "1.42x"}}], "line": {{"label": "Covenant", "value": "1.20x"}}; "each": [one for each row] when the limit moves
+    "rows": [{{"label": "2027", "value": 1.42}}], "line": {{"label": "Covenant", "value": 1.20}}, "in": "x"; "each": [one for each row] when the limit moves
 {{"kind": "bridge", ...}}   from budget to actual, or from one value to another, by driver. The steps have to add up.
-    "start": {{"label": "Budget", "value": 48.0}}, "steps": [{{"label": "Freight", "value": -4.6}}], "end": {{"label": "Forecast", "value": 41.5}}
+    "start": {{"label": "Budget", "value": 48.0}}, "steps": [{{"label": "Freight", "value": -4.6}}], "end": {{"label": "Forecast", "value": 41.5}}, "in": "€m"
 {{"kind": "peers", ...}}    ours beside others like it. "rows": [{{"label", "value"}}], "mark": the label of our row
 {{"kind": "flow", ...}}     who pays whom, when the structure is what has to be understood.
     "parties": [{{"name": "Tenants", "role": "six stores"}}], "payments": [{{"from": "Tenants", "to": "Borrower", "what": "€11.9m rent a year"}}]
 {{"kind": "grid", ...}}     one result under two drivers. "across": {{"name": "Fee", "labels": []}}, "down": {{"name": "Margin", "labels": []}},
-    "cells": [[one for each across label] for each down label], "hurdle": {{"label": "hurdle", "value": "10%"}}, "base": [row, column] from 0
+    "cells": [[one for each across label] for each down label], "hurdle": {{"label": "hurdle", "value": 10}}, "in": "%", "base": [row, column] from 0
 {{"kind": "table", ...}}    a few rows to read across: options with their cost, steps with who and when. "columns": [], "rows": [[]], "mark": the row that matters
 Add "good": "below" when a lower figure is the better one (a loss, a cost, a debt ratio).
 
@@ -66,7 +75,7 @@ Rules for the figures:
 - The title, the exhibits and the words beside them agree to the last digit.
 
 Write short plain words in the language of the request ({lang}). No jargon where a plain word does. Explain an abbreviation the first time.
-Return JSON only: {{"pages": [{{"decisions": ["d1"], "title": "", "exhibits": [], "side": [], "source": "", "notes": "", "worked": []}}]}}"""
+Return JSON only: {{"pages": [{{"decisions": ["d1"], "answers": {{}}, "title": "", "exhibits": [], "side": [], "source": "", "notes": "", "worked": []}}]}}"""
 
 
 def wanted(slides: int, sh: dict | None, intent: dict | None, *, insert=False, start=None, fixed=None, named=False, plain=False) -> bool:
@@ -107,8 +116,40 @@ def _decisions_txt(ds: list[dict]) -> str:
             ln.append(f"  Worst case, which has to be on the page: {X.text(d['worst'])}")
         if d.get("first"):
             ln.append("  Before it happens: " + "; ".join(X.text(r) for r in d["first"]))
+        ln.append("  Values: " + " | ".join(json.dumps(v, ensure_ascii=False) for v in allowed(d)) + (f". Settled: {json.dumps(d['value'], ensure_ascii=False)}" if d.get("value") else ""))
         out.append("\n".join(ln))
     return "\n".join(out)
+
+
+VALUE = """You read decisions that were settled in work in finance, in whatever language they are written, and say for each which one value its answer comes to.
+Take it from the list of that decision's values, copied letter for letter. "defer" is an answer that waits for something before it says yes or no; a yes with
+conditions is still a yes. "other" is an answer that is none of the values. Return JSON only: {"values": {"d1": "..."}}"""
+
+
+def allowed(d: dict) -> list[str]:
+    """The values a decision can come to: the options the request gives, or yes and no; and that it waits."""
+    own = [X.text(o) for o in d.get("options") or [] if X.text(o)]
+    return list(dict.fromkeys([*(own if len(own) > 1 else ["approve", "decline"]), "defer", "other"]))
+
+
+def _like(a, b) -> bool:
+    return X.text(a).casefold() == X.text(b).casefold()
+
+
+def valued(ds: list[dict], read=None, known: list | None = None) -> list[dict]:
+    """The decisions, each settled one with the value its answer comes to: the option it names word for word, what an earlier build read, else what a
+    reader says it is. No word of an answer is ever searched for here: "do not approve" holds "approve"."""
+    out = [dict(d) for d in ds]
+    before = {(X.text(k.get("question")), X.text(k.get("answer"))): k.get("value") for k in known or []}
+    for d in out:
+        d["value"] = next((v for v in allowed(d) if _like(v, d.get("value")) or _like(v, d.get("answer"))), None) or before.get((X.text(d.get("question")), X.text(d.get("answer"))))
+    ask = [d for d in out if X.text(d.get("answer")) and not d["value"]]
+    if ask and read:
+        got = read("decided", VALUE, "\n".join(json.dumps({"id": d.get("id"), "question": d.get("question"), "answer": d["answer"], "values": allowed(d)}, ensure_ascii=False) for d in ask))
+        got = got.get("values") if isinstance(got, dict) else None
+        for d in ask:
+            d["value"] = next((v for v in allowed(d) if isinstance(got, dict) and _like(v, got.get(str(d.get("id"))))), None)
+    return out
 
 
 def _record_txt(sh: dict | None, ds: list[dict]) -> str:
@@ -128,33 +169,38 @@ def _record_txt(sh: dict | None, ds: list[dict]) -> str:
 
 
 # ------------------------------------------------------------------------------------------------------- the figures
-_TOKEN = re.compile(r"(?<![\w.,])[-\u2212+]?[^\w\s.,;:()\[\]{}'\"\u2019%/|]{0,3}\s?(\d[\d,\u066c]*(?:[.\u066b]\d+)?)")
-_SCALE = re.compile(r"^\s?(?:(%|\u066a|per ?cent\b)|(x|\u00d7)(?!\w)|(bps?|basis points?)\b|(bn|billion|\u0645\u0644\u064a\u0627\u0631)|(mm?|million|\u0645\u0644\u064a\u0648\u0646|\u0645\u0644\u0627\u064a\u064a\u0646)(?!\w)|(k|thousand|\u0623\u0644\u0641)(?!\w))", re.I)
+class Token(NamedTuple):
+    raw: str                       # as it is written
+    n: float
+    places: int
+    kind: str                      # "%", "x", "bps", "money", "num"
+    scale: float = 1.0             # 1e6 of "\u20ac4.2m"
+    cur: str = ""
+
+    def worth(self) -> float:
+        """In percent, in times, or in whole euros."""
+        return self.n * (0.01 if self.kind == "bps" else self.scale if self.kind == "money" else 1)
 
 
-def tokens(text: str) -> list[tuple[str, float, int, str]]:
-    """(as written, value, decimals, kind) of every figure in a text. A year, a date or a name with digits in it is none."""
+def tokens(text) -> list[Token]:
+    """Every figure in a text, as the figure book's reader finds them. A year, a date or a name with digits in it is none."""
     out = []
-    t = str(text or "").translate(X._EASTERN).replace("\u066c", ",")
-    for m in _TOKEN.finditer(t):
-        raw = m.group(1).rstrip(",.")
-        after, before = t[m.start(1) + len(raw):], t[:m.start(1)]
-        sc = _SCALE.match(after)
-        kind = next((k for k, g in zip(("%", "x", "bp", "bn", "m", "k"), sc.groups()) if g), "") if sc else ""
-        v = float(raw.replace(",", ""))
-        dec = len(raw.split(".")[1]) if "." in raw else 0
-        if not kind and re.match(r"[-\u2013/]?[A-Za-z]", after):
-            continue                                       # 13-week, 3Q, 2nd: part of a word
-        if not kind and not dec and "," not in raw and 1900 <= v <= 2100 and not re.search(r"[$\u20ac\u00a3]\s?$", before):
-            continue
-        out.append((raw, v, dec, kind))
+    for m in S.mentions(U.western(str(text or ""))):
+        out.append(Token(m.text, m.n, m.places, m.kind, m.scale if m.kind == "money" else 1.0, m.cur))
     return out
 
 
-def small(tok, text_before: str = "") -> bool:
+def _token(n: float, places: int, unit: str) -> Token:
+    """A figure an exhibit or the workbook holds as a number."""
+    unit = str(unit or "")
+    kind = unit if unit in ("%", "x", "bps") else "money" if U.money(unit) else "num"
+    cur, scale = U.parts(unit) if kind == "money" else ("", 1.0)
+    return Token(A.say(abs(n), places, unit if kind != "num" else ""), abs(n), places, kind, scale, cur)
+
+
+def small(tok: Token) -> bool:
     """A count a reader can check on the page itself: two weeks, 3 cases, clause 14, 28 March."""
-    _raw, v, dec, kind = tok
-    return not kind and not dec and v <= 31
+    return tok.kind == "num" and not tok.places and tok.n <= 31
 
 
 def page_texts(p: dict) -> list[str]:
@@ -165,33 +211,59 @@ def page_texts(p: dict) -> list[str]:
     return out
 
 
+_NOT_SAID = ("kind", "head", "unit", "base", "good", "mark", "source", "in", "lang", "places", "decimals", "mark_unit", "asks")
+
+
 def exhibit_texts(ex: dict) -> list[str]:
     out = [X.text(ex.get("head")), X.text(ex.get("unit"))]
+    settled = "mark_unit" in ex
 
-    def walk(v):
+    def walk(v, k=""):
         if isinstance(v, dict):
-            for k, x in v.items():
-                if k not in ("kind", "head", "unit", "base", "good", "mark", "source"):
-                    walk(x)
+            for key, x in v.items():
+                if key not in _NOT_SAID:
+                    walk(x, key)
         elif isinstance(v, list):
             for x in v:
-                walk(x)
+                walk(x, k)
         elif v not in (None, "") and not isinstance(v, bool):
-            out.append(X.text(v))
+            out.append(f"{v:g}%" if settled and k == "chance" and isinstance(v, (int, float)) else X.show(ex, v) if settled and isinstance(v, (int, float)) else X.text(v))
     walk(ex)
     return out
+
+
+def _numbers(ex: dict) -> list[float]:
+    return X.figures(ex) if "mark_unit" in ex else []
+
+
+def _said_in(ex: dict) -> list[tuple[Token, str]]:
+    """(figure, where it stands) of an exhibit. What a chart holds as a number is never read back from the words it is written in."""
+    if "mark_unit" not in ex:
+        return [(t, w) for w in exhibit_texts(ex) for t in tokens(w)]
+    words = [X.text(ex.get("head")), X.text(ex.get("unit"))] + [X.text(p.get("label")) for p in [*(ex.get("rows") or []), *(ex.get("steps") or []), *(ex.get(k) for k in ("start", "end", "line"))]
+                                                                if isinstance(p, dict)] + [X.text(t) for k in ("across", "down") for t in (ex.get(k) or {}).get("labels") or []]
+    return [(t, w) for w in words for t in tokens(w)] + [(_token(v, ex["decimals"], ex["in"]), f"{X.show(ex, v)} in {ex['head']}") for v in _numbers(ex)] \
+        + [(_token(p["chance"], 1 if p["chance"] % 1 else 0, "%"), f"the probability of {p.get('label')}") for p in ex.get("rows") or [] if isinstance(p, dict) and isinstance(p.get("chance"), (int, float))]
+
+
+def _on_page(p: dict, exs: list[dict]) -> list[tuple[Token, str]]:
+    return [(t, w) for w in page_texts(p) for t in tokens(w)] + [x for e in exs for x in _said_in(e)]
 
 
 _OPS = {ast.Add: operator.add, ast.Sub: operator.sub, ast.Mult: operator.mul, ast.Div: operator.truediv, ast.Pow: operator.pow}
 
 
-def work_out(sum_: str) -> tuple[float | None, list[tuple]]:
-    """(the result of a sum such as "3% * 55%" or "(48.0 - 41.5) / 48.0", the figures in it)."""
-    t = str(sum_ or "").translate(X._EASTERN).replace("\u00d7", "*").replace("\u2212", "-").replace("\u00f7", "/")
-    seen = tokens(t)
-    t = re.sub(r"(?<=\d),(?=\d{3})", "", re.sub(r"[$\u20ac\u00a3]", "", t))
-    t = re.sub(r"(\d(?:[\d.]*\d)?)\s*%", r"(\1/100)", t)
-    t = re.sub(r"(\d)\s*(?:x|bn|mm?|k|billion|million|thousand)\b", r"\1", t)
+def work_out(sum_: str) -> tuple[float | None, list[Token]]:
+    """(the result of a sum such as "3% * 55%" or "(48.0 - 41.5) / 48.0", the figures in it). A percentage is a fraction, \u20ac4m four million."""
+    t = U.western(str(sum_ or "")).replace("\u00d7", "*").replace("\u2212", "-").replace("\u00f7", "/")
+    out, at, seen = "", 0, []
+    for m in S.mentions(t):
+        worth = m.n * m.scale if m.kind in ("%", "bps", "money") else m.n
+        seen.append(Token(m.text, m.n, m.places, m.kind, m.scale if m.kind == "money" else 1.0, m.cur))
+        out, at = out + t[at:m.start] + repr(worth), m.end
+    rest = t[at:]
+    loose = re.findall(r"\d+(?:\.\d+)?", re.sub(r"\d+\.\d+(?:e[-+]?\d+)?", "", out) + rest)          # what the reader takes for a year or a name is a figure in a sum
+    seen += [Token(x, float(x), len(x.partition(".")[2]), "num") for x in loose if not 1900 <= float(x) <= 2100]
 
     def go(n):
         if isinstance(n, ast.Constant) and isinstance(n.value, (int, float)):
@@ -205,48 +277,68 @@ def work_out(sum_: str) -> tuple[float | None, list[tuple]]:
             return -go(n.operand) if isinstance(n.op, ast.USub) else go(n.operand)
         raise ValueError("not a sum")
     try:
-        return go(ast.parse(t.strip(), mode="eval").body), seen
-    except (SyntaxError, ValueError, ZeroDivisionError, OverflowError, RecursionError):
+        return go(ast.parse((out + rest).strip(), mode="eval").body), seen
+    except (SyntaxError, ValueError, ZeroDivisionError, OverflowError, RecursionError, TypeError):
         return None, seen
+
+
+_ANY = (1.0, 1e3, 1e6, 1e9)
+
+
+def _is(k: Token, t: Token) -> bool:
+    """Is t the figure k, written its own way? \u20ac1.2bn is \u20ac1,200m, and 1,200 in a chart in millions. A percentage is never an amount, and pounds are no euros."""
+    half = 0.5 * 10 ** -t.places * 1.0001 * (0.01 if t.kind == "bps" else t.scale)
+    share, times = ("%", "bps"), ("x",)
+    for a in (share, times):
+        if k.kind in a or t.kind in a:
+            return (k.kind in a or k.kind == "num") and (t.kind in a or t.kind == "num") and abs(k.worth() - t.worth()) <= half
+    if k.cur and t.cur and k.cur != t.cur:
+        return False
+    if k.scale > 1 and t.scale > 1:
+        return abs(k.worth() - t.worth()) <= half
+    return any(abs(k.worth() * s - t.worth()) <= half or abs(k.worth() / s - t.worth()) <= half for s in _ANY)
 
 
 class Known:
     """The figures that may stand on a page and where each comes from: the request, a fact, the record or a cell of the workbook."""
 
     def __init__(self, texts=(), book: dict | None = None):
-        self.vals: dict[float, str] = {}
+        self.vals: list[tuple[Token, str]] = []
         for f in (book or {}).get("figures") or []:
-            if isinstance(f.get("value"), (int, float)):
-                self.vals.setdefault(abs(float(f["value"])), str(f.get("id") or "workbook"))
-            self.add(REC.written(f), str(f.get("id") or "workbook"))
+            src = str(f.get("id") or "workbook")
+            if fig := REC.figure(str(f.get("id") or ""), {"figures": [f]}):
+                self.put(_token(fig["n"], fig["places"], fig["unit"]), src)
+            self.add(REC.written(f), src)
         for t in texts:
             self.add(*(t if isinstance(t, tuple) else (t,)))
 
+    def put(self, tok: Token, source: str = "request") -> None:
+        self.vals.append((tok._replace(n=abs(tok.n)), source))
+
     def add(self, text, source: str = "request") -> None:
-        for _r, v, _d, _k in tokens(text):
-            self.vals.setdefault(abs(v), source)
+        for t in tokens(text):
+            self.put(t, source)
+        for w in set(re.findall(r"(?<!\S)\d[\d.,]*\d(?!\S)", U.western(str(text or "")))):       # "Apr 4.1" in a pasted table: no date to whoever wrote it
+            if (v := S.value(w)) is not None:
+                self.put(Token(w, v, len(w.partition(".")[2]), "num"), source)
 
-    def source(self, v: float, dec: int, kind: str) -> str | None:
-        half = 0.5 * 10 ** -dec * 1.0001
-        scales = (1, 100, 0.01) if kind in ("%", "bp") else (1, 1e-3, 1e-6, 1e-9, 1e3, 1e6)
-        return next((src for k, src in self.vals.items() for s in scales if abs(k * s - v) <= half), None)
+    def source(self, tok: Token) -> str | None:
+        return next((src for k, src in self.vals if _is(k, tok)), None)
 
-    def has(self, tok) -> bool:
-        return self.source(*tok[1:]) is not None
+    def has(self, tok: Token) -> bool:
+        return self.source(tok) is not None
 
 
-def _sum_of(ex: dict) -> float | None:
+def _sum_of(ex: dict) -> Token | None:
     """The one figure an exhibit adds up to: the gap a bridge explains, what cases with probabilities come to."""
-    if ex.get("kind") == "bridge":
-        a, b = (X.number((ex.get(k) or {}).get("value"))[0] if isinstance(ex.get(k), dict) else None for k in ("start", "end"))
-        return b - a if a is not None and b is not None else None
-    if ex.get("kind") != "cases":
+    if ex.get("asks") or "mark_unit" not in ex:
         return None
-    pts = [(X.number(r.get("value"))[0], X.number(r.get("chance"))[0]) for r in ex.get("rows") or [] if isinstance(r, dict)]
-    if not pts or any(v is None or c is None for v, c in pts):
+    if ex.get("kind") == "bridge" and all((ex.get(k) or {}).get("value") is not None for k in ("start", "end")):
+        return _token(ex["end"]["value"] - ex["start"]["value"], ex["decimals"], ex["in"])
+    pts = [(r.get("value"), r.get("chance")) for r in ex.get("rows") or []] if ex.get("kind") == "cases" else []
+    if not pts or any(not isinstance(v, (int, float)) or not isinstance(c, (int, float)) for v, c in pts) or not sum(c for _, c in pts):
         return None
-    total = sum(c for _, c in pts)
-    return sum(v * c for v, c in pts) / total if total else None
+    return _token(sum(v * c for v, c in pts) / sum(c for _, c in pts), ex["decimals"], ex["in"])
 
 
 def _title_fits(title: str) -> bool:
@@ -257,11 +349,11 @@ def _title_fits(title: str) -> bool:
     return C._wraps(title, f["title"][2] - f["title"][0] - 0.2, max(C.TITLE_MIN, f["title_pt"] * 6 / 7), f["title_bold"]) <= 2
 
 
-def review(pages: list[dict], n: int, ds: list[dict], known: Known | None, rtl: bool = False, words: int = 24) -> list[str]:
-    """What is wrong with the pages, each in words for their writer. [] when they can go out."""
+def review(pages: list[dict], n: int, ds: list[dict], known: Known | None, rtl: bool = False, words: int = 24, least: int | None = None) -> list[str]:
+    """What is wrong with the pages, each in words for their writer. [] when they can go out. least: when n is the most there may be, the fewest."""
     out = []
-    if len(pages) != n:
-        out.append(f"there are {len(pages)} pages and the limit is {n}: write exactly {n}")
+    if not (least or n) <= len(pages) <= n:
+        out.append(f"there are {len(pages)} pages and the limit is {n}: write {_count(n, least)}")
     on = {str(i) for p in pages for i in p.get("decisions") or []}
     if ds and (left := [d for d in ds if str(d.get("id")) not in on]):
         out.append("no page carries: " + "; ".join(X.text(d.get("question")) for d in left) + ". Say on which page it is answered (decisions)")
@@ -276,7 +368,8 @@ def review(pages: list[dict], n: int, ds: list[dict], known: Known | None, rtl: 
             say(f"its title is {len(title.split())} words long and does not fit two lines: say it in at most {words} words, the action first")
         if bool(is_rtl(title)) != bool(rtl):
             say("it is not in the language of the request")
-        exs = [e for e in p.get("exhibits") or [] if isinstance(e, dict)]
+        mine = [d for d in ds if str(d.get("id")) in {str(x) for x in p.get("decisions") or []}]
+        exs = [X.settle(e) for e in p.get("exhibits") or [] if isinstance(e, dict)]
         if not 2 <= len(exs) <= 3:
             say(f"it has {len(exs)} exhibit{'s' if len(exs) != 1 else ''}; two or three prove a decision")
         bad = False
@@ -291,19 +384,24 @@ def review(pages: list[dict], n: int, ds: list[dict], known: Known | None, rtl: 
             say("say where its figures come from (source)")
         if exs and not bad:
             out += [f"page {i}: {m}" for m in D.too_long(p)]
-        out += [f"page {i}: {m}" for m in _figures(p, exs, known)] if not bad else []
-        for d in ds:
-            if str(d.get("id")) in {str(x) for x in p.get("decisions") or []}:
-                out += [f"page {i}: {m}" for m in _carries(p, exs, d)]
+        out += [f"page {i}: {m}" for m in _figures(p, exs, known, mine)] if not bad else []
+        for d in mine:
+            out += [f"page {i}: {m}" for m in _carries(p, exs, d)]
     return out
 
 
 def _carries(p: dict, exs: list[dict], d: dict) -> list[str]:
     """The settled answer's figures and those of the worst case have to be on the page."""
-    here = Known(page_texts(p) + [t for e in exs for t in exhibit_texts(e)])
-    out = []
+    here, out = Known(), []
+    for t, _w in _on_page(p, exs):
+        here.put(t)
+    said = (p.get("answers") or {}).get(str(d.get("id"))) if isinstance(p.get("answers"), dict) else None
+    if not any(_like(said, v) for v in allowed(d)):
+        out.append(f"say which answer its title gives to \"{X.text(d.get('question'))}\" (answers): one of {', '.join(allowed(d))}")
+    elif d.get("value") and not _like(said, d["value"]):
+        out.append(f"its title answers \"{X.text(d.get('question'))}\" with \"{X.text(said)}\", and the decision is \"{d['value']}\" ({X.text(d.get('answer'))}). The title, the exhibits and the words beside them carry the decision as it was settled")
     for what, words in (("the answer settled for it", X.text(d.get("answer"))), ("its worst case", X.text(d.get("worst")))):
-        gone = [t[0] for t in tokens(words) if not here.has(t) and not small(t)]
+        gone = [t.raw for t in tokens(words) if not here.has(t) and not small(t)]
         if gone:
             out.append(f"{what} is \"{words}\", and {', '.join(gone)} {'is' if len(gone) == 1 else 'are'} not on the page")
     return out
@@ -312,24 +410,25 @@ def _carries(p: dict, exs: list[dict], d: dict) -> list[str]:
 def _with_worked(p: dict, exs: list[dict], known: Known) -> tuple[Known, list[str]]:
     """The known figures with those the page works out itself, and the sums that do not hold."""
     own, out = Known(), []
-    own.vals = dict(known.vals)
+    own.vals = list(known.vals)
     for e in exs:
-        if (v := _sum_of(e)) is not None:
-            own.vals.setdefault(abs(v), "the exhibit")
+        if (t := _sum_of(e)) is not None:
+            own.put(t, "the exhibit")
     for w in p.get("worked") or []:
         if not isinstance(w, dict):
             continue
         said, (got, parts) = tokens(w.get("said")), work_out(w.get("from"))
         if not said or got is None:
             continue
-        if stray := [t[0] for t in parts if not own.has(t) and not small(t)]:
+        if stray := [t.raw for t in parts if not own.has(t) and not small(t)]:
             out.append(f"{X.text(w.get('said'))} is worked out from {', '.join(stray)}, which is in no fact")
             continue
-        _raw, v, dec, kind = said[0]
-        if abs(abs(got) * (100 if kind == "%" else 1) - v) <= 0.5 * 10 ** -dec * 1.01:
-            own.vals.setdefault(v, f"worked out: {X.text(w.get('from'))}")
+        t = said[0]
+        worth = abs(got) * (100 if t.kind in ("%", "bps") else 1)
+        if any(_is(Token("", worth, 9, k), t) for k in ({"bps": ("%",)}.get(t.kind, (t.kind,)))):
+            own.put(t, f"worked out: {X.text(w.get('from'))}")
         else:
-            out.append(f"{X.text(w.get('from'))} is {got * (100 if kind == '%' else 1):,.{max(dec, 1)}f}{'%' if kind == '%' else ''}, not {X.text(w.get('said'))}")
+            out.append(f"{X.text(w.get('from'))} is {A.say(got * (100 if t.kind == '%' else 1) / t.scale, max(t.places, 1), '%' if t.kind == '%' else '')}, not {X.text(w.get('said'))}")
     return own, out
 
 
@@ -339,23 +438,25 @@ def traced(p: dict, known: Known) -> list[list[str]]:
     from .common import numbers as number_tokens
     exs = [X.settle(e) for e in p["exhibits"]]
     own, _ = _with_worked(p, exs, known)
+    digits = lambda t: re.sub(r"\D", "", t)                # noqa: E731
     out: dict = {}
-    for t in page_texts(p) + [x for e in exs for x in exhibit_texts(e)]:
-        for tok in tokens(t):
-            src = own.source(*tok[1:])
-            for raw, _v, _u in number_tokens(t) if src else ():
-                if own.has(tok) and any(ch.isdigit() for ch in raw) and tokens(raw) and tokens(raw)[0][1:3] == tok[1:3]:
+    for t, words in _on_page(p, exs):
+        if src := own.source(t):
+            for raw, _v, _u in number_tokens(words):
+                if digits(raw) and digits(raw) == digits(t.raw):
                     out.setdefault(raw, src)
+            out.setdefault(t.raw, src)
     return [list(x) for x in out.items()]
 
 
-def _figures(p: dict, exs: list[dict], known: Known | None) -> list[str]:
-    out = []
-    shown = Known([t for e in exs for t in exhibit_texts(e)] + page_texts(p)[1:])
+def _figures(p: dict, exs: list[dict], known: Known | None, ds: list[dict] = ()) -> list[str]:
+    out, shown = [], Known(page_texts(p)[1:] + [X.text(d.get("answer")) for d in ds])       # a term of the decision itself needs no second place
     for e in exs:
-        if (v := _sum_of(e)) is not None:
-            shown.vals.setdefault(abs(v), "the exhibit")
-    lost = [t[0] for t in tokens(p.get("title")) if not shown.has(t) and not small(t)]
+        for t, _w in _said_in(e):
+            shown.put(t)
+        if (t := _sum_of(e)) is not None:
+            shown.put(t)
+    lost = [t.raw for t in tokens(p.get("title")) if not shown.has(t) and not small(t)]
     if lost:
         out.append(f"its title says {', '.join(lost)}, and nothing on the page shows it")
     if known is None:
@@ -363,10 +464,9 @@ def _figures(p: dict, exs: list[dict], known: Known | None) -> list[str]:
     own, wrong = _with_worked(p, exs, known)
     out += wrong
     seen: dict = {}
-    for t in page_texts(p) + [x for e in exs for x in exhibit_texts(e)]:
-        for tok in tokens(t):
-            if not own.has(tok) and not small(tok):
-                seen.setdefault(tok[0], t)
+    for t, words in _on_page(p, exs):
+        if not own.has(t) and not small(t):
+            seen.setdefault(t.raw, words)
     if seen:
         out.append("these figures are in no fact, workbook or request: " + "; ".join(f"{k} (in \"{t[:60]}\")" for k, t in list(seen.items())[:8])
                    + ". Use the figure that is there, show how it is worked out (worked), or leave it out")
@@ -379,24 +479,58 @@ def _known(brief: str, facts: list, record: str, bk: dict | None, asked: str = "
                   (json.dumps(before, ensure_ascii=False) if before else "", "the pages before")], bk)
 
 
+def _drawn_from(ex, bk: dict | None, used: list):
+    """An exhibit whose figures are taken from the workbook as they stand in it, not read again from the words they are written in."""
+    if isinstance(ex, dict):
+        return {k: _drawn_from(v, bk, used) if k not in ("head", "unit", "label", "name", "source", "columns", "labels") else v for k, v in ex.items()}
+    if isinstance(ex, list):
+        return [_drawn_from(v, bk, used) for v in ex]
+    if (m := REC.REF.fullmatch(ex.strip()) if isinstance(ex, str) else None) and (fig := REC.figure(m.group(1), bk)):
+        used.append({"id": fig["id"], "text": REC.written(fig)})
+        return {"n": fig["n"], "unit": fig["unit"], "places": fig["places"]}
+    return ex
+
+
+def filled(pages: list[dict], bk: dict | None) -> tuple[list[dict], list[dict], list[str]]:
+    """(the pages with the figures of the workbook in them and every exhibit settled, the figures used, the names nobody knows)."""
+    out, used, unknown = [], [], []
+    for p in pages:
+        exs = [_drawn_from(e, bk, used) if isinstance(e, dict) and e.get("kind") in (*X.CHARTS, "grid") else e for e in p["exhibits"]]
+        q, u, n = REC.fill_all(dict(p, exhibits=exs), bk)
+        out.append(dict(q, exhibits=[X.settle(e) for e in q["exhibits"] if isinstance(e, dict)]))
+        used += u
+        unknown += n
+    return out, used, unknown
+
+
 def _pages(got) -> list[dict]:
     ps = got.get("pages") if isinstance(got, dict) else got
     return [p for p in ps or [] if isinstance(p, dict) and p.get("title") and isinstance(p.get("exhibits"), list)] if isinstance(ps, list) else []
 
 
+def _count(n: int, least: int | None = None) -> str:
+    return f"at most {n} pages, as few as the decisions need" if least and least < n else f"exactly {n} page{'' if n == 1 else 's'}"
+
+
+def _tongue(sh: dict | None, brief: str = "") -> str:
+    """The language the pages are written in: the record's, else the one its letters show, else "" for nobody knows."""
+    from .common import is_rtl
+    lang = next((f.get("lang") for f in (sh or {}).get("files") or [] if f.get("kind") == "deck" and f.get("lang")), "") or (sh or {}).get("lang") or ""
+    return str(lang).lower()[:2] or ("ar" if is_rtl(X.text(brief.split("\n--- ", 1)[0])) else "")
+
+
 def plan(ask, brief: str, facts: list, n: int, sh: dict | None = None, bk: dict | None = None, intent: dict | None = None,
-         asked: str = "", before: list | None = None, within: int = 0, words: int = 24, frame=None) -> tuple[list[dict], list[str], list[dict], int]:
+         asked: str = "", before: list | None = None, within: int = 0, words: int = 24, frame=None, ds: list | None = None, back: tuple | None = None) -> tuple[list[dict], list[str], list[dict], int]:
     """(pages, what is still wrong with them, the figures used, calls). ask(system, user, most) -> the model's JSON.
     frame(): the page the slides are drawn on, a person's own template when there is one: the words are measured against its room.
-    asked, before: what the person wants changed, and the pages as they are. within: the length of the deck these pages open."""
-    from .common import is_rtl
-    rtl = is_rtl(X.text(brief.split("\n--- ", 1)[0]))
-    lang = next((f.get("lang") for f in (sh or {}).get("files") or [] if f.get("kind") == "deck" and f.get("lang")), "")
-    if lang:
-        rtl = str(lang).lower()[:2] in ("ar", "fa", "ur", "he")
-    ds = REC.decisions(sh)
+    asked, before: what the person wants changed, and the pages as they are. within: the length of the deck these pages open.
+    ds: the decisions with their values (valued). back: (pages that were drawn, what is wrong with them): they go back to their writer once."""
+    lang = _tongue(sh, brief)
+    rtl = lang in ("ar", "fa", "ur", "he")
+    ds = REC.decisions(sh) if ds is None else ds
+    least = 1 if REC.fewest(sh, "deck", n) < n and not within and not before else n
     fact_txt = "\n".join(f"{f.get('id')}: {f.get('text')}" for f in facts if isinstance(f, dict))
-    system = SYSTEM.format(n=n, words=words, s="" if n == 1 else "s", share=_share(n, ds) + (f"They open a deck of {within} slides: the slides after them hold the detail, so these hold what decides. " if within else ""), lang=lang or ("Arabic" if rtl else "as it is written"))
+    system = SYSTEM.format(count=_count(n, least), words=words, share=(_share(n, ds) if least == n else "") + (f"They open a deck of {within} slides: the slides after them hold the detail, so these hold what decides. " if within else ""), lang=lang or "as it is written")
     record = _record_txt(sh, ds)
     if not ds and (intent or {}).get("decision"):
         record = "DECISIONS\n- " + X.text(intent["decision"]) + (f"\n  The question: {X.text(intent.get('question'))}" if intent.get("question") else "")
@@ -404,26 +538,34 @@ def plan(ask, brief: str, facts: list, n: int, sh: dict | None = None, bk: dict 
     user = "\n\n".join(t for t in (f"REQUEST\n{brief[:24000]}", record, f"FIGURES OF THE WORKBOOK\n{figs}" if figs else "", f"FACTS\n{fact_txt[:40000]}" if fact_txt else "",
                                    f"THE PAGES AS THEY ARE\n{json.dumps(before, ensure_ascii=False)}\n\nWHAT HAS TO CHANGE\n{asked}\nPlan the pages again for it. What it does not touch stays word for word." if before else "") if t)
     known = _known(brief, facts, record, bk, asked, before)
-    best: tuple | None = None
-    calls, said = 0, user
-    for _ in range(ROUNDS + 1):
-        got = ask(system, said, 9000)
-        calls += 1
-        pages, used, unknown = REC.fill_all(_pages(got), bk)
-        if not pages:
-            if best is None and calls <= 1:
-                continue
-            break
-        wrong = [f"{{{{{u}}}}} is not in the workbook; the names are listed above" for u in dict.fromkeys(unknown)]
-        with (frame or D.on_page)():
-            wrong += review(pages, n, ds, known, rtl, words)
-        if best is None or len(wrong) <= len(best[1]):
-            best = (pages, wrong, used)
-        if not wrong:
-            break
-        said = user + "\n\nYOUR PAGES\n" + json.dumps({"pages": _pages(got)}, ensure_ascii=False) + "\n\nWHAT IS WRONG WITH THEM\n" + "\n".join(f"- {w}" for w in wrong[:20]) \
+
+    def returned(pages, wrong):
+        return user + "\n\nYOUR PAGES\n" + json.dumps({"pages": pages}, ensure_ascii=False) + "\n\nWHAT IS WRONG WITH THEM\n" + "\n".join(f"- {w}" for w in wrong[:20]) \
             + "\n\nReturn all the pages again, whole, with this put right and the rest unchanged."
+    best: tuple | None = None
+    calls, said = 0, returned([_kept(p) for p in back[0]], back[1]) if back else user
+    with A.speaks(lang):
+        for _ in range(1 if back else ROUNDS + 1):
+            got = ask(system, said, 9000)
+            calls += 1
+            pages, used, unknown = filled(_pages(got), bk)
+            if not pages:
+                if best is None and calls <= 1:
+                    continue
+                break
+            wrong = [f"{{{{{u}}}}} is not in the workbook; the names are listed above" for u in dict.fromkeys(unknown)]
+            with (frame or D.on_page)():
+                wrong += review(pages, n, ds, known, rtl, words, least)
+            if best is None or len(wrong) <= len(best[1]):
+                best = (pages, wrong, used)
+            if not wrong:
+                break
+            said = returned(_pages(got), wrong)
     return (*best, calls) if best else ([], ["no page was written"], [], calls)
+
+
+def _kept(p: dict) -> dict:
+    return dict(p, exhibits=[_plain(X.settle(e)) for e in p["exhibits"]])
 
 
 def slides(pages: list[dict], rtl: bool = False) -> list[dict]:
@@ -431,35 +573,37 @@ def slides(pages: list[dict], rtl: bool = False) -> list[dict]:
     out, no = [], 1
     for i, p in enumerate(pages, 1):
         exs = D.order([X.settle(e) for e in p["exhibits"]])
-        out.append({"node": str(i), "archetype": "decision", "title": X.text(p["title"]), "exhibits": [_plain(e) for e in exs], "side": [{**{k: v for k, v in x.items() if k != "points"}, "lines": D._points(x)} for x in p.get("side") or [] if isinstance(x, dict)],
-                    "source": {"text": X.text(p.get("source"))}, "notes": X.text(p.get("notes")), "first": no, "decisions": p.get("decisions") or []})
+        out.append({"node": str(i), "archetype": "decision", "title": X.text(p["title"]), "exhibits": [_plain(e) for e in exs], "side": [{**{k: v for k, v in x.items() if k != "points"}, "lines": D._points(x),
+                    **({"terms": [[X.cell(c, A.lang()) for c in t] for t in x["terms"] if isinstance(t, (list, tuple))]} if isinstance(x.get("terms"), list) else {})} for x in p.get("side") or [] if isinstance(x, dict)],
+                    "source": {"text": X.text(p.get("source"))}, "notes": X.text(p.get("notes")), "first": no, "decisions": p.get("decisions") or [], "answers": p.get("answers") or {}, **({"lang": lang} if (lang := A.lang()) not in ("", "en") else {})})
         no += len(exs)
     return out
 
 
 def _plain(ex: dict) -> dict:
-    """An exhibit without what settle() worked out: what is kept can be settled again."""
-    def go(v):
-        if isinstance(v, dict):
-            u = v.get("_valueu") or v.get("_highu") or ""
-            return {k: (X.show({"decimals": v.get(f"_{k}d", 0), "mark_unit": u}, x) if u and k in ("value", "low", "high") and isinstance(x, float) else go(x))
-                    for k, x in v.items() if not str(k).startswith("_") and k not in ("mark_unit", "decimals")}
-        return [go(x) for x in v] if isinstance(v, list) else v
-    return {k: v for k, v in go(ex).items() if v not in (None, "", [])}
+    """An exhibit as it is kept: its figures as numbers, in "in", with their decimals, so that nothing has to be read from words again."""
+    out = {k: v for k, v in ex.items() if k not in ("mark_unit", "asks", "decimals") and v not in (None, "", [])}
+    if "decimals" in ex:
+        out["places"] = ex["decimals"]
+    if out.get("lang") == "en":
+        out.pop("lang")
+    return out
 
 
-def lead(ask, brief: str, facts: list, k: int, within: int, folder=None, intent=None, words: int = 24, frame=None) -> dict | None:
+def lead(ask, brief: str, facts: list, k: int, within: int, folder=None, intent=None, words: int = 24, frame=None, read=None) -> dict | None:
     """The pages that open a longer deck: {"slides", "left", "calls", "used", "pages"}, or None when they could not be written."""
     sh, bk = REC.sheet(folder), REC.book(folder)
-    pages, wrong, used, calls = plan(ask, brief, facts, k, sh, bk, intent, within=within, words=words, frame=frame)
-    pages, wrong = fitted(drawable(pages), wrong, frame)
-    if len(pages) != k:
-        return None
-    known = _known(brief, facts, _record_txt(sh, REC.decisions(sh)), bk)
-    sl = slides(pages)
-    for i, (s, p) in enumerate(zip(sl, pages), 1):
-        s.update(node=f"D{i}", traced=traced(p, known), section="", fixed=True)
-    return {"slides": sl, "left": wrong, "calls": calls, "used": used, "pages": pages, "brief": brief[:24000], **settings(sh, within)}
+    ds = valued(REC.decisions(sh), read)
+    with A.speaks(_tongue(sh, brief)):
+        pages, wrong, used, calls = plan(ask, brief, facts, k, sh, bk, intent, within=within, words=words, frame=frame, ds=ds)
+        pages, wrong = _fit_to_draw(pages, wrong, frame)
+        if len(pages) != k:
+            return None
+        known = _known(brief, facts, _record_txt(sh, ds), bk)
+        sl = slides(pages)
+        for i, (s, p) in enumerate(zip(sl, pages), 1):
+            s.update(node=f"D{i}", traced=traced(p, known), section="", fixed=True)
+    return {"slides": sl, "left": wrong, "calls": calls, "used": used, "pages": [_kept(p) for p in pages], "brief": brief[:24000], **settings(sh, within, ds)}
 
 
 def proof(ask, x: dict, brief: str, facts: list, within: int, folder=None, intent=None, words: int = 24, frame=None) -> dict | None:
@@ -467,12 +611,13 @@ def proof(ask, x: dict, brief: str, facts: list, within: int, folder=None, inten
     sh, bk = REC.sheet(folder), REC.book(folder)
     want = (f"\n\nTHE ONE PAGE TO WRITE\nIt stands after the pages of the decisions. Its point: {X.text(x.get('title'))}\nWhat it has to show: {X.text(x.get('needs'))}\n"
             + "\n".join(f"- {X.text(d)}" for d in x.get("dashes") or []))
-    pages, wrong, _used, calls = plan(ask, brief + want, facts, 1, {**(sh or {}), "decisions": []}, bk, intent, within=within, words=words, frame=frame)
-    pages, wrong = fitted(drawable(pages), wrong, frame)
-    if len(pages) != 1:
-        return None
-    s = slides(pages)[0]
-    s.update(node=x.get("node"), section=x.get("section") or "", fixed=True, traced=traced(pages[0], _known(brief, facts, _record_txt(sh, REC.decisions(sh)), bk)))
+    with A.speaks(_tongue(sh, brief)):
+        pages, wrong, _used, calls = plan(ask, brief + want, facts, 1, {**(sh or {}), "decisions": []}, bk, intent, within=within, words=words, frame=frame)
+        pages, wrong = _fit_to_draw(pages, wrong, frame)
+        if len(pages) != 1:
+            return None
+        s = slides(pages)[0]
+        s.update(node=x.get("node"), section=x.get("section") or "", fixed=True, traced=traced(pages[0], _known(brief, facts, _record_txt(sh, REC.decisions(sh)), bk)))
     return {"slide": s, "left": wrong, "calls": calls}
 
 
@@ -536,19 +681,34 @@ def fitted(pages: list[dict], wrong: list[str], frame=None) -> tuple[list[dict],
     return out, said
 
 
-def drawable(pages: list[dict]) -> list[dict]:
-    """The pages without the exhibits that cannot be drawn. A page left with fewer than two is none."""
+def drawable(pages: list[dict], said: list | None = None) -> list[dict]:
+    """The pages without the exhibits that cannot be drawn; each that goes is named in `said` with its reason. A page left with fewer than two
+    exhibits is none."""
     out = []
-    for p in pages:
-        exs = [e for e in p["exhibits"] if isinstance(e, dict) and not X.faults(X.settle(e))]
-        if len(exs) >= 2:
-            out.append(dict(p, exhibits=exs[:3]))
+    for i, p in enumerate(pages, 1):
+        exs = [e for e in p["exhibits"] if isinstance(e, dict)]
+        bad = [(e, X.faults(X.settle(e))) for e in exs]
+        keep = [e for e, f in bad if not f]
+        if len(keep) < 2:
+            continue
+        for e, why in [(e, f[0]) for e, f in bad if f] + [(e, "a page has room for three") for e in keep[3:]]:
+            if said is not None:
+                said.append(f"page {i}: the exhibit \"{X.text(e.get('head'))}\" was left out: {why}")
+        out.append(dict(p, exhibits=keep[:3]))
     return out
 
 
-def settings(sh: dict | None, n: int) -> dict:
-    """What the pages were planned from: another limit or another answer means another plan (changed())."""
-    return {"limit": n, "decisions": [{k: d.get(k) for k in ("id", "question", "answer", "worst")} for d in REC.decisions(sh)]}
+def _fit_to_draw(pages: list[dict], wrong: list[str], frame=None) -> tuple[list[dict], list[str]]:
+    gone: list[str] = []
+    out = drawable(pages, gone)
+    named = {w.split(":", 1)[0] for w in gone}
+    wrong = [w for w in wrong if "(answers): one of" not in w]          # a note between the writer and this code, nothing for the person
+    return fitted(out, [w for w in wrong if not (re.match(r"page \d+: exhibit \d+:", w) and w.split(":", 1)[0] in named)] + gone, frame)
+
+
+def settings(sh: dict | None, n: int, ds: list | None = None) -> dict:
+    """What the pages were planned from: another limit or another answer means another plan (due())."""
+    return {"limit": n, "decisions": [{k: d.get(k) for k in ("id", "question", "answer", "worst", "value")} for d in (REC.decisions(sh) if ds is None else ds)]}
 
 
 AGAIN: contextvars.ContextVar = contextvars.ContextVar("plan_again", default=None)      # {"asked", "before"} while a deck is planned again
@@ -618,42 +778,137 @@ def _stands(f: dict, sl: list[dict]) -> bool:
 _UNSOURCED = re.compile(r"in no fact|is not in the workbook|is worked out from")
 
 
-def run(ask, brief: str, facts: list, out: Path, n: int, render, check=None, folder=None, intent=None, asked: str = "", before=None, words: int = 24, frame=None) -> dict | None:
+def facts_of(pages: list[dict]) -> str:
+    """What code can say for certain of each chart, for whoever judges its heading: which figures are over and under the line, the highest, the
+    lowest and the way it goes. What the heading claims is read by a reader, in any language."""
+    out, no = [], 1
+    for i, p in enumerate(pages, 1):
+        for a in (p.get("answers") or {}).items() if isinstance(p.get("answers"), dict) else ():
+            out.append(f"[slide {i}] its writer says that its title answers {a[0]} with \"{a[1]}\"")
+        for e in D.order([X.settle(e) for e in p["exhibits"]]):
+            if e["kind"] in X.CHARTS and e["kind"] != "bridge" and e["rows"]:
+                end = lambda r, k: r[k] if r.get(k) is not None else r.get("value")        # noqa: E731
+                rows, line = e["rows"], e.get("line") or {}
+                each = line.get("each") or [line.get("value")] * len(rows)
+                ln = [f"[slide {i}] exhibit {no} \"{e['head']}\""]
+                if any(v is not None for v in each):
+                    for word, hit in (("over", [r for r, v in zip(rows, each) if v is not None and end(r, "low") > v]), ("under", [r for r, v in zip(rows, each) if v is not None and end(r, "high") < v])):
+                        ln.append(f"{word} the line \"{line.get('label')}\": {len(hit)} of {len(rows)}" + (f" ({', '.join(r['label'] for r in hit)})" if hit else ""))
+                high, low = max(rows, key=lambda r: end(r, "high")), min(rows, key=lambda r: end(r, "low"))
+                ln += [f"highest: {high['label']} {X.show(e, end(high, 'high'))}", f"lowest: {low['label']} {X.show(e, end(low, 'low'))}"]
+                if e["kind"] == "path":
+                    v = [r["value"] for r in rows]
+                    ups, downs = sum(b > a for a, b in zip(v, v[1:])), sum(b < a for a, b in zip(v, v[1:]))
+                    ln.append(f"from {X.show(e, v[0])} to {X.show(e, v[-1])}: up in {ups} steps, down in {downs}, the same in {len(v) - 1 - ups - downs}")
+                out.append("; ".join(ln))
+            elif e["kind"] == "bridge":
+                steps = e["steps"]
+                out.append(f"[slide {i}] exhibit {no} \"{e['head']}\"; from {X.show(e, e['start']['value'])} to {X.show(e, e['end']['value'])}; largest step: "
+                           + (lambda r: f"{r['label']} {X.show(e, r['value'], plus=True)}")(max(steps, key=lambda r: abs(r["value"]))))
+            no += 1
+    return "\n".join(out)
+
+
+def judged(read, path, pages: list[dict], sh: dict | None, ds: list[dict]) -> dict | None:
+    """What a reader who did not write the pages finds wrong with them, against the settled decisions and the figures of their charts
+    (engines/review/together.py). None: nobody read them."""
+    from engines.review import together as T
+    if read is None:
+        return None
+    facts = facts_of(pages)
+
+    def ask(system, user):
+        got = read("read", system, f"{user}\n\n=== worked out from the charts and the answers, by code: these are right ===\n{facts}")
+        return json.dumps(got, ensure_ascii=False) if isinstance(got, dict) else ""
+    return T.read(ask, [path], "", None, dict(sh or {}, decisions=ds))
+
+
+def _moved(old: list[dict], new: list[dict], wrong: list[str]) -> list[str]:
+    """Figures that came or went on a page though nobody objected to them."""
+    said, out = " ".join(wrong), []
+    for i, (a, b) in enumerate(zip(old, new), 1):
+        was, now = ([t for t, _w in _on_page(p, [X.settle(e) for e in p["exhibits"]]) if not small(t)] for p in (a, b))
+        out += [f"page {i}: {t.raw}" for xs, ys in ((was, now), (now, was)) for t in xs if not any(_is(k, t) or _is(t, k) for k in ys) and t.raw not in said]
+    return list(dict.fromkeys(out))
+
+
+def _page_no(w: str) -> int | None:
+    m = re.match(r"(?:page|slide) (\d+)\b", w)
+    return int(m.group(1)) if m else None
+
+
+def run(ask, brief: str, facts: list, out: Path, n: int, render, check=None, folder=None, intent=None, asked: str = "", before=None, words: int = 24, frame=None, read=None) -> dict | None:
     """render(slides, path) -> the renderer's result; check(path, nodes, result) -> what the deck's own checks say (validate_pptx).
+    read(what, system, user) -> the JSON of a reader who did not write the pages, or None; what is "decided" or "read".
+    Whatever a check or the reader finds on the finished pages goes back to their writer once; what is left is in "unresolved", for the person.
     Returns build()'s result, or None when no page came of it."""
     sh, bk = REC.sheet(folder), REC.book(folder)
     if not before and (more := AGAIN.get()):
         asked, before = more["asked"], more["before"]
-    pages, wrong, used, calls = plan(ask, brief, facts, n, sh, bk, intent, asked, before, words=words, frame=frame)
-    pages, wrong = fitted(drawable(pages), wrong, frame)
-    if len(pages) != n:
-        return None
-    sl = slides(pages)
-    known = _known(brief, facts, _record_txt(sh, REC.decisions(sh)), bk, asked, before)
-    for s, p in zip(sl, pages):
-        s["traced"] = traced(p, known)
+    ds = valued(REC.decisions(sh), read)
+    least = REC.fewest(sh, "deck", n)
     path = out / "deck.pptx"
-    res = render(sl, str(path))
+    known = _known(brief, facts, _record_txt(sh, ds), bk, asked, before)
+
+    def drawn(pages, wrong) -> dict:
+        sl = slides(pages)
+        for s, p in zip(sl, pages):
+            s["traced"] = traced(p, known)
+        res = render(sl, str(path))
+        qa = {"rules": {}, "failures": [], "not_checked": []}
+        if check:
+            qa = dict(check(str(path), [{"id": s["node"], "title": s["title"]} for s in sl], res))
+            qa["failures"] = [f for f in qa.get("failures") or [] if _stands(f, sl)]
+            failed = {f["rule"] for f in qa["failures"] if f.get("status", "fail") == "fail"}
+            qa["rules"] = {k: "pass" if v == "fail" and k not in failed else v for k, v in (qa.get("rules") or {}).items()}
+        seen = [f"{f'page {f['slide']}: ' if f.get('slide') else ''}{X.text(f.get('message'))}" for f in qa["failures"] if f.get("status", "fail") == "fail"]
+        return {"slides": sl, "pages": pages, "wrong": wrong, "qa": qa, "seen": list(dict.fromkeys(seen + [str(e) for e in res.get("errors") or []]))}
+
+    def told(found: dict | None) -> list[str]:
+        return [f"{f['where'] + ': ' if f.get('where') else ''}{X.text(f['message'])}" for fs in (found or {}).values() for f in fs]
+    with A.speaks(_tongue(sh, brief)):
+        pages, wrong, used, calls = plan(ask, brief, facts, n, sh, bk, intent, asked, before, words=words, frame=frame, ds=ds)
+        planned_ = len(pages)
+        pages, wrong = _fit_to_draw(pages, wrong, frame)
+        if not pages or len(pages) != planned_ or not least <= planned_ <= n:
+            return None
+        got = drawn(pages, wrong)
+        found = judged(read, path, pages, sh, ds)
+        objected = got["seen"] + told(found)
+        if objected:
+            again_, wrong2, used2, more_calls = plan(ask, brief, facts, n, sh, bk, intent, asked, before, words=words, frame=frame, ds=ds, back=(pages, objected))
+            calls += more_calls
+            new, wrong2 = _fit_to_draw(again_, wrong2, frame)
+            named = {_page_no(w) for w in objected}
+            if len(new) == len(again_) == len(pages) and None not in named:      # a page nobody objected to stays as it was
+                new = [b if i in named else a for i, (a, b) in enumerate(zip(pages, new), 1)]
+            if len(new) == len(again_) == len(pages) and len(wrong2) <= len(wrong) and not _moved(pages, new, objected):
+                first, better = got, drawn(new, wrong2)
+                still = {}
+                if found:
+                    from engines.review import together as T
+                    still = T.still([path], found)
+                if len(better["seen"]) + len(told(still)) < len(objected):
+                    got, found, used = better, still, used2
+                else:
+                    got = drawn(first["pages"], first["wrong"])
+    sl, pages, qa = got["slides"], got["pages"], got["qa"]
+    left = got["wrong"] + told(found)
+    if found is None and ds:
+        qa["not_checked"] = [*(qa.get("not_checked") or []), "whether each heading says what its chart shows, and each title what was decided: no second reader was there"]
     (out / "slides.json").write_text(json.dumps(sl, indent=1, ensure_ascii=False), encoding="utf-8")
     (out / "storyline.json").write_text(json.dumps({"governing_thought": sl[0]["title"], "slides": [{k: s[k] for k in ("node", "archetype", "title")} for s in sl]},
                                                    indent=1, ensure_ascii=False), encoding="utf-8")
     (out / "facts.json").write_text(json.dumps(facts, indent=1))
-    (out / "decided.json").write_text(json.dumps({**settings(sh, n), "brief": brief[:24000], "used": used, "pages": pages, "left": wrong}, indent=1, ensure_ascii=False), encoding="utf-8")
-    left = wrong + [str(e) for e in res.get("errors") or []]
-    qa = {"rules": {}, "failures": [], "not_checked": []}
-    if check:
-        qa = dict(check(str(path), [{"id": s["node"], "title": s["title"]} for s in sl], res))
-        qa["failures"] = [f for f in qa.get("failures") or [] if _stands(f, sl)]
-        failed = {f["rule"] for f in qa["failures"] if f.get("status", "fail") == "fail"}
-        qa["rules"] = {k: "pass" if v == "fail" and k not in failed else v for k, v in (qa.get("rules") or {}).items()}
+    (out / "decided.json").write_text(json.dumps({**settings(sh, n, ds), "brief": brief[:24000], "used": used, "pages": [_kept(p) for p in pages], "left": left + got["seen"]},
+                                                 indent=1, ensure_ascii=False), encoding="utf-8")
     for w in left:                                         # a figure without a source is that, whatever else the page has wrong with it
         rule = "P13" if _UNSOURCED.search(w) else "P10"
-        m = re.match(r"(?:page|slide) (\d+)", w)
-        qa["failures"].append({"rule": rule, "kind": "decision_page", "status": "fail", "slide": int(m.group(1)) if m else None, "message": w})
+        qa["failures"].append({"rule": rule, "kind": "decision_page", "status": "fail", "slide": _page_no(w), "message": w})
         qa["rules"][rule] = "fail"
     (out / "qa.json").write_text(json.dumps(qa, indent=1, default=str), encoding="utf-8")
     by: dict = {}
-    for w in left:
+    for w in left + got["seen"]:
         m = re.match(r"(?:page|slide) (\d+)\b[^:]*:\s*(.*)", w, re.S)
         by.setdefault(m.group(1) if m else "1", []).append(m.group(2) if m else w)
     return {"pptx": str(path), "calls": calls, "rounds": max(0, calls - 1), "rules": qa["rules"], "density": None, "not_checked": qa.get("not_checked") or [], "unresolved": by, "review": None,

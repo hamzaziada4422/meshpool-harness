@@ -1344,14 +1344,15 @@ def _balanced(text: str, width: float, size: float) -> tuple[str, str]:
     from .common import wrap_lines
     f = _font("head", True)
     words = text.split()
-    lines = wrap_lines(text, width, size, f, 0.97)
+    sure = 0.82 if _arabic(text) else 0.92               # joined letters come out up to a fifth wider than their measure
+    lines = wrap_lines(text, width, size, f, 0.97 if sure > 0.9 else sure)
     close = lines == 1 and len(words) >= 6 and _need_w(text, size, True) > 0.95 * width   # one line by the metrics,
     if len(words) < 4 or (lines != 2 and not close):     # but near the edge: the renderer's own face may wrap it
         return text, ""                                  # and leave one word under it ("cite it"): break it evenly
     best, cl = None, None
     for k in range(2, len(words) - 1):
         a, b = " ".join(words[:k]), " ".join(words[k:])
-        if wrap_lines(a, width, size, f, 0.92) > 1 or wrap_lines(b, width, size, f, 0.92) > 1:
+        if wrap_lines(a, width, size, f, sure) > 1 or wrap_lines(b, width, size, f, sure) > 1:
             continue                                     # room for a wider face: a full second line wrapped again, and the
         wa, wb = _need_w(a, size, True), _need_w(b, size, True)   # title ran off the top of the slide on three (0.0.52)
         if re.search(r"[:;,]$|\s[–—]$", a) and k >= 3 and len(b.split()) >= 3 and (cl is None or abs(wa - wb) < cl[0]):
@@ -1378,7 +1379,7 @@ def _title_size(text: str, width: float, lines_max: int = 2):
     f = _font("head", True)
     arabic = _arabic(text)                                 # joined letters set wider than their measure: "NR-06" stood alone on a
     for size in (T["title"], 22, 20):                      # third line, at the very top of the slide (24 Dec 2026)
-        if wrap_lines(text, width - 0.2, size, f, 0.9 if arabic else 0.97) <= lines_max:
+        if wrap_lines(text, width - 0.2, size, f, 0.82 if arabic else 0.97) <= lines_max:
             return size
     return None
 
@@ -1942,10 +1943,11 @@ def _notes_and_source(ctx, s, sl, n):
         src = {"text": s["_cited_source"]}
     if src.get("text"):
         _rule(sl, LEFT, FOOT_RULE_Y, RIGHT - LEFT, TC.TEXT_1, 0.5, "SourceRule")
+        from . import amount as AM
         from .common import is_rtl as _rtl
         src = dict(src, text="; ".join(dict.fromkeys(x for x in re.split(r"\s*;\s*", src["text"].strip()) if x)))   # each source once
         t = (src["text"] if re.match(r"(?i)^(sources?|notes?|المصدر|المصادر|ملاحظة|ملاحظات)\s*[:：]", src["text"].strip()) else
-             ("المصدر: " if _rtl(src["text"]) else "Source: ") + src["text"])
+             ("المصدر: " if _rtl(src["text"]) else AM.word("source", s.get("lang") or "en")) + src["text"])
         sx, sw = span(0, 9)
         if BRAND.get("footer_left") and BRAND["footer_left"] > sx:   # a firm master's logo in the corner: the
             fl = min([colx24(i) for i in range(COLS) if colx24(i) >= BRAND["footer_left"] - 1e-6] or [sx])

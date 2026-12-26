@@ -1,0 +1,123 @@
+"""What a chart draws is what was meant: decimal commas, one unit and one scale for each chart, the page's own language, and colours
+that mean something (engines/forge/amount.py, exhibits.py)."""
+import re
+
+import pytest
+
+from engines.forge import amount as A, decide as DE, exhibits as X
+
+
+@pytest.fixture
+def lang():
+    was = A.LANG.get()
+    yield A.LANG.set
+    A.LANG.set(was)
+
+
+def cases(*vals, **kw):
+    return {"kind": "cases", "head": "The return falls under what the capital costs", "unit": "", "rows": [{"label": f"Case {'ABCDEFGH'[i]}", "value": v} for i, v in enumerate(vals)], **kw}
+
+
+def values(ex):
+    return [r["value"] for r in X.settle(ex)["rows"]]
+
+
+# ---- decimal commas -------------------------------------------------------------------------------------------------
+@pytest.mark.parametrize("said, value, unit", [("8,9 %", 8.9, "%"), ("4,25 %", 4.25, "%"), ("13,40", 13.4, ""), ("1 240,0", 1240.0, ""), ("41,5 M€", 41.5, "€m"),
+                                               ("1.31x", 1.31, "x"), ("(4.2)%", -4.2, "%"), ("€1.2bn", 1.2, "€bn"), ("٨٫٥٪", 8.5, "%"), ("25 bps", 25.0, "bps")])
+def test_a_figure_with_a_comma_is_never_ten_times_itself(said, value, unit, lang):
+    for tongue in ("fr", "en", "ar", ""):
+        lang(tongue)
+        assert A.read(said)[:2] == (value, unit)
+
+
+@pytest.mark.parametrize("said, tongue", [("1,250", "fr"), ("1,250", ""), ("1.250", "de"), ("0,125", "en"), ("1.240,5 €", "de"), ("about 5", "en"), ("5–7%", "en"), ("3 of 4", "en")])
+def test_a_figure_that_cannot_be_read_for_certain_is_not_drawn_and_goes_back(said, tongue, lang):
+    lang(tongue)
+    e = cases(said, 3.0, 2.0)
+    got = X.faults(X.settle(e))
+    assert said in got[0] and "in\"" in got[0], got
+    assert not DE.drawable([{"title": "t", "exhibits": [e, e]}])
+
+
+def test_french_figures_are_drawn_and_written_as_french_ones(lang):
+    lang("fr")
+    e = X.settle(cases("8,9 %", "6,8 %", "4,25 %", line={"label": "Coût du capital", "value": "8,5 %"}))
+    assert values(e) == [8.9, 6.8, 4.25] and e["line"]["value"] == 8.5 and X.faults(e) == []
+    assert X.show(e, 8.9) == "8,90\u00a0%"
+    kept = DE._plain(e)                                                       # what slides.json keeps is read again by a page that is drawn later
+    lang("en")
+    assert X.settle(kept)["rows"][2]["value"] == 4.25 and X.show(X.settle(kept), 4.25) == "4,25\u00a0%"
+
+
+def test_a_figure_keeps_the_decimals_it_was_given():
+    e = X.settle(cases("4.125%", "4.25%", "4.5%"))
+    assert X.show(e, 4.125) == "4.125%"
+
+
+# ---- one unit, one scale --------------------------------------------------------------------------------------------
+def test_billions_and_millions_stand_on_one_scale():
+    assert values(cases("€1.2bn", "€900m", "€450m")) == [1200, 900, 450]
+    assert values(cases("€1.2bn", "€900m", "€450m", unit="Value, € billion")) == [1.2, 0.9, 0.45]
+    assert values(cases(1200, "€0.9bn", 450, **{"in": "€m"})) == [1200, 900, 450]
+    assert values(cases("8%", "25 bps", "1%")) == [8, 0.25, 1]
+
+
+@pytest.mark.parametrize("vals, said", [(("€5m", "£4m", "€3m"), "different units"), (("1.2x", "8%", "9%"), "different units"), ((1.2, "€900m", "€450m"), "some do not")])
+def test_figures_that_do_not_share_a_unit_are_no_chart(vals, said):
+    e = X.settle(cases(*vals))
+    assert said in X.faults(e)[0]
+    assert not DE.drawable([{"title": "t", "exhibits": [e, e]}])
+
+
+def test_labels_carry_the_unit_when_the_line_above_does_not_say_it():
+    assert X.show(X.settle(cases("€1.2bn", "€900m", unit="Value of the business")), 900) == "€900m"
+    assert X.show(X.settle(cases("€1.2bn", "€900m", unit="Value, € million")), 900) == "900"
+
+
+def test_a_name_of_the_workbook_is_drawn_from_its_value():
+    bk = {"figures": [{"id": "Case!B2", "file": "m.xlsx", "sheet": "Case", "cell": "B2", "name": "Return", "case": "", "date": "", "value": 0.0891, "unit": "%", "format": "0.0"}]}
+    page = {"title": "t {{Case!B2}}", "exhibits": [cases("{{Case!B2}}", "6,8 %")]}
+    A.LANG.set("fr")
+    try:
+        got, used, unknown = DE.filled([page], bk)
+    finally:
+        A.LANG.set("en")
+    assert got[0]["title"] == "t 8,9\u00a0%" and not unknown and {u["id"] for u in used} == {"Case!B2"}
+    assert values(got[0]["exhibits"][0]) == [8.91, 6.8] and X.show(got[0]["exhibits"][0], 8.91) == "8,9\u00a0%"
+
+
+# ---- what a colour means --------------------------------------------------------------------------------------------
+def inks(ex):
+    return next(s["colours"] for s in X._series(X.settle(ex), X.SLIDE_LOOK)[1] if s["role"] == "bar")
+
+
+def test_a_fall_in_costs_is_not_bad_news_and_one_of_equals_is_not_the_worst():
+    assert X.RED not in inks(cases(-0.8, -1.4, -2.1, good="below"))
+    assert X.RED not in inks(cases(25, 25, 25, 25, good="below"))
+    assert inks(cases(3, 9, 4, good="below")).count(X.RED) == 1
+
+
+# ---- periods -------------------------------------------------------------------------------------------------------
+def path(labels, vals):
+    return {"kind": "path", "head": "Cash stays over its floor all the way", "unit": "Cash, € million", "rows": [{"label": t, "value": v} for t, v in zip(labels, vals)], "line": {"label": "Floor", "value": 1}}
+
+
+def test_options_are_no_periods_and_a_starting_point_is_welcome():
+    assert not X.faults(X.settle(cases(3, 4, 5, rows=[{"label": t, "value": v} for t, v in (("Option 1", 3), ("Option 2", 4), ("Status quo", 5))])))
+    assert not X.faults(X.settle(path(["At close", "2027", "2028", "2029"], [5, 4, 3, 2])))
+    for odd in ("Average", "Avg 27-29", "Total"):
+        assert any("periods only" in m for m in X.faults(X.settle(path(["2027", "2028", "2029", odd], [4, 3, 2, 3]))))
+    assert any("periods only" in m for m in X.faults(X.settle(path([*(f"W{i}" for i in range(1, 9)), "Mean"], range(2, 11)))))
+
+
+def test_two_years_of_months_are_a_chart():
+    from pptx import Presentation
+    months = [f"{m} {y}" for y in (27, 28) for m in ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")]
+    e = X.settle(path(months, [5 - i * 0.2 for i in range(24)]))
+    assert X.faults(e) == []
+    s = Presentation()
+    ch = X.chart(s.slides.add_slide(s.slide_layouts[6]).shapes, e, 0, 0, 5.5, 2.4).chart
+    assert list(ch.plots[0].categories) == months                             # none is left out of the data
+    xml = ch._chartSpace.xml
+    assert "tickLblSkip" in xml and 3 <= len(re.findall("<c:dLbl>", xml)) <= 8          # and few enough are written to be read

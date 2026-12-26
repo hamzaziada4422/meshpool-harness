@@ -19,7 +19,7 @@ LENDING = {
                   {"id": "d2", "question": "At what price?", "options": [], "answer": "4.25% over Euribor and a 1.50% fee",
                    "worst": "A 4.1% return on capital"}],
     "pages": [
-        {"decisions": ["d1"],
+        {"decisions": ["d1"], "answers": {"d1": "Approve"},
          "title": "Approve the €40 million loan to Talmere: the lowest valuation repays it, and only losing the largest tenant puts money at risk",
          "exhibits": [
              ex("path", "Cash covers the debt until 2030, when the largest lease ends", "Cash available over debt service, base case",
@@ -39,7 +39,7 @@ LENDING = {
                  "Worst case: a loss of €7.5 million, 19% of the loan, if the tenant leaves in 2030 and we sell within six months",
                  "Coverage under 1.20x stops payments to the owner"]}],
          "source": "Talmere model, sheets Coverage and Losses; Hartwell valuation report, November 2026"},
-        {"decisions": ["d2"],
+        {"decisions": ["d2"], "answers": {"d2": "approve"},
          "title": "Charge 4.25% over Euribor and a 1.50% fee: the loan earns 12.1% on capital, and still clears our 10.0% hurdle if rents fall 20%",
          "exhibits": [
              ex("flow", "Rent reaches us before it reaches the owner", "Payments a year unless a date is given",
@@ -67,7 +67,7 @@ EQUITY = {
     "decisions": [{"id": "d1", "question": "Do we buy Kestrel Therapeutics, and how much?", "options": ["Buy", "Wait for the approval date"],
                    "answer": "Buy, up to 3% of the fund", "worst": "A 55% fall if the drug is rejected"}],
     "pages": [
-        {"decisions": ["d1"],
+        {"decisions": ["d1"], "answers": {"d1": "Buy"},
          "title": "Buy Kestrel at $38, up to 3% of the fund: the expected return is 27%, and a rejected drug costs the fund 1.7%",
          "exhibits": [
              ex("support", "The price is below every measure of value", "$ per share, low to high",
@@ -90,7 +90,7 @@ BUDGET = {
     "decisions": [{"id": "d1", "question": "Do we keep the budget of €48.0 million?", "options": ["Keep", "Lower the forecast"],
                    "answer": "Lower the forecast to €41.5 million and fix freight first", "worst": "€39.4 million if the new freight contract is late"}],
     "pages": [
-        {"decisions": ["d1"],
+        {"decisions": ["d1"], "answers": {"d1": "Lower the forecast"},
          "title": "Lower the full-year forecast to €41.5 million and fix freight first: it is the largest part of the €6.5 million gap",
          "exhibits": [
              ex("bridge", "Freight and lost volume took more than price gave back", "Operating profit, € million, full year",
@@ -111,7 +111,7 @@ TREASURY = {
     "decisions": [{"id": "d1", "question": "How do we cover the dip under the cash floor?", "options": ["Draw the credit line", "Pay suppliers later", "Sell receivables"],
                    "answer": "Draw $10 million of the credit line in week 6", "worst": "Cash of $11.9 million at the lowest point"}],
     "pages": [
-        {"decisions": ["d1"],
+        {"decisions": ["d1"], "answers": {"d1": "Draw the credit line"},
          "title": "Draw $10 million of the credit line in week 6: cash falls under the $8 million floor in week 8, and this costs least",
          "exhibits": [
              ex("path", "Without a draw, cash is under the floor for two weeks", "Cash at the end of each week, $ million",
@@ -133,7 +133,7 @@ ARABIC = {
     "decisions": [{"id": "d1", "question": "هل نشتري مستودعات الواحة؟", "options": ["نشتري", "ننتظر"], "answer": "نشتري بسعر لا يتجاوز 120 مليون ريال",
                    "worst": "عائد سنوي 3.2% إذا غادر المستأجر الأكبر"}],
     "pages": [
-        {"decisions": ["d1"],
+        {"decisions": ["d1"], "answers": {"d1": "نشتري"},
          "title": "نوصي بشراء مستودعات الواحة بمبلغ 120 مليون ريال: السعر أقل من كل تقييم، والعائد المتوقع 11.4% سنويا",
          "exhibits": [
              ex("path", "الإيجار يغطي أقساط التمويل كل سنة", "نسبة تغطية خدمة الدين",

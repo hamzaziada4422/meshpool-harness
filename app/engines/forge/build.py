@@ -4321,6 +4321,14 @@ def build(brief: str, out_dir: str, slides_wanted: int = 12, client=None, rules=
 
     def _page():                                  # the page the slides are drawn on, for the room their words have
         return _DPG.on_page(template, brand, theme, off=strict and firm_mode() == "strict")
+    def _reads(what_, sy_, us_):                  # somebody who did not write the pages; what an answer comes to may be read by their writer
+        from meshpool_harness.core.models import second_reader
+        model_ = second_reader(STORY_MODEL) or (STORY_MODEL if what_ == "decided" else "")
+        try:
+            return _call(client, model_, sy_, us_, f"{task_id}-{what_}", 4000) if model_ else None
+        except Exception as _rx:  # noqa: BLE001 - nobody read it: the reply says so
+            swallowed(_rx, "forge.build.reads")
+            return None
     if _DEC.wanted(slides_wanted, _REC.sheet(_folder), intent, insert=insert, start=start, fixed=fixed, named=bool(each_asked), plain=plain_deck):
         _stage("writing the pages the decision needs")
         try:
@@ -4330,7 +4338,7 @@ def build(brief: str, out_dir: str, slides_wanted: int = 12, client=None, rules=
                             lambda path_, nodes_, r_: validate(path_, rules, brief={"slide_count": slides_wanted, "opening": False, "closing": False},
                                                                provenance=json.loads(Path(r_["provenance"]).read_text()), storyline={"nodes": nodes_},
                                                                render=True, density=density), folder=_folder, intent=intent,
-                            words=int(rules["pptx"]["titles"]["max_words"]), frame=_page)
+                            words=int(rules["pptx"]["titles"]["max_words"]), frame=_page, read=_reads)
         except Exception as _dx:  # noqa: BLE001 - a file always comes out
             swallowed(_dx, "forge.build.decide")
             _res = None
@@ -4347,7 +4355,7 @@ def build(brief: str, out_dir: str, slides_wanted: int = 12, client=None, rules=
             _stage("writing the pages the decision needs")
             try:
                 lead = _DEC.lead(lambda sy_, us_, mt_: _call(client, STORY_MODEL, sy_, us_, f"{task_id}-lead", mt_), brief, facts, lead_n, slides_wanted,
-                                 folder=_folder, intent=intent, words=int(rules["pptx"]["titles"]["max_words"]), frame=_page) or {}
+                                 folder=_folder, intent=intent, words=int(rules["pptx"]["titles"]["max_words"]), frame=_page, read=_reads) or {}
             except Exception as _dx:  # noqa: BLE001 - the storyline carries the decisions then
                 swallowed(_dx, "forge.build.lead")
             calls += lead.get("calls", 0)
