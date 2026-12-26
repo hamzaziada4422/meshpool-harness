@@ -149,13 +149,18 @@ def _spoken_of(line: str, about: str) -> bool:
 
 
 # ---- a repair of a sentence never changes data
+def _names(text) -> list[str]:
+    """The words of a cell or a line, in any language, without its figures."""
+    return re.findall(r"[^\W\d_]{2,}", str(text))
+
+
 def _table(rows: list) -> dict:
     """{(name of the row, label of the column): figure} of a chart or a table; a cell of words is none."""
     out: dict = {}
     for r in rows[1:]:
         for h, c in zip(rows[0][1:], r[1:]):
             got = numbers(c)
-            if len(got) == 1 and len(re.findall(r"[^\W\d_]{2,}", str(c))) <= 2:
+            if len(got) == 1 and len(_names(c)) <= 2:
                 out.setdefault((_line(r[0]), _line(h)), got[0].value)
     return out
 
@@ -201,8 +206,8 @@ def _the_fault(row: str, col: str, v: float, asked: str) -> bool:
             continue
         quote = re.match(r"\u201c([^\u201d]*)\u201d", body)
         said = _line(quote[1] if quote else body)
-        names = set(re.findall(r"[^\W\d_]{2,}", f"{row} {col}"))
-        if any(abs(n.value - v) < 1e-9 for n in numbers(said)) and (not (set(re.findall(r"[^\W\d_]{2,}", said)) - names) if quote else row and row in said or col and col in said):
+        names = set(_names(f"{row} {col}"))
+        if any(abs(n.value - v) < 1e-9 for n in numbers(said)) and (not (set(_names(said)) - names) if quote else row and row in said or col and col in said):
             return True
     return False
 
