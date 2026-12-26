@@ -35,6 +35,20 @@ def test_slides_asked_or_no_words_still_pass_the_guard(asked, text, kinds):
     assert S._memo_not_deck() == ""
 
 
+@pytest.mark.parametrize("text,kind,refused", [("A write-up on Autodesk for our committee", "document", True), ("Ten boards on Autodesk for our committee", "deck", False)])
+def test_the_kinds_come_from_a_reading(tmp_path, monkeypatch, text, kind, refused):
+    from engines.review import job
+    from meshpool_harness import config as C
+    from test_job_sheet import file, says
+    ask = says({"files": [file(kind, "paper on Autodesk", text)]})
+    monkeypatch.setattr(C, "runs_dir", lambda: tmp_path / "runs")
+    monkeypatch.setattr(job, "model", lambda: ask)
+    monkeypatch.setattr(S._CALL, "chat", "c1", raising=False)
+    monkeypatch.setattr(S._CALL, "asked", text, raising=False)
+    job.begin("c1", [text], tmp_path / "proj", ask)
+    assert bool(S._memo_not_deck()) is refused and len(ask.seen) == 1
+
+
 def test_off_with_the_tidy(asked, monkeypatch):
     asked("an investment memorandum for Autodesk", "document")
     monkeypatch.setenv("MH_TIDY_OUTPUTS", "0")

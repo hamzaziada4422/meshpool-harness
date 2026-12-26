@@ -202,8 +202,9 @@ def test_a_limit_only_a_reader_understands_reaches_the_deck_tool_and_its_engine(
     from meshpool_harness.agent import tidy as TD
     monkeypatch.setattr(C, "runs_dir", lambda: tmp_path)
     msg = "A pitchbook on Acme, seven at the very outside"
-    J.begin("c1", [msg], tmp_path, says({"files": [file("deck", "pitchbook", "A pitchbook on Acme", (7, "slide", "seven at the very outside", "message"))]}))
-    seen = {}
+    ask, seen = says({"files": [file("deck", "pitchbook", "A pitchbook on Acme", (7, "slide", "seven at the very outside", "message"))]}), {}
+    monkeypatch.setattr(J, "model", lambda: ask)
+    J.begin("c1", [msg], tmp_path, ask)
     monkeypatch.setattr(S, "_engine", lambda kind, request, files, save_as=None: (seen.update(request=request) or "ok", False))
     monkeypatch.setattr(S._CALL, "chat", "c1", raising=False)
     monkeypatch.setattr(S._CALL, "asked", msg, raising=False)
@@ -447,11 +448,51 @@ def test_without_a_reader_no_message_holds_a_turn_open(tmp_path, msg):
 
 def test_an_agent_that_asks_the_person_first_ends_with_its_question(tmp_path, monkeypatch):
     a = own(tmp_path, monkeypatch)
+    monkeypatch.setattr(J, "model", lambda ask=says(READ, waits="Which Acme do you mean, Acme Pumps or Acme Foods?"): ask)
     seen = answers(a, "Which Acme do you mean, Acme Pumps or Acme Foods?")
     assert a.send(ASK) == "Which Acme do you mean, Acme Pumps or Acme Foods?" and len(seen) == 1
 
 
+def test_a_reader_that_hangs_at_the_end_holds_the_whole_turn_once(tmp_path, monkeypatch):
+    a = own(tmp_path, monkeypatch)
+    calls, gate = [], []
+
+    def ask(system, user):
+        if system == J.ANSWERED:
+            calls.append(1)
+            time.sleep(30)
+        return json.dumps(READ)
+    monkeypatch.setattr(J, "model", lambda: ask)
+    monkeypatch.setattr(J, "LOOK_S", 0.6)
+    monkeypatch.setattr(J, "missing", lambda *a, _=J.missing, **k: gate.append(a[4]) or _(*a, **k))
+    answers(a, "The memo is ready.", makes=lambda n: n == 1 and doc(tmp_path / "proj" / "Credit memo.docx", "Acme"))
+    final = a.send(ASK)
+    assert gate[0] == 0.6 and gate[1] < 0.1 and len(calls) == 1              # both looks of one turn share the time
+    assert "Deck was not made." in final and "Lend to Acme" not in final
+
+
+def test_a_short_request_that_leads_to_a_file_is_held_to_its_length(tmp_path, monkeypatch):
+    from test_job_sheet import pages
+    a, msg = own(tmp_path, monkeypatch), "Une note sur Acme, une page"
+    ask = says({"lang": "fr", "files": [file("document", "note", "Une note sur Acme", (1, "page", "une page", "message"))]})
+    monkeypatch.setattr(J, "model", lambda: ask)
+    seen = answers(a, "La note est faite.", makes=lambda n: n == 1 and pages(tmp_path / "proj" / "Note Acme.docx", 3))
+    final = a.send(msg)
+    assert len(ask.seen) == 1 and len(seen) == 2 and "une page" not in final and "3 pages" in final and "Note Acme.docx" in final
+
+
+def test_small_talk_costs_no_reading(tmp_path, monkeypatch):
+    a = own(tmp_path, monkeypatch)
+    ask = says({"files": [], "work": False})
+    monkeypatch.setattr(J, "model", lambda: ask)
+    answers(a, "Fine, here it is.")
+    for msg in ("write a haiku about audits", "bonjour, \u00e7a va ?", "draft a two-line reply to Anna saying Tuesday works", "give me a regex for IBANs"):
+        assert a.send(msg) == "Fine, here it is."
+    assert not ask.seen and not ask.looked
+
+
 def test_the_person_is_told_in_the_language_of_the_request(tmp_path):
+    (tmp_path / "Valmont 2025.txt").write_text("Ventes 12")           # there is something to work from, so the request is read at once
     chat, msg = tmp_path / "chat", "Une note de cr\u00e9dit sur Valmont"
     J.begin(chat, [msg], tmp_path, says({"lang": "fr", "files": [file("document", "note de cr\u00e9dit", "Une note de cr\u00e9dit")]}))
     assert OF.run(tmp_path, time.time() - 1, lambda m: "Voici mon avis.", chat, request=msg, reply="Voici.") == "Pas encore fait : Note de cr\u00e9dit."

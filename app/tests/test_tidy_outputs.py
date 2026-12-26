@@ -182,6 +182,24 @@ def test_a_deck_built_for_another_chat_stays_when_it_arrives_during_this_turn(tm
     assert memo.is_file() and deck.is_file()
 
 
+@pytest.mark.parametrize("msg,kind,end", [("اعمل عرض تقديمي عن شركة أديداس من عشر شرائح", "deck", ".pptx"), ("ابني نموذج مالي في إكسل", "workbook", ".xlsx"), ("Prepare a memo on Adidas", "document", ".docx")])
+def test_the_kinds_come_from_a_reading_in_any_language(tmp_path, monkeypatch, msg, kind, end):
+    """The Arabic words for a deck and a workbook stood in a list here. The reader of the request knows them now."""
+    from engines.review import job
+    from test_job_sheet import file, says
+    ask = says({"files": [file(kind, kind, msg)]})
+    monkeypatch.setattr(job, "model", lambda: ask)
+    root = tmp_path / "proj"
+    root.mkdir()
+    before = TD.snapshot(root)
+    job.begin(tmp_path / "chat", [msg], root, ask)
+    made, dump = _touch(root, "Adidas" + end), _touch(root, "rows.csv")
+    job.news(tmp_path / "chat")
+    s = job.wait_for(tmp_path / "chat", 5)
+    assert end in TD.asked([msg, s])[0] and made not in TD.strays(root, before, [msg, s])
+    assert (dump in TD.strays(root, before, [msg, s])) is (kind != "workbook")
+
+
 def test_an_arabic_request_names_its_kind_too():
     assert ".pdf" in TD.asked(["احفظه بي دي إف"])[0]
     assert TD.asked(["حلل الملف وقل لي النتائج"])[0] == set()

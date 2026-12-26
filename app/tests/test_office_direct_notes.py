@@ -121,8 +121,11 @@ def test_slide_count_check(tmp_path):
     """The count comes from the chat's job sheet, not from a pattern on the message."""
     from engines.review import job as J
     _deck(tmp_path / "deck.pptx", 3)
-    line = {"id": "f1", "kind": "deck", "what": "deck", "state": "asked", "path": "", "limit": 6, "least": 4, "unit": "slide", "hard": True, "most": False, "source": "message", "quote": ""}
-    s = {**J._new(), "from": "model", "read": True, "files": [line]}
+    from test_job_sheet import says
+    msg = "Make deck.pptx, 4 to 6 slides presenting quarterly.csv to leadership."
+    s = J.read_request(msg, tmp_path, says({"files": [{"kind": "deck", "what": "deck", "quote": "Make deck.pptx", "source": "message", "limits": [
+        {"n": 6, "least": 4, "unit": "slide", "hard": True, "most": False, "quote": "4 to 6 slides", "source": "message"}]}]}))
+    line = s["files"][0]
     miss = J.missing(s, tmp_path, "Done.")
     assert "4 to 6" in miss[0]["message"] and "deck.pptx has 3 slides" in miss[0]["message"]
     _deck(tmp_path / "deck.pptx", 5)

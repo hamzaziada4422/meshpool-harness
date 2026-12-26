@@ -462,6 +462,7 @@ class Gate:
         self.asked = False       # the agent was told what the job sheet still wants
         self.keep = None         # the files before the repair that is being made (one_review.Kept)
         self.done = False
+        self.left = None         # seconds the end of this turn may still wait for a model that reads
         self.note = ""
 
     def _look(self) -> dict:
@@ -473,22 +474,29 @@ class Gate:
         try:
             _engines()
             from engines.review import job
+            self.left = job.LOOK_S if self.left is None else self.left
             sheet = job.load(self.session_dir) if self.session_dir else None
+            if sheet and (sheet["later"] or sheet["tries"] and sheet["reading"]) and job.output(sheet):       # a short message that led to a file after all: it is read now
+                job.read_late(self.session_dir)
+                t = time.monotonic()
+                sheet = job.wait_for(self.session_dir, self.left, self.stopped)
+                self.left -= time.monotonic() - t
             if not job.judges(sheet):
                 return []
             self.lang = sheet["lang"] or self.lang
             from meshpool_harness.agent.office_jobs import unfinished
             if self.scope and unfinished(self.scope):
                 return []
-            out = job.missing(sheet, self.root, self.reply, job.model(), self.asked, self.stopped)
-            paths = {f["id"]: (f.get("path", ""), f["state"]) for f in sheet["files"]}
+            out = job.missing(sheet, self.root, self.reply, job.model(), self.left, self.stopped)
+            self.left -= sheet.get("took", 0)
+            paths = {f["id"]: (f.get("path", ""), f["state"], f.get("held", "")) for f in sheet["files"]}
             given = {d["id"]: d["answer"] for d in sheet["decisions"]}
 
             def put(s):
                 if s and s["turn"] == sheet["turn"]:
                     for f in s["files"]:
                         if f["id"] in paths and f["state"] != "dropped":
-                            f["path"], f["state"] = paths[f["id"]]
+                            f["path"], f["state"], f["held"] = paths[f["id"]]
                     for d in s["decisions"]:
                         d["answer"] = d["answer"] or given.get(d["id"], "")
             job.update(self.session_dir, put)
@@ -591,10 +599,10 @@ class Gate:
         if not self.asked and any(m["back"] for m in miss):
             self.asked = True                          # sent back once, also when no file was made at all; then the person is told
         else:
-            from engines.review import job
             sure = [m for m in miss if m["sure"]]
-            self.report["closed"] = [m for m in sure if m["rule"] == "asked:closed"]           # left as it is, with the agent's reason
-            self.report["missing"] = [] if job.asks_back(reply) else [m for m in sure if m["rule"] != "asked:closed"]
+            said = ("asked:closed", "asked:unclear")
+            self.report["closed"] = [m for m in sure if m["rule"] in said]           # left as it is, with the agent's reason, or a length nobody could read
+            self.report["missing"] = [m for m in sure if m["rule"] not in said]
             miss = []
         if not self.report["files"]:
             if miss:

@@ -1360,7 +1360,7 @@ def _length_note(path, title: str = "", text: str = "") -> str:
     if own.under(n):
         return ""
     where = f"{own.source}, the brief the user attached," if own.source else "The user"
-    return (f"\n{where} asks for {own.words()} and this has {n:,} {own.unit}s. Cut it to about {round(100 * own.n / n)}% of its length and save it again under the same "
+    return (f"\n{where} asks for {own.words()} and this has {n:,} {own.unit}s. Cut it to about {round(100 * own.most_of() / n)}% of its length and save it again under the same "
             "name: keep the decisions, what carries them, the worst case and the conditions; put figures from running text into one short table; drop what repeats. "
             "Never a smaller type or narrower margins.")
 

@@ -3,6 +3,7 @@ model is measured at its true level, and may get better only by reading numbers 
 from __future__ import annotations
 
 import json
+import os
 import sys
 import threading
 import time
@@ -31,15 +32,15 @@ Should we lend the 40m term loan?
 """
 
 
-def says(*answers, answered=()):
+def says(*answers, answered=(), found=(), waits=""):
     """A reader with its answers written down. What it was asked is in .seen, and the texts it looked for answers in are in .looked."""
     answered = list(answered)
     left = list(answers)
 
     def ask(system, user):
-        if system == J.ANSWERED:                                       # the second question, at the end of a turn: which decisions the work answers
+        if system == J.ANSWERED:                                       # the second question, at the end of a turn: which decisions and files the work holds after all, and whether the agent waits
             ask.looked.append(user)
-            return json.dumps({"answers": answered}, ensure_ascii=False)
+            return json.dumps({"answers": answered, "files": list(found), "waits": waits}, ensure_ascii=False)
         ask.seen.append((system, user))
         a = left.pop(0) if len(left) > 1 else left[0]
         if isinstance(a, Exception):
@@ -96,10 +97,208 @@ def test_a_quote_that_is_nowhere_takes_its_line_with_it(tmp_path):
     assert [f["what"] for f in s["files"]] == ["note"] and not s["decisions"] and J.limit(s, "deck") is None
 
 
-def test_a_number_that_is_not_in_its_quote_is_no_limit(tmp_path):
-    ask = says({"files": [file("document", "note", "a note", (5, "page", "at most 3 pages", "message"))]})
-    s = J.read_request("Write a note, at most 3 pages", tmp_path, ask)
-    assert len(s["files"]) == 1 and s["files"][0]["limit"] is None
+@pytest.mark.parametrize("words,n,unit", [("1.200 W\u00f6rter", 1200, "word"), ("2k words", 2000, "word"), ("1\u00bd pages", 1.5, "page"), ("1 sheet, both sides", 2, "page"), ("a couple of pages", 2, "page")])
+def test_the_reader_says_what_number_the_words_give(tmp_path, words, n, unit):
+    """Code compared the digits, and a limit written any other way was lost."""
+    s = J.read_request(f"Write a note on Acme, {words}", tmp_path, says({"files": [file("document", "note", "a note on Acme", (n, unit, words, "message"))]}))
+    assert (s["files"][0]["limit"], s["files"][0]["unit"], s["files"][0]["limit_quote"]) == (n, unit, words)
+    s = J.read_request("Write a note on Acme", tmp_path, says({"files": [file("document", "note", "a note on Acme", (n, unit, words, "message"))]}))
+    assert s["files"][0]["limit"] is None              # the words have to be there
+
+
+@pytest.mark.parametrize("below,most,said,lang", [(True, 14, "asks for under 15 pages", "en"), (False, 15, "asks for at most 15 pages", "en"), (True, 14, "moins de 15", "fr")])
+def test_whether_the_number_itself_is_allowed(tmp_path, below, most, said, lang):
+    line = file("document", "note", "a note on Acme", (15, "page", "15 pages", "message"))
+    line["limits"][0]["below"] = below
+    s = J.read_request("Write a note on Acme of 15 pages", tmp_path, says({"files": [line]}))
+    a = J.limit(s, "document")
+    assert a.most_of() == most and a.under(15) is not below and a.under(14)
+    pages(tmp_path / "Note on Acme.docx", 16)
+    assert said in J.told(J.missing(s, tmp_path, "Done."), lang)
+
+
+def test_a_newer_length_replaces_the_older_one_also_when_nobody_knows_its_number(tmp_path):
+    chat, first, then = tmp_path / "chat", "A paper on liquidity, 15 pages at most", "the board wants it as long as last year's"
+    J.begin(chat, [first], tmp_path, says({"files": [file("document", "paper on liquidity", "A paper on liquidity", (15, "page", "15 pages at most", "message"))]}))
+    J.begin(chat, [first, then], tmp_path, says({"files": [{**file("document", "", then, (None, "", "as long as last year's", "message")), "id": "f1"}]}))
+    s = J.load(chat)
+    assert s["files"][0]["limit"] is None and J.limit(s, "document") is None and "as long as last year's" in J.note(s, True) and "15 pages" in J.note(s, True).split("No longer holds:")[1]
+    pages(tmp_path / "Paper on liquidity.docx", 16)
+    left = J.missing(s, tmp_path, "Done.")
+    assert [m["rule"] for m in left] == ["asked:unclear"] and not left[0]["back"] and "as long as last year's" in J.told(left) and "15" not in J.told(left)
+    J.begin(chat, [first, then, "10 pages then"], tmp_path, says({"files": [{**file("document", "", "10 pages then", (10, "page", "10 pages", "message")), "id": "f1"}]}))
+    assert [m["rule"] for m in J.missing(J.load(chat), tmp_path, "Done.")] == ["asked:length"]
+
+
+def test_a_figure_the_reader_wrote_another_way_is_kept_in_the_persons_words(tmp_path):
+    s = J.read_request("Model on Acme, growth of eight per cent and an exit at 7x", tmp_path, says({"files": [file("workbook", "model", "Model on Acme")], "terms": [
+        {"what": "growth", "value": "8%", "quote": "growth of eight per cent", "source": "message"}, {"what": "exit", "value": "9x", "quote": "an exit at 7x", "source": "message"}]}))
+    assert [t["value"] for t in s["terms"]] == ["growth of eight per cent", "an exit at 7x"]
+
+
+def test_slides_are_counted_from_the_slide_list(tmp_path):
+    """A slide that was taken out leaves its part in the file. It was tested on core._slide_count_miss, which is gone."""
+    from pptx import Presentation
+    deck(tmp_path / "Acme deck.pptx", *"abcde")
+    prs = Presentation(str(tmp_path / "Acme deck.pptx"))
+    ids = prs.slides._sldIdLst
+    for x in list(ids)[:2]:
+        ids.remove(x)
+    prs.save(str(tmp_path / "Acme deck.pptx"))
+    s = J.read_request("Make a deck on Acme, 4 to 6 slides", tmp_path, says({"files": [{**file("deck", "deck on Acme", "a deck on Acme"), "limits": [
+        {"n": 6, "least": 4, "unit": "slide", "hard": True, "most": False, "quote": "4 to 6 slides", "source": "message"}]}]}))
+    assert "has 3 slides and 4 to 6 are asked for" in J.missing(s, tmp_path, "Done.")[0]["message"]
+
+
+@pytest.mark.parametrize("msg,quote", [("Summarise the first 3 slides of the Acme deck", "the Acme deck"), ("Add 2 slides on pricing to the Acme deck", "the Acme deck")])
+def test_slides_to_read_or_to_add_are_no_length(tmp_path, msg, quote):
+    deck(tmp_path / "Acme deck.pptx", *"abcdefgh")
+    assert [a.n for a in K.read(msg) if a.n] == []                     # not for code either
+    s = J.read_request(msg, tmp_path, says({"files": [file("deck", "Acme deck", quote, there=True)], "work": True}))
+    assert J.limit(s, "deck") is None and J.missing(s, tmp_path, "Done.") == []
+    assert "a number of slides to add are not limits" in J.SYSTEM
+
+
+# ---------------------------------------------------------------- there, though not as a file of its own
+def test_one_work_in_two_formats_is_one_line(tmp_path):
+    s = J.read_request("The credit memo on Acme in Word and as a PDF", tmp_path, says({"files": [file("document", "credit memo", "The credit memo on Acme", formats=["docx", ".PDF"])]}))
+    assert "as Word and as PDF" in J.note(s)
+    doc(tmp_path / "Credit memo.docx", "Acme")
+    assert J.told(J.missing(s, tmp_path, "Done.")) == "Credit memo (PDF) was not made."
+    (tmp_path / "Credit memo.pdf").write_bytes(b"%PDF-1.4")
+    assert J.missing(s, tmp_path, "Done.") == []
+
+
+def test_a_pdf_with_a_line_of_its_own_is_the_pdf_of_the_memo(tmp_path):
+    s = J.read_request("The credit memo on Acme in Word and as a PDF", tmp_path, says({"files": [file("document", "credit memo", "The credit memo on Acme"), file("pdf", "credit memo as a PDF", "as a PDF")]}))
+    doc(tmp_path / "Credit memo.docx", "Acme")
+    assert [m["id"] for m in J.missing(s, tmp_path, "Done.")] == ["f2"]
+    (tmp_path / "Credit memo.pdf").write_bytes(b"%PDF-1.4")
+    assert J.missing(s, tmp_path, "Done.") == [] and [f["path"] for f in s["files"]] == ["Credit memo.docx", "Credit memo.pdf"]
+
+
+@pytest.mark.parametrize("name,there,n,want", [("Credit memo.docx", False, 1, []), ("Credit memo.docx", False, 4, ["asked:length"]), ("Acme.docx", False, 1, ["asked:file"]), ("Acme.docx", True, 1, []), ("Acme.docx", True, 4, ["asked:length"])])
+def test_a_file_that_was_there_and_keeps_to_its_limit_is_done(tmp_path, name, there, n, want):
+    pages(tmp_path / name, n)
+    old = time.time() - 9000
+    os.utime(tmp_path / name, (old, old))
+    s = J.read_request("Make sure the credit memo in this folder is no longer than two pages", tmp_path, says({"files": [
+        file("document", "credit memo", "the credit memo in this folder", (2, "page", "no longer than two pages", "message"), there=there)]}))
+    assert [m["rule"] for m in J.missing(s, tmp_path, "It is one page already, so I left it as it is.")] == want
+
+
+def test_a_file_from_before_is_not_the_one_that_is_still_to_be_made(tmp_path):
+    for n in ("Birch credit memo.docx", "Backup credit memo.docx", "Acme minutes.docx"):
+        doc(tmp_path / n, "old")
+        os.utime(tmp_path / n, (time.time() - 9000,) * 2)
+    s = J.read_request("Write the credit memo on Acme", tmp_path, says({"files": [file("document", "credit memo on Acme", "the credit memo on Acme")]}))
+    assert [m["rule"] for m in J.missing(s, tmp_path, "Done.")] == ["asked:file"]
+
+
+def books(tmp_path, *names):
+    from openpyxl import Workbook
+    w = Workbook()
+    w.active.title = names[0]
+    for n in names[1:]:
+        w.create_sheet(n)
+    w.save(tmp_path / "Acme model.xlsx")
+
+
+TWO_BOOKS = {"files": [file("workbook", "cash model", "A cash model"), file("workbook", "comparables", "a sheet with the comparables")]}
+
+
+@pytest.mark.parametrize("where,quote,left", [("Acme model.xlsx", "Comparables", 0), ("Acme model.xlsx", "Peers of Acme", 1), ("the reply", "Both are in one workbook", 0), ("No such file.xlsx", "Comparables", 1)])
+def test_two_workbooks_made_as_one_are_both_there(tmp_path, where, quote, left):
+    s = J.read_request("A cash model and a sheet with the comparables for Acme", tmp_path, says(TWO_BOOKS))
+    books(tmp_path, "Cash", "Comparables")
+    gone = J.missing(s, tmp_path, "Both are in one workbook.")[0]["id"]
+    ask = says({}, found=[{"id": gone, "in": where, "quote": quote}])
+    assert len(J.missing(s, tmp_path, "Both are in one workbook.", ask)) == left and "Comparables" in ask.looked[0]
+    assert len(J.missing(s, tmp_path, "Done.")) == left                      # once found it stays found
+
+
+def test_a_script_that_stands_in_the_reply_is_there(tmp_path):
+    s = J.read_request("Script for the earnings call of Acme", tmp_path, says({"files": [file("document", "script for the earnings call", "Script for the earnings call")]}))
+    reply = "Good morning and welcome. " * 100
+    assert J.missing(s, tmp_path, reply, says({}, found=[{"id": "f1", "in": "the reply", "quote": "Good morning and welcome"}])) == []
+    s["files"][0]["held"] = ""
+    assert J.missing(s, tmp_path, "The script is made.", says({}))[0]["rule"] == "asked:file"
+
+
+# ---------------------------------------------------------------- how long anybody waits
+def test_a_reader_that_hangs_holds_the_end_for_eight_seconds_at_most(tmp_path, monkeypatch):
+    assert J.LOOK_S == 8.0
+    s = sheet(tmp_path)
+    t = time.monotonic()
+    left = J.missing(s, tmp_path, "Done.", lambda *a: time.sleep(5), wait=0.4)
+    assert time.monotonic() - t < 2 and "Deck was not made." in J.told(left) and "Lend to Acme" not in J.told(left) and 0.3 < s["took"] < 1
+
+
+def test_no_tool_waits_for_a_reading_that_went_with_the_app(tmp_path):
+    chat = tmp_path / "chat"
+    J.begin(chat, [ASKED], tmp_path, lambda *a: time.sleep(20))
+    assert J.load(chat)["reading"]
+    for gone in ("999999:1", f"{os.getpid()}:1", ""):                 # another program, this number used again, a sheet from before
+        J.update(chat, lambda s: s.update(reader=gone))
+        t = time.monotonic()
+        J.of(chat, "Latest message:\n" + ASKED, tmp_path, wait=15.0)
+        assert time.monotonic() - t < 1, gone
+
+
+ASKED = "Prepare a credit memo and a model on Acme"
+MEMO = {"files": [file("document", "credit memo", "a credit memo")]}
+
+
+@pytest.mark.parametrize("how", ["stop", "failed", "half a file"])
+def test_go_on_reads_the_request_that_was_never_read(tmp_path, how):
+    chat = tmp_path / "chat"
+    J.begin(chat, [ASKED], tmp_path, says("half {") if how == "failed" else lambda *a: time.sleep(20))
+    if how == "stop":
+        J.stop(chat)
+    if how == "half a file":
+        (chat / "job.json").write_text((chat / "job.json").read_text()[:200])
+    ask = says(MEMO)
+    J.begin(chat, [ASKED, "go on"], tmp_path, ask)
+    assert len(ask.seen) == 1 and ASKED in ask.seen[0][1] and J.judges(J.load(chat)) and [f["what"] for f in J.load(chat)["files"]] == ["credit memo"]
+    J.begin(chat, [ASKED, "go on", "thanks"], tmp_path / "chat", ask)
+    assert not J.load(chat)["unread"]
+
+
+@pytest.mark.parametrize("msg", ["write a haiku about audits", "c'est quoi le BFR ?", "list five KPIs for a treasury team", "\u0627\u0643\u062a\u0628 \u0641\u0642\u0631\u0629 \u0639\u0646 \u0627\u0644\u0645\u0631\u0627\u0628\u062d\u0629", "Pr\u00e9pare la note de cr\u00e9dit sur Acme"])
+def test_a_short_message_without_files_is_read_when_the_agent_makes_one(tmp_path, monkeypatch, msg):
+    chat, root = tmp_path / "chat", tmp_path / "proj"
+    root.mkdir()
+    ask = says({"files": [file("document", "note", msg, (1, "page", msg, "message"))]})
+    monkeypatch.setattr(J, "model", lambda: ask)
+    assert J.begin(chat, [msg], root, ask) == "" and J.news(chat) == "" and not ask.seen
+    (root / "haiku.py").write_text("x")
+    assert J.news(chat) == "" and not ask.seen                         # not a file anybody would ask for
+    pages(root / "Note.docx", 2)
+    J.news(chat)
+    s = J.wait_for(chat, 5)
+    assert len(ask.seen) == 1 and J.judges(s) and [m["rule"] for m in J.missing(s, root, "Done.")] == ["asked:length"]
+
+
+def test_a_tool_that_makes_a_file_has_the_message_read_first(tmp_path, monkeypatch):
+    chat, root, msg = tmp_path / "chat", tmp_path / "proj", "Trois planches sur Acme"
+    root.mkdir()
+    ask = says({"files": [file("deck", "planches sur Acme", "planches sur Acme", (3, "slide", "Trois planches", "message"))]})
+    monkeypatch.setattr(J, "model", lambda: ask)
+    J.begin(chat, [msg], root, ask)
+    assert not ask.seen and J.limit(J.of(chat, "Latest message:\n" + msg, root, wait=5), "deck").n == 3 and len(ask.seen) == 1
+
+
+def test_a_reader_that_fails_is_not_asked_at_every_step(tmp_path, monkeypatch):
+    chat, root = tmp_path / "chat", tmp_path / "proj"
+    root.mkdir()
+    ask = says("sorry")
+    monkeypatch.setattr(J, "model", lambda: ask)
+    J.begin(chat, ["Une note sur Acme"], root, ask)
+    doc(root / "Note.docx", "Acme")
+    for _ in range(5):
+        J.news(chat)
+        J.wait_for(chat, 5)
+    assert len(ask.seen) == 2
 
 
 @pytest.mark.parametrize("bad", ["I cannot do that", "{\"files\": [", "[]", "{}", TimeoutError("slow"), "null"])
@@ -599,8 +798,16 @@ def test_whether_a_decision_is_answered_is_the_readers_to_say(tmp_path, reply, q
 
 def test_an_agent_that_asks_first_is_not_unfinished(tmp_path):
     s = sheet(tmp_path)
-    assert J.missing(s, tmp_path, "Which Acme do you mean, Acme Pumps or Acme Foods?") == [] and J.missing(s, tmp_path, "\u0623\u064a \u0634\u0631\u0643\u0629 \u062a\u0642\u0635\u062f\u061f") == []
-    assert J.missing(s, tmp_path, "Here is my view.")
+    for reply in ("Which Acme do you mean, Acme Pumps or Acme Foods?", "\u0623\u064a \u0634\u0631\u0643\u0629 \u062a\u0642\u0635\u062f\u061f", "I need the lease before I can go on. Please send it."):
+        assert J.missing(s, tmp_path, reply, says({}, waits=reply)) == [], reply          # with a question mark or without one: the reader says it
+    assert J.missing(s, tmp_path, "Here is my view.", says({}, waits="Which Acme do you mean?"))              # words that are not in the reply
+
+
+@pytest.mark.parametrize("reply", ["The memo is ready. Would you like me to change anything?", "Ready. Source: https://example.com/a?b=1", "Shall I shorten the memo?"])
+@pytest.mark.parametrize("reader", [True, False])
+def test_a_question_mark_hides_nothing(tmp_path, reply, reader):
+    s = sheet(tmp_path)
+    assert "Deck was not made." in J.told(J.missing(s, tmp_path, reply, says({}) if reader else None))
 
 
 @pytest.mark.parametrize("lang,head,line", [("fr", "Pas termin\u00e9 :", "Pas encore fait : Model."), ("ar", "\u0644\u0645 \u064a\u0643\u062a\u0645\u0644 \u0628\u0639\u062f:", "Model"), ("es", "Sin terminar:", "Falta por hacer: Model."), ("de", "Nicht fertig:", "Noch nicht erstellt: Model."), ("nl", "Not finished:", "Model was not made.")])
