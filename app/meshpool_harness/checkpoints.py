@@ -73,6 +73,23 @@ SKIP_DIRS = {".git", ".hg", ".svn", "node_modules", ".venv", "venv", "__pycache_
              ".next", ".nuxt", "dist", "build", ".cache", ".turbo", ".gradle", "target", ".idea", ".DS_Store",
              "Pods", ".terraform", ".tox", "coverage"}
 SKIP_FILES = {".DS_Store"}
+# Of those names, the ones that are ordinary words too: a deal folder has a "target" and a "build" with the person's own files
+# in it. Such a folder is a build's output only when a tool made it: what stands beside it, or in it, says so.
+_JS, _PY = ("package.json", "node_modules"), ("pyproject.toml", "setup.py", "setup.cfg")
+MADE_BY = {"target": (("Cargo.toml", "pom.xml", "build.sbt", "project.clj"), (".rustc_info.json", "maven-status")),
+           "build": ((*_JS, *_PY, "build.gradle", "build.gradle.kts", "CMakeLists.txt", "Makefile", "meson.build", "pubspec.yaml"),
+                     ("CMakeCache.txt", "build.ninja")),
+           "dist": ((*_JS, *_PY, "Makefile", ".goreleaser.yml", ".goreleaser.yaml"), ()),
+           "coverage": ((*_JS, *_PY, ".nycrc"), ("lcov.info", "lcov-report", "clover.xml", "coverage-final.json"))}
+
+
+def left_out(d) -> bool:
+    """Undo does not look into the folder d: a tool made it, and makes it again when it is gone."""
+    d = Path(d)
+    if d.name not in MADE_BY:
+        return d.name in SKIP_DIRS or d.name.startswith(".meshpool")
+    beside, inside = MADE_BY[d.name]
+    return any((d.parent / x).exists() for x in beside) or any((d / x).exists() for x in (*inside, "CACHEDIR.TAG"))
 MAX_FILE = 2_000_000             # files up to this always get a saved copy
 MAX_BIG = int(float(os.environ.get("MH_UNDO_BIG_MB", "200") or 200) * 1_000_000)   # bigger ones too, up to this size,
 BIG_BUDGET = int(float(os.environ.get("MH_UNDO_BIG_BUDGET_MB", "1000") or 1000) * 1_000_000)  # this much per chat;
@@ -780,7 +797,7 @@ class Checkpoints:
             keep = []
             for n in dirnames:
                 rel = f"{rel_d}/{n}" if rel_d else n
-                if n in SKIP_DIRS or n.startswith(".meshpool"):
+                if left_out(d / n):
                     continue
                 if (d / n).is_symlink():
                     if not note(rel + "/", "!link"):
@@ -837,7 +854,7 @@ class Checkpoints:
     def _value_of(self, rel: str, rules=None, store: bool = True, durable: bool = False):
         """The recorded value of one path now, the way a scan would see it."""
         parts = rel.split("/")
-        if any(x in SKIP_DIRS or x.startswith(".meshpool") for x in parts[:-1]) or parts[-1] in SKIP_FILES:
+        if any(left_out(self.root.joinpath(*parts[:i])) for i in range(1, len(parts))) or parts[-1] in SKIP_FILES:
             return None
         rules = _ignore_rules(self.root) if rules is None else rules
         cur = self.root

@@ -405,10 +405,10 @@ def test_a_small_edit_and_a_look_in_turns_ends(agent, look):
     assert _until_stopped(agent, call, lambda i: "Edited" if i % 2 == 0 else "[exit 1]\nFAILED test_a", cap=400) <= 125
 
 
-@pytest.mark.parametrize("asked", ["Make a banner of 200 x 100 pixels", "Say we trade at 12x EBITDA", "Make it 3 times larger",
+@pytest.mark.parametrize("asked", ["Make a banner of 200 x 100 pixels", "Say we trade at 12x EBITDA", "Make it 6 times larger",
                                    "It is 5 times the sales of 2020"])
 def test_a_size_or_a_multiple_is_not_a_count_of_runs(agent, asked):
-    assert _until_stopped(agent, lambda i: _c("bash", command="pytest -q"), lambda i: "ok", asked) == 2
+    assert _until_stopped(agent, lambda i: _c("bash", command="pytest -q"), lambda i: "ok", asked) == 3       # the fourth run is refused, as when no number is named
 
 
 def _shape(a, cmds, outs, g=None):

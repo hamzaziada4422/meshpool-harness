@@ -303,6 +303,10 @@ PLAIN = [
         office("make_deck", request="a deck about tea"), office("make_document", markdown="# Tea", filename="memo.docx"),
         sh("zip tea.zip tea.pptx memo.docx"))),
     Case("deck-as-pdf", "Now export it as a PDF", (office("convert_document", path="tea.pptx", to="pdf"),), DECK),
+    # until 26 Dec 2026 this was refused and sent to the slides engine (owner: work as Claude Cowork does)
+    Case("deck-in-code", "Make a five slide deck about tea", (
+        py(P + "p = Presentation()\ns = p.slides.add_slide(p.slide_layouts[1])\ns.shapes.title.text = 'Tea sells'\n"
+           "p.save('tea.pptx')"),)),
 ]
 
 BANK = WORK_OUT + FILES + IN_PLACE + TRACKED + SLIDES + LATER + MANY + PLAIN
@@ -311,9 +315,6 @@ BANK = WORK_OUT + FILES + IN_PLACE + TRACKED + SLIDES + LATER + MANY + PLAIN
 DRAW = "from PIL import Image, ImageDraw\ni = Image.new('RGB', (1600, 900))\nImageDraw.Draw(i).text((9, 9), 'Tea')\ni.save('{}.png')"
 REPLACE = "x = x.replace('30 days', '<w:del><w:delText>30 days</w:delText></w:del><w:ins><w:t>60 days</w:t></w:ins>')\n"
 STILL = [
-    Case("deck-in-code", "Make a five slide deck about tea", (
-        py(P + "p = Presentation()\ns = p.slides.add_slide(p.slide_layouts[1])\ns.shapes.title.text = 'Tea sells'\n"
-           "p.save('tea.pptx')"),)),
     Case("slide-as-picture", "Make a slide about the tea market", (py(DRAW.format("slide")),)),
     Case("tracked-change-as-xml", "Change 30 days to 60 days in contract.docx as a tracked change", (py(XML + REPLACE + REPACK),)),
     Case("same-look-again", "What is in this folder?", (sh("ls"),) * 3, real=True),

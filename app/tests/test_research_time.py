@@ -104,6 +104,8 @@ def test_a_turn_has_one_research_budget_and_later_calls_are_told_to_use_what_the
         a._research_spent(budget_s)          # as if it ran to its deadline
         return f"Deep research on: {question}"
     monkeypatch.setattr(W, "deep_research", deep)
+    short = []
+    monkeypatch.setattr(W, "research", lambda question, *a, **k: short.append(question) or f"Short search: {question}")
     seq = [_deep("c1", "revenue"), _deep("c2", "net debt"), _deep("c3", "beta"),
            {"role": "assistant", "content": "done"}, _deep("c4", "peers"), {"role": "assistant", "content": "again"}]
     a._post = lambda base, key, body, stream: ({"choices": [{"message": seq.pop(0), "finish_reason": "stop"}],
@@ -111,8 +113,8 @@ def test_a_turn_has_one_research_budget_and_later_calls_are_told_to_use_what_the
     assert a.send("make me a DCF and memo") == "done"
     outs = [m["content"] for m in a.messages if m["role"] == "tool"]
     assert [round(b) for b in budgets] == [120, 80]              # the second call gets what is left of the turn
-    assert "research time is used up" in outs[1]
-    assert outs[2].startswith("[meshpool] Not run") and "Use what you have" in outs[2]
+    assert "time for deep research is used up" in outs[1] and "one short search" in outs[1]
+    assert short == ["beta"] and outs[2].startswith("Short search: beta")     # a part with no source yet still gets one
     assert a.send("one more thing") == "again"                   # the next message starts a new budget
     assert [round(b) for b in budgets] == [120, 80, 120]
 

@@ -97,9 +97,9 @@ BY_HAND += [("Make a deck about tea", PHOTO_BEHIND), ("Make a deck about tea in 
 
 
 @pytest.mark.parametrize("ask, call", BY_HAND)
-def test_a_new_deck_still_goes_through_the_slides_engine(ask, call, tmp_path, monkeypatch):
-    out = stopped(replay(Case("x", ask, (call,)), tmp_path, monkeypatch))
-    assert out and "slides engine" in out[0]
+def test_a_new_deck_written_in_code_runs(ask, call, tmp_path, monkeypatch):
+    """Refused until 26 Dec 2026, when the owner chose Claude Cowork's way: the model writes the deck in one script."""
+    assert not stopped(replay(Case("deck", ask, (call,)), tmp_path, monkeypatch))
 
 
 @pytest.mark.parametrize("ask, call", [

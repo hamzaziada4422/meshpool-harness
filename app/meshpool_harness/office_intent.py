@@ -544,22 +544,28 @@ def deck_followup(text: str, deck) -> bool:
     return bool(_REVISE_ASK.search(t) and _REVISE_THING.search(t))
 
 
-# A command that draws a picture with code (PIL, matplotlib, cairo, an HTML-to-image tool) and saves it.
-# opening a picture to read its size draws nothing (24 December 2026: refused three times in one turn)
-PICTURE_DRAW = re.compile(r"\bImageDraw\b|\.new\(\s*['\"](?:RGBA?|L|P|CMYK)['\"]|\bmatplotlib\b|\bplt\.\w+\(|savefig\(|"
+# A command that draws on a canvas of its own (PIL, cairo, an HTML-to-image tool), or with matplotlib. Opening, cropping or
+# joining pictures that exist draws nothing (24 December 2026: reading a size was refused three times in one turn).
+PICTURE_DRAW = re.compile(r"\bImageDraw\b|(\bmatplotlib\b|\bplt\.\w+\(|savefig\()|"
                           r"\bcairo\w*\b|\bhtml2image\b|\bimgkit\b|\bsvgwrite\b")
 PICTURE_OUT = re.compile(r"\.(?:png|jpe?g|svg|webp|gif)\b|savefig\(|\.save\(", re.I)
+# matplotlib that plots data, saved under a name that is not a slide's, is a chart; words and boxes on a figure are a page
+_PLOTS_DATA = re.compile(r"\.(?:barh?|pcolor(?:mesh|fast)?|contourf?|hexbin|matshow|heatmap|violinplot|stem|eventplot|pie|hist2?d?|scatter|boxplot|fill_between|imshow|errorbar|step|(?!\w*subplot)\w*plot)\(")
 
 
 def draws_slide_picture(command: str, asked: str, followup: bool = False) -> bool:
     """True when a turn that asks for a slide or deck (or changes the chat's built deck) runs a command that draws the
     slide as a picture with code, and the user did not ask for an image (release report, Nov 2026: the TAM/SAM/SOM
-    slide was a PNG drawn with PIL)."""
+    slide was a PNG drawn with PIL). A chart for the memo or the page beside the deck is not one."""
+    t = str(command or "")
+    if not PICTURE_OUT.search(t):
+        return False
+    drawn = list(PICTURE_DRAW.finditer(t))
+    chart = _PLOTS_DATA.search(t) and not re.search(r"(?i)slides?[ _-]?\d*\.(?:png|jpe?g|svg|webp|gif)\b", t)
+    if not any(not m[1] or not chart for m in drawn):
+        return False
     try:
         from meshpool_harness.agent import claims as CL
-        if not (followup or CL.asked_for_slides([asked])) or CL.asked_for_graphics([asked]):
-            return False
+        return (followup or CL.asked_for_slides([asked])) and not CL.asked_for_graphics([asked])
     except Exception:  # noqa: BLE001
         return False
-    t = str(command or "")
-    return bool(PICTURE_DRAW.search(t) and PICTURE_OUT.search(t))
