@@ -85,8 +85,8 @@ class FinishFaultsMixin:
             final = seen
         if found and may:
             g["faults_n"] = n + 1
-            if g.get("look") and not pictures:
-                g.pop("look")                    # the repair is looked at as a new file is
+            if g.get("look") and not any(name == "page" for name, _ in found):
+                g.pop("look")                    # the repair is looked at as a new file is; a page that was told keeps its round
             if not any(name in OF_THE_WORDS for name, _ in found):
                 self._keep_draft(g, final)
             self._tell_faults(found, pictures)
