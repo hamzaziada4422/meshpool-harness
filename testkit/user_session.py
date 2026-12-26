@@ -49,6 +49,7 @@ import hashlib
 import html
 import io
 import json
+import math
 import os
 import queue
 import random
@@ -439,9 +440,10 @@ class Session:
         from playwright.sync_api import sync_playwright
         self.pw = sync_playwright().start()
         exe = chromium()
-        self.browser = self.pw.chromium.launch(**({"executable_path": exe} if exe else {}), args=["--no-proxy-server", "--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE 127.0.0.1 , EXCLUDE localhost"])
+        self.browser = self.pw.chromium.launch(**({"executable_path": exe} if exe else {}), args=["--no-proxy-server", "--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE 127.0.0.1 , EXCLUDE localhost",
+                                                 f"--force-device-scale-factor={self.zoom:g}"])       # without it a picture is as small as the page counts
         z = self.zoom
-        self.ctx = self.browser.new_context(viewport={"width": round(self.size[0] / z), "height": round(self.size[1] / z)}, device_scale_factor=z, accept_downloads=True,
+        self.ctx = self.browser.new_context(viewport={"width": math.ceil(self.size[0] / z), "height": math.ceil(self.size[1] / z)}, device_scale_factor=z, accept_downloads=True,
                                             color_scheme="dark" if self.setup.get("dark") else "light", locale="en-GB")
         self.ctx.grant_permissions(["clipboard-read", "clipboard-write"], origin=self.base)
         self.ctx.add_init_script(f"({WATCH})()")
@@ -545,11 +547,30 @@ class Session:
 
     # ------------------------------------------------------------------------------------------------ pictures and time
     def shot(self, pg=None, kind="png") -> bytes:
-        pg = pg or self.front
-        if pg not in self.cdp:
-            self.cdp[pg] = self.ctx.new_cdp_session(pg)
-        got = self.cdp[pg].send("Page.captureScreenshot", {"format": "png"} if kind == "png" else {"format": "jpeg", "quality": 70})
-        return base64.b64decode(got["data"])
+        """The screen as the person has it, point for point: a place in the picture is a place to click."""
+        asked, end = pg, time.time() + 5
+        while True:
+            pg = asked or self.front
+            try:
+                if pg not in self.cdp:
+                    self.cdp[pg] = self.ctx.new_cdp_session(pg)
+                got = self.cdp[pg].send("Page.captureScreenshot", {"format": "png"} if kind == "png" else {"format": "jpeg", "quality": 70})
+                return self.exact(base64.b64decode(got["data"]), kind)
+            except Exception:  # noqa: BLE001 - a link to another site gives the window a new page inside; it is there in a moment
+                if time.time() > end:
+                    raise
+                self.cdp.pop(pg, None)
+                self.main.wait_for_timeout(150)
+
+    def exact(self, b: bytes, kind: str) -> bytes:
+        """A zoomed page doesn't come out even: a point too many at the right or at the bottom is cut off."""
+        from PIL import Image
+        im = Image.open(io.BytesIO(b))
+        if im.size == tuple(self.size):
+            return b
+        to = io.BytesIO()
+        im.crop((0, 0, *self.size)).convert("RGB").save(to, "PNG" if kind == "png" else "JPEG", quality=80)
+        return to.getvalue()
 
     def picture(self) -> Path:
         self.n += 1

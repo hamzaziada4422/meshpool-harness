@@ -1,6 +1,7 @@
 """testkit/user_session.py and testkit/by_hand.py: one agent is the person at the computer. Most of it is tried on a small
 stand-in for the app whose window misbehaves on purpose (a line moves by itself, nothing moves for a while); the last test
 runs the real app with the scripted model. Skipped where no Chromium starts."""
+import base64
 import importlib.util
 import json
 import os
@@ -10,6 +11,7 @@ import signal
 import socket
 import subprocess
 import sys
+import threading
 import time
 import urllib.request
 from pathlib import Path
@@ -407,6 +409,101 @@ def test_a_person_who_opens_a_file_never_queues_and_the_watch_leaves_the_tools_o
     s.t0 = 1000.0
     monkeypatch.setattr(US, "TOOK", [(1060.0, 1060.0 + 600 + US.OPENS_S), (1700.0, 1702.0)])
     assert (s.minutes(1060.0), s.minutes(1000.0 + 1200)) == (1.0, 10.0)
+
+
+TARGETS = r"""<!doctype html><title>t</title><style>body{margin:0;height:100vh;overflow:hidden}b{position:fixed;width:12px;height:12px}
+.box{position:fixed;overflow-y:auto;overscroll-behavior:contain;width:40px;height:40px;background:#0ff}.box i{display:block;height:900px}</style>
+<b style="left:3px;top:3px;background:#f00" id=a></b><b style="right:4px;top:5px;background:#0f0" id=b></b><b style="left:47%;top:52%;background:#00f" id=c></b>
+<b style="left:6px;bottom:4px;background:#f0f" id=d></b><b style="right:4px;bottom:4px;background:#ff0" id=e></b><div class=box style="left:70%;top:75%"><i></i></div>
+<script>window.hits = []; for (const n of ['click', 'dblclick', 'contextmenu', 'mousedown', 'mouseup']) addEventListener(n, e => { e.preventDefault(); hits.push(n + ' ' + (e.target.id || '-')); }, true);</script>"""
+COLOURS = {"a": (255, 0, 0), "b": (0, 255, 0), "c": (0, 0, 255), "d": (255, 0, 255), "e": (255, 255, 0), "box": (0, 255, 255)}
+
+
+@needs_window
+@pytest.mark.parametrize("zoom", [1, 1.1, 1.25, 1.4, 1.5])
+def test_where_a_person_clicks_is_where_they_see_it(tmp_path, user, zoom):
+    """Places are read off the picture and nothing else, at every zoom, in meshpool's window and in the web browser's."""
+    import argparse
+    from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+    import numpy as np
+    from PIL import Image
+
+    class Page(BaseHTTPRequestHandler):
+        def do_GET(self):
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html")
+            self.end_headers()
+            self.wfile.write(TARGETS.encode())
+
+        def log_message(self, *a):
+            pass
+
+    (user / "setup.json").write_text(json.dumps({"size": [1366, 768], "zoom": zoom, "wheel": "wheel"}))
+    s = US.Session(argparse.Namespace(out=tmp_path / "out", port=1, user=user, app=None, model_url="none"))
+    for d in (s.user, s.log / "moved"):
+        d.mkdir(parents=True)
+    web = ThreadingHTTPServer(("127.0.0.1", 0), Page)
+    threading.Thread(target=web.serve_forever, daemon=True).start()
+    s.base = f"http://127.0.0.1:{web.server_port}"
+
+    def seen():
+        im = np.asarray(Image.open(s.picture()).convert("RGB")).astype(int)
+        assert im.shape[:2] == (768, 1366)                            # the picture is the screen, point for point
+        at = {}
+        for n, rgb in COLOURS.items():
+            ys, xs = np.nonzero(np.abs(im - rgb).sum(axis=2) < 30)
+            at[n] = (float(np.median(xs)), float(np.median(ys)))
+        return at
+
+    try:
+        s.open_window()
+        for window in ("meshpool", "web browser"):
+            if window == "web browser":
+                s.main.evaluate("() => { window.open('/again'); }")
+                s.main.wait_for_timeout(800)
+                assert s.front is not s.main
+            hits = lambda: s.front.evaluate("() => hits.splice(0)")  # noqa: B023, E731
+            at = seen()
+            for n in "abcde":
+                x, y = at[n]
+                s.do_click({"x": x, "y": y})
+                assert hits() == [f"mousedown {n}", f"mouseup {n}", f"click {n}"], (window, n)
+            x, y = at["c"]
+            s.do_double({"x": x, "y": y})
+            assert hits()[-1] == "dblclick c"
+            s.do_right({"x": x, "y": y})
+            assert "contextmenu c" in hits()
+            s.do_drag({"x": at["a"][0], "y": at["a"][1], "x2": at["e"][0], "y2": at["e"][1]})
+            assert {"mousedown a", "mouseup e"} <= set(hits())
+            s.do_scroll({"by": 200, "at": at["box"]})
+            assert s.front.evaluate("() => document.querySelector('.box').scrollTop") > 50
+    finally:
+        web.shutdown()
+        s.browser.close()
+        s.pw.stop()
+
+
+def test_a_page_that_is_just_changing_is_looked_at_again(monkeypatch):
+    """A click that leads to another site: for a moment Chromium has no page to take a picture of."""
+    class Window:
+        def __init__(self):
+            self.asked = 0
+
+        def wait_for_timeout(self, ms):
+            pass
+
+        def send(self, *a):
+            self.asked += 1
+            if self.asked < 4:
+                raise RuntimeError("Protocol error (Page.captureScreenshot): Not attached to an active page")
+            return {"data": base64.b64encode(b"picture").decode()}
+
+    s, w = US.Session.__new__(US.Session), Window()
+    s.cdp, s.front, s.main, s.size, s.zoom = {}, w, w, (1366, 768), 1
+    s.ctx = type("Ctx", (), {"new_cdp_session": lambda self, pg: w})()
+    monkeypatch.setattr(US.Session, "exact", lambda self, b, kind: b, raising=False)
+    assert s.shot() == b"picture"
 
 
 def test_the_record_of_a_jump_names_a_picture_that_is_there(tmp_path):
