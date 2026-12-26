@@ -174,7 +174,7 @@ def check_file(root, rel: str, render: bool | None = None, light: bool = False, 
                                               f"{'; '.join(gaps[:3])}. Add a Source column (name, date) or mark each as an assumption.", n=len(gaps)))
             if model:
                 from engines.sheets import qa
-                r = qa.check(str(p))
+                r = qa.check(str(p), allow_hardcoded=True, truth=False)      # validate() above has said both already
                 for i in r.get("issues") or []:
                     if i.get("check") == "recalc_failed":
                         out["unchecked"].append(str(i.get("detail")))

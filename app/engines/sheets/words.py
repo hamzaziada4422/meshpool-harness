@@ -448,6 +448,7 @@ def years(text) -> tuple:
     return tuple(out)
 
 
+SOURCE = _phrases("source|sources|المصدر|المصادر")
 ACTUAL = _phrases("actual|act|historical|reported|ltm|last twelve month|trailing|reel|realise|فعلي|فعلية|تاريخي")
 BUDGET = _phrases("budget|budgeted|plan|prevu|budgete|الموازنة|موازنة|المخطط")
 
@@ -455,6 +456,10 @@ BUDGET = _phrases("budget|budgeted|plan|prevu|budgete|الموازنة|مواز�
 def actual(t) -> bool:
     n = norm(t)
     return any(p in n for p in ACTUAL) or bool(re.search(r"\b(?:19|20)?\d\d ?a\b", n))
+
+
+def names_source(t) -> bool:
+    return bool(_has(t, SOURCE))
 
 
 def budget(t) -> bool:
