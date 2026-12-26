@@ -15,7 +15,7 @@ from collections import defaultdict
 from engines.sheets import words as W
 from engines.sheets.graph import Book, Cell, is_check, terms, verdict, walk
 from engines.sheets.logic import Logic, digits, show
-from meshpool_harness.xl_eval import _AGG, Calc, Unsupported, XlError, _arith, _cmp, _each, _num, _Rng, _txt
+from meshpool_harness.xl_eval import _AGG, _SKIPS, _TAKES_ERRORS, Calc, Unsupported, XlError, _arith, _cmp, _each, _joined, _num, _plus, _Rng, _txt, _yes
 
 SECONDS = 8.0                             # for one workbook, all inputs together
 MAX_FORMULAS = 60_000
@@ -33,7 +33,9 @@ class Machine:
     def __init__(self, b: Book, seconds: float = SECONDS):
         self.b, self.end = b, time.monotonic() + seconds
         self.fn = Calc.__new__(Calc)
-        self.v = {k: _plain(x.v) for k, x in b.cells.items()}
+        full = any(x.v is not None for x in b.formulas[:50])
+        self.v = {k: "" if full and x.v is None and x.f else _plain(x.v) for k, x in b.cells.items()}          # ="" is a text, and no empty cell
+        self.wide = 0                                                  # inside SUMPRODUCT, where ranges are worked through cell by cell
         self.why = ""
         self.lost: set = set()
         self._cells: dict = {}
@@ -101,6 +103,7 @@ class Machine:
             ks = self._cells[n] = ([(sh, r, c) for r in range(r1, r2 + 1) for c in range(c1, c2 + 1)], (r2 - r1 + 1, c2 - c1 + 1))
         out = _Rng(self._get(k) for k in ks[0])
         out.shape = ks[1]
+        out.open = n[4] - n[2] >= 1_048_575
         return out
 
     def run(self, x: Cell):
@@ -113,8 +116,19 @@ class Machine:
             return 0.0 if v is None else v
         except XlError as e:
             return e
+        except ArithmeticError:                                        # a division by zero or a figure out of range that no function foresaw
+            raise Unsupported("arithmetic") from None
 
     def _ev(self, n, x):
+        v = self._value(n, x)
+        if isinstance(v, _Rng) and len(v) != 1 and not self.wide and not self._array(x) and n[0] != "r" and (n[0] != "f" or n[1] not in ("INDEX", "CHOOSE")):
+            raise Unsupported("array")                                 # SUM(A1:A3*B1:B3) in a plain cell: each program does its own thing with it
+        return v
+
+    def _array(self, x) -> bool:
+        return x.f is not None and x.key in self.b.arrays
+
+    def _value(self, n, x):
         t = n[0]
         if t in "nsb":
             return n[1]
@@ -130,7 +144,7 @@ class Machine:
             if type(a) is float and type(c) is float and op in _FAST:
                 return _FAST[op](a, c)
             if op == "&":
-                return _txt(self._one(a)) + _txt(self._one(c))
+                return _each(lambda p, q: _joined(p) + _joined(q), a, c)
             if not isinstance(a, _Rng) and not isinstance(c, _Rng):
                 return _arith(op, a, c) if op in "+-*/^" else _cmp(op, a, c)
             if op in _FAST:
@@ -157,7 +171,7 @@ class Machine:
     def _call(self, f: str, a: list, x):
         if f == "IF":
             c = self._one(self._ev(a[0], x))
-            c = c if isinstance(c, bool) else bool(_num(c))
+            c = _yes(c)
             k = 1 if c else 2
             if k >= len(a):
                 return False
@@ -175,16 +189,27 @@ class Machine:
                 v = self._ev(a[0], x)
             except XlError as e:
                 return f == "ISERROR" or (e.code == "#N/A") == (f == "ISNA")
-            return _each(lambda p: isinstance(p, XlError), v) if isinstance(v, _Rng) and len(v) != 1 else False
+            return _each(lambda p: isinstance(p, XlError) and (f == "ISERROR" or (p.code == "#N/A") == (f == "ISNA")), v) if isinstance(v, _Rng) and len(v) != 1 else False
         if f in ("ROW", "COLUMN"):
             r, c = (x.r, x.c) if not a else (a[0][2], a[0][3]) if a[0][0] == "r" else (None, None)
             if r is None:
                 raise Unsupported(f)
             return float(r if f == "ROW" else c)
         got = []
-        for n in a:
-            v = self._ev(n, x)
-            got.append(_Rng([v]) if n[0] == "r" and not n[7] and f in _AGG else v)
+        self.wide += f == "SUMPRODUCT"
+        try:
+            for n in a:
+                try:
+                    v = self._ev(n, x)
+                except XlError as e:
+                    if f not in _TAKES_ERRORS:
+                        raise
+                    v = e
+                if f in _SKIPS and isinstance(v, str) and n[0] not in "rs":
+                    raise Unsupported("a text handed on by a function")
+                got.append(_Rng([v]) if n[0] == "r" and not n[7] and f in _AGG else v)
+        finally:
+            self.wide -= f == "SUMPRODUCT"
         return self.fn._func(f, got)
 
     # ---- the whole model
@@ -288,7 +313,7 @@ class Machine:
             self.v.update(keep)
 
 
-_FAST = {"+": operator.add, "-": operator.sub, "*": operator.mul}
+_FAST = {"+": _plus, "-": lambda p, q: _plus(p, -q), "*": operator.mul}
 
 
 def _vector(fn, a, c):
@@ -297,6 +322,8 @@ def _vector(fn, a, c):
     if not (all(type(p) is float for p in u) and all(type(p) is float for p in w)):
         return None
     if len(u) == len(w):
+        if len(u) > 1 and a.dims() != c.dims() or getattr(a, "open", False) or getattr(c, "open", False):
+            return None
         out = _Rng(map(fn, u, w))
     elif len(w) == 1:
         out = _Rng(fn(p, w[0]) for p in u)
@@ -304,6 +331,10 @@ def _vector(fn, a, c):
         out = _Rng(fn(u[0], q) for q in w)
     else:
         return None
+    big = a if len(u) > 1 else c
+    if getattr(big, "open", False):
+        return None
+    out.shape = big.dims() if isinstance(big, _Rng) else (1, 1)
     return out
 
 

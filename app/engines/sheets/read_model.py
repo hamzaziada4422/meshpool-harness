@@ -815,12 +815,14 @@ def _work_out(model: Model, new: dict) -> dict:
     if m.why:
         raise _Unproved(m.why)
     was = [(x, x.f, x.tree, x.refs) for x, _, _ in new.values()]
+    arrays = b.arrays
     kept = (m.at, m.users, m.direct, m.loops, m._reach, m._needs, m.lost, b.formulas)
     try:
         for x, f, tree in new.values():
             x.f, x.tree = f, tree
             x.refs = tuple(b._clip(n) for n in G.walk(tree) if n[0] == "r")
         b.formulas = [*b.formulas, *(x for x, f, _, _ in was if f is None)]
+        b.arrays = arrays - set(new)
         m._reach, m._needs, m.lost = {}, {}, m.lost - set(new)
         m._order()
         if m.why or len(m.loops) > len(kept[3]):
@@ -843,6 +845,7 @@ def _work_out(model: Model, new: dict) -> dict:
         raise _Unproved("working it out takes too long") from None
     finally:
         m.why = ""
+        b.arrays = arrays
         (m.at, m.users, m.direct, m.loops, m._reach, m._needs, m.lost, b.formulas) = kept
         for x, f, tree, refs in was:
             x.f, x.tree, x.refs = f, tree, refs

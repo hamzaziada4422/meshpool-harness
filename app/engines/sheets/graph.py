@@ -237,6 +237,7 @@ class Book:
         self.wb, self.names = wb_f, _names(wb_f)
         self.cells: dict = {}
         self.by_sheet: dict = {}
+        self.arrays: set = set()           # cells whose formula was entered for a range ({=SUM(A1:A3*B1:B3)})
         self.unread = 0                    # formulas the parser does not cover
         self.too_big = sum(len(getattr(ws, "_cells", ())) for ws in wb_f.worksheets) > MAX_CELLS
         self.sheets = [ws.title for ws in wb_f.worksheets if hasattr(ws, "_cells")]
@@ -257,6 +258,8 @@ class Book:
                     continue
                 f = isinstance(raw, str) and raw.startswith("=")
                 v = raw if not f else (vals[r, c].value if (r, c) in vals else None)
+                if raw is not x.value:
+                    self.arrays.add((ws.title, r, c))
                 rows[r][c] = self.cells[ws.title, r, c] = Cell(ws.title, r, c, raw, v, x.number_format)
             for m in ws.merged_cells.ranges:                   # a heading over several columns names each of them
                 top = rows.get(m.min_row, {}).get(m.min_col)
