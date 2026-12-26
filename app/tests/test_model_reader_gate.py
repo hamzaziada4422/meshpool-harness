@@ -243,3 +243,48 @@ def test_a_typed_input_put_right_as_asked_is_not_put_back(gate, right):
     _lbo(gate.path, wrong[1])                                                  # 900, as the good model has it
     g.step()
     assert load_workbook(gate.path)["Hypotheses"][f"B{row}"].value == 900 and "ten times" not in g.note
+
+
+def _model(p: Path, name: str, *cells):
+    spec = importlib.util.spec_from_file_location("finance_models", Path(__file__).resolve().parents[2] / "testkit" / "finance_models.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    wb = mod.MODELS[name]()
+    for sheet, ref, value in cells:
+        wb[sheet][ref] = value
+    wb.save(str(p))
+
+
+SHORT = [("Months", "B9", "=SUM(B3:B7)")]
+SAID = {"cell": "Months!B9", "formula": "=SUM(B3:B7)", "wrong": "The total leaves out the last month.", "right": "=SUM(B3:B8)"}
+
+
+def test_what_the_checks_and_the_reader_both_find_is_told_once(gate):
+    _model(gate.path, "budget_rows", *SHORT)
+    gate.problems = [SAID]
+    g = gate.new()
+    g.checked = False
+    first = g.step()
+    assert "Months!B9" in first and gate.calls == []                         # the checks, before the reader
+    assert g.step() == "" and len(gate.calls) == 1                           # still wrong: the reader finds it too, and nobody is asked again
+    assert "leaves out the last month" not in g.note and g.note.count("B9") <= 1 and gate.qa()["model_reader"]["twice"] == 1
+    assert {x["rule"].partition(":")[0] for x in gate.qa()["files"][0]["fails"] if "B9" in x["message"]} == {"logic"}
+
+
+def test_another_point_of_the_reader_is_still_asked_beside_what_the_checks_found(gate):
+    _model(gate.path, "budget_rows", *SHORT, ("Months", "F9", "=SUM(F3:F8)*1.1"))
+    gate.problems = [SAID, {"cell": "Months!F9", "formula": "=SUM(F3:F8)*1.1", "wrong": "A tenth is put on top.", "right": "=SUM(F3:F8)"}]
+    g = gate.new()
+    g.checked = False
+    g.step()
+    msg = g.step()
+    assert "A tenth is put on top" in msg and "leaves out the last month" not in msg
+
+
+@pytest.mark.parametrize("name", ["cash13", "group", "loan_ar", "budget_fr"])
+def test_a_good_model_is_silent_through_the_checks_and_the_reader(gate, name):
+    _model(gate.path, name)
+    gate.problems = []
+    g = gate.new()
+    g.checked = False
+    assert g.step() == "" and g.done and g.rounds == 0 and g.note == "" and len(gate.calls) == 1

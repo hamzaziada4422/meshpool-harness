@@ -235,12 +235,13 @@ def _logic(p: Path, out: dict) -> None:
         rows.setdefault((f["rule"], sheet, re.sub(r"\D", "", at) if at.isalnum() else at, f["said"], f["why"]), []).append(f)
     for (rule, *_), fs in rows.items():
         also = ", ".join(x["where"].rpartition("!")[2] for x in fs[1:9]) + (" and more" if len(fs) > 9 else "")
-        kinds.setdefault(rule, []).append({**fs[0], "message": f"{fs[0]['message']} The same in {also}."} if also else fs[0])
+        kinds.setdefault(rule, []).append({**fs[0], "cells": [x["where"] for x in fs], **({"message": f"{fs[0]['message']} The same in {also}."} if also else {})})
     new = []
     for rule, fs in kinds.items():
         for k, f in enumerate(fs[:3]):
             more = f" The same in {len(fs) - 3} more: {', '.join(x['where'] for x in fs[3:8])}." if k == 2 and len(fs) > 3 else ""
             new.append({**_fail(f"logic:{rule}", f["message"], n=len(fs) - 2 if more else 1), **{q: f[q] for q in ("where", "said", "should", "why")},
+                        "cells": f["cells"] + [c for x in fs[3:] for c in x["cells"] if more],
                         "message": " ".join((f["message"] + more).split())[:600]})
     # the pattern check of the workbook rules (X8) names a whole row; the finding above says which cell and what is wrong with it
     rows = {(f["where"].rpartition("!")[0], re.sub(r"\D", "", f["where"].rpartition("!")[2])) for f in found if f["rule"] in ("odd_one", "typed")}
@@ -669,9 +670,10 @@ class Gate:
                 return ""
             found, name, why = RM.look(models, self.writer, self.words or self.request, _asked_for(self._sheet()),
                                        seen["asked"], self.stop, JOB_READ_WAIT_S, self.service, (self.scope, Path(self.session_dir or "").name))
-            self.asked = {f: x for f, x in found.items() if x}
+            mine = {f: [x for x in v if not self._found_already(f, x["where"])] for f, v in found.items()}
+            self.asked = {f: x for f, x in mine.items() if x}
             self.model_reader = {"read": bool(found), "model": name, "files": [Path(f).name for f in found], "said": sum(models[f].said for f in found), "found": sum(map(len, found.values())),
-                                 "unproved": sum(not x["proved"] for v in found.values() for x in v),
+                                 "twice": sum(map(len, found.values())) - sum(map(len, mine.values())), "unproved": sum(not x["proved"] for v in found.values() for x in v),
                                  "dropped": [f"{p.get('cell')}: {no}" for f in found for p, no in models[f].dropped][:24],
                                  **({"why": why, "unread": [f for f in models if f not in found]} if why else {})}
             seen["versions"] += [models[f].version for f in found]
@@ -690,6 +692,15 @@ class Gate:
             swallowed(e, "office_finish.read_formulas")
             return ""
 
+    def _found_already(self, file: str, where: str) -> bool:
+        """Do the checks name one of these cells, in the file as it stands? Then the point is told once, in their words."""
+        from openpyxl.utils import range_boundaries
+        sheet, _, area = where.rpartition("!")
+        boxes = [range_boundaries(a) for a in area.split(",")]
+        cells = [c.rpartition("!") for f in self.report["files"] if f["file"] == file for x in f["fails"] for c in x.get("cells") or ()]
+        at = [range_boundaries(c)[:2] for s, _, c in cells if s == sheet and re.fullmatch(r"[A-Z]+\d+", c)]
+        return any(c1 <= c <= c2 and r1 <= r <= r2 for c, r in at for c1, r1, c2, r2 in boxes)
+
     def _formulas_left(self) -> None:
         """After the one round: a question neither corrected nor answered in the workbook is told to the person; a reading that was
         due and did not happen is named in the footer."""
@@ -700,7 +711,7 @@ class Gate:
             if f["file"] not in self.asked:
                 continue
             from engines.sheets import read_model as RM
-            left = RM.still(RM.Model(self.root / f["file"]), self.asked[f["file"]])
+            left = [x for x in RM.still(RM.Model(self.root / f["file"]), self.asked[f["file"]]) if not self._found_already(f["file"], x["where"])]
             self.model_reader["open"] = self.model_reader.get("open", 0) + len(left)
             f["fails"] += [dict(_fail("model:read", x["message"]), issue=x["short"]) for x in left]
 
