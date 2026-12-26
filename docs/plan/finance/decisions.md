@@ -109,4 +109,15 @@
 - A table that reads from the right is turned in a copy for LibreOffice only; the person's file isn't touched.
 - `finance/w-join` holds what may go on: the lighter way of making files, scrolling, and the logic checks of finance models, which are plain code. The branches that add readers and proofs (A1, A2, A5, B1, C1, E1, F1, S1, D6) stay saved and are not joined, because the owner wants no more reviewers.
 - A question to the person still waits 5 minutes and then the step is skipped, as in the released app. Waiting for ever once cost a long run hours.
-- A model that writes through the shell can put back text the person had changed by hand; the guard covers only the file tools. Left as it is, because closing it needs one more hidden rule, and Undo brings the text back. It is the case that keeps gate 3 one short.
+- A model that writes through the shell can put back text the person had changed by hand; the guard covers only the file tools. Left as it is, because closing it needs one more hidden rule, and Undo brings the text back. It kept gate 3 one short until two other cases were mended.
+- Thinking: 64,000 tokens of room, the maker's own default effort unless the person picks one, and all thinking is passed back between steps. The menu's Low, Medium and High are sent as low, high and max. Side checks stay on low.
+- A document goes back to the model only for a real fault in it, never for how one house writes. A deck goes back for words over words, cut off or off the slide, whatever the message was called; not for a fault that the person's own file has too.
+- A slide with such a fault may go back twice, everything else once. What is left then is said in the reply.
+- A repair is measured by the fault it was asked for. Before, the app put back broken pages that the model had mended.
+- A chat with a file keeps its tools: the list may grow, not shrink. The Word tool is there for every file job.
+- A short question in a chat with files gets the full time. The 30-second limit is for questions without files.
+- A bridge chart may start its axis above zero, and says so.
+- In a workbook any clear blue marks an input, and one line on top may name the source of a tab. Fonts without a name get the workbook's own.
+- How long a job of many small steps may go on follows the numbers in the request.
+- Undo doesn't keep files in folders that Git ignores, such as "build". Left as it is.
+- Codex, Pi and Hermes make a new deck the way meshpool's own agent does.

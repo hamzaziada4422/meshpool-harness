@@ -19,7 +19,7 @@ Each fault of `docs/plan/swarm/ux/` UXFILES, UXFAIL, UXSIDEBAR, UXCOMPOSER, UXCO
 | 7 | "No slide file was made" after a delete | changed: quiet after a delete; after Stop not checked | old_faults_undo | `preview.js` `pvExpectNote` |
 | 8 | "meshpool kept a copy" without a way to it | fixed: "Show the copies" opens the folder | test_undo_copies | `Session._revert`, `case "status"` |
 | 9 | The chat's cost falls after Undo | gone: $0.0021 before and after | seen once in the app | `agent_api.revert` |
-| 10 | Icon row above the file card | there | `reply_order.png` | `preview.js` `pvTurnCards` |
+| 10 | Icon row above the file card | fixed: the files stand first | test_ui_reply_and_menus_0053 | `preview.js` `pvTurnCards` |
 | 11 | Session and Progress show the same in Chat | fixed: Chat has Progress, Artifacts and Browser; what runs in the background, with Stop, stands in Progress | test_ui_persona019, test_ui_signin_panel | `PANELS`, `progressBg` |
 
 ## UXFAIL
@@ -62,7 +62,7 @@ Each fault of `docs/plan/swarm/ux/` UXFILES, UXFAIL, UXSIDEBAR, UXCOMPOSER, UXCO
 | 2 | "Use $word-document" chips in Chat | not checked from Artifacts; none on a typed request in Chat | seen in the app | `composer.js` |
 | 3 | Chips of the old chat stay after New | gone in Chat; Code not checked | seen in the app | `composer.js` |
 | 4 | Code commands and "$anthropic-docx" in Chat | fixed: typed in full they still work | test_ui_brand, seen in the app | `CODE_CMDS`, `skillsShown` |
-| 5 | The button names a model, the menu ticks Automatic; "General work." three times | there | `model_menu.png` | `renderBar`, `modelMenu` |
+| 5 | The button names a model, the menu ticks Automatic; "General work." three times | fixed | test_ui_reply_and_menus_0053 | `renderBar`, `modelMenu` |
 | 6 | Low window: no room for the chat | fixed | old_faults_small, `low_window_after.png` | `shell.css`, last block |
 | 7 | Cost shown up to three times | fixed: in Chat under the reply and in Usage only | test_cxo_settings022 | `renderBar` |
 | 8 | Two lines under the box | fixed in Chat: the second line is empty unless a goal is set or a task runs | seen in the app | `renderBar` |
@@ -89,7 +89,7 @@ Each fault of `docs/plan/swarm/ux/` UXFILES, UXFAIL, UXSIDEBAR, UXCOMPOSER, UXCO
 | 2 | Folder in use missing from the list | gone: right when the page is opened again | seen in the app | `renderSection` |
 | 3 | Three descriptions of when it asks | changed: one list in both places | seen in the app | `settings.js` |
 | 4 | Two sets of names, and two levels that never ask | changed: one set of names; "Skip permissions" and "Bypass permissions" are both still there | seen in the app | `settings.js` |
-| 5 | Saved permissions hidden under "Advanced rules" | there | seen in the app | `renderSection` |
+| 5 | Saved permissions hidden under "Advanced rules" | fixed: they stand in plain words | test_ui_reply_and_menus_0053 | `renderSection` |
 | 6 | Refresh empties the list of models | fixed. It did so even when it worked: the new list was drawn into the page about to go. Any Settings page that redraws itself could do the same | old_faults_small | `shell.js` `refreshModels`, `company.js` `newPage` |
 | 7 | No email, no Sign out | there | `account.png` | `renderSection("general")` |
 | 8 | Setup step 2: "Ask for anything below" | changed: it says "You are signed in."; the spending line not checked | code | `showOnboarding` |
