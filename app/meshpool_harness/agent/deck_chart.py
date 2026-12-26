@@ -14,6 +14,7 @@ from pptx.chart.xmlwriter import SeriesXmlRewriterFactory
 from pptx.oxml.ns import qn
 
 from meshpool_harness import xl_refs as R
+from meshpool_harness.core.swallowed import swallowed
 
 
 def _ref(el, kind: str):
@@ -176,13 +177,19 @@ def put(chart, cats: list, series: dict, fmt: str) -> str:
     cs, linked = chart._chartSpace, _linked(chart)
     part = None if linked else chart.part.chart_workbook.xlsx_part
     note = f"; it is linked to {linked}, which still has its own figures" if linked else ""
+    book, had = None, part is not None
+    if had:
+        try:                                                   # before anything changes: an .xlsb or a broken one cannot be read
+            book = openpyxl.load_workbook(io.BytesIO(part.blob), rich_text=True)
+        except Exception as e:  # noqa: BLE001
+            swallowed(e, "deck_chart.put")
+            note = "; its own workbook could not be read and still has the old figures"
     try:
         cells = _table(cs, cats, series)
     except ValueError:                                         # a named range, or no area this can read
         cells = None
     if cells is not None:
-        if part is not None and cells:
-            book = openpyxl.load_workbook(io.BytesIO(part.blob), rich_text=True)
+        if book is not None and cells:
             if all(s in book.sheetnames for s, *_ in cells):
                 part._blob = _write(part.blob, book, cells)
         return note
@@ -190,13 +197,12 @@ def put(chart, cats: list, series: dict, fmt: str) -> str:
     data.categories = cats
     for name, values in series.items():
         data.add_series(name, values)
-    if part is None and not linked:
+    if not had and not linked:
         chart.replace_data(data)
         return note
-    book = openpyxl.load_workbook(io.BytesIO(part.blob), rich_text=True) if part is not None else None
     if book is not None:
         sheet, top, col, gone = _place(cs, book, len(cats), len(series))
-    else:                                                      # linked: the areas grow in the workbook on disk
+    else:                                                      # linked or unread: the areas grow in a workbook that stays
         try:
             old = _corner(cs, None)
         except ValueError:

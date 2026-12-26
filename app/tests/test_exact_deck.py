@@ -190,6 +190,18 @@ def test_a_chart_linked_to_a_workbook_on_disk_says_the_workbook_still_has_its_fi
     assert _area(ch, "val") == [f"Sheet1!$B$2:$B${5 if more else 4}"]
 
 
+def test_a_chart_workbook_that_cannot_be_read_is_left_and_named(deck):
+    p, w = deck
+    d = Presentation(p)
+    book = next(s for s in d.slides[2].shapes if s.has_chart).chart.part.chart_workbook.xlsx_part
+    book._blob = b"PK an .xlsb, say"
+    d.save(p)
+    msg = _edit(p, {"op": "set_chart_data", "slide": 3, "categories": w["years"], "series": {w["ser"]: [10.0, 11.0, 12.6]}})
+    ch = next(s for s in Presentation(p).slides[2].shapes if s.has_chart).chart
+    assert list(ch.plots[0].series[0].values) == [10.0, 11.0, 12.6] and "could not be read and still has the old figures" in msg
+    assert ch.part.chart_workbook.xlsx_part.blob == b"PK an .xlsb, say"
+
+
 def test_a_text_box_line_by_line(deck):
     p, w = deck
     d = Presentation(p)
