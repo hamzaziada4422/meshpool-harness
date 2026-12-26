@@ -1,0 +1,427 @@
+"""testkit/user_session.py and testkit/by_hand.py: one agent is the person at the computer. Most of it is tried on a small
+stand-in for the app whose window misbehaves on purpose (a line moves by itself, nothing moves for a while); the last test
+runs the real app with the scripted model. Skipped where no Chromium starts."""
+import importlib.util
+import json
+import os
+import re
+import shutil
+import signal
+import socket
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[2]
+KIT = ROOT / "testkit"
+sys.path.insert(0, str(KIT))
+try:
+    import by_hand as BH
+    import user_session as US
+finally:
+    sys.path.remove(str(KIT))
+
+needs_window = pytest.mark.skipif(not US.chromium() or not importlib.util.find_spec("playwright") or not Path("/proc").exists(), reason="no Chromium here")
+needs_office = pytest.mark.skipif(not shutil.which("soffice") or not shutil.which("pdftoppm"), reason="no LibreOffice here")
+
+STAND_IN = r'''
+import json, os, subprocess, sys, threading, time, webbrowser
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+S = {"state": "idle", "events": []}
+OUT = os.environ["MESHPOOL_HOME"]
+PAGE = """<!doctype html><title>meshpool</title><script>window.MP = {token: "abc"};</script><style>body{margin:0;font:16px Arial}#c{position:absolute;left:300px;top:0;width:900px;height:700px;overflow-y:auto;overflow-anchor:none}
+p{margin:0;height:40px} button{position:absolute;left:20px;width:200px;height:30px}#in{position:absolute;left:300px;top:760px;width:700px;height:60px}</style>
+<div id=c></div><textarea id=in aria-label="Message"></textarea><input type=file id=f multiple hidden><div role=status id=st style="position:absolute;top:850px;left:300px"></div>
+<script>const c = document.getElementById('c'), st = document.getElementById('st'); let n = 0;
+const row = t => { const p = document.createElement('p'); p.textContent = t; return p; };
+for (let i = 1; i <= 120; i++) c.append(row('Line number ' + i + ' of the long answer that is being read'));
+const b = (y, name, f) => { const e = document.createElement('button'); e.style.top = y + 'px'; e.textContent = name; e.onclick = f; document.body.append(e); };
+const act = (a, x) => fetch('/act/' + a, {method: 'POST', body: x || ''});
+b(20, 'Push down later', () => setTimeout(() => c.prepend(row('A step opened above')), 1500));
+b(60, 'Work in silence', () => act('work'));
+b(100, 'Work with a sign', () => { act('work'); setInterval(() => { st.textContent = 'Working ' + (++n); }, 1000); });
+b(140, 'Save', () => { const a = document.createElement('a'); a.href = '/note.txt'; a.download = 'note.txt'; a.click(); });
+b(180, 'Files', () => document.getElementById('f').click());
+b(220, 'Folder', () => act('folder').then(r => r.text()).then(t => st.textContent = 'folder ' + t));
+b(260, 'Open in Word', () => act('word'));
+b(300, 'Sign in', () => act('page'));
+b(340, 'Follow the end', () => { c.scrollTop = c.scrollHeight; let k = 0; const t = setInterval(() => { c.append(row('Newest line ' + ++k)); c.scrollTop = c.scrollHeight; if (k > 6) clearInterval(t); }, 400); });
+b(380, 'Fight the wheel', () => c.addEventListener('scroll', () => setTimeout(() => { c.scrollTop = 0; }, 400), {once: true}));
+b(420, 'Copy', () => navigator.clipboard.writeText('Total 41,250'));
+document.getElementById('f').onchange = e => st.textContent = 'got ' + [...e.target.files].map(f => f.name).join(', ');
+document.addEventListener('dragover', e => e.preventDefault());
+document.addEventListener('drop', e => { e.preventDefault(); st.textContent = 'dropped ' + [...e.dataTransfer.files].map(f => f.name).join(', '); });
+document.getElementById('in').onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); act('say', e.target.value); e.target.value = ''; } };
+</script>"""
+class H(BaseHTTPRequestHandler):
+    def log_message(self, *a): pass
+    def out(self, b, kind="text/html; charset=utf-8", code=200):
+        b = b.encode() if isinstance(b, str) else json.dumps(b).encode()
+        self.send_response(code); self.send_header("Content-Type", kind); self.send_header("Content-Length", str(len(b))); self.end_headers(); self.wfile.write(b)
+    def do_GET(self):
+        p = self.path.split("?")[0]
+        if p == "/": return self.out(PAGE)
+        if p == "/note.txt": return self.out("hello from the app", "application/octet-stream")
+        if p == "/api/agent": return self.out({"sessions": [{"id": "a1", "state": S["state"], "updated": len(S["events"]), "workdir": OUT + "/chat"}]}, "application/json")
+        if p.startswith("/api/agent/"):
+            k = int(self.path.split("since=")[1]); return self.out({"events": S["events"][k:], "total": len(S["events"]), "state": S["state"]}, "application/json")
+        self.out("", code=404)
+    def do_POST(self):
+        a, x = self.path.split("/")[-1], self.rfile.read(int(self.headers.get("Content-Length") or 0)).decode()
+        got = ""
+        if a == "work": S["state"] = "working"
+        if a == "word": subprocess.Popen(["xdg-open", OUT + "/chat/memo.docx"])
+        if a == "page": webbrowser.open(os.environ["MH_SIGNIN_AUTHORIZE_URL"] + "?x=1")
+        if a == "folder": got = subprocess.run(["zenity", "--file-selection", "--directory"], capture_output=True, text=True).stdout.strip()
+        if a == "say":
+            S["state"] = "working"; S["events"].append({"type": "user", "text": x})
+            os.makedirs(OUT + "/chat", exist_ok=True)
+            def later():
+                time.sleep(2); open(OUT + "/chat/answer %d.csv" % len(S["events"]), "w").write("a,b\n1,%d\n" % len(S["events"])); S["events"].append({"type": "assistant", "text": "Done: " + x}); S["state"] = "idle"
+            threading.Thread(target=later).start()
+        self.out(got, "text/plain")
+port = int(sys.argv[sys.argv.index("--port") + 1])
+json.dump({k: v for k, v in os.environ.items()}, open(OUT + "/env.json", "w"))
+helper = subprocess.Popen(["sleep", "600"], start_new_session=True)
+s = ThreadingHTTPServer(("127.0.0.1", port), H)
+print(f"Address: http://127.0.0.1:{port}/", flush=True)
+s.serve_forever()
+'''
+
+
+def four_ports() -> int:
+    for base in range(31000 + os.getpid() % 900 * 10, 60000, 10):
+        try:
+            for p in range(base, base + 4):
+                with socket.socket() as s:
+                    s.bind(("127.0.0.1", p))
+            return base
+        except OSError:
+            continue
+    raise RuntimeError("no ports")
+
+
+def cli(*a, code=0, timeout=180):
+    r = subprocess.run([sys.executable, str(KIT / "user_session.py"), *map(str, a)], capture_output=True, text=True, timeout=timeout)
+    assert r.returncode == code, r.stdout + r.stderr
+    return r.stdout
+
+
+def rows(out, name):
+    return US.rows(out / "log" / f"{name}.jsonl")
+
+
+@pytest.fixture
+def user(tmp_path):
+    u = tmp_path / "users" / "nour"
+    (u / "files" / "March").mkdir(parents=True)
+    (u / "files" / "ledger.csv").write_text("a,b\n1,2\n")
+    (u / "files" / "March" / "mail.txt").write_text("Dear Nour, the total is 41,250.")
+    return u
+
+
+@pytest.fixture
+def stand_in(tmp_path):
+    app = tmp_path / "other" / "app" / "meshpool_harness"
+    app.mkdir(parents=True)
+    (app / "__init__.py").write_text("")
+    (app / "__main__.py").write_text(STAND_IN)
+    return tmp_path / "other"
+
+
+@pytest.fixture
+def desk(tmp_path, user, stand_in):
+    """A started session on the stand-in. Whatever a test does, nothing of it is left behind."""
+    out, port = tmp_path / "out", four_ports()
+
+    def go(setup=None):
+        (user / "setup.json").write_text(json.dumps(setup or {}))
+        print(cli("start", user, "--port", port, "--out", out, "--app", stand_in, "--model-url", "http://127.0.0.1:9/v1"))
+        return out
+    yield go
+    if out.exists():
+        pids = US.ours(out)
+        subprocess.run([sys.executable, str(KIT / "user_session.py"), "stop", str(out)], capture_output=True, timeout=120)
+        for p in US.ours(out):
+            os.kill(p, signal.SIGKILL)
+        assert pids is not None
+
+
+def pic(said):
+    return Path(re.search(r"Picture: (.+)", said)[1])
+
+
+# -------------------------------------------------------------------------------------------------------- without a window
+def test_a_model_that_is_not_on_this_computer_is_refused(tmp_path, user):
+    said = cli("start", user, "--port", 30100, "--out", tmp_path / "o", "--model-url", "https://llm.example.com/v1", code=2)
+    assert "nothing is paid" in said and not (tmp_path / "o").exists()
+
+
+def test_the_app_gets_no_key_and_no_way_out(tmp_path, monkeypatch):
+    for k in ("MESHPOOL_API_KEY", "ANTHROPIC_API_KEY", "HTTPS_PROXY"):
+        monkeypatch.setenv(k, "http://real.example.com")
+    env = US.app_env(tmp_path, 30100, {})
+    assert "MESHPOOL_API_KEY" not in env and "ANTHROPIC_API_KEY" not in env
+    assert env["HTTPS_PROXY"] == env["http_proxy"] == "http://127.0.0.1:9"
+    assert env["HOME"] == str(tmp_path / "computer")
+
+
+@pytest.mark.parametrize("by", [600, -600, 37, 1, -2500, 5000])
+@pytest.mark.parametrize("kind", ["wheel", "trackpad"])
+def test_the_small_steps_of_a_turn_add_up(by, kind):
+    got = US.steps(by, kind)
+    assert sum(got) == by and all((x > 0) == (by > 0) for x in got)
+    assert max(map(abs, got)) <= (100 if kind == "wheel" else 330)
+    assert kind == "wheel" or abs(by) < 100 or min(map(abs, got)) <= 12          # a trackpad runs out slowly
+
+
+# ------------------------------------------------------------------------------------------------------------ with a window
+@needs_window
+def test_mouse_keys_files_and_the_programs_of_the_computer(desk):
+    out = desk()
+    said = cli("look", out)
+    assert pic(said).read_bytes()[:4] == b"\x89PNG" and "button" not in said and len(said.splitlines()) == 1
+    assert "Documents/March/mail.txt" in cli("files", out)
+    assert "41,250" in cli("open", out, "mail.txt")
+    # files: through the window of the computer, and dropped
+    assert "asks which files" in cli("click", out, 60, 195)
+    cli("attach", out, "ledger.csv", "mail.txt")
+    cli("attach", out, "ledger.csv", "--at", 600, 300)
+    # a folder
+    assert "asks which folder" in cli("click", out, 60, 235)
+    assert "There are: " in cli("choose", out, "Nowhere", code=1)
+    cli("choose", out, "Documents/March")
+    # a page of the web browser, and back
+    assert "web browser" in cli("click", out, 60, 315)
+    assert "2. web browser (in front)" in cli("windows", out)
+    cli("shut", out)
+    # a file that comes down
+    assert "Downloads/note.txt" in cli("click", out, 60, 155)
+    assert "hello from the app" in cli("open", out, "note.txt")
+    assert "41,250" not in cli("mail", out)
+    cli("click", out, 60, 435)
+    cli("mail", out)
+    assert "Total 41,250" in next((out / "log").glob("*-mail.html")).read_text() or "Total 41,250" in sorted((out / "log").glob("*-mail.html"))[-1].read_text()
+    # the person may not go off the screen or use a file that is not there
+    assert "outside" in cli("click", out, 5000, 10, code=1)
+    assert "There is no file" in cli("attach", out, "budget.xlsx", code=1)
+    assert rows(out, "tool") == []
+    env = json.loads((out / "home" / "env.json").read_text())
+    assert env["HTTPS_PROXY"].endswith(":9") and "MESHPOOL_API_KEY" not in env
+
+
+@needs_window
+def test_messages_files_after_each_notes_next_day_and_marks(desk):
+    out = desk()
+    cli("click", out, 500, 780)
+    cli("type", out, "first line\nsecond line")
+    cli("press", out, "Enter")
+    cli("wait", out, "--most", 6)
+    cli("note", out, "I don't know if it is done")
+    cli("click", out, 500, 780)
+    cli("paste", out, "and again")
+    cli("press", out, "Enter")
+    time.sleep(6)
+    msgs = rows(out, "messages")
+    assert [m["text"] for m in msgs if m["who"] == "person"] == ["first line\nsecond line", "and again"]
+    assert (out / "log/files/1/answer 1.csv").exists() and not (out / "log/files/1/answer 3.csv").exists()
+    assert (out / "log/files/2/answer 3.csv").exists()
+    note = rows(out, "notes")[0]
+    assert note["words"] == "I don't know if it is done" and (out / note["picture"]).exists() and note["at"]
+    before = US.ours(out)
+    assert "Day 2" in cli("tomorrow", out)
+    assert "Documents/ledger.csv" in cli("files", out)
+    cli("look", out)
+    cli("end", out, "--finished", "partly", "--send", "changes", "--tomorrow", "no", "--mark", "6.5", "--why", "too slow", "--files", "answer 3.csv")
+    marks = json.loads((out / "log/marks.json").read_text())
+    assert (marks["finished"], marks["mark"], marks["days"]) == ("partly", 6.5, 2)
+    assert len(before) > 4 and US.ours(out) == []
+    assert "over" in cli("look", out, code=3)
+    cli("read", out)
+    assert (out / "read/files/answer 3.csv").exists() and "and again" in (out / "read/asked.md").read_text()
+    assert "I don't know" not in (out / "read/asked.md").read_text()
+
+
+@needs_window
+def test_a_line_that_moves_by_itself_is_on_record_and_one_moved_by_the_person_is_not(desk):
+    out = desk()
+    cli("scroll", out, 800, "--at", 700, 300)
+    cli("scroll", out, -200)
+    cli("wait", out, "--most", 3)
+    assert rows(out, "moved") == []
+    said = cli("click", out, 60, 35)                          # a step opens above the line that is being read, 1.5 seconds later
+    cli("wait", out, "--most", 4)
+    got = rows(out, "moved")
+    assert [(r["cause"], r["moved"]) for r in got] == [("by itself", 40)] and "Line number" in got[0]["line"] and got[0]["reading"]
+    assert (out / "log" / got[0]["before"]).exists() and (out / "log" / got[0]["after"]).exists()
+    assert "moved" not in said and "itself" not in said      # the person is not told
+
+
+@needs_window
+def test_a_page_that_fights_the_wheel_is_on_record(desk):
+    out = desk({"wheel": "wheel"})
+    cli("scroll", out, 1000, "--at", 700, 300)
+    assert rows(out, "moved") == []
+    cli("click", out, 60, 395)
+    cli("scroll", out, 300, "--at", 700, 300)
+    assert any(abs(r.get("off_by") or r["moved"]) > 100 for r in rows(out, "moved"))
+
+
+@needs_window
+def test_the_newest_line_may_push_the_others_up_at_the_end_of_a_chat(desk):
+    out = desk()
+    cli("click", out, 60, 355)
+    cli("wait", out, "--most", 6, "--settled")
+    assert [r for r in rows(out, "moved") if r["cause"] == "by itself"] == []
+
+
+@needs_window
+def test_a_wait_with_nothing_moving_is_on_record_and_one_with_a_sign_is_not(desk):
+    out = desk()
+    cli("click", out, 60, 115)
+    said = cli("wait", out, "--most", 14)
+    assert "Nothing moved at all" not in said
+    assert rows(out, "waits") == []
+    cli("stop", out)
+    assert rows(out, "waits") == []
+
+
+@needs_window
+def test_silence_at_work_is_on_record(desk):
+    out = desk()
+    cli("click", out, 60, 75)
+    said = cli("wait", out, "--most", 14)
+    assert "Nothing moved at all" in said and re.search(r"For 1\d of them", said)
+    cli("stop", out)
+    got = rows(out, "waits")
+    assert len(got) == 1 and got[0]["seconds"] > 11 and (out / "log" / got[0]["picture"]).exists()
+
+
+@needs_window
+def test_keyboard_only_and_a_person_who_does_not_see_the_screen(desk):
+    out = desk({"hands": "reader"})
+    assert "does not use a mouse" in cli("click", out, 60, 35, code=1)
+    said = cli("press", out, "Tab")                           # the chat itself: it scrolls, so it takes the focus
+    assert "You are on: Line number 1 " in said and len(said) < 300 and "Picture" not in said
+    assert "You are on: Message textbox" in cli("press", out, "Tab")
+    heard = cli("hear", out, "--all", "--from", "100")
+    n = re.search(r"^(\d+)\. Work with a sign button", heard, re.M)[1]
+    cli("go", out, n)
+    cli("wait", out, "--most", 3)
+    assert "Announced: Working" in cli("hear", out)
+
+
+@needs_window
+def test_killed_hard_the_app_does_not_live_on(desk):
+    out = desk()
+    os.kill(json.loads((out / "session.json").read_text())["pid"], signal.SIGKILL)
+    kept = US.ours(out)
+    end = time.time() + 15
+    while time.time() < end and any("meshpool_harness" in Path(f"/proc/{p}/cmdline").read_text() for p in US.ours(out) if Path(f"/proc/{p}").exists()):
+        time.sleep(0.3)
+    assert not [p for p in US.ours(out) if b"meshpool_harness" in Path(f"/proc/{p}/cmdline").read_bytes()]
+    assert "Processes left: 0" in cli("stop", out) and kept and US.ours(out) == []
+
+
+# -------------------------------------------------------------------------------------------------- files changed by hand
+def book(p):
+    from openpyxl import Workbook
+    from openpyxl.chart import BarChart, Reference
+    from openpyxl.styles import Font
+    wb = Workbook()
+    a, b = wb.active, wb.create_sheet("Out put")
+    a.title = "Inputs"
+    a["A1"], a["B1"], a["A2"], a["B2"], a["B3"] = "Rate", 0.09, "Loan", 1000, "=B1*B2"
+    a["B1"].number_format, a["B1"].font = "0.0%", Font(color="0000FF")
+    b["A1"], b["B1"] = "=IF(Inputs!B3>95,\"over\",\"fine\")", "=Inputs!B3*2"
+    a.print_area = "A1:A1"
+    c = BarChart()
+    c.add_data(Reference(b, min_col=2, min_row=1))
+    b.add_chart(c, "D4")
+    wb.create_sheet("Hidden").sheet_state = "hidden"
+    wb.save(p)
+
+
+@needs_office
+def test_a_cell_typed_over_works_the_book_out_again_and_keeps_the_rest(tmp_path):
+    from openpyxl import load_workbook
+    p = tmp_path / "m.xlsx"
+    book(p)
+    assert BH.set_cell(p, "Inputs!B1", "10%") == "0.09"
+    v, f = load_workbook(p, data_only=True), load_workbook(p)
+    assert (v["Inputs"]["B1"].value, v["Inputs"]["B3"].value, v["Out put"]["A1"].value, v["Out put"]["B1"].value) == (0.1, 100, "over", 200)
+    assert f["Out put"]["B1"].value == "=Inputs!B3*2" and f["Inputs"]["B1"].number_format == "0.0%" and f["Inputs"]["B1"].font.color.rgb == "000000FF"
+    assert len(f["Out put"]._charts) == 1 and f["Hidden"].sheet_state == "hidden"
+    BH.set_cell(p, "'Out put'!A9", "checked by me")
+    assert load_workbook(p, data_only=True)["Out put"]["A9"].value == "checked by me"
+    with pytest.raises(ValueError, match="There is no sheet"):
+        BH.set_cell(p, "Nope!A1", "1")
+
+
+@needs_office
+def test_a_book_is_drawn_as_screens_of_its_sheets(tmp_path):
+    p = tmp_path / "m.xlsx"
+    book(p)
+    got = BH.draw(p, tmp_path / "o")
+    assert got["sheets"] == ["Inputs", "Out put"] and [g["on"] for g in got["pages"]] == ["Inputs", "Out put"]      # its print area does not count
+    (tmp_path / "bad.xlsx").write_bytes(b"not a workbook")
+    with pytest.raises(ValueError):
+        BH.draw(tmp_path / "bad.xlsx", tmp_path / "b")
+
+
+def test_words_in_a_memo_and_on_a_slide(tmp_path):
+    from docx import Document
+    from pptx import Presentation
+    d = Document()
+    p = d.add_paragraph("We advise to ")
+    p.add_run("lend 40").bold = True
+    p.add_run(" million.")
+    d.add_table(1, 1).cell(0, 0).text = "In a table"
+    d.save(tmp_path / "m.docx")
+    BH.set_words(tmp_path / "m.docx", "to lend 40 million", "to lend 35 million")
+    BH.set_words(tmp_path / "m.docx", "In a table", "Changed")
+    BH.add_after(tmp_path / "m.docx", "35 million", "Only if the bank agrees.")
+    d = Document(tmp_path / "m.docx")
+    assert [p.text for p in d.paragraphs][:2] == ["We advise to lend 35 million.", "Only if the bank agrees."] and d.tables[0].cell(0, 0).text == "Changed"
+    BH.cut(tmp_path / "m.docx", "Only if")
+    assert len([p for p in Document(tmp_path / "m.docx").paragraphs if p.text]) == 1
+    s = Presentation()
+    s.slides.add_slide(s.slide_layouts[5]).shapes.title.text = "Lend 40 million"
+    s.save(tmp_path / "s.pptx")
+    BH.set_words(tmp_path / "s.pptx", "40 million", "35 million")
+    assert Presentation(tmp_path / "s.pptx").slides[0].shapes.title.text == "Lend 35 million"
+    with pytest.raises(ValueError, match="No place"):
+        BH.set_words(tmp_path / "s.pptx", "50 million", "1")
+
+
+# ---------------------------------------------------------------------------------------------------------- the real app
+@needs_window
+def test_the_real_app_from_the_first_screen_to_an_answer(tmp_path, user):
+    out, port = tmp_path / "out", four_ports()
+    mock = subprocess.Popen([sys.executable, str(KIT / "mock_llm.py"), str(port + 9), str(tmp_path / "mock.jsonl")], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    try:
+        cli("start", user, "--port", port, "--out", out, "--model-url", f"http://127.0.0.1:{port + 9}/v1", timeout=300)
+        assert "web browser" in cli("press", out, "Enter")    # "Sign in with meshpool" has the focus
+        cli("press", out, "Tab", "Enter")                     # "Sign in" on the stand-in page
+        cli("windows", out, 1)
+        cli("wait", out, "--most", 20)
+        cfg = (out / "home/meshpool.config").read_text()
+        assert "MESHPOOL_API_KEY=" in cfg and "127.0.0.1" in cfg
+        cli("click", out, 596, 810)                           # start using meshpool
+        cli("wait", out, "--most", 5, "--settled")
+        cli("click", out, 800, 316)
+        cli("type", out, "hello there")
+        cli("press", out, "Enter")
+        end = time.time() + 90
+        while time.time() < end and not any(m["who"] == "meshpool" for m in rows(out, "messages")):
+            cli("wait", out, "--most", 5)
+        assert [m["who"] for m in rows(out, "messages")][:2] == ["person", "meshpool"]
+        assert not rows(out, "tool")
+    finally:
+        subprocess.run([sys.executable, str(KIT / "user_session.py"), "stop", str(out)], capture_output=True, timeout=120)
+        mock.kill()
+        mock.wait()
+    assert US.ours(out) == []

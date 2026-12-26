@@ -511,7 +511,7 @@ class Session:
                     pg = self.ctx.new_page()                 # new_page() puts it in front
                     try:
                         pg.goto(x, timeout=20000)
-                    except Exception:  # noqa: BLE001 - this computer has no internet: the page says so
+                    except Exception:  # noqa: S110 - this computer has no internet: the page says so
                         pass
                 else:
                     p = Path(urllib.parse.unquote(x.removeprefix("file://")))
@@ -898,7 +898,9 @@ class Session:
     def draw(self, p: Path) -> dict:
         key = sha(p)
         if key not in self.drawn:
-            got = by_hand("draw", p, self.user / f"file-{key[:8]}", meanwhile=self.go_on)
+            from by_hand import PICTURES, PLAIN, draw
+            box = self.user / f"file-{key[:8]}"              # words and pictures need no program and no waiting
+            got = draw(p, box) if p.suffix.lower() in (*PLAIN, *PICTURES) else by_hand("draw", p, box, meanwhile=self.go_on)
             self.drawn[key] = got
         return self.drawn[key]
 
@@ -963,7 +965,7 @@ class Session:
         for w in list(self.win):
             try:
                 w["page"].close()
-            except Exception:  # noqa: BLE001
+            except Exception:  # noqa: S110 - it was closed already
                 pass
         self.win, self.cdp = [], {}
         self.stop_app()
@@ -1047,8 +1049,9 @@ class Session:
 
         def walk(n, under=""):
             role, name = (n.get("role") or {}).get("value") or "", ((n.get("name") or {}).get("value") or "").strip()
-            if not n.get("ignored") and role not in quiet and not (role == "StaticText" and (not name or name in under)):
-                props = {p["name"]: (p.get("value") or {}).get("value") for p in n.get("properties") or []}
+            props = {p["name"]: (p.get("value") or {}).get("value") for p in n.get("properties") or []}
+            here = props.get("focused") and role != "RootWebArea"           # the focus on something without a name is worth hearing
+            if not n.get("ignored") and (role not in quiet or here) and not (role == "StaticText" and (not name or name in under)):
                 state = [w for k, w in (("disabled", "unavailable"), ("focused", "focused")) if props.get(k)]
                 state += ["expanded" if props["expanded"] else "collapsed"] if "expanded" in props else []
                 state += [{"true": "checked", "mixed": "partly checked"}.get(str(props["checked"]), "not checked")] if "checked" in props else []
@@ -1066,7 +1069,7 @@ class Session:
     def speak(self) -> list[str]:
         said = [x for got in self.in_page(f"() => {W}.said.splice(0)") for x in got or []]
         at = [x["words"] for x in self.tree() if x["focused"]]
-        return [*(f"Announced: {x[:300]}" for x in said[-6:]), "You are on: " + (at[-1] if at else "nothing")]
+        return [*(f"Announced: {x[:300]}" for x in said[-6:]), "You are on: " + (at[-1] if at and len(at[-1]) <= 240 else at[-1][:240] + " ..." if at else "nothing")]
 
     def do_hear(self, d):
         if self.hands != "reader":
@@ -1092,7 +1095,7 @@ class Session:
         self.settle(4)
         serve = ThreadingHTTPServer(("127.0.0.1", self.port + 3), type("H", (Control,), {"session": self}))
         threading.Thread(target=serve.serve_forever, daemon=True).start()
-        save_state(self.out, state="ready", port=self.port, pid=os.getpid(), app=str(self.app_dir), user=self.user_dir.name, model=self.model_url or "agent", size=self.size)
+        save_state(self.out, state="ready", port=self.port, pid=os.getpid(), app=str(self.app_dir), user=self.user_dir.name, user_dir=str(self.user_dir), model=self.model_url or "agent", size=self.size)
         try:
             while not self.closing:
                 try:
@@ -1227,6 +1230,22 @@ def start(a) -> int:
     return 0
 
 
+def stop(out: Path) -> int:
+    """Ends a session in any state, also one whose own process was killed, and says what is left of it."""
+    st = json.loads((out / "session.json").read_text()) if (out / "session.json").exists() else {}
+    if not st:
+        print(f"There is no session in {out}")
+        return 3
+    if st.get("state") == "ready":
+        ask(out, {"do": "stop"})
+    n = sweep(out, {os.getpid()})
+    if json.loads((out / "session.json").read_text()).get("state") != "closed":
+        save_state(out, state="closed", ended_by_the_sweep=n)
+        print("The session is over.")
+    print(f"Processes left: {len(ours(out))}")
+    return 0 if not ours(out) else 1
+
+
 def ask(out: Path, d: dict) -> int:
     st = json.loads((out / "session.json").read_text()) if (out / "session.json").exists() else {}
     if st.get("state") != "ready":
@@ -1245,7 +1264,7 @@ def ask(out: Path, d: dict) -> int:
         print(f"Picture: {got['picture']}")
     if d["do"] in ("end", "stop"):
         end = time.time() + 90
-        while time.time() < end and json.loads((out / "session.json").read_text()).get("state") != "closed":
+        while time.time() < end and ours(out):               # its own process goes last
             time.sleep(0.2)
     return 1 if got.get("refused") else 0
 
@@ -1272,7 +1291,7 @@ def read(out: Path) -> int:
     last = [r for r in rows(log / "messages.jsonl") if r["who"] == "meshpool"]
     (to / "asked.md").write_text("# What the person asked, in order\n\n" + "\n\n".join(f"{i}. {r['text']}" for i, r in enumerate(msgs, 1)) +
                                  "\n\n# The answers in the chat\n\n" + "\n\n---\n\n".join(f"After message {r['n']}:\n\n{r['text']}" for r in last) + "\n", encoding="utf-8")
-    user = R / "testkit" / "users" / st["user"]
+    user = Path(st.get("user_dir") or R / "testkit" / "users" / st["user"])
     if (user / "files").is_dir():
         shutil.copytree(user / "files", to / "given", dirs_exist_ok=True)
     if (user / "truth.md").exists():
@@ -1350,6 +1369,8 @@ def main(argv=None) -> int:
         return 0
     if a.do == "status":
         return status(a.dir)
+    if a.do == "stop":
+        return stop(a.dir.resolve())
     if a.do == "read":
         return read(a.dir.resolve())
     d = {k: v for k, v in vars(a).items() if v not in (None, "") and k != "dir"}
