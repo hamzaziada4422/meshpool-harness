@@ -7894,6 +7894,8 @@ class Agent(GuardsMixin, ReviewLoopMixin):
             line = "Not verified: " + flags[0]
         elif any(r.get("not_finished") for r in bad):       # figures nothing traces: the deck is not done
             line = "; ".join(r["why"] for r in bad if r.get("not_finished"))
+        elif bad and all(r.get("style") for r in bad):      # right figures, a number typed in a formula: "Not verified" was too much
+            line = "One thing to look at: " + "; ".join(f"{r['file']}: {r['why'].split(': ', 1)[1]}" for r in bad[:3])
         elif bad:
             line = "Not verified: meshpool's own check found problems: " + "; ".join(
                 f"{r['file']}: {r['why']}" for r in bad[:3])

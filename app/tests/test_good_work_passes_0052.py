@@ -667,3 +667,20 @@ def test_a_small_grey_source_line_in_arabic_is_not_called_faint(tmp_path):
                        check=True, capture_output=True, timeout=120)
         got[grey] = [x["check"] for x in RQ.analyse(str(f.with_suffix(".pdf")))]
     assert "render_low_contrast" not in got["6B777B"] and "render_low_contrast" in got["B4BBBE"], got
+
+
+def test_a_number_typed_in_a_formula_is_one_thing_to_look_at_not_a_file_that_is_not_verified(tmp_path):
+    """Under a results update with every figure right stood "Not verified: ... found problems", for the 15% of a rating rule typed in an IF
+    (26 Dec 2026). A formula that shows an error is still "Not verified"."""
+    from meshpool_harness.agent.core import Agent
+    line = {}
+    for name, formula in (("rule", '=IF(B2>15%,"Buy","Hold")'), ("broken", "=B2/0")):
+        wb = Workbook()
+        ws = wb.active
+        ws.title = "Rating"
+        for row in (["", "2026"], ["Upside", 0.02], ["Rating", formula]):
+            ws.append(row)
+        wb.save(tmp_path / f"{name}.xlsx")
+        line[name] = Agent._final_gate_line(type("A", (), {"_GATE_EXT": Agent._GATE_EXT})(), [str(tmp_path / f"{name}.xlsx")], "")
+    assert line["rule"].startswith("One thing to look at: rule.xlsx: Rating!B3"), line
+    assert "Not verified" in line["broken"] or line["broken"].startswith("Not verified"), line

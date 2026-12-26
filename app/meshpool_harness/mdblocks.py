@@ -845,8 +845,8 @@ def headings(bs: list[Block]) -> list[tuple[int, str]]:
 # ---------- tables ------------------------------------------------------------------------------------------------
 
 _CUR = r"(?:[$\u20ac\u00a3\u00a5]|USD|EUR|GBP|EGP|SAR|AED|QAR|KWD|JPY|CHF|CAD|AUD|INR|LE|E£)"
-_FIGURE = re.compile(rf"^[-+(\u2212]*\s*{_CUR}?\s*[-+\u2212]?[\d\u0660-\u0669][\d\u0660-\u0669.,\u066b\u066c]*"
-                     rf"\s*(?:%|\u066a|x|bps|bn|mn|k|mm|m|b|tn|{_CUR})?\s*\)?(?:\s*\([-+\u2212]?\d[\d.,]*\s*%\))?$|^(?:n/?a|nm|-|\u2014|\u2013)$", re.I)
+_FIGURE = re.compile(rf"^[-+(\u2212]*\s*{_CUR}?\s*[-+\u2212]?[\d\u0660-\u0669][\d\u0660-\u0669.,\u066b\u066c]*(?:[ \u00a0\u202f]\d{{3}}(?!\d)[\d.,]*)*"
+                     rf"\s*(?:%|\u066a|x|bps|pts?|pp|bn|mn|k|mm|m|b|tn|{_CUR})?\s*\)?(?:\s*\([-+\u2212]?\d[\d.,]*\s*%\))?$|^(?:n/?a|nm|-|\u2014|\u2013)$", re.I)
 
 
 def group_rows(b: Block) -> list[int]:
@@ -877,6 +877,14 @@ def aligns(b: Block) -> list[str]:
 def tokens(cell: str) -> list[str]:
     """The pieces of a cell that must not be broken across lines."""
     return plain(cell).split()
+
+
+_HELD = re.compile(r"(?<=\d)(?<!\d{4}) (?=(?:[%\u066a\u20ac$\u00a3]|[kKM]\u20ac|M?d\u20ac|pts?\b|\d{3}(?!\d)))|(?<=\w) (?=[;:?!\u00bb](?:\s|$))|(?<=\u00ab) ")
+
+
+def held(text: str) -> str:
+    """A figure stays with its unit and a French colon with its word: "5,6 %" and "1 258,3" were broken over two lines (26 Dec 2026)."""
+    return _HELD.sub("\u00a0", text)
 
 
 def soft(word: str) -> list[str]:

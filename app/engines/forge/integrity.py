@@ -303,7 +303,7 @@ def final_gate(path: str | Path, jobs: str | Path | None = None, sent=()) -> dic
             swallowed(_e, "engines.forge.integrity.final_gate")
         first = str(fails[0].get("message", "")).replace(f" ({fails[0]['rule']})", "")   # the receipt shows it: no codes,
         first = re.split(r"\. (?=[A-Z])", first)[0]          # and not what to do about it, which is written for the model
-        return {"file": p.name, "status": "fail",
+        return {"file": p.name, "status": "fail", "style": all(f.get("check") == "formula_literal" for f in fails),
                 "why": f"{len(fails)} problem{'s' if len(fails) != 1 else ''}: {first[:160]}",
                 "problems": _problems(fails)}
     if ext == ".pptx" and _record_gone(p):

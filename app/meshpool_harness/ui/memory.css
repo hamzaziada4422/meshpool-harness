@@ -155,6 +155,9 @@
 .linkbtn{min-height:24px;min-width:24px;display:inline-flex;align-items:center}
 .mem-scope{min-height:24px}
 .mem-meta{height:auto;min-height:24px}
+/* one line in a row of set height: beside the box for changing the text, a second line was cut in half at 800 px */
+.mem-row .mem-meta{flex-wrap:nowrap}.mem-row .mem-meta>*{flex:none}
+.mem-row .mem-meta>span:last-of-type{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .mem-srcchip{min-height:24px}
 
 /* reply actions */

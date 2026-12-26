@@ -52,10 +52,10 @@ PAGES = "\n" + (C.APP / "defaults" / "skills" / "slides" / "SKILL.md").read_text
 DCF = (" For a DCF follow the kit in order: fetch the financials, init and build, fill the open inputs from one research "
        "pass, build again, recalculate and read once. research_pack is for a DCF or comps workbook only.")
 # SpreadsheetBench sb-374-31 and the volatile dates (tests/test_volatile_date_check.py): the request's own year stays.
-EDIT = (SEP + "[meshpool] This message changes a file that exists. Change that file and do not rebuild it. A year, date or "
-        "label the message names stays as written in a formula, never TODAY() or NOW(). Check a changed formula by "
-        "reading it, and recalculate only when computed values are asked for. Tracked changes and comments in Word: "
-        "edit_office_file.")
+EDIT = (SEP + "[meshpool] This message changes a file that exists. Change that file and do not rebuild it; another file they also "
+        "ask for is made new. A year, date or label the message names stays as written in a formula, never TODAY() or NOW(). "
+        "When figures move, recalculate once, store the values, and say what moved and why. Tracked changes and comments in "
+        "Word: edit_office_file.")
 
 
 LOOK = ("Their company look is set up in meshpool and make_deck draws in it: call it at once with the person's words and "

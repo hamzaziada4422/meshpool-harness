@@ -77,3 +77,21 @@ def test_a_short_table_stands_whole_on_one_page_and_a_long_one_may_break(tmp_pat
         t = Document(tmp_path / f"t{rows}.docx").tables[0]
         assert [bool(r.cells[0].paragraphs[0].paragraph_format.keep_with_next) for r in t.rows].count(True) == held
         assert not t.rows[-1].cells[0].paragraphs[0].paragraph_format.keep_with_next
+
+
+def test_a_french_figure_is_a_figure_and_stays_with_its_unit(tmp_path, monkeypatch):
+    """A results note for clients: "1 260,0" stood at the left of its column, and "5,6 %" was broken over two lines (26 Dec 2026)."""
+    from docx.enum.text import WD_ALIGN_PARAGRAPH
+
+    from meshpool_harness import mdblocks as M
+    from meshpool_harness.agent import office_mcp_server as O
+    assert M.held("Objectif : 5,6 % de 1 258,3 M€, « net »") == "Objectif\u00a0: 5,6\u00a0% de 1\u00a0258,3\u00a0M€, «\u00a0net\u00a0»"
+    for same in ("In 2025 360 people came, 3 of 4 left: why? 12 May 2026", "https://a.eu/x?y=1 is the page", "a ratio of 3:1"):
+        assert M.held(same) == same
+    monkeypatch.chdir(tmp_path)
+    O.make_document("Estimations\n\n| 2026, M€ | Avant | Consensus |\n|---|---|---|\n| Ventes | 1 256,4 | 1 260,0 |\n| Marge | 15,7 % | +0,8 pt |\n| BPA | 3,24 | |\n", "n.docx")
+    d = Document(next(tmp_path.rglob("n.docx")))
+    assert all(d.tables[0].cell(r, 2).paragraphs[0].alignment == WD_ALIGN_PARAGRAPH.RIGHT for r in (1, 2))
+    got = O.edit_office_file(str(next(tmp_path.rglob("n.docx"))), [{"op": "replace_text", "find": "15,7 %", "replace": "15,5 %"}], in_place=True)
+    d = Document(next(tmp_path.rglob("n.docx")))
+    assert "15,5" in d.tables[0].cell(2, 1).text, got

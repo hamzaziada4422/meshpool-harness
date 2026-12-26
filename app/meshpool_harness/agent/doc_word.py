@@ -241,7 +241,7 @@ class Writer:
             if s.br:
                 r.add_break()
                 continue
-            r.text = s.text
+            r.text = s.text if s.code else M.held(s.text)
             r.bold = True if s.bold else bold
             if s.italic:
                 r.italic = True

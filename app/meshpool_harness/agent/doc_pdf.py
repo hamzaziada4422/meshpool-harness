@@ -177,7 +177,7 @@ class Pages:
                 out.append(f"{up}{self.notes.index(s.note) + 1}</super>")
                 continue
             code = s.code and all(_draws("Courier", ch) for ch in s.text)
-            text = re.sub(r" {3,}", lambda m: "\u00a0" * (len(m.group(0)) - 1) + " ", s.text)     # "Signed: ____     Date: ____"
+            text = re.sub(r" {3,}", lambda m: "\u00a0" * (len(m.group(0)) - 1) + " ", s.text if s.code else M.held(s.text))     # "Signed: ____     Date: ____"
             t = self._signs(text, "Courier" if code else (font or self.reg))
             if code:
                 t = f'<font name="Courier">{t}</font>'
