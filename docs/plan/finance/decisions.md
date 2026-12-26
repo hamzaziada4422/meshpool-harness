@@ -33,3 +33,5 @@
 - The lead reported this run as "no failures so far" from 39% to 95%, from the last lines of the log. The first two failures stood at 5%. `testkit/run_state.sh` counts them over the whole log and is used from now on.
 - The files of a chat go only to a service that this chat already uses. A second reading by a model of the same service is fine; another service only when the person chose it. Without that there is no second reading, and the footer says so.
 - After a repair that a reader asked for, code compares all figures. One that changed without an objection to it puts the file back.
+- The model check by a second reader was measured on 52 workbooks (40 with one unseen fault, 12 right) by six agents without the key, standing in for the app's model: 39 of 40 named, 38 after the proof, 1 of 12 right ones stopped. Not a live result. D6 had been told general kinds of mistakes and now gets general fixes from this set, so gate 1 is decided on a new set by a new author, with 20 right models.
+- The one false alarm came from our own calculator (SUMIF with a wildcard gave 100% for 7.79%). A formula the calculator can't work out for certain never counts as proof.
