@@ -44,3 +44,4 @@
 - Order of joining stays C1 before S1, A2 and E1; they wait for C1's honesty rule, not for all of its points.
 - Every first message is read for the job sheet, in the background. A small extra reading of small talk is the lesser harm; "Write a note on Acme" without a note and without a word is the greater one.
 - The check of series never refuses to build: it left people no way on. It builds and asks, with both values.
+- Permission mode of a new installation: two places disagree. `app/defaults/meshpool.config` ships "ask" and wins; the built-in default (config.py) and the notes of 0.0.53 say "skip", and `docs/plan/swarm/decisions.md` says the owner approved "skip" on 24 December. This run changes nothing: "ask" stays, the more careful one. For the owner, before the release: keep "ask" and correct the notes, or ship "skip". It goes into the report.
