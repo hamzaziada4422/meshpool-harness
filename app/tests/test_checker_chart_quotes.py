@@ -76,3 +76,15 @@ def test_the_drawn_page_gives_the_answer_the_plan_gave(tmp_path):
 def test_a_large_value_is_written_out_for_the_reader():
     rows = T.tables([{"kind": "bar", "categories": ["Alder", "Birch"], "series": [{"name": "Sales", "values": [1250000, 830000.5]}]}], [])[0]
     assert rows[1] == ["Sales", "1,250,000", "830000"]
+
+
+@pytest.mark.parametrize("steps", [[212, 21, 9, -12, 230], [40, -70, 10, -20], [100, -30, 70, 15, -25, 60]])
+def test_a_drawn_bridge_is_told_by_its_steps(tmp_path, steps):
+    """A bridge is drawn as stacked columns over an invisible base: the reader was told that 12 came where 12 went."""
+    from engines.forge.render import render
+    cats = ["2024", *(f"Step {i}" for i in range(1, len(steps) - 1)), "2025"]
+    c = {"kind": "waterfall", "measure": "Staff", "unit": "", "categories": cats, "series": [{"name": "Staff", "values": steps, "prov": ["F1"]}]}
+    r = render([dict(page(c, "The year moved in steps"), archetype="waterfall_bridge")], str(tmp_path / "b.pptx"))
+    assert not r.get("errors")
+    (_where, _about, rows), = T.slide_tables(tmp_path / "b.pptx")
+    assert rows[1:] == [["Staff", *map(str, steps)]]

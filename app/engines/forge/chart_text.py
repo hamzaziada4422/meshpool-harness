@@ -29,6 +29,25 @@ def _near(a: float, b: float, half: float, rel: float = 1e-9) -> bool:
     return abs(a - b) <= max(half, rel * max(a, b)) + 1e-9 * max(a, b)
 
 
+def _steps(rows: list) -> list | None:
+    """The steps of a bridge that is drawn as stacked columns: an invisible base, the part above zero, the part below it. None when each
+    bar does not start where the one before ended."""
+    if len(rows) not in (2, 3) or max(map(len, rows)) < 3 or not any(rows[0]):
+        return None
+    out, run = [], None
+    for j in range(max(map(len, rows))):
+        base, up, down = ((r[j] if j < len(r) else None) or 0.0 for r in (rows + [[]])[:3])
+        lo, hi = (down, up) if up and down else (base + down, base + up)
+        ends = [(lo, hi), (hi, lo)]                        # from where to where: up, or down
+        whole = next((b for a, b in ends if not a and (run is None or abs(b - run) < 1e-6 * max(abs(b), 1))), None)
+        step = whole if whole is not None or run is None else next((b - a for a, b in ends if abs(a - run) < 1e-6 * max(abs(a), 1)), None)
+        if step is None:
+            return None
+        run = step if whole is not None else run + step
+        out.append(step)
+    return out
+
+
 class Plot:
     """What one chart gives a reader: the value of each bar, and all that follows from its values alone."""
 
@@ -39,6 +58,8 @@ class Plot:
             at = se.get("points") or dict(enumerate(se.get("values") or []))                        # a blank keeps its place
             self.rows.append((str(se.get("name") or ""), [at[j] if _num(at.get(j)) else None for j in range(max(at, default=-1) + 1)]))
         self.stacked = bool(chart.get("stacked")) or str(chart.get("kind") or "").startswith("stacked")
+        if self.stacked and (steps := _steps([r for _n, r in self.rows])):
+            self.rows, self.stacked = [(self.rows[1][0], steps)], False
         formats = [str(f) for f in chart.get("formats") or [] if f]
         plain = " ".join(formats)
         self.kind, self.scale = Q.unit(chart.get("unit"), plain)
