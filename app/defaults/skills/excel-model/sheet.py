@@ -290,9 +290,24 @@ def _by_hand(ws, rtl=False):
     if rtl:
         ws.sheet_view.rightToLeft = True
     side = "right" if ws.sheet_view.rightToLeft else "left"
-    says = re.compile(r'^=.*[,(]\s*"[^"]*[^\W\d_][^"]*"\s*[,)]')                     # =IF(A1>0,"ok","check") gives a word
+    says = re.compile(r'^=\s*IF(?:S|ERROR)?\(.*"[^"]*[^\W\d_][^"]*"\s*\)+$')                  # =IF(A1>0,"ok","check") gives a word, a SUMIF for "Milk" doesn't
     words = lambda c: isinstance(c.value, str) and (not c.value.startswith("=") or bool(says.match(c.value)))
     figure = lambda c: c.value not in (None, "") and not words(c) and _kind([c.value]) == "number"
+    before = 0
+    for row, under in zip(rows, rows[1:]):                                     # the header of a table looks like one
+        full = [c for c in row if c.value not in (None, "")]
+        if before < 2 and len(full) > 2 and all(map(words, full)) and any(figure(under[c.column - 1]) for c in full if c.column > full[0].column):
+            for c in full:
+                c.font = _bold(c.font)
+                if not c.border.bottom or not c.border.bottom.style:
+                    c.border = Border(left=c.border.left, right=c.border.right, top=c.border.top, bottom=Side(style="thin", color="7F7F7F"))
+        before = len(full) if under[0].row == row[0].row + 1 else 0
+    for col in ws.iter_cols():                                                 # amounts typed in and left bare: 21,884,310, and one number of places
+        bare = [c for c in col if type(c.value) in (int, float) and c.number_format == "General"]
+        places = max((len(f"{c.value:.4f}".rstrip("0").split(".")[1]) for c in bare), default=0)
+        if len(bare) > 2 and (places or min(c.value for c in bare) < 0):       # a number of an order or an account is neither
+            for c in bare:
+                c.number_format = "#,##0" + "." * bool(places) + "0" * places
     wide = {}
     for row in rows:
         full = [c for c in row if c.value not in (None, "")]
@@ -355,6 +370,12 @@ def _by_hand(ws, rtl=False):
 
 
 # ------------------------------------------------------------------------------------------------------- small parts
+def _bold(font):
+    f = copy(font)
+    f.b = True
+    return f
+
+
 def _kind(cells):
     full = [v for v in cells if v not in (None, "")]
     if full and all(isinstance(v, (int, float, dt.date)) or isinstance(v, str) and (v.startswith("=") or re.fullmatch(r"[-\u2212+(]?[\d.,\s]+(?:%|x)?\)?", v)) for v in full):
