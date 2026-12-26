@@ -70,3 +70,4 @@
 - `testkit/planted_faults_40.py` is closed to D6 from now on and becomes the second blind test of the model reader, after exam-b.
 - The look for something to learn from a chat runs after the reply, at most once in a chat, and is counted by itself; the limit of model calls for an answer isn't raised for it.
 - A check that runs out of time is recorded as not made; it is never dropped in silence.
+- Undo: faults where a person loses work or is told something false are mended before the join, also those that today's app has.
