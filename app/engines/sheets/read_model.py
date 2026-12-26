@@ -1054,6 +1054,7 @@ class _Point:
     keys: list                             # the mark of each line
     lines: int = 1
     new: dict = field(default_factory=dict)          # {cell: (cell, formula, tree)} in place of what stands there
+    quote: str = ""                        # the words of the model that contradict a typed input
     change: tuple = ()                     # what differs between the old and the new formula, by the distance of the cells it reads
     why: str = ""                          # it can't be worked out, because
     got: dict = field(default_factory=dict)          # {cell: figure} with it in place
@@ -1090,6 +1091,7 @@ def _point(model: Model, p: dict, known) -> _Point:
     figure = _clean(right).lstrip("=")
     try:
         if x.f is None and (_text(p.get("contradicts")) or not set(figure) - set("0123456789.,+-% ") and not (model.b._gap(x) and not figure)):
+            g.quote = " ".join(_text(p.get("contradicts")).split())[:200]           # checked in the next line
             g.new = _instead(model, x, p)
             g.change = ("typed", f"{g.new[x.key][2][1] / x.v:.9g}" if x.v else "")
         else:
@@ -1224,7 +1226,8 @@ def _finding(model: Model, g: _Point) -> dict:
         values = f" ({_short(model._name(y), 40)}{', ' + g.case if g.case else ''}: {_figure(a, y)} / {_figure(z, y)})"
     else:
         told = (f"Proposed instead: {g.right}. " if g.right else "") + f"No figures, because {g.why}."
-    also = "".join(f" In {q.cells[0].where}: {_raw(q.cells[0])}. {q.wrong}." for q in g.also if not q.changed)
+    also = f" The model says: {g.quote}." if g.quote else ""
+    also += "".join(f" In {q.cells[0].where}: {_raw(q.cells[0])}. {q.wrong}." for q in g.also if not q.changed)
     lines = [(y, k) for q in [g, *(q for q in g.also if not q.changed)] for y, k in zip([y for y in q.cells if mark(model, y) in q.keys], q.keys)]
     return {"rule": "model:read", "where": where, "said": old, "should": g.right, "why": g.wrong, "scope": "content", "n": g.lines, "keys": [k for _, k in lines],
             "proved": bool(g.changed and g.seen), "beside": sorted(set().union(*(_words(model, y) for y, _ in lines))),

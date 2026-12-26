@@ -226,3 +226,20 @@ def test_both_kinds_of_outside_agent_hand_over_their_checkpoints():
     for f in ("pi_rpc", "acp"):
         t = (Path(OF.__file__).parent / "harnesses" / f"{f}.py").read_text(encoding="utf-8")
         assert 'own=getattr(getattr(self, "checkpoint", None), "own_write", None)' in t[t.index("OF.run("):][:700]
+
+
+@pytest.mark.parametrize("right", ["900", ""])
+def test_a_typed_input_put_right_as_asked_is_not_put_back(gate, right):
+    _lbo(gate.path)
+    from openpyxl import load_workbook
+    ws = load_workbook(gate.path)["Hypotheses"]
+    row = next(r for r in range(1, ws.max_row + 1) if "transaction" in str(ws.cell(r, 1).value))
+    wrong = [("Hypotheses", f"B{row}", 9000), ("Hypotheses", f"D{row}", "Devis du notaire: 900")]
+    _lbo(gate.path, *wrong)
+    gate.problems = [{"cell": f"Hypotheses!B{row}", "formula": "9000", "wrong": "The fees are ten times the quote.", "right": right, "written": "", "contradicts": "Devis du notaire: 900"}]
+    g = gate.new()
+    msg = g.step()
+    assert "The fees are ten times the quote" in msg
+    _lbo(gate.path, wrong[1])                                                  # 900, as the good model has it
+    g.step()
+    assert load_workbook(gate.path)["Hypotheses"][f"B{row}"].value == 900 and "ten times" not in g.note
