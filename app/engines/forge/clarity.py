@@ -1,14 +1,13 @@
-"""Clarity pass: a second, smaller model reads every line the reader will see and rewrites only the ones that are not
+"""Clarity pass: the maker's own second look reads every line the reader will see and rewrites only the ones that are not
 clear on first read. It never changes the facts: a rewrite is kept only when every number, footnote marker and the
 bold markup survive and it is no longer than the line it replaces.
 
-Model chain (first that answers wins): FORGE_CLARITY_MODEL, then the main writing model with the same rubric
+Model chain (first that answers wins): the main writing model, then the role "write" and the configured one
 (core/models.py reviewer_models: never a built-in name; models the endpoint is remembered to lack are left out; none
 left: the pass is skipped with a note and nothing is called). One batched call per deck (or per repaired set of slides).
 """
 from __future__ import annotations
 
-import os
 import re
 import uuid
 
@@ -98,12 +97,13 @@ def acceptable(old: str, new: str) -> str | None:
         return "bold markup changed"
     if len(new.split()) > max(len(old.split()) * 1.1, len(old.split()) + 2):
         return "longer than the original"
-    if re.search(r"\b(?:is|are|was|were|the|a|an|of|to|and|or|with|for|by|in|on|at|from|that|which)\W*$", new.strip(),
-                 re.I) and not re.search(r"\b(?:is|are|was|were|the|a|an|of|to|and|or|with|for|by|in|on|at|from|that|"
-                                         r"which)\W*$", old.strip(), re.I):
+    def wrong(t: str) -> tuple[bool, bool]:
+        return (bool(re.search(r"\b(?:is|are|was|were|the|a|an|of|to|and|or|with|for|by|in|on|at|from|that|which)\W*$", t.strip(), re.I)),
+                bool(re.search(r"\b(?:is|are) (?:shown|displayed|presented|depicted)\b", t, re.I)))
+    (dangled, told), (dangles, tells) = wrong(old), wrong(new)
+    if dangles and not dangled:
         return "the rewrite ends on a dangling word"
-    if re.search(r"\b(?:is|are) (?:shown|displayed|presented|depicted)\b", new, re.I) and not \
-            re.search(r"\b(?:is|are) (?:shown|displayed|presented|depicted)\b", old, re.I):
+    if tells and not told:
         return "a label was turned into a sentence"
     return None
 
@@ -116,13 +116,15 @@ def _set(slides, path, value):
 
 
 def review(slides: list[dict], client, only: set[int] | None = None, main_model: str | None = None,
-           task_id: str = "clarity") -> dict:
-    """Edit `slides` in place. Returns a report: model used, lines checked, changed, rejected (with reasons)."""
-    items = lines(slides, only)
+           task_id: str = "clarity", seen: set | None = None) -> dict:
+    """Edit `slides` in place. Returns a report: model used, lines checked, changed, rejected (with reasons). seen: the lines read
+    before in this build, kept by the caller; they are not read, or paid for, again."""
+    seen = set() if seen is None else seen
+    items = [x for x in lines(slides, only) if x[2].strip() not in seen]
     if not items:
         return {"model": None, "checked": 0, "changed": 0, "edits": [], "rejected": []}
     from meshpool_harness.core.models import reviewer_models
-    chain = reviewer_models(os.environ.get("FORGE_CLARITY_MODEL"), main_model)
+    chain = reviewer_models(main_model)
     if not chain:
         return {"model": None, "checked": len(items), "changed": 0, "edits": [], "rejected": [], "status": "not_run",
                 "errors": ["skipped: no reviewer model on this endpoint"]}
@@ -153,6 +155,7 @@ def review(slides: list[dict], client, only: set[int] | None = None, main_model:
         return {"model": None, "checked": len(items), "changed": 0, "edits": [], "rejected": [],
                 "status": "not_run", "errors": errors}
     used = max(set(models), key=models.count)
+    seen.update(t.strip() for batch, (m, _) in zip(batches, results) if m for _, _, t in batch)
     by_id = {i: (p, t) for i, p, t in items}
     edits, rejected = [], []
     for e in [x for _, es in results for x in es]:
@@ -167,6 +170,7 @@ def review(slides: list[dict], client, only: set[int] | None = None, main_model:
             rejected.append({"id": e["id"], "old": old, "new": new, "why": why})
             continue
         _set(slides, path, new)
+        seen.add(new)
         edits.append({"id": e["id"], "issue": e.get("issue", ""), "old": old, "new": new})
     return {"model": used, "checked": len(items), "changed": len(edits), "edits": edits, "rejected": rejected,
             "errors": errors}

@@ -1,0 +1,7 @@
+{
+  "about": "Which model does which job (core/models.py). plan: the storyline of a deck, the brief before a build. write: the words of slides and documents, and the maker's own checks along the way. calculate: workbooks and valuations. read: the one reading of finished work by a model that did not make it. Each list is in order of preference; only a model that the account lists and the company allows is used. An empty list means the model the person picked. A roles.json in the data folder replaces the lists it names.",
+  "plan": [],
+  "write": [],
+  "calculate": [],
+  "read": ["claude-sonnet-5.5", "gpt-6.1-terra", "glm-5.3"]
+}

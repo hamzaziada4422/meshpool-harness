@@ -10,6 +10,8 @@ from pathlib import Path
 from pptx import Presentation
 from pptx.dml.color import RGBColor
 
+from .common import LTR, in_order, is_rtl
+
 
 class Deck:
     def __init__(self, path):
@@ -45,8 +47,10 @@ class Deck:
             if sh.has_text_frame:
                 for p in sh.text_frame.paragraphs:
                     for r in p.runs:
-                        if old in r.text:
-                            r.text = r.text.replace(old, new); k += 1
+                        said = r.text.replace(LTR, "")
+                        if old in said:
+                            said = said.replace(old, new); k += 1
+                            r.text = in_order([said])[0] if is_rtl("".join(x.text for x in p.runs)) else said
         return k
 
     def set_title(self, n: int, title: str) -> bool:

@@ -201,6 +201,7 @@ def test_the_native_agent_turn_ends_quietly_when_the_file_passes(tmp_path, monke
 # ---------------------------------------------------------------- the ACP harnesses and Pi (harnesses/)
 class _Acp:
     """Just enough of ACPAgent for _office_finish: the engine "fixes" the file on the first fix prompt."""
+    manifest, model = {"id": "claude-agent", "models": "harness"}, ""      # an account of its own
 
     def __init__(self, root, sess, fix):
         self.root, self.dir, self._turn_t0, self._stop = root, sess, time.time() - 2, False
@@ -251,6 +252,7 @@ def test_pi_gets_the_same_gate(tmp_path):
     class Pi:
         root, dir, _turn_t0, _stop, plan = proj, tmp_path / "sess", time.time() - 2, False, False
         _text, sent = [], []
+        manifest, model = {"id": "pi", "models": "meshpool"}, "m-main"
         _done, _exited = threading.Event(), threading.Event()
 
         def _emit(self, e):

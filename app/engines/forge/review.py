@@ -6,7 +6,7 @@ against our written standard (polish_rubric.md), and returns concrete, fixable c
     deck_verdict(review)                   # overall score, slides to fix, the top recurring complaints
 
 Rendering: LibreOffice -> PDF -> pypdfium2 -> one PNG per slide (as validate_pptx does for its render checks).
-Model chain (first that answers wins, per batch): `model` argument, MH_REVIEW_MODEL, then the configured main model
+Model chain (first that answers wins, per batch): `model` argument, the writer's role, then the configured main model
 (core/models.py vision_reviewer_models: never a built-in name; models the endpoint is remembered to lack or to be
 text-only are left out; none left: the review is skipped with a note and nothing is called). Batches of `batch` slides run in parallel; each call has a wall-clock timeout. Any failure
 gives {"status": "not_run"} for the slides it covered (or the deck) and never raises.
@@ -390,7 +390,7 @@ def build_messages(batch: list[tuple[int, Path]], slides: list[dict] | None, n_p
 
 def chain(model: str | None = None) -> list[str]:
     from meshpool_harness.core.models import vision_reviewer_models
-    return vision_reviewer_models(model, os.environ.get("MH_REVIEW_MODEL"))
+    return vision_reviewer_models(model)
 
 
 def _usage(r: dict) -> dict:
@@ -430,7 +430,7 @@ def review_deck(pptx_path: str, slides: list[dict] | None = None, client=None, m
     models = chain(model)
     if not models:                                          # nothing here can read images: say so, call nothing
         return {"status": "not_run", "model": None, "slides": [], "not_run": [n for n, _ in pngs],
-                "errors": ["skipped: no reviewer model on this endpoint can read images (set MH_REVIEW_MODEL)"],
+                "errors": ["skipped: no reviewer model on this endpoint can read images"],
                 "usage": {"in": 0, "out": 0}, "seconds": round(time.time() - t0, 1)}
     batches = [pngs[k:k + max(1, batch)] for k in range(0, len(pngs), max(1, batch))]
     errors: list[str] = []
@@ -528,8 +528,12 @@ def layout_review(pptx_path: str, client=None, model: str | None = None, pngs=No
     complaints are layout complaints: the build loop keeps them (qa.json, the answer) and never drops them, but a
     model's look is a hint, not proof, so they are not used to rewrite words. Never raises."""
     t0 = time.time()
-    model = model or os.environ.get("MH_LAYOUT_MODEL") or LAYOUT_MODEL
+    from meshpool_harness.policy import model_allowed as _may
+    model = model or (LAYOUT_MODEL if _may(LAYOUT_MODEL) else next(iter(chain()), ""))
     res = {"status": "not_run", "model": model, "slides": {}, "errors": [], "seconds": 0.0}
+    if not model:
+        res["errors"].append("skipped: no model here may read images")
+        return res
     try:
         if pngs is None:
             pngs = render_pngs(pptx_path, out_dir, width_px=1400)

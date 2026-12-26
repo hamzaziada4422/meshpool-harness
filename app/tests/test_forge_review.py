@@ -30,8 +30,6 @@ def _c(sev="medium", issue="Title 'Market overview' is a topic", fix="Rewrite as
 def _one_endpoint(monkeypatch):
     """The reviewer chain is the configured model plus explicit overrides: never a built-in name (S-03)."""
     monkeypatch.setenv("MH_MODEL", "m-main")
-    for k in ("MH_REVIEW_MODEL", "MH_REVIEWER_MODELS"):
-        monkeypatch.delenv(k, raising=False)
 
 
 class _Stub:
@@ -125,24 +123,21 @@ def test_outline_and_slide_json_reach_the_model(tmp_path):
     assert "Slide 2 (bar_takeaway)" in seen["text"] and "secret" not in seen["text"] and "F9" not in seen["text"]
 
 
-def test_fallback_chain_and_env_model(tmp_path, monkeypatch):
+def test_fallback_chain_and_explicit_model(tmp_path):
     pngs = [_png(tmp_path, n) for n in (1, 2)]
     assert R.chain() == ["m-main"]                                       # only the configured model, no built-in names
-    monkeypatch.setenv("MH_REVIEW_MODEL", "my-vision")
-    stub = _Stub({"m-main": _ok})                                        # the override is not deployed: main answers
-    rv = R.review_deck("", client=stub, pngs=pngs, batch=2)
+    stub = _Stub({"m-main": _ok})                                        # the model asked for is not deployed: main answers
+    rv = R.review_deck("", client=stub, pngs=pngs, batch=2, model="my-vision")
     assert [c["model"] for c in stub.calls] == ["my-vision", "m-main"]
     assert rv["status"] == "ok" and rv["model"] == "m-main" and rv["errors"]
-    assert R.chain() == ["my-vision", "m-main"]
-    assert R.chain("explicit")[:2] == ["explicit", "my-vision"]
+    assert R.chain("explicit") == ["explicit", "m-main"]
 
 
-def test_bad_json_falls_through_and_renumbered_replies_map_by_order(tmp_path, monkeypatch):
+def test_bad_json_falls_through_and_renumbered_replies_map_by_order(tmp_path):
     pngs = [_png(tmp_path, n) for n in (5, 6)]
-    monkeypatch.setenv("MH_REVIEW_MODEL", "m-alt")
     stub = _Stub({"m-alt": lambda nums: "Sorry, here you go: {not json",
                   "m-main": lambda nums: json.dumps({"slides": [_entry(1, _c()), _entry(2)]})})
-    rv = R.review_deck("", client=stub, pngs=pngs, batch=2)
+    rv = R.review_deck("", client=stub, pngs=pngs, batch=2, model="m-alt")
     assert rv["status"] == "ok" and [s["slide"] for s in rv["slides"]] == [5, 6]
     assert "unparseable" in rv["errors"][0]
 
@@ -157,10 +152,9 @@ def test_partial_and_not_run(tmp_path):
     assert R.as_failures(dead) == {} and R.deck_verdict(dead)["status"] == "not_run"
 
 
-def test_timeout_gives_not_run(tmp_path, monkeypatch):
-    monkeypatch.setenv("MH_REVIEW_MODEL", "m-alt")
+def test_timeout_gives_not_run(tmp_path):
     t0 = time.time()
-    rv = R.review_deck("", client=_Stub({m: "sleep" for m in ("m-main", "m-alt")}), pngs=[_png(tmp_path, 1)], timeout=0.2)
+    rv = R.review_deck("", client=_Stub({m: "sleep" for m in ("m-main", "m-alt")}), pngs=[_png(tmp_path, 1)], timeout=0.2, model="m-alt")
     assert rv["status"] == "not_run" and "TimeoutError" in rv["errors"][0]
     assert time.time() - t0 < 12                                           # two models x 0.2 s, not 3 x 5 s
 

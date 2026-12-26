@@ -671,8 +671,37 @@ def _kind(rule: str, message: str) -> str:
     return ""
 
 
-def _remark(name: str, issue: str, ar: bool) -> str:
-    """What the reader of a file found, in its words: what is wrong, not where. "" when they are not for the person's eyes."""
+def _point(name: str, p: dict, ar: bool) -> str:
+    """A point of the reading of all the files (engines/review/together.py): where it stands and what is against it."""
+    kind, page = str(p.get("rule") or "").rpartition(":")[2], str(p.get("where") or "").partition("slide ")[2]
+    cut = lambda t: "\u201c" + (t if len(t) <= 120 else t[:120].rsplit(" ", 1)[0] + " \u2026") + "\u201d"  # noqa: E731
+    said, other, file, shown = (str(p.get(k) or "") for k in ("said", "against", "against_file", "shown"))
+    if ar:
+        at = f"«{name}»" + (f"، الشريحة {page}" if page else "")
+        what = f"يرد فيه {cut(said)}" if said else "لا يتناول هذه النقطة"
+        more = f"، بينما يرد في {f'«{file}»' if file else 'طلبك'} {cut(other)}" if other else \
+            f"، بينما الأرقام هي {shown}" if shown else \
+            {"alone": "، ولا يُفهم دون ملف آخر", "making": "، وهذا عن إعداد الملف نفسه", "cut": "، وهو نص ينقطع قبل أن يكتمل",
+             "source": "، دون ذكر مصدر الأرقام"}.get(kind, "")
+        return f"أمر يستحق المراجعة في {at}: {what}{more}."
+    at = name + (f", slide {page}" if page else "")
+    there = file or "your request"
+    if not said:
+        what = f"it leaves out {cut(other)}, which is in {there}" if kind == "worst" else f"it does not answer {cut(other)}"
+    elif kind == "part":
+        what = f"something its readers need is missing. {p.get('should') or ''}".strip().rstrip(".")
+    else:
+        more = f", but {there} says {cut(other)}" if other else f", but the figures are {shown}" if shown else \
+            {"alone": ", which cannot be understood without another file", "making": ", which is about how the file was made", "cut": ", which stops before it is finished",
+             "source": " and does not say where the figures come from"}.get(kind, "")
+        what = f"it says {cut(said)}{more}"
+    return f"One thing to look at in {at}: {what}."
+
+
+def _remark(name: str, issue: str, ar: bool, point: dict | None = None) -> str:
+    """What the reader of a file found, in its words: what is wrong and where. "" when they are not for the person's eyes."""
+    if point:
+        return _point(name, point, ar)
     said = re.split(r"(?<=[.!?])\s+(?=[A-Z\u0600-\u06ff])", str(issue or "").strip())[0].rstrip(".")
     if not said or len(said) > 180 or _OURS.search(said) or ar != bool(re.search(r"[\u0600-\u06ff]", said)):
         return ""
@@ -688,7 +717,7 @@ def problems(report: dict, lang: str = "en", said: str = "") -> str:
     for f in (report or {}).get("files") or []:
         name = os.path.basename(str(f.get("file") or ""))
         fails = [x for x in f.get("fails") or [] if x.get("scope", "content") == "content"]
-        told = {id(x): line for x in fails if x.get("rule") == "md:review" and (line := _remark(name, x.get("issue"), bool(i)))}
+        told = {id(x): line for x in fails if x.get("rule") == "md:review" and (line := _remark(name, x.get("issue"), bool(i), x.get("point")))}
         out += [line for line in told.values() if line not in said]
         kinds = [_kind(str(x.get("rule") or ""), str(x.get("message") or "")) for x in fails if id(x) not in told]
         for u in list(f.get("unchecked") or []) + ([f["error"]] if f.get("error") else []):

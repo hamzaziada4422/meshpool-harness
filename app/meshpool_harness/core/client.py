@@ -313,8 +313,11 @@ class LiveClient:
 
     def chat(self, *, model, messages, **kw):
         """S-03: until an (endpoint, model) has had one successful reply, only one call at a time runs it, so a refused
-        parameter is learned by that one probe (then dropped by every waiter) instead of 400-ing once per parallel thread."""
+        parameter is learned by that one probe (then dropped by every waiter) instead of 400-ing once per parallel thread.
+        A model outside the company's list is never asked, whoever named it: an allowed one answers."""
+        from meshpool_harness import policy as POL
         from meshpool_harness.core import modelcaps as MC
+        model = POL.enforce_model(model, substitute=True)
         key = MC.endpoint_key(getattr(self.ledger, "base_url", None), model)
         if key in _PROVEN:
             return self._chat_send(model=model, messages=messages, **kw)

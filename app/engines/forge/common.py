@@ -14,6 +14,7 @@ import sys
 import tempfile
 import threading
 import time
+import unicodedata
 from functools import lru_cache
 from pathlib import Path
 
@@ -673,6 +674,27 @@ def is_rtl(text: str, share: float = 0.3) -> bool:
     return bool(letters) and sum(bool(ARABIC.match(c)) for c in letters) / len(letters) >= share
 
 
+LTR = "\u200e"                                             # keeps the order of what stands between two of them in a line that reads right to left
+
+
+def in_order(parts: list[str]) -> list[str]:
+    """The runs of a line with each amount and signed number in such marks: "$m" in an Arabic line is drawn "m$" without them, "+8" as "8+"."""
+    line, marks, at = "".join(parts), [], 0
+    for w in [] if LTR in line else line.split(" "):       # whoever wrote one said which part it is
+        core = w.strip("()[]«».,،؛:!?؟\"'")
+        signed = core[:1] in ("+", "-", "−") and core[1:2].isdigit() or any(unicodedata.category(c) == "Sc" for c in core) and any(c.isascii() and c.isalnum() for c in core)
+        if signed and not ARABIC.search(core):
+            marks += [at + w.index(core), at + w.index(core) + len(core)]
+        at += len(w) + 1
+    out, start = [], 0
+    for t in parts:
+        for k in reversed([m - start for m in marks if start <= m < start + len(t) or m == len(line) == start + len(t)]):
+            t = t[:k] + LTR + t[k:]
+        out.append(t)
+        start += len(out[-1].replace(LTR, "")) if marks else len(t)
+    return out
+
+
 @lru_cache(maxsize=64)
 def _arabic_font(bold: bool, size_pt: float):
     from PIL import ImageFont
@@ -790,7 +812,7 @@ def _numbers(text: str, ignore) -> tuple:
             r_ = _RANGE_TAIL.match(text, m.end())
             if r_:
                 shared = r_.group(1)
-        if ignore is not None and ignore.match(core) and not shared and \
+        if ignore is not None and ignore.match(core) and not shared and "," not in raw and \
                 not re.search(r"%|\$|bn|b$|m$|k$|x$|million|billion|thousand", raw, re.I):
             continue
         try:

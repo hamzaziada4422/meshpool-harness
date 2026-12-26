@@ -22,7 +22,8 @@ from meshpool_harness.core.swallowed import swallowed
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 
-from engines.forge.common import a_check, load_rules, rate_years  # noqa: E402
+from engines.forge.chart_auto import growth_years  # noqa: E402
+from engines.forge.common import a_check, load_rules  # noqa: E402
 from engines.forge.density import DEFAULT as DEFAULT_DENSITY, FILL, STORY, WRITE, normalize as _density  # noqa: E402
 from engines.forge.render import _PERIOD, ARCHETYPES, firm_mode, render  # noqa: E402
 from engines.forge.common import numbers as _numbers  # noqa: E402
@@ -35,9 +36,9 @@ from engines.forge import brief as BRF  # noqa: E402
 from engines.forge import occasion as OC  # noqa: E402
 from engines import max_turns as _cap  # noqa: E402
 
-from meshpool_harness.providers import configured_model  # noqa: E402
-MODEL = os.environ.get("FORGE_MODEL") or configured_model()
-STORY_MODEL = os.environ.get("FORGE_STORY_MODEL", MODEL)
+from meshpool_harness.core.models import role_model  # noqa: E402
+MODEL = role_model("write", os.environ.get("FORGE_MODEL") or "")
+STORY_MODEL = role_model("plan", os.environ.get("FORGE_MODEL") or "")
 FAST_BUDGET_S = 420              # the fast profile's wall clock: past it no new review or quality round starts
 
 _COVER_LINE = """"date" (today's month and year; an occasion only when the brief names one)."""
@@ -135,7 +136,9 @@ __PANEL_DOC__  Panel headings read as ONE argument left to right (the BCG panel 
   axis; only when the request asks for a second axis), marimekko (columns as wide as their totals; "axis": "unit" with "x" widths for a cost-per-unit Mekko),
   pie and doughnut (one series, 2-6 slices, shares of one whole; doughnut "center" text), tornado (two series,
   left and right, e.g. low and high case), scatter ("points" [{x, y, label}]), bubble. Annotations, on any column,
-  bar or line form, computed from the data: "cagr": true or {"from", "to", "style": "arrow" for "+8% p.a."};
+  bar or line form, computed from the data: "cagr": true or {"from", "to", "style": "arrow" for "+8% p.a."}, only on an
+  amount over years one step apart, never on a multiple, a margin or a rate, and never write an average as one of the years; bars that count
+  things (stores, staff) say "measure": "count", in place of a unit;
   "deltas": [{"from", "to", "series", "format": "pct" | "abs" | "multiple", "implied": true for a dashed one}];
   "level_delta": {"at", "from_series", "to_series"} (the gap between two lines or bars); "value_line": {"value",
   "label"}; "brackets": [{"from", "to"}] (the sum over a run of columns); stacked columns of years:
@@ -223,6 +226,7 @@ SLIDE_SHAPE = """Slide JSON: {"id","node" (from the storyline),"archetype","titl
  ...archetype fields..., "source": {"text": the report's title or the file's name, "prov": [ids]}, "footnotes": [...],
  "tags": optional ["Non-exhaustive"] (a stamp such as "Preliminary" or "Draft" only when the brief asks for one),
  "notes": 40 to 120 words, plain sentences the presenter reads aloud}.
+The reader has only this file: no word on the page, in the notes or in a source about how it was made, an earlier version or what changed since.
 Notes are for the presenter only: no fact, calc or option ids, no "prov", no JSON, no remarks about the brief, the
 storyline, the facts or corrections, no instructions to yourself.
 Every text element that holds numbers carries "prov": [fact ids] (bullets as {"text","prov"}; cells as
@@ -1682,7 +1686,7 @@ def fill_checks(slides, density: str = "read", facts=None, more: bool = True) ->
                                ensure_ascii=False)          # under a plan that never mentions it)
             page = [v for _, v, _u in _numbers(body_, None)]
             page += [v for f_ in facts or [] for _, v, _u in _numbers(str(f_.get("text") or ""), None)]   # a fact
-            # quoted in a note is context (P14 sends a figure the chart does not plot there); a derived one is not
+            # quoted in a note is context; a derived one is not
             stray_ = [raw for t_ in notes_ for raw, v, u in _numbers(t_, None)
                       if (u or abs(v) >= 100 or "." in raw) and not any(abs(abs(v) - abs(pv)) <= 1e-6 + 0.006 * abs(v)
                                                                          for pv in page)]
@@ -2094,10 +2098,9 @@ def restated_figures(slides, most: int = 2) -> dict[int, list[str]]:
                         co = v.get("callout")
                         if isinstance(co, dict):
                             walk(co.get("text"), "the chart callout")
-                        cats = [str(x) for x in v.get("categories") or []]
                         ser = [se for se in v.get("series") or [] if isinstance(se, dict)]
                         vals = (ser[0].get("values") or []) if ser else []
-                        yrs = rate_years(cats, vals)       # the renderer draws the arrow by the same rule
+                        yrs = growth_years(v)              # the renderer draws the arrow by the same rule
                         if v.get("cagr") is not False and yrs and len(ser) == 1 and v.get("kind", "column") in (
                                 "column", "line") and all(isinstance(x, (int, float)) and x > 0 for x in (vals[0], vals[-1])):
                             g = (vals[-1] / vals[0]) ** (1 / yrs) - 1
@@ -3299,6 +3302,14 @@ def _slide_score(msgs) -> tuple[int, int]:
     return sum(1 for m in msgs if str(m).startswith(tags)) + (100 if blank else 0), len(msgs)
 
 
+def _slide_worse(after, before) -> bool:
+    """A rewrite left the slide worse: more blockers, or as many with a figure among them that has no source and was not
+    there before (a rival's invented "$999m" in exchange for a missing source line)."""
+    loose = lambda msgs: {raw for m in msgs if str(m).startswith("[P13]") and "without a source: " in str(m)      # noqa: E731
+                          for raw, _v, _u in _numbers(str(m).split("without a source: ", 1)[1], None)}
+    return _slide_score(after)[0] > _slide_score(before)[0] or bool(loose(after) - loose(before))
+
+
 @a_check(dict)
 def _content_failures(res: dict, facts=None) -> dict[int, list[str]]:
     out: dict[int, list[str]] = {}
@@ -4183,7 +4194,7 @@ def build(brief: str, out_dir: str, slides_wanted: int = 12, client=None, rules=
     if _THIN.on(client, insert, start, fixed_pages, revise, _thin_tpl, house_rules, strict):
         _stage("writing the deck (thin path)")
         try:                                   # answer first, then the pages in parallel; any failure falls through to the full pipeline
-            _res = _THIN.run(client, os.environ.get("MH_DECK_WRITER_MODEL") or MODEL, brief, facts, out, task_id,
+            _res = _THIN.run(client, MODEL, brief, facts, out, task_id,
                              lambda sy_, us_, mt_: _call(client, STORY_MODEL, sy_, us_, f"{task_id}-answer", mt_),
                              theme=json.dumps(theme or brand or {}) if (theme or brand) else "",
                                template=_thin_tpl, palette=_THIN.palette_from(theme))
@@ -4881,7 +4892,7 @@ design. {HONESTY} A number that is not in the facts is written [GAP: what is mis
         slide in one call, so a figure is worked out once and quoted the same everywhere. The per-slide writers (six in
         parallel, none seeing the others' pages) put one event at 2% on the cover and 0.35% on page 9, and a blind MD
         scored a plain model writing the deck freely 7.75 against this pipeline's 5.25 on the same facts (8 Dec 2026,
-        /mnt/project-files/head-to-head/blind_review.md). The model is MH_DECK_WRITER_MODEL, else the build's model.
+        /mnt/project-files/head-to-head/blind_review.md). The model is the build's (core/models.py, role "write").
         Returns the slides, or None to fall back to one call per slide (call failed, wrong count)."""
         nonlocal calls
         body = [x for x in plan if x.get("archetype") not in ("agenda", "section_divider")]
@@ -4898,7 +4909,7 @@ design. {HONESTY} A number that is not in the facts is written [GAP: what is mis
             swallowed(_ce, "forge.build.company_skill")
         try:
             from meshpool_harness.assistant import HONESTY
-            got = _call(client, os.environ.get("MH_DECK_WRITER_MODEL") or MODEL, f"""You write a WHOLE {'' if plain_deck else 'consulting '}deck as JSON for a
+            got = _call(client, MODEL, f"""You write a WHOLE {'' if plain_deck else 'consulting '}deck as JSON for a
 renderer that owns all design: one author, so every figure is worked out once and is the same wherever it appears.
 {HONESTY} A number that is not in the facts is either derived by arithmetic you show in a footnote, or written [GAP: what is missing].
 {read_txt} Each title is a full-sentence action title
@@ -4984,16 +4995,16 @@ built by the engine: do not write them.""",
             # Ferrari run's Sonnet call at 121 s and the build fell back to the structured path (8 Dec 2026)
             # DeepSeek answers at once, so 90 s of silence means a stall; Claude models may think for minutes while the wire only sends
             # keep-alives (ferrari3: the 184 s Sonnet call was cut at 90 s twice and the build fell back, 8 Dec 2026)
-            os.environ.setdefault("MH_STREAM_FIRST_S", "300" if str(os.environ.get("MH_DECK_WRITER_MODEL") or MODEL).lower().startswith(("claude", "anthropic")) else "90")
+            os.environ.setdefault("MH_STREAM_FIRST_S", "300" if str(MODEL).lower().startswith(("claude", "anthropic")) else "90")
             os.environ.setdefault("MH_STREAM_IDLE_S", "120")
             long_ = {"_call_s": TLN.call_cap(600)} if isinstance(client, TLN.GuardedClient) else {}      # the guard's 240 s is for short calls
             msgs_ = [{"role": "system", "content": system}, {"role": "user", "content": user}]
             got_ = ""
             for part_ in range(3):             # a script cut off at the output cap is continued, never thrown away
-                r_ = client.chat(model=os.environ.get("MH_DECK_WRITER_MODEL") or MODEL, messages=msgs_, max_tokens=mt,
+                r_ = client.chat(model=MODEL, messages=msgs_, max_tokens=mt,
                                  temperature=0.2, task_id=f"{task_id}-code" + (f"-cont{part_}" if part_ else ""), role="worker",
                                  **({"extra": {"reasoning_effort": os.environ.get("MH_WRITER_EFFORT", "medium")}}
-                                    if os.environ.get("MH_WRITER_EFFORT", "medium") and str(os.environ.get("MH_DECK_WRITER_MODEL") or MODEL).lower().startswith(("claude", "anthropic")) else {}), **long_)
+                                    if os.environ.get("MH_WRITER_EFFORT", "medium") and str(MODEL).lower().startswith(("claude", "anthropic")) else {}), **long_)
                 ch_ = r_["choices"][0]
                 got_ += ch_["message"].get("content") or ""
                 if ch_.get("finish_reason") != "length":
@@ -5055,7 +5066,7 @@ built by the engine: do not write them.""",
             TLN.fallback("code-mode deck writer", "no script ran after the model call(s); the structured slide writers were used")
             print("FALLBACK: code-mode deck writer produced no deck; using the structured slide writers", file=sys.stderr)
             (out / "fallback.json").write_text(json.dumps({"from": "code", "to": "structured",
-                                                           "model": os.environ.get("MH_DECK_WRITER_MODEL") or MODEL}))
+                                                           "model": MODEL}))
         if cd:
             calls += cd["calls"]
             (out / "code_deck.json").write_text(json.dumps({k: v for k, v in cd.items()}, indent=1, default=str))
@@ -5173,7 +5184,7 @@ built by the engine: do not write them.""",
             break
     from engines.forge import clarity                          # a second, smaller model reads every line once
     from engines.forge import data_claims                      # and what the lines say about the user's table, against it
-    clear = []
+    clear, read_lines = [], set()                              # its reports, and the lines it has read in this build
     from engines.forge import truth as TRU
     doubted: set[str] = set()                                  # lines both readers call false that no correction could put right
 
@@ -5220,7 +5231,7 @@ built by the engine: do not write them.""",
     elif at_state is None:
         _stage("checking that every line reads clearly")
         consistency_checks(slides, client, critics.text_models(critics.settings(rules)), f"{task_id}-consistency", wait=0)
-        clear.append(clarity.review(slides, client, main_model=MODEL, task_id=task_id + "-clarity"))
+        clear.append(clarity.review(slides, client, seen=read_lines, main_model=MODEL, task_id=task_id + "-clarity"))
         calls += 1
         _cl = clear[-1] or {}
         true_to_table(None, "")
@@ -5250,6 +5261,9 @@ built by the engine: do not write them.""",
             for b_ in TRU.problems(slides, known_true(), doubted):
                 if not is_fixed(b_.slide - 1):
                     fails.setdefault(b_.slide, []).append(f'[truth] "{b_.text[:140]}": {b_.why}. Say only what the table and the request say, or leave it out')
+            for b_ in TRU.exhibits(slides, known_true()):
+                if not is_fixed(b_.slide - 1):
+                    fails.setdefault(b_.slide, []).append(f"[truth] the chart or table shows {b_.text}, and {b_.why}. Write the file's figure, or say on the slide which case, year or unit this one is")
         except Exception as _swx:  # noqa: BLE001 - the last check before the file is written runs again
             swallowed(_swx, "forge.build.truth")
         for n, msgs in restated_figures(slides).items():
@@ -5423,12 +5437,6 @@ built by the engine: do not write them.""",
             grounded_log.extend(drop_mislabelled_stats(slides, facts))
         except Exception as e:  # noqa: BLE001 - a check that cannot run changes nothing
             grounded_log.append(f"unit check skipped: {type(e).__name__}")
-        try:                                  # a bullet quoting a figure its chart does not plot goes to the footnotes
-            for n_, s_ in enumerate(slides, 1):   # before every draw (P14): a rewrite or the panel's revision that
-                for m_ in WR.move_unplotted(s_, rules):   # brought one back never reaches the page (live run, Dec 2026)
-                    grounded_log.append(f"slide {n_}: moved {m_}")
-        except Exception as e:  # noqa: BLE001 - the check after rendering still reports what is left
-            grounded_log.append(f"chart agreement skipped: {type(e).__name__}")
         from engines.forge import trace as _TRI   # labelled illustrative only when the user asked for it
         if not GR.has_sources(brief) and _TRI.asked_illustrative(GR.request_of(brief)):
             try:
@@ -5612,7 +5620,7 @@ choice or the number of items; never layout. Keep node and keep the point of the
             TLN.lost(f"The rewrite of slide{'s' if len(ns_) > 1 else ''} {', '.join(map(str, ns_))}",
                      lost_fix[0][1])
         if repaired:                                            # repaired slides get the same clarity read
-            clear.append(clarity.review(slides, client, only=repaired, main_model=MODEL,
+            clear.append(clarity.review(slides, client, seen=read_lines, only=repaired, main_model=MODEL,
                                         task_id=f"{task_id}-clarity-{tag}"))
             calls += 1
             true_to_table(repaired, f"-{tag}")
@@ -5684,7 +5692,7 @@ slide JSON.
                 slides[n - 1] = got
                 done.add(n - 1)
         if done:
-            clear.append(clarity.review(slides, client, only=done, main_model=MODEL, task_id=f"{task_id}-clarity-rev"))
+            clear.append(clarity.review(slides, client, seen=read_lines, only=done, main_model=MODEL, task_id=f"{task_id}-clarity-rev"))
             calls += 1
             true_to_table(done, "-rev")
         return done
@@ -6023,7 +6031,7 @@ slide JSON.
                 return None
             calls += 1
             if changed:
-                clear.append(clarity.review(slides, client, only={c - 1 for c in changed}, main_model=MODEL,
+                clear.append(clarity.review(slides, client, seen=read_lines, only={c - 1 for c in changed}, main_model=MODEL,
                                             task_id=f"{task_id}-clarity-{tag}"))
                 calls += 1
                 true_to_table({c - 1 for c in changed}, f"-{tag}")
@@ -6185,7 +6193,7 @@ slide JSON.
             fails = collect(r, res)
         same = len(slides) == len(pre_g[0]) and all(a.get("node") == b.get("node") for a, b in zip(slides, pre_g[0]))
         worse = [n for n in range(1, len(slides) + 1)
-                 if same and _slide_score(fails.get(n, []))[0] > _slide_score(pre_g[1].get(n, []))[0]]
+                 if same and _slide_worse(fails.get(n, []), pre_g[1].get(n, []))]
         if worse:                                            # a rework for the look never costs a page its facts:
             for n in worse:                                  # the live bank deck went from 18 failures to 30
                 slides[n - 1] = _cp.deepcopy(pre_g[0][n - 1])
@@ -6311,7 +6319,7 @@ slide JSON.
         fails2 = collect(r, res)
         if len(slides) == len(before):
             for n in range(1, len(slides) + 1):
-                if _slide_score(fails2.get(n, []))[0] > _slide_score(fails.get(n, []))[0]:
+                if _slide_worse(fails2.get(n, []), fails.get(n, [])):
                     slides[n - 1] = _copy.deepcopy(before[n - 1])
             r, res = draw()
             fails2 = collect(r, res)
@@ -6367,7 +6375,7 @@ slide JSON.
         TLN.lost("The last check of every statement against the file", f"{type(_tx).__name__}: {_tx}")
     # fit: what the writer still could not bring inside a limit (a title, words, bullets, text that overflows or was
     # shrunk below the floor, boxes that overlap or text that collides on the page) is cut in the drawn file itself,
-    # the cut text kept in the speaker notes (engines/forge/fit.py). Nothing redraws the deck after this point.
+    # the cut text kept in qa.json (engines/forge/fit.py). Nothing redraws the deck after this point.
     fit_max = 0 if os.environ.get("MH_FIT", "1") == "0" else 3
     fit_ran = False
     for k in range(fit_max):
@@ -6471,7 +6479,7 @@ slide JSON.
     return {"timeline": timeline_rep, "pptx": str(pptx), "calls": calls, "rounds": rounds, "rules": res["rules"], "density": density,
             "not_checked": _unchecked_list(res.get("failures") or []),   # checks that could not run (LibreOffice)
             "unresolved": {k: v for k, v in left.items()}, "review": verdict, "panel": panel, "trace": trace_rep,
-            "quality": quality, "truth": {k: truth_rep[k] for k in ("changed", "removed")} if truth_rep else None,
+            "quality": quality, "truth": {k: truth_rep[k] for k in ("changed", "removed", "asks")} if truth_rep else None,
             "slides": len(slides), "design": dz, "illustrative": list(illustrative), "illustrative_some": list(illus_some), "sizing": sizing_method,
             "source_files": GR.has_sources(brief), "web_sources": any("http" in str(f.get("text") or "") for f in facts
                                                                  if isinstance(f, dict)),

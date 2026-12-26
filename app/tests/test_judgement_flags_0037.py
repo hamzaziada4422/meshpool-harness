@@ -99,9 +99,10 @@ def test_real_growth_is_left_alone():
 
 # ---- P14: the market price a chart is measured against is not a figure the chart must plot ----------------------------
 def test_market_price_beside_a_valuation_chart_is_not_unplotted():
-    from engines.forge.validate_pptx import unplotted_figures
-    charts = [{"series": [{"values": [41.13, 37.85, 40.57]}], "formats": [""]}]
+    from engines.forge.validate_pptx import know, unplotted
+    files = know({}, [{"id": "F1", "text": "Market price EGP 21.20"}, {"id": "F2", "text": "DCF EGP 41.13, peers EGP 37.85, deals EGP 40.57"}])["pptx"]["agreement"]
+    charts = [{"series": [{"values": [41.13, 37.85, 40.57]}], "categories": ["DCF", "Peers", "Deals"], "formats": ['"EGP "0.00']}]
     texts = ["Every method and every sensitivity point sits above the EGP 21.20 market price", "21.20 EGP",
              "Revenue reached EGP 55.10 a share"]
-    got = [raw for raw, _, _ in unplotted_figures(charts, texts)]
+    got = unplotted(charts, texts, files)
     assert "21.20" not in " ".join(got) and any("55.1" in r for r in got)

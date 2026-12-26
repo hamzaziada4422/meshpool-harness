@@ -33,13 +33,16 @@ from pptx.enum.text import MSO_ANCHOR, PP_ALIGN
 from pptx.oxml.ns import qn
 from pptx.util import Emu, Inches, Pt
 
-from .common import numbers as number_tokens, open_pptx, positive_axis_ids, rate_years, replace_file
+from .chart_auto import growth_years
+from .common import numbers as number_tokens, open_pptx, positive_axis_ids, replace_file
 from . import client_frame as CLF
 from .density import condense
 from .shape import settle_in_place
 from . import house as HS
 from . import notes as NT
 from . import meaning as MG
+from .label_decimals import asked, counted, whole_format
+from .sourced import cites_of
 from .template import default_template, layout
 from meshpool_harness.core.swallowed import swallowed
 
@@ -1498,6 +1501,7 @@ class Ctx:
         self.drawn = {}              # slide number -> the chart kinds really drawn (the visualization graph learns from it)
         self.pages = []               # (page, section) of every page drawn: the agenda's page ranges (chrome.py)
         self.agenda_slots = []        # agenda rows waiting for their page range
+        self.cites = {}               # slide number -> what its plan says and cites (sourced.cites_of)
         self.plan = {}                # slide number -> the cells its plan fills (plan_cells), for the check after
 
     def miss(self, n, where, words):
@@ -2924,9 +2928,9 @@ def _chart(ctx, sl, n, c, x, y, w, h, name="Chart"):
     cd = CategoryChartData()
     cd.categories = cats
     allv = [float(v) for se in series for v in se["values"] if isinstance(v, (int, float))]
-    dec = c.get("decimals")
-    dec = int(dec) if dec is not None else _decimals(allv)
+    dec = asked(c, series, _decimals(allv))
     fmt = "#,##0" + ("." + "0" * dec if dec else "")
+    whole = counted(series, str(c.get("unit") or ""), "stacked" in kind)
     u = str(c.get("unit", "")).strip()
     usfx = {"%": "%", "x": "x", "pp": " pp"}.get(u.lower(), "")
     look = MG.read(dict(c, kind=kind), *head_of(ctx, c), theme=CF.THEME.get())   # status words, losses, actual and plan
@@ -3050,7 +3054,8 @@ def _chart(ctx, sl, n, c, x, y, w, h, name="Chart"):
                         f.fill.fore_color.theme_color = look.positive or TC.ACCENT_1
         look.paint(s, k)
         s.data_labels.show_value = True
-        s.data_labels.number_format = f'{fmt}" {look.mark[k]}"' if k in look.mark else fmt
+        own = whole_format(fmt) if whole[k] else fmt      # 214 managers, beside a span of 3.8
+        s.data_labels.number_format = f'{own}" {look.mark[k]}"' if k in look.mark else own
         s.data_labels.number_format_is_linked = False
         s.data_labels.font.size = Pt(_bar_label_size(cats, w, h) if kind == "bar" else T["label"])   # as its names: values
         _no_wrap(s.data_labels)                                                   # taller than their row ran into each other
@@ -3071,7 +3076,7 @@ def _chart(ctx, sl, n, c, x, y, w, h, name="Chart"):
                     # sat on the segment coming down into it)
                     if (nb and isinstance(v, (int, float)) and all(isinstance(q, (int, float)) for q in nb)
                             and all(q > v for q in nb)):
-                        _point_label(s, j, XL_LABEL_POSITION.BELOW, fmt, T["label"])
+                        _point_label(s, j, XL_LABEL_POSITION.BELOW, own, T["label"])
             gap, ends = None, len(vals) > 12
             if multi and allv:                            # lines too close to carry every value: "24,388" printed over
                 from .chartforms import _crowded_line_label as _cl, line_label_gap   # "25,736" month after month. Each
@@ -3102,7 +3107,7 @@ def _chart(ctx, sl, n, c, x, y, w, h, name="Chart"):
                     if pos == "drop":
                         _delete_label(s.points[j])
                     elif pos:
-                        _point_label_pos(s.points[j], fmt, T["label"], XL_LABEL_POSITION.ABOVE if pos == "above"
+                        _point_label_pos(s.points[j], own, T["label"], XL_LABEL_POSITION.ABOVE if pos == "above"
                                          else XL_LABEL_POSITION.BELOW)
             _line_events(s, k, series, cats, c, T["label"])   # after the crowding pass: an event's label stays
         else:                                             # inside a stacked segment: the colour that reads on its fill
@@ -3201,7 +3206,7 @@ def _annotate_columns(ctx, sl, n, gf, c, cats, se, x, y, w, h, dec, unit, stack=
         tcat_none = True
     else:
         tcat_none = False
-    n_years = rate_years(cats, vals) if c.get("cagr", True) is not False else None
+    n_years = growth_years(c, None if stack else 0) if c.get("cagr", True) is not False else None
     periods = bool(n_years)
     target = c.get("target") if isinstance(c.get("target"), (int, float)) else None
     tcat = [] if tcat_none else [j for j, cv in enumerate(cats) if _TARGET_CAT.search(cv)]
@@ -5086,6 +5091,22 @@ def a_argument_only(ctx, s, sl, n):
     argument_layout(ctx, s, sl, n)
 
 
+def last_line_inset(title: str, w: float, size: float, f, lines: int) -> float:
+    """What a cover title box of width w gives up on its far side so that a title of 4 words or more ends on two words, on
+    as many lines and with every word whole, whether the program sets it as measured or a little wider or narrower (P26:
+    "Harbour Rovers stadium / assessment"). 0 when it already does, or when no width does it."""
+    from .visual_check import _lines
+    if lines < 2 or len(title.split()) < 4:
+        return 0.0
+    for k in range(0, 60):                                 # a tenth of an inch at a time
+        if w - 0.1 * k < 2.5:
+            break
+        laid = [_lines(title, w - 0.1 * k, size, f, z) for z in (0.93, 0.97, 1.0)]
+        if all(len(ls) <= lines and len(ls[-1].split()) > 1 and not any(ln.endswith(("-", "\u2010", "\u2013")) for ln in ls) for ls in laid):
+            return 0.1 * k
+    return 0.0
+
+
 # ------------------------------------------------------------------ archetypes
 def a_cover(ctx, s, sl, n):
     """Opening (and end) slide: short accent bar, large serif title, subtitle, hairline, date line, firm label.
@@ -5154,7 +5175,7 @@ def a_cover(ctx, s, sl, n):
     tf = t.text_frame
     tf.word_wrap = True
     tf.vertical_anchor = MSO_ANCHOR.TOP if secs else MSO_ANCHOR.BOTTOM
-    tf.margin_left = tf.margin_right = Inches(0)
+    tf.margin_left, tf.margin_right = Inches(0), Inches(last_line_inset(clean(s["title"]), edge_ - x, size, f, lines))
     if secs:
         tf.margin_top = tf.margin_bottom = Inches(0)
     tf.text = clean(s["title"])
@@ -5361,14 +5382,14 @@ def a_closing(ctx, s, sl, n):
     nx = LEFT
     ax, aw = span24(1, 7) if has_what else (span24(1, 18) if has_when else span24(1, 23))
     dx, dw = (span24(8, 18) if has_when else span24(8, 23))
-    in_ = LEFT + POINT_MARK + 0.18                            # clear of the icons (spacing S10)
-    ax, aw = max(ax, in_), aw - max(0.0, in_ - ax)
+    clear = max(0.0, LEFT + POINT_MARK + 0.18 - ax)           # the box starts on its grid column (P7), its words clear of
+    aw -= clear                                               # the icons (spacing S10)
     wx, ww = span24(19, 23)
     y0 = TITLE_RULE_Y + 0.06
     who_ = any(st.get("owner") for st in steps)
     when_ = any(st.get("timing") for st in steps)
     when_head = "Owner and timing" if who_ and when_ else "Owner" if who_ else "Timing"
-    heads = [(LEFT, aw + ax - LEFT, s.get("columns", ["Action"])[0] if s.get("columns") else "Next step")] + \
+    heads = [(LEFT, aw + clear + ax - LEFT, s.get("columns", ["Action"])[0] if s.get("columns") else "Next step")] + \
         ([(dx, dw, "What it involves")] if has_what else []) + ([(wx, ww, when_head)] if has_when else [])
     hz = T["head"]                                           # every head on one line: "Owner and timing" wrapped
     while hz > 11 and any(_need_w(t, hz, True) > w - 0.04 for x, w, t in heads):   # up into the section number
@@ -5459,7 +5480,9 @@ def a_closing(ctx, s, sl, n):
             _write(_box(sl, nx, y + 0.04, 0.5, rh - 0.1, f"role_numeral_{i + 1}", mid),
                    [{"text": str(i + 1), "size": T["num"], "bold": True, "heading": True, "numbers": False,
                      "color": TC.ACCENT_1}])
-        _write(_box(sl, ax, y + 0.04, aw, rh - 0.1, f"Action{i + 1}", mid), a, ctx, n)
+        act = _box(sl, ax, y + 0.04, aw + clear, rh - 0.1, f"Action{i + 1}", mid)
+        act.text_frame.margin_left = Inches(clear)
+        _write(act, a, ctx, n)
         if d:
             _write(_box(sl, dx, y + 0.04, dw, rh - 0.1, f"Detail{i + 1}", mid), d, ctx, n)
         if wh:
@@ -6708,7 +6731,8 @@ def _bench_panel(ctx, sl, n, c, x, y, w, h, rows_n, name, median_row=True):
     med = c.get("median")
     pts = [v for v in vals if v is not None] + ([float(med)] if med is not None else [])
     unit = c.get("unit", "x")
-    dec = c.get("decimals", 0 if unit == "%" and _decimals(pts) == 0 else 1)   # "11%", not "11.0%": no digit nobody gave
+    dec = c["decimals"] if isinstance(c.get("decimals"), int) else 0 if unit != "x" and _decimals(pts) == 0 else 1   # "11%", not "11.0%"
+    dec = asked(dict(c, unit=unit, decimals=dec), [{"name": c.get("title"), "values": pts}], _decimals(pts))        # nor 12.0 companies
     shown = [0.0 if v is None else v for v in vals] + ([float(med)] if med is not None else [])
     hi = max(pts) if pts else 1.0
     lo = min(0.0, min(pts)) if pts else 0.0
@@ -7227,7 +7251,7 @@ def apply_rtl(prs) -> int:
     """Every paragraph that is mostly Arabic reads right to left: rtl on the paragraph, right alignment (a centred
     paragraph stays centred), the Arabic language tag and a complex-script face on each run. Deterministic, after
     layout, so any model's Arabic text renders correctly. Returns the number of paragraphs changed."""
-    from .common import AR_WORDS, is_rtl
+    from .common import AR_WORDS, in_order, is_rtl
     A = "{http://schemas.openxmlformats.org/drawingml/2006/main}"
     n = 0
     W = prs.slide_width
@@ -7269,6 +7293,7 @@ def apply_rtl(prs) -> int:
         turned = any((sh.name or "").startswith("rtl:mirrored") for sh in sl.shapes)
         from .chrome import PREFIXES                       # these keep the edge they hug (chrome.mirrored_align)
         edge = {p for sh in sl.shapes if (sh.name or "").startswith(PREFIXES) for p in sh._element.iter(f"{A}p")}
+        under = {p for sh in sl.shapes if (sh.name or "").startswith("role_subtitle") for p in sh._element.iter(f"{A}p")}
         for p in sl._element.iter(f"{A}p"):
             ts = list(p.iter(f"{A}t")) if turned else []        # the engine's own words, in the slide's language
             whole, own = "".join(t.text or "" for t in ts), False
@@ -7280,12 +7305,16 @@ def apply_rtl(prs) -> int:
             text = "".join(t.text or "" for t in p.iter(f"{A}t"))
             first = next((c for c in text if c.isalpha()), "")            # "سرّعوا SR-01 Al Aziziyah" on an Arabic slide starts from the right
             if not own and not is_rtl(text) and not (turned and is_rtl(first)):
-                ppr = p.find(f"{A}pPr")                    # "01" over an Arabic name: on the side the name starts from
-                if turned and p not in edge and re.fullmatch(r"[\d\W_]*\d[\d\W_]*", text) and (ppr is None or ppr.get("algn") in (None, "l", "just")):
+                if turned and text.strip():
+                    ppr = p.find(f"{A}pPr")
                     if ppr is None:
                         ppr = p.makeelement(f"{A}pPr", {})
                         p.insert(0, ppr)
-                    ppr.set("algn", "r")
+                    ppr.set("rtl", "0")                    # said outright: left open, "+9% p.a." was drawn ".p.a 9%+"
+                    # "01" over an Arabic name, "$m" under an Arabic title: on the side the words start from
+                    if p not in edge and (p in under or not any(c.isalpha() for c in text) and any(c.isdigit() for c in text)) \
+                            and ppr.get("algn") in (None, "l", "just"):
+                        ppr.set("algn", "r")
                 continue
             ppr = p.find(f"{A}pPr")
             if ppr is None:
@@ -7294,6 +7323,9 @@ def apply_rtl(prs) -> int:
             ppr.set("rtl", "1")
             if ppr.get("algn") in (None, "l", "just"):
                 ppr.set("algn", "r")
+            ts = [t for t in p.iter(f"{A}t") if t.text]
+            for t, said in zip(ts, in_order([t.text for t in ts])):
+                t.text = said
             for r in p.iter(f"{A}r", f"{A}fld"):
                 rpr = r.find(f"{A}rPr")
                 if rpr is None:
@@ -7911,13 +7943,6 @@ def _render(slides: list[dict], out_path: str, template: str | None = None, carr
             bad = None
         except Exception as e:                             # noqa: BLE001 - a wrong-typed field costs this slide only
             s, bad = dict(raw, tags=[]), f"{type(e).__name__}: {e}"
-        try:                                               # a growth percent must agree with the plotted series
-            from .claims import reconcile_growth_claims
-            _new = reconcile_growth_claims(s)
-            if _new is not s:                              # edit the slide in place: later steps write back into it
-                s.update(_new)
-        except Exception as _cx:                           # noqa: BLE001
-            swallowed(_cx, "forge.render.claims")
         spec = s.pop("_design", None)                      # a design-first layout spec (design.py), if any
         n += 1
         try:                                               # the cells as the writer filled them, before any reflow
@@ -8014,6 +8039,7 @@ def _render(slides: list[dict], out_path: str, template: str | None = None, carr
                                for r in left)])
         if isinstance(raw, dict):
             _track_cited(ctx, raw, sl, n)
+            ctx.cites[str(n)] = cites_of(raw)               # what the plan says and cites on this page (P13, P14)
         if arch not in ("cover", "agenda", "end", "executive_summary") and str(s.get("section") or "").strip():
             ctx.pages.append((n, str(s["section"])))        # page ranges for the agenda (chrome.py)
         if s.get("notes") and not NOTES["off"]:             # the one writer of a slide's notes: presenter prose only
@@ -8039,6 +8065,7 @@ def _render(slides: list[dict], out_path: str, template: str | None = None, carr
     _reading_order(prs)
     _no_line_shadows(prs)                                   # arrows and lines never carry a shadow
     _chart_rules(prs)                                       # black text, axes without tick marks
+    MG.light_forecasts(prs)
     if OPEN_LOOK:
         _open_boxes(prs)                                    # white space, not grey boxes
     try:                                                    # File > Info: the deck's title and the user, never
@@ -8059,7 +8086,7 @@ def _render(slides: list[dict], out_path: str, template: str | None = None, carr
         errors.append(f"type-scale pass skipped: {type(e).__name__}: {e}")
     CLF.finish(out_path, template)                           # a client's own theme back in, whole
     prov_path = str(Path(out_path).with_suffix("")) + ".provenance.json"
-    Path(prov_path).write_text(json.dumps({"slides": ctx.prov, **({"plan": ctx.plan} if ctx.plan else {})}, indent=1))
+    Path(prov_path).write_text(json.dumps({"slides": ctx.prov, **({"plan": ctx.plan} if ctx.plan else {}), "cites": ctx.cites}, indent=1))
     from .integrity import sign as _sign
     _sign(prov_path, out_path)                              # the checker only believes a provenance map we signed
     return {"slides": n, "errors": errors, "provenance": prov_path, "design": ctx.design, "remarks": remarks,

@@ -14,7 +14,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass, field
-from itertools import combinations
+from itertools import combinations, takewhile
 
 from . import data_claims as D
 from . import follows as FO
@@ -628,59 +628,47 @@ def _at_odds(found: list, src: Sources, gone: set) -> list[Problem]:
 
 
 # ---- the exhibits
-def right_exhibits(slides: list[dict], src: Sources) -> list[dict]:
-    """A chart or table of the table's own rows whose figures are one of its columns has every figure of that column right."""
-    edits = []
+def exhibits(slides: list[dict], src: Sources) -> list[Problem]:
+    """A chart or table of the table's own rows, most of whose figures are one of its columns, and the ones that are not: a question with
+    both values. It can be a slip, a scenario, a restated year or another unit, so nothing is written over. A figure that the person's
+    words or another file give is right."""
+    out: list = []
+    given = {v for v, _u in src.numbers}
 
-    def put(n, name, c, old, new):
-        edits.append({"id": f"s{n}", "old": f"{name}: {old}", "new": f"{name}: {new}", "issue": f"the table's {c}"})
+    def ask(n, path, rows, vals, whole):
+        found = [(sum(r is not None for r in at), c, at, t) for t in src.tables for at in [rows(t)] if sum(r is not None for r in at) > 2 and (not whole or None not in at)
+                 for c in [_which([v for v, r in zip(vals, at) if r is not None], [r for r in at if r is not None], t)] if c]
+        odd = [[(i, r, c, true) for i, r in enumerate(at) if r is not None and vals[i] is not None and (true := D._num(r.get(c, ""))) is not None and not _same(vals[i], true)
+                and not any(_same(vals[i], g) for g in given)] for _k, c, at, _t in found]
+        for i, r, c, true in min(odd, key=len, default=[]):
+            name = next(iter(r.values()))
+            out.append(Problem(n, path, f"{name}: {vals[i]:,g}", f"the file has {true:,g} for {name} ({c})"))
 
-    def fix(n, x):
-        cats = x.get("categories")
-        for t in src.tables:
+    def fix(n, path, x):
+        def at(t):
             key = D._label(t, list(t[0]))[0]
-            at = {str(r[key]).lower(): r for r in t}
-            row = lambda s: at.get(str(s).strip().lower()) or next((r for k, r in at.items() if re.search(rf"(?<![A-Za-z0-9]){re.escape(k)}(?![A-Za-z0-9])", str(s).lower())), None)  # noqa: E731
-            if isinstance(cats, list) and isinstance(x.get("series"), list):
-                rows = [row(c) for c in cats]
-                for s in x["series"] if len(rows) > 2 and all(rows) else []:
-                    vals = s.get("values") if isinstance(s, dict) else None
-                    if not isinstance(vals, list) or len(vals) != len(rows):
-                        continue
-                    c = _which(vals, rows, t)
-                    for i, r in enumerate(rows) if c else ():
-                        true = D._num(r.get(c, ""))
-                        if isinstance(vals[i], (int, float)) and true is not None and not _same(vals[i], true):
-                            put(n, r[key], c, vals[i], true)
-                            vals[i] = type(vals[i])(true) if float(true).is_integer() else true
-            grid = x.get("rows")
-            if isinstance(grid, list) and len(grid) > 2 and all(isinstance(g, list) for g in grid):
-                rows = [next((r for cell in g[:2] if isinstance(cell, (str, int)) and (r := row(cell))), None) for g in grid]
-                for j in range(1, min(len(g) for g in grid)):
-                    pairs = [(g, r) for g, r in zip(grid, rows) if r is not None]
-                    if len(pairs) < 3:
-                        break
-                    vals = [D._num(str(g[j]).replace("**", "")) for g, _ in pairs]
-                    c = _which(vals, [r for _, r in pairs], t)
-                    for (g, r), v in zip(pairs, vals) if c else ():
-                        true = D._num(r.get(c, ""))
-                        if v is not None and true is not None and not _same(v, true):
-                            put(n, r[key], c, g[j], r[c])
-                            g[j] = f"{true:,g}" if true >= 1000 else r[c]
+            by = {str(r[key]).lower(): r for r in t}
+            return lambda s: by.get(str(s).strip().lower()) or next((r for k, r in by.items() if re.search(rf"(?<![A-Za-z0-9]){re.escape(k)}(?![A-Za-z0-9])", str(s).lower())), None)
+        cats, grid = x.get("categories"), x.get("rows")
+        for s in x["series"] if isinstance(cats, list) and isinstance(x.get("series"), list) else ():
+            vals = s.get("values") if isinstance(s, dict) else None
+            if isinstance(vals, list) and len(vals) == len(cats):
+                ask(n, path, lambda t: list(map(at(t), cats)), [v if isinstance(v, (int, float)) else None for v in vals], True)
+        if isinstance(grid, list) and len(grid) > 2 and all(isinstance(g, list) for g in grid):
+            for j in range(1, min(map(len, grid))):
+                ask(n, path, lambda t: [next((r for cell in g[:2] if isinstance(cell, (str, int)) and (r := at(t)(cell))), None) for g in grid],
+                    [D._num(str(g[j]).replace("**", "")) for g in grid], False)
 
-    def go(n, obj):
+    def go(n, path, obj):
         if isinstance(obj, dict):
-            fix(n, obj)
-            for k, v in obj.items():
-                if not str(k).startswith("_") and k != "alternatives":
-                    go(n, v)
-        elif isinstance(obj, list):
-            for v in obj:
-                go(n, v)
+            fix(n, path, obj)
+        for k, v in obj.items() if isinstance(obj, dict) else enumerate(obj):
+            if isinstance(v, (dict, list)) and not str(k).startswith("_") and k != "alternatives":
+                go(n, [*path, k], v)
     for i, s in enumerate(slides, 1):
         if isinstance(s, dict) and not s.get("fixed"):
-            go(i, s)
-    return edits
+            go(i, [i - 1], s)
+    return out
 
 
 def _same(a: float, b: float) -> bool:
@@ -713,8 +701,8 @@ def right_tops(slides: list[dict], src: Sources) -> tuple[list[dict], set]:
                 at = {r[key].lower(): r for r in t}
                 rows = [at.get(str(c).strip().lower()) for c in x["categories"]]
                 c = _which(vals, rows, t) if all(rows) else ""
-                if not c:
-                    continue
+                if not c or not all(isinstance(v, (int, float)) and _same(v, D._num(r.get(c, "")) or 0) for v, r in zip(vals, rows)):
+                    continue                               # a figure that is not the table's is asked about (exhibits), not written over
                 first = [r for _, r in D._ranked(t, c)]
                 first = first[:k] if sum(vals) / k > sum(D._num(r[c]) for r in t) / len(t) else first[::-1][:k]
                 old, x["categories"] = x["categories"], [r[key] for r in first]
@@ -768,6 +756,7 @@ def _shorter(text: str, src: Sources, near, n: int = 0, stale: set = frozenset()
     return (head + sep if sep else "") + best[:1].upper() + best[1:]
 
 
+EARLIER = "an earlier version of this work: what it was drawn from counts, the deck itself is no source"
 _FILE_HEAD = re.compile(r"(?m)^--- (.+?)(?: \([^()]*\))? ---[ \t]*$")
 _NO_NAME = {"source", "sources", "data", "from", "with", "based", "analysis", "analyses", "file", "files", "table", "sheet", "rows", "page", "pages", "chart", "figure", "figures", "calculation",
             "calculations", "estimate", "estimates", "attached", "provided", "given", "user", "your", "accessed", "المصدر", "المصادر", "تحليل", "بيانات", "ملف", "الملف", "جدول", "الجدول", "بناء", "على"}
@@ -784,13 +773,48 @@ def _source_heard(piece: str, corpus: str) -> bool:
     return len(words) == 1 or any(re.search(rf"(?<!\w){re.escape(a)}(?:\W|_)+(?:(?:of|the|and|for|في|من)\W+)?{re.escape(b)}", corpus) for a, b in zip(words, words[1:]))
 
 
+def _earlier(brief: str) -> tuple[str, dict]:
+    """(the brief without the decks this app drew before, {the name of each: {slide number: what its source line names}})."""
+    cut = re.split(r"(?m)^(--- .+? ---)[ \t]*$", brief)
+    kept, old = cut[0], {}
+    for head, body in zip(cut[1::2], cut[2::2]):
+        if EARLIER not in head:
+            kept += head + body
+            continue
+        at = old[head[4:].partition(f" ({EARLIER})")[0]] = {}
+        page = 0
+        for line in body.splitlines():
+            if line.startswith("## Slide "):
+                page = int("".join(takewhile(str.isdigit, line[9:])) or 0)
+            label, sep, said = line.strip("- ").partition(":")
+            if page and sep and label.strip().lower() in ("source", "sources", "المصدر"):
+                at.setdefault(page, []).extend(q.strip() for q in said.split(";") if q.strip())
+    return kept, old
+
+
+def _drawn_from(piece: str, old: dict, files: list[str]) -> list[str]:
+    """What stood behind the slide of an earlier version that a source names; the piece itself when it names no such deck."""
+    page = re.search(r"(?i)(?:\bslides?|شريحة)\s*(\d+)", piece)
+    low, name = piece.lower(), piece[:page.start() if page else None].partition(",")[0].strip().lower()
+    given = [f.lower() for f in files]
+    if any(f in low for f in given) or name in [f.rpartition(".")[0] for f in given] and not page:
+        return [piece]                                     # the person's files first: "Alder credit.xlsx" is not the deck "Alder credit.pptx"
+    deck = next((n for n in old if n.lower() in low or n.lower().rpartition(".")[0] == name), None)
+    if deck is None and (not page or not old or any(f.rpartition(".")[0] in low for f in given)):
+        return [piece]
+    decks = [old[deck]] if deck else list(old.values())
+    return [q for d in decks for n, got in d.items() if not page or n == int(page[1]) for q in got]
+
+
 def right_sources(slides: list[dict], brief: str, facts: list[dict]) -> list[dict]:
     """A source line names what the deck was made from. One that nothing given or read speaks of ("Company accounts" under a table
-    of depots.csv) becomes the name of the file, or of the page its facts came from, or goes."""
-    brief = str(brief or "")
+    of depots.csv) becomes the name of the file, or of the page its facts came from, or goes. A slide of an earlier version of the
+    same work is no source either: the line names what that slide was drawn from."""
+    brief, versions = _earlier(str(brief or ""))
+    behind = "\n".join(q for d in versions.values() for got in d.values() for q in got)
     files = [x for x in dict.fromkeys(_FILE_HEAD.findall("\n" + brief.partition("\n--- ")[1].strip("\n") + brief.partition("\n--- ")[2]))]
     cited = {str(f.get("id")): f for f in facts or [] if isinstance(f, dict) and not f.get("agent_asserted") and (f.get("url") or f.get("research"))}
-    corpus = "\n".join([brief] + [" ".join(str(f.get(k) or "") for k in ("text", "source", "url", "company", "label", "title")) for f in cited.values()]).lower()
+    corpus = "\n".join([brief, behind] + [" ".join(str(f.get(k) or "") for k in ("text", "source", "url", "company", "label", "title")) for f in cited.values()]).lower()
     edits = []
 
     def name_of(f):
@@ -806,12 +830,12 @@ def right_sources(slides: list[dict], brief: str, facts: list[dict]) -> list[dic
         old = src.get("text") if isinstance(src, dict) else src
         if isinstance(old, str) and old.strip() and not re.search(r"(?i)illustrative|توضيحي", old):
             parts = [q.strip() for q in re.split(r"\s*[;؛|]\s*", old) if q.strip()]
-            good = [q for q in parts if _source_heard(q, corpus)]
-            if len(good) < len(parts):
+            good = list(dict.fromkeys(q for p in parts for q in _drawn_from(p, versions, files) if _source_heard(q, corpus)))
+            if good != parts:
                 if not good:
                     read = [name_of(cited[str(i)]) for i in (src.get("prov") or [] if isinstance(src, dict) else []) if str(i) in cited]
                     good = [q for q in dict.fromkeys(read) if q][:3] or (files if len(files) <= 3 else [])
-                new = ", ".join(good) if good and good[0] in files else "; ".join(good)
+                new = (", " if all(q in files for q in good) else "; ").join(good)
                 if not new:
                     x.pop("source", None)
                 elif isinstance(src, dict):
@@ -830,7 +854,7 @@ def right_sources(slides: list[dict], brief: str, facts: list[dict]) -> list[dic
 def gate(slides: list[dict], src: Sources, doubted: set[str] | None = None) -> dict:
     """Edit `slides` in place: {"edits": [{"id", "old", "new", "issue"}], "removed", "changed", "left"}."""
     tops, stale = right_tops(slides, src) if src else ([], set())
-    edits = (right_grades(slides, src.tables) + right_signed(slides, src) if src else []) + right_exhibits(slides, src) + tops + (D.right_scale(slides, src.tables) if src else [])
+    edits = (right_grades(slides, src.tables) + right_signed(slides, src) if src else []) + tops + (D.right_scale(slides, src.tables) if src else [])
     for _ in range(4):                                      # a line cut short is read again as it now stands
         bad = problems(slides, src, doubted, stale)
         if not bad:
@@ -866,8 +890,9 @@ def gate(slides: list[dict], src: Sources, doubted: set[str] | None = None) -> d
     _notes(slides, src, edits, stale)
     seen = [e for e in edits if not e.get("notes")]
     left = problems(slides, src, doubted, stale)
-    return {"kind": "truth", "edits": edits, "changed": sum(bool(e["new"]) for e in seen), "removed": sum(not e["new"] for e in seen),
-            "left": [{"id": f"s{b.slide}", "text": b.text, "issue": b.why} for b in left]}
+    asks = exhibits(slides, src) if src else []
+    return {"kind": "truth", "edits": edits, "asks": [f"Slide {b.slide} shows {b.text}, and {b.why}" for b in asks], "changed": sum(bool(e["new"]) for e in seen), "removed": sum(not e["new"] for e in seen),
+            "left": [{"id": f"s{b.slide}", "text": b.text, "issue": b.why} for b in left + asks]}
 
 
 _FIRST = ("action", "title", "heading", "lead", "text", "label", "name")
@@ -958,10 +983,12 @@ def in_words(rep: dict | None) -> str:
     """What the person is told, or ""."""
     if not rep:
         return ""
+    asks = list(rep.get("asks") or [])[:3]
     gone, put = int(rep.get("removed") or 0), int(rep.get("changed") or 0)
     bits = []
     if gone:
         bits.append(f"took out {gone} statement{'s' if gone > 1 else ''} that the user's file and words do not bear out")
     if put:
         bits.append(f"put {put} right from the user's table")
-    return (" The last check " + " and ".join(bits) + ": say so in one plain sentence.") if bits else ""
+    return ((" The last check " + " and ".join(bits) + ": say so in one plain sentence.") if bits else "") + \
+        (" " + ". ".join(asks) + ". Nothing was written over: if it is another case, year or unit, say which on the slide, and if you can't tell, ask which figure is meant." if asks else "")

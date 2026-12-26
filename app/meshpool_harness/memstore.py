@@ -1227,6 +1227,11 @@ def incognito_end(chat_id: str) -> None:
         (_inc_dir() / re.sub(r"[^\w-]", "_", chat_id)[:80]).unlink()
 
 
+def incognito_chat(chat_id: str) -> bool:
+    """This chat is incognito and working right now."""
+    return bool(chat_id) and (_inc_dir() / re.sub(r"[^\w-]", "_", chat_id)[:80]).is_file()
+
+
 def incognito_active() -> bool:
     """An incognito chat is working right now. The memory tools every harness shares refuse to save meanwhile, so
     nothing said in it can reach memory (the tools run in another process and cannot see which chat is calling)."""

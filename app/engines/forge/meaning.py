@@ -26,6 +26,7 @@ import re
 from pptx.dml.color import RGBColor
 from pptx.enum.dml import MSO_LINE, MSO_THEME_COLOR as TC
 from pptx.oxml.ns import qn
+from pptx.util import Pt
 
 from . import status_words as SW
 from .measure import good_up, is_register, is_result, polarity, scale
@@ -235,6 +236,58 @@ class Look:
             for (a, j), c in self.point.items():
                 if a == i:
                     fill(s.points[j].format.fill, c)
+
+
+def _dark_inside(s, j: int) -> None:
+    """The figure of one bar in the colour of text, when it stands inside the bar: a label of its own, or a copy of the series' one."""
+    all_ = s._element.find(qn("c:dLbls"))
+    if all_ is None:
+        return
+    mine = next((d for d in all_.findall(qn("c:dLbl")) if d.find(qn("c:idx")).get("val") == str(j)), None)
+    look = all_ if mine is None else mine
+    place, shown = look.find(qn("c:dLblPos")), look.find(qn("c:showVal"))
+    if shown is None or shown.get("val") == "0" or place is not None and place.get("val") == "outEnd":
+        return
+    if mine is None:
+        mine = all_.makeelement(qn("c:dLbl"), {})
+        mine.append(mine.makeelement(qn("c:idx"), {"val": str(j)}))
+        mine.extend(copy.deepcopy(e) for e in all_ if e.tag not in (qn("c:dLbl"), qn("c:showLeaderLines"), qn("c:leaderLines"), qn("c:extLst")))
+        after = [d for d in all_.findall(qn("c:dLbl")) if int(d.find(qn("c:idx")).get("val")) < j]
+        all_.insert(all_.index(after[-1]) + 1 if after else 0, mine)
+    for clr in mine.iter(qn("a:schemeClr")):
+        clr.set("val", "tx1")
+
+
+def light_forecasts(prs) -> None:
+    """Bars of a forecast period in a light tint of their own colour, with a line around them, beside actual ones. Which period is a
+    forecast is read from its label ("2026E", "FY27F"). A figure that stands inside a light bar turns dark."""
+    from .chart_text import when
+    for ch in (sh.chart for sl in prs.slides for sh in sl.shapes if sh.has_chart):
+        for plot in ch.plots:
+            ahead = [when(c) == "forecast" for c in plot.categories]
+            if plot._element.tag != qn("c:barChart") or all(ahead) or not any(ahead):
+                continue
+            stacked = plot._element.find(qn("c:grouping")).get("val") != "clustered"
+            for s in plot.series:
+                base = s._element.find(qn("c:spPr"))
+                if base is None or base.find(qn("a:solidFill")) is None:
+                    continue                               # an outline or an unseen base: nothing to tint
+                for j in (j for j, a in enumerate(ahead) if a and j < len(s.values) and s.values[j] is not None):
+                    f = s.points[j].format
+                    if f.fill.type is None:                # no colour of its own: the series' one, its outline too
+                        dpt = f._element
+                        dpt.remove(dpt.get_or_add_spPr())
+                        dpt.append(copy.deepcopy(base))
+                        f = s.points[j].format
+                    elif f.fill.type != 1:
+                        continue
+                    tint = f.fill.fore_color
+                    if not stacked:
+                        ink(f.line.color, str(tint.rgb) if tint.type == 1 else tint.theme_color)
+                        f.line.width = Pt(1)
+                    clr = f._element.find(qn("c:spPr")).find(qn("a:solidFill"))[0]
+                    clr.append(clr.makeelement(qn("a:alpha"), {"val": "40000"}))    # paper through it: a tint of any colour, navy too
+                    _dark_inside(s, j)
 
 
 def _num(v):
