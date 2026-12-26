@@ -7245,7 +7245,7 @@ def apply_rtl(prs) -> int:
     """Every paragraph that is mostly Arabic reads right to left: rtl on the paragraph, right alignment (a centred
     paragraph stays centred), the Arabic language tag and a complex-script face on each run. Deterministic, after
     layout, so any model's Arabic text renders correctly. Returns the number of paragraphs changed."""
-    from .common import AR_WORDS, is_rtl
+    from .common import AR_WORDS, in_order, is_rtl
     A = "{http://schemas.openxmlformats.org/drawingml/2006/main}"
     n = 0
     W = prs.slide_width
@@ -7317,6 +7317,9 @@ def apply_rtl(prs) -> int:
             ppr.set("rtl", "1")
             if ppr.get("algn") in (None, "l", "just"):
                 ppr.set("algn", "r")
+            ts = [t for t in p.iter(f"{A}t") if t.text]
+            for t, said in zip(ts, in_order([t.text for t in ts])):
+                t.text = said
             for r in p.iter(f"{A}r", f"{A}fld"):
                 rpr = r.find(f"{A}rPr")
                 if rpr is None:

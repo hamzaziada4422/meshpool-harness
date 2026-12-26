@@ -457,7 +457,7 @@ def _measure(path: str, rules: dict, file_sha: str) -> dict:
                 srec.update(bp)
                 paras = []
                 for p in sh.text_frame.paragraphs:
-                    txt = "".join(r.text for r in p.runs) if p.runs else p.text
+                    txt = ("".join(r.text for r in p.runs) if p.runs else p.text).replace("\u200e", "")
                     if not txt.strip():
                         continue
                     lvl = p.level
