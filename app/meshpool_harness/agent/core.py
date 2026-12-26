@@ -9900,7 +9900,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                     "to add pages to a deck they have). It plans the storyline, draws the charts and tables, and "
                     "checks every page.")
         # with a deck made by the engine in this turn, a drawing is not a slide in its place: the structure chart for the memo
-        if (followup or not self._deck_made_this_turn()) and draws_slide_picture(text, asked, followup):
+        if draws_slide_picture(text, asked, followup) and (followup or not self._deck_made_this_turn()):
             return ("Not run: a slide is a .pptx built by the slides engine, never a picture drawn with code. "
                     + ("Use revise_slides to change the deck this chat built. " if followup else
                        "Use make_deck (one slide: slides=1) with what the slide must show. ")
