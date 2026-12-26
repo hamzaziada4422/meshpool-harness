@@ -582,6 +582,7 @@ def take_builds(agent) -> None:
 
 class ACPAgent:
     """One ACP agent process serving one Meshpool session."""
+    settling = hurry = False   # the reply is there and only a reader is waited for; the person's next message ends that wait (office_finish.Gate)
     turn_bill = None           # what the last turn cost, from the ledger (core/usage.py absorb_bill)
     usage_task = None          # the session's usage task (core/usage.py): the harness's calls are recorded in it
     budget_stopped = False     # the last turn ended on the spending limit (agent_api pauses a goal on it)
@@ -634,8 +635,10 @@ class ACPAgent:
         self._park_lock = threading.Lock()
 
     # ---------- process + JSON-RPC ----------------------------------------------------------------------------
+    _aside = False             # a question of the app's that the chat does not show (aside)
+
     def _emit(self, ev: dict):
-        if self._replaying:
+        if self._replaying or self._aside:
             return
         if ev.get("type") not in ("text_delta", "thought", "model_start", "model_end", "context"):
             self.events.append({k: v for k, v in ev.items() if k not in ("i", "t")})
@@ -890,6 +893,8 @@ class ACPAgent:
                 start = max(0, int(p.get("line") or 1) - 1)
                 lim = p.get("limit")
                 return self._respond(rid, {"content": "".join(lines[start:start + int(lim)] if lim else lines[start:])})
+            if m == "fs/write_text_file" and self._aside:
+                return self._respond(rid, error={"code": -32602, "message": "nothing is written for this question"})
             if m == "fs/write_text_file":
                 path = Path(p["path"]).resolve()
                 inside = self.root in path.parents or path == self.root
@@ -946,6 +951,8 @@ class ACPAgent:
                 if cmds else (pend[0].get("rawInput")), "content": content}, all(safe(u) for u in pend)
 
     def _permission(self, p: dict) -> dict:
+        if self._aside:                        # it was asked for a word: nothing is run or written, and no card comes up
+            return {"outcome": "cancelled"}
         m = getattr(self, "manifest", None) or {}
         hide = set(m.get("hide_options") or ())
         options = [o for o in p.get("options") or [] if o.get("optionId") not in hide]
@@ -1565,6 +1572,7 @@ class ACPAgent:
             swallowed(_e, "harnesses.acp.ACPAgent._record_usage")
 
     def send(self, text: str, images: list | None = None) -> str:
+        self.end_aside()
         over = USAGE.over_budget(self.usage_task) if self.usage_task else None
         if over is not None:                             # the spending limit: an outside agent cannot be refused per call
             self.budget_stopped = True
@@ -1732,6 +1740,30 @@ class ACPAgent:
             watch_idle(self)
         return final
 
+    def aside(self, question: str) -> str:
+        """A question of the app's to the agent in its own session, between two turns. The chat shows neither the question nor the answer, and the
+        agent may change nothing for it. "" when there is no answer, or the person's next message came first."""
+        with self.__dict__.setdefault("_aside_lock", threading.Lock()):
+            if self._in_turn or not (self.acp_session and self._p and self._p.poll() is None):
+                return ""
+            self._aside, self._in_turn, self._stop, self._text = True, True, False, []
+            try:
+                self._prompt_call([{"type": "text", "text": question}])
+                return "" if self._stop else "".join(self._text)
+            except ACPError:
+                return ""
+            finally:
+                self._text, self._in_turn, self._aside, self._idle_since = [], False, False, time.time()
+
+    def end_aside(self) -> None:
+        """The person's message goes first."""
+        if self._aside:
+            self._stop, self._stop_t = True, time.time()     # an agent that does not hear the cancel is given 3 s (_request)
+            with contextlib.suppress(ACPError):
+                self._write({"jsonrpc": "2.0", "method": "session/cancel", "params": {"sessionId": self.acp_session}})
+        with self.__dict__.setdefault("_aside_lock", threading.Lock()):
+            pass
+
     def park_if_idle(self, now: float, limit: float) -> bool:
         """B4: idle for `limit` seconds with only its MCP servers running: end the process and its helpers. The next
         message starts it again and reopens the same session (see _ensure_session)."""
@@ -1771,7 +1803,7 @@ class ACPAgent:
         try:
             note = OF.run(self.root, getattr(self, "_turn_t0", 0) or time.time(), ask, getattr(self, "dir", None), request=getattr(self, "_turn_text", "") or "",
                           scope=str(getattr(self, "id", "") or ""),
-                          stopped=lambda: bool(self._stop or broke), undone=undone, reply=final)
+                          stopped=lambda: bool(self._stop or broke), undone=undone, reply=final, agent=self)
         except Exception:  # noqa: BLE001 - a gate never breaks the turn
             return final
         if asked:

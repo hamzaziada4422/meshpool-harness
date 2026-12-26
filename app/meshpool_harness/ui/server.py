@@ -898,7 +898,7 @@ class Handler(BaseHTTPRequestHandler):
             while True:
                 try:
                     s = A.get(sid)
-                    n, state = len(s.events), s.state
+                    n, state, runs = len(s.events), A.shown(s), s.state in busy
                 except Exception:  # noqa: BLE001 - a chat whose folder vanished: send what there is, then stop
                     try:                          # a deleted chat has nothing left to send: the headers are out, so
                         put("data: " + json.dumps(A.view(sid, cursor), default=str) + "\n\n")
@@ -919,8 +919,8 @@ class Handler(BaseHTTPRequestHandler):
                         v = A.view(sid, cursor)
                     cursor, last_state, beat = v["total"], state, time.time()
                     put("data: " + json.dumps(v, default=str) + "\n\n")
-                    idle_since = None if state in busy else (idle_since or time.time())
-                elif state not in busy:
+                    idle_since = None if runs else (idle_since or time.time())
+                elif not runs:
                     put("event: end\ndata: {}\n\n")
                     return
                 elif time.time() - beat > 10:
@@ -930,7 +930,7 @@ class Handler(BaseHTTPRequestHandler):
                     put("event: end\ndata: {}\n\n")
                     return
                 with s.lock:                      # wake the moment an event arrives; 0.25 s at most for a state change
-                    if len(s.events) <= cursor and s.state == last_state:
+                    if len(s.events) <= cursor and A.shown(s) == last_state:
                         s.changed.wait(0.25)
                 time.sleep(SSE_FRAME_S)           # let a burst of text_delta pile up into one frame
         except (BrokenPipeError, ConnectionResetError, OSError):
@@ -1988,8 +1988,15 @@ class Handler(BaseHTTPRequestHandler):
                 if not hasattr(s_.agent, "add_dir"):
                     raise ValueError("Adding a folder works with meshpool's own agents.")
                 return self._send(200, {"folder": s_.agent.add_dir(str(self._json().get("path") or ""))})
-            m = re.fullmatch(r"/api/agent/([\w-]+)/btw", u.path)        # a side question, kept out of the chat
-            if m:
+            m = re.fullmatch(r"/api/agent/([\w-]+)/(btw|save_reply)", u.path)
+            if m and m.group(2) == "save_reply":                        # {kind, text}: "Save as Word, PDF or Excel" under a reply
+                b = self._json()
+                kind = {"word": "document", "pdf": "pdf", "excel": "spreadsheet"}.get(str(b.get("kind")))
+                made = A.get(m.group(1)).save_reply(str(b.get("text") or ""), [kind] if kind else [], anyhow=True)
+                if not made:
+                    raise ValueError("This reply has no table to save as a workbook." if kind == "spreadsheet" else "This reply could not be saved.")
+                return self._send(200, {"name": made[0].name, "path": made[0].name})
+            if m:                                                       # a side question, kept out of the chat
                 s_ = A.get(m.group(1))
                 if not hasattr(s_.agent, "side_question"):
                     raise ValueError("Side questions work with meshpool's own agents.")

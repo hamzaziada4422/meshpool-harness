@@ -1,13 +1,14 @@
 """A request for a file ends with that file. Owner, Dec 2026: "I cannot reliably ask any model or the desktop app to
 write me [a file] ... I'm not sure if it's actually going to work ... This is unacceptable."
 
-After a turn whose message asked meshpool to make a spreadsheet, a Word document, a deck or a PDF (capabilities.needs:
-a question about a file the user has does not count), and that ended without saving a file of that kind:
+Which files a message asks for stands on the chat's job sheet once a model has read it (engines/review/job.py). After a turn that ended without one:
 1. once, meshpool sends the agent back with WRITE_NEXT: save the file now;
 2. if that turn saves nothing either, meshpool saves the agent's own reply as the file itself (a Word document or a
    PDF from its text; a workbook from the tables in it) and says so. A deck is never faked from a reply: the user is
    told plainly that no deck was saved.
-Never after Stop, an error, or a reply that asks the user something (the agent is waiting for an answer).
+Never after Stop, an error, or a reply that waits for the person's answer; the reader of the reply says whether it does.
+When nobody has read the message (no model for it, no answer, too late) its words decide nothing: the agent is asked OWED, unseen by the person. If it
+owes a file, it is sent back once. Nothing is made from its reply and nothing is called missing; the person can save the reply from its own menu.
 MH_FILE_NET=0 turns it off."""
 from __future__ import annotations
 
@@ -19,6 +20,12 @@ from pathlib import Path
 WRITE_NEXT = ("[meshpool, not the person] The file this request asks for has not been saved. Save it now in this chat's "
               "folder (not just in your reply), then give its name.")
 
+# Where nobody could read the request, its words do not say either whether a file is owed: the agent knows, so it is asked, and the person does not see it.
+OWED = ("[meshpool, not the person] A question about this chat that the person does not see. Do nothing and use no tool. Files made for the last message: {made}. "
+        "Did the person ask for a file that you have not made, and could you make it now without an answer from them? Reply with one word: OWED if so, DONE if not.")
+
+ASK = True      # off in the tests whose agent is written down: it has no answer for this question
+
 KINDS = {   # capability -> the file types that satisfy it
     "spreadsheet": (".xlsx", ".xlsm", ".xls", ".ods", ".csv"),
     "document": (".docx", ".doc", ".odt", ".pdf", ".rtf"),
@@ -28,6 +35,11 @@ KINDS = {   # capability -> the file types that satisfy it
 WORDS = {"spreadsheet": "workbook", "document": "Word document", "presentation": "deck", "pdf": "PDF"}
 
 
+def ours(text: str) -> bool:
+    """A message of this module to the agent, not one of the person's."""
+    return str(text or "").strip().startswith(WRITE_NEXT[:40])
+
+
 def on() -> bool:
     return os.environ.get("MH_FILE_NET", "1").strip().lower() not in ("0", "off", "false", "no")
 
@@ -35,27 +47,25 @@ def on() -> bool:
 _OF_SHEET = {"workbook": "spreadsheet", "document": "document", "deck": "presentation", "pdf": "pdf"}
 
 
-def wanted(text: str, chat: str = "", still: bool = False) -> list[str]:
-    """The kinds of file the message asks meshpool to make, or []. The chat's job sheet says so once a model has read the message; the words are
-    only for a message nobody has read. still: without the files that are there, stand elsewhere or were left out for a reason."""
-    try:
-        if chat:
-            from engines.review import job
-            sheet = job.load(chat)
-            if sheet and sheet["from"] == "model" and sheet["read"]:
-                lines = [f for f in sheet["files"] if f["state"] != "dropped" and not f.get("optional")] if sheet["now"] else []
-                return list(dict.fromkeys(_OF_SHEET[f["kind"]] for f in lines if f["kind"] in _OF_SHEET
-                                          and not (still and (f["path"] or f.get("held") or f.get("closed")))))
-        from meshpool_harness import capabilities as CAP
-        return [c for c in CAP.needs(str(text or "")) if c in KINDS]
-    except Exception:  # noqa: BLE001 - never blocks a turn
-        return []
+def wanted(sheet: dict | None, still: bool = False) -> list[str]:
+    """The kinds of file the message asks for, by the chat's job sheet. still: without the files that are there, stand elsewhere, may be there or were
+    left out for a reason."""
+    lines = [f for f in sheet["files"] if f["state"] != "dropped" and not f.get("optional")] if sheet and sheet["now"] else []
+    return list(dict.fromkeys(_OF_SHEET[f["kind"]] for f in lines if f["kind"] in _OF_SHEET
+                              and not (still and (f["path"] or f.get("held") or f.get("maybe") or f.get("closed")))))
 
 
-def asks(reply: str) -> bool:
-    """A question to the person stands in the reply. Only for a reply that nobody has read: whether the agent really waits is not known then, and the
-    app does not overrule it on a guess."""
-    return any(w.rstrip("\"'\u201d\u2019\u00bb)*_").endswith(("?", "\u061f", "\uff1f")) for w in str(reply or "").replace("\uff1f", "\uff1f ").split())
+def owes(answer: str) -> bool:
+    """The agent's answer to OWED. Anything but the one word means no."""
+    said = [w.strip(" .,;:!*\"'") for w in str(answer or "").upper().split()]
+    return "OWED" in said and "DONE" not in said
+
+
+def known(chat: str) -> dict | None:
+    """The chat's job sheet, when a model has read the request."""
+    from engines.review import job
+    sheet = job.load(chat) if chat else None
+    return sheet if sheet and sheet["from"] == "model" and sheet["read"] else None
 
 
 def missing(kinds: list[str], wrote: list[str]) -> list[str]:
@@ -89,9 +99,12 @@ def written_since(folder: Path, since: float) -> list[str]:
 GO_ON = "Go ahead, do not wait for me. This chat is in Bypass"    # sent up to 0.0.53: kept to know it in saved chats
 
 
-def _title(text: str, reply: str) -> str:
+def title(reply: str, what: str = "") -> str:
+    """The file's name: the text's own title, what the job sheet calls the file, or how the text begins. Never the person's message: a landlord got
+    "hello can you tell me whos paid the rent this month.pdf"."""
     m = re.search(r"(?m)^#\s+(.+)$", reply or "")
-    t = (m.group(1) if m else str(text or "").strip().splitlines()[0] if str(text or "").strip() else "Document")
+    first = next((ln.strip() for ln in str(reply or "").splitlines() if ln.strip() and not ln.lstrip().startswith("|")), "")
+    t = m.group(1) if m else what[:1].upper() + what[1:] if what else re.split(r"(?<=[.!?\u061f\u3002])(?:\s|$)", first)[0].rstrip(".:\u3002")
     t = re.sub(r'[\\/:*?"<>|#`*_]+', " ", t).strip()
     return re.sub(r"\s+", " ", t)[:60].strip() or "Document"
 
@@ -187,26 +200,26 @@ def substance(reply: str) -> bool:
     return len(body) >= 600 and body.count("\n") >= 2
 
 
-def save_reply(folder: Path, kinds: list[str], text: str, reply: str) -> list[Path]:
-    """Last resort: the agent's reply saved as the files asked for. Returns what was saved."""
-    saved, title = [], _title(text, reply)
+def save_reply(folder: Path, kinds: list[str], name: str, reply: str, anyhow: bool = False) -> list[Path]:
+    """The agent's reply saved as the files asked for, called `name`. Returns what was saved. anyhow: also a reply that is only a line."""
+    saved = []
     body = str(reply or "").strip()
-    if not body or not substance(body):
+    if not body or not (anyhow or substance(body)):
         return saved
     for k in kinds:
         try:
             if k == "spreadsheet":
                 tables = _tables(body)
                 if tables:
-                    p = _free(folder / f"{title}.xlsx")
+                    p = _free(folder / f"{name}.xlsx")
                     _workbook(p, tables)
                     saved.append(p)
             elif k == "document":
-                p = _office("make_document", folder, body, _free(folder / f"{title}.docx").name, title)
+                p = _office("make_document", folder, body, _free(folder / f"{name}.docx").name, name)
                 if p:
                     saved.append(p)
             elif k == "pdf":
-                p = _office("make_pdf", folder, body, _free(folder / f"{title}.pdf").name, title)
+                p = _office("make_pdf", folder, body, _free(folder / f"{name}.pdf").name, name)
                 if p:
                     saved.append(p)
         except Exception as e:  # noqa: BLE001 - one kind failing never stops the others

@@ -14,6 +14,7 @@ Pi events become Meshpool UI events:
 """
 from __future__ import annotations
 
+import contextlib
 import difflib
 import json
 import queue
@@ -368,6 +369,7 @@ def _before_turn(agent) -> list:
 
 class PiAgent:
     """One Pi process serving one Meshpool thread. Same surface as ACPAgent."""
+    settling = hurry = False   # the reply is there and only a reader is waited for; the person's next message ends that wait (office_finish.Gate)
     turn_bill = None           # what the last turn cost, from the ledger (core/usage.py absorb_bill)
     usage_task = None          # the session's usage task (core/usage.py): Pi's calls are recorded in it
     budget_stopped = False     # the last turn ended on the spending limit (agent_api pauses a goal on it)
@@ -419,7 +421,11 @@ class PiAgent:
         self._pi_steering: list = []       # Pi's own queue of steering messages not yet read (queue_update)
 
     # ---------- process ----------------------------------------------------------------------------------------
+    _aside = False             # a question of the app's that the chat does not show (aside)
+
     def _emit(self, ev: dict):
+        if self._aside:
+            return
         if ev.get("type") not in ("text_delta", "thought", "model_start", "model_end", "context"):
             self.events.append({k: v for k, v in ev.items() if k not in ("i", "t")})
         self.emit_cb(ev)
@@ -671,6 +677,8 @@ class PiAgent:
             if method == "confirm" and str(m.get("title", "")).startswith("meshpool:"):
                 ok = self._gate(m)
                 self._write({"type": "extension_ui_response", "id": rid, "confirmed": ok})
+            elif self._aside:                              # nothing is run for it, and no card comes up
+                self._write({"type": "extension_ui_response", "id": rid, "cancelled": True})
             elif method == "confirm" and self._skip():
                 self._write({"type": "extension_ui_response", "id": rid, "confirmed": True})   # Skip permissions
             elif method == "confirm":
@@ -692,6 +700,8 @@ class PiAgent:
             pass
 
     def _gate(self, m: dict) -> bool:
+        if self._aside:
+            return False
         try:
             d = json.loads(m.get("message") or "{}")
         except ValueError:
@@ -884,7 +894,7 @@ class PiAgent:
         try:
             return OF.run(self.root, getattr(self, "_turn_t0", 0) or time.time(), ask, getattr(self, "dir", None), request=getattr(self, "_turn_text", "") or "",
                           scope=str(getattr(self, "id", "") or ""),
-                          stopped=lambda: bool(self._stop or broke), undone=undone, reply=getattr(self, "_turn_reply", None) or "")
+                          stopped=lambda: bool(self._stop or broke), undone=undone, reply=getattr(self, "_turn_reply", None) or "", agent=self)
         except Exception:  # noqa: BLE001 - a gate never breaks the turn
             return ""
 
@@ -893,6 +903,7 @@ class PiAgent:
             self._turn_live = False
 
     def send(self, text: str, images: list | None = None, _show: bool = True) -> str:
+        self.end_aside()
         over = USAGE.over_budget(self.usage_task) if self.usage_task else None
         if over is not None:                             # the spending limit: an outside agent cannot be refused per call
             self.budget_stopped = True
@@ -1022,13 +1033,41 @@ class PiAgent:
             watch_idle(self)
         return final
 
+    def aside(self, question: str) -> str:
+        """As ACPAgent.aside."""
+        with self.__dict__.setdefault("_aside_lock", threading.Lock()):
+            if getattr(self, "_turn_live", False) or not (self._p and self._p.poll() is None):
+                return ""
+            self._aside, self._stop, self._turn_reply, self._text = True, False, "", []
+            try:
+                self._done.clear()
+                self._request({"type": "prompt", "message": question}, timeout=120)
+                while not self._done.wait(0.1):
+                    if self._exited.is_set() or self._stop and time.time() - self._stop_t > 3:
+                        self.close()                       # as in send(): the next message starts it again
+                        self._p, self.resume = None, True
+                        return ""
+                return "" if self._stop else "".join(self._text) or self._turn_reply
+            except PiError:
+                return ""
+            finally:
+                self._text, self._aside, self._idle_since = [], False, time.time()
+
+    def end_aside(self) -> None:
+        if self._aside:
+            self._stop, self._stop_t = True, time.time()
+            with contextlib.suppress(PiError):
+                self._write({"type": "abort"})
+        with self.__dict__.setdefault("_aside_lock", threading.Lock()):
+            pass
+
     def park_if_idle(self, now: float, limit: float) -> bool:
         """B4: Pi idle for `limit` seconds with only its MCP servers running: end it and its helpers. The next message
         starts Pi again on the same session (--continue), as after a Stop that Pi ignored."""
         from meshpool_harness.harnesses.acp import only_helpers
         with self.__dict__.setdefault("_park_lock", threading.Lock()):
             p, since = self._p, getattr(self, "_idle_since", None)
-            if (p is None or p.poll() is not None or getattr(self, "_turn_live", False) or since is None
+            if (p is None or p.poll() is not None or self._aside or getattr(self, "_turn_live", False) or since is None
                     or now - since < limit or self.has_steers() or not only_helpers(p)):
                 return False
             self._idle_since = None

@@ -832,3 +832,52 @@ def test_an_acp_turn_with_an_approval_ends_idle(fake_acp, monkeypatch):
         assert any("asked-done" in e.get("text", "") for e in s.events if e.get("type") == "assistant")
     finally:
         s.close()
+
+
+# ---- a question of the app's that the chat does not show ------------------------------------------------------------------------
+def test_an_aside_to_an_acp_agent_is_answered_and_the_chat_does_not_show_it(fake_acp):
+    make, calls, _ = fake_acp
+    evs = []
+    a = make(events=evs)
+    a.send("hello")
+    n = len(evs)
+    assert a.aside("Do you owe a file?") == "fresh:Do you owe a file?" and evs[n:] == []
+    assert a.send("and now") == "fresh:and now" and not any("owe" in str(e.get("text")) for e in evs)
+    assert len(calls("session/new")) == 1                           # the same session: it knows what was asked
+
+
+def test_an_aside_changes_nothing_and_a_message_goes_before_it(fake_acp):
+    make, calls, _ = fake_acp
+    evs = []
+    a = make(events=evs)
+    assert a.aside("Do you owe a file?") == ""                      # nothing was said in this chat, and no agent is started for it
+    a.send("hello")
+    n = len(evs)
+    a.aside("ASKME")                                                # a permission it asks for is refused, and no card comes up
+    assert evs[n:] == []
+    out = []
+    t = threading.Thread(target=lambda: out.append(a.aside("SLOW")), daemon=True)
+    t.start()
+    time.sleep(0.4)
+    t0 = time.time()
+    assert a.send("my next message") == "fresh:my next message" and time.time() - t0 < 4
+    t.join(5)
+    assert out == [""] and not any(e.get("type") == "interrupted" for e in evs)
+
+
+def test_an_aside_to_pi_is_the_same(fake_pi):
+    make, _ = fake_pi
+    evs = []
+    a = make(evs)
+    assert a.aside("Do you owe a file?") == ""
+    a.send("hello")
+    n = len(evs)
+    assert "Do you owe a file?" in a.aside("Do you owe a file?") and evs[n:] == []
+    out = []
+    t = threading.Thread(target=lambda: out.append(a.aside("STREAM")), daemon=True)
+    t.start()
+    time.sleep(0.4)
+    t0 = time.time()
+    assert "my next message" in a.send("my next message") and time.time() - t0 < 5
+    t.join(5)
+    assert out == [""] and not any(e.get("type") in ("interrupted", "error") for e in evs)

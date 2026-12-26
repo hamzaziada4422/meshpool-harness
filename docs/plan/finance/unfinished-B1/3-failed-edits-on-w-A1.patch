@@ -1,0 +1,119 @@
+diff --git a/app/meshpool_harness/agent/agent_guards.py b/app/meshpool_harness/agent/agent_guards.py
+index 2e2447a5..18090051 100644
+--- a/app/meshpool_harness/agent/agent_guards.py
++++ b/app/meshpool_harness/agent/agent_guards.py
+@@ -1156,7 +1156,7 @@ class GuardsMixin:
+                              for m in self.messages if m.get("role") == "tool" or m.get("tool_calls"))
+             seen += "\n".join(PRELOAD.without_list(str(m.get("content") or "").partition("\u200b")[2])[:20000]      # attached files
+                               for m in self.messages if m.get("role") == "user")
+-            old = [f for f in INT.as_they_were(sheet, self.root) if os.path.basename(f["path"]) not in note]          # the reason it was left as it is stands there
++            old = [f for f in INT.as_they_were(sheet, self.root, {r: v for r, v in did.items() if not HM.only_theirs(st, os.path.realpath(os.path.join(self.root, r)), v[1], g.get("t0", self.created))}) if os.path.basename(f["path"]) not in note]          # the reason it was left as it is stands there
+             lines += OC.of_old(old, final, self.root, seen, did, lang, INT.tried(self, g, did), "\n".join(f"{t['what']} {t['quote']}" for t in sheet["tasks"]))
+         where = HM.copies(st)
+         with cp.own_write([c for *_, c in where]) if where and cp is not None else contextlib.nullcontext():      # Undo takes the copy away too
+diff --git a/app/meshpool_harness/agent/handmade.py b/app/meshpool_harness/agent/handmade.py
+index 2f36a6e9..5d504ff0 100644
+--- a/app/meshpool_harness/agent/handmade.py
++++ b/app/meshpool_harness/agent/handmade.py
+@@ -29,6 +29,7 @@ class Theirs:
+     base: bytes
+     data: bytes
+     edits: list
++    at: float = 0.0                              # when `base` was saved
+ 
+ 
+ @dataclass
+@@ -127,11 +128,18 @@ def before(st: State, busy: bool = False, own=None) -> None:
+             continue
+         t = None if busy or not now or (own or {}).get(p) == now else _theirs(data, _bytes(p), _ext(p))
+         if t:
++            t.at = stamp[0] / 1e9 if stamp else 0.0
+             st.files.setdefault(p, []).append(t)
+             st.during.setdefault(p, []).extend(t.edits)
+         _look(st, p)
+ 
+ 
++def only_theirs(st: State, p: str, now, since: float) -> bool:
++    """What is different in this file since then is the person's own work: nobody had saved it when they did, and it is as they left it."""
++    ts = st.files.get(p) or []
++    return bool(ts) and 0 < ts[0].at < since and ts[-1].data == now and all(a.data == b.base for a, b in zip(ts, ts[1:]))
++
++
+ def missing(t: Theirs, p, now: bytes | None = None) -> list:
+     """[(edit, what stands there instead)] of the person's edits that are not in the file."""
+     ext = _ext(p)
+diff --git a/app/meshpool_harness/agent/intent.py b/app/meshpool_harness/agent/intent.py
+index 84560924..a36104ba 100644
+--- a/app/meshpool_harness/agent/intent.py
++++ b/app/meshpool_harness/agent/intent.py
+@@ -214,13 +214,14 @@ def sheet_of(agent):
+     return sheet if job.judges(sheet) else None
+ 
+ 
+-def as_they_were(sheet: dict, root) -> list:
++def as_they_were(sheet: dict, root, did=None) -> list:
+     """The lines about a file that was there already and has not been written since the message came. Such a line may also want it checked or kept,
+-    so it says nothing about the work by itself. What is closed with a reason is done."""
++    so it says nothing about the work by itself. What is closed with a reason is done. did: what this turn wrote (_turn_did): then a file that only
++    the person saved meanwhile, or that was put back as it was, counts as well."""
+     from engines.review import job
+     job.look(sheet, root)
+     return [f for f in sheet["files"] if f.get("there") and f.get("path") and f["state"] != "dropped" and not f.get("optional") and not f.get("closed")
+-            and (Path(root) / f["path"]).stat().st_mtime < job._began(sheet)]
++            and ((Path(root) / f["path"]).stat().st_mtime < job._began(sheet) or did is not None and len(did) < 50 and _own(f["path"]) and os.path.normpath(f["path"]) not in did)]
+ 
+ 
+ @_never_raises(False)
+@@ -269,7 +270,7 @@ def _still_the_same(agent, g: dict) -> str:
+     whether the file is to be changed sends nobody back."""
+     sheet = None if g.get("open_n") else sheet_of(agent)
+     names = tried(agent, g) if sheet else []
+-    left = [f for f in as_they_were(sheet, agent.root) if f.get("change") and os.path.basename(f["path"]) in names] if names else []
++    left = [f for f in as_they_were(sheet, agent.root, agent._turn_did(g)) if f.get("change") and os.path.basename(f["path"]) in names] if names else []
+     if not left:
+         return ""
+     from engines.review import job
+diff --git a/app/meshpool_harness/agent/outcome.py b/app/meshpool_harness/agent/outcome.py
+index 025e2469..1023fd0e 100644
+--- a/app/meshpool_harness/agent/outcome.py
++++ b/app/meshpool_harness/agent/outcome.py
+@@ -212,7 +212,7 @@ def of_old(files, final: str, root, seen: str, did, lang: str, tried=(), wants:
+         return []                                # it asks the person something: nothing to change yet
+     known, out = seen.casefold(), {}
+     for f in files:
+-        name = Path(f["path"]).name
++        name = f["path"] if any(Path(r).name == Path(f["path"]).name and Path(r) != Path(f["path"]) for r in did or ()) else Path(f["path"]).name          # two of one name: the folder tells them apart
+         shut = not did and name.casefold() not in known
+         if f.get("change") or name in tried and f.get("change") is not False:
+             out[name] = "untouched" if shut else "kept"
+diff --git a/app/tests/test_outcome.py b/app/tests/test_outcome.py
+index bc919a51..22d1e34c 100644
+--- a/app/tests/test_outcome.py
++++ b/app/tests/test_outcome.py
+@@ -244,6 +244,26 @@ def test_a_change_the_sheet_wants_and_nobody_made_is_told(chat, asked, step, rep
+     assert chat.ask(asked, *([step] if step else []), reply) == f"{reply}\n\n{line}" and chat.posts == 1 + bool(step)
+ 
+ 
++def test_a_file_that_is_as_it_was_is_told_whoever_saved_it(chat):
++    """The model says that it changed the file. It put its change back, or only the person saved the file meanwhile: the time on the file is new, and nothing of the change is in it."""
++    _sheet(chat, TODO, THE_LETTER, change=True)
++    out = chat.ask(TODO, sh("cp letter.md /tmp/x$$ && sed -i s/Acme/Globex/ letter.md && cp /tmp/x$$ letter.md && rm /tmp/x$$"), "letter.md says 5 March.")
++    assert out == "letter.md says 5 March.\n\nletter.md was not changed."
++
++
++def test_two_files_of_one_name_are_told_apart_by_their_folder():
++    f = [{"path": "archive/letter.md", "change": True}]
++    assert OC.of_old(f, "Done.", ".", "letter.md", {"letter.md": (b"a", b"b")}, "en") == ["archive/letter.md was not changed."]
++    assert OC.of_old(f, "Done.", ".", "letter.md", {"notes.md": (b"a", b"b")}, "en") == ["letter.md was not changed."]
++
++
++def test_only_theirs():
++    from meshpool_harness.agent import handmade as HM
++    st = HM.State(files={"p": [HM.Theirs(b"a", b"b", [], 5.0), HM.Theirs(b"b", b"c", [], 11.0)], "q": [HM.Theirs(b"a", b"b", [], 12.0)]})
++    assert HM.only_theirs(st, "p", b"c", 10.0)
++    assert not HM.only_theirs(st, "p", b"d", 10.0) and not HM.only_theirs(st, "q", b"b", 10.0) and not HM.only_theirs(st, "r", b"b", 10.0)
++
++
+ LOOKS = sh("python3 -c \"import sys; sys.exit('no freight in ' + 'letter.md')\" letter.md")
+ NO_CHANGE = [("Vielen Dank, letter.md passt genau", None, "Gern!"), ("Grazie, letter.md era perfetto per la banca", None, "Prego!"),
+              ("Tell me whether letter.md says who pays the freight", LOOKS, "It does not."), ("Sagt letter.md etwas zur Fracht", LOOKS, "Nein."),

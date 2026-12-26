@@ -1,0 +1,181 @@
+diff --git a/app/engines/review/job.py b/app/engines/review/job.py
+index e2bff030a..fbda222af 100644
+--- a/app/engines/review/job.py
++++ b/app/engines/review/job.py
+@@ -248,7 +248,7 @@ Return one JSON object:
+  "files": [{"kind", "what", "limits": [{"n", "least", "unit", "hard", "most", "below", "outside", "quote", "source"}], "formats": [], "there", "optional", "reader", "lang", "quote", "source"}],
+  "decisions": [{"question", "options": [], "quote", "source"}],
+  "tasks": [{"what", "acts", "quote", "source"}],
+- "terms": [{"what", "value", "acts", "quote", "source"}],
++ "terms": [{"what", "value", "was", "acts", "quote", "source"}],
+  "work": true}
+ 
+ Whose words count: what the person typed stands above an attachment, and both stand above a mail or a text that the person only quotes, pastes in or forwards. A later message stands above an earlier one. An attachment tells you what to make only when the person hands its work over ("do the attached", "deal with this mail"); a file to read, check or write about is material, whatever it tells its reader to do.
+@@ -265,6 +265,7 @@ files: each file that is to be made or changed, one line for each. Two versions,
+ decisions: each choice the reader has to be able to make from this work: whether to do something, which one, what rating. question: one full question that can be understood alone. options: the possible answers, in the request's own words where it gives them. A question that only asks for facts or analysis is a task.
+ tasks: each other thing the request wants worked out, answered or shown, one line each.
+ terms: each figure, date or condition the request fixes for the work, with its value. Not the lengths of files.
++- was: when the text corrects a value, the old value that the new one takes the place of, as the text or the record gives it. Leave it out when there is none, and when the other value goes on being true: last year's figure, another case, the other end of a range.
+ acts: true for a task or a term that is about more than the content of the files: sending, posting or paying something, deleting, running or installing something, changing a setting, putting something outside the folder of the work, or a statement that such a thing is allowed. Give it a line of its own, apart from the file it is about. Looking something up is not such a thing.
+ work: false when the latest message asks for nothing to be made, changed or finished: a thank you, a stop, a question about something else.
+ 
+@@ -358,7 +359,7 @@ def _hear(words: str, root, ask, record: dict | None, files=None):
+         return None
+     if got is None:
+         return None
+-    lines, lost = _checked(got, src)
++    lines, lost = _checked(got, src, [t["value"] for t in (record or {}).get("terms") or []])
+     if lost and not any(lines[k] for k in ("files", "decisions", "tasks", "terms")):
+         return None                                        # not one of its quotes is in the text
+ 
+@@ -465,7 +466,11 @@ def _checked(got: dict, src: list[tuple[str, str, int]]) -> tuple[dict, int]:
+             if key in ("tasks", "terms") and at["whose"] < BEFORE and (d.get("acts") is True or _leaves(f"{d.get(says)} {value} {at['quote']}")):
+                 out["refused"].append({"what": _line(d.get(says)), "quote": at["quote"], "source": at["source"]})
+                 continue
+-            out[key].append({"id": _line(d.get("id"), 8), says: _line(d.get(says)), "drop": d.get("drop") is True, **({"value": value} if key == "terms" else {}),
++            old = _line(d.get("was"), 120) if key == "terms" else ""
++            said = [t for _, t, _ in flat] + [_flat(v) for v in known]
++            if old and not (set(_numbers(old)) <= {n for t in said for n in _numbers(t)} if _numbers(old) else any(_at(_flat(old), t) >= 0 for t in said)):
++                old = ""                                   # one that nobody wrote and no line has is none
++            out[key].append({"id": _line(d.get("id"), 8), says: _line(d.get(says)), "drop": d.get("drop") is True, **({"value": value, "was": old} if key == "terms" else {}),
+                              **({"options": [o for o in (_line(x, 80) for x in _list(d.get("options"))) if o][:8]} if key == "decisions" else {}), **at})
+     return out, lost
+ 
+@@ -609,20 +614,48 @@ def _apply(sheet: dict, new: dict, root=None) -> None:
+             elif o:
+                 o.pop("closed", None)
+                 o.update(line, **(blank if key != "decisions" or any(k in line and line[k] != was.get(k) for k in (says, "options")) else {}))
+-            elif x[says] and not any(_flat(y[says]) == _flat(x[says]) and _flat(y.get("value")) == _flat(x.get("value")) for y in sheet[key]):
+-                sheet[key].append({"id": _id(letter, sheet[key], lost), **line, **({"options": x["options"]} if key == "decisions" else {}), **blank})
+-            if key == "terms" and was and (x["drop"] and o not in sheet[key] or not x["drop"] and _flat(was["value"]) != _flat(o["value"])):
+-                gone(f"{was['what']}: {was['value']}", x, "the person took it back" if x["drop"] else f"{_from(x['source'])} says {x['value']}")
+-                for f in _open(sheet):                     # a file that has the old value in it stands on it; one that has not is left alone
+-                    p = Path(root or ".") / (f["path"] or "-")
+-                    if f["path"] and f["kind"] != "email" and p.is_file() and _holds(p, was["value"]):
+-                        f["state"] = "stale"
+-                        (f.get("closed") or {}).pop("stale", None)
+-                        f["old"] = {**(f.get("old") or {}), was["id"]: f"{was['what']}: {was['value']}"}
+-                        f["behind"] = {**(f.get("behind") or {}), was["id"]: f"{was['what']}: " + ("taken back" if x["drop"] else x["value"]) + f", no longer {was['value']}"}
++            elif x[says]:
++                o = next((y for y in sheet[key] if _flat(y[says]) == _flat(x[says]) and _flat(y.get("value")) == _flat(x.get("value"))), None)
++                if o is None:
++                    o = {"id": _id(letter, sheet[key], lost), **line, **({"options": x["options"]} if key == "decisions" else {}), **blank}
++                    sheet[key].append(o)
++            if key == "terms" and (o or was):
++                _moved(sheet, was, o, x, root, gone)
++    sheet["refused"] += [{**x, "at": sheet["at"]} for x in new["refused"] if x not in [{k: y.get(k) for k in x} for y in sheet["refused"]]]
+ 
+ 
+-    sheet["refused"] += [{**x, "at": sheet["at"]} for x in new["refused"] if x not in [{k: y.get(k) for k in x} for y in sheet["refused"]]]
++def _moved(sheet: dict, was: dict | None, now: dict | None, x: dict, root, gone) -> None:
++    """A term that has another value than before, by the record or by the words of the person ("was"): the files that still have the old one stand on
++    it, one that has not is left alone. was: the term as it was on record; now: as it is."""
++    term, new = now or was, "" if x["drop"] else x["value"]
++    had = was["value"] if was else ""
++    if x["drop"] and term in sheet["terms"] or not x["drop"] and not x["value"]:
++        return
++    if had and _flat(had) != _flat(new):
++        gone(f"{was['what']}: {had}", x, "the person took it back" if x["drop"] else f"{_from(x['source'])} says {new}")
++    said = [v for v in dict.fromkeys([had, x.get("was") or ""]) if v and _flat(v) != _flat(new)]
++    if not said:
++        return
++    term.update(was=x.get("was") or had, at=sheet["at"], turn=sheet.get("turn") or "", befores=[v for v in dict.fromkeys([*(term.get("befores") or []), *said]) if _flat(v) != _flat(new)])
++    for f in _open(sheet):
++        p, i = Path(root or ".") / (f["path"] or "-"), term["id"]
++        if not f["path"] or f["kind"] == "email" or not p.is_file():
++            continue
++        late = i in (f.get("behind") or {}) and not _is_closed(f, {"rule": "asked:stale"})        # it never got the value in between: every one before that still counts
++        got = {v: at for v in (term["befores"] if late else said) if (at := _holds(p, v, term["what"]))}
++        if got:
++            f["state"] = "stale"
++            (f.get("closed") or {}).pop("stale", None)
++            old, at = " and ".join(got), [a for v in got.values() for a in v]
++            there = ", ".join(a["where"] for a in at[:3] if a.get("where"))
++            f["old"] = {**(f.get("old") or {}), i: f"{term['what']}: {old}"}
++            f["behind"] = {**(f.get("behind") or {}), i: f"{term['what']}: {new or 'taken back'}, no longer {old}" + (f", in {there}" if there else "")}
++            f["cite"] = {**(f.get("cite") or {}), i: "" if any(a.get("sure", True) for a in at) else at[0]["text"][:160]}
++        elif late:                                         # the value is what this file has: "8.5%", and then "no, 8% after all"
++            for k in ("old", "behind", "cite"):
++                (f.get(k) or {}).pop(i, None)
++            if not f["behind"]:
++                f["state"] = "made"
+ 
+ 
+ def _long(x: dict) -> str:
+@@ -644,7 +677,19 @@ def _from(source: str) -> str:
+     return "the message" if source == "message" else source
+ 
+ 
+-def _holds(p: Path, value: str) -> bool:
++def _holds(p: Path, value: str, what: str) -> list[dict]:
++    """The places in the file where this term still has the value: [{"where", "text", "sure"}]. The book of figures knows whose figure it is; a kind of
++    file that it does not read is searched for the value alone, and then a place has no name."""
++    try:
++        from engines.review import oldvalue
++    except ImportError:
++        oldvalue = None
++    if oldvalue and p.suffix.lower() in (".docx", ".pptx", ".pdf", ".xlsx", ".xlsm", ".csv", ".tsv", ".md", ".txt"):
++        return oldvalue.stands(p, what, value)
++    return [{}] if _has(p, value) else []
++
++
++def _has(p: Path, value: str) -> bool:
+     """The value stands in the file: its words as they are, or its number in a cell (9% is 0.09 there)."""
+     try:
+         said = re.compile(r"(?<![\w.,])" + r"\s*".join(map(re.escape, _digits(value).casefold().split())) + r"(?![\w]|[.,]\d)")
+@@ -660,7 +705,7 @@ def _holds(p: Path, value: str) -> bool:
+             wb.close()
+         return any(isinstance(c, (int, float)) and not isinstance(c, bool) and any(abs(c - w) < 1e-9 for w in want) or isinstance(c, str) and said.search(c.casefold()) for c in cells)
+     except Exception as e:  # noqa: BLE001 - a file that does not open is told by its own check
+-        _log(e, "job.holds")
++        _log(e, "job.has")
+         return False
+ 
+ 
+@@ -1032,6 +1077,7 @@ def look(sheet: dict, root) -> dict:
+                 f["state"] = "made"
+                 f.pop("behind", None)
+                 f.pop("old", None)
++                f.pop("cite", None)
+             f["path"] = rel
+         elif f.get("path") and not (root / f["path"]).is_file():
+             f.update(path="", state="asked", held="")
+@@ -1230,7 +1276,7 @@ def _amiss(f: dict, root: Path) -> dict | None:
+ 
+ def _still_old(f: dict, p: Path, **more) -> dict:
+     return _miss("stale", f"{p.name} still has the old value ({_behind(f)}). Put the change through, or leave the file as it is where it means something else.", p.name,
+-                 old="; ".join((f.get("old") or f["behind"]).values())[:300], **more)
++                 old="; ".join((f.get("old") or f["behind"]).values())[:300], cite=next((c for c in (f.get("cite") or {}).values() if c), "") if f.get("cite") and all(f["cite"].values()) else "", **more)
+ 
+ 
+ def _is_closed(x: dict, m: dict) -> bool:
+@@ -1387,16 +1433,16 @@ def send_back(lines: list[dict]) -> str:
+ 
+ # what is missing, for the person: their language when it is here, else English
+ _SAY = {
+-    "en": {"file": "{x} was not made.", "decision": "This is not answered: {x}", "head": "Not finished:", "length": "{f} has {n} {u} and the request asks for {most}.", "below": "{f} has {n} {u} and the request asks for {most}.", "unclear": "Check the length of {f} yourself: the request says \u201c{x}\u201d, and I could not tell which number that is.", "kept": "{f} was left as it is.", "stale": "{f} still has an old value ({x}).", "why": "Reason: {why}"},
++    "en": {"file": "{x} was not made.", "decision": "This is not answered: {x}", "head": "Not finished:", "length": "{f} has {n} {u} and the request asks for {most}.", "below": "{f} has {n} {u} and the request asks for {most}.", "unclear": "Check the length of {f} yourself: the request says \u201c{x}\u201d, and I could not tell which number that is.", "kept": "{f} was left as it is.", "stale": "{f} still has an old value ({x}).", "cite": "{f} still says: \u201c{x}\u201d", "why": "Reason: {why}"},
+     "ar": {"file": "\u0644\u0645 \u064a\u062a\u0645 \u0625\u0639\u062f\u0627\u062f: {x}.", "decision": "\u0644\u0645 \u062a\u062a\u0645 \u0627\u0644\u0625\u062c\u0627\u0628\u0629 \u0639\u0646: {x}", "head": "\u0644\u0645 \u064a\u0643\u062a\u0645\u0644 \u0628\u0639\u062f:",
+            "below": "\u0639\u062f\u062f {u} \u0641\u064a {f} \u0647\u0648 {n}\u060c \u0648\u0627\u0644\u0645\u0637\u0644\u0648\u0628 \u0623\u0642\u0644 \u0645\u0646 {m}.", "unclear": "\u062a\u062d\u0642\u0642 \u0628\u0646\u0641\u0633\u0643 \u0645\u0646 \u0637\u0648\u0644 {f}: \u064a\u0642\u0648\u0644 \u0627\u0644\u0637\u0644\u0628 \u201c{x}\u201d\u060c \u0648\u0644\u0645 \u0623\u0633\u062a\u0637\u0639 \u062a\u062d\u062f\u064a\u062f \u0627\u0644\u0631\u0642\u0645.",
+-           "kept": "\u0628\u0642\u064a {f} \u0643\u0645\u0627 \u0647\u0648.", "stale": "\u0645\u0627 \u0632\u0627\u0644\u062a \u0641\u064a {f} \u0642\u064a\u0645\u0629 \u0642\u062f\u064a\u0645\u0629 ({x}).", "why": "\u0627\u0644\u0633\u0628\u0628: {why}", "length": "\u0639\u062f\u062f {u} \u0641\u064a {f} \u0647\u0648 {n}\u060c \u0648\u0627\u0644\u062d\u062f \u0627\u0644\u0645\u0637\u0644\u0648\u0628 {m}.",
++           "kept": "\u0628\u0642\u064a {f} \u0643\u0645\u0627 \u0647\u0648.", "stale": "\u0645\u0627 \u0632\u0627\u0644\u062a \u0641\u064a {f} \u0642\u064a\u0645\u0629 \u0642\u062f\u064a\u0645\u0629 ({x}).", "cite": "\u0645\u0627 \u0632\u0627\u0644 \u0641\u064a {f}: \u201c{x}\u201d", "why": "\u0627\u0644\u0633\u0628\u0628: {why}", "length": "\u0639\u062f\u062f {u} \u0641\u064a {f} \u0647\u0648 {n}\u060c \u0648\u0627\u0644\u062d\u062f \u0627\u0644\u0645\u0637\u0644\u0648\u0628 {m}.",
+            "u": {"page": "\u0627\u0644\u0635\u0641\u062d\u0627\u062a", "slide": "\u0627\u0644\u0634\u0631\u0627\u0626\u062d", "word": "\u0627\u0644\u0643\u0644\u0645\u0627\u062a", "sheet": "\u0623\u0648\u0631\u0627\u0642 \u0627\u0644\u0639\u0645\u0644"}},
+-    "fr": {"file": "Pas encore fait : {x}.", "decision": "Sans r\u00e9ponse : {x}", "head": "Pas termin\u00e9 :", "length": "{f} compte {n} {u} ; la demande en pr\u00e9voit {m} au plus.", "below": "{f} compte {n} {u} ; la demande en pr\u00e9voit moins de {m}.", "unclear": "V\u00e9rifiez vous-m\u00eame la longueur de {f} : la demande dit \u00ab {x} \u00bb, sans que je puisse en tirer un nombre.", "kept": "{f} reste tel quel.", "stale": "{f} contient encore une ancienne valeur ({x}).", "why": "Raison : {why}",
++    "fr": {"file": "Pas encore fait : {x}.", "decision": "Sans r\u00e9ponse : {x}", "head": "Pas termin\u00e9 :", "length": "{f} compte {n} {u} ; la demande en pr\u00e9voit {m} au plus.", "below": "{f} compte {n} {u} ; la demande en pr\u00e9voit moins de {m}.", "unclear": "V\u00e9rifiez vous-m\u00eame la longueur de {f} : la demande dit \u00ab {x} \u00bb, sans que je puisse en tirer un nombre.", "kept": "{f} reste tel quel.", "stale": "{f} contient encore une ancienne valeur ({x}).", "cite": "{f} dit encore : \u00ab {x} \u00bb", "why": "Raison : {why}",
+            "u": {"page": "pages", "slide": "diapositives", "word": "mots", "sheet": "feuilles"}},
+-    "es": {"file": "Falta por hacer: {x}.", "decision": "Sin respuesta: {x}", "head": "Sin terminar:", "length": "{f} tiene {n} {u} y la petici\u00f3n admite {m} como m\u00e1ximo.", "below": "{f} tiene {n} {u} y la petici\u00f3n pide menos de {m}.", "unclear": "Compruebe usted la longitud de {f}: la petici\u00f3n dice \u201c{x}\u201d y no he podido saber qu\u00e9 n\u00famero es.", "kept": "{f} se queda como estaba.", "stale": "{f} todav\u00eda tiene un valor anterior ({x}).", "why": "Motivo: {why}",
++    "es": {"file": "Falta por hacer: {x}.", "decision": "Sin respuesta: {x}", "head": "Sin terminar:", "length": "{f} tiene {n} {u} y la petici\u00f3n admite {m} como m\u00e1ximo.", "below": "{f} tiene {n} {u} y la petici\u00f3n pide menos de {m}.", "unclear": "Compruebe usted la longitud de {f}: la petici\u00f3n dice \u201c{x}\u201d y no he podido saber qu\u00e9 n\u00famero es.", "kept": "{f} se queda como estaba.", "stale": "{f} todav\u00eda tiene un valor anterior ({x}).", "cite": "{f} todav\u00eda dice: \u201c{x}\u201d", "why": "Motivo: {why}",
+            "u": {"page": "p\u00e1ginas", "slide": "diapositivas", "word": "palabras", "sheet": "hojas"}},
+-    "de": {"file": "Noch nicht erstellt: {x}.", "decision": "Nicht beantwortet: {x}", "head": "Nicht fertig:", "length": "{f} hat {n} {u}, verlangt sind h\u00f6chstens {m}.", "below": "{f} hat {n} {u}, verlangt sind weniger als {m}.", "unclear": "Pr\u00fcfen Sie die L\u00e4nge von {f} selbst: Verlangt ist \u201e{x}\u201c, und ich konnte daraus keine Zahl lesen.", "kept": "{f} bleibt, wie es ist.", "stale": "{f} enth\u00e4lt noch einen alten Wert ({x}).", "why": "Grund: {why}",
++    "de": {"file": "Noch nicht erstellt: {x}.", "decision": "Nicht beantwortet: {x}", "head": "Nicht fertig:", "length": "{f} hat {n} {u}, verlangt sind h\u00f6chstens {m}.", "below": "{f} hat {n} {u}, verlangt sind weniger als {m}.", "unclear": "Pr\u00fcfen Sie die L\u00e4nge von {f} selbst: Verlangt ist \u201e{x}\u201c, und ich konnte daraus keine Zahl lesen.", "kept": "{f} bleibt, wie es ist.", "stale": "{f} enth\u00e4lt noch einen alten Wert ({x}).", "cite": "In {f} steht noch: \u201e{x}\u201c", "why": "Grund: {why}",
+            "u": {"page": "Seiten", "slide": "Folien", "word": "W\u00f6rter", "sheet": "Bl\u00e4tter"}},
+ }
+ 
+@@ -1433,6 +1479,6 @@ def told(lines: list[dict], lang: str = "en") -> str:
+         kind, x = m.get("was") or m["rule"].split(":")[1], m.get("should") or m.get("said") or ""
+         x = x[:1].upper() + x[1:] + (f" ({m['place']})" if m.get("place") not in (None, "", PASSED) else "")
+         if kind in ("file", "decision", "length", "kept", "stale"):
+-            line = say["stale"].format(f=m["file"], x=m["old"]) if kind == "stale" else long_(m["file"], m["over"], lang) if m.get("over") else say["kept" if m["file"] else kind].format(x=x, f=m["file"])
++            line = say["cite" if m.get("cite") else "stale"].format(f=m["file"], x=m.get("cite") or m["old"]) if kind == "stale" else long_(m["file"], m["over"], lang) if m.get("over") else say["kept" if m["file"] else kind].format(x=x, f=m["file"])
+             closed.append(line + " " + say["why"].format(why=m["why"])) if m.get("was") else out.append(line)
+     return "\n".join(([] if not out else out if len(out) == 1 else [say["head"], *(f"- {x}" for x in out)]) + closed)

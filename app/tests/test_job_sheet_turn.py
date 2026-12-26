@@ -616,7 +616,8 @@ def test_a_reason_is_a_sentence(tmp_path, monkeypatch, why):
 @pytest.mark.parametrize("said,asked,back", [("Left open", True, 1), ("Approve the loan", True, 0), ("Lend 30m, not 40m", False, 0), ("Declining is right", False, 0)])
 def test_the_agents_word_stands_and_the_reader_says_whether_it_is_an_answer(tmp_path, monkeypatch, said, asked, back):
     """The tool refused every answer that named none of the options in their own words, "Approve the loan" for lend or decline too. It takes them now. One
-    that names no option is shown to the reader at the end of the turn, and is open again when it settles nothing."""
+    that names no option is shown to the reader at the end of the turn. A reader errs too: it wiped "Approve the loan" and the person read that nothing
+    was answered. So the answer stands, and the doubt is a question beside it, once to the agent and then to the person."""
     want = {"files": READ["files"][:1], "decisions": READ["decisions"]}
     a = own(tmp_path, monkeypatch, want)
     read = says(want, answered=[] if said == "Left open" else [{"id": "d1", "answer": "lend", "quote": said}])
@@ -628,9 +629,28 @@ def test_the_agents_word_stands_and_the_reader_says_whether_it_is_an_answer(tmp_
             took.append(tool(a, "d1", said))
             doc(a.root / "Credit memo.docx", "Acme makes pumps.")
     seen = answers(a, "Everything is in the folder.", makes=work)
-    a.send(ASK)
+    final = a.send(ASK)
     assert not took[0][1] and len(seen) == 1 + back and any("the agent's answers" in x for x in read.looked) == asked
-    assert J.load(a.dir)["decisions"][0]["answer"] == ("" if back else said)
+    assert J.load(a.dir)["decisions"][0]["answer"] == said and "not answered" not in final and (f"\u201c{said}\u201d" in final) == bool(back)
+
+
+def test_an_answer_given_before_the_reading_is_filed_only_by_the_reader(tmp_path):
+    """Two questions in one sentence: "Lend 30m" stood under "Fixed or floating rate?" because code had guessed one question where the reader found two."""
+    chat, msg = tmp_path / "chat", "Prepare a memo on Acme. Should we lend or decline, and at a fixed or a floating rate?"
+    two = {"files": [file("document", "memo", "a memo on Acme")], "decisions": [{"question": q, "options": o, "quote": msg[24:], "source": "message"} for q, o in
+                                                                       (("Fixed or floating rate?", ["fixed", "floating"]), ("Lend to Acme?", ["lend", "decline"]))]}
+    J.begin(chat, [msg], tmp_path, slow_reader(two, 0.8))
+    guess = J.load(chat)["decisions"]
+    assert guess and J.answer(chat, guess[0]["id"], "Lend 30m")["answer"] == "Lend 30m"
+    time.sleep(1.2)
+    sheet = J.load(chat)
+    assert [d["answer"] for d in sheet["decisions"]] == ["", ""] and [x["answer"] for x in sheet["loose"]] == ["Lend 30m"]
+    doc(tmp_path / "Memo.docx", "Acme makes pumps.")
+    miss = J.missing(J.load(chat), tmp_path, "Done.")                      # no reader for the end: it was answered, only nobody knows which one
+    assert not [m for m in miss if m["rule"] == "asked:decision" and m["sure"]]
+    sheet = J.load(chat)
+    J.missing(sheet, tmp_path, "Done.", says(two, answered=[{"id": sheet["decisions"][1]["id"], "answer": "lend 30m", "quote": "Lend 30m"}]))
+    assert [d["answer"] for d in sheet["decisions"]] == ["", "lend 30m"] and sheet["loose"] == []
 
 
 def test_a_chinese_sentence_is_not_one_word():

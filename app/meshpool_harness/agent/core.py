@@ -4185,6 +4185,7 @@ from meshpool_harness.agent.review_loop import ReviewLoopMixin  # noqa: E402
 
 
 class Agent(GuardsMixin, ReviewLoopMixin):
+    settling = hurry = False   # the reply is there and only a reader is waited for; the person's next message ends that wait (office_finish.Gate)
     _model_prog = 0.0
     no_internet = False    # "No internet for this chat" (or its project): no web tools, no online apps (offline.py)
     _rate_at = None        # (next try, give up, why) while a call waits out a rate limit (rate_wait)
@@ -6983,7 +6984,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
             if gate is None:
                 gate = g["office_gate"] = OF.Gate(self.root, g.get("t0", 0), getattr(self, "dir", None),
                                                   request=getattr(self, "_asked_text", "") or "",   # this turn's ask
-                                                  stopped=lambda: bool(getattr(self, "_stop", False)),
+                                                  stopped=lambda: bool(getattr(self, "_stop", False)), agent=self,
                                                   before=getattr(self, "_tidy_before", None),
                                                   scope=str(getattr(getattr(self, "mcp", None), "chat", "") or ""),
                                                   allow=lambda st, lines, by: self._review_allows(g, st, lines, by),
@@ -8358,6 +8359,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
         """One model call, with its retries. model_req_at says a request is being made or waited on right now, so the
         app can tell a real wait from a turn that is stuck with no request (ui/agent_api.py view, ui/app.js workTick)."""
         self.model_req_at = self._model_prog = time.time()
+        self.settling = False                              # work again, whatever the end of the turn looked like
         done = threading.Event()
         threading.Thread(target=self._wait_notes, args=(done,), daemon=True).start()
         try:

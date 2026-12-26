@@ -444,8 +444,8 @@ class Gate:
 
     def __init__(self, root, since: float, session_dir=None, render: bool | None = None, request: str = "",
                  before: set | None = None, scope: str = "", allow=None, read: bool = True,
-                 told=lambda name: False, own=None, stopped=lambda: False):
-        self.stopped = stopped
+                 told=lambda name: False, own=None, stopped=lambda: False, agent=None):
+        self.stopped, self.agent = stopped, agent
         self.reply: str | None = None      # what the agent wants to end the turn with, None when the harness does not say
         self.root, self.since, self.session_dir, self.render = Path(root), float(since or 0), session_dir, render
         self.request, self.before, self.scope = str(request or ""), before, str(scope or "")
@@ -465,6 +465,16 @@ class Gate:
         self.left = None         # seconds the end of this turn may still wait for a model that reads
         self.note = ""
 
+    def hurry(self) -> bool:
+        """Stop, or the person wrote the next message: nothing is waited for any longer."""
+        return bool(self.stopped() or getattr(self.agent, "hurry", False))
+
+    def quiet(self, on: bool) -> None:
+        """The chat shows the turn as over while only a reader is waited for (ui/agent_api.Session.shown), and until the turn is put away. The next one
+        starts afresh (Session._run_turn)."""
+        if self.agent is not None:
+            self.agent.settling = on
+
     def _look(self) -> dict:
         return review(self.root, self.since, self.render, self.request, self.before, self.scope, sheet=_sheet(self.session_dir) if self.session_dir else None)
 
@@ -475,12 +485,13 @@ class Gate:
             _engines()
             from engines.review import job
             self.left = job.LOOK_S if self.left is None else self.left
+            self.quiet(True)                            # the reply is there: from here on the app only waits, and nothing should look like work
             sheet = job.load(self.session_dir) if self.session_dir else None
             if sheet and sheet["reading"] and sheet["little"] and not job.at_work(sheet, self.root):
                 return []                               # "hi", and nothing was made: the turn ends with its reply, and the reading serves the next message
             if sheet and sheet["reading"]:              # the agent was quicker than the reader of the request
                 t = time.monotonic()
-                sheet = job.wait_for(self.session_dir, self.left, self.stopped)
+                sheet = job.wait_for(self.session_dir, self.left, self.hurry)
                 self.left -= time.monotonic() - t
             if not job.judges(sheet):
                 return []
@@ -488,23 +499,9 @@ class Gate:
             from meshpool_harness.agent.office_jobs import unfinished
             if self.scope and unfinished(self.scope):
                 return []
-            out = job.missing(sheet, self.root, self.reply, job.model(), self.left, self.stopped)
+            out = job.at_end(self.session_dir, sheet, self.root, self.reply, self.left, self.hurry)
             self.left -= sheet.get("took", 0)
-            paths = {f["id"]: (f.get("path", ""), f["state"], f.get("held", "")) for f in sheet["files"]}
-            given = {d["id"]: (d["answer"], d.get("sure")) for d in sheet["decisions"]}
-
-            def put(s):
-                if s and s["turn"] == sheet["turn"]:
-                    s["waits"] = sheet["waits"]
-                    for f in s["files"]:
-                        if f["id"] in paths and f["state"] != "dropped":
-                            f["path"], f["state"], f["held"] = paths[f["id"]]
-                    for d in s["decisions"]:
-                        if d.get("sure") is False and d["id"] in given:           # the reader has looked at it
-                            d.update(answer=given[d["id"]][0], sure=given[d["id"]][1])
-                        d["answer"] = d["answer"] or given.get(d["id"], [""])[0]
-            job.update(self.session_dir, put)
-            return out
+            return [] if self.hurry() else out          # the person has gone on: what is open is seen at the end of the next message
         except Exception as e:  # noqa: BLE001 - a gate never breaks the turn
             from meshpool_harness.core.swallowed import swallowed
             swallowed(e, "office_finish.open")
@@ -604,8 +601,8 @@ class Gate:
             self.asked = True                          # sent back once, also when no file was made at all; then the person is told
         else:
             sure = [m for m in miss if m["sure"]]
-            said = ("asked:closed", "asked:unclear")
-            self.report["closed"] = [m for m in sure if m["rule"] in said]           # left as it is, with the agent's reason, or a length nobody could read
+            said = ("asked:closed", "asked:unclear", "asked:doubt")
+            self.report["closed"] = [m for m in sure if m["rule"] in said]           # left as it is, with the agent's reason, a length nobody could read, or an answer in doubt
             self.report["missing"] = [m for m in sure if m["rule"] not in said]
             miss = []
         if not self.report["files"]:
@@ -629,6 +626,7 @@ class Gate:
         if self.read:
             msg = self._read()
             if msg:
+                self.quiet(False)
                 self.hold([], msg)
                 self.rounds += 1
                 return msg
@@ -636,6 +634,7 @@ class Gate:
 
     def _back(self, msg: str, miss: list[dict], must: list) -> str:
         msg = self._send(msg, miss)
+        self.quiet(False)                              # there is work to do after all
         self.hold(must, msg)
         self.rounds += 1
         return msg
@@ -656,7 +655,7 @@ class Gate:
 
 
 def run(root, since: float, ask, session_dir=None, render: bool | None = None, stopped=lambda: False,
-        request: str = "", before: set | None = None, scope: str = "", undone: list | None = None, reply: str | None = None) -> str:
+        request: str = "", before: set | None = None, scope: str = "", undone: list | None = None, reply: str | None = None, agent=None) -> str:
     """The whole gate for a harness that sends a message and waits for the agent's reply: ask(message) sends the fix
     instructions and returns when the agent's turn on them is over, with its new reply. reply: the one it ended with. Returns the note for the answer. scope: the chat id
     the harness gave its office server (MH_CHAT_ID is set only in that child's env, so without it a deck the engine
@@ -664,7 +663,7 @@ def run(root, since: float, ask, session_dir=None, render: bool | None = None, s
     undone gets the files whose last repair was put back, for closing()."""
     if not enabled():
         return ""
-    g = Gate(root, since, session_dir, render, request, before, scope=scope, stopped=stopped)
+    g = Gate(root, since, session_dir, render, request, before, scope=scope, stopped=stopped, agent=agent)
     while True:
         msg = g.step(reply)
         if not msg or stopped():

@@ -276,6 +276,10 @@ def _offline_gateway(monkeypatch, tmp_path):
     _JOB.live_model = getattr(_JOB, "live_model", _JOB.model)
     monkeypatch.setattr(_JOB, "model", lambda: None)
     monkeypatch.setattr(_JOB, "READER_AT_ONCE", 0.5)        # a reader whose answers are written down is there with the message; a real one never is
+    # With no reader the agent is asked after each turn whether it owes a file (Session._late). A test that writes down the agent's answers has none
+    # for that question unless it is about it (test_file_net.py).
+    from meshpool_harness import file_net as _FN
+    monkeypatch.setattr(_FN, "ASK", False)
     threads_before = {t.ident for t in threading.enumerate()}
     yield
     _stop_live_chats(threads_before)

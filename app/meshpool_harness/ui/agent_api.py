@@ -873,7 +873,12 @@ def _job_stop(chat: str) -> None:
         swallowed(e, "ui.agent_api._job_stop")
 
 
+def shown(s) -> str:
+    return "idle" if s.state == "working" and getattr(getattr(s, "agent", None), "settling", False) else s.state
+
+
 class Session:
+    _unread = None             # where the last turn began, when nobody had read its message at its end (_late)
     scheduled = None           # class default: the scheduled task that started this thread
     incognito = False          # class defaults: tests and old callers build a Session without __init__
     no_internet = False
@@ -1274,6 +1279,13 @@ class Session:
                     return str(e.get("text") or "")
         return ""
 
+    def _keep_reply(self) -> None:
+        """A reply that is complete and was only streamed so far (an outside agent's) is saved as the answer it is."""
+        with self.lock:
+            text = "".join(str(self.events[p].get("text") or "") for p in (self._open_deltas or ()) if 0 <= p < len(self.events) and not self.events[p].get("gone"))
+        if text.strip():
+            self.emit({"type": "assistant", "text": text.rstrip(), "streamed": True, "has_tools": False})
+
     def _keep_partial(self) -> None:
         """A stop in the middle of an answer: what was written so far is saved as an answer, before the "Stopped" line,
         so it is there when the chat is reopened. text_delta events are never saved."""
@@ -1506,7 +1518,7 @@ class Session:
             old = [f for e in evs[:start] if e.get("type") == "files" for f in e.get("files") or []]
             before = {str(f.get("name") or "").lower() for f in old}
             from meshpool_harness import file_net as FN     # the kinds of file this turn was to make: an earlier one is not it
-            due = {x for k in (FN.KINDS if asked.startswith(FN.WRITE_NEXT) else FN.wanted(asked, self.id)) for x in FN.KINDS[k]}
+            due = {x for k in (FN.KINDS if FN.ours(asked) else FN.wanted(FN.known(self.id))) for x in FN.KINDS[k]}
             past = [f for f in old if f.get("new", True) and Path(str(f.get("name") or "")).suffix.lower() not in due]
             bad = DL.still_broken(bad, turn, root, good, reply, asked, t0)
             # a scratch copy that is gone is no loss ("I could not find a usable file for: Board update.pdf", 24 December)
@@ -2110,6 +2122,7 @@ class Session:
         if images:
             self._last_images = [dict(im) for im in images if isinstance(im, dict)]     # Try again sends them again
         self.touched = time.time()
+        self._let_go()
         acp, noted = self.harness.get("type") == "acp", False
         if interrupt:
             tok = None
@@ -2196,6 +2209,20 @@ class Session:
             return {"queued": True}
         self._start_turn(text, images, token)
         return {"queued": False}
+
+    def shown(self) -> str:
+        """The state the person sees. While the app only waits for a reader at the end of a turn, the reply is there in full and nothing works on it."""
+        return shown(self)
+
+    def _let_go(self) -> None:
+        """The person writes while a turn only waits for a reader: it ends now, and the message is the next one, not an addition to a finished answer."""
+        a = self.agent
+        if self.shown() == self.state:
+            return
+        a.hurry, end = True, time.time() + 2.0
+        while self.state in _BUSY and time.time() < end:
+            time.sleep(0.02)
+        a.hurry = False                              # still at work: something in its files is being put right
 
     def _attach_to_turn(self, n) -> None:
         """The copies of attached files made for the message that starts (or joins) checkpoint turn n (OM-03)."""
@@ -3019,6 +3046,8 @@ class Session:
             token = self._claim_turn()
             if token is None:
                 return
+        if self.agent is not None:
+            self.agent.settling = self.agent.hurry = False
         try:
             goal_on = self._goal_turn_start(text)    # goal mode: this turn works toward the goal under its budgets
         except Exception:  # noqa: BLE001 - a goal problem never blocks a message
@@ -3360,7 +3389,7 @@ class Session:
                         self.t_turn = time.time()
                     else:
                         took = time.time() - getattr(self, "t_turn", time.time())
-                        self.state = "idle"
+                        self.state, unread, self._unread = "idle", self._unread, None
                         self._box().drop("start")    # nothing starts any more
                     break
             try:
@@ -3378,8 +3407,11 @@ class Session:
                                  cont=item[0] in (GOAL_NEXT, RESUME_NEXT), taken=True)   # stays "working": straight into the next one
             except Exception:  # noqa: BLE001
                 self._end_turn(new, True)
-        elif notice and not synthetic:
-            self._turn_done_notice(took)
+        else:
+            if unread is not None:                   # nobody had read the message: seen to while the chat is idle
+                threading.Thread(target=self._late, args=(token, unread), daemon=True, name="late-look").start()
+            if notice and not synthetic:
+                self._turn_done_notice(took)
 
     def _turn_done_notice(self, took: float):
         """After a turn that went idle: mark the chat unread and, for a long or scheduled one, tell the user."""
@@ -3397,12 +3429,14 @@ class Session:
         except Exception as _e:  # noqa: BLE001
             swallowed(_e, "ui.agent_api.Session._turn_done_notice")
 
-    def _file_net(self, ev0: int):
+    def _file_net(self, ev0: int, late: bool = False):
         """A message that asked for a workbook, Word document, deck or PDF, and a turn that saved none (file_net.py):
         the agent is sent back once to save it (returns the follow-up turn); if it still saves nothing, meshpool saves
-        the agent's reply as the file and says so. None when nothing is missing."""
+        the agent's reply as the file and says so. None when nothing is missing, and when nobody has read the message yet: _late sees to that one.
+        late: the turn is over, and the reading came after it."""
         from meshpool_harness import file_net as FN
-        if not FN.on() or getattr(self.agent, "_stop", False) or self._stop_req or self.goal or (
+        self._unread = None
+        if not FN.on() or getattr(self.agent, "_stop", False) or self._stop_req or self.goal or self.plan or (
                 self.gs is not None and self.gs.get("status") in ("working", "checking")):
             return None
         with self.lock:
@@ -3411,26 +3445,27 @@ class Session:
         if out["interrupted"] or out["error"]:
             return None
         said = next((str(e.get("text") or "") for e in evs if e.get("type") == "user"), "").split("\u200b")[0].strip()
-        retry = said == FN.WRITE_NEXT
+        retry = FN.ours(said)
         if not retry:
-            self._file_net_ask, self._file_net_since = said, getattr(self, "t_turn", time.time())
-        ask = getattr(self, "_file_net_ask", "") or ""
-        kinds = FN.wanted(ask, self.id, still=True)
-        from engines.review import job
-        waits = job.waits(self.id)
-        if not kinds or waits or waits is None and FN.asks(out["reply"]):        # the agent asked first; where nobody read its reply, any question in it stands
+            self._file_net_since = getattr(self, "t_turn", time.time())
+        sheet = FN.known(self.id)
+        if sheet is None:
+            self._unread = None if retry or late else ev0
             return None
-        folder = Path(self.cp.root if self.cp else self.workdir)
-        wrote = self.cp.turn_written() if self.cp else None
-        if retry or wrote is None:                   # the first turn's files too, or no journal to ask
-            wrote = list(wrote or []) + FN.written_since(folder, getattr(self, "_file_net_since", time.time()))
+        from engines.review import job
+        kinds, inside = FN.wanted(sheet, still=True), isinstance(self.agent, Agent)
+        if kinds and inside and not retry and not late and sheet["little"] and job.waits(self.id) is None:
+            self._unread = ev0                           # the reading came just now, after the agent's own last look
+            return None
+        if not kinds or job.waits(self.id):              # the agent asked first
+            return None
+        folder, wrote = self._turn_files(retry or late)
         gone = FN.missing(kinds, wrote)
         if not gone:
             return None
         # meshpool's own agent already sends a turn back in its loop (a file named but not on disk, a command for an
         # answer, a deliverable not written) and says what it could not confirm: here it only gets the last resort
-        inside = isinstance(self.agent, Agent)
-        if not retry and not inside:
+        if not retry and (late or not inside):
             twice = {self._JOB_KIND.get(r["engine"]) for r in self._failed_jobs() if r.get("retried")}
             if "presentation" in twice & set(gone):
                 twice.add("pdf")                     # "a deck, exported as PDF": made from the deck
@@ -3438,12 +3473,7 @@ class Session:
                 return None                          # each at the user's cost; _job_failed says why there is no file
             self.emit({"type": "status", "text": "No file was saved for this request: asking the agent to save it."})
             return (FN.WRITE_NEXT, None)
-        own = self.cp.own_write if self.cp else None
-        title = FN._title(ask, out["reply"])
-        targets = [folder / f"{title}{ext}" for ext in (".docx", ".pdf", ".xlsx")]
-        import contextlib
-        with (own(targets) if own is not None else contextlib.nullcontext()):
-            saved = FN.save_reply(folder, gone, ask, out["reply"])
+        saved = self.save_reply(out["reply"], gone, next((f["what"] for f in sheet["files"] if FN._OF_SHEET.get(f["kind"]) in gone), ""))
         names = ", ".join(p.name for p in saved)
         left = [FN.WORDS[k] for k in gone if not any(p.suffix.lower() in FN.KINDS[k] for p in saved)]
         if saved:
@@ -3454,6 +3484,72 @@ class Session:
                                                 "or switch the model or agent and send it again."})
         return None
 
+    def _turn_files(self, since: bool = False) -> tuple[Path, list[str]]:
+        """The chat's folder and what this turn wrote in it. since: with what was written since the person's message, or when there is no journal."""
+        from meshpool_harness import file_net as FN
+        folder = Path(self.cp.root if self.cp else self.workdir)
+        wrote = self.cp.turn_written() if self.cp else None
+        if since or wrote is None:
+            wrote = list(wrote or []) + FN.written_since(folder, getattr(self, "_file_net_since", time.time()))
+        return folder, wrote
+
+    def save_reply(self, text: str, kinds: list[str], what: str = "", anyhow: bool = False) -> list[Path]:
+        """A reply saved as files of these kinds in the chat's folder, for Undo a write of the app's. anyhow: the person asked for it, however short it is."""
+        from meshpool_harness import file_net as FN
+        folder, title = Path(self.cp.root if self.cp else self.workdir), FN.title(text, what)
+        own = self.cp.own_write if self.cp else None
+        with (own([folder / f"{title}{ext}" for ext in (".docx", ".pdf", ".xlsx")]) if own is not None else contextlib.nullcontext()):
+            return FN.save_reply(folder, kinds, title, text, anyhow)
+
+    def _late(self, token: int, ev0: int) -> None:
+        """The turn is over and nobody had read its message. A short one is still being read: what the reading says then counts. Where there is none, the
+        agent itself is asked whether it owes a file, unseen by the person. Either way the turn is taken up again when a file is owed, and only then.
+        The person's next message ends this at once."""
+        try:
+            from engines.review import job
+            from meshpool_harness import file_net as FN
+            from meshpool_harness.agent import office_jobs as OJ
+
+            def over():
+                return self._turn_id != token or self.state != "idle" or getattr(self, "_closed", False) or getattr(self, "deleted", False)
+            if self._goal_mode() == "code":              # no job sheet is kept for code, and its turns end by their own checks
+                return
+            with self.lock:
+                evs = list(self.events[ev0:])
+            out, sheet = _turn_outcome(evs), job.load(self.id)
+            if sheet and sheet["little"]:
+                job.wait_for(self.id, 3 * job.READ_S, over)
+            if over() or OJ.unfinished(self.id):         # what it still builds is not missing
+                return
+            folder, wrote = self._turn_files(True)
+            if sheet := FN.known(self.id):
+                if not sheet["now"]:
+                    return
+                job.at_end(self.id, sheet, folder, out["reply"], job.LOOK_S, over)
+                go = None if over() else self._file_net(ev0, late=True)
+            else:
+                said = next((str(e.get("text") or "") for e in evs if e.get("type") == "user"), "").split("\u200b")[0]
+                owed = FN.ASK and not job.idle(said) and not any(r.get("retried") for r in self._failed_jobs()) and FN.owes(self._aside(
+                    FN.OWED.format(made=", ".join(sorted({Path(w).name for w in wrote})[:20]) or "none")))
+                go = (FN.WRITE_NEXT, None) if owed and not over() else None
+            if not go:
+                return
+            with self.lock:
+                new = None if over() else self._claim_turn_locked()
+            if new is not None:
+                self._start_turn(go[0], go[1], new, taken=True)
+        except Exception as e:  # noqa: BLE001 - the reply stands as it is
+            swallowed(e, "ui.agent_api.Session._late")
+
+    def _aside(self, question: str) -> str:
+        """The agent's answer to a question the person does not see, "" when it gives none."""
+        ask = getattr(self.agent, "aside", None) or getattr(self.agent, "side_question", None)
+        try:
+            return ask(question) if ask else ""
+        except Exception as e:  # noqa: BLE001 - no answer
+            swallowed(e, "ui.agent_api.Session._aside")
+            return ""
+
     _JOB_KIND = {"slides": "presentation", "sheets": "spreadsheet"}      # an engine -> the kind of file it makes (file_net)
 
     def _failed_jobs(self) -> list[dict]:
@@ -3463,7 +3559,7 @@ class Session:
         with self.lock:
             said = next((str(e.get("text") or "") for e in reversed(self.events) if e.get("type") == "user"), "")
         since = float(getattr(self, "t_turn", 0) or 0)
-        if said.startswith(FN.WRITE_NEXT):
+        if FN.ours(said):
             since = min(since, float(getattr(self, "_file_net_since", since)))
         return OJ.failed_jobs(self.id, since - 1)
 
@@ -4816,7 +4912,7 @@ class Session:
             ops = a.office_open_ops() if hasattr(a, "office_open_ops") else []
         except Exception:  # noqa: BLE001
             ops = []
-        return {"id": self.id, "workdir": self.workdir, "state": self.state, "mode": C.effective_mode(a.mode),
+        return {"id": self.id, "workdir": self.workdir, "state": self.shown(), "mode": C.effective_mode(a.mode),
                 "open": {"approvals": open_ids, "question": oq, "office_ops": ops},
                 "turn_started": getattr(self, "t_turn", None) if self.state in ("working", "waiting") else None,
                 # True while a model request is made or waited on, False when none is; None when the harness cannot say
@@ -4853,8 +4949,12 @@ class Session:
         # The chat as it is now, with the last seconds of a reply still being written. Ending the turn from here on is
         # not the user's Stop: it is not saved, so the next start says meshpool closed and offers Continue.
         try:
+            running = bool(getattr(self, "_turn_open", False))
+            if running and self.shown() != self.state:    # the answer is complete: the turn is over, and nothing is to be continued
+                self._keep_reply()
+                self.emit({"type": "turn_end", "synthetic": True})
             self._persist()
-            self._quit_saved = getattr(self, "_quit_saved", False) or bool(getattr(self, "_turn_open", False))
+            self._quit_saved = getattr(self, "_quit_saved", False) or running
         except Exception as _e:  # noqa: BLE001 - closing never fails
             swallowed(_e, "ui.agent_api.Session.quitting")
 
@@ -5156,7 +5256,7 @@ def worktree_users(folder: str, exclude: str = "") -> list:
         m = read_meta(s.id)
         if WT._norm(s.workdir) == want and not m.get("worktree"):
             out.append({"id": s.id, "title": m.get("title") or nice_title(s.agent.title or "New chat"),
-                        "state": s.state})
+                        "state": shown(s)})
     return out
 
 
@@ -5686,7 +5786,7 @@ def listing() -> list:
             continue
         r = {"id": sid, "title": nice_title(s.agent.title or "New chat"), "workdir": s.workdir,
              "updated": time.time() if s.state != "idle" else rows.get(sid, {}).get("updated", time.time()),
-             "state": s.state, "kind": s.kind, "harness": s.harness["id"],
+             "state": shown(s), "kind": s.kind, "harness": s.harness["id"],
              "created": rows.get(sid, {}).get("created") or getattr(s.agent, "created", 0) or 0}   # one creation time, live or not
         rows[sid] = _decorate(r, m, legacy, live_pids)
         rows[sid].pop("_m", None)

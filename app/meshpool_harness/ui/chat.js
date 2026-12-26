@@ -429,7 +429,8 @@ function acts010(n, text, ei) {
     if (b.dataset.ra === "read") return readAloud(b, text);
     if (b.dataset.ra === "more") return ctxMenu({type: "click", currentTarget: b}, [
       {label: T("chat.copy_reply"), icon: ICON.copy, fn: () => copyReply(drawn(), source())},
-      {label: T("shell.copy_markdown"), icon: ICON.codebr, fn: () => copyMarkdown(source())}]);
+      {label: T("shell.copy_markdown"), icon: ICON.codebr, fn: () => copyMarkdown(source())},
+      ...["word", "pdf", ...($("table", drawn()) ? ["excel"] : [])].map(kind => ({label: T("chat.save_" + kind), icon: ICON.save, fn: () => saveReply(kind, source())}))]);
     if (b.dataset.ra === "retry") return retry010(ei, n);
     if (b.dataset.ra === "check") return checkThis010(b);
     const on = b.getAttribute("aria-pressed") !== "true";
@@ -439,6 +440,11 @@ function acts010(n, text, ei) {
     if (b.dataset.ra === "up") return toast(T("chat.thanks"), 2500);
     toast(T("chat.thanks_down"), 3500); $("#input")?.focus({preventScroll: true});       // what to change is typed here; a draft stays
   };
+}
+// A reply saved as a file in the chat's folder, by the person's own click: meshpool makes none from a reply when it does not know that one was asked for.
+async function saveReply(kind, text) {
+  const cur = S.cur, root = curRoot();
+  try { const r = await post(`/api/agent/${cur.id}/save_reply`, {kind, text}); toast(T("chat.saved_as", {name: r.name})); if (S.cur === cur) openPreview(root, r.path); } catch (e) { toast(e.message); }
 }
 // Edit and Try again go back to just before one of your messages, found by its event number (the server maps it to the
 // message and to its checkpoint). Never by a count of messages on the page: checkpoint numbers keep growing and are not

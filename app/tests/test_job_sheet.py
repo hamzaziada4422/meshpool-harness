@@ -439,11 +439,12 @@ def test_two_turns_at_once_lose_nothing(tmp_path):
 
 # ---------------------------------------------------------------- small requests
 @pytest.mark.parametrize("msg", ["fix this sentence", "Fix this sentence: the bank have lent 4m.", "thanks", "What is EBITDA?", "translate this into French", "\u0634\u0643\u0631\u0627", "make the title blue"])
-def test_a_small_request_is_read_when_it_is_the_first_and_not_after_that(tmp_path, msg):
-    """The first one used to go unread too. Whether it asks for a file is then a guess of code, and nobody is told when none was made."""
+def test_a_small_request_is_read_and_only_a_thank_you_after_one_is_not(tmp_path, msg):
+    """What looks small to code was not read after a request that was, so "make it a PDF" in Thai, which has no spaces, ended with no file and no word.
+    Now only a thank you is left alone."""
     ask = says({"files": [], "work": False})
     assert J.begin(tmp_path / "chat", [msg], tmp_path, ask) == "" and len(ask.seen) == 1
-    assert J.begin(tmp_path / "chat", [msg, msg + " "], tmp_path, ask) == "" and len(ask.seen) == 1
+    assert J.begin(tmp_path / "chat", [msg, msg + " "], tmp_path, ask) == "" and len(ask.seen) == (1 if msg in ("thanks", "\u0634\u0643\u0631\u0627") else 2)
     assert J.begin(tmp_path / "other", [msg], tmp_path, None) == "" and not (tmp_path / "other").exists()        # without a reader there is nothing to note
 
 
@@ -503,12 +504,11 @@ def test_files_that_are_not_made_and_too_long_are_named(tmp_path):
     assert told.startswith("Not finished:") and "Model was not made." in told and "3 slides" in told and "This is not answered: Lend to Acme?" in told and "settle" not in told
 
 
-def test_the_persons_own_file_and_a_backup_deck_are_not_what_was_asked_for(tmp_path):
+def test_the_persons_own_file_is_not_what_was_asked_for(tmp_path):
     given = tmp_path / "Old memo.docx"
     doc(given, "old")
     s = sheet(tmp_path)
     s["given"] = {given.name: given.stat().st_mtime}
-    deck(tmp_path / "Backup deck.pptx", "One")
     assert [m["id"] for m in J.missing(s, tmp_path) if m["rule"] == "asked:file"] == ["f3", "f1", "f2"]
 
 
@@ -827,3 +827,229 @@ def test_a_deck_with_too_few_slides_goes_back_to_the_agent_only(tmp_path):
     assert "has 3 slides and 4 to 6 are asked for" in left[0]["message"] and left[0]["back"] and J.told(left) == ""
     deck(tmp_path / "Acme.pptx", *"abcd")
     assert J.missing(s, tmp_path, "Done.") == []
+
+
+# ---------------------------------------------------------------- a file with an ending nobody thought of
+def _open_after(tmp_path, line, *names, text="Acme makes pumps and sells them to towns. " * 9, ask=None, reply="Done."):
+    """(what is called missing for certain, what is only open, the line) after a turn that made these files."""
+    J.begin(tmp_path / "chat", [f"Please make {line['quote']}"], tmp_path, says({"files": [line]}))
+    for n in names:
+        (tmp_path / n).write_text(text, encoding="utf-8")
+    sheet = J.load(tmp_path / "chat")
+    miss = [m for m in J.missing(sheet, tmp_path, reply, ask) if m["rule"] == "asked:file"]
+    return [m for m in miss if m["sure"] or m["back"]], miss, sheet["files"][0]
+
+
+@pytest.mark.parametrize("name", ["memo.txt", "memo.md", "memo.eml", "memo.html", "memo.adoc", "memo.qqq", "credit_memo_final.txt", "MEMO.TXT", "memo"])
+def test_a_memo_with_any_ending_is_the_memo(tmp_path, name):
+    """memo.txt was made, the app said "Memo was not made." and the agent made it again. The next ending would have been missing too."""
+    sure, miss, f = _open_after(tmp_path, file("document", "memo", "a memo"), name)
+    assert miss == [] and f["path"] == name and f["state"] == "made"
+
+
+@pytest.mark.parametrize("name", ["rates.tsv", "rates.csv", "output.tsv", "output.csv", "rates.qqq"])
+def test_a_table_with_any_ending_is_the_table(tmp_path, name):
+    sure, miss, f = _open_after(tmp_path, file("workbook", "rates", "a table of the rates"), name, text="year\trate\n2026\t8.5\n")
+    assert sure == [] and (f["path"] or f["maybe"]) == name
+
+
+@pytest.mark.parametrize("kind,what,quote,name", [("document", "memo", "a memo", "notes.txt"), ("document", "memo", "a memo", "answer.qqq"), ("workbook", "model", "a model", "table.txt"),
+                                                  ("deck", "deck", "a deck", "board.html")])
+def test_a_file_that_may_be_the_one_asked_for_is_not_called_missing(tmp_path, kind, what, quote, name):
+    sure, miss, f = _open_after(tmp_path, file(kind, what, quote), name)
+    assert sure == [] and len(miss) == 1 and not f["path"] and "not made" not in J.told([m for m in miss if m["sure"]])
+
+
+def test_the_reader_settles_what_the_name_leaves_open(tmp_path):
+    line, text = file("document", "memo", "a memo"), "Recommendation: lend 30m to Acme. " * 9
+    sure, miss, f = _open_after(tmp_path, line, "notes.txt", text=text, ask=says({"files": [line]}, found=[{"id": "f1", "in": "notes.txt", "quote": "Recommendation: lend 30m to Acme."}]))
+    assert miss == [] and f["path"] == "notes.txt"
+    (tmp_path / "two").mkdir()
+    sure, miss, f = _open_after(tmp_path / "two", line, "notes.txt", text="todo: open the lease", ask=says({"files": [line]}))      # it was read, and is not the memo
+    assert len(sure) == 1 and not f["path"]
+
+
+@pytest.mark.parametrize("kind,what,quote,name", [("document", "memo", "a memo in Word", "memo.txt"), ("document", "memo", "a memo as .docx", "memo.md"), ("workbook", "rates", "the rates in Excel", "rates.csv"),
+                                                  ("deck", "deck", "a PowerPoint deck", "deck.html"), ("pdf", "memo", "the memo as a PDF", "memo.txt")])
+def test_only_a_format_the_person_named_makes_another_ending_wrong(tmp_path, kind, what, quote, name):
+    sure, miss, f = _open_after(tmp_path, file(kind, what, quote), name)
+    assert len(sure) == 1
+
+
+@pytest.mark.parametrize("kind,what,quote,name", [("document", "memo", "a memo", "deck.pptx"), ("document", "memo", "a memo", "chart.png"), ("document", "memo", "a memo", "build.py"), ("workbook", "model", "a model", "memo.docx"),
+                                                  ("deck", "deck", "a deck", "memo.txt")])
+def test_a_file_that_cannot_be_it_leaves_the_line_open(tmp_path, kind, what, quote, name):
+    sure, miss, f = _open_after(tmp_path, file(kind, what, quote), name)
+    assert len(sure) == 1 and not f["path"]
+
+
+@pytest.mark.parametrize("kind,what,quote,name", [("workbook", "rates", "the rates as JSON", "rates.json"), ("document", "memo", "a memo in LaTeX, .tex", "paper.tex"), ("document", "letter", "a letter as .txt", "x.txt"),
+                                                  ("document", "memo", "a 500 word memo", "memo.txt"), ("other", "picture", "a picture of the plant", "plant.png")])
+def test_the_kind_a_person_names_is_the_kind_that_counts(tmp_path, kind, what, quote, name):
+    sure, miss, f = _open_after(tmp_path, file(kind, what, quote), name)
+    assert miss == [] and f["path"] == name
+
+
+@pytest.mark.parametrize("name,kind,what,left", [
+    ("Q3 letter backup.docx", "document", "letter to the bank", []), ("Annex on fees.docx", "document", "note on the fees", []), ("supporting_paper.docx", "document", "paper", []),
+    ("letter-backup.md", "document", "letter", []), ("letter-backup.txt", "document", "letter", []), ("old rates.tsv", "workbook", "rates", []),
+    ("Extra slides.pptx", "deck", "board slides", []), ("Appendix.docx", "deck", "board slides", ["asked:file"])])
+def test_no_name_makes_a_file_count_as_absent(tmp_path, name, kind, what, left):
+    """ "Letter was not made." was told about "letter-backup.md", and the agent was sent to make it again. A file of the turn that can be the one asked for is it."""
+    s = J.read_request(f"Make the {what}", tmp_path, says({"files": [file(kind, what, what)]}))
+    if name.endswith((".pptx", ".docx")):
+        (deck if name.endswith("pptx") else doc)(tmp_path / name, "One")
+    else:
+        (tmp_path / name).write_text("One\t2\n")
+    assert [m["rule"] for m in J.missing(s, tmp_path, "Done.")] == left
+
+
+@pytest.mark.parametrize("names", [("Acme deck.pptx", "Backup deck.pptx"), ("Slides.pptx", "Acme deck old backup.pptx")])
+def test_a_backup_deck_beside_the_deck_is_not_measured(tmp_path, names):
+    s = J.read_request("A deck of 2 slides", tmp_path, says({"files": [file("deck", "board deck", "A deck", (2, "slide", "2 slides", "message"))]}))
+    deck(tmp_path / names[0], "One", "Two")
+    deck(tmp_path / names[1], *"123456")
+    assert J.missing(s, tmp_path, "Done.") == [] and s["files"][0]["path"] == names[0]
+
+
+def test_with_two_text_files_the_main_one_is_it(tmp_path):
+    sure, miss, f = _open_after(tmp_path, file("document", "memo", "a memo"), "memo backup.txt", "memo.txt")
+    assert miss == [] and f["path"] == "memo.txt"
+
+
+# ---------------------------------------------------------------- whether a file is to be changed
+def test_whether_a_file_is_to_be_changed_is_the_readers_to_say(tmp_path):
+    """ "there" meant both: a memo to be checked and one to be changed. Nobody could say "the memo was not changed" without a guess."""
+    doc(tmp_path / "Memo.docx", "Acme makes pumps.")
+    chat = tmp_path / "chat"
+    for i, (msg, more, want) in enumerate([("Shorten the memo", {"there": True, "change": True}, True), ("Check the memo", {"there": True, "change": False}, False), ("The memo please", {"there": True}, None),
+                                           ("Look at the memo", {"there": True, "change": "yes"}, None)]):
+        J.begin(chat := tmp_path / f"c{i}", [msg], tmp_path, says({"files": [file("document", "memo", "memo" if i else "the memo", **more)]}))
+        f = J.load(chat)["files"][0]
+        assert f["change"] is want and f["there"] is True and J.look(J.load(chat), tmp_path)["files"][0]["path"] == "Memo.docx"
+    assert '"change"' in J.SYSTEM and "- change:" in J.SYSTEM
+
+
+def points_at(*picks, **more):
+    """A reader that gets the folder and answers with a name from the list it was given, as the prompt asks. picks: (words of the message, the file it means)."""
+    def ask(system, user):
+        ask.seen.append(user)
+        there = user.partition("=== files in the folder ===\n")[2].splitlines()
+        assert all(p in there for _, p in picks), there
+        return json.dumps({"files": [file(more.get("kind", "document"), more.get("what") or q, q, there=True, change=more.get("change", True), file=more.get("wrap", "{}").format(there[there.index(p)])) for q, p in picks], "work": True})
+    ask.seen = []
+    return ask
+
+
+def _there(tmp_path, *names):
+    for n in names:
+        (tmp_path / n).parent.mkdir(exist_ok=True, parents=True)
+        (tmp_path / n).write_text("Dear Mr Hill, Acme will start on 3 March.")
+        os.utime(tmp_path / n, (time.time() - 9000,) * 2)
+
+
+@pytest.mark.parametrize("msg,quote,name,kind", [
+    ("Change the date in letter.md", "letter.md", "letter.md", "document"), ('Fix "Model.xlsx"', '"Model.xlsx"', "Model.xlsx", "workbook"), ("Fix Q3.xlsx", "Q3.xlsx", "Q3.xlsx", "workbook"),
+    ("Put 9% into the model", "the model", "Project Harbor v7.xlsx", "workbook"), ("Corrige la lettre", "la lettre", "sub/Hill 03-03.md", "document"),
+    ("\u0639\u062f\u0651\u0644 \u0627\u0644\u0646\u0645\u0648\u0630\u062c", "\u0627\u0644\u0646\u0645\u0648\u0630\u062c", "Q3.xlsx", "workbook")])
+@pytest.mark.parametrize("wrap", ["{}", '"{}"', "`{}`", "[{}]", "./{}", "/home/me/work/{}"])
+def test_the_reader_names_the_file_it_means(tmp_path, msg, quote, name, kind, wrap):
+    """The line said "letter.md" or "the model" and code looked for words of it in the file's name: nothing matched, and an edit that never happened went unsaid."""
+    root = tmp_path / "work"
+    _there(root, "letter.md", "notes.md", "Model.xlsx", "Q3.xlsx", "Project Harbor v7.xlsx", "sub/Hill 03-03.md")
+    J.begin(tmp_path / "chat", [msg], root, points_at((quote, name), kind=kind, wrap=wrap))
+    f = J.load(tmp_path / "chat")["files"][0]
+    assert (f["path"], f["there"], f["change"]) == (name, True, True)
+    assert J.look(J.load(tmp_path / "chat"), root)["files"][0]["path"] == name
+
+
+def test_a_name_that_is_not_in_the_folder_or_there_twice_points_at_nothing(tmp_path):
+    root = tmp_path / "work"
+    _there(root, "a/letter.md", "b/letter.md", "notes.md")
+    for i, name in enumerate(["memo.md", "letter.md", "", 7, ["notes.md"]]):
+        J.begin(tmp_path / f"c{i}", ["Change the letter"], root, says({"files": [file("document", "a paper", "the letter", there=True, change=True, file=name)]}))
+        assert J.load(tmp_path / f"c{i}")["files"][0]["path"] == ""
+    J.begin(tmp_path / "c9", ["Change the letter"], root, says({"files": [file("document", "a paper", "the letter", there=True, change=True, file="b/letter.md")]}))
+    assert J.load(tmp_path / "c9")["files"][0]["path"] == "b/letter.md"
+
+
+@pytest.mark.parametrize("what", ["letter.md", '"letter.md"', "the file letter.md", "(letter.md)", "docs/letter.md"])
+def test_a_line_that_has_the_name_and_no_file_key_is_still_that_file(tmp_path, what):
+    root = tmp_path / "work"
+    _there(root, "letter.md", "notes.md", "cover-letter.md")
+    J.begin(tmp_path / "chat", [f"Change {what}"], root, says({"files": [file("document", what, what, there=True, change=True)]}))
+    assert J.look(J.load(tmp_path / "chat"), root)["files"][0]["path"] == "letter.md"
+
+
+@pytest.mark.parametrize("what,want", [("archive/letter.md", "archive/letter.md"), ("letter.md", "letter.md")])
+def test_of_two_with_one_name_the_folder_tells(tmp_path, what, want):
+    root = tmp_path / "work"
+    _there(root, "archive/letter.md", "letter.md")
+    J.begin(tmp_path / "chat", [f"Change {what}"], root, says({"files": [file("document", what, what, there=True, change=True)]}))
+    assert J.look(J.load(tmp_path / "chat"), root)["files"][0]["path"] == want
+
+
+def test_a_file_to_be_changed_that_is_not_there_is_asked_about_once(tmp_path):
+    """The person renamed letter.md, the command found nothing and the reply said that it was changed. The agent hears it; the person reads no claim, for the file may lie elsewhere."""
+    root = tmp_path / "work"
+    _there(root, "letter final.md")
+    for i, (change, want) in enumerate([(True, ["asked:file"]), (False, []), (None, [])]):
+        J.begin(tmp_path / f"c{i}", ["Change Acme in letter.md"], root, says({"files": [file("other", "letter.md", "letter.md", there=True, change=change)]}))
+        miss = J.missing(J.load(tmp_path / f"c{i}"), root, "letter.md says Globex now.")
+        assert [m["rule"] for m in miss] == want and not any(m["sure"] for m in miss) and all(m["back"] and "not in this folder" in m["message"] for m in miss)
+
+
+def test_another_file_of_the_turn_does_not_stand_in_for_the_one_that_was_named(tmp_path):
+    """notes.md was written beside it. letter.md is as it was, and its line has to say so; a new version of the letter is the letter."""
+    root = tmp_path / "work"
+    _there(root, "letter.md")
+    J.begin(tmp_path / "chat", ["Change the date in letter.md"], root, points_at(("letter.md", "letter.md")))
+    (root / "notes.md").write_text("what I did")
+    (root / "archive").mkdir()
+    (root / "archive" / "letter.md").write_text("Dear Mr Hill, 4 March.")
+    assert J.look(J.load(tmp_path / "chat"), root)["files"][0]["path"] == "letter.md"
+    (root / "letter v2.md").write_text("Dear Mr Hill, 4 March.")
+    assert J.look(J.load(tmp_path / "chat"), root)["files"][0]["path"] == "letter v2.md"
+
+
+def test_a_name_in_the_folder_asks_for_nothing(tmp_path):
+    """Only what the person wrote can be quoted: a file called "make a deck.md" is no request."""
+    root = tmp_path / "work"
+    _there(root, "make a deck.md")
+    ask = says({"files": [file("deck", "a deck", "make a deck", source="files in the folder")], "work": True})
+    J.begin(tmp_path / "chat", ["Hello, how is the letter coming on?"], root, ask)
+    assert J.load(tmp_path / "chat")["files"] == []
+    assert ask.seen[0][1].endswith("=== files in the folder ===\nmake a deck.md")
+
+
+def test_the_file_of_a_line_on_record_is_not_a_second_line(tmp_path):
+    root, chat, msgs = tmp_path / "work", tmp_path / "chat", ["Change the date in letter.md"]
+    _there(root, "letter.md")
+    J.begin(chat, msgs, root, points_at(("letter.md", "letter.md")))
+    msgs.append("And the name in that letter")
+    J.begin(chat, msgs, root, points_at(("that letter", "letter.md")))
+    assert [(f["path"], f["change"]) for f in J.load(chat)["files"]] == [("letter.md", True)]
+
+
+def test_what_an_earlier_message_wanted_changed_says_nothing_about_a_later_one(tmp_path):
+    """A line on record, a file the agent made: "shorten it" wants it changed, and it is there. A deck asked for after that says nothing about the memo."""
+    chat, msgs = tmp_path / "chat", ["A memo on Acme"]
+    J.begin(chat, msgs, tmp_path, says({"files": [file("document", "memo", "A memo on Acme")]}))
+    doc(tmp_path / "Memo.docx", "Acme makes pumps.")
+    J.update(chat, lambda s: J.look(s, tmp_path))
+    assert J.load(chat)["files"][0]["change"] is None and not J.load(chat)["files"][0]["there"]
+    msgs.append("Shorten the memo")
+    J.begin(chat, msgs, tmp_path, says({"files": [{"id": "f1", "change": True, "quote": "Shorten the memo", "source": "message"}]}))
+    assert J.load(chat)["files"][0]["change"] is True and J.load(chat)["files"][0]["there"] is True
+    msgs.append("Now a deck too, please")
+    J.begin(chat, msgs, tmp_path, says({"files": [file("deck", "deck", "a deck")]}))
+    assert [(f["kind"], f["change"]) for f in J.load(chat)["files"]] == [("document", None), ("deck", None)]
+
+
+def test_an_empty_file_and_one_the_person_gave_are_not_what_was_made(tmp_path):
+    sure, miss, f = _open_after(tmp_path, file("document", "memo", "a memo"), "memo.txt", text="")
+    assert len(sure) == 1
+    (d := tmp_path / "two").mkdir()
+    (d / "memo.txt").write_text("What they sent. " * 20)
+    J.begin(d / "chat", [f"Please make a memo of this\n\nAttached files (in {d}): memo.txt"], d, says({"files": [file("document", "memo", "a memo")]}))
+    assert [m["sure"] for m in J.missing(J.load(d / "chat"), d, "Done.") if m["rule"] == "asked:file"] == [True]

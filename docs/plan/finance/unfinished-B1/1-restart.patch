@@ -1,0 +1,297 @@
+diff --git a/app/meshpool_harness/ui/agent_api.py b/app/meshpool_harness/ui/agent_api.py
+index 8434ac614..0afe1422b 100644
+--- a/app/meshpool_harness/ui/agent_api.py
++++ b/app/meshpool_harness/ui/agent_api.py
+@@ -1725,19 +1725,22 @@ class Session:
+                     evs = [{k: v for k, v in e.items() if k != "i"} for e in src
+                            if (e.get("type") not in _SKIP or e.get("kept")) and not e.get("gone")
+                            and not (e.get("type") == "subagent" and e.get("kind") == "tool")]   # live only
+-                if replace:
+-                    log.rewrite(evs[-3000:], run)
+-                else:
+-                    log.append(evs)
+-                    self._tlog_n = total             # they are in the file now: a failure below must not add them twice
+-                    log.set_running(run)
+-                self._tlog_n, self._tlog_epoch = total, epoch
+-                self._box().saved(total)
+-                pf = d / "partial.txt"
+-                if partial.strip():
+-                    fsio.atomic_write_text(pf, partial, fsync=False)      # never half a letter (Arabic): see _restore_partial
+-                elif pf.exists():
+-                    pf.unlink()
++                with _may_save(self) as mine:
++                    if not mine:
++                        return
++                    if replace:
++                        log.rewrite(evs[-3000:], run)
++                    else:
++                        log.append(evs)
++                        self._tlog_n = total             # they are in the file now: a failure below must not add them twice
++                        log.set_running(run)
++                    self._tlog_n, self._tlog_epoch = total, epoch
++                    self._box().saved(total)
++                    pf = d / "partial.txt"
++                    if partial.strip():
++                        fsio.atomic_write_text(pf, partial, fsync=False)      # never half a letter (Arabic): see _restore_partial
++                    elif pf.exists():
++                        pf.unlink()
+         except OSError as e:
+             first = not getattr(self, "_persist_err", None)
+             self._persist_err = e.strerror or str(e) or "write failed"
+@@ -4866,7 +4869,9 @@ class Session:
+             self.quitting()                           # again: what it started since
+         if hasattr(self.agent, "stop"):
+             self.agent.keep_builds = not getattr(self, "deleted", False)
+-        self._closed = True                           # an MCP start still running closes its servers when it finishes
++        with self.__dict__.setdefault("_plock", threading.RLock()):      # a save under way ends first
++            self._left = _saved_as(getattr(self, "id", ""))              # the chat as this copy leaves it (_may_save)
++            self._closed = True                       # an MCP start still running closes its servers when it finishes
+         self._goal_hold(False)                        # goal.json keeps the goal; reopening the chat picks it up
+         self.stop()
+         if end_terminals:
+@@ -5284,7 +5289,40 @@ def _live_file(sid: str) -> Path:
+ _CLAIMS: dict = {}                  # chat id -> its open lock file (fsio.hold): free again when this process ends
+ 
+ 
+-def _claim(sid: str, write: bool = True) -> None:
++@contextlib.contextmanager
++def _may_save(s):
++    """A closed copy of a chat still saves how its last turn ended, but only while nobody else has the chat open, here or in another
++    program, or wrote to it since: it holds what the chat was when it closed, and would write that over what came after."""
++    sid = getattr(s, "id", "")
++    if not getattr(s, "_closed", False):
++        yield True
++        return
++    held, free = None, sid not in _CLAIMS and LIVE.get(sid, s) is s
++    if free and (SESSIONS / sid).is_dir():
++        try:
++            held = fsio.hold(_live_file(sid).with_name("live.lock"))       # kept while it writes
++            free = held is not None
++        except OSError:                                  # no locks on this disk
++            pass
++    try:
++        free = free and _saved_as(sid) == s.__dict__.get("_left")
++        yield free
++        if free:
++            s._left = _saved_as(sid)
++    finally:
++        if held is not None:
++            held.close()
++
++
++def _saved_as(sid: str):
++    try:
++        st = (SESSIONS / sid / "transcript.jsonl").stat()
++        return st.st_mtime_ns, st.st_size, st.st_ino
++    except OSError:
++        return None
++
++
++def _claim(sid: str) -> None:
+     """Record that this process has the chat open. Another live process that has it refuses (ChatBusy); a dead one's
+     claim (a crash) is taken over, also when another program has its number now."""
+     f = _live_file(sid)
+@@ -5307,10 +5345,6 @@ def _claim(sid: str, write: bool = True) -> None:
+         where = "the terminal" if rec.get("frontend") == "terminal" else "the meshpool app"
+         raise ChatBusy(f"This chat is open in {where} (process {pid}). Close it there, or fork it: "
+                        f"meshpool chats fork {sid}")
+-    if not write:
+-        if held is not None:
+-            held.close()
+-        return
+     if held is not None:
+         _CLAIMS[sid] = held
+     if not f.parent.is_dir():
+@@ -5399,9 +5433,12 @@ def get(sid: str, no_mcp: bool = False) -> Session:
+             s = LIVE.get(sid)
+         if s:
+             return s
+-        _claim(sid, write=False)                 # refuses while another running process has this chat open
+-        s = Session(resume_id=sid, **({"no_mcp": True} if no_mcp else {}))    # reopen a saved session
+-        _claim(sid)
++        _claim(sid)                              # refuses while another running process has this chat open. Held from before the
++        try:                                     # chat is read: two programs that opened it at once both read it, and the one
++            s = Session(resume_id=sid, **({"no_mcp": True} if no_mcp else {}))    # that was refused wrote over the other's message
++        except BaseException:
++            _release(sid)
++            raise
+         with LOCK:
+             dead = sid in DELETED or bool(read_meta(sid).get("deleted"))   # deleted while it was being built
+             live = s if dead else LIVE.setdefault(sid, s)
+diff --git a/app/tests/test_killed_and_restarted.py b/app/tests/test_killed_and_restarted.py
+index 9a3dc569f..2a63d8041 100644
+--- a/app/tests/test_killed_and_restarted.py
++++ b/app/tests/test_killed_and_restarted.py
+@@ -260,9 +260,8 @@ def test_a_chat_stays_with_the_app_that_has_it_and_opens_after_a_crash(tmp_path,
+         assert owner.stdout.readline().strip() == "has it"
+         rec = json.loads(claim.read_text())
+         claim.write_text(json.dumps(dict(rec, t=time.time() - 9 * 3600)))       # the clock was set right by nine hours
+-        for write in (True, False):
+-            with pytest.raises(A.ChatBusy):
+-                A._claim("c1", write=write)
++        with pytest.raises(A.ChatBusy):
++            A._claim("c1")
+         claim.unlink()                                   # a full disk: it could not write who it is
+         with pytest.raises(A.ChatBusy):
+             A._claim("c1")
+@@ -270,7 +269,6 @@ def test_a_chat_stays_with_the_app_that_has_it_and_opens_after_a_crash(tmp_path,
+         owner.kill()
+         owner.wait()
+         _reused(claim, other.pid)
+-        A._claim("c1", write=False)
+         A._claim("c1")                                   # said "open in the meshpool app" until that program ended
+         assert json.loads(claim.read_text())["pid"] == os.getpid()
+         A._claim("c1")                                   # again, in the process that has it
+@@ -639,33 +637,131 @@ def test_a_kill_while_messages_are_put_back_shows_none_twice(A):
+     assert _users(A.Session(resume_id=s.id)) == ["one", "two"] and not A.WAIT.read(s.agent.dir)
+ 
+ 
++_CHAT = """
++import base64, json, os, signal, sys, time
++from pathlib import Path
++from meshpool_harness.ui import agent_api as A
++A.Session._start_mcp = lambda self: self._mcp_ready.set()
++A.Agent._post = lambda self, *a, **k: ({"choices": [{"message": {"role": "assistant", "content": "Done."}, "finish_reason": "stop"}], "usage": {}}, False)
++HERE = Path(os.environ["MESHPOOL_HOME"])
++def mark(name): (HERE / name).write_text("1")
++def there(name):
++    end = time.time() + 60
++    while not (HERE / name).exists():
++        assert time.time() < end, name
++        time.sleep(0.02)
++def users(s): return [e.get("text") for e in s.events if e["type"] == "user"]
++def say(s, text):
++    s.ctx_pending = False
++    s.send(text)
++    end = time.time() + 40
++    while time.time() < end and (s.state != "idle" or text not in users(s)):
++        time.sleep(0.02)
++    s._persist()
++"""
++
++
++@posix
+ @pytest.mark.parametrize("text, pics", [("Write the board memo", False), ("Write the board memo", True), ("", True)])
+-def test_a_kill_between_the_agents_copy_and_the_chats_shows_the_message_once(A, monkeypatch, text, pics):
++def test_a_kill_between_the_agents_copy_and_the_chats_shows_the_message_once(A, text, pics):
+     """The agent saves the message in its own history, then the chat shows it. Killed in between, a new chat came back with the
+-    message twice: once made from the history, once from the list of what waited."""
+-    s = mk(A)
+-    cut, emit = [], s.agent.emit
+-
+-    def no_more(ev, *a, **k):
+-        if ev.get("type") == "user" or cut:                  # killed here: nothing after it reaches the disk
+-            cut.append(ev["type"])
+-            return None
+-        return emit(ev, *a, **k)
+-    monkeypatch.setattr(s.agent, "emit", no_more)
+-    monkeypatch.setattr(s.agent, "_turn", lambda *a, **k: "")
+-    monkeypatch.setattr(s, "_pre_user", lambda *a, **k: None)
+-    keep = []
+-    monkeypatch.setattr(s, "_end_turn", lambda *a, **k: keep.append(1))
+-    s.send(text, images=[{"name": "a.png", "data": PNG, "mime": "image/png"}] if pics else None)
+-    wait_for(lambda: cut and keep, what="the agent's own copy")
+-    assert not _users(s) and len(A.WAIT.rows(s.agent.dir)) == 1 and A.saved_messages(s.id)
+-    (s.agent.dir / "transcript.jsonl").unlink(missing_ok=True)
+-    s2 = A.Session(resume_id=s.id)
++    message twice: once made from the history, once from the list of what waited. The process is really killed here: a chat object that was
++    only cut off lived on in the test, and its next save wrote over the chat that was opened again."""
++    p = _python(_CHAT + """
++s = A.Session(workdir=sys.argv[1], harness="meshpool-code", kind="code")
++s.ctx_pending, s.state = False, "idle"
++s._pre_user = lambda *a, **k: None
++emit = s.agent.emit
++s.agent.emit = lambda ev, *a, **k: os.kill(os.getpid(), signal.SIGKILL) if ev.get("type") == "user" else emit(ev, *a, **k)
++print(s.id, flush=True)
++s.send(sys.argv[2], images=json.loads(sys.argv[3]))
++time.sleep(60)
++""", Path(os.environ["MESHPOOL_HOME"]), str(A.PROJ), text, json.dumps([{"name": "a.png", "data": PNG, "mime": "image/png"}] if pics else None))
++    sid = p.communicate(timeout=90)[0].split()[0]
++    assert p.returncode == -signal.SIGKILL
++    d = A.SESSIONS / sid
++    assert not any(e["type"] == "user" for e in (A._transcript(sid) or {}).get("events", [])) and len(A.WAIT.rows(d)) == 1 and A.saved_messages(sid)
++    s2 = A.Session(resume_id=sid)
+     assert _users(s2) == [text]
+     assert next(e for e in s2.events if e["type"] == "user").get("images", []) == (["a.png"] if pics else [])
+     assert [e["type"] for e in s2.events][-2:] == ["interrupted", "turn_end"]
+     assert next(e for e in s2.events if e["type"] == "interrupted")["resend"].startswith(text)
+-    assert _users(A.Session(resume_id=s.id)) == [text] and not A.WAIT.read(s.agent.dir)
++    assert _users(A.Session(resume_id=sid)) == [text] and not A.WAIT.read(d)
++
++
++@posix
++def test_two_programs_that_open_a_chat_at_once_lose_no_message(A):
++    """The app and the terminal, or two starts of the app, opened a chat that a kill had cut off. Both read it. One got it; the other was refused,
++    but had already read it and wrote what it had read over the message that the first one took meanwhile."""
++    home = Path(os.environ["MESHPOOL_HOME"])
++    made = _python(_CHAT + 's = A.Session(workdir=sys.argv[1], harness="meshpool-code", kind="code"); say(s, "first"); print(s.id)', home, str(A.PROJ))
++    sid = made.communicate(timeout=90)[0].split()[-1]
++    (A.SESSIONS / sid / "transcript.state.json").write_text('{"running": true}')
++    late = _python(_CHAT + """
++real = A._transcript
++def slow(sid):
++    got = real(sid)
++    mark("read"); there("sent")
++    return got
++A._transcript = slow
++try:
++    print("late", users(A.get(sys.argv[1])))
++except A.ChatBusy:
++    print("busy")
++time.sleep(3)                                            # whatever it still wants to save
++""", home, sid)
++    first = _python(_CHAT + """
++there("read")
++try:
++    s = A.get(sys.argv[1]); say(s, "the message that counts"); print("taken")
++except A.ChatBusy:
++    print("busy")
++mark("sent")
++sys.stdin.read()                                         # it stays open until the other is through
++""", home, sid, stdin=subprocess.PIPE)
++    said = late.communicate(timeout=120)[0].split()[0], first.communicate("", timeout=120)[0].split()[0]
++    assert said in (("late", "busy"), ("busy", "taken"))      # one of them has the chat, never both
++    now = _python(_CHAT + "print(json.dumps(users(A.get(sys.argv[1]))))", home, sid).communicate(timeout=90)[0]
++    assert json.loads(now.splitlines()[-1]) == ["first"] + ["the message that counts"] * (said[1] == "taken")
++
++
++@pytest.mark.parametrize("where", ["here", "another program"])
++def test_a_closed_copy_does_not_write_over_the_chat_that_is_open_elsewhere(A, where):
++    s = mk(A)
++    s._persist()
++    old = A.get(s.id)                                    # opened to read, unused for a quarter of an hour, closed
++    with A.LOCK:
++        A.LIVE.pop(s.id)
++    old.close()
++    d = s.agent.dir
++    if where == "here":
++        A.get(s.id)
++    else:
++        other = _python(_HOLDS.replace('"c1"', repr(s.id)), Path(os.environ["MESHPOOL_HOME"]), "chat", str(d.parent), stdin=subprocess.PIPE)
++        assert other.stdout.readline().strip() == "has it"
++    log = SS.TranscriptLog(d)
++    log.append([{"type": "user", "text": "the message that counts"}])
++    old._tlog_n = None                                   # its next save writes the whole file
++    old._persist()
++    assert "the message that counts" in [e.get("text") for e in log.read()["events"]]
++    if where == "here":
++        with A.LOCK:
++            now = A.LIVE.pop(s.id)
++        now.close()
++    else:
++        other.kill(), other.wait()
++    old._persist()                                       # and once the other has closed it again
++    assert "the message that counts" in [e.get("text") for e in log.read()["events"]]
++
++
++def test_a_closed_chat_still_saves_how_its_last_turn_ended(A):
++    s = mk(A)
++    s._persist()
++    s.close()
++    for text in ("stopped", "and the bill"):
++        s.events.append({"i": len(s.events), "type": "status", "text": text})
++        s._persist()
++    assert [e.get("text") for e in SS.TranscriptLog(s.agent.dir).read()["events"]][-2:] == ["stopped", "and the bill"]
+ 
+ 
+ def test_a_message_leaves_the_list_only_once_the_chat_is_saved(A, monkeypatch):
