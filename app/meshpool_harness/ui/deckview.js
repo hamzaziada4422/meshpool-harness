@@ -152,6 +152,7 @@ function dvSet(i, scrollRail) {
 }
 function dvGo(i, focus, now) {
   if (!DV.on) return; i = Math.max(0, Math.min(DV.n - 1, i));
+  clearTimeout(DV.clickT);                                 // the last one asked for counts: a slide clicked just before does not come back
   const sc = $(".dv-scroll"), s = $(`.dv-s[data-i="${i}"]`); if (!sc || !s) return;
   const fr = $(".dv-fr", s), room = sc.clientHeight, h = fr.offsetHeight + $(".dv-ft", s).offsetHeight;
   const top = Math.max(0, s.offsetTop - (h < room ? (room - h) / 2 : 16));
