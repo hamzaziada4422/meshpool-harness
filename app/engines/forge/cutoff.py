@@ -1,6 +1,9 @@
 """Cut-off text: a sentence or phrase on a page that stops before it is finished.
 
-One definition shared by the shorteners (never leave a cut like this) and the deck gate (never deliver one):
+The deck gate reports what can be seen without knowing a language: the signs at the end, and a text that is only the front of a longer one of the
+deck's own. Whether a phrase in any language is finished is asked of the reader of the finished files (engines/review/together.py, "cut"): a list of
+last words called "Repay Tranche A" and "Rates stay where they are" cut off, and knew no German. The shorteners keep the English list for their own
+cuts, where a wrong hit only means that a text stays long. A cut, for them and for the front of a longer text:
 - it ends on a word that needs a next word (article, preposition, conjunction, auxiliary, or a transitive verb after a clause cut),
 - it ends on ",", ":", ";", "&" or a dash,
 - a bracket or quote opened is not closed,
@@ -27,11 +30,6 @@ _OPEN, _CLOSE = "([{“‘", ")]}”’"
 DEMONSTRATIVE = {"that", "this", "these", "those"}
 PREPS = {"of", "on", "in", "for", "with", "by", "at", "from", "about", "than", "to", "after", "before", "over", "under",
          "into", "onto", "through", "beyond", "like"}
-AUX = {"is", "are", "was", "were", "be", "been", "has", "have", "had", "do", "does", "did", "will", "would", "should", "could", "can", "may", "might", "must"}
-SUBJECT = {"i", "you", "he", "she", "it", "we", "they", "there"}
-ASKING = {"what", "which", "who", "whom", "where", "how"}
-# the small words of French and Arabic that no sentence ends on, as written: "UN" and "La" are names
-ELSEWHERE = set("la le les une des du et que dans leur leurs aux في من على إلى عن أن التي الذي أو لأن".split())
 # verbs whose particle ends a sentence ("the freshwater we draw on", "the share life depends on"), by particle
 PHRASAL = {"on": {"depend", "rely", "draw", "count", "build", "act", "focus", "hinge", "live", "carry", "base", "agree",
                   "insist", "call", "move", "touch", "turn", "pass", "follow", "catch", "keep", "go", "spend", "comment",
@@ -50,7 +48,6 @@ PHRASAL = {"on": {"depend", "rely", "draw", "count", "build", "act", "focus", "h
            "over": {"take", "hand", "think", "carry", "roll", "win", "look", "pass", "start", "move"},
            "after": {"look", "come", "follow", "take", "seek"},
            "by": {"stand", "abide", "go", "pass", "come", "drop"},
-           "at": {"settle", "look", "aim", "arrive", "stay", "meet", "stand", "sell", "value", "hold", "start", "stop", "point", "work"},
            "to": {"listen", "respond", "react", "agree", "stick", "commit", "add", "lead", "belong", "refer", "point",
                   "adapt", "object", "contribute", "amount", "come", "get", "turn", "look"}}
 
@@ -67,19 +64,12 @@ def _stem(w: str) -> set[str]:
 
 
 def phrase_end(ws: list[str]) -> bool:
-    """True when the last word ends the phrase although it is a joining word: a demonstrative pronoun after a preposition,
-    the particle of a verb that takes it ("depends on", "draw on", "account for"), or a verb whose rest was said before."""
+    """True when the last word ends the phrase although it is a joining word: a demonstrative pronoun after a
+    preposition, or the particle of a verb that takes it ("depends on", "draw on", "account for")."""
     if len(ws) < 2:
         return False
     last, prev = ws[-1].lower().strip("'"), ws[-2].lower().strip("'")
-    before = [w.lower() for w in ws[:-2]]
     if last in DEMONSTRATIVE and prev in PREPS:
-        return True
-    if last == "not" and (prev in AUX or prev == "or" and before[-1:] != ["whether"]):          # "two do not", "whether orders fall or not"
-        return True
-    if last in AUX and prev in SUBJECT:                                                         # "as they are", "than we thought it would"
-        return True
-    if last in PREPS and (prev in ASKING or prev in AUX and ASKING & set(before)):              # "and what for", "what it has to"
         return True
     verbs = PHRASAL.get(last)
     return bool(verbs and _stem(prev) & verbs)
@@ -96,16 +86,22 @@ def balanced(t: str) -> bool:
     return t.count('"') % 2 == 0
 
 
+def open_end(t: str) -> bool:
+    """The signs alone say that more was to come: a comma, a dash, a bracket that is not closed."""
+    s = (t or "").strip()
+    return len(_words(s)) >= 2 and (s[-1] in ",:;&–—-/" or not balanced(s))
+
+
 def dangling(t: str, as_cut: bool = False) -> bool:
     """True when the text ends where a sentence does not. as_cut: also a transitive verb last (the text is a clause cut)."""
     s = (t or "").strip()
     if len(_words(s)) < 2:
         return False
-    if s[-1] in ",:;&–—-/" or not balanced(s):
+    if open_end(s):
         return True
     ws = _words(s)
     last = ws[-1].lower().strip("'")
-    if last in STOP or ws[-1] in ELSEWHERE:              # whatever stands behind it: a full stop is put on a cut text too
+    if last in STOP:
         return not phrase_end(ws)
     return as_cut and last in VERBS
 
@@ -141,7 +137,7 @@ def cut_of(text: str, sources) -> str | None:
         rest = b[i + len(a):]
         if rest[0].isalnum():                          # stops inside a word
             return s
-        if dangling(text, as_cut=True):
+        if dangling(text, as_cut=True) and not (rest[0] in ",;:.)" and _words(text)[-1].lower() in STOP):      # "Repay Tranche A, then B": the comma ends it
             return s
     return None
 
@@ -171,8 +167,8 @@ def findings(path, sources=None) -> list[tuple[int, str]]:
         if re.fullmatch(r"[\d\s.,%$€£()+\-/:]+", t) or t.lower().startswith("source"):
             continue
         why = None
-        if dangling(t):
-            why = "ends on a word that needs a next one" if _words(t) and _words(t)[-1].lower() in STOP else "stops before the sentence is finished"
+        if open_end(t):
+            why = "stops before the sentence is finished"
         elif srcs and _norm(t).rstrip(".") not in whole and cut_of(t, srcs):
             why = "is the front of a longer sentence that was cut"
         if why and (n, t) not in seen:

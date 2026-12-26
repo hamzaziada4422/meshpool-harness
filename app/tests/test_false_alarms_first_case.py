@@ -571,32 +571,34 @@ def test_a_block_with_no_words_is_no_argument_beside_a_chart():
     assert B.lone_exhibits([dict(s, blocks=[{"label": "", "text": " "}])]) and not B.lone_exhibits([dict(s, blocks=[{"label": "", "text": "Buying wins"}])])
 
 
-def test_a_whole_sentence_is_not_cut_off_whatever_word_it_ends_on(tmp_path):
+def _cut_off(tmp_path, texts, sources=None):
     from pptx import Presentation
     from pptx.util import Inches
     from engines.forge import cutoff
     prs = Presentation()
     sl = prs.slides.add_slide(prs.slide_layouts[6])
-    texts = ["Buying still wins by £161,000, because the maker bills its minimum whether we fire or not.",
-             "Pay for the kiln, whether orders fall or not", "This is the rent the landlord settled at.",
-             "Buying still wins by £161,000 on the plan the board has seen, because the maker bills the"]
     for i, t in enumerate(texts):
-        sl.shapes.add_textbox(Inches(1), Inches(1 + i), Inches(8), Inches(0.5)).text_frame.text = t
+        sl.shapes.add_textbox(Inches(1), Inches(1 + i / 2), Inches(8), Inches(0.5)).text_frame.text = t
     prs.save(tmp_path / "d.pptx")
-    got = cutoff.findings(tmp_path / "d.pptx")
-    assert len(got) == 1 and "because the maker bills the' is cut off" in got[0][1]          # shown where it stops
+    return cutoff.findings(tmp_path / "d.pptx", sources)
 
 
-@pytest.mark.parametrize("text,whole", [
-    ("Orsa breaches the covenant in June because the.", False), ("The auditor found three errors in the ledger of.", False),
-    ("Claims rose 12% on flood cover, which is.", False), ("Should we renew the lease or.", False), ("Revenue grew in every region but the...", False),
-    ("The board must decide whether or not", False), ("Lys paie l'impôt en mars parce que la", False),
-    ("This is the rent the landlord settled at.", True), ("Pay for the kiln, whether orders fall or not", True), ("Three entries carry an approval; two do not", True),
-    ("What Atlas holds, and what for", True), ("Leave the flood limits as they are", True), ("The kiln costs less than we thought it would.", True),
-    ("Orsa pays what it has to.", True), ("The case is in the UN", True)])
-def test_a_full_stop_alone_does_not_make_a_sentence_whole(text, whole):
-    from engines.forge import cutoff
-    assert cutoff.dangling(text) is not whole
+def test_no_text_is_called_cut_off_for_the_word_it_ends_on(tmp_path):
+    """Whether a phrase is finished is asked of the reader of the files: the lists of last words took "Tranche A" for an article and knew no German."""
+    assert _cut_off(tmp_path, ["Repay Tranche A", "Sur trois usines, nous en gardons une", "The case we argued for, and the one we lost to",
+                               "Pay for the kiln, whether orders fall or not", "Orsa pays what it has to.", "This is the rent the landlord settled at."]) == []
+    from engines.forge.validate_pptx import _cut_text
+    page = lambda t: {"slides": [{"n": 1, "shapes": [{"text": t, "role": "body", "name": "Box"}]}]}  # noqa: E731
+    assert not _cut_text(page("This is the rent the landlord settled at.")) and _cut_text(page("The lease runs from June to; the rent is fixed"))
+    from engines.review import together as T
+    assert "stops before its sentence or phrase is finished" in T.FAULTS["cut"]
+
+
+def test_a_text_that_is_the_front_of_its_own_longer_one_is_cut_off(tmp_path):
+    whole = "Buying still wins by \u00a3161,000 on the plan the board has seen, because the maker bills the minimum"
+    got = _cut_off(tmp_path, [whole[:-8], whole, "The lease ends in June, and"], [whole + " in every year of the contract"])
+    assert [("because the maker bills the' is cut off" in m) for _, m in got] == [True]          # shown where it stops
+    assert _cut_off(tmp_path, ["The lease ends in June,", "The rent (see the note"]) and not _cut_off(tmp_path, ["Repay Tranche A"], ["Repay Tranche A, then B"])
 
 
 # ---- row 9: the answer of a build says one thing, and names the overlap the drawn page shows ---------------------------

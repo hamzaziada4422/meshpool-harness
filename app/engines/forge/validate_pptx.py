@@ -662,12 +662,12 @@ def _drawn_page(pdf: str, m: dict, master_text: str, failures: list, stats: dict
     stats["drawn_findings"] = len(found) + len(cut)
 
 
-_DANGLING = re.compile(r"\b(?:to|of|the|a|an|in|on|for|with|by|at|from|than|as|between|and|or)\s*[;:.]|(?:\u2026|\.\.\.)\s*$|\w(?:\u2026|\.\.\.)")
+_DANGLING = re.compile(r"\b(?:to|of|the|a|an|in|on|for|with|by|at|from|than|as|between|and|or)\s*;|(?:\u2026|\.\.\.)\s*$|\w(?:\u2026|\.\.\.)")
 
 
 def _cut_text(m: dict) -> dict[int, list[str]]:
-    """Text a person can see was cut: an ellipsis after a word, or a clause ending on a bare preposition or article
-    ("The process runs January to;"). Footers, sources and footnotes are not looked at."""
+    """Text a person can see was cut: an ellipsis after a word, or a clause cut on a bare preposition or article and joined
+    to the next ("The process runs January to;"). A sentence may end on one ("the rent the landlord settled at."). Footers, sources and footnotes are not looked at."""
     out: dict[int, list[str]] = {}
     for s in m["slides"]:
         for sh in s["shapes"]:
