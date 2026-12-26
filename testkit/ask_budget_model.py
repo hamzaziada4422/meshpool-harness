@@ -234,12 +234,111 @@ SLIDES = [
   "dashes": ["Approve the budget in January (F7)", "Sign eight leases by March 2027 (F7)", "Open the first store in June 2027 (F7)"], "evidence": ["F1", "F7"],
   "steps": [{"action": "Approve the budget", "detail": "One decision covers all three years, with a board review before each new year of openings", "timing": "January", "icon": "clipboard", "prov": ["F7"]}, {"action": "Sign the first eight leases", "detail": "Start with northern sites, because the north takes the most stores", "timing": "By March 2027", "icon": "key", "prov": ["F7"]}, {"action": "Open the first store", "detail": "Use its first weeks to set the standard for staffing, stock and layout", "timing": "June 2027", "icon": "warehouse", "prov": ["F7"]}],
   "source": _S, "notes": "We ask for one decision today: approve 96 million riyals for 24 stores. With approval in January we sign eight leases by March and open the first store in June. The board sees the results before each new year of openings."}]
+# ---------------------------------------------------------------- one brief, three files: a model, a memo and two slides
+CASE_ASK = """Prepare the credit work on a $150m term loan to Northfield Cold Storage for tomorrow's credit committee: an Excel model, a memo of two pages at most and two slides. Decide whether we should lend.
+Revenue was $200m in 2026 and should grow 10% a year. The EBITDA margin is 30% and capex is $15m a year. The loan pays 8% interest and is repaid by $30m a year. We want debt service cover of at least 1.20x. Show what happens if rents fall 30%."""
+CASE_WB = r'''python3 - <<'PY'
+from openpyxl import Workbook
+from openpyxl.styles import Font, PatternFill, Alignment
+wb = Workbook(); a = wb.active; a.title = "Summary"; i = wb.create_sheet("Inputs"); m = wb.create_sheet("Model"); s = wb.create_sheet("Scenarios"); k = wb.create_sheet("Checks")
+H = PatternFill("solid", fgColor="1F3864"); W = Font(bold=True, color="FFFFFF"); BLUE = Font(color="0000FF")
+def head(ws, vals):
+    ws.append(vals)
+    for n, c in enumerate(ws[ws.max_row]): c.fill = H; c.font = W; c.alignment = Alignment(horizontal="left" if n == 0 else "right", wrap_text=True)
+head(i, ["Item", "Unit", "Value", "Type", "Source"])
+for r in [("Revenue 2026", "$m", 200, "Reported", "Request"), ("Growth", "%", 0.1, "Assumption", "Request"), ("EBITDA margin", "%", 0.3, "Assumption", "Request"), ("Loan", "$m", 150, "Agreed", "Request"), ("Interest rate", "%", 0.08, "Agreed", "Request"), ("Repayment a year", "$m", 30, "Agreed", "Request"), ("Capex a year", "$m", 15, "Assumption", "Request"), ("Lowest cover we accept", "x", 1.2, "Agreed", "Request"), ("Fall in rents", "%", 0.3, "Stress", "Request")]: i.append(r)
+for r in range(2, 11):
+    i[f"C{r}"].font = BLUE; i[f"C{r}"].number_format = {"%": "0%", "x": '0.00"x"', "$m": "#,##0"}[i[f"B{r}"].value]
+def case(ws, top, name, cut):
+    head(ws, [name, "2027", "2028", "2029"])
+    t = top
+    ws.append(["Revenue, $m"] + [f"=Inputs!$C$2*(1+Inputs!$C$3)^{n}{cut}" for n in ("(COLUMN()-1)",) * 3])
+    ws.append(["EBITDA, $m"] + [f"={c}{t+1}*Inputs!$C$4" for c in "BCD"])
+    ws.append(["Opening loan, $m", "=Inputs!C5", f"=B{t+6}", f"=C{t+6}"])
+    ws.append(["Interest, $m"] + [f"={c}{t+3}*Inputs!$C$6" for c in "BCD"])
+    ws.append(["Repayment, $m"] + ["=Inputs!$C$7"] * 3)
+    ws.append(["Closing loan, $m"] + [f"={c}{t+3}-{c}{t+5}" for c in "BCD"])
+    ws.append(["Cash for debt service, $m"] + [f"={c}{t+2}-Inputs!$C$8" for c in "BCD"])
+    ws.append(["Debt service cover"] + [f"={c}{t+7}/({c}{t+4}+{c}{t+5})" for c in "BCD"])
+    for row in ws.iter_rows(min_row=t + 1, max_row=t + 8, min_col=2, max_col=4):
+        for c in row: c.number_format = '0.00"x"' if row[0].row == t + 8 else "#,##0.0"
+case(m, 1, "Base case", ""); case(s, 1, "Rents fall 30%", "*(1-Inputs!$C$10)")
+head(a, ["Northfield Cold Storage: $150m term loan", "2027", "2028", "2029"])
+for n, f in (("Debt service cover, base case", "=Model!{}9"), ("Debt service cover, rents fall 30%", "=Scenarios!{}9"), ("Lowest cover we accept", "=Inputs!$C$9")): a.append([n] + [f.format(c) for c in "BCD"])
+for row in a.iter_rows(min_row=2, max_row=4, min_col=2, max_col=4):
+    for c in row: c.number_format = '0.00"x"'
+head(k, ["Check", "Result"])
+k.append(["The loan rolls forward", '=IF(ROUND(Model!D7-(Inputs!C5-3*Inputs!C7),2)=0,"OK","ERROR")']); k.append(["Both cases use one loan", '=IF(ROUND(SUM(Model!B7:D7)-SUM(Scenarios!B7:D7),2)=0,"OK","ERROR")'])
+for ws in wb.worksheets:
+    ws.sheet_view.showGridLines = False; ws.freeze_panes = "B2"
+    for c, w in zip("ABCDE", (40, 12, 12, 14, 14)): ws.column_dimensions[c].width = w
+wb.save("Northfield loan model.xlsx"); print("saved")
+PY'''
+CASE_MEMO = """# Northfield Cold Storage: $150m term loan
+
+**To:** Credit committee  
+**From:** Lending team  
+**Decision:** Lend, with three conditions
+
+## Recommendation
+
+Lend the $150m, on condition that cash is held back when cover falls. In the base case, cash covers debt service 1.21x in 2027 and 1.74x in 2029, against the 1.20x we require. If rents fall 30%, cover is 0.74x in 2027 and stays below 1.20x for all three years. The base case has almost no room in the first year, so the conditions matter more than the price.
+
+| Debt service cover | 2027 | 2028 | 2029 |
+|---|---:|---:|---:|
+| Base case | 1.21x | 1.45x | 1.74x |
+| Rents fall 30% | 0.74x | 0.90x | 1.10x |
+| Lowest cover we accept | 1.20x | 1.20x | 1.20x |
+
+Source: Northfield loan model.xlsx, sheets Model and Scenarios.
+
+## Why the loan works in the base case
+
+Revenue was $200m in 2026 and is assumed to grow 10% a year. At an assumed margin of 30%, EBITDA rises from $66.0m in 2027 to $79.9m in 2029. After $15m of capex a year, $51.0m is left in 2027 to pay $12.0m of interest and $30.0m of repayment. Repayment brings the loan down to $60m by the end of 2029, so interest falls every year.
+
+## What goes wrong if rents fall 30%
+
+EBITDA drops to $46.2m in 2027. After capex, $31.2m is left to pay $42.0m, so the company is $10.8m short in the first year. It is $3.8m short a year later, and covers its payments again only in 2029, at 1.10x. The lender would have to wait or be paid from reserves.
+
+## Conditions
+
+1. A reserve of $16m, paid in before the loan is drawn. It covers the shortfall of the first two years in the downside.
+2. No dividends while cover is below 1.20x.
+3. Cover is tested every quarter, on the last twelve months.
+
+## What we assumed
+
+Growth, margin and capex come from the request and have not been checked against accounts. The model holds no tax and no working capital. Both would lower cover, and the base case has only 0.01x to spare in 2027.
+"""
+CASE_DECK = """Make a 2 slide deck for the credit committee on the $150m term loan to Northfield Cold Storage. No cover, no agenda and no closing slide.
+1. Decision: lend the $150m with three conditions. Cover in the base case is 1.21x in 2027, 1.45x in 2028 and 1.74x in 2029, against the 1.20x we require
+2. If rents fall 30%, cover is 0.74x in 2027, 0.90x in 2028 and 1.10x in 2029. A reserve of $16m covers the first two years. No dividends below 1.20x. Cover is tested every quarter
+Source for all figures: Northfield loan model.xlsx, December 2026."""
+_N = {"text": "Northfield loan model.xlsx, December 2026", "prov": ["F12"]}
+CASE_SLIDES = [
+ {"node": "1.1", "section": "The decision", "archetype": "bar_takeaway", "title": "Lend the $150m with three conditions, because the base case has almost no room in 2027", "title_prov": ["F10"],
+  "dashes": ["Cover 1.21x, 1.45x and 1.74x (F10)", "We require 1.20x (F10)"], "evidence": ["F10", "F11"], "subtitle": "Debt service cover, base case",
+  "chart": {"kind": "column", "categories": ["2027", "2028", "2029"], "series": [{"name": "Cover", "values": [1.21, 1.45, 1.74]}], "unit": "x", "decimals": 2, "prov": ["F10"]},
+  "takeaway": _b("Cover starts at 1.21x, only just above the 1.20x we require", "F10"),
+  "bullets": [_b("**Reserve:** $16m is paid in before the loan is drawn", "F11"), _b("**Dividends:** none while cover is below 1.20x", "F11"), _b("**Test:** cover is measured every quarter", "F11")],
+  "source": _N, "notes": "We ask the committee to lend with three conditions. The first year has the least room."},
+ {"node": "1.2", "section": "The decision", "archetype": "bar_takeaway", "title": "If rents fall 30%, cash does not cover the payments until 2029, so the reserve comes first", "title_prov": ["F11"],
+  "dashes": ["Cover 0.74x, 0.90x and 1.10x (F11)", "A reserve of $16m covers two years (F11)"], "evidence": ["F11"], "subtitle": "Debt service cover, rents fall 30%",
+  "chart": {"kind": "column", "categories": ["2027", "2028", "2029"], "series": [{"name": "Cover", "values": [0.74, 0.90, 1.10]}], "unit": "x", "decimals": 2, "prov": ["F11"]},
+  "takeaway": _b("Cover stays below 1.20x in all three years", "F11"),
+  "bullets": [_b("**2027 and 2028:** cash falls short of interest and repayment", "F11"), _b("**What pays:** the reserve of $16m carries both years", "F11"), _b("**What stays open:** 2029 is covered at 1.10x, still under our limit", "F11")],
+  "source": _N, "notes": "This is the worst case in the model. The reserve is sized to it."}]
 PLAN_KEYS = ("node", "section", "title", "archetype", "dashes", "evidence")
 SYNTHESIS = {"question": "Should the board approve 24 new stores and 96m riyals?", "audience": "The board of Najd Grocers", "governing_thought": "Approve 24 stores: 96m riyals lifts yearly sales to 1,010m riyals by 2029 and pays back in 3.1 years.",
- "arguments": [{"claim": "The new stores lift sales by nearly two thirds in three years", "evidence": ["F3", "F4"], "reasoning": "Sales grow each year as stores open and mature", "implication": "An early start is worth more than a perfect one"}, {"claim": "The north and east carry the plan", "evidence": ["F5"], "reasoning": "They take 19 of 24 stores", "implication": "The first leases should be there"}, {"claim": "Fit-out decides the cost of the plan", "evidence": ["F6"], "reasoning": "It is more than half of the cost of a store", "implication": "One standard design is the first saving"}],
- "analysis": {"drivers": [{"point": "Store openings", "evidence": ["F4"]}], "comparisons": [], "causes": [], "risks": [{"point": "A late first opening pushes back sales", "evidence": ["F7"]}], "scenarios": [], "surprises": []}, "tension": {"counter": "The first year adds little", "answer": "Stores open in June, so the effect comes in 2028"},
+ "arguments": [{"claim": "The new stores lift sales by nearly two thirds in three years", "evidence": ["F11", "F12"], "reasoning": "Sales grow each year as stores open and mature", "implication": "An early start is worth more than a perfect one"}, {"claim": "The north and east carry the plan", "evidence": ["F5"], "reasoning": "They take 19 of 24 stores", "implication": "The first leases should be there"}, {"claim": "Fit-out decides the cost of the plan", "evidence": ["F6"], "reasoning": "It is more than half of the cost of a store", "implication": "One standard design is the first saving"}],
+ "analysis": {"drivers": [{"point": "Store openings", "evidence": ["F12"]}], "comparisons": [], "causes": [], "risks": [{"point": "A late first opening pushes back sales", "evidence": ["F7"]}], "scenarios": [], "surprises": []}, "tension": {"counter": "The first year adds little", "answer": "Stores open in June, so the effect comes in 2028"},
  "recommendation": {"action": "Approve 96m riyals for 24 stores", "conditions": "A board review before each new year", "next_steps": ["Approve in January", "Sign eight leases by March 2027", "Open the first store in June 2027"]}}
 INTENT = {"reader": "the board of Najd Grocers", "reader_cares": "whether the money comes back and how soon", "decision": "approve 24 new stores and 96m riyals", "question": "Is it worth 96m riyals to open 24 stores in Riyadh by 2029?", "must_answer": ["What does it bring?", "Where do the stores open?", "What does a store cost?", "What do we decide now?"], "already_knows": "the chain and its current stores", "success": "the board approves the budget in January", "kind": "decision"}
+CASE_SYNTHESIS = {"question": "Should we lend $150m to Northfield Cold Storage?", "audience": "The credit committee", "governing_thought": "Lend the $150m with three conditions: cover is 1.21x in 2027 and falls to 0.74x if rents fall 30%.",
+ "arguments": [{"claim": "The base case meets our limit, but only just", "evidence": ["F10"], "reasoning": "Cover starts at 1.21x and rises as the loan is repaid", "implication": "The first year needs protection"}, {"claim": "A fall in rents breaks cover for three years", "evidence": ["F11"], "reasoning": "Cash falls faster than interest", "implication": "The reserve has to be paid in first"}],
+ "analysis": {"drivers": [{"point": "Rents", "evidence": ["F11"]}], "comparisons": [], "causes": [], "risks": [{"point": "Cover of 0.74x in 2027", "evidence": ["F11"]}], "scenarios": [], "surprises": []}, "tension": {"counter": "The base case passes", "answer": "By 0.01x only", "evidence": ["F10"]},
+ "recommendation": {"action": "Lend the $150m", "conditions": "A reserve of $16m, no dividends below 1.20x and a test every quarter", "next_steps": ["Agree the reserve", "Sign"]}}
+CASE_INTENT = {"reader": "the credit committee", "reader_cares": "whether the loan is repaid when rents fall", "decision": "lend $150m to Northfield", "question": "Should we lend $150m to Northfield Cold Storage?", "must_answer": ["Does cash cover the payments?", "What if rents fall 30%?"], "already_knows": "the company and the terms", "success": "the committee decides on the loan", "kind": "decision"}
 CHART = """python3 - <<'PY'
 import csv, os
 import matplotlib; matplotlib.use("Agg"); import matplotlib.pyplot as plt
@@ -485,6 +584,31 @@ def _deck(t):
                     "96m riyals in January.")
 
 
+def _brief(t):
+    """The model, then the memo, then the slides, as the instructions say, and the answer. A file sent back is saved again."""
+    did = [n for n in t.did if n != "office_job_status"]
+    job = re.search(r"Job id: (\w+)", t.last)
+    if "Still working" in t.last and job:
+        return t.tool("office_job_status", {"job_id": job.group(1)}) or ("text", "The slides are still being made.")
+    if not did:
+        return t.sh(CASE_WB)
+    if "check_workbook" not in did:
+        return t.tool("check_workbook", {"path": "Northfield loan model.xlsx"}) or ("text", "I have no tool to check the model.")
+    memos = did.count("make_document")
+    if not memos or memos == 1 and "This document is not done yet" in t.last:
+        return t.tool("make_document", {"markdown": CASE_MEMO, "filename": "Northfield credit memo.docx"}) or t.sh(
+            _DOCX % (CASE_MEMO, "Northfield credit memo.docx"))
+    how = {"request": CASE_DECK, "slides": 2, "audience": "The credit committee", "purpose": "Decide on the loan",
+           "save_as": "Northfield credit slides.pptx"}
+    if "make_deck" not in did:
+        return t.tool("make_deck", how) or ("text", "I have no tool for slides.")
+    if "BRIEF NEEDED" in t.last and did.count("make_deck") == 1:
+        return t.tool("make_deck", {**how, "brief_ok": True})
+    return ("text", "Lend the $150m, with three conditions: a reserve of $16m, no dividends below 1.20x and a test every "
+                    "quarter. Cover is 1.21x in 2027 in the base case and 0.74x if rents fall 30%. The model, the memo and "
+                    "the two slides are in the folder." + (" Not every point of the last check is put right." if t.back else ""))
+
+
 # ---------------------------------------------------------------- files the user already has
 def _notes_files(folder):
     from docx import Document
@@ -556,6 +680,7 @@ CHATS = [
         "for 5.1m of one-off costs."), "Cost review interim report.docx")]),
     (None, [("deck", DECK_ASK, _deck,
              "Growth plan for the board.pptx")]),
+    (None, [("brief", CASE_ASK, _brief, "Northfield credit slides.pptx")]),
 ]
 KINDS = [m[0] for _, says in CHATS for m in says]
 
@@ -563,21 +688,21 @@ KINDS = [m[0] for _, says in CHATS for m in says]
 # for fewer calls, and fails. Letter and conversion are not here: today they are not offered make_document and
 # convert_document at all, and the script takes those tools as soon as it can reach them.
 NEEDS = {"memo": ("make_document",), "change": ("edit_office_file",), "report": ("make_document",),
-         "workbook": ("check_workbook",), "deck": ("make_deck",)}
+         "workbook": ("check_workbook",), "deck": ("make_deck",), "brief": ("check_workbook", "make_document", "make_deck")}
 
 
 # ---------------------------------------------------------------- the other readers and writers the app calls
 UNKNOWN: list[str] = []      # calls the script has no real answer for: ask_budget.py says so
 
 
-def _slide(planned: dict, fix: bool = False) -> dict:
-    """The full slide for a planned one; fix: with what the app's checks asked for put right."""
+def _slide(planned: dict, fix: bool = False, case: bool = False) -> dict:
+    """The full slide for a planned one; fix: with what the app's checks asked for put right; case: of the brief's two slides."""
     keep = {k: v for k, v in planned.items() if k not in ("dashes", "evidence")}
-    mine = next((s for s in SLIDES if s["node"] == planned.get("node")), {})
+    mine = next((s for s in (CASE_SLIDES if case else SLIDES) if s["node"] == planned.get("node")), {})
     s = {**keep, **{k: v for k, v in mine.items() if k not in ("dashes", "evidence")}}
     if fix and "cagr" in (s.get("chart") or {}):
         s["chart"] = {k: v for k, v in s["chart"].items() if k != "cagr"}
-    if fix and s.get("node") == "1.5":
+    if fix and s.get("node") == "1.5" and not case:
         first = ("One decision covers all three years of openings", "Northern sites first, because the north takes the "
                  "most stores", "Its first weeks set the standard for staffing, stock and layout")
         gates = (["Budget of 96m riyals approved"], ["Eight leases signed"], ["First store trading"])
@@ -589,6 +714,7 @@ def _helper(body, trace):
     ms = body["messages"]
     system, user, task = text_of(ms[0]), text_of(ms[-1]), trace.get("task_id") or ""
     step = task.split("slides-")[-1] if "slides-" in task else ""
+    case = "$150m" in system + user or "Northfield" in system + user
 
     def out(o):
         return ("text", json.dumps(o, ensure_ascii=False))
@@ -605,14 +731,18 @@ def _helper(body, trace):
     if system.startswith("You are a reviewer. You did not build"):
         return out({"persona": "a colleague who has to act on this file", "can_do_the_job": True, "problems": [],
                     "pass": True, "also_noticed": "", "actions": []})
+    if system.startswith("You match figures to documents"):
+        return out({"items": [{"id": int(n), "status": "sourced"} for n in re.findall(r"^\[(\d+)\]", user, re.M)]})
+    if system.startswith("You read the files of one piece of work together"):
+        return out({"problems": []})
     if step == "intent":
-        return out(INTENT)
+        return out(CASE_INTENT if case else INTENT)
     if step.startswith("synthesis"):
-        return out(SYNTHESIS)
+        return out(CASE_SYNTHESIS if case else SYNTHESIS)
     if step == "consult":
         return out({"accept": True, "objections": [], "change": ""})
     if step.startswith("story"):
-        return out({"slides": [{k: v for k, v in s.items() if k in PLAN_KEYS} for s in SLIDES]})
+        return out({"slides": [{k: v for k, v in s.items() if k in PLAN_KEYS} for s in (CASE_SLIDES if case else SLIDES)]})
     if step.startswith("consistency"):
         return out({"conflicts": []})
     if step.startswith("icons"):
@@ -621,10 +751,10 @@ def _helper(body, trace):
     if step.startswith("reader"):
         return out({"slides": [{"n": int(n), "tells": "what the title says", "proves_title": True, "unclear": [],
                                 "verdict": "clear"} for n in re.findall(r"^SLIDE (\d+)", user, re.M)]})
-    if step.endswith("-tidy") or step.startswith("fix"):
-        return out(_slide(json.loads(user.split("Slide:\n", 1)[1].split("\n\nFacts", 1)[0]), fix=True))
+    if step.endswith("-tidy") or step.startswith(("fix", "revise")):
+        return out(_slide(json.loads(user.split("Slide:\n", 1)[1].split("\n\nFacts", 1)[0]), fix=True, case=case))
     if "This slide: " in user:
-        return out(_slide(json.loads(user.split("This slide: ", 1)[1].split("\n\nFacts", 1)[0])))
+        return out(_slide(json.loads(user.split("This slide: ", 1)[1].split("\n\nFacts", 1)[0]), case=case))
     UNKNOWN.append(f"{task or '(no task id)'}: {system[:120]!r}")
     return out({})
 

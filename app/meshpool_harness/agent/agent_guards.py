@@ -1107,7 +1107,8 @@ class GuardsMixin:
             from meshpool_harness.filereply import language
             from meshpool_harness import xl_keep as XK
             cp = getattr(self, "checkpoint", None)
-            res = CL.verify_turn(self.root, blind, msgs, out, lang=language(self._user_texts()),
+            said = self._user_texts()
+            res = CL.verify_turn(self.root, blind, msgs, out, lang=language(said), said="\n".join(said) if isinstance(said, list) else str(said),
                                  before=(lambda p: XK.before_turn(cp, p)) if cp else None)
             try:                                  # a deck with a figure nothing traces is not done, whatever the reply says
                 from engines.forge import trace as TR

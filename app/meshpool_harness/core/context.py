@@ -240,6 +240,7 @@ def probe(base: str, model: str, key: str = "") -> int | None:
 
 
 _LISTS: dict[str, dict] = {}
+_IDS: dict[str, frozenset] = {}    # base -> every model id that list names, with a window or without
 _FAILED: dict = {}                # key -> time of the last failed lookup
 
 
@@ -321,7 +322,15 @@ def _listed(base: str, key: str) -> dict:
         return {}
     with _LOCK:
         _LISTS[base] = out
+        _IDS[base] = frozenset(str(i.get("id") or i.get("name") or "") for i in items if isinstance(i, dict)) - {""}
     return out
+
+
+def account_models(base: str, key: str = "") -> frozenset:
+    """Every model id the endpoint says this account has; empty when it gives no list or may not be asked."""
+    note_models(base, key)
+    with _LOCK:
+        return _IDS.get(base, frozenset())
 
 
 def window_info(model: str, base: str | None = None, key: str = "", probe_endpoint=True) -> tuple[int, str]:
@@ -520,6 +529,7 @@ def forget() -> None:
         _LEARNED.clear()
         _PROBED.clear()
         _LISTS.clear()
+        _IDS.clear()
         _FAILED.clear()
         _NO_SHOW.clear()
         _SEEN_SERVER.clear()

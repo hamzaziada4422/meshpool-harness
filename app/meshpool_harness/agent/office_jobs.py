@@ -1149,10 +1149,10 @@ def _with_md_brief(j: dict) -> None:
                 sys.path.insert(0, str(APP))
             from engines.review import maker_md
             from engines.sheets import scanned as _SN
-            from meshpool_harness.core.models import reviewer_models
+            from meshpool_harness.core.models import role_model
             client = _SN._review_client()
             if client is not None:
-                box.append(maker_md.plan(client, reviewer_models()[0], j["request"], "excel", project=j.get("root")))
+                box.append(maker_md.plan(client, role_model("plan"), j["request"], "excel", project=j.get("root")))
         except Exception as _e:  # noqa: BLE001
             swallowed(_e, "agent.office_jobs._with_md_brief")
     t = threading.Thread(target=work, daemon=True)

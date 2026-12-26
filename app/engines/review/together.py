@@ -5,7 +5,10 @@ model lists as an assumption was the headline of a slide, and the model's worst 
 have to hold at once: every file, and every page of a short deck, can be read alone; and what they say agrees.
 
     check(paths, words) -> {path: [{"rule": "together:...", "message", "n"}]}       code only, on every turn that made two such files; sheet: the job sheet
-    read(ask, paths, words) -> the same shape, from one model call; a finding stands only when the words it quotes are in the files"""
+    page_tables(path) -> what the charts and tables beside each page's words hold, as small tables
+    still(paths, found) -> those findings whose words, and values, are in the files as they are now
+    read(ask, paths, words, root, sheet) -> {path: [finding]} from one model call, None when it gave no usable answer; a finding (the
+        shape every check returns, docs/plan/finance/shape.md) stands only when the words it quotes are in the files"""
 from __future__ import annotations
 
 import json
@@ -34,6 +37,38 @@ def _shapes(shapes):
             yield from _shapes(sh.shapes)
         else:
             yield sh
+
+
+def _cells(c: dict) -> list[list[str]]:
+    """A chart as measure_pptx reads it, as rows: what its numbers count in and the labels, then each series."""
+    fmt = next((f for f in c.get("formats") or [] if f), "")
+    parts = re.findall(r'"([^"]*)"|\\(.)|([$\u20ac\u00a3%])', fmt)         # words in quotes, a sign after a backslash, a bare sign
+    signs = "".join(s for _, _, s in parts)
+    share = "%" in signs and not c.get("unit")             # Excel's own percent: 0.312 is shown as 31.2%
+    unit = c.get("unit") or ("%" if share else signs + "".join(a or b for a, b, _ in parts))
+    n = max([len(c.get("categories") or [])] + [len(s["values"]) for s in c["series"]], default=0)
+    rows = [[f"in {unit}" if unit else "", *map(str, c.get("categories") or range(1, n + 1))]]
+    for s in c["series"]:
+        at = s.get("points") or dict(enumerate(s["values"]))
+        rows.append([str(s.get("name") or s.get("field") or ""), *("" if at.get(j) is None else f"{at[j] * (100 if share else 1):.6g}" for j in range(n))])
+    return rows
+
+
+def page_tables(path) -> list[tuple[str, str, list]]:
+    """(where, what it is called, rows of cells) of each chart in a deck or a document. The one place that says what a reader
+    sees of a chart: a better account of it (which years are forecast, what a colour says) belongs in here."""
+    from types import SimpleNamespace
+
+    from engines.forge import measure_pptx as M
+    if Path(path).suffix.lower() == ".pptx":
+        return [(f"slide {s['n']}", "", _cells(c)) for s in M.measure(str(path))["slides"] for c in s["charts"]]
+    from docx import Document
+    doc, out, last = Document(str(path)), [], ""
+    for p in doc.element.body.iter("{http://schemas.openxmlformats.org/wordprocessingml/2006/main}p"):
+        if p.find(".//{http://schemas.openxmlformats.org/drawingml/2006/chart}chart") is not None:
+            out.append(("", last[:120], _cells(M._chart_info(SimpleNamespace(_element=p), SimpleNamespace(related_part=lambda r: doc.part.related_parts[r])))))
+        last = "".join(p.itertext()).strip() or last
+    return out
 
 
 def load(path) -> Read | None:
@@ -182,31 +217,7 @@ def _decided(files: list[Read], words: str, root) -> dict:
 
 def _side(p: Path) -> bool:
     from engines.review.asks import beside
-    return beside(re.sub(r"[_-]+", " ", p.stem))
-
-
-# ---- read alone ---------------------------------------------------------------------------------------------------------
-_ELSEWHERE = re.compile(r"(?i)\b(?:see|refer to|as (?:shown|set out|described|noted|discussed|explained) (?:in|on)|details? (?:are )?in|explained in)\s+(?:the |our |its )?"
-                        r"(?:attached |separate |accompanying |other |previous |next |earlier |following )?(?:investment )?(?:memo(?:randum)?|deck|presentation|slides?|report|paper|model|workbook|spreadsheet)\b")
-_PAGE_BEFORE = re.compile(r"(?i)\b(?:previous|next|earlier|preceding|following|other) (?:slide|page)\b|\b(?:see|on|from) (?:slide|page) \d+\b|\bas (?:we )?(?:saw|said|shown) (?:above|before|earlier)\b|\boverleaf\b")
-_SOURCE = re.compile(r"(?i)^\W*(?:sources?|notes?|basis)\b")
-
-
-def _alone(files: list[Read]) -> dict:
-    out: dict = {}
-    for f in files:
-        if f.kind == "model":
-            continue
-        n = len({w for w, _, _ in f.lines})
-        for where, t, _ in f.lines:
-            if _SOURCE.match(t):
-                continue
-            m = len(files) > 1 and _ELSEWHERE.search(t) or f.kind == "deck" and n <= 3 and _PAGE_BEFORE.search(t)
-            if m:
-                out.setdefault(f.path, []).append(_fail("alone", f"{where + ': ' if where else ''}{_q(t)} sends the reader somewhere else. Say here what they need: each file"
-                                                        + (" and each page" if f.kind == "deck" else "") + " is read on its own."))
-                break
-    return out
+    return beside(" ".join(p.stem.replace("_", " ").replace("-", " ").split()))
 
 
 # ---- the figures --------------------------------------------------------------------------------------------------------
@@ -241,7 +252,7 @@ def _worst(files: list[Read], words: str, root) -> dict:
 def check(paths, words: str = "", root=None, sheet=None) -> dict:
     files = [r for r in (load(p) for p in paths) if r]
     out: dict = {}
-    parts = [_alone(files), _figures(files, words, root, sheet)]
+    parts = [_figures(files, words, root, sheet)]
     if words:
         parts += [_decided(files, words, root), _worst(files, words, root)]
     for part in parts:
@@ -253,15 +264,28 @@ def check(paths, words: str = "", root=None, sheet=None) -> dict:
 # ---- one reading of the whole ---------------------------------------------------------------------------------------------
 SYSTEM = """You read the files of one piece of work together, before the person who asked for it gets them: a written document, slides, a model.
 Report only real faults of these kinds:
-- decision: a sentence or a title goes against the decision given elsewhere, or a decision that was asked for is given nowhere.
+- decision: a sentence or a title goes against the decision given elsewhere.
 - figure: the same quantity has two values in two places, or a figure is told with another case, year, unit or assumption than the model has beside it, or a comparison in words ("four times") does not follow from its figures.
 - assumed: something the model lists as an assumption is told as a fact, or as a term somebody agreed.
 - worst: the recommendation leaves out the worst case the model has, or shows a milder one as if it were the worst.
-- unanswered: a task of the brief that no file answers.
+- unanswered: a task or a decision that was asked for and that no file answers.
 - alone: a file or a slide that cannot be understood without another one, or an abbreviation nobody explains in that file.
+- chart: a sentence goes against the CHART or TABLE on its own page, or a memo's sentence against the model's rows. Go through every sentence that says something about them, in whatever language it is written, and work it out from the values: the direction (rose, fell, every year, without a break); the size of a change (doubled, by half, by 12%); a share of the whole; the highest, the lowest, the order; an average; a count ("three of the four"); whether a figure belongs to the period, place or case it is given for; percent against percentage points; a threshold met or missed. What the chart does not show is no fault: a cause, a plan, a figure from elsewhere.
+- making: text that speaks of an earlier draft, a correction, the instructions, or how the file was made.
 Rounding is no fault. Style is no fault. What you would have done differently is no fault.
 Return JSON: {"problems": [{"kind": str, "file": the file to change, "quote": the exact words in that file, copied letter for letter, "against": the exact words or the row in the other file
-or the brief that shows it, copied letter for letter, "against_file": its name, "fix": one sentence: what it has to say, with the right figure}]}. At most 8, the most harmful first. None: {"problems": []}."""
+or the brief that shows it, copied letter for letter (for unanswered: the words that ask for it, and "quote" is empty; for chart, making and alone: empty), "against_file": its name, "values": for chart only: the values from the chart, table or rows that show it is wrong, as they are written there, "fix": one sentence: what it has to say, with the right figure}]}. At most 8, the most harmful first. None: {"problems": []}."""
+
+
+def _charts(f: Read) -> list[tuple[str, str, list]]:
+    if f.kind == "model":
+        return []
+    try:
+        return page_tables(f.path)
+    except Exception as e:  # noqa: BLE001 - the words are read without their chart
+        from meshpool_harness.core.swallowed import swallowed
+        swallowed(e, "together.page_tables")
+        return []
 
 
 def _digest(f: Read, most: int) -> str:
@@ -269,7 +293,11 @@ def _digest(f: Read, most: int) -> str:
         lines = [f"[{s}] {label}: " + "; ".join(f"{h if not h.startswith('col') else ''} {v:.6g}".strip() for h, v in vals.items()) + (f" ({'; '.join(w)[:120]})" if w else "")
                  for s, label, vals, w in f.rows]
     else:
-        lines = [(f"[{w}] " if w else "") + ("TITLE: " if t_ else "") + t for w, t, t_ in f.lines] + [(f"[{w}] " if w else "") + "TABLE: " + " | ".join(r) for w, rows in f.tables for r in rows]
+        lines = [(w, (f"[{w}] " if w else "") + ("TITLE: " if t_ else "") + t) for w, t, t_ in f.lines]
+        for word, w, name, rows in [("TABLE", w, "", rows) for w, rows in f.tables] + [("CHART", *c) for c in _charts(f)]:
+            lines += [(w, (f"[{w}] " if w else "") + f"{word}{f' ({name})' if name else ''}: " + " | ".join(r)) for r in rows]
+        page = {w: i for i, w in reversed(list(enumerate(dict.fromkeys(w for w, _ in lines))))}
+        lines = [x for _, x in sorted(lines, key=lambda x: page[x[0]])]            # a slide's chart right under its words
     out, n = [], 0
     for x in lines:
         n += len(x) + 1
@@ -284,33 +312,135 @@ def _plain(t: str) -> str:
     return re.sub(r"\W+", " ", str(t).lower()).strip()
 
 
-def read(ask, paths, words: str = "", root=None) -> dict:
-    """ask(system, user) -> the model's answer as text. A finding is kept when its quote is in the file it names."""
+_SHEET = {"files": ("kind", "what", "limit", "unit", "reader"), "decisions": ("question", "options", "answer", "reasons", "worst", "first"),
+          "tasks": ("what", "done_in"), "terms": ("what", "value"), "assumed": ("what", "value", "why")}
+_NEEDS = {"decision": (1, 1), "figure": (1, 1), "assumed": (1, 1), "worst": (1, 1), "unanswered": (0, 1), "alone": (1, 0),
+          "chart": (1, 0), "making": (1, 0)}               # quote, against
+_ADDS = ("worst", "unanswered", "alone", "assumed")        # mended by adding words: the quoted ones may stay
+
+
+def _asked_for(sheet) -> str:
+    """The job sheet (engines/review/job.py) as the reader needs it: what was asked for and settled, without what fell away."""
+    out = []
+    for part, keys in _SHEET.items():
+        for x in (sheet or {}).get(part) or []:
+            got = "; ".join(f"{k}: {', '.join(map(str, v)) if isinstance(v, list) else v}" for k in keys if (v := x.get(k)) not in (None, "", []))
+            if got:
+                out.append(f"[{part}] {got}")
+    return "\n".join(out)[:6000]
+
+
+SMALL = 12                                                 # a table of fewer rows than this is a small one
+
+
+def has_claims(path, older: str = "") -> bool:
+    """Does this file on its own say something that can be wrong: words over a chart or a slide's table, two sentences with a figure, a
+    model of some size? older: the text of the files that were there before; what it repeats of them (a file that was only
+    converted, sorted or copied) is not its own."""
+    f, old = load(path), _plain(older)
+    if f is None:
+        return False
+    own = [(w, t) for w, t, _ in f.lines if _plain(t) not in old]
+    said = [t for _, t in own if len(t.encode()) >= 24 and any(c.isdigit() for c in t)]      # bytes: a sentence is short in Chinese
+    shown = {w for w, _, _ in _charts(f)} | ({w for w, _ in f.tables} if f.kind == "deck" else set())
+    return len(said) >= 2 or any(w in shown for w, _ in own) or sum(_plain(label) not in old for _, label, _, _ in f.rows) >= SMALL
+
+
+def _where(f: Read, quote: str) -> str:
+    return next((w for w, t, _ in f.lines if quote and quote in _plain(t)), "")
+
+
+def read(ask, paths, words: str = "", root=None, sheet: dict | None = None) -> dict | None:
+    """ask(system, user) -> the model's answer as text. All the files with the job sheet in one call. None: no usable answer, so nobody
+    may say that the files were read. A finding is kept only when each word it quotes is in the file, or the request, it names."""
     from engines.review import asks as K
     files = [r for r in (load(p) for p in paths) if r]
-    if len(files) < 2:
-        return {}
+    if not files:
+        return None
+    asked = K._messages(words)[0][:2000] if words else ""
     brief = "\n\n".join(f"=== the brief: {n} ===\n{t[:6000]}" for n, t in K.briefs(words, root))
-    user = (f"The person asked:\n{K._messages(words)[0][:2000] if words else ''}\n\n{brief}\n\n"
+    settled = _asked_for(sheet)
+    user = (f"The person asked:\n{asked}\n\n{brief}\n\n" + (f"=== what was asked for and settled ===\n{settled}\n\n" if settled else "")
             + "\n\n".join(f"=== {f.path.name} ({f.kind}) ===\n{_digest(f, 16000 if f.kind == 'model' else 12000)}" for f in files))
     try:
-        d = json.loads(re.search(r"\{.*\}", str(ask(SYSTEM, user) or ""), re.S).group(0))
-    except (AttributeError, ValueError):
-        return {}
-    by = {f.path.name: f for f in files}
-    whole = {n: _plain(f.text() if f.kind != "model" else _digest(f, 10 ** 7)) for n, f in by.items()}
-    all_ = " ".join(whole.values()) + " " + _plain(brief)
+        said = str(ask(SYSTEM, user) or "")
+        problems = json.loads(said[said.find("{"):said.rfind("}") + 1])["problems"]
+    except (ValueError, KeyError, TypeError):
+        return None
+    if not isinstance(problems, list):
+        return None
+    by, all_ = {f.path.name: f for f in files}, _all(files, asked, brief, settled)
     out: dict = {}
-    for p in (d.get("problems") if isinstance(d, dict) else None) or []:
-        if not isinstance(p, dict) or p.get("file") not in by or str(p.get("kind")) not in ("decision", "figure", "assumed", "worst", "unanswered", "alone"):
+    for p in problems[:8]:
+        if not isinstance(p, dict) or p.get("file") not in by or not _stands(p, by[p["file"]], all_, files):
             continue
-        quote, against, kind = _plain(p.get("quote")), _plain(p.get("against")), str(p["kind"])
-        if kind in ("decision", "figure", "assumed", "alone") and (len(quote) < 6 or quote not in whole[p["file"]]):
-            continue                                       # words that are not there: nothing to correct
-        if kind in ("decision", "figure", "assumed") and (len(against) < 3 or against not in all_):
-            continue
-        f = by[p["file"]]
-        said = _q(p.get("quote"), 200) + ". " if quote and quote in whole[p["file"]] else ""
-        out.setdefault(f.path, []).append(_fail(kind, f"{said}{('Against it, in ' + str(p.get('against_file') or 'the other file') + ': ' + _q(p.get('against'), 160) + '. ') if against and against in all_ else ''}"
-                                                f"{' '.join(str(p.get('fix') or '').split())[:300]}".strip()))
+        kind, f = str(p["kind"]), by[p["file"]]
+        said, other = " ".join(str(p.get("quote") or "").split()), " ".join(str(p.get("against") or "").split())
+        should = " ".join(str(p.get("fix") or "").split())[:300]
+        why = f"Against it, in {str(p.get('against_file') or 'the request')[:80]}: {_q(other, 160)}." if other else \
+            f"The figures there are {', '.join(map(str, p['values'][:6]))}." if kind == "chart" else ""
+        out.setdefault(f.path, []).append(dict(
+            _fail(kind, " ".join(x for x in (_q(said, 200) + "." if said else "", why, should) if x)),
+            file=f.path.name, where=_where(f, _plain(said)), said=said, should=should, why=why, scope="content",
+            stands={k: p.get(k) for k in ("kind", "quote", "against", "values")}, was=hash(_whole(f))))
+    return out
+
+
+def _whole(f: Read) -> str:
+    return _plain(f.text() + "\n" + "\n".join(" | ".join(r) for _, _, rows in _charts(f) for r in rows) if f.kind != "model" else _digest(f, 10 ** 7))
+
+
+def _all(files: list[Read], *more: str) -> str:
+    return " ".join([*map(_whole, files), *map(_plain, more)])
+
+
+def _number(t) -> float | None:
+    """The number a cell or a quoted value holds, with a point or a comma for its decimals."""
+    m = re.search(r"[-\u2212(]?\s*\d[\d.,]*", str(t).translate(str.maketrans("\u0660\u0661\u0662\u0663\u0664\u0665\u0666\u0667\u0668\u0669\u066b", "0123456789.")))
+    if not m:
+        return None
+    x = m.group(0).rstrip(".,").lstrip("-\u2212( ")
+    whole, _, part = x.partition(".")
+    first, *rest = whole.split(",")
+    thousands = rest and "," not in part and 1 <= len(first) <= 3 and all(len(r) == 3 for r in rest)
+    x = x.replace(",", "") if thousands else x.replace(".", "").replace(",", ".") if x.count(",") == 1 else x
+    try:
+        return float(x)
+    except ValueError:
+        return None
+
+
+def _held(value, files: list[Read], where: str, f: Read) -> bool:
+    """Is this value in a chart or table on that page, or in the model's rows?"""
+    v = _number(value)
+    rows = [c for w, t in f.tables if not where or w == where for r in t for c in r] + [c for w, _, t in _charts(f) if not where or w == where for r in t for c in r]
+    held = [x for c in rows if (x := _number(c)) is not None] + [abs(x) for m in files if m.kind == "model" for _, _, vals, _ in m.rows for x in vals.values()]
+    return v is not None and any(abs(x - h) <= max(1e-9, 0.006 * abs(h)) for x in ([v, v / 100] if "%" in str(value) else [v]) for h in held)
+
+
+def _stands(p: dict, f: Read, all_: str, files: list[Read]) -> bool:
+    """Are the words, and for a chart the values, that this objection rests on in the files?"""
+    kind, quote, against = str(p.get("kind")), _plain(p.get("quote") or ""), _plain(p.get("against") or "")
+    if kind not in _NEEDS:
+        return False
+    need_quote, need_against = _NEEDS[kind]
+    if (need_quote or quote) and (len(quote) < 6 or quote not in _whole(f)):
+        return False                                       # words that are not there: nothing to correct
+    if (need_against or against) and (len(against) < 3 or against not in all_):
+        return False
+    v = p.get("values")
+    return kind != "chart" or isinstance(v, list) and bool(v) and all(_held(x, files, _where(f, quote), f) for x in v[:8])
+
+
+def still(paths, found: dict) -> dict:
+    """After the repair: the findings that rest on words and values the files still have. One that is mended by adding words is open
+    only when its file did not change."""
+    files = [r for r in (load(p) for p in paths) if r]
+    by, all_, out = {f.path: f for f in files}, _all(files), {}
+    for path, fails in found.items():
+        f = by.get(path)
+        keep = [x for x in fails if f and (hash(_whole(f)) == x["was"] if x["stands"]["kind"] in _ADDS else _stands(dict(x["stands"], against=""), f, all_, files)
+                                           if x["stands"]["kind"] in ("chart", "making") else _stands(x["stands"], f, all_, files))]
+        if keep:
+            out[path] = keep
     return out

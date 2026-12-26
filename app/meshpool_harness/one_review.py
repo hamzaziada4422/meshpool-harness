@@ -182,6 +182,11 @@ class Read:
     own: bool = False      # the person's own letter, memo or plan: read as the one who sends it would
 
 
+def finance(read: Read) -> bool:
+    """Is this money work, whoever reads it: a loan, a valuation, a budget, a forecast?"""
+    return read.banking or read.why == "money"
+
+
 def _amount(m) -> float:
     n, unit = (m.group(1), m.group(2)) if m.group(1) else (m.group(3), m.group(4))
     try:
@@ -239,6 +244,12 @@ def _own_paper(request: str, path=None) -> bool:
 _AGAIN = re.compile(r"\b(?:again|same|another|one more|also|too|as well)\b|(?<!\w)(?:مرة|كمان|أخرى|اخرى|تاني|تانية|نفس)(?!\w)", re.I)
 
 
+def unwanted(request: str) -> bool:
+    """The person said that no check is needed."""
+    t = _spelled(ask_of(request))
+    return bool(_NO_CHECK.search(t)) and not (_ROUGH.search(t) and _CHECK.search(t))      # "a rough draft, but check the numbers"
+
+
 def decide(request: str, path=None, changed: bool = False) -> Read:
     """Does a model read this file, and as whom? changed: the file was there before this turn."""
     from meshpool_harness.agent.lookreview import request_scope
@@ -246,7 +257,7 @@ def decide(request: str, path=None, changed: bool = False) -> Read:
     who, bank = reader(t), banking(t)
     own = not bank and _own_paper(t, path)
     no = Read(False, "", who, bank, own)
-    if _NO_CHECK.search(t) and not (_ROUGH.search(t) and _CHECK.search(t)):      # "a rough draft, but check the numbers"
+    if unwanted(request):
         return no
     if _CHECK.search(t):
         return Read(True, "you asked", who, bank, own)

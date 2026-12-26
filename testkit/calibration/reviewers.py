@@ -5,7 +5,7 @@ Exhibit (c)(23), 2018; one GIF per page), has the same reviewers grade it as a d
 score. The offset that would put that score at 8 is the calibration in app/engines/forge/rules.yaml
 (review.personas.bar.calibration). The pages are not kept in the repo.
 
-    MESHPOOL_API_KEY=... MH_REVIEW_MODEL=deepseek-v4.1-flash python testkit/calibration/reviewers.py [first last]
+    MESHPOOL_API_KEY=... MH_MODEL=deepseek-v4.1-flash python testkit/calibration/reviewers.py [first last]
 """
 import io
 import json
