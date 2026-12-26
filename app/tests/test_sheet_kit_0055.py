@@ -138,6 +138,39 @@ def test_a_sheet_added_by_hand_to_a_book_is_set_up_too(tmp_path):
     assert ws.page_setup.fitToWidth == 1 and ws.column_dimensions["A"].width > 45 and not ws.sheet_view.showGridLines
 
 
+def test_a_new_sheet_in_their_file_is_set_up_and_their_sheets_stay(tmp_path):
+    """Journals added to last month's reconciliation printed over eleven pages, the credit side on pages of its own."""
+    from openpyxl import Workbook
+    wb = Workbook()
+    theirs = wb.active
+    theirs.append(["Order", "Why"])
+    theirs.append(["884486", "Second posting of this order on 17 November, same amount"])
+    before = (theirs.column_dimensions["B"].width, theirs.page_setup.orientation, theirs.page_setup.fitToWidth, theirs.sheet_properties.pageSetUpPr)
+    ws = wb.create_sheet("Journals")
+    ws.append(["Journal", "Account", "Name", "Debit", "Credit", "Text"])
+    for i in range(60):
+        ws.append([f"J{i:02}", "1310", "Receivable from payment provider", 0, 24.9, "Refund of an order at the provider, not booked"])
+    K.finish(ws)
+    assert ws.sheet_properties.pageSetUpPr.fitToPage and ws.page_setup.fitToWidth == 1 and ws.print_title_rows
+    assert before == (theirs.column_dimensions["B"].width, theirs.page_setup.orientation, theirs.page_setup.fitToWidth, theirs.sheet_properties.pageSetUpPr)
+
+
+def test_a_table_written_by_hand_gets_a_header_and_its_amounts_are_read():
+    from openpyxl import Workbook
+    wb = Workbook()
+    ws = wb.active
+    for row in (["October, EGP million"], [], ["Account", "Name", "Movement", "Actual", "Status"],
+                [4001, "Sales", -94869520, '=SUMIF(TB!E:E,"Fresh milk",TB!D:D)', '=IF(C4<0,"ok","check")'],
+                [5010, "Raw milk", 124962240, '=SUMIF(TB!E:E,"Raw milk",TB!D:D)', '=IF(C5>0,"ok","check")'],
+                [6010, "Wages", 18950000, '=SUMIF(TB!E:E,"Labour",TB!D:D)', '=IF(C6>0,"ok","check")']):
+        ws.append(row)
+    K.finish(wb)
+    assert all(c.font.b and c.border.bottom.style for c in ws[3]) and not ws["B4"].font.b
+    assert [ws[f"{c}3"].alignment.horizontal for c in "CD"] == ["right", "right"] and ws["D4"].alignment.horizontal is None
+    assert ws["E4"].alignment.horizontal == "left"
+    assert ws["C4"].number_format == "#,##0" and ws["A4"].number_format == "General"
+
+
 def test_words_of_an_arabic_sheet_written_by_hand_stand_on_the_right():
     from openpyxl import Workbook
     wb = Workbook()

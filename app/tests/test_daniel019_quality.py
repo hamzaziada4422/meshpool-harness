@@ -243,16 +243,21 @@ def test_the_check_details_name_what_failed_in_plain_words(tmp_path, monkeypatch
     b = _bars(next(sh for sh in sl.shapes if getattr(sh, "has_chart", False) and sh.has_chart))[0]
     tb = sl.shapes.add_textbox(Inches(b[0]), Inches(b[1] + 0.3), Inches(0.9), Inches(0.26))
     tb.text_frame.text = "Target 47%"
+    cut = sl.shapes.add_textbox(Inches(0.6), Inches(6.2), Inches(2), Inches(0.3))
+    cut.text_frame.word_wrap = True
+    cut.text_frame.text = "Nineteen plants in four countries answered, and each of them was asked twice about the cost of a stop"
     prs.save(p)
     checks.begin("run-d019")
     try:
-        validate(p, render=False)
+        res = validate(p, render=False)
     finally:
         sm = checks.summary("run-d019")
         checks.end("run-d019")
     assert sm["failed"] >= 1 and not re.search(r"\ball \d+ checks passed", sm["line"]), sm
-    assert any(d.startswith("Chart labels clear of the bars: Slide 1") and "Target 47%" in d for d in sm["details"]), \
-        sm["details"]
+    assert any("Slide 1" in d and "grows past the slide bottom" in d for d in sm["details"]), sm["details"]
+    # 0.0.55: where a label stands on a chart is taste. The validator keeps it, the person isn't told that it failed.
+    assert any(f["rule"] == "P23" and "Target 47%" in f["message"] for f in res["failures"])
+    assert not any("Target 47%" in d for d in sm["details"]), sm["details"]
     assert not any(re.match(r"P\d+:", d) for d in sm["details"]), sm["details"]
 
 

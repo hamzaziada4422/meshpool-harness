@@ -11,7 +11,7 @@ One script, one look for the whole deck, every chart and table a real one that c
 
 Work the case out before any page: the answer, two or three reasons each with its figure, the strongest case against it, what would change it. Write it as page titles, full sentences, the answer first: read alone they tell the whole case. Each page proves its title with a chart or table against something (budget, last year, a limit), and beside it says in words what caused it and what follows. Only facts they gave or files show; figures worked out in the script, once. As few pages as carry it.
 import os, sys; sys.path.insert(0, os.environ["TMPDIR"]); from deck import Deck
-d = Deck(colors={"main": "1F6F68", "dark": "183A37", "mark": "C8553D"}, font="Calibri", rtl=False)   # their colours; paper="A4" or "Letter": upright, to print
+d = Deck(colors={"main": "1F6F68", "dark": "183A37", "mark": "C8553D"}, font="Calibri", rtl=False)   # their colours. paper="A4" only for a page they ask to have printed
 d.cover(title, under); d.section(title); p = d.page(title, source="June accounts", notes="")
 Boxes: a, b = p.body.cols(3, 2); top, low = p.body.rows(1, 2)   # heights settle by themselves
 p.bars(a, names, {"Budget": [..], "Actual": [..]}, title="Revenue, EUR million", fmt="#,##0.0", highlight=None, stacked=False, across=False); p.line(a, names, series, title="", fmt="", low=None)   # a flat series becomes a dashed limit
