@@ -52,6 +52,7 @@ from pptx.oxml.ns import qn
 from pptx.util import Inches, Pt
 
 from . import meaning as MG
+from . import quantity
 from . import render as R
 from .chart_auto import growth_years
 from .common import is_rtl, label_year, positive_axis_ids
@@ -499,6 +500,11 @@ class Grid:
             return self.v(self.tot[j])
         return max([self.v(v) for v in col if v is not None] + [0.0])
 
+    def total_v(self, j: int, dv: float) -> float:
+        """Where category j's total starts: over its stack, or past a value line that would run through it."""
+        at, line = self.top_v(j) + _tg(self), None if self.line is None or self.pct else self.v(self.line)
+        return line + 0.12 if line is not None and at - 0.12 < line < at + dv + 0.2 else at
+
     def total_text(self, j: int) -> str:
         return fmt_num(self.tot[j], self.dec, "" if self.pct else self.usfx)
 
@@ -523,8 +529,8 @@ class Grid:
                 if self.totals_on:
                     tw = _txt_w(self.total_text(j), self.lsize, True) + 0.06
                     du, dv = self.text_du_dv(tw, self.lh)
-                    tv = self.top_v(j)
-                    out.append((self.u(j) - du / 2, self.u(j) + du / 2, tv + _tg(self), tv + _tg(self) + 0.04 + dv, "total"))
+                    tv = self.total_v(j, dv)
+                    out.append((self.u(j) - du / 2, self.u(j) + du / 2, tv, tv + 0.04 + dv, "total"))
                 continue
             for i, val in enumerate(col):
                 if val is None:
@@ -690,11 +696,11 @@ def plan_annotations(ctx, sl, n, c, G: Grid, prov) -> Plan:
             text = G.total_text(j)
             tw = _txt_w(text, size, True) + 0.06
             du, dv = G.text_du_dv(tw, G.lh)
-            tv = G.top_v(j)
+            tv = G.total_v(j, dv)
             # the box with its 0.02 in insets: its text sits 0.04 in over the bar, and what a check measures is
             # what is drawn
-            P.ops.append(("total", (j, text, G.rect(G.u(j) - du / 2, G.u(j) + du / 2, tv + _tg(G), tv + _tg(G) + 0.04 + dv))))
-            P.reach = max(P.reach, tv + 0.06 + dv)
+            P.ops.append(("total", (j, text, G.rect(G.u(j) - du / 2, G.u(j) + du / 2, tv, tv + 0.04 + dv))))
+            P.reach = max(P.reach, tv + 0.04 + dv)
     P.reach = max([P.reach] + [o[3] for o in obs])
     vert = not G.horizontal
     # differences
@@ -1235,6 +1241,9 @@ def _draw_level(ctx, sl, n, G, a, size):
 
 def _draw_value_line(ctx, sl, n, G, a, size):
     val, lab, tw, prov = a
+    # a label that gives the value the line stands at is the chart's own; any other figure in it is read against the chart (P14)
+    own = any(abs(v * k - abs(val)) <= h * k + 1e-9 for f in quantity.read(lab) for v, h in zip(f.values, f.halves) for k in (1, 1e3, 1e6, 1e-3, 1e-6))
+    called = "ov_ValueLabel" + ("" if own else "Said")
     if G.horizontal:
         xv = G.base + G.v(val)
         for k_, (p, q) in enumerate(_breaks_v(G, xv, G.py - 0.05, G.py + G.ph, G._obs)):
@@ -1245,7 +1254,7 @@ def _draw_value_line(ctx, sl, n, G, a, size):
         # slide ("Market price $40.00", 0.0.39 stress-case page); clamped, it is aligned to the side it meets
         lx = min(max(xv - tw / 2, G.x), G.x + G.w - tw)
         al = PP_ALIGN.CENTER if abs(lx - (xv - tw / 2)) < 0.01 else (PP_ALIGN.RIGHT if lx < xv - tw / 2 else PP_ALIGN.LEFT)
-        tb = R._box(sl, lx, G.py - 0.5, tw, 0.27, "ov_ValueLabel", MSO_ANCHOR.BOTTOM)
+        tb = R._box(sl, lx, G.py - 0.5, tw, 0.27, called, MSO_ANCHOR.BOTTOM)
         tb.text_frame.word_wrap = False
         R._write(tb, [{"text": lab, "size": size, "bold": True, "numbers": False, "color": TC.ACCENT_1,
                        "align": al}], ctx, n)
@@ -1258,7 +1267,7 @@ def _draw_value_line(ctx, sl, n, G, a, size):
     mk = R._fill(sl, x1 + 0.03, yv - 0.083, 0.141, 0.167, TC.TEXT_1, "ov_ValueMark", MSO_SHAPE.ISOSCELES_TRIANGLE)
     mk.rotation = 270                                        # points left, at the line
     lw = min(tw, max(0.6, G.x + G.w - (x1 + 0.2)))
-    tb = R._box(sl, x1 + 0.2, yv - 0.3, lw, 0.6, "ov_ValueLabel", MSO_ANCHOR.MIDDLE)
+    tb = R._box(sl, x1 + 0.2, yv - 0.3, lw, 0.6, called, MSO_ANCHOR.MIDDLE)
     R._write(tb, [{"text": lab, "size": size, "bold": True, "numbers": False, "color": TC.ACCENT_1,
                    "line_spacing": 1.0}])
     ctx.track(n, lab, prov)

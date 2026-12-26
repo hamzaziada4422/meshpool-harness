@@ -301,7 +301,7 @@ def _auto_annotate(chart: dict, slide: dict | None = None) -> dict:
         dec = _dec(chart, flat)
         ref = (median(rest) if use_median else mean(rest)) if len(rest) >= 3 else None
         if ref is not None and not _says_another(said, ref, dec):
-            out["value_line"] = {"value": round(ref, 6), "label": f"{'Median' if use_median else 'Average'} "
+            out["value_line"] = {"value": round(ref, 6), "label": f"{'Median' if use_median else 'Average'} of the others "
                                  f"{_fmt(ref, dec, unit)}"}
             added += 1
     # 6. a few neighbouring bars that matter together: a sum bracket

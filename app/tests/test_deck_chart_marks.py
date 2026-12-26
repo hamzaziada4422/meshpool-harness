@@ -94,3 +94,52 @@ def test_a_client_template_shows_forecast_bars_lighter_too(tmp_path):
                     "chart": {"kind": "column", "unit": "$m", "categories": PLAN, "series": [{"name": "Revenue", "values": TWO[0][1]}]}}],
                   str(p), str(Path(__file__).parents[2] / "testkit" / "masters" / "hrc_master.potx"))
     assert fills(list(Presentation(str(p)).slides[0].shapes)) == [[False, False, True, True]]
+
+
+@pytest.mark.parametrize("kind", ["stacked_column", "stacked_bar"])
+def test_an_average_line_at_the_height_of_the_totals_is_in_one_piece(tmp_path, kind):
+    shapes = page(tmp_path, "Two stores sit below the average", ["Alder", "Birch", "Cedar", "Dale"], [("Food", [60, 90, 58, 31]), ("Drink", [42, 50, 40, 30])], kind=kind,
+                  value_line={"value": 104, "label": "Average 104"})
+    line, = [sh for sh in shapes if sh.name.startswith("ov_ValueLine")]
+    totals = [sh for sh in shapes if sh.name.startswith("ov_StackTotal")]
+    assert len(totals) == 4
+    up = kind == "stacked_column"
+    for t in totals:                                                                      # and it runs through none of the totals
+        a, b, at = (t.top, t.top + t.height, line.top) if up else (t.left, t.left + t.width, line.left)
+        assert not a < at < b, (t.name, a, at, b)
+
+
+def test_the_label_of_a_line_is_read_against_the_chart_unless_it_gives_the_lines_value(tmp_path):
+    from engines.forge.validate_pptx import know, load_rules, validate
+    four, facts = ["Alder", "Birch", "Cedar", "Dale"], [{"id": "F1", "text": "Alder 5.1, Birch 3.4, Cedar 2.2, Dale 4.0"}]
+    for said, wrong in (("Average of the others 3.8x", False), ("Average 4.9x", True)):
+        page(tmp_path, "Birch sits below its peers", four, [("Debt", [5.1, 3.4, 2.2, 4.0])], unit="x", value_line={"value": 11.3 / 3, "label": said})
+        got = validate(str(tmp_path / "d.pptx"), know(load_rules(), facts), render=False)["failures"]
+        assert any(f["check"] == "text_chart_mismatch" for f in got) == wrong, said
+
+
+def test_the_average_of_the_others_says_so():
+    from engines.forge.chart_auto import auto_annotate
+    c = auto_annotate({"kind": "bar", "unit": "x", "categories": ["Alder", "Birch", "Cedar", "Dale"], "series": [{"name": "Debt", "values": [5.1, 3.4, 2.2, 4.0]}],
+                       "highlight": "Birch"}, {"title": "Birch sits below the peers"})
+    assert c["value_line"]["label"] == "Average of the others 3.8x"
+
+
+def test_an_amount_with_its_sign_keeps_its_order_in_arabic_words(tmp_path):
+    """In a line that reads right to left "$m" was drawn "m$", "$130m" as "130m$" and "+8" as "8+"."""
+    from engines.forge import measure_pptx as M
+    from engines.forge import quantity
+    from engines.forge.deckedit import Deck
+    said = "بلغت الإيرادات $130m في 2025، أي +8% (12%) خلال 2024-2025"
+    shapes = page(tmp_path, "الإيرادات تنمو كل عام", YEARS, [("الإيرادات", [100, 112, 121, 130])])
+    p = tmp_path / "d.pptx"
+    s = {"archetype": "bar_takeaway", "title": "الإيرادات تنمو كل عام", "subtitle": "الإيرادات، $m", "bullets": [{"text": said}],
+         "chart": {"kind": "column", "unit": "$m", "categories": YEARS, "series": [{"name": "الإيرادات", "values": [100, 112, 121, 130]}]}}
+    assert shapes and not render([s], str(p)).get("errors")
+    drawn = "\n".join(sh.text_frame.text for sh in Presentation(str(p)).slides[0].shapes if sh.has_text_frame)
+    assert "الإيرادات، \u200e$m\u200e" in drawn and "$130\u200e" not in drawn and said.replace("$130m", "\u200e$130m\u200e").replace("+8%", "\u200e+8%\u200e") in drawn
+    read = "\n".join(sh["text"] for sh in M.measure(str(p))["slides"][0]["shapes"] if sh.get("text"))
+    assert said in read and "الإيرادات، $m" in read                                       # whoever reads the file sees the words alone
+    assert [f.raw for f in quantity.read(drawn)] == [f.raw for f in quantity.read(read)]
+    ed = Deck(str(p))
+    assert ed.replace_text(1, "m في 2025", "m في 2026") == 1                 # words a person reads are found
