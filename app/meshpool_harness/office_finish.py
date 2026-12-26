@@ -442,6 +442,7 @@ class Gate:
         self.whole = whole       # the files of the job are still to be read together (once, whoever has the reader of one file)
         self.writer = str(writer or "")      # the model that made the files, so that another one reads them
         self.stop = stop         # stop() -> bool: the person pressed Stop
+        self.found, self.paths = {}, []      # what the reading of all the files objected to, {path: [finding]}, and what it read
         self.reader: dict | None = None      # that reading: {"read": did it happen, "model", "files", "found"} or {"read": False, "why"}
         self.remarks: dict = {}  # file -> what the one reader found wrong with it, for a repair that is put back
         self.told = told         # told(name) -> bool: the document tool sent this file's text back already in this turn
@@ -520,7 +521,7 @@ class Gate:
         from engines.review import together as T
         from engines.sheets import scanned as _SN
         from meshpool_harness.core.models import second_reader
-        self.reader = {"read": False, "why": "no second model"}
+        self.reader = {"read": False, "why": "no second model is set up or allowed"}
         model = second_reader(self.writer)
         client = _SN._review_client() if model else None
         if client is None:
@@ -541,9 +542,10 @@ class Gate:
             except Exception as e:  # noqa: BLE001 - the reader is advice; the free checks stand
                 from meshpool_harness.core.swallowed import swallowed
                 swallowed(e, "office_finish.read_together")
-        self.reader["why"] = "no answer in time"
+        self.reader["why"] = "it did not answer in time"
         if not self._wait(work, JOB_READ_WAIT_S) or not got or got[0] is None:
             return ""
+        self.found, self.paths = got[0], paths
         found = {str(p.relative_to(self.root)): v for p, v in got[0].items()}
         self.reader = {"read": True, "model": model, "files": [p.name for p in paths], "found": sum(map(len, found.values()))}
         if not found:
@@ -553,10 +555,26 @@ class Gate:
                  "built, call the engine again with the fix in the request. Change nothing else. If a point is mistaken, leave that part as "
                  "it is."]
         for name, fails in found.items():
-            self.remarks[name] = {"where": fails[0]["where"], "what": fails[0]["message"]}
             lines.append(f"{name}:")
             lines += ["- " + (f"{x['where']}: " if x["where"] else "") + x["message"] for x in fails]
         return "\n".join(lines + [REPLY_AGAIN])
+
+    def _what_stays_open(self) -> None:
+        """After the one repair: the points of the joint reading whose words still stand are told; a reading that was due and did not
+        happen is named in the footer, never passed over."""
+        if self.reader is None:
+            return
+        if not self.reader["read"]:
+            from meshpool_harness import checks as CK
+            CK.not_checked("job_reader", "these files read together by a second model", self.reader["why"])
+            return
+        from engines.review import together as T
+        left = T.still(self.paths, self.found) if self.found else {}
+        self.reader["open"] = sum(map(len, left.values()))
+        for path, fails in left.items():
+            for f in self.report["files"]:
+                if self.root / f["file"] == path:
+                    f["fails"] += [dict(_fail("md:review", (f"{x['where']}: " if x["where"] else "") + x["message"]), issue=x["message"]) for x in fails]
 
     def _read(self) -> str:
         """The one reader (one_review.decide says whether and as whom): what to send back, "" for nothing. Two files or more are read
@@ -644,6 +662,7 @@ class Gate:
             p = self.remarks.get(f["file"])
             if p and str(self.root / f["file"]) in self.report.get("kept", ()):
                 f["fails"].append(dict(_fail("md:review", (f"{p['where']}: " if p["where"] else "") + p["what"]), issue=p["what"]))
+        self._what_stays_open()
         self.note = answer_note(self.report, self.lang)
         to_footer(self.report)
         if self.session_dir:
