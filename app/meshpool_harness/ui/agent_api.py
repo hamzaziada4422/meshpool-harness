@@ -28,6 +28,7 @@ from meshpool_harness.core import usage
 from meshpool_harness.harnesses.acp import ACPAgent
 from meshpool_harness.harnesses.pi_rpc import PiAgent
 from meshpool_harness.ui import carry_on as CARRY
+from meshpool_harness.ui import figure_api as FIG
 from meshpool_harness.ui import job_api as JOB
 from meshpool_harness.ui import message_files as MF
 from meshpool_harness.ui import waiting as WAIT
@@ -4824,7 +4825,8 @@ class Session:
                 "epoch": self.epoch, "turns": _own_turns(self.cp),
                 "checkpoints_note": self.cp.disabled if self.cp else "",
                 "events": evs, "total": since + len(raw) if since <= n else n,
-                "mcp": self.mcp.status() if self.mcp else None, "trust": _trust_note(self.workdir), "job": JOB.view(self)}
+                "mcp": self.mcp.status() if self.mcp else None, "trust": _trust_note(self.workdir), "job": JOB.view(self),
+                "book": FIG.view(self)}
 
     def quitting(self):
         """meshpool closes: said on disk before anything ends, so the next start goes on from the finished steps of a
@@ -5477,6 +5479,8 @@ def session_action(sid: str, act: str, b: dict) -> dict:
     elif act == "job":                               # a line of the job sheet changed on the screen
         said = JOB.change(s, b)
         return dict(s.view(since), **said)
+    elif act == "figures":                           # a figure on the screen and its cell (figure_api.py)
+        return FIG.answer(s, b)
     elif act == "style":
         s.set_style(b.get("style", ""))
     elif act == "effort":

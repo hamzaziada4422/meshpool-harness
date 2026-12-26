@@ -214,7 +214,7 @@ function closePreview(quiet) {
 
 // A file: ask the server what it is, then draw it.
 async function openPreview(root, path, quiet, at) {
-  PVX.quiet = !!quiet; PVX.at = Number.isInteger(at) ? at : null;      // at: the slide a deck opens on
+  PVX.quiet = !!quiet; PVX.at = Number.isInteger(at) ? at : null; PVX.cell = at?.cell ? at : null;       // at: the slide a deck opens on
   root = root || (typeof curRoot === "function" ? curRoot() : "");
   if (!root || !path) return;
   if (typeof edGuard === "function" && !await edGuard()) return;
@@ -236,6 +236,7 @@ async function openPreview(root, path, quiet, at) {
     if (m.kind === "text" || (m.kind === "md" && !m.read)) return edLoad(root, path, id);      // text and code open in the editor; words read from a document are only shown
     PVX.m = m; PVX.page = 0;
     if (m.sheets && Number.isInteger(m.active)) PVX.sheet = Math.min(m.active, m.sheets.length - 1);   // the tab Excel opens on
+    if (m.sheets && PVX.cell) { const n = m.sheets.findIndex(s => s.name === PVX.cell.sheet); if (n >= 0) PVX.sheet = n; else PVX.cell = null; PVX.view = null; }
     pvBody();
   };
   load();
@@ -436,7 +437,7 @@ function pvPages(m, at = 0) {
     b.appendChild(im); const s = document.createElement("span"); s.textContent = i + 1; b.appendChild(s);
     b.onclick = () => pvGo(i); th.appendChild(b);
   }
-  pvGo(at);
+  pvGo(at); figPages();
 }
 function pvGo(i) {
   const m = PVX.m; if (!m || m.kind !== "pages") return;
@@ -445,7 +446,7 @@ function pvGo(i) {
   const img = $("#pvStage .pv-pg"); if (!img) return;
   const src = pvPage(PVX.root, PVX.path, i, 1600, m.mtime);
   if (img.getAttribute("src") !== src) { img.classList.add("loading"); img.src = src; $("#pvStage .pv-pagewrap").scrollTop = 0; }
-  pvSayPage(img.parentElement, img, i, false);
+  pvSayPage(img.parentElement, img, i, false); figSpots(img.parentElement, i);
   $$("#pvThumbs .pv-th").forEach(b => { const on = +b.dataset.i === i; b.classList.toggle("on", on); b.setAttribute("aria-current", on ? "true" : "false"); if (on) b.scrollIntoView({block: "nearest", inline: "center"}); });
   $("#pvPrev").disabled = i === 0; $("#pvNext").disabled = i === n - 1;
   $("#pvCount").textContent = `${i + 1} / ${n}`;
@@ -579,7 +580,9 @@ function pvSheets(m) {
     else if ((k === "Enter" || k === " ") && ri < 0) { e.preventDefault(); ths[ci].click(); return; }
     else return;
     e.preventDefault(); e.stopPropagation();
-    pick(rows[Math.max(0, Math.min(rows.length - 1, n))], Math.max(0, Math.min(last, ci)));
+    pick(rows[Math.max(0, Math.min(rows.length - 1, n))], Math.max(0, Math.min(last, ci))); reach();
+  };
+  const reach = () => {
     const at = cellOf(...V.sel); if (!at) return;                 // kept in view, clear of the headings that stay on top and beside
     const a = at.getBoundingClientRect(), w = wrap.getBoundingClientRect(), top = w.top + head.offsetHeight, side = hr.firstChild.offsetWidth;
     const lo = w.left + (rtl ? 0 : side), hi = w.left + wrap.clientWidth - (rtl ? side : 0);
@@ -599,6 +602,10 @@ function pvSheets(m) {
       im.src = `/api/preview?${pvQuery(PVX.root, PVX.path)}&chart=${n}&v=${m.mtime || 0}&t=${encodeURIComponent(MP.token)}`; box.appendChild(im); });
   }
   pvFitCols(wrap, t, s.cols, V);
+  if (PVX.cell) {                                               // opened on one cell (figure.js)
+    const [, L, r] = /^([A-Z]+)(\d+)$/.exec(PVX.cell.cell) || [], c = [...(L || "")].reduce((n, x) => n * 26 + x.charCodeAt(0) - 64, 0) - 1; PVX.cell = null;
+    pick(r - 1, c); if (cellOf(r - 1, c)) { reach(); t.focus({preventScroll: true}); } else { V.sel = null; say(); toast(T("fig.far")); }
+  }
   // More columns past the edge: a soft shade on that side says so (a scroll bar shows only while it moves)
   const edge = () => grid.classList.toggle("more", wrap.scrollWidth - wrap.clientWidth - Math.abs(wrap.scrollLeft) > 8);
   wrap.addEventListener("scroll", edge, {passive: true}); new ResizeObserver(edge).observe(wrap); new ResizeObserver(edge).observe(t);

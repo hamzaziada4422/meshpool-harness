@@ -1,0 +1,208 @@
+"""From a figure on the screen to its cell: what the page asks about the figure book of a chat (book.json, docs/plan/finance/shape.md section 2).
+
+    view(session) -> {"k"} | None            the book as the page's poll carries it: k changes when the book does; None without a book
+    answer(session, body) -> dict            POST /api/agent/<id>/figures, op:
+        find  {said: [{text, near}]}         -> {ids: [id or None]}   the figures a reply names
+        card  {id}                           -> the figure: value, case, cell, where it comes from, where it is used
+        page  {root, path}                   -> {pages: {"0": [{id, text, x, y, w, h, top, bottom}]}}   where the figures of a file stand on its pages,
+                                                in parts of the page; top and bottom are of the whole sentence. Worked out when a preview asks, never before.
+
+The book is the work of engines/sheets/book.py, and its own reading is used where it is there. A figure that could be one of two is not marked."""
+from __future__ import annotations
+
+import re
+import time
+from pathlib import Path
+
+from meshpool_harness.core.swallowed import swallowed
+from meshpool_harness.ui import job_api as J
+
+MOST_FIND, MOST_PAGES = 80, 60
+_END = re.compile(r"[.!?\u061f]['\")\u201d]?\s|\n\s*\n")
+_SEEN: dict = {}                       # (file key, book stamp) -> pages
+
+
+def _engine():
+    try:
+        from engines.sheets import book
+        return book
+    except ImportError:                # the book is written by a later part of the app: its record alone is enough
+        return None
+
+
+def view(s) -> dict | None:
+    stamp = J._stamp(s.id)[1]
+    return {"k": f"{stamp[0]}-{stamp[1]}"} if stamp else None
+
+
+def _by(book: dict) -> dict:
+    out: dict = {}
+    for f in J._rows(book, "figures"):
+        out.setdefault(str(f.get("id")), f)
+    return out
+
+
+def written(f: dict) -> str:
+    """The value as a reader writes it, when no file says it already."""
+    v, unit, fmt = f.get("value"), str(f.get("unit") or ""), str(f.get("format") or "")
+    if not isinstance(v, (int, float)) or isinstance(v, bool):
+        return str(v if v is not None else "")
+    share = unit == "%" or "%" in fmt
+    m = re.search(r"0\.(0+)", fmt)
+    n = v * 100 if share else v
+    t = f"{abs(n):,.{len(m.group(1)) if m else 2}f}"
+    t = t if m else t.rstrip("0").rstrip(".")
+    head = re.match(r"[$\u20ac\u00a3\u00a5]|[A-Z]{3}\b", unit)
+    tail = "%" if share else unit[head.end():].strip() if head else unit
+    lead = (head.group(0) + (" " if len(head.group(0)) > 1 else "")) if head else ""
+    return f"{'-' if n < 0 else ''}{lead}{t}{tail if len(tail) <= 2 else ' ' + tail}"
+
+
+def _shown(f: dict, uses: list[dict]) -> str:
+    eng = _engine()
+    if eng and hasattr(eng, "show"):
+        try:
+            return eng.show(f)
+        except Exception as e:  # noqa: BLE001 - the record is enough
+            swallowed(e, "ui.figure_api.show")
+    return next((str(u["text"]) for u in reversed(uses) if u.get("id") == f.get("id") and u.get("text")), "") or written(f)
+
+
+def _flat(t) -> str:
+    return re.sub(r"\s+", " ", str(t).replace("\u2212", "-").replace("\u00a0", " ")).strip()
+
+
+def find(book: dict, said: list) -> list:
+    """For each written figure its id, or None when it is in no workbook or could be one of several."""
+    eng, uses = _engine(), J._rows(book, "used")
+    texts: dict = {}
+    for u in uses:
+        texts.setdefault(_flat(u.get("text")), set()).add(u.get("id"))
+    for f in J._rows(book, "figures"):
+        texts.setdefault(_flat(written(f)), set()).add(f.get("id"))
+    out, until = [], time.monotonic() + 3
+    for x in said[:MOST_FIND]:
+        text, near = str((x or {}).get("text") or "")[:60], str((x or {}).get("near") or "")[:400]
+        got = None
+        if eng and hasattr(eng, "find") and time.monotonic() < until:
+            try:
+                got = (eng.find(text, near, book) or {}).get("id")
+            except Exception as e:  # noqa: BLE001
+                swallowed(e, "ui.figure_api.find")
+        elif not eng:
+            ids = texts.get(_flat(text)) or set()
+            got = next(iter(ids)) if len(ids) == 1 else None
+        out.append(got)
+    return out
+
+
+def card(book: dict, fid: str) -> dict:
+    f = _by(book).get(str(fid))
+    if not f:
+        raise ValueError("This figure is no longer in the workbook.")
+    uses = [u for u in J._rows(book, "used") if u.get("id") == f.get("id")]
+    made = [m if isinstance(m, dict) else {"name": str(m)} for m in f.get("made_from") or []][:4]
+    return {"id": f["id"], "text": _shown(f, uses), **{k: str(f.get(k) or "") for k in ("name", "case", "date", "file", "sheet", "cell", "source")},
+            "from": str(f.get("from") or ""), "made_from": [{"name": str(m.get("name") or ""), "value": str(m.get("text") or m.get("value") or "")} for m in made],
+            "used": list(dict.fromkeys(Path(str(u.get("file") or "")).name for u in uses if u.get("file")))[:4]}
+
+
+# ---- where the figures of a file stand on its pages ------------------------------------------------------------------------------
+def _pdf(root: str, rel: str) -> tuple[Path, str] | None:
+    """The pages the preview shows of a file, when they are drawn already."""
+    from meshpool_harness.ui import previews as PV
+    p = PV.resolve(root, rel)
+    if PV.kind_of(p) == "pdf":
+        return p, PV._key(p)
+    st = PV._office_state(p) if PV.kind_of(p) == "office" else {}
+    return (PV._dir() / st["key"] / "doc.pdf", st["key"]) if st.get("state") == "ready" else None
+
+
+def _hits(page: str, text: str) -> list[tuple[int, int]]:
+    """Where a written figure stands in a page's text, whole: 1.31x is not found in 11.31x, nor 8% in 8%-9%."""
+    rx = r"\s*".join(re.escape(c) if c != "-" else r"[-\u2212\u2013]" for c in re.sub(r"\s+", "", text))
+    return [m.span() for m in re.finditer(rf"(?<![\w.,]){rx}(?![\w%]|[.,]\d)", page)] if rx else []
+
+
+def _sentence(page: str, a: int, b: int) -> tuple[int, int]:
+    lo = max((m.end() for m in _END.finditer(page, max(0, a - 400), a)), default=max(0, a - 400) if a > 400 else 0)
+    m = _END.search(page, b, min(len(page), b + 400))
+    return lo, m.start() + 1 if m else min(len(page), b + 400)
+
+
+def _rects(tp, a: int, b: int) -> list[tuple]:
+    return [tp.get_rect(i) for i in range(tp.count_rects(a, b - a))] if b > a else []
+
+
+def pages(book: dict, root: str, rel: str) -> dict:
+    from meshpool_harness import pdfium_lock as PL
+    name = str(rel).replace("\\", "/")
+    uses = [u for u in J._rows(book, "used") if u.get("text") and (str(u.get("file")) == name or name.endswith("/" + str(u.get("file")))
+                                                                 or str(u.get("file")).endswith("/" + name))]
+    got = _pdf(root, rel) if uses else None
+    if not got:
+        return {}
+    texts: dict = {}
+    for u in uses:
+        texts.setdefault(_flat(u["text"]), []).append(str(u.get("id")))
+    out: dict = {}
+    with PL.document(got[0]) as doc:
+        found: dict = {t: [] for t in texts}
+        kept = []
+        try:
+            for n in range(min(len(doc), MOST_PAGES)):
+                pg = doc[n]
+                tp = pg.get_textpage()
+                kept.append((pg, tp, tp.get_text_range()))
+                for t, hits in found.items():
+                    hits += [(n, a, b) for a, b in _hits(kept[-1][2], t)]
+            for t, hits in found.items():
+                ids = texts[t]
+                one = len(set(ids)) == 1
+                if not one and len(ids) != len(hits):
+                    continue                              # the same words for two figures, and no telling which is which
+                for i, (n, a, b) in enumerate(hits):
+                    if spot := _spot(kept[n], a, b):
+                        out.setdefault(str(n), []).append({"id": ids[0 if one else i], "text": t, **spot})
+        finally:
+            for pg, tp, _ in kept:
+                tp.close()
+                pg.close()
+    return out
+
+
+def _spot(page: tuple, a: int, b: int) -> dict | None:
+    """The box of the characters a..b, and the top and bottom of their sentence, in parts of the page from its top left."""
+    pg, tp, text = page
+    w, h = max(1.0, pg.get_width()), max(1.0, pg.get_height())
+    box = _rects(tp, a, b)                                # left, bottom, right, top
+    if not box:
+        return None
+    x0, y1, x1, y0 = min(r[0] for r in box), min(r[1] for r in box), max(r[2] for r in box), max(r[3] for r in box)
+    near = [r for r in _rects(tp, *_sentence(text, a, b)) if abs(r[3] - y0) < h / 3]
+    return {k: round(v, 4) for k, v in {"x": x0 / w, "y": 1 - y0 / h, "w": (x1 - x0) / w, "h": (y0 - y1) / h,
+                                        "top": 1 - max([y0, *[r[3] for r in near]]) / h, "bottom": 1 - min([y1, *[r[1] for r in near]]) / h}.items()}
+
+
+def answer(s, b: dict) -> dict:
+    book, op = J._load(s.id, "book.json") or {}, str(b.get("op") or "")
+    if op == "find":
+        return {"ids": find(book, b.get("said") if isinstance(b.get("said"), list) else [])}
+    if op == "card":
+        return card(book, str(b.get("id") or ""))
+    if op == "page":
+        root, rel = str(b.get("root") or ""), str(b.get("path") or "")
+        try:
+            key = (str(root), rel, (_pdf(root, rel) or ("", ""))[1], J._stamp(s.id)[1])
+            if key not in _SEEN:
+                if len(_SEEN) > 32:
+                    _SEEN.clear()
+                got = pages(book, root, rel)
+                if not key[2]:
+                    return {"pages": {}, "wait": bool(J._rows(book, "used"))}
+                _SEEN[key] = got
+            return {"pages": _SEEN[key]}
+        except Exception as e:  # noqa: BLE001 - a page without marks is still a page
+            swallowed(e, "ui.figure_api.page")
+            return {"pages": {}}
+    raise ValueError("Unknown request.")
