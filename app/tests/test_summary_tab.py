@@ -1,5 +1,6 @@
 """The first tab of a workbook that carries a decision: its figures are links, the cases stand side by side with the limit they
 breach in red, the charts are real, and it prints on one page. The workbooks are invented (decision_books.py)."""
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -34,8 +35,10 @@ def test_the_page_is_first_linked_and_printed_on_one_page(which, tmp_path):
     assert ws.page_setup.fitToWidth == ws.page_setup.fitToHeight == 1 and ws.sheet_properties.pageSetUpPr.fitToPage and ws.print_area
     assert len(ws._charts) == len(spec["charts"]) and bool(ws.sheet_view.rightToLeft) == (which == "arabic")
     said = shown(ws)
-    for text in [spec["title"], *(d["answer"] for d in spec["decisions"]), *spec["cases"]["columns"], *(t for b in spec["side"] for t in b["lines"])]:
-        assert text in said
+    lines = ["".join(re.findall(r'"((?:[^"]|"")*)"', t)) if t.startswith("=") else t for t in said]       # a sentence's words, its figures being cells
+    for text in [*([] if "{{" in spec["title"] else [spec["title"]]), *(d["answer"] for d in spec["decisions"]), *spec["cases"]["columns"], *(t for b in spec["side"] for t in b["lines"])]:
+        bare = re.sub(r"\{\{[^}]*\}\}", "", text)
+        assert any(re.sub(r"[\d.,%]", "", bare) == re.sub(r"[\d.,%]", "", t) for t in lines), text
     assert not [t for t in said if "—" in t]
     for c in said.values():                                    # nothing under the size a person reads
         assert c.font.sz >= 10
@@ -142,3 +145,43 @@ def test_the_skill_and_the_engine_say_how():
     from engines.sheets.engine import SYSTEM
     for word in ('"decisions"', '"outputs"', '"cases"', '"charts"', '"side"', '"test"'):
         assert word in skill and word.strip('"') in SYSTEM
+
+
+def worked(path, tmp_path):
+    """The first tab as an office app shows it."""
+    subprocess.run(["soffice", f"-env:UserInstallation=file://{tmp_path}/lo", "--headless", "--convert-to", "xlsx:Calc MS Excel 2007 XML", "--outdir", str(tmp_path / "o"), str(path)],
+                   check=True, capture_output=True, timeout=120)
+    return [str(c.value) for r in load_workbook(tmp_path / "o" / path.name, data_only=True).worksheets[0].iter_rows() for c in r if c.value is not None]
+
+
+def test_the_sentences_follow_the_model_and_say_when_they_no_longer_hold(tmp_path):
+    wb, spec = DB.lending()
+    F.add(wb, spec)
+    wb.save(tmp_path / "a.xlsx")
+    now = worked(tmp_path / "a.xlsx", tmp_path)
+    assert spec["title"] in now and spec["decisions"][0]["why"] in now and F.WORDS["en"]["stale"] not in now
+    assert F.WORDS["en"]["holds"].format(spec["cases"]["columns"][0]) in now
+    wb["Inputs"]["B4"].value = 55.0
+    wb.save(tmp_path / "b.xlsx")
+    then = worked(tmp_path / "b.xlsx", tmp_path)
+    assert any("€55 million to Talmere" in t for t in then) and not any("€40 million to" in t for t in then) and F.WORDS["en"]["stale"] in then
+
+
+def test_a_figure_the_model_does_not_have_is_no_reason():
+    wb, spec = DB.lending()
+    with pytest.raises(ValueError, match="1.99x stands in no cell of this workbook"):
+        F.add(wb, {**spec, "title": "Lend: cover never falls below 1.99x"})
+    F.add(wb, {**spec, "title": "Lend €{{Inputs!B4}} million"})
+    assert wb["Summary"]["B2"].value == "=\"Lend €\"&FIXED('Inputs'!B4,1,FALSE)&\" million\""
+
+
+def test_no_english_word_stands_on_a_french_page():
+    wb, spec = DB.lending()
+    fr = {**spec, "title": "Prêter à Talmere", "about": "", "decisions": [{"question": "Prêter ?", "answer": "Oui", "why": "La couverture tient"}], "lang": "fr", "side": []}
+    ws = wb[F.add(wb, fr)]
+    assert ws.title == "Synthèse" and not [w for k, w in F.WORDS["en"].items() if k != "tab" and w in [str(c.value) for r in ws.iter_rows() for c in r]]
+    wb, spec = DB.lending()
+    with pytest.raises(ValueError, match="which language"):
+        F.add(wb, {**spec, "title": "Prêter : le rendement est de 6,75 %"})
+    with pytest.raises(ValueError, match="own heads in its language"):
+        F.add(wb, {**spec, "lang": "sv"})

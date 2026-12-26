@@ -60,7 +60,8 @@ When every other tab is written, add it with `edit_office_file`, `in_place`, one
 - Outputs: the four to six figures the decision turns on, each against its limit where there is one. `test` is the side of the limit that is right.
 - Cases side by side, the base first and the worst one always there.
 - Two to four charts, each titled with what it shows. One figure is not a chart.
-- A sentence whose figures should move with the model is a formula: `="Lend EUR "&TEXT(Model!C4,"0.0")&" million"`.
+- Figures in the sentences are cells, so they follow the model: write `{{Model!C4}}`, or the figure as one cell shows it. One that no cell shows is sent back.
+- `"case"` says which case the answer is written for (else the first of the cases); `"lang"` is the language of the page in two letters ("fr"). A red line comes up by itself when a limit no longer says what it said.
 - The reply lists inputs that are not in blue or have no source beside them: put those right in the script, run it again and add the tab again.
 - Look at the printed page before you deliver it.
 

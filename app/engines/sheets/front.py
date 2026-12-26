@@ -13,7 +13,8 @@ spec = {"title": the answer in one sentence, "about": what it covers, in what cu
         "charts": [{"title": what it shows, "kind": "column" | "bar" | "line", "categories": "Cash!B3:M3" or words,
                     "series": [{"name", "values": "Cash!B9:M9" or a list of cells}], "limit": "Inputs!C7", "limit_name"}],
         "side": [{"head": "Conditions", "lines": [...]}]}
-A text that starts with "=" is a formula, for a sentence whose figures should move with the model."""
+The figures in the sentences are cells too: write {{Model!C9}}, or the figure as one cell of the workbook shows it (live.py). "case" names
+the case the answer is written for (the first of the cases, unless it says another). "lang" is the language of the page in two letters."""
 from __future__ import annotations
 
 import datetime as _dt
@@ -28,17 +29,44 @@ from openpyxl.utils import get_column_letter as L
 from openpyxl.utils.cell import range_boundaries
 from openpyxl.worksheet.properties import PageSetupProperties
 
-from . import look
+from . import live, look
 
 INK, BLUE, RED, SOFT = "1B2333", "2557D6", "C0392B", "8FA3C8"
 FIRST, LAST = 2, 8                                                    # the page is columns B to H
 WIDTHS = {"A": 2, "B": 34, **{c: 14.5 for c in "CDEFGH"}}
-WORDS = {"tab": ("Summary", "Decision summary"), "question": "Decision", "answer": "Answer", "why": "Why", "outputs": "Key figures", "now": "Value", "limit": "Limit",
-         "against": "Against the limit", "note": "What it rests on", "meets": "Meets it", "fails": "Breaches it", "cases": "The cases side by side",
-         "red": "In red: the case breaches the limit.", "behind": "Figures behind the charts"}
-WORDS_AR = {"tab": ("الملخص", "ملخص القرار"), "question": "القرار", "answer": "الإجابة", "why": "السبب", "outputs": "الأرقام الرئيسية", "now": "القيمة", "limit": "الحد",
-            "against": "مقارنة بالحد", "note": "على ماذا يستند", "meets": "ضمن الحد", "fails": "يخالف الحد", "cases": "الحالات جنبا إلى جنب",
-            "red": "بالأحمر: الحالة تخالف الحد.", "behind": "الأرقام وراء الرسوم"}
+WORDS = {
+    "en": {"tab": ("Summary", "Decision summary"), "question": "Decision", "answer": "Answer", "why": "Why", "outputs": "Key figures", "now": "Value", "limit": "Limit",
+           "against": "Against the limit", "note": "What it rests on", "meets": "Meets it", "fails": "Breaches it", "cases": "The cases side by side",
+           "red": "In red: the case breaches the limit.", "behind": "Figures behind the charts", "holds": "The answer is written for: {}",
+           "stale": "The model has changed: a limit is met or breached that was not when this was written. Read the answer again."},
+    "fr": {"tab": ("Synth\u00e8se", "Synth\u00e8se de la d\u00e9cision"), "question": "D\u00e9cision", "answer": "R\u00e9ponse", "why": "Pourquoi", "outputs": "Chiffres cl\u00e9s", "now": "Valeur", "limit": "Limite",
+           "against": "Face \u00e0 la limite", "note": "Sur quoi il repose", "meets": "Respect\u00e9e", "fails": "Non respect\u00e9e", "cases": "Les cas c\u00f4te \u00e0 c\u00f4te",
+           "red": "En rouge\u00a0: le cas ne respecte pas la limite.", "behind": "Chiffres des graphiques", "holds": "La r\u00e9ponse vaut pour\u00a0: {}",
+           "stale": "Le mod\u00e8le a chang\u00e9\u00a0: une limite est respect\u00e9e ou d\u00e9pass\u00e9e qui ne l'\u00e9tait pas \u00e0 la r\u00e9daction. Relire la r\u00e9ponse."},
+    "de": {"tab": ("\u00dcberblick", "\u00dcberblick zur Entscheidung"), "question": "Entscheidung", "answer": "Antwort", "why": "Warum", "outputs": "Wichtigste Zahlen", "now": "Wert", "limit": "Grenze",
+           "against": "Gegen die Grenze", "note": "Worauf sie beruht", "meets": "Eingehalten", "fails": "Verletzt", "cases": "Die F\u00e4lle nebeneinander",
+           "red": "In Rot: Der Fall verletzt die Grenze.", "behind": "Zahlen hinter den Diagrammen", "holds": "Die Antwort gilt f\u00fcr: {}",
+           "stale": "Das Modell hat sich ge\u00e4ndert: Eine Grenze ist jetzt anders eingehalten oder verletzt als beim Schreiben. Antwort neu pr\u00fcfen."},
+    "es": {"tab": ("Resumen", "Resumen de la decisi\u00f3n"), "question": "Decisi\u00f3n", "answer": "Respuesta", "why": "Por qu\u00e9", "outputs": "Cifras clave", "now": "Valor", "limit": "L\u00edmite",
+           "against": "Frente al l\u00edmite", "note": "En qu\u00e9 se basa", "meets": "Se cumple", "fails": "Se incumple", "cases": "Los casos lado a lado",
+           "red": "En rojo: el caso incumple el l\u00edmite.", "behind": "Cifras de los gr\u00e1ficos", "holds": "La respuesta vale para: {}",
+           "stale": "El modelo ha cambiado: un l\u00edmite se cumple o se incumple que no lo hac\u00eda al escribir esto. Revise la respuesta."},
+    "it": {"tab": ("Sintesi", "Sintesi della decisione"), "question": "Decisione", "answer": "Risposta", "why": "Perch\u00e9", "outputs": "Cifre chiave", "now": "Valore", "limit": "Limite",
+           "against": "Rispetto al limite", "note": "Su che cosa si basa", "meets": "Rispettato", "fails": "Superato", "cases": "I casi a confronto",
+           "red": "In rosso: il caso non rispetta il limite.", "behind": "Cifre dei grafici", "holds": "La risposta vale per: {}",
+           "stale": "Il modello \u00e8 cambiato: un limite \u00e8 rispettato o superato che non lo era alla stesura. Rileggere la risposta."},
+    "pt": {"tab": ("Resumo", "Resumo da decis\u00e3o"), "question": "Decis\u00e3o", "answer": "Resposta", "why": "Porqu\u00ea", "outputs": "N\u00fameros principais", "now": "Valor", "limit": "Limite",
+           "against": "Face ao limite", "note": "Em que se baseia", "meets": "Cumpre", "fails": "N\u00e3o cumpre", "cases": "Os casos lado a lado",
+           "red": "A vermelho: o caso n\u00e3o cumpre o limite.", "behind": "N\u00fameros dos gr\u00e1ficos", "holds": "A resposta vale para: {}",
+           "stale": "O modelo mudou: um limite \u00e9 cumprido ou n\u00e3o de forma diferente de quando isto foi escrito. Reveja a resposta."},
+    "nl": {"tab": ("Samenvatting", "Samenvatting van het besluit"), "question": "Besluit", "answer": "Antwoord", "why": "Waarom", "outputs": "Belangrijkste cijfers", "now": "Waarde", "limit": "Grens",
+           "against": "Tegen de grens", "note": "Waarop het berust", "meets": "Voldoet", "fails": "Voldoet niet", "cases": "De gevallen naast elkaar",
+           "red": "In rood: het geval voldoet niet aan de grens.", "behind": "Cijfers achter de grafieken", "holds": "Het antwoord geldt voor: {}",
+           "stale": "Het model is veranderd: een grens wordt nu anders gehaald of overschreden dan toen dit werd geschreven. Lees het antwoord opnieuw."},
+    "ar": {"tab": ("\u0627\u0644\u0645\u0644\u062e\u0635", "\u0645\u0644\u062e\u0635 \u0627\u0644\u0642\u0631\u0627\u0631"), "question": "\u0627\u0644\u0642\u0631\u0627\u0631", "answer": "\u0627\u0644\u0625\u062c\u0627\u0628\u0629", "why": "\u0627\u0644\u0633\u0628\u0628", "outputs": "\u0627\u0644\u0623\u0631\u0642\u0627\u0645 \u0627\u0644\u0631\u0626\u064a\u0633\u064a\u0629", "now": "\u0627\u0644\u0642\u064a\u0645\u0629", "limit": "\u0627\u0644\u062d\u062f",
+           "against": "\u0645\u0642\u0627\u0631\u0646\u0629 \u0628\u0627\u0644\u062d\u062f", "note": "\u0639\u0644\u0649 \u0645\u0627\u0630\u0627 \u064a\u0633\u062a\u0646\u062f", "meets": "\u0636\u0645\u0646 \u0627\u0644\u062d\u062f", "fails": "\u064a\u062e\u0627\u0644\u0641 \u0627\u0644\u062d\u062f", "cases": "\u0627\u0644\u062d\u0627\u0644\u0627\u062a \u062c\u0646\u0628\u0627 \u0625\u0644\u0649 \u062c\u0646\u0628",
+           "red": "\u0628\u0627\u0644\u0623\u062d\u0645\u0631: \u0627\u0644\u062d\u0627\u0644\u0629 \u062a\u062e\u0627\u0644\u0641 \u0627\u0644\u062d\u062f.", "behind": "\u0627\u0644\u0623\u0631\u0642\u0627\u0645 \u0648\u0631\u0627\u0621 \u0627\u0644\u0631\u0633\u0648\u0645", "holds": "\u0627\u0644\u0625\u062c\u0627\u0628\u0629 \u0645\u0643\u062a\u0648\u0628\u0629 \u0644\u0644\u062d\u0627\u0644\u0629: {}",
+           "stale": "\u062a\u063a\u064a\u0631 \u0627\u0644\u0646\u0645\u0648\u0630\u062c: \u062d\u062f \u0623\u0635\u0628\u062d \u0645\u0633\u062a\u0648\u0641\u0649 \u0623\u0648 \u0645\u062e\u0627\u0644\u0641\u0627 \u0628\u062e\u0644\u0627\u0641 \u0648\u0642\u062a \u0627\u0644\u0643\u062a\u0627\u0628\u0629. \u0631\u0627\u062c\u0639 \u0627\u0644\u0625\u062c\u0627\u0628\u0629."}}
 _REF = re.compile(r"^=?\s*(?:'((?:[^']|'')+)'|([^!'\[\]:*?/\\]+))!\$?([A-Za-z]{1,3})\$?(\d{1,7})(?::\$?([A-Za-z]{1,3})\$?(\d{1,7}))?\s*$")
 
 
@@ -171,7 +199,64 @@ def _check(wb, spec: dict) -> dict:
         wrong.append("outputs or cases: give the figures the decision turns on, as cells")
     if wrong:
         raise ValueError("; ".join(wrong))
+    out["case"] = _said(spec.get("case")) or (out["cases"]["columns"][0] if out["cases"] and out["cases"]["columns"] else "")
+    out["words"] = _words(spec, out)
+    _sentences(wb, out)
     return out
+
+
+_COMMA = re.compile(r"\d,\d{1,2}(?!\d)")
+
+
+def _words(spec: dict, page: dict) -> dict:
+    """The page's own words in its language. A language this file does not know gives its words with the page: none is left in English."""
+    texts = [page["title"], *(d[k] for d in page["decisions"] for k in ("question", "answer", "why")), *(t for b in page["side"] for t in b["lines"])]
+    lang = _said(spec.get("lang")).lower()[:2] or ("ar" if look.is_arabic(page["title"]) else "")
+    if not lang and any(_COMMA.search(t) for t in texts):
+        raise ValueError('lang: say which language the page is written in, with two letters ("lang": "fr"); its heads are written in it')
+    if (lang or "en") in WORDS:
+        return WORDS[lang or "en"]
+    own, keys = spec.get("words"), [k for k in WORDS["en"] if k != "tab"]
+    if not isinstance(own, dict) or not all(_said(own.get(k)) for k in keys):
+        raise ValueError(f"words: give the page's own heads in its language as well, {{{', '.join(f'{k}: {WORDS['en'][k]!r}' for k in keys)}, tab: 'Summary'}}")
+    return {**{k: _said(own[k]) for k in keys}, "tab": (_said(own.get("tab")) or "Summary",)}
+
+
+def _sentences(wb, page: dict) -> None:
+    """Every sentence with its figures as cells, and what each limit says today (page["now"])."""
+    shown = [x[k] for x in page["outputs"] for k in ("cell", "limit") if x[k]]
+    for x in page["cases"]["rows"] if page["cases"] else []:
+        shown += [*x["cells"], *([x["limit"]] if x["limit"] else [])]
+    for x in page["charts"]:
+        shown += [c for s in x["series"] for c in s["cells"]] + ([x["limit"]] if x["limit"] else [])
+    shown = list(dict.fromkeys(shown))
+    own = [(ws.title, c.coordinate, c.value) for ws in wb.worksheets if not _ours(ws) for row in ws.iter_rows() for c in row]
+    typed = [(t, a) for t, a, v in own if isinstance(v, (int, float)) and not isinstance(v, bool)]
+    forms = [(t, a) for t, a, v in own if isinstance(v, str) and v.startswith("=")][:2000]
+    got = live.values(wb, dict.fromkeys([*shown, *typed, *forms]))
+    pools, wrong = [{c: got[c] for c in cells if c in got} for cells in (shown, typed, forms)], []
+    blind = next((f"{t}!{a}" for t, a in shown if (t, a) not in got), "")
+
+    def go(holder, k, what, strict):
+        try:
+            holder[k] = live.sentence(wb, holder[k], what, pools, lambda ref: _one(wb, ref, what), lambda c: _fmt(wb, c), _REF, strict, blind)
+        except ValueError as e:
+            wrong.append(str(e))
+    go(page, "title", "title", True)
+    go(page, "about", "about", False)
+    for d in page["decisions"]:
+        for k in ("answer", "why"):
+            go(d, k, k, True)
+    for x in page["charts"]:
+        go(x, "title", "charts, title", True)
+    for x in page["outputs"]:
+        go(x, "note", f"outputs, {x['label'][:40]}", False)
+    for b in page["side"]:
+        for i in range(len(b["lines"])):
+            go(b["lines"], i, b["head"] or "side", False)
+    if wrong:
+        raise ValueError("; ".join(wrong))
+    page["now"] = pools[0]
 
 
 class _Page:
@@ -179,7 +264,7 @@ class _Page:
 
     def __init__(self, wb, ws, words, font: str, last: int):
         self.wb, self.ws, self.w, self.font, self.last, self.r = wb, ws, words, font, last, 2
-        self.rtl = words is WORDS_AR
+        self.rtl, self.tests, self.now = words is WORDS["ar"], [], {}
 
     def f(self, **kw):
         return Font(name=self.font, **{"color": INK, "size": 11, **kw})
@@ -201,7 +286,7 @@ class _Page:
         """The row as tall as its longest text needs: [(text, first column, last column, size)]."""
         n = 1
         for text, c, to, size in texts:
-            text = re.sub(r'"\s*&[^"]*&?\s*"?', "000000", text[2:]) if text.startswith("=") else text
+            text = getattr(text, "plain", "") or (re.sub(r'"\s*&[^"]*&?\s*"?', "000000", text[2:]) if text.startswith("=") else text)
             n = max(n, look._lines(text, self.across(c, to) * 1.12 * 11 / size) if text else 1)
         self.ws.row_dimensions[r].height = line * n + 3
 
@@ -231,6 +316,27 @@ def _head(p, page):
         p.put(p.r, FIRST, page["about"], p.last, p.f(size=10), wrap=True)
         p.tall(p.r, (page["about"], FIRST, p.last, 10))
         p.r += 1
+    if page["case"]:
+        p.put(p.r, FIRST, p.w["holds"].format(page["case"]), p.last, p.f(size=10), wrap=True)
+        p.r += 1
+    p.flag = p.r                                                      # empty while the limits say what they said when this was written
+    p.r += 1
+
+
+def _flag(p):
+    """One line, in red, once a limit is met or breached that was not when the sentences were written: they are read again, never trusted."""
+    if not p.tests:
+        p.ws.row_dimensions[p.flag].height = 4
+        return
+    same = ",".join(f"({v}{test}{lim})={'TRUE' if was else 'FALSE'}" for v, test, lim, was in p.tests)
+    p.put(p.flag, FIRST, f'=IF(AND({same}),"","{p.w["stale"]}")', font=p.f(size=10, bold=True, color=RED))
+    p.ws.row_dimensions[p.flag].height = 15
+
+
+def _mark(p, v, test, lim, cell, limit) -> None:
+    a, b = p.now.get(cell), p.now.get(limit)
+    if a is not None and b is not None:
+        p.tests.append((v.coordinate, test, lim.coordinate, a >= b if test == ">=" else a <= b))
 
 
 def _decisions(p, ds):
@@ -260,6 +366,7 @@ def _outputs(p, rows):
             m = p.put(p.r, FIRST + 2, _link(x["limit"]), fmt=_fmt(p.wb, x["limit"]), right=True)
             s = p.put(p.r, FIRST + 3, f'=IF({v.coordinate}{x["test"]}{m.coordinate},"{p.w["meets"]}","{p.w["fails"]}")', right=True)
             _red(p.ws, f"{v.coordinate} {s.coordinate}", v, x["test"], m)
+            _mark(p, v, x["test"], m, x["cell"], x["limit"])
         if note:
             p.put(p.r, n, x["note"], p.last, p.f(size=10), wrap=True, indent=1)
         p.tall(p.r, (x["label"], FIRST, FIRST, 11), (x["note"], n, p.last, 10.6))
@@ -284,6 +391,7 @@ def _cases(p, cs):
             v = p.put(p.r, FIRST + 1 + i, _link(c), fmt=_fmt(p.wb, c), right=True)
             if m is not None:
                 _red(p.ws, v.coordinate, v, x["test"], m)
+                _mark(p, v, x["test"], m, c, x["limit"])
         p.tall(p.r, (x["label"], FIRST, FIRST, 11))
         p.rule(p.r, FIRST, p.last, "hair")
         p.r += 1
@@ -438,7 +546,7 @@ def add(wb, spec: dict, name: str = "") -> str:
     if not isinstance(spec, dict):
         raise ValueError("give the page as an object: title, decisions, outputs, cases, charts, side")
     page = _check(wb, spec)
-    words = WORDS_AR if look.is_arabic(page["title"]) else WORDS
+    words = page["words"]
     name = name or next((n for n in words["tab"] if n not in wb.sheetnames or _ours(wb[n])), "")
     if not name or name in wb.sheetnames and not _ours(wb[name]):
         raise ValueError(f"there is a sheet {name or words['tab'][0]!r} already: give another `name`")
@@ -453,6 +561,7 @@ def add(wb, spec: dict, name: str = "") -> str:
     for c in range(LAST + 1, last + 1):
         ws.column_dimensions[L(c)].width = WIDTHS["C"]
     p = _Page(wb, ws, words, font, last)
+    p.now = page["now"]
     ws.sheet_view.showGridLines = False
     ws.sheet_view.rightToLeft = p.rtl or None
     ws.sheet_properties.tabColor = BLUE
@@ -465,6 +574,7 @@ def add(wb, spec: dict, name: str = "") -> str:
         _cases(p, page["cases"])
     if page["side"]:
         _side(p, page["side"])
+    _flag(p)
     end = _charts(p, page["charts"]) if page["charts"] else p.r - 1
     ws.print_area = f"A1:{L(last)}{end}"
     ws.sheet_properties.pageSetUpPr = PageSetupProperties(fitToPage=True)
@@ -485,7 +595,7 @@ def add(wb, spec: dict, name: str = "") -> str:
 def _ours(ws) -> bool:
     """A page this module wrote: its table behind the charts or its heads are there and every figure on it is a link."""
     seen = {c.value for row in ws.iter_rows(min_row=1, max_row=min(ws.max_row, 200), min_col=FIRST, max_col=FIRST + 6) for c in row if isinstance(c.value, str)}
-    return any(w[k] in seen for w in (WORDS, WORDS_AR) for k in ("outputs", "cases")) and not any(
+    return any(w[k] in seen for w in WORDS.values() for k in ("outputs", "cases")) and not any(
         isinstance(c.value, (int, float)) for row in ws.iter_rows() for c in row)
 
 
