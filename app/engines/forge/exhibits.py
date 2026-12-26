@@ -378,7 +378,8 @@ def _series(ex: dict, look: dict) -> tuple[list[str], list[dict], str]:
             tops.append(hi)
             worse = v < 0 if not _below(ex) else v > 0
             inks.append(look["dark"] if total else look["bad"] if worse else look["main"])
-        words = [show(ex, v, plus=0 < i < len(vals) - 1) for i, v in enumerate(vals)]
+        # on a page read from the right some programs draw the plus behind its figure ("1.3+"): a rise stands there without a sign, a fall keeps its minus
+        words = [show(ex, v, plus=0 < i < len(vals) - 1 and ex.get("lang") != "ar") for i, v in enumerate(vals)]
         return [p["label"] for p in pts], [{"name": "\u200b", "values": clear, "role": "clear"},
                                             {"name": ex["unit"] or ex["head"], "values": bars, "role": "bar", "colours": inks, "totals": True},
                                             {"name": "\u200b\u200b", "values": tops, "role": "words", "labels": words}], "column"

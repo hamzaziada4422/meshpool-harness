@@ -150,3 +150,10 @@ def test_a_figure_inside_a_red_column_is_light_on_a_dark_template():
         xml = X.chart(s.slides.add_slide(s.slide_layouts[6]).shapes, e, 0, 0, 8.8, 2.4, look).chart._chartSpace.xml
         label = next(d for d in re.findall("<c:dLbl>.*?</c:dLbl>", xml, re.S) if 'val="inEnd"' in d)
         assert f'schemeClr val="{ink}"' in label
+
+
+def test_a_step_up_has_no_plus_on_an_arabic_page():
+    """The file said "+1.3" and marked it as read from the left, and the picture still showed "1.3+"."""
+    b = {"kind": "bridge", "head": "h", "unit": "u", "start": {"label": "a", "value": 28.4}, "steps": [{"label": "b", "value": -9.2}, {"label": "c", "value": 1.3}], "end": {"label": "d", "value": 20.5}}
+    said = lambda lang: [t.strip("\u200e") for s in X._series(X.settle({**b, "lang": lang}), X.SLIDE_LOOK)[1] if s["role"] == "words" for t in s["labels"]]     # noqa: E731
+    assert said("en") == ["28.4", "\u22129.2", "+1.3", "20.5"] and said("ar") == ["28.4", "\u22129.2", "1.3", "20.5"]
