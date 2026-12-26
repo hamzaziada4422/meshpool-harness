@@ -3127,7 +3127,7 @@ class Session:
                 if goal_on:
                     body += self._goal_body()           # the goal, the frozen rubric, the last findings
                 if quick:
-                    body += PACE.NOTE                   # hidden in the chat; a small budget for a quick request
+                    body += PACE.NOTE                   # hidden in the chat; answer first, briefly, if it is a question
                     if hasattr(self.agent, "pace_deadline"):
                         self.agent.pace_deadline = time.time() + PACE.QUICK_S
                     elif self.harness["type"] == "pi" and hasattr(self.agent, "nudge"):
@@ -4487,7 +4487,7 @@ class Session:
         return bool(getattr(self, "scheduled", None)) or os.environ.get("MESHPOOL_HEADLESS") == "1"
 
     def _pi_quick_wrap(self, agent, turn, tok0, wait: float | None = None, turn_tok: int | None = None):
-        """Pi: when a quick request runs past its time, tell Pi to answer (a note only the model sees). It targets the
+        """Pi: when a quick question runs long, remind Pi to answer (a note only the model sees). It targets the
         turn send() starts after tok0 and nothing later; a real task added meanwhile (send) cancels it."""
         from meshpool_harness import pace as PACE
         end = time.time() + (PACE.QUICK_S + 10 if wait is None else wait)

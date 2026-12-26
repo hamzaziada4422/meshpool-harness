@@ -12,7 +12,6 @@ import pytest  # noqa: E402
 from meshpool_harness import cicd as CI  # noqa: E402
 from meshpool_harness.agent import core  # noqa: E402
 from meshpool_harness.agent.core import Agent  # noqa: E402
-from meshpool_harness.pace import report_only  # noqa: E402
 
 
 @pytest.fixture(autouse=True)
@@ -237,11 +236,9 @@ def test_a_repository_without_checks_is_not_asked(tmp_path):
     assert "Not run" not in tools[1]
 
 
-def test_a_look_only_request_is_unaffected(tmp_path):
-    ask = "Explain what src/a.py does"
-    assert report_only(ask)
-    a, tools = _chat(_repo(tmp_path), [_write(0), _bash(1, PUSH)], ask=ask)
-    assert "Not run" not in tools[1]
+def test_a_change_is_checked_before_the_push_whatever_the_request_sounds_like(tmp_path):
+    a, tools = _chat(_repo(tmp_path), [_write(0), _bash(1, PUSH)], ask="Explain what src/a.py does")
+    assert "Not run" in tools[1]
 
 
 def test_plan_mode_and_graders_are_skipped(tmp_path):

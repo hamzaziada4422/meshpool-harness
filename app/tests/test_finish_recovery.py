@@ -174,6 +174,12 @@ def test_a_missing_tool_mid_task_asks_for_get_capability_in_the_same_turn(tmp_pa
     assert "get_capability" in names
 
 
+def test_a_missing_tool_is_looked_for_when_the_request_sounds_like_a_question(tmp_path):
+    a, seen, _, _ = _agent(tmp_path, [_say("I don't have a tool for Jira, so I can't create the ticket."), _say("Nothing can reach Jira from here.")])
+    a.send("Can you create a Jira ticket for the login bug?")
+    assert len(seen) == 2 and any("get_capability" in x for x in _nudges(a))
+
+
 def test_no_capability_push_when_get_capability_is_off(tmp_path, monkeypatch):
     monkeypatch.setenv("MH_GET_CAPABILITY", "0")
     a, seen, _, _ = _agent(tmp_path, [_say("I don't have a tool for Jira, so I can't create the ticket."),

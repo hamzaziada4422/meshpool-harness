@@ -51,8 +51,7 @@ def _missing(agent, g: dict, c: dict) -> bool:
 
 def send_back(agent, g: dict, final: str, tools_off: bool) -> bool:
     c = MI._count(agent)
-    if c.get("called") or c.get("back") or tools_off or getattr(agent, "_pace_wrapped", False) \
-            or MI.NAME not in agent._tool_names() or not agent._turn_ask_is_own(g) or not _missing(agent, g, c):
+    if c.get("called") or c.get("back") or tools_off or MI.NAME not in agent._tool_names() or not agent._turn_ask_is_own(g) or not _missing(agent, g, c):
         return False
     if _asks_something(final):                             # the turn waits for the answer: no other check pushes it on either
         g["handed_back"] = g.get("handed_back") or "?"

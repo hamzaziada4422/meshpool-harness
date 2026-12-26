@@ -294,10 +294,7 @@ def _fake(tmp_path, **kw):
 def test_stop_reasons(tmp_path):
     a = _fake(tmp_path)
     RT.run_start(a, "How is it realistic that it's so undervalued?")
-    a._last_g, a._pace_wrapped = {"t0": time.time()}, True
-    why, detail = RT.stop_reason(a)
-    assert why == "timeout" and "quick-request budget" in detail          # the Edita turn 6 cause, now on record
-    a._pace_wrapped = False
+    a._last_g = {"t0": time.time()}
     assert RT.stop_reason(a)[0] == "completed"
     RT.observe(a, {"type": "status", "text": "Finish checks sent this reply back enough times: delivering what exists."})
     assert RT.stop_reason(a)[0] == "sendback_cap"
@@ -354,20 +351,19 @@ def test_bundle_has_the_readable_log_and_the_blobs(tmp_path, monkeypatch):
     assert man["steps"]["all"] == 3 and man["totals"]["model_calls"] == 2
 
 
-def test_a_quick_question_ends_on_its_offer_instead_of_being_pushed_into_the_work(tmp_path, monkeypatch):
+def test_a_quick_question_ends_on_its_offer_and_never_blames_a_timer(tmp_path, monkeypatch):
     """Edita turn 6 (0.0.31): the question was read as quick (pace.py), the offer nudge pushed the model to start the
     second valuation case it had just offered, the quick wrap then said "Time is up" and refused the calls, and the
-    reply blamed a timer 13 seconds in. A quick question's offer now ends the turn."""
+    reply blamed a timer 13 seconds in. The offer in the reply ends the turn (review_loop.hands_back), and no call is refused any more."""
     monkeypatch.setenv("MH_FINISH_CHECK", "1")
     a, ev = agent(tmp_path)
     (a.root / "a.txt").write_text("x")
-    offer = ("The 75% gap comes from the discount rate. Want me to add a second valuation case using a real "
-             "discount rate alongside the nominal one?")
-    m = Model(monkeypatch, [call("read_file", {"path": "a.txt"}), call("read_file", {"path": "a.txt"}, cid="c2"), offer])
+    offer = "The 75% gap comes from the discount rate. Want me to add a second valuation case using a real discount rate alongside the nominal one?"
+    m = Model(monkeypatch, [call("read_file", {"path": "a.txt"}), call("read_file", {"path": "a.txt"}, cid="c2"), offer, "Done."])
     a.pace_deadline = time.time() + 25                            # the app sets this for a quick message
     out = a.send("How is it realistic that it's so significantly undervalued or overvalued in the market?")
-    assert out.strip().endswith("alongside the nominal one?") and len(m.bodies) == 3
-    assert not any("Time is up" in json.dumps(b) for b in m.bodies)
+    assert out.strip() == offer and len(m.bodies) == 3
+    assert not any("Not run" in json.dumps(b) for b in m.bodies) and all(b["tool_choice"] == "auto" for b in m.bodies)
     turn = next(r for r in RT.rows(a.dir) if r.get("ev") == "turn")
     assert turn["stop_reason"] == "completed"
 

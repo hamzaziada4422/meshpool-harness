@@ -225,7 +225,7 @@ def _next_step(st: dict) -> int:
 
 # ---------------------------------------------------------------- what started a model step
 _SENDBACK = (
-    (re.compile(r"Time is up for this quick request", re.I), "quick_wrap"),
+    (re.compile(r"looked like a quick question", re.I), "quick_wrap"),
     (re.compile(r"goal's time budget", re.I), "goal_wrap"),
     (re.compile(r"ends by offering more work", re.I), "offer_nudge"),
     (re.compile(r"ends with what you will do next", re.I), "promise_nudge"),
@@ -552,13 +552,6 @@ def stop_reason(agent, exc: BaseException | None = None) -> tuple[str, str]:
     fresh = isinstance(g, dict) and float(g.get("t0") or 0) >= float(st.get("turn_t0") or 0) - 1
     if fresh and g.get("turn_out"):
         return "timeout", "the reply's hard time limit"
-    if fresh and getattr(agent, "_pace_wrapped", False):
-        try:
-            from meshpool_harness import pace as PACE
-            lim = f"{PACE.QUICK_S} s or {PACE.QUICK_STEPS} rounds"
-        except Exception:  # noqa: BLE001
-            lim = "a few seconds"
-        return "timeout", f"quick-request budget ({lim}, pace.py): the message was read as a quick question"
     if fresh and g.get("goal_wrapped"):
         return "timeout", "the goal's time budget"
     return "completed", ""

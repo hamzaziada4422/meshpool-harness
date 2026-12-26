@@ -211,12 +211,13 @@ def test_the_switch_turns_the_rerun_off(tmp_path, monkeypatch):
     assert "flaky" not in _tool_texts(a)[0]
 
 
-def test_a_look_only_request_is_not_rerun(tmp_path):
+def test_a_request_for_a_report_hears_that_a_test_is_flaky_too(tmp_path):
+    """"tell me what the test run shows": that a failure goes away on a second run is part of the answer."""
     r = _repo(tmp_path, FLAKY_TEST)
     replies = {0: _bash(0, RUN), 1: {"content": "It fails."}}
     a = _scripted(r, lambda n, body: replies[n])
     a.send("tell me what the test run shows")
-    assert "flake-rerun" not in [c["kind"] for c in a.ws.commands]
+    assert "flake-rerun" in [c["kind"] for c in a.ws.commands]
 
 
 def test_a_passing_run_is_not_rerun(tmp_path):

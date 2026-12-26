@@ -206,18 +206,13 @@ def test_a_long_exploration_is_not_cut_but_going_in_circles_is(tmp_path):
     assert g.get("hard_wrap")
 
 
-def test_chat_lane_carries_fewer_tools_and_keeps_the_full_set_once_a_task_comes(tmp_path):
-    full = _prefix_tokens(_agent(tmp_path, "work"))
+def test_what_sounds_like_a_question_keeps_every_tool(tmp_path):
+    """The chat lane is chosen from words: it carried 11 of the tools, without the plan and the helpers a real job uses."""
+    a = _agent(tmp_path, "work")
+    full = [t["function"]["name"] for t in a.tool_schemas()]
     a = _agent(tmp_path, "work")
     a.lane = "chat"
-    names = {t["function"]["name"] for t in a.tool_schemas()}
-    assert "delegate_task" not in names and "todo_write" not in names and {"read_file", "bash", "web_search"} <= names
-    lite = _prefix_tokens(a)
-    assert lite < full - 1500                         # at least 1.5k tokens less than the full set
-    a.lane = "task"
-    assert len(a.tool_schemas()) > len(names)
-    a.lane = "chat"
-    assert len(a.tool_schemas()) > len(names)         # no flipping back: the prefix stays stable for the chat
+    assert [t["function"]["name"] for t in a.tool_schemas()] == full and "todo_write" in full
 
 
 # ---- ModelCaps: one capability layer, request shape per kind of endpoint -------------------------------------------

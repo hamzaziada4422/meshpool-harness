@@ -37,7 +37,7 @@ def test_what_a_message_asks_to_make(text, want):
 @pytest.mark.parametrize("text", ["can you create a ppt on coffee", "could you make an xlsx of this",
                                   "can you do a quick deck on X"])
 def test_a_file_to_make_is_never_a_quick_question(text):
-    """The quick note says "Do not create or change files": a deck request must never get it."""
+    """A deck request is no quick question."""
     assert PACE.classify(text) == "normal"
     assert PACE.classify("what is the capital of France") == "quick"     # quick questions still are
 

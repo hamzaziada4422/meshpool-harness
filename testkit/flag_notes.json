@@ -166,7 +166,6 @@
   "MH_LEARN": "0 turns off model-written chat summaries and memory learning.",
   "MH_LIBRARY_ASSET_SHA256": "The SHA-256 of the slide library archive in MH_LIBRARY_ASSET_URL. Unset: read from <url>.sha256.",
   "MH_LIBRARY_ASSET_URL": "An https address of a slide library archive to fetch once. Unset: off, unless the build ships library_asset.defaults.json.",
-  "MH_LITE_CHAT_TOOLS": "0: a quick chat gets the full tool set from the start instead of a smaller one.",
   "MH_LITE_WORK_TOOLS": "1: a Work chat gets a smaller set of tools for document and data jobs. Off by default.",
   "MH_LOCAL_FIRST_BYTE_S": "Seconds to wait for the first reply byte from a local model server, which may be loading the model (default 900).",
   "MH_LOCAL_IDLE_S": "Seconds a reply from a local model server may go quiet before it counts as stuck (default 300).",

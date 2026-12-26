@@ -1,5 +1,5 @@
-"""Quick turns: a real task added to a quick turn gets a full budget; the wrap is enforced even when the model
-refuses tool_choice; the Pi wrap is a model-only nudge that never reaches another turn. No network, no real model."""
+"""Quick turns: what sounds like a quick question is reminded once to answer and loses nothing; the Pi reminder is a
+model-only nudge that never reaches another turn. No network, no real model."""
 import json
 import sys
 import threading
@@ -46,7 +46,8 @@ def _wrapped(a):
 
 
 def _quick(tmp_path):
-    a = Agent(str(tmp_path), mode="auto")
+    (tmp_path / "proj").mkdir(exist_ok=True)          # not the folder the app keeps its own files in
+    a = Agent(str(tmp_path / "proj"), mode="auto")
     a.pace_deadline = time.time() + PACE.QUICK_S
     return a
 
@@ -63,14 +64,12 @@ def test_task_added_to_quick_turn_gets_full_budget(tmp_path):
     assert a.pace_deadline == 0
 
 
-def test_task_added_after_the_wrap_lifts_it_with_a_note(tmp_path):
+def test_task_added_after_the_reminder_is_done_with_every_tool(tmp_path):
     a = _quick(tmp_path)
     _script(a, [_call(i, f"echo {i}") for i in range(5)] + [{"role": "assistant", "content": "ok"}],
             on_call=lambda n: a.steer(TASK) if n == 4 else None)
     a.send("what is the capital of France?")
-    users = [m["content"] for m in a.messages if m["role"] == "user" and isinstance(m["content"], str)]
-    assert any("no longer a quick question" in u for u in users)
-    assert a.bodies[-1]["tool_choice"] == "auto" and a._pace_wrapped is False
+    assert len(a.bodies) == 6 and all(b["tool_choice"] == "auto" for b in a.bodies)
 
 
 def test_task_sent_as_quick_turn_ends_gets_full_budget(tmp_path):
@@ -97,31 +96,45 @@ def test_quick_followup_keeps_quick_budget(tmp_path):
     a.steer("and what about Italy?")
     a.pace_deadline = time.time() + PACE.QUICK_S
     a.resume_steers()
-    assert _wrapped(a)                                           # the quick limits still apply
+    assert _wrapped(a)                                           # it is still reminded to answer
 
 
-def test_quick_wrap_enforced_when_tool_choice_refused(tmp_path):
+def _reminders(a):
+    return sum(PACE.WRAP in str(m.get("content")) for m in a.messages)
+
+
+def test_a_long_search_is_reminded_once_and_keeps_its_tools(tmp_path):
     a = _quick(tmp_path)
-    core._REFUSED[a.current_model()] = {"tool_choice"}
-    marker = tmp_path / "ran.txt"
-    _script(a, [_call(i, f"echo {i}") for i in range(3)]
-            + [_call(3, f"touch {marker}"), _call(4, f"touch {marker}")])
-    out = a.send("what is the capital of France?")
-    assert not marker.exists()                                   # calls on the tools-off steps never ran
-    assert "tool_choice" not in a.bodies[-1]                     # the model refused it: no way to ask for tools off
-    res = [m["content"] for m in a.messages if m["role"] == "tool"]
-    assert sum("Not run: time is up for this quick request" in r for r in res) == 2
-    assert out == "(I ran out of time for this quick request. Ask again to let me look further.)"
-    ids = {c["id"] for m in a.messages for c in m.get("tool_calls") or []}
-    assert ids == {m["tool_call_id"] for m in a.messages if m["role"] == "tool"}      # every call has its result
-    assert len(a.bodies) == 5
-
-
-def test_quick_wrap_text_after_a_refused_call_is_the_reply(tmp_path):
-    a = _quick(tmp_path)
-    core._REFUSED[a.current_model()] = {"tool_choice"}
-    _script(a, [_call(i, f"echo {i}") for i in range(4)] + [{"role": "assistant", "content": "Paris."}])
+    _script(a, [_call(i, f"echo {i}") for i in range(6)] + [{"role": "assistant", "content": "Paris."}])
     assert a.send("what is the capital of France?") == "Paris."
+    assert _reminders(a) == 1 and PACE.WRAP in str(a.bodies[3]["messages"][-1]["content"])      # after three rounds, as before
+    assert all(b["tool_choice"] == "auto" for b in a.bodies)
+    assert not any("quick" in str(m["content"]) for m in a.messages if m["role"] == "tool")
+
+
+def test_an_answer_that_is_ready_is_given_at_the_reminder(tmp_path):
+    """A model that keeps looking until somebody asks for the answer: as many calls as when the tools were taken away."""
+    a = _quick(tmp_path)
+    a.bodies = []
+
+    def fake(base, key, body, stream):
+        a.bodies.append(body)
+        told = PACE.WRAP in str(body["messages"][-1].get("content"))
+        return {"choices": [{"message": {"role": "assistant", "content": "Paris."} if told else _call(len(a.bodies)), "finish_reason": "stop"}], "usage": {}}, False
+    a._post = fake
+    assert a.send("what is the capital of France?") == "Paris." and len(a.bodies) == 4
+
+
+@pytest.mark.parametrize("how", ["changed", "sheet"])
+def test_work_is_not_reminded(tmp_path, monkeypatch, how):
+    """A file was changed, or a model read the message as work: then it is no quick question."""
+    a = _quick(tmp_path)
+    if how == "sheet":
+        from meshpool_harness.agent import intent as INT
+        monkeypatch.setattr(INT, "sheet_of", lambda agent: {"files": []})
+    _script(a, [_call(i, "echo 9 > multiple.txt" if how == "changed" and not i else f"echo {i}") for i in range(5)] + [{"role": "assistant", "content": "It is 9x now."}])
+    a.send("Can you set the exit multiple to 9x?")
+    assert _reminders(a) == 0
 
 
 # ---------- Pi: the wrap is a nudge, not a chat message --------------------------------------------------------------
@@ -185,7 +198,7 @@ def test_session_send_marks_a_real_task_added_to_a_quick_turn(tmp_path):
     p.steer = lambda text, images=None: None
     s = A.Session.__new__(A.Session)
     s.state, s.t_turn, s.agent, s.harness, s.lock, s.queue = "working", 7.0, p, {"type": "pi"}, threading.RLock(), []
-    s._body = lambda text, images: text
+    s._body, s._brief_note = lambda text, images: text, lambda text, during=False: ""
     s.send("what time is it in Tokyo?")
     assert getattr(s, "_quick_off", None) is None          # a quick follow-up keeps the quick budget
     s.send("create a file report.md summarising the project and add tests")

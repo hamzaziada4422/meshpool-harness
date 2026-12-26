@@ -791,9 +791,10 @@ AUTO_NOTE = ("\n\n\u200b[meshpool] Full access is on: the user wants this done w
              "say what you assumed, and keep going. Stop only to ask a question you truly cannot settle yourself "
              "(ask_user), or when the task is done. meshpool itself asks the user before a delete that cannot be "
              "undone.")
-AUTO_GO = ("[meshpool] Full access is on, so the user has already said to go ahead. Do not ask for permission or "
-           "confirmation: carry on with the remaining work now and finish the task. Ask (ask_user) only a question you "
-           "cannot settle yourself.")
+ONLY_ASKED = (" Do only what the user asked for: if they asked just to look, check or explain, change nothing, leave the offer out "
+              "and end with what you found.")
+AUTO_GO = ("[meshpool] Full access is on: what the user asked for needs no permission or confirmation. Carry on with what is left "
+           "of it now and finish the task. Ask (ask_user) only a question you cannot settle yourself." + ONLY_ASKED)
 SKIP_NOTE = ("\n\n\u200b[meshpool] Skip permissions is on: the user wants this done without any check-ins or "
              "permission questions. Act without asking: run commands, edit, create, overwrite and delete files, install "
              "packages, use the internet and work outside the folder as the task needs. Never ask for permission or "
@@ -807,7 +808,7 @@ SKIP_NOTE = ("\n\n\u200b[meshpool] Skip permissions is on: the user wants this d
              "fact only the user has (a secret, a choice no file or tool can settle).")
 SKIP_GO = ("[meshpool] Skip permissions is on, so the user has already said yes to everything except real "
            "destruction, which meshpool asks about itself. Do not ask for permission or confirmation: carry on with "
-           "the remaining work now and finish the task.")
+           "the remaining work now and finish the task." + ONLY_ASKED)
 # A reply that ends by asking leave to go on ("Shall I proceed?", "Want me to continue?"): in Full access that is not
 # a question for the user, and the turn carries on (at most twice a turn).
 _ASKS_TO_GO_ON = re.compile(
@@ -1921,7 +1922,7 @@ _NEEDS_USER_FACTS = re.compile(r"\b(?:tell|send|give|share|provide|confirm|let m
 OFFER_NUDGE = ("[meshpool] Your reply ends by offering more work instead of doing it: \"{said}\". If the next step is "
                "clear and part of what the user asked, do it now with the tools and say what you did. If it truly "
                "needs the user's choice, ask one direct question. Otherwise end with the result and the assumptions "
-               "you made, with no offer.")
+               "you made, with no offer." + ONLY_ASKED)
 
 
 _ACT_VERB = (r"(?:check|read|run|re-?run|open|look|inspect|verify|confirm|review|test|fix|update|change|edit|move|"
@@ -4247,7 +4248,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
         self.mode = C.normalize_mode(mode, None) or C.permission_mode()
         self.always: set[str] = set()
         self.max_steps = max_steps                  # explicit cap (0 = unset): _step_cap() resolves it each turn
-        self.pace_deadline = 0.0                 # set for a quick request: answer by then (see pace.py)
+        self.pace_deadline = 0.0                 # set for what sounds like a quick question: a reminder then (see pace.py)
         self._stop = False
         self._inbox, self._inbox_lock = [], threading.Lock()
         self.created = time.time()
@@ -4761,18 +4762,11 @@ class Agent(GuardsMixin, ReviewLoopMixin):
             mcp = [x for x in self.mcp.schemas() if keep(x["function"]["name"])] if self.mcp else []
             return T.schemas(self._tool_names()) + mcp      # Codex 0.171 (_c171): exec_command, then the user's own
         names = self._tool_names()
-        if getattr(self, "lane", "task") == "chat" and not getattr(self, "_tools_full", False) \
-                and os.environ.get("MH_LITE_CHAT_TOOLS", "1") != "0":
-            # A quick question carries the tools it can need (look, change, run, search), not the 19 of a long job:
-            # 2k tokens less on every call. Once a message asks for more, the whole set stays for the chat, so the
-            # prompt prefix does not flip back and forth.
-            names = [n for n in names if n in _CHAT_TOOLS or n in CAP_TOOLS or n == UNDO.NAME]
-        elif self.profile == "work" and os.environ.get("MH_LITE_WORK_TOOLS", "0") == "1":
+        if self.profile == "work" and os.environ.get("MH_LITE_WORK_TOOLS", "0") == "1":
             # MH_LITE_WORK_TOOLS=1 (off by default, unmeasured): a Work chat carries the 14 tools a document or data job
             # uses, not the 20 of a long coding job (background shells, notebooks, sub-agents): 1.5k tokens a call.
             names = [n for n in names if n in _CHAT_TOOLS | {"ask_user", "todo_write", "use_skill", "find_skill"}]
         else:
-            self._tools_full = True
             if "delegate_task" not in names and getattr(self, "_delegate_depth", 0) == 0 and _subagents_on():
                 names = names + ["delegate_task"]
         drop = self._dropped()
@@ -5118,6 +5112,12 @@ class Agent(GuardsMixin, ReviewLoopMixin):
         except Exception:  # noqa: BLE001 - never breaks a step
             return ""
 
+    def _lacks_a_tool(self, final: str) -> bool:
+        """The reply says that the agent itself lacks a tool. "There is no tool for that" can be the answer to a question: it counts when the
+        reader of the job sheet found work."""
+        found = self._cap_missing_in_reply(final)
+        return bool(found and (found.startswith("I ") or INT.sheet_of(self)))
+
     def _saved_tool_result(self, name: str, ok: bool, out: str) -> None:
         """A saved MCP tool that fails is marked failing and the user is told; a later success clears it. Never
         removed."""
@@ -5290,12 +5290,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
             self.emit({"type": "steer_read", "n": len(items)})
         for text, images in items:
             if self.pace_deadline and PACE.classify(text, bool(images)) != "quick":
-                self.pace_deadline = 0.0             # a real task joined a quick turn: the quick budget ends
-                if getattr(self, "_pace_wrapped", False):
-                    self._pace_wrapped = False
-                    self.messages.append({"role": "user", "content": (
-                        "[meshpool] The user added a request, so this is no longer a quick question: the time limit "
-                        "and the rule against creating or changing files no longer apply. Do what they asked.")})
+                self.pace_deadline = 0.0             # a real task joined a quick turn: no reminder to answer
             body = "[Added by the user while you were working] " + text
             TS.add(self, text)
             self._user_said = (list(getattr(self, "_user_said", None) or []) + [text])[-8:]
@@ -5582,21 +5577,9 @@ class Agent(GuardsMixin, ReviewLoopMixin):
         self.pace_deadline = (time.time() + PACE.QUICK_S) if (self.pace_deadline and quick) else 0.0
         return self._turn()
 
-    def _refuse_wrapped_calls(self, calls: list, g: dict) -> str:
-        """Tool calls returned on a tools-off quick step are not run: each gets a refusal result and the model is
-        asked again. After 2 refused rounds returns the text that ends the turn (else "")."""
-        for c in calls:
-            self.messages.append({"role": "tool", "tool_call_id": c["id"], "content":
-                                  "Not run: time is up for this quick request. Answer now with what you have."})
-        g["wrap_refused"] = g.get("wrap_refused", 0) + 1
-        if g["wrap_refused"] >= 2:
-            return "(I ran out of time for this quick request. Ask again to let me look further.)"
-        return ""
-
     def _begin_turn_state(self):
         """Reset what must not leak from one turn into the next. New turn-scoped state goes here."""
         self._n429 = 0                               # rate-limit backoff step: every turn starts at the short wait
-        self._pace_wrapped = False                   # the quick-turn wrap (no more tools) is on for this turn
         self._in_turn = True                         # a plan-mode change now waits for the turn to end
         self._turn_cap = self._step_cap()            # read now, so a settings change applies from the next message
         self._stuck = {}                             # agent/stuck.py: failing check runs of this turn
@@ -5811,12 +5794,10 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                     self._running = True                  # saved as unfinished: a crash here is resumed, not lost
                     self.save()
                 self._maybe_compact()
-                if self.pace_deadline and not self._pace_wrapped and step and (
-                        time.time() > self.pace_deadline or step >= PACE.QUICK_STEPS):
-                    self._pace_wrapped = True           # a quick request ran long: answer now, no more tools
-                    self.messages.append({"role": "user", "content": PACE.WRAP})
-                if self._pace_wrapped:
-                    self._no_tools = True               # every later step is tools-off, even if tool_choice is refused
+                if self.pace_deadline and step and (time.time() > self.pace_deadline or step >= PACE.QUICK_STEPS):
+                    self.pace_deadline = 0.0            # said once, and it takes nothing away: "quick" is a guess from words
+                    if not (INT.sheet_of(self) or self._turn_did(g) or INT.tried(self, g)):
+                        self.messages.append({"role": "user", "content": PACE.WRAP})
                 if self.wrap_deadline and step and not g.get("goal_wrapped") and time.time() > self.wrap_deadline:
                     g["goal_wrapped"] = True            # the goal's time budget ran out: no more tools, the report now
                     self.messages.append({"role": "user", "content": self.wrap_text or (
@@ -5978,15 +5959,6 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                 self.messages.append(keep)
                 self.emit({"type": "assistant", "text": _SB.glue(said, content), "streamed": streamed, "has_tools": bool(calls),
                            **({"whole": True} if goes_on else {}), **({"part": content} if goes_on and not streamed else {})})
-                if calls and self._pace_wrapped:
-                    done = self._refuse_wrapped_calls(calls, g)
-                    if done:
-                        final = _SB.glue(said, content) if content.strip() else done
-                        if not content.strip():
-                            self.emit({"type": "assistant", "text": done, "streamed": False, "has_tools": False})
-                            self.messages.append({"role": "assistant", "content": done})
-                        break
-                    continue
                 if not calls:
                     final = _SB.glue(said, content)
                     if g.get("turn_out"):
@@ -6042,7 +6014,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                                     + " on your computer, so treat " + ("it" if len(gone) == 1 else "them") + " as not made.)")
                             final += note
                             self._add_note(final, note)
-                    if g.get("cut_pending") and not tools_off and not self._pace_wrapped and g.get("cut_nudges", 0) < 3:
+                    if g.get("cut_pending") and not tools_off and g.get("cut_nudges", 0) < 3:
                         g["cut_nudges"] = g.get("cut_nudges", 0) + 1
                         what = g["cut_pending"]
                         self.messages.append({"role": "user", "content": (
@@ -6207,12 +6179,11 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                         continue
                     route = getattr(self, "route", None)
                     after = [c for c in self.ws.commands if c.get("after_edit", -1) >= self.ws.edits]
-                    # MH_VERIFY_FINISH: the same check on the c171 lane and when no route was chosen (profile code),
-                    # never on a look-only request (pace.report_only): a report is not pushed into edits
+                    # MH_VERIFY_FINISH: the same check on the c171 lane and when no route was chosen (profile code)
                     if cx:                                   # Codex lanes: a real check only, not a grep with no
                         after = [c for c in after if _is_test_cmd(str(c.get("cmd", "")))]   # match (exit 1)
                     if (((route is not None and route.family == "code" and not cx)
-                         or (self.profile == "code" and _CRITIC.enabled_verify() and not self._look_only(g)
+                         or (self.profile == "code" and _CRITIC.enabled_verify()
                              and (cx or route is None)))
                             and not self.plan and self.ws.edits > g["edits0"]
                             and after and after[-1]["code"] not in (0, None) and not g.get("verify_nudged")
@@ -6255,7 +6226,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                                 self.messages.append({"role": "user", "content": fb})
                                 continue
                     if (route is not None and route.family == "code" and not self.plan and not tools_off
-                            and not self._pace_wrapped and not g.get("critic_nudged") and self._turn_ask_is_own(g)
+                            and not g.get("critic_nudged") and self._turn_ask_is_own(g)
                             and not getattr(self, "_delegate_depth", 0) and not getattr(self, "reports_to_agent", False)
                             and _CRITIC.enabled(self._plan_needed) and self._nudge_ok(g, "critic")):
                         # OpenHands' finish critics, rule-based and once per turn: source edited after the last test run
@@ -6272,11 +6243,11 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                             g["check_nudged"] = g.get("check_nudged", 0) + 1     # the check below says the same
                             self.messages.append({"role": "user", "content": why})
                             continue
-                    if (self.profile == "code" and not self.plan and not tools_off and not self._pace_wrapped
+                    if (self.profile == "code" and not self.plan and not tools_off
                             and g.get("check_nudged", 0) < 2 and self._turn_ask_is_own(g)
                             and not getattr(self, "_delegate_depth", 0) and not getattr(self, "reports_to_agent", False)
                             and not getattr(self, "_is_grader", False) and _CRITIC.enabled_verify()
-                            and not self._look_only(g) and self._nudge_ok(g, "check")):
+                            and self._nudge_ok(g, "check")):
                         # MH_VERIFY_FINISH: source changed and nothing that checks it ran after the last edit (a
                         # model that says "Done" on code it never ran). No model call; twice per turn at most.
                         try:
@@ -6306,7 +6277,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                         continue
                     if self.has_steers():           # added while the checks above ran
                         continue
-                    if (not g.get("lang_nudged") and not self._pace_wrapped and not getattr(self, "_is_grader", False)
+                    if (not g.get("lang_nudged") and not getattr(self, "_is_grader", False)
                             and os.environ.get("MH_FINISH_CHECK", "1") != "0" and self._nudge_ok(g, "lang")):
                         # Phase 3: an English request got its final reply in Chinese (DeepSeek V4.1 Flash). Before
                         # the turn ends, a reply mostly in another script than the user's messages is asked for
@@ -6330,18 +6301,17 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                             self.emit({"type": "assistant", "text": done, "streamed": False, "has_tools": False})
                             final = done
                             break
-                    if (not self.plan and not tools_off and not self._pace_wrapped and not g.get("tools_nudged")
+                    if (not self.plan and not tools_off and not g.get("tools_nudged")
                             and not cx and not getattr(self, "goal_active", False) and self._turn_ask_is_own(g)
-                            and not _FIN.is_question(getattr(self, "_asked_text", ""))
                             and "get_capability" not in self._turn_tools(g)
-                            and self._cap_missing_in_reply(final) and self._cap_offered() and self._nudge_ok(g, "tools")):
+                            and self._lacks_a_tool(final) and self._cap_offered() and self._nudge_ok(g, "tools")):
                         # 0.0.21: "I don't have a tool for Jira" mid-task: find or add one now, in this turn, instead
                         # of ending it and offering get_capability only from the next message
                         g["tools_nudged"] = len(self.messages)    # one "missing tool" nudge per turn, of either kind
                         self._nudged(g, "tools")
                         self.messages.append({"role": "user", "content": CAP_NUDGE})
                         continue
-                    if (not self.plan and not tools_off and not self._pace_wrapped and not g.get("tools_nudged")
+                    if (not self.plan and not tools_off and not g.get("tools_nudged")
                             and claims_no_tools(final) and self._nudge_ok(g, "tools")):
                         try:
                             offered = [t["function"]["name"] for t in self.tool_schemas()]
@@ -6363,12 +6333,10 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                             "[meshpool] Your reply ends with what you will do next, or asks whether to go on, but "
                             "no tool call came with it, so the turn ended. Do the next step now with a tool call; do "
                             "not ask permission for work you were given. If you are truly finished or truly blocked, "
-                            "say so plainly, without promising more." + (" You were asked only to look and report: "
-                            "if that next step would change files, leave it out and end with what you found."
-                            if self._look_only(g) else ""))})
+                            "say so plainly, without promising more." + ONLY_ASKED)})
                         continue
                     # (every wire style: a Work chat runs in Codex's, and the Ferrari paper ended in the chat there)
-                    if (not self.plan and not tools_off and not self._pace_wrapped
+                    if (not self.plan and not tools_off
                             and not g.get("file_nudged") and not g.get("made")
                             and not getattr(self, "goal_active", False) and not getattr(self, "_delegate_depth", 0)
                             and not getattr(self, "reports_to_agent", False)
@@ -6382,7 +6350,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                             self._nudged(g, "file")
                             self.messages.append({"role": "user", "content": FILE_NUDGE.format(tools=", ".join(office))})
                             continue
-                    if (E2E and not self.plan and not tools_off and not self._pace_wrapped and not pushed
+                    if (E2E and not self.plan and not tools_off and not pushed
                             and not g.get("offer_nudged") and not g.get("promise_n") and not g.get("act_nudged")
                             and not getattr(self, "goal_active", False) and not getattr(self, "_delegate_depth", 0)
                             and not getattr(self, "reports_to_agent", False)
@@ -6394,7 +6362,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                         self.messages.append({"role": "user", "content": OFFER_NUDGE.format(
                             said=offers_instead(final).replace('"', "'"))})
                         continue
-                    if (not self.plan and not tools_off and not self._pace_wrapped and not pushed
+                    if (not self.plan and not tools_off and not pushed
                             and not INT.nothing_left(self, final)
                             and _announces_action(_prose_before_call(final)) and self._tools_offered()
                             and self._nudge_ok(g, "act")):
@@ -6404,14 +6372,14 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                         self._nudged(g, "act")
                         self.messages.append({"role": "user", "content": ACT_NUDGE})
                         continue
-                    if (tools_off or self._pace_wrapped or self.plan) and g.get("made") and _announces_action(final):
+                    if (tools_off or self.plan) and g.get("made") and _announces_action(final):
                         done = _made_summary(g["made"])    # no push is possible now: say what was made
                         if done:
                             self.messages.append({"role": "assistant", "content": done})
                             self.emit({"type": "assistant", "text": done, "streamed": False, "has_tools": False})
                             final = done
                             break
-                    if (not self.plan and not tools_off and not self._pace_wrapped and not getattr(self, "goal_active", False)
+                    if (not self.plan and not tools_off and not getattr(self, "goal_active", False)
                             and not getattr(self, "_delegate_depth", 0) and not getattr(self, "reports_to_agent", False)
                             and not getattr(self, "_is_grader", False) and os.environ.get("MH_FINISH_CHECK", "1") != "0"):
                         name, note = INT.after(self, g, final)    # a call that was only written down, a line of the
@@ -6420,7 +6388,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                             self._nudged(g, name)
                             self.messages.append({"role": "user", "content": note})
                             continue
-                    if (not self.plan and not tools_off and not cx and not self._pace_wrapped
+                    if (not self.plan and not tools_off and not cx
                             and not getattr(self, "goal_active", False) and not getattr(self, "_delegate_depth", 0)
                             and not any(g.get(k) for k in ("finish_nudged", "todo_nudged", "tools_nudged", "act_nudged",
                                                            "promise_n", "malformed_nudged"))
@@ -6439,7 +6407,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                     # B9's nudge is a finish check: MH_FINISH_CHECK=0 turns it off, and on the office route, whose own
                     # finish check already answers a failed check, so does MH_OFFICE_FINISH_CHECK=0
                     if (steps and not any(steps) and not g.get("fail_nudged") and not self.plan and not tools_off
-                            and not self._pace_wrapped and claims_done(final)
+                            and claims_done(final)
                             and os.environ.get("MH_FINISH_CHECK", "1") != "0"
                             and not (self._office_direct() and os.environ.get("MH_OFFICE_FINISH_CHECK", "1") == "0")
                             and self._nudge_ok(g, "fail")):
@@ -6448,7 +6416,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                         self.messages.append({"role": "user", "content": FAILED_STEPS_NUDGE})
                         continue
                     if (not g.get("unchecked_nudged") and not g.get("fail_nudged") and not self.plan and not tools_off
-                            and not self._pace_wrapped and not getattr(self, "_is_grader", False)
+                            and not getattr(self, "_is_grader", False)
                             and os.environ.get("MH_FINISH_CHECK", "1") != "0"
                             and not (self._office_direct() and os.environ.get("MH_OFFICE_FINISH_CHECK", "1") == "0")
                             and self._nudge_ok(g, "unchecked")):
@@ -6483,21 +6451,20 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                     again, final = self._office_finish_gate(g, final, tools_off)   # every office file of the turn
                     if again:
                         continue
-                    if not self._pace_wrapped:
-                        from meshpool_harness.agent import look as _LOOK   # look at a page or file it made (0.0.18)
-                        n0 = len(self.messages)
-                        rounds = (g.get("look") or {}).get("rounds", 0)
-                        again, final = _LOOK.gate(self, g, final, turn=turn, announce_round=False)
-                        if again and self._office_deliverable(g) and self._held_back(g, _LOOK.stage(g), n0):
-                            g.setdefault("look", {})["done"] = True
-                            again, final = _LOOK.gate(self, g, final, turn=turn)
-                        elif again and (g.get("look") or {}).get("rounds", 0) > rounds:
-                            # said only now (0.0.52): a round that was announced and then held back took the finished
-                            # reply off the screen, and no other reply came
-                            self.emit({"type": "review_round", "round": g["look"]["rounds"]})
-                        if again:
-                            self._keep_draft(g, final)
-                            continue
+                    from meshpool_harness.agent import look as _LOOK   # look at a page or file it made (0.0.18)
+                    n0 = len(self.messages)
+                    rounds = (g.get("look") or {}).get("rounds", 0)
+                    again, final = _LOOK.gate(self, g, final, turn=turn, announce_round=False)
+                    if again and self._office_deliverable(g) and self._held_back(g, _LOOK.stage(g), n0):
+                        g.setdefault("look", {})["done"] = True
+                        again, final = _LOOK.gate(self, g, final, turn=turn)
+                    elif again and (g.get("look") or {}).get("rounds", 0) > rounds:
+                        # said only now (0.0.52): a round that was announced and then held back took the finished
+                        # reply off the screen, and no other reply came
+                        self.emit({"type": "review_round", "round": g["look"]["rounds"]})
+                    if again:
+                        self._keep_draft(g, final)
+                        continue
                     n0 = len(self.messages)
                     again, final = self._grade_gate(g, turn, final)   # independent check of a big task (agent/grader.py)
                     if again and not self._held_back(g, "", n0, "substance"):
@@ -6866,15 +6833,9 @@ class Agent(GuardsMixin, ReviewLoopMixin):
                              "mutation", "scope", "figures", "unread", "sourced", "file"})
 
     def _look_only(self, g) -> bool:
-        """This turn's request only asks to look, check, explain or report (pace.report_only), and no steer arrived
-        since. Then an offer of more work closing the reply ends the turn: the go-ahead nudges must not turn a
-        report into changes nobody asked for. A quick request (pace.py: its note asks for a short answer, no file changes,
-        and an offer to dig deeper) is one too: in the owner's Edita chat (0.0.31, message 6, "How is it realistic that
-        it's so significantly undervalued...") the offer nudge made the model start the second valuation case it had
-        just offered, the quick budget's wrap then said "Time is up" and refused the calls, and the reply blamed a timer
-        13 seconds into the turn."""
-        return self._turn_ask_is_own(g) and (PACE.report_only(getattr(self, "_asked_text", ""))
-                                             or bool(getattr(self, "pace_deadline", 0)))
+        """The job sheet's reader found no work in this message: then an offer that closes the reply ends the turn. Without a
+        reading nobody knows, and the notes that push a turn on say themselves to do only what was asked (ONLY_ASKED)."""
+        return self._turn_ask_is_own(g) and INT.only_words(self)
 
     def _turn_ask_is_own(self, g) -> bool:
         """True while this turn still answers the request it began with: no steer arrived ("[Added by the user ...]",
@@ -9869,9 +9830,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
         """The notes about attached files, without read_document in a turn that does not offer it (attach_notes.py)."""
         if "read_document" not in text:
             return text
-        full = getattr(self, "_tools_full", False)              # looking at the list decides nothing about it
         offered = self._offered_tool("read_document")
-        self._tools_full = full
         if offered or any(n.endswith("read_document") for n in getattr(self, "_lazy_hidden", None) or ()):
             return text                                         # (hidden: found through the tool search)
         from meshpool_harness import attach_notes as AN
@@ -10365,7 +10324,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
         try:
             cmd = str(last.get("cmd", ""))
             if (not FL.enabled() or last.get("code") in (0, None, 124) or not _is_test_cmd(cmd) or self.plan
-                    or last.get("kind") == FL.KIND or PACE.report_only(getattr(self, "_asked_text", ""))
+                    or last.get("kind") == FL.KIND
                     or getattr(self, "_is_grader", False) or self._flake_n >= FL.MAX_RERUNS):
                 return then(last, out)
             sig = ST.failure_sig(cmd, out)
@@ -10463,7 +10422,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
         try:
             cmd = str(last.get("cmd", ""))
             if (not ST.enabled() or not _is_test_cmd(cmd)
-                    or PACE.report_only(getattr(self, "_asked_text", "")) or getattr(self, "_is_grader", False)):
+                    or getattr(self, "_is_grader", False)):
                 return ""
             chat_log = ST.attempts_enabled()
             att = self.__dict__.setdefault("_attempts", {})
@@ -10579,7 +10538,7 @@ class Agent(GuardsMixin, ReviewLoopMixin):
         try:
             if (os.environ.get("MH_CI_PREFLIGHT", "1") == "0" or self.plan or not isinstance(args, dict)
                     or getattr(self, "_is_grader", False) or getattr(self, "_ci_stop", False)
-                    or self.ws.edits <= 0 or PACE.report_only(getattr(self, "_asked_text", ""))
+                    or self.ws.edits <= 0
                     or not any(CI.ci_action(c) == "push" for c in PR.commands_of(name, args))):
                 return "", ""
             root = self._ci_root(name, args)

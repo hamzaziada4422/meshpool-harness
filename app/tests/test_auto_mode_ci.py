@@ -405,19 +405,9 @@ def test_a_delete_full_access_allows_comes_back_with_undo(tmp_path):
     assert (root / "data" / "notes.txt").read_text() == "the user's own"
 
 
-def test_a_look_only_request_is_not_pushed_into_changes():
-    """Full access, "tell me which tests fail": a closing "Want me to fix test_b?" ends the turn. The go-ahead nudges
-    pushed the model on and it edited the test in 2 of 3 live runs."""
-    from meshpool_harness.pace import report_only
-    assert report_only("Run the test suite with pytest and tell me which tests fail and why.")
-    assert report_only("Why is CI failing on main?")
-    assert report_only("Explain what this function does")
-    for t in ("Fix the failing tests", "CI is failing, get it green", "Check the logs and fix whatever is broken",
-              "Investigate why the build fails and repair it", "refactor utils.py", "add a test for parse()"):
-        assert not report_only(t), t
-
-
 def test_full_access_report_ends_at_the_offer(repo, monkeypatch):
+    """Full access, "tell me which tests fail": the go-ahead note once pushed the model on at "Want me to fix test_b?" and it edited the test in
+    2 of 3 live runs. The offer in the reply ends the turn (review_loop.hands_back), not the words of the request."""
     monkeypatch.setenv("MH_PRE_CI_REVIEW", "0")
     replies = {0: _bash(0, "echo ran"),
                1: {"content": "test_b fails because sum([1, 2]) is 3, not 4. Want me to fix test_b?"},
@@ -426,6 +416,28 @@ def test_full_access_report_ends_at_the_offer(repo, monkeypatch):
     out = a.send("Run the tests and tell me which fail and why.")
     assert len(a.bodies) == 2 and not (repo / "edited.txt").exists(), out
     assert "Want me to fix test_b?" in out
+
+
+@pytest.mark.parametrize("ask", ["Check the tests and put the right sum in test_b", "Look at test_b, the 4 should be a 3"])
+def test_work_that_sounds_like_a_look_goes_on(repo, monkeypatch, ask):
+    """The words for "only look" were found in these, so "Shall I proceed?" ended the turn with nothing done. The note that sends the model on
+    says itself to change nothing when only a look was asked for."""
+    monkeypatch.setenv("MH_PRE_CI_REVIEW", "0")
+    replies = {0: _bash(0, "echo ran"), 1: {"content": "The sum in test_b is wrong. Shall I proceed?"}, 2: _bash(2, "echo edited > edited.txt")}
+    a = _scripted(repo, lambda n, body: replies.get(n, {"content": "test_b has the right sum now."}))
+    a.send(ask)
+    assert (repo / "edited.txt").exists()
+    note = a.bodies[2]["messages"][-1]["content"]
+    assert "asked just to look, check or explain, change nothing" in note and "already said to go ahead" not in note
+
+
+def test_a_reading_that_finds_only_a_question_ends_the_turn(repo, monkeypatch):
+    monkeypatch.setenv("MH_PRE_CI_REVIEW", "0")
+    from meshpool_harness.agent import intent as INT
+    monkeypatch.setattr(INT, "only_words", lambda agent: True)
+    replies = {0: _bash(0, "echo ran"), 1: {"content": "test_b fails: the sum is 3, not 4. Shall I proceed?"}}
+    a = _scripted(repo, lambda n, body: replies[n])
+    assert a.send("Run the tests and tell me which fail and why.").endswith("Shall I proceed?") and len(a.bodies) == 2
 
 
 GH_LOG = "\n".join("2026-12-01T10:00:%02d.0Z " % (i % 60) + ln for i, ln in enumerate([

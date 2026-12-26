@@ -1,8 +1,10 @@
 """A code task that changed source does not end with "done" until a check ran after the last edit, and a failing last
 check is sent back once (also on the c171 lane and with no route). The model is a script: no network."""
 import json
+import os
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -106,11 +108,22 @@ def test_a_failed_last_check_is_sent_back_and_an_honest_reply_ends(tmp_path):
     assert len(a.bodies) == 4
 
 
-def test_look_only_request_is_not_pushed(tmp_path):
+def test_a_change_is_checked_whatever_the_request_sounds_like(tmp_path):
+    """"look at f and tell me" sounded like a report, so the code that was changed all the same went out unchecked."""
     r = _repo(tmp_path)
     replies = {0: _bash(0, EDIT), 1: {"content": "Here is what I found."}}
     a = _scripted(r, lambda n, body: replies[n])
     a.send("look at f in a.py and tell me what it does")
+    assert any(NUDGE in u for u in _users(a))
+
+
+def test_a_report_that_changed_nothing_is_not_sent_back(tmp_path):
+    r = _repo(tmp_path)
+    for f in r.rglob("*.py"):
+        os.utime(f, (time.time() - 60,) * 2)                      # written well before the turn
+    replies = {0: _bash(0, "cat a.py"), 1: {"content": "It returns 1."}}
+    a = _scripted(r, lambda n, body: replies[n])
+    assert a.send("look at f in a.py and tell me what it does") == "It returns 1."
     assert not any(NUDGE in u or FAILED in u for u in _users(a))
 
 
