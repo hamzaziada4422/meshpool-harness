@@ -724,7 +724,7 @@ function pvTurnCards(cur, foot, turn) {
   const add = p => { p = String(p || "").replace(/\\/g, "/");
     if (base.length > 1 && p.startsWith(base)) p = p.slice(base.length);   // a full path inside the chat's folder is a file of this chat
     if (typeof deckHasResult010 === "function" && deckHasResult010(foot, p.split("/").pop())) return;     // a deck with its own result card: one card
-    if (bdTheirs(cur, foot, p)) return;
+    if (bdTheirs(cur, foot, p) || rvGone(cur).has(p)) return;
     if (p && (PV_CARD_RX.test(p) || foot._nm?.has(p)) && !pvBuildFile(p) && !pvScratch(cur, p) && !p.startsWith("/") && !/^[A-Za-z]:/.test(p) && !p.split("/").some(x => x.startsWith("."))) seen.add(p); };
   // Drawn again later (a note, a picture that failed) the row keeps its own reply's files: the first reply showed the zip of the second.
   foot._ct ??= cur.turn; const now = foot._ct === cur.turn;

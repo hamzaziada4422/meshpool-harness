@@ -1,0 +1,44 @@
+/* What a reply changed (review.js). */
+#rv{outline:0;min-width:0;padding-bottom:32px}
+#rv .btn{min-height:28px;padding:0 12px}
+.rv-top{position:sticky;top:0;z-index:2;background:var(--bg);padding:16px 16px 12px;border-bottom:1px solid var(--line-2)}
+.rv-top h2{margin:0;font-size:var(--fs-l);font-weight:600}
+.rv-top p{margin:4px 0 0;color:var(--ink-3);font-size:var(--fs-s)}
+.rv-acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.rv-file{padding:16px 16px 0}.rv-file+.rv-file{margin-top:16px;border-top:1px solid var(--line-2)}
+.rv-fh{display:flex;align-items:flex-start;gap:8px}
+.rv-i{flex:none;color:var(--ink-3);line-height:20px}.rv-i svg{width:16px;height:16px;vertical-align:-3px}
+.rv-fn{flex:1;min-width:0}
+.rv-fn h3{margin:0;font-size:var(--fs-m);font-weight:600;line-height:20px;overflow-wrap:anywhere}
+.rv-fn small{display:block;color:var(--ink-3);font-size:var(--fs-xs);overflow-wrap:anywhere}
+.rv-open{border:0;background:none;padding:0;font:inherit;color:inherit;text-align:start}.rv-open:hover{text-decoration:underline;text-underline-offset:3px}
+.rv-b{flex:none}
+.rv-list{list-style:none;margin:8px 0 0;padding:0}
+.rv-change{padding:8px 0}.rv-change+.rv-change{border-top:1px solid var(--line-2)}
+.rv-h{display:flex;align-items:center;gap:8px;min-height:28px}
+.rv-at{flex:1;min-width:0;display:flex;flex-wrap:wrap;gap:0 8px;font-size:var(--fs-s)}
+.rv-where{font-weight:500;color:var(--ink-2)}.rv-under{color:var(--ink-3);overflow-wrap:anywhere}
+.rv-done{color:var(--add);font-size:var(--fs-xs);font-weight:500}
+.rv-t{margin-top:4px;font-size:var(--fs-m);line-height:1.5}
+.rv-t:not(.short):not(.same){display:grid;grid-template-columns:56px minmax(0,1fr);border-radius:var(--r-s);padding:4px 8px}
+.rv-l{color:var(--ink-3);font-size:var(--fs-xs);line-height:21px}
+.rv-w{white-space:pre-wrap;overflow-wrap:anywhere;max-height:240px;overflow:auto}
+.rv-t.old{background:var(--del-bg)}.rv-t.new{background:var(--add-bg)}
+.rv-t mark{background:none;color:inherit;font-weight:600;border-radius:2px}
+.rv-t.old mark{color:var(--del);text-decoration:line-through}.rv-t.new mark{color:var(--add);text-decoration:underline;text-underline-offset:3px}
+.rv-t.code .rv-w{text-align:left;font-family:var(--mono);font-size:var(--fs-s)}
+.rv-t.short{display:flex;flex-wrap:wrap;gap:0 8px;margin-top:0}.rv-t.short del{color:var(--del)}.rv-t.short ins{color:var(--add);text-decoration:none;font-weight:600}
+.rv-arrow{color:var(--ink-3)}[dir=rtl] .rv-arrow{transform:scaleX(-1)}
+.rv-t.same{color:var(--ink-2)}
+.rv-n{margin-top:4px;color:var(--ink-3);font-size:var(--fs-s)}
+.rv-err{color:var(--warn);font-size:var(--fs-s);margin-top:4px}.rv-err:empty{display:none}
+.rv-more{margin-top:4px;min-height:28px}
+.rv-at{flex-direction:column;align-items:flex-start}.rv-where{color:var(--ink);overflow-wrap:anywhere}.rv-under{font-size:var(--fs-xs)}
+.rv-t.short{font-variant-numeric:tabular-nums}.rv-t.short del{text-decoration:none;color:var(--ink-3)}.rv-t.short ins{color:var(--ink)}
+.rv-res{display:flex;align-items:baseline;gap:8px}
+.rv-moved{width:100%;border-collapse:collapse;margin-top:16px;font-size:var(--fs-s)}
+.rv-moved :is(th,td){padding:6px 0;font-weight:400;text-align:start;vertical-align:baseline}
+.rv-moved :is(td,thead th+th){text-align:end;padding-inline-start:12px;font-variant-numeric:tabular-nums;white-space:nowrap;color:var(--ink-3)}
+.rv-moved thead th{color:var(--ink-3);font-size:var(--fs-xs);font-weight:500}
+.rv-moved tbody tr{border-top:1px solid var(--line-2)}.rv-moved tbody th{overflow-wrap:anywhere}
+.rv-moved small{display:block;color:var(--ink-3);font-size:var(--fs-xs)}.rv-moved .w{color:var(--ink);font-weight:600}
