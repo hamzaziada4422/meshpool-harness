@@ -10,11 +10,13 @@ import pytest
 from meshpool_harness.agent import agent_guards as G
 from meshpool_harness.office_intent import draws_slide_picture
 
+from meshpool_harness.agent.core import Agent  # noqa: E402
+
 HOLDER = next(v for v in vars(G).values() if isinstance(v, type) and "_same_file_looks" in vars(v))
 
 
 def agent(root):
-    a = types.SimpleNamespace(root=str(root), ws=types.SimpleNamespace(edits=0), _LOOKED_FILE=HOLDER._LOOKED_FILE)
+    a = types.SimpleNamespace(root=str(root), ws=types.SimpleNamespace(edits=0), _LOOKED_FILE=HOLDER._LOOKED_FILE, _SAVES=Agent._SAVES)
     a.step = lambda g, cmd: HOLDER._same_file_looks(a, [{"function": {"name": "exec_command", "arguments": json.dumps({"cmd": cmd})}}], g)
     return a
 
