@@ -164,3 +164,26 @@ def test_growth_rates_are_not_added_up(tmp_path):
 def test_an_arabic_report_is_not_graded_by_english_words(tmp_path):
     items = [("h", (0, "تقرير الأداء")), ("p", "ارتفعت الإيرادات بنسبة 14% لتصل إلى 22 مليون دولار " + "وجاء النمو من الخليج " * 20), ("p", "بلغ هامش التشغيل 18%.")]
     assert D.grade(make(tmp_path, items), kind="report")["passed"]
+
+
+def test_only_what_is_wrong_goes_back(tmp_path):
+    """26 Dec 2026: a sound one-page proposal was sent back for a purpose, a source beside each figure and the blank cells
+    of the rows that name a group. Those are how one house writes, not faults."""
+    taste = [("h", (1, "Buy USD 7.65m forward")), ("p", "Cover is under the minimum of 75%. " + "We trade within five days. " * 30),
+             ("t", [["Period", "Net", "Trade"], ["Dollars", "", ""], ["0 to 3 months", "5,150", "1,100"], ["4 to 6 months", "5,320", "2,050"]]),
+             ("p", "The loss falls from ZAR 62.5m to ZAR 37.9m.")]
+    r = D.grade(make(tmp_path, taste), kind="report")
+    assert r["fails"] and D.wrong(r) == []
+    bad = taste + [("p", "The bank's rate is TBD, see Table 7."), ("h", (1, "Appendix"))]
+    assert {f["rule"] for f in D.wrong(D.grade(make(tmp_path, bad), kind="report"))} == {"W3", "W16", "W4"}
+
+
+def test_a_row_that_names_a_group_is_one_cell_across(tmp_path, monkeypatch):
+    from meshpool_harness.agent import office_mcp_server as O
+    monkeypatch.setattr(O, "_dest", lambda f, d, e, n=None, **kw: str(tmp_path / f))
+    md = ("# Cover\n\n| Period | Covered now | Trade |\n|---|---|---|\n| **Dollars, USD thousand** | | |\n| 0 to 3 months | 3,400 (66%) | 1,100 |\n"
+          "| 4 to 6 months | 1,300 (24%) | 2,050 |\n")
+    assert not O.make_document(md, "x.docx", _clarity=False)[1] and not O.make_pdf(md, "x.pdf")[1]
+    t = Document(str(tmp_path / "x.docx")).tables[0]
+    assert t.cell(1, 0)._tc is t.cell(1, 2)._tc and t.cell(1, 0).text == "Dollars, USD thousand"
+    assert t.cell(2, 1).paragraphs[0].alignment == 2 and t.cell(3, 2).text == "2,050"      # an amount with its share: right

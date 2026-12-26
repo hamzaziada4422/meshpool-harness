@@ -846,7 +846,20 @@ def headings(bs: list[Block]) -> list[tuple[int, str]]:
 
 _CUR = r"(?:[$\u20ac\u00a3\u00a5]|USD|EUR|GBP|EGP|SAR|AED|QAR|KWD|JPY|CHF|CAD|AUD|INR|LE|E£)"
 _FIGURE = re.compile(rf"^[-+(\u2212]*\s*{_CUR}?\s*[-+\u2212]?[\d\u0660-\u0669][\d\u0660-\u0669.,\u066b\u066c]*"
-                     rf"\s*(?:%|\u066a|x|bps|bn|mn|k|mm|m|b|tn|{_CUR})?\s*\)?$|^(?:n/?a|nm|-|\u2014|\u2013)$", re.I)
+                     rf"\s*(?:%|\u066a|x|bps|bn|mn|k|mm|m|b|tn|{_CUR})?\s*\)?(?:\s*\([-+\u2212]?\d[\d.,]*\s*%\))?$|^(?:n/?a|nm|-|\u2014|\u2013)$", re.I)
+
+
+def group_rows(b: Block) -> list[int]:
+    """The rows that only name the rows below them: "| **Dollars, USD thousand** | | | |". Each is one cell across the
+    table, and does not decide how wide the first column is."""
+    full = [any(c.strip() for c in r[1:]) for r in b.rows] + [False]          # a label above empty cells is a form's field
+    return [i for i, r in enumerate(b.rows) if i >= int(b.head) and not full[i] and full[i + 1]
+            and r[0].strip().startswith("**") and r[0].strip().endswith("**") and len(r[0].strip()) > 4]
+
+
+def data_rows(b: Block) -> list[list[str]]:
+    skip = group_rows(b)
+    return [r for i, r in enumerate(b.rows) if i not in skip]
 
 
 def aligns(b: Block) -> list[str]:

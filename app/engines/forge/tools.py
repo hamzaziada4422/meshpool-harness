@@ -10,6 +10,8 @@ write next to the user's files, so the agent can run them without asking.
 """
 from __future__ import annotations
 
+import contextlib
+import hashlib
 import json
 import os
 import re
@@ -141,6 +143,9 @@ def rounds_note(p, tool: str = "") -> str:
     """The note on the third check of one file in 30 minutes, or "": stop checking, deliver and list what is open. The
     call itself still runs. check_workbook, recalc_and_read and excel_audit each keep their own count (0.0.36 DCF run:
     recalc_and_read 31 times and excel_audit again and again on one workbook). MH_CHECK_ROUNDS=0 turns it off."""
+    if tool == "recalc_and_read":                    # reading a file after a change is the work, not a round of checks
+        with contextlib.suppress(OSError):
+            tool += ":" + hashlib.sha256(Path(p).read_bytes()).hexdigest()
     n = _count_check(Path(p), tool)
     if n >= 3 and os.environ.get("MH_CHECK_ROUNDS", "1") != "0":
         return ("\nYou have looked at this file often enough. Stop now and deliver it. Do not change figures or add lines "

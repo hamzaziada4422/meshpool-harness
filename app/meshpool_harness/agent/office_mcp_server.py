@@ -1353,7 +1353,7 @@ def _md_note(path, request: str = "") -> str:
         asked = latest_of(str(getattr(_CALL, "asked", None) or ""))
         res = doc_md.grade(str(path), request=asked)
         fails = [dict(x, fix="") for x in asked_for.check(str(path), asked)] if not is_change(asked, False) else []
-        fails = asked_for.once(fails + list(res.get("fails") or []))
+        fails = asked_for.once(fails + doc_md.wrong(res))
         fix = re.sub(r"(?m)^\[[\w:]+\] ", "- ", doc_md.fix_text(dict(res, fails=fails)))   # no codes
         every = [_fail(x["rule"], x["message"], n=x.get("n", 0)) for x in fails]
         count, said = (len(every), sum(x["n"] for x in every)), [x["message"] for x in every]
