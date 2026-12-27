@@ -158,7 +158,7 @@
 /* one line in a row of set height: beside the box for changing the text, a second line was cut in half at 800 px */
 .mem-row .mem-meta{flex-wrap:nowrap}.mem-row .mem-meta>*{flex:none}
 .mem-row .mem-meta>span:last-of-type{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-/* a narrow row (a small window with the sidebar open) says where it applies and where it comes from, in full; the rest needs more room */
+/* a narrow row (a small window with the sidebar open) says where it applies and where it comes from; the rest needs more room */
 .mem-row .mem-main{container-type:inline-size}
 .mem-row .mem-meta>.mem-src{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.mem-row .mem-meta>.mem-use{flex-shrink:999}
 @container (max-width:420px){.mem-row .mem-meta>.mem-kind,.mem-row .mem-meta>.mem-use{display:none}}

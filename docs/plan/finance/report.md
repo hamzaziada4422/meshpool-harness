@@ -40,7 +40,7 @@ Smaller mistakes in the cases that did not fail: a stress row in the credit mode
 - The warning about a doubtful figure in a photo was written and never shown. It is shown now.
 - An item is "late" only when the books show that such items come late.
 - Figures without a number format, such as 1.07773015600891, are pointed out while the workbook is made.
-- On the Memory page in a small window, each line now shows in full where a memory applies and where it came from. The whole overlap check then passes, 370 of 370.
+- On the Memory page in a small window, you can read where a memory applies and where it came from; beside a long project name the last word still ends in dots. The whole overlap check then passes, 370 of 370.
 - A summary box at the bottom of any column of a slide is refused, not only a full-width one.
 
 ## What is still worse than Claude
