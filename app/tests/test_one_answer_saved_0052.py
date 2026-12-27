@@ -178,7 +178,7 @@ def test_a_note_about_a_missing_file_is_part_of_the_answer(tmp_path, sess):
     said = "The budget is ready: I saved notes-final.docx."
     a, ev = _run(tmp_path, [said] * 6)
     out = a.send("prepare the holiday budget")
-    assert out.startswith(said) and "could not confirm that notes-final.docx exists" in out
+    assert out.startswith(said) and '"notes-final.docx" was not saved' in out
     assert a.messages[-1]["content"] == out
     sess.emit({"type": "user", "text": "prepare the holiday budget"})
     for e in ev:

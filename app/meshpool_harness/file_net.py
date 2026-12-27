@@ -46,6 +46,13 @@ def missing(kinds: list[str], wrote: list[str]) -> list[str]:
     return [k for k in kinds if not exts & set(KINDS[k])]
 
 
+def named_not_saved(evs: list, kinds: list[str]) -> list[str]:
+    """The files of the kinds asked for that the turn's reply names as made and that are not on disk (deliver.py)."""
+    exts = {x for k in kinds for x in KINDS[k]}
+    rows = [e for e in evs if e.get("type") == "files"][-1:]
+    return [Path(str(m)).name for e in rows for m in e.get("missing") or [] if Path(str(m)).suffix.lower() in exts][:3]
+
+
 def written_since(folder: Path, since: float) -> list[str]:
     """Files under folder changed since `since` (Undo off: no checkpoint journal to ask)."""
     out, seen = [], 0

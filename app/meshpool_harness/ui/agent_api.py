@@ -1506,13 +1506,16 @@ class Session:
             from meshpool_harness import file_net as FN     # the kinds of file this turn was to make: an earlier one is not it
             due = {x for k in (FN.KINDS if asked.startswith(FN.WRITE_NEXT) else FN.wanted(asked)) for x in FN.KINDS[k]}
             past = [f for f in old if f.get("new", True) and Path(str(f.get("name") or "")).suffix.lower() not in due]
-            bad = DL.still_broken(bad, turn, root, good, reply, asked, t0)
+            # the files the person attached, in this message or an earlier one, and those a step opened: never "missing"
+            given = DL.given_names((e.get("text") for e in evs if e.get("type") == "user"), self.attachments_dir()) - DL.wrote_loose(turn)
+            calls = "\n".join(DL.strings(e) for e in turn if e.get("type") == "tool_start")
+            bad = DL.still_broken(bad, turn, root, good, reply, asked, t0, given, calls)
             # a scratch copy that is gone is no loss ("I could not find a usable file for: Board update.pdf", 24 December)
             bad = [b for b in bad if not re.search(r"(?:^|[/\\])te?mp[/\\]", os.path.relpath(str(b["path"]), root)
                                                    if os.path.isabs(str(b["path"])) else str(b["path"]), re.I)
                    and not DL._INTERNAL_RX.search(str(b["path"])) and not DL.only_scratch(str(b["path"]), turn, named)]
             told = {Path(str(b["path"])).name.lower() for b in bad}              # each file is named once
-            missing = [m for m in DL.claims_missing(reply, root, good, asked, t0, before, past) if Path(m).name.lower() not in told]
+            missing = [m for m in DL.claims_missing(reply, root, good, asked, t0, before, past, given, calls) if Path(m).name.lower() not in told]
             try:                                     # owner, Dec 2026: no firm name or logo the user did not ask for, on
                 from engines.forge import brand_guard as _BG     # every deck and Word file, from any agent
                 said = "\n".join(str(e.get("text") or "") for e in evs if e.get("type") == "user")
@@ -3425,7 +3428,7 @@ class Session:
         if out["interrupted"] or out["error"]:
             return None
         said = next((str(e.get("text") or "") for e in evs if e.get("type") == "user"), "").split("\u200b")[0].strip()
-        retry = said == FN.WRITE_NEXT
+        retry = said.startswith(FN.WRITE_NEXT)
         if not retry:
             self._file_net_ask, self._file_net_since = said, getattr(self, "t_turn", time.time())
         ask = getattr(self, "_file_net_ask", "") or ""
@@ -3437,7 +3440,11 @@ class Session:
         if retry or wrote is None:                   # the first turn's files too, or no journal to ask
             wrote = list(wrote or []) + FN.written_since(folder, getattr(self, "_file_net_since", time.time()))
         gone = FN.missing(kinds, wrote)
-        if not gone:
+        if not gone:                                 # a file of that kind is there; is every file the reply names?
+            lost = [] if retry or isinstance(self.agent, Agent) else FN.named_not_saved(evs, kinds)
+            if lost:
+                self.emit({"type": "status", "text": f"{', '.join(lost)} was not saved: asking the agent to save it."})
+                return (FN.WRITE_NEXT + f" Your reply names {', '.join(lost)}, and no such file is on disk.", None)
             return None
         # meshpool's own agent already sends a turn back in its loop (a file named but not on disk, a command for an
         # answer, a deliverable not written) and says what it could not confirm: nothing more is done about it here

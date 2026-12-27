@@ -322,13 +322,13 @@ def test_a_deck_saved_outside_the_folder_counts_as_made(page):
 def test_a_deck_the_turn_only_read_is_not_the_slide_file_that_was_made(page, inside):
     row = dict(_row(inside), new=False)
     got = _play(page, f"t-0052-read-{inside}", {"files": [row], "broken": [], "missing": ["deck.pptx"]}, turns=[])
-    assert "deck.pptx (it does not exist)" in got["warn"] and "No slide file was made" in got["miss"], got
+    assert "no such file was saved" in got["warn"] and "No slide file was made" in got["miss"], got
 
 
 def test_with_nothing_delivered_both_lines_still_show(page, tmp_path, monkeypatch):
     ev = _turn(tmp_path, monkeypatch, _ran("python make.py", "Saved deck.pptx"), "I created deck.pptx.")
     got = _play(page, "t-0052-none", {k: ev[k] for k in ("files", "broken", "missing")})
-    assert "deck.pptx (it does not exist)" in got["warn"] and "No slide file was made" in got["miss"], got
+    assert "no such file was saved" in got["warn"] and "No slide file was made" in got["miss"], got
 
 
 # ------------------------------------------------------------------------------------------------- no internal codes

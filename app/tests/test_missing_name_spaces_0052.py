@@ -7,7 +7,9 @@ from meshpool_harness.core import deliver as DL
 GHOST, MEMO = "Ghost deck.pptx", "Credit memo Acme.docx"
 NOTE = ("(I could not confirm that {} exists on your computer, so treat it as not made.)",
         "I read your message: [meshpool] Your reply says {} was made, but no such file exists on disk (",
-        "I could not find a usable file for: {} (it does not exist). Treat it as not made, and ask me to make it again.")
+        "I could not find a usable file for: {} (it does not exist). Treat it as not made, and ask me to make it again.",
+        '("{}" was not saved: there is no such file on your computer.)',            # what the app says since 0.0.55
+        'The answer names "{}", but no such file was saved.')
 
 
 def missing(reply, root, asked="make it", made=()):

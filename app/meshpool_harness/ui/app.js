@@ -2938,8 +2938,17 @@ function applyEvRaw(ev) {
     case "files": {                                      // the server checked these on disk (core/deliver.py): each gets a card
       for (const f of ev.files || []) { if (f.inside) { (cur.sent ||= new Set()).add(String(f.path).replace(/\\/g, "/")); if (f.image) (cur.pics ||= {})[f.path] = f.image; else if (cur.pics && f.new !== false) delete cur.pics[f.path]; if (!(cur.tpaths ||= []).includes(f.path)) cur.tpaths.push(f.path); if (f.named) (cur.named ||= new Set()).add(f.path); if (f.new === false) (cur.read ||= []).push(f.path); } else { (cur.xfiles ||= []).push(f); if (f.new !== false) (cur.xmade ||= []).push(String(f.name || "")); } }
       cur.lost = [...(ev.broken || []).map(b => String(b.path)), ...(ev.missing || []).map(String)];
-      const bad = [...(ev.broken || []).map(b => `${String(b.path).split(/[\\/]/).pop()} (${b.why})`), ...(ev.missing || []).map(n => String(n).split(/[\\/]/).pop()).filter(n => !/^out_\d{3,}_[\w.-]+\.txt$/i.test(n)).map(n => `${n} (it does not exist)`)];   // the app's own saved tool results are never a file to deliver
-      if (bad.length) add(esc(`I could not find a usable file for: ${bad.join(", ")}. Treat ${bad.length === 1 ? "it" : "them"} as not made, and ask me to make ${bad.length === 1 ? "it" : "them"} again.`), "note warn");
+      const last = p => String(p).split(/[\\/]/).pop(), here = new Set((ev.files || []).map(f => last(f.path || f.name || "")));
+      if (cur.lostNote && cur.lostNote.names.every(n => here.has(n))) { cur.lostNote.el.remove(); cur.lostNote = null; }      // the agent went back and saved it
+      const none = "it does not exist", bad = (ev.broken || []).filter(b => b.why !== none).map(b => `${last(b.path)} (${b.why})`);
+      const lost = [...(ev.broken || []).filter(b => b.why === none).map(b => last(b.path)), ...(ev.missing || []).map(last)].filter(n => !/^out_\d{3,}_[\w.-]+\.txt$/i.test(n));   // the app's own saved tool results are never a file to deliver
+      if (bad.length) add(esc(`This did not come out right: ${bad.join(", ")}.`), "note warn");
+      if (lost.length) {                                 // the owner, 0.0.55: the old line told the person to ask for it again
+        const el = add(esc(`The answer names ${lost.map(n => `"${n}"`).join(", ")}, but no such file was saved.`), "note warn"), b = document.createElement("button");
+        b.className = "linkbtn"; b.textContent = lost.length === 1 ? "Make it now" : "Make them now";
+        b.onclick = () => { if ($("#input").value.trim()) { toast("Send or clear the message you are writing first."); return; } sendCmd(`Make ${lost.join(", ")} now and save ${lost.length === 1 ? "it" : "them"} in this chat's folder.`); };
+        el.append(" ", b); cur.lostNote = {el, names: lost};
+      }
       safe(() => bdEvent(cur, ev, add));
       if (cur.xfiles?.length) safe(() => pvExternalCards(add, cur.xfiles.splice(0)));
       break; }
