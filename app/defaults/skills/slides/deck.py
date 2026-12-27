@@ -505,8 +505,8 @@ class Page:
         self._add(f"the text {_plain(head or paras[0])[:40]!r}", box, [*heads, body], high, put, lambda step: high(step, 14))
 
     def callout(self, box, *paras, head=""):
-        """Words on a tinted panel, as high as they need, beside a chart or table and never across the bottom of a page: the
-        decision asked for, the one thing the title does not say."""
+        """Words on a tinted panel, as high as they need, beside a chart or table and never under the rest of a page: one
+        condition or term, once in a deck. No summary and no decision, which the title says."""
         self._panels(box, [box], [(head, _flat(paras))], f"the panel {_plain(head or _flat(paras)[0])[:40]!r}")
 
     def steps(self, box, *items):

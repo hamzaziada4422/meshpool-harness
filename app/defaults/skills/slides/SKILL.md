@@ -17,7 +17,7 @@ Boxes: a, b = p.body.cols(3, 2); top, low = p.body.rows(1, 2)
 p.bars(a, names, {"Budget": [..], "Actual": [..]}, title="Revenue, EUR million", fmt="#,##0.0", highlight=None, stacked=False, across=False); p.line(a, names, series, title="", fmt="", low=None)   # a flat series: a dashed limit
 p.bridge(a, [("Budget", 10.5), ("Price", -1.6), ("Actual", 8.9)], title="")   # ("Costs", 0.4, "bad"): a rise that hurts
 p.table(b, rows, title="", widths=None, total=False, mark=[])
-p.bullets(b, "**Price** fell in May", "..", head=""); p.text(b, "..", head=""); p.callout(b, "..", head="Decision")   # beside a chart, never at the bottom
+p.bullets(b, "**Price** fell in May", "..", head=""); p.text(b, "..", head=""); p.callout(b, "..")   # for one condition or term, once in a deck; never a summary or the decision, and never under the rest
 p.numbers(top, ("8.9m", "EBITDA", "budget 10.5"), ..); p.steps(low, ("By 12 May", "Call the bank"), ..); p.picture(b, file, about="")
 A teaser or profile on one A4 page: d.profile(..), see help(Deck.profile).
 p.slide: the python-pptx slide, for anything else. d.save("Name.pptx") says what is wrong.
