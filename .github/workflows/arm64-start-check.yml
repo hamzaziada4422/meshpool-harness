@@ -1,0 +1,32 @@
+# Temporary, for this branch only: starts the Apple silicon app already built from main (Release run 52071573097) on real
+# Apple silicon, with the same smoke test and machines as mac-arm64-smoke in release.yml. It publishes nothing.
+name: arm64 start check
+on:
+  push:
+    branches: [claude/bold-feynman-9w8141]
+    paths: [".github/workflows/arm64-start-check.yml"]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  start:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [macos-26, macos-15]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 9886f2b6013e6586a9ce17301e95eb66d56245c7
+      - name: The app that was built
+        env: {GH_TOKEN: "${{ github.token }}"}
+        run: gh run download 52071573097 --repo "$GITHUB_REPOSITORY" --pattern 'mac-arm64-*' --dir built
+      - name: Smoke test the Apple silicon disk image on Apple silicon
+        run: |
+          set -euo pipefail
+          [ "$(uname -m)" = arm64 ] || { echo "this runner is $(uname -m), not arm64"; exit 1; }
+          DMG=$(find built -path '*mac-arm64-*' -name Meshpool.dmg | head -1)
+          shasum -a 256 "$DMG"
+          bash packaging/mac/smoke_dmg.sh "$DMG"
