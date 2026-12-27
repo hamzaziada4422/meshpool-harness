@@ -17,6 +17,7 @@ import threading
 from pathlib import Path
 
 from meshpool_harness import config as C
+from meshpool_harness import rtl
 
 
 def swallowed(exc, where):                 # one debug-log line for an error carried on after (core/swallowed.py);
@@ -154,6 +155,8 @@ def _engine(script: str, cls: bool = True, slot: int = 0):
                 raise FileNotFoundError(f"the {script} OCR model file is not the expected one, so it was not used")
             params.update({"Rec.lang_type": LangRec(script), "Rec.ocr_version": OCRVersion.PPOCRV5,
                            "Rec.model_type": ModelType.MOBILE, "Rec.model_path": str(path)})
+            if script == "arabic":
+                params["Global.max_side_len"] = ARABIC_SIDE          # the engine's own 2,000 would undo _enlarged
         e = RapidOCR(params=params)
         _ENGINES[(script, cls, slot)] = e
         return e
@@ -237,6 +240,22 @@ def _quality(r: tuple) -> float:
     return mean * (letters + 1) * (0.5 + _coverage(txts, boxes))
 
 
+ARABIC_SIDE = 4000
+
+
+def _enlarged(arr):
+    """A page for the Arabic reader, up to twice as wide and half as high again. Arabic zeros are dots and its digits thin: at
+    the size of a phone photo the reader dropped many of the zeros (three photographed statements of 27 Dec 2026: 49 of 79
+    figures right as they came, 67 enlarged)."""
+    import numpy as np
+    from PIL import Image
+    h, w = arr.shape[:2]
+    fx, fy = min(2.0, ARABIC_SIDE / w), min(1.5, ARABIC_SIDE / h)
+    if fx <= 1.05 and fy <= 1.05:
+        return arr
+    return np.array(Image.fromarray(arr).resize((int(w * max(1.0, fx)), int(h * max(1.0, fy))), Image.LANCZOS))
+
+
 def read_image(img, lang: str = "auto") -> dict:
     """OCR one image (path, bytes or PIL image). Returns {"text", "script", "confidence"}."""
     if not available():
@@ -257,17 +276,19 @@ def read_image(img, lang: str = "auto") -> dict:
     want = (lang or "auto").strip().lower()
     if want not in ("auto", "multi"):
         script = EXTRA.get(want, "multi")
-        txts, mean, boxes = _run(script, arr)
+        txts, mean, boxes = _run(script, _enlarged(arr) if script == "arabic" else arr)
         return {"text": _lines(txts, boxes), "script": script, "confidence": round(mean, 3)}
     best = ("multi",) + _run("multi", arr)
     if _weak(best[1], best[2], best[3]):
         for script in ("arabic", "cyrillic"):
             try:
-                cand = (script,) + _run(script, arr)
+                cand = (script,) + _run(script, _enlarged(arr) if script == "arabic" else arr)
             except FileNotFoundError:
                 continue
             if _quality(cand) > _quality(best) * 1.05:
                 best = cand
+                if script == "arabic" and rtl.is_rtl("".join(cand[1])):
+                    break                             # Arabic words were read: not a page in Cyrillic, and a third pass saved
     script, txts, mean, boxes = best
     return {"text": _lines(txts, boxes), "script": script, "confidence": round(mean, 3)}
 

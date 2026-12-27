@@ -77,3 +77,22 @@ def test_a_missing_model_is_still_skipped_by_the_table_reader(monkeypatch):
         raise FileNotFoundError("the arabic OCR model is not in this install")
     monkeypatch.setattr(ocr, "_engine", engine)
     assert ocrtable._run("arabic", "page") == []
+
+
+def test_an_arabic_photo_is_read_enlarged_and_not_a_third_time(monkeypatch):
+    """At the size of a phone photo the Arabic reader dropped many of the zeros, which are dots (27 Dec 2026)."""
+    import pytest
+    np = pytest.importorskip("numpy")
+    from PIL import Image
+    seen = []
+
+    def run(script, img):
+        seen.append((script, img.shape[:2]))
+        box = [(0, 0), (40, 0), (40, 10), (0, 10)]
+        return (["1,2E.", "r"], 0.6, [box, box]) if script == "multi" else (["إجمالي الأصول", "٣٤،٨٧٥،٠٠٠"], 0.9, [box, box])
+    monkeypatch.setattr(ocr, "available", lambda: True)
+    monkeypatch.setattr(ocr, "_run", run)
+    got = ocr.read_image(Image.new("RGB", (1000, 1400), "white"))
+    assert got["script"] == "arabic" and "٣٤،٨٧٥،٠٠٠" in got["text"]
+    assert seen == [("multi", (1400, 1000)), ("arabic", (2100, 2000))]          # and no pass for Cyrillic
+    assert ocr._enlarged(np.zeros((4000, 3990, 3), "uint8")).shape == (4000, 3990, 3)          # a large scan stays as it is

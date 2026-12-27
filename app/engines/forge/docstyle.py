@@ -251,8 +251,9 @@ def rtl_document(doc) -> int:
     """Mark every right-to-left paragraph and table of a finished document; the number of paragraphs marked."""
     from meshpool_harness import rtl as RTL
     n = 0
+    whole = RTL.is_rtl(" ".join(p.text for p in doc.paragraphs))       # an Arabic letter: also a line with more Latin than Arabic in it
     for p in doc.paragraphs:
-        if RTL.is_rtl(p.text):
+        if RTL.is_rtl(p.text) or whole and RTL.has_rtl(p.text):
             rtl_paragraph(p)
             n += 1
         elif RTL.has_rtl(p.text):       # an Arabic phrase inside an English sentence: its runs only

@@ -13,7 +13,8 @@ Tabs: Inputs (sourced, dated), Offer, Sources and uses, Combined EPS, Value, Sen
 
 - **Offer**: price per share x diluted shares **at the offer price** (options by the treasury method) = equity value; + net debt taken on = enterprise value. Premium against the price before any rumour. Take the options from the annual report note, not only from the summary.
 - **Sources and uses** tie: shares bought, target's debt repaid, fees; paid from cash, new loans, new shares. New shares = shares part / acquirer's price now.
-- **Combined profit** = both net profits + synergies of that year x (1 - tax) - lost interest on cash used x (1 - tax) - interest on new loans x (1 - tax) - amortisation of acquired intangibles x (1 - tax). Fees are one-off: show EPS before and after them.
+- **Combined profit** = both net profits + synergies of that year x (1 - tax) - lost interest on cash used x (1 - tax) - interest on new loans x (1 - tax) - amortisation of acquired intangibles x (1 - tax). Fees are one-off.
+- **What the accretion leaves out** stands beside it wherever it is named, in the files and in your reply: before or after amortisation of the acquired intangibles, fees and one-off costs. If their test is "before", give the figure after them too.
 - **Combined EPS** = that / (acquirer's shares + new shares). **Accretion** = combined EPS / the acquirer's EPS alone - 1, for the same year end. Synergies come in over time: often a quarter to a half in year one.
 - **Synergies needed to break even** = (EPS alone - combined EPS) x combined shares / (1 - tax).
 - **Value**: today's value of synergies after tax and after the cost of getting them, against the premium paid. Return on the money in year three (operating profit after tax / enterprise value + fees) against the cost of capital.

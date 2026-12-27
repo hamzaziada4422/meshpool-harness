@@ -26,7 +26,7 @@ One printed A4 page unless they say otherwise, with the figures and a chart in t
 5. Sales and EBITDA over three years as a chart; a small table with growth, margin, capex and debt.
 6. What is for sale, why now, the steps and dates, whom to contact at the adviser.
 
-Say which figures are audited, which are adjusted and by what. A weak point that buyers will find in a week (one large customer, the owner runs it all) is told in one calm line.
+Rounded figures are rounded by code from the exact ones, never by eye: 87.6 to the nearest 5 is 90. Say which figures are audited, which are adjusted and by what. A weak point that buyers will find in a week (one large customer, the owner runs it all) is told in one calm line.
 
 ## The buyer list
 

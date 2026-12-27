@@ -60,6 +60,15 @@ def test_an_arabic_document_reads_from_the_right(proj):
     assert d.paragraphs[0]._p.pPr.find("{http://schemas.openxmlformats.org/wordprocessingml/2006/main}bidi") is not None
 
 
+def test_a_line_with_a_latin_name_in_an_arabic_document_starts_on_the_right_too(proj):
+    """27 Dec 2026: the last line of an Arabic teaser, an English company name and two Arabic words, stood on the left."""
+    msg, err = O.make_document(AR + "\nNorthern Harbour Advisory. مشروع زيتونة.\n", "ar2.docx")
+    assert not err, msg
+    from docx import Document
+    line = next(p for p in Document(str(proj / "ar2.docx")).paragraphs if "Harbour" in p.text)
+    assert line._p.pPr.find("{http://schemas.openxmlformats.org/wordprocessingml/2006/main}bidi") is not None
+
+
 def test_an_english_document_gets_no_rtl_marks(proj):
     msg, err = O.make_document("# Plan\n\nThe word سلام means peace.\n\n| a | b |\n|---|---|\n| 1 | 2 |\n", "en.docx")
     assert not err, msg

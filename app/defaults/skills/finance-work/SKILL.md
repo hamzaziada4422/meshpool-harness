@@ -5,6 +5,20 @@ description: How any finance file is thought through before a cell or page is ma
 
 # Finance work
 
+## The guide for the job
+
+This page is half of it. Read the one that fits now, in your next command, before the files are planned: `cat "$TMPDIR/<name>.md"`, or the skill of that name. It holds the steps, the traps and the pages of that job.
+- finance-credit-paper: lend or not, how much, covenants, spreading accounts
+- finance-lbo: a buyout, returns, an investment committee paper
+- finance-buy-side-deal-analysis: a company buys another, merger model, accretion, exchange ratio
+- finance-variance-analysis: budget against actual, monthly report, board pack, forecast for the year
+- finance-reconciliation: an account that doesn't tie, month-end journals
+- finance-model-check: find or fix the mistakes in a model
+- finance-trading-comps: peers and multiples
+- finance-results-note: a listed company's results, estimates and rating
+- finance-teaser: a blind profile and the buyer list
+- finance-deck-refresh: bring their own deck up to date, or check it before it goes out
+
 ## Settle this first
 
 Write it for yourself in a few lines, with figures you worked out from their files, before any page:
@@ -29,17 +43,3 @@ A line without a figure means the work is not done yet. Then write the page titl
 - On a slide the title carries the message. No box across the bottom that says it again.
 - Thousands or millions, currency, month or year to date, last twelve months or next: check before you add or divide, and write the unit on every table and chart.
 - Your reply: the answer with its figure, the one weak point, what they must decide. Not how you worked.
-
-## The guide for the job
-
-Read the one that fits: `$TMPDIR/<name>.md`, or the skill of that name.
-- finance-credit-paper: lend or not, how much, covenants, spreading accounts
-- finance-lbo: a buyout, returns, an investment committee paper
-- finance-buy-side-deal-analysis: a company buys another, merger model, accretion, exchange ratio
-- finance-variance-analysis: budget against actual, monthly report, board pack, forecast for the year
-- finance-reconciliation: an account that doesn't tie, month-end journals
-- finance-model-check: find or fix the mistakes in a model
-- finance-trading-comps: peers and multiples
-- finance-results-note: a listed company's results, estimates and rating
-- finance-teaser: a blind profile and the buyer list
-- finance-deck-refresh: bring their own deck up to date, or check it before it goes out
