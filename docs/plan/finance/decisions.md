@@ -138,3 +138,8 @@
 - Room to finish: the app keeps asking for 64,000 tokens and counts on 16,384 on meshpool's gateway. Asking for only 16,384 would hide a raised limit until a release, and the reply is the same either way.
 - A call that is cut off is never run. What it had written is kept in the chat's scratch folder, not in the person's folder, and the model goes on from its last line.
 - After a reply that was only thinking, the next one is asked for with the lowest effort. This holds for that one reply, also when the person chose High.
+- An upright A4 page is only for something that will be printed. "One slide for my boss" came out as a printed sheet.
+- Text on a bar and the length of a title are taste. They go to the log, not back to the model.
+- A broken page goes back once a turn. Only a file that doesn't open or a cell with an error goes back a second time.
+- Figures in a photo are read twice: by the model, and by the reader in the Windows and Linux apps. The Mac app has no such reader, so there the model looks a second time at an enlarged cut.
+- The cases with photos are played with that reader in place on both versions, 0.0.54 too, as in the Windows and Linux apps.
