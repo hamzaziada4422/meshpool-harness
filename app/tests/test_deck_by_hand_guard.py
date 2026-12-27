@@ -506,7 +506,8 @@ def test_words_have_one_size_whatever_the_script_asks_for(tmp_path):
     a, b = side.rows(3, 2)
     p.bullets(a, *["**Milk** cost more than the budget had and stays there"] * 5, size=12)
     p.callout(b, "Decide the price of milk before the year ends.", head="What it means")
-    assert d.save(tmp_path / "x.pptx") == []
+    d.save(tmp_path / "x.pptx")
+    assert ["stands under the rest" in w for _, w in d.faults] == [True]        # a summary under the points is named, nothing else is
     assert len({r.font.size.pt for x in p.slide.shapes if x.name == "Text" for q in x.text_frame.paragraphs for r in q.runs}) == 1
 
 
@@ -567,8 +568,9 @@ def test_a_rise_in_an_arabic_bridge_has_no_sign_on_the_wrong_side():
     assert "\u200e18.2" in text and "\u200e\u221226.3" in text and not any("+" in x for x in text)
 
 
-def test_a_panel_across_the_bottom_is_told_to_go_and_one_beside_a_table_is_not():
-    """No summary box at the bottom of a slide (owner); the small model put "Decision" under a table that said it (27 Dec 2026)."""
+def test_a_panel_under_the_rest_is_told_to_go_and_one_beside_a_table_is_not():
+    """No summary box at the bottom of a slide (owner); the small model put "Decision" under a table that said it, and once the
+    page's title again under a table in the right column (27 Dec 2026)."""
     rows = [["A$ million", "0.42", "0.38"]] + [[f"Line {i}", "387", "271"] for i in range(7)]
     d = Deck()
     p = d.page("Offer 0.38 shares and not 0.42", source="Model")
@@ -579,8 +581,14 @@ def test_a_panel_across_the_bottom_is_told_to_go_and_one_beside_a_table_is_not()
     a, b = p.body.cols(3, 2)
     p.table(a, rows)
     p.callout(b, *["Do not approve 0.42. Offer 0.38 or lower, as the savings are worth less than the premium at 0.42."] * 3, head="Decision")
+    p = d.page("Offer 0.38 shares and not 0.42", source="Model")
+    a, b = p.body.cols(3, 2)
+    p.bars(a, ["0.42", "0.38"], {"Premium": [387, 271], "Savings": [281, 281]}, title="A$ million")
+    top, low = b.rows(3, 1)
+    p.table(top, rows[:6])
+    p.callout(low, "The value test decides it. Break-even is about 0.383.")
     d.save(os.devnull)
-    assert [n for n, w in d.faults if "across the bottom" in w] == [1] and any("beside the table" in w for _, w in d.faults)
+    assert [n for n, w in d.faults if "stands under the rest" in w] == [1, 3] and any("a column of its own" in w for _, w in d.faults)
 
 
 @pytest.mark.parametrize("text,shown", [

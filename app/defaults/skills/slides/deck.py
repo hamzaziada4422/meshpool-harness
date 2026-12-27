@@ -425,9 +425,10 @@ class Page:
                     self.fault(f"{p.what} is too long for its box: shorten it or give it more room")
             return
         for p in self.parts:
-            if p.what.startswith("the panel ") and p.slot.w > 0.9 * self.body.w and any(q.slot.y < p.slot.y - 0.05 for q in self.parts):
-                self.fault(f"{p.what} lies across the bottom of the page and repeats what stands above it: say it in the title and leave the panel out, "
-                           "or put it beside the table or chart, with l, r = p.body.cols(3, 2)")
+            if p.what.startswith("the panel ") and any(q.slot.y < p.slot.y - 0.05 and q.slot.x < p.slot.x + p.slot.w - 0.05
+                                                       and p.slot.x < q.slot.x + q.slot.w - 0.05 for q in self.parts):
+                self.fault(f"{p.what} stands under the rest of the page as a summary: say it in the title and leave the panel out, "
+                           "or give it a column of its own, with l, r = p.body.cols(3, 2)")
         tree = Tree(self.parts)
         over = tree.high(step) - room.h
         if over > 0.04:

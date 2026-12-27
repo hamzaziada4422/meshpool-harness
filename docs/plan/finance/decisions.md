@@ -165,3 +165,4 @@
 - 27 Dec: the warning that should have named the cash figure to the person was written into the log and never sent to the chat: our mistake, and the test had only looked at the function that writes it. It reaches the screen now, and the test plays a whole turn.
 - 27 Dec: the model kept its figure because "the total fits", but it had worked out the stock from that same total. The message now says that such a total proves nothing.
 - 27 Dec: the other seven cases, the measurements and the blind comparison are still finished on 5dd6bfe9b, so the owner sees where it stands. The second GitHub run is kept for the next candidate.
+- 27 Dec: the slide kit named a summary panel only when it lay across the whole page; one under a table in a column went through. Any panel under the rest of its column is named now.
