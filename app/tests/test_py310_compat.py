@@ -11,7 +11,7 @@ import pytest
 APP = Path(__file__).resolve().parents[1]
 ROOT = APP.parent
 DIRS = [APP / "meshpool_harness", APP / "engines", APP / "tests", ROOT / "testkit", ROOT / "packaging"]
-SWEEP = [APP / "meshpool_harness", APP / "engines", ROOT / "packaging", ROOT / "testkit"]
+SWEEP = [APP / "meshpool_harness", APP / "engines", APP / "tests", ROOT / "packaging", ROOT / "testkit"]   # the tests run on 3.10 too
 
 
 def _pyfiles(dirs):

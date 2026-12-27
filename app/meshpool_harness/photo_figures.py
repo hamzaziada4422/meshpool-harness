@@ -3,8 +3,9 @@
 A model with eyes and the reader (ocr.py) misread different digits of a photographed page. The message already asks for
 the comparison, and a depreciation of 24,875 still went into a sheet under a text that said 34,875,000 (27 Dec 2026).
 Counting digits is work for code: near() names each figure of the file that no picture shows, while a picture shows one
-that is the same but for one digit and that the file doesn't have. Which of the two is printed there is the model's to
-look up, so nothing here is called a mistake and the person is told nothing."""
+that is the same but for one digit and that the file doesn't have. Neither is called the mistake: a
+printed total settles it, else a closer look, and in doubt the reader's figure stands and is named as one to confirm. In
+the runs of that case each figure the reader had wrong was settled by a total; both that no total settled were the reader's."""
 from __future__ import annotations
 
 import re
@@ -12,14 +13,15 @@ import unicodedata
 from pathlib import Path
 
 _GROUPED = re.compile(r"(?<![\d.,])\d{1,3}(?:[.,]\d{3})+(?![\d.,]*\d)")
+_COMMAS = dict.fromkeys((0x60C, 0x66B, 0x66C), ",")           # the Arabic comma, decimal sign and thousands sign
 _MOST = 6
-# the pair that is taken for each other most: every one of the misread figures of 27 Dec 2026 was a 3 read as a 2
+# the pair most often taken for each other, in both directions
 _TEETH = " In Arabic digits ٢ (2) has one dip at the top and ٣ (3) has two: put the digit beside a sure ٢ and a sure ٣ of the same page."
 
 
 def _western(text: str) -> str:
     out = "".join(str(unicodedata.digit(ch)) if ch.isdigit() else ch for ch in text)
-    return re.sub("[\u060c\u066b\u066c]", ",", out)
+    return out.translate(_COMMAS)
 
 
 def seen(messages) -> dict[str, str]:
@@ -31,7 +33,7 @@ def seen(messages) -> dict[str, str]:
         for part in text.split("[Text in the attached image ")[1:]:
             part = part.split("\n[meshpool]")[0]
             for x in _GROUPED.finditer(_western(part)):                # _western keeps every character in its place
-                out.setdefault(re.sub(r"\D", "", x.group()), part[x.start():x.end()])
+                out.setdefault("".join(c for c in x.group() if c.isdigit()), part[x.start():x.end()])
     return out
 
 
@@ -81,9 +83,11 @@ def look_again(report: dict, root, printed: dict[str, str]) -> str:
     if not lines:
         return ""
     return ("\nEach figure below is one digit away from what the app's reader saw in the attached picture, so one of the two was "
-            "misread. Cut that place out of the picture, enlarge it four times and look. Keep what is printed there. If the file had "
-            "it wrong, correct it, and what follows from it in the other files and in your answer. A figure you worked out yourself "
-            "stays." + (_TEETH if any(not x.isascii() for x in lines) else "") + "\n" + "\n".join(f"- {x}" for x in lines[:_MOST]))
+            "misread. A total printed on the page that fits only one of them settles it. Where no total can tell (another line of that "
+            "sum is unreadable, or there is none), cut the place out of the picture, enlarge it four times and look. If that leaves any "
+            "doubt, use the reader's figure and name it among those to confirm. When the file had it wrong, correct it, and what follows "
+            "from it in the other files and in your answer. A figure you worked out yourself stays."
+            + (_TEETH if any(not x.isascii() for x in lines) else "") + "\n" + "\n".join(f"- {x}" for x in lines[:_MOST]))
 
 
 def near(path, printed: dict[str, str]) -> list[str]:

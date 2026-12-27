@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import json
 import os
-from datetime import UTC, datetime
+from datetime import datetime, timezone
 from pathlib import Path
 
 UNIT = {"deck": "slide", "document": "page", "pdf": "page", "email": "word"}
@@ -45,7 +45,7 @@ def figure(fid: str, name: str, value, unit: str = "", **more) -> dict:
 
 
 def write_job(mh, chat: str, **new) -> dict:
-    start = {"v": 1, "at": datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"), "from": "model", "files": [], "decisions": [], "tasks": [], "terms": [], "assumed": [],
+    start = {"v": 1, "at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"), "from": "model", "files": [], "decisions": [], "tasks": [], "terms": [], "assumed": [],
              "outline": [], "dropped": []}
     return _write(_path(mh, chat, "job.json"), new, start)
 

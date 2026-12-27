@@ -145,4 +145,4 @@
 - The cases with photos are played with that reader in place on both versions, 0.0.54 too, as in the Windows and Linux apps.
 - 27 Dec: photographed Arabic pages are read at two sizes, and a figure the two sizes read differently shows both ("[6,500 or 61,500]"). 71 of 79 figures of three photos are right, 49 before. It takes about twice as long. Measured on one case only.
 - 27 Dec: the name of an attached file no longer counts as something the person asked for; a letter was sent back because a price list had "4 Dec" in its name.
-- 27 Dec: when a figure typed into a workbook is one digit off what the reader saw in the photo, the model is sent to look at that place again. It never says which of the two is wrong, and the person is not told.
+- 27 Dec: when a figure typed into a workbook is one digit off what the reader saw in the photo, the model is sent back to it: a printed total settles it, else an enlarged cut, and in doubt the reader's figure is used and named as one to confirm. In the earlier runs of the Arabic case every figure the reader had wrong was settled by a total, and both that no total could settle were the reader's.
