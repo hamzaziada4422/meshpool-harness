@@ -145,7 +145,7 @@ class Deck:
             norm = re.sub(r"\s+", "", key.lower())
             if norm in self._fig_norms:
                 old_name, old_val = self._fig_norms[norm]
-                if _norm_fig_text(text) != _norm_fig_text(old_val) and _amounts_of(text) != _amounts_of(old_val):
+                if _norm_fig_text(text) != _norm_fig_text(old_val) and not _same_amounts(text, old_val):
                     msg = f'the figure "{old_name}" has two values, {old_val} and {text}: keep one'
                     where = max(1, len(self.pages))
                     if (where, msg) not in self.faults:
@@ -720,11 +720,15 @@ class Page:
             total_sum = sum(v for v, sub in zip(values, subs) if not sub)
             min_dec = min([p[1] for p in parsed_body] + [parsed_tot[1]])
             tol = 0.5 * (10.0 ** -min_dec) * (len(parsed_body) + 1) + 1e-9
-            right = [total_sum, sum(p[0] for p, sub in zip(parsed_body, subs) if not sub)]      # "Less fees" is taken off, "Less experienced" is not
+            right = [total_sum]
+            names = [_plain(r[0]) for r, sub in zip(body, subs) if not sub]     # "Less fees" is taken off, "Less experienced" is not
+            taken = [n for n in names[1:] if _DEDUCT_ROW.search(n) or _LESS_COST.search(n) and _START_ROW.search(names[0])]
+            if not taken or _LESS_ROW.search(names[0]):
+                right.append(sum(p[0] for p, sub in zip(parsed_body, subs) if not sub))
             if not any(_LESS_ROW.search(_plain(r[0])) for r in body):         # the rows added up, or the first less the others (a profit)
                 right.append(2 * values[0] - sum(values))
-            if any(subs):
-                right.append(sum(v for v, sub in zip(values, subs) if sub))   # subtotals alone
+            if subs[0] or subs[-1]:
+                right.append(sum(v for v, sub in zip(values, subs) if sub))   # subtotals alone, only when no row stands outside
             if _ONE_IN_TWO.search(f"{head} {_plain(tot_row[0])}") and 0 < parsed_tot[0] < total_sum:
                 continue
             if all(abs(r - parsed_tot[0]) > tol for r in right):
@@ -1169,6 +1173,11 @@ _SCALE_PAT = r"(?i:thousand|million|billion|mn|mm|bn|k|m)\b"
 _SCALE_MULT = {"k": 1e3, "thousand": 1e3, "m": 1e6, "mn": 1e6, "mm": 1e6, "million": 1e6, "bn": 1e9, "billion": 1e9}
 _SCALE_NORM = {"k": "k", "thousand": "k", "m": "m", "mn": "m", "mm": "m", "million": "m", "bn": "bn", "billion": "bn"}
 _CUR_NORM = {"€": "EUR", "$": "USD", "us$": "USD", "£": "GBP"}
+_CUR_CODE_SET = set(_CUR_CODES.split("|"))
+# The other spellings _CUR_PRE reads. RMB and CNY are one money.
+_CUR_ALSO = {"us$": "USD", "a$": "AUD", "au$": "AUD", "c$": "CAD", "ca$": "CAD", "hk$": "HKD", "nz$": "NZD", "sg$": "SGD", "rmb": "CNY"}
+# A bare sign stands for more than one currency, so it must never clash with one of those.
+_CUR_BARE = {"$": {"USD", "AUD", "CAD", "HKD", "NZD", "SGD", "MXN", "BRL"}, "£": {"GBP", "EGP"}, "¥": {"JPY", "CNY"}}
 _MONTHS = (r"(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t(?:ember)?)?|"
            r"oct(?:ober)?|nov(?:ember)?|dec(?:ember)?|(?:ال)?(?:يناير|فبراير|مارس|[أا]بريل|مايو|يونيو|يوليو|[أا]غسطس|سبتمبر|"
            r"[أا]كتوبر|نوفمبر|ديسمبر))")
@@ -1195,6 +1204,14 @@ _RANGE = re.compile(r"(?<![\w.,/-])(\d[\d,]*(?:\.\d+)?)\s*[-–]\s*(\d[\d,]*(?:\
 _TOTAL_ROW = re.compile(r"(?i)\b(?:sub-?|grand )?totals?\b|\bsum\b|\ball (?:shops|stores|sites|regions|units|countries)\b|إجمالي|اجمالي|المجموع|مجموع")
 _DIGITS = str.maketrans("٠١٢٣٤٥٦٧٨٩٫٬٪", "0123456789.,%")
 _LESS_ROW = re.compile(r"(?i)^\s*(?:less(?!\s+than\b)|minus|deduct)\b")
+_DEDUCT_ROW = re.compile(r"(?i)^\s*(?:(?:minus|deduct)\s+(?![-+]?\d)|less\s*:)")
+_LESS_COST = re.compile(        # taken off when the rows start from an amount; in a list of benefits "Less overhead 20" is added
+    r"(?i)^\s*less(?!\s+than\b)\s+(?:[a-z-]+\s+)?(?:fees?|tax(?:es)?|vat|dut(?:y|ies)|levies|costs?|expenses?|discounts?|returns?|refunds?|rebates?|"
+    r"commissions?|interest|depreciation|amorti[sz]ation|impairments?|allowances?|provisions?|payments?|repayments?|withdrawals?|charges?|"
+    r"deductions?|write-?offs?|dividends?)\s*(?:\(.*)?$")
+_START_ROW = re.compile(
+    r"(?i)^\s*(?:(?:gross|opening|total|net|trade|operating)\s+)*(?:gross|opening|sales|revenues?|turnover|income|receipts|receivables|proceeds|"
+    r"profit|balance|cash|deposits?|invoiced)\b(?!.*\b(?:up|uplift|growth|gains?|savings?|increase|higher|more)\b)")
 _ONE_IN_TWO = re.compile(r"(?i)\b(?:customers|clients|users|visitors|members|people|unique|distinct|active)\b")    # counted once in the total
 _AMT_RE = re.compile(
     r"(?<![A-Za-z0-9_/\-.])"
@@ -1229,9 +1246,46 @@ def _norm_fig_text(text):
     return re.sub(r"\s+", " ", str(text).replace("\u00a0", " ").replace("\u202f", " ").replace("\u2212", "-").strip())
 
 
+def _cur_of(m):
+    """The currency the amount parser read, in front of the number or behind it."""
+    return (m.group("cur") or m.group("cur2") or m.group("cur3") or "").strip()
+
+
+def _cur_code(raw):
+    """One spelling of a currency. A bare sign stays itself, because _CUR_NORM would turn it into one country."""
+    s = (raw or "").strip()
+    if not s or s in _CUR_BARE:
+        return s
+    low = s.lower()
+    if low in _CUR_ALSO:
+        return _CUR_ALSO[low]
+    if low in _CUR_NORM:
+        return _CUR_NORM[low]
+    up = s.upper()
+    return up if up in _CUR_CODE_SET else s
+
+
+def _curs_agree(a, b):
+    """When either side has no currency, they agree. A bare sign agrees with every currency it can stand for."""
+    if not a or not b:
+        return True
+    ca, cb = _cur_code(a), _cur_code(b)
+    if ca == cb:
+        return True
+    return (ca in _CUR_BARE and cb in _CUR_BARE[ca]) or (cb in _CUR_BARE and ca in _CUR_BARE[cb])
+
+
 def _amounts_of(text):
     """What a figure is worth, whatever its unit: EUR 8.9m and EUR 8,900k are one. The text itself when it holds no number."""
-    return [(round(v, 6), pct) for v, _, _, pct, _ in _extract_refs(text)] or text
+    return [(round(v, 6), pct, cur) for v, _, _, pct, _, cur in _extract_refs(text)] or text
+
+
+def _same_amounts(a, b):
+    """Same worth, and the same money when both sides name a currency."""
+    aa, bb = _amounts_of(a), _amounts_of(b)
+    if not isinstance(aa, list) or not isinstance(bb, list) or len(aa) != len(bb):
+        return aa == bb
+    return all(x[0] == y[0] and x[1] == y[1] and _curs_agree(x[2], y[2]) for x, y in zip(aa, bb))
 
 
 def _clean_scan(text):
@@ -1248,11 +1302,12 @@ def _mask_non_amounts(text):
 
 
 def _extract_amounts(text):
-    """Amounts in slide text: [(raw, val, mantissa, mult, dec, is_pct, has_cur, has_scale)]."""
+    """Amounts in slide text: [(raw, val, mantissa, mult, dec, is_pct, has_cur, has_scale, cur)]."""
     s, out = _mask_non_amounts(text), []
     for m in _AMT_RE.finditer(s):
         num = m.group("num")
-        has_cur = bool(m.group("cur") or m.group("cur2") or m.group("cur3"))
+        cur = _cur_of(m)
+        has_cur = bool(cur)
         scale = (m.group("scale") or "").lower()
         is_pct = bool(m.group("pct"))
         has_dec, has_comma = "." in num, "," in num
@@ -1265,12 +1320,12 @@ def _extract_amounts(text):
         mult = _SCALE_MULT.get(scale, 1.0)
         dec = len(num.partition(".")[2])
         raw = m.group(0).strip().lstrip("+")
-        out.append((raw, mantissa * mult, mantissa, mult, dec, is_pct, has_cur, bool(scale)))
+        out.append((raw, mantissa * mult, mantissa, mult, dec, is_pct, has_cur, bool(scale), cur))
     return out
 
 
 def _extract_refs(text, from_visual=True):
-    """All numeric figures in a d.figures() entry, table cell or chart label: [(val, mantissa, mult, is_pct, from_visual)]."""
+    """All numeric figures in a d.figures() entry, table cell or chart label: [(val, mantissa, mult, is_pct, from_visual, cur)]."""
     s, out = _RANGE.sub(r"\1\3 to \2\3", _clean_scan(text)), []
     for m in _AMT_RE.finditer(s):
         num = m.group("num")
@@ -1278,7 +1333,7 @@ def _extract_refs(text, from_visual=True):
         is_pct = bool(m.group("pct"))
         mantissa = float(num.replace(",", ""))
         mult = _SCALE_MULT.get(scale, 1.0)
-        out.append((mantissa * mult, mantissa, mult, is_pct, from_visual))
+        out.append((mantissa * mult, mantissa, mult, is_pct, from_visual, _cur_of(m)))
     return out
 
 
@@ -1339,47 +1394,49 @@ def _slide_refs(page):
             for r in t_rows:
                 for c, cell_text in enumerate(r):
                     sc = col_scales[c] if c < len(col_scales) and col_scales[c] != 1.0 else (row0_scale if row0_scale != 1.0 else t_scale)
-                    for val, mant, mult, is_pct, fv in _extract_refs(cell_text, from_visual=True):
-                        refs.append((val, mant, mult, is_pct, fv))
+                    for val, mant, mult, is_pct, fv, cur in _extract_refs(cell_text, from_visual=True):
+                        refs.append((val, mant, mult, is_pct, fv, cur))
                         if mult == 1.0 and not is_pct and sc > 1.0:
-                            refs.append((val * sc, mant, sc, False, fv))
+                            refs.append((val * sc, mant, sc, False, fv, cur))
         elif getattr(sh, "has_chart", False) and sh.has_chart:
             ch_title = part_heads.get(id(sh._element), "")
             ch_scale = _detect_scale(ch_title)
             ch_pct = "%" in ch_title or bool(re.search(r"\bpercent", ch_title, re.I))
             for plot in sh.chart.plots:
                 for cat in plot.categories or ():
-                    for val, mant, mult, is_pct, fv in _extract_refs(str(cat), from_visual=True):
-                        refs.append((val, mant, mult, is_pct, fv))
+                    for val, mant, mult, is_pct, fv, cur in _extract_refs(str(cat), from_visual=True):
+                        refs.append((val, mant, mult, is_pct, fv, cur))
                 for s in plot.series:
                     if s.name == "Below":
                         continue
                     if s.name == "Label":
                         for pt in s.points:
                             if pt.data_label.has_text_frame:
-                                for val, mant, mult, is_pct, fv in _extract_refs(pt.data_label.text_frame.text, from_visual=True):
-                                    refs.append((val, mant, mult, is_pct, fv))
+                                for val, mant, mult, is_pct, fv, cur in _extract_refs(pt.data_label.text_frame.text, from_visual=True):
+                                    refs.append((val, mant, mult, is_pct, fv, cur))
                                     if mult == 1.0 and not is_pct and ch_scale > 1.0:
-                                        refs.append((val * ch_scale, mant, ch_scale, False, fv))
+                                        refs.append((val * ch_scale, mant, ch_scale, False, fv, cur))
                         continue
                     nf = s._element.find(".//" + qn("c:numFmt"))
                     is_pct_fmt = nf is not None and "%" in (nf.get("formatCode") or "")
                     for v in s.values:
                         if isinstance(v, (int, float)) and not isinstance(v, bool):
                             av = abs(float(v))
-                            refs.append((av, av, 1.0, ch_pct, True))
+                            refs.append((av, av, 1.0, ch_pct, True, ""))
                             if is_pct_fmt:
-                                refs.append((av * 100.0, av * 100.0, 1.0, True, True))
+                                refs.append((av * 100.0, av * 100.0, 1.0, True, True, ""))
                             if ch_scale > 1.0 and not is_pct_fmt and not ch_pct:
-                                refs.append((av * ch_scale, av, ch_scale, False, True))
+                                refs.append((av * ch_scale, av, ch_scale, False, True, ""))
     return refs
 
 
 def _matches_any(amt, refs):
-    _, val, mant, mult, dec, is_pct, has_cur, has_scale = amt
+    _, val, mant, mult, dec, is_pct, has_cur, has_scale, cur = amt
     half = (0.5 + 1e-6) * (10.0 ** -dec) * mult
     half_m = (0.5 + 1e-6) * (10.0 ** -dec)
-    for r_val, r_mant, r_mult, r_pct, r_visual in refs:
+    for r_val, r_mant, r_mult, r_pct, r_visual, r_cur in refs:
+        if not _curs_agree(cur, r_cur):
+            continue                                         # both name a currency, and they are two different ones
         if is_pct:
             if r_pct and abs(r_val - val) <= half:
                 return True

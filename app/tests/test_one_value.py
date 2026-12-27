@@ -220,6 +220,57 @@ def test_shares_beside_amounts_in_two_tables(tmp_path):
     assert found(tmp_path, (A, [["Item", "2025", "2026"], ["Revenue", "10.5", "8.9"]]), (B, [["Item", "2025", "2026"], ["Revenue", "100", "100"]])) == []
 
 
+C = "Costs stayed in line with the plan"
+
+
+def labelled(path, *pages):
+    """Pages with a title, a short line under it, and a line with a figure."""
+    from pptx import Presentation
+    from pptx.util import Inches
+    prs = Presentation()
+    for title, under, line in pages:
+        s = prs.slides.add_slide(prs.slide_layouts[5])
+        s.shapes.title.text = title
+        s.shapes.add_textbox(Inches(1), Inches(1.4), Inches(6), Inches(0.4)).text = under
+        s.shapes.add_textbox(Inches(1), Inches(3), Inches(6), Inches(0.4)).text = line
+    prs.save(path)
+    return path
+
+
+@pytest.mark.parametrize("pages", [
+    (("Harbour shop results", ["Revenue in 2026 was EUR 8.9m"]), ("Market shop results", ["Revenue in 2026 was EUR 8.4m"]),
+     ("Station shop results", ["Revenue in 2026 was EUR 9.1m"])),                                    # the shop is only in the title
+    (("April results", ["The revenue of the company was EUR 8.4m"]), ("May results", ["The revenue of the company was EUR 8.9m"]),
+     ("June results", ["The revenue of the company was EUR 9.1m"])),                                 # one page per month
+    (("Offer A costs less", ["The build costs EUR 2.0m in 2027"]), ("Offer B is faster", ["The build costs EUR 3.0m in 2027"]),
+     ("Offer C is safer", ["The build costs EUR 4.0m in 2027"])),                                    # three offers
+    (("In the base case we break even", ["Revenue reaches EUR 8.9m in 2027"]), ("In the low case we lose money", ["Revenue reaches EUR 4.4m in 2027"]),
+     ("In the high case we grow on", ["Revenue reaches EUR 12.0m in 2027"])),                         # three scenarios, a year in the line
+    # One page per town, shop or product under a title that draws a conclusion. Nothing in the file tells these from one company with three
+    # values for one year, so that wrong deck is not reported either.
+    (("Cork leads the group after a strong spring season", ["Revenue in 2026 was EUR 8.9m"]), ("Lyon had a hard winter and lost two clients", ["Revenue in 2026 was EUR 8.4m"]),
+     ("Porto needs a new lease before the summer starts", ["Revenue in 2026 was EUR 9.1m"])),
+    (("The harbour shop leads the group after a strong spring", ["Revenue in 2026 was EUR 8.9m"]), ("A hard winter held the market shop back this year", ["Revenue in 2026 was EUR 8.4m"]),
+     ("Our station shop needs a new lease before the summer", ["Revenue in 2026 was EUR 9.1m"])),
+    (("Coffee carries the business and still has room to grow", ["Revenue in 2026 was EUR 8.9m"]), ("Tea is losing ground to coffee in every single shop", ["Revenue in 2026 was EUR 8.4m"]),
+     ("Bakery needs a second oven before it can grow again", ["Revenue in 2026 was EUR 9.1m"])),
+])
+def test_a_series_of_three_pages_is_silent(tmp_path, pages):
+    assert found(tmp_path, *pages) == []
+
+
+@pytest.mark.parametrize("under", [
+    ("Harbour shop", "Market shop", "Station shop"),         # the shop is only in a short line under the title
+    ("the harbour shop", "the market shop", "the station shop"),  # only in lower case
+    ("North", "South", "East"),                              # titles name no thing, a short label each
+])
+def test_a_short_line_that_changes_keeps_a_series_silent(tmp_path, under):
+    from engines.forge.one_value import two_values
+    path = labelled(tmp_path / "t.pptx", (A, under[0], "Revenue in 2026 was EUR 8.9m"), (B, under[1], "Revenue in 2026 was EUR 8.4m"),
+                    (C, under[2], "Revenue in 2026 was EUR 9.1m"))
+    assert two_values(path) == []
+
+
 # ---------------------------------------------------------------------------------------------- the last check of a turn
 def sent_back(path):
     from meshpool_harness import office_finish as OF

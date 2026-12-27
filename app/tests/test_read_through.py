@@ -851,3 +851,107 @@ def test_one_quote_twice_from_a_slide_that_is_not_there_is_no_clean_reading(tmp_
     titled(tmp_path / "plan.pptx", ("Launch plan", "Launch in June"), ("Board decision", "Do not launch in June"))
     fails, unchecked = p43(g)
     assert fails == [] and len(unchecked) == 1
+
+
+def _twins(tmp_path, *extra):
+    twin = ("Cork in March", "Close the store")
+    return titled(tmp_path / "plan.pptx", twin, twin, ("Cork in short", "Keep the store open"), *extra)
+
+
+def test_twins_keep_a_finding_on_the_slides_that_were_named(tmp_path):
+    """Slides 1 and 2 read the same: a finding on 2 and 3 stays on 2 and 3 when nothing else moved."""
+    from engines.forge import read_through
+    path = _twins(tmp_path, ("Appendix", "Notes for the board"))
+    found = []
+    read_through.contradictions(path, lambda *a: json.dumps({"pairs": [
+        {"slide_a": 2, "said_a": "Close the store", "slide_b": 3, "said_b": "Keep the store open", "about": "the point"}]}), found)
+    told, unsure = read_through.after_a_change(path, found)
+    assert unsure == [] and len(told) == 1 and "Slides 2 and 3" in told[0][1]
+    calls, g = gate(tmp_path, 2, "Close the store", 3, "Keep the store open")
+    _twins(tmp_path, ("Appendix", "Notes for the board"))
+    assert "Slides 2 and 3" in p43(g)[0][0]
+    _twins(tmp_path, ("Appendix", "Updated notes for the board"))
+    fails, _ = p43(g)
+    assert len(fails) == 1 and "Slides 2 and 3" in fails[0] and calls == [1]
+
+
+def test_a_finding_between_twins_stays_two_slides(tmp_path):
+    from engines.forge import read_through
+    path = titled(tmp_path / "plan.pptx", ("Cork", "Close the store", "Keep the store open"),
+                  ("Cork", "Close the store", "Keep the store open"), ("Appendix", "Notes for the board"))
+    found = []
+    read_through.contradictions(path, lambda *a: json.dumps({"pairs": [
+        {"slide_a": 1, "said_a": "Close the store", "slide_b": 2, "said_b": "Keep the store open", "about": "the point"}]}), found)
+    told, unsure = read_through.after_a_change(path, found)
+    assert unsure == [] and len(told) == 1 and "Slides 1 and 2" in told[0][1]
+    calls, g = gate(tmp_path, 1, "Close the store", 2, "Keep the store open")
+    titled(tmp_path / "plan.pptx", ("Cork", "Close the store", "Keep the store open"),
+           ("Cork", "Close the store", "Keep the store open"), ("Appendix", "Notes for the board"))
+    assert "Slides 1 and 2" in p43(g)[0][0]
+    titled(tmp_path / "plan.pptx", ("Cork", "Close the store", "Keep the store open"),
+           ("Cork", "Close the store", "Keep the store open"), ("Appendix", "Updated notes for the board"))
+    fails, _ = p43(g)
+    assert len(fails) == 1 and "Slides 1 and 2" in fails[0] and calls == [1]
+
+
+def test_when_one_twin_is_repaired_the_finding_follows_the_other(tmp_path):
+    calls, g = gate(tmp_path, 2, "Close the store", 3, "Keep the store open")
+    _twins(tmp_path, ("Appendix", "Notes for the board"))
+    assert "Slides 2 and 3" in p43(g)[0][0]
+    _twins(tmp_path, ("Appendix", "Updated notes for the board"))
+    fails, _ = p43(g)
+    assert len(fails) == 1 and "Slides 2 and 3" in fails[0] and calls == [1]
+    titled(tmp_path / "plan.pptx", ("Cork in March", "Close the store"), ("Cork in March", "Shut it as agreed"),
+           ("Cork in short", "Keep the store open"))
+    fails, _ = p43(g)
+    assert len(fails) == 1 and "Slides 1 and 3" in fails[0] and calls == [1]
+    # The first twin was the one named, and it is the one repaired: the finding goes on with slide 2
+    calls, g = gate(tmp_path, 1, "Close the store", 3, "Keep the store open")
+    _twins(tmp_path, ("Appendix", "Notes for the board"))
+    assert "Slides 1 and 3" in p43(g)[0][0]
+    _twins(tmp_path, ("Appendix", "Updated notes for the board"))
+    fails, _ = p43(g)
+    assert len(fails) == 1 and "Slides 1 and 3" in fails[0] and calls == [1]
+    titled(tmp_path / "plan.pptx", ("Cork in March", "Shut it as agreed"), ("Cork in March", "Close the store"),
+           ("Cork in short", "Keep the store open"))
+    fails, _ = p43(g)
+    assert len(fails) == 1 and "Slides 2 and 3" in fails[0] and calls == [1]
+
+
+def test_when_both_twins_are_repaired_the_finding_is_silent(tmp_path):
+    calls, g = gate(tmp_path, 2, "Close the store", 3, "Keep the store open")
+    _twins(tmp_path, ("Appendix", "Notes for the board"))
+    assert "Slides 2 and 3" in p43(g)[0][0]
+    _twins(tmp_path, ("Appendix", "Updated notes for the board"))
+    fails, _ = p43(g)
+    assert len(fails) == 1 and "Slides 2 and 3" in fails[0] and calls == [1]
+    titled(tmp_path / "plan.pptx", ("Cork in March", "Shut it as agreed"), ("Cork in March", "Closed as planned"),
+           ("Cork in short", "Keep the store open"))
+    fails, unchecked = p43(g)
+    assert fails == [] and unchecked == [] and calls == [1]
+
+
+def test_a_slide_in_front_moves_a_finding_beside_twins(tmp_path):
+    calls, g = gate(tmp_path, 2, "Close the store", 3, "Keep the store open")
+    _twins(tmp_path)
+    assert "Slides 2 and 3" in p43(g)[0][0]
+    twin = ("Cork in March", "Close the store")
+    titled(tmp_path / "plan.pptx", ("What we ask",), twin, twin, ("Cork in short", "Keep the store open"))
+    fails, _ = p43(g)
+    assert len(fails) == 1 and "Slides 3 and 4" in fails[0] and calls == [1]
+
+
+def test_about_from_the_model_is_one_short_line_without_quotes_or_controls(tmp_path):
+    from engines.forge import read_through
+    path = _store_deck(tmp_path / "plan.pptx")
+    about = 'the store\u2019s "decision"\x00\n' + ("x" * 90)
+    pair = {"slide_a": 2, "said_a": "Close the store", "slide_b": 3, "said_b": "Keep the store open", "about": about}
+    found = []
+    told = read_through.contradictions(path, lambda *a: json.dumps({"pairs": [pair]}), found)
+    bit = told[0][1].split(" on ", 1)[1].split(":", 1)[0]
+    assert "\n" not in told[0][1] and "\x00" not in told[0][1]
+    assert '"' not in bit and len(bit) <= 80 and bit.startswith("the store's decision xxx")
+    _store_deck(path, slide3_text="Keep the store open through 2028.")
+    _, unsure = read_through.after_a_change(path, found)
+    assert len(unsure) == 1 and "\n" not in unsure[0] and "\x00" not in unsure[0]
+    assert '"' not in unsure[0] and len(unsure[0]) <= 80

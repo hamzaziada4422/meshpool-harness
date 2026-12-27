@@ -326,3 +326,111 @@ def test_arabic_digits_and_a_numbered_paragraph(tmp_path):
     p = d.page("ارتفعت المبيعات خلال العام", source="القوائم المالية 2026")
     p.text(p.body, "ارتفعت المبيعات بنسبة ٨٫١٪. See paragraph 25 for the policy.")
     assert _figure_faults(d.save(tmp_path / "ar.pptx")) == []
+
+
+@pytest.mark.parametrize("rows", [
+    [["Item", "EUR"], ["Opening", "100"], ["Less fees", "10"], ["Total", "110"]],
+    [["Item", "EUR"], ["Gross sales", "100"], ["Minus returns", "10"], ["Total", "110"]],
+    [["Item", "EUR"], ["Opening", "100"], ["Less: bank fees", "10"], ["Total", "110"]],
+    [["Item", "EUR"], ["Opening", "100"], ["Less bank fees", "10"], ["Total", "110"]],
+    [["Item", "EUR"], ["Receivables", "100"], ["Less loss allowance", "10"], ["Total", "110"]],
+    [["Item", "EUR"], ["Profit", "100"], ["Deduct tax", "10"], ["Total", "110"]],
+])
+def test_a_deduction_added_instead_of_taken_off(tmp_path, rows):
+    d = Deck()
+    p = d.page("Costs stay within the budget", source="Accounts")
+    p.table(p.body, rows, total=True)
+    assert [w for _, w in d.save(tmp_path / "t.pptx") if "total is 110, the rows sum to 90" in w]
+
+
+def test_subtotals_alone_do_not_hide_a_row_outside_them(tmp_path):
+    d = Deck()
+    p = d.page("Costs stay within the budget", source="Accounts")
+    p.table(p.body, [["Item", "EUR"], ["Rent", "10"], ["Pay", "20"], ["Subtotal", "30"], ["Tax", "5"], ["Total", "30"]], total=True)
+    assert [w for _, w in d.save(tmp_path / "t.pptx") if "total is 30, the rows sum to 35" in w]
+
+
+@pytest.mark.parametrize("rows", [
+    [["Item", "EUR"], ["Opening", "100"], ["Less fees", "10"], ["Total", "90"]],
+    [["Item", "EUR"], ["Gross sales", "100"], ["Minus returns", "10"], ["Total", "90"]],
+    [["Item", "EUR"], ["Opening", "100"], ["Less: bank fees", "10"], ["Total", "90"]],
+    [["Item", "EUR"], ["Rent", "10"], ["Pay", "20"], ["Subtotal", "30"], ["Tax", "5"], ["Total", "35"]],
+    [["Hires", "Staff"], ["More experienced", "70"], ["Less experienced", "30"], ["Total", "100"]],
+    [["Tickets", "Count"], ["More urgent", "40"], ["Less urgent cases", "25"], ["Total", "65"]],
+    [["Item", "EUR"], ["Subtotal (base)", "30"], ["Rent", "10"], ["Pay", "20"], ["Subtotal (tax)", "7"], ["State tax", "5"], ["Local taxes", "2"], ["Total", "37"]],
+    [["Item", "EUR"], ["Subtotal (base)", "30"], ["Rent", "10"], ["Pay", "20"], ["Peer benchmark", "80"], ["Subtotal (tax)", "7"], ["State tax", "5"], ["Local taxes", "2"], ["Total", "37"]],
+    [["Benefit", "EUR"], ["Faster delivery", "50"], ["Less overhead", "20"], ["Less interest", "5"], ["Total", "75"]],
+    [["Benefit", "EUR"], ["Sales uplift", "50"], ["Less tax", "20"], ["Total", "70"]],
+    [["Benefit", "EUR"], ["Less waste", "40"], ["Less fees", "20"], ["Total", "60"]],
+    [["Reason", "Answers"], ["Better service", "70"], ["Less interest", "30"], ["Total", "100"]],
+    [["Degrees", "Hours"], ["Below", "4"], ["Minus 10 to 0", "5"], ["0 to 10", "20"], ["Total", "29"]],
+    [["Item", "EUR"], ["Opening", "100"], ["Less fees", "(10)"], ["Total", "90"]],
+    [["Item", "EUR"], ["Opening", "100"], ["Less fees", "-10"], ["Total", "90"]],
+])
+def test_deduction_and_subtotal_totals_that_are_right(tmp_path, rows):
+    d = Deck()
+    p = d.page("Costs stay within the budget", source="Accounts")
+    p.table(p.body, rows, total=True)
+    assert not [w for _, w in d.save(tmp_path / "t.pptx") if "add up" in w]
+
+
+def test_wrong_currency_on_slide_is_a_fault(tmp_path):
+    assert _bullets(tmp_path, {"revenue": "EUR 8.9m"}, "Sales held steady", "Revenue stood at USD 8.9m") == [
+        (2, "USD 8.9m is not in d.figures(): take the figure from there, or add it there if it is another one")
+    ]
+    assert _bullets(tmp_path, {"revenue": "EUR 8.9m"}, "Sales held steady", "Revenue stood at $8.9m") == [
+        (2, "$8.9m is not in d.figures(): take the figure from there, or add it there if it is another one")
+    ]
+    assert _bullets(tmp_path, {"revenue": "EUR 8.9m"}, "Sales held steady", "Revenue stood at 8.9m USD") == [
+        (2, "8.9m USD is not in d.figures(): take the figure from there, or add it there if it is another one")
+    ]
+    assert _bullets(tmp_path, {"revenue": "US$8.9m"}, "Sales held steady", "Revenue stood at A$8.9m") == [
+        (2, "A$8.9m is not in d.figures(): take the figure from there, or add it there if it is another one")
+    ]
+
+
+def test_figure_set_twice_in_two_currencies_is_a_fault(tmp_path):
+    d = Deck()
+    d.figures({"revenue": "EUR 8.9m"})
+    d.figures({"revenue": "USD 8.9m"})
+    assert any(w == 'the figure "revenue" has two values, EUR 8.9m and USD 8.9m: keep one' for _, w in d.faults), d.faults
+
+    d2 = Deck()
+    d2.figures({"revenue": "EUR 8.9m"})
+    d2.figures({"revenue": "$8.9m"})
+    assert any(w == 'the figure "revenue" has two values, EUR 8.9m and $8.9m: keep one' for _, w in d2.faults), d2.faults
+
+    # Same currency in another spelling, a bare sign that can stand for it, or no currency must not fault.
+    d3 = Deck()
+    d3.figures({"revenue": "EUR 8.9m", "sales": "$8.9m"})
+    d3.figures({"revenue": "€8.9m", "sales": "USD 8.9m"})
+    d3.figures({"revenue": "8.9m", "sales": "A$8.9m"})
+    assert not any("two values" in w for _, w in d3.faults), d3.faults
+
+
+def test_same_currency_spellings_and_bare_signs_match(tmp_path):
+    assert _bullets(tmp_path, {"revenue": "EUR 8.9m"}, "Sales held steady", "Revenue was €8.9m", "Full year 8.9m EUR") == []
+    assert _bullets(tmp_path, {"revenue": "€8.9m"}, "Sales held steady", "Revenue was EUR 8.9m") == []
+    assert _bullets(tmp_path, {"revenue": "$8.9m"}, "Sales held steady", "USD 8.9m on plan", "US$8.9m booked", "A$8.9m total") == []
+    assert _bullets(tmp_path, {"revenue": "USD 8.9m"}, "Sales held steady", "Revenue was $8.9m") == []
+    assert _bullets(tmp_path, {"revenue": "US$8.9m"}, "Sales held steady", "Revenue was $8.9m") == []
+    assert _bullets(tmp_path, {"revenue": "A$8.9m"}, "Sales held steady", "Revenue was $8.9m") == []
+    assert _bullets(tmp_path, {"uk": "£8.9m"}, "Sales held steady", "GBP 8.9m booked", "EGP 8.9m equivalent") == []
+    assert _bullets(tmp_path, {"asia": "¥8.9m"}, "Sales held steady", "JPY 8.9m booked", "CNY 8.9m and RMB 8.9m") == []
+    assert _bullets(tmp_path, {"asia": "CNY 8.9m"}, "Sales held steady", "RMB 8.9m booked") == []
+
+
+def test_missing_currency_two_currencies_table_heading_and_rounding(tmp_path):
+    assert _bullets(tmp_path, {"revenue": "EUR 8.9m"}, "Sales held steady", "Revenue reached 8.9m") == []
+    assert _bullets(tmp_path, {"revenue": "8.9m"}, "Sales held steady", "Revenue reached EUR 8.9m", "Or $8.9m") == []
+    assert _bullets(tmp_path, {"eu": "EUR 8.9m", "us": "USD 8.9m"}, "Both markets grew", "Europe hit EUR 8.9m", "US hit USD 8.9m") == []
+    assert _bullets(tmp_path, {"revenue": "EUR 8.94m"}, "Sales held steady", "Revenue rounded to EUR 8.9m", "Also €8.9m") == []
+
+    # Table with currency only in the heading matches figures with or without currency on the same slide.
+    d = Deck()
+    d.figures({"revenue": "EUR 8.9m"})
+    p = d.page("North delivered EUR 4.0m", source="Accounts")
+    a, b = p.body.cols(1, 1)
+    p.table(a, [["Region", "EUR m"], ["North", "4.0"], ["South", "4.9"], ["Total", "8.9"]], total=True)
+    p.bullets(b, "North stood at EUR 4.0m", "South reached 4.9m", "Total came to EUR 8.9m")
+    assert _figure_faults(d.save(tmp_path / "head_cur.pptx")) == []
