@@ -59,11 +59,13 @@ def test_build_numbers_count_per_engine(tmp_path, monkeypatch):
 def test_check_notes_say_what_a_rebuild_can_fix():
     from engines.forge.tools import _scope_note
     assert _scope_note({"failures": []}) == ""
-    content = {"failures": [{"status": "fail", "fix_scope": "content"}]}
+    content = {"failures": [{"rule": "X5", "status": "fail", "fix_scope": "content"}]}
     assert "at most twice" in _scope_note(content) and "/renderer" not in _scope_note(content)
-    mixed = {"failures": [{"status": "fail", "fix_scope": "content"}, {"status": "fail", "fix_scope": "renderer"}]}
+    mixed = {"failures": [{"rule": "X5", "status": "fail", "fix_scope": "content"}, {"rule": "X5", "status": "fail", "fix_scope": "renderer"}]}
     assert "Do not rebuild for what comes from the layout" in _scope_note(mixed)
-    assert _scope_note({"failures": [{"status": "pass", "fix_scope": "renderer"}]}) == ""
+    assert _scope_note({"failures": [{"rule": "X5", "status": "pass", "fix_scope": "renderer"}]}) == ""
+    # since 0.0.55 only for what is wrong whoever reads the file; every finding of the checks names its rule
+    assert _scope_note({"failures": [{"rule": "X1", "status": "fail", "fix_scope": "content"}]}) == ""
 
 
 def test_unknown_arguments_are_dropped_not_fatal(monkeypatch):
