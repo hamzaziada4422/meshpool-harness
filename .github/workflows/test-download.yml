@@ -1,0 +1,31 @@
+# Temporary, for this branch only: puts installers that release.yml built from main on a pre-release page, so they can be
+# downloaded without signing in. Not the release: marked as a pre-release and without SHA256SUMS.txt, so no installed app
+# takes it (updater._candidates) and the README's links to the latest release do not change.
+name: test download
+on:
+  push:
+    branches: [claude/bold-feynman-9w8141]
+    paths: [".github/workflows/test-download.yml"]
+permissions:
+  contents: write
+  actions: read
+jobs:
+  page:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TAG: v0.0.55-rc.1
+    steps:
+      - name: Put the installers on the page
+        run: |
+          set -euo pipefail
+          gh run download 52071561708 --name windows --dir win &
+          gh run download 52071573097 --pattern 'mac-arm64-*' --dir mac
+          wait %1
+          mkdir out; find win mac -type f \( -name 'Meshpool-Setup.exe' -o -name 'Meshpool.dmg' \) -exec mv {} out/ \;
+          ls -l out; [ "$(ls out | wc -l)" = 2 ]
+          printf '%s\n' 'A test build of 0.0.55, made from main before its full tests had finished. Installed apps do not update to it.' '' '- Windows 10 or 11: Meshpool-Setup.exe' '- Mac with Apple silicon: Meshpool.dmg' > notes.md
+          gh release create "$TAG" --prerelease --latest=false --target 9886f2b6013e6586a9ce17301e95eb66d56245c7 --title "meshpool 0.0.55 test build" --notes-file notes.md out/*
+          [ "$(gh api "repos/$GH_REPO/releases/latest" --jq .tag_name)" = v0.0.53 ]
