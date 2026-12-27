@@ -66,6 +66,10 @@ _CLAIM_WORD = re.compile(r"\b(?:creat|sav|wrote|writ|made|mak|built|build|genera
 _NOT_A_CLAIM = re.compile(r"\b(?:will|would|can|could|shall|should|might|may|let me|want me|if you|going to|need to|"
                           r"needs? to|to (?:create|save|make|build|generate|export)|before|once|when|unless|"
                           r"instead of|please)\b|I'll|I\u2019ll|\?", re.I)
+# "I made no changes to brief.docx", "I did not create a separate model.xlsx": the word that would claim a file is itself
+# denied. Only that word is taken out, so "I did not touch the model, I saved memo.docx" is still a claim.
+_DENIED = re.compile(r"(?:\b(?:not|never|no|without)|n't)(?! (?:only|just)\b)(?: (?!(?:and|but|so|I|we)\b)[\w-]+){0,3}? " + _CLAIM_WORD.pattern[2:] + r"\w*|"
+                     + _CLAIM_WORD.pattern + r"\w* (?:no|nothing)\b", re.I)
 _NAME_RX = re.compile(r"(?<![\w/:.@-])(?:[`'\"]([^`'\"\n]+?\.(?:" + _EXT + r"))[`'\"]|"
                       r"((?:~|[A-Za-z]:)?/?(?:[\w.()&+,'-]+[/\\])*[\w][\w.()&+,'-]*?\.(?:" + _EXT + r")))(?![\w]|\.\w)", re.I)
 _URL_RX = re.compile(r"https?://\S+")
@@ -812,7 +816,7 @@ def _claims(reply: str):
     text = _SAVED_COLON.sub(r"\1 = ", text)
     seen = set()
     for sent in re.split(r"(?<=[.!?:])\s+(?=[A-Z*\-\d])|\n+", text):
-        if not _CLAIM_WORD.search(sent) or _NOT_A_CLAIM.search(sent):
+        if not _CLAIM_WORD.search(_DENIED.sub(" ", sent)) or _NOT_A_CLAIM.search(sent):
             continue
         for m in _NAME_RX.finditer(sent):
             nm = re.sub(r"^[=#*>|:\s-]+", "", (m.group(1) or m.group(2) or "")).strip(" .,;")   # "=== deck.pptx ==="
