@@ -511,9 +511,11 @@ def _image_text(images: list) -> str:
         from meshpool_harness import ocr
         if not ocr.available():
             return ""
-        out = []
-        for im in images[:6]:
-            r = ocr.read_image(base64.b64decode(im.get("data", "")))
+        out, some = [], images[:6]
+        from concurrent.futures import ThreadPoolExecutor
+        with ThreadPoolExecutor(max_workers=ocr.slots()) as pool:          # side by side, as the pages of a scanned PDF are
+            read = list(pool.map(lambda im: ocr.read_image(base64.b64decode(im.get("data", ""))), some))
+        for im, r in zip(some, read):
             if r["text"].strip():
                 out.append(f"[Text in the attached image {im.get('name', 'image')} (OCR)]\n{r['text'][:4000]}")
         return ("\n\n\u200b" + "\n\n".join(out)) if out else ""

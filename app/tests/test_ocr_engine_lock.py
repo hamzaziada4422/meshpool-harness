@@ -107,3 +107,21 @@ def test_an_arabic_photo_is_read_at_two_sizes_and_shows_where_they_differ(monkey
     assert lines[0].split("  ") == ["[٦،٥٠٠ or ٦١،٥٠٠]", "مستحق من أطراف"]          # both figures, and the label that is words
     assert lines[1:] == ["٣٣،٩٠٥", "٨،٠٣٠", "٤٧،٦٣٠"]            # a figure with a hole in it gives way, a missed one is added
     assert ocr._enlarged(np.zeros((4000, 3990, 3), "uint8")).shape == (4000, 3990, 3)          # a large scan stays as it is
+
+
+def test_photos_of_one_message_are_read_side_by_side_and_keep_their_order(monkeypatch):
+    import base64
+    import threading
+    import time
+    from meshpool_harness.ui import agent_api
+    monkeypatch.setattr(ocr, "available", lambda: True)
+    monkeypatch.setattr(ocr, "slots", lambda: 2)
+    both = threading.Barrier(2, timeout=20)
+
+    def read(data, lang="auto"):
+        both.wait()                                                    # only passes when two are read at once
+        time.sleep(0.05 if data == b"one" else 0)
+        return {"text": data.decode(), "script": "multi", "confidence": 1.0}
+    monkeypatch.setattr(ocr, "read_image", read)
+    got = agent_api._image_text([{"name": n, "data": base64.b64encode(d).decode()} for n, d in (("a.jpg", b"one"), ("b.jpg", b"two"))])
+    assert got.index("a.jpg (OCR)]\none") < got.index("b.jpg (OCR)]\ntwo")
