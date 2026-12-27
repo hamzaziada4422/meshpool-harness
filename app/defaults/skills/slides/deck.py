@@ -194,7 +194,7 @@ class Deck:
     def _add(self, layout, title):
         lay = next(x for x in self.prs.slide_layouts if x.name == layout)
         sl = self.prs.slides.add_slide(lay)
-        sl.shapes.title.text_frame.text = str(title)
+        sl.shapes.title.text_frame.text = _held(title)          # measured held, so written held: no "EGP" / "95m"
         return sl
 
     # ------------------------------------------------------------------------------------------------ the pages
@@ -203,7 +203,7 @@ class Deck:
         for ph in list(sl.placeholders):
             if ph.placeholder_format.idx:
                 if under:
-                    ph.text_frame.text = str(under)
+                    ph.text_frame.text = _held(under)
                 else:
                     ph._element.getparent().remove(ph._element)
         page = Page(self, sl, cover=True)
