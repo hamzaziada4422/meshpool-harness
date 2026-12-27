@@ -66,11 +66,12 @@ jobs:
   pytest:
     if: github.event_name != 'pull_request' && (github.event_name != 'workflow_dispatch' || inputs.jobs == 'all' || inputs.jobs == 'linux')
     runs-on: ubuntu-latest
-    timeout-minutes: 180                      # 14,097 tests took 55 to 69 minutes on 24 December; 0.0.53 has 22,163, so about 110
+    timeout-minutes: 90                       # one part of 23,000 tests took 16 to 26 minutes on 27 December; the whole suite in one job took 117
     strategy:
       fail-fast: false
       matrix:
         python-version: ["3.10", "3.11", "3.12"]   # requires-python is >=3.10: test_py310_compat.py needs the 3.10 and 3.11 interpreters
+        part: [0, 1, 2, 3, 4, 5]                   # every sixth test file each, so the whole suite takes half an hour and not two
     env:
       # one place for Chromium: the install step and the app under test (which only sets a default) both use it
       PLAYWRIGHT_BROWSERS_PATH: /home/runner/pw-browsers
@@ -117,7 +118,8 @@ jobs:
         # -rs lists every skip; ci_skips.py counts them and fails when a test skipped because a tool installed above
         # (LibreOffice, Chromium, Playwright, jsonschema) is missing, so a broken install step cannot pass green
         run: |
-          python -m pytest -q -p no:cacheprovider -rs -n auto --junitxml="$RUNNER_TEMP/pytest-report.xml" tests
+          FILES=$(find tests -name 'test_*.py' | LC_ALL=C sort | awk -v p=${{ matrix.part }} 'NR % 6 == p')
+          python -m pytest -q -p no:cacheprovider -rs -n auto --junitxml="$RUNNER_TEMP/pytest-report.xml" $FILES
           python ../packaging/ci_skips.py "$RUNNER_TEMP/pytest-report.xml"
 
   windows:
