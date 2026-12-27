@@ -1,0 +1,71 @@
+"""A deck that says "close the store" on one slide and "keep it open" on the next goes back to the agent before the person
+gets it: the turn's last check has the slides read by the chat's own model (forge/read_through.py). Scripted model."""
+from __future__ import annotations
+
+import json
+import time
+
+import pytest
+
+from meshpool_harness.agent import core as A
+from tests.test_fix_tokens_agent import _agent
+from tests.test_one_value import make
+
+CLOSE, KEEP = "Close the Cork store in May", "Keep the Cork store open and invest in it"
+PAIR = json.dumps({"pairs": [{"slide_a": 2, "said_a": CLOSE, "slide_b": 3, "said_b": KEEP, "about": "the Cork store"}]})
+
+
+@pytest.fixture
+def turn(tmp_path, monkeypatch):
+    monkeypatch.setenv("MH_OFFICE_FINISH_GATE", "1")       # conftest turns it off
+    monkeypatch.setenv("MH_OFFICE_GATE_RENDER", "0")
+    a = _agent(tmp_path, "work")
+    a.messages.append({"role": "user", "content": "Make a board deck about the Cork store"})
+    g = {"msg0": len(a.messages) - 1, "msg0_obj": a.messages[-1], "t0": time.time() - 5}
+    make(tmp_path / "Board.pptx", (CLOSE, ["The store has lost its largest client"]), (KEEP, ["The lease runs for another year"]))
+
+    def end(answer):
+        asked = []
+
+        def model(system, user, usage, max_tokens=700, source="review", limit=0):
+            asked.append((user, source))
+            if isinstance(answer, BaseException):
+                raise answer
+            return answer
+        monkeypatch.setattr(a, "_aux_complete", model)
+        again, _ = a._office_finish_gate(g, "The deck is ready.")
+        return again, str(a.messages[-1]["content"]), asked, g["office_gate"].report
+    return end
+
+
+def test_opposite_recommendations_go_back(turn):
+    again, said, asked, _ = turn(PAIR)
+    assert again and "Slides 2 and 3" in said and CLOSE in said and KEEP in said
+    assert len(asked) == 1 and "Board meeting" in str(asked[0][0]) and CLOSE in str(asked[0][0])
+
+
+def test_a_model_that_cannot_be_asked_is_told(turn):
+    from meshpool_harness import filereply
+    again, _, asked, report = turn(RuntimeError("no plain chat endpoint for the reviewer"))
+    assert asked and not again
+    assert any("agree with each other" in u and "no plain chat endpoint" in u for u in report["files"][0]["unchecked"])
+    assert "compare the slides of Board.pptx" in filereply.problems(report) and "look at how" not in filereply.problems(report)
+
+
+def test_a_stop_and_a_spent_budget_end_the_turn(turn):
+    with pytest.raises(A.Interrupted):
+        turn(A.Interrupted())
+
+
+def test_the_footer_counts_a_contradiction_and_a_reading_that_did_not_run(monkeypatch):
+    from meshpool_harness import checks as CK
+    from meshpool_harness import office_finish as OF
+    failed, skipped = [], []
+    monkeypatch.setattr(CK, "failed", lambda *a, **k: failed.append(a))
+    monkeypatch.setattr(CK, "_detail", lambda *a, **k: None)
+    monkeypatch.setattr(CK, "not_checked", lambda *a, **k: skipped.append(a))
+    row = {"file": "Board.pptx", "fails": [OF._fail("P43", "Slides 2 and 3 contradict each other")], "unchecked": [], "error": ""}
+    OF.to_footer({"files": [row]})
+    assert len(failed) == 1 and not skipped
+    OF.to_footer({"files": [{**row, "fails": [], "unchecked": ["that the slides agree with each other: the model gave no reply"]}]})
+    assert len(failed) == 1 and len(skipped) == 1

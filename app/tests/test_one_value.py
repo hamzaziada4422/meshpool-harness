@@ -1,0 +1,258 @@
+"""One figure has one value on every slide (rule P42). A board deck said EUR 8.9m on one slide and EUR 8.4m on another, and
+the last check before the person gets the file passed it (27 Dec 2026)."""
+import sys
+from pathlib import Path
+
+import pytest
+
+APP = Path(__file__).resolve().parents[1]
+sys.path[:0] = [str(APP), str(APP / "defaults" / "skills" / "slides")]
+
+
+def make(path, *pages, cover=("Board meeting", "December 2026")):
+    """pages: (title, lines) or (title, rows of a table)."""
+    from deck import Deck
+    d = Deck()
+    d.cover(*cover)
+    for title, body in pages:
+        p = d.page(title, source="Management accounts 2026")
+        if isinstance(body[0], (list, tuple)):
+            p.table(p.body, [list(r) for r in body])
+        else:
+            p.bullets(p.body, *body)
+    d.save(path)
+    return path
+
+
+def found(tmp_path, *pages, **kw):
+    from engines.forge.one_value import two_values
+    return two_values(make(tmp_path / "Board.pptx", *pages, **kw))
+
+
+A, B = "Revenue fell because one store lost a client", "The rest of the company is stable"
+
+
+@pytest.mark.parametrize("one, two, both", [
+    ("Revenue in 2026 was EUR 8.9m", "Revenue in 2026 was EUR 8.4m", ("8.9m", "8.4m")),
+    ("The company has 120 staff", "The company has 112 staff", ("120", "112")),
+    ("Closing the store saves 6% of cost a year", "Closing the store saves 9% of cost a year", ("6%", "9%")),
+])
+def test_one_line_with_two_values(tmp_path, one, two, both):
+    (n, said), = found(tmp_path, (A, [one]), (B, [two]))
+    assert n == 3 and "Slides 2 and 3" in said and all(v in said for v in both)
+
+
+def test_the_cover_counts(tmp_path):
+    (n, said), = found(tmp_path, (A, ["Revenue in 2026 was EUR 8.9m"]), cover=("Board meeting", "Revenue in 2026 was EUR 8.4m"))
+    assert n == 2 and "Slides 1 and 2" in said
+
+
+def test_a_table_cell_with_two_values(tmp_path):
+    (n, said), = found(tmp_path, (A, [["Item", "2025", "2026"], ["Revenue", "10.5", "8.9"]]), (B, [["Item", "2025", "2026"], ["Revenue", "10.5", "8.4"]]))
+    assert n == 3 and "Revenue, 2026: 8.9" in said and "Revenue, 2026: 8.4" in said
+
+
+@pytest.mark.parametrize("one, two", [
+    ("Revenue in 2026 was EUR 8.9m", "Revenue in 2026 was EUR 8.9m"),
+    ("Revenue in 2025 was EUR 10.5m", "Revenue in 2026 was EUR 8.9m"),            # last year beside this year
+    ("Revenue in 2026 was EUR 8.9m", "Revenue in 2026 was EUR 8,900k"),           # two units
+    ("Revenue in 2026 was EUR 8.94m", "Revenue in 2026 was EUR 8.9m"),            # rounded
+    ("Revenue in 2026 was EUR 8.90m", "Revenue in 2026 was EUR 8.9m"),
+    ("Revenue in 2026 was EUR 9m", "Revenue in 2026 was EUR 8.9m"),
+    ("In 2025, revenue was EUR 10.5m", "In 2026, revenue was EUR 8.9m"),
+    ("Paragraph 25 sets the rules for the stores", "Paragraph 31 sets the rules for the stores"),
+    ("بلغت إيرادات الشركة ٨٫٩ مليون جنيه في 2026", "بلغت إيرادات الشركة ٨٫٩٤ مليون جنيه في 2026"),      # rounded, Arabic digits
+    ("Phase 1 starts with the stores", "Phase 2 starts with the stores"),
+    ("The lease ends on 5 May", "The lease ends on 9 June"),
+    ("0.95 is not from a cited source", "0.98 is not from a cited source"),         # the figure is what the line is about
+    ("The meeting starts at 9:30 sharp", "The meeting starts at 10:15 sharp"),
+])
+def test_what_is_no_fault(tmp_path, one, two):
+    assert found(tmp_path, (A, [one]), (B, [two])) == []
+
+
+def test_the_same_line_about_two_countries(tmp_path):
+    assert found(tmp_path, ("Sales in Kenya grew", ["Sales grew by 5% in the year"]), ("Sales in Ghana fell short", ["Sales grew by 2% in the year"])) == []
+    assert found(tmp_path, *((f"The {x} region in short", [f"Sales grew by {i}% in the year"]) for i, x in ((5, "first"), (2, "second"), (7, "third")))) == []
+
+
+@pytest.mark.parametrize("one, two, line, other", [
+    ("Option A costs less", "Option B is faster", "The build costs EUR 2.0m in 2027", "The build costs EUR 3.0m in 2027"),
+    ("In the base case we break even", "In the low case we lose money", "Revenue reaches EUR 8.9m in 2027", "Revenue reaches EUR 4.4m in 2027"),
+    ("Egypt sales grew", "Oman sales fell short", "Revenue in 2026 was EUR 8.9m", "Revenue in 2026 was EUR 4.4m"),
+    ("The shop in the north grows", "The shop in the south shrinks", "Sales in 2026 rose by 12%", "Sales in 2026 rose by 3%"),
+    ("2025 performance", "2026 performance", "The revenue of the company was EUR 8.4m", "The revenue of the company was EUR 8.9m"),
+    ("France results summary", "Italy market overview", "Revenue in 2026 was EUR 8.4m", "Revenue in 2026 was EUR 8.9m"),
+    ("FY2025 results", "FY2026 highlights", "The revenue of the company was EUR 8.4m", "The revenue of the company was EUR 8.9m"),
+    ("Where FY25 ended", "FY26 in short", "The revenue of the company was EUR 8.4m", "The revenue of the company was EUR 8.9m"),
+    ("Ticket sales", "Ticket sales: online only", "We sold 1,200 tickets in 2026", "We sold 800 tickets in 2026"),
+    ("All channels", "Online only", "Total ticket sales for 2026 reached 1,200", "Total ticket sales for 2026 reached 800"),
+    ("Calendrier de collecte", "Calendrier de collecte", "La collecte hebdomadaire aura lieu le 12 mars 2026", "La collecte hebdomadaire aura lieu le 19 mars 2026"),
+    ("Sales in May have stabilized", "June results", "The company processed 4,000 orders", "The company processed 4,600 orders"),
+    ("Q1 results", "Highlights of Q2", "The revenue of the company was EUR 8.4m", "The revenue of the company was EUR 8.9m"),
+    ("March trading", "What changed in April", "The revenue of the company was EUR 8.4m", "The revenue of the company was EUR 8.9m"),
+    ("Results for the year 2025", "What the company did in 2026", "The revenue of the company was EUR 8.4m", "The revenue of the company was EUR 8.9m"),
+    ("What may we spend in April?", "May spending limit", "The company plans to spend EUR 80,000", "The company plans to spend EUR 90,000"),
+    ("The stores that may open in April", "What we opened in May", "The company has 80 staff in training", "The company has 90 staff in training"),
+    ("In May we added a second intake", "April hiring was below plan", "The company hired 30 junior analysts", "The company hired 24 junior analysts"),
+    ("April budget: May we lift the cap?", "May spending limit", "The company plans to spend EUR 80,000", "The company plans to spend EUR 90,000"),
+    ("What we may spend in Q4", "Investments the board may make in FY 2026", "The planned technology budget is EUR 4m", "The planned technology budget is EUR 5m"),
+    ("Results of April 2026", "Highlights of May 2026", "The company processed 4,000 orders", "The company processed 4,600 orders"),
+    (A, B, "The report of 2026-05-15 went to the board of the company", "The report of 2026-06-15 went to the board of the company"),
+    (A, B, "The company works to ISO 9001 in every store", "The company works to ISO 14001 in every store"),
+    (A, B, "Cost: EUR 2.0m", "Cost: EUR 3.0m"),                                    # nothing on the line says whose cost
+    (A, B, "Payback in 3 years", "Payback in 5 years"),
+    (A, B, "Der Umsatz 2026 lag bei 8,9 Mio. EUR", "Der Umsatz 2026 lag bei 8,94 Mio. EUR"),    # a decimal comma, rounded
+])
+def test_pages_about_two_things(tmp_path, one, two, line, other):
+    assert found(tmp_path, (one, [line]), (two, [other])) == []
+
+
+def captioned(path, *pages):
+    """Pages of one title: a line under the title, and a line with a figure in it."""
+    from pptx import Presentation
+    from pptx.util import Inches
+    prs = Presentation()
+    for under, line in pages:
+        s = prs.slides.add_slide(prs.slide_layouts[5])
+        s.shapes.title.text = "Recruitment update"
+        s.shapes.add_textbox(Inches(1), Inches(1.4), Inches(6), Inches(0.4)).text = under
+        s.shapes.add_textbox(Inches(1), Inches(3), Inches(6), Inches(0.4)).text = line
+    prs.save(path)
+    return path
+
+
+@pytest.mark.parametrize("one, two, n", [
+    ("April 2026", "May 2026", 0),                          # the month stands under the title only
+    ("For the month of April 2026", "For the month of May 2026", 0),
+    ("April 2026", "April 2026", 1),
+    ("Week ending: May the 15th", "Week ending: June the 12th", 0),
+    ("Prepared for the board", "Prepared for the owners", 1),
+])
+def test_the_period_stands_under_the_title(tmp_path, one, two, n):
+    from engines.forge.one_value import two_values
+    path = captioned(tmp_path / "t.pptx", (one, "The company hired 24 junior analysts"), (two, "The company hired 30 junior analysts"))
+    assert len(two_values(path)) == n
+
+
+def test_tables_in_two_currencies(tmp_path):
+    from pptx import Presentation
+    from pptx.util import Inches
+    from engines.forge.one_value import two_values
+
+    def deck(*tables, beside=False, grouped=False):
+        prs = Presentation()
+        for caption, value in tables:
+            s = prs.slides.add_slide(prs.slide_layouts[5])
+            s.shapes.title.text = "Annual results"
+            s.shapes.add_textbox(Inches(1), Inches(1.5), Inches(6), Inches(0.4)).text = caption
+            if beside:                                      # a heading over another column, nearer in height
+                s.shapes.add_textbox(Inches(7.2), Inches(1.6), Inches(2.5), Inches(0.4)).text = "Market share"
+            if grouped:                                     # drawn at the left edge, then moved over the table as a group
+                g = s.shapes.add_group_shape([s.shapes[-1]])
+                g._element.grpSpPr.xfrm.chOff.x = Inches(-8)
+                g.shapes[0].left = Inches(-7)
+                n = s.shapes.add_textbox(Inches(9), Inches(1.7), Inches(2), Inches(0.2))      # and a note of its own, nearer
+                n.text = "How we count"
+                s.shapes.add_group_shape([n])
+            t = s.shapes.add_table(2, 2, Inches(1), Inches(2), Inches(6), Inches(1)).table
+            for i, x in enumerate(("Item", "FY 2026", "Annual revenue", value)):
+                t.cell(i // 2, i % 2).text = x
+        prs.save(tmp_path / "t.pptx")
+        return two_values(tmp_path / "t.pptx")
+    assert deck(("Revenue (EUR million)", "8.9"), ("Revenue (USD million)", "9.7")) == []
+    assert deck(("Revenue (EUR million)", "8.9"), ("Revenue (USD million)", "9.7"), beside=True) == []
+    assert deck(("Revenue (EUR million)", "8.9"), ("Revenue (USD million)", "9.7"), grouped=True) == []
+    assert len(deck(("Revenue (EUR million)", "8.9"), ("Revenue (EUR million)", "9.7"))) == 1
+    legend = "Volumes in thousands; shares in %"             # one legend for both, the caption says which it is
+    assert deck((f"{legend}\nReturns, thousands", "8.4"), (f"{legend}\nReturns, % of orders", "8.9")) == []
+
+
+def test_two_pages_under_one_title_are_compared(tmp_path):
+    assert len(found(tmp_path, ("Key figures", ["Revenue in 2026 was EUR 8.9m"]), ("Key figures", ["Revenue in 2026 was EUR 8.4m"]))) == 1
+
+
+@pytest.mark.parametrize("one, two", [
+    ("The company hired 25 marketing staff in 2026", "The company hired 30 marketing staff in 2026"),      # no day in March
+    ("We lost EUR 1.234,56 in the quarter", "We lost EUR 1.234,78 in the quarter"),
+])
+def test_lines_that_were_passed_over(tmp_path, one, two):
+    assert len(found(tmp_path, (A, [one]), (B, [two]))) == 1
+
+
+def test_a_date_of_publication_beside_the_month(tmp_path):
+    """Two pages that name other months are not compared, whatever else "may" says on them."""
+    from pptx import Presentation
+    from pptx.util import Inches
+    from engines.forge.one_value import two_values
+    prs = Presentation()
+    for month, out, line in (("April results", "Published: May the 15th", "The company processed 4,000 orders"), ("May results", "Published: June the 15th", "The company processed 4,600 orders")):
+        s = prs.slides.add_slide(prs.slide_layouts[5])
+        s.shapes.title.text = "Fulfillment update"
+        for i, x in enumerate((month, out, line)):
+            s.shapes.add_textbox(Inches(1), Inches(1.4 + i), Inches(6), Inches(0.4)).text = x
+    prs.save(tmp_path / "t.pptx")
+    assert two_values(tmp_path / "t.pptx") == []
+
+
+def test_one_month_on_both_pages_is_compared(tmp_path):
+    assert len(found(tmp_path, ("April in the north", ["The company operates 25 stores"]), ("What April brought", ["The company operates 40 stores"]))) == 1
+
+
+def test_a_very_long_paragraph_takes_no_time():
+    import time
+    from engines.forge.one_value import _split
+    t = time.time()
+    _split("store 1, " * 6000)                              # 66 seconds before
+    assert time.time() - t < 2
+
+
+def test_a_long_run_of_capitals_takes_no_time():
+    import time
+    from engines.forge.one_value import _NAME
+    t = time.time()
+    assert not _NAME.search("Q1-" * 20000)                  # 20 seconds for 72,000 characters before
+    assert time.time() - t < 2
+    assert _NAME.findall("The Harbor-View site and AT&T beat McKinsey") == ["The", "Harbor-View", "AT", "McKinsey"]
+
+
+def test_shares_beside_amounts_in_two_tables(tmp_path):
+    assert found(tmp_path, (A, [["Item", "2025", "2026"], ["Revenue", "10.5", "8.9"]]), (B, [["Item", "2025", "2026"], ["Revenue", "100", "100"]])) == []
+
+
+# ---------------------------------------------------------------------------------------------- the last check of a turn
+def sent_back(path):
+    from meshpool_harness import office_finish as OF
+    r = OF.check_file(path.parent, path.name, render=False, request="Make a board deck.", new=True)
+    assert not r["error"], r["error"]
+    return r, [x for x in r["fails"] if OF.proved(x)]
+
+
+def test_it_goes_back_with_the_slide_numbers_and_the_person_is_told_when_it_stays(tmp_path):
+    from meshpool_harness import filereply
+    r, fails = sent_back(make(tmp_path / "Board.pptx", (A, ["Revenue in 2026 was EUR 8.9m"]), (B, ["Revenue in 2026 was EUR 8.4m"])))
+    assert [x["rule"] for x in fails] == ["P42"] and "Slides 2 and 3" in fails[0]["message"]
+    assert "two different values" in filereply.problems({"files": [{"file": "Board.pptx", "fails": fails}]})
+
+
+def test_a_clean_deck_passes(tmp_path):
+    assert sent_back(make(tmp_path / "Board.pptx", (A, ["Revenue in 2026 was EUR 8.9m"]), (B, ["Revenue in 2026 was EUR 8.9m"])))[1] == []
+
+
+def test_a_check_that_breaks_is_told(tmp_path, monkeypatch):
+    from engines.forge import one_value
+
+    def broken(path):
+        raise ValueError("no")
+    monkeypatch.setattr(one_value, "open_pptx", broken)
+    r, fails = sent_back(make(tmp_path / "Board.pptx", (A, ["Revenue in 2026 was EUR 8.9m"])))
+    assert fails == [] and any("one value on every slide" in u and "ValueError" in u for u in r["unchecked"])
+
+
+def test_a_check_that_breaks_on_an_edited_deck_is_told(tmp_path, monkeypatch):
+    from engines.forge import one_value
+    from meshpool_harness import office_finish as OF
+    path = make(tmp_path / "Board.pptx", (A, ["Revenue in 2026 was EUR 8.9m"]))
+    monkeypatch.setattr(one_value, "open_pptx", lambda p: 1 / 0)
+    r = OF.check_file(tmp_path, path.name, render=False, request="Change the title", light=True)
+    assert any("one value on every slide" in u for u in r["unchecked"])

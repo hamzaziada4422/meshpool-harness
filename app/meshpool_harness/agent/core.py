@@ -653,6 +653,7 @@ class _TrackHTTPS(_Track, urllib.request.HTTPSHandler):
 
 _GIVEN = object()                  # this call's place in the queue is given back already (Agent._post_slotted)
 _ABORT: contextvars.ContextVar = contextvars.ContextVar("meshpool_abort", default=None)   # see _post_slotted
+READ_SECONDS = 30                  # the reading of the slides against each other: a deck takes 5 minutes to make, and this may add a tenth
 
 
 class _EndpointDown(RuntimeError):
@@ -5120,15 +5121,16 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
         except Exception:  # noqa: BLE001
             return False
 
-    def _wait(self, fn, *a, on_stop=None, on_abandon=None, **kw):
+    def _wait(self, fn, *a, on_stop=None, on_abandon=None, limit: float = 0, **kw):
         """Run a blocking call (a model request, an MCP tool, a web fetch) so Stop works within a fraction of a
         second instead of when the call returns. A call that is abandoned finishes in the background, unseen;
-        on_abandon() tells it so just before Stop is raised. It runs in a copy of this thread's context, so its
-        model calls are recorded in the turn's usage task."""
+        on_abandon() tells it so just before Stop or a time limit is raised. It runs in a copy of this thread's
+        context, so its model calls are recorded in the turn's usage task."""
         box: dict = {}
         cid = getattr(T._LIVE, "cid", "")                 # the step a command's live output belongs to
         aux = getattr(_AUX, "on", False)                  # a /btw call stays a side call in the worker thread
         cx = contextvars.copy_context()
+        until = time.monotonic() + limit
 
         def run():
             T._LIVE.cid = cid
@@ -5151,6 +5153,11 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
                     except Exception:  # noqa: BLE001, S110 - best-effort, safe to skip
                         pass
                 raise Interrupted()
+            if limit and t.is_alive() and time.monotonic() >= until:
+                if on_abandon:
+                    on_abandon()
+                self._abort_live()
+                raise TimeoutError(f"no answer within {limit:g} seconds")
         if "e" in box:
             raise box["e"]
         return box["v"]
@@ -6612,6 +6619,9 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
                                                   allow=lambda st, lines, by: self._review_allows(g, st, lines, by),
                                                   own=getattr(getattr(self, "checkpoint", None), "own_write", None),
                                                   was=getattr(getattr(self, "checkpoint", None), "was", None),
+                                                  read=lambda system, user, room: self._aux_complete(      # the slides against each other
+                                                      system, user, getattr(self, "_turn_usage", None) or {"in": 0, "cached": 0, "out": 0, "calls": 0},
+                                                      max_tokens=room, source="slides", limit=READ_SECONDS),
                                                   told=lambda name: any(
                                                       m.get("role") == "tool" and OF.TOLD in str(m.get("content"))
                                                       and name in str(m.get("content")).split("\n")[0]
@@ -8502,7 +8512,8 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
         finally:
             _AUX.on = False
 
-    def _aux_complete(self, system: str, user, turn: dict, max_tokens: int = 700, source: str = "review") -> str:
+    def _aux_complete(self, system: str, user, turn: dict, max_tokens: int = 700, source: str = "review",
+                      limit: float = 0) -> str:
         """One separate chat completion (fresh messages, no tools) on the same model and endpoint. Goes through
         _post, so auth, the refused-field list and usage accounting are the agent's own. Raises on failure. `user` is
         text, or a list of content parts (text and images, for the look reviewer, agent/lookreview.py)."""
@@ -8525,15 +8536,32 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
         h = GW.health(base, key, model)
         if h.is_down():                                    # a side call never waits out an outage
             raise _EndpointDown("HTTP 0: the model endpoint is down; the review was skipped")
+        until = time.monotonic() + limit
+        late = TimeoutError(f"no answer within {limit:g} seconds")
+
+        def go_on():
+            self._check_stop()
+            if limit and time.monotonic() >= until:
+                raise late
         for _ in range(3):
+            go_on()
+            sent = False
             res = usage.reserve(model, request_chars=len(system) + ulen, max_tokens=max_tokens, base=base, task=task)
             try:
-                slot = h.acquire(self._check_stop, self.emit)
-                resp, _s = self._post_slotted(h, slot, base, key, body, False)
+                slot = h.acquire(go_on, self.emit)
+                sent = True
+                resp, _s = self._post_slotted(h, slot, base, key, body, False, limit=max(0.01, until - time.monotonic()) if limit else 0)
                 usage.record(model, resp.get("usage"), base=base, source=source, task=task, reservation=res,
                              request_chars=len(system) + ulen, reply_chars=_reply_chars(resp),
                              extra=usage.key_spend_extra(resp, key))
                 break
+            except TimeoutError:
+                if not limit:
+                    raise
+                if sent:                                   # it went out, so it may be billed
+                    usage.record_failed(model, base=base, source=source, task=task, reservation=res, why=str(late))
+                    self._absorb_usage(turn)
+                raise late from None
             except RuntimeError as e:
                 if not _adapt_params(body, str(e)):
                     raise
@@ -8796,10 +8824,10 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
                 return                             # another model was picked: stop waiting for this one
             time.sleep(0.25)
 
-    def _post_slotted(self, h, slot, base: str, key: str, body: dict, stream: bool) -> tuple[dict, bool]:
+    def _post_slotted(self, h, slot, base: str, key: str, body: dict, stream: bool, limit: float = 0) -> tuple[dict, bool]:
         """_post in _wait's worker, then the call's place in the queue given back: by the worker when the request ends,
-        or by Stop, which shuts the request's socket (_abort_live) and does not wait for the worker to see it. Two chats
-        stopped on a silent model kept both places of a model on this computer for minutes."""
+        or by Stop or a time limit, which shuts the request's socket (_abort_live) and does not wait for the worker to
+        see it. Two chats stopped on a silent model kept both places of a model on this computer for minutes."""
         tok: dict = {"slot": slot}
 
         def give_back(ok: bool):
@@ -8820,7 +8848,7 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
         def hang_up():
             tok["abort"] = True
             give_back(False)
-        return self._wait(run, on_abandon=hang_up)
+        return self._wait(run, on_abandon=hang_up, limit=limit)
 
     def _quiet_limits(self, base: str, model: str) -> tuple[float, float]:
         """How long one try may be quiet: (before its first byte, between two bytes), in seconds."""

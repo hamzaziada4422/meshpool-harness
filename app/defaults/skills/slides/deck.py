@@ -116,6 +116,12 @@ class Box:
         return Box(self.x + by, self.y + by, self.w - 2 * by, self.h - 2 * by, self.rtl)
 
 
+class _Figures(dict):
+    def __missing__(self, key):
+        have = ", ".join(self) if self else "none"
+        raise KeyError(f"{key!r} is not in d.figures(); figures defined: {have}")
+
+
 class Deck:
     """Deck(colors={"main": "7A3E2B"}, font="Calibri"): the look, set once in the theme. Right to left when rtl=True.
     paper="A4" or "Letter": upright sheets to print, with type for reading in the hand."""
@@ -123,11 +129,33 @@ class Deck:
     def __init__(self, colors=None, font="Calibri", rtl=False, paper=""):
         globals().update({**_SHEET, **({"W": 8.5, "H": 11.0} if str(paper).lower() == "letter" else {})} if paper else _SCREEN)
         self.prs, self.rtl, self.font, self.pages, self.faults = Presentation(), rtl, font, [], []
+        self._figs, self._fig_norms, self._figures_called = _Figures(), {}, False
         self.colors = {**COLORS, **{k: str(v).lstrip("#").upper() for k, v in (colors or {}).items() if k in COLORS}}
         self.prs.slide_width, self.prs.slide_height = Inches(W), Inches(H)
         _font["wider"] = _WIDER.get(font.lower(), (1.0, 1.03))
         self._theme()
         self._layouts()
+
+    def figures(self, table):
+        """One table of the deck's figures: f = d.figures({"revenue 2026": "EUR 8.9m", "staff": "120"}). Returns a dict of
+        names to the text to write. May be called again to add more."""
+        self._figures_called = True
+        for name, val in dict(table).items():
+            key, text = str(name), str(val)
+            norm = re.sub(r"\s+", "", key.lower())
+            if norm in self._fig_norms:
+                old_name, old_val = self._fig_norms[norm]
+                if _norm_fig_text(text) != _norm_fig_text(old_val) and _amounts_of(text) != _amounts_of(old_val):
+                    msg = f'the figure "{old_name}" has two values, {old_val} and {text}: keep one'
+                    where = max(1, len(self.pages))
+                    if (where, msg) not in self.faults:
+                        self.faults.append((where, msg))
+                else:
+                    self._figs[key] = old_val
+            else:
+                self._fig_norms[norm] = (key, text)
+                self._figs[key] = text
+        return self._figs
 
     # ------------------------------------------------------------------------------------------------ the frame
     def _theme(self):
@@ -281,6 +309,7 @@ class Deck:
         small = any(not p._fits(0, room) for p in pages)
         for p in pages:
             p._settle(2 if not p._fits(1, room) else 1 if small else 0, room)
+        self._check_figures()
         about = self.prs.core_properties                  # File > Info said "Steve Canny, 2013", from the library's own blank file
         about.title = _plain(self.pages[0].slide.shapes.title.text_frame.text)[:250] if self.pages and self.pages[0].slide.shapes.title else ""
         about.author = about.last_modified_by = about.comments = about.keywords = ""
@@ -292,6 +321,26 @@ class Deck:
         if not self.faults:
             print("Nothing overlaps, runs over or leaves the page. Now look at the drawn pages.")
         return self.faults
+
+    def _check_figures(self):
+        """Every amount in slide text (cover and section pages too, not source, slide number or notes) must stand in
+        d.figures() or in a chart or table on the same slide."""
+        per_slide = [(p, _extract_amounts(t)) for p in self.pages for t in ["\n".join(_slide_texts(p))]]
+        if not self._figures_called:
+            holding = [p for p, amts in per_slide if amts]
+            if len(holding) >= 3:                            # one or two pages need no table
+                holding[0].fault("put the deck's figures into d.figures() once and write them from there, so the same number cannot drift across slides")
+            return
+        table_refs = [r for val in self._figs.values() for r in _extract_refs(val, from_visual=False)]
+        for p, amts in per_slide:
+            if not amts:
+                continue
+            pool = table_refs + _slide_refs(p)
+            bad = list(dict.fromkeys(a[0] for a in amts if not _matches_any(a, pool)))
+            if len(bad) == 1:
+                p.fault(f"{bad[0]} is not in d.figures(): take the figure from there, or add it there if it is another one")
+            elif bad:
+                p.fault(f"{', '.join(bad[:5])} are not in d.figures(): take the figures from there, or add them there if they are others")
 
 
 class Part:
@@ -647,6 +696,47 @@ class Page:
             _down([gf], y + top, sum(hs))
             return top + sum(hs)
         self._add("the table" + f" {(title or rows[0][0])[:40]!r}" * bool(title or rows[0][0]), box, [*heads, gf], high, put, lambda step: top + 1.35 * sum(heights(step)) - 0.35 * heights(step)[0])
+        if total and len(rows) >= 3 and _TOTAL_ROW.search(_plain(rows[-1][0])):      # a profit after costs is no sum
+            self._check_table_totals(rows)
+
+    def _check_table_totals(self, rows):
+        body = [r for r in rows[1:-1] if not _NOT_ADDED_ROW.search(_plain(r[0]))]
+        if not body:
+            return
+        tot_row = rows[-1]
+        for c in range(1, len(rows[0])):
+            head = _plain(rows[0][c]).replace("\u00a0", " ").strip()
+            if _NO_SUM_HEAD.search(head):
+                continue
+            parsed_body = [_parse_table_cell(r[c]) for r in body]
+            parsed_tot = _parse_table_cell(tot_row[c])
+            if parsed_tot is None or any(p is None for p in parsed_body):
+                continue
+            keys = {p[2] for p in parsed_body} | {parsed_tot[2]}
+            if len(keys) > 1:
+                continue
+            subs = [bool(_TOTAL_ROW.search(_plain(r[0]))) for r in body]
+            values = [-abs(p[0]) if _LESS_ROW.search(_plain(r[0])) else p[0] for p, r in zip(parsed_body, body)]
+            total_sum = sum(v for v, sub in zip(values, subs) if not sub)
+            min_dec = min([p[1] for p in parsed_body] + [parsed_tot[1]])
+            tol = 0.5 * (10.0 ** -min_dec) * (len(parsed_body) + 1) + 1e-9
+            right = [total_sum, sum(p[0] for p, sub in zip(parsed_body, subs) if not sub)]      # "Less fees" is taken off, "Less experienced" is not
+            if not any(_LESS_ROW.search(_plain(r[0])) for r in body):         # the rows added up, or the first less the others (a profit)
+                right.append(2 * values[0] - sum(values))
+            if any(subs):
+                right.append(sum(v for v, sub in zip(values, subs) if sub))   # subtotals alone
+            if _ONE_IN_TWO.search(f"{head} {_plain(tot_row[0])}") and 0 < parsed_tot[0] < total_sum:
+                continue
+            if all(abs(r - parsed_tot[0]) > tol for r in right):
+                col = head or f"column {c + 1}"
+                dec = parsed_tot[1]
+                comma = parsed_tot[3] or any(p[3] for p in parsed_body)
+                s_val = 0.0 if abs(total_sum) < 1e-12 else total_sum
+                cur, scale = parsed_tot[2]
+                sign = "-" if s_val < 0 else ""
+                body_txt = f"{abs(s_val):{',' if comma else ''}.{dec}f}{scale}"
+                sum_txt = f"{sign}{cur}{' ' if cur.isalpha() else ''}{body_txt}" if cur else f"{sign}{body_txt}"
+                self.fault(f"the table column {col!r} does not add up: total is {parsed_tot[4]}, the rows sum to {sum_txt}")
 
     # --------------------------------------------------------------------------------------------------- charts
     def bars(self, box, names, series, title="", fmt="", highlight=None, stacked=False, across=False):
@@ -1069,3 +1159,260 @@ def _rule(cell, tag, width, color):
     order = ["lnL", "lnR", "lnT", "lnB"]
     at = sum(1 for el in pr if etree.QName(el).localname in order and order.index(etree.QName(el).localname) < order.index(tag[2:]))
     pr.insert(at, ln)
+
+
+# --------------------------------------------------------------------------------------------------- figure checks
+_CUR_CODES = r"EUR|USD|GBP|EGP|SEK|NOK|DKK|CHF|AUD|CAD|JPY|CNY|RMB|SAR|AED|INR|ZAR|PLN|BRL|MXN|SGD|HKD|NZD|KRW|TRY|QAR|KWD|BHD|OMR|MAD"
+_CUR_PRE = r"(?:(?:US|AU|CA|NZ|HK|SG|A|C)\$|[$€£¥]|(?:" + _CUR_CODES + r")(?=\s*[-+]?\d))"
+_CUR_POST = r"(?:\s+(?:" + _CUR_CODES + r")\b)"
+_SCALE_PAT = r"(?i:thousand|million|billion|mn|mm|bn|k|m)\b"
+_SCALE_MULT = {"k": 1e3, "thousand": 1e3, "m": 1e6, "mn": 1e6, "mm": 1e6, "million": 1e6, "bn": 1e9, "billion": 1e9}
+_SCALE_NORM = {"k": "k", "thousand": "k", "m": "m", "mn": "m", "mm": "m", "million": "m", "bn": "bn", "billion": "bn"}
+_CUR_NORM = {"€": "EUR", "$": "USD", "us$": "USD", "£": "GBP"}
+_MONTHS = (r"(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t(?:ember)?)?|"
+           r"oct(?:ober)?|nov(?:ember)?|dec(?:ember)?|(?:ال)?(?:يناير|فبراير|مارس|[أا]بريل|مايو|يونيو|يوليو|[أا]غسطس|سبتمبر|"
+           r"[أا]كتوبر|نوفمبر|ديسمبر))")
+_NON_AMOUNTS = [
+    re.compile(r"\b\d{4}[-/.]\d{1,2}[-/.]\d{1,2}\b"),
+    re.compile(r"\b\d{1,2}[-/.]\d{1,2}[-/.]\d{2,4}\b"),
+    re.compile(r"\b\d{1,2}:\d{2}(?::\d{2})?(?:\s*(?:am|pm|a\.m\.|p\.m\.))?\b", re.I),
+    re.compile(r"\b(?:[01]?\d|2[0-4])\s*(?:am|pm|a\.m\.|p\.m\.)\b", re.I),
+    re.compile(r"\b(?:[12]?\d|3[01])(?:st|nd|rd|th)?\s+" + _MONTHS + r"(?:\s*,?\s*(?:19|20)\d{2})?\b", re.I),
+    re.compile(r"\b" + _MONTHS + r"\s+(?:[12]?\d|3[01])(?:st|nd|rd|th)?(?:\s*,?\s*(?:19|20)\d{2})?\b", re.I),
+    re.compile(r"\b(?:Q[1-4]|H[12]|[1-4]Q|6M|9M|12M|FY|CY)\s*'?(?:(?:19|20)\d{2}|\d{2})(?:/\d{2})?\b", re.I),
+    re.compile(r"\b(?:Q[1-4]|H[12]|[1-4]Q)\b", re.I),
+    re.compile(r"\b(?:pages?|pp?\.|slides?|sections?|sec\.|chapters?|clauses?|articles?|appendix|versions?|ver\.)\s*\d+(?:\.\d+)*(?:\s*[-–]\s*\d+(?:\.\d+)*)?(?!\s*(?:%|thousand|million|billion|mn|mm|bn|k|m)\b)", re.I),
+    re.compile(r"\bv\.?\s*\d+(?:\.\d+)+\b", re.I),
+    re.compile(r"\b(?:ISO|IAS|IFRS|ASC|IEC|DIN|ASTM|IEEE|ANSI|NIST|RFC|SOC|PCI|FIPS|FTSE|DAX|CAC|S&P|MSCI|EN|BS)\s+\d+(?:[-.:]\d+)*(?!\s*(?:%|(?i:thousand|million|billion|mn|mm|bn|k|m)\b))"),
+    re.compile(r"(?<![$€£¥\w])\b(?:19|20)\d{2}\s*[-–/]\s*(?:(?:19|20)\d{2}|\d{2})\b"),
+    re.compile(r"(?<![$€£¥\w.,])\d+[\s-]+(?:day|week|month|year|hour|minute)s?\b", re.I),                  # a length of time
+    # the number after one of these is a name: phase 25, sites 21 and 22
+    re.compile(r"\b(?:phase|step|option|stage|week|day|month|site|store|shop|unit|tier|level|team|lot|zone|region|item|no\.|number|building|floor|room|"
+               r"route|branch|class|series|round|sprint|case|scenario|figure|table|exhibit|paragraph|note|annex|gate|rule|law|row|column|question|line)s?\s+\d+(?:(?:\s*,\s*|\s+(?:and|or|to)\s+|\s*[-–]\s*)\d+)*\b"
+               r"(?![.,]\d|\s*(?:%|" + _SCALE_PAT + r"))", re.I),
+]
+_RANGE = re.compile(r"(?<![\w.,/-])(\d[\d,]*(?:\.\d+)?)\s*[-–]\s*(\d[\d,]*(?:\.\d+)?)\s*(%|" + _SCALE_PAT + r")")
+_TOTAL_ROW = re.compile(r"(?i)\b(?:sub-?|grand )?totals?\b|\bsum\b|\ball (?:shops|stores|sites|regions|units|countries)\b|إجمالي|اجمالي|المجموع|مجموع")
+_DIGITS = str.maketrans("٠١٢٣٤٥٦٧٨٩٫٬٪", "0123456789.,%")
+_LESS_ROW = re.compile(r"(?i)^\s*(?:less(?!\s+than\b)|minus|deduct)\b")
+_ONE_IN_TWO = re.compile(r"(?i)\b(?:customers|clients|users|visitors|members|people|unique|distinct|active)\b")    # counted once in the total
+_AMT_RE = re.compile(
+    r"(?<![A-Za-z0-9_/\-.])"
+    r"(?:(?P<cur>" + _CUR_PRE + r")\s*(?P<sign1>[-+])?"
+    r"|(?P<sign2>[-+])?(?P<cur2>" + _CUR_PRE + r")\s*"
+    r"|(?P<sign3>[-+])?)"
+    r"(?P<num>\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+\.\d+|\d+)"
+    r"(?:\s*(?P<scale>" + _SCALE_PAT + r")|\s*(?P<pct>%)|(?P<multx>[xX])\b)?"
+    r"(?P<cur3>" + _CUR_POST + r")?"
+    r"(?![A-Za-z0-9_]|\.\d)"
+)
+_WORD_AFTER = re.compile(r"^\s+[A-Za-z\u0600-\u06ff]+")
+_NOT_ADDED_ROW = re.compile(r"(?i)^\s*(?:of it\b|of which\b|o/w\b|thereof\b|including\b|incl\.?\b|memo\b)")
+_NO_SUM_HEAD = re.compile(
+    r"(?i)\b(?:average|avg|mean|median|rate|rates|ratio|margin|margins|growth|cagr|yield|multiple|multiples|"
+    r"price|prices|per\s+\w+|index|score|rank|days|pct|percent|percentage|share|mix)\b|%|(?:\bx\)|\([xX]\))"
+)
+_CELL_NUM_RE = re.compile(
+    r"^(?P<open>\()?\s*"
+    r"(?:(?P<cur>" + _CUR_PRE + r")\s*(?P<sign1>[-+])?"
+    r"|(?P<sign2>[-+])?(?P<cur2>" + _CUR_PRE + r")\s*"
+    r"|(?P<sign3>[-+])?)"
+    r"(?P<num>\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?)\s*"
+    r"(?P<scale>" + _SCALE_PAT + r")?"
+    r"(?P<unit>(?i:%|x|pp|bps|bp))?"
+    r"(?P<cur3>" + _CUR_POST + r")?"
+    r"\s*(?P<close>\))?$"
+)
+
+
+def _norm_fig_text(text):
+    return re.sub(r"\s+", " ", str(text).replace("\u00a0", " ").replace("\u202f", " ").replace("\u2212", "-").strip())
+
+
+def _amounts_of(text):
+    """What a figure is worth, whatever its unit: EUR 8.9m and EUR 8,900k are one. The text itself when it holds no number."""
+    return [(round(v, 6), pct) for v, _, _, pct, _ in _extract_refs(text)] or text
+
+
+def _clean_scan(text):
+    s = str(text).translate(_DIGITS).replace("\u00a0", " ").replace("\u202f", " ").replace("\u2212", "-")
+    s = re.sub(r"(?<![\d,.])(\d{1,3}(?:\.\d{3})+),(\d{1,2})(?![\d,])", lambda m: f"{m.group(1).replace('.', '')}.{m.group(2)}", s)      # 1.234,56
+    return re.sub(r"(?<![\d,.])(\d{1,3}),(\d{1,2})(?![\d,])", r"\1.\2", s)      # 8,9 with a decimal comma
+
+
+def _mask_non_amounts(text):
+    s = _clean_scan(text)
+    for pat in _NON_AMOUNTS:
+        s = pat.sub(lambda m: " " * len(m.group(0)), s)
+    return _RANGE.sub(r"\1\3 to \2\3", s)                     # 10-15% is 10% to 15%
+
+
+def _extract_amounts(text):
+    """Amounts in slide text: [(raw, val, mantissa, mult, dec, is_pct, has_cur, has_scale)]."""
+    s, out = _mask_non_amounts(text), []
+    for m in _AMT_RE.finditer(s):
+        num = m.group("num")
+        has_cur = bool(m.group("cur") or m.group("cur2") or m.group("cur3"))
+        scale = (m.group("scale") or "").lower()
+        is_pct = bool(m.group("pct"))
+        has_dec, has_comma = "." in num, "," in num
+        mantissa = float(num.replace(",", ""))
+        if not (has_cur or scale or is_pct or has_dec or has_comma):
+            if 1900 <= mantissa <= 2100:
+                continue
+            if not (mantissa >= 20 and _WORD_AFTER.match(s[m.end():])):
+                continue
+        mult = _SCALE_MULT.get(scale, 1.0)
+        dec = len(num.partition(".")[2])
+        raw = m.group(0).strip().lstrip("+")
+        out.append((raw, mantissa * mult, mantissa, mult, dec, is_pct, has_cur, bool(scale)))
+    return out
+
+
+def _extract_refs(text, from_visual=True):
+    """All numeric figures in a d.figures() entry, table cell or chart label: [(val, mantissa, mult, is_pct, from_visual)]."""
+    s, out = _RANGE.sub(r"\1\3 to \2\3", _clean_scan(text)), []
+    for m in _AMT_RE.finditer(s):
+        num = m.group("num")
+        scale = (m.group("scale") or "").lower()
+        is_pct = bool(m.group("pct"))
+        mantissa = float(num.replace(",", ""))
+        mult = _SCALE_MULT.get(scale, 1.0)
+        out.append((mantissa * mult, mantissa, mult, is_pct, from_visual))
+    return out
+
+
+def _detect_scale(text):
+    t = _clean_scan(text)
+    if re.search(r"(?:^|[\s,($€£])(?:(?:US|AU|CA|NZ|HK|SG|A|C)\$|[$€£¥]|" + _CUR_CODES + r")?\s*(?i:billion|bn)\b|مليار", t):
+        return 1e9
+    if re.search(r"(?:^|[\s,($€£])(?:(?:US|AU|CA|NZ|HK|SG|A|C)\$|[$€£¥]|" + _CUR_CODES + r")?\s*(?i:million|mn|mm|m)\b|مليون", t):
+        return 1e6
+    if re.search(r"(?:^|[\s,($€£])(?:(?:US|AU|CA|NZ|HK|SG|A|C)\$|[$€£¥]|" + _CUR_CODES + r")?\s*(?i:thousand|k)\b|ألف", t):
+        return 1e3
+    return 1.0
+
+
+def _is_skipped_shape(sh):
+    if sh.name == "Source":
+        return True
+    if sh.is_placeholder and "SLIDE_NUMBER" in str(sh.placeholder_format.type):
+        return True
+    return any(f.get("type") == "slidenum" for f in sh._element.iter(qn("a:fld")))
+
+
+def _slide_texts(page):
+    shapes = list(page.slide.shapes)
+    out, i = [], 0
+    while i < len(shapes):
+        sh = shapes[i]
+        if _is_skipped_shape(sh) or (getattr(sh, "has_table", False) and sh.has_table) or (getattr(sh, "has_chart", False) and sh.has_chart):
+            i += 1
+            continue
+        if getattr(sh, "has_text_frame", False) and sh.has_text_frame:
+            t = sh.text_frame.text or ""
+            if sh.name == "Chart title":
+                t = re.sub(r"\s*\((?:axis starts at|المحور يبدأ من)\s+[^)]+\)", "", t)
+            if sh.name == "Figure" and i + 1 < len(shapes) and shapes[i + 1].name == "Figure label" and shapes[i + 1].has_text_frame:
+                t = f"{t} {shapes[i + 1].text_frame.text or ''}"
+                i += 1
+            if t.strip():
+                out.append(t)
+        i += 1
+    return out
+
+
+def _slide_refs(page):
+    """Reference figures from every chart and table on this slide."""
+    part_heads = {}
+    for part in page.parts:
+        ht = " ".join(s.text_frame.text for s in part.shapes if s.name in ("Heading", "Chart title") and getattr(s, "has_text_frame", False))
+        for s in part.shapes:
+            part_heads[id(s._element)] = ht
+    refs = []
+    for sh in page.slide.shapes:
+        if getattr(sh, "has_table", False) and sh.has_table:
+            t_scale = _detect_scale(part_heads.get(id(sh._element), ""))
+            t_rows = [[c.text for c in r.cells] for r in sh.table.rows]
+            row0_scale = _detect_scale(t_rows[0][0]) if t_rows and t_rows[0] else 1.0
+            col_scales = [_detect_scale(h) for h in t_rows[0]] if t_rows else []
+            for r in t_rows:
+                for c, cell_text in enumerate(r):
+                    sc = col_scales[c] if c < len(col_scales) and col_scales[c] != 1.0 else (row0_scale if row0_scale != 1.0 else t_scale)
+                    for val, mant, mult, is_pct, fv in _extract_refs(cell_text, from_visual=True):
+                        refs.append((val, mant, mult, is_pct, fv))
+                        if mult == 1.0 and not is_pct and sc > 1.0:
+                            refs.append((val * sc, mant, sc, False, fv))
+        elif getattr(sh, "has_chart", False) and sh.has_chart:
+            ch_title = part_heads.get(id(sh._element), "")
+            ch_scale = _detect_scale(ch_title)
+            ch_pct = "%" in ch_title or bool(re.search(r"\bpercent", ch_title, re.I))
+            for plot in sh.chart.plots:
+                for cat in plot.categories or ():
+                    for val, mant, mult, is_pct, fv in _extract_refs(str(cat), from_visual=True):
+                        refs.append((val, mant, mult, is_pct, fv))
+                for s in plot.series:
+                    if s.name == "Below":
+                        continue
+                    if s.name == "Label":
+                        for pt in s.points:
+                            if pt.data_label.has_text_frame:
+                                for val, mant, mult, is_pct, fv in _extract_refs(pt.data_label.text_frame.text, from_visual=True):
+                                    refs.append((val, mant, mult, is_pct, fv))
+                                    if mult == 1.0 and not is_pct and ch_scale > 1.0:
+                                        refs.append((val * ch_scale, mant, ch_scale, False, fv))
+                        continue
+                    nf = s._element.find(".//" + qn("c:numFmt"))
+                    is_pct_fmt = nf is not None and "%" in (nf.get("formatCode") or "")
+                    for v in s.values:
+                        if isinstance(v, (int, float)) and not isinstance(v, bool):
+                            av = abs(float(v))
+                            refs.append((av, av, 1.0, ch_pct, True))
+                            if is_pct_fmt:
+                                refs.append((av * 100.0, av * 100.0, 1.0, True, True))
+                            if ch_scale > 1.0 and not is_pct_fmt and not ch_pct:
+                                refs.append((av * ch_scale, av, ch_scale, False, True))
+    return refs
+
+
+def _matches_any(amt, refs):
+    _, val, mant, mult, dec, is_pct, has_cur, has_scale = amt
+    half = (0.5 + 1e-6) * (10.0 ** -dec) * mult
+    half_m = (0.5 + 1e-6) * (10.0 ** -dec)
+    for r_val, r_mant, r_mult, r_pct, r_visual in refs:
+        if is_pct:
+            if r_pct and abs(r_val - val) <= half:
+                return True
+            if r_visual and r_mult == 1.0 and (abs(r_val - val) <= half or abs(r_val * 100.0 - val) <= half):
+                return True
+            if not r_pct and r_mult == 1.0 and 0 < r_val <= 1.0 and abs(r_val * 100.0 - val) <= half:
+                return True
+        else:
+            if r_pct:
+                continue
+            if abs(r_val - val) <= half:
+                return True
+            if has_scale and not r_visual and r_mult == 1.0 and r_mant < 1000 and abs(r_mant - mant) <= half_m:
+                return True                                 # {"revenue": 48.6}, written "EUR 48.6 million"
+            if not has_scale and not has_cur and dec > 0 and r_mult > 1.0 and abs(r_mant - mant) <= half_m:
+                return True
+    return False
+
+
+def _parse_table_cell(text):
+    t = _clean_scan(_plain(text)).strip()
+    if not t or "%" in t:
+        return None
+    m = _CELL_NUM_RE.fullmatch(t)
+    if not m or bool(m.group("open")) != bool(m.group("close")):
+        return None
+    if (m.group("unit") or "").lower() in ("%", "x", "pp", "bps", "bp"):
+        return None
+    num = m.group("num").replace(",", "")
+    v = float(num)
+    if m.group("open") or (m.group("sign1") or m.group("sign2") or m.group("sign3")) == "-":
+        v = -v
+    cur_raw = (m.group("cur") or m.group("cur2") or (m.group("cur3") or "").strip()).strip()
+    cur = _CUR_NORM.get(cur_raw.lower(), cur_raw)
+    scale = _SCALE_NORM.get((m.group("scale") or "").lower(), "")
+    return (v, len(num.partition(".")[2]), (cur, scale), "," in m.group("num"), t)

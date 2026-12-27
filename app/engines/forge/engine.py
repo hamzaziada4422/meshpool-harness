@@ -1820,7 +1820,7 @@ def plain_rules(codes: list[str]) -> str:
             "P35": "Title shares are supported", "P36": "Arithmetic in the text is right",
             "P37": "Labels, lines and markers sit clear of text", "P38": "Table totals add up",
             "P39": "Each table line uses one unit and one number format", "P40": "Tables fit their slide",
-            "P41": "Numbers in tables are right-aligned"}
+            "P41": "Numbers in tables are right-aligned", "P42": "Each figure has one value on every slide"}
     names = [RULE_NAMES.get(c) or more.get(c, c) for c in codes]
     return "; ".join(n[0].lower() + n[1:] for n in names) or "none"
 

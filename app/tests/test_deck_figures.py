@@ -1,0 +1,328 @@
+"""One table of figures in the slide script (defaults/skills/slides/deck.py): Deck.figures(), cross-slide figure checks,
+and Page.table(..., total=True) column sum checks."""
+import sys
+from pathlib import Path
+
+import pytest
+
+APP = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(APP / "defaults" / "skills" / "slides"))
+from deck import Deck  # noqa: E402
+
+
+def _figure_faults(faults):
+    return [(n, w) for n, w in faults if "d.figures()" in w or "two values" in w]
+
+
+def test_wrong_figure_on_page_and_cover_names_the_slide(tmp_path):
+    d = Deck()
+    d.cover("Harbour Foods annual review", "Board meeting, June 2026")
+    f = d.figures({"revenue 2026": "EUR 8.9m"})
+    p1 = d.page(f"Revenue reached {f['revenue 2026']} in the year", source="Annual accounts, 2026")
+    p1.text(p1.body, f"Full-year revenue stood at {f['revenue 2026']}.")
+    p2 = d.page("Margins held steady across both divisions", source="Annual accounts, 2026")
+    p2.text(p2.body, "Division sales reached 8.4m before freight.")
+    faults = _figure_faults(d.save(tmp_path / "pages.pptx"))
+    assert faults == [(3, "8.4m is not in d.figures(): take the figure from there, or add it there if it is another one")]
+
+    # Same untabled figure typed on the cover reports slide 1.
+    d2 = Deck()
+    d2.figures({"revenue 2026": "EUR 8.9m"})
+    d2.cover("Harbour Foods reaches 8.4m", "Board review")
+    p = d2.page("Operations grew", source="Accounts")
+    p.text(p.body, "Core volume held steady.")
+    faults2 = _figure_faults(d2.save(tmp_path / "cover.pptx"))
+    assert faults2 == [(1, "8.4m is not in d.figures(): take the figure from there, or add it there if it is another one")]
+
+    # Section pages are checked too; source line and notes are ignored.
+    d3 = Deck()
+    d3.figures({"revenue 2026": "EUR 8.9m"})
+    d3.section("Northern plant at 8.4m", "Overview")
+    p3 = d3.page("Sales held steady", source="Accounts showing 7.7m draft", notes="Old draft had 6.6m.")
+    p3.text(p3.body, "Demand remained firm.")
+    faults3 = _figure_faults(d3.save(tmp_path / "section.pptx"))
+    assert faults3 == [(1, "8.4m is not in d.figures(): take the figure from there, or add it there if it is another one")]
+
+
+def test_at_most_five_figures_in_one_slide_fault(tmp_path):
+    d = Deck()
+    d.figures({"revenue": "EUR 8.9m"})
+    p = d.page("Seven untabled figures", source="Accounts")
+    p.text(p.body, "Values were 1.1m, 2.2m, 3.3m, 4.4m, 5.5m, 6.6m and 7.7m.")
+    faults = _figure_faults(d.save(tmp_path / "many.pptx"))
+    assert len(faults) == 1 and faults[0][0] == 1
+    msg = faults[0][1]
+    assert all(x in msg for x in ("1.1m", "2.2m", "3.3m", "4.4m", "5.5m"))
+    assert "6.6m" not in msg and "7.7m" not in msg
+
+
+def test_staff_count_120_against_112(tmp_path):
+    d = Deck()
+    f = d.figures({"staff": "120"})
+    p1 = d.page("Team stayed lean", source="HR roster")
+    p1.text(p1.body, f"The plant runs with {f['staff']} staff across 3 shifts.")
+    p2 = d.page("Regional headcount", source="HR roster")
+    p2.text(p2.body, "Operations employ 112 staff in total.")
+    p3 = d.page("Headline headcount", source="HR roster")
+    p3.numbers(p3.body, ("112", "staff"))
+    faults = _figure_faults(d.save(tmp_path / "staff.pptx"))
+    assert faults == [
+        (2, "112 is not in d.figures(): take the figure from there, or add it there if it is another one"),
+        (3, "112 is not in d.figures(): take the figure from there, or add it there if it is another one"),
+    ]
+
+
+def test_clean_deck_has_no_figure_fault(tmp_path):
+    d = Deck()
+    f = d.figures({"revenue": "EUR 8.9m", "ebitda": "EUR 1.6m", "staff": "120", "margin": "18.0%"})
+    d.cover("Alder Works trading update", "Board review, June 2026")
+    p = d.page(f"Revenue reached {f['revenue']} with {f['margin']} margin", source="Management accounts, June 2026")
+    top, low = p.body.rows(1, 3)
+    p.numbers(top, (f["revenue"], "Full-year revenue"), (f["ebitda"], "EBITDA"), (f["staff"], "staff"))
+    a, b = low.cols(3, 2)
+    p.bars(a, ["North", "South"], {"2025": [3.5, 4.1], "2026": [4.0, 4.9]}, title="Revenue, EUR million")
+    c, e = b.rows(1, 1)
+    p.bullets(c, f"Total revenue hit {f['revenue']} across two regions",
+              f"South delivered 4.9m on steady pricing and {f['staff']} staff",
+              f"EBITDA reached {f['ebitda']} at a {f['margin']} margin", head="Key points")
+    p.table(e, [["Region", "EUR m"], ["North", "4.0"], ["South", "4.9"], ["Total", "8.9"]], total=True)
+    assert d.save(tmp_path / "clean.pptx") == []
+
+
+def test_last_year_beside_this_year_both_in_table(tmp_path):
+    d = Deck()
+    f = d.figures({"revenue 2025": "EUR 7.6m", "revenue 2026": "EUR 8.9m"})
+    p = d.page(f"Revenue rose from {f['revenue 2025']} to {f['revenue 2026']}", source="Accounts")
+    p.text(p.body, f"Prior year was {f['revenue 2025']} and current year reached {f['revenue 2026']}.")
+    assert _figure_faults(d.save(tmp_path / "years.pptx")) == []
+
+
+def test_two_units_rounded_figure_sign_and_brackets(tmp_path):
+    d = Deck()
+    d.figures({"revenue": "EUR 8.9m", "ratio": "8.94", "variance": "-4.2m"})
+    p = d.page("Revenue held at 8,900k or 8,900,000 in full", source="Accounts")
+    p.bullets(p.body,
+              "Rounded ratio stands at 8.9 against the model",
+              "Variance was (4.2m) and EUR\u00a08.9m stayed intact",
+              "Equivalent to €8.9m across all sites")
+    assert _figure_faults(d.save(tmp_path / "units.pptx")) == []
+
+    # Wrong unit (8.9k instead of 8.9m) is still a fault.
+    d2 = Deck()
+    d2.figures({"revenue": "EUR 8.9m"})
+    p2 = d2.page("Revenue slipped", source="Accounts")
+    p2.text(p2.body, "Sales fell to 8.9k in the quarter.")
+    faults2 = _figure_faults(d2.save(tmp_path / "wrong_unit.pptx"))
+    assert faults2 == [(1, "8.9k is not in d.figures(): take the figure from there, or add it there if it is another one")]
+
+    # A figure standing in a chart or table on the same slide passes, not on another slide.
+    d3 = Deck()
+    d3.figures({"revenue": "EUR 8.9m"})
+    p3 = d3.page("North delivered 4.0m", source="Accounts")
+    a3, b3 = p3.body.cols(1, 1)
+    p3.bars(a3, ["North", "South"], {"2026": [4.0, 4.9]}, title="Sales, EUR million")
+    p3.text(b3, "North stood at 4.0m and South at 4.9m.")
+    p4 = d3.page("Next slide quotes 4.9m without a chart", source="Accounts")
+    p4.text(p4.body, "Core margin held steady.")
+    faults3 = _figure_faults(d3.save(tmp_path / "same_slide.pptx"))
+    assert faults3 == [(2, "4.9m is not in d.figures(): take the figure from there, or add it there if it is another one")]
+
+
+def test_same_name_two_values_missing_name_and_never_called(tmp_path):
+    d = Deck()
+    f = d.figures({"revenue 2026": "EUR 8.9m", "staff": "120"})
+    assert isinstance(f, dict) and f["revenue 2026"] == "EUR 8.9m"
+
+    # Calling again to add a new name works.
+    f2 = d.figures({"ebitda": "EUR 1.6m"})
+    assert f2["ebitda"] == "EUR 1.6m" and f["ebitda"] == "EUR 1.6m"
+
+    # Same name with same value causes no fault.
+    d.figures({"Revenue 2026": "EUR 8.9m"})
+    assert not any("two values" in w for _, w in d.faults)
+
+    # Same name (case and spaces ignored) with another value is a fault.
+    d.figures({"Revenue  2026": "EUR 8.4m"})
+    assert any(w == 'the figure "revenue 2026" has two values, EUR 8.9m and EUR 8.4m: keep one' for _, w in d.faults), d.faults
+
+    # Missing name raises KeyError listing the names there are.
+    with pytest.raises(KeyError) as exc:
+        _ = f["net debt"]
+    msg = str(exc.value)
+    assert "revenue 2026" in msg and "staff" in msg and "ebitda" in msg
+
+    # When d.figures() was never called and three slides hold amounts outside charts/tables:
+    # ONE fault on the first such slide, and no per-figure faults.
+    d3 = Deck()
+    d3.cover("Bramble Logistics review", "Board pack")
+    p1 = d3.page("Revenue hit EUR 8.9m with 18.0% margin", source="Accounts")
+    p1.text(p1.body, "Core sales grew across two regions.")
+    p2 = d3.page("Headcount stayed at 120 staff", source="Accounts")
+    p2.text(p2.body, "Costs fell by EUR 1.4m.")
+    assert _figure_faults(d3.save(tmp_path / "two.pptx")) == []          # two pages: the last check compares them
+    p3 = d3.page("Cash stands at EUR 2.2m", source="Accounts")
+    p3.text(p3.body, "It covers four months.")
+    faults3 = _figure_faults(d3.save(tmp_path / "never.pptx"))
+    assert len(faults3) == 1
+    assert faults3[0][0] == 2
+    assert "d.figures()" in faults3[0][1]
+    assert "is not in d.figures()" not in faults3[0][1]
+
+    # When d.figures() was never called and one page holds amounts: no fault.
+    d4 = Deck()
+    p4 = d4.page("Revenue hit EUR 8.9m", source="Accounts")
+    p4.text(p4.body, "Margin reached 18.0%.")
+    assert _figure_faults(d4.save(tmp_path / "few.pptx")) == []
+
+
+def test_table_total_wrong_right_and_skipped_columns(tmp_path):
+    # Wrong total names column, total shown and sum.
+    d = Deck()
+    p = d.page("Regional sales", source="Accounts")
+    p.table(p.body, [
+        ["Region", "Sales", "Margin", "Share", "Status", "Gap", "Mixed"],
+        ["North", "4.0", "12.0", "45%", "Good", "4.0", "4.0m"],
+        ["South", "5.0", "14.0", "55%", "Steady", "", "500k"],
+        ["Total", "9.5", "13.0", "99%", "Mixed", "9.0", "4.5m"],
+    ], total=True)
+    sum_faults = [(n, w) for n, w in d.save(tmp_path / "bad_total.pptx") if "Sales" in w or "add up" in w or "sum" in w]
+    assert len(sum_faults) == 1, sum_faults
+    msg = sum_faults[0][1]
+    assert "Sales" in msg and "9.5" in msg and "9.0" in msg
+
+    # Right total and rounded total within tolerance produce no fault.
+    d2 = Deck()
+    p2 = d2.page("Regional sales", source="Accounts")
+    p2.table(p2.body, [
+        ["Region", "Exact", "Rounded", "Average", "Growth rate"],
+        ["North", "4.0", "1.3", "10.0", "5.0"],
+        ["South", "5.0", "1.3", "12.0", "7.0"],
+        ["West", "1.0", "1.3", "14.0", "9.0"],
+        ["Total", "10.0", "4.0", "12.0", "7.0"],
+    ], total=True)
+    faults2 = [w for _, w in d2.save(tmp_path / "good_total.pptx") if "add up" in w or "sum" in w]
+    assert faults2 == []
+
+
+def test_date_year_quarter_time_page_and_standard_not_amounts(tmp_path):
+    d = Deck()
+    d.figures({"revenue": "EUR 8.9m"})
+    d.cover("Cedar Clinics Q3 2026 review", "Board, 25 December 2026")
+    p = d.page("Audit completed on 31 March 2027 under ISO 9001", source="Accounts")
+    p.bullets(p.body,
+              "Results cover 2025 and 2026 with Q3 2026 ahead of plan",
+              "See page 24 and section 3.2 for ISO 9001 certified sites",
+              "Call starts at 14:30 on 15 December after 2026-12-27 sign-off")
+    assert _figure_faults(d.save(tmp_path / "non_amounts.pptx")) == []
+
+
+def _bullets(tmp_path, figures, title, *lines):
+    d = Deck()
+    d.figures(figures)
+    d.cover("Board meeting", "14 January 2027")
+    p = d.page(title, source="Accounts")
+    p.bullets(p.body, *lines)
+    return _figure_faults(d.save(tmp_path / "x.pptx"))
+
+
+def test_a_length_of_time_and_a_numbered_thing_are_no_figures(tmp_path):
+    assert _bullets(tmp_path, {"cost": "EUR 1.2m"}, "The lease can end early", "30 days notice", "24 months of rent", "Sites 21 and 22 close",
+                    "Phase 25 starts", "Unit 40 stays open") == []
+
+
+def test_a_figure_given_as_a_number_and_a_range(tmp_path):
+    assert _bullets(tmp_path, {"revenue": 48.6, "growth": "10-15%"}, "Revenue is EUR 48.6 million", "Growth of 10-15% a year", "Growth of 10% to 15%") == []
+    assert _bullets(tmp_path, {"revenue": 48.6}, "Revenue is EUR 48.9 million", "It holds")[0][0] == 2
+
+
+def test_only_a_row_that_says_total_is_added_up(tmp_path):
+    """Revenue less costs gives the profit in the last row: that is no sum."""
+    def last(label, value):
+        d = Deck()
+        p = d.page("The year in short", source="Accounts")
+        p.table(p.body, [["Item", "2026"], ["Revenue", "48.6"], ["Cost of goods", "22.4"], ["Staff", "17.5"], [label, value]], total=True)
+        return [w for _, w in d.save(tmp_path / "t.pptx") if "add up" in w]
+    assert last("Operating profit", "8.7") == [] and last("Total", "88.5") == [] and len(last("Total", "88.9")) == 1
+
+
+@pytest.mark.parametrize("rows", [
+    [["Item", "EUR"], ["Rent", "10"], ["Pay", "20"], ["Subtotal", "30"], ["Tax", "5"], ["Total", "35"]],
+    [["Item", "EUR"], ["Rent", "10"], ["Pay", "20"], ["Total staff cost", "30"], ["Tax", "5"], ["Fees", "2"], ["Total other", "7"], ["Total", "37"]],
+    [["Item", "EUR"], ["Revenue", "30"], ["Costs", "20"], ["Total profit", "10"]],
+    [["Item", "EUR"], ["Opening balance", "100"], ["Deposits", "20"], ["Less withdrawals", "10"], ["Subtotal", "110"], ["Interest", "5"], ["Total", "115"]],
+    [["Item", "EUR"], ["Opening balance", "100"], ["Less: fees", "(10)"], ["Total", "90"]],
+    [["Item", "EUR"], ["Rent", "10"], ["Pay", "20"], ["Subtotal", "30"], ["Tax", "5"], ["Subtotal with tax", "35"], ["Fees", "2"], ["Total", "37"]],
+    [["Hires", "People"], ["More experienced", "70"], ["Less experienced", "30"], ["Total", "100"]],
+    [["Age", "People"], ["Less than 18", "30"], ["18 to 40", "40"], ["Over 40", "20"], ["Total", "90"]],
+    [["Receivables", "EUR"], ["Less than 30 days", "120"], ["30 days and over", "80"], ["Less: loss allowance", "10"], ["Total net receivables", "190"]],
+    [["Item", "EUR"], ["Cash on hand", "200"], ["Less than 30 days overdue", "120"], ["30 days or more overdue", "50"], ["Total cash remaining", "30"]],
+    [["Item", "EUR"], ["Rent", "10"], ["Pay", "20"], ["Peer benchmark", "80"], ["Subtotal (base)", "30"], ["State tax", "5"], ["Local taxes", "2"], ["Subtotal (tax)", "7"], ["Total", "37"]],
+    [["Item", "EUR"], ["Miete", "1.234,50"], ["Lohn", "1.345,00"], ["Total", "2.579,50"]],
+    [["Shop", "Customers"], ["Cairo", "1,200"], ["Giza", "1,300"], ["Total", "2,350"]],      # one person buys in two shops
+])
+def test_a_total_that_is_right_in_another_way(tmp_path, rows):
+    d = Deck()
+    p = d.page("Costs stay within the budget", source="Accounts")
+    p.table(p.body, rows, total=True)
+    assert not [w for _, w in d.save(tmp_path / "t.pptx") if "add up" in w]
+
+
+def test_a_wrong_total_under_a_subtotal(tmp_path):
+    d = Deck()
+    p = d.page("Costs stay within the budget", source="Accounts")
+    p.table(p.body, [["Item", "EUR"], ["Rent", "10"], ["Pay", "20"], ["Subtotal", "30"], ["Tax", "5"], ["Total", "45"]], total=True)
+    assert [w for _, w in d.save(tmp_path / "t.pptx") if "total is 45, the rows sum to 35" in w]
+
+
+def test_a_wrong_total_after_deductions(tmp_path):
+    d = Deck()
+    p = d.page("Costs stay within the budget", source="Accounts")
+    p.table(p.body, [["Item", "EUR"], ["Opening", "100"], ["Added", "20"], ["Added later", "8"], ["Less fees", "10"], ["Less tax", "3"], ["Total", "85"]], total=True)
+    assert [w for _, w in d.save(tmp_path / "t.pptx") if "total is 85, the rows sum to 115" in w]
+
+
+def test_a_number_of_thousands_of_digits_does_not_end_the_save(tmp_path):
+    d = Deck()
+    p = d.page("Costs stay within the budget", source="Accounts")
+    p.text(p.body, "1" + ".123" * 1434 + ",56")
+    d.save(tmp_path / "t.pptx")
+    assert (tmp_path / "t.pptx").exists()
+
+
+def test_a_wrong_total_with_dots_and_a_comma(tmp_path):
+    d = Deck()
+    d.figures({"loss": "EUR 1,234.56"})
+    p = d.page("Costs stay within the budget", source="Accounts")
+    a, b = p.body.cols(1, 1)
+    p.table(a, [["Item", "EUR"], ["Miete", "1.234,50"], ["Lohn", "1.345,00"], ["Total", "1.900,00"]], total=True)
+    p.bullets(b, "The loss reached EUR 1.234,56 in the year")
+    said = d.save(tmp_path / "t.pptx")
+    assert [w for _, w in said if "add up" in w] and not _figure_faults(said)
+
+
+def test_a_decimal_comma(tmp_path):
+    d = Deck()
+    f = d.figures({"umsatz": "8,9 Mio. EUR"})
+    p = d.page("Der Umsatz stieg im Jahr", source="Konzernabschluss 2026")
+    a, b = p.body.cols(3, 2)
+    p.bars(a, ["2025", "2026"], {"Marge": [11.0, 12.5]}, title="Marge, %")
+    p.bullets(b, f"Der Umsatz lag bei {f['umsatz']}", "Die Marge lag bei 12,5 %")
+    assert _figure_faults(d.save(tmp_path / "de.pptx")) == []
+
+
+def test_one_figure_in_two_units_is_one_value(tmp_path):
+    d = Deck()
+    d.figures({"revenue": "EUR 8.9m", "staff": "120"})
+    d.figures({"Revenue": "EUR 8,900k"})
+    d.page("Sales held up in the year", source="Accounts")
+    assert not [w for _, w in d.save(tmp_path / "u.pptx") if "two values" in w]
+    d.figures({"Revenue": "EUR 8,400k"})
+    assert [w for _, w in d.faults if "two values" in w]
+
+
+def test_arabic_digits_and_a_numbered_paragraph(tmp_path):
+    d = Deck(rtl=True)
+    d.figures({"growth": "8.1%"})
+    p = d.page("ارتفعت المبيعات خلال العام", source="القوائم المالية 2026")
+    p.text(p.body, "ارتفعت المبيعات بنسبة ٨٫١٪. See paragraph 25 for the policy.")
+    assert _figure_faults(d.save(tmp_path / "ar.pptx")) == []

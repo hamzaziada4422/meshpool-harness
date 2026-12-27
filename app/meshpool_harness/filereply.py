@@ -616,6 +616,8 @@ _SAY = {
     "blank": ("Some text in {f} still has to be filled in.", "ما زال في «{f}» نص يحتاج إلى أن تكمله."),
     "part": ("A part of {f} is still missing or empty.", "ما زال جزء من «{f}» ناقصًا أو فارغًا."),
     "two": ("The same figure is given with two different values in {f}.", "الرقم نفسه مذكور بقيمتين مختلفتين في «{f}»."),
+    "against": ("Two statements in {f} contradict each other. Settle which one is right before you use the file.",
+                "توجد عبارتان في «{f}» تناقض إحداهما الأخرى. حدّد أيّهما الصحيحة قبل استخدام الملف."),
     "text": ("Some text on the slides of {f} runs past its box.", "بعض النصوص في شرائح «{f}» تتجاوز إطارها."),
     "over": ("On a slide of {f}, some words are printed over others. Move them apart before you send it.",
              "في إحدى شرائح «{f}» كلمات مطبوعة فوق كلمات أخرى. باعد بينها قبل إرسال الملف."),
@@ -635,11 +637,13 @@ _SAY = {
                "ما زال في «{f}» شيء ناقص أو غير متسق. اقرأه قبل إرساله."),
     "calc": ("I could not recalculate the figures in {f} on this computer. Open it in Excel and look at the totals before you use it.",
              "تعذّر عليّ إعادة حساب الأرقام في «{f}» على هذا الجهاز. افتحه في Excel وراجع المجاميع قبل استخدامه."),
+    "apart": ("I could not compare the slides of {f} with each other. Read it through once before you send it.",
+              "لم أتمكن من مقارنة شرائح «{f}» بعضها ببعض. اقرأ الملف مرة كاملة قبل إرساله."),
     "seen": ("I could not look at how {f} turned out on this computer. Look through it before you send it.",
              "تعذّر عليّ رؤية شكل «{f}» على هذا الجهاز. ألقِ نظرة عليه قبل إرساله."),
 }
 _BY_RULE = {"X0": "opens", "X3": "balance", "X4": "total", "X5": "errors", "X6": "loop", "X7": "total", "X13": "links", "X14": "total",
-            "P0": "opens", "P1": "seen", "P5": "text", "P14": "chart", "P22": "chart", "md:W6": "two", "md:W7": "total", "md:W14": "part",
+            "P0": "opens", "P1": "seen", "P5": "text", "P14": "chart", "P22": "chart", "P38": "total", "P42": "two", "P43": "against", "md:W6": "two", "md:W7": "total", "md:W14": "part",
             "md:W16": "part", "sheets:error_literal": "errors", "sheets:formula_no_value": "errors", "dcf:assumption_unexplained": "why",
             **dict.fromkeys(("opens", "zip", "xml_syntax", "schema", "content_type", "broken_relationship", "duplicate_shape_id",
                              "slide_ids", "table_grid", "office_value"), "opens")}
@@ -678,7 +682,8 @@ def problems(report: dict, lang: str = "en", said: str = "") -> str:
         fails = [x for x in f.get("fails") or [] if x.get("scope", "content") == "content"]
         kinds = [_kind(str(x.get("rule") or ""), str(x.get("message") or "")) for x in fails]
         for u in f.get("unchecked") or []:                # a check of ours that broke (f["error"]) is in the log and the footer
-            kinds.append("calc" if re.search(r"(?i)recalcul|formula|values", str(u)) else "seen")
+            kinds.append("apart" if re.search(r"slides agree with each other|one value on every slide", str(u))
+                         else "calc" if re.search(r"(?i)recalcul|formula|values", str(u)) else "seen")
         if "opens" in kinds:                              # nothing else can be said of a file that does not open
             kinds = ["opens"]
         for k in dict.fromkeys(k for k in kinds if k):
