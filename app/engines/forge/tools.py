@@ -178,7 +178,13 @@ def check_workbook(path: str, sent=()) -> tuple[str, bool]:
     # 0.0.36 DCF: check_workbook four times and three rebuilds of a tab, solving for a score (14 minutes)
     note = rounds_note(p)
     must = note if note and errs else must
-    return _reply(report_text(res, 30), theirs, _scope_note(res), _unchecked_note(res, "check_workbook"), must, _dcf_note(str(p))), False
+    return _reply(report_text(res, 30), theirs, _scope_note(res), _unchecked_note(res, "check_workbook"), must, _dcf_note(str(p)), _bare_note(res)), False
+
+
+def _bare_note(res: dict) -> str:
+    """Figures without a number format, said while the workbook is being made. Never a fault: the figures are right."""
+    said = [f["message"] for f in res.get("failures", []) if f.get("check") == "bare_figures" and f.get("status") == "fail"]
+    return "\nHow it reads, the figures themselves are fine: " + " ".join(said) if said else ""
 
 
 def _dcf_note(path: str) -> str:

@@ -16,8 +16,8 @@ It is finished when every item has a name and the difference left is zero, or is
 
 ## Sort what is left
 
-- **We just wait**: in one book now, in the other within days (payouts under way, cheques not cashed). No journal. Check it against the next month if you have it.
-- **We book it**: fees, interest, chargebacks, refunds, duplicates, wrong amount or account. One journal each.
+- **We just wait**: in one book now, in the other within days (payouts under way, cheques not cashed). No journal. Check it against the next month if you have it. Late is something you show, not assume: other items of the same kind were booked as late as this one. If the ledger books all the others on the day itself, this one is missing: book it.
+- **We book it**: fees, interest, chargebacks, refunds, duplicates, wrong amount or account. One journal each. Fees charged this month are this month's cost, also when the payout they came off arrives next month.
 - **We ask**: nobody can tell from the files. Name the item, the amount, whom to ask.
 
 An item older than a month is not timing any more. Two errors that cancel each other out are still two items.

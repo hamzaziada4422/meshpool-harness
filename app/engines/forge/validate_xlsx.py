@@ -354,6 +354,16 @@ def _master_cells(wb, loc, depth: int = 0) -> set:
     return out
 
 
+def _bare(col, value) -> list:
+    """The cells of a column whose figure a reader sees unrounded: five decimals or more, or amounts of a hundred and up with one decimal
+    here and two there. Only from three on, so a single figure somebody typed is left alone."""
+    got = [(c.coordinate, x) for c in col if c.number_format == "General" and type(x := value(c)) in (int, float)]
+    long_ = [at for at, x in got if abs(x - round(x, 4)) > 1e-9 * max(1, abs(x))]
+    cents = [at for at, x in got if abs(x) >= 100 and x != int(x) and at not in long_]
+    uneven = len({round(x, 1) == round(x, 2) for at, x in got if at in cents}) > 1
+    return [at for at, _ in got if at in long_ or at in cents] if len(long_) > 2 or uneven and len(cents) > 2 else []
+
+
 def validate(path: str, rules: dict | None = None, recompute: dict | None = None, before: str | None = None,
              do_recalc: bool | None = None) -> dict:
     rules = rules or load_rules()
@@ -605,6 +615,12 @@ def validate(path: str, rules: dict | None = None, recompute: dict | None = None
                               sheet=ws.title, cell=first, measured=cnt, fix_scope="renderer",
                               severity="error" if k in ("merged_data_cell", "input_not_styled") else "warning"))
             failures[-1]["cells"] = these
+        raw = [] if ws.sheet_state != "visible" else [c for col in ws.iter_cols() for c in _bare(col, lambda c: v(ws.title, c.coordinate))]
+        if raw:
+            failures.append(F("X10", "bare_figures", f"{ws.title}: {len(raw)} figures have no number format and show as they were worked out, such as "
+                              f"{v(ws.title, raw[0])} in {raw[0]}. Give each the format that fits what it is: an amount, a ratio, a percentage.",
+                              sheet=ws.title, cell=raw[0], measured=len(raw), severity="warning"))
+            failures[-1]["cells"] = raw
 
         # X3 plugs, X4 tie-outs
         for r in range(1, ws.max_row + 1):
