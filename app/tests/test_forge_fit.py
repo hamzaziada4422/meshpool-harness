@@ -142,7 +142,8 @@ def _late_long_title(monkeypatch):
 
 def test_the_build_fits_what_the_writer_left_over_the_limit(tmp_path, monkeypatch):
     """The writer never shortens the title a late step made too long (close-out off): the fit step cuts it in the
-    deck, so the final check does not fail on it; with the fit off it does."""
+    deck; with the fit off it stays as written. The final check says nothing either way: how long a title may be is house
+    style, an opinion since 0.0.55, and no fault in the file (before, a long title failed the check)."""
     import test_forge_panel as FP
     from engines.forge import build as B
     from engines.forge.integrity import final_gate
@@ -156,7 +157,10 @@ def test_the_build_fits_what_the_writer_left_over_the_limit(tmp_path, monkeypatc
         res = B.build(FP.BRIEF, str(d), slides_wanted=4, client=FP.Stub(FP._signoff), rules=rules, task_id="t", density="balanced")
         deck = Path(res["pptx"]) if isinstance(res, dict) and res.get("pptx") else next(d.rglob("*.pptx"))
         g = final_gate(deck)
-        long_title = any(("title" in p_ and "words" in p_) for p_ in g.get("problems") or [])
+        assert not any(("title" in p_ and "words" in p_) for p_ in g.get("problems") or []), g
+        titles = [sh.text_frame.text for s in Presentation(str(deck)).slides for sh in s.shapes
+                  if sh.has_text_frame and sh.text_frame.text.startswith("North revenue")]
+        long_title = any(len(x.split()) > rules["pptx"]["titles"]["max_words"] for x in titles)
         qa = json.loads(next(d.rglob("qa.json")).read_text())
         if on == "1":
             assert not long_title, g

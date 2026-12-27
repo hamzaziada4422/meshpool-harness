@@ -160,6 +160,7 @@ class FinishFaultsMixin:
         work is done."""
         c = _c()
         if (self.plan or self._pace_wrapped or getattr(self, "_is_grader", False) or os.environ.get("MH_FINISH_CHECK", "1") == "0"
+                # 0: at the end of an office turn no message about steps that failed, words that changed or a file check that failed
                 or (self._office_direct() and os.environ.get("MH_OFFICE_FINISH_CHECK", "1") == "0") or not c.claims_done(final)):
             return ""
         steps = list(getattr(self, "_turn_steps", None) or [])

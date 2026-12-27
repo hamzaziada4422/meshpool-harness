@@ -361,7 +361,7 @@ Not shown in Settings. The description is the code's own comment where the setti
 | `MH_OFFICE_C171_CHECKS` | `0` | `agent/core.py` | 1 keeps meshpool's office notes, checks and caps while an office job runs on the Codex 0.171 request. |
 | `MH_OFFICE_DIRECT` | `1` | `agent/core.py`, `office_intent.py` | MH_OFFICE_DIRECT=1: a message asked for a new deck, report or model (engine tools shown) |
 | `MH_OFFICE_DIRECT_CONVERT` | `1` | `harnesses/acp.py` | 0: a request for a PDF of one office file goes to the outside agent instead of meshpool's own converter. |
-| `MH_OFFICE_FINISH_CHECK` | `1` | `agent/finish_faults.py` | Not described yet. |
+| `MH_OFFICE_FINISH_CHECK` | `1` | `agent/finish_faults.py` | 0: at the end of an office turn no message about steps that failed, words that changed or a file check that failed |
 | `MH_OFFICE_FINISH_GATE` | `1` | `agent/office_jobs.py`, `office_finish.py` | 0: no office finish gate. Default: at turn end every deck, workbook and document written in the turn is checked with meshpool's validators; failures go back... |
 | `MH_OFFICE_GATE_RENDER` | `1` | `office_finish.py` | 0: the office finish gate checks deck structure only, without rendering the deck. |
 | `MH_OFFICE_LIVE` | `1` | `agent/core.py`, `office/taskpane.js` | 0 turns off live editing in the Office panel: no document tools, and answers go back to Insert buttons. |
