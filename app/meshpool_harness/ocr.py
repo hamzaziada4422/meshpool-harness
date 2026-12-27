@@ -193,13 +193,32 @@ def _run(script: str, img) -> tuple[list[str], float, list]:
     return txts, mean, boxes
 
 
+def _tilt(boxes: list) -> float:
+    """How far a line of the page falls for each pixel to the right: the middle slope of its long pieces, the longer ones
+    counting more. 0 when fewer than five are long enough to tell."""
+    slopes = []
+    for b in boxes:
+        wide, high = b[1][0] - b[0][0], b[3][1] - b[0][1]
+        if len(b) == 4 and high > 0 and wide > 3 * high:
+            slopes.append((((b[1][1] - b[0][1]) + (b[2][1] - b[3][1])) / 2 / wide, wide))
+    if len(slopes) < 5:
+        return 0.0
+    half = sum(w for _, w in slopes) / 2
+    for s, w in sorted(slopes):
+        half -= w
+        if half <= 0:
+            return s if abs(s) < 0.2 else 0.0             # more than 11 degrees is no page held a little askew
+    return 0.0
+
+
 def _lines(txts: list[str], boxes: list) -> str:
-    """Join detected text pieces into reading-order lines (top to bottom, then left to right)."""
+    """Join detected text pieces into reading-order lines (top to bottom, then left to right), along the tilt of the page: on a
+    statement photographed 2.5 degrees askew each label stood beside the figures of the row below it (27 Dec 2026)."""
     if not boxes or len(boxes) != len(txts):
         return "\n".join(txts)
-    items = []
+    items, tilt = [], _tilt(boxes)
     for t, b in zip(txts, boxes):
-        ys = [p[1] for p in b]
+        ys = [p[1] - tilt * p[0] for p in b]
         xs = [p[0] for p in b]
         items.append((min(ys), max(ys), min(xs), t))
     items.sort(key=lambda x: (x[0], x[2]))
@@ -316,6 +335,8 @@ def _arabic(arr) -> tuple[list[str], float, list]:
         elif len(hit) == 1 and _figure(txts[hit[0]]) and _figure(txts[hit[0]]) != _figure(t):
             i = hit[0]
             txts[i] = f"[{txts[i]} or {t}]" if _grouped(txts[i]) else t
+        elif len(hit) == 1 and not _figure(txts[hit[0]]) and first[hit[0]][2] - first[hit[0]][0] <= 1.5 * (x1 - x0):
+            txts[hit[0]] = t                          # ".LOA3I" where the other size read a whole figure, in the same place
     return txts, mean, boxes
 
 

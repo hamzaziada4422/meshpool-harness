@@ -4,9 +4,9 @@ A model with eyes and the reader (ocr.py) misread different digits of a photogra
 the comparison, and a depreciation of 24,875 still went into a sheet under a text that said 34,875,000 (27 Dec 2026).
 Counting digits is work for code: near() names each figure of the file that no picture shows, while a picture shows one
 that is the same but for one digit and that the file doesn't have. Neither is called the mistake: a
-printed total settles it, else the reader's figure goes in and is named as one to confirm. In the runs of that case each
-figure the reader had wrong was settled by a total, both that no total settled were the reader's, and an enlarged second look
-kept the wrong digit three times of six."""
+printed total settles it, else the reader's figure goes in and is named as one to confirm: an enlarged second look kept the
+wrong digit three times of six. A total does not settle it where another line of the sum could have the same slip the other
+way: 143,560 and 32,650 add up like the 142,560 and 33,650 on the page, and a file went out so. near() says that too."""
 from __future__ import annotations
 
 import re
@@ -61,6 +61,41 @@ def _typed(path) -> list[tuple[str, float]]:
     return out
 
 
+def _sums(path) -> dict[str, list[list[tuple[str, float]]]]:
+    """{cell: the typed figures added up with it, once for each formula that adds it}."""
+    from openpyxl import load_workbook
+    from openpyxl.formula import Tokenizer
+    from openpyxl.utils.cell import range_boundaries
+    out: dict[str, list] = {}
+    for ws in load_workbook(path).worksheets:
+        for c in [c for row in ws.iter_rows() for c in row if c.data_type == "f" and isinstance(c.value, str)]:
+            typed = []
+            for t in Tokenizer(c.value).items:
+                if t.type == "OPERAND" and t.subtype == "RANGE" and "!" not in t.value and ":" in t.value + ":" and any(ch.isdigit() for ch in t.value):
+                    c0, r0, c1, r1 = range_boundaries(t.value.replace("$", ""))
+                    if None in (c0, r0, c1, r1) or (r1 - r0 + 1) * (c1 - c0 + 1) > 200:
+                        continue
+                    for row in ws.iter_rows(r0, r1, c0, c1):
+                        typed += [(x.coordinate, abs(float(x.value))) for x in row if isinstance(x.value, (int, float)) and not isinstance(x.value, bool)]
+            for at, _ in typed if len(typed) > 1 else ():
+                out.setdefault(f"{ws.title}!{at}", []).append(typed)
+    return out
+
+
+def _same_slip(at: str, n: float, p: str, sums: dict) -> str:
+    """The other line of the sum that would be misread instead: the same two digits, at the same place, the other way round."""
+    a, b = f"{int(n)}", p[:len(f"{int(n)}")]
+    k = next((i for i in range(1, len(a) + 1) if a[-i] != b[-i]), 0) if len(a) == len(b) else 0
+    for typed in sums.get(at, []) if k else ():
+        for cell, o in typed:
+            s = f"{int(o)}"
+            if cell != at.rpartition("!")[2] and len(s) >= k and s[-k] == b[-k]:
+                other = int(s[:len(s) - k] + a[-k] + s[len(s) - k + 1:])
+                return (f" The total can't tell: {int(b):,} here with {other:,} in {cell}, where the file has {int(o):,}, adds up to the same. "
+                        "Enlarge both places, compare the two digits in them, and name both figures to confirm.")
+    return ""
+
+
 def _digits(n: float) -> set[str]:
     """The figure as a picture may print it: in the file's unit, or in units a thousand or a million times smaller."""
     return {str(round(n * k)) for k in (1, 1000, 1_000_000) if abs(n * k - round(n * k)) < 1e-6}
@@ -95,12 +130,13 @@ def near(path, printed: dict[str, str]) -> list[str]:
     typed = [(at, n, _digits(n)) for at, n in _typed(path) if n >= 1000]
     used = set().union(*(d for _, _, d in typed)) if typed else set()
     free = {p: s for p, s in printed.items() if p not in used and len(p.rstrip("0")) >= 3}
-    out, done = [], set()
+    out, done, sums = [], set(), None
     for at, n, forms in typed:
         if n in done or forms & printed.keys():
             continue
-        hits = [_shown(p, s) for p, s in free.items() if any(_one_off(p, f) for f in forms)]
+        hits = [p for p in free if any(_one_off(p, f) for f in forms)]
         if len(hits) == 1:
             done.add(n)
-            out.append(f"{at} uses {n:,.10g}; the text read from the picture has {hits[0]}.")
+            sums = _sums(path) if sums is None else sums
+            out.append(f"{at} uses {n:,.10g}; the text read from the picture has {_shown(hits[0], free[hits[0]])}." + _same_slip(at, n, hits[0], sums))
     return out[:_MOST]
