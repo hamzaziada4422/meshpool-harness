@@ -1,0 +1,19 @@
+{
+ "id": "check-memo-against-model",
+ "area": "Checking work",
+ "person": "Head of shipping credit, about to sign",
+ "lang": "en",
+ "messages": [
+  {
+   "text": "Does this memo match its model? tell me every place where it doesnt, then fix the memo, it stays on one page. Dont touch the model, its right",
+   "files": [
+    "Aelia Lines credit memo - for signature.docx",
+    "Aelia_Lines_model_v7.xlsx"
+   ]
+  },
+  {
+   "text": "and is the conclusion still ok",
+   "files": []
+  }
+ ]
+}

@@ -16,8 +16,10 @@ from meshpool_harness import config as C
 from meshpool_harness.core import errtext as ET
 from meshpool_harness.core import meshpool_signin as MS
 from meshpool_harness.ui import server as S
+from tests.ui_rig import rig_fixture
 from tests.test_meshpool_signin import CLIENT, KEY, _api, _browse, app_server, stub  # noqa: F401  (fixtures)
 
+rig = rig_fixture("signin_errors")
 UI = Path(__file__).resolve().parents[1] / "meshpool_harness" / "ui"
 
 
@@ -233,6 +235,26 @@ def test_settings_has_sign_in_again_instead_of_a_key_box():
     assert 'id="mpSave"' not in page and 'type="password"' not in page      # 0.0.47: always sign-in, never a key box
 
 
-def test_a_chat_whose_sign_in_ended_has_a_sign_in_again_button():
-    js = (UI / "app.js").read_text()
-    assert 'data-signin="1"' in js and "mpSignIn(" in js and "async function mpSignedIn" in js
+def test_a_chat_whose_sign_in_ended_has_a_sign_in_again_button(rig):
+    """On the page: a press signs in, and the button says so. The browser's own page is the only part played here."""
+    from playwright.sync_api import sync_playwright
+    with sync_playwright() as pw:
+        pg = rig.page(pw)
+        rig.new(pg)
+        rig.say(pg, "Say hello")
+        asked, state = [], {"status": "pending"}
+
+        def signin(route):
+            act = json.loads(route.request.post_data)["action"]
+            asked.append(act)
+            route.fulfill(json={"ok": True, "url": "https://signin.test/"} if act == "start" else state)
+        pg.route("**/api/signin", signin)
+        pg.evaluate("t => applyEv({type: 'error', text: t, signin: true, again: true, i: 1e6})", ET.SIGNIN_ENDED)
+        b = pg.locator("#col .note.bad").last.locator("[data-signin]")
+        assert b.inner_text() == "Sign in again"
+        b.click()
+        pg.wait_for_selector("#col .note.bad .mpwait")                         # while the browser is open: open it again, copy the link, stop
+        assert asked[0] == "start" and b.is_disabled()
+        state["status"] = "done"
+        pg.wait_for_function("() => document.querySelector('#col .note.bad [data-signin]').textContent === 'Signed in'")
+        assert "status" in asked and pg.locator(".mpwait").count() == 0 and pg.errors == []

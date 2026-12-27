@@ -39,7 +39,7 @@ fs.mkdirSync(shots, {recursive: true});
   await p.waitForTimeout(500);
   const names = await p.$$eval(".pvcards .pvcard b", e => e.map(x => x.textContent).sort());
   check("one card per file the turn made", names.join("|") === "deck.pptx|model.xlsx|page.html|report.pdf", names.join("|"));
-  check("cards sit after the reply's footer, once", (await p.$$(".pvcards")).length === 1 && await p.evaluate(() => $(".pvcards").previousElementSibling.classList.contains("turnfoot")));
+  check("cards sit over the reply's footer, once", (await p.$$(".pvcards")).length === 1 && await p.evaluate(() => $(".pvcards").nextElementSibling.classList.contains("turnfoot")));
   check("a card says what the file is", /Deck/.test(await p.textContent('.pvcard[data-pv="deck.pptx"]')) && /Spreadsheet/.test(await p.textContent('.pvcard[data-pv="model.xlsx"]')));
   await p.waitForSelector('.pvcard[data-pv="deck.pptx"] .pvth img', {timeout: 90000});
   await p.waitForSelector('.pvcard[data-pv="report.pdf"] .pvth img', {timeout: 60000});

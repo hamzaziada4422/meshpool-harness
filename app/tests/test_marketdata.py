@@ -20,11 +20,9 @@ from meshpool_harness.marketdata.vendors import PREFERENCE, VENDORS  # noqa: E40
 
 # ---------- catalog ----------
 
-def test_every_mcp_vendor_has_a_connector_card_except_lseg_which_needs_its_own_address():
+def test_every_vendor_has_a_connector_card():
     ids = {c["id"] for c in CN._all()}
     for v in VENDORS.values():
-        if v.id == "lseg":
-            continue                         # LSEG gives each firm its server address: added as a custom connector
         assert v.connector in ids, v.id
     assert set(PREFERENCE) == set(VENDORS)
 
@@ -34,7 +32,8 @@ def test_vendor_cards_are_findable_by_the_names_bankers_use():
     assert "capital iq" in rows["sp-global"]["keywords"] and "capiq" in rows["sp-global"]["keywords"]
     assert rows["sp-global"]["category"] == "Market data and research"
     assert rows["bloomberg"]["auth"] == "terminal" and not rows["bloomberg"]["connected"]
-    for cid in ("sp-global", "factset", "daloopa", "pitchbook"):
+    assert "refinitiv" in rows["lseg"]["keywords"] and rows["lseg"]["needs_client"]
+    for cid in ("sp-global", "factset", "daloopa", "pitchbook", "lseg", "aiera", "chronograph"):
         assert rows[cid]["auth"] == "oauth" and rows[cid]["url"].startswith("https://")
 
 
@@ -229,7 +228,7 @@ def test_connected_vendors_are_asked_in_preference_order(monkeypatch):
 
 
 def test_lseg_added_as_a_custom_connector_is_recognised(monkeypatch):
-    monkeypatch.setattr(R, "_rows", lambda: {"x-lseg-workspace": {"id": "x-lseg-workspace", "name": "LSEG Workspace",
+    monkeypatch.setattr(R, "_rows", lambda: {**{c["id"]: c for c in CN.listing()}, "x-lseg-workspace": {"id": "x-lseg-workspace", "name": "LSEG Workspace",
                                                                      "connected": True, "enabled": True, "custom": True}})
     assert [v.id for v in marketdata.connected()] == ["lseg"]
 

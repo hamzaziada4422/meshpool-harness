@@ -905,7 +905,7 @@ def test_the_context_window_line_in_settings_reads_plainly():
 # ---------------------------------------------------------------------------------------------------- UX-37
 def test_a_long_wait_on_the_model_says_so_in_the_chat_with_stop(page):
     """UX-37: while the model took minutes to answer, the only sign was a small "Thinking 247s" under the box. After
-    20 s with no reply text and no step running, the chat says "Still waiting for the model (1 min)" with a Stop
+    20 s with no reply text and no step running, the chat says "Still waiting for an answer (1 min)" with a Stop
     button; the line goes as soon as anything arrives, and never shows while a step runs. It is drawn by the existing
     tick: no timer of its own."""
     _fake_chat(page)
@@ -919,7 +919,7 @@ def test_a_long_wait_on_the_model_says_so_in_the_chat_with_stop(page):
         const back = !!document.querySelector('#waitNote');
         ingest(cur, {epoch: cur.epoch, total: 4, state: 'working', events: [{type: 'text_delta', text: 'Hello', i: 3}]});
         return {first, duringStep, back, gone: !document.querySelector('#waitNote')}; }""")
-    assert got["first"] and "Still waiting for the model (1 min)" in got["first"][0] and got["first"][1], got
+    assert got["first"] and "Still waiting for an answer (1 min)" in got["first"][0] and got["first"][1], got
     assert not got["duringStep"] and got["back"] and got["gone"], got
     assert page.errors == [], page.errors
 

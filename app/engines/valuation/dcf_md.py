@@ -962,25 +962,3 @@ def brief() -> str:
     except Exception:  # noqa: BLE001
         les = ""
     return BRIEF + " " + HOUSE_RULES + (" Lessons from earlier reviews: " + " ".join(x.lstrip("- ") for x in les.splitlines()[-8:]) if les else "")
-
-
-BUILDER_ITEMS = ("M23", "M35", "M36", "M40")     # rubric items first builds miss most (units, stale data, structure, depth)
-PLAYBOOK_TOP = 5                                 # the MD playbook's most frequent demands
-
-
-def _playbook_top(n: int = PLAYBOOK_TOP) -> list[str]:
-    """The first n numbered rules of docs/dcf/MD_PLAYBOOK.md (ranked by how often reviews raised them), first sentence."""
-    import re
-    from pathlib import Path
-    book = Path(__file__).parents[2] / "docs" / "dcf" / "MD_PLAYBOOK.md"
-    try:
-        text = book.read_text(encoding="utf-8")
-    except OSError:
-        return []
-    out = []
-    for m in re.finditer(r"(?m)^\d+\.\s+(.+?)(?:\s+\(raised in [^)]*\))?$", text):
-        first = re.split(r"(?<=[.;])\s", m.group(1).strip(), maxsplit=1)[0].rstrip(";")
-        out.append(first if first.endswith(".") else first + ".")
-        if len(out) >= n:
-            break
-    return out

@@ -194,7 +194,8 @@ def test_overflow_and_console_error_reach_the_review_and_the_fix_is_checked(proj
     assert (Path(os.environ["MESHPOOL_HOME"]) / "look" / a.id / "t1-r1-desktop.jpg").is_file()
     assert (Path(os.environ["MESHPOOL_HOME"]) / "look" / a.id / "t1-r2-phone.jpg").is_file()   # looked again
     rec = [e for e in ev if e["type"] == "receipt"]
-    assert rec and "looked at the page at desktop and phone width" in rec[-1]["text"]
+    # a work chat says it once, in the line under the reply, and not in the receipt as well (0.0.55)
+    assert rec and ("looked at the page at desktop and phone width" in rec[-1]["text"]) is (profile == "code"), rec
 
 
 @needs_browser
@@ -427,7 +428,9 @@ def test_no_second_render_when_engine_qa_already_ran(proj):
     a = _A(proj)
     a.trace = [{"tool": "bash", "ok": True}, {"tool": "mcp__meshpool-office__check_deck", "ok": True}]
     assert L.doc_target(a, {"t0": time.time() - 5, "trace0": 0}, [proj / "deck.docx"]) is None
-    a.trace.append({"tool": "edit", "ok": True})                         # changed after the check: look again
+    a.trace.append({"tool": "edit", "ok": True})      # a repair after the check: no reader for it (owner, 26 Dec 2026)
+    assert L.doc_target(a, {"t0": time.time() - 5, "trace0": 0}, [proj / "deck.docx"]) is None
+    a.trace = a.trace[:1]                                                # nobody looked at it: it is looked at once
     assert L.doc_target(a, {"t0": time.time() - 5, "trace0": 0}, [proj / "deck.docx"])["file"].endswith("deck.docx")
 
 

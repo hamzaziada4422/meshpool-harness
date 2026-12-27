@@ -11,14 +11,15 @@ from meshpool_harness.agent import office_jobs as OJ
 from meshpool_harness.agent import office_mcp_server as S
 
 
-def test_engine_note_unchanged_and_mentions_save_as():
+def test_engine_note_unchanged_and_mentions_save_as(monkeypatch):
     n = CAP.note(["spreadsheet"])
     assert "excel-model" in n and "recalc_and_read" in n and "make_spreadsheet" not in n
+    monkeypatch.setattr("meshpool_harness.chat_text.company_look", lambda: True)     # a look set in Settings: the engine draws
     assert "save_as" in CAP.note(["presentation"])
 
 
 def test_the_engine_notes_are_for_the_agents_that_have_the_engines():
-    assert "Never write a .pptx by hand" in AS._notes("all", True, True, False)
+    assert "A new deck is written by one script" in AS._notes("all", True, True, False)
     assert "make_spreadsheet" not in AS._notes("all", False, True, False)
     assert AS._notes("chat", True, True, False) == ""            # meshpool's Chat agent: chat_text.py says it
 

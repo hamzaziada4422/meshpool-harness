@@ -1,0 +1,13 @@
+ref,side,ccy,amount,maturity_month,rate_zar,status
+F2291,Buy,USD,"1,200,000",Dec 26,18.12,live
+F2292,Buy,USD,"1,300,000",Jan 27,18.21,live
+F2297,Buy,USD,"900,000",Feb 27,18.33,live
+F2301,Buy,USD,"700,000",Mar 27,18.42,live
+F2288,Buy,USD,"1,500,000",Nov 26,18.05,settled 27 Nov
+F2304,Buy,USD,"800,000",May 27,18.55,"cancelled 12 Nov, wrong amount"
+F2305,Buy,USD,"600,000",May 27,18.55,live
+F2293,Buy,JPY,"80,000,000",Dec 26,0.1172,live
+F2294,Buy,JPY,"60,000,000",Jan 27,0.1178,live
+F2310,Buy,JPY,"100,000,000",Apr 27,0.1191,live
+F2311,Buy,JPY,"150,000,000",Jul 27,0.1204,live
+F2312,Buy,JPY,"150,000,000",Aug 27,0.1207,live

@@ -1,0 +1,10 @@
+Somebody asked for work and got it. You judge the work.
+
+Read first:  DIR/read/marks.md   how to mark
+Then:        DIR/read/README.md   what there is, and which files the person would send on
+
+Everything is in DIR/read. Open nothing outside it, and don't ask anybody how it came about.
+
+Go in this order: asked.md, then every page in pages/ at full size, then your first impression in writing. Only then truth.md, and the files themselves for the figures. For a workbook read the formulas too, not just the pages.
+
+Answer with, for each file the person would send on: the four marks and the mark after the caps, each with its reason and the page or cell; what is wrong, the worst first; what it would take to reach 9. Then the mark for the whole, the first impression as you wrote it down, and the one thing to put right first. Say what you couldn't check. Mark what is there, not what you suppose was meant.

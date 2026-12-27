@@ -1,0 +1,30 @@
+﻿Account;Name;Movement Oct-26 (EGP);User
+1010;Cash and banks;21,884,310.00;h.fathy
+1210;Trade receivables;14,206,775.00;m.saad
+1310;Stock of milk powder;(4,120,400.00);m.saad
+2010;Bank loans;22,774,587.00;m.saad
+2110;Trade payables;(30,551,208.00);m.saad
+2310;VAT;(5,112,640.00);h.fathy
+4001;Sales - Fresh milk;(94,869,520.00);h.fathy
+4002;Sales - Yoghurt;(87,156,550.00);h.fathy
+4003;Sales - White cheese;(89,481,481.00);m.saad
+4004;Sales - Juice drink;(34,341,848.00);m.saad
+4101;Trade rebates - Fresh milk;3,984,520.00;m.saad
+4102;Trade rebates - Yoghurt;5,316,550.00;m.saad
+4103;Trade rebates - White cheese;4,921,481.00;h.fathy
+4104;Trade rebates - Juice drink;2,747,348.00;m.saad
+5010;Raw milk consumed;124,962,240.00;m.saad
+5020;Packaging consumed (USD suppliers);14,908,036.00;m.saad
+5030;Fruit and sugar;12,637,800.00;h.fathy
+6010;Factory wages;18,950,000.00;h.fathy
+6011;Factory overtime;3,150,000.00;m.saad
+6020;Electricity and gas;11,720,000.00;m.saad
+6021;Diesel for generators;3,180,000.00;m.saad
+6030;Outbound transport;21,400,000.00;m.saad
+6031;Cold vans, leased;3,700,000.00;h.fathy
+6040;Marketing and promotions;8,200,000.00;h.fathy
+6050;Administration salaries;12,300,000.00;m.saad
+6051;Other administration;4,700,000.00;m.saad
+7010;Depreciation;13,900,000.00;h.fathy
+7020;Interest on loans;9,850,000.00;h.fathy
+7030;Exchange loss on USD loan;6,240,000.00;m.saad

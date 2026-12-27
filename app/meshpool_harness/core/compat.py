@@ -612,7 +612,8 @@ def prepare(body: dict, caps: Any = None, base: str = "") -> dict:
         if f not in ("model", "messages"):
             out.pop(f, None)
     cap_out = _cap(caps, "max_output", 0)
-    if isinstance(cap_out, int) and cap_out > 0:
+    src = _cap(caps, "source", None)                 # the 8,192 of a model nothing is known about is no limit of its own
+    if isinstance(cap_out, int) and cap_out > 0 and (not src or "max_output" in src):
         for k in ("max_tokens", "max_completion_tokens"):
             if isinstance(out.get(k), int) and out[k] > cap_out:
                 out[k] = cap_out

@@ -61,7 +61,7 @@ def test_pick_keeps_a_capable_agent_and_moves_off_one_that_cannot():
 
 def test_the_note_says_it_can_and_names_the_tools():
     n = CAP.note(["presentation"])
-    assert n.startswith(CAP.SEP) and "make_deck" in n and "Do not answer that you cannot" in n
+    assert n.startswith(CAP.SEP) and "from deck import Deck" in n and "Do not answer that you cannot" in n
     assert CAP.note([]) == ""
 
 
@@ -215,3 +215,26 @@ def test_a_named_input_file_is_not_a_file_to_make():
     assert C.needs("Make budget.xlsx for my coffee shop") == ["spreadsheet"]          # a name to save under still counts
     assert C.needs("Save it as budget.xlsx") == ["spreadsheet"]
     assert C.needs("Extract the table in report.pdf into an Excel file.") == ["spreadsheet"]
+
+
+@pytest.mark.parametrize("ask,want", [
+    ("Can you do what Henrik asks for in the brief. Everything we have is attached", []),
+    ("Make what the brief asks for", []), ("can you do what's in the attached letter", []),
+    ("Put together the 5 slides described in the attached memo", ["presentation"]),
+    ("Build the Excel model from the brief", ["spreadsheet"]), ("Prepare a memo from the brief", ["document"]),
+    ("Write a brief for the board", ["document"]), ("Please prepare the brief for Henrik", ["document"]),
+    ("Write a report on the move and put a cost table in the report", ["document"])])
+def test_a_document_that_holds_the_task_is_not_the_file_to_make(ask, want):
+    """A buyout brief asked for an Excel model and 5 slides; the model was told the message wanted a Word document (26 Dec 2026)."""
+    assert CAP.needs(ask) == want
+
+
+@pytest.mark.parametrize("ask,want", [
+    ("Larkhill, see Graham's voice note for what he wants. draft cert, letter and the SFA definitions attached", []),
+    ("Do what the voice note says. Last year's report and the budget spreadsheet are attached.", []),
+    ("Draft a letter to the bank, figures attached", ["document"]),
+    ("Need the teaser tonight. Rules in the mandate letter sched 2, pls read it", []), ("Write the terms down in a short letter", ["document"]),
+    ("Make a deck. Report attached", ["presentation"]), ("Prepare a memo from the brief. Budget workbook enclosed", ["document"])])
+def test_what_is_sent_along_is_not_what_is_wanted(ask, want):
+    """A lender sent a certificate, a letter and definitions, and the model was told the message might ask for a Word document (26 Dec 2026)."""
+    assert sorted(CAP.needs(ask)) == sorted(want)

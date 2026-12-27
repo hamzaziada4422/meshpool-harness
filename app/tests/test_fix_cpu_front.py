@@ -279,3 +279,12 @@ def test_session_panel_polls_rarely_when_idle_and_never_when_hidden(longchats):
     assert idle <= 1, idle                        # was 3
     assert hidden == 0, hidden                    # was 2
     assert back >= 1, back                        # coming back refreshes at once
+
+
+def test_the_list_of_what_runs_in_the_background_asks_for_nothing_else(longchats):
+    """The Progress panel lists what still runs. It needs no git and no context count, so it asks for that part alone."""
+    page = longchats
+    whole, part = H.count_requests(page, r"/api/session/[^/]+/panel$"), H.count_requests(page, r"/api/session/[^/]+/panel\?only=background$")
+    page.evaluate("() => { togglePanel('outputs', true); togglePanel('progress', true); }")
+    page.wait_for_timeout(800)
+    assert whole["n"] == 0 and part["n"] >= 1, (whole, part)

@@ -617,6 +617,8 @@ _SAY = {
     "part": ("A part of {f} is still missing or empty.", "ما زال جزء من «{f}» ناقصًا أو فارغًا."),
     "two": ("The same figure is given with two different values in {f}.", "الرقم نفسه مذكور بقيمتين مختلفتين في «{f}»."),
     "text": ("Some text on the slides of {f} runs past its box.", "بعض النصوص في شرائح «{f}» تتجاوز إطارها."),
+    "over": ("On a slide of {f}, some words are printed over others. Move them apart before you send it.",
+             "في إحدى شرائح «{f}» كلمات مطبوعة فوق كلمات أخرى. باعد بينها قبل إرسال الملف."),
     "chart": ("A chart in {f} and the text beside it do not agree.", "يوجد رسم بياني في «{f}» لا يتفق مع النص المجاور له."),
     "value": ("The valuation in {f} is not settled yet: an assumption behind it still needs your decision.",
               "التقييم في «{f}» غير نهائي بعد: ما زال أحد افتراضاته يحتاج إلى قرارك."),
@@ -627,6 +629,7 @@ _SAY = {
              "يوجد تاريخ في «{f}» يختلف عن الذي ذكرته. صحّحه قبل إرسال الملف."),
     "amount": ("An amount in {f} is not the one you gave. Correct it before you send the file.",
                "يوجد مبلغ في «{f}» يختلف عن الذي ذكرته. صحّحه قبل إرسال الملف."),
+    "length": ("{f} is longer than you asked for.", "الملف «{f}» أطول مما طلبت."),
     "language": ("{f} is not in the language you asked for.", "الملف «{f}» ليس باللغة التي طلبتها."),
     "settle": ("One thing to look at in {f}: something in it is missing or does not agree. Read it through before you send it.",
                "ما زال في «{f}» شيء ناقص أو غير متسق. اقرأه قبل إرساله."),
@@ -640,11 +643,7 @@ _BY_RULE = {"X0": "opens", "X3": "balance", "X4": "total", "X5": "errors", "X6":
             "md:W16": "part", "sheets:error_literal": "errors", "sheets:formula_no_value": "errors", "dcf:assumption_unexplained": "why",
             **dict.fromkeys(("opens", "zip", "xml_syntax", "schema", "content_type", "broken_relationship", "duplicate_shape_id",
                              "slide_ids", "table_grid", "office_value"), "opens")}
-_UNSETTLED = re.compile(r"(?i)\b(?:missing|never (?:gives?|says?|names?|states?)|not (?:given|stated|supplied|named)|contradict|inconsisten|"
-                        r"does(?:n['’]t| not) (?:match|agree|add up|give|say|name)|differs?|wrong|incorrect|placeholder|to an address|left blank)\b")
-
-
-_AGAINST = {"name": "name", "date": "date", "weekday": "date", "amount": "amount", "language": "language", "section": "part",
+_AGAINST = {"length": "length", "name": "name", "date": "date", "weekday": "date", "amount": "amount", "language": "language", "section": "part",
           "stops": "part", "placeholder": "blank", "table": "total"}
 
 
@@ -652,6 +651,8 @@ def _kind(rule: str, message: str) -> str:
     if rule.startswith("asked:"):                        # against the request (engines/review/asked_for.py)
         kind = _AGAINST.get(rule[6:], "")
         return kind if kind != "total" or re.search(r"(?i)add up|adds up|sum|total", message) else "part"
+    if rule == "P1" and re.search(r"overlaps other text|running through it", message):
+        return "over"
     if rule in _BY_RULE:
         return "" if rule == "X4" and re.search(r"(?i)unsourced|historical", message) else _BY_RULE[rule]
     if rule == "X12":
@@ -660,24 +661,12 @@ def _kind(rule: str, message: str) -> str:
         return "errors" if re.search(r"#(?:REF|DIV|VALUE|NAME|N/A)", message) else "blank" if message.startswith("Placeholder") else ""
     if rule == "md:W4":
         return "part" if "is empty" in message else ""
-    if rule == "md:review":
-        return "settle" if _UNSETTLED.search(message) else ""
     if rule.startswith("dcf:"):
         from meshpool_harness.agent.review_loop import stage_of
         return "value" if stage_of(rule) == "substance" else "errors" if rule == "dcf:errors" else ""
     if rule.startswith("sheets:"):
         return "false" if re.search(r"(?i)\bdoes not (?:tie|balance|match)|\bdiffers?\b|\bdisagree", message) else ""
     return ""
-
-
-def _remark(name: str, issue: str, ar: bool) -> str:
-    """What the reader of a file found, in its words: what is wrong, not where. "" when they are not for the person's eyes."""
-    said = re.split(r"(?<=[.!?])\s+(?=[A-Z\u0600-\u06ff])", str(issue or "").strip())[0].rstrip(".")
-    if not said or len(said) > 180 or _OURS.search(said) or ar != bool(re.search(r"[\u0600-\u06ff]", said)):
-        return ""
-    if ar:
-        return f"أمر يستحق المراجعة في «{name}»: {said}."
-    return f"One thing to look at in {name}: {said[0].lower() + said[1:] if said[1:2].islower() else said}."
 
 
 def problems(report: dict, lang: str = "en", said: str = "") -> str:
@@ -687,10 +676,8 @@ def problems(report: dict, lang: str = "en", said: str = "") -> str:
     for f in (report or {}).get("files") or []:
         name = os.path.basename(str(f.get("file") or ""))
         fails = [x for x in f.get("fails") or [] if x.get("scope", "content") == "content"]
-        told = {id(x): line for x in fails if x.get("rule") == "md:review" and (line := _remark(name, x.get("issue"), bool(i)))}
-        out += [line for line in told.values() if line not in said]
-        kinds = [_kind(str(x.get("rule") or ""), str(x.get("message") or "")) for x in fails if id(x) not in told]
-        for u in list(f.get("unchecked") or []) + ([f["error"]] if f.get("error") else []):
+        kinds = [_kind(str(x.get("rule") or ""), str(x.get("message") or "")) for x in fails]
+        for u in f.get("unchecked") or []:                # a check of ours that broke (f["error"]) is in the log and the footer
             kinds.append("calc" if re.search(r"(?i)recalcul|formula|values", str(u)) else "seen")
         if "opens" in kinds:                              # nothing else can be said of a file that does not open
             kinds = ["opens"]

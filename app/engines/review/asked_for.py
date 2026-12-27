@@ -15,7 +15,6 @@ from __future__ import annotations
 
 import datetime as dt
 import re
-from collections import Counter
 from pathlib import Path
 
 SEP = "\u200b"
@@ -606,9 +605,16 @@ def _read(path) -> tuple[list[str], list]:
         wb.close()
 
 
+def _own_words(request: str) -> str:
+    """What the person wrote. The app's line with the names of the files they attached asks for nothing: a date in the name
+    of a price list ("Market data 4 Dec.xlsx") was wanted in the letter and in the model (27 Dec 2026)."""
+    from meshpool_harness.ui.message_files import without_note
+    return without_note(str(request or "").split(SEP)[0])
+
+
 def check(path, request: str) -> list[dict]:
     """[{"rule": "asked:...", "message", "n"}] for a new Word, Excel or PowerPoint file. Raises when the file cannot be read."""
-    req = str(request or "").split(SEP)[0]
+    req = _own_words(request)
     ext = Path(path).suffix.lower()
     paras, tables = _read(path)
     text = "\n".join(paras + [" | ".join(r) for t in tables for r in t])
@@ -629,7 +635,7 @@ def once(fails: list[dict]) -> list[dict]:
 
 def facts_lost(request: str, before: str, after: str) -> bool:
     """A name or a date of the request was in the text before a cut and is not there after it."""
-    req, a, b = str(request or "").split(SEP)[0], before.lower(), after.lower()
+    req, a, b = _own_words(request), before.lower(), after.lower()
     if any(n[-1].lower() in a and n[-1].lower() not in b for n in _names(req)):
         return True
     was, now = {x[:2] for x in _dates(before)}, {x[:2] for x in _dates(after)} | _also(after)

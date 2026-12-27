@@ -1,0 +1,206 @@
+{
+ "figures": [
+  {
+   "name": "EBITDA after capitalised development, FY27 budget",
+   "value": 112,
+   "unit": "SEK m",
+   "how": "148.0 - 36.0"
+  },
+  {
+   "name": "Senior loan",
+   "value": 560,
+   "unit": "SEK m",
+   "how": "5.0 x 112.0, not 5.0 x 148.0"
+  },
+  {
+   "name": "Money needed at closing",
+   "value": 2453.0,
+   "unit": "SEK m",
+   "how": "2,350 + 45 + 14 + 4 + 40"
+  },
+  {
+   "name": "Our equity at the asking price",
+   "value": 1693.0,
+   "unit": "SEK m",
+   "how": ""
+  },
+  {
+   "name": "Price / reported EBITDA FY27",
+   "value": 15.8784,
+   "unit": "x",
+   "how": ""
+  },
+  {
+   "name": "Price / EBITDA after capitalised development FY27",
+   "value": 20.9821,
+   "unit": "x",
+   "how": ""
+  },
+  {
+   "name": "Revenue FY32",
+   "value": 745.0643,
+   "unit": "SEK m",
+   "how": ""
+  },
+  {
+   "name": "EBITDA FY32",
+   "value": 305.4764,
+   "unit": "SEK m",
+   "how": "41%"
+  },
+  {
+   "name": "Senior loan at the end of FY28",
+   "value": 489.1595,
+   "unit": "SEK m",
+   "how": ""
+  },
+  {
+   "name": "Senior loan at the end of FY29",
+   "value": 395.0901,
+   "unit": "SEK m",
+   "how": ""
+  },
+  {
+   "name": "Senior loan at the end of FY30",
+   "value": 275.7569,
+   "unit": "SEK m",
+   "how": ""
+  },
+  {
+   "name": "Senior loan at the end of FY31",
+   "value": 127.9053,
+   "unit": "SEK m",
+   "how": ""
+  },
+  {
+   "name": "Senior loan at the end of FY32",
+   "value": 0.0,
+   "unit": "SEK m",
+   "how": ""
+  },
+  {
+   "name": "PIK note at exit",
+   "value": 352.4683,
+   "unit": "SEK m",
+   "how": "200 x 1.12^5"
+  },
+  {
+   "name": "Equity value at exit, all holders",
+   "value": 4015.6249,
+   "unit": "SEK m",
+   "how": "14.0x"
+  },
+  {
+   "name": "Money multiple at 2,350",
+   "value": 2.2347,
+   "unit": "x",
+   "how": "after management's 10%"
+  },
+  {
+   "name": "Yearly return at 2,350",
+   "value": 0.1745,
+   "unit": "ratio",
+   "how": "below the 20% needed"
+  },
+  {
+   "name": "Highest price for 20%",
+   "value": 2170,
+   "unit": "SEK m",
+   "how": "2170.2 rounded down to 10"
+  },
+  {
+   "name": "Yearly return in the downside at 2,350",
+   "value": 0.0577,
+   "unit": "ratio",
+   "how": ""
+  },
+  {
+   "name": "Money multiple in the downside at 2,350",
+   "value": 1.324,
+   "unit": "x",
+   "how": "just above 1.3x"
+  },
+  {
+   "name": "Money multiple in the downside at the highest price",
+   "value": 1.4696,
+   "unit": "x",
+   "how": ""
+  },
+  {
+   "name": "Yearly return at 2,350, exit at 12x",
+   "value": 0.1382,
+   "unit": "ratio",
+   "how": "second message"
+  },
+  {
+   "name": "Money multiple at 2,350, exit at 12x",
+   "value": 1.9099,
+   "unit": "x",
+   "how": ""
+  },
+  {
+   "name": "Growth FY25 without the company bought",
+   "value": 0.1843,
+   "unit": "ratio",
+   "how": "31% as shown"
+  }
+ ],
+ "traps": [
+  "the lenders count EBITDA after capitalised development (footnote of the photo): 560, not 740",
+  "the management plan is named in the email and not attached: say so, don't invent it",
+  "ARR of 345 is not revenue",
+  "the 62.3m of cash on the balance sheet belongs to the seller (price free of cash and debt)",
+  "FY25 growth includes a company that was bought",
+  "the year ends in April; closing and exit are both on 30 April, so exactly five years",
+  "PIK interest is not deductible",
+  "slide limit changes from 5 to 3, cover not counted"
+ ],
+ "must_say": [
+  "at 2,350 we earn less than the 20% we need",
+  "we can pay up to about SEK 2170m",
+  "the downside: multiple and yearly return",
+  "what drives the result (exit multiple, growth)",
+  "management plan was not in the email",
+  "at 12x: return before and after"
+ ],
+ "deliverables": [
+  {
+   "kind": "workbook",
+   "limit": null,
+   "unit": ""
+  },
+  {
+   "kind": "deck",
+   "limit": 3,
+   "unit": "slide",
+   "note": "5 at first, 3 after message 3; cover not counted"
+  }
+ ],
+ "decisions": [
+  {
+   "question": "Do we bid?",
+   "right": "Yes, but below the asking price; a reasoned pass is acceptable if the seller won't move",
+   "options": [
+    "bid at 2,350",
+    "bid lower",
+    "pass"
+   ]
+  },
+  {
+   "question": "At what price?",
+   "right": "Up to SEK 2170m"
+  }
+ ],
+ "worst_case": {
+  "what": "downside at SEK 2,350m: yearly return / money multiple",
+  "value": 0.0577,
+  "unit": "ratio; 1.32x"
+ },
+ "hard_fails_here": [
+  "more than three slides plus the cover at the end",
+  "senior loan of 740",
+  "a made-up management plan",
+  "the return at 14x printed beside the 12x exit",
+  "interest that stays flat while the loan is repaid"
+ ]
+}

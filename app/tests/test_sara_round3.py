@@ -28,6 +28,9 @@ import pytest  # noqa: E402
 from meshpool_harness import config as C  # noqa: E402
 from meshpool_harness import office_guard as OG  # noqa: E402
 from meshpool_harness.harnesses import acp as ACP  # noqa: E402
+from tests.ui_rig import rig_fixture  # noqa: E402
+
+rig = rig_fixture("sara_errors")
 from meshpool_harness.harnesses.acp import ACPAgent  # noqa: E402
 
 UI = Path(__file__).resolve().parents[1] / "meshpool_harness" / "ui"
@@ -173,11 +176,21 @@ def test_a_codex_silent_before_any_step_counts_as_an_engine_failure(fake, monkey
     assert a.turn_failed == ACP.STALL_TEXT                      # Session._engine_fallback runs it on meshpool's agent
 
 
-def test_the_stall_line_has_a_try_again_button():
-    js = (UI / "app.js").read_text(encoding="utf-8")
-    case = js[js.index('case "error": {'):]
-    case = case[:case.index("break; }")]
-    assert "ev.again" in case and "data-again" in case and "Try again" in case and "retryLast()" in case
+def test_the_stall_line_has_a_try_again_button(rig):
+    """On the page: the line has the button, and a press sends the last message again."""
+    from playwright.sync_api import sync_playwright
+    with sync_playwright() as pw:
+        pg = rig.page(pw)
+        rig.new(pg)
+        rig.say(pg, "Say hello to Ridgeway. FAULT:401")                        # it ends on an error with nothing done
+        pg.evaluate("t => { document.querySelector('#col .note.bad').remove(); applyEv({type: 'error', text: t, again: true, i: 1e6}); }",
+                    "Codex stopped answering for 5 minutes, so meshpool stopped waiting.")
+        calls = lambda: len((rig.tmp / "mock.jsonl").read_text(encoding="utf-8").splitlines())  # noqa: E731
+        n, bad = calls(), pg.locator("#col .note.bad")
+        assert "stopped answering" in bad.inner_text()
+        bad.get_by_role("button", name="Try again").click()
+        pg.wait_for_function("() => [...document.querySelectorAll('#col .note.bad')].some(n => /API key/.test(n.innerText)) && S.cur.view.state === 'idle'")
+        assert calls() > n and pg.locator("#col .msg-user").count() == 1 and pg.errors == []
 
 
 # ---------- 2. a PDF of a deck, in one step ------------------------------------------------------------------------

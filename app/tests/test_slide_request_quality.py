@@ -257,7 +257,8 @@ def test_gray_text_is_measured_in_a_picture(tmp_path):
 
 def test_a_picture_where_a_slide_was_asked_for_is_the_wrong_kind():
     from meshpool_harness.agent import claims as CL
-    assert "make_deck" in CL.wrong_kind([ASK], ["/p/egypt_tam_sam_som.png"])
+    # build the .pptx, with whichever way the chat has: the model's own script or the engine (owner, 26 Dec 2026)
+    assert "build that" in CL.wrong_kind([ASK], ["/p/egypt_tam_sam_som.png"])
     assert CL.wrong_kind([ASK, FOLLOW], ["/p/egypt_tam_sam_som.png"]), "the follow-up turn still asks for a slide"
     assert CL.wrong_kind([ASK], ["/p/egypt.png", "/p/egypt.pptx"]) == "", "a deck with a picture export is fine"
     assert CL.wrong_kind([ASK + " and give it to me as a PNG"], ["/p/egypt.png"]) == "", "a picture asked for"
@@ -339,7 +340,7 @@ def test_a_drawn_png_for_a_slide_goes_back_with_the_wrong_kind_and_gray_text(tmp
     a.send(ASK + "\n\nI don't want any gray text ever.")
     looks = [text_of(x) for x in reviews(a)]
     assert looks, "the look ran on the picture the turn drew"
-    assert "A slide is a .pptx" in looks[0] and "make_deck" in looks[0]
+    assert "A slide is a .pptx" in looks[0] and "build that" in looks[0]
     assert "text in gray" in looks[0]
     assert not (proj / "check_crop.png").exists(), "the check crop left the user's folder"
     assert (proj / "egypt_sme_lending_tam_sam_som.png").exists(), "the deliverable stays"

@@ -116,6 +116,10 @@ async function launch() {
           } catch (e) { if (Date.now() - t > timeout) throw e; await sleep(150); }
         }
       }})}),
+      // a real wheel, as Playwright's: over the last place the mouse was moved to. WebKitWebDriver turns it by the difference from
+      // the wheel's last value (60, 60 moves once; 60, -40 moves back 100), so it is given the running total.
+      mouse: ((at0, x = 0, y = 0) => ({move: async (a, b) => { at0 = {x: Math.round(a), y: Math.round(b)}; },
+        wheel: async (dx, dy) => { x += dx; y += dy; await wd("POST", at("/actions"), {actions: [{type: "wheel", id: "wheel", actions: [{type: "scroll", ...at0, deltaX: x, deltaY: y, duration: 0, origin: "viewport"}]}]}); }}))({x: 0, y: 0}),
       screenshot: async ({path: p}) => { fs.writeFileSync(p, Buffer.from(await wd("GET", at("/screenshot")), "base64")); },
     };
     // the window has a toolbar: size it so that the page, not the window, is the size asked for

@@ -83,7 +83,8 @@ def said(agent, g: dict, final: str, files: list) -> bool:
 
 def close(agent, g: dict, final: str) -> str:
     """The end of the turn: the reply as it is, with the line below it when one is due."""
-    said = line(agent, g, final)
+    from meshpool_harness.agent import work_rule
+    said = line(agent, g, final) or work_rule.line(agent, g, final)
     if not said:
         return final
     for m in reversed(agent.messages):                     # the model reads it with the next message

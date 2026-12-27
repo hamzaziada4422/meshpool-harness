@@ -1,0 +1,21 @@
+{
+ "id": "treasury-couverture-change",
+ "area": "Treasury (finance people the list leaves out)",
+ "person": "Trésorier d'un importateur à Casablanca",
+ "lang": "fr, then mixed",
+ "messages": [
+  {
+   "text": "Il me faut la proposition de couverture pour le DF, S1 2027. la politique, les achats, les termes en cours et la photo des cotations sont joints. Combien on achete, chez qui, et est ce qu on prend le tunnel de Rif",
+   "files": [
+    "Achats import S1 2027.xlsx",
+    "couvertures_en_cours_0412.csv",
+    "Politique de change (validée 2025).docx",
+    "IMG_0932.jpg"
+   ]
+  },
+  {
+   "text": "DF asks: what if the dirham loses 5% against both, before and after your proposal. just the numbers pls, pas de nouveau fichier",
+   "files": []
+  }
+ ]
+}

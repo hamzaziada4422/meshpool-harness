@@ -34,7 +34,7 @@ const SET_WORDS = {permissions: "permission permissions folder folders allow ask
   models: "model models favorite default provider endpoint key api",
   harnesses: "agent agents codex pi hermes sign in login",
   notify: "notification notifications sound alert alerts sounds",
-  appearance: "theme dark light font text size density language arabic english لغة اللغة العربية عربي الإنجليزية إنجليزي",
+  appearance: "theme dark light font text size density",
   caps: "feature features capability memory plan first web search browser computer",
   personal: "instructions memory about me custom style",
   styles: "style styles writing tone",
@@ -124,20 +124,20 @@ function openSettings(sec = "profile") {
 addEventListener("hashchange", () => { const m = /^#settings\/([\w-]+)/.exec(location.hash); if (m && !$(".modal")) openSettings(m[1]); });
 
 /* ---------- Appearance ---------- */
-function setRow(title, desc, control) { return `<div class="sr-row"><div class="sr-t"><b>${esc(title)}</b>${desc ? `<small>${esc(desc)}</small>` : ""}</div><div class="sr-c">${control}</div></div>`; }
-const selOpts = (id, opts, cur) => `<select class="sr-sel" id="${id}">${opts.map(([v, l]) => `<option value="${v}" ${v === cur ? "selected" : ""}>${esc(l)}</option>`).join("")}</select>`;
-/* The interface language (MH_UI_LANG), each one named in its own words. The strings are drawn with the page, so it reloads
-   by itself: a draft is kept as it is typed, a chat that works goes on in the server, and langKept() below brings back
-   the chat that was open, and this page. Files attached but not sent live only in the page: it asks before those go. */
-const LANGS = [["en", "English"], ["ar", "العربية"]];
-async function setLang(v) {
-  if (v === MP_LANG) return true;
-  if (S.attachments.length && !await ask({title: T("lang.files_title"), text: T("lang.files_text"), ok: T("lang.files_ok"), cancel: T("common.cancel")})) return false;
-  try { await post("/api/settings", {values: {MH_UI_LANG: v}}); } catch (e) { toast(e.message); return false; }
-  try { sessionStorage.setItem("mp_lang_kept", JSON.stringify({chat: S.cur?.id || "", pj: S.view === "project" ? S.pjId : "", page: $("#apLang") ? "appearance" : ""})); } catch (e) { /* it opens the last chat instead */ }
-  location.reload(); return true;
+// The row's words are the name of its control, for a screen reader.
+function setRow(title, desc, control) { control = control.replace(/^\s*<(select|input)(?![^>]*aria-label)/, `<$1 aria-label="${esc(title)}"`); return `<div class="sr-row"><div class="sr-t"><b>${esc(title)}</b>${desc ? `<small>${esc(desc)}</small>` : ""}</div><div class="sr-c">${control}</div></div>`; }
+// Buttons that repeat down a list ("Connect", "Edit") carry the name of their row: "Connect GitLab". By id, so words that change
+// while it works stay right.
+let rowNo = 0;
+function nameRows(list) {
+  for (const li of $$("li", list)) {
+    const name = $("b", li); if (!name) continue;
+    name.id ||= "rowname" + ++rowNo;
+    for (const x of $$("button:not([aria-label]):not([aria-labelledby])", li)) { x.id ||= "rowbtn" + ++rowNo; x.setAttribute("aria-labelledby", `${x.id} ${name.id}`); }
+    for (const x of $$("input[placeholder]:not([aria-label])", li)) x.setAttribute("aria-label", `${x.placeholder}: ${name.textContent}`);
+  }
 }
-function langKept() { try { const k = JSON.parse(sessionStorage.getItem("mp_lang_kept")); sessionStorage.removeItem("mp_lang_kept"); return k; } catch (e) { return null; } }
+const selOpts = (id, opts, cur) => `<select class="sr-sel" id="${id}">${opts.map(([v, l]) => `<option value="${v}" ${v === cur ? "selected" : ""}>${esc(l)}</option>`).join("")}</select>`;
 function keysHTML(own) {                      // own: this page has the quick window's row above it
   return `<div class="keys">${[...(!own && S.quick?.can && S.quick.on && !S.quick.taken ? [[quickKeys(S.quick.keys), T("quick.row")]] : []), ["Esc", store("escstop") === "off" ? T("keys.close") : T("keys.stop")], [`${MOD}N`, T("keys.new_chat")], [`${MOD}K`, T("keys.search")], [`${MOD}B`, T("keys.sidebar")], [`${MOD}U`, T("keys.add_files")], [`${MOD}D`, T("speech.hold")], [`${MOD}E`, T("keys.steps")],
     [`${MOD}⇧D`, T("keys.changes")], [`${MOD}J`, T("keys.terminal")], [`${MOD},`, T("keys.settings")], [`${MOD}/`, T("keys.these")], ["Enter", T("keys.send")], ["Shift+Enter", T("keys.new_line")], ["/", T("keys.commands")], ["$", T("keys.skills")],
@@ -146,7 +146,6 @@ function keysHTML(own) {                      // own: this page has the quick wi
 function appearancePage(b, close) {
   const th = store("theme") || "system";
   b.innerHTML = `${close}<h3>${T("set.appearance")}</h3>
-    ${setRow(T("lang.title"), T("lang.desc"), selOpts("apLang", LANGS, MP_LANG))}
     ${setRow(T("look.theme"), "", `<div class="seg" role="radiogroup" aria-label="${T("look.theme")}">${[["system", "monitor", T("look.match_system")], ["light", "sun", T("look.light")], ["dark", "moon", T("look.dark")]].map(([v, ic, l]) => `<button role="radio" aria-checked="${th === v}" data-th="${v}" data-tip="${l}" aria-label="${l}">${ICON[ic]}</button>`).join("")}</div>`)}
     ${setRow(T("look.reply_font"), "", selOpts("apRFont", [["match", T("look.match_interface")], ["system", T("look.system_font")], ["serif", T("look.serif")]], store("rfont") || "match"))}
     ${setRow(T("look.width"), "", selOpts("apWidth", [["narrow", T("look.narrow")], ["normal", T("look.normal")], ["wide", T("look.wide")]], store("width") || "narrow"))}
@@ -170,7 +169,6 @@ function appearancePage(b, close) {
   on("apRFont", v => store("rfont", v)); on("apWidth", v => store("width", v)); on("apSize", v => store("size", v)); on("apDensity", v => store("density", v));
   on("apMotion", v => store("motion", v)); on("apContrast", v => store("contrast", v)); on("apPopups", v => store("popups", v)); on("apCodeSize", v => store("codesize", +v));
   on("apThink", v => store("thinking", v)); on("apEsc", v => store("escstop", v)); on("apCodeColor", v => store("codecolor", v));
-  $("#apLang").onchange = async e => { if (!await setLang(e.target.value)) e.target.value = MP_LANG; };
   $("#apCodeFont").onchange = e => { store("codefont", e.target.value.trim()); applyAppearance(); };
   $("#apSteps").onchange = () => { if (($("#apSteps").value === "1") !== !!S.steps) toggleSteps(); };
 }
@@ -607,9 +605,15 @@ const PV_host = u => { try { return new URL(u).host; } catch (e) { return String
         try { const r = await post("/api/data", {action: "clear_chats"}); await loadThreads(); newThread(); res("dRes", "ok", `${r.deleted} chat${r.deleted === 1 ? "" : "s"} deleted.`); } catch (e) { res("dRes", "bad", e.message); }
       };
     } else if (sec === "usage") {
+      // The card's place is there from the start, as high as it was the last time: the credit comes from meshpool.ai, seconds later.
+      const asked = api("/api/spend").catch(() => null);
       await base(sec);
+      const kept = Number(store("usageCard")) || 170;
+      b.querySelector(".lead")?.insertAdjacentHTML("afterend", `<div class="card" id="spCard" aria-busy="true" style="max-width:560px;margin:0 0 16px;min-height:${kept}px"><div class="chd"><span class="ci">${ICON.person}</span><h3>Your meshpool account</h3></div><span class="sk-bar" style="display:block;width:56%"></span></div>`);
+      const place = $("#spCard", b);
       try {
-        const [sp] = await Promise.all([api("/api/spend")]);
+        const sp = await asked;
+        if (!sp || !place) throw new Error("no answer");
         const k = sp.key, days = sp.days || [], used = days.filter(d => d.calls);
         const pct = k.available && k.budget ? Math.min(100, Math.round(100 * k.spent / k.budget)) : null;
         const money = fmtCost;
@@ -620,14 +624,18 @@ const PV_host = u => { try { return new URL(u).host; } catch (e) { return String
           d.key_cost != null ? `${money(d.key_cost)} on your account that day` : ""].filter(Boolean).join(" · ");
         const saved = days.reduce((a, d) => a + (Number(d.saved) || 0), 0), listed = days.reduce((a, d) => a + (Number(d.list_calls) || 0), 0);
         const cl = creditLeft(k);
-        const card = `<div class="card" style="max-width:560px;margin:0 0 16px"><div class="chd"><span class="ci">${ICON.person}</span><h3>Your meshpool account</h3></div>
+        const card = `<div class="card" id="spCard" style="max-width:560px;margin:0 0 16px"><div class="chd"><span class="ci">${ICON.person}</span><h3>Your meshpool account</h3></div>
           ${cl.unknown ? `<p id="spCredit" class="muted" style="margin:0 0 12px">Your credit is shown on meshpool.ai. <button class="linkbtn" id="spOpen" type="button" style="padding:0">Open my account</button></p>` : `<p id="spCredit" class="${cl.empty ? "bad" : ""}" style="font-size:var(--fs-l);font-weight:600;margin:0 0 8px">${esc(cl.line)}</p>`}
           ${k.available ? `<p style="font-size:var(--fs-xl);font-weight:600;margin:0 0 4px">${money(k.spent)}${k.budget ? ` <span class="muted" style="font-size:var(--fs-s);font-weight:400">of ${money(k.budget)}</span>` : ""}</p>${pct !== null ? `<div class="spbar ${pct >= 90 ? "bad" : pct >= 70 ? "warn" : ""}" role="progressbar" aria-valuenow="${pct}" aria-valuemin="0" aria-valuemax="100" aria-label="Budget used"><i style="width:${pct}%"></i></div>` : `<p class="muted">No spending limit is set on this key.</p>`}`
             : ""}
           ${used.length ? `<div class="spsub" style="margin:16px 0 8px">By day, on this computer</div><ul class="spl" id="spDays">${used.slice(0, 7).map(d => `<li><span class="cn">${esc(new Date(d.day + "T12:00").toLocaleDateString("en", {weekday: "short", day: "numeric", month: "short"}))}</span><span class="cs">${esc(dayLine(d))}</span></li>`).join("")}</ul>` : ""}
           ${listed > 0 && Math.abs(saved) > 1e-9 ? `<p class="${saved < 0 ? "bad" : "muted"}" id="spSaved">${saved < 0 ? `These calls cost ${money(-saved)} more than the labs' list prices` : `Saved ${money(saved)} vs provider list prices`} in the last ${days.length === 1 ? "day" : days.length + " days"}, on calls whose list price is known (USD, the lab's list price; DeepSeek's off-peak list).</p>` : ""}</div>`;
-        const h3 = $("h3", b); if (h3) h3.insertAdjacentHTML("afterend", ""); b.querySelector(".lead")?.insertAdjacentHTML("afterend", card); $("#spOpen", b)?.addEventListener("click", () => openExternal(sp.billing_url || ACCOUNT_URL));
-      } catch (e) { /* the page below still works */ }
+        const box = b.closest(".mbody"), next = place.nextElementSibling, was = next?.getBoundingClientRect().top;
+        place.insertAdjacentHTML("afterend", card); const now = place.nextElementSibling; place.remove();
+        store("usageCard", Math.ceil(now.offsetHeight)); now.style.minHeight = kept + "px";      // a shorter one leaves its room, so the text under it stays
+        if (box && box.scrollTop > 0 && next) box.scrollTop += next.getBoundingClientRect().top - was;
+        $("#spOpen", b)?.addEventListener("click", () => openExternal(sp.billing_url || ACCOUNT_URL));
+      } catch (e) { const bar = place && $(".sk-bar", place); if (bar) bar.outerHTML = `<p class="muted">${T("settings.credit_not_loaded")}</p>`; place?.removeAttribute("aria-busy"); }
     } else {
       return base(sec);
     }

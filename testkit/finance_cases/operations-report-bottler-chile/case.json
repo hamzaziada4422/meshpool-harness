@@ -1,0 +1,21 @@
+{
+ "id": "operations-report-bottler-chile",
+ "area": "next door: operations report from three spreadsheets",
+ "person": "plant manager, bottler",
+ "messages": [
+  {
+   "text": "november report for carolina, her mail + the 3 files. max is in the mail",
+   "files": [
+    "produccion_nov.xlsx",
+    "paradas_nov.xlsx",
+    "calidad_rechazo_nov.csv",
+    "mail from Carolina.txt"
+   ]
+  },
+  {
+   "text": "make it shorter, 1 page. keep the recomendation",
+   "files": []
+  }
+ ],
+ "lang": "en"
+}

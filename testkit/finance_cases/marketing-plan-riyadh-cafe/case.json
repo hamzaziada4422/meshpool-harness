@@ -1,0 +1,24 @@
+{
+ "id": "marketing-plan-riyadh-cafe",
+ "area": "next door: marketing plan with a budget",
+ "person": "مدير تسويق، سلسلة مقاهٍ في الرياض",
+ "messages": [
+  {
+   "text": "نحتاج خطة التسويق لافتتاحات جدة، كل شي بالملف. لا تتجاوز الميزانيه لو بريال",
+   "files": [
+    "ملخص الحملة.docx",
+    "channel results autumn 2026.xlsx",
+    "Quote_Studio_Safaa.pdf"
+   ]
+  },
+  {
+   "text": "المدير يبي يعرف: نطلق الحملة بهالهدف ولا نغيره؟ اكتبها بأول سطر",
+   "files": []
+  },
+  {
+   "text": "and send me the budget table in english too, finance here dont read arabic. what if they cut us to 900k?",
+   "files": []
+  }
+ ],
+ "lang": "ar"
+}

@@ -1,0 +1,262 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>meshpool, the ten tasks: working pictures</title>
+<!-- The app's own style sheets and icons, so a picture here looks like the app. Only the rules under "new" are new. -->
+<link rel="stylesheet" href="../../../../app/meshpool_harness/ui/brand/tokens.css">
+<link rel="stylesheet" href="../../../../app/meshpool_harness/ui/app.css">
+<link rel="stylesheet" href="../../../../app/meshpool_harness/ui/shell.css">
+<link rel="stylesheet" href="../../../../app/meshpool_harness/ui/memory.css">
+<style>
+/* the switcher over the picture: not part of the design */
+#sw{height:40px;display:flex;align-items:center;gap:8px;padding:0 12px;background:var(--mat);border-bottom:1px solid var(--line);font-size:13px;color:var(--ink-2)}
+#sw select{height:28px;border:1px solid var(--line-3);border-radius:6px;background:var(--bg);padding:0 8px;min-width:280px;max-width:50vw}
+#sw .sp{flex:1}
+.app{height:calc(100vh - 40px)!important;grid-template-rows:calc(100vh - 40px)!important;--sw:288px}
+.side-in{width:288px}.conv{overflow:auto}
+.app.pair{--sw:0px}.app.pair .side{display:none}.app.pair .main{grid-column:1/3}.app.pair .topbar .sp{flex:1}
+.app.pair{grid-template-columns:0 minmax(0,1fr) minmax(0,46%)!important}
+@media (max-width:760px){#sw{gap:4px}#sw select{min-width:0;flex:1}#sw b,#sw .sp{display:none}.app{--sw:0px}.app>.side{display:none}.app>.main{grid-column:1/-1}.app.pair{grid-template-columns:0 minmax(0,1fr) 0!important}.app.pair .pvx{position:absolute;inset:0;z-index:5}}
+
+.composer-wrap{padding-top:12px}
+[data-ic]{display:inline-flex;align-items:center;justify-content:center;font-style:normal}[data-ic] svg{display:block}
+.pvnative svg{width:16px;height:16px;flex:none}.msg-user .att{display:flex;margin-top:4px;align-items:center;gap:6px}
+/* ---------- new ---------- */
+/* the job: one card that lives through the work. Rows are the files in the order they were asked for. */
+.job{border:1px solid var(--line);border-radius:var(--r-l);background:var(--surface);margin:8px 0 16px;overflow:hidden}
+.job>header{display:flex;align-items:baseline;gap:8px;padding:12px 16px 4px}
+.job>header b{font-size:var(--fs-m);font-weight:600}
+.job>header small{margin-inline-start:auto;color:var(--ink-3);font-size:var(--fs-xs);white-space:nowrap}
+.job .say{margin:0;padding:0 16px 8px;color:var(--ink-3);font-size:var(--fs-s)}
+.job ul{list-style:none;margin:0;padding:0 8px 8px}
+.job li{display:flex;align-items:center;gap:12px;min-height:40px;padding:4px 8px;border-radius:var(--r-m)}
+.job li.go{cursor:pointer}.job li.go:hover{background:var(--hover)}
+.job li .ap{flex:none;width:20px;height:20px}
+.job li .nm{flex:1;min-width:0;font-size:var(--fs-m)}
+.job li .nm small{display:block;color:var(--ink-3);font-size:var(--fs-xs);line-height:18px}
+.job li .rt{color:var(--ink-2);font-size:var(--fs-s);text-align:end;white-space:nowrap}
+.job li .rt.warn{color:var(--warn)}.job li .rt.bad{color:var(--del)}
+.job li .rt .dot{display:inline-block;margin-inline-end:8px;vertical-align:1px}
+.job h4{margin:0;padding:8px 16px 0;font-size:var(--fs-xs);font-weight:500;color:var(--ink-3)}
+.job .ed{display:grid;grid-template-columns:minmax(0,1fr) 72px 104px;gap:8px;flex:1;align-items:end;background:none}
+.job .ed label{background:none;display:grid;gap:4px;font-size:var(--fs-xs);color:var(--ink-3)}
+.job .ed :is(input,select){height:32px;border:1px solid var(--line-3);border-radius:var(--r-m);background:var(--bg);padding:0 8px;color:var(--ink);font-size:var(--fs-s);width:100%}.job .ed select{appearance:auto}
+.job .ed .acts{grid-column:1/-1;display:flex;gap:8px;align-items:center}.job .ed .acts .sp{flex:1}
+.job li.edit{background:var(--fill);padding:12px;align-items:flex-start}.job li.edit .ap{margin-top:26px}
+.job footer{display:flex;gap:16px;align-items:center;border-top:1px solid var(--line-2);padding:8px 16px;color:var(--ink-3);font-size:var(--fs-s);flex-wrap:wrap}
+.job footer .sp{flex:1}
+.jobline{display:flex;align-items:center;gap:8px;border:0;background:none;color:var(--ink-3);font-size:var(--fs-s);padding:4px 0;margin:4px 0}
+.jobline:hover{color:var(--ink)}.jobline svg{width:16px;height:16px}
+@media (max-width:560px){.job .ed{grid-template-columns:1fr 1fr}.job .ed label:first-child{grid-column:1/-1}}
+/* a figure: reads like the text around it, a fine line shows it can be asked about */
+.fig{all:unset;display:inline;cursor:pointer;text-decoration:underline dotted 1px var(--line-3);text-underline-offset:4px}
+.fig:hover,.fig.on{background:var(--pool-soft);text-decoration-color:var(--pool-text)}
+.fig:focus-visible{outline:2px solid var(--focus);outline-offset:2px;border-radius:2px}
+.fig.old{color:var(--warn);text-decoration-color:var(--warn)}
+.figp{position:fixed;z-index:60;width:320px;background:var(--raise);border-radius:var(--r-l);box-shadow:var(--shadow);padding:16px}
+.figp .v{font-size:var(--fs-xl);font-weight:600;line-height:28px}
+.figp .n{color:var(--ink-2);font-size:var(--fs-s)}
+.figp dl{display:grid;grid-template-columns:56px 1fr;gap:4px 12px;margin:12px 0;font-size:var(--fs-s)}
+.figp dt{color:var(--ink-3)}.figp dd{margin:0}
+.figp .acts{display:flex;gap:8px;flex-wrap:wrap}
+.figp .assumed{color:var(--warn)}
+/* what changed */
+.chg{width:100%;border-collapse:collapse;font-size:var(--fs-s)}
+.chg td{padding:6px 8px;border-top:1px solid var(--line-2);vertical-align:baseline}
+.chg tr:first-child td{border-top:0}
+.chg .o{color:var(--ink-3);text-align:end;white-space:nowrap}.chg .w{font-weight:500;text-align:end;white-space:nowrap}
+.chg .u{color:var(--ink-3);font-size:var(--fs-xs);text-align:end}
+.job .chgw{padding:0 8px 8px}
+/* cards: length against limit, and out of date */
+.pvcards{margin-top:8px}.pvcard .thumb{width:100%;height:100%;min-height:72px;background:var(--mat);display:grid;place-items:center}
+.pvcard .thumb i{display:block;background:#fff;box-shadow:0 0 0 1px rgba(20,22,28,.12)}
+.pvcm small.ok{color:var(--ink-3)}.pvcm small.over,.pvcm small.stale{color:var(--warn)}.pvcm small.not{color:var(--del)}
+.pvth .bdg{position:absolute;left:5px;bottom:5px;width:18px;height:18px}
+.pvcard.none .ap{width:28px;height:28px}.pvcard.none{border-style:dashed;background:none;cursor:default}
+.upd{display:flex;align-items:center;gap:12px;flex-wrap:wrap;border:1px solid var(--line);border-radius:var(--r-l);background:var(--surface);padding:12px 16px;margin:0 0 12px;font-size:var(--fs-s)}
+.upd p{margin:0;flex:1;min-width:220px}.upd p small{display:block;color:var(--ink-3);font-size:var(--fs-xs)}
+/* point and ask */
+.pick{box-shadow:0 0 0 2px var(--pool);border-radius:2px;background:var(--pool-soft)}
+.pickbar{position:absolute;display:flex;gap:4px;background:var(--raise);box-shadow:var(--shadow);border-radius:var(--r-m);padding:4px;z-index:4}
+.about{display:flex;align-items:center;gap:8px;margin:12px 16px 0;padding:8px 12px;background:var(--fill);border-radius:var(--r-m);font-size:var(--fs-s)}
+.about span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.about span em{font-style:normal;color:var(--ink-3)}
+/* the pane beside the chat, as today */
+.pvx{grid-column:3;display:flex;flex-direction:column;border-inline-start:1px solid var(--line);background:var(--mat);min-width:0;position:relative}
+.pvx .bar{display:flex;align-items:center;gap:8px;height:48px;padding:0 12px 0 16px;background:var(--bg);border-bottom:1px solid var(--line);flex:none}
+.pvx .bar b{flex:1;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pvx .stage{flex:1;overflow:auto;padding:16px;position:relative}
+.sheet{background:#fff;color:#1b1c1f;box-shadow:var(--page);margin:0 auto;padding:44px 48px;font:14px/1.55 Georgia,"Times New Roman",serif;position:relative;min-height:600px;max-width:620px}
+.sheet h2{font:600 19px/1.3 Georgia,serif;margin:0 0 4px}.sheet h3{font:600 14px/1.4 Georgia,serif;margin:16px 0 4px}.sheet p{margin:0 0 10px;padding:2px 4px;margin-inline:-4px}
+.sheet .fig{text-decoration-color:#7a7d85}.sheet .fig:hover,.sheet .fig.on{background:#E9F2FE}.sheet .fig.old{color:#835000}
+.slide.pick{background:#fff;box-shadow:0 0 0 2px #0B66D8}.slide #chart{padding-bottom:4px}.sheet .pick{background:#E9F2FE;box-shadow:0 0 0 2px #0B66D8}
+.slide{background:#fff;color:#1b1c1f;box-shadow:var(--page);aspect-ratio:16/9;margin:0 auto;padding:5% 6%;font:14px/1.4 Calibri,Arial,sans-serif;position:relative}
+.slide h2{font:600 20px/1.25 Calibri,Arial,sans-serif;margin:0 0 12px;max-width:none}
+.grid{background:var(--bg);border:1px solid var(--line);font-size:13px;overflow:auto}
+.grid table{border-collapse:collapse;width:100%}.grid :is(td,th){border:1px solid var(--line-2);padding:5px 8px;text-align:end;font-weight:400;white-space:nowrap}
+.grid th{background:var(--fill);color:var(--ink-3);text-align:center}.grid td:nth-child(2){text-align:start}
+.grid td.pick{box-shadow:inset 0 0 0 2px var(--pool)}
+.tabs{display:flex;gap:4px;padding:8px 0 0;font-size:13px;color:var(--ink-3)}.tabs b{color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:4px 10px}.tabs span{padding:5px 10px}
+</style>
+<script src="../../../../app/meshpool_harness/ui/icons.js"></script>
+</head>
+<body>
+<div id="sw"><b>Picture</b><select id="pick" aria-label="Picture"></select><button class="btn sm" id="prev">Back</button><button class="btn sm" id="next">Next</button><span class="sp"></span><button class="btn sm" id="dark">Light or dark</button></div>
+<div class="app" id="app">
+  <aside class="side"><div class="side-in">
+    <div class="side-head"><button class="iconbtn" aria-label="Hide sidebar" data-ic="side"></button><span class="wm"><img class="mlogo" src="../../../../app/meshpool_harness/ui/brand/logo-light.png" alt="meshpool" width="102" height="20"></span></div>
+    <span class="modesw"><button aria-selected="true"><i data-ic="chat"></i><span>Chat</span></button><button aria-selected="false"><i data-ic="codebr"></i><span>Code</span></button></span>
+    <nav class="side-list" id="nav"></nav>
+    <div class="side-foot"><button class="nv"><i data-ic="gear"></i><span>Settings</span></button></div>
+  </div></aside>
+  <main class="main">
+    <div class="topbar"><span class="title" id="ttl"></span><button class="tbtn ttlchev" aria-label="Chat options" data-ic="chev"></button><span class="sp"></span><button class="tbtn stepbtn"><i data-ic="list"></i><span>Progress</span></button></div>
+    <div class="conv" id="conv"><div class="col" id="col"></div></div>
+    <div class="composer-wrap"><div class="composer" id="composer"><div id="about"></div><textarea id="input" rows="1" placeholder="Reply" aria-label="Message"></textarea>
+      <div class="cbar"><button class="pill icon" aria-label="Add files" data-ic="plus"></button><span class="sp"></span><button class="pill icon" aria-label="Talk instead of typing" data-ic="speak"></button><button class="send" aria-label="Send" data-ic="send" id="send"></button></div></div>
+      <div class="selrow"><span class="sl"><span class="disc"><span>Answers can be wrong. Check what matters.</span></span></span></div></div>
+  </main>
+</div>
+<script>
+const $ = (s, e = document) => e.querySelector(s), $$ = (s, e = document) => [...e.querySelectorAll(s)];
+const draw = e => $$("[data-ic]", e).forEach(x => { if (!x.firstChild) x.innerHTML = ICON[x.dataset.ic] || ""; });
+const AP = {W: ["#185ABD", "W"], X: ["#107C41", "X"], P: ["#C43E1C", "P"], M: ["#5C5F67", "@"]};
+const ap = (k, c = "ap") => `<svg class="${c}" viewBox="0 0 20 20" aria-hidden="true"><rect width="20" height="20" rx="4" fill="${AP[k][0]}"/><text x="10" y="14.4" text-anchor="middle" font-size="12" font-weight="700" fill="#fff" font-family="Arial,sans-serif">${AP[k][1]}</text></svg>`;
+
+/* The sample job, invented: a $40m loan repaid in equal yearly payments over 25 years. Every figure on the screen is worked out here, so a
+   change of an assumption moves them all, as the figure book will. */
+const FIRST = {rate: 8, loan: 40}, now = {...FIRST};
+const calc = a => { const r = a.rate / 100, ds = a.loan * r / (1 - (1 + r) ** -25), cash = 4.91, low = 3.30, rents = 5.37;
+  return {ds, base: cash / ds, down: low / ds, room: (cash - ds) / rents, gap: Math.max(0, ds - low)}; };
+const F = {
+  rate: {n: "Interest rate", t: a => `${a.rate}%`, cell: "Inputs C4", from: "rep", src: "brief.docx, page 1"},
+  loan: {n: "Loan", t: a => `$${a.loan}m`, cell: "Inputs C3", from: "rep", src: "your message"},
+  years: {n: "Repaid over", t: () => "25 years", cell: "Inputs C5", from: "ass", src: ""},
+  ds: {n: "Debt service a year", t: a => `$${calc(a).ds.toFixed(2)}m`, cell: "Debt C9", from: "out", src: "loan, interest rate and years"},
+  base: {n: "Debt service cover", c: "Base case", t: a => `${calc(a).base.toFixed(2)}x`, cell: "Scenarios C4", from: "out", src: a => `$4.91m of cash ÷ ${F.ds.t(a)} of debt service`, used: "Memo page 1, slide"},
+  down: {n: "Debt service cover", c: "Rents fall 30%", t: a => `${calc(a).down.toFixed(2)}x`, cell: "Scenarios C7", from: "out", src: a => `$3.30m of cash ÷ ${F.ds.t(a)} of debt service`, used: "Memo page 1, slide"},
+  room: {n: "Fall in rents the loan can take", t: a => `${Math.round(calc(a).room * 100)}%`, cell: "Scenarios C9", from: "out", src: "where cover reaches 1.00x", used: "Memo page 1"},
+  gap: {n: "Cash reserve", t: a => `$${calc(a).gap.toFixed(2)}m`, cell: "Scenarios C11", from: "out", src: "one year of the shortfall if rents fall 30%", used: "Memo page 1, slide"},
+};
+const fig = (id, a = now, cls = "") => `<button class="fig ${cls}" data-fig="${id}">${F[id].t(a)}</button>`;
+
+const ASK = "Two-page memo and a single slide for tomorrow's committee on the Northfield loan. Model behind it please.";
+const you = (t, att) => `<div class="msg-user"><div class="b">${t}${att ? `<span class="att"><i data-ic="clip"></i> ${att}</span>` : ""}</div></div>`;
+const ai = h => `<div class="msg-ai"><div class="mdh">${h}</div></div>`;
+const answer = (a = now) => ai(`<p>Lend the ${fig("loan", a)}, with conditions. Debt service cover is ${fig("base", a)} in the base case and ${fig("down", a)} if rents fall 30%. Rents can fall ${fig("room", a)} before cash no longer covers the debt.</p><p>The conditions: a cash reserve of ${fig("gap", a)} on the first day, and a cover test each quarter.</p>`);
+
+/* ---------- the job card ---------- */
+const FILES = () => [{k: "W", n: "Credit memo", l: 2, u: "page"}, {k: "P", n: "Slide", l: 1, u: "slide"}, {k: "X", n: "Model", l: null, u: ""}];
+let files = FILES(), asks = ["Lend the $40m to Northfield?"], editing = -1;
+const lim = f => f.l ? `${f.l} ${f.u}${f.l === 1 ? "" : "s"} at most` : "No limit";
+const row = (f, i) => i === editing ? `<li class="edit">${ap(f.k)}<div class="ed">
+    <label>File<input value="${f.n}" data-e="n"></label><label>At most<input value="${f.l || ""}" inputmode="numeric" data-e="l"></label><label>Counted in<select data-e="u">${["page", "slide", "word", "sheet"].map(u => `<option value="${u}" ${u === f.u ? "selected" : ""}>${u}s</option>`).join("")}</select></label>
+    <div class="acts"><button class="btn primary" data-save="${i}">Save</button><button class="btn" data-cancel>Cancel</button><span class="sp"></span><button class="btn plain" data-drop="${i}">Leave this file out</button></div></div></li>`
+  : `<li class="go" data-edit="${i}">${ap(f.k)}<span class="nm">${f.n}</span><span class="rt">${lim(f)}</span><button class="iconbtn" aria-label="Change ${f.n}" title="Change" data-ic="pencil"></button></li>`;
+const sheet = (o = {}) => `<section class="job" aria-label="What meshpool is making"><header><b>What meshpool is making</b></header>
+  <p class="say">${o.say || "The work has started. Change a line any time."}</p>
+  <ul>${files.map(row).join("")}</ul>
+  <h4>${o.q || "Question it will answer"}</h4><ul>${asks.map(q => `<li class="go"><span class="nm">${q}</span><button class="iconbtn" aria-label="Change this question" title="Change" data-ic="pencil"></button></li>`).join("")}</ul>
+  <h4>Settled for you</h4><ul>${(o.set || [["Memo of 2 pages, not 4", "Your message says 2. brief.docx says 4."], ["Equal payments over 25 years", "Not in your files, so meshpool assumed it."]]).map(s => `<li class="go"><span class="nm">${s[0]}<small>${s[1]}</small></span><button class="iconbtn" aria-label="Change: ${s[0]}" title="Change" data-ic="pencil"></button></li>`).join("")}</ul>
+  <footer><button class="linkbtn" data-add>Add a file</button><button class="linkbtn">Add a question</button></footer></section>`;
+const line = `<button class="jobline" data-go="sheet"><i data-ic="chevR"></i>3 files and 1 question, as you asked</button>`;
+const prog = (rows, foot, head = "Working on 3 files", t = "4 min") => `<section class="job" role="status" aria-label="Progress"><header><b>${head}</b><small>${t}</small></header>
+  <ul>${rows.map(r => `<li>${ap(r[0])}<span class="nm">${r[1]}</span><span class="rt ${r[3] || ""}">${r[3] === "run" ? `<span class="dot run"></span>` : ""}${r[2]}</span></li>`).join("")}</ul><footer>${foot}</footer></section>`;
+
+/* ---------- file cards ---------- */
+const TH = {W: `<i style="width:44px;height:58px;background:linear-gradient(#9aa0ab,#9aa0ab) 6px 8px/22px 3px no-repeat,repeating-linear-gradient(#d5d8de 0 1px,transparent 1px 5px) 6px 17px/32px 34px no-repeat,#fff"></i>`,
+  P: `<i style="width:62px;height:35px;background:linear-gradient(#9aa0ab,#9aa0ab) 6px 6px/34px 3px no-repeat,linear-gradient(#0B66D8,#0B66D8) 8px 18px/8px 12px no-repeat,linear-gradient(#0B66D8,#0B66D8) 22px 22px/8px 8px no-repeat,#fff"></i>`,
+  X: `<i style="width:58px;height:48px;background:repeating-linear-gradient(#e1e3e8 0 1px,transparent 1px 8px),repeating-linear-gradient(90deg,#e1e3e8 0 1px,transparent 1px 14px),#fff"></i>`};
+const card = (k, n, s, cls, open) => cls === "not" ? `<span class="pvwrap"><span class="pvcard none"><span class="pvth"><span class="thumb" style="background:none">${ap(k)}</span></span><span class="pvcm"><b>${n}</b><small class="not">${s}</small></span></span></span>`
+  : `<span class="pvwrap office"><button class="pvcard" data-open="${k}"><span class="pvth"><span class="thumb">${TH[k]}</span>${ap(k, "bdg")}</span><span class="pvcm"><b>${n}</b><small class="${cls || "ok"}">${s}</small></span></button><button class="iconbtn pvdl" aria-label="Download ${n}" title="Download" data-ic="dl"></button><button class="pvnative">${ap(k, "")}<span>Open in ${open || {W: "Word", P: "PowerPoint", X: "Excel"}[k]}</span></button></span>`;
+const cards = (m = ["2 pages, the limit is 2"], s = ["1 slide, the limit is 1"], x = ["4 sheets"]) => `<div class="pvcards">${card("W", "Northfield memo.docx", ...m)}${card("P", "Northfield slide.pptx", ...s)}${card("X", "Northfield model.xlsx", ...x)}</div>`;
+const foot = `<div class="turnfoot"><span class="racts010">${["copy", "refresh", "good", "poor", "more"].map(i => `<button class="iconbtn" aria-label="${i}" data-ic="${i}"></button>`).join("")}</span><button><i data-ic="diff"></i> 3 files made</button><button><i data-ic="undo"></i> Undo</button></div>`;
+
+/* ---------- what changed ---------- */
+const RES = ["base", "down", "room", "gap"];
+const changed = () => { const ins = ["rate", "loan"], t = ins.map(k => ({k, on: now[k] !== FIRST[k], v: {rate: 9, loan: 36}[k]}));
+  if (!t.some(x => x.on)) return `<section class="job" aria-label="What changed"><header><b>Everything is back to how it was</b><small>Memo, slide and model updated</small></header><p class="say">The files have the figures they had before you asked.</p></section>`;
+  return `<section class="job" aria-label="What changed"><header><b>What changed</b><small>Memo, slide and model updated</small></header>
+  <ul>${t.map(x => `<li><span class="nm">${F[x.k].n}<small>${x.on ? `${F[x.k].t(FIRST)} before` : "Back to how it was"}</small></span><span class="rt">${F[x.k].t(now)}</span><button class="btn sm" data-back="${x.k}" data-v="${x.v}">${x.on ? "Put back" : `Use ${F[x.k].t({...now, [x.k]: x.v})} again`}</button></li>`).join("")}</ul>
+  <h4>What moved with it</h4><div class="chgw"><table class="chg">${RES.map(k => `<tr><td>${F[k].n}${F[k].c ? `, ${F[k].c.toLowerCase()}` : ""}</td><td class="o">${F[k].t(FIRST)}</td><td class="w">${fig(k)}</td><td class="u">${F[k].used}</td></tr>`).join("")}</table></div>
+  ${now.loan === FIRST.loan ? "" : `<h4>Words that changed</h4><ul><li><span class="nm">Title of the memo<small>“$40m term loan” now says “$${now.loan}m term loan”</small></span></li></ul>`}
+  <footer><button class="linkbtn" data-backall>Put everything back</button></footer></section>`; };
+
+/* ---------- the pane ---------- */
+const pane = (name, app, body, bar = "") => `<aside class="pvx" id="pvx"><div class="bar"><b>${name}</b><button class="btn plain">Ask for a change</button><button class="btn primary">Open in ${app}</button><button class="iconbtn" aria-label="Close preview" data-ic="x"></button></div><div class="stage">${body}${bar}</div></aside>`;
+const memo = (a = now, o = {}) => `<div class="sheet"><h2>Northfield: $${a.loan}m term loan</h2><p style="color:#5c5f67">Credit committee memo</p><h3>Recommendation</h3><p>Lend, with conditions. Cover is ${fig("base", a, o.old)} in the base case, and rents can fall ${fig("room", a, o.old)} before cash no longer covers the debt.</p><h3>The worst case</h3><p class="${o.pick ? "pick" : ""}" id="para">If rents fall 30%, cover drops to ${fig("down", a, o.old)}. A cash reserve of ${fig("gap", a, o.old)} on the first day carries the loan for one year.</p><h3>Terms</h3><p>Interest of ${fig("rate", a, o.old)}, repaid in equal payments over ${fig("years", a)}. Cover is tested each quarter, and dividends stop below 1.10x.</p><h3>What we need first</h3><p>The signed leases of the five largest tenants, and the bank statements of the last twelve months.</p></div>`;
+const bar = (top, left) => `<div class="pickbar" style="top:${top}px;left:${left}px"><button class="btn sm primary" data-about>Ask about this</button><button class="btn sm" data-about>Change this</button></div>`;
+const grid = `<div class="grid"><table><tr><th></th><th>A</th><th>B</th><th>C</th></tr>${[["", "", ""], ["", "Case", "Cash, $m", "Cover"], ["", "Base", "4.91", "1.31x"], ["", "Rents fall 10%", "4.37", "1.17x"], ["", "Rents fall 20%", "3.84", "1.02x"], ["", "Rents fall 30%", "3.30", "0.88x"]].slice(1).map((r, i) => `<tr><th>${i + 3}</th>${r.slice(1).map((c, j) => `<td class="${i === 4 && j === 2 ? "pick" : ""}">${c}</td>`).join("")}</tr>`).join("")}</table></div><div class="tabs"><span>Inputs</span><span>Debt</span><b>Scenarios</b><span>Checks</span></div>`;
+const chart = pick => { const v = [["Base", 1.31], ["Rents fall 10%", 1.17], ["Rents fall 20%", 1.02], ["Rents fall 30%", .88]], H = 130, y = x => H - x / 1.6 * H;
+  return `<svg class="${pick ? "pick" : ""}" viewBox="0 0 520 156" style="width:100%;display:block" role="img" aria-label="Debt service cover in four cases"><line x1="0" x2="440" y1="${y(1)}" y2="${y(1)}" stroke="#7A7D85" stroke-dasharray="4 3"/><text x="446" y="${y(1) - 3}" font-size="11" fill="#5C5F67">1.00x, cash just</text><text x="446" y="${y(1) + 10}" font-size="11" fill="#5C5F67">covers the debt</text>${v.map((d, i) => `<rect x="${24 + i * 104}" y="${y(d[1])}" width="52" height="${H - y(d[1])}" fill="${d[1] < 1 ? "#B3261E" : "#0B66D8"}"/><text x="${50 + i * 104}" y="${H - 10}" text-anchor="middle" font-size="13" font-weight="600" fill="#FFFFFF">${d[1].toFixed(2)}x</text><text x="${50 + i * 104}" y="${H + 18}" text-anchor="middle" font-size="12" fill="#4A4D55">${d[0]}</text>`).join("")}</svg>`; };
+const slide = whole => `<div class="slide ${whole ? "pick" : ""}"><h2>Lend with conditions: rents can fall 22%</h2><div id="chart">${chart(!whole)}</div></div>`;
+
+/* ---------- the pictures ---------- */
+const SC = {
+  sheet: ["1a. What it will make", () => you(ASK, "brief.docx") + sheet()],
+  edit: ["1b. A line being changed", () => { editing = 0; return you(ASK, "brief.docx") + sheet(); }],
+  other: ["1c. The same card for an equity analyst", () => { files = [{k: "W", n: "Note on Halden Foods", l: 3, u: "page"}, {k: "X", n: "Estimates", l: null}, {k: "M", n: "Email to clients", l: 150, u: "word"}]; asks = ["Buy, hold or sell?", "What is it worth per share?"];
+    return you("Three-page note on Halden after the results, estimates to 2028, and a client email under 150 words. Buy, hold or sell, and what is it worth?", "Halden results.pdf, Our model.xlsx") + sheet({q: "Questions it will answer", set: [["Estimates in your own workbook", "Our model.xlsx is copied first. Your file stays as it is."], ["Figures in SEK, as reported", "Your message does not name a currency."]]}); }],
+  work: ["2a. Working", () => you(ASK, "brief.docx") + line + prog([["W", "Credit memo", "Starts when the model is done"], ["P", "Slide", "Starts when the model is done"], ["X", "Model", "Testing the downside case", "run"]], `Jobs like this one took 9 to 14 min here.<span class="sp"></span><button class="btn sm" data-go="stopped">Stop</button>`)],
+  first: ["2b. Working, no earlier job to compare with", () => you(ASK, "brief.docx") + line + prog([["W", "Credit memo", "Writing page 2 of 2", "run"], ["P", "Slide", "Starts after the memo"], ["X", "Model", "Done, 4 sheets"]], `No job like this one yet, so no time to go by.<span class="sp"></span><button class="btn sm" data-go="stopped">Stop</button>`, "Working on 3 files", "7 min")],
+  turn: ["2c. A change while it works", () => { files[0].l = 1; return you(ASK, "brief.docx") + line + you("Make the memo one page, not two") + ai("<p>The memo is now 1 page at most. The model goes on as it is.</p>") + prog([["W", "Credit memo", "1 page at most, starts next"], ["P", "Slide", "Starts after the memo"], ["X", "Model", "Checking the sums", "run"]], `Jobs like this one took 9 to 14 min here.<span class="sp"></span><button class="btn sm" data-go="stopped">Stop</button>`, "Working on 3 files", "6 min"); }],
+  stopped: ["2d. Stopped", () => you(ASK, "brief.docx") + line + prog([["W", "Credit memo", "Page 1 of 2 is kept"], ["P", "Slide", "Not started"], ["X", "Model", "Done and kept"]], `You can go on, or write what to do next.<span class="sp"></span><button class="btn sm primary" data-go="work">Go on</button>`, "Stopped", "after 8 min")],
+  done: ["3a. Done", () => you(ASK, "brief.docx") + line + answer() + cards() + foot],
+  over: ["3b. Over the limit", () => you(ASK, "brief.docx") + line + answer() + `<div class="upd"><p>The memo is 1 page over your limit.<small>meshpool kept the terms and the worst case rather than cut them on its own.</small></p><button class="btn primary">Cut it to 2 pages</button><button class="btn">Allow 3 pages</button></div>` + cards(["3 pages, 1 over the limit", "over"]) + foot],
+  fig: ["4a. A figure in the reply", () => you(ASK, "brief.docx") + line + answer() + cards() + foot, "", ["down", "#col"]],
+  figmemo: ["4b. A figure in the memo", () => you(ASK, "brief.docx") + line + answer() + cards() + foot, () => pane("Northfield memo.docx", "Word", memo()), ["gap", "#pvx"]],
+  figass: ["4c. A figure nobody gave", () => you(ASK, "brief.docx") + line + answer() + cards() + foot, () => pane("Northfield memo.docx", "Word", memo()), ["years", "#pvx"]],
+  whatif: ["5a. What if", () => { now.rate = 9; now.loan = 36; return you("What if the rate is 9% and we lend only 36m?") + ai(`<p>Still lend with conditions. The smaller loan more than makes up for the higher rate: cover is ${fig("base")} in the base case and ${fig("down")} if rents fall 30%.</p>`) + changed(); }],
+  back: ["5b. One of them put back", () => { now.rate = 9; now.loan = 40; return you("What if the rate is 9% and we lend only 36m?") + changed() + ai(`<p>With the full ${fig("loan")} at ${fig("rate")}, cover is ${fig("base")} in the base case and ${fig("down")} if rents fall 30%.</p>`); }],
+  stale: ["6a. Out of date", () => { now.rate = 9; return answer(FIRST) + `<div class="upd"><p>The interest rate in the model is now 9%. The memo and the slide still use 8%.<small>You changed it in Excel at 14:32. 5 figures differ.</small></p><button class="btn primary" data-go="fresh">Update 2 files</button></div>` + cards(["Out of date", "stale"], ["Out of date", "stale"], ["4 sheets, changed by you"]); }, () => pane("Northfield memo.docx", "Word", memo(FIRST, {old: "old"}))],
+  fresh: ["6b. Updated", () => { now.rate = 9; return `<div class="upd"><p>The memo and the slide are up to date.<small>5 figures changed. The words around them still hold.</small></p><button class="btn" data-go="back">See what changed</button></div>` + cards(); }, () => pane("Northfield memo.docx", "Word", memo())],
+  para: ["7a. Ask about a paragraph", () => answer() + cards(), () => pane("Northfield memo.docx", "Word", memo(now, {pick: true}), bar(200, 336)), null, ["Memo, page 1", "If rents fall 30%, cover drops to 0.88x…", "Is one year of reserve enough?"]],
+  cell: ["7b. Ask about a cell", () => answer() + cards(), () => pane("Northfield model.xlsx", "Excel", grid, bar(208, 350)), null, ["Model, Scenarios C7", "0.88x, rents fall 30%", "Why does this fall below 1?"]],
+  chart: ["7c. Ask about a chart", () => answer() + cards(), () => pane("Northfield slide.pptx", "PowerPoint", slide(false), bar(236, 50)), null, ["Slide 1, chart", "Debt service cover in four cases", "Add a case where rents fall 40%"]],
+  slide: ["7d. Ask about a slide", () => answer() + cards(), () => pane("Northfield slide.pptx", "PowerPoint", slide(true), bar(342, 16)), null, ["Slide 1", "Lend with conditions: rents can fall 22%", "Make the title say what we ask of them"]],
+  fail: ["8. One file failed", () => you(ASK, "brief.docx") + line + answer() + `<div class="upd" role="alert"><p>The slide was not made, because the model stopped answering. The memo and the model are finished and saved.</p><button class="btn primary">Make the slide</button></div>` + cards(undefined, ["Not made", "not"]) + foot],
+  again: ["9a. After a restart, going on", () => you(ASK, "brief.docx") + line + `<div class="note">meshpool was closed at 14:20 and opened again at 14:32. It went on where it was, and nothing was lost.</div>` + prog([["W", "Credit memo", "Done, 2 pages"], ["P", "Slide", "Drawing the chart", "run"], ["X", "Model", "Done, 4 sheets"]], `Jobs like this one took 9 to 14 min here.<span class="sp"></span><button class="btn sm">Stop</button>`, "Working on 3 files", "11 min of work")],
+  wait: ["9b. After a restart, waiting for you", () => you(ASK, "brief.docx") + line + prog([["W", "Credit memo", "Done, 2 pages"], ["P", "Slide", "Not started"], ["X", "Model", "Done, 4 sheets"]], `Two files are kept. Only the slide is left.<span class="sp"></span><button class="btn sm primary" data-go="again">Go on</button>`, "Stopped when meshpool closed", "at 14:20")],
+};
+function show(id) {
+  const s = SC[id] || SC.sheet; if (!SC[id]) id = "sheet";
+  Object.assign(now, FIRST); files = FILES(); asks = ["Lend the $40m to Northfield?"]; editing = -1; $(".figp")?.remove();
+  $("#ttl").textContent = id === "other" ? "Halden Foods after the results" : "Northfield loan for the committee";
+  paint(s, id); $("#pick").value = id; $$(".th").forEach((x, i) => x.classList.toggle("on", i === (id === "other" ? 1 : 0))); if (location.hash.slice(1) !== id) history.replaceState(null, "", "#" + id);
+}
+let cur;
+function paint(s, id) {
+  cur = s; $("#pvx")?.remove(); $("#col").innerHTML = s[1](); const p = s[2] && s[2](); $("#app").classList.toggle("pair", !!p); if (p) $("#app").insertAdjacentHTML("beforeend", p);
+  $("#about").innerHTML = s[4] ? `<div class="about"><i data-ic="attach"></i><span>${s[4][0]} <em>${s[4][1]}</em></span><button class="iconbtn" aria-label="Remove" data-ic="x"></button></div>` : ""; $("#input").value = s[4] ? s[4][2] : "";
+  draw(document); $("#conv").scrollTop = 0; if (s[3]) pop($(`${s[3][1]} [data-fig="${s[3][0]}"]`));
+}
+function redraw(h) { $("#col").innerHTML = h; draw(document); }
+function pop(b) {
+  $(".figp")?.remove(); $$(".fig.on").forEach(x => x.classList.remove("on")); if (!b) return; b.classList.add("on");
+  const f = F[b.dataset.fig], a = now, src = typeof f.src === "function" ? f.src(a) : f.src, d = document.createElement("div"); d.className = "figp"; d.setAttribute("role", "dialog"); d.setAttribute("aria-label", f.n);
+  d.innerHTML = `<div class="v">${f.t(a)}</div><div class="n">${f.n}</div><dl>${f.c ? `<dt>Case</dt><dd>${f.c}</dd>` : ""}<dt>Cell</dt><dd>${f.cell} in Northfield model.xlsx</dd><dt>${f.from === "out" ? "From" : "Source"}</dt><dd class="${f.from === "ass" ? "assumed" : ""}">${f.from === "ass" ? "meshpool assumed this. It is not in your files." : src[0].toUpperCase() + src.slice(1)}</dd>${f.used ? `<dt>Used in</dt><dd>${f.used}</dd>` : ""}</dl><div class="acts"><button class="btn sm">Show the cell</button><button class="btn sm">${f.from === "out" ? "Ask about this" : f.from === "ass" ? "Use another figure" : "What if it changes"}</button></div>`;
+  document.body.appendChild(d); const r = b.getBoundingClientRect(); d.style.left = Math.max(8, Math.min(innerWidth - 328, r.left - 16)) + "px"; const h = d.offsetHeight; d.style.top = (r.bottom + 8 + h > innerHeight ? Math.max(48, r.top - h - 8) : r.bottom + 8) + "px";
+}
+document.addEventListener("click", e => {
+  const q = s => e.target.closest(s); let b;
+  if (b = q("[data-fig]")) return pop(b);
+  if (!q(".figp")) pop(null);
+  if (b = q("[data-go]")) return show(b.dataset.go);
+  if (b = q("[data-save]")) { const i = +b.dataset.save, v = k => $(`[data-e=${k}]`).value.trim(); Object.assign(files[i], {n: v("n"), l: parseInt(v("l")) || null, u: v("u")}); editing = -1; return redraw(you(ASK, "brief.docx") + sheet({say: "Changed. The work follows the new line."})); }
+  if (q("[data-cancel]")) { editing = -1; return redraw(you(ASK, "brief.docx") + sheet()); }
+  if (b = q("[data-drop]")) { const f = files.splice(+b.dataset.drop, 1)[0]; editing = -1; return redraw(you(ASK, "brief.docx") + sheet({say: `${f.n} is left out. The other files go on.`})); }
+  if (q("[data-add]")) { files.push({k: "W", n: "New file", l: null, u: "page"}); editing = files.length - 1; return redraw(you(ASK, "brief.docx") + sheet()); }
+  if (b = q("[data-edit]")) { editing = +b.dataset.edit; redraw(you(ASK, "brief.docx") + sheet()); return $("[data-e=l]").focus(); }
+  if (q("[data-backall]")) { Object.assign(now, FIRST); $(".job").outerHTML = changed(); return draw(document); }
+  if (b = q("[data-back]")) { const k = b.dataset.back; now[k] = now[k] === FIRST[k] ? +b.dataset.v : FIRST[k]; $(".job").outerHTML = changed(); return draw(document); }
+});
+document.addEventListener("keydown", e => { if (e.key === "Escape") pop(null); });
+$("#nav").innerHTML = `<div class="nav">${[["compose", "New"], ["search", "Search"], ["folder", "Projects"], ["artifacts", "Artifacts"], ["more", "More"]].map(x => `<button class="nv"><i data-ic="${x[0]}"></i><span>${x[1]}</span></button>`).join("")}</div><div class="sec"><span>Recents</span></div><ul class="threads">${["Northfield loan for the committee", "Halden Foods after the results", "Month end, November", "Budget against actual, third quarter", "Audit list for the lenders", "Cash forecast, 13 weeks"].map((t, i) => `<li class="th ${i ? "" : "on"}"><span class="tt">${t}</span><span class="end"><span class="dot"></span></span></li>`).join("")}</ul>`;
+$("#pick").innerHTML = Object.entries(SC).map(([k, v]) => `<option value="${k}">${v[0]}</option>`).join("");
+const step = d => { const k = Object.keys(SC), i = k.indexOf($("#pick").value); show(k[(i + d + k.length) % k.length]); };
+$("#pick").onchange = e => show(e.target.value); $("#prev").onclick = () => step(-1); $("#next").onclick = () => step(1);
+$("#dark").onclick = () => { const r = document.documentElement; r.dataset.theme = r.dataset.theme === "dark" ? "light" : "dark"; $(".mlogo").src = $(".mlogo").src.replace(/logo-\w+/, "logo-" + r.dataset.theme); };
+addEventListener("hashchange", () => show(location.hash.slice(1))); show(location.hash.slice(1));
+</script>
+</body>
+</html>

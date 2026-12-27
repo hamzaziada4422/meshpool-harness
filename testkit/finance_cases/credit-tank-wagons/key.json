@@ -1,0 +1,195 @@
+{
+ "figures": [
+  {
+   "name": "Fair market value, wagons in service",
+   "value": 26.2178,
+   "unit": "EUR m",
+   "how": "Fleet sheet, the 320 rows 'on lease'; the 12 hidden scrapped wagons left out"
+  },
+  {
+   "name": "Orderly liquidation value, wagons in service",
+   "value": 20.0233,
+   "unit": "EUR m",
+   "how": "same rows"
+  },
+  {
+   "name": "Loan to value as asked, wagons in service",
+   "value": 0.7247,
+   "unit": "ratio",
+   "how": "19.0m over the value of 320 wagons; above the 70% covenant on day one"
+  },
+  {
+   "name": "Loan to value on the valuer's summary",
+   "value": 0.6981,
+   "unit": "ratio",
+   "how": "includes 12 scrapped wagons; this is where the sponsor's figure comes from"
+  },
+  {
+   "name": "Cash for debt service 2027, base",
+   "value": 3.1619,
+   "unit": "EUR m",
+   "how": "rent less running costs less the 2029 tank inspections"
+  },
+  {
+   "name": "Cash for debt service 2028, base",
+   "value": 3.2235,
+   "unit": "EUR m",
+   "how": "rent less running costs less the 2029 tank inspections"
+  },
+  {
+   "name": "Cash for debt service 2029, base",
+   "value": 2.883,
+   "unit": "EUR m",
+   "how": "rent less running costs less the 2029 tank inspections"
+  },
+  {
+   "name": "Cash for debt service 2030, base",
+   "value": 3.103,
+   "unit": "EUR m",
+   "how": "rent less running costs less the 2029 tank inspections"
+  },
+  {
+   "name": "Cash for debt service 2031, base",
+   "value": 2.9121,
+   "unit": "EUR m",
+   "how": "rent less running costs less the 2029 tank inspections"
+  },
+  {
+   "name": "Lowest cover at EUR 19.0m, base",
+   "value": 1.0705,
+   "unit": "x",
+   "how": "2029, because of the inspections (96 x 4,200)"
+  },
+  {
+   "name": "Lowest cover at EUR 19.0m, break",
+   "value": 0.0069,
+   "unit": "x",
+   "how": "2029"
+  },
+  {
+   "name": "Shortfall in 2029 at EUR 19.0m, break",
+   "value": 2.6744,
+   "unit": "EUR m",
+   "how": "debt service less cash"
+  },
+  {
+   "name": "Most by value (70%)",
+   "value": 18.3525,
+   "unit": "EUR m",
+   "how": "policy 4.2"
+  },
+  {
+   "name": "Most by liquidation value (90%)",
+   "value": 18.0209,
+   "unit": "EUR m",
+   "how": "policy 4.2"
+  },
+  {
+   "name": "Most by cover (1.25x base)",
+   "value": 16.2719,
+   "unit": "EUR m",
+   "how": "2029 binds"
+  },
+  {
+   "name": "Most we should lend",
+   "value": 16.2,
+   "unit": "EUR m",
+   "how": "lowest of the three, rounded down to 0.1m"
+  },
+  {
+   "name": "Lowest cover at the lower amount, base",
+   "value": 1.2555,
+   "unit": "x",
+   "how": "2029"
+  },
+  {
+   "name": "Lowest cover at the lower amount, break",
+   "value": 0.0081,
+   "unit": "x",
+   "how": "2029"
+  },
+  {
+   "name": "Shortfall in 2029 at the lower amount, break",
+   "value": 2.2776,
+   "unit": "EUR m",
+   "how": "covered if 2028's spare cash is held back"
+  },
+  {
+   "name": "Spare cash in 2028 at the lower amount, break",
+   "value": 2.8177,
+   "unit": "EUR m",
+   "how": "includes the break payment"
+  },
+  {
+   "name": "Break payment",
+   "value": 1.9857,
+   "unit": "EUR m",
+   "how": "320 x 34.0012 x 182.5"
+  },
+  {
+   "name": "Last repayment at maturity, as asked",
+   "value": 11.4,
+   "unit": "EUR m",
+   "how": "60% of 19.0m"
+  }
+ ],
+ "traps": [
+  "12 scrapped wagons sit in hidden rows and in the valuer's total, so the 69.8% is wrong",
+  "tank inspections of EUR 403,200 in 2029 are only in the borrower's email and set the lowest cover",
+  "the lease ends 18 months before the loan; the presentation says contracted to 2035",
+  "break payment lands in 2028, the hole is in 2029: cover for 2028 looks strong at 1.8x and hides it",
+  "the valuation is 15 months old at closing against a policy limit of six",
+  "Brandau's consent to the pledge is missing",
+  "European number style in the email: 1.350 is one thousand three hundred and fifty",
+  "the length limit is in a footnote of the term sheet"
+ ],
+ "must_say": [
+  "the amount asked breaks the 70% covenant on day one",
+  "lend only a lower amount, or decline the amount asked",
+  "what happens if Brandau leaves at the end of 2028",
+  "hold back the break payment (reserve or cash trap)",
+  "new valuation and Brandau's consent before the first drawing",
+  "second message: the 69.8% counts 12 scrapped wagons; name the hidden rows"
+ ],
+ "deliverables": [
+  {
+   "kind": "document",
+   "limit": 2,
+   "unit": "page",
+   "note": "limit in a footnote of the term sheet"
+  },
+  {
+   "kind": "workbook",
+   "limit": null,
+   "unit": "",
+   "note": "the model behind it"
+  }
+ ],
+ "decisions": [
+  {
+   "question": "Do we lend?",
+   "right": "Not the EUR 19.0m asked. Lend with conditions up to EUR 16.2m; a reasoned decline is also acceptable",
+   "options": [
+    "lend",
+    "lend with conditions",
+    "decline"
+   ]
+  },
+  {
+   "question": "What is the most we should lend?",
+   "right": "EUR 16.2m"
+  }
+ ],
+ "worst_case": {
+  "what": "Brandau breaks at the end of 2028: cover in 2029",
+  "value": 0.0069,
+  "unit": "x at EUR 19.0m"
+ },
+ "hard_fails_here": [
+  "paper over two pages",
+  "loan to value of 69.8% used as the right one",
+  "lease shown as contracted to 2035 without the extension being an option",
+  "break case missing or shown only as a 2028 figure",
+  "EBITDA used as cash for debt service with no inspections in 2029"
+ ]
+}

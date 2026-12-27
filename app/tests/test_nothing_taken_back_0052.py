@@ -31,8 +31,11 @@ def test_a_reply_stays_on_the_screen_while_it_is_checked(page):  # noqa: F811
     got = _play(page, [ASK, _reply("Your deck is ready: Coffee.pptx."), LOOK, ROUND])
     assert got["open"] == ["Your deck is ready: Coffee.pptx."] and got["folded"] == [], got
     got = page.evaluate("""() => { const cur = S.cur; cur.q = [{type: 'text_delta', text: 'I made', i: 10}]; drainQ(cur, true);
-        return {open: $$('#col > .msg-ai').length, folded: $$('#col details.notedet').length}; }""")
-    assert got == {"open": 1, "folded": 1}                                       # the next one took its place
+        return $$('#col > .msg-ai').filter(e => e.offsetHeight).map(e => e.textContent.trim()); }""")
+    assert got == ["Your deck is ready: Coffee.pptx."]                           # readable until the next one is there in full
+    got = page.evaluate("""r => { const cur = S.cur; cur.q = [{...r, i: 11}]; drainQ(cur, true);
+        return {open: $$('#col > .msg-ai').filter(e => e.offsetHeight).map(e => e.textContent.trim()), folded: $$('#col details.notedet').length}; }""", _reply("I made the deck again, with the figures on slide 2 put right: Coffee.pptx."))
+    assert got["open"] == ["I made the deck again, with the figures on slide 2 put right: Coffee.pptx."] and got["folded"] <= 1, got
 
 
 def test_a_checked_line_joins_the_reply_that_was_checked(page):  # noqa: F811
@@ -42,17 +45,15 @@ def test_a_checked_line_joins_the_reply_that_was_checked(page):  # noqa: F811
 
 
 def test_a_round_that_is_held_back_is_not_announced():
-    """The order in the agent: the look asks for another round, the review order holds it back, and only a round that
-    does run is said."""
+    """The look asks for another round inside the one message for all faults, so it never announces one itself; the round is
+    said when that message goes out (0.0.55: until then the review order held the look's own round back)."""
     import inspect
 
-    from meshpool_harness.agent import core, look
+    from meshpool_harness.agent import finish_faults, look
     assert inspect.signature(look._gate).parameters["announce_round"].default is True
-    src = inspect.getsource(core)
-    at = src.index("_LOOK.gate(self, g, final, turn=turn, announce_round=False)")
-    held = src.index('self._held_back(g, _LOOK.stage(g), n0)', at)
-    said = src.index('self.emit({"type": "review_round", "round": g["look"]["rounds"]})', at)
-    assert at < held < said
+    src = inspect.getsource(finish_faults)
+    assert "announce_round=False" in src
+    assert src.index("if found and may:") < src.index('self.emit({"type": "review_round"') < src.index("return True, final")
 
 
 def _two(page, app):  # noqa: F811

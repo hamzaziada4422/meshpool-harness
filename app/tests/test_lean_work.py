@@ -148,16 +148,15 @@ def test_first_message_is_lean_and_bash_is_an_unknown_tool(tmp_path, monkeypatch
     assert a._grade_gate({}, {}, "15") == (False, "15")                      # no independent grader
 
 
-def test_a_deck_asked_for_goes_to_the_engine_through_shell_too_and_workbooks_do_not(tmp_path, monkeypatch):
+def test_a_deck_and_a_workbook_are_written_by_a_script(tmp_path, monkeypatch):
+    """A deck asked for was refused here and sent to the engine until 26 Dec 2026 (owner: work as Claude Cowork does)."""
     monkeypatch.setenv("MH_LEAN_WORK", "1")
     deck = ["python3", "-c", "from pptx import Presentation; p=Presentation(); p.slides.add_slide(l)"]
-    assert _work(tmp_path)._engine_only("shell", {"command": deck}) == ""                     # default: free
     a = _work(tmp_path)
-    a._asked_text = "make a 5 slide deck on water"
-    assert "make_deck" in a._engine_only("shell", {"command": deck})
-    assert a._engine_only("shell", {"command": "python3 -c 'from openpyxl import Workbook; Workbook()'"}) == ""   # workbooks: code
+    for a._asked_text in ("", "make a 5 slide deck on water"):
+        assert a._engine_only("shell", {"command": deck}) == ""
+    assert a._engine_only("shell", {"command": "python3 -c 'from openpyxl import Workbook; Workbook()'"}) == ""
     assert a._engine_only("apply_patch", {"input": "*** Add File: m.py\n+wb = Workbook()\n"}) == ""
-    assert a._engine_only("shell", {"command": ["python3", "-c", "import pandas as pd; print(1)"]}) == ""
     assert Agent(str(tmp_path), mode="auto")._engine_only("shell", {"command": deck}) == ""   # Code: free
 
 
@@ -212,7 +211,7 @@ def test_office_direct_offers_each_message_the_tools_of_its_job(tmp_path, monkey
     assert a._engine_only("shell", {"command": "python3 -c 'from openpyxl import Workbook; Workbook()'"}) == ""
     deck = _send(a, "Now make a 6-slide deck for the board from the sorted scores")
     assert a.office_engines
-    assert deck == always + ["mcp__meshpool_office__make_deck"]
+    assert deck == always + ["mcp__meshpool_office__edit_office_file"]                  # written by the model (26 Dec 2026)
     assert _send(a, "Rename Sheet1 in sorted_score.xlsx to Scores") == edit
     assert _send(a, "What is 12 times 9?") == always
 

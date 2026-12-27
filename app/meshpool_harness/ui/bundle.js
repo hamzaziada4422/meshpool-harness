@@ -12,7 +12,7 @@ const bdBody = b => esc(JSON.stringify(b));
 // wanted is said here, with a button for the one thing the app can do about it.
 function bdEvent(cur, ev, add) {
   const z = ev.bundle || {}, zips = z.zips || [];
-  cur.bd = {turn: cur.turn, at: ev.i, uses: ev.uses || null, zips, not: [...(ev.shared?.theirs || []), ...(zips.length && ev.shared?.unsure || [])], theirs: ev.shared?.theirs || []};
+  cur.bd = {turn: cur.turn, at: ev.i, t: ev.t, uses: ev.uses || null, zips, not: [...(ev.shared?.theirs || []), ...(zips.length && ev.shared?.unsure || [])], theirs: ev.shared?.theirs || []};
   zips.forEach(x => (cur.bdz ||= new Map()).set(x.path, x));
   if (z.left_out?.length) add(esc(T("bundle.not_in_zip", {files: bdLeft(z.left_out)})) + (bdUnsure(z.left_out) ? ` <button type="button" class="linkbtn" data-bd="${bdBody({unsure: true})}"><span>${T("bundle.include")}</span></button>` : ""), "note warn");
   if (z.error) add(esc(z.error), "note warn");
@@ -38,7 +38,7 @@ function bdGroup(cur, foot, t, base, cards) {
     if (p && !pvBuildFile(p) && !/^(\/|[A-Za-z]:)/.test(p) && !p.split("/").some(s => s.startsWith("."))) raw.add(p);
   }
   const files = [...raw], zips = mine.zips || [], isZip = p => /\.zip$/i.test(p), done = new Set(), packs = [];
-  const at = t?.n ? {turn: t.n} : mine.at != null ? {at: mine.at} : null;
+  const at = t?.n ? {turn: t.n} : mine.at != null ? {at: mine.at, ...(mine.t ? {t: mine.t} : {})} : null;
   if (!at) return {packs, rest: cards, all: "", key: ""};            // no record to download from
   const pages = cards.filter(p => BD_PAGE.test(p)).sort((a, z) => a.split("/").length - z.split("/").length || !/^index\./i.test(bdBase(a)) - !/^index\./i.test(bdBase(z)) || (a < z ? -1 : 1));
   for (const p of pages) {
@@ -123,7 +123,10 @@ async function bdSave(b, body) {
       const w = document.createElement("button"); w.className = "tact"; w.textContent = T("bundle.include");
       w.onclick = () => { t.remove(); b.isConnected && b.focus(); bdSave(b, {...body, unsure: true}); }; t.appendChild(w);
     }
-  } catch (e) { toast(errWords(e.message) || T("bundle.failed"), 9000); }
+  } catch (e) {
+    const all = e.data?.gone === "reply" && {label: T("bundle.chat_all"), fn: () => bdSave(null, {chat: body.chat})};
+    toast(errWords(e.message) || T("bundle.failed"), all ? 20000 : 9000, all || null);
+  }
   finally { clearTimeout(slow); if (word) word.textContent = was; b.style.minWidth = ""; b.removeAttribute("aria-disabled"); b.removeAttribute("aria-busy"); }
 }
 document.addEventListener("click", e => {

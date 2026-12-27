@@ -320,7 +320,7 @@ def test_build_files_are_not_counted_and_a_long_job_shows_its_stage(page):
             "Meshpool outputs/j/slides.json", "Meshpool outputs/j/deck.provenance.json"].map(p => ({path: p, status: "added"}))}];
         for (const e of [{type: "tool_end", id: "a", ok: true, output: "done", i: 3}, {type: "assistant", text: "Done.", i: 4},
                          {type: "turn_end", i: 5}, {type: "checkpoint", turns: [cur.view.turns[0]], i: 6}]) applyEv(e); }""")
-    assert "1 file changed" in page.inner_text("#col .turnfoot")
+    assert "1 file made" in page.inner_text("#col .turnfoot")        # the deck is new: "changed" said otherwise
     assert page.evaluate("S.cur.jobStage") == ""
     assert page.errors == [], page.errors
 

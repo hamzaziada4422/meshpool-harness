@@ -248,6 +248,47 @@ def arguments_problem(raw) -> tuple[str, str]:
     return "invalid", f"{getattr(err, 'msg', str(err))} at character {pos}" + (f", near: {near}" if near else "")
 
 
+def close_arguments(raw) -> dict | None:
+    """The arguments of a call that was cut off, as far as they came: every open string, list and object is closed. None
+    when nothing can be read. Never for running the call: what it says is only the first part."""
+    s = str(raw or "")
+    stack, in_str, start, last = [], False, 0, 0           # last: where the last whole member of the outer object ends
+    i = 0
+    while i < len(s):
+        ch = s[i]
+        if in_str:
+            if ch == "\\":
+                i += 1
+            elif ch == '"':
+                in_str = False
+        elif ch == '"':
+            in_str, start = True, i
+        elif ch in "{[":
+            stack.append("}" if ch == "{" else "]")
+        elif ch in "}]" and stack:
+            stack.pop()
+        elif ch == "," and len(stack) == 1:
+            last = i
+        i += 1
+    if not s.lstrip().startswith("{") or not stack:
+        return None
+    end = "".join(reversed(stack))
+    tries = [s + end]
+    if in_str:                                             # an escape cut in two goes: "\\", "\\u00"
+        text = re.sub(r"(?<!\\)((?:\\\\)*)\\(?:u[0-9a-fA-F]{0,3})?$", r"\1", s[start + 1:])
+        tries = [s[:start + 1] + text + '"' + end]
+    if last:
+        tries.append(s[:last] + "}")
+    for t in tries:
+        try:
+            v = json.loads(t, strict=False)
+        except ValueError:
+            continue
+        if isinstance(v, dict):
+            return v
+    return None
+
+
 def _json_objects(raw: str, strict: bool = True) -> list:
     """Every JSON value in `raw`, one after another ('{"a":1}{"a":1}' is two); [] when it does not parse that way.
     strict=False also takes control characters (a raw newline) inside strings."""
@@ -511,13 +552,16 @@ def _count_thinking(usage: dict, shown: str) -> dict:
     return {**usage, "completion_tokens": out + think, **({"total_tokens": total + think} if total else {})}
 
 
-def sse_to_chat(lines, *, on_text=None, on_reasoning=None, data_idle=None, check=None) -> dict:
+def sse_to_chat(lines, *, on_text=None, on_reasoning=None, data_idle=None, check=None, room=0, live_calls=None) -> dict:
     """Assemble a streamed chat-completions reply (SSE lines) into the non-streamed response shape: content,
     tool calls (deltas merged by index), reasoning text and the final usage chunk.
     on_text gets the answer text as it arrives (without <think> blocks), on_reasoning the reasoning deltas and the
-    think text. data_idle: end the read when only keep-alives arrive for that many seconds. check(): once per line."""
+    think text. data_idle: end the read when only keep-alives arrive for that many seconds. check(): once per line.
+    room: the tokens a reply holds here (modelcaps.reply_room): a stream that just closes there was cut at the limit.
+    live_calls: a dict that holds the tool calls as they arrive, for a reply that is stopped half-way."""
     from .stream import ThinkSplitter, iter_sse
-    content, reasoning, calls, usage, finish, rid = [], [], {}, {}, None, None
+    content, reasoning, usage, finish, rid = [], [], {}, None, None
+    calls: dict = live_calls if live_calls is not None else {}
     declined: list = []
     done, plain, events = False, [], 0
     by_index: dict = {}                                  # provider index -> key of the call slot currently using it
@@ -618,6 +662,10 @@ def sse_to_chat(lines, *, on_text=None, on_reasoning=None, data_idle=None, check
             msg = (err.get("message") if isinstance(err, dict) else str(err)) or json.dumps(err)[:300]
             raise RuntimeError(f"meshpool HTTP 200 but not a model reply: {str(msg)[:200]}")   # a 200: not transient
         raise RuntimeError("meshpool HTTP 200 but not a model reply: " + "\n".join(plain)[:200])
+    if finish is None and not done and room:             # closed where the room ends: cut there, not a lost connection
+        from .modelcaps import _reply_size
+        size = _reply_size(usage) or sum(len(str(x)) for x in content + reasoning + [c["function"]["arguments"] for c in calls.values()]) / 4
+        finish = "length" if size >= room * 0.7 else None
     if finish is None and not done:                      # closed cleanly mid-reply: do not pass a cut-off reply on
         raise RuntimeError("HTTP 0: the stream ended before the reply was complete"
                            + ("" if events or plain else " (the reply was empty)"))
@@ -663,8 +711,10 @@ class SimpleLedger:
 
     def chat(self, *, max_tokens=8192, extra=None, **kw):
         """One call; a reasoning model that spends the whole output limit thinking and answers nothing (empty
-        content, no tool call, finish_reason length) is asked once more with a limit three times as large. That it
-        does so is remembered, so its next calls start with the room (modelcaps.output_room)."""
+        content, no tool call, finish_reason length) is asked once more: with a limit three times as large, or, where the
+        endpoint gives no more than that, with little thinking. That it does so is remembered, so its next calls start
+        with the room (modelcaps.output_room)."""
+        from meshpool_harness import providers as PV
         from meshpool_harness.core import modelcaps as MC
         base, model = getattr(self, "base_url", ""), kw.get("model", "")
         max_tokens = MC.output_room(base, model, max_tokens)
@@ -672,10 +722,19 @@ class SimpleLedger:
         try:
             ch = out["choices"][0]
             m = ch["message"]
+            if PV.split(model)[0] != "chatgpt":
+                ch["finish_reason"] = MC.reply_end(base, PV.split(model)[1], max_tokens, out)     # cut, and does not say so
             empty = ch.get("finish_reason") == "length" and not (m.get("content") or "").strip() and not m.get("tool_calls")
         except (KeyError, IndexError, TypeError, AttributeError):
             empty = False
-        if empty and 0 < max_tokens < 24000:
+        full = MC.reply_room(base, model)
+        if empty and (max_tokens >= 24000 or 0 < full <= max_tokens):
+            caps = MC.resolve(base, model)
+            if caps.reasoning == "effort" and caps.efforts:      # no larger reply to be had: the same call with little thinking
+                from meshpool_harness.core import usage
+                usage.record(model, out.get("usage"), base=base, extra={"retry": "empty_reply"})
+                return self._chat(max_tokens=max_tokens, extra={**(extra or {}), "reasoning_effort": caps.efforts[0]}, **kw)
+        elif empty and 0 < max_tokens < 24000:
             from meshpool_harness.core import usage   # the caller records the reply it gets; this one is billed too
             usage.record(model, out.get("usage"), base=base, extra={"retry": "empty_reply"})
             if max_tokens >= 100:
@@ -716,12 +775,16 @@ class SimpleLedger:
             log_usage_line(task_id, body["model"], out["usage"])
             return out
         base_url, api_key = self.base_url, self.api_key
+        from meshpool_harness.core import modelcaps as _MCR
+        room = _MCR.reply_room(base_url, body["model"])
         # Streaming by default: a long generation keeps flowing and only a stall is cut off. A non-streamed call
         # waits up to 600 s per attempt, and a stalled upstream can sink a 20-minute engine run (seen live).
         anthropic = PV.wire_for(base_url) == "anthropic"           # an Anthropic-style key endpoint: Messages API
         stream = os.environ.get("MH_STREAM", "1") == "1" and (wire == "chat" or anthropic)
         if wire == "chat":
-            body["messages"] = ST.prepare_messages(body.get("messages") or [])
+            from meshpool_harness.core import modelcaps as _MR
+            body["messages"] = ST.prepare_messages(body.get("messages") or [],
+                                                   _MR.resolve(self.base_url, body["model"]).keep_reasoning == "all")
         if stream:
             body["stream"] = True
             if not anthropic:
@@ -784,7 +847,7 @@ class SimpleLedger:
                                 asm.feed(ev_name, ev_data)
                             rw = json.dumps(asm.result()).encode()
                         else:
-                            rw = json.dumps(sse_to_chat(lines, data_idle=timeout)).encode()
+                            rw = json.dumps(sse_to_chat(lines, data_idle=timeout, **({"room": room} if room else {}))).encode()
                     else:
                         rw = ST.read_body(r, timeout)
             except urllib.error.HTTPError as e:

@@ -31,8 +31,6 @@ MAYA_NO_TOOL = ("I couldn't connect the form to maya@mayasflowers.example, becau
                 "Can you ask me again in a moment?")
 LINA_PROMISE = ("The first attempt stopped on a header-styling error before it saved anything, so the workbook is "
                 "still untouched. I'm fixing that line and running it again.")
-MAYA_READ = ("cat index.html; echo ----; mkdir -p /tmp/x && cd /tmp/x && cp \"/home/maya/Maya's Flowers/Bouquet price "
-             "list.xlsx\" a.xlsx && unzip -o -q a.xlsx && cat xl/sharedStrings.xml; echo; cat xl/worksheets/sheet1.xml")
 LINA_EDIT = ("cp region_summary.xlsx /tmp/s/backup.xlsx && cat > /tmp/s/build.py <<'EOF'\nimport sys, openpyxl\n"
              "path = sys.argv[1]\nwb = openpyxl.load_workbook(path)\nd = wb['Data']\n"
              "d.column_dimensions['B'].width = 14\n"
@@ -71,49 +69,17 @@ def _call(name, **args):
     "I couldn't fix the chart, because I can't run commands in this session. I only have a tool for reading files.",
     "The **tools I need to edit your page** wouldn't run just now, so `index.html` is unchanged.",
 ])
-def test_replies_that_say_the_tools_are_unavailable_are_recognised(reply):
-    assert A.claims_no_tools(reply), reply
-
-
-@pytest.mark.parametrize("reply", [
-    "I made the chart and saved it in your folder.",
-    "Your page is ready. The order form sends each order to your email.",
-    "The tool checked the page on a phone, a tablet and a desktop: all fine.",
-    "No change was needed: the file already has the 12 bouquets.",
-])
-def test_ordinary_replies_are_not_taken_for_a_missing_tool(reply):
-    assert not A.claims_no_tools(reply), reply
-
-
-def test_a_reply_that_says_its_tool_is_unavailable_is_sent_back_once_with_the_tools(tmp_path, monkeypatch):
-    """Maya: "Send the orders to maya@mayasflowers.example please" got "the tool I use to edit your page wasn't
-    available just now" twice, with no call, while 24 tools were offered."""
-    (tmp_path / "index.html").write_text("<form></form>")
+def test_the_words_of_a_reply_about_its_tools_send_nothing_back(tmp_path, monkeypatch, reply):
+    """0.0.18 matched these sentences and answered "Your tools are available". It read words, not files, and the same words are a
+    right answer when a tool really is missing: 0.0.55 lets the reply stand."""
     seen = []
-    _script(monkeypatch, [{"role": "assistant", "content": MAYA_NO_TOOL},
-                          _call("read_file", path="index.html"),
-                          {"role": "assistant", "content": "I connected the form to maya@mayasflowers.example."}], seen)
+    _script(monkeypatch, [{"role": "assistant", "content": reply}] * 3, seen)
     r = run_task("Send the orders to maya@mayasflowers.example please", workdir=str(tmp_path), engine="agent")
-    assert r["answer"].strip().endswith("I connected the form to maya@mayasflowers.example."), r
-    notes = [m["content"] for m in seen[-1]
-             if m.get("role") == "user" and "Your tools are available" in str(m.get("content"))]
-    assert len(notes) == 1, _text(seen[-1])[-800:]
-    assert notes[0].startswith("[meshpool] Your tools are available: ")
-    assert notes[0].endswith("Use them to do the change.")
-    assert "read_file" in notes[0], notes[0]
+    assert len(seen) == 1 and "[meshpool]" not in r["answer"], r
 
 
-def test_the_tools_note_is_given_once_per_turn(tmp_path, monkeypatch):
-    seen = []
-    no = {"role": "assistant", "content": "None of my file tools were available this turn."}
-    _script(monkeypatch, [no, dict(no), dict(no)], seen)
-    run_task("Freeze the top row", workdir=str(tmp_path), engine="agent")
-    assert sum("Your tools are available" in _text([m]) for m in seen[-1]) == 1
-
-
-def test_the_look_review_fix_round_runs_after_a_tool_unavailable_reply(tmp_path, monkeypatch):
-    """The chart's legend covered two bars. The fix round answered "the tool I need to re-run it isn't available"
-    and the turn ended: now that reply is sent back and the fix runs."""
+def test_the_look_review_fix_round_runs(tmp_path, monkeypatch):
+    """The chart's legend covered two bars: the look sends it back and the fix runs."""
     (tmp_path / "chart.py").write_text("print('chart')")
     from meshpool_harness.agent import look as L
     rounds = []
@@ -127,13 +93,10 @@ def test_the_look_review_fix_round_runs_after_a_tool_unavailable_reply(tmp_path,
     monkeypatch.setattr(L, "gate", gate)
     seen = []
     _script(monkeypatch, [{"role": "assistant", "content": "I made the chart."},
-                          {"role": "assistant", "content": "I couldn't fix the chart. The tool I need to re-run it "
-                                                           "isn't available in this session."},
                           _call("read_file", path="chart.py"),
                           {"role": "assistant", "content": "I moved the key below the chart."}], seen)
     r = run_task("Make a chart of my prices", workdir=str(tmp_path), engine="agent")
     assert r["answer"].strip().endswith("I moved the key below the chart."), r
-    assert any("Your tools are available" in _text([m]) for m in seen[-1])
     assert any(m.get("tool_calls") for m in seen[-1][-4:]), "the fix round made a call"
 
 
@@ -183,56 +146,41 @@ def test_a_web_chat_that_stops_on_work_under_way_is_nudged(chat, monkeypatch):
     assert replies[-1] == "I froze the top row of the Data sheet.", replies
 
 
-def test_a_web_chat_that_says_its_tools_are_missing_is_nudged(chat, monkeypatch):
+def test_a_web_chat_that_says_its_tools_are_missing_ends_there(chat, monkeypatch):
+    """It was pushed on the words alone (see above): the reply stands and the person can answer it."""
     S, proj, made = chat
-    seen = _model(monkeypatch, [{"role": "assistant", "content": MAYA_NO_TOOL},
-                                {"role": "assistant", "content": "I connected the form to your email."}])
+    seen = _model(monkeypatch, [{"role": "assistant", "content": MAYA_NO_TOOL}] * 3)
     v = S.create({"kind": "cowork", "harness": "meshpool-work", "task": "orders", "workdir": str(proj)})
     made.append(v["id"])
     s = S.LIVE[v["id"]]
     s.send("Send the orders to maya@mayasflowers.example please")
     _idle(s)
-    assert len(seen) >= 2 and "Your tools are available" in json.dumps(seen[1]), [json.dumps(b)[-400:] for b in seen]
+    assert len(seen) == 1, [json.dumps(b)[-400:] for b in seen]
 
 
 # ------------------------------------------------------------------------------------------ 2: office files in Chat
-def _chat_agent(tmp_path, monkeypatch, names=("exec_command", "mcp__meshpool-office__read_document",
-                                              "mcp__meshpool-office__edit_office_file")):
-    a = A.Agent(str(tmp_path))
-    a.chat_mode = True
-    monkeypatch.setattr(A.Agent, "tool_schemas", lambda self: [{"type": "function", "function": {"name": n}}
-                                                               for n in names])
-    return a
-
-
-def test_chat_mode_reads_an_office_file_with_the_reader_not_unzip(tmp_path, monkeypatch):
-    """Maya: "cat; cp; unzip" on her price list asked "Run 5 steps: cat, cp, unzip?"."""
-    a = _chat_agent(tmp_path, monkeypatch)
-    steer = a._office_read_steer("exec_command", {"cmd": MAYA_READ})
-    assert steer.startswith("Not run:") and "mcp__meshpool-office__read_document" in steer and "no approval" in steer
-    look = ("python3 -I -c \"import openpyxl;wb=openpyxl.load_workbook('Bouquet price list.xlsx');"
-            "[print(r) for r in wb.active.iter_rows(values_only=True)]\"")
-    assert a._office_read_steer("exec_command", {"cmd": look})
-    chart = ("python3 -c \"import openpyxl, matplotlib; wb=openpyxl.load_workbook('Bouquet price list.xlsx'); "
-             "plt.savefig('Bouquet price chart.png')\"")
-    assert a._office_read_steer("exec_command", {"cmd": chart}) == "", "a chart made from the workbook still runs"
-    assert a._office_read_steer("exec_command", {"cmd": "ls -la; cat index.html"}) == ""
-    a.chat_mode = False
-    assert a._office_read_steer("exec_command", {"cmd": MAYA_READ}) == "", "the Code tab is unchanged"
-
-
-def test_without_the_reader_the_command_runs(tmp_path, monkeypatch):
-    a = _chat_agent(tmp_path, monkeypatch, names=("exec_command",))
-    assert a._office_read_steer("exec_command", {"cmd": MAYA_READ}) == ""
-
-
-def test_chat_mode_changes_a_workbook_the_user_has_with_the_editor(tmp_path, monkeypatch):
-    """Lina: "freeze the top row" went to a hand-written openpyxl script that rewrote region_summary.xlsx."""
-    a = _chat_agent(tmp_path, monkeypatch)
-    steer = a._office_read_steer("exec_command", {"cmd": LINA_EDIT})
-    assert "mcp__meshpool-office__edit_office_file" in steer and "set_column_width" in steer, steer
-    derived = LINA_EDIT.replace("wb.save(path)", "wb.save('region_summary_sorted.xlsx')")
-    assert a._office_read_steer("exec_command", {"cmd": derived}) == "", "a new file made from it still runs"
+def test_a_script_may_read_and_change_an_office_file_in_chat(tmp_path):
+    """The command that opens or rewrites a workbook was refused in Chat (Maya and Lina, round 4) and the model was sent to edit_office_file. Reading
+    still has a tool that asks nothing, but the refusal cost more than it gave: five blind pairs on 26 Dec 2026, the same model with and without it.
+    The person's file has its copy for Undo either way."""
+    import openpyxl
+    from meshpool_harness.checkpoints import Checkpoints
+    p = tmp_path / "work" / "region_summary.xlsx"
+    p.parent.mkdir()
+    wb = openpyxl.Workbook()
+    wb.active["A1"] = "Region"
+    wb.save(p)
+    was = p.read_bytes()
+    assert not hasattr(A.Agent, "_office_read_steer")
+    cp = Checkpoints(str(p.parent), tmp_path / "cp", mode="journal", shared=tmp_path / "shared")
+    cp.begin_turn("freeze the top row")
+    with cp.tool("exec_command", {"cmd": LINA_EDIT}):
+        wb.active.freeze_panes = "A2"
+        wb.save(p)
+    cp.end_turn()
+    assert p.read_bytes() != was
+    cp.revert_to_before(1)
+    assert p.read_bytes() == was
 
 
 def test_the_editor_sets_a_column_width(tmp_path, monkeypatch):

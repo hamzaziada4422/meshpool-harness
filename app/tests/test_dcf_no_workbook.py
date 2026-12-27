@@ -1,4 +1,9 @@
 """M33: a DCF ask that made no spreadsheet must not end on an unrelated Word file named as the result."""
+import threading
+import types
+
+import pytest
+
 from meshpool_harness.office_intent import lacks_workbook, wants_workbook
 
 ASK = "Build a DCF valuation of Edita Food Industries with a deck"
@@ -28,3 +33,17 @@ def test_the_chat_keeps_its_name_when_only_a_memo_came_out(tmp_path, monkeypatch
     (root / "Spend_By_Region.docx").write_bytes(b"x")
     assert A.retitle_from_work(sid, root, [{"path": "Spend_By_Region.docx"}], asked="Build a DCF") == ""
     assert A.retitle_from_work(sid, root, made, asked="Build me a financial model") == "Edita DCF"
+
+
+@pytest.mark.parametrize("ask, earlier, told", [
+    (ASK, [], True),
+    (ASK, ["Edita_DCF.xlsx"], False),              # the model came with the first reply, and "cut the deck to 3" changed only the deck
+    ("Can you do what Henrik asks for in the brief\n\nAttached files (in the chat): /a/Project Tern financials.xlsx", [], False),
+])
+def test_the_line_about_a_missing_model_looks_at_the_whole_chat_and_the_persons_words(ask, earlier, told):
+    from meshpool_harness.ui import agent_api as A
+    out = []
+    turns = [{"changed": [{"path": p, "status": "added"} for p in earlier]}, {"changed": [{"path": "deck.pptx", "status": "modified"}]}]
+    s = types.SimpleNamespace(lock=threading.Lock(), events=[{"type": "user", "text": ask}], emit=out.append, cp=types.SimpleNamespace(turns=lambda: turns))
+    A.Session._missing_workbook(s, [{"path": "deck.pptx"}])
+    assert bool(out) is told

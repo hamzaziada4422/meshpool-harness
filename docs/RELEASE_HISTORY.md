@@ -2,6 +2,44 @@
 
 What changed in each meshpool release, newest first. The release page on GitHub shows only the latest release; [docs/SETUP.md](SETUP.md) has the install guide.
 
+**New in 0.0.54**
+- **Pages no longer jump when you scroll.** On Plugins, Memory, Recap and other pages, a small turn of the wheel could throw you to the end of the page, because the rule that keeps a chat at its newest message was at work on the pages too. We turned the wheel over every page, tab, settings section, file preview and side panel, in the engine the Mac app uses as well, and each one moves by what you turn.
+- **"Download all" and Download work on every reply.** After you added a message while meshpool was still working, the first reply's button said "That reply is no longer in this chat". In a chat left alone for a while, a button could also save another reply's files. Each button now finds its own reply. Download also keeps working after a restart for a file saved outside the chat's folder, and for a chat whose folder you took off the list. If a reply is really gone, meshpool offers all files of the chat.
+- **A last check of every statement on a slide.** When a deck is made from a table, meshpool now works out each statement on your own rows before you get it, from the first row to the last, in the title, text, tables, charts and notes. A wrong figure or ranking is put right from your table, and a statement your file does not bear out is taken out: an invented date, a committee nobody mentioned, rents that are "about to rise". The source line names your file, not one that was never given. The reply says when it changed something. A recommendation is still a recommendation: read the deck before you send it.
+- **What the assistant assumes is no longer taken for your data.** The request it writes for a deck was read back as if you had attached it, so a figure it had made up could pass every check.
+- **A deck made from a letter, memo or report is read against it**, line by line. A line that two readings both find nowhere in the file goes.
+- **A forked chat keeps its files.** The replies in the copy have their files and download buttons, and it carries on with the same kind of tools as the first chat.
+- **Escape stops the work** also when a file is open at the side.
+- **After a crash, no message is shown twice.** If meshpool closed just as you sent the first message of a chat, the message could come back double.
+- **Text size works everywhere.** Settings, Appearance, Text size changed about one text in ten. Large and Small now reach the chats, the sidebar, the menus and every page.
+- **A file you ask for by name always has its card**, also a .txt or .json when the reply only says it is done.
+- **Smaller things that looked wrong are straight**: the message box keeps its top line when you scroll up, the pictures on the start page stay still, and the steps in Settings, Office apps have room in a smaller window.
+- **The app is in English.** The Arabic interface was a draft, and it is gone for now. If you had chosen it, meshpool opens in English. meshpool still writes in Arabic when you write in Arabic or ask for it, and an English request gets an English answer and an English file, also when the file you attach is in Arabic.
+- **Arabic chat names read from the right**, and the menu button no longer covers their first word.
+
+**New in 0.0.53**
+- **It includes 0.0.52**, which was not published on its own: asking from any app with Ctrl+Alt+M, talking instead of typing, decks on your own template, and more. The [release history](https://github.com/hamzaziada4422/meshpool-harness/blob/main/docs/RELEASE_HISTORY.md) lists it all.
+- **It works without stopping you.** A new installation starts in Skip permissions. It still asks before real destruction (a database, a whole folder elsewhere, a disk, cloud resources, work that is not committed) and before something private leaves your computer. Deleting one file in the chat's folder does not ask, and Undo brings it back. Choose another mode under the message box or in Settings. If you already chose a mode, yours stays.
+- **It never answers for you.** A real question from meshpool always waits for you, in every mode, and the app never writes a message in your name.
+- **A new, quieter look.** Your chats are on the left, and Home shows three example decks to start from. There is one search over your chats and your code, one set of buttons and icons, and one line for thinking. The work log and the calendar are gone.
+- **Finished files stay where they are.** A clean-up could move a file you had asked for into a hidden folder. It no longer does, and every file the reply names has a card.
+- **Bring any PowerPoint file and change it slide by slide.** Ask for less text, a new title or your logo in your own words, in English or Arabic. "Make this slide lighter" now makes it lighter.
+- **Decks are read against your own table.** Sentences that rank, compare or count are checked against the rows, and a correction is made only when a second reading agrees. "The five best" on a slide are the five best in your file. Growth rates run over the real years, a unit is written once, and scores are no longer added up. It is still a model: read the figures before you send a deck.
+- **Say what goes on each slide and that is what you get.** "Slide 1: ..., slide 2: a table of ..." is followed slide by slide, in English, Arabic, French, German, Spanish and other languages, with no extra cover or closing slide.
+- **Strategy pages that look right.** SWOT and two-by-two pages keep their four quadrants, and a process with many steps stays readable.
+- **Text no longer runs into other text or breaks inside a word.** This covers drawn shapes, tables, Venn slides and Arabic slides, whose margins, table columns and bar charts now follow the right-to-left page.
+- **Workbooks open tidy.** Charts no longer cover figures or notes, a wide sheet prints on one page, and the preview shows the charts and says when there are more columns.
+- **A misspelled formula is caught.** A workbook with a function Excel does not have goes back for repair before you get it.
+- **Letters and memos read as asked, and come faster.** One page means one page. What only you can fill in is left as a clear blank. A second reader looks at each new letter, memo or document once, and there is one repair, not a chain of them.
+- **Plain replies.** A reply says what you got and what was assumed, not how the app checked it.
+- **Download what a reply made as one zip.** It holds the files the chat made. A file of yours that it only read is left out and named.
+- **Files you attach stay on the message**, and are sent again when you change it.
+- **Copy a reply into Word, Outlook or Google Docs with its formatting.** Lists, tables, footnotes and formulas in a reply are drawn properly.
+- **A website made of several files opens in the preview as one page**, with its styles, pictures and links between pages.
+- **Green, amber and red stay green, amber and red** on a slide, whatever the deck's own colours.
+- **More of the app is in Arabic**: the steps, the checks, the notes in a chat, the sidebar and the Appearance page. meshpool answers an Arabic message in Arabic from its first line and gives a new file an Arabic name.
+- **A chat no longer stays on "Working" after the work is done, and Stop ends it.**
+
 **New in 0.0.52**
 - **Ask from any app.** Press Ctrl+Alt+M (Control, Option and M on a Mac) and a small window opens over what you are doing, as long as meshpool is open. Type or drop something there, add a screenshot or the text you selected, and read the answer. "Open in meshpool" moves the chat to the main window. Change the shortcut or switch it off in Settings, Appearance. Linux does not have it.
 - **A calmer, tidier app.** Text, message box, cards and buttons share the same edges on every page. We opened every screen, menu and window at several sizes and fixed what overlapped, what was cut off and what was too small to click. Your chats are grouped by day, and New and Search stay in view while the list scrolls. Steps that follow each other are one line until you open them. Windows close softly, and a chat that takes a moment to open shows its shape instead of an empty page.

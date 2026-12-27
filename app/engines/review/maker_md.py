@@ -1,6 +1,6 @@
 """The MD's brief for a banking workbook: the request goes to the MD first, who writes the maker a detailed build brief
 from the framework for this kind of document (engines/review/doc_kinds.FRAMEWORK): structure, tabs, required sources,
-checks, conventions. Only for banking work (one_review.banking); who reads the finished file is one_review's too. The
+checks, conventions. Only for banking work (one_review.banking). The
 user's own request overrides the MD. Never raises: with no model, plan() returns status "not_run" and the build goes
 ahead without a brief."""
 from __future__ import annotations

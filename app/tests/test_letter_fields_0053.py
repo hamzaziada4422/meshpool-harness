@@ -10,7 +10,6 @@ import pytest
 from engines.review import doc_kinds as K
 from engines.review import doc_md as D
 from meshpool_harness import office_finish as OF
-from meshpool_harness import one_review as ONE
 
 ASK = "Write a letter to our landlord to say we are leaving 18 Farringdon Lane when the lease ends on 31 March 2027"
 TEXT = ["24 December 2026", "[Landlord's name]", "[Landlord's address]", "Dear [Landlord's name],",
@@ -46,7 +45,7 @@ def test_a_memo_with_a_name_field_is_still_sent_back(tmp_path):
 
 
 class Reads:
-    """The one reader (one_review.py), with what it was sent."""
+    """A model that would read the file, with what it was sent."""
     def __init__(self):
         self.seen = []
 
@@ -55,49 +54,18 @@ class Reads:
         return {"choices": [{"message": {"content": '{"persona": "x", "can_do_the_job": true, "pass": true, "problems": []}'}}]}
 
 
-def _read(path, ask):
-    c, r = Reads(), ONE.decide(ask, path)
-    assert r.needed
-    ONE.read_file(c, "m", path, ask, r)
-    return c.seen[0]
-
-
-def test_the_second_reader_sees_the_request_and_judges_a_letter_as_a_letter(tmp_path):
-    system, user = _read(doc(tmp_path, TEXT), ASK)
-    assert "investment" not in system and "field in square brackets is right" in system and ASK in user
-    system, _ = _read(doc(tmp_path, TEXT), "write a report for our board on the European battery market")
-    assert "field in square brackets is right" not in system
-
-
-def test_the_end_of_turn_check_passes_the_request_on(tmp_path, monkeypatch):
+def test_no_model_reads_the_file_when_the_turn_ends(tmp_path, monkeypatch):
+    """A second model read the letter with the request beside it and its view went back: an opinion (0.0.55)."""
     from engines.sheets import scanned
-    from meshpool_harness.core import models
     c = Reads()
-    monkeypatch.delenv("MH_NO_INTERNET", raising=False)
     monkeypatch.setattr(scanned, "_review_client", lambda: c)
-    monkeypatch.setattr(models, "reviewer_models", lambda *a, **k: ["m"])
     doc(tmp_path, TEXT)
-    g = OF.Gate(tmp_path, 0, request=ASK + "\n\n\u200b[meshpool] a note of ours")
-    g.report = {"files": [{"file": "Notice.docx", "tool": "check_document", "fails": [], "error": "", "unchecked": []}]}
-    g._read()
-    assert len(c.seen) == 1 and ASK in c.seen[0][1] and "a note of ours" not in c.seen[0][1]
-
-
-def test_a_readers_remark_is_not_told_as_a_failed_check():
-    f = {"file": "Notice.docx", "tool": "check_document", "error": "", "unchecked": [], "scope": "content",
-         "fails": [{"rule": "md:review", "message": "Paragraph 2: the date differs from the subject line. Fix: use 31 March.", "scope": "content", "stage": "substance"}]}
-    note = OF.answer_note({"files": [f]})
-    assert "One thing to look at in Notice.docx" in note and "fails" not in note
+    assert OF.Gate(tmp_path, 0, request=ASK, before=set()).step("Saved Notice.docx.") == "" and not c.seen
 
 
 def test_the_brief_asks_for_fields_not_dots():
     b = K.brief("letter")
     assert "square brackets" in b and "line of dots" in b
-
-
-def test_a_memo_is_read_for_what_was_asked_not_for_a_contingency_plan(tmp_path):
-    system, _ = _read(doc(tmp_path, TEXT), "Write a one page memo about moving the office from Farringdon to Aldgate on 19 March 2027")
-    assert "investment" not in system and "one page) comes first" in system and "claims nothing they did not say" in system
 
 
 @pytest.mark.parametrize("ask, pages, said", [

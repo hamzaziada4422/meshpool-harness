@@ -1,4 +1,4 @@
-"""A request for a file ends with the file (file_net.py): the agent is sent back once, then meshpool saves its reply.
+"""A request for a file ends with the file (file_net.py): an outside agent is sent back once, then the person is told.
 Fictional content only."""
 from __future__ import annotations
 
@@ -29,17 +29,6 @@ def test_a_reply_that_asks_the_user_is_waiting_not_done():
     assert not FN.asks_back(REPLY)
 
 
-def test_the_reply_is_saved_as_the_files_asked_for(tmp_path):
-    saved = FN.save_reply(tmp_path, ["document", "pdf", "spreadsheet", "presentation"], "write a report on water",
-                          REPLY)
-    assert sorted(p.suffix for p in saved) == [".docx", ".pdf", ".xlsx"]
-    from openpyxl import load_workbook
-    ws = load_workbook(next(p for p in saved if p.suffix == ".xlsx")).active
-    assert [c.value for c in ws[1]] == ["Month", "Use (m3)", "Change"]
-    assert ws["B2"].value == 1200 and abs(ws["C3"].value + 0.08) < 1e-9
-    assert FN.save_reply(tmp_path, ["spreadsheet"], "x", "No table here.") == []
-
-
 class Stub:
     _file_net = AA.Session._file_net
     _failed_jobs = AA.Session._failed_jobs             # this chat's builds that ended without a file (0.0.52)
@@ -58,13 +47,22 @@ class Stub:
         self.out.append(ev)
 
 
-def test_the_agent_is_sent_back_once_then_meshpool_saves_the_reply(tmp_path):
+def test_the_agent_is_sent_back_once_then_the_person_is_told(tmp_path):
     s = Stub(tmp_path, "Write me a two page Word report on water use", REPLY)
     assert s._file_net(0) == (FN.WRITE_NEXT, None)
     s.events = [{"type": "user", "text": FN.WRITE_NEXT}, {"type": "assistant", "text": REPLY}]
     assert s._file_net(0) is None
-    assert (tmp_path / "Water use in Harbor town.docx").is_file()
-    assert any("meshpool saved its reply" in str(e.get("text")) for e in s.out)
+    assert any(e.get("type") == "error" and "No Word document was saved" in e["text"] for e in s.out)
+
+
+def test_a_reply_is_never_saved_as_a_file(tmp_path):
+    """The reply was saved as a document when the words of a request seemed to ask for one. 26 Dec 2026: a question about freight left a Word letter
+    beside the right deck, and an attached PDF's name left a PDF of the reply beside the right note."""
+    for ask in ("Slides like the October ones and the Excel table behind them, same report", "The note, one page, Word.\n\nAttached: SFA extract.pdf"):
+        s = Stub(tmp_path, FN.WRITE_NEXT, REPLY)
+        s._file_net_ask, s._file_net_since = ask, time.time()
+        s._file_net(0)
+        assert not list(tmp_path.iterdir()), ask
 
 
 def test_nothing_happens_when_the_file_was_saved_or_the_agent_asked_back(tmp_path):
@@ -115,13 +113,3 @@ def test_a_deck_to_be_exported_as_pdf_is_covered_by_its_build(tmp_path):
         s = Stub(tmp_path, ask, "The deck could not be finished.")         # another file, or no deck asked for
         s._failed_jobs = lambda: [twice]
         assert not FN.wanted(ask) or s._file_net(0) == (FN.WRITE_NEXT, None), ask
-
-
-def test_a_line_about_the_file_is_never_saved_as_the_file(tmp_path):
-    from meshpool_harness import file_net as FN
-    for reply in ("I saved it as Board memo.docx.", "Done. I created Budget.xlsx with all the figures.", ""):
-        assert not FN.substance(reply)
-        assert FN.save_reply(tmp_path, ["document", "spreadsheet", "pdf"], "write the board memo", reply) == []
-    assert FN.substance("| a | b |\n|---|---|\n| 1 | 2 |")
-    assert FN.substance("# Memo\n\n- one\n- two\n- three")
-    assert list(tmp_path.iterdir()) == []

@@ -15,7 +15,7 @@ _ACTS = re.compile(r"(?:^|[_\-.])(?:press|click|tap|scroll|swipe|type|key|keys|h
                    r"forward|zoom|append|insert|increase|decrease|"
                    r"play|pause|undo|redo|roll)(?:$|[_\-.])", re.I)
 _TIMES = re.compile(r"\b\d+(?:\.\d+)?\s*(?:s|ms|us|µs|ns|secs?|seconds?|min|minutes?)\b|\b\d{1,2}:\d{2}(?::\d{2})?(?:\.\d+)?\b|"
-                    r"\b\d+\.\d+\b|\b[0-9a-f]{7,40}\b", re.I)
+                    r"\b(?=\d*[a-f])(?=[a-f]*\d)[0-9a-f]{7,40}\b", re.I)
 _WRAP = re.compile(r"(?m)^(?:Chunk ID|Wall time|Total output lines|Original token count)\b[^\n]*\n?")        # what exec_command puts on top
 _TIMED = re.compile(r"\d\s*(?:s|ms|us|µs|ns|secs?|seconds?)\b", re.I)
 _NUMBER = {"twice": 2, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7, "eight": 8, "nine": 9, "ten": 10,
@@ -52,12 +52,29 @@ def asked_runs(asked: str) -> int:
 
 
 def same_but_for_time(out: str) -> str:
-    """A fingerprint of an answer that leaves out times, decimals and hashes: "1 failed in 1.2s" and "1 failed in 1.3s"
-    are the same answer, "starting" and "ready" are not."""
+    """A fingerprint of an answer that leaves out times and hashes: "1 failed in 1.2s" and "1 failed in 1.3s" are the same
+    answer. "starting" and "ready" are not, and neither are 4.31 and 4.32: a rate or a multiple is the answer."""
     return hashlib.md5(_TIMES.sub("#", _WRAP.sub("", str(out))).encode("utf-8", "replace")).hexdigest()
 
 
 MANY = 60                    # small steps in a row that bring nothing new to see: far more than real work of one kind needs
+
+
+_LINES = re.compile(r"\b(\d+),(\d+)p\b|\b(?:head|tail)\s+-(?:n\s*)?(\d+)\b")   # the part of a file a look shows: sed -n '41,80p'
+SAME_LINES = 5               # a look at mostly the same lines, moved up or down a little: from the 5th in a row
+
+
+def _lines(key: str) -> tuple:
+    """(the look without the lines it picks, those lines), or (key, None)."""
+    m = _LINES.search(key)
+    return (_LINES.sub("#", key), (int(m[1] or 1), int(m[2] or m[3]))) if m else (key, None)
+
+
+def _seen(at: tuple, before: list) -> bool:
+    """More than two thirds of these lines were shown (half of a look at a few lines). The next page of a file is new, also
+    one that starts halfway down the last, and so is a look twice as wide around the same clause."""
+    n = at[1] - at[0] + 1
+    return any((s := min(at[1], b) - max(at[0], a) + 1) * 3 > 2 * n or n < 10 and 2 * s >= n for a, b in before)
 
 
 def note_run(st: dict, key: str, state, out: str) -> None:
@@ -71,23 +88,56 @@ def note_run(st: dict, key: str, state, out: str) -> None:
     kind = (re.sub(r"\d+", "#", key), hashlib.md5(re.sub(r"\d+", "#", clean).encode("utf-8", "replace")).hexdigest())
     st["kind_n"] = st.get("kind_n", 0) + 1 if st.get("kind") == kind else 1
     st["kind"] = kind
+    look, at = _lines(key)
+    if at:
+        was = st.setdefault("lines", {}).setdefault(look, [])
+        was[:] = [*was, at] if _seen(at, was) else [at]
     same = same_but_for_time(clean) if says_something(clean) else ""
     st["same_n"] = st.get("same_n", 0) + 1 if same and st.get("same") == same else 1
     st["same"] = same
 
 
-def long_run(st: dict | None, key: str, state) -> str:
+def many(asked: str) -> int:
+    """How many small steps of one kind are still work: MANY, or as many as a number in the request ("all 300 steps",
+    "the 120 loans"). Any number counts: too high a limit costs a few steps, too low a one ends the job half done."""
+    return max([MANY, *(n for n in map(int, re.findall(r"(?<![\d.,])\d{2,4}(?![\d.,]\d|\d)", str(asked or "")[:20000])) if n <= 1000)])
+
+
+def long_run(st: dict | None, key: str, state, most: int = MANY) -> str:
     """Why this command is not run once more, or "". Every kind of repeating ends somewhere, whatever is printed."""
     if not st or st.get("state") != state:
         return ""
     if st.get("keys", {}).get(key, 0) >= 12:
         return ("this command has run 12 times and no file changed. Say what you are waiting for, or do something different.")
-    if st.get("kind_n", 0) >= MANY and st["kind"][0] == re.sub(r"\d+", "#", key):
-        return (f"this command has run {MANY} times with only its numbers changed, and the answers differ only in numbers. Do the "
+    look, at = _lines(key)
+    was = st.get("lines", {}).get(look, [])
+    if at and len(was) >= SAME_LINES - 1 and _seen(at, was):
+        # not remembered as shown: what lies further down was never seen, and a look at it runs
+        if at[1] - at[0] < 9:                  # a few lines at a time is no way to read on: the next small step counts too
+            was.append(at)
+        return (f"you have looked at these lines {len(was)} times, moved a little each time, and no file changed. They are plain "
+                f"text, with no hidden characters unless a tool says so. Lines after {max(b for _, b in was)} were not shown yet: read "
+                "on from there, make the change, run your check, or answer.")
+    if st.get("kind_n", 0) >= most and st["kind"][0] == re.sub(r"\d+", "#", key):
+        return (f"this command has run {most} times with only its numbers changed, and the answers differ only in numbers. Do the "
                 "rest in one script, or answer with what you have.")
-    if st.get("same_n", 0) >= MANY:
-        return f"the last {MANY} commands all gave the same answer and no file changed. Do the rest in one script, or answer."
+    if st.get("same_n", 0) >= most:
+        return f"the last {most} commands all gave the same answer and no file changed. Do the rest in one script, or answer."
     return ""
+
+
+def outside_state(root, args: str) -> str:
+    """The size and time of the files outside the folder a command names: a rate file somebody refreshed is another look."""
+    out = []
+    for p in set(re.findall(r"(?<![\w.])(?:~|\.\.|/|[A-Za-z]:[\\/])[^\s\"'`;|&<>()*]+", str(args))):
+        full = os.path.realpath(os.path.join(str(root), os.path.expanduser(p)))
+        try:
+            if os.path.isfile(full) and not full.startswith(os.path.realpath(str(root)) + os.sep):
+                st = os.stat(full)
+                out.append(f"{full}:{st.st_size}:{st.st_mtime_ns}")
+        except OSError:
+            continue
+    return "|".join(sorted(out))
 
 
 def is_timing(out: str) -> bool:

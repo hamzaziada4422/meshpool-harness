@@ -126,15 +126,15 @@ def test_only_a_real_problem_is_said_and_in_the_persons_language():
     small = _rep(("X12", "No checks sheet."), ("md:W1", "No title or headings"), ("md:W2", "The answer does not come first"), ("X1", "typed"),
                  ("md:source_missing", "6 inputs"), ("md:review", "Page 1: the tone is stiff. Fix: soften it"))
     assert FR.problems(small) == "" == FR.problems(small, "ar")
-    for rule, msg in (("opens", "the file is not a readable Office file"), ("X5", "#REF!"), ("md:W7", "Total does not add up"), ("md:W14", "A letter needs a date"),
-                      ("md:review", "Next steps: it sends staff to an address the memo never gives. Fix: add it")):
+    for rule, msg in (("opens", "the file is not a readable Office file"), ("X5", "#REF!"), ("md:W7", "Total does not add up"), ("md:W14", "A letter needs a date")):
         en, ar = FR.problems(_rep((rule, msg))), FR.problems(_rep((rule, msg)), "ar")
         assert "Budget.xlsx" in en and "Budget.xlsx" in ar and not OURS.search(en + ar) and "check" not in en.lower()
         assert re.search(r"[ء-ي]", ar) and not re.search(r"[a-z]{4,}(?<!xlsx)", re.sub(r"Budget.xlsx|Office|Excel", "", ar))
     calc = _rep(unchecked=["formula values: LibreOffice is not installed, so they were not recalculated"])
     assert FR.problems(calc).startswith("I could not recalculate the figures in Budget.xlsx")
     assert FR.problems(calc, "ar", "تعذّر حساب الأرقام على هذا الجهاز.") == ""                           # said already
-    assert "LibreOffice" not in FR.problems(calc) + FR.problems(_rep(error="the check could not run (TypeError: x)"))
+    assert "LibreOffice" not in FR.problems(calc)
+    assert FR.problems(_rep(error="the check could not run (TypeError: x)")) == ""     # a check of ours that broke says nothing about the file (0.0.55)
 
 
 def test_the_language_is_the_one_the_person_writes_in():
@@ -165,7 +165,8 @@ def test_the_checkers_say_what_is_wrong_and_where_without_codes(tmp_path):
     text, bad = tools.check_workbook(str(tmp_path / "b.xlsx"))
     assert not bad and not CODES.search(text), CODES.search(text)
     n = findings.counts(text)
-    assert n["failed"] >= 1 and "Budget!B4" in text and "contains the number(s)" in text        # still enough to repair it
+    # still enough to repair it; the 500 typed into the total is an opinion since 0.0.55 and not in the text
+    assert n["failed"] >= 1 and "Budget!B5" in text and "#DIV/0!" in text and "contains the number(s)" not in text
     assert "In your reply say what the file is" in text
     from pptx import Presentation
     prs = Presentation()
@@ -173,7 +174,8 @@ def test_the_checkers_say_what_is_wrong_and_where_without_codes(tmp_path):
     s.shapes.title.text, s.placeholders[1].text = "Overview", "word " * 300
     prs.save(str(tmp_path / "d.pptx"))
     text, _ = tools.check_deck(str(tmp_path / "d.pptx"), render=False)
-    assert not CODES.search(text) and findings.counts(text)["failed"] >= 1 and "Slide 1" in text and "300 words" in text
+    assert not CODES.search(text) and findings.counts(text)["failed"] >= 1 and "Slide 1" in text and \
+        "text overflows" in text                     # what is wrong whoever made it; the 300 words are style (26 Dec 2026)
     from docx import Document
     Document().save(str(tmp_path / "m.docx"))
     text, _ = tools.check_document(str(tmp_path / "m.docx"))
@@ -182,14 +184,15 @@ def test_the_checkers_say_what_is_wrong_and_where_without_codes(tmp_path):
 
 def test_the_first_line_of_a_report_is_read_back():
     from engines.forge.findings import counts, plain, report
-    fail = lambda **k: dict({"rule": "X1", "status": "fail", "severity": "error", "fix_scope": "content", "message": "Budget!D2: typed (X1)"}, **k)  # noqa: E731
-    fs = [fail(), fail(fix_scope="renderer", message="Slide 2: small type"), fail(rule="X10", severity="warning", message="no unit")]
-    res = {"rules": {"X1": "fail", "X10": "warn"}, "failures": fs + [fail(status="not_run", unchecked={"what": "x"}, message="Not checked: no program")]}
+    fail = lambda **k: dict({"rule": "X5", "status": "fail", "severity": "error", "fix_scope": "content", "message": "Budget!D2: #REF! (X5)"}, **k)  # noqa: E731
+    fs = [fail(), fail(rule="P1", fix_scope="renderer", message="Slide 2: two texts lie over each other"), fail(rule="X0", severity="warning", message="a part is missing"),
+          fail(rule="X10", message="no unit")]                      # an opinion: not in the report (0.0.55)
+    res = {"rules": {"X5": "fail", "P1": "fail", "X0": "warn", "X10": "fail"}, "failures": fs + [fail(status="not_run", unchecked={"what": "x"}, message="Not checked: no program")]}
     text = report(res, fs)
     assert text.splitlines()[0] == "1 thing to put right. 1 from the layout. 1 smaller. 1 not looked at."
-    assert counts(text) == {"failed": 2, "smaller": 1, "unseen": 1} and counts("X1=fail") is None
+    assert counts(text) == {"failed": 2, "smaller": 1, "unseen": 1} and counts("X1=fail") is None and "no unit" not in text
     assert counts(report({"rules": {}, "failures": []}, []))["failed"] == 0
-    assert "- Budget!D2: typed\n" in text and plain("a.xlsx: [X5] D8 (P20) is wrong", "") == "a.xlsx: D8 (P20) is wrong"
+    assert "- Budget!D2: #REF!\n" in text and plain("a.xlsx: [X5] D8 (P20) is wrong", "") == "a.xlsx: D8 (P20) is wrong"
 
 
 def test_the_note_that_sends_a_file_back_asks_for_the_whole_answer_again():

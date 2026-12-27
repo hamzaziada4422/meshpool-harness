@@ -304,7 +304,9 @@
     if (loose.length) { const old = document.createElement("div"); old.className = "mpage"; old.append(...loose); body.prepend(old); }
     $$(".mpage", body).forEach(x => x.classList.add("stale"));
     const pg = document.createElement("div"); pg.className = "mpage";
-    body.append(pg); body.classList.add("loading");
+    // First, before the page that goes: both have the same ids until then, and a list looked up by its id was drawn into the
+    // old one. Refresh on Models left an empty list that way.
+    body.prepend(pg); body.classList.add("loading");
     window.SET_PAGE = pg;
     if (!same) setTimeout(() => { if (pg === window.SET_PAGE && pg.isConnected && !pg.childNodes.length && body.classList.contains("loading")) waiting(body, true); }, 150);
     new MutationObserver((_, o) => {

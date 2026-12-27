@@ -1,0 +1,22 @@
+{
+ "id": "credit-tank-wagons",
+ "area": "Credit",
+ "person": "Associate at a private credit fund, paper due today",
+ "lang": "en",
+ "messages": [
+  {
+   "text": "Need the committee paper on Orlik and the model behind it. The length they allow is in the term sheet, please stick to it, last one got sent back. Do we lend and whats the most we should lend. Policy page attached",
+   "files": [
+    "Orlik_TermSheet_v4.docx",
+    "Lease summary Brandau (Counsel).pdf",
+    "Wagon valuation 30Sep25.xlsx",
+    "RE RE Orlik costs.txt",
+    "Credit policy - asset finance p3.pdf"
+   ]
+  },
+  {
+   "text": "sponsor says LTV is 69.8 and inside covenant, where does your number come from",
+   "files": []
+  }
+ ]
+}

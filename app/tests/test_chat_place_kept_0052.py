@@ -46,10 +46,12 @@ def page(tmp_path_factory):
 
 
 def _say(page, text):
+    """And wait for its own reply: on a slow machine "idle" was still the moment before the work began, the next message
+    joined the same turn ("Added while working") and the chat was too short to scroll."""
+    n = page.evaluate("() => S.view === 'chat' ? document.querySelectorAll('#col .msg-ai').length : 0")
     page.fill("#input", text)
     page.keyboard.press("Enter")
-    page.wait_for_timeout(300)
-    page.wait_for_function("() => S.cur && S.cur.view && S.cur.view.state === 'idle' && !S.cur.q.length", timeout=90000)
+    page.wait_for_function("n => S.cur && S.cur.view && S.cur.view.state === 'idle' && !S.cur.q.length && document.querySelectorAll('#col .msg-ai').length > n", arg=n, timeout=90000)
     page.wait_for_timeout(300)
 
 

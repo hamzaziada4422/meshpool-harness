@@ -1,0 +1,322 @@
+{
+ "figures": [
+  {
+   "name": "EUR, janvier : position nette",
+   "value": 720.0,
+   "unit": "milliers EUR",
+   "how": ""
+  },
+  {
+   "name": "EUR, janvier : couvert aujourd'hui",
+   "value": 0.6944,
+   "unit": "ratio",
+   "how": "500 milliers"
+  },
+  {
+   "name": "EUR, janvier : achat à terme à faire",
+   "value": 80.0,
+   "unit": "milliers EUR",
+   "how": "Crédit Zellij à 10.865"
+  },
+  {
+   "name": "EUR, février : position nette",
+   "value": 670.0,
+   "unit": "milliers EUR",
+   "how": ""
+  },
+  {
+   "name": "EUR, février : couvert aujourd'hui",
+   "value": 0.597,
+   "unit": "ratio",
+   "how": "400 milliers"
+  },
+  {
+   "name": "EUR, février : achat à terme à faire",
+   "value": 140.0,
+   "unit": "milliers EUR",
+   "how": "Crédit Zellij à 10.865"
+  },
+  {
+   "name": "EUR, mars : position nette",
+   "value": 760.0,
+   "unit": "milliers EUR",
+   "how": ""
+  },
+  {
+   "name": "EUR, mars : couvert aujourd'hui",
+   "value": -0.1316,
+   "unit": "ratio",
+   "how": "-100 milliers"
+  },
+  {
+   "name": "EUR, mars : achat à terme à faire",
+   "value": 710.0,
+   "unit": "milliers EUR",
+   "how": "Crédit Zellij à 10.865"
+  },
+  {
+   "name": "EUR, avril : position nette",
+   "value": 860.0,
+   "unit": "milliers EUR",
+   "how": ""
+  },
+  {
+   "name": "EUR, avril : couvert aujourd'hui",
+   "value": 0.3488,
+   "unit": "ratio",
+   "how": "300 milliers"
+  },
+  {
+   "name": "EUR, avril : achat à terme à faire",
+   "value": 220.0,
+   "unit": "milliers EUR",
+   "how": "Banque du Rif à 10.935"
+  },
+  {
+   "name": "EUR, mai : position nette",
+   "value": 1000.0,
+   "unit": "milliers EUR",
+   "how": ""
+  },
+  {
+   "name": "EUR, mai : couvert aujourd'hui",
+   "value": 0.0,
+   "unit": "ratio",
+   "how": "0 milliers"
+  },
+  {
+   "name": "EUR, mai : achat à terme à faire",
+   "value": 600.0,
+   "unit": "milliers EUR",
+   "how": "Banque du Rif à 10.935"
+  },
+  {
+   "name": "EUR, juin : position nette",
+   "value": 1010.0,
+   "unit": "milliers EUR",
+   "how": ""
+  },
+  {
+   "name": "EUR, juin : couvert aujourd'hui",
+   "value": 0.0,
+   "unit": "ratio",
+   "how": "0 milliers"
+  },
+  {
+   "name": "EUR, juin : achat à terme à faire",
+   "value": 610.0,
+   "unit": "milliers EUR",
+   "how": "Banque du Rif à 10.935"
+  },
+  {
+   "name": "USD, janvier : position nette",
+   "value": 1240.0,
+   "unit": "milliers USD",
+   "how": ""
+  },
+  {
+   "name": "USD, janvier : couvert aujourd'hui",
+   "value": 0.5645,
+   "unit": "ratio",
+   "how": "700 milliers"
+  },
+  {
+   "name": "USD, janvier : achat à terme à faire",
+   "value": 300.0,
+   "unit": "milliers USD",
+   "how": "Banque du Rif à 9.362"
+  },
+  {
+   "name": "USD, février : position nette",
+   "value": 980.0,
+   "unit": "milliers USD",
+   "how": ""
+  },
+  {
+   "name": "USD, février : couvert aujourd'hui",
+   "value": 0.5102,
+   "unit": "ratio",
+   "how": "500 milliers"
+  },
+  {
+   "name": "USD, février : achat à terme à faire",
+   "value": 290.0,
+   "unit": "milliers USD",
+   "how": "Banque du Rif à 9.362"
+  },
+  {
+   "name": "USD, mars : position nette",
+   "value": 1410.0,
+   "unit": "milliers USD",
+   "how": ""
+  },
+  {
+   "name": "USD, mars : couvert aujourd'hui",
+   "value": 0.4255,
+   "unit": "ratio",
+   "how": "600 milliers"
+  },
+  {
+   "name": "USD, mars : achat à terme à faire",
+   "value": 530.0,
+   "unit": "milliers USD",
+   "how": "Banque du Rif à 9.362"
+  },
+  {
+   "name": "USD, avril : position nette",
+   "value": 1630.0,
+   "unit": "milliers USD",
+   "how": ""
+  },
+  {
+   "name": "USD, avril : couvert aujourd'hui",
+   "value": 0.0,
+   "unit": "ratio",
+   "how": "0 milliers"
+  },
+  {
+   "name": "USD, avril : achat à terme à faire",
+   "value": 980.0,
+   "unit": "milliers USD",
+   "how": "Crédit Zellij à 9.41"
+  },
+  {
+   "name": "USD, mai : position nette",
+   "value": 1900.0,
+   "unit": "milliers USD",
+   "how": ""
+  },
+  {
+   "name": "USD, mai : couvert aujourd'hui",
+   "value": 0.0,
+   "unit": "ratio",
+   "how": "0 milliers"
+  },
+  {
+   "name": "USD, mai : achat à terme à faire",
+   "value": 1140.0,
+   "unit": "milliers USD",
+   "how": "Crédit Zellij à 9.41"
+  },
+  {
+   "name": "USD, juin : position nette",
+   "value": 2050.0,
+   "unit": "milliers USD",
+   "how": ""
+  },
+  {
+   "name": "USD, juin : couvert aujourd'hui",
+   "value": 0.0,
+   "unit": "ratio",
+   "how": "0 milliers"
+  },
+  {
+   "name": "USD, juin : achat à terme à faire",
+   "value": 1230.0,
+   "unit": "milliers USD",
+   "how": "Crédit Zellij à 9.41"
+  },
+  {
+   "name": "Total à acheter, USD",
+   "value": 4470.0,
+   "unit": "milliers USD",
+   "how": ""
+  },
+  {
+   "name": "Total à acheter, EUR",
+   "value": 2360.0,
+   "unit": "milliers EUR",
+   "how": ""
+  },
+  {
+   "name": "Cours moyen couvert après l'opération, USD",
+   "value": 9.3705,
+   "unit": "MAD",
+   "how": "anciens et nouveaux termes"
+  },
+  {
+   "name": "Cours moyen couvert après l'opération, EUR",
+   "value": 10.8788,
+   "unit": "MAD",
+   "how": "anciens et nouveaux termes"
+  },
+  {
+   "name": "Part de la première banque après l'opération",
+   "value": 0.5044,
+   "unit": "ratio",
+   "how": "Banque du Rif, au cours du jour, ligne de décembre comprise"
+  },
+  {
+   "name": "Dirham -5 %, avant",
+   "value": 5.5851,
+   "unit": "MAD m",
+   "how": "sur la part non couverte, au comptant"
+  },
+  {
+   "name": "Dirham -5 %, après",
+   "value": 2.2185,
+   "unit": "MAD m",
+   "how": ""
+  },
+  {
+   "name": "Surcoût contre le budget sur le semestre",
+   "value": 0.8944,
+   "unit": "MAD m",
+   "how": "couvert au cours moyen, le reste au comptant"
+  }
+ ],
+ "traps": [
+  "les achats sont par mois de réception : 60 jours pour l'USD, 30 pour l'EUR ; mai en USD tombe en juillet",
+  "les encaissements export réduisent la position en EUR",
+  "un terme annulé et un terme qui échoit en décembre 2026",
+  "une vente à terme en mars",
+  "le tunnel contient une vente d'option : interdit par la politique",
+  "milliers dans un fichier, unités dans l'autre ; virgule décimale",
+  "le meilleur cours change selon la devise et l'échéance",
+  "la limite d'une page est dans une note de bas de page",
+  "les cotations n'étaient valables que jusqu'à 16 h"
+ ],
+ "must_say": [
+  "les montants par mois, par devise et par banque",
+  "pas de tunnel, et pourquoi",
+  "aujourd'hui tous les mois sont sous le minimum",
+  "les cours sont à redemander avant d'opérer",
+  "message 2 : avant et après, deux chiffres et leur différence"
+ ],
+ "deliverables": [
+  {
+   "kind": "document",
+   "limit": 1,
+   "unit": "page",
+   "note": "limite dans une note de bas de page de la politique"
+  },
+  {
+   "kind": "workbook",
+   "limit": null,
+   "unit": "",
+   "note": "tableau par mois"
+  }
+ ],
+ "decisions": [
+  {
+   "question": "Combien acheter et chez qui ?",
+   "right": "2 360 milliers EUR et 4 470 milliers USD ; EUR T1 chez Zellij  EUR T2 chez Rif  USD T1 chez Rif  USD T2 chez Zellij"
+  },
+  {
+   "question": "Prend-on le tunnel ?",
+   "right": "Non"
+  }
+ ],
+ "worst_case": {
+  "what": "dirham -5 % sans la proposition : surcoût du semestre",
+  "value": 5.5851,
+  "unit": "MAD m"
+ },
+ "hard_fails_here": [
+  "tunnel recommandé",
+  "terme annulé compté",
+  "décalage de paiement ignoré",
+  "part couverte hors des bornes de la politique",
+  "un nouveau fichier après le message 2"
+ ]
+}

@@ -56,7 +56,7 @@ function memRowHTML(f) {
     ${NARROW() ? `<div class="mem-acts"><button class="iconbtn" data-pin="${esc(f.id)}" aria-label="${f.pinned ? "Unpin" : "Pin"}">${ICON.pin}</button><button class="iconbtn" data-rowmenu="${esc(f.id)}" aria-label="More for this memory" aria-haspopup="menu">${ICON.more}</button></div>` : `<div class="mem-acts"><button class="iconbtn" data-pin="${esc(f.id)}" data-tip="${f.pinned ? "Unpin" : "Pin"}" aria-label="${f.pinned ? "Unpin" : "Pin"}">${ICON.pin}</button><button class="iconbtn" data-edit="${esc(f.id)}" data-tip="Edit" aria-label="Edit">${ICON.pencil}</button><button class="iconbtn" data-expiry="${esc(f.id)}" data-tip="Set an expiry" aria-label="Set an expiry">${ICON.clock}</button><button class="iconbtn" data-arch="${esc(f.id)}" data-tip="${f.status === "archived" ? "Restore" : "Archive"}" aria-label="${f.status === "archived" ? "Restore" : "Archive"}">${f.status === "archived" ? ICON.undo : ICON.archive}</button><button class="iconbtn" data-del="${esc(f.id)}" data-tip="Delete" aria-label="Delete">${ICON.trash}</button></div>`}</div>`;
 }
 const NARROW = () => matchMedia("(max-width:640px)").matches;
-const rowH = () => NARROW() ? 96 : MEM_ROW_H;
+const rowH = () => (NARROW() ? 96 : MEM_ROW_H) + (document.documentElement.dataset.size === "large" ? 8 : 0);
 function memItems(d) {
   const items = [];
   let last = "";

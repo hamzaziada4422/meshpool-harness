@@ -84,4 +84,4 @@ def test_retry_now_skips_the_backoff(monkeypatch, tmp_path):
 def test_probe_route_is_served():
     from pathlib import Path
     src = (Path(core.__file__).resolve().parents[1] / "ui" / "server.py").read_text(encoding="utf-8")
-    assert "|retry|probe)" in src
+    assert "|retry|probe|" in src

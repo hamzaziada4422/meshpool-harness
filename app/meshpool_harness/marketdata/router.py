@@ -44,13 +44,13 @@ def _rows() -> dict:
 
 
 def _connector_row(v, rows: dict):
-    r = rows.get(v.connector)
-    if r:
-        return r
-    for r in rows.values():          # a custom connector the user named after the vendor (LSEG gives its own address)
+    own = rows.get(v.connector)
+    if own and own.get("connected"):
+        return own
+    for r in rows.values():          # one the user added by address and named after the vendor (LSEG had no card before 0.0.55)
         if r.get("custom") and v.id in r["name"].lower().replace(" ", ""):
             return r
-    return None
+    return own
 
 
 def connected() -> list:

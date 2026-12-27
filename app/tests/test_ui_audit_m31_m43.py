@@ -89,7 +89,8 @@ def test_m38_tablet_width_starts_with_the_sidebar_closed():
 
 def test_m39_first_plugins_view_is_a_short_curated_set():
     pages = _src("pages.js")
-    assert "const FIRST =" in pages and "plMoreAll" in pages
+    # since 0.0.55 the first view is the first cards of three groups, in the order of mcp_apps.py, not a list of its own
+    assert 'of(6, "Market data and research")' in pages and "plMoreAll" in pages
     assert "G.plgMoreAll" in pages
 
 
@@ -153,11 +154,11 @@ def test_calm_ux_hides_machinery_for_chat_users_and_home_is_only_the_prompt_bar(
         assert k in en and k in ar and ar[k] != en[k], k
 
 
-def test_model_pill_shows_the_model_name_with_recommended_only_as_a_small_tag():
+def test_model_pill_shows_the_model_name_with_automatic_only_as_a_small_tag():
     comp = _src("composer.js")
     assert 'auto && mid && plainChat ? modelName(mid)' in comp                       # the label is the model, not the word "Recommended"
-    assert 'class="rectag"' in comp and 'composer.recommended_tag' in comp
-    assert "composer.recommended_tag" in _strings("en") and "composer.recommended_tag" in _strings("ar")
+    assert 'class="rectag"' in comp and 'composer.auto_tag' in comp
+    assert "composer.auto_tag" in _strings("en") and "composer.auto_tag" in _strings("ar")
 
 
 def test_only_the_meshpool_agent_is_offered_and_old_picks_move_to_it():

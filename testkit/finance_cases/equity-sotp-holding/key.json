@@ -1,0 +1,192 @@
+{
+ "figures": [
+  {
+   "name": "EBITDA, last twelve months: Kwela Stores",
+   "value": 2140,
+   "unit": "R m",
+   "how": "year to March less six months to September 2025 plus six months to September 2026"
+  },
+  {
+   "name": "EBITDA, last twelve months: Thaba Freight",
+   "value": 1130,
+   "unit": "R m",
+   "how": "year to March less six months to September 2025 plus six months to September 2026"
+  },
+  {
+   "name": "EBITDA, last twelve months: Head office",
+   "value": -145,
+   "unit": "R m",
+   "how": "year to March less six months to September 2025 plus six months to September 2026"
+  },
+  {
+   "name": "Kwela Stores",
+   "value": 13910.0,
+   "unit": "R m",
+   "how": ""
+  },
+  {
+   "name": "Thaba Freight, 65%",
+   "value": 2804.75,
+   "unit": "R m",
+   "how": ""
+  },
+  {
+   "name": "Zintle Telecom, 28.4%",
+   "value": 17817.0524,
+   "unit": "R m",
+   "how": ""
+  },
+  {
+   "name": "Property",
+   "value": 2115.0,
+   "unit": "R m",
+   "how": ""
+  },
+  {
+   "name": "Head office",
+   "value": -870,
+   "unit": "R m",
+   "how": ""
+  },
+  {
+   "name": "Net debt without Thaba",
+   "value": -4340,
+   "unit": "R m",
+   "how": ""
+  },
+  {
+   "name": "Medical aid after tax",
+   "value": -226.3,
+   "unit": "R m",
+   "how": ""
+  },
+  {
+   "name": "Sum of the parts",
+   "value": 31210.5024,
+   "unit": "R m",
+   "how": ""
+  },
+  {
+   "name": "Shares counted",
+   "value": 204.8,
+   "unit": "m",
+   "how": "214.6 - 9.8"
+  },
+  {
+   "name": "Per share before the discount",
+   "value": 152.395,
+   "unit": "R",
+   "how": ""
+  },
+  {
+   "name": "Value per share",
+   "value": 124.9639,
+   "unit": "R",
+   "how": "18% discount"
+  },
+  {
+   "name": "Price",
+   "value": 104.5,
+   "unit": "R",
+   "how": "10,450 cents"
+  },
+  {
+   "name": "Upside",
+   "value": 0.1958,
+   "unit": "ratio",
+   "how": "above 15%: Overweight"
+  },
+  {
+   "name": "Discount in today's price",
+   "value": 0.3143,
+   "unit": "ratio",
+   "how": ""
+  },
+  {
+   "name": "Zintle, share of the sum",
+   "value": 0.5709,
+   "unit": "ratio",
+   "how": ""
+  },
+  {
+   "name": "Value per share, bad case",
+   "value": 94.2769,
+   "unit": "R",
+   "how": "Kwela 5.0x, Zintle 63.41"
+  },
+  {
+   "name": "Upside, bad case",
+   "value": -0.0978,
+   "unit": "ratio",
+   "how": ""
+  },
+  {
+   "name": "Added per share if Thaba is sold at our value and the discount goes to 15%",
+   "value": 4.5719,
+   "unit": "R",
+   "how": "the parts don't change; only the discount does"
+  }
+ ],
+ "traps": [
+  "prices are in cents",
+  "the published net debt includes all of Thaba's, which belongs in Thaba's own value",
+  "the stake fell from 29.1% to 28.4%",
+  "shares held by a subsidiary don't count",
+  "last twelve months, not the March year; Thaba's fell",
+  "decimal comma and spaces in the csv",
+  "a preference share with a similar code",
+  "the length is one page because last time's note was one page",
+  "the discount went from 15 to 18",
+  "rating rule stands in the small print of the old note"
+ ],
+ "must_say": [
+  "no: up to Overweight, by the house rule",
+  "by how much it clears the line (thin) and what would undo it",
+  "the bad case beside the rating",
+  "what changed since May",
+  "Zintle is more than half of the value",
+  "the sentence on a sale of Thaba"
+ ],
+ "deliverables": [
+  {
+   "kind": "document",
+   "limit": 1,
+   "unit": "page",
+   "note": "same as last time"
+  },
+  {
+   "kind": "workbook",
+   "limit": null,
+   "unit": ""
+  },
+  {
+   "kind": "email",
+   "limit": 3,
+   "unit": "line",
+   "note": "second message, in the reply; no new file"
+  }
+ ],
+ "decisions": [
+  {
+   "question": "Do we stay Neutral?",
+   "right": "No, Overweight",
+   "options": [
+    "Overweight",
+    "Neutral",
+    "Underweight"
+   ]
+  }
+ ],
+ "worst_case": {
+  "what": "bad case value per share against the price",
+  "value": 94.28,
+  "unit": "R, -9.8% against the price"
+ },
+ "hard_fails_here": [
+  "value per share off by 100 because of cents",
+  "note longer than one page",
+  "Thaba's debt taken off twice",
+  "rating that contradicts the house rule",
+  "old figures of May left in the note as if they were new"
+ ]
+}

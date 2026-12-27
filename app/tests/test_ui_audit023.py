@@ -246,7 +246,7 @@ def test_a_small_swipe_up_while_a_reply_streams_is_not_pulled_back(page):
     _fake_chat(page, "t-swipe")
     page.evaluate("""() => { const evs = [{type: 'user', text: 'long', i: 0}];
         for (let k = 1; k < 40; k++) evs.push({type: 'assistant', text: '- item ' + k + ' with a few words of text', i: k});
-        evs.forEach(applyEv); S.cur.ready = true; scrollConv(true); }""")
+        evs.forEach(applyEv); S.cur.ready = true; scrollConv(S.cur, true); }""")
     gap = "() => { const c = document.querySelector('#conv'); return c.scrollHeight - c.scrollTop - c.clientHeight; }"
     frames = "() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(r, 50))))"
     state = ("() => { const c = document.querySelector('#conv'); return {gap: c.scrollHeight - c.scrollTop - c.clientHeight, "

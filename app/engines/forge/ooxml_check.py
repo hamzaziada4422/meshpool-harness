@@ -27,6 +27,7 @@ What it checks:
 """
 from __future__ import annotations
 
+import copy
 import io
 import os
 import posixpath
@@ -289,3 +290,62 @@ if __name__ == "__main__":
             print(f"   {p['check']:20} {p['part']}: {p['detail']}")
         bad += not r["ok"]
     sys.exit(1 if bad else 0)
+
+
+_P = "{http://schemas.openxmlformats.org/presentationml/2006/main}"
+
+
+def mend(path) -> bool:
+    """Give every shape of a deck its own number, in the file itself; True when something was changed. A table copied with
+    python-pptx keeps the number of the one it came from: PowerPoint may offer to repair the file, and the model was sent
+    back for it and wrote its whole answer twice (26 Dec 2026). The first shape keeps the number, so what points at it
+    (a connector, an animation) still does. In a workbook, a font without a name or a size (openpyxl's Font(bold=True))
+    takes those of the workbook's own font: each program picks another one for it, and the titles stood in a serif.
+    A table is as high as its rows, as PowerPoint makes it when the file opens."""
+    path = Path(path)
+    if path.suffix.lower() not in (".pptx", ".xlsx"):
+        return False
+    with zipfile.ZipFile(path) as z:
+        parts = {i.filename: (i, z.read(i.filename)) for i in z.infolist()}
+    changed = False
+    for name, (info, data) in parts.items():
+        if name == "xl/styles.xml":
+            root = etree.fromstring(data)
+            tag = re.match(r"\{[^}]*\}", root.tag).group(0)
+            fonts = root.findall(f"{tag}fonts/{tag}font")
+            own = [el for t in ("sz", "name") for el in fonts[:1] for el in el.findall(tag + t)]
+            gaps = [(f, el) for f in fonts[1:] for el in own if f.find(el.tag) is None]
+            for f, el in gaps:
+                f.append(copy.deepcopy(el))
+            if gaps:
+                parts[name], changed = (info, etree.tostring(root, xml_declaration=True, encoding="UTF-8", standalone=True)), True
+            continue
+        if not re.match(r"ppt/slides/[^/]+\.xml$", name):
+            continue
+        root = etree.fromstring(data)
+        shapes = [el for el in root.iter(_P + "cNvPr") if not any(a.tag == f"{{{MC}}}Fallback" for a in el.iterancestors())]
+        seen, top = set(), max([int(el.get("id") or 0) for el in root.iter(_P + "cNvPr")] or [0])
+        twice = False
+        for el in shapes:
+            if el.get("id") in seen:
+                top, twice = top + 1, True
+                el.set("id", str(top))
+            seen.add(el.get("id"))
+        for frame in root.iter(_P + "graphicFrame"):       # rows put in or taken out by a script: the frame is as high as its rows
+            size = frame.find(f"{_P}xfrm/{A}ext")
+            rows = [int(r.get("h") or 0) for r in frame.iter(A + "tr")]
+            if size is not None and rows and all(rows) and abs(int(size.get("cy") or 0) - sum(rows)) > 12700:
+                size.set("cy", str(sum(rows)))
+                twice = True
+        if twice:
+            parts[name], changed = (info, etree.tostring(root, xml_declaration=True, encoding="UTF-8", standalone=True)), True
+    if changed:
+        new = path.with_name(f".{path.name}.mend")
+        try:
+            with zipfile.ZipFile(new, "w", zipfile.ZIP_DEFLATED) as z:
+                for info, data in parts.values():
+                    z.writestr(info, data)
+            os.replace(new, path)
+        finally:
+            new.unlink(missing_ok=True)
+    return changed

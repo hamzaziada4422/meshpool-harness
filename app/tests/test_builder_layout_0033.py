@@ -380,16 +380,6 @@ def test_a_plant_is_a_leaf_beside_transpiration_and_a_factory_beside_production(
     assert CO.meaning_icon("Two new plants add 30% to production capacity") == "factory"
 
 
-def test_the_router_reads_the_market_from_the_words():
-    """Edita, 12 Dec 2026: the request named no country or ticker the router read, the DCF engine was skipped and a
-    free build left the DCF tab empty."""
-    from meshpool_harness.office_intent import valuation_target as V
-    assert V("DCF of Edita Food Industries (EGX: EFID), Egypt") == ("Edita Food Industries", "EFID.CA", "Egypt")
-    assert V("Build a DCF for Edita, an Egyptian snack maker")[2] == "Egypt"
-    assert V("DCF valuation of Edita Food Industries in EGP")[2] == "Egypt"
-    assert V("Build a DCF of Apple") == ("Apple", "", "")
-
-
 def test_a_report_link_is_downloaded_not_taken_for_a_file_name(tmp_path, monkeypatch):
     from meshpool_harness.agent import office_mcp_server as O
     got = {}

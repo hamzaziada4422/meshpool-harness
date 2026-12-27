@@ -127,7 +127,7 @@ def test_a_chart_saved_again_shows_the_new_picture(app, page):
         const ai = S.cur.lastAi; applyEv({type: 'user', text: 'and the notes', i: t * 4 + 2}); applyEv({type: 'assistant', text: 'Done.', i: t * 4 + 3});
         const foot = document.createElement('div'); $('#col').appendChild(foot); S.cur.tpaths = ['chart.png', 'notes.pdf']; pvTurnCards(S.cur, foot, t);
         await new Promise(r => setTimeout(r, 800));
-        return [ai.querySelector('img.mdimg').naturalWidth, foot.nextElementSibling.querySelector('.pvcard img').naturalWidth]; }"""
+        return [ai.querySelector('img.mdimg').naturalWidth, foot.previousElementSibling.querySelector('.pvcard img').naturalWidth]; }"""
     (w / "notes.pdf").write_bytes(b"%PDF-1.4 x")
     assert page.evaluate(draw, 1) == [100, 100]
     (w / "chart.png").write_bytes(_png(300, 50))

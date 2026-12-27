@@ -209,70 +209,6 @@ def lacks_workbook(text: str, paths) -> bool:
     return wants_workbook(text) and not any(str(p).lower().endswith((".xlsx", ".xlsm", ".xls")) for p in paths or [])
 
 
-_TARGET = re.compile(
-    r"\b(?i:dcf(?:\s+valuation)?|valuation|value|valuing|worth)\s+(?i:model\s+)?(?i:of|for|on)?\s*"
-    r"((?:[A-Z][\w&'.-]*)(?:\s+(?:[A-Z][\w&'.-]*|of|and|&|for|de|al|el|co\.?|plc|inc\.?|ltd\.?|sa|ag|nv)){0,5})"
-    r"(?:\s*\(\s*([A-Za-z0-9]{1,8}(?:[.:-][A-Za-z]{1,4})?)\s*\))?")
-_NAME = r"((?:[A-Z][\w&'.-]*)(?:\s+(?:[A-Z][\w&'.-]*|of|and|&|de|al|el|co\.?|plc|inc\.?|ltd\.?|sa|ag|nv)){0,5})"
-_TICK = r"(?:\s*\(\s*([A-Za-z0-9]{1,8}(?:[.:-][A-Za-z]{1,4})?)\s*\))?"
-# "a DCF and an investment memorandum for Oriental Weavers": the company comes after the other things asked for
-_TARGET_LATER = re.compile(r"\b(?i:dcf|valuation)\b[^.?!\n]{0,90}?\b(?i:of|for|on)\s+" + _NAME + _TICK)
-# "make me an Autodesk DCF", "an Oriental Weavers (ORWE.CA) company DCF": the company before the word DCF
-_TARGET_BEFORE = re.compile(_NAME + _TICK + r"(?:'s)?\s+(?i:company\s+|full\s+)?(?i:dcf|valuation)\b")
-# "should my fund invest in Edita, the Egyptian F&B company": on a valuation request, the company being invested in
-_TARGET_INVEST = re.compile(r"\b(?i:invest(?:ing|ment)?|stake|buy(?:ing)?|position)\s+(?i:in|into)\s+" + _NAME + _TICK)
-_NOT_NAME = {"make", "build", "create", "prepare", "please", "do", "run", "need", "want", "give", "a", "an", "the", "full",
-             "quick", "new", "simple", "detailed", "proper", "excel", "dcf", "i", "we", "can", "could", "hi", "hey", "my",
-             "our", "company", "investment", "memo", "memorandum", "and"}
-_TICKER_COUNTRY = {".CA": "Egypt", ".SR": "Saudi Arabia", ".AD": "UAE", ".DU": "UAE", ".KW": "Kuwait", ".QA": "Qatar"}
-
-
-def valuation_target(text: str) -> tuple[str, str, str]:
-    """(company, ticker, country) named in a valuation request ("a DCF of Edita Food Industries (EFID.CA) in Excel"),
-    or ("", "", "") when no company is named. The ticker is the one in brackets; the country is read from its exchange
-    suffix. Used to start the DCF engine with no model call; a miss only means the model builds it."""
-    t = str(text or "").split(SEP)[0]
-    for rx in (_TARGET, _TARGET_LATER, _TARGET_BEFORE, _TARGET_INVEST):
-        m = rx.search(t)
-        if not m:
-            continue
-        words = re.sub(r"\s+(?:in|the|a|an|for|using|with|and)$", "", m.group(1).strip(), flags=re.I).split()
-        while words and words[0].lower().strip(".,") in _NOT_NAME:      # "Make", "Build" at the start of a sentence
-            words.pop(0)
-        name = " ".join(words).strip(" .,-")
-        if len(name) >= 3 and name.lower() not in {"excel", "a dcf", "the", "dcf"} and name.lower() not in _NOT_NAME:
-            break
-    else:
-        return "", "", ""
-    tick = (m.group(2) or "").upper()
-    country = next((c for suf, c in _TICKER_COUNTRY.items() if tick.endswith(suf)), "")
-    if not tick:                                   # "EGX: EFID", "(EFID.CA)" anywhere in the request
-        mt = _EXCH_TICK.search(t)
-        if mt:
-            tick = (mt.group(2) + _EXCH_SUFFIX[mt.group(1).upper()]).upper()
-            country = country or _TICKER_COUNTRY.get(_EXCH_SUFFIX[mt.group(1).upper()], "")
-        else:
-            mt = re.search(r"\b([A-Z0-9]{2,8}\.(?:CA|SR|AD|DU|KW|QA))\b", t)
-            if mt:
-                tick = mt.group(1)
-                country = country or next((c for suf, c in _TICKER_COUNTRY.items() if tick.endswith(suf)), "")
-    if not country:                                # 0.0.33: "Egypt", "Egyptian", "in EGP" name the market too. The
-        mc = _COUNTRY_WORD.search(t)               # Edita request said none of these to the router, the DCF engine
-        if mc:                                     # was skipped and a free build left the DCF tab empty (12 Dec)
-            country = _COUNTRY_OF[mc.group(1).lower()]
-    return name, tick, country
-
-
-_EXCH_SUFFIX = {"EGX": ".CA", "TADAWUL": ".SR", "ADX": ".AD", "DFM": ".DU", "BOURSA KUWAIT": ".KW", "QSE": ".QA"}
-_EXCH_TICK = re.compile(r"\b(EGX|Tadawul|ADX|DFM|Boursa Kuwait|QSE)\s*[:\-]?\s*([A-Z0-9]{2,8})\b", re.I)
-_COUNTRY_OF = {"egypt": "Egypt", "egyptian": "Egypt", "egp": "Egypt", "saudi": "Saudi Arabia",
-               "saudi arabia": "Saudi Arabia", "sar": "Saudi Arabia", "uae": "UAE", "emirati": "UAE",
-               "united arab emirates": "UAE", "aed": "UAE", "dubai": "UAE", "abu dhabi": "UAE", "kuwait": "Kuwait",
-               "kuwaiti": "Kuwait", "kwd": "Kuwait", "qatar": "Qatar", "qatari": "Qatar", "qar": "Qatar"}
-_COUNTRY_WORD = re.compile(r"\b(united arab emirates|saudi arabia|abu dhabi|egyptian|egypt|saudi|emirati|uae|dubai|"
-                           r"kuwaiti|kuwait|qatari|qatar|EGP|SAR|AED|KWD|QAR)\b", re.I)
-
-
 _TS_TARGET = re.compile(
     r"\b(?i:three|3)[- ](?i:statement)(?:s)?\s+(?i:model|forecast|financial model)?\s*(?i:of|for|on)\s+"
     r"((?:[A-Z][\w&'.-]*)(?:\s+(?:[A-Z][\w&'.-]*|of|and|&)){0,4})"
@@ -544,39 +480,28 @@ def deck_followup(text: str, deck) -> bool:
     return bool(_REVISE_ASK.search(t) and _REVISE_THING.search(t))
 
 
-# A command that draws a picture with code (PIL, matplotlib, cairo, an HTML-to-image tool) and saves it.
-# opening a picture to read its size draws nothing (24 December 2026: refused three times in one turn)
-PICTURE_DRAW = re.compile(r"\bImageDraw\b|\.new\(\s*['\"](?:RGBA?|L|P|CMYK)['\"]|\bmatplotlib\b|\bplt\.\w+\(|savefig\(|"
+# A command that draws on a canvas of its own (PIL, cairo, an HTML-to-image tool), or with matplotlib. Opening, cropping or
+# joining pictures that exist draws nothing (24 December 2026: reading a size was refused three times in one turn).
+PICTURE_DRAW = re.compile(r"\bImageDraw\b|(\bmatplotlib\b|\bplt\.\w+\(|savefig\()|"
                           r"\bcairo\w*\b|\bhtml2image\b|\bimgkit\b|\bsvgwrite\b")
 PICTURE_OUT = re.compile(r"\.(?:png|jpe?g|svg|webp|gif)\b|savefig\(|\.save\(", re.I)
-
-
-DECK_BY_HAND = re.compile(r"\bPresentation\(\s*\)|\.slides\.add_slide\(|pptxgenjs|PptxGenJS")
-_CODE_ASKED = re.compile(r"python-pptx|pptxgenjs|\bby hand\b|\bwith (?:a )?(?:python )?(?:script|code)\b", re.I)
-
-
-def builds_deck_by_hand(command: str, asked: str) -> bool:
-    """True when a turn that asks for slides runs code that builds a deck itself (python-pptx Presentation(),
-    add_slide, pptxgenjs) instead of calling the slides engine, and the user did not ask for code (owner, Dec 2026:
-    "the slides are not using the engine"; outside the Work profile nothing stopped it)."""
-    try:
-        from meshpool_harness.agent import claims as CL
-        if not CL.asked_for_slides([asked]) or _CODE_ASKED.search(str(asked or "")):
-            return False
-    except Exception:  # noqa: BLE001
-        return False
-    return bool(DECK_BY_HAND.search(str(command or "")))
+# matplotlib that plots data, saved under a name that is not a slide's, is a chart; words and boxes on a figure are a page
+_PLOTS_DATA = re.compile(r"\.(?:barh?|pcolor(?:mesh|fast)?|contourf?|hexbin|matshow|heatmap|violinplot|stem|eventplot|pie|hist2?d?|scatter|boxplot|fill_between|imshow|errorbar|step|(?!\w*subplot)\w*plot)\(")
 
 
 def draws_slide_picture(command: str, asked: str, followup: bool = False) -> bool:
     """True when a turn that asks for a slide or deck (or changes the chat's built deck) runs a command that draws the
     slide as a picture with code, and the user did not ask for an image (release report, Nov 2026: the TAM/SAM/SOM
-    slide was a PNG drawn with PIL)."""
+    slide was a PNG drawn with PIL). A chart for the memo or the page beside the deck is not one."""
+    t = str(command or "")
+    if not PICTURE_OUT.search(t):
+        return False
+    drawn = list(PICTURE_DRAW.finditer(t))
+    chart = _PLOTS_DATA.search(t) and not re.search(r"(?i)slides?[ _-]?\d*\.(?:png|jpe?g|svg|webp|gif)\b", t)
+    if not any(not m[1] or not chart for m in drawn):
+        return False
     try:
         from meshpool_harness.agent import claims as CL
-        if not (followup or CL.asked_for_slides([asked])) or CL.asked_for_graphics([asked]):
-            return False
+        return (followup or CL.asked_for_slides([asked])) and not CL.asked_for_graphics([asked])
     except Exception:  # noqa: BLE001
         return False
-    t = str(command or "")
-    return bool(PICTURE_DRAW.search(t) and PICTURE_OUT.search(t))

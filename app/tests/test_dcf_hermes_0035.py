@@ -10,7 +10,7 @@ def test_asks():
     assert not DCFA.asks("what does cash flow mean")
 
 
-def test_wants_excel_and_word_work():
+def test_wants_excel_and_word_work(monkeypatch):
     assert DCFA.wants("Build a DCF of Acme", [])
     assert DCFA.wants("make me a budget tracker", ["spreadsheet"])
     assert DCFA.wants("In inventory.xlsx add a Value column", ["edit"])
@@ -27,6 +27,9 @@ def test_wants_excel_and_word_work():
     assert "recalc_and_read" in n and "excel-model" in n and "\u2014" not in n
     w = DCFA.hidden_note("write a memo on the merger", ["document"])
     assert "word-document" in w and "check_document" in w and "\u2014" not in w
+    d = DCFA.hidden_note("make a deck about water", ["presentation"])
+    assert "from deck import Deck" in d and "make_deck" not in d and "\u2014" not in d
+    monkeypatch.setattr("meshpool_harness.chat_text.company_look", lambda: True)     # a look set in Settings: the engine draws
     d = DCFA.hidden_note("make a deck about water", ["presentation"])
     assert "deck-library" in d and "make_deck" in d and "check_deck" in d and "find_icon" in d
     assert "python-pptx" in d and "\u2014" not in d

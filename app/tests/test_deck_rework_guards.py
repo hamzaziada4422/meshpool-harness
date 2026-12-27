@@ -1,5 +1,5 @@
 """Edita, 0.0.29, the 51-minute deck turn: a partial-word replace corrupted 43 "EBITDA" and a turn reworked the same
-deck 28 times. A replace inside a longer word is refused; rework calls are capped per turn."""
+deck 28 times. A replace inside a longer word is refused; redoing the same slides is capped per turn."""
 import json
 
 import pytest
@@ -41,25 +41,34 @@ def test_a_replace_inside_a_longer_word_is_refused(tmp_path):
     assert _text(p) == "XT margin 12%, XT 40"
 
 
-def test_rework_calls_are_capped_per_turn(tmp_path, monkeypatch):
+def test_redoing_the_same_slides_is_capped_per_turn(tmp_path, monkeypatch):
     monkeypatch.setenv("MH_DECK_EDITS_PER_TURN", "3")
     a = Agent(str(tmp_path), mode="auto")
     a.emit = lambda e: None
     monkeypatch.setattr(a, "tool_schemas", lambda *x, **k: [], raising=False)
 
-    def run(name):
-        return a._run_tool({"id": "c", "function": {"name": name, "arguments": json.dumps({"slides": []})}})
-    outs = [run("revise_slides") for _ in range(5)]
+    def run(name, **args):
+        return a._run_tool({"id": "c", "function": {"name": name, "arguments": json.dumps(args)}})
+    outs = [run("revise_slides", slides=[]) for _ in range(5)]
     assert all("Stop editing" in o for o in outs[3:]) and not any("Stop editing" in o for o in outs[:3])
+    # other slides, another deck and ordinary edits are other work: thirty comments to fix is not a loop
+    more = [run("revise_slides", deck="d.pptx", slides=[n]) for n in range(9)] + [run("revise_slides", deck="e.pptx", slides=[])]
+    more += [run("edit_office_file", path="d.pptx", edits=[{"n": n}]) for n in range(9)]
+    assert not any("Stop editing" in o for o in more)
 
 
 def test_a_deck_built_this_turn_is_reworked_at_most_twice(tmp_path, monkeypatch):
+    """One place counts this since the same two were counted twice (agent/after_build.py): a deck that was really finished."""
     a = Agent(str(tmp_path), mode="auto")
     a.emit = lambda e: None
+    _deck(tmp_path)
+    said = {"make_deck": "Built.\nFiles:\n- d.pptx\n", "revise_slides": "Slide 1 was drawn again."}
+    monkeypatch.setattr(a, "_run_tool", lambda c, cut=False: said[c["function"]["name"].rsplit("__", 1)[-1]])
+    g = {}
 
-    def run(name):
-        return a._run_tool({"id": "c", "function": {"name": name, "arguments": json.dumps({})}})
-    run("make_deck")
-    outs = [run("revise_slides") for _ in range(4)]
-    assert not any("already been reworked" in o for o in outs[:2])
-    assert all("already been reworked" in o for o in outs[2:])
+    def run(name, **args):
+        return a._guarded_tool({"id": "c", "function": {"name": "mcp__meshpool-office__" + name, "arguments": json.dumps(args)}}, g)
+    run("make_deck", request="a deck")
+    outs = [run("revise_slides", deck="d.pptx", request=f"shorter title {n}") for n in range(4)]
+    assert not any("Not run" in o for o in outs[:2])
+    assert all("Not run: the file is built" in o for o in outs[2:])

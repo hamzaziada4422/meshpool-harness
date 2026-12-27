@@ -1,0 +1,2224 @@
+Date,Account,Account name,Journal,Source,Description,User,Debit,Credit
+01/07/2025,1100,Trade debtors,J70001,Sales,INV21001 Tasman Pacific Export (NZ),auto,1768.27,
+01/07/2025,4010,"Sales, export (GST-free)",J70001,Sales,INV21001 Tasman Pacific Export (NZ),auto,,1768.27
+01/07/2025,1100,Trade debtors,J70002,Sales,INV21002 Boorooma Mining,auto,13017.26,
+01/07/2025,4000,"Sales, domestic",J70002,Sales,INV21002 Boorooma Mining,auto,,11833.87
+01/07/2025,2200,GST collected,J70002,Sales,INV21002 Boorooma Mining,auto,,1183.39
+02/07/2025,5000,Materials,J70501,Purchases,Steel and parts,t.nguyen,2470.10,
+02/07/2025,2210,GST paid,J70501,Purchases,Steel and parts,t.nguyen,247.01,
+02/07/2025,2100,Trade creditors,J70501,Purchases,Steel and parts,t.nguyen,,2717.11
+02/07/2025,6500,Other expenses,J70722,Purchases,"Workshop, office and travel",t.nguyen,506.04,
+02/07/2025,2210,GST paid,J70722,Purchases,"Workshop, office and travel",t.nguyen,50.60,
+02/07/2025,2100,Trade creditors,J70722,Purchases,"Workshop, office and travel",t.nguyen,,556.64
+03/07/2025,1100,Trade debtors,J70003,Sales,INV21003 Other small customers,auto,10129.30,
+03/07/2025,4000,"Sales, domestic",J70003,Sales,INV21003 Other small customers,auto,,9208.45
+03/07/2025,2200,GST collected,J70003,Sales,INV21003 Other small customers,auto,,920.85
+03/07/2025,1100,Trade debtors,J70004,Sales,INV21004 Tasman Pacific Export (NZ),auto,6189.24,
+03/07/2025,4010,"Sales, export (GST-free)",J70004,Sales,INV21004 Tasman Pacific Export (NZ),auto,,6189.24
+04/07/2025,1100,Trade debtors,J70005,Sales,INV21005 Other small customers,auto,11864.90,
+04/07/2025,4000,"Sales, domestic",J70005,Sales,INV21005 Other small customers,auto,,10786.27
+04/07/2025,2200,GST collected,J70005,Sales,INV21005 Other small customers,auto,,1078.63
+04/07/2025,1100,Trade debtors,J70006,Sales,INV21006 Tasman Pacific Export (NZ),auto,6876.69,
+04/07/2025,4010,"Sales, export (GST-free)",J70006,Sales,INV21006 Tasman Pacific Export (NZ),auto,,6876.69
+05/07/2025,6500,Other expenses,J70586,Purchases,"Workshop, office and travel",t.nguyen,255.68,
+05/07/2025,2210,GST paid,J70586,Purchases,"Workshop, office and travel",t.nguyen,25.57,
+05/07/2025,2100,Trade creditors,J70586,Purchases,"Workshop, office and travel",t.nguyen,,281.25
+05/07/2025,6300,Repairs and maintenance,J70785,Purchases,Service visit,p.donnelly,837.09,
+05/07/2025,2210,GST paid,J70785,Purchases,Service visit,p.donnelly,83.71,
+05/07/2025,2100,Trade creditors,J70785,Purchases,Service visit,p.donnelly,,920.80
+06/07/2025,5000,Materials,J70544,Purchases,Steel and parts,p.donnelly,4621.28,
+06/07/2025,2210,GST paid,J70544,Purchases,Steel and parts,p.donnelly,462.13,
+06/07/2025,2100,Trade creditors,J70544,Purchases,Steel and parts,p.donnelly,,5083.41
+07/07/2025,5000,Materials,J70617,Purchases,Steel and parts,t.nguyen,3240.72,
+07/07/2025,2210,GST paid,J70617,Purchases,Steel and parts,t.nguyen,324.07,
+07/07/2025,2100,Trade creditors,J70617,Purchases,Steel and parts,t.nguyen,,3564.79
+08/07/2025,1100,Trade debtors,J70007,Sales,INV21007 Yarra Glen Winery,auto,5958.04,
+08/07/2025,4000,"Sales, domestic",J70007,Sales,INV21007 Yarra Glen Winery,auto,,5416.40
+08/07/2025,2200,GST collected,J70007,Sales,INV21007 Yarra Glen Winery,auto,,541.64
+08/07/2025,5000,Materials,J70554,Purchases,Steel and parts,t.nguyen,604.37,
+08/07/2025,2210,GST paid,J70554,Purchases,Steel and parts,t.nguyen,60.44,
+08/07/2025,2100,Trade creditors,J70554,Purchases,Steel and parts,t.nguyen,,664.81
+09/07/2025,1100,Trade debtors,J70008,Sales,INV21008 Southline Rail Pty Ltd,auto,2876.96,
+09/07/2025,4000,"Sales, domestic",J70008,Sales,INV21008 Southline Rail Pty Ltd,auto,,2615.42
+09/07/2025,2200,GST collected,J70008,Sales,INV21008 Southline Rail Pty Ltd,auto,,261.54
+09/07/2025,5000,Materials,J70689,Purchases,Steel and parts,p.donnelly,1492.12,
+09/07/2025,2210,GST paid,J70689,Purchases,Steel and parts,p.donnelly,149.21,
+09/07/2025,2100,Trade creditors,J70689,Purchases,Steel and parts,p.donnelly,,1641.33
+09/07/2025,5000,Materials,J70817,Purchases,Steel and parts,p.donnelly,1361.67,
+09/07/2025,2210,GST paid,J70817,Purchases,Steel and parts,p.donnelly,136.17,
+09/07/2025,2100,Trade creditors,J70817,Purchases,Steel and parts,p.donnelly,,1497.84
+10/07/2025,1100,Trade debtors,J70009,Sales,INV21009 Kestrel Dairy Co-op,auto,13197.42,
+10/07/2025,4000,"Sales, domestic",J70009,Sales,INV21009 Kestrel Dairy Co-op,auto,,11997.65
+10/07/2025,2200,GST collected,J70009,Sales,INV21009 Kestrel Dairy Co-op,auto,,1199.77
+10/07/2025,5000,Materials,J70717,Purchases,Steel and parts,p.donnelly,2669.06,
+10/07/2025,2210,GST paid,J70717,Purchases,Steel and parts,p.donnelly,266.91,
+10/07/2025,2100,Trade creditors,J70717,Purchases,Steel and parts,p.donnelly,,2935.97
+11/07/2025,5000,Materials,J70754,Purchases,Steel and parts,t.nguyen,1203.21,
+11/07/2025,2210,GST paid,J70754,Purchases,Steel and parts,t.nguyen,120.32,
+11/07/2025,2100,Trade creditors,J70754,Purchases,Steel and parts,t.nguyen,,1323.53
+14/07/2025,1100,Trade debtors,J70010,Sales,INV21010 Murrindal Shire Council,auto,13051.89,
+14/07/2025,4000,"Sales, domestic",J70010,Sales,INV21010 Murrindal Shire Council,auto,,11865.35
+14/07/2025,2200,GST collected,J70010,Sales,INV21010 Murrindal Shire Council,auto,,1186.54
+14/07/2025,5000,Materials,J70727,Purchases,Steel and parts,p.donnelly,330.24,
+14/07/2025,2210,GST paid,J70727,Purchases,Steel and parts,p.donnelly,33.02,
+14/07/2025,2100,Trade creditors,J70727,Purchases,Steel and parts,p.donnelly,,363.26
+15/07/2025,1100,Trade debtors,J70011,Sales,INV21011 Southline Rail Pty Ltd,auto,22169.33,
+15/07/2025,4000,"Sales, domestic",J70011,Sales,INV21011 Southline Rail Pty Ltd,auto,,20153.94
+15/07/2025,2200,GST collected,J70011,Sales,INV21011 Southline Rail Pty Ltd,auto,,2015.39
+15/07/2025,1100,Trade debtors,J70012,Sales,INV21012 Boorooma Mining,auto,9196.18,
+15/07/2025,4000,"Sales, domestic",J70012,Sales,INV21012 Boorooma Mining,auto,,8360.16
+15/07/2025,2200,GST collected,J70012,Sales,INV21012 Boorooma Mining,auto,,836.02
+16/07/2025,1100,Trade debtors,J70013,Sales,INV21013 Southline Rail Pty Ltd,auto,22223.47,
+16/07/2025,4000,"Sales, domestic",J70013,Sales,INV21013 Southline Rail Pty Ltd,auto,,20203.15
+16/07/2025,2200,GST collected,J70013,Sales,INV21013 Southline Rail Pty Ltd,auto,,2020.32
+16/07/2025,6500,Other expenses,J70796,Purchases,"Workshop, office and travel",p.donnelly,382.44,
+16/07/2025,2210,GST paid,J70796,Purchases,"Workshop, office and travel",p.donnelly,38.24,
+16/07/2025,2100,Trade creditors,J70796,Purchases,"Workshop, office and travel",p.donnelly,,420.68
+17/07/2025,5000,Materials,J70804,Purchases,Steel and parts,t.nguyen,2512.71,
+17/07/2025,2210,GST paid,J70804,Purchases,Steel and parts,t.nguyen,251.27,
+17/07/2025,2100,Trade creditors,J70804,Purchases,Steel and parts,t.nguyen,,2763.98
+18/07/2025,1100,Trade debtors,J70014,Sales,INV21014 Other small customers,auto,4151.23,
+18/07/2025,4000,"Sales, domestic",J70014,Sales,INV21014 Other small customers,auto,,3773.85
+18/07/2025,2200,GST collected,J70014,Sales,INV21014 Other small customers,auto,,377.38
+18/07/2025,5000,Materials,J70735,Purchases,Steel and parts,p.donnelly,3321.91,
+18/07/2025,2210,GST paid,J70735,Purchases,Steel and parts,p.donnelly,332.19,
+18/07/2025,2100,Trade creditors,J70735,Purchases,Steel and parts,p.donnelly,,3654.10
+18/07/2025,5000,Materials,J70803,Purchases,Steel and parts,p.donnelly,2174.70,
+18/07/2025,2210,GST paid,J70803,Purchases,Steel and parts,p.donnelly,217.47,
+18/07/2025,2100,Trade creditors,J70803,Purchases,Steel and parts,p.donnelly,,2392.17
+20/07/2025,5000,Materials,J70776,Purchases,Steel and parts,t.nguyen,2279.28,
+20/07/2025,2210,GST paid,J70776,Purchases,Steel and parts,t.nguyen,227.93,
+20/07/2025,2100,Trade creditors,J70776,Purchases,Steel and parts,t.nguyen,,2507.21
+21/07/2025,1100,Trade debtors,J70015,Sales,INV21015 Other small customers,auto,5723.14,
+21/07/2025,4000,"Sales, domestic",J70015,Sales,INV21015 Other small customers,auto,,5202.85
+21/07/2025,2200,GST collected,J70015,Sales,INV21015 Other small customers,auto,,520.29
+21/07/2025,1000,Bank,J70250,Bank,Receipt INV21002,t.nguyen,13017.26,
+21/07/2025,1100,Trade debtors,J70250,Bank,Receipt INV21002,t.nguyen,,13017.26
+21/07/2025,6500,Other expenses,J70603,Purchases,"Workshop, office and travel",t.nguyen,298.39,
+21/07/2025,2210,GST paid,J70603,Purchases,"Workshop, office and travel",t.nguyen,29.84,
+21/07/2025,2100,Trade creditors,J70603,Purchases,"Workshop, office and travel",t.nguyen,,328.23
+21/07/2025,6500,Other expenses,J70713,Purchases,"Workshop, office and travel",p.donnelly,90.91,
+21/07/2025,2210,GST paid,J70713,Purchases,"Workshop, office and travel",p.donnelly,9.09,
+21/07/2025,2100,Trade creditors,J70713,Purchases,"Workshop, office and travel",p.donnelly,,100.00
+22/07/2025,1100,Trade debtors,J70016,Sales,INV21016 Tasman Pacific Export (NZ),auto,14150.97,
+22/07/2025,4010,"Sales, export (GST-free)",J70016,Sales,INV21016 Tasman Pacific Export (NZ),auto,,14150.97
+22/07/2025,5000,Materials,J70769,Purchases,Steel and parts,p.donnelly,2438.84,
+22/07/2025,2210,GST paid,J70769,Purchases,Steel and parts,p.donnelly,243.88,
+22/07/2025,2100,Trade creditors,J70769,Purchases,Steel and parts,p.donnelly,,2682.72
+23/07/2025,5000,Materials,J70493,Purchases,Steel and parts,t.nguyen,4362.59,
+23/07/2025,2210,GST paid,J70493,Purchases,Steel and parts,t.nguyen,436.26,
+23/07/2025,2100,Trade creditors,J70493,Purchases,Steel and parts,t.nguyen,,4798.85
+23/07/2025,6500,Other expenses,J70508,Purchases,"Workshop, office and travel",t.nguyen,565.45,
+23/07/2025,2210,GST paid,J70508,Purchases,"Workshop, office and travel",t.nguyen,56.55,
+23/07/2025,2100,Trade creditors,J70508,Purchases,"Workshop, office and travel",t.nguyen,,622.00
+23/07/2025,5000,Materials,J70634,Purchases,Steel and parts,t.nguyen,1454.99,
+23/07/2025,2210,GST paid,J70634,Purchases,Steel and parts,t.nguyen,145.50,
+23/07/2025,2100,Trade creditors,J70634,Purchases,Steel and parts,t.nguyen,,1600.49
+23/07/2025,5000,Materials,J70697,Purchases,Steel and parts,p.donnelly,1457.48,
+23/07/2025,2210,GST paid,J70697,Purchases,Steel and parts,p.donnelly,145.75,
+23/07/2025,2100,Trade creditors,J70697,Purchases,Steel and parts,p.donnelly,,1603.23
+23/07/2025,5000,Materials,J70702,Purchases,Steel and parts,p.donnelly,1461.06,
+23/07/2025,2210,GST paid,J70702,Purchases,Steel and parts,p.donnelly,146.11,
+23/07/2025,2100,Trade creditors,J70702,Purchases,Steel and parts,p.donnelly,,1607.17
+25/07/2025,6500,Other expenses,J70730,Purchases,"Workshop, office and travel",t.nguyen,465.14,
+25/07/2025,2210,GST paid,J70730,Purchases,"Workshop, office and travel",t.nguyen,46.51,
+25/07/2025,2100,Trade creditors,J70730,Purchases,"Workshop, office and travel",t.nguyen,,511.65
+26/07/2025,5000,Materials,J70585,Purchases,Steel and parts,t.nguyen,3686.96,
+26/07/2025,2210,GST paid,J70585,Purchases,Steel and parts,t.nguyen,368.70,
+26/07/2025,2100,Trade creditors,J70585,Purchases,Steel and parts,t.nguyen,,4055.66
+27/07/2025,5000,Materials,J70653,Purchases,Steel and parts,p.donnelly,2503.12,
+27/07/2025,2210,GST paid,J70653,Purchases,Steel and parts,p.donnelly,250.31,
+27/07/2025,2100,Trade creditors,J70653,Purchases,Steel and parts,p.donnelly,,2753.43
+28/07/2025,1100,Trade debtors,J70017,Sales,INV21017 Southline Rail Pty Ltd,auto,23826.36,
+28/07/2025,4000,"Sales, domestic",J70017,Sales,INV21017 Southline Rail Pty Ltd,auto,,21660.33
+28/07/2025,2200,GST collected,J70017,Sales,INV21017 Southline Rail Pty Ltd,auto,,2166.03
+28/07/2025,1100,Trade debtors,J70018,Sales,INV21018 Kestrel Dairy Co-op,auto,13837.06,
+28/07/2025,4000,"Sales, domestic",J70018,Sales,INV21018 Kestrel Dairy Co-op,auto,,12579.15
+28/07/2025,2200,GST collected,J70018,Sales,INV21018 Kestrel Dairy Co-op,auto,,1257.91
+30/07/2025,1100,Trade debtors,J70019,Sales,INV21019 Kestrel Dairy Co-op,auto,54989.83,
+30/07/2025,4000,"Sales, domestic",J70019,Sales,INV21019 Kestrel Dairy Co-op,auto,,49990.75
+30/07/2025,2200,GST collected,J70019,Sales,INV21019 Kestrel Dairy Co-op,auto,,4999.08
+30/07/2025,1100,Trade debtors,J70020,Sales,INV21020 Boorooma Mining,auto,4546.73,
+30/07/2025,4000,"Sales, domestic",J70020,Sales,INV21020 Boorooma Mining,auto,,4133.39
+30/07/2025,2200,GST collected,J70020,Sales,INV21020 Boorooma Mining,auto,,413.34
+30/07/2025,1000,Bank,J70256,Bank,Receipt INV21008,t.nguyen,2876.96,
+30/07/2025,1100,Trade debtors,J70256,Bank,Receipt INV21008,t.nguyen,,2876.96
+30/07/2025,5000,Materials,J70622,Purchases,Steel and parts,t.nguyen,2059.47,
+30/07/2025,2210,GST paid,J70622,Purchases,Steel and parts,t.nguyen,205.95,
+30/07/2025,2100,Trade creditors,J70622,Purchases,Steel and parts,t.nguyen,,2265.42
+30/07/2025,5000,Materials,J70627,Purchases,Steel and parts,t.nguyen,1030.53,
+30/07/2025,2210,GST paid,J70627,Purchases,Steel and parts,t.nguyen,103.05,
+30/07/2025,2100,Trade creditors,J70627,Purchases,Steel and parts,t.nguyen,,1133.58
+31/07/2025,1100,Trade debtors,J70021,Sales,INV21021 Boorooma Mining,auto,4902.22,
+31/07/2025,4000,"Sales, domestic",J70021,Sales,INV21021 Boorooma Mining,auto,,4456.56
+31/07/2025,2200,GST collected,J70021,Sales,INV21021 Boorooma Mining,auto,,445.66
+31/07/2025,1100,Trade debtors,J70022,Sales,INV21022 Kestrel Dairy Co-op,auto,5786.55,
+31/07/2025,4000,"Sales, domestic",J70022,Sales,INV21022 Kestrel Dairy Co-op,auto,,5260.50
+31/07/2025,2200,GST collected,J70022,Sales,INV21022 Kestrel Dairy Co-op,auto,,526.05
+31/07/2025,6100,Wages and salaries,J70460,Payroll,Payroll July 2025,auto,184683.96,
+31/07/2025,1000,Bank,J70460,Payroll,Payroll July 2025,auto,,184683.96
+31/07/2025,6110,Superannuation expense,J70461,Payroll,Super July 2025,auto,19856.06,
+31/07/2025,2300,Superannuation payable,J70461,Payroll,Super July 2025,auto,,19856.06
+31/07/2025,6500,Other expenses,J70595,Purchases,"Workshop, office and travel",t.nguyen,806.29,
+31/07/2025,2210,GST paid,J70595,Purchases,"Workshop, office and travel",t.nguyen,80.63,
+31/07/2025,2100,Trade creditors,J70595,Purchases,"Workshop, office and travel",t.nguyen,,886.92
+31/07/2025,5000,Materials,J70629,Purchases,Steel and parts,t.nguyen,1384.09,
+31/07/2025,2210,GST paid,J70629,Purchases,Steel and parts,t.nguyen,138.41,
+31/07/2025,2100,Trade creditors,J70629,Purchases,Steel and parts,t.nguyen,,1522.50
+31/07/2025,6300,Repairs and maintenance,J70749,Purchases,Service visit,t.nguyen,830.62,
+31/07/2025,2210,GST paid,J70749,Purchases,Service visit,t.nguyen,83.06,
+31/07/2025,2100,Trade creditors,J70749,Purchases,Service visit,t.nguyen,,913.68
+01/08/2025,1100,Trade debtors,J70023,Sales,INV21023 Murrindal Shire Council,auto,6486.55,
+01/08/2025,4000,"Sales, domestic",J70023,Sales,INV21023 Murrindal Shire Council,auto,,5896.86
+01/08/2025,2200,GST collected,J70023,Sales,INV21023 Murrindal Shire Council,auto,,589.69
+01/08/2025,5000,Materials,J70519,Purchases,Steel and parts,t.nguyen,2381.49,
+01/08/2025,2210,GST paid,J70519,Purchases,Steel and parts,t.nguyen,238.15,
+01/08/2025,2100,Trade creditors,J70519,Purchases,Steel and parts,t.nguyen,,2619.64
+01/08/2025,6500,Other expenses,J70531,Purchases,"Workshop, office and travel",p.donnelly,212.25,
+01/08/2025,2210,GST paid,J70531,Purchases,"Workshop, office and travel",p.donnelly,21.23,
+01/08/2025,2100,Trade creditors,J70531,Purchases,"Workshop, office and travel",p.donnelly,,233.48
+02/08/2025,1000,Bank,J70253,Bank,Receipt INV21005,t.nguyen,11864.90,
+02/08/2025,1100,Trade debtors,J70253,Bank,Receipt INV21005,t.nguyen,,11864.90
+02/08/2025,6500,Other expenses,J70548,Purchases,"Workshop, office and travel",t.nguyen,1287.68,
+02/08/2025,2210,GST paid,J70548,Purchases,"Workshop, office and travel",t.nguyen,128.77,
+02/08/2025,2100,Trade creditors,J70548,Purchases,"Workshop, office and travel",t.nguyen,,1416.45
+02/08/2025,6500,Other expenses,J70709,Purchases,"Workshop, office and travel",t.nguyen,361.82,
+02/08/2025,2210,GST paid,J70709,Purchases,"Workshop, office and travel",t.nguyen,36.18,
+02/08/2025,2100,Trade creditors,J70709,Purchases,"Workshop, office and travel",t.nguyen,,398.00
+04/08/2025,1100,Trade debtors,J70024,Sales,INV21024 Southline Rail Pty Ltd,auto,5316.77,
+04/08/2025,4000,"Sales, domestic",J70024,Sales,INV21024 Southline Rail Pty Ltd,auto,,4833.43
+04/08/2025,2200,GST collected,J70024,Sales,INV21024 Southline Rail Pty Ltd,auto,,483.34
+04/08/2025,1100,Trade debtors,J70025,Sales,INV21025 Other small customers,auto,3801.28,
+04/08/2025,4000,"Sales, domestic",J70025,Sales,INV21025 Other small customers,auto,,3455.71
+04/08/2025,2200,GST collected,J70025,Sales,INV21025 Other small customers,auto,,345.57
+05/08/2025,1100,Trade debtors,J70026,Sales,INV21026 Southline Rail Pty Ltd,auto,2757.24,
+05/08/2025,4000,"Sales, domestic",J70026,Sales,INV21026 Southline Rail Pty Ltd,auto,,2506.58
+05/08/2025,2200,GST collected,J70026,Sales,INV21026 Southline Rail Pty Ltd,auto,,250.66
+05/08/2025,6300,Repairs and maintenance,J70563,Purchases,Service visit,p.donnelly,123.97,
+05/08/2025,2210,GST paid,J70563,Purchases,Service visit,p.donnelly,12.40,
+05/08/2025,2100,Trade creditors,J70563,Purchases,Service visit,p.donnelly,,136.37
+05/08/2025,5000,Materials,J70639,Purchases,Steel and parts,p.donnelly,7754.94,
+05/08/2025,2210,GST paid,J70639,Purchases,Steel and parts,p.donnelly,775.49,
+05/08/2025,2100,Trade creditors,J70639,Purchases,Steel and parts,p.donnelly,,8530.43
+05/08/2025,5000,Materials,J70762,Purchases,Steel and parts,t.nguyen,3391.96,
+05/08/2025,2210,GST paid,J70762,Purchases,Steel and parts,t.nguyen,339.20,
+05/08/2025,2100,Trade creditors,J70762,Purchases,Steel and parts,t.nguyen,,3731.16
+06/08/2025,1100,Trade debtors,J70027,Sales,INV21027 Kestrel Dairy Co-op,auto,5168.44,
+06/08/2025,4000,"Sales, domestic",J70027,Sales,INV21027 Kestrel Dairy Co-op,auto,,4698.58
+06/08/2025,2200,GST collected,J70027,Sales,INV21027 Kestrel Dairy Co-op,auto,,469.86
+06/08/2025,1100,Trade debtors,J70028,Sales,INV21028 Ironbark Quarries,auto,3237.77,
+06/08/2025,4000,"Sales, domestic",J70028,Sales,INV21028 Ironbark Quarries,auto,,2943.43
+06/08/2025,2200,GST collected,J70028,Sales,INV21028 Ironbark Quarries,auto,,294.34
+08/08/2025,1100,Trade debtors,J70029,Sales,INV21029 Tasman Pacific Export (NZ),auto,4341.32,
+08/08/2025,4010,"Sales, export (GST-free)",J70029,Sales,INV21029 Tasman Pacific Export (NZ),auto,,4341.32
+08/08/2025,1100,Trade debtors,J70030,Sales,INV21030 Other small customers,auto,5208.69,
+08/08/2025,4000,"Sales, domestic",J70030,Sales,INV21030 Other small customers,auto,,4735.17
+08/08/2025,2200,GST collected,J70030,Sales,INV21030 Other small customers,auto,,473.52
+09/08/2025,5000,Materials,J70645,Purchases,Steel and parts,p.donnelly,4003.47,
+09/08/2025,2210,GST paid,J70645,Purchases,Steel and parts,p.donnelly,400.35,
+09/08/2025,2100,Trade creditors,J70645,Purchases,Steel and parts,p.donnelly,,4403.82
+11/08/2025,1100,Trade debtors,J70031,Sales,INV21031 Southline Rail Pty Ltd,auto,11345.77,
+11/08/2025,4000,"Sales, domestic",J70031,Sales,INV21031 Southline Rail Pty Ltd,auto,,10314.34
+11/08/2025,2200,GST collected,J70031,Sales,INV21031 Southline Rail Pty Ltd,auto,,1031.43
+11/08/2025,1100,Trade debtors,J70032,Sales,INV21032 Tasman Pacific Export (NZ),auto,4495.89,
+11/08/2025,4010,"Sales, export (GST-free)",J70032,Sales,INV21032 Tasman Pacific Export (NZ),auto,,4495.89
+11/08/2025,5000,Materials,J70517,Purchases,Steel and parts,p.donnelly,528.98,
+11/08/2025,2210,GST paid,J70517,Purchases,Steel and parts,p.donnelly,52.90,
+11/08/2025,2100,Trade creditors,J70517,Purchases,Steel and parts,p.donnelly,,581.88
+12/08/2025,6500,Other expenses,J70685,Purchases,"Workshop, office and travel",t.nguyen,320.65,
+12/08/2025,2210,GST paid,J70685,Purchases,"Workshop, office and travel",t.nguyen,32.06,
+12/08/2025,2100,Trade creditors,J70685,Purchases,"Workshop, office and travel",t.nguyen,,352.72
+12/08/2025,6300,Repairs and maintenance,J70692,Purchases,Service visit,p.donnelly,734.90,
+12/08/2025,2210,GST paid,J70692,Purchases,Service visit,p.donnelly,73.49,
+12/08/2025,2100,Trade creditors,J70692,Purchases,Service visit,p.donnelly,,808.39
+13/08/2025,1000,Bank,J70263,Bank,Receipt INV21015,t.nguyen,5723.14,
+13/08/2025,1100,Trade debtors,J70263,Bank,Receipt INV21015,t.nguyen,,5723.14
+14/08/2025,1100,Trade debtors,J70033,Sales,INV21033 Kestrel Dairy Co-op,auto,4703.21,
+14/08/2025,4000,"Sales, domestic",J70033,Sales,INV21033 Kestrel Dairy Co-op,auto,,4275.65
+14/08/2025,2200,GST collected,J70033,Sales,INV21033 Kestrel Dairy Co-op,auto,,427.56
+14/08/2025,1500,Plant and equipment at cost,J70484,Purchases,"Hallam Machine Tools 5521: CNC lathe, second hand",p.donnelly,84600.00,
+14/08/2025,2210,GST paid,J70484,Purchases,"Hallam Machine Tools 5521: CNC lathe, second hand",p.donnelly,8460.00,
+14/08/2025,2100,Trade creditors,J70484,Purchases,"Hallam Machine Tools 5521: CNC lathe, second hand",p.donnelly,,93060.00
+15/08/2025,1000,Bank,J70255,Bank,Receipt INV21007,t.nguyen,5958.04,
+15/08/2025,1100,Trade debtors,J70255,Bank,Receipt INV21007,t.nguyen,,5958.04
+15/08/2025,5000,Materials,J70816,Purchases,Steel and parts,t.nguyen,1062.31,
+15/08/2025,2210,GST paid,J70816,Purchases,Steel and parts,t.nguyen,106.23,
+15/08/2025,2100,Trade creditors,J70816,Purchases,Steel and parts,t.nguyen,,1168.54
+16/08/2025,6500,Other expenses,J70518,Purchases,"Workshop, office and travel",t.nguyen,461.13,
+16/08/2025,2210,GST paid,J70518,Purchases,"Workshop, office and travel",t.nguyen,46.11,
+16/08/2025,2100,Trade creditors,J70518,Purchases,"Workshop, office and travel",t.nguyen,,507.24
+17/08/2025,1000,Bank,J70254,Bank,Receipt INV21006,t.nguyen,6876.69,
+17/08/2025,1100,Trade debtors,J70254,Bank,Receipt INV21006,t.nguyen,,6876.69
+17/08/2025,1000,Bank,J70261,Bank,Receipt INV21013,t.nguyen,22223.47,
+17/08/2025,1100,Trade debtors,J70261,Bank,Receipt INV21013,t.nguyen,,22223.47
+17/08/2025,5000,Materials,J70533,Purchases,Steel and parts,t.nguyen,1015.94,
+17/08/2025,2210,GST paid,J70533,Purchases,Steel and parts,t.nguyen,101.59,
+17/08/2025,2100,Trade creditors,J70533,Purchases,Steel and parts,t.nguyen,,1117.53
+17/08/2025,5000,Materials,J70748,Purchases,Steel and parts,t.nguyen,1807.28,
+17/08/2025,2210,GST paid,J70748,Purchases,Steel and parts,t.nguyen,180.73,
+17/08/2025,2100,Trade creditors,J70748,Purchases,Steel and parts,t.nguyen,,1988.01
+18/08/2025,1100,Trade debtors,J70034,Sales,INV21034 Kestrel Dairy Co-op,auto,8419.58,
+18/08/2025,4000,"Sales, domestic",J70034,Sales,INV21034 Kestrel Dairy Co-op,auto,,7654.16
+18/08/2025,2200,GST collected,J70034,Sales,INV21034 Kestrel Dairy Co-op,auto,,765.42
+18/08/2025,6500,Other expenses,J70665,Purchases,"Workshop, office and travel",p.donnelly,297.12,
+18/08/2025,2210,GST paid,J70665,Purchases,"Workshop, office and travel",p.donnelly,29.71,
+18/08/2025,2100,Trade creditors,J70665,Purchases,"Workshop, office and travel",p.donnelly,,326.83
+18/08/2025,5000,Materials,J70805,Purchases,Steel and parts,t.nguyen,2587.57,
+18/08/2025,2210,GST paid,J70805,Purchases,Steel and parts,t.nguyen,258.76,
+18/08/2025,2100,Trade creditors,J70805,Purchases,Steel and parts,t.nguyen,,2846.33
+19/08/2025,1100,Trade debtors,J70035,Sales,INV21035 Other small customers,auto,10669.88,
+19/08/2025,4000,"Sales, domestic",J70035,Sales,INV21035 Other small customers,auto,,9699.89
+19/08/2025,2200,GST collected,J70035,Sales,INV21035 Other small customers,auto,,969.99
+20/08/2025,1000,Bank,J70260,Bank,Receipt INV21012,t.nguyen,9196.18,
+20/08/2025,1100,Trade debtors,J70260,Bank,Receipt INV21012,t.nguyen,,9196.18
+21/08/2025,1100,Trade debtors,J70036,Sales,INV21036 Ironbark Quarries,auto,6962.71,
+21/08/2025,4000,"Sales, domestic",J70036,Sales,INV21036 Ironbark Quarries,auto,,6329.74
+21/08/2025,2200,GST collected,J70036,Sales,INV21036 Ironbark Quarries,auto,,632.97
+21/08/2025,1100,Trade debtors,J70037,Sales,INV21037 Tasman Pacific Export (NZ),auto,12185.40,
+21/08/2025,4010,"Sales, export (GST-free)",J70037,Sales,INV21037 Tasman Pacific Export (NZ),auto,,12185.40
+21/08/2025,1000,Bank,J70266,Bank,Receipt INV21018,t.nguyen,13837.06,
+21/08/2025,1100,Trade debtors,J70266,Bank,Receipt INV21018,t.nguyen,,13837.06
+21/08/2025,6300,Repairs and maintenance,J70561,Purchases,Service visit,t.nguyen,502.11,
+21/08/2025,2210,GST paid,J70561,Purchases,Service visit,t.nguyen,50.21,
+21/08/2025,2100,Trade creditors,J70561,Purchases,Service visit,t.nguyen,,552.32
+22/08/2025,1100,Trade debtors,J70038,Sales,INV21038 Southline Rail Pty Ltd,auto,2082.60,
+22/08/2025,4000,"Sales, domestic",J70038,Sales,INV21038 Southline Rail Pty Ltd,auto,,1893.27
+22/08/2025,2200,GST collected,J70038,Sales,INV21038 Southline Rail Pty Ltd,auto,,189.33
+22/08/2025,1100,Trade debtors,J70039,Sales,INV21039 Yarra Glen Winery,auto,8806.58,
+22/08/2025,4000,"Sales, domestic",J70039,Sales,INV21039 Yarra Glen Winery,auto,,8005.98
+22/08/2025,2200,GST collected,J70039,Sales,INV21039 Yarra Glen Winery,auto,,800.60
+22/08/2025,6500,Other expenses,J70763,Purchases,"Workshop, office and travel",t.nguyen,744.50,
+22/08/2025,2210,GST paid,J70763,Purchases,"Workshop, office and travel",t.nguyen,74.45,
+22/08/2025,2100,Trade creditors,J70763,Purchases,"Workshop, office and travel",t.nguyen,,818.95
+23/08/2025,6300,Repairs and maintenance,J70575,Purchases,Service visit,p.donnelly,728.48,
+23/08/2025,2210,GST paid,J70575,Purchases,Service visit,p.donnelly,72.85,
+23/08/2025,2100,Trade creditors,J70575,Purchases,Service visit,p.donnelly,,801.33
+23/08/2025,5000,Materials,J70582,Purchases,Steel and parts,p.donnelly,5678.00,
+23/08/2025,2210,GST paid,J70582,Purchases,Steel and parts,p.donnelly,567.80,
+23/08/2025,2100,Trade creditors,J70582,Purchases,Steel and parts,p.donnelly,,6245.80
+23/08/2025,6500,Other expenses,J70589,Purchases,"Workshop, office and travel",t.nguyen,1087.78,
+23/08/2025,2210,GST paid,J70589,Purchases,"Workshop, office and travel",t.nguyen,108.78,
+23/08/2025,2100,Trade creditors,J70589,Purchases,"Workshop, office and travel",t.nguyen,,1196.56
+24/08/2025,1000,Bank,J70252,Bank,Receipt INV21004,t.nguyen,6189.24,
+24/08/2025,1100,Trade debtors,J70252,Bank,Receipt INV21004,t.nguyen,,6189.24
+25/08/2025,1100,Trade debtors,J70040,Sales,INV21040 Kestrel Dairy Co-op,auto,6054.41,
+25/08/2025,4000,"Sales, domestic",J70040,Sales,INV21040 Kestrel Dairy Co-op,auto,,5504.01
+25/08/2025,2200,GST collected,J70040,Sales,INV21040 Kestrel Dairy Co-op,auto,,550.40
+25/08/2025,1100,Trade debtors,J70041,Sales,INV21041 Ironbark Quarries,auto,3633.59,
+25/08/2025,4000,"Sales, domestic",J70041,Sales,INV21041 Ironbark Quarries,auto,,3303.26
+25/08/2025,2200,GST collected,J70041,Sales,INV21041 Ironbark Quarries,auto,,330.33
+26/08/2025,1000,Bank,J70259,Bank,Receipt INV21011,t.nguyen,22169.33,
+26/08/2025,1100,Trade debtors,J70259,Bank,Receipt INV21011,t.nguyen,,22169.33
+26/08/2025,6500,Other expenses,J70535,Purchases,"Workshop, office and travel",t.nguyen,1321.44,
+26/08/2025,2210,GST paid,J70535,Purchases,"Workshop, office and travel",t.nguyen,132.14,
+26/08/2025,2100,Trade creditors,J70535,Purchases,"Workshop, office and travel",t.nguyen,,1453.58
+26/08/2025,6500,Other expenses,J70565,Purchases,"Workshop, office and travel",t.nguyen,451.37,
+26/08/2025,2210,GST paid,J70565,Purchases,"Workshop, office and travel",t.nguyen,45.14,
+26/08/2025,2100,Trade creditors,J70565,Purchases,"Workshop, office and travel",t.nguyen,,496.51
+27/08/2025,1100,Trade debtors,J70042,Sales,INV21042 Other small customers,auto,7895.53,
+27/08/2025,4000,"Sales, domestic",J70042,Sales,INV21042 Other small customers,auto,,7177.75
+27/08/2025,2200,GST collected,J70042,Sales,INV21042 Other small customers,auto,,717.78
+27/08/2025,6500,Other expenses,J70552,Purchases,"Workshop, office and travel",p.donnelly,543.69,
+27/08/2025,2210,GST paid,J70552,Purchases,"Workshop, office and travel",p.donnelly,54.37,
+27/08/2025,2100,Trade creditors,J70552,Purchases,"Workshop, office and travel",p.donnelly,,598.06
+28/08/2025,1100,Trade debtors,J70043,Sales,INV21043 Tasman Pacific Export (NZ),auto,20896.56,
+28/08/2025,4010,"Sales, export (GST-free)",J70043,Sales,INV21043 Tasman Pacific Export (NZ),auto,,20896.56
+28/08/2025,1100,Trade debtors,J70044,Sales,INV21044 Tasman Pacific Export (NZ),auto,7134.45,
+28/08/2025,4010,"Sales, export (GST-free)",J70044,Sales,INV21044 Tasman Pacific Export (NZ),auto,,7134.45
+29/08/2025,1000,Bank,J70265,Bank,Receipt INV21017,t.nguyen,23826.36,
+29/08/2025,1100,Trade debtors,J70265,Bank,Receipt INV21017,t.nguyen,,23826.36
+29/08/2025,6500,Other expenses,J70592,Purchases,"Workshop, office and travel",p.donnelly,1043.77,
+29/08/2025,2210,GST paid,J70592,Purchases,"Workshop, office and travel",p.donnelly,104.38,
+29/08/2025,2100,Trade creditors,J70592,Purchases,"Workshop, office and travel",p.donnelly,,1148.15
+29/08/2025,5000,Materials,J70708,Purchases,Steel and parts,p.donnelly,766.88,
+29/08/2025,2210,GST paid,J70708,Purchases,Steel and parts,p.donnelly,76.69,
+29/08/2025,2100,Trade creditors,J70708,Purchases,Steel and parts,p.donnelly,,843.57
+30/08/2025,1000,Bank,J70251,Bank,Receipt INV21003,t.nguyen,10129.30,
+30/08/2025,1100,Trade debtors,J70251,Bank,Receipt INV21003,t.nguyen,,10129.30
+30/08/2025,1000,Bank,J70276,Bank,Receipt INV21028,t.nguyen,3237.77,
+30/08/2025,1100,Trade debtors,J70276,Bank,Receipt INV21028,t.nguyen,,3237.77
+30/08/2025,6500,Other expenses,J70786,Purchases,"Workshop, office and travel",p.donnelly,446.69,
+30/08/2025,2210,GST paid,J70786,Purchases,"Workshop, office and travel",p.donnelly,44.67,
+30/08/2025,2100,Trade creditors,J70786,Purchases,"Workshop, office and travel",p.donnelly,,491.36
+31/08/2025,6100,Wages and salaries,J70462,Payroll,Payroll August 2025,auto,189532.73,
+31/08/2025,1000,Bank,J70462,Payroll,Payroll August 2025,auto,,189532.73
+31/08/2025,6110,Superannuation expense,J70463,Payroll,Super August 2025,auto,19691.37,
+31/08/2025,2300,Superannuation payable,J70463,Payroll,Super August 2025,auto,,19691.37
+31/08/2025,6500,Other expenses,J70668,Purchases,"Workshop, office and travel",t.nguyen,218.54,
+31/08/2025,2210,GST paid,J70668,Purchases,"Workshop, office and travel",t.nguyen,21.85,
+31/08/2025,2100,Trade creditors,J70668,Purchases,"Workshop, office and travel",t.nguyen,,240.39
+01/09/2025,1100,Trade debtors,J70045,Sales,INV21045 Murrindal Shire Council,auto,19075.60,
+01/09/2025,4000,"Sales, domestic",J70045,Sales,INV21045 Murrindal Shire Council,auto,,17341.45
+01/09/2025,2200,GST collected,J70045,Sales,INV21045 Murrindal Shire Council,auto,,1734.15
+01/09/2025,6500,Other expenses,J70640,Purchases,"Workshop, office and travel",t.nguyen,628.56,
+01/09/2025,2210,GST paid,J70640,Purchases,"Workshop, office and travel",t.nguyen,62.86,
+01/09/2025,2100,Trade creditors,J70640,Purchases,"Workshop, office and travel",t.nguyen,,691.42
+02/09/2025,1000,Bank,J70275,Bank,Receipt INV21027,t.nguyen,5168.44,
+02/09/2025,1100,Trade debtors,J70275,Bank,Receipt INV21027,t.nguyen,,5168.44
+02/09/2025,5000,Materials,J70594,Purchases,Steel and parts,t.nguyen,882.88,
+02/09/2025,2210,GST paid,J70594,Purchases,Steel and parts,t.nguyen,88.29,
+02/09/2025,2100,Trade creditors,J70594,Purchases,Steel and parts,t.nguyen,,971.17
+03/09/2025,1100,Trade debtors,J70046,Sales,INV21046 Southline Rail Pty Ltd,auto,8790.00,
+03/09/2025,4000,"Sales, domestic",J70046,Sales,INV21046 Southline Rail Pty Ltd,auto,,7990.91
+03/09/2025,2200,GST collected,J70046,Sales,INV21046 Southline Rail Pty Ltd,auto,,799.09
+03/09/2025,1100,Trade debtors,J70047,Sales,INV21047 Tasman Pacific Export (NZ),auto,7184.04,
+03/09/2025,4010,"Sales, export (GST-free)",J70047,Sales,INV21047 Tasman Pacific Export (NZ),auto,,7184.04
+03/09/2025,1000,Bank,J70268,Bank,Receipt INV21020,t.nguyen,4546.73,
+03/09/2025,1100,Trade debtors,J70268,Bank,Receipt INV21020,t.nguyen,,4546.73
+04/09/2025,1100,Trade debtors,J70048,Sales,INV21048 Southline Rail Pty Ltd,auto,3526.92,
+04/09/2025,4000,"Sales, domestic",J70048,Sales,INV21048 Southline Rail Pty Ltd,auto,,3206.29
+04/09/2025,2200,GST collected,J70048,Sales,INV21048 Southline Rail Pty Ltd,auto,,320.63
+04/09/2025,5000,Materials,J70795,Purchases,Steel and parts,p.donnelly,1538.86,
+04/09/2025,2210,GST paid,J70795,Purchases,Steel and parts,p.donnelly,153.89,
+04/09/2025,2100,Trade creditors,J70795,Purchases,Steel and parts,p.donnelly,,1692.75
+05/09/2025,1100,Trade debtors,J70049,Sales,INV21049 Murrindal Shire Council,auto,11394.23,
+05/09/2025,4000,"Sales, domestic",J70049,Sales,INV21049 Murrindal Shire Council,auto,,10358.39
+05/09/2025,2200,GST collected,J70049,Sales,INV21049 Murrindal Shire Council,auto,,1035.84
+05/09/2025,1100,Trade debtors,J70050,Sales,INV21050 Yarra Glen Winery,auto,5718.93,
+05/09/2025,4000,"Sales, domestic",J70050,Sales,INV21050 Yarra Glen Winery,auto,,5199.03
+05/09/2025,2200,GST collected,J70050,Sales,INV21050 Yarra Glen Winery,auto,,519.90
+06/09/2025,6500,Other expenses,J70670,Purchases,"Workshop, office and travel",p.donnelly,1080.92,
+06/09/2025,2210,GST paid,J70670,Purchases,"Workshop, office and travel",p.donnelly,108.09,
+06/09/2025,2100,Trade creditors,J70670,Purchases,"Workshop, office and travel",p.donnelly,,1189.01
+07/09/2025,1000,Bank,J70249,Bank,Receipt INV21001,t.nguyen,1768.27,
+07/09/2025,1100,Trade debtors,J70249,Bank,Receipt INV21001,t.nguyen,,1768.27
+08/09/2025,1000,Bank,J70264,Bank,Receipt INV21016,t.nguyen,14150.97,
+08/09/2025,1100,Trade debtors,J70264,Bank,Receipt INV21016,t.nguyen,,14150.97
+08/09/2025,6500,Other expenses,J70759,Purchases,"Workshop, office and travel",p.donnelly,1754.23,
+08/09/2025,2210,GST paid,J70759,Purchases,"Workshop, office and travel",p.donnelly,175.42,
+08/09/2025,2100,Trade creditors,J70759,Purchases,"Workshop, office and travel",p.donnelly,,1929.65
+09/09/2025,1100,Trade debtors,J70051,Sales,INV21051 Other small customers,auto,13843.00,
+09/09/2025,4000,"Sales, domestic",J70051,Sales,INV21051 Other small customers,auto,,12584.55
+09/09/2025,2200,GST collected,J70051,Sales,INV21051 Other small customers,auto,,1258.45
+09/09/2025,1000,Bank,J70258,Bank,Receipt INV21010,t.nguyen,13051.89,
+09/09/2025,1100,Trade debtors,J70258,Bank,Receipt INV21010,t.nguyen,,13051.89
+09/09/2025,5000,Materials,J70773,Purchases,Steel and parts,t.nguyen,1476.14,
+09/09/2025,2210,GST paid,J70773,Purchases,Steel and parts,t.nguyen,147.61,
+09/09/2025,2100,Trade creditors,J70773,Purchases,Steel and parts,t.nguyen,,1623.75
+10/09/2025,1100,Trade debtors,J70052,Sales,INV21052 Ironbark Quarries,auto,9457.16,
+10/09/2025,4000,"Sales, domestic",J70052,Sales,INV21052 Ironbark Quarries,auto,,8597.42
+10/09/2025,2200,GST collected,J70052,Sales,INV21052 Ironbark Quarries,auto,,859.74
+11/09/2025,1000,Bank,J70271,Bank,Receipt INV21023,t.nguyen,6486.55,
+11/09/2025,1100,Trade debtors,J70271,Bank,Receipt INV21023,t.nguyen,,6486.55
+12/09/2025,1000,Bank,J70257,Bank,Receipt INV21009,t.nguyen,13197.42,
+12/09/2025,1100,Trade debtors,J70257,Bank,Receipt INV21009,t.nguyen,,13197.42
+12/09/2025,5000,Materials,J70747,Purchases,Steel and parts,t.nguyen,1641.95,
+12/09/2025,2210,GST paid,J70747,Purchases,Steel and parts,t.nguyen,164.20,
+12/09/2025,2100,Trade creditors,J70747,Purchases,Steel and parts,t.nguyen,,1806.15
+12/09/2025,5000,Materials,J70801,Purchases,Steel and parts,p.donnelly,1972.74,
+12/09/2025,2210,GST paid,J70801,Purchases,Steel and parts,p.donnelly,197.27,
+12/09/2025,2100,Trade creditors,J70801,Purchases,Steel and parts,p.donnelly,,2170.01
+12/09/2025,6300,Repairs and maintenance,J70820,Purchases,Service visit,t.nguyen,66.94,
+12/09/2025,2210,GST paid,J70820,Purchases,Service visit,t.nguyen,6.69,
+12/09/2025,2100,Trade creditors,J70820,Purchases,Service visit,t.nguyen,,73.63
+13/09/2025,6500,Other expenses,J70599,Purchases,"Workshop, office and travel",t.nguyen,532.23,
+13/09/2025,2210,GST paid,J70599,Purchases,"Workshop, office and travel",t.nguyen,53.22,
+13/09/2025,2100,Trade creditors,J70599,Purchases,"Workshop, office and travel",t.nguyen,,585.45
+14/09/2025,6300,Repairs and maintenance,J70541,Purchases,Service visit,p.donnelly,1426.62,
+14/09/2025,2210,GST paid,J70541,Purchases,Service visit,p.donnelly,142.66,
+14/09/2025,2100,Trade creditors,J70541,Purchases,Service visit,p.donnelly,,1569.28
+14/09/2025,6300,Repairs and maintenance,J70571,Purchases,Service visit,t.nguyen,291.35,
+14/09/2025,2210,GST paid,J70571,Purchases,Service visit,t.nguyen,29.14,
+14/09/2025,2100,Trade creditors,J70571,Purchases,Service visit,t.nguyen,,320.49
+14/09/2025,5000,Materials,J70733,Purchases,Steel and parts,p.donnelly,2543.82,
+14/09/2025,2210,GST paid,J70733,Purchases,Steel and parts,p.donnelly,254.38,
+14/09/2025,2100,Trade creditors,J70733,Purchases,Steel and parts,p.donnelly,,2798.20
+14/09/2025,6500,Other expenses,J70815,Purchases,"Workshop, office and travel",t.nguyen,2339.91,
+14/09/2025,2210,GST paid,J70815,Purchases,"Workshop, office and travel",t.nguyen,233.99,
+14/09/2025,2100,Trade creditors,J70815,Purchases,"Workshop, office and travel",t.nguyen,,2573.90
+15/09/2025,1100,Trade debtors,J70053,Sales,INV21053 Ironbark Quarries,auto,1750.21,
+15/09/2025,4000,"Sales, domestic",J70053,Sales,INV21053 Ironbark Quarries,auto,,1591.10
+15/09/2025,2200,GST collected,J70053,Sales,INV21053 Ironbark Quarries,auto,,159.11
+15/09/2025,6500,Other expenses,J70621,Purchases,"Workshop, office and travel",t.nguyen,775.28,
+15/09/2025,2210,GST paid,J70621,Purchases,"Workshop, office and travel",t.nguyen,77.53,
+15/09/2025,2100,Trade creditors,J70621,Purchases,"Workshop, office and travel",t.nguyen,,852.81
+16/09/2025,1100,Trade debtors,J70054,Sales,INV21054 Southline Rail Pty Ltd,auto,14901.06,
+16/09/2025,4000,"Sales, domestic",J70054,Sales,INV21054 Southline Rail Pty Ltd,auto,,13546.42
+16/09/2025,2200,GST collected,J70054,Sales,INV21054 Southline Rail Pty Ltd,auto,,1354.64
+16/09/2025,5000,Materials,J70784,Purchases,Steel and parts,t.nguyen,1481.97,
+16/09/2025,2210,GST paid,J70784,Purchases,Steel and parts,t.nguyen,148.20,
+16/09/2025,2100,Trade creditors,J70784,Purchases,Steel and parts,t.nguyen,,1630.17
+16/09/2025,5000,Materials,J70819,Purchases,Steel and parts,t.nguyen,2792.62,
+16/09/2025,2210,GST paid,J70819,Purchases,Steel and parts,t.nguyen,279.26,
+16/09/2025,2100,Trade creditors,J70819,Purchases,Steel and parts,t.nguyen,,3071.88
+17/09/2025,1100,Trade debtors,J70055,Sales,INV21055 Boorooma Mining,auto,39153.62,
+17/09/2025,4000,"Sales, domestic",J70055,Sales,INV21055 Boorooma Mining,auto,,35594.20
+17/09/2025,2200,GST collected,J70055,Sales,INV21055 Boorooma Mining,auto,,3559.42
+17/09/2025,1000,Bank,J70262,Bank,Receipt INV21014,t.nguyen,4151.23,
+17/09/2025,1100,Trade debtors,J70262,Bank,Receipt INV21014,t.nguyen,,4151.23
+17/09/2025,6300,Repairs and maintenance,J70694,Purchases,Service visit,t.nguyen,1161.64,
+17/09/2025,2210,GST paid,J70694,Purchases,Service visit,t.nguyen,116.16,
+17/09/2025,2100,Trade creditors,J70694,Purchases,Service visit,t.nguyen,,1277.80
+17/09/2025,5000,Materials,J70719,Purchases,Steel and parts,p.donnelly,994.18,
+17/09/2025,2210,GST paid,J70719,Purchases,Steel and parts,p.donnelly,99.42,
+17/09/2025,2100,Trade creditors,J70719,Purchases,Steel and parts,p.donnelly,,1093.60
+18/09/2025,1100,Trade debtors,J70056,Sales,INV21056 Southline Rail Pty Ltd,auto,30901.15,
+18/09/2025,4000,"Sales, domestic",J70056,Sales,INV21056 Southline Rail Pty Ltd,auto,,28091.95
+18/09/2025,2200,GST collected,J70056,Sales,INV21056 Southline Rail Pty Ltd,auto,,2809.20
+18/09/2025,1000,Bank,J70292,Bank,Receipt INV21044,t.nguyen,7134.45,
+18/09/2025,1100,Trade debtors,J70292,Bank,Receipt INV21044,t.nguyen,,7134.45
+18/09/2025,6500,Other expenses,J70494,Purchases,"Workshop, office and travel",p.donnelly,151.73,
+18/09/2025,2210,GST paid,J70494,Purchases,"Workshop, office and travel",p.donnelly,15.17,
+18/09/2025,2100,Trade creditors,J70494,Purchases,"Workshop, office and travel",p.donnelly,,166.90
+18/09/2025,5000,Materials,J70674,Purchases,Steel and parts,t.nguyen,1758.50,
+18/09/2025,2210,GST paid,J70674,Purchases,Steel and parts,t.nguyen,175.85,
+18/09/2025,2100,Trade creditors,J70674,Purchases,Steel and parts,t.nguyen,,1934.35
+18/09/2025,6450,Legal fees,J70821,Purchases,"Harcourt Vale Lawyers 4471: lease renewal, Unit 6",p.donnelly,4800.00,
+18/09/2025,2210,GST paid,J70821,Purchases,"Harcourt Vale Lawyers 4471: lease renewal, Unit 6",p.donnelly,480.00,
+18/09/2025,2100,Trade creditors,J70821,Purchases,"Harcourt Vale Lawyers 4471: lease renewal, Unit 6",p.donnelly,,5280.00
+19/09/2025,1000,Bank,J70267,Bank,Receipt INV21019,t.nguyen,54989.83,
+19/09/2025,1100,Trade debtors,J70267,Bank,Receipt INV21019,t.nguyen,,54989.83
+21/09/2025,1000,Bank,J70274,Bank,Receipt INV21026,t.nguyen,2757.24,
+21/09/2025,1100,Trade debtors,J70274,Bank,Receipt INV21026,t.nguyen,,2757.24
+21/09/2025,5000,Materials,J70743,Purchases,Steel and parts,t.nguyen,3245.46,
+21/09/2025,2210,GST paid,J70743,Purchases,Steel and parts,t.nguyen,324.55,
+21/09/2025,2100,Trade creditors,J70743,Purchases,Steel and parts,t.nguyen,,3570.01
+22/09/2025,1000,Bank,J70278,Bank,Receipt INV21030,t.nguyen,5208.69,
+22/09/2025,1100,Trade debtors,J70278,Bank,Receipt INV21030,t.nguyen,,5208.69
+22/09/2025,5000,Materials,J70570,Purchases,Steel and parts,p.donnelly,9065.59,
+22/09/2025,2210,GST paid,J70570,Purchases,Steel and parts,p.donnelly,906.56,
+22/09/2025,2100,Trade creditors,J70570,Purchases,Steel and parts,p.donnelly,,9972.15
+23/09/2025,1000,Bank,J70287,Bank,Receipt INV21039,t.nguyen,8806.58,
+23/09/2025,1100,Trade debtors,J70287,Bank,Receipt INV21039,t.nguyen,,8806.58
+23/09/2025,5000,Materials,J70641,Purchases,Steel and parts,t.nguyen,2219.54,
+23/09/2025,2210,GST paid,J70641,Purchases,Steel and parts,t.nguyen,221.95,
+23/09/2025,2100,Trade creditors,J70641,Purchases,Steel and parts,t.nguyen,,2441.49
+24/09/2025,1000,Bank,J70286,Bank,Receipt INV21038,t.nguyen,2082.60,
+24/09/2025,1100,Trade debtors,J70286,Bank,Receipt INV21038,t.nguyen,,2082.60
+24/09/2025,5000,Materials,J70549,Purchases,Steel and parts,t.nguyen,1880.76,
+24/09/2025,2210,GST paid,J70549,Purchases,Steel and parts,t.nguyen,188.08,
+24/09/2025,2100,Trade creditors,J70549,Purchases,Steel and parts,t.nguyen,,2068.84
+24/09/2025,5000,Materials,J70604,Purchases,Steel and parts,t.nguyen,926.97,
+24/09/2025,2210,GST paid,J70604,Purchases,Steel and parts,t.nguyen,92.70,
+24/09/2025,2100,Trade creditors,J70604,Purchases,Steel and parts,t.nguyen,,1019.67
+24/09/2025,5000,Materials,J70659,Purchases,Steel and parts,t.nguyen,2161.97,
+24/09/2025,2210,GST paid,J70659,Purchases,Steel and parts,t.nguyen,216.20,
+24/09/2025,2100,Trade creditors,J70659,Purchases,Steel and parts,t.nguyen,,2378.17
+25/09/2025,1100,Trade debtors,J70057,Sales,INV21057 Murrindal Shire Council,auto,8634.34,
+25/09/2025,4000,"Sales, domestic",J70057,Sales,INV21057 Murrindal Shire Council,auto,,7849.40
+25/09/2025,2200,GST collected,J70057,Sales,INV21057 Murrindal Shire Council,auto,,784.94
+25/09/2025,6500,Other expenses,J70503,Purchases,"Workshop, office and travel",t.nguyen,462.95,
+25/09/2025,2210,GST paid,J70503,Purchases,"Workshop, office and travel",t.nguyen,46.30,
+25/09/2025,2100,Trade creditors,J70503,Purchases,"Workshop, office and travel",t.nguyen,,509.25
+25/09/2025,5000,Materials,J70791,Purchases,Steel and parts,p.donnelly,6087.19,
+25/09/2025,2210,GST paid,J70791,Purchases,Steel and parts,p.donnelly,608.72,
+25/09/2025,2100,Trade creditors,J70791,Purchases,Steel and parts,p.donnelly,,6695.91
+26/09/2025,1100,Trade debtors,J70058,Sales,INV21058 Other small customers,auto,3958.57,
+26/09/2025,4000,"Sales, domestic",J70058,Sales,INV21058 Other small customers,auto,,3598.70
+26/09/2025,2200,GST collected,J70058,Sales,INV21058 Other small customers,auto,,359.87
+26/09/2025,1000,Bank,J70280,Bank,Receipt INV21032,t.nguyen,4495.89,
+26/09/2025,1100,Trade debtors,J70280,Bank,Receipt INV21032,t.nguyen,,4495.89
+28/09/2025,1000,Bank,J70270,Bank,Receipt INV21022,t.nguyen,5786.55,
+28/09/2025,1100,Trade debtors,J70270,Bank,Receipt INV21022,t.nguyen,,5786.55
+29/09/2025,5000,Materials,J70772,Purchases,Steel and parts,p.donnelly,981.12,
+29/09/2025,2210,GST paid,J70772,Purchases,Steel and parts,p.donnelly,98.11,
+29/09/2025,2100,Trade creditors,J70772,Purchases,Steel and parts,p.donnelly,,1079.23
+30/09/2025,1100,Trade debtors,J70059,Sales,INV21059 Southline Rail Pty Ltd,auto,12196.37,
+30/09/2025,4000,"Sales, domestic",J70059,Sales,INV21059 Southline Rail Pty Ltd,auto,,11087.61
+30/09/2025,2200,GST collected,J70059,Sales,INV21059 Southline Rail Pty Ltd,auto,,1108.76
+30/09/2025,1000,Bank,J70281,Bank,Receipt INV21033,t.nguyen,4703.21,
+30/09/2025,1100,Trade debtors,J70281,Bank,Receipt INV21033,t.nguyen,,4703.21
+30/09/2025,6100,Wages and salaries,J70464,Payroll,Payroll September 2025,auto,175891.51,
+30/09/2025,1000,Bank,J70464,Payroll,Payroll September 2025,auto,,175891.51
+30/09/2025,6110,Superannuation expense,J70465,Payroll,Super September 2025,auto,20366.09,
+30/09/2025,2300,Superannuation payable,J70465,Payroll,Super September 2025,auto,,20366.09
+01/10/2025,1000,Bank,J70294,Bank,Receipt INV21046,t.nguyen,8790.00,
+01/10/2025,1100,Trade debtors,J70294,Bank,Receipt INV21046,t.nguyen,,8790.00
+03/10/2025,1000,Bank,J70283,Bank,Receipt INV21035,t.nguyen,10669.88,
+03/10/2025,1100,Trade debtors,J70283,Bank,Receipt INV21035,t.nguyen,,10669.88
+03/10/2025,1500,Plant and equipment at cost,J70485,Purchases,"LiftCo 88120: Forklift, Toyomi 2.5 t",p.donnelly,38950.00,
+03/10/2025,2210,GST paid,J70485,Purchases,"LiftCo 88120: Forklift, Toyomi 2.5 t",p.donnelly,3895.00,
+03/10/2025,2100,Trade creditors,J70485,Purchases,"LiftCo 88120: Forklift, Toyomi 2.5 t",p.donnelly,,42845.00
+03/10/2025,5000,Materials,J70562,Purchases,Steel and parts,p.donnelly,1565.57,
+03/10/2025,2210,GST paid,J70562,Purchases,Steel and parts,p.donnelly,156.56,
+03/10/2025,2100,Trade creditors,J70562,Purchases,Steel and parts,p.donnelly,,1722.13
+05/10/2025,5000,Materials,J70546,Purchases,Steel and parts,t.nguyen,1794.28,
+05/10/2025,2210,GST paid,J70546,Purchases,Steel and parts,t.nguyen,179.43,
+05/10/2025,2100,Trade creditors,J70546,Purchases,Steel and parts,t.nguyen,,1973.71
+05/10/2025,5000,Materials,J70787,Purchases,Steel and parts,p.donnelly,1185.01,
+05/10/2025,2210,GST paid,J70787,Purchases,Steel and parts,p.donnelly,118.50,
+05/10/2025,2100,Trade creditors,J70787,Purchases,Steel and parts,p.donnelly,,1303.51
+06/10/2025,1100,Trade debtors,J70060,Sales,INV21060 Boorooma Mining,auto,6741.33,
+06/10/2025,4000,"Sales, domestic",J70060,Sales,INV21060 Boorooma Mining,auto,,6128.48
+06/10/2025,2200,GST collected,J70060,Sales,INV21060 Boorooma Mining,auto,,612.85
+06/10/2025,1100,Trade debtors,J70061,Sales,INV21061 Ironbark Quarries,auto,4256.22,
+06/10/2025,4000,"Sales, domestic",J70061,Sales,INV21061 Ironbark Quarries,auto,,3869.29
+06/10/2025,2200,GST collected,J70061,Sales,INV21061 Ironbark Quarries,auto,,386.93
+06/10/2025,1000,Bank,J70273,Bank,Receipt INV21025,t.nguyen,3801.28,
+06/10/2025,1100,Trade debtors,J70273,Bank,Receipt INV21025,t.nguyen,,3801.28
+06/10/2025,6500,Other expenses,J70767,Purchases,"Workshop, office and travel",t.nguyen,818.72,
+06/10/2025,2210,GST paid,J70767,Purchases,"Workshop, office and travel",t.nguyen,81.87,
+06/10/2025,2100,Trade creditors,J70767,Purchases,"Workshop, office and travel",t.nguyen,,900.59
+07/10/2025,5000,Materials,J70676,Purchases,Steel and parts,t.nguyen,2102.33,
+07/10/2025,2210,GST paid,J70676,Purchases,Steel and parts,t.nguyen,210.23,
+07/10/2025,2100,Trade creditors,J70676,Purchases,Steel and parts,t.nguyen,,2312.56
+08/10/2025,1100,Trade debtors,J70062,Sales,INV21062 Southline Rail Pty Ltd,auto,5740.19,
+08/10/2025,4000,"Sales, domestic",J70062,Sales,INV21062 Southline Rail Pty Ltd,auto,,5218.35
+08/10/2025,2200,GST collected,J70062,Sales,INV21062 Southline Rail Pty Ltd,auto,,521.84
+08/10/2025,1000,Bank,J70284,Bank,Receipt INV21036,t.nguyen,6962.71,
+08/10/2025,1100,Trade debtors,J70284,Bank,Receipt INV21036,t.nguyen,,6962.71
+08/10/2025,5000,Materials,J70650,Purchases,Steel and parts,t.nguyen,1199.66,
+08/10/2025,2210,GST paid,J70650,Purchases,Steel and parts,t.nguyen,119.97,
+08/10/2025,2100,Trade creditors,J70650,Purchases,Steel and parts,t.nguyen,,1319.63
+08/10/2025,5000,Materials,J70718,Purchases,Steel and parts,t.nguyen,1619.98,
+08/10/2025,2210,GST paid,J70718,Purchases,Steel and parts,t.nguyen,162.00,
+08/10/2025,2100,Trade creditors,J70718,Purchases,Steel and parts,t.nguyen,,1781.98
+08/10/2025,5000,Materials,J70745,Purchases,Steel and parts,p.donnelly,1679.92,
+08/10/2025,2210,GST paid,J70745,Purchases,Steel and parts,p.donnelly,167.99,
+08/10/2025,2100,Trade creditors,J70745,Purchases,Steel and parts,p.donnelly,,1847.91
+09/10/2025,1000,Bank,J70269,Bank,Receipt INV21021,t.nguyen,4902.22,
+09/10/2025,1100,Trade debtors,J70269,Bank,Receipt INV21021,t.nguyen,,4902.22
+10/10/2025,1100,Trade debtors,J70063,Sales,INV21063 Murrindal Shire Council,auto,14076.54,
+10/10/2025,4000,"Sales, domestic",J70063,Sales,INV21063 Murrindal Shire Council,auto,,12796.85
+10/10/2025,2200,GST collected,J70063,Sales,INV21063 Murrindal Shire Council,auto,,1279.69
+10/10/2025,1000,Bank,J70302,Bank,Receipt INV21054,t.nguyen,14901.06,
+10/10/2025,1100,Trade debtors,J70302,Bank,Receipt INV21054,t.nguyen,,14901.06
+11/10/2025,6500,Other expenses,J70693,Purchases,"Workshop, office and travel",p.donnelly,716.63,
+11/10/2025,2210,GST paid,J70693,Purchases,"Workshop, office and travel",p.donnelly,71.66,
+11/10/2025,2100,Trade creditors,J70693,Purchases,"Workshop, office and travel",p.donnelly,,788.29
+11/10/2025,5000,Materials,J70740,Purchases,Steel and parts,p.donnelly,615.48,
+11/10/2025,2210,GST paid,J70740,Purchases,Steel and parts,p.donnelly,61.55,
+11/10/2025,2100,Trade creditors,J70740,Purchases,Steel and parts,p.donnelly,,677.03
+12/10/2025,1000,Bank,J70277,Bank,Receipt INV21029,t.nguyen,4341.32,
+12/10/2025,1100,Trade debtors,J70277,Bank,Receipt INV21029,t.nguyen,,4341.32
+12/10/2025,6500,Other expenses,J70496,Purchases,"Workshop, office and travel",p.donnelly,429.99,
+12/10/2025,2210,GST paid,J70496,Purchases,"Workshop, office and travel",p.donnelly,43.00,
+12/10/2025,2100,Trade creditors,J70496,Purchases,"Workshop, office and travel",p.donnelly,,472.99
+13/10/2025,1100,Trade debtors,J70064,Sales,INV21064 Murrindal Shire Council,auto,16320.12,
+13/10/2025,4000,"Sales, domestic",J70064,Sales,INV21064 Murrindal Shire Council,auto,,14836.47
+13/10/2025,2200,GST collected,J70064,Sales,INV21064 Murrindal Shire Council,auto,,1483.65
+13/10/2025,6500,Other expenses,J70635,Purchases,"Workshop, office and travel",t.nguyen,331.61,
+13/10/2025,2210,GST paid,J70635,Purchases,"Workshop, office and travel",t.nguyen,33.16,
+13/10/2025,2100,Trade creditors,J70635,Purchases,"Workshop, office and travel",t.nguyen,,364.77
+13/10/2025,6300,Repairs and maintenance,J70667,Purchases,Service visit,p.donnelly,274.74,
+13/10/2025,2210,GST paid,J70667,Purchases,Service visit,p.donnelly,27.47,
+13/10/2025,2100,Trade creditors,J70667,Purchases,Service visit,p.donnelly,,302.21
+15/10/2025,1100,Trade debtors,J70065,Sales,INV21065 Southline Rail Pty Ltd,auto,4044.34,
+15/10/2025,4000,"Sales, domestic",J70065,Sales,INV21065 Southline Rail Pty Ltd,auto,,3676.67
+15/10/2025,2200,GST collected,J70065,Sales,INV21065 Southline Rail Pty Ltd,auto,,367.67
+15/10/2025,5000,Materials,J70781,Purchases,Steel and parts,t.nguyen,2262.75,
+15/10/2025,2210,GST paid,J70781,Purchases,Steel and parts,t.nguyen,226.28,
+15/10/2025,2100,Trade creditors,J70781,Purchases,Steel and parts,t.nguyen,,2489.03
+16/10/2025,5000,Materials,J70780,Purchases,Steel and parts,t.nguyen,1012.66,
+16/10/2025,2210,GST paid,J70780,Purchases,Steel and parts,t.nguyen,101.27,
+16/10/2025,2100,Trade creditors,J70780,Purchases,Steel and parts,t.nguyen,,1113.93
+17/10/2025,1100,Trade debtors,J70066,Sales,INV21066 Other small customers,auto,4169.36,
+17/10/2025,4000,"Sales, domestic",J70066,Sales,INV21066 Other small customers,auto,,3790.33
+17/10/2025,2200,GST collected,J70066,Sales,INV21066 Other small customers,auto,,379.03
+17/10/2025,1100,Trade debtors,J70067,Sales,INV21067 Other small customers,auto,10522.34,
+17/10/2025,4000,"Sales, domestic",J70067,Sales,INV21067 Other small customers,auto,,9565.76
+17/10/2025,2200,GST collected,J70067,Sales,INV21067 Other small customers,auto,,956.58
+17/10/2025,1000,Bank,J70272,Bank,Receipt INV21024,t.nguyen,5316.77,
+17/10/2025,1100,Trade debtors,J70272,Bank,Receipt INV21024,t.nguyen,,5316.77
+17/10/2025,1000,Bank,J70304,Bank,Receipt INV21056,t.nguyen,30901.15,
+17/10/2025,1100,Trade debtors,J70304,Bank,Receipt INV21056,t.nguyen,,30901.15
+17/10/2025,5000,Materials,J70655,Purchases,Steel and parts,p.donnelly,2318.27,
+17/10/2025,2210,GST paid,J70655,Purchases,Steel and parts,p.donnelly,231.83,
+17/10/2025,2100,Trade creditors,J70655,Purchases,Steel and parts,p.donnelly,,2550.10
+18/10/2025,5000,Materials,J70514,Purchases,Steel and parts,t.nguyen,710.47,
+18/10/2025,2210,GST paid,J70514,Purchases,Steel and parts,t.nguyen,71.05,
+18/10/2025,2100,Trade creditors,J70514,Purchases,Steel and parts,t.nguyen,,781.52
+19/10/2025,1000,Bank,J70298,Bank,Receipt INV21050,t.nguyen,5718.93,
+19/10/2025,1100,Trade debtors,J70298,Bank,Receipt INV21050,t.nguyen,,5718.93
+19/10/2025,5000,Materials,J70609,Purchases,Steel and parts,p.donnelly,2131.66,
+19/10/2025,2210,GST paid,J70609,Purchases,Steel and parts,p.donnelly,213.17,
+19/10/2025,2100,Trade creditors,J70609,Purchases,Steel and parts,p.donnelly,,2344.83
+20/10/2025,1100,Trade debtors,J70068,Sales,INV21068 Yarra Glen Winery,auto,4858.62,
+20/10/2025,4000,"Sales, domestic",J70068,Sales,INV21068 Yarra Glen Winery,auto,,4416.93
+20/10/2025,2200,GST collected,J70068,Sales,INV21068 Yarra Glen Winery,auto,,441.69
+20/10/2025,1100,Trade debtors,J70069,Sales,INV21069 Ironbark Quarries,auto,4228.52,
+20/10/2025,4000,"Sales, domestic",J70069,Sales,INV21069 Ironbark Quarries,auto,,3844.11
+20/10/2025,2200,GST collected,J70069,Sales,INV21069 Ironbark Quarries,auto,,384.41
+20/10/2025,5000,Materials,J70547,Purchases,Steel and parts,t.nguyen,1614.83,
+20/10/2025,2210,GST paid,J70547,Purchases,Steel and parts,t.nguyen,161.48,
+20/10/2025,2100,Trade creditors,J70547,Purchases,Steel and parts,t.nguyen,,1776.31
+20/10/2025,5000,Materials,J70616,Purchases,Steel and parts,p.donnelly,1368.66,
+20/10/2025,2210,GST paid,J70616,Purchases,Steel and parts,p.donnelly,136.87,
+20/10/2025,2100,Trade creditors,J70616,Purchases,Steel and parts,p.donnelly,,1505.53
+20/10/2025,6500,Other expenses,J70788,Purchases,"Workshop, office and travel",t.nguyen,371.28,
+20/10/2025,2210,GST paid,J70788,Purchases,"Workshop, office and travel",t.nguyen,37.13,
+20/10/2025,2100,Trade creditors,J70788,Purchases,"Workshop, office and travel",t.nguyen,,408.41
+21/10/2025,1000,Bank,J70279,Bank,Receipt INV21031,t.nguyen,11345.77,
+21/10/2025,1100,Trade debtors,J70279,Bank,Receipt INV21031,t.nguyen,,11345.77
+21/10/2025,1000,Bank,J70307,Bank,Receipt INV21059,t.nguyen,12196.37,
+21/10/2025,1100,Trade debtors,J70307,Bank,Receipt INV21059,t.nguyen,,12196.37
+21/10/2025,6300,Repairs and maintenance,J70777,Purchases,Service visit,t.nguyen,233.11,
+21/10/2025,2210,GST paid,J70777,Purchases,Service visit,t.nguyen,23.31,
+21/10/2025,2100,Trade creditors,J70777,Purchases,Service visit,t.nguyen,,256.42
+22/10/2025,1100,Trade debtors,J70070,Sales,INV21070 Other small customers,auto,5856.25,
+22/10/2025,4000,"Sales, domestic",J70070,Sales,INV21070 Other small customers,auto,,5323.86
+22/10/2025,2200,GST collected,J70070,Sales,INV21070 Other small customers,auto,,532.39
+22/10/2025,1100,Trade debtors,J70071,Sales,INV21071 Tasman Pacific Export (NZ),auto,31010.08,
+22/10/2025,4010,"Sales, export (GST-free)",J70071,Sales,INV21071 Tasman Pacific Export (NZ),auto,,31010.08
+22/10/2025,1000,Bank,J70282,Bank,Receipt INV21034,t.nguyen,8419.58,
+22/10/2025,1100,Trade debtors,J70282,Bank,Receipt INV21034,t.nguyen,,8419.58
+22/10/2025,6300,Repairs and maintenance,J70632,Purchases,Service visit,t.nguyen,203.33,
+22/10/2025,2210,GST paid,J70632,Purchases,Service visit,t.nguyen,20.33,
+22/10/2025,2100,Trade creditors,J70632,Purchases,Service visit,t.nguyen,,223.66
+23/10/2025,1100,Trade debtors,J70072,Sales,INV21072 Tasman Pacific Export (NZ),auto,16357.40,
+23/10/2025,4010,"Sales, export (GST-free)",J70072,Sales,INV21072 Tasman Pacific Export (NZ),auto,,16357.40
+23/10/2025,1100,Trade debtors,J70073,Sales,INV21073 Murrindal Shire Council,auto,14187.65,
+23/10/2025,4000,"Sales, domestic",J70073,Sales,INV21073 Murrindal Shire Council,auto,,12897.86
+23/10/2025,2200,GST collected,J70073,Sales,INV21073 Murrindal Shire Council,auto,,1289.79
+23/10/2025,1000,Bank,J70297,Bank,Receipt INV21049,t.nguyen,11394.23,
+23/10/2025,1100,Trade debtors,J70297,Bank,Receipt INV21049,t.nguyen,,11394.23
+23/10/2025,1000,Bank,J70303,Bank,Receipt INV21055,t.nguyen,39153.62,
+23/10/2025,1100,Trade debtors,J70303,Bank,Receipt INV21055,t.nguyen,,39153.62
+23/10/2025,6300,Repairs and maintenance,J70737,Purchases,Service visit,p.donnelly,525.26,
+23/10/2025,2210,GST paid,J70737,Purchases,Service visit,p.donnelly,52.53,
+23/10/2025,2100,Trade creditors,J70737,Purchases,Service visit,p.donnelly,,577.79
+24/10/2025,5000,Materials,J70761,Purchases,Steel and parts,p.donnelly,1448.15,
+24/10/2025,2210,GST paid,J70761,Purchases,Steel and parts,p.donnelly,144.82,
+24/10/2025,2100,Trade creditors,J70761,Purchases,Steel and parts,p.donnelly,,1592.97
+25/10/2025,5000,Materials,J70679,Purchases,Steel and parts,p.donnelly,1832.76,
+25/10/2025,2210,GST paid,J70679,Purchases,Steel and parts,p.donnelly,183.28,
+25/10/2025,2100,Trade creditors,J70679,Purchases,Steel and parts,p.donnelly,,2016.04
+26/10/2025,6500,Other expenses,J70506,Purchases,"Workshop, office and travel",t.nguyen,1226.62,
+26/10/2025,2210,GST paid,J70506,Purchases,"Workshop, office and travel",t.nguyen,122.66,
+26/10/2025,2100,Trade creditors,J70506,Purchases,"Workshop, office and travel",t.nguyen,,1349.28
+26/10/2025,6300,Repairs and maintenance,J70612,Purchases,Service visit,t.nguyen,1101.96,
+26/10/2025,2210,GST paid,J70612,Purchases,Service visit,t.nguyen,110.20,
+26/10/2025,2100,Trade creditors,J70612,Purchases,Service visit,t.nguyen,,1212.16
+26/10/2025,5000,Materials,J70637,Purchases,Steel and parts,p.donnelly,2823.59,
+26/10/2025,2210,GST paid,J70637,Purchases,Steel and parts,p.donnelly,282.36,
+26/10/2025,2100,Trade creditors,J70637,Purchases,Steel and parts,p.donnelly,,3105.95
+27/10/2025,6300,Repairs and maintenance,J70783,Purchases,Service visit,t.nguyen,1081.14,
+27/10/2025,2210,GST paid,J70783,Purchases,Service visit,t.nguyen,108.11,
+27/10/2025,2100,Trade creditors,J70783,Purchases,Service visit,t.nguyen,,1189.25
+28/10/2025,1100,Trade debtors,J70074,Sales,INV21074 Kestrel Dairy Co-op,auto,6920.27,
+28/10/2025,4000,"Sales, domestic",J70074,Sales,INV21074 Kestrel Dairy Co-op,auto,,6291.15
+28/10/2025,2200,GST collected,J70074,Sales,INV21074 Kestrel Dairy Co-op,auto,,629.12
+28/10/2025,6500,Other expenses,J70553,Purchases,"Workshop, office and travel",t.nguyen,255.71,
+28/10/2025,2210,GST paid,J70553,Purchases,"Workshop, office and travel",t.nguyen,25.57,
+28/10/2025,2100,Trade creditors,J70553,Purchases,"Workshop, office and travel",t.nguyen,,281.28
+28/10/2025,6500,Other expenses,J70618,Purchases,"Workshop, office and travel",p.donnelly,242.02,
+28/10/2025,2210,GST paid,J70618,Purchases,"Workshop, office and travel",p.donnelly,24.20,
+28/10/2025,2100,Trade creditors,J70618,Purchases,"Workshop, office and travel",p.donnelly,,266.22
+28/10/2025,6500,Other expenses,J70636,Purchases,"Workshop, office and travel",t.nguyen,508.75,
+28/10/2025,2210,GST paid,J70636,Purchases,"Workshop, office and travel",t.nguyen,50.88,
+28/10/2025,2100,Trade creditors,J70636,Purchases,"Workshop, office and travel",t.nguyen,,559.62
+29/10/2025,1000,Bank,J70285,Bank,Receipt INV21037,t.nguyen,12185.40,
+29/10/2025,1100,Trade debtors,J70285,Bank,Receipt INV21037,t.nguyen,,12185.40
+30/10/2025,1100,Trade debtors,J70075,Sales,INV21075 Other small customers,auto,9542.86,
+30/10/2025,4000,"Sales, domestic",J70075,Sales,INV21075 Other small customers,auto,,8675.33
+30/10/2025,2200,GST collected,J70075,Sales,INV21075 Other small customers,auto,,867.53
+31/10/2025,1100,Trade debtors,J70076,Sales,INV21076 Southline Rail Pty Ltd,auto,12250.07,
+31/10/2025,4000,"Sales, domestic",J70076,Sales,INV21076 Southline Rail Pty Ltd,auto,,11136.43
+31/10/2025,2200,GST collected,J70076,Sales,INV21076 Southline Rail Pty Ltd,auto,,1113.64
+31/10/2025,1100,Trade debtors,J70077,Sales,INV21077 Tasman Pacific Export (NZ),auto,5557.12,
+31/10/2025,4010,"Sales, export (GST-free)",J70077,Sales,INV21077 Tasman Pacific Export (NZ),auto,,5557.12
+31/10/2025,1000,Bank,J70296,Bank,Receipt INV21048,t.nguyen,3526.92,
+31/10/2025,1100,Trade debtors,J70296,Bank,Receipt INV21048,t.nguyen,,3526.92
+31/10/2025,6100,Wages and salaries,J70466,Payroll,Payroll October 2025,auto,185568.63,
+31/10/2025,1000,Bank,J70466,Payroll,Payroll October 2025,auto,,185568.63
+31/10/2025,6110,Superannuation expense,J70467,Payroll,Super October 2025,auto,20205.64,
+31/10/2025,2300,Superannuation payable,J70467,Payroll,Super October 2025,auto,,20205.64
+02/11/2025,5000,Materials,J70601,Purchases,Steel and parts,p.donnelly,1573.74,
+02/11/2025,2210,GST paid,J70601,Purchases,Steel and parts,p.donnelly,157.37,
+02/11/2025,2100,Trade creditors,J70601,Purchases,Steel and parts,p.donnelly,,1731.11
+02/11/2025,6500,Other expenses,J70701,Purchases,"Workshop, office and travel",p.donnelly,664.00,
+02/11/2025,2210,GST paid,J70701,Purchases,"Workshop, office and travel",p.donnelly,66.40,
+02/11/2025,2100,Trade creditors,J70701,Purchases,"Workshop, office and travel",p.donnelly,,730.40
+03/11/2025,1000,Bank,J70289,Bank,Receipt INV21041,t.nguyen,3633.59,
+03/11/2025,1100,Trade debtors,J70289,Bank,Receipt INV21041,t.nguyen,,3633.59
+03/11/2025,1000,Bank,J70301,Bank,Receipt INV21053,t.nguyen,1750.21,
+03/11/2025,1100,Trade debtors,J70301,Bank,Receipt INV21053,t.nguyen,,1750.21
+04/11/2025,1100,Trade debtors,J70078,Sales,INV21078 Ironbark Quarries,auto,9398.24,
+04/11/2025,4000,"Sales, domestic",J70078,Sales,INV21078 Ironbark Quarries,auto,,8543.85
+04/11/2025,2200,GST collected,J70078,Sales,INV21078 Ironbark Quarries,auto,,854.39
+04/11/2025,1100,Trade debtors,J70079,Sales,INV21079 Murrindal Shire Council,auto,2699.49,
+04/11/2025,4000,"Sales, domestic",J70079,Sales,INV21079 Murrindal Shire Council,auto,,2454.08
+04/11/2025,2200,GST collected,J70079,Sales,INV21079 Murrindal Shire Council,auto,,245.41
+04/11/2025,1000,Bank,J70288,Bank,Receipt INV21040,t.nguyen,6054.41,
+04/11/2025,1100,Trade debtors,J70288,Bank,Receipt INV21040,t.nguyen,,6054.41
+04/11/2025,1000,Bank,J70300,Bank,Receipt INV21052,t.nguyen,9457.16,
+04/11/2025,1100,Trade debtors,J70300,Bank,Receipt INV21052,t.nguyen,,9457.16
+05/11/2025,1100,Trade debtors,J70080,Sales,INV21080 Other small customers,auto,8538.61,
+05/11/2025,4000,"Sales, domestic",J70080,Sales,INV21080 Other small customers,auto,,7762.37
+05/11/2025,2200,GST collected,J70080,Sales,INV21080 Other small customers,auto,,776.24
+05/11/2025,1100,Trade debtors,J70081,Sales,INV21081 Southline Rail Pty Ltd,auto,5323.71,
+05/11/2025,4000,"Sales, domestic",J70081,Sales,INV21081 Southline Rail Pty Ltd,auto,,4839.74
+05/11/2025,2200,GST collected,J70081,Sales,INV21081 Southline Rail Pty Ltd,auto,,483.97
+05/11/2025,1000,Bank,J70299,Bank,Receipt INV21051,t.nguyen,13843.00,
+05/11/2025,1100,Trade debtors,J70299,Bank,Receipt INV21051,t.nguyen,,13843.00
+05/11/2025,6300,Repairs and maintenance,J70505,Purchases,Service visit,t.nguyen,504.11,
+05/11/2025,2210,GST paid,J70505,Purchases,Service visit,t.nguyen,50.41,
+05/11/2025,2100,Trade creditors,J70505,Purchases,Service visit,t.nguyen,,554.52
+05/11/2025,5000,Materials,J70734,Purchases,Steel and parts,p.donnelly,3713.97,
+05/11/2025,2210,GST paid,J70734,Purchases,Steel and parts,p.donnelly,371.40,
+05/11/2025,2100,Trade creditors,J70734,Purchases,Steel and parts,p.donnelly,,4085.37
+06/11/2025,1000,Bank,J70291,Bank,Receipt INV21043,t.nguyen,20896.56,
+06/11/2025,1100,Trade debtors,J70291,Bank,Receipt INV21043,t.nguyen,,20896.56
+06/11/2025,5000,Materials,J70545,Purchases,Steel and parts,p.donnelly,3710.15,
+06/11/2025,2210,GST paid,J70545,Purchases,Steel and parts,p.donnelly,371.02,
+06/11/2025,2100,Trade creditors,J70545,Purchases,Steel and parts,p.donnelly,,4081.17
+06/11/2025,6300,Repairs and maintenance,J70581,Purchases,Service visit,t.nguyen,234.76,
+06/11/2025,2210,GST paid,J70581,Purchases,Service visit,t.nguyen,23.48,
+06/11/2025,2100,Trade creditors,J70581,Purchases,Service visit,t.nguyen,,258.24
+07/11/2025,6500,Other expenses,J70651,Purchases,"Workshop, office and travel",p.donnelly,756.72,
+07/11/2025,2210,GST paid,J70651,Purchases,"Workshop, office and travel",p.donnelly,75.67,
+07/11/2025,2100,Trade creditors,J70651,Purchases,"Workshop, office and travel",p.donnelly,,832.39
+08/11/2025,1000,Bank,J70309,Bank,Receipt INV21061,t.nguyen,4256.22,
+08/11/2025,1100,Trade debtors,J70309,Bank,Receipt INV21061,t.nguyen,,4256.22
+08/11/2025,5000,Materials,J70598,Purchases,Steel and parts,t.nguyen,3245.78,
+08/11/2025,2210,GST paid,J70598,Purchases,Steel and parts,t.nguyen,324.58,
+08/11/2025,2100,Trade creditors,J70598,Purchases,Steel and parts,t.nguyen,,3570.36
+09/11/2025,1000,Bank,J70290,Bank,Receipt INV21042,t.nguyen,7895.53,
+09/11/2025,1100,Trade debtors,J70290,Bank,Receipt INV21042,t.nguyen,,7895.53
+10/11/2025,1100,Trade debtors,J70082,Sales,INV21082 Murrindal Shire Council,auto,9640.79,
+10/11/2025,4000,"Sales, domestic",J70082,Sales,INV21082 Murrindal Shire Council,auto,,8764.35
+10/11/2025,2200,GST collected,J70082,Sales,INV21082 Murrindal Shire Council,auto,,876.44
+10/11/2025,1100,Trade debtors,J70083,Sales,INV21083 Southline Rail Pty Ltd,auto,9773.17,
+10/11/2025,4000,"Sales, domestic",J70083,Sales,INV21083 Southline Rail Pty Ltd,auto,,8884.70
+10/11/2025,2200,GST collected,J70083,Sales,INV21083 Southline Rail Pty Ltd,auto,,888.47
+11/11/2025,1100,Trade debtors,J70084,Sales,INV21084 Kestrel Dairy Co-op,auto,5482.38,
+11/11/2025,4000,"Sales, domestic",J70084,Sales,INV21084 Kestrel Dairy Co-op,auto,,4983.98
+11/11/2025,2200,GST collected,J70084,Sales,INV21084 Kestrel Dairy Co-op,auto,,498.40
+11/11/2025,1000,Bank,J70295,Bank,Receipt INV21047,t.nguyen,7184.04,
+11/11/2025,1100,Trade debtors,J70295,Bank,Receipt INV21047,t.nguyen,,7184.04
+12/11/2025,1000,Bank,J70293,Bank,Receipt INV21045,t.nguyen,19075.60,
+12/11/2025,1100,Trade debtors,J70293,Bank,Receipt INV21045,t.nguyen,,19075.60
+12/11/2025,5000,Materials,J70588,Purchases,Steel and parts,p.donnelly,3685.81,
+12/11/2025,2210,GST paid,J70588,Purchases,Steel and parts,p.donnelly,368.58,
+12/11/2025,2100,Trade creditors,J70588,Purchases,Steel and parts,p.donnelly,,4054.39
+12/11/2025,5000,Materials,J70593,Purchases,Steel and parts,t.nguyen,2467.14,
+12/11/2025,2210,GST paid,J70593,Purchases,Steel and parts,t.nguyen,246.71,
+12/11/2025,2100,Trade creditors,J70593,Purchases,Steel and parts,t.nguyen,,2713.85
+13/11/2025,1100,Trade debtors,J70085,Sales,INV21085 Boorooma Mining,auto,8728.61,
+13/11/2025,4000,"Sales, domestic",J70085,Sales,INV21085 Boorooma Mining,auto,,7935.10
+13/11/2025,2200,GST collected,J70085,Sales,INV21085 Boorooma Mining,auto,,793.51
+13/11/2025,5000,Materials,J70626,Purchases,Steel and parts,p.donnelly,1348.47,
+13/11/2025,2210,GST paid,J70626,Purchases,Steel and parts,p.donnelly,134.85,
+13/11/2025,2100,Trade creditors,J70626,Purchases,Steel and parts,p.donnelly,,1483.32
+14/11/2025,1100,Trade debtors,J70086,Sales,INV21086 Boorooma Mining,auto,15417.99,
+14/11/2025,4000,"Sales, domestic",J70086,Sales,INV21086 Boorooma Mining,auto,,14016.35
+14/11/2025,2200,GST collected,J70086,Sales,INV21086 Boorooma Mining,auto,,1401.64
+14/11/2025,1100,Trade debtors,J70087,Sales,INV21087 Kestrel Dairy Co-op,auto,8449.98,
+14/11/2025,4000,"Sales, domestic",J70087,Sales,INV21087 Kestrel Dairy Co-op,auto,,7681.80
+14/11/2025,2200,GST collected,J70087,Sales,INV21087 Kestrel Dairy Co-op,auto,,768.18
+16/11/2025,6500,Other expenses,J70527,Purchases,"Workshop, office and travel",p.donnelly,229.34,
+16/11/2025,2210,GST paid,J70527,Purchases,"Workshop, office and travel",p.donnelly,22.93,
+16/11/2025,2100,Trade creditors,J70527,Purchases,"Workshop, office and travel",p.donnelly,,252.27
+16/11/2025,6500,Other expenses,J70657,Purchases,"Workshop, office and travel",p.donnelly,1327.53,
+16/11/2025,2210,GST paid,J70657,Purchases,"Workshop, office and travel",p.donnelly,132.75,
+16/11/2025,2100,Trade creditors,J70657,Purchases,"Workshop, office and travel",p.donnelly,,1460.28
+17/11/2025,1100,Trade debtors,J70088,Sales,INV21088 Murrindal Shire Council,auto,4911.86,
+17/11/2025,4000,"Sales, domestic",J70088,Sales,INV21088 Murrindal Shire Council,auto,,4465.33
+17/11/2025,2200,GST collected,J70088,Sales,INV21088 Murrindal Shire Council,auto,,446.53
+17/11/2025,6300,Repairs and maintenance,J70516,Purchases,Service visit,p.donnelly,520.93,
+17/11/2025,2210,GST paid,J70516,Purchases,Service visit,p.donnelly,52.09,
+17/11/2025,2100,Trade creditors,J70516,Purchases,Service visit,p.donnelly,,573.02
+17/11/2025,5000,Materials,J70628,Purchases,Steel and parts,t.nguyen,325.71,
+17/11/2025,2210,GST paid,J70628,Purchases,Steel and parts,t.nguyen,32.57,
+17/11/2025,2100,Trade creditors,J70628,Purchases,Steel and parts,t.nguyen,,358.28
+18/11/2025,1100,Trade debtors,J70089,Sales,INV21089 Kestrel Dairy Co-op,auto,3526.16,
+18/11/2025,4000,"Sales, domestic",J70089,Sales,INV21089 Kestrel Dairy Co-op,auto,,3205.60
+18/11/2025,2200,GST collected,J70089,Sales,INV21089 Kestrel Dairy Co-op,auto,,320.56
+18/11/2025,1100,Trade debtors,J70090,Sales,INV21090 Boorooma Mining,auto,5079.06,
+18/11/2025,4000,"Sales, domestic",J70090,Sales,INV21090 Boorooma Mining,auto,,4617.33
+18/11/2025,2200,GST collected,J70090,Sales,INV21090 Boorooma Mining,auto,,461.73
+18/11/2025,6500,Other expenses,J70495,Purchases,"Workshop, office and travel",t.nguyen,1994.29,
+18/11/2025,2210,GST paid,J70495,Purchases,"Workshop, office and travel",t.nguyen,199.43,
+18/11/2025,2100,Trade creditors,J70495,Purchases,"Workshop, office and travel",t.nguyen,,2193.72
+18/11/2025,5000,Materials,J70742,Purchases,Steel and parts,p.donnelly,839.84,
+18/11/2025,2210,GST paid,J70742,Purchases,Steel and parts,p.donnelly,83.98,
+18/11/2025,2100,Trade creditors,J70742,Purchases,Steel and parts,p.donnelly,,923.82
+19/11/2025,1100,Trade debtors,J70091,Sales,INV21091 Tasman Pacific Export (NZ),auto,4885.54,
+19/11/2025,4010,"Sales, export (GST-free)",J70091,Sales,INV21091 Tasman Pacific Export (NZ),auto,,4885.54
+19/11/2025,1100,Trade debtors,J70092,Sales,INV21092 Boorooma Mining,auto,7006.79,
+19/11/2025,4000,"Sales, domestic",J70092,Sales,INV21092 Boorooma Mining,auto,,6369.81
+19/11/2025,2200,GST collected,J70092,Sales,INV21092 Boorooma Mining,auto,,636.98
+19/11/2025,5000,Materials,J70534,Purchases,Steel and parts,t.nguyen,1218.73,
+19/11/2025,2210,GST paid,J70534,Purchases,Steel and parts,t.nguyen,121.87,
+19/11/2025,2100,Trade creditors,J70534,Purchases,Steel and parts,t.nguyen,,1340.60
+20/11/2025,6500,Other expenses,J70512,Purchases,"Workshop, office and travel",t.nguyen,311.96,
+20/11/2025,2210,GST paid,J70512,Purchases,"Workshop, office and travel",t.nguyen,31.20,
+20/11/2025,2100,Trade creditors,J70512,Purchases,"Workshop, office and travel",t.nguyen,,343.16
+20/11/2025,6500,Other expenses,J70716,Purchases,"Workshop, office and travel",p.donnelly,2245.59,
+20/11/2025,2210,GST paid,J70716,Purchases,"Workshop, office and travel",p.donnelly,224.56,
+20/11/2025,2100,Trade creditors,J70716,Purchases,"Workshop, office and travel",p.donnelly,,2470.15
+21/11/2025,1100,Trade debtors,J70093,Sales,INV21093 Other small customers,auto,3451.89,
+21/11/2025,4000,"Sales, domestic",J70093,Sales,INV21093 Other small customers,auto,,3138.08
+21/11/2025,2200,GST collected,J70093,Sales,INV21093 Other small customers,auto,,313.81
+21/11/2025,1100,Trade debtors,J70094,Sales,INV21094 Murrindal Shire Council,auto,6868.97,
+21/11/2025,4000,"Sales, domestic",J70094,Sales,INV21094 Murrindal Shire Council,auto,,6244.52
+21/11/2025,2200,GST collected,J70094,Sales,INV21094 Murrindal Shire Council,auto,,624.45
+21/11/2025,1000,Bank,J70315,Bank,Receipt INV21067,t.nguyen,10522.34,
+21/11/2025,1100,Trade debtors,J70315,Bank,Receipt INV21067,t.nguyen,,10522.34
+21/11/2025,1500,Plant and equipment at cost,J70486,Purchases,AirSafe 1093: Welding fume extraction,p.donnelly,27480.00,
+21/11/2025,2210,GST paid,J70486,Purchases,AirSafe 1093: Welding fume extraction,p.donnelly,2748.00,
+21/11/2025,2100,Trade creditors,J70486,Purchases,AirSafe 1093: Welding fume extraction,p.donnelly,,30228.00
+23/11/2025,1000,Bank,J70314,Bank,Receipt INV21066,t.nguyen,4169.36,
+23/11/2025,1100,Trade debtors,J70314,Bank,Receipt INV21066,t.nguyen,,4169.36
+23/11/2025,5000,Materials,J70507,Purchases,Steel and parts,t.nguyen,1522.11,
+23/11/2025,2210,GST paid,J70507,Purchases,Steel and parts,t.nguyen,152.21,
+23/11/2025,2100,Trade creditors,J70507,Purchases,Steel and parts,t.nguyen,,1674.32
+23/11/2025,5000,Materials,J70807,Purchases,Steel and parts,t.nguyen,588.00,
+23/11/2025,2210,GST paid,J70807,Purchases,Steel and parts,t.nguyen,58.80,
+23/11/2025,2100,Trade creditors,J70807,Purchases,Steel and parts,t.nguyen,,646.80
+24/11/2025,1000,Bank,J70310,Bank,Receipt INV21062,t.nguyen,5740.19,
+24/11/2025,1100,Trade debtors,J70310,Bank,Receipt INV21062,t.nguyen,,5740.19
+24/11/2025,1000,Bank,J70327,Bank,Receipt INV21079,t.nguyen,2699.49,
+24/11/2025,1100,Trade debtors,J70327,Bank,Receipt INV21079,t.nguyen,,2699.49
+24/11/2025,5000,Materials,J70792,Purchases,Steel and parts,t.nguyen,1601.85,
+24/11/2025,2210,GST paid,J70792,Purchases,Steel and parts,t.nguyen,160.19,
+24/11/2025,2100,Trade creditors,J70792,Purchases,Steel and parts,t.nguyen,,1762.04
+25/11/2025,1100,Trade debtors,J70095,Sales,INV21095 Murrindal Shire Council,auto,24434.15,
+25/11/2025,4000,"Sales, domestic",J70095,Sales,INV21095 Murrindal Shire Council,auto,,22212.86
+25/11/2025,2200,GST collected,J70095,Sales,INV21095 Murrindal Shire Council,auto,,2221.29
+25/11/2025,5000,Materials,J70680,Purchases,Steel and parts,t.nguyen,2026.59,
+25/11/2025,2210,GST paid,J70680,Purchases,Steel and parts,t.nguyen,202.66,
+25/11/2025,2100,Trade creditors,J70680,Purchases,Steel and parts,t.nguyen,,2229.25
+26/11/2025,1000,Bank,J70322,Bank,Receipt INV21074,t.nguyen,6920.27,
+26/11/2025,1100,Trade debtors,J70322,Bank,Receipt INV21074,t.nguyen,,6920.27
+28/11/2025,1100,Trade debtors,J70096,Sales,INV21096 Murrindal Shire Council,auto,14272.64,
+28/11/2025,4000,"Sales, domestic",J70096,Sales,INV21096 Murrindal Shire Council,auto,,12975.13
+28/11/2025,2200,GST collected,J70096,Sales,INV21096 Murrindal Shire Council,auto,,1297.51
+29/11/2025,1000,Bank,J70308,Bank,Receipt INV21060,t.nguyen,6741.33,
+29/11/2025,1100,Trade debtors,J70308,Bank,Receipt INV21060,t.nguyen,,6741.33
+30/11/2025,6100,Wages and salaries,J70468,Payroll,Payroll November 2025,auto,191256.10,
+30/11/2025,1000,Bank,J70468,Payroll,Payroll November 2025,auto,,191256.10
+30/11/2025,6110,Superannuation expense,J70469,Payroll,Super November 2025,auto,21058.03,
+30/11/2025,2300,Superannuation payable,J70469,Payroll,Super November 2025,auto,,21058.03
+01/12/2025,1100,Trade debtors,J70097,Sales,INV21097 Other small customers,auto,39747.95,
+01/12/2025,4000,"Sales, domestic",J70097,Sales,INV21097 Other small customers,auto,,36134.50
+01/12/2025,2200,GST collected,J70097,Sales,INV21097 Other small customers,auto,,3613.45
+01/12/2025,1100,Trade debtors,J70098,Sales,INV21098 Ironbark Quarries,auto,16811.78,
+01/12/2025,4000,"Sales, domestic",J70098,Sales,INV21098 Ironbark Quarries,auto,,15283.44
+01/12/2025,2200,GST collected,J70098,Sales,INV21098 Ironbark Quarries,auto,,1528.34
+01/12/2025,1000,Bank,J70306,Bank,Receipt INV21058,t.nguyen,3958.57,
+01/12/2025,1100,Trade debtors,J70306,Bank,Receipt INV21058,t.nguyen,,3958.57
+03/12/2025,1100,Trade debtors,J70099,Sales,INV21099 Other small customers,auto,3480.88,
+03/12/2025,4000,"Sales, domestic",J70099,Sales,INV21099 Other small customers,auto,,3164.44
+03/12/2025,2200,GST collected,J70099,Sales,INV21099 Other small customers,auto,,316.44
+03/12/2025,1100,Trade debtors,J70100,Sales,INV21100 Other small customers,auto,7620.41,
+03/12/2025,4000,"Sales, domestic",J70100,Sales,INV21100 Other small customers,auto,,6927.65
+03/12/2025,2200,GST collected,J70100,Sales,INV21100 Other small customers,auto,,692.76
+03/12/2025,5000,Materials,J70525,Purchases,Steel and parts,t.nguyen,6684.40,
+03/12/2025,2210,GST paid,J70525,Purchases,Steel and parts,t.nguyen,668.44,
+03/12/2025,2100,Trade creditors,J70525,Purchases,Steel and parts,t.nguyen,,7352.84
+04/12/2025,1000,Bank,J70312,Bank,Receipt INV21064,t.nguyen,16320.12,
+04/12/2025,1100,Trade debtors,J70312,Bank,Receipt INV21064,t.nguyen,,16320.12
+04/12/2025,1000,Bank,J70320,Bank,Receipt INV21072,t.nguyen,16357.40,
+04/12/2025,1100,Trade debtors,J70320,Bank,Receipt INV21072,t.nguyen,,16357.40
+04/12/2025,5000,Materials,J70723,Purchases,Steel and parts,t.nguyen,1168.18,
+04/12/2025,2210,GST paid,J70723,Purchases,Steel and parts,t.nguyen,116.82,
+04/12/2025,2100,Trade creditors,J70723,Purchases,Steel and parts,t.nguyen,,1285.00
+04/12/2025,6500,Other expenses,J70808,Purchases,"Workshop, office and travel",t.nguyen,551.97,
+04/12/2025,2210,GST paid,J70808,Purchases,"Workshop, office and travel",t.nguyen,55.20,
+04/12/2025,2100,Trade creditors,J70808,Purchases,"Workshop, office and travel",t.nguyen,,607.17
+05/12/2025,1100,Trade debtors,J70101,Sales,INV21101 Ironbark Quarries,auto,10565.15,
+05/12/2025,4000,"Sales, domestic",J70101,Sales,INV21101 Ironbark Quarries,auto,,9604.68
+05/12/2025,2200,GST collected,J70101,Sales,INV21101 Ironbark Quarries,auto,,960.47
+06/12/2025,6500,Other expenses,J70498,Purchases,"Workshop, office and travel",t.nguyen,1461.67,
+06/12/2025,2210,GST paid,J70498,Purchases,"Workshop, office and travel",t.nguyen,146.17,
+06/12/2025,2100,Trade creditors,J70498,Purchases,"Workshop, office and travel",t.nguyen,,1607.84
+06/12/2025,5000,Materials,J70775,Purchases,Steel and parts,p.donnelly,1952.60,
+06/12/2025,2210,GST paid,J70775,Purchases,Steel and parts,p.donnelly,195.26,
+06/12/2025,2100,Trade creditors,J70775,Purchases,Steel and parts,p.donnelly,,2147.86
+07/12/2025,1000,Bank,J70333,Bank,Receipt INV21085,t.nguyen,8728.61,
+07/12/2025,1100,Trade debtors,J70333,Bank,Receipt INV21085,t.nguyen,,8728.61
+07/12/2025,5000,Materials,J70660,Purchases,Steel and parts,t.nguyen,3153.84,
+07/12/2025,2210,GST paid,J70660,Purchases,Steel and parts,t.nguyen,315.38,
+07/12/2025,2100,Trade creditors,J70660,Purchases,Steel and parts,t.nguyen,,3469.22
+08/12/2025,1100,Trade debtors,J70102,Sales,INV21102 Kestrel Dairy Co-op,auto,6590.58,
+08/12/2025,4000,"Sales, domestic",J70102,Sales,INV21102 Kestrel Dairy Co-op,auto,,5991.44
+08/12/2025,2200,GST collected,J70102,Sales,INV21102 Kestrel Dairy Co-op,auto,,599.14
+08/12/2025,1100,Trade debtors,J70103,Sales,INV21103 Other small customers,auto,9182.44,
+08/12/2025,4000,"Sales, domestic",J70103,Sales,INV21103 Other small customers,auto,,8347.67
+08/12/2025,2200,GST collected,J70103,Sales,INV21103 Other small customers,auto,,834.77
+08/12/2025,1000,Bank,J70305,Bank,Receipt INV21057,t.nguyen,8634.34,
+08/12/2025,1100,Trade debtors,J70305,Bank,Receipt INV21057,t.nguyen,,8634.34
+08/12/2025,1000,Bank,J70335,Bank,Receipt INV21087,t.nguyen,8449.98,
+08/12/2025,1100,Trade debtors,J70335,Bank,Receipt INV21087,t.nguyen,,8449.98
+09/12/2025,1000,Bank,J70326,Bank,Receipt INV21078,t.nguyen,9398.24,
+09/12/2025,1100,Trade debtors,J70326,Bank,Receipt INV21078,t.nguyen,,9398.24
+10/12/2025,5000,Materials,J70642,Purchases,Steel and parts,p.donnelly,2532.38,
+10/12/2025,2210,GST paid,J70642,Purchases,Steel and parts,p.donnelly,253.24,
+10/12/2025,2100,Trade creditors,J70642,Purchases,Steel and parts,p.donnelly,,2785.62
+11/12/2025,1000,Bank,J70325,Bank,Receipt INV21077,t.nguyen,5557.12,
+11/12/2025,1100,Trade debtors,J70325,Bank,Receipt INV21077,t.nguyen,,5557.12
+11/12/2025,6300,Repairs and maintenance,J70677,Purchases,Service visit,t.nguyen,646.73,
+11/12/2025,2210,GST paid,J70677,Purchases,Service visit,t.nguyen,64.67,
+11/12/2025,2100,Trade creditors,J70677,Purchases,Service visit,t.nguyen,,711.40
+13/12/2025,5000,Materials,J70550,Purchases,Steel and parts,t.nguyen,1267.60,
+13/12/2025,2210,GST paid,J70550,Purchases,Steel and parts,t.nguyen,126.76,
+13/12/2025,2100,Trade creditors,J70550,Purchases,Steel and parts,t.nguyen,,1394.36
+13/12/2025,5000,Materials,J70678,Purchases,Steel and parts,t.nguyen,576.79,
+13/12/2025,2210,GST paid,J70678,Purchases,Steel and parts,t.nguyen,57.68,
+13/12/2025,2100,Trade creditors,J70678,Purchases,Steel and parts,t.nguyen,,634.47
+13/12/2025,6100,Wages and salaries,J70824,Manual,Reclass bonus provision,r.whitlock,62000.00,
+13/12/2025,2400,Accrued expenses,J70824,Manual,Reclass bonus provision,r.whitlock,,62000.00
+14/12/2025,6300,Repairs and maintenance,J70523,Purchases,Service visit,p.donnelly,1827.58,
+14/12/2025,2210,GST paid,J70523,Purchases,Service visit,p.donnelly,182.76,
+14/12/2025,2100,Trade creditors,J70523,Purchases,Service visit,p.donnelly,,2010.34
+15/12/2025,1100,Trade debtors,J70104,Sales,INV21104 Other small customers,auto,21884.24,
+15/12/2025,4000,"Sales, domestic",J70104,Sales,INV21104 Other small customers,auto,,19894.76
+15/12/2025,2200,GST collected,J70104,Sales,INV21104 Other small customers,auto,,1989.48
+15/12/2025,1100,Trade debtors,J70105,Sales,INV21105 Boorooma Mining,auto,2722.10,
+15/12/2025,4000,"Sales, domestic",J70105,Sales,INV21105 Boorooma Mining,auto,,2474.64
+15/12/2025,2200,GST collected,J70105,Sales,INV21105 Boorooma Mining,auto,,247.46
+15/12/2025,1000,Bank,J70329,Bank,Receipt INV21081,t.nguyen,5323.71,
+15/12/2025,1100,Trade debtors,J70329,Bank,Receipt INV21081,t.nguyen,,5323.71
+15/12/2025,5000,Materials,J70510,Purchases,Steel and parts,p.donnelly,3289.89,
+15/12/2025,2210,GST paid,J70510,Purchases,Steel and parts,p.donnelly,328.99,
+15/12/2025,2100,Trade creditors,J70510,Purchases,Steel and parts,p.donnelly,,3618.88
+16/12/2025,6500,Other expenses,J70720,Purchases,"Workshop, office and travel",p.donnelly,1234.14,
+16/12/2025,2210,GST paid,J70720,Purchases,"Workshop, office and travel",p.donnelly,123.41,
+16/12/2025,2100,Trade creditors,J70720,Purchases,"Workshop, office and travel",p.donnelly,,1357.55
+17/12/2025,1000,Bank,J70318,Bank,Receipt INV21070,t.nguyen,5856.25,
+17/12/2025,1100,Trade debtors,J70318,Bank,Receipt INV21070,t.nguyen,,5856.25
+17/12/2025,6500,Other expenses,J70729,Purchases,"Workshop, office and travel",p.donnelly,242.11,
+17/12/2025,2210,GST paid,J70729,Purchases,"Workshop, office and travel",p.donnelly,24.21,
+17/12/2025,2100,Trade creditors,J70729,Purchases,"Workshop, office and travel",p.donnelly,,266.32
+17/12/2025,5000,Materials,J70814,Purchases,Steel and parts,t.nguyen,6076.29,
+17/12/2025,2210,GST paid,J70814,Purchases,Steel and parts,t.nguyen,607.63,
+17/12/2025,2100,Trade creditors,J70814,Purchases,Steel and parts,t.nguyen,,6683.92
+18/12/2025,1100,Trade debtors,J70106,Sales,INV21106 Southline Rail Pty Ltd,auto,13223.47,
+18/12/2025,4000,"Sales, domestic",J70106,Sales,INV21106 Southline Rail Pty Ltd,auto,,12021.34
+18/12/2025,2200,GST collected,J70106,Sales,INV21106 Southline Rail Pty Ltd,auto,,1202.13
+18/12/2025,5000,Materials,J70698,Purchases,Steel and parts,p.donnelly,502.50,
+18/12/2025,2210,GST paid,J70698,Purchases,Steel and parts,p.donnelly,50.25,
+18/12/2025,2100,Trade creditors,J70698,Purchases,Steel and parts,p.donnelly,,552.75
+20/12/2025,1000,Bank,J70311,Bank,Receipt INV21063,t.nguyen,14076.54,
+20/12/2025,1100,Trade debtors,J70311,Bank,Receipt INV21063,t.nguyen,,14076.54
+20/12/2025,1000,Bank,J70323,Bank,Receipt INV21075,t.nguyen,9542.86,
+20/12/2025,1100,Trade debtors,J70323,Bank,Receipt INV21075,t.nguyen,,9542.86
+20/12/2025,1000,Bank,J70328,Bank,Receipt INV21080,t.nguyen,8538.61,
+20/12/2025,1100,Trade debtors,J70328,Bank,Receipt INV21080,t.nguyen,,8538.61
+20/12/2025,1000,Bank,J70331,Bank,Receipt INV21083,t.nguyen,9773.17,
+20/12/2025,1100,Trade debtors,J70331,Bank,Receipt INV21083,t.nguyen,,9773.17
+21/12/2025,5000,Materials,J70813,Purchases,Steel and parts,p.donnelly,2710.12,
+21/12/2025,2210,GST paid,J70813,Purchases,Steel and parts,p.donnelly,271.01,
+21/12/2025,2100,Trade creditors,J70813,Purchases,Steel and parts,p.donnelly,,2981.13
+22/12/2025,1100,Trade debtors,J70107,Sales,INV21107 Murrindal Shire Council,auto,1685.34,
+22/12/2025,4000,"Sales, domestic",J70107,Sales,INV21107 Murrindal Shire Council,auto,,1532.13
+22/12/2025,2200,GST collected,J70107,Sales,INV21107 Murrindal Shire Council,auto,,153.21
+22/12/2025,1000,Bank,J70337,Bank,Receipt INV21089,t.nguyen,3526.16,
+22/12/2025,1100,Trade debtors,J70337,Bank,Receipt INV21089,t.nguyen,,3526.16
+23/12/2025,1100,Trade debtors,J70108,Sales,INV21108 Tasman Pacific Export (NZ),auto,8280.40,
+23/12/2025,4010,"Sales, export (GST-free)",J70108,Sales,INV21108 Tasman Pacific Export (NZ),auto,,8280.40
+23/12/2025,1100,Trade debtors,J70109,Sales,INV21109 Other small customers,auto,13528.92,
+23/12/2025,4000,"Sales, domestic",J70109,Sales,INV21109 Other small customers,auto,,12299.02
+23/12/2025,2200,GST collected,J70109,Sales,INV21109 Other small customers,auto,,1229.90
+24/12/2025,1000,Bank,J70321,Bank,Receipt INV21073,t.nguyen,14187.65,
+24/12/2025,1100,Trade debtors,J70321,Bank,Receipt INV21073,t.nguyen,,14187.65
+25/12/2025,1100,Trade debtors,J70110,Sales,INV21110 Kestrel Dairy Co-op,auto,11464.78,
+25/12/2025,4000,"Sales, domestic",J70110,Sales,INV21110 Kestrel Dairy Co-op,auto,,10422.53
+25/12/2025,2200,GST collected,J70110,Sales,INV21110 Kestrel Dairy Co-op,auto,,1042.25
+25/12/2025,1100,Trade debtors,J70111,Sales,INV21111 Boorooma Mining,auto,5557.51,
+25/12/2025,4000,"Sales, domestic",J70111,Sales,INV21111 Boorooma Mining,auto,,5052.28
+25/12/2025,2200,GST collected,J70111,Sales,INV21111 Boorooma Mining,auto,,505.23
+25/12/2025,1000,Bank,J70316,Bank,Receipt INV21068,t.nguyen,4858.62,
+25/12/2025,1100,Trade debtors,J70316,Bank,Receipt INV21068,t.nguyen,,4858.62
+25/12/2025,1000,Bank,J70319,Bank,Receipt INV21071,t.nguyen,31010.08,
+25/12/2025,1100,Trade debtors,J70319,Bank,Receipt INV21071,t.nguyen,,31010.08
+26/12/2025,1000,Bank,J70313,Bank,Receipt INV21065,t.nguyen,4044.34,
+26/12/2025,1100,Trade debtors,J70313,Bank,Receipt INV21065,t.nguyen,,4044.34
+26/12/2025,1000,Bank,J70336,Bank,Receipt INV21088,t.nguyen,4911.86,
+26/12/2025,1100,Trade debtors,J70336,Bank,Receipt INV21088,t.nguyen,,4911.86
+26/12/2025,5000,Materials,J70707,Purchases,Steel and parts,t.nguyen,1196.24,
+26/12/2025,2210,GST paid,J70707,Purchases,Steel and parts,t.nguyen,119.62,
+26/12/2025,2100,Trade creditors,J70707,Purchases,Steel and parts,t.nguyen,,1315.86
+28/12/2025,6300,Repairs and maintenance,J70600,Purchases,Service visit,t.nguyen,211.07,
+28/12/2025,2210,GST paid,J70600,Purchases,Service visit,t.nguyen,21.11,
+28/12/2025,2100,Trade creditors,J70600,Purchases,Service visit,t.nguyen,,232.18
+29/12/2025,1100,Trade debtors,J70112,Sales,INV21112 Boorooma Mining,auto,3729.37,
+29/12/2025,4000,"Sales, domestic",J70112,Sales,INV21112 Boorooma Mining,auto,,3390.34
+29/12/2025,2200,GST collected,J70112,Sales,INV21112 Boorooma Mining,auto,,339.03
+29/12/2025,1100,Trade debtors,J70113,Sales,INV21113 Boorooma Mining,auto,24422.88,
+29/12/2025,4000,"Sales, domestic",J70113,Sales,INV21113 Boorooma Mining,auto,,22202.62
+29/12/2025,2200,GST collected,J70113,Sales,INV21113 Boorooma Mining,auto,,2220.26
+29/12/2025,1000,Bank,J70350,Bank,Receipt INV21102,t.nguyen,6590.58,
+29/12/2025,1100,Trade debtors,J70350,Bank,Receipt INV21102,t.nguyen,,6590.58
+30/12/2025,1000,Bank,J70324,Bank,Receipt INV21076,t.nguyen,12250.07,
+30/12/2025,1100,Trade debtors,J70324,Bank,Receipt INV21076,t.nguyen,,12250.07
+31/12/2025,6100,Wages and salaries,J70470,Payroll,Payroll December 2025,auto,187570.99,
+31/12/2025,1000,Bank,J70470,Payroll,Payroll December 2025,auto,,187570.99
+31/12/2025,6110,Superannuation expense,J70471,Payroll,Super December 2025,auto,21205.16,
+31/12/2025,2300,Superannuation payable,J70471,Payroll,Super December 2025,auto,,21205.16
+31/12/2025,6300,Repairs and maintenance,J70602,Purchases,Service visit,p.donnelly,962.39,
+31/12/2025,2210,GST paid,J70602,Purchases,Service visit,p.donnelly,96.24,
+31/12/2025,2100,Trade creditors,J70602,Purchases,Service visit,p.donnelly,,1058.63
+01/01/2026,5000,Materials,J70675,Purchases,Steel and parts,p.donnelly,2172.86,
+01/01/2026,2210,GST paid,J70675,Purchases,Steel and parts,p.donnelly,217.29,
+01/01/2026,2100,Trade creditors,J70675,Purchases,Steel and parts,p.donnelly,,2390.15
+02/01/2026,1100,Trade debtors,J70114,Sales,INV21114 Tasman Pacific Export (NZ),auto,43062.20,
+02/01/2026,4010,"Sales, export (GST-free)",J70114,Sales,INV21114 Tasman Pacific Export (NZ),auto,,43062.20
+02/01/2026,1000,Bank,J70317,Bank,Receipt INV21069,t.nguyen,4228.52,
+02/01/2026,1100,Trade debtors,J70317,Bank,Receipt INV21069,t.nguyen,,4228.52
+04/01/2026,5000,Materials,J70648,Purchases,Steel and parts,t.nguyen,2433.81,
+04/01/2026,2210,GST paid,J70648,Purchases,Steel and parts,t.nguyen,243.38,
+04/01/2026,2100,Trade creditors,J70648,Purchases,Steel and parts,t.nguyen,,2677.19
+05/01/2026,1100,Trade debtors,J70115,Sales,INV21115 Murrindal Shire Council,auto,8420.19,
+05/01/2026,4000,"Sales, domestic",J70115,Sales,INV21115 Murrindal Shire Council,auto,,7654.72
+05/01/2026,2200,GST collected,J70115,Sales,INV21115 Murrindal Shire Council,auto,,765.47
+05/01/2026,1000,Bank,J70330,Bank,Receipt INV21082,t.nguyen,9640.79,
+05/01/2026,1100,Trade debtors,J70330,Bank,Receipt INV21082,t.nguyen,,9640.79
+05/01/2026,1000,Bank,J70339,Bank,Receipt INV21091,t.nguyen,4885.54,
+05/01/2026,1100,Trade debtors,J70339,Bank,Receipt INV21091,t.nguyen,,4885.54
+06/01/2026,1100,Trade debtors,J70116,Sales,INV21116 Southline Rail Pty Ltd,auto,4948.71,
+06/01/2026,4000,"Sales, domestic",J70116,Sales,INV21116 Southline Rail Pty Ltd,auto,,4498.83
+06/01/2026,2200,GST collected,J70116,Sales,INV21116 Southline Rail Pty Ltd,auto,,449.88
+07/01/2026,1100,Trade debtors,J70117,Sales,INV21117 Boorooma Mining,auto,11711.18,
+07/01/2026,4000,"Sales, domestic",J70117,Sales,INV21117 Boorooma Mining,auto,,10646.53
+07/01/2026,2200,GST collected,J70117,Sales,INV21117 Boorooma Mining,auto,,1064.65
+08/01/2026,1100,Trade debtors,J70118,Sales,INV21118 Murrindal Shire Council,auto,15787.11,
+08/01/2026,4000,"Sales, domestic",J70118,Sales,INV21118 Murrindal Shire Council,auto,,14351.92
+08/01/2026,2200,GST collected,J70118,Sales,INV21118 Murrindal Shire Council,auto,,1435.19
+08/01/2026,5000,Materials,J70774,Purchases,Steel and parts,t.nguyen,609.23,
+08/01/2026,2210,GST paid,J70774,Purchases,Steel and parts,t.nguyen,60.92,
+08/01/2026,2100,Trade creditors,J70774,Purchases,Steel and parts,t.nguyen,,670.15
+08/01/2026,5000,Materials,J70799,Purchases,Steel and parts,t.nguyen,803.05,
+08/01/2026,2210,GST paid,J70799,Purchases,Steel and parts,t.nguyen,80.31,
+08/01/2026,2100,Trade creditors,J70799,Purchases,Steel and parts,t.nguyen,,883.36
+09/01/2026,1100,Trade debtors,J70119,Sales,INV21119 Other small customers,auto,74308.18,
+09/01/2026,4000,"Sales, domestic",J70119,Sales,INV21119 Other small customers,auto,,67552.89
+09/01/2026,2200,GST collected,J70119,Sales,INV21119 Other small customers,auto,,6755.29
+09/01/2026,1100,Trade debtors,J70120,Sales,INV21120 Southline Rail Pty Ltd,auto,9859.20,
+09/01/2026,4000,"Sales, domestic",J70120,Sales,INV21120 Southline Rail Pty Ltd,auto,,8962.91
+09/01/2026,2200,GST collected,J70120,Sales,INV21120 Southline Rail Pty Ltd,auto,,896.29
+09/01/2026,1000,Bank,J70332,Bank,Receipt INV21084,t.nguyen,5482.38,
+09/01/2026,1100,Trade debtors,J70332,Bank,Receipt INV21084,t.nguyen,,5482.38
+11/01/2026,5000,Materials,J70794,Purchases,Steel and parts,p.donnelly,1408.99,
+11/01/2026,2210,GST paid,J70794,Purchases,Steel and parts,p.donnelly,140.90,
+11/01/2026,2100,Trade creditors,J70794,Purchases,Steel and parts,p.donnelly,,1549.89
+12/01/2026,1100,Trade debtors,J70121,Sales,INV21121 Kestrel Dairy Co-op,auto,5008.38,
+12/01/2026,4000,"Sales, domestic",J70121,Sales,INV21121 Kestrel Dairy Co-op,auto,,4553.07
+12/01/2026,2200,GST collected,J70121,Sales,INV21121 Kestrel Dairy Co-op,auto,,455.31
+12/01/2026,6500,Other expenses,J70596,Purchases,"Workshop, office and travel",p.donnelly,1382.05,
+12/01/2026,2210,GST paid,J70596,Purchases,"Workshop, office and travel",p.donnelly,138.21,
+12/01/2026,2100,Trade creditors,J70596,Purchases,"Workshop, office and travel",p.donnelly,,1520.26
+12/01/2026,6500,Other expenses,J70790,Purchases,"Workshop, office and travel",p.donnelly,483.67,
+12/01/2026,2210,GST paid,J70790,Purchases,"Workshop, office and travel",p.donnelly,48.37,
+12/01/2026,2100,Trade creditors,J70790,Purchases,"Workshop, office and travel",p.donnelly,,532.04
+13/01/2026,6500,Other expenses,J70649,Purchases,"Workshop, office and travel",p.donnelly,328.49,
+13/01/2026,2210,GST paid,J70649,Purchases,"Workshop, office and travel",p.donnelly,32.85,
+13/01/2026,2100,Trade creditors,J70649,Purchases,"Workshop, office and travel",p.donnelly,,361.34
+15/01/2026,1100,Trade debtors,J70122,Sales,INV21122 Yarra Glen Winery,auto,8463.99,
+15/01/2026,4000,"Sales, domestic",J70122,Sales,INV21122 Yarra Glen Winery,auto,,7694.54
+15/01/2026,2200,GST collected,J70122,Sales,INV21122 Yarra Glen Winery,auto,,769.45
+15/01/2026,1000,Bank,J70342,Bank,Receipt INV21094,t.nguyen,6868.97,
+15/01/2026,1100,Trade debtors,J70342,Bank,Receipt INV21094,t.nguyen,,6868.97
+15/01/2026,1000,Bank,J70344,Bank,Receipt INV21096,t.nguyen,14272.64,
+15/01/2026,1100,Trade debtors,J70344,Bank,Receipt INV21096,t.nguyen,,14272.64
+15/01/2026,1000,Bank,J70356,Bank,Receipt INV21108,t.nguyen,8280.40,
+15/01/2026,1100,Trade debtors,J70356,Bank,Receipt INV21108,t.nguyen,,8280.40
+16/01/2026,1100,Trade debtors,J70123,Sales,INV21123 Tasman Pacific Export (NZ),auto,6739.84,
+16/01/2026,4010,"Sales, export (GST-free)",J70123,Sales,INV21123 Tasman Pacific Export (NZ),auto,,6739.84
+16/01/2026,1100,Trade debtors,J70124,Sales,INV21124 Ironbark Quarries,auto,4941.29,
+16/01/2026,4000,"Sales, domestic",J70124,Sales,INV21124 Ironbark Quarries,auto,,4492.08
+16/01/2026,2200,GST collected,J70124,Sales,INV21124 Ironbark Quarries,auto,,449.21
+16/01/2026,1000,Bank,J70343,Bank,Receipt INV21095,t.nguyen,24434.15,
+16/01/2026,1100,Trade debtors,J70343,Bank,Receipt INV21095,t.nguyen,,24434.15
+16/01/2026,1000,Bank,J70357,Bank,Receipt INV21109,t.nguyen,13528.92,
+16/01/2026,1100,Trade debtors,J70357,Bank,Receipt INV21109,t.nguyen,,13528.92
+16/01/2026,5000,Materials,J70526,Purchases,Steel and parts,p.donnelly,1233.91,
+16/01/2026,2210,GST paid,J70526,Purchases,Steel and parts,p.donnelly,123.39,
+16/01/2026,2100,Trade creditors,J70526,Purchases,Steel and parts,p.donnelly,,1357.30
+16/01/2026,5000,Materials,J70590,Purchases,Steel and parts,t.nguyen,1259.48,
+16/01/2026,2210,GST paid,J70590,Purchases,Steel and parts,t.nguyen,125.95,
+16/01/2026,2100,Trade creditors,J70590,Purchases,Steel and parts,t.nguyen,,1385.43
+17/01/2026,1000,Bank,J70348,Bank,Receipt INV21100,t.nguyen,7620.41,
+17/01/2026,1100,Trade debtors,J70348,Bank,Receipt INV21100,t.nguyen,,7620.41
+18/01/2026,5000,Materials,J70671,Purchases,Steel and parts,t.nguyen,3775.20,
+18/01/2026,2210,GST paid,J70671,Purchases,Steel and parts,t.nguyen,377.52,
+18/01/2026,2100,Trade creditors,J70671,Purchases,Steel and parts,t.nguyen,,4152.72
+19/01/2026,1100,Trade debtors,J70125,Sales,INV21125 Other small customers,auto,12907.27,
+19/01/2026,4000,"Sales, domestic",J70125,Sales,INV21125 Other small customers,auto,,11733.88
+19/01/2026,2200,GST collected,J70125,Sales,INV21125 Other small customers,auto,,1173.39
+19/01/2026,1100,Trade debtors,J70126,Sales,INV21126 Southline Rail Pty Ltd,auto,7594.09,
+19/01/2026,4000,"Sales, domestic",J70126,Sales,INV21126 Southline Rail Pty Ltd,auto,,6903.72
+19/01/2026,2200,GST collected,J70126,Sales,INV21126 Southline Rail Pty Ltd,auto,,690.37
+19/01/2026,1000,Bank,J70340,Bank,Receipt INV21092,t.nguyen,7006.79,
+19/01/2026,1100,Trade debtors,J70340,Bank,Receipt INV21092,t.nguyen,,7006.79
+19/01/2026,1000,Bank,J70345,Bank,Receipt INV21097,t.nguyen,39747.95,
+19/01/2026,1100,Trade debtors,J70345,Bank,Receipt INV21097,t.nguyen,,39747.95
+19/01/2026,5000,Materials,J70715,Purchases,Steel and parts,t.nguyen,4532.13,
+19/01/2026,2210,GST paid,J70715,Purchases,Steel and parts,t.nguyen,453.21,
+19/01/2026,2100,Trade creditors,J70715,Purchases,Steel and parts,t.nguyen,,4985.34
+20/01/2026,1100,Trade debtors,J70127,Sales,INV21127 Boorooma Mining,auto,4654.27,
+20/01/2026,4000,"Sales, domestic",J70127,Sales,INV21127 Boorooma Mining,auto,,4231.15
+20/01/2026,2200,GST collected,J70127,Sales,INV21127 Boorooma Mining,auto,,423.12
+20/01/2026,1000,Bank,J70338,Bank,Receipt INV21090,t.nguyen,5079.06,
+20/01/2026,1100,Trade debtors,J70338,Bank,Receipt INV21090,t.nguyen,,5079.06
+20/01/2026,5000,Materials,J70557,Purchases,Steel and parts,t.nguyen,1832.84,
+20/01/2026,2210,GST paid,J70557,Purchases,Steel and parts,t.nguyen,183.28,
+20/01/2026,2100,Trade creditors,J70557,Purchases,Steel and parts,t.nguyen,,2016.12
+20/01/2026,5000,Materials,J70646,Purchases,Steel and parts,p.donnelly,617.58,
+20/01/2026,2210,GST paid,J70646,Purchases,Steel and parts,p.donnelly,61.76,
+20/01/2026,2100,Trade creditors,J70646,Purchases,Steel and parts,p.donnelly,,679.34
+21/01/2026,1100,Trade debtors,J70128,Sales,INV21128 Boorooma Mining,auto,15515.39,
+21/01/2026,4000,"Sales, domestic",J70128,Sales,INV21128 Boorooma Mining,auto,,14104.90
+21/01/2026,2200,GST collected,J70128,Sales,INV21128 Boorooma Mining,auto,,1410.49
+21/01/2026,1000,Bank,J70351,Bank,Receipt INV21103,t.nguyen,9182.44,
+21/01/2026,1100,Trade debtors,J70351,Bank,Receipt INV21103,t.nguyen,,9182.44
+21/01/2026,5000,Materials,J70578,Purchases,Steel and parts,p.donnelly,796.72,
+21/01/2026,2210,GST paid,J70578,Purchases,Steel and parts,p.donnelly,79.67,
+21/01/2026,2100,Trade creditors,J70578,Purchases,Steel and parts,p.donnelly,,876.39
+22/01/2026,1100,Trade debtors,J70129,Sales,INV21129 Boorooma Mining,auto,4590.60,
+22/01/2026,4000,"Sales, domestic",J70129,Sales,INV21129 Boorooma Mining,auto,,4173.27
+22/01/2026,2200,GST collected,J70129,Sales,INV21129 Boorooma Mining,auto,,417.33
+22/01/2026,1100,Trade debtors,J70130,Sales,INV21130 Other small customers,auto,10024.34,
+22/01/2026,4000,"Sales, domestic",J70130,Sales,INV21130 Other small customers,auto,,9113.04
+22/01/2026,2200,GST collected,J70130,Sales,INV21130 Other small customers,auto,,911.30
+22/01/2026,1000,Bank,J70341,Bank,Receipt INV21093,t.nguyen,3451.89,
+22/01/2026,1100,Trade debtors,J70341,Bank,Receipt INV21093,t.nguyen,,3451.89
+22/01/2026,6450,Legal fees,J70822,Purchases,Harcourt Vale Lawyers 4610: claim by former employee,p.donnelly,9350.00,
+22/01/2026,2210,GST paid,J70822,Purchases,Harcourt Vale Lawyers 4610: claim by former employee,p.donnelly,935.00,
+22/01/2026,2100,Trade creditors,J70822,Purchases,Harcourt Vale Lawyers 4610: claim by former employee,p.donnelly,,10285.00
+23/01/2026,1100,Trade debtors,J70131,Sales,INV21131 Murrindal Shire Council,auto,6780.86,
+23/01/2026,4000,"Sales, domestic",J70131,Sales,INV21131 Murrindal Shire Council,auto,,6164.42
+23/01/2026,2200,GST collected,J70131,Sales,INV21131 Murrindal Shire Council,auto,,616.44
+23/01/2026,5000,Materials,J70539,Purchases,Steel and parts,t.nguyen,4954.85,
+23/01/2026,2210,GST paid,J70539,Purchases,Steel and parts,t.nguyen,495.49,
+23/01/2026,2100,Trade creditors,J70539,Purchases,Steel and parts,t.nguyen,,5450.34
+26/01/2026,1100,Trade debtors,J70132,Sales,INV21132 Ironbark Quarries,auto,7059.70,
+26/01/2026,4000,"Sales, domestic",J70132,Sales,INV21132 Ironbark Quarries,auto,,6417.91
+26/01/2026,2200,GST collected,J70132,Sales,INV21132 Ironbark Quarries,auto,,641.79
+26/01/2026,1100,Trade debtors,J70133,Sales,INV21133 Kestrel Dairy Co-op,auto,26445.78,
+26/01/2026,4000,"Sales, domestic",J70133,Sales,INV21133 Kestrel Dairy Co-op,auto,,24041.62
+26/01/2026,2200,GST collected,J70133,Sales,INV21133 Kestrel Dairy Co-op,auto,,2404.16
+27/01/2026,1100,Trade debtors,J70134,Sales,INV21134 Ironbark Quarries,auto,10720.89,
+27/01/2026,4000,"Sales, domestic",J70134,Sales,INV21134 Ironbark Quarries,auto,,9746.26
+27/01/2026,2200,GST collected,J70134,Sales,INV21134 Ironbark Quarries,auto,,974.63
+27/01/2026,1000,Bank,J70334,Bank,Receipt INV21086,t.nguyen,15417.99,
+27/01/2026,1100,Trade debtors,J70334,Bank,Receipt INV21086,t.nguyen,,15417.99
+27/01/2026,5000,Materials,J70521,Purchases,Steel and parts,t.nguyen,1746.41,
+27/01/2026,2210,GST paid,J70521,Purchases,Steel and parts,t.nguyen,174.64,
+27/01/2026,2100,Trade creditors,J70521,Purchases,Steel and parts,t.nguyen,,1921.05
+28/01/2026,5000,Materials,J70683,Purchases,Steel and parts,p.donnelly,706.16,
+28/01/2026,2210,GST paid,J70683,Purchases,Steel and parts,p.donnelly,70.62,
+28/01/2026,2100,Trade creditors,J70683,Purchases,Steel and parts,p.donnelly,,776.78
+29/01/2026,1100,Trade debtors,J70135,Sales,INV21135 Murrindal Shire Council,auto,5774.44,
+29/01/2026,4000,"Sales, domestic",J70135,Sales,INV21135 Murrindal Shire Council,auto,,5249.49
+29/01/2026,2200,GST collected,J70135,Sales,INV21135 Murrindal Shire Council,auto,,524.95
+29/01/2026,1100,Trade debtors,J70136,Sales,INV21136 Murrindal Shire Council,auto,5246.84,
+29/01/2026,4000,"Sales, domestic",J70136,Sales,INV21136 Murrindal Shire Council,auto,,4769.85
+29/01/2026,2200,GST collected,J70136,Sales,INV21136 Murrindal Shire Council,auto,,476.99
+29/01/2026,1000,Bank,J70354,Bank,Receipt INV21106,t.nguyen,13223.47,
+29/01/2026,1100,Trade debtors,J70354,Bank,Receipt INV21106,t.nguyen,,13223.47
+29/01/2026,6300,Repairs and maintenance,J70608,Purchases,Service visit,p.donnelly,754.05,
+29/01/2026,2210,GST paid,J70608,Purchases,Service visit,p.donnelly,75.41,
+29/01/2026,2100,Trade creditors,J70608,Purchases,Service visit,p.donnelly,,829.46
+30/01/2026,1100,Trade debtors,J70137,Sales,INV21137 Southline Rail Pty Ltd,auto,916.11,
+30/01/2026,4000,"Sales, domestic",J70137,Sales,INV21137 Southline Rail Pty Ltd,auto,,832.83
+30/01/2026,2200,GST collected,J70137,Sales,INV21137 Southline Rail Pty Ltd,auto,,83.28
+30/01/2026,1100,Trade debtors,J70138,Sales,INV21138 Southline Rail Pty Ltd,auto,10195.17,
+30/01/2026,4000,"Sales, domestic",J70138,Sales,INV21138 Southline Rail Pty Ltd,auto,,9268.34
+30/01/2026,2200,GST collected,J70138,Sales,INV21138 Southline Rail Pty Ltd,auto,,926.83
+30/01/2026,5000,Materials,J70672,Purchases,Steel and parts,p.donnelly,2322.19,
+30/01/2026,2210,GST paid,J70672,Purchases,Steel and parts,p.donnelly,232.22,
+30/01/2026,2100,Trade creditors,J70672,Purchases,Steel and parts,p.donnelly,,2554.41
+31/01/2026,6100,Wages and salaries,J70472,Payroll,Payroll January 2026,auto,191349.65,
+31/01/2026,1000,Bank,J70472,Payroll,Payroll January 2026,auto,,191349.65
+31/01/2026,6110,Superannuation expense,J70473,Payroll,Super January 2026,auto,21133.86,
+31/01/2026,2300,Superannuation payable,J70473,Payroll,Super January 2026,auto,,21133.86
+31/01/2026,5000,Materials,J70615,Purchases,Steel and parts,t.nguyen,4043.47,
+31/01/2026,2210,GST paid,J70615,Purchases,Steel and parts,t.nguyen,404.35,
+31/01/2026,2100,Trade creditors,J70615,Purchases,Steel and parts,t.nguyen,,4447.82
+01/02/2026,1000,Bank,J70346,Bank,Receipt INV21098,t.nguyen,16811.78,
+01/02/2026,1100,Trade debtors,J70346,Bank,Receipt INV21098,t.nguyen,,16811.78
+02/02/2026,1100,Trade debtors,J70139,Sales,INV21139 Murrindal Shire Council,auto,6307.07,
+02/02/2026,4000,"Sales, domestic",J70139,Sales,INV21139 Murrindal Shire Council,auto,,5733.70
+02/02/2026,2200,GST collected,J70139,Sales,INV21139 Murrindal Shire Council,auto,,573.37
+03/02/2026,1100,Trade debtors,J70140,Sales,INV21140 Ironbark Quarries,auto,15055.78,
+03/02/2026,4000,"Sales, domestic",J70140,Sales,INV21140 Ironbark Quarries,auto,,13687.07
+03/02/2026,2200,GST collected,J70140,Sales,INV21140 Ironbark Quarries,auto,,1368.71
+03/02/2026,6500,Other expenses,J70513,Purchases,"Workshop, office and travel",t.nguyen,775.61,
+03/02/2026,2210,GST paid,J70513,Purchases,"Workshop, office and travel",t.nguyen,77.56,
+03/02/2026,2100,Trade creditors,J70513,Purchases,"Workshop, office and travel",t.nguyen,,853.17
+04/02/2026,1100,Trade debtors,J70141,Sales,INV21141 Other small customers,auto,17332.13,
+04/02/2026,4000,"Sales, domestic",J70141,Sales,INV21141 Other small customers,auto,,15756.48
+04/02/2026,2200,GST collected,J70141,Sales,INV21141 Other small customers,auto,,1575.65
+04/02/2026,1000,Bank,J70347,Bank,Receipt INV21099,t.nguyen,3480.88,
+04/02/2026,1100,Trade debtors,J70347,Bank,Receipt INV21099,t.nguyen,,3480.88
+04/02/2026,5000,Materials,J70591,Purchases,Steel and parts,t.nguyen,1627.80,
+04/02/2026,2210,GST paid,J70591,Purchases,Steel and parts,t.nguyen,162.78,
+04/02/2026,2100,Trade creditors,J70591,Purchases,Steel and parts,t.nguyen,,1790.58
+05/02/2026,1100,Trade debtors,J70142,Sales,INV21142 Other small customers,auto,22624.23,
+05/02/2026,4000,"Sales, domestic",J70142,Sales,INV21142 Other small customers,auto,,20567.48
+05/02/2026,2200,GST collected,J70142,Sales,INV21142 Other small customers,auto,,2056.75
+05/02/2026,5000,Materials,J70619,Purchases,Steel and parts,p.donnelly,1781.59,
+05/02/2026,2210,GST paid,J70619,Purchases,Steel and parts,p.donnelly,178.16,
+05/02/2026,2100,Trade creditors,J70619,Purchases,Steel and parts,p.donnelly,,1959.75
+05/02/2026,5000,Materials,J70797,Purchases,Steel and parts,p.donnelly,5450.11,
+05/02/2026,2210,GST paid,J70797,Purchases,Steel and parts,p.donnelly,545.01,
+05/02/2026,2100,Trade creditors,J70797,Purchases,Steel and parts,p.donnelly,,5995.12
+06/02/2026,1100,Trade debtors,J70143,Sales,INV21143 Murrindal Shire Council,auto,15889.24,
+06/02/2026,4000,"Sales, domestic",J70143,Sales,INV21143 Murrindal Shire Council,auto,,14444.76
+06/02/2026,2200,GST collected,J70143,Sales,INV21143 Murrindal Shire Council,auto,,1444.48
+06/02/2026,1100,Trade debtors,J70144,Sales,INV21144 Boorooma Mining,auto,3528.81,
+06/02/2026,4000,"Sales, domestic",J70144,Sales,INV21144 Boorooma Mining,auto,,3208.01
+06/02/2026,2200,GST collected,J70144,Sales,INV21144 Boorooma Mining,auto,,320.80
+06/02/2026,1000,Bank,J70353,Bank,Receipt INV21105,t.nguyen,2722.10,
+06/02/2026,1100,Trade debtors,J70353,Bank,Receipt INV21105,t.nguyen,,2722.10
+06/02/2026,5000,Materials,J70573,Purchases,Steel and parts,t.nguyen,2989.46,
+06/02/2026,2210,GST paid,J70573,Purchases,Steel and parts,t.nguyen,298.95,
+06/02/2026,2100,Trade creditors,J70573,Purchases,Steel and parts,t.nguyen,,3288.41
+07/02/2026,5000,Materials,J70624,Purchases,Steel and parts,p.donnelly,4277.88,
+07/02/2026,2210,GST paid,J70624,Purchases,Steel and parts,p.donnelly,427.79,
+07/02/2026,2100,Trade creditors,J70624,Purchases,Steel and parts,p.donnelly,,4705.67
+08/02/2026,1000,Bank,J70358,Bank,Receipt INV21110,t.nguyen,11464.78,
+08/02/2026,1100,Trade debtors,J70358,Bank,Receipt INV21110,t.nguyen,,11464.78
+09/02/2026,1100,Trade debtors,J70145,Sales,INV21145 Murrindal Shire Council,auto,9649.00,
+09/02/2026,4000,"Sales, domestic",J70145,Sales,INV21145 Murrindal Shire Council,auto,,8771.82
+09/02/2026,2200,GST collected,J70145,Sales,INV21145 Murrindal Shire Council,auto,,877.18
+09/02/2026,1000,Bank,J70349,Bank,Receipt INV21101,t.nguyen,10565.15,
+09/02/2026,1100,Trade debtors,J70349,Bank,Receipt INV21101,t.nguyen,,10565.15
+09/02/2026,1000,Bank,J70360,Bank,Receipt INV21112,t.nguyen,3729.37,
+09/02/2026,1100,Trade debtors,J70360,Bank,Receipt INV21112,t.nguyen,,3729.37
+09/02/2026,1000,Bank,J70368,Bank,Receipt INV21120,t.nguyen,9859.20,
+09/02/2026,1100,Trade debtors,J70368,Bank,Receipt INV21120,t.nguyen,,9859.20
+10/02/2026,1000,Bank,J70352,Bank,Receipt INV21104,t.nguyen,21884.24,
+10/02/2026,1100,Trade debtors,J70352,Bank,Receipt INV21104,t.nguyen,,21884.24
+10/02/2026,1000,Bank,J70364,Bank,Receipt INV21116,t.nguyen,4948.71,
+10/02/2026,1100,Trade debtors,J70364,Bank,Receipt INV21116,t.nguyen,,4948.71
+10/02/2026,6300,Repairs and maintenance,J70520,Purchases,Service visit,p.donnelly,343.47,
+10/02/2026,2210,GST paid,J70520,Purchases,Service visit,p.donnelly,34.35,
+10/02/2026,2100,Trade creditors,J70520,Purchases,Service visit,p.donnelly,,377.82
+10/02/2026,5000,Materials,J70568,Purchases,Steel and parts,t.nguyen,619.38,
+10/02/2026,2210,GST paid,J70568,Purchases,Steel and parts,t.nguyen,61.94,
+10/02/2026,2100,Trade creditors,J70568,Purchases,Steel and parts,t.nguyen,,681.32
+11/02/2026,1100,Trade debtors,J70146,Sales,INV21146 Southline Rail Pty Ltd,auto,5217.59,
+11/02/2026,4000,"Sales, domestic",J70146,Sales,INV21146 Southline Rail Pty Ltd,auto,,4743.26
+11/02/2026,2200,GST collected,J70146,Sales,INV21146 Southline Rail Pty Ltd,auto,,474.33
+11/02/2026,1500,Plant and equipment at cost,J70487,Purchases,"Officeline 7721: Laptops, 9",p.donnelly,15210.00,
+11/02/2026,2210,GST paid,J70487,Purchases,"Officeline 7721: Laptops, 9",p.donnelly,1521.00,
+11/02/2026,2100,Trade creditors,J70487,Purchases,"Officeline 7721: Laptops, 9",p.donnelly,,16731.00
+11/02/2026,5000,Materials,J70770,Purchases,Steel and parts,p.donnelly,3416.00,
+11/02/2026,2210,GST paid,J70770,Purchases,Steel and parts,p.donnelly,341.60,
+11/02/2026,2100,Trade creditors,J70770,Purchases,Steel and parts,p.donnelly,,3757.60
+13/02/2026,1000,Bank,J70379,Bank,Receipt INV21131,t.nguyen,6780.86,
+13/02/2026,1100,Trade debtors,J70379,Bank,Receipt INV21131,t.nguyen,,6780.86
+14/02/2026,6500,Other expenses,J70684,Purchases,"Workshop, office and travel",t.nguyen,268.82,
+14/02/2026,2210,GST paid,J70684,Purchases,"Workshop, office and travel",t.nguyen,26.88,
+14/02/2026,2100,Trade creditors,J70684,Purchases,"Workshop, office and travel",t.nguyen,,295.70
+14/02/2026,5000,Materials,J70687,Purchases,Steel and parts,p.donnelly,1070.64,
+14/02/2026,2210,GST paid,J70687,Purchases,Steel and parts,p.donnelly,107.06,
+14/02/2026,2100,Trade creditors,J70687,Purchases,Steel and parts,p.donnelly,,1177.70
+14/02/2026,5000,Materials,J70741,Purchases,Steel and parts,t.nguyen,3654.60,
+14/02/2026,2210,GST paid,J70741,Purchases,Steel and parts,t.nguyen,365.46,
+14/02/2026,2100,Trade creditors,J70741,Purchases,Steel and parts,t.nguyen,,4020.06
+16/02/2026,1000,Bank,J70359,Bank,Receipt INV21111,t.nguyen,5557.51,
+16/02/2026,1100,Trade debtors,J70359,Bank,Receipt INV21111,t.nguyen,,5557.51
+16/02/2026,5000,Materials,J70750,Purchases,Steel and parts,p.donnelly,751.46,
+16/02/2026,2210,GST paid,J70750,Purchases,Steel and parts,p.donnelly,75.15,
+16/02/2026,2100,Trade creditors,J70750,Purchases,Steel and parts,p.donnelly,,826.61
+17/02/2026,1100,Trade debtors,J70147,Sales,INV21147 Boorooma Mining,auto,5138.54,
+17/02/2026,4000,"Sales, domestic",J70147,Sales,INV21147 Boorooma Mining,auto,,4671.40
+17/02/2026,2200,GST collected,J70147,Sales,INV21147 Boorooma Mining,auto,,467.14
+17/02/2026,1000,Bank,J70363,Bank,Receipt INV21115,t.nguyen,8420.19,
+17/02/2026,1100,Trade debtors,J70363,Bank,Receipt INV21115,t.nguyen,,8420.19
+18/02/2026,6500,Other expenses,J70710,Purchases,"Workshop, office and travel",p.donnelly,281.00,
+18/02/2026,2210,GST paid,J70710,Purchases,"Workshop, office and travel",p.donnelly,28.10,
+18/02/2026,2100,Trade creditors,J70710,Purchases,"Workshop, office and travel",p.donnelly,,309.10
+18/02/2026,5000,Materials,J70757,Purchases,Steel and parts,t.nguyen,4373.78,
+18/02/2026,2210,GST paid,J70757,Purchases,Steel and parts,t.nguyen,437.38,
+18/02/2026,2100,Trade creditors,J70757,Purchases,Steel and parts,t.nguyen,,4811.16
+18/02/2026,5000,Materials,J70768,Purchases,Steel and parts,p.donnelly,4247.98,
+18/02/2026,2210,GST paid,J70768,Purchases,Steel and parts,p.donnelly,424.80,
+18/02/2026,2100,Trade creditors,J70768,Purchases,Steel and parts,p.donnelly,,4672.78
+19/02/2026,1100,Trade debtors,J70148,Sales,INV21148 Southline Rail Pty Ltd,auto,2768.60,
+19/02/2026,4000,"Sales, domestic",J70148,Sales,INV21148 Southline Rail Pty Ltd,auto,,2516.91
+19/02/2026,2200,GST collected,J70148,Sales,INV21148 Southline Rail Pty Ltd,auto,,251.69
+20/02/2026,6500,Other expenses,J70543,Purchases,"Workshop, office and travel",p.donnelly,1176.87,
+20/02/2026,2210,GST paid,J70543,Purchases,"Workshop, office and travel",p.donnelly,117.69,
+20/02/2026,2100,Trade creditors,J70543,Purchases,"Workshop, office and travel",p.donnelly,,1294.56
+20/02/2026,6500,Other expenses,J70688,Purchases,"Workshop, office and travel",p.donnelly,878.18,
+20/02/2026,2210,GST paid,J70688,Purchases,"Workshop, office and travel",p.donnelly,87.82,
+20/02/2026,2100,Trade creditors,J70688,Purchases,"Workshop, office and travel",p.donnelly,,966.00
+20/02/2026,5000,Materials,J70700,Purchases,Steel and parts,p.donnelly,10803.64,
+20/02/2026,2210,GST paid,J70700,Purchases,Steel and parts,p.donnelly,1080.36,
+20/02/2026,2100,Trade creditors,J70700,Purchases,Steel and parts,p.donnelly,,11884.00
+21/02/2026,6300,Repairs and maintenance,J70509,Purchases,Service visit,t.nguyen,867.70,
+21/02/2026,2210,GST paid,J70509,Purchases,Service visit,t.nguyen,86.77,
+21/02/2026,2100,Trade creditors,J70509,Purchases,Service visit,t.nguyen,,954.47
+21/02/2026,5000,Materials,J70647,Purchases,Steel and parts,t.nguyen,3153.00,
+21/02/2026,2210,GST paid,J70647,Purchases,Steel and parts,t.nguyen,315.30,
+21/02/2026,2100,Trade creditors,J70647,Purchases,Steel and parts,t.nguyen,,3468.30
+21/02/2026,5000,Materials,J70661,Purchases,Steel and parts,t.nguyen,2651.01,
+21/02/2026,2210,GST paid,J70661,Purchases,Steel and parts,t.nguyen,265.10,
+21/02/2026,2100,Trade creditors,J70661,Purchases,Steel and parts,t.nguyen,,2916.11
+23/02/2026,1100,Trade debtors,J70149,Sales,INV21149 Kestrel Dairy Co-op,auto,5822.94,
+23/02/2026,4000,"Sales, domestic",J70149,Sales,INV21149 Kestrel Dairy Co-op,auto,,5293.58
+23/02/2026,2200,GST collected,J70149,Sales,INV21149 Kestrel Dairy Co-op,auto,,529.36
+23/02/2026,1100,Trade debtors,J70150,Sales,INV21150 Ironbark Quarries,auto,32159.61,
+23/02/2026,4000,"Sales, domestic",J70150,Sales,INV21150 Ironbark Quarries,auto,,29236.01
+23/02/2026,2200,GST collected,J70150,Sales,INV21150 Ironbark Quarries,auto,,2923.60
+23/02/2026,1000,Bank,J70366,Bank,Receipt INV21118,t.nguyen,15787.11,
+23/02/2026,1100,Trade debtors,J70366,Bank,Receipt INV21118,t.nguyen,,15787.11
+23/02/2026,6500,Other expenses,J70529,Purchases,"Workshop, office and travel",t.nguyen,505.58,
+23/02/2026,2210,GST paid,J70529,Purchases,"Workshop, office and travel",t.nguyen,50.56,
+23/02/2026,2100,Trade creditors,J70529,Purchases,"Workshop, office and travel",t.nguyen,,556.14
+24/02/2026,6300,Repairs and maintenance,J70828,Manual,Correct materials to repairs,k.osei,53100.00,
+24/02/2026,5000,Materials,J70828,Manual,Correct materials to repairs,k.osei,,53100.00
+25/02/2026,1100,Trade debtors,J70151,Sales,INV21151 Boorooma Mining,auto,6814.34,
+25/02/2026,4000,"Sales, domestic",J70151,Sales,INV21151 Boorooma Mining,auto,,6194.85
+25/02/2026,2200,GST collected,J70151,Sales,INV21151 Boorooma Mining,auto,,619.49
+25/02/2026,1000,Bank,J70376,Bank,Receipt INV21128,t.nguyen,15515.39,
+25/02/2026,1100,Trade debtors,J70376,Bank,Receipt INV21128,t.nguyen,,15515.39
+25/02/2026,6500,Other expenses,J70556,Purchases,"Workshop, office and travel",t.nguyen,525.41,
+25/02/2026,2210,GST paid,J70556,Purchases,"Workshop, office and travel",t.nguyen,52.54,
+25/02/2026,2100,Trade creditors,J70556,Purchases,"Workshop, office and travel",t.nguyen,,577.95
+25/02/2026,5000,Materials,J70706,Purchases,Steel and parts,p.donnelly,2210.13,
+25/02/2026,2210,GST paid,J70706,Purchases,Steel and parts,p.donnelly,221.01,
+25/02/2026,2100,Trade creditors,J70706,Purchases,Steel and parts,p.donnelly,,2431.14
+26/02/2026,1000,Bank,J70362,Bank,Receipt INV21114,t.nguyen,43062.20,
+26/02/2026,1100,Trade debtors,J70362,Bank,Receipt INV21114,t.nguyen,,43062.20
+26/02/2026,5000,Materials,J70731,Purchases,Steel and parts,t.nguyen,2756.47,
+26/02/2026,2210,GST paid,J70731,Purchases,Steel and parts,t.nguyen,275.65,
+26/02/2026,2100,Trade creditors,J70731,Purchases,Steel and parts,t.nguyen,,3032.12
+27/02/2026,1100,Trade debtors,J70152,Sales,INV21152 Southline Rail Pty Ltd,auto,15736.17,
+27/02/2026,4000,"Sales, domestic",J70152,Sales,INV21152 Southline Rail Pty Ltd,auto,,14305.61
+27/02/2026,2200,GST collected,J70152,Sales,INV21152 Southline Rail Pty Ltd,auto,,1430.56
+27/02/2026,1100,Trade debtors,J70153,Sales,INV21153 Kestrel Dairy Co-op,auto,3786.40,
+27/02/2026,4000,"Sales, domestic",J70153,Sales,INV21153 Kestrel Dairy Co-op,auto,,3442.18
+27/02/2026,2200,GST collected,J70153,Sales,INV21153 Kestrel Dairy Co-op,auto,,344.22
+27/02/2026,6500,Other expenses,J70662,Purchases,"Workshop, office and travel",t.nguyen,191.95,
+27/02/2026,2210,GST paid,J70662,Purchases,"Workshop, office and travel",t.nguyen,19.20,
+27/02/2026,2100,Trade creditors,J70662,Purchases,"Workshop, office and travel",t.nguyen,,211.15
+28/02/2026,1000,Bank,J70386,Bank,Receipt INV21138,t.nguyen,10195.17,
+28/02/2026,1100,Trade debtors,J70386,Bank,Receipt INV21138,t.nguyen,,10195.17
+28/02/2026,6100,Wages and salaries,J70474,Payroll,Payroll February 2026,auto,178192.42,
+28/02/2026,1000,Bank,J70474,Payroll,Payroll February 2026,auto,,178192.42
+28/02/2026,6110,Superannuation expense,J70475,Payroll,Super February 2026,auto,20844.46,
+28/02/2026,2300,Superannuation payable,J70475,Payroll,Super February 2026,auto,,20844.46
+28/02/2026,6500,Other expenses,J70760,Purchases,"Workshop, office and travel",p.donnelly,1323.21,
+28/02/2026,2210,GST paid,J70760,Purchases,"Workshop, office and travel",p.donnelly,132.32,
+28/02/2026,2100,Trade creditors,J70760,Purchases,"Workshop, office and travel",p.donnelly,,1455.53
+01/03/2026,1000,Bank,J70361,Bank,Receipt INV21113,t.nguyen,24422.88,
+01/03/2026,1100,Trade debtors,J70361,Bank,Receipt INV21113,t.nguyen,,24422.88
+01/03/2026,6300,Repairs and maintenance,J70755,Purchases,Service visit,t.nguyen,813.56,
+01/03/2026,2210,GST paid,J70755,Purchases,Service visit,t.nguyen,81.36,
+01/03/2026,2100,Trade creditors,J70755,Purchases,Service visit,t.nguyen,,894.92
+02/03/2026,1100,Trade debtors,J70154,Sales,INV21154 Southline Rail Pty Ltd,auto,8560.43,
+02/03/2026,4000,"Sales, domestic",J70154,Sales,INV21154 Southline Rail Pty Ltd,auto,,7782.21
+02/03/2026,2200,GST collected,J70154,Sales,INV21154 Southline Rail Pty Ltd,auto,,778.22
+02/03/2026,1100,Trade debtors,J70155,Sales,INV21155 Murrindal Shire Council,auto,5147.12,
+02/03/2026,4000,"Sales, domestic",J70155,Sales,INV21155 Murrindal Shire Council,auto,,4679.20
+02/03/2026,2200,GST collected,J70155,Sales,INV21155 Murrindal Shire Council,auto,,467.92
+02/03/2026,1000,Bank,J70355,Bank,Receipt INV21107,t.nguyen,1685.34,
+02/03/2026,1100,Trade debtors,J70355,Bank,Receipt INV21107,t.nguyen,,1685.34
+02/03/2026,6500,Other expenses,J70704,Purchases,"Workshop, office and travel",p.donnelly,910.67,
+02/03/2026,2210,GST paid,J70704,Purchases,"Workshop, office and travel",p.donnelly,91.07,
+02/03/2026,2100,Trade creditors,J70704,Purchases,"Workshop, office and travel",p.donnelly,,1001.74
+04/03/2026,1100,Trade debtors,J70156,Sales,INV21156 Southline Rail Pty Ltd,auto,12768.40,
+04/03/2026,4000,"Sales, domestic",J70156,Sales,INV21156 Southline Rail Pty Ltd,auto,,11607.64
+04/03/2026,2200,GST collected,J70156,Sales,INV21156 Southline Rail Pty Ltd,auto,,1160.76
+04/03/2026,1000,Bank,J70377,Bank,Receipt INV21129,t.nguyen,4590.60,
+04/03/2026,1100,Trade debtors,J70377,Bank,Receipt INV21129,t.nguyen,,4590.60
+04/03/2026,6300,Repairs and maintenance,J70613,Purchases,Service visit,t.nguyen,101.62,
+04/03/2026,2210,GST paid,J70613,Purchases,Service visit,t.nguyen,10.16,
+04/03/2026,2100,Trade creditors,J70613,Purchases,Service visit,t.nguyen,,111.78
+05/03/2026,1100,Trade debtors,J70157,Sales,INV21157 Murrindal Shire Council,auto,1588.59,
+05/03/2026,4000,"Sales, domestic",J70157,Sales,INV21157 Murrindal Shire Council,auto,,1444.17
+05/03/2026,2200,GST collected,J70157,Sales,INV21157 Murrindal Shire Council,auto,,144.42
+05/03/2026,6500,Other expenses,J70736,Purchases,"Workshop, office and travel",t.nguyen,893.66,
+05/03/2026,2210,GST paid,J70736,Purchases,"Workshop, office and travel",t.nguyen,89.37,
+05/03/2026,2100,Trade creditors,J70736,Purchases,"Workshop, office and travel",t.nguyen,,983.03
+06/03/2026,1100,Trade debtors,J70158,Sales,INV21158 Other small customers,auto,12726.73,
+06/03/2026,4000,"Sales, domestic",J70158,Sales,INV21158 Other small customers,auto,,11569.75
+06/03/2026,2200,GST collected,J70158,Sales,INV21158 Other small customers,auto,,1156.98
+06/03/2026,1100,Trade debtors,J70159,Sales,INV21159 Tasman Pacific Export (NZ),auto,5921.67,
+06/03/2026,4010,"Sales, export (GST-free)",J70159,Sales,INV21159 Tasman Pacific Export (NZ),auto,,5921.67
+06/03/2026,1000,Bank,J70371,Bank,Receipt INV21123,t.nguyen,6739.84,
+06/03/2026,1100,Trade debtors,J70371,Bank,Receipt INV21123,t.nguyen,,6739.84
+06/03/2026,5000,Materials,J70538,Purchases,Steel and parts,t.nguyen,1315.78,
+06/03/2026,2210,GST paid,J70538,Purchases,Steel and parts,t.nguyen,131.58,
+06/03/2026,2100,Trade creditors,J70538,Purchases,Steel and parts,t.nguyen,,1447.36
+06/03/2026,5000,Materials,J70614,Purchases,Steel and parts,t.nguyen,1186.99,
+06/03/2026,2210,GST paid,J70614,Purchases,Steel and parts,t.nguyen,118.70,
+06/03/2026,2100,Trade creditors,J70614,Purchases,Steel and parts,t.nguyen,,1305.69
+06/03/2026,5000,Materials,J70631,Purchases,Steel and parts,t.nguyen,461.49,
+06/03/2026,2210,GST paid,J70631,Purchases,Steel and parts,t.nguyen,46.15,
+06/03/2026,2100,Trade creditors,J70631,Purchases,Steel and parts,t.nguyen,,507.64
+07/03/2026,1000,Bank,J70385,Bank,Receipt INV21137,t.nguyen,916.11,
+07/03/2026,1100,Trade debtors,J70385,Bank,Receipt INV21137,t.nguyen,,916.11
+07/03/2026,1000,Bank,J70387,Bank,Receipt INV21139,t.nguyen,6307.07,
+07/03/2026,1100,Trade debtors,J70387,Bank,Receipt INV21139,t.nguyen,,6307.07
+07/03/2026,6500,Other expenses,J70584,Purchases,"Workshop, office and travel",t.nguyen,276.32,
+07/03/2026,2210,GST paid,J70584,Purchases,"Workshop, office and travel",t.nguyen,27.63,
+07/03/2026,2100,Trade creditors,J70584,Purchases,"Workshop, office and travel",t.nguyen,,303.95
+07/03/2026,1800,Loan to director,J70825,Manual,"Loan R Whitlock, private purchase",r.whitlock,75000.00,
+07/03/2026,1000,Bank,J70825,Manual,"Loan R Whitlock, private purchase",r.whitlock,,75000.00
+09/03/2026,1000,Bank,J70365,Bank,Receipt INV21117,t.nguyen,11711.18,
+09/03/2026,1100,Trade debtors,J70365,Bank,Receipt INV21117,t.nguyen,,11711.18
+10/03/2026,1100,Trade debtors,J70160,Sales,INV21160 Ironbark Quarries,auto,3985.71,
+10/03/2026,4000,"Sales, domestic",J70160,Sales,INV21160 Ironbark Quarries,auto,,3623.37
+10/03/2026,2200,GST collected,J70160,Sales,INV21160 Ironbark Quarries,auto,,362.34
+10/03/2026,6500,Other expenses,J70511,Purchases,"Workshop, office and travel",p.donnelly,1257.77,
+10/03/2026,2210,GST paid,J70511,Purchases,"Workshop, office and travel",p.donnelly,125.78,
+10/03/2026,2100,Trade creditors,J70511,Purchases,"Workshop, office and travel",p.donnelly,,1383.55
+10/03/2026,6500,Other expenses,J70779,Purchases,"Workshop, office and travel",p.donnelly,341.83,
+10/03/2026,2210,GST paid,J70779,Purchases,"Workshop, office and travel",p.donnelly,34.18,
+10/03/2026,2100,Trade creditors,J70779,Purchases,"Workshop, office and travel",p.donnelly,,376.01
+10/03/2026,6500,Other expenses,J70809,Purchases,"Workshop, office and travel",t.nguyen,868.42,
+10/03/2026,2210,GST paid,J70809,Purchases,"Workshop, office and travel",t.nguyen,86.84,
+10/03/2026,2100,Trade creditors,J70809,Purchases,"Workshop, office and travel",t.nguyen,,955.26
+12/03/2026,1100,Trade debtors,J70161,Sales,INV21161 Kestrel Dairy Co-op,auto,8801.74,
+12/03/2026,4000,"Sales, domestic",J70161,Sales,INV21161 Kestrel Dairy Co-op,auto,,8001.58
+12/03/2026,2200,GST collected,J70161,Sales,INV21161 Kestrel Dairy Co-op,auto,,800.16
+12/03/2026,1100,Trade debtors,J70162,Sales,INV21162 Boorooma Mining,auto,27826.80,
+12/03/2026,4000,"Sales, domestic",J70162,Sales,INV21162 Boorooma Mining,auto,,25297.09
+12/03/2026,2200,GST collected,J70162,Sales,INV21162 Boorooma Mining,auto,,2529.71
+12/03/2026,5000,Materials,J70611,Purchases,Steel and parts,t.nguyen,1755.53,
+12/03/2026,2210,GST paid,J70611,Purchases,Steel and parts,t.nguyen,175.55,
+12/03/2026,2100,Trade creditors,J70611,Purchases,Steel and parts,t.nguyen,,1931.08
+12/03/2026,5000,Materials,J70712,Purchases,Steel and parts,p.donnelly,881.48,
+12/03/2026,2210,GST paid,J70712,Purchases,Steel and parts,p.donnelly,88.15,
+12/03/2026,2100,Trade creditors,J70712,Purchases,Steel and parts,p.donnelly,,969.63
+12/03/2026,5000,Materials,J70751,Purchases,Steel and parts,p.donnelly,1924.93,
+12/03/2026,2210,GST paid,J70751,Purchases,Steel and parts,p.donnelly,192.49,
+12/03/2026,2100,Trade creditors,J70751,Purchases,Steel and parts,p.donnelly,,2117.42
+13/03/2026,5000,Materials,J70540,Purchases,Steel and parts,p.donnelly,2372.37,
+13/03/2026,2210,GST paid,J70540,Purchases,Steel and parts,p.donnelly,237.24,
+13/03/2026,2100,Trade creditors,J70540,Purchases,Steel and parts,p.donnelly,,2609.61
+14/03/2026,1000,Bank,J70370,Bank,Receipt INV21122,t.nguyen,8463.99,
+14/03/2026,1100,Trade debtors,J70370,Bank,Receipt INV21122,t.nguyen,,8463.99
+14/03/2026,5000,Materials,J70746,Purchases,Steel and parts,p.donnelly,2600.85,
+14/03/2026,2210,GST paid,J70746,Purchases,Steel and parts,p.donnelly,260.08,
+14/03/2026,2100,Trade creditors,J70746,Purchases,Steel and parts,p.donnelly,,2860.93
+15/03/2026,1000,Bank,J70369,Bank,Receipt INV21121,t.nguyen,5008.38,
+15/03/2026,1100,Trade debtors,J70369,Bank,Receipt INV21121,t.nguyen,,5008.38
+15/03/2026,1000,Bank,J70383,Bank,Receipt INV21135,t.nguyen,5774.44,
+15/03/2026,1100,Trade debtors,J70383,Bank,Receipt INV21135,t.nguyen,,5774.44
+16/03/2026,1000,Bank,J70367,Bank,Receipt INV21119,t.nguyen,74308.18,
+16/03/2026,1100,Trade debtors,J70367,Bank,Receipt INV21119,t.nguyen,,74308.18
+16/03/2026,5000,Materials,J70564,Purchases,Steel and parts,t.nguyen,721.45,
+16/03/2026,2210,GST paid,J70564,Purchases,Steel and parts,t.nguyen,72.15,
+16/03/2026,2100,Trade creditors,J70564,Purchases,Steel and parts,t.nguyen,,793.60
+16/03/2026,5000,Materials,J70658,Purchases,Steel and parts,p.donnelly,841.73,
+16/03/2026,2210,GST paid,J70658,Purchases,Steel and parts,p.donnelly,84.17,
+16/03/2026,2100,Trade creditors,J70658,Purchases,Steel and parts,p.donnelly,,925.90
+17/03/2026,1100,Trade debtors,J70163,Sales,INV21163 Southline Rail Pty Ltd,auto,28607.26,
+17/03/2026,4000,"Sales, domestic",J70163,Sales,INV21163 Southline Rail Pty Ltd,auto,,26006.60
+17/03/2026,2200,GST collected,J70163,Sales,INV21163 Southline Rail Pty Ltd,auto,,2600.66
+17/03/2026,1100,Trade debtors,J70164,Sales,INV21164 Southline Rail Pty Ltd,auto,3927.83,
+17/03/2026,4000,"Sales, domestic",J70164,Sales,INV21164 Southline Rail Pty Ltd,auto,,3570.75
+17/03/2026,2200,GST collected,J70164,Sales,INV21164 Southline Rail Pty Ltd,auto,,357.08
+17/03/2026,1000,Bank,J70389,Bank,Receipt INV21141,t.nguyen,17332.13,
+17/03/2026,1100,Trade debtors,J70389,Bank,Receipt INV21141,t.nguyen,,17332.13
+19/03/2026,1100,Trade debtors,J70165,Sales,INV21165 Other small customers,auto,36781.01,
+19/03/2026,4000,"Sales, domestic",J70165,Sales,INV21165 Other small customers,auto,,33437.28
+19/03/2026,2200,GST collected,J70165,Sales,INV21165 Other small customers,auto,,3343.73
+19/03/2026,1100,Trade debtors,J70166,Sales,INV21166 Murrindal Shire Council,auto,21496.50,
+19/03/2026,4000,"Sales, domestic",J70166,Sales,INV21166 Murrindal Shire Council,auto,,19542.27
+19/03/2026,2200,GST collected,J70166,Sales,INV21166 Murrindal Shire Council,auto,,1954.23
+19/03/2026,1000,Bank,J70373,Bank,Receipt INV21125,t.nguyen,12907.27,
+19/03/2026,1100,Trade debtors,J70373,Bank,Receipt INV21125,t.nguyen,,12907.27
+19/03/2026,1000,Bank,J70397,Bank,Receipt INV21149,t.nguyen,5822.94,
+19/03/2026,1100,Trade debtors,J70397,Bank,Receipt INV21149,t.nguyen,,5822.94
+19/03/2026,1000,Bank,J70401,Bank,Receipt INV21153,t.nguyen,3786.40,
+19/03/2026,1100,Trade debtors,J70401,Bank,Receipt INV21153,t.nguyen,,3786.40
+19/03/2026,5000,Materials,J70566,Purchases,Steel and parts,t.nguyen,1920.92,
+19/03/2026,2210,GST paid,J70566,Purchases,Steel and parts,t.nguyen,192.09,
+19/03/2026,2100,Trade creditors,J70566,Purchases,Steel and parts,t.nguyen,,2113.01
+19/03/2026,5000,Materials,J70753,Purchases,Steel and parts,p.donnelly,2700.13,
+19/03/2026,2210,GST paid,J70753,Purchases,Steel and parts,p.donnelly,270.01,
+19/03/2026,2100,Trade creditors,J70753,Purchases,Steel and parts,p.donnelly,,2970.14
+20/03/2026,1000,Bank,J70375,Bank,Receipt INV21127,t.nguyen,4654.27,
+20/03/2026,1100,Trade debtors,J70375,Bank,Receipt INV21127,t.nguyen,,4654.27
+21/03/2026,5000,Materials,J70638,Purchases,Steel and parts,t.nguyen,1937.54,
+21/03/2026,2210,GST paid,J70638,Purchases,Steel and parts,t.nguyen,193.75,
+21/03/2026,2100,Trade creditors,J70638,Purchases,Steel and parts,t.nguyen,,2131.29
+23/03/2026,1100,Trade debtors,J70167,Sales,INV21167 Murrindal Shire Council,auto,6576.33,
+23/03/2026,4000,"Sales, domestic",J70167,Sales,INV21167 Murrindal Shire Council,auto,,5978.48
+23/03/2026,2200,GST collected,J70167,Sales,INV21167 Murrindal Shire Council,auto,,597.85
+23/03/2026,1100,Trade debtors,J70168,Sales,INV21168 Ironbark Quarries,auto,13444.13,
+23/03/2026,4000,"Sales, domestic",J70168,Sales,INV21168 Ironbark Quarries,auto,,12221.94
+23/03/2026,2200,GST collected,J70168,Sales,INV21168 Ironbark Quarries,auto,,1222.19
+23/03/2026,5000,Materials,J70696,Purchases,Steel and parts,t.nguyen,1238.29,
+23/03/2026,2210,GST paid,J70696,Purchases,Steel and parts,t.nguyen,123.83,
+23/03/2026,2100,Trade creditors,J70696,Purchases,Steel and parts,t.nguyen,,1362.12
+24/03/2026,1100,Trade debtors,J70169,Sales,INV21169 Boorooma Mining,auto,4810.38,
+24/03/2026,4000,"Sales, domestic",J70169,Sales,INV21169 Boorooma Mining,auto,,4373.07
+24/03/2026,2200,GST collected,J70169,Sales,INV21169 Boorooma Mining,auto,,437.31
+24/03/2026,1000,Bank,J70400,Bank,Receipt INV21152,t.nguyen,15736.17,
+24/03/2026,1100,Trade debtors,J70400,Bank,Receipt INV21152,t.nguyen,,15736.17
+24/03/2026,5000,Materials,J70542,Purchases,Steel and parts,p.donnelly,2833.28,
+24/03/2026,2210,GST paid,J70542,Purchases,Steel and parts,p.donnelly,283.33,
+24/03/2026,2100,Trade creditors,J70542,Purchases,Steel and parts,p.donnelly,,3116.61
+25/03/2026,1100,Trade debtors,J70170,Sales,INV21170 Boorooma Mining,auto,16832.29,
+25/03/2026,4000,"Sales, domestic",J70170,Sales,INV21170 Boorooma Mining,auto,,15302.08
+25/03/2026,2200,GST collected,J70170,Sales,INV21170 Boorooma Mining,auto,,1530.21
+26/03/2026,1000,Bank,J70405,Bank,Receipt INV21157,t.nguyen,1588.59,
+26/03/2026,1100,Trade debtors,J70405,Bank,Receipt INV21157,t.nguyen,,1588.59
+26/03/2026,6500,Other expenses,J70802,Purchases,"Workshop, office and travel",p.donnelly,203.73,
+26/03/2026,2210,GST paid,J70802,Purchases,"Workshop, office and travel",p.donnelly,20.37,
+26/03/2026,2100,Trade creditors,J70802,Purchases,"Workshop, office and travel",p.donnelly,,224.10
+27/03/2026,1100,Trade debtors,J70171,Sales,INV21171 Southline Rail Pty Ltd,auto,3606.31,
+27/03/2026,4000,"Sales, domestic",J70171,Sales,INV21171 Southline Rail Pty Ltd,auto,,3278.46
+27/03/2026,2200,GST collected,J70171,Sales,INV21171 Southline Rail Pty Ltd,auto,,327.85
+27/03/2026,1000,Bank,J70384,Bank,Receipt INV21136,t.nguyen,5246.84,
+27/03/2026,1100,Trade debtors,J70384,Bank,Receipt INV21136,t.nguyen,,5246.84
+27/03/2026,1000,Bank,J70394,Bank,Receipt INV21146,t.nguyen,5217.59,
+27/03/2026,1100,Trade debtors,J70394,Bank,Receipt INV21146,t.nguyen,,5217.59
+27/03/2026,1500,Plant and equipment at cost,J70488,Purchases,Craneworks 3308: Gantry crane overhaul,p.donnelly,46300.00,
+27/03/2026,2210,GST paid,J70488,Purchases,Craneworks 3308: Gantry crane overhaul,p.donnelly,4630.00,
+27/03/2026,2100,Trade creditors,J70488,Purchases,Craneworks 3308: Gantry crane overhaul,p.donnelly,,50930.00
+27/03/2026,5000,Materials,J70793,Purchases,Steel and parts,p.donnelly,3451.90,
+27/03/2026,2210,GST paid,J70793,Purchases,Steel and parts,p.donnelly,345.19,
+27/03/2026,2100,Trade creditors,J70793,Purchases,Steel and parts,p.donnelly,,3797.09
+27/03/2026,5000,Materials,J70806,Purchases,Steel and parts,p.donnelly,1787.30,
+27/03/2026,2210,GST paid,J70806,Purchases,Steel and parts,p.donnelly,178.73,
+27/03/2026,2100,Trade creditors,J70806,Purchases,Steel and parts,p.donnelly,,1966.03
+29/03/2026,1000,Bank,J70372,Bank,Receipt INV21124,t.nguyen,4941.29,
+29/03/2026,1100,Trade debtors,J70372,Bank,Receipt INV21124,t.nguyen,,4941.29
+29/03/2026,1000,Bank,J70391,Bank,Receipt INV21143,t.nguyen,15889.24,
+29/03/2026,1100,Trade debtors,J70391,Bank,Receipt INV21143,t.nguyen,,15889.24
+29/03/2026,1000,Bank,J70393,Bank,Receipt INV21145,t.nguyen,9649.00,
+29/03/2026,1100,Trade debtors,J70393,Bank,Receipt INV21145,t.nguyen,,9649.00
+29/03/2026,5000,Materials,J70623,Purchases,Steel and parts,p.donnelly,2306.12,
+29/03/2026,2210,GST paid,J70623,Purchases,Steel and parts,p.donnelly,230.61,
+29/03/2026,2100,Trade creditors,J70623,Purchases,Steel and parts,p.donnelly,,2536.73
+29/03/2026,5000,Materials,J70739,Purchases,Steel and parts,t.nguyen,1773.90,
+29/03/2026,2210,GST paid,J70739,Purchases,Steel and parts,t.nguyen,177.39,
+29/03/2026,2100,Trade creditors,J70739,Purchases,Steel and parts,t.nguyen,,1951.29
+30/03/2026,1000,Bank,J70374,Bank,Receipt INV21126,t.nguyen,7594.09,
+30/03/2026,1100,Trade debtors,J70374,Bank,Receipt INV21126,t.nguyen,,7594.09
+30/03/2026,1000,Bank,J70395,Bank,Receipt INV21147,t.nguyen,5138.54,
+30/03/2026,1100,Trade debtors,J70395,Bank,Receipt INV21147,t.nguyen,,5138.54
+31/03/2026,1100,Trade debtors,J70172,Sales,INV21172 Southline Rail Pty Ltd,auto,13822.94,
+31/03/2026,4000,"Sales, domestic",J70172,Sales,INV21172 Southline Rail Pty Ltd,auto,,12566.31
+31/03/2026,2200,GST collected,J70172,Sales,INV21172 Southline Rail Pty Ltd,auto,,1256.63
+31/03/2026,1100,Trade debtors,J70173,Sales,INV21173 Kestrel Dairy Co-op,auto,24305.07,
+31/03/2026,4000,"Sales, domestic",J70173,Sales,INV21173 Kestrel Dairy Co-op,auto,,22095.52
+31/03/2026,2200,GST collected,J70173,Sales,INV21173 Kestrel Dairy Co-op,auto,,2209.55
+31/03/2026,1000,Bank,J70378,Bank,Receipt INV21130,t.nguyen,10024.34,
+31/03/2026,1100,Trade debtors,J70378,Bank,Receipt INV21130,t.nguyen,,10024.34
+31/03/2026,1000,Bank,J70406,Bank,Receipt INV21158,t.nguyen,12726.73,
+31/03/2026,1100,Trade debtors,J70406,Bank,Receipt INV21158,t.nguyen,,12726.73
+31/03/2026,6100,Wages and salaries,J70476,Payroll,Payroll March 2026,auto,189885.28,
+31/03/2026,1000,Bank,J70476,Payroll,Payroll March 2026,auto,,189885.28
+31/03/2026,6110,Superannuation expense,J70477,Payroll,Super March 2026,auto,20948.39,
+31/03/2026,2300,Superannuation payable,J70477,Payroll,Super March 2026,auto,,20948.39
+01/04/2026,6300,Repairs and maintenance,J70625,Purchases,Service visit,t.nguyen,743.33,
+01/04/2026,2210,GST paid,J70625,Purchases,Service visit,t.nguyen,74.33,
+01/04/2026,2100,Trade creditors,J70625,Purchases,Service visit,t.nguyen,,817.66
+02/04/2026,1000,Bank,J70410,Bank,Receipt INV21162,t.nguyen,27826.80,
+02/04/2026,1100,Trade debtors,J70410,Bank,Receipt INV21162,t.nguyen,,27826.80
+02/04/2026,5000,Materials,J70504,Purchases,Steel and parts,t.nguyen,3852.95,
+02/04/2026,2210,GST paid,J70504,Purchases,Steel and parts,t.nguyen,385.30,
+02/04/2026,2100,Trade creditors,J70504,Purchases,Steel and parts,t.nguyen,,4238.24
+03/04/2026,1100,Trade debtors,J70174,Sales,INV21174 Tasman Pacific Export (NZ),auto,17826.07,
+03/04/2026,4010,"Sales, export (GST-free)",J70174,Sales,INV21174 Tasman Pacific Export (NZ),auto,,17826.07
+03/04/2026,1100,Trade debtors,J70175,Sales,INV21175 Murrindal Shire Council,auto,8886.33,
+03/04/2026,4000,"Sales, domestic",J70175,Sales,INV21175 Murrindal Shire Council,auto,,8078.48
+03/04/2026,2200,GST collected,J70175,Sales,INV21175 Murrindal Shire Council,auto,,807.85
+03/04/2026,1000,Bank,J70382,Bank,Receipt INV21134,t.nguyen,10720.89,
+03/04/2026,1100,Trade debtors,J70382,Bank,Receipt INV21134,t.nguyen,,10720.89
+03/04/2026,6500,Other expenses,J70577,Purchases,"Workshop, office and travel",t.nguyen,1353.02,
+03/04/2026,2210,GST paid,J70577,Purchases,"Workshop, office and travel",t.nguyen,135.30,
+03/04/2026,2100,Trade creditors,J70577,Purchases,"Workshop, office and travel",t.nguyen,,1488.32
+05/04/2026,1000,Bank,J70390,Bank,Receipt INV21142,t.nguyen,22624.23,
+05/04/2026,1100,Trade debtors,J70390,Bank,Receipt INV21142,t.nguyen,,22624.23
+05/04/2026,5000,Materials,J70522,Purchases,Steel and parts,p.donnelly,5221.14,
+05/04/2026,2210,GST paid,J70522,Purchases,Steel and parts,p.donnelly,522.11,
+05/04/2026,2100,Trade creditors,J70522,Purchases,Steel and parts,p.donnelly,,5743.25
+06/04/2026,1000,Bank,J70380,Bank,Receipt INV21132,t.nguyen,7059.70,
+06/04/2026,1100,Trade debtors,J70380,Bank,Receipt INV21132,t.nguyen,,7059.70
+07/04/2026,1100,Trade debtors,J70176,Sales,INV21176 Southline Rail Pty Ltd,auto,2016.36,
+07/04/2026,4000,"Sales, domestic",J70176,Sales,INV21176 Southline Rail Pty Ltd,auto,,1833.05
+07/04/2026,2200,GST collected,J70176,Sales,INV21176 Southline Rail Pty Ltd,auto,,183.31
+07/04/2026,1100,Trade debtors,J70177,Sales,INV21177 Other small customers,auto,11496.34,
+07/04/2026,4000,"Sales, domestic",J70177,Sales,INV21177 Other small customers,auto,,10451.22
+07/04/2026,2200,GST collected,J70177,Sales,INV21177 Other small customers,auto,,1045.12
+08/04/2026,1100,Trade debtors,J70178,Sales,INV21178 Other small customers,auto,6927.72,
+08/04/2026,4000,"Sales, domestic",J70178,Sales,INV21178 Other small customers,auto,,6297.93
+08/04/2026,2200,GST collected,J70178,Sales,INV21178 Other small customers,auto,,629.79
+08/04/2026,1100,Trade debtors,J70179,Sales,INV21179 Southline Rail Pty Ltd,auto,9203.03,
+08/04/2026,4000,"Sales, domestic",J70179,Sales,INV21179 Southline Rail Pty Ltd,auto,,8366.39
+08/04/2026,2200,GST collected,J70179,Sales,INV21179 Southline Rail Pty Ltd,auto,,836.64
+08/04/2026,1000,Bank,J70381,Bank,Receipt INV21133,t.nguyen,26445.78,
+08/04/2026,1100,Trade debtors,J70381,Bank,Receipt INV21133,t.nguyen,,26445.78
+09/04/2026,1100,Trade debtors,J70180,Sales,INV21180 Tasman Pacific Export (NZ),auto,7643.10,
+09/04/2026,4010,"Sales, export (GST-free)",J70180,Sales,INV21180 Tasman Pacific Export (NZ),auto,,7643.10
+09/04/2026,6300,Repairs and maintenance,J70490,Purchases,"Plasmatec 2207: new plasma cutter, table and torch",p.donnelly,31750.00,
+09/04/2026,2210,GST paid,J70490,Purchases,"Plasmatec 2207: new plasma cutter, table and torch",p.donnelly,3175.00,
+09/04/2026,2100,Trade creditors,J70490,Purchases,"Plasmatec 2207: new plasma cutter, table and torch",p.donnelly,,34925.00
+09/04/2026,5000,Materials,J70725,Purchases,Steel and parts,t.nguyen,424.25,
+09/04/2026,2210,GST paid,J70725,Purchases,Steel and parts,t.nguyen,42.43,
+09/04/2026,2100,Trade creditors,J70725,Purchases,Steel and parts,t.nguyen,,466.68
+10/04/2026,1100,Trade debtors,J70181,Sales,INV21181 Boorooma Mining,auto,7044.07,
+10/04/2026,4000,"Sales, domestic",J70181,Sales,INV21181 Boorooma Mining,auto,,6403.70
+10/04/2026,2200,GST collected,J70181,Sales,INV21181 Boorooma Mining,auto,,640.37
+10/04/2026,5000,Materials,J70524,Purchases,Steel and parts,p.donnelly,4038.77,
+10/04/2026,2210,GST paid,J70524,Purchases,Steel and parts,p.donnelly,403.88,
+10/04/2026,2100,Trade creditors,J70524,Purchases,Steel and parts,p.donnelly,,4442.65
+11/04/2026,6500,Other expenses,J70682,Purchases,"Workshop, office and travel",p.donnelly,1178.37,
+11/04/2026,2210,GST paid,J70682,Purchases,"Workshop, office and travel",p.donnelly,117.84,
+11/04/2026,2100,Trade creditors,J70682,Purchases,"Workshop, office and travel",p.donnelly,,1296.21
+12/04/2026,5000,Materials,J70497,Purchases,Steel and parts,t.nguyen,5883.23,
+12/04/2026,2210,GST paid,J70497,Purchases,Steel and parts,t.nguyen,588.32,
+12/04/2026,2100,Trade creditors,J70497,Purchases,Steel and parts,t.nguyen,,6471.55
+12/04/2026,5000,Materials,J70681,Purchases,Steel and parts,p.donnelly,1892.77,
+12/04/2026,2210,GST paid,J70681,Purchases,Steel and parts,p.donnelly,189.28,
+12/04/2026,2100,Trade creditors,J70681,Purchases,Steel and parts,p.donnelly,,2082.05
+13/04/2026,1100,Trade debtors,J70182,Sales,INV21182 Southline Rail Pty Ltd,auto,8103.49,
+13/04/2026,4000,"Sales, domestic",J70182,Sales,INV21182 Southline Rail Pty Ltd,auto,,7366.81
+13/04/2026,2200,GST collected,J70182,Sales,INV21182 Southline Rail Pty Ltd,auto,,736.68
+13/04/2026,1000,Bank,J70388,Bank,Receipt INV21140,t.nguyen,15055.78,
+13/04/2026,1100,Trade debtors,J70388,Bank,Receipt INV21140,t.nguyen,,15055.78
+13/04/2026,5000,Materials,J70536,Purchases,Steel and parts,p.donnelly,511.80,
+13/04/2026,2210,GST paid,J70536,Purchases,Steel and parts,p.donnelly,51.18,
+13/04/2026,2100,Trade creditors,J70536,Purchases,Steel and parts,p.donnelly,,562.98
+14/04/2026,1100,Trade debtors,J70183,Sales,INV21183 Southline Rail Pty Ltd,auto,2421.34,
+14/04/2026,4000,"Sales, domestic",J70183,Sales,INV21183 Southline Rail Pty Ltd,auto,,2201.22
+14/04/2026,2200,GST collected,J70183,Sales,INV21183 Southline Rail Pty Ltd,auto,,220.12
+14/04/2026,1100,Trade debtors,J70184,Sales,INV21184 Yarra Glen Winery,auto,7140.53,
+14/04/2026,4000,"Sales, domestic",J70184,Sales,INV21184 Yarra Glen Winery,auto,,6491.39
+14/04/2026,2200,GST collected,J70184,Sales,INV21184 Yarra Glen Winery,auto,,649.14
+15/04/2026,1100,Trade debtors,J70185,Sales,INV21185 Yarra Glen Winery,auto,34258.50,
+15/04/2026,4000,"Sales, domestic",J70185,Sales,INV21185 Yarra Glen Winery,auto,,31144.09
+15/04/2026,2200,GST collected,J70185,Sales,INV21185 Yarra Glen Winery,auto,,3114.41
+15/04/2026,1100,Trade debtors,J70186,Sales,INV21186 Boorooma Mining,auto,3851.71,
+15/04/2026,4000,"Sales, domestic",J70186,Sales,INV21186 Boorooma Mining,auto,,3501.55
+15/04/2026,2200,GST collected,J70186,Sales,INV21186 Boorooma Mining,auto,,350.16
+15/04/2026,6500,Other expenses,J70607,Purchases,"Workshop, office and travel",p.donnelly,642.42,
+15/04/2026,2210,GST paid,J70607,Purchases,"Workshop, office and travel",p.donnelly,64.24,
+15/04/2026,2100,Trade creditors,J70607,Purchases,"Workshop, office and travel",p.donnelly,,706.66
+16/04/2026,6500,Other expenses,J70528,Purchases,"Workshop, office and travel",p.donnelly,1273.58,
+16/04/2026,2210,GST paid,J70528,Purchases,"Workshop, office and travel",p.donnelly,127.36,
+16/04/2026,2100,Trade creditors,J70528,Purchases,"Workshop, office and travel",p.donnelly,,1400.94
+17/04/2026,1100,Trade debtors,J70187,Sales,INV21187 Murrindal Shire Council,auto,24462.87,
+17/04/2026,4000,"Sales, domestic",J70187,Sales,INV21187 Murrindal Shire Council,auto,,22238.97
+17/04/2026,2200,GST collected,J70187,Sales,INV21187 Murrindal Shire Council,auto,,2223.90
+17/04/2026,1100,Trade debtors,J70188,Sales,INV21188 Murrindal Shire Council,auto,1419.87,
+17/04/2026,4000,"Sales, domestic",J70188,Sales,INV21188 Murrindal Shire Council,auto,,1290.79
+17/04/2026,2200,GST collected,J70188,Sales,INV21188 Murrindal Shire Council,auto,,129.08
+17/04/2026,1000,Bank,J70396,Bank,Receipt INV21148,t.nguyen,2768.60,
+17/04/2026,1100,Trade debtors,J70396,Bank,Receipt INV21148,t.nguyen,,2768.60
+17/04/2026,1000,Bank,J70415,Bank,Receipt INV21167,t.nguyen,6576.33,
+17/04/2026,1100,Trade debtors,J70415,Bank,Receipt INV21167,t.nguyen,,6576.33
+17/04/2026,5000,Materials,J70558,Purchases,Steel and parts,p.donnelly,1168.81,
+17/04/2026,2210,GST paid,J70558,Purchases,Steel and parts,p.donnelly,116.88,
+17/04/2026,2100,Trade creditors,J70558,Purchases,Steel and parts,p.donnelly,,1285.69
+17/04/2026,5000,Materials,J70728,Purchases,Steel and parts,t.nguyen,1157.13,
+17/04/2026,2210,GST paid,J70728,Purchases,Steel and parts,t.nguyen,115.71,
+17/04/2026,2100,Trade creditors,J70728,Purchases,Steel and parts,t.nguyen,,1272.84
+18/04/2026,1000,Bank,J70404,Bank,Receipt INV21156,t.nguyen,12768.40,
+18/04/2026,1100,Trade debtors,J70404,Bank,Receipt INV21156,t.nguyen,,12768.40
+18/04/2026,6500,Other expenses,J70810,Purchases,"Workshop, office and travel",p.donnelly,811.58,
+18/04/2026,2210,GST paid,J70810,Purchases,"Workshop, office and travel",p.donnelly,81.16,
+18/04/2026,2100,Trade creditors,J70810,Purchases,"Workshop, office and travel",p.donnelly,,892.74
+19/04/2026,5000,Materials,J70502,Purchases,Steel and parts,p.donnelly,4028.06,
+19/04/2026,2210,GST paid,J70502,Purchases,Steel and parts,p.donnelly,402.81,
+19/04/2026,2100,Trade creditors,J70502,Purchases,Steel and parts,p.donnelly,,4430.87
+20/04/2026,1100,Trade debtors,J70189,Sales,INV21189 Yarra Glen Winery,auto,8844.03,
+20/04/2026,4000,"Sales, domestic",J70189,Sales,INV21189 Yarra Glen Winery,auto,,8040.03
+20/04/2026,2200,GST collected,J70189,Sales,INV21189 Yarra Glen Winery,auto,,804.00
+21/04/2026,1000,Bank,J70392,Bank,Receipt INV21144,t.nguyen,3528.81,
+21/04/2026,1100,Trade debtors,J70392,Bank,Receipt INV21144,t.nguyen,,3528.81
+21/04/2026,5000,Materials,J70652,Purchases,Steel and parts,p.donnelly,4893.90,
+21/04/2026,2210,GST paid,J70652,Purchases,Steel and parts,p.donnelly,489.39,
+21/04/2026,2100,Trade creditors,J70652,Purchases,Steel and parts,p.donnelly,,5383.29
+21/04/2026,6300,Repairs and maintenance,J70695,Purchases,Service visit,t.nguyen,747.41,
+21/04/2026,2210,GST paid,J70695,Purchases,Service visit,t.nguyen,74.74,
+21/04/2026,2100,Trade creditors,J70695,Purchases,Service visit,t.nguyen,,822.15
+21/04/2026,5000,Materials,J70726,Purchases,Steel and parts,t.nguyen,4011.67,
+21/04/2026,2210,GST paid,J70726,Purchases,Steel and parts,t.nguyen,401.17,
+21/04/2026,2100,Trade creditors,J70726,Purchases,Steel and parts,t.nguyen,,4412.84
+22/04/2026,1100,Trade debtors,J70190,Sales,INV21190 Kestrel Dairy Co-op,auto,9020.73,
+22/04/2026,4000,"Sales, domestic",J70190,Sales,INV21190 Kestrel Dairy Co-op,auto,,8200.66
+22/04/2026,2200,GST collected,J70190,Sales,INV21190 Kestrel Dairy Co-op,auto,,820.07
+22/04/2026,1000,Bank,J70407,Bank,Receipt INV21159,t.nguyen,5921.67,
+22/04/2026,1100,Trade debtors,J70407,Bank,Receipt INV21159,t.nguyen,,5921.67
+23/04/2026,1100,Trade debtors,J70191,Sales,INV21191 Yarra Glen Winery,auto,4855.72,
+23/04/2026,4000,"Sales, domestic",J70191,Sales,INV21191 Yarra Glen Winery,auto,,4414.29
+23/04/2026,2200,GST collected,J70191,Sales,INV21191 Yarra Glen Winery,auto,,441.43
+23/04/2026,1100,Trade debtors,J70192,Sales,INV21192 Kestrel Dairy Co-op,auto,3933.46,
+23/04/2026,4000,"Sales, domestic",J70192,Sales,INV21192 Kestrel Dairy Co-op,auto,,3575.87
+23/04/2026,2200,GST collected,J70192,Sales,INV21192 Kestrel Dairy Co-op,auto,,357.59
+23/04/2026,6500,Other expenses,J70643,Purchases,"Workshop, office and travel",p.donnelly,1645.01,
+23/04/2026,2210,GST paid,J70643,Purchases,"Workshop, office and travel",p.donnelly,164.50,
+23/04/2026,2100,Trade creditors,J70643,Purchases,"Workshop, office and travel",p.donnelly,,1809.51
+24/04/2026,1100,Trade debtors,J70193,Sales,INV21193 Murrindal Shire Council,auto,12538.58,
+24/04/2026,4000,"Sales, domestic",J70193,Sales,INV21193 Murrindal Shire Council,auto,,11398.71
+24/04/2026,2200,GST collected,J70193,Sales,INV21193 Murrindal Shire Council,auto,,1139.87
+24/04/2026,1100,Trade debtors,J70194,Sales,INV21194 Other small customers,auto,9160.98,
+24/04/2026,4000,"Sales, domestic",J70194,Sales,INV21194 Other small customers,auto,,8328.16
+24/04/2026,2200,GST collected,J70194,Sales,INV21194 Other small customers,auto,,832.82
+24/04/2026,5000,Materials,J70587,Purchases,Steel and parts,t.nguyen,912.03,
+24/04/2026,2210,GST paid,J70587,Purchases,Steel and parts,t.nguyen,91.20,
+24/04/2026,2100,Trade creditors,J70587,Purchases,Steel and parts,t.nguyen,,1003.23
+25/04/2026,1000,Bank,J70420,Bank,Receipt INV21172,t.nguyen,13822.94,
+25/04/2026,1100,Trade debtors,J70420,Bank,Receipt INV21172,t.nguyen,,13822.94
+25/04/2026,5000,Materials,J70721,Purchases,Steel and parts,t.nguyen,1471.75,
+25/04/2026,2210,GST paid,J70721,Purchases,Steel and parts,t.nguyen,147.18,
+25/04/2026,2100,Trade creditors,J70721,Purchases,Steel and parts,t.nguyen,,1618.93
+27/04/2026,1100,Trade debtors,J70195,Sales,INV21195 Southline Rail Pty Ltd,auto,3403.26,
+27/04/2026,4000,"Sales, domestic",J70195,Sales,INV21195 Southline Rail Pty Ltd,auto,,3093.87
+27/04/2026,2200,GST collected,J70195,Sales,INV21195 Southline Rail Pty Ltd,auto,,309.39
+27/04/2026,6500,Other expenses,J70673,Purchases,"Workshop, office and travel",t.nguyen,371.82,
+27/04/2026,2210,GST paid,J70673,Purchases,"Workshop, office and travel",t.nguyen,37.18,
+27/04/2026,2100,Trade creditors,J70673,Purchases,"Workshop, office and travel",t.nguyen,,409.00
+27/04/2026,5000,Materials,J70758,Purchases,Steel and parts,t.nguyen,3873.42,
+27/04/2026,2210,GST paid,J70758,Purchases,Steel and parts,t.nguyen,387.34,
+27/04/2026,2100,Trade creditors,J70758,Purchases,Steel and parts,t.nguyen,,4260.76
+28/04/2026,1100,Trade debtors,J70196,Sales,INV21196 Southline Rail Pty Ltd,auto,7341.06,
+28/04/2026,4000,"Sales, domestic",J70196,Sales,INV21196 Southline Rail Pty Ltd,auto,,6673.69
+28/04/2026,2200,GST collected,J70196,Sales,INV21196 Southline Rail Pty Ltd,auto,,667.37
+28/04/2026,1100,Trade debtors,J70197,Sales,INV21197 Murrindal Shire Council,auto,4620.44,
+28/04/2026,4000,"Sales, domestic",J70197,Sales,INV21197 Murrindal Shire Council,auto,,4200.40
+28/04/2026,2200,GST collected,J70197,Sales,INV21197 Murrindal Shire Council,auto,,420.04
+30/04/2026,1100,Trade debtors,J70198,Sales,INV21198 Boorooma Mining,auto,4244.80,
+30/04/2026,4000,"Sales, domestic",J70198,Sales,INV21198 Boorooma Mining,auto,,3858.91
+30/04/2026,2200,GST collected,J70198,Sales,INV21198 Boorooma Mining,auto,,385.89
+30/04/2026,1100,Trade debtors,J70199,Sales,INV21199 Other small customers,auto,15960.37,
+30/04/2026,4000,"Sales, domestic",J70199,Sales,INV21199 Other small customers,auto,,14509.43
+30/04/2026,2200,GST collected,J70199,Sales,INV21199 Other small customers,auto,,1450.94
+30/04/2026,6100,Wages and salaries,J70478,Payroll,Payroll April 2026,auto,193791.97,
+30/04/2026,1000,Bank,J70478,Payroll,Payroll April 2026,auto,,193791.97
+30/04/2026,6110,Superannuation expense,J70479,Payroll,Super April 2026,auto,21435.99,
+30/04/2026,2300,Superannuation payable,J70479,Payroll,Super April 2026,auto,,21435.99
+30/04/2026,6300,Repairs and maintenance,J70583,Purchases,Service visit,p.donnelly,700.93,
+30/04/2026,2210,GST paid,J70583,Purchases,Service visit,p.donnelly,70.09,
+30/04/2026,2100,Trade creditors,J70583,Purchases,Service visit,p.donnelly,,771.02
+01/05/2026,1100,Trade debtors,J70200,Sales,INV21200 Other small customers,auto,4042.31,
+01/05/2026,4000,"Sales, domestic",J70200,Sales,INV21200 Other small customers,auto,,3674.83
+01/05/2026,2200,GST collected,J70200,Sales,INV21200 Other small customers,auto,,367.48
+01/05/2026,1100,Trade debtors,J70201,Sales,INV21201 Kestrel Dairy Co-op,auto,13076.48,
+01/05/2026,4000,"Sales, domestic",J70201,Sales,INV21201 Kestrel Dairy Co-op,auto,,11887.71
+01/05/2026,2200,GST collected,J70201,Sales,INV21201 Kestrel Dairy Co-op,auto,,1188.77
+01/05/2026,1000,Bank,J70414,Bank,Receipt INV21166,t.nguyen,21496.50,
+01/05/2026,1100,Trade debtors,J70414,Bank,Receipt INV21166,t.nguyen,,21496.50
+01/05/2026,5000,Materials,J70714,Purchases,Steel and parts,t.nguyen,1312.67,
+01/05/2026,2210,GST paid,J70714,Purchases,Steel and parts,t.nguyen,131.27,
+01/05/2026,2100,Trade creditors,J70714,Purchases,Steel and parts,t.nguyen,,1443.94
+02/05/2026,6500,Other expenses,J70500,Purchases,"Workshop, office and travel",p.donnelly,712.12,
+02/05/2026,2210,GST paid,J70500,Purchases,"Workshop, office and travel",p.donnelly,71.21,
+02/05/2026,2100,Trade creditors,J70500,Purchases,"Workshop, office and travel",p.donnelly,,783.33
+03/05/2026,6500,Other expenses,J70574,Purchases,"Workshop, office and travel",t.nguyen,513.08,
+03/05/2026,2210,GST paid,J70574,Purchases,"Workshop, office and travel",t.nguyen,51.31,
+03/05/2026,2100,Trade creditors,J70574,Purchases,"Workshop, office and travel",t.nguyen,,564.39
+04/05/2026,1100,Trade debtors,J70202,Sales,INV21202 Murrindal Shire Council,auto,37755.88,
+04/05/2026,4000,"Sales, domestic",J70202,Sales,INV21202 Murrindal Shire Council,auto,,34323.53
+04/05/2026,2200,GST collected,J70202,Sales,INV21202 Murrindal Shire Council,auto,,3432.35
+05/05/2026,1100,Trade debtors,J70203,Sales,INV21203 Other small customers,auto,3452.50,
+05/05/2026,4000,"Sales, domestic",J70203,Sales,INV21203 Other small customers,auto,,3138.64
+05/05/2026,2200,GST collected,J70203,Sales,INV21203 Other small customers,auto,,313.86
+05/05/2026,1100,Trade debtors,J70204,Sales,INV21204 Southline Rail Pty Ltd,auto,11641.88,
+05/05/2026,4000,"Sales, domestic",J70204,Sales,INV21204 Southline Rail Pty Ltd,auto,,10583.53
+05/05/2026,2200,GST collected,J70204,Sales,INV21204 Southline Rail Pty Ltd,auto,,1058.35
+05/05/2026,1000,Bank,J70424,Bank,Receipt INV21176,t.nguyen,2016.36,
+05/05/2026,1100,Trade debtors,J70424,Bank,Receipt INV21176,t.nguyen,,2016.36
+05/05/2026,5000,Materials,J70620,Purchases,Steel and parts,p.donnelly,2974.41,
+05/05/2026,2210,GST paid,J70620,Purchases,Steel and parts,p.donnelly,297.44,
+05/05/2026,2100,Trade creditors,J70620,Purchases,Steel and parts,p.donnelly,,3271.85
+06/05/2026,1100,Trade debtors,J70205,Sales,INV21205 Other small customers,auto,1914.08,
+06/05/2026,4000,"Sales, domestic",J70205,Sales,INV21205 Other small customers,auto,,1740.07
+06/05/2026,2200,GST collected,J70205,Sales,INV21205 Other small customers,auto,,174.01
+06/05/2026,1100,Trade debtors,J70206,Sales,INV21206 Southline Rail Pty Ltd,auto,16174.68,
+06/05/2026,4000,"Sales, domestic",J70206,Sales,INV21206 Southline Rail Pty Ltd,auto,,14704.25
+06/05/2026,2200,GST collected,J70206,Sales,INV21206 Southline Rail Pty Ltd,auto,,1470.43
+07/05/2026,1000,Bank,J70398,Bank,Receipt INV21150,t.nguyen,32159.61,
+07/05/2026,1100,Trade debtors,J70398,Bank,Receipt INV21150,t.nguyen,,32159.61
+07/05/2026,5000,Materials,J70798,Purchases,Steel and parts,t.nguyen,1165.58,
+07/05/2026,2210,GST paid,J70798,Purchases,Steel and parts,t.nguyen,116.56,
+07/05/2026,2100,Trade creditors,J70798,Purchases,Steel and parts,t.nguyen,,1282.14
+08/05/2026,1100,Trade debtors,J70207,Sales,INV21207 Other small customers,auto,4868.77,
+08/05/2026,4000,"Sales, domestic",J70207,Sales,INV21207 Other small customers,auto,,4426.15
+08/05/2026,2200,GST collected,J70207,Sales,INV21207 Other small customers,auto,,442.62
+08/05/2026,1100,Trade debtors,J70208,Sales,INV21208 Other small customers,auto,8264.12,
+08/05/2026,4000,"Sales, domestic",J70208,Sales,INV21208 Other small customers,auto,,7512.84
+08/05/2026,2200,GST collected,J70208,Sales,INV21208 Other small customers,auto,,751.28
+08/05/2026,1000,Bank,J70432,Bank,Receipt INV21184,t.nguyen,7140.53,
+08/05/2026,1100,Trade debtors,J70432,Bank,Receipt INV21184,t.nguyen,,7140.53
+09/05/2026,1000,Bank,J70399,Bank,Receipt INV21151,t.nguyen,6814.34,
+09/05/2026,1100,Trade debtors,J70399,Bank,Receipt INV21151,t.nguyen,,6814.34
+09/05/2026,1000,Bank,J70402,Bank,Receipt INV21154,t.nguyen,8560.43,
+09/05/2026,1100,Trade debtors,J70402,Bank,Receipt INV21154,t.nguyen,,8560.43
+09/05/2026,6500,Other expenses,J70606,Purchases,"Workshop, office and travel",t.nguyen,245.80,
+09/05/2026,2210,GST paid,J70606,Purchases,"Workshop, office and travel",t.nguyen,24.58,
+09/05/2026,2100,Trade creditors,J70606,Purchases,"Workshop, office and travel",t.nguyen,,270.38
+10/05/2026,5000,Materials,J70699,Purchases,Steel and parts,t.nguyen,3627.49,
+10/05/2026,2210,GST paid,J70699,Purchases,Steel and parts,t.nguyen,362.75,
+10/05/2026,2100,Trade creditors,J70699,Purchases,Steel and parts,t.nguyen,,3990.24
+11/05/2026,1000,Bank,J70403,Bank,Receipt INV21155,t.nguyen,5147.12,
+11/05/2026,1100,Trade debtors,J70403,Bank,Receipt INV21155,t.nguyen,,5147.12
+12/05/2026,1000,Bank,J70411,Bank,Receipt INV21163,t.nguyen,28607.26,
+12/05/2026,1100,Trade debtors,J70411,Bank,Receipt INV21163,t.nguyen,,28607.26
+12/05/2026,1000,Bank,J70422,Bank,Receipt INV21174,t.nguyen,17826.07,
+12/05/2026,1100,Trade debtors,J70422,Bank,Receipt INV21174,t.nguyen,,17826.07
+12/05/2026,6500,Other expenses,J70666,Purchases,"Workshop, office and travel",t.nguyen,2503.05,
+12/05/2026,2210,GST paid,J70666,Purchases,"Workshop, office and travel",t.nguyen,250.31,
+12/05/2026,2100,Trade creditors,J70666,Purchases,"Workshop, office and travel",t.nguyen,,2753.36
+13/05/2026,1000,Bank,J70428,Bank,Receipt INV21180,t.nguyen,7643.10,
+13/05/2026,1100,Trade debtors,J70428,Bank,Receipt INV21180,t.nguyen,,7643.10
+14/05/2026,1100,Trade debtors,J70209,Sales,INV21209 Murrindal Shire Council,auto,11069.47,
+14/05/2026,4000,"Sales, domestic",J70209,Sales,INV21209 Murrindal Shire Council,auto,,10063.15
+14/05/2026,2200,GST collected,J70209,Sales,INV21209 Murrindal Shire Council,auto,,1006.32
+14/05/2026,1000,Bank,J70409,Bank,Receipt INV21161,t.nguyen,8801.74,
+14/05/2026,1100,Trade debtors,J70409,Bank,Receipt INV21161,t.nguyen,,8801.74
+14/05/2026,1000,Bank,J70418,Bank,Receipt INV21170,t.nguyen,16832.29,
+14/05/2026,1100,Trade debtors,J70418,Bank,Receipt INV21170,t.nguyen,,16832.29
+14/05/2026,5000,Materials,J70703,Purchases,Steel and parts,p.donnelly,728.42,
+14/05/2026,2210,GST paid,J70703,Purchases,Steel and parts,p.donnelly,72.84,
+14/05/2026,2100,Trade creditors,J70703,Purchases,Steel and parts,p.donnelly,,801.26
+15/05/2026,1000,Bank,J70438,Bank,Receipt INV21190,t.nguyen,9020.73,
+15/05/2026,1100,Trade debtors,J70438,Bank,Receipt INV21190,t.nguyen,,9020.73
+15/05/2026,6500,Other expenses,J70597,Purchases,"Workshop, office and travel",t.nguyen,679.73,
+15/05/2026,2210,GST paid,J70597,Purchases,"Workshop, office and travel",t.nguyen,67.97,
+15/05/2026,2100,Trade creditors,J70597,Purchases,"Workshop, office and travel",t.nguyen,,747.70
+15/05/2026,1000,Bank,J70829,Bank,R Whitlock part repayment of loan,t.nguyen,15000.00,
+15/05/2026,1800,Loan to director,J70829,Bank,R Whitlock part repayment of loan,t.nguyen,,15000.00
+16/05/2026,1000,Bank,J70413,Bank,Receipt INV21165,t.nguyen,36781.01,
+16/05/2026,1100,Trade debtors,J70413,Bank,Receipt INV21165,t.nguyen,,36781.01
+16/05/2026,6500,Other expenses,J70756,Purchases,"Workshop, office and travel",t.nguyen,303.55,
+16/05/2026,2210,GST paid,J70756,Purchases,"Workshop, office and travel",t.nguyen,30.36,
+16/05/2026,2100,Trade creditors,J70756,Purchases,"Workshop, office and travel",t.nguyen,,333.91
+16/05/2026,5000,Materials,J70764,Purchases,Steel and parts,p.donnelly,734.93,
+16/05/2026,2210,GST paid,J70764,Purchases,Steel and parts,p.donnelly,73.49,
+16/05/2026,2100,Trade creditors,J70764,Purchases,Steel and parts,p.donnelly,,808.42
+17/05/2026,1000,Bank,J70443,Bank,Receipt INV21195,t.nguyen,3403.26,
+17/05/2026,1100,Trade debtors,J70443,Bank,Receipt INV21195,t.nguyen,,3403.26
+17/05/2026,6500,Other expenses,J70515,Purchases,"Workshop, office and travel",t.nguyen,1052.85,
+17/05/2026,2210,GST paid,J70515,Purchases,"Workshop, office and travel",t.nguyen,105.28,
+17/05/2026,2100,Trade creditors,J70515,Purchases,"Workshop, office and travel",t.nguyen,,1158.13
+17/05/2026,5000,Materials,J70567,Purchases,Steel and parts,p.donnelly,2728.28,
+17/05/2026,2210,GST paid,J70567,Purchases,Steel and parts,p.donnelly,272.83,
+17/05/2026,2100,Trade creditors,J70567,Purchases,Steel and parts,p.donnelly,,3001.11
+17/05/2026,5000,Materials,J70610,Purchases,Steel and parts,p.donnelly,849.58,
+17/05/2026,2210,GST paid,J70610,Purchases,Steel and parts,p.donnelly,84.96,
+17/05/2026,2100,Trade creditors,J70610,Purchases,Steel and parts,p.donnelly,,934.54
+17/05/2026,5000,Materials,J70691,Purchases,Steel and parts,t.nguyen,1955.07,
+17/05/2026,2210,GST paid,J70691,Purchases,Steel and parts,t.nguyen,195.51,
+17/05/2026,2100,Trade creditors,J70691,Purchases,Steel and parts,t.nguyen,,2150.58
+18/05/2026,1100,Trade debtors,J70210,Sales,INV21210 Kestrel Dairy Co-op,auto,16148.78,
+18/05/2026,4000,"Sales, domestic",J70210,Sales,INV21210 Kestrel Dairy Co-op,auto,,14680.71
+18/05/2026,2200,GST collected,J70210,Sales,INV21210 Kestrel Dairy Co-op,auto,,1468.07
+18/05/2026,5000,Materials,J70782,Purchases,Steel and parts,p.donnelly,1646.60,
+18/05/2026,2210,GST paid,J70782,Purchases,Steel and parts,p.donnelly,164.66,
+18/05/2026,2100,Trade creditors,J70782,Purchases,Steel and parts,p.donnelly,,1811.26
+19/05/2026,1000,Bank,J70434,Bank,Receipt INV21186,t.nguyen,3851.71,
+19/05/2026,1100,Trade debtors,J70434,Bank,Receipt INV21186,t.nguyen,,3851.71
+19/05/2026,1500,Plant and equipment at cost,J70489,Purchases,AirSafe 1166: Compressor,p.donnelly,9840.00,
+19/05/2026,2210,GST paid,J70489,Purchases,AirSafe 1166: Compressor,p.donnelly,984.00,
+19/05/2026,2100,Trade creditors,J70489,Purchases,AirSafe 1166: Compressor,p.donnelly,,10824.00
+20/05/2026,1100,Trade debtors,J70211,Sales,INV21211 Murrindal Shire Council,auto,9474.91,
+20/05/2026,4000,"Sales, domestic",J70211,Sales,INV21211 Murrindal Shire Council,auto,,8613.55
+20/05/2026,2200,GST collected,J70211,Sales,INV21211 Murrindal Shire Council,auto,,861.36
+20/05/2026,1100,Trade debtors,J70212,Sales,INV21212 Kestrel Dairy Co-op,auto,14327.48,
+20/05/2026,4000,"Sales, domestic",J70212,Sales,INV21212 Kestrel Dairy Co-op,auto,,13024.98
+20/05/2026,2200,GST collected,J70212,Sales,INV21212 Kestrel Dairy Co-op,auto,,1302.50
+20/05/2026,1000,Bank,J70412,Bank,Receipt INV21164,t.nguyen,3927.83,
+20/05/2026,1100,Trade debtors,J70412,Bank,Receipt INV21164,t.nguyen,,3927.83
+21/05/2026,1000,Bank,J70408,Bank,Receipt INV21160,t.nguyen,3985.71,
+21/05/2026,1100,Trade debtors,J70408,Bank,Receipt INV21160,t.nguyen,,3985.71
+21/05/2026,1000,Bank,J70419,Bank,Receipt INV21171,t.nguyen,3606.31,
+21/05/2026,1100,Trade debtors,J70419,Bank,Receipt INV21171,t.nguyen,,3606.31
+22/05/2026,1100,Trade debtors,J70213,Sales,INV21213 Boorooma Mining,auto,32070.94,
+22/05/2026,4000,"Sales, domestic",J70213,Sales,INV21213 Boorooma Mining,auto,,29155.40
+22/05/2026,2200,GST collected,J70213,Sales,INV21213 Boorooma Mining,auto,,2915.54
+22/05/2026,1000,Bank,J70416,Bank,Receipt INV21168,t.nguyen,13444.13,
+22/05/2026,1100,Trade debtors,J70416,Bank,Receipt INV21168,t.nguyen,,13444.13
+22/05/2026,6500,Other expenses,J70491,Purchases,"Workshop, office and travel",t.nguyen,257.85,
+22/05/2026,2210,GST paid,J70491,Purchases,"Workshop, office and travel",t.nguyen,25.79,
+22/05/2026,2100,Trade creditors,J70491,Purchases,"Workshop, office and travel",t.nguyen,,283.64
+22/05/2026,5000,Materials,J70579,Purchases,Steel and parts,p.donnelly,621.76,
+22/05/2026,2210,GST paid,J70579,Purchases,Steel and parts,p.donnelly,62.18,
+22/05/2026,2100,Trade creditors,J70579,Purchases,Steel and parts,p.donnelly,,683.94
+22/05/2026,5000,Materials,J70580,Purchases,Steel and parts,t.nguyen,1232.52,
+22/05/2026,2210,GST paid,J70580,Purchases,Steel and parts,t.nguyen,123.25,
+22/05/2026,2100,Trade creditors,J70580,Purchases,Steel and parts,t.nguyen,,1355.77
+22/05/2026,5000,Materials,J70705,Purchases,Steel and parts,p.donnelly,2124.00,
+22/05/2026,2210,GST paid,J70705,Purchases,Steel and parts,p.donnelly,212.40,
+22/05/2026,2100,Trade creditors,J70705,Purchases,Steel and parts,p.donnelly,,2336.40
+25/05/2026,1000,Bank,J70430,Bank,Receipt INV21182,t.nguyen,8103.49,
+25/05/2026,1100,Trade debtors,J70430,Bank,Receipt INV21182,t.nguyen,,8103.49
+25/05/2026,6500,Other expenses,J70499,Purchases,"Workshop, office and travel",t.nguyen,1008.19,
+25/05/2026,2210,GST paid,J70499,Purchases,"Workshop, office and travel",t.nguyen,100.82,
+25/05/2026,2100,Trade creditors,J70499,Purchases,"Workshop, office and travel",t.nguyen,,1109.01
+25/05/2026,5000,Materials,J70752,Purchases,Steel and parts,t.nguyen,678.26,
+25/05/2026,2210,GST paid,J70752,Purchases,Steel and parts,t.nguyen,67.83,
+25/05/2026,2100,Trade creditors,J70752,Purchases,Steel and parts,t.nguyen,,746.09
+26/05/2026,1100,Trade debtors,J70214,Sales,INV21214 Murrindal Shire Council,auto,15652.38,
+26/05/2026,4000,"Sales, domestic",J70214,Sales,INV21214 Murrindal Shire Council,auto,,14229.44
+26/05/2026,2200,GST collected,J70214,Sales,INV21214 Murrindal Shire Council,auto,,1422.94
+26/05/2026,1100,Trade debtors,J70215,Sales,INV21215 Other small customers,auto,13709.42,
+26/05/2026,4000,"Sales, domestic",J70215,Sales,INV21215 Other small customers,auto,,12463.11
+26/05/2026,2200,GST collected,J70215,Sales,INV21215 Other small customers,auto,,1246.31
+26/05/2026,1000,Bank,J70445,Bank,Receipt INV21197,t.nguyen,4620.44,
+26/05/2026,1100,Trade debtors,J70445,Bank,Receipt INV21197,t.nguyen,,4620.44
+26/05/2026,1000,Bank,J70448,Bank,Receipt INV21200,t.nguyen,4042.31,
+26/05/2026,1100,Trade debtors,J70448,Bank,Receipt INV21200,t.nguyen,,4042.31
+27/05/2026,1100,Trade debtors,J70216,Sales,INV21216 Kestrel Dairy Co-op,auto,5905.32,
+27/05/2026,4000,"Sales, domestic",J70216,Sales,INV21216 Kestrel Dairy Co-op,auto,,5368.47
+27/05/2026,2200,GST collected,J70216,Sales,INV21216 Kestrel Dairy Co-op,auto,,536.85
+27/05/2026,1100,Trade debtors,J70217,Sales,INV21217 Boorooma Mining,auto,7647.63,
+27/05/2026,4000,"Sales, domestic",J70217,Sales,INV21217 Boorooma Mining,auto,,6952.39
+27/05/2026,2200,GST collected,J70217,Sales,INV21217 Boorooma Mining,auto,,695.24
+28/05/2026,1100,Trade debtors,J70218,Sales,INV21218 Other small customers,auto,5762.21,
+28/05/2026,4000,"Sales, domestic",J70218,Sales,INV21218 Other small customers,auto,,5238.37
+28/05/2026,2200,GST collected,J70218,Sales,INV21218 Other small customers,auto,,523.84
+28/05/2026,1100,Trade debtors,J70219,Sales,INV21219 Southline Rail Pty Ltd,auto,3781.38,
+28/05/2026,4000,"Sales, domestic",J70219,Sales,INV21219 Southline Rail Pty Ltd,auto,,3437.62
+28/05/2026,2200,GST collected,J70219,Sales,INV21219 Southline Rail Pty Ltd,auto,,343.76
+28/05/2026,5000,Materials,J70532,Purchases,Steel and parts,p.donnelly,10956.81,
+28/05/2026,2210,GST paid,J70532,Purchases,Steel and parts,p.donnelly,1095.68,
+28/05/2026,2100,Trade creditors,J70532,Purchases,Steel and parts,p.donnelly,,12052.49
+29/05/2026,1100,Trade debtors,J70220,Sales,INV21220 Boorooma Mining,auto,9602.12,
+29/05/2026,4000,"Sales, domestic",J70220,Sales,INV21220 Boorooma Mining,auto,,8729.20
+29/05/2026,2200,GST collected,J70220,Sales,INV21220 Boorooma Mining,auto,,872.92
+29/05/2026,1100,Trade debtors,J70221,Sales,INV21221 Tasman Pacific Export (NZ),auto,15254.66,
+29/05/2026,4010,"Sales, export (GST-free)",J70221,Sales,INV21221 Tasman Pacific Export (NZ),auto,,15254.66
+29/05/2026,6500,Other expenses,J70644,Purchases,"Workshop, office and travel",p.donnelly,251.84,
+29/05/2026,2210,GST paid,J70644,Purchases,"Workshop, office and travel",p.donnelly,25.18,
+29/05/2026,2100,Trade creditors,J70644,Purchases,"Workshop, office and travel",p.donnelly,,277.02
+29/05/2026,5000,Materials,J70690,Purchases,Steel and parts,t.nguyen,1031.01,
+29/05/2026,2210,GST paid,J70690,Purchases,Steel and parts,t.nguyen,103.10,
+29/05/2026,2100,Trade creditors,J70690,Purchases,Steel and parts,t.nguyen,,1134.11
+29/05/2026,5000,Materials,J70811,Purchases,Steel and parts,t.nguyen,1563.92,
+29/05/2026,2210,GST paid,J70811,Purchases,Steel and parts,t.nguyen,156.39,
+29/05/2026,2100,Trade creditors,J70811,Purchases,Steel and parts,t.nguyen,,1720.31
+30/05/2026,1000,Bank,J70417,Bank,Receipt INV21169,t.nguyen,4810.38,
+30/05/2026,1100,Trade debtors,J70417,Bank,Receipt INV21169,t.nguyen,,4810.38
+30/05/2026,6500,Other expenses,J70537,Purchases,"Workshop, office and travel",p.donnelly,1475.30,
+30/05/2026,2210,GST paid,J70537,Purchases,"Workshop, office and travel",p.donnelly,147.53,
+30/05/2026,2100,Trade creditors,J70537,Purchases,"Workshop, office and travel",p.donnelly,,1622.83
+30/05/2026,6300,Repairs and maintenance,J70654,Purchases,Service visit,p.donnelly,221.92,
+30/05/2026,2210,GST paid,J70654,Purchases,Service visit,p.donnelly,22.19,
+30/05/2026,2100,Trade creditors,J70654,Purchases,Service visit,p.donnelly,,244.11
+31/05/2026,6100,Wages and salaries,J70480,Payroll,Payroll May 2026,auto,178795.42,
+31/05/2026,1000,Bank,J70480,Payroll,Payroll May 2026,auto,,178795.42
+31/05/2026,6110,Superannuation expense,J70481,Payroll,Super May 2026,auto,20052.81,
+31/05/2026,2300,Superannuation payable,J70481,Payroll,Super May 2026,auto,,20052.81
+01/06/2026,1100,Trade debtors,J70222,Sales,INV21222 Ironbark Quarries,auto,1979.95,
+01/06/2026,4000,"Sales, domestic",J70222,Sales,INV21222 Ironbark Quarries,auto,,1799.95
+01/06/2026,2200,GST collected,J70222,Sales,INV21222 Ironbark Quarries,auto,,180.00
+01/06/2026,1000,Bank,J70440,Bank,Receipt INV21192,t.nguyen,3933.46,
+01/06/2026,1100,Trade debtors,J70440,Bank,Receipt INV21192,t.nguyen,,3933.46
+01/06/2026,5000,Materials,J70812,Purchases,Steel and parts,p.donnelly,922.56,
+01/06/2026,2210,GST paid,J70812,Purchases,Steel and parts,p.donnelly,92.26,
+01/06/2026,2100,Trade creditors,J70812,Purchases,Steel and parts,p.donnelly,,1014.82
+02/06/2026,1100,Trade debtors,J70223,Sales,INV21223 Kestrel Dairy Co-op,auto,6574.45,
+02/06/2026,4000,"Sales, domestic",J70223,Sales,INV21223 Kestrel Dairy Co-op,auto,,5976.77
+02/06/2026,2200,GST collected,J70223,Sales,INV21223 Kestrel Dairy Co-op,auto,,597.68
+02/06/2026,1100,Trade debtors,J70224,Sales,INV21224 Southline Rail Pty Ltd,auto,5050.71,
+02/06/2026,4000,"Sales, domestic",J70224,Sales,INV21224 Southline Rail Pty Ltd,auto,,4591.55
+02/06/2026,2200,GST collected,J70224,Sales,INV21224 Southline Rail Pty Ltd,auto,,459.16
+02/06/2026,1000,Bank,J70444,Bank,Receipt INV21196,t.nguyen,7341.06,
+02/06/2026,1100,Trade debtors,J70444,Bank,Receipt INV21196,t.nguyen,,7341.06
+02/06/2026,6500,Other expenses,J70560,Purchases,"Workshop, office and travel",t.nguyen,963.61,
+02/06/2026,2210,GST paid,J70560,Purchases,"Workshop, office and travel",t.nguyen,96.36,
+02/06/2026,2100,Trade creditors,J70560,Purchases,"Workshop, office and travel",t.nguyen,,1059.97
+02/06/2026,6300,Repairs and maintenance,J70605,Purchases,Service visit,t.nguyen,212.01,
+02/06/2026,2210,GST paid,J70605,Purchases,Service visit,t.nguyen,21.20,
+02/06/2026,2100,Trade creditors,J70605,Purchases,Service visit,t.nguyen,,233.21
+02/06/2026,5000,Materials,J70669,Purchases,Steel and parts,t.nguyen,1687.21,
+02/06/2026,2210,GST paid,J70669,Purchases,Steel and parts,t.nguyen,168.72,
+02/06/2026,2100,Trade creditors,J70669,Purchases,Steel and parts,t.nguyen,,1855.93
+03/06/2026,1100,Trade debtors,J70225,Sales,INV21225 Murrindal Shire Council,auto,11912.08,
+03/06/2026,4000,"Sales, domestic",J70225,Sales,INV21225 Murrindal Shire Council,auto,,10829.16
+03/06/2026,2200,GST collected,J70225,Sales,INV21225 Murrindal Shire Council,auto,,1082.92
+03/06/2026,5000,Materials,J70738,Purchases,Steel and parts,p.donnelly,2058.22,
+03/06/2026,2210,GST paid,J70738,Purchases,Steel and parts,p.donnelly,205.82,
+03/06/2026,2100,Trade creditors,J70738,Purchases,Steel and parts,p.donnelly,,2264.04
+03/06/2026,5000,Materials,J70744,Purchases,Steel and parts,p.donnelly,6207.41,
+03/06/2026,2210,GST paid,J70744,Purchases,Steel and parts,p.donnelly,620.74,
+03/06/2026,2100,Trade creditors,J70744,Purchases,Steel and parts,p.donnelly,,6828.15
+04/06/2026,1100,Trade debtors,J70226,Sales,INV21226 Tasman Pacific Export (NZ),auto,7605.32,
+04/06/2026,4010,"Sales, export (GST-free)",J70226,Sales,INV21226 Tasman Pacific Export (NZ),auto,,7605.32
+04/06/2026,1000,Bank,J70435,Bank,Receipt INV21187,t.nguyen,24462.87,
+04/06/2026,1100,Trade debtors,J70435,Bank,Receipt INV21187,t.nguyen,,24462.87
+04/06/2026,5000,Materials,J70576,Purchases,Steel and parts,t.nguyen,2733.85,
+04/06/2026,2210,GST paid,J70576,Purchases,Steel and parts,t.nguyen,273.38,
+04/06/2026,2100,Trade creditors,J70576,Purchases,Steel and parts,t.nguyen,,3007.24
+04/06/2026,5000,Materials,J70818,Purchases,Steel and parts,t.nguyen,945.84,
+04/06/2026,2210,GST paid,J70818,Purchases,Steel and parts,t.nguyen,94.58,
+04/06/2026,2100,Trade creditors,J70818,Purchases,Steel and parts,t.nguyen,,1040.42
+04/06/2026,6450,Legal fees,J70823,Purchases,"Harcourt Vale Lawyers 4755: claim by former employee, mediation",p.donnelly,12100.00,
+04/06/2026,2210,GST paid,J70823,Purchases,"Harcourt Vale Lawyers 4755: claim by former employee, mediation",p.donnelly,1210.00,
+04/06/2026,2100,Trade creditors,J70823,Purchases,"Harcourt Vale Lawyers 4755: claim by former employee, mediation",p.donnelly,,13310.00
+05/06/2026,1100,Trade debtors,J70227,Sales,INV21227 Kestrel Dairy Co-op,auto,11671.34,
+05/06/2026,4000,"Sales, domestic",J70227,Sales,INV21227 Kestrel Dairy Co-op,auto,,10610.31
+05/06/2026,2200,GST collected,J70227,Sales,INV21227 Kestrel Dairy Co-op,auto,,1061.03
+05/06/2026,1100,Trade debtors,J70228,Sales,INV21228 Kestrel Dairy Co-op,auto,8636.87,
+05/06/2026,4000,"Sales, domestic",J70228,Sales,INV21228 Kestrel Dairy Co-op,auto,,7851.70
+05/06/2026,2200,GST collected,J70228,Sales,INV21228 Kestrel Dairy Co-op,auto,,785.17
+05/06/2026,1000,Bank,J70449,Bank,Receipt INV21201,t.nguyen,13076.48,
+05/06/2026,1100,Trade debtors,J70449,Bank,Receipt INV21201,t.nguyen,,13076.48
+05/06/2026,1000,Bank,J70452,Bank,Receipt INV21208,t.nguyen,8264.12,
+05/06/2026,1100,Trade debtors,J70452,Bank,Receipt INV21208,t.nguyen,,8264.12
+05/06/2026,6300,Repairs and maintenance,J70711,Purchases,Service visit,p.donnelly,175.67,
+05/06/2026,2210,GST paid,J70711,Purchases,Service visit,p.donnelly,17.57,
+05/06/2026,2100,Trade creditors,J70711,Purchases,Service visit,p.donnelly,,193.24
+07/06/2026,1000,Bank,J70425,Bank,Receipt INV21177,t.nguyen,11496.34,
+07/06/2026,1100,Trade debtors,J70425,Bank,Receipt INV21177,t.nguyen,,11496.34
+07/06/2026,1000,Bank,J70433,Bank,Receipt INV21185,t.nguyen,34258.50,
+07/06/2026,1100,Trade debtors,J70433,Bank,Receipt INV21185,t.nguyen,,34258.50
+07/06/2026,1000,Bank,J70437,Bank,Receipt INV21189,t.nguyen,8844.03,
+07/06/2026,1100,Trade debtors,J70437,Bank,Receipt INV21189,t.nguyen,,8844.03
+07/06/2026,6500,Other expenses,J70732,Purchases,"Workshop, office and travel",p.donnelly,125.52,
+07/06/2026,2210,GST paid,J70732,Purchases,"Workshop, office and travel",p.donnelly,12.55,
+07/06/2026,2100,Trade creditors,J70732,Purchases,"Workshop, office and travel",p.donnelly,,138.07
+08/06/2026,1100,Trade debtors,J70229,Sales,INV21229 Southline Rail Pty Ltd,auto,21074.31,
+08/06/2026,4000,"Sales, domestic",J70229,Sales,INV21229 Southline Rail Pty Ltd,auto,,19158.46
+08/06/2026,2200,GST collected,J70229,Sales,INV21229 Southline Rail Pty Ltd,auto,,1915.85
+08/06/2026,1000,Bank,J70426,Bank,Receipt INV21178,t.nguyen,6927.72,
+08/06/2026,1100,Trade debtors,J70426,Bank,Receipt INV21178,t.nguyen,,6927.72
+09/06/2026,1100,Trade debtors,J70230,Sales,INV21230 Kestrel Dairy Co-op,auto,19664.91,
+09/06/2026,4000,"Sales, domestic",J70230,Sales,INV21230 Kestrel Dairy Co-op,auto,,17877.19
+09/06/2026,2200,GST collected,J70230,Sales,INV21230 Kestrel Dairy Co-op,auto,,1787.72
+09/06/2026,1100,Trade debtors,J70231,Sales,INV21231 Southline Rail Pty Ltd,auto,9969.62,
+09/06/2026,4000,"Sales, domestic",J70231,Sales,INV21231 Southline Rail Pty Ltd,auto,,9063.29
+09/06/2026,2200,GST collected,J70231,Sales,INV21231 Southline Rail Pty Ltd,auto,,906.33
+10/06/2026,1100,Trade debtors,J70232,Sales,INV21232 Ironbark Quarries,auto,8826.50,
+10/06/2026,4000,"Sales, domestic",J70232,Sales,INV21232 Ironbark Quarries,auto,,8024.09
+10/06/2026,2200,GST collected,J70232,Sales,INV21232 Ironbark Quarries,auto,,802.41
+10/06/2026,1100,Trade debtors,J70233,Sales,INV21233 Other small customers,auto,3098.14,
+10/06/2026,4000,"Sales, domestic",J70233,Sales,INV21233 Other small customers,auto,,2816.49
+10/06/2026,2200,GST collected,J70233,Sales,INV21233 Other small customers,auto,,281.65
+10/06/2026,1000,Bank,J70421,Bank,Receipt INV21173,t.nguyen,24305.07,
+10/06/2026,1100,Trade debtors,J70421,Bank,Receipt INV21173,t.nguyen,,24305.07
+10/06/2026,6300,Repairs and maintenance,J70559,Purchases,Service visit,p.donnelly,894.08,
+10/06/2026,2210,GST paid,J70559,Purchases,Service visit,p.donnelly,89.41,
+10/06/2026,2100,Trade creditors,J70559,Purchases,Service visit,p.donnelly,,983.49
+10/06/2026,6300,Repairs and maintenance,J70656,Purchases,Service visit,t.nguyen,533.25,
+10/06/2026,2210,GST paid,J70656,Purchases,Service visit,t.nguyen,53.33,
+10/06/2026,2100,Trade creditors,J70656,Purchases,Service visit,t.nguyen,,586.58
+10/06/2026,6500,Other expenses,J70663,Purchases,"Workshop, office and travel",t.nguyen,749.14,
+10/06/2026,2210,GST paid,J70663,Purchases,"Workshop, office and travel",t.nguyen,74.91,
+10/06/2026,2100,Trade creditors,J70663,Purchases,"Workshop, office and travel",t.nguyen,,824.05
+11/06/2026,1000,Bank,J70427,Bank,Receipt INV21179,t.nguyen,9203.03,
+11/06/2026,1100,Trade debtors,J70427,Bank,Receipt INV21179,t.nguyen,,9203.03
+11/06/2026,1000,Bank,J70447,Bank,Receipt INV21199,t.nguyen,15960.37,
+11/06/2026,1100,Trade debtors,J70447,Bank,Receipt INV21199,t.nguyen,,15960.37
+11/06/2026,1000,Bank,J70451,Bank,Receipt INV21207,t.nguyen,4868.77,
+11/06/2026,1100,Trade debtors,J70451,Bank,Receipt INV21207,t.nguyen,,4868.77
+11/06/2026,5000,Materials,J70569,Purchases,Steel and parts,p.donnelly,559.92,
+11/06/2026,2210,GST paid,J70569,Purchases,Steel and parts,p.donnelly,55.99,
+11/06/2026,2100,Trade creditors,J70569,Purchases,Steel and parts,p.donnelly,,615.91
+11/06/2026,6300,Repairs and maintenance,J70765,Purchases,Service visit,t.nguyen,130.97,
+11/06/2026,2210,GST paid,J70765,Purchases,Service visit,t.nguyen,13.10,
+11/06/2026,2100,Trade creditors,J70765,Purchases,Service visit,t.nguyen,,144.07
+12/06/2026,1100,Trade debtors,J70234,Sales,INV21234 Ironbark Quarries,auto,8744.71,
+12/06/2026,4000,"Sales, domestic",J70234,Sales,INV21234 Ironbark Quarries,auto,,7949.74
+12/06/2026,2200,GST collected,J70234,Sales,INV21234 Ironbark Quarries,auto,,794.97
+12/06/2026,1100,Trade debtors,J70235,Sales,INV21235 Boorooma Mining,auto,14766.43,
+12/06/2026,4000,"Sales, domestic",J70235,Sales,INV21235 Boorooma Mining,auto,,13424.03
+12/06/2026,2200,GST collected,J70235,Sales,INV21235 Boorooma Mining,auto,,1342.40
+12/06/2026,1000,Bank,J70431,Bank,Receipt INV21183,t.nguyen,2421.34,
+12/06/2026,1100,Trade debtors,J70431,Bank,Receipt INV21183,t.nguyen,,2421.34
+13/06/2026,5000,Materials,J70530,Purchases,Steel and parts,p.donnelly,6512.99,
+13/06/2026,2210,GST paid,J70530,Purchases,Steel and parts,p.donnelly,651.30,
+13/06/2026,2100,Trade creditors,J70530,Purchases,Steel and parts,p.donnelly,,7164.29
+14/06/2026,5000,Materials,J70724,Purchases,Steel and parts,p.donnelly,1049.37,
+14/06/2026,2210,GST paid,J70724,Purchases,Steel and parts,p.donnelly,104.94,
+14/06/2026,2100,Trade creditors,J70724,Purchases,Steel and parts,p.donnelly,,1154.31
+15/06/2026,1100,Trade debtors,J70236,Sales,INV21236 Boorooma Mining,auto,6085.90,
+15/06/2026,4000,"Sales, domestic",J70236,Sales,INV21236 Boorooma Mining,auto,,5532.64
+15/06/2026,2200,GST collected,J70236,Sales,INV21236 Boorooma Mining,auto,,553.26
+15/06/2026,1000,Bank,J70450,Bank,Receipt INV21204,t.nguyen,11641.88,
+15/06/2026,1100,Trade debtors,J70450,Bank,Receipt INV21204,t.nguyen,,11641.88
+15/06/2026,6500,Other expenses,J70686,Purchases,"Workshop, office and travel",t.nguyen,240.33,
+15/06/2026,2210,GST paid,J70686,Purchases,"Workshop, office and travel",t.nguyen,24.03,
+15/06/2026,2100,Trade creditors,J70686,Purchases,"Workshop, office and travel",t.nguyen,,264.36
+16/06/2026,1000,Bank,J70423,Bank,Receipt INV21175,t.nguyen,8886.33,
+16/06/2026,1100,Trade debtors,J70423,Bank,Receipt INV21175,t.nguyen,,8886.33
+16/06/2026,1000,Bank,J70436,Bank,Receipt INV21188,t.nguyen,1419.87,
+16/06/2026,1100,Trade debtors,J70436,Bank,Receipt INV21188,t.nguyen,,1419.87
+16/06/2026,5000,Materials,J70789,Purchases,Steel and parts,p.donnelly,1328.67,
+16/06/2026,2210,GST paid,J70789,Purchases,Steel and parts,p.donnelly,132.87,
+16/06/2026,2100,Trade creditors,J70789,Purchases,Steel and parts,p.donnelly,,1461.54
+17/06/2026,1000,Bank,J70439,Bank,Receipt INV21191,t.nguyen,4855.72,
+17/06/2026,1100,Trade debtors,J70439,Bank,Receipt INV21191,t.nguyen,,4855.72
+17/06/2026,1000,Bank,J70441,Bank,Receipt INV21193,t.nguyen,12538.58,
+17/06/2026,1100,Trade debtors,J70441,Bank,Receipt INV21193,t.nguyen,,12538.58
+18/06/2026,1100,Trade debtors,J70237,Sales,INV21237 Tasman Pacific Export (NZ),auto,8017.50,
+18/06/2026,4010,"Sales, export (GST-free)",J70237,Sales,INV21237 Tasman Pacific Export (NZ),auto,,8017.50
+18/06/2026,6500,Other expenses,J70766,Purchases,"Workshop, office and travel",t.nguyen,1243.81,
+18/06/2026,2210,GST paid,J70766,Purchases,"Workshop, office and travel",t.nguyen,124.38,
+18/06/2026,2100,Trade creditors,J70766,Purchases,"Workshop, office and travel",t.nguyen,,1368.19
+19/06/2026,1100,Trade debtors,J70238,Sales,INV21238 Murrindal Shire Council,auto,16131.64,
+19/06/2026,4000,"Sales, domestic",J70238,Sales,INV21238 Murrindal Shire Council,auto,,14665.13
+19/06/2026,2200,GST collected,J70238,Sales,INV21238 Murrindal Shire Council,auto,,1466.51
+19/06/2026,1000,Bank,J70457,Bank,Receipt INV21215,t.nguyen,13709.42,
+19/06/2026,1100,Trade debtors,J70457,Bank,Receipt INV21215,t.nguyen,,13709.42
+19/06/2026,5000,Materials,J70555,Purchases,Steel and parts,p.donnelly,1347.90,
+19/06/2026,2210,GST paid,J70555,Purchases,Steel and parts,p.donnelly,134.79,
+19/06/2026,2100,Trade creditors,J70555,Purchases,Steel and parts,p.donnelly,,1482.69
+19/06/2026,6300,Repairs and maintenance,J70630,Purchases,Service visit,p.donnelly,700.61,
+19/06/2026,2210,GST paid,J70630,Purchases,Service visit,p.donnelly,70.06,
+19/06/2026,2100,Trade creditors,J70630,Purchases,Service visit,p.donnelly,,770.67
+20/06/2026,1000,Bank,J70442,Bank,Receipt INV21194,t.nguyen,9160.98,
+20/06/2026,1100,Trade debtors,J70442,Bank,Receipt INV21194,t.nguyen,,9160.98
+21/06/2026,1000,Bank,J70429,Bank,Receipt INV21181,t.nguyen,7044.07,
+21/06/2026,1100,Trade debtors,J70429,Bank,Receipt INV21181,t.nguyen,,7044.07
+22/06/2026,1100,Trade debtors,J70239,Sales,INV21239 Other small customers,auto,18607.93,
+22/06/2026,4000,"Sales, domestic",J70239,Sales,INV21239 Other small customers,auto,,16916.30
+22/06/2026,2200,GST collected,J70239,Sales,INV21239 Other small customers,auto,,1691.63
+22/06/2026,1000,Bank,J70455,Bank,Receipt INV21212,t.nguyen,14327.48,
+22/06/2026,1100,Trade debtors,J70455,Bank,Receipt INV21212,t.nguyen,,14327.48
+22/06/2026,5000,Materials,J70492,Purchases,Steel and parts,t.nguyen,1904.62,
+22/06/2026,2210,GST paid,J70492,Purchases,Steel and parts,t.nguyen,190.46,
+22/06/2026,2100,Trade creditors,J70492,Purchases,Steel and parts,t.nguyen,,2095.08
+23/06/2026,1100,Trade debtors,J70240,Sales,INV21240 Boorooma Mining,auto,4730.34,
+23/06/2026,4000,"Sales, domestic",J70240,Sales,INV21240 Boorooma Mining,auto,,4300.31
+23/06/2026,2200,GST collected,J70240,Sales,INV21240 Boorooma Mining,auto,,430.03
+23/06/2026,1100,Trade debtors,J70241,Sales,INV21241 Southline Rail Pty Ltd,auto,3220.44,
+23/06/2026,4000,"Sales, domestic",J70241,Sales,INV21241 Southline Rail Pty Ltd,auto,,2927.67
+23/06/2026,2200,GST collected,J70241,Sales,INV21241 Southline Rail Pty Ltd,auto,,292.77
+23/06/2026,1000,Bank,J70456,Bank,Receipt INV21214,t.nguyen,15652.38,
+23/06/2026,1100,Trade debtors,J70456,Bank,Receipt INV21214,t.nguyen,,15652.38
+23/06/2026,6500,Other expenses,J70551,Purchases,"Workshop, office and travel",p.donnelly,645.37,
+23/06/2026,2210,GST paid,J70551,Purchases,"Workshop, office and travel",p.donnelly,64.54,
+23/06/2026,2100,Trade creditors,J70551,Purchases,"Workshop, office and travel",p.donnelly,,709.91
+24/06/2026,1000,Bank,J70453,Bank,Receipt INV21210,t.nguyen,16148.78,
+24/06/2026,1100,Trade debtors,J70453,Bank,Receipt INV21210,t.nguyen,,16148.78
+24/06/2026,6500,Other expenses,J70664,Purchases,"Workshop, office and travel",p.donnelly,5616.53,
+24/06/2026,2210,GST paid,J70664,Purchases,"Workshop, office and travel",p.donnelly,561.65,
+24/06/2026,2100,Trade creditors,J70664,Purchases,"Workshop, office and travel",p.donnelly,,6178.18
+25/06/2026,1100,Trade debtors,J70242,Sales,INV21242 Yarra Glen Winery,auto,14853.34,
+25/06/2026,4000,"Sales, domestic",J70242,Sales,INV21242 Yarra Glen Winery,auto,,13503.04
+25/06/2026,2200,GST collected,J70242,Sales,INV21242 Yarra Glen Winery,auto,,1350.30
+25/06/2026,1100,Trade debtors,J70243,Sales,INV21243 Boorooma Mining,auto,5803.41,
+25/06/2026,4000,"Sales, domestic",J70243,Sales,INV21243 Boorooma Mining,auto,,5275.83
+25/06/2026,2200,GST collected,J70243,Sales,INV21243 Boorooma Mining,auto,,527.58
+26/06/2026,1100,Trade debtors,J70244,Sales,INV21244 Southline Rail Pty Ltd,auto,7350.53,
+26/06/2026,4000,"Sales, domestic",J70244,Sales,INV21244 Southline Rail Pty Ltd,auto,,6682.30
+26/06/2026,2200,GST collected,J70244,Sales,INV21244 Southline Rail Pty Ltd,auto,,668.23
+26/06/2026,1000,Bank,J70459,Bank,"Receipt Boorooma Mining, no reference",t.nguyen,13420.00,
+26/06/2026,1100,Trade debtors,J70459,Bank,"Receipt Boorooma Mining, no reference",t.nguyen,,13420.00
+26/06/2026,6300,Repairs and maintenance,J70572,Purchases,Service visit,t.nguyen,676.77,
+26/06/2026,2210,GST paid,J70572,Purchases,Service visit,t.nguyen,67.68,
+26/06/2026,2100,Trade creditors,J70572,Purchases,Service visit,t.nguyen,,744.45
+26/06/2026,5000,Materials,J70633,Purchases,Steel and parts,p.donnelly,3700.83,
+26/06/2026,2210,GST paid,J70633,Purchases,Steel and parts,p.donnelly,370.08,
+26/06/2026,2100,Trade creditors,J70633,Purchases,Steel and parts,p.donnelly,,4070.91
+27/06/2026,1000,Bank,J70446,Bank,Receipt INV21198,t.nguyen,4244.80,
+27/06/2026,1100,Trade debtors,J70446,Bank,Receipt INV21198,t.nguyen,,4244.80
+27/06/2026,5000,Materials,J70778,Purchases,Steel and parts,t.nguyen,812.91,
+27/06/2026,2210,GST paid,J70778,Purchases,Steel and parts,t.nguyen,81.29,
+27/06/2026,2100,Trade creditors,J70778,Purchases,Steel and parts,t.nguyen,,894.20
+28/06/2026,1000,Bank,J70458,Bank,Receipt INV21223,t.nguyen,6574.45,
+28/06/2026,1100,Trade debtors,J70458,Bank,Receipt INV21223,t.nguyen,,6574.45
+28/06/2026,1100,Trade debtors,J70826,Manual,Sales accrual Southline stage 4,r.whitlock,88000.00,
+28/06/2026,4000,"Sales, domestic",J70826,Manual,Sales accrual Southline stage 4,r.whitlock,,88000.00
+29/06/2026,1100,Trade debtors,J70245,Sales,INV21245 Other small customers,auto,2331.59,
+29/06/2026,4000,"Sales, domestic",J70245,Sales,INV21245 Other small customers,auto,,2119.63
+29/06/2026,2200,GST collected,J70245,Sales,INV21245 Other small customers,auto,,211.96
+29/06/2026,1100,Trade debtors,J70246,Sales,INV21246 Southline Rail Pty Ltd,auto,9740.54,
+29/06/2026,4000,"Sales, domestic",J70246,Sales,INV21246 Southline Rail Pty Ltd,auto,,8855.04
+29/06/2026,2200,GST collected,J70246,Sales,INV21246 Southline Rail Pty Ltd,auto,,885.50
+29/06/2026,1000,Bank,J70454,Bank,Receipt INV21211,t.nguyen,9474.91,
+29/06/2026,1100,Trade debtors,J70454,Bank,Receipt INV21211,t.nguyen,,9474.91
+29/06/2026,6500,Other expenses,J70771,Purchases,"Workshop, office and travel",p.donnelly,252.57,
+29/06/2026,2210,GST paid,J70771,Purchases,"Workshop, office and travel",p.donnelly,25.26,
+29/06/2026,2100,Trade creditors,J70771,Purchases,"Workshop, office and travel",p.donnelly,,277.83
+29/06/2026,6500,Other expenses,J70800,Purchases,"Workshop, office and travel",p.donnelly,647.72,
+29/06/2026,2210,GST paid,J70800,Purchases,"Workshop, office and travel",p.donnelly,64.77,
+29/06/2026,2100,Trade creditors,J70800,Purchases,"Workshop, office and travel",p.donnelly,,712.49
+30/06/2026,1100,Trade debtors,J70247,Sales,INV21247 Kestrel Dairy Co-op,auto,10180.30,
+30/06/2026,4000,"Sales, domestic",J70247,Sales,INV21247 Kestrel Dairy Co-op,auto,,9254.82
+30/06/2026,2200,GST collected,J70247,Sales,INV21247 Kestrel Dairy Co-op,auto,,925.48
+30/06/2026,1100,Trade debtors,J70248,Sales,INV21248 Other small customers,auto,2978.92,
+30/06/2026,4000,"Sales, domestic",J70248,Sales,INV21248 Other small customers,auto,,2708.11
+30/06/2026,2200,GST collected,J70248,Sales,INV21248 Other small customers,auto,,270.81
+30/06/2026,6100,Wages and salaries,J70482,Payroll,Payroll June 2026,auto,188199.73,
+30/06/2026,1000,Bank,J70482,Payroll,Payroll June 2026,auto,,188199.73
+30/06/2026,6110,Superannuation expense,J70483,Payroll,Super June 2026,auto,20714.69,
+30/06/2026,2300,Superannuation payable,J70483,Payroll,Super June 2026,auto,,20714.69
+30/06/2026,6500,Other expenses,J70827,Manual,Audit fee accrual,k.osei,28000.00,
+30/06/2026,2400,Accrued expenses,J70827,Manual,Audit fee accrual,k.osei,,28000.00

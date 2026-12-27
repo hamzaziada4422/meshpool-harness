@@ -88,7 +88,7 @@ def _doing(cmd: str) -> str:
     return "\n".join(p for p in [*parts, cmd[at:]] if p.strip() and (len(p) > 5000 or re.match(r"\s*(?:export\s+)?\w+=", p) or not T.read_only(p)))
 
 
-def _saved(output: str, root: Path) -> list[str]:
+def saved(output: str, root: Path) -> list[str]:
     """What the output says was saved ("Saved x.docx"), not what it only names ("File: x.docx")."""
     return [DL._best(m.group(1).strip(), root) for m in DL._written(output)
             if DL._WROTE.search(m.group(0)[:m.start(1) - m.start()]) and not DL._prose(m.group(1))]
@@ -139,7 +139,7 @@ def steps_of(session, evs: list) -> list[dict]:
             _ended(session, s, output, t, waits, args.get(str(e.get("id"))) or {})
             if e.get("ok") and not e.get("denied"):
                 s["sure"] |= {_full(root, p) for p in s["aim"]}
-                got = _saved(output, root)
+                got = saved(output, root)
                 if s["name"] in _SHELLS:             # a program can print anything: it still has to be running then
                     s["text"] += "".join(f"\n> \"{p}\"" for p in got)
                 else:

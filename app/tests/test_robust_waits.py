@@ -299,7 +299,7 @@ def test_a_turn_with_no_request_and_no_progress_says_so_and_offers_try_again(pag
     assert note and note["text"] == "This is taking longer than it should. Try again?" and note["retry"] and note["stop"], note
     _working(page, False, 45)                               # not yet 60 s: the ordinary line
     note = page.evaluate(NOTE)
-    assert note and note["text"].startswith("Still waiting for the model") and not note["retry"], note
+    assert note and note["text"].startswith("Still waiting for an answer") and not note["retry"], note
     assert page.errors == [], page.errors
 
 
@@ -307,10 +307,10 @@ def test_a_real_wait_keeps_its_line_and_gets_try_again_after_ninety_seconds(page
     _fake_chat(page)
     _working(page, True, 75)
     note = page.evaluate(NOTE)
-    assert note and note["text"].startswith("Still waiting for the model (1 min)") and not note["retry"], note
+    assert note and note["text"].startswith("Still waiting for an answer (1 min)") and not note["retry"], note
     _working(page, True, 95)
     note = page.evaluate(NOTE)
-    assert note and note["text"].startswith("Still waiting for the model (1 min)") and note["retry"], note
+    assert note and note["text"].startswith("Still waiting for an answer (1 min)") and note["retry"], note
     assert page.errors == [], page.errors
 
 

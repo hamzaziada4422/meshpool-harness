@@ -12,7 +12,6 @@ Every writer of notes text goes through this module (Daniel, 0.0.19: the notes h
 """
 from __future__ import annotations
 
-import json
 import re
 
 QA_KEY = "_qa"
@@ -233,14 +232,6 @@ def write(slide, text, words: int | None = WORDS) -> None:
     t = trim(clean(text), words)
     if t or slide.has_notes_slide:
         slide.notes_slide.notes_text_frame.text = t
-
-
-def json_free(obj) -> str:
-    """For callers that used json.dumps to move content into the notes: plain words instead."""
-    try:
-        return prose(obj)
-    except Exception:  # noqa: BLE001
-        return re.sub(r"[{}\[\]\"]", "", json.dumps(obj, ensure_ascii=False, default=str))
 
 
 # ------------------------------------------------------------------ notes by default (Daniel, round 3)

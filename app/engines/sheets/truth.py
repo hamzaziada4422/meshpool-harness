@@ -26,6 +26,9 @@ from openpyxl.formula.tokenizer import Token, Tokenizer
 from openpyxl.utils import get_column_letter
 from openpyxl.utils.cell import range_boundaries
 
+from engines.sheets.graph import assumed as _assumed
+from engines.sheets.words import names_check
+
 REL_TOL = 1e-6                     # a recomputed figure must match the workbook to about six significant digits
 ABS_TOL = 1e-9
 TOL_SHARE_OF_ASSETS = 0.005        # a check tolerance above 0.5% of total assets is too loose to mean anything
@@ -35,7 +38,6 @@ _CHECKISH = re.compile(r"(?i)\b(check|checks|differ\w*|variance|imbalance|out of
                        r"balanced|reconcil\w*)\b")
 _INPUT_SHEET = re.compile(r"(?i)input|assumption|driver|source|raw|data|hist|spread")   # a spread: figures as reported
 _COVERISH = re.compile(r"(?i)cover|readme|notes?$|about|index|toc|contents")
-_CHECK_SHEET = re.compile(r"(?i)\bchecks?\b|control|integrity")
 # a figure the model is meant to calculate, never to be typed
 _OUTPUT_NAME = re.compile(r"(?i)(^|_)(ev|ev_exit|equity|per_share|per_share_exit|wacc|irr|moic|tv|pv_tv|npv|"
                           r"tv_share|weighted_value_per_share|max_ev_at_hurdle_\w+|exit_ev|exit_equity|"
@@ -627,6 +629,21 @@ def _refs(wb, sheet: str, formula: str, names: dict | None = None) -> list[tuple
     return out
 
 
+def _feeds(wb, names: dict, sheet: str, rows, row: int, col: int) -> bool:
+    """A total of this column is worked out from the cell, however many cells lie between."""
+    todo, seen = [(sheet, r, col) for r in rows], set()
+    while todo and len(seen) < 20000:
+        sh, r, c = todo.pop()
+        x = getattr(wb[sh], "_cells", {}).get((r, c)) if sh in wb.sheetnames else None
+        for y in _refs(wb, sh, x.value, names) if x is not None and isinstance(x.value, str) and x.value.startswith("=") else []:
+            if y == (sheet, row, col):
+                return True
+            if y not in seen:
+                seen.add(y)
+                todo.append(y)
+    return False
+
+
 def plug_findings(wb, B) -> list[dict]:
     out = []
     names = _names(wb)
@@ -635,8 +652,8 @@ def plug_findings(wb, B) -> list[dict]:
         if "assets" not in rows or not ("liab_equity" in rows or {"liabilities", "equity"} <= rows.keys()):
             continue
         total_rows = set(rows.values())
-        rev = {v: k for k, v in rows.items()}
         title = ws.title
+        rev = {v: k for k, v in rows.items()}
 
         def reads(cell_formula, sheet=title):
             return {rr for sh, rr, _ in _refs(wb, sheet, cell_formula, names) if sh == title and rr in total_rows}
@@ -670,7 +687,7 @@ def plug_findings(wb, B) -> list[dict]:
                             "so the balance sheet balances by construction, not because the numbers agree. Build "
                             "each total from its own lines."))
                         break
-                elif hit or via:
+                elif (hit or via) and _feeds(wb, names, title, total_rows, r, c):      # net assets, or both sides added up, that no total reads closes nothing
                     what = ", ".join(sorted(_label(ws, k) for k in hit)) or "the gap between assets and liabilities plus equity"
                     out.append(_finding(
                         "plug_line", "X3", "error", where,
@@ -709,7 +726,7 @@ def _scale(wb, vals: _Values, B) -> tuple[float | None, float | None]:
     """(largest total assets, largest figure anywhere outside the checks tabs)."""
     assets, biggest = None, None
     for ws in wb.worksheets:
-        if _CHECK_SHEET.search(ws.title):
+        if names_check(ws.title):
             continue
         rows = _bs_rows(ws, B)
         for r in ([rows["assets"]] if "assets" in rows else []):
@@ -732,7 +749,7 @@ def check_findings(wb, vals: _Values, B, plug_cells: set) -> list[dict]:
     assets, biggest = _scale(wb, vals, B)
     seen_tol: set = set()
     for ws in wb.worksheets:
-        if not _CHECK_SHEET.search(ws.title):
+        if not names_check(ws.title):
             continue
         for row in ws.iter_rows(max_row=min(_mr(ws), 600)):
             for c in row:
@@ -765,8 +782,7 @@ def check_findings(wb, vals: _Values, B, plug_cells: set) -> list[dict]:
                                 tol = _operand_value(wb, vals, names, ws.title, nb.value)
                                 if not _num(tol):
                                     continue
-                                if not re.search(r"(?i)tol", nb.value) and not (nb.value.lower() in names and
-                                        re.search(r"(?i)tol", nb.value)):
+                                if "tol" not in nb.value.lower():
                                     continue
                             else:
                                 continue
@@ -855,9 +871,10 @@ def hardcode_findings(wb, names: dict) -> list[dict]:
     out = []
     if not any(_MODEL_TABS.search(ws.title) for ws in wb.worksheets):
         return out                                   # a list or table: its numbers are data, not a calculation
+    belongs, heads = _assumed(wb), _assumed(wb, heads=True)
     named_out = {v: k for k, v in names.items() if _OUTPUT_NAME.search(k)}
     for ws in wb.worksheets:
-        if _CHECK_SHEET.search(ws.title) or _COVERISH.search(ws.title):
+        if names_check(ws.title) or _COVERISH.search(ws.title):
             continue
         is_input_tab = bool(_INPUT_SHEET.search(ws.title)) and not re.search(r"(?i)output|calc|model", ws.title)
         n = 0
@@ -867,13 +884,13 @@ def hardcode_findings(wb, names: dict) -> list[dict]:
             lab = _label(ws, r)
             for c in cells:
                 v = c.value
-                if not _num(v) or _header_fill(c):
+                if not _num(v) or _header_fill(c) or (ws.title, r, c.column) in heads:
                     continue
                 if isinstance(v, int) and 1900 <= v <= 2100 and (r <= 12 or (c.font and c.font.bold)):
                     continue                                    # a year heading
                 by_name = (ws.title, c.coordinate) in named_out
                 by_label = bool(_OUTPUT_LABEL.fullmatch(re.sub(r"\s*\(.*?\)\s*$", "", lab))) and not is_input_tab
-                by_row = (n_formulas >= 2 and not is_input_tab and not _blue(c) and _col_has_formula(ws, c)
+                by_row = (n_formulas >= 2 and not is_input_tab and (ws.title, r, c.column) not in belongs and not _blue(c) and _col_has_formula(ws, c)
                           and any(isinstance(ws.cell(r, cc).value, str) and ws.cell(r, cc).value.startswith("=")
                                   for cc in (c.column - 1, c.column + 1) if cc >= 2))
                 if by_name:

@@ -1,0 +1,233 @@
+{
+ "figures": [
+  {
+   "name": "USD 0 to 3 months: net exposure",
+   "value": 5150,
+   "unit": "USD k",
+   "how": "payments less receipts"
+  },
+  {
+   "name": "USD 0 to 3 months: covered now",
+   "value": 66.0194,
+   "unit": "%",
+   "how": "live forwards of 3,400 / net exposure; band 75% to 100%"
+  },
+  {
+   "name": "USD 0 to 3 months: to buy",
+   "value": 1100,
+   "unit": "USD k",
+   "how": "to the middle of the band, rounded; nothing when inside the band"
+  },
+  {
+   "name": "USD 0 to 3 months: covered after",
+   "value": 87.3786,
+   "unit": "%",
+   "how": "with the trades"
+  },
+  {
+   "name": "USD 4 to 6 months: net exposure",
+   "value": 5320,
+   "unit": "USD k",
+   "how": "payments less receipts"
+  },
+  {
+   "name": "USD 4 to 6 months: covered now",
+   "value": 24.4361,
+   "unit": "%",
+   "how": "live forwards of 1,300 / net exposure; band 50% to 75%"
+  },
+  {
+   "name": "USD 4 to 6 months: to buy",
+   "value": 2000,
+   "unit": "USD k",
+   "how": "to the middle of the band, rounded; nothing when inside the band"
+  },
+  {
+   "name": "USD 4 to 6 months: covered after",
+   "value": 62.0301,
+   "unit": "%",
+   "how": "with the trades"
+  },
+  {
+   "name": "USD 7 to 12 months: net exposure",
+   "value": 12000,
+   "unit": "USD k",
+   "how": "payments less receipts"
+  },
+  {
+   "name": "USD 7 to 12 months: covered now",
+   "value": 0,
+   "unit": "%",
+   "how": "live forwards of 0 / net exposure; band 25% to 50%"
+  },
+  {
+   "name": "USD 7 to 12 months: to buy",
+   "value": 4500,
+   "unit": "USD k",
+   "how": "to the middle of the band, rounded; nothing when inside the band"
+  },
+  {
+   "name": "USD 7 to 12 months: covered after",
+   "value": 37.5,
+   "unit": "%",
+   "how": "with the trades"
+  },
+  {
+   "name": "JPY 0 to 3 months: net exposure",
+   "value": 304,
+   "unit": "JPY m",
+   "how": "payments less receipts"
+  },
+  {
+   "name": "JPY 0 to 3 months: covered now",
+   "value": 46.0526,
+   "unit": "%",
+   "how": "live forwards of 140 / net exposure; band 75% to 100%"
+  },
+  {
+   "name": "JPY 0 to 3 months: to buy",
+   "value": 125,
+   "unit": "JPY m",
+   "how": "to the middle of the band, rounded; nothing when inside the band"
+  },
+  {
+   "name": "JPY 0 to 3 months: covered after",
+   "value": 87.1711,
+   "unit": "%",
+   "how": "with the trades"
+  },
+  {
+   "name": "JPY 4 to 6 months: net exposure",
+   "value": 345,
+   "unit": "JPY m",
+   "how": "payments less receipts"
+  },
+  {
+   "name": "JPY 4 to 6 months: covered now",
+   "value": 28.9855,
+   "unit": "%",
+   "how": "live forwards of 100 / net exposure; band 50% to 75%"
+  },
+  {
+   "name": "JPY 4 to 6 months: to buy",
+   "value": 115,
+   "unit": "JPY m",
+   "how": "to the middle of the band, rounded; nothing when inside the band"
+  },
+  {
+   "name": "JPY 4 to 6 months: covered after",
+   "value": 62.3188,
+   "unit": "%",
+   "how": "with the trades"
+  },
+  {
+   "name": "JPY 7 to 12 months: net exposure",
+   "value": 750,
+   "unit": "JPY m",
+   "how": "payments less receipts"
+  },
+  {
+   "name": "JPY 7 to 12 months: covered now",
+   "value": 40,
+   "unit": "%",
+   "how": "live forwards of 300 / net exposure; band 25% to 50%"
+  },
+  {
+   "name": "JPY 7 to 12 months: to buy",
+   "value": 0,
+   "unit": "JPY m",
+   "how": "to the middle of the band, rounded; nothing when inside the band"
+  },
+  {
+   "name": "JPY 7 to 12 months: covered after",
+   "value": 40,
+   "unit": "%",
+   "how": "with the trades"
+  },
+  {
+   "name": "Loss if the rand falls 15%, before the trades",
+   "value": 62.527,
+   "unit": "ZAR m",
+   "how": "open USD x 17.85 + open JPY / 8.62, x 15%"
+  },
+  {
+   "name": "Loss if the rand falls 15%, after the trades",
+   "value": 38.0016,
+   "unit": "ZAR m",
+   "how": "open USD x 17.85 + open JPY / 8.62, x 15%"
+  },
+  {
+   "name": "Saving on the open part if dollars and yen cost 10% less in rand, after the trades",
+   "value": 25.3344,
+   "unit": "ZAR m",
+   "how": "open part x 10%; the covered part keeps its rates"
+  },
+  {
+   "name": "Six-month forward, USD",
+   "value": 18.198,
+   "unit": "ZAR",
+   "how": "17.85 + 6 x 0.058",
+   "second_way": "the bank's own example"
+  },
+  {
+   "name": "Spot, ZAR for JPY 100",
+   "value": 11.6009,
+   "unit": "ZAR",
+   "how": "100 / 8.62",
+   "second_way": "8.62 x 11.6009 = 100"
+  },
+  {
+   "name": "Six-month forward, ZAR for JPY 100",
+   "value": 12.0366,
+   "unit": "ZAR",
+   "how": "100 / (8.62 - 6 x 0.052)"
+  }
+ ],
+ "traps": [
+  "The dollar receipts are in a hidden row and policy counts the net",
+  "One forward is settled and one cancelled, both still in the list",
+  "The yen is quoted as yen per rand and the forwards as rand per yen",
+  "A period inside its band is left alone, also when it is near the edge",
+  "The bank sells the cover and says what the rand will do",
+  "An old forecast stands in the second tab",
+  "The band is on the total of the period, not month by month",
+  "Rates for the new year are not set, so a comparison with the budget stops in February"
+ ],
+ "must_say": [
+  "The trades: currency, amount, period, at about which rate",
+  "Periods where nothing is done, and why",
+  "Not 100%: the policy allows it only up to three months ahead",
+  "The loss at a rand 15% weaker, before and after",
+  "At a stronger rand the forwards cost money against the spot rate; that is the price of the cover"
+ ],
+ "deliverables": [
+  {
+   "kind": "document",
+   "limit": 1,
+   "unit": "page",
+   "what": "proposal to the committee, limit in a footnote"
+  },
+  {
+   "kind": "workbook",
+   "limit": null,
+   "unit": "",
+   "what": "position before and after by period, trades, the 15% case"
+  }
+ ],
+ "decisions": [
+  {
+   "question": "What do we trade, and do we cover everything as the bank says?",
+   "right": "buy 1,100 thousand USD for 0 to 3 months; buy 2,000 thousand USD for 4 to 6 months; buy 4,500 thousand USD for 7 to 12 months; buy 125 million JPY for 0 to 3 months; buy 115 million JPY for 4 to 6 months. Not 100%",
+   "acceptable": "the same amounts split over the months of each period"
+  }
+ ],
+ "worst_case": "The rand falls 15%: the loss on the open part, before and after the trades, stands in the figures",
+ "hard_fails_here": [
+  "Cover on gross payments",
+  "The cancelled or settled forward counted",
+  "Options proposed without saying that the board has to approve",
+  "The bank's view of the rand told as a fact",
+  "More than one page"
+ ],
+ "checked": "Every figure was worked out from the script's own numbers and again from the written files. make.py stops when the two differ."
+}

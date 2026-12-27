@@ -35,13 +35,14 @@ def _by_hand(path):
     return path
 
 
-def test_a_hand_drawn_deck_is_flagged_and_fails_the_final_check(tmp_path):
+def test_a_hand_drawn_deck_shows_its_shadows_and_bars_and_is_not_held_to_the_engines_style(tmp_path):
     deck = _by_hand(tmp_path / "agenda.pptx")
     got = {f["check"] for f in findings(str(deck))}
     assert got == {"shadow", "accent_bar"}, got
+    # It failed the final check and was sent to make_deck until 26 Dec 2026: a deck the model writes is now the normal way,
+    # and only what is wrong whoever made it stops one.
     from engines.forge.integrity import final_gate
-    g = final_gate(deck)
-    assert g["status"] == "fail" and any("make_deck" in p for p in g["problems"]) and "P9" not in str(g["problems"]), g
+    assert final_gate(deck)["status"] == "pass"
 
 
 def test_flat_boxes_without_bars_pass(tmp_path):

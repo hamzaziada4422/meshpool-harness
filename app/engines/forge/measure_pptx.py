@@ -118,6 +118,25 @@ def _ph_xml(sh):
     return ph.get("type", "obj"), int(ph.get("idx", "0"))
 
 
+def _same_placeholders(sh, slide) -> list:
+    """The placeholders of the layout and the master that this shape takes its style and its margins from."""
+    ptype, pidx = _ph_xml(sh)
+    out = []
+    if ptype is None:
+        return out
+    layout, master = slide.slide_layout, slide.slide_layout.slide_master
+    for holder in (layout, master):
+        for lp in holder.placeholders:
+            lt, li = _ph_xml(lp)
+            same = (lt == ptype) if holder is master or ptype in TITLE_TYPES else (li == pidx)
+            if holder is layout and not same and lt == ptype:
+                same = True
+            if same:
+                out.append(lp)
+                break
+    return out
+
+
 def _inherit_chain(sh, slide, level: int, pres_el) -> list:
     """lvlNpPr elements in priority order for a paragraph at `level` in shape `sh`."""
     tag = f"a:lvl{level + 1}pPr"
@@ -129,19 +148,12 @@ def _inherit_chain(sh, slide, level: int, pres_el) -> list:
             if el is not None:
                 chain.append(el)
     add(sh._element.find(".//a:lstStyle", NS))
-    ptype, pidx = _ph_xml(sh)
+    ptype, _ = _ph_xml(sh)
     style = "otherStyle"
     if ptype is not None:
-        layout, master = slide.slide_layout, slide.slide_layout.slide_master
-        for holder in (layout, master):
-            for lp in holder.placeholders:
-                lt, li = _ph_xml(lp)
-                same = (lt == ptype) if holder is master or ptype in TITLE_TYPES else (li == pidx)
-                if holder is layout and not same and lt == ptype:
-                    same = True
-                if same:
-                    add(lp._element.find(".//a:lstStyle", NS))
-                    break
+        for lp in _same_placeholders(sh, slide):
+            add(lp._element.find(".//a:lstStyle", NS))
+        master = slide.slide_layout.slide_master
         style = "titleStyle" if ptype in TITLE_TYPES else ("otherStyle" if ptype in FOOTER_TYPES else "bodyStyle")
         txs = master._element.find(".//p:txStyles", NS)
         if txs is not None:
@@ -272,7 +284,7 @@ def _locks(el) -> list[str]:
     return out
 
 
-def _body_pr(sh):
+def _body_pr(sh, slide):
     bp = sh._element.find(".//" + qn("a:bodyPr"))
     if bp is None:
         return {}, None
@@ -284,9 +296,12 @@ def _body_pr(sh):
         scale = int(fs) / 100000 if fs else 1.0
     elif bp.find(qn("a:spAutoFit")) is not None:
         auto = "spAutoFit"
-    ins = {k: int(bp.get(k)) if bp.get(k) is not None else d for k, d in
+    # what the shape does not say itself it has from its layout and master: a two-line title in a box whose layout sets the
+    # margins to nothing was reported as running over
+    held = [bp] + [lp._element.find(".//a:bodyPr", NS) for lp in _same_placeholders(sh, slide)]
+    ins = {k: int(_first_attr(held, None, k) or d) for k, d in
            (("lIns", 91440), ("rIns", 91440), ("tIns", 45720), ("bIns", 45720))}
-    return {"autofit": auto, "font_scale": scale, "insets": ins, "wrap": bp.get("wrap", "square")}, bp
+    return {"autofit": auto, "font_scale": scale, "insets": ins, "wrap": _first_attr(held, None, "wrap") or "square"}, bp
 
 
 # The same file is measured more than once in a row (the type-scale pass at the end of a build, then the deck check
@@ -448,7 +463,7 @@ def _measure(path: str, rules: dict, file_sha: str) -> dict:
                 except Exception:
                     srec["image_ext"] = None
             if sh.has_text_frame and sh.text_frame.text.strip():
-                bp, _ = _body_pr(sh)
+                bp, _ = _body_pr(sh, slide)
                 srec.update(bp)
                 paras = []
                 for p in sh.text_frame.paragraphs:

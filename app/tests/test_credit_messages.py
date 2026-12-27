@@ -11,6 +11,9 @@ from meshpool_harness.core import errtext as ET
 from meshpool_harness.ui import server as S
 from meshpool_harness.ui import account_api as SV
 from tests.test_provider_setup import home  # noqa: F401  (fixture)
+from tests.ui_rig import rig_fixture
+
+rig = rig_fixture("credit_errors")
 
 UI = Path(__file__).resolve().parents[1] / "meshpool_harness" / "ui"
 BUDGET = {"error": {"message": "Budget has been exceeded! Team=3f0c2b7a-9d1e-4c55-8a10-1b2c3d4e5f60 Current cost: 601.73, "
@@ -158,12 +161,27 @@ def test_key_spend_unknown_when_nothing_answers(home, gw, monkeypatch):
 
 
 # ---- the page ---------------------------------------------------------------------------------------------------------
+def test_no_credit_leads_to_billing(rig):
+    """On the page, with the event the server sends for an empty account: the line's button opens Plan and billing."""
+    from playwright.sync_api import sync_playwright
+    with sync_playwright() as pw:
+        pg = rig.page(pw)
+        rig.new(pg)
+        rig.say(pg, "Say hello")
+        pg.evaluate("t => applyEv({type: 'error', text: t, again: true, settings: 'billing', quota: true, i: 1e6})", ET.out_of_credit("llm.meshpool.ai"))
+        bad = pg.locator("#col .note.bad").last
+        assert "credit" in bad.inner_text() and "3f0c2b7a" not in bad.inner_text()
+        bad.get_by_role("button", name="Open Settings").click()
+        pg.wait_for_selector(".modal .mnav")
+        assert pg.inner_text("#subtabs [aria-selected=true]").strip() == "Plan and billing", pg.inner_text(".modal")
+        assert pg.errors == []
+
+
 def test_page_code_for_credit_and_starters():
     s2 = (UI / "settings.js").read_text()
     assert "Credit left: " in s2 and "meshpool.ai shows your credit" in s2 and "Open my account" in s2
     assert "doesn’t report spending" not in s2
     app = (UI / "app.js").read_text()
-    assert 'openSettings(ev.quota ? "billing" : "general")' in app
     assert "T('signin.toast_no_credit')" in app and 'id="oBack"' in app
     assert '"You are signed in, but your account has no credit left."' in (UI / "strings" / "en.json").read_text(encoding="utf-8")
     home010 = (UI / "home.js").read_text()

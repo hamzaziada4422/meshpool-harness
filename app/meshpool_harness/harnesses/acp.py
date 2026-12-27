@@ -970,17 +970,11 @@ class ACPAgent:
         raw = tc.get("rawInput")
         cmd = _command_of(raw) or str(tc.get("title") or "")
         if tc.get("kind") in ("execute", "edit") and reject and os.environ.get("MH_SLIDE_GUARD", "1") != "0":
-            from meshpool_harness.office_intent import builds_deck_by_hand, draws_slide_picture
+            from meshpool_harness.office_intent import draws_slide_picture
             body = cmd + " " + (_diff_of(tc.get("content")) or _text_of(tc.get("content")) or json.dumps(raw or ""))
-            if not getattr(self, "_deck_turn", False) and builds_deck_by_hand(body, getattr(self, "_asked_text", "")):
-                # the deck is built by meshpool's slides engine (the office server's make_deck), not by hand
-                self._emit({"type": "status", "text": "Not run: slides are built with make_deck (meshpool's slides "
-                                                      "engine), not with python-pptx."})
-                return {"outcome": "selected", "optionId": reject["optionId"]}
             if draws_slide_picture(body, getattr(self, "_asked_text", ""), bool(getattr(self, "_deck_turn", False))):
-                # phase 2: a slide drawn as a picture is refused on every route; the deck tools make it
-                self._emit({"type": "status", "text": "Not run: a slide is made with the deck tools (make_deck, "
-                                                      "revise_slides), not drawn as a picture."})
+                self._emit({"type": "status", "text": "Not run: a slide is a PowerPoint page the person can edit, "
+                                                      "never a picture."})
                 return {"outcome": "selected", "optionId": reject["optionId"]}
         if tc.get("kind") in ("execute", "edit") and reject:
             from meshpool_harness.agent import check_guard as CG
@@ -1589,7 +1583,8 @@ class ACPAgent:
         try:                                             # the user's own words for the office server (asked_file)
             from engines.forge.units import latest_first
             from meshpool_harness import fsio
-            prev = [str(e.get("text") or "") for e in self.events if e.get("type") == "user"][-2:]
+            every = [str(e.get("text") or "") for e in self.events if e.get("type") == "user"]
+            prev = [x for x in every[:-2] if "Attached files (in " in x][-2:] + every[-2:]     # the brief stays, however long the chat
             fsio.atomic_write_text(asked_file(self.id), latest_first(prev + [shown]), fsync=False)
         except Exception as _e:  # noqa: BLE001 - a nicety for the slides engine; the turn goes on without it
             swallowed(_e, "harnesses.acp.ACPAgent.send")

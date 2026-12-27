@@ -1,0 +1,307 @@
+﻿Order,Date,Product,Total (GBP),Status
+#20311,2026-11-01,Rain coat,54.0,refunded
+#20312,2026-11-01,Rain coat,54.0,paid
+#20314,2026-11-01,Bandana,10.2,paid
+#20317,2026-11-01,Rain coat,54.0,paid
+#20318,2026-11-01,Fleece,32.0,paid
+#20319,2026-11-01,Bandana,12.0,paid
+#20320,2026-11-01,Rain coat,54.0,refunded
+#20322,2026-11-01,Bandana,12.0,paid
+#20325,2026-11-01,Fleece,32.0,paid
+#20327,2026-11-01,Bandana,12.0,paid
+#20329,2026-11-01,Bandana,12.0,paid
+#20331,2026-11-02,Bandana,12.0,paid
+#20332,2026-11-02,Fleece,32.0,paid
+#20335,2026-11-02,Fleece,32.0,paid
+#20337,2026-11-02,Rain coat,54.0,paid
+#20338,2026-11-02,Bandana,12.0,paid
+#20339,2026-11-02,Fleece,32.0,paid
+#20341,2026-11-02,Bandana,12.0,paid
+#20343,2026-11-02,Bandana,10.2,paid
+#20346,2026-11-02,Fleece,32.0,refunded
+#20347,2026-11-02,Rain coat,54.0,paid
+#20349,2026-11-03,Bandana,10.2,paid
+#20352,2026-11-03,Rain coat,54.0,paid
+#20353,2026-11-03,Bandana,12.0,paid
+#20356,2026-11-03,Bandana,12.0,paid
+#20359,2026-11-03,Fleece,27.2,paid
+#20361,2026-11-03,Bandana,10.2,paid
+#20362,2026-11-03,Bandana,12.0,paid
+#20363,2026-11-03,Fleece,32.0,paid
+#20366,2026-11-03,Bandana,10.2,paid
+#20369,2026-11-03,Bandana,12.0,paid
+#20372,2026-11-04,Rain coat,54.0,paid
+#20373,2026-11-04,Bandana,12.0,paid
+#20375,2026-11-04,Fleece,32.0,paid
+#20376,2026-11-04,Rain coat,54.0,paid
+#20379,2026-11-04,Bandana,12.0,paid
+#20381,2026-11-04,Fleece,27.2,paid
+#20382,2026-11-04,Bandana,10.2,paid
+#20383,2026-11-04,Bandana,12.0,paid
+#20384,2026-11-04,Rain coat,54.0,paid
+#20385,2026-11-04,Fleece,32.0,paid
+#20388,2026-11-05,Bandana,12.0,paid
+#20390,2026-11-05,Bandana,10.2,paid
+#20392,2026-11-05,Bandana,12.0,paid
+#20394,2026-11-05,Bandana,10.2,paid
+#20396,2026-11-05,Bandana,10.2,paid
+#20398,2026-11-05,Bandana,12.0,paid
+#20401,2026-11-05,Bandana,10.2,paid
+#20402,2026-11-05,Bandana,12.0,paid
+#20403,2026-11-05,Bandana,12.0,paid
+#20406,2026-11-05,Bandana,12.0,paid
+#20408,2026-11-06,Fleece,32.0,paid
+#20411,2026-11-06,Bandana,10.2,paid
+#20412,2026-11-06,Bandana,12.0,paid
+#20415,2026-11-06,Fleece,27.2,paid
+#20418,2026-11-06,Fleece,32.0,paid
+#20419,2026-11-06,Bandana,10.2,paid
+#20422,2026-11-06,Fleece,32.0,paid
+#20425,2026-11-06,Rain coat,54.0,paid
+#20428,2026-11-06,Rain coat,54.0,paid
+#20431,2026-11-06,Fleece,32.0,paid
+#20434,2026-11-07,Bandana,12.0,paid
+#20435,2026-11-07,Rain coat,54.0,paid
+#20436,2026-11-07,Bandana,12.0,paid
+#20439,2026-11-07,Bandana,12.0,paid
+#20440,2026-11-07,Fleece,32.0,paid
+#20442,2026-11-07,Bandana,12.0,paid
+#20444,2026-11-07,Bandana,12.0,paid
+#20446,2026-11-07,Fleece,32.0,paid
+#20447,2026-11-07,Bandana,12.0,refunded
+#20450,2026-11-07,Bandana,12.0,paid
+#20453,2026-11-08,Fleece,32.0,paid
+#20456,2026-11-08,Bandana,10.2,paid
+#20457,2026-11-08,Fleece,32.0,paid
+#20460,2026-11-08,Fleece,32.0,paid
+#20461,2026-11-08,Rain coat,54.0,paid
+#20463,2026-11-08,Bandana,12.0,paid
+#20466,2026-11-08,Rain coat,54.0,paid
+#20468,2026-11-08,Fleece,32.0,refunded
+#20471,2026-11-08,Bandana,12.0,paid
+#20474,2026-11-08,Fleece,27.2,paid
+#20476,2026-11-08,Rain coat,54.0,paid
+#20477,2026-11-09,Rain coat,45.9,paid
+#20478,2026-11-09,Bandana,12.0,paid
+#20481,2026-11-09,Fleece,27.2,paid
+#20483,2026-11-09,Fleece,32.0,paid
+#20485,2026-11-09,Fleece,32.0,paid
+#20488,2026-11-09,Rain coat,54.0,paid
+#20490,2026-11-09,Bandana,12.0,paid
+#20493,2026-11-09,Rain coat,54.0,paid
+#20495,2026-11-09,Rain coat,45.9,paid
+#20498,2026-11-09,Rain coat,54.0,paid
+#20500,2026-11-10,Bandana,12.0,paid
+#20501,2026-11-10,Fleece,32.0,paid
+#20503,2026-11-10,Fleece,32.0,paid
+#20504,2026-11-10,Bandana,12.0,paid
+#20505,2026-11-10,Bandana,12.0,paid
+#20508,2026-11-10,Bandana,12.0,paid
+#20510,2026-11-10,Bandana,12.0,paid
+#20511,2026-11-10,Rain coat,54.0,paid
+#20513,2026-11-10,Bandana,12.0,paid
+#20516,2026-11-10,Fleece,32.0,paid
+#20518,2026-11-11,Bandana,10.2,paid
+#20521,2026-11-11,Fleece,32.0,paid
+#20523,2026-11-11,Bandana,12.0,paid
+#20525,2026-11-11,Bandana,12.0,paid
+#20527,2026-11-11,Fleece,32.0,paid
+#20529,2026-11-11,Bandana,12.0,paid
+#20532,2026-11-11,Bandana,12.0,paid
+#20534,2026-11-11,Bandana,12.0,paid
+#20535,2026-11-11,Rain coat,54.0,paid
+#20536,2026-11-11,Fleece,27.2,paid
+#20537,2026-11-12,Fleece,32.0,paid
+#20538,2026-11-12,Fleece,32.0,paid
+#20541,2026-11-12,Fleece,32.0,paid
+#20542,2026-11-12,Fleece,32.0,paid
+#20545,2026-11-12,Bandana,12.0,paid
+#20546,2026-11-12,Fleece,27.2,paid
+#20548,2026-11-12,Fleece,32.0,paid
+#20549,2026-11-12,Rain coat,54.0,paid
+#20385,2026-11-04,Fleece,32.0,paid
+#20550,2026-11-12,Bandana,12.0,paid
+#20553,2026-11-12,Fleece,32.0,paid
+#20556,2026-11-13,Bandana,12.0,paid
+#20559,2026-11-13,Bandana,12.0,paid
+#20561,2026-11-13,Bandana,12.0,paid
+#20562,2026-11-13,Rain coat,54.0,paid
+#20565,2026-11-13,Fleece,32.0,paid
+#20567,2026-11-13,Fleece,27.2,paid
+#20570,2026-11-13,Bandana,12.0,paid
+#20571,2026-11-13,Bandana,10.2,paid
+#20573,2026-11-13,Bandana,12.0,paid
+#20575,2026-11-13,Fleece,32.0,paid
+#20576,2026-11-14,Rain coat,54.0,paid
+#20577,2026-11-14,Fleece,32.0,paid
+#20580,2026-11-14,Bandana,12.0,paid
+#20582,2026-11-14,Bandana,12.0,paid
+#20584,2026-11-14,Fleece,27.2,paid
+#20587,2026-11-14,Fleece,32.0,paid
+#20590,2026-11-14,Rain coat,45.9,refunded
+#20592,2026-11-14,Bandana,12.0,paid
+#20593,2026-11-14,Fleece,32.0,paid
+#20595,2026-11-14,Bandana,12.0,paid
+#20597,2026-11-15,Fleece,32.0,refunded
+#20599,2026-11-15,Bandana,12.0,paid
+#20600,2026-11-15,Bandana,12.0,paid
+#20601,2026-11-15,Fleece,32.0,paid
+#20602,2026-11-15,Rain coat,54.0,paid
+#20603,2026-11-15,Fleece,32.0,paid
+#20604,2026-11-15,Rain coat,45.9,paid
+#20605,2026-11-15,Bandana,12.0,paid
+#20606,2026-11-15,Rain coat,45.9,paid
+#20608,2026-11-15,Rain coat,45.9,paid
+#20610,2026-11-16,Fleece,32.0,paid
+#20612,2026-11-16,Rain coat,54.0,refunded
+#20615,2026-11-16,Fleece,32.0,paid
+#20617,2026-11-16,Rain coat,45.9,paid
+#20620,2026-11-16,Fleece,32.0,paid
+#20621,2026-11-16,Fleece,32.0,paid
+#20623,2026-11-16,Bandana,12.0,paid
+#20625,2026-11-16,Bandana,12.0,paid
+#20628,2026-11-16,Fleece,32.0,paid
+#20629,2026-11-16,Rain coat,45.9,paid
+#20632,2026-11-16,Bandana,12.0,paid
+#20634,2026-11-17,Fleece,32.0,paid
+#20635,2026-11-17,Rain coat,54.0,paid
+#20636,2026-11-17,Rain coat,45.9,paid
+#20638,2026-11-17,Bandana,12.0,paid
+#20640,2026-11-17,Bandana,10.2,paid
+#20641,2026-11-17,Bandana,12.0,paid
+#20642,2026-11-17,Fleece,32.0,paid
+#20643,2026-11-17,Bandana,12.0,paid
+#20646,2026-11-17,Fleece,32.0,paid
+#20648,2026-11-17,Fleece,27.2,paid
+#20650,2026-11-18,Rain coat,54.0,paid
+#20651,2026-11-18,Bandana,12.0,paid
+#20654,2026-11-18,Bandana,12.0,paid
+#20656,2026-11-18,Bandana,12.0,paid
+#20659,2026-11-18,Fleece,27.2,paid
+#20661,2026-11-18,Bandana,10.2,paid
+#20662,2026-11-18,Bandana,12.0,refunded
+#20663,2026-11-18,Bandana,12.0,paid
+#20665,2026-11-18,Bandana,12.0,paid
+#20667,2026-11-18,Fleece,32.0,paid
+#20669,2026-11-19,Rain coat,54.0,paid
+#20670,2026-11-19,Bandana,10.2,paid
+#20672,2026-11-19,Fleece,32.0,paid
+#20674,2026-11-19,Bandana,12.0,paid
+#20677,2026-11-19,Fleece,27.2,paid
+#20679,2026-11-19,Rain coat,54.0,paid
+#20680,2026-11-19,Bandana,12.0,paid
+#20683,2026-11-19,Rain coat,54.0,paid
+#20684,2026-11-19,Fleece,32.0,paid
+#20687,2026-11-19,Bandana,12.0,refunded
+#20690,2026-11-20,Rain coat,54.0,paid
+#20692,2026-11-20,Fleece,27.2,paid
+#20695,2026-11-20,Bandana,12.0,paid
+#20696,2026-11-20,Fleece,32.0,paid
+#20699,2026-11-20,Bandana,10.2,paid
+#20702,2026-11-20,Fleece,32.0,paid
+#20703,2026-11-20,Rain coat,54.0,paid
+#20706,2026-11-20,Fleece,27.2,paid
+#20707,2026-11-20,Bandana,12.0,paid
+#20710,2026-11-20,Bandana,10.2,paid
+#20713,2026-11-21,Bandana,12.0,paid
+#20715,2026-11-21,Fleece,32.0,paid
+#20718,2026-11-21,Bandana,12.0,paid
+#20720,2026-11-21,Rain coat,54.0,paid
+#20721,2026-11-21,Bandana,10.2,paid
+#20723,2026-11-21,Bandana,12.0,paid
+#20724,2026-11-21,Fleece,32.0,paid
+#20725,2026-11-21,Rain coat,54.0,paid
+#20727,2026-11-21,Bandana,12.0,refunded
+#20728,2026-11-21,Rain coat,54.0,paid
+#20730,2026-11-22,Rain coat,54.0,refunded
+#20732,2026-11-22,Rain coat,54.0,paid
+#20733,2026-11-22,Bandana,10.2,paid
+#20736,2026-11-22,Bandana,12.0,paid
+#20739,2026-11-22,Rain coat,54.0,paid
+#20741,2026-11-22,Rain coat,45.9,paid
+#20742,2026-11-22,Fleece,32.0,paid
+#20745,2026-11-22,Fleece,32.0,paid
+#20747,2026-11-22,Bandana,12.0,paid
+#20750,2026-11-22,Bandana,12.0,paid
+#20752,2026-11-23,Bandana,12.0,paid
+#20753,2026-11-23,Fleece,27.2,paid
+#20754,2026-11-23,Rain coat,54.0,paid
+#20757,2026-11-23,Bandana,12.0,paid
+#20758,2026-11-23,Fleece,27.2,paid
+#20759,2026-11-23,Bandana,12.0,paid
+#20762,2026-11-23,Bandana,12.0,paid
+#20765,2026-11-23,Fleece,32.0,paid
+#20766,2026-11-23,Fleece,32.0,paid
+#20767,2026-11-23,Bandana,12.0,paid
+#20769,2026-11-23,Bandana,12.0,paid
+#20771,2026-11-24,Bandana,12.0,paid
+#20772,2026-11-24,Bandana,10.2,paid
+#20774,2026-11-24,Rain coat,54.0,paid
+#20776,2026-11-24,Fleece,32.0,paid
+#20779,2026-11-24,Fleece,32.0,paid
+#20780,2026-11-24,Fleece,32.0,paid
+#20781,2026-11-24,Fleece,32.0,paid
+#20784,2026-11-24,Bandana,12.0,paid
+#20787,2026-11-24,Bandana,12.0,paid
+#20788,2026-11-24,Fleece,32.0,paid
+#20790,2026-11-25,Fleece,27.2,paid
+#20791,2026-11-25,Bandana,12.0,paid
+#20794,2026-11-25,Fleece,32.0,paid
+#20796,2026-11-25,Bandana,12.0,paid
+#20799,2026-11-25,Rain coat,54.0,paid
+#20802,2026-11-25,Bandana,10.2,paid
+#20805,2026-11-25,Bandana,12.0,paid
+#20806,2026-11-25,Rain coat,54.0,paid
+#20809,2026-11-25,Bandana,12.0,paid
+#20811,2026-11-25,Rain coat,54.0,paid
+#20813,2026-11-26,Rain coat,54.0,paid
+#20815,2026-11-26,Fleece,32.0,paid
+#20818,2026-11-26,Rain coat,54.0,paid
+#20820,2026-11-26,Fleece,27.2,paid
+#20821,2026-11-26,Fleece,32.0,paid
+#20822,2026-11-26,Bandana,12.0,paid
+#20646,2026-11-17,Fleece,32.0,paid
+#20823,2026-11-26,Rain coat,54.0,paid
+#20824,2026-11-26,Rain coat,54.0,paid
+#20827,2026-11-26,Bandana,12.0,paid
+#20828,2026-11-26,Bandana,12.0,paid
+#20830,2026-11-27,Rain coat,54.0,paid
+#20832,2026-11-27,Bandana,12.0,paid
+#20833,2026-11-27,Rain coat,54.0,paid
+#20834,2026-11-27,Fleece,32.0,paid
+#20837,2026-11-27,Rain coat,54.0,refunded
+#20838,2026-11-27,Rain coat,54.0,paid
+#20841,2026-11-27,Fleece,32.0,refunded
+#20844,2026-11-27,Bandana,10.2,paid
+#20846,2026-11-27,Rain coat,54.0,paid
+#20849,2026-11-27,Rain coat,45.9,refunded
+#20852,2026-11-28,Bandana,12.0,paid
+#20855,2026-11-28,Bandana,12.0,paid
+#20858,2026-11-28,Bandana,12.0,paid
+#20861,2026-11-28,Rain coat,54.0,refunded
+#20862,2026-11-28,Rain coat,54.0,paid
+#20863,2026-11-28,Bandana,10.2,paid
+#20865,2026-11-28,Fleece,32.0,paid
+#20867,2026-11-28,Fleece,32.0,refunded
+#20870,2026-11-28,Rain coat,54.0,paid
+#20871,2026-11-28,Bandana,12.0,paid
+#20872,2026-11-29,Rain coat,54.0,paid
+#20875,2026-11-29,Bandana,10.2,paid
+#20876,2026-11-29,Bandana,12.0,paid
+#20877,2026-11-29,Fleece,32.0,paid
+#20878,2026-11-29,Rain coat,45.9,paid
+#20880,2026-11-29,Bandana,12.0,paid
+#20882,2026-11-29,Bandana,12.0,paid
+#20884,2026-11-29,Rain coat,54.0,paid
+#20886,2026-11-29,Bandana,12.0,paid
+#20887,2026-11-29,Rain coat,54.0,paid
+#20890,2026-11-30,Rain coat,45.9,paid
+#20891,2026-11-30,Rain coat,54.0,refunded
+#20894,2026-11-30,Bandana,12.0,paid
+#20896,2026-11-30,Rain coat,45.9,paid
+#20897,2026-11-30,Bandana,12.0,paid
+#20899,2026-11-30,Bandana,12.0,paid
+#20901,2026-11-30,Bandana,12.0,paid
+#20903,2026-11-30,Fleece,32.0,paid
+#20905,2026-11-30,Fleece,32.0,paid
+#20907,2026-11-30,Bandana,12.0,paid

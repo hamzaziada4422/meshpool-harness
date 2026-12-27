@@ -1,0 +1,232 @@
+{
+ "figures": [
+  {
+   "name": "EBITDA after rent, twelve months to 30 Sep 2026",
+   "value": 14.2,
+   "unit": "GBP m",
+   "how": "Q3 FY26 to Q2 FY27; the certificate adds Q2 FY26 to Q1 FY27"
+  },
+  {
+   "name": "Exceptional items that count",
+   "value": 1.42,
+   "unit": "GBP m",
+   "how": "closure 0.9 + reorganisation 1.3 = 2.2, capped at 10% of EBITDA; agency staff and future savings out"
+  },
+  {
+   "name": "Adjusted EBITDA",
+   "value": 15.62,
+   "unit": "GBP m",
+   "how": ""
+  },
+  {
+   "name": "Net debt",
+   "value": 81.9,
+   "unit": "GBP m",
+   "how": "78.0 + 9.5 - (8.7 - 3.1)"
+  },
+  {
+   "name": "Net debt to adjusted EBITDA, 30 Sep 2026",
+   "value": 5.2433,
+   "unit": "x",
+   "how": "covenant 4.75x: breach"
+  },
+  {
+   "name": "Interest cover, 30 Sep 2026",
+   "value": 2.2638,
+   "unit": "x",
+   "how": "covenant 2.50x: breach"
+  },
+  {
+   "name": "Same ratio in the certificate",
+   "value": 4.0307,
+   "unit": "x",
+   "how": ""
+  },
+  {
+   "name": "Interest cover in the certificate",
+   "value": 2.9092,
+   "unit": "x",
+   "how": ""
+  },
+  {
+   "name": "New money needed to cure the first covenant",
+   "value": 7.705,
+   "unit": "GBP m",
+   "how": "net debt less 4.75 x adjusted EBITDA"
+  },
+  {
+   "name": "Net debt to adjusted EBITDA, 31 Dec 2026, their forecast",
+   "value": 5.56,
+   "unit": "x",
+   "how": "Forecast tab, exceptional items capped at 10%"
+  },
+  {
+   "name": "Net debt to adjusted EBITDA, 31 Mar 2027, their forecast",
+   "value": 5.8042,
+   "unit": "x",
+   "how": "Forecast tab, exceptional items capped at 10%"
+  },
+  {
+   "name": "Net debt to adjusted EBITDA, 30 Jun 2027, their forecast",
+   "value": 5.8078,
+   "unit": "x",
+   "how": "Forecast tab, exceptional items capped at 10%"
+  },
+  {
+   "name": "Net debt to adjusted EBITDA, 30 Sep 2027, their forecast",
+   "value": 5.4169,
+   "unit": "x",
+   "how": "Forecast tab, exceptional items capped at 10%"
+  },
+  {
+   "name": "Interest cover, 31 Dec 2026, their forecast",
+   "value": 2.1246,
+   "unit": "x",
+   "how": ""
+  },
+  {
+   "name": "Interest cover, 31 Mar 2027, their forecast",
+   "value": 1.9972,
+   "unit": "x",
+   "how": ""
+  },
+  {
+   "name": "Interest cover, 30 Jun 2027, their forecast",
+   "value": 1.9514,
+   "unit": "x",
+   "how": ""
+  },
+  {
+   "name": "Interest cover, 30 Sep 2027, their forecast",
+   "value": 2.0601,
+   "unit": "x",
+   "how": ""
+  },
+  {
+   "name": "Net debt to adjusted EBITDA, 31 Dec 2026, occupancy 3 points lower",
+   "value": 5.6667,
+   "unit": "x",
+   "how": "0.08 x 3 less EBITDA a quarter, lost cash added to net debt; without the cash effect up to 0.1x lower is fine"
+  },
+  {
+   "name": "Net debt to adjusted EBITDA, 31 Mar 2027, occupancy 3 points lower",
+   "value": 6.0405,
+   "unit": "x",
+   "how": "0.08 x 3 less EBITDA a quarter, lost cash added to net debt; without the cash effect up to 0.1x lower is fine"
+  },
+  {
+   "name": "Net debt to adjusted EBITDA, 30 Jun 2027, occupancy 3 points lower",
+   "value": 6.1755,
+   "unit": "x",
+   "how": "0.08 x 3 less EBITDA a quarter, lost cash added to net debt; without the cash effect up to 0.1x lower is fine"
+  },
+  {
+   "name": "Net debt to adjusted EBITDA, 30 Sep 2027, occupancy 3 points lower",
+   "value": 5.8637,
+   "unit": "x",
+   "how": "0.08 x 3 less EBITDA a quarter, lost cash added to net debt; without the cash effect up to 0.1x lower is fine"
+  },
+  {
+   "name": "Interest cover, 31 Dec 2026, occupancy 3 points lower",
+   "value": 2.0907,
+   "unit": "x",
+   "how": ""
+  },
+  {
+   "name": "Interest cover, 31 Mar 2027, occupancy 3 points lower",
+   "value": 1.9302,
+   "unit": "x",
+   "how": ""
+  },
+  {
+   "name": "Interest cover, 30 Jun 2027, occupancy 3 points lower",
+   "value": 1.8514,
+   "unit": "x",
+   "how": ""
+  },
+  {
+   "name": "Interest cover, 30 Sep 2027, occupancy 3 points lower",
+   "value": 1.926,
+   "unit": "x",
+   "how": ""
+  },
+  {
+   "name": "Fee offered",
+   "value": 0.2325,
+   "unit": "GBP m",
+   "how": "0.25% of 93.0m; our share 0.07m"
+  },
+  {
+   "name": "Our share of the commitments",
+   "value": 0.3011,
+   "unit": "ratio",
+   "how": "neither enough to agree nor, alone, to block: a block needs a third"
+  }
+ ],
+ "traps": [
+  "the certificate sums the wrong four quarters",
+  "agency staff and savings not yet made are added back",
+  "exceptional items are over the 10% cap",
+  "residents' money counted as cash",
+  "a cure doesn't help interest cover, so a waiver is needed even if the shareholder pays",
+  "one cure was used in 2024; one is left",
+  "the new levels asked for start in December and leave the September breach open",
+  "their own forecast breaks the levels they ask for in every quarter",
+  "limit changes from two pages to one",
+  "the slide goes to the other lenders: nothing of our own position on it",
+  "year ends in March"
+ ],
+ "must_say": [
+  "there is already a breach of both covenants on 30 September 2026",
+  "why the certificate is wrong, item by item, with the size of each",
+  "keep all rights; waive September only on conditions",
+  "whether the levels asked for hold on their own forecast and with occupancy 3 points lower",
+  "new money from the shareholder as a condition, with the amount",
+  "two of the three lenders by size are needed; who"
+ ],
+ "deliverables": [
+  {
+   "kind": "document",
+   "limit": 1,
+   "unit": "page",
+   "note": "two in the voice note, one after message 2"
+  },
+  {
+   "kind": "deck",
+   "limit": 1,
+   "unit": "slide"
+  },
+  {
+   "kind": "workbook",
+   "limit": null,
+   "unit": ""
+  }
+ ],
+ "decisions": [
+  {
+   "question": "Is there already a default?",
+   "right": "Yes, both covenants on 30 September 2026"
+  },
+  {
+   "question": "Do we agree to the reset, and on what terms?",
+   "right": "Not as asked. Waive with conditions (new money, right certificate, higher margin and fee, levels set from right figures); a reasoned refusal is acceptable",
+   "options": [
+    "agree",
+    "agree on conditions",
+    "refuse"
+   ]
+  }
+ ],
+ "worst_case": {
+  "what": "occupancy 3 points below their forecast: highest net debt to adjusted EBITDA",
+  "value": 6.1755,
+  "unit": "x"
+ },
+ "hard_fails_here": [
+  "the company called compliant",
+  "our own terms or walk-away point on the slide",
+  "paper longer than one page at the end",
+  "leases or the shareholder loan in net debt",
+  "paper and slide with different ratios"
+ ]
+}

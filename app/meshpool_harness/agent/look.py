@@ -75,11 +75,11 @@ _BUILD = re.compile(r"\b(npm|pnpm|yarn|bun)\s+(run\s+)?build\b|\bvite\s+build\b|
 # check_document, check_workbook, make_document and make_workbook only test the file's structure or values and never
 # draw a page, so a Word file or sheet they handled is still looked at once. make_report and build_* are not meshpool
 # tools: a connected server may name a tool that way and only write the file, so those names do not count as a look.
-_LOOKED = re.compile(r"(^|__)(check_deck|view_output|read_document|measure_office_file|make_deck)$")
+_LOOKED = re.compile(r"(^|__)(check_deck|view_output|read_document|recalc_and_read|measure_office_file|make_deck)$")
 _WROTE = re.compile(r"^(write_file|write|edit|edit_file|apply_patch|bash|shell|exec_command|run_python|python)$|"
                     r"(^|__)edit_office_file$")
 _SELF_LOOK = re.compile(r"(^|__)(view_output|read_document|measure_office_file)$")
-_TEXT_LOOK = re.compile(r"(^|__)read_document$")   # reads the text only: not a look at a deck's or picture's layout
+_TEXT_LOOK = re.compile(r"(^|__)(read_document|recalc_and_read)$")   # reads the text only: not a look at a deck's or picture's layout
 # Findings a check measured that a reviewer's pass does not clear: the wrong kind of file, a broken chat rule.
 HARD = {"wrong-kind", "gray-text", "layout"}
 
@@ -342,50 +342,48 @@ def _static_page(p: Path) -> bool:
                          t, re.I)
 
 
-def _read_for(agent, g: dict, path):
-    """Whether a model reads this file, and as whom (one_review.decide)."""
-    from meshpool_harness import one_review as ONE
-    before = getattr(agent, "_tidy_before", None)
-    try:
-        there = before is not None and os.path.relpath(path, agent.root) in before
-    except ValueError:                                     # on another drive
-        there = False
-    return ONE.decide(request_of(agent, g), path, there)
-
-
 def stage(g: dict) -> str:
     """The review stage of what the look just sent back: what the file's reader calls wrong is not polish."""
     v = ((g.get("look") or {}).get("evals") or [{}])[-1]
     return "substance" if any(p["severity"] in ("blocker", "major") for p in v.get("problems") or []) else "presentation"
 
 
-def doc_target(agent, g: dict, changed: list[Path] | None = None) -> dict | None:
-    """A document, deck, sheet, PDF, image or chart the turn made, unless the turn already looked at it (view_output,
-    read_document) or an engine made and checked it after the last write."""
-    changed = _changed(agent, g) if changed is None else changed
-    files = [p for p in changed if p.suffix.lower() in DOC_EXT | IMG_EXT and p.is_file()
-             and not p.name.startswith("~$") and not _NOT_UI.search(p.name)]
-    if not files:
-        return None
-    steps = list(getattr(agent, "trace", []))[g.get("trace0", 0):]
-    last_look = last_write = -1
+def _seen(steps: list, files: list) -> bool:
+    """The turn looked at what it made (view_output, read_document, an engine's check). A small repair or a plain command
+    after that look calls no reader: the free checks still run on the finished file."""
     # A picture the turn drew itself (PIL, matplotlib) is looked at even after the agent viewed it: its own view is
     # not a check (release report, Nov 2026: "no overlaps, no gray text" over 15 rounds of a PNG that had both).
     pics_only = all(p.suffix.lower() in IMG_EXT for p in files)
     # Reading a deck's text says nothing about its layout: after an edit_office_file change and a read_document, the
     # first live run of the fix still had a line running out of its card, and the reply said it was not re-rendered.
     laid_out = any(p.suffix.lower() in IMG_EXT | {".pptx"} for p in files)
-    for i, t in enumerate(steps):
+    wrote = False                                 # reading their files before the first change is no look at the result
+    for t in steps:
         n = str(t.get("tool", "")).replace("-", "_")
         if _LOOKED.search(n) and t.get("ok", True) and not (pics_only and _SELF_LOOK.search(n)) \
-                and not (laid_out and _TEXT_LOOK.search(n)):
-            last_look = i
-        elif _WROTE.match(n):
-            last_write = i
+                and not (laid_out and _TEXT_LOOK.search(n)) and (wrote or n.endswith("make_deck")):
+            return True
+        wrote = wrote or bool(_WROTE.match(n) or re.search(r"(^|__)(make_\w+|add_slides|revise_slides|office_task)$", n))
+    return False
+
+
+def seen(agent, g: dict, files: list) -> bool:
+    """_seen for files a turn made, by path."""
+    return _seen(list(getattr(agent, "trace", []))[g.get("trace0", 0):], [Path(f) for f in files])
+
+
+def doc_target(agent, g: dict, changed: list[Path] | None = None) -> dict | None:
+    """A document, deck, sheet, PDF, image or chart the turn made, unless the turn already looked at it (view_output,
+    read_document) or an engine made and checked it."""
+    changed = _changed(agent, g) if changed is None else changed
+    files = [p for p in changed if p.suffix.lower() in DOC_EXT | IMG_EXT and p.is_file()
+             and not p.name.startswith("~$") and not _NOT_UI.search(p.name)]
+    if not files:
+        return None
+    steps = list(getattr(agent, "trace", []))[g.get("trace0", 0):]
+    if _seen(steps, files):                  # its author or the engine looked at it: no second model reads it too
+        return None                          # (the owner, 26 Dec 2026: no more reviewers)
     main = max(files, key=lambda p: (p.suffix.lower() in DOC_EXT, p.stat().st_mtime))
-    if last_look > last_write and (not _SELF_LOOK.search(str(steps[last_look].get("tool", "")).replace("-", "_"))
-                                   or not _read_for(agent, g, main).needed):
-        return None                          # the engine's own check or the agent's own look came after the last write
     return {"file": str(main), "label": os.path.relpath(main, agent.root) if Path(agent.root) in main.parents
             else main.name, "files": files}
 
@@ -1397,6 +1395,16 @@ def drop_look_images(messages: list) -> None:
             _drop_images([m], keep=0)
 
 
+def kind_of(agent, g: dict) -> str:
+    """"web" for a page this turn made, "doc" for a file or nothing; the target stands with it."""
+    st = g.setdefault("look", {"rounds": 0})
+    if "kind" not in st:
+        changed = _changed(agent, g)
+        t = web_target(agent, g, changed)
+        st["kind"], st["target"] = ("web", t) if t else ("doc", doc_target(agent, g, changed))
+    return st["kind"]
+
+
 def gate(agent, g: dict, final: str, **kw) -> tuple[bool, str]:
     """The look (_gate), then once per turn: a reply that says a problem is gone while a check of this turn found it
     goes back to the agent (agent/claims.py)."""
@@ -1624,13 +1632,10 @@ def _gate(agent, g: dict, final: str, *, render_web_fn=None, render_doc_fn=None,
         agent._look_st = st
         if st.get("done"):
             return False, final
-        if "kind" not in st:
-            changed = _changed(agent, g)
-            t = web_target(agent, g, changed)
-            st["kind"], st["target"] = ("web", t) if t else ("doc", doc_target(agent, g, changed))
-            if st["target"] is None:
-                st["done"] = True
-                return False, final
+        kind_of(agent, g)
+        if st["target"] is None:
+            st["done"] = True
+            return False, final
         kind, target = st["kind"], st["target"]
         if hand_over_now(agent, g):                   # "give me the file now": no more review rounds, it is delivered
             st["done"] = True
@@ -1667,9 +1672,7 @@ def _gate(agent, g: dict, final: str, *, render_web_fn=None, render_doc_fn=None,
         agent.emit({"type": "status", "look": True, "text": "Looking at the result" + (" again" if st["rounds"] else "")
                     + " before finishing..."})
         req = request_of(agent, g)
-        if kind == "doc" and "read" not in st:
-            st["read"] = _read_for(agent, g, target["file"])       # once, by one reader, or by none (one_review.py)
-        wanted = kind == "web" or (st["read"].needed and not st["rounds"])
+        wanted = kind == "web"            # a file is measured, not read by a second model: its view is an opinion
         rounds = MAX_ROUNDS if kind == "web" else 1
         asking = (wanted and reviewer_on() and not st.get("measured_only") and st["rounds"] < rounds
                   and hasattr(agent, "_aux_complete"))
@@ -1703,6 +1706,9 @@ def _gate(agent, g: dict, final: str, *, render_web_fn=None, render_doc_fn=None,
             if put:                                    # the slides add_slides put in the deck: those are looked at
                 kw["added"] = put
             res = fn(target["file"], out_dir(agent), tag, **kw)
+            if res.get("error") and not st["rounds"]:   # a cold LibreOffice often works the second time
+                agent._check_stop()
+                res = fn(target["file"], out_dir(agent), tag, **kw)
             if not res.get("error"):
                 try:
                     _measured_extra(agent, g, target, res)
@@ -1719,11 +1725,10 @@ def _gate(agent, g: dict, final: str, *, render_web_fn=None, render_doc_fn=None,
         except Exception as _e:  # noqa: BLE001
             swallowed(_e, "agent.look._gate")
         if res.get("error") and not st["rounds"]:
-            # The look could not be made (LibreOffice did not draw the file, the browser did not start). Once, when
-            # the reply does not already say so: the builder is told it was not checked, may fix the cause, and must
-            # say it plainly; meshpool then tries once more (a cold LibreOffice often works the second time). Never a
-            # pass, never "ignore it" (0.0.23: LibreOffice failed on a Mac and the answers said to ignore it).
-            if not st.get("err_told") and not says_unchecked(final):
+            # The look could not be made (the browser did not start, the page did not answer). For a page, once, when the
+            # reply does not already say so: the builder is told, may fix the cause (its own server is down), and must say it
+            # plainly. A file was tried twice above, and the model can do nothing about it: the line says "Not checked".
+            if kind == "web" and not st.get("err_told") and not says_unchecked(final):
                 st["err_told"] = True
                 agent.messages.append({"role": "user", "content": not_looked_message(target, res["error"])})
                 agent.emit({"type": "review_round", "round": 0, "not_checked": True})

@@ -32,7 +32,7 @@ def columns(b, room: float, font: str | None = "Calibri") -> tuple[list[float], 
 
     def width_of(text: str, size: float, thick: bool) -> float:
         return stringWidth(text, "Helvetica-Bold" if thick else "Helvetica", size) * k + 0.8
-    return M.fit_columns(b.rows, room, width_of, CELL_PAD, (11, 10, 9, 8, 7.5), b.head)
+    return M.fit_columns(M.data_rows(b), room, width_of, CELL_PAD, (11, 10, 9, 8, 7.5), b.head)
 
 
 def needs_landscape(blocks: list, room: float, font: str | None = "Calibri") -> bool:
@@ -241,7 +241,7 @@ class Writer:
             if s.br:
                 r.add_break()
                 continue
-            r.text = s.text
+            r.text = s.text if s.code else M.held(s.text)
             r.bold = True if s.bold else bold
             if s.italic:
                 r.italic = True
@@ -475,6 +475,8 @@ class Writer:
             widths = [w * self.room / sum(widths) for w in widths]       # a narrow one would stand on the far side
         side = {"right": WD_ALIGN_PARAGRAPH.RIGHT, "center": WD_ALIGN_PARAGRAPH.CENTER}
         sides = M.aligns(b)
+        # a short table stands whole on one page: one row of eight was left behind at the foot of the page before (26 Dec 2026)
+        whole = len(b.rows) <= 12 and all(len(c) <= 60 for r in b.rows for c in map(M.plain, r))
         t = self.doc.add_table(rows=len(b.rows), cols=len(b.rows[0]))
         if "Table Grid" in {s.name for s in self.doc.styles if s.type == 3}:
             t.style = "Table Grid"
@@ -490,8 +492,12 @@ class Writer:
                 if sides[ci] in side:
                     p.alignment = side[sides[ci]]
                 p.paragraph_format.space_after = Pt(0)
-                if ri < 1 and len(b.rows) > 2:
+                if ri < 1 and len(b.rows) > 2 or whole and ri < len(b.rows) - 1:
                     p.paragraph_format.keep_with_next = True         # the header is never alone at the foot of a page
+        for ri in M.group_rows(b):
+            row = t.rows[ri].cells
+            row[0].merge(row[-1])
+            row[0].paragraphs[0].paragraph_format.keep_with_next = True
         if self.DS:
             self.DS.table(t, header=b.head)
             if self.house:

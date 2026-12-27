@@ -33,7 +33,7 @@ _SUMMARIZED = "Summarized "            # the status line a summary leaves in the
 _PICTURE = re.compile(r"\[The user attached an image[:,] '(.*?)'(?=[.,]| \()")
 _HIDDEN = "\n\n​"
 _META_KEEP = ("kind", "mode", "model", "style", "project_id", "plan", "route", "route_label", "route_profile", "routed",
-              "incognito", "memory_exclude")
+              "incognito", "memory_exclude", "code_mode")
 
 
 def _api():
@@ -462,6 +462,21 @@ def _restart_outside(st: _State, pos, session) -> bool:
 
 
 # ---------- fork ------------------------------------------------------------------------------------------------------
+def _shown(events: list) -> list:
+    """What a chat shows, for a fork of it: the messages, the steps and the files of each reply with their downloads. The
+    receipts and the numbers of its undo record stay behind: they belong to the first chat."""
+    skip, out = _api()._SKIP, []
+    for e in events:
+        k = e.get("type")
+        if k == "task_receipt" or e.get("gone") or k in skip and not e.get("kept") or k == "subagent" and e.get("kind") == "tool":
+            continue
+        e = {k: copy.deepcopy(v) for k, v in e.items() if k not in ("i", "wid")}
+        if k == "checkpoint":
+            e["turns"] = [{"changed": t.get("changed") or [], "done": True} for t in e.get("turns") or []]
+        out.append(e)
+    return out
+
+
 def _fork_state(st: _State, message_index, before: bool = False, pos=None) -> str:
     A = _api()
     users = st.user_messages()
@@ -471,6 +486,8 @@ def _fork_state(st: _State, message_index, before: bool = False, pos=None) -> st
         if pos is None and not any(i == message_index for i, _, _ in users):
             raise ValueError("That message is not in this chat.")
         nxt = next((i for i, _, steer in users if i > message_index and not steer), None) if not before else message_index
+        if nxt is None and st.live is not None and st.live.state in ("working", "waiting"):
+            raise ValueError("Wait for the reply to finish, or fork from an earlier message.")
         end_msg = nxt
         end_pos = pos if pos is not None else st.event_pos(nxt) if nxt is not None else None
     if st.outside:
@@ -497,9 +514,12 @@ def _fork_state(st: _State, message_index, before: bool = False, pos=None) -> st
                 snap[k] = st.data[k]
     elif not st.outside and st.live is not None:
         a = st.live.agent
-        snap.update({"model": a.current_model(), "model_choice": a.model, "plan": a.plan})
+        snap.update({"model": a.current_model(), "model_choice": a.model, "plan": a.plan,
+                     "route": a.route.to_dict() if getattr(a, "route", None) is not None else None,
+                     "route_text": getattr(a, "_route_text", "")})
     SS.write_snapshot(d, snap)
-    SS.TranscriptLog(d).rewrite([{k: v for k, v in e.items() if k != "i"} for e in A.events_from_messages(msgs)], False)
+    evs = _shown(st.events if end_msg is None else st.events[:end_pos]) if end_msg is None or end_pos is not None else []
+    SS.TranscriptLog(d).rewrite(evs or [{k: v for k, v in e.items() if k != "i"} for e in A.events_from_messages(msgs)], False)
     keep = {k: meta_old[k] for k in _META_KEEP if meta_old.get(k) not in (None, "") and
             not (st.outside and k in ("model", "route", "routed"))}
     A.write_meta(sid, title=title, scratch=False, forked_from={"sid": st.sid, "message_index": message_index},

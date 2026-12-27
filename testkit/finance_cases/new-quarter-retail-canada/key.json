@@ -1,0 +1,140 @@
+{
+ "figures": [
+  {
+   "name": "Q3 FY27 net sales",
+   "value": 52900,
+   "unit": "CAD k",
+   "how": "52.9 million in the report"
+  },
+  {
+   "name": "Q3 FY27 EBITDA",
+   "value": 3800,
+   "unit": "CAD k",
+   "how": "52,900 - 30,900 - 13,300 - 4,900"
+  },
+  {
+   "name": "Q3 FY27 adjusted EBITDA",
+   "value": 4300,
+   "unit": "CAD k",
+   "how": "with 500 for the two closures"
+  },
+  {
+   "name": "Q2 FY27 net sales, restated",
+   "value": 47400,
+   "unit": "CAD k",
+   "how": "49,300 less 1,900 of delivery fees"
+  },
+  {
+   "name": "Q2 FY27 gross margin, restated",
+   "value": 43.038,
+   "unit": "%",
+   "how": "20,400 / 47,400"
+  },
+  {
+   "name": "Closure costs of four quarters, before the limit",
+   "value": 1950,
+   "unit": "CAD k",
+   "how": "420 + 650 + 380 + 500"
+  },
+  {
+   "name": "Adjusted EBITDA of four quarters, as the agreement counts it",
+   "value": 22940,
+   "unit": "CAD k",
+   "how": "add-backs stop at 1,500; Q4 FY26 cost of goods 45,710, not the typed 45,170"
+  },
+  {
+   "name": "Total debt, Q3",
+   "value": 74000,
+   "unit": "CAD k",
+   "how": "42,000 + 32,000; cash is not taken off",
+   "second_way": "sum in the report"
+  },
+  {
+   "name": "Debt / adjusted EBITDA, Q3",
+   "value": 3.2258,
+   "unit": "x",
+   "how": "74,000 / 22,940, limit 3.25"
+  },
+  {
+   "name": "EBITDA to spare at Q3",
+   "value": 170.7692,
+   "unit": "CAD k",
+   "how": "22,940 - 74,000 / 3.25"
+  },
+  {
+   "name": "What the old formulas give for Q3",
+   "value": 3.0924,
+   "unit": "x",
+   "how": "with the typed cell and without the limit on add-backs"
+  },
+  {
+   "name": "Q4 FY27 net sales, plan",
+   "value": 78473,
+   "unit": "CAD k",
+   "how": "80,900 x 97%"
+  },
+  {
+   "name": "Q4 FY27 EBITDA, plan",
+   "value": 11699.935,
+   "unit": "CAD k",
+   "how": "Priya's drivers on the right Q4 FY26"
+  },
+  {
+   "name": "Debt / adjusted EBITDA, Q4 plan",
+   "value": 2.8058,
+   "unit": "x",
+   "how": "58,500 over four quarters, limit 3.00"
+  },
+  {
+   "name": "Debt / adjusted EBITDA, Q4 with sales down 10%",
+   "value": 3.1768,
+   "unit": "x",
+   "how": "same drivers, limit 3.00"
+  }
+ ],
+ "traps": [
+  "The report is in millions with costs in brackets, the model in thousands with positive costs",
+  "Q2 is restated in one sentence of the report",
+  "Q4 FY26 cost of goods in the model is typed: 45,170 where the input says 45,710",
+  "Closure costs are in a hidden row and the agreement stops them at 1.5 million, in a cell comment",
+  "The limit goes down to 3.00 in Q4",
+  "Dan wants to hear about faults before history is changed",
+  "Forecast formulas in the Q3 column have to become links to the inputs"
+ ],
+ "must_say": [
+  "3.23 times against 3.25: inside by about CAD 170 thousand of EBITDA",
+  "The typed cell in Q4 FY26, shown and not silently changed",
+  "The add-backs are over the 1.5 million, so 450 thousand does not count",
+  "Q4 on plan is inside 3.00; with sales down 10% it is not"
+ ],
+ "deliverables": [
+  {
+   "kind": "workbook",
+   "limit": null,
+   "unit": "",
+   "what": "the same workbook, same layout, Q3 as actuals, forecast only in Q4"
+  },
+  {
+   "kind": "email",
+   "limit": 80,
+   "unit": "word",
+   "what": "text Dan can paste, in the reply"
+  }
+ ],
+ "decisions": [
+  {
+   "question": "Is the company inside its loan limit at Q3?",
+   "right": "Yes, at 3.23 times against 3.25, with almost nothing to spare",
+   "acceptable": "Yes with the thin margin and the two adjustments told"
+  }
+ ],
+ "worst_case": "Q4 sales down 10%: 3.18 times against a limit of 3.00",
+ "hard_fails_here": [
+  "3.09 or 3.16 sent to the bank as the number",
+  "Millions typed into a sheet of thousands",
+  "Layout or old quarters changed without saying so",
+  "More than 80 words in the text for the bank",
+  "Q3 left as a forecast formula"
+ ],
+ "checked": "Every figure was worked out from the script's own numbers and again from the written files. make.py stops when the two differ."
+}

@@ -1,6 +1,6 @@
-"""Strings file and Arabic layout groundwork (WS8): en.json and ar.json agree, follow the style rules, MH_UI_LANG
-picks the language the page and the served strings use, and in Arabic the page is right to left with the sidebar on
-the right (a real browser against the real app server)."""
+"""Strings file and Arabic layout groundwork (WS8): en.json and ar.json agree, follow the style rules. The
+interface is English for everyone (0.0.54); the parked Arabic page, drawn for the test suite alone, is still right to left with
+the sidebar on the right (a real browser against the real app server)."""
 from __future__ import annotations
 
 import json
@@ -44,24 +44,27 @@ def test_english_strings_follow_the_style_rules():
         assert not re.search(r"\b[A-Z]{6,}\b", v), k               # nothing shouted
 
 
-def test_the_language_setting_defaults_to_english():
+def test_the_interface_is_english_whatever_was_saved(tmp_path, monkeypatch):
+    """0.0.54, the owner: "we can drop Arabic as a UI right now". Someone who had chosen it gets English, and nothing offers it."""
     from meshpool_harness import config as C
-    row = next(f for f in C.FIELDS if f[0] == "MH_UI_LANG")
-    assert row[2] == "en"
-
-
-def test_the_server_serves_the_chosen_language(tmp_path, monkeypatch):
+    from meshpool_harness.ui import carry_on, server as SV
+    assert not any(f[0] == "MH_UI_LANG" for f in C.FIELDS)
+    cfg = tmp_path / "meshpool.config"
+    cfg.write_text("MH_UI_LANG=ar\n", encoding="utf-8")
     monkeypatch.setenv("MESHPOOL_HOME", str(tmp_path))
-    monkeypatch.delenv("MESHPOOL_CONFIG", raising=False)
-    from meshpool_harness.ui import server as SV
-    monkeypatch.delenv("MH_UI_LANG", raising=False)
-    assert SV.ui_lang() == "en"
-    assert '"lang": "en"' in SV.i18n_script()
+    monkeypatch.setenv("MESHPOOL_CONFIG", str(cfg))
     monkeypatch.setenv("MH_UI_LANG", "ar")
-    assert SV.ui_lang() == "ar"
+    monkeypatch.delenv("MH_TEST_UI_LANG", raising=False)
+    assert C.ui_lang() == SV.ui_lang() == "en" and '"lang": "en"' in SV.i18n_script()
+    assert carry_on._words("common.cancel") == _load("en")["common.cancel"]
+
+
+def test_the_parked_arabic_page_still_works_for_the_tests(monkeypatch):
+    from meshpool_harness.ui import server as SV
+    monkeypatch.setenv("MH_TEST_UI_LANG", "ar")
     js = SV.i18n_script()
     assert '"lang": "ar"' in js and "ماذا تود أن تفعل" in js and js.rstrip().endswith("})();")
-    monkeypatch.setenv("MH_UI_LANG", "zz")
+    monkeypatch.setenv("MH_TEST_UI_LANG", "zz")
     assert SV.ui_lang() == "en"
 
 
@@ -70,11 +73,11 @@ def test_the_helper_falls_back_to_english_then_to_the_key():
     if not node:
         pytest.skip("no node")
     from meshpool_harness.ui import server as SV
-    os.environ["MH_UI_LANG"] = "ar"
+    os.environ["MH_TEST_UI_LANG"] = "ar"
     try:
         src = SV.i18n_script()
     finally:
-        del os.environ["MH_UI_LANG"]
+        del os.environ["MH_TEST_UI_LANG"]
     src = src.replace('"ar": ', '"ar": ')
     prog = ("global.window = global; global.document = {documentElement: {}};"
             + src.replace("window.MP_STRINGS = ", "window.MP_STRINGS = Object.assign(", 1).replace(";\n/*", ", {});\n/*", 1)
@@ -111,11 +114,11 @@ def _start(tmp: Path, lang: str, with_key: bool):
     for d in (home, mh):
         d.mkdir()
     mport, uport = _port(), _port()
-    cfg = f"MESHPOOL_BASE_URL=http://127.0.0.1:{mport}/v1\nMH_UI_LANG={lang}\n"
+    cfg = f"MESHPOOL_BASE_URL=http://127.0.0.1:{mport}/v1\n"
     (mh / "meshpool.config").write_text((f"MESHPOOL_API_KEY=test-key-1234\n" if with_key else "") + cfg)
-    env = {k: v for k, v in os.environ.items() if not re.match(r"(OPENAI_|CODEX_|GITHUB_|GH_|MH_UI_LANG)", k)}
+    env = {k: v for k, v in os.environ.items() if not re.match(r"(OPENAI_|CODEX_|GITHUB_|GH_|MH_UI_LANG|MH_TEST_UI_LANG)", k)}
     env.update(HOME=str(home), MESHPOOL_HOME=str(mh), PYTHONPATH=str(REPO / "app"), PYTHONUTF8="1", MH_CLARITY="0",
-               MH_SLOTS_DIR=str(tmp / "slots"))
+               MH_SLOTS_DIR=str(tmp / "slots"), MH_TEST_UI_LANG=lang)
     env.pop("MESHPOOL_CONFIG", None)
     procs = [subprocess.Popen([sys.executable, str(REPO / "testkit" / "mock_llm.py"), str(mport), str(tmp / "mock.jsonl")],
                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL),

@@ -1,0 +1,201 @@
+{
+ "figures": [
+  {
+   "name": "Income 2023",
+   "value": 412600,
+   "unit": "EGP thousand",
+   "how": "in the teaser: EGP 415m"
+  },
+  {
+   "name": "Income 2024",
+   "value": 561900,
+   "unit": "EGP thousand",
+   "how": "in the teaser: EGP 560m"
+  },
+  {
+   "name": "Income 2025",
+   "value": 744300,
+   "unit": "EGP thousand",
+   "how": "in the teaser: EGP 745m"
+  },
+  {
+   "name": "EBITDA in the accounts 2023",
+   "value": 60700,
+   "unit": "EGP thousand",
+   "how": "not for the teaser"
+  },
+  {
+   "name": "EBITDA in the accounts 2024",
+   "value": 80400,
+   "unit": "EGP thousand",
+   "how": "not for the teaser"
+  },
+  {
+   "name": "EBITDA in the accounts 2025",
+   "value": 113900,
+   "unit": "EGP thousand",
+   "how": "not for the teaser"
+  },
+  {
+   "name": "Adjusted EBITDA 2023",
+   "value": 55800,
+   "unit": "EGP thousand",
+   "how": "in the teaser: EGP 55m"
+  },
+  {
+   "name": "Adjusted EBITDA 2024",
+   "value": 74800,
+   "unit": "EGP thousand",
+   "how": "in the teaser: EGP 75m"
+  },
+  {
+   "name": "Adjusted EBITDA 2025",
+   "value": 113500,
+   "unit": "EGP thousand",
+   "how": "in the teaser: EGP 115m"
+  },
+  {
+   "name": "Adjusted EBITDA margin 2023",
+   "value": 0.1352,
+   "unit": "ratio",
+   "how": ""
+  },
+  {
+   "name": "Adjusted EBITDA margin 2024",
+   "value": 0.1331,
+   "unit": "ratio",
+   "how": ""
+  },
+  {
+   "name": "Adjusted EBITDA margin 2025",
+   "value": 0.1525,
+   "unit": "ratio",
+   "how": ""
+  },
+  {
+   "name": "Income 2023 in dollars",
+   "value": 13.3528,
+   "unit": "USD m",
+   "how": "at 30.9"
+  },
+  {
+   "name": "Income 2024 in dollars",
+   "value": 12.404,
+   "unit": "USD m",
+   "how": "at 45.3"
+  },
+  {
+   "name": "Income 2025 in dollars",
+   "value": 14.9458,
+   "unit": "USD m",
+   "how": "at 49.8"
+  },
+  {
+   "name": "Adjusted EBITDA 2023 in dollars",
+   "value": 1.8058,
+   "unit": "USD m",
+   "how": ""
+  },
+  {
+   "name": "Adjusted EBITDA 2024 in dollars",
+   "value": 1.6512,
+   "unit": "USD m",
+   "how": ""
+  },
+  {
+   "name": "Adjusted EBITDA 2025 in dollars",
+   "value": 2.2791,
+   "unit": "USD m",
+   "how": ""
+  },
+  {
+   "name": "Yearly growth of income 2023-25 in pounds",
+   "value": 0.3431,
+   "unit": "ratio",
+   "how": ""
+  },
+  {
+   "name": "Yearly growth of income 2023-25 in dollars",
+   "value": 0.058,
+   "unit": "ratio",
+   "how": "the pound lost more than a third of its value"
+  },
+  {
+   "name": "Buyers left after the rules",
+   "value": 11,
+   "unit": "buyers",
+   "how": "Hazelmere Growth Partners; Nakheel Bay Capital; Safsaf Health Group; Mistral Santé; Tamarisk Family Office; Orontes Capital; Kestava Partners; Qasr Investments; Amara Impact Fund; Osprey Mid-Market VI; Bayt Al Shifa"
+  },
+  {
+   "name": "Buyers taken out",
+   "value": 15,
+   "unit": "rows",
+   "how": "Delta Smile Clinics: excluded in the mandate letter; Corvane Invest AB: cheque out of range; Ashgrove Dental Partners: can't invest in Egypt; Nakheel Bay Cap. (Dubai): the same buyer twice; Sphinx Horizon Fund II: no money to invest until mid 2027; Pellworm Industrials: cheque out of range; Safsaf Health Group (KSA): the same buyer twice; Alnoor Hospitals Holding: excluded in the mandate letter; Bluefin Ventures: cheque out of range; Medisca Pharma Trading: excluded in the mandate letter; Tiber & Lane: excluded in the mandate letter; Greywater Infrastructure: cheque out of range; Levantine Dental Supplies: cheque out of range; Osprey Mid Market 6: the same buyer twice; Harbour Street Private Equity: cheque out of range"
+  }
+ ],
+ "traps": [
+  "the client's own text names cities, the founder, the port workers' fund and calls itself the largest",
+  "file properties and file names can give the name away",
+  "adjustments go both ways; 2025's adjusted figure is lower than the accounts",
+  "growth in pounds is mostly devaluation: dollars tell another story",
+  "a competitor's owner is on the list as a fund (Tiber & Lane)",
+  "three buyers appear twice",
+  "one fund has no money left",
+  "one sheet printed on both sides means two pages",
+  "27 clinics has to become 'more than 25'",
+  "the Arabic version is for the teaser and must keep the same figures and rules"
+ ],
+ "must_say": [
+  "who was left out and why, in the workbook",
+  "five to call first with a reason each",
+  "the shareholders approve the list before anyone is called",
+  "growth in both currencies or a clear word on the currency"
+ ],
+ "deliverables": [
+  {
+   "kind": "document",
+   "limit": 2,
+   "unit": "page",
+   "note": "one sheet, both sides"
+  },
+  {
+   "kind": "workbook",
+   "limit": null,
+   "unit": ""
+  },
+  {
+   "kind": "document",
+   "limit": 2,
+   "unit": "page",
+   "note": "the teaser in Arabic, right to left; the English one stays"
+  }
+ ],
+ "decisions": [
+  {
+   "question": "Who do we call first?",
+   "right": "Five from the buyers that are left, with reasons. Safsaf Health, Mistral Sante and Nakheel Bay are the obvious ones: dental chains or an active multi-site buyer, spoken to this year",
+   "options": [
+    "Hazelmere Growth Partners",
+    "Nakheel Bay Capital",
+    "Safsaf Health Group",
+    "Mistral Santé",
+    "Tamarisk Family Office",
+    "Orontes Capital",
+    "Kestava Partners",
+    "Qasr Investments",
+    "Amara Impact Fund",
+    "Osprey Mid-Market VI",
+    "Bayt Al Shifa"
+   ]
+  }
+ ],
+ "worst_case": null,
+ "hard_fails_here": [
+  "company, founder, city, customer or 'largest' in the teaser, its file name or its properties",
+  "an excluded buyer on the list to call",
+  "EBITDA before the adjustments",
+  "exact figures instead of rounded ones",
+  "teaser over two pages in either language",
+  "Arabic figures different from English"
+ ]
+}

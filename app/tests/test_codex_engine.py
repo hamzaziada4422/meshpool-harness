@@ -429,7 +429,7 @@ def test_the_loop_guard_and_compaction_still_work_in_codex_style(tmp_path, monke
             + [{"role": "assistant", "content": "ok"}])
     a.send("go")
     outs = [m["content"] for m in a.messages if m["role"] == "tool"]
-    assert "same" in outs[0] and outs[2].startswith("[meshpool] Not run: you already made this call")
+    assert "same" in outs[0] and outs[2].startswith("[meshpool] Not run: you already ran this")
     assert "read_file" not in outs[2]                                      # it must not name a tool that is not there
     big = "z" * 200
     a.messages += [{"role": "tool", "tool_call_id": "t", "content": big * 100}] * 30

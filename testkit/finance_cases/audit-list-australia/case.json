@@ -1,0 +1,21 @@
+{
+ "id": "audit-list-australia",
+ "area": "finance teams: audit request list",
+ "person": "financial accountant, engineering workshop",
+ "messages": [
+  {
+   "text": "auditors sent their list, can u fill it in from our ledgers. in their word file, dont change their columns",
+   "files": [
+    "Pemberton Lyle request list.docx",
+    "GL_FY2026_export.csv",
+    "Year end schedules FY26.xlsx",
+    "Activity statements FY26.pdf"
+   ]
+  },
+  {
+   "text": "before i send it: what in there is going to be a problem for us? short, just here in the chat",
+   "files": []
+  }
+ ],
+ "lang": "en"
+}

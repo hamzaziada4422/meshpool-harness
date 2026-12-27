@@ -1,0 +1,25 @@
+{
+ "id": "equity-hold-or-sell",
+ "area": "Equity and deals",
+ "person": "Investment manager at a Dutch mid-size fund",
+ "lang": "en",
+ "messages": [
+  {
+   "text": "Vantmeer came with an offer for Glasduin (285!). IC is tuesday. do we hold or sell?? pls make the paper + the slide + the sums, rules are in the fund II doc",
+   "files": [
+    "Offer letter Vantmeer 27-11-2026.pdf",
+    "kasstromen_glasduin.csv",
+    "Glasduin plan 2027-2028.xlsx",
+    "Fund II - exit rules.docx"
+   ]
+  },
+  {
+   "text": "what multiple would we need in 2028 for holding to make sense",
+   "files": []
+  },
+  {
+   "text": "make it shorter, half of the page is background they know",
+   "files": []
+  }
+ ]
+}

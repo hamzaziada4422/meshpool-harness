@@ -51,7 +51,7 @@ def test_a_late_step_that_breaks_a_slide_is_sent_back_and_fixed(tmp_path, monkey
     assert "P10" not in final_gate(deck).get("why", "")
 
 
-def test_close_out_is_off_with_zero_rounds_and_the_failure_is_reported(tmp_path, monkeypatch):
+def test_close_out_is_off_with_zero_rounds_and_a_long_title_is_no_failure(tmp_path, monkeypatch):
     _late_step_breaks_slide_2(monkeypatch)
     monkeypatch.setenv("MH_CLOSEOUT_ROUNDS", "0")
     monkeypatch.setenv("MH_FIT", "0")                   # the fit step would cut the title (test_forge_fit.py)
@@ -62,19 +62,7 @@ def test_close_out_is_off_with_zero_rounds_and_the_failure_is_reported(tmp_path,
     deck = Path(res["pptx"]) if isinstance(res, dict) and res.get("pptx") else next(tmp_path.rglob("*.pptx"))
     from engines.forge.integrity import final_gate
     g = final_gate(deck)
-    assert g["status"] == "fail" and any("title" in p for p in g["problems"])   # reported by slide, in plain words
-
-
-class _WS:
-    def __init__(self, files, new):
-        self.turn_files, self.turn_new = set(files), set(new)
-
-
-def _agent(root, files, new=None):
-    from meshpool_harness.agent.core import Agent
-    a = Agent.__new__(Agent)
-    a.root, a.ws, a._turn_started = str(root), _WS(files, files if new is None else new), 0
-    return a
+    assert g["status"] == "pass", g                     # a title of more words than we like was reported to the person until 0.0.55
 
 
 def _bad_deck(tmp_path):
@@ -83,63 +71,23 @@ def _bad_deck(tmp_path):
     p = Presentation()
     s = p.slides.add_slide(p.slide_layouts[1])
     s.shapes.title.text = LONG
-    s.placeholders[1].text_frame.text = "\n".join(f"Point {i} about the regional growth plan" for i in range(9))
+    s.placeholders[1].text_frame.text = "\n".join(f"Point {i} about the regional growth plan" for i in range(30))   # runs off its box
     path = tmp_path / "board.pptx"
     p.slide_width, p.slide_height = Inches(13.333), Inches(7.5)
     p.save(path)
     return path
 
 
-def test_the_chat_model_gets_the_final_checks_problems_before_it_can_finish(tmp_path, monkeypatch):
-    from meshpool_harness.agent.core import Agent
+def test_the_final_check_and_the_finish_step_say_the_same(tmp_path):
+    """The final check had its own two rounds of messages beside the finish step (_gate_send_back). One message now holds
+    everything (agent/finish_faults.py), and it is the same finding the person would read (0.0.55)."""
+    from engines.forge.integrity import final_gate
+    from meshpool_harness import office_finish as OF
     deck = _bad_deck(tmp_path)
-    a, g = _agent(tmp_path, [str(deck)]), {}
-    msg = Agent._gate_send_back(a, g)
-    assert msg.startswith("[meshpool] The job is not finished") and "board.pptx" in msg
-    assert "revise_slides" in msg and "round 1 of 2" in msg
-    assert "title" in msg.lower()                       # the problem itself, not just a rule name
-    assert Agent._gate_send_back(a, g) == ""            # unchanged file: told once, the receipt reports the rest
-    from pptx import Presentation
-    p = Presentation(str(deck))
-    p.slides[0].shapes.title.text = "North revenue reached $120m in 2025"
-    p.save(deck)
-    second = Agent._gate_send_back(a, g)               # changed but still failing: told again, with what is left
-    assert "round 2 of 2" in second and "revenue reached" not in second.split("board.pptx", 1)[1].split("\n")[0]
-    p.slides[0].placeholders[1].text_frame.text = "One more line"
-    p.save(deck)
-    assert Agent._gate_send_back(a, g) == ""            # the cap: two rounds at most
-
-
-def test_a_passing_file_or_the_switch_sends_nothing_back(tmp_path, monkeypatch):
-    from meshpool_harness.agent.core import Agent
-    deck = _bad_deck(tmp_path)
-    monkeypatch.setenv("MH_GATE_ROUNDS", "0")
-    assert Agent._gate_send_back(_agent(tmp_path, [str(deck)]), {}) == ""
-    monkeypatch.delenv("MH_GATE_ROUNDS")
-    monkeypatch.setenv("MH_FINISH_CHECK", "0")
-    assert Agent._gate_send_back(_agent(tmp_path, [str(deck)]), {}) == ""
-    monkeypatch.delenv("MH_FINISH_CHECK")
-    assert Agent._gate_send_back(_agent(tmp_path, []), {}) == ""
-    (tmp_path / "notes.txt").write_text(json.dumps({"a": 1}))
-    assert Agent._gate_send_back(_agent(tmp_path, [str(tmp_path / "notes.txt")]), {}) == ""
-
-
-def test_a_users_own_deck_is_left_alone_and_an_engine_deck_is_sent_back(tmp_path, monkeypatch):
-    """The user's deck with nine bullets is not rewritten because they asked for one word; a deck an engine job
-    delivered (its delivered.json in meshpool's data) is meshpool's work, so it goes back even in a later turn."""
-    from meshpool_harness.agent.core import Agent
-    monkeypatch.setenv("MH_RUNS_DIR", str(tmp_path / "runs"))
-    deck = _bad_deck(tmp_path)
-    assert Agent._gate_send_back(_agent(tmp_path, [str(deck)], new=[]), {}) == ""
-    job = tmp_path / "runs" / "sessions" / "chat1" / "office-jobs" / "20261206-1-slides-ab"
-    job.mkdir(parents=True)
-    (job / "delivered.json").write_text(json.dumps({"files": [str(deck)]}))
-    a = _agent(tmp_path, [str(deck)], new=[])
-    assert Agent._gate_send_back(a, {}) == ""           # no chat: nothing is meshpool's own
-    a.mcp = type("M", (), {"chat": "chat2"})()
-    assert Agent._gate_send_back(a, {}) == ""           # another chat's deck in the same folder: not this one's to fix
-    a.mcp.chat = "chat1"
-    assert "board.pptx" in Agent._gate_send_back(a, {})
+    g = final_gate(deck)
+    msg = OF.Gate(tmp_path, 0, request="A one-slide deck on the regional growth plan", before=set()).step("Saved board.pptx.")
+    assert g["status"] == "fail" and "board.pptx" in msg
+    assert any(p.split(":")[0] in msg for p in g["problems"]), (g, msg)
 
 
 def test_a_close_out_rewrite_that_makes_the_deck_worse_is_undone(tmp_path, monkeypatch):

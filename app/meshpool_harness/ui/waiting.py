@@ -84,6 +84,20 @@ class Box:
             self.rows = [r for r in self.rows if not (isinstance(r["place"], int) and r["place"] < total)]
             self._write()
 
+    def _made_from_history(self, back: list) -> None:
+        """The agent saves a message in its own history a moment before the chat shows it. Closed in between, a new chat is made
+        from that history and has the message already, without its id: it gets the id, and is not shown a second time."""
+        for e in reversed(self.sess.events):
+            if e.get("type") != "user":                     # answered, or worked on: not one that waited
+                return
+            if e.get("wid") or e.get("steer") or not back:
+                return
+            if str(e.get("text") or "").strip() == str(back[0]["text"]).strip():
+                e["wid"], back[0]["place"] = [back[0]["id"]], e.get("i", 0)
+                if back[0]["images"]:
+                    e["images"] = [i["name"] for i in back[0]["images"]]
+                return
+
     def restore(self) -> int:
         """A chat opened again: what waited when meshpool closed goes back in it. Returns how many messages."""
         self.written = found = rows(self.folder)
@@ -91,7 +105,10 @@ class Box:
             have = {i for e in self.sess.events if e.get("type") == "user" for i in e.get("wid") or []}
             self.rows = [{"text": "", "images": [], **r, "place": "back"} for r in found if r["id"] not in have]
             back = list(self.rows)
+            self._made_from_history(back)
         for r in back:
+            if isinstance(r["place"], int):                 # on the screen already
+                continue
             r["place"] = "start"
             self.sess.emit({"type": "user", "text": r["text"], "images": [i["name"] for i in r["images"]]})
         if back:

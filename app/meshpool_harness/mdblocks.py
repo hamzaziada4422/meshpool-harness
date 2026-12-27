@@ -845,8 +845,21 @@ def headings(bs: list[Block]) -> list[tuple[int, str]]:
 # ---------- tables ------------------------------------------------------------------------------------------------
 
 _CUR = r"(?:[$\u20ac\u00a3\u00a5]|USD|EUR|GBP|EGP|SAR|AED|QAR|KWD|JPY|CHF|CAD|AUD|INR|LE|E£)"
-_FIGURE = re.compile(rf"^[-+(\u2212]*\s*{_CUR}?\s*[-+\u2212]?[\d\u0660-\u0669][\d\u0660-\u0669.,\u066b\u066c]*"
-                     rf"\s*(?:%|\u066a|x|bps|bn|mn|k|mm|m|b|tn|{_CUR})?\s*\)?$|^(?:n/?a|nm|-|\u2014|\u2013)$", re.I)
+_FIGURE = re.compile(rf"^[-+(\u2212]*\s*{_CUR}?\s*[-+\u2212]?[\d\u0660-\u0669][\d\u0660-\u0669.,\u066b\u066c]*(?:[ \u00a0\u202f]\d{{3}}(?!\d)[\d.,]*)*"
+                     rf"\s*(?:%|\u066a|x|bps|pts?|pp|bn|mn|k|mm|m|b|tn|{_CUR})?\s*\)?(?:\s*\([-+\u2212]?\d[\d.,]*\s*%\))?$|^(?:n/?a|nm|-|\u2014|\u2013)$", re.I)
+
+
+def group_rows(b: Block) -> list[int]:
+    """The rows that only name the rows below them: "| **Dollars, USD thousand** | | | |". Each is one cell across the
+    table, and does not decide how wide the first column is."""
+    full = [any(c.strip() for c in r[1:]) for r in b.rows] + [False]          # a label above empty cells is a form's field
+    return [i for i, r in enumerate(b.rows) if i >= int(b.head) and not full[i] and full[i + 1]
+            and r[0].strip().startswith("**") and r[0].strip().endswith("**") and len(r[0].strip()) > 4]
+
+
+def data_rows(b: Block) -> list[list[str]]:
+    skip = group_rows(b)
+    return [r for i, r in enumerate(b.rows) if i not in skip]
 
 
 def aligns(b: Block) -> list[str]:
@@ -864,6 +877,14 @@ def aligns(b: Block) -> list[str]:
 def tokens(cell: str) -> list[str]:
     """The pieces of a cell that must not be broken across lines."""
     return plain(cell).split()
+
+
+_HELD = re.compile(r"(?<=\d)(?<!\d{4}) (?=(?:[%\u066a\u20ac$\u00a3]|[kKM]\u20ac|M?d\u20ac|pts?\b|\d{3}(?!\d)))|(?<=\w) (?=[;:?!\u00bb](?:\s|$))|(?<=\u00ab) ")
+
+
+def held(text: str) -> str:
+    """A figure stays with its unit and a French colon with its word: "5,6 %" and "1 258,3" were broken over two lines (26 Dec 2026)."""
+    return _HELD.sub("\u00a0", text)
 
 
 def soft(word: str) -> list[str]:
@@ -896,7 +917,12 @@ def fit_columns(rows: list[list[str]], room: float, width_of, pad: float, sizes:
             whole = [max([a, *(width_of(plain(row[c]), size, (head and ri == 0) or "**" in row[c]) + pad for ri, row in
                                enumerate(rows) if c < len(row) and len(plain(row[c])) <= 14 and "<br" not in row[c])])
                      for c, a in enumerate(least)]
-            if sum(whole) <= room * 0.85:
+            # a heading wraps before the words under it do: "Covered / now", and "0 to 3 months" on one line
+            body = [max([a, *(width_of(max((plain(x) for x in re.split(r"<br\s*/?>", row[c])), key=len), size, "**" in row[c]) + pad
+                              for row in rows[int(head):] if c < len(row))]) for c, a in enumerate(least)]
+            if sum(body) <= room < sum(max(a, b) for a, b in zip(least, wish)):
+                least = body
+            elif sum(whole) <= room * 0.85:
                 least = whole
             break
     if sum(least) > room:

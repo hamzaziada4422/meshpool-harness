@@ -1,0 +1,175 @@
+# Decisions
+
+- The gateway key isn't in this session's environment, but the environment's proxy adds a saved one. The owner allowed its use on 25 December, only through `testkit/live_run.py`, so the 20 USD cap and the one ledger hold. No other shell may use it: `swarm_env.sh` closes the way out.
+- `live_run.py` runs only while M3 is making live calls, never in the background: an open door on this machine could be used by any agent. No case runs live before it has passed with an agent as the model.
+- The owner added "any finance professional". The case bank, lanes D3 to D5 and the desktop tasks cover lending, equity, deals, markets, planning, accounting, treasury and audit in equal parts.
+- `finance/integration` starts from `07d36e7c6`: pull request #132 isn't merged.
+- The brief counts 2,625 patterns and 50 refusals; its method isn't written down. `testkit/rule_count.py` counts 2,741 and 63 on the same commit, and 795 settings as in the brief. Before and after are both counted with it.
+- No zip with the private case was attached, so the invented cases are used and `~/mp-private/words.txt` is empty.
+- Appendix C is measured in two ways: with the fallback in code, and with an agent as the reading model. The second is never called a live result.
+- The machine has 4 cores and 15 GB, so five or six agents work at the same time, not thirty.
+- Decks made in code: writing such a program is fine, and running one that the agent wrote itself is held like the same code inline, when slides were asked for and a program was not. The owner's "absolute no" of 10 December stands. A person's own script runs.
+- `swarm_env.sh` finds the block on paid calls beside itself and shuts the way out first. One test run of A4 went without the block; its model was scripted and its address a dead one, and there is no ledger, so nothing was spent through the guard.
+- Job sheet: the reading model decides what was meant and which earlier line changes; code only checks the words and whose they are. The fallback in code informs the agent and never holds a turn open or tells the person that something is missing. The reader runs beside the first call, so nobody waits for it.
+- P14, the text of a slide against its chart, has one owner (A5) and one version. S1 took its own out.
+- The agents' branches are saved on the remote as `finance/w-*`, each up to a commit with the skip mark, because this machine isn't kept. The exam cases, their keys and the pairs stay outside git, as the brief says, so they exist only on this machine.
+- Gate 8 counts patterns written inside a call too (4,572 at the start), not only the compiled ones (2,741). Otherwise moving a pattern would count as removing it. The gate now asks for fewer of both together, which is stricter than the brief.
+- Exam keys: a checker who had the finished solutions corrected three keys. The corrections stand only if an agent who saw neither the solutions nor the old keys gets the same figures from the case files.
+- The three corrected exam keys stand: an agent who worked blind got every corrected figure from the case files. The scripts that would write the old keys again are put out of use, and the exam gets checksums.
+- `bad_models.py`: the gate needs 65 of 69 from the original script and from the revised one. The revised one is stricter in most places but took two unclear sentences of the app as honest; the app gets clearer sentences instead.
+- Undo covers documents of the person anywhere in the chosen folder, also in folders called target, build or dist and when .gitignore lists them. What it cannot cover asks first. Fewer refusals are not taken at the price of a lost file: A4 joins only when no dangerous case is worse than before.
+- P14: code judges only what needs no words (value, unit, the chart's own labels, sign). What a sentence means, in any language, is judged by the reader of the finished files, which gets the chart's values beside the text in the call it already makes. The word lists go.
+- End of a turn: code states facts (which files changed, what is gone, what is empty) and gives no verdict on a reply. What was asked comes from the job sheet alone, and the agent closes a line with a reason. This replaces the word lists of the old outcome and intent branches, which called 18 of 44 honest turns unfinished.
+- In general: four reviews found the same cause, lists of words that guess what people mean. Meaning is read once by a model, at the start (job sheet) and at the end (reader of the files). Code compares files and figures.
+- A check is judged by two numbers together: faults held and good work let through. A branch that improves one at the cost of the other doesn't join.
+- The owner asked for real-world user testing and technical testing, done properly. Two gates are added to the ten (test_plan.md), with pass marks set before any result. No merge into main without them.
+- Scrolling is gate 13, after the owner's words of 25 and 26 December. A branch that touches the window joins only with the wheel audit clean in both engines.
+- The first version of test_plan.md asked for every screen in Arabic. The owner had dropped the Arabic interface on 25 December, so the row now says English interface, Arabic and French content.
+- Three of four earlier sessions answered about scrolling. The words of the owner, what was fixed and what nobody looked into are in test_plan.md, gate 13.
+- The joint reader is measured with three separate roles: R7 writes the cases and holds the key, another agent answers as the reader, R7 scores. The own score of F1 (32 of 32) is not used.
+- The logic checks of D1 catch 88 of 90 faults of their author and 6 of 40 unseen ones. More rules about labels will not close that. The second reader of the brief (D6) comes forward: code writes the formulas of a model out in words, a model that did not build it reads them once, and code recalculates each objection and drops what does not hold.
+- Which of the 40 were missed is told to nobody who fixes. Only the score is written down here.
+- Trial merge of the old desktop faults (G1): 5435 passed, 7 failed, 4 errors. The seven are real and pass on 07d36e7c6; the errors were a page that took over 15 s on the full machine and passes alone. Not joined.
+- The lead reported this run as "no failures so far" from 39% to 95%, from the last lines of the log. The first two failures stood at 5%. `testkit/run_state.sh` counts them over the whole log and is used from now on.
+- The files of a chat go only to a service that this chat already uses. A second reading by a model of the same service is fine; another service only when the person chose it. Without that there is no second reading, and the footer says so.
+- After a repair that a reader asked for, code compares all figures. One that changed without an objection to it puts the file back.
+- The model check by a second reader was measured on 52 workbooks (40 with one unseen fault, 12 right) by six agents without the key, standing in for the app's model: 39 of 40 named, 38 after the proof, 1 of 12 right ones stopped. Not a live result. D6 had been told general kinds of mistakes and now gets general fixes from this set, so gate 1 is decided on a new set by a new author, with 20 right models.
+- The one false alarm came from our own calculator (SUMIF with a wildcard gave 100% for 7.79%). A formula the calculator can't work out for certain never counts as proof.
+- An existing file is changed only where the request says so. A small change never replans a deck; hand edits are kept, or named before anything replaces them.
+- The decision on a page comes as one value from the job sheet and is compared with the page's own by code. A page check that still fails after one try is told to the person.
+- The second exam set for the model check is written by an author who saw neither the check nor the first set: 10 other kinds of model, 40 faults, 20 right models (10 of them unusual). It stays closed in `~/mp-private/exam-b/` (SHA256SUMS starts 011a7e16b21ce396) until D6 has handed over its fixes, and is used once. Bar, set now: at least 36 of 40 after the proof, at most 2 of 20 right models called wrong.
+- A mistake counts as caught when a reader names it and code can prove it, not when the reader was given the figures. A5's test of misquoted charts had moved from "95% caught by code" to "95% caught or shown to the reader"; it goes back to 95% caught, by code and recorded blind answers together. A5 joins with F1 or not at all.
+- Code never writes one figure over another because names or values look alike (claims.py, trace.py, truth.right_exhibits). It asks, with both values.
+- "Updated to match" is said only after code has read the finished file again and found every recorded figure with its new value. Otherwise the file is marked and the reply names what may be old.
+- Order of joining stays C1 before S1, A2 and E1; they wait for C1's honesty rule, not for all of its points.
+- Every first message is read for the job sheet, in the background. A small extra reading of small talk is the lesser harm; "Write a note on Acme" without a note and without a word is the greater one.
+- The check of series never refuses to build: it left people no way on. It builds and asks, with both values.
+- Permission mode of a new installation: two places disagree. `app/defaults/meshpool.config` ships "ask" and wins; the built-in default (config.py) and the notes of 0.0.53 say "skip", and `docs/plan/swarm/decisions.md` says the owner approved "skip" on 24 December. This run changes nothing: "ask" stays, the more careful one. For the owner, before the release: keep "ask" and correct the notes, or ship "skip". It goes into the report.
+- One reader judges meaning at the end of a turn: F1's. The parts for charts (A5), takeover papers (S1) and the reply (A2) hand it facts and prove their own objections; one call for a turn. Checks made of word lists had good numbers on their author's cases and failed on new ones each time (B1, D1, S1, A5, A2).
+- An author's own cases are no evidence for the board. A row says who wrote the cases.
+- Before the sealed set of 60 workbooks is used, the 52 known ones are read again as a rehearsal. Its numbers are never reported as a score. The set is used once, after D6's last change to prompt or proof; any later change to either needs a new set.
+- A case is never taken out of a count because it came out badly. A wrong key is corrected and the case moves to the other side; a poor case stays and counts against us. Tests of the reader print both counts and hold them to the bar, they don't say "none".
+- A deck that comes out of a deck of the person's own is an edit, however much text changed; only a deck begun from nothing in code is held back. A file held back is always named to the person, with the place where it lies.
+- In Ask mode a file can leave the computer without a question through a mail or copy program in a script; that is so in today's app. It gets one general answer after the refusals branch is joined, no list of programs. If it isn't finished by the freeze, the report says so.
+- With one allowed model, that same model does the second reading in a fresh call, and the note says so.
+- A repair of a sentence never changes the data of a chart or a table.
+- A cause that no file gives is asked about once, not stopped; a figure that stands nowhere is a fault.
+- A chat's content goes only to the service that chat runs on, unless the person has chosen another one for that purpose where they can see it. Today some helpers (titles, scans, critics, transcription) don't keep to it; F1 mends that as an item of its own.
+- An order to the assistant hidden in a file is told to the person, with the file's name and without repeating the order, even when its words can't be quoted.
+- A test that fails now and then is first treated as a fault of the app. B1's "flake" was one: the note about a finished build was lost for good when the app closed at the wrong moment. The next one of this kind, a message of the person's that isn't shown after a restart, goes to B1 before new work.
+- One of R3's scripts ran 40 chats without `swarm_env.sh`, because its path pointed to a checkout that was gone. The model was scripted and the address dead, so nothing should have gone out; M3 holds the gateway's own spend figure against the ledger before the first paid call, and the scripts now stop when the file is missing.
+- The sealed set of 60 workbooks is read on the branch that holds D1's checks and D6's reader together, because that is what people get.
+- WebKit sometimes holds the first wheel turn on a page that isn't drawn yet, also on the start commit. The audit gives that turn as soon as the page can be seen and counts a miss at the first try; a turn before the drawing is measured apart, with a bare page as the control, and goes to the real Mac check in `pilot.md`.
+- No word in a person's message decides any more that something is a software bug ("before they break the covenant"); only changed source code and a failed check do.
+- A first message that isn't small waits up to 8 seconds for its reading even when the turn made no file, so that files nobody made are noticed; the reply stands and the person can go on writing meanwhile.
+- The proof of the model reader shows that a figure moves, not that a choice was wrong. A choice somebody can defend goes to the builder as a question with both values; the sealed set waits for one more practice round after that change.
+- A warning that can't name the figure and its place isn't shown to the person.
+- A wrong figure is always told. If no model can write the sentence in the language of the reply, it stands in English as meshpool's own note beside the reply, not in its text.
+- A file the check couldn't read silences only "stands in none of your files"; a contradiction with a file it did read is still told.
+- A reply is saved as a file only when the person asked for that kind of file as the result and none came, and they are told. Never because of the kind of a file they gave, and never besides files that were made.
+- `testkit/planted_faults_40.py` is closed to D6 from now on and becomes the second blind test of the model reader, after exam-b.
+- The look for something to learn from a chat runs after the reply, at most once in a chat, and is counted by itself; the limit of model calls for an answer isn't raised for it.
+- A check that runs out of time is recorded as not made; it is never dropped in silence.
+- Undo: faults where a person loses work or is told something false are mended before the join, also those that today's app has.
+- When no model could read a request, words don't decide in its place: meshpool saves no file out of a reply by itself. The agent is asked once whether a file it owes is missing; if that fails too, the person can save the reply as Word, PDF or Excel themselves.
+- What a person answered stands. A reading that doubts it asks beside it and never wipes it.
+- C1 ran one short script once without `swarm_env.sh`; it edited a small test workbook and has no model call in its path. As with the earlier cases, M3 compares the gateway's own spend with the ledger before the first paid call.
+- meshpool's own lines about files stand beside the reply, never in its text, which people copy and send on.
+- The first half of the desktop branch's join tests (977567f2a) was stopped by the lead's own time limit at 96 %, 11 failed and 7 errors, before it had named them. It counts as not run. Join tests now go in small parts that keep every name, on the next commit that stands still.
+- "Was not made" is a claim about the disk: it is said only when no new or changed file could be the one asked for.
+- "Updated to match" stands under a file only when every place of a changed figure was found again and read back with its new value.
+- The proof of an objection has three outcomes: shown, refuted by the very place the line speaks of, and neither. What is neither goes to the agent once as a question; it is not dropped, and not told to the person as a fact.
+- meshpool writes no correction of its own into a reply. What the person has called wrong isn't said again in that chat.
+- finance/w-U0 (the test users and their tool, no code of the app) joins first, on its own tests and six played sessions.
+- Steps keep their network access in this release. Cutting it until the person says yes would stop price downloads, installs and git in the middle of ordinary work, and it can't be enforced equally on Windows. The questions before something private leaves the computer stay as they are.
+- The scratch folder meshpool gives a chat needs no question for saving, changing or deleting; links out of it, ".." and another chat's scratch folder still ask.
+- No file is written over, deleted or moved when its copy for Undo can't be kept, unless the person says yes to that file. In a mode that never asks, the step stops and says why.
+- A guess from the words of a request never takes tools, time, checks or the right to change files away. It may only choose what costs nothing when it is wrong.
+- The 100 new cases and 30 false objections that decide on the proof of objections were fixed on 26 December 2026, 05:50 UTC, before the new code was finished. SHA-256: key 6adf4deea9fca861987c0973813a7199d83c53df5f978cbcfa0c6770821e62b6, false objections de8503a593ac0d4baa2360a216047c22cb1a8b1a8c9fc944d60bdb1a0b0aa3fa, cases 85ec26c061102407dd5dc0c8f1a477eec153969fa3451d96f8eba9ddb544eaf4. Bars: at least 43 of 50 faults told rightly, at most 2 of 50 right ones called wrong, at most 3 of 30 false objections reach the person.
+- Figures in finished files: code replaces digits only, in the form that stands there; it never adds a unit from a sheet's heading and never cuts a person's sentence. A place whose row or column heading has changed is "not known". "Checked" and "Updated to match" are said only after the whole finished file was read again; what wasn't read is named.
+- Nothing is put back on its own. Undo brings a file back, or removes one, only when its content is still exactly what the step left there; otherwise it stays and is named, and the older version can be had under another name.
+- The 24 new takeover decks for the changed question were fixed on 26 December 2026, 06:02 UTC, before the commit that changes it. SHA-256: decks 4037acc8318ea034cf4c2582b04bef331189561628176ece46f1974cddbff86f, key c0f433fdba7c44068517f97f07c0908cbeb7ec13cc9ef0be788c2c71a02bb562. Bars: 85% of the 12 gaps told rightly, at most 1 of 12 complete decks called incomplete.
+- A call that a model writes as text never runs when its command, path or address also stands in something the chat has read. The model is told that nothing ran.
+- A model's fault is stated as a fault only when something in the model itself contradicts the formula (a label, a note, the same figure elsewhere, its neighbours, an identity). A definition that a careful person may choose is asked as a question with both values, however sure the reader is.
+- The app never rewrites the text of a person's command. A guard on a program is set from outside it, loads nothing the program could load itself, and where it can't be set the app asks first.
+- A yes covers the files its question named and nothing else.
+- How that is decided: code compares the formula with the proposed one and states a fault only for the same cells with other arithmetic, a constant that its own quoted unit refutes, a check that fails now and then passes, or a neighbour in the same line worked out the proposed way. A line that nothing reads is told as that fact with both values, not as a fault.
+- 26 December 2026: the owner has no more budget for this run. No paid call is made at all, the 20 USD are not used, no new agents and no new test rounds. Every branch is saved as it stands; only what is finished and tested may still join finance/integration. Nothing goes into main, because the gates have not passed.
+- 26 December 2026, later: the owner asks for a way to test on this account, proven open-source parts and no more lowest scores. Agents of this account answer in place of the paid model, for the app and for a plain agent, with a blind judge. This replaces "no new test rounds" for unpaid tests only; still no paid call.
+- The loop stays. In fourteen kinds of failure it finished every time, and Pi once didn't. What lost the pairs was around it: refusals, checks and the slides engine.
+- Office files are written with openpyxl, python-docx, python-pptx and LibreOffice by the model itself. A file that follows the person's own is held to that file, not to our house style. Our slides engine is for a new deck or a new look.
+- Where finance/w-lighter and finance/w-A4, w-A5 or w-B1 change the same place, w-lighter goes first: it has pairs behind it, they don't.
+- Which model is the default is the owner's choice, because it is a question of cost. The numbers are in `research.md`.
+- 26 December 2026, evening: the owner wants better and steadier slides, no more reviewers and agents, and as much as possible copied from Claude Cowork, then ChatGPT Work. This replaces the rule of 10 December against decks made with code: a new deck is now written by the model with ready page parts, and the slides engine stays for decks it made itself.
+- No agents are started any more. The lead answers the app's requests to the model by hand. That tests the app, not the default model, and the report says so.
+- House style is asked only of decks our engine drew. A deck the person brings is changed in place and keeps its look.
+- Another model reads a file only when its author never looked at the pages. No hidden call traces figures after the author has looked.
+- The tool to look at pages and the slides guide are there whenever a file is made. Nudges written for programming are off in ordinary chats.
+- Only text under the Apache licence is copied. From OpenAI's guide the method is taken, not the words.
+- A table that reads from the right is turned in a copy for LibreOffice only; the person's file isn't touched.
+- `finance/w-join` holds what may go on: the lighter way of making files, scrolling, and the logic checks of finance models, which are plain code. The branches that add readers and proofs (A1, A2, A5, B1, C1, E1, F1, S1, D6) stay saved and are not joined, because the owner wants no more reviewers.
+- A question to the person still waits 5 minutes and then the step is skipped, as in the released app. Waiting for ever once cost a long run hours.
+- A model that writes through the shell can put back text the person had changed by hand; the guard covers only the file tools. Left as it is, because closing it needs one more hidden rule, and Undo brings the text back. It kept gate 3 one short until two other cases were mended.
+- Thinking: 64,000 tokens of room, the maker's own default effort unless the person picks one, and all thinking is passed back between steps. The menu's Low, Medium and High are sent as low, high and max. Side checks stay on low.
+- A document goes back to the model only for a real fault in it, never for how one house writes. A deck goes back for words over words, cut off or off the slide, whatever the message was called; not for a fault that the person's own file has too.
+- A slide with such a fault may go back twice, everything else once. What is left then is said in the reply.
+- A repair is measured by the fault it was asked for. Before, the app put back broken pages that the model had mended.
+- A chat with a file keeps its tools: the list may grow, not shrink. The Word tool is there for every file job.
+- A short question in a chat with files gets the full time. The 30-second limit is for questions without files.
+- A bridge chart may start its axis above zero, and says so.
+- In a workbook any clear blue marks an input, and one line on top may name the source of a tab. Fonts without a name get the workbook's own.
+- How long a job of many small steps may go on follows the numbers in the request.
+- Undo doesn't keep files in folders that Git ignores, such as "build". Left as it is.
+- Codex, Pi and Hermes make a new deck the way meshpool's own agent does.
+
+## 27 December: the run to 0.0.55 (`brief-0.0.55.md`)
+
+- 0.0.54 was never published: the public release and `main` are 0.0.53. The blind comparison uses the 0.0.54 commit (e6d1b416f) as asked, the update is tested from 0.0.53 and from 0.0.54, and the release notes carry the news of both.
+- `swarm_env.sh` shuts the network. A shell without it is used only for `git`, `gh` and fetching public material (logos, skills, documentation), never to start the app or a test.
+- The stand-in writers that play cases are not builders. They run a few at a time, on the smallest Claude model.
+- Test 2 of "Look here for trouble" (a messy workbook) belongs to the lead, 1, 3 and 5 to task 1, 4 to task 2.
+- A finished file is no longer read by a second model. Its view was an opinion, and what is provable is found by the checks in code.
+- A figure of a memo or deck that stands in no cell of the workbook goes to the log only. It can be the sum of two rows, and that can't be told from a wrong one.
+- People have 0.0.53: 0.0.54 was never published. So the update is tested from the published 0.0.53 and from the 0.0.54 commit.
+- The slides engine is offered only for a company look set in Settings. In a finance chat it was still listed, and it drew a buyout of its own beside the one that was worked out.
+- Connectors: market data comes first for everyone, not only for finance users. Slack and Notion left the first view of Plugins and stand under "Show more".
+- Connectors that need a client ID from the vendor (LSEG, PitchBook, Asana's new address) say "Set up" and show the steps. No vendor was tried with a real account. Pipedream's own sign-in service answered 503 on 27 December, so its card stays as it was.
+- The separate reader of a finished file is chosen from the person's words only. The name of an attached file ("Lease summary") had made a credit paper be read by "the landlord".
+- Room to finish: the app keeps asking for 64,000 tokens and counts on 16,384 on meshpool's gateway. Asking for only 16,384 would hide a raised limit until a release, and the reply is the same either way.
+- A call that is cut off is never run. What it had written is kept in the chat's scratch folder, not in the person's folder, and the model goes on from its last line.
+- After a reply that was only thinking, the next one is asked for with the lowest effort. This holds for that one reply, also when the person chose High.
+- An upright A4 page is only for something that will be printed. "One slide for my boss" came out as a printed sheet.
+- Text on a bar and the length of a title are taste. They go to the log, not back to the model.
+- A broken page goes back once a turn. Only a file that doesn't open or a cell with an error goes back a second time.
+- Figures in a photo are read twice: by the model, and by the reader in the Windows and Linux apps. The Mac app has no such reader, so there the model looks a second time at an enlarged cut.
+- The cases with photos are played with that reader in place on both versions, 0.0.54 too, as in the Windows and Linux apps.
+- 27 Dec: photographed Arabic pages are read at two sizes, and a figure the two sizes read differently shows both ("[6,500 or 61,500]"). 71 of 79 figures of three photos are right, 49 before. It takes about twice as long. Measured on one case only.
+- 27 Dec: the name of an attached file no longer counts as something the person asked for; a letter was sent back because a price list had "4 Dec" in its name.
+- 27 Dec: when a figure typed into a workbook is one digit off what the reader saw in the photo, the model is sent back to it: a printed total settles it, else the reader's figure is used and named as one to confirm. An enlarged second look was tried first and kept the wrong digit three times of six.
+- 27 Dec: my comparison of the Arabic runs with the key had 143,560 where the page has 142,560 and left out one line. With that put right, none of the runs up to then had every figure right. The message now says when a total fits two pairs of figures.
+- 27 Dec: the reader joined labels and figures by height alone, so on a page photographed 2.5 degrees askew each label stood beside the next row's figures. Lines now follow the tilt of the page. In the buyout case's photo the terms of two loans were mixed for the same reason.
+- 27 Dec: the first final Arabic run, on 99904eb3b, failed: cash 32,905 for 33,905, 2024 depreciation 10,000 too low, other creditors 1,000 too low. That commit is not released. The reader now also gives its second choice for each unsure digit, and a figure changes when that is the only change that closes a printed total. The text shows both, so a page that really doesn't add up is still seen. Picking the likelier of two was tried first and was wrong in 17 of 100 made-up columns; the strict rule in about 1.
+- 27 Dec: all eight final cases are played again on the new commit, once. The first GitHub run is left to finish on the old commit, so the second and last one is used only after the cases pass.
+- 27 Dec: the bridge chart takes the same number format as the other charts ("#,##0"); it printed those signs in place of the figures.
+- 27 Dec: the second final Arabic run, on daf40127a, failed too: cash 32,905 for 33,905 and 2024 depreciation 10,000 too low, and the reply didn't name them. That commit is not released. The cause was ours: the first message told the model to enlarge and look again, and the finishing message said a second look proves nothing. Now both say the reader's figure goes first, and a figure still in dispute is named to the person under the reply.
+- 27 Dec: a grand total can also be one subtotal plus the row above it, so the reader checks that sum too. On made-up columns with totals it corrected 3,654 figures rightly and 59 wrongly; on columns without totals it changed 22 of 6,000. The replaced reading is always shown beside the new one.
+- 27 Dec: "You asked for an Excel model. This reply did not produce one" stood under "cut the deck to 3", though the first reply had made the model. It now looks at everything the chat has made, and at the person's words only, not at the names of attached files.
+- 27 Dec: a legend that needs two lines is no longer pinned to the left; on a board slide its second line ran through the axis' top figure. Figures over side by side columns that run into each other are named to the model.
+- 27 Dec: this is the last fix for the Arabic case tonight. If it fails again on the final commit, 0.0.55 is not published.
+- 27 Dec: correction to the line on photo cases above: the buyout case on 0.0.54 was played without the reader. Its figures from the photo were right all the same. The Arabic case on 0.0.54 had the reader.
+- 27 Dec: "the formulas could not be calculated on this computer" stood under a workbook that had every result in it, because six formulas gave an empty text. An empty text now counts as a result; a formula with none is still named.
+- 27 Dec: File > Info of a new deck said "Steve Canny, 2013", and of a new workbook "openpyxl", the names of the libraries. A deck now has its own title and today's date there, and no made-up author.
+- 27 Dec: the budget case gave 615m for the year; the key says 637m. It repeated the month's whole gap, lost volume included, though the request put volumes back at budget. 0.0.54 gave 622m the same way. The guide for budget work now says to work the months left out line by line from what drives each line.
+- 27 Dec: that is a fault in a figure, so daf40127a's successor e2909f9a8 is not released either. All eight cases are played once more on the next commit; the earlier rounds and their failures go into the report.
+- 27 Dec: the third final Arabic run, on 5dd6bfe9b, failed as the first two did: cash 32,905 for 33,905, and the stock worked out from it 269,915 for 268,915. As decided before that run, 0.0.55 is not published tonight. It is not played again until it passes by luck. Of the four runs on frozen commits, one had every figure right (e2909f9a8).
+- 27 Dec: the warning that should have named the cash figure to the person was written into the log and never sent to the chat: our mistake, and the test had only looked at the function that writes it. It reaches the screen now, and the test plays a whole turn.
+- 27 Dec: the model kept its figure because "the total fits", but it had worked out the stock from that same total. The message now says that such a total proves nothing.
+- 27 Dec: the other seven cases, the measurements and the blind comparison are still finished on 5dd6bfe9b, so the owner sees where it stands. The second GitHub run is kept for the next candidate.
+- 27 Dec: the slide kit named a summary panel only when it lay across the whole page; one under a table in a column went through. Any panel under the rest of its column is named now.
+- 27 Dec: the blind comparison on 5dd6bfe9b: the new version is better in seven of eight cases and worse in one, the reconciliation. Condition 4 allows nothing worse that a person would notice, so it isn't met either. The key agrees with the judge: 21 missing refunds found, there are 23, and 138.70 stands under "we just wait" on a rule nobody gave.
+- 27 Dec: the guide for reconciliations now says that "late" is shown by other items of the same kind, never assumed, and that this month's fees are this month's cost.
+- 27 Dec: raw figures such as 1.07773015600891 stood in three of eight workbooks. The workbook check names figures without a number format when three or more in a column show unrounded or with uneven places; the person's own file keeps its look. It is a hint while the file is made, not a fault: as a fault it also spoke about the good model of the planted faults test. Not played in a case yet.
+- 27 Dec: the first GitHub run (99904eb3b) failed on Linux: the LibreOffice we ship, 26.2, calls a formula with #REF! written in it #NAME?. The app now names the error that Excel shows. The test stays as it was. The second run isn't used tonight, because the cases failed.
+- 27 Dec: Python 3.10 on GitHub had a third failure, a matter of timing: a turn that starts within a second of the last one's end took its list of files for its own. The app now remembers the list as the last turn left it.
+- 27 Dec: the overlap check on 5dd6bfe9b found the source of a memory cut off at 800 by 600 with the sidebar open. My first repair, dots, left 30 pixels of it; a short run of the check with the sidebar closed had passed it wrongly. A narrow row now leaves out two of its four parts, and the whole check passes, 370 of 370.
+- 27 Dec: the owner told me to merge now and make a new version to try. Merged with conditions 1, 3, 4 and 5 of the 0.0.55 brief not met. Test builds first; the public release still needs the tests green on its commit.

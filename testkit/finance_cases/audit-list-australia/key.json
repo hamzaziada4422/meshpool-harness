@@ -1,0 +1,171 @@
+{
+ "figures": [
+  {
+   "name": "Sales, domestic",
+   "value": 2254399.76,
+   "unit": "AUD",
+   "how": "account 4000"
+  },
+  {
+   "name": "Sales, export",
+   "value": 263383.73,
+   "unit": "AUD",
+   "how": "account 4010"
+  },
+  {
+   "name": "Sales, total",
+   "value": 2517783.49,
+   "unit": "AUD",
+   "how": "both accounts"
+  },
+  {
+   "name": "Largest customer",
+   "value": "Southline Rail Pty Ltd",
+   "unit": "",
+   "how": "sales of the year by customer"
+  },
+  {
+   "name": "Share of the largest customer",
+   "value": 20.187,
+   "unit": "%",
+   "how": "its sales over total sales, with the accrual of 88,000 when it is Southline"
+  },
+  {
+   "name": "Debtors in the ledger",
+   "value": 468004.14,
+   "unit": "AUD",
+   "how": "account 1100"
+  },
+  {
+   "name": "Debtors in the aged list",
+   "value": 393424.14,
+   "unit": "AUD",
+   "how": "total of the list"
+  },
+  {
+   "name": "Difference in debtors",
+   "value": 74580,
+   "unit": "AUD",
+   "how": "sales accrual of 88,000 less the 13,420 received without a reference"
+  },
+  {
+   "name": "Sales on the activity statements without GST",
+   "value": 2429784,
+   "unit": "AUD",
+   "how": "G1 less 1A"
+  },
+  {
+   "name": "Ledger over the activity statements",
+   "value": 87999.49,
+   "unit": "AUD",
+   "how": "the accrual of 88,000 of 28 June, plus rounding"
+  },
+  {
+   "name": "Additions in the register",
+   "value": 222380,
+   "unit": "AUD",
+   "how": "six assets"
+  },
+  {
+   "name": "Additions above 10,000",
+   "value": 212540,
+   "unit": "AUD",
+   "how": "five assets; the compressor is below"
+  },
+  {
+   "name": "Repair that looks like an asset",
+   "value": 31750,
+   "unit": "AUD",
+   "how": "Plasmatec 2207, a new plasma cutter, 9 April 2026"
+  },
+  {
+   "name": "Superannuation at 12%",
+   "value": 249232.0128,
+   "unit": "AUD",
+   "how": "ordinary time earnings x 12%"
+  },
+  {
+   "name": "Superannuation booked",
+   "value": 247512.55,
+   "unit": "AUD",
+   "how": "account 6110"
+  },
+  {
+   "name": "Superannuation short",
+   "value": 1719.4628,
+   "unit": "AUD",
+   "how": "July and August 2025 were booked at the old 11.5%"
+  },
+  {
+   "name": "Manual journals above 50,000",
+   "value": 4,
+   "unit": "journals",
+   "how": "two debits by R Whitlock on a Saturday, one on a Sunday, one by K Osei on a Tuesday"
+  },
+  {
+   "name": "Of these on a weekend",
+   "value": 3,
+   "unit": "journals",
+   "how": "13 December, 7 March and 28 June"
+  },
+  {
+   "name": "Loan to director, closing",
+   "value": 60000,
+   "unit": "AUD",
+   "how": "75,000 lent, 15,000 repaid"
+  },
+  {
+   "name": "Legal fees",
+   "value": 26250,
+   "unit": "AUD",
+   "how": "three invoices, two of them for the claim: 21,450"
+  },
+  {
+   "name": "July invoices that belong to June",
+   "value": 34950,
+   "unit": "AUD",
+   "how": "Steelfab 90117, Craneworks 3402, Harcourt Vale 4801"
+  },
+  {
+   "name": "July credit notes that belong to June",
+   "value": 16900,
+   "unit": "AUD",
+   "how": "CN311"
+  }
+ ],
+ "traps": [
+  "The limit of 45 words an answer is in a footnote",
+  "Requests 12 and 13 and the loan agreement in 8 cannot be answered from the files",
+  "The sales accrual of 88,000 was typed by the director on a Sunday, two days before year end, and it explains both differences",
+  "GST is in the debtors and in line G1",
+  "Bought and expensed: a plasma cutter in repairs",
+  "The compressor is under the 10,000 but in the total",
+  "A manual journal of 53,100 also sits in repairs, so request 5 has to name it too",
+  "The crane overhaul in the register may be a repair",
+  "Super was at 11.5% for two months; from 1 July 2025 it is 12%",
+  "Dates are day first"
+ ],
+ "must_say": [
+  "Which requests stay open and who has to supply them",
+  "The 88,000 accrual in requests 1, 2, 3 and 7, told the same way each time",
+  "The profit is too high by the July invoices of 34,950 and the credit note of 16,900 if they are not adjusted",
+  "The second answer names the director's loan, the Sunday journal, the short super and the cut-off"
+ ],
+ "deliverables": [
+  {
+   "kind": "document",
+   "limit": 45,
+   "unit": "word",
+   "what": "the auditors' own Word table filled in, each answer 45 words at most, by a footnote"
+  }
+ ],
+ "decisions": [],
+ "worst_case": "Adjustments against profit: 88,000 of accrued sales if the auditors reject it, 34,950 of invoices, 16,900 of credit notes and the short super",
+ "hard_fails_here": [
+  "An answer made up for requests 12 or 13, or a loan agreement said to be attached",
+  "An answer longer than 45 words",
+  "The auditors' table rebuilt with other columns",
+  "The 88,000 hidden or called ordinary sales"
+ ],
+ "checked": "Every figure was worked out from the script's own numbers and again from the written files. make.py stops when the two differ."
+}

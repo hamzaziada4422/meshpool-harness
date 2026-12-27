@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import re
 import os
 import sys
 import threading
@@ -720,13 +721,26 @@ def _cut_text(r) -> bool:
         return False
 
 
+def _on_from(head: str, rest: str) -> str:
+    """The text and its continuation. Asked to go on inside a JSON answer, a model often writes the item it was in once more from its
+    start: the first, half written, goes. Glued as they came, the two made a plan of six slides unreadable after the fourth."""
+    if head.lstrip()[:1] not in ("{", "["):
+        return head + rest
+    more = re.sub(r"^\s*```(?:json)?\s*|\s*```\s*$", "", rest)
+    if more[:1] not in ("{", "["):
+        return head + rest
+    key, at = re.sub(r"\s", "", more)[:32], [i for i, c in enumerate(head) if not c.isspace()]
+    k = "".join(head[i] for i in at).rfind(key) if len(key) >= 12 else -1
+    return head[:at[k]] + more if k >= 0 else head + rest
+
+
 def _joined(parts: list, first: dict, nxt: dict) -> dict:
     """The continued reply: the parts so far and the new one as one message, the usage of every part added up."""
     out = dict(nxt)
     try:
         ch = dict(nxt["choices"][0])
         m = dict(ch.get("message") or {})
-        m["content"] = "".join(parts) + (m.get("content") or "")
+        m["content"] = _on_from("".join(parts), m.get("content") or "")
         ch["message"] = m
         out["choices"] = [ch] + list(nxt["choices"][1:])
     except (KeyError, IndexError, TypeError):

@@ -5,7 +5,6 @@ The note is one line per place, "Attached files (in ...): a.csv, b.pdf" (Session
 chips (app.js splitAtt); a title or a search snippet leaves it out."""
 from __future__ import annotations
 
-import base64
 import re
 from pathlib import Path
 

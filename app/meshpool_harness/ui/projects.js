@@ -82,7 +82,7 @@
       <div class="pjgrid">
         <section class="pjmain" aria-label="Chats in this project">
           <h2>Chats${chats.length ? `<span class="cnt">${chats.length}</span>` : ""}</h2>
-          ${chats.length ? `<ul class="threads pjchats">${chats.map(t => thHTML(t)).join("")}</ul>` : `<div class="pjempty"><b>No chats yet.</b><span>Type a message below to start the first chat in this project. It will follow the instructions and use the files and memory on the right.</span></div>`}
+          ${chats.length ? `<ul class="threads pjchats">${chats.map(t => thHTML(t)).join("")}</ul>` : `<div class="pjempty"><b>No chats yet.</b><span>Type a message below to start the first chat in this project. It will follow the instructions and use its files and memory.</span></div>`}
         </section>
         <aside class="pjside">
           <section class="card" id="pjBrief" aria-label="Project brief"></section>

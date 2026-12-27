@@ -1,0 +1,21 @@
+{
+ "id": "headcount-plan-india",
+ "area": "finance teams: headcount plan",
+ "person": "HR finance partner, testing laboratories",
+ "messages": [
+  {
+   "text": "need the FY28 headcount plan for meera. everything is attached, limits are in the photo. one side A4 + excel. pls say clearly what we take and what we cut",
+   "files": [
+    "HRIS_extract_31Dec2026.csv",
+    "Hiring requests FY28.xlsx",
+    "rules for the plan (mail from Meera).txt",
+    "IMG_4417.jpg"
+   ]
+  },
+  {
+   "text": "and if we push all new joiners by a quarter?",
+   "files": []
+  }
+ ],
+ "lang": "en"
+}

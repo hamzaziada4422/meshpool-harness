@@ -11,6 +11,7 @@ Exit code 1 when any error-severity failure remains.
 """
 from __future__ import annotations
 
+import datetime
 import json
 import os
 import re
@@ -27,7 +28,7 @@ from openpyxl.utils.cell import column_index_from_string, get_column_letter, ran
 from .common import evidence_id, load_rules, sha256, summarize
 from .common import failure as F
 from .ooxml_check import check as ooxml_check
-from .plain_budget import is_plain_budget, literals, verdict
+from .plain_budget import adds_days, gives_date, is_check, is_plain_budget, literals, said_in, verdict
 from meshpool_harness import xl_cells as XC
 from meshpool_harness.core.swallowed import swallowed
 
@@ -242,6 +243,15 @@ def _color(cell) -> str | None:
     return None
 
 
+def _blue(col: str | None) -> bool:
+    """A clear blue marks an input as well as 0000FF does: a workbook in the person's colours has its own shade."""
+    try:
+        r, g, b = (int(str(col)[i:i + 2], 16) for i in (0, 2, 4))
+    except ValueError:
+        return False
+    return b >= 0xA0 and b - max(r, g) >= 0x40
+
+
 def _why(e: BaseException) -> str:
     """Why LibreOffice did not recalculate, in a few plain words (the error's own text, cut short)."""
     try:
@@ -344,6 +354,16 @@ def _master_cells(wb, loc, depth: int = 0) -> set:
     return out
 
 
+def _bare(col, value) -> list:
+    """The cells of a column whose figure a reader sees unrounded: five decimals or more, or amounts of a hundred and up with one decimal
+    here and two there. Only from three on, so a single figure somebody typed is left alone."""
+    got = [(c.coordinate, x) for c in col if c.number_format == "General" and type(x := value(c)) in (int, float)]
+    long_ = [at for at, x in got if abs(x - round(x, 4)) > 1e-9 * max(1, abs(x))]
+    cents = [at for at, x in got if abs(x) >= 100 and x != int(x) and at not in long_]
+    uneven = len({round(x, 1) == round(x, 2) for at, x in got if at in cents}) > 1
+    return [at for at, _ in got if at in long_ or at in cents] if len(long_) > 2 or uneven and len(cents) > 2 else []
+
+
 def validate(path: str, rules: dict | None = None, recompute: dict | None = None, before: str | None = None,
              do_recalc: bool | None = None) -> dict:
     rules = rules or load_rules()
@@ -359,6 +379,11 @@ def validate(path: str, rules: dict | None = None, recompute: dict | None = None
                               fix_scope="renderer"))
         return {"file": str(path), "sha256": file_sha, "failures": failures, "stats": {}, "evidence": {},
                 "rules": {r: "not_run" if st == "pass" else st for r, st in summarize(failures, RULES).items()}}
+    for ws in wb.worksheets:                             # a formula written out as text (a list of changes) calculates nothing
+        for row in ws.iter_rows():
+            for c in row:
+                if c.data_type == "s" and str(c.value).startswith("="):
+                    c.value = "\u200b" + c.value
     sheets = set(wb.sheetnames)
     names_raw = _defined_names(wb)
     names = {}
@@ -404,9 +429,20 @@ def validate(path: str, rules: dict | None = None, recompute: dict | None = None
         except Exception:
             return None
 
+    def dated(sheet, coord, deep=6) -> bool:
+        """The cell is a date: by its format or value, as what a date function gives, or as a dated cell plus or less some days."""
+        x = wb[sheet][coord] if sheet in sheets else None
+        if x is None or x.value is None or x.is_date or isinstance(v(sheet, coord), datetime.date):
+            return x is not None and x.value is not None
+        if not (isinstance(x.value, str) and x.value.startswith("=") and deep):
+            return False
+        return gives_date(x.value) or adds_days(x.value) and all(dated(*d, deep - 1) for d in _refs(x.value, sheet, names, sheets))
+
     roles = {ws.title: _role(ws.title, wb, R) for ws in wb.worksheets}
     plain_budget = is_plain_budget(wb)
     allowed_lit = {float(x) for x in R["literals"]["allowed"]}
+    from engines.sheets.graph import assumed
+    belongs = assumed(wb)                       # typed figures that formulas read as assumptions or data, on whatever sheet they stand
     in_colors = {str(c).upper()[-6:] for c in R["formatting"]["input_font_colors"] if c}
     link_colors = {str(c).upper()[-6:] for c in R["formatting"]["link_font_colors"] if c}
     graph: dict = defaultdict(set)
@@ -441,7 +477,8 @@ def validate(path: str, rules: dict | None = None, recompute: dict | None = None
                     if "[" in val and re.search(r"\[[^\]]+\.(xls|xlsx|xlsm)\]|\[\d+\]", val):
                         st["external_refs"] += 1
                         ext_cells.append(c.coordinate)
-                    bad = [x for x in literals(val, tolerance=plain_budget) if x not in allowed_lit]
+                    bad = [x for x in literals(val, tolerance=True, check=role == "checks" or is_check(val), dated=dated(ws.title, c.coordinate)) if x not in allowed_lit
+                           and not said_in(x, f"{_label(ws, c.row)} {ws.cell(hdr_row or 1, c.column).value}")]
                     if bad:
                         literal_cells.append((c.coordinate, val, bad))
                     if c.column in pcols and c.row != hdr_row:
@@ -461,8 +498,8 @@ def validate(path: str, rules: dict | None = None, recompute: dict | None = None
                     if c.column in pcols:
                         row_formats[c.row][c.number_format] += 1
                     col = _color(c)
-                    styled_input = col in in_colors
-                    if role in ("calc", "output", "checks") and not styled_input:
+                    styled_input = col in in_colors or _blue(col)
+                    if role in ("calc", "output", "checks") and not styled_input and (ws.title, c.row, c.column) not in belongs:
                         const_cells.append(c.coordinate)
                     if role == "input" and not styled_input:
                         style_issues.append((c.coordinate, "input_not_styled"))
@@ -494,18 +531,29 @@ def validate(path: str, rules: dict | None = None, recompute: dict | None = None
                                  "cross_sheet_formulas": st["cross_sheet_formulas"], "period_columns": len(pcols),
                                  "hardcoded_on_calc": len(const_cells), "formula_literals": len(literal_cells),
                                  "merged_ranges": len(merged), "frozen": ws.freeze_panes}
+        # a tab that no name calls a calculation and that is mostly typed figures (a trial balance, a budget) is the
+        # data itself: "replace each with a formula" had nothing to link to
+        if role == "calc" and not re.search(R["sheet_roles"]["calc"], ws.title) and st["constants"] >= 2 * st["formulas"]:
+            const_cells = []
         if const_cells:
             rule = "X9" if role == "output" else "X1"
-            failures.append(F(rule, "hardcoded_value", f"{ws.title}: {len(const_cells)} typed-in numbers on a {role} "
+            failures.append(F(rule, "hardcoded_value", f"{ws.title}: {len(const_cells)} typed-in numbers on a{'n' if role == 'output' else ''} {role} "
                               f"sheet ({XC.cell_list(const_cells, 16)}). Replace each with a formula that links to an "
                               "input cell.", sheet=ws.title, cell=const_cells[0], measured=len(const_cells), limit=0))
             failures[-1]["cells"] = list(const_cells)
-        for coord, f_, bad in literal_cells[:15]:
+        copies: dict = {}                       # a formula and its copies are one finding
+        for coord, f_, bad in literal_cells:
+            copies.setdefault((_r1c1(f_, ws[coord].row, ws[coord].column), *bad), []).append((coord, f_, bad))
+        copies = list(copies.values())
+        for same in copies[:15]:
+            coord, f_, bad = same[0]
             failures.append(F("X2", "formula_literal", f"{ws.title}!{coord}: formula {f_[:60]} contains the number(s) "
-                              f"{', '.join(f'{b:g}' for b in bad)}. Move each to a labelled input cell and reference it.",
-                              sheet=ws.title, cell=coord))
-        if len(literal_cells) > 15:
-            rest = [c for c, _f, _b in literal_cells[15:]]
+                              f"{', '.join(f'{b:g}' for b in bad)}. Move each to a labelled input cell and reference it."
+                              + (f" Copied to {XC.cell_list([c for c, _, _ in same[1:]], 12)}." if len(same) > 1 else ""),
+                              sheet=ws.title, cell=coord, measured=len(same)))
+            failures[-1]["cells"] = [c for c, _, _ in same]
+        if len(copies) > 15:
+            rest = [c for same in copies[15:] for c, _f, _b in same]
             failures.append(F("X2", "formula_literal", f"{ws.title}: {len(rest)} more formulas contain hardcoded "
                               f"numbers: {XC.cell_list(rest, 16)}.", sheet=ws.title, cell=rest[0],
                               measured=len(literal_cells)))
@@ -567,6 +615,12 @@ def validate(path: str, rules: dict | None = None, recompute: dict | None = None
                               sheet=ws.title, cell=first, measured=cnt, fix_scope="renderer",
                               severity="error" if k in ("merged_data_cell", "input_not_styled") else "warning"))
             failures[-1]["cells"] = these
+        raw = [] if ws.sheet_state != "visible" else [c for col in ws.iter_cols() for c in _bare(col, lambda c: v(ws.title, c.coordinate))]
+        if raw:
+            failures.append(F("X10", "bare_figures", f"{ws.title}: {len(raw)} figures have no number format and show as they were worked out, such as "
+                              f"{v(ws.title, raw[0])} in {raw[0]}. Give each the format that fits what it is: an amount, a ratio, a percentage.",
+                              sheet=ws.title, cell=raw[0], measured=len(raw), severity="warning"))
+            failures[-1]["cells"] = raw
 
         # X3 plugs, X4 tie-outs
         for r in range(1, ws.max_row + 1):
@@ -578,6 +632,8 @@ def validate(path: str, rules: dict | None = None, recompute: dict | None = None
                                   "through linked flows instead.", sheet=ws.title, cell=f"A{r}"))
             if re.search(R["historicals"]["tieout_label_regex"], lab) and have_values:
                 for c in pcols:
+                    if "-" not in str(ws.cell(r, c).value or ""):      # the figure to tie to, not the difference
+                        continue
                     x = v(ws.title, f"{get_column_letter(c)}{r}")
                     if _is_num(x) and abs(x) > R["historicals"]["tolerance"]:
                         failures.append(F("X4", "tieout_nonzero", f"{ws.title}!{get_column_letter(c)}{r}: tie-out "
@@ -765,14 +821,15 @@ def validate(path: str, rules: dict | None = None, recompute: dict | None = None
             return None
         sh, bang, coord = ref.rpartition("!")
         sh = sh.strip("'").replace("''", "'") if bang else host
-        if re.fullmatch(r"[A-Z]{1,3}\d+", coord.upper()):
+        if CELL_RE.match(coord.upper()):
             return sh, coord.upper()
         d = up.get(coord.upper())                       # a (sheet-qualified) defined name
         if d and "!" in str(d):
             dsh, _, dc = str(d).replace("$", "").rpartition("!")
-            if re.fullmatch(r"[A-Z]{1,3}\d+", dc.upper()):
+            if CELL_RE.match(dc.upper()):
                 return dsh.strip("'").replace("''", "'"), dc.upper()
         return None
+    from engines.sheets.words import kind as kind_of
     sign_hits = []
     if not have_values:
         no_values("X14", "Signs of added costs")
@@ -784,6 +841,8 @@ def validate(path: str, rules: dict | None = None, recompute: dict | None = None
                 fx = c.value
                 if not (isinstance(fx, str) and fx.startswith("=") and "+" in fx):
                     continue
+                if kind_of(_label(ws, c.row)) in ("asset", "nwc", "debt", "net_debt", "cash", "capex", "entry_price"):
+                    continue                                    # capex adds to the fixed assets, a drawdown to the loan
                 try:
                     toks = Tokenizer(fx).items
                 except Exception:
@@ -809,8 +868,12 @@ def validate(path: str, rules: dict | None = None, recompute: dict | None = None
                     val = v(tg[0], tg[1])
                     cost = bool(cost_re.search(lab)) and not not_cost.search(lab)
                     kinds.append((sign, ref, lab, val, cost))
-                if not any(not k[4] for k in kinds):
-                    continue                                    # a sum of costs is fine
+                earns = {"revenue", "gross_profit", "ebitda", "ebit", "ebt", "net_income", "cash_flow", "fcf", "cfads"}
+                if not any(not k[4] and kind_of(k[2] or "") in earns for k in kinds):
+                    continue                                    # nothing earned in it: a sum of costs, money to raise, a loss to cover
+                name = _label(ws, c.row).lower()
+                if any(not k[4] and k[0] == "+" and len(k[2] or "") > 2 and k[2].lower() in name for k in kinds) and not any(k[4] and k[2].lower() in name for k in kinds):
+                    continue                                    # EBITDA to "Adjusted EBITDA": a cost counted in it is added back
                 for sign, ref, lab, val, cost in kinds:
                     if cost and sign == "+" and _is_num(val) and val > 0:
                         sign_hits.append((ws.title, c.coordinate,
@@ -897,7 +960,7 @@ def validate(path: str, rules: dict | None = None, recompute: dict | None = None
                 bad = [loc for loc, val in flags if not (master and loc == master[0]) and not val]
                 where = "; ".join(f"{XC.quote_sheet(sh)}!{XC.cell_list([c for s_, c in bad if s_ == sh], 12)}"
                                   for sh in dict.fromkeys(s_ for s_, _ in bad))
-                failures.append(F("X12", "checks_failing", f"{len(bad)} integrity checks are FALSE: {where}.",
+                failures.append(F("X12", "checks_failing", f"{len(bad)} integrity check{'s are' if len(bad) != 1 else ' is'} FALSE: {where}.",
                                   sheet=bad[0][0], cell=bad[0][1], measured=len(bad), limit=0))
                 failures[-1]["cells"] = [f"{sh}!{c}" for sh, c in bad]
 
@@ -920,9 +983,9 @@ def validate(path: str, rules: dict | None = None, recompute: dict | None = None
     digest = rule_digest(failures, rules_status)
     try:                                    # the visible-checks recorder: the rules that ran (no-op when idle)
         from meshpool_harness import checks
-        checks.rules_ran("workbook_rules", "workbook rules", rules_status, subject=os.path.basename(str(path)),
-                         names={**{f["rule"]: f.get("message", "") for f in failures if f.get("status") == "fail"},
-                                **{d.split(" ", 1)[0]: d.split(": ", 1)[-1] for d in digest}},
+        from .findings import proven
+        told, names_ = proven(failures, rules_status)
+        checks.rules_ran("workbook_rules", "workbook rules", told, subject=os.path.basename(str(path)), names=names_,
                          unchecked=unchecked_list(failures))
         has_total = has_formula = False                  # what the closing line may say it checked ("totals" needs one)
         for ws in wb.worksheets:
@@ -1006,9 +1069,9 @@ RULE_ORDER = ("X5", "X12", "X6", "X14", "X3", "X13", "X7", "X9", "X1", "X2", "X8
 
 
 def _rule_rank(rule) -> float:
-    """RULE_ORDER position; the DCF MD rubric's blocking items ("DCF M1") come right after error values and checks."""
+    """RULE_ORDER position; the DCF MD rubric's blocking items ("dcf:errors") come right after error values and checks."""
     r = str(rule or "")
-    if r.startswith("DCF"):
+    if r.startswith("dcf:"):
         return 1.5
     return RULE_ORDER.index(r) if r in RULE_ORDER else len(RULE_ORDER)
 

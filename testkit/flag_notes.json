@@ -372,6 +372,7 @@
   "MH_USER_WORDS_FILE": "Set by meshpool for child processes: path of a file with what the user typed, read by the deck engine.",
   "MH_VERIFY_FINISH": "0: a code task that changed source may end without a check. By default it ends only after a check ran after the last edit and passed, or its failure was explained.",
   "MH_VISION": "0: the model is treated as unable to take images, so no pictures are sent.",
+  "MH_TEST_UI_LANG": "Test suite only: ar draws the parked Arabic interface, which nobody is offered since 0.0.54. Never a setting.",
   "MH_WAIT_NOTE_S": "Seconds between notes to the terminal while the model says nothing (default 60).",
   "MH_WIRE": "chat, responses or messages: the API format for model requests, over what meshpool picks.",
   "MH_WORLDWIDE_QUERIES": "1 adds local-language and country-specific query variants to research searches.",

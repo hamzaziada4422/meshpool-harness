@@ -10,10 +10,10 @@ swarm_env.sh, so this server is its only way out. Start this server itself in a 
 Every call: one at a time; the highest it can cost is worked out from the price table (app/defaults/prices.json) and
 written to the ledger before it is sent; the real token numbers replace that only when the reply was complete and said
 what it used (tokens_in and tokens_out are what the reply said, counted_in and counted_out what is charged, never less). Failed, broken and silent replies, and a crash, stay at the highest cost. A call that could take the total
-past the cap (the budget, at most 10 USD, less 0.50) is refused with 402. After three failed calls in a row everything
+past the cap (the budget, at most 20 USD, less 0.50) is refused with 402. After three failed calls in a row everything
 is refused until someone stops this server and starts it again: an app that keeps trying would spend the budget.
 
-The ledger is docs/plan/look/live_calls.jsonl in the main checkout, one for all worktrees, so nobody gets a second
+The ledger is docs/plan/finance/live_calls.jsonl in the main checkout, one for all worktrees, so nobody gets a second
 budget by starting from another folder. It holds no key and no text of any message. Tests use a model on this computer:
 --upstream http://127.0.0.1:PORT/v1 --ledger FILE (the real gateway always uses the one ledger).
 """
@@ -45,7 +45,7 @@ from meshpool_harness.core import usage as U  # noqa: E402  the app's price tabl
 
 GATEWAY = "llm.meshpool.ai"
 UPSTREAM = f"https://{GATEWAY}/v1"
-MAX_BUDGET, MARGIN = 10.0, 0.50
+MAX_BUDGET, MARGIN = 20.0, 0.50
 DEFAULT_OUT = 8192                       # written into a request that names no output limit (the app's own default)
 IMAGE_TOKENS = 20_000                    # counted for a picture: above what any model in the table bills for one
 # The least a finished call is charged for, in tokens per byte of the whole request, tools included, and a few more for a
@@ -223,7 +223,7 @@ def main_ledger() -> Path:
     """One ledger for every worktree of this clone: in the main checkout."""
     git = subprocess.run(["git", "-C", str(ROOT), "rev-parse", "--path-format=absolute", "--git-common-dir"],
                          capture_output=True, text=True, check=True).stdout.strip()
-    return Path(git).parent / "docs" / "plan" / "look" / "live_calls.jsonl"
+    return Path(git).parent / "docs" / "plan" / "finance" / "live_calls.jsonl"
 
 
 class Ledger:

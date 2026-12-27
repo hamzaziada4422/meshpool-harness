@@ -146,7 +146,8 @@ def office_direct(task: str = "") -> dict:
     try:                                     # phase 2: a slide or deck asked for, or a built deck to change, gets the
         from meshpool_harness import capabilities as CAP      # deck tools up front: Pi drew a slide with PIL once
         if "presentation" in CAP.needs(task) or "revise_slides" in str(task or ""):
-            out.update({"make_deck": "direct", "add_slides": "direct", "revise_slides": "direct"})
+            from meshpool_harness.chat_text import company_look
+            out.update({"add_slides": "direct", "revise_slides": "direct", **({"make_deck": "direct"} if company_look() else {})})
     except Exception as _e:  # noqa: BLE001
         swallowed(_e, "harnesses.pi_rpc.office_direct")
     return out

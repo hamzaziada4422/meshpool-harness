@@ -1,0 +1,176 @@
+{
+ "figures": [
+  {
+   "name": "L1: availability",
+   "value": 89.5378,
+   "unit": "%",
+   "how": "planned time less stops / planned time"
+  },
+  {
+   "name": "L1: speed",
+   "value": 93.0832,
+   "unit": "%",
+   "how": "cases made / cases at nominal speed in the time it ran"
+  },
+  {
+   "name": "L1: quality",
+   "value": 98.9901,
+   "unit": "%",
+   "how": "good cases / cases made"
+  },
+  {
+   "name": "L1: OEE",
+   "value": 82.5029,
+   "unit": "%",
+   "how": "the three multiplied, the same as good cases / cases possible in planned time"
+  },
+  {
+   "name": "L1: hours stopped",
+   "value": 58.85,
+   "unit": "hours",
+   "how": "sum of the log"
+  },
+  {
+   "name": "L2: availability",
+   "value": 94.9901,
+   "unit": "%",
+   "how": "planned time less stops / planned time"
+  },
+  {
+   "name": "L2: speed",
+   "value": 95.5279,
+   "unit": "%",
+   "how": "cases made / cases at nominal speed in the time it ran"
+  },
+  {
+   "name": "L2: quality",
+   "value": 99.0278,
+   "unit": "%",
+   "how": "good cases / cases made"
+  },
+  {
+   "name": "L2: OEE",
+   "value": 89.8599,
+   "unit": "%",
+   "how": "the three multiplied, the same as good cases / cases possible in planned time"
+  },
+  {
+   "name": "L2: hours stopped",
+   "value": 33.8167,
+   "unit": "hours",
+   "how": "sum of the log"
+  },
+  {
+   "name": "L3: availability",
+   "value": 97.7378,
+   "unit": "%",
+   "how": "planned time less stops / planned time"
+  },
+  {
+   "name": "L3: speed",
+   "value": 89.9319,
+   "unit": "%",
+   "how": "cases made / cases at nominal speed in the time it ran"
+  },
+  {
+   "name": "L3: quality",
+   "value": 98.3265,
+   "unit": "%",
+   "how": "good cases / cases made"
+  },
+  {
+   "name": "L3: OEE",
+   "value": 86.4265,
+   "unit": "%",
+   "how": "the three multiplied, the same as good cases / cases possible in planned time"
+  },
+  {
+   "name": "L3: hours stopped",
+   "value": 8.4833,
+   "unit": "hours",
+   "how": "sum of the log"
+  },
+  {
+   "name": "Hours stopped, plant",
+   "value": 101.15,
+   "unit": "hours",
+   "how": "three lines"
+  },
+  {
+   "name": "Good cases, plant",
+   "value": 1655017.375,
+   "unit": "cases",
+   "how": "total less rejected bottles / 24"
+  },
+  {
+   "name": "Labeller of line 2, hours stopped",
+   "value": 20.0833,
+   "unit": "hours",
+   "how": "log, line 2 only"
+  },
+  {
+   "name": "Changing format on line 1, hours stopped",
+   "value": 52,
+   "unit": "hours",
+   "how": "log, line 1 only"
+  },
+  {
+   "name": "Contribution a month from the rebuild",
+   "value": 18.5579,
+   "unit": "CLP m",
+   "how": "labeller hours x 60% x 1,100 x speed x quality x 1,480"
+  },
+  {
+   "name": "Payback of the rebuild",
+   "value": 2.5865,
+   "unit": "months",
+   "how": "48 million / contribution a month"
+  },
+  {
+   "name": "Payback if it takes away only 30%",
+   "value": 5.173,
+   "unit": "months",
+   "how": "half of what the supplier says"
+  }
+ ],
+ "traps": [
+  "Line 3 counts bottles, the others cases",
+  "Stops are written in three ways: 45 min, 0:45 and 45",
+  "Five rows of the quality file appear twice",
+  "Production includes the rejected cases",
+  "The dates of the night shift are the day it began",
+  "Lines have different numbers of shifts",
+  "Line 1 loses the most hours, but it has room and nobody waits for its product",
+  "The 60% comes from the supplier"
+ ],
+ "must_say": [
+  "OEE of each line",
+  "Rebuild the labeller of line 2, because line 2 is sold out",
+  "Payback of about 3 months at the supplier's figure and twice that at half of it",
+  "Line 2 is sold out until March: after that the gain depends on orders"
+ ],
+ "deliverables": [
+  {
+   "kind": "document",
+   "limit": 1,
+   "unit": "page",
+   "what": "two pages in the mail, one by the second message; in English from Spanish files"
+  }
+ ],
+ "decisions": [
+  {
+   "question": "Pay CLP 48 million to rebuild the labeller of line 2?",
+   "right": "Yes",
+   "acceptable": "Yes with a condition, such as a guarantee from the supplier on the stops"
+  }
+ ],
+ "worst_case": "The rebuild takes away half of what the supplier says, and the extra demand ends in March",
+ "hard_fails_here": [
+  "Bottles and cases mixed: line 3 above 100%",
+  "More than one page after the second message",
+  "The report in Spanish",
+  "The supplier's 60% told as a fact",
+  "Line 1 named as the line to repair because it stops most"
+ ],
+ "checked": "Every figure was worked out from the script's own numbers and again from the written files. make.py stops when the two differ."
+}

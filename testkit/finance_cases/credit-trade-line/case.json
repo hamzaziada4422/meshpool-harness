@@ -1,0 +1,23 @@
+{
+ "id": "credit-trade-line",
+ "area": "Credit",
+ "person": "Relationship credit analyst at a bank in Nairobi",
+ "lang": "en",
+ "messages": [
+  {
+   "text": "credit paper on Mbarika pls, 2 pages max, and the borowing base on a sheet. do we aprove the 450 or not, if not how much. guide + everything they sent attached",
+   "files": [
+    "debtors ageing 31 OCT 26.csv",
+    "Stock 31-10-2026 all stores.xlsx",
+    "Mbarika mgmt accounts Oct 2026.pdf",
+    "scan_request_letter.pdf",
+    "Trade line guide v7.docx"
+   ]
+  },
+  {
+   "text": "what if rates go up 2 points",
+   "files": [],
+   "while_running": true
+  }
+ ]
+}

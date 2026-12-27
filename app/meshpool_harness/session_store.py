@@ -477,6 +477,14 @@ class TranscriptLog:
                 return
             self._write_state(running)
 
+    def cut_off(self) -> bool:
+        """The last save says a turn was running. In a chat nobody has open: the app closed or crashed in the middle of
+        it. Cheap enough for every row of the chat list."""
+        try:
+            return bool((fsio.read_json(self.state, {}) or {}).get("running"))
+        except (fsio.CorruptFile, AttributeError, OSError):
+            return False
+
     def _write_state(self, running: bool) -> None:
         running = bool(running)
         fsio.atomic_write_json(self.state, {"running": running}, indent=None, private=True)
@@ -509,11 +517,7 @@ class TranscriptLog:
 
     def read(self) -> dict | None:
         if self.path.exists():
-            try:
-                running = bool((fsio.read_json(self.state, {}) or {}).get("running"))
-            except (fsio.CorruptFile, AttributeError):
-                running = False
-            return {"events": self._read_events(), "running": running}
+            return {"events": self._read_events(), "running": self.cut_off()}
         old = self._read_legacy()
         if old is None:
             return None

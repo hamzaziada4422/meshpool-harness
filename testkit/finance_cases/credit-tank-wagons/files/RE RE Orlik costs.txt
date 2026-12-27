@@ -1,0 +1,26 @@
+From: Tomasz Klimek <t.klimek@orlikwagon.example>
+To: Marta Sowa
+Date: Tue, 17 Nov 2026 18:22
+Subject: RE: RE: Orlik costs
+
+Marta,
+
+as asked. Running costs per year, 2027 prices:
+
+  maintenance      EUR 1.350 per wagon      (plan with +2% a year from 2028)
+  insurance        EUR 210 per wagon        (fixed until 2031, new policy)
+  management, IT   EUR 240.000 total        (flat)
+
+We have 332 wagons in the books, 320 of them with Brandau.
+
+One more thing because you asked about 2029: 96 wagons come up for the big tank inspection that year. Quote from the
+workshop in Ostrava is EUR 4.200 per wagon. That is not in the 1.350. We never put it in the bank presentation, the old
+lender didnt ask. No other inspections fall before 2032.
+
+Consent from Brandau for the pledge: their legal says "january".
+
+Pozdrawiam
+Tomek
+
+> On 16 Nov 2026, Marta Sowa wrote:
+> Tomek, can you send opex per wagon and anything lumpy in the next 5 years? The deck just says EBITDA 81%.

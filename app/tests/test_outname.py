@@ -45,13 +45,26 @@ def test_the_folders_own_style_is_followed(tmp_path):
     assert p.name.startswith(__import__("time").strftime("%Y-%m-%d") + "_") and "_" in p.name and " " not in p.name
 
 
-def test_a_name_used_for_a_recent_file_elsewhere_is_not_reused(tmp_path):
-    other = tmp_path / "other"
-    other.mkdir()
-    ON.remember(other / "Edita DCF valuation.xlsx")
-    work = tmp_path / "work"
-    work.mkdir()
-    assert ON.choose(work, "Edita DCF valuation.xlsx", ".xlsx")[0].name == "Edita DCF valuation v2.xlsx"
+def test_a_file_in_another_folder_or_one_that_is_gone_takes_no_name(tmp_path, monkeypatch):
+    """The first letter in a new folder was called "v5", then "v7" (UXFILES 1): names were counted over every folder
+    and over deleted files."""
+    from meshpool_harness.agent import office_mcp_server as S
+    monkeypatch.setenv("MESHPOOL_HOME", str(tmp_path / "home"))
+    monkeypatch.setattr(S, "_WROTE", {})
+    for n in ("one", "two", "three"):
+        d = tmp_path / n
+        d.mkdir()
+        monkeypatch.setattr(S, "_project", lambda d=d: d)
+        S._CALL.asked = f"write a letter to my landlord, {n}"
+        try:
+            p = S._dest("Letter to landlord.docx", "document.docx", ".docx")
+            assert p == d / "Letter to landlord.docx"
+            p.write_text("x")
+            p.unlink()                                               # deleted or undone: its name is free again
+            S._CALL.asked += " again"
+            assert S._dest("Letter to landlord.docx", "document.docx", ".docx") == p
+        finally:
+            S._CALL.asked = None
 
 
 def test_a_file_is_not_named_like_its_own_folder(tmp_path):

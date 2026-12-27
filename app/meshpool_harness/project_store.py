@@ -266,6 +266,15 @@ def update(pid: str, **kw) -> dict:
         return detail(pid)
 
 
+def unlink_folder(path: str) -> list[dict]:
+    """No project works in this folder any more. Those that did with their link, to put back on Undo."""
+    with _LOCK:
+        got = [{"id": p["id"], "link": p["link"]} for p in list_projects() if (p.get("link") or {}).get("path") == path]
+        for r in got:
+            update(r["id"], link=None)
+    return got
+
+
 def delete(pid: str) -> None:
     """Remove the project and what it holds. Its chats stay, as plain chats. A linked folder is never touched."""
     with _LOCK:

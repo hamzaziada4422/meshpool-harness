@@ -15,7 +15,7 @@ import re
 
 # capability -> (what the user calls it, how Meshpool's office tools make it)
 CAPS: dict[str, tuple[str, str]] = {
-    "presentation": ("PowerPoint presentations", "make_deck (or office_task where you have it)"),
+    "presentation": ("PowerPoint presentations", "as said below"),
     "document": ("Word documents", "make_document"),
     "spreadsheet": ("Excel workbooks", "a script that writes the workbook with live formulas (skill excel-model), "
                                        "then recalc_and_read"),
@@ -43,7 +43,7 @@ _WEAK = {
     "pdf": r"",
 }
 _MAKE = re.compile(r"\b(make|makes|making|create|creating|build|building|generate|produce|prepare|put together|draft|"
-                   r"write|design|turn (?:this|it|that|these|them|[\w().-]+(?: [\w().-]+){0,3}) into|convert|export|save (?:it )?as|need|want|"
+                   r"write|design|turn (?:this|it|that|these|them|[\w().-]+(?: [\w().-]+){0,3}) into|convert|export|save (?:it )?as|needs?|wants?(?! to know)|asked for|"
                    r"give me|send me|can you do|could you do|help me (?:make|build|create|with))\b", re.I)
 _READ_ONLY = re.compile(r"\b(read|open|summari[sz]e|what(?:'s| is) in|explain|review|look at|check) (?:this|the|my|"
                         r"attached|that)\b", re.I)
@@ -126,7 +126,9 @@ _INPUT_NAMED = re.compile(r"\b(?:on|from|of|about|using|based on|for|summari[sz]
                           r"that\s+|attached\s+)?(?:file\s+)?\w[\w()-]*\.(?:xlsx?|xlsm|docx?|pptx?|pdf|csv)(?![\w])", re.I)
 # "a deck from the attached pdf", "a memo based on my Excel file": the type of a file the user has, not one to make
 _INPUT_TYPE = re.compile(r"\b(?:on|from|of|about|using|based on|summari[sz]ing|analy[sz]ing)\s+(?:the|this|that|my|attached|"
-                         r"your|their|our)\s+(?:attached\s+)?(?:" + "|".join(_STRONG.values()) + r")\b", re.I)
+                         r"your|their|our)\s+(?:attached\s+)?(?:" + "|".join(_STRONG.values()) + r")\b"
+                         # "do what Henrik asks for in the brief": it holds the task, and was told to be a Word document to make
+                         r"|\b(?:in|from|what)\s+(?:the|this|that|my|his|her|their|our)\s+(?:[\w-]+\s+)?(?:" + _WEAK["document"] + r")\b", re.I)
 # "Just tell me, don't make a file": an answer in the chat, whatever else the message names. Only a "no" on a making
 # verb counts: "No files attached, use the web" and "I have no files yet" still ask for the deck they name.
 _NO_FILE = re.compile(r"\b(?:do not|don'?t|dont|no need to|without)\s+(?:make|making|create|creating|build|building|write|"
@@ -141,6 +143,12 @@ _DERIVED = re.compile(r"\b(?:(?:versions?|cop(?:y|ies)|translations?|updates?|re
                       r"\.(xlsx?|xlsm|docx?|pptx?|pdf)(?!\w)", re.I)
 _EXT_CAP = {"xls": "spreadsheet", "xlsx": "spreadsheet", "xlsm": "spreadsheet", "doc": "document", "docx": "document",
             "ppt": "presentation", "pptx": "presentation", "pdf": "pdf"}
+
+
+# "draft cert, letter and the SFA definitions attached": a clause that ends in "attached" lists what was sent, unless it asks for something
+_SENT = re.compile(r"(?:^|(?<=[.;:!?\n]))(?:(?!" + _MAKE.pattern.replace("draft|", r"draft (?:an?|the|me|us|up|this|one)\b|")
+                   + r")[^.;:!?\n])*\b(?:attached|enclosed)\b(?=\s*(?:[.;:!?,\n]|$))", re.I)
+_ATTACHED = re.compile(r"(?m)^Attached files \(in [^)\n]*\):.*$")
 
 
 def _no_file(t: str) -> bool:
@@ -164,18 +172,20 @@ def needs(text: str) -> list[str]:
     make = bool(_MAKE.search(t))
     derived = [_EXT_CAP[m.group(1).lower()] for m in _DERIVED.finditer(t)] if make else []
     t = _INPUT_TYPE.sub(" ", _INPUT_NAMED.sub(" ", t)) if make else _strip_named(t)
+    t = _SENT.sub(" ", t)
     if not make:
         t = _HAVE.sub(" ", t)
     if _QUESTION.search(t) or (_SUMMARY.search(t) and not _DO_MAKE.search(t)):
         return []
     if not make and _READ_ONLY.search(t):
         return []
-    out = []
-    for cap in CAPS:
-        strong, weak = _STRONG_RX[cap], _WEAK_RX[cap]
-        if (strong and strong.search(t) and (make or not _READ_ONLY.search(t))) or (make and weak and weak.search(t)):
-            out.append(cap)
-    return out or [c for c in CAPS if c in derived]
+    def named(words: str) -> list:
+        return [cap for cap in CAPS
+                if (_STRONG_RX[cap].search(words) and (make or not _READ_ONLY.search(words)))
+                or (make and _WEAK_RX[cap] and _WEAK_RX[cap].search(words))]
+    # the person's own words first: the files they sent are not files they ask for ("5 slides" with a workbook, a Word
+    # note and a PDF attached was told how to make all four, 26 Dec 2026)
+    return named(_ATTACHED.sub(" ", t)) or named(t) or [c for c in CAPS if c in derived]
 
 
 def of_harness(h: dict) -> frozenset:
@@ -199,8 +209,7 @@ def labels(caps) -> str:
 
 EDIT_NOTE = (SEP + "[meshpool] To change a file that exists, use edit_office_file (it keeps the formatting and "
              "formulas), add_slides for new slides in an existing deck, or edit it directly with openpyxl, "
-             "python-docx or python-pptx. Do not rebuild it with "
-             "make_deck or office_task.")
+             "python-docx or python-pptx. Do not rebuild it.")
 
 
 def one_slide_note(asked: str) -> str:
@@ -214,7 +223,8 @@ def one_slide_note(asked: str) -> str:
     t = str(asked or "").split(SEP)[0]
     if not (_ONE_SLIDE.search(t) and one_slide(t)):
         return ""
-    return (" The user asks for one slide: call make_deck with slides 1. That one slide is the whole file, with no "
+    from meshpool_harness.chat_text import company_look
+    return (" The user asks for one slide: that one slide is the whole file" + (" (make_deck: slides 1)" if company_look() else "") + ", with no "
             "cover, agenda or closing slide.")
 
 
@@ -223,11 +233,11 @@ def one_slide_note(asked: str) -> str:
 WORK_RULES = SEP + """[meshpool] How to work on this file. Work in the fewest steps that give a correct, finished file.
 Before you start:
 - The files the user attached are named in the message with their full path. Open that path directly. Never search the disk for a file, an app folder or an engine.
-- Use the tools you have been given. If a tool you expect (make_deck, add_slides, revise_slides, read_document, check_deck, the DCF kit) is missing, say so in one line and stop. Do not look for a command-line way to run meshpool's engines, and do not read meshpool's own program files.
+- Use the tools you have been given. If a tool you expect (edit_office_file, read_document, check_deck, the DCF kit) is missing, say so in one line and stop. Do not look for a command-line way to run meshpool's engines, and do not read meshpool's own program files.
 - "Continue where you left off" means carry on with the user's last real request, with the same tools.
 Building:
 - Decide the approach once, then build once. Do not rebuild the same slide or workbook to compare versions. Fix what is wrong in the file you have.
-- For a new deck, call make_deck straight away with the user's request. make_deck researches the company and the facts itself: do not run web_research, research_pack or web searches before it. research_pack is for a DCF or comps workbook only.
+- A new deck is made as the note with this message says: one script, or make_deck when a company look is set up. research_pack is for a DCF or comps workbook only.
 - To add slides to a deck the user has, call add_slides once with the full content and the position ("before slide 8"). It keeps the deck's look. Do not rebuild the deck.
 - For a DCF, follow the kit steps in order: fetch the financials, init and build, fill the open inputs from one research pass, build again, recalculate and read once, reply. Never write the workbook by hand.
 - Reading a CSV in Python: find its separator (; tab | or comma, or a "sep=" first line) and its decimal sign, and read codes with leading zeros, numbers of more than 15 digits and phone numbers as text (pandas: dtype=str for those columns), so no digit is lost.
@@ -264,17 +274,17 @@ def note(caps, harness: dict | None = None, asked: str = "") -> str:
         return ""
     # Release report, Nov 2026: "Make a slide that shows the TAM, SAM, and SOM" came back as a PNG drawn with Python,
     # with overlapping and gray text no check could see. A slide is a .pptx; a picture only when the user asks for one.
-    pic = (" A slide or deck is a .pptx, never a picture drawn with code (PIL, matplotlib, HTML). If the user asks "
-           "for an image of it, make the .pptx first, then export it with convert_document.") \
-        if "presentation" in caps else ""
+    deck = ""
+    if "presentation" in caps:                       # the way meshpool's own agent makes one (owner, 26 Dec 2026)
+        from meshpool_harness import chat_text as CHAT
+        deck = "\nThe presentation: " + CHAT.deck_way().rstrip() + "\n"
     how = "; ".join(f"{CAPS[c][0]}: {CAPS[c][1]}" for c in caps)
     return (SEP + f"[meshpool] The user asks for {labels(caps)}. Make "
             + ("these files" if len(caps) > 1 else "this file")
             + f" with the office tools ({how}), save in the project folder under the name the user gave, check it, "
             "and say where it is. Do not answer that you cannot, or hand over code to paste. For open details use "
-            "the recommended defaults (make_deck: brief_ok=true and save_as with the "
-            "user's file name) and say which; ask at most one question, only if "
-            "it changes the whole file. Fix real defects only; rebuild at most once." + pic
+            "the recommended defaults and say which; ask at most one question, only if "
+            "it changes the whole file. Fix real defects only; rebuild at most once." + deck
             + (one_slide_note(asked) if "presentation" in caps else "") + " If the message does "
             "not ask for a new file, ignore this note.")
 

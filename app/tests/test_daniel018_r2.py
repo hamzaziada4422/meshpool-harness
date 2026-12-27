@@ -187,7 +187,7 @@ def test_the_page_drops_the_card_of_a_deleted_file(page):
         cur.tpaths = ["memo_check.pdf", "Ridgeway_PdM_Memo.docx"];
         cur.view.turns = [{n: 7, changed: [{path: "Ridgeway_PdM_Memo.docx", status: "added"}]}];
         for (const e of [{type: "assistant", text: "Done.", i: 1}, {type: "turn_end", i: 2},
-                         {type: "checkpoint", turns: [cur.view.turns[0]], gone: ["memo_check.pdf"], i: 3}]) applyEv(e);
+                         {type: "checkpoint", turns: [cur.view.turns[0]], removed_files: ["memo_check.pdf"], i: 3}]) applyEv(e);
         return {names: [...document.querySelectorAll('#col .pvcard .pvcm b')].map(b => b.textContent),
                 outs: outputFiles().map(o => o.path)};
     }""")

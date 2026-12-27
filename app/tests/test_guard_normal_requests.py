@@ -398,6 +398,24 @@ def test_every_kind_of_repeating_ends(agent, call, out, most):
     assert _until_stopped(agent, call, out) <= most
 
 
+def test_the_apps_own_files_in_an_open_home_folder_are_not_a_change(agent, monkeypatch):
+    home = Path(agent.root) / "appdata"
+    home.mkdir()
+    monkeypatch.setenv("MESHPOOL_HOME", str(home))
+
+    def out(i):
+        (home / "log.txt").write_text("x" * i)
+        return "x = 1"
+    assert _until_stopped(agent, lambda i: _c("bash", command="cat m.py"), out) == 2
+
+
+@pytest.mark.parametrize("asked,ran", [("Run the whole checklist, 300 steps.", 200), ("Letters for the 120 loans in book.xlsx", 120),
+                                       ("Compare 2024 with 2025", 60), ("Is 1,250.75 right?", 60)])
+def test_as_many_small_steps_as_the_request_names_are_work(agent, asked, ran):
+    """A job of 300 steps was stopped after 60, and the reply said "Running step 69." (26 Dec 2026)."""
+    assert _until_stopped(agent, lambda i: _c("bash", command=f"python3 -c 'print({i}*7)'"), lambda i: str(i * 7), asked) == ran
+
+
 @pytest.mark.parametrize("look", ["cat m.py", "python3 t.py"])
 def test_a_small_edit_and_a_look_in_turns_ends(agent, look):
     """Each edit reset the count of the looks, and each look the count of the edits: it never ended."""
@@ -405,10 +423,10 @@ def test_a_small_edit_and_a_look_in_turns_ends(agent, look):
     assert _until_stopped(agent, call, lambda i: "Edited" if i % 2 == 0 else "[exit 1]\nFAILED test_a", cap=400) <= 125
 
 
-@pytest.mark.parametrize("asked", ["Make a banner of 200 x 100 pixels", "Say we trade at 12x EBITDA", "Make it 3 times larger",
+@pytest.mark.parametrize("asked", ["Make a banner of 200 x 100 pixels", "Say we trade at 12x EBITDA", "Make it 6 times larger",
                                    "It is 5 times the sales of 2020"])
 def test_a_size_or_a_multiple_is_not_a_count_of_runs(agent, asked):
-    assert _until_stopped(agent, lambda i: _c("bash", command="pytest -q"), lambda i: "ok", asked) == 2
+    assert _until_stopped(agent, lambda i: _c("bash", command="pytest -q"), lambda i: "ok", asked) == 3       # the fourth run is refused, as when no number is named
 
 
 def _shape(a, cmds, outs, g=None):

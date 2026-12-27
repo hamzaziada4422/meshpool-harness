@@ -122,6 +122,15 @@ def _nudges(a):
     return [u for u in _users(a) if "without showing it fail first" in u]
 
 
+def test_a_folder_without_a_program_has_no_bug_to_reproduce(tmp_path):
+    """A credit analyst: "how far can EBITDA fall before they break the covenant" got "write a test that fails"."""
+    (tmp_path / "chat").mkdir()
+    (tmp_path / "chat" / "loan.txt").write_text("Leverage may not exceed 4.25x.")
+    a = _scripted(tmp_path / "chat", lambda i, b: _write(i, "headroom.py", "print(1.7)\n") if i == 0 else {"content": "1.7%."})
+    a.send("Say how much EBITDA can fall before they break the covenant.")
+    assert not _noted(a) and not _nudges(a) and len(a.bodies) == 2
+
+
 def test_a_bug_report_gets_the_hidden_note(tmp_path):
     a = _scripted(_repo(tmp_path), lambda n, body: {"content": "ok"})
     a.send(ASK)

@@ -1,5 +1,6 @@
-"""A memo written beside a workbook that is not ready to send names that and its open points (0.0.33; a live
-Oriental Weavers run delivered a memo that said neither, while the workbook's Cover listed ten)."""
+"""A memo beside a workbook with open points. 0.0.33 sent the memo back when it did not name them, by looking for their words in it.
+What a memo should say is the author's choice and the words are no proof, so 0.0.55 took that message out: the points stand
+on the workbook's own Cover and the app sends nothing."""
 import time
 
 from meshpool_harness.agent import core as K
@@ -23,16 +24,13 @@ def _pair(tmp_path, memo_text):
     return a, {"t0": time.time() - 30}
 
 
-def test_a_memo_silent_on_the_open_points_is_sent_back(tmp_path):
+def test_a_memo_silent_on_the_open_points_is_not_sent_back(tmp_path, monkeypatch):
     a, g = _pair(tmp_path, "We value X at 15 a share and recommend buying.")
-    note = a._memo_open_points_note(g)
-    assert "X memo.docx" in note and "1. Peers are not named" in note and "do not rebuild" in note
-
-
-def test_a_memo_that_names_them_passes(tmp_path):
-    a, g = _pair(tmp_path, "The model is not ready to send. Open points: peers are not named in the comparables "
-                           "table; working capital uses the industry level until the payables are read.")
-    assert a._memo_open_points_note(g) == ""
+    a.messages, a.plan, a._pace_wrapped = [{"role": "user", "content": "value X"}, {"role": "assistant", "content": "Both files are ready."}], False, False
+    a.emit, a._trace_note = (lambda e: None), (lambda *x: None)
+    monkeypatch.setattr(a, "_office_finish_gate", lambda g, final, off: (False, final), raising=False)
+    monkeypatch.setattr(a, "_file_look", lambda g, final, turn: (False, final), raising=False)
+    assert a._finish_faults(g, "Both files are ready.", {}, False) == (False, "Both files are ready.") and len(a.messages) == 2
 
 
 def test_capex_by_year_becomes_the_capex_share_the_build_reads():

@@ -12,7 +12,6 @@ import pytest  # noqa: E402
 
 from meshpool_harness.agent import core  # noqa: E402
 from meshpool_harness.agent.core import Agent  # noqa: E402
-from meshpool_harness.office_intent import valuation_target  # noqa: E402
 
 
 @pytest.fixture(autouse=True)
@@ -76,14 +75,6 @@ def test_a_reply_that_never_stops_ends_at_the_hard_limit(tmp_path, monkeypatch):
     assert a.bodies[-1]["tool_choice"] == "none" or not a.bodies[-1].get("tools")
 
 
-def test_late_in_the_reply_no_new_build_or_research_starts(tmp_path):
-    a = Agent(str(tmp_path), mode="auto")
-    assert "Not run" in a._late_guard("dcf_from_scanned", {"turn_late": True})
-    assert "Not run" in a._late_guard("research_pack", {"turn_late": True})
-    assert a._late_guard("make_document", {"turn_late": True}) == ""      # the missing memo can still be written
-    assert a._late_guard("dcf_from_scanned", {}) == ""
-
-
 def test_the_final_reply_past_the_limit_is_never_empty_and_names_the_files(tmp_path):
     a = Agent(str(tmp_path), mode="auto")
     g = {"t0": time.time() - 5}
@@ -113,19 +104,6 @@ def test_finish_checks_share_one_send_back_cap(tmp_path, monkeypatch):
     final = a.send("Summarise the sales figures")
     assert final.strip()
     assert len(a.bodies) == 2                        # sent back once, then delivered as it stands
-
-
-@pytest.mark.parametrize("text,name", [
-    ("make me an Autodesk company DCF and investment memorandum", "Autodesk"),
-    ("Build a DCF and an investment memorandum for Oriental Weavers", "Oriental Weavers"),
-    ("Make me a CI Capital DCF and memo", "CI Capital"),
-    ("I need a full DCF and IC memo on Elsewedy Electric", "Elsewedy Electric"),
-    ("a DCF of Edita Food Industries (EFID.CA) in Excel", "Edita Food Industries"),
-    ("Build a DCF in Excel", ""),
-    ("Can you do a DCF?", ""),
-])
-def test_the_company_is_found_in_a_dcf_and_memo_request(text, name):
-    assert valuation_target(text)[0] == name
 
 
 def test_a_filtered_reply_mid_task_is_retried_and_the_turn_goes_on(tmp_path):

@@ -177,11 +177,15 @@ def test_the_date_of_the_only_line_is_not_added_to_the_next(tmp_path):
     assert (ws["B4"].value, ws["C4"].value) == ("=B2+B3", "=C3")
 
 
-def test_a_lookup_in_the_only_line_is_left_alone_and_said(tmp_path):
+def test_a_lookup_in_the_only_line_is_read_as_text_and_one_that_cannot_be_read_is_left_alone(tmp_path):
+    # a look-up can be read now, so C4 follows the list as it does for a typed currency; INDIRECT still cannot
     def codes(wb, ws):
         for row in (["a", "USD"], ["b", "EUR"]):
             (wb["Codes"] if "Codes" in wb.sheetnames else wb.create_sheet("Codes")).append(row)
     p = book(tmp_path, [["Item", "Amount", "Currency"], ["a", 10, "=VLOOKUP(A2,Codes!A$1:B$9,2,FALSE)"], ["Total", "=B2", "=C2"]], more=codes)
+    msg = add(p, ["b", 7])
+    assert worked_out(p, "B4", "C4") == [17, "EUR"] and "latest value of column C now reads C3" in msg
+    p = book(tmp_path, [["Item", "Amount", "Currency"], ["a", 10, '=INDIRECT("Codes!B"&ROW()-1)'], ["Total", "=B2", "=C2"]], more=codes)
     msg = add(p, ["b", 7])
     assert worked_out(p, "B4", "C4") == [17, "USD"]
     assert "C4 (=C2) does not count the new row" in msg and "#VALUE" not in msg

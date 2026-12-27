@@ -153,10 +153,8 @@ function under010(html, cls, f = foot010()) {
   let box = f.parentElement?.querySelector(`:scope > .after010[data-for="${f.dataset.f010 || (f.dataset.f010 = String(Math.random()).slice(2))}"]`);
   if (!box) {
     box = document.createElement("div"); box.className = "after010"; box.dataset.for = f.dataset.f010;
-    // Below the turn's file cards, never between them and the footer: it pushed a card away from under the pointer, and
-    // a chat drawn from its saved events must look as it did when the reply ended.
-    let at = f; for (let n = f.nextElementSibling; n && /\b(pvcards|pvbigs|pvmiss)\b/.test(n.className); n = n.nextElementSibling) at = n;
-    at.after(box);
+    const miss = f.nextElementSibling;           // a chat drawn from its saved events must look as it did when the reply ended
+    (miss?.classList.contains("pvmiss") ? miss : f).after(box);
   }
   const d = document.createElement("div"); d.className = cls; d.innerHTML = html; box.appendChild(d); return d;
 }
@@ -164,7 +162,10 @@ function ev010(ev) {
   if (!S.cur) return;
   if (ev.type === "user" && !ev.steer) { $$(".after010 .chips010").forEach(c => c.remove()); return; }   // next-step chips expire on the next message
   if (ev.type === "check") {
-    const g = workGroup(); const r = $(".rows", g); if (!r) return;
+    // With the steps of this turn. After its end no group is opened for it: the line under the reply says it, and the group came and went (gate 13).
+    let g = S.cur.group?.isConnected || S.cur.stage?.contains(S.cur.group) ? S.cur.group : colEl().lastElementChild;
+    while (g && !g.matches(".work")) g = g.matches(".msg-user:not(.steer)") ? null : g.previousElementSibling;
+    const r = g && $(".rows", g); if (!r) return;
     const d = document.createElement("div"); d.className = "chk010 " + (ev.ok ? "ok" : "bad"); d.innerHTML = `${ev.ok ? ICON.check : ICON.warn}<span>${esc(ev.text)}</span>`; r.appendChild(d); return;
   }
   if (ev.type === "checks_line") {
@@ -448,7 +449,7 @@ async function rewind010(ei) {
   const r = await post(`/api/agent/${cur.id}/rewind`, {event_index: ei, files: true, since: 1e9});
   if (r.forked) { await loadThreads(); openThread(r.forked); return r; }
   S.pinned = true;                              // the chat ends here now
-  renderBranch(true); clearTimeout(cur.pollT); resetChat(cur); await poll(); if (S.panel === "diff") renderPanel();
+  renderBranch(true); clearTimeout(cur.pollT); resetChat(cur); await poll(); panelFresh();
   return r;
 }
 const userEv010 = ei => typeof ei === "number" && threadLog().find(e => e.type === "user" && !e.steer && e.i === ei) || null;
@@ -530,12 +531,12 @@ function editHere(mine, ei, later) {
   };
   const end = () => { box.remove(); mine.classList.remove("editing"); mine._endEdit = null; };
   // The box is taller than the message: a chat that follows its end would scroll the field away.
-  const followed = S.pinned, c = $("#conv"); S.pinned = false;
+  const followed = S.pinned, c = $("#conv"), room = S.roomNow?.(); S.pinned = false;
   mine._endEdit = end; mine.classList.add("editing"); mine.appendChild(box);
   drawFiles(); ta.value = was.text; fit(); ta.focus({preventScroll: true}); ta.setSelectionRange(ta.value.length, ta.value.length);
   bringUp(box); bringUp(ta);                    // all of it, and the field in any case
   const at = c.scrollTop;
-  const cancel = () => { const back = followed && Math.abs(c.scrollTop - at) < 2; end(); if (back || convLen(c) - c.scrollTop < 8) scrollConv(true); $('[data-ma="edit"]', mine)?.focus({preventScroll: true}); };
+  const cancel = () => { const back = followed && Math.abs(c.scrollTop - at) < 2; end(); room?.(); if (back || convLen(c) - c.scrollTop < 8) scrollConv(cur, true); $('[data-ma="edit"]', mine)?.focus({preventScroll: true}); };
   const send = async () => {
     if (go.disabled || S.cur !== cur) return;
     if (cur.busy) return toast(T("chat.wait_first"));
@@ -587,7 +588,7 @@ async function rich010(node) {
   }
 }
 const _mdRender010 = mdRender;
-mdRender = function (node, text) { const r = _mdRender010.apply(this, arguments); rich010(node); return r; };
+mdRender = function (node, text) { const r = _mdRender010.apply(this, arguments); rich010(node); watchPics(node); return r; };
 
 
 /* ---------- making a deck: one calm progress card, then one result card ----------
@@ -786,9 +787,10 @@ function deckResult010(ev) {
 // The file card of a deck that has a result card for the same turn is not drawn: one card per deck.
 function deckCovered010(box) {
   const wrap = box.closest(".after010") || box.parentElement; if (!wrap) return;
-  const foot = wrap.previousElementSibling, name = box.dataset.deck;
-  for (let n = foot?.nextElementSibling; n && !n.classList.contains("turnfoot"); n = n.nextElementSibling) {
-    if (!n.classList.contains("pvcards")) continue;
+  let foot = wrap.previousElementSibling; const name = box.dataset.deck;      // the cards may stand between the footer and this: the deck's own card stayed, and went later under the reader
+  while (foot && !foot.classList.contains("turnfoot")) foot = foot.previousElementSibling;
+  const n = pvRowOf(foot);
+  if (n) {
     $$(".pvwrap", n).forEach(w => { const b = $(".pvcard", w); if (b && String(b.dataset.pv || "").split("/").pop() === name) w.remove(); });
     if (!$(".pvwrap", n)) n.hidden = true;
     n.dataset.k = "";                                  // redrawn with the deck left out the next time the row is drawn

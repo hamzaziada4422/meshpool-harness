@@ -99,7 +99,7 @@ def test_repeat_guard_skips_while_background_job_runs(tmp_path):
     g = {}
     call = {"id": "1", "function": {"name": "read_file", "arguments": '{"path": "log.txt"}'}}
     outs = [a._guarded_tool_inner(call, g) for _ in range(6)]
-    assert not any("Not run: you already made this call" in o for o in outs)
+    assert not any("Not run: you already ran this" in o for o in outs)
 
 
 def test_approvals_are_serialised():

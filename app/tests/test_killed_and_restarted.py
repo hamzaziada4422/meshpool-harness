@@ -639,6 +639,35 @@ def test_a_kill_while_messages_are_put_back_shows_none_twice(A):
     assert _users(A.Session(resume_id=s.id)) == ["one", "two"] and not A.WAIT.read(s.agent.dir)
 
 
+@pytest.mark.parametrize("text, pics", [("Write the board memo", False), ("Write the board memo", True), ("", True)])
+def test_a_kill_between_the_agents_copy_and_the_chats_shows_the_message_once(A, monkeypatch, text, pics):
+    """The agent saves the message in its own history, then the chat shows it. Killed in between, a new chat came back with the
+    message twice: once made from the history, once from the list of what waited."""
+    s = mk(A)
+    cut, emit = [], s.agent.emit
+
+    def no_more(ev, *a, **k):
+        if ev.get("type") == "user" or cut:                  # killed here: nothing after it reaches the disk
+            cut.append(ev["type"])
+            return None
+        return emit(ev, *a, **k)
+    monkeypatch.setattr(s.agent, "emit", no_more)
+    monkeypatch.setattr(s.agent, "_turn", lambda *a, **k: "")
+    monkeypatch.setattr(s, "_pre_user", lambda *a, **k: None)
+    keep = []
+    monkeypatch.setattr(s, "_end_turn", lambda *a, **k: keep.append(1))
+    s.send(text, images=[{"name": "a.png", "data": PNG, "mime": "image/png"}] if pics else None)
+    wait_for(lambda: cut and keep, what="the agent's own copy")
+    assert not _users(s) and len(A.WAIT.rows(s.agent.dir)) == 1 and A.saved_messages(s.id)
+    (s.agent.dir / "transcript.jsonl").unlink(missing_ok=True)
+    s2 = A.Session(resume_id=s.id)
+    assert _users(s2) == [text]
+    assert next(e for e in s2.events if e["type"] == "user").get("images", []) == (["a.png"] if pics else [])
+    assert [e["type"] for e in s2.events][-2:] == ["interrupted", "turn_end"]
+    assert next(e for e in s2.events if e["type"] == "interrupted")["resend"].startswith(text)
+    assert _users(A.Session(resume_id=s.id)) == [text] and not A.WAIT.read(s.agent.dir)
+
+
 def test_a_message_leaves_the_list_only_once_the_chat_is_saved(A, monkeypatch):
     s = mk(A)
     s._persist()

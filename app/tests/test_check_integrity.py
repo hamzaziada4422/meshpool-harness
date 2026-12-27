@@ -270,7 +270,7 @@ def test_receipt_reports_the_real_check_not_the_agents_green_command(tmp_path):
     assert "passed" not in text.split("**Checked:**")[1].split(";")[0]
 
 
-def test_receipt_says_so_when_meshpool_check_passes(tmp_path):
+def test_receipt_says_so_when_meshpool_check_passes_in_a_code_chat(tmp_path):
     from docx import Document
     f = tmp_path / "ok.docx"
     Document().save(f)

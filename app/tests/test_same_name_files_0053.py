@@ -129,8 +129,9 @@ def test_a_converted_file_is_named_after_its_source(proj, convert, stem, ext):
 
 
 def test_a_name_used_in_another_folder_does_not_number_this_one(proj, convert):
-    from meshpool_harness import outname
-    outname.remember("/elsewhere/Budget.pdf")
+    other = proj.parent / "elsewhere"
+    other.mkdir()
+    (other / "Budget.pdf").write_bytes(b"%PDF-1.4")
     convert("Budget.docx")
     assert _pdfs(proj) == ["Budget.pdf"]
 

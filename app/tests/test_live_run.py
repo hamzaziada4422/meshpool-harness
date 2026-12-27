@@ -278,8 +278,8 @@ def test_the_highest_cost_counts_everything():
 
 
 def test_over_the_cap_is_refused_and_not_sent(mock, door):
-    assert LR.cap_of("10") == LR.cap_of("500") == 9.5 and LR.cap_of("2") == 1.5
-    door.path.write_text(json.dumps({"id": "earlier", "cost": 9.4995}) + "\n")
+    assert LR.cap_of("20") == LR.cap_of("500") == 19.5 and LR.cap_of("2") == 1.5
+    door.path.write_text(json.dumps({"id": "earlier", "cost": 19.4995}) + "\n")
     base, _ = door(mock[0], budget="500")
     code, text = post(base, ask())
     assert code == 402 and "refused and nothing was sent" in text

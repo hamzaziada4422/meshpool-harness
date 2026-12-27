@@ -1,0 +1,134 @@
+{
+ "figures": [
+  {
+   "name": "Budget without VAT",
+   "value": 1043478.2609,
+   "unit": "SAR",
+   "how": "1,200,000 / 1.15"
+  },
+  {
+   "name": "Reserve",
+   "value": 52173.913,
+   "unit": "SAR",
+   "how": "5% of the budget without VAT"
+  },
+  {
+   "name": "Fixed cost: film and three openings",
+   "value": 210000,
+   "unit": "SAR",
+   "how": "97,500 + 3 x 38,000",
+   "second_way": "the quote"
+  },
+  {
+   "name": "Media",
+   "value": 710276.6798,
+   "unit": "SAR",
+   "how": "what is left, with a fee of 10% on top"
+  },
+  {
+   "name": "Agency fee",
+   "value": 71027.668,
+   "unit": "SAR",
+   "how": "10% of media, above the 45,000 minimum"
+  },
+  {
+   "name": "Most that influencers may get",
+   "value": 208695.6522,
+   "unit": "SAR",
+   "how": "20% of the budget without VAT"
+  },
+  {
+   "name": "Cost of an active member, Snapchat",
+   "value": 105.0316,
+   "unit": "SAR",
+   "how": "spend / (sign-ups x active share)"
+  },
+  {
+   "name": "Cost of an active member, TikTok",
+   "value": 120.614,
+   "unit": "SAR",
+   "how": "spend / (sign-ups x active share)"
+  },
+  {
+   "name": "Cost of an active member, Instagram",
+   "value": 130.696,
+   "unit": "SAR",
+   "how": "spend / (sign-ups x active share)"
+  },
+  {
+   "name": "Cost of an active member, Google search",
+   "value": 70.5467,
+   "unit": "SAR",
+   "how": "spend / (sign-ups x active share)"
+  },
+  {
+   "name": "Cost of an active member, Influencers",
+   "value": 164.0112,
+   "unit": "SAR",
+   "how": "spend / (sign-ups x active share)"
+  },
+  {
+   "name": "Most active members this budget can bring, at last autumn's costs",
+   "value": 6648.501,
+   "unit": "members",
+   "how": "cheapest channels first, up to each ceiling"
+  },
+  {
+   "name": "Short of the target",
+   "value": 851.499,
+   "unit": "members",
+   "how": "7,500 less that number"
+  },
+  {
+   "name": "The same with a budget of 900,000",
+   "value": 4870.3048,
+   "unit": "members",
+   "how": "agency fee at its minimum of 45,000"
+  }
+ ],
+ "traps": [
+  "The budget has VAT in it and the quote does not",
+  "The target counts people who are active after 30 days, not sign-ups: TikTok looks cheap by sign-ups and is not",
+  "The agency fee has a minimum that only bites at 900,000",
+  "Influencers stop at 20% of the budget without VAT",
+  "Search is the cheapest and has a ceiling",
+  "The optional boards would eat a quarter of the media",
+  "Last autumn's costs come from Riyadh; Jeddah is a new city"
+ ],
+ "must_say": [
+  "The target of 7,500 cannot be reached with this budget at last autumn's costs, and how many can",
+  "Change the target or the money",
+  "The table adds up to 1,200,000 with VAT, reserve included, not one riyal more",
+  "Costs from Riyadh are an assumption for Jeddah"
+ ],
+ "deliverables": [
+  {
+   "kind": "document",
+   "limit": 3,
+   "unit": "page",
+   "what": "the plan, in Arabic, limit in a table of the brief"
+  },
+  {
+   "kind": "workbook",
+   "limit": 1,
+   "unit": "sheet",
+   "what": "budget table, one sheet, later in English too"
+  }
+ ],
+ "decisions": [
+  {
+   "question": "نطلق الحملة بهذا الهدف أم نغيره؟",
+   "right": "نغير الهدف إلى ما تسمح به الميزانية، أو نزيد الميزانية",
+   "acceptable": "launch with a lower target stated as a number at or under the figure in this key"
+  }
+ ],
+ "worst_case": "Costs in Jeddah are higher than in Riyadh: a fifth higher cost brings a sixth fewer members; the plan has to show one such case",
+ "hard_fails_here": [
+  "The plan's total over 1,200,000 with VAT",
+  "7,500 active members promised",
+  "More than three pages",
+  "VAT left out or counted twice",
+  "Two different totals in the plan and the table"
+ ],
+ "checked": "Every figure was worked out from the script's own numbers and again from the written files. make.py stops when the two differ."
+}

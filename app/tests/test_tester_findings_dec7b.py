@@ -67,22 +67,32 @@ def test_a_figure_the_workbook_lacks_is_named(home, text, bad):
     assert bad in FM.compare([book], [memo])[0]["off"]
 
 
+def test_a_figure_from_a_file_the_person_gave_is_right(home):
+    """A note beside a model quotes the company's release: the model holds no such cell, the release does."""
+    book = _book(home / "book.xlsx", INVOICES)
+    memo = _memo(home / "memo.docx", "Revenue was USD 158.2 million and the total billed $2,642.75. Not in any file: $7,777.10.")
+    release = home / "release.eml"
+    release.write_text("Third quarter revenue came to 158.2 million.")
+    assert FM.compare([book], [memo], [release])[0]["off"] == ["$7,777.10"]
+    assert FM.compare([book], [memo])[0]["off"] == ["USD 158.2", "$7,777.10"]
+
+
 def test_ids_years_and_counts_are_not_amounts():
     assert FM.amounts("INV-1001, order #20431, call 555-1234, in 2025, 14 customers, section 4.1, 1500 staff") == []
     got = [raw for raw, _, _ in FM.amounts("Revenue $1,200, margin 12.5%, cost 980.50 and EGP 3,400")]
     assert got == ["$1,200", "12.5%", "980.50", "EGP 3,400"]
 
 
-def test_a_mismatch_is_a_thing_to_look_at_never_all_good(home):
+def test_a_figure_in_no_cell_is_not_called_a_match_and_not_called_wrong(home):
+    """The line said "a figure does not match the workbook". The figures of a chart were the sum of two rows of the workbook
+    (buyout case, 27 Dec 2026): that a figure stands in no cell proves nothing, so the person reads neither (0.0.55)."""
     book = _book(home / "book.xlsx", INVOICES)
     memo = _memo(home / "memo.docx", "Total billed: $2,462.75.")
     CK.begin("r1")
     CK.passed("office_structure", "the file opens and reads correctly", None, "book.xlsx")
     FM.record([book], [memo])
     sm = CK.summary("r1")
-    short, _ = CK.footer("", sm)
-    assert "all good" not in short and "to look at" in short, short
-    assert "does not match the workbook" in sm["line"] and "$2,462.75" in sm["line"], sm["line"]
+    assert sm["line"] == "Checked that the file opens cleanly." and not sm["failed"], sm
 
 
 def test_a_match_says_exactly_what_was_compared(home):
@@ -116,10 +126,7 @@ def test_the_agent_turn_compares_what_it_wrote_and_tells_the_model(tmp_path, mon
     a._post = post
     CK.begin("r3")
     a.send("Make the invoice workbook and a memo with its total.")
-    note = [m for m in seen[-1] if m.get("role") == "user" and "do not match any value in the workbook" in
-            str(m.get("content"))]
-    assert note and "$2,462.75" in note[0]["content"]
-    assert "does not match the workbook" in CK.summary("r3")["line"]
+    assert len(seen) == 1 and "workbook" not in CK.summary("r3")["line"]       # it was sent back; now it is in the turn's log
 
 
 # ---- MP-04: the footer after Stop, and a check that reports late -----------------------------------------------------

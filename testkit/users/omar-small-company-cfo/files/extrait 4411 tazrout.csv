@@ -1,0 +1,10 @@
+Date;Journal;Pièce;Libellé;Débit;Crédit
+04/09/2026;AC;FA-2291;Tazrout facture;;48300,00
+18/09/2026;AC;FA-2317;Tazrout facture;;26750,00
+02/10/2026;AC;FA-2344;Tazrout facture;;61480,00
+15/10/2026;AC;FA-2362;Tazrout facture;;19925,00
+29/10/2026;AC;FA-2390;Tazrout facture;;45100,00
+12/11/2026;AC;FA-2411;Tazrout facture;;37640,00
+17/10/2026;AC;FA-2362;Tazrout facture;;19925,00
+20/10/2026;AC;AV-0188;Tazrout avoir cartons abîmés;8360,00;
+05/11/2026;BQ;VIR 7741;Tazrout virement;75050,00;

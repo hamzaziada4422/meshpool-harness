@@ -230,12 +230,16 @@ def test_error_values_and_failing_checks_lead_a_capped_workbook_report():
 
 
 @lo
-def test_check_workbook_and_the_final_gate_carry_the_dcf_rubric(scanned):
+def test_the_dcf_rubric_is_graded_and_only_a_proven_point_is_told(scanned):
+    """How deep the revenue build goes is a banker's view of the model: the grade holds it, neither the model nor the person
+    is told (0.0.55). Before, check_workbook listed it as something to put right and the closing line as a problem."""
     from engines.forge import integrity, tools
-    text, _ = tools.check_workbook(str(scanned["one"]["path"]))
-    assert "read as an experienced banker would: put these right" in text and "- revenue build:" in text and "M1" not in text
-    g = integrity.final_gate(str(scanned["one"]["path"]))
-    assert g["status"] == "fail" and any("revenue_build" in p for p in g["problems"])
+    from engines.valuation import dcf_md
+    path = str(scanned["one"]["path"])
+    assert "revenue_build" in {it["key"] for it in dcf_md.grade(path)["items"] if it["status"] == "fail"}
+    text, _ = tools.check_workbook(path)
+    assert "revenue build" not in text and "M1" not in text
+    assert not any("revenue_build" in p for p in integrity.final_gate(path).get("problems") or [])
 
 
 @lo
@@ -262,12 +266,15 @@ def test_the_scanned_dcf_passes_the_apps_own_final_gate(scanned):
     """The final gate sends any failure back to the model as a job to finish. The scanned-report DCF failed it with
     29 findings the model could not fix (a COLUMNS counter read as a circular reference, a roll-forward the truth
     recompute ignored, Market check read as a checks tab, MIN(x)=MAX(x) read as a self-compare, as-reported totals on
-    the Spread, magic numbers). With a driver build it passes; with one growth rate only the rubric's M1 remains."""
+    the Spread, magic numbers). With a driver build it passes. With one growth rate it passes too since 0.0.55: that revenue
+    should be built up from drivers is the rubric's opinion (M1), which stays in the rubric's own report."""
     from engines.forge import integrity
+    from engines.valuation import dcf_md
     g = integrity.final_gate(str(scanned["vp"]["path"]))
     assert g["status"] == "pass", g
     g = integrity.final_gate(str(scanned["one"]["path"]))
-    assert g["status"] == "fail" and len(g["problems"]) == 2 and "revenue_build" in g["problems"][0], g
+    assert g["status"] == "pass", g
+    assert _status(dcf_md.grade(str(scanned["one"]["path"])))["revenue_build"] == "fail"
 
 
 # ---- researched financials: the engine builds a company with no scanned report ----------------------------------------
@@ -514,15 +521,6 @@ def test_researched_peers_and_deals_build_the_multiples_tabs_and_the_weighted_su
 
 
 # ---- a valuation ask that reaches make_spreadsheet starts the DCF engine itself (Edita head-to-head, Dec 2026) ------
-def test_valuation_target_reads_company_ticker_country():
-    from meshpool_harness.office_intent import valuation_target as vt
-    assert vt("Build a proper DCF valuation of Edita Food Industries (EFID.CA) in Excel, the way a bank would") == (
-        "Edita Food Industries", "EFID.CA", "Egypt")
-    assert vt("value Oriental Weavers") == ("Oriental Weavers", "", "")
-    assert vt("Build a DCF for Deere & Company (DE) and a deck")[:2] == ("Deere & Company", "DE")
-    assert vt("make a dcf in excel") == ("", "", "") and vt("what is CIB worth") == ("", "", "")
-
-
 def _wacc_book(tmp_path, rows):
     from openpyxl import Workbook
     from engines.valuation import dcf_md as MD

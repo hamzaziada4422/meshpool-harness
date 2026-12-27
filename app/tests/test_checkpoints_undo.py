@@ -235,3 +235,23 @@ def test_undo_of_a_case_only_rename_when_the_disk_ignores_case_for_real(tmp_path
     r = cp.revert_to_before(1)
     assert sorted(os.listdir(root)) == ["calc.py", "keep.md"] and (root / "calc.py").read_text() == "v1\n"
     assert r["restored"] == ["calc.py"] and r["deleted"] == ["Calc.py"]
+
+
+def test_undo_keeps_a_deal_folder_that_is_called_target_or_build(tmp_path):
+    """"target", "build" and "dist" were skipped by name: a workbook in the folder of a deal's target was not put back."""
+    from meshpool_harness.checkpoints import Checkpoints
+    from meshpool_harness.core.permrules import undo_covers
+    root = tmp_path / "Deal"
+    for d in ("target", "build", "app/build"):
+        (root / d).mkdir(parents=True)
+        (root / d / "model.xlsx").write_bytes(b"theirs")
+    (root / "app" / "package.json").write_text("{}")                 # this one a tool makes again
+    cp = Checkpoints(str(root), tmp_path / "cp", mode="journal", shared=tmp_path / "shared")
+    cp.begin_turn("correct the EBITDA")
+    with cp.tool("exec_command", {"cmd": "python3 fix.py"}):
+        for d in ("target", "build", "app/build"):
+            (root / d / "model.xlsx").write_bytes(b"changed")
+    cp.end_turn()
+    cp.revert_to_before(1)
+    assert [(root / d / "model.xlsx").read_bytes() for d in ("target", "build", "app/build")] == [b"theirs", b"theirs", b"changed"]
+    assert undo_covers(root / "target" / "model.xlsx", root) == "" and undo_covers(root / "app/build/model.xlsx", root)

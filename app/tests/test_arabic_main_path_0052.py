@@ -25,7 +25,7 @@ def _port() -> int:
 @pytest.fixture(scope="module")
 def page(tmp_path_factory):
     tmp = tmp_path_factory.mktemp("arpath")
-    app = App(tmp, _port(), _port(), extra_env={"MH_UI_LANG": "ar"})
+    app = App(tmp, _port(), _port(), extra_env={"MH_TEST_UI_LANG": "ar"})
     (tmp / "proj").mkdir()
     (tmp / "proj" / "notes.txt").write_text("hello\n")
     app.api("/api/projects", {"action": "add", "path": str(tmp / "proj")})
@@ -82,9 +82,11 @@ def test_the_bar_the_modes_and_the_menus_are_in_arabic(page):
     page.click("#sendBtn")
     page.wait_for_selector(".turnfoot", state="attached", timeout=60000)
     page.wait_for_timeout(800)
+    assert page.evaluate("() => !$('.spendt')")                              # what it cost stands in the menu; the line is in Code only
     got = page.evaluate("""() => ({bar: $$('button', $('#shareBtn').closest('header') || $('#shareBtn').parentElement.parentElement).filter(b => b.offsetParent).flatMap(b => [b.dataset.tip, b.getAttribute('aria-label')]).filter(Boolean),
         labels: ['#shareBtn', '#panelBtn'].map(s => $(s)?.textContent.trim() || ''), modes: $$('.modesw button').map(b => b.textContent.trim()),
-        acts: $$('[data-ra], [data-ma]').map(b => b.dataset.tip), cost: $('.spendt')?.textContent || ''})""")
+        acts: $$('[data-ra], [data-ma]').map(b => b.dataset.tip)})""")
+    got["cost"] = page.evaluate("() => { const was = S.mode; S.mode = 'code'; renderBar(); const t = $('.spendt')?.textContent || ''; S.mode = was; renderBar(); return t; }")
     assert len(got["bar"]) >= 6 and len(got["acts"]) >= 5, got              # the check below looked at something
     assert "تصدير" in got["labels"][0], got
     assert {"محادثة", "برمجة"} <= set(got["modes"]), got

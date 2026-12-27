@@ -65,6 +65,7 @@ _SAID = {"office_structure": ("the file opens and reads correctly", "the file ma
 
 _RUN: contextvars.ContextVar = contextvars.ContextVar("meshpool_check_run", default="")
 _CHAT: contextvars.ContextVar = contextvars.ContextVar("meshpool_check_chat", default="")
+_OFF: contextvars.ContextVar = contextvars.ContextVar("mh_check_off", default=False)
 _ACTIVE: dict = {}                            # run id -> start time: runs begun in this process and not ended
 _ACTIVE_LOCK = threading.Lock()
 
@@ -117,6 +118,8 @@ def end(run_id: str) -> None:
 
 def current() -> str:
     """The run being recorded now ("" when none): this context's own run first, then the process-wide one."""
+    if _OFF.get():
+        return ""
     own = _RUN.get()
     if own:
         with _ACTIVE_LOCK:
@@ -136,6 +139,17 @@ def current() -> str:
     except (OSError, ValueError):
         pass
     return ""
+
+
+@contextmanager
+def off_record():
+    """Checks run inside this block are booked nowhere: the person's own earlier file is looked at only to tell its faults
+    from this work's, and its "10 checks did not pass" stood in the footer under a clean deck (26 Dec 2026)."""
+    tok = _OFF.set(True)
+    try:
+        yield
+    finally:
+        _OFF.reset(tok)
 
 
 @contextmanager
@@ -247,18 +261,18 @@ def failed(kind: str, label: str, count: int | None = None, subject: str = "") -
 def rules_ran(kind: str, label: str, statuses: dict, subject: str = "", names: dict | None = None,
               unchecked: list | None = None) -> None:
     """From a validator's per-rule status dict ({"P3": "pass" | "fail" | "warn" | "not_run"}): the rules that ran.
-    Rules marked not_run are not counted. `names` ({"P3": "what is wrong"}) is kept for the details line.
+    Rules marked not_run are not counted. `names` ({"P3": "Slide 3: ..."}): what is wrong, in the finding's own words with its
+    place, for the line under the reply. The validators pass only what is proven (engines/forge/findings.proven).
     `unchecked` ([(what, why)]): checks that were meant to run and could not; each is recorded with not_checked()
     after the rows of this pass, so a later pass that did run them clears them."""
     try:
         ran = [s for s in (statuses or {}).values() if s != "not_run"]
         ok = sum(1 for s in ran if s in ("pass", "warn"))
-        bad = sum(1 for s in ran if s == "fail")
         if ok:
             passed(kind, label, ok, subject)
-        if bad:
-            failed(kind, label, bad, subject)
-            det = [f"{k}: {str(v)[:110]}" for k, v in (names or {}).items() if (statuses or {}).get(k) == "fail"][:8]
+        if len(ran) > ok:
+            failed(kind, label, len(ran) - ok, subject)
+            det = [f"{subject}: {v}" if subject else str(v) for k, v in (names or {}).items() if (statuses or {}).get(k) == "fail"][:8]
             if det:
                 _detail(kind, subject, det)
         for what, why in unchecked or []:
@@ -428,12 +442,6 @@ def _unchecked(run_id: str, plain: bool) -> list[str]:
     return out
 
 
-# How a deck is put together inside, which nobody outside this app can see or use: "Slide 5: node D1 is not in the approved
-# outline", "1 hardcoded colours (C02020); use theme colour slots" stood under a client's own deck (24 December 2026).
-_OUR_OWN = re.compile(r"(?i)\bnode\b|\bhard-?coded\b|\btheme colou?r slots?\b|\barchetypes?\b|\boff the grid\b|\boutline node\b|\bgroups nested\b|\bbody text uses \d+ sizes\b|"
-                      r"\boutside the safe margins\b|\bdata slide without a source line\b")
-
-
 def _details(run_id: str) -> list[str]:
     """What did not pass, by name: one line per failing check, for those who want to know."""
     out: list = []
@@ -443,10 +451,9 @@ def _details(run_id: str) -> list[str]:
                 d = json.loads(r.get("subject") or "{}")
             except ValueError:
                 continue
-            # "P3: placeholder failed" names a rule by its code: the code means nothing to a person, the words after it do
             for x in d.get("lines", []):
-                x = re.sub(r"^[A-Za-z]{1,3}\d{1,3}:\s*", "", str(x))
-                if x and x not in out and not _OUR_OWN.search(x):
+                x = re.sub(r"^[FR]\d: ", "", str(x))
+                if x and x not in out:
                     out.append(x)
     return out
 
@@ -459,79 +466,21 @@ _WHAT = {"workbook_rules": "the formulas", "deck_rules": "the slide layout and t
          "figures_stale": "that each PDF shows its document's latest version",
          "figures_chart": "that every chart series has values",
          "office_structure": "that the file opens cleanly", "office_schema": "that the file opens cleanly"}
-# The failures that are a real problem in the user's file, by rule, in plain words. Every other failing rule (number
-# formats, colours, a frozen header, a checks tab, a slide's word count) stays in the details fold only: "27 of 36
-# checks passed" and "the checker flagged three things" read as failure to a non-technical user (Priya, Maya).
-_REAL = {"X0": "the file may not open cleanly in Excel", "X3": "the balance sheet does not balance",
-         "X4": "a total does not tie out", "X5": "some formulas show errors",
-         "X6": "a formula refers back to itself", "X13": "the file links to other workbooks or holds macros",
-         "X14": "a cost is added where it should be taken away",
-         "P0": "the file may not open cleanly in PowerPoint", "P1": "some slides did not draw",
-         "P5": "some text runs past the edge of its box", "P14": "a chart and its text do not agree"}
-# The deck rules that name a real problem, by the plain name the details carry (validate_pptx RULE_NAMES and
-# visual_check NAMES), as the sentence the line says. The slide numbers are read from the message.
-_REAL_DECK = {"The file opens and follows Office's format": "the file may not open cleanly in PowerPoint",
-              "Nothing overlaps or runs off the page": "something overlaps or runs off the page",
-              "Text fits its box at a readable size": "some text runs past the edge of its box",
-              "Spacing is even and nothing collides": "some things collide",
-              "Text agrees with the charts": "a chart and its text do not agree",
-              "Blocks line up and fill the page": "some blocks do not line up",
-              "Chart labels clear of the bars": "a chart label sits on a bar",
-              "No empty column, box or placeholder": "an empty box or placeholder is left",
-              "Footnotes and source lines are whole sentences": "a footnote is cut off before the end of its sentence",
-              "Titles wrap without a lone last word": "a title leaves one word alone on its last line",
-              "No stamp the brief did not ask for": "there is a stamp you did not ask for",
-              "The brand the request asks for (footer, colours, fonts)": "something the brand asks for is missing"}
-_REAL_X12 = re.compile(r"integrity checks are FALSE|Master flag", re.I)   # the workbook's own checks fail
 
 
-def _problems(run_id: str, kinds: dict) -> list[str]:
-    """The real problems in the file, in plain words, each once."""
-    out: list[str] = []
-
-    def add(s):
-        if s not in out:
-            out.append(s)
-    for r in _latest_details(run_id):
-        if r.get("kind") != "detail":
-            continue
-        try:
-            d = json.loads(r.get("subject") or "{}")
-        except ValueError:
-            continue
-        for line in d.get("lines", []):
-            rule, _, msg = str(line).partition(":")
-            rule = rule.strip()
-            if rule == "Spacing is even and nothing collides" and "overlap" not in msg:
-                continue                                 # a margin a little narrower than the rest: in the details, no collision
-            if rule in _REAL_DECK:
-                nums = list(dict.fromkeys(re.findall(r"\b[Ss]lides? (\d+)", msg)))
-                where = ""
-                if nums:
-                    where = (" on slide " + nums[0]) if len(nums) == 1 else \
-                        " on slides " + ", ".join(nums[:-1]) + " and " + nums[-1]
-                add(_REAL_DECK[rule] + where)
-            elif rule in _REAL:
-                add(_REAL[rule])
-            elif rule == "F1":                           # figures_match.py: a memo or deck figure the workbook lacks
-                add("a figure does not match the workbook: " + msg.strip().rstrip(".")[:140])
-            elif rule in ("F2", "F3", "F4"):             # figures_match.py: rows against the source, stale PDF, empty chart
-                add(msg.strip().rstrip(".")[:160])
-            elif rule == "R1":                           # agent/core._record_unread: a source that could not be read
-                add(msg.strip().rstrip(".")[:140])
-            elif rule == "X12" and _REAL_X12.search(msg):
-                add("some of the workbook's own checks fail")
-    for kind in ("office_structure", "office_schema"):
-        k = kinds.get(kind)
-        if k and k["badrow"] and not k["okrow"]:
-            add("the file may not open cleanly")
-    return out
+def _problems(run_id: str) -> list[str]:
+    """What is wrong in the files, each finding once and in its own words: which place, which values. Never the name of the
+    kind of check instead: "the balance sheet does not balance" stood under a buyout model that has no balance sheet, for a
+    row of the sources and uses called a plug (27 Dec 2026)."""
+    out = [re.split(r"(?<=[a-z0-9!)])\. (?=[A-Z])", x)[0].strip().rstrip(".").replace("; ", ", ")[:200] for x in _details(run_id)]
+    out = list(dict.fromkeys(out))
+    return out if len(out) <= 3 else [*out[:3], f"{len(out) - 3} more"]
 
 
 def summary(run_id: str) -> dict:
     """{"line": "Checked the totals and formulas, and that the file opens cleanly.", "items": [...], "details":
     [...], "failed": n, "not_checked": [...]}. The line says what was checked in plain words and names only a real
-    problem in the file ("One thing to look at: some formulas show errors."); counts and the checks that did not pass
+    problem in the file ("One thing to look at: b.xlsx: Summary!C4: evaluates to #DIV/0!."); counts and the checks that did not pass
     stay in "items" and "details", the details fold. A check that could not run is always in the line, with its
     reason ("Not checked: how the slides look when drawn in deck.pptx (LibreOffice did not start)."): it is never
     left out, and never called a pass."""
@@ -550,7 +499,7 @@ def summary(run_id: str) -> dict:
             k["badrow"] = True
     facts = {r.get("label"): bool(r.get("ok")) for r in _rows(run_id) if r.get("kind") == "fact"}
     nbad = sum(k["bad"] for k in kinds.values())
-    probs = _problems(run_id, kinds) if nbad else []
+    probs = _problems(run_id) if nbad else []
     what, sents = [], []
     for kind, k in sorted(kinds.items(), key=lambda kv: kv[0] not in _NOUN):      # what was checked in the file first
         if kind in _WHAT:
@@ -700,13 +649,6 @@ def footer(look: str, checks: dict | None = None, reply="") -> tuple[str, str]:
     if m:
         still += len([x for x in m.group(1).split("; ") if x.strip()]) if m.group(0).startswith("Things") else 1
         named.append(m.group(1))
-    if not still and int(sm.get("failed") or 0) > 0:
-        # Checks that did not pass, none of them a named problem (formatting, one formula pattern per row): still
-        # never "all good". The Edita run showed "Checked · all good" under a reply saying the workbook was not
-        # ready, with 3 workbook checks failed.
-        still = int(sm["failed"])
-        full = (full.rstrip(". ") + ". " if full else "") + (
-            f"{_plural(still, 'check')} on the file did not pass; the details say which.")
     skipped += len(sm.get("not_checked") or []) if isinstance(sm.get("not_checked"), list) else \
         (1 if re.search(r"\bNot checked:", cline) else 0)
     bits = []
@@ -721,7 +663,7 @@ def footer(look: str, checks: dict | None = None, reply="") -> tuple[str, str]:
             return "Not checked", full
         bits.append(f"{skipped} not checked")
     if not bits:
-        if open_doubt(reply):
+        if open_doubt(reply) or int(sm.get("failed") or 0) > 0:      # a check that did not pass and names nothing: no claim
             return "Checked", full
         bits.append("all good")
     return "Checked · " + " · ".join(bits), full

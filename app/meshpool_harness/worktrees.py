@@ -508,10 +508,10 @@ def _init_submodules(rec: dict) -> None:
 
 def _walk(base) -> dict:
     """relative posix path -> absolute path of every regular file, skipping the folders checkpoints skip."""
-    from meshpool_harness.checkpoints import SKIP_DIRS, SKIP_FILES
+    from meshpool_harness.checkpoints import SKIP_FILES, left_out
     out, b = {}, Path(base)
     for dp, dns, fns in os.walk(_long(b)):
-        dns[:] = [d for d in dns if d not in SKIP_DIRS and not os.path.islink(os.path.join(dp, d))]
+        dns[:] = [d for d in dns if not left_out(os.path.join(dp, d)) and not os.path.islink(os.path.join(dp, d))]
         for f in fns:
             full = os.path.join(dp, f)
             if f in SKIP_FILES or os.path.islink(full) or not os.path.isfile(full):

@@ -54,7 +54,9 @@ def test_lgtm_ends_the_turn_after_one_review(tmp_path):
     assert out == "done" and len(rev) == 1
     assert rev[0]["messages"][0]["content"] == RV.SYSTEM and len(rev[0]["messages"]) == 2
     assert "negative input must raise" in rev[0]["messages"][1]["content"] and "x = 1" in rev[0]["messages"][1]["content"]
-    assert rev[0]["max_tokens"] == 700 and rev[0]["temperature"] == 0
+    from meshpool_harness.core.modelcaps import THINK_ROOM
+    # 700 for the answer; the default model thinks first, and 700 alone ended inside the thinking with nothing written
+    assert rev[0]["max_tokens"] == 700 + THINK_ROOM and rev[0]["temperature"] == 0
 
 
 def test_findings_are_injected_and_the_turn_continues(tmp_path):

@@ -177,10 +177,10 @@ def test_the_office_gate_sends_back_everything_once_in_review_order(tmp_path, mo
     monkeypatch.setattr(OF, "review", lambda *a, **k: rep)
     monkeypatch.setattr(OF, "answer_note", lambda *x: "")
     asked = []
-    gate = OF.Gate(tmp_path, 0, read=False, allow=lambda st, lines, by: asked.append((st, list(by))) or True)
+    gate = OF.Gate(tmp_path, 0, allow=lambda st, lines, by: asked.append((st, list(by))) or True)
     msg = gate.step()
     assert asked[0] == ("substance", ["substance", "hygiene", "presentation"])
-    assert msg.index("implied value") < msg.index("hardcoded") < msg.index("number formats") and "dcf:" not in msg and "[" not in msg.replace("[meshpool]", "")      # one repair, so nothing waits for a second
+    assert msg.index("implied value") < msg.index("hardcoded") < msg.index("number formats") and "dcf:" not in msg and "[" not in msg.replace("[meshpool]", "")
     assert gate.step() == "" and gate.rounds == 1
 
 
@@ -258,15 +258,15 @@ def test_an_offer_ends_the_turn_and_is_never_sent_back_to_be_taken_up(tmp_path, 
     assert len(a.bodies) == 2                                     # the tool step, then the reply that ended the turn
 
 
-def test_without_the_consent_rule_the_offer_was_sent_back(tmp_path, monkeypatch):
-    """The cause, kept as a test: with MH_OFFER_ENDS_TURN=0 a go-on nudge picks up the agent's own offer."""
+def test_no_setting_brings_the_push_on_an_offer_back(tmp_path, monkeypatch):
+    """MH_OFFER_ENDS_TURN=0 used to restore a go-on message that picked up the agent's own offer. The message is gone."""
     monkeypatch.setenv("MH_OFFER_ENDS_TURN", "0")
     a = Agent(str(tmp_path), mode="auto")
     _workbook(tmp_path / "edita.xlsx")
     _script(a, [_call(1), {"role": "assistant", "content": _CHOICE}],
             default={"role": "assistant", "content": "I saved the consolidated model."})
     a.send("Value Edita for me")
-    assert len(a.bodies) > 2
+    assert len(a.bodies) == 2
 
 
 def test_a_real_defect_still_goes_back_but_with_the_offer_left_to_the_user(tmp_path):

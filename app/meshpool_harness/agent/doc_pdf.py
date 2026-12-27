@@ -177,7 +177,7 @@ class Pages:
                 out.append(f"{up}{self.notes.index(s.note) + 1}</super>")
                 continue
             code = s.code and all(_draws("Courier", ch) for ch in s.text)
-            text = re.sub(r" {3,}", lambda m: "\u00a0" * (len(m.group(0)) - 1) + " ", s.text)     # "Signed: ____     Date: ____"
+            text = re.sub(r" {3,}", lambda m: "\u00a0" * (len(m.group(0)) - 1) + " ", s.text if s.code else M.held(s.text))     # "Signed: ____     Date: ____"
             t = self._signs(text, "Courier" if code else (font or self.reg))
             if code:
                 t = f'<font name="Courier">{t}</font>'
@@ -263,7 +263,7 @@ class Pages:
 
         def width_of(t, size, thick):
             return stringWidth(RTL.shape(t), self.bold if thick else self.reg, size) + 0.6
-        return M.fit_columns(b.rows, room, width_of, 12, (10, 9, 8, 7.5), b.head)
+        return M.fit_columns(M.data_rows(b), room, width_of, 12, (10, 9, 8, 7.5), b.head)
 
     def table(self, b, room: float):
         from reportlab.lib import colors
@@ -278,12 +278,15 @@ class Pages:
         body = [[self.para(c, cell.clone(f"cell{k}{ri == 0 and b.head}", alignment=kind[side[k]],
                                          fontName=self.bold if b.head and ri == 0 else self.reg), widths[k] - 12) if c else ""
                  for k, c in enumerate(r)] for ri, r in enumerate(rows)]
+        for ri in M.group_rows(b):                         # one cell across the table: its words stand in the first one
+            body[ri] = [self.para(b.rows[ri][0], cell, room - 12)] + [""] * (len(widths) - 1)
         t = Table(body, colWidths=widths, repeatRows=1 if b.head and len(rows) > 1 else 0, hAlign="RIGHT" if self.rtl else "LEFT",
                   spaceBefore=8, spaceAfter=12)
         look = [("GRID", (0, 0), (-1, -1), 0.4, colors.HexColor("#C9D3E0")), ("VALIGN", (0, 0), (-1, -1), "TOP"),
                 ("TOPPADDING", (0, 0), (-1, -1), 4), ("BOTTOMPADDING", (0, 0), (-1, -1), 4)]
         if b.head:
             look.append(("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#EEF3FA")))
+        look += [("SPAN", (0, ri), (-1, ri)) for ri in M.group_rows(b)]
         t.setStyle(TableStyle(look))
         return t
 

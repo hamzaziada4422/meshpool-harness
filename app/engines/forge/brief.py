@@ -66,6 +66,18 @@ _DENSITY_SAID = re.compile(r"(?i)[\"']?density[\"']?\s*[:=]|\b(?:present|balance
                            r"\bstand[- ]?alone\b|\btext[- ]heavy\b|\bfew(?:er)? words\b|\b(?:less|not too) (?:dense|wordy)\b")
 
 
+def _asked_length(text: str):
+    """The length a text gives a deck in so many words (engines/review/asks.py), or None."""
+    from engines.review.asks import read
+    return next((a for a in read(text) if a.kind == "deck" and a.n), None)
+
+
+def of_brief(files=None, words: str = ""):
+    """The length the person's message or the brief attached to it gives the deck, or None."""
+    from engines.review.asks import length
+    return length("deck", words, files=files)
+
+
 def slide_count(text: str) -> int | None:
     """The slide count a request asks for ("6 slides", "6-page", "slides: 6", "6slides"); the Brief line that
     apply() writes wins over the request's own wording. None when it says none. The engine parses with this too."""
@@ -75,6 +87,11 @@ def slide_count(text: str) -> int | None:
         # a figure tied to "slides" is the deck; "80-page report" is only the source's size, so "pages" count
         # only when no "slides" figure is present
         found.sort(key=lambda m: bool(m.group(1)) and bool(_PAGES_ONLY.search(m.group(0).strip())))
+        # "10-page report, 2-page presentation": the pages said of the deck; "maximum of two slides", "a two-page deck"
+        if not found or bool(found[0].group(1)) and _PAGES_ONLY.search(found[0].group(0).strip()):
+            own = _asked_length(part)
+            if own:
+                return min(own.n, 60)
         if found:
             return min(int(found[0].group(1) or found[0].group(2)), 60)
     if one_slide(text):
@@ -105,7 +122,11 @@ def ceiling(text: str) -> bool:
     brief = re.search(r"\n\nBrief: ([^\n]*)", text or "")
     if brief and _SLIDES.search(brief.group(1)):           # the Brief line that apply() writes wins, as in slide_count
         return bool(_UP_TO.search(brief.group(1)))
-    return bool(_UP_TO.search(str(text or "").split("\n--- ", 1)[0]))
+    own = str(text or "").split("\n--- ", 1)[0]
+    if _UP_TO.search(own):
+        return True
+    said = _asked_length(own)
+    return bool(said and said.most and said.n == slide_count(own))
 
 
 def one_slide(text: str) -> bool:
@@ -220,6 +241,7 @@ def _opt(label, desc, rec):
 
 def questions(request: str, files=None, fields: dict | None = None) -> list[dict]:
     """The open questions (at most four), each with 2-5 options and one recommended, in ask_user's shape."""
+    fields = _with_length(request, files, fields)
     have, rec = settled(request, files, fields), recommend(request, files, fields)
     # one or two slides are built with the recommended answers: three questions before a single slide is more than
     # the slide is worth, and an agent with no question tool asked them in plain text and the turn ended with no
@@ -331,9 +353,19 @@ def one_currency_sizing(request: str) -> str:
             f"band as its stated share of the TAM in {cur}; a conversion to another currency goes in the footnote only.")
 
 
+def _with_length(request: str, files, fields: dict | None) -> dict | None:
+    """The length the attached brief gives, where the request and the fields give none: the app wrote "up to 8 slides" over a
+    brief that says "2-page presentation" (25 Dec 2026)."""
+    if _given(fields, "slides") or slide_count(request) is not None:
+        return fields
+    own = of_brief(files, request)
+    return {**(fields or {}), "slides": own.n, "_most": own.most} if own else fields
+
+
 def complete(request: str, files=None, fields: dict | None = None) -> str:
     """The request with the given fields and, for every question still open, the recommended answer (headless runs,
     brief_ok=true, or "use defaults")."""
+    fields = _with_length(request, files, fields)
     have, rec = settled(request, files, fields), recommend(request, files, fields)
     ans = {k: v for k, v in (fields or {}).items() if k in FIELDS}
     for k in ("density", "slides", "theme"):
@@ -341,7 +373,7 @@ def complete(request: str, files=None, fields: dict | None = None) -> str:
             ans.setdefault(k, rec[k])
     if not have["audience"]:
         ans.setdefault("audience", rec["audience"])
-    return apply(request, ans, at_most=not have["slides"] and slide_count(request) is None)
+    return apply(request, ans, at_most=not have["slides"] and slide_count(request) is None or bool((fields or {}).get("_most")))
 
 
 def answers_from(qs: list[dict], picked: list[dict]) -> dict:

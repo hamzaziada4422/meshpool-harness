@@ -1,0 +1,14 @@
+good model: nothing, as it should be
+caught | case says rents fall 30%, revenue does not
+caught | total leaves out the last year
+caught | typed number in a formula row
+caught | interest on the opening debt for ever
+caught | checks that can never fail
+caught | a ratio subtracted as if it were debt
+caught | debt typed in dollars in a model in millions
+caught | capex added in one year
+caught | probabilities sum to 110%
+caught | IRRs averaged by probability
+caught | input solved backwards to hit an answer
+MISSED | an earlier default recovers more
+caught 11 of 12, complaints about the good model: 0

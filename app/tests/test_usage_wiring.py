@@ -372,7 +372,8 @@ def test_an_empty_reasoning_reply_that_is_retried_is_billed_too(env, monkeypatch
     task = U.start_task(label="t")
     with U.bind(task, "engine"):
         led = SimpleLedger("t")
-        out = led.chat(model="deepseek-v4.1-flash", messages=[{"role": "user", "content": "hi"}], max_tokens=4000)
-        U.record("deepseek-v4.1-flash", out["usage"])          # what LiveClient records for the reply it returns
+        # a model not known to think: one that is (the default) has the room from its first call and is not asked twice
+        out = led.chat(model="some-new-reasoner", messages=[{"role": "user", "content": "hi"}], max_tokens=4000)
+        U.record("some-new-reasoner", out["usage"])            # what LiveClient records for the reply it returns
     t = task.totals()
     assert t["calls"] == 2 and t["out"] == 4500

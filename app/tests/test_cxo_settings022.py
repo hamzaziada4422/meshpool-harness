@@ -267,7 +267,8 @@ def test_permissions_explains_the_chats_folder_and_warns_on_home_with_full_acces
 
 
 def test_the_running_total_shows_this_chat_and_today(page, app):
-    """U-C3: under the message box: what this chat cost and what today cost, from the costs the app has."""
+    """U-C3: under the message box in Code: what this chat cost and what today cost, from the costs the app has. In Chat the
+    cost stands under each reply and in Usage, so it is not said a third time under the box (UXCOMPOSER 7 and 8)."""
     before = page.evaluate("() => api('/api/spend/today')")
     usage = _mh(app) / "usage"
     usage.mkdir(exist_ok=True)
@@ -276,6 +277,8 @@ def test_the_running_total_shows_this_chat_and_today(page, app):
     after = page.evaluate("() => api('/api/spend/today')")
     assert abs(after["cost"] - before["cost"] - 1.25) < 1e-6 and after["calls"] == before["calls"] + 1
     page.evaluate("() => { newThread(); S.today = {cost: 3.1, calls: 4, unpriced_calls: 0}; renderBar(); }")
+    assert page.evaluate("() => S.mode") == "chat" and not page.query_selector("#spendTxt")
+    page.evaluate("() => { S.mode = 'code'; renderBar(); }")
     page.wait_for_selector("#spendTxt")
     assert page.inner_text("#spendTxt") == "Today $3.10"
     page.evaluate("""() => { openThread('t-spend', true); if (S.cur.pollT) { clearTimeout(S.cur.pollT); clearInterval(S.cur.pollT); } S.cur.pollT = null;
@@ -283,6 +286,7 @@ def test_the_running_total_shows_this_chat_and_today(page, app):
     page.wait_for_function("() => document.querySelector('#spendTxt')?.textContent === 'This chat at least $0.42 · today $3.10'")
     page.evaluate("() => { S.cur.view.usage = {calls: 2, cost: 0, unpriced_calls: 2}; S.today = {cost: 0, calls: 2, unpriced_calls: 2}; renderBar(); }")
     assert not page.query_selector("#spendTxt")               # nothing priced: no number is made up
+    page.evaluate("() => { S.mode = 'chat'; renderBar(); }")
 
 
 def test_your_data_asks_before_deleting_and_frees_only_what_was_ticked(page, app):

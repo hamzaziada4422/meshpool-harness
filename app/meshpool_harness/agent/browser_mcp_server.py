@@ -904,7 +904,7 @@ def view_output(path: str, pages: str = "") -> list:
         files = [str(f) for _, f in res["shots"]]
         head = f"{Path(res['file']).name}: " + " ".join(res["notes"]) + "\nPictures saved: " + ", ".join(files)
         ocr_text = V.reading(res["shots"])
-        return [text(head + _stopped(gate) + ("\n" + ocr_text if ocr_text else ""))] + _images(files)
+        return [text(head + _stopped(gate) + ("\n" + ocr_text if ocr_text else ""))] + _images(files, V.MAX_PAGES)
     return B.run(go, timeout=300)
 
 

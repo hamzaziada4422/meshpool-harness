@@ -309,14 +309,14 @@ def test_the_checked_line_says_what_was_checked_in_plain_words(tmp_path, monkeyp
     K.begin("priya")
     K.passed("office_structure", "the file opens and reads correctly", None, "rooms.xlsx")
     st = {f"X{i}": "pass" for i in range(16)} | {f"X{i}": "fail" for i in range(16, 20)}
-    K.rules_ran("workbook_rules", "workbook rules", st, "rooms.xlsx",
-                names={"X16": "Lengths are typed in, not linked", "X17": "No checks sheet"})
+    K.rules_ran("workbook_rules", "workbook rules", st, "rooms.xlsx", names={"X16": "Rooms!B4: #REF!"})
     K.fact("workbook_totals", True, "rooms.xlsx")
     sm = K.summary("priya")
     K.end("priya")
-    assert sm["line"] == "Checked the totals and formulas, and that the file opens cleanly.", sm["line"]
+    # no counts, and the one fault with its place in its own words (0.0.55)
+    assert sm["line"] == "Checked the totals and formulas, and that the file opens cleanly. One thing to look at: rooms.xlsx: Rooms!B4: #REF!.", sm["line"]
     assert "rules" not in sm["line"] and "did not pass" not in sm["line"]
-    assert sm["failed"] == 4 and any("Lengths are typed in" in d for d in sm["details"]), sm
+    assert sm["failed"] == 4 and any("Rooms!B4: #REF!" in d for d in sm["details"]), sm
     assert all("workbook rules" not in i["label"] for i in sm["items"]), sm["items"]
     ev = K.events_for("priya")
     assert [e["text"] for e in ev if e["type"] == "check"] == ["the file opens and reads correctly", "16 checks on the workbook passed",
@@ -442,7 +442,7 @@ def test_saved_rules_begin_with_a_plain_sentence(page):
     page.evaluate("""() => { const b = document.createElement('div'); b.id = 'rulesBoxT'; document.body.appendChild(b);
         drawRules(b, {allow: [], ask: [], deny: [], folders: [], path: '/x/permissions.json'}); }""")
     got = page.evaluate("() => [...document.querySelectorAll('#rulesBoxT p')].map(p => p.textContent)")
-    assert got[0].startswith("These are the things you told meshpool to always allow") and "bash:git push*" in got[1], got
+    assert got[0].startswith("These are the things you told meshpool to always allow") and got[1] == "Nothing saved yet." and "bash:git push*" in got[2], got
 
 
 # ---------------------------------------------------------------------------------------------------- item 4

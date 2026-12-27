@@ -23,6 +23,7 @@ You are the Excel engine. You build the workbook yourself, with a Python script 
 
 ## 3. Build with a script, rerun it whole
 
+- `sheet.py` beside this file (in `$TMPDIR` in a chat) writes titles, inputs, tables, totals and the checks tab in the house look and sets up printing: read its first 30 lines and use it for every tab that is a table. A tab by year is plain openpyxl in the same workbook (`b.wb.create_sheet`), and `save()` sets its widths and printing.
 - Write one Python script under `.meshpool/build/` in the chat folder (never beside the user's files) and run it with the Python that has openpyxl. To fix something, change the script and run it again; do not patch the saved workbook cell by cell.
 - Write formulas as strings (`ws["D12"] = "=D10-D11"`). Typed numbers live only on Inputs and in the historical rows taken from a source; every other cell is a formula.
 - No typed number inside a formula (`=D10*1.05` is wrong; the 5% is an input). No hard-coded totals.
@@ -33,19 +34,20 @@ You are the Excel engine. You build the workbook yourself, with a Python script 
 
 ## 4. House look
 
-- White background. No grey fills, no banding, no shadows.
-- Titles and headers in black (bold for tab titles and totals); never grey text.
+- White background, a pale tint behind header rows only. No banding, no shadows.
+- Titles in black, bold for tab titles, headers and totals; never grey text. A list is a table with one row for each thing, never lines with a dash.
 - Inputs in blue font, formulas in black, links to other tabs in green.
 - Thin lines only: a bottom border under header rows and a top border over totals.
-- Number formats: `#,##0;(#,##0);"-"` for money, `0.0%` for rates, `0.00x` for multiples, dates as `d mmm yyyy`. Units in the row label or column B (EGP m, USD k).
+- Number formats: `#,##0;(#,##0);"-"` for money, `0.0%` for rates, `0.00x` for multiples, dates as `d mmm yyyy`. An input is shown with every place it was typed with (5.75%, not 5.8%). Units in the row label or column B (EGP m, USD k).
 - Freeze panes under the headers and right of the labels. Column widths fit the labels.
-- Sentence case for every label and title. No em dashes.
+- Sentence case for every label and title, results too: a formula says "passes" or "fails", "ok" or "check", not PASS, FAIL or TRUE. No em dashes.
+- A unit stands once: in the number format, the label or its own column.
 - Conditional formatting only where it carries a signal: check flags (0 green, not 0 red), sensitivity grids.
 
 ## 5. Checks tab
 
-- One row per check, each a formula that is 0 when right: balance sheet balances, totals equal the printed totals, cash ties to the balance sheet, sources and uses tie, no error cells (`=SUMPRODUCT(--ISERROR(range))`).
-- A master check at the top: the sum of the absolute values of all checks, shown on the Cover.
+- One row per check with both sides, the difference and a word, ok or check (`checks()` in `sheet.py`): balance sheet balances, totals equal the printed totals, cash ties to the balance sheet, sources and uses tie, no error cells (`=SUMPRODUCT(--ISERROR(range))`).
+- One master result at the top that is ok only when all are, shown on the Cover.
 
 ## 6. Verify, then deliver
 

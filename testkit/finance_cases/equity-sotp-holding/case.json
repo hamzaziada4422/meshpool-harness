@@ -1,0 +1,21 @@
+{
+ "id": "equity-sotp-holding",
+ "area": "Equity and deals",
+ "person": "Junior equity analyst in Johannesburg",
+ "lang": "en",
+ "messages": [
+  {
+   "text": "Umbani note, same as last time please but with the interims in. Thandis comments are in the txt. Do we stay neutral? need the workings in excel as well",
+   "files": [
+    "Umbani note 27 May 2026.docx",
+    "Umbani_interims_Sep26_p4-7.pdf",
+    "jse_close_export.csv",
+    "from Thandi.txt"
+   ]
+  },
+  {
+   "text": "just the numbers for the morning meeting. three lines max",
+   "files": []
+  }
+ ]
+}

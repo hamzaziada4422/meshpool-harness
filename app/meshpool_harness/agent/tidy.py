@@ -15,6 +15,7 @@ only pure helper files (scripts, JSON, logs) are moved, never a document, workbo
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import re
@@ -184,6 +185,19 @@ def built_for_others(scope: str, since: float) -> set[str]:
     return out
 
 
+_ATTACHED = re.compile(r"(?m)^Attached files \(in [^)\n]*\): .+$")
+
+
+def _of_brief(text: str) -> list[str]:
+    """What an attached brief asks for: "complete this case study" names no kind, its brief a memo, a presentation and a model."""
+    try:
+        from engines.review.asks import deliverables
+        return deliverables(text)
+    except Exception as e:  # noqa: BLE001 - the words of the message are still there
+        swallowed(e, "tidy.of_brief")
+        return []
+
+
 def asked(texts, existing=()) -> tuple[set[str], set[str]]:
     """(extensions the user's messages ask for, file names they name). A name of a file that already exists (the
     attachment, "about Model.xlsx") is the input, not a request for that kind."""
@@ -192,6 +206,9 @@ def asked(texts, existing=()) -> tuple[set[str], set[str]]:
     have = {Path(p).name.lower() for p in existing or ()}
     for t in texts or ():
         t = str(t or "").split("\n\n​")[0]                 # notes only the model sees follow this
+        brief = _of_brief(t)
+        t = _ATTACHED.sub(" ", t)                          # "Case study.docx" is what was given, not a kind to make
+        t = "\n".join([t, *brief])
         for m in _FILE_WORD.finditer(t):
             nm = m.group(0).strip(".()-").lower()
             if nm and nm not in have:
@@ -262,6 +279,29 @@ def spoken_for(root, new: set[str], stray: list[Path], reply: str) -> list[Path]
     return out
 
 
+_AGAIN = re.compile(r"(?i)(?:[ _-]+(?:v ?\d+|final|new|updated|latest|revised)|[ _-]*\(\d+\))+$")
+
+
+def twins(root, new: set[str], reply: str = "") -> set[str]:
+    """Of files with the very same content and the same name but for "v2" or "final", all but one: a memo came as three PDFs of which two
+    were one file, and a deck twice (25 December 2026). The one the reply names stays, else the one with the plain name."""
+    groups: dict = {}
+    for rel in new:
+        p = Path(root) / rel
+        if p.suffix.lower() not in (".pptx", ".docx", ".xlsx", ".pdf"):
+            continue
+        try:
+            key = (str(p.parent), _AGAIN.sub("", p.stem).lower(), p.suffix.lower(), hashlib.sha256(p.read_bytes()).hexdigest())
+        except OSError:
+            continue
+        groups.setdefault(key, []).append(rel)
+    out: set[str] = set()
+    for rels in groups.values():
+        rels.sort(key=lambda r: (Path(r).name not in reply, len(Path(r).name), r))
+        out |= {r for r in rels[1:] if Path(r).name not in reply}
+    return out
+
+
 def strays(root, before: set[str] | None, texts, since: float = 0.0, reply: str | None = None) -> list[Path]:
     """The files this turn created under root that the user did not ask for (see the module note). `reply`: what the
     person was told at the end; what it names is never taken away (spoken_for)."""
@@ -276,6 +316,7 @@ def strays(root, before: set[str] | None, texts, since: float = 0.0, reply: str 
     made_asked = any(Path(rel).suffix.lower() in exts for rel in now - before)
     made_office = any(Path(rel).suffix.lower() in (".pptx", ".docx", ".xlsx", ".xlsm") for rel in now)
     movable = HELPER + (MAYBE if exts and made_asked else ())
+    same = twins(root, now - before, str(reply or ""))
     out = []
     for rel in sorted(now - before):
         p = root / rel
@@ -283,7 +324,7 @@ def strays(root, before: set[str] | None, texts, since: float = 0.0, reply: str 
         if p.name.lower() in names:
             continue
         look = ext in (".pdf", ".png", ".jpg") and made_office and bool(_LOOK_COPY.match(p.stem))
-        copy_ = look or ext in MAYBE and bool(_WORKING_COPY.search(p.stem))     # "scores_backup.xlsx", "deck copy.pptx"
+        copy_ = look or rel in same or ext in MAYBE and bool(_WORKING_COPY.search(p.stem))     # "scores_backup.xlsx", "deck copy.pptx"
         if not copy_ and (ext not in movable or ext in exts):
             continue
         if p.name.startswith(("~$", ".~lock")):
@@ -294,7 +335,10 @@ def strays(root, before: set[str] | None, texts, since: float = 0.0, reply: str 
         except OSError:
             continue
         out.append(p)
-    return out if reply is None else spoken_for(root, now - before, out, str(reply))
+    if reply is None:
+        return out
+    held = spoken_for(root, now - before, out, str(reply))
+    return held + [p for p in out if p not in held and p.relative_to(root).as_posix() in {Path(x).as_posix() for x in same}]
 
 
 _SIDECAR = re.compile(r"^(?P<stem>.+)\.(?:brief|provenance|recompute|storyline|facts|qa|slides)\.json(?:\.sig)?$", re.I)

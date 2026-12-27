@@ -1440,8 +1440,6 @@ def _git_local_seg(w: list, root, cwd, chat_made=None) -> bool:
     return False
 
 
-_MSG_SUBST = re.compile(r"""((?:-\w*m|--message)(?:\s+|=))"\$\(\s*cat\s*<<-?\s*(['"])(\w+)\2[ \t]*\n.*?\n[ \t]*\3[ \t]*\n?\s*\)\"""",
-                        re.S)
 _MSG_FILE = re.compile(r"""((?:-F|--file)(?:\s+|=)-)[ \t]*<<-?[ \t]*(['"])(\w+)\2[ \t]*\n.*?\n[ \t]*\3[ \t]*(?:\n|$)""",
                        re.S)
 
@@ -1534,7 +1532,7 @@ def undo_covers(path, root) -> str:
         rel = p.relative_to(r)
     except (OSError, ValueError):
         return "it is outside the folder"
-    if any(x in CK.SKIP_DIRS for x in rel.parts[:-1]):
+    if any(CK.left_out(r.joinpath(*rel.parts[:i])) for i in range(1, len(rel.parts))):
         return "Undo does not keep files in that folder"
     try:
         if p.exists() and p.stat().st_size > CK.MAX_FILE:

@@ -117,7 +117,7 @@ def test_a_chat_rebuilt_from_its_messages_has_no_notes_of_meshpool():
     assert [e["type"] for e in evs] == ["user", "assistant", "reply_continues", "assistant"]
     assert evs[3]["text"] == "Rome and the senate led the city." and evs[3]["whole"]
     evs = A.events_from_messages([{"role": "user", "content": "go"}, {"role": "assistant", "content": "All of it."},
-                                  {"role": "user", "content": core.AUTO_GO}, {"role": "assistant", "content": "And\n\n" + core.STOPPED_MARK}])
+                                  {"role": "user", "content": core.ACT_NUDGE}, {"role": "assistant", "content": "And\n\n" + core.STOPPED_MARK}])
     assert evs[2]["kind"] == "more" and evs[3]["partial"]
 
 
@@ -221,15 +221,14 @@ def test_only_a_note_that_asks_for_the_answer_again_takes_it_away(tmp_path):
     from meshpool_harness.core import review as RV, textcalls as TC
     (tmp_path / "pytest.ini").write_text("[pytest]\n")
     ran = [{"cmd": "pytest -q", "code": 0, "after_edit": 1}]
-    step = [core.AUTO_GO, core.SKIP_GO, core.ACT_NUDGE, core.FILE_NUDGE.format(tools="make_deck"), core.OFFER_NUDGE.format(said="x"),
-            core.CAP_NUDGE, core.tools_nudge(["shell"]), RV.INJECT + "1. x", CR.REPRO_NOTE, "[meshpool] a note nobody listed",
+    step = [core.ACT_NUDGE, core.FILE_NUDGE.format(tools="make_deck"), RV.INJECT + "1. x", CR.REPRO_NOTE, "[meshpool] a note nobody listed",
             CR.verdict("Fix the total", ["a.py"], ran, 2, lambda c: True), CR.verdict("Fix the total", [], [], 0, lambda c: True),
             CR.unchecked_verdict(["a.py"], [], 1, lambda c: True, tmp_path), CR.repro_verdict(["a.py"], ran, 1, lambda c: True, "Fixed.")]
     assert all(step), [bool(x) for x in step]
     assert [SB.kind(n) for n in step] == ["more"] * len(step)
     target = {"label": "a.pptx", "files": ["a.pptx"]}
     look = LK.message("doc", target, {"findings": []}, "make a deck", True)
-    again = [core.FAILED_STEPS_NUDGE, core.UNCHECKED_NUDGE.format(what="x", items="y"), core.IGNORE_NUDGE.format(what="x", items="y"),
+    again = [core.FAILED_STEPS_NUDGE, core.UNCHECKED_NUDGE.format(items="y"),
              TC.MALFORMED_NUDGE, RT.language_nudge("English", "Chinese"), RT.language_nudge("the language of their messages", "Chinese"),
              KF.sendback([], [], []), CL.nudge([("x", "y")]), CL.deck_nudge([("x", "y")]), GR.INJECT.format(items="- x"), look["content"], LK.not_looked_message(target, "did not open"),
              [{"type": "text", "text": look["content"]}],

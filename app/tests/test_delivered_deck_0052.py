@@ -359,10 +359,12 @@ def test_the_receipt_names_no_rule_code(tmp_path, monkeypatch):
     Presentation().save(p)
     from engines.forge import validate_pptx as V
     monkeypatch.setattr(V, "validate", lambda *a, **k: {"failures": [
-        {"rule": "P20", "status": "fail", "severity": "error", "message": "Slide 2: the title wraps (P20)", "slide": 2}]})
+        {"rule": "P20", "status": "fail", "severity": "error", "message": "Slide 2: the title wraps (P20)", "slide": 2},
+        {"rule": "P1", "status": "fail", "severity": "error", "message": "Slide 3: two texts lie over each other (P1)", "slide": 3}]})
     r = I.final_gate(p)
-    assert r["status"] == "fail" and r["why"] == "1 problem: Slide 2: the title wraps", r
-    assert r["problems"] == ["Slide 2: the title wraps"]                # what is wrong and where: that is what repairs it
+    # what is wrong and where, without the rule's code; a title on two lines is a matter of taste and is not named (0.0.55)
+    assert r["status"] == "fail" and r["why"] == "1 problem: Slide 3: two texts lie over each other", r
+    assert r["problems"] == ["Slide 3: two texts lie over each other"]
 
 
 ATT = "\n\nAttached files (in this chat's folder): model.xlsx"

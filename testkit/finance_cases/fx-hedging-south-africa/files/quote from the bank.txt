@@ -1,0 +1,8 @@
+Lindiwe (Karoo Merchant Bank), 1 Dec 2026, 09:40
+
+Indicative:
+USD/ZAR spot 17.85. Forward points about 5.8 cents a month, so 6 months = 18.198
+JPY: spot 8.62 yen per rand. Forwards: take off 0.052 yen a month
+
+We can do all of it today till 15:00. The rand will weaken for sure after the budget, I would cover 100% for the whole year.
+Also have a nice zero-cost collar if you want to see it.

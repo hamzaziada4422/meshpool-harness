@@ -5,8 +5,7 @@ with Python. Reply after reply said "no overlaps" and "no gray text" over pictur
 rules, no model call, used by the look step (agent/look.py):
 
 - wrong_kind(): the chat asked for a slide or deck and this turn made a picture and no .pptx. Unless the user asked
-  for a picture, that is the wrong file: a slide is made with make_deck, which builds a real PowerPoint file and checks
-  it (overlaps, text fit, gray text).
+  for a picture, that is the wrong file: a slide is a real PowerPoint file, whose text and charts can be edited.
 - found_lines(): what the checks of this turn found: the look's own measurements and reviewer, and the deck rules
   that failed on the last build (checks.py record).
 - contradicted(): the reply says a problem is gone ("no overlaps", "no gray text") while a check found it. The agent
@@ -89,8 +88,7 @@ def wrong_kind(texts, made, root=None) -> str:
         return ""                                       # the deck is there; a picture beside it is an export
     names = ", ".join(p.name for p in pics[:3])
     return (f"The user asked for a slide, and this turn made a picture ({names}) and no PowerPoint file. A slide is a "
-            ".pptx: make it with make_deck (or office_task with the slides engine), which builds a real PowerPoint "
-            "file and checks it for overlaps, text that does not fit and gray text. Give a picture only if the user "
+            ".pptx with text and charts the person can edit: build that, and look at its pages. Give a picture only if the user "
             "asks for one, exported from the deck with convert_document. Delete the picture or keep it out of the "
             "reply.")
 
@@ -190,32 +188,31 @@ _VARIANT = re.compile(r"^(?P<base>.+?)(?:\s*\(updated(?:\s+\d+)?\)|[\s_\-]+(?:fi
 _RUN_DIR = re.compile(r"^mh_out", re.I)
 
 
-_SAVED = re.compile(r"\bSaved: (.+?\.(?:pptx|pptm|xlsx|xlsm|docx|pdf))(?=\.?(?:\s|<|$))|"
-                    r"\bSaved the (?:PDF|Word document): (.+?\.(?:docx|pdf))(?=\.?(?:\s|<|$))", re.I)
-
-
 def note_result(agent, call: dict, out) -> None:
     """Remember what a conversion made of a file that was there before the turn: it is a result, never a draft of
     another one ("Offer v1.docx" and "Offer v2.docx" turned into PDFs left one PDF, the other was put away without a
-    word). What was made of a file this turn added is as much a draft as that file."""
+    word). What was made of a file this turn added is as much a draft as that file. Which file it made is not read from
+    the sentence: it is one the turn added, and the answer gives its path."""
     import json
     fn = call.get("function") or {}
     if str(fn.get("name") or "").rsplit("__", 1)[-1] != "convert_document":
         return
-    m = _SAVED.search(str(out or ""))
     try:
         src = json.loads(fn.get("arguments") or "{}").get("path")
     except (ValueError, TypeError, AttributeError):
         return
-    if not m or not src:
+    if not src:
         return
     from meshpool_harness.agent.look import _added
     root = Path(getattr(agent, "root", "."))
     src = (root / Path(str(src)).expanduser()).resolve()
-    new = [Path(f).resolve() for f in _added(agent)]
+    added = _added(agent)
+    new = [Path(f).resolve() for f in added]
     if src in new or (not src.exists() and src.name in {f.name for f in new}):     # a path the model mistyped
         return
-    agent.__dict__.setdefault("_result_files", set()).add(str((root / (m[1] or m[2])).resolve()))
+    made = {str(f) for f, given in zip(new, added) if str(f) in str(out or "") or str(given) in str(out or "")}
+    if made:
+        agent.__dict__.setdefault("_result_files", set()).update(made)
 
 
 def stray_files(added, reply: str, root) -> list[Path]:
