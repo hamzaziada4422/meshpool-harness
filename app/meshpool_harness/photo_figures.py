@@ -4,8 +4,9 @@ A model with eyes and the reader (ocr.py) misread different digits of a photogra
 the comparison, and a depreciation of 24,875 still went into a sheet under a text that said 34,875,000 (27 Dec 2026).
 Counting digits is work for code: near() names each figure of the file that no picture shows, while a picture shows one
 that is the same but for one digit and that the file doesn't have. Neither is called the mistake: a
-printed total settles it, else a closer look, and in doubt the reader's figure stands and is named as one to confirm. In
-the runs of that case each figure the reader had wrong was settled by a total; both that no total settled were the reader's."""
+printed total settles it, else the reader's figure goes in and is named as one to confirm. In the runs of that case each
+figure the reader had wrong was settled by a total, both that no total settled were the reader's, and an enlarged second look
+kept the wrong digit three times of six."""
 from __future__ import annotations
 
 import re
@@ -15,8 +16,6 @@ from pathlib import Path
 _GROUPED = re.compile(r"(?<![\d.,])\d{1,3}(?:[.,]\d{3})+(?![\d.,]*\d)")
 _COMMAS = dict.fromkeys((0x60C, 0x66B, 0x66C), ",")           # the Arabic comma, decimal sign and thousands sign
 _MOST = 6
-# the pair most often taken for each other, in both directions
-_TEETH = " In Arabic digits ٢ (2) has one dip at the top and ٣ (3) has two: put the digit beside a sure ٢ and a sure ٣ of the same page."
 
 
 def _western(text: str) -> str:
@@ -72,7 +71,7 @@ def _one_off(a: str, b: str) -> bool:
 
 
 def look_again(report: dict, root, printed: dict[str, str]) -> str:
-    """The part of the finish check's message that sends the model back to the picture, or ""."""
+    """The part of the finish check's message that sends the model back to those figures, or ""."""
     lines = []
     for f in report.get("files") or [] if printed else []:
         try:
@@ -84,10 +83,9 @@ def look_again(report: dict, root, printed: dict[str, str]) -> str:
         return ""
     return ("\nEach figure below is one digit away from what the app's reader saw in the attached picture, so one of the two was "
             "misread. A total printed on the page that fits only one of them settles it. Where no total can tell (another line of that "
-            "sum is unreadable, or there is none), cut the place out of the picture, enlarge it four times and look. If that leaves any "
-            "doubt, use the reader's figure and name it among those to confirm. When the file had it wrong, correct it, and what follows "
-            "from it in the other files and in your answer. A figure you worked out yourself stays."
-            + (_TEETH if any(not x.isascii() for x in lines) else "") + "\n" + "\n".join(f"- {x}" for x in lines[:_MOST]))
+            "sum is unreadable, or there is none), put in the reader's figure and name it among those to confirm; a second "
+            "look brings back the first reading as often as not. When the file had it wrong, correct it, and what follows from it in the other files "
+            "and in your answer. A figure you worked out yourself stays.\n" + "\n".join(f"- {x}" for x in lines[:_MOST]))
 
 
 def near(path, printed: dict[str, str]) -> list[str]:

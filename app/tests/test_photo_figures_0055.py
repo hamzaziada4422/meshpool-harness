@@ -37,7 +37,7 @@ def test_the_finish_check_asks_once_to_look_again_and_calls_nothing_wrong(tmp_pa
     book(tmp_path / "Spread.xlsx", A1="Cash", B1=32905)
     gate = Gate(tmp_path, 0, render=False, request="Fill in the template.", printed=P.seen([MSG]))
     said = gate.step("Done.")
-    assert "Spread!B1 uses 32,905; the text read from the picture has ٣٣،٩٠٥ (33,905)." in said and "A total printed on the page that fits only one of them settles it" in said and "use the reader's figure" in said
-    assert "not right yet" not in said and "٣ (3) has two" in said
+    assert "Spread!B1 uses 32,905; the text read from the picture has ٣٣،٩٠٥ (33,905)." in said and "A total printed on the page that fits only one of them settles it" in said and "put in the reader's figure" in said
+    assert "not right yet" not in said
     assert gate.step("I looked: it is 32,905.") == "" and not gate.note              # the person hears nothing of it
     assert Gate(tmp_path, 0, render=False, request="Fill in the template.").step("Done.") == ""
