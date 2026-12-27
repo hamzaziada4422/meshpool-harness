@@ -103,6 +103,9 @@ class FinishFaultsMixin:
             line = f"\n\n{x['file']} still shows {x['shows']}, not {x['new']}."
             final += line
             self._add_note(final, line)
+        if line := g.pop("photo_line", ""):       # a figure from a picture still in dispute: shown, not only kept in the log
+            final += line
+            self._add_note(final, line)
         return False, final
 
     @staticmethod

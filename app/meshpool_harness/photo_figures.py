@@ -120,7 +120,8 @@ def look_again(report: dict, root, printed: dict[str, str]) -> str:
         return ""
     return ("\nEach figure below is one digit away from what the app's reader saw in the attached picture, so one of the two was "
             "misread. Put the reader's figure in the file now, and correct what follows from it in the other files and in your answer. "
-            "The one exception: a total printed on the page that fits only the figure the file has. A second look at the picture is no "
+            "The one exception: a total printed on the page that fits only the figure the file has, with every other line of it read from the "
+            "page. A total from which you worked out one of its lines fits any figure and proves nothing. A second look at the picture is no "
             "such proof, it brings back the first reading as often as not. Name among those to confirm each figure that no total proves. "
             "A figure you worked out yourself stays.\n" + "\n".join(f"- {x}" for x in lines[:_MOST]))
 

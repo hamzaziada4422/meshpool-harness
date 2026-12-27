@@ -150,6 +150,19 @@ def test_files_left_at_the_old_figure_go_back_once_and_the_person_is_told(chat):
     assert "deck.pptx still shows 8%, not 9%." in chat.answer and "memo.docx still shows 8%, not 9%." in chat.answer
 
 
+def test_a_photo_figure_still_in_dispute_reaches_the_screen(chat):
+    """The line was put on the answer kept in the log and never sent to the chat: the person saw no warning (27 Dec 2026)."""
+    book = ('from openpyxl import Workbook\nw = Workbook(); s = w.active; s.title = "Spread"\n'
+            's.append(["EGP thousand", 2025]); s.append(["Cash", 32905]); s["B2"].number_format = "#,##0"\n'
+            's.column_dimensions["A"].width = 22\nw.save("spread.xlsx")\n')
+    ask = "Put the cash into a workbook\n\n\u200b[Text in the attached image p1.jpg (OCR)]\nCash 33,905"
+    got, _ = _turn(chat, ask, [book], "The cash is in spread.xlsx.", ["The cash is in spread.xlsx."])
+    assert len(got) == 1 and "proves nothing" in got[0], got
+    line = "Cash (B2) in spread.xlsx: the file has 32,905, and the app's own reading of the picture is 33,905."
+    [shown] = [e for e in chat.events if e.get("type") == "reply_trim" and line in e.get("note", "")]
+    assert shown["text"] == chat.answer and chat.answer.count(line) == 1 and line in chat.messages[-1]["content"]
+
+
 def test_a_reply_that_names_what_it_left_is_enough(chat):
     _three(chat)
     got, _ = _turn(chat, "use 9% instead, in the model only", [_script(BOOK, 0.09)],
