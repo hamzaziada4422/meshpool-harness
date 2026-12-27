@@ -1,3 +1,4 @@
+First part, cut off by a restart of the machine after these:
 about: exit 0, 3/3 passed
 crawl_all: exit 0, 17/17 passed, 416 clicks
 e2e_full: exit 0, 104/104 passed
@@ -10,3 +11,11 @@ scroll_chromium: exit 0, 498/498 passed
 stop_check: exit 0, 16/16 passed
 ui_crawl: exit 0, 62/62 passed
 v24: exit 0, 9/9 passed
+
+Second part, same commit (5dd6bfe9b):
+overlap: exit 1, 367/370 passed
+scroll_webkit: exit 0, 498/498 passed
+smooth: exit 0, 34/34 passed
+update_flow: exit 0, 7/7 passed
+FIND [800x600 light en] page memory, scrolled :: d cut :: span.mem-meta span.mem-src :: "You said this on 27 Dec" [504,53 144x16] is cut sideways by div.mem-main span.mem-meta [333,50 252x24]
+The three views name the same place. Repaired after that; the whole overlap check then passes 370 of 370 with 0 findings.

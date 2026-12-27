@@ -23,7 +23,7 @@ One judge who didn't know which version was which preferred the new version in s
 | 2. Bad models, ordinary requests, planted faults | Met: 137 of 144, 355 tests with all 110 requests through, 11 of 12 with nothing said about the good model |
 | 3. Eight cases, no hard fail | **Not met.** Arabic credit file: cash read from a photo as 32,905, it is 33,905. Reconciliation: 21 missing refunds found, there are 23, so EUR 138.70 is left out of the journals |
 | 4. Better than 0.0.54, worse in nothing | **Not met.** Seven wins, but the reconciliation is worse (6 against 8) |
-| 5. Screen, and update from 0.0.54 | Update met, 12 of 12. Screen: twelve of the sixteen parts pass, among them all 498 scrolling checks in Chromium. The other four were still running when this was written |
+| 5. Screen, and update from 0.0.54 | **Not met on this commit.** Update met, 12 of 12. Fifteen of the sixteen screen parts pass, with all 498 scrolling checks in both Chromium and Safari's engine. The overlap check passed 367 of 370: in a small window the Memory page cut off where a memory came from |
 | 6. The release's own start checks | Not run, because nothing was released |
 | 7. Private data | Nothing found, but the list of private words is empty, so this proves little |
 
@@ -33,13 +33,14 @@ This was the fourth version frozen tonight. The Arabic case failed on three of t
 
 Smaller mistakes in the cases that did not fail: a stress row in the credit model is labelled 10% and uses 5%, the loan came out at EUR 16.1m where the key says 16.2m, the model review named two wrong cells and corrected them later, and it was given in the chat and not as a page.
 
-## Repaired after that, not yet played in a case
+## Repaired after that
 
 - A formula with `#REF!` in it was reported as `#NAME?`, which isn't what Excel shows. This and the next one were found by the tests on GitHub.
 - A message sent right as a job finished could show "Working on 3 files" again, though nothing was being made.
 - The warning about a doubtful figure in a photo was written and never shown. It is shown now.
 - An item is "late" only when the books show that such items come late.
 - Figures without a number format, such as 1.07773015600891, are pointed out while the workbook is made.
+- On the Memory page in a small window, each line now shows in full where a memory applies and where it came from. The whole overlap check then passes, 370 of 370.
 - A summary box at the bottom of any column of a slide is refused, not only a full-width one.
 
 ## What is still worse than Claude
@@ -54,7 +55,7 @@ Smaller mistakes in the cases that did not fail: a stress row in the credit mode
 - **The default model was never measured on finance work.** All of the above is a stand-in model.
 - The twelve sealed exam cases.
 - The app on a real Mac. No connector was tried with a real account.
-- Whether the six repairs above help in a whole case.
+- Whether the repairs to the finance work above help in a whole case, and the repairs from GitHub on GitHub itself.
 - The Arabic case is not a fair surprise any more: it was used many times while fixing.
 
 ## Next, and how to take a release down
