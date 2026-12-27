@@ -648,6 +648,7 @@ class Page:
         speaks, the others are grey. A series that never changes is a limit (a covenant, a minimum) and is drawn as a dashed line.
         highlight: the names or numbers of the bars to bring out when there is one series."""
         T, fmt = XL_CHART_TYPE, fmt or _fits_all(series)
+        say = fmt.format if "{" in fmt else lambda v: _say(fmt, v)
         kind = (T.BAR_STACKED if stacked else T.BAR_CLUSTERED) if across else (T.COLUMN_STACKED if stacked else T.COLUMN_CLUSTERED)
         limits = [] if across else _limits(series)
         series = {**{n: v for n, v in series.items() if n not in limits}, **{_limit(n, fmt, series[n][0]): series[n] for n in limits}}
@@ -662,6 +663,11 @@ class Page:
             _as_lines(ch, len(limits) + over, fmt if over else "")
         _from_zero(ch, series)
         plot.gap_width, plot.overlap = (45 if k == 1 or stacked else 60), (100 if stacked else -5)
+        peak = max((abs(v) for vs in list(series.values())[:k] for v in vs if v is not None), default=0)
+        if k > 1 and not stacked and not across and any(
+                _wide(say(vs[i]), LABEL) + _wide(say(ws[i]), LABEL) > 2.2 * box.w / (len(names) * (k + 0.6)) and abs(vs[i] - ws[i]) < 0.08 * peak
+                for vs, ws in zip(list(series.values())[:k], list(series.values())[1:k]) for i in range(len(names)) if None not in (vs[i], ws[i])):
+            self.fault("figures over the columns run into each other: give the chart a wider box, fewer groups, or lay it down with across=True")
         ch.value_axis.visible = False
         if across or self.deck.rtl and not all(TIME.search(str(n)) for n in names):       # read from the right; time keeps its way
             ch.category_axis.reverse_order = True
@@ -812,7 +818,10 @@ class Page:
         if ch.has_legend:
             ch.legend.position, ch.legend.include_in_layout = XL_LEGEND_POSITION.TOP, False
             ch.legend.font.size = Pt(LABEL)
-            if not self.deck.rtl:                   # it starts where the heading and the page start
+            key = 0.75 if kind == XL_CHART_TYPE.LINE else 0.35                 # the sign before each name, and the gap after it
+            if not self.deck.rtl and sum(key + _wide(str(n), LABEL) for n in series) < box.w:
+                # it starts where the heading and the page start; one of two lines is left where it falls, as only then is
+                # room kept for it: it stood on the axis' top figure
                 lay = ch.legend._element.find(qn("c:layout"))
                 if lay is None:
                     lay = etree.Element(qn("c:layout"))

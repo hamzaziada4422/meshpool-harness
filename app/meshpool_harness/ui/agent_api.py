@@ -3608,12 +3608,16 @@ class Session:
             return ""
 
     def _missing_workbook(self, made: list):
-        """An Excel model was asked for and the turn wrote no workbook: say so on the result line, once."""
+        """An Excel model was asked for first and the chat has made no workbook: say so on the result line, once. The whole
+        chat counts, not this turn: "cut the deck to 3" got it under a chat whose first reply made the model. And only the
+        person's words: an attached financials.xlsx had read as an ask for one (27 Dec 2026)."""
         from meshpool_harness.office_intent import lacks_workbook
+        earlier = [str(c.get("path") or "") for t in (self.cp.turns() if self.cp else []) for c in t.get("changed") or []]
         with self.lock:
             first = next((str(e.get("text") or "") for e in self.events if e.get("type") == "user"), "")
             said = any(e.get("type") == "checks_line" and e.get("missing_workbook") for e in self.events)
-        if made and not said and lacks_workbook(first, [o["path"] for o in made]):
+        first = CT.request_text(CT.panel_ask(first)[1], attached="Attached files (in " in first)
+        if made and not said and lacks_workbook(first, [o["path"] for o in made] + earlier):
             self.emit({"type": "checks_line", "text": "No spreadsheet was made yet, so there is no model to check.",
                        "summary": "You asked for an Excel model. This reply did not produce one; the file above is "
                                   "not the result.", "items": [], "details": [], "warn": True,

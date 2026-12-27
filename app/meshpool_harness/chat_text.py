@@ -132,12 +132,19 @@ def file_note(caps, asked: str = "") -> str:
 # beside it is blurred (27 Dec 2026: the same two digits in three runs). The Windows and Linux apps put their own reader's text
 # in the message (ui/agent_api._image_text); it had both right, and nothing said what it is good for.
 def picture_note(read: bool) -> str:
-    """Goes with a message that holds pictures. read: the message also holds their text, read by the app."""
-    second = ("The text marked OCR above is a second reader of the same picture. It drops zeros and signs, but where it shows another "
-              "digit than you read, one of you is wrong: go through it line by line against your figures. [A or B] means it was read two ways. 'from the total; looks like' means only that figure closes a total of its column: where you plainly see the other one, the page itself doesn't add up, and you say so. What differs you cut out, "
-              if read else "Before you use them, cut each column of figures out, ")
-    return (SEP + "[meshpool] If figures from an attached picture go into your answer or a file: digits in a photo are easily misread. "
-            + second + "enlarge four times and look at again. Add up every total. Say which figure no total proves.")
+    """Goes with a message that holds pictures. read: the message also holds their text, read by the app. It asked for an
+    enlarged second look at every digit the two read differently; the look kept the wrong digit each time, and two figures
+    went into a bank's sheet against a text that had them right (27 Dec 2026). So the text goes first."""
+    if not read:
+        return (SEP + "[meshpool] If figures from an attached picture go into your answer or a file: digits in a photo are easily misread. "
+                "Before you use them, cut each column of figures out, enlarge four times and look at again. Add up every total. "
+                "Say which figure no total proves.")
+    return (SEP + "[meshpool] If figures from an attached picture go into your answer or a file, take them from the text marked OCR above, "
+            "digit for digit, also where you see another digit: one digit in a photo is easily misread by eye, and a second look brings "
+            "the first reading back. Use yours only where a total printed on the page fits it and not the text's. The text drops zeros, signs "
+            "and commas: a figure with a letter or a gap in it you read yourself, from an enlarged cut. [A or B] means it was read two "
+            "ways. 'from the total; looks like' means only that figure closes a total of its column: where you plainly see the other one, the "
+            "page itself doesn't add up, and you say so. Add up every total. Say which figure no total proves.")
 
 
 def folder_note(root) -> str:

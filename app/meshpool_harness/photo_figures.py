@@ -125,20 +125,51 @@ def look_again(report: dict, root, printed: dict[str, str]) -> str:
             "A figure you worked out yourself stays.\n" + "\n".join(f"- {x}" for x in lines[:_MOST]))
 
 
-def near(path, printed: dict[str, str]) -> list[str]:
-    """A line for each typed figure that is one digit from what a picture shows, [] when there is nothing to look up."""
+def _pairs(path, printed: dict[str, str]) -> list[tuple[str, float, str]]:
+    """(cell, its figure, the digits a picture shows) for each typed figure that is one digit from what a picture shows."""
     if not printed or Path(path).suffix.lower() not in (".xlsx", ".xlsm"):
         return []
     typed = [(at, n, _digits(n)) for at, n in _typed(path) if n >= 1000]
     used = set().union(*(d for _, _, d in typed)) if typed else set()
     free = {p: s for p, s in printed.items() if p not in used and len(p.rstrip("0")) >= 3}
-    out, done, sums = [], set(), None
+    out, done = [], set()
     for at, n, forms in typed:
         if n in done or forms & printed.keys():
             continue
         hits = [p for p in free if any(_one_off(p, f) for f in forms)]
         if len(hits) == 1:
             done.add(n)
-            sums = _sums(path) if sums is None else sums
-            out.append(f"{at} uses {n:,.10g}; the text read from the picture has {_shown(hits[0], free[hits[0]])}." + _same_slip(at, n, hits[0], sums))
+            out.append((at, n, hits[0]))
     return out[:_MOST]
+
+
+def near(path, printed: dict[str, str]) -> list[str]:
+    """A line for each of those figures, [] when there is nothing to look up."""
+    pairs = _pairs(path, printed)
+    sums = _sums(path) if pairs else {}
+    return [f"{at} uses {n:,.10g}; the text read from the picture has {_shown(p, printed[p])}." + _same_slip(at, n, p, sums) for at, n, p in pairs]
+
+
+def unsaid(report: dict, root, printed: dict[str, str], reply: str, lang: str = "en") -> str:
+    """What the person is told when the file keeps such a figure and the reply doesn't give the other reading: sent back to
+    them, a model kept 32,905 for the 33,905 on the page and named only the stock as one to confirm (27 Dec 2026)."""
+    from openpyxl import load_workbook
+    said, out = _western(reply or ""), []
+    for f in report.get("files") or [] if printed else []:
+        path = Path(root) / f["file"]
+        pairs = _pairs(path, printed) if path.is_file() else []
+        wb = load_workbook(path, read_only=False) if pairs else None
+        for at, n, p in pairs:
+            v = int(p)
+            if any(x in said for x in (f"{v:,}", p, f"{v / 1000:.1f}", f"{v / 1_000_000:.1f}")):
+                continue
+            sheet, _, cell = at.rpartition("!")
+            row = wb[sheet][int("".join(ch for ch in cell if ch.isdigit()))]
+            name = next((c.value.strip() for c in row if isinstance(c.value, str) and c.value.strip() and not c.value.startswith("=")), "")
+            out.append((f"{name} ({cell})" if name else cell, path.name, f"{n:,.10g}", f"{v:,}"))
+    if not out:
+        return ""
+    ar = lang == "ar"
+    head = "راجع في الصورة قبل استخدام الملف:" if ar else "Please check in the picture before you use the file:"
+    line = "- {} في «{}»: في الملف {}، وقراءة التطبيق للصورة {}." if ar else "- {} in {}: the file has {}, and the app's own reading of the picture is {}."
+    return "\n\n" + head + "\n" + "\n".join(line.format(*x) for x in out[:_MOST])

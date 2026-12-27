@@ -387,21 +387,25 @@ def _choices(img, boxes: list, want: list[int]) -> dict[int, list[tuple[str, flo
 def _proved(column: list[dict[int, float]]) -> dict[int, int]:
     """{row: figure} for the rows of a column whose figure a printed total settles. column: for each row, top to bottom, the
     figures it may be (minus for brackets) and how unlikely each is, the reader's own at 0. A total is the sum of the rows just
-    above it. Rows of a sum that holds as read are left alone. In any other sum a figure changes only when that is the one change
-    that closes it: where two would, neither is proof, however much likelier one looks (picking the likelier was wrong one time
-    in six on made-up columns). Two figures of one sum change together only when no single change closes it."""
+    above it, or of the row above it and one subtotal further up. Rows of a sum that holds as read are left alone, and a
+    figure read alike in two places. In any other sum a figure changes only when that is the one change that closes it: where
+    two would, neither is proof, however much likelier one looks (picking the likelier was wrong one time in six on made-up
+    columns). Two figures of one sum change together only when no single change closes it."""
     own = [min(c, key=c.get) if c else None for c in column]
-    held: set[int] = set()
-    sums = [(i, j) for j in range(2, len(own)) for i in range(max(0, j - 14), j - 1) if None not in own[i:j + 1]]
-    for i, j in sums:
-        if sum(own[i:j]) == own[j]:
-            held.update(range(i, j + 1))
+    held = {i for i, v in enumerate(own) if v is not None and abs(v) >= 10_000 and own.count(v) > 1}       # read alike in two places
+    sums = [(range(i, j), j) for j in range(2, len(own)) for i in range(max(0, j - 14), j - 1)]
+    sums += [((k, j - 1), j) for j in range(3, len(own)) for k in range(max(0, j - 14), j - 2)]       # total assets: one subtotal and the last
+    sums = [(rows, j) for rows, j in sums if None not in [own[j], *(own[r] for r in rows)]]
+    sums = [(rows, j) for rows, j in sums if isinstance(rows, range) or min(abs(own[r]) for r in (*rows, j)) >= 10_000]
+    for rows, j in sums:
+        if sum(own[r] for r in rows) == own[j]:
+            held.update(rows, [j])
     found: list[dict[int, int]] = []
-    for i, j in sums:
-        gap = own[j] - sum(own[i:j])
-        moves = [(r, v, (v - own[r]) * (-1 if r == j else 1)) for r in range(i, j + 1) if r not in held for v in column[r] if v != own[r]]
+    for rows, j in sums:
+        gap = own[j] - sum(own[r] for r in rows)
+        moves = [(r, v, (v - own[r]) * (-1 if r == j else 1)) for r in (*rows, j) if r not in held for v in column[r] if v != own[r]]
         ways = [{r: v} for r, v, d in moves if d == gap]
-        if not ways and j - i >= 4:                       # among figures of four digits two changes fit by chance too often
+        if not ways and len(rows) >= 4:                       # among figures of four digits two changes fit by chance too often
             long = [m for m in moves if abs(m[1]) >= 10_000]
             ways = [{a[0]: a[1], b[0]: b[1]} for k, a in enumerate(long) for b in long[k + 1:] if a[0] != b[0] and a[2] + b[2] == gap]
         if len(ways) == 1:

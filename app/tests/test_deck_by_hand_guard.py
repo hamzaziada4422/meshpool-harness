@@ -10,6 +10,7 @@ from pathlib import Path
 
 import pytest
 from pptx import Presentation
+from pptx.oxml.ns import qn
 
 from meshpool_harness import chat_text as CHAT
 from meshpool_harness.agent import toolset as TS
@@ -593,3 +594,21 @@ def test_a_minus_and_a_unit_stay_with_their_figure(text, shown):
     p.table(p.body, [["Test", "Result", "What it says"], ["1", "FAIL", text]])
     t = next(x for x in p.slide.shapes if x.name == "Table").table
     assert (t.cell(1, 1).text, t.cell(1, 2).text) == ("fails", shown)
+
+
+def test_a_legend_of_two_lines_is_not_pinned_onto_the_axis_and_crowded_figures_are_told():
+    """A board slide showed the second line of the legend through the 500 of the axis (27 Dec 2026)."""
+    names, premium = ["0.34", "0.36", "0.38", "0.40", "0.42"], [155, 213, 271, 329, 387]
+
+    def drawn(kind, series):
+        d = Deck()
+        p = d.page("Offer 0.38 shares and not 0.42", source="Model")
+        getattr(p, kind)(p.body.cols(3, 2)[1], names, series, title="Premium against savings")
+        pinned = p.slide.shapes[-1].chart.legend._element.find(".//" + qn("c:manualLayout")) is not None
+        d.save(os.devnull)
+        return pinned, any("run into each other" in w for _, w in d.faults)
+    assert drawn("line", {"Value of savings": [281.4] * 5, "Premium over undisturbed value": premium}) == (False, False)
+    assert drawn("line", {"Savings": [281, 280, 282, 281, 280], "Premium": premium}) == (True, False)
+    assert drawn("bars", {"Savings": [281, 280, None, 281, 280], "Premium": premium}) == (True, False)
+    four = {"A": [281, 280, 282, 281, 280], "B": premium, "C": [100, 120, 130, 140, 150], "D": [50, 50, 50, 50, 60]}
+    assert drawn("bars", four) == (True, True)

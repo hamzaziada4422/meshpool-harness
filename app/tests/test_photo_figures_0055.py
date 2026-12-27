@@ -39,8 +39,21 @@ def test_the_finish_check_asks_once_to_look_again_and_calls_nothing_wrong(tmp_pa
     said = gate.step("Done.")
     assert "Spread!B1 uses 32,905; the text read from the picture has ٣٣،٩٠٥ (33,905)." in said and "Put the reader's figure in the file now" in said and "a total printed on the page that fits only the figure the file has" in said
     assert "not right yet" not in said
-    assert gate.step("I looked: it is 32,905.") == "" and not gate.note              # the person hears nothing of it
+    assert gate.step("I looked: it is 32,905.") == "" and not gate.note              # it goes back once, and the file is not called wrong
     assert Gate(tmp_path, 0, render=False, request="Fill in the template.").step("Done.") == ""
+
+
+def test_a_figure_still_in_dispute_is_told_to_the_person_unless_the_reply_does(tmp_path):
+    """The model kept 32,905 when asked and named only another figure as one to confirm: the person sent it on unwarned."""
+    book(tmp_path / "Spread.xlsx", A6="Cash", C6=32905)
+    seen, rep = P.seen([MSG]), {"files": [{"file": "Spread.xlsx"}]}
+    said = P.unsaid(rep, tmp_path, seen, "Stock is to be confirmed. Cash is 32,905.")
+    assert "Cash (C6) in Spread.xlsx: the file has 32,905, and the app's own reading of the picture is 33,905." in said
+    assert "Cash (C6)" in P.unsaid(rep, tmp_path, seen, "", "ar") and "Please" not in P.unsaid(rep, tmp_path, seen, "", "ar")
+    for told in ("Cash reads 32,905 or 33,905.", "Cash may be 33.9 million.", "النقدية ٣٢،٩٠٥ أو ٣٣،٩٠٥"):
+        assert P.unsaid(rep, tmp_path, seen, told) == ""
+    book(tmp_path / "Spread.xlsx", A6="Cash", C6=33905)
+    assert P.unsaid(rep, tmp_path, seen, "Done.") == P.unsaid(rep, tmp_path, {}, "Done.") == ""
 
 
 def test_a_total_that_two_lines_can_make_is_not_said_to_settle_it(tmp_path):
@@ -101,6 +114,9 @@ def test_a_figure_changes_only_when_one_reading_alone_closes_a_printed_total():
     assert O._proved(two) == {}                                                   # 143,560 closes it as well
     assert O._proved([*col[:5], {422850: 0, 423850: 0.3}]) == {}                    # it adds up as read: nothing to settle
     assert O._proved([*col[:3], {32650: 0}, *col[4:]]) == {}                        # the reader was sure: the page may not add up
+    grand = [{477140: 0}, {268915: 0}, {187460: 0}, {596050: 0, 596055: 1.1}, {1073195: 0, 1073190: 1.7}]
+    assert O._proved(grand) == {}                                                 # either could be the one
+    assert O._proved([*grand, {200000: 0}, {1073195: 0, 1073190: 0.6}]) == {3: 596055}                    # the grand total is there twice
     assert O._proved([{1284600: 0}, {-141780: 0, -1041780: 1.0}, {242820: 0}]) == {1: -1041780}          # brackets are minus
 
 

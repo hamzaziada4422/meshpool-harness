@@ -6623,6 +6623,8 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
                 self.messages.append({"role": "user", "content": msg})
                 return True, final
             self._office_left = OF.fixable(gate.report or {})
+            if gate.printed and gate.rounds:                # the figures were sent back once: one still in dispute is told
+                final += PHOTO.unsaid(gate.report or {}, self.root, gate.printed, final, gate.lang)
         except (Interrupted, KeyboardInterrupt, usage.BudgetExceeded):
             raise
         except Exception as e:  # noqa: BLE001 - a gate must never break the turn
