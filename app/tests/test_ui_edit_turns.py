@@ -190,6 +190,8 @@ def test_edit_rewind_and_undo_keep_a_draft(page, app):
     _send(page, app, "make the file e2.txt", 2)
     _send(page, app, "make the file e3.txt", 3)
     _send(page, app, "make the file e4.txt", 4)
+    # the button comes with the turn's list of files, a moment after the reply: before that the last one is the 3rd reply's
+    page.wait_for_function("() => document.querySelectorAll('#col .turnfoot [data-undo]').length === 4", timeout=30000)
 
     # Undo under the last reply, with a draft in the box: the message goes after the draft
     page.fill("#input", "draft one")
