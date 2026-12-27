@@ -736,6 +736,7 @@ class Page:
         typed = max(len(f"{float(st[1]):.10g}".partition(".")[2]) for st in steps)
         off = max(1.6 * 10 ** -typed if typed < 2 else 0, 0.051 * max(1, 10 ** (len(str(int(max(abs(float(st[1])) for st in steps)))) - 3)))    # figures rounded before
         fmt = fmt or "{:,.%df}" % _places(_fits_all({"": [st[1] for st in steps]}))
+        say = fmt.format if "{" in fmt else lambda v: _say(fmt, v)              # "#,##0", as the other charts take it
         spans, at = [], 0.0
         for i, st in enumerate(steps):
             name, v = st[0], float(st[1])
@@ -755,7 +756,7 @@ class Page:
                 step = 10 ** math.floor(math.log10(high - low or high))
                 start = max(0, math.floor((low - (high - low)) / step) * step)
         if start:
-            title = f"{title} ({'المحور يبدأ من' if self.deck.rtl else 'axis starts at'} {fmt.format(start)})".strip()
+            title = f"{title} ({'المحور يبدأ من' if self.deck.rtl else 'axis starts at'} {say(start)})".strip()
         pad = (max(abs(x) for x in ends) - start) * 0.09
         data = {"Below": [s[2] if s[2] > 0 else s[3] if s[3] < 0 else 0 for s in spans],
                 "Change": [max(0, s[3]) - max(0, s[2]) for s in spans],
@@ -782,9 +783,9 @@ class Page:
                     lab.position = XL_LABEL_POSITION.INSIDE_BASE                # against the bar at any height of the chart; centred it touched low ones
                     par = lab.text_frame.paragraphs[0]
                     # LibreOffice writes "+18.2" as "18.2+" in an Arabic chart whatever marks it gets: there the green bar says it
-                    _fill(par, ("\u200e" if self.deck.rtl else "") + ("" if sp[4] or sp[1] < 0 or self.deck.rtl else "+") + fmt.format(sp[1]).replace("-", "\u2212"), LABEL + 1, INK, True)
+                    _fill(par, ("\u200e" if self.deck.rtl else "") + ("" if sp[4] or sp[1] < 0 or self.deck.rtl else "+") + say(sp[1]).replace("-", "\u2212"), LABEL + 1, INK, True)
         self.slide.shapes[-1]._element.nvGraphicFramePr.cNvPr.set("descr", (f"{title or 'Bridge'}. " + ", ".join(
-            f"{sp[0]} {'' if sp[4] or sp[1] < 0 else '+'}{fmt.format(sp[1])}" for sp in spans))[:900])
+            f"{sp[0]} {'' if sp[4] or sp[1] < 0 else '+'}{say(sp[1])}" for sp in spans))[:900])
         return ch
 
     def _chart(self, box, kind, names, series, title, fmt, legend=True):

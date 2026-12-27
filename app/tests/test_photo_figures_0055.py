@@ -37,7 +37,7 @@ def test_the_finish_check_asks_once_to_look_again_and_calls_nothing_wrong(tmp_pa
     book(tmp_path / "Spread.xlsx", A1="Cash", B1=32905)
     gate = Gate(tmp_path, 0, render=False, request="Fill in the template.", printed=P.seen([MSG]))
     said = gate.step("Done.")
-    assert "Spread!B1 uses 32,905; the text read from the picture has ٣٣،٩٠٥ (33,905)." in said and "A total printed on the page that fits only one of them settles it" in said and "put in the reader's figure" in said
+    assert "Spread!B1 uses 32,905; the text read from the picture has ٣٣،٩٠٥ (33,905)." in said and "Put the reader's figure in the file now" in said and "a total printed on the page that fits only the figure the file has" in said
     assert "not right yet" not in said
     assert gate.step("I looked: it is 32,905.") == "" and not gate.note              # the person hears nothing of it
     assert Gate(tmp_path, 0, render=False, request="Fill in the template.").step("Done.") == ""
@@ -89,3 +89,27 @@ def test_a_page_held_askew_keeps_each_label_beside_its_own_figures():
                 boxes.append([(x0, y + tilt * x0), (x1, y + tilt * x1), (x1, y + 24 + tilt * x1), (x0, y + 24 + tilt * x0)])
         assert O._lines(txts, boxes).split("\n") == [f"{label}  {fig}" for fig, label in rows]
     assert O._tilt(boxes[:4]) == 0.0                                              # too little to tell
+
+
+def test_a_figure_changes_only_when_one_reading_alone_closes_a_printed_total():
+    """The reader had 32,650 for 33,650 and was unsure of that one digit; the total under it says which it was. Taking the
+    likelier of two readings that both close a total was wrong one time in six, so then nothing changes."""
+    from meshpool_harness import ocr as O
+    col = [{198400: 0}, {38000: 0}, {142560: 0}, {32650: 0, 33650: 1.2, 32850: 2.0}, {11240: 0}, {423850: 0}]
+    assert O._proved(col) == {3: 33650}
+    two = [*col[:2], {142560: 0, 143560: 0.2}, *col[3:]]
+    assert O._proved(two) == {}                                                   # 143,560 closes it as well
+    assert O._proved([*col[:5], {422850: 0, 423850: 0.3}]) == {}                    # it adds up as read: nothing to settle
+    assert O._proved([*col[:3], {32650: 0}, *col[4:]]) == {}                        # the reader was sure: the page may not add up
+    assert O._proved([{1284600: 0}, {-141780: 0, -1041780: 1.0}, {242820: 0}]) == {1: -1041780}          # brackets are minus
+
+
+def test_a_figure_the_total_settled_shows_what_the_page_looked_like(monkeypatch):
+    from meshpool_harness import ocr as O
+    read = ["١٩٨٬٤٠٠", "٣٨٬٠٠٠", "١٤٢٬٥٦٠", "٣٢٬٦٥٠", "[١١٬٢٤٠ or ١١٬٣٤٠]", "٤٢٣٬٨٥٠", "Note 12"]
+    boxes = [[(10, 40 * i), (90, 40 * i), (90, 40 * i + 20), (10, 40 * i + 20)] for i in range(7)]
+    monkeypatch.setattr(O, "_choices", lambda img, b, want: {3: [("32650", 0.0), ("33650", 1.2)]})
+    got = O._settled(None, read, boxes)
+    assert got[3] == "٣٣،٦٥٠ [from the total; looks like ٣٢٬٦٥٠]" and got[:3] + got[4:] == read[:3] + read[4:]
+    seen = P.seen([{"role": "user", "content": "\n[Text in the attached image p1.jpg (OCR)]\n" + "\n".join(got)}])
+    assert "33650" in seen and "32650" not in seen and "11240" in seen and "423850" in seen

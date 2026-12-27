@@ -24,7 +24,7 @@ written to the turn's log with its kind and its name (`app_note`).
 | A formula shows an error | fault | the recalculated cells | test_office_finish_gate |
 | A limit the person set (slides, a total row, the template) | fault | the file | test_office_finish_gate |
 | The file does not open, a total or a balance is off, words over words, a logic fault of the model | fault | the file (`office_finish.proved`) | test_one_review, test_planted_faults_fin |
-| A typed figure is one digit off what the reader saw in an attached picture, which the file does not have | fact: a total settles it, else the reader's figure goes in and is named as one to confirm; where another line of the same sum could have the same slip, that the total can't tell | the message and the cells (`photo_figures.near`) | test_photo_figures_0055 |
+| A typed figure is one digit off what the reader saw in an attached picture, which the file does not have | fact: the reader's figure goes in now, unless a printed total fits only the file's figure; one that no total proves is named to confirm; where another line of the same sum could have the same slip, that the total can't tell | the message and the cells (`photo_figures.near`) | test_photo_figures_0055 |
 | Rows that differ from the data they came from, an old PDF, an empty chart | fault | both files | test_tester_findings_dec7d |
 | A figure in the reply that differs from its cell | fault | the cell and the reply | test_edita_log_figures |
 | A figure changed in one file still stands in another file of the chat | fault | the files before and after (`agent/left_behind.py`) | test_app_gets_out_of_the_way_0055 |

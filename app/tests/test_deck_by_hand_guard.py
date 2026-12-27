@@ -283,6 +283,16 @@ def test_small_steps_between_large_totals_can_be_seen_and_the_axis_says_so(tmp_p
     assert _axis(_chart(d))[0] == 0
 
 
+def test_a_bridge_takes_the_number_format_the_other_charts_take():
+    """fmt="#,##0" stood on the bridge as those five signs in place of every figure (27 Dec 2026)."""
+    for fmt, want in (("#,##0", ["1,693", "+2,500", "\u2212574", "3,619"]), ("{:,.0f}", ["1,693", "+2,500", "\u2212574", "3,619"]), ('#,##0.0"m"', ["1,693.0m"])):
+        d = Deck()
+        p = d.page("Growth makes the return")
+        p.bridge(p.body, [("Equity in", 1693), ("Growth", 2500), ("Multiple", -574), ("Equity out", 3619)], fmt=fmt)
+        said = "\n".join(pt.data_label.text_frame.text for s in _chart(d).plots[0].series for pt in s.points if pt.data_label.has_text_frame)
+        assert all(x in said for x in want) and "#" not in said, (fmt, said)
+
+
 def test_the_last_figures_of_two_near_lines_do_not_cover_each_other():
     from pptx.enum.chart import XL_LABEL_POSITION as P
     d = Deck()

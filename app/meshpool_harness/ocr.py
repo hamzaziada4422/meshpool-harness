@@ -337,7 +337,128 @@ def _arabic(arr) -> tuple[list[str], float, list]:
             txts[i] = f"[{txts[i]} or {t}]" if _grouped(txts[i]) else t
         elif len(hit) == 1 and not _figure(txts[hit[0]]) and first[hit[0]][2] - first[hit[0]][0] <= 1.5 * (x1 - x0):
             txts[hit[0]] = t                          # ".LOA3I" where the other size read a whole figure, in the same place
+    try:
+        txts = _settled(big, txts, boxes)
+    except Exception as e:  # noqa: BLE001 - the figures then stand as they were read
+        swallowed(e, "ocr._settled")
     return txts, mean, boxes
+
+
+# ---- figures that a printed total proves --------------------------------------------------------------------------------
+BY_TOTAL = "from the total; looks like"
+_UNSURE = 3.0                                     # how much less likely (natural log) the second choice for a digit may be
+
+
+def _choices(img, boxes: list, want: list[int]) -> dict[int, list[tuple[str, float]]]:
+    """{box: [(digits, how much less likely than the reader's own reading)]} for the boxes asked for: the reading with one digit
+    or separator changed to the reader's second choice. Empty when the engine doesn't give its choices."""
+    import numpy as np
+    out: dict[int, list[tuple[str, float]]] = {}
+    with _LOCK:
+        lock = _RUN_LOCKS.setdefault(("arabic", True, 0), threading.Lock())
+    with lock:
+        rec = _engine("arabic").text_rec
+        chars = rec.postprocess_op.character
+        kinds: dict[str, list[int]] = {}
+        for i, ch in enumerate(chars):
+            k = str(unicodedata.digit(ch)) if ch.isdigit() else "," if ch in ",.\u060c\u066b\u066c" else ""
+            if k:
+                kinds.setdefault(k, []).append(i)
+        of = {i: k for k, at in kinds.items() for i in at}
+        for n in want:
+            xs, ys = [p[0] for p in boxes[n]], [p[1] for p in boxes[n]]
+            cut = img[max(0, int(min(ys))):int(max(ys)) + 1, max(0, int(min(xs))):int(max(xs)) + 1]
+            if min(cut.shape[:2]) < 8:
+                continue
+            p = np.asarray(rec.session(rec.resize_norm_img(cut, max(320 / 48, cut.shape[1] / cut.shape[0]))[None].astype(np.float32)))[0]
+            seq, last = [], -1
+            for step, i in enumerate(p.argmax(1)):
+                if i != last and i in of:
+                    odds = {k: float(np.log(p[step, at].sum() + 1e-9)) for k, at in kinds.items()}
+                    seq.append((of[i], {k: odds[of[i]] - v for k, v in odds.items() if k != of[i] and odds[of[i]] - v < _UNSURE}))
+                last = i
+            read = [k for k, _ in seq]
+            got = [("".join(read).replace(",", ""), 0.0)]
+            got += [("".join([*read[:j], k, *read[j + 1:]]).replace(",", ""), c) for j, (_, more) in enumerate(seq) for k, c in more.items()]
+            out[n] = got
+    return out
+
+
+def _proved(column: list[dict[int, float]]) -> dict[int, int]:
+    """{row: figure} for the rows of a column whose figure a printed total settles. column: for each row, top to bottom, the
+    figures it may be (minus for brackets) and how unlikely each is, the reader's own at 0. A total is the sum of the rows just
+    above it. Rows of a sum that holds as read are left alone. In any other sum a figure changes only when that is the one change
+    that closes it: where two would, neither is proof, however much likelier one looks (picking the likelier was wrong one time
+    in six on made-up columns). Two figures of one sum change together only when no single change closes it."""
+    own = [min(c, key=c.get) if c else None for c in column]
+    held: set[int] = set()
+    sums = [(i, j) for j in range(2, len(own)) for i in range(max(0, j - 14), j - 1) if None not in own[i:j + 1]]
+    for i, j in sums:
+        if sum(own[i:j]) == own[j]:
+            held.update(range(i, j + 1))
+    found: list[dict[int, int]] = []
+    for i, j in sums:
+        gap = own[j] - sum(own[i:j])
+        moves = [(r, v, (v - own[r]) * (-1 if r == j else 1)) for r in range(i, j + 1) if r not in held for v in column[r] if v != own[r]]
+        ways = [{r: v} for r, v, d in moves if d == gap]
+        if not ways and j - i >= 4:                       # among figures of four digits two changes fit by chance too often
+            long = [m for m in moves if abs(m[1]) >= 10_000]
+            ways = [{a[0]: a[1], b[0]: b[1]} for k, a in enumerate(long) for b in long[k + 1:] if a[0] != b[0] and a[2] + b[2] == gap]
+        if len(ways) == 1:
+            found += ways
+    out: dict[int, int] = {}
+    for way in found:
+        if all(set(o.items()) >= {(r, v) for r, v in way.items() if r in o} and set(way.items()) >= {(r, v) for r, v in o.items() if r in way}
+               for o in found):
+            out.update(way)
+    return out
+
+
+def _settled(img, txts: list[str], boxes: list) -> list[str]:
+    """The pieces with each figure that a total of its column proves put in place of the one that was read, which stays beside it. On a photo the reader
+    had 32,650 for the 33,650 on the page and was unsure of just that digit, and the total said which it was (27 Dec 2026)."""
+    tilt, at = _tilt(boxes), {}
+    for n, (t, b) in enumerate(zip(txts, boxes)):
+        both = [x for x in t.strip("[]").split(" or ") if len(_figure(x)) >= 3]
+        if both and len(both) == len(t.split(" or ")):
+            xs = [p[0] for p in b]
+            at[n] = (sum(p[1] - tilt * p[0] for p in b) / len(b), min(xs), max(xs), both)
+    if len(at) < 6:
+        return txts
+    more = _choices(img, boxes, list(at))
+    columns: list[list[int]] = []
+    for n in sorted(at, key=lambda n: at[n][0]):
+        _, x0, x1, _ = at[n]
+        for col in columns:
+            _, a0, a1, _ = at[col[-1]]
+            if min(x1, a1) - max(x0, a0) > 0.5 * min(x1 - x0, a1 - a0):
+                col.append(n)
+                break
+        else:
+            columns.append([n])
+    out = list(txts)
+    for col in columns:
+        rows = []
+        for n in col:
+            both = at[n][3]
+            minus = -1 if any(ch in txts[n] for ch in "()") else 1
+            row: dict[int, float] = {}
+            for k, d in enumerate(both):
+                row.setdefault(minus * int(_figure(d)), 0.01 * k)
+            for d, c in more.get(n, []):
+                if d:
+                    row.setdefault(minus * int(d), max(c, 0.1))
+            rows.append(row)
+        for r, v in _proved(rows).items():
+            n = col[r]
+            said = f"{abs(v):,}"
+            if any("\u0660" <= ch <= "\u0669" for ch in txts[n]):
+                said = "".join(chr(0x660 + int(ch)) if ch.isdigit() else "\u060c" for ch in said)
+            said = f"({said})" if v < 0 else said
+            if str(abs(v)) not in [_figure(x) for x in at[n][3]]:
+                said += f" [{BY_TOTAL} {txts[n].strip('[]')}]"         # the page itself may not add up: the reader of this says so then
+            out[n] = said
+    return out
 
 
 def read_image(img, lang: str = "auto") -> dict:
