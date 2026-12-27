@@ -143,3 +143,5 @@
 - A broken page goes back once a turn. Only a file that doesn't open or a cell with an error goes back a second time.
 - Figures in a photo are read twice: by the model, and by the reader in the Windows and Linux apps. The Mac app has no such reader, so there the model looks a second time at an enlarged cut.
 - The cases with photos are played with that reader in place on both versions, 0.0.54 too, as in the Windows and Linux apps.
+- 27 Dec: photographed Arabic pages are read at two sizes, and a figure the two sizes read differently shows both ("[6,500 or 61,500]"). 71 of 79 figures of three photos are right, 49 before. It takes about twice as long. Measured on one case only.
+- 27 Dec: the name of an attached file no longer counts as something the person asked for; a letter was sent back because a price list had "4 Dec" in its name.

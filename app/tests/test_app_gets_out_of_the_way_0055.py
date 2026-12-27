@@ -345,3 +345,17 @@ def test_a_broken_cell_is_named_by_one_check_only(tmp_path):
     w.save(tmp_path / "m.xlsx")
     fails = OF.review(tmp_path, 0, render=False)["files"][0]["fails"]
     assert [x["rule"] for x in fails if "#DIV/0!" in x["message"]] == ["X5"], fails
+
+
+def test_the_name_of_an_attached_file_asks_for_nothing(tmp_path):
+    """27 Dec 2026: a letter dated 3 December and a model were sent back because a price list was called "... 4 Dec.xlsx"."""
+    from docx import Document
+    from engines.review import asked_for
+    d = Document()
+    for line in ("Dear chair,", "The draft terms of 3 December offer 0.42 new shares and 1.80 in cash for each share.", "Yours sincerely"):
+        d.add_paragraph(line)
+    d.save(tmp_path / "Letter.docx")
+    ask = "Write the letter to the chair about the draft terms."
+    sent = ask + "\n\nAttached files (in meshpool's attachments for this chat): /home/x/up/Market data 4 Dec.xlsx, /home/x/up/Terms.docx"
+    assert not asked_for.check(tmp_path / "Letter.docx", sent)
+    assert asked_for.check(tmp_path / "Letter.docx", ask + " It must say the terms are of 4 December.")         # their own date still counts

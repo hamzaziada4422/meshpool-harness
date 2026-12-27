@@ -13,7 +13,9 @@ from __future__ import annotations
 
 import io
 import os
+import re
 import threading
+import unicodedata
 from pathlib import Path
 
 from meshpool_harness import config as C
@@ -241,12 +243,13 @@ def _quality(r: tuple) -> float:
 
 
 ARABIC_SIDE = 4000
+USUAL_SIDE = 2000                                 # what the engine brings a larger page down to by itself
 
 
 def _enlarged(arr):
     """A page for the Arabic reader, up to twice as wide and half as high again. Arabic zeros are dots and its digits thin: at
     the size of a phone photo the reader dropped many of the zeros (three photographed statements of 27 Dec 2026: 49 of 79
-    figures right as they came, 67 enlarged)."""
+    figures right as they came, 67 enlarged, 71 with both sizes)."""
     import numpy as np
     from PIL import Image
     h, w = arr.shape[:2]
@@ -254,6 +257,66 @@ def _enlarged(arr):
     if fx <= 1.05 and fy <= 1.05:
         return arr
     return np.array(Image.fromarray(arr).resize((int(w * max(1.0, fx)), int(h * max(1.0, fy))), Image.LANCZOS))
+
+
+def _figure(text: str) -> str:
+    """The digits of a piece that is a figure and nothing else, in Western digits, or ""."""
+    s = text.strip(" ()-+%")
+    if not s or any(ch.isalpha() for ch in s):
+        return ""
+    return "".join(str(unicodedata.digit(ch)) for ch in s if ch.isdigit())
+
+
+def _in_words(text: str) -> int:
+    """Letters that stand in words of two or more: what is no word falls apart into single letters."""
+    return sum(len(w) for w in text.split() if sum(ch.isalpha() for ch in w) > 1)
+
+
+def _grouped(text: str) -> bool:
+    """A figure of four digits or more printed in groups of three, so that no digit of it was dropped inside a group."""
+    parts = re.split(r"[,.\u060c\u066b\u066c]", text.strip(" ()-+%"))
+    return len(parts) > 1 and 1 <= len(parts[0]) <= 3 and all(len(x) == 3 for x in parts[1:])
+
+
+def _arabic(arr) -> tuple[list[str], float, list]:
+    """The page read enlarged and at the usual size. Each drops other digits (one made 61,500 into 6,500, the other lost many of
+    the zeros), so where they differ in a figure that is whole at the usual size, both stand in the text. A label is taken from
+    the reading with more of it in whole words."""
+    big = _enlarged(arr)
+    txts, mean, boxes = _run("arabic", big)
+    if big is arr or len(boxes) != len(txts):
+        return txts, mean, boxes
+    k = min(1.0, USUAL_SIDE / max(arr.shape[:2]))
+    if k < 1:
+        import numpy as np
+        from PIL import Image
+        arr = np.array(Image.fromarray(arr).resize((int(arr.shape[1] * k), int(arr.shape[0] * k)), Image.LANCZOS))
+    fx, fy = big.shape[1] / arr.shape[1], big.shape[0] / arr.shape[0]
+    also, _, at = _run("arabic", arr)
+    if len(at) != len(also):
+        return txts, mean, boxes
+
+    def frame(b, kx=1.0, ky=1.0):
+        xs, ys = [p[0] * kx for p in b], [p[1] * ky for p in b]
+        return min(xs), min(ys), max(xs), max(ys)
+    first, txts, boxes = [frame(b) for b in boxes], list(txts), list(boxes)
+    for t, b in zip(also, at):
+        words = _in_words(t) > 0
+        if not words and not _grouped(t):
+            continue
+        x0, y0, x1, y1 = frame(b, fx, fy)
+        cx, cy = (x0 + x1) / 2, (y0 + y1) / 2
+        hit = [i for i, (a0, b0, a1, b1) in enumerate(first) if a0 <= cx <= a1 and b0 <= cy <= b1]
+        if not hit:
+            txts.append(t)
+            boxes.append([(x0, y0), (x1, y0), (x1, y1), (x0, y1)])
+        elif words:
+            if len(hit) == 1 and not _figure(txts[hit[0]]) and _in_words(t) > _in_words(txts[hit[0]]):
+                txts[hit[0]] = t
+        elif len(hit) == 1 and _figure(txts[hit[0]]) and _figure(txts[hit[0]]) != _figure(t):
+            i = hit[0]
+            txts[i] = f"[{txts[i]} or {t}]" if _grouped(txts[i]) else t
+    return txts, mean, boxes
 
 
 def read_image(img, lang: str = "auto") -> dict:
@@ -276,13 +339,13 @@ def read_image(img, lang: str = "auto") -> dict:
     want = (lang or "auto").strip().lower()
     if want not in ("auto", "multi"):
         script = EXTRA.get(want, "multi")
-        txts, mean, boxes = _run(script, _enlarged(arr) if script == "arabic" else arr)
+        txts, mean, boxes = _arabic(arr) if script == "arabic" else _run(script, arr)
         return {"text": _lines(txts, boxes), "script": script, "confidence": round(mean, 3)}
     best = ("multi",) + _run("multi", arr)
     if _weak(best[1], best[2], best[3]):
         for script in ("arabic", "cyrillic"):
             try:
-                cand = (script,) + _run(script, _enlarged(arr) if script == "arabic" else arr)
+                cand = (script,) + (_arabic(arr) if script == "arabic" else _run(script, arr))
             except FileNotFoundError:
                 continue
             if _quality(cand) > _quality(best) * 1.05:
