@@ -3383,7 +3383,8 @@ def _recalc_formulas(path, tmp: str, forms: dict | None = None, timeout: float =
         if not made.is_file():
             return None
         vals = openpyxl.load_workbook(made, data_only=True)
-        return {k: (f, vals[k[0]][k[1]].value if k[0] in vals.sheetnames else None) for k, f in forms.items()}
+        from meshpool_harness.xl_values import own_error
+        return {k: (f, own_error(f, vals[k[0]][k[1]].value) if k[0] in vals.sheetnames else None) for k, f in forms.items()}
     except Exception:  # noqa: BLE001 - a check that cannot run says nothing
         return None
 

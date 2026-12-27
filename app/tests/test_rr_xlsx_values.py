@@ -130,3 +130,25 @@ def test_an_empty_text_is_a_result_and_a_formula_without_one_is_still_missing(tm
     real = xl_values._compute
     monkeypatch.setattr(xl_values, "_compute", lambda *a, **k: {c: x for c, x in real(*a, **k).items() if c[1] != "D5"})
     assert xl_values.fill(f) == 5 and xl_values.missing_after_fill(f)
+
+
+def test_a_formula_with_ref_written_in_it_is_named_ref_whatever_libreoffice_says(tmp_path, monkeypatch):
+    """GitHub, 27 Dec 2026: LibreOffice 26.2 gives #NAME? for =C4/(1+#REF!), Excel shows #REF!. The app brings 26.2."""
+    import openpyxl
+    from meshpool_harness import lo_session
+
+    def book(path, *values):
+        wb = openpyxl.Workbook()
+        for row, x in enumerate(values, 1):
+            wb.active.cell(row, 1).value = x
+        wb.save(path)
+        return path
+    said = book(tmp_path / "said.xlsx", 5, "#NAME?", "#NAME?", "#NAME?")
+    monkeypatch.setattr(office_runtime, "find_soffice", lambda: "soffice")
+    monkeypatch.setattr(lo_session, "convert", lambda *a, **k: said)
+    forms = {("Sheet", "A2"): "=A1/(1+#REF!)", ("Sheet", "A3"): "=NOSUCH(A1)", ("Sheet", "A4"): '=NOSUCH("#REF!")'}
+    mine = book(tmp_path / "mine.xlsx", 5, *forms.values())
+    got = core._recalc_formulas(mine, str(tmp_path / "out"), forms)
+    assert [v for _, v in got.values()] == ["#REF!", "#NAME?", "#NAME?"]
+    monkeypatch.setattr(xl_values, "_recalculated", lambda *a, **k: (openpyxl.load_workbook(said, data_only=True), tmp_path / "gone"))
+    assert xl_values._compute(mine, 5) == {("Sheet", "A2"): "#REF!", ("Sheet", "A3"): "#NAME?", ("Sheet", "A4"): "#NAME?"}

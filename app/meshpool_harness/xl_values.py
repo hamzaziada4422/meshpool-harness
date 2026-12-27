@@ -253,6 +253,14 @@ def _recalculated(path, timeout: float):
         return None
 
 
+def own_error(formula: str, value):
+    """The error a person sees in Excel. LibreOffice 26.2, the one the app brings, calls a formula with #REF! written in it #NAME?."""
+    if value != "#NAME?":
+        return value
+    bare = "".join(str(formula).split('"')[::2])                 # not what stands in quotes
+    return next((e for e in ("#REF!", "#DIV/0!", "#VALUE!", "#N/A", "#NUM!", "#NULL!") if e in bare), value)
+
+
 def _compute(path, timeout: float, quick: bool = False) -> dict | None:
     """quick=True (the preview): the everyday formulas are worked out in Python first. A file written back (fill)
     always gets LibreOffice's results, never this calculator's."""
@@ -285,7 +293,7 @@ def _compute(path, timeout: float, quick: bool = False) -> dict | None:
         for (sheet, cell) in need:
             if sheet in wb.sheetnames:
                 v = wb[sheet][cell].value        # openpyxl reads the empty text of =IF(A1="","",A1*2) as None; it was "not
-                vals[(sheet, cell)] = "" if v is None else v     # calculated" under a workbook with every result in it
+                vals[(sheet, cell)] = "" if v is None else own_error(need[(sheet, cell)], v)     # calculated" under a workbook with every result in it
         return vals or None
     finally:
         wb.close()
