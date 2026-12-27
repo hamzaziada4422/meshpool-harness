@@ -156,3 +156,8 @@
 - 27 Dec: "You asked for an Excel model. This reply did not produce one" stood under "cut the deck to 3", though the first reply had made the model. It now looks at everything the chat has made, and at the person's words only, not at the names of attached files.
 - 27 Dec: a legend that needs two lines is no longer pinned to the left; on a board slide its second line ran through the axis' top figure. Figures over side by side columns that run into each other are named to the model.
 - 27 Dec: this is the last fix for the Arabic case tonight. If it fails again on the final commit, 0.0.55 is not published.
+- 27 Dec: correction to the line on photo cases above: the buyout case on 0.0.54 was played without the reader. Its figures from the photo were right all the same. The Arabic case on 0.0.54 had the reader.
+- 27 Dec: "the formulas could not be calculated on this computer" stood under a workbook that had every result in it, because six formulas gave an empty text. An empty text now counts as a result; a formula with none is still named.
+- 27 Dec: File > Info of a new deck said "Steve Canny, 2013", and of a new workbook "openpyxl", the names of the libraries. A deck now has its own title and today's date there, and no made-up author.
+- 27 Dec: the budget case gave 615m for the year; the key says 637m. It repeated the month's whole gap, lost volume included, though the request put volumes back at budget. 0.0.54 gave 622m the same way. The guide for budget work now says to work the months left out line by line from what drives each line.
+- 27 Dec: that is a fault in a figure, so daf40127a's successor e2909f9a8 is not released either. All eight cases are played once more on the next commit; the earlier rounds and their failures go into the report.

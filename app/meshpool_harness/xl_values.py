@@ -42,6 +42,7 @@ def _done(key) -> None:
         _DONE[key] = True
 
 
+_EMPTY: dict = {}                      # (path, mtime_ns, size) of versions filled: the cells whose result is an empty text
 _TOO_MANY: dict = {}                   # (path, mtime_ns, size) of versions with more than MAX_FORMULAS to calculate
 
 
@@ -202,9 +203,10 @@ def blank_reason(path) -> str:
 
 def missing_after_fill(path) -> bool:
     """True when the workbook still has formulas with no stored result (fill() could not calculate them), or when it
-    was too big for meshpool to calculate at all (skipped_reason): its results were not checked either way."""
+    was too big for meshpool to calculate at all (skipped_reason): its results were not checked either way. An
+    empty text that fill() stored, the result of =IF(A1="","",A1*2), is a result, though the file shows none there."""
     try:
-        return bool(_size_reason(path)) or bool(_uncached(path)) or bool(_count_reason(path))
+        return bool(_size_reason(path)) or bool(set(_uncached(path) or ()) - _EMPTY.get(_key(path), set())) or bool(_count_reason(path))
     except Exception:  # noqa: BLE001
         return False
 
@@ -282,9 +284,8 @@ def _compute(path, timeout: float, quick: bool = False) -> dict | None:
     try:
         for (sheet, cell) in need:
             if sheet in wb.sheetnames:
-                v = wb[sheet][cell].value
-                if v is not None:
-                    vals[(sheet, cell)] = v
+                v = wb[sheet][cell].value        # openpyxl reads the empty text of =IF(A1="","",A1*2) as None; it was "not
+                vals[(sheet, cell)] = "" if v is None else v     # calculated" under a workbook with every result in it
         return vals or None
     finally:
         wb.close()
@@ -516,6 +517,10 @@ def fill(path, timeout: float = 25, before: bytes | None = None, notes: list | N
         if n:
             os.replace(tmp, path)
             _done(_key(path))
+            with _LOCK:
+                if len(_EMPTY) > 64:
+                    _EMPTY.pop(next(iter(_EMPTY)))
+                _EMPTY[_key(path)] = {k for k, v in vals.items() if v == ""}
         return n
     except Exception:  # noqa: BLE001 - the file stays as it was
         return 0

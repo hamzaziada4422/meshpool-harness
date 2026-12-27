@@ -6,6 +6,7 @@ edges line up by themselves. Text goes down in size only as far as MIN; what sti
 page is printed by save(), so a script never fails without saying so and never hides a fault either.
 """
 import copy
+import datetime as dt
 import math
 import re
 from dataclasses import dataclass
@@ -280,6 +281,10 @@ class Deck:
         small = any(not p._fits(0, room) for p in pages)
         for p in pages:
             p._settle(2 if not p._fits(1, room) else 1 if small else 0, room)
+        about = self.prs.core_properties                  # File > Info said "Steve Canny, 2013", from the library's own blank file
+        about.title = _plain(self.pages[0].slide.shapes.title.text_frame.text)[:250] if self.pages and self.pages[0].slide.shapes.title else ""
+        about.author = about.last_modified_by = about.comments = about.keywords = ""
+        about.created = about.modified = dt.datetime.now(dt.timezone.utc).replace(tzinfo=None)
         self.prs.save(str(path))
         print(f"{path}: {len(self.pages)} slides")
         for n, what in sorted(self.faults, key=lambda f: f[0]):

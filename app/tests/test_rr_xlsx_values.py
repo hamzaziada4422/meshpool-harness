@@ -110,3 +110,23 @@ def test_fill_leaves_a_workbook_that_is_open_in_excel_or_libreoffice_alone(tmp_p
         before = f.read_bytes()
         assert xl_values.fill(f) == 0
         assert f.read_bytes() == before
+
+
+@needs_office
+def test_an_empty_text_is_a_result_and_a_formula_without_one_is_still_missing(tmp_path, monkeypatch):
+    """The reply said "the formulas could not be calculated on this computer" under a workbook with every result in it:
+    six =IF(D4="","",...) had come out empty (27 Dec 2026)."""
+    import openpyxl
+    f = tmp_path / "b.xlsx"
+    make_book(f)
+    wb = openpyxl.load_workbook(f)
+    wb["Area"]["E2"], wb["Area"]["E3"] = '=IF(F2="","",F2*2)', '=IF(B3="","",B3*2)'
+    wb.save(f)
+    assert xl_values.missing_after_fill(f)
+    assert xl_values.fill(f) == 6 and not xl_values.missing_after_fill(f)
+    v = openpyxl.load_workbook(f, data_only=True)["Area"]
+    assert not v["E2"].value and v["E3"].value == 8
+    wb.save(f)
+    real = xl_values._compute
+    monkeypatch.setattr(xl_values, "_compute", lambda *a, **k: {c: x for c, x in real(*a, **k).items() if c[1] != "D5"})
+    assert xl_values.fill(f) == 5 and xl_values.missing_after_fill(f)

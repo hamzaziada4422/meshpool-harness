@@ -28,7 +28,7 @@ The three equal actual less budget. For profit, use the margin per unit in place
 
 ## The year
 
-Actual so far + the months left, on a rule you state (budget volumes, today's prices, one-offs out). Show it against the budget and against the last forecast, and what has to be true to still reach the budget.
+Actual so far + the months left, on a rule you state (budget volumes, today's prices, one-offs out). Work the months left out line by line from what drives each line: volume x price, volume x cost per unit, fixed costs, and a cost that moved in the month it moved to. Repeating the month's whole gap is wrong when volumes go back to budget: the gap holds this month's lost volume and its one-offs. Show it against the budget and against the last forecast, and what has to be true to still reach the budget.
 
 ## The pages
 

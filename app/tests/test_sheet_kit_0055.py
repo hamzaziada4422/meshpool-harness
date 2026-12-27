@@ -211,3 +211,13 @@ def test_a_formula_that_gives_a_word_stands_apart_and_spare_width_goes_when_the_
     K.finish(wb)
     assert ws["K2"].alignment.indent == ws["K1"].alignment.indent == 1 and ws["K1"].alignment.horizontal == "left"
     assert sum(ws.column_dimensions[c.column_letter].width for c in ws[1]) < K.PAGE + 20
+
+
+def test_the_library_is_not_the_author_and_a_persons_name_stays(tmp_path):
+    from openpyxl import Workbook, load_workbook
+    for name, shown in (("openpyxl", None), ("Mona Adel", "Mona Adel")):
+        wb = Workbook()
+        wb.active["A1"], wb.properties.creator = "Cash", name
+        K.finish(wb)
+        wb.save(tmp_path / "b.xlsx")
+        assert load_workbook(tmp_path / "b.xlsx").properties.creator == shown

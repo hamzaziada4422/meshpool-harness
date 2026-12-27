@@ -612,3 +612,14 @@ def test_a_legend_of_two_lines_is_not_pinned_onto_the_axis_and_crowded_figures_a
     assert drawn("bars", {"Savings": [281, 280, None, 281, 280], "Premium": premium}) == (True, False)
     four = {"A": [281, 280, 282, 281, 280], "B": premium, "C": [100, 120, 130, 140, 150], "D": [50, 50, 50, 50, 60]}
     assert drawn("bars", four) == (True, True)
+
+
+def test_file_info_has_the_title_and_today_and_not_the_librarys_author(tmp_path):
+    """A teaser without the client's name said "Steve Canny, 2013" in File > Info (27 Dec 2026)."""
+    d = Deck()
+    d.cover("Project Pine: a clinic group")
+    d.page("Profit doubled in two years", source="Model")
+    d.save(tmp_path / "Teaser.pptx")
+    about = Presentation(tmp_path / "Teaser.pptx").core_properties
+    assert (about.title, about.author, about.last_modified_by, about.comments) == ("Project Pine: a clinic group", "", "", "")
+    assert about.created.year >= 2025

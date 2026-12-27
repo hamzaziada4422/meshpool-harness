@@ -78,6 +78,7 @@ class Book:
         for ws in self.wb.worksheets:
             if ws not in [s.ws for s in self.sheets]:
                 _by_hand(ws, self.rtl)
+        _unsigned(self.wb)
         self.wb.save(str(path))
         print(f"{path}: {len(self.wb.worksheets)} sheets")
         for f in dict.fromkeys(self.faults):
@@ -272,8 +273,15 @@ def _print(ws, wide, rows):
 def finish(made):
     """Your own new workbook written with plain openpyxl, or one new sheet that you added to a file the person gave, made ready to
     send just before wb.save(): widths, headers over figures, printing. Never for a sheet of theirs: it keeps its own look."""
+    _unsigned(made if hasattr(made, "worksheets") else made.parent)
     for ws in getattr(made, "worksheets", None) or [made]:
         _by_hand(ws)
+
+
+def _unsigned(wb):
+    """The library's name is not the author in File > Info. A name the person's own file has stays."""
+    if wb.properties.creator == "openpyxl":
+        wb.properties.creator = ""
 
 
 def _by_hand(ws, rtl=False):
