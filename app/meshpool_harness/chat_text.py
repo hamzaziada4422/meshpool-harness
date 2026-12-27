@@ -46,7 +46,8 @@ KIND = {
                     "Inputs in their own cells, every total a live formula, no number typed inside a formula. In a budget read every column of their table: what they own, give away or "
                     "throw out is not bought, so it is not in the total; say which rows were priced. Then recalc_and_read when you have it. A checks sheet you made yourself does "
                     "not replace meshpool's check."),
-    "pdf": ("a PDF", "Use make_pdf when you have it."),
+    "pdf": ("a PDF", "Of a file that is there already (\"that as a PDF\"): convert_document on it, so it looks the same. "
+                     "make_pdf is for a new text."),
 }
 # The page parts of a new deck: what the model needs to write the script in one go. Written once, in the skill.
 PAGES = "\n" + (C.APP / "defaults" / "skills" / "slides" / "SKILL.md").read_text(encoding="utf-8").split("## Write it\n\n", 1)[1]

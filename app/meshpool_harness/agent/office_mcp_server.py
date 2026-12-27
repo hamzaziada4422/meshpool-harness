@@ -3738,6 +3738,33 @@ def _pdf_fit(flow: list, aw: float, ah: float, style) -> tuple[list, int]:
     return out, n
 
 
+_TOLD_SAME: dict = {}                  # (chat, message, Word file) that make_pdf has named once
+
+
+def _same_words(markdown: str) -> Path | None:
+    """The Word file in the chat's folder that already holds this text. Live test, 27 Dec 2026: "now give me that as a
+    pdf" got a PDF written anew from Markdown, in another typeface and with sentences of its own, beside the Word file."""
+    from collections import Counter
+
+    def words(text: str) -> Counter:
+        return Counter(re.findall(r"[^\W_]+", text.lower()))
+    mine = words(markdown)
+    if sum(mine.values()) < 40:
+        return None
+    try:
+        docs = [p for p in _project().glob("*.docx") if not p.name.startswith(("~$", ".")) and p.stat().st_size < 20_000_000]
+        for p in sorted(docs, key=lambda p: -p.stat().st_mtime)[:5]:
+            from docx import Document
+            theirs = words("\n".join(t.text or "" for t in Document(str(p)).element.body.iter(
+                "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}t")))
+            both = sum((mine & theirs).values())
+            if both >= 0.85 * max(sum(mine.values()), sum(theirs.values())):
+                return p
+    except Exception as _e:  # noqa: BLE001 - a file that cannot be read is no reason not to make the PDF
+        swallowed(_e, "agent.office_mcp_server._same_words")
+    return None
+
+
 def make_pdf(markdown: str, filename: str = "document.pdf", title: str | None = None, _named: bool | None = None,
              paper: str | None = None, brand: str | None = None, _path: Path | None = None):
     """The pages are laid out in agent/doc_pdf.py. brand: as in make_document."""
@@ -3747,6 +3774,13 @@ def make_pdf(markdown: str, filename: str = "document.pdf", title: str | None = 
     if not markdown.strip():
         return ("Not made: the call had no text, so no PDF was written. Call make_pdf again with the whole text as "
                 "Markdown in `markdown`.", True)
+    twin = _same_words(f"{title or ''}\n{markdown}") if _path is None and brand != "" else None
+    if twin and (key := (_scope(), str(getattr(_CALL, "asked", None) or ""), str(twin))) not in _TOLD_SAME:
+        _TOLD_SAME[key] = True                            # said once: a PDF that is meant to differ is made at the second call
+        while len(_TOLD_SAME) > 200:
+            _TOLD_SAME.pop(next(iter(_TOLD_SAME)))
+        return (f"Not made yet: {twin.name} already holds this text. For the same document as a PDF call convert_document with "
+                f"path \"{twin}\": it keeps the look and the words. If this PDF is meant to differ from it, call make_pdf again.", True)
     markdown = _drop_title_heading(markdown, title)
     spec, footer = {}, None
     if brand != "":                                       # "" is a conversion: the text as written
@@ -4467,7 +4501,7 @@ TOOLS = {
                          "name cells as read), insert_rows, delete_rows, set_format.",
                          {"path": S, "operations": {"type": "array", "items": {"type": "object"}, "description": SLIDE_STEPS},
                           "output": S, "in_place": {"type": "boolean"}}, ["path", "operations"]),
-    "make_pdf": (make_pdf, "Save Markdown as a PDF (`filename`). A fenced ```chart block with JSON {\"type\": bar|line|pie, \"title\", \"labels\", \"values\" or \"series\"} draws a chart; ![caption](file.png) embeds an image.",
+    "make_pdf": (make_pdf, "Save a new text, written in Markdown, as a PDF (`filename`), never one from a file that is there already. A fenced ```chart block with JSON {\"type\": bar|line|pie, \"title\", \"labels\", \"values\" or \"series\"} draws a chart; ![caption](file.png) embeds an image.",
                  {"markdown": S, "filename": S, "title": S, "paper": PAPER, "brand": S}, ["markdown"]),
     "convert_document": (convert_document, "Convert a document to another format (docx, pptx, xlsx, md to pdf; pdf to "
                          "docx). `to` is the target extension; `output` names the result.",
