@@ -11,7 +11,7 @@ Four questions, in this order: should we buy it, what is it worth to us, what do
 
 Tabs: Inputs (sourced, dated), Offer, Sources and uses, Combined EPS, Value, Sensitivity, Checks.
 
-- **Offer**: price per share x diluted shares **at the offer price** (options by the treasury method) = equity value; + net debt taken on = enterprise value. Premium against the price before any rumour. Take the options from the annual report note, not only from the summary.
+- **Offer**: price per share x diluted shares **at the offer price** (options by the treasury method) = equity value; + net debt taken on = enterprise value. Premium against the price before any rumour. Take the options from the annual report note, not only from the summary. In a private sale a price given as a multiple of EBITDA is for the whole company with its debt: the sellers get that price - net debt, times the share they sell, also when the offer says "before net debt".
 - **Sources and uses** tie: shares bought, target's debt repaid, fees; paid from cash, new loans, new shares. New shares = shares part / acquirer's price now.
 - **Combined profit** = both net profits + synergies of that year x (1 - tax) - lost interest on cash used x (1 - tax) - interest on new loans x (1 - tax) - amortisation of acquired intangibles x (1 - tax). Fees are one-off.
 - **What the accretion leaves out** stands beside it wherever it is named, in the files and in your reply: before or after amortisation of the acquired intangibles, fees and one-off costs. If their test is "before", give the figure after them too.

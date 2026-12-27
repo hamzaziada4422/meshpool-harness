@@ -53,6 +53,7 @@ def test_research_status_events_make_one_collapsible_trail(page):
     page.fill("#input", "hi")
     page.keyboard.press("Enter")
     page.wait_for_selector(".msg-user")
+    page.wait_for_function("() => S.cur && S.cur.id && !S.cur.stage")          # the message is shown before the chat it stands in is swapped in
     got = page.evaluate("""() => { const cur = S.cur; const q = [
         {type: "status", text: "Searched the web: first query"},
         {type: "status", text: "Searched the web: second query", sources: [{url: "https://www.sec.gov/a", title: "10-K"}]},

@@ -66,6 +66,10 @@ _CLAIM_WORD = re.compile(r"\b(?:creat|sav|wrote|writ|made|mak|built|build|genera
 _NOT_A_CLAIM = re.compile(r"\b(?:will|would|can|could|shall|should|might|may|let me|want me|if you|going to|need to|"
                           r"needs? to|to (?:create|save|make|build|generate|export)|before|once|when|unless|"
                           r"instead of|please)\b|I'll|I\u2019ll|\?", re.I)
+# "I made no changes to brief.docx", "I did not create a separate model.xlsx": the word that would claim a file is itself
+# denied. Only that word is taken out, so "I did not touch the model, I saved memo.docx" is still a claim.
+_DENIED = re.compile(r"(?:\b(?:not|never|no|without)|n't)(?! (?:only|just)\b)(?: (?!(?:and|but|so|I|we)\b)[\w-]+){0,3}? " + _CLAIM_WORD.pattern[2:] + r"\w*|"
+                     + _CLAIM_WORD.pattern + r"\w* (?:no|nothing)\b", re.I)
 _NAME_RX = re.compile(r"(?<![\w/:.@-])(?:[`'\"]([^`'\"\n]+?\.(?:" + _EXT + r"))[`'\"]|"
                       r"((?:~|[A-Za-z]:)?/?(?:[\w.()&+,'-]+[/\\])*[\w][\w.()&+,'-]*?\.(?:" + _EXT + r")))(?![\w]|\.\w)", re.I)
 _URL_RX = re.compile(r"https?://\S+")
@@ -161,6 +165,11 @@ def _written_names(evs) -> set[str]:
     return out
 
 
+def wrote_loose(evs) -> set[str]:
+    """_written_names, as given_names spells them: a step wrote a file of the attachment's name, so it is the step's."""
+    return {_loose(n) for n in _written_names(evs)}
+
+
 # The lock and temp files Office and LibreOffice keep next to an open file ("~$deck.pptx", ".~lock.deck.pptx#"): never
 # a deliverable. The owner, 15 Dec 2026: "I could not find a usable file for: ~$meshpool-deck.pptx (it is not a valid
 # Office file)" while the deck was open in PowerPoint.
@@ -247,13 +256,20 @@ def _strings(v) -> str:
     return v if isinstance(v, str) else ""
 
 
-def _where(name: str, root: Path, said: str) -> str:
-    if (root / name).is_file():
-        return name
+def _at_a_path(name: str, said: str) -> str:
+    """The full path of a file on disk with this name, as `said` gives it."""
     for m in re.finditer(r"(?:~|[A-Za-z]:)?[/\\][^\n\"'`<>|]*?[/\\]" + re.escape(name), said):
         p = Path(os.path.expanduser(m.group(0).replace("\\ ", " ")))
         if p.is_file():
             return str(p)
+    return ""
+
+
+def _where(name: str, root: Path, said: str) -> str:
+    if (root / name).is_file():
+        return name
+    if at := _at_a_path(name, said):
+        return at
     from meshpool_harness import project_store as PS
     if PS.is_scratch(str(root)):
         found = [p for p in PS.chats_root().glob("*/" + re.sub(r"([*?\[])", r"[\1]", name)) if p.is_file()]
@@ -468,15 +484,49 @@ def _internal(name: str) -> bool:
                 or _office_temp(name))
 
 
+# ---- the person's own files: attached to the chat, or opened by a step where they lie. The owner, 0.0.55: one message with
+# one Word file attached was answered under "I could not find a usable file for: ... (it does not exist)", because the
+# folder the attachments are kept in was not looked at.
+def given_names(texts, box=None) -> set[str]:
+    """The names of the files the person attached to the chat: from the line their messages carry, and the folder they
+    are kept in. A second "brief.docx" is kept as "brief (2).docx" and still called brief.docx in a reply."""
+    from meshpool_harness.ui.message_files import names
+    out = {n for t in texts for n in names(t)}
+    try:
+        out |= {p.name for p in Path(box).iterdir() if p.is_file() and not p.name.startswith(".")} if box else set()
+    except OSError:
+        pass
+    return {_loose(n) for n in out} | {_loose(_stem(n) + Path(n).suffix) for n in out}
+
+
+def _loose(name: str) -> str:
+    """A name with its spaces, underscores and hyphens alike: "Case study v2.docx" is Case_study_v2.docx."""
+    return re.sub(r"[\s_-]+", " ", _base(name.rsplit('"', 1)[-1])).strip()
+
+
+def _theirs(names, given, calls: str, since: float) -> bool:
+    """Is this the person's own file: one of `given`, or a file from before the turn that a step opened by its path
+    (`calls`: what the turn's steps were asked to do)?"""
+    if any(_loose(n) in given for n in names):
+        return True
+    return any(p and not fresh(p, since) for p in (_at_a_path(n, calls) for n in names)) if calls and since else False
+
+
+def strings(v) -> str:
+    """Every text in a tool call, one under the other."""
+    return _strings(v)
+
+
 def claims_missing(reply: str, root, made: list[dict], asked: str = "", since: float = 0.0, earlier=(),
-                   past=()) -> list[str]:
+                   past=(), given=(), calls: str = "") -> list[str]:
     """Names the reply presents as made that are nowhere on disk. `made`: this turn's verified files; `asked`: the
     person's message this turn (a .txt or .json is checked only when it asked for one). A bare name with spaces
     ("Q3 Priorities - Team Meeting (2).pptx" in bold) is matched by its tail ("2).pptx"), so the words before it are
     tried too: the stress run "vague" was sent back twice for a deck that was on disk. A working name ("deck.pptx")
     that a delivered file of the same kind stands for is not missing (_without_drafts). `since`: when the turn began;
     `earlier`: names of the files this chat delivered before it (_exists_somewhere); `past`: the rows of those it wrote
-    itself, for a name the reply says one of them was built under ("I built deck.pptx first", _ON_THE_WAY)."""
+    itself, for a name the reply says one of them was built under ("I built deck.pptx first", _ON_THE_WAY). `given`
+    (given_names) and `calls`: the person's own files are there, wherever they are kept (_theirs)."""
     root = Path(root)
     known = {str(m.get("name", "")).lower() for m in made}
     try:
@@ -487,7 +537,8 @@ def claims_missing(reply: str, root, made: list[dict], asked: str = "", since: f
             if shown.lower() in looked or any(_base(x) == _base(shown) and _base(x) in (x.lower(), shown.lower()) for x in out):
                 continue                         # the same file named again, with its folder or without
             looked.add(shown.lower())
-            if not any(_exists_somewhere(c, root, known, since, earlier) for c in (nm, *longer)):
+            if not (any(_exists_somewhere(c, root, known, since, earlier) for c in (nm, *longer))
+                    or _theirs((nm, *longer, shown), given, calls, since)):
                 out.append(shown)
         out = _without_drafts(out, reply, made, asked)
         then = [r for r in past if Path(str(r.get("abs") or "")).is_file()]
@@ -648,8 +699,9 @@ _MOVED = re.compile(r"\b(?:mv|move|move-item|ren|rename|rename-item|rm|del|remov
 
 
 def still_broken(bad: list[dict], evs, root, made: list[dict], reply: str, asked: str = "",
-                 since: float = 0.0) -> list[dict]:
-    """The rows of verified()'s `bad` the person should hear about. A file that is there but empty or damaged always is.
+                 since: float = 0.0, given=(), calls: str = "") -> list[dict]:
+    """The rows of verified()'s `bad` the person should hear about. `given`, `calls`: as in claims_missing, for a file no
+    step said it wrote. A file that is there but empty or damaged always is.
     One a step said it wrote and that does not exist now is not when it was put elsewhere since the turn began
     (`since`; a script ran in a subfolder), when a step only named it and it is somewhere, when a step moved or deleted it, or when it is a working name a delivered
     file stands for. Never raises."""
@@ -663,6 +715,7 @@ def still_broken(bad: list[dict], evs, root, made: list[dict], reply: str, asked
             if b.get("why") != "it does not exist":
                 out.append(b)
             elif not (_exists_somewhere(str(b["path"]), root, known, t0, inside_since=t0)
+                      or (not t0 and _theirs((str(b["path"]),), given, calls, since))
                       or any(_base(b["path"]) in s for s in steps)):
                 gone.append(b)
         keep = _without_drafts([str(b["path"]) for b in gone], reply, made, asked)
@@ -763,7 +816,7 @@ def _claims(reply: str):
     text = _SAVED_COLON.sub(r"\1 = ", text)
     seen = set()
     for sent in re.split(r"(?<=[.!?:])\s+(?=[A-Z*\-\d])|\n+", text):
-        if not _CLAIM_WORD.search(sent) or _NOT_A_CLAIM.search(sent):
+        if not _CLAIM_WORD.search(_DENIED.sub(" ", sent)) or _NOT_A_CLAIM.search(sent):
             continue
         for m in _NAME_RX.finditer(sent):
             nm = re.sub(r"^[=#*>|:\s-]+", "", (m.group(1) or m.group(2) or "")).strip(" .,;")   # "=== deck.pptx ==="

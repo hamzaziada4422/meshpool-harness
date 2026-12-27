@@ -16,7 +16,7 @@ from meshpool_harness.core.swallowed import swallowed
 
 TOLD_AT_MOST = 2
 # the reply itself is wrong: it is not kept as the good answer of an earlier round (review_loop._keep_draft)
-OF_THE_WORDS = ("file not there", "reply language", "steps failed", "no file made", "figure in the reply", "left behind")
+OF_THE_WORDS = ("file not there", "reply language", "steps failed", "no file made", "only their file", "figure in the reply", "left behind")
 
 
 def _c():
@@ -49,7 +49,7 @@ class FinishFaultsMixin:
                           "it was not made and why."))
         if may:
             for name, once, check in (("reply language", True, self._wrong_language_fault), ("steps failed", True, self._failed_steps_fault),
-                                      ("no file made", True, self._no_file_fault), ("own check failed", True, self._own_check_fault),
+                                      ("no file made", True, self._no_file_fault), ("only their file", True, self._only_theirs_fault), ("own check failed", True, self._own_check_fault),
                                       ("formula error", False, self._formula_fault), ("request's terms", True, self._terms_fault),
                                       ("figures", True, self._book_figures_fault), ("left behind", True, self._left_behind_fault)):
                 if once and n:
@@ -95,8 +95,7 @@ class FinishFaultsMixin:
         for name, text in found:                 # nothing more is sent: it stands in the turn's log
             self._trace_note("app_note", f"fault, not sent again | {name} | {' '.join(text.split())[:400]}")
         if gone:
-            line = ("\n\n(I could not confirm that " + ", ".join(gone[:5]) + (" exists" if len(gone) == 1 else " exist")
-                    + " on your computer, so treat " + ("it" if len(gone) == 1 else "them") + " as not made.)")
+            line = "\n\n(" + ", ".join(f'"{n}"' for n in gone[:5]) + (" was" if len(gone) == 1 else " were") + " not saved: there is no such file on your computer.)"
             final += line
             self._add_note(final, line)
         for x in self._left_behind(g, final) if g.get("left_behind") else []:      # it was told once and still stands
@@ -144,8 +143,29 @@ class FinishFaultsMixin:
                       and not str(m.get("content") or "").startswith("[meshpool]")), "")
         wrote = sorted(getattr(self.ws, "turn_files", None) or set())
         wrote += self._office_made_by_script(wrote, self._GATE_EXT + (".pdf",))
-        gone = DL.claims_missing(final, self.root, DL.verified(wrote, self.root)[0], asked)
+        from meshpool_harness import config as C
+        box = next(iter(C.upload_roots(self.id)), None) if getattr(self, "id", "") else None     # this chat's attachments
+        made, theirs = DL.verified(wrote, self.root)[0], []
+        gone = DL.claims_missing(final, self.root, made, asked)
+        if gone:
+            given = DL.given_names((DL.strings(m.get("content")) for m in self.messages if m.get("role") == "user"), box)
+            given -= {DL._loose(str(w)) for w in wrote}
+            calls = "\n".join(DL.strings(m.get("tool_calls")) for m in self.messages if m.get("tool_calls"))
+            left = DL.claims_missing(final, self.root, made, asked, float(getattr(self, "_turn_started", None) or 0), given=given, calls=calls)
+            theirs = [n for n in gone if n not in left]
+        g["only_theirs"] = theirs if theirs and not (made or final.rstrip().endswith(("?", "\u061f"))) else []
+        gone = [n for n in gone if n not in theirs]       # the person's own file is there, wherever it is kept
         return [] if PRULE.said(self, g, final, gone) else gone        # "fox.png" was sent back for that, and the line says it
+
+    def _only_theirs_fault(self, g: dict, final: str) -> str:
+        """A file was asked for, the only one the reply names is the person's own, and the turn saved none."""
+        from meshpool_harness import file_net as FN
+        names = g.get("only_theirs") or []
+        if self.plan or not names or not FN.missing(FN.wanted(getattr(self, "_asked_text", "") or ""), []) \
+                or _c()._office_written_since(self.root, g.get("t0", 0)):
+            return ""
+        return (f"The person asked for a file, and this turn has saved none. {', '.join(names[:3])} is the file they gave you, and it "
+                "is as it was. Save the file they asked for now, or say plainly that nothing was saved and why.")
 
     def _wrong_language_fault(self, g: dict, final: str) -> str:
         """An English request got its final reply in Chinese: a character count, no model call."""

@@ -21,7 +21,7 @@ def test_a_reply_that_claims_a_file_nobody_made_is_sent_back_then_corrected(proj
     assert "no such file exists" in out.sent_to_model()                       # the model heard it, twice at most
     assert sum("no such file exists" in str(m) for m in out.requests[-1]["messages"]) == 2
     texts = " ".join(e.get("text", "") for e in out.s.events if e.get("type") == "assistant")
-    assert "could not confirm that Budget.xlsx exists" in texts               # and the person is told plainly
+    assert '"Budget.xlsx" was not saved' in texts                                # and the person is told plainly
     ev = _files_events(out)
     assert ev and "Budget.xlsx" in ev[-1]["missing"] and not ev[-1]["files"]
 
@@ -45,7 +45,7 @@ def test_a_working_name_in_the_reply_is_not_sent_back_when_the_deck_is_there(pro
     out = run_flow(proj, model(run(make), Say("I built deck.pptx with five slides.")), "make a 5 slide deck on the water cycle")
     assert (proj / "water_cycle_mckinsey.pptx").exists(), transcript(out)
     assert "no such file exists" not in out.sent_to_model()
-    assert "could not confirm that" not in " ".join(e.get("text", "") for e in out.s.events if e.get("type") == "assistant")
+    assert "was not saved:" not in " ".join(e.get("text", "") for e in out.s.events if e.get("type") == "assistant")
     ev = _files_events(out)
     assert [f["name"] for f in ev[-1]["files"]] == ["water_cycle_mckinsey.pptx"] and not ev[-1]["missing"], ev
 

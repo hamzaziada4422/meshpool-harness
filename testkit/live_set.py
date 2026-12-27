@@ -90,8 +90,9 @@ def run(a, ask: dict, n: int) -> dict:
 
         get(door + "/tag", {"tag": f"{ask['id']}-{n}/{a.arm}"})
         first_line = lines(a.ledger)
-        call("/api/projects", {"action": "add", "path": str(folder)})
-        chat = call("/api/agent", {"workdir": str(folder), "project_id": "", "harness": "meshpool-auto", "task": ask["say"][0]})
+        if not ask.get("plain"):                                   # plain: a new chat without a folder, as New chat opens
+            call("/api/projects", {"action": "add", "path": str(folder)})
+        chat = call("/api/agent", {"workdir": "" if ask.get("plain") else str(folder), "project_id": "", "harness": "meshpool-auto", "task": ask["say"][0]})
         sid, stopped = chat["id"], ""
         out["harness"], out["mode"] = (chat.get("harness") or {}).get("id"), chat.get("mode")
         for i, text in enumerate(ask["say"]):
@@ -142,7 +143,10 @@ def run(a, ask: dict, n: int) -> dict:
             out["turns"].append({"say": text, "seconds": round(took, 1), "first_sign": sign and round(sign, 2),
                                  "first_text": word and round(word, 2), "state": v["state"], "errors": errors,
                                  "reply_chars": len(said), "tools": [e.get("name") for e in events if e["type"] == "tool_start"],
-                                 "calls_by_the_end": len(ledger_calls(a.ledger, at))})
+                                 "calls_by_the_end": len(ledger_calls(a.ledger, at)),
+                                 # what the page said about files: the cards, and the names it called missing or broken
+                                 "cards": [{k: [f.get("name") or f.get("path") if isinstance(f, dict) else f for f in e.get(k) or []]
+                                            for k in ("files", "missing", "broken")} for e in events if e["type"] == "files"]})
             if stopped:
                 break
         quiet, count = time.time(), lines(a.ledger)                # the summary and other calls after the answer
@@ -177,7 +181,7 @@ def run(a, ask: dict, n: int) -> dict:
         if folder not in p.parents and p.suffix.lower() not in (".docx", ".xlsx", ".pptx", ".pdf", ".png", ".csv"):
             continue
         data = p.read_bytes()
-        if inputs.get(p.name) == data:
+        if inputs.get(p.name) == data or "sessions" in rel.parts:          # the app's own pictures of the pages it looked at
             continue
         small = len(data) <= KEEP
         out["files"].append({"name": str(rel), "size": len(data), "kept": small, **({"changed": True} if p.name in inputs else {})})
@@ -201,6 +205,7 @@ def main():
     ap.add_argument("--door", type=int, default=8920)
     ap.add_argument("--ledger", type=Path, help="default: the one ledger")
     ap.add_argument("--asks", default="")
+    ap.add_argument("--set", type=Path, default=HERE / "asks" / "live_set.json", help="another file of asks")
     ap.add_argument("--repeats", type=int, default=1)
     ap.add_argument("--stop-at", type=float, help="start no ask once the ledger's total is here: 4.00 for before, 9.50 for after")
     ap.add_argument("--keep-home", action="store_true")
@@ -209,7 +214,7 @@ def main():
     if a.ledger is None:
         from live_run import main_ledger
         a.ledger = main_ledger()
-    asks = {x["id"]: x for x in json.loads((HERE / "asks" / "live_set.json").read_text(encoding="utf-8"))["asks"]}
+    asks = {x["id"]: x for x in json.loads(a.set.read_text(encoding="utf-8"))["asks"]}
     book = a.out / "results.json"
     results = json.loads(book.read_text()) if book.exists() else []
     for aid in a.asks.split(",") if a.asks else asks:

@@ -204,12 +204,60 @@ def _dcf_note(path: str) -> str:
     return "\n" + note if note else ""
 
 
+def _far_side_note(path: str) -> str:
+    """Arabic or Hebrew lines that a script put on the far side. In a right-to-left paragraph Word swaps the sides: "right" is
+    the left edge, and a right indent does not hold a bullet. Live test, 27 Dec 2026: an Arabic page with its title and every
+    heading on the left passed as "Nothing to put right". A date or a signature can stand there on purpose, so it is said, never
+    changed and never a fault."""
+    from docx import Document
+    from docx.oxml.ns import qn
+    from meshpool_harness import rtl as RTL
+
+    def own(p, tag):                                     # the paragraph's own setting, else its style's
+        at = [p._p.pPr]
+        st = p.style
+        while st is not None:
+            at.append(st.element.pPr)
+            st = st.base_style
+        return next((x for a in at if a is not None and (x := a.find(qn(tag))) is not None), None)
+
+    def num(ind, *names):
+        return next((int(float(v)) for n in names if (v := ind.get(qn(n)))), 0)
+    far, out = [], []
+    try:
+        for p in Document(path).paragraphs:
+            text = p.text.strip()
+            bidi = own(p, "w:bidi") if RTL.has_rtl(text) else None
+            if bidi is None or bidi.get(qn("w:val")) in ("0", "false", "off"):
+                continue
+            jc, ind = own(p, "w:jc"), own(p, "w:ind")
+            if jc is not None and jc.get(qn("w:val")) in ("right", "end"):
+                far.append(text)
+            if ind is not None and num(ind, "w:hanging") > num(ind, "w:left", "w:start"):
+                out.append(text)
+    except Exception as e:  # noqa: BLE001 - a look at the layout never stops the check
+        from meshpool_harness.core.swallowed import swallowed
+        swallowed(e, "forge.tools.far_side_note")
+        return ""
+    said = []
+    if far:
+        said.append(f"{len(far)} right-to-left line{'' if len(far) == 1 else 's'} (first: \"{far[0][:50]}\") stand on the left edge of the "
+                    "page: in such a paragraph Word reads the alignment \"right\" as the far side. Take the alignment out and they start on "
+                    "the right. Leave only what belongs on the left, such as a date.")
+    if out:
+        said.append(f"{len(out)} right-to-left line{'' if len(out) == 1 else 's'} (first: \"{out[0][:50]}\") start outside the margin: there "
+                    "the indent on the starting side is \"left\", so give left the size of the hanging indent.")
+    return " ".join(said)
+
+
 def check_document(path: str) -> tuple[str, bool]:
     from .ooxml_check import check
     p = Path(path)
     if not p.exists():
         return f"File not found: {path}", True
     r = check(str(p))
+    if r["ok"] and (side := _far_side_note(str(p))):
+        return f"{p.name} opens and reads correctly. How it looks: {side}", False
     if r["ok"]:                                    # one plain sentence; nothing about repair, nothing about schemas
         return f"{p.name} opens and reads correctly. Nothing to put right, and nothing the reply has to say about it.", False
     n = len(r["problems"])

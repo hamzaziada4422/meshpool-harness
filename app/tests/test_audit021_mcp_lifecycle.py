@@ -78,7 +78,10 @@ def _ready(monkeypatch, ready: bool):
 
 def test_several_chats_in_several_folders_share_one_process_per_builtin(tmp_path, monkeypatch):
     _ready(monkeypatch, True)
-    before = len(_kids())
+    before = {k.pid for k in _kids()}                 # an earlier test's servers may still be closing: only new ones count here
+
+    def ours():
+        return [k for k in _kids() if k.pid not in before]
     chats = []
     for i in range(4):                                # four chats, each in a folder of its own
         d = tmp_path / f"f{i}"
@@ -93,14 +96,14 @@ def test_several_chats_in_several_folders_share_one_process_per_builtin(tmp_path
         assert not m.call(check, {})[1]
     live = M.live_processes()
     assert sorted(r["name"] for r in live) == sorted(BUILTINS), live     # three processes, not twelve
-    assert len(_kids()) - before == len(BUILTINS)
+    assert len(ours()) == len(BUILTINS)
     for m in chats:
         m.close()
     deadline = time.time() + 10
-    while time.time() < deadline and (M.live_processes() or len(_kids()) > before):
+    while time.time() < deadline and (M.live_processes() or ours()):
         time.sleep(0.2)
     assert M.live_processes() == []
-    assert len(_kids()) == before                     # closed chats leave nothing behind
+    assert ours() == []                               # closed chats leave nothing behind
 
 
 def test_project_stats_uses_the_calling_chats_folder(tmp_path, monkeypatch):

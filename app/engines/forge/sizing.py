@@ -155,6 +155,7 @@ _SENT = re.compile(r"(?<=[.!?;])\s+(?=[A-Z(\"'*])|\n+")
 _GAP_AFTER = re.compile(r"^(?:[\s,]*[A-Za-z'-]+){0,4}?[\s,]*\b(gap|shortfall|unmet|unfunded|unserved)\b", re.I)
 _GAP_BEFORE = re.compile(r"\b(gap|shortfall)\s+(?:of|is|was|at|stands at|remains at|totals|=)\s*"
                          r"(?:about|around|roughly|nearly|some|an estimated|~)?\s*$", re.I)
+_LESS = re.compile(r"(?i)\b(?:less|minus|between|from|against|versus|vs|with|of|is)\b|[(:=\u2212\u2013-]")   # what ties a gap to figures after it
 _COMPARE = re.compile(r"(?i)\b(?:larger|bigger|greater|smaller|higher|lower|more|less|fewer) than\b|\bdwarfs?\b|"
                       r"\bexceeds?\b|\btimes\b")
 
@@ -184,6 +185,8 @@ def gap_issues(sentence: str, fx: dict) -> list[str]:
         others = [a for a in am if a is not z and _same_unit(a, z, fx)]
         if len(others) != 2 or _COMPARE.search(sentence):
             continue                                   # "a gap larger than A and B" compares, it does not subtract
+        if all(a.start > z.start for a in others) and not _LESS.search(sentence[z.end:max(a.start for a in others)]):
+            continue                                   # "funds the Z gap, pays 6.5x above A, and B waits in escrow": three terms
         c = _common([z] + others, fx)
         if not c:
             continue
@@ -259,6 +262,15 @@ def share_issues(sentence: str, fx: dict, tiers: dict | None = None) -> list[str
                 continue
             bv, bh, cv, ch = u
             p, d = _num(m.group("p"))
+            if kind == "x" and re.match(r"on\b", sentence[m.end():]):
+                continue                             # "pays 6.5x on EBITDA above C": a price for something, not B against C
+            if kind == "x" and hasattr(b, "end") and re.search(r"\bat\s+(?:[\w-]+\s+){0,3}$", sentence[b.end:m.start("p")], re.I):
+                # "EBITDA of B at the same 6.5x is C": B times the multiple (live deck, 27 Dec 2026: 97m at 6.5x is 632m was
+                # called wrong, under a deck that had it right)
+                if abs(bv * p - cv) > p * bh + ch + bv * 0.5 * 10 ** -d + 0.01 * cv:
+                    out.append(f"'{sentence[:160]}': {b.raw} at {m.group('p')}x is {fmt(bv * p, b.cur if b.cur == c.cur else 'USD')}, not "
+                               f"{c.raw}. Fix the multiple or the figures so they agree")
+                continue
             got = bv / cv * (100 if kind == "%" else 1)
             per = [re.match(r"\s*(?:/\s*(?:share|sh)\b|per\s+(?:share|unit|tonne|ton|unit))", sentence[a.end:a.end + 14], re.I)
                    for a in (b, c) if hasattr(a, "end")]
