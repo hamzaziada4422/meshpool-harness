@@ -13,6 +13,8 @@ from pathlib import Path
 
 _GROUPED = re.compile(r"(?<![\d.,])\d{1,3}(?:[.,]\d{3})+(?![\d.,]*\d)")
 _MOST = 6
+# the pair that is taken for each other most: every one of the misread figures of 27 Dec 2026 was a 3 read as a 2
+_TEETH = " In Arabic digits ٢ (2) has one dip at the top and ٣ (3) has two: put the digit beside a sure ٢ and a sure ٣ of the same page."
 
 
 def _western(text: str) -> str:
@@ -27,9 +29,16 @@ def seen(messages) -> dict[str, str]:
         c = m.get("content") if m.get("role") == "user" else ""
         text = c if isinstance(c, str) else "\n".join(str(p.get("text") or "") for p in c or [] if isinstance(p, dict))
         for part in text.split("[Text in the attached image ")[1:]:
-            for x in _GROUPED.findall(_western(part.split("\n[meshpool]")[0])):
-                out.setdefault(re.sub(r"\D", "", x), re.sub(r"\D", ",", x))
+            part = part.split("\n[meshpool]")[0]
+            for x in _GROUPED.finditer(_western(part)):                # _western keeps every character in its place
+                out.setdefault(re.sub(r"\D", "", x.group()), part[x.start():x.end()])
     return out
+
+
+def _shown(p: str, printed: str) -> str:
+    """33,905, or with the digits the page has: ٣٣،٩٠٥ (33,905)."""
+    plain = f"{int(p):,}"
+    return plain if printed.isascii() else f"{printed} ({plain})"
 
 
 def _typed(path) -> list[tuple[str, float]]:
@@ -74,7 +83,7 @@ def look_again(report: dict, root, printed: dict[str, str]) -> str:
     return ("\nEach figure below is one digit away from what the app's reader saw in the attached picture, so one of the two was "
             "misread. Cut that place out of the picture, enlarge it four times and look. Keep what is printed there. If the file had "
             "it wrong, correct it, and what follows from it in the other files and in your answer. A figure you worked out yourself "
-            "stays.\n" + "\n".join(f"- {x}" for x in lines[:_MOST]))
+            "stays." + (_TEETH if any(not x.isascii() for x in lines) else "") + "\n" + "\n".join(f"- {x}" for x in lines[:_MOST]))
 
 
 def near(path, printed: dict[str, str]) -> list[str]:
@@ -88,7 +97,7 @@ def near(path, printed: dict[str, str]) -> list[str]:
     for at, n, forms in typed:
         if n in done or forms & printed.keys():
             continue
-        hits = [s for p, s in free.items() if any(_one_off(p, f) for f in forms)]
+        hits = [_shown(p, s) for p, s in free.items() if any(_one_off(p, f) for f in forms)]
         if len(hits) == 1:
             done.add(n)
             out.append(f"{at} uses {n:,.10g}; the text read from the picture has {hits[0]}.")

@@ -9,23 +9,30 @@ One desktop agent for code, documents, spreadsheets, decks and research, on any 
 - **Sub-agents, after Hermes Agent.** A big job is split between sub-agents that work in parallel inside your chat, with Stop and Undo.
 - **Every agent in one place.** Hermes, Codex and OpenCode run in the app too, and in Auto meshpool picks the one that suits each request.
 
-**New in 0.0.54**
-- **Pages no longer jump when you scroll.** On Plugins, Memory, Recap and other pages, a small turn of the wheel could throw you to the end of the page, because the rule that keeps a chat at its newest message was at work on the pages too. We turned the wheel over every page, tab, settings section, file preview and side panel, in the engine the Mac app uses as well, and each one moves by what you turn.
-- **"Download all" and Download work on every reply.** After you added a message while meshpool was still working, the first reply's button said "That reply is no longer in this chat". In a chat left alone for a while, a button could also save another reply's files. Each button now finds its own reply. Download also keeps working after a restart for a file saved outside the chat's folder, and for a chat whose folder you took off the list. If a reply is really gone, meshpool offers all files of the chat.
-- **A last check of every statement on a slide.** When a deck is made from a table, meshpool now works out each statement on your own rows before you get it, from the first row to the last, in the title, text, tables, charts and notes. A wrong figure or ranking is put right from your table, and a statement your file does not bear out is taken out: an invented date, a committee nobody mentioned, rents that are "about to rise". The source line names your file, not one that was never given. The reply says when it changed something. A recommendation is still a recommendation: read the deck before you send it.
-- **What the assistant assumes is no longer taken for your data.** The request it writes for a deck was read back as if you had attached it, so a figure it had made up could pass every check.
-- **A deck made from a letter, memo or report is read against it**, line by line. A line that two readings both find nowhere in the file goes.
-- **A forked chat keeps its files.** The replies in the copy have their files and download buttons, and it carries on with the same kind of tools as the first chat.
-- **Escape stops the work** also when a file is open at the side.
-- **After a crash, no message is shown twice.** If meshpool closed just as you sent the first message of a chat, the message could come back double.
-- **Text size works everywhere.** Settings, Appearance, Text size changed about one text in ten. Large and Small now reach the chats, the sidebar, the menus and every page.
-- **A file you ask for by name always has its card**, also a .txt or .json when the reply only says it is done.
-- **Smaller things that looked wrong are straight**: the message box keeps its top line when you scroll up, the pictures on the start page stay still, and the steps in Settings, Office apps have room in a smaller window.
-- **The app is in English.** The Arabic interface was a draft, and it is gone for now. If you had chosen it, meshpool opens in English. meshpool still writes in Arabic when you write in Arabic or ask for it, and an English request gets an English answer and an English file, also when the file you attach is in Arabic.
-- **Arabic chat names read from the right**, and the menu button no longer covers their first word.
+**New in 0.0.55**
+- **Finance work is thought through before it is written.** For a loan, a buyout, a merger, a budget, a reconciliation or a model to be checked, meshpool first settles the answer, tries to prove it wrong, says when the brief contradicts itself, and only then writes the pages. It has a short guide for each of these jobs.
+- **A new deck is written slide by slide by the model itself, which then looks at every page.** Charts show the real scale, limits are dashed lines, tables line up, and nothing is squeezed at the foot of the page. A deck of your own is changed in place and keeps its look.
+- **The app gets out of the way.** meshpool no longer sends right work back for taste or house style. What is really wrong in a file goes back once, all together, and a figure that stands in your own file is told to you and never changed.
+- **Fewer ordinary requests are refused**, such as reading a workbook with a script or changing one cell of your own file.
+- **Long work ends.** The model has room to think and keeps its thinking from step to step. A long file is written in parts, and a job you stop goes on where it was.
+- **Short questions in a chat full of files get the full time.** "Should we take it?" after a loan paper was treated as a thirty second question.
+- **Your files stay yours.** In your own workbook only what you asked for changes: colours, widths, filters, merged cells and hidden sheets stay. Numbers written the French, German or Arabic way are read as they are meant.
+- **Photos of Arabic pages are read more exactly.** The reader in the Windows and Linux apps reads the page at two sizes, and shows the model where they differ. A message with such photos takes a little longer to start. The Mac app has no reader of its own, so there the model looks twice.
+- **Arabic pages read from the right**, in Word, PowerPoint, the preview and the PDF, with tables, bullets and charts.
+- **Finance services stand first in the list of connectors**, each with its own logo, what it gives and the licence it needs. New cards: LSEG, Aiera, Chronograph and Egnyte. LSEG and PitchBook ask for a client ID from the vendor, and the card shows the steps. Asana moved its service to a new address, so it needs to be set up once more.
+- **Plain workbooks come formatted**, with units, sources, checks that say what they compare, and pages that print.
+- **A reply that says "done" is checked against what was done.** If nothing changed, meshpool says so under the reply.
+
+**Also new, from 0.0.54, which was not published on its own**
+- **Pages no longer jump when you scroll.** This covers chats, also while a reply is written, and every page, tab, settings section, preview and side panel.
+- **"Download all" and Download work on every reply**, after a restart too.
+- **A forked chat keeps its files**, and after a crash no message is shown twice.
+- **Text size works everywhere.** Settings, Appearance, Text size changes chats, sidebar, menus and pages.
+- **The app is in English.** The Arabic interface was a draft, and it is gone for now. If you had chosen it, meshpool opens in English. meshpool still writes in Arabic when you write in Arabic or ask for it.
 - **0.0.53 brought** the quieter look, no needless questions, and changes to a deck slide by slide. The [release history](https://github.com/hamzaziada4422/meshpool-harness/blob/main/docs/RELEASE_HISTORY.md) lists it all.
 
 **Known issues**
+- The finance work was tried with a small test model. The default model has not been measured on finance work yet: read a paper or a model before you send it on.
 - A deck takes minutes, not seconds, and a long one can take more than ten.
 - The last check of a deck reads what can be worked out from a table. In a deck with no table and no document of yours, facts come from the model or its web sources: read them before you send it.
 - Windows: a file whose full path is longer than 260 characters may not open or save. Move the project to a shorter folder path.
