@@ -1,0 +1,14 @@
+PASS 0.0.54 is running, with two chats of two messages each
+PASS the person's file is in the chat
+PASS it finds 0.0.55
+PASS it installs and restarts
+PASS it comes back as 0.0.55
+PASS chat 1 has every message
+PASS chat 2 has every message
+PASS both chats are in the list
+PASS every file is as it was
+PASS the settings the person chose stand
+PASS the sign-in stands
+PASS an old chat goes on
+
+0.0.54 to 0.0.55: 12/12 passed

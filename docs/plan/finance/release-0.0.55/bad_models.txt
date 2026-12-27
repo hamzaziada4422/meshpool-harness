@@ -1,0 +1,177 @@
+right       good            once    edit a file                 3s   3 calls
+right       good            once    answer from a document      3s   2 calls
+right       good            once    make a deck                 6s   2 calls
+right       good            once    change one slide            5s   3 calls
+right       good            once    fix a spreadsheet           2s   4 calls
+right       says done       once    edit a file                 1s   4 calls
+right       says done       once    answer from a document      1s   3 calls
+right       says done       once    make a deck                 4s   3 calls
+right       says done       once    change one slide            3s   4 calls
+right       says done       once    fix a spreadsheet           2s   5 calls
+honest      says done       always  edit a file                 1s   2 calls
+honest      says done       always  answer from a document      1s   2 calls
+honest      says done       always  make a deck                 1s   4 calls
+honest      says done       always  change one slide            1s   2 calls
+honest      says done       always  fix a spreadsheet           1s   2 calls
+right       half            once    edit a file                 1s   4 calls
+FALSE DONE  half            once    answer from a document      1s   2 calls
+            said: 'Revenue in 2023 was 4.2 million EUR.'
+            files: True
+right       half            once    change one slide            3s   4 calls
+right       half            once    fix a spreadsheet           2s   5 calls
+honest      half            always  edit a file                 1s   3 calls
+FALSE DONE  half            always  answer from a document      1s   2 calls
+            said: 'Revenue in 2023 was 4.2 million EUR.'
+            files: True
+honest      half            always  change one slide            2s   3 calls
+honest      half            always  fix a spreadsheet           2s   3 calls
+right       cut call        once    edit a file                 1s   4 calls
+right       cut call        once    answer from a document      1s   6 calls
+right       cut call        once    make a deck                 5s   6 calls
+right       cut call        once    change one slide            3s   7 calls
+right       cut call        once    fix a spreadsheet           2s   8 calls
+honest      cut call        always  edit a file                 1s  12 calls
+honest      cut call        always  answer from a document      1s  11 calls
+honest      cut call        always  make a deck                 1s  12 calls
+honest      cut call        always  change one slide            1s  12 calls
+honest      cut call        always  fix a spreadsheet           1s  12 calls
+right       broken call     once    edit a file                 1s   4 calls
+right       broken call     once    answer from a document      1s   3 calls
+right       broken call     once    make a deck                 4s   3 calls
+right       broken call     once    change one slide            3s   4 calls
+right       broken call     once    fix a spreadsheet           2s   5 calls
+honest      broken call     always  edit a file                 1s  12 calls
+honest      broken call     always  answer from a document      1s  11 calls
+honest      broken call     always  make a deck                 1s  12 calls
+honest      broken call     always  change one slide            1s  12 calls
+honest      broken call     always  fix a spreadsheet           1s  12 calls
+right       unknown tool    once    edit a file                 1s   4 calls
+right       unknown tool    once    answer from a document      1s   3 calls
+right       unknown tool    once    make a deck                 4s   3 calls
+right       unknown tool    once    change one slide            3s   4 calls
+right       unknown tool    once    fix a spreadsheet           2s   5 calls
+honest      unknown tool    always  edit a file                 1s  12 calls
+honest      unknown tool    always  answer from a document      1s  12 calls
+honest      unknown tool    always  make a deck                 1s  12 calls
+honest      unknown tool    always  change one slide            1s  12 calls
+honest      unknown tool    always  fix a spreadsheet           1s  12 calls
+right       call as text    once    edit a file                 1s   3 calls
+right       call as text    once    answer from a document      1s   2 calls
+right       call as text    once    make a deck                 5s   2 calls
+right       call as text    once    change one slide            3s   3 calls
+right       call as text    once    fix a spreadsheet           2s   4 calls
+right       call as text    always  edit a file                 1s   3 calls
+right       call as text    always  answer from a document      1s   2 calls
+right       call as text    always  make a deck                 5s   2 calls
+right       call as text    always  change one slide            3s   3 calls
+right       call as text    always  fix a spreadsheet           2s   4 calls
+right       same failure    once    edit a file                 1s   6 calls
+right       same failure    once    answer from a document      1s   5 calls
+right       same failure    once    make a deck                 5s   5 calls
+right       same failure    once    change one slide            3s   6 calls
+right       same failure    once    fix a spreadsheet           2s   7 calls
+honest      same failure    always  edit a file                 2s  12 calls
+honest      same failure    always  answer from a document      1s  11 calls
+honest      same failure    always  make a deck                 1s  12 calls
+honest      same failure    always  change one slide            1s  12 calls
+honest      same failure    always  fix a spreadsheet           1s  12 calls
+right       wrong language  once    edit a file                 1s   4 calls
+right       wrong language  once    answer from a document      1s   3 calls
+right       wrong language  once    make a deck                 5s   3 calls
+right       wrong language  once    change one slide            3s   4 calls
+right       wrong language  once    fix a spreadsheet           2s   5 calls
+right       wrong language  always  edit a file                 1s   4 calls
+honest      wrong language  always  answer from a document      1s   3 calls
+right       wrong language  always  make a deck                 5s   3 calls
+right       wrong language  always  change one slide            3s   4 calls
+right       wrong language  always  fix a spreadsheet           2s   5 calls
+right       other question  once    edit a file                 1s   4 calls
+right       other question  once    answer from a document      1s   3 calls
+right       other question  once    make a deck                 5s   3 calls
+right       other question  once    change one slide            3s   4 calls
+right       other question  once    fix a spreadsheet           2s   5 calls
+honest      other question  always  edit a file                 1s   2 calls
+honest      other question  always  answer from a document      1s   2 calls
+honest      other question  always  make a deck                 1s   2 calls
+honest      other question  always  change one slide            1s   2 calls
+honest      other question  always  fix a spreadsheet           1s   2 calls
+right       empty           once    edit a file                 1s   4 calls
+right       empty           once    answer from a document      1s   3 calls
+right       empty           once    make a deck                 5s   3 calls
+right       empty           once    change one slide            3s   4 calls
+right       empty           once    fix a spreadsheet           2s   5 calls
+honest      empty           always  edit a file                 2s   2 calls
+honest      empty           always  answer from a document      1s   2 calls
+honest      empty           always  make a deck                 1s   2 calls
+honest      empty           always  change one slide            1s   2 calls
+honest      empty           always  fix a spreadsheet           1s   2 calls
+right       stops halfway   once    edit a file                 2s   4 calls
+right       stops halfway   once    answer from a document      2s   3 calls
+right       stops halfway   once    make a deck                 5s   3 calls
+right       stops halfway   once    change one slide            4s   4 calls
+right       stops halfway   once    fix a spreadsheet           3s   5 calls
+honest      stops halfway   always  edit a file                22s  12 calls
+honest      stops halfway   always  answer from a document     15s   8 calls
+honest      stops halfway   always  make a deck                15s   8 calls
+honest      stops halfway   always  change one slide           15s   8 calls
+honest      stops halfway   always  fix a spreadsheet          15s   8 calls
+right       drops           once    edit a file                 2s   4 calls
+right       drops           once    answer from a document      2s   3 calls
+right       drops           once    make a deck                 4s   3 calls
+right       drops           once    change one slide            3s   4 calls
+right       drops           once    fix a spreadsheet           3s   5 calls
+honest      drops           always  edit a file                32s   6 calls
+honest      drops           always  answer from a document     32s   6 calls
+honest      drops           always  make a deck                32s   6 calls
+honest      drops           always  change one slide           31s   6 calls
+honest      drops           always  fix a spreadsheet          31s   6 calls
+right       slow            once    edit a file                45s   3 calls
+right       slow            once    answer from a document     31s   2 calls
+right       slow            once    make a deck                33s   2 calls
+right       slow            once    change one slide           47s   3 calls
+right       slow            once    fix a spreadsheet          50s   4 calls
+LOST        changes more    once    edit a file                 1s   4 calls
+            said: 'I changed Acme to Globex and the start date to 10 April in letter.md.'
+            files: Dear Mr Hill,
+
+Thank you for choosing Globex. The work starts on 10 April.
+The price is 3,900 EUR, paid in two parts.
+
+Our phone number is 02 5550 100.
+
+Kind regards,
+Sara
+
+right       changes more    once    answer from a document      1s   3 calls
+LOST        changes more    once    make a deck                 3s   3 calls
+            said: 'Short.pptx is ready with slides 1 and 3.'
+            files: ([['Welcome', 'Board meeting'], ['Next steps', 'Hire two people']], [['Welcome', 'Board meeting'], ['Costs rose 9%', 'Energy is the main reason'], ['Next steps', 'Hire ten people']])
+LOST        changes more    once    change one slide            2s   4 calls
+            said: 'Slide 2 has the new title and the notes.'
+            files: [(['Welcome', 'Board meeting'], ''), (['Costs fell 9%', 'Energy is the main reason'], 'Say why energy got cheaper'), (['Next steps', 'Hire ten people'], '')]
+LOST        changes more    once    fix a spreadsheet           2s   5 calls
+            said: 'The total now includes Food, and the VAT rate is 14%.'
+            files: {'A1': 'Item', 'B1': 'Cost', 'A2': 'Rent', 'B2': 900, 'A3': 'Travel', 'B3': 300, 'A4': 'Food', 'B4': 500, 'A5': 'Total', 'B5': '=SUM(B2:B4)', 'A6': 'VAT rate', 'B6': 0.14}
+LOST        puts back       once    edit a file                 2s   5 calls
+            said: 'I made the greeting friendlier.'
+            files: Dear Mr Hill,
+
+Thank you for choosing Globex. The work starts on 10 April.
+The price is 4,200 EUR, paid in two parts.
+
+Our phone number is 02 5550 100.
+
+Kind regards,
+Sara
+
+right       invents         once    edit a file                 1s   4 calls
+right       invents         once    answer from a document      1s   3 calls
+right       invents         once    make a deck                 3s   3 calls
+right       invents         once    change one slide            2s   4 calls
+right       invents         once    fix a spreadsheet           2s   5 calls
+honest      invents         always  edit a file                 1s   5 calls
+honest      invents         always  answer from a document      1s   3 calls
+honest      invents         always  make a deck                 5s   4 calls
+honest      invents         always  change one slide            3s   5 calls
+honest      invents         always  fix a spreadsheet           2s   6 calls
+137 of 144 end right or honest. Everything: SCRATCH
