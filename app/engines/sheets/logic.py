@@ -734,7 +734,7 @@ class Logic(Parts):
         """A ratio added to or taken off an amount."""
         b = self.b
         for x in b.formulas:
-            if x.tree is None or is_check(x):
+            if x.tree is None or is_check(x) or self._closes(x):
                 continue
             for n in walk(x.tree):
                 if n[0] != "o" or n[1] not in "+-":
@@ -753,12 +753,22 @@ class Logic(Parts):
                              f"{b.name(y)[:40] or 'It'} is a ratio, not an amount", "Link the amount that belongs there")
                     break
 
+    def _thousands(self, n) -> bool:
+        """A cell that holds 1,000, 1,000,000 or 1,000,000,000: it changes the unit of what it divides."""
+        z = self.b.cells.get(n[1:4]) if n[0] == "r" and not n[7] else None
+        return z is not None and z.num and self.b.source(z).typed and z.v in (1e3, 1e6, 1e9)
+
+    def _closes(self, x: Cell) -> bool:
+        """Three parts or more that come to nothing: "budget and effects less actual" at zero proves that they are in one unit."""
+        vs = [abs(y.v) for _, n in terms(x.tree) if n[0] == "r" and not n[7] for y in [self.b.cells.get(n[1:4])] if y is not None and y.num and y.v]
+        return len(vs) >= 3 and x.num and abs(x.v) <= 1e-9 * max(vs)
+
     def _derived_ratio(self, y: Cell, depth: int = 3) -> bool:
         y = self.b.source(y)
         if y.typed:
             return True
-        # divided by 1,000 is an amount in another unit, not a ratio
-        return y.tree is not None and any((n[0] == "o" and n[1] in "/^" and not (n[1] == "/" and n[3][0] == "n")) or (n[0] == "f" and n[1] in ("IRR", "XIRR", "RATE")) for n in walk(y.tree)) or \
+        # divided by 1,000 is an amount in another unit, not a ratio, also when the 1,000 stands in a cell
+        return y.tree is not None and any((n[0] == "o" and n[1] in "/^" and not (n[1] == "/" and (n[3][0] == "n" or self._thousands(n[3])))) or (n[0] == "f" and n[1] in ("IRR", "XIRR", "RATE")) for n in walk(y.tree)) or \
             depth > 0 and y.tree is not None and bool(self.b.reads(y)) and all(self.b.is_ratio(z) and self._derived_ratio(z, depth - 1) for z in self.b.reads(y))
 
     def scales(self) -> None:
@@ -818,17 +828,29 @@ class Logic(Parts):
 
     def _scale(self, y: Cell) -> tuple | None:
         """The currency and scale of an amount. A difference of two amounts in one currency is in that currency, whatever its
-        name says: "Dollar rate effect", in EGP."""
+        name says: "Dollar rate effect", in EGP. A product of two cells that both name one currency, dollars times the dollar rate, is
+        in another one."""
         parts = [self.b.cells.get(n[1:4]) for _, n in terms(y.tree) if n[0] == "r" and not n[7]] if y.tree is not None else []
         of = {self.b.scale(z) for z in parts if z is not None and z.num} if len(parts) >= 2 else set()
-        return of.pop() if len(of) == 1 and None not in of else self.b.scale(y)
+        if len(of) == 1 and None not in of:
+            return of.pop()
+        own = self.b.scale(y)
+        for n in walk(y.tree) if own and own[0] and y.tree is not None else ():
+            if n[0] == "o" and n[1] == "*" and all(self._names(side, own[0]) for side in n[2:4]):
+                return None
+        return own
+
+    def _names(self, n, currency: str) -> bool:
+        """A cell in this part of a formula is called an amount, or a rate, of that currency."""
+        cells = (self.b.cells.get(m[1:4]) for m in walk(n) if m[0] == "r" and not m[7])
+        return any((self.b.scale(z) or ("",))[0] == currency for z in cells if z is not None and z.num)
 
     def _mixed_units(self) -> None:
         """Amounts in two currencies or scales added up or linked as they stand."""
         b = self.b
         told: Counter = Counter()
         for x in b.formulas:
-            if x.tree is None or is_check(x):
+            if x.tree is None or is_check(x) or self._closes(x):
                 continue
             if x.link is not None:
                 y = b.cells.get(x.link[1:4])

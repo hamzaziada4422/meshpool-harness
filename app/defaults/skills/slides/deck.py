@@ -779,7 +779,7 @@ class Page:
             if s.name == "Label":
                 for j, sp in enumerate(spans):
                     lab = s.points[j].data_label
-                    lab.position = XL_LABEL_POSITION.CENTER
+                    lab.position = XL_LABEL_POSITION.INSIDE_BASE                # against the bar at any height of the chart; centred it touched low ones
                     par = lab.text_frame.paragraphs[0]
                     # LibreOffice writes "+18.2" as "18.2+" in an Arabic chart whatever marks it gets: there the green bar says it
                     _fill(par, ("\u200e" if self.deck.rtl else "") + ("" if sp[4] or sp[1] < 0 or self.deck.rtl else "+") + fmt.format(sp[1]).replace("-", "\u2212"), LABEL + 1, INK, True)

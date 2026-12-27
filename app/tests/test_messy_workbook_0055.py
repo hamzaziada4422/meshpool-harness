@@ -169,3 +169,29 @@ def test_an_effect_in_money_is_no_ratio_and_a_named_rate_is_no_currency(tmp_path
     done = recalc(str(p), str(tmp_path / "out"))
     found = L.findings(openpyxl.load_workbook(p), openpyxl.load_workbook(done, data_only=True))
     assert not [f for f in found if "ratio" in str(f) or "currency" in str(f)], found
+
+
+def test_a_sum_that_closes_at_zero_and_a_converted_amount_are_in_one_unit(tmp_path):
+    """Under a right one-slide bridge the person read that "Yield effect (cost)" is a ratio and "Dollar rate effect (cost)" an amount in
+    dollars. Both are EGP m: one is divided by a cell that holds 1,000,000, the other is dollars times the dollar rate, and both sums
+    come to zero (27 Dec 2026)."""
+    import openpyxl
+    from engines.sheets import logic as L
+    from engines.sheets.qa import recalc
+    wb = openpyxl.Workbook(); ws = wb.active; ws.title = "Costs"
+    for row in [["Cost drivers, EGP m"], ["EGP per EGP million", 1000000], ["Milk at budget rates, kg", 5523700], ["Milk used, kg", 5654400], ["Budget price, EGP/kg", 19.5],
+                ["Milk price, EGP/kg", 22.1], ["Budget cost, EGP m", "=B3*B5/B2"], ["Actual cost, EGP m", "=B4*B6/B2"], ["Yield effect (cost)", "=(B4-B3)*B5/B2"],
+                ["Price effect (cost)", "=B4*(B6-B5)/B2"], ["Budget plus effects less actual", "=B7+B9+B10-B8"], ["Budget plus effects", "=B7+B9+B10"],
+                ["Budget dollar rate", 48], ["Dollar rate paid", 51.3], ["Packaging, USD", 290605], ["Budget packaging, EGP m", "=B15*B13/B2"],
+                ["Dollar rate effect (cost)", "=B15*(B14-B13)/B2"], ["Actual packaging, EGP m", "=B15*B14/B2"], ["Both less actual", "=B16+B17-B18"], ["Both", "=B16+B17"]]:
+        ws.append(row)
+
+    def found(name):
+        p = tmp_path / name
+        wb.save(p)
+        return L.findings(openpyxl.load_workbook(p), openpyxl.load_workbook(recalc(str(p), str(tmp_path / name[:-5])), data_only=True))
+    assert not [f for f in found("right.xlsx") if f["rule"] in ("ratio_in_sum", "currency")]
+    ws["B20"] = "=B16+B15"                                       # dollars added to pounds as they stand
+    ws["B21"], ws["A21"], ws["A22"], ws["B22"] = 0.12, "Yield, %", "Cost and yield, EGP m", "=B8+B21"
+    ws["B21"].number_format = "0.0%"
+    assert {f["rule"] for f in found("wrong.xlsx")} & {"scale", "currency"} and "ratio_in_sum" in {f["rule"] for f in found("wrong2.xlsx")}
