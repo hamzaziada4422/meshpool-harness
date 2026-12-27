@@ -19,7 +19,7 @@ One judge who didn't know which version was which preferred the new version in s
 
 | | Result |
 |---|---|
-| 1. Tests on GitHub, Linux and Windows | **Not met.** The one run used so far was on an earlier commit ([run](https://github.com/hamzaziada4422/meshpool-harness/actions/runs/52038795123)). Windows passed. On Linux with Python 3.12, 23,227 tests passed and 2 failed; 3.11 and 3.10 were not finished. The fault was real and is repaired, see below. The second run is saved for the next version |
+| 1. Tests on GitHub, Linux and Windows | **Not met.** The one run used so far was on an earlier commit ([run](https://github.com/hamzaziada4422/meshpool-harness/actions/runs/52038795123)). Windows passed, all three Linux jobs failed: 2 tests with Python 3.12 and 3.11, 3 with 3.10, and 23,226 or more passed in each. Both faults behind them were real and are repaired, see below. The second run is saved for the next version |
 | 2. Bad models, ordinary requests, planted faults | Met: 137 of 144, 355 tests with all 110 requests through, 11 of 12 with nothing said about the good model |
 | 3. Eight cases, no hard fail | **Not met.** Arabic credit file: cash read from a photo as 32,905, it is 33,905. Reconciliation: 21 missing refunds found, there are 23, so EUR 138.70 is left out of the journals |
 | 4. Better than 0.0.54, worse in nothing | **Not met.** Seven wins, but the reconciliation is worse (6 against 8) |
@@ -35,7 +35,8 @@ Smaller mistakes in the cases that did not fail: a stress row in the credit mode
 
 ## Repaired after that, not yet played in a case
 
-- A formula with `#REF!` in it was reported as `#NAME?`, which isn't what Excel shows. This is what the failed tests on GitHub found.
+- A formula with `#REF!` in it was reported as `#NAME?`, which isn't what Excel shows. This and the next one were found by the tests on GitHub.
+- A message sent right as a job finished could show "Working on 3 files" again, though nothing was being made.
 - The warning about a doubtful figure in a photo was written and never shown. It is shown now.
 - An item is "late" only when the books show that such items come late.
 - Figures without a number format, such as 1.07773015600891, are pointed out while the workbook is made.
@@ -53,7 +54,7 @@ Smaller mistakes in the cases that did not fail: a stress row in the credit mode
 - **The default model was never measured on finance work.** All of the above is a stand-in model.
 - The twelve sealed exam cases.
 - The app on a real Mac. No connector was tried with a real account.
-- Whether the five repairs above help in a whole case.
+- Whether the six repairs above help in a whole case.
 - The Arabic case is not a fair surprise any more: it was used many times while fixing.
 
 ## Next, and how to take a release down

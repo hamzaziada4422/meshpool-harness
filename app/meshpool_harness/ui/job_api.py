@@ -90,6 +90,7 @@ def ended(s) -> None:
     try:
         _seen(s)
         done(s)
+        s.__dict__["_job_left"] = _stamp(s.id)[0]               # the sheet as this turn left it: the next one may start in the same second
     except Exception as e:  # noqa: BLE001 - a record that cannot be read never keeps a turn from ending
         swallowed(e, "ui.job_api.ended")
 
@@ -156,7 +157,7 @@ def seen(s) -> None:
 def _seen(s) -> None:
     """One "job" event in a turn that wrote or changed the sheet: the page puts the card there, also after a restart."""
     turn, now = s.__dict__.get("_turn_t0"), _stamp(s.id)[0]
-    if not s.__dict__.get("_turn_open") or not turn or not now or s.__dict__.get("_job_turn") == turn or now[0] < (turn - 1) * 1e9:
+    if not s.__dict__.get("_turn_open") or not turn or not now or s.__dict__.get("_job_turn") == turn or now[0] < (turn - 1) * 1e9 or now == s.__dict__.get("_job_left"):
         return
     sheet = _load(s.id, "job.json")
     files = [f for f in _rows(sheet, "files") if f.get("state") != "dropped"]

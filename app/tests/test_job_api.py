@@ -1,6 +1,8 @@
 """What the screen reads from a chat's job sheet, and the lines a person changes on it (ui/job_api.py)."""
 from __future__ import annotations
 
+import time
+
 import pytest
 
 from meshpool_harness.ui import job_api as J
@@ -94,3 +96,19 @@ def test_three_jobs_make_a_time(chat, tmp_path):
     chat._job_began = 1.0
     J.done(chat)                                                   # one not made: no time to go by
     assert J.usual(chat.read()["files"]) == [100, 300]
+
+
+def test_a_turn_that_starts_as_the_last_one_ends_does_not_take_its_job(chat, tmp_path):
+    """A queued message starts at once: the card "Working on 2 files" stood over it, though nothing was being made (GitHub, 27 Dec 2026)."""
+    chat._turn_open, chat._turn_t0 = True, time.time()
+    made = [file("f1", "document", "Credit memo", state="made"), file("f2", "deck", "Slide", state="made")]
+    write_job(tmp_path, "c1", files=made)
+    J.ended(chat)
+    assert [e["type"] for e in chat.events] == ["job"]
+    chat._turn_t0 = time.time()
+    J.seen(chat)
+    J.ended(chat)
+    assert [e["type"] for e in chat.events] == ["job"]
+    write_job(tmp_path, "c1", files=[*made, file("f3", "workbook", "Model")])          # a file is asked for in the new turn
+    J.seen(chat)
+    assert [e["type"] for e in chat.events] == ["job", "job"]

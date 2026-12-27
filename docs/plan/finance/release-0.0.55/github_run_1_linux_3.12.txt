@@ -1,3 +1,0 @@
-E       AssertionError: ['[meshpool] The job is not done: recalculated, formulas you wrote come out as errors (model.xlsx Model!C7 = #NAME?). ...s said only when they need it before they use the file, in their own words ("the delivery address is still missing").']
-E       AssertionError: ['[meshpool] The job is not done: recalculated, formulas you wrote come out as errors (model.xlsx Model!C7 = #NAME?). ...s said only when they need it before they use the file, in their own words ("the delivery address is still missing").']
-2 failed, 23227 passed, 68 skipped, 34 warnings in 6047.68s (1:40:47)

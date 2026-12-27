@@ -1,0 +1,13 @@
+Python 3.10
+______________ test_every_route_scans_workbooks_for_errors[True] _______________
+______________ test_every_route_scans_workbooks_for_errors[False] ______________
+_______________ test_a_later_question_has_the_plain_working_line _______________
+3 failed, 23226 passed, 68 skipped, 32 warnings in 7012.83s (1:56:52)
+Python 3.11
+______________ test_every_route_scans_workbooks_for_errors[True] _______________
+______________ test_every_route_scans_workbooks_for_errors[False] ______________
+2 failed, 23227 passed, 68 skipped, 32 warnings in 6726.08s (1:52:06)
+Python 3.12
+______________ test_every_route_scans_workbooks_for_errors[True] _______________
+______________ test_every_route_scans_workbooks_for_errors[False] ______________
+2 failed, 23227 passed, 68 skipped, 34 warnings in 6047.68s (1:40:47)
