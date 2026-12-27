@@ -173,11 +173,12 @@ def test_a_step_runs_until_its_program_ends(tmp_path, steps, on, until):
 
 def test_the_real_tools_say_when_a_program_ended(tmp_path):
     ws = T.Workspace(str(tmp_path), str(tmp_path / ".run"))
-    py = f'"{sys.executable}"'
-    try:
-        quick, slow = ws.bash_start(f"{py} -c \"import time; time.sleep(1.2)\""), ws.bash_start(f"{py} -c \"import time; time.sleep(60)\"")
+    py, go = f'"{sys.executable}"', tmp_path / "go"
+    try:                                                          # the quick one ends when it is told to: after 1.2 s, a busy machine was still looking
+        quick, slow = ws.bash_start(f"{py} -c \"import os, time; [time.sleep(0.05) for _ in iter(lambda: os.path.exists('go'), True)]\""), ws.bash_start(f"{py} -c \"import time; time.sleep(60)\"")
         evs, c = _events(("bash_start", "a", quick), ("bash_start", "b", slow), ("exec_command", "c", ws.exec_command("echo hi"))), Chat(tmp_path, ws)
         assert [s["goes_on"] for s in BS.steps_of(c, evs)] == [True, True, False]
+        go.write_text("")
         wait_for(lambda: ws._bg["bg1"]["p"].poll() is not None and ws._bg["bg1"].get("end"), what="the quick one")
         assert [s["goes_on"] for s in BS.steps_of(c, evs)] == [False, True, False]
         assert abs(BS.steps_of(c, evs)[0]["until"] - time.time()) < 5
