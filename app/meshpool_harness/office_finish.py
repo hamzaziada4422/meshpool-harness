@@ -561,7 +561,8 @@ class Gate:
 
     def __init__(self, root, since: float, session_dir=None, render: bool | None = None, request: str = "",
                  before: set | None = None, scope: str = "", allow=None,
-                 told=lambda name: False, own=None, words: str = "", sent=(), was=None):
+                 told=lambda name: False, own=None, words: str = "", sent=(), was=None, printed=None):
+        self.printed = printed or {}       # the figures the app read from the pictures of this chat (photo_figures.seen)
         self.was = was                     # was(path) -> what the file held before this turn (checkpoints.was)
         self.sent = sent                   # the files the person sent in this chat
         self.words = str(words or "")      # the person's recent messages, with the files they attached
@@ -638,18 +639,19 @@ class Gate:
             self.checked = True
             ask = {"files": [dict(f, fails=[x for x in f["fails"] if not x["rule"].startswith(("md:W", "asked:"))])
                              if self.told(Path(f["file"]).name) else f for f in self.report["files"]]}
+            from meshpool_harness.photo_figures import look_again
+            tell = tell_message(self.report, reply) + look_again(self.report, self.root, self.printed)
             stages = by_stage(ask)
             first = next(iter(stages), "")              # by_stage keeps review order: the earliest failing stage
             if first and (self.allow is None or self.allow(first, [x for v in stages.values() for x in v], stages)):
-                msg = fix_message(ask).replace("\n" + REPLY_AGAIN, tell_message(self.report, reply) + "\n" + REPLY_AGAIN)
+                msg = fix_message(ask).replace("\n" + REPLY_AGAIN, tell + "\n" + REPLY_AGAIN)
                 self.hold([f["file"] for f in fixable(ask)], msg)
                 self.rounds += 1
                 return msg
             if self.allow is not None and not first:
                 self.allow("substance", [], by_stage(self.report))     # nothing to send
-            msg = tell_message(self.report, reply)
-            if msg:
-                msg = "[meshpool] Before you finish." + msg + "\n" + REPLY_AGAIN
+            if tell:
+                msg = "[meshpool] Before you finish." + tell + "\n" + REPLY_AGAIN
                 self.hold([], msg)
                 self.rounds += 1
                 return msg

@@ -6594,6 +6594,7 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
         (True, final) after sending fix instructions back (once; the reader of the file is in the look); else (False, final),
         and the result in the session's qa.json and the footer. A real problem that is left is said by _review_closing."""
         from meshpool_harness import office_finish as OF
+        from meshpool_harness import photo_figures as PHOTO
         from meshpool_harness.agent.honesty import attached
         try:
             if (not OF.enabled() or self.plan or tools_off or g.get("budget_wrap") or getattr(self, "_delegate_depth", 0)
@@ -6604,6 +6605,7 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
                 gate = g["office_gate"] = OF.Gate(self.root, g.get("t0", 0), getattr(self, "dir", None),
                                                   request=getattr(self, "_asked_text", "") or "",   # this turn's ask
                                                   words=self._said_words(), sent=attached(self.messages),
+                                                  printed=PHOTO.seen(self.messages),
                                                   before=getattr(self, "_tidy_before", None),
                                                   scope=str(getattr(getattr(self, "mcp", None), "chat", "") or ""),
                                                   allow=lambda st, lines, by: self._review_allows(g, st, lines, by),

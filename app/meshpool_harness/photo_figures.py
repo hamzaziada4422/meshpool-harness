@@ -1,0 +1,95 @@
+"""Figures typed into a workbook against the figures the app's own reader saw in the attached pictures.
+
+A model with eyes and the reader (ocr.py) misread different digits of a photographed page. The message already asks for
+the comparison, and a depreciation of 24,875 still went into a sheet under a text that said 34,875,000 (27 Dec 2026).
+Counting digits is work for code: near() names each figure of the file that no picture shows, while a picture shows one
+that is the same but for one digit and that the file doesn't have. Which of the two is printed there is the model's to
+look up, so nothing here is called a mistake and the person is told nothing."""
+from __future__ import annotations
+
+import re
+import unicodedata
+from pathlib import Path
+
+_GROUPED = re.compile(r"(?<![\d.,])\d{1,3}(?:[.,]\d{3})+(?![\d.,]*\d)")
+_MOST = 6
+
+
+def _western(text: str) -> str:
+    out = "".join(str(unicodedata.digit(ch)) if ch.isdigit() else ch for ch in text)
+    return re.sub("[\u060c\u066b\u066c]", ",", out)
+
+
+def seen(messages) -> dict[str, str]:
+    """{digits: as printed} of every whole figure in the texts the app read from this chat's pictures."""
+    out: dict[str, str] = {}
+    for m in messages or []:
+        c = m.get("content") if m.get("role") == "user" else ""
+        text = c if isinstance(c, str) else "\n".join(str(p.get("text") or "") for p in c or [] if isinstance(p, dict))
+        for part in text.split("[Text in the attached image ")[1:]:
+            for x in _GROUPED.findall(_western(part.split("\n[meshpool]")[0])):
+                out.setdefault(re.sub(r"\D", "", x), re.sub(r"\D", ",", x))
+    return out
+
+
+def _typed(path) -> list[tuple[str, float]]:
+    """(cell, number) of every number typed in the workbook, also inside a formula: "=34875+1180" holds two."""
+    from openpyxl import load_workbook
+    from openpyxl.formula import Tokenizer
+    out = []
+    wb = load_workbook(path)
+    for ws in wb.worksheets:
+        for row in ws.iter_rows():
+            for c in row:
+                v = c.value
+                if isinstance(v, (int, float)) and not isinstance(v, bool):
+                    out.append((f"{ws.title}!{c.coordinate}", abs(float(v))))
+                elif c.data_type == "f" and isinstance(v, str):
+                    for t in Tokenizer(v).items:
+                        if t.type == "OPERAND" and t.subtype == "NUMBER":
+                            out.append((f"{ws.title}!{c.coordinate}", abs(float(t.value))))
+    return out
+
+
+def _digits(n: float) -> set[str]:
+    """The figure as a picture may print it: in the file's unit, or in units a thousand or a million times smaller."""
+    return {str(round(n * k)) for k in (1, 1000, 1_000_000) if abs(n * k - round(n * k)) < 1e-6}
+
+
+def _one_off(a: str, b: str) -> bool:
+    return len(a) == len(b) and sum(x != y for x, y in zip(a, b)) == 1
+
+
+def look_again(report: dict, root, printed: dict[str, str]) -> str:
+    """The part of the finish check's message that sends the model back to the picture, or ""."""
+    lines = []
+    for f in report.get("files") or [] if printed else []:
+        try:
+            lines += [f"{Path(f['file']).name}, {x}" for x in near(Path(root) / f["file"], printed)]
+        except Exception as e:  # noqa: BLE001 - a workbook that does not open is the other checks' to report
+            from meshpool_harness.core.swallowed import swallowed
+            swallowed(e, "photo_figures.look_again")
+    if not lines:
+        return ""
+    return ("\nEach figure below is one digit away from what the app's reader saw in the attached picture, so one of the two was "
+            "misread. Cut that place out of the picture, enlarge it four times and look. Keep what is printed there. If the file had "
+            "it wrong, correct it, and what follows from it in the other files and in your answer. A figure you worked out yourself "
+            "stays.\n" + "\n".join(f"- {x}" for x in lines[:_MOST]))
+
+
+def near(path, printed: dict[str, str]) -> list[str]:
+    """A line for each typed figure that is one digit from what a picture shows, [] when there is nothing to look up."""
+    if not printed or Path(path).suffix.lower() not in (".xlsx", ".xlsm"):
+        return []
+    typed = [(at, n, _digits(n)) for at, n in _typed(path) if n >= 1000]
+    used = set().union(*(d for _, _, d in typed)) if typed else set()
+    free = {p: s for p, s in printed.items() if p not in used and len(p.rstrip("0")) >= 3}
+    out, done = [], set()
+    for at, n, forms in typed:
+        if n in done or forms & printed.keys():
+            continue
+        hits = [s for p, s in free.items() if any(_one_off(p, f) for f in forms)]
+        if len(hits) == 1:
+            done.add(n)
+            out.append(f"{at} uses {n:,.10g}; the text read from the picture has {hits[0]}.")
+    return out[:_MOST]
