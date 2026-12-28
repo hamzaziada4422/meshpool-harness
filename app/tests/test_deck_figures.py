@@ -180,35 +180,6 @@ def test_same_name_two_values_missing_name_and_never_called(tmp_path):
     assert _figure_faults(d4.save(tmp_path / "few.pptx")) == []
 
 
-def test_table_total_wrong_right_and_skipped_columns(tmp_path):
-    # Wrong total names column, total shown and sum.
-    d = Deck()
-    p = d.page("Regional sales", source="Accounts")
-    p.table(p.body, [
-        ["Region", "Sales", "Margin", "Share", "Status", "Gap", "Mixed"],
-        ["North", "4.0", "12.0", "45%", "Good", "4.0", "4.0m"],
-        ["South", "5.0", "14.0", "55%", "Steady", "", "500k"],
-        ["Total", "9.5", "13.0", "99%", "Mixed", "9.0", "4.5m"],
-    ], total=True)
-    sum_faults = [(n, w) for n, w in d.save(tmp_path / "bad_total.pptx") if "Sales" in w or "add up" in w or "sum" in w]
-    assert len(sum_faults) == 1, sum_faults
-    msg = sum_faults[0][1]
-    assert "Sales" in msg and "9.5" in msg and "9.0" in msg
-
-    # Right total and rounded total within tolerance produce no fault.
-    d2 = Deck()
-    p2 = d2.page("Regional sales", source="Accounts")
-    p2.table(p2.body, [
-        ["Region", "Exact", "Rounded", "Average", "Growth rate"],
-        ["North", "4.0", "1.3", "10.0", "5.0"],
-        ["South", "5.0", "1.3", "12.0", "7.0"],
-        ["West", "1.0", "1.3", "14.0", "9.0"],
-        ["Total", "10.0", "4.0", "12.0", "7.0"],
-    ], total=True)
-    faults2 = [w for _, w in d2.save(tmp_path / "good_total.pptx") if "add up" in w or "sum" in w]
-    assert faults2 == []
-
-
 def test_date_year_quarter_time_page_and_standard_not_amounts(tmp_path):
     d = Deck()
     d.figures({"revenue": "EUR 8.9m"})
@@ -240,52 +211,6 @@ def test_a_figure_given_as_a_number_and_a_range(tmp_path):
     assert _bullets(tmp_path, {"revenue": 48.6}, "Revenue is EUR 48.9 million", "It holds")[0][0] == 2
 
 
-def test_only_a_row_that_says_total_is_added_up(tmp_path):
-    """Revenue less costs gives the profit in the last row: that is no sum."""
-    def last(label, value):
-        d = Deck()
-        p = d.page("The year in short", source="Accounts")
-        p.table(p.body, [["Item", "2026"], ["Revenue", "48.6"], ["Cost of goods", "22.4"], ["Staff", "17.5"], [label, value]], total=True)
-        return [w for _, w in d.save(tmp_path / "t.pptx") if "add up" in w]
-    assert last("Operating profit", "8.7") == [] and last("Total", "88.5") == [] and len(last("Total", "88.9")) == 1
-
-
-@pytest.mark.parametrize("rows", [
-    [["Item", "EUR"], ["Rent", "10"], ["Pay", "20"], ["Subtotal", "30"], ["Tax", "5"], ["Total", "35"]],
-    [["Item", "EUR"], ["Rent", "10"], ["Pay", "20"], ["Total staff cost", "30"], ["Tax", "5"], ["Fees", "2"], ["Total other", "7"], ["Total", "37"]],
-    [["Item", "EUR"], ["Revenue", "30"], ["Costs", "20"], ["Total profit", "10"]],
-    [["Item", "EUR"], ["Opening balance", "100"], ["Deposits", "20"], ["Less withdrawals", "10"], ["Subtotal", "110"], ["Interest", "5"], ["Total", "115"]],
-    [["Item", "EUR"], ["Opening balance", "100"], ["Less: fees", "(10)"], ["Total", "90"]],
-    [["Item", "EUR"], ["Rent", "10"], ["Pay", "20"], ["Subtotal", "30"], ["Tax", "5"], ["Subtotal with tax", "35"], ["Fees", "2"], ["Total", "37"]],
-    [["Hires", "People"], ["More experienced", "70"], ["Less experienced", "30"], ["Total", "100"]],
-    [["Age", "People"], ["Less than 18", "30"], ["18 to 40", "40"], ["Over 40", "20"], ["Total", "90"]],
-    [["Receivables", "EUR"], ["Less than 30 days", "120"], ["30 days and over", "80"], ["Less: loss allowance", "10"], ["Total net receivables", "190"]],
-    [["Item", "EUR"], ["Cash on hand", "200"], ["Less than 30 days overdue", "120"], ["30 days or more overdue", "50"], ["Total cash remaining", "30"]],
-    [["Item", "EUR"], ["Rent", "10"], ["Pay", "20"], ["Peer benchmark", "80"], ["Subtotal (base)", "30"], ["State tax", "5"], ["Local taxes", "2"], ["Subtotal (tax)", "7"], ["Total", "37"]],
-    [["Item", "EUR"], ["Miete", "1.234,50"], ["Lohn", "1.345,00"], ["Total", "2.579,50"]],
-    [["Shop", "Customers"], ["Cairo", "1,200"], ["Giza", "1,300"], ["Total", "2,350"]],      # one person buys in two shops
-])
-def test_a_total_that_is_right_in_another_way(tmp_path, rows):
-    d = Deck()
-    p = d.page("Costs stay within the budget", source="Accounts")
-    p.table(p.body, rows, total=True)
-    assert not [w for _, w in d.save(tmp_path / "t.pptx") if "add up" in w]
-
-
-def test_a_wrong_total_under_a_subtotal(tmp_path):
-    d = Deck()
-    p = d.page("Costs stay within the budget", source="Accounts")
-    p.table(p.body, [["Item", "EUR"], ["Rent", "10"], ["Pay", "20"], ["Subtotal", "30"], ["Tax", "5"], ["Total", "40"]], total=True)
-    assert [w for _, w in d.save(tmp_path / "t.pptx") if "total is 40, the rows sum to 35" in w]
-
-
-def test_a_wrong_total_after_deductions(tmp_path):
-    d = Deck()
-    p = d.page("Costs stay within the budget", source="Accounts")
-    p.table(p.body, [["Item", "EUR"], ["Opening", "100"], ["Added", "20"], ["Added later", "8"], ["Less fees", "10"], ["Less tax", "3"], ["Total", "110"]], total=True)
-    assert [w for _, w in d.save(tmp_path / "t.pptx") if "total is 110, the rows sum to 115" in w]
-
-
 def test_a_number_of_thousands_of_digits_does_not_end_the_save(tmp_path):
     d = Deck()
     p = d.page("Costs stay within the budget", source="Accounts")
@@ -294,7 +219,7 @@ def test_a_number_of_thousands_of_digits_does_not_end_the_save(tmp_path):
     assert (tmp_path / "t.pptx").exists()
 
 
-def test_a_wrong_total_with_dots_and_a_comma(tmp_path):
+def test_dots_between_thousands_and_a_comma(tmp_path):
     d = Deck()
     d.figures({"loss": "EUR 1,234.56"})
     p = d.page("Costs stay within the budget", source="Accounts")
@@ -302,7 +227,7 @@ def test_a_wrong_total_with_dots_and_a_comma(tmp_path):
     p.table(a, [["Item", "EUR"], ["Miete", "1.234,50"], ["Lohn", "1.345,00"], ["Total", "1.900,00"]], total=True)
     p.bullets(b, "The loss reached EUR 1.234,56 in the year")
     said = d.save(tmp_path / "t.pptx")
-    assert [w for _, w in said if "add up" in w] and not _figure_faults(said)
+    assert not _figure_faults(said)
 
 
 def test_a_decimal_comma(tmp_path):
@@ -331,64 +256,6 @@ def test_arabic_digits_and_a_numbered_paragraph(tmp_path):
     p = d.page("ارتفعت المبيعات خلال العام", source="القوائم المالية 2026")
     p.text(p.body, "ارتفعت المبيعات بنسبة ٨٫١٪. See paragraph 25 for the policy.")
     assert _figure_faults(d.save(tmp_path / "ar.pptx")) == []
-
-
-@pytest.mark.parametrize("rows", [
-    [["Item", "EUR"], ["Gross sales", "100"], ["Minus returns", "10"], ["Total", "110"]],
-    [["Item", "EUR"], ["Opening", "100"], ["Less: bank fees", "10"], ["Total", "110"]],
-    [["Item", "EUR"], ["Profit", "100"], ["Deduct tax", "10"], ["Total", "110"]],
-])
-def test_a_deduction_added_instead_of_taken_off(tmp_path, rows):
-    d = Deck()
-    p = d.page("Costs stay within the budget", source="Accounts")
-    p.table(p.body, rows, total=True)
-    assert [w for _, w in d.save(tmp_path / "t.pptx") if "total is 110, the rows sum to 90" in w]
-
-
-def test_subtotals_alone_do_not_hide_a_row_outside_them(tmp_path):
-    d = Deck()
-    p = d.page("Costs stay within the budget", source="Accounts")
-    p.table(p.body, [["Item", "EUR"], ["Rent", "10"], ["Pay", "20"], ["Subtotal", "30"], ["Tax", "5"], ["Total", "30"]], total=True)
-    assert [w for _, w in d.save(tmp_path / "t.pptx") if "total is 30, the rows sum to 35" in w]
-
-
-@pytest.mark.parametrize("rows", [
-    [["Item", "EUR"], ["Opening", "100"], ["Less fees", "10"], ["Total", "90"]],
-    [["Item", "EUR"], ["Gross sales", "100"], ["Minus returns", "10"], ["Total", "90"]],
-    [["Item", "EUR"], ["Opening", "100"], ["Less: bank fees", "10"], ["Total", "90"]],
-    [["Item", "EUR"], ["Rent", "10"], ["Pay", "20"], ["Subtotal", "30"], ["Tax", "5"], ["Total", "35"]],
-    [["Hires", "Staff"], ["More experienced", "70"], ["Less experienced", "30"], ["Total", "100"]],
-    [["Tickets", "Count"], ["More urgent", "40"], ["Less urgent cases", "25"], ["Total", "65"]],
-    [["Item", "EUR"], ["Subtotal (base)", "30"], ["Rent", "10"], ["Pay", "20"], ["Subtotal (tax)", "7"], ["State tax", "5"], ["Local taxes", "2"], ["Total", "37"]],
-    [["Item", "EUR"], ["Subtotal (base)", "30"], ["Rent", "10"], ["Pay", "20"], ["Peer benchmark", "80"], ["Subtotal (tax)", "7"], ["State tax", "5"], ["Local taxes", "2"], ["Total", "37"]],
-    [["Benefit", "EUR"], ["Faster delivery", "50"], ["Less overhead", "20"], ["Less interest", "5"], ["Total", "75"]],
-    [["Benefit", "EUR"], ["Sales uplift", "50"], ["Less tax", "20"], ["Total", "70"]],
-    [["Benefit", "EUR"], ["Less waste", "40"], ["Less fees", "20"], ["Total", "60"]],
-    [["Reason", "Answers"], ["Better service", "70"], ["Less interest", "30"], ["Total", "100"]],
-    [["Reason", "Answers"], ["Cash rewards", "70"], ["Less interest", "30"], ["Total responses", "100"]],
-    [["Benefit", "EUR"], ["Sales from renewals", "50"], ["Less bank fees", "20"], ["Total", "70"]],
-    [["Item", "EUR"], ["Profit before tax", "100"], ["Less: income tax expense / (benefit)", "(10)"], ["Total net income", "110"]],
-    [["Receipts", "EGP m"], ["Domestic retail", "60"], ["Domestic trade", "40"], ["Domestic subtotal", "100"], ["Export Gulf", "30"], ["Export Europe", "20"], ["Export subtotal", "50"],
-     ["Prior-week receipts (comparison)", "145"], ["Total actual receipts", "150"]],
-    [["Receipts", "EGP m"], ["Retail", "60"], ["Trade", "40"], ["Subtotal", "100"], ["Budget", "145"], ["Total", "100"]],
-    [["Degrees", "Hours"], ["Below", "4"], ["Minus 10 to 0", "5"], ["0 to 10", "20"], ["Total", "29"]],
-    [["Item", "EUR"], ["Opening", "100"], ["Less fees", "(10)"], ["Total", "90"]],
-    [["Item", "EUR"], ["Opening", "100"], ["Less fees", "-10"], ["Total", "90"]],
-    [["USD m", "2026"], ["Revenue", "100"], ["Cost of sales", "(40)"], ["Gross profit", "60"], ["Operating expenses", "(20)"], ["Total operating profit", "40"]],
-    [["USD m", "2026"], ["Revenue", "100"], ["Cost of sales", "40"], ["Gross profit", "60"], ["Operating expenses", "20"], ["Total operating profit", "40"]],
-    [["SAR m", "Week"], ["Opening cash", "100"], ["Receipts", "40"], ["Payments", "30"], ["Total closing cash", "110"]],
-    [["SAR m", "Week"], ["Opening cash", "100"], ["Receipts", "40"], ["Payments", "30"], ["Less: bank fees", "5"], ["Total closing cash", "105"]],
-    [["EUR m", "2026"], ["Current assets subtotal", "120"], ["Non-current assets subtotal", "120"], ["Total assets", "240"]],
-    [["EUR m", "2026"], ["Cash", "20"], ["Receivables", "100"], ["Total current assets", "120"], ["Plant", "120"], ["Total non-current assets", "120"], ["Total assets", "240"]],
-    [["GBP m", "2026"], ["Equipment bought", "100"], ["Software bought", "50"], ["Total investing cash flow", "(150)"]],
-    [["Benefit", "USD thousands"], ["Gross profit", "60"], ["Less bank fees", "20"], ["Total benefits", "80"]],
-    [["Receipts", "EGP m"], ["Domestic subtotal", "100"], ["Export subtotal", "50"], ["Customer refunds", "(10)"], ["Total actual receipts", "140"]],
-])
-def test_deduction_and_subtotal_totals_that_are_right(tmp_path, rows):
-    d = Deck()
-    p = d.page("Costs stay within the budget", source="Accounts")
-    p.table(p.body, rows, total=True)
-    assert not [w for _, w in d.save(tmp_path / "t.pptx") if "add up" in w]
 
 
 def test_wrong_currency_on_slide_is_a_fault(tmp_path):
@@ -464,22 +331,6 @@ def test_a_figure_set_again_with_the_other_sign_is_another_value():
     d.figures({"cash flow": "USD 8.9m", "result": "-8.9m"})
     d.figures({"cash flow": "USD -8.9m", "result": "(8.9m)"})
     assert [w for _, w in d.faults] == ['the figure "cash flow" has two values, USD 8.9m and USD -8.9m: keep one']
-
-
-@pytest.mark.parametrize("total, right", [("150", False), ("140", True)])
-def test_a_row_after_two_subtotals(tmp_path, total, right):
-    d = Deck()
-    p = d.page("Receipts held up in the week", source="Accounts")
-    p.table(p.body, [["Receipts", "EGP m"], ["Domestic subtotal", "100"], ["Export subtotal", "50"], ["Customer refunds", "(10)"], ["Total actual receipts", total]], total=True)
-    assert [w for _, w in d.save(tmp_path / "t.pptx") if "add up" in w] == ([] if right else ["the table column 'EGP m' does not add up: total is 150, the rows sum to 140. If the total is right, say so in the name of its row (\"Total after eliminations\")"])
-
-
-def test_a_long_table_is_summed_in_no_time(tmp_path):
-    d = Deck()
-    p = d.page("Forty shops make the total", source="Accounts")
-    began = time.monotonic()
-    d.pages[0]._check_table_totals([["Shop", "EUR"], *[[f"Shop {i}", f"{i * 1.37 + 3:.2f}"] for i in range(40)], ["Total", "9.99"]])
-    assert time.monotonic() - began < 1
 
 
 @pytest.mark.parametrize("kind", ["pie3DChart", "bar3DChart", "line3DChart", "area3DChart", "surfaceChart", "stockChart", "ofPieChart"])
@@ -613,7 +464,7 @@ def test_a_day_without_a_value_leaves_the_others_to_support_the_text(tmp_path, c
     assert [w[:8] for n, w in faults if n == 2] == ["EUR 9.9m"] and "not checked" not in capsys.readouterr().out
 
 
-@pytest.mark.parametrize("text, clean", [("The larger site took EUR 48.6m", True), ("The larger site took EUR 47.6m", False)])
+@pytest.mark.parametrize("text, clean", [("The larger site took EUR 48.6m", True), ("The larger site spent EUR 165k", True), ("The larger site took EUR 47.6m", False)])
 def test_the_points_of_a_scatter_chart_support_the_text(tmp_path, text, clean):
     from pptx.chart.data import XyChartData
     d = Deck()
@@ -621,7 +472,7 @@ def test_the_points_of_a_scatter_chart_support_the_text(tmp_path, text, clean):
     p = d.page(text, source="Clinic")
     data = XyChartData()
     s = data.add_series("Sites")
-    for x, y in ((1, 12.5), (2, 48.6)):
+    for x, y in ((1, 12.5), (165000, 48.6)):
         s.add_data_point(x, y)
     ch = p.slide.shapes.add_chart(XL_CHART_TYPE.XY_SCATTER, Inches(1), Inches(2), Inches(6), Inches(4), data)
     from deck import _slide_refs
@@ -633,12 +484,11 @@ def test_the_points_of_a_scatter_chart_support_the_text(tmp_path, text, clean):
 def test_a_check_that_breaks_does_not_end_the_save(tmp_path, monkeypatch, capsys):
     import deck as M
     monkeypatch.setattr(M, "_slide_refs", lambda page: 1 / 0)
-    monkeypatch.setattr(M, "_as_written", lambda *a: 1 / 0)
     d = Deck()
     p = d.page("Sales of EUR 9.9m", source="Accounts")
     p.table(p.body, [["Item", "EUR"], ["Rent", "10"], ["Pay", "20"], ["Total", "30"]], total=True)
     d.save(tmp_path / "x.pptx")
-    assert (tmp_path / "x.pptx").exists() and capsys.readouterr().out.count("ZeroDivisionError") == 2
+    assert (tmp_path / "x.pptx").exists() and capsys.readouterr().out.count("ZeroDivisionError") == 1
 
 
 def test_a_hidden_page_is_not_checked(tmp_path):
@@ -648,53 +498,8 @@ def test_a_hidden_page_is_not_checked(tmp_path):
         p = d.page(title, source="Accounts")
         p.text(p.body, "It holds.")
     assert [n for n, _ in _figure_faults(d.save(tmp_path / "x.pptx"))] == [2]
-    p.slide._element.set("show", "0")
-    d.faults.clear()
+    p.slide._element.set("show", "0")                       # the copy for the audience, saved from the same script
     assert _figure_faults(d.save(tmp_path / "y.pptx")) == []
-
-
-def test_a_total_on_a_hidden_page_is_not_checked(tmp_path):
-    d = Deck()
-    p = d.page("The forecast is a draft", source="Accounts")
-    p.table(p.body, [["Item", "EUR"], ["Rent", "120"], ["Pay", "500"], ["Total forecast costs", "800"]], total=True)
-    assert [w for _, w in d.save(tmp_path / "x.pptx") if "add up" in w]
-    p.slide._element.set("show", "0")
-    d.faults.clear()
-    assert [w for _, w in d.save(tmp_path / "y.pptx") if "add up" in w] == []
-
-
-@pytest.mark.parametrize("rows, right", [
-    ([["Queue", "Tickets"], ["Tier 1", "120"], ["Tier 2", "50"], ["Total", "145"]], True),              # 25 of them stood in both queues
-    ([["Queue", "Tickets"], ["Tier 1", "120"], ["Tier 2", "50"], ["Total", "110"]], False),             # fewer than one queue has
-    ([["Queue", "Tickets"], ["Tier 1", "120"], ["Tier 2", "50"], ["Total", "190"]], False),
-    ([["Queue", "Cost, EUR"], ["Tier 1", "120"], ["Tier 2", "50"], ["Total", "145"]], False),           # money is added up
-    ([["EUR m", "2026"], ["North", "120"], ["South", "50"], ["Total", "145"]], False),
-    ([["EUR m", "2026"], ["North", "120"], ["South", "50"], ["Total after eliminations", "145"]], True),
-    ([["EUR m", "2026"], ["North", "120"], ["South", "50"], ["Total (net of internal sales)", "145"]], True),
-    ([["Site", "Visits"], ["North", "1.2m"], ["South", "0.5m"], ["Total", "1.5m"]], True),             # one visitor on two sites
-    ([["Five largest clients, EUR m", "2026"], ["North", "120"], ["South", "50"], ["Total", "400"]], True),       # the others are not listed
-    ([["Our largest clients, EUR m", "2026"], ["North", "120"], ["South", "50"], ["Total", "145"]], False),
-])
-def test_a_count_may_hold_one_thing_twice_and_a_total_may_say_what_it_leaves_out(tmp_path, rows, right):
-    d = Deck()
-    p = d.page("The cost of the week in short", source="Service desk")
-    p.table(p.body, rows, total=True)
-    said = [w for _, w in d.save(tmp_path / "x.pptx") if "add up" in w]
-    assert said == [] if right else len(said) == 1 and "say so in the name of its row" in said[0]
-
-
-@pytest.mark.parametrize("rows", [
-    [["GBP m", "2026"], ["Capital expenditure", "120"], ["Proceeds from sale of equipment", "50"], ["Total investing cash flow", "(70)"]],
-    [["EUR m", "2026"], ["Cash and equivalents", "120"], ["Total non-current assets", "120"], ["Total assets", "240"]],
-    [["EUR m", "2026"], ["Cash", "70"], ["Receivables", "50"], ["Total non-current assets", "120"], ["Total assets", "240"]],
-    [["Posten", "EUR"], ["Beratung", "1.200"], ["Reise", "350"], ["Total", "1.550"]],
-    [["Posten", "EUR"], ["Beratung", "1.200,50"], ["Reise", "350"], ["Total", "1.550,50"]],
-])
-def test_a_total_that_can_be_read_as_right(tmp_path, rows):
-    d = Deck()
-    p = d.page("The year in short", source="Accounts")
-    p.table(p.body, rows, total=True)
-    assert [w for _, w in d.save(tmp_path / "x.pptx") if "add up" in w] == []
 
 
 def test_a_run_of_signed_figures_is_no_telephone_number(tmp_path):
@@ -711,8 +516,20 @@ def test_a_run_of_signed_figures_is_no_telephone_number(tmp_path):
     ({"cash": "USD 12,500"}, "Inspect the emergency exits 2x per week", True),
     ({"value": "8.5x EBITDA"}, "Inspect the emergency exits 2x per week", True),
     ({"cash": "USD 12,500"}, "Overtime is paid at 1.5x", True),
-    ({"value": "8.5x EBITDA"}, "The offer is 9.5x EBITDA", False),
+    ({"rate": "150%", "output": "2.2x"}, "Pay overtime at 1.5x base pay", True),
     ({"value": "8.5x EBITDA"}, "The offer is 8.5x EBITDA", True),
 ])
 def test_a_credit_and_a_number_of_times(tmp_path, figs, line, clean):
     assert (_bullets(tmp_path, figs, "Prices hold for the year", line) == []) == clean
+
+
+@pytest.mark.parametrize("rows", [
+    [["Sales team", "Total open opportunities"], ["Field Sales", "120"], ["Inside Sales", "50"], ["Total", "145"]],      # 25 of them are shared
+    [["EUR m", "2026"], ["Largest customer", "120"], ["Second-largest customer", "50"], ["Total revenue", "400"]],
+])
+def test_the_script_does_not_add_tables_up(tmp_path, rows):
+    """A total is checked once, on the finished file (P38): a second check beside it sent right tables back."""
+    d = Deck()
+    p = d.page("The week in short", source="Accounts")
+    p.table(p.body, rows, total=True)
+    assert [w for _, w in d.save(tmp_path / "x.pptx") if "add up" in w or "total" in w.lower()] == []

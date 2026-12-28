@@ -10,8 +10,8 @@ the company: "We have 132 associates on shift" says neither, so what it is about
 is compared only when neither slide says a word about time. A year or a date is part of the words of a line, so last year
 beside this year is two lines. A rounded figure and a figure in another unit are no fault.
 Nor are two pages on two things (option A and B, two countries, the budget and the actual figures). Two pages with several
-lines in common that agree in none of them are about two things too, and a table is held against another only when some cell
-agrees: a slip is one figure among others that are right. The same fact told in other words is not seen here: read_through.py
+lines in common that agree in none of them are about two things too, and a table is held against another only when at least two
+cells agree, and more than differ: a slip is one figure among others that are right. The same fact told in other words is not seen here: read_through.py
 reads for it.
 """
 from __future__ import annotations
@@ -176,14 +176,14 @@ def _apart(one: set[str], two: set[str]) -> bool:
 
 
 def _under(slide) -> set[str]:
-    """The short texts of a slide that stand alone and hold no figure: "April 2026" under a title."""
+    """The short texts of a slide that stand alone and hold no figure: "April 2026" under a title. Page numbers are left out."""
     texts = (" ".join(sh.text_frame.text.split()) for sh in _shapes(slide.shapes) if sh.has_text_frame and sh.name != "Source")
-    return {t for t in texts if len(t.split()) <= 6 and not _split(t)[1]}
+    return {t for t in texts if len(t.split()) <= 6 and not _split(t)[1] and not re.match(r"(?i)(?:page|slide)\s*\d", t)}
 
 
 def _labelled(one: set[str], two: set[str]) -> bool:
-    """Each slide has a short text with a number that the other has not (Wk 12 and Wk 13), a page number apart."""
-    return all(any(re.search(r"\d", t) and not re.match(r"(?i)(?:page|slide)\b", t) for t in side) for side in (one - two, two - one))
+    """Each slide has a short text with a number that the other has not (Wk 12 and Wk 13)."""
+    return all(any(re.search(r"\d", t) for t in side) for side in (one - two, two - one))
 
 
 def _timed(slide) -> bool:
@@ -250,7 +250,7 @@ def two_values(path) -> list[tuple[int, str]]:
             if not _IN_YEAR.search(key) and (timed[first[0] - 1] or timed[n - 1]) or _labelled(under[first[0] - 1], under[n - 1]):
                 continue
             agree, differ = both[first[0], n, cell]
-            if agree < differ if cell else differ > max(1, agree):
+            if agree < 2 or agree <= differ if cell else differ > max(1, agree):
                 continue
             if _other_number([heads[first[0] - 1]], [heads[n - 1]]) or _other_number(under[first[0] - 1], under[n - 1]):
                 continue
@@ -258,7 +258,7 @@ def two_values(path) -> list[tuple[int, str]]:
             if x and y and x != y and heads[first[0] - 1] == heads[n - 1]:          # one page layout in two sections
                 continue
             x, y = under[first[0] - 1], under[n - 1]
-            if _apart(_periods(" | ".join(x - y)), _periods(" | ".join(y - x))):
+            if _apart(_periods(" | ".join(x - y)), _periods(" | ".join(y - x))) or any(_two_things(v, w) for v in x - y for w in y - x):      # "Consumer products", "Enterprise products"
                 continue
             if cell:                                        # shares beside amounts under one heading: far apart, not two values
                 x, y = (float(_plain(f[0])) for f in (first[1], figs))

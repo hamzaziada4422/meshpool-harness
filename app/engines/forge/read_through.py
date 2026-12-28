@@ -111,6 +111,18 @@ def _shown(ser) -> list[str] | None:
     return said if any(said) else None
 
 
+def _percent(plot, ser) -> tuple[int, str]:
+    """What the number format makes of a value: 0.0% shows 0.6 as 60%, 0"%" shows 60 as 60%. The format of the labels counts,
+    of this series or else of all of them, then the one the figures came with."""
+    def codes(el, path):
+        return [e.get("formatCode") if e.get("formatCode") is not None else e.text or "" for e in el.iterfind(path.replace("c:", "{http://schemas.openxmlformats.org/drawingml/2006/chart}"))]
+    for code in codes(ser._element, "c:dLbls/c:numFmt") + codes(ser._element, "c:dLbls/c:dLbl/c:numFmt") + codes(plot._element, "c:dLbls/c:numFmt") + codes(ser._element, "c:val//c:formatCode"):
+        if code and code != "General":
+            bare = re.sub(r'"[^"]*"|\\.', "", code)
+            return (100, "%") if "%" in bare else (1, "%") if "%" in code else (1, "")
+    return 1, ""
+
+
 def _chart_xml_lines(chart) -> list[str]:
     ns = {"c": "http://schemas.openxmlformats.org/drawingml/2006/chart",
           "a": "http://schemas.openxmlformats.org/drawingml/2006/main"}
@@ -173,14 +185,12 @@ def _chart_lines(chart) -> list[str]:
                 vals = list(ser.values)
             except (ValueError, AttributeError):
                 vals = []
-            formats = [re.sub(r'\\%|"[^"]*%[^"]*"', "literal", e.get("formatCode") or "") for e in ser._element.iter() if str(e.tag).endswith("}numFmt")]
-            percent = any("%" in f for f in formats) and not isinstance(v0 := next((v for v in vals if v is not None), None), str) and v0 is not None
-            literal = not percent and any("literal" in f for f in formats)          # 0"%" shows 60 as 60%
+            times, sign = _percent(plot, ser)
             items = []
             for i, v in enumerate(vals):
                 if v is None:
                     continue
-                val_s = labels[at][i] if labels else f"{v * 100:g}%" if percent else _fmt_val(v) + "%" * literal
+                val_s = labels[at][i] if labels else _fmt_val(v * times if times > 1 else v) + sign
                 cat = cats[i] if i < len(cats) and cats[i] else ""
                 items.append(f"{cat}: {val_s}" if cat else val_s)
             if items:

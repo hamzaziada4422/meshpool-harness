@@ -51,7 +51,8 @@ def test_the_cover_counts(tmp_path):
 
 
 def test_a_table_cell_with_two_values(tmp_path):
-    (n, said), = found(tmp_path, (A, [["Item", "2025", "2026"], ["Revenue", "10.5", "8.9"]]), (B, [["Item", "2025", "2026"], ["Revenue", "10.5", "8.4"]]))
+    rows = [["Item", "2025", "2026"], ["Costs", "9.1", "7.2"], ["Revenue", "10.5", "8.9"]]
+    (n, said), = found(tmp_path, (A, rows), (B, [*rows[:2], ["Revenue", "10.5", "8.4"]]))
     assert n == 3 and "Revenue, 2026: 8.9" in said and "Revenue, 2026: 8.4" in said
 
 
@@ -130,7 +131,8 @@ def captioned(path, *pages):
     ("For the month of April 2026", "For the month of May 2026", 0),
     ("April 2026", "April 2026", 1),
     ("Week ending: May the 15th", "Week ending: June the 12th", 0),
-    ("Prepared for the board", "Prepared for the owners", 1),
+    ("Prepared for the board", "Prepared for the board", 1),
+    ("Northern region", "Southern region", 0),
 ])
 def test_the_period_stands_under_the_title(tmp_path, one, two, n):
     from engines.forge.one_value import two_values
@@ -158,8 +160,8 @@ def test_tables_in_two_currencies(tmp_path):
                 n = s.shapes.add_textbox(Inches(9), Inches(1.7), Inches(2), Inches(0.2))      # and a note of its own, nearer
                 n.text = "How we count"
                 s.shapes.add_group_shape([n])
-            t = s.shapes.add_table(3, 2, Inches(1), Inches(2), Inches(6), Inches(1)).table
-            for i, x in enumerate(("Item", "FY 2026", "Annual revenue", value, "Staff", "120")):
+            t = s.shapes.add_table(4, 2, Inches(1), Inches(2), Inches(6), Inches(1)).table
+            for i, x in enumerate(("Item", "FY 2026", "Annual revenue", value, "Staff", "120", "Shops", "14")):
                 t.cell(i // 2, i % 2).text = x
         prs.save(tmp_path / "t.pptx")
         return two_values(tmp_path / "t.pptx")
@@ -357,6 +359,25 @@ def test_a_label_of_its_own_with_a_number_on_each_slide(tmp_path, one, two, n):
     from engines.forge.one_value import two_values
     line = "The company had {} associates on the late shift in 2026"
     assert len(two_values(captioned(tmp_path / "t.pptx", (one, line.format(132)), (two, line.format(148))))) == n
+
+
+@pytest.mark.parametrize("one, two, n", [("Consumer products", "Enterprise products", 0), ("", "", 1)])
+def test_two_tables_of_two_products(tmp_path, one, two, n):
+    """One layout for two products: the revenue differs, the margin, the growth and the tax rate happen to be the same."""
+    from deck import Deck
+
+    from engines.forge.one_value import two_values
+    d = Deck()
+    for name, revenue in ((one, "120"), (two, "150")):
+        p = d.page("Trading performance", source="Accounts")
+        p.table(p.body, [["Measure", "2026"], ["Revenue, EUR m", revenue], ["Gross margin", "30%"], ["Growth", "4%"], ["Tax rate", "25%"]], title=name)
+    d.save(tmp_path / "t.pptx")
+    assert len(two_values(tmp_path / "t.pptx")) == n
+
+
+def test_one_figure_that_agrees_by_chance(tmp_path):
+    rows = [["Measure", "2026"], ["Revenue, EUR m", "120"], ["Gross margin", "30%"]]
+    assert found(tmp_path, ("Trading performance", rows), ("Trading performance", [rows[0], ["Revenue, EUR m", "150"], rows[2]])) == []
 
 
 def test_one_slip_among_figures_that_agree(tmp_path):

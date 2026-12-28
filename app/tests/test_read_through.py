@@ -1027,8 +1027,10 @@ def test_a_hidden_or_empty_slide_ends_no_section():
     assert sections([["Board"], ["Retail"], [""], ["Staff", "132"]], [True, True, False, False]) == ["", "Retail", "Retail", "Retail"]
 
 
-@pytest.mark.parametrize("fmt, value, shown", [('0"%"', 60, "60%"), ("0\\%", 60, "60%"), ("0%", 0.6, "60%"), ('0" % of plan"', 60, "60%"), ("0", 60, "60")])
-def test_a_chart_is_read_as_it_shows_its_figures(tmp_path, fmt, value, shown):
+@pytest.mark.parametrize("fmt, value, shown", [('0"%"', 60, "60%"), ("0\\%", 60, "60%"), ("0%", 0.6, "60%"), ('0" % of plan"', 60, "60%"), ("0", 60, "60"),
+                                               ('"+"0.0%" vs plan"', 0.125, "12.5%"), ('"up "0.0', 60, "60")])
+@pytest.mark.parametrize("where", ["series", "all labels", "figures"])
+def test_a_chart_is_read_as_it_shows_its_figures(tmp_path, fmt, value, shown, where):
     """0"%" writes a percent sign behind 60. It was read as 6000%."""
     from pptx import Presentation
     from pptx.chart.data import CategoryChartData
@@ -1041,7 +1043,9 @@ def test_a_chart_is_read_as_it_shows_its_figures(tmp_path, fmt, value, shown):
     data.categories = ["On time"]
     data.add_series("Deliveries", [value])
     ch = prs.slides.add_slide(prs.slide_layouts[6]).shapes.add_chart(XL_CHART_TYPE.COLUMN_CLUSTERED, Inches(1), Inches(1), Inches(5), Inches(4), data).chart
-    ch.plots[0].has_data_labels = True
-    ch.plots[0].data_labels.number_format, ch.plots[0].data_labels.number_format_is_linked = fmt, False
-    ch._chartSpace.findall(".//" + "{http://schemas.openxmlformats.org/drawingml/2006/chart}ser")[0].append(ch.plots[0].data_labels._element)
+    if where != "figures":                                  # the labels say how, of one series or of all; or only the figures do
+        of = ch.plots[0].series[0] if where == "series" else ch.plots[0]
+        if where != "series":
+            of.has_data_labels = True
+        of.data_labels.number_format, of.data_labels.number_format_is_linked = fmt, False
     assert [x for x in _chart_lines(ch) if "On time" in x] == [f"Deliveries: On time: {shown}"]
