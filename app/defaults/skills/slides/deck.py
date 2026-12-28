@@ -686,7 +686,7 @@ class Page:
             if k == 1 and pick:
                 _solid(s.format.fill, MUTED)
                 for j in pick:
-                    _solid(s.points[j].format.fill, MAIN)
+                    _bar(s, j, MAIN)
             _labels(s, fmt, XL_LABEL_POSITION.CENTER if stacked else XL_LABEL_POSITION.OUTSIDE_END,
                     PAPER if stacked and order[i % len(order)] not in (MUTED,) else INK)
             least = 0.24 * max(map(abs, heights), default=0) / max(0.5, box.h - 1.3) if stacked and not across else 0
@@ -705,12 +705,12 @@ class Page:
         va.has_major_gridlines = True
         va.major_gridlines.format.line.color.theme_color = TINT
         va.format.line.fill.background()
-        va.tick_labels.number_format, va.tick_labels.number_format_is_linked = fmt, False
+        va.tick_labels.number_format, va.tick_labels.number_format_is_linked = _minus(fmt), False
         flat = [v for vs in series.values() for v in vs if v is not None]
         if flat:
             va.minimum_scale, va.maximum_scale, va.major_unit = _axis(min(flat), max(flat), fmt, low)
             if all(float(f"{x * (100 if '%' in fmt else 1):.6g}").is_integer() for x in (va.minimum_scale, va.major_unit)):
-                va.tick_labels.number_format = re.sub(r"0\.0+", "0", fmt)          # 8x beside the line, not 8.0x
+                va.tick_labels.number_format = _minus(re.sub(r"0\.0+", "0", fmt))          # 8x beside the line, not 8.0x
             va.crosses = XL_AXIS_CROSSES.MINIMUM if va.minimum_scale > 0 else va.crosses
         k = len(series) - len(limits)
         order = [MARK] * len(limits) + [MUTED, TC.ACCENT_6, DARK, GOOD][:k - 1] + [MAIN]
@@ -736,7 +736,7 @@ class Page:
             dl.find(qn("c:showVal")).set("val", "1")
             lab.font.size, lab.font.bold = Pt(LABEL), True
             num = etree.Element(qn("c:numFmt"))
-            num.set("formatCode", fmt)
+            num.set("formatCode", _minus(fmt))
             num.set("sourceLinked", "0")
             dl.insert(1 + (dl.find(qn("c:layout")) is not None), num)
         return ch
@@ -773,7 +773,7 @@ class Page:
         data = {"Below": [s[2] if s[2] > 0 else s[3] if s[3] < 0 else 0 for s in spans],
                 "Change": [max(0, s[3]) - max(0, s[2]) for s in spans],
                 "Change under zero": [min(0, s[2]) - min(0, s[3]) for s in spans],
-                "Label": [-pad if s[3] < 0 else pad for s in spans]}
+                "Label": [-pad if s[3] < 0 or s[3] == 0 and (s[2] < 0 or max(ends) < 0) else pad for s in spans]}      # at the end of its bar
         if not any(data["Change under zero"]):
             del data["Change under zero"]
         ch = self._chart(box, XL_CHART_TYPE.COLUMN_STACKED, [s[0] for s in spans], data, title, "0.0", legend=False)
@@ -784,11 +784,12 @@ class Page:
         plot = ch.plots[0]
         plot.gap_width, plot.overlap = 35, 100
         for s in plot.series:
+            s.invert_if_negative = False
             if s.name in ("Below", "Label"):
                 s.format.fill.background()
             else:
                 for j, sp in enumerate(spans):
-                    _solid(s.points[j].format.fill, DARK if sp[4] else GOOD if sp[5] else BAD)
+                    _bar(s, j, DARK if sp[4] else GOOD if sp[5] else BAD)
             if s.name == "Label":
                 for j, sp in enumerate(spans):
                     lab = s.points[j].data_label
@@ -975,7 +976,7 @@ def _limit(name, fmt, v):
 def _axis(lo, hi, fmt, low=None):
     """(where the axis starts, where it ends, its step): about four steps, each a figure the format can write. It starts at
     zero unless every figure lies far from it, when the lines would be one flat band at the top."""
-    start = low if low is not None else 0 if 0 <= lo < 0.5 * hi else lo - 0.3 * (hi - lo) if lo != hi else lo * 0.8
+    start = low if low is not None else 0 if 0 <= lo < 0.5 * hi else lo - 0.3 * (hi - lo) if lo != hi else lo - 0.2 * abs(lo)
     least = 10.0 ** -(_places(fmt) + (2 if "%" in fmt else 0))
     want, step = max((hi - start) / 4, least), least
     for k in range(40):
@@ -1046,10 +1047,24 @@ def _solid(fill, color):
     fill.fore_color.theme_color = color
 
 
+def _bar(s, j, color):
+    """One bar in a colour of its own. It takes nothing over from its row: without this LibreOffice drew a loss as a profit."""
+    _solid(s.points[j].format.fill, color)
+    pt = next(p for p in s._element.findall(qn("c:dPt")) if p.find(qn("c:idx")).get("val") == str(j))
+    if pt.find(qn("c:invertIfNegative")) is None:
+        own = etree.Element(qn("c:invertIfNegative"))
+        own.set("val", "0")
+        pt.find(qn("c:idx")).addnext(own)
+
+
+def _minus(fmt):
+    """The number format with a real minus sign, as in the text and the bridge."""
+    return fmt if ";" in fmt else f'{fmt};"\u2212"{fmt}'
+
+
 def _labels(series, fmt, where, color):
-    fmt = fmt if ";" in fmt else f'{fmt};"\u2212"{fmt}'                    # a real minus sign, as in the text and the bridge
     d = series.data_labels
-    d.show_value, d.number_format, d.number_format_is_linked, d.position = True, fmt, False, where
+    d.show_value, d.number_format, d.number_format_is_linked, d.position = True, _minus(fmt), False, where
     d.font.size, d.font.bold = Pt(LABEL), False
     d.font.color.theme_color = color
 
