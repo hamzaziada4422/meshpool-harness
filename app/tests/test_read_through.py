@@ -1049,3 +1049,28 @@ def test_a_chart_is_read_as_it_shows_its_figures(tmp_path, fmt, value, shown, wh
             of.has_data_labels = True
         of.data_labels.number_format, of.data_labels.number_format_is_linked = fmt, False
     assert [x for x in _chart_lines(ch) if "On time" in x] == [f"Deliveries: On time: {shown}"]
+
+
+@pytest.mark.parametrize("kind", ["PIE", "DOUGHNUT"])
+@pytest.mark.parametrize("where", ["series", "all labels"])
+@pytest.mark.parametrize("fmt, value_too, shown", [("0%", False, ["60%", "40%"]), ("0.0%", False, ["60.0%", "40.0%"]), ("0%", True, ["120 (60%)", "80 (40%)"]), ("General", False, ["60%", "40%"])])
+def test_the_shares_of_a_pie_are_read_as_shown(kind, where, fmt, value_too, shown):
+    """A pie of 120 and 80 with shares written on it says 60% and 40%, not 12000%."""
+    from pptx import Presentation
+    from pptx.chart.data import CategoryChartData
+    from pptx.enum.chart import XL_CHART_TYPE
+    from pptx.util import Inches
+
+    from engines.forge.read_through import _chart_lines
+    prs = Presentation()
+    data = CategoryChartData()
+    data.categories = ["Retail", "Wholesale"]
+    data.add_series("Revenue", [120, 80])
+    ch = prs.slides.add_slide(prs.slide_layouts[6]).shapes.add_chart(getattr(XL_CHART_TYPE, kind), Inches(1), Inches(1), Inches(5), Inches(4), data).chart
+    if where == "series":
+        labels = ch.plots[0].series[0].data_labels
+    else:
+        ch.plots[0].has_data_labels = True
+        labels = ch.plots[0].data_labels
+    labels.show_percentage, labels.show_value, labels.number_format, labels.number_format_is_linked = True, value_too, fmt, False
+    assert [x for x in _chart_lines(ch) if "Retail" in x] == [f"Revenue: Retail: {shown[0]}, Wholesale: {shown[1]}"]

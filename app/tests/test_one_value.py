@@ -354,7 +354,7 @@ def test_the_company_without_a_year_is_compared_only_where_no_slide_speaks_of_ti
     assert len(two_values(captioned(tmp_path / "t.pptx", (one, line.format(132)), (two, line.format(148))))) == n
 
 
-@pytest.mark.parametrize("one, two, n", [("Wk 12", "Wk 13", 0), ("Week of 9 March", "Week of 16 March", 0), ("Wave 2a", "Wave 2b", 0), ("Page 2", "Page 3", 1), ("Wk 12", "Wk 12", 1)])
+@pytest.mark.parametrize("one, two, n", [("Wk 12", "Wk 13", 0), ("Week of 9 March", "Week of 16 March", 0), ("Wave 2a", "Wave 2b", 0), ("Page 2", "Page 3", 1), ("Page 2 of 9", "Page 3 of 9", 1), ("Page 1 | March 2026", "Page 2 | April 2026", 0), ("Wk 12", "Wk 12", 1)])
 def test_a_label_of_its_own_with_a_number_on_each_slide(tmp_path, one, two, n):
     from engines.forge.one_value import two_values
     line = "The company had {} associates on the late shift in 2026"

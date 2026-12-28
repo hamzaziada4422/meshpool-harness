@@ -111,16 +111,29 @@ def _shown(ser) -> list[str] | None:
     return said if any(said) else None
 
 
-def _percent(plot, ser) -> tuple[int, str]:
-    """What the number format makes of a value: 0.0% shows 0.6 as 60%, 0"%" shows 60 as 60%. The format of the labels counts,
-    of this series or else of all of them, then the one the figures came with."""
-    def codes(el, path):
-        return [e.get("formatCode") if e.get("formatCode") is not None else e.text or "" for e in el.iterfind(path.replace("c:", "{http://schemas.openxmlformats.org/drawingml/2006/chart}"))]
-    for code in codes(ser._element, "c:dLbls/c:numFmt") + codes(ser._element, "c:dLbls/c:dLbl/c:numFmt") + codes(plot._element, "c:dLbls/c:numFmt") + codes(ser._element, "c:val//c:formatCode"):
-        if code and code != "General":
-            bare = re.sub(r'"[^"]*"|\\.', "", code)
-            return (100, "%") if "%" in bare else (1, "%") if "%" in code else (1, "")
-    return 1, ""
+def _as_shown(code: str, v) -> str:
+    """A value in a number format: 0.0% shows 0.6 as 60%, 0"%" shows 60 as 60%."""
+    if "%" in re.sub(r'"[^"]*"|\\.', "", code):
+        return _fmt_val(v * 100) + "%"
+    return _fmt_val(v) + "%" * ("%" in code)
+
+
+def _writer(plot, ser, vals):
+    """How the labels of a series write its values. A pie may write shares: of 120 and 80 it shows 60% and 40%, and the format
+    is that of the shares. The labels of the series count, or else those of the chart, then the format the figures came with."""
+    c = "{http://schemas.openxmlformats.org/drawingml/2006/chart}"
+
+    def on(labels, flag):
+        return any(e.get("val", "1") in ("1", "true") for e in labels.iter(c + flag))
+    came = next((e.text for e in ser._element.iterfind(f"{c}val//{c}formatCode") if e.text), "")
+    labels = next((d for el in (ser._element, plot._element) for d in el.iterfind(c + "dLbls")), None)
+    code = next((e.get("formatCode") or "" for e in labels.iter(c + "numFmt")), "") if labels is not None else ""
+    whole = sum(abs(v) for v in vals if isinstance(v, (int, float)))
+    if labels is not None and on(labels, "showPercent") and whole and plot._element.tag.rpartition("}")[2] in ("pieChart", "pie3DChart", "ofPieChart", "doughnutChart"):
+        places = len(m.group(1)) if (m := re.search(r"\.(0+)", code)) else 0
+        both = on(labels, "showVal")
+        return lambda v: f"{_as_shown(came, v)} ({100 * abs(v) / whole:.{places}f}%)" if both else f"{100 * abs(v) / whole:.{places}f}%"
+    return lambda v: _as_shown(code if code not in ("", "General") else came, v)
 
 
 def _chart_xml_lines(chart) -> list[str]:
@@ -185,12 +198,12 @@ def _chart_lines(chart) -> list[str]:
                 vals = list(ser.values)
             except (ValueError, AttributeError):
                 vals = []
-            times, sign = _percent(plot, ser)
+            write = _writer(plot, ser, vals)
             items = []
             for i, v in enumerate(vals):
                 if v is None:
                     continue
-                val_s = labels[at][i] if labels else _fmt_val(v * times if times > 1 else v) + sign
+                val_s = labels[at][i] if labels else write(v) if isinstance(v, (int, float)) else _fmt_val(v)
                 cat = cats[i] if i < len(cats) and cats[i] else ""
                 items.append(f"{cat}: {val_s}" if cat else val_s)
             if items:

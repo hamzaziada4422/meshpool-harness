@@ -178,7 +178,7 @@ def _apart(one: set[str], two: set[str]) -> bool:
 def _under(slide) -> set[str]:
     """The short texts of a slide that stand alone and hold no figure: "April 2026" under a title. Page numbers are left out."""
     texts = (" ".join(sh.text_frame.text.split()) for sh in _shapes(slide.shapes) if sh.has_text_frame and sh.name != "Source")
-    return {t for t in texts if len(t.split()) <= 6 and not _split(t)[1] and not re.match(r"(?i)(?:page|slide)\s*\d", t)}
+    return {t for t in texts if len(t.split()) <= 6 and not _split(t)[1] and not re.fullmatch(r"(?i)(?:page|slide)\s*\d+(?:\s*(?:of|/)\s*\d+)?", t)}
 
 
 def _labelled(one: set[str], two: set[str]) -> bool:

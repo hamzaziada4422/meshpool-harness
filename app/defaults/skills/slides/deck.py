@@ -1305,7 +1305,7 @@ def _extract_amounts(text, counted=()):
             if 1900 <= mantissa <= 2100:
                 continue
             word = _WORD_AFTER.match(s, m.end())
-            if mantissa < 20 or not word or word.group(1).lower() not in counted:
+            if m.group("multx") or mantissa < 20 or not word or word.group(1).lower() not in counted:
                 continue
         mult = _SCALE_MULT.get(scale, 1.0)
         dec = len(num.partition(".")[2])

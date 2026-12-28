@@ -518,6 +518,8 @@ def test_a_run_of_signed_figures_is_no_telephone_number(tmp_path):
     ({"cash": "USD 12,500"}, "Overtime is paid at 1.5x", True),
     ({"rate": "150%", "output": "2.2x"}, "Pay overtime at 1.5x base pay", True),
     ({"value": "8.5x EBITDA"}, "The offer is 8.5x EBITDA", True),
+    ({"share price": "$50", "earnings per share": "$2"}, "The shares trade at 25x earnings", True),
+    ({"earnings per share": "$2", "orders": "120 orders"}, "The site took 25 orders", False),
 ])
 def test_a_credit_and_a_number_of_times(tmp_path, figs, line, clean):
     assert (_bullets(tmp_path, figs, "Prices hold for the year", line) == []) == clean
