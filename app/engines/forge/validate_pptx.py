@@ -1736,7 +1736,7 @@ def validate(path: str, rules: dict | None = None, brief: dict | None = None, pr
                           status="not_run", severity="info", fix_scope="renderer"))
     try:                                    # one figure, one value on every slide (one_value.py)
         from .one_value import two_values
-        failures += [F("P42", "two_values", said, slide=n) for n, said in two_values(path)]
+        failures += [F("P42", "two_values", said, slide=n, severity="warning", fix_scope="person") for n, said in two_values(path)]
     except Exception as e:  # noqa: BLE001 - reported, never a pass
         failures.append(_unchecked(F("P42", "two_values", f"Not checked: the slides could not be compared ({type(e).__name__}).",
                                      status="not_run", severity="info", fix_scope="content"),

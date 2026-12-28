@@ -538,3 +538,18 @@ def test_the_script_does_not_add_tables_up(tmp_path, rows):
     p = d.page("The week in short", source="Accounts")
     p.table(p.body, rows, total=True)
     assert [w for _, w in d.save(tmp_path / "x.pptx") if "add up" in w or "total" in w.lower()] == []
+
+
+@pytest.mark.parametrize("title, said", [
+    ("Units shipped (millions)", "4.9m"), ("Units shipped (million)", "4.9m"), ("Units shipped, in millions", "4.9 million"),
+    ("Revenue (EUR billions)", "4.9bn"), ("Orders (thousands)", "4.9k"), ("Absatz (Mio.)", "4,9 Mio."), ("Umsatz in Milliarden EUR", "4,9 Mrd."),
+])
+def test_the_unit_in_the_title_of_a_chart_counts_in_the_plural_too(tmp_path, title, said):
+    d = Deck()
+    d.figures({"sites": "12 sites"})
+    p = d.page(f"North shipped {said} units", source="Weekly report")
+    p.bars(p.body, ["North", "South"], {"Units": [4.9, 4.0]}, title=title)
+    assert _figure_faults(d.save(tmp_path / "x.pptx")) == []
+    p = d.page("North shipped 7.7m units", source="Weekly report")
+    p.bars(p.body, ["North", "South"], {"Units": [4.9, 4.0]}, title=title)
+    assert [n for n, _ in _figure_faults(d.save(tmp_path / "x.pptx"))] == [2]

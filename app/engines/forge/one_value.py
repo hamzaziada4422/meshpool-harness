@@ -19,7 +19,7 @@ from __future__ import annotations
 import re
 
 from .common import open_pptx
-from .read_through import is_hidden, is_section_page, out_of_sight, sections
+from .read_through import is_hidden, is_section_page, out_of_sight, sections, struck_out
 
 _FIG = re.compile(r"(?<![\w.,:/])[-+\u2212(]{0,2}\d[\d,]*(?:\.\d+)?(?![\d:/])")
 _YEAR = re.compile(r"(?:19|20)\d\d$")
@@ -116,7 +116,7 @@ def _lines(slide):
             continue
         if sh.has_text_frame:
             for p in sh.text_frame.paragraphs:
-                for line in re.split(r"[\v\n]|(?<=[.!?])\s+(?=[A-Z])", "".join(r.text for r in p.runs) or p.text):
+                for line in re.split(r"[\v\n]|(?<=[.!?])\s+(?=[A-Z])", "".join(r.text for r in p.runs if not struck_out(r._r)) if p.runs else p.text):
                     key, figs = _split(line)
                     whose = len(_WORD.findall(_UNIT.sub(" ", key.upper()).lower())) >= 2 and _WHOLE.search(key)
                     if figs and whose and not _SUM.match(key) and not _ABOUT.match(key):

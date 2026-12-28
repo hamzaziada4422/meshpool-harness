@@ -87,6 +87,14 @@ def _is_slide_number(sh) -> bool:
     return any(ph.get("type") == "sldNum" for ph in sh._element.iter(qn("p:ph")))
 
 
+def struck_out(run) -> bool:
+    """A run (its XML) with a line through it: the old date above the new one."""
+    from pptx.oxml.ns import qn
+
+    look = run.find(qn("a:rPr"))
+    return look is not None and look.get("strike") in ("sngStrike", "dblStrike")
+
+
 def _para_text(par) -> str:
     from pptx.oxml.ns import qn
 
@@ -98,7 +106,7 @@ def _para_text(par) -> str:
         if tag == qn("a:br"):
             parts.append(" ")
             continue
-        if tag in (qn("a:r"), qn("a:fld")):
+        if tag in (qn("a:r"), qn("a:fld")) and not struck_out(child):
             t = child.find(qn("a:t"))
             if t is not None and t.text:
                 parts.append(t.text)
@@ -225,7 +233,7 @@ def _shape_lines(shapes, skip: set[int] | None = None) -> list[str]:
             out.extend(_shape_lines(sh.shapes))
         elif getattr(sh, "has_table", False) and sh.has_table:
             for row in sh.table.rows:
-                cells = [" ".join(c.text.split()) for c in row.cells if not c.is_spanned]
+                cells = [" ".join(filter(None, map(_para_text, c.text_frame.paragraphs))) for c in row.cells if not c.is_spanned]
                 if any(cells):
                     out.append(" | ".join(cells))
         elif getattr(sh, "has_chart", False) and sh.has_chart:

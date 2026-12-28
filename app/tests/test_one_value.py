@@ -406,6 +406,26 @@ def test_the_person_is_told_and_the_deck_does_not_go_back(tmp_path, request_, th
     (f,) = g.report["files"]
     assert [x["rule"] for x in f["opinions"] if x["rule"] == "P42"] == ["P42"] and "P42" not in {x["rule"] for x in f["fails"]}
     assert "different values" in OF.answer_note(g.report) and "قيمتين مختلفتين" in OF.answer_note(g.report, "ar")
+    assert "slides 2 and 3" in OF.answer_note(g.report) and "2 و3" in OF.answer_note(g.report, "ar")
+
+
+def test_no_other_reader_of_the_check_sends_the_deck_back(tmp_path):
+    """The rewrite of the slides engine, the goal's own gate and the check on the command line read the findings by themselves."""
+    import subprocess
+    import sys
+
+    from engines.forge.build import _content_failures
+    from engines.forge.validate_pptx import validate
+    from meshpool_harness.agent.goal import chat_gates
+
+    def read_by_all(second):
+        path = make(tmp_path / "Board.pptx", (A, ["Revenue in 2026 was EUR 8.9m"]), (B, [f"Revenue in 2026 was EUR {second}m"]))
+        res = validate(str(path), render=False, any_maker=True)
+        rules = [(g["ok"], g["tail"]) for g in chat_gates(tmp_path, [path.name], render=False) if g["kind"] == "rules"]
+        done = subprocess.run([sys.executable, "-m", "engines.forge.validate_pptx", str(path), "--no-render", "--text"], capture_output=True, text=True)
+        return res["rules"]["P42"], (_content_failures(res), _content_failures(validate(str(path), render=False)), rules, done.returncode, done.stdout)
+    assert read_by_all("8.9")[0] == "pass" and read_by_all("8.4")[0] == "warn"
+    assert read_by_all("8.4")[1] == read_by_all("8.9")[1]
 
 
 def test_the_agent_is_not_told_to_put_it_right(tmp_path):

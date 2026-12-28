@@ -1087,3 +1087,23 @@ def test_the_shares_of_a_pie_are_read_as_shown(kind, where, fmt, value_too, show
         labels = ch.plots[0].data_labels
     labels.show_percentage, labels.show_value, labels.number_format, labels.number_format_is_linked = True, value_too, fmt, False
     assert [x for x in _chart_lines(ch) if "Retail" in x] == [f"Revenue: Retail: {shown[0]}, Wholesale: {shown[1]}"]
+
+
+@pytest.mark.parametrize("strike, read", [("sngStrike", False), ("dblStrike", False), ("noStrike", True), (None, True)])
+def test_a_line_that_is_struck_out_is_not_read(tmp_path, strike, read):
+    """The old date is crossed out above the new one: that is how a launch update says it moved, no contradiction."""
+    from pptx import Presentation
+
+    from engines.forge import read_through
+    from engines.forge.one_value import two_values
+    path = titled(tmp_path / "plan.pptx", ("Launch update", "Launch date: 12 May"), ("Next steps", "Launch date: 19 May"),
+                  ("Our plan", "Revenue in 2026 was EUR 8.9m"), ("Our plan", "Revenue in 2026 was EUR 8.4m"))
+    prs = Presentation(str(path))
+    for n in (0, 2):
+        for sh in prs.slides[n].shapes:
+            for run in (r for p in sh.text_frame.paragraphs for r in p.runs if r.text.startswith(("Launch date", "Revenue"))):
+                if strike:
+                    run._r.get_or_add_rPr().set("strike", strike)
+    prs.save(str(path))
+    assert ("12 May" in dict(read_through.pages(path))[1]) == read and "19 May" in dict(read_through.pages(path))[2]
+    assert bool(two_values(path)) == read

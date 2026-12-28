@@ -72,7 +72,7 @@ def _fail(rule: str, message: str, scope: str = "content", n: int = 0, check: st
 def _forge(res: dict, out: dict) -> None:
     from engines.forge.validate_xlsx import unchecked_list
     for f in res.get("failures") or []:
-        if f.get("status") == "fail" and f.get("severity", "error") == "error":
+        if f.get("status") == "fail" and (f.get("severity", "error") == "error" or f.get("rule") == TOLD):
             # a file that does not open is the author's to put right whoever drew it, never a matter of layout
             scope = "content" if f.get("rule") in ("P0", "X0") and f.get("check") != "custom_rules" else f.get("fix_scope", "content")
             out["fails"].append(_fail(f.get("rule"), f.get("message") or f.get("check"), scope, check=f.get("check") or ""))
@@ -594,7 +594,7 @@ def answer_note(report: dict, lang: str = "en", said: str = "") -> str:
     recalculated, in one plain sentence each and in their language ("" for none). Small points, and every detail, are under
     "Checked" in the turn's footer (to_footer). said: the reply, so nothing is said twice."""
     from meshpool_harness.filereply import problems
-    return problems({"files": [dict(f, fails=[dict(x, scope="content") for x in f["fails"] + [o for o in f.get("opinions") or [] if o["rule"] == TOLD] if ours(f, x)]) for f in report.get("files") or []]},
+    return problems({"files": [dict(f, fails=[dict(x, scope="content") for x in [x for x in f["fails"] if ours(f, x)] + [o for o in f.get("opinions") or [] if o["rule"] == TOLD]]) for f in report.get("files") or []]},
                     lang, said)
 
 
