@@ -169,7 +169,7 @@ def test_the_document_tool_sends_back_once_and_keeps_the_better_version(tmp_path
     first = ONE.text_of(tmp_path / "letter.docx")
     m2, _ = O.make_document(good.replace("Porter", "Portar").replace("Sara Haddad", "[Insert name]"), "letter.docx")
     assert "Portar" in m1 and "save again with make_document" in m1
-    assert "was put back" in m2 and OF.TOLD in m2 and ONE.text_of(tmp_path / "letter.docx") == first
+    assert "was put back" in m2 and "Do not save the document again: it is done." in m2 and ONE.text_of(tmp_path / "letter.docx") == first
     m3, _ = O.make_document(good, "letter.docx")
     assert "Do not save" not in m3 and "save again" not in m3
 

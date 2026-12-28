@@ -1040,8 +1040,9 @@ def test_a_hidden_or_empty_slide_ends_no_section():
     assert sections([["Board"], ["Retail"], [""], ["Staff", "132"]], [True, True, False, False]) == ["", "Retail", "Retail", "Retail"]
 
 
-@pytest.mark.parametrize("fmt, value, shown", [('0"%"', 60, "60%"), ("0\\%", 60, "60%"), ("0%", 0.6, "60%"), ('0" % of plan"', 60, "60%"), ("0", 60, "60"),
-                                               ('"+"0.0%" vs plan"', 0.125, "12.5%"), ('"up "0.0', 60, "60")])
+@pytest.mark.parametrize("fmt, value, shown", [('0"%"', 60, "60%"), ("0\\%", 60, "60%"), ("0%", 0.6, "60%"), ('0" % of plan"', 60, "60 % of plan"), ("0", 60, "60"),
+                                               ('"+"0.0%" vs plan"', 0.125, "+12.5% vs plan"), ('"up "0.0', 60, "up 60"), ('0" million units"', 5, "5 million units"),
+                                               ('[$€-407]0.0"m"', 8.9, "€8.9m"), ("0.0;(0.0)", -1.6, "(1.6)"), ("0.0", -1.6, "-1.6")])
 @pytest.mark.parametrize("where", ["series", "all labels", "figures"])
 def test_a_chart_is_read_as_it_shows_its_figures(tmp_path, fmt, value, shown, where):
     """0"%" writes a percent sign behind 60. It was read as 6000%."""
@@ -1113,7 +1114,7 @@ def test_a_line_that_is_struck_out_is_not_read(tmp_path, strike, read):
 @pytest.mark.parametrize("where", ["labels", "axis", "figures"])
 @pytest.mark.parametrize("fmt, shown", [
     ("0.0,,", "4.9, 0.8"), ('#,##0.0,,"M"', "4.9M, 0.8M"), ("#,##0,", "4900, 800"), ("#,##0", "4900000, 800000"),
-    ('[>=1000000]0.0,,"M";[>=1000]0,"K";0', "4.9M, 800K"), ("0.0,,;-0.0,,", "4.9, 0.8"),
+    ("0.0,,;-0.0,,", "4.9, 0.8"), ('[>=1000000]0.0,,"M";[>=1000]0,"K";0', ""), ("mmm yy", ""),
 ])
 def test_a_chart_that_shows_millions_is_read_in_millions(kind, where, fmt, shown):
     """4900000 stands as 4.9 under "Units shipped (millions)". It was read as 4900000 of them, beside a line that says 4.9 million."""
@@ -1136,12 +1137,15 @@ def test_a_chart_that_shows_millions_is_read_in_millions(kind, where, fmt, shown
         ch.value_axis.tick_labels.number_format, ch.value_axis.tick_labels.number_format_is_linked = fmt, False
     old = next(ch._chartSpace.iter("{http://schemas.openxmlformats.org/drawingml/2006/chart}barChart"))
     old.tag = old.tag.replace("barChart", kind)
-    a, b = shown.split(", ")
-    assert [x for x in _chart_lines(ch) if "May" in x] == [f"Units: May: {a}, June: {b}"]
+    a, _, b = shown.partition(", ")                         # a format it does not know: no figure at all
+    assert [x for x in _chart_lines(ch) if "May" in x] == ([f"Units: May: {a}, June: {b}"] if shown else [])
 
 
-@pytest.mark.parametrize("unit, shown", [("millions", "4.9"), ("thousands", "4900"), (None, "4900000")])
-def test_the_display_unit_of_an_axis_counts(unit, shown):
+@pytest.mark.parametrize("kind", ["barChart", "bar3DChart"])
+@pytest.mark.parametrize("how", ["nothing", "display unit", "axis title", "words on a point", "format of a point", "shares of 100%"])
+def test_a_chart_that_may_show_another_figure_than_it_holds_is_not_read(kind, how):
+    """An axis in millions, "Millions of units" beside it, 4.9M written on the column by hand: the file holds 4900000 or 5, the
+    slide says 4.9 million. Its title is read, its figures are not."""
     from lxml import etree
     from pptx import Presentation
     from pptx.chart.data import CategoryChartData
@@ -1149,12 +1153,39 @@ def test_the_display_unit_of_an_axis_counts(unit, shown):
     from pptx.util import Inches
 
     from engines.forge.read_through import _chart_lines
-    prs = Presentation()
+    c = "http://schemas.openxmlformats.org/drawingml/2006/chart"
     data = CategoryChartData()
     data.categories = ["May"]
     data.add_series("Units", [4900000])
-    ch = prs.slides.add_slide(prs.slide_layouts[6]).shapes.add_chart(XL_CHART_TYPE.LINE, Inches(1), Inches(1), Inches(5), Inches(4), data).chart
-    if unit:
-        c = "http://schemas.openxmlformats.org/drawingml/2006/chart"
-        etree.SubElement(etree.SubElement(ch.value_axis._element, f"{{{c}}}dispUnits"), f"{{{c}}}builtInUnit").set("val", unit)
-    assert [x for x in _chart_lines(ch) if "May" in x] == [f"Units: May: {shown}"]
+    look = XL_CHART_TYPE.COLUMN_STACKED_100 if how == "shares of 100%" else XL_CHART_TYPE.COLUMN_CLUSTERED
+    prs = Presentation()
+    ch = prs.slides.add_slide(prs.slide_layouts[6]).shapes.add_chart(look, Inches(1), Inches(1), Inches(5), Inches(4), data).chart
+    ch.has_title = True
+    ch.chart_title.text_frame.text = "Units shipped"
+    if how == "display unit":
+        etree.SubElement(etree.SubElement(ch.value_axis._element, f"{{{c}}}dispUnits"), f"{{{c}}}builtInUnit").set("val", "millions")
+    elif how == "axis title":
+        ch.value_axis.axis_title.text_frame.text = "Millions of units"
+    elif how == "words on a point":
+        ch.plots[0].series[0].points[0].data_label.text_frame.text = "4.9M"
+    elif how == "format of a point":
+        label = ch.plots[0].series[0].points[0].data_label._get_or_add_dLbl()
+        fmt = etree.Element(f"{{{c}}}numFmt", formatCode="0.0,,", sourceLinked="0")
+        label.find(f"{{{c}}}idx").addnext(fmt)
+    old = next(ch._chartSpace.iter(f"{{{c}}}barChart"))
+    old.tag = old.tag.replace("barChart", kind)
+    assert _chart_lines(ch) == ["Units shipped"] + ["Units: May: 4900000"] * (how == "nothing")
+
+
+def test_the_figures_of_a_scatter_are_not_read():
+    from pptx import Presentation
+    from pptx.chart.data import XyChartData
+    from pptx.enum.chart import XL_CHART_TYPE
+    from pptx.util import Inches
+
+    from engines.forge.read_through import _chart_lines
+    data = XyChartData()
+    data.add_series("Acme").add_data_point(120, 0.32)
+    prs = Presentation()
+    ch = prs.slides.add_slide(prs.slide_layouts[6]).shapes.add_chart(XL_CHART_TYPE.XY_SCATTER, Inches(1), Inches(1), Inches(5), Inches(4), data).chart
+    assert not [x for x in _chart_lines(ch) if "0.32" in x or "120" in x]

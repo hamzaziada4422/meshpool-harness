@@ -119,51 +119,60 @@ def _shown(ser) -> list[str] | None:
     return said if any(said) else None
 
 
-_DISPLAY = {"hundreds": 1e2, "thousands": 1e3, "tenThousands": 1e4, "hundredThousands": 1e5, "millions": 1e6, "tenMillions": 1e7,
-            "hundredMillions": 1e8, "billions": 1e9, "trillions": 1e12}
-_WHEN = re.compile(r"\[([<>=]+)\s*(-?[\d.]+)\]")
-_IS = {">": lambda a, b: a > b, ">=": lambda a, b: a >= b, "<": lambda a, b: a < b, "<=": lambda a, b: a <= b, "=": lambda a, b: a == b, "<>": lambda a, b: a != b}
+_LITERAL = r'(?:"[^"]*"|\\.|\[\$[^\]-]*(?:-[^\]]*)?\]|_.|[$€£¥+\-() %])*'
+_FORMAT = re.compile(rf"({_LITERAL})[#0?,]*[0#?](?:\.([0#?]+))?(,*)({_LITERAL})")
 
 
-def _part_for(code: str, v) -> str:
-    """The part of a number format that writes this value: [>=1000000]0.0,,"M";0 has one for millions and one for the rest."""
+def _literal(code: str) -> str:
+    return "".join(a or b or c or d for a, b, c, d in re.findall(r'"([^"]*)"|\\(.)|\[\$([^\]-]*)[^\]]*\]|_.|([$€£¥+\-() %])', code))
+
+
+def _as_shown(code: str, v) -> str | None:
+    """A value in a number format: 0.0% shows 0.6 as 60%, 0"%" shows 60 as 60%, 0.0,,"M" shows 4900000 as 4.9M. None for a format
+    this does not know (a condition, a date, a fraction): nobody can say then what stands on the slide."""
+    if code in ("", "General"):
+        return _fmt_val(v)
     parts = re.split(r';(?=(?:[^"]*"[^"]*")*[^"]*$)', code)
-    rest = [p for p in parts if not _WHEN.search(p)]
-    return next((p for p in parts if (m := _WHEN.search(p)) and m.group(1) in _IS and _IS[m.group(1)](v, float(m.group(2)))), (rest or parts)[0])
-
-
-def _as_shown(code: str, v) -> str:
-    """A value in a number format: 0.0% shows 0.6 as 60%, 0"%" shows 60 as 60%, 0.0,, shows 4900000 as 4.9."""
-    code = _part_for(code, v)
-    if m := re.search(r"(?:\.([0#?]+))?(?<=[0#?])(,+)(?=(?:\"[^\"]*\"|\\.|[^0#?\"\\])*$)", code):
-        behind = "".join(a or b for a, b in re.findall(r'"([^"]*)"|\\(.)', code[m.end():]))
-        return f"{v / 1000 ** len(m.group(2)):.{len(m.group(1) or '')}f}{behind}"
-    if "%" in re.sub(r'"[^"]*"|\\.', "", code):
-        return _fmt_val(v * 100) + "%"
-    return _fmt_val(v) + "%" * ("%" in code)
+    at = 1 if v < 0 and len(parts) > 1 else 2 if v == 0 and len(parts) > 2 else 0
+    if not (m := _FORMAT.fullmatch(parts[at].strip())):
+        return None
+    before, places, commas, behind = m.groups()
+    sign = "-" if v < 0 and not at else ""
+    v = abs(v) * (100 if "%" in re.sub(r'"[^"]*"|\\.', "", before + behind) else 1)
+    said = f"{v / 1000 ** len(commas):.{len(places or '')}f}" if commas else _fmt_val(v)
+    return " ".join(f"{sign}{_literal(before)}{said}{_literal(behind)}".split())
 
 
 def _writer(plot, ser, vals):
-    """How a chart writes the values of a series (both as XML): on its labels, or else on its axis. A pie may write shares: of 120 and 80 it shows 60% and 40%, and the format
-    is that of the shares. The labels of the series count, or else those of the chart, then the format the figures came with."""
+    """How a chart writes the values of a series (both as XML): on its labels, or else on its axis. A pie may write shares: of 120
+    and 80 it shows 60% and 40%, and the format is that of the shares. The labels of the series count, or else those of the chart,
+    then the format the figures came with. The writer gives None where the slide may show another figure than the file holds, or
+    says the unit beside it: a missed fault is better than a right deck called wrong."""
     c = "{http://schemas.openxmlformats.org/drawingml/2006/chart}"
 
     def on(labels, flag):
         return any(e.get("val", "1") in ("1", "true") for e in labels.iter(c + flag))
-    came = next((e.text for e in ser.iterfind(f"{c}val//{c}formatCode") if e.text), "")
+    kind = plot.tag.rpartition("}")[2]
+    of = {e.get("val") for e in plot.iterfind(c + "axId")}
+    axes = [a for a in plot.itersiblings(c + "valAx", c + "catAx", c + "dateAx") if a.find(c + "axId").get("val") in of] \
+        + [a for a in plot.itersiblings(c + "valAx", preceding=True) if a.find(c + "axId").get("val") in of]
+    axis = next((a for a in axes if a.tag == c + "valAx"), None)
     labels = next((d for el in (ser, plot) for d in el.iterfind(c + "dLbls")), None)
-    code = next((e.get("formatCode") or "" for e in labels.iter(c + "numFmt")), "") if labels is not None else ""
+    own = [d for el in (ser, plot) for d in el.iterfind(f"{c}dLbls/{c}dLbl")]          # a label of one point: its own words or format
+    code = next((e.get("formatCode") or "" for e in labels.iterfind(c + "numFmt")), "") if labels is not None else ""
+    if (kind in ("scatterChart", "bubbleChart") or any(e.get("val") == "percentStacked" for e in plot.iterfind(c + "grouping"))
+            or axis is not None and (axis.find(c + "dispUnits") is not None or axis.find(c + "title") is not None)
+            or any(d.find(c + "tx") is not None or any(e.get("formatCode") != code for e in d.iterfind(c + "numFmt")) for d in own)):
+        return lambda v: None
+    came = next((e.text for e in ser.iterfind(f"{c}val//{c}formatCode") if e.text), "")
     whole = sum(abs(v) for v in vals if isinstance(v, (int, float)))
-    if labels is not None and on(labels, "showPercent") and whole and plot.tag.rpartition("}")[2] in ("pieChart", "pie3DChart", "ofPieChart", "doughnutChart"):
+    if labels is not None and on(labels, "showPercent") and whole and kind in ("pieChart", "pie3DChart", "ofPieChart", "doughnutChart"):
         places = len(m.group(1)) if (m := re.search(r"\.(0+)", code)) else 0
         both = on(labels, "showVal")
-        return lambda v: f"{_as_shown(came, v)} ({100 * abs(v) / whole:.{places}f}%)" if both else f"{100 * abs(v) / whole:.{places}f}%"
-    of = {e.get("val") for e in plot.iterfind(c + "axId")}
-    axis = next((a for a in plot.itersiblings(c + "valAx") if a.find(c + "axId").get("val") in of), None)
-    unit = next((_DISPLAY.get(e.get("val"), 1) for e in axis.iterfind(f"{c}dispUnits/{c}builtInUnit")), 1) if axis is not None else 1
+        return lambda v: f"{_as_shown(came, v) or _fmt_val(v)} ({100 * abs(v) / whole:.{places}f}%)" if both else f"{100 * abs(v) / whole:.{places}f}%"
     if code in ("", "General") and axis is not None and (labels is None or not on(labels, "showVal")):
         code = next((e.get("formatCode") or "" for e in axis.iterfind(c + "numFmt") if e.get("sourceLinked") not in ("1", "true")), "")
-    return lambda v: _as_shown(code if code not in ("", "General") else came, v if unit == 1 else v / unit)
+    return lambda v: _as_shown(code if code not in ("", "General") else came, v)
 
 
 def _chart_xml_lines(chart) -> list[str]:
@@ -198,7 +207,8 @@ def _chart_xml_lines(chart) -> list[str]:
         write = _writer(ser.getparent(), ser, list(vals.values()))
         for idx in sorted(vals):
             cat, said = cats.get(idx, ""), vals[idx] if isinstance(vals[idx], str) else write(vals[idx])
-            items.append(f"{cat}: {said}" if cat else said)
+            if said is not None:
+                items.append(f"{cat}: {said}" if cat else said)
         if items:
             lines.append(f"{name}: {', '.join(items)}" if name else ", ".join(items))
     return lines
@@ -235,6 +245,8 @@ def _chart_lines(chart) -> list[str]:
                 if v is None:
                     continue
                 val_s = labels[at][i] if labels else write(v) if isinstance(v, (int, float)) else _fmt_val(v)
+                if val_s is None:
+                    continue
                 cat = cats[i] if i < len(cats) and cats[i] else ""
                 items.append(f"{cat}: {val_s}" if cat else val_s)
             if items:

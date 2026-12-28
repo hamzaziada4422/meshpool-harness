@@ -53,7 +53,7 @@ def changed(root, since: float, limit: int = 12) -> list[str]:
     return [r for r in office_files(root, since, limit) if r.lower().endswith(OFFICE)]
 
 
-TOLD = "P42"        # one line with two values on two slides may be about two shops: the person is told, the deck does not go back
+ONLY_TOLD = ("P42",)        # one line with two values on two slides may be about two shops: the person is told, the deck does not go back
 ASSUMPTION_RULE = "dcf:assumption_unexplained"
 
 
@@ -72,7 +72,7 @@ def _fail(rule: str, message: str, scope: str = "content", n: int = 0, check: st
 def _forge(res: dict, out: dict) -> None:
     from engines.forge.validate_xlsx import unchecked_list
     for f in res.get("failures") or []:
-        if f.get("status") == "fail" and (f.get("severity", "error") == "error" or f.get("rule") == TOLD):
+        if f.get("status") == "fail" and (f.get("severity", "error") == "error" or f.get("rule") in ONLY_TOLD):
             # a file that does not open is the author's to put right whoever drew it, never a matter of layout
             scope = "content" if f.get("rule") in ("P0", "X0") and f.get("check") != "custom_rules" else f.get("fix_scope", "content")
             out["fails"].append(_fail(f.get("rule"), f.get("message") or f.get("check"), scope, check=f.get("check") or ""))
@@ -429,7 +429,7 @@ def proved(x: dict) -> bool:
     rule, check = x["rule"], x.get("check")
     if rule[0] == "P" and rule[1:].isdigit():
         from engines.forge import own_layout as OWN
-        return rule != TOLD and OWN.wrong(x)
+        return rule not in ONLY_TOLD and OWN.wrong(x)
     if rule[0] == "X" and rule[1:].isdigit():
         return rule in _PROVED_X and (_PROVED_X[rule] is None or check in _PROVED_X[rule])
     return rule not in _GUESSED and (not rule.startswith("dcf:") or rule in _PROVED_DCF)
@@ -462,7 +462,7 @@ def review(root, since: float, render: bool | None = None, request: str = "", be
             f["engine_built"] = True
         elif str(f["file"]).lower().endswith((".xlsx", ".xlsm")) and _dcf_built(root, f["file"], since):
             f["engine_built"] = True
-    for f in files:                                    # kept in qa.json and the turn's log, told to nobody (but TOLD)
+    for f in files:                                    # kept in qa.json and the turn's log, told to nobody (but ONLY_TOLD)
         f["opinions"] = [x for x in f["fails"] if not proved(x)]
         f["fails"] = [x for x in f["fails"] if proved(x)]
     return {"at": time.strftime("%Y-%m-%d %H:%M:%S"), "files": files}
@@ -594,7 +594,7 @@ def answer_note(report: dict, lang: str = "en", said: str = "") -> str:
     recalculated, in one plain sentence each and in their language ("" for none). Small points, and every detail, are under
     "Checked" in the turn's footer (to_footer). said: the reply, so nothing is said twice."""
     from meshpool_harness.filereply import problems
-    return problems({"files": [dict(f, fails=[dict(x, scope="content") for x in [x for x in f["fails"] if ours(f, x)] + [o for o in f.get("opinions") or [] if o["rule"] == TOLD]]) for f in report.get("files") or []]},
+    return problems({"files": [dict(f, fails=[dict(x, scope="content") for x in [x for x in f["fails"] if ours(f, x)] + [o for o in f.get("opinions") or [] if o["rule"] in ONLY_TOLD]]) for f in report.get("files") or []]},
                     lang, said)
 
 
