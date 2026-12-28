@@ -994,6 +994,129 @@ class Page:
         self._panels(box, box.cols(*[1] * len(items), gap=0.6 * GAP) if len(items) > 1 else [box],
                      [(str(it[0]), [str(x) for x in it[1:]]) for it in items], f"the panels {str(items[0][0])[:40]!r}")
 
+    def compare(self, box, options, rows, title="", pick=None):
+        """Options set side by side, for a decision: two to four option names, and rows of (criterion, answer, ...).
+        pick: the recommended option, by name or number (0 is the first), brought out with a tinted column and bold header."""
+        opts = [str(o) for o in options]
+        if not 2 <= len(opts) <= 4:
+            raise ValueError('compare takes two to four options, such as p.compare(box, ["Buy", "Lease"], [("Cost", "EUR 0.4m", "EUR 0.6m")])')
+        rows = [list(r) for r in rows]
+        if not rows or any(len(r) != len(opts) + 1 for r in rows):
+            sample = ", ".join(repr(o) for o in opts)
+            raise ValueError(f'compare rows need {len(opts) + 1} cells (criterion and one answer per option), such as [("What it costs", {sample})]')
+        picked = None
+        if pick is not None:
+            if isinstance(pick, str) and pick in opts:
+                picked = opts.index(pick)
+            elif isinstance(pick, int) and not isinstance(pick, bool) and 0 <= pick < len(opts):
+                picked = pick
+            else:
+                raise ValueError(f'pick must be an option name or 0 to {len(opts) - 1} ({", ".join(opts)}), got {pick!r}')
+        self.table(box, [["", *opts], *rows], title=title)
+        self.made[-1] = ("compare", box, {"options": opts, "rows": [["" if c is None else str(c) for c in r] for r in rows], "title": title})
+        t = self.parts[-1].shapes[-1].table
+        for j, name in enumerate(opts):
+            c = j + 1
+            hue = self.deck._hue(name)
+            color = hue if hue is not None else MAIN if j == picked else INK
+            for i in range(len(rows) + 1):
+                cell = t.cell(i, c)
+                pad = Emu((cell.margin_left + cell.margin_right) // 2)     # even padding inside a tinted or coloured column
+                cell.margin_left = cell.margin_right = pad
+                if j == picked:
+                    _solid(cell.fill, TINT)
+            for run in t.cell(0, c).text_frame.paragraphs[0].runs:
+                run.font.bold = picked is None or j == picked
+                if isinstance(color, RGBColor):
+                    run.font.color.rgb = color
+                else:
+                    run.font.color.theme_color = color
+
+    def timeline(self, box, *items):
+        """Dated points on one horizontal line: ("June 2027", "Lease ends", "Notice by March"). Add "key" at the end to bring one out in MARK."""
+        if not isinstance(box, Box):
+            raise TypeError("the first thing to give is the box to draw in: p.body, or one from p.body.cols(3, 2) or p.body.rows(1, 2)")
+        if not items:
+            raise ValueError('timeline needs dated points, such as p.timeline(box, ("June 2027", "Lease ends", "Notice by March"), ...)')
+        self.made.append(("timeline", box, {"items": [[str(x) for x in it] for it in items]}))
+        if len(items) > 7:
+            self.fault("a timeline holds at most seven points: group the smaller milestones or split them across two slides")
+        parsed = []
+        for it in items:
+            raw = [str(x) for x in it]
+            key = len(raw) >= 3 and raw[-1].strip().lower() == "key"
+            core = raw[:-1] if key else raw
+            parsed.append((core[0] if core else "", core[1] if len(core) > 1 else "", [w for w in core[2:] if w], key))
+        n, sizes = len(parsed), [BODY, MIN, MIN]
+        boxes = box.cols(*[1] * n, gap=0.5 * GAP) if n > 1 else [box]
+        col_w = boxes[0].w
+        wide = next((w for date, head, words, _ in parsed
+                     for txt, b in ((date, True), (head, True), *((x, False) for x in words))
+                     for w in re.split(r"[ \t\n]+", _plain(txt).strip()) if w and _wide(w, sizes[0], b) > col_w), None)
+        if wide is not None:
+            self.fault(f'"{wide}" is too wide for its timeline column: shorten the word, use fewer points, or give the timeline a wider box')
+        cxs = [b.x + b.w / 2 for b in boxes]
+        d_norm, d_key, lh = (0.20, 0.26, 0.03) if W > H else (0.16, 0.21, 0.025)
+        g_top, g_bot = 0.4 * GAP, 0.45 * GAP
+        lx, lw = (min(cxs), max(cxs) - min(cxs)) if n > 1 else (box.x, box.w)
+        line = self._plain_shape(MSO_SHAPE.RECTANGLE, Box(lx, box.y, max(0.05, lw), lh, box.rtl), MUTED, "Timeline line")
+        drawn = []
+        for b, cx, (date, head, words, key) in zip(boxes, cxs, parsed):
+            d = d_key if key else d_norm
+            dot = self._plain_shape(MSO_SHAPE.OVAL, Box(cx - d / 2, box.y, d, d, box.rtl), MARK if key else MAIN, "Timeline marker")
+            date_sh = self._text(Box(b.x, box.y, col_w, 0.3, b.rtl), [date], sizes[0], MARK if key else MAIN, True,
+                                 align=PP_ALIGN.CENTER, anchor=MSO_ANCHOR.BOTTOM, name="Timeline date")
+            paras = ([head] if head else []) + words
+            below = self._text(Box(b.x, box.y, col_w, 0.4, b.rtl), paras, sizes[0], INK, False,
+                               align=PP_ALIGN.CENTER, anchor=MSO_ANCHOR.TOP, name="Timeline text", space=4) if paras else None
+            if below is not None and head:
+                for run in below.text_frame.paragraphs[0].runs:
+                    run.font.bold = True
+                    run.font.color.theme_color = MARK if key else INK
+            drawn.append((dot, d, date_sh, below, date, head, words))
+
+        def _below_h(head, words, s):
+            if not head and not words:
+                return 0.0
+            hh = _lines(head, s, col_w, True) * s * 1.2 / 72 if head else 0.0
+            wh = _tall(words, s, col_w, 4) if words else 0.0
+            return hh + (4 / 72 if head and words else 0.0) + wh
+
+        def _date_h(s):
+            return max((_lines(d, s, col_w, True) for d, _, _, _ in parsed), default=1) * s * 1.2 / 72
+
+        def high(step):
+            s = sizes[step]
+            return _date_h(s) + g_top + d_key + g_bot + max((_below_h(head, words, s) for _, _, _, _, _, head, words in drawn), default=0.0)
+
+        def put(step, y, h):
+            s = sizes[step]
+            dh = _date_h(s)
+            line_cy = y + dh + g_top + d_key / 2
+            below_y = line_cy + d_key / 2 + g_bot
+            _down([line], line_cy - lh / 2, lh)
+            for dot, d, date_sh, below, date, head, words in drawn:
+                _down([dot], line_cy - d / 2, d)
+                _type(date_sh, s)
+                _down([date_sh], y, dh)
+                if below is not None:
+                    _type(below, s)
+                    _down([below], below_y, _below_h(head, words, s))
+            return high(step)
+        shapes = [line, *[s for dot, _, date_sh, below, *_ in drawn for s in (dot, date_sh, *([] if below is None else [below]))]]
+        self._add(f"the timeline {parsed[0][0][:40]!r}", box, shapes, high, put)
+
+    def _plain_shape(self, kind, box, color, name):
+        """A solid shape with no shadow or outline from the theme."""
+        sh = self.slide.shapes.add_shape(kind, Inches(box.x), Inches(box.y), Inches(box.w), Inches(box.h))
+        sh.name = name
+        _solid(sh.fill, color)
+        sh.line.fill.background()
+        st = sh._element.find(qn("p:style"))
+        if st is not None:
+            sh._element.remove(st)
+        return sh
+
     def _panels(self, box, boxes, items, what):
         """Panels of one height, each with a heading and words on it."""
         pad, drawn = 0.5 * GAP, []
