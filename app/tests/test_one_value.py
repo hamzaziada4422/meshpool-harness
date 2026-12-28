@@ -303,7 +303,8 @@ def test_a_line_that_does_not_say_whose_figure_it_is(tmp_path, one, two, line, o
     ("As of today", "The team is complete", 0),
     ("9 March", "16 March", 0),
     ("Before the move", "After the move", 0),
-    ("The team is complete", "Hiring is closed", 1),
+    ("The team is complete", "Hiring is closed", 0),        # a heading of its own on each page
+    ("The team is complete", "The team is complete", 1),
 ])
 def test_the_company_without_a_year_is_compared_only_where_no_slide_speaks_of_time(tmp_path, one, two, n):
     from engines.forge.one_value import two_values
@@ -339,6 +340,19 @@ def test_a_page_for_each_competitor(tmp_path, one, two):
     """ "The company" is the one the title names."""
     line = "The company generated EUR {}m in 2026 revenue"
     assert found(tmp_path, (one, [line.format("8.9")]), (two, [line.format("8.4")])) == []
+
+
+def test_a_name_inside_another_word_is_not_said(tmp_path):
+    """GBP does not name BP."""
+    assert found(tmp_path, ("BP is increasing spending on its gas business", ["Revenue in 2026 was GBP 145.2bn"]),
+                 ("Eni expects stronger demand for gas exports", ["Revenue in 2026 was GBP 77.4bn"])) == []
+
+
+@pytest.mark.parametrize("one, two, n", [("Retail", "Wholesale", 0), ("Wholesale", "", 1), ("Trading", "Trading", 1), ("", "", 1)])
+def test_a_heading_of_its_own_on_each_page(tmp_path, one, two, n):
+    from engines.forge.one_value import two_values
+    pages = [("Trading performance", x, f"Revenue in 2026 was USD {y}m") for x, y in ((one, "8.9"), (two, "8.4"))]
+    assert len(two_values(labelled(tmp_path / "t.pptx", *pages))) == n
 
 
 @pytest.mark.parametrize("one, two", [("The year in short", "Our plan for the shops"), ("How the year went", "Why we ask now"), ("All shops at a glance", "Two things to decide")])

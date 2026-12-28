@@ -155,20 +155,16 @@ def _apart(one: set[str], two: set[str]) -> bool:
 
 
 def _under(slide) -> set[str]:
-    """The short texts of a slide that stand alone and hold no figure: "April 2026" under a title. Page numbers are left out."""
-    texts = (" ".join(sh.text_frame.text.split()) for sh in _shapes(slide.shapes) if sh.has_text_frame and sh.name != "Source")
-    return {t for t in texts if len(t.split()) <= 6 and not _split(t)[1] and not re.fullmatch(r"(?i)(?:page|slide)\s*\d+(?:\s*(?:of|/)\s*\d+)?", t)}
-
-
-def _labelled(one: set[str], two: set[str]) -> bool:
-    """Each slide has a short text with a number that the other has not (Wk 12 and Wk 13)."""
-    return all(any(re.search(r"\d", t) for t in side) for side in (one - two, two - one))
+    """The short texts of a slide beside its title that hold no figure: "April 2026", "Retail". Page numbers are left out."""
+    texts = (" ".join(sh.text_frame.text.split()) for sh in _shapes(slide.shapes) if sh.has_text_frame and sh.name != "Source"
+             and sh.shape_id != getattr(slide.shapes.title, "shape_id", None))
+    return {t for t in texts if 0 < len(t.split()) <= 6 and not _split(t)[1] and not re.fullmatch(r"(?i)(?:page|slide)\s*\d+(?:\s*(?:of|/)\s*\d+)?", t)}
 
 
 def _two_subjects(a: str, b: str, on_a: str, on_b: str) -> bool:
     """Each title opens with a word that the other slide does not have: "Footwear holds its margin", "Accessories earn more"."""
     x, y = (m.group().lower() if (m := re.match(r"[^\W\d_]{3,}|[A-Z]{2,}\b", t.strip())) else "" for t in (a, b))
-    return bool(x and y) and not {x, y} & _OPENS and x not in on_b.lower() and y not in on_a.lower()
+    return bool(x and y) and not {x, y} & _OPENS and not re.search(rf"\b{x}\b", on_b.lower()) and not re.search(rf"\b{y}\b", on_a.lower())
 
 
 def _said(slide) -> str:
@@ -239,18 +235,17 @@ def two_values(path) -> list[tuple[int, str]]:
                 continue
             if _two_things(heads[first[0] - 1], heads[n - 1]) or _kinds(under[first[0] - 1]) != _kinds(under[n - 1]):
                 continue
-            if not _IN_YEAR.search(key) and (timed[first[0] - 1] or timed[n - 1]) or _labelled(under[first[0] - 1], under[n - 1]):
+            if not _IN_YEAR.search(key) and (timed[first[0] - 1] or timed[n - 1]):
                 continue
             agree, differ = both[first[0], n]
             if differ > max(1, agree):
                 continue
-            if _other_number([heads[first[0] - 1]], [heads[n - 1]]) or _other_number(under[first[0] - 1], under[n - 1]):
+            if _other_number([heads[first[0] - 1]], [heads[n - 1]]):
                 continue
             x, y = parts[first[0] - 1], parts[n - 1]
             if x and y and x != y and heads[first[0] - 1] == heads[n - 1]:          # one page layout in two sections
                 continue
-            x, y = under[first[0] - 1], under[n - 1]
-            if _apart(_periods(" | ".join(x - y)), _periods(" | ".join(y - x))) or any(_two_things(v, w) for v in x - y for w in y - x):      # "Consumer products", "Enterprise products"
+            if under[first[0] - 1] - under[n - 1] and under[n - 1] - under[first[0] - 1]:      # a heading of its own on each: Retail and Wholesale, week 12 and 13
                 continue
             out.append((n, f"Slides {first[0]} and {n} give two values for one line: \"{first[2][:110]}\" and \"{line[:110]}\". If it is one figure, keep the right "
                            "one on both. If not, say on each slide what the figure is for."))
