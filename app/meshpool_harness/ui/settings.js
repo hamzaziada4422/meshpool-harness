@@ -214,6 +214,8 @@ function billingText(key) {
 // the answer when the gateway does not say.
 function creditLeft(k) {
   k = k || {};
+  // The service said it first: a person can have allowance left while the company has none.
+  if (k.source === "quota" && k.no_credit) return {line: "Your account has no credit left.", empty: true};
   if (k.available && k.budget != null && k.budget > 0) { const left = Math.max(0, k.budget - (k.spent || 0)); return {line: left > 0 ? `Credit left: ${fmtCost(left)}` : "Your account has no credit left.", empty: left <= 0}; }
   if (k.no_credit || (k.available && k.budget != null && k.spent >= k.budget)) return {line: "Your account has no credit left.", empty: true};
   // A wallet with no spending limit is prepaid credit, not a key budget.

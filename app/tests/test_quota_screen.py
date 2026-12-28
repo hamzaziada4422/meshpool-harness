@@ -104,3 +104,11 @@ def test_no_figure_is_not_shown_as_nothing_spent():
                   "message": "Ask your admin for a seat."}}
     bits = _show([sp])[0]["bits"]
     assert "$0.00" not in bits and "Ask your admin for a seat." in bits
+
+
+def test_allowance_left_is_not_credit_left_when_the_company_has_none():
+    sp = {"key": {"available": True, "spent": 1.25, "budget": 20.0, "source": "quota", "wallet": 0.0, "no_credit": True,
+                  "state": "EXHAUSTED_TENANT", "message": "Your company has run out of credit.", "models": []}}
+    got = _show([sp])[0]
+    assert got["left"] == {"line": "Your account has no credit left.", "empty": True}
+    assert "Your company has run out of credit." in got["bits"]
