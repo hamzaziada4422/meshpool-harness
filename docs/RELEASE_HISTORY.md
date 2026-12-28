@@ -2,6 +2,20 @@
 
 What changed in each meshpool release, newest first. The release page on GitHub shows only the latest release; [docs/SETUP.md](SETUP.md) has the install guide.
 
+**New in 0.0.55**
+- **Finance work is thought through before it is written.** For a loan, a buyout, a merger, a budget, a reconciliation or a model to be checked, meshpool first settles the answer, tries to prove it wrong, says when the brief contradicts itself, and only then writes the pages. It has a short guide for each of these jobs.
+- **A new deck is written slide by slide by the model itself, which then looks at every page.** Charts show the real scale, limits are dashed lines, tables line up, and nothing is squeezed at the foot of the page. A deck of your own is changed in place and keeps its look.
+- **The app gets out of the way.** meshpool no longer sends right work back for taste or house style. What is really wrong in a file goes back once, all together, and a figure that stands in your own file is told to you and never changed.
+- **Fewer ordinary requests are refused**, such as reading a workbook with a script or changing one cell of your own file.
+- **Long work ends.** The model has room to think and keeps its thinking from step to step. A long file is written in parts, and a job you stop goes on where it was.
+- **Short questions in a chat full of files get the full time.** "Should we take it?" after a loan paper was treated as a thirty second question.
+- **Your files stay yours.** In your own workbook only what you asked for changes: colours, widths, filters, merged cells and hidden sheets stay. Numbers written the French, German or Arabic way are read as they are meant.
+- **A page photographed askew is read line by line.** Before, a label could stand beside the figures of the next row. Arabic pages are read at two sizes, and the model is shown where they differ. Where only one reading closes a printed total, that figure is used, and the other one is shown beside it. If a figure in the finished file still differs from what the app read, the reply says which one to check. The reader is in the Windows and Linux apps. A message with such photos takes a little longer to start. The Mac app has no reader of its own, so there the model looks twice.
+- **Arabic pages read from the right**, in Word, PowerPoint, the preview and the PDF, with tables, bullets and charts.
+- **Finance services stand first in the list of connectors**, each with its own logo, what it gives and the licence it needs. New cards: LSEG, Aiera, Chronograph and Egnyte. LSEG and PitchBook ask for a client ID from the vendor, and the card shows the steps. Asana moved its service to a new address, so it needs to be set up once more.
+- **Plain workbooks come formatted**, with units, sources, checks that say what they compare, and pages that print.
+- **A reply that says "done" is checked against what was done.** If nothing changed, meshpool says so under the reply.
+
 **New in 0.0.54**
 - **Pages no longer jump when you scroll.** On Plugins, Memory, Recap and other pages, a small turn of the wheel could throw you to the end of the page, because the rule that keeps a chat at its newest message was at work on the pages too. We turned the wheel over every page, tab, settings section, file preview and side panel, in the engine the Mac app uses as well, and each one moves by what you turn.
 - **"Download all" and Download work on every reply.** After you added a message while meshpool was still working, the first reply's button said "That reply is no longer in this chat". In a chat left alone for a while, a button could also save another reply's files. Each button now finds its own reply. Download also keeps working after a restart for a file saved outside the chat's folder, and for a chat whose folder you took off the list. If a reply is really gone, meshpool offers all files of the chat.
