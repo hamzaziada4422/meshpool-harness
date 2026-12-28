@@ -6,8 +6,9 @@ hold a slide against the request or against its own chart, never against the oth
     two_values(path) -> [(slide, message)]
 
 What is compared is the same line, or the same row and column of a table, on two slides, and only one that names its year or
-the company: "We have 132 associates on shift" says neither, so what it is about stands around it. A year or a date is part of
-the words of a line, so last year beside this year is two lines. A rounded figure and a figure in another unit are no fault.
+the company: "We have 132 associates on shift" says neither, so what it is about stands around it. The company without a year
+is compared only when neither slide says a word about time. A year or a date is part of the words of a line, so last year
+beside this year is two lines. A rounded figure and a figure in another unit are no fault.
 Nor are two pages on two things (option A and B, two countries, the budget and the actual figures). Two pages with several
 lines in common that agree in none of them are about two things too, and a table is held against another only when some cell
 agrees: a slip is one figure among others that are right. The same fact told in other words is not seen here: read_through.py
@@ -26,10 +27,10 @@ _MON = (r"(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|au
 _MONTH_LIKE = r"(?:jan|feb|mar(?!k|gi|in)|apr|may|jun(?!ior)|jul|aug|sep|oct|nov|dec(?!i|l))[a-z]*"      # mars and juni too, not marketing
 _DATE = re.compile(rf"(?i)\b(?:\d{{1,2}}(?:st|nd|rd|th)?\s+{_MONTH_LIKE}|{_MONTH_LIKE}\s+\d{{1,2}}(?:st|nd|rd|th)?)\b(?!\d)|\b\d+(?:st|nd|rd|th)\b|\b\d{{4}}-\d\d-\d\d\b|\b\d{{1,2}}[./-]\d{{1,2}}[./-]\d{{2,4}}\b")
 # the number after one of these is a name: phase 1 and phase 2 are two things, not two values
-_NAMED = re.compile(r"(?i)\b(?:phase|step|option|stage|week|day|month|quarter|year|site|store|unit|tier|level|team|group|version|section|figure|table|exhibit|"
+_NAMED = re.compile(r"(?i)\b(?:phase|step|option|stage|week|wk|day|month|quarter|year|site|store|unit|tier|level|team|group|version|section|figure|table|exhibit|"
                     r"wave|workstream|scenario|item|no\.?|number|priority|risk|goal|part|plan|lot|zone|region|class|series|round|milestone|sprint|block|slide|"
                     r"page|case|model|line|route|branch|building|floor|room|question|top|paragraph|clause|article|note|annex|appendix|chapter|gate|rule|law|iso|ias|ifrs|iec|din|rfc|en)[\s-]*#?$")
-_COUNTED = re.compile(r"(?i)\b(?:(week|day|month|quarter|year|site|store|shop|branch|unit|team|group|region|zone|lot|line|route|phase|stage|wave|round|sprint|"
+_COUNTED = re.compile(r"(?i)\b(?:(week|wk|day|month|quarter|year|site|store|shop|branch|unit|team|group|region|zone|lot|line|route|phase|stage|wave|round|sprint|"
                       r"option|case|scenario|plan|model|version|class|building|floor|plant|warehouse|machine|client|project|product|series)\s*#?(\d{1,3})\b|(mon|tues|wednes|thurs|fri|satur|sun)days?\b)")
 _SUM = re.compile(r"(?i)^(?:total|subtotal|sum|other|average|source|note)s?\b")
 _ABOUT = re.compile(r"# (?:is|are|was|were)\b")              # "0.95 is not from a cited source": the figure is what the line is about
@@ -46,6 +47,9 @@ _PLACE = re.compile(r"(?i)(?:the )?(egypt|oman|saudi|ksa|uae|emirates|dubai|qata
                     r"latin america|middle east|gulf|gcc|mena|emea|apac)\b")
 _WORD = re.compile(r"[^\W\d_]{3,}")
 _WHOLE = re.compile(r"\b(?:company|group|firm)\b|(?<!\d)(?:19|20)\d\d(?!\d)")     # the line says whose figure it is, or of which year
+_IN_YEAR = re.compile(r"(?<!\d)(?:19|20)\d\d(?!\d)")
+_TIMED = re.compile(rf"(?i)\b(?:(?:to|yester|mon|tues|wednes|thurs|fri|satur|sun)?days?|daily|wks?|week\w*|months?|monthly|quarter\w*|years?|yearly|annual\w*|shifts?|seasons?|"
+                    rf"now|then|before|after|since|until|currently|last|next|previous|prior|earlier|later|{_MONTH_LIKE})\b")
 _KIND = re.compile(r"(?i)\b(actual|budget|forecast|target|estimate|guidance|restated|revised|draft|original|previous|prior|adjusted|reported|gross|net)(?:s|ed)?\b")
 _SIDES = re.compile(r"\b(option|case|scenario|variant|alternative|proposal|offer|bid|supplier|vendor|phase|stage|plan|model|version)s?\b")
 _NAME = re.compile(r"\b[A-Z][\w&.-]{0,60}[a-z]\w*|\b[A-Z]{2,}\b")
@@ -177,6 +181,18 @@ def _under(slide) -> set[str]:
     return {t for t in texts if len(t.split()) <= 6 and not _split(t)[1]}
 
 
+def _labelled(one: set[str], two: set[str]) -> bool:
+    """Each slide has a short text with a number that the other has not (Wk 12 and Wk 13), a page number apart."""
+    return all(any(re.search(r"\d", t) and not re.match(r"(?i)(?:page|slide)\b", t) for t in side) for side in (one - two, two - one))
+
+
+def _timed(slide) -> bool:
+    """Whether a slide says a word about time, its source line apart: a year, a month, a week, a shift, "today"."""
+    said = " | ".join([sh.text_frame.text for sh in _shapes(slide.shapes) if sh.has_text_frame and sh.name != "Source"]
+                      + [c.text for sh in _shapes(slide.shapes) if getattr(sh, "has_table", False) and sh.has_table for r in sh.table.rows for c in r.cells])
+    return bool(_TIMED.search(said) or _PERIOD.search(said) or _DATE.search(said))
+
+
 def _kinds(texts) -> set[str]:
     return set(_KIND.findall(" | ".join(texts).lower()))
 
@@ -209,6 +225,7 @@ def two_values(path) -> list[tuple[int, str]]:
     parts = sections([[t for sh in _shapes(s.shapes) for t in ([p.text.strip() for p in sh.text_frame.paragraphs] if sh.has_text_frame else
                                                                [] if mark and not getattr(sh, "has_chart", False) and not getattr(sh, "has_table", False) else ["not a section page"] * 9) if t]
                       for s, mark in zip(slides, marked)], marked)
+    timed = [_timed(s) for s in slides]
     at: dict[str, list] = {}
     for n, slide in enumerate(slides, 1):
         for key, figs, line, cell in () if is_hidden(slide) else _lines(slide):
@@ -220,7 +237,7 @@ def two_values(path) -> list[tuple[int, str]]:
                 if m != n and len(figs) == len(was):
                     both.setdefault((m, n, cell), [0, 0])[not all(map(_same, was, figs))] += 1
     out: list[tuple[int, str]] = []
-    for told in at.values():
+    for key, told in at.items():
         first = told[0]
         if len({n for n, *_ in told}) > 2 and len({tuple(f) for _, f, *_ in told}) == len(told):
             continue                                        # another value on each of three slides or more: a series
@@ -229,6 +246,8 @@ def two_values(path) -> list[tuple[int, str]]:
             if n == first[0] or len(figs) != len(first[1]) or all(_same(x, y) for x, y in zip(first[1], figs)) or a and b and not a & b:
                 continue
             if _two_things(heads[first[0] - 1], heads[n - 1]) or _kinds(under[first[0] - 1]) != _kinds(under[n - 1]):
+                continue
+            if not _IN_YEAR.search(key) and (timed[first[0] - 1] or timed[n - 1]) or _labelled(under[first[0] - 1], under[n - 1]):
                 continue
             agree, differ = both[first[0], n, cell]
             if agree < differ if cell else differ > max(1, agree):

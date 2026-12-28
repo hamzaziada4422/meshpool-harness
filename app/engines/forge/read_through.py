@@ -173,13 +173,14 @@ def _chart_lines(chart) -> list[str]:
                 vals = list(ser.values)
             except (ValueError, AttributeError):
                 vals = []
-            formats = [e.get("formatCode") or "" for e in ser._element.iter() if str(e.tag).endswith("}numFmt")]
+            formats = [re.sub(r'\\%|"[^"]*%[^"]*"', "literal", e.get("formatCode") or "") for e in ser._element.iter() if str(e.tag).endswith("}numFmt")]
             percent = any("%" in f for f in formats) and not isinstance(v0 := next((v for v in vals if v is not None), None), str) and v0 is not None
+            literal = not percent and any("literal" in f for f in formats)          # 0"%" shows 60 as 60%
             items = []
             for i, v in enumerate(vals):
                 if v is None:
                     continue
-                val_s = labels[at][i] if labels else f"{v * 100:g}%" if percent else _fmt_val(v)
+                val_s = labels[at][i] if labels else f"{v * 100:g}%" if percent else _fmt_val(v) + "%" * literal
                 cat = cats[i] if i < len(cats) and cats[i] else ""
                 items.append(f"{cat}: {val_s}" if cat else val_s)
             if items:

@@ -1025,3 +1025,23 @@ def test_a_hidden_slide_is_not_read(tmp_path):
 def test_a_hidden_or_empty_slide_ends_no_section():
     from engines.forge.read_through import sections
     assert sections([["Board"], ["Retail"], [""], ["Staff", "132"]], [True, True, False, False]) == ["", "Retail", "Retail", "Retail"]
+
+
+@pytest.mark.parametrize("fmt, value, shown", [('0"%"', 60, "60%"), ("0\\%", 60, "60%"), ("0%", 0.6, "60%"), ('0" % of plan"', 60, "60%"), ("0", 60, "60")])
+def test_a_chart_is_read_as_it_shows_its_figures(tmp_path, fmt, value, shown):
+    """0"%" writes a percent sign behind 60. It was read as 6000%."""
+    from pptx import Presentation
+    from pptx.chart.data import CategoryChartData
+    from pptx.enum.chart import XL_CHART_TYPE
+    from pptx.util import Inches
+
+    from engines.forge.read_through import _chart_lines
+    prs = Presentation()
+    data = CategoryChartData(number_format=fmt)
+    data.categories = ["On time"]
+    data.add_series("Deliveries", [value])
+    ch = prs.slides.add_slide(prs.slide_layouts[6]).shapes.add_chart(XL_CHART_TYPE.COLUMN_CLUSTERED, Inches(1), Inches(1), Inches(5), Inches(4), data).chart
+    ch.plots[0].has_data_labels = True
+    ch.plots[0].data_labels.number_format, ch.plots[0].data_labels.number_format_is_linked = fmt, False
+    ch._chartSpace.findall(".//" + "{http://schemas.openxmlformats.org/drawingml/2006/chart}ser")[0].append(ch.plots[0].data_labels._element)
+    assert [x for x in _chart_lines(ch) if "On time" in x] == [f"Deliveries: On time: {shown}"]

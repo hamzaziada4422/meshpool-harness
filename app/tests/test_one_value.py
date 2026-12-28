@@ -91,16 +91,16 @@ def test_the_same_line_about_two_countries(tmp_path):
     ("Ticket sales", "Ticket sales: online only", "We sold 1,200 tickets in 2026", "We sold 800 tickets in 2026"),
     ("All channels", "Online only", "Total ticket sales for 2026 reached 1,200", "Total ticket sales for 2026 reached 800"),
     ("Calendrier de collecte", "Calendrier de collecte", "La collecte hebdomadaire aura lieu le 12 mars 2026", "La collecte hebdomadaire aura lieu le 19 mars 2026"),
-    ("Sales in May have stabilized", "June results", "The company processed 4,000 orders", "The company processed 4,600 orders"),
-    ("Q1 results", "Highlights of Q2", "The revenue of the company was EUR 8.4m", "The revenue of the company was EUR 8.9m"),
-    ("March trading", "What changed in April", "The revenue of the company was EUR 8.4m", "The revenue of the company was EUR 8.9m"),
+    ("Sales in May have stabilized", "June results", "The company processed 4,000 orders in 2026", "The company processed 4,600 orders in 2026"),
+    ("Q1 results", "Highlights of Q2", "The revenue of the company was EUR 8.4m in 2026", "The revenue of the company was EUR 8.9m in 2026"),
+    ("March trading", "What changed in April", "The revenue of the company was EUR 8.4m in 2026", "The revenue of the company was EUR 8.9m in 2026"),
     ("Results for the year 2025", "What the company did in 2026", "The revenue of the company was EUR 8.4m", "The revenue of the company was EUR 8.9m"),
-    ("What may we spend in April?", "May spending limit", "The company plans to spend EUR 80,000", "The company plans to spend EUR 90,000"),
-    ("The stores that may open in April", "What we opened in May", "The company has 80 staff in training", "The company has 90 staff in training"),
-    ("In May we added a second intake", "April hiring was below plan", "The company hired 30 junior analysts", "The company hired 24 junior analysts"),
-    ("April budget: May we lift the cap?", "May spending limit", "The company plans to spend EUR 80,000", "The company plans to spend EUR 90,000"),
+    ("What may we spend in April?", "May spending limit", "The company plans to spend EUR 80,000 in 2026", "The company plans to spend EUR 90,000 in 2026"),
+    ("The stores that may open in April", "What we opened in May", "The company has 80 staff in training in 2026", "The company has 90 staff in training in 2026"),
+    ("In May we added a second intake", "April hiring was below plan", "The company hired 30 junior analysts in 2026", "The company hired 24 junior analysts in 2026"),
+    ("April budget: May we lift the cap?", "May spending limit", "The company plans to spend EUR 80,000 in 2026", "The company plans to spend EUR 90,000 in 2026"),
     ("What we may spend in Q4", "Investments the board may make in FY 2026", "The planned technology budget is EUR 4m", "The planned technology budget is EUR 5m"),
-    ("Results of April 2026", "Highlights of May 2026", "The company processed 4,000 orders", "The company processed 4,600 orders"),
+    ("Results of April 2026", "Highlights of May 2026", "The company processed 4,000 orders in 2026", "The company processed 4,600 orders in 2026"),
     (A, B, "The report of 2026-05-15 went to the board of the company", "The report of 2026-06-15 went to the board of the company"),
     (A, B, "The company works to ISO 9001 in every store", "The company works to ISO 14001 in every store"),
     (A, B, "Cost: EUR 2.0m", "Cost: EUR 3.0m"),                                    # nothing on the line says whose cost
@@ -134,7 +134,7 @@ def captioned(path, *pages):
 ])
 def test_the_period_stands_under_the_title(tmp_path, one, two, n):
     from engines.forge.one_value import two_values
-    path = captioned(tmp_path / "t.pptx", (one, "The company hired 24 junior analysts"), (two, "The company hired 30 junior analysts"))
+    path = captioned(tmp_path / "t.pptx", (one, "The company hired 24 junior analysts in 2026"), (two, "The company hired 30 junior analysts in 2026"))
     assert len(two_values(path)) == n
 
 
@@ -189,7 +189,7 @@ def test_a_date_of_publication_beside_the_month(tmp_path):
     from pptx.util import Inches
     from engines.forge.one_value import two_values
     prs = Presentation()
-    for month, out, line in (("April results", "Published: May the 15th", "The company processed 4,000 orders"), ("May results", "Published: June the 15th", "The company processed 4,600 orders")):
+    for month, out, line in (("April results", "Published: May the 15th", "The company processed 4,000 orders in 2026"), ("May results", "Published: June the 15th", "The company processed 4,600 orders in 2026")):
         s = prs.slides.add_slide(prs.slide_layouts[5])
         s.shapes.title.text = "Fulfillment update"
         for i, x in enumerate((month, out, line)):
@@ -199,7 +199,7 @@ def test_a_date_of_publication_beside_the_month(tmp_path):
 
 
 def test_one_month_on_both_pages_is_compared(tmp_path):
-    assert len(found(tmp_path, ("April in the north", ["The company operates 25 stores"]), ("What April brought", ["The company operates 40 stores"]))) == 1
+    assert len(found(tmp_path, ("April in the north", ["The company operated 25 stores in 2026"]), ("What April brought", ["The company operated 40 stores in 2026"]))) == 1
 
 
 def test_a_very_long_paragraph_takes_no_time():
@@ -336,6 +336,27 @@ def test_one_figure_in_two_number_formats(tmp_path, one, two, faults):
 def test_a_line_that_does_not_say_whose_figure_it_is(tmp_path, one, two, line, other):
     """Only a line that names its year or the company is held against another: the rest of what it is about stands around it."""
     assert found(tmp_path, (one, [line]), (two, [other])) == []
+
+
+@pytest.mark.parametrize("one, two, n", [
+    ("Wk 12", "Wk 13", 0),                                  # one line on two weekly pages, each right
+    ("Night shift", "The team is complete", 0),
+    ("As of today", "The team is complete", 0),
+    ("9 March", "16 March", 0),
+    ("Before the move", "After the move", 0),
+    ("The team is complete", "Hiring is closed", 1),
+])
+def test_the_company_without_a_year_is_compared_only_where_no_slide_speaks_of_time(tmp_path, one, two, n):
+    from engines.forge.one_value import two_values
+    line = "The company has {} associates on the floor"
+    assert len(two_values(captioned(tmp_path / "t.pptx", (one, line.format(132)), (two, line.format(148))))) == n
+
+
+@pytest.mark.parametrize("one, two, n", [("Wk 12", "Wk 13", 0), ("Week of 9 March", "Week of 16 March", 0), ("Wave 2a", "Wave 2b", 0), ("Page 2", "Page 3", 1), ("Wk 12", "Wk 12", 1)])
+def test_a_label_of_its_own_with_a_number_on_each_slide(tmp_path, one, two, n):
+    from engines.forge.one_value import two_values
+    line = "The company had {} associates on the late shift in 2026"
+    assert len(two_values(captioned(tmp_path / "t.pptx", (one, line.format(132)), (two, line.format(148))))) == n
 
 
 def test_one_slip_among_figures_that_agree(tmp_path):

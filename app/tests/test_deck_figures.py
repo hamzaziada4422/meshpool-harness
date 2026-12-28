@@ -471,7 +471,7 @@ def test_a_row_after_two_subtotals(tmp_path, total, right):
     d = Deck()
     p = d.page("Receipts held up in the week", source="Accounts")
     p.table(p.body, [["Receipts", "EGP m"], ["Domestic subtotal", "100"], ["Export subtotal", "50"], ["Customer refunds", "(10)"], ["Total actual receipts", total]], total=True)
-    assert [w for _, w in d.save(tmp_path / "t.pptx") if "add up" in w] == ([] if right else ["the table column 'EGP m' does not add up: total is 150, the rows sum to 140"])
+    assert [w for _, w in d.save(tmp_path / "t.pptx") if "add up" in w] == ([] if right else ["the table column 'EGP m' does not add up: total is 150, the rows sum to 140. If the total is right, say so in the name of its row (\"Total after eliminations\")"])
 
 
 def test_a_long_table_is_summed_in_no_time(tmp_path):
@@ -596,6 +596,40 @@ def test_a_day_without_a_value_does_not_end_the_save(tmp_path):
     assert (tmp_path / "x.pptx").exists() and [n for n, _ in faults] == [2]
 
 
+def test_a_day_without_a_value_leaves_the_others_to_support_the_text(tmp_path, capsys):
+    d = Deck()
+    d.figures({"visits": "1,200 visits"})
+    p = d.page("Tuesday brought EUR 150k", source="Clinic")
+    data = CategoryChartData()
+    data.categories = ["Mon", "Tue", "Wed"]
+    data.add_series("EUR k", [120, 150, 180])
+    ch = p.slide.shapes.add_chart(XL_CHART_TYPE.LINE, Inches(1), Inches(2), Inches(6), Inches(4), data).chart
+    ch._chartSpace.findall(".//" + qn("c:val") + "//" + qn("c:v"))[2].text = "#N/A"
+    ch.has_title = True
+    ch.chart_title.text_frame.text = "EUR k"
+    q = d.page("What it means", source="Clinic")
+    q.text(q.body, "The clinic took EUR 9.9m.")
+    faults = _figure_faults(d.save(tmp_path / "x.pptx"))
+    assert [w[:8] for n, w in faults if n == 2] == ["EUR 9.9m"] and "not checked" not in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("text, clean", [("The larger site took EUR 48.6m", True), ("The larger site took EUR 47.6m", False)])
+def test_the_points_of_a_scatter_chart_support_the_text(tmp_path, text, clean):
+    from pptx.chart.data import XyChartData
+    d = Deck()
+    d.figures({"visits": "1,200 visits"})
+    p = d.page(text, source="Clinic")
+    data = XyChartData()
+    s = data.add_series("Sites")
+    for x, y in ((1, 12.5), (2, 48.6)):
+        s.add_data_point(x, y)
+    ch = p.slide.shapes.add_chart(XL_CHART_TYPE.XY_SCATTER, Inches(1), Inches(2), Inches(6), Inches(4), data)
+    from deck import _slide_refs
+    assert 48.6 in [r[0] for r in _slide_refs(p)] and ch.has_chart
+    p.text(p.body, "Two sites of 48.6 and 12.5.")
+    assert ([f for f in _figure_faults(d.save(tmp_path / "x.pptx")) if "47.6" in f[1]] == []) == clean
+
+
 def test_a_check_that_breaks_does_not_end_the_save(tmp_path, monkeypatch, capsys):
     import deck as M
     monkeypatch.setattr(M, "_slide_refs", lambda page: 1 / 0)
@@ -619,6 +653,36 @@ def test_a_hidden_page_is_not_checked(tmp_path):
     assert _figure_faults(d.save(tmp_path / "y.pptx")) == []
 
 
+def test_a_total_on_a_hidden_page_is_not_checked(tmp_path):
+    d = Deck()
+    p = d.page("The forecast is a draft", source="Accounts")
+    p.table(p.body, [["Item", "EUR"], ["Rent", "120"], ["Pay", "500"], ["Total forecast costs", "800"]], total=True)
+    assert [w for _, w in d.save(tmp_path / "x.pptx") if "add up" in w]
+    p.slide._element.set("show", "0")
+    d.faults.clear()
+    assert [w for _, w in d.save(tmp_path / "y.pptx") if "add up" in w] == []
+
+
+@pytest.mark.parametrize("rows, right", [
+    ([["Queue", "Tickets"], ["Tier 1", "120"], ["Tier 2", "50"], ["Total", "145"]], True),              # 25 of them stood in both queues
+    ([["Queue", "Tickets"], ["Tier 1", "120"], ["Tier 2", "50"], ["Total", "110"]], False),             # fewer than one queue has
+    ([["Queue", "Tickets"], ["Tier 1", "120"], ["Tier 2", "50"], ["Total", "190"]], False),
+    ([["Queue", "Cost, EUR"], ["Tier 1", "120"], ["Tier 2", "50"], ["Total", "145"]], False),           # money is added up
+    ([["EUR m", "2026"], ["North", "120"], ["South", "50"], ["Total", "145"]], False),
+    ([["EUR m", "2026"], ["North", "120"], ["South", "50"], ["Total after eliminations", "145"]], True),
+    ([["EUR m", "2026"], ["North", "120"], ["South", "50"], ["Total (net of internal sales)", "145"]], True),
+    ([["Site", "Visits"], ["North", "1.2m"], ["South", "0.5m"], ["Total", "1.5m"]], True),             # one visitor on two sites
+    ([["Five largest clients, EUR m", "2026"], ["North", "120"], ["South", "50"], ["Total", "400"]], True),       # the others are not listed
+    ([["Our largest clients, EUR m", "2026"], ["North", "120"], ["South", "50"], ["Total", "145"]], False),
+])
+def test_a_count_may_hold_one_thing_twice_and_a_total_may_say_what_it_leaves_out(tmp_path, rows, right):
+    d = Deck()
+    p = d.page("The cost of the week in short", source="Service desk")
+    p.table(p.body, rows, total=True)
+    said = [w for _, w in d.save(tmp_path / "x.pptx") if "add up" in w]
+    assert said == [] if right else len(said) == 1 and "say so in the name of its row" in said[0]
+
+
 @pytest.mark.parametrize("rows", [
     [["GBP m", "2026"], ["Capital expenditure", "120"], ["Proceeds from sale of equipment", "50"], ["Total investing cash flow", "(70)"]],
     [["EUR m", "2026"], ["Cash and equivalents", "120"], ["Total non-current assets", "120"], ["Total assets", "240"]],
@@ -637,3 +701,18 @@ def test_a_run_of_signed_figures_is_no_telephone_number(tmp_path):
     assert len(_bullets(tmp_path, {"a": "8%"}, "Prices hold for the year", "It moved by +1.5m -2.5m")) == 1
     assert len(_bullets(tmp_path, {"a": "EGP 12,000,000"}, "Prices hold for the year", "It came to +12345678 EGP")) == 1
     assert _bullets(tmp_path, {"a": "8%"}, "Prices hold for the year", "Call +20 2 2736 0958 now", "Call 01012345678 now", "Call +44 (0)20 7946 0958 now") == []
+
+
+@pytest.mark.parametrize("figs, line, clean", [
+    ({"cash": "USD 12,500"}, "The bank shows USD 12,500 CR", True),            # a credit
+    ({"cash": "INR 12.5 crore"}, "The bank shows INR 12.5 Cr", True),
+    ({"cash": "INR 125 million"}, "The bank shows INR 12.5 Cr", True),
+    ({"cash": "INR 12.5 crore"}, "The bank shows INR 13.5 Cr", False),
+    ({"cash": "USD 12,500"}, "Inspect the emergency exits 2x per week", True),
+    ({"value": "8.5x EBITDA"}, "Inspect the emergency exits 2x per week", True),
+    ({"cash": "USD 12,500"}, "Overtime is paid at 1.5x", True),
+    ({"value": "8.5x EBITDA"}, "The offer is 9.5x EBITDA", False),
+    ({"value": "8.5x EBITDA"}, "The offer is 8.5x EBITDA", True),
+])
+def test_a_credit_and_a_number_of_times(tmp_path, figs, line, clean):
+    assert (_bullets(tmp_path, figs, "Prices hold for the year", line) == []) == clean
