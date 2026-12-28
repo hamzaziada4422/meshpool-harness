@@ -16,7 +16,7 @@ from __future__ import annotations
 import re
 
 from .common import open_pptx
-from .read_through import sections
+from .read_through import is_section_page, sections
 
 _FIG = re.compile(r"(?<![\w.,:/])[-+\u2212(]{0,2}\d[\d,]*(?:\.\d+)?(?![\d:/])")
 _YEAR = re.compile(r"(?:19|20)\d\d$")
@@ -174,8 +174,10 @@ def two_values(path) -> list[tuple[int, str]]:
     heads = [s.shapes.title.text_frame.text if s.shapes.title is not None else "" for s in slides]
     titles = [_names(t, lower, inside) for t in heads]
     under = [_under(s) for s in slides]
-    parts = sections([[t for sh in _shapes(s.shapes) for t in ([p.text.strip() for p in sh.text_frame.paragraphs] if sh.has_text_frame else ["a chart", "or a table"]) if t]
-                      for s in slides])
+    marked = [is_section_page(s) for s in slides]           # a picture on a section page is for looks, a chart or a table is not
+    parts = sections([[t for sh in _shapes(s.shapes) for t in ([p.text.strip() for p in sh.text_frame.paragraphs] if sh.has_text_frame else
+                                                               [] if mark and not getattr(sh, "has_chart", False) and not getattr(sh, "has_table", False) else ["not", "a", "section", "page"]) if t]
+                      for s, mark in zip(slides, marked)], marked)
     at: dict[str, list] = {}
     for n, slide in enumerate(slides, 1):
         for key, figs, line, cell in _lines(slide):

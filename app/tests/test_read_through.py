@@ -968,3 +968,44 @@ def test_a_repair_in_the_section_page_is_kept(tmp_path):
     deck("Galway in March")
     fails, unchecked = p43(g)
     assert fails == [] and len(unchecked) == 1 and calls == [1]
+
+
+@pytest.mark.parametrize("kind", ["pie3DChart", "bar3DChart", "area3DChart", "surfaceChart", "stockChart", "ofPieChart"])
+def test_a_chart_the_library_cannot_read_is_read_from_the_file(tmp_path, kind):
+    from pptx import Presentation
+    from pptx.chart.data import CategoryChartData
+    from pptx.enum.chart import XL_CHART_TYPE
+    from pptx.oxml.ns import qn
+    from engines.forge import read_through
+    prs = Presentation()
+    s = prs.slides.add_slide(prs.slide_layouts[5])
+    s.shapes.title.text = "Retail leads"
+    data = CategoryChartData()
+    data.categories = ["Retail", "Online"]
+    data.add_series("Share", (60, 40))
+    chart = s.shapes.add_chart(XL_CHART_TYPE.PIE, 0, 1500000, 5000000, 3000000, data).chart._chartSpace
+    chart.find(".//" + qn("c:pieChart")).tag = qn("c:" + kind)
+    prs.save(str(tmp_path / "x.pptx"))
+    (_, text), = read_through.pages(tmp_path / "x.pptx")
+    assert "Retail: 60" in text and "Online: 40" in text
+
+
+@pytest.mark.parametrize("was, now", [(("Cork in March", "Retail operations"), ("Galway in March", "Retail operations")),
+                                      (("Retail operations", "Cork in March"), ("Retail operations", "Galway in March"))])
+def test_a_repair_in_a_section_page_of_two_lines_is_kept(tmp_path, was, now):
+    from deck import Deck
+
+    def deck(section):
+        d = Deck()
+        d.cover("Two shops")
+        d.section(*section)
+        d.page("The plan for the shop").text(d.pages[-1].body, "Close the store")
+        d.section("Cork")
+        d.page("What we ask").text(d.pages[-1].body, "Keep the store open")
+        d.save(tmp_path / "plan.pptx")
+    calls, g = gate(tmp_path, 3, "Close the store", 5, "Keep the store open")
+    deck(was)
+    assert "Slides 3 and 5" in p43(g)[0][0]
+    deck(now)
+    fails, unchecked = p43(g)
+    assert fails == [] and len(unchecked) == 1 and calls == [1]

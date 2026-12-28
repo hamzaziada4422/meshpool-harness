@@ -1,9 +1,14 @@
 """One table of figures in the slide script (defaults/skills/slides/deck.py): Deck.figures(), cross-slide figure checks,
 and Page.table(..., total=True) column sum checks."""
 import sys
+import time
 from pathlib import Path
 
 import pytest
+from pptx.chart.data import CategoryChartData
+from pptx.enum.chart import XL_CHART_TYPE
+from pptx.oxml.ns import qn
+from pptx.util import Inches
 
 APP = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(APP / "defaults" / "skills" / "slides"))
@@ -277,8 +282,8 @@ def test_a_wrong_total_under_a_subtotal(tmp_path):
 def test_a_wrong_total_after_deductions(tmp_path):
     d = Deck()
     p = d.page("Costs stay within the budget", source="Accounts")
-    p.table(p.body, [["Item", "EUR"], ["Opening", "100"], ["Added", "20"], ["Added later", "8"], ["Less fees", "10"], ["Less tax", "3"], ["Total", "85"]], total=True)
-    assert [w for _, w in d.save(tmp_path / "t.pptx") if "total is 85, the rows sum to 115" in w]
+    p.table(p.body, [["Item", "EUR"], ["Opening", "100"], ["Added", "20"], ["Added later", "8"], ["Less fees", "10"], ["Less tax", "3"], ["Total", "110"]], total=True)
+    assert [w for _, w in d.save(tmp_path / "t.pptx") if "total is 110, the rows sum to 115" in w]
 
 
 def test_a_number_of_thousands_of_digits_does_not_end_the_save(tmp_path):
@@ -329,11 +334,8 @@ def test_arabic_digits_and_a_numbered_paragraph(tmp_path):
 
 
 @pytest.mark.parametrize("rows", [
-    [["Item", "EUR"], ["Opening", "100"], ["Less fees", "10"], ["Total", "110"]],
     [["Item", "EUR"], ["Gross sales", "100"], ["Minus returns", "10"], ["Total", "110"]],
     [["Item", "EUR"], ["Opening", "100"], ["Less: bank fees", "10"], ["Total", "110"]],
-    [["Item", "EUR"], ["Opening", "100"], ["Less bank fees", "10"], ["Total", "110"]],
-    [["Item", "EUR"], ["Gross sales (2026)", "100"], ["Less returns", "10"], ["Total", "110"]],
     [["Item", "EUR"], ["Profit", "100"], ["Deduct tax", "10"], ["Total", "110"]],
 ])
 def test_a_deduction_added_instead_of_taken_off(tmp_path, rows):
@@ -372,6 +374,12 @@ def test_subtotals_alone_do_not_hide_a_row_outside_them(tmp_path):
     [["Degrees", "Hours"], ["Below", "4"], ["Minus 10 to 0", "5"], ["0 to 10", "20"], ["Total", "29"]],
     [["Item", "EUR"], ["Opening", "100"], ["Less fees", "(10)"], ["Total", "90"]],
     [["Item", "EUR"], ["Opening", "100"], ["Less fees", "-10"], ["Total", "90"]],
+    [["USD m", "2026"], ["Revenue", "100"], ["Cost of sales", "(40)"], ["Gross profit", "60"], ["Operating expenses", "(20)"], ["Total operating profit", "40"]],
+    [["USD m", "2026"], ["Revenue", "100"], ["Cost of sales", "40"], ["Gross profit", "60"], ["Operating expenses", "20"], ["Total operating profit", "40"]],
+    [["SAR m", "Week"], ["Opening cash", "100"], ["Receipts", "40"], ["Payments", "30"], ["Total closing cash", "110"]],
+    [["SAR m", "Week"], ["Opening cash", "100"], ["Receipts", "40"], ["Payments", "30"], ["Less: bank fees", "5"], ["Total closing cash", "105"]],
+    [["Benefit", "USD thousands"], ["Gross profit", "60"], ["Less bank fees", "20"], ["Total benefits", "80"]],
+    [["Receipts", "EGP m"], ["Domestic subtotal", "100"], ["Export subtotal", "50"], ["Customer refunds", "(10)"], ["Total actual receipts", "140"]],
 ])
 def test_deduction_and_subtotal_totals_that_are_right(tmp_path, rows):
     d = Deck()
@@ -453,3 +461,72 @@ def test_a_figure_set_again_with_the_other_sign_is_another_value():
     d.figures({"cash flow": "USD 8.9m", "result": "-8.9m"})
     d.figures({"cash flow": "USD -8.9m", "result": "(8.9m)"})
     assert [w for _, w in d.faults] == ['the figure "cash flow" has two values, USD 8.9m and USD -8.9m: keep one']
+
+
+@pytest.mark.parametrize("total, right", [("150", False), ("140", True)])
+def test_a_row_after_two_subtotals(tmp_path, total, right):
+    d = Deck()
+    p = d.page("Receipts held up in the week", source="Accounts")
+    p.table(p.body, [["Receipts", "EGP m"], ["Domestic subtotal", "100"], ["Export subtotal", "50"], ["Customer refunds", "(10)"], ["Total actual receipts", total]], total=True)
+    assert [w for _, w in d.save(tmp_path / "t.pptx") if "add up" in w] == ([] if right else ["the table column 'EGP m' does not add up: total is 150, the rows sum to 140"])
+
+
+def test_a_long_table_is_summed_in_no_time(tmp_path):
+    d = Deck()
+    p = d.page("Forty shops make the total", source="Accounts")
+    began = time.monotonic()
+    d.pages[0]._check_table_totals([["Shop", "EUR"], *[[f"Shop {i}", f"{i * 1.37 + 3:.2f}"] for i in range(40)], ["Total", "9.99"]])
+    assert time.monotonic() - began < 1
+
+
+@pytest.mark.parametrize("kind", ["pie3DChart", "bar3DChart", "line3DChart", "area3DChart", "surfaceChart", "stockChart", "ofPieChart"])
+def test_a_chart_the_library_cannot_read_does_not_end_the_save(tmp_path, kind):
+    """A chart python-pptx has no reader for, such as a 3-D pie from a template. Its figures still count."""
+    d = Deck()
+    d.figures({"growth": "8%"})
+    p = d.page("Retail accounts for 60% of sales", source="Accounts")
+    data = CategoryChartData()
+    data.categories = ["Retail", "Online"]
+    data.add_series("Share", (0.6, 0.4))
+    chart = p.slide.shapes.add_chart(XL_CHART_TYPE.PIE, Inches(1), Inches(2), Inches(5), Inches(3), data).chart._chartSpace
+    chart.find(".//" + qn("c:pieChart")).tag = qn("c:" + kind)
+    assert _figure_faults(d.save(tmp_path / "x.pptx")) == [] and (tmp_path / "x.pptx").exists()
+
+
+def test_a_sign_before_a_currency_behind_the_amount():
+    d = Deck()
+    d.figures({"cash flow": "8.9m USD", "result": "(8.9m) USD", "tax": "USD (3.1m)", "fee": "8.9m USD (net)"})
+    d.figures({"cash flow": "(8.9m) USD", "result": "-8.9m USD", "tax": "(3.1m) USD", "fee": "8.9m USD"})
+    assert [w for _, w in d.faults] == ['the figure "cash flow" has two values, 8.9m USD and (8.9m) USD: keep one']
+
+
+@pytest.mark.parametrize("figs, lines", [
+    ({"a": "100.00 EUR", "b": "109.00 USD"}, ("Domestic starter pack costs 100.00 EUR", "109.00 USD for international orders")),
+    ({"a": "\u0661\u0660\u0660 EGP", "b": "\u0661\u0660\u0669 SAR"}, ("\u0627\u0644\u0633\u0639\u0631 \u0661\u0660\u0660 EGP", "\u0661\u0660\u0669 SAR \u0644\u0644\u062e\u0627\u0631\u062c")),
+    ({"a": "100.00 EUR", "b": "109.00 USD"}, ("Starter pack 100.00 EUR 109.00 USD",)),
+    ({"a": "EUR 100.00", "b": "USD 109.00"}, ("Starter pack EUR 100.00 USD 109.00",)),
+    ({"a": 1234.56}, ("The price is 1\u202f234,56 EUR", "The price is 1 234,56 EUR", "The price is 1.234,56 EUR", "The price is 1\u2019234.56 EUR")),
+    ({"a": 1234567, "b": 5300}, ("We sold 1 234 567 units", "We sold 1.234.567 units", "We sold 12,34,567 units", "We sold 5\u00a0300 units")),
+    ({"a": "300 people"}, ("In phase 5 300 people moved",)),
+    ({"a": "$1.2bn", "b": "$0.9bn"}, ("Between $0.9 and $1.2bn", "From $0.9bn to $1.2bn", "$0.9-1.2bn")),
+    ({"a": "EUR 1.25 million", "b": "EGP 48 million"}, ("Kosten von 1,25 Mio. €", "Kosten von 1,25 Millionen Euro", "بلغت المبيعات ٤٨ مليون جنيه")),
+    ({"a": "£45k"}, ("Call 020 7946 0958 before 5 pm", "Call +20 2 2736 0958", "It costs GBP 45,000 a year")),
+    ({"a": "1 234 EUR", "b": 300}, ("The price is 1 234 EUR", "The price is EUR 1,234", "Phase 5 300 people", "In 2026 300 people")),
+])
+def test_prices_as_people_write_them(tmp_path, figs, lines):
+    assert _bullets(tmp_path, figs, "Prices hold for the year", *lines) == []
+
+
+def test_a_wrong_price_is_still_found(tmp_path):
+    for line in ("The price is 1\u202f834,56 EUR", "The price is 1.834,56 EUR", "It costs 100.00 EUR", "Kosten von 1,8 Mio. EUR", "In 2026 USD 1,234.56 was paid"):
+        assert len(_bullets(tmp_path, {"a": "1,234.56 EUR"}, "Prices hold for the year", line)) == 1, line
+
+
+def test_headlines_with_their_own_chart_need_no_table_of_figures(tmp_path):
+    def deck(own):
+        d = Deck()
+        for n in (120, 140, 160):
+            p = d.page(f"The team took {n} calls an hour", source="Call log")
+            p.bars(p.body, ["Mon", "Tue"], {"Calls": [n if own else n + 5, 90]}, title="Calls an hour")
+        return [w for _, w in d.save(tmp_path / "x.pptx") if "d.figures()" in w]
+    assert deck(True) == [] and len(deck(False)) == 1

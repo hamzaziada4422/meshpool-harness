@@ -16,7 +16,7 @@ def make(path, *pages, cover=("Board meeting", "December 2026")):
     d.cover(*cover)
     for title, body in pages:
         if not body:
-            d.section(title)
+            d.section(*([title] if isinstance(title, str) else title))
             continue
         p = d.page(title, source="Management accounts 2026")
         if isinstance(body[0], (list, tuple)):
@@ -280,6 +280,13 @@ def test_one_page_layout_in_two_sections(tmp_path):
     assert found(tmp_path, ("Retail", []), (page, one), ("Online", []), (page, two)) == []
     assert len(found(tmp_path, ("Retail", []), (page, one), (page, two))) == 1            # one section, two values
     assert len(found(tmp_path, (page, one), ("Online", []), (page, two))) == 1            # a cover is no section
+
+
+def test_one_page_layout_in_two_sections_with_a_line_under_their_names(tmp_path):
+    page, one, two = "Weekly membership counts", ["The club has 840 active members"], ["The club has 920 active members"]
+    assert found(tmp_path, (("Retail", "Physical locations"), []), (page, one), (("Online", "Digital channels"), []), (page, two)) == []
+    assert found(tmp_path, (("Members", "Physical locations"), []), (page, one), (("Members", "Digital channels"), []), (page, two)) == []
+    assert len(found(tmp_path, (("Retail", "Physical locations"), []), (page, one), (page, two))) == 1
 
 
 # ---------------------------------------------------------------------------------------------- the last check of a turn

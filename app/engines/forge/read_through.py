@@ -155,13 +155,17 @@ def _chart_lines(chart) -> list[str]:
         if title:
             lines.append(title)
     plot_lines = []
-    for plot in chart.plots:
+    try:
+        plots = [(plot, list(plot.series)) for plot in chart.plots]
+    except (ValueError, NotImplementedError):                                      # a kind python-pptx has no reader for (3-D, surface, stock): from the XML
+        plots = []
+    for plot, series in plots:
         try:
             cats = [" ".join(str(c).split()) for c in plot.categories]
         except (ValueError, AttributeError):
             cats = []
-        labels = {i: said for i, said in enumerate(_shown(ser) for ser in plot.series) if said}
-        for at, ser in enumerate(plot.series):
+        labels = {i: said for i, said in enumerate(map(_shown, series)) if said}
+        for at, ser in enumerate(series):
             if labels and at not in labels:
                 continue                                    # the bars under a bridge's labels: its floor and its steps
             name = " ".join(str(ser.name or "").split())
@@ -210,8 +214,14 @@ def _shape_lines(shapes, skip: set[int] | None = None) -> list[str]:
     return out
 
 
-def pages(path: str | Path) -> list[tuple[int, str]]:
-    """Return [(slide_number, text), ...] for all slides (slide 1 included), without notes or slide numbers."""
+def is_section_page(slide) -> bool:
+    """Made from a layout for section pages or covers, so a line may stand under the name."""
+    return slide.slide_layout._element.get("type") in ("secHead", "title")
+
+
+def pages(path: str | Path, marked: list[bool] | None = None) -> list[tuple[int, str]]:
+    """Return [(slide_number, text), ...] for all slides (slide 1 included), without notes or slide numbers. marked takes
+    is_section_page() of each."""
     from pptx import Presentation
 
     prs = Presentation(str(path))
@@ -225,14 +235,17 @@ def pages(path: str | Path) -> list[tuple[int, str]]:
             lines.extend(_shape_lines([title]))
         lines.extend(_shape_lines(slide.shapes, skip=seen))
         result.append((idx, "\n".join(lines)))
+        if marked is not None:
+            marked.append(is_section_page(slide))
     return result
 
 
-def sections(slides: list[list[str]]) -> list[str]:
-    """For the lines of each slide, the section it stands in: the last slide before it that holds one line only. A cover is none."""
+def sections(slides: list[list[str]], marked: list[bool]) -> list[str]:
+    """For the lines of each slide, the section it stands in: the last slide before it that holds one line only, or one more
+    under it on a layout for section pages. A cover is none."""
     out, now = [], ""
-    for n, lines in enumerate(slides):
-        now = lines[0] if n and len(lines) == 1 else now
+    for n, (lines, mark) in enumerate(zip(slides, marked)):
+        now = " / ".join(lines) if n and lines and (len(lines) == 1 or mark and len(lines) <= 3) else now
         out.append(now)
     return out
 
@@ -313,12 +326,12 @@ def after_a_change(path: str | Path, found: list) -> tuple[list[tuple[int, str]]
     """What contradictions() found, held against the deck as it is now, without the model. A pair stands while both its slides
     read as they did, wherever they are now. It is repaired when a quote is gone. In between (a new heading over the same
     line) nobody can tell: the second list says what about."""
-    now = pages(path)
+    now = pages(path, marked := [])
     by_text: dict[str, list[int]] = {}
     for n, text in now:
         by_text.setdefault(text, []).append(n)              # twins share a text: keep every slide that has it
     texts = [text for _, text in now]
-    part = sections([text.split("\n") for text in texts])
+    part = sections([text.split("\n") for text in texts], marked)
     out, unsure = [], []
     for page_a, qa, page_b, qb, about, sa, sb, was in found:
         placed = _placed(page_a, sa, page_b, sb, by_text)
@@ -333,7 +346,7 @@ def after_a_change(path: str | Path, found: list) -> tuple[list[tuple[int, str]]
 def contradictions(path: str | Path, ask, found: list | None = None) -> list[tuple[int, str]]:
     """Read all slides once through ask(system, user, max_tokens) and return verified [(slide, message)]. found takes the
     pairs themselves, for after_a_change()."""
-    slide_pages = pages(path)
+    slide_pages = pages(path, marked := [])
     with_text = [(n, t) for n, t in slide_pages if t.strip()]
     if not with_text:
         return []
@@ -353,7 +366,7 @@ def contradictions(path: str | Path, ask, found: list | None = None) -> list[tup
         raise NotRead("the reply could not be read" if raw.strip() else "the model gave no reply")
 
     page_of = dict(slide_pages)
-    part = sections([text.split("\n") for _, text in slide_pages])
+    part = sections([text.split("\n") for _, text in slide_pages], marked)
     norm_by_slide = {n: _norm(t) for n, t in slide_pages}
     seen_keys: set[tuple] = set()
     out: list[tuple[int, str]] = []

@@ -325,18 +325,19 @@ class Deck:
     def _check_figures(self):
         """Every amount in slide text (cover and section pages too, not source, slide number or notes) must stand in
         d.figures() or in a chart or table on the same slide."""
-        per_slide = [(p, _extract_amounts(t)) for p in self.pages for t in ["\n".join(_slide_texts(p))]]
+        table_refs = [r for val in self._figs.values() for t in _readings(val) for r in _extract_refs(t, from_visual=False)]
+        open_ones = []
+        for p in self.pages:                                 # "phase 5 300 people" and "1 234 EUR": the reading that fits counts
+            lines = [[_extract_amounts(t) for t in _readings(line)] for line in "\n".join(_slide_texts(p)).split("\n")]
+            pool = table_refs + _slide_refs(p) if any(map(any, lines)) else []
+            open_ones.append((p, [x for ways in lines for x in min(([a[0] for a in amts if not _matches_any(a, pool)] for amts in ways), key=len)]))
         if not self._figures_called:
-            holding = [p for p, amts in per_slide if amts]
+            holding = [p for p, amts in open_ones if amts]
             if len(holding) >= 3:                            # one or two pages need no table
                 holding[0].fault("put the deck's figures into d.figures() once and write them from there, so the same number cannot drift across slides")
             return
-        table_refs = [r for val in self._figs.values() for r in _extract_refs(val, from_visual=False)]
-        for p, amts in per_slide:
-            if not amts:
-                continue
-            pool = table_refs + _slide_refs(p)
-            bad = list(dict.fromkeys(a[0] for a in amts if not _matches_any(a, pool)))
+        for p, amts in open_ones:
+            bad = list(dict.fromkeys(amts))
             if len(bad) == 1:
                 p.fault(f"{bad[0]} is not in d.figures(): take the figure from there, or add it there if it is another one")
             elif bad:
@@ -715,24 +716,13 @@ class Page:
             keys = {p[2] for p in parsed_body} | {parsed_tot[2]}
             if len(keys) > 1:
                 continue
-            subs = [bool(_TOTAL_ROW.search(_plain(r[0]))) for r in body]
-            values = [-abs(p[0]) if _LESS_ROW.search(_plain(r[0])) else p[0] for p, r in zip(parsed_body, body)]
-            total_sum = sum(v for v, sub in zip(values, subs) if not sub)
             min_dec = min([p[1] for p in parsed_body] + [parsed_tot[1]])
             tol = 0.5 * (10.0 ** -min_dec) * (len(parsed_body) + 1) + 1e-9
-            right = [total_sum]
-            names = [_plain(r[0]) for r, sub in zip(body, subs) if not sub]     # "Less fees" is taken off, "Less experienced" is not
-            taken = [n for n in names[1:] if _DEDUCT_ROW.search(n) or _LESS_COST.search(n) and _START_ROW.search(names[0])]
-            if not taken or _LESS_ROW.search(names[0]):
-                right.append(sum(p[0] for p, sub in zip(parsed_body, subs) if not sub))
-            if not any(_LESS_ROW.search(_plain(r[0])) for r in body):         # the rows added up, or the first less the others (a profit)
-                right.append(2 * values[0] - sum(values))
-            right.append(sum(-p[0] if _LESS_ROW.search(_plain(r[0])) else p[0] for p, r, sub in zip(parsed_body, body, subs) if not sub))   # less a tax of (10): a credit
-            if sum(subs) > 1 or subs[0] or subs[-1] or any(subs) and any(_COMPARED_ROW.search(_plain(r[0])) for r in body):
-                right.append(sum(v for v, sub in zip(values, subs) if sub))   # subtotals alone, but not one subtotal with a row left out after it
+            lines = [(p[0], _plain(r[0])) for p, r in zip(parsed_body, body)]
+            total_sum = _as_written(lines)
             if _ONE_IN_TWO.search(f"{head} {_plain(tot_row[0])}") and 0 < parsed_tot[0] < total_sum:
                 continue
-            if all(abs(r - parsed_tot[0]) > tol for r in right):
+            if not _can_make(lines, parsed_tot[0], tol):
                 col = head or f"column {c + 1}"
                 dec = parsed_tot[1]
                 comma = parsed_tot[3] or any(p[3] for p in parsed_body)
@@ -1168,8 +1158,8 @@ def _rule(cell, tag, width, color):
 
 # --------------------------------------------------------------------------------------------------- figure checks
 _CUR_CODES = r"EUR|USD|GBP|EGP|SEK|NOK|DKK|CHF|AUD|CAD|JPY|CNY|RMB|SAR|AED|INR|ZAR|PLN|BRL|MXN|SGD|HKD|NZD|KRW|TRY|QAR|KWD|BHD|OMR|MAD"
-_CUR_PRE = r"(?:(?:US|AU|CA|NZ|HK|SG|A|C)\$|[$€£¥]|(?:" + _CUR_CODES + r")(?=\s*[-+]?\d))"
-_CUR_POST = r"(?:[^\S\n]+(?:" + _CUR_CODES + r")\b(?!\s*[-+]?\d))"          # not the one in front of the next amount
+_CUR_PRE = r"(?:(?:US|AU|CA|NZ|HK|SG|A|C)\$|[$€£¥]|(?:" + _CUR_CODES + r")(?=[^\S\n\v]*[-+]?\d))"
+_CUR_POST = r"(?:[^\S\n\v]+(?:" + _CUR_CODES + r")\b(?![^\S\n\v]*[-+]?\d))"          # not the one in front of the next amount
 _SCALE_PAT = r"(?i:thousand|million|billion|mn|mm|bn|k|m)\b"
 _SCALE_MULT = {"k": 1e3, "thousand": 1e3, "m": 1e6, "mn": 1e6, "mm": 1e6, "million": 1e6, "bn": 1e9, "billion": 1e9}
 _SCALE_NORM = {"k": "k", "thousand": "k", "m": "m", "mn": "m", "mm": "m", "million": "m", "bn": "bn", "billion": "bn"}
@@ -1183,6 +1173,7 @@ _MONTHS = (r"(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|j
            r"oct(?:ober)?|nov(?:ember)?|dec(?:ember)?|(?:ال)?(?:يناير|فبراير|مارس|[أا]بريل|مايو|يونيو|يوليو|[أا]غسطس|سبتمبر|"
            r"[أا]كتوبر|نوفمبر|ديسمبر))")
 _NON_AMOUNTS = [
+    re.compile(r"(?<![\w.,])(?:\+|0(?=\d))[\d ()/-]{7,}\d(?![.,]?\d)"),                                 # a telephone number
     re.compile(r"\b\d{4}[-/.]\d{1,2}[-/.]\d{1,2}\b"),
     re.compile(r"\b\d{1,2}[-/.]\d{1,2}[-/.]\d{2,4}\b"),
     re.compile(r"\b\d{1,2}:\d{2}(?::\d{2})?(?:\s*(?:am|pm|a\.m\.|p\.m\.))?\b", re.I),
@@ -1205,11 +1196,7 @@ _RANGE = re.compile(r"(?<![\w.,/-])(\d[\d,]*(?:\.\d+)?)\s*[-–]\s*(\d[\d,]*(?:\
 _TOTAL_ROW = re.compile(r"(?i)\b(?:sub-?|grand )?totals?\b|\bsum\b|\ball (?:shops|stores|sites|regions|units|countries)\b|إجمالي|اجمالي|المجموع|مجموع")
 _DIGITS = str.maketrans("٠١٢٣٤٥٦٧٨٩٫٬٪", "0123456789.,%")
 _LESS_ROW = re.compile(r"(?i)^\s*(?:less(?!\s+than\b)|minus|deduct)\b")
-_DEDUCT_ROW = re.compile(r"(?i)^\s*(?:(?:minus|deduct)\s+(?![-+]?\d)|less\s*:)")
-_LESS_COST = re.compile(r"(?i)^\s*less(?!\s+than\b)\s+(?:[a-z-]+\s+)?(?:fees?|tax(?:es)?|vat|duties|levies|costs?|expenses?|discounts?|returns?|refunds?|"
-                        r"rebates?|commissions?|interest|provisions?|payments?|withdrawals?|charges?|deductions?)\s*(?:\(.*)?$")
-_START_ROW = re.compile(        # taken off when the rows start like this; in a survey or a list of benefits "Less interest 30" is added
-    r"(?i)^\s*(?:opening(?:\s+(?:balance|cash|position|amount))?|gross\s+(?:sales|revenues?|income|profit|pay|rent|proceeds|amount|price))\s*(?:\(.*)?$")
+_DEDUCT_ROW = re.compile(r"(?i)^\s*(?:(?:minus|deduct)\s+(?![-+]?\d)|less\s*:)")      # these say it; "Less bank fees" may be a benefit
 _COMPARED_ROW = re.compile(r"(?i)\b(?:prior|previous|last|budget(?:ed)?|plan(?:ned)?|target|forecast|benchmark|compar\w+)\b")
 _ONE_IN_TWO = re.compile(r"(?i)\b(?:customers|clients|users|visitors|members|people|unique|distinct|active)\b")    # counted once in the total
 _AMT_RE = re.compile(
@@ -1245,8 +1232,14 @@ def _norm_fig_text(text):
     return re.sub(r"\s+", " ", str(text).replace("\u00a0", " ").replace("\u202f", " ").replace("\u2212", "-").strip())
 
 
+_AFTER_AMOUNT = re.compile(r"(?<![\w.,])(?!(?:19|20)\d\d\s)\d[\d,.]*[^\S\n\v]*(?:" + _SCALE_PAT + r"[^\S\n\v]*)?$")
+
+
 def _cur_of(m):
-    """The currency the amount parser read, in front of the number or behind it."""
+    """The currency the amount parser read, in front of the number or behind it. None between two amounts on one line:
+    "100.00 EUR 109.00 USD" does not say whose it is."""
+    if (m.group("cur") or m.group("cur2") or "").strip().isalpha() and _AFTER_AMOUNT.search(m.string[max(0, m.start() - 40):m.start()]):
+        return ""
     return (m.group("cur") or m.group("cur2") or m.group("cur3") or "").strip()
 
 
@@ -1274,11 +1267,14 @@ def _curs_agree(a, b):
     return (ca in _CUR_BARE and cb in _CUR_BARE[ca]) or (cb in _CUR_BARE and ca in _CUR_BARE[cb])
 
 
+_IN_BRACKETS = re.compile(r"\s*(?:(?:" + _CUR_CODES + r"|[$€£¥])\s*)?\([^()]*\)\s*(?:" + _CUR_CODES + r"|[$€£¥])?\s*")      # (8.9m), USD (8.9m), (8.9m) USD
+
+
 def _amounts_of(text):
     """What a figure is worth, whatever its unit: EUR 8.9m and EUR 8,900k are one. The text itself when it holds no number."""
     s = _clean_scan(text)
     less = [bool(m.group("sign1") or m.group("sign2") or m.group("sign3")) and "-" in m.group(0) for m in _AMT_RE.finditer(s)]
-    less = less if len(less) != 1 else [less[0] or bool(re.fullmatch(r"\s*\(.*\)\s*", s))]
+    less = less if len(less) != 1 else [less[0] or bool(_IN_BRACKETS.fullmatch(s))]
     refs = _extract_refs(text)
     less = less if len(less) == len(refs) else [False] * len(refs)
     return [(-round(v, 6) if neg else round(v, 6), pct, cur) for (v, _, _, pct, _, cur), neg in zip(refs, less)] or text
@@ -1298,11 +1294,34 @@ def _clean_scan(text):
     return re.sub(r"(?<![\d,.])(\d{1,3}),(\d{1,2})(?![\d,])", r"\1.\2", s)      # 8,9 with a decimal comma
 
 
+_THOUSANDS = [re.compile(r"(?<![\w.,'’])\d{1,3}(?:" + sep + r"\d{3})+(?!\d|[.,]\d{3})") for sep in (" ", r"\.", "['’]")]
+_THOUSANDS.append(re.compile(r"(?<![\w.,])\d{1,2}(?:,\d\d)+,\d{3}(?![\d,])"))          # lakh and crore
+_SCALE_WORDS = [(re.compile(r"(?i)(?<=\d)\s*(?:" + words + r")(?!\w)\.?"), " " + scale) for scale, words in (
+    ("million", "millions|millionen|mio|mln|مليون|ملايين"), ("billion", "billions|milliarden|milliards?|mrd|مليار|مليارات"), ("thousand", "tausend|tsd|mille|ألف|الف|آلاف"))]
+_SCALE_ONCE = re.compile(r"(\d[\d,]*(?:\.\d+)?)(\s+(?:and|to|or)\s+(?:" + _CUR_PRE + r")?\s*\d[\d,]*(?:\.\d+)?\s*)(%|" + _SCALE_PAT + r")")      # $0.9 and $1.2bn
+
+
+def _joined(text):
+    """The text with thousands written the European, Swiss or Indian way (1 234 or 1.234, 1'234, 12,34,567) as one number, the
+    words for a million in other languages as "million", and a scale said once for two figures at both."""
+    s = str(text).translate(_DIGITS).replace("\u00a0", " ").replace("\u202f", " ").replace("\u2009", " ")
+    for pat in _THOUSANDS:
+        s = pat.sub(lambda m: re.sub(r"\D", "", m.group()), s)
+    for pat, scale in _SCALE_WORDS:
+        s = pat.sub(scale, s)
+    s = _SCALE_ONCE.sub(r"\1\3\2\3", s)
+    return re.sub(r"(?<![\d,.])(\d{4,}),(\d{1,2})(?![\d,])", r"\1.\2", s)
+
+
 def _mask_non_amounts(text):
     s = _clean_scan(text)
     for pat in _NON_AMOUNTS:
         s = pat.sub(lambda m: " " * len(m.group(0)), s)
     return _RANGE.sub(r"\1\3 to \2\3", s)                     # 10-15% is 10% to 15%
+
+
+def _readings(text):
+    return list(dict.fromkeys((str(text), _joined(text))))
 
 
 def _extract_amounts(text):
@@ -1398,7 +1417,7 @@ def _slide_refs(page):
             for r in t_rows:
                 for c, cell_text in enumerate(r):
                     sc = col_scales[c] if c < len(col_scales) and col_scales[c] != 1.0 else (row0_scale if row0_scale != 1.0 else t_scale)
-                    for val, mant, mult, is_pct, fv, cur in _extract_refs(cell_text, from_visual=True):
+                    for val, mant, mult, is_pct, fv, cur in (x for t in _readings(cell_text) for x in _extract_refs(t, from_visual=True)):
                         refs.append((val, mant, mult, is_pct, fv, cur))
                         if mult == 1.0 and not is_pct and sc > 1.0:
                             refs.append((val * sc, mant, sc, False, fv, cur))
@@ -1406,11 +1425,21 @@ def _slide_refs(page):
             ch_title = part_heads.get(id(sh._element), "")
             ch_scale = _detect_scale(ch_title)
             ch_pct = "%" in ch_title or bool(re.search(r"\bpercent", ch_title, re.I))
-            for plot in sh.chart.plots:
-                for cat in plot.categories or ():
+            try:
+                plots = [(plot, list(plot.categories or ()), list(plot.series)) for plot in sh.chart.plots]
+            except (ValueError, NotImplementedError):                               # a kind python-pptx has no reader for (3-D, surface, stock): from the XML
+                plots = []
+                for v in sh.chart._chartSpace.iterfind(".//" + qn("c:pt") + "/" + qn("c:v")):
+                    try:
+                        av = abs(float(v.text))
+                        refs += [(av, av, 1.0, ch_pct, True, "")] + [(av * ch_scale, av, ch_scale, False, True, "")] * (ch_scale > 1.0 and not ch_pct)
+                    except (TypeError, ValueError):
+                        refs += _extract_refs(v.text or "", from_visual=True)
+            for plot, cats, series in plots:
+                for cat in cats:
                     for val, mant, mult, is_pct, fv, cur in _extract_refs(str(cat), from_visual=True):
                         refs.append((val, mant, mult, is_pct, fv, cur))
-                for s in plot.series:
+                for s in series:
                     if s.name == "Below":
                         continue
                     if s.name == "Label":
@@ -1458,6 +1487,47 @@ def _matches_any(amt, refs):
             if not has_scale and not has_cur and dec > 0 and r_mult > 1.0 and abs(r_mant - mant) <= half_m:
                 return True
     return False
+
+
+def _as_written(lines):
+    """The rows added up as their words and signs say: what the message names."""
+    total, open_rows = 0.0, False
+    for v, name in lines:
+        if _TOTAL_ROW.search(name):
+            total, open_rows = total if open_rows else total + v, False
+        else:
+            total, open_rows = total + (-abs(v) if _LESS_ROW.search(name) else v), True
+    return total
+
+
+def _can_make(lines, want, tol):
+    """Whether any way of adding and taking away the rows gives the total. A table seldom says which rows are taken off
+    (receipts, then payments), so words do not decide it: only a total that no reading gives is wrong. A row that repeats the
+    result so far (gross profit) or is there to compare (last year, the budget) may be left out."""
+    ways = {(0.0, 0.0, False)}                               # the sum, the sum at the last result, any row taken yet
+    for v, name in lines:
+        sub, aside, new = _TOTAL_ROW.search(name), _COMPARED_ROW.search(name), set()
+        for total, last, begun in ways:
+            result = begun and min(abs(v - total), abs(v - total + last)) <= tol
+            if sub or result:
+                new.add((total, total, begun))
+            elif aside:
+                new.add((total, last, begun))
+            if sub and result:
+                continue
+            if _DEDUCT_ROW.search(name):
+                signs = {-abs(v), -v}
+            elif begun or _LESS_ROW.search(name):
+                signs = {v, -v}
+            else:
+                signs = {v}
+            for x in signs:
+                after = round(total + x, 6)
+                new.add((after, after if sub else last, True))
+        ways = new
+        if len(ways) > 20000:                                # so many ways that every total is one of them
+            return True
+    return any(abs(total - want) <= tol for total, _, _ in ways)
 
 
 def _parse_table_cell(text):
