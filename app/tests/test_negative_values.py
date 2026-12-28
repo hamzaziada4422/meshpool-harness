@@ -130,3 +130,76 @@ def test_the_figure_of_a_line_says_minus_as_the_bars_do(D):
     ch = p.line(box, ["2024", "2025", "2026"], {"Result": [4.0, -2.0, -6.0]}, title="Result, EUR m")
     fmts = {e.get("formatCode") for e in ch._chartSpace.iter(qn("c:numFmt")) if e.get("sourceLinked") == "0"}
     assert fmts and all("−" in f for f in fmts), fmts
+
+
+# ---------------------------------------------------------------------------------------------- the app's own engine
+def _drawn(chart, tmp_path, arch="column_trend"):
+    from pptx import Presentation
+
+    from engines.forge import render as R
+    slide = {"archetype": arch, "id": "s", "node": "1", "title": "Two shops lose money", "title_prov": ["F1"],
+             "chart": dict(chart, prov=["F1"]), "takeaway": {"text": "Two shops lose money", "prov": ["F1"]},
+             "bullets": [{"text": "Cork lost a customer", "prov": ["F1"]}, {"text": "Online is young", "prov": ["F1"]}],
+             "source": "Source: company accounts"}
+    out = tmp_path / "d.pptx"
+    R.render([slide], str(out))
+    return [s.chart for sl in Presentation(str(out)).slides for s in sl.shapes if getattr(s, "has_chart", False)]
+
+
+ENGINE = {kind + (" highlighted" if hl else ""): {
+    "kind": kind, "categories": SHOPS, "highlight_categories": hl,
+    "series": [{"name": "Result", "values": LOSS}]}
+    for kind in ("column", "bar", "diverging_bar") for hl in ([], ["Cork"])}       # it lists stacks with losses in words
+ENGINE["waterfall"] = {"kind": "waterfall", "categories": ["Sales", "Cost", "Gross", "Other", "Net"], "totals": [0, 2, 4],
+                       "series": [{"name": "Result", "values": [4, -6, -2, -1, -3]}]}
+
+
+@pytest.mark.parametrize("name", ENGINE)
+def test_the_engine(name, tmp_path):
+    charts = [c for c in _drawn(ENGINE[name], tmp_path) if _bars(c)]
+    assert charts
+    for ch in charts:
+        _keeps_its_side(ch)
+
+
+# -------------------------------------------------------------------------------------------------------- workbooks
+def _book_sides(path):
+    import zipfile
+
+    from lxml import etree
+    with zipfile.ZipFile(path) as z:
+        roots = [etree.fromstring(z.read(n)) for n in z.namelist() if n.startswith("xl/charts/chart")]
+    return [own.get("val") if own is not None else None for r in roots for ser in r.findall(".//" + qn("c:barChart") + "/" + qn("c:ser"))
+            for own in [ser.find(qn("c:invertIfNegative"))]]
+
+
+def test_a_workbook_the_app_builds(tmp_path):
+    from engines.sheets import builder as B
+    wb = B._Book()
+    ws = wb.active
+    for row in (["Shop", "Result"], ["Dublin", 1310], ["Cork", -640]):
+        ws.append(row)
+    B.chart(ws, "bar", (2, 1, 2, 3), (1, 2, 1, 3), "D2", "Result")
+    wb.save(tmp_path / "b.xlsx")
+    assert _book_sides(tmp_path / "b.xlsx") == ["0"]
+
+
+@pytest.mark.parametrize("asked", (None, True, False))
+def test_the_picture_of_a_chart_in_any_workbook(asked, tmp_path):
+    import openpyxl
+    from openpyxl.chart import BarChart, LineChart, Reference
+
+    from meshpool_harness.ui import sheet_charts
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    for row in (["Shop", "Result"], ["Dublin", 1310], ["Cork", -640]):
+        ws.append(row)
+    ch, line = BarChart(), LineChart()
+    for c in (ch, line):
+        c.add_data(Reference(ws, min_col=2, min_row=1, max_row=3), titles_from_data=True)
+    ch.series[0].invertIfNegative = asked
+    ch += line
+    ws.add_chart(ch, "D2")
+    wb.save(tmp_path / "u.xlsx")
+    assert sheet_charts._alone(tmp_path / "u.xlsx", tmp_path / "out.xlsx") == 1
+    assert _book_sides(tmp_path / "out.xlsx") == ["0"]

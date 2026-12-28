@@ -33,7 +33,7 @@ from pptx.enum.text import MSO_ANCHOR, PP_ALIGN
 from pptx.oxml.ns import qn
 from pptx.util import Emu, Inches, Pt
 
-from .common import numbers as number_tokens, open_pptx, positive_axis_ids, rate_years, replace_file
+from .common import every_chart, numbers as number_tokens, open_pptx, positive_axis_ids, rate_years, replace_file
 from . import client_frame as CLF
 from .density import condense
 from .shape import settle_in_place
@@ -8010,6 +8010,7 @@ def _render(slides: list[dict], out_path: str, template: str | None = None, carr
         errors.append(f"document properties skipped: {type(e).__name__}")
     from .unit_style import one_style
     one_style(prs, ctx.prov)                                # "bn" or "B", one of them in the whole deck
+    every_chart(prs)                                        # a loss is drawn as a loss
     prs.save(out_path)
     try:                                                    # P4: at most the density's sizes per text role
         from .typescale import harmonize

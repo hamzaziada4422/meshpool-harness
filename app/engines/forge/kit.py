@@ -12,9 +12,9 @@ from pptx.enum.shapes import MSO_SHAPE
 from pptx.oxml.ns import qn
 from lxml import etree
 try:
-    from .axis_ids import positive_axis_ids
+    from .axis_ids import every_chart, positive_axis_ids
 except ImportError:          # a deck script imports this file as plain `kit`, with its folder on the path
-    from axis_ids import positive_axis_ids
+    from axis_ids import every_chart, positive_axis_ids
 SKIPPED: list = []          # errors the kit carried on past, for a person reading a failed run
 import re
 
@@ -148,9 +148,7 @@ def _set_texts(sl, title, subtitle=None):
 def finalize(prs):
     """At save: the kept closing slide, its text replaced, moves to the end of the deck. A chart the
     script drew with python-pptx itself gets the axis ids Office accepts, as the kit's own charts do."""
-    for sl in prs.slides:
-        for sh in sl.shapes:
-            if getattr(sh,"has_chart",False): positive_axis_ids(sh.chart)
+    every_chart(prs)
     cv=KEPT.get("cover")
     if cv is not None and not KEPT.get("cover_used"):         # nobody drew a cover: the template's own cover must not ship with its words
         try:

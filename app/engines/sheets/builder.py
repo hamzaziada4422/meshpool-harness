@@ -14,6 +14,7 @@ from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 from openpyxl.utils import get_column_letter
 from openpyxl.workbook.defined_name import DefinedName
 
+from engines.forge.axis_ids import sheet_side
 from . import look
 
 
@@ -75,6 +76,7 @@ class _Book(Workbook):
                     if axis is not None and axis.delete is None:     # axes: a chart with no months and no amounts
                         axis.delete = False
                 _quiet_grid(ch)
+                sheet_side(ch)                                       # a loss is drawn as a loss
             _show_labels(ws)
             _wrap_lines(ws)
         look.finish(self)
