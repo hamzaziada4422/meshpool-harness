@@ -378,6 +378,9 @@ def test_subtotals_alone_do_not_hide_a_row_outside_them(tmp_path):
     [["USD m", "2026"], ["Revenue", "100"], ["Cost of sales", "40"], ["Gross profit", "60"], ["Operating expenses", "20"], ["Total operating profit", "40"]],
     [["SAR m", "Week"], ["Opening cash", "100"], ["Receipts", "40"], ["Payments", "30"], ["Total closing cash", "110"]],
     [["SAR m", "Week"], ["Opening cash", "100"], ["Receipts", "40"], ["Payments", "30"], ["Less: bank fees", "5"], ["Total closing cash", "105"]],
+    [["EUR m", "2026"], ["Current assets subtotal", "120"], ["Non-current assets subtotal", "120"], ["Total assets", "240"]],
+    [["EUR m", "2026"], ["Cash", "20"], ["Receivables", "100"], ["Total current assets", "120"], ["Plant", "120"], ["Total non-current assets", "120"], ["Total assets", "240"]],
+    [["GBP m", "2026"], ["Equipment bought", "100"], ["Software bought", "50"], ["Total investing cash flow", "(150)"]],
     [["Benefit", "USD thousands"], ["Gross profit", "60"], ["Less bank fees", "20"], ["Total benefits", "80"]],
     [["Receipts", "EGP m"], ["Domestic subtotal", "100"], ["Export subtotal", "50"], ["Customer refunds", "(10)"], ["Total actual receipts", "140"]],
 ])
@@ -508,6 +511,8 @@ def test_a_sign_before_a_currency_behind_the_amount():
     ({"a": 1234.56}, ("The price is 1\u202f234,56 EUR", "The price is 1 234,56 EUR", "The price is 1.234,56 EUR", "The price is 1\u2019234.56 EUR")),
     ({"a": 1234567, "b": 5300}, ("We sold 1 234 567 units", "We sold 1.234.567 units", "We sold 12,34,567 units", "We sold 5\u00a0300 units")),
     ({"a": "300 people"}, ("In phase 5 300 people moved",)),
+    ({"a": "INR 125,000,000", "b": "INR 1,250,000"}, ("Sales of INR 12.5 crore", "Sales of 12.5 crores", "Costs of INR 12.5 lakh", "Costs of 12.5 lakhs")),
+    ({"a": "INR 12.5 crore"}, ("Sales of INR 125 million",)),
     ({"a": "$1.2bn", "b": "$0.9bn"}, ("Between $0.9 and $1.2bn", "From $0.9bn to $1.2bn", "$0.9-1.2bn")),
     ({"a": "EUR 1.25 million", "b": "EGP 48 million"}, ("Kosten von 1,25 Mio. €", "Kosten von 1,25 Millionen Euro", "بلغت المبيعات ٤٨ مليون جنيه")),
     ({"a": "£45k"}, ("Call 020 7946 0958 before 5 pm", "Call +20 2 2736 0958", "It costs GBP 45,000 a year")),
@@ -530,3 +535,33 @@ def test_headlines_with_their_own_chart_need_no_table_of_figures(tmp_path):
             p.bars(p.body, ["Mon", "Tue"], {"Calls": [n if own else n + 5, 90]}, title="Calls an hour")
         return [w for _, w in d.save(tmp_path / "x.pptx") if "d.figures()" in w]
     assert deck(True) == [] and len(deck(False)) == 1
+
+
+@pytest.mark.parametrize("one, two", [("1 234 EUR", "EUR 1,234"), ("1.234 EUR", "EUR 1,234"), ("US$ (8.9m)", "-US$8.9m"), ("INR 12.5 crore", "INR 125 million"), ("8,9 Mio. EUR", "EUR 8.9m")])
+def test_one_figure_written_two_ways_is_one_value(one, two):
+    d = Deck()
+    d.figures({"price": one})
+    d.figures({"price": two})
+    assert d.faults == []
+
+
+@pytest.mark.parametrize("kind", ["pieChart", "doughnutChart", "pie3DChart", "ofPieChart"])
+def test_the_share_a_pie_shows_is_on_the_slide(tmp_path, kind):
+    """120 and 80 answers: the pie says 60% and 40%."""
+    def said(share):
+        d = Deck()
+        d.figures({"growth": "8%"})
+        p = d.page(f"Retail gave {share} of the answers", source="Survey")
+        data = CategoryChartData()
+        data.categories = ["Retail", "Online"]
+        data.add_series("Answers", (120, 80))
+        chart = p.slide.shapes.add_chart(XL_CHART_TYPE.PIE, Inches(1), Inches(2), Inches(5), Inches(3), data).chart._chartSpace
+        chart.find(".//" + qn("c:pieChart")).tag = qn("c:" + kind)
+        return _figure_faults(d.save(tmp_path / "x.pptx"))
+    assert said("60%") == [] and len(said("55%")) == 1
+
+
+def test_a_run_of_signed_figures_is_no_telephone_number(tmp_path):
+    assert len(_bullets(tmp_path, {"a": "8%"}, "Prices hold for the year", "It moved by +1.5m -2.5m")) == 1
+    assert len(_bullets(tmp_path, {"a": "EGP 12,000,000"}, "Prices hold for the year", "It came to +12345678 EGP")) == 1
+    assert _bullets(tmp_path, {"a": "8%"}, "Prices hold for the year", "Call +20 2 2736 0958 now", "Call 01012345678 now", "Call +44 (0)20 7946 0958 now") == []

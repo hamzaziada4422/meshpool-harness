@@ -16,7 +16,7 @@ from __future__ import annotations
 import re
 
 from .common import open_pptx
-from .read_through import is_section_page, sections
+from .read_through import is_hidden, is_section_page, sections
 
 _FIG = re.compile(r"(?<![\w.,:/])[-+\u2212(]{0,2}\d[\d,]*(?:\.\d+)?(?![\d:/])")
 _YEAR = re.compile(r"(?:19|20)\d\d$")
@@ -27,6 +27,8 @@ _DATE = re.compile(rf"(?i)\b(?:\d{{1,2}}(?:st|nd|rd|th)?\s+{_MONTH_LIKE}|{_MONTH
 _NAMED = re.compile(r"(?i)\b(?:phase|step|option|stage|week|day|month|quarter|year|site|store|unit|tier|level|team|group|version|section|figure|table|exhibit|"
                     r"wave|workstream|scenario|item|no\.?|number|priority|risk|goal|part|plan|lot|zone|region|class|series|round|milestone|sprint|block|slide|"
                     r"page|case|model|line|route|branch|building|floor|room|question|top|paragraph|clause|article|note|annex|appendix|chapter|gate|rule|law|iso|ias|ifrs|iec|din|rfc|en)[\s-]*#?$")
+_COUNTED = re.compile(r"(?i)\b(?:(week|day|month|quarter|year|site|store|shop|branch|unit|team|group|region|zone|lot|line|route|phase|stage|wave|round|sprint|"
+                      r"option|case|scenario|plan|model|version|class|building|floor|plant|warehouse|machine|client|project|product|series)\s*#?(\d{1,3})\b|(mon|tues|wednes|thurs|fri|satur|sun)days?\b)")
 _SUM = re.compile(r"(?i)^(?:total|subtotal|sum|other|average|source|note)s?\b")
 _ABOUT = re.compile(r"# (?:is|are|was|were)\b")              # "0.95 is not from a cited source": the figure is what the line is about
 _DIGITS = str.maketrans("٠١٢٣٤٥٦٧٨٩٫٬٪", "0123456789.,%")
@@ -79,8 +81,13 @@ def _plain(fig: str) -> str:
 
 
 def _same(a: str, b: str) -> bool:
-    """One value: equal, or the one with more digits rounds to the other. A sign is not compared ("fell by 5", "-5")."""
-    a, b = map(_plain, (a, b))
+    """One value: equal, or the one with more digits rounds to the other. A sign is not compared ("fell by 5", "-5"), and
+    1.234 may be a thousand as well as one and a bit."""
+    ways = [{_plain(x), re.sub(r"\D", "", x) if re.fullmatch(r"\D*\d{1,3}(?:\.\d{3})+", x) else _plain(x)} for x in (a, b)]
+    return any(_equal(x, y) for x in ways[0] for y in ways[1])
+
+
+def _equal(a: str, b: str) -> bool:
     dec = min(len(x.partition(".")[2]) for x in (a, b))
     return abs(float(a) - float(b)) <= 0.5 * 10 ** -dec + 1e-9 if a.count(".") != b.count(".") or len(a) != len(b) else float(a) == float(b)
 
@@ -136,6 +143,20 @@ def _names(title: str, lower: set[str], inside: set[str]) -> set[str]:
     return {w for w, at in found.items() if at or w in inside and w.lower() not in lower}
 
 
+def _numbered(texts) -> dict[str, set[str]]:
+    """What the texts number: week 12, site 4. And the days of the week they name."""
+    out: dict[str, set[str]] = {}
+    for word, no, day in _COUNTED.findall(" | ".join(texts)):
+        out.setdefault(word.lower() or "day", set()).add(no or day.lower()[:3])
+    return out
+
+
+def _other_number(one, two) -> bool:
+    """Both number one kind of thing, and not the same one."""
+    a, b = _numbered(one), _numbered(two)
+    return any(not a[k] & b[k] for k in a.keys() & b.keys())
+
+
 def _periods(title: str) -> set[str]:
     """The years, quarters, half-years and months a title names. FY25 is 2025."""
     return {(q or mon[:3] or year or "20" + short).lower() for q, mon, year, short in _PERIOD.findall(title)}
@@ -176,11 +197,11 @@ def two_values(path) -> list[tuple[int, str]]:
     under = [_under(s) for s in slides]
     marked = [is_section_page(s) for s in slides]           # a picture on a section page is for looks, a chart or a table is not
     parts = sections([[t for sh in _shapes(s.shapes) for t in ([p.text.strip() for p in sh.text_frame.paragraphs] if sh.has_text_frame else
-                                                               [] if mark and not getattr(sh, "has_chart", False) and not getattr(sh, "has_table", False) else ["not", "a", "section", "page"]) if t]
+                                                               [] if mark and not getattr(sh, "has_chart", False) and not getattr(sh, "has_table", False) else ["not a section page"] * 9) if t]
                       for s, mark in zip(slides, marked)], marked)
     at: dict[str, list] = {}
     for n, slide in enumerate(slides, 1):
-        for key, figs, line, cell in _lines(slide):
+        for key, figs, line, cell in () if is_hidden(slide) else _lines(slide):
             at.setdefault(key, []).append((n, figs, line, cell))
     out: list[tuple[int, str]] = []
     for told in at.values():
@@ -192,6 +213,8 @@ def two_values(path) -> list[tuple[int, str]]:
             if n == first[0] or len(figs) != len(first[1]) or all(_same(x, y) for x, y in zip(first[1], figs)) or a and b and not a & b:
                 continue
             if _two_things(heads[first[0] - 1], heads[n - 1]):
+                continue
+            if _other_number([heads[first[0] - 1]], [heads[n - 1]]) or _other_number(under[first[0] - 1], under[n - 1]):
                 continue
             x, y = parts[first[0] - 1], parts[n - 1]
             if x and y and x != y and heads[first[0] - 1] == heads[n - 1]:          # one page layout in two sections

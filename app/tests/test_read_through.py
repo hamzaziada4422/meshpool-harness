@@ -1009,3 +1009,19 @@ def test_a_repair_in_a_section_page_of_two_lines_is_kept(tmp_path, was, now):
     deck(now)
     fails, unchecked = p43(g)
     assert fails == [] and len(unchecked) == 1 and calls == [1]
+
+
+def test_a_hidden_slide_is_not_read(tmp_path):
+    from pptx import Presentation
+
+    from engines.forge import read_through
+    path = titled(tmp_path / "x.pptx", ("Cork", "Close the store"), ("Cork", "Keep the store open"))
+    prs = Presentation(str(path))
+    prs.slides[1]._element.set("show", "0")
+    prs.save(str(path))
+    assert [n for n, t in read_through.pages(path) if t] == [1]
+
+
+def test_a_hidden_or_empty_slide_ends_no_section():
+    from engines.forge.read_through import sections
+    assert sections([["Board"], ["Retail"], [""], ["Staff", "132"]], [True, True, False, False]) == ["", "Retail", "Retail", "Retail"]

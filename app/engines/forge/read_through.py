@@ -214,19 +214,29 @@ def _shape_lines(shapes, skip: set[int] | None = None) -> list[str]:
     return out
 
 
+def is_hidden(slide) -> bool:
+    """Not shown to the audience: an old version kept in the file contradicts nobody."""
+    return slide._element.get("show") in ("0", "false")
+
+
 def is_section_page(slide) -> bool:
     """Made from a layout for section pages or covers, so a line may stand under the name."""
     return slide.slide_layout._element.get("type") in ("secHead", "title")
 
 
 def pages(path: str | Path, marked: list[bool] | None = None) -> list[tuple[int, str]]:
-    """Return [(slide_number, text), ...] for all slides (slide 1 included), without notes or slide numbers. marked takes
-    is_section_page() of each."""
+    """Return [(slide_number, text), ...] for all slides (slide 1 included), without notes or slide numbers; no text for a hidden
+    one. marked takes is_section_page() of each."""
     from pptx import Presentation
 
     prs = Presentation(str(path))
     result: list[tuple[int, str]] = []
     for idx, slide in enumerate(prs.slides, 1):
+        if is_hidden(slide):
+            result.append((idx, ""))
+            if marked is not None:
+                marked.append(False)
+            continue
         lines: list[str] = []
         seen: set[int] = set()
         title = slide.shapes.title
@@ -241,11 +251,11 @@ def pages(path: str | Path, marked: list[bool] | None = None) -> list[tuple[int,
 
 
 def sections(slides: list[list[str]], marked: list[bool]) -> list[str]:
-    """For the lines of each slide, the section it stands in: the last slide before it that holds one line only, or one more
-    under it on a layout for section pages. A cover is none."""
+    """For the lines of each slide, the section it stands in: the last slide before it that holds one line only, or a few on a
+    layout for section pages (a line under the name, the words every page carries). A cover is none."""
     out, now = [], ""
     for n, (lines, mark) in enumerate(zip(slides, marked)):
-        now = " / ".join(lines) if n and lines and (len(lines) == 1 or mark and len(lines) <= 3) else now
+        now = " / ".join(lines) if n and any(lines) and (len(lines) == 1 or mark and len(lines) <= 8) else now
         out.append(now)
     return out
 

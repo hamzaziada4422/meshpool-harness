@@ -289,6 +289,51 @@ def test_one_page_layout_in_two_sections_with_a_line_under_their_names(tmp_path)
     assert len(found(tmp_path, (("Retail", "Physical locations"), []), (page, one), (page, two))) == 1
 
 
+def test_a_section_page_with_the_words_every_page_carries(tmp_path):
+    from engines.forge.one_value import two_values
+    from pptx import Presentation
+    from pptx.util import Inches
+    path = make(tmp_path / "t.pptx", (("Retail", "Physical locations"), []), ("Staff on shift this week", ["We have 132 associates on shift"]),
+                (("Online", "Digital channels"), []), ("Staff on shift this week", ["We have 148 associates on shift"]))
+    prs = Presentation(str(path))
+    for s in (prs.slides[1], prs.slides[3]):
+        for i, t in enumerate(("Operations team", "Internal use only", "December 2026")):
+            s.shapes.add_textbox(Inches(1 + 3 * i), Inches(7), Inches(2), Inches(0.3)).text_frame.text = t
+    prs.save(str(path))
+    assert two_values(path) == []
+
+
+@pytest.mark.parametrize("one, two", [("Week 12", "Week 13"), ("Staffing in week 12", "Staffing in week 13"), ("Site 4 at a glance", "Site 7 at a glance"),
+                                      ("Monday on the floor", "Tuesday on the floor"), ("Results, day 1", "Results, day 2")])
+def test_two_numbered_things_are_two_things(tmp_path, one, two):
+    line = "We have {} associates on shift"
+    assert found(tmp_path, (one, [line.format(132)]), (two, [line.format(148)])) == []
+    from engines.forge.one_value import two_values
+    assert two_values(labelled(tmp_path / "u.pptx", (A, one, line.format(132)), (A, two, line.format(148)))) == []
+
+
+def test_the_same_number_on_both_titles_hides_nothing(tmp_path):
+    line = "We have {} associates on shift"
+    assert len(found(tmp_path, ("Week 12 was busy at the dock", [line.format(132)]), ("Our plan holds after week 12", [line.format(148)]))) == 1
+
+
+@pytest.mark.parametrize("one, two, faults", [("EUR 1.234", "EUR 1,234", 0), ("EUR 1.234", "EUR 1,834", 1), ("1'234 EUR", "1,234 EUR", 0), ("EUR 1.234.567", "EUR 1,234,567", 0),
+                                              ("INR 12,34,567", "INR 1,234,567", 0)])
+def test_one_figure_in_two_number_formats(tmp_path, one, two, faults):
+    assert len(found(tmp_path, (A, [f"Maintenance costs {one} for each machine"]), (B, [f"Maintenance costs {two} for each machine"]))) == faults
+
+
+def test_a_hidden_slide_contradicts_nobody(tmp_path):
+    from engines.forge.one_value import two_values
+    from pptx import Presentation
+    path = make(tmp_path / "t.pptx", (A, ["We have 132 associates on shift"]), (B, ["We have 148 associates on shift"]))
+    assert len(two_values(path)) == 1
+    prs = Presentation(str(path))
+    prs.slides[2]._element.set("show", "0")
+    prs.save(str(path))
+    assert two_values(path) == []
+
+
 # ---------------------------------------------------------------------------------------------- the last check of a turn
 def sent_back(path):
     from meshpool_harness import office_finish as OF

@@ -1160,9 +1160,9 @@ def _rule(cell, tag, width, color):
 _CUR_CODES = r"EUR|USD|GBP|EGP|SEK|NOK|DKK|CHF|AUD|CAD|JPY|CNY|RMB|SAR|AED|INR|ZAR|PLN|BRL|MXN|SGD|HKD|NZD|KRW|TRY|QAR|KWD|BHD|OMR|MAD"
 _CUR_PRE = r"(?:(?:US|AU|CA|NZ|HK|SG|A|C)\$|[$€£¥]|(?:" + _CUR_CODES + r")(?=[^\S\n\v]*[-+]?\d))"
 _CUR_POST = r"(?:[^\S\n\v]+(?:" + _CUR_CODES + r")\b(?![^\S\n\v]*[-+]?\d))"          # not the one in front of the next amount
-_SCALE_PAT = r"(?i:thousand|million|billion|mn|mm|bn|k|m)\b"
-_SCALE_MULT = {"k": 1e3, "thousand": 1e3, "m": 1e6, "mn": 1e6, "mm": 1e6, "million": 1e6, "bn": 1e9, "billion": 1e9}
-_SCALE_NORM = {"k": "k", "thousand": "k", "m": "m", "mn": "m", "mm": "m", "million": "m", "bn": "bn", "billion": "bn"}
+_SCALE_PAT = r"(?i:thousand|million|billion|crore|lakh|mn|mm|bn|k|m)\b"
+_SCALE_MULT = {"k": 1e3, "thousand": 1e3, "m": 1e6, "mn": 1e6, "mm": 1e6, "million": 1e6, "bn": 1e9, "billion": 1e9, "lakh": 1e5, "crore": 1e7}
+_SCALE_NORM = {"k": "k", "thousand": "k", "m": "m", "mn": "m", "mm": "m", "million": "m", "bn": "bn", "billion": "bn", "lakh": "lakh", "crore": "crore"}
 _CUR_NORM = {"€": "EUR", "$": "USD", "us$": "USD", "£": "GBP"}
 _CUR_CODE_SET = set(_CUR_CODES.split("|"))
 # The other spellings _CUR_PRE reads. RMB and CNY are one money.
@@ -1173,7 +1173,7 @@ _MONTHS = (r"(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|j
            r"oct(?:ober)?|nov(?:ember)?|dec(?:ember)?|(?:ال)?(?:يناير|فبراير|مارس|[أا]بريل|مايو|يونيو|يوليو|[أا]غسطس|سبتمبر|"
            r"[أا]كتوبر|نوفمبر|ديسمبر))")
 _NON_AMOUNTS = [
-    re.compile(r"(?<![\w.,])(?:\+|0(?=\d))[\d ()/-]{7,}\d(?![.,]?\d)"),                                 # a telephone number
+    re.compile(r"(?<![\w.,])(?:0\d{8,}|(?:\+|0(?=\d))\d*(?:(?:[ /-]|\) ?| ?\()\d+){2,})(?![.,]?\d)"),       # a telephone number
     re.compile(r"\b\d{4}[-/.]\d{1,2}[-/.]\d{1,2}\b"),
     re.compile(r"\b\d{1,2}[-/.]\d{1,2}[-/.]\d{2,4}\b"),
     re.compile(r"\b\d{1,2}:\d{2}(?::\d{2})?(?:\s*(?:am|pm|a\.m\.|p\.m\.))?\b", re.I),
@@ -1267,7 +1267,7 @@ def _curs_agree(a, b):
     return (ca in _CUR_BARE and cb in _CUR_BARE[ca]) or (cb in _CUR_BARE and ca in _CUR_BARE[cb])
 
 
-_IN_BRACKETS = re.compile(r"\s*(?:(?:" + _CUR_CODES + r"|[$€£¥])\s*)?\([^()]*\)\s*(?:" + _CUR_CODES + r"|[$€£¥])?\s*")      # (8.9m), USD (8.9m), (8.9m) USD
+_IN_BRACKETS = re.compile(r"\s*(?:(?:" + _CUR_CODES + r"|(?:US|AU|CA|NZ|HK|SG|A|C)?[$€£¥])\s*)?\([^()]*\)\s*(?:" + _CUR_CODES + r"|[$€£¥])?\s*")      # (8.9m), USD (8.9m), (8.9m) USD
 
 
 def _amounts_of(text):
@@ -1281,7 +1281,11 @@ def _amounts_of(text):
 
 
 def _same_amounts(a, b):
-    """Same worth, and the same money when both sides name a currency."""
+    """Same worth, and the same money when both sides name a currency, in one of the ways to read them."""
+    return any(_same_worth(x, y) for x in _readings(a) for y in _readings(b))
+
+
+def _same_worth(a, b):
     aa, bb = _amounts_of(a), _amounts_of(b)
     if not isinstance(aa, list) or not isinstance(bb, list) or len(aa) != len(bb):
         return aa == bb
@@ -1297,7 +1301,8 @@ def _clean_scan(text):
 _THOUSANDS = [re.compile(r"(?<![\w.,'’])\d{1,3}(?:" + sep + r"\d{3})+(?!\d|[.,]\d{3})") for sep in (" ", r"\.", "['’]")]
 _THOUSANDS.append(re.compile(r"(?<![\w.,])\d{1,2}(?:,\d\d)+,\d{3}(?![\d,])"))          # lakh and crore
 _SCALE_WORDS = [(re.compile(r"(?i)(?<=\d)\s*(?:" + words + r")(?!\w)\.?"), " " + scale) for scale, words in (
-    ("million", "millions|millionen|mio|mln|مليون|ملايين"), ("billion", "billions|milliarden|milliards?|mrd|مليار|مليارات"), ("thousand", "tausend|tsd|mille|ألف|الف|آلاف"))]
+    ("million", "millions|millionen|mio|mln|مليون|ملايين"), ("billion", "billions|milliarden|milliards?|mrd|مليار|مليارات"), ("thousand", "tausend|tsd|mille|ألف|الف|آلاف"),
+    ("crore", "crores?|cr"), ("lakh", "lakhs?|lacs?"))]
 _SCALE_ONCE = re.compile(r"(\d[\d,]*(?:\.\d+)?)(\s+(?:and|to|or)\s+(?:" + _CUR_PRE + r")?\s*\d[\d,]*(?:\.\d+)?\s*)(%|" + _SCALE_PAT + r")")      # $0.9 and $1.2bn
 
 
@@ -1425,6 +1430,10 @@ def _slide_refs(page):
             ch_title = part_heads.get(id(sh._element), "")
             ch_scale = _detect_scale(ch_title)
             ch_pct = "%" in ch_title or bool(re.search(r"\bpercent", ch_title, re.I))
+            for pie in sh.chart._chartSpace.iter(*(qn(f"c:{kind}Chart") for kind in ("pie", "pie3D", "ofPie", "doughnut"))):
+                for ser in pie.iter(qn("c:ser")):            # a pie of 120 and 80 shows 60% and 40%
+                    vals = [abs(float(v.text)) for v in ser.iterfind(qn("c:val") + "//" + qn("c:v")) if re.fullmatch(r"[-+\d.eE]+", v.text or "")]
+                    refs += [(100 * v / sum(vals), 100 * v / sum(vals), 1.0, True, True, "") for v in vals if sum(vals)]
             try:
                 plots = [(plot, list(plot.categories or ()), list(plot.series)) for plot in sh.chart.plots]
             except (ValueError, NotImplementedError):                               # a kind python-pptx has no reader for (3-D, surface, stock): from the XML
@@ -1513,7 +1522,7 @@ def _can_make(lines, want, tol):
                 new.add((total, total, begun))
             elif aside:
                 new.add((total, last, begun))
-            if sub and result:
+            if sub and result and total != last:             # with rows of its own; two subtotals of one height are two
                 continue
             if _DEDUCT_ROW.search(name):
                 signs = {-abs(v), -v}
@@ -1527,7 +1536,7 @@ def _can_make(lines, want, tol):
         ways = new
         if len(ways) > 20000:                                # so many ways that every total is one of them
             return True
-    return any(abs(total - want) <= tol for total, _, _ in ways)
+    return any(abs(total - want) <= tol for total, _, _ in ways) or abs(_as_written(lines) + want) <= tol       # payments listed plain, their total (150)
 
 
 def _parse_table_cell(text):
