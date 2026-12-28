@@ -70,6 +70,50 @@ def out_of_credit(host: str = "") -> str:
             "then press Try again.")
 
 
+_MODEL_MONTH = re.compile(r"monthly_allowance_exceeded|month(?:['\u2019]s|ly) allowance for\b", re.I)
+_ASK_ADMIN = re.compile(r"ask (?:your |an |the )?(?:workspace |team |company )?admin|\badmin can (?:raise|top up|add)|"
+                        r"used your monthly (?:allowance|budget)", re.I)
+_COMPANY = re.compile(r"\b(?:company|workspace|team) (?:has|have) (?:used|run out|reached)", re.I)
+_FREE_MODEL = "A free model may still work: pick one in the model list."
+
+
+def _meshpool_host(host: str) -> bool:
+    return not host or str(host).endswith("meshpool.ai")
+
+
+def limit_words(raw: str, host: str = "") -> str:
+    """The sentence for a spent limit. The raw text starts with "QUOTA: " and then a status and body.
+    A model's monthly allowance keeps the service's words. A seat's limit and a company's credit tell the person to ask
+    their workspace admin. An empty wallet, HTTP 402 with nothing clearer, or a body that cannot be read keep
+    today's out-of-credit sentence. Never raises."""
+    try:
+        text = str(raw or "")
+        if text.startswith("QUOTA:"):
+            text = text[6:].lstrip()
+        status, rest = parse(text)
+        body = rest if status is not None else text
+        words = said(body)
+        blob = f"{words} {body}"
+        mesh = _meshpool_host(host)
+        free = f" {_FREE_MODEL}" if mesh else ""
+        if re.search(r"\bfree\b", words, re.I):
+            free = ""                              # the service names its free model itself
+        if _MODEL_MONTH.search(blob) and not re.search(r"used your monthly", words, re.I):
+            sentence = scrub(words).strip() if words else "This month's allowance for this model is used."
+            if sentence[-1:] not in ".!?":
+                sentence += "."
+            return f"{sentence} Switch to another model to go on, or wait until next month.{free}"
+        if _COMPANY.search(words):
+            add = ", or add it at meshpool.ai if that is you" if mesh else ""
+            return f"Your company has used its credit or budget. Ask your workspace admin to add more{add}.{free}"
+        if _ASK_ADMIN.search(blob):
+            return f"The spending limit set for you is reached. Ask your workspace admin to raise it.{free}"
+        return out_of_credit("" if mesh else host)
+    except Exception as exc:                       # a body that cannot be read must still yield a sentence
+        swallowed(exc, "core.errtext.limit_words")
+        return out_of_credit(host)
+
+
 def _one_line(text: str, n: int = 220) -> str:
     t = " ".join(str(text or "").split())
     if len(t) <= n:
