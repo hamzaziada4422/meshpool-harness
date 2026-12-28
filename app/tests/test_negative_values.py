@@ -270,7 +270,35 @@ def test_a_waterfall_to_nothing_ends_at_nothing(D, bridge):
     for ch in (kit.waterfall(prs.slides.add_slide(prs.slide_layouts[6]), 1, 1, 6, 4, steps), p.bridge(box, bridge, title="Result, EUR m")):
         assert not [s.name for s in ch.plots[0].series if "zero" in s.name]
         assert all(abs(v - round(v, 2)) < 1e-6 and abs(v) > 1e-6 for s in ch.plots[0].series if s.name != "Label" for v in s.values if v), [list(s.values) for s in ch.plots[0].series]
+        assert not [v for s in ch.plots[0].series if s.name != "Label" for v in list(s.values)[-1:] if v]
         assert "−0.0" not in "".join(t.text for t in ch._chartSpace.iter(qn("a:t")))
+
+
+def test_a_small_balance_of_large_amounts_is_kept(D):
+    """100 billion in, nearly all of it out: the 0.25 that stays is a balance, not a rest of the computer's own rounding."""
+    from pptx import Presentation
+
+    from engines.forge import kit
+    steps = [("Opening", 100_000_000_000.00), ("Settled", -99_999_999_999.85), ("Adjusted", 0.10), ("Funded", 40_000_000_000.00), ("Closing", 40_000_000_000.25)]
+    prs = Presentation()
+    p, box = _page(D)
+    k = kit.waterfall(prs.slides.add_slide(prs.slide_layouts[6]), 1, 1, 6, 4, [(n, v, "start" if not i else "end" if i == 4 else "delta") for i, (n, v) in enumerate(steps)])
+    assert abs(list(k.plots[0].series)[1].values[4] - 40_000_000_000.25) < 1e-3
+    b = p.bridge(box, steps, title="Cash, EUR")
+    assert any(abs(s.values[2] or 0) > 0.09 for s in b.plots[0].series if s.name not in ("Label", "Below"))
+
+
+def test_the_kits_waterfall_takes_decimals_that_may_not_meet_a_float():
+    import decimal
+
+    from pptx import Presentation
+
+    from engines.forge import kit
+    D_ = decimal.Decimal
+    with decimal.localcontext() as c:
+        c.traps[decimal.FloatOperation] = True
+        slide = Presentation()
+        kit.waterfall(slide.slides.add_slide(slide.slide_layouts[6]), 1, 1, 6, 4, [("Opening", D_("1.00"), "start"), ("Receipts", D_("0.15"), "delta"), ("Closing", None, "end")])
 
 
 def test_the_kits_waterfall_rounds_exact_amounts_as_before():

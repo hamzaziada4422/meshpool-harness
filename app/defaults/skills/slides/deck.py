@@ -751,13 +751,13 @@ class Page:
         off = max(1.6 * 10 ** -typed if typed < 2 else 0, 0.051 * max(1, 10 ** (len(str(int(max(abs(float(st[1])) for st in steps)))) - 3)))    # figures rounded before
         fmt = fmt or "{:,.%df}" % _places(_fits_all({"": [st[1] for st in steps]}))
         say = fmt.format if "{" in fmt else lambda v: _say(fmt, v)              # "#,##0", as the other charts take it
-        spans, at, tiny = [], 0.0, 1e-12 * sum(abs(float(st[1])) for st in steps)
+        spans, at, tiny = [], 0.0, len(steps) * math.ulp(sum(abs(float(st[1])) for st in steps))
         for i, st in enumerate(steps):
             name, v = st[0], float(st[1])
             tot = i in (0, len(steps) - 1) or (len(st) > 2 and st[2] == "total")
             if tot and i and abs(at - v) > off:
                 self.fault(f"the bridge does not add up: {name} is {v:g}, the steps before it give {at:g}")
-            then = at + v if abs(at + v) > tiny else 0.0       # 0.3 - 0.1 - 0.2 is nothing, not a loss of 0.00000000000000003
+            then = at + v if abs(at + v) > tiny else 0.0       # 0.3 - 0.1 - 0.2 leaves 0.00000000000000003, the computer's own rounding
             lo, hi = (min(0, v), max(0, v)) if tot else (min(at, then), max(at, then))
             at = v if tot else then
             how = st[2] if len(st) > 2 else ""
