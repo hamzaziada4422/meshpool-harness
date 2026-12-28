@@ -9,18 +9,13 @@ One desktop agent for code, documents, spreadsheets, decks and research, on any 
 - **Sub-agents, after Hermes Agent.** A big job is split between sub-agents that work in parallel inside your chat, with Stop and Undo.
 - **Every agent in one place.** Hermes, Codex and OpenCode run in the app too, and in Auto meshpool picks the one that suits each request.
 
-**New in 0.0.56**
-- **A loss is drawn as a loss.** In the preview and in PDFs, a negative bar could stand above the axis, so a loss of 640 looked like a profit of 640, and a bridge below zero was empty or upside down. The figures in the files were right, the picture was not. Charts that meshpool makes in decks and workbooks are now drawn the right way, and their axes no longer cut a loss off.
-- **One figure has one value on every slide.** The slides of a deck are compared with each other, and a new deck written slide by slide is also read once for statements that cannot both be true. If two slides disagree, the reply names them. The deck is not changed for it, so look at those slides. The reading adds up to about 35 seconds to a deck.
-- **A file you attached is never called missing.** A message with a Word file attached could be answered with "I could not find a usable file". A file that was promised and not saved is asked for once more, and if it still isn't there you get a "Make it now" button.
-- **"Give me that as a PDF" converts the file you have**, with the same layout. Before, it could write a new PDF that looked different.
-- **Arabic pages:** a title or heading that stands on the wrong side is now found by the check.
-- **Smaller repairs.** Slide titles no longer break inside an amount ("EGP" / "95m"), a deck whose figures are right gets no warning under it, and the guide on company sales now covers taking net debt off the price.
+**New in 0.0.57**
+- **A loss in a file you bring is drawn as a loss.** 0.0.56 put this right for the charts meshpool makes. Now the preview and the PDF also draw a negative bar on the right side in a deck, workbook or document that came from somewhere else, or from a script. The picture is made from a corrected copy that is thrown away: your own file is only read, never changed.
 
-**0.0.55 brought** finance work that is thought through before it is written, decks written slide by slide, fewer needless messages from the app, and Arabic pages that read from the right. The [release history](https://github.com/hamzaziada4422/meshpool-harness/blob/main/docs/RELEASE_HISTORY.md) lists it all.
+**0.0.56 brought** the same repair for meshpool's own charts, a check that one figure has one value on every slide, attached files that are no longer called missing, and "give me that as a PDF" that converts the file you have. The [release history](https://github.com/hamzaziada4422/meshpool-harness/blob/main/docs/RELEASE_HISTORY.md) lists it all.
 
 **Known issues**
-- A chart in a file you bring yourself, or in one a script writes without meshpool's own helpers, can still show a negative bar above the axis in the preview and the PDF. The file itself is right.
+- A file that shows its own file path in a header, a footer or a cell is drawn as before, so a loss in its charts can still stand on the wrong side in the preview and the PDF. The same goes for an export with options of a file that links to files beside it. A preview picture kept from before this update also stays until it is made again.
 - The comparison of slides is careful on purpose and does not find every contradiction. A long deck may not be read in time; the reply then says so.
 - The finance work was tried with a small test model. The default model has not been measured on finance work yet: read a paper or a model before you send it on.
 - A deck takes minutes, not seconds, and a long one can take more than ten.

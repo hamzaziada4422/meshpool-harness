@@ -2,6 +2,14 @@
 
 What changed in each meshpool release, newest first. The release page on GitHub shows only the latest release; [docs/SETUP.md](SETUP.md) has the install guide.
 
+**New in 0.0.56**
+- **A loss is drawn as a loss.** In the preview and in PDFs, a negative bar could stand above the axis, so a loss of 640 looked like a profit of 640, and a bridge below zero was empty or upside down. The figures in the files were right, the picture was not. Charts that meshpool makes in decks and workbooks are now drawn the right way, and their axes no longer cut a loss off.
+- **One figure has one value on every slide.** The slides of a deck are compared with each other, and a new deck written slide by slide is also read once for statements that cannot both be true. If two slides disagree, the reply names them. The deck is not changed for it, so look at those slides. The reading adds up to about 35 seconds to a deck.
+- **A file you attached is never called missing.** A message with a Word file attached could be answered with "I could not find a usable file". A file that was promised and not saved is asked for once more, and if it still isn't there you get a "Make it now" button.
+- **"Give me that as a PDF" converts the file you have**, with the same layout. Before, it could write a new PDF that looked different.
+- **Arabic pages:** a title or heading that stands on the wrong side is now found by the check.
+- **Smaller repairs.** Slide titles no longer break inside an amount ("EGP" / "95m"), a deck whose figures are right gets no warning under it, and the guide on company sales now covers taking net debt off the price.
+
 **New in 0.0.55**
 - **Finance work is thought through before it is written.** For a loan, a buyout, a merger, a budget, a reconciliation or a model to be checked, meshpool first settles the answer, tries to prove it wrong, says when the brief contradicts itself, and only then writes the pages. It has a short guide for each of these jobs.
 - **A new deck is written slide by slide by the model itself, which then looks at every page.** Charts show the real scale, limits are dashed lines, tables line up, and nothing is squeezed at the foot of the page. A deck of your own is changed in place and keeps its look.
