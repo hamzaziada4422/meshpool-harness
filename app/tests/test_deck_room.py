@@ -3,6 +3,7 @@ a page blank, and save() then asked for more words: pages told one figure three 
 import sys
 from pathlib import Path
 
+import pytest
 from pptx.enum.dml import MSO_THEME_COLOR as TC
 
 APP = Path(__file__).resolve().parents[1]
@@ -108,3 +109,28 @@ def test_a_page_with_an_empty_lower_third_gets_a_note_and_no_fault(tmp_path):
     assert d.save(tmp_path / "e.pptx") == []
     assert [w for w in _notes(d, p) if "of the page is empty" in w]
     assert not [w for w in _notes(d, whole) if "empty" in w]
+
+
+def test_a_long_headline_figure_that_fits_is_no_fault(tmp_path):
+    d = Deck()
+    p = d.page("Issuer balances at the end of May", source="Debt register, May")
+    a, b = p.body.cols(1, 5)
+    p.numbers(a, *((f"EUR \u221212,{345 - i:03d}.67m", f"Issuer {i + 1}") for i in range(4)))
+    p.bars(b, ["Feb", "Mar", "Apr", "May"], {"All issuers": [-50000, -49700, -49500, -49376.68]}, title="Net debt across all issuers, EUR million")
+    assert d.save(tmp_path / "f.pptx") == []
+
+
+@pytest.mark.parametrize("paper", [None, "A4"])
+def test_a_timeline_or_a_comparison_may_stand_alone(tmp_path, paper):
+    d = Deck(**({"paper": paper} if paper else {}))
+    p = d.page("Three milestones govern the rollout", source="Approved plan, May")
+    p.timeline(p.body, ("12 May", "Bank signs", "CFO"), ("1 June", "Lease begins", "Facilities"), ("8 June", "Open", "Operations"))
+    q = d.page("Buying costs eight times as much up front", source="Approved plan, May")
+    q.compare(q.body, ["Lease", "Buy"], [("Upfront cost", "EUR 0.4m", "EUR 3.2m")])
+    assert d.save(tmp_path / "g.pptx") == []
+
+
+def test_an_option_whose_name_holds_another_keeps_its_own_colour():
+    d = Deck()
+    d.options("Buy", "Buy later")
+    assert d._hue("Buy later") not in (None, d._hue("Buy")) and d._hue("Buy") is not None

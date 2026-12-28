@@ -337,8 +337,11 @@ class Deck:
         if not self.hues or name is None:
             return None
         text, hits = str(name).strip(), []
+        own = next((col for opt, col in self.hues.items() if text.lower() == opt.lower()), None)
+        if own is not None:                                      # "Buy later" is itself, not "Buy" as well
+            return own
         for opt, col in self.hues.items():
-            if text.lower() == opt.lower() or re.search(r"(?<!\w)" + re.escape(opt) + r"(?!\w)", text, re.I):
+            if re.search(r"(?<!\w)" + re.escape(opt) + r"(?!\w)", text, re.I):
                 hits.append(col)
         return hits[0] if len(hits) == 1 else None
 
@@ -684,6 +687,7 @@ def _blob_nums(blob):
         for val, mant, mult, is_pct, *_ in _extract_refs(t):
             out |= {abs(val), abs(mant), *([abs(mant) / 100] if is_pct else [])}
         out |= {float(x) for x in re.findall(r"\d+(?:\.\d+)?", _clean_scan(t))}
+    out |= {float(re.sub(r"\s", "", x)) for x in re.findall(r"(?<!\d)\d{1,3}(?:[ \u00a0\u202f]\d{3})+(?!\d)", str(blob))}       # "volume,1 230 tonnes"
     return sorted(out)
 
 
@@ -918,7 +922,8 @@ class Page:
         for body, size, _ in self.air.values():                                     # points stand equally far apart on the whole page
             _type(body, size, min(space for *_, space in self.air.values()))
         self.empty = 1 - used / room.h
-        if used < (0.5 if W > H else 0.72) * room.h:
+        whole = {"timeline", "compare"} & {k for k, _, _ in self.made}                 # three dates or one choice can be all there is to show
+        if not whole and used < (0.5 if W > H else 0.72) * room.h:
             self.fault("the lower part of the page is empty: add the chart or table that proves the title, or join this page with another; more words are no cure")
         for side in tree.sides():
             ends = [max(p.y + p.h for p in k.parts) - min(p.y for p in k.parts) for k in side.kids]
@@ -1159,8 +1164,8 @@ class Page:
         parts = [1] * len(items)
         under = len(items) > 1 and box.cols(*parts)[0].w < 1.3
         boxes = [box] * len(items) if under or len(items) == 1 else box.cols(*parts)
-        size = next((s for s in range(FIGURE, BODY, -1) if all(_wide(str(it[0]), s, True) <= b.w for b, it in zip(boxes, items))), BODY)
-        if size == BODY:
+        size = next((s for s in range(FIGURE, MID, -1) if all(_wide(str(it[0]), s, True) <= b.w for b, it in zip(boxes, items))), MID)
+        if size == MID:
             self.fault("a headline figure is too long for its place: only the number and its unit, the rest goes under it")
         first, rows = size * 1.2 / 72 + 0.03, []
         for b, it in zip(boxes, items):

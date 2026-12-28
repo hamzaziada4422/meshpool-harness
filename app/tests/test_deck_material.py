@@ -228,11 +228,16 @@ def test_scratch_writes_this_chats_words_into_request_txt(tmp_path):
         text = (folder / "request.txt").read_text(encoding="utf-8")
         assert "Cork lost EUR 640k." in text and "Extra rent is EUR 40k." in text
         assert (folder / "deck.py").is_file()
-        ws.person_words = lambda: ["Only the later words."]
+        ws.person_words = lambda: ["My name stays out.\nOnly 12 later words."]
         ws._scratch({})
         again = (folder / "request.txt").read_text(encoding="utf-8")
-        assert "Only the later words." in again and "Cork lost" not in again
-        assert (folder / "request.txt").stat().st_size <= 200_000
+        assert again == "Only 12 later words."                  # the lines with a figure, and nothing else
+        ws.person_words = lambda: ["No figure at all."]
+        ws._scratch({})
+        assert not (folder / "request.txt").exists()
+        ws.person_words = lambda: ["7 é" * 100_000]
+        ws._scratch({})
+        assert 150_000 < (folder / "request.txt").stat().st_size <= 200_000
     finally:
         import shutil
         shutil.rmtree(folder, True)
@@ -246,6 +251,38 @@ def test_the_agent_puts_the_persons_words_on_the_workspace(tmp_path):
     folder = Path(env["TMPDIR"])
     try:
         assert "Sales reached EUR 8.9m." in (folder / "request.txt").read_text(encoding="utf-8")
+    finally:
+        import shutil
+        shutil.rmtree(folder, True)
+
+
+@pytest.mark.parametrize("repo", [False, True])
+def test_the_persons_words_never_lie_in_a_project(tmp_path, monkeypatch, repo):
+    """TMPDIR can point into the project: git and the cards of a turn's files would show what the person wrote."""
+    import tempfile
+    from meshpool_harness.core.tools import Workspace
+    root = tmp_path / "proj" / "app"
+    inside = (tmp_path / "proj" if repo else root) / "local-tmp"
+    inside.mkdir(parents=True)
+    root.mkdir(exist_ok=True)
+    if repo:
+        (tmp_path / "proj" / ".git").mkdir()
+    monkeypatch.setattr(tempfile, "tempdir", str(inside))
+    ws = Workspace(str(root), str(tmp_path / "run"))
+    ws.person_words = lambda: ["Cork lost EUR 640k."]
+    folder = Path(ws._scratch({})["TMPDIR"])
+    assert inside in folder.parents and not list((tmp_path / "proj").rglob("request.txt"))
+
+
+def test_a_new_conversation_starts_without_the_words_of_the_last(tmp_path):
+    from meshpool_harness.agent.core import Agent
+    a = Agent(str(tmp_path), mode="auto", profile="work")
+    a._user_said = ["Sales reached EUR 8.9m."]
+    a.reset()
+    a._user_said = [*a._user_said, "Rent is EUR 40k."]
+    folder = Path(a.ws._scratch({})["TMPDIR"])
+    try:
+        assert (folder / "request.txt").read_text(encoding="utf-8") == "Rent is EUR 40k."
     finally:
         import shutil
         shutil.rmtree(folder, True)
@@ -279,3 +316,9 @@ def test_a_large_sheet_is_read_once(tmp_path, monkeypatch):
     t = time.time()
     notes = [w for w in _notes(d, tmp_path / "big.pptx") if "not found in" in w]
     assert time.time() - t < 8 and len(notes) == 1 and '"revenue"' not in notes[0]
+
+
+def test_a_number_with_a_space_in_a_csv_field_is_found():
+    from deck import _blob_nums, _found_in
+    nums = _blob_nums("volume,1 230 tonnes\nother,12 345 678")
+    assert _found_in("1,230 tonnes", nums) and _found_in("12.3m", nums) and not _found_in("1,240 tonnes", nums)

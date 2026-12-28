@@ -2586,17 +2586,22 @@ class Workspace:
         return env
 
     def _write_request(self, d) -> None:
-        """This chat's own messages as request.txt in the throwaway folder: rewritten when they change, gone with the folder."""
+        """The lines with a figure from this chat's own messages, as request.txt in the throwaway folder, for deck.py to look
+        figures up in. Never in a project or a git folder (TMPDIR can point there): it holds what the person wrote."""
         got = self.__dict__.get("person_words")
         if got is None:
             return
+        f = Path(d, "request.txt")
         try:
-            said = got() if callable(got) else got
-            text = said if isinstance(said, str) else "\n".join(str(x) for x in (said or []) if x)
-            raw = text.encode("utf-8")
-            if len(raw) > 200_000:
-                text = raw[:200_000].decode("utf-8", "ignore")
-            Path(d, "request.txt").write_text(text, encoding="utf-8")
+            up = Path(d).resolve().parents
+            if self.root.resolve() in up or any((p / ".git").exists() for p in up):
+                return
+            said = "\n".join(str(x) for x in (got() if callable(got) else got) or [])
+            text = "\n".join(x for x in said.splitlines() if re.search(r"\d", x)).encode("utf-8")[:200_000].decode("utf-8", "ignore")
+            if text:
+                f.write_text(text, encoding="utf-8")
+            else:
+                f.unlink(missing_ok=True)
         except Exception as e:  # noqa: BLE001 - a command still runs when the words cannot be written
             swallowed(e, "tools._write_request")
 

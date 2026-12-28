@@ -5286,6 +5286,7 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
         self.ws.should_stop = lambda: self._stop
         self.ws.get_mode = lambda: self.mode
         self.ws.person_words = self._user_texts
+        self._user_said = []                           # what was typed in the last conversation stays there
         self.title = ""
 
     def send(self, text: str, images: list | None = None) -> str:
