@@ -65,6 +65,18 @@ _LOCK = threading.Lock()
 _MODELS: dict = {}                           # (base, key) -> (time, ids)
 STATS = {"pieces": 0, "cached": 0}
 LANGUAGES = {"en": "English", "ar": "Arabic", "fr": "French", "de": "German", "es": "Spanish"}
+_LIMIT = "The spending limit is reached, so the recording was not read."
+# A reply with no usage is still a call: keep it unpriced instead of guessing tokens from the text.
+_UNPRICED = {"in": 0, "cached": 0, "cache_write": 0, "out": 0, "reasoning": 0,
+             "reported": False, "est": False, "cost": None, "budget_cost": 0.0, "price_src": "unknown"}
+
+
+def swallowed(exc, where):                 # one debug-log line for an error carried on after (core/swallowed.py);
+    try:                                   # imported here, when used, so importing this module stays as it was
+        from meshpool_harness.core.swallowed import swallowed as _note
+    except ImportError:                    # run on its own, outside the app: no debug log to write to
+        return
+    _note(exc, where)
 
 
 def set_transport(chat=None, stt=None) -> None:
@@ -252,7 +264,66 @@ def usable() -> tuple[bool, str]:
     return True, ""
 
 
-def _post_chat(model: str, mp3: bytes, language: str = "", prompt: str = PROMPT) -> str:
+def _usage_base() -> str:
+    try:
+        return _endpoint()[0]
+    except Exception as e:  # noqa: BLE001 - a missing endpoint still leaves the call countable
+        swallowed(e, "transcribe._usage_base")
+        return ""
+
+
+def _hold(model: str, task=None):
+    """Refuse before the service is asked when this task is already at its spending limit."""
+    from meshpool_harness.core import usage
+    try:
+        return usage.reserve(model, max_tokens=4000, base=_usage_base(), task=task)
+    except usage.BudgetExceeded:
+        raise RuntimeError(_LIMIT) from None
+
+
+def _stated(rep) -> tuple[dict | None, dict]:
+    """Tokens the ledger can read, and seconds the reply stated."""
+    extra: dict = {}
+    raw = None
+    if isinstance(rep, dict):
+        u = rep.get("usage")
+        if isinstance(u, dict) and u:
+            raw = u
+            for k in ("seconds", "duration"):
+                if u.get(k) is not None:
+                    extra["seconds"] = u[k]
+                    break
+        if "seconds" not in extra:
+            for k in ("seconds", "duration"):
+                if rep.get(k) is not None:
+                    extra["seconds"] = rep[k]
+                    break
+    from meshpool_harness.core import usage
+    tokens = raw if raw and usage.normalize(raw)["reported"] else None
+    return tokens, extra
+
+
+def _count(model: str, rep, res, task=None) -> None:
+    """One answered service call goes in the ledger. Accounting never drops the transcript."""
+    from meshpool_harness.core import usage
+    try:
+        tokens, extra = _stated(rep)
+        if tokens is None:
+            usage.record(model, None, base=_usage_base(), source="audio", task=task, reservation=res,
+                         extra={**_UNPRICED, **extra})
+        else:
+            usage.record(model, tokens, base=_usage_base(), source="audio", task=task, reservation=res,
+                         extra=extra or None)
+    except Exception as e:  # noqa: BLE001 - accounting never breaks a read
+        swallowed(e, "transcribe._count")
+        if res is not None:
+            try:
+                res.close()
+            except Exception as e2:  # noqa: BLE001
+                swallowed(e2, "transcribe._count.close")
+
+
+def _post_chat(model: str, mp3: bytes, language: str = "", prompt: str = PROMPT, task=None) -> str:
     if language:
         prompt += f" The language spoken is {LANGUAGES.get(language, language)}."
     body = {"model": model, "temperature": 0, "max_tokens": 4000,
@@ -260,15 +331,24 @@ def _post_chat(model: str, mp3: bytes, language: str = "", prompt: str = PROMPT)
                          {"role": "user", "content": [
                              {"type": "input_audio",
                               "input_audio": {"data": base64.b64encode(mp3).decode("ascii"), "format": "mp3"}}]}]}
-    fn = _TRANSPORT["chat"]
-    if fn:
-        rep = fn(body)
-    else:
-        from meshpool_harness.core import endpoint as EP
-        base, key = _endpoint()
-        url, out, hdrs = EP.chat_request(base, key, body)
-        rep = _send(urllib.request.Request(url, data=json.dumps(out).encode("utf-8"),
-                                           headers={"Content-Type": "application/json", **hdrs}))
+    if task is None:
+        from meshpool_harness.core import usage
+        task = usage.current()[0]
+    res = _hold(model, task)
+    try:
+        fn = _TRANSPORT["chat"]
+        if fn:
+            rep = fn(body)
+        else:
+            from meshpool_harness.core import endpoint as EP
+            base, key = _endpoint()
+            url, out, hdrs = EP.chat_request(base, key, body)
+            rep = _send(urllib.request.Request(url, data=json.dumps(out).encode("utf-8"),
+                                               headers={"Content-Type": "application/json", **hdrs}))
+    except Exception:
+        res.close()
+        raise
+    _count(model, rep, res, task)
     try:
         txt = rep["choices"][0]["message"]["content"] or ""
     except (KeyError, IndexError, TypeError):
@@ -278,27 +358,46 @@ def _post_chat(model: str, mp3: bytes, language: str = "", prompt: str = PROMPT)
     return str(txt).strip()
 
 
-def _post_stt(model: str, mp3: bytes, language: str = "") -> str:
-    fn = _TRANSPORT["stt"]
-    if fn:
-        return str(fn(model, mp3, language)).strip()
-    from meshpool_harness.core import endpoint as EP
-    base, key = _endpoint()
-    bound = "----meshpool" + uuid.uuid4().hex
-    parts = [("model", model), ("response_format", "text")] + ([("language", language)] if language else [])
-    body = b""
-    for k, v in parts:
-        body += (f"--{bound}\r\nContent-Disposition: form-data; name=\"{k}\"\r\n\r\n{v}\r\n").encode()
-    body += (f"--{bound}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"piece.mp3\"\r\n"
-             "Content-Type: audio/mpeg\r\n\r\n").encode() + mp3 + f"\r\n--{bound}--\r\n".encode()
-    req = urllib.request.Request(EP.with_query(base.rstrip("/") + "/audio/transcriptions"), data=body,
-                                 headers={**_headers(base, key), "Content-Type": f"multipart/form-data; boundary={bound}"})
-    raw = _send(req, raw=True)
+def _post_stt(model: str, mp3: bytes, language: str = "", task=None) -> str:
+    if task is None:
+        from meshpool_harness.core import usage
+        task = usage.current()[0]
+    res = _hold(model, task)
+    try:
+        fn = _TRANSPORT["stt"]
+        if fn:
+            got = fn(model, mp3, language)
+            if isinstance(got, dict):
+                _count(model, got, res, task)
+                return str(got.get("text") or "").strip()
+            _count(model, None, res, task)
+            return str(got).strip()
+        from meshpool_harness.core import endpoint as EP
+        base, key = _endpoint()
+        bound = "----meshpool" + uuid.uuid4().hex
+        parts = [("model", model), ("response_format", "text")] + ([("language", language)] if language else [])
+        body = b""
+        for k, v in parts:
+            body += (f"--{bound}\r\nContent-Disposition: form-data; name=\"{k}\"\r\n\r\n{v}\r\n").encode()
+        body += (f"--{bound}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"piece.mp3\"\r\n"
+                 "Content-Type: audio/mpeg\r\n\r\n").encode() + mp3 + f"\r\n--{bound}--\r\n".encode()
+        req = urllib.request.Request(EP.with_query(base.rstrip("/") + "/audio/transcriptions"), data=body,
+                                     headers={**_headers(base, key), "Content-Type": f"multipart/form-data; boundary={bound}"})
+        raw = _send(req, raw=True)
+    except Exception:
+        res.close()
+        raise
+    rep = None
+    text = raw.strip()
     try:                                     # some services answer JSON whatever response_format says
         d = json.loads(raw)
-        return str(d.get("text") or "").strip() if isinstance(d, dict) else raw.strip()
+        if isinstance(d, dict):
+            rep = d
+            text = str(d.get("text") or "").strip()
     except ValueError:
-        return raw.strip()
+        pass
+    _count(model, rep, res, task)
+    return text
 
 
 def _send(req, raw: bool = False):
@@ -379,19 +478,23 @@ def transcribe(path, language: str = "", progress=None) -> str:
             return f"# {p.name}\n{kind}, {stamp(secs)} long: no sound could be read from it."
         texts: list[str] = [""] * len(parts)
         errors: list[str] = []
-        done = [0]
+        done, spent = [0], [False]
+        from meshpool_harness.core import usage
+        utask = usage.current()[0]          # worker threads do not see the bound task
 
         def one(i: int) -> None:
             data = parts[i].read_bytes()
             try:
                 if how == "stt":
-                    t = _post_stt(model, data, language)
+                    t = _post_stt(model, data, language, utask)
                 elif how == "chat":
-                    t = _post_chat(model, data, language)
+                    t = _post_chat(model, data, language, task=utask)
                 else:
                     t = _local(parts[i], language)
             except Exception as e:  # noqa: BLE001 - one piece failing is named in the transcript
-                errors.append(f"{stamp(i * PIECE_SECONDS)}: {e}")
+                # the limit part way: the parts read before it are paid for, so they are kept
+                errors.append(f"{stamp(i * PIECE_SECONDS)}: {'the spending limit is reached' if str(e) == _LIMIT else e}")
+                spent[0] = spent[0] or str(e) == _LIMIT
                 t = "[this part could not be transcribed]"
             texts[i] = t
             STATS["pieces"] += 1
@@ -410,6 +513,8 @@ def transcribe(path, language: str = "", progress=None) -> str:
             with cf.ThreadPoolExecutor(max_workers=min(WORKERS, len(parts))) as ex:
                 list(ex.map(one, range(len(parts))))
     if errors and len(errors) == len(parts):
+        if spent[0]:
+            raise RuntimeError(_LIMIT)
         raise RuntimeError("the audio could not be transcribed: " + errors[0].split(": ", 1)[-1])
     via = {"stt": f"{model} (the service's speech-to-text route)", "chat": model,
            "local": "faster-whisper on this computer"}[how]
@@ -466,11 +571,15 @@ def words(sound: bytes, language: str = "") -> str:
         if not parts or loudest(said, exe) < QUIET_DB:
             return ""
 
+        from meshpool_harness.core import usage
+        utask = usage.current()[0]          # worker threads do not see the bound task
+
         def one(p: Path) -> str:
             if how == "local":
                 return _local(p, language)
             data = p.read_bytes()
-            return _post_stt(model, data, language) if how == "stt" else _post_chat(model, data, language, TALK_PROMPT)
+            return (_post_stt(model, data, language, utask) if how == "stt"
+                    else _post_chat(model, data, language, TALK_PROMPT, utask))
 
         with cf.ThreadPoolExecutor(max_workers=1 if how == "local" else min(WORKERS, len(parts))) as ex:
             got = list(ex.map(one, parts))
