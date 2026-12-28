@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import io
 import json
+import math
 import os
 import re
 import shutil
@@ -227,6 +228,65 @@ def set_capability(cid: str, on: bool) -> list[dict]:
 _SPEND = {"t": 0.0, "v": None}
 
 
+def _num(v):
+    try:
+        n = None if v in (None, "", "None") or isinstance(v, bool) else float(v)
+    except (TypeError, ValueError):
+        return None
+    return n if n is None or math.isfinite(n) else None
+
+
+def _asks_quota(base: str) -> bool:
+    """The free quota read is only for meshpool's own service, or a loopback stand-in used in tests."""
+    from meshpool_harness import providers as PV
+    h = PV.host(base)
+    if h == "meshpool.ai" or h.endswith(".meshpool.ai"):
+        return True
+    return h in ("127.0.0.1", "localhost", "::1") or h.startswith("127.")
+
+
+def _read_quota(base: str, key: str) -> dict | None:
+    """Spend from GET {base}/usage/quota. None when this is not that object: 401 and 404 mean the read is not
+    there yet, never that the key is bad. The key is sent, never returned."""
+    from meshpool_harness.core import endpoint as EP
+    r = urllib.request.Request(base.rstrip("/") + "/usage/quota",
+                               headers={"Authorization": "Bearer " + key, "Accept": "application/json",
+                                        "User-Agent": "Meshpool"})
+    try:
+        with EP.urlopen(r, timeout=15) as resp:
+            data = json.loads(resp.read(200_000).decode("utf-8", "replace") or "{}")
+    except Exception as _e:  # noqa: BLE001 - missing or refused: the older spend reads still run
+        swallowed(_e, "ui.account_api.key_spend")
+        return None
+    if not isinstance(data, dict) or data.get("object") != "meshpool.quota":
+        return None
+    # A spend goes with its own limit: the person's with the person's, the company's with the company's.
+    seat_sp, seat_mx = _num(data.get("seat_month_to_date_usd")), _num(data.get("seat_monthly_budget_usd"))
+    month_sp, month_mx = _num(data.get("month_to_date_usd")), _num(data.get("monthly_budget_usd"))
+    spent, budget = (seat_sp, seat_mx) if seat_sp is not None else (month_sp, month_mx)
+    # A company billed afterwards has no prepaid credit: its balance of 0 is not "nothing left".
+    wallet = None if str(data.get("billing_mode") or "").upper() == "POSTPAID" else _num(data.get("wallet_balance_usd"))
+    models = []
+    for row in data.get("model_quota") or []:
+        if not isinstance(row, dict):
+            continue
+        mx = _num(row.get("budget_usd"))
+        if mx is None:                             # a model with no budget is not a limit the page can show
+            continue
+        models.append({"label": str(row.get("label") or row.get("alias") or ""),
+                       "spent": _num(row.get("spend_usd")), "budget": mx})
+    msg = data.get("message")
+    res = {"available": spent is not None, "spent": None if spent is None else round(spent, 4),
+           "budget": None if budget is None else round(budget, 2), "source": "quota",
+           "state": "" if data.get("state") is None else str(data.get("state")),
+           "message": "" if msg is None else str(msg),
+           "wallet": wallet, "models": models}
+    reached = any(sp is not None and mx is not None and sp >= mx for sp, mx in ((seat_sp, seat_mx), (month_sp, month_mx)))
+    if reached or (wallet is not None and wallet <= 0) or res["state"] in ("EXHAUSTED_SEAT", "EXHAUSTED_TENANT"):
+        res["no_credit"] = True                    # the person's limit, the company's, or the prepaid credit is used up
+    return res
+
+
 def _key_info(base: str, key: str) -> tuple[float | None, float | None]:
     """(spent, limit) in USD from the gateway's key-info page (LiteLLM: GET /key/info next to /v1), None where it does
     not say. The page may not exist (404): then this raises and the caller asks another way."""
@@ -251,10 +311,10 @@ def _key_info(base: str, key: str) -> tuple[float | None, float | None]:
 
 
 def key_spend(force: bool = False) -> dict:
-    """What the Meshpool key has spent and its limit: from the gateway's key-info page when it has one, else from the
-    headers the model service adds to any reply (a one-token call, at most once a minute). {available: False} when the
-    service does not say; "no_credit": True when the account has no credit left (a spent limit, or the one-token call
-    was refused for it). The key is never returned."""
+    """What the Meshpool key has spent and its limit: from the free quota read when the service has it, else from the
+    gateway's key-info page, else from the headers the model service adds to any reply (a one-token call, at most once
+    a minute). {available: False} when the service does not say; "no_credit": True when the account has no credit left
+    (a spent limit, an empty wallet with no limit, or the one-token call was refused for it). The key is never returned."""
     if not force and time.time() - _SPEND["t"] < 60 and _SPEND["v"] is not None:
         return _SPEND["v"]
     from meshpool_harness import providers as PV
@@ -262,16 +322,22 @@ def key_spend(force: bool = False) -> dict:
     try:
         key, base = PV.key(), PV.key_base()
         if key:
-            try:                                   # a gateway without the page (404, a redirect) is not an error
-                sp, mx = _key_info(base, key)
-                if sp is not None:
-                    res.update(available=True, spent=round(sp, 4))
-                    if mx is not None:
-                        res["budget"] = round(mx, 2)
-            except Exception as _e:  # noqa: BLE001
-                swallowed(_e, "ui.account_api.key_spend")
-            if not res["available"]:
-                _probe_spend(res, key, base)
+            got = _read_quota(base, key) if _asks_quota(base) else None
+            if got is not None:                    # the quota object is the whole answer: no key-info, no paid call
+                res = got
+            else:
+                try:                               # a gateway without the page (404, a redirect) is not an error
+                    sp, mx = _key_info(base, key)
+                    if sp is not None:
+                        res.update(available=True, spent=round(sp, 4), source="key")
+                        if mx is not None:
+                            res["budget"] = round(mx, 2)
+                except Exception as _e:  # noqa: BLE001
+                    swallowed(_e, "ui.account_api.key_spend")
+                if not res["available"]:
+                    _probe_spend(res, key, base)
+                    if res["available"]:
+                        res["source"] = "headers"
     except Exception as _e:  # noqa: BLE001 - the page says "not available"; never an error for this
         swallowed(_e, "ui.account_api.key_spend")
     if res["budget"] is not None and res["spent"] is not None and res["spent"] >= res["budget"]:

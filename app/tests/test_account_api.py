@@ -57,7 +57,7 @@ def test_spend_never_returns_the_key(home, monkeypatch):
     monkeypatch.setattr("meshpool_harness.core.endpoint.urlopen", lambda *a, **k: R())
     SV._SPEND.update(t=0.0, v=None)
     r = SV.key_spend(force=True)
-    assert r == {"available": True, "spent": 3.5, "budget": 20.0} and "secret" not in json.dumps(r)
+    assert r == {"available": True, "spent": 3.5, "budget": 20.0, "source": "headers"} and "secret" not in json.dumps(r)
     monkeypatch.setattr("meshpool_harness.core.endpoint.urlopen", lambda *a, **k: (_ for _ in ()).throw(OSError("down")))
     assert SV.key_spend(force=True)["available"] is False
 
