@@ -899,12 +899,18 @@ def view_output(path: str, pages: str = "") -> list:
         except (FileNotFoundError, ValueError) as e:
             raise ToolFailed(str(e))
         except RuntimeError as e:               # the drawing itself failed (LibreOffice, the browser): not checked
+            from meshpool_harness import office_runtime as OR
+            if OR.is_unavailable(e):
+                raise ToolFailed("The pages can't be drawn on this install; do not look for a program or install one; "
+                                 "what d.save() checked stands; tell the person in one sentence that the pages were "
+                                 "not looked at.")
             raise ToolFailed(f"{e}\nThe pages were not drawn, so they were not checked. Run view_output once more. If "
                              "it fails again, say in your answer that the pages were not checked visually, and why.")
         files = [str(f) for _, f in res["shots"]]
         head = f"{Path(res['file']).name}: " + " ".join(res["notes"]) + "\nPictures saved: " + ", ".join(files)
+        ask = ("\n" + V.LOOK_QUESTIONS) if Path(res["file"]).suffix.lower() in V.DECK else ""
         ocr_text = V.reading(res["shots"])
-        return [text(head + _stopped(gate) + ("\n" + ocr_text if ocr_text else ""))] + _images(files, V.MAX_PAGES)
+        return [text(head + _stopped(gate) + ask + ("\n" + ocr_text if ocr_text else ""))] + _images(files, V.MAX_PAGES)
     return B.run(go, timeout=300)
 
 
