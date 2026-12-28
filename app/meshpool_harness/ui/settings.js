@@ -216,7 +216,31 @@ function creditLeft(k) {
   k = k || {};
   if (k.available && k.budget != null && k.budget > 0) { const left = Math.max(0, k.budget - (k.spent || 0)); return {line: left > 0 ? `Credit left: ${fmtCost(left)}` : "Your account has no credit left.", empty: left <= 0}; }
   if (k.no_credit || (k.available && k.budget != null && k.spent >= k.budget)) return {line: "Your account has no credit left.", empty: true};
+  // A wallet with no spending limit is prepaid credit, not a key budget.
+  if (typeof k.wallet === "number" && !(k.budget > 0)) return {line: `${fmtCost(k.wallet)} of credit left`, empty: k.wallet <= 0};
   return {line: "meshpool.ai shows your credit.", unknown: true};
+}
+// New spend fields may sit on the /api/spend answer or on its key. Old answers have only the key.
+function spendKey(sp) {
+  sp = sp || {};
+  const k = Object.assign({}, sp.key || {});
+  for (const f of ["source", "state", "message", "wallet", "models", "available", "spent", "budget", "no_credit"])
+    if (k[f] == null && sp[f] != null) k[f] = sp[f];
+  return k;
+}
+// Quota bar, a ready message, and one quiet line per model. Empty when the answer has none of those.
+function spendBits(k) {
+  k = k || {};
+  let h = "";
+  if (k.source === "quota" && k.available) {        // no figure said: no "$0.00", which reads as nothing spent
+    const spent = k.spent || 0, budget = k.budget;
+    const pct = budget ? Math.min(100, Math.round(100 * spent / budget)) : null;
+    h += `<p style="font-size:var(--fs-xl);font-weight:600;margin:0 0 4px">${fmtCost(spent)}${budget ? ` <span class="muted" style="font-size:var(--fs-s);font-weight:400">of ${fmtCost(budget)}</span>` : ""} this month</p>`;
+    if (pct !== null) h += `<div class="spbar ${pct >= 90 ? "bad" : pct >= 70 ? "warn" : ""}" role="progressbar" aria-valuenow="${pct}" aria-valuemin="0" aria-valuemax="100" aria-label="Budget used"><i style="width:${pct}%"></i></div>`;
+  }
+  if (k.message) h += `<p class="muted">${esc(k.message)}</p>`;
+  for (const m of k.models || []) h += `<p class="muted">${esc(m.label || "")}: ${fmtCost(m.spent)} of ${fmtCost(m.budget)} this month</p>`;
+  return h;
 }
 // Claude Code on this computer: its version, what `claude auth status` says it runs on, Sign in with Claude (Anthropic's
 // own page, through the CLI), Sign out, and making it the default Code agent. Never a provider: only that agent uses it.
@@ -517,10 +541,11 @@ const PV_host = u => { try { return new URL(u).host; } catch (e) { return String
     } else if (sec === "billing") {
       const sp = await api("/api/spend").catch(() => ({billing_url: ACCOUNT_URL}));
       const key = (S.settings?.fields || []).find(f => f.key === "MESHPOOL_API_KEY") || {};
+      const sk = spendKey(sp);
       b.innerHTML = `${close}<h3>${T('settings.plan_and_billing')}</h3><p class="lead">Plans, payment methods and invoices are managed on your meshpool account. meshpool does not take payments in the app.</p>
         <div class="card" style="max-width:480px"><div class="chd"><span class="ci">${ICON.globe}</span><h3>${isMeshHost(baseHost()) ? T('signin.account') : T('settings.billed_by_provider')}</h3></div>
           <p class="muted" id="bWhat">${esc(billingText(key))}</p>
-          ${key.set && isMeshHost(baseHost()) ? `<p id="bCredit" class="${creditLeft(sp.key).empty ? "bad" : ""}" style="font-size:var(--fs-l);font-weight:600;margin:4px 0 12px">${esc(creditLeft(sp.key).line)}</p>` : ""}
+          ${key.set && isMeshHost(baseHost()) ? `<p id="bCredit" class="${creditLeft(sk).empty ? "bad" : ""}" style="font-size:var(--fs-l);font-weight:600;margin:4px 0 12px">${esc(creditLeft(sk).line)}</p>${spendBits(sk)}` : ""}
           <div class="row">${!isMeshHost(baseHost()) ? "" : key.set ? `<button class="btn primary" id="bOpen">${T('settings.open_my_account')}</button>` : `<button class="btn primary" id="bSign">${T('signin.button')}</button>`}<button class="btn" id="bUsage">${T('settings.see_usage')}</button></div></div>
         <div class="card" style="max-width:480px;margin-top:12px" id="bCapCard"><div class="chd"><span class="ci">${ICON.bolt}</span><h3>Spending limit per task</h3></div>
           <p class="muted">Each message you send is one task. meshpool stops it at this amount in US dollars, so a mistake cannot run up a bill. Type 0 for no limit.</p>
@@ -614,7 +639,7 @@ const PV_host = u => { try { return new URL(u).host; } catch (e) { return String
       try {
         const sp = await asked;
         if (!sp || !place) throw new Error("no answer");
-        const k = sp.key, days = sp.days || [], used = days.filter(d => d.calls);
+        const k = spendKey(sp), days = sp.days || [], used = days.filter(d => d.calls);
         const pct = k.available && k.budget ? Math.min(100, Math.round(100 * k.spent / k.budget)) : null;
         const money = fmtCost;
         // N3: each day's cost from the price table, and what the key itself was charged that day where the gateway
@@ -626,8 +651,8 @@ const PV_host = u => { try { return new URL(u).host; } catch (e) { return String
         const cl = creditLeft(k);
         const card = `<div class="card" id="spCard" style="max-width:560px;margin:0 0 16px"><div class="chd"><span class="ci">${ICON.person}</span><h3>Your meshpool account</h3></div>
           ${cl.unknown ? `<p id="spCredit" class="muted" style="margin:0 0 12px">Your credit is shown on meshpool.ai. <button class="linkbtn" id="spOpen" type="button" style="padding:0">Open my account</button></p>` : `<p id="spCredit" class="${cl.empty ? "bad" : ""}" style="font-size:var(--fs-l);font-weight:600;margin:0 0 8px">${esc(cl.line)}</p>`}
-          ${k.available ? `<p style="font-size:var(--fs-xl);font-weight:600;margin:0 0 4px">${money(k.spent)}${k.budget ? ` <span class="muted" style="font-size:var(--fs-s);font-weight:400">of ${money(k.budget)}</span>` : ""}</p>${pct !== null ? `<div class="spbar ${pct >= 90 ? "bad" : pct >= 70 ? "warn" : ""}" role="progressbar" aria-valuenow="${pct}" aria-valuemin="0" aria-valuemax="100" aria-label="Budget used"><i style="width:${pct}%"></i></div>` : `<p class="muted">No spending limit is set on this key.</p>`}`
-            : ""}
+          ${k.source === "quota" ? spendBits(k) : `${k.available ? `<p style="font-size:var(--fs-xl);font-weight:600;margin:0 0 4px">${money(k.spent)}${k.budget ? ` <span class="muted" style="font-size:var(--fs-s);font-weight:400">of ${money(k.budget)}</span>` : ""}</p>${pct !== null ? `<div class="spbar ${pct >= 90 ? "bad" : pct >= 70 ? "warn" : ""}" role="progressbar" aria-valuenow="${pct}" aria-valuemin="0" aria-valuemax="100" aria-label="Budget used"><i style="width:${pct}%"></i></div>` : `<p class="muted">No spending limit is set on this key.</p>`}`
+            : ""}${k.source === "quota" ? "" : spendBits(k)}`}
           ${used.length ? `<div class="spsub" style="margin:16px 0 8px">By day, on this computer</div><ul class="spl" id="spDays">${used.slice(0, 7).map(d => `<li><span class="cn">${esc(new Date(d.day + "T12:00").toLocaleDateString("en", {weekday: "short", day: "numeric", month: "short"}))}</span><span class="cs">${esc(dayLine(d))}</span></li>`).join("")}</ul>` : ""}
           ${listed > 0 && Math.abs(saved) > 1e-9 ? `<p class="${saved < 0 ? "bad" : "muted"}" id="spSaved">${saved < 0 ? `These calls cost ${money(-saved)} more than the labs' list prices` : `Saved ${money(saved)} vs provider list prices`} in the last ${days.length === 1 ? "day" : days.length + " days"}, on calls whose list price is known (USD, the lab's list price; DeepSeek's off-peak list).</p>` : ""}</div>`;
         const box = b.closest(".mbody"), next = place.nextElementSibling, was = next?.getBoundingClientRect().top;
