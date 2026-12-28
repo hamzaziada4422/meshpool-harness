@@ -254,6 +254,115 @@ def test_varied_pages_stay_silent_on_shape():
     assert not [w for w in _said(d) if "shape" in w.lower()]
 
 
+def _beside(d, title, part, side=0):
+    """A chart or table in one column and words in the other."""
+    p = d.page(title, source=SRC)
+    boxes = p.body.cols(*((3, 2) if side == 0 else (2, 3)))
+    a, b = boxes if side == 0 else boxes[::-1]
+    if part == "table":
+        p.table(a, [["Shop", "Result"], ["North", "1.3"], ["South", "0.7"], ["East", "0.4"]])
+    elif part == "bridge":
+        p.bridge(a, [("Budget", 6.3), ("Sales", -4.4), ("Actual", 1.9)], title="Profit, EUR million")
+    elif part == "compare":
+        p.compare(a, ["Close", "Keep"], [("Cost", "none", "some"), ("Staff", "move", "stay")], pick=0)
+    else:
+        p.bars(a, ["North", "South", "East", "West"], {"Result": [1.3, 0.7, 0.4, 0.2]}, title="Result, EUR million")
+    p.bullets(b, "North still earns the most.", "West is the weak shop.")
+    return p
+
+
+def _alike(d):
+    return [(n, w) for n, w in _advice(d) if "same shape" in w]
+
+
+def test_pages_are_alike_whatever_chart_or_table_stands_in_them():
+    """28 Dec 2026: table, bridge, bars, compare, bars, each left of three points. Nobody was told, a reader saw one page five times."""
+    d = Deck()
+    d.cover("Mill review", "December 2026")
+    for i, part in enumerate(("table", "bridge", "bars", "compare", "bars")):
+        _beside(d, f"Page number {i} says this", part)
+    for title in ("The mill should close", "Four things happen next"):
+        p = d.page(title, source=SRC)
+        p.steps(p.body, ("By 12 May", "Board", "Decide"), ("By 29 May", "Finance", "Pay"))
+    (n, said), = _alike(d)
+    assert n == 4 and "slides 2, 3, 4, 5, 6" in said and "rebuild 4 and 6" in said
+
+
+def test_a_deck_that_does_what_the_remark_asks_hears_no_second_one():
+    d = Deck()
+    d.cover("Mill review", "December 2026")
+    for i, (part, side) in enumerate((("table", 0), ("bridge", 0), ("bars", 1), ("compare", 0), ("bars", 1))):
+        _beside(d, f"Page number {i} says this", part, side)
+    for title in ("The mill should close", "Four things happen next"):
+        p = d.page(title, source=SRC)
+        p.steps(p.body, ("By 12 May", "Board", "Decide"), ("By 29 May", "Finance", "Pay"))
+    assert not _alike(d)
+
+
+# ------------------------------------------------------------------------------------------------ reader: a choice, its answer and its measures
+def _choice(cover, second, options=("Close Cork", "Extend lease")):
+    d = Deck()
+    if options:
+        d.options(*options)
+    d.outline("Close Cork when the lease ends in June 2027.", [(second, "table"), ("Cork lost the most of all", "table"), ("Recommendation: close Cork when the lease ends in June 2027", "table")])
+    d.cover(cover, "Board meeting, 14 January 2027")
+    for title in (second, "Cork lost the most of all", "Recommendation: close Cork when the lease ends in June 2027"):
+        p = d.page(title, source=SRC)
+        p.table(p.body, [["Shop", "Result"], ["North", "1.3"], ["South", "0.7"], ["East", "0.4"]])
+    return [(n, w) for n, w in _advice(d) if "answer" in w]
+
+
+def test_a_choice_whose_answer_comes_late_is_told():
+    (n, said), = _choice("Cork: close or extend the lease?", "Operating profit fell to EUR 1.8m")
+    assert n == 1 and "slide 4" in said
+
+
+@pytest.mark.parametrize("cover, second", [("Close Cork at lease end", "Operating profit fell"), ("Cork: close or extend?", "Closing Cork in June 2027 ends the loss"),
+                                           ("The Cork lease", "We advise to close Cork at the end of the lease")])
+def test_a_choice_answered_on_the_cover_or_the_first_page_is_not(cover, second):
+    assert not _choice(cover, second)
+
+
+@pytest.mark.parametrize("options", [(), ("\u0625\u063a\u0644\u0627\u0642 Cork", "Extend lease")])
+def test_a_deck_without_a_choice_or_in_another_script_builds_up_as_it_likes(options):
+    assert not _choice("Cork: close or extend the lease?", "Operating profit fell to EUR 1.8m", options)
+
+
+FACTS = """| Shop | Revenue | Result | Staff | Lease ends |
+|---|---|---|---|---|
+| Dublin Quay | 14,200 | 1,310 | 61 | 2031 |
+| Galway | 9,850 | 720 | 44 | 2030 |
+| Limerick | 8,300 | 415 | 39 | 2029 |
+| Cork | 5,400 | -640 | 31 | June 2027 |
+"""
+
+
+def _shops(tmp_path, monkeypatch, text=FACTS, name="facts.md", table=False, series=None):
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / name).write_text(text, encoding="utf-8")
+    d = Deck()
+    d.given(name)
+    names = ["Dublin Quay", "Galway", "Limerick", "Cork"]
+    p = d.page("Cork lost the most", source=SRC)
+    p.bars(p.body, names, series or {"Result": [1310, 720, 415, -640]}, title="Result, EUR thousand")
+    if table:
+        q = d.page("The shops side by side", source=SRC)
+        q.table(q.body, [["Shop", "Revenue", "Staff"], *([n, "1", "2"] for n in names)])
+    return [(n, w) for n, w in _advice(d) if "side by side" in w]
+
+
+@pytest.mark.parametrize("text, name", [(FACTS, "facts.md"), (FACTS.replace("14,200", "14200").replace(" | ", ";").replace("| ", "").replace(" |", ""), "facts.csv")])
+def test_measures_left_out_of_a_comparison_are_told(tmp_path, monkeypatch, text, name):
+    (n, said), = _shops(tmp_path, monkeypatch, text, name)
+    assert n == 1 and "Dublin Quay" in said and "table" in said
+
+
+def test_a_comparison_that_shows_them_or_has_no_more_to_show_is_not(tmp_path, monkeypatch):
+    assert not _shops(tmp_path, monkeypatch, table=True)
+    assert not _shops(tmp_path, monkeypatch, text="| Shop | Result |\n| Dublin Quay | 1,310 |\n| Galway | 720 |\n| Limerick | 415 |\n| Cork | -640 |\n")
+    assert not _shops(tmp_path, monkeypatch, text="In 2026 Dublin Quay made 1,310 with 61 staff until 2031, Galway 720 and Cork lost 640.\n")
+
+
 # ------------------------------------------------------------------------------------------------ reader: figures
 def test_one_figure_told_three_times_is_named():
     d = Deck()

@@ -329,6 +329,12 @@ class Deck:
                 say(p.n, "empty", f"the lower {p.empty:.0%} of the page is empty: a table or chart in place of the panels, or join it with another page; more words are no cure")
         for n, what in _same_shape_remarks(pages):
             say(n, "shape", what)
+        late = _answer_comes_late(self, pages)
+        if late:
+            say(late[0], "answer", f"the choice is open until slide {late[1]}: say the answer on the cover or on the first page after it")
+        left = _measures_left_out(self, pages)
+        if left:
+            say(left[0], "measures", f"the material holds more figures for {', '.join(left[1][:3])} than the deck shows: if they asked how these compare, put them side by side in a table")
         money = _money_without_currency(self.pages)
         if money:
             say(money, "currency", "write the currency with the amounts, such as EUR")
@@ -2231,45 +2237,89 @@ def _figure_told_thrice(page):
     return max(hits)[1] if hits else ""
 
 
+_ALIKE = {k: "chart or table" for k in ("table", "compare", "bars", "line", "bridge", "picture")} | {"text": "words", "bullets": "words"}
+
+
 def _page_shape(page):
-    """The parts and their rough place. A lone full-width table or chart does not count."""
+    """The parts and their rough place, as a reader sees them: a table beside three points and a chart beside three points are
+    one page. A lone full-width table or chart does not count."""
     if not page.made or page.body is None:
         return None
-    if len(page.made) == 1 and page.made[0][0] in ("table", "bars", "line", "bridge") and page.made[0][1].w >= 0.9 * page.body.w:
+    if len(page.made) == 1 and _ALIKE.get(page.made[0][0]) == "chart or table" and page.made[0][1].w >= 0.9 * page.body.w:
         return None
     out = []
     mid_x, mid_y = page.body.x + page.body.w / 2, page.body.y + page.body.h / 2
     for kind, box, _ in page.made:
         side = "full" if box.w >= 0.9 * page.body.w else ("left" if box.x + box.w / 2 < mid_x else "right")
-        band = "upper" if box.y + box.h / 2 < mid_y else "lower"
-        out.append((kind, side, band))
+        band = "upper" if box.y + box.h / 2 < mid_y - 0.01 else "lower"
+        out.append((_ALIKE.get(kind, kind), side, band))
     return tuple(out)
 
 
 def _same_shape_remarks(pages):
-    shaped = [(p, _page_shape(p)) for p in pages]
-    remarks, named = [], set()
-    run = []
-    for p, sh in shaped + [(None, None)]:
-        if sh is not None and run and run[-1][1] == sh:
-            run.append((p, sh))
-        else:
-            if len(run) >= 3:
-                third = run[2][0]
-                slides = ", ".join(str(q.n) for q, _ in run)
-                remarks.append((third.n, f"slides {slides} have the same shape: change the layout of this page"))
-                named.add(third.n)
-            run = [(p, sh)] if sh is not None else []
-    if len(pages) >= 6:
-        groups = {}
-        for p, sh in shaped:
-            if sh is not None:
-                groups.setdefault(sh, []).append(p)
-        for hold in groups.values():
-            if len(hold) > len(pages) / 2 and len(hold) >= 3 and hold[2].n not in named:
-                slides = ", ".join(str(p.n) for p in hold)
-                remarks.append((hold[2].n, f"slides {slides} have the same shape: change the layout of this page"))
+    """Three alike in a row, or more than half of six and more: which ones to build again, all at once, so that it is said once."""
+    shapes, remarks = [_page_shape(p) for p in pages], []
+    for sh in dict.fromkeys(x for x in shapes if x is not None):
+        hold = [p for p, x in zip(pages, shapes) if x == sh]
+        run, again = 0, []
+        for p, x in zip(pages, shapes):
+            run = run + 1 if x == sh else 0
+            if run == 3:
+                again.append(p)
+                run = 0
+        most = len(pages) / 2 if len(pages) >= 6 else len(pages)
+        rest = [p for p in hold if p not in again]
+        while len(rest) > max(2, most):
+            again.append(rest.pop())
+        if again:
+            again.sort(key=lambda p: p.n)
+            remarks.append((again[0].n, f"slides {', '.join(str(p.n) for p in hold)} have the same shape: rebuild {' and '.join(str(p.n) for p in again)} "
+                                        "the way its message asks, such as a wide chart over its reasons in a row, words left and chart right, or two charts side by side"))
     return remarks
+
+
+def _answer_comes_late(deck, pages):
+    """(slide, slide) when the advised option is first said well after the first page. A deck without a choice may build up as it likes."""
+    name = next(iter(deck.hues), "")
+    if len(deck.hues) < 2 or not pages or re.search(r"[^\W\d_a-zA-Z\u00c0-\u024f]", name):
+        return None
+    keys = [w[:4].lower() for w in re.findall(r"\w{3,}", name)]
+
+    def says(text):
+        return bool(keys) and "?" not in text and all(k in text.lower() for k in keys)
+
+    early = [p for p in deck.pages if p.n <= pages[0].n]
+    if any(says(t) for p in early for t in [sh.text_frame.text for sh in p.slide.shapes if sh.has_text_frame] + _told(p, "numbers", "text", "bullets", "callout")):
+        return None
+    late = next((p.n for p in pages[2:] if says(deck._story_title(p))), None)
+    return (early[0].n, late) if late else None
+
+
+_WHEN = re.compile(r"\d|^(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)", re.I)
+
+
+def _measures_left_out(deck, pages):
+    """(slide, names) of the first chart of things whose own rows in the material hold at least two more figures each, when no
+    table of the deck lists them. Only short, plain rows count: what cannot be read as such is left alone."""
+    if not deck.__dict__.get("_given_called"):
+        return None
+    tabled = {_plain(str(c)).strip().lower() for p in pages for kind, _, given in p.made if kind in ("table", "compare") for row in given.get("rows") or [] for c in list(row)[:1]}
+    lines = None
+    for p in pages:
+        for kind, _, given in p.made:
+            names = [_plain(str(n)).strip() for n in given.get("names") or []] if kind == "bars" else []
+            if not 3 <= len(names) <= 12 or any(len(n) < 3 or _WHEN.search(n) for n in names) or sum(n.lower() in tabled for n in names) >= 3:
+                continue
+            if lines is None:
+                lines = [x.strip(" |\t*\"") for x in _read_given(deck.material, deck.__dict__.get("_given_text") or "")[0].split("\n")]
+            more = 0
+            for n in names:
+                rests = [x[len(n):] for x in lines if x.lower().startswith(n.lower()) and x[len(n):len(n) + 1] in tuple("|;,\t *\"")]
+                cells = [[c for c in re.split(r"[|;\t]" if re.search(r"[|;\t]", r) else r"," if "," in r else r"\s+", r) if re.search(r"\d", c)] for r in rests]
+                more += any(len(given.get("series") or [1]) + 2 <= len(c) <= 8 for c in cells)
+            if more >= 3:
+                return p.n, names
+    return None
 
 
 def _money_without_currency(pages):

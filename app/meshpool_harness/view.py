@@ -32,7 +32,8 @@ LOOK_QUESTIONS = (
     "Look at each page you wrote as its reader; a page the person gave you stays as it is. 1. Is the title true for every figure on the page "
     "(\"the only one\", \"the highest\")? 2. Is a part of the page empty, crowded or cut off? "
     "3. Does a chart or a figure say again what stands beside it? 4. Does one colour mean one thing "
-    "in the whole deck? 5. Does a condition that matters stand only in small print? Name each page "
+    "in the whole deck? 5. Does a condition that matters stand only in small print? "
+    "6. Does a bold start name what its line says? 7. Is something they asked to see missing, such as a measure of a comparison? Name each page "
     "that fails, repair all of them in one go, look at those once more, then stop.")
 
 

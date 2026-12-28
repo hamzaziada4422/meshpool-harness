@@ -9,7 +9,7 @@ One script, one look for the whole deck, every chart and table a real one that c
 
 ## Write it
 
-Work the case out before any page: the answer, two or three reasons each with its figure, the strongest case against it, what would change it. Write it as page titles, full sentences, answer first: alone they tell the whole case. As few pages as carry it. Then one script. The parts below are all there is (do not read deck.py); help(Page.table) answers for one.
+Work the case out before any page: the answer, two or three reasons each with its figure, the strongest case against it, what would change it. Write it as page titles, full sentences, answer first: alone they tell the whole case. Something to decide: the cover or first page says what you advise. As few pages as carry it. Then one script. The parts below are all there is (do not read deck.py); help(Page.table) answers for one.
 import os, sys; sys.path.insert(0, os.environ["TMPDIR"]); from deck import Deck, Page
 d = Deck(colors={"main": "1F6F68", "dark": "183A37", "mark": "C8553D"}, font="Calibri", rtl=False)   # their colours; paper="A4" only to print
 d.given("facts.md", "accounts.xlsx")   # the files the figures come from
@@ -17,7 +17,7 @@ f = d.figures({"ebitda": "EUR 8.9m", "budget": "EUR 10.5m", "gap": ("15%", "(10.
 d.options("Close Leeds", "Keep Leeds")   # only for a choice, the one you advise first: each keeps one colour; write the names alike in charts
 d.outline("Close Leeds in June.", [("Leeds loses EUR 0.6m a year", "bars", ["leeds loss"]), ..])   # per page: title, proof, figures. Proof: numbers, bars, line, bridge, table, compare, timeline, steps, picture or text
 d.cover(title, under); d.section(title); p = d.page(title, source="June accounts, finance team", notes="")
-Boxes: a, b = p.body.cols(3, 2); top, low = p.body.rows(1, 2)
+Boxes: a, b = p.body.cols(3, 2); top, low = p.body.rows(3, 1); l, m, r = low.cols(1, 1, 1)   # cut each page as its message needs: cols(1, 2), cols(1, 1), three short p.text() under a wide chart, one chart alone
 p.bars(a, names, {"Budget": [..], "Actual": [..]}, title="Revenue, EUR million", fmt="#,##0.0", highlight=None, stacked=False, across=False); p.line(a, names, series, title="", fmt="", low=None)   # a flat series: a dashed limit
 p.bridge(a, [("Budget", 10.5), ("Price", -1.6), ("Actual", 8.9)], title="")   # ("Costs", 0.4, "bad"): a rise that hurts
 p.table(b, rows, title="", widths=None, total=False, mark=[])
@@ -28,8 +28,10 @@ p.numbers(top, (f["ebitda"], "EBITDA", "budget 10.5"), ..); p.picture(b, file, a
 A teaser or profile on one A4 page: d.profile(..), see help(Deck.profile).
 p.slide: the python-pptx slide, for anything else. d.save("Name.pptx") says what is wrong and what a reader will notice.
 What makes it good:
-- The message picks the layout: a change over time is a line, what moved a total a bridge, many of a kind bars, a choice compare, dates a timeline, tasks a table. No three pages in a row look alike.
-- A page proves its title with one chart or table against something (budget, last year, a limit) and says beside it why and what follows, in at most 110 words. A figure stands once, not in title, big number, chart and bullet.
+- The message picks the layout: a change over time is a line, what moved a total a bridge, many of a kind bars, a choice compare, dates a timeline, tasks a table. Chart or table beside points is one layout, whatever the chart: not three pages in a row, nor on most.
+- A page proves its title against something (budget, last year, a limit) and says why and what follows, in at most 110 words. A figure stands once, not in title, big number, chart and bullet.
+- Asked how things compare: every measure they gave, in a table; a chart for the one that decides.
+- A bold start names what its line says.
 - "Only", "highest", "every" in a title must hold for each figure on the page.
 - What is left out or assumed and could change the decision is a sentence on the page. The source line only names the source, with its date.
 Fix what save() says in one go, then look at every page as its reader (view_output; without it, a PDF): title proved, nothing cut, crowded, empty or wrong? Fix once, look at those again, stop.
