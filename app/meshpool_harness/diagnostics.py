@@ -3,7 +3,8 @@
 Made on this computer and shown to the person before they copy it; nothing here sends anything anywhere. It holds the
 version, the system, the model service's host (never the key), whether a key is saved, the default model, the data
 folder, free disk space and the last lines of the app log. No chat content. Every line goes through both secret
-removers, the saved key itself is cut out if it appears, and the home folder is shown as ~."""
+removers, the saved key itself is cut out if it appears, the home folder is shown as ~, and personal data
+(emails, phone numbers, card and social security numbers) is hidden."""
 from __future__ import annotations
 
 import os
@@ -20,7 +21,7 @@ _MAX_LINE = 400
 
 
 def _clean(text: str, key: str = "") -> str:
-    from meshpool_harness.redact import HIDDEN, _PATTERNS, _ASSIGN, _BEARER, _URL_PASS
+    from meshpool_harness.redact import HIDDEN, _PATTERNS, _ASSIGN, _BEARER, _URL_PASS, scrub_personal
     s = str(text)
     if key and len(key) >= 6:
         s = s.replace(key, HIDDEN)
@@ -34,7 +35,8 @@ def _clean(text: str, key: str = "") -> str:
     home = str(Path.home())
     if len(home) > 1:
         s = s.replace(home, "~")
-    return s
+    # People paste this report into public issues. The patterns are cheap on these short lines.
+    return scrub_personal(s)
 
 
 def _free(path: Path) -> str:
