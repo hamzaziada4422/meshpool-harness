@@ -18,13 +18,16 @@ def positive_ids(root) -> None:
             el.set("val", seen.setdefault(v, str(50000 + 1000 * len(seen) + abs(int(v)) % 1000)))
 
 
-def own_side(root) -> None:
+def own_side(root, always: bool = False) -> None:
     """Every row of bars under a chart's XML root, and every bar with a fill of its own, says that a negative value is not
-    inverted, unless it says something already."""
+    inverted, unless it says something already. always: also where it asks for the opposite, for a picture only."""
     for bars in root.iter(f"{_C}barChart", f"{_C}bar3DChart"):
         for ser in bars.findall(f"{_C}ser"):
             for el in [ser, *ser.findall(f"{_C}dPt")]:
-                if el.find(f"{_C}invertIfNegative") is None:
+                own = el.find(f"{_C}invertIfNegative")
+                if own is not None:
+                    own.set("val", "0" if always else own.get("val", "1"))
+                else:
                     before = {f"{_C}{t}" for t in ("idx", "order", "tx") + (("spPr",) if el is ser else ())}       # the schema's order
                     el.insert(max((i + 1 for i, c in enumerate(el) if c.tag in before), default=0), el.makeelement(f"{_C}invertIfNegative", {"val": "0"}))
 

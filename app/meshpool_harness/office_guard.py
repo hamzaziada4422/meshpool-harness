@@ -82,11 +82,13 @@ def convert(src: Path, fmt: str = "pdf", timeout: float = 240) -> tuple[Path | N
     if not exe:
         return None, "LibreOffice is not available here"
     src = Path(src)
-    with tempfile.TemporaryDirectory(prefix="mh_conv_") as tmp, tempfile.TemporaryDirectory(prefix="meshpool-lo-guard-") as prof:
-        made = None
+    from engines.forge.drawn_copy import PICTURES, drawn
+    with tempfile.TemporaryDirectory(prefix="mh_conv_") as tmp, tempfile.TemporaryDirectory(prefix="meshpool-lo-guard-") as prof, \
+            tempfile.TemporaryDirectory(prefix="mh_drawn_") as put_right:
+        made, seen = None, drawn(src, put_right) if fmt in PICTURES else src
         try:
             from meshpool_harness import lo_session
-            made = lo_session.convert(exe, str(src), fmt, tmp, timeout)
+            made = lo_session.convert(exe, str(seen), fmt, tmp, timeout)
         except Exception:  # noqa: BLE001 - the kept LibreOffice is an optimisation: a one-off run below
             made = None
         if made is None or not Path(made).is_file():
@@ -94,7 +96,7 @@ def convert(src: Path, fmt: str = "pdf", timeout: float = 240) -> tuple[Path | N
             try:
                 # the clean environment and a process group of its own (lo_run.run_soffice)
                 r = lo_run.run_soffice([exe, f"-env:UserInstallation={Path(prof).as_uri()}", "--headless",
-                                        "--norestore", "--convert-to", fmt, "--outdir", tmp, str(src)], timeout)
+                                        "--norestore", "--convert-to", fmt, "--outdir", tmp, str(seen)], timeout)
             except subprocess.TimeoutExpired:
                 return None, f"converting {src.name} took longer than {int(timeout)} seconds"
             except OSError as e:

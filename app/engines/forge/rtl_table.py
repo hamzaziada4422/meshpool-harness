@@ -1,11 +1,7 @@
 """Tables that read from the right. PowerPoint keeps the columns as they are and marks the table rtl="1"; LibreOffice does not
 know the mark, so the app's preview and every PDF made from a person's own Arabic deck showed the first column on the left
-(seen on 26 Dec 2026). A copy with the columns turned is what LibreOffice gets; the person's file is not touched."""
+(seen on 26 Dec 2026). A copy with the columns turned is what LibreOffice gets (drawn_copy.py); the person's file is not touched."""
 from __future__ import annotations
-
-import re
-import zipfile
-from pathlib import Path
 
 A = "{http://schemas.openxmlformats.org/drawingml/2006/main}"
 
@@ -51,29 +47,3 @@ def turn(tbl) -> None:
                 if right is not None and (left is not None):
                     tp.insert(0, right)                      # the format wants the left line first
                     right.addnext(left)
-
-
-def for_libreoffice(src, folder) -> Path:
-    """src itself, or a copy in `folder` whose marked tables have their columns turned."""
-    from lxml import etree
-    src = Path(src)
-    if src.suffix.lower() != ".pptx":
-        return src
-    with zipfile.ZipFile(src) as z:
-        todo = {n: z.read(n) for n in z.namelist() if re.match(r"ppt/slides/[^/]+\.xml$", n)}
-        todo = {n: d for n, d in todo.items() if re.search(rb"<a:tblPr[^>]*\brtl=\"(?:1|true)\"", d)}
-        if not todo:
-            return src
-        out = Path(folder) / src.name
-        with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as w:
-            for info in z.infolist():
-                data = z.read(info.filename)
-                if info.filename in todo:
-                    root = etree.fromstring(data)
-                    for tbl in root.iter(f"{A}tbl"):
-                        if marked(tbl):
-                            turn(tbl)
-                            tbl.find(f"{A}tblPr").attrib.pop("rtl", None)
-                    data = etree.tostring(root, xml_declaration=True, encoding="UTF-8", standalone=True)
-                w.writestr(info, data)
-    return out

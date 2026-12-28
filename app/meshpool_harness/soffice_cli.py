@@ -207,6 +207,32 @@ def _main(argv: list[str], lo_run, office_runtime) -> int:
               "at. To recalculate or convert, use for example `soffice --convert-to xlsx --outdir out book.xlsx`.",
               file=sys.stderr)
         return 2
+    args, copies = drawn_from(args)
+    try:
+        return _run(exe, args, lo_run)
+    finally:
+        if copies:
+            shutil.rmtree(copies, ignore_errors=True)
+
+
+def drawn_from(args: list[str]) -> tuple[list[str], str | None]:
+    """The command with each file it makes a picture of replaced by a copy LibreOffice draws rightly, where it needs one,
+    and the folder of the copies."""
+    from engines.forge.drawn_copy import PICTURES, drawn, readable
+    plan = plain_conversion(args)
+    files = [f for f in plan[2] if readable(f)] if plan and plan[0].split(":", 1)[0].lower() in PICTURES else []
+    if not files:
+        return args, None
+    folder = tempfile.mkdtemp(prefix="mh_drawn_")
+    copies = {}
+    for i, f in enumerate(files):
+        (Path(folder) / str(i)).mkdir()
+        if (copy := drawn(f, Path(folder) / str(i), plan[0])) != Path(f):
+            copies[f] = str(copy)
+    return [copies.get(a, a) for a in args], folder
+
+
+def _run(exe: str, args: list[str], lo_run) -> int:
     if shared_run(exe, args):
         return 0
     # the sandbox gives each command a writable profile of its own (core/sandbox.py, UserInstallation): keep it
