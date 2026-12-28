@@ -162,7 +162,8 @@ def classify_error(msg: str) -> str:
     money = re.sub(r"(?:thinking|reasoning|token|output)[ _.-]*budget\w*|budget[_ ]tokens", " ", m, flags=re.I)
     if re.search(r"HTTP 402|budget (has been )?exceeded|budget_exceeded|exceededbudget|exceeded your (current )?quota|"
                  r"insufficient[_ ](credits?|balance|funds|quota)|quota[_ ]exhausted|out of credits|"
-                 r"credit balance is too low|max budget (?:for|of|has|reached)", money, re.I):
+                 r"credit balance is too low|max budget (?:for|of|has|reached)|monthly[_ ]allowance[_ ]exceeded|"
+                 r"this month(?:\\?'|" "\u2019" r"|\\u2019)s allowance", money, re.I):
         return "quota"                              # spent: waiting or retrying cannot help (UHP: quota_exhausted)
     if "HTTP 429" in m:
         return "rate_limit"
