@@ -193,14 +193,16 @@ def test_the_engine(name, tmp_path):
 
 @pytest.mark.parametrize("stacked", (False, True))
 @pytest.mark.parametrize("values", (LOSS, ALL_LOSS))
-def test_columns_beside_a_line(tmp_path, values, stacked):
-    rows = [{"name": "Result", "values": values}] + [{"name": "Other", "values": [-50, 40, -30, 20]}] * stacked
+@pytest.mark.parametrize("other", ([-50, 40, -30, 20], [-1310, -700, 900, 265]))
+def test_columns_beside_a_line(tmp_path, values, stacked, other):
+    rows = [{"name": "Result", "values": values}] + [{"name": "Other", "values": other}] * stacked
     ch, = _drawn({"kind": "combo", "categories": SHOPS, "stacked": stacked, "series": rows + [{"name": "Margin", "kind": "line", "unit": "%", "values": [5, 4, -3, -2]}]}, tmp_path)
     _keeps_its_side(ch)
     axis = next(a for a in ch._chartSpace.iter(qn("c:valAx")) if a.find(qn("c:axId")).get("val") != "70002").find(qn("c:scaling"))
     low, high = (float(axis.find(qn("c:" + t)).get("val")) for t in ("min", "max"))
     sums = [sum(v for v in col if v < 0) for col in zip(*[r["values"] for r in rows])]
-    assert low < min(sums) and high >= max(0, *values)
+    tops = [sum(v for v in col if v > 0) for col in zip(*[r["values"] for r in rows])]
+    assert low < min(sums) and high >= max(tops)             # a stack is as high as what is over zero in it
 
 
 KIT = {"below zero": [("2025", -5, "start"), ("Price", -2, "delta"), ("2026", -7, "end")],
@@ -232,6 +234,52 @@ def test_the_waterfall_of_the_deck_kit(name):
     said = [t for t in ("".join(x.text for x in lab.iter(qn("a:t"))) for lab in ch._chartSpace.iter(qn("c:dLbl"))) if t]
     assert sorted(said) == sorted(f"{v:,.1f}".replace("-", "−") for _, v, _ in KIT[name])
     _keeps_its_side(ch)
+
+
+def test_the_waterfall_of_the_deck_kit_keeps_the_figure_it_was_given():
+    from pptx import Presentation
+
+    from engines.forge import kit
+    prs = Presentation()
+    ch = kit.waterfall(prs.slides.add_slide(prs.slide_layouts[6]), 1, 1, 6, 4, [("2025", 0.3, "start"), ("Price", -0.1, "delta"), ("Cost", 0.7, "delta"), ("2026", 0.9, "end")])
+    rows = {s.name: list(s.values) for s in ch.plots[0].series}
+    assert rows["Decrease"][1] == 0.1 and rows["Increase"][2] == 0.7
+
+
+@pytest.mark.parametrize("stacked", (False, True))
+@pytest.mark.parametrize("across", (False, True))
+@pytest.mark.parametrize("values", (LOSS, ALL_LOSS, [1310, 720, 640, 265]))
+def test_the_bars_of_the_deck_kit(values, across, stacked):
+    from pptx import Presentation
+    from pptx.dml.color import RGBColor
+
+    from engines.forge import kit
+    prs = Presentation()
+    ch = kit.chart(prs.slides.add_slide(prs.slide_layouts[6]), 1, 1, 6, 4, SHOPS, [("Result", values)], horizontal=across, stacked=stacked,
+                   point_colors=[RGBColor(1, 2, 3)] * 4)
+    ch = getattr(ch, "chart", ch)
+    kit.every_chart(prs)
+    _keeps_its_side(ch)
+    _inside(ch, values)
+    assert (ch.value_axis.minimum_scale == 0) == (min(values) >= 0)
+    if min(values) < 0:
+        assert ch.category_axis.tick_label_position == XL_TICK_LABEL_POSITION.LOW
+
+
+def test_a_remark_in_the_file_changes_nothing(D):
+    from lxml import etree
+
+    from engines.forge.axis_ids import own_side
+    p, box = _page(D)
+    ch = p.bars(box, SHOPS, {"Result": LOSS}, title="Result, EUR thousand")
+    for save in (lambda: p.deck.save("/dev/shm/remark.pptx"), lambda: own_side(ch._chartSpace)):
+        ser = _bars(ch)[0]
+        for old in ser.findall(qn("c:invertIfNegative")):
+            ser.remove(old)
+        ser.find(qn("c:idx")).addnext(etree.Comment("checked"))
+        save()
+        order = [c.tag for c in ser]
+        assert order.index(qn("c:spPr")) + 1 == order.index(qn("c:invertIfNegative"))
 
 
 def test_a_row_without_anything_in_it_does_not_end_the_save():

@@ -1060,10 +1060,10 @@ def _own_side(slide):
                 for ser in bars.findall(qn("c:ser")):
                     for el in [ser, *ser.findall(qn("c:dPt"))]:
                         if el.find(qn("c:invertIfNegative")) is None:
-                            before = ("idx", "order", "tx") + (("spPr",) if el is ser else ())
+                            before = [qn("c:" + t) for t in ("idx", "order", "tx") + (("spPr",) if el is ser else ())]
                             own = etree.Element(qn("c:invertIfNegative"))
                             own.set("val", "0")
-                            el.insert(sum(etree.QName(x).localname in before for x in el), own)
+                            el.insert(max((i + 1 for i, x in enumerate(el) if x.tag in before), default=0), own)
 
 
 def _minus(fmt):

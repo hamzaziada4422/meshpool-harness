@@ -26,7 +26,7 @@ def own_side(root) -> None:
             for el in [ser, *ser.findall(f"{_C}dPt")]:
                 if el.find(f"{_C}invertIfNegative") is None:
                     before = {f"{_C}{t}" for t in ("idx", "order", "tx") + (("spPr",) if el is ser else ())}       # the schema's order
-                    el.insert(sum(c.tag in before for c in el), el.makeelement(f"{_C}invertIfNegative", {"val": "0"}))
+                    el.insert(max((i + 1 for i, c in enumerate(el) if c.tag in before), default=0), el.makeelement(f"{_C}invertIfNegative", {"val": "0"}))
 
 
 def positive_axis_ids(chart) -> None:

@@ -357,7 +357,8 @@ def _chart_impl(sl,x,y,w,h,cats,series,colors=None,fmt='0.0',stacked=False,horiz
         ch.legend.position=XL_LEGEND_POSITION.BOTTOM; ch.legend.include_in_layout=False; ch.legend.font.size=Pt(fsize)
     va=ch.value_axis; va.visible=False; va.has_major_gridlines=False
     if maxv: va.maximum_scale=maxv
-    va.minimum_scale=0
+    if any(v is not None and v < 0 for _, vs in series for v in vs): ch.category_axis.tick_label_position = XL_TICK_LABEL_POSITION.LOW
+    else: va.minimum_scale=0
     ca=ch.category_axis; ca.tick_labels.font.size=Pt(fsize); ca.format.line.color.rgb=MG
     try:                                           # every category is named: never let the renderer skip every second label
         ax=ca._element
@@ -479,9 +480,9 @@ def waterfall(sl, x, y, w, h, steps, fmt='0.0', fsize=12, up=None, down=None, to
             bars.append(('Increase' if v >= 0 else 'Decrease', v, min(run, run + v), max(run, run + v))); run += v
     names = ('Total', 'Increase', 'Decrease')
     rows = [('base', [lo if lo > 0 else hi if hi < 0 else 0 for _, _, lo, hi in bars])]
-    rows += [(n, [(max(0, hi) - max(0, lo) if k == n else 0) or None for k, _, lo, hi in bars]) for n in names]
+    rows += [(n, [(0 if k != n else abs(v) if lo >= 0 else max(0, hi)) or None for k, v, lo, hi in bars]) for n in names]
     if any(lo < 0 for *_, lo, _ in bars):                   # what hangs under zero, the part of a bar that crosses it too
-        rows += [(n + ' below zero', [(min(0, lo) - min(0, hi) if k == n else 0) or None for k, _, lo, hi in bars]) for n in names]
+        rows += [(n + ' below zero', [(0 if k != n else -abs(v) if hi <= 0 else min(0, lo)) or None for k, v, lo, hi in bars]) for n in names]
     cd = CategoryChartData(); cd.categories = cats
     for n, d in rows: cd.add_series(n, d)
     gf = sl.shapes.add_chart(XL_CHART_TYPE.COLUMN_STACKED, Inches(x), Inches(y), Inches(w), Inches(h), cd); ch = gf.chart; positive_axis_ids(ch)
