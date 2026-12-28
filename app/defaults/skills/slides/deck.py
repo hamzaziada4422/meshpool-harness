@@ -285,6 +285,8 @@ class Deck:
         about.title = _plain(self.pages[0].slide.shapes.title.text_frame.text)[:250] if self.pages and self.pages[0].slide.shapes.title else ""
         about.author = about.last_modified_by = about.comments = about.keywords = ""
         about.created = about.modified = dt.datetime.now(dt.timezone.utc).replace(tzinfo=None)
+        for sl in self.prs.slides:
+            _own_side(sl)
         self.prs.save(str(path))
         print(f"{path}: {len(self.pages)} slides")
         for n, what in sorted(self.faults, key=lambda f: f[0]):
@@ -686,7 +688,7 @@ class Page:
             if k == 1 and pick:
                 _solid(s.format.fill, MUTED)
                 for j in pick:
-                    _bar(s, j, MAIN)
+                    _solid(s.points[j].format.fill, MAIN)
             _labels(s, fmt, XL_LABEL_POSITION.CENTER if stacked else XL_LABEL_POSITION.OUTSIDE_END,
                     PAPER if stacked and order[i % len(order)] not in (MUTED,) else INK)
             least = 0.24 * max(map(abs, heights), default=0) / max(0.5, box.h - 1.3) if stacked and not across else 0
@@ -769,15 +771,15 @@ class Page:
                 start = max(0, math.floor((low - (high - low)) / step) * step)
         if start:
             title = f"{title} ({'المحور يبدأ من' if self.deck.rtl else 'axis starts at'} {say(start)})".strip()
-        pad = (max(abs(x) for x in ends) - start) * 0.09
+        pad = (max((abs(x) for x in ends), default=1) - start) * 0.09
         data = {"Below": [s[2] if s[2] > 0 else s[3] if s[3] < 0 else 0 for s in spans],
                 "Change": [max(0, s[3]) - max(0, s[2]) for s in spans],
                 "Change under zero": [min(0, s[2]) - min(0, s[3]) for s in spans],
-                "Label": [-pad if s[3] < 0 or s[3] == 0 and (s[2] < 0 or max(ends) < 0) else pad for s in spans]}      # at the end of its bar
+                "Label": [-pad if s[3] < 0 or s[3] == 0 and (s[2] < 0 or max(ends, default=1) < 0) else pad for s in spans]}      # at the end of its bar
         if not any(data["Change under zero"]):
             del data["Change under zero"]
-        else:                                            # nothing, not a bar of no height: it left a coloured line on the axis
-            data.update({n: [v or None for v in data[n]] for n in ("Change", "Change under zero")})
+        for n in {"Change", "Change under zero"} & set(data):      # nothing, not a bar of no height: it left a coloured line on the axis
+            data[n] = [v or None for v in data[n]]
         ch = self._chart(box, XL_CHART_TYPE.COLUMN_STACKED, [s[0] for s in spans], data, title, "0.0", legend=False)
         ch.value_axis.visible = False
         _from_zero(ch, {n: v for n, v in data.items() if n != "Label"})
@@ -791,7 +793,7 @@ class Page:
                 s.format.fill.background()
             else:
                 for j, sp in enumerate(spans):
-                    _bar(s, j, DARK if sp[4] else GOOD if sp[5] else BAD)
+                    _solid(s.points[j].format.fill, DARK if sp[4] else GOOD if sp[5] else BAD)
             if s.name == "Label":
                 for j, sp in enumerate(spans):
                     lab = s.points[j].data_label
@@ -978,7 +980,7 @@ def _limit(name, fmt, v):
 def _axis(lo, hi, fmt, low=None):
     """(where the axis starts, where it ends, its step): about four steps, each a figure the format can write. It starts at
     zero unless every figure lies far from it, when the lines would be one flat band at the top."""
-    start = low if low is not None else 0 if 0 <= lo < 0.5 * hi else lo - 0.3 * (hi - lo) if lo != hi else lo - 0.2 * abs(lo)
+    start = low if low is not None else 0 if 0 <= lo < 0.5 * hi else lo - 0.3 * (hi - lo) if lo != hi else lo * (0.8 if lo > 0 else 1.2)
     least = 10.0 ** -(_places(fmt) + (2 if "%" in fmt else 0))
     want, step = max((hi - start) / 4, least), least
     for k in range(40):
@@ -1049,14 +1051,19 @@ def _solid(fill, color):
     fill.fore_color.theme_color = color
 
 
-def _bar(s, j, color):
-    """One bar in a colour of its own. It takes nothing over from its row: without this LibreOffice drew a loss as a profit."""
-    _solid(s.points[j].format.fill, color)
-    pt = next(p for p in s._element.findall(qn("c:dPt")) if p.find(qn("c:idx")).get("val") == str(j))
-    if pt.find(qn("c:invertIfNegative")) is None:
-        own = etree.Element(qn("c:invertIfNegative"))
-        own.set("val", "0")
-        pt.find(qn("c:idx")).addnext(own)
+def _own_side(slide):
+    """Every row of bars and every bar in a colour of its own says that a negative value is not turned round, also in a chart the
+    script drew itself: without it LibreOffice draws a loss as a profit. (The same as engines/forge/axis_ids.py own_side.)"""
+    for rel in slide.part.rels.values():
+        if not rel.is_external and rel.reltype.endswith("/chart"):
+            for bars in rel.target_part._element.iter(qn("c:barChart"), qn("c:bar3DChart")):
+                for ser in bars.findall(qn("c:ser")):
+                    for el in [ser, *ser.findall(qn("c:dPt"))]:
+                        if el.find(qn("c:invertIfNegative")) is None:
+                            before = ("idx", "order", "tx") + (("spPr",) if el is ser else ())
+                            own = etree.Element(qn("c:invertIfNegative"))
+                            own.set("val", "0")
+                            el.insert(sum(etree.QName(x).localname in before for x in el), own)
 
 
 def _minus(fmt):

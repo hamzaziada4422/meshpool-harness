@@ -79,6 +79,9 @@ class _Book(Workbook):
                 sheet_side(ch)                                       # a loss is drawn as a loss
             _show_labels(ws)
             _wrap_lines(ws)
+        for ws in self.chartsheets:
+            for ch in ws._charts:
+                sheet_side(ch)
         look.finish(self)
         try:                                                      # File > Info: the user, not "openpyxl"
             from engines.forge.docmeta import set_workbook
@@ -377,6 +380,7 @@ def chart(ws, kind, data_ref, cats_ref, anchor, title_text="", y_fmt=None, heigh
     ch._mp_bars = kind == "bar"
     if y_fmt and kind != "pie":
         ch.y_axis.numFmt = fmt_code(y_fmt)
+    sheet_side(ch)
     ws.add_chart(ch, anchor)
     return ch
 

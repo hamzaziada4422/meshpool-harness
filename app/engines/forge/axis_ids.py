@@ -25,10 +25,8 @@ def own_side(root) -> None:
         for ser in bars.findall(f"{_C}ser"):
             for el in [ser, *ser.findall(f"{_C}dPt")]:
                 if el.find(f"{_C}invertIfNegative") is None:
-                    # after what the schema puts before it
-                    last = [c for c in el if c.tag in {f"{_C}{t}" for t in ("idx", "order", "tx") + (("spPr",) if el is ser else ())}][-1]
-                    own = el.makeelement(f"{_C}invertIfNegative", {"val": "0"})
-                    last.addnext(own)
+                    before = {f"{_C}{t}" for t in ("idx", "order", "tx") + (("spPr",) if el is ser else ())}       # the schema's order
+                    el.insert(sum(c.tag in before for c in el), el.makeelement(f"{_C}invertIfNegative", {"val": "0"}))
 
 
 def positive_axis_ids(chart) -> None:

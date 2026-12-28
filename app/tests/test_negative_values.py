@@ -4,8 +4,10 @@ negative value keeps its fill and its side. And no axis may end before a figure 
 import importlib.util
 import itertools
 import sys
+import tempfile
 
 import pytest
+from pptx.enum.chart import XL_TICK_LABEL_POSITION
 from pptx.oxml.ns import qn
 
 from meshpool_harness import config as C
@@ -19,6 +21,8 @@ BRIDGES = {
     "from profit to loss": [("2025", 3.0), ("Price", -5.0), ("Cost", 1.0), ("2026", -1.0)],
     "from loss to profit": [("2025", -3.0), ("Price", 5.0), ("Cost", -1.0), ("2026", 1.0)],
     "with a subtotal": [("Sales", 4.0), ("Cost", -6.0), ("Gross", -2.0, "total"), ("Other", -1.0), ("Net", -3.0)],
+    "a step of nothing": [("2025", 0), ("Price", 0), ("Cost", 2.0), ("2026", 2.0)],
+    "nothing at all": [("2025", 0), ("Price", 0), ("2026", 0)],
     "above zero": [("Budget", 10.5), ("Price", -1.6), ("Cost", 0.8), ("Actual", 9.7)],
 }
 
@@ -42,8 +46,11 @@ def _bars(ch):
     return ch._chartSpace.findall(".//" + qn("c:barChart") + "/" + qn("c:ser"))
 
 
-def _keeps_its_side(ch):
+def _keeps_its_side(ch, page=None):
     """Each row of bars, and each bar with a fill of its own, says that a negative value is not turned round."""
+    if page is not None:                                    # it is said when the deck is saved, whoever drew the chart
+        with tempfile.TemporaryDirectory() as d:
+            page.deck.save(d + "/x.pptx")
     assert _bars(ch)
     for ser in _bars(ch):
         for owner in [ser, *ser.findall(qn("c:dPt"))]:
@@ -73,7 +80,7 @@ def _values(ch):
 def test_one_row_of_bars(D, values, highlight, stacked, across):
     p, box = _page(D)
     ch = p.bars(box, SHOPS, {"Result": values}, title="Result, EUR thousand", highlight=highlight, stacked=stacked, across=across)
-    _keeps_its_side(ch)
+    _keeps_its_side(ch, p)
     _inside(ch, values)
     assert _values(ch) == {"Result": values}
     assert "−" in ch.plots[0].series[0].data_labels.number_format
@@ -85,7 +92,7 @@ def test_two_rows_and_a_limit(D, stacked, across):
     p, box = _page(D)
     series = {"Budget": [900, 700, -100, -90], "Actual": LOSS, "Floor": [-300] * 4}
     ch = p.bars(box, SHOPS, series, title="Result, EUR thousand", stacked=stacked, across=across)
-    _keeps_its_side(ch)
+    _keeps_its_side(ch, p)
     sums = [sum(v for v in col if v < 0) for col in zip(series["Budget"], LOSS)] if stacked else LOSS
     _inside(ch, sums + [1310, -300])
     assert LOSS in _values(ch).values() and [-300] * 4 in _values(ch).values()
@@ -96,13 +103,13 @@ def test_a_bridge(D, name):
     p, box = _page(D)
     steps = BRIDGES[name]
     ch = p.bridge(box, steps, title="Result, EUR m")
-    _keeps_its_side(ch)
+    _keeps_its_side(ch, p)
     rows = {s.name: ([v or 0 for v in s.values], s) for s in ch.plots[0].series}
     ups = [sum(v[i] for v, _ in rows.values() if v[i] > 0) for i in range(len(steps))]
     downs = [sum(v[i] for v, _ in rows.values() if v[i] < 0) for i in range(len(steps))]
     _inside(ch, [v for v in ups + downs if v])                                 # the figures too: they stand on a row of their own
-    if "Change under zero" in rows:                          # a bar of no height leaves a coloured line on the axis
-        assert not any(v == 0 for n in ("Change", "Change under zero") for v in rows[n][1].values if v is not None)
+    for n in {"Change", "Change under zero"} & set(rows):    # a bar of no height leaves a coloured line on the axis
+        assert 0 not in list(rows[n][1].values)
     label = rows["Label"][1]
     said = [label.points[i].data_label.text_frame.text for i in range(len(steps))]
     assert all(("−" in t) == (st[1] < 0) for t, st in zip(said, steps)), said
@@ -130,6 +137,28 @@ def test_the_figure_of_a_line_says_minus_as_the_bars_do(D):
     ch = p.line(box, ["2024", "2025", "2026"], {"Result": [4.0, -2.0, -6.0]}, title="Result, EUR m")
     fmts = {e.get("formatCode") for e in ch._chartSpace.iter(qn("c:numFmt")) if e.get("sourceLinked") == "0"}
     assert fmts and all("−" in f for f in fmts), fmts
+
+
+@pytest.mark.parametrize("group", (False, True))
+def test_a_chart_the_script_draws_itself(D, group):
+    from pptx.chart.data import CategoryChartData
+    from pptx.enum.chart import XL_CHART_TYPE
+    p, box = _page(D)
+    data = CategoryChartData()
+    data.categories = SHOPS
+    data.add_series("Result", LOSS)
+    frame = p.slide.shapes.add_chart(XL_CHART_TYPE.COLUMN_CLUSTERED, 0, 0, 4000000, 3000000, data)
+    frame.chart.plots[0].series[0].points[2].format.fill.solid()
+    if group:
+        p.slide.shapes.add_group_shape()._element.append(frame._element)
+    drawn = p.bars(box, SHOPS, {"Result": LOSS}, title="Result, EUR thousand")
+    drawn.plots[0].series[0].points[3].format.fill.solid()
+    _keeps_its_side(frame.chart, p)
+    _keeps_its_side(drawn)
+
+
+def test_a_level_line_above_zero_keeps_its_axis(D):
+    assert D._axis(0.05, 0.05, "0.00%") == (0.04, 0.052, 0.002)
 
 
 # ---------------------------------------------------------------------------------------------- the app's own engine
@@ -162,6 +191,58 @@ def test_the_engine(name, tmp_path):
         _keeps_its_side(ch)
 
 
+@pytest.mark.parametrize("stacked", (False, True))
+@pytest.mark.parametrize("values", (LOSS, ALL_LOSS))
+def test_columns_beside_a_line(tmp_path, values, stacked):
+    rows = [{"name": "Result", "values": values}] + [{"name": "Other", "values": [-50, 40, -30, 20]}] * stacked
+    ch, = _drawn({"kind": "combo", "categories": SHOPS, "stacked": stacked, "series": rows + [{"name": "Margin", "kind": "line", "unit": "%", "values": [5, 4, -3, -2]}]}, tmp_path)
+    _keeps_its_side(ch)
+    axis = next(a for a in ch._chartSpace.iter(qn("c:valAx")) if a.find(qn("c:axId")).get("val") != "70002").find(qn("c:scaling"))
+    low, high = (float(axis.find(qn("c:" + t)).get("val")) for t in ("min", "max"))
+    sums = [sum(v for v in col if v < 0) for col in zip(*[r["values"] for r in rows])]
+    assert low < min(sums) and high >= max(0, *values)
+
+
+KIT = {"below zero": [("2025", -5, "start"), ("Price", -2, "delta"), ("2026", -7, "end")],
+       "through zero": [("2025", 3, "start"), ("Price", -5, "delta"), ("Cost", 1, "delta"), ("2026", -1, "end")],
+       "back above": [("2025", -3, "start"), ("Price", 5, "delta"), ("2026", 2, "end")],
+       "above zero": [("2025", 3, "start"), ("Price", -1, "delta"), ("2026", 2, "end")]}
+
+
+@pytest.mark.parametrize("name", KIT)
+def test_the_waterfall_of_the_deck_kit(name):
+    from pptx import Presentation
+
+    from engines.forge import kit
+    prs = Presentation()
+    ch = kit.waterfall(prs.slides.add_slide(prs.slide_layouts[6]), 1, 1, 6, 4, KIT[name])
+    rows = {s.name: [v or 0 for v in s.values] for s in ch.plots[0].series}
+    at = 0
+    for i, (_, v, kind) in enumerate(KIT[name]):
+        lo, hi = sorted((0, v) if kind != "delta" else (at, at + v))
+        at = v if kind != "delta" else at + v
+        seen = [r[i] for n, r in rows.items() if n != "base"]
+        assert sum(map(abs, seen)) == abs(hi - lo)           # the bar is as long as its figure
+        up, down = (sum(x for x in [rows["base"][i], *seen] if (x > 0) == above) for above in (True, False))
+        assert (up, down) == (max(0, hi), min(0, lo)), (name, i)
+    assert not any(0 in list(s.values) for s in ch.plots[0].series if s.name != "base")          # a bar of no height leaves a line
+    if min(map(min, rows.values())) < 0:
+        assert ch.category_axis.tick_label_position == XL_TICK_LABEL_POSITION.LOW
+        _inside(ch, [min(map(min, rows.values()))])
+    said = [t for t in ("".join(x.text for x in lab.iter(qn("a:t"))) for lab in ch._chartSpace.iter(qn("c:dLbl"))) if t]
+    assert sorted(said) == sorted(f"{v:,.1f}".replace("-", "−") for _, v, _ in KIT[name])
+    _keeps_its_side(ch)
+
+
+def test_a_row_without_anything_in_it_does_not_end_the_save():
+    from lxml import etree
+
+    from engines.forge.axis_ids import own_side
+    root = etree.fromstring('<c:barChart xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart"><c:ser/><c:ser><c:dPt/></c:ser></c:barChart>')
+    own_side(root)
+    assert len(root.findall(".//" + qn("c:invertIfNegative"))) == 3
+
+
 # -------------------------------------------------------------------------------------------------------- workbooks
 def _book_sides(path):
     import zipfile
@@ -182,6 +263,25 @@ def test_a_workbook_the_app_builds(tmp_path):
     B.chart(ws, "bar", (2, 1, 2, 3), (1, 2, 1, 3), "D2", "Result")
     wb.save(tmp_path / "b.xlsx")
     assert _book_sides(tmp_path / "b.xlsx") == ["0"]
+
+
+def test_a_chart_on_a_sheet_of_its_own_and_one_from_the_helper_alone(tmp_path):
+    import openpyxl
+    from openpyxl.chart import BarChart, Reference
+
+    from engines.sheets import builder as B
+    for book in (B._Book(), openpyxl.Workbook()):
+        ws = book.active
+        for row in (["Shop", "Result"], ["Dublin", 1310], ["Cork", -640]):
+            ws.append(row)
+        if isinstance(book, B._Book):
+            ch = BarChart()
+            ch.add_data(Reference(ws, min_col=2, min_row=1, max_row=3), titles_from_data=True)
+            book.create_chartsheet("Results").add_chart(ch)
+        else:
+            B.chart(ws, "bar", (2, 1, 2, 3), (1, 2, 1, 3), "D2", "Result")
+        book.save(tmp_path / "c.xlsx")
+        assert _book_sides(tmp_path / "c.xlsx") == ["0"]
 
 
 @pytest.mark.parametrize("asked", (None, True, False))
