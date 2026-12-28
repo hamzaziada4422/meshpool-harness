@@ -130,6 +130,7 @@ class Deck:
         globals().update({**_SHEET, **({"W": 8.5, "H": 11.0} if str(paper).lower() == "letter" else {})} if paper else _SCREEN)
         self.prs, self.rtl, self.font, self.pages, self.faults, self.notes = Presentation(), rtl, font, [], [], []
         self._figs, self._fig_norms, self._given, self._figures_called = _Figures(), {}, [], False
+        self.story, self.hues, self.material = None, {}, []       # outline(), options(), given()
         self.colors = {**COLORS, **{k: str(v).lstrip("#").upper() for k, v in (colors or {}).items() if k in COLORS}}
         self.prs.slide_width, self.prs.slide_height = Inches(W), Inches(H)
         _font["wider"] = _WIDER.get(font.lower(), (1.0, 1.03))
@@ -150,6 +151,27 @@ class Deck:
             self._figs[key] = text
             self._given.append((key, text))
         return self._figs
+
+    # ------------------------------------------------------------------------- what a reader notices, said by save()
+    def _advice(self):
+        """[(slide, what)]: nothing is broken, but a reader would stumble. Never a fault: one that breaks says nothing."""
+        out = []
+        for look in (self._story_advice, self._reader_advice):
+            try:
+                out += [x for x in look() if x not in out]
+            except Exception as e:
+                print(f"A look at the pages did not run ({look.__name__}, {type(e).__name__}: {str(e)[:120]}).")
+        return sorted(out, key=lambda x: x[0])
+
+    def _story_advice(self):
+        return []
+
+    def _reader_advice(self):
+        return []
+
+    def _hue(self, name):
+        """The colour that stands for this option in the whole deck, None when the name is no option."""
+        return None
 
     # ------------------------------------------------------------------------------------------------ the frame
     def _theme(self):
@@ -317,6 +339,11 @@ class Deck:
             print(f"slide {n}: {what}")
         if not self.faults:
             print("Nothing overlaps, runs over or leaves the page. Now look at the drawn pages.")
+        advice = self._advice()
+        if advice:
+            print("What a reader will notice. Change it once, together with the faults above, where it makes the page better:")
+            for n, what in advice:
+                print(f"slide {n}: {what}")
         if self.notes:                                       # a comparison can misread a right figure, so it never asks for a repair
             print("Figures to compare, no faults: a right figure stays as it is.")
             for n, what in sorted(self.notes, key=lambda f: f[0]):
@@ -432,6 +459,7 @@ class Tree:
 
 class Page:
     def __init__(self, deck, slide, cover=False):
+        self.made = []                                       # (part, box, what it was given), in the order of the script
         self.deck, self.slide, self.cover, self.body, self.parts, self.source, self.lines = deck, slide, cover, None, [], "", 1
         self.air = {}
         deck.pages.append(self)
@@ -543,10 +571,12 @@ class Page:
 
     def text(self, box, *paras, head="", size=None):
         """Paragraphs; **bold** inside them works. head: a short heading above."""
+        self.made.append(("text", box, {"head": head, "words": _flat(paras)}))
         self._words(box, _flat(paras), head, size, False)
 
     def bullets(self, box, *items, head="", size=None):
         """Three to five points, each with its figure."""
+        self.made.append(("bullets", box, {"head": head, "words": _flat(items)}))
         self._words(box, _flat(items), head, size, True)
 
     def _words(self, box, paras, head, size, bullet):
@@ -572,10 +602,12 @@ class Page:
     def callout(self, box, *paras, head=""):
         """Words on a tinted panel, as high as they need, beside a chart or table and never under the rest of a page: one
         condition or term, once in a deck. No summary and no decision, which the title says."""
+        self.made.append(("callout", box, {"head": head, "words": _flat(paras)}))
         self._panels(box, [box], [(head, _flat(paras))], f"the panel {_plain(head or _flat(paras)[0])[:40]!r}")
 
     def steps(self, box, *items):
         """Dated steps, options or parts side by side on panels: ("By 15 December", "Freight", "Rebook the two invoices")."""
+        self.made.append(("steps", box, {"items": [[str(x) for x in it] for it in items]}))
         self._panels(box, box.cols(*[1] * len(items), gap=0.6 * GAP) if len(items) > 1 else [box],
                      [(str(it[0]), [str(x) for x in it[1:]]) for it in items], f"the panels {str(items[0][0])[:40]!r}")
 
@@ -608,6 +640,7 @@ class Page:
 
     def numbers(self, box, *items):
         """Two to four headline figures side by side, or one under the other in a narrow box: ("9.1 million", "EBITDA in November", "budget 10.5")."""
+        self.made.append(("numbers", box, {"items": [[str(x) for x in it] for it in items]}))
         parts = [1] * len(items)
         under = len(items) > 1 and box.cols(*parts)[0].w < 1.3
         boxes = [box] * len(items) if under or len(items) == 1 else box.cols(*parts)
@@ -638,6 +671,7 @@ class Page:
         """rows[0] is the header. Columns of figures are set right by themselves. title: what it shows and its unit, when the
         header's first cell does not say it. total=True: the last row is the total. mark: numbers of the rows (header 0) to
         bring out, or their first words. widths: shares, such as [3, 1, 1]."""
+        self.made.append(("table", box, {"title": title, "rows": rows}))
         rows = [[("" if c is None else WORDS.get(str(c).strip(), str(c))) for c in r] for r in rows]
         nc = max(map(len, rows))
         rows = [r + [""] * (nc - len(r)) for r in rows]
@@ -712,6 +746,7 @@ class Page:
         """Columns, or bars lying down with across=True. series: {"Budget": [..], "Actual": [..]}; the last one is the one that
         speaks, the others are grey. A series that never changes is a limit (a covenant, a minimum) and is drawn as a dashed line.
         highlight: the names or numbers of the bars to bring out when there is one series."""
+        self.made.append(("bars", box, {"title": title, "names": list(names), "series": dict(series), "highlight": highlight}))
         T, fmt = XL_CHART_TYPE, fmt or _fits_all(series)
         say = fmt.format if "{" in fmt else lambda v: _say(fmt, v)
         kind = (T.BAR_STACKED if stacked else T.BAR_CLUSTERED) if across else (T.COLUMN_STACKED if stacked else T.COLUMN_CLUSTERED)
@@ -757,6 +792,7 @@ class Page:
     def line(self, box, names, series, title="", fmt="", low=None):
         """Lines over time; the last series is the one that speaks and the last point of each is labelled. A series that never
         changes is a limit, drawn dashed. low: where the axis starts, when it should not be worked out from the figures."""
+        self.made.append(("line", box, {"title": title, "names": list(names), "series": dict(series)}))
         limits, fmt = _limits(series), fmt or _fits_all(series)
         series = {**{_limit(n, fmt, series[n][0]): series[n] for n in limits}, **{n: v for n, v in series.items() if n not in limits}}
         ch = self._chart(box, XL_CHART_TYPE.LINE, names, series, title, fmt)
@@ -804,6 +840,7 @@ class Page:
         """From one total to another: [("Budget", 10.5), ("Price", -1.6), ("Cost", 0.8), ("Actual", 9.7)]. The first and the last
         are totals, what is between them changes; a subtotal is ("Gross profit", 8.2, "total"). A rise is green and a fall
         red; where that is the wrong way round (a cost, a gap) say so: ("Not covered", 106, "bad"). It has to add up."""
+        self.made.append(("bridge", box, {"title": title, "steps": [tuple(st) for st in steps]}))
         typed = max(len(f"{float(st[1]):.10g}".partition(".")[2]) for st in steps)
         off = max(1.6 * 10 ** -typed if typed < 2 else 0, 0.051 * max(1, 10 ** (len(str(int(max(abs(float(st[1])) for st in steps)))) - 3)))    # figures rounded before
         fmt = fmt or "{:,.%df}" % _places(_fits_all({"": [st[1] for st in steps]}))
@@ -915,6 +952,7 @@ class Page:
 
     def picture(self, box, path, about=""):
         """A picture inside the box, never stretched. about: what it shows, for people who can't see it."""
+        self.made.append(("picture", box, {"about": about}))
         pic = self.slide.shapes.add_picture(str(path), Inches(box.x), Inches(box.y))
         f = min(Inches(box.w) / pic.width, Inches(box.h) / pic.height)
         pic.width, pic.height = Emu(int(pic.width * f)), Emu(int(pic.height * f))
