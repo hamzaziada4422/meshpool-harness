@@ -141,16 +141,48 @@ def is_html(body: str) -> bool:
     return bool(re.match(r"\s*(?:<!doctype html|<html|<head|<body|<\?xml|<h1|<title)", str(body or ""), re.I))
 
 
+_BARE_CODE = re.compile(r"^[a-z0-9_]+$")
+
+
+def _is_bare_code(text: str) -> bool:
+    """A service code: lower case letters, digits and underscores, with no spaces."""
+    return bool(_BARE_CODE.fullmatch(str(text or "").strip()))
+
+
+def _readable_code(text: str) -> str:
+    """A bare code as words: gateway_path_not_exposed becomes gateway path not exposed."""
+    words = " ".join(str(text or "").replace("_", " ").split())
+    return words or str(text or "").strip()
+
+
+def _sentence_beside_code(d: dict) -> str:
+    """The sentence next to a bare error code, under message, detail or error_description."""
+    for k in ("message", "detail", "error_description"):
+        v = d.get(k)
+        if isinstance(v, str) and v.strip() and not _is_bare_code(v):
+            return v
+        if isinstance(v, dict):
+            m = _from_json(v)
+            if m:
+                return m
+    return ""
+
+
 def _from_json(d) -> str:
     """The message in an error body of any common shape: OpenAI {"error": {"message"}}, {"error": "text"}, LiteLLM and
     FastAPI {"detail": "text" | [{"msg", "loc"}]}, Azure and gateways {"message": ...}, Anthropic {"type": "error",
-    "error": {...}}, Gemini [{"error": {...}}], OpenRouter's {"error": {"metadata": {"raw": ...}}}."""
+    "error": {...}}, Gemini [{"error": {...}}], OpenRouter's {"error": {"metadata": {"raw": ...}}}.
+    A body whose error is a bare code keeps the sentence beside it, or the code as words."""
     if isinstance(d, list):
         return next((m for m in (_from_json(x) for x in d) if m), "")
     if isinstance(d, str):
         return d
     if not isinstance(d, dict):
         return ""
+    err = d.get("error")
+    if isinstance(err, str) and err.strip() and _is_bare_code(err):
+        # the first key is the code; the person needs the sentence, or the code as words, never the raw token
+        return _sentence_beside_code(d) or _readable_code(err)
     for k in ("error", "detail", "message", "msg", "error_description", "title"):
         v = d.get(k)
         if isinstance(v, dict):
