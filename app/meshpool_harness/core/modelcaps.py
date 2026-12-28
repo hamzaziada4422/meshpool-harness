@@ -88,6 +88,72 @@ class ModelCaps:
         return "medium" if "medium" in self.efforts else self.efforts[len(self.efforts) // 2]
 
 
+def _tool_text(content) -> str | None:
+    if isinstance(content, str):
+        return content
+    if isinstance(content, list):
+        if any(isinstance(p, dict) and p.get("type") in ("image_url", "input_image", "image") for p in content):
+            return None
+        return "".join(str(p.get("text") or "") for p in content if isinstance(p, dict))
+    return None
+
+
+def _tool_failed(text: str) -> bool:
+    """A failed, refused or timed-out tool result, using the agent's own marks (_FAILED, _REFUSED, _tool_error)."""
+    t = str(text or "")
+    try:
+        from meshpool_harness.agent.core import Agent
+        if Agent._FAILED.search(t) or t.lstrip().startswith(Agent._REFUSED):
+            return True
+        if Agent._tool_error(t):
+            return True
+    except Exception as _e:  # noqa: BLE001 - doubt is not routine
+        swallowed(_e, "core.modelcaps._tool_failed")
+        return True
+    return bool(re.search(r"\[timed out after \d+s\]", t))
+
+
+def _has_picture(m: dict) -> bool:
+    c = m.get("content")
+    return isinstance(c, list) and any(isinstance(p, dict) and p.get("type") in ("image_url", "input_image", "image")
+                                       for p in c)
+
+
+def step_effort(messages, efforts) -> str:
+    """Lowest effort for a routine tool step, "" otherwise. Reads only the messages."""
+    if not efforts or not messages:
+        return ""
+    last = messages[-1] if isinstance(messages[-1], dict) else None
+    if not last or last.get("role") != "tool":
+        return ""
+    i = len(messages) - 1
+    tools = []
+    while i >= 0:
+        m = messages[i]
+        if not isinstance(m, dict):
+            return ""
+        role = m.get("role")
+        if role == "tool":
+            tools.append(m)
+            i -= 1
+            continue
+        if role == "assistant":
+            break
+        return ""                                  # a note or a picture after the tools: not a plain step
+    else:
+        return ""
+    if not tools:
+        return ""
+    tail = [m for m in messages[i + 1:] if isinstance(m, dict)]
+    if any(_has_picture(m) for m in tail):
+        return ""
+    for m in tools:
+        text = _tool_text(m.get("content"))
+        if text is None or len(text) > 2000 or _tool_failed(text):
+            return ""
+    return efforts[0]
+
+
 # A model whose levels end in "max" and that thinks at "high" when nothing is said (DeepSeek): the person's Low, Medium
 # and High are its three levels, so that High is more than the default.
 _TO_MAX = {"minimal": "low", "low": "low", "medium": "high", "high": "max", "xhigh": "max", "max": "max"}

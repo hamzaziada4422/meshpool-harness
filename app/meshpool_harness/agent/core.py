@@ -7751,7 +7751,14 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
                                 else m for m in body["messages"]]
         caps = self._caps(model, prof)
         asked = (self.effort or "").strip().lower()
-        eff = caps.effort(getattr(self, "lane", "task"), asked or str(prof.get("reasoning_effort") or ""))
+        prof_eff = str(prof.get("reasoning_effort") or "")
+        eff = caps.effort(getattr(self, "lane", "task"), asked or prof_eff)
+        if (os.environ.get("MH_STEP_EFFORT", "0") == "1"  # lowest effort on a routine tool step when none was chosen
+                and not asked and not prof_eff.strip()
+                and not os.environ.get("MH_REASONING_EFFORT", "").strip()
+                and caps.reasoning == "effort" and caps.efforts):
+            from meshpool_harness.core import modelcaps as _MC
+            eff = _MC.step_effort(body["messages"], caps.efforts) or eff
         if asked and asked not in ("off", "none", "default") and eff != asked and self._effort_noted != asked + model:
             self._effort_noted = asked + model            # said once per level and model, and never sent
             self.emit({"type": "status", "text": f"{model} does not take effort '{asked}'; using its default."})

@@ -492,6 +492,7 @@ Not shown in Settings. The description is the code's own comment where the setti
 | `MH_STALL_S` | `180` | `agent/core.py` | seconds with no activity before the chat says a step looks stuck (0 turns the watchdog off) |
 | `MH_START_AGENT` |  | `agent/tui.py`, `cli.py` | meshpool --subagent NAME |
 | `MH_STATUS_LINES` | `1` | `agent/core.py` | 1: the chat's working line gets plain status lines (planning, researching); 0 turns them off. |
+| `MH_STEP_EFFORT` | `0` | `agent/core.py` | lowest effort on a routine tool step when none was chosen |
 | `MH_STEP_MAX_TOKENS` | `0` | `agent/core.py` | a coding step is a patch or a command, not a book: a step that runs to the limit again and again (8,192 tokens three times in a row, $0.11 for one task) is... |
 | `MH_STEP_NOTE` | `0` | `agent/agent_guards.py` | Lean lane: tool steps before the agent is told where it stands, and at twice that to finish. 0 (default) is off. |
 | `MH_STEP_PHASES` |  | `engines/forge/parts.py` | 0: a process slide always draws step cards. Default: a process that follows a slide of icon cards is drawn as a chevron phase row instead, so two slides in... |
