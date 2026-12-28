@@ -20,7 +20,7 @@ from pathlib import Path
 import yaml
 from meshpool_harness.core.swallowed import swallowed
 
-from .axis_ids import positive_axis_ids  # noqa: F401 - the chart writers take it from here
+from .axis_ids import every_chart, positive_axis_ids  # noqa: F401 - the chart writers take it from here
 
 HERE = Path(__file__).resolve().parent
 EMU_PER_IN = 914400

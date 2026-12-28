@@ -7,15 +7,16 @@ from pptx.util import Inches, Pt, Emu
 from pptx.dml.color import RGBColor
 from pptx.enum.text import PP_ALIGN, MSO_ANCHOR
 from pptx.chart.data import CategoryChartData
-from pptx.enum.chart import XL_CHART_TYPE, XL_LABEL_POSITION, XL_LEGEND_POSITION
+from pptx.enum.chart import XL_CHART_TYPE, XL_LABEL_POSITION, XL_LEGEND_POSITION, XL_TICK_LABEL_POSITION
 from pptx.enum.shapes import MSO_SHAPE
 from pptx.oxml.ns import qn
 from lxml import etree
 try:
-    from .axis_ids import positive_axis_ids
+    from .axis_ids import every_chart, positive_axis_ids
 except ImportError:          # a deck script imports this file as plain `kit`, with its folder on the path
-    from axis_ids import positive_axis_ids
+    from axis_ids import every_chart, positive_axis_ids
 SKIPPED: list = []          # errors the kit carried on past, for a person reading a failed run
+import math
 import re
 
 NAVY=RGBColor(0x1B,0x2A,0x4A); GREY=RGBColor(0x5B,0x64,0x70); LG=RGBColor(0xF1,0xF3,0xF6)
@@ -148,9 +149,7 @@ def _set_texts(sl, title, subtitle=None):
 def finalize(prs):
     """At save: the kept closing slide, its text replaced, moves to the end of the deck. A chart the
     script drew with python-pptx itself gets the axis ids Office accepts, as the kit's own charts do."""
-    for sl in prs.slides:
-        for sh in sl.shapes:
-            if getattr(sh,"has_chart",False): positive_axis_ids(sh.chart)
+    every_chart(prs)
     cv=KEPT.get("cover")
     if cv is not None and not KEPT.get("cover_used"):         # nobody drew a cover: the template's own cover must not ship with its words
         try:
@@ -344,6 +343,7 @@ def table(sl,x,y,w,colw,rows,rowh=0.4,size=14,hl=None,fmt=None,header=True,align
 
 def _chart_impl(sl,x,y,w,h,cats,series,colors=None,fmt='0.0',stacked=False,horizontal=False,title=None,
           legend=False,maxv=None,point_colors=None,gap=60,fsize=12,labels=True):
+    cats=list(cats); series=[(n,list(v)) for n,v in series]          # both are read more than once
     cd=CategoryChartData(); cd.categories=cats
     for n,v in series: cd.add_series(n,v)
     if horizontal: ct=XL_CHART_TYPE.BAR_STACKED if stacked else XL_CHART_TYPE.BAR_CLUSTERED
@@ -359,7 +359,8 @@ def _chart_impl(sl,x,y,w,h,cats,series,colors=None,fmt='0.0',stacked=False,horiz
         ch.legend.position=XL_LEGEND_POSITION.BOTTOM; ch.legend.include_in_layout=False; ch.legend.font.size=Pt(fsize)
     va=ch.value_axis; va.visible=False; va.has_major_gridlines=False
     if maxv: va.maximum_scale=maxv
-    va.minimum_scale=0
+    if any(v is not None and v < 0 for _, vs in series for v in vs): ch.category_axis.tick_label_position = XL_TICK_LABEL_POSITION.LOW
+    else: va.minimum_scale=0
     ca=ch.category_axis; ca.tick_labels.font.size=Pt(fsize); ca.format.line.color.rgb=MG
     try:                                           # every category is named: never let the renderer skip every second label
         ax=ca._element
@@ -470,37 +471,42 @@ def waterfall(sl, x, y, w, h, steps, fmt='0.0', fsize=12, up=None, down=None, to
     """steps = [(label, value, kind)] with kind 'start'|'delta'|'end'. A start/end bar is a total; a delta floats on the
     running total (green up, orange down by default). Labels sit on the bars."""
     up = up or RGBColor(0x4E, 0x8F, 0x5E); down = down or ACC; total = total or NAVY
-    cats, base, pos, neg, tot = [], [], [], [], []
-    run = 0.0
+    cats, bars = [], []                                     # of each bar: its row, its figure, where it starts and ends
+    run, steps = 0.0, list(steps); tiny = len(steps) * math.ulp(sum(abs(float(v)) for _, v, kind in steps if kind != 'end'))
+    drawn = lambda x: x if abs(float(x)) > tiny else 0      # 0.3 - 0.1 - 0.2 leaves 0.00000000000000003, the computer's own rounding
     for lab, v, kind in steps:
         cats.append(lab)
         if kind in ('start', 'end'):
             run = v if kind == 'start' else run
-            base.append(0); pos.append(0); neg.append(0); tot.append(v if kind == 'start' else run)
+            bars.append(('Total', drawn(run), min(0, drawn(run)), max(0, drawn(run))))
         else:
-            lo = run if v >= 0 else run + v
-            base.append(lo); pos.append(v if v >= 0 else 0); neg.append(-v if v < 0 else 0); tot.append(0); run += v
+            bars.append(('Increase' if v >= 0 else 'Decrease', v, drawn(min(run, run + v)), drawn(max(run, run + v)))); run += v
+    names = ('Total', 'Increase', 'Decrease')
+    rows = [('base', [lo if lo > 0 else hi if hi < 0 else 0 for _, _, lo, hi in bars])]
+    rows += [(n, [(0 if k != n else abs(v) if lo >= 0 else max(0, hi)) or None for k, v, lo, hi in bars]) for n in names]
+    if any(lo < 0 for *_, lo, _ in bars):                   # what hangs under zero, the part of a bar that crosses it too
+        rows += [(n + ' below zero', [(0 if k != n else -abs(v) if hi <= 0 else min(0, lo)) or None for k, v, lo, hi in bars]) for n in names]
     cd = CategoryChartData(); cd.categories = cats
-    for n, d in (('base', base), ('Total', tot), ('Increase', pos), ('Decrease', neg)): cd.add_series(n, d)
+    for n, d in rows: cd.add_series(n, d)
     gf = sl.shapes.add_chart(XL_CHART_TYPE.COLUMN_STACKED, Inches(x), Inches(y), Inches(w), Inches(h), cd); ch = gf.chart; positive_axis_ids(ch)
     ch.font.size = Pt(fsize); ch.font.name = FONT; ch.font.color.rgb = NAVY; ch.has_title = False; ch.has_legend = False
-    ch.value_axis.visible = False; ch.value_axis.has_major_gridlines = False; ch.value_axis.minimum_scale = 0
+    ch.value_axis.visible = False; ch.value_axis.has_major_gridlines = False
+    if len(rows) == 4: ch.value_axis.minimum_scale = 0
+    else: ch.category_axis.tick_label_position = XL_TICK_LABEL_POSITION.LOW          # the names under the bars, not on them
     ch.category_axis.tick_labels.font.size = Pt(fsize - 1); ch.category_axis.format.line.color.rgb = MG
     pl = ch.plots[0]; pl.gap_width = 40; pl.overlap = 100
-    for s, c in zip(pl.series, (None, total, up, down)):
+    for s, c in zip(pl.series, (None, total, up, down, total, up, down)):
         if c is None:
             _hide_series(s); continue
         s.format.fill.solid(); s.format.fill.fore_color.rgb = c
     # label each visible bar once, from its real value (a zero point gets no label)
-    vals = [(1, tot), (2, pos), (3, neg)]
-    for si, arr in vals:
-        s = pl.series[si]
-        for j, v in enumerate(arr):
-            if not v: continue
-            dl = s.points[j].data_label; dl.has_text_frame = True
-            dl.text_frame.text = format(v, ',.1f') if fmt == '0.0' else str(round(v, 2))
-            r = dl.text_frame.paragraphs[0].runs[0]; r.font.size = Pt(fsize); r.font.bold = True; r.font.color.rgb = WHITE
-            dl.position = XL_LABEL_POSITION.CENTER
+    for j, (_, v, _, _) in enumerate(bars):
+        si = max(range(1, len(rows)), key=lambda i: abs(rows[i][1][j] or 0))       # on the longer part of a bar that crosses zero
+        if not rows[si][1][j]: continue
+        dl = pl.series[si].points[j].data_label; dl.has_text_frame = True
+        dl.text_frame.text = (format(v, ',.1f') if fmt == '0.0' else str(round(v, 2))).replace('-', '\u2212')
+        r = dl.text_frame.paragraphs[0].runs[0]; r.font.size = Pt(fsize); r.font.bold = True; r.font.color.rgb = WHITE
+        dl.position = XL_LABEL_POSITION.CENTER
     return ch
 
 

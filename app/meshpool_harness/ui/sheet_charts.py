@@ -42,6 +42,7 @@ def _open(path):
 
 def _alone(path, out: Path) -> int:
     """A copy with each chart on a sheet of its own, one page each, and every other sheet hidden. Returns how many."""
+    from engines.forge.axis_ids import sheet_side
     wb = _open(path)
     old, charts = list(wb.worksheets), []
     for ws in old:
@@ -54,6 +55,7 @@ def _alone(path, out: Path) -> int:
         ws = wb.create_sheet(f"chart page {i + 1}"[:31])
         ch.plot_visible_only = False                       # its figures stand on a sheet that is hidden here
         ch.anchor = "A1"
+        sheet_side(ch, always=True)                        # LibreOffice draws a loss as a profit without it
         ws.add_chart(ch)
         ws.page_setup.orientation = "landscape"
         ws.page_setup.fitToWidth = ws.page_setup.fitToHeight = 1

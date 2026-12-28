@@ -28,7 +28,7 @@ from . import chart_auto as CA
 from . import master_catalog as MC
 from . import meaning as MG
 from . import notes as NT
-from .common import font_file, is_rtl, open_pptx, positive_axis_ids, wrap_lines
+from .common import every_chart, font_file, is_rtl, open_pptx, positive_axis_ids, wrap_lines
 from .common import numbers as number_tokens
 
 EMU = 914400.0
@@ -1268,6 +1268,7 @@ def render_strict(slides: list[dict], out_path: str, template: str, rules: str |
         set_core(prs.core_properties, title=_clean(first.get("title")))
     except Exception as e:  # noqa: BLE001
         deck.errors.append(f"document properties skipped: {type(e).__name__}")
+    every_chart(prs)                                        # a loss is drawn as a loss
     prs.save(out_path)
     prov_path = str(Path(out_path).with_suffix("")) + ".provenance.json"
     Path(prov_path).write_text(json.dumps({"slides": prov}, indent=1))

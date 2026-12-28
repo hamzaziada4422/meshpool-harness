@@ -309,6 +309,8 @@ class Deck:
         about.title = _plain(self.pages[0].slide.shapes.title.text_frame.text)[:250] if self.pages and self.pages[0].slide.shapes.title else ""
         about.author = about.last_modified_by = about.comments = about.keywords = ""
         about.created = about.modified = dt.datetime.now(dt.timezone.utc).replace(tzinfo=None)
+        for sl in self.prs.slides:
+            _own_side(sl)
         self.prs.save(str(path))
         print(f"{path}: {len(self.pages)} slides")
         for n, what in sorted(self.faults, key=lambda f: f[0]):
@@ -762,12 +764,12 @@ class Page:
         va.has_major_gridlines = True
         va.major_gridlines.format.line.color.theme_color = TINT
         va.format.line.fill.background()
-        va.tick_labels.number_format, va.tick_labels.number_format_is_linked = fmt, False
+        va.tick_labels.number_format, va.tick_labels.number_format_is_linked = _minus(fmt), False
         flat = [v for vs in series.values() for v in vs if v is not None]
         if flat:
             va.minimum_scale, va.maximum_scale, va.major_unit = _axis(min(flat), max(flat), fmt, low)
             if all(float(f"{x * (100 if '%' in fmt else 1):.6g}").is_integer() for x in (va.minimum_scale, va.major_unit)):
-                va.tick_labels.number_format = re.sub(r"0\.0+", "0", fmt)          # 8x beside the line, not 8.0x
+                va.tick_labels.number_format = _minus(re.sub(r"0\.0+", "0", fmt))          # 8x beside the line, not 8.0x
             va.crosses = XL_AXIS_CROSSES.MINIMUM if va.minimum_scale > 0 else va.crosses
         k = len(series) - len(limits)
         order = [MARK] * len(limits) + [MUTED, TC.ACCENT_6, DARK, GOOD][:k - 1] + [MAIN]
@@ -793,7 +795,7 @@ class Page:
             dl.find(qn("c:showVal")).set("val", "1")
             lab.font.size, lab.font.bold = Pt(LABEL), True
             num = etree.Element(qn("c:numFmt"))
-            num.set("formatCode", fmt)
+            num.set("formatCode", _minus(fmt))
             num.set("sourceLinked", "0")
             dl.insert(1 + (dl.find(qn("c:layout")) is not None), num)
         return ch
@@ -806,13 +808,14 @@ class Page:
         off = max(1.6 * 10 ** -typed if typed < 2 else 0, 0.051 * max(1, 10 ** (len(str(int(max(abs(float(st[1])) for st in steps)))) - 3)))    # figures rounded before
         fmt = fmt or "{:,.%df}" % _places(_fits_all({"": [st[1] for st in steps]}))
         say = fmt.format if "{" in fmt else lambda v: _say(fmt, v)              # "#,##0", as the other charts take it
-        spans, at = [], 0.0
+        spans, at, tiny = [], 0.0, len(steps) * math.ulp(sum(abs(float(st[1])) for st in steps))
+        drawn = lambda x: x if abs(x) > tiny else 0.0                           # 0.3 - 0.1 - 0.2 leaves 0.00000000000000003, the computer's own rounding
         for i, st in enumerate(steps):
             name, v = st[0], float(st[1])
             tot = i in (0, len(steps) - 1) or (len(st) > 2 and st[2] == "total")
             if tot and i and abs(at - v) > off:
                 self.fault(f"the bridge does not add up: {name} is {v:g}, the steps before it give {at:g}")
-            lo, hi = (min(0, v), max(0, v)) if tot else (min(at, at + v), max(at, at + v))
+            lo, hi = (min(0, v), max(0, v)) if tot else (drawn(min(at, at + v)), drawn(max(at, at + v)))
             at = v if tot else at + v
             how = st[2] if len(st) > 2 else ""
             spans.append((name, v, lo, hi, tot, how == "good" or v >= 0 and how != "bad"))
@@ -826,13 +829,15 @@ class Page:
                 start = max(0, math.floor((low - (high - low)) / step) * step)
         if start:
             title = f"{title} ({'المحور يبدأ من' if self.deck.rtl else 'axis starts at'} {say(start)})".strip()
-        pad = (max(abs(x) for x in ends) - start) * 0.09
+        pad = (max((abs(x) for x in ends), default=1) - start) * 0.09
         data = {"Below": [s[2] if s[2] > 0 else s[3] if s[3] < 0 else 0 for s in spans],
                 "Change": [max(0, s[3]) - max(0, s[2]) for s in spans],
                 "Change under zero": [min(0, s[2]) - min(0, s[3]) for s in spans],
-                "Label": [-pad if s[3] < 0 else pad for s in spans]}
+                "Label": [-pad if s[3] < 0 or s[3] == 0 and (s[2] < 0 or max(ends, default=1) < 0) else pad for s in spans]}      # at the end of its bar
         if not any(data["Change under zero"]):
             del data["Change under zero"]
+        for n in {"Change", "Change under zero"} & set(data):      # nothing, not a bar of no height: it left a coloured line on the axis
+            data[n] = [v or None for v in data[n]]
         ch = self._chart(box, XL_CHART_TYPE.COLUMN_STACKED, [s[0] for s in spans], data, title, "0.0", legend=False)
         ch.value_axis.visible = False
         _from_zero(ch, {n: v for n, v in data.items() if n != "Label"})
@@ -841,6 +846,7 @@ class Page:
         plot = ch.plots[0]
         plot.gap_width, plot.overlap = 35, 100
         for s in plot.series:
+            s.invert_if_negative = False
             if s.name in ("Below", "Label"):
                 s.format.fill.background()
             else:
@@ -1032,7 +1038,7 @@ def _limit(name, fmt, v):
 def _axis(lo, hi, fmt, low=None):
     """(where the axis starts, where it ends, its step): about four steps, each a figure the format can write. It starts at
     zero unless every figure lies far from it, when the lines would be one flat band at the top."""
-    start = low if low is not None else 0 if 0 <= lo < 0.5 * hi else lo - 0.3 * (hi - lo) if lo != hi else lo * 0.8
+    start = low if low is not None else 0 if 0 <= lo < 0.5 * hi else lo - 0.3 * (hi - lo) if lo != hi else lo * (0.8 if lo > 0 else 1.2)
     least = 10.0 ** -(_places(fmt) + (2 if "%" in fmt else 0))
     want, step = max((hi - start) / 4, least), least
     for k in range(40):
@@ -1103,10 +1109,32 @@ def _solid(fill, color):
     fill.fore_color.theme_color = color
 
 
+def _own_side(slide):
+    """Every row of bars and every bar in a colour of its own says that a negative value is not turned round, also in a chart the
+    script drew itself: without it LibreOffice draws a loss as a profit. (The same as engines/forge/axis_ids.py own_side.)"""
+    for rel in slide.part.rels.values():
+        if not rel.is_external and rel.reltype.endswith("/chart"):
+            for bars in rel.target_part._element.iter(qn("c:barChart"), qn("c:bar3DChart")):
+                for ser in bars.findall(qn("c:ser")):
+                    for el in [ser, *ser.findall(qn("c:dPt"))]:
+                        if el.find(qn("c:invertIfNegative")) is None:
+                            before = [qn("c:" + t) for t in ("idx", "order", "tx") + (("spPr",) if el is ser else ())]
+                            own = etree.Element(qn("c:invertIfNegative"))
+                            own.set("val", "0")
+                            el.insert(max((i + 1 for i, x in enumerate(el) if x.tag in before), default=0), own)
+
+
+def _minus(fmt):
+    """The number format with a real minus sign, as in the text and the bridge. A colour stays first in its part (LibreOffice drops the format otherwise),
+    and a format with a condition of its own ([>=1000]) is left as it is, but for "from nothing up"."""
+    below = re.sub(r"\[>=?0\]", "", fmt)
+    color = re.match(r"(?:\s*\[[A-Za-z]{3,}\s*\d*\])*", below).group()
+    return fmt if ";" in fmt or re.search(r"\[[<>=]", below) else f'{fmt};{color}"\u2212"{below[len(color):]}'
+
+
 def _labels(series, fmt, where, color):
-    fmt = fmt if ";" in fmt else f'{fmt};"\u2212"{fmt}'                    # a real minus sign, as in the text and the bridge
     d = series.data_labels
-    d.show_value, d.number_format, d.number_format_is_linked, d.position = True, fmt, False, where
+    d.show_value, d.number_format, d.number_format_is_linked, d.position = True, _minus(fmt), False, where
     d.font.size, d.font.bold = Pt(LABEL), False
     d.font.color.theme_color = color
 

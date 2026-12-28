@@ -2036,9 +2036,12 @@ def combo(ctx, sl, n, c, x, y, w, h, name="Chart"):
     va = ch.value_axis                                     # the primary axis first: python-pptx finds the last
     va.has_major_gridlines = False                         # value axis once the secondary one is in
     va.visible = False
-    btop = max(bv + [0.0]) if not stacked else max(sum(_num(se["values"][j]) or 0 for se in bars)
+    btop = max(bv + [0.0]) if not stacked else max(sum(max(0, _num(se["values"][j]) or 0) for se in bars)
                                                      for j in range(len(cats)))
-    va.minimum_scale, va.maximum_scale = 0, (btop / 0.66 if btop > 0 else 1)
+    low = min(bv + [0.0]) if not stacked else min(sum(min(0, _num(se["values"][j]) or 0) for se in bars) for j in range(len(cats)))
+    room = (max(btop, 0) - low) or 0.66                    # the columns keep to the lower two thirds, the line rides above them
+    va.minimum_scale = low - 0.12 * room if low < 0 else 0         # a figure stands under the lowest bar
+    va.maximum_scale = va.minimum_scale + (max(btop, 0) - va.minimum_scale) / 0.66 if low < 0 else room / 0.66
     cs = ch._chartSpace
     pa = cs.find(".//" + qn("c:plotArea"))
     bar = pa.find(qn("c:barChart"))
