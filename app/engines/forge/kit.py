@@ -17,6 +17,7 @@ except ImportError:          # a deck script imports this file as plain `kit`, w
     from axis_ids import every_chart, positive_axis_ids
 SKIPPED: list = []          # errors the kit carried on past, for a person reading a failed run
 import re
+from decimal import Decimal
 
 NAVY=RGBColor(0x1B,0x2A,0x4A); GREY=RGBColor(0x5B,0x64,0x70); LG=RGBColor(0xF1,0xF3,0xF6)
 MG=RGBColor(0xC5,0xCB,0xD3); ACC=RGBColor(0xD9,0x6B,0x00); WHITE=RGBColor(255,255,255)
@@ -478,7 +479,7 @@ def waterfall(sl, x, y, w, h, steps, fmt='0.0', fsize=12, up=None, down=None, to
             run = v if kind == 'start' else run
             bars.append(('Total', run, min(0, run), max(0, run)))
         else:
-            then = round(run + v, 9)                        # 0.3 - 0.1 - 0.2 is nothing, not a loss too small to see
+            then = float(Decimal(repr(float(run))) + Decimal(repr(float(v))))          # as on paper: 0.3 - 0.1 - 0.2 is nothing, not a tiny loss
             bars.append(('Increase' if v >= 0 else 'Decrease', v, min(run, then), max(run, then))); run = then
     names = ('Total', 'Increase', 'Decrease')
     rows = [('base', [lo if lo > 0 else hi if hi < 0 else 0 for _, _, lo, hi in bars])]
