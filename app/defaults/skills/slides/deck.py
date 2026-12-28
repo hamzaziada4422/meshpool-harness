@@ -128,8 +128,8 @@ class Deck:
 
     def __init__(self, colors=None, font="Calibri", rtl=False, paper=""):
         globals().update({**_SHEET, **({"W": 8.5, "H": 11.0} if str(paper).lower() == "letter" else {})} if paper else _SCREEN)
-        self.prs, self.rtl, self.font, self.pages, self.faults = Presentation(), rtl, font, [], []
-        self._figs, self._fig_norms, self._figures_called = _Figures(), {}, False
+        self.prs, self.rtl, self.font, self.pages, self.faults, self.notes = Presentation(), rtl, font, [], [], []
+        self._figs, self._fig_norms, self._given, self._figures_called = _Figures(), {}, [], False
         self.colors = {**COLORS, **{k: str(v).lstrip("#").upper() for k, v in (colors or {}).items() if k in COLORS}}
         self.prs.slide_width, self.prs.slide_height = Inches(W), Inches(H)
         _font["wider"] = _WIDER.get(font.lower(), (1.0, 1.03))
@@ -143,19 +143,12 @@ class Deck:
         for name, val in dict(table).items():
             key, text = str(name), str(val)
             norm = re.sub(r"\s+", "", key.lower())
-            if norm in self._fig_norms:
-                old_name, old_val = self._fig_norms[norm]
-                if _norm_fig_text(text) != _norm_fig_text(old_val) and not _same_amounts(text, old_val):
-                    msg = f'the figure "{old_name}" has two values, {old_val} and {text}: keep one'
-                    where = max(1, len(self.pages))
-                    if (where, msg) not in self.faults:
-                        self.faults.append((where, msg))
-                    self._figs.setdefault(key, text)         # told when the deck is saved, the script does not stop here
-                else:
-                    self._figs[key] = text
-            else:
-                self._fig_norms[norm] = (key, text)
-                self._figs[key] = text
+            old_name, old_val = self._fig_norms.setdefault(norm, (key, text))
+            if _norm_fig_text(text) != _norm_fig_text(old_val) and not _same_amounts(text, old_val):
+                note = (max(1, len(self.pages)), f'the figure "{old_name}" has two values, {old_val} and {text}')
+                self.notes += [note] * (note not in self.notes)
+            self._figs[key] = text
+            self._given.append((key, text))
         return self._figs
 
     # ------------------------------------------------------------------------------------------------ the frame
@@ -310,7 +303,7 @@ class Deck:
         small = any(not p._fits(0, room) for p in pages)
         for p in pages:
             p._settle(2 if not p._fits(1, room) else 1 if small else 0, room)
-        self.faults = [f for f in self.faults if "d.figures()" not in f[1]]            # said at an earlier save: a page may be hidden since
+        self.notes = [n for n in self.notes if "d.figures()" not in n[1]]            # said at an earlier save: a page may be hidden since
         self._checked()
         about = self.prs.core_properties                  # File > Info said "Steve Canny, 2013", from the library's own blank file
         about.title = _plain(self.pages[0].slide.shapes.title.text_frame.text)[:250] if self.pages and self.pages[0].slide.shapes.title else ""
@@ -322,6 +315,10 @@ class Deck:
             print(f"slide {n}: {what}")
         if not self.faults:
             print("Nothing overlaps, runs over or leaves the page. Now look at the drawn pages.")
+        if self.notes:                                       # a comparison can misread a right figure, so it never asks for a repair
+            print("Figures to compare, no faults: a right figure stays as it is.")
+            for n, what in sorted(self.notes, key=lambda f: f[0]):
+                print(f"slide {n}: {what}")
         return self.faults
 
     def _checked(self):
@@ -334,8 +331,8 @@ class Deck:
     def _check_figures(self):
         """Every amount in slide text (cover and section pages too, not source, slide number or notes) must stand in
         d.figures() or in a chart or table on the same slide."""
-        table_refs = [r for val in self._figs.values() for t in _readings(val) for r in _extract_refs(t, from_visual=False)]
-        counted = {w for item in self._figs.items() for w in _COUNTED_WORD.findall(" ".join(item).lower())}
+        table_refs = [r for _, val in self._given for t in _readings(val) for r in _extract_refs(t, from_visual=False)]
+        counted = {w for item in self._given for w in _COUNTED_WORD.findall(" ".join(item).lower())}
         open_ones = []
         for p in self.pages:                                 # "phase 5 300 people" and "1 234 EUR": the reading that fits counts
             if p.slide._element.get("show") in ("0", "false"):
@@ -346,14 +343,12 @@ class Deck:
         if not self._figures_called:
             holding = [p for p, amts in open_ones if amts]
             if len(holding) >= 3:                            # one or two pages need no table
-                holding[0].fault("put the deck's figures into d.figures() once and write them from there, so the same number cannot drift across slides")
+                self.notes.append((holding[0].n, "put the deck's figures into d.figures() once and write them from there, so the same number cannot drift across slides"))
             return
         for p, amts in open_ones:
             bad = list(dict.fromkeys(amts))
-            if len(bad) == 1:
-                p.fault(f"{bad[0]} is not in d.figures(): take the figure from there, or add it there if it is another one")
-            elif bad:
-                p.fault(f"{', '.join(bad[:5])} are not in d.figures(): take the figures from there, or add them there if they are others")
+            if bad:
+                self.notes.append((p.n, f"{', '.join(bad[:5])} {'is' if len(bad) == 1 else 'are'} not in d.figures() nor in a chart or table on the slide"))
 
 
 class Part:
