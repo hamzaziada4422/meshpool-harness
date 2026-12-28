@@ -20,6 +20,7 @@ _SUFFIXES = (".pptx", ".pptm", ".ppsx", ".potx", ".xlsx", ".xlsm", ".xltx", ".do
 _RTL = re.compile(rb"<a:tblPr[^>]*\brtl=\"(?:1|true)\"")
 _BARS = re.compile(rb"<(?:\w+:)?bar(?:3D)?Chart\b")
 _FIGURE = re.compile(rb"<(?:\w+:)?num(?:Cache|Lit)\b.*?<(?:\w+:)?v>", re.S)      # openpyxl writes the format without a prefix
+_PATH = re.compile(rb"&amp;Z|CELL\(\s*(?:&quot;|\")filename", re.I)
 _UNDER_ZERO = re.compile(rb"<(?:\w+:)?v>\s*-")
 
 
@@ -46,6 +47,24 @@ def _links_beside(data: bytes) -> bool:
     return any(r.get("TargetMode") == "External" and not re.match(r"#|[A-Za-z][\w+.-]*:", r.get("Target") or "#") for r in etree.fromstring(data))
 
 
+def _tells_its_place(z, to: str) -> bool:
+    """Whether the picture says where the file lies: a path in a footer or a cell, or the full address of a file beside it, which
+    LibreOffice can write when the export has options. From a copy it would name the folder of the copy, so the charts of
+    such a file are drawn as they are."""
+    options = bool("".join(to.split(":", 2)[2:]).strip("{} "))
+    for n in z.namelist():
+        if n.startswith("xl/worksheets/") and n.endswith(".xml"):
+            data = z.read(n)
+            if _PATH.search(data) or options and b"HYPERLINK(" in data:
+                return True
+        elif re.match(r"word/(?:document|header\d*|footer\d*)\.xml$", n):
+            if re.search(rb"FILENAME[^<]*\\p", z.read(n)):
+                return True
+        elif options and n.endswith(".rels") and _links_beside(z.read(n)):
+            return True
+    return False
+
+
 def readable(src) -> bool:
     return Path(src).suffix.lower() in _SUFFIXES and zipfile.is_zipfile(src)
 
@@ -68,10 +87,9 @@ def for_libreoffice(src, folder, to: str = "pdf") -> Path:
                 repair(root)
                 if etree.tostring(root) != was:
                     new[n] = etree.tostring(root, xml_declaration=True, encoding="UTF-8", standalone=True)
+        if any("/charts/" in n for n in new) and _tells_its_place(z, to):
+            new = {n: d for n, d in new.items() if "/charts/" not in n}
         if not new:
-            return src
-        # with options LibreOffice can write a link's full address, and from a copy it would lead into `folder`
-        if "".join(to.split(":", 2)[2:]).strip("{} ") and any(_links_beside(z.read(n)) for n in z.namelist() if n.endswith(".rels")):
             return src
         out = Path(folder) / src.name
         with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as w:

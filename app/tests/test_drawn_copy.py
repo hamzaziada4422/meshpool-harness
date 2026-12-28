@@ -172,3 +172,44 @@ def test_a_kept_title_is_no_kept_figure(tmp_path):
     figure = b"<c:numRef><c:numCache><c:pt><c:v>640</c:v></c:pt></c:numCache></c:numRef>"
     assert _repair("xl/charts/chart1.xml", head + b"<c:numRef><c:f>A1</c:f></c:numRef>" + foot)
     assert _repair("xl/charts/chart1.xml", head + figure + foot) is None
+
+
+@pytest.mark.parametrize("tells", ["footer", "formula", "link"])
+def test_a_workbook_that_prints_where_it_lies_is_drawn_from_itself(tmp_path, tells):
+    """The file path in a footer, or in a cell, came out as the path of the copy."""
+    import openpyxl
+    from openpyxl.chart import BarChart, Reference
+    from engines.forge.drawn_copy import for_libreoffice
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    for row in (["Shop", "Result"], [A, 1310], [B, -640]):
+        ws.append(row)
+    ch = BarChart()
+    ch.add_data(Reference(ws, min_col=2, min_row=1, max_row=3), titles_from_data=True)
+    ws.add_chart(ch, "D2")
+    if tells == "footer":
+        ws.oddFooter.left.text = "&Z&F"
+    else:
+        ws["A9"] = '=CELL("filename")' if tells == "formula" else '=HYPERLINK("support.pdf","see")'
+    f = tmp_path / "Weekly sales.xlsx"
+    wb.save(f)
+    (tmp_path / "x").mkdir()
+    assert (for_libreoffice(f, tmp_path / "x") == f) is (tells != "link")
+    assert for_libreoffice(f, tmp_path / "x", 'pdf:calc_pdf_Export:{"PageRange":{"type":"string","value":"1"}}') == f
+
+
+def test_a_table_from_the_right_is_turned_in_any_export(tmp_path):
+    from pptx import Presentation
+    from engines.forge.drawn_copy import for_libreoffice
+    prs = Presentation()
+    s = prs.slides.add_slide(prs.slide_layouts[6])
+    tbl = s.shapes.add_table(2, 2, 0, 0, 5000000, 1000000).table
+    tbl.cell(0, 0).text, tbl.cell(0, 1).text = "FIRST", "SECOND"
+    tbl._tbl.tblPr.set("rtl", "1")
+    r = s.shapes.add_textbox(0, 2000000, 1000000, 500000).text_frame.paragraphs[0].add_run()
+    r.text, r.hyperlink.address = "see", "support.pdf"
+    f = tmp_path / "Board.pptx"
+    prs.save(str(f))
+    (tmp_path / "x").mkdir()
+    copy = for_libreoffice(f, tmp_path / "x", 'pdf:impress_pdf_Export:{"PageRange":{"type":"string","value":"1"}}')
+    assert copy != f and Presentation(str(copy)).slides[0].shapes[0].table.cell(0, 0).text == "SECOND"
