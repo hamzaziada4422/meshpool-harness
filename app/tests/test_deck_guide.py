@@ -26,8 +26,8 @@ def test_the_guide_names_every_part_and_no_other(cls, by, own):
 
 
 def test_the_arguments_in_the_guide_are_there():
-    calls = re.findall(r"\b([dp])\.([a-z]+)\((.*)", GUIDE)
-    assert len(calls) > 15
+    calls = re.findall(r"\b([dp])\.([a-z]+)\((?=(.*))", GUIDE)
+    assert len(calls) > 20
     for by, name, rest in calls:
         text = rest.split("   #")[0]
         depth, end = 1, len(text)

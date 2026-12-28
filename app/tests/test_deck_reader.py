@@ -394,8 +394,8 @@ def test_reader_advice_is_never_a_fault(tmp_path):
     p.bullets(right, "Closing leaves more cash.", "Keeping leaves less.")
     faults = d.save(tmp_path / "advice.pptx")
     assert faults == d.faults
-    assert not any("chart" in w.lower() and "leave" in w.lower() for _, w in faults)
-    assert any("chart" in w.lower() for _, w in d._advice())
+    assert not any("leave the chart out" in w for _, w in faults)
+    assert any("leave the chart out" in w for _, w in d._advice())
 
 
 def test_cover_and_section_pages_are_left_out():

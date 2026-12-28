@@ -28,10 +28,11 @@ from pptx.oxml.ns import qn
 from pptx.util import Emu, Inches, Pt
 
 W, H, EDGE, GAP = 13.333, 7.5, 0.6, 0.35
-TITLE, HEAD, BODY, MIN, TABLE, TABLE_MIN, LABEL, SOURCE, FIGURE, COVER = 24, 16, 16, 14, 14, 12, 12, 10, 34, 40
+TITLE, HEAD, BODY, MID, MIN, TABLE, TABLE_MID, TABLE_MIN, LABEL, SOURCE, FIGURE, COVER = 24, 18, 18, 16, 14, 16, 14, 12, 12, 10, 34, 40
+AIR, TALL = 24, 1.8           # points between paragraphs at most, and how far the rows of a table may spread, when the page has room
 # A screen, and a sheet that is printed and read in the hand: a teaser, a fact sheet, a tear sheet.
-_SCREEN = dict(W=W, H=H, EDGE=EDGE, GAP=GAP, TITLE=TITLE, HEAD=HEAD, BODY=BODY, MIN=MIN, TABLE=TABLE, TABLE_MIN=TABLE_MIN, LABEL=LABEL, SOURCE=SOURCE, FIGURE=FIGURE, COVER=COVER)
-_SHEET = dict(W=8.27, H=11.69, EDGE=0.7, GAP=0.28, TITLE=18, HEAD=12, BODY=11, MIN=10, TABLE=10, TABLE_MIN=9, LABEL=9, SOURCE=8, FIGURE=24, COVER=30)
+_SCREEN = dict(W=W, H=H, EDGE=EDGE, GAP=GAP, TITLE=TITLE, HEAD=HEAD, BODY=BODY, MID=MID, MIN=MIN, TABLE=TABLE, TABLE_MID=TABLE_MID, TABLE_MIN=TABLE_MIN, AIR=AIR, TALL=TALL, LABEL=LABEL, SOURCE=SOURCE, FIGURE=FIGURE, COVER=COVER)
+_SHEET = dict(W=8.27, H=11.69, EDGE=0.7, GAP=0.28, TITLE=18, HEAD=12, BODY=11, MID=10, MIN=10, TABLE=10, TABLE_MID=10, TABLE_MIN=9, AIR=14, TALL=1.35, LABEL=9, SOURCE=8, FIGURE=24, COVER=30)
 INK, PAPER, DARK, TINT, MAIN, MARK, MUTED, GOOD, BAD = (TC.TEXT_1, TC.BACKGROUND_1, TC.TEXT_2, TC.BACKGROUND_2, TC.ACCENT_1,
                                                        TC.ACCENT_2, TC.ACCENT_3, TC.ACCENT_4, TC.ACCENT_5)
 COLORS = {"ink": "22282B", "dark": "183A37", "tint": "EEF2F1", "main": "1F6F68", "mark": "C8553D", "muted": "A3ADB0",
@@ -831,10 +832,11 @@ class Tree:
                     break
                 for i in want:
                     each[i] = min(most[i], each[i] + left / len(want))
+        gap = GAP + max(0.0, min(GAP, (h - self._sum(each)) / max(1, len(each) - 1)))
         at = y
         for k, e in zip(self.kids, each):
-            at += k.put(step, at, e) + GAP
-        return at - GAP - y
+            at += k.put(step, at, e) + gap
+        return at - gap - y
 
     def sides(self):
         return ([self] if self.way == "side" else []) + [s for k in self.kids for s in k.sides()]
@@ -909,14 +911,14 @@ class Page:
         used = tree.put(step, room.y, min(room.h, tree.most(step)))
         for body, size, _ in self.air.values():                                     # points stand equally far apart on the whole page
             _type(body, size, min(space for *_, space in self.air.values()))
-        if used < (0.6 if W > H else 0.72) * room.h:
-            self.fault("the lower part of the page is empty: add the chart, table or reasons that prove the title, or join this page with another")
+        if used < (0.5 if W > H else 0.72) * room.h:
+            self.fault("the lower part of the page is empty: add the chart or table that proves the title, or join this page with another; more words are no cure")
         for side in tree.sides():
             ends = [max(p.y + p.h for p in k.parts) - min(p.y for p in k.parts) for k in side.kids]
             for k, e in zip(side.kids, ends):
-                if max(ends) > 2.6 and e < 0.5 * max(ends):
-                    self.fault(f"{k.parts[0].what} fills only {e / max(ends):.0%} of the height beside it: add what caused the figures and what follows, "
-                               "or put a small table under it")
+                if max(ends) > 2.6 and e < 0.3 * max(ends):             # three short points beside a chart are a good page
+                    self.fault(f"{k.parts[0].what} fills only {e / max(ends):.0%} of the height beside it: say what caused the figures and what follows, "
+                               "or give the chart the whole width")
 
     # ---------------------------------------------------------------------------------------------------- words
     def _text(self, box, paras, size, color=INK, bold=False, bullet=False, align=None, anchor=MSO_ANCHOR.TOP, name="Text", space=8):
@@ -965,7 +967,7 @@ class Page:
     def _words(self, box, paras, head, size, bullet):
         if not paras:
             raise ValueError("there are no words to write: give the text after the box, such as p.text(l, \"First paragraph.\", head=\"...\")")
-        sizes = [BODY, MIN, MIN]                    # words have one size in the whole deck: a size of their own is not taken
+        sizes = [BODY, MID, MIN]                    # words have one size in the whole deck: a size of their own is not taken
         body = self._text(box, paras, sizes[0], bullet=bullet)
         heads, top = self._head(box, head)
 
@@ -973,14 +975,14 @@ class Page:
             return top + _tall(paras, sizes[step], box.w - (_indent() if bullet else 0), space)
 
         def put(step, y, h):
-            space = max(8, min(14, 8 + (h - high(step)) * 72 / max(1, len(paras) - 1)))
+            space = max(8, min(AIR, 8 + (h - high(step)) * 72 / max(1, len(paras) - 1)))
             _type(body, sizes[step], space)
             if len(paras) > 1:
                 self.air[id(body)] = (body, sizes[step], space)
             _down(heads, y)
             _down([body], y + top, high(step, space) - top)
             return high(step, space)
-        self._add(f"the text {_plain(head or paras[0])[:40]!r}", box, [*heads, body], high, put, lambda step: high(step, 14))
+        self._add(f"the text {_plain(head or paras[0])[:40]!r}", box, [*heads, body], high, put, lambda step: high(step, AIR))
 
     def callout(self, box, *paras, head=""):
         """Words on a tinted panel, as high as they need, beside a chart or table and never under the rest of a page: one
@@ -1047,7 +1049,7 @@ class Page:
             key = len(raw) >= 3 and raw[-1].strip().lower() == "key"
             core = raw[:-1] if key else raw
             parsed.append((core[0] if core else "", core[1] if len(core) > 1 else "", [w for w in core[2:] if w], key))
-        n, sizes = len(parsed), [BODY, MIN, MIN]
+        n, sizes = len(parsed), [BODY, MID, MIN]
         boxes = box.cols(*[1] * n, gap=0.5 * GAP) if n > 1 else [box]
         col_w = boxes[0].w
         wide = next((w for date, head, words, _ in parsed
@@ -1129,7 +1131,7 @@ class Page:
             inner = Box(b.x + pad, b.y + pad, b.w - 2 * pad, max(0.2, b.h - 2 * pad), b.rtl)
             heads, top = self._head(inner, head)
             drawn.append((sh, heads, top, self._text(inner, paras, BODY, space=5) if paras else None, paras, inner.w))
-        sizes = [BODY, MIN, MIN]
+        sizes = [BODY, MID, MIN]
 
         def high(step):
             return 2 * pad + max(top + (_tall(paras, sizes[step], w, 5) if paras else -0.09) for _, _, top, _, paras, w in drawn)
@@ -1196,7 +1198,7 @@ class Page:
                 widths[widths.index(max(widths))] -= 0.05
         cw = [box.w * w / sum(widths) for w in widths]
         heads, top = self._head(box, title)
-        sizes = [TABLE, TABLE, TABLE_MIN]
+        sizes = [TABLE, TABLE_MID, TABLE_MIN]
 
         def heights(step):
             s = sizes[step]
@@ -1229,7 +1231,7 @@ class Page:
 
         def put(step, y, h):
             hs = heights(step)
-            more = max(1.0, min(1.35, (h - top - hs[0]) / max(0.1, sum(hs[1:]))))
+            more = max(1.0, min(TALL, (h - top - hs[0]) / max(0.1, sum(hs[1:]))))
             hs = [x * (more if i else 1) for i, x in enumerate(hs)]
             for i, x in enumerate(hs):
                 t.rows[i].height = Inches(x)
@@ -1245,7 +1247,7 @@ class Page:
             _down(heads, y)
             _down([gf], y + top, sum(hs))
             return top + sum(hs)
-        self._add("the table" + f" {(title or rows[0][0])[:40]!r}" * bool(title or rows[0][0]), box, [*heads, gf], high, put, lambda step: top + 1.35 * sum(heights(step)) - 0.35 * heights(step)[0])
+        self._add("the table" + f" {(title or rows[0][0])[:40]!r}" * bool(title or rows[0][0]), box, [*heads, gf], high, put, lambda step: top + TALL * sum(heights(step)) - (TALL - 1) * heights(step)[0])
 
     # --------------------------------------------------------------------------------------------------- charts
     def bars(self, box, names, series, title="", fmt="", highlight=None, stacked=False, across=False):
@@ -1291,10 +1293,11 @@ class Page:
                 for j in pick:
                     _solid(s.points[j].format.fill, MAIN)
             if k == 1:
-                for j, name in enumerate(names):
-                    hue = self.deck._hue(name)
-                    if hue is not None:                  # wins over highlight: the option keeps its colour
-                        _solid(s.points[j].format.fill, hue)
+                own = {j: hue for j, hue in enumerate(map(self.deck._hue, names)) if hue is not None}
+                if own and not pick:                     # a bar that is no option must not look like one
+                    _solid(s.format.fill, MUTED)
+                for j, hue in own.items():               # wins over highlight: the option keeps its colour
+                    _solid(s.points[j].format.fill, hue)
             _labels(s, fmt, XL_LABEL_POSITION.CENTER if stacked else XL_LABEL_POSITION.OUTSIDE_END,
                     PAPER if stacked and order[i % len(order)] not in (MUTED,) else INK)
             least = 0.24 * max(map(abs, heights), default=0) / max(0.5, box.h - 1.3) if stacked and not across else 0
