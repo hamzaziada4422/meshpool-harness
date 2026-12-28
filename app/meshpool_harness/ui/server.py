@@ -486,6 +486,31 @@ def _served_default(base: str, key: str) -> str:
     return next((m for m in _PREFERRED if m in ids), next((m for m in ids if m), ""))
 
 
+def _meshpool_key_list(base: str, key: str):
+    """Check a meshpool key by reading GET {base}/models: the list is free, a chat call is not. Returns (result, used)
+    when the list decided (a 200 list, a 401, or no connection). None means the list could not be read, so the chat
+    check still has to run."""
+    from meshpool_harness import provider_setup as PS
+    for cand in PS._candidates(base):
+        status, data, err = PS._get(cand.rstrip("/") + "/models", PS._headers("openai", key, cand))
+        if err:
+            return {"ok": False, "status": 0}, cand
+        items = PS._items(data) if status == 200 else None
+        if status == 200 and items is not None:
+            ids = []
+            for it in items:
+                mid = str((it.get("id") or it.get("name") or "") if isinstance(it, dict) else (it or ""))
+                mid = re.sub(r"^models/", "", mid)
+                if mid:
+                    ids.append(mid)
+            return {"ok": True, "status": 200, "ids": ids}, cand
+        if status == 401:
+            return {"ok": False, "status": 401}, cand
+        if status != 404:
+            return None                         # 5xx, 403, an odd body: the chat check may still tell
+    return None                                 # every candidate answered 404: fall back to the chat check
+
+
 def onboard(body: dict) -> dict:
     """First-run key setup in one step: check the key (the typed address normalised, the /v1 variant tried when the
     first answers 404), and only when it works write the key, the address, the model and the provider in ONE write."""
@@ -515,20 +540,58 @@ def onboard(body: dict) -> dict:
     # provider made meshpool answer 404, so the right key read as refused
     r, used = {"ok": False, "detail": ""}, base
     spend: dict = {}
-    for cand in PS._candidates(base):
-        vals = {"MESHPOOL_API_KEY": key, "MESHPOOL_BASE_URL": cand}
-        if probe:
-            vals["MH_MODEL"] = probe
-        r, used = test_connection(vals, fresh=True), cand
-        spend = PS.seen_spend()                  # U4: what the check's reply said the key has spent, and its limit
-        if r.get("ok") or r.get("status") != 404 or r.get("missing_model"):
-            break                         # a 404 that names a missing model came from the right address
-    if not r.get("ok") and r.get("missing_model") and which == "meshpool" and not model:
-        alt = _served_default(used, key)                 # a meshpool gateway without the default model (staging)
-        if alt:
-            r2 = test_connection({"MESHPOOL_API_KEY": key, "MESHPOOL_BASE_URL": used, "MH_MODEL": alt}, fresh=True)
-            if r2.get("ok"):
-                r, model = r2, alt
+    listed = _meshpool_key_list(base, key) if which == "meshpool" and not model else None
+    if listed is not None:
+        r, used = listed
+        spend = PS.seen_spend()                  # the list reply may still carry the key's spend and limit
+        if r.get("ok"):
+            ids = r.get("ids") or []
+            if ids and PV.DEFAULT_MODEL not in ids:
+                alt = _served_default(used, key)         # the list is good, the default is not on it
+                if alt:
+                    model = alt
+            try:
+                pp = PS.parse(used)
+                kind, ver = pp.kind, pp.api_version or ""
+            except PS.SetupError:
+                kind, ver = "generic", ""
+            r = {"ok": True, "wire": "openai", "kind": kind, "api_version": ver}
+    else:
+        for cand in PS._candidates(base):
+            vals = {"MESHPOOL_API_KEY": key, "MESHPOOL_BASE_URL": cand}
+            if probe:
+                vals["MH_MODEL"] = probe
+            r, used = test_connection(vals, fresh=True), cand
+            spend = PS.seen_spend()                  # U4: what the check's reply said the key has spent, and its limit
+            if r.get("ok") or r.get("status") != 404 or r.get("missing_model"):
+                break                         # a 404 that names a missing model came from the right address
+        if not r.get("ok") and r.get("missing_model") and which == "meshpool" and not model:
+            alt = _served_default(used, key)                 # a meshpool gateway without the default model (staging)
+            if alt:
+                r2 = test_connection({"MESHPOOL_API_KEY": key, "MESHPOOL_BASE_URL": used, "MH_MODEL": alt}, fresh=True)
+                if r2.get("ok"):
+                    r, model = r2, alt
+        if not r.get("ok") and which == "meshpool" and not model:
+            # The list could not be read, and the chat check then failed on this one model: a key the service
+            # recognised is never refused because of that. Try a served model, else keep the key.
+            from meshpool_harness.core.client import model_denied
+            st = int(r.get("status") or 0)
+            denied = st == 403 and model_denied(str(r.get("detail") or ""))
+            if denied or st >= 500:
+                alt = _served_default(used, key)
+                if alt:
+                    r2 = test_connection({"MESHPOOL_API_KEY": key, "MESHPOOL_BASE_URL": used, "MH_MODEL": alt},
+                                         fresh=True)
+                    spend = PS.seen_spend() or spend
+                    if r2.get("ok"):
+                        r, model = r2, alt
+                if not r.get("ok"):
+                    try:
+                        pp = PS.parse(used)
+                        kind, ver = pp.kind, pp.api_version or ""
+                    except PS.SetupError:
+                        kind, ver = "generic", ""
+                    r = {"ok": True, "wire": "openai", "kind": kind, "api_version": ver}
     if not r.get("ok"):
         detail = _key_refused(which, used, key) if r.get("status") == 401 else ""
         if which == "meshpool" and r.get("status") == 0 and not detail:
