@@ -97,10 +97,12 @@ def test_a_bridge(D, name):
     steps = BRIDGES[name]
     ch = p.bridge(box, steps, title="Result, EUR m")
     _keeps_its_side(ch)
-    rows = {s.name: (list(s.values), s) for s in ch.plots[0].series}
+    rows = {s.name: ([v or 0 for v in s.values], s) for s in ch.plots[0].series}
     ups = [sum(v[i] for v, _ in rows.values() if v[i] > 0) for i in range(len(steps))]
     downs = [sum(v[i] for v, _ in rows.values() if v[i] < 0) for i in range(len(steps))]
     _inside(ch, [v for v in ups + downs if v])                                 # the figures too: they stand on a row of their own
+    if "Change under zero" in rows:                          # a bar of no height leaves a coloured line on the axis
+        assert not any(v == 0 for n in ("Change", "Change under zero") for v in rows[n][1].values if v is not None)
     label = rows["Label"][1]
     said = [label.points[i].data_label.text_frame.text for i in range(len(steps))]
     assert all(("−" in t) == (st[1] < 0) for t, st in zip(said, steps)), said

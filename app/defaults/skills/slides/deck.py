@@ -776,6 +776,8 @@ class Page:
                 "Label": [-pad if s[3] < 0 or s[3] == 0 and (s[2] < 0 or max(ends) < 0) else pad for s in spans]}      # at the end of its bar
         if not any(data["Change under zero"]):
             del data["Change under zero"]
+        else:                                            # nothing, not a bar of no height: it left a coloured line on the axis
+            data.update({n: [v or None for v in data[n]] for n in ("Change", "Change under zero")})
         ch = self._chart(box, XL_CHART_TYPE.COLUMN_STACKED, [s[0] for s in spans], data, title, "0.0", legend=False)
         ch.value_axis.visible = False
         _from_zero(ch, {n: v for n, v in data.items() if n != "Label"})
