@@ -166,12 +166,53 @@ class Deck:
     def _story_advice(self):
         return []
 
+    def options(self, *names):
+        """Two to four choices the deck weighs up, the recommended one first. Each keeps one colour in the whole deck."""
+        self.hues = {str(n): c for n, c in zip(names, (MAIN, DARK, MARK, MUTED))}
+
     def _reader_advice(self):
-        return []
+        """What a reader of a screen deck would stumble on. Silent on a sheet, a hidden slide, and when in doubt."""
+        if W < H:
+            return []
+        pages = [p for p in self.pages if not p.cover and p.slide._element.get("show") not in ("0", "false")]
+        out, kinds = [], set()
+
+        def say(n, kind, what):
+            if (n, kind) not in kinds:
+                kinds.add((n, kind))
+                out.append((n, what))
+
+        for p in pages:
+            if _chart_says_nothing_new(p):
+                say(p.n, "chart", "leave the chart out or show what the figures don't: over time, by part, against a limit")
+            nwords = _page_words(p)
+            if nwords > 110:
+                say(p.n, "words", f"this page has {nwords} words: cut to at most about 110")
+            told = _figure_told_thrice(p)
+            if told:
+                say(p.n, "figure", f"{told} is told three times or more on this page: say it once")
+            src = p.source or ""
+            english = not _ARABIC.search(src + (p.slide.shapes.title.text_frame.text if p.slide.shapes.title else ""))
+            if english and _CAVEAT.search(src):
+                say(p.n, "caveat", "say the caveat on the page: the source line only names where figures come from")
+            if _FILE_SOURCE.fullmatch(src.strip()):
+                say(p.n, "file", "name the source in words, with its date")
+        for n, what in _same_shape_remarks(pages):
+            say(n, "shape", what)
+        money = _money_without_currency(self.pages)
+        if money:
+            say(money, "currency", "write the currency with the amounts, such as EUR")
+        return out
 
     def _hue(self, name):
         """The colour that stands for this option in the whole deck, None when the name is no option."""
-        return None
+        if not self.hues or name is None:
+            return None
+        text, hits = str(name).strip(), []
+        for opt, col in self.hues.items():
+            if text.lower() == opt.lower() or re.search(r"(?<!\w)" + re.escape(opt) + r"(?!\w)", text, re.I):
+                hits.append(col)
+        return hits[0] if len(hits) == 1 else None
 
     # ------------------------------------------------------------------------------------------------ the frame
     def _theme(self):
@@ -777,10 +818,18 @@ class Page:
         for i, s in enumerate(plot.series):
             _solid(s.format.fill, order[i % len(order)])
             s.invert_if_negative = False
+            hue = self.deck._hue(s.name) if k > 1 else None
+            if hue is not None:                          # a series that is an option keeps that colour in the whole deck
+                _solid(s.format.fill, hue)
             if k == 1 and pick:
                 _solid(s.format.fill, MUTED)
                 for j in pick:
                     _solid(s.points[j].format.fill, MAIN)
+            if k == 1:
+                for j, name in enumerate(names):
+                    hue = self.deck._hue(name)
+                    if hue is not None:                  # wins over highlight: the option keeps its colour
+                        _solid(s.points[j].format.fill, hue)
             _labels(s, fmt, XL_LABEL_POSITION.CENTER if stacked else XL_LABEL_POSITION.OUTSIDE_END,
                     PAPER if stacked and order[i % len(order)] not in (MUTED,) else INK)
             least = 0.24 * max(map(abs, heights), default=0) / max(0.5, box.h - 1.3) if stacked and not across else 0
@@ -818,6 +867,9 @@ class Page:
             if i < len(limits):
                 _dashed(s)
                 continue
+            hue = self.deck._hue(s.name)
+            if hue is not None:
+                s.format.line.color.theme_color = hue
             vals = [v for v in s.values]
             last = max((j for j, v in enumerate(vals) if v is not None), default=0)
             lab = s.points[last].data_label
@@ -1538,3 +1590,172 @@ def _matches_any(amt, refs):
             if not has_scale and not has_cur and dec > 0 and r_mult > 1.0 and abs(r_mant - mant) <= half_m:
                 return True
     return False
+
+
+# ------------------------------------------------------------------------------- what a reader notices, helpers
+_CAVEAT = re.compile(r"\b(?:not included|does not include|excluding|excludes|excluded|assumes|assumed|assumption|"
+                     r"estimate|estimated|unaudited|provisional|before tax)\b", re.I)
+_FILE_SOURCE = re.compile(r"[\w.-]+\.(?:md|xlsx|xls|csv|pdf|docx?|pptx?|txt|json)", re.I)
+_OTHER_UNIT = re.compile(r"(?i)\b(?:tonnes?|tons?|users?|units?|kwh|km|people|staff|shops?|persons?|kg|mw|gw)\b")
+_CUR_ANY = re.compile(r"(?:[$€£¥]|\b(?:" + _CUR_CODES + r")\b)", re.I)
+
+
+def _chart_says_nothing_new(page):
+    """A bars chart of one or two bars, or whose every value already stands in a table or the headline figures."""
+    shown = _table_and_headline_refs(page)
+    for kind, _, given in page.made:
+        if kind != "bars":
+            continue
+        series, names = given.get("series") or {}, given.get("names") or []
+        if len(series) == 1 and len(names) <= 2:
+            return True
+        vals = [v for vs in series.values() for v in vs if v is not None]
+        if vals and shown and all(_chart_amount_shown(v, given.get("title") or "", shown) for v in vals):
+            return True
+    return False
+
+
+def _table_and_headline_refs(page):
+    refs = []
+    for kind, _, given in page.made:
+        if kind == "table":
+            rows = given.get("rows") or []
+            heads = [given.get("title") or ""] + ([str(c) for c in rows[0]] if rows else [])
+            scale = max((_detect_scale(h) for h in heads), default=1.0)
+            for row in rows:
+                for cell in row:
+                    got = [x for t in _readings(str(cell)) for x in _extract_refs(t)]
+                    refs += got
+                    if scale > 1:
+                        refs += [(val * scale, mant, scale, pct, fv, cur) for val, mant, mult, pct, fv, cur in got if mult == 1.0 and not pct]
+        elif kind == "numbers":
+            for item in given.get("items") or []:
+                for bit in item:
+                    refs += [x for t in _readings(str(bit)) for x in _extract_refs(t)]
+    return refs
+
+
+def _chart_amount_shown(v, title, refs):
+    av, scale = abs(float(v)), _detect_scale(title)
+    want = [av] + ([av * scale] if scale > 1 else [])
+    for r_val, r_mant, r_mult, r_pct, _, _ in refs:
+        if r_pct:
+            continue
+        if any(abs(r_val - w) <= 1e-6 * max(1.0, abs(w)) or abs(r_mant - w) <= 1e-6 for w in want):
+            return True
+        if r_mult > 1 and abs(r_mant - av) <= 1e-6:
+            return True
+    return False
+
+
+def _page_words(page):
+    n = 0
+    for kind, _, given in page.made:
+        bits = []
+        if kind in ("text", "bullets", "callout"):
+            bits = [given.get("head") or "", *(given.get("words") or [])]
+        elif kind == "steps":
+            bits = [x for it in given.get("items") or [] for x in it]
+        n += sum(len(_plain(t).split()) for t in bits if t)
+    return n
+
+
+def _figure_told_thrice(page):
+    """The first figure that the words of the page tell three times. Years, dates and counts below 10 stay out."""
+    bits = []
+    if page.slide.shapes.title:
+        bits.append(page.slide.shapes.title.text_frame.text or "")
+    for kind, _, given in page.made:
+        if kind in ("text", "bullets", "callout"):
+            bits += [given.get("head") or "", *(given.get("words") or [])]
+        elif kind == "numbers":
+            bits += [x for it in given.get("items") or [] for x in it]
+        elif kind == "steps":
+            bits += [x for it in given.get("items") or [] for x in it]
+    seen = {}
+    for bit in bits:
+        ways = [_extract_amounts(t) for t in _readings(bit)]
+        for raw, val, mant, mult, dec, is_pct, has_cur, has_scale, cur in max(ways, key=len, default=[]):
+            if not is_pct and not has_scale and not has_cur and abs(mant) < 10:
+                continue
+            if 1900 <= abs(val) <= 2100 and not has_cur and not has_scale and not is_pct:
+                continue
+            key = (round(val, 6), is_pct)
+            seen.setdefault(key, [raw, 0])
+            seen[key][1] += 1
+    hits = [(n, raw) for raw, n in seen.values() if n >= 3]
+    return max(hits)[1] if hits else ""
+
+
+def _page_shape(page):
+    """The parts and their rough place. A lone full-width table or chart does not count."""
+    if not page.made or page.body is None:
+        return None
+    if len(page.made) == 1 and page.made[0][0] in ("table", "bars", "line", "bridge") and page.made[0][1].w >= 0.9 * page.body.w:
+        return None
+    out = []
+    mid_x, mid_y = page.body.x + page.body.w / 2, page.body.y + page.body.h / 2
+    for kind, box, _ in page.made:
+        side = "full" if box.w >= 0.9 * page.body.w else ("left" if box.x + box.w / 2 < mid_x else "right")
+        band = "upper" if box.y + box.h / 2 < mid_y else "lower"
+        out.append((kind, side, band))
+    return tuple(out)
+
+
+def _same_shape_remarks(pages):
+    shaped = [(p, _page_shape(p)) for p in pages]
+    remarks, named = [], set()
+    run = []
+    for p, sh in shaped + [(None, None)]:
+        if sh is not None and run and run[-1][1] == sh:
+            run.append((p, sh))
+        else:
+            if len(run) >= 3:
+                third = run[2][0]
+                slides = ", ".join(str(q.n) for q, _ in run)
+                remarks.append((third.n, f"slides {slides} have the same shape: change the layout of this page"))
+                named.add(third.n)
+            run = [(p, sh)] if sh is not None else []
+    if len(pages) >= 6:
+        groups = {}
+        for p, sh in shaped:
+            if sh is not None:
+                groups.setdefault(sh, []).append(p)
+        for hold in groups.values():
+            if len(hold) > len(pages) / 2 and len(hold) >= 3 and hold[2].n not in named:
+                slides = ", ".join(str(p.n) for p in hold)
+                remarks.append((hold[2].n, f"slides {slides} have the same shape: change the layout of this page"))
+    return remarks
+
+
+def _money_without_currency(pages):
+    """The first slide with a money unit, when the deck never writes a currency and at least five such amounts stand."""
+    money, first, other, currency = 0, None, False, False
+    for p in pages:
+        if p.slide._element.get("show") in ("0", "false"):
+            continue
+        bits = [p.slide.shapes.title.text_frame.text] if p.slide.shapes.title else []
+        for kind, _, given in p.made:
+            if kind in ("text", "bullets", "callout"):
+                bits += [given.get("head") or "", *(given.get("words") or [])]
+            elif kind == "numbers":
+                bits += [x for it in given.get("items") or [] for x in it]
+            elif kind == "steps":
+                bits += [x for it in given.get("items") or [] for x in it]
+            elif kind in ("bars", "line", "bridge"):
+                bits.append(given.get("title") or "")
+            elif kind == "table":
+                rows = given.get("rows") or []
+                bits += [given.get("title") or "", *([str(c) for c in rows[0]] if rows else [])]
+        for bit in bits:
+            text = str(bit)
+            if _CUR_ANY.search(text):
+                currency = True
+            refs = _extract_refs(_readings(text)[-1])
+            units = [r for r in refs if r[2] in (1e3, 1e6, 1e9)]
+            if units and _OTHER_UNIT.search(text):
+                other = True
+            elif units:
+                money += len(units)
+                first = first or p.n
+    return None if currency or other or money < 5 else first
