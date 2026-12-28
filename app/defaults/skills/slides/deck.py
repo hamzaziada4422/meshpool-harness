@@ -797,22 +797,21 @@ class Part:
         self.what, self.slot, self.shapes, self.high, self.put, self.most, self.flex = what, slot, shapes, high, put, most or high, flex
         self.y, self.h = slot.y, slot.h if flex else high(0)
 
-    def stay(self, step):
-        """Drawn where the script put it, with no air between its lines: what stands below may be a shape nobody here knows."""
-        self.y, self.h = self.slot.y, self.put(step, self.slot.y, self.slot.h if self.flex else self.high(step))
+    def stay(self, step, slots):
+        """Drawn where the script put it, with no air between its lines, and a chart no further than to what stands below."""
+        self.y, self.h = self.slot.y, self.put(step, self.slot.y, _free(self, slots) if self.flex else self.high(step))
 
     def drawn(self):
         """Where the script meant it to stand, by the size of type its boxes are thought in."""
         return Box(self.slot.x, self.slot.y, self.slot.w, self.slot.h if self.flex else min(self.slot.h, self.high(ASKED)))
 
 
-def _free(p, parts):
-    """The height p may need where it stays where the script put it: its box, or down to the next part when that begins inside
-    the box and p can end above it."""
+def _free(p, slots):
+    """The height p may need where it stays where the script put it: its box, or down to the next thing when that begins inside
+    the box and p can end above it. slots: where everything on the page stands."""
     s = p.slot
-    under = [q.slot.y - s.y for q in parts if q is not p and q.slot.y > s.y + 0.03
-             and min(s.x + s.w, q.slot.x + q.slot.w) - max(s.x, q.slot.x) > 0.03]
-    return min([s.h, *(u for u in under if p.high(ASKED) <= u)])
+    under = [q.y - s.y for q in slots if q is not s and q.y > s.y + 0.03 and min(s.x + s.w, q.x + q.w) - max(s.x, q.x) > 0.03]
+    return min([s.h, *(u for u in under if (min(s.h, 1.5) if p.flex else p.high(ASKED)) <= u)])
 
 
 class Tree:
@@ -853,7 +852,7 @@ class Tree:
         """Lays the parts out in this height. Returns the height they cover."""
         if self.way == "clash":
             for p in self.parts:
-                p.stay(step)
+                p.stay(step, [q.slot for q in self.parts])
             return max(p.y + p.h for p in self.parts) - y
         if self.way == "one":
             p = self.parts[0]
@@ -900,6 +899,12 @@ class Page:
         self.parts.append(Part(what, slot, shapes, high, put, most, flex))
 
     # ----------------------------------------------------------------------------------------------- the layout
+    def _slots(self):
+        """Where the parts and the script's own shapes stand."""
+        ours = {x._element for p in self.parts for x in p.shapes}
+        return [p.slot for p in self.parts] + [Box(x.left / 914400, x.top / 914400, x.width / 914400, x.height / 914400) for x in self.slide.shapes
+                                               if x._element not in ours and not x.is_placeholder and x.name != "Source" and x.top is not None]
+
     def _own(self):
         """The script drew shapes of its own on the page: then nothing is moved."""
         ours = {x._element for p in self.parts for x in p.shapes}
@@ -909,7 +914,7 @@ class Page:
         if self.cover or not self.parts:
             return True
         if self._own():
-            return all(p.high(step) <= _free(p, self.parts) + 0.04 for p in self.parts)
+            return all(p.high(step) <= _free(p, self._slots()) + 0.04 for p in self.parts)
         return Tree(self.parts).high(step) <= room.h + 0.04
 
     def _settle(self, step, room):
@@ -931,7 +936,7 @@ class Page:
                     self.fault(f"{p.what} and {q.what} overlap: give each a box of its own, from .cols() or .rows()")
         if own:
             for p in self.parts:
-                p.stay(step)
+                p.stay(step, self._slots())
                 if p.high(step) > p.slot.h + 0.04:
                     self.fault(f"{p.what} is too long for its box: shorten it or give it more room")
             return
@@ -2132,7 +2137,7 @@ _CUR_ANY = re.compile(r"(?:[$€£¥]|\b(?:" + _CUR_CODES + r")\b)", re.I)
 def _chart_says_nothing_new(page):
     """A bars chart of one or two bars, or whose every value already stands in a table or the headline figures."""
     shown = _table_and_headline_refs(page)
-    wide = any(kind == "table" and len(given["rows"]) > 4 and max(map(len, given["rows"])) >= 4 for kind, _, given in page.made)
+    wide = any(kind == "table" and sorted((len(given["rows"]), max(map(len, given["rows"])))) >= [4, 5] for kind, _, given in page.made)
     for kind, _, given in page.made:
         if kind != "bars":
             continue

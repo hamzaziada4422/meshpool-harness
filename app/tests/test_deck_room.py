@@ -193,6 +193,31 @@ def test_beside_a_shape_of_its_own_words_and_tables_take_no_air(tmp_path):
     assert one.text_frame.paragraphs[0].runs[0].font.size.pt == 18
 
 
+@pytest.mark.parametrize("logo", [False, True])
+def test_a_chart_put_by_hand_ends_above_the_note_below_it(tmp_path, logo):
+    d = Deck()
+    p = d.page("North leads the cases", source="Plan")
+    b = p.body
+    if logo:
+        p.slide.shapes.add_shape(1, 11_000_000, 400_000, 300_000, 300_000)
+    p.bars(Box(b.x, b.y, 6, b.h), ["North", "South", "East"], {"Cases": [10, 12, 15]}, title="Cases cleared")
+    p.text(Box(b.x, b.y + 3.1, 6, 0.45), "East will open on Monday.")
+    d.save(tmp_path / "o.pptx")
+    chart = next(s for s in p.slide.shapes if s.has_chart)
+    assert (chart.top + chart.height) / 914400 <= b.y + 3.1 + 0.01
+
+
+def test_text_above_a_caption_drawn_by_hand_takes_the_type_that_clears_it(tmp_path):
+    d = Deck()
+    p = d.page("Service teams are ready", source="Plan")
+    b = p.body
+    p.slide.shapes.add_textbox(int(b.x * 914400), int((b.y + 0.32) * 914400), 3_000_000, 300_000).text_frame.text = "Signed on Friday"
+    p.text(Box(b.x, b.y, 3.25, 1), "The help desk opens on Monday.")
+    assert not d.save(tmp_path / "o.pptx")
+    one = next(s for s in p.slide.shapes if s.name == "Text")
+    assert (one.top + one.height) / 914400 <= b.y + 0.33
+
+
 def test_a_timeline_takes_the_size_its_words_fit_at(tmp_path):
     d = Deck()
     p = d.page("The work ends in July", source="Plan")
