@@ -119,29 +119,51 @@ def _shown(ser) -> list[str] | None:
     return said if any(said) else None
 
 
+_DISPLAY = {"hundreds": 1e2, "thousands": 1e3, "tenThousands": 1e4, "hundredThousands": 1e5, "millions": 1e6, "tenMillions": 1e7,
+            "hundredMillions": 1e8, "billions": 1e9, "trillions": 1e12}
+_WHEN = re.compile(r"\[([<>=]+)\s*(-?[\d.]+)\]")
+_IS = {">": lambda a, b: a > b, ">=": lambda a, b: a >= b, "<": lambda a, b: a < b, "<=": lambda a, b: a <= b, "=": lambda a, b: a == b, "<>": lambda a, b: a != b}
+
+
+def _part_for(code: str, v) -> str:
+    """The part of a number format that writes this value: [>=1000000]0.0,,"M";0 has one for millions and one for the rest."""
+    parts = re.split(r';(?=(?:[^"]*"[^"]*")*[^"]*$)', code)
+    rest = [p for p in parts if not _WHEN.search(p)]
+    return next((p for p in parts if (m := _WHEN.search(p)) and m.group(1) in _IS and _IS[m.group(1)](v, float(m.group(2)))), (rest or parts)[0])
+
+
 def _as_shown(code: str, v) -> str:
-    """A value in a number format: 0.0% shows 0.6 as 60%, 0"%" shows 60 as 60%."""
+    """A value in a number format: 0.0% shows 0.6 as 60%, 0"%" shows 60 as 60%, 0.0,, shows 4900000 as 4.9."""
+    code = _part_for(code, v)
+    if m := re.search(r"(?:\.([0#?]+))?(?<=[0#?])(,+)(?=(?:\"[^\"]*\"|\\.|[^0#?\"\\])*$)", code):
+        behind = "".join(a or b for a, b in re.findall(r'"([^"]*)"|\\(.)', code[m.end():]))
+        return f"{v / 1000 ** len(m.group(2)):.{len(m.group(1) or '')}f}{behind}"
     if "%" in re.sub(r'"[^"]*"|\\.', "", code):
         return _fmt_val(v * 100) + "%"
     return _fmt_val(v) + "%" * ("%" in code)
 
 
 def _writer(plot, ser, vals):
-    """How the labels of a series write its values. A pie may write shares: of 120 and 80 it shows 60% and 40%, and the format
+    """How a chart writes the values of a series (both as XML): on its labels, or else on its axis. A pie may write shares: of 120 and 80 it shows 60% and 40%, and the format
     is that of the shares. The labels of the series count, or else those of the chart, then the format the figures came with."""
     c = "{http://schemas.openxmlformats.org/drawingml/2006/chart}"
 
     def on(labels, flag):
         return any(e.get("val", "1") in ("1", "true") for e in labels.iter(c + flag))
-    came = next((e.text for e in ser._element.iterfind(f"{c}val//{c}formatCode") if e.text), "")
-    labels = next((d for el in (ser._element, plot._element) for d in el.iterfind(c + "dLbls")), None)
+    came = next((e.text for e in ser.iterfind(f"{c}val//{c}formatCode") if e.text), "")
+    labels = next((d for el in (ser, plot) for d in el.iterfind(c + "dLbls")), None)
     code = next((e.get("formatCode") or "" for e in labels.iter(c + "numFmt")), "") if labels is not None else ""
     whole = sum(abs(v) for v in vals if isinstance(v, (int, float)))
-    if labels is not None and on(labels, "showPercent") and whole and plot._element.tag.rpartition("}")[2] in ("pieChart", "pie3DChart", "ofPieChart", "doughnutChart"):
+    if labels is not None and on(labels, "showPercent") and whole and plot.tag.rpartition("}")[2] in ("pieChart", "pie3DChart", "ofPieChart", "doughnutChart"):
         places = len(m.group(1)) if (m := re.search(r"\.(0+)", code)) else 0
         both = on(labels, "showVal")
         return lambda v: f"{_as_shown(came, v)} ({100 * abs(v) / whole:.{places}f}%)" if both else f"{100 * abs(v) / whole:.{places}f}%"
-    return lambda v: _as_shown(code if code not in ("", "General") else came, v)
+    of = {e.get("val") for e in plot.iterfind(c + "axId")}
+    axis = next((a for a in plot.itersiblings(c + "valAx") if a.find(c + "axId").get("val") in of), None)
+    unit = next((_DISPLAY.get(e.get("val"), 1) for e in axis.iterfind(f"{c}dispUnits/{c}builtInUnit")), 1) if axis is not None else 1
+    if code in ("", "General") and axis is not None and (labels is None or not on(labels, "showVal")):
+        code = next((e.get("formatCode") or "" for e in axis.iterfind(c + "numFmt") if e.get("sourceLinked") not in ("1", "true")), "")
+    return lambda v: _as_shown(code if code not in ("", "General") else came, v if unit == 1 else v / unit)
 
 
 def _chart_xml_lines(chart) -> list[str]:
@@ -169,13 +191,14 @@ def _chart_xml_lines(chart) -> list[str]:
                 raw = (pt.findtext("c:v", namespaces=ns) or "").strip()
                 if raw:
                     try:
-                        vals[idx] = _fmt_val(float(raw))
+                        vals[idx] = float(raw)
                     except ValueError:
                         vals[idx] = raw
         items = []
+        write = _writer(ser.getparent(), ser, list(vals.values()))
         for idx in sorted(vals):
-            cat = cats.get(idx, "")
-            items.append(f"{cat}: {vals[idx]}" if cat else vals[idx])
+            cat, said = cats.get(idx, ""), vals[idx] if isinstance(vals[idx], str) else write(vals[idx])
+            items.append(f"{cat}: {said}" if cat else said)
         if items:
             lines.append(f"{name}: {', '.join(items)}" if name else ", ".join(items))
     return lines
@@ -206,7 +229,7 @@ def _chart_lines(chart) -> list[str]:
                 vals = list(ser.values)
             except (ValueError, AttributeError):
                 vals = []
-            write = _writer(plot, ser, vals)
+            write = _writer(plot._element, ser._element, vals)
             items = []
             for i, v in enumerate(vals):
                 if v is None:

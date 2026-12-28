@@ -1107,3 +1107,54 @@ def test_a_line_that_is_struck_out_is_not_read(tmp_path, strike, read):
     prs.save(str(path))
     assert ("12 May" in dict(read_through.pages(path))[1]) == read and "19 May" in dict(read_through.pages(path))[2]
     assert bool(two_values(path)) == read
+
+
+@pytest.mark.parametrize("kind", ["barChart", "bar3DChart"])
+@pytest.mark.parametrize("where", ["labels", "axis", "figures"])
+@pytest.mark.parametrize("fmt, shown", [
+    ("0.0,,", "4.9, 0.8"), ('#,##0.0,,"M"', "4.9M, 0.8M"), ("#,##0,", "4900, 800"), ("#,##0", "4900000, 800000"),
+    ('[>=1000000]0.0,,"M";[>=1000]0,"K";0', "4.9M, 800K"), ("0.0,,;-0.0,,", "4.9, 0.8"),
+])
+def test_a_chart_that_shows_millions_is_read_in_millions(kind, where, fmt, shown):
+    """4900000 stands as 4.9 under "Units shipped (millions)". It was read as 4900000 of them, beside a line that says 4.9 million."""
+    from pptx import Presentation
+    from pptx.chart.data import CategoryChartData
+    from pptx.enum.chart import XL_CHART_TYPE
+    from pptx.util import Inches
+
+    from engines.forge.read_through import _chart_lines
+    prs = Presentation()
+    data = CategoryChartData(number_format=fmt if where == "figures" else "General")
+    data.categories = ["May", "June"]
+    data.add_series("Units", [4900000, 800000])
+    ch = prs.slides.add_slide(prs.slide_layouts[6]).shapes.add_chart(XL_CHART_TYPE.COLUMN_CLUSTERED, Inches(1), Inches(1), Inches(5), Inches(4), data).chart
+    if where == "labels":
+        plot = ch.plots[0]
+        plot.has_data_labels = True
+        plot.data_labels.show_value, plot.data_labels.number_format, plot.data_labels.number_format_is_linked = True, fmt, False
+    elif where == "axis":
+        ch.value_axis.tick_labels.number_format, ch.value_axis.tick_labels.number_format_is_linked = fmt, False
+    old = next(ch._chartSpace.iter("{http://schemas.openxmlformats.org/drawingml/2006/chart}barChart"))
+    old.tag = old.tag.replace("barChart", kind)
+    a, b = shown.split(", ")
+    assert [x for x in _chart_lines(ch) if "May" in x] == [f"Units: May: {a}, June: {b}"]
+
+
+@pytest.mark.parametrize("unit, shown", [("millions", "4.9"), ("thousands", "4900"), (None, "4900000")])
+def test_the_display_unit_of_an_axis_counts(unit, shown):
+    from lxml import etree
+    from pptx import Presentation
+    from pptx.chart.data import CategoryChartData
+    from pptx.enum.chart import XL_CHART_TYPE
+    from pptx.util import Inches
+
+    from engines.forge.read_through import _chart_lines
+    prs = Presentation()
+    data = CategoryChartData()
+    data.categories = ["May"]
+    data.add_series("Units", [4900000])
+    ch = prs.slides.add_slide(prs.slide_layouts[6]).shapes.add_chart(XL_CHART_TYPE.LINE, Inches(1), Inches(1), Inches(5), Inches(4), data).chart
+    if unit:
+        c = "http://schemas.openxmlformats.org/drawingml/2006/chart"
+        etree.SubElement(etree.SubElement(ch.value_axis._element, f"{{{c}}}dispUnits"), f"{{{c}}}builtInUnit").set("val", unit)
+    assert [x for x in _chart_lines(ch) if "May" in x] == [f"Units: May: {shown}"]

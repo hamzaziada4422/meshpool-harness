@@ -1335,7 +1335,7 @@ def _detect_scale(text):
         return 1e9
     if re.search(r"(?:^|[\s,($€£])(?:(?:US|AU|CA|NZ|HK|SG|A|C)\$|[$€£¥]|" + _CUR_CODES + r")?\s*(?i:millions?|millionen|mio|mln|mn|mm|m)\b|مليون|ملايين", t):
         return 1e6
-    if re.search(r"(?:^|[\s,($€£])(?:(?:US|AU|CA|NZ|HK|SG|A|C)\$|[$€£¥]|" + _CUR_CODES + r")?\s*(?i:thousands?|tausend|tsd|k)\b|ألف|آلاف", t):
+    if re.search(r"(?:^|[\s,($€£])(?:(?:US|AU|CA|NZ|HK|SG|A|C)\$|[$€£¥]|" + _CUR_CODES + r")?\s*(?i:thousands?|tausend(?:en)?|tsd|k)\b|ألف|آلاف", t):
         return 1e3
     return 1e7 if re.search(r"(?i)\bcrores?\b", t) else 1e5 if re.search(r"(?i)\b(?:lakh|lac)s?\b", t) else 1.0
 

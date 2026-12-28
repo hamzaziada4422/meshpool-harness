@@ -542,7 +542,7 @@ def test_the_script_does_not_add_tables_up(tmp_path, rows):
 
 @pytest.mark.parametrize("title, said", [
     ("Units shipped (millions)", "4.9m"), ("Units shipped (million)", "4.9m"), ("Units shipped, in millions", "4.9 million"),
-    ("Revenue (EUR billions)", "4.9bn"), ("Orders (thousands)", "4.9k"), ("Absatz (Mio.)", "4,9 Mio."), ("Umsatz in Milliarden EUR", "4,9 Mrd."),
+    ("Revenue (EUR billions)", "4.9bn"), ("Orders (thousands)", "4.9k"), ("Bestellungen (in Tausenden)", "4,9 Tsd."), ("Absatz (Mio.)", "4,9 Mio."), ("Umsatz in Milliarden EUR", "4,9 Mrd."),
 ])
 def test_the_unit_in_the_title_of_a_chart_counts_in_the_plural_too(tmp_path, title, said):
     d = Deck()
