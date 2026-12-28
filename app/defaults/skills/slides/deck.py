@@ -151,7 +151,7 @@ class Deck:
                     if (where, msg) not in self.faults:
                         self.faults.append((where, msg))
                 else:
-                    self._figs[key] = old_val
+                    self._figs[key] = text
             else:
                 self._fig_norms[norm] = (key, text)
                 self._figs[key] = text

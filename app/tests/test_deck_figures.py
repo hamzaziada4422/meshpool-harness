@@ -553,3 +553,13 @@ def test_the_unit_in_the_title_of_a_chart_counts_in_the_plural_too(tmp_path, tit
     p = d.page("North shipped 7.7m units", source="Weekly report")
     p.bars(p.body, ["North", "South"], {"Units": [4.9, 4.0]}, title=title)
     assert [n for n, _ in _figure_faults(d.save(tmp_path / "x.pptx"))] == [2]
+
+
+@pytest.mark.parametrize("first, again", [("EUR 120,000", "EUR 120,000-"), ("EUR 8.9m", "EUR 8.9 million"), ("EUR 8.9m", "EUR 8.9m")])
+def test_the_table_gives_back_what_the_script_wrote(first, again):
+    """An export writes a loss as 120,000-. Named a second time, it came back as the first text: without its minus."""
+    from deck import Deck
+    d = Deck()
+    f = d.figures({"cash variance": first})
+    f = d.figures({"Cash variance": again})
+    assert f["Cash variance"] == again and f["cash variance"] == first
