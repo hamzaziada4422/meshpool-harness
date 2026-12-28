@@ -604,7 +604,7 @@ def to_footer(report: dict) -> None:
     that does not open (the light look at an edit books nothing: "all good" stood under a broken deck)."""
     from meshpool_harness import checks as CK
     for f in report.get("files") or []:
-        left = [plain(x["message"], x["rule"]) for x in f["fails"] + [o for o in f.get("opinions") or [] if o["rule"] == "P43"] if x["rule"] == "P43" or not (x["rule"][0] in "XP" and x["rule"][1:].isdigit())]
+        left = [plain(x["message"], x["rule"]) for x in f["fails"] if not (x["rule"][0] in "XP" and x["rule"][1:].isdigit())]
         if left:
             name = Path(f["file"]).name
             CK.failed("file_points", "points in the file", len(left), name)

@@ -1,5 +1,5 @@
-"""A deck that says "close the store" on one slide and "keep it open" on the next goes back to the agent before the person
-gets it: the turn's last check has the slides read by the chat's own model (forge/read_through.py). Scripted model."""
+"""A deck that says "close the store" on one slide and "keep it open" on the next: the turn's last check has the slides read by
+the chat's own model (forge/read_through.py) and tells the person where to look. Scripted model."""
 from __future__ import annotations
 
 import json
@@ -60,7 +60,8 @@ def test_a_stop_and_a_spent_budget_end_the_turn(turn):
         turn(A.Interrupted())
 
 
-def test_the_footer_counts_a_contradiction_and_a_reading_that_did_not_run(monkeypatch):
+def test_the_footer_counts_a_reading_that_did_not_run_and_no_contradiction(monkeypatch):
+    """Its quotes are words of the deck: a later check read \"Overlap the pilot and rollout\" in the footer as text over text."""
     from meshpool_harness import checks as CK
     from meshpool_harness import office_finish as OF
     failed, skipped = [], []
@@ -69,6 +70,22 @@ def test_the_footer_counts_a_contradiction_and_a_reading_that_did_not_run(monkey
     monkeypatch.setattr(CK, "not_checked", lambda *a, **k: skipped.append(a))
     row = {"file": "Board.pptx", "fails": [], "opinions": [OF._fail("P43", "Slides 2 and 3 contradict each other"), OF._fail("md:W9", "a matter of taste")], "unchecked": [], "error": ""}
     OF.to_footer({"files": [row]})
-    assert len(failed) == 1 and not skipped
+    assert not failed and not skipped
     OF.to_footer({"files": [{**row, "opinions": [], "unchecked": ["that the slides agree with each other: the model gave no reply"]}]})
-    assert len(failed) == 1 and len(skipped) == 1
+    assert not failed and len(skipped) == 1
+
+
+def test_the_words_of_a_deck_are_no_proof_against_the_answer(turn):
+    """Slide 2 says to overlap two jobs, slide 3 to run them in turn. "No text boxes overlap" in the answer is still true."""
+    from meshpool_harness import checks as CK
+    from meshpool_harness.agent import claims as CL
+    pair = PAIR.replace('"about": "', '"about": "overlap of ')
+    assert pair != PAIR
+    CK.begin("overlap")
+    try:
+        again, _, _, report = turn(pair)
+        found = CL.found_lines(None, "overlap")
+    finally:
+        CK.end("overlap")
+    assert not again and [x for x in report["files"][0]["opinions"] if x["rule"] == "P43"]
+    assert CL.contradicted("There is no overlap between the text boxes.", found) == []
