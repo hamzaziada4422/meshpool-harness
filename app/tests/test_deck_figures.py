@@ -333,7 +333,7 @@ def test_arabic_digits_and_a_numbered_paragraph(tmp_path):
     [["Item", "EUR"], ["Gross sales", "100"], ["Minus returns", "10"], ["Total", "110"]],
     [["Item", "EUR"], ["Opening", "100"], ["Less: bank fees", "10"], ["Total", "110"]],
     [["Item", "EUR"], ["Opening", "100"], ["Less bank fees", "10"], ["Total", "110"]],
-    [["Item", "EUR"], ["Receivables", "100"], ["Less loss allowance", "10"], ["Total", "110"]],
+    [["Item", "EUR"], ["Gross sales (2026)", "100"], ["Less returns", "10"], ["Total", "110"]],
     [["Item", "EUR"], ["Profit", "100"], ["Deduct tax", "10"], ["Total", "110"]],
 ])
 def test_a_deduction_added_instead_of_taken_off(tmp_path, rows):
@@ -363,6 +363,12 @@ def test_subtotals_alone_do_not_hide_a_row_outside_them(tmp_path):
     [["Benefit", "EUR"], ["Sales uplift", "50"], ["Less tax", "20"], ["Total", "70"]],
     [["Benefit", "EUR"], ["Less waste", "40"], ["Less fees", "20"], ["Total", "60"]],
     [["Reason", "Answers"], ["Better service", "70"], ["Less interest", "30"], ["Total", "100"]],
+    [["Reason", "Answers"], ["Cash rewards", "70"], ["Less interest", "30"], ["Total responses", "100"]],
+    [["Benefit", "EUR"], ["Sales from renewals", "50"], ["Less bank fees", "20"], ["Total", "70"]],
+    [["Item", "EUR"], ["Profit before tax", "100"], ["Less: income tax expense / (benefit)", "(10)"], ["Total net income", "110"]],
+    [["Receipts", "EGP m"], ["Domestic retail", "60"], ["Domestic trade", "40"], ["Domestic subtotal", "100"], ["Export Gulf", "30"], ["Export Europe", "20"], ["Export subtotal", "50"],
+     ["Prior-week receipts (comparison)", "145"], ["Total actual receipts", "150"]],
+    [["Receipts", "EGP m"], ["Retail", "60"], ["Trade", "40"], ["Subtotal", "100"], ["Budget", "145"], ["Total", "100"]],
     [["Degrees", "Hours"], ["Below", "4"], ["Minus 10 to 0", "5"], ["0 to 10", "20"], ["Total", "29"]],
     [["Item", "EUR"], ["Opening", "100"], ["Less fees", "(10)"], ["Total", "90"]],
     [["Item", "EUR"], ["Opening", "100"], ["Less fees", "-10"], ["Total", "90"]],
@@ -434,3 +440,16 @@ def test_missing_currency_two_currencies_table_heading_and_rounding(tmp_path):
     p.table(a, [["Region", "EUR m"], ["North", "4.0"], ["South", "4.9"], ["Total", "8.9"]], total=True)
     p.bullets(b, "North stood at EUR 4.0m", "South reached 4.9m", "Total came to EUR 8.9m")
     assert _figure_faults(d.save(tmp_path / "head_cur.pptx")) == []
+
+
+def test_a_currency_belongs_to_its_own_line(tmp_path):
+    figs = {"local": "EUR 100.00", "abroad": "USD 109.00"}
+    assert _bullets(tmp_path, figs, "Prices hold for the year", "Domestic starter pack 100.00", "USD 109.00 for international orders") == []
+    assert _bullets(tmp_path, figs, "Prices hold for the year", "Starter pack 100.00 USD 109.00 abroad") == []
+
+
+def test_a_figure_set_again_with_the_other_sign_is_another_value():
+    d = Deck()
+    d.figures({"cash flow": "USD 8.9m", "result": "-8.9m"})
+    d.figures({"cash flow": "USD -8.9m", "result": "(8.9m)"})
+    assert [w for _, w in d.faults] == ['the figure "cash flow" has two values, USD 8.9m and USD -8.9m: keep one']

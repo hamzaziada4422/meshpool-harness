@@ -15,6 +15,9 @@ def make(path, *pages, cover=("Board meeting", "December 2026")):
     d = Deck()
     d.cover(*cover)
     for title, body in pages:
+        if not body:
+            d.section(title)
+            continue
         p = d.page(title, source="Management accounts 2026")
         if isinstance(body[0], (list, tuple)):
             p.table(p.body, [list(r) for r in body])
@@ -269,6 +272,14 @@ def test_a_short_line_that_changes_keeps_a_series_silent(tmp_path, under):
     path = labelled(tmp_path / "t.pptx", (A, under[0], "Revenue in 2026 was EUR 8.9m"), (B, under[1], "Revenue in 2026 was EUR 8.4m"),
                     (C, under[2], "Revenue in 2026 was EUR 9.1m"))
     assert two_values(path) == []
+
+
+def test_one_page_layout_in_two_sections(tmp_path):
+    """Retail and Online each have a page "Members in the week": the section says whose figure it is."""
+    page, one, two = "Members in the week, by the count of Sunday", ["The club has 840 active members"], ["The club has 920 active members"]
+    assert found(tmp_path, ("Retail", []), (page, one), ("Online", []), (page, two)) == []
+    assert len(found(tmp_path, ("Retail", []), (page, one), (page, two))) == 1            # one section, two values
+    assert len(found(tmp_path, (page, one), ("Online", []), (page, two))) == 1            # a cover is no section
 
 
 # ---------------------------------------------------------------------------------------------- the last check of a turn

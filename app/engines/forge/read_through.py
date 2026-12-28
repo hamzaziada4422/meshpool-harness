@@ -228,6 +228,15 @@ def pages(path: str | Path) -> list[tuple[int, str]]:
     return result
 
 
+def sections(slides: list[list[str]]) -> list[str]:
+    """For the lines of each slide, the section it stands in: the last slide before it that holds one line only. A cover is none."""
+    out, now = [], ""
+    for n, lines in enumerate(slides):
+        now = lines[0] if n and len(lines) == 1 else now
+        out.append(now)
+    return out
+
+
 def _parse_pairs(raw: str) -> list[dict] | None:
     m = _OBJECT.search(raw)
     try:
@@ -309,10 +318,12 @@ def after_a_change(path: str | Path, found: list) -> tuple[list[tuple[int, str]]
     for n, text in now:
         by_text.setdefault(text, []).append(n)              # twins share a text: keep every slide that has it
     texts = [text for _, text in now]
+    part = sections([text.split("\n") for text in texts])
     out, unsure = [], []
-    for page_a, qa, page_b, qb, about, sa, sb in found:
+    for page_a, qa, page_b, qb, about, sa, sb, was in found:
         placed = _placed(page_a, sa, page_b, sb, by_text)
-        if placed:
+        moved = placed and any(x and part[n - 1] and x != part[n - 1] for x, n in zip(was, placed))     # another section page: another shop
+        if placed and not moved:
             out.append(_told(placed[0], qa, placed[1], qb, about))
         elif all(any(_norm(q) in _norm(text) for text in texts) for q in (qa, qb)):
             unsure.append(about)
@@ -342,6 +353,7 @@ def contradictions(path: str | Path, ask, found: list | None = None) -> list[tup
         raise NotRead("the reply could not be read" if raw.strip() else "the model gave no reply")
 
     page_of = dict(slide_pages)
+    part = sections([text.split("\n") for _, text in slide_pages])
     norm_by_slide = {n: _norm(t) for n, t in slide_pages}
     seen_keys: set[tuple] = set()
     out: list[tuple[int, str]] = []
@@ -355,7 +367,7 @@ def contradictions(path: str | Path, ask, found: list | None = None) -> list[tup
         if na not in norm_by_slide.get(sa, "") or nb not in norm_by_slide.get(sb, ""):
             nowhere += 1
             if found is not None:
-                found.append((None, qa, None, qb, about, sa, sb))  # never told as a clash, but open while both lines are there
+                found.append((None, qa, None, qb, about, sa, sb, ("", "")))  # never told as a clash, but open while both lines are there
             continue
         if not na or not nb or na == nb or _denied(page_of[sa], na) or _denied(page_of[sb], nb):
             continue
@@ -365,7 +377,7 @@ def contradictions(path: str | Path, ask, found: list | None = None) -> list[tup
         seen_keys.add(key)
         out.append(_told(sa, qa, sb, qb, about))
         if found is not None:
-            found.append((page_of[sa], qa, page_of[sb], qb, about, sa, sb))
+            found.append((page_of[sa], qa, page_of[sb], qb, about, sa, sb, (part[sa - 1], part[sb - 1])))
     if nowhere and not out:
         raise NotRead("its quotes are not on the slides it names")
     return out[:MAX_PAIRS]

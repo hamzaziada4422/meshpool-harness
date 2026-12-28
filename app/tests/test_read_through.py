@@ -955,3 +955,16 @@ def test_about_from_the_model_is_one_short_line_without_quotes_or_controls(tmp_p
     _, unsure = read_through.after_a_change(path, found)
     assert len(unsure) == 1 and "\n" not in unsure[0] and "\x00" not in unsure[0]
     assert '"' not in unsure[0] and len(unsure[0]) <= 80
+
+
+def test_a_repair_in_the_section_page_is_kept(tmp_path):
+    """The two lines did not change, the page that says which shop they are about did: nobody can tell without the model."""
+    twin = ("The plan for the shop", "Close the store")
+    def deck(section):
+        titled(tmp_path / "plan.pptx", ("Two shops",), (section,), twin, ("Cork",), ("What we ask", "Keep the store open"))
+    calls, g = gate(tmp_path, 3, "Close the store", 5, "Keep the store open")
+    deck("Cork in March")
+    assert "Slides 3 and 5" in p43(g)[0][0]
+    deck("Galway in March")
+    fails, unchecked = p43(g)
+    assert fails == [] and len(unchecked) == 1 and calls == [1]
