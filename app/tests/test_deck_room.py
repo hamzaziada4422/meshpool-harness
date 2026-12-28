@@ -161,6 +161,21 @@ def test_what_fitted_on_a_page_before_fits_now(tmp_path):
     assert (gf.top + sum(r.height for r in gf.table.rows)) / 914400 < 6.8
 
 
+def test_text_on_a_page_of_its_own_making_does_not_grow_into_the_text_below(tmp_path):
+    """A shape of the script's own keeps every part where it was put: more space between points ran into the next text."""
+    d = Deck()
+    p = d.page("Service teams are ready")
+    p.slide.shapes.add_shape(1, 11_000_000, 400_000, 300_000, 300_000)
+    b = p.body
+    p.text(Box(b.x, b.y, 6, b.h), "Site supervisors signed off.", "The help desk opens on Monday.", "The team completed its checks.")
+    p.text(Box(b.x, b.y + 1.24, 6, b.h - 1.24), "The next update is on Friday.")
+    d.save(tmp_path / "o.pptx")
+    one, two = [s for s in d.pages[0].slide.shapes if s.name == "Text"]
+    assert one.top + one.height <= two.top + 40_000
+    paras = one.text_frame.paragraphs
+    assert sum(q.runs[0].font.size.pt * 1.2 + (q.space_after.pt if q.space_after else 0) for q in paras) / 72 < 1.28
+
+
 def test_a_timeline_takes_the_size_its_words_fit_at(tmp_path):
     d = Deck()
     p = d.page("The work ends in July", source="Plan")

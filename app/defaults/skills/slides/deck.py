@@ -795,6 +795,15 @@ class Part:
         return Box(self.slot.x, self.slot.y, self.slot.w, self.slot.h if self.flex else min(self.slot.h, self.high(ASKED)))
 
 
+def _free(p, parts):
+    """The height p may take where it stays where the script put it: its box, or down to the next part when that begins inside
+    the box and p can end above it."""
+    s = p.slot
+    under = [q.slot.y - s.y for q in parts if q is not p and q.slot.y > s.y + 0.03
+             and min(s.x + s.w, q.slot.x + q.slot.w) - max(s.x, q.slot.x) > 0.03]
+    return min([s.h, *(u for u in under if p.high(ASKED) <= u)])
+
+
 class Tree:
     """The parts of a page as the reader sees them: one under the other, or side by side, each again made of parts."""
 
@@ -833,7 +842,7 @@ class Tree:
         """Lays the parts out in this height. Returns the height they cover."""
         if self.way == "clash":
             for p in self.parts:
-                p.y, p.h = p.slot.y, p.put(step, p.slot.y, p.slot.h)
+                p.y, p.h = p.slot.y, p.put(step, p.slot.y, _free(p, self.parts))
             return max(p.y + p.h for p in self.parts) - y
         if self.way == "one":
             p = self.parts[0]
@@ -889,7 +898,7 @@ class Page:
         if self.cover or not self.parts:
             return True
         if self._own():
-            return all(p.high(step) <= p.slot.h + 0.04 for p in self.parts)
+            return all(p.high(step) <= _free(p, self.parts) + 0.04 for p in self.parts)
         return Tree(self.parts).high(step) <= room.h + 0.04
 
     def _settle(self, step, room):
@@ -911,7 +920,7 @@ class Page:
                     self.fault(f"{p.what} and {q.what} overlap: give each a box of its own, from .cols() or .rows()")
         if own:
             for p in self.parts:
-                p.y, p.h = p.slot.y, p.put(step, p.slot.y, p.slot.h)
+                p.y, p.h = p.slot.y, p.put(step, p.slot.y, _free(p, self.parts))
                 if p.high(step) > p.slot.h + 0.04:
                     self.fault(f"{p.what} is too long for its box: shorten it or give it more room")
             return
