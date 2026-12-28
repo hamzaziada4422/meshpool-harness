@@ -166,7 +166,7 @@ def test_fit_keeps_tool_pairs_whole():
 def test_budgets_scale_with_window():
     assert CTX.tool_output_chars(4096) < CTX.tool_output_chars(8192) < CTX.tool_output_chars(32768)
     assert CTX.tool_output_chars(4096) <= 4096 * 0.1 * 3.5 + 1
-    assert CTX.tool_output_chars(131072) == 8000
+    assert CTX.tool_output_chars(131072) == 16000
     assert CTX.compact_chars(8192, 800, 600_000) < 8192 * 0.7 * 3.5
     assert CTX.compact_chars(131072, 800, 160_000) == 160_000
 

@@ -19,6 +19,7 @@ from pathlib import Path
 from meshpool_harness import fsio
 from meshpool_harness import leftovers as _leftovers
 from meshpool_harness import proctree as _proctree
+from meshpool_harness.core import context as _ctx
 from meshpool_harness.core import doc_hints
 
 
@@ -129,8 +130,8 @@ def _login_path_prefix() -> str:
     tail = "" if shim else "".join(":" + shlex.quote(p) for p in _C.bundled_python_dirs())
     return f'PATH={shlex.quote(os.pathsep.join(front))}":$PATH"{tail}; export PATH; '
 
-MAX_TOOL_CHARS = 8000
-HEAD, TAIL = 3000, 3000
+MAX_TOOL_CHARS = _ctx.TOOL_OUTPUT_CHARS
+HEAD = TAIL = int(MAX_TOOL_CHARS * 0.375)
 _CAP_LOCK = threading.Lock()
 
 _RO_PROGS = {"cat", "head", "tail", "ls", "find", "grep", "egrep", "fgrep", "rg", "wc", "file", "stat", "which",
@@ -1616,6 +1617,7 @@ class Workspace:
         self.turn_new: set[str] = set()       # files created in the current turn (the receipt's "new")
         self.turn_files: set[str] = set()     # files changed in the current turn (the review receipt)
         self._n = 0
+        self.max_tool_chars = _ctx.default_tool_chars()
 
     # -- helpers
     def _path(self, p: str, write=False) -> Path:
@@ -1680,9 +1682,9 @@ class Workspace:
         cap = self.max_tool_chars
         if len(text) <= cap:
             return text
-        head = tail = HEAD if cap >= MAX_TOOL_CHARS else max(250, int(cap * 0.375))
+        head = tail = max(250, int(cap * 0.375))
         more = {"read": " Read the rest with read_file start/end.", "grep": " Narrow the pattern or the path.",
-                "glob": " Use a narrower pattern."}.get(label, "") if cap < MAX_TOOL_CHARS else ""
+                "glob": " Use a narrower pattern."}.get(label, "") if cap < _ctx.default_tool_chars() else ""
         with _CAP_LOCK:                          # bash_many may run commands in threads (MH_PARALLEL_MANY)
             self._n += 1
             n = self._n
@@ -1761,7 +1763,7 @@ class Workspace:
         if sum(len(x) + 8 for x in lines[s - 1:e]) > 20 * cap:
             # a big file (a log, a data dump): only the head and the tail are shown, so only those are numbered, and no
             # numbered copy of the whole file goes to the run folder (135 MB read whole: 3.8 s and a 152 MB copy)
-            keep = HEAD if cap >= MAX_TOOL_CHARS else max(250, int(cap * 0.375))
+            keep = max(250, int(cap * 0.375))
 
             def rows(idx):
                 out, n = [], 0

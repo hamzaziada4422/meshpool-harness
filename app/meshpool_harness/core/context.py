@@ -560,9 +560,26 @@ def max_output(win: int, wanted: int | None) -> int:
     return max(256, min(wanted, win // 4))
 
 
-def tool_output_chars(win: int, default: int = 8000) -> int:
-    """Characters one tool result may keep: the usual 8000, but at most ~10% of the window."""
-    return int(max(600, min(default, win * 0.10 * CHARS_PER_TOKEN)))
+TOOL_OUTPUT_CHARS = 16_000      # default per-tool-result cap for a large context window
+
+
+def default_tool_chars() -> int:
+    """Default per-tool-result character limit: MH_TOOL_CHARS when a valid int >= 600, else 16,000."""
+    raw = os.environ.get("MH_TOOL_CHARS", "").strip()
+    if raw:
+        try:
+            n = int(raw)
+            if n >= 600:
+                return n
+        except ValueError:
+            pass
+    return TOOL_OUTPUT_CHARS
+
+
+def tool_output_chars(win: int, default: int | None = None) -> int:
+    """Characters one tool result may keep: MH_TOOL_CHARS or 16,000, at most ~10% of the window (floor 600)."""
+    cap = default_tool_chars() if default is None else default
+    return int(max(600, min(cap, win * 0.10 * CHARS_PER_TOKEN)))
 
 
 def compact_chars(win: int, fixed_tokens: int, limit: int) -> int:
