@@ -337,7 +337,8 @@ def qa_summary(files: list[str], data_files=None, request: str | None = None) ->
                 continue
             else:
                 continue
-            bad = [k for k, v in r["rules"].items() if v == "fail"]
+            from meshpool_harness.office_finish import TOLD
+            bad = [k for k, v in r["rules"].items() if v == "fail" and k != TOLD]
             unverified = ""
             if f.endswith(".xlsx"):
                 from meshpool_harness.office_runtime import unavailable_reason

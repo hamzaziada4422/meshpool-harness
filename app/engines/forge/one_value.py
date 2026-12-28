@@ -19,7 +19,7 @@ from __future__ import annotations
 import re
 
 from .common import open_pptx
-from .read_through import is_hidden, is_section_page, sections
+from .read_through import is_hidden, is_section_page, out_of_sight, sections
 
 _FIG = re.compile(r"(?<![\w.,:/])[-+\u2212(]{0,2}\d[\d,]*(?:\.\d+)?(?![\d:/])")
 _YEAR = re.compile(r"(?:19|20)\d\d$")
@@ -101,6 +101,8 @@ def _equal(a: str, b: str) -> bool:
 
 def _shapes(shapes):
     for sh in shapes:
+        if out_of_sight(sh):
+            continue
         if hasattr(sh, "shapes"):
             yield from _shapes(sh.shapes)
         else:
@@ -240,7 +242,7 @@ def two_values(path) -> list[tuple[int, str]]:
             agree, differ = both[first[0], n]
             if differ > max(1, agree):
                 continue
-            if _other_number([heads[first[0] - 1]], [heads[n - 1]]):
+            if _other_number([heads[first[0] - 1], *under[first[0] - 1]], [heads[n - 1], *under[n - 1]]):
                 continue
             x, y = parts[first[0] - 1], parts[n - 1]
             if x and y and x != y and heads[first[0] - 1] == heads[n - 1]:          # one page layout in two sections

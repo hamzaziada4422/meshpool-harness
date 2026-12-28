@@ -394,11 +394,46 @@ def sent_back(path):
     return r, [x for x in r["fails"] if OF.proved(x)]
 
 
-def test_it_goes_back_with_the_slide_numbers_and_the_person_is_told_when_it_stays(tmp_path):
-    from meshpool_harness import filereply
-    r, fails = sent_back(make(tmp_path / "Board.pptx", (A, ["Revenue in 2026 was EUR 8.9m"]), (B, ["Revenue in 2026 was EUR 8.4m"])))
-    assert [x["rule"] for x in fails] == ["P42"] and "Slides 2 and 3" in fails[0]["message"]
-    assert "two different values" in filereply.problems({"files": [{"file": "Board.pptx", "fails": fails}]})
+@pytest.mark.parametrize("request_, there", [("Make a board deck.", False), ("Change the title", True)])
+def test_the_person_is_told_and_the_deck_does_not_go_back(tmp_path, request_, there):
+    """The same line on two pages may be about two shops, and only reading tells: a question to the person, no repair."""
+    from meshpool_harness import office_finish as OF
+    path = make(tmp_path / "Board.pptx", (A, ["Revenue in 2026 was EUR 8.9m"]), (B, ["Revenue in 2026 was EUR 8.9m"]))
+    old = path.read_bytes()
+    make(path, (A, ["Revenue in 2026 was EUR 8.9m"]), (B, ["Revenue in 2026 was EUR 8.4m"]))
+    g = OF.Gate(tmp_path, 0, None, False, request_, {path.name} if there else set(), was=(lambda p: old) if there else None)
+    assert "P42" not in g.step() and "two values" not in g.step()
+    (f,) = g.report["files"]
+    assert [x["rule"] for x in f["opinions"] if x["rule"] == "P42"] == ["P42"] and "P42" not in {x["rule"] for x in f["fails"]}
+    assert "different values" in OF.answer_note(g.report) and "قيمتين مختلفتين" in OF.answer_note(g.report, "ar")
+
+
+def test_the_agent_is_not_told_to_put_it_right(tmp_path):
+    """The list of what is to be put right is as long as for the deck without the clash."""
+    from engines.forge import tools
+
+    def listed(second):
+        return tools.qa_summary([str(make(tmp_path / "Board.pptx", (A, ["Revenue in 2026 was EUR 8.9m"]), (B, [f"Revenue in 2026 was EUR {second}m"])))])
+    assert listed("8.4") == listed("8.9")
+
+
+def test_a_number_in_the_title_and_one_under_it(tmp_path):
+    from engines.forge.one_value import two_values
+    line = "Revenue in 2026 was EUR {}m"
+    assert two_values(labelled(tmp_path / "t.pptx", ("Store 12", "", line.format("8.9")), ("Weekly trading update", "Store 13", line.format("8.4")))) == []
+
+
+def test_a_box_hidden_in_the_selection_pane_says_nothing(tmp_path):
+    from pptx import Presentation
+
+    from engines.forge import read_through
+    from engines.forge.one_value import two_values
+    path = labelled(tmp_path / "t.pptx", ("Our plan", "", "Revenue in 2026 was EUR 8.9m"), ("Our plan", "", "Revenue in 2026 was EUR 8.4m"))
+    assert len(two_values(path)) == 1
+    prs = Presentation(str(path))
+    prs.slides[1].shapes[-1]._element.nvSpPr.cNvPr.set("hidden", "1")
+    prs.save(str(path))
+    assert two_values(path) == [] and "8.4" not in dict(read_through.pages(path))[2]
 
 
 def test_a_clean_deck_passes(tmp_path):

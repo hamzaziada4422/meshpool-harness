@@ -219,7 +219,7 @@ def _shape_lines(shapes, skip: set[int] | None = None) -> list[str]:
     for sh in shapes:
         if skip is not None and id(sh._element) in skip:
             continue
-        if _is_slide_number(sh):
+        if _is_slide_number(sh) or out_of_sight(sh):
             continue
         if hasattr(sh, "shapes"):  # a group; asking for shape_type raises on a shape with no kind of its own
             out.extend(_shape_lines(sh.shapes))
@@ -241,6 +241,12 @@ def _shape_lines(shapes, skip: set[int] | None = None) -> list[str]:
 def is_hidden(slide) -> bool:
     """Not shown to the audience: an old version kept in the file contradicts nobody."""
     return slide._element.get("show") in ("0", "false")
+
+
+def out_of_sight(shape) -> bool:
+    """Hidden in the selection pane, a whole group with it: nobody sees it."""
+    c = next(shape._element.iter("{http://schemas.openxmlformats.org/presentationml/2006/main}cNvPr"), None)
+    return c is not None and c.get("hidden") in ("1", "true")
 
 
 def is_section_page(slide) -> bool:

@@ -616,6 +616,8 @@ _SAY = {
     "blank": ("Some text in {f} still has to be filled in.", "ما زال في «{f}» نص يحتاج إلى أن تكمله."),
     "part": ("A part of {f} is still missing or empty.", "ما زال جزء من «{f}» ناقصًا أو فارغًا."),
     "two": ("The same figure is given with two different values in {f}.", "الرقم نفسه مذكور بقيمتين مختلفتين في «{f}»."),
+    "maybe": ("Two slides of {f} give different values for what reads as the same figure. Look at both before you send it.",
+              "شريحتان في «{f}» تذكران قيمتين مختلفتين لما يبدو أنه الرقم نفسه. راجعهما قبل إرسال الملف."),
     "against": ("Two statements in {f} contradict each other. Settle which one is right before you use the file.",
                 "توجد عبارتان في «{f}» تناقض إحداهما الأخرى. حدّد أيّهما الصحيحة قبل استخدام الملف."),
     "text": ("Some text on the slides of {f} runs past its box.", "بعض النصوص في شرائح «{f}» تتجاوز إطارها."),
@@ -643,7 +645,7 @@ _SAY = {
              "تعذّر عليّ رؤية شكل «{f}» على هذا الجهاز. ألقِ نظرة عليه قبل إرساله."),
 }
 _BY_RULE = {"X0": "opens", "X3": "balance", "X4": "total", "X5": "errors", "X6": "loop", "X7": "total", "X13": "links", "X14": "total",
-            "P0": "opens", "P1": "seen", "P5": "text", "P14": "chart", "P22": "chart", "P38": "total", "P42": "two", "P43": "against", "md:W6": "two", "md:W7": "total", "md:W14": "part",
+            "P0": "opens", "P1": "seen", "P5": "text", "P14": "chart", "P22": "chart", "P38": "total", "P42": "maybe", "P43": "against", "md:W6": "two", "md:W7": "total", "md:W14": "part",
             "md:W16": "part", "sheets:error_literal": "errors", "sheets:formula_no_value": "errors", "dcf:assumption_unexplained": "why",
             **dict.fromkeys(("opens", "zip", "xml_syntax", "schema", "content_type", "broken_relationship", "duplicate_shape_id",
                              "slide_ids", "table_grid", "office_value"), "opens")}
