@@ -122,6 +122,10 @@ class _Figures(dict):
         raise KeyError(f"{key!r} is not in d.figures(); figures defined: {have}")
 
 
+PROOFS = ("numbers", "bars", "line", "bridge", "table", "compare", "timeline", "steps", "picture", "text")
+_NO_SPACE = re.compile(r"[\u3040-\u30ff\u31f0-\u31ff\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff\uff66-\uff9f\u0e00-\u0eff\u1000-\u109f\u1780-\u17ff]")
+
+
 class Deck:
     """Deck(colors={"main": "7A3E2B"}, font="Calibri"): the look, set once in the theme. Right to left when rtl=True.
     paper="A4" or "Letter": upright sheets to print, with type for reading in the hand."""
@@ -163,8 +167,114 @@ class Deck:
                 print(f"A look at the pages did not run ({look.__name__}, {type(e).__name__}: {str(e)[:120]}).")
         return sorted(out, key=lambda x: x[0])
 
+    def outline(self, answer, pages):
+        """The deck's story, written before any page: d.outline("Expand into North first.", [("North grew 18% in 2026", "bars", ["north rev"])]).
+        answer: the deck's answer in one sentence. pages: list of (title, proof, figures) for each content page in order (not cover or section);
+        proof is one of numbers, bars, line, bridge, table, compare, timeline, steps, picture, text; figures are names from d.figures() and may be left out."""
+        example = 'd.outline("Expand into North first.", [("North grew 18% in 2026", "bars", ["revenue 2026"])])'
+        if not isinstance(answer, str) or not answer.strip():
+            raise ValueError(f"give the deck's answer as one sentence, followed by the list of pages: {example}")
+        if not isinstance(pages, (list, tuple)) or not pages:
+            raise ValueError(f"give a list of (title, proof, figures) entries after the answer: {example}")
+        parsed = []
+        for entry in pages:
+            if not isinstance(entry, (list, tuple)) or not 2 <= len(entry) <= 3:
+                raise ValueError(f"each page entry must be (title, proof) or (title, proof, figures): {example}")
+            title, proof = entry[0], entry[1]
+            raw_figs = entry[2] if len(entry) == 3 else None
+            if not isinstance(title, str) or not title.strip():
+                raise ValueError(f"each page entry needs a sentence as its title: {example}")
+            if not isinstance(proof, str) or proof.strip().lower() not in PROOFS:
+                raise ValueError(f"unknown proof {proof!r}: use one of {', '.join(PROOFS)}, as in {example}")
+            if raw_figs is None:
+                figs = []
+            elif isinstance(raw_figs, str):
+                figs = [raw_figs.strip()] if raw_figs.strip() else []
+            elif isinstance(raw_figs, (list, tuple, set)):
+                if not all(isinstance(x, str) and x.strip() for x in raw_figs):
+                    raise ValueError(f"figures in a page entry must be names from d.figures(): {example}")
+                figs = [x.strip() for x in raw_figs]
+            else:
+                raise ValueError(f"figures in a page entry must be a list of names from d.figures(): {example}")
+            parsed.append({"title": title.strip(), "proof": proof.strip().lower(), "figures": figs})
+        self.story = {"answer": answer.strip(), "pages": parsed}
+        return self.story
+
+    @staticmethod
+    def _story_title(page):
+        sh = page.slide.shapes.title
+        return (sh.text_frame.text or "") if sh is not None and sh.has_text_frame else ""
+
+    @staticmethod
+    def _story_key(text):
+        s = _plain(text).replace("\u00a0", " ").replace("\u202f", " ").replace("\u2212", "-")
+        return re.sub(r"\s+", " ", s).strip().rstrip(".").lower()
+
     def _story_advice(self):
-        return []
+        visible = [p for p in self.pages if p.slide._element.get("show") not in ("0", "false")]
+        content = [p for p in visible if not p.cover]
+        first = visible[0].n if visible else 1
+        out = []
+        if self.story is None and len(content) >= 5 and self.prs.slide_width > self.prs.slide_height:
+            out.append((first, "write d.outline(answer, [(title, proof, figures), ..]) before the pages: it keeps the deck to one argument and checks that every page has its proof"))
+        if len(visible) > 1:
+            for p in content:
+                title = _plain(self._story_title(p)).strip()
+                if _NO_SPACE.search(title):
+                    continue
+                words = [w for w in re.split(r"\s+", title) if any(c.isalnum() for c in w)]
+                if len(words) < 4:
+                    said = f'"{title}" is a label' if title else "the title is empty"
+                    out.append((p.n, f"{said}: say what the page shows, as a sentence"))
+        if self.story is None:
+            return out
+        entries = self.story["pages"]
+        used, paired = set(), {}
+        for p in content:
+            key = self._story_key(self._story_title(p))
+            idx = next((i for i, e in enumerate(entries) if i not in used and self._story_key(e["title"]) == key), None)
+            if idx is not None:
+                used.add(idx)
+                paired[p] = idx
+        if len(content) == len(entries):
+            for p, idx in zip((p for p in content if p not in paired), (i for i in range(len(entries)) if i not in used)):
+                used.add(idx)
+                paired[p] = idx
+        else:
+            for p in content:
+                if p not in paired:
+                    title = _plain(self._story_title(p)).strip()
+                    out.append((p.n, f'"{title}" is not in d.outline(): add it to the outline or drop the page'))
+            missing = [e["title"] for i, e in enumerate(entries) if i not in used]
+            if missing:
+                shown = ", ".join(f'"{t}"' for t in missing[:3]) + (f" and {len(missing) - 3} more" if len(missing) > 3 else "")
+                verb, what = ("was", "the page or drop it") if len(missing) == 1 else ("were", "the pages or drop them")
+                out.append((first, f"d.outline() lists {shown}, which {verb} not drawn: add {what} from d.outline()"))
+        for p, idx in paired.items():
+            if p._own():
+                continue
+            proof = entries[idx]["proof"]
+            parts = {part for part, _, _ in p.made}
+            met = bool(parts & {"text", "bullets"}) if proof == "text" else proof in parts
+            if not met:
+                want = "p.text() or p.bullets()" if proof == "text" else f"p.{proof}()"
+                out.append((p.n, f'd.outline() names "{proof}" as the proof, but none was drawn: add {want} or update the outline'))
+        slide_of = {idx: p.n for p, idx in paired.items()}
+        bad_figs = {}
+        for idx, entry in enumerate(entries):
+            n = slide_of.get(idx, first)
+            for name in entry["figures"]:
+                if name not in self._figs and re.sub(r"\s+", "", name.lower()) not in self._fig_norms:
+                    bad_figs.setdefault(n, [])
+                    if name not in bad_figs[n]:
+                        bad_figs[n].append(name)
+        for n, names in bad_figs.items():
+            shown = ", ".join(f'"{x}"' for x in names[:5])
+            if len(names) == 1:
+                out.append((n, f"figure {shown} in d.outline() is not in d.figures(): add it to d.figures() or drop it from the outline"))
+            else:
+                out.append((n, f"figures {shown} in d.outline() are not in d.figures(): add them to d.figures() or drop them from the outline"))
+        return out
 
     def _reader_advice(self):
         return []
