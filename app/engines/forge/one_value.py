@@ -5,14 +5,14 @@ hold a slide against the request or against its own chart, never against the oth
 
     two_values(path) -> [(slide, message)]
 
-What is compared is the same line, or the same row and column of a table, on two slides, and only one that names its year or
-the company: "We have 132 associates on shift" says neither, so what it is about stands around it. The company without a year
-is compared only when neither slide says a word about time. A year or a date is part of the words of a line, so last year
-beside this year is two lines. A rounded figure and a figure in another unit are no fault.
+What is compared is the same line of text on two slides, and only one that names its year or the company: "We have 132
+associates on shift" says neither, so what it is about stands around it. The company without a year is compared only when
+neither slide says a word about time. A year or a date is part of the words of a line, so last year beside this year is two
+lines. A rounded figure and a figure in another unit are no fault.
 Nor are two pages on two things (option A and B, two countries, the budget and the actual figures). Two pages with several
-lines in common that agree in none of them are about two things too, and a table is held against another only for one cell
-that differs where the rest of its column and its row agree: a slip is one figure among others that are right. The same fact told in other words is not seen here: read_through.py
-reads for it.
+lines in common that agree in none of them are about two things too. Tables are not compared: one layout on two pages is one
+scorecard for two shops as often as one table with a slip, and nothing in the file says which. The same fact told in other
+words is not seen here: read_through.py reads for it.
 """
 from __future__ import annotations
 
@@ -54,8 +54,7 @@ _KIND = re.compile(r"(?i)\b(actual|budget|forecast|target|estimate|guidance|rest
 _SIDES = re.compile(r"\b(option|case|scenario|variant|alternative|proposal|offer|bid|supplier|vendor|phase|stage|plan|model|version)s?\b")
 _NAME = re.compile(r"\b[A-Z][\w&.-]{0,60}[a-z]\w*|\b[A-Z]{2,}\b")
 _UNIT = re.compile(r"[$€£¥%]|\b(?:EUR|USD|GBP|EGP|SEK|NOK|DKK|CHF|AUD|CAD|JPY|CNY|SAR|AED|INR|QAR|KWD|OMR)\b|(?i:\b(?:thousands?|millions?|billions?|k|m|mn|bn)\b)")
-_SAME_UNIT = {"€": "eur", "$": "usd", "£": "gbp", "thousands": "k", "thousand": "k", "millions": "m", "million": "m", "mn": "m", "billions": "bn", "billion": "bn"}
-_OPENS = set("this that these those there here with without what when where which while after before from into only both most more many some each every your their they".split())      # they name no subject
+_OPENS = set("the our how why who all few and but for not now new yet one two six ten can may its has had was are this that these those there here with without what when where which while after before from into only both most more many some each every your their they three four five seven eight nine will have does".split())      # they name no subject
 MOST = 6                                                    # findings per deck
 
 
@@ -108,20 +107,8 @@ def _shapes(shapes):
             yield sh
 
 
-def _unit(slide, table) -> str:
-    """The currencies and scales named over a table: every text above it that is no title. One more unit than needed is
-    a comparison less, one too few is a right deck sent back."""
-    over = [sh for sh in _shapes(slide.shapes) if sh.has_text_frame and sh.text_frame.text.strip() and None not in (sh.top, table.top)
-            and sh.top < table.top
-            and (sh._element.getparent().tag.endswith("}grpSp")            # its place is told inside the group, not on the slide
-                 or sh.left < table.left + table.width and sh.left + sh.width > table.left)
-            and sh.shape_id != getattr(slide.shapes.title, "shape_id", None)]
-    said = " ".join(sh.text_frame.text for sh in over)
-    return " ".join(sorted(_SAME_UNIT.get(u.lower(), u.lower()) for u in _UNIT.findall(f"{said} {table.table.cell(0, 0).text}")))      # each as often as it is said: a legend names both
-
-
 def _lines(slide):
-    """(key, figures, the line as it reads, its row and column in a table) for each line of text and each table cell with a figure."""
+    """(key, figures, the line as it reads) for each line of text with a figure."""
     for sh in _shapes(slide.shapes):
         if sh.name == "Source" or sh.is_placeholder and "SLIDE_NUMBER" in str(sh.placeholder_format.type):
             continue
@@ -131,16 +118,7 @@ def _lines(slide):
                     key, figs = _split(line)
                     whose = len(_WORD.findall(_UNIT.sub(" ", key.upper()).lower())) >= 2 and _WHOLE.search(key)
                     if figs and whose and not _SUM.match(key) and not _ABOUT.match(key):
-                        yield key, figs, " ".join(line.split()), ()
-        elif getattr(sh, "has_table", False) and sh.has_table:
-            over = _unit(slide, sh)
-            rows = [[" ".join(c.text.split()) for c in r.cells] for r in sh.table.rows]
-            for r in rows[1:]:
-                for head, cell in zip(rows[0][1:], r[1:]):
-                    unit, figs = _split(cell)
-                    of = f"{r[0]} | {head}".lower()
-                    if len(figs) == 1 and head and _WORD.search(r[0]) and not _SUM.match(r[0]) and _WHOLE.search(of):
-                        yield f"{rows[0][0].lower()} | {of} | {unit} | {over}", figs, f"{r[0]}, {head}: {cell}", (r[0].lower(), head.lower())
+                        yield key, figs, " ".join(line.split())
 
 
 def _names(title: str, lower: set[str], inside: set[str]) -> set[str]:
@@ -187,17 +165,9 @@ def _labelled(one: set[str], two: set[str]) -> bool:
     return all(any(re.search(r"\d", t) for t in side) for side in (one - two, two - one))
 
 
-def _one_slip(cell: tuple, agree: list[tuple], differ: list[tuple]) -> bool:
-    """One cell that differs in a table that is the same otherwise. A column or a row that differs is another shop's, against the
-    same targets, and so may be a cell with nothing else in its column."""
-    row, head = cell
-    below, beside = sum(h == head for _, h in agree), sum(r == row for r, _ in agree)
-    return len(differ) == 1 and below > 0 and (beside > 0 or below == len(agree) > 1)
-
-
 def _two_subjects(a: str, b: str, on_a: str, on_b: str) -> bool:
     """Each title opens with a word that the other slide does not have: "Footwear holds its margin", "Accessories earn more"."""
-    x, y = (m.group().lower() if (m := re.match(r"[^\W\d_]{4,}", t.strip())) else "" for t in (a, b))
+    x, y = (m.group().lower() if (m := re.match(r"[^\W\d_]{3,}|[A-Z]{2,}\b", t.strip())) else "" for t in (a, b))
     return bool(x and y) and not {x, y} & _OPENS and x not in on_b.lower() and y not in on_a.lower()
 
 
@@ -248,20 +218,20 @@ def two_values(path) -> list[tuple[int, str]]:
     timed = [_timed(t) for t in said]
     at: dict[str, list] = {}
     for n, slide in enumerate(slides, 1):
-        for key, figs, line, cell in () if is_hidden(slide) else _lines(slide):
-            at.setdefault(key, []).append((n, figs, line, cell))
-    both: dict[tuple, list[list]] = {}                      # of two slides and a kind of line: those that agree, those that do not
+        for key, figs, line in () if is_hidden(slide) else _lines(slide):
+            at.setdefault(key, []).append((n, figs, line))
+    both: dict[tuple, list[int]] = {}                       # of two slides: how many lines agree, how many do not
     for told in at.values():
-        for i, (n, figs, _, cell) in enumerate(told):
-            for m, was, _, _ in told[:i]:
+        for i, (n, figs, _) in enumerate(told):
+            for m, was, _ in told[:i]:
                 if m != n and len(figs) == len(was):
-                    both.setdefault((m, n, bool(cell)), [[], []])[not all(map(_same, was, figs))].append(cell)
+                    both.setdefault((m, n), [0, 0])[not all(map(_same, was, figs))] += 1
     out: list[tuple[int, str]] = []
     for key, told in at.items():
         first = told[0]
         if len({n for n, *_ in told}) > 2 and len({tuple(f) for _, f, *_ in told}) == len(told):
             continue                                        # another value on each of three slides or more: a series
-        for n, figs, line, cell in told[1:]:
+        for n, figs, line in told[1:]:
             a, b = titles[first[0] - 1], titles[n - 1]
             if n == first[0] or len(figs) != len(first[1]) or all(_same(x, y) for x, y in zip(first[1], figs)) or a and b and not a & b:
                 continue
@@ -271,8 +241,8 @@ def two_values(path) -> list[tuple[int, str]]:
                 continue
             if not _IN_YEAR.search(key) and (timed[first[0] - 1] or timed[n - 1]) or _labelled(under[first[0] - 1], under[n - 1]):
                 continue
-            agree, differ = both[first[0], n, bool(cell)]
-            if not _one_slip(cell, agree, differ) if cell else len(differ) > max(1, len(agree)):
+            agree, differ = both[first[0], n]
+            if differ > max(1, agree):
                 continue
             if _other_number([heads[first[0] - 1]], [heads[n - 1]]) or _other_number(under[first[0] - 1], under[n - 1]):
                 continue
@@ -282,12 +252,6 @@ def two_values(path) -> list[tuple[int, str]]:
             x, y = under[first[0] - 1], under[n - 1]
             if _apart(_periods(" | ".join(x - y)), _periods(" | ".join(y - x))) or any(_two_things(v, w) for v in x - y for w in y - x):      # "Consumer products", "Enterprise products"
                 continue
-            if cell and x - y - set(heads) and y - x - set(heads):          # each table under a name of its own: Online, Stores
-                continue
-            if cell:                                        # shares beside amounts under one heading: far apart, not two values
-                x, y = (float(_plain(f[0])) for f in (first[1], figs))
-                if not 0.5 <= (x / y if y else 0) <= 2:
-                    continue
             out.append((n, f"Slides {first[0]} and {n} give two values for one line: \"{first[2][:110]}\" and \"{line[:110]}\". If it is one figure, keep the right "
                            "one on both. If not, say on each slide what the figure is for."))
             break

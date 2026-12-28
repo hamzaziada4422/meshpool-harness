@@ -50,12 +50,6 @@ def test_the_cover_counts(tmp_path):
     assert n == 2 and "Slides 1 and 2" in said
 
 
-def test_a_table_cell_with_two_values(tmp_path):
-    rows = [["Item", "2025", "2026"], ["Costs", "9.1", "7.2"], ["Revenue", "10.5", "8.9"]]
-    (n, said), = found(tmp_path, (A, rows), (B, [*rows[:2], ["Revenue", "10.5", "8.4"]]))
-    assert n == 3 and "Revenue, 2026: 8.9" in said and "Revenue, 2026: 8.4" in said
-
-
 @pytest.mark.parametrize("one, two", [
     ("Revenue in 2026 was EUR 8.9m", "Revenue in 2026 was EUR 8.9m"),
     ("Revenue in 2025 was EUR 10.5m", "Revenue in 2026 was EUR 8.9m"),            # last year beside this year
@@ -140,39 +134,6 @@ def test_the_period_stands_under_the_title(tmp_path, one, two, n):
     assert len(two_values(path)) == n
 
 
-def test_tables_in_two_currencies(tmp_path):
-    from pptx import Presentation
-    from pptx.util import Inches
-    from engines.forge.one_value import two_values
-
-    def deck(*tables, beside=False, grouped=False):
-        prs = Presentation()
-        for caption, value in tables:
-            s = prs.slides.add_slide(prs.slide_layouts[5])
-            s.shapes.title.text = "Annual results"
-            s.shapes.add_textbox(Inches(1), Inches(1.5), Inches(6), Inches(0.4)).text = caption
-            if beside:                                      # a heading over another column, nearer in height
-                s.shapes.add_textbox(Inches(7.2), Inches(1.6), Inches(2.5), Inches(0.4)).text = "Market share"
-            if grouped:                                     # drawn at the left edge, then moved over the table as a group
-                g = s.shapes.add_group_shape([s.shapes[-1]])
-                g._element.grpSpPr.xfrm.chOff.x = Inches(-8)
-                g.shapes[0].left = Inches(-7)
-                n = s.shapes.add_textbox(Inches(9), Inches(1.7), Inches(2), Inches(0.2))      # and a note of its own, nearer
-                n.text = "How we count"
-                s.shapes.add_group_shape([n])
-            t = s.shapes.add_table(5, 2, Inches(1), Inches(2), Inches(6), Inches(1)).table
-            for i, x in enumerate(("Item", "FY 2026", "Annual revenue", value, "Staff", "120", "Shops", "14", "Clients", "31")):
-                t.cell(i // 2, i % 2).text = x
-        prs.save(tmp_path / "t.pptx")
-        return two_values(tmp_path / "t.pptx")
-    assert deck(("Revenue (EUR million)", "8.9"), ("Revenue (USD million)", "9.7")) == []
-    assert deck(("Revenue (EUR million)", "8.9"), ("Revenue (USD million)", "9.7"), beside=True) == []
-    assert deck(("Revenue (EUR million)", "8.9"), ("Revenue (USD million)", "9.7"), grouped=True) == []
-    assert len(deck(("Revenue (EUR million)", "8.9"), ("Revenue (EUR million)", "9.7"))) == 1
-    legend = "Volumes in thousands; shares in %"             # one legend for both, the caption says which it is
-    assert deck((f"{legend}\nReturns, thousands", "8.4"), (f"{legend}\nReturns, % of orders", "8.9")) == []
-
-
 def test_two_pages_under_one_title_are_compared(tmp_path):
     assert len(found(tmp_path, ("Key figures", ["Revenue in 2026 was EUR 8.9m"]), ("Key figures", ["Revenue in 2026 was EUR 8.4m"]))) == 1
 
@@ -219,10 +180,6 @@ def test_a_long_run_of_capitals_takes_no_time():
     assert not _NAME.search("Q1-" * 20000)                  # 20 seconds for 72,000 characters before
     assert time.time() - t < 2
     assert _NAME.findall("The Harbor-View site and AT&T beat McKinsey") == ["The", "Harbor-View", "AT", "McKinsey"]
-
-
-def test_shares_beside_amounts_in_two_tables(tmp_path):
-    assert found(tmp_path, (A, [["Item", "2025", "2026"], ["Revenue", "10.5", "8.9"]]), (B, [["Item", "2025", "2026"], ["Revenue", "100", "100"]])) == []
 
 
 C = "Costs stayed in line with the plan"
@@ -361,88 +318,39 @@ def test_a_label_of_its_own_with_a_number_on_each_slide(tmp_path, one, two, n):
     assert len(two_values(captioned(tmp_path / "t.pptx", (one, line.format(132)), (two, line.format(148))))) == n
 
 
-@pytest.mark.parametrize("one, two, n", [("Consumer products", "Enterprise products", 0), ("", "", 1)])
-def test_two_tables_of_two_products(tmp_path, one, two, n):
-    """One layout for two products: the revenue differs, the margin, the growth and the tax rate happen to be the same."""
-    from deck import Deck
-
-    from engines.forge.one_value import two_values
-    d = Deck()
-    for name, revenue in ((one, "120"), (two, "150")):
-        p = d.page("Trading performance", source="Accounts")
-        p.table(p.body, [["Measure", "2026"], ["Revenue, EUR m", revenue], ["Gross margin", "30%"], ["Growth", "4%"], ["Tax rate", "25%"]], title=name)
-    d.save(tmp_path / "t.pptx")
-    assert len(two_values(tmp_path / "t.pptx")) == n
+def test_two_tables_are_not_compared(tmp_path):
+    """One layout on two pages is one scorecard for two shops as often as one table with a slip, and nothing in the file says which."""
+    def rows(orders):
+        return [["Measure", "2026 actual", "2026 target"], ["Orders shipped", orders, "1,200"], ["Shipped on time", "98%", "98%"], ["Returns", "3%", "4%"]]
+    assert found(tmp_path, (A, rows("1,248")), (B, rows("1,384"))) == []
 
 
-# One scorecard for two categories: the targets and the company's average are the same on both, only the first figures are their own.
-HEAD = ["Measure", "2026 YTD", "2026 target", "Company 2026 YTD"]
-SHOES = [HEAD, ["Gross margin", "36%", "35%", "37%"], ["Return rate", "6%", "7%", "5.5%"], ["Markdown rate", "12%", "11%", "10%"]]
-BAGS = [HEAD, ["Gross margin", "39%", "35%", "37%"], ["Return rate", "5%", "7%", "5.5%"], ["Markdown rate", "9%", "11%", "10%"]]
+def test_two_categories_named_in_the_titles(tmp_path):
+    line = "The return rate of all orders in 2026 was {}%"
+    assert found(tmp_path, ("Footwear holds its margin again this season", [line.format(6)]), ("Accessories earn more on every sale", [line.format(5)])) == []
 
 
 @pytest.mark.parametrize("one, two", [
-    (("Footwear holds its margin again this season", SHOES), ("Accessories earn more on every sale", BAGS)),       # one scorecard, one set of targets
-    (("What our customers bring back", SHOES), ("How much we earn on every sale", BAGS)),        # one figure in three differs: no slip
-    (("Footwear holds its margin again this season", ["The return rate of all orders in 2026 was 6%"]), ("Accessories earn more on every sale", ["The return rate of all orders in 2026 was 5%"])),
+    ("Acme improved margins after closing its smallest stores", "Globex gained share through larger wholesale orders"),
+    ("IBM is expanding its hybrid cloud business", "SAP expects stronger demand for cloud migrations"),
+    ("BP sold two refineries", "Eni opened its first solar park"),
 ])
-def test_two_categories_named_in_the_titles(tmp_path, one, two):
-    assert found(tmp_path, one, two) == []
-
-
-BENCH = [r + [x] for r, x in zip(SHOES, ("Industry 2026", "33%", "8%", "14%"))]
-
-
-@pytest.mark.parametrize("change, n", [
-    ({(1, 1): "39%", (2, 1): "5%", (3, 1): "9%"}, 0),       # a column of its own: another channel against one set of targets
-    ({(1, 1): "39%", (2, 1): "5%"}, 0),                     # two of three
-    ({(1, 1): "39%"}, 1),                                   # one figure in a table that agrees everywhere else: a slip
-])
-def test_one_slip_in_a_table(tmp_path, change, n):
-    other = [list(r) for r in BENCH]
-    for (r, c), v in change.items():
-        other[r][c] = v
-    assert len(found(tmp_path, ("What our customers bring back", BENCH), ("How much we earn on every sale", other))) == n
-
-
-def test_one_measure_against_its_targets(tmp_path):
-    """One row, one figure of its own and three shared ones: nothing says that it is one figure."""
-    assert found(tmp_path, ("What our customers bring back", BENCH[:2]), ("How much we earn on every sale", [BENCH[0], ["Gross margin", "39%", *BENCH[1][2:]]])) == []
-
-
-def test_a_page_for_each_competitor(tmp_path):
+def test_a_page_for_each_competitor(tmp_path, one, two):
     """ "The company" is the one the title names."""
     line = "The company generated EUR {}m in 2026 revenue"
-    assert found(tmp_path, ("Acme improved margins after closing its smallest stores", [line.format("8.9")]), ("Globex gained share through larger wholesale orders", [line.format("8.4")])) == []
+    assert found(tmp_path, (one, [line.format("8.9")]), (two, [line.format("8.4")])) == []
 
 
-@pytest.mark.parametrize("one, two, n", [("Online", "Stores", 0), ("Channel", "Channel", 1), ("", "", 1)])
-def test_a_table_named_in_its_corner(tmp_path, one, two, n):
-    def rows(name, orders):
-        return [[name, "2026 actual", "2026 target"], ["Orders shipped", orders, "1,200"], ["Shipped on time", "98%", "98%"]]
-    assert len(found(tmp_path, ("What our customers bring back", rows(one, "1,248")), ("How much we earn on every sale", rows(two, "1,384")))) == n
+@pytest.mark.parametrize("one, two", [("The year in short", "Our plan for the shops"), ("How the year went", "Why we ask now"), ("All shops at a glance", "Two things to decide")])
+def test_titles_that_open_with_no_subject(tmp_path, one, two):
+    line = "The company generated EUR {}m in 2026 revenue"
+    assert len(found(tmp_path, (one, [line.format("8.9")]), (two, [line.format("8.4")]))) == 1
 
 
 def test_a_subject_that_the_other_slide_names_too(tmp_path):
     """Only when each title opens with a word the other slide does not have are they about two things."""
     line = "Revenue in 2026 was EUR {}m"
     assert len(found(tmp_path, ("Revenue fell short of the plan", [line.format("8.9")]), ("Costs came down in every store", [line.format("8.4")]))) == 1
-
-
-def test_one_figure_that_agrees_by_chance(tmp_path):
-    rows = [["Measure", "2026"], ["Revenue, EUR m", "120"], ["Gross margin", "30%"]]
-    assert found(tmp_path, ("Trading performance", rows), ("Trading performance", [rows[0], ["Revenue, EUR m", "150"], rows[2]])) == []
-
-
-def test_one_slip_among_figures_that_agree(tmp_path):
-    """Two tables that agree in nothing are about two things (the actual figures and the budget, retail and wholesale); two that agree
-    but for one cell are one table with a slip."""
-    head = ["USD m", "Q1 2026", "Q2 2026"]
-    one = [head, ["Sales", "21.4", "22.9"], ["Gross operating profit", "8.9", "9.3"]]
-    assert found(tmp_path, ("Operating performance", one), ("Operating performance", [head, ["Sales", "20.0", "21.5"], ["Gross operating profit", "8.4", "8.8"]])) == []
-    assert found(tmp_path, (A, one[:1] + one[2:]), (B, [head, ["Gross operating profit", "8.4", "8.8"]])) == []
-    (n, said), = found(tmp_path, (A, one), (B, [head, one[1], ["Gross operating profit", "8.4", "9.3"]]))
-    assert n == 3 and "Q1 2026: 8.9" in said and "Q1 2026: 8.4" in said
 
 
 def test_two_pages_of_one_pattern(tmp_path):
