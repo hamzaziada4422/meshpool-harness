@@ -10,8 +10,8 @@ the company: "We have 132 associates on shift" says neither, so what it is about
 is compared only when neither slide says a word about time. A year or a date is part of the words of a line, so last year
 beside this year is two lines. A rounded figure and a figure in another unit are no fault.
 Nor are two pages on two things (option A and B, two countries, the budget and the actual figures). Two pages with several
-lines in common that agree in none of them are about two things too, and a table is held against another only when at least two
-cells agree, and more than differ: a slip is one figure among others that are right. The same fact told in other words is not seen here: read_through.py
+lines in common that agree in none of them are about two things too, and a table is held against another only when three times
+as many cells agree as differ: a slip is one figure among others that are right. The same fact told in other words is not seen here: read_through.py
 reads for it.
 """
 from __future__ import annotations
@@ -55,6 +55,7 @@ _SIDES = re.compile(r"\b(option|case|scenario|variant|alternative|proposal|offer
 _NAME = re.compile(r"\b[A-Z][\w&.-]{0,60}[a-z]\w*|\b[A-Z]{2,}\b")
 _UNIT = re.compile(r"[$€£¥%]|\b(?:EUR|USD|GBP|EGP|SEK|NOK|DKK|CHF|AUD|CAD|JPY|CNY|SAR|AED|INR|QAR|KWD|OMR)\b|(?i:\b(?:thousands?|millions?|billions?|k|m|mn|bn)\b)")
 _SAME_UNIT = {"€": "eur", "$": "usd", "£": "gbp", "thousands": "k", "thousand": "k", "millions": "m", "million": "m", "mn": "m", "billions": "bn", "billion": "bn"}
+_OPENS = set("this that these those there here with without what when where which while after before from into only both most more many some each every your their they".split())      # they name no subject
 MOST = 6                                                    # findings per deck
 
 
@@ -186,10 +187,20 @@ def _labelled(one: set[str], two: set[str]) -> bool:
     return all(any(re.search(r"\d", t) for t in side) for side in (one - two, two - one))
 
 
-def _timed(slide) -> bool:
-    """Whether a slide says a word about time, its source line apart: a year, a month, a week, a shift, "today"."""
-    said = " | ".join([sh.text_frame.text for sh in _shapes(slide.shapes) if sh.has_text_frame and sh.name != "Source"]
+def _two_subjects(a: str, b: str, on_a: str, on_b: str) -> bool:
+    """Each title opens with a word that the other slide does not have: "Footwear holds its margin", "Accessories earn more"."""
+    x, y = (m.group().lower() if (m := re.match(r"[^\W\d_]{4,}", t.strip())) else "" for t in (a, b))
+    return bool(x and y) and not {x, y} & _OPENS and x not in on_b.lower() and y not in on_a.lower()
+
+
+def _said(slide) -> str:
+    """All a slide says, its source line apart."""
+    return " | ".join([sh.text_frame.text for sh in _shapes(slide.shapes) if sh.has_text_frame and sh.name != "Source"]
                       + [c.text for sh in _shapes(slide.shapes) if getattr(sh, "has_table", False) and sh.has_table for r in sh.table.rows for c in r.cells])
+
+
+def _timed(said: str) -> bool:
+    """Whether a slide says a word about time: a year, a month, a week, a shift, "today"."""
     return bool(_TIMED.search(said) or _PERIOD.search(said) or _DATE.search(said))
 
 
@@ -225,7 +236,8 @@ def two_values(path) -> list[tuple[int, str]]:
     parts = sections([[t for sh in _shapes(s.shapes) for t in ([p.text.strip() for p in sh.text_frame.paragraphs] if sh.has_text_frame else
                                                                [] if mark and not getattr(sh, "has_chart", False) and not getattr(sh, "has_table", False) else ["not a section page"] * 9) if t]
                       for s, mark in zip(slides, marked)], marked)
-    timed = [_timed(s) for s in slides]
+    said = [_said(s) for s in slides]
+    timed = [_timed(t) for t in said]
     at: dict[str, list] = {}
     for n, slide in enumerate(slides, 1):
         for key, figs, line, cell in () if is_hidden(slide) else _lines(slide):
@@ -245,12 +257,14 @@ def two_values(path) -> list[tuple[int, str]]:
             a, b = titles[first[0] - 1], titles[n - 1]
             if n == first[0] or len(figs) != len(first[1]) or all(_same(x, y) for x, y in zip(first[1], figs)) or a and b and not a & b:
                 continue
+            if _two_subjects(heads[first[0] - 1], heads[n - 1], said[first[0] - 1], said[n - 1]):
+                continue
             if _two_things(heads[first[0] - 1], heads[n - 1]) or _kinds(under[first[0] - 1]) != _kinds(under[n - 1]):
                 continue
             if not _IN_YEAR.search(key) and (timed[first[0] - 1] or timed[n - 1]) or _labelled(under[first[0] - 1], under[n - 1]):
                 continue
             agree, differ = both[first[0], n, cell]
-            if agree < 2 or agree <= differ if cell else differ > max(1, agree):
+            if agree < 3 * differ if cell else differ > max(1, agree):
                 continue
             if _other_number([heads[first[0] - 1]], [heads[n - 1]]) or _other_number(under[first[0] - 1], under[n - 1]):
                 continue

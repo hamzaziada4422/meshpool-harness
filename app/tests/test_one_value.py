@@ -160,8 +160,8 @@ def test_tables_in_two_currencies(tmp_path):
                 n = s.shapes.add_textbox(Inches(9), Inches(1.7), Inches(2), Inches(0.2))      # and a note of its own, nearer
                 n.text = "How we count"
                 s.shapes.add_group_shape([n])
-            t = s.shapes.add_table(4, 2, Inches(1), Inches(2), Inches(6), Inches(1)).table
-            for i, x in enumerate(("Item", "FY 2026", "Annual revenue", value, "Staff", "120", "Shops", "14")):
+            t = s.shapes.add_table(5, 2, Inches(1), Inches(2), Inches(6), Inches(1)).table
+            for i, x in enumerate(("Item", "FY 2026", "Annual revenue", value, "Staff", "120", "Shops", "14", "Clients", "31")):
                 t.cell(i // 2, i % 2).text = x
         prs.save(tmp_path / "t.pptx")
         return two_values(tmp_path / "t.pptx")
@@ -373,6 +373,27 @@ def test_two_tables_of_two_products(tmp_path, one, two, n):
         p.table(p.body, [["Measure", "2026"], ["Revenue, EUR m", revenue], ["Gross margin", "30%"], ["Growth", "4%"], ["Tax rate", "25%"]], title=name)
     d.save(tmp_path / "t.pptx")
     assert len(two_values(tmp_path / "t.pptx")) == n
+
+
+# One scorecard for two categories: the targets and the company's average are the same on both, only the first figures are their own.
+HEAD = ["Measure", "2026 YTD", "2026 target", "Company 2026 YTD"]
+SHOES = [HEAD, ["Gross margin", "36%", "35%", "37%"], ["Return rate", "6%", "7%", "5.5%"], ["Markdown rate", "12%", "11%", "10%"]]
+BAGS = [HEAD, ["Gross margin", "39%", "35%", "37%"], ["Return rate", "5%", "7%", "5.5%"], ["Markdown rate", "9%", "11%", "10%"]]
+
+
+@pytest.mark.parametrize("one, two", [
+    (("Footwear holds its margin again this season", SHOES), ("Accessories earn more on every sale", BAGS)),       # one scorecard, one set of targets
+    (("What our customers bring back", SHOES), ("How much we earn on every sale", BAGS)),        # one figure in three differs: no slip
+    (("Footwear holds its margin again this season", ["The return rate of all orders in 2026 was 6%"]), ("Accessories earn more on every sale", ["The return rate of all orders in 2026 was 5%"])),
+])
+def test_two_categories_named_in_the_titles(tmp_path, one, two):
+    assert found(tmp_path, one, two) == []
+
+
+def test_a_subject_that_the_other_slide_names_too(tmp_path):
+    """Only when each title opens with a word the other slide does not have are they about two things."""
+    line = "Revenue in 2026 was EUR {}m"
+    assert len(found(tmp_path, ("Revenue fell short of the plan", [line.format("8.9")]), ("Costs came down in every store", [line.format("8.4")]))) == 1
 
 
 def test_one_figure_that_agrees_by_chance(tmp_path):

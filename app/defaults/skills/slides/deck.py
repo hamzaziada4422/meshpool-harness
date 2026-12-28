@@ -1300,12 +1300,14 @@ def _extract_amounts(text, counted=()):
         scale = (m.group("scale") or "").lower()
         is_pct = bool(m.group("pct"))
         has_comma = "," in num
+        if m.group("multx"):                                 # 25x earnings, 1.5x pay, 10,000x magnification: worked out, or no figure of the deck
+            continue
         mantissa = float(num.replace(",", ""))
         if not (has_cur or scale or is_pct or has_comma):
             if 1900 <= mantissa <= 2100:
                 continue
             word = _WORD_AFTER.match(s, m.end())
-            if m.group("multx") or mantissa < 20 or not word or word.group(1).lower() not in counted:
+            if mantissa < 20 or not word or word.group(1).lower() not in counted:
                 continue
         mult = _SCALE_MULT.get(scale, 1.0)
         dec = len(num.partition(".")[2])
