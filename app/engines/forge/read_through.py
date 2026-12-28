@@ -369,7 +369,8 @@ def after_a_change(path: str | Path, found: list) -> tuple[list[tuple[int, str]]
     out, unsure = [], []
     for page_a, qa, page_b, qb, about, sa, sb, was in found:
         placed = _placed(page_a, sa, page_b, sb, by_text)
-        moved = placed and any(x and part[n - 1] and x != part[n - 1] for x, n in zip(was, placed))     # another section page: another shop
+        moved = placed and (any(x and part[n - 1] and x != part[n - 1] for x, n in zip(was, placed))    # another section page: another shop
+                            or was[0] == was[1] and part[placed[0] - 1] != part[placed[1] - 1])         # a section page that came between the two
         if placed and not moved:
             out.append(_told(placed[0], qa, placed[1], qb, about))
         elif all(any(_norm(q) in _norm(text) for text in texts) for q in (qa, qb)):

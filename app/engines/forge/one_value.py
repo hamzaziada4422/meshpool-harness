@@ -10,8 +10,8 @@ the company: "We have 132 associates on shift" says neither, so what it is about
 is compared only when neither slide says a word about time. A year or a date is part of the words of a line, so last year
 beside this year is two lines. A rounded figure and a figure in another unit are no fault.
 Nor are two pages on two things (option A and B, two countries, the budget and the actual figures). Two pages with several
-lines in common that agree in none of them are about two things too, and a table is held against another only when three times
-as many cells agree as differ: a slip is one figure among others that are right. The same fact told in other words is not seen here: read_through.py
+lines in common that agree in none of them are about two things too, and a table is held against another only for one cell
+that differs where the rest of its column and its row agree: a slip is one figure among others that are right. The same fact told in other words is not seen here: read_through.py
 reads for it.
 """
 from __future__ import annotations
@@ -47,6 +47,7 @@ _PLACE = re.compile(r"(?i)(?:the )?(egypt|oman|saudi|ksa|uae|emirates|dubai|qata
                     r"latin america|middle east|gulf|gcc|mena|emea|apac)\b")
 _WORD = re.compile(r"[^\W\d_]{3,}")
 _WHOLE = re.compile(r"\b(?:company|group|firm)\b|(?<!\d)(?:19|20)\d\d(?!\d)")     # the line says whose figure it is, or of which year
+_COMPANY = re.compile(r"\b(?:company|group|firm)\b")
 _IN_YEAR = re.compile(r"(?<!\d)(?:19|20)\d\d(?!\d)")
 _TIMED = re.compile(rf"(?i)\b(?:(?:to|yester|mon|tues|wednes|thurs|fri|satur|sun)?days?|daily|wks?|week\w*|months?|monthly|quarter\w*|years?|yearly|annual\w*|shifts?|seasons?|"
                     rf"now|then|before|after|since|until|currently|last|next|previous|prior|earlier|later|{_MONTH_LIKE})\b")
@@ -121,7 +122,7 @@ def _unit(slide, table) -> str:
 
 
 def _lines(slide):
-    """(key, figures, the line as it reads, in a table) for each line of text and each table cell with a figure."""
+    """(key, figures, the line as it reads, its row and column in a table) for each line of text and each table cell with a figure."""
     for sh in _shapes(slide.shapes):
         if sh.name == "Source" or sh.is_placeholder and "SLIDE_NUMBER" in str(sh.placeholder_format.type):
             continue
@@ -131,7 +132,7 @@ def _lines(slide):
                     key, figs = _split(line)
                     whose = len(_WORD.findall(_UNIT.sub(" ", key.upper()).lower())) >= 2 and _WHOLE.search(key)
                     if figs and whose and not _SUM.match(key) and not _ABOUT.match(key):
-                        yield key, figs, " ".join(line.split()), False
+                        yield key, figs, " ".join(line.split()), ()
         elif getattr(sh, "has_table", False) and sh.has_table:
             over = _unit(slide, sh)
             rows = [[" ".join(c.text.split()) for c in r.cells] for r in sh.table.rows]
@@ -140,7 +141,7 @@ def _lines(slide):
                     unit, figs = _split(cell)
                     of = f"{r[0]} | {head}".lower()
                     if len(figs) == 1 and head and _WORD.search(r[0]) and not _SUM.match(r[0]) and _WHOLE.search(of):
-                        yield f"{of} | {unit} | {over}", figs, f"{r[0]}, {head}: {cell}", True
+                        yield f"{of} | {unit} | {over}", figs, f"{r[0]}, {head}: {cell}", (r[0].lower(), head.lower())
 
 
 def _names(title: str, lower: set[str], inside: set[str]) -> set[str]:
@@ -185,6 +186,14 @@ def _under(slide) -> set[str]:
 def _labelled(one: set[str], two: set[str]) -> bool:
     """Each slide has a short text with a number that the other has not (Wk 12 and Wk 13)."""
     return all(any(re.search(r"\d", t) for t in side) for side in (one - two, two - one))
+
+
+def _one_slip(cell: tuple, agree: list[tuple], differ: list[tuple]) -> bool:
+    """One cell that differs in a table that is the same otherwise. A column or a row that differs is another shop's, against the
+    same targets, and so may be a cell with nothing else in its column."""
+    row, head = cell
+    below, beside = sum(h == head for _, h in agree), sum(r == row for r, _ in agree)
+    return len(differ) == 1 and below > 0 and (beside > 0 or below == len(agree) > 1)
 
 
 def _two_subjects(a: str, b: str, on_a: str, on_b: str) -> bool:
@@ -242,12 +251,12 @@ def two_values(path) -> list[tuple[int, str]]:
     for n, slide in enumerate(slides, 1):
         for key, figs, line, cell in () if is_hidden(slide) else _lines(slide):
             at.setdefault(key, []).append((n, figs, line, cell))
-    both: dict[tuple, list[int]] = {}                       # of two slides and a kind of line: how many agree, how many do not
+    both: dict[tuple, list[list]] = {}                      # of two slides and a kind of line: those that agree, those that do not
     for told in at.values():
         for i, (n, figs, _, cell) in enumerate(told):
             for m, was, _, _ in told[:i]:
                 if m != n and len(figs) == len(was):
-                    both.setdefault((m, n, cell), [0, 0])[not all(map(_same, was, figs))] += 1
+                    both.setdefault((m, n, bool(cell)), [[], []])[not all(map(_same, was, figs))].append(cell)
     out: list[tuple[int, str]] = []
     for key, told in at.items():
         first = told[0]
@@ -257,14 +266,14 @@ def two_values(path) -> list[tuple[int, str]]:
             a, b = titles[first[0] - 1], titles[n - 1]
             if n == first[0] or len(figs) != len(first[1]) or all(_same(x, y) for x, y in zip(first[1], figs)) or a and b and not a & b:
                 continue
-            if _two_subjects(heads[first[0] - 1], heads[n - 1], said[first[0] - 1], said[n - 1]):
+            if not _COMPANY.search(key) and _two_subjects(heads[first[0] - 1], heads[n - 1], said[first[0] - 1], said[n - 1]):
                 continue
             if _two_things(heads[first[0] - 1], heads[n - 1]) or _kinds(under[first[0] - 1]) != _kinds(under[n - 1]):
                 continue
             if not _IN_YEAR.search(key) and (timed[first[0] - 1] or timed[n - 1]) or _labelled(under[first[0] - 1], under[n - 1]):
                 continue
-            agree, differ = both[first[0], n, cell]
-            if agree < 3 * differ if cell else differ > max(1, agree):
+            agree, differ = both[first[0], n, bool(cell)]
+            if not _one_slip(cell, agree, differ) if cell else len(differ) > max(1, len(agree)):
                 continue
             if _other_number([heads[first[0] - 1]], [heads[n - 1]]) or _other_number(under[first[0] - 1], under[n - 1]):
                 continue
@@ -273,6 +282,8 @@ def two_values(path) -> list[tuple[int, str]]:
                 continue
             x, y = under[first[0] - 1], under[n - 1]
             if _apart(_periods(" | ".join(x - y)), _periods(" | ".join(y - x))) or any(_two_things(v, w) for v in x - y for w in y - x):      # "Consumer products", "Enterprise products"
+                continue
+            if cell and x - y - set(heads) and y - x - set(heads):          # each table under a name of its own: Online, Stores
                 continue
             if cell:                                        # shares beside amounts under one heading: far apart, not two values
                 x, y = (float(_plain(f[0])) for f in (first[1], figs))

@@ -957,6 +957,19 @@ def test_about_from_the_model_is_one_short_line_without_quotes_or_controls(tmp_p
     assert '"' not in unsure[0] and len(unsure[0]) <= 80
 
 
+@pytest.mark.parametrize("front, between, clash", [
+    ((), (("Galway",),), False),                            # the repair says that the second line is about another shop
+    ((("The shops",),), (), True),                          # one section page before both says nothing new
+])
+def test_a_first_section_page(tmp_path, front, between, clash):
+    one, two = ("The plan for the shop", "Close the store"), ("What we ask", "Keep the store open")
+    calls, g = gate(tmp_path, 2, "Close the store", 3, "Keep the store open")
+    titled(tmp_path / "plan.pptx", ("Cork", "For the committee"), one, two)
+    assert len(p43(g)[0]) == 1
+    titled(tmp_path / "plan.pptx", ("Cork and Galway", "For the committee"), *front, one, *between, two)
+    assert bool(p43(g)[0]) is clash and calls == [1]
+
+
 def test_a_repair_in_the_section_page_is_kept(tmp_path):
     """The two lines did not change, the page that says which shop they are about did: nobody can tell without the model."""
     twin = ("The plan for the shop", "Close the store")

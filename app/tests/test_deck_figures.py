@@ -519,6 +519,8 @@ def test_a_run_of_signed_figures_is_no_telephone_number(tmp_path):
     ({"rate": "150%", "output": "2.2x"}, "Pay overtime at 1.5x base pay", True),
     ({"value": "8.5x EBITDA"}, "The offer is 8.5x EBITDA", True),
     ({"samples": "12 samples"}, "The surface was examined at 10,000x magnification", True),
+    ({"samples": "12 samples"}, "Images were captured at 10,000× magnification", True),
+    ({"samples": "12 samples"}, "Images were captured at 10,000 x magnification", True),
     ({"share price": "$50", "earnings per share": "$2"}, "The shares trade at 25x earnings", True),
     ({"earnings per share": "$2", "orders": "120 orders"}, "The site took 25 orders", False),
 ])

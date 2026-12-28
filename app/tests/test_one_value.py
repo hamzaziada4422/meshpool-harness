@@ -390,6 +390,31 @@ def test_two_categories_named_in_the_titles(tmp_path, one, two):
     assert found(tmp_path, one, two) == []
 
 
+BENCH = [r + [x] for r, x in zip(SHOES, ("Industry 2026", "33%", "8%", "14%"))]
+
+
+@pytest.mark.parametrize("change, n", [
+    ({(1, 1): "39%", (2, 1): "5%", (3, 1): "9%"}, 0),       # a column of its own: another channel against one set of targets
+    ({(1, 1): "39%", (2, 1): "5%"}, 0),                     # two of three
+    ({(1, 1): "39%"}, 1),                                   # one figure in a table that agrees everywhere else: a slip
+])
+def test_one_slip_in_a_table(tmp_path, change, n):
+    other = [list(r) for r in BENCH]
+    for (r, c), v in change.items():
+        other[r][c] = v
+    assert len(found(tmp_path, ("What our customers bring back", BENCH), ("How much we earn on every sale", other))) == n
+
+
+def test_one_measure_against_its_targets(tmp_path):
+    """One row, one figure of its own and three shared ones: nothing says that it is one figure."""
+    assert found(tmp_path, ("What our customers bring back", BENCH[:2]), ("How much we earn on every sale", [BENCH[0], ["Gross margin", "39%", *BENCH[1][2:]]])) == []
+
+
+def test_the_company_is_the_subject_whatever_the_titles_open_with(tmp_path):
+    line = "Group revenue in 2026 was EUR {}m"
+    assert len(found(tmp_path, ("Protect the margin in every store", [line.format("8.9")]), ("Expand where customers already are", [line.format("8.4")]))) == 1
+
+
 def test_a_subject_that_the_other_slide_names_too(tmp_path):
     """Only when each title opens with a word the other slide does not have are they about two things."""
     line = "Revenue in 2026 was EUR {}m"

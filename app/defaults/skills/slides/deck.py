@@ -1175,7 +1175,7 @@ _AMT_RE = re.compile(
     r"|(?P<sign2>[-+])?(?P<cur2>" + _CUR_PRE + r")\s*"
     r"|(?P<sign3>[-+])?)"
     r"(?P<num>\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+\.\d+|\d+)"
-    r"(?:\s*(?P<scale>" + _SCALE_PAT + r")|\s*(?P<pct>%)|(?P<multx>[xX])\b)?"
+    r"(?:\s*(?P<scale>" + _SCALE_PAT + r")|\s*(?P<pct>%)|\s?(?P<multx>[xX]\b|×))?"
     r"(?P<cur3>" + _CUR_POST + r")?"
     r"(?![A-Za-z0-9_]|\.\d)"
 )
