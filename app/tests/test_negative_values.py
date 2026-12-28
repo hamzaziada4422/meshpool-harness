@@ -139,6 +139,13 @@ def test_the_figure_of_a_line_says_minus_as_the_bars_do(D):
     assert fmts and all("−" in f for f in fmts), fmts
 
 
+@pytest.mark.parametrize("fmt, said", (("0.0%", '0.0%;"−"0.0%'), ("[Blue]0.0%", '[Blue]0.0%;[Blue]"−"0.0%'), ("[Color 10]#,##0", '[Color 10]#,##0;[Color 10]"−"#,##0'),
+                                       ("[$€-407]0.0", '[$€-407]0.0;"−"[$€-407]0.0'), ("0.0;(0.0)", "0.0;(0.0)"), ("[>=1000]#,##0", "[>=1000]#,##0")))
+def test_the_minus_sign_leaves_the_number_format_whole(D, fmt, said):
+    """A colour stands first in its part of the format: with the sign before it LibreOffice drops the whole format, 24.0% became 0.24."""
+    assert D._minus(fmt) == said
+
+
 @pytest.mark.parametrize("group", (False, True))
 def test_a_chart_the_script_draws_itself(D, group):
     from pptx.chart.data import CategoryChartData
@@ -246,6 +253,32 @@ def test_the_waterfall_of_the_deck_kit_keeps_the_figure_it_was_given():
     assert rows["Decrease"][1] == 0.1 and rows["Increase"][2] == 0.7
 
 
+BREAKEVEN = [("2025", 0.3), ("Price", -0.1), ("Cost", -0.2), ("2026", 0)]
+
+
+def test_a_waterfall_to_nothing_ends_at_nothing(D):
+    """0.3 - 0.1 - 0.2 leaves -0.00000000000000003 in a computer: a tiny loss, and "-0.0" under it."""
+    from pptx import Presentation
+
+    from engines.forge import kit
+    prs = Presentation()
+    steps = [(n, v, "delta" if 0 < i < 3 else "start" if not i else "end") for i, (n, v) in enumerate(BREAKEVEN)]
+    p, box = _page(D)
+    for ch in (kit.waterfall(prs.slides.add_slide(prs.slide_layouts[6]), 1, 1, 6, 4, steps), p.bridge(box, BREAKEVEN, title="Result, EUR m")):
+        assert not [s.name for s in ch.plots[0].series if "zero" in s.name]
+        assert all(v == round(v, 6) for s in ch.plots[0].series if s.name != "Label" for v in s.values if v), [list(s.values) for s in ch.plots[0].series]
+        assert "−0" not in "".join(t.text for t in ch._chartSpace.iter(qn("a:t"))).replace("−0.1", "").replace("−0.2", "")
+
+
+def test_the_bars_of_the_deck_kit_take_values_that_can_be_read_once():
+    from pptx import Presentation
+
+    from engines.forge import kit
+    prs = Presentation()
+    ch = kit.chart(prs.slides.add_slide(prs.slide_layouts[6]), 1, 1, 6, 4, iter(["Jan", "Feb"]), iter([("Profit", iter([12, -7]))]))
+    _inside(getattr(ch, "chart", ch), [12, -7])
+
+
 @pytest.mark.parametrize("stacked", (False, True))
 @pytest.mark.parametrize("across", (False, True))
 @pytest.mark.parametrize("values", (LOSS, ALL_LOSS, [1310, 720, 640, 265]))
@@ -266,13 +299,13 @@ def test_the_bars_of_the_deck_kit(values, across, stacked):
         assert ch.category_axis.tick_label_position == XL_TICK_LABEL_POSITION.LOW
 
 
-def test_a_remark_in_the_file_changes_nothing(D):
+def test_a_remark_in_the_file_changes_nothing(D, tmp_path):
     from lxml import etree
 
     from engines.forge.axis_ids import own_side
     p, box = _page(D)
     ch = p.bars(box, SHOPS, {"Result": LOSS}, title="Result, EUR thousand")
-    for save in (lambda: p.deck.save("/dev/shm/remark.pptx"), lambda: own_side(ch._chartSpace)):
+    for save in (lambda: p.deck.save(str(tmp_path / "remark.pptx")), lambda: own_side(ch._chartSpace)):
         ser = _bars(ch)[0]
         for old in ser.findall(qn("c:invertIfNegative")):
             ser.remove(old)

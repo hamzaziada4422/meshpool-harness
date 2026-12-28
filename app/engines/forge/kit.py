@@ -342,6 +342,7 @@ def table(sl,x,y,w,colw,rows,rowh=0.4,size=14,hl=None,fmt=None,header=True,align
 
 def _chart_impl(sl,x,y,w,h,cats,series,colors=None,fmt='0.0',stacked=False,horizontal=False,title=None,
           legend=False,maxv=None,point_colors=None,gap=60,fsize=12,labels=True):
+    cats=list(cats); series=[(n,list(v)) for n,v in series]          # both are read more than once
     cd=CategoryChartData(); cd.categories=cats
     for n,v in series: cd.add_series(n,v)
     if horizontal: ct=XL_CHART_TYPE.BAR_STACKED if stacked else XL_CHART_TYPE.BAR_CLUSTERED
@@ -477,7 +478,8 @@ def waterfall(sl, x, y, w, h, steps, fmt='0.0', fsize=12, up=None, down=None, to
             run = v if kind == 'start' else run
             bars.append(('Total', run, min(0, run), max(0, run)))
         else:
-            bars.append(('Increase' if v >= 0 else 'Decrease', v, min(run, run + v), max(run, run + v))); run += v
+            then = round(run + v, 9)                        # 0.3 - 0.1 - 0.2 is nothing, not a loss too small to see
+            bars.append(('Increase' if v >= 0 else 'Decrease', v, min(run, then), max(run, then))); run = then
     names = ('Total', 'Increase', 'Decrease')
     rows = [('base', [lo if lo > 0 else hi if hi < 0 else 0 for _, _, lo, hi in bars])]
     rows += [(n, [(0 if k != n else abs(v) if lo >= 0 else max(0, hi)) or None for k, v, lo, hi in bars]) for n in names]

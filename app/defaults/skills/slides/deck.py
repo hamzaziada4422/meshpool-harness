@@ -757,8 +757,9 @@ class Page:
             tot = i in (0, len(steps) - 1) or (len(st) > 2 and st[2] == "total")
             if tot and i and abs(at - v) > off:
                 self.fault(f"the bridge does not add up: {name} is {v:g}, the steps before it give {at:g}")
-            lo, hi = (min(0, v), max(0, v)) if tot else (min(at, at + v), max(at, at + v))
-            at = v if tot else at + v
+            then = round(at + v, 9)                      # 0.3 - 0.1 - 0.2 is nothing, not a loss too small to see
+            lo, hi = (min(0, v), max(0, v)) if tot else (min(at, then), max(at, then))
+            at = v if tot else then
             how = st[2] if len(st) > 2 else ""
             spans.append((name, v, lo, hi, tot, how == "good" or v >= 0 and how != "bad"))
         ends, start = [x for s in spans for x in s[2:4] if x], 0
@@ -1067,8 +1068,10 @@ def _own_side(slide):
 
 
 def _minus(fmt):
-    """The number format with a real minus sign, as in the text and the bridge."""
-    return fmt if ";" in fmt else f'{fmt};"\u2212"{fmt}'
+    """The number format with a real minus sign, as in the text and the bridge. A colour stays first in its part (LibreOffice drops the format otherwise),
+    and a format with a condition of its own ([>=1000]) is left as it is."""
+    color = re.match(r"(?:\[[A-Za-z]{3,}\s*\d*\])*", fmt).group()
+    return fmt if ";" in fmt or re.search(r"\[[<>=]", fmt) else f'{fmt};{color}"\u2212"{fmt[len(color):]}'
 
 
 def _labels(series, fmt, where, color):
