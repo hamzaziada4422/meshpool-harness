@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import re
 import zipfile
+from html import unescape
 from pathlib import Path
 
 from .axis_ids import own_side
@@ -20,7 +21,7 @@ _SUFFIXES = (".pptx", ".pptm", ".ppsx", ".potx", ".xlsx", ".xlsm", ".xltx", ".do
 _RTL = re.compile(rb"<a:tblPr[^>]*\brtl=\"(?:1|true)\"")
 _BARS = re.compile(rb"<(?:\w+:)?bar(?:3D)?Chart\b")
 _FIGURE = re.compile(rb"<(?:\w+:)?num(?:Cache|Lit)\b.*?<(?:\w+:)?v>", re.S)      # openpyxl writes the format without a prefix
-_PATH = re.compile(rb"&amp;Z|CELL\(\s*(?:&quot;|\")filename", re.I)
+_HEAD_FOOT = re.compile(rb"<(?:\w+:)?(?:odd|even|first)(?:Header|Footer)\b[^>]*>([^<]*)<")
 _UNDER_ZERO = re.compile(rb"<(?:\w+:)?v>\s*-")
 
 
@@ -53,12 +54,12 @@ def _tells_its_place(z, to: str) -> bool:
     such a file are drawn as they are."""
     options = bool("".join(to.split(":", 2)[2:]).strip("{} "))
     for n in z.namelist():
-        if n.startswith("xl/worksheets/") and n.endswith(".xml"):
+        if re.match(r"xl/(?:workbook|worksheets/[^/]+)\.xml$", n):
             data = z.read(n)
-            if _PATH.search(data) or options and b"HYPERLINK(" in data:
+            if b"CELL(" in data or options and b"HYPERLINK(" in data or any("&Z" in unescape(t.decode("utf-8", "replace")) for t in _HEAD_FOOT.findall(data)):
                 return True
         elif re.match(r"word/(?:document|header\d*|footer\d*)\.xml$", n):
-            if re.search(rb"FILENAME[^<]*\\p", z.read(n)):
+            if b"FILENAME" in re.sub(rb"<[^>]+>", b"", z.read(n)):          # Word can write one field in several pieces
                 return True
         elif options and n.endswith(".rels") and _links_beside(z.read(n)):
             return True

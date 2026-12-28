@@ -213,3 +213,21 @@ def test_a_table_from_the_right_is_turned_in_any_export(tmp_path):
     (tmp_path / "x").mkdir()
     copy = for_libreoffice(f, tmp_path / "x", 'pdf:impress_pdf_Export:{"PageRange":{"type":"string","value":"1"}}')
     assert copy != f and Presentation(str(copy)).slides[0].shapes[0].table.cell(0, 0).text == "SECOND"
+
+
+@pytest.mark.parametrize("part, xml, tells", [
+    ("xl/worksheets/sheet1.xml", "<oddFooter>&amp;L&amp;Z&amp;F</oddFooter>", True),
+    ("xl/worksheets/sheet1.xml", "<x:evenHeader>&#38;Z&#x26;F</x:evenHeader>", True),
+    ("xl/worksheets/sheet1.xml", "<f>A1&amp;Z1</f><oddFooter>&amp;F, page &amp;P</oddFooter>", False),
+    ("xl/worksheets/sheet1.xml", '<f>MID(CELL(&quot;filename&quot;,A1),1,9)</f>', True),
+    ("xl/workbook.xml", '<definedName name="Place">CELL("filename")</definedName>', True),
+    ("word/footer1.xml", r"<w:instrText> FILENAME \\p </w:instrText>", True),
+    ("word/footer1.xml", r"<w:instrText> FILE</w:instrText></w:r><w:r><w:instrText>NAME </w:instrText></w:r><w:r><w:instrText>\\p </w:instrText>", True),
+    ("word/footer1.xml", "<w:instrText> PAGE </w:instrText>", False),
+])
+def test_a_path_in_the_picture_is_seen_however_it_is_written(tmp_path, part, xml, tells):
+    from engines.forge.drawn_copy import _tells_its_place
+    with zipfile.ZipFile(tmp_path / "a.zip", "w") as z:
+        z.writestr(part, xml)
+    with zipfile.ZipFile(tmp_path / "a.zip") as z:
+        assert _tells_its_place(z, "pdf") is tells
