@@ -5,6 +5,8 @@ Every part is given a Box, a rectangle in inches. A page has one, `page.body`; c
 edges line up by themselves. Text goes down in size only as far as MIN; what still does not fit, overlaps or leaves the
 page is printed by save(), so a script never fails without saying so and never hides a fault either.
 """
+import ast
+import bisect
 import copy
 import datetime as dt
 import math
@@ -141,7 +143,11 @@ class Deck:
         """One table of the deck's figures: f = d.figures({"revenue 2026": "EUR 8.9m", "staff": "120"}). Returns a dict of
         names to the text to write. May be called again to add more."""
         self._figures_called = True
+        hows = self.__dict__.setdefault("_fig_how", {})
         for name, val in dict(table).items():
+            how = None
+            if isinstance(val, (tuple, list)) and len(val) == 2:     # (text to write, how it came about)
+                val, how = val[0], str(val[1])
             key, text = str(name), str(val)
             norm = re.sub(r"\s+", "", key.lower())
             old_name, old_val = self._fig_norms.setdefault(norm, (key, text))
@@ -150,7 +156,13 @@ class Deck:
                 self.notes += [note] * (note not in self.notes)
             self._figs[key] = text
             self._given.append((key, text))
+            hows[key] = how
         return self._figs
+
+    def given(self, *files, text=""):
+        """The files the figures come from, relative to the folder the script runs in. text: the person's words, when the app did not write request.txt."""
+        self.material = [str(f) for f in files]
+        self._given_text, self._given_called = str(text or ""), True
 
     # ------------------------------------------------------------------------- what a reader notices, said by save()
     def _advice(self):
@@ -356,6 +368,10 @@ class Deck:
             self._check_figures()
         except Exception as e:
             print(f"The figures were not checked ({type(e).__name__}: {str(e)[:120]}). Compare them yourself.")
+        try:
+            self._check_material()
+        except Exception as e:
+            print(f"The material was not checked ({type(e).__name__}: {str(e)[:120]}). Compare the figures yourself.")
 
     def _check_figures(self):
         """Every amount in slide text (cover and section pages too, not source, slide number or notes) must stand in
@@ -378,6 +394,222 @@ class Deck:
             bad = list(dict.fromkeys(amts))
             if bad:
                 self.notes.append((p.n, f"{', '.join(bad[:5])} {'is' if len(bad) == 1 else 'are'} not in d.figures() nor in a chart or table on the slide"))
+
+    def _check_material(self):
+        """A figure comes from the material, has a sum, or is called an assumption. Notes only: a missed point is better than a wrong remark."""
+        keep = ("its sum gives", "not found in", "so no figure is called unknown")
+        self.notes = [n for n in self.notes if not any(k in n[1] for k in keep)]
+        at, hows, last = max(1, len(self.pages)), self.__dict__.get("_fig_how") or {}, {}
+        for key, text in self._given:
+            last[key] = text
+        for key, text in last.items():
+            how = hows.get(key)
+            if how and _looks_sum(how):
+                got = _safe_sum(how)
+                if got is not None and not _sum_fits(text, got):
+                    note = (at, f'the figure "{key}" says {text}, its sum gives {_sum_said(text, got)}')
+                    self.notes += [note] * (note not in self.notes)
+        if not self.__dict__.get("_given_called"):
+            return
+        blob, bad = _read_given(self.material, self.__dict__.get("_given_text") or "")
+        if bad:
+            self.notes += [(at, line) for line in bad]
+            return
+        ask = [(k, t) for k, t in last.items() if not hows.get(k) and _looked_up(t)]
+        nums = _blob_nums(blob) if ask else []                  # once: a sheet can hold a hundred thousand figures
+        lost = [(k, t) for k, t in ask if not _found_in(t, nums)]
+        if lost:
+            names = ", ".join(f'"{k}" ({t})' for k, t in lost[:5])
+            where = ", ".join(self.material) or "the files"
+            eg = lost[0][1]
+            self.notes.append((at, f'not found in {where}: {names}. Take it from there, give its sum as ("{eg}", "25 + 15"), or write ("{eg}", "assumed") and say so on the page. A figure nobody gave is written "not given", never made up.'))
+
+
+_SUM_HOW = re.compile(r"^=?\s*[0-9\s+\-*/().]+$")
+_TEXT_FILE = {".md", ".txt", ".csv", ".tsv", ".json", ".html", ".htm"}
+_FILE_CAP, _FILE_MAX = 20, 5_000_000
+
+
+def _looks_sum(how):
+    s = str(how).strip()
+    return bool(s) and len(s) <= 200 and bool(_SUM_HOW.fullmatch(s)) and bool(re.search(r"\d", s))
+
+
+def _safe_sum(how):
+    """The value of a sum of plain numbers, or None when it is not one. Never eval."""
+    s = str(how).strip()
+    s = s[1:].strip() if s.startswith("=") else s
+    if not s or len(s) > 200:
+        return None
+    try:
+        tree = ast.parse(s, mode="eval")
+    except SyntaxError:
+        return None
+
+    def walk(n):
+        if isinstance(n, ast.Expression):
+            return walk(n.body)
+        if isinstance(n, ast.Constant) and isinstance(n.value, (int, float)) and not isinstance(n.value, bool):
+            return float(n.value)
+        if isinstance(n, ast.UnaryOp) and isinstance(n.op, (ast.UAdd, ast.USub)):
+            v = walk(n.operand)
+            return None if v is None else (v if isinstance(n.op, ast.UAdd) else -v)
+        if isinstance(n, ast.BinOp) and isinstance(n.op, (ast.Add, ast.Sub, ast.Mult, ast.Div)):
+            a, b = walk(n.left), walk(n.right)
+            if a is None or b is None or (isinstance(n.op, ast.Div) and b == 0):
+                return None
+            return a + b if isinstance(n.op, ast.Add) else a - b if isinstance(n.op, ast.Sub) else a * b if isinstance(n.op, ast.Mult) else a / b
+        return None
+    try:
+        return walk(tree)
+    except (TypeError, ValueError, OverflowError):
+        return None
+
+
+def _shown(text):
+    """(signed mantissa, decimals, scale, is_pct) of the first amount in the text, or None."""
+    refs = next((r for t in _readings(text) for r in [_extract_refs(t)] if r), [])
+    if not refs:
+        return None
+    _, mant, mult, is_pct, _, _ = refs[0]
+    cleaned = _clean_scan(_joined(text) if not re.search(r"\d", str(text)) else text)
+    m = re.search(r"\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+\.\d+|\d+", _clean_scan(text)) or re.search(r"\d+(?:\.\d+)?", cleaned.replace(",", ""))
+    dec = len((m.group() if m else str(mant)).replace(",", "").partition(".")[2])
+    aa = _amounts_of(text)
+    signed = -mant if isinstance(aa, list) and aa and aa[0][0] < 0 else mant
+    return signed, dec, mult, is_pct
+
+
+def _sum_fits(text, got):
+    shown = _shown(text)
+    if not shown:
+        return True
+    signed, dec, mult, is_pct = shown
+    cands = [got, got * 100.0, got / 100.0]
+    for p in (1e3, 1e6, 1e9):
+        cands += [got * p, got / p, got * p * 100.0, got / p * 100.0]
+    if mult and mult != 1:
+        cands += [got / mult, got * mult]
+    return any(round(c, dec) == round(signed, dec) for c in cands)
+
+
+def _sum_said(text, got):
+    """The sum written as the figure is written: same decimals, same percent or scale."""
+    shown = _shown(text)
+    if not shown:
+        return f"{got:g}"
+    signed, dec, mult, is_pct = shown
+    cands = [got, got * 100.0, got / 100.0]
+    for p in (1e3, 1e6, 1e9):
+        cands += [got * p, got / p]
+    if mult and mult != 1:
+        cands += [got / mult, got * mult]
+    best = min(cands, key=lambda c: abs(c - signed))
+    body = f"{best:.{dec}f}"
+    if is_pct or "%" in str(text):
+        return body + "%"
+    return re.sub(r"[-−]?\d[\d.,]*", body, str(text), count=1)
+
+
+def _looked_up(text):
+    """A figure with an amount: years, quarters, dates and words without a number are left alone."""
+    s = str(text).strip()
+    if re.fullmatch(r"(?:19|20)\d{2}", s):
+        return False
+    masked = _mask_non_amounts(s)
+    return any(_extract_refs(t) for t in _readings(masked))
+
+
+def _blob_nums(blob):
+    """Every number of the material without its sign, each once and in order, so that one is found without a walk over all."""
+    out = set()
+    for t in dict.fromkeys([str(blob), _clean_scan(blob), _joined(blob), _scaled(str(blob)), *(_readings(blob))]):
+        for val, mant, mult, is_pct, *_ in _extract_refs(t):
+            out |= {abs(val), abs(mant), *([abs(mant) / 100] if is_pct else [])}
+        out |= {float(x) for x in re.findall(r"\d+(?:\.\d+)?", _clean_scan(t))}
+    return sorted(out)
+
+
+def _found_in(text, nums):
+    """Same digits at the precision shown, whatever the unit, sign, thousands or percent. nums: from _blob_nums()."""
+    shown = _shown(text)
+    if not shown:
+        return True
+    signed, dec, _, is_pct = shown
+    half = 0.5000001 * 10 ** -dec
+    for by in (k * h for k in (1.0, 1e3, 1e6, 1e9, 1e-3, 1e-6, 1e-9) for h in ((1.0, 100.0, 0.01) if is_pct else (1.0,))):
+        i = bisect.bisect_left(nums, (abs(signed) - half) / by)
+        if i < len(nums) and nums[i] <= (abs(signed) + half) / by:
+            return True
+    return False
+
+
+def _read_one(path):
+    """The text of one material file, or None when it is missing or cannot be read."""
+    from pathlib import Path
+    p = Path(path)
+    p = p if p.is_absolute() else Path.cwd() / p
+    try:
+        if not p.is_file() or p.stat().st_size > _FILE_MAX:
+            return None
+        suf = p.suffix.lower()
+        if suf in _TEXT_FILE or suf == "":
+            return p.read_text(encoding="utf-8", errors="replace")
+        if suf == ".xlsx":
+            import openpyxl
+            wb = openpyxl.load_workbook(p, data_only=True, read_only=True)
+            try:
+                return "\n".join(" ".join("" if c is None else str(c) for c in row) for ws in wb.worksheets for row in ws.iter_rows(values_only=True))
+            finally:
+                wb.close()
+        if suf == ".docx":
+            from docx import Document
+            doc = Document(str(p))
+            bits = [para.text for para in doc.paragraphs]
+            bits += [c.text for t in doc.tables for row in t.rows for c in row.cells]
+            return "\n".join(bits)
+        if suf == ".pptx":
+            from pptx import Presentation
+            bits = []
+            for sl in Presentation(str(p)).slides:
+                for sh in sl.shapes:
+                    if getattr(sh, "has_text_frame", False) and sh.has_text_frame:
+                        bits.append(sh.text_frame.text or "")
+                    if getattr(sh, "has_table", False) and sh.has_table:
+                        bits += [c.text for row in sh.table.rows for c in row.cells]
+            return "\n".join(bits)
+        if suf == ".pdf":
+            import pypdfium2 as pdfium
+            doc = pdfium.PdfDocument(str(p))
+            try:
+                return "\n".join((pg.get_textpage().get_text_range() or "") for pg in doc)
+            finally:
+                doc.close()
+    except Exception:
+        return None
+    return None
+
+
+def _read_given(files, extra=""):
+    """(all the material as one text, lines about files that could not be read)."""
+    from pathlib import Path
+    bits, bad = [], []
+    bad += [f"only the first {_FILE_CAP} files are read, so no figure is called unknown"] * (len(files) > _FILE_CAP)
+    for name in list(files)[:_FILE_CAP]:
+        got = _read_one(name)
+        if not (got or "").strip():                             # a scan without text holds figures nobody can look up either
+            bad.append(f"{name} is missing or cannot be read, so no figure is called unknown")
+        else:
+            bits.append(got)
+    here = Path(__file__).resolve().parent / "request.txt"
+    try:
+        if here.is_file() and here.stat().st_size <= _FILE_MAX:
+            bits.append(here.read_text(encoding="utf-8", errors="replace"))
+    except OSError:
+        pass
+    if extra:
+        bits.append(extra)
+    return "\n".join(bits), bad
 
 
 class Part:

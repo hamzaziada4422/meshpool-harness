@@ -2582,7 +2582,23 @@ class Workspace:
             import weakref                              # removed with the workspace, or at exit at the latest
             weakref.finalize(self, shutil.rmtree, d, True)
         env["TMPDIR"] = env["TMP"] = env["TEMP"] = d
+        self._write_request(d)                          # the person's words, for deck.py beside it
         return env
+
+    def _write_request(self, d) -> None:
+        """This chat's own messages as request.txt in the throwaway folder: rewritten when they change, gone with the folder."""
+        got = self.__dict__.get("person_words")
+        if got is None:
+            return
+        try:
+            said = got() if callable(got) else got
+            text = said if isinstance(said, str) else "\n".join(str(x) for x in (said or []) if x)
+            raw = text.encode("utf-8")
+            if len(raw) > 200_000:
+                text = raw[:200_000].decode("utf-8", "ignore")
+            Path(d, "request.txt").write_text(text, encoding="utf-8")
+        except Exception as e:  # noqa: BLE001 - a command still runs when the words cannot be written
+            swallowed(e, "tools._write_request")
 
     def _net_refusal(self, command, env, local=True) -> str:
         """The internet is off for this chat. Every command is pointed at a closed proxy; where this computer cannot
