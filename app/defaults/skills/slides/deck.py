@@ -1990,30 +1990,23 @@ def _chart_amount_shown(v, title, refs):
     return False
 
 
-def _page_words(page):
-    n = 0
+def _told(page, *kinds):
+    """The words of these parts of a page, piece by piece, as the script gave them."""
+    out = []
     for kind, _, given in page.made:
-        bits = []
-        if kind in ("text", "bullets", "callout"):
-            bits = [given.get("head") or "", *(given.get("words") or [])]
-        elif kind == "steps":
-            bits = [x for it in given.get("items") or [] for x in it]
-        n += sum(len(_plain(t).split()) for t in bits if t)
-    return n
+        if kind in kinds:
+            out += [given["head"] or "", *given["words"]] if "words" in given else [x for it in given.get("items") or [] for x in it]
+    return [str(t) for t in out if t]
+
+
+def _page_words(page):
+    return sum(len(_plain(t).split()) for t in _told(page, "text", "bullets", "callout", "steps", "timeline"))
 
 
 def _figure_told_thrice(page):
     """The first figure that the words of the page tell three times. Years, dates and counts below 10 stay out."""
-    bits = []
-    if page.slide.shapes.title:
-        bits.append(page.slide.shapes.title.text_frame.text or "")
-    for kind, _, given in page.made:
-        if kind in ("text", "bullets", "callout"):
-            bits += [given.get("head") or "", *(given.get("words") or [])]
-        elif kind == "numbers":
-            bits += [x for it in given.get("items") or [] for x in it]
-        elif kind == "steps":
-            bits += [x for it in given.get("items") or [] for x in it]
+    bits = [page.slide.shapes.title.text_frame.text or ""] if page.slide.shapes.title else []
+    bits += _told(page, "text", "bullets", "callout", "numbers", "steps", "timeline")
     seen = {}
     for bit in bits:
         ways = [_extract_amounts(t) for t in _readings(bit)]
@@ -2077,18 +2070,15 @@ def _money_without_currency(pages):
         if p.slide._element.get("show") in ("0", "false"):
             continue
         bits = [p.slide.shapes.title.text_frame.text] if p.slide.shapes.title else []
+        bits += _told(p, "text", "bullets", "callout", "numbers", "steps", "timeline")
         for kind, _, given in p.made:
-            if kind in ("text", "bullets", "callout"):
-                bits += [given.get("head") or "", *(given.get("words") or [])]
-            elif kind == "numbers":
-                bits += [x for it in given.get("items") or [] for x in it]
-            elif kind == "steps":
-                bits += [x for it in given.get("items") or [] for x in it]
-            elif kind in ("bars", "line", "bridge"):
+            if kind in ("bars", "line", "bridge"):
                 bits.append(given.get("title") or "")
             elif kind == "table":
                 rows = given.get("rows") or []
                 bits += [given.get("title") or "", *([str(c) for c in rows[0]] if rows else [])]
+            elif kind == "compare":
+                bits += [given.get("title") or "", *(str(c) for row in given.get("rows") or [] for c in row)]
         for bit in bits:
             text = str(bit)
             if _CUR_ANY.search(text):
