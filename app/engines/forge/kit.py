@@ -473,14 +473,14 @@ def waterfall(sl, x, y, w, h, steps, fmt='0.0', fsize=12, up=None, down=None, to
     up = up or RGBColor(0x4E, 0x8F, 0x5E); down = down or ACC; total = total or NAVY
     cats, bars = [], []                                     # of each bar: its row, its figure, where it starts and ends
     run, steps = 0.0, list(steps); tiny = len(steps) * math.ulp(sum(abs(float(v)) for _, v, kind in steps if kind != 'end'))
+    drawn = lambda x: x if abs(float(x)) > tiny else 0      # 0.3 - 0.1 - 0.2 leaves 0.00000000000000003, the computer's own rounding
     for lab, v, kind in steps:
         cats.append(lab)
         if kind in ('start', 'end'):
             run = v if kind == 'start' else run
-            bars.append(('Total', run, min(0, run), max(0, run)))
+            bars.append(('Total', drawn(run), min(0, drawn(run)), max(0, drawn(run))))
         else:
-            then = run + v if abs(float(run + v)) > tiny else 0     # 0.3 - 0.1 - 0.2 leaves 0.00000000000000003, the computer's own rounding
-            bars.append(('Increase' if v >= 0 else 'Decrease', v, min(run, then), max(run, then))); run = then
+            bars.append(('Increase' if v >= 0 else 'Decrease', v, drawn(min(run, run + v)), drawn(max(run, run + v)))); run += v
     names = ('Total', 'Increase', 'Decrease')
     rows = [('base', [lo if lo > 0 else hi if hi < 0 else 0 for _, _, lo, hi in bars])]
     rows += [(n, [(0 if k != n else abs(v) if lo >= 0 else max(0, hi)) or None for k, v, lo, hi in bars]) for n in names]

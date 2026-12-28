@@ -274,6 +274,18 @@ def test_a_waterfall_to_nothing_ends_at_nothing(D, bridge):
         assert "−0.0" not in "".join(t.text for t in ch._chartSpace.iter(qn("a:t")))
 
 
+def test_a_waterfall_that_touches_nothing_goes_on_as_before():
+    """0.9 - 0.3 - 0.6 is drawn as nothing, but what comes after it is added to the total as it was: 0.75, written 0.8."""
+    from pptx import Presentation
+
+    from engines.forge import kit
+    prs = Presentation()
+    steps = [("Opening", 0.9), ("Costs", -0.3), ("Sweep", -0.6), ("Refund", 0.1), ("Receipts", 0.7), ("Tax", -0.05), ("Closing", None)]
+    ch = kit.waterfall(prs.slides.add_slide(prs.slide_layouts[6]), 1, 1, 6, 4, [(n, v, "start" if not i else "end" if v is None else "delta") for i, (n, v) in enumerate(steps)])
+    said = [t.text for t in ch._chartSpace.iter(qn("a:t"))]
+    assert "0.8" in said and "−0.0" not in said and not [s.name for s in ch.plots[0].series if "zero" in s.name]
+
+
 def test_a_small_balance_of_large_amounts_is_kept(D):
     """100 billion in, nearly all of it out: the 0.25 that stays is a balance, not a rest of the computer's own rounding."""
     from pptx import Presentation
