@@ -139,29 +139,36 @@ def test_a_file_that_needs_no_copy_keeps_the_name_the_command_gave(tmp_path, mon
     assert drawn_from(args)[0] == args
 
 
-def test_a_link_beside_the_file_still_leads_there(tmp_path):
-    """The copy lies in another folder: a link to support.pdf would lead into that one. Without options LibreOffice writes the link
-    as it stands in the file, and a full address would come out as the way from the copy to the file."""
+@pytest.mark.parametrize("to, link, copied", [
+    ("pdf", "support.pdf", True), ("pdf:calc_pdf_Export", "support.pdf", True), ("pdf:calc_pdf_Export:{}", "support.pdf", True),
+    ('pdf:calc_pdf_Export:{"PageRange":{"type":"string","value":"1"}}', "support.pdf", False),
+    ('pdf:calc_pdf_Export:{"PageRange":{"type":"string","value":"1"}}', "https://example.com/x", True),
+])
+def test_a_link_beside_the_file_still_leads_there(tmp_path, to, link, copied):
+    """With options LibreOffice can write the full address of a link, and from a copy that leads into the folder of the copy. Such
+    an export is made from the file itself, as before."""
     import openpyxl
+    from openpyxl.chart import BarChart, Reference
     from engines.forge.drawn_copy import for_libreoffice
-    home = tmp_path / "Q4 Bob's"
-    home.mkdir()
-    f = book(home / "Budget.xlsx")
+    f = book(tmp_path / "Budget.xlsx")
     wb = openpyxl.load_workbook(f)
     ws = wb.active
-    links = ["support.pdf", "../notes/a%20b.docx", r"..\old\c.xlsx", "https://example.com/x", "mailto:a@example.com"]
-    for i, link in enumerate(links):
-        ws.cell(i + 1, 8, "see").hyperlink = link
-    from openpyxl.chart import BarChart, Reference
+    ws["H1"] = "see"
+    ws["H1"].hyperlink = link
     ch = BarChart()
     ch.add_data(Reference(ws, min_col=2, min_row=1, max_row=3), titles_from_data=True)
     ws.add_chart(ch, "D2")
     wb.save(f)
     (tmp_path / "x").mkdir()
-    def now(to):
-        copy = for_libreoffice(f, tmp_path / "x", to)
-        assert copy != f
-        return {c.hyperlink.target for c in openpyxl.load_workbook(copy).active["H"] if c.hyperlink}
-    here, up = home.as_uri(), tmp_path.as_uri()
-    assert now("pdf") == now("pdf:calc_pdf_Export") == now("pdf:calc_pdf_Export:{}") == set(links)
-    assert now('pdf:calc_pdf_Export:{"PageRange":{"type":"string","value":"1"}}') == {f"{here}/support.pdf", f"{up}/notes/a%20b.docx", f"{up}/old/c.xlsx", *links[3:]}
+    copy = for_libreoffice(f, tmp_path / "x", to)
+    assert (copy != f) is copied
+    assert openpyxl.load_workbook(copy).active["H1"].hyperlink.target == link
+
+
+def test_a_kept_title_is_no_kept_figure(tmp_path):
+    """The chart keeps the name of its row and not the figures: nobody knows whether one is under zero."""
+    from engines.forge.drawn_copy import _repair
+    head, foot = b'<c:barChart xmlns:c="x"><c:ser><c:tx><c:strCache><c:pt><c:v>Result</c:v></c:pt></c:strCache></c:tx><c:val>', b"</c:val></c:ser></c:barChart>"
+    figure = b"<c:numRef><c:numCache><c:pt><c:v>640</c:v></c:pt></c:numCache></c:numRef>"
+    assert _repair("xl/charts/chart1.xml", head + b"<c:numRef><c:f>A1</c:f></c:numRef>" + foot)
+    assert _repair("xl/charts/chart1.xml", head + figure + foot) is None

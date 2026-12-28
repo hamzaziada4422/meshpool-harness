@@ -11,7 +11,6 @@ from __future__ import annotations
 import re
 import zipfile
 from pathlib import Path
-from urllib.parse import urljoin
 
 from .axis_ids import own_side
 from .rtl_table import A, marked, turn
@@ -20,7 +19,7 @@ PICTURES = ("pdf", "png", "jpg", "jpeg", "svg", "webp", "gif")
 _SUFFIXES = (".pptx", ".pptm", ".ppsx", ".potx", ".xlsx", ".xlsm", ".xltx", ".docx", ".docm", ".dotx")
 _RTL = re.compile(rb"<a:tblPr[^>]*\brtl=\"(?:1|true)\"")
 _BARS = re.compile(rb"<(?:\w+:)?bar(?:3D)?Chart\b")
-_FIGURE = re.compile(rb"<(?:\w+:)?v>")                          # openpyxl writes the format without a prefix
+_FIGURE = re.compile(rb"<(?:\w+:)?num(?:Cache|Lit)\b.*?<(?:\w+:)?v>", re.S)      # openpyxl writes the format without a prefix
 _UNDER_ZERO = re.compile(rb"<(?:\w+:)?v>\s*-")
 
 
@@ -41,15 +40,10 @@ def _repair(name: str, data: bytes):
     return None
 
 
-def _links(data: bytes, home: str) -> bytes:
-    """The links of one part, with the full address of each file beside the person's file."""
+def _links_beside(data: bytes) -> bool:
+    """Whether a part of the file links to a file by its place beside this one."""
     from lxml import etree
-    root = etree.fromstring(data)
-    for rel in root:
-        to = rel.get("Target", "")
-        if rel.get("TargetMode") == "External" and to and not re.match(r"#|[A-Za-z][\w+.-]*:", to):
-            rel.set("Target", urljoin(home, to.replace("\\", "/")))
-    return etree.tostring(root, xml_declaration=True, encoding="UTF-8", standalone=True)
+    return any(r.get("TargetMode") == "External" and not re.match(r"#|[A-Za-z][\w+.-]*:", r.get("Target") or "#") for r in etree.fromstring(data))
 
 
 def readable(src) -> bool:
@@ -76,9 +70,9 @@ def for_libreoffice(src, folder, to: str = "pdf") -> Path:
                     new[n] = etree.tostring(root, xml_declaration=True, encoding="UTF-8", standalone=True)
         if not new:
             return src
-        if "".join(to.split(":", 2)[2:]).strip("{} "):       # with options LibreOffice writes full addresses, and they would lead into `folder`
-            home = src.resolve().parent.as_uri() + "/"
-            new |= {n: _links(z.read(n), home) for n in z.namelist() if n.endswith(".rels") and b"External" in z.read(n)}
+        # with options LibreOffice can write a link's full address, and from a copy it would lead into `folder`
+        if "".join(to.split(":", 2)[2:]).strip("{} ") and any(_links_beside(z.read(n)) for n in z.namelist() if n.endswith(".rels")):
+            return src
         out = Path(folder) / src.name
         with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as w:
             for info in z.infolist():
