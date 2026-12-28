@@ -1,0 +1,107 @@
+"""Personal data on the chat's own requests. What the person typed, the files the agent read and the results of its tools
+go out with a numbered placeholder ("[email-1]") in place of each email address, phone number, card number and social
+security number (core/private_words.py). The reply comes back with the real values in their place, so the answer reads
+normally and a file or command the model writes holds the real value, never the placeholder. MH_SCRUB_PERSONAL=2 hides only
+card and social security numbers, 0 turns it off. The chat's own history always holds the real values."""
+from __future__ import annotations
+
+from meshpool_harness.core import private_words as PW
+
+# Said on every request while this is on, not only once something was hidden: a line that comes and goes would change the
+# start of the conversation, and the provider would read all of it again at full price.
+NOTE = ("Personal details may appear as placeholders such as [email-1] or [phone-2]. Each one stands for one real value. "
+        "Write it exactly as it is, brackets included, wherever the real value belongs, also in files and commands: the real "
+        "value is put back on this computer. Do not explain the placeholders or ask for the values behind them.")
+
+
+def words(agent):
+    """The chat's own list of placeholders, or None while the setting is off."""
+    level = PW.level()
+    if not level:
+        return None
+    have = agent.__dict__.get("_private_words")
+    if have is None or have[0] != level:
+        have = agent.__dict__["_private_words"] = (level, PW.PrivateWords(level))
+    return have[1]
+
+
+def _with_note(messages: list) -> list:
+    """messages with NOTE at the end of the first system message; the caller's messages stay as they are."""
+    for i, m in enumerate(messages):
+        if not isinstance(m, dict) or m.get("role") != "system":
+            continue
+        c = m.get("content")
+        if isinstance(c, str):
+            new = c + "\n\n" + NOTE
+        elif isinstance(c, list) and c and isinstance(c[-1], dict) and isinstance(c[-1].get("text"), str):
+            new = [*c[:-1], {**c[-1], "text": c[-1]["text"] + "\n\n" + NOTE}]
+        else:
+            continue
+        return [*messages[:i], {**m, "content": new}, *messages[i + 1:]]
+    return messages
+
+
+class Request:
+    """One request and its reply. With the setting off every method hands back what it was given."""
+
+    def __init__(self, agent):
+        self.words = words(agent)
+        self._open: list = []                            # the streams that may still hold back part of a placeholder
+
+    def body(self, body: dict) -> dict:
+        """A copy of body to send; body itself keeps the real values."""
+        if self.words is None or not isinstance(body.get("messages"), list):
+            return body
+        return {**body, "messages": _with_note(self.words.hide_messages(body["messages"]))}
+
+    def live(self, fn):
+        """fn, given the streamed text with the real values in it."""
+        if self.words is None or fn is None:
+            return fn
+        s = PW.Stream(self.words)
+        self._open.append((s, fn))
+
+        def feed(t):
+            fn(s.feed(t) if isinstance(t, str) else t)   # "" too: fn also notices Stop
+        return feed
+
+    def end(self) -> None:
+        """The stream is over: what was held back is said."""
+        for s, fn in self._open:
+            rest = s.end()
+            if rest:
+                fn(rest)
+        self._open = []
+
+    def reply(self, resp):
+        """The reply with the real values in its text and in its tool calls. Its reasoning stays as it came: some
+        services want it back word for word."""
+        if self.words is None or not isinstance(resp, dict):
+            return resp
+        for ch in resp.get("choices") or []:
+            m = ch.get("message") if isinstance(ch, dict) else None
+            if not isinstance(m, dict):
+                continue
+            c = m.get("content")
+            if isinstance(c, str):
+                m["content"] = self.words.show(c)
+            elif isinstance(c, list):
+                m["content"] = [{**p, "text": self.words.show(p["text"])}
+                                if isinstance(p, dict) and isinstance(p.get("text"), str) else p for p in c]
+            for call in m.get("tool_calls") or []:
+                fn = call.get("function") if isinstance(call, dict) else None
+                if isinstance(fn, dict) and isinstance(fn.get("arguments"), str):
+                    fn["arguments"] = self.words.show_arguments(fn["arguments"])
+        return resp
+
+
+def shown_calls(agent, live: dict) -> dict:
+    """The tool calls a stopped reply had begun, with the real values: what is kept of them becomes a file."""
+    w = words(agent)
+    if w is None:
+        return live
+    out = {}
+    for i, c in dict(live or {}).items():
+        fn = c.get("function") or {}
+        out[i] = {**c, "function": {**fn, "arguments": w.show_arguments(fn.get("arguments") or "")}}
+    return out
