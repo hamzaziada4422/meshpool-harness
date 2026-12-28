@@ -320,6 +320,11 @@ class Deck:
                 say(p.n, "caveat", "say the caveat on the page: the source line only names where figures come from")
             if _FILE_SOURCE.fullmatch(src.strip()):
                 say(p.n, "file", "name the source in words, with its date")
+            losers = _more_than_the_only_loser(p)
+            if losers:
+                say(p.n, "only", f"the title says one alone loses, and the page shows a loss for {' and '.join(losers)}")
+            if p.empty > 0.38:
+                say(p.n, "empty", f"the lower {p.empty:.0%} of the page is empty: a table or chart in place of the panels, or join it with another page; more words are no cure")
         for n, what in _same_shape_remarks(pages):
             say(n, "shape", what)
         money = _money_without_currency(self.pages)
@@ -844,6 +849,7 @@ class Tree:
 
 class Page:
     def __init__(self, deck, slide, cover=False):
+        self.empty = 0.0                                     # the part of the page under the last thing on it
         self.made = []                                       # (part, box, what it was given), in the order of the script
         self.deck, self.slide, self.cover, self.body, self.parts, self.source, self.lines = deck, slide, cover, None, [], "", 1
         self.air = {}
@@ -911,6 +917,7 @@ class Page:
         used = tree.put(step, room.y, min(room.h, tree.most(step)))
         for body, size, _ in self.air.values():                                     # points stand equally far apart on the whole page
             _type(body, size, min(space for *_, space in self.air.values()))
+        self.empty = 1 - used / room.h
         if used < (0.5 if W > H else 0.72) * room.h:
             self.fault("the lower part of the page is empty: add the chart or table that proves the title, or join this page with another; more words are no cure")
         for side in tree.sides():
@@ -2081,6 +2088,34 @@ def _chart_says_nothing_new(page):
         if vals and shown and all(_chart_amount_shown(v, given.get("title") or "", shown) for v in vals):
             return True
     return False
+
+
+_ALONE = re.compile(r"\b(?:only|sole|alone)\b", re.I)
+_LOSES = re.compile(r"\b(?:los(?:es|ing|s|t money)|lose money|in the red|negative result|unprofitable)\b", re.I)
+_RESULT = re.compile(r"\b(?:results?|profits?|loss(?:es)?|ebit(?:da)?|margins?|earnings|surplus)\b", re.I)
+_ALL = re.compile(r"\b(?:total|sum|group|company|all)\b", re.I)
+_BELOW = re.compile(r"\s*(?:[-\u2212]\s*[^\d\s-]{0,3}\s?\d|\(\s*[^\d\s(]{0,3}\s?\d[\d.,]*\s*%?\s*\)|[^\d\s(]{1,3}\s?[-\u2212]\s?\d)")
+
+
+def _more_than_the_only_loser(page):
+    """The names with a loss, where the title says that one alone makes one and a chart or table of results shows two or more."""
+    title = page.slide.shapes.title.text_frame.text if page.slide.shapes.title else ""
+    if not (_ALONE.search(title) and _LOSES.search(title)):
+        return []
+    for kind, _, given in page.made:
+        pairs = []
+        if kind == "bars":
+            for name, vals in (given.get("series") or {}).items():
+                if _RESULT.search(f"{given.get('title') or ''} {name}"):
+                    pairs.append([(str(n), v is not None and v < 0) for n, v in zip(given["names"], vals)])
+        elif kind == "table" and given.get("rows"):
+            head, *rows = [[str(c) for c in r] for r in given["rows"]]
+            pairs = [[(r[0], bool(_BELOW.match(r[i]))) for r in rows if i < len(r)] for i, h in enumerate(head) if i and _RESULT.search(h)]
+        for col in pairs:
+            out = [n.replace("*", "") for n, below in col if below and not _ALL.search(n)]
+            if len(out) > 1 and any(n.lower() in title.lower() for n in out):            # it is about one of these, not about years
+                return out
+    return []
 
 
 def _table_and_headline_refs(page):

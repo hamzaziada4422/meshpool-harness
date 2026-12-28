@@ -76,3 +76,35 @@ def test_a_bar_that_is_no_option_does_not_look_like_one():
     s = ch.plots[0].series[0]
     assert s.format.fill.fore_color.theme_color == TC.ACCENT_3
     assert s.points[1].format.fill.fore_color.theme_color == TC.ACCENT_1
+
+
+def _notes(d, page):
+    return [w for n, w in d._reader_advice() if n == page.n]
+
+
+def test_the_only_one_that_loses_is_the_only_one_on_the_page(tmp_path):
+    shops = ["Quay", "Mill", "Bridge", "Online"]
+    d = Deck()
+    wrong = d.page("Bridge is the only shop losing money", source="Accounts 2026")
+    wrong.bars(wrong.body, shops, {"Result": [1310, 260, -640, -265]}, title="Result, EUR thousand", highlight="Bridge")
+    right = d.page("Bridge is the only shop losing money", source="Accounts 2026")
+    right.bars(right.body, shops, {"Result": [1310, 260, -640, 15]}, title="Result, EUR thousand", highlight="Bridge")
+    asked = d.page("Only a new lease keeps the four shops open", source="Accounts 2026")
+    asked.bars(asked.body, shops, {"Result": [1310, 260, -640, -265]}, title="Result, EUR thousand")
+    listed = d.page("Bridge alone makes a loss", source="Accounts 2026")
+    listed.table(listed.body, [["Shop", "Result"], ["Quay", "1,310"], ["Mill", "260"], ["Bridge", "−640"], ["Online", "(265)"], ["Total", "(200)"]], total=True)
+    assert [w for w in _notes(d, wrong) if "Online" in w and "Bridge" in w]
+    assert not [w for p in (right, asked) for w in _notes(d, p) if "title says" in w]
+    assert [w for w in _notes(d, listed) if "Bridge and Online" in w]
+
+
+def test_a_page_with_an_empty_lower_third_gets_a_note_and_no_fault(tmp_path):
+    d = Deck()
+    p = d.page("Decide in January and tell the landlord", source="Accounts 2026")
+    top, low = p.body.rows(1, 2)
+    p.numbers(top, ("14 Jan", "board decides"), ("29 Jan", "landlord needs an answer"), ("30 Jun", "lease ends"))
+    p.steps(low, *[(f"By {n} January", "The finance team confirms the closing cost, and that the cash at the end of each quarter stays above the limit of the bank") for n in (14, 22, 29)])
+    whole = _chart_and_points(d)
+    assert d.save(tmp_path / "e.pptx") == []
+    assert [w for w in _notes(d, p) if "of the page is empty" in w]
+    assert not [w for w in _notes(d, whole) if "empty" in w]
