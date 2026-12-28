@@ -88,19 +88,17 @@ def chat(tmp_path, monkeypatch):
 
 def _turn(a, ask, steps, reply, more=()):
     """One turn: each step is a script the model runs, then its reply. (the app's messages in it, how many model calls).
-    The one reading of a new deck's slides is no call of the turn's work: it is answered with "nothing found" and kept in a.readings."""
+    The one reading of a new deck's slides counts like any call, and is answered with "nothing found"."""
     n = 0
-    a.readings = []
     for i, s in enumerate(steps):
         (a.root_path / f".step{i}.py").write_text(s, encoding="utf-8")
     seq = [f".step{i}.py" for i in range(len(steps))] + [reply, *more]
 
     def fake(base, key, body, stream):
         nonlocal n
-        if any(m.get("content") == read_through.SYSTEM for m in body["messages"]):
-            a.readings.append(body)
-            return {"choices": [{"message": {"role": "assistant", "content": '{"pairs": []}'}, "finish_reason": "stop"}], "usage": {}}, False
         n += 1
+        if any(m.get("content") == read_through.SYSTEM for m in body["messages"]):
+            return {"choices": [{"message": {"role": "assistant", "content": '{"pairs": []}'}, "finish_reason": "stop"}], "usage": {}}, False
         x = seq.pop(0) if len(seq) > 1 else seq[0]
         names = {(t.get("function") or {}).get("name") for t in body.get("tools") or []}
         msg = {"role": "assistant", "content": x}
@@ -134,8 +132,7 @@ def _three(a):
 ])
 def test_correct_work_gets_no_message(chat, ask, script, reply):
     got, n = _turn(chat, ask, [_script(script, 0.08)], reply)
-    assert got == [] and n == 2, got
-    assert len(chat.readings) == (script == DECK)           # a new deck is read once, a workbook and a memo never
+    assert got == [] and n == 2 + (script == DECK), (n, got)     # a new deck is read once, a workbook and a memo never
     assert chat.answer.strip() == reply
     assert len([p for p in chat.root_path.iterdir() if p.suffix in (".pptx", ".xlsx", ".docx")]) == 1
 
