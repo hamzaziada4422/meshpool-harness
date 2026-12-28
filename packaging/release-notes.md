@@ -9,29 +9,19 @@ One desktop agent for code, documents, spreadsheets, decks and research, on any 
 - **Sub-agents, after Hermes Agent.** A big job is split between sub-agents that work in parallel inside your chat, with Stop and Undo.
 - **Every agent in one place.** Hermes, Codex and OpenCode run in the app too, and in Auto meshpool picks the one that suits each request.
 
-**New in 0.0.55**
-- **Finance work is thought through before it is written.** For a loan, a buyout, a merger, a budget, a reconciliation or a model to be checked, meshpool first settles the answer, tries to prove it wrong, says when the brief contradicts itself, and only then writes the pages. It has a short guide for each of these jobs.
-- **A new deck is written slide by slide by the model itself, which then looks at every page.** Charts show the real scale, limits are dashed lines, tables line up, and nothing is squeezed at the foot of the page. A deck of your own is changed in place and keeps its look.
-- **The app gets out of the way.** meshpool no longer sends right work back for taste or house style. What is really wrong in a file goes back once, all together, and a figure that stands in your own file is told to you and never changed.
-- **Fewer ordinary requests are refused**, such as reading a workbook with a script or changing one cell of your own file.
-- **Long work ends.** The model has room to think and keeps its thinking from step to step. A long file is written in parts, and a job you stop goes on where it was.
-- **Short questions in a chat full of files get the full time.** "Should we take it?" after a loan paper was treated as a thirty second question.
-- **Your files stay yours.** In your own workbook only what you asked for changes: colours, widths, filters, merged cells and hidden sheets stay. Numbers written the French, German or Arabic way are read as they are meant.
-- **A page photographed askew is read line by line.** Before, a label could stand beside the figures of the next row. Arabic pages are read at two sizes, and the model is shown where they differ. Where only one reading closes a printed total, that figure is used, and the other one is shown beside it. If a figure in the finished file still differs from what the app read, the reply says which one to check. The reader is in the Windows and Linux apps. A message with such photos takes a little longer to start. The Mac app has no reader of its own, so there the model looks twice.
-- **Arabic pages read from the right**, in Word, PowerPoint, the preview and the PDF, with tables, bullets and charts.
-- **Finance services stand first in the list of connectors**, each with its own logo, what it gives and the licence it needs. New cards: LSEG, Aiera, Chronograph and Egnyte. LSEG and PitchBook ask for a client ID from the vendor, and the card shows the steps. Asana moved its service to a new address, so it needs to be set up once more.
-- **Plain workbooks come formatted**, with units, sources, checks that say what they compare, and pages that print.
-- **A reply that says "done" is checked against what was done.** If nothing changed, meshpool says so under the reply.
+**New in 0.0.56**
+- **A loss is drawn as a loss.** In the preview and in PDFs, a negative bar could stand above the axis, so a loss of 640 looked like a profit of 640, and a bridge below zero was empty or upside down. The figures in the files were right, the picture was not. Charts that meshpool makes in decks and workbooks are now drawn the right way, and their axes no longer cut a loss off.
+- **One figure has one value on every slide.** The slides of a deck are compared with each other, and a new deck written slide by slide is also read once for statements that cannot both be true. If two slides disagree, the reply names them. The deck is not changed for it, so look at those slides. The reading adds up to about 35 seconds to a deck.
+- **A file you attached is never called missing.** A message with a Word file attached could be answered with "I could not find a usable file". A file that was promised and not saved is asked for once more, and if it still isn't there you get a "Make it now" button.
+- **"Give me that as a PDF" converts the file you have**, with the same layout. Before, it could write a new PDF that looked different.
+- **Arabic pages:** a title or heading that stands on the wrong side is now found by the check.
+- **Smaller repairs.** Slide titles no longer break inside an amount ("EGP" / "95m"), a deck whose figures are right gets no warning under it, and the guide on company sales now covers taking net debt off the price.
 
-**Also new, from 0.0.54, which was not published on its own**
-- **Pages no longer jump when you scroll.** This covers chats, also while a reply is written, and every page, tab, settings section, preview and side panel.
-- **"Download all" and Download work on every reply**, after a restart too.
-- **A forked chat keeps its files**, and after a crash no message is shown twice.
-- **Text size works everywhere.** Settings, Appearance, Text size changes chats, sidebar, menus and pages.
-- **The app is in English.** The Arabic interface was a draft, and it is gone for now. If you had chosen it, meshpool opens in English. meshpool still writes in Arabic when you write in Arabic or ask for it.
-- **0.0.53 brought** the quieter look, no needless questions, and changes to a deck slide by slide. The [release history](https://github.com/hamzaziada4422/meshpool-harness/blob/main/docs/RELEASE_HISTORY.md) lists it all.
+**0.0.55 brought** finance work that is thought through before it is written, decks written slide by slide, fewer needless messages from the app, and Arabic pages that read from the right. The [release history](https://github.com/hamzaziada4422/meshpool-harness/blob/main/docs/RELEASE_HISTORY.md) lists it all.
 
 **Known issues**
+- A chart in a file you bring yourself, or in one a script writes without meshpool's own helpers, can still show a negative bar above the axis in the preview and the PDF. The file itself is right.
+- The comparison of slides is careful on purpose and does not find every contradiction. A long deck may not be read in time; the reply then says so.
 - The finance work was tried with a small test model. The default model has not been measured on finance work yet: read a paper or a model before you send it on.
 - A deck takes minutes, not seconds, and a long one can take more than ten.
 - The last check of a deck reads what can be worked out from a table. In a deck with no table and no document of yours, facts come from the model or its web sources: read them before you send it.
