@@ -5,11 +5,13 @@ hold a slide against the request or against its own chart, never against the oth
 
     two_values(path) -> [(slide, message)]
 
-What is compared is the same line, or the same row and column of a table, on two slides. A year or a date in it is part of
-its words, so last year beside this year is two lines. The same line about another country or product, a rounded figure
-and a figure in another unit are no fault. Nor are two pages on two things (option A and B, two scenarios, two shops), nor a
-short line that does not say what it is about ("Cost: EUR 2.0m"). The same fact told in other words is not seen here:
-read_through.py reads for it.
+What is compared is the same line, or the same row and column of a table, on two slides, and only one that names its year or
+the company: "We have 132 associates on shift" says neither, so what it is about stands around it. A year or a date is part of
+the words of a line, so last year beside this year is two lines. A rounded figure and a figure in another unit are no fault.
+Nor are two pages on two things (option A and B, two countries, the budget and the actual figures). Two pages with several
+lines in common that agree in none of them are about two things too, and a table is held against another only when some cell
+agrees: a slip is one figure among others that are right. The same fact told in other words is not seen here: read_through.py
+reads for it.
 """
 from __future__ import annotations
 
@@ -43,7 +45,8 @@ _PLACE = re.compile(r"(?i)(?:the )?(egypt|oman|saudi|ksa|uae|emirates|dubai|qata
                     r"greece|croatia|serbia|slovenia|ukraine|russia|estonia|latvia|lithuania|cyprus|malta|europe|asia|africa|north america|south america|"
                     r"latin america|middle east|gulf|gcc|mena|emea|apac)\b")
 _WORD = re.compile(r"[^\W\d_]{3,}")
-_WHOLE = re.compile(r"\b(?:company|group|firm|business|we|our|board|overall|altogether)\b|(?:19|20)\d\d")     # the line says whose figure it is
+_WHOLE = re.compile(r"\b(?:company|group|firm)\b|(?<!\d)(?:19|20)\d\d(?!\d)")     # the line says whose figure it is, or of which year
+_KIND = re.compile(r"(?i)\b(actual|budget|forecast|target|estimate|guidance|restated|revised|draft|original|previous|prior|adjusted|reported|gross|net)(?:s|ed)?\b")
 _SIDES = re.compile(r"\b(option|case|scenario|variant|alternative|proposal|offer|bid|supplier|vendor|phase|stage|plan|model|version)s?\b")
 _NAME = re.compile(r"\b[A-Z][\w&.-]{0,60}[a-z]\w*|\b[A-Z]{2,}\b")
 _UNIT = re.compile(r"[$€£¥%]|\b(?:EUR|USD|GBP|EGP|SEK|NOK|DKK|CHF|AUD|CAD|JPY|CNY|SAR|AED|INR|QAR|KWD|OMR)\b|(?i:\b(?:thousands?|millions?|billions?|k|m|mn|bn)\b)")
@@ -77,7 +80,7 @@ def _split(text: str) -> tuple[str, list[str]]:
 
 def _plain(fig: str) -> str:
     """The digits of a figure. 8,9 is written with a decimal comma, 8,900 is not."""
-    return re.sub(r"[^\d.]", "", re.sub(r"^(\D*\d{1,3}),(\d{1,2})$", r"\1.\2", fig))
+    return re.sub(r"[^\d.]", "", re.sub(r"^(\D*\d+),(\d{1,2})$", r"\1.\2", fig))
 
 
 def _same(a: str, b: str) -> bool:
@@ -121,8 +124,7 @@ def _lines(slide):
             for p in sh.text_frame.paragraphs:
                 for line in re.split(r"[\v\n]|(?<=[.!?])\s+(?=[A-Z])", "".join(r.text for r in p.runs) or p.text):
                     key, figs = _split(line)
-                    words = len(_WORD.findall(_UNIT.sub(" ", key.upper()).lower()))
-                    whose = words >= 4 or words >= 2 and (_WHOLE.search(key) or _NAME.search(_UNIT.sub(" ", line.lstrip()), 1))
+                    whose = len(_WORD.findall(_UNIT.sub(" ", key.upper()).lower())) >= 2 and _WHOLE.search(key)
                     if figs and whose and not _SUM.match(key) and not _ABOUT.match(key):
                         yield key, figs, " ".join(line.split()), False
         elif getattr(sh, "has_table", False) and sh.has_table:
@@ -132,8 +134,7 @@ def _lines(slide):
                 for head, cell in zip(rows[0][1:], r[1:]):
                     unit, figs = _split(cell)
                     of = f"{r[0]} | {head}".lower()
-                    if len(figs) == 1 and head and _WORD.search(r[0]) and not _SUM.match(r[0]) and (
-                            len(_WORD.findall(of)) >= 3 or re.search(r"(?:19|20)\d\d", of)):
+                    if len(figs) == 1 and head and _WORD.search(r[0]) and not _SUM.match(r[0]) and _WHOLE.search(of):
                         yield f"{of} | {unit} | {over}", figs, f"{r[0]}, {head}: {cell}", True
 
 
@@ -176,10 +177,19 @@ def _under(slide) -> set[str]:
     return {t for t in texts if len(t.split()) <= 6 and not _split(t)[1]}
 
 
+def _kinds(texts) -> set[str]:
+    return set(_KIND.findall(" | ".join(texts).lower()))
+
+
 def _two_things(a: str, b: str) -> bool:
     """Titles of two periods or two places, or two titles of one shape: "Option A costs less" and "Option B is faster"."""
     if _apart(_periods(a), _periods(b)) or (x := _PLACE.match(a)) and (y := _PLACE.match(b)) and x.group(1).lower() != y.group(1).lower():
         return True
+    if set(_KIND.findall(a.lower())) != set(_KIND.findall(b.lower())):
+        return True
+    short = [set(re.findall(r"[^\W_]+", _PERIOD.sub(" ", x.lower()))) for x in (a, b)]
+    if max(map(len, short)) <= 5 and any(len(w) > 3 for w in short[0] & short[1]) and short[0] - short[1] and short[1] - short[0]:
+        return True                                         # "Customer A" and "Customer B", "Prices before March" and "Prices from March"
     a, b = (re.findall(r"[^\W_]+", x.lower()) for x in (a, b))
     if a == b or min(len(a), len(b)) < 2:
         return False
@@ -203,6 +213,12 @@ def two_values(path) -> list[tuple[int, str]]:
     for n, slide in enumerate(slides, 1):
         for key, figs, line, cell in () if is_hidden(slide) else _lines(slide):
             at.setdefault(key, []).append((n, figs, line, cell))
+    both: dict[tuple, list[int]] = {}                       # of two slides and a kind of line: how many agree, how many do not
+    for told in at.values():
+        for i, (n, figs, _, cell) in enumerate(told):
+            for m, was, _, _ in told[:i]:
+                if m != n and len(figs) == len(was):
+                    both.setdefault((m, n, cell), [0, 0])[not all(map(_same, was, figs))] += 1
     out: list[tuple[int, str]] = []
     for told in at.values():
         first = told[0]
@@ -212,7 +228,10 @@ def two_values(path) -> list[tuple[int, str]]:
             a, b = titles[first[0] - 1], titles[n - 1]
             if n == first[0] or len(figs) != len(first[1]) or all(_same(x, y) for x, y in zip(first[1], figs)) or a and b and not a & b:
                 continue
-            if _two_things(heads[first[0] - 1], heads[n - 1]):
+            if _two_things(heads[first[0] - 1], heads[n - 1]) or _kinds(under[first[0] - 1]) != _kinds(under[n - 1]):
+                continue
+            agree, differ = both[first[0], n, cell]
+            if agree < differ if cell else differ > max(1, agree):
                 continue
             if _other_number([heads[first[0] - 1]], [heads[n - 1]]) or _other_number(under[first[0] - 1], under[n - 1]):
                 continue

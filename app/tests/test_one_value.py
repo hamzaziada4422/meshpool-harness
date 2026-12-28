@@ -38,7 +38,7 @@ A, B = "Revenue fell because one store lost a client", "The rest of the company 
 @pytest.mark.parametrize("one, two, both", [
     ("Revenue in 2026 was EUR 8.9m", "Revenue in 2026 was EUR 8.4m", ("8.9m", "8.4m")),
     ("The company has 120 staff", "The company has 112 staff", ("120", "112")),
-    ("Closing the store saves 6% of cost a year", "Closing the store saves 9% of cost a year", ("6%", "9%")),
+    ("Closing the store saves 6% of cost in 2027", "Closing the store saves 9% of cost in 2027", ("6%", "9%")),
 ])
 def test_one_line_with_two_values(tmp_path, one, two, both):
     (n, said), = found(tmp_path, (A, [one]), (B, [two]))
@@ -75,8 +75,8 @@ def test_what_is_no_fault(tmp_path, one, two):
 
 
 def test_the_same_line_about_two_countries(tmp_path):
-    assert found(tmp_path, ("Sales in Kenya grew", ["Sales grew by 5% in the year"]), ("Sales in Ghana fell short", ["Sales grew by 2% in the year"])) == []
-    assert found(tmp_path, *((f"The {x} region in short", [f"Sales grew by {i}% in the year"]) for i, x in ((5, "first"), (2, "second"), (7, "third")))) == []
+    assert found(tmp_path, ("Sales in Kenya grew", ["Sales grew by 5% in 2026"]), ("Sales in Ghana fell short", ["Sales grew by 2% in 2026"])) == []
+    assert found(tmp_path, *((f"The {x} region in short", [f"Sales grew by {i}% in 2026"]) for i, x in ((5, "first"), (2, "second"), (7, "third")))) == []
 
 
 @pytest.mark.parametrize("one, two, line, other", [
@@ -158,8 +158,8 @@ def test_tables_in_two_currencies(tmp_path):
                 n = s.shapes.add_textbox(Inches(9), Inches(1.7), Inches(2), Inches(0.2))      # and a note of its own, nearer
                 n.text = "How we count"
                 s.shapes.add_group_shape([n])
-            t = s.shapes.add_table(2, 2, Inches(1), Inches(2), Inches(6), Inches(1)).table
-            for i, x in enumerate(("Item", "FY 2026", "Annual revenue", value)):
+            t = s.shapes.add_table(3, 2, Inches(1), Inches(2), Inches(6), Inches(1)).table
+            for i, x in enumerate(("Item", "FY 2026", "Annual revenue", value, "Staff", "120")):
                 t.cell(i // 2, i % 2).text = x
         prs.save(tmp_path / "t.pptx")
         return two_values(tmp_path / "t.pptx")
@@ -177,7 +177,7 @@ def test_two_pages_under_one_title_are_compared(tmp_path):
 
 @pytest.mark.parametrize("one, two", [
     ("The company hired 25 marketing staff in 2026", "The company hired 30 marketing staff in 2026"),      # no day in March
-    ("We lost EUR 1.234,56 in the quarter", "We lost EUR 1.234,78 in the quarter"),
+    ("The shops lost EUR 1.234,56 in Q3 2026", "The shops lost EUR 1.234,78 in Q3 2026"),
 ])
 def test_lines_that_were_passed_over(tmp_path, one, two):
     assert len(found(tmp_path, (A, [one]), (B, [two]))) == 1
@@ -276,14 +276,14 @@ def test_a_short_line_that_changes_keeps_a_series_silent(tmp_path, under):
 
 def test_one_page_layout_in_two_sections(tmp_path):
     """Retail and Online each have a page "Members in the week": the section says whose figure it is."""
-    page, one, two = "Members in the week, by the count of Sunday", ["The club has 840 active members"], ["The club has 920 active members"]
+    page, one, two = "Members in the week, by the count of Sunday", ["The club has 840 active members in 2026"], ["The club has 920 active members in 2026"]
     assert found(tmp_path, ("Retail", []), (page, one), ("Online", []), (page, two)) == []
     assert len(found(tmp_path, ("Retail", []), (page, one), (page, two))) == 1            # one section, two values
     assert len(found(tmp_path, (page, one), ("Online", []), (page, two))) == 1            # a cover is no section
 
 
 def test_one_page_layout_in_two_sections_with_a_line_under_their_names(tmp_path):
-    page, one, two = "Weekly membership counts", ["The club has 840 active members"], ["The club has 920 active members"]
+    page, one, two = "Weekly membership counts", ["The club has 840 active members in 2026"], ["The club has 920 active members in 2026"]
     assert found(tmp_path, (("Retail", "Physical locations"), []), (page, one), (("Online", "Digital channels"), []), (page, two)) == []
     assert found(tmp_path, (("Members", "Physical locations"), []), (page, one), (("Members", "Digital channels"), []), (page, two)) == []
     assert len(found(tmp_path, (("Retail", "Physical locations"), []), (page, one), (page, two))) == 1
@@ -293,8 +293,8 @@ def test_a_section_page_with_the_words_every_page_carries(tmp_path):
     from engines.forge.one_value import two_values
     from pptx import Presentation
     from pptx.util import Inches
-    path = make(tmp_path / "t.pptx", (("Retail", "Physical locations"), []), ("Staff on shift this week", ["We have 132 associates on shift"]),
-                (("Online", "Digital channels"), []), ("Staff on shift this week", ["We have 148 associates on shift"]))
+    path = make(tmp_path / "t.pptx", (("Retail", "Physical locations"), []), ("Staff on shift this week", ["We have 132 associates on shift in 2026"]),
+                (("Online", "Digital channels"), []), ("Staff on shift this week", ["We have 148 associates on shift in 2026"]))
     prs = Presentation(str(path))
     for s in (prs.slides[1], prs.slides[3]):
         for i, t in enumerate(("Operations team", "Internal use only", "December 2026")):
@@ -306,27 +306,61 @@ def test_a_section_page_with_the_words_every_page_carries(tmp_path):
 @pytest.mark.parametrize("one, two", [("Week 12", "Week 13"), ("Staffing in week 12", "Staffing in week 13"), ("Site 4 at a glance", "Site 7 at a glance"),
                                       ("Monday on the floor", "Tuesday on the floor"), ("Results, day 1", "Results, day 2")])
 def test_two_numbered_things_are_two_things(tmp_path, one, two):
-    line = "We have {} associates on shift"
+    line = "We have {} associates on shift in 2026"
     assert found(tmp_path, (one, [line.format(132)]), (two, [line.format(148)])) == []
     from engines.forge.one_value import two_values
     assert two_values(labelled(tmp_path / "u.pptx", (A, one, line.format(132)), (A, two, line.format(148)))) == []
 
 
 def test_the_same_number_on_both_titles_hides_nothing(tmp_path):
-    line = "We have {} associates on shift"
+    line = "We have {} associates on shift in 2026"
     assert len(found(tmp_path, ("Week 12 was busy at the dock", [line.format(132)]), ("Our plan holds after week 12", [line.format(148)]))) == 1
 
 
 @pytest.mark.parametrize("one, two, faults", [("EUR 1.234", "EUR 1,234", 0), ("EUR 1.234", "EUR 1,834", 1), ("1'234 EUR", "1,234 EUR", 0), ("EUR 1.234.567", "EUR 1,234,567", 0),
                                               ("INR 12,34,567", "INR 1,234,567", 0)])
 def test_one_figure_in_two_number_formats(tmp_path, one, two, faults):
-    assert len(found(tmp_path, (A, [f"Maintenance costs {one} for each machine"]), (B, [f"Maintenance costs {two} for each machine"]))) == faults
+    assert len(found(tmp_path, (A, [f"Maintenance costs {one} for each machine in 2026"]), (B, [f"Maintenance costs {two} for each machine in 2026"]))) == faults
+
+
+@pytest.mark.parametrize("one, two, line, other", [
+    ("Prices before March", "Prices from March", "A monthly seat costs EUR 40 for a team", "A monthly seat costs EUR 45 for a team"),
+    ("Wk 12", "Wk 13", "We have 132 associates on shift", "We have 148 associates on shift"),
+    ("Night staff", "Day staff at the dock", "We have 132 associates on shift", "We have 148 associates on shift"),
+    ("فرع القاهرة", "فرع الجيزة", "عدد الموظفين في الفرع 120 موظفا", "عدد الموظفين في الفرع 85 موظفا"),
+    ("Step 1: pilot", "Step 2: region", "The rollout covers 3 shops in the first month", "The rollout covers 20 shops in the first month"),
+    ("Customer A", "Customer B", "Sales in 2026 were EUR 2.4m", "Sales in 2026 were EUR 1.1m"),
+    ("What the board approved: the budget", "Where the year ended", "Revenue in 2026 was EUR 8.9m", "Revenue in 2026 was EUR 8.4m"),
+    (A, B, "Suppliers were paid EUR 1234,56 in 2026", "Suppliers were paid EUR 1,234.56 in 2026"),
+])
+def test_a_line_that_does_not_say_whose_figure_it_is(tmp_path, one, two, line, other):
+    """Only a line that names its year or the company is held against another: the rest of what it is about stands around it."""
+    assert found(tmp_path, (one, [line]), (two, [other])) == []
+
+
+def test_one_slip_among_figures_that_agree(tmp_path):
+    """Two tables that agree in nothing are about two things (the actual figures and the budget, retail and wholesale); two that agree
+    but for one cell are one table with a slip."""
+    head = ["USD m", "Q1 2026", "Q2 2026"]
+    one = [head, ["Sales", "21.4", "22.9"], ["Gross operating profit", "8.9", "9.3"]]
+    assert found(tmp_path, ("Operating performance", one), ("Operating performance", [head, ["Sales", "20.0", "21.5"], ["Gross operating profit", "8.4", "8.8"]])) == []
+    assert found(tmp_path, (A, one[:1] + one[2:]), (B, [head, ["Gross operating profit", "8.4", "8.8"]])) == []
+    (n, said), = found(tmp_path, (A, one), (B, [head, one[1], ["Gross operating profit", "8.4", "9.3"]]))
+    assert n == 3 and "Q1 2026: 8.9" in said and "Q1 2026: 8.4" in said
+
+
+def test_two_pages_of_one_pattern(tmp_path):
+    """Retail and wholesale, each with the same two lines: two things. One line of the two that differs is a slip."""
+    lines = ["Revenue in 2026 was EUR {}m", "Costs in 2026 were EUR {}m"]
+    one = [x.format(y) for x, y in zip(lines, ("8.9", "7.1"))]
+    assert found(tmp_path, ("Retail carried the year", one), ("Wholesale lost its largest client", [x.format(y) for x, y in zip(lines, ("4.4", "4.9"))])) == []
+    assert len(found(tmp_path, (A, one), (B, [x.format(y) for x, y in zip(lines, ("8.4", "7.1"))]))) == 1
 
 
 def test_a_hidden_slide_contradicts_nobody(tmp_path):
     from engines.forge.one_value import two_values
     from pptx import Presentation
-    path = make(tmp_path / "t.pptx", (A, ["We have 132 associates on shift"]), (B, ["We have 148 associates on shift"]))
+    path = make(tmp_path / "t.pptx", (A, ["We have 132 associates on shift in 2026"]), (B, ["We have 148 associates on shift in 2026"]))
     assert len(two_values(path)) == 1
     prs = Presentation(str(path))
     prs.slides[2]._element.set("show", "0")

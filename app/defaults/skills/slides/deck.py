@@ -309,7 +309,7 @@ class Deck:
         small = any(not p._fits(0, room) for p in pages)
         for p in pages:
             p._settle(2 if not p._fits(1, room) else 1 if small else 0, room)
-        self._check_figures()
+        self._checked(self._check_figures)
         about = self.prs.core_properties                  # File > Info said "Steve Canny, 2013", from the library's own blank file
         about.title = _plain(self.pages[0].slide.shapes.title.text_frame.text)[:250] if self.pages and self.pages[0].slide.shapes.title else ""
         about.author = about.last_modified_by = about.comments = about.keywords = ""
@@ -322,13 +322,23 @@ class Deck:
             print("Nothing overlaps, runs over or leaves the page. Now look at the drawn pages.")
         return self.faults
 
+    def _checked(self, check, *args):
+        """A check that breaks is told, it never stops the deck from being saved."""
+        try:
+            check(*args)
+        except Exception as e:
+            print(f"The figures were not checked ({type(e).__name__}: {str(e)[:120]}). Compare them yourself.")
+
     def _check_figures(self):
         """Every amount in slide text (cover and section pages too, not source, slide number or notes) must stand in
         d.figures() or in a chart or table on the same slide."""
         table_refs = [r for val in self._figs.values() for t in _readings(val) for r in _extract_refs(t, from_visual=False)]
+        counted = {w for item in self._figs.items() for w in _COUNTED_WORD.findall(" ".join(item).lower())}
         open_ones = []
         for p in self.pages:                                 # "phase 5 300 people" and "1 234 EUR": the reading that fits counts
-            lines = [[_extract_amounts(t) for t in _readings(line)] for line in "\n".join(_slide_texts(p)).split("\n")]
+            if p.slide._element.get("show") in ("0", "false"):
+                continue
+            lines = [[_extract_amounts(t, counted) for t in _readings(line)] for line in "\n".join(_slide_texts(p)).split("\n")]
             pool = table_refs + _slide_refs(p) if any(map(any, lines)) else []
             open_ones.append((p, [x for ways in lines for x in min(([a[0] for a in amts if not _matches_any(a, pool)] for amts in ways), key=len)]))
         if not self._figures_called:
@@ -698,7 +708,7 @@ class Page:
             return top + sum(hs)
         self._add("the table" + f" {(title or rows[0][0])[:40]!r}" * bool(title or rows[0][0]), box, [*heads, gf], high, put, lambda step: top + 1.35 * sum(heights(step)) - 0.35 * heights(step)[0])
         if total and len(rows) >= 3 and _TOTAL_ROW.search(_plain(rows[-1][0])):      # a profit after costs is no sum
-            self._check_table_totals(rows)
+            self.deck._checked(self._check_table_totals, rows)
 
     def _check_table_totals(self, rows):
         body = [r for r in rows[1:-1] if not _NOT_ADDED_ROW.search(_plain(r[0]))]
@@ -709,29 +719,33 @@ class Page:
             head = _plain(rows[0][c]).replace("\u00a0", " ").strip()
             if _NO_SUM_HEAD.search(head):
                 continue
-            parsed_body = [_parse_table_cell(r[c]) for r in body]
-            parsed_tot = _parse_table_cell(tot_row[c])
-            if parsed_tot is None or any(p is None for p in parsed_body):
-                continue
-            keys = {p[2] for p in parsed_body} | {parsed_tot[2]}
-            if len(keys) > 1:
-                continue
-            min_dec = min([p[1] for p in parsed_body] + [parsed_tot[1]])
-            tol = 0.5 * (10.0 ** -min_dec) * (len(parsed_body) + 1) + 1e-9
-            lines = [(p[0], _plain(r[0])) for p, r in zip(parsed_body, body)]
-            total_sum = _as_written(lines)
-            if _ONE_IN_TWO.search(f"{head} {_plain(tot_row[0])}") and 0 < parsed_tot[0] < total_sum:
-                continue
-            if not _can_make(lines, parsed_tot[0], tol):
-                col = head or f"column {c + 1}"
-                dec = parsed_tot[1]
-                comma = parsed_tot[3] or any(p[3] for p in parsed_body)
-                s_val = 0.0 if abs(total_sum) < 1e-12 else total_sum
-                cur, scale = parsed_tot[2]
-                sign = "-" if s_val < 0 else ""
-                body_txt = f"{abs(s_val):{',' if comma else ''}.{dec}f}{scale}"
-                sum_txt = f"{sign}{cur}{' ' if cur.isalpha() else ''}{body_txt}" if cur else f"{sign}{body_txt}"
-                self.fault(f"the table column {col!r} does not add up: total is {parsed_tot[4]}, the rows sum to {sum_txt}")
+            wrong = [self._wrong_total([_parse_table_cell(read(_plain(r[c]))) for r in [*body, tot_row]], [_plain(r[0]) for r in body], f"{head} {_plain(tot_row[0])}")
+                     for read in (str, _joined)]             # 1.200 and 350 give 1.550 where a dot stands between thousands
+            if all(wrong):
+                self.fault(f"the table column {head or f'column {c + 1}'!r} does not add up: {wrong[0]}")
+
+    @staticmethod
+    def _wrong_total(cells, names, about):
+        """What to say about a column whose total no reading gives; nothing when it is right or cannot be read."""
+        if None in cells or len({p[2] for p in cells}) > 1:
+            return ""
+        *parsed_body, parsed_tot = cells
+        min_dec = min([p[1] for p in parsed_body] + [parsed_tot[1]])
+        tol = 0.5 * (10.0 ** -min_dec) * (len(parsed_body) + 1) + 1e-9
+        lines = [(p[0], name) for p, name in zip(parsed_body, names)]
+        total_sum = _as_written(lines)
+        if _ONE_IN_TWO.search(about) and 0 < parsed_tot[0] < total_sum:
+            return ""
+        if not _can_make(lines, parsed_tot[0], tol):
+            dec = parsed_tot[1]
+            comma = parsed_tot[3] or any(p[3] for p in parsed_body)
+            s_val = 0.0 if abs(total_sum) < 1e-12 else total_sum
+            cur, scale = parsed_tot[2]
+            sign = "-" if s_val < 0 else ""
+            body_txt = f"{abs(s_val):{',' if comma else ''}.{dec}f}{scale}"
+            sum_txt = f"{sign}{cur}{' ' if cur.isalpha() else ''}{body_txt}" if cur else f"{sign}{body_txt}"
+            return f"total is {parsed_tot[4]}, the rows sum to {sum_txt}"
+        return ""
 
     # --------------------------------------------------------------------------------------------------- charts
     def bars(self, box, names, series, title="", fmt="", highlight=None, stacked=False, across=False):
@@ -1173,7 +1187,7 @@ _MONTHS = (r"(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|j
            r"oct(?:ober)?|nov(?:ember)?|dec(?:ember)?|(?:ال)?(?:يناير|فبراير|مارس|[أا]بريل|مايو|يونيو|يوليو|[أا]غسطس|سبتمبر|"
            r"[أا]كتوبر|نوفمبر|ديسمبر))")
 _NON_AMOUNTS = [
-    re.compile(r"(?<![\w.,])(?:0\d{8,}|(?:\+|0(?=\d))\d*(?:(?:[ /-]|\) ?| ?\()\d+){2,})(?![.,]?\d)"),       # a telephone number
+    re.compile(r"(?<![\w.,])(?:0\d{8,}|\+\d{10,15}(?!\d|\s*[$€£¥%A-Z])|(?:\+|0(?=\d))\d*(?:(?:[ /-]|\) ?| ?\()\d+){2,})(?![.,]?\d)"),       # a telephone number
     re.compile(r"\b\d{4}[-/.]\d{1,2}[-/.]\d{1,2}\b"),
     re.compile(r"\b\d{1,2}[-/.]\d{1,2}[-/.]\d{2,4}\b"),
     re.compile(r"\b\d{1,2}:\d{2}(?::\d{2})?(?:\s*(?:am|pm|a\.m\.|p\.m\.))?\b", re.I),
@@ -1209,7 +1223,8 @@ _AMT_RE = re.compile(
     r"(?P<cur3>" + _CUR_POST + r")?"
     r"(?![A-Za-z0-9_]|\.\d)"
 )
-_WORD_AFTER = re.compile(r"^\s+[A-Za-z\u0600-\u06ff]+")
+_COUNTED_WORD = re.compile(r"[^\W\d_]{4,}")
+_WORD_AFTER = re.compile(r"\s+(" + _COUNTED_WORD.pattern + ")")
 _NOT_ADDED_ROW = re.compile(r"(?i)^\s*(?:of it\b|of which\b|o/w\b|thereof\b|including\b|incl\.?\b|memo\b)")
 _NO_SUM_HEAD = re.compile(
     r"(?i)\b(?:average|avg|mean|median|rate|rates|ratio|margin|margins|growth|cagr|yield|multiple|multiples|"
@@ -1302,8 +1317,14 @@ _THOUSANDS = [re.compile(r"(?<![\w.,'’])\d{1,3}(?:" + sep + r"\d{3})+(?!\d|[.,
 _THOUSANDS.append(re.compile(r"(?<![\w.,])\d{1,2}(?:,\d\d)+,\d{3}(?![\d,])"))          # lakh and crore
 _SCALE_WORDS = [(re.compile(r"(?i)(?<=\d)\s*(?:" + words + r")(?!\w)\.?"), " " + scale) for scale, words in (
     ("million", "millions|millionen|mio|mln|مليون|ملايين"), ("billion", "billions|milliarden|milliards?|mrd|مليار|مليارات"), ("thousand", "tausend|tsd|mille|ألف|الف|آلاف"),
-    ("crore", "crores?|cr"), ("lakh", "lakhs?|lacs?"))]
+    ("crore", "crores?|cr"), ("lakh", "lakhs?|lacs?"), ("%", "per ?cent"))]
 _SCALE_ONCE = re.compile(r"(\d[\d,]*(?:\.\d+)?)(\s+(?:and|to|or)\s+(?:" + _CUR_PRE + r")?\s*\d[\d,]*(?:\.\d+)?\s*)(%|" + _SCALE_PAT + r")")      # $0.9 and $1.2bn
+
+
+def _scaled(s):
+    for pat, scale in _SCALE_WORDS:
+        s = pat.sub(scale, s)
+    return s
 
 
 def _joined(text):
@@ -1312,8 +1333,7 @@ def _joined(text):
     s = str(text).translate(_DIGITS).replace("\u00a0", " ").replace("\u202f", " ").replace("\u2009", " ")
     for pat in _THOUSANDS:
         s = pat.sub(lambda m: re.sub(r"\D", "", m.group()), s)
-    for pat, scale in _SCALE_WORDS:
-        s = pat.sub(scale, s)
+    s = _scaled(s)
     s = _SCALE_ONCE.sub(r"\1\3\2\3", s)
     return re.sub(r"(?<![\d,.])(\d{4,}),(\d{1,2})(?![\d,])", r"\1.\2", s)
 
@@ -1326,11 +1346,12 @@ def _mask_non_amounts(text):
 
 
 def _readings(text):
-    return list(dict.fromkeys((str(text), _joined(text))))
+    return list(dict.fromkeys((_scaled(str(text)), _joined(text))))
 
 
-def _extract_amounts(text):
-    """Amounts in slide text: [(raw, val, mantissa, mult, dec, is_pct, has_cur, has_scale, cur)]."""
+def _extract_amounts(text, counted=()):
+    """Amounts in slide text. A bare number is one only before a word the table of figures has: "112 staff" where it says 120 staff.
+    Rooms, telephones, laws and versions are bare numbers too. [(raw, val, mantissa, mult, dec, is_pct, has_cur, has_scale, cur)]."""
     s, out = _mask_non_amounts(text), []
     for m in _AMT_RE.finditer(s):
         num = m.group("num")
@@ -1338,12 +1359,13 @@ def _extract_amounts(text):
         has_cur = bool(cur)
         scale = (m.group("scale") or "").lower()
         is_pct = bool(m.group("pct"))
-        has_dec, has_comma = "." in num, "," in num
+        has_comma = "," in num
         mantissa = float(num.replace(",", ""))
-        if not (has_cur or scale or is_pct or has_dec or has_comma):
+        if not (has_cur or scale or is_pct or has_comma or m.group("multx")):
             if 1900 <= mantissa <= 2100:
                 continue
-            if not (mantissa >= 20 and _WORD_AFTER.match(s[m.end():])):
+            word = _WORD_AFTER.match(s, m.end())
+            if mantissa < 20 or not word or word.group(1).lower() not in counted:
                 continue
         mult = _SCALE_MULT.get(scale, 1.0)
         dec = len(num.partition(".")[2])
@@ -1373,7 +1395,7 @@ def _detect_scale(text):
         return 1e6
     if re.search(r"(?:^|[\s,($€£])(?:(?:US|AU|CA|NZ|HK|SG|A|C)\$|[$€£¥]|" + _CUR_CODES + r")?\s*(?i:thousand|k)\b|ألف", t):
         return 1e3
-    return 1.0
+    return 1e7 if re.search(r"(?i)\bcrores?\b", t) else 1e5 if re.search(r"(?i)\b(?:lakh|lac)s?\b", t) else 1.0
 
 
 def _is_skipped_shape(sh):
@@ -1516,21 +1538,13 @@ def _can_make(lines, want, tol):
     ways = {(0.0, 0.0, False)}                               # the sum, the sum at the last result, any row taken yet
     for v, name in lines:
         sub, aside, new = _TOTAL_ROW.search(name), _COMPARED_ROW.search(name), set()
-        for total, last, begun in ways:
+        for total, last, begun in ways:                      # a subtotal of the height of the row above it may be another part
             result = begun and min(abs(v - total), abs(v - total + last)) <= tol
             if sub or result:
                 new.add((total, total, begun))
             elif aside:
                 new.add((total, last, begun))
-            if sub and result and total != last:             # with rows of its own; two subtotals of one height are two
-                continue
-            if _DEDUCT_ROW.search(name):
-                signs = {-abs(v), -v}
-            elif begun or _LESS_ROW.search(name):
-                signs = {v, -v}
-            else:
-                signs = {v}
-            for x in signs:
+            for x in {-abs(v), -v} if _DEDUCT_ROW.search(name) else {v, -v}:
                 after = round(total + x, 6)
                 new.add((after, after if sub else last, True))
         ways = new

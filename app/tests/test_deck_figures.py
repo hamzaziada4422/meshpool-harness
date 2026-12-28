@@ -275,8 +275,8 @@ def test_a_total_that_is_right_in_another_way(tmp_path, rows):
 def test_a_wrong_total_under_a_subtotal(tmp_path):
     d = Deck()
     p = d.page("Costs stay within the budget", source="Accounts")
-    p.table(p.body, [["Item", "EUR"], ["Rent", "10"], ["Pay", "20"], ["Subtotal", "30"], ["Tax", "5"], ["Total", "45"]], total=True)
-    assert [w for _, w in d.save(tmp_path / "t.pptx") if "total is 45, the rows sum to 35" in w]
+    p.table(p.body, [["Item", "EUR"], ["Rent", "10"], ["Pay", "20"], ["Subtotal", "30"], ["Tax", "5"], ["Total", "40"]], total=True)
+    assert [w for _, w in d.save(tmp_path / "t.pptx") if "total is 40, the rows sum to 35" in w]
 
 
 def test_a_wrong_total_after_deductions(tmp_path):
@@ -531,8 +531,8 @@ def test_headlines_with_their_own_chart_need_no_table_of_figures(tmp_path):
     def deck(own):
         d = Deck()
         for n in (120, 140, 160):
-            p = d.page(f"The team took {n} calls an hour", source="Call log")
-            p.bars(p.body, ["Mon", "Tue"], {"Calls": [n if own else n + 5, 90]}, title="Calls an hour")
+            p = d.page(f"The team sold for EUR {n}k an hour", source="Call log")
+            p.bars(p.body, ["Mon", "Tue"], {"Sales": [n if own else n + 5, 90]}, title="Sales an hour, EUR k")
         return [w for _, w in d.save(tmp_path / "x.pptx") if "d.figures()" in w]
     assert deck(True) == [] and len(deck(False)) == 1
 
@@ -559,6 +559,78 @@ def test_the_share_a_pie_shows_is_on_the_slide(tmp_path, kind):
         chart.find(".//" + qn("c:pieChart")).tag = qn("c:" + kind)
         return _figure_faults(d.save(tmp_path / "x.pptx"))
     assert said("60%") == [] and len(said("55%")) == 1
+
+
+@pytest.mark.parametrize("line", ["WhatsApp +971501234567 for delivery updates", "Room 204 is open to 45 guests", "Sales reached 125 million rupees", "Retail supplied 60 per cent of the responses",
+                                  "Retail supplied 60 percent of the responses"])
+def test_a_line_the_slide_itself_supports_or_that_holds_no_amount(tmp_path, line):
+    d = Deck()
+    d.figures({"price": "EUR 40"})
+    p = d.page("What the year brought", source="Accounts")
+    left, right = p.body.cols(1, 1)
+    p.bullets(left, line, "It holds")
+    p.table(right, [["Sales", "INR crore"], ["Domestic", "10"], ["Export", "2.5"], ["Total", "12.5"]], total=True)
+    q = d.page("Where the answers came from", source="Survey")
+    left, right = q.body.cols(1, 1)
+    q.bullets(left, line if "Retail" in line else "It holds", "It holds")
+    ch = CategoryChartData()
+    ch.categories = ["Retail", "Online"]
+    ch.add_series("Responses", [120, 80])
+    q.slide.shapes.add_chart(XL_CHART_TYPE.PIE, Inches(7), Inches(2), Inches(4), Inches(4), ch)
+    faults = _figure_faults(d.save(tmp_path / "x.pptx"))
+    assert [f for f in faults if f[0] == (2 if "Retail" in line else 1)] == []
+
+
+def test_a_day_without_a_value_does_not_end_the_save(tmp_path):
+    d = Deck()
+    d.figures({"visits": "1,200 visits"})
+    p = d.page("Visits by day", source="Clinic")
+    data = CategoryChartData()
+    data.categories = ["Mon", "Tue", "Wed"]
+    data.add_series("Visits", [120, 150, 180])
+    ch = p.slide.shapes.add_chart(XL_CHART_TYPE.LINE, Inches(1), Inches(2), Inches(6), Inches(4), data).chart
+    ch._chartSpace.findall(".//" + qn("c:val") + "//" + qn("c:v"))[1].text = "#N/A"
+    q = d.page("What it means", source="Clinic")
+    q.text(q.body, "The clinic took EUR 9.9m.")
+    faults = _figure_faults(d.save(tmp_path / "x.pptx"))
+    assert (tmp_path / "x.pptx").exists() and [n for n, _ in faults] == [2]
+
+
+def test_a_check_that_breaks_does_not_end_the_save(tmp_path, monkeypatch, capsys):
+    import deck as M
+    monkeypatch.setattr(M, "_slide_refs", lambda page: 1 / 0)
+    monkeypatch.setattr(M, "_as_written", lambda *a: 1 / 0)
+    d = Deck()
+    p = d.page("Sales of EUR 9.9m", source="Accounts")
+    p.table(p.body, [["Item", "EUR"], ["Rent", "10"], ["Pay", "20"], ["Total", "30"]], total=True)
+    d.save(tmp_path / "x.pptx")
+    assert (tmp_path / "x.pptx").exists() and capsys.readouterr().out.count("ZeroDivisionError") == 2
+
+
+def test_a_hidden_page_is_not_checked(tmp_path):
+    d = Deck()
+    d.figures({"revenue": "USD 8.9m"})
+    for title in ("Revenue of USD 8.9m this week", "Revenue of USD 8.4m last week"):
+        p = d.page(title, source="Accounts")
+        p.text(p.body, "It holds.")
+    assert [n for n, _ in _figure_faults(d.save(tmp_path / "x.pptx"))] == [2]
+    p.slide._element.set("show", "0")
+    d.faults.clear()
+    assert _figure_faults(d.save(tmp_path / "y.pptx")) == []
+
+
+@pytest.mark.parametrize("rows", [
+    [["GBP m", "2026"], ["Capital expenditure", "120"], ["Proceeds from sale of equipment", "50"], ["Total investing cash flow", "(70)"]],
+    [["EUR m", "2026"], ["Cash and equivalents", "120"], ["Total non-current assets", "120"], ["Total assets", "240"]],
+    [["EUR m", "2026"], ["Cash", "70"], ["Receivables", "50"], ["Total non-current assets", "120"], ["Total assets", "240"]],
+    [["Posten", "EUR"], ["Beratung", "1.200"], ["Reise", "350"], ["Total", "1.550"]],
+    [["Posten", "EUR"], ["Beratung", "1.200,50"], ["Reise", "350"], ["Total", "1.550,50"]],
+])
+def test_a_total_that_can_be_read_as_right(tmp_path, rows):
+    d = Deck()
+    p = d.page("The year in short", source="Accounts")
+    p.table(p.body, rows, total=True)
+    assert [w for _, w in d.save(tmp_path / "x.pptx") if "add up" in w] == []
 
 
 def test_a_run_of_signed_figures_is_no_telephone_number(tmp_path):
