@@ -188,7 +188,7 @@ def test_an_arabic_page_reads_from_the_right_here_and_in_powerpoint(tmp_path):
     deck had the first column on the left; and the text read back from the drawing was scrambled."""
     from lxml import etree
 
-    from engines.forge.rtl_table import for_libreoffice
+    from engines.forge.drawn_copy import for_libreoffice
     from meshpool_harness import view
     d = Deck(rtl=True)
     p = d.page("التوزيعات أعلى من النقد في شركة واحدة", source="بيانات الشركات")

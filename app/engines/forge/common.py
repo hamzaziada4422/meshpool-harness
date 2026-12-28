@@ -495,13 +495,10 @@ def soffice_convert(src: str, to: str, out_dir: str, timeout: int = 240) -> Path
     key = convert_key(src, to, exe, "forge-fonts")           # read before the run: out may be src itself
     if convert_cached(key, out):
         return out
-    if ext in ("pdf", "png") and str(src).lower().endswith(".pptx"):
-        from .rtl_table import for_libreoffice
+    from .drawn_copy import PICTURES, drawn
+    if ext in PICTURES:
         with tempfile.TemporaryDirectory() as turned:
-            try:
-                copy = for_libreoffice(src, turned)
-            except Exception:  # noqa: BLE001 - a deck that cannot be read here is LibreOffice's to judge
-                copy = Path(src)
+            copy = drawn(src, turned)
             if copy != Path(src):
                 made = soffice_convert(str(copy), to, out_dir, timeout)
                 convert_keep(key, made)
