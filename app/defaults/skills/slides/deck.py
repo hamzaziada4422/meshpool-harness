@@ -10,6 +10,7 @@ import bisect
 import copy
 import datetime as dt
 import math
+import os
 import re
 from dataclasses import dataclass
 
@@ -28,11 +29,11 @@ from pptx.oxml.ns import qn
 from pptx.util import Emu, Inches, Pt
 
 W, H, EDGE, GAP = 13.333, 7.5, 0.6, 0.35
-TITLE, HEAD, BODY, MID, MIN, TABLE, TABLE_MID, TABLE_MIN, LABEL, SOURCE, FIGURE, COVER = 24, 18, 18, 16, 14, 16, 14, 12, 12, 10, 34, 40
+TITLE, HEAD, HEAD_LOW, BODY, MID, MIN, TABLE, TABLE_MID, TABLE_MIN, LABEL, SOURCE, FIGURE, COVER = 24, 18, 16, 18, 16, 14, 16, 14, 12, 12, 10, 34, 40
 AIR, TALL = 24, 1.8           # points between paragraphs at most, and how far the rows of a table may spread, when the page has room
 # A screen, and a sheet that is printed and read in the hand: a teaser, a fact sheet, a tear sheet.
-_SCREEN = dict(W=W, H=H, EDGE=EDGE, GAP=GAP, TITLE=TITLE, HEAD=HEAD, BODY=BODY, MID=MID, MIN=MIN, TABLE=TABLE, TABLE_MID=TABLE_MID, TABLE_MIN=TABLE_MIN, AIR=AIR, TALL=TALL, LABEL=LABEL, SOURCE=SOURCE, FIGURE=FIGURE, COVER=COVER)
-_SHEET = dict(W=8.27, H=11.69, EDGE=0.7, GAP=0.28, TITLE=18, HEAD=12, BODY=11, MID=10, MIN=10, TABLE=10, TABLE_MID=10, TABLE_MIN=9, AIR=14, TALL=1.35, LABEL=9, SOURCE=8, FIGURE=24, COVER=30)
+_SCREEN = dict(W=W, H=H, EDGE=EDGE, GAP=GAP, TITLE=TITLE, HEAD=HEAD, HEAD_LOW=HEAD_LOW, BODY=BODY, MID=MID, MIN=MIN, TABLE=TABLE, TABLE_MID=TABLE_MID, TABLE_MIN=TABLE_MIN, AIR=AIR, TALL=TALL, LABEL=LABEL, SOURCE=SOURCE, FIGURE=FIGURE, COVER=COVER)
+_SHEET = dict(W=8.27, H=11.69, EDGE=0.7, GAP=0.28, TITLE=18, HEAD=12, HEAD_LOW=12, BODY=11, MID=10, MIN=10, TABLE=10, TABLE_MID=10, TABLE_MIN=9, AIR=14, TALL=1.35, LABEL=9, SOURCE=8, FIGURE=24, COVER=30)
 INK, PAPER, DARK, TINT, MAIN, MARK, MUTED, GOOD, BAD = (TC.TEXT_1, TC.BACKGROUND_1, TC.TEXT_2, TC.BACKGROUND_2, TC.ACCENT_1,
                                                        TC.ACCENT_2, TC.ACCENT_3, TC.ACCENT_4, TC.ACCENT_5)
 COLORS = {"ink": "22282B", "dark": "183A37", "tint": "EEF2F1", "main": "1F6F68", "mark": "C8553D", "muted": "A3ADB0",
@@ -165,7 +166,7 @@ class Deck:
         return self._figs
 
     def given(self, *files, text=""):
-        """The files the figures come from, relative to the folder the script runs in. text: the person's words, when the app did not write request.txt."""
+        """The files the figures come from, relative to the folder the script runs in. text: the person's words, when the app did not hand them over."""
         self.material = [str(f) for f in files]
         self._given_text, self._given_called = str(text or ""), True
 
@@ -762,7 +763,7 @@ def _read_given(files, extra=""):
             bad.append(f"{name} is missing or cannot be read, so no figure is called unknown")
         else:
             bits.append(got)
-    here = Path(__file__).resolve().parent / "request.txt"
+    here = Path(os.environ.get("MH_REQUEST") or os.devnull)      # what the person wrote, when the app runs the script
     try:
         if here.is_file() and here.stat().st_size <= _FILE_MAX:
             bits.append(here.read_text(encoding="utf-8", errors="replace"))
@@ -771,6 +772,10 @@ def _read_given(files, extra=""):
     if extra:
         bits.append(extra)
     return "\n".join(bits), bad
+
+
+class _Name(str):
+    """A name that stays as it was given, also when it is a word a table would say more plainly."""
 
 
 class Part:
@@ -960,11 +965,18 @@ class Page:
             par._p.get_or_add_pPr().set("rtl", "1")
 
     def _head(self, box, text, name="Heading"):
-        """The heading of a part: one look for words, charts and tables. Returns its shapes and the height it takes."""
+        """The heading of a part: one look for words, charts and tables, a step smaller where the page is full. Returns its
+        shapes, top(step): the height it takes with the gap under it, and set_at(step, y): sizes it and puts it there."""
         if not text:
-            return [], 0.0
-        high = _lines(text, HEAD, box.w, True) * HEAD * 1.2 / 72
-        return [self._text(Box(box.x, box.y, box.w, high, box.rtl), [str(text)], HEAD, MAIN, True, name=name)], high + 0.09
+            return [], lambda step: 0.0, lambda step, y: None
+        sizes = [HEAD, HEAD_LOW, HEAD_LOW]
+        tall = [_lines(text, s, box.w, True) * s * 1.2 / 72 for s in sizes]
+        shape = self._text(Box(box.x, box.y, box.w, tall[0], box.rtl), [str(text)], HEAD, MAIN, True, name=name)
+
+        def set_at(step, y):
+            _type(shape, sizes[step])
+            _down([shape], y, tall[step])
+        return [shape], lambda step: tall[step] + 0.09, set_at
 
     def text(self, box, *paras, head="", size=None):
         """Paragraphs; **bold** inside them works. head: a short heading above."""
@@ -981,18 +993,18 @@ class Page:
             raise ValueError("there are no words to write: give the text after the box, such as p.text(l, \"First paragraph.\", head=\"...\")")
         sizes = [BODY, MID, MIN]                    # words have one size in the whole deck: a size of their own is not taken
         body = self._text(box, paras, sizes[0], bullet=bullet)
-        heads, top = self._head(box, head)
+        heads, top, head_at = self._head(box, head)
 
         def high(step, space=8):
-            return top + _tall(paras, sizes[step], box.w - (_indent() if bullet else 0), space)
+            return top(step) + _tall(paras, sizes[step], box.w - (_indent() if bullet else 0), space)
 
         def put(step, y, h):
             space = max(8, min(AIR, 8 + (h - high(step)) * 72 / max(1, len(paras) - 1)))
             _type(body, sizes[step], space)
             if len(paras) > 1:
                 self.air[id(body)] = (body, sizes[step], space)
-            _down(heads, y)
-            _down([body], y + top, high(step, space) - top)
+            head_at(step, y)
+            _down([body], y + top(step), high(step, space) - top(step))
             return high(step, space)
         self._add(f"the text {_plain(head or paras[0])[:40]!r}", box, [*heads, body], high, put, lambda step: high(step, AIR))
 
@@ -1026,7 +1038,9 @@ class Page:
                 picked = pick
             else:
                 raise ValueError(f'pick must be an option name or 0 to {len(opts) - 1} ({", ".join(opts)}), got {pick!r}')
-        self.table(box, [["", *opts], *rows], title=title)
+        self.table(box, [["", *map(_Name, opts)], *rows], title=title)
+        if not any(re.search(r"\d", str(c)) for r in rows for c in r[1:]):
+            self.parts[-1].what = self.parts[-1].what.replace("the table", "the comparison", 1)      # words need no source
         self.made[-1] = ("compare", box, {"options": opts, "rows": [["" if c is None else str(c) for c in r] for r in rows], "title": title})
         t = self.parts[-1].shapes[-1].table
         for j, name in enumerate(opts):
@@ -1064,9 +1078,12 @@ class Page:
         n, sizes = len(parsed), [BODY, MID, MIN]
         boxes = box.cols(*[1] * n, gap=0.5 * GAP) if n > 1 else [box]
         col_w = boxes[0].w
-        wide = next((w for date, head, words, _ in parsed
-                     for txt, b in ((date, True), (head, True), *((x, False) for x in words))
-                     for w in re.split(r"[ \t\n]+", _plain(txt).strip()) if w and _wide(w, sizes[0], b) > col_w), None)
+        def too_wide(s):
+            return next((w for date, head, words, _ in parsed
+                         for txt, b in ((date, True), (head, True), *((x, False) for x in words))
+                         for w in re.split(r"[ \t\n]+", _plain(txt).strip()) if w and _wide(w, s, b) > col_w), None)
+        wide = too_wide(sizes[-1])
+        sizes = [next((s for s in sizes[i:] if not too_wide(s)), sizes[-1]) for i in range(len(sizes))]     # no word breaks in its middle
         if wide is not None:
             self.fault(f'"{wide}" is too wide for its timeline column: shorten the word, use fewer points, or give the timeline a wider box')
         cxs = [b.x + b.w / 2 for b in boxes]
@@ -1141,22 +1158,22 @@ class Page:
             sh.line.fill.background()
             sh._element.remove(sh._element.find(qn("p:style")))         # no shadow and no outline from the theme
             inner = Box(b.x + pad, b.y + pad, b.w - 2 * pad, max(0.2, b.h - 2 * pad), b.rtl)
-            heads, top = self._head(inner, head)
-            drawn.append((sh, heads, top, self._text(inner, paras, BODY, space=5) if paras else None, paras, inner.w))
+            heads, top, head_at = self._head(inner, head)
+            drawn.append((sh, heads, top, head_at, self._text(inner, paras, BODY, space=5) if paras else None, paras, inner.w))
         sizes = [BODY, MID, MIN]
 
         def high(step):
-            return 2 * pad + max(top + (_tall(paras, sizes[step], w, 5) if paras else -0.09) for _, _, top, _, paras, w in drawn)
+            return 2 * pad + max(top(step) + (_tall(paras, sizes[step], w, 5) if paras else -0.09) for _, _, top, _, _, paras, w in drawn)
 
         def put(step, y, h):
-            for sh, heads, top, body, paras, w in drawn:
+            for sh, _, top, head_at, body, paras, w in drawn:
                 _down([sh], y, high(step))
-                _down(heads, y + pad)
+                head_at(step, y + pad)
                 if body is not None:
                     _type(body, sizes[step])
-                    _down([body], y + pad + top, _tall(paras, sizes[step], w, 5))
+                    _down([body], y + pad + top(step), _tall(paras, sizes[step], w, 5))
             return high(step)
-        self._add(what, box, [s for sh, heads, _, body, _, _ in drawn for s in (sh, *heads, *([] if body is None else [body]))], high, put)
+        self._add(what, box, [s for sh, heads, _, _, body, _, _ in drawn for s in (sh, *heads, *([] if body is None else [body]))], high, put)
 
     def numbers(self, box, *items):
         """Two to four headline figures side by side, or one under the other in a narrow box: ("9.1 million", "EBITDA in November", "budget 10.5")."""
@@ -1192,7 +1209,7 @@ class Page:
         header's first cell does not say it. total=True: the last row is the total. mark: numbers of the rows (header 0) to
         bring out, or their first words. widths: shares, such as [3, 1, 1]."""
         self.made.append(("table", box, {"title": title, "rows": rows}))
-        rows = [[("" if c is None else WORDS.get(str(c).strip(), str(c))) for c in r] for r in rows]
+        rows = [[("" if c is None else c if isinstance(c, _Name) else WORDS.get(str(c).strip(), str(c))) for c in r] for r in rows]
         nc = max(map(len, rows))
         rows = [r + [""] * (nc - len(r)) for r in rows]
         mark = [mark] if isinstance(mark, (int, str)) else list(mark or ())
@@ -1209,13 +1226,13 @@ class Page:
             while sum(widths) > box.w and max(widths) > 1.2:                         # the longest words wrap, dates and names do not
                 widths[widths.index(max(widths))] -= 0.05
         cw = [box.w * w / sum(widths) for w in widths]
-        heads, top = self._head(box, title)
+        heads, top, head_at = self._head(box, title)
         sizes = [TABLE, TABLE_MID, TABLE_MIN]
 
         def heights(step):
             s = sizes[step]
             return [max(_lines(r[c], s, cw[c] - gap[c], i in strong) for c in range(nc)) * s * 1.2 / 72 + s * (0.011 if i else 0.005) for i, r in enumerate(rows)]
-        gf = self.slide.shapes.add_table(len(rows), nc, Inches(box.x), Inches(box.y + top), Inches(box.w), Inches(sum(heights(0))))
+        gf = self.slide.shapes.add_table(len(rows), nc, Inches(box.x), Inches(box.y + top(0)), Inches(box.w), Inches(sum(heights(0))))
         gf.name, t = "Table", gf.table
         pr = t._tbl.tblPr
         pr.set("firstRow", "1")
@@ -1239,11 +1256,11 @@ class Page:
                 _rule(cell, "a:lnT", 12700, "tx1") if last else None
 
         def high(step):
-            return top + sum(heights(step))
+            return top(step) + sum(heights(step))
 
         def put(step, y, h):
             hs = heights(step)
-            more = max(1.0, min(TALL, (h - top - hs[0]) / max(0.1, sum(hs[1:]))))
+            more = max(1.0, min(TALL, (h - top(step) - hs[0]) / max(0.1, sum(hs[1:]))))
             hs = [x * (more if i else 1) for i, x in enumerate(hs)]
             for i, x in enumerate(hs):
                 t.rows[i].height = Inches(x)
@@ -1256,10 +1273,10 @@ class Page:
                     for end in par._p.findall(qn("a:endParaRPr")):              # an empty cell is as high as its size of type
                         par._p.remove(end)
                     etree.SubElement(par._p, qn("a:endParaRPr")).set("sz", str(sizes[step] * 100))
-            _down(heads, y)
-            _down([gf], y + top, sum(hs))
-            return top + sum(hs)
-        self._add("the table" + f" {(title or rows[0][0])[:40]!r}" * bool(title or rows[0][0]), box, [*heads, gf], high, put, lambda step: top + TALL * sum(heights(step)) - (TALL - 1) * heights(step)[0])
+            head_at(step, y)
+            _down([gf], y + top(step), sum(hs))
+            return top(step) + sum(hs)
+        self._add("the table" + f" {(title or rows[0][0])[:40]!r}" * bool(title or rows[0][0]), box, [*heads, gf], high, put, lambda step: top(step) + TALL * sum(heights(step)) - (TALL - 1) * heights(step)[0])
 
     # --------------------------------------------------------------------------------------------------- charts
     def bars(self, box, names, series, title="", fmt="", highlight=None, stacked=False, across=False):
@@ -1437,14 +1454,14 @@ class Page:
         bad = [n for n, v in series.items() if len(v) != len(names)]
         if bad:
             raise ValueError(f"{bad[0]!r} has {len(series[bad[0]])} values for {len(names)} names")
-        heads, top = self._head(box, title, "Chart title")
+        heads, top, head_at = self._head(box, title, "Chart title")
         if not title:
             self.fault('nobody can tell what the chart shows: give it title="EBITDA by site, € million"')
         cd = CategoryChartData()
         cd.categories = [str(n) for n in names]
         for n, v in series.items():
             cd.add_series(str(n), [None if x is None else float(f"{x:.12g}") for x in v])     # whole, as 17.448% cut to 17.45% shows as 17.5%
-        gf = self.slide.shapes.add_chart(kind, Inches(box.x), Inches(box.y + top), Inches(box.w), Inches(max(1, box.h - top)), cd)
+        gf = self.slide.shapes.add_chart(kind, Inches(box.x), Inches(box.y + top(0)), Inches(box.w), Inches(max(1, box.h - top(0))), cd)
         gf.name, ch = "Chart", gf.chart
         gf._element.nvGraphicFramePr.cNvPr.set("descr", f"{title or 'Chart'}. " + "; ".join(     # read out to people who can't see it
             f"{s}: " + ", ".join(f"{n} {round(v, 2):g}" for n, v in zip(names, vs) if v is not None)
@@ -1476,10 +1493,10 @@ class Page:
             self.fault("a chart is too narrow to read: give it a wider box")
 
         def put(step, y, h):
-            _down(heads, y)
-            _down([gf], y + top, max(least, h - top))
-            return top + max(least, h - top)
-        self._add(f"the chart {str(title)[:40]!r}", box, [*heads, gf], lambda step: top + least, put, lambda step: top + most, flex=True)
+            head_at(step, y)
+            _down([gf], y + top(step), max(least, h - top(step)))
+            return top(step) + max(least, h - top(step))
+        self._add(f"the chart {str(title)[:40]!r}", box, [*heads, gf], lambda step: top(step) + least, put, lambda step: top(step) + most, flex=True)
         return ch
 
     def picture(self, box, path, about=""):
@@ -2102,6 +2119,12 @@ _ALL = re.compile(r"\b(?:total|sum|group|company|all)\b", re.I)
 _BELOW = re.compile(r"\s*(?:[-\u2212]\s*[^\d\s-]{0,3}\s?\d|\(\s*[^\d\s(]{0,3}\s?\d[\d.,]*\s*%?\s*\)|[^\d\s(]{1,3}\s?[-\u2212]\s?\d)")
 
 
+def _same_year(title, head):
+    """Not when both name a year and it is another one: last year's losses say nothing about this year's title."""
+    a, b = (set(re.findall(r"\b(?:19|20)\d\d\b", str(t))) for t in (title, head))
+    return not (a and b) or bool(a & b)
+
+
 def _more_than_the_only_loser(page):
     """The names with a loss, where the title says that one alone makes one and a chart or table of results shows two or more."""
     title = page.slide.shapes.title.text_frame.text if page.slide.shapes.title else ""
@@ -2111,11 +2134,11 @@ def _more_than_the_only_loser(page):
         pairs = []
         if kind == "bars":
             for name, vals in (given.get("series") or {}).items():
-                if _RESULT.search(f"{given.get('title') or ''} {name}"):
+                if _RESULT.search(f"{given.get('title') or ''} {name}") and _same_year(title, name):
                     pairs.append([(str(n), v is not None and v < 0) for n, v in zip(given["names"], vals)])
         elif kind == "table" and given.get("rows"):
             head, *rows = [[str(c) for c in r] for r in given["rows"]]
-            pairs = [[(r[0], bool(_BELOW.match(r[i]))) for r in rows if i < len(r)] for i, h in enumerate(head) if i and _RESULT.search(h)]
+            pairs = [[(r[0], bool(_BELOW.match(r[i]))) for r in rows if i < len(r)] for i, h in enumerate(head) if i and _RESULT.search(h) and _same_year(title, h)]
         for col in pairs:
             out = [n.replace("*", "") for n, below in col if below and not _ALL.search(n)]
             if len(out) > 1 and any(n.lower() in title.lower() for n in out):            # it is about one of these, not about years

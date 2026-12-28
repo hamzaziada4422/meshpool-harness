@@ -150,6 +150,17 @@ def test_a_new_deck_its_writer_never_looked_at_comes_back_once(chat, tmp_path):
     assert chat.answer.startswith(reply)
 
 
+def test_an_empty_reply_after_the_look_leaves_the_answer_standing(chat, tmp_path):
+    from engines.forge.common import find_soffice
+    if not find_soffice():
+        pytest.skip("LibreOffice is not available here")
+    chat.checkpoint = Checkpoints(str(chat.root_path), tmp_path / "journal", mode="journal")
+    reply = "The deck is in deck.pptx: two slides."
+    got, _ = _turn(chat, "Make a two-slide deck on our revenue and valuation", [_script(DECK, 0.08)], reply, ["", ""])
+    assert len(got) == 1 and chat.answer.startswith(reply)
+    assert not [e for e in chat.events if e.get("type") == "error"]
+
+
 def test_a_correct_follow_up_gets_no_message(chat):
     assert _three(chat)[0] == []
     got, n = _turn(chat, "use 9% instead", [_script(x, 0.09) for x in (BOOK, DECK, MEMO)], "All three files use 9% now.")

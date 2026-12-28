@@ -2582,17 +2582,25 @@ class Workspace:
             import weakref                              # removed with the workspace, or at exit at the latest
             weakref.finalize(self, shutil.rmtree, d, True)
         env["TMPDIR"] = env["TMP"] = env["TEMP"] = d
-        self._write_request(d)                          # the person's words, for deck.py beside it
+        self._write_request(env)                        # the person's words, for deck.py to look figures up in
         return env
 
-    def _write_request(self, d) -> None:
-        """The lines with a figure from this chat's own messages, as request.txt in the throwaway folder, for deck.py to look
-        figures up in. Never in a project or a git folder (TMPDIR can point there): it holds what the person wrote."""
+    def _write_request(self, env: dict) -> None:
+        """The lines with a figure from this chat's own messages, for deck.py to look figures up in (MH_REQUEST names the file).
+        In a folder of its own, not in the throwaway folder: a script may pack that whole for the person. Never in a project
+        or a git folder (TMPDIR can point there): it holds what the person wrote."""
+        env.pop("MH_REQUEST", None)
         got = self.__dict__.get("person_words")
         if got is None:
             return
-        f = Path(d, "request.txt")
         try:
+            d = self.__dict__.get("_request_dir")
+            if not d or not os.path.isdir(d):
+                import tempfile
+                import weakref
+                d = self.__dict__["_request_dir"] = tempfile.mkdtemp(prefix="meshpool-scratch-said-")
+                weakref.finalize(self, shutil.rmtree, d, True)
+            f = Path(d, "request.txt")
             up = Path(d).resolve().parents
             if self.root.resolve() in up or any((p / ".git").exists() for p in up):
                 return
@@ -2600,6 +2608,7 @@ class Workspace:
             text = "\n".join(x for x in said.splitlines() if re.search(r"\d", x)).encode("utf-8")[:200_000].decode("utf-8", "ignore")
             if text:
                 f.write_text(text, encoding="utf-8")
+                env["MH_REQUEST"] = str(f)
             else:
                 f.unlink(missing_ok=True)
         except Exception as e:  # noqa: BLE001 - a command still runs when the words cannot be written

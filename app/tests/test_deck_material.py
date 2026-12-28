@@ -9,7 +9,6 @@ SLIDES = APP / "defaults" / "skills" / "slides"
 sys.path.insert(0, str(SLIDES))
 from deck import Deck  # noqa: E402
 
-REQUEST = SLIDES / "request.txt"
 
 
 def _notes(d, path):
@@ -25,10 +24,11 @@ def _page(d, title="The year held"):
 
 
 @pytest.fixture
-def request_txt():
-    REQUEST.unlink(missing_ok=True)
-    yield REQUEST
-    REQUEST.unlink(missing_ok=True)
+def request_txt(tmp_path, monkeypatch):
+    f = tmp_path / "said" / "request.txt"
+    f.parent.mkdir()
+    monkeypatch.setenv("MH_REQUEST", str(f))
+    return f
 
 
 def test_a_pair_gives_the_text_and_keeps_the_old_table(tmp_path):
@@ -140,7 +140,7 @@ def test_a_missing_file_is_said_once_and_no_figure_is_called_unknown(tmp_path, m
     assert not [w for w in notes if "not found in" in w]
 
 
-def test_request_txt_beside_deck_counts_as_material(tmp_path, monkeypatch, request_txt):
+def test_what_the_person_wrote_counts_as_material(tmp_path, monkeypatch, request_txt):
     monkeypatch.chdir(tmp_path)
     (tmp_path / "facts.md").write_text("Cork lost 640 thousand.\n", encoding="utf-8")
     request_txt.write_text("Please put extra rent of EUR 40k on the page.\n", encoding="utf-8")
@@ -218,26 +218,27 @@ def test_a_figure_with_a_sum_or_an_assumption_is_not_looked_up(tmp_path, monkeyp
     assert not [w for w in _notes(d, tmp_path / "how.pptx") if "not found in" in w]
 
 
-def test_scratch_writes_this_chats_words_into_request_txt(tmp_path):
+def test_every_command_is_told_where_this_chats_words_are(tmp_path):
     from meshpool_harness.core.tools import Workspace
     ws = Workspace(str(tmp_path), str(tmp_path / "run"))
     ws.person_words = lambda: ["Cork lost EUR 640k.", "Extra rent is EUR 40k."]
     env = ws._scratch({})
-    folder = Path(env["TMPDIR"])
+    folder, said = Path(env["TMPDIR"]), Path(env["MH_REQUEST"])
     try:
-        text = (folder / "request.txt").read_text(encoding="utf-8")
+        text = said.read_text(encoding="utf-8")
         assert "Cork lost EUR 640k." in text and "Extra rent is EUR 40k." in text
         assert (folder / "deck.py").is_file()
+        assert not list(folder.rglob("request.txt"))            # a script may pack that folder whole for the person
         ws.person_words = lambda: ["My name stays out.\nOnly 12 later words."]
         ws._scratch({})
-        again = (folder / "request.txt").read_text(encoding="utf-8")
+        again = said.read_text(encoding="utf-8")
         assert again == "Only 12 later words."                  # the lines with a figure, and nothing else
         ws.person_words = lambda: ["No figure at all."]
-        ws._scratch({})
-        assert not (folder / "request.txt").exists()
+        assert "MH_REQUEST" not in ws._scratch({"MH_REQUEST": "/of/another/chat"})
+        assert not said.exists()
         ws.person_words = lambda: ["7 é" * 100_000]
         ws._scratch({})
-        assert 150_000 < (folder / "request.txt").stat().st_size <= 200_000
+        assert 150_000 < said.stat().st_size <= 200_000
     finally:
         import shutil
         shutil.rmtree(folder, True)
@@ -250,7 +251,7 @@ def test_the_agent_puts_the_persons_words_on_the_workspace(tmp_path):
     env = a.ws._scratch({})
     folder = Path(env["TMPDIR"])
     try:
-        assert "Sales reached EUR 8.9m." in (folder / "request.txt").read_text(encoding="utf-8")
+        assert "Sales reached EUR 8.9m." in Path(env["MH_REQUEST"]).read_text(encoding="utf-8")
     finally:
         import shutil
         shutil.rmtree(folder, True)
@@ -280,9 +281,10 @@ def test_a_new_conversation_starts_without_the_words_of_the_last(tmp_path):
     a._user_said = ["Sales reached EUR 8.9m."]
     a.reset()
     a._user_said = [*a._user_said, "Rent is EUR 40k."]
-    folder = Path(a.ws._scratch({})["TMPDIR"])
+    env = a.ws._scratch({})
+    folder = Path(env["TMPDIR"])
     try:
-        assert (folder / "request.txt").read_text(encoding="utf-8") == "Rent is EUR 40k."
+        assert Path(env["MH_REQUEST"]).read_text(encoding="utf-8") == "Rent is EUR 40k."
     finally:
         import shutil
         shutil.rmtree(folder, True)

@@ -4190,7 +4190,7 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
         self.ws.should_stop = lambda: self._stop
         self.ws.get_mode = lambda: self.mode
         self.ws.net_off = lambda: self._net_off()   # commands get no network while the internet is off
-        self.ws.person_words = self._user_texts     # request.txt in the throwaway folder, for the deck's figures
+        self.ws.person_words = self._user_texts     # deck.py looks its figures up in them (MH_REQUEST)
         self.mcp = mcp
         self.emit = emit or (lambda ev: None)       # the property below: every event counts as activity
         if approve is not None:
@@ -5938,6 +5938,13 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
                         and self.messages[-1].get("role") == "user" and self._last_user_index() == len(self.messages) - 1):
                     g["empty_first"] = True             # the first reply of a turn: the same request once more, before the person has to
                     continue
+                if not calls and not content.strip() and not said and g.get("drafts"):
+                    # the answer was there and went back for one more look at the file: it stands when nothing better comes
+                    final = g["drafts"][-1][0]
+                    self.messages.append({"role": "assistant", "content": final})
+                    self.emit({"type": "assistant", "text": final, "streamed": False, "has_tools": False})
+                    final = self._review_closing(g, final)
+                    break
                 if not calls and not content.strip() and not said and cut_off:
                     # every reply went on thinking until the room was full: said in words, never an empty reply
                     final = ("The model ran out of room before it could answer, several times in a row, so this is not "

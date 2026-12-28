@@ -148,6 +148,7 @@ def test_a_deck_over_thirty_two_pages_stops_at_thirty_two(tmp_path):
     assert len(r["shots"]) == 8
     assert r["shots"][0][0] == "pages 1 to 4 of 34"
     assert r["shots"][-1][0] == "pages 29 to 32 of 34"
+    assert "Only the first 32 are shown small" in " ".join(r["notes"]) and "Every page" not in " ".join(r["notes"])
 
 
 def test_a_whole_deck_look_counts_the_pages_it_showed(tmp_path):
@@ -263,6 +264,42 @@ def test_a_looked_at_deck_gets_no_extra_round(proj_home, tmp_path, monkeypatch):
     again, final = L._gate(a, g, "The deck is ready.")
     assert again is False
     assert not any(m.get("role") == "user" and ASK_LOOK in str(m.get("content")) for m in a.messages)
+
+
+def _booked(proj, *changed):
+    return SimpleNamespace(root=str(proj), turns=lambda: [{"n": 1, "done": False, "changed": [dict(zip(("path", "status"), c)) for c in changed]}])
+
+
+def test_a_deck_built_in_the_background_and_viewed_is_not_sent_back(proj_home, tmp_path, monkeypatch):
+    """The build came through bash_start, so no step before the view looks like a write; the ls after it does."""
+    a, g, _ = _ready(proj_home, 3)
+    a.trace = [{"tool": "bash_start", "ok": True, "arg": "python make.py"}, {"tool": "bash_output", "ok": True},
+               {"tool": "mcp__meshpool_browser__view_output", "ok": True, "arg": "draft.pptx"}, {"tool": "bash", "ok": True, "arg": "mv draft.pptx quarter.pptx"}]
+    monkeypatch.setattr(L, "render_doc", lambda *a, **k: _clean_render(tmp_path, 3))
+    assert L._gate(a, g, "The deck is ready.")[0] is False
+
+
+def test_the_persons_deck_in_a_subfolder_is_not_sent_back(proj_home, tmp_path, monkeypatch):
+    a, g, _ = _ready(proj_home, 3)
+    (proj_home / "sub").mkdir()
+    theirs = _deck(proj_home / "sub" / "theirs.pptx", 3)
+    a.ws.turn_files.clear()
+    a.ws.turn_files.add(str(theirs))
+    monkeypatch.setattr(L, "render_doc", lambda *a, **k: _clean_render(tmp_path, 3))
+    a.checkpoint = _booked(proj_home, ("sub/theirs.pptx", "modified"))
+    assert L._gate(a, dict(g), "Updated the deck.")[0] is False
+    a.checkpoint = None                                          # nothing says whether it is new: no round
+    assert L._gate(a, dict(g), "Updated the deck.")[0] is False
+    a.checkpoint = _booked(proj_home, ("sub/theirs.pptx", "added"))
+    assert L._gate(a, dict(g), "The deck is ready.")[0] is True
+
+
+def test_a_view_of_the_persons_own_deck_is_no_look_at_the_new_one(proj_home, tmp_path, monkeypatch):
+    a, g, _ = _ready(proj_home, 3)
+    g["decks0"] = {"last year.pptx": {"sha": "x"}}
+    a.trace = [{"tool": "view_output", "ok": True, "arg": "last year.pptx"}, {"tool": "bash", "ok": True}]
+    monkeypatch.setattr(L, "render_doc", lambda *a, **k: _clean_render(tmp_path, 3))
+    assert L._gate(a, g, "The deck is ready.")[0] is True
 
 
 def test_an_edited_deck_that_existed_before_is_not_sent_back_when_clean(proj_home, tmp_path, monkeypatch):

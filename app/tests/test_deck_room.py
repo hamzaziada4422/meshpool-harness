@@ -134,3 +134,44 @@ def test_an_option_whose_name_holds_another_keeps_its_own_colour():
     d = Deck()
     d.options("Buy", "Buy later")
     assert d._hue("Buy later") not in (None, d._hue("Buy")) and d._hue("Buy") is not None
+
+
+def test_a_heading_gives_way_with_the_rows_under_it(tmp_path):
+    """This table fitted when headings had 16 points: at 18 in every step it ran out of the page."""
+    d = Deck()
+    p = d.page("All regions reported a loss", source="Accounts, May 2026")
+    p.table(p.body, [["Region", "Result"]] + [(f"Region {i}", f"-{1000 + i:,d}") for i in range(15)], title="Quarterly results " * 7)
+    assert d.save(tmp_path / "t.pptx") == []
+    gf = next(s for s in d.pages[0].slide.shapes if s.name == "Table")
+    assert (gf.top + sum(r.height for r in gf.table.rows)) / 914400 < 6.8
+
+
+def test_a_timeline_takes_the_size_its_words_fit_at(tmp_path):
+    d = Deck()
+    p = d.page("The work ends in July", source="Plan")
+    p.timeline(p.body, *((f"{i} May", "Implementation") for i in range(1, 8)))
+    assert not [w for _, w in d.save(tmp_path / "t.pptx") if "too wide" in w]
+    sizes = {r.font.size.pt for s in d.pages[0].slide.shapes if s.name == "Timeline text" for r in s.text_frame.paragraphs[0].runs}
+    assert sizes == {16}
+
+
+def test_a_comparison_in_words_keeps_its_names_and_needs_no_source(tmp_path):
+    d = Deck()
+    p = d.page("Project TRUE is easier to staff")
+    p.compare(p.body, ["TRUE", "FLEX"], [("Staffing", "In-house", "Contractors")], pick=0)
+    assert not [w for _, w in d.save(tmp_path / "c.pptx") if "source" in w]
+    t = next(s for s in d.pages[0].slide.shapes if s.name == "Table").table
+    assert [t.cell(0, c).text for c in range(3)] == ["", "TRUE", "FLEX"]
+    d = Deck()
+    p = d.page("Buying costs less")
+    p.compare(p.body, ["Buy", "Lease"], [("Cost", "EUR 0.4m", "EUR 0.6m")], pick=0)
+    assert [w for _, w in d.save(tmp_path / "s.pptx") if "source" in w]
+
+
+@pytest.mark.parametrize("title,told", [("North is the only site losing money in 2026", False), ("North was the only site losing money in 2025", True)])
+def test_last_years_losses_say_nothing_about_this_years_title(tmp_path, title, told):
+    d = Deck()
+    p = d.page(title, source="Accounts")
+    p.table(p.body, [["Site", "Result 2025", "Result 2026"], ["North", "-40", "-30"], ["South", "-20", "10"], ["West", "5", "8"]])
+    d.save(tmp_path / "y.pptx")
+    assert bool([w for _, w in d._advice() if "one alone loses" in w]) is told

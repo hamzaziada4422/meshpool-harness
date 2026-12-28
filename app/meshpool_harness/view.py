@@ -134,9 +134,8 @@ def _deck_sheets(pdf: Path, out: Path, stem: str, width: int = 1200) -> tuple[li
         shots.append((f"pages {a} to {b} of {n}", f))
         texts[f] = "\n".join(f"page {i} of {n}\n{page_text.get(i, '')}".rstrip() for i in nums)
     notes = [f"{n} page{'s' if n != 1 else ''} in all.",
-             "Every page is shown small. Ask for pages to see one large."]
-    if n > MAX_SHEET_PAGES:
-        notes.append(f"Showing the first {MAX_SHEET_PAGES}.")
+             ("Every page is" if n <= MAX_SHEET_PAGES else f"Only the first {MAX_SHEET_PAGES} are")
+             + " shown small. Ask for pages to see one large" + (" or to see the others." if n > MAX_SHEET_PAGES else ".")]
     return shots, notes
 
 
