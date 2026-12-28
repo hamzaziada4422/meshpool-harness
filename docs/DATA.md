@@ -1,6 +1,6 @@
 # Where your data goes
 
-This page says what stays on your computer, what is sent to the model, and what "Report this" sends. Items marked "(to be confirmed)" are controls on the meshpool gateway that the gateway owner has not yet confirmed.
+This page says what stays on your computer, what is sent to the model, what web search sends, and what "Report this" sends. Items marked "(to be confirmed)" are controls on the meshpool gateway that the gateway owner has not yet confirmed.
 
 ## What stays on your computer
 
@@ -18,11 +18,15 @@ Search finds chats and files by meaning, in English and Arabic, with word lists 
 
 Your files stay in the folders you allow. meshpool does not upload them anywhere on its own. Chats can be deleted after a number of days you choose in Settings, Your data.
 
+New chats start in Skip permissions, unless you chose another mode. In that mode meshpool does not ask before commands, edits, installs, the internet or paths outside the folder. It still asks once before real destruction: deleting a database, deleting a folder recursively outside the working folder (or the home, root or working folder itself), deleting an existing file outside the chat's folder, a force push or history rewrite on a shared branch, losing uncommitted work, formatting a disk, deleting cloud resources, a connector change its server marks as destructive, and before a file or something private it read goes to another computer.
+
 meshpool keeps its own folder tidy (0.0.43). A chat started without a folder of yours works in its own folder, `chats/<id>` in the data folder. Temp files there (`tmp/`, caches, files named `tmp_*` or `*.tmp`, and meshpool's own working copies in `.meshpool/work`) are deleted once the chat has not used them for 6 hours (`MH_TEMP_KEEP_HOURS`). Temp folders that a meshpool process left in the system temp folder when it crashed are deleted too. The data folder stays under a storage limit, 15 GB by default (Settings, Your data, Storage; `MH_STORAGE_LIMIT_GB`). When it goes over, meshpool deletes more temp files, then the oldest Undo copies, then the app window's cache. It never deletes outputs, chats or files you attached. If only those are left, the Storage card says so and leaves the choice to you. Folders you chose yourself are never cleaned.
+
+Undo copies are kept in the data folder. File contents sit in `runs/checkpoints/`, shared by chats that work in the same folder. Each chat keeps its turn list in `runs/sessions/<id>/checkpoints/`. The copies include files of the chat's folder, including `chats/<id>` when the chat has no folder of yours.
 
 The quick window. meshpool takes a picture of the screen, or copies the text you selected in another app, only when you press that button in the quick window. It shows you what it took, and nothing is sent until you send your message. Until then it is kept on this computer with the window, so that it is still there when the window loads again; it is removed when you send it, take it off, or start meshpool again. The text comes through the clipboard, and what was on the clipboard before is put back. The shortcut you chose is kept in `quick.json` in the data folder.
 
-Odoo and Shopify (0.0.52). When you connect one, meshpool on this computer talks straight to the address you entered, with the key you made there. The address is in `connectors.json` and the key in `mcp-auth.json`, which only your user account can read. Chats can read what your key allows, and meshpool asks before it changes anything.
+Odoo and Shopify (0.0.52). When you connect one, meshpool on this computer talks straight to the address you entered, with the key you made there. The address is in `connectors.json` and the key in `mcp-auth.json`, which only your user account can read. Chats can read what your key allows. A change those connectors mark as destructive still asks first, including in Skip permissions.
 
 Sign in with meshpool (0.0.44). At start-up the app asks meshpool's sign-in service for the gateway it uses (`id.meshpool.ai`, or `id.stg.meshpool.ai` for staging) whether it accepts the desktop app. The request carries no account details and no key. The yes or no is kept in `signin_probe.json` in the data folder. When you sign in, the service sends back a meshpool key for this computer, which is saved like a pasted key; it appears on your API keys page at meshpool.ai, and revoking it there signs this computer out. From 0.0.46 signing in is the only way to connect a meshpool account; the app can point at meshpool's staging server for testing (Production / Staging under the Sign in button), which only changes the address it uses. `MH_MESHPOOL_SIGNIN=0` turns all of this off and brings back the key box.
 
@@ -42,6 +46,10 @@ Read aloud uses this computer's own voices only; the text of a reply goes nowher
 
 This travels through the meshpool gateway (`https://llm.meshpool.ai/v1`) to the model provider that serves the model you chose. If you set your own endpoint and key in Settings, it goes to that endpoint instead, and its terms apply. Connectors you turn on send requests to those services as well.
 
+## Web search
+
+Search words go from this computer straight to outside search engines. By default meshpool asks Exa, You.com, Tavily, Context.dev, a metasearch library (Brave, Yahoo, Mojeek and Startpage), Bing, Yahoo, Brave, DuckDuckGo and Mwmbl. A search key in Settings (Brave, Tavily, Serper or a SearXNG address) is tried first. Turn web access off with Use the internet in Settings, Capabilities (`MH_INTERNET=0`), or with No internet for this chat, or No internet in this project.
+
 ## What "Report this" sends
 
 Today, **Report this** opens a new issue on GitHub in your browser, with a form pre-filled with:
@@ -54,14 +62,21 @@ Nothing is sent until you press Submit on GitHub. Your chats and files are not a
 
 ## Personal data on this computer
 
-What the chat shows, incident logs, support reports and error details hide email addresses, phone numbers, US social
+What the chat shows, incident logs and error details hide email addresses, phone numbers, US social
 security numbers, card numbers (13 to 19 digits that pass the Luhn check) and the user name in a home folder path
 (`/home/jane` becomes `~`), next to keys and passwords (`redact.py`). Names and addresses written as words are not
-detected. Every request to a model has the same data replaced with `[email]`, `[phone]`, `[SSN]`, `[card]` and `~` before it
-leaves this computer, in your messages, tool results, tool call arguments and file text (keys and passwords are left
-alone there, because an agent may need them to fix a broken file). This is on by default. A task that must use an
-address then has to be done with "Hide personal data from the model" set to `2` (only social security and card numbers
-are hidden) or `0` (nothing is hidden), in Settings or with `MH_SCRUB_PERSONAL`. This is a local scrub. It does not replace masking on the gateway (below).
+detected. Copy diagnostics hides keys, the home folder, email addresses, phone numbers and card numbers.
+
+A chat request to a model has email addresses, phone numbers, card numbers and US social security numbers taken out before
+it leaves this computer: in your messages, tool results, tool calls and file text. Each one is replaced with a numbered
+word such as `[email-1]`, and when the answer comes back meshpool puts the real value in again, so the reply reads normally
+and a file or command the model writes holds the real value. The parts of meshpool that build slides, workbooks and
+documents on their own use the plain words `[email]`, `[phone]`, `[SSN]` and `[card]`, and `~` for the home folder.
+
+What is not taken out: pictures and scanned pages, names and postal addresses, keys and passwords in a file (an agent may
+need them to fix that file), folder names in a path, web search words, and what you do with another agent such as Claude
+Code. "Hide personal data from the model" in Settings (`MH_SCRUB_PERSONAL`) is on by default; `2` hides only card and social
+security numbers, and `0` hides nothing. This happens on this computer. It does not replace masking on the gateway (below).
 
 ## Gateway controls (to be confirmed)
 
