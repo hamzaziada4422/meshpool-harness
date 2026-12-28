@@ -274,7 +274,8 @@ def test_a_deck_built_in_the_background_and_viewed_is_not_sent_back(proj_home, t
     """The build came through bash_start, so no step before the view looks like a write; the ls after it does."""
     a, g, _ = _ready(proj_home, 3)
     a.trace = [{"tool": "bash_start", "ok": True, "arg": "python make.py"}, {"tool": "bash_output", "ok": True},
-               {"tool": "mcp__meshpool_browser__view_output", "ok": True, "arg": "draft.pptx"}, {"tool": "bash", "ok": True, "arg": "mv draft.pptx quarter.pptx"}]
+               {"tool": "mcp__meshpool_browser__view_output", "ok": True, "arg": '{"path": "final-notes.pptx"}'}, {"tool": "bash", "ok": True, "arg": "python tidy.py; mv final-notes.pptx quarter.pptx"}]
+    g["decks0"] = {"notes.pptx": {"sha": "x"}}
     monkeypatch.setattr(L, "render_doc", lambda *a, **k: _clean_render(tmp_path, 3))
     assert L._gate(a, g, "The deck is ready.")[0] is False
 
@@ -297,9 +298,21 @@ def test_the_persons_deck_in_a_subfolder_is_not_sent_back(proj_home, tmp_path, m
 def test_a_view_of_the_persons_own_deck_is_no_look_at_the_new_one(proj_home, tmp_path, monkeypatch):
     a, g, _ = _ready(proj_home, 3)
     g["decks0"] = {"last year.pptx": {"sha": "x"}}
-    a.trace = [{"tool": "view_output", "ok": True, "arg": "last year.pptx"}, {"tool": "bash", "ok": True}]
+    a.trace = [{"tool": "view_output", "ok": True, "arg": '{"path": "old/last year.pptx", "pages": "1"}'}, {"tool": "bash", "ok": True}]
     monkeypatch.setattr(L, "render_doc", lambda *a, **k: _clean_render(tmp_path, 3))
     assert L._gate(a, g, "The deck is ready.")[0] is True
+
+
+@pytest.mark.parametrize("cmd", ["mv incoming/user.pptx handout.pptx", "cp incoming/user.pptx handout.pptx", "curl -o handout.pptx https://x.test/a.pptx"])
+def test_a_deck_that_was_only_moved_copied_or_fetched_is_not_sent_back(proj_home, tmp_path, monkeypatch, cmd):
+    a, g, _ = _ready(proj_home, 3, "handout.pptx")
+    a.trace = [{"tool": "bash", "ok": True, "arg": cmd}]
+    monkeypatch.setattr(L, "render_doc", lambda *a, **k: _clean_render(tmp_path, 3))
+    a.checkpoint = _booked(proj_home, ("handout.pptx", "added"))
+    assert L._gate(a, dict(g), "It is there.")[0] is False
+    a.trace.append({"tool": "bash", "ok": True, "arg": "python3 check.py"})
+    a.checkpoint = _booked(proj_home, ("handout.pptx", "added"), ("incoming/user.pptx", "deleted"))
+    assert L._gate(a, dict(g), "It is there.")[0] is False
 
 
 def test_an_edited_deck_that_existed_before_is_not_sent_back_when_clean(proj_home, tmp_path, monkeypatch):

@@ -8,7 +8,7 @@ from pptx.enum.dml import MSO_THEME_COLOR as TC
 
 APP = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(APP / "defaults" / "skills" / "slides"))
-from deck import Deck  # noqa: E402
+from deck import Box, Deck  # noqa: E402
 
 ROWS = [["Shop", "Result"], *[[f"Shop {i}", f"EUR {i}00k"] for i in range(1, 6)]]
 THREE = ("Revenue fell in spring", "Staff cost rose all the same", "Rent goes up in June")
@@ -146,6 +146,21 @@ def test_a_heading_gives_way_with_the_rows_under_it(tmp_path):
     assert (gf.top + sum(r.height for r in gf.table.rows)) / 914400 < 6.8
 
 
+def test_what_fitted_on_a_page_before_fits_now(tmp_path):
+    """Columns were cut for 16 points and kept when the rows shrank; and two parts under each other were read as overlapping."""
+    d = Deck()
+    p = d.page("Operating update", source="Operations report")
+    row = ["team team location Operations scheduled", "Ready warranty Maintenance Deployment scheduled Ready under", "approved warranty Maintenance"]
+    p.table(p.body, [["Ready", "under", "North"]] + [row] * 12, title="Deployment status")
+    p = d.page("The service remains available", source="Service records")
+    b = p.body
+    p.text(b, "Work finished.", head="Quarterly results " * 7)
+    p.text(Box(b.x, b.y + .90, b.w, b.h - .90), *["The rest of the work follows the plan."] * 6, head="Next steps")
+    assert d.save(tmp_path / "t.pptx") == []
+    gf = next(s for s in d.pages[0].slide.shapes if s.name == "Table")
+    assert (gf.top + sum(r.height for r in gf.table.rows)) / 914400 < 6.8
+
+
 def test_a_timeline_takes_the_size_its_words_fit_at(tmp_path):
     d = Deck()
     p = d.page("The work ends in July", source="Plan")
@@ -162,6 +177,10 @@ def test_a_comparison_in_words_keeps_its_names_and_needs_no_source(tmp_path):
     assert not [w for _, w in d.save(tmp_path / "c.pptx") if "source" in w]
     t = next(s for s in d.pages[0].slide.shapes if s.name == "Table").table
     assert [t.cell(0, c).text for c in range(3)] == ["", "TRUE", "FLEX"]
+    d = Deck()
+    p = d.page("Both speak the new protocol")
+    p.compare(p.body, ["Buy", "Lease"], [("Protocol", "IPv6", "IPv4"), ("Norm", "ISO 27001", "None")], pick=0)
+    assert not [w for _, w in d.save(tmp_path / "i.pptx") if "source" in w]
     d = Deck()
     p = d.page("Buying costs less")
     p.compare(p.body, ["Buy", "Lease"], [("Cost", "EUR 0.4m", "EUR 0.6m")], pick=0)

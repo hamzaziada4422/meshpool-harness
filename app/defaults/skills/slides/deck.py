@@ -31,9 +31,10 @@ from pptx.util import Emu, Inches, Pt
 W, H, EDGE, GAP = 13.333, 7.5, 0.6, 0.35
 TITLE, HEAD, HEAD_LOW, BODY, MID, MIN, TABLE, TABLE_MID, TABLE_MIN, LABEL, SOURCE, FIGURE, COVER = 24, 18, 16, 18, 16, 14, 16, 14, 12, 12, 10, 34, 40
 AIR, TALL = 24, 1.8           # points between paragraphs at most, and how far the rows of a table may spread, when the page has room
+ASKED = 1                     # the step of the type sizes a script's boxes are read at: 16 points for words
 # A screen, and a sheet that is printed and read in the hand: a teaser, a fact sheet, a tear sheet.
-_SCREEN = dict(W=W, H=H, EDGE=EDGE, GAP=GAP, TITLE=TITLE, HEAD=HEAD, HEAD_LOW=HEAD_LOW, BODY=BODY, MID=MID, MIN=MIN, TABLE=TABLE, TABLE_MID=TABLE_MID, TABLE_MIN=TABLE_MIN, AIR=AIR, TALL=TALL, LABEL=LABEL, SOURCE=SOURCE, FIGURE=FIGURE, COVER=COVER)
-_SHEET = dict(W=8.27, H=11.69, EDGE=0.7, GAP=0.28, TITLE=18, HEAD=12, HEAD_LOW=12, BODY=11, MID=10, MIN=10, TABLE=10, TABLE_MID=10, TABLE_MIN=9, AIR=14, TALL=1.35, LABEL=9, SOURCE=8, FIGURE=24, COVER=30)
+_SCREEN = dict(W=W, H=H, EDGE=EDGE, GAP=GAP, TITLE=TITLE, HEAD=HEAD, HEAD_LOW=HEAD_LOW, BODY=BODY, MID=MID, MIN=MIN, TABLE=TABLE, TABLE_MID=TABLE_MID, TABLE_MIN=TABLE_MIN, AIR=AIR, TALL=TALL, ASKED=ASKED, LABEL=LABEL, SOURCE=SOURCE, FIGURE=FIGURE, COVER=COVER)
+_SHEET = dict(W=8.27, H=11.69, EDGE=0.7, GAP=0.28, TITLE=18, HEAD=12, HEAD_LOW=12, BODY=11, MID=10, MIN=10, TABLE=10, TABLE_MID=10, TABLE_MIN=9, AIR=14, TALL=1.35, ASKED=0, LABEL=9, SOURCE=8, FIGURE=24, COVER=30)
 INK, PAPER, DARK, TINT, MAIN, MARK, MUTED, GOOD, BAD = (TC.TEXT_1, TC.BACKGROUND_1, TC.TEXT_2, TC.BACKGROUND_2, TC.ACCENT_1,
                                                        TC.ACCENT_2, TC.ACCENT_3, TC.ACCENT_4, TC.ACCENT_5)
 COLORS = {"ink": "22282B", "dark": "183A37", "tint": "EEF2F1", "main": "1F6F68", "mark": "C8553D", "muted": "A3ADB0",
@@ -763,15 +764,17 @@ def _read_given(files, extra=""):
             bad.append(f"{name} is missing or cannot be read, so no figure is called unknown")
         else:
             bits.append(got)
-    here = Path(os.environ.get("MH_REQUEST") or os.devnull)      # what the person wrote, when the app runs the script
-    try:
-        if here.is_file() and here.stat().st_size <= _FILE_MAX:
-            bits.append(here.read_text(encoding="utf-8", errors="replace"))
-    except OSError:
-        pass
+    said = os.environ.get("MH_REQUEST") or ""                   # what the person wrote, when the app runs the script
+    if said:
+        bits.append(said)
+    if said.endswith("\n[cut]"):
+        bad.append("the person wrote more than can be looked through, so no figure is called unknown")
     if extra:
         bits.append(extra)
     return "\n".join(bits), bad
+
+
+_AMOUNT = re.compile(r"\d\s?%|[$€£¥]\s?\d|\b(?:EUR|USD|GBP|EGP|AED|SAR|OMR|KWD|QAR|CHF)\s?\d")      # IPv6 and ISO 27001 are names
 
 
 class _Name(str):
@@ -788,7 +791,8 @@ class Part:
         self.y, self.h = slot.y, slot.h if flex else high(0)
 
     def drawn(self):
-        return Box(self.slot.x, self.slot.y, self.slot.w, self.slot.h if self.flex else min(self.slot.h, self.high(0)))
+        """Where the script meant it to stand, by the size of type its boxes are thought in."""
+        return Box(self.slot.x, self.slot.y, self.slot.w, self.slot.h if self.flex else min(self.slot.h, self.high(ASKED)))
 
 
 class Tree:
@@ -1039,7 +1043,7 @@ class Page:
             else:
                 raise ValueError(f'pick must be an option name or 0 to {len(opts) - 1} ({", ".join(opts)}), got {pick!r}')
         self.table(box, [["", *map(_Name, opts)], *rows], title=title)
-        if not any(re.search(r"\d", str(c)) for r in rows for c in r[1:]):
+        if not any(_AMOUNT.search(str(c)) for r in rows for c in r[1:]):
             self.parts[-1].what = self.parts[-1].what.replace("the table", "the comparison", 1)      # words need no source
         self.made[-1] = ("compare", box, {"options": opts, "rows": [["" if c is None else str(c) for c in r] for r in rows], "title": title})
         t = self.parts[-1].shapes[-1].table
@@ -1218,19 +1222,24 @@ class Page:
         rows = rows[:1] + [[re.sub(r"^(\*\*)?-(?=[\d€$£])", lambda m: (m[1] or "") + "\u2212", v) if figs[c] else v for c, v in enumerate(r)] for r in rows[1:]]
         strong = {0, *mark, *([len(rows) - 1] if total else [])}
         gap = [0.0 if not c else GAP if figs[c - 1] and not figs[c] else 0.5 * GAP for c in range(nc)]     # words after a column of figures
-        if not widths:
-            widths = [max(0.5, min(4.5, max(_wide(_plain(r[c]), TABLE, i in strong) for i, r in enumerate(rows)) + 0.08)) + gap[c] for c in range(nc)]
+        given = widths
+
+        def shares(size):
+            if given:
+                return [box.w * w / sum(given) for w in given]
+            widths = [max(0.5, min(4.5, max(_wide(_plain(r[c]), size, i in strong) for i, r in enumerate(rows)) + 0.08)) + gap[c] for c in range(nc)]
             widest = max((w for w, f in zip(widths, figs) if f), default=0)
             if widest < 0.5 * sum(widths):
                 widths = [max(w, 0.8 * widest) if f else w for w, f in zip(widths, figs)]       # figures stand in even columns
             while sum(widths) > box.w and max(widths) > 1.2:                         # the longest words wrap, dates and names do not
                 widths[widths.index(max(widths))] -= 0.05
-        cw = [box.w * w / sum(widths) for w in widths]
+            return [box.w * w / sum(widths) for w in widths]
         heads, top, head_at = self._head(box, title)
         sizes = [TABLE, TABLE_MID, TABLE_MIN]
+        cols = [shares(s) for s in (TABLE, TABLE_MID, TABLE_MID)]                   # columns fit the size the words have
 
         def heights(step):
-            s = sizes[step]
+            s, cw = sizes[step], cols[step]
             return [max(_lines(r[c], s, cw[c] - gap[c], i in strong) for c in range(nc)) * s * 1.2 / 72 + s * (0.011 if i else 0.005) for i, r in enumerate(rows)]
         gf = self.slide.shapes.add_table(len(rows), nc, Inches(box.x), Inches(box.y + top(0)), Inches(box.w), Inches(sum(heights(0))))
         gf.name, t = "Table", gf.table
@@ -1241,7 +1250,7 @@ class Page:
             pr.set("rtl", "1")
         pr.find(qn("a:tableStyleId")).text = "{2D5ABB26-0587-4C30-8999-92F81FD0307C}"
         for c in range(nc):
-            t.columns[c].width = Inches(cw[c])
+            t.columns[c].width = Inches(cols[0][c])
         for i, r in enumerate(rows):
             last = total and i == len(rows) - 1
             for c, val in enumerate(r):
@@ -1262,6 +1271,8 @@ class Page:
             hs = heights(step)
             more = max(1.0, min(TALL, (h - top(step) - hs[0]) / max(0.1, sum(hs[1:]))))
             hs = [x * (more if i else 1) for i, x in enumerate(hs)]
+            for c in range(nc):
+                t.columns[c].width = Inches(cols[step][c])
             for i, x in enumerate(hs):
                 t.rows[i].height = Inches(x)
                 for c in range(nc):

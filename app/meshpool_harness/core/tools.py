@@ -2582,37 +2582,25 @@ class Workspace:
             import weakref                              # removed with the workspace, or at exit at the latest
             weakref.finalize(self, shutil.rmtree, d, True)
         env["TMPDIR"] = env["TMP"] = env["TEMP"] = d
-        self._write_request(env)                        # the person's words, for deck.py to look figures up in
+        self._say_request(env)                         # the person's words, for deck.py to look figures up in
         return env
 
-    def _write_request(self, env: dict) -> None:
-        """The lines with a figure from this chat's own messages, for deck.py to look figures up in (MH_REQUEST names the file).
-        In a folder of its own, not in the throwaway folder: a script may pack that whole for the person. Never in a project
-        or a git folder (TMPDIR can point there): it holds what the person wrote."""
+    def _say_request(self, env: dict) -> None:
+        """MH_REQUEST: the lines with a figure from this chat's own messages, for deck.py to look figures up in. Given to the
+        command and written nowhere: no file that a script packs, another chat reads or git shows."""
         env.pop("MH_REQUEST", None)
         got = self.__dict__.get("person_words")
         if got is None:
             return
         try:
-            d = self.__dict__.get("_request_dir")
-            if not d or not os.path.isdir(d):
-                import tempfile
-                import weakref
-                d = self.__dict__["_request_dir"] = tempfile.mkdtemp(prefix="meshpool-scratch-said-")
-                weakref.finalize(self, shutil.rmtree, d, True)
-            f = Path(d, "request.txt")
-            up = Path(d).resolve().parents
-            if self.root.resolve() in up or any((p / ".git").exists() for p in up):
-                return
-            said = "\n".join(str(x) for x in (got() if callable(got) else got) or [])
-            text = "\n".join(x for x in said.splitlines() if re.search(r"\d", x)).encode("utf-8")[:200_000].decode("utf-8", "ignore")
+            said = "\n".join(str(x) for x in (got() if callable(got) else got) or []).replace("\0", "")
+            text = "\n".join(x for x in said.splitlines() if re.search(r"\d", x)).encode("utf-8", "ignore")
+            if len(text) > 30_000:                         # Windows takes 32,767 characters in one variable
+                text = text[:30_000].rpartition(b"\n")[0] + b"\n[cut]"
             if text:
-                f.write_text(text, encoding="utf-8")
-                env["MH_REQUEST"] = str(f)
-            else:
-                f.unlink(missing_ok=True)
-        except Exception as e:  # noqa: BLE001 - a command still runs when the words cannot be written
-            swallowed(e, "tools._write_request")
+                env["MH_REQUEST"] = text.decode("utf-8", "ignore")
+        except Exception as e:  # noqa: BLE001 - a command still runs without the words
+            swallowed(e, "tools._say_request")
 
     def _net_refusal(self, command, env, local=True) -> str:
         """The internet is off for this chat. Every command is pointed at a closed proxy; where this computer cannot

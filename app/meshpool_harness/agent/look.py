@@ -391,15 +391,17 @@ def doc_target(agent, g: dict, changed: list[Path] | None = None) -> dict | None
     return out
 
 
-_SCRIPT = re.compile(r"^(bash|shell|exec_command|run_python|python)$")
+_SCRIPT = re.compile(r"^(bash|bash_start|bash_many|shell|exec_command|run_python|python)$")
+_BUILDS = re.compile(r"python|node|\.py\b|\.m?js\b|<<", re.I)        # a copy, a move or a download makes no deck
 
 
 def _unlooked_new_deck(agent, g: dict, path: Path, steps: list) -> bool:
-    """A new .pptx this turn wrote with a script, and no deck but the person's own was viewed. In doubt it was looked at: a
-    draft viewed under another name counts, as a needless round is worse than a missed one."""
+    """A new .pptx this turn built with a script, and no deck but the person's own was viewed. In doubt it was looked at, or
+    is the person's: a needless round is worse than a missed one."""
     if path.suffix.lower() != ".pptx":
         return False
-    if not any(_SCRIPT.match(str(t.get("tool", "")).replace("-", "_")) and t.get("ok", True) for t in steps):
+    if not any(_SCRIPT.match(str(t.get("tool", "")).replace("-", "_")) and t.get("ok", True)
+               and (not t.get("arg") or _BUILDS.search(str(t["arg"]))) for t in steps):
         return False
     snaps = g.get("decks0")                              # the decks at the top of the folder as the turn began
     theirs = set(snaps) if isinstance(snaps, dict) else set()
@@ -408,17 +410,24 @@ def _unlooked_new_deck(agent, g: dict, path: Path, steps: list) -> bool:
     try:
         cp = getattr(agent, "checkpoint", None)
         ts = cp.turns() if cp is not None else []
-        booked = {c.get("status") for c in (ts[-1].get("changed") or [] if ts and not ts[-1].get("done") else [])
-                  if Path(c.get("path") or "").name == path.name}
+        now = ts[-1].get("changed") or [] if ts and not ts[-1].get("done") else []
+        booked = {c.get("status") for c in now if Path(c.get("path") or "").name == path.name}
+        moved = any(c.get("status") == "deleted" and str(c.get("path") or "").lower().endswith(".pptx") for c in now)
     except Exception as _e:  # noqa: BLE001 - a damaged journal: only what the snapshot knows
         swallowed(_e, "agent.look._unlooked_new_deck")
-        booked = set()
-    if "modified" in booked:
+        booked, moved = set(), False
+    if moved or "modified" in booked:
         return False
     if "added" not in booked and (not isinstance(snaps, dict) or path.parent != Path(agent.root)):
         return False                                     # nothing says that it is new
     return not any(str(t.get("tool", "")).endswith("view_output") and t.get("ok", True)
-                   and not any(n in str(t.get("arg") or "") for n in theirs) for t in steps)
+                   and _viewed(t.get("arg")) not in theirs for t in steps)
+
+
+def _viewed(arg) -> str:
+    """The name of the file a view_output step showed, "" when its line does not say it whole."""
+    m = re.search(r'"path": "((?:[^"\\]|\\.)*)"', str(arg or ""))
+    return re.split(r"[/\\]+", m[1])[-1] if m else ""
 
 
 # ---------- rendering a web page -----------------------------------------------------------------------------------------

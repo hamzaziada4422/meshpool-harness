@@ -5938,8 +5938,9 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
                         and self.messages[-1].get("role") == "user" and self._last_user_index() == len(self.messages) - 1):
                     g["empty_first"] = True             # the first reply of a turn: the same request once more, before the person has to
                     continue
-                if not calls and not content.strip() and not said and g.get("drafts"):
-                    # the answer was there and went back for one more look at the file: it stands when nothing better comes
+                if (not calls and not content.strip() and not said and g.get("drafts") and (g.get("look") or {}).get("rounds")
+                        and not any(m_.get("role") == "tool" for m_ in self.messages[self._last_user_index():])):
+                    # the answer was there and went back for one look at the file, and nothing was done since: it stands
                     final = g["drafts"][-1][0]
                     self.messages.append({"role": "assistant", "content": final})
                     self.emit({"type": "assistant", "text": final, "streamed": False, "has_tools": False})
