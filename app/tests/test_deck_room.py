@@ -176,6 +176,23 @@ def test_text_on_a_page_of_its_own_making_does_not_grow_into_the_text_below(tmp_
     assert sum(q.runs[0].font.size.pt * 1.2 + (q.space_after.pt if q.space_after else 0) for q in paras) / 72 < 1.28
 
 
+def test_beside_a_shape_of_its_own_words_and_tables_take_no_air(tmp_path):
+    """The text ran into a caption the script had drawn itself, and a timeline far above its caption made every page of the deck smaller."""
+    d = Deck()
+    p = d.page("Service teams are ready", source="Plan")
+    b = p.body
+    p.slide.shapes.add_textbox(int(b.x * 914400), int((b.y + 1.29) * 914400), 4_000_000, 300_000).text_frame.text = "Signed on Friday"
+    p.text(Box(b.x, b.y, 6, b.h), "Site supervisors signed off.", "The help desk opens on Monday.", "The team completed its checks.")
+    q = d.page("The handover dates are confirmed")
+    q.slide.shapes.add_shape(1, 11_000_000, 400_000, 300_000, 300_000)
+    q.timeline(Box(b.x, b.y, 3.8, b.h), ("Monday 18 May",), ("Tuesday 9 June",), ("Friday 10 July",))
+    q.text(Box(b.x, b.y + 1.1, 3.8, b.h - 1.1), "Dates are confirmed.")
+    assert not d.save(tmp_path / "o.pptx")
+    one = next(s for s in p.slide.shapes if s.name == "Text")
+    assert (one.top + one.height) / 914400 <= b.y + 1.29
+    assert one.text_frame.paragraphs[0].runs[0].font.size.pt == 18
+
+
 def test_a_timeline_takes_the_size_its_words_fit_at(tmp_path):
     d = Deck()
     p = d.page("The work ends in July", source="Plan")

@@ -299,6 +299,29 @@ def test_a_deck_that_does_what_the_remark_asks_hears_no_second_one():
     assert not _alike(d)
 
 
+@pytest.mark.parametrize("sides", ["RRLRLLL", "RRLRLLR", "LLRRLLR"])
+def test_two_layouts_in_turn_send_no_page_to_and_fro(sides):
+    d = Deck()
+    for i, side in enumerate(sides):
+        _beside(d, f"Page number {i} says this", "bars", "RL".index(side))
+    said = [w for _, w in _alike(d)]
+    assert not said if "LLL" not in sides else "rebuild 7" in said[0] and len(said) == 1
+
+
+def test_the_order_of_the_script_changes_nothing_and_a_section_ends_a_row():
+    for section in (False, True):
+        d = Deck()
+        for i in range(3):
+            if section and i == 2:
+                d.section("What follows")
+            p = d.page(f"Page number {i} says this", source=SRC)
+            a, b = p.body.cols(3, 2)
+            parts = [lambda: p.bars(a, ["North", "South", "East"], {"Result": [3, 2, 1]}, title="Result"), lambda: p.bullets(b, "North leads.", "East is weak.")]
+            for draw in parts if i != 1 else parts[::-1]:
+                draw()
+        assert bool(_alike(d)) is not section
+
+
 # ------------------------------------------------------------------------------------------------ reader: a choice, its answer and its measures
 def _choice(cover, second, options=("Close Cork", "Extend lease")):
     d = Deck()
@@ -328,6 +351,19 @@ def test_a_deck_without_a_choice_or_in_another_script_builds_up_as_it_likes(opti
     assert not _choice("Cork: close or extend the lease?", "Operating profit fell to EUR 1.8m", options)
 
 
+@pytest.mark.parametrize("told", ["We recommend acquiring Acme", "pick"])
+def test_advice_in_other_words_is_an_answer(told):
+    d = Deck()
+    d.options("Buy Acme", "Lease Acme")
+    d.cover(told if told != "pick" else "Acme", "Board meeting")
+    p = d.page("The two ways side by side", source=SRC)
+    p.compare(p.body, ["Buy Acme", "Lease Acme"], [("Cost", "some", "more")], pick=0 if told == "pick" else None)
+    for title in ("Costs fall in both cases", "Risks are small in both", "The team should buy Acme"):
+        q = d.page(title, source=SRC)
+        q.text(q.body, "One line of words.")
+    assert not [w for w in _said(d) if "answer" in w]
+
+
 FACTS = """| Shop | Revenue | Result | Staff | Lease ends |
 |---|---|---|---|---|
 | Dublin Quay | 14,200 | 1,310 | 61 | 2031 |
@@ -348,6 +384,7 @@ def _shops(tmp_path, monkeypatch, text=FACTS, name="facts.md", table=False, seri
     if table:
         q = d.page("The shops side by side", source=SRC)
         q.table(q.body, [["Shop", "Revenue", "Staff"], *([n, "1", "2"] for n in names)])
+    d._checked()
     return [(n, w) for n, w in _advice(d) if "side by side" in w]
 
 
@@ -355,6 +392,29 @@ def _shops(tmp_path, monkeypatch, text=FACTS, name="facts.md", table=False, seri
 def test_measures_left_out_of_a_comparison_are_told(tmp_path, monkeypatch, text, name):
     (n, said), = _shops(tmp_path, monkeypatch, text, name)
     assert n == 1 and "Dublin Quay" in said and "table" in said
+
+
+def test_a_long_export_is_no_comparison_and_costs_no_time(tmp_path, monkeypatch):
+    assert not _shops(tmp_path, monkeypatch, text=FACTS + "| Sale 1 | 2 | 3 | 4 | 5 |\n" * 20_000)
+
+
+def test_the_measures_may_stand_in_columns_or_beside_the_chart_that_brings_one_out(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "facts.md").write_text(FACTS, encoding="utf-8")
+    names = ["Dublin Quay", "Galway", "Limerick", "Cork"]
+    for turned in (False, True):
+        d = Deck()
+        d.given("facts.md")
+        p = d.page("Cork lost the most", source=SRC)
+        a, b = p.body.cols(1, 1)
+        p.bars(a, names, {"Result": [1310, 720, 415, -640]}, title="Result, EUR thousand")
+        if turned:
+            p = d.page("The shops in columns", source=SRC)
+            b = p.body
+        rows = [["Shop", "Revenue", "Result", "Staff"], ["Dublin Quay", "14,200", "1,310", "61"], ["Galway", "9,850", "720", "44"], ["Limerick", "8,300", "415", "39"], ["Cork", "5,400", "-640", "31"]]
+        p.table(b, [list(x) for x in zip(*rows)] if turned else rows)
+        d._checked()
+        assert not [w for w in _said(d) if "side by side" in w or "leave the chart out" in w]
 
 
 def test_a_comparison_that_shows_them_or_has_no_more_to_show_is_not(tmp_path, monkeypatch):

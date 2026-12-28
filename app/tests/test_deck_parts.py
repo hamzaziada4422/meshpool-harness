@@ -58,7 +58,7 @@ def test_compare_reopens_editable_table_and_made(tmp_path):
     assert len(p.made) == 1
     kind, box, given = p.made[0]
     assert kind == "compare" and box == p.body
-    assert given == {"options": opts, "rows": [list(r) for r in rows], "title": "Site options compared"}
+    assert given == {"options": opts, "rows": [list(r) for r in rows], "title": "Site options compared", "pick": 1}
 
     out = tmp_path / "compare.pptx"
     faults = d.save(out)

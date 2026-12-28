@@ -327,7 +327,7 @@ class Deck:
                 say(p.n, "only", f"the title says one alone loses, and the page shows a loss for {' and '.join(losers)}")
             if p.empty > 0.38:
                 say(p.n, "empty", f"the lower {p.empty:.0%} of the page is empty: a table or chart in place of the panels, or join it with another page; more words are no cure")
-        for n, what in _same_shape_remarks(pages):
+        for n, what in _same_shape_remarks(pages, [p.n for p in self.pages if p.cover]):
             say(n, "shape", what)
         late = _answer_comes_late(self, pages)
         if late:
@@ -580,6 +580,7 @@ class Deck:
         if not self.__dict__.get("_given_called"):
             return
         blob, bad = _read_given(self.material, self.__dict__.get("_given_text") or "")
+        self._blob = blob                                       # read once at each save()
         if bad:
             self.notes += [(at, line) for line in bad]
             return
@@ -796,13 +797,17 @@ class Part:
         self.what, self.slot, self.shapes, self.high, self.put, self.most, self.flex = what, slot, shapes, high, put, most or high, flex
         self.y, self.h = slot.y, slot.h if flex else high(0)
 
+    def stay(self, step):
+        """Drawn where the script put it, with no air between its lines: what stands below may be a shape nobody here knows."""
+        self.y, self.h = self.slot.y, self.put(step, self.slot.y, self.slot.h if self.flex else self.high(step))
+
     def drawn(self):
         """Where the script meant it to stand, by the size of type its boxes are thought in."""
         return Box(self.slot.x, self.slot.y, self.slot.w, self.slot.h if self.flex else min(self.slot.h, self.high(ASKED)))
 
 
 def _free(p, parts):
-    """The height p may take where it stays where the script put it: its box, or down to the next part when that begins inside
+    """The height p may need where it stays where the script put it: its box, or down to the next part when that begins inside
     the box and p can end above it."""
     s = p.slot
     under = [q.slot.y - s.y for q in parts if q is not p and q.slot.y > s.y + 0.03
@@ -848,7 +853,7 @@ class Tree:
         """Lays the parts out in this height. Returns the height they cover."""
         if self.way == "clash":
             for p in self.parts:
-                p.y, p.h = p.slot.y, p.put(step, p.slot.y, _free(p, self.parts))
+                p.stay(step)
             return max(p.y + p.h for p in self.parts) - y
         if self.way == "one":
             p = self.parts[0]
@@ -926,7 +931,7 @@ class Page:
                     self.fault(f"{p.what} and {q.what} overlap: give each a box of its own, from .cols() or .rows()")
         if own:
             for p in self.parts:
-                p.y, p.h = p.slot.y, p.put(step, p.slot.y, _free(p, self.parts))
+                p.stay(step)
                 if p.high(step) > p.slot.h + 0.04:
                     self.fault(f"{p.what} is too long for its box: shorten it or give it more room")
             return
@@ -1060,7 +1065,7 @@ class Page:
         self.table(box, [["", *map(_Name, opts)], *rows], title=title)
         if not any(_AMOUNT.search(str(c)) for r in rows for c in r[1:]):
             self.parts[-1].what = self.parts[-1].what.replace("the table", "the comparison", 1)      # words need no source
-        self.made[-1] = ("compare", box, {"options": opts, "rows": [["" if c is None else str(c) for c in r] for r in rows], "title": title})
+        self.made[-1] = ("compare", box, {"options": opts, "rows": [["" if c is None else str(c) for c in r] for r in rows], "title": title, "pick": picked})
         t = self.parts[-1].shapes[-1].table
         for j, name in enumerate(opts):
             c = j + 1
@@ -1137,7 +1142,8 @@ class Page:
 
         def high(step):
             s = sizes[step]
-            return _date_h(s) + g_top + d_key + g_bot + max((_below_h(head, words, s) for _, _, _, _, _, head, words in drawn), default=0.0)
+            under = max((_below_h(head, words, s) for _, _, _, _, _, head, words in drawn), default=0.0)
+            return _date_h(s) + g_top + d_key + (g_bot + under if under else 0.0)
 
         def put(step, y, h):
             s = sizes[step]
@@ -2126,6 +2132,7 @@ _CUR_ANY = re.compile(r"(?:[$€£¥]|\b(?:" + _CUR_CODES + r")\b)", re.I)
 def _chart_says_nothing_new(page):
     """A bars chart of one or two bars, or whose every value already stands in a table or the headline figures."""
     shown = _table_and_headline_refs(page)
+    wide = any(kind == "table" and len(given["rows"]) > 4 and max(map(len, given["rows"])) >= 4 for kind, _, given in page.made)
     for kind, _, given in page.made:
         if kind != "bars":
             continue
@@ -2133,7 +2140,7 @@ def _chart_says_nothing_new(page):
         if len(series) == 1 and len(names) <= 2:
             return True
         vals = [v for vs in series.values() for v in vs if v is not None]
-        if vals and shown and all(_chart_amount_shown(v, given.get("title") or "", shown) for v in vals):
+        if vals and shown and not (wide and len(series) == 1 and len(names) >= 4) and all(_chart_amount_shown(v, given.get("title") or "", shown) for v in vals):
             return True
     return False
 
@@ -2253,29 +2260,33 @@ def _page_shape(page):
         side = "full" if box.w >= 0.9 * page.body.w else ("left" if box.x + box.w / 2 < mid_x else "right")
         band = "upper" if box.y + box.h / 2 < mid_y - 0.01 else "lower"
         out.append((_ALIKE.get(kind, kind), side, band))
-    return tuple(out)
+    return tuple(sorted(out))
 
 
-def _same_shape_remarks(pages):
-    """Three alike in a row, or more than half of six and more: which ones to build again, all at once, so that it is said once."""
+def _same_shape_remarks(pages, breaks=()):
+    """Three alike in a row, or more than two thirds of six and more: which ones to build again, all at once, so that it is said
+    once. breaks: the numbers of the section pages, where a row ends."""
     shapes, remarks = [_page_shape(p) for p in pages], []
     for sh in dict.fromkeys(x for x in shapes if x is not None):
         hold = [p for p, x in zip(pages, shapes) if x == sh]
-        run, again = 0, []
+        run, again, last = 0, [], 0
         for p, x in zip(pages, shapes):
-            run = run + 1 if x == sh else 0
+            run = 0 if x != sh else 1 if any(last < b < p.n for b in breaks) else run + 1
+            last = p.n
             if run == 3:
                 again.append(p)
                 run = 0
-        most = len(pages) / 2 if len(pages) >= 6 else len(pages)
-        rest = [p for p in hold if p not in again]
-        while len(rest) > max(2, most):
-            again.append(rest.pop())
+        if len(pages) >= 6 and len(hold) > 2 * len(pages) / 3:             # half would send a page to and fro between two layouts
+            rest = [p for p in hold if p not in again]
+            again += rest[len(pages) // 2:]
         if again:
             again.sort(key=lambda p: p.n)
-            remarks.append((again[0].n, f"slides {', '.join(str(p.n) for p in hold)} have the same shape: rebuild {' and '.join(str(p.n) for p in again)} "
-                                        "the way its message asks, such as a wide chart over its reasons in a row, words left and chart right, or two charts side by side"))
+            remarks.append((again[0].n, f"slides {', '.join(str(p.n) for p in hold)} have the same shape: rebuild {' and '.join(str(p.n) for p in again)} as the "
+                                        "message asks and unlike the pages beside it: a wide chart over its reasons in a row, words left and chart right, two charts side by side"))
     return remarks
+
+
+_ADVICE = re.compile(r"recommend|\badvi[sc]e|\bpropos", re.I)              # said in other words than the option's name
 
 
 def _answer_comes_late(deck, pages):
@@ -2288,8 +2299,10 @@ def _answer_comes_late(deck, pages):
     def says(text):
         return bool(keys) and "?" not in text and all(k in text.lower() for k in keys)
 
-    early = [p for p in deck.pages if p.n <= pages[0].n]
-    if any(says(t) for p in early for t in [sh.text_frame.text for sh in p.slide.shapes if sh.has_text_frame] + _told(p, "numbers", "text", "bullets", "callout")):
+    early = [p for p in deck.pages if p.n <= pages[0].n and p.slide._element.get("show") not in ("0", "false")]
+    if any(says(t) or _ADVICE.search(t) for p in early for t in [sh.text_frame.text for sh in p.slide.shapes if sh.has_text_frame] + _told(p, "numbers", "text", "bullets", "callout")):
+        return None
+    if any(kind == "compare" and given.get("pick") is not None for kind, _, given in pages[0].made):
         return None
     late = next((p.n for p in pages[2:] if says(deck._story_title(p))), None)
     return (early[0].n, late) if late else None
@@ -2301,9 +2314,12 @@ _WHEN = re.compile(r"\d|^(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)", r
 def _measures_left_out(deck, pages):
     """(slide, names) of the first chart of things whose own rows in the material hold at least two more figures each, when no
     table of the deck lists them. Only short, plain rows count: what cannot be read as such is left alone."""
-    if not deck.__dict__.get("_given_called"):
+    blob = deck.__dict__.get("_blob") or ""
+    if not 0 < len(blob) < 300_000:                             # a comparison is a short table, an export of every sale is none
         return None
-    tabled = {_plain(str(c)).strip().lower() for p in pages for kind, _, given in p.made if kind in ("table", "compare") for row in given.get("rows") or [] for c in list(row)[:1]}
+    cells = [c for p in pages for kind, _, given in p.made if kind in ("table", "compare")
+             for c in [*(given.get("options") or []), *((given.get("rows") or [[]])[0]), *(row[0] for row in given.get("rows") or [] if row)]]
+    tabled = {_plain(str(c)).strip().lower() for c in cells}
     lines = None
     for p in pages:
         for kind, _, given in p.made:
@@ -2311,7 +2327,7 @@ def _measures_left_out(deck, pages):
             if not 3 <= len(names) <= 12 or any(len(n) < 3 or _WHEN.search(n) for n in names) or sum(n.lower() in tabled for n in names) >= 3:
                 continue
             if lines is None:
-                lines = [x.strip(" |\t*\"") for x in _read_given(deck.material, deck.__dict__.get("_given_text") or "")[0].split("\n")]
+                lines = [x.strip(" |\t*\"") for x in blob.split("\n")]
             more = 0
             for n in names:
                 rests = [x[len(n):] for x in lines if x.lower().startswith(n.lower()) and x[len(n):len(n) + 1] in tuple("|;,\t *\"")]
