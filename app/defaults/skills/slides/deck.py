@@ -150,6 +150,7 @@ class Deck:
                     where = max(1, len(self.pages))
                     if (where, msg) not in self.faults:
                         self.faults.append((where, msg))
+                    self._figs.setdefault(key, text)         # told when the deck is saved, the script does not stop here
                 else:
                     self._figs[key] = text
             else:
@@ -1235,9 +1236,16 @@ def _amounts_of(text):
     return [(-round(v, 6) if neg else round(v, 6), pct, cur) for (v, _, _, pct, _, cur), neg in zip(refs, less)] or text
 
 
+_MINUS_LAST = re.compile(r"\d[^-()]{0,12}-$")
+
+
 def _same_amounts(a, b):
     """Same worth, and the same money when both sides name a currency, in one of the ways to read them."""
-    return any(_same_worth(x, y) for x in _readings(a) for y in _readings(b))
+    if any(_same_worth(x, y) for x in _readings(a) for y in _readings(b)):
+        return True
+    if not any(_MINUS_LAST.search(_norm_fig_text(t)) for t in (a, b)):
+        return False
+    return _same_amounts(*(re.sub(r"[-()]", " ", _norm_fig_text(t)).strip() for t in (a, b)))      # 120,000- in an export is (120,000)
 
 
 def _same_worth(a, b):
@@ -1443,12 +1451,15 @@ def _values(series):
 
 
 def _matches_any(amt, refs):
-    _, val, mant, mult, dec, is_pct, has_cur, has_scale, cur = amt
+    raw, val, mant, mult, dec, is_pct, has_cur, has_scale, cur = amt
+    letter = not has_cur and bool(re.search(r"\s[mMkK]$", raw))          # 1,250 M&A deals, 1,250 m of cable: a word or metres, as well as millions
     half = (0.5 + 1e-6) * (10.0 ** -dec) * mult
     half_m = (0.5 + 1e-6) * (10.0 ** -dec)
     for r_val, r_mant, r_mult, r_pct, r_visual, r_cur in refs:
         if not _curs_agree(cur, r_cur):
             continue                                         # both name a currency, and they are two different ones
+        if (is_pct or has_scale) and not (r_visual or r_pct or r_cur) and r_mult == 1.0 and abs(r_mant - mant) <= half_m:
+            return True                                      # {"share": 45}, written "45% of sales": a bare number takes the unit beside it
         if is_pct:
             if r_pct and abs(r_val - val) <= half:
                 return True
@@ -1461,7 +1472,7 @@ def _matches_any(amt, refs):
                 continue
             if abs(r_val - val) <= half:
                 return True
-            if has_scale and not r_visual and r_mult == 1.0 and r_mant < 1000 and abs(r_mant - mant) <= half_m:
+            if has_scale and r_mult == 1.0 and (letter or not r_visual and r_mant < 1000) and abs(r_mant - mant) <= half_m:
                 return True                                 # {"revenue": 48.6}, written "EUR 48.6 million"
             if not has_scale and not has_cur and dec > 0 and r_mult > 1.0 and abs(r_mant - mant) <= half_m:
                 return True

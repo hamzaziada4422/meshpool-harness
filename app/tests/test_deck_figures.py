@@ -563,3 +563,67 @@ def test_the_table_gives_back_what_the_script_wrote(first, again):
     f = d.figures({"cash variance": first})
     f = d.figures({"Cash variance": again})
     assert f["Cash variance"] == again and f["cash variance"] == first
+
+
+@pytest.mark.parametrize("first, again", [("EUR 120,000-", "(EUR 120,000)"), ("(EUR 120,000)", "EUR 120,000-"), ("-120,000", "120,000-"), ("EUR 120,000", "EUR 120,000-")])
+def test_a_loss_in_an_exports_spelling_is_one_value(first, again, tmp_path, capsys):
+    d = Deck()
+    f = d.figures({"cash variance": first, "Cash variance": again})
+    for name in ("cash variance", "Cash variance"):
+        p = d.page("Cash is below plan")
+        p.text(p.body, f"The variance is {f[name]} in March.")
+    d.save(str(tmp_path / "a.pptx"))
+    out = capsys.readouterr().out
+    assert "two values" not in out and "not in d.figures()" not in out
+
+
+def test_two_values_under_one_name_are_told_and_do_not_stop_the_script(tmp_path, capsys):
+    d = Deck()
+    f = d.figures({"cash variance": "EUR 120,000", "Cash variance": "EUR 150,000"})
+    p = d.page("Cash is below plan")
+    p.text(p.body, f"The variance is {f['Cash variance']} in March.")
+    d.save(str(tmp_path / "a.pptx"))
+    assert "two values, EUR 120,000 and EUR 150,000" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("after", ["M&A transactions", "m of cable", "K-12 schools", "M/F staff"])
+@pytest.mark.parametrize("how", ["label", "text"])
+def test_a_word_that_starts_with_a_letter_for_millions_is_not_a_scale(after, how, tmp_path, capsys):
+    d = Deck()
+    f = d.figures({"count": "1,250"})
+    p = d.page("The count rose again")
+    if how == "label":
+        p.numbers(p.body, (f["count"], after), ("7 of 9", "sites on time"))
+    else:
+        p.text(p.body, f"This year {f['count']} {after} were counted.")
+    d.save(str(tmp_path / "a.pptx"))
+    assert "not in d.figures()" not in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("figure, text", [("45", "45% of sales"), ("45", "45 percent of sales"), ("1,250", "EUR 1,250m"), ("1,250", "1,250 million"), ("3,400", "3,400 mm of rain")])
+def test_a_bare_number_takes_the_unit_the_page_writes_beside_it(figure, text, tmp_path, capsys):
+    d = Deck()
+    d.figures({"it": figure})
+    p = d.page("The year in one page")
+    p.text(p.body, f"This year it was {text} in all.")
+    d.save(str(tmp_path / "a.pptx"))
+    assert "not in d.figures()" not in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("figure, text", [("1,250", "1,300 m of cable"), ("1,250", "EUR 1,300m"), ("45", "46% of sales"), ("EUR 1,250", "EUR 1,250 million"), ("45%", "EUR 45m")])
+def test_another_figure_is_still_told(figure, text, tmp_path, capsys):
+    d = Deck()
+    d.figures({"it": figure})
+    p = d.page("The count rose again")
+    p.text(p.body, f"This year it was {text} in all.")
+    d.save(str(tmp_path / "a.pptx"))
+    assert "not in d.figures()" in capsys.readouterr().out
+
+
+def test_a_count_in_the_table_on_the_slide_is_the_count_beside_a_word_with_m(tmp_path, capsys):
+    d = Deck()
+    d.figures({"fees": "EUR 8.9m"})
+    p = d.page("The market gave us 1,250 M&A transactions")
+    p.table(p.body, [["Region", "Transactions"], ["Europe", "1,250"], ["Asia", "840"]])
+    d.save(str(tmp_path / "a.pptx"))
+    assert "not in d.figures()" not in capsys.readouterr().out
