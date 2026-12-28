@@ -53,6 +53,7 @@ def changed(root, since: float, limit: int = 12) -> list[str]:
     return [r for r in office_files(root, since, limit) if r.lower().endswith(OFFICE)]
 
 
+ONLY_TOLD = ("P42", "P43")        # two slides that do not agree may speak of two shops, or show what their words do not say: the person is told, the deck does not go back
 ASSUMPTION_RULE = "dcf:assumption_unexplained"
 
 
@@ -71,7 +72,7 @@ def _fail(rule: str, message: str, scope: str = "content", n: int = 0, check: st
 def _forge(res: dict, out: dict) -> None:
     from engines.forge.validate_xlsx import unchecked_list
     for f in res.get("failures") or []:
-        if f.get("status") == "fail" and f.get("severity", "error") == "error":
+        if f.get("status") == "fail" and (f.get("severity", "error") == "error" or f.get("rule") in ONLY_TOLD):
             # a file that does not open is the author's to put right whoever drew it, never a matter of layout
             scope = "content" if f.get("rule") in ("P0", "X0") and f.get("check") != "custom_rules" else f.get("fix_scope", "content")
             out["fails"].append(_fail(f.get("rule"), f.get("message") or f.get("check"), scope, check=f.get("check") or ""))
@@ -108,12 +109,16 @@ def _broken_pages(p: Path, out: dict, render: bool, sent=(), was=None, there: bo
     from meshpool_harness.checks import off_record
     from engines.forge.validate_pptx import validate
 
-    def look(q) -> list:
-        return [f for f in validate(str(q), render=render, any_maker=True)["failures"] if f.get("status") == "fail" and OWN.wrong(f)]
+    def look(q, told=None) -> list:
+        from engines.forge.validate_xlsx import unchecked_list
+        fs = validate(str(q), render=render, any_maker=True)["failures"]
+        if told is not None:                                # a comparison that broke is said, on an edit too
+            told += [f"{what}: {why}" for what, why in unchecked_list([f for f in fs if f.get("rule") == "P42"])]
+        return [f for f in fs if f.get("status") == "fail" and OWN.wrong(f)]
     old, had = was(p) if was else None, OWN.base_of(p, sent)
     if there and old is None and not had:
         return                                          # the person's own file, and nothing to tell its faults from ours
-    found = look(p)
+    found = look(p, out["unchecked"])
     if found and (old or had):
         with tempfile.TemporaryDirectory(prefix="meshpool-was-") as d:
             q = Path(d) / p.name
@@ -161,8 +166,79 @@ def _asked_for(p: Path, request: str, light: bool, out: dict) -> None:
         out["fails"] += [_fail(x["rule"], x["message"], n=x["n"]) for x in asked_for.table_totals(str(p))]
 
 
+_AGREE = "that the slides agree with each other"
+
+
+def _run_read(p: Path, ask, found: list | None = None) -> tuple[list[tuple[int, str]], str]:
+    """Run read_through.contradictions(p, ask), turning NotRead and other call errors into an unchecked line."""
+    from engines.forge import read_through
+    from meshpool_harness.agent.core import Interrupted
+    from meshpool_harness.core import usage
+
+    try:
+        return read_through.contradictions(p, ask, found), ""
+    except (Interrupted, KeyboardInterrupt):
+        raise
+    except usage.BudgetExceeded:                            # the work is done: it goes out, and the reading is said to be missing
+        return [], f"{_AGREE}: the spending limit leaves no room for the reading"
+    except read_through.NotRead as e:
+        return [], f"{_AGREE}: {e}"
+    except Exception as e:  # noqa: BLE001 - a failed read goes to unchecked, never dropped and never ends the turn
+        detail = f"{type(e).__name__}: {e}" if str(e).strip() else type(e).__name__
+        return [], f"{_AGREE}: {detail[:200]}"
+
+
+class _GateReader:
+    """One paid reading per file and turn. After a change of the words its findings are held against the new slides
+    (read_through.after_a_change)."""
+
+    def __init__(self, ask):
+        self.ask = ask
+        self.seen: dict[tuple[str, str], tuple[list[tuple[int, str]], str]] = {}      # (file, wording) -> result
+        self.found: dict[str, list] = {}                                              # file -> the pairs of its one reading
+        self.unchecked: dict[str, str] = {}                                           # file -> why it could not be read
+
+    def read(self, p: Path, rel: str) -> tuple[list[tuple[int, str]], str]:
+        import hashlib
+
+        from engines.forge import read_through
+        try:
+            words = repr(read_through.pages(p)).encode("utf-8", "replace")
+        except Exception:  # noqa: BLE001 - _run_read meets the same fault and says it
+            words = p.read_bytes()
+        key = (rel, hashlib.sha256(words).hexdigest())
+        if key in self.seen:
+            return self.seen[key]
+        if rel in self.unchecked:
+            res = [], self.unchecked[rel]
+        elif rel in self.found:
+            try:
+                pairs, unsure = read_through.after_a_change(p, self.found[rel])
+                res = pairs, f"{_AGREE} on {', '.join(unsure)}: a slide was changed after the reading" if unsure else ""
+            except Exception as e:  # noqa: BLE001 - a file that does not open: said by its own check too
+                res = [], f"{_AGREE}: {type(e).__name__}"
+        else:
+            found: list = []
+            asked: list = []
+            res = _run_read(p, lambda *a: asked.append(1) or self.ask(*a), found)
+            if res[1]:
+                self.unchecked[rel] = res[1]
+            elif asked:                                         # a deck without a word was not read: its reading is still to come
+                self.found[rel] = found
+        self.seen[key] = res
+        return res
+
+
+def _read_slides(p: Path, rel: str, out: dict, read) -> None:
+    pairs, unchecked = read.read(p, rel) if isinstance(read, _GateReader) else _run_read(p, read)
+    if unchecked:
+        out["unchecked"].append(unchecked)
+    for _slide, msg in pairs:
+        out["fails"].append(_fail("P43", msg, scope="content", n=1, check="contradiction"))
+
+
 def check_file(root, rel: str, render: bool | None = None, light: bool = False, request: str = "",
-               new: bool = False, sent=(), was=None, there: bool = False) -> dict:
+               new: bool = False, sent=(), was=None, there: bool = False, read=None) -> dict:
     """{"file", "tool", "fails": [{"rule", "message", "scope"}], "unchecked": [str], "error": str, "light": bool} for one
     file. light: an edit or derivation, checked for breakage only (full_check). new: made in this turn on this request."""
     _engines()
@@ -180,10 +256,13 @@ def check_file(root, rel: str, render: bool | None = None, light: bool = False, 
             from engines.forge.own_layout import leave_out, not_engine_made
             from engines.forge.tools import _sidecar
             from engines.forge.validate_pptx import validate
+            handmade = not_engine_made(p)
             res = validate(str(p), brief=_sidecar(p, "brief"), provenance=_sidecar(p, "provenance"),
-                           storyline=_sidecar(p, "storyline"), render=render, any_maker=not_engine_made(p))
+                           storyline=_sidecar(p, "storyline"), render=render, any_maker=handmade)
             leave_out(p, res, sent, lambda q: validate(q, render=render), bool(render))   # the look of the person's own deck
             _forge(res, out)
+            if read is not None and (handmade or _sidecar(p, "storyline") is None and _sidecar(p, "provenance") is None) and not any(x["rule"] == "P0" for x in out["fails"]):
+                _read_slides(p, rel, out, read)
         elif ext in (".xlsx", ".xlsm"):
             from engines.forge.tools import _sidecar
             from engines.forge.plain_budget import wants_sources
@@ -241,6 +320,9 @@ def check_file(root, rel: str, render: bool | None = None, light: bool = False, 
         if new and request:
             _asked_for(p, request, light, out)
     except Exception as e:  # noqa: BLE001 - a gate never breaks the turn; a check that could not run is said
+        from meshpool_harness.agent.core import Interrupted
+        if isinstance(e, Interrupted):
+            raise
         out["error"] = f"the check could not run ({type(e).__name__}: {str(e)[:120]})"
     if ext in (".xlsx", ".xlsm"):                     # an edit too: a key assumption moved with no basis
         try:
@@ -347,14 +429,14 @@ def proved(x: dict) -> bool:
     rule, check = x["rule"], x.get("check")
     if rule[0] == "P" and rule[1:].isdigit():
         from engines.forge import own_layout as OWN
-        return OWN.wrong(x)
+        return rule not in ONLY_TOLD and OWN.wrong(x)
     if rule[0] == "X" and rule[1:].isdigit():
         return rule in _PROVED_X and (_PROVED_X[rule] is None or check in _PROVED_X[rule])
     return rule not in _GUESSED and (not rule.startswith("dcf:") or rule in _PROVED_DCF)
 
 
 def review(root, since: float, render: bool | None = None, request: str = "", before: set | None = None,
-           scope: str = "", words: str = "", sent=(), was=None) -> dict:
+           scope: str = "", words: str = "", sent=(), was=None, read=None) -> dict:
     """{"at", "files": [check_file...]} for the office files changed since `since`. A deck the slides engine built in
     this turn is checked and reported, never sent back (engine_built: its own review rounds just ran on it)."""
     from engines.forge.own_layout import named_in
@@ -363,7 +445,7 @@ def review(root, since: float, render: bool | None = None, request: str = "", be
     words = words or _words(scope, request)
     files = [check_file(root, rel, render, light=not full_check(request, rel, before), request=request,
                         new=not is_change(request, before is not None and rel in before), sent=sent or named_in(words), was=was,
-                        there=before is not None and rel in before) for rel in rels]
+                        there=before is not None and rel in before, read=read) for rel in rels]
     for f in files:                                    # its length against the message and the brief attached to it
         try:
             from engines.review.asks import too_long
@@ -380,7 +462,7 @@ def review(root, since: float, render: bool | None = None, request: str = "", be
             f["engine_built"] = True
         elif str(f["file"]).lower().endswith((".xlsx", ".xlsm")) and _dcf_built(root, f["file"], since):
             f["engine_built"] = True
-    for f in files:                                    # kept in qa.json and the turn's log, told to nobody
+    for f in files:                                    # kept in qa.json and the turn's log, told to nobody (but ONLY_TOLD)
         f["opinions"] = [x for x in f["fails"] if not proved(x)]
         f["fails"] = [x for x in f["fails"] if proved(x)]
     return {"at": time.strftime("%Y-%m-%d %H:%M:%S"), "files": files}
@@ -512,7 +594,7 @@ def answer_note(report: dict, lang: str = "en", said: str = "") -> str:
     recalculated, in one plain sentence each and in their language ("" for none). Small points, and every detail, are under
     "Checked" in the turn's footer (to_footer). said: the reply, so nothing is said twice."""
     from meshpool_harness.filereply import problems
-    return problems({"files": [dict(f, fails=[dict(x, scope="content") for x in f["fails"] if ours(f, x)]) for f in report.get("files") or []]},
+    return problems({"files": [dict(f, fails=[dict(x, scope="content") for x in [x for x in f["fails"] if ours(f, x)] + [o for o in f.get("opinions") or [] if o["rule"] in ONLY_TOLD]]) for f in report.get("files") or []]},
                     lang, said)
 
 
@@ -527,7 +609,7 @@ def to_footer(report: dict) -> None:
             name = Path(f["file"]).name
             CK.failed("file_points", "points in the file", len(left), name)
             CK._detail("file_points", name, [f"{name}: {x}" for x in left[:8]])
-        if f.get("error"):
+        if f.get("error") or any(str(u).startswith(_AGREE) for u in f.get("unchecked") or []):
             CK.not_checked("file_points", "some points", "", Path(f["file"]).name)     # what went wrong in the check is in qa.json
 
 
@@ -561,7 +643,7 @@ class Gate:
 
     def __init__(self, root, since: float, session_dir=None, render: bool | None = None, request: str = "",
                  before: set | None = None, scope: str = "", allow=None,
-                 told=lambda name: False, own=None, words: str = "", sent=(), was=None, printed=None):
+                 told=lambda name: False, own=None, words: str = "", sent=(), was=None, printed=None, read=None):
         self.printed = printed or {}       # the figures the app read from the pictures of this chat (photo_figures.seen)
         self.was = was                     # was(path) -> what the file held before this turn (checkpoints.was)
         self.sent = sent                   # the files the person sent in this chat
@@ -571,6 +653,8 @@ class Gate:
         self.allow = allow       # allow(stage, lines, by_stage) -> bool: the agent's review order and polish budget
         self.told = told         # told(name) -> bool: the document tool sent this file's text back already in this turn
         self.own = own           # the chat's checkpoints.own_write: a version put back is this turn's work, for Undo
+        self.read = read         # ask(system, user, max_tokens) -> str: optional whole-deck contradiction reading
+        self._reader = _GateReader(read) if read is not None else None
         from meshpool_harness.filereply import language
         self.lang = language(self.request)
         self.rounds = 0
@@ -599,7 +683,8 @@ class Gate:
 
     def _look(self) -> dict:
         self._mend()
-        return review(self.root, self.since, self.render, self.request, self.before, self.scope, self.words, self.sent, self.was)
+        return review(self.root, self.since, self.render, self.request, self.before, self.scope, self.words, self.sent, self.was,
+                      read=self._reader)
 
     def hold(self, must: list, asked: str) -> None:
         """Keep the files as they are now: a repair starts, asked for in the message `asked`, by the checks for the files
@@ -674,7 +759,7 @@ class Gate:
 
 
 def run(root, since: float, ask, session_dir=None, render: bool | None = None, stopped=lambda: False,
-        request: str = "", before: set | None = None, scope: str = "", undone: list | None = None) -> str:
+        request: str = "", before: set | None = None, scope: str = "", undone: list | None = None, read=None) -> str:
     """The whole gate for a harness that sends a message and waits for the agent's reply: ask(message) sends the fix
     instructions and returns when the agent's turn on them is over. Returns the note for the answer. scope: the chat id
     the harness gave its office server (MH_CHAT_ID is set only in that child's env, so without it a deck the engine
@@ -682,7 +767,7 @@ def run(root, since: float, ask, session_dir=None, render: bool | None = None, s
     undone gets the files whose last repair was put back, for closing()."""
     if not enabled():
         return ""
-    g = Gate(root, since, session_dir, render, request, before, scope=scope)
+    g = Gate(root, since, session_dir, render, request, before, scope=scope, read=read)
     while True:
         msg = g.step()
         if not msg or stopped():

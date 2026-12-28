@@ -62,8 +62,8 @@ def base_of(path, sent=()) -> Path | None:
 
 def _key(f: dict) -> tuple:
     """A finding without its figures and quoted words: the same place, the same thing. A size of text keeps its figure:
-    smaller than the person's own is new."""
-    said = str(f.get("message") or "") if f.get("check") == "font_below_minimum" else re.sub(r"\"[^\"]*\"|'[^']*'|[-+(]?\d[\d.,:x%)]*", "", str(f.get("message") or ""))
+    smaller than the person's own is new. So do two values of one figure: another pair is another fault."""
+    said = str(f.get("message") or "") if f.get("check") in ("font_below_minimum", "two_values") else re.sub(r"\"[^\"]*\"|'[^']*'|[-+(]?\d[\d.,:x%)]*", "", str(f.get("message") or ""))
     return f.get("rule"), f.get("check"), f.get("slide"), f.get("shape"), f.get("sheet"), f.get("cell"), " ".join(said.split())
 
 
@@ -81,7 +81,7 @@ _LOOK_CHECKS = {"font_below_minimum", "no_source_line", "source_position", "no_p
 # sent back with 70 of those, none of them a fault (26 Dec 2026). None: every check of the rule.
 WRONG = {"P0": None, "P1": None, "P2": None, "P3": {"table_as_picture"}, "P5": {"text_overflow", "autogrow_off_slide", "smaller_than_own"},
          "P13": {"gap_marker"}, "P14": {"football_field_empty"}, "P16": {"slide_count"}, "P22": None, "P24": {"empty_box"},
-         "P25": {"cut_sentence"}, "P28": None, "P33": None, "P34": None, "P35": None, "P36": None, "P38": None}
+         "P25": {"cut_sentence"}, "P28": None, "P33": None, "P34": None, "P35": None, "P36": None, "P38": None, "P42": None, "P43": None}
 
 
 def not_engine_made(path, jobs=None) -> bool:

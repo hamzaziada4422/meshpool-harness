@@ -116,18 +116,40 @@ class Box:
         return Box(self.x + by, self.y + by, self.w - 2 * by, self.h - 2 * by, self.rtl)
 
 
+class _Figures(dict):
+    def __missing__(self, key):
+        have = ", ".join(self) if self else "none"
+        raise KeyError(f"{key!r} is not in d.figures(); figures defined: {have}")
+
+
 class Deck:
     """Deck(colors={"main": "7A3E2B"}, font="Calibri"): the look, set once in the theme. Right to left when rtl=True.
     paper="A4" or "Letter": upright sheets to print, with type for reading in the hand."""
 
     def __init__(self, colors=None, font="Calibri", rtl=False, paper=""):
         globals().update({**_SHEET, **({"W": 8.5, "H": 11.0} if str(paper).lower() == "letter" else {})} if paper else _SCREEN)
-        self.prs, self.rtl, self.font, self.pages, self.faults = Presentation(), rtl, font, [], []
+        self.prs, self.rtl, self.font, self.pages, self.faults, self.notes = Presentation(), rtl, font, [], [], []
+        self._figs, self._fig_norms, self._given, self._figures_called = _Figures(), {}, [], False
         self.colors = {**COLORS, **{k: str(v).lstrip("#").upper() for k, v in (colors or {}).items() if k in COLORS}}
         self.prs.slide_width, self.prs.slide_height = Inches(W), Inches(H)
         _font["wider"] = _WIDER.get(font.lower(), (1.0, 1.03))
         self._theme()
         self._layouts()
+
+    def figures(self, table):
+        """One table of the deck's figures: f = d.figures({"revenue 2026": "EUR 8.9m", "staff": "120"}). Returns a dict of
+        names to the text to write. May be called again to add more."""
+        self._figures_called = True
+        for name, val in dict(table).items():
+            key, text = str(name), str(val)
+            norm = re.sub(r"\s+", "", key.lower())
+            old_name, old_val = self._fig_norms.setdefault(norm, (key, text))
+            if _norm_fig_text(text) != _norm_fig_text(old_val) and not _same_amounts(text, old_val):
+                note = (max(1, len(self.pages)), f'the figure "{old_name}" has two values, {old_val} and {text}')
+                self.notes += [note] * (note not in self.notes)
+            self._figs[key] = text
+            self._given.append((key, text))
+        return self._figs
 
     # ------------------------------------------------------------------------------------------------ the frame
     def _theme(self):
@@ -281,6 +303,8 @@ class Deck:
         small = any(not p._fits(0, room) for p in pages)
         for p in pages:
             p._settle(2 if not p._fits(1, room) else 1 if small else 0, room)
+        self.notes = [n for n in self.notes if "d.figures()" not in n[1]]            # said at an earlier save: a page may be hidden since
+        self._checked()
         about = self.prs.core_properties                  # File > Info said "Steve Canny, 2013", from the library's own blank file
         about.title = _plain(self.pages[0].slide.shapes.title.text_frame.text)[:250] if self.pages and self.pages[0].slide.shapes.title else ""
         about.author = about.last_modified_by = about.comments = about.keywords = ""
@@ -291,7 +315,40 @@ class Deck:
             print(f"slide {n}: {what}")
         if not self.faults:
             print("Nothing overlaps, runs over or leaves the page. Now look at the drawn pages.")
+        if self.notes:                                       # a comparison can misread a right figure, so it never asks for a repair
+            print("Figures to compare, no faults: a right figure stays as it is.")
+            for n, what in sorted(self.notes, key=lambda f: f[0]):
+                print(f"slide {n}: {what}")
         return self.faults
+
+    def _checked(self):
+        """A check that breaks is told, it never stops the deck from being saved."""
+        try:
+            self._check_figures()
+        except Exception as e:
+            print(f"The figures were not checked ({type(e).__name__}: {str(e)[:120]}). Compare them yourself.")
+
+    def _check_figures(self):
+        """Every amount in slide text (cover and section pages too, not source, slide number or notes) must stand in
+        d.figures() or in a chart or table on the same slide."""
+        table_refs = [r for _, val in self._given for t in _readings(val) for r in _extract_refs(t, from_visual=False)]
+        counted = {w for item in self._given for w in _COUNTED_WORD.findall(" ".join(item).lower())}
+        open_ones = []
+        for p in self.pages:                                 # "phase 5 300 people" and "1 234 EUR": the reading that fits counts
+            if p.slide._element.get("show") in ("0", "false"):
+                continue
+            lines = [[_extract_amounts(t, counted) for t in _readings(line)] for line in "\n".join(_slide_texts(p)).split("\n")]
+            pool = table_refs + _slide_refs(p) if any(map(any, lines)) else []
+            open_ones.append((p, [x for ways in lines for x in min(([a[0] for a in amts if not _matches_any(a, pool)] for amts in ways), key=len)]))
+        if not self._figures_called:
+            holding = [p for p, amts in open_ones if amts]
+            if len(holding) >= 3:                            # one or two pages need no table
+                self.notes.append((holding[0].n, "put the deck's figures into d.figures() once and write them from there, so the same number cannot drift across slides"))
+            return
+        for p, amts in open_ones:
+            bad = list(dict.fromkeys(amts))
+            if bad:
+                self.notes.append((p.n, f"{', '.join(bad[:5])} {'is' if len(bad) == 1 else 'are'} not in d.figures() nor in a chart or table on the slide"))
 
 
 class Part:
@@ -1069,3 +1126,349 @@ def _rule(cell, tag, width, color):
     order = ["lnL", "lnR", "lnT", "lnB"]
     at = sum(1 for el in pr if etree.QName(el).localname in order and order.index(etree.QName(el).localname) < order.index(tag[2:]))
     pr.insert(at, ln)
+
+
+# --------------------------------------------------------------------------------------------------- figure checks
+_CUR_CODES = r"EUR|USD|GBP|EGP|SEK|NOK|DKK|CHF|AUD|CAD|JPY|CNY|RMB|SAR|AED|INR|ZAR|PLN|BRL|MXN|SGD|HKD|NZD|KRW|TRY|QAR|KWD|BHD|OMR|MAD"
+_CUR_PRE = r"(?:(?:US|AU|CA|NZ|HK|SG|A|C)\$|[$€£¥]|(?:" + _CUR_CODES + r")(?=[^\S\n\v]*[-+]?\d))"
+_CUR_POST = r"(?:[^\S\n\v]+(?:" + _CUR_CODES + r")\b(?![^\S\n\v]*[-+]?\d))"          # not the one in front of the next amount
+_SCALE_PAT = r"(?i:thousand|million|billion|crore|lakh|mn|mm|bn|k|m)\b"
+_SCALE_MULT = {"k": 1e3, "thousand": 1e3, "m": 1e6, "mn": 1e6, "mm": 1e6, "million": 1e6, "bn": 1e9, "billion": 1e9, "lakh": 1e5, "crore": 1e7}
+_CUR_NORM = {"€": "EUR", "$": "USD", "us$": "USD", "£": "GBP"}
+_CUR_CODE_SET = set(_CUR_CODES.split("|"))
+# The other spellings _CUR_PRE reads. RMB and CNY are one money.
+_CUR_ALSO = {"us$": "USD", "a$": "AUD", "au$": "AUD", "c$": "CAD", "ca$": "CAD", "hk$": "HKD", "nz$": "NZD", "sg$": "SGD", "rmb": "CNY"}
+# A bare sign stands for more than one currency, so it must never clash with one of those.
+_CUR_BARE = {"$": {"USD", "AUD", "CAD", "HKD", "NZD", "SGD", "MXN", "BRL"}, "£": {"GBP", "EGP"}, "¥": {"JPY", "CNY"}}
+_MONTHS = (r"(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t(?:ember)?)?|"
+           r"oct(?:ober)?|nov(?:ember)?|dec(?:ember)?|(?:ال)?(?:يناير|فبراير|مارس|[أا]بريل|مايو|يونيو|يوليو|[أا]غسطس|سبتمبر|"
+           r"[أا]كتوبر|نوفمبر|ديسمبر))")
+_NON_AMOUNTS = [
+    re.compile(r"(?<![\w.,])(?:0\d{8,}|\+\d{10,15}(?!\d|\s*[$€£¥%A-Z])|(?:\+|0(?=\d))\d*(?:(?:[ /-]|\) ?| ?\()\d+){2,})(?![.,]?\d)"),       # a telephone number
+    re.compile(r"\b\d{4}[-/.]\d{1,2}[-/.]\d{1,2}\b"),
+    re.compile(r"\b\d{1,2}[-/.]\d{1,2}[-/.]\d{2,4}\b"),
+    re.compile(r"\b\d{1,2}:\d{2}(?::\d{2})?(?:\s*(?:am|pm|a\.m\.|p\.m\.))?\b", re.I),
+    re.compile(r"\b(?:[01]?\d|2[0-4])\s*(?:am|pm|a\.m\.|p\.m\.)\b", re.I),
+    re.compile(r"\b(?:[12]?\d|3[01])(?:st|nd|rd|th)?\s+" + _MONTHS + r"(?:\s*,?\s*(?:19|20)\d{2})?\b", re.I),
+    re.compile(r"\b" + _MONTHS + r"\s+(?:[12]?\d|3[01])(?:st|nd|rd|th)?(?:\s*,?\s*(?:19|20)\d{2})?\b", re.I),
+    re.compile(r"\b(?:Q[1-4]|H[12]|[1-4]Q|6M|9M|12M|FY|CY)\s*'?(?:(?:19|20)\d{2}|\d{2})(?:/\d{2})?\b", re.I),
+    re.compile(r"\b(?:Q[1-4]|H[12]|[1-4]Q)\b", re.I),
+    re.compile(r"\b(?:pages?|pp?\.|slides?|sections?|sec\.|chapters?|clauses?|articles?|appendix|versions?|ver\.)\s*\d+(?:\.\d+)*(?:\s*[-–]\s*\d+(?:\.\d+)*)?(?!\s*(?:%|thousand|million|billion|mn|mm|bn|k|m)\b)", re.I),
+    re.compile(r"\bv\.?\s*\d+(?:\.\d+)+\b", re.I),
+    re.compile(r"\b(?:ISO|IAS|IFRS|ASC|IEC|DIN|ASTM|IEEE|ANSI|NIST|RFC|SOC|PCI|FIPS|FTSE|DAX|CAC|S&P|MSCI|EN|BS)\s+\d+(?:[-.:]\d+)*(?!\s*(?:%|(?i:thousand|million|billion|mn|mm|bn|k|m)\b))"),
+    re.compile(r"(?<![$€£¥\w])\b(?:19|20)\d{2}\s*[-–/]\s*(?:(?:19|20)\d{2}|\d{2})\b"),
+    re.compile(r"(?<![$€£¥\w.,])\d+[\s-]+(?:day|week|month|year|hour|minute)s?\b", re.I),                  # a length of time
+    # the number after one of these is a name: phase 25, sites 21 and 22
+    re.compile(r"\b(?:phase|step|option|stage|week|day|month|site|store|shop|unit|tier|level|team|lot|zone|region|item|no\.|number|building|floor|room|"
+               r"route|branch|class|series|round|sprint|case|scenario|figure|table|exhibit|paragraph|note|annex|gate|rule|law|row|column|question|line)s?\s+\d+(?:(?:\s*,\s*|\s+(?:and|or|to)\s+|\s*[-–]\s*)\d+)*\b"
+               r"(?![.,]\d|\s*(?:%|" + _SCALE_PAT + r"))", re.I),
+]
+_RANGE = re.compile(r"(?<![\w.,/-])(\d[\d,]*(?:\.\d+)?)\s*[-–]\s*(\d[\d,]*(?:\.\d+)?)\s*(%|" + _SCALE_PAT + r")")
+_DIGITS = str.maketrans("٠١٢٣٤٥٦٧٨٩٫٬٪", "0123456789.,%")
+_AMT_RE = re.compile(
+    r"(?<![A-Za-z0-9_/\-.])"
+    r"(?:(?P<cur>" + _CUR_PRE + r")\s*(?P<sign1>[-+])?"
+    r"|(?P<sign2>[-+])?(?P<cur2>" + _CUR_PRE + r")\s*"
+    r"|(?P<sign3>[-+])?)"
+    r"(?P<num>\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+\.\d+|\d+)"
+    r"(?:\s*(?P<scale>" + _SCALE_PAT + r")|\s*(?P<pct>%)|\s?(?P<multx>[xX]\b|×))?"
+    r"(?P<cur3>" + _CUR_POST + r")?"
+    r"(?![A-Za-z0-9_]|\.\d)"
+)
+_COUNTED_WORD = re.compile(r"[^\W\d_]{4,}")
+_WORD_AFTER = re.compile(r"\s+(" + _COUNTED_WORD.pattern + ")")
+
+
+def _norm_fig_text(text):
+    return re.sub(r"\s+", " ", str(text).replace("\u00a0", " ").replace("\u202f", " ").replace("\u2212", "-").strip())
+
+
+_AFTER_AMOUNT = re.compile(r"(?<![\w.,])(?!(?:19|20)\d\d\s)\d[\d,.]*[^\S\n\v]*(?:" + _SCALE_PAT + r"[^\S\n\v]*)?$")
+
+
+def _cur_of(m):
+    """The currency the amount parser read, in front of the number or behind it. None between two amounts on one line:
+    "100.00 EUR 109.00 USD" does not say whose it is."""
+    if (m.group("cur") or m.group("cur2") or "").strip().isalpha() and _AFTER_AMOUNT.search(m.string[max(0, m.start() - 40):m.start()]):
+        return ""
+    return (m.group("cur") or m.group("cur2") or m.group("cur3") or "").strip()
+
+
+def _cur_code(raw):
+    """One spelling of a currency. A bare sign stays itself, because _CUR_NORM would turn it into one country."""
+    s = (raw or "").strip()
+    if not s or s in _CUR_BARE:
+        return s
+    low = s.lower()
+    if low in _CUR_ALSO:
+        return _CUR_ALSO[low]
+    if low in _CUR_NORM:
+        return _CUR_NORM[low]
+    up = s.upper()
+    return up if up in _CUR_CODE_SET else s
+
+
+def _curs_agree(a, b):
+    """When either side has no currency, they agree. A bare sign agrees with every currency it can stand for."""
+    if not a or not b:
+        return True
+    ca, cb = _cur_code(a), _cur_code(b)
+    if ca == cb:
+        return True
+    return (ca in _CUR_BARE and cb in _CUR_BARE[ca]) or (cb in _CUR_BARE and ca in _CUR_BARE[cb])
+
+
+_IN_BRACKETS = re.compile(r"\s*(?:(?:" + _CUR_CODES + r"|(?:US|AU|CA|NZ|HK|SG|A|C)?[$€£¥])\s*)?\([^()]*\)\s*(?:" + _CUR_CODES + r"|[$€£¥])?\s*")      # (8.9m), USD (8.9m), (8.9m) USD
+
+
+def _amounts_of(text):
+    """What a figure is worth, whatever its unit: EUR 8.9m and EUR 8,900k are one. The text itself when it holds no number."""
+    s = _clean_scan(text)
+    less = [bool(m.group("sign1") or m.group("sign2") or m.group("sign3")) and "-" in m.group(0) for m in _AMT_RE.finditer(s)]
+    less = less if len(less) != 1 else [less[0] or bool(_IN_BRACKETS.fullmatch(s))]
+    refs = _extract_refs(text)
+    less = less if len(less) == len(refs) else [False] * len(refs)
+    return [(-round(v, 6) if neg else round(v, 6), pct, cur) for (v, _, _, pct, _, cur), neg in zip(refs, less)] or text
+
+
+_MINUS_LAST = re.compile(r"\d[^-()]{0,12}-$")
+
+
+def _same_amounts(a, b):
+    """Same worth, and the same money when both sides name a currency, in one of the ways to read them."""
+    if any(_same_worth(x, y) for x in _readings(a) for y in _readings(b)):
+        return True
+    if not any(_MINUS_LAST.search(_norm_fig_text(t)) for t in (a, b)):
+        return False
+    return _same_amounts(*(re.sub(r"[-()]", " ", _norm_fig_text(t)).strip() for t in (a, b)))      # 120,000- in an export is (120,000)
+
+
+def _same_worth(a, b):
+    aa, bb = _amounts_of(a), _amounts_of(b)
+    if not isinstance(aa, list) or not isinstance(bb, list) or len(aa) != len(bb):
+        return aa == bb
+    return all(x[0] == y[0] and x[1] == y[1] and _curs_agree(x[2], y[2]) for x, y in zip(aa, bb))
+
+
+def _clean_scan(text):
+    s = str(text).translate(_DIGITS).replace("\u00a0", " ").replace("\u202f", " ").replace("\u2212", "-")
+    s = re.sub(r"(?<![\d,.])(\d{1,3}(?:\.\d{3})+),(\d{1,2})(?![\d,])", lambda m: f"{m.group(1).replace('.', '')}.{m.group(2)}", s)      # 1.234,56
+    return re.sub(r"(?<![\d,.])(\d{1,3}),(\d{1,2})(?![\d,])", r"\1.\2", s)      # 8,9 with a decimal comma
+
+
+_THOUSANDS = [re.compile(r"(?<![\w.,'’])\d{1,3}(?:" + sep + r"\d{3})+(?!\d|[.,]\d{3})") for sep in (" ", r"\.", "['’]")]
+_THOUSANDS.append(re.compile(r"(?<![\w.,])\d{1,2}(?:,\d\d)+,\d{3}(?![\d,])"))          # lakh and crore
+_SCALE_WORDS = [(re.compile(r"(?i)(?<=\d)\s*(?:" + words + r")(?!\w)\.?"), " " + scale) for scale, words in (
+    ("million", "millions|millionen|mio|mln|مليون|ملايين"), ("billion", "billions|milliarden|milliards?|mrd|مليار|مليارات"), ("thousand", "tausend|tsd|mille|ألف|الف|آلاف"),
+    ("crore", "crores?"), ("lakh", "lakhs?|lacs?"), ("%", "per ?cent"))]
+_SCALE_ONCE = re.compile(r"(\d[\d,]*(?:\.\d+)?)(\s+(?:and|to|or)\s+(?:" + _CUR_PRE + r")?\s*\d[\d,]*(?:\.\d+)?\s*)(%|" + _SCALE_PAT + r")")      # $0.9 and $1.2bn
+
+
+def _scaled(s):
+    for pat, scale in _SCALE_WORDS:
+        s = pat.sub(scale, s)
+    return s
+
+
+def _joined(text):
+    """The text with thousands written the European, Swiss or Indian way (1 234 or 1.234, 1'234, 12,34,567) as one number, the
+    words for a million in other languages as "million", and a scale said once for two figures at both."""
+    s = str(text).translate(_DIGITS).replace("\u00a0", " ").replace("\u202f", " ").replace("\u2009", " ")
+    for pat in _THOUSANDS:
+        s = pat.sub(lambda m: re.sub(r"\D", "", m.group()), s)
+    s = _scaled(re.sub(r"(?i)(?<=\d)\s*cr\b\.?", " crore", s))          # and "USD 12,500 CR", a credit, in the other reading
+    s = _SCALE_ONCE.sub(r"\1\3\2\3", s)
+    return re.sub(r"(?<![\d,.])(\d{4,}),(\d{1,2})(?![\d,])", r"\1.\2", s)
+
+
+def _mask_non_amounts(text):
+    s = _clean_scan(text)
+    for pat in _NON_AMOUNTS:
+        s = pat.sub(lambda m: " " * len(m.group(0)), s)
+    return _RANGE.sub(r"\1\3 to \2\3", s)                     # 10-15% is 10% to 15%
+
+
+def _readings(text):
+    return list(dict.fromkeys((_scaled(str(text)), _joined(text))))
+
+
+def _extract_amounts(text, counted=()):
+    """Amounts in slide text. A bare number is one only before a word the table of figures has: "112 staff" where it says 120 staff.
+    Rooms, telephones, laws, versions and "1.5x pay" are bare numbers too. [(raw, val, mantissa, mult, dec, is_pct, has_cur, has_scale, cur)]."""
+    s, out = _mask_non_amounts(text), []
+    for m in _AMT_RE.finditer(s):
+        num = m.group("num")
+        cur = _cur_of(m)
+        has_cur = bool(cur)
+        scale = (m.group("scale") or "").lower()
+        is_pct = bool(m.group("pct"))
+        has_comma = "," in num
+        if m.group("multx"):                                 # 25x earnings, 1.5x pay, 10,000x magnification: worked out, or no figure of the deck
+            continue
+        mantissa = float(num.replace(",", ""))
+        if not (has_cur or scale or is_pct or has_comma):
+            if 1900 <= mantissa <= 2100:
+                continue
+            word = _WORD_AFTER.match(s, m.end())
+            if mantissa < 20 or not word or word.group(1).lower() not in counted:
+                continue
+        mult = _SCALE_MULT.get(scale, 1.0)
+        dec = len(num.partition(".")[2])
+        raw = m.group(0).strip().lstrip("+")
+        out.append((raw, mantissa * mult, mantissa, mult, dec, is_pct, has_cur, bool(scale), cur))
+    return out
+
+
+def _extract_refs(text, from_visual=True):
+    """All numeric figures in a d.figures() entry, table cell or chart label: [(val, mantissa, mult, is_pct, from_visual, cur)]."""
+    s, out = _RANGE.sub(r"\1\3 to \2\3", _clean_scan(text)), []
+    for m in _AMT_RE.finditer(s):
+        num = m.group("num")
+        scale = (m.group("scale") or "").lower()
+        is_pct = bool(m.group("pct"))
+        mantissa = float(num.replace(",", ""))
+        mult = _SCALE_MULT.get(scale, 1.0)
+        out.append((mantissa * mult, mantissa, mult, is_pct, from_visual, _cur_of(m)))
+    return out
+
+
+def _detect_scale(text):
+    t = _clean_scan(text)
+    if re.search(r"(?:^|[\s,($€£])(?:(?:US|AU|CA|NZ|HK|SG|A|C)\$|[$€£¥]|" + _CUR_CODES + r")?\s*(?i:billions?|milliarden|milliards?|mrd|bn)\b|مليار", t):
+        return 1e9
+    if re.search(r"(?:^|[\s,($€£])(?:(?:US|AU|CA|NZ|HK|SG|A|C)\$|[$€£¥]|" + _CUR_CODES + r")?\s*(?i:millions?|millionen|mio|mln|mn|mm|m)\b|مليون|ملايين", t):
+        return 1e6
+    if re.search(r"(?:^|[\s,($€£])(?:(?:US|AU|CA|NZ|HK|SG|A|C)\$|[$€£¥]|" + _CUR_CODES + r")?\s*(?i:thousands?|tausend(?:en)?|tsd|k)\b|ألف|آلاف", t):
+        return 1e3
+    return 1e7 if re.search(r"(?i)\bcrores?\b", t) else 1e5 if re.search(r"(?i)\b(?:lakh|lac)s?\b", t) else 1.0
+
+
+def _is_skipped_shape(sh):
+    if sh.name == "Source":
+        return True
+    if sh.is_placeholder and "SLIDE_NUMBER" in str(sh.placeholder_format.type):
+        return True
+    return any(f.get("type") == "slidenum" for f in sh._element.iter(qn("a:fld")))
+
+
+def _slide_texts(page):
+    shapes = list(page.slide.shapes)
+    out, i = [], 0
+    while i < len(shapes):
+        sh = shapes[i]
+        if _is_skipped_shape(sh) or (getattr(sh, "has_table", False) and sh.has_table) or (getattr(sh, "has_chart", False) and sh.has_chart):
+            i += 1
+            continue
+        if getattr(sh, "has_text_frame", False) and sh.has_text_frame:
+            t = sh.text_frame.text or ""
+            if sh.name == "Chart title":
+                t = re.sub(r"\s*\((?:axis starts at|المحور يبدأ من)\s+[^)]+\)", "", t)
+            if sh.name == "Figure" and i + 1 < len(shapes) and shapes[i + 1].name == "Figure label" and shapes[i + 1].has_text_frame:
+                t = f"{t} {shapes[i + 1].text_frame.text or ''}"
+                i += 1
+            if t.strip():
+                out.append(t)
+        i += 1
+    return out
+
+
+def _slide_refs(page):
+    """Reference figures from every chart and table on this slide."""
+    part_heads = {}
+    for part in page.parts:
+        ht = " ".join(s.text_frame.text for s in part.shapes if s.name in ("Heading", "Chart title") and getattr(s, "has_text_frame", False))
+        for s in part.shapes:
+            part_heads[id(s._element)] = ht
+    refs = []
+    for sh in page.slide.shapes:
+        if getattr(sh, "has_table", False) and sh.has_table:
+            t_scale = _detect_scale(part_heads.get(id(sh._element), ""))
+            t_rows = [[c.text for c in r.cells] for r in sh.table.rows]
+            row0_scale = _detect_scale(t_rows[0][0]) if t_rows and t_rows[0] else 1.0
+            col_scales = [_detect_scale(h) for h in t_rows[0]] if t_rows else []
+            for r in t_rows:
+                for c, cell_text in enumerate(r):
+                    sc = col_scales[c] if c < len(col_scales) and col_scales[c] != 1.0 else (row0_scale if row0_scale != 1.0 else t_scale)
+                    for val, mant, mult, is_pct, fv, cur in (x for t in _readings(cell_text) for x in _extract_refs(t, from_visual=True)):
+                        refs.append((val, mant, mult, is_pct, fv, cur))
+                        if mult == 1.0 and not is_pct and sc > 1.0:
+                            refs.append((val * sc, mant, sc, False, fv, cur))
+        elif getattr(sh, "has_chart", False) and sh.has_chart:
+            ch_title = part_heads.get(id(sh._element), "")
+            ch_scale = _detect_scale(ch_title)
+            ch_pct = "%" in ch_title or bool(re.search(r"\bpercent", ch_title, re.I))
+            for pie in sh.chart._chartSpace.iter(*(qn(f"c:{kind}Chart") for kind in ("pie", "pie3D", "ofPie", "doughnut"))):
+                for ser in pie.iter(qn("c:ser")):            # a pie of 120 and 80 shows 60% and 40%
+                    vals = [abs(float(v.text)) for v in ser.iterfind(qn("c:val") + "//" + qn("c:v")) if re.fullmatch(r"[-+\d.eE]+", v.text or "")]
+                    refs += [(100 * v / sum(vals), 100 * v / sum(vals), 1.0, True, True, "") for v in vals if sum(vals)]
+            try:
+                plots = [(plot, list(plot.categories or ()), list(plot.series)) for plot in sh.chart.plots]
+            except (ValueError, NotImplementedError):                               # a kind python-pptx has no reader for (3-D, surface, stock): from the XML
+                plots = []
+                for v in sh.chart._chartSpace.iterfind(".//" + qn("c:pt") + "/" + qn("c:v")):
+                    try:
+                        av = abs(float(v.text))
+                        refs += [(av, av, 1.0, ch_pct, True, "")] + [(av * ch_scale, av, ch_scale, False, True, "")] * (ch_scale > 1.0 and not ch_pct)
+                    except (TypeError, ValueError):
+                        refs += _extract_refs(v.text or "", from_visual=True)
+            for plot, cats, series in plots:
+                for cat in cats:
+                    for val, mant, mult, is_pct, fv, cur in _extract_refs(str(cat), from_visual=True):
+                        refs.append((val, mant, mult, is_pct, fv, cur))
+                for s in series:
+                    if s.name == "Below":
+                        continue
+                    if s.name == "Label":
+                        for pt in s.points:
+                            if pt.data_label.has_text_frame:
+                                for val, mant, mult, is_pct, fv, cur in _extract_refs(pt.data_label.text_frame.text, from_visual=True):
+                                    refs.append((val, mant, mult, is_pct, fv, cur))
+                                    if mult == 1.0 and not is_pct and ch_scale > 1.0:
+                                        refs.append((val * ch_scale, mant, ch_scale, False, fv, cur))
+                        continue
+                    nf = s._element.find(".//" + qn("c:numFmt"))
+                    is_pct_fmt = nf is not None and "%" in (nf.get("formatCode") or "")
+                    for v in _values(s):
+                        if isinstance(v, (int, float)) and not isinstance(v, bool):
+                            av = abs(float(v))
+                            refs.append((av, av, 1.0, ch_pct, True, ""))
+                            if is_pct_fmt:
+                                refs.append((av * 100.0, av * 100.0, 1.0, True, True, ""))
+                            if ch_scale > 1.0 and not is_pct_fmt and not ch_pct:
+                                refs.append((av * ch_scale, av, ch_scale, False, True, ""))
+    return refs
+
+
+def _values(series):
+    """The figures of a series, of a cloud of points both coordinates. A point that holds #N/A is left out: the library's own reader stops at it."""
+    return [float(v.text) for v in series._element.iter(qn("c:v"))
+            if re.fullmatch(r"[-+]?\d*\.?\d+(?:[eE][-+]?\d+)?", v.text or "") and any(a.tag in (qn("c:val"), qn("c:xVal"), qn("c:yVal"), qn("c:bubbleSize")) for a in v.iterancestors())]
+
+
+def _matches_any(amt, refs):
+    raw, val, mant, mult, dec, is_pct, has_cur, has_scale, cur = amt
+    letter = not has_cur and bool(re.search(r"\s[mMkK]$", raw))          # 1,250 M&A deals, 1,250 m of cable: a word or metres, as well as millions
+    half = (0.5 + 1e-6) * (10.0 ** -dec) * mult
+    half_m = (0.5 + 1e-6) * (10.0 ** -dec)
+    for r_val, r_mant, r_mult, r_pct, r_visual, r_cur in refs:
+        if not _curs_agree(cur, r_cur):
+            continue                                         # both name a currency, and they are two different ones
+        if (is_pct or has_scale) and not (r_visual or r_pct or r_cur) and r_mult == 1.0 and abs(r_mant - mant) <= half_m:
+            return True                                      # {"share": 45}, written "45% of sales": a bare number takes the unit beside it
+        if is_pct:
+            if r_pct and abs(r_val - val) <= half:
+                return True
+            if r_visual and r_mult == 1.0 and (abs(r_val - val) <= half or abs(r_val * 100.0 - val) <= half):
+                return True
+            if not r_pct and r_mult == 1.0 and 0 < r_val <= 1.0 and abs(r_val * 100.0 - val) <= half:
+                return True
+        else:
+            if r_pct:
+                continue
+            if abs(r_val - val) <= half:
+                return True
+            if has_scale and r_mult == 1.0 and (letter or not r_visual and r_mant < 1000) and abs(r_mant - mant) <= half_m:
+                return True                                 # {"revenue": 48.6}, written "EUR 48.6 million"
+            if not has_scale and not has_cur and dec > 0 and r_mult > 1.0 and abs(r_mant - mant) <= half_m:
+                return True
+    return False

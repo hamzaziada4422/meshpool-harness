@@ -1734,6 +1734,13 @@ def validate(path: str, rules: dict | None = None, brief: dict | None = None, pr
     except Exception as e:  # noqa: BLE001 - a check that cannot run never stops the others
         failures.append(F("P9", "handmade", f"Not checked: the look check could not run ({type(e).__name__}).",
                           status="not_run", severity="info", fix_scope="renderer"))
+    try:                                    # one figure, one value on every slide (one_value.py)
+        from .one_value import two_values
+        failures += [F("P42", "two_values", said, slide=n, severity="warning", fix_scope="person") for n, said in two_values(path)]
+    except Exception as e:  # noqa: BLE001 - reported, never a pass
+        failures.append(_unchecked(F("P42", "two_values", f"Not checked: the slides could not be compared ({type(e).__name__}).",
+                                     status="not_run", severity="info", fix_scope="content"),
+                                   "that each figure has one value on every slide", f"the check could not run: {type(e).__name__}"))
     follows = False
     try:                                    # a deck built on the company's own master: does it obey it? (master_check.py)
         from .master_check import is_strict_deck, check as _master_check
@@ -1754,7 +1761,7 @@ def validate(path: str, rules: dict | None = None, brief: dict | None = None, pr
                     (f["rule"] == "P19" and re.search(r"left edge|left margin|Titles use \d+ sizes|Source line sits", msg)) or
                     (f["rule"] == "P5" and re.search(r"text is (?:9|10)pt, below", msg)))
         failures = [f for f in failures if not _template_owned(f)]
-    ran = RULES + _VRULES + _TRULES + (["P30"] if follows else [])
+    ran = RULES + _VRULES + _TRULES + ["P42"] + (["P30"] if follows else [])
     if any_maker and provenance is None and storyline is None:
         from .own_layout import WRONG, past_edge, wrong
         failures += [F("P1", "off_slide", said, slide=n, shape=name) for n, name, said in past_edge(m)]

@@ -11,6 +11,7 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from meshpool_harness.agent import app_notes as NOTE  # noqa: E402
+from engines.forge import read_through  # noqa: E402
 from meshpool_harness.agent import core, keyfigures, left_behind  # noqa: E402
 from meshpool_harness.agent.core import Agent  # noqa: E402
 from meshpool_harness.checkpoints import Checkpoints  # noqa: E402
@@ -86,7 +87,8 @@ def chat(tmp_path, monkeypatch):
 
 
 def _turn(a, ask, steps, reply, more=()):
-    """One turn: each step is a script the model runs, then its reply. (the app's messages in it, how many model calls)."""
+    """One turn: each step is a script the model runs, then its reply. (the app's messages in it, how many model calls).
+    The one reading of a new deck's slides counts like any call, and is answered with "nothing found"."""
     n = 0
     for i, s in enumerate(steps):
         (a.root_path / f".step{i}.py").write_text(s, encoding="utf-8")
@@ -95,6 +97,8 @@ def _turn(a, ask, steps, reply, more=()):
     def fake(base, key, body, stream):
         nonlocal n
         n += 1
+        if any(m.get("content") == read_through.SYSTEM for m in body["messages"]):
+            return {"choices": [{"message": {"role": "assistant", "content": '{"pairs": []}'}, "finish_reason": "stop"}], "usage": {}}, False
         x = seq.pop(0) if len(seq) > 1 else seq[0]
         names = {(t.get("function") or {}).get("name") for t in body.get("tools") or []}
         msg = {"role": "assistant", "content": x}
@@ -128,7 +132,7 @@ def _three(a):
 ])
 def test_correct_work_gets_no_message(chat, ask, script, reply):
     got, n = _turn(chat, ask, [_script(script, 0.08)], reply)
-    assert got == [] and n == 2, got
+    assert got == [] and n == 2 + (script == DECK), (n, got)     # a new deck is read once, a workbook and a memo never
     assert chat.answer.strip() == reply
     assert len([p for p in chat.root_path.iterdir() if p.suffix in (".pptx", ".xlsx", ".docx")]) == 1
 

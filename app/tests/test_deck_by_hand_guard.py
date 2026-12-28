@@ -47,7 +47,7 @@ def test_a_company_look_from_settings_is_still_drawn_by_the_engine(monkeypatch):
 def test_every_call_in_the_note_works_as_written(tmp_path):
     """What the note shows the model is run as it stands, so the two cannot drift apart."""
     note = CHAT.file_note(["presentation"], ASK)
-    lines = [x for x in note.splitlines() if x.startswith(("import os", "d = Deck", "d.cover", "Boxes", "p.", "p.bridge"))]
+    lines = [x for x in note.splitlines() if x.startswith(("import os", "d = Deck", "f = ", "d.cover", "Boxes", "p.", "p.bridge"))]
     code = "\n".join(lines[:-1]).replace("Boxes: ", "").replace(", series, title=\"\", fmt=\"\"", ", series")
     code = code.replace('"Budget": [..]', '"Budget": [3, 4]').replace('"Actual": [..]', '"Actual": [2, 5]').replace(', ".."', ', "Costs"')
     code = code.replace(', ..)', ')').replace('"By 12 May"', '"By 12 May"').replace("; p.picture(b, file, about=\"\")", "")
@@ -55,7 +55,9 @@ def test_every_call_in_the_note_works_as_written(tmp_path):
     r = subprocess.run([sys.executable, "-c", head + code + "\nd.save('x.pptx')"], cwd=tmp_path, capture_output=True, text=True,
                        env={**{k: v for k, v in os.environ.items() if k != "PYTHONPATH"}, "TMPDIR": str(APP / "defaults" / "skills" / "slides")})
     assert r.returncode == 0, r.stderr                         # from any folder: "No module named 'deck'" cost the credit case a turn
-    assert len(Presentation(tmp_path / "x.pptx").slides) == 3
+    assert len(Presentation(tmp_path / "x.pptx").slides) == 3 and "d.figures()" not in r.stdout, r.stdout
+    said = {k: next(x for x in lines if k in x) for k in ("d.figures(", "p.numbers(")}
+    assert all(x in said["d.figures("] for x in re.findall(r"\d+\.\d", said["p.numbers("].split("; ")[0])), said      # the example keeps its own rule
 
 
 def test_the_script_runs_through_the_chats_own_shell(tmp_path):
