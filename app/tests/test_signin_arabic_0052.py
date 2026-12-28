@@ -137,7 +137,8 @@ def _arabic(monkeypatch):
 
 def test_every_answer_of_the_sign_in_service_has_words_in_arabic(monkeypatch):
     says = [MS.OFF, MS.NOT_SET_UP, MS.NOT_INVITED, MS.DENIED, MS.EXPIRED, MS.STALE, MS.NO_KEY, MS.UNREACHABLE,
-            MS.NOT_READY_PROD, MS.NOT_READY, MS._error_words({"error": "server_error"}, 500), MS._error_words({}, 502),
+            MS.NOT_READY_PROD, MS.NOT_READY, MS._error_words({"error": "server_error"}, 500), MS.NO_SEAT, MS.API_KEYS_DISABLED,
+            MS.KEY_LIMIT_REACHED, MS.WORKSPACE_NOT_READY, MS._error_words({}, 502),
             "meshpool signed you in, but the key did not work: " + MS.UNREACHABLE]
     says += re.findall(r'LAST\.update\(status="\w+", message="([^"]+)"', inspect.getsource(MS))
     says += [SV._key_refused("meshpool", "https://llm.meshpool.ai/v1", "zz")]
