@@ -410,9 +410,17 @@ def test_one_measure_against_its_targets(tmp_path):
     assert found(tmp_path, ("What our customers bring back", BENCH[:2]), ("How much we earn on every sale", [BENCH[0], ["Gross margin", "39%", *BENCH[1][2:]]])) == []
 
 
-def test_the_company_is_the_subject_whatever_the_titles_open_with(tmp_path):
-    line = "Group revenue in 2026 was EUR {}m"
-    assert len(found(tmp_path, ("Protect the margin in every store", [line.format("8.9")]), ("Expand where customers already are", [line.format("8.4")]))) == 1
+def test_a_page_for_each_competitor(tmp_path):
+    """ "The company" is the one the title names."""
+    line = "The company generated EUR {}m in 2026 revenue"
+    assert found(tmp_path, ("Acme improved margins after closing its smallest stores", [line.format("8.9")]), ("Globex gained share through larger wholesale orders", [line.format("8.4")])) == []
+
+
+@pytest.mark.parametrize("one, two, n", [("Online", "Stores", 0), ("Channel", "Channel", 1), ("", "", 1)])
+def test_a_table_named_in_its_corner(tmp_path, one, two, n):
+    def rows(name, orders):
+        return [[name, "2026 actual", "2026 target"], ["Orders shipped", orders, "1,200"], ["Shipped on time", "98%", "98%"]]
+    assert len(found(tmp_path, ("What our customers bring back", rows(one, "1,248")), ("How much we earn on every sale", rows(two, "1,384")))) == n
 
 
 def test_a_subject_that_the_other_slide_names_too(tmp_path):

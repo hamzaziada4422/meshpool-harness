@@ -47,7 +47,6 @@ _PLACE = re.compile(r"(?i)(?:the )?(egypt|oman|saudi|ksa|uae|emirates|dubai|qata
                     r"latin america|middle east|gulf|gcc|mena|emea|apac)\b")
 _WORD = re.compile(r"[^\W\d_]{3,}")
 _WHOLE = re.compile(r"\b(?:company|group|firm)\b|(?<!\d)(?:19|20)\d\d(?!\d)")     # the line says whose figure it is, or of which year
-_COMPANY = re.compile(r"\b(?:company|group|firm)\b")
 _IN_YEAR = re.compile(r"(?<!\d)(?:19|20)\d\d(?!\d)")
 _TIMED = re.compile(rf"(?i)\b(?:(?:to|yester|mon|tues|wednes|thurs|fri|satur|sun)?days?|daily|wks?|week\w*|months?|monthly|quarter\w*|years?|yearly|annual\w*|shifts?|seasons?|"
                     rf"now|then|before|after|since|until|currently|last|next|previous|prior|earlier|later|{_MONTH_LIKE})\b")
@@ -141,7 +140,7 @@ def _lines(slide):
                     unit, figs = _split(cell)
                     of = f"{r[0]} | {head}".lower()
                     if len(figs) == 1 and head and _WORD.search(r[0]) and not _SUM.match(r[0]) and _WHOLE.search(of):
-                        yield f"{of} | {unit} | {over}", figs, f"{r[0]}, {head}: {cell}", (r[0].lower(), head.lower())
+                        yield f"{rows[0][0].lower()} | {of} | {unit} | {over}", figs, f"{r[0]}, {head}: {cell}", (r[0].lower(), head.lower())
 
 
 def _names(title: str, lower: set[str], inside: set[str]) -> set[str]:
@@ -266,7 +265,7 @@ def two_values(path) -> list[tuple[int, str]]:
             a, b = titles[first[0] - 1], titles[n - 1]
             if n == first[0] or len(figs) != len(first[1]) or all(_same(x, y) for x, y in zip(first[1], figs)) or a and b and not a & b:
                 continue
-            if not _COMPANY.search(key) and _two_subjects(heads[first[0] - 1], heads[n - 1], said[first[0] - 1], said[n - 1]):
+            if _two_subjects(heads[first[0] - 1], heads[n - 1], said[first[0] - 1], said[n - 1]):
                 continue
             if _two_things(heads[first[0] - 1], heads[n - 1]) or _kinds(under[first[0] - 1]) != _kinds(under[n - 1]):
                 continue
