@@ -38,9 +38,12 @@ def turn(tmp_path, monkeypatch):
     return end
 
 
-def test_opposite_recommendations_go_back(turn):
-    again, said, asked, _ = turn(PAIR)
-    assert again and "Slides 2 and 3" in said and CLOSE in said and KEEP in said
+def test_opposite_recommendations_are_told_and_do_not_go_back(turn):
+    from meshpool_harness import office_finish as OF
+    again, _, asked, report = turn(PAIR)
+    assert not again and "Two statements in Board.pptx may contradict each other (slides 2 and 3)." in OF.answer_note(report)
+    (found,) = [x["message"] for x in report["files"][0]["opinions"] if x["rule"] == "P43"]
+    assert CLOSE in found and KEEP in found
     assert len(asked) == 1 and "Board meeting" in str(asked[0][0]) and CLOSE in str(asked[0][0])
 
 
@@ -64,8 +67,8 @@ def test_the_footer_counts_a_contradiction_and_a_reading_that_did_not_run(monkey
     monkeypatch.setattr(CK, "failed", lambda *a, **k: failed.append(a))
     monkeypatch.setattr(CK, "_detail", lambda *a, **k: None)
     monkeypatch.setattr(CK, "not_checked", lambda *a, **k: skipped.append(a))
-    row = {"file": "Board.pptx", "fails": [OF._fail("P43", "Slides 2 and 3 contradict each other")], "unchecked": [], "error": ""}
+    row = {"file": "Board.pptx", "fails": [], "opinions": [OF._fail("P43", "Slides 2 and 3 contradict each other"), OF._fail("md:W9", "a matter of taste")], "unchecked": [], "error": ""}
     OF.to_footer({"files": [row]})
     assert len(failed) == 1 and not skipped
-    OF.to_footer({"files": [{**row, "fails": [], "unchecked": ["that the slides agree with each other: the model gave no reply"]}]})
+    OF.to_footer({"files": [{**row, "opinions": [], "unchecked": ["that the slides agree with each other: the model gave no reply"]}]})
     assert len(failed) == 1 and len(skipped) == 1

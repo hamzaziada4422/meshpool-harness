@@ -85,7 +85,15 @@ def test_pages_extracts_titles_text_tables_charts_groups_without_notes_or_slide_
     assert "Margin" in s3_text and "2025" in s3_text and "12.5" in s3_text and "2026" in s3_text and "14" in s3_text
 
 
-def test_close_vs_keep_open_is_found_and_sent_back_by_gate_step(tmp_path):
+def _against(report):
+    """What the reading found, as the gate keeps it: beside the faults, never among them."""
+    f = report["files"][0]
+    assert not [x for x in f["fails"] if x["rule"] == "P43"]
+    return [x for x in f["opinions"] if x["rule"] == "P43"]
+
+
+def test_close_vs_keep_open_is_told_and_not_sent_back(tmp_path):
+    """The reading sees the words of a slide, not the slide: what it finds may be right on both. The person is told where."""
     t0 = time.time() - 2
     _store_deck(tmp_path / "plan.pptx")
     calls = []
@@ -103,21 +111,23 @@ def test_close_vs_keep_open_is_found_and_sent_back_by_gate_step(tmp_path):
         })
 
     g = OF.Gate(tmp_path, t0, render=False, request="Build a board deck on Brampton Retail", read=fake_ask)
-    msg = g.step()
-    assert len(calls) == 1
-    assert msg.startswith("[meshpool] Before you finish:")
-    expected = (
-        'Slides 2 and 3 contradict each other on store decision: '
-        '"Close the store" and "Keep the store open". '
-        'Keep the one that is right and correct the other.'
-    )
-    assert expected in msg
-    fails = g.report["files"][0]["fails"]
-    p43 = [f for f in fails if f["rule"] == "P43"]
-    assert len(p43) == 1
-    assert p43[0]["check"] == "contradiction"
-    assert p43[0]["scope"] == "content"
-    assert OF.proved(p43[0])
+    assert g.step("Here is the deck.") == "" and g.done and g.rounds == 0 and len(calls) == 1
+    assert g.note == "Two statements in plan.pptx may contradict each other (slides 2 and 3). Look at both before you send it."
+    (p43,) = _against(g.report)
+    assert p43["message"] == ('Slides 2 and 3 contradict each other on store decision: "Close the store" and "Keep the store open". '
+                              'Keep the one that is right and correct the other.')
+    assert p43["check"] == "contradiction" and not OF.proved(p43)
+
+
+def test_the_slides_of_every_finding_are_named():
+    from meshpool_harness.filereply import problems
+    found = [{"rule": r, "message": m} for r, m in [
+        ("P43", 'Slides 2 and 3 contradict each other on x: "a" and "b".'), ("P43", 'Slide 5 contradicts itself on y: "c" and "d".'),
+        ("P43", 'Slides 2 and 3 contradict each other on z: "e" and "f".'), ("P42", 'Slides 4 and 6 give "Revenue" two values')]]
+    said = problems({"files": [{"file": "plan.pptx", "fails": found}]})
+    assert "contradict each other (slides 2 and 3; slide 5)." in said and "same figure (slides 4 and 6)." in said
+    ar = problems({"files": [{"file": "plan.pptx", "fails": found}]}, "ar")
+    assert "(الشريحتان 2 و3; الشريحة 5)" in ar and "(الشريحتان 4 و6)" in ar
 
 
 def test_single_slide_contradiction_message_and_six_pair_cap(tmp_path):
@@ -345,10 +355,10 @@ def test_read_none_unchanged_bytes_and_engine_made_deck(tmp_path, monkeypatch):
         })
 
     g = OF.Gate(tmp_path, t0, render=False, request="Build a deck", read=flag_once)
-    assert g.step()
+    assert len(_against(g._look())) == 1
     assert len(calls) == 1
-    # Agent does not change the file; Gate checks again without paying for a second read
-    assert g.step() == ""
+    # The file is as it was; Gate checks again without paying for a second read
+    assert g.step() == "" and len(_against(g.report)) == 1
     assert len(calls) == 1
 
     # Changed file is not sent to the model again: one paid reading per file and turn, clean replay stays clean
@@ -364,7 +374,7 @@ def test_read_none_unchanged_bytes_and_engine_made_deck(tmp_path, monkeypatch):
     _store_deck(path, slide3_text="Updated version two for the board.")
     rep2 = g2._look()
     assert len(calls2) == 1
-    assert not any(f["rule"] == "P43" for f in rep2["files"][0]["fails"])
+    assert not _against(rep2)
     assert rep2["files"][0]["unchecked"] == []
 
     # Engine-made deck (has storyline sidecar) is not read
@@ -400,8 +410,8 @@ def test_read_none_unchanged_bytes_and_engine_made_deck(tmp_path, monkeypatch):
     run_dir.mkdir()
     _store_deck(run_dir / "plan.pptx")
     asked_msgs = []
-    OF.run(run_dir, t0, asked_msgs.append, render=False, request="Build a deck", read=flag_once)
-    assert len(asked_msgs) == 1 and "contradict each other" in asked_msgs[0]
+    note = OF.run(run_dir, t0, asked_msgs.append, render=False, request="Build a deck", read=flag_once)
+    assert asked_msgs == [] and "may contradict each other (slides 2 and 3)" in note
 
 
 
@@ -567,12 +577,12 @@ def test_repair_removing_one_statement_clears_finding_without_second_call(tmp_pa
         })
 
     g = OF.Gate(tmp_path, t0, render=False, request="Build a deck", read=fake_ask)
-    assert g.step()
+    assert len(_against(g._look())) == 1
     assert len(calls) == 1
     _store_deck(path, slide3_text="Close the store by 31 March as planned.")
-    assert g.step() == ""
+    assert g.step() == "" and g.note == ""
     assert len(calls) == 1
-    assert not any(f["rule"] == "P43" for f in g.report["files"][0]["fails"])
+    assert not _against(g.report)
     assert g.report["files"][0]["unchecked"] == []
 
 
@@ -596,11 +606,11 @@ def test_a_changed_slide_that_still_says_it_is_told_as_unchecked(tmp_path):
     g = OF.Gate(tmp_path, t0, render=False, request="Build a deck", read=fake_ask)
     rep1 = g._look()
     assert len(calls) == 1
-    assert len([f for f in rep1["files"][0]["fails"] if f["rule"] == "P43"]) == 1
+    assert len(_against(rep1)) == 1
     _store_deck(path, slide3_text="Keep the store open through 2028.")
     rep2 = g._look()
     assert len(calls) == 1
-    assert not [f for f in rep2["files"][0]["fails"] if f["rule"] == "P43"]
+    assert not _against(rep2)
     assert len(rep2["files"][0]["unchecked"]) == 1 and "store decision" in rep2["files"][0]["unchecked"][0]
 
 
@@ -644,11 +654,11 @@ def test_two_contradictions_one_repaired_names_the_other_as_open(tmp_path):
     g = OF.Gate(tmp_path, t0, render=False, request="Build a deck", read=fake_ask)
     rep1 = g._look()
     assert len(calls) == 1
-    assert len([f for f in rep1["files"][0]["fails"] if f["rule"] == "P43"]) == 2
+    assert len(_against(rep1)) == 2
     save_deck("Close the store by 31 March as planned. Annual budget is EUR 8 m.")
     rep2 = g._look()
     assert len(calls) == 1
-    assert not [f for f in rep2["files"][0]["fails"] if f["rule"] == "P43"]
+    assert not _against(rep2)
     (said,) = rep2["files"][0]["unchecked"]
     assert "annual budget" in said and "store decision" not in said
 
@@ -673,7 +683,7 @@ def test_failed_first_reading_keeps_unchecked_without_second_paid_reading(tmp_pa
     rep2 = g1._look()
     assert len(raise_calls) == 1
     assert rep2["files"][0]["unchecked"] == unchecked1
-    assert not any(f["rule"] == "P43" for f in rep2["files"][0]["fails"])
+    assert not _against(rep2)
 
     # Case 2: ask answers rubbish twice on first reading
     rubbish_calls = []
@@ -691,7 +701,7 @@ def test_failed_first_reading_keeps_unchecked_without_second_paid_reading(tmp_pa
     rep4 = g2._look()
     assert len(rubbish_calls) == 2
     assert rep4["files"][0]["unchecked"] == unchecked3
-    assert not any(f["rule"] == "P43" for f in rep4["files"][0]["fails"])
+    assert not _against(rep4)
 
 
 def test_retry_depends_on_elapsed_time_and_uses_max_tokens(tmp_path, monkeypatch):
@@ -741,7 +751,7 @@ def test_a_contradiction_that_moved_to_another_slide_still_stands(tmp_path):
     deck("Close the store", "Keep the store open")
     g._look()
     deck("What we ask of the board", "Close the store", "Keep the store open")
-    p43 = [f["message"] for f in g._look()["files"][0]["fails"] if f["rule"] == "P43"]
+    p43 = [f["message"] for f in _against(g._look())]
     assert len(calls) == 1 and len(p43) == 1 and "Slides 2 and 3" in p43[0]
 
 
@@ -765,8 +775,8 @@ def gate(tmp_path, slide_a, said_a, slide_b, said_b):
 
 
 def p43(g):
-    f = g._look()["files"][0]
-    return [x["message"] for x in f["fails"] if x["rule"] == "P43"], [x for x in f["unchecked"] if OF._AGREE in x]
+    report = g._look()
+    return [x["message"] for x in _against(report)], [x for x in report["files"][0]["unchecked"] if OF._AGREE in x]
 
 
 def test_a_repair_in_the_heading_is_kept(tmp_path):
