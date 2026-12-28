@@ -596,8 +596,10 @@ class Session:
         self.in_page(f"p => {W}.mark(p)", str(self.last_pic) if getattr(self, "last_pic", None) else "")
 
     def moved(self, cause: str, jpg: bytes | None = None, before: bytes | None = None, skip: str = "") -> None:
-        """Compares each line that was being read with where it is now. On record: any that moved without being moved."""
-        for got in self.in_page(f"() => {W}.check()"):
+        """Compares each line that was being read with where it is now. On record: any that moved without being moved.
+        The new marks are set in the same step in the page: a line that moved between a look and marks set after it was
+        on no record at all (a red run of the tests, 28 Dec 2026)."""
+        for got in self.in_page(f"p => {{ const got = {W}.check(); {W}.mark(p); return got; }}", str(self.last_pic) if getattr(self, "last_pic", None) else ""):
             for r in got or []:
                 if r.get("gone") or not r.get("moved") or abs(r["moved"]) <= 1 or r["part"] == skip:
                     continue
@@ -649,7 +651,6 @@ class Session:
             self.quiet_from = t                              # nobody was looking for a while: that is no proof of silence
         diff = self.changed(self.prev, arr)
         self.moved("by itself", jpg)
-        self.put_marks()
         self.steady = [*self.steady[-6:], diff]
         if diff or not self.busy:
             self.end_quiet(t)
@@ -733,12 +734,17 @@ class Session:
         if name not in ("wait", "scroll", "tomorrow"):
             keys = [k for k in d.get("keys") or []]
             own = name in ("press", "go") and (name == "go" or all(k in MOVES for k in keys))
-            if not own:
+            if own:
+                self.put_marks()
+            else:
                 self.moved("by itself" if name in ("look", "note", "files", "open", "change", "mail", "move", "type", "hear") else f"after {name}", before=before)
             for got in self.in_page(f"() => {W}.back()"):
                 for r in got or []:
                     self.record_move("came back to another place", r)
-        self.put_marks()
+        elif name == "wait":
+            self.moved("by itself")                          # since its last look
+        else:
+            self.put_marks()
         self.prev = self.prev_jpg = None                     # what the person changed is no sign of life of the app
         if self.hands == "reader":
             out.pop("picture", None)

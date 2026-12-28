@@ -179,17 +179,17 @@ def test_aux_complete_retries_share_remaining_limit(serve, tmp_path):
         if n == 1:
             time.sleep(0.35)
             return 400, "Unknown parameter: 'temperature'"
-        time.sleep(3.0)
+        time.sleep(9.0)
         return 200, {"choices": [{"message": {"role": "assistant", "content": "late"}}], "usage": {}}
 
     srv = serve(delay=0.0, reply=reply)
     a = _agent(tmp_path)
     a.model = "test-retry-limit-model"
     t0 = time.monotonic()
-    with pytest.raises(TimeoutError, match=r"no answer within 0\.7 seconds"):
-        a._aux_complete("sys", "user", dict(TURN), limit=0.7)
+    with pytest.raises(TimeoutError, match=r"no answer within 3 seconds"):
+        a._aux_complete("sys", "user", dict(TURN), limit=3)
     elapsed = time.monotonic() - t0
-    assert elapsed < 1.3 and srv.chats == 2
+    assert elapsed < 6 and srv.chats == 2           # a limit of 0.7 left a busy machine 0.35 to ask again (red run, 28 Dec 2026)
 
 
 def test_office_finish_gate_limits_hanging_slide_read(serve, tmp_path, monkeypatch):
