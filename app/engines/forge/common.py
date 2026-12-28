@@ -498,7 +498,7 @@ def soffice_convert(src: str, to: str, out_dir: str, timeout: int = 240) -> Path
     from .drawn_copy import PICTURES, drawn
     if ext in PICTURES:
         with tempfile.TemporaryDirectory() as turned:
-            copy = drawn(src, turned)
+            copy = drawn(src, turned, to)
             if copy != Path(src):
                 made = soffice_convert(str(copy), to, out_dir, timeout)
                 convert_keep(key, made)

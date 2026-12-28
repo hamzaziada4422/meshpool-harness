@@ -227,7 +227,8 @@ def drawn_from(args: list[str]) -> tuple[list[str], str | None]:
     copies = {}
     for i, f in enumerate(files):
         (Path(folder) / str(i)).mkdir()
-        copies[f] = str(drawn(f, Path(folder) / str(i)))
+        if (copy := drawn(f, Path(folder) / str(i), plan[0])) != Path(f):
+            copies[f] = str(copy)
     return [copies.get(a, a) for a in args], folder
 
 

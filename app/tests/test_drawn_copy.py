@@ -128,3 +128,40 @@ def test_a_new_workbook_or_deck_is_made_from_the_file_itself(tmp_path, monkeypat
     (tmp_path / "out").mkdir()
     soffice_cli._main(["soffice", "--convert-to", "xlsx", "--outdir", "out", "Budget.xlsx"], lo_run, office_runtime)
     assert seen == [("Budget.xlsx", [])]
+
+
+def test_a_file_that_needs_no_copy_keeps_the_name_the_command_gave(tmp_path, monkeypatch):
+    """Without its ./ LibreOffice takes "- Draft.pptx" for an option."""
+    from meshpool_harness.soffice_cli import drawn_from
+    monkeypatch.chdir(tmp_path)
+    deck(tmp_path / "- Draft.pptx", values=(1310, 640))
+    args = ["--convert-to", "pdf", "--outdir", "out", "./- Draft.pptx"]
+    assert drawn_from(args)[0] == args
+
+
+def test_a_link_beside_the_file_still_leads_there(tmp_path):
+    """The copy lies in another folder: a link to support.pdf would lead into that one. Without options LibreOffice writes the link
+    as it stands in the file, and a full address would come out as the way from the copy to the file."""
+    import openpyxl
+    from engines.forge.drawn_copy import for_libreoffice
+    home = tmp_path / "Q4 Bob's"
+    home.mkdir()
+    f = book(home / "Budget.xlsx")
+    wb = openpyxl.load_workbook(f)
+    ws = wb.active
+    links = ["support.pdf", "../notes/a%20b.docx", r"..\old\c.xlsx", "https://example.com/x", "mailto:a@example.com"]
+    for i, link in enumerate(links):
+        ws.cell(i + 1, 8, "see").hyperlink = link
+    from openpyxl.chart import BarChart, Reference
+    ch = BarChart()
+    ch.add_data(Reference(ws, min_col=2, min_row=1, max_row=3), titles_from_data=True)
+    ws.add_chart(ch, "D2")
+    wb.save(f)
+    (tmp_path / "x").mkdir()
+    def now(to):
+        copy = for_libreoffice(f, tmp_path / "x", to)
+        assert copy != f
+        return {c.hyperlink.target for c in openpyxl.load_workbook(copy).active["H"] if c.hyperlink}
+    here, up = home.as_uri(), tmp_path.as_uri()
+    assert now("pdf") == now("pdf:calc_pdf_Export") == now("pdf:calc_pdf_Export:{}") == set(links)
+    assert now('pdf:calc_pdf_Export:{"PageRange":{"type":"string","value":"1"}}') == {f"{here}/support.pdf", f"{up}/notes/a%20b.docx", f"{up}/old/c.xlsx", *links[3:]}
