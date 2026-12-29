@@ -61,6 +61,10 @@ def _as_in_a_log(text):
     return _WORD.sub(lambda m: _LOG_WORD[m.group(1)], text)
 
 
+def _tilde(text):
+    return R._HOME_WIN.sub("~", R._HOME_POSIX.sub("~", text))
+
+
 def _only_addresses(text):
     return R._SSN.sub("[SSN]", R._EMAIL.sub(R._email, text))
 
@@ -71,7 +75,7 @@ def test_a_request_that_always_hid_numbers_hides_what_a_log_hides_and_no_more():
         w = PrivateWords()
         sent = w.hide(text)
         assert _as_in_a_log(sent) == R.scrub_personal(text), text
-        assert w.show(sent) == text
+        assert w.show(sent) == _tilde(text)
 
 
 def test_another_request_hides_addresses_and_social_security_numbers_and_nothing_else():
@@ -96,7 +100,7 @@ def test_what_stands_behind_a_backslash_is_sent_as_before(numbers):
                 assert sent == (R.scrub_personal(text) if numbers else text) and not w._mark
                 continue
             assert _as_in_a_log(sent) == (R.scrub_personal(text) if numbers else _only_addresses(text)), text
-            assert w.show(sent) == text
+            assert w.show(sent) == (_tilde(text) if numbers else text)
     assert unclear == 36
 
 
@@ -130,7 +134,7 @@ def test_the_name_of_a_picture_stays_in_a_chat():
 
 def test_both_kinds_of_request_in_a_whole_turn(tmp_path, monkeypatch):
     said = "Mail sara@corp.test, call +44 20 7946 0958, card 4111 1111 1111 1111, folder /home/jane/work\nRent 450 450 1200"
-    s = Srv(sse(chunk("[email-1]"), chunk(finish="stop")), sse(chunk("[email-1] [phone-2] [card-1] [home-1]/work"), chunk(finish="stop")))
+    s = Srv(sse(chunk("[email-1]"), chunk(finish="stop")), sse(chunk("[email-1] [phone-2] [card-1] ~/work"), chunk(finish="stop")))
     a = agent(tmp_path, s, monkeypatch)
     a.messages = [{"role": "system", "content": "You help."}, {"role": "user", "content": said}]
     first = a._chat({"in": 0, "cached": 0, "out": 0, "calls": 0})[0]
@@ -142,4 +146,4 @@ def test_both_kinds_of_request_in_a_whole_turn(tmp_path, monkeypatch):
     assert "corp.test" not in chat and all(x in chat for x in ("+44 20 7946 0958", "4111 1111 1111 1111", "/home/jane/work", "450 450 1200"))
     assert first["content"] == "sara@corp.test"
     assert not any(x in responses for x in ("corp.test", "7946", "4111", "jane"))
-    assert second["content"] == "sara@corp.test +44 20 7946 0958 4111 1111 1111 1111 /home/jane/work"
+    assert second["content"] == "sara@corp.test +44 20 7946 0958 4111 1111 1111 1111 ~/work"

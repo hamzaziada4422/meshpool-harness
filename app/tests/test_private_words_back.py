@@ -209,7 +209,7 @@ def test_shown_calls_drops_unfinished_placeholder_at_end_only():
     shown = PRIV.shown_calls(a, live)
 
     assert shown[0]["function"]["arguments"] == f'{{"content": "to {MAIL1} and '
-    assert shown[1]["function"]["arguments"] == f'{{"content": "to {MAIL1} and '
+    assert shown[1]["function"]["arguments"] == f'{{"content": "to {MAIL1} and [em'      # may be code: "row[c"
     assert shown[2]["function"]["arguments"] == f'{{"content": "to {MAIL1} and '
     # A lone "[" stays.
     assert shown[3]["function"]["arguments"] == '{"items": ['

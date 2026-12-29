@@ -3,6 +3,7 @@ than one that is not hidden. And reading ahead never takes a file that is not na
 import json
 import random
 import re
+import time
 
 import pytest
 
@@ -10,14 +11,16 @@ from meshpool_harness import prewarm as PW
 from meshpool_harness import redact as R
 from meshpool_harness.core.private_words import PrivateWords
 
-LOG = re.compile(r"\[(email|phone|ssn|card|home)-\d+\]")
-AS_LOG = {"email": "[email]", "phone": "[phone]", "ssn": "[SSN]", "card": "[card]", "home": "~"}
+LOG = re.compile(r"\[(email|phone|ssn|card)-\d+\]")
+AS_LOG = {"email": "[email]", "phone": "[phone]", "ssn": "[SSN]", "card": "[card]"}
+SIGN = re.compile(r"[+.-]+(?=\[email\])")
 
 UNCLEAR = [r"Write the address of CORP\tom@acme.io into to.txt", r"Open exports\nina@acme.io.csv", r"Open .\nina@acme.io", r"C:\\nora@acme.io",
            r"Open \\srv\share\nina@acme.io", r"Open data\robin@acme.io\inbox", r"Open inbox\ben@acme.io.json", r"Open C:\work\sara@acme.io",
            r"printf 'Hello\nsara@acme.io\n' > to.txt", r'note: "Hello\nsara@acme.io"', r"s\x61ra@acme.io", r"sara@mail.acme\x2eio",
            r"sara\u0040acme.io", r"s\u0061ra@acme.io", r"sara@mail.acme\u002eio", r"\u00e9mile@corp.io", r"Ren\u00e9@corp.io", r"Ren\u00e9.du@corp.io",
-           r"\u1ef3sara@corp.io", r"\u0645\u0631sara@corp.io", r"sara@corp.io\u0645", r"\u003csara@corp.io\u003e"]
+           r"\u1ef3sara@corp.io", r"\u0645\u0631sara@corp.io", r"sara@corp.io\u0645", "o'brien@corp.io", "Rene\u0301.du@corp.io", "to=%3Csara@corp.io",
+           "\x1b[01;31msara@corp.io", "jane@acme.co.uk_2024.csv", "sara@corp.io-old", "\u00e9mile@corp.io", r"\u003csara@corp.io\u003e"]
 UNCLEAR += [f"Open {before}{address}.{ending} now" for before in ("", "exports/", "exports\\") for address in ("nina@acme.io", "omar@mail.acme.com", "Ren\u00e9@corp.io")
             for ending in ("csv", "pdf", "xlsx", "csv.gz", "asc", "key", "jsonl", "tar.gz.gpg", "zip", "md", "pub", "md.gz", "ZIP", "PNG")]
 
@@ -50,7 +53,7 @@ def test_random_texts_and_tool_calls_show_nothing_that_was_hidden_before():
         text = " ".join("".join(r.choice(bits) for _ in range(r.randint(1, 3))) for _ in range(3))
         w = PrivateWords()
         sent = w.hide(text)
-        assert LOG.sub(lambda m: AS_LOG[m.group(1)], sent) == R.scrub_personal(text), text
+        assert SIGN.sub("", LOG.sub(lambda m: AS_LOG[m.group(1)], sent)) == SIGN.sub("", R.scrub_personal(text)), text
         chat = PrivateWords()
         got = chat.hide(text, False)
         assert chat.show(got) == text                               # nothing is lost in a chat that never hid addresses
@@ -160,5 +163,30 @@ def test_reading_ahead_never_takes_a_file_the_last_release_would_not(tmp_path):
 def test_a_home_folder_named_after_an_address_is_as_before():
     for text in (r"Open C:\Users\nina@acme.io\a.txt", r"Open C:\Users\nina@acme.io.old\a.txt"):
         w = PrivateWords()
-        assert w.hide(text) == R.scrub_personal(text) == r"Open ~\a.txt" and not w._value
+        assert w.hide(text) == R.scrub_personal(text) == r"Open ~\a.txt"
         assert json.loads(PrivateWords().hide_arguments(json.dumps({"path": text}))) == {"path": r"Open ~\a.txt"}
+
+
+def test_what_is_written_against_an_address_is_no_part_of_it():
+    """The signs of a list of changes and an Arabic "to" and "and" stay, and the word stands for the address alone."""
+    for numbers in (True, False):
+        w = PrivateWords()
+        assert w.hide("-admin@corp.io\n+ops@corp.io\n ...nina@acme.io", numbers) == "-[email-1]\n+[email-2]\n ...[email-3]"
+        assert w.hide("\u0627\u0628\u0639\u062a \u0644\u0640admin@corp.io \u0648ops@corp.io", numbers) == "\u0627\u0628\u0639\u062a \u0644\u0640[email-1] \u0648[email-2]"
+        assert w.hide("\u5b9b\u5148\u306fnina@acme.io\u3001", numbers) == "\u5b9b\u5148\u306f[email-3]\u3001"
+        assert w.show("[email-1] [email-2] [email-3]") == "admin@corp.io ops@corp.io nina@acme.io"
+
+
+def test_a_value_beside_an_escaped_letter_of_a_tool_call_is_hidden_as_before():
+    args = r'{"note": "SSN 123-45-6789\u3067\u3059 card 4111111111111111\u3067\u3059 mail sara@corp.io\u3067\u3059 \u0661\u0662"}'
+    w = PrivateWords()
+    sent = w.hide_arguments(args)
+    assert not any(x in sent for x in ("6789", "4111", "sara")) and json.loads(w.show_arguments(sent)) == json.loads(args)
+    assert not any(x in R.scrub_personal(args) for x in ("6789", "4111", "sara"))
+
+
+def test_a_very_long_name_is_read_at_once():
+    t = time.perf_counter()
+    for text in ("u@h." + "a" * 60000 + ".com", "u@" + "a." * 30000 + "md", "\u0644" * 60000 + "u@h.com", "+" * 60000 + "u@h.com"):
+        PrivateWords().hide(text)
+    assert time.perf_counter() - t < 5

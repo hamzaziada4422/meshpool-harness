@@ -108,7 +108,7 @@ def test_round_trip_of_made_up_texts(w):
     for _ in range(300):
         t = r.choice(["", " ", ", "]).join(r.choice(bits) for _ in range(r.randint(1, 9)))
         sent = w.hide(t)
-        assert "\\" in t if "[email]" in sent else w.show(sent) == t, t       # behind a backslash it may be a folder: no word then
+        assert "\\" in t or "%" in t if "[email]" in sent else w.show(sent) == t, t       # behind a backslash it may be a folder: no word then
 
 
 def test_from_several_threads(w):

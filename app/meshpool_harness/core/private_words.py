@@ -3,8 +3,8 @@
 write "[email]" into people's files. Here each value has its own placeholder ("[email-1]") for the whole chat, so what comes
 back can be turned into the value again. What counts as personal is redact.py's own rule, used as it is.
 Email addresses and social security numbers are looked for in every request of a chat. redact.py's rules for phone and card
-numbers also take plain figures of a table, which the model has to read, so they (and home folders) are used only for the
-requests they were always used for: those core/wire.SimpleLedger sends."""
+numbers also take plain figures of a table, which the model has to read, so they are used only for the requests they were
+always used for: those core/wire.SimpleLedger sends. There a home folder is "~", as it always was: every tool reads that."""
 from __future__ import annotations
 
 import json
@@ -15,17 +15,22 @@ from collections import OrderedDict
 
 from meshpool_harness import redact as R
 
-_KINDS = {"[email]": "email", "[phone]": "phone", "[SSN]": "ssn", "[card]": "card", "~": "home"}
-_MARK = re.compile(r"\[(email|phone|ssn|card|home)-(\d{1,6})\]", re.I)
-_PARTIAL = re.compile(r"(?i)\[(?:e(?:m(?:a(?:i)?)?)?|p(?:h(?:o(?:n)?)?)?|c(?:a(?:r)?)?|ho?m?|ss?|(?:email|phone|card|ssn|home)(?:-\d{0,6})?)?")
-# Nothing is guessed about these: "\\nsara@..." may be a new line or a folder, "sara@corp\\u002etest" is half an address, and
-# "sara@corp.test.csv" is a file. Such an address gets no word of its own and goes out the way it did before there were any
-_BESIDE = re.compile(r"\\(?:u[0-9a-fA-F]{4}|x[0-9a-fA-F]{2})")
-_FILE = re.compile(r"(?i)\.(?:csv|tsv|pdf|docx?|xls[xmb]?|pptx?|od[tsp]|rtf|txt|log|json|xml|ya?ml|html?|eml|msg|pst|mbox|ics|vcf|png|jpe?g|gif|webp|"
-                   r"avif|svg|tiff?|gz|tar|rar|bak|tmp|tgz|xz|zst|asc|sig|gpg|pgp|key|pem|crt|cer|csr|pfx|ovpn|conf|cfg|ini|env|jsonl|ndjson|"
-                   r"parquet|sql|sqlite|db|dat|old|orig|lock|heic|bmp|wav|avi|pages|numbers|js|ts|css|exe|dmg|pkg|msi|"
-                   r"[a-z0-9-]*[a-z][a-z0-9-]*\.(?:zip|md|pub|mov))\Z")        # these four are domains too: "ana@acme.md" is an address
-_SPELLED_MARK = re.compile(r"\\u005b((?:email|phone|ssn|card|home)-\d{1,6})(?:\\u005d|\])|\[((?:email|phone|ssn|card|home)-\d{1,6})\\u005d", re.I)
+_KINDS = {"[email]": "email", "[phone]": "phone", "[SSN]": "ssn", "[card]": "card"}
+_MARK = re.compile(r"\[(email|phone|ssn|card)-(\d{1,6})\]", re.I)
+_PARTIAL = re.compile(r"(?i)\[(?:e(?:m(?:a(?:i)?)?)?|p(?:h(?:o(?:n)?)?)?|c(?:a(?:r)?)?|ss?|(?:email|phone|card|ssn)(?:-\d{0,6})?)?")
+PIECE = re.compile(r"(?i)\[(?:email|phone|card|ssn)-\d{0,6}\Z")      # what a reply cut off inside a placeholder ends on ("row[c" is code)
+# Nothing is guessed about these: "\\nsara@..." may be a new line or a folder, "o'brien@..." and "sara@corp\\u002etest" are cut
+# in two by redact.py's rule, and "sara@corp.test.csv" is a file. Such an address gets no word of its own and goes out the way it did before there were any
+_BEFORE = re.compile(r"(?:\\|%|\w['\u2019]|[\u0300-\u036f]|\x1b\[[\d;]*)\Z")
+_AFTER = re.compile(r"\\(?:u[0-9a-fA-F]{4}|x[0-9a-fA-F]{2})|[.-]\w")
+# ... but a sign in front ("-sara@..." in a list of changes) and a word of another script written against it are no part of it
+_LEAD = re.compile(r"(?:.*[^\x00-\u024f\u1e00-\u1eff])?[+.-]*")
+_FILE = frozenset("csv tsv pdf doc docx xls xlsx xlsm xlsb ppt pptx odt ods odp rtf txt log json xml yml yaml htm html eml msg pst mbox ics vcf png jpg jpeg gif "
+                  "webp avif svg tif tiff gz tar rar bak tmp tgz xz zst asc sig gpg pgp key pem crt cer csr pfx ovpn conf cfg ini env jsonl ndjson parquet sql "
+                  "sqlite db dat old orig lock heic bmp wav avi pages numbers js ts css exe dmg pkg msi".split())
+_FILE_OR_DOMAIN = frozenset(("zip", "md", "pub", "mov"))         # "ana@acme.md" is an address, "ana@acme.io.md" may be a file
+_ASCII = re.compile(r"[\x00-\x7f]+")
+_SPELLED_MARK = re.compile(r"\\u005b((?:email|phone|ssn|card)-\d{1,6})(?:\\u005d|\])|\[((?:email|phone|ssn|card)-\d{1,6})\\u005d", re.I)
 _LONGEST = len("[email-999999]")
 _KEEP = 4000                                             # texts remembered, so an unchanged one is not searched again
 
@@ -47,9 +52,13 @@ def walk(v, one, number=None):
     return {one(k) if isinstance(k, str) else k: walk(x, one, number) for k, x in v.items()} if isinstance(v, dict) else v
 
 
-def _unclear(m) -> bool:
+def _unclear(m, lead: str, address: str) -> bool:
     """An address of which nobody can say where it begins or ends, or whether it is one."""
-    return m.string[m.start() - 1:m.start()] == "\\" or _BESIDE.match(m.string, m.end()) is not None or _FILE.search(m.group(0)) is not None
+    labels = m.group(2).lower().split(".")
+    return not re.match(r"[A-Za-z0-9_]", address) or not address.isascii() or labels[-1] in _FILE or \
+        labels[-1] in _FILE_OR_DOMAIN and len(labels) > 2 or \
+        _AFTER.match(m.string, m.end()) is not None or \
+        lead.isascii() and _BEFORE.search(m.string, max(0, m.start() - 24), m.start()) is not None
 
 
 class PrivateWords:
@@ -80,10 +89,7 @@ class PrivateWords:
     def _sub(self, rule, pattern, text: str) -> str:
         def one(m):
             kind = _KINDS.get(rule(m) if callable(rule) else rule)
-            if kind == "home" and "[email]" in m.group(0):      # named after an unclear address, which has no word to come back by
-                return "~"
-            # None: redact.py looked at it and left it: a figure, a bot's address. A folder named after an address
-            # holds that address's placeholder by now: its value is the folder as it was
+            # None: redact.py looked at it and left it: a figure, a bot's address
             return self._assign(kind, self.show(m.group(0))) if kind else m.group(0)
         return pattern.sub(one, text)
 
@@ -99,9 +105,11 @@ class PrivateWords:
         def one(m):
             if R._email(m) != "[email]":                 # a git remote, a bot's address
                 return m.group(0)
-            if _unclear(m):
+            lead = _LEAD.match(m.group(1)).group(0)
+            address = m.group(0)[len(lead):]
+            if _unclear(m, lead, address):
                 return "[email]" if always else m.group(0)
-            return self._assign("email", self.show(m.group(0)))
+            return lead + self._assign("email", address)
         if self.level == "all":
             s = R._EMAIL.sub(one, s)
         return self._sub("[SSN]", R._SSN, s)
@@ -115,7 +123,7 @@ class PrivateWords:
         return s
 
     def _folders(self, s: str) -> str:
-        return self._sub("~", R._HOME_WIN, self._sub("~", R._HOME_POSIX, s)) if self.level == "all" else s
+        return R._HOME_WIN.sub("~", R._HOME_POSIX.sub("~", s)) if self.level == "all" else s
 
     def hide(self, text: str, numbers: bool = True, always: bool | None = None) -> str:
         """text with each personal value as its placeholder. The same value gets the same one for the whole chat: what was
@@ -171,12 +179,16 @@ class PrivateWords:
             return text
         number = self._hide_card_int if numbers else None
 
-        def one(v):
+        def numbers_in(v):
             """The numbers are looked for in the text as JSON writes it, as they always were in arguments."""
+            return json.loads(self._numbers(json.dumps(v, ensure_ascii=False)))
+
+        def one(v):
             v = self.hide(v, False, numbers)
             if numbers and v:
-                raw = json.dumps(v, ensure_ascii=False)
-                v = self._folders(json.loads(self._numbers(raw)))
+                if isinstance(text, str) and "\\u" in text:       # there a letter behind a value was an escape, and the value stood alone
+                    v = _ASCII.sub(lambda m: numbers_in(self._addresses(m.group(0), True)), v)
+                v = self._folders(numbers_in(v))
             return v
         if not isinstance(text, str):
             with self._lock:

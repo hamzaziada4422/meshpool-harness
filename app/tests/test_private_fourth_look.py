@@ -55,7 +55,7 @@ def _reply(args, why):
 
 @pytest.mark.parametrize("why", ["length", "tool_calls", "stop"])
 def test_arguments_that_stop_inside_a_placeholder_lose_the_piece_whatever_the_reason(why):
-    assert _reply('{"path": "a.txt", "content": "Mail [ema', why) == '{"path": "a.txt", "content": "Mail '
+    assert _reply('{"path": "a.txt", "content": "Mail [email-', why) == '{"path": "a.txt", "content": "Mail '
 
 
 def test_a_placeholder_with_written_out_brackets_comes_back_in_cut_arguments():

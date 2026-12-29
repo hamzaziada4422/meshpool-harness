@@ -10,7 +10,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from test_agent_stream import Srv, _env, agent, chunk, deltas, js, reply, sse  # noqa: E402, F401
 
-from meshpool_harness import redact  # noqa: E402
 from meshpool_harness.agent import core  # noqa: E402
 from meshpool_harness.agent import private as PRIV  # noqa: E402
 from meshpool_harness.agent.core import Agent  # noqa: E402
@@ -86,7 +85,7 @@ def test_json_escape_splitting_email_and_ssn_is_sent_as_written(tmp_path, monkey
     assert "[ssn-1]" not in wire
 
 
-def test_literal_backslash_escape_in_tool_call_arguments_keeps_same_placeholder(tmp_path, monkeypatch):
+def test_an_address_behind_a_written_out_line_break_of_a_command_is_sent_as_before(tmp_path, monkeypatch):
     cmd = r"printf 'x\nacct1@contoso-demo.com\n' > out.txt"
     s = Srv(
         sse(chunk("ok"), chunk(finish="stop")),
@@ -101,20 +100,17 @@ def test_literal_backslash_escape_in_tool_call_arguments_keeps_same_placeholder(
     ask(a, "What did you run?")
     s.close()
     sent_args = s.reqs[-1]["body"]["messages"][-3]["tool_calls"][0]["function"]["arguments"]
-    assert json.loads(sent_args) == {"command": r"printf 'x\n[email-1]\n' > out.txt"}
-    assert "[email-2]" not in sent_args
+    assert json.loads(sent_args) == {"command": cmd}
 
 
-def test_windows_path_with_email_after_backslash_hides_whole_address(tmp_path, monkeypatch):
+def test_a_windows_folder_named_after_an_address_is_sent_as_before(tmp_path, monkeypatch):
     s = Srv(sse(chunk("ok"), chunk(finish="stop")))
     a = agent(tmp_path, s, monkeypatch)
     msg = rf"Email {MAIL2}; files at C:\data\{MAIL2}\doc.txt and C:\data\{MAIL_T}\doc.txt"
     ask(a, msg)
     s.close()
-    wire = sent(s)
-    assert "contoso-demo.com" not in wire
     sent_user = s.reqs[-1]["body"]["messages"][-1]["content"]
-    assert sent_user == r"Email [email-1]; files at C:\data\[email-1]\doc.txt and C:\data\[email-2]\doc.txt"
+    assert sent_user == msg.replace(f"Email {MAIL2}", "Email [email-1]")
 
 
 def test_an_address_beside_a_phone_number_is_hidden(tmp_path, monkeypatch):
@@ -142,14 +138,12 @@ def test_non_streaming_dict_tool_arguments_restore_real_value_in_file_and_histor
     assert "[email-1]" not in json.dumps(a.messages)
 
 
-def test_responses_wire_hides_the_home_folder_with_a_word_that_comes_back(tmp_path, monkeypatch):
+def test_responses_wire_hides_the_home_folder_as_before(tmp_path, monkeypatch):
     monkeypatch.setenv("MH_WIRE", "responses")
-    # on Windows the folder of the test lies in a person's home folder too, and is named first
-    n = 1 if redact.scrub_personal(str(tmp_path)) == str(tmp_path) else 2
     s = Srv(js({
         "id": "r1",
         "status": "completed",
-        "output": [{"type": "message", "content": [{"type": "output_text", "text": f"Sent [home-{n}]/work/report.py to [email-1]."}]}],
+        "output": [{"type": "message", "content": [{"type": "output_text", "text": "Sent ~/work/report.py to [email-1]."}]}],
         "usage": {"input_tokens": 2, "output_tokens": 2},
     }))
     a = agent(tmp_path, s, monkeypatch)
@@ -159,8 +153,8 @@ def test_responses_wire_hides_the_home_folder_with_a_word_that_comes_back(tmp_pa
     s.close()
     wire = sent(s)
     assert MAIL1 not in wire and "[email-1]" in wire
-    assert "/home/acct1" not in wire and f"[home-{n}]/work/report.py" in wire and "~/work" not in wire
-    assert out["content"] == f"Sent /home/acct1/work/report.py to {MAIL1}."
+    assert "/home/acct1" not in wire and "~/work/report.py" in wire
+    assert out["content"] == f"Sent ~/work/report.py to {MAIL1}."
 
 
 def test_figures_table_rows_signed_amounts_and_retina_filenames_are_not_hidden(tmp_path, monkeypatch):

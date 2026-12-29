@@ -76,8 +76,8 @@ such as `[email-1]`, and when the answer comes back meshpool puts the real value
 file or command the model writes holds the real value.
 
 Phone numbers, card numbers and the user name in a home folder path are taken out in fewer places so far: in chats with a
-model that is set to the Responses interface (not a ChatGPT sign-in), and in the summary of a long chat,
-also with a numbered word that is put back; and in the parts of meshpool that build slides, workbooks and documents on their own, which use the plain words `[email]`,
+model that is set to the Responses interface (not a ChatGPT sign-in), and in the summary of a long chat, where the numbers have
+a numbered word that is put back and the folder is `~`; and in the parts of meshpool that build slides, workbooks and documents on their own, which use the plain words `[email]`,
 `[phone]`, `[SSN]`, `[card]` and `~`. **In every other chat, phone and card numbers are sent as they are written.** The rules
 for them also take plain figures in a table for a phone or card number, and the model has to read those.
 
@@ -85,8 +85,8 @@ What a connected tool server says about its own tools (their descriptions and de
 
 What is not taken out: pictures and scanned pages, names and postal addresses, keys and passwords in a file (an agent may
 need them to fix that file), an address or number written in a way the rules do not know, an address right behind a backslash
-(`list\nina@...` may be a folder, or a line break as program code writes it), one with a character beside it that is written as a code, and a
-file named after an address (`nina@corp.test.csv`). These three are sent as they are in most chats, and as a plain `[email]` that is not put back in
+(`list\nina@...` may be a folder, or a line break as program code writes it), one with something else written against it (a character written as a
+code, an accented letter, `o'brien@...`), and a file named after an address (`nina@corp.test.csv`). These are sent as they are in most chats, and as a plain `[email]` that is not put back in
 the others. Web search words are not taken out either. Another agent in the app (Hermes, Codex,
 OpenCode, Pi, Claude Code) gets your request as you wrote it. That includes Office work: where Hermes is set up, meshpool
 hands requests for workbooks and other Office files to it by itself. "Hide personal data from the model" in Settings (`MH_SCRUB_PERSONAL`) is on by default; `2` hides only social

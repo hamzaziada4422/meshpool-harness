@@ -1,7 +1,7 @@
 """Personal data on the chat's own requests. What the person typed, the files the agent read and the results of its tools
 go out with a numbered placeholder ("[email-1]") in place of each email address and social security number, and where these
-were always taken out also in place of each phone number, card number and home folder (core/private_words.py). The reply comes back with the real values in their place, so the answer reads
-normally and a file or command the model writes holds the real value, never the placeholder. MH_SCRUB_PERSONAL=2 leaves
+were always taken out also in place of each phone number and card number, and ~ for a home folder (core/private_words.py). The
+reply comes back with the real values in their place, so the answer reads normally and a file or command the model writes holds the real value, never the placeholder. MH_SCRUB_PERSONAL=2 leaves
 out addresses, phone numbers and folders, 0 turns it off. The chat's own history always holds the real values."""
 from __future__ import annotations
 
@@ -13,7 +13,7 @@ from meshpool_harness.core import private_words as PW
 # start of the conversation, and the provider would read all of it again at full price.
 NOTE = ("Personal details may appear as placeholders such as [email-1] or [phone-2]. Each one stands for one real value. "
         "Write it exactly as it is, brackets included, wherever the real value belongs, also in files and commands: the real "
-        "value is put back on this computer. It may hold spaces, so in a command put it in quotes. [home-1] at the start of a path is a folder on this computer. Do not explain the placeholders or ask for the values behind them.")
+        "value is put back on this computer. It may hold spaces, so in a command put it in quotes. Do not explain the placeholders or ask for the values behind them.")
 
 
 def words(agent):
@@ -82,7 +82,7 @@ class Request:
         cut = any(_cut_off(ch) for ch in (resp or {}).get("choices") or [])
         for s, fn in self._open:
             rest = s.end()
-            if rest and not (cut and PW._PARTIAL.fullmatch(rest)):
+            if rest and not (cut and PW.PIECE.fullmatch(rest)):
                 fn(rest)
         self._open = []
 
@@ -96,9 +96,9 @@ class Request:
                 continue
             c = m.get("content")
             if isinstance(c, str):                       # cut off inside a placeholder: the next request writes it whole
-                m["content"] = _text(self.words, _without_piece(c) if _cut_off(ch) else c)
+                m["content"] = self.words.show(_without_piece(c) if _cut_off(ch) else c)
             elif isinstance(c, list):
-                m["content"] = [{**p, "text": _text(self.words, p["text"])}
+                m["content"] = [{**p, "text": self.words.show(p["text"])}
                                 if isinstance(p, dict) and isinstance(p.get("text"), str) else p for p in c]
             if isinstance(m.get("reasoning_content"), str):
                 m["reasoning_content"] = self.words.show(m["reasoning_content"])
@@ -145,25 +145,9 @@ def _cut_off(choice) -> bool:
     return isinstance(choice, dict) and choice.get("finish_reason") == "length"
 
 
-def _text(w, text: str) -> str:
-    """text with the real values. A tool call may be written in it as JSON, where the backslashes of a folder are doubled."""
-    if "{" not in text or "[home-" not in text.lower():
-        return w.show(text)
-    out, at, read = [], 0, json.JSONDecoder()
-    while (i := text.find("{", at)) >= 0:
-        try:
-            end = read.raw_decode(text, i)[1]
-        except (ValueError, RecursionError):
-            end = i + 1
-        out += [w.show(text[at:i]), w.show_arguments(text[i:end]) if end > i + 1 else "{"]
-        at = end
-    return "".join(out) + w.show(text[at:])
-
-
 def _without_piece(text: str) -> str:
-    """text without an unfinished placeholder at its very end; a lone "[" stays."""
-    i = text.rfind("[", max(0, len(text) - PW._LONGEST))
-    return text[:i] if i >= 0 and len(text) - i > 1 and PW._PARTIAL.fullmatch(text[i:]) else text
+    """text without an unfinished placeholder at its very end."""
+    return PW.PIECE.sub("", text)
 
 
 def _trim_cut_mark(args):

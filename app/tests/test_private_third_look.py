@@ -27,6 +27,8 @@ def test_a_key_whose_name_is_written_with_escapes_does_not_reach_the_report():
 def test_another_word_in_brackets_at_the_end_of_a_cut_off_reply_stays():
     assert PRIV._without_piece("some text [draft") == "some text [draft"
     assert PRIV._without_piece("some text [email-1") == "some text "
+    for code in ("print(row[c", "x = data[s", "a[e", "[ema"):
+        assert PRIV._without_piece(code) == code
 
 
 def test_a_reply_cut_off_inside_a_placeholder_does_not_leave_the_piece_in_a_file():
@@ -37,7 +39,7 @@ def test_a_reply_cut_off_inside_a_placeholder_does_not_leave_the_piece_in_a_file
     if r.words is None:
         pytest.skip("hiding is off here")
     r.body({"messages": [{"role": "user", "content": "write to tina@corp.test"}]})
-    args = '{"path": "a.txt", "content": "long text [ema'
+    args = '{"path": "a.txt", "content": "long text [email-'
     resp = {"choices": [{"finish_reason": "length", "message": {
         "content": "", "tool_calls": [{"id": "1", "function": {"name": "write_file", "arguments": args}}]}}]}
     assert r.reply(resp)["choices"][0]["message"]["tool_calls"][0]["function"]["arguments"].endswith("long text ")

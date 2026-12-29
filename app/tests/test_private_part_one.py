@@ -8,9 +8,9 @@ import pytest
 
 from meshpool_harness import diagnostics as DG
 from meshpool_harness import prewarm as PW
+from meshpool_harness import redact as R
 from meshpool_harness.agent import compaction
 from meshpool_harness.agent import private as PRIV
-from meshpool_harness.core import textcalls
 from meshpool_harness.core.private_words import PrivateWords
 
 
@@ -79,22 +79,13 @@ def test_the_rest_of_a_long_summary_is_asked_for_without_the_values(monkeypatch)
     assert r["choices"][0]["message"]["content"].count("sara.adel@contoso-demo.com") == 2
 
 
-@pytest.mark.parametrize("text", [
-    '{"name": "write_file", "arguments": {"path": "a.txt", "content": "[home-1]"}}',
-    'Here it is:\n<tool_call>{"name": "write_file", "arguments": {"path": "a.txt", "content": "[home-1]"}}</tool_call>'])
-def test_a_tool_call_written_as_text_holds_the_folder(text):
-    r = PRIV.Request(_Agent(), numbers=True)
-    r.body({"messages": [{"role": "user", "content": r"Write C:\Users\nick to a.txt"}]})
-    msg = r.reply({"choices": [{"message": {"content": text}}]})["choices"][0]["message"]
-    assert textcalls.recover(msg, {"write_file"})
-    assert json.loads(msg["tool_calls"][0]["function"]["arguments"])["content"] == r"C:\Users\nick"
-
-
-def test_a_folder_in_ordinary_text_comes_back_as_it_was():
-    r = PRIV.Request(_Agent(), numbers=True)
-    r.body({"messages": [{"role": "user", "content": r"Look in C:\Users\nick"}]})
-    msg = r.reply({"choices": [{"message": {"content": "In [home-1] {see note} it is"}}]})["choices"][0]["message"]
-    assert msg["content"] == r"In C:\Users\nick {see note} it is"
+def test_a_home_folder_is_a_tilde_as_before():
+    """A word for it took the full stop behind the name along, and a path was written that is not there."""
+    w = PRIV.words(_Agent())
+    for text, sent in ((r"Look in C:\Users\nick\work", r"Look in ~\work"), ("My files are in /home/bob.", "My files are in ~"),
+                       ("Your notes live in `/home/bob`.", "Your notes live in `~"), (r'{"stdout":"/home/bob\n","code":0}', '{"stdout":"~","code":0}')):
+        assert w.hide(text) == sent == R.scrub_personal(text) and w.hide(text, False) == text
+    assert "home" not in PRIV.NOTE and not w._value
 
 
 def test_a_summary_is_cut_between_two_words():
