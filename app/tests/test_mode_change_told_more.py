@@ -292,3 +292,23 @@ def test_the_mode_picked_in_settings_wins_over_an_older_line_in_the_file(env):
     assert C.permission_mode() == "skip"
     C.write({"MH_AGENT_PERMISSIONS": "ask"})
     assert C.permission_mode() == "ask"
+
+
+@pytest.mark.parametrize("old", ["ask", "edits", "auto", "skip", "bypass"])
+@pytest.mark.parametrize("new", ["ask", "edits", "auto", "skip", "bypass"])
+def test_with_both_lines_in_the_file_the_stricter_one_counts(env, new, old):
+    """A new install is given MH_AGENT_PERMISSIONS=skip: it must not loosen an older line somebody wrote by hand."""
+    (env / "meshpool.config").write_text(f"MH_AGENT_PERMISSIONS={new}\nMH_PERMISSION_MODE={old}\n", encoding="utf-8")
+    C.load_into_env(override=True)
+    order = ["ask", "edits", "auto", "skip", "bypass"]
+    want = order[min(order.index(new), order.index(old))]
+    assert C.permission_mode() == want
+    assert C._person_chose_mode(want)
+
+
+@pytest.mark.parametrize("new, old, want", [("skip", "plan", "skip"), ("", "plan", "ask"), ("nonsense", "skip", "ask"),
+                                            ("skip", "", "skip"), ("", "edits # by hand", "edits")])
+def test_words_that_are_not_a_mode_in_one_of_the_two_lines(env, new, old, want):
+    (env / "meshpool.config").write_text(f"MH_AGENT_PERMISSIONS={new}\nMH_PERMISSION_MODE={old}\n", encoding="utf-8")
+    C.load_into_env(override=True)
+    assert C.permission_mode() == want

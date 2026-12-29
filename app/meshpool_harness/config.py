@@ -597,6 +597,17 @@ def normalize_mode(v, default: str | None = "ask") -> str | None:
         return "ask" if m in ("edits", "auto", "skip", "bypass") else m
 
 
+def _file_mode(vals: dict) -> str | None:
+    """The mode the settings file asks for. MH_PERMISSION_MODE is the older name of the line; with both there the stricter
+    one counts, so the line a new install is given never loosens what somebody wrote by hand. A word nobody knows was
+    somebody's choice: ask."""
+    new, old = _mode_word(vals.get("MH_AGENT_PERMISSIONS")), _mode_word(vals.get("MH_PERMISSION_MODE"))
+    said = [MODE_ALIASES[w] for w in (new, old) if w in MODE_ALIASES]
+    if new and new not in MODE_ALIASES or old and not new and not said:
+        return "ask"
+    return min(said, key=list(MODE_INFO).index, default=None)         # MODE_INFO: strictest first
+
+
 def permission_mode() -> str:
     """The access mode a NEW chat starts in (C-08): one setting, MH_AGENT_PERMISSIONS, read from the settings file at
     that moment so an edit made by hand or by another process reaches the next chat; `MH_PERMISSION_MODE` (what
@@ -609,11 +620,9 @@ def permission_mode() -> str:
         vals = read()
     except OSError:
         vals = {}
-    for v in (vals.get("MH_AGENT_PERMISSIONS"), vals.get("MH_PERMISSION_MODE"), os.environ.get("MH_AGENT_PERMISSIONS")):
-        m = normalize_mode(v, "ask" if _mode_word(v) else None)   # a word nobody knows was somebody's choice: ask
-        if m:
-            return m
-    return normalize_mode("skip")                         # the owner's choice, 24 December 2026; a policy may lower it
+    shell = os.environ.get("MH_AGENT_PERMISSIONS")
+    m = normalize_mode(_file_mode(vals), None) or normalize_mode(shell, "ask" if _mode_word(shell) else None)
+    return m or normalize_mode("skip")                    # the owner's choice, 24 December 2026; a policy may lower it
 
 
 def _mode_notice_path() -> Path:
@@ -664,10 +673,9 @@ def _person_chose_mode(cur: str) -> bool:
         raw = read(config_path())
     except OSError:
         raw = {}
-    for v in (raw.get("MH_AGENT_PERMISSIONS"), raw.get("MH_PERMISSION_MODE")):
-        m = MODE_ALIASES.get(_mode_word(v))
-        if m:
-            return m == cur
+    m = _file_mode(raw)
+    if m:
+        return m == cur
     for k in ("MH_PERMISSION_MODE", "MH_AGENT_PERMISSIONS"):
         if k in _INJECTED:
             continue
