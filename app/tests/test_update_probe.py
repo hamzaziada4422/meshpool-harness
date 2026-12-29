@@ -317,3 +317,16 @@ def test_probe_timeout_kills_descendant_holding_stdout(monkeypatch, tmp_path):
                 os.kill(child_pid, signal.SIGKILL)
             except OSError:
                 pass
+
+
+@pytest.mark.parametrize("marker, excused", [
+    ('python_version < "3.0"', False), ("python_version<'3.0'", False), ('python_version >= "3.0"', True),
+    ('sys_platform == "nowhere"', False), ('sys_platform != "nowhere"', True), ("", True),
+    ('platform_machine == "x"', True),                       # not one of the two we read: pip decides, as before
+])
+def test_a_package_this_python_does_not_get_excuses_nothing(tmp_path, marker, excused):
+    """The update installs only what the marker lets through, so a missing package it skips stays missing."""
+    req = tmp_path / "requirements-cli.txt"
+    req.write_text("new-dep>=1.0" + (f"; {marker}" if marker else "") + "   # why\n", encoding="utf-8")
+    info = {"kind": "ModuleNotFoundError", "blame": "new_dep"}
+    assert bool(U._req_exempt(info, tmp_path, req)) is excused

@@ -27,7 +27,6 @@ import re
 import shlex
 import shutil
 import subprocess
-import sys
 import tempfile
 import threading
 import time
@@ -159,6 +158,8 @@ def cleanup_previous() -> bool:
     b = mac_bundle()
     if b is None:
         return False
+    if _RUNS_FROM and _folder_id(b) != _RUNS_FROM:
+        return False                                      # another app is in this one's place: .previous is this copy
     bak = b.with_name(b.name + ".previous")
     if not bak.exists():
         return False
@@ -616,6 +617,18 @@ def mac_bundle() -> Path | None:
     return None
 
 
+def _folder_id(p: Path | None) -> tuple | None:
+    """What a folder is on this disk, whatever name it has by now."""
+    try:
+        st = p.stat() if p else None
+    except OSError:
+        return None
+    return (st.st_dev, st.st_ino) if st else None
+
+
+_RUNS_FROM = _folder_id(mac_bundle())                 # taken as this copy starts, before anything can be put in its place
+
+
 def _plist(app: Path) -> dict:
     with open(app / "Contents" / "Info.plist", "rb") as f:
         return plistlib.load(f)
@@ -822,6 +835,11 @@ in_list() {{
   for x in $2; do [ "$x" = "$1" ] && return 0; done
   return 1
 }}
+# The app itself, not a program that only has the app's path somewhere in its command line.
+is_app() {{
+  case "$(ps -ww -p "$1" -o args= 2>/dev/null || true)" in "$OLD_PREFIX"*|"$OLD_REAL_PREFIX"*) return 0 ;; esac
+  return 1
+}}
 # Accept started.json only when it names this bundle, the target version and a live PID other than the old app.
 ready_ok() {{
   [ -n "$STARTED" ] && [ -f "$STARTED" ] || return 1
@@ -900,7 +918,7 @@ fi
 if [ "$REOPEN" = 1 ]; then
   # Record existing processes before the swap so an early launch of the new app is seen.
   [ -n "$STARTED" ] && rm -f "$STARTED"
-  PRE_PIDS=$(ps -eo pid=,args= 2>/dev/null | N1="$OLD_PREFIX" N2="$OLD_REAL_PREFIX" awk '
+  PRE_PIDS=$(ps -ww -eo pid=,args= 2>/dev/null | N1="$OLD_PREFIX" N2="$OLD_REAL_PREFIX" awk '
   {{ pid = $1; sub(/^[ \\t]*[0-9]+[ \\t]+/, ""); if (index($0, ENVIRON["N1"]) > 0 || index($0, ENVIRON["N2"]) > 0) print pid }}
 ' || true)
 fi
@@ -979,7 +997,7 @@ if [ "$unproven" = 1 ]; then
   exit 0
 fi
 say "new app did not start; rolling back to the old one"
-for p in $LAUNCHED_PIDS; do kill "$p" 2>/dev/null || true; done
+for p in $LAUNCHED_PIDS; do if is_app "$p"; then kill "$p" 2>/dev/null || true; fi; done
 rm -rf "$STAGE"
 if rollback_files; then
   finish false "The new meshpool did not start, so the old one was put back." rolled_back
@@ -1149,9 +1167,9 @@ def _pipeline(v: dict, download: bool, manual: bool, ctx: dict) -> None:
     work = udir() / v["tag"]
     work.mkdir(parents=True, exist_ok=True)
     size = a.get("size") or 0
-    if size and shutil.disk_usage(work).free < size * 2.3:
-        raise UpdateError("There is not enough free disk space to download the update. It will be tried again.")
     dst = work / a["name"]
+    if size and shutil.disk_usage(work).free < size * (1.3 if dst.exists() else 2.3):      # kept from the last try
+        raise UpdateError("There is not enough free disk space to download the update. It will be tried again.")
     _go("downloading", mode="mac-swap" if k == "mac-app" else "win-installer", **base)
     _sweep()                                                    # earlier releases' leftovers
     if not dst.exists():

@@ -9,6 +9,7 @@ import shutil
 import subprocess
 import sys
 import time
+import types
 from pathlib import Path
 
 import pytest
@@ -330,7 +331,8 @@ def test_rollback_kills_only_launched_process_not_regex_matching_sibling(monkeyp
         # Only stub open (to launch the bundle's real executable on the first call); use real system pgrep/pkill.
         open_body = (
             'if [ ! -f "$LPID" ] && [ -x "$1/Contents/MacOS/Meshpool" ]; then\n'
-            '  "$1/Contents/MacOS/Meshpool" </dev/null >/dev/null 2>&1 &\n'
+            # the real one is a compiled program: its own path comes first in its command line
+            '  ( exec -a "$1/Contents/MacOS/Meshpool" bash -c "sleep 30; :" ) </dev/null >/dev/null 2>&1 &\n'
             '  echo $! > "$LPID"\n'
             'fi\n'
         )
@@ -360,7 +362,61 @@ def test_rollback_kills_only_launched_process_not_regex_matching_sibling(monkeyp
                 pass
 
 
+@pytest.mark.skipif(sys.platform == "win32" or not shutil.which("bash") or not shutil.which("pgrep"),
+                    reason="needs bash and pgrep")
+def test_rollback_leaves_a_program_alone_that_only_names_the_app(monkeypatch, tmp_path):
+    """A scanner or an editor started in the same moment has the app's path in its command line. It is not the app."""
+    _, old, launched, _ = _setup_mac(monkeypatch, tmp_path)
+    other = tmp_path / "other.pid"
+    assert AU.begin_apply()["ok"] and len(launched) == 1
+    body = ('if [ ! -f "$OTHER" ]; then\n'
+            '  bash -c "sleep 30; :" viewer "$1/Contents/MacOS/Meshpool" </dev/null >/dev/null 2>&1 &\n'
+            '  echo $! > "$OTHER"\nfi\n')
+    try:
+        r = _run_helper(Path(launched[0][-1]), _make_stubs(tmp_path, body), {"OTHER": str(other)}, short_wait=True)
+        assert r.returncode != 0 and (old / "v").read_text(encoding="utf-8") == "old"      # nothing gave the sign: put back
+        time.sleep(0.2)
+        os.kill(int(other.read_text()), 0)                                                 # and still running
+    finally:
+        if other.exists():
+            try:
+                os.kill(int(other.read_text()), 9)
+            except OSError:
+                pass
+
+
 # ------------------------------------------------------------------ protected backup cleanup
+
+def test_a_copy_that_was_moved_aside_does_not_remove_itself(monkeypatch, tmp_path):
+    """install.sh may put a newer app in this one's place just after it started: .previous is then this very copy."""
+    bundle, bak = tmp_path / "Meshpool.app", tmp_path / "Meshpool.app.previous"
+    bundle.mkdir()
+    monkeypatch.setattr(AU, "mac_bundle", lambda: bundle)
+    monkeypatch.setattr(AU, "_RUNS_FROM", AU._folder_id(bundle))
+    bundle.rename(bak)
+    (tmp_path / "Meshpool.app").mkdir()                                  # the newer one
+    assert AU.cleanup_previous() is False and bak.is_dir()
+    monkeypatch.setattr(AU, "_RUNS_FROM", AU._folder_id(bundle))         # the newer one starts: now it may go
+    assert AU.cleanup_previous() is True and not bak.exists()
+
+
+def test_a_download_that_is_already_here_needs_no_room_for_a_second_one(monkeypatch, tmp_path):
+    """The start check took too long, the download was kept, and the disk filled up meanwhile."""
+    _, _, _, state = _setup_mac(monkeypatch, tmp_path)
+    size = len(state["payload"])
+    v = dict(U.check(), assets=[dict(U.check()["assets"][0], size=size)])
+    monkeypatch.setattr(U, "check", lambda force=False, timeout=None: v)
+    monkeypatch.setattr(AU.shutil, "disk_usage", lambda p: types.SimpleNamespace(free=int(size * 1.5), used=0, total=0))
+    before = state["downloads"]
+    AU._ST.clear()
+    AU.pipeline(v, download=True)
+    assert AU._ST["state"] == "ready" and state["downloads"] == before
+    (AU.udir() / v["tag"] / v["assets"][0]["name"]).unlink()             # with nothing here it still says there is no room
+    AU._ST.clear()
+    AU.pipeline(v, download=True)
+    assert "disk space" in AU._ST["error"] and state["downloads"] == before
+
+
 
 @pytest.mark.skipif(sys.platform == "win32" or os.geteuid() == 0, reason="needs non-root POSIX permissions")
 def test_a_protected_old_copy_never_asks_for_a_password_at_start(monkeypatch, tmp_path):

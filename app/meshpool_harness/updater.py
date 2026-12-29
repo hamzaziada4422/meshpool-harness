@@ -777,16 +777,28 @@ def _norm_pkg(name: str) -> str:
     return re.sub(r"[-_.]+", "_", (name or "").strip()).lower()
 
 
+def _marker_skips(marker: str) -> bool:
+    """True when pip leaves this package out here: `python_version < "3.11"` or `sys_platform == "win32"`. Anything else
+    is not judged."""
+    m = re.fullmatch(r"\s*(python_version|sys_platform)\s*([<>=!~]=|[<>])\s*[\"']([^\"']+)[\"']\s*", marker)
+    if not m:
+        return False
+    name, op, want = m.groups()
+    if name == "python_version":
+        return not _ver_meets("%d.%d" % sys.version_info[:2], op, want)
+    return op in ("==", "!=") and (sys.platform == want) != (op == "==")
+
+
 def _parse_reqs(path: Path) -> list[tuple[str, list[tuple[str, str]]]]:
-    """(distribution name, [(op, version), ...]) for every package line in a requirements file."""
+    """(distribution name, [(op, version), ...]) for every package line in a requirements file that counts here."""
     try:
         text = path.read_text(encoding="utf-8")
     except OSError:
         return []
     out = []
     for raw in text.splitlines():
-        line = raw.split("#", 1)[0].split(";", 1)[0].strip()
-        if not line or line.startswith("-"):
+        line, _, marker = (x.strip() for x in raw.split("#", 1)[0].partition(";"))
+        if not line or line.startswith("-") or _marker_skips(marker):
             continue
         m = re.match(r"([A-Za-z0-9][A-Za-z0-9._-]*)(?:\[[^\]]*\])?\s*(.*)", line)
         if m:
