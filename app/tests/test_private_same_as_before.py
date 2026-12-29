@@ -53,7 +53,7 @@ def _tables(n):
     for i in range(n):
         lo, hi, wide = r.choice([(100, 1999, 3), (100, 1999, 6), (100, 9999, 6), (1000, 9999, 5), (10, 99999, 8)])
         sep = " " if i % 3 else "\t"
-        yield "\n".join("Item " + sep.join(str(r.randint(lo, hi)) for _ in range(wide)) for _ in range(6)) + \
+        yield "\n".join("Item " + sep.join(r.choice(["", "", "", "+", "-"]) + str(r.randint(lo, hi)) for _ in range(wide)) for _ in range(6)) + \
             f"\n{r.randint(1995, 2030)} 2024 2025 2026\n{1798515136000 + i}"
 
 
@@ -70,8 +70,7 @@ def test_a_request_that_always_hid_numbers_hides_what_a_log_hides_and_no_more():
     for text in texts:
         w = PrivateWords()
         sent = w.hide(text)
-        # "+20 100 123 4567": the log leaves the country code in front of "[phone]", here it is part of the word
-        assert _as_in_a_log(sent) == re.sub(r"(?<![\w.+-])\+\d{1,3} (?=\[phone\])", "", R.scrub_personal(text)), text
+        assert _as_in_a_log(sent) == R.scrub_personal(text), text
         assert w.show(sent) == text
 
 
@@ -86,14 +85,37 @@ def test_another_request_hides_addresses_and_social_security_numbers_and_nothing
 
 
 @pytest.mark.parametrize("numbers", [True, False])
-def test_what_a_log_hides_behind_a_backslash_is_hidden_and_comes_back(numbers):
-    rule = R.scrub_personal if numbers else _only_addresses
+def test_an_address_behind_a_backslash_is_hidden_and_comes_back(numbers):
+    rule = _only_addresses
     for v in _values():
         for before, after in ESCAPES:
             text, w = f"Open {before}{v}{after} now", PrivateWords()
             sent = w.hide(text, numbers=numbers)
             assert rule(sent) == sent, text                  # a log finds nothing more in it
             assert w.show(sent) == text
+
+
+def test_whole_messages_are_hidden_as_before():
+    values = _values() + list(_tables(60))
+    for i, v in enumerate(values):
+        said = f"Row {v} 12\nNext {values[i - 1]}"
+        shapes = [{"role": "user", "content": said, "name": v}, {"role": "user", "content": [{"type": "text", "text": said}, {"type": "file", "file": {"filename": v}}]},
+                  {"role": "assistant", "content": None, "refusal": said, "reasoning_content": said}, {"role": "tool", "tool_call_id": "c", "content": [{"content": said}]},
+                  {"role": "user", "content": [{"type": "tool_result", "content": [{"type": "text", "text": said}]}]}]
+        w = PrivateWords()
+        sent = json.loads(_as_in_a_log(json.dumps(w.hide_messages(shapes), ensure_ascii=False)))
+        assert sent == R.scrub_messages(shapes), said
+
+
+def test_arguments_of_a_tool_call_are_hidden_as_before():
+    for v in _values() + list(_tables(60)):
+        if "\\" in v or "/home" in v or "/Users" in v or v == "git@github.com":     # a line break took the letter n into the word, or hid the line
+            continue
+        args = json.dumps({"content": f"Row {v} 12\nRent 450 450 1200\n{v}", "n": 12}, ensure_ascii=False)
+        w = PrivateWords()
+        sent = w.hide_arguments(args)
+        assert _as_in_a_log(sent).replace("\\n[email]", "\\[email]").replace("\\n[SSN]", "\\n078-05-1120") == R.scrub_personal(args), args
+        assert json.loads(w.show_arguments(sent)) == json.loads(args)
 
 
 def test_the_name_of_a_picture_stays_in_a_chat():

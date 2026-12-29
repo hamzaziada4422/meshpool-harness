@@ -47,12 +47,13 @@ def _clean(text: str, key: str = "") -> str:
 
 
 def _log_line(line: str, key: str) -> str:
-    """line cleaned, then cut: half an address or half a card number is no longer recognised. Of a very long line only the
-    beginning is looked at, up to a space, so that the report stays quick; its end may still be half a number."""
+    """line cleaned, then cut: half an address or half a card number is no longer recognised. Then cleaned again: the cut may
+    take away what made a key look like something else ("KEY=name(" is a call). Of a very long line only the beginning is
+    looked at, up to a space, so that the report stays quick; its end may still be half a number."""
     if len(line) <= 4 * _MAX_LINE:
-        return _clean(line, key)[:_MAX_LINE]
+        return _clean(_clean(line, key)[:_MAX_LINE], key)
     line = line[:4 * _MAX_LINE]
-    return _clean(line[:line.rfind(" ") + 1], key)[:-30][:_MAX_LINE] or "(a long line without a space)"
+    return _clean(_clean(line[:line.rfind(" ") + 1], key)[:-30][:_MAX_LINE], key) or "(a long line without a space)"
 
 
 def _free(path: Path) -> str:

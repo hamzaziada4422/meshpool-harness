@@ -33,8 +33,6 @@ _IN_PATH = re.compile(r"\\[^\\/\"\s\Wnrtbfu]")
 _ANY_FOLDER = re.compile(r"(?:(?<!\w)[A-Za-z]:|(?<!\\)\\\\[\w.-]+)(?:\\[^\\/:*?\"<>|\r\n]+)+\Z")
 _SPELLED_MARK = re.compile(r"\\u005b((?:email|phone|ssn|card|home)-\d{1,6})(?:\\u005d|\])|\[((?:email|phone|ssn|card|home)-\d{1,6})\\u005d", re.I)
 _LONGEST = len("[email-999999]")
-# "+20 100 123 4567" is one value: redact.py's rule for local numbers takes "100 123 4567", and the country code belongs to it
-_PHONE = re.compile(r"(?:(?<![\w.+-])\+\d{1,3} )?" + R._PHONE_US.pattern)
 _KEEP = 4000                                             # texts remembered, so an unchanged one is not searched again
 
 
@@ -100,24 +98,25 @@ class PrivateWords:
         return _MARK.sub(lambda m: self._assign(m.group(1).lower(), m.group(0))
                          if m.group(0).lower() in self._value else m.group(0), text)
 
-    def _search(self, s: str, numbers: bool) -> str:
-        """redact.py's own rules in redact.py's own order, with a numbered word for each value."""
-        every = self.level == "all"
-        if every:
-            s = self._sub(R._email if numbers else _address, R._EMAIL, s)
-        s = self._sub("[SSN]", R._SSN, s)
-        if numbers:
-            s = self._sub(R._card, R._CARD, s)
-        if numbers and every:
-            s = self._sub("[phone]", _PHONE, s)
+    def _addresses(self, s: str, every: bool) -> str:
+        if self.level == "all":
+            s = self._sub(R._email if every else _address, R._EMAIL, s)
+        return self._sub("[SSN]", R._SSN, s)
+
+    def _numbers(self, s: str) -> str:
+        """redact.py's rules for numbers in redact.py's order, once over the whole text: exactly what a log hides."""
+        s = self._sub(R._card, R._CARD, s)
+        if self.level == "all":
+            s = self._sub("[phone]", R._PHONE_US, s)
             s = self._sub(R._intl_phone, R._PHONE_INTL, s)
-            s = self._sub("~", R._HOME_POSIX, s)
-            s = self._sub("~", R._HOME_WIN, s)
         return s
 
-    def _spelled(self, m, numbers: bool) -> str:
+    def _folders(self, s: str) -> str:
+        return self._sub("~", R._HOME_WIN, self._sub("~", R._HOME_POSIX, s)) if self.level == "all" else s
+
+    def _spelled(self, m, every: bool) -> str:
         plain = re.sub(r"\\u00([0-9a-fA-F]{2})", lambda x: chr(int(x.group(1), 16)), m.group(0))
-        s = self._search(plain, numbers)
+        s = self._addresses(plain, every)
         return s if s != plain else m.group(0)
 
     def hide(self, text: str, numbers: bool = True) -> str:
@@ -135,11 +134,12 @@ class PrivateWords:
             self._not_ours(text)
             s = self._hide_marks(text)
             s = _FOLDER.sub(self._folder(s), s) if self.level == "all" and _FOLDER.search(s) else s
-            s = "".join(x if i % 2 else self._search(_SPELLED.sub(lambda m: self._spelled(m, numbers), x) if "\\u00" in x else x, numbers)
-                        for i, x in enumerate(_ESCAPE.split(s)))
-            # The pieces were searched one by one. Whatever redact.py's rules still find in the whole text goes too, so
-            # nothing a log would hide leaves the computer because of where the text was split
-            return self._keep(key, self._search(s, numbers))
+            parts = _ESCAPE.split(s)
+            s = "".join(x if i % 2 else self._addresses(_SPELLED.sub(lambda m: self._spelled(m, numbers), x) if "\\u00" in x else x, numbers)
+                        for i, x in enumerate(parts))
+            if len(parts) > 1:                           # an address may lie across the places where the text was split
+                s = self._addresses(s, numbers)
+            return self._keep(key, self._folders(self._numbers(s)) if numbers else s)
 
     def _folder(self, text: str):
         """"\\north@..." where the chat knows north@... from elsewhere, and not orth@...: a folder of that name."""
@@ -149,7 +149,7 @@ class PrivateWords:
             whole = m.group(1)
             known = [("email", x) in self._mark or x in said for x in (whole, whole[1:])]
             at = max(0, m.start() - 260), m.start()
-            path = known == [False, False] and _DRIVE.search(text, *at) or \
+            path = known == [False, False] and (_DRIVE.search(text, *at) or whole[0] in "bf" and _ANY_FOLDER.search(text, *at)) or \
                 R._EMAIL.sub(R._email, whole[1:]) == whole[1:] and (_ANY_FOLDER.search(text, *at) or _IN_PATH.match(text, m.end()))
             return "\\" + self._sub(R._email, R._EMAIL, whole) if known == [True, False] or path else m.group(0)
         return one
@@ -193,7 +193,12 @@ class PrivateWords:
         number = self._hide_card_int if numbers else None
 
         def one(v):
-            return self.hide(v, numbers)
+            """The numbers are looked for in the text as JSON writes it, as they always were in arguments."""
+            v = self.hide(v, False)
+            if numbers and v:
+                raw = json.dumps(v, ensure_ascii=False)
+                v = self._folders(json.loads(self._numbers(raw)))
+            return v
         if not isinstance(text, str):
             with self._lock:
                 self._reserve(text)
@@ -216,7 +221,8 @@ class PrivateWords:
             return self._keep(key, text if new == was else json.dumps(new, ensure_ascii=False))
 
     def hide_messages(self, messages, numbers: bool = True) -> list:
-        """The messages to send. The caller's stay as they are, and one with nothing to hide is the same object."""
+        """The messages to send. The caller's stay as they are, and one with nothing to hide is the same object.
+        numbers: the request is not looked over again (core/wire.py), so every other text in it is searched too."""
         return [self._hide_message(m, numbers) if isinstance(m, dict) else m for m in messages or []]
 
     def _hide_message(self, m: dict, numbers: bool) -> dict:
@@ -245,7 +251,21 @@ class PrivateWords:
                 out.append(call if h == args else {**call, "function": {**fn, "arguments": h}})
             if any(a is not b for a, b in zip(out, calls)):
                 new["tool_calls"] = out
+        if numbers:
+            for k, v in m.items():
+                if k not in ("content", "reasoning_content", "tool_calls") and k not in R._STRUCTURAL:
+                    h = self._others(v)
+                    if h != v:
+                        new[k] = h
         return {**m, **new} if new else m
+
+    def _others(self, v, done=()):
+        """v with every text in it hidden, as redact.scrub_messages goes through a message; done: keys seen to already."""
+        if isinstance(v, str):
+            return self.hide(v)
+        if isinstance(v, list):
+            return [self._others(x) for x in v]
+        return {k: x if k in done or k in R._STRUCTURAL else self._others(x) for k, x in v.items()} if isinstance(v, dict) else v
 
     def _hide_part(self, p, numbers: bool):
         if isinstance(p, dict):
@@ -254,6 +274,8 @@ class PrivateWords:
                     h = self.hide(p[k], numbers)
                     if h != p[k]:
                         p = {**p, k: h}
+            if numbers and (h := self._others(p, [k for k in ("text", "content") if isinstance(p.get(k), str)])) != p:
+                p = h
         return p
 
     # ---- back

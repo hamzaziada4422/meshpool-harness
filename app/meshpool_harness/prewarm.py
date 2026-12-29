@@ -86,18 +86,24 @@ def _own_folder(p: Path, before: str, root: Path | None, whole: bool = False) ->
     return not first
 
 
+def _spelled(name: str) -> str:
+    return _SEP.pattern.join(re.escape(w) for w in name.split(" "))
+
+
 def _named_in(p: Path, said: str, root: Path | None = None, others: list | tuple = ()) -> bool:
     """others: files of the same name. "client a/metrics.pdf" names theirs when one of them lies in "client a", not in "a"."""
     name = _norm(p.stem)
     if not name:
         return False
-    esc = _SEP.pattern.join(re.escape(w) for w in name.split(" "))
+    esc = _spelled(name)
     bare = r"|(?![^\W_])(?!\.[a-z0-9]|/|[_-][^\W_]|[^\S\r\n]+[\w-]+\.pdf)" if sum(c.isalpha() for c in name) >= _MIN_NAME_LETTERS else ""
     for m in re.finditer(rf"(?<![^\W_])(?<![^\W_][_-]){esc}(?:\.pdf(?![^\W_]){bare})", said):
         before, whole = said[:m.start()], False
         if (opens := _QUOTES.get(said[m.end():m.end() + 1])) and (i := before.rfind(opens)) >= 0 and "\n" not in before[i:]:
             before, whole = before[i + 1:], True
         if not before.endswith("/"):
+            if whole and before.strip() and root is not None:                # "Acme 2024.pdf" in quotes is not the file 2024.pdf
+                continue
             return True
         if _own_folder(p, before, root, whole) and not any(     # "client-a/metrics.pdf" is not client-b's file
                 o.parent.name.casefold().endswith(" " + p.parent.name.casefold()) and _own_folder(o, before, root, whole) for o in others if o is not p):
@@ -144,12 +150,16 @@ def candidates(attached: list, folder: str | Path | None, text: str | None = Non
             for p in found:
                 same.setdefault(p.name.casefold(), []).append(p)
             words = set(_WORD.findall(said or ""))
+            if said is None:                           # beside a file the agent opened: sibling reports
+                found = [p for p in found if REPORT_NAME.search(p.stem)]
+            else:                                      # chat folder: only files the message names
+                found = [p for p in found if words.issuperset(_WORD.findall(_norm(p.stem)))]
+                names = {_norm(p.stem) for p in found}
             for p in found:
-                if said is None:
-                    if REPORT_NAME.search(p.stem):     # beside a file the agent opened: sibling reports
-                        add(p)
-                elif words.issuperset(_WORD.findall(_norm(p.stem))) and _named_in(p, said, root, same[p.name.casefold()]):
-                    # chat folder: only files the message names
+                rest = said
+                for longer in (n for n in names if n.endswith(" " + _norm(p.stem))) if said is not None else ():
+                    rest = re.sub(rf"{_spelled(longer)}\.pdf", "\n", rest)     # "acme 2024.pdf" does not also name 2024.pdf
+                if said is None or _named_in(p, rest, root, same[p.name.casefold()]):
                     add(p)
     return out[:MAX_FILES]
 

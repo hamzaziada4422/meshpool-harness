@@ -48,7 +48,7 @@ This travels through the meshpool gateway (`https://llm.meshpool.ai/v1`) to the 
 
 ## Web search
 
-Search words go from this computer straight to outside search engines. By default meshpool asks Exa, You.com, Tavily, Context.dev, a metasearch library (Brave, Yahoo, Mojeek and Startpage), Bing, Yahoo, Brave, DuckDuckGo and Mwmbl. A search key in Settings (Brave, Tavily, Serper or a SearXNG address) is tried first. Turn web access off with Use the internet in Settings, Capabilities (`MH_INTERNET=0`), or with No internet for this chat, or No internet in this project.
+Search words go from this computer straight to outside search engines. By default meshpool asks Exa, You.com, Tavily, Context.dev, a metasearch library (Brave, Yahoo, Mojeek and Startpage), Bing, Yahoo, Brave, DuckDuckGo and Mwmbl. A search key in Settings (Brave, Tavily, Serper or a SearXNG address) is tried first. Turn web access off with Use the internet in Settings, Capabilities (`MH_INTERNET=0`), or with No internet for this chat. No internet in this project is for the chats you start after that.
 
 ## What "Report this" sends
 
@@ -74,7 +74,7 @@ such as `[email-1]`, and when the answer comes back meshpool puts the real value
 file or command the model writes holds the real value.
 
 Phone numbers, card numbers and the user name in a home folder path are taken out in fewer places so far: in chats with a
-model that a key endpoint offers through the Responses interface (not a ChatGPT sign-in), and in the summary of a long chat,
+model that is set to the Responses interface (not a ChatGPT sign-in), and in the summary of a long chat,
 also with a numbered word that is put back; and in the parts of meshpool that build slides, workbooks and documents on their own, which use the plain words `[email]`,
 `[phone]`, `[SSN]`, `[card]` and `~`. **In every other chat, phone and card numbers are sent as they are written.** The rules
 for them also take plain figures in a table for a phone or card number, and the model has to read those.

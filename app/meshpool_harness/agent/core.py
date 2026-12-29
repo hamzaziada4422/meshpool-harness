@@ -8023,7 +8023,8 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
                     if "reasoning_effort" in extra:      # the Responses API names it reasoning.effort
                         extra["reasoning"] = {"effort": extra.pop("reasoning_effort")}
                     hid = PRIV.Request(self, numbers=True)
-                    resp = self._wait(SimpleLedger("agent").chat, model=body["model"], messages=hid.body(body)["messages"],
+                    led = SimpleLedger("agent") if hid.words is None else PRIV.hidden_already(SimpleLedger("agent"))
+                    resp = self._wait(led.chat, model=body["model"], messages=hid.body(body)["messages"],
                                       max_tokens=body.get("max_tokens") or body.get("max_completion_tokens") or 8192,
                                       temperature=body.get("temperature"), extra=extra, retries=0)
                     resp = hid.reply(resp)

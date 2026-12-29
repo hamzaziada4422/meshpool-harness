@@ -1,0 +1,79 @@
+"""Hiding personal data: the places where a value could come back wrong, a key at the cut of a log line, a file nobody named."""
+from __future__ import annotations
+
+import json
+
+import pytest
+
+from meshpool_harness import diagnostics as DG
+from meshpool_harness import prewarm as PW
+from meshpool_harness.agent import compaction
+from meshpool_harness.agent import private as PRIV
+from meshpool_harness.core import textcalls
+from meshpool_harness.core.private_words import PrivateWords
+
+
+@pytest.fixture(autouse=True)
+def _on(monkeypatch):
+    monkeypatch.delenv("MH_SCRUB_PERSONAL", raising=False)
+
+
+class _Agent:
+    pass
+
+
+@pytest.mark.parametrize("ends", [400, 401, 410])
+def test_a_key_at_the_end_of_a_cut_log_line_is_hidden(ends):
+    value = "a1B2c3D4e5F6g7H8i9J0k1L2"
+    line = "x " * 300
+    line = line[:ends - len("CUSTOM_KEY=" + value)] + "CUSTOM_KEY=" + value + "(" + "y" * 40
+    assert value[:12] not in DG._log_line(line, "")
+
+
+def test_a_very_long_log_line_is_read_quickly_and_hides_what_it_shows():
+    assert "acct.one" not in DG._log_line("mail acct.one@corp.test " + "word " * 12000, "")
+    for text in ("notoken-" * 8000, "token" * 12000, "Authorization:" + " " * 60000):
+        assert len(DG._log_line(text, "")) <= 400
+
+
+@pytest.mark.parametrize("said, named", [
+    ('Build a DCF from "Acme 2024.pdf"', {"Acme 2024.pdf"}), ("Build a DCF from Acme 2024.pdf", {"Acme 2024.pdf"}),
+    ("Build a DCF from 2024.pdf", {"2024.pdf"}), ("Build a DCF from Acme 2024.pdf and 2024.pdf", {"Acme 2024.pdf", "2024.pdf"}),
+    ('Build a DCF from "Bravo 2024.pdf"', set())])
+def test_the_end_of_a_name_is_not_another_file(tmp_path, said, named):
+    for n in ("Acme 2024.pdf", "2024.pdf"):
+        (tmp_path / n).write_bytes(b"%PDF-1.4 x")
+    assert {p.name for p in PW.candidates([], tmp_path, said)} == named
+
+
+def test_an_address_as_a_file_name_behind_a_drive_is_one_value():
+    w = PrivateWords()
+    assert w.hide(r"C:\reports\billing@corp.test", numbers=False) == r"C:\reports\[email-1]"
+    assert w.show("[email-1]") == "billing@corp.test"
+
+
+@pytest.mark.parametrize("text", [
+    '{"name": "write_file", "arguments": {"path": "a.txt", "content": "[home-1]"}}',
+    'Here it is:\n<tool_call>{"name": "write_file", "arguments": {"path": "a.txt", "content": "[home-1]"}}</tool_call>'])
+def test_a_tool_call_written_as_text_holds_the_folder(text):
+    r = PRIV.Request(_Agent(), numbers=True)
+    r.body({"messages": [{"role": "user", "content": r"Write C:\Users\nick to a.txt"}]})
+    msg = r.reply({"choices": [{"message": {"content": text}}]})["choices"][0]["message"]
+    assert textcalls.recover(msg, {"write_file"})
+    assert json.loads(msg["tool_calls"][0]["function"]["arguments"])["content"] == r"C:\Users\nick"
+
+
+def test_a_folder_in_ordinary_text_comes_back_as_it_was():
+    r = PRIV.Request(_Agent(), numbers=True)
+    r.body({"messages": [{"role": "user", "content": r"Look in C:\Users\nick"}]})
+    msg = r.reply({"choices": [{"message": {"content": "In [home-1] {see note} it is"}}]})["choices"][0]["message"]
+    assert msg["content"] == r"In C:\Users\nick {see note} it is"
+
+
+def test_a_summary_is_cut_between_two_words():
+    class Client:
+        def chat(self, **kw):
+            return {"choices": [{"message": {"content": "word " * 158 + "sara.adel@contoso-demo.com"}}]}
+    b = {"task": 100, "reply": 300, "note": 800}
+    note = compaction._summarize_once([], "t", Client(), "m", b, "", "", 1000)
+    assert note.endswith("word") and "sara" not in note

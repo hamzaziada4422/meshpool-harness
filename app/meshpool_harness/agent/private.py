@@ -55,7 +55,7 @@ class Request:
 
     def __init__(self, agent, numbers: bool = False):
         """numbers: also phone numbers, card numbers and home folders. For a request that goes through SimpleLedger
-        (core/wire.py), which has always taken them out; it looks once more itself, so what it hid is still hidden."""
+        (core/wire.py), which takes them out itself where hidden_already() was not said."""
         self.words = words(agent)
         self.numbers = numbers
         self._open: list = []                            # the streams that may still hold back part of a placeholder
@@ -96,9 +96,9 @@ class Request:
                 continue
             c = m.get("content")
             if isinstance(c, str):                       # cut off inside a placeholder: the next request writes it whole
-                m["content"] = self.words.show(_without_piece(c) if _cut_off(ch) else c)
+                m["content"] = _text(self.words, _without_piece(c) if _cut_off(ch) else c)
             elif isinstance(c, list):
-                m["content"] = [{**p, "text": self.words.show(p["text"])}
+                m["content"] = [{**p, "text": _text(self.words, p["text"])}
                                 if isinstance(p, dict) and isinstance(p.get("text"), str) else p for p in c]
             if isinstance(m.get("reasoning_content"), str):
                 m["reasoning_content"] = self.words.show(m["reasoning_content"])
@@ -118,6 +118,13 @@ def shown(agent, text: str) -> str:
     return text if w is None else w.show(text)
 
 
+def hidden_already(ledger):
+    """ledger, told that what it gets holds placeholders: a second look would take what the first one left for a number."""
+    if ledger is not None:
+        ledger.hidden = True
+    return ledger
+
+
 class Helper:
     """A model client for a side call whose answer goes into the chat, such as the summary of its older part: it uses the
     chat's own placeholders. Without them the summary said "[email]", and the address was gone from the chat for good."""
@@ -125,6 +132,8 @@ class Helper:
     def __init__(self, agent, phase: str):
         from meshpool_harness.core.client import LiveClient
         self._agent, self._client = agent, LiveClient(phase)
+        if words(agent) is not None:
+            hidden_already(getattr(self._client, "ledger", None))
 
     def chat(self, *, messages, **kw):
         r = Request(self._agent, numbers=True)
@@ -133,6 +142,21 @@ class Helper:
 
 def _cut_off(choice) -> bool:
     return isinstance(choice, dict) and choice.get("finish_reason") == "length"
+
+
+def _text(w, text: str) -> str:
+    """text with the real values. A tool call may be written in it as JSON, where the backslashes of a folder are doubled."""
+    if "{" not in text or "[home-" not in text.lower():
+        return w.show(text)
+    out, at, read = [], 0, json.JSONDecoder()
+    while (i := text.find("{", at)) >= 0:
+        try:
+            end = read.raw_decode(text, i)[1]
+        except (ValueError, RecursionError):
+            end = i + 1
+        out += [w.show(text[at:i]), w.show_arguments(text[i:end]) if end > i + 1 else "{"]
+        at = end
+    return "".join(out) + w.show(text[at:])
 
 
 def _without_piece(text: str) -> str:
