@@ -24,7 +24,7 @@ def test_detection_hides_key_before_cut(home, monkeypatch):
     result = PS.test(BASE, KEY, wire="openai")
     assert not result["ok"]
     assert result["error"] == (
-        f"{WORDS}*** refused"[:200] + " The address answered, but not like a model API (404). "
+        f"{WORDS}***" + " The address answered, but not like a model API (404). "
         "Check the address: it should end in /v1 for most services."
     )
 
@@ -53,15 +53,26 @@ def chat_error(home, monkeypatch):
 
 @pytest.mark.parametrize("field", ["error", "raw"])
 def test_wire_hides_key_before_message_cut(chat_error, field):
-    assert chat_error(200, {field: f"{WORDS}{KEY} refused"}) == NOT_A_REPLY + f"{WORDS}*** refused"[:200]
+    assert chat_error(200, {field: f"{WORDS}{KEY} refused"}) == NOT_A_REPLY + f"{WORDS}***"
 
 
 def test_wire_hides_key_with_json_escapes_before_cut(chat_error):
     key = r'zq7-Kd"93mm\Ax81_tt04'
     words = "x" * 168 + " "
     body = {"info": [{"value": f"{words}{key} refused"}]}
-    expected = json.dumps({"info": [{"value": f"{words}*** refused"}]})
-    assert chat_error(200, body, key) == NOT_A_REPLY + expected[:200]
+    assert chat_error(200, body, key) == NOT_A_REPLY + '{"info": [{"value": "' + f"{words}***"
+
+
+def test_wire_hides_a_number_and_reads_a_deep_answer(chat_error):
+    assert chat_error(200, {"info": 48151623}, "48151623") == NOT_A_REPLY + '{"info": ***}'
+    deep = b'{"info": ' + b"[" * 600 + b"]" * 600 + b"}"
+    assert chat_error(200, deep) == NOT_A_REPLY + deep.decode()[:200]
+
+
+def test_no_word_from_behind_the_cut_comes_in(chat_error):
+    """The agent decides from this text whether to ask again: it reads the same part of the answer as before."""
+    assert "unknown model" not in chat_error(200, {"error": "x" * 100 + f" {KEY * 5} " + KEY + " " + "y" * 40 + " unknown model"})
+    assert "upstream" not in chat_error(200, ("é" * 150 + " upstream").encode())
 
 
 def test_http_zero_hides_key_in_raw_field(chat_error):
@@ -71,15 +82,15 @@ def test_http_zero_hides_key_in_raw_field(chat_error):
 @pytest.mark.parametrize(("status", "prefix"), [(0, "meshpool HTTP 0: "), (200, NOT_A_REPLY)])
 def test_wire_hides_key_before_plain_body_cut(chat_error, status, prefix):
     words = "é" * 145 + " "
-    expected = f"{words}*** refused"
+    expected = f"{words}***"
     assert chat_error(status, f"{words}{KEY} refused".encode()) == prefix + expected
 
 
 def test_wire_keeps_original_text_when_answer_has_no_key(chat_error):
     raw = b"\xff" + "é".encode() * 150
-    assert chat_error(200, raw) == NOT_A_REPLY + raw.decode("utf-8", "replace")
+    assert chat_error(200, raw) == NOT_A_REPLY + raw[:300].decode("utf-8", "replace")
 
 
 def test_no_answer_at_all_is_plain_before_the_long_text_is_cut(chat_error):
-    words = "é" * 290 + " "
-    assert chat_error(0, f"{words}{KEY} refused".encode()) == "meshpool HTTP 0: " + f"{words}*** refused"[:300]
+    words = "x" * 290 + " "
+    assert chat_error(0, f"{words}{KEY} refused".encode()) == "meshpool HTTP 0: " + f"{words}***"

@@ -492,6 +492,18 @@ def redact_key(text: str, key: str) -> str:
     return re.sub(r"(?<![A-Za-z0-9])" + re.escape(key) + r"(?![A-Za-z0-9])", "***", text)
 
 
+def shown(window: str, whole: str, *keys: str) -> str:
+    """`window`, the first part of `whole`, as it may be shown: without a key, also one that the cut goes through. The
+    cut stays where it was, so no word from behind it comes in."""
+    keys, n = [k for k in keys if len(k or "") >= 8], len(window)
+    through = [m.start() for k in keys for m in re.finditer(re.escape(k), whole[:n + len(k)]) if m.start() < n < m.end()]
+    if through:
+        window = window[:min(through)] + "***"
+    for key in keys:
+        window = redact_key(window, key)
+    return window
+
+
 _NO_MODEL = re.compile(r"model[_ ]not[_ ]found|does not exist|doesn't exist|not found|no such model|unknown model|"
                        r"not a valid model|invalid model|is not available|not supported")
 

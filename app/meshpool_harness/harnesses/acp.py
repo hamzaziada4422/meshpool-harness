@@ -32,7 +32,7 @@ from meshpool_harness import config as C
 from meshpool_harness import leftovers, proctree
 from meshpool_harness import session_store as SS
 from meshpool_harness.core import usage as USAGE
-from meshpool_harness.harnesses import KEY_ENV_SUFFIXES, hide_keys
+from meshpool_harness.harnesses import env_keys, hide_keys
 
 
 def swallowed(exc, where):                 # one debug-log line for an error carried on after (core/swallowed.py);
@@ -470,11 +470,11 @@ def _engine_model_failure(manifest, since: int | None, session: str | None = Non
         return ""
     if session:                                  # one log for every chat's Hermes: this chat's lines only
         new = "\n".join(ln for ln in new.splitlines() if f"[{session}]" in ln)
-    hits = _GAVE_UP.findall(new)
+    hits = list(_GAVE_UP.finditer(new))
     if not hits:
         return ""
-    code, why = hits[-1]
-    why = hide_keys(why, manifest, agent)
+    code, why = _GAVE_UP.search(hide_keys(new[hits[-1].start():].split("\n", 1)[0], manifest, agent)).groups()     # before "|" ends it
+    code = code or ""
     from meshpool_harness.core import own_limits as OL
     own = OL.words((f"HTTP {code}: " if code else "") + why)
     if own:
@@ -644,7 +644,7 @@ class ACPAgent:
         if self._replaying:
             return
         if ev.get("type") == "error":
-            ev = dict(ev, text=hide_keys(ev.get("text"), self.manifest, self))
+            ev = dict(ev, text=hide_keys(ev.get("text") or "", self.manifest, self))
         if ev.get("type") not in ("text_delta", "thought", "model_start", "model_end", "context"):
             self.events.append({k: v for k, v in ev.items() if k not in ("i", "t")})
         self.emit_cb(ev)
@@ -691,7 +691,7 @@ class ACPAgent:
         for k in ("SSL_CERT_FILE", "REQUESTS_CA_BUNDLE", "CURL_CA_BUNDLE"):
             if env.get(k) and not (Path(self.root) / env[k]).exists():   # as the harness sees it from its cwd
                 env.pop(k)                     # a stale CA path breaks every HTTPS client in the harness
-        self._started_keys = tuple(v for k, v in env.items() if v and k.endswith(KEY_ENV_SUFFIXES))
+        self._started_keys = env_keys(env)
         log_dir = C.runs_dir() / "harness-logs"
         log_dir.mkdir(parents=True, exist_ok=True)
         if getattr(self, "_err", None):
@@ -1316,11 +1316,11 @@ class ACPAgent:
         except ACPStopped:
             raise                                    # the user pressed Stop: says nothing about the install
         except Exception as e:  # noqa: BLE001 - ACPError, or the process could not even be spawned (OSError)
-            self.start_error = str(e)
+            self.start_error = hide_keys(e, self.manifest, self)
             if hid:
                 try:
                     from meshpool_harness.hrouter import health
-                    health.start_failed(hid, str(e))
+                    health.start_failed(hid, self.start_error)
                 except Exception as _e:  # noqa: BLE001
                     swallowed(_e, "harnesses.acp.ACPAgent._ensure_session_tracked")
             raise

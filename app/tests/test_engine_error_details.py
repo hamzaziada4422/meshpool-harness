@@ -140,3 +140,46 @@ def test_pi_lines_about_a_retry_and_an_add_on_are_plain_before_any_cut(tmp_path,
     assert agent.events[-1]["text"] == "The model call failed (" + "x" * 145 + " ***). Retrying (1/3)."
     agent._on({"type": "extension_error", "error": "x" * 285 + " " + RELAY})
     assert agent.events[-1]["text"] == "Pi extension error: " + "x" * 285 + " ***"
+
+
+def test_passwords_count_as_keys_and_plain_words_and_paths_do_not():
+    env = {"CUSTOM_PASSWORD": "hq4-Lm82ttWy19_ss", "CUSTOM_KEY": "password", "AUTH_MODE": "internal", "APP_CREDENTIALS": "/home/sara/app-2024/login.json",
+           "CITY": "hq4-Lm82ttWy19_city"}
+    manifest = {"type": "acp", "env": env}
+    text = "password: the internal login for hq4-Lm82ttWy19_ss in /home/sara/app-2024/login.json failed."
+    assert HR.hide_keys(text, manifest) == text.replace("hq4-Lm82ttWy19_ss", "***")
+
+
+def test_hermes_reason_is_cleaned_before_a_bar_ends_it(tmp_path, monkeypatch):
+    log = tmp_path / "errors.log"
+    log.write_text("API call failed after 3 retries. HTTP 500: Refused zq7-Kd93mmAx|81_tt04 today | more\n")
+    monkeypatch.setattr(acp, "_engine_log", lambda _manifest: log)
+    monkeypatch.setattr(PV, "key", lambda: "zq7-Kd93mmAx|81_tt04")
+    msg = acp._engine_model_failure({"id": "hermes", "type": "acp", "prepare": "hermes"}, 0)
+    assert "(500): Refused *** today, so" in msg
+
+
+def test_a_failed_start_is_kept_without_the_key(tmp_path, monkeypatch):
+    from meshpool_harness.hrouter import health
+    kept = []
+    monkeypatch.setattr(health, "start_failed", lambda hid, why: kept.append(why))
+    for cls, mod, start, track in ((acp.ACPAgent, acp, "_ensure_session", "_ensure_session_tracked"), (pi_rpc.PiAgent, pi_rpc, "_start", "_start_tracked")):
+        monkeypatch.setattr(mod.C, "runs_dir", lambda: tmp_path)
+        agent = cls({"id": "pi" if mod is pi_rpc else "custom", "type": "pi" if mod is pi_rpc else "acp"}, str(tmp_path), mode="ask")
+        agent._started_keys = (KEY,)
+
+        def refuse():
+            raise RuntimeError(f"Start refused for {KEY}.")
+        monkeypatch.setattr(agent, start, refuse)
+        try:
+            getattr(agent, track)()
+        except RuntimeError:
+            pass
+        assert agent.start_error == kept.pop() == "Start refused for ***."
+
+
+def test_an_empty_error_field_reads_as_before(tmp_path, monkeypatch):
+    monkeypatch.setattr(pi_rpc.C, "runs_dir", lambda: tmp_path)
+    agent = pi_rpc.PiAgent({"id": "pi", "type": "pi"}, str(tmp_path), mode="ask")
+    agent._on({"type": "extension_error", "error": None})
+    assert agent.events[-1]["text"] == "Pi extension error: None"

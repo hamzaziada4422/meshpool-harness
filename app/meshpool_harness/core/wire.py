@@ -902,7 +902,7 @@ class SimpleLedger:
             raise RuntimeError(f"meshpool HTTP 0: the reply was cut off before it ended ({len(raw)} bytes of JSON "
                                "that does not parse); the connection dropped mid-reply")
         payload = json.loads(raw.decode("utf-8", "replace")) if raw[:1] in (b"{", b"[") else {
-            "raw": EP.redact_key(raw.decode("utf-8", "replace"), api_key)[:300]}
+            "raw": EP.shown(raw[:300].decode("utf-8", "replace"), raw[:300 + len(api_key or "")].decode("utf-8", "replace"), api_key)}
         if status == 0 and isinstance(payload, dict) and payload.get("raw"):             # no reply at all: the cause (a TLS certificate, a timeout) is the text
             raise RuntimeError(f"meshpool HTTP 0: {EP.redact_key(str(payload['raw']), api_key)}")
         if status != 200:
@@ -916,14 +916,11 @@ class SimpleLedger:
         shape = ("openai" if anthropic and sse_reply                  # a streamed Anthropic reply is assembled as chat
                  else "anthropic" if anthropic else "responses" if wire == "responses" else "openai")
         if not _PS._is_reply(shape, payload):
-            if isinstance(payload, dict) and "raw" in payload:
-                txt = EP.redact_key(str(payload["raw"]), api_key)
-            elif isinstance(payload, dict) and not payload.get("error"):
-                from meshpool_harness.core.private_words import walk
-                txt = json.dumps(walk(payload, lambda s: EP.redact_key(s, api_key)))
-            else:
-                txt = _PS._not_reply_msg(payload, api_key)
-            raise RuntimeError(f"meshpool HTTP 200 but not a model reply: {txt[:200]}")
+            txt = payload.get("raw") if isinstance(payload, dict) and "raw" in payload else _PS._not_reply_msg(payload, api_key)
+            if isinstance(payload, dict) and not payload.get("error") and "raw" not in payload:
+                txt = json.dumps(payload)
+            txt, as_json = str(txt), json.dumps(api_key or "")[1:-1]             # a key with a quote in it reads otherwise in JSON
+            raise RuntimeError(f"meshpool HTTP 200 but not a model reply: {EP.shown(txt[:200], txt, api_key, as_json)}")
         if anthropic:
             return normalize_reply(payload) if sse_reply else AW.from_response(payload)
         return from_responses(payload) if wire == "responses" else normalize_reply(payload)

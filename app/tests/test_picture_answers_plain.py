@@ -37,47 +37,37 @@ def send(monkeypatch):
 def test_a_refusal_hides_the_key_before_shortening_the_message(send):
     prefix = "x" * 235 + " "
     st, answer, _ = send(422, {"error": {"message": prefix + KEY + "."}})
-    assert MI._why(st, answer, BASE) == REFUSAL + prefix + "***."
+    assert MI._why(st, answer, BASE, KEY) == REFUSAL + prefix + "***"
+    st, answer, _ = send(422, {"error": {"message": 48151623}})
+    assert MI._why(st, answer, BASE, "48151623") == REFUSAL + "***"
 
 
 def test_a_refusal_without_the_key_keeps_its_words(send):
     st, answer, _ = send(422, {"message": "  Try a smaller picture.  Request ID: abc-123. "})
-    assert MI._why(st, answer, BASE) == REFUSAL + "Try a smaller picture. Request ID: abc-123."
+    assert MI._why(st, answer, BASE, KEY) == REFUSAL + "Try a smaller picture. Request ID: abc-123."
 
 
-def test_an_error_in_a_successful_response_hides_the_key(send, monkeypatch):
-    recorded = []
-    monkeypatch.setattr(usage, "record", lambda model, raw_usage, **kw: recorded.append(raw_usage))
-    st, answer, pics = send(200, {"error": {"message": f"Refused {KEY}", "details": [KEY]},
-                                  "usage": {"total_tokens": 3, "note": KEY}})
-    assert (st, pics) == (200, [])
-    assert answer["error"] == {"message": "Refused ***", "details": ["***"]}
-    assert recorded == [answer["usage"]] == [{"total_tokens": 3, "note": "***"}]
+def test_what_is_told_about_a_failed_picture_is_without_the_key(send, monkeypatch):
+    """Through _batch, the way a turn goes: the reason the agent and the person get."""
+    from types import SimpleNamespace
+
+    send(422, {"error": {"message": f"Refused for {KEY}."}})
+    asked = []
+    agent = SimpleNamespace(_wait=lambda fn, *a: asked.append(1) or fn(*a), _src=lambda: "test")
+    job = {"base": BASE, "key": KEY, "src": None, "prompt": "a fox", "models": ["gpt-image-2", "gpt-image-1"], "size": "", "background": ""}
+    monkeypatch.setattr(EP, "urlopen", _refuse(422, {"error": {"message": f"Refused for {KEY}."}}))
+    assert MI._batch(agent, job, 1) == ([], REFUSAL + "Refused for ***.")
+    # what decides about the next model is the answer as it came
+    monkeypatch.setattr(EP, "urlopen", _refuse(400, {"error": {"message": f"Model ({'k' * 100}) not found."}}))
+    asked.clear()
+    MI._batch(agent, dict(job, key="k" * 100), 1)
+    assert len(asked) == 1
 
 
-def test_an_exception_hides_the_key_before_shortening_the_message(send):
-    prefix = "x" * 280 + " "
-    st, answer, pics = send(0, OSError(prefix + KEY))
-    assert (st, pics) == (0, [])
-    assert MI._message(answer) == "OSError: " + prefix + "***"
-
-
-def test_a_missing_model_is_recognized_after_hiding_the_key(send):
-    st, answer, _ = send(400, {"error": f"The model gpt-image-2 ({KEY}) does not exist."})
-    assert MI._missing(st, answer)
-    assert MI._message(answer) == "The model gpt-image-2 (***) does not exist."
-
-
-@pytest.mark.parametrize("kind,message", [
-    ("model", f"You have used this month's allowance for gpt-image-2 ({KEY})."),
-    ("person", f"Budget has been exceeded! Key={KEY} Current cost: 4, Max budget: 3"),
-    ("company", f"Budget has been exceeded! Team={KEY} Current cost: 4, Max budget: 3"),
-])
-def test_a_limit_is_recognized_after_hiding_the_key(send, monkeypatch, kind, message):
-    monkeypatch.setattr(OL, "_ours", lambda: True)
-    st, answer, _ = send(429, {"detail": message})
-    assert MI._why_key(st, answer) == f"pic.limit_{kind}"
-    assert MI._message(answer) == message.replace(KEY, "***")
+def _refuse(status, answer):
+    def urlopen(req, timeout):
+        raise HTTPError(req.full_url, status, "refused", {}, io.BytesIO(json.dumps(answer).encode()))
+    return urlopen
 
 
 def test_picture_data_and_addresses_are_kept(send, monkeypatch):

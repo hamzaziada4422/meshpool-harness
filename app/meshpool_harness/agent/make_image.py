@@ -542,15 +542,14 @@ def _send(job: dict, fields: dict, source: str) -> tuple[int, dict, list[bytes]]
     from meshpool_harness import transcribe as TR
     from meshpool_harness.core import endpoint as EP
     from meshpool_harness.core import usage
-    from meshpool_harness.core.private_words import walk
-    model, each, key = fields["model"], price_of(fields["model"]), job["key"]
+    model, each = fields["model"], price_of(fields["model"])
     if job["src"]:
         body, ctype = _form(fields, job["src"])
     else:
         body, ctype = json.dumps(fields).encode(), "application/json"
     url = EP.with_query(f"{job['base']}/images/{'edits' if job['src'] else 'generations'}")
     req = urllib.request.Request(url, data=body, method="POST",
-                                 headers={**TR._headers(job["base"], key), "Content-Type": ctype})
+                                 headers={**TR._headers(job["base"], job["key"]), "Content-Type": ctype})
     with usage.reserve(model, base=job["base"], usd=each * int(fields["n"])):
         try:
             with EP.urlopen(req, timeout=TIMEOUT_S) as r:
@@ -559,14 +558,12 @@ def _send(job: dict, fields: dict, source: str) -> tuple[int, dict, list[bytes]]
             st, raw = e.code, e.read()
         except Exception as e:  # noqa: BLE001 - no answer: said in plain words by the caller
             usage.record_failed(model, base=job["base"], source=source, why=type(e).__name__)
-            return 0, {"error": {"message": EP.redact_key(f"{type(e).__name__}: {e}", key)[:300]}}, []
+            return 0, {"error": {"message": f"{type(e).__name__}: {e}"[:300]}}, []
         try:
             d = json.loads(raw.decode("utf-8", "replace"))
             d = d if isinstance(d, dict) else {}
         except ValueError:
             d = {}
-        # everything but the pictures and their addresses, which are used as they came
-        d = {k: v if k == "data" else walk(v, lambda s: EP.redact_key(s, key)) for k, v in d.items()}
         pics = _pictures(d) if st == 200 else []
         if st == 200:
             cost = each * max(len(pics), 1)
@@ -634,10 +631,11 @@ def _own_limit(st: int, d: dict) -> str:
     return OL.kind(f"HTTP {st}: {_message(d)}")
 
 
-def _why(st: int, d: dict, base: str) -> str:
-    """One plain sentence for a call that failed: no codes, no JSON."""
+def _why(st: int, d: dict, base: str, key: str = "") -> str:
+    """One plain sentence for a call that failed: no codes, no JSON, and not the key it was made with."""
     from urllib.parse import urlparse
 
+    from meshpool_harness.core import endpoint as EP
     from meshpool_harness.core import errtext as ET
     from meshpool_harness.core import own_limits as OL
     own = _own_limit(st, d)
@@ -661,7 +659,7 @@ def _why(st: int, d: dict, base: str) -> str:
     if st == 413:
         return "The picture is too large for the image service. Make it smaller and try again."
     if 400 <= st < 500 and said and not re.search(r"[{}<>]|https?:", said):
-        return "The image service did not accept this request. It said: " + said[:240]
+        return "The image service did not accept this request. It said: " + EP.shown(said[:240], said, key)
     return "The image service had a problem, so this did not work. Try again in a minute."
 
 
@@ -697,7 +695,7 @@ def _batch(agent, job: dict, left: int) -> tuple[list[bytes], str]:
             continue
         else:
             job["why"] = _why_key(st, d)
-            return [], _why(st, d, job["base"])
+            return [], _why(st, d, job["base"], job["key"])
         job["models"] = job["models"][1:]
     job["why"] = "pic.no_clear" if clear else job["why"]
     return [], ("The image model on this account cannot make a clear background, so nothing was made. Ask the user if a "

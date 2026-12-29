@@ -1146,7 +1146,11 @@ def base_url() -> str:
     return PV.key_base()
 
 
-KEY_ENV_SUFFIXES = ("_KEY", "_TOKEN")
+def env_keys(env: dict) -> tuple[str, ...]:
+    """The keys and passwords among these settings: a name that says so and a value that is no plain word or path."""
+    from meshpool_harness import config as C
+    return tuple(v for k, v in env.items() if isinstance(v, str) and len(v) >= 8 and C.is_secret_name(k)
+                 and (len(v) >= 16 or re.search(r"\d", v)) and not os.path.isabs(v))
 
 
 def error_keys(harness: dict | None, agent=None) -> tuple[str, ...]:
@@ -1162,7 +1166,7 @@ def error_keys(harness: dict | None, agent=None) -> tuple[str, ...]:
             env = {**os.environ, **(m.get("env") or {})}
             for name in m.get("env_unset") or ():
                 env.pop(name, None)
-            keys.update(str(v) for name, v in env.items() if v and name.endswith(KEY_ENV_SUFFIXES))
+            keys.update(env_keys(env))
             if pi or prepare in ("hermes", "opencode", "openhands"):
                 from meshpool_harness.core import chatgpt_relay, key_relay
                 keys.add(key_relay._STATE["token"])
@@ -1179,7 +1183,7 @@ def error_keys(harness: dict | None, agent=None) -> tuple[str, ...]:
 def hide_keys(text, harness: dict | None, agent=None) -> str:
     """`text` of an outside engine without the keys it works with. Before any cut: half a key is not recognised."""
     from meshpool_harness.core.endpoint import redact_key
-    text = str(text or "")
+    text = str(text)
     for key in error_keys(harness, agent):
         text = redact_key(text, key)
     return text

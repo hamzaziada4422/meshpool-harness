@@ -1313,7 +1313,7 @@ class Session:
             # An outside engine's own error ("unexpected status 404 Not Found: ..., url: http://...") in plain words;
             # its raw text goes in the Details fold (core/errtext.outside).
             from meshpool_harness.core import errtext as ET
-            ev = dict(ev, text=HR.hide_keys(ev.get("text"), self.harness, getattr(self, "agent", None)))
+            ev = dict(ev, text=HR.hide_keys(ev.get("text") or "", self.harness, getattr(self, "agent", None)))
             plain, raw = ET.outside(ev["text"])
             if raw:
                 ev = dict(ev, text=plain, detail=raw)
