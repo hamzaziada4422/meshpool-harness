@@ -300,6 +300,8 @@ def _least_effort(client, model: str) -> dict:
         from meshpool_harness.core import modelcaps as MC
         from meshpool_harness.profiles import for_model
         prov, bare = PV.split(model)
+        if prov == "chatgpt":                       # its summary is as it was; asking for its address starts the relay
+            return {}
         prof = for_model(bare, os.environ.get("MH_PROFILE"))
         caps = MC.resolve(getattr(client, "base_url", None) or PV.endpoint(prov)[0], bare, prof)
         little = MC.little_effort(bare, caps.efforts) if caps.reasoning == "effort" else ""

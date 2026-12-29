@@ -238,7 +238,7 @@ def _ignorer(rules):
 
     def skip(rel: str, is_dir: bool) -> bool:
         name, path, under = by[is_dir]
-        return bool(name(os.path.normcase(rel.rsplit("/", 1)[-1])) or under and (rel.startswith(under) or path(os.path.normcase(rel))))
+        return bool(name(os.path.normcase(rel.rsplit("/", 1)[-1])) or under and (path(os.path.normcase(rel)) or rel.startswith(under)))
     return skip
 
 

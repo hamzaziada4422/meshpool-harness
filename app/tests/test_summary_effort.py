@@ -122,3 +122,15 @@ def test_a_profile_that_says_no_thinking_levels_counts_for_the_summary_too(monke
     monkeypatch.setattr(P, "for_model", lambda model, override=None: {"name": "mine", "caps": {"reasoning": "none"}})
     stub = _StubClient()
     assert K.summarize(_steps(), "t", client=stub, model="deepseek-v4.1-flash") and "extra" not in stub.calls[0]
+
+
+@pytest.mark.parametrize("caps", ["", '{"reasoning":"effort","efforts":["low","medium","high"]}'])
+def test_a_chatgpt_sign_in_writes_its_summary_as_it_did(monkeypatch, caps):
+    """No level is sent, and nothing is started to look one up: the relay is there for outside agents."""
+    from meshpool_harness.core import chatgpt_relay
+    started = []
+    monkeypatch.setattr(chatgpt_relay, "ensure", lambda: started.append(1) or ("https://relay.example/v1", "t"))
+    monkeypatch.setenv("MH_CAPS", caps)
+    stub = _StubClient()
+    assert K.summarize(_steps(), "t", client=stub, model="chatgpt:gpt-5.4")
+    assert "extra" not in stub.calls[0] and not started
