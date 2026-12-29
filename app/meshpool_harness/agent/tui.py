@@ -2218,6 +2218,7 @@ def main(workdir: str | None = None, prompt: str | None = None, auto: bool = Fal
     os.environ["MESHPOOL_FRONTEND"] = "terminal"        # the app's desktop notifications stay quiet: this is the prompt
     from meshpool_harness import chats
     raw_pm = str(os.environ.get("MH_PERMISSION_MODE") or "").strip().lower()
+    raw_pm = raw_pm or ("plan" if str(C.read().get("MH_PERMISSION_MODE") or "").strip().lower() == "plan" else "")
     plan_mode = raw_pm == "plan"                 # plan is not an access level: normalize_mode drops it, so read it first
     pm = C.normalize_mode(raw_pm, "")            # old names accepted (F-19)
     mode_kind = mode or ("work" if os.environ.get("MH_AGENT_PROFILE") == "work" else "code")

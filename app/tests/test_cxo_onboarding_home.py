@@ -187,6 +187,20 @@ def test_the_first_start_does_not_promise_that_the_folder_is_a_limit(app, page):
     assert page.errors == [], page.errors
 
 
+def test_the_start_of_the_page_shows_the_notice(app, page):  # noqa: F811
+    """The page itself starts the notices, not only a test."""
+    page.route("**/api/settings", lambda r: r.fulfill(json={**r.fetch().json(), "ready": True, "mode_notice": {"old": "ask", "new": "skip", "text": "New chats now start in Skip."}})
+               if r.request.method == "GET" else r.continue_())
+    try:
+        page.reload()
+        page.wait_for_function("() => (document.querySelector('.scrim')?.textContent || '').includes('New chats now start in Skip.')")
+        page.locator(".scrim button", has_text="OK").click()
+    finally:
+        page.unroute("**/api/settings")
+        page.reload()
+        page.wait_for_function("() => typeof S !== 'undefined' && S.settings")
+
+
 def test_the_notice_about_the_mode_waits_for_an_open_dialog(app, page):  # noqa: F811
     """Another dialog is open when the notice is due: it comes when that one is closed, and the one about storage after it."""
     page.evaluate("""() => { S.settings.mode_notice = {old: "ask", new: "skip", text: "New chats now start in Skip."};

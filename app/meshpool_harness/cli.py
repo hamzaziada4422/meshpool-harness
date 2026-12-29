@@ -674,9 +674,9 @@ def _main(argv=None):
         if getattr(a, "dangerously_skip_permissions", False):
             os.environ["MH_DANGEROUSLY_SKIP_PERMISSIONS"] = "1"     # this run never asks
         if getattr(a, "dangerously_bypass_permissions", False):
-            _config.mode_for_this_run("bypass")                       # this run never asks anything
+            os.environ["MH_PERMISSION_MODE"] = "bypass"              # this run never asks anything
         if a.permission_mode:
-            _config.mode_for_this_run(a.permission_mode)
+            os.environ["MH_PERMISSION_MODE"] = a.permission_mode
             if a.permission_mode == "auto":
                 a.auto = True
         if a.allowed_tools:

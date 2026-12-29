@@ -600,9 +600,10 @@ def normalize_mode(v, default: str | None = "ask") -> str | None:
 def permission_mode() -> str:
     """The access mode a NEW chat starts in (C-08): one setting, MH_AGENT_PERMISSIONS, read from the settings file at
     that moment so an edit made by hand or by another process reaches the next chat; `MH_PERMISSION_MODE` (what
-    `meshpool --permission-mode` sets) is the same setting for one process and wins when it is set."""
+    `meshpool --permission-mode` sets) is the same setting for one process and wins when it is set. A line of that name in
+    the file is an older way to save the mode: it is read here and never copied into the environment (PROCESS_OWNED)."""
     one_off = normalize_mode(os.environ.get("MH_PERMISSION_MODE"), None)
-    if one_off and "MH_PERMISSION_MODE" not in _INJECTED:             # from the settings file: read below, after the other
+    if one_off:
         return one_off
     try:
         vals = read()
@@ -613,12 +614,6 @@ def permission_mode() -> str:
         if m:
             return m
     return normalize_mode("skip")                         # the owner's choice, 24 December 2026; a policy may lower it
-
-
-def mode_for_this_run(mode: str) -> None:
-    """`meshpool --permission-mode`: it wins over the settings file, also over a value load_into_env copied from there."""
-    os.environ["MH_PERMISSION_MODE"] = mode
-    _INJECTED.discard("MH_PERMISSION_MODE")
 
 
 def _mode_notice_path() -> Path:
@@ -649,7 +644,7 @@ def _read_mode_state() -> dict | None:
 
 def _one_off_mode() -> bool:
     """`meshpool --permission-mode ask`: this run only, not what new chats start in."""
-    return "MH_PERMISSION_MODE" not in _INJECTED and _mode_word(os.environ.get("MH_PERMISSION_MODE")) in MODE_ALIASES
+    return _mode_word(os.environ.get("MH_PERMISSION_MODE")) in MODE_ALIASES
 
 
 def _write_mode_state(state: dict) -> None:
@@ -974,7 +969,7 @@ PROCESS_OWNED = frozenset({
     "PATH", "PATHEXT", "HOME", "USERPROFILE", "APPDATA", "LOCALAPPDATA", "TEMP", "TMP", "TMPDIR", "SHELL", "USER",
     "LOGNAME", "COMSPEC", "SYSTEMROOT", "WINDIR", "PYTHONPATH", "PYTHONHOME", "PYTHONIOENCODING", "VIRTUAL_ENV",
     "LD_LIBRARY_PATH", "LD_PRELOAD", "DYLD_LIBRARY_PATH", "DYLD_INSERT_LIBRARIES", "MESHPOOL_HOME", "MESHPOOL_CONFIG",
-    "MH_RUNS_DIR", "HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY", "SSL_CERT_FILE", "REQUESTS_CA_BUNDLE"})
+    "MH_RUNS_DIR", "MH_PERMISSION_MODE", "HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY", "SSL_CERT_FILE", "REQUESTS_CA_BUNDLE"})
 
 
 def load_into_env(override: bool = False) -> dict:

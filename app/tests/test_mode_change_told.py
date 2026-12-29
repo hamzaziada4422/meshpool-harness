@@ -221,7 +221,8 @@ def test_ui_reuses_the_existing_notice_dialog_and_settings_route():
 
 
 @pytest.mark.parametrize("flag, mode", [(["--permission-mode", "skip"], "skip"), (["--permission-mode", "ask"], "ask"),
-                                        (["--dangerously-bypass-permissions"], "bypass")])
+                                        (["--dangerously-bypass-permissions"], "bypass"),
+                                        (["--settings"], "skip")])
 def test_a_mode_named_on_the_command_line_wins_over_an_old_name_in_the_settings_file(env, monkeypatch, flag, mode):
     from meshpool_harness import cli
     from meshpool_harness.agent import tui
@@ -232,7 +233,12 @@ def test_a_mode_named_on_the_command_line_wins_over_an_old_name_in_the_settings_
     monkeypatch.delenv("MH_PERMISSION_MODE")
     got = []
     monkeypatch.setattr(tui, "main", lambda *a, **k: got.append(C.permission_mode()) or 0)
+    if flag == ["--settings"]:
+        (env / "run.json").write_text('{"MH_PERMISSION_MODE": "skip"}', encoding="utf-8")
+        flag = [*flag, str(env / "run.json")]
     C.load_into_env()
     assert C.permission_mode() == saved
     cli.main(["-p", "hello", *flag])
     assert got == [mode]
+    C.load_into_env(override=True)                                # every turn reads the file again
+    assert C.permission_mode() == mode
