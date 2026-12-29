@@ -214,9 +214,37 @@ function billingText(key) {
 // the answer when the gateway does not say.
 function creditLeft(k) {
   k = k || {};
-  if (k.available && k.budget != null && k.budget > 0) { const left = Math.max(0, k.budget - (k.spent || 0)); return {line: left > 0 ? `Credit left: ${fmtCost(left)}` : "Your account has no credit left.", empty: left <= 0}; }
-  if (k.no_credit || (k.available && k.budget != null && k.spent >= k.budget)) return {line: "Your account has no credit left.", empty: true};
+  if (k.source === "quota") {
+    if (k.limit === "person") return {line: T("err.limit_person"), empty: true};
+    if (k.limit === "company") return {line: T("err.limit_company"), empty: true};
+    if (k.limit === "credit") return {line: "Your account has no credit left.", empty: true};
+    if (Number.isFinite(k.left)) return {line: `Credit left: ${fmtCost(k.left)}`, empty: k.left <= 0};
+  } else {
+    if (k.available && k.budget != null && k.budget > 0) { const left = Math.max(0, k.budget - (k.spent || 0)); return {line: left > 0 ? `Credit left: ${fmtCost(left)}` : "Your account has no credit left.", empty: left <= 0}; }
+    if (k.no_credit || (k.available && k.budget != null && k.spent >= k.budget)) return {line: "Your account has no credit left.", empty: true};
+  }
   return {line: "meshpool.ai shows your credit.", unknown: true};
+}
+function quotaSpend(k) {
+  if (k?.source !== "quota") return "";
+  let html = "";
+  if (Number.isFinite(k.spent)) {
+    const budget = Number.isFinite(k.budget);
+    const ofBudget = budget ? `${esc(T("settings.quota_of", {budget: fmtCost(k.budget)}))} ` : "";
+    const month = esc(T(k.own === false ? "settings.quota_company_month" : "settings.quota_month"));
+    html += `<p style="font-size:var(--fs-xl);font-weight:600;margin:0 0 4px">${fmtCost(k.spent)} `
+      + `<span class="muted" style="font-size:var(--fs-s);font-weight:400">${ofBudget}${month}</span></p>`;
+    if (budget && k.budget > 0) {
+      const pct = Math.max(0, Math.min(100, Math.round(100 * k.spent / k.budget)));
+      html += `<div class="spbar ${pct >= 90 ? "bad" : pct >= 70 ? "warn" : ""}" role="progressbar" aria-valuenow="${pct}" aria-valuemin="0" aria-valuemax="100"
+        aria-label="${esc(T("settings.quota_budget_used"))}" style="margin-bottom:8px"><i style="transform:scaleX(${pct / 100})"></i></div>`;
+    }
+  }
+  for (const m of k.models || []) {
+    if (!Number.isFinite(m.spent) || !Number.isFinite(m.budget)) continue;
+    html += `<p class="muted">${esc(T("settings.quota_model_month", {label: m.label ?? "", spent: fmtCost(m.spent), budget: fmtCost(m.budget)}))}</p>`;
+  }
+  return html ? `<div style="margin-bottom:12px">${html}</div>` : "";
 }
 // Claude Code on this computer: its version, what `claude auth status` says it runs on, Sign in with Claude (Anthropic's
 // own page, through the CLI), Sign out, and making it the default Code agent. Never a provider: only that agent uses it.
@@ -520,7 +548,7 @@ const PV_host = u => { try { return new URL(u).host; } catch (e) { return String
       b.innerHTML = `${close}<h3>${T('settings.plan_and_billing')}</h3><p class="lead">Plans, payment methods and invoices are managed on your meshpool account. meshpool does not take payments in the app.</p>
         <div class="card" style="max-width:480px"><div class="chd"><span class="ci">${ICON.globe}</span><h3>${isMeshHost(baseHost()) ? T('signin.account') : T('settings.billed_by_provider')}</h3></div>
           <p class="muted" id="bWhat">${esc(billingText(key))}</p>
-          ${key.set && isMeshHost(baseHost()) ? `<p id="bCredit" class="${creditLeft(sp.key).empty ? "bad" : ""}" style="font-size:var(--fs-l);font-weight:600;margin:4px 0 12px">${esc(creditLeft(sp.key).line)}</p>` : ""}
+          ${key.set && isMeshHost(baseHost()) ? `<p id="bCredit" class="${creditLeft(sp.key).empty ? "bad" : ""}" style="font-size:var(--fs-l);font-weight:600;margin:4px 0 12px">${esc(creditLeft(sp.key).line)}</p>${quotaSpend(sp.key)}` : ""}
           <div class="row">${!isMeshHost(baseHost()) ? "" : key.set ? `<button class="btn primary" id="bOpen">${T('settings.open_my_account')}</button>` : `<button class="btn primary" id="bSign">${T('signin.button')}</button>`}<button class="btn" id="bUsage">${T('settings.see_usage')}</button></div></div>
         <div class="card" style="max-width:480px;margin-top:12px" id="bCapCard"><div class="chd"><span class="ci">${ICON.bolt}</span><h3>Spending limit per task</h3></div>
           <p class="muted">Each message you send is one task. meshpool stops it at this amount in US dollars, so a mistake cannot run up a bill. Type 0 for no limit.</p>
@@ -626,7 +654,7 @@ const PV_host = u => { try { return new URL(u).host; } catch (e) { return String
         const cl = creditLeft(k);
         const card = `<div class="card" id="spCard" style="max-width:560px;margin:0 0 16px"><div class="chd"><span class="ci">${ICON.person}</span><h3>Your meshpool account</h3></div>
           ${cl.unknown ? `<p id="spCredit" class="muted" style="margin:0 0 12px">Your credit is shown on meshpool.ai. <button class="linkbtn" id="spOpen" type="button" style="padding:0">Open my account</button></p>` : `<p id="spCredit" class="${cl.empty ? "bad" : ""}" style="font-size:var(--fs-l);font-weight:600;margin:0 0 8px">${esc(cl.line)}</p>`}
-          ${k.available ? `<p style="font-size:var(--fs-xl);font-weight:600;margin:0 0 4px">${money(k.spent)}${k.budget ? ` <span class="muted" style="font-size:var(--fs-s);font-weight:400">of ${money(k.budget)}</span>` : ""}</p>${pct !== null ? `<div class="spbar ${pct >= 90 ? "bad" : pct >= 70 ? "warn" : ""}" role="progressbar" aria-valuenow="${pct}" aria-valuemin="0" aria-valuemax="100" aria-label="Budget used"><i style="width:${pct}%"></i></div>` : `<p class="muted">No spending limit is set on this key.</p>`}`
+          ${k.source === "quota" ? quotaSpend(k) : k.available ? `<p style="font-size:var(--fs-xl);font-weight:600;margin:0 0 4px">${money(k.spent)}${k.budget ? ` <span class="muted" style="font-size:var(--fs-s);font-weight:400">of ${money(k.budget)}</span>` : ""}</p>${pct !== null ? `<div class="spbar ${pct >= 90 ? "bad" : pct >= 70 ? "warn" : ""}" role="progressbar" aria-valuenow="${pct}" aria-valuemin="0" aria-valuemax="100" aria-label="Budget used"><i style="width:${pct}%"></i></div>` : `<p class="muted">No spending limit is set on this key.</p>`}`
             : ""}
           ${used.length ? `<div class="spsub" style="margin:16px 0 8px">By day, on this computer</div><ul class="spl" id="spDays">${used.slice(0, 7).map(d => `<li><span class="cn">${esc(new Date(d.day + "T12:00").toLocaleDateString("en", {weekday: "short", day: "numeric", month: "short"}))}</span><span class="cs">${esc(dayLine(d))}</span></li>`).join("")}</ul>` : ""}
           ${listed > 0 && Math.abs(saved) > 1e-9 ? `<p class="${saved < 0 ? "bad" : "muted"}" id="spSaved">${saved < 0 ? `These calls cost ${money(-saved)} more than the labs' list prices` : `Saved ${money(saved)} vs provider list prices`} in the last ${days.length === 1 ? "day" : days.length + " days"}, on calls whose list price is known (USD, the lab's list price; DeepSeek's off-peak list).</p>` : ""}</div>`;

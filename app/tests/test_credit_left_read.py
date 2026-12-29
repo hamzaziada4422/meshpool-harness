@@ -1,0 +1,168 @@
+import io
+import json
+from urllib.error import HTTPError
+from urllib.parse import urlsplit
+
+import pytest
+
+from meshpool_harness.core import endpoint as EP
+from meshpool_harness.ui import account_api as SV
+
+KEY = "zq7-Kd93mmAx81_tt04"
+NEXT_KEY = "jh8-Vg44qmEz62_ww17"
+BASE = "https://llm.meshpool.ai/v1"
+EMPTY = {"available": False, "spent": None, "budget": None}
+QUOTA = {"object": "meshpool.quota", "billing_mode": "PREPAID", "wallet_balance_usd": "12.50",
+         "month_to_date_usd": 3, "monthly_budget_usd": "100", "seat_month_to_date_usd": "1.25", "seat_monthly_budget_usd": 20}
+
+
+@pytest.fixture
+def gateway(monkeypatch):
+    monkeypatch.setenv("MESHPOOL_API_KEY", KEY)
+    monkeypatch.setenv("MESHPOOL_BASE_URL", BASE)
+    monkeypatch.setattr(SV, "_SPEND", {"t": 0.0, "v": None})
+    replies, seen = {}, []
+
+    def open_reply(req, timeout, *, refuse_redirects=True):
+        path = urlsplit(req.full_url).path
+        seen.append((path, req.get_method(), req.get_header("Authorization"), timeout, refuse_redirects))
+        body, headers = replies.get(path, (404, {}))
+        if isinstance(body, Exception):
+            raise body
+        if isinstance(body, int):
+            raise HTTPError(req.full_url, body, "Unavailable", {}, io.BytesIO(json.dumps(headers).encode()))
+        response = io.BytesIO(body if isinstance(body, bytes) else json.dumps(body).encode())
+        response.headers = headers
+        return response
+
+    monkeypatch.setattr(EP, "urlopen", open_reply)
+    return replies, seen
+
+
+@pytest.mark.parametrize("base", [BASE, "https://meshpool.ai/v1", "http://127.0.0.2:8821/v1", "http://[::1]:8821/v1"])
+def test_quota_is_the_only_request_when_it_has_figures(gateway, monkeypatch, base):
+    monkeypatch.setenv("MESHPOOL_BASE_URL", base)
+    replies, seen = gateway
+    replies["/v1/usage/quota"] = (dict(QUOTA, state="EXHAUSTED_TENANT", message=f"Service message ({KEY})", model_quota=[
+        {"label": f"Balanced ({KEY})", "spend_usd": "1", "budget_usd": 5},
+        {"alias": f"Fast ({KEY})", "spend_usd": 0, "budget_usd": "2"},
+        {"label": "No budget", "spend_usd": 1, "budget_usd": None},
+        {"label": "No spend", "budget_usd": 5}, None,
+    ]), {})
+    assert SV.key_spend() == {"available": True, "spent": 1.25, "budget": 20, "source": "quota", "own": True, "left": 12.5,
+                              "models": [{"label": "Balanced (***)", "spent": 1, "budget": 5},
+                                         {"label": "Fast (***)", "spent": 0, "budget": 2}]}
+    assert seen == [("/v1/usage/quota", "GET", f"Bearer {KEY}", 8, True)]
+
+
+@pytest.mark.parametrize("host", ["api.example.com", "127.example.com", "notmeshpool.ai", "meshpool.ai.example.com", "meshpool.ai@elsewhere.test"])
+def test_other_hosts_keep_the_key_page(gateway, monkeypatch, host):
+    monkeypatch.setenv("MESHPOOL_BASE_URL", f"https://{host}/v1")
+    replies, seen = gateway
+    replies["/key/info"] = ({"info": {"spend": "1.23456", "max_budget": 5}}, {})
+    assert SV.key_spend() == {"available": True, "spent": 1.2346, "budget": 5}
+    assert [call[0] for call in seen] == ["/key/info"]
+
+
+@pytest.mark.parametrize("seat, month, wallet, mode, limit, left", [
+    ((1, 2), (2, 10), 3, "PREPAID", None, 1),
+    ((1, 10), (8, 10), 3, "PREPAID", None, 2),
+    ((1, 10), (1, 10), 3, "PREPAID", None, 3),
+    ((2, 2), (2, 10), 3, "PREPAID", "person", 0),
+    ((2, 2), (10, 10), 0, "PREPAID", "company", 0),
+    ((1, 2), (11, 10), 5, "POSTPAID", "company", 0),
+    ((2, 2), (2, 10), 0, "PREPAID", "credit", 0),
+    ((1, 2), (2, 10), -1, "PREPAID", "credit", 0),
+    ((1, 2), (2, 10), 0, "POSTPAID", None, 1),
+    ((1, 2), (2, 10), None, "POSTPAID", None, 1),
+    ((0.99996, 1), (2, 10), None, "POSTPAID", None, 0.00004),
+])
+def test_left_and_limit_use_the_figures(gateway, seat, month, wallet, mode, limit, left):
+    replies, _ = gateway
+    replies["/v1/usage/quota"] = (dict(QUOTA, seat_month_to_date_usd=seat[0], seat_monthly_budget_usd=seat[1],
+                                      month_to_date_usd=month[0], monthly_budget_usd=month[1], wallet_balance_usd=wallet,
+                                      billing_mode=mode), {})
+    result = SV.key_spend()
+    assert (result["spent"], result["budget"]) == seat
+    assert result["left"] == pytest.approx(left)
+    assert result.get("limit") == limit
+    assert result.get("no_credit", False) is (limit is not None)
+
+
+@pytest.mark.parametrize("figures, expected", [
+    ({"seat_month_to_date_usd": 0, "monthly_budget_usd": 20}, {"spent": 0, "budget": None}),
+    ({"seat_month_to_date_usd": 1, "month_to_date_usd": 4, "monthly_budget_usd": 9}, {"spent": 1, "budget": None, "left": 5}),
+    ({"seat_monthly_budget_usd": 1, "month_to_date_usd": 4, "monthly_budget_usd": 9}, {"spent": 4, "budget": 9, "own": False, "left": 5}),
+    ({"seat_monthly_budget_usd": 1}, {"spent": None, "budget": 1}),
+    ({"wallet_balance_usd": "0"}, {"spent": None, "budget": None, "left": 0, "limit": "credit", "no_credit": True}),
+    ({"model_quota": [{"label": "Fast", "spend_usd": 1, "budget_usd": 2}]},
+     {"spent": None, "budget": None, "models": [{"label": "Fast", "spent": 1, "budget": 2}]}),
+])
+def test_partial_figures_keep_spend_and_budget_together(gateway, figures, expected):
+    replies, seen = gateway
+    replies["/v1/usage/quota"] = ({"object": "meshpool.quota", **figures}, {})
+    assert SV.key_spend() == {"available": True, "source": "quota", **expected}
+    assert [call[0] for call in seen] == ["/v1/usage/quota"]
+
+
+@pytest.mark.parametrize("quota", [
+    401, 404, TimeoutError("Read timed out"), b"{", [], {"object": "other", "wallet_balance_usd": 5},
+    {"object": "meshpool.quota", "state": "EXHAUSTED_SEAT", "message": "No allowance"},
+    {"object": "meshpool.quota", "billing_mode": "POSTPAID", "wallet_balance_usd": 0},
+    {"object": "meshpool.quota", "wallet_balance_usd": "NaN", "seat_monthly_budget_usd": "inf", "month_to_date_usd": True,
+     "model_quota": [{"label": "Fast", "spend_usd": 1}]},
+])
+@pytest.mark.parametrize("key_page, probe, main_result", [
+    (({"info": {"spend": "3.25", "max_budget": "3.25"}}, {}), (404, {}),
+     {"available": True, "spent": 3.25, "budget": 3.25, "no_credit": True}),
+    ((404, {}), ({}, {"x-litellm-key-spend": "3.25", "x-litellm-key-max-budget": "8"}), {"available": True, "spent": 3.25, "budget": 8}),
+    ((404, {}), (429, {"error": {"message": "Budget has been exceeded."}}), {**EMPTY, "no_credit": True}),
+    ((404, {}), (401, {}), EMPTY),
+])
+def test_without_quota_figures_the_result_matches_main(gateway, quota, key_page, probe, main_result):
+    replies, seen = gateway
+    replies.update({"/v1/usage/quota": (quota, {}), "/key/info": key_page, "/v1/chat/completions": probe})
+    assert SV.key_spend() == main_result
+    paths = ["/v1/usage/quota", "/key/info"]
+    if key_page[0] == 404:
+        paths.append("/v1/chat/completions")
+    assert [call[0] for call in seen] == paths
+
+
+def test_cache_is_for_one_key_and_address(gateway, monkeypatch):
+    replies, seen = gateway
+    replies["/v1/usage/quota"] = (QUOTA, {})
+    assert SV.key_spend()["spent"] == 1.25
+    assert SV.key_spend()["spent"] == 1.25
+    assert len(seen) == 1
+    monkeypatch.setenv("MESHPOOL_API_KEY", NEXT_KEY)
+    replies["/v1/usage/quota"] = (dict(QUOTA, seat_month_to_date_usd=2), {})
+    assert SV.key_spend()["spent"] == 2
+    assert seen[-1][2] == f"Bearer {NEXT_KEY}"
+    monkeypatch.setenv("MESHPOOL_BASE_URL", "https://meshpool.ai/v1")
+    replies["/v1/usage/quota"] = (dict(QUOTA, seat_month_to_date_usd=3), {})
+    assert SV.key_spend()["spent"] == 3
+    assert len(seen) == 3
+    assert KEY not in repr(SV._SPEND) and NEXT_KEY not in repr(SV._SPEND)
+
+
+def test_errors_hide_the_key_before_the_log_line_is_cut(gateway, monkeypatch, capsys):
+    monkeypatch.setenv("MH_DEBUG", "1")
+    replies, _ = gateway
+    replies["/v1/usage/quota"] = (TimeoutError("x" * 273 + f" ({KEY})"), {})
+    replies["/key/info"] = (OSError(f"Key page refused ({KEY})"), {})
+    replies["/v1/chat/completions"] = (OSError(f"Probe refused ({KEY})"), {})
+    assert SV.key_spend() == EMPTY
+    log = capsys.readouterr().err
+    assert KEY[:8] not in log and "(***)" in log
+    assert "TimeoutError: " + "x" * 273 + " (***)" in log
+    assert "Key page refused (***)" in log and "Probe refused (***)" in log
+
+
+def test_error_without_the_key_keeps_its_words(gateway, monkeypatch, capsys):
+    monkeypatch.setenv("MH_DEBUG", "1")
+    monkeypatch.setenv("MESHPOOL_BASE_URL", "https://api.example.com/v1")
+    replies, _ = gateway
+    replies["/key/info"] = (OSError("The gateway is unavailable."), {})
+    assert SV.key_spend() == EMPTY
+    assert capsys.readouterr().err == "[swallowed] ui.account_api.key_spend: OSError: The gateway is unavailable.\n"
