@@ -5,6 +5,7 @@ call `summary`."""
 from __future__ import annotations
 
 from concurrent.futures import TimeoutError
+from time import monotonic
 
 
 def summary(days: int = 30, since: float = 0.0, fresh: bool = False, parts=("usage", "days", "key")) -> dict:
@@ -16,11 +17,11 @@ def summary(days: int = 30, since: float = 0.0, fresh: bool = False, parts=("usa
     if "days" in parts:
         out["days"] = SV.usage_by_day(days)
     if "key" in parts:
-        billed = SV.start_billed_days()
+        start, billed = monotonic(), SV.start_billed_days()
         out["key"] = SV.key_spend(fresh)
-        if billed is not None:
+        if billed is not None and billed is SV.start_billed_days():      # another key by now: not its days
             try:
-                rows = billed.result(timeout=2)
+                rows = billed.result(timeout=max(0, start + 2 - monotonic()))
             except TimeoutError:                          # late: kept for the next look at the page
                 rows = []
             if rows:                                      # a copy: key_spend keeps its answer for a minute

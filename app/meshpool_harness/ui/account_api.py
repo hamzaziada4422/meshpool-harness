@@ -257,7 +257,7 @@ def _read_quota(base: str, key: str) -> dict | None:
     try:
         req = urllib.request.Request(base.rstrip("/") + "/usage/quota",
                                      headers={"Authorization": "Bearer " + key, "Accept": "application/json", "User-Agent": "Meshpool"})
-        with EP.urlopen(req, timeout=8) as resp:
+        with EP.urlopen(req, timeout=4) as resp:
             data = json.loads(resp.read(200_000).decode("utf-8", "replace"))
     except Exception as exc:  # noqa: BLE001 - the key page and probe are still available
         swallowed(exc, "ui.account_api.key_spend", key=key)

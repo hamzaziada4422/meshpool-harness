@@ -52,7 +52,7 @@ def test_quota_is_the_only_request_when_it_has_figures(gateway, monkeypatch, bas
     assert SV.key_spend() == {"available": True, "spent": 1.25, "budget": 20, "source": "quota", "own": True, "left": 12.5,
                               "models": [{"label": "Balanced (***)", "spent": 1, "budget": 5},
                                          {"label": "Fast (***)", "spent": 0, "budget": 2}]}
-    assert seen == [("/v1/usage/quota", "GET", f"Bearer {KEY}", 8, True)]
+    assert seen == [("/v1/usage/quota", "GET", f"Bearer {KEY}", 4, True)]
 
 
 @pytest.mark.parametrize("host", ["api.example.com", "127.example.com", "notmeshpool.ai", "meshpool.ai.example.com", "meshpool.ai@elsewhere.test"])

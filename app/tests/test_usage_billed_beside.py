@@ -150,7 +150,7 @@ def test_late_daily_read_is_kept_for_the_next_page(account, monkeypatch):
     try:
         assert usage_view.summary(parts=("days", "key")) == {"days": days, "key": spend}
         assert usage_view.summary(parts=("key",)) == {"key": spend}
-        assert waits == [2, 2] and len(calls) == 1
+        assert len(waits) == 2 and all(1 < w <= 2 for w in waits) and len(calls) == 1
         account[1] = "hm9-Jv10yyCb73_bb22"
         assert SV.start_billed_days() is None and len(calls) == 1, "one read at a time, also after a switch of account"
         account[1] = KEY
@@ -159,6 +159,37 @@ def test_late_daily_read_is_kept_for_the_next_page(account, monkeypatch):
     answer = usage_view.summary(parts=("days", "key"))
     assert answer == {"days": [{"day": "2026-12-28", "key_cost": 0.30}], "key": {**spend, "billed": ROWS}}
     assert answer["key"] is not spend and "billed" not in spend and len(calls) == 1
+
+
+def test_a_slow_key_answer_leaves_no_further_wait_for_the_days(account, monkeypatch):
+    now, waits = [100.0], []
+    read = Future()
+    monkeypatch.setattr(usage_view, "monotonic", lambda: now[0], raising=False)
+    monkeypatch.setattr(SV, "start_billed_days", lambda: read)
+
+    def key_spend(fresh):
+        now[0] += 4
+        return {"spent": 1.0}
+
+    def finish(future, timeout=None):
+        waits.append(timeout)
+        raise TimeoutError
+
+    monkeypatch.setattr(SV, "key_spend", key_spend)
+    monkeypatch.setattr(Future, "result", finish)
+    assert usage_view.summary(parts=("key",)) == {"key": {"spent": 1.0}} and waits == [0]
+
+
+def test_days_of_another_account_are_left_out_when_the_key_changes_meanwhile(account, monkeypatch):
+    monkeypatch.setattr(EP, "urlopen", lambda req, timeout: daily([{"date": "2026-12-28", "cost_usd": 1.25}]))
+    assert billed_days() == ROWS
+
+    def key_spend(fresh):
+        account[1] = "hm9-Jv10yyCb73_bb22"
+        return {"spent": 1.0}
+
+    monkeypatch.setattr(SV, "key_spend", key_spend)
+    assert usage_view.summary(parts=("key",)) == {"key": {"spent": 1.0}}
 
 
 def test_usage_shows_account_days_below_the_local_days():
