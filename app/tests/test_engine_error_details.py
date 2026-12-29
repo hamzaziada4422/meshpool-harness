@@ -215,6 +215,16 @@ def test_one_odd_sign_in_field_does_not_hide_the_other_keys_from_the_search():
     assert HR.hide_keys(f"administrator harborgate {KEY} /Rk3mV9tQzX1c8w=", m) == "administrator *** *** ***"
 
 
+def test_an_address_in_the_settings_does_not_change_how_an_error_is_read(tmp_path, monkeypatch):
+    url = "https://id.example.test/start-2026"
+    env = {"SERVICE_AUTH_URL": url, "SERVICE_BEARER": KEY}
+    text = f"Could not sign in to {url}; Authorization: Bearer {KEY}"
+    assert HR.hide_keys(text, {"type": "acp", "env": env}) == text, "the address stays, so the error is still read as a raw one"
+    s = _session(tmp_path, monkeypatch, {"type": "acp", "env": env})
+    s.emit({"type": "error", "text": text})
+    assert KEY not in str(s.events)
+
+
 def test_a_workbook_error_that_begins_with_empty_space_keeps_its_reason(tmp_path, monkeypatch):
     from meshpool_harness import dcf_net as NET
 

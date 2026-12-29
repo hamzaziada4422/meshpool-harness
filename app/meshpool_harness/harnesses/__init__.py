@@ -1147,10 +1147,11 @@ def base_url() -> str:
 
 
 def env_keys(env: dict) -> tuple[str, ...]:
-    """The keys and passwords among these settings: a name that says so and a value that is no plain word or path."""
+    """The keys and passwords among these settings: a name that says so and a value that is no plain word, path or web address."""
     from meshpool_harness import config as C
     return tuple(v for k, v in env.items() if isinstance(v, str) and len(v) >= 8 and C.is_secret_name(k)
-                 and (len(v) >= 16 or re.search(r"[^\w-]|\d", v)) and not (os.path.isabs(v) and ("." in os.path.basename(v) or os.path.exists(v))))
+                 and (len(v) >= 16 or re.search(r"[^\w-]|\d", v)) and not re.match(r"https?://", v)
+                 and not (os.path.isabs(v) and ("." in os.path.basename(v) or os.path.exists(v))))
 
 
 def error_keys(harness: dict | None, agent=None) -> tuple[str, ...]:
