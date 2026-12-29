@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import codecs
+import contextlib
 import errno
 import fnmatch
 import hashlib
@@ -82,6 +83,7 @@ def _quiet_close(f) -> None:
 
 
 _SPILL_NAME = re.compile(r"out_\d{3,}_[\w-]+\.txt")   # a truncated tool output saved in the run folder
+_SPILL_NOTICE = re.compile(rf"\n\.\.\. \[(\d+) chars truncated; read_file path=({_SPILL_NAME.pattern}) reads it; [^\n]*\] \.\.\.\n")
 
 class _Capped:
     """A command's output kept as its first and last characters only, so a runaway producer cannot fill memory."""
@@ -1675,28 +1677,82 @@ class Workspace:
             env["PYTHONPATH"] = app + (os.pathsep + env["PYTHONPATH"] if env.get("PYTHONPATH") else "")
         return env
 
+    def spill(self, text: str, cap: int) -> str:
+        """Shorten a result for the conversation. One that was cut before is cut again from its own file, so the notice
+        names that file with the right lines; what was put before and after it (a note, a wrapper) stays."""
+        if len(text) <= cap:
+            return text
+        note = _SPILL_NOTICE.search(text)
+        if note:
+            path = self.run_dir / note[2]
+            try:
+                with path.open(encoding="utf-8", newline="") as f:
+                    source = f.read()
+            except (OSError, UnicodeError) as exc:
+                swallowed(exc, "tools.Workspace.spill")
+            else:
+                head, tail, keep = text[:note.start()], text[note.end():], (len(source) - int(note[1])) // 2
+                if keep > 0 and head.endswith(source[:keep]) and tail.startswith(source[-keep:]):
+                    pre, post = head[:-keep], tail[keep:]
+                    return pre + self._cut_output(source, cap - len(pre) - len(post), path, lines=True) + post
+        return self._spill_output(text, "result", cap, lines=True)
+
+    @staticmethod
+    def _cut_output(text: str, cap: int, path: Path | None, more: str = "", lines: bool = False) -> str:
+        cap = max(600, cap)                      # room for the notice, whatever stands around the result
+        keep = cap // 2 if cap > MAX_TOOL_CHARS else max(250, int(cap * 0.375))
+        saved = str(path) if path else ""
+        while True:
+            cut = len(text) - 2 * keep
+            where = ""
+            if path:
+                where = f"; read_file path={path.name} reads it; "
+                if lines:
+                    start = text.count("\n", 0, keep) + 1
+                    end = text.count("\n", 0, len(text) - keep - 1) + 1
+                    where += f"use start/end for lines {start}-{end}; "
+                where += f"full output in {saved}"
+            notice = f"\n... [{cut} chars truncated{where}{'.' + more if more else ''}] ...\n"
+            room = cap - len(notice)
+            if 2 * keep <= room or not keep:
+                return text[:keep] + notice + text[len(text) - keep:]
+            if room < 300 and path and saved != path.name:
+                saved = path.name                # a very long folder name
+            else:
+                keep = max(0, room // 2)
+
     def _cap(self, text: str, label: str) -> str:
         text = _squeeze(clean(text))
         cap = self.max_tool_chars
         if len(text) <= cap:
             return text
-        head = tail = HEAD if cap >= MAX_TOOL_CHARS else max(250, int(cap * 0.375))
         more = {"read": " Read the rest with read_file start/end.", "grep": " Narrow the pattern or the path.",
                 "glob": " Use a narrower pattern."}.get(label, "") if cap < MAX_TOOL_CHARS else ""
-        with _CAP_LOCK:                          # bash_many may run commands in threads (MH_PARALLEL_MANY)
-            self._n += 1
-            n = self._n
-        f = self.run_dir / f"out_{n:03d}_{label}.txt"
-        cut = len(text) - head - tail
+        return self._spill_output(text, label, cap, more, lines=cap > MAX_TOOL_CHARS)
+
+    def _spill_output(self, text: str, label: str, cap: int, more: str = "", lines: bool = False) -> str:
         try:                                     # the task may delete .run (e.g. git clean): recreate it
-            f.parent.mkdir(parents=True, exist_ok=True)
-            f.write_text(text, encoding="utf-8", errors="replace")
+            self.run_dir.mkdir(parents=True, exist_ok=True)
+            while True:
+                with _CAP_LOCK:                  # bash_many may run commands in threads (MH_PARALLEL_MANY)
+                    self._n += 1
+                    path = self.run_dir / f"out_{self._n:03d}_{label}.txt"
+                try:
+                    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+                except FileExistsError:
+                    continue
+                break
+            try:
+                with os.fdopen(fd, "w", encoding="utf-8", errors="replace", newline="") as f:
+                    f.write(text)
+            except OSError:
+                with contextlib.suppress(OSError):
+                    path.unlink()
+                raise
         except OSError:
-            return text[:head] + f"\n... [{cut} chars truncated{'.' + more if more else ''}] ...\n" + text[-tail:]
+            return self._cut_output(text, cap, None, more)
         # the path stays last before "]": sub-agents and reports cite the file by it ("full output in <path>]")
-        return (text[:head] + f"\n... [{cut} chars truncated; read_file path={f.name} reads it; full output in {f}"
-                f"{'.' + more if more else ''}] ...\n"
-                + text[-tail:])
+        return self._cut_output(text, cap, path, more, lines=lines)
 
     # -- container (unmounted) file access
     def _cpath(self, p: str) -> str:
@@ -1761,7 +1817,7 @@ class Workspace:
         if sum(len(x) + 8 for x in lines[s - 1:e]) > 20 * cap:
             # a big file (a log, a data dump): only the head and the tail are shown, so only those are numbered, and no
             # numbered copy of the whole file goes to the run folder (135 MB read whole: 3.8 s and a 152 MB copy)
-            keep = HEAD if cap >= MAX_TOOL_CHARS else max(250, int(cap * 0.375))
+            keep = max(250, int(cap * 0.375))
 
             def rows(idx):
                 out, n = [], 0

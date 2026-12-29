@@ -1666,16 +1666,56 @@ def _shrink_args(messages: list, keep: int = 200) -> None:
             f["arguments"] = json.dumps(a, ensure_ascii=False)
 
 
-def _shrink_context(messages: list, limit: int, hard: bool = False, keep_images: int = 0) -> None:
+def _spill_result(ws: Workspace, text: str, cap: int) -> str:
+    if text.startswith('<untrusted_content source="'):
+        from meshpool_harness.agent.codemode import _WRAPPED
+        if match := _WRAPPED.match(text):
+            start, end = match.span(1)
+            room = cap - (len(text) - (end - start))
+            return text[:start] + ws.spill(match[1], room) + text[end:]
+    return ws.spill(text, cap)
+
+
+# The tools whose result Workspace._cap limits. The others (a skill, a web page, bash_many, a report) set their own length.
+_SIZED = {"read_file", "grep", "glob", "bash", "bash_output", "run_tests", "trace"}
+
+
+def _shrink_step(messages: list, ws: Workspace, win: int) -> None:
+    """The results of the latest step share one budget: 8,000 characters each, or a quarter of the window if that is
+    more. Over it the longest are cut to 8,000 first; the whole text of each is in its file."""
+    from meshpool_harness.core import context as CTX
+    if CTX.agent_tool_chars(win) <= T.MAX_TOOL_CHARS:
+        return
+    last = max((i for i, m in enumerate(messages) if m.get("role") == "assistant"), default=-1)
+    if last < 0:
+        return
+    names = {c.get("id"): str((c.get("function") or {}).get("name") or "") for c in messages[last].get("tool_calls") or []}
+    sized = [m for m in messages[last + 1:] if m.get("role") == "tool" and isinstance(m.get("content"), str)
+             and ((name := names.get(m.get("tool_call_id"), "")) in _SIZED or name.startswith("mcp__"))]
+    over = sum(len(m["content"]) for m in sized) - max(int(win * CTX.CHARS_PER_TOKEN / 4), len(sized) * T.MAX_TOOL_CHARS)
+    for m in sorted(sized, key=lambda m: len(m["content"]), reverse=True):
+        size = len(m["content"])
+        if over <= 0 or size <= T.MAX_TOOL_CHARS:
+            break
+        m["content"] = _spill_result(ws, m["content"], T.MAX_TOOL_CHARS)
+        over -= size - len(m["content"])
+
+
+def _shrink_context(messages: list, limit: int, hard: bool = False, keep_images: int = 0,
+                    ws: Workspace | None = None) -> None:
     """Make the conversation fit: elide older tool outputs, keeping fewer recent ones verbatim until it is under
     `limit`, then shorten long tool-call arguments. hard (the endpoint said the request is over the model's context):
     all of that at once, whatever the size, keeping only the outputs of the latest step."""
     if hard:
         last = max((i for i, m in enumerate(messages) if m.get("role") == "assistant"), default=-1)
-        _compact(messages, keep_recent=sum(1 for m in messages[last + 1:] if m.get("role") == "tool"))
-        for m in messages[last + 1:]:
-            c = m.get("content")
-            if m.get("role") == "tool" and isinstance(c, str) and len(c) > T.MAX_TOOL_CHARS:
+        results = [m for m in messages[last + 1:] if m.get("role") == "tool"]
+        _compact(messages, keep_recent=len(results))
+        outputs = [m for m in results if isinstance(m.get("content"), str) and len(m["content"]) > T.MAX_TOOL_CHARS]
+        for m in outputs:
+            c = m["content"]
+            if ws and ws.max_tool_chars > T.MAX_TOOL_CHARS:
+                m["content"] = _spill_result(ws, c, T.MAX_TOOL_CHARS)
+            else:
                 m["content"] = (c[:T.HEAD] + f"\n... [{len(c) - T.HEAD - T.TAIL} chars cut: the conversation was "
                                 "over the model's context] ...\n" + c[-T.TAIL:])
         _shrink_args(messages)
@@ -7597,6 +7637,7 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
         try:                                       # never above 70% of the model's real window (core/context.py)
             from meshpool_harness.core import context as CTX
             win = self._ctx_window()
+            _shrink_step(self.messages, self.ws, win)
             fixed = CTX.estimate(self.tool_schemas()) + 600
             limit = min(limit, CTX.compact_chars(win, fixed, limit))
         except Exception as _swx:  # noqa: BLE001
@@ -7687,7 +7728,7 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
         from meshpool_harness.core import context as CTX
         win = self._ctx_window()
         CTX.tell_once(self.current_model(), win, lambda t: self.emit({"type": "status", "text": t}), "agent")
-        self.ws.max_tool_chars = CTX.tool_output_chars(win)
+        self.ws.max_tool_chars = CTX.agent_tool_chars(win)
         key = "max_completion_tokens" if "max_completion_tokens" in body else "max_tokens"
         msgs, tools, out = CTX.fit(body["messages"], body.get("tools"), win, body.get(key),
                                    getattr(self, "_ctx_tighten", 1.0))
@@ -8221,7 +8262,7 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
                         body["model"] = PV.split(body["model"])[1]
                         continue
                     self.compact_now()
-                    _shrink_context(self.messages, 0, hard=True, keep_images=2)
+                    _shrink_context(self.messages, 0, hard=True, keep_images=2, ws=self.ws)
                     body = self._body()
                     body["model"] = PV.split(body["model"])[1]
                     if ctx_shrinks == 1:                   # said once, however many times it is shortened
@@ -8325,7 +8366,7 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
                         # refused on every retry, and no single message was to blame). Older tool outputs are
                         # summarised once, as when a context is full, and the request is sent again.
                         gw_compacted = True
-                        _shrink_context(self.messages, 0, hard=True)
+                        _shrink_context(self.messages, 0, hard=True, ws=self.ws)
                         self.emit({"type": "status", "text": "The gateway kept refusing this long session, so "
                                                              "meshpool shortened the older tool outputs and carried on."})
                         body = self._body()
@@ -8362,7 +8403,7 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
                             body = self._body()
                             body["model"] = PV.split(body["model"])[1]
                             continue
-                        _shrink_context(self.messages, 0, hard=True, keep_images=2)
+                        _shrink_context(self.messages, 0, hard=True, keep_images=2, ws=self.ws)
                         lim = int(os.environ.get("MH_BIG_REQUEST", "3000000"))
                         if len(json.dumps(self._body())) > lim:
                             _drop_images(self.messages, keep=1)   # still too big: only the newest image stays
