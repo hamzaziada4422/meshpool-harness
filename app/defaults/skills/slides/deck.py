@@ -354,6 +354,8 @@ class Deck:
         left = _measures_left_out(self, pages)
         if left:
             say(left[0], "measures", f"the material holds more figures for {', '.join(left[1][:3])} than the deck shows: if they asked how these compare, put them side by side in a table")
+        for n, what in _options_swapped(self, pages):
+            say(n, "swapped", what)
         money = _money_without_currency(self.pages)
         if money:
             say(money, "currency", "write the currency with the amounts, such as EUR")
@@ -2573,3 +2575,129 @@ def _money_without_currency(pages):
                 money += len(units)
                 first = first or p.n
     return None if currency or other or money < 5 else first
+
+
+def _options_swapped(deck, pages):
+    """One example per slide of the same figures assigned to the same names in a different way."""
+    months = re.compile(r"\b" + _MONTHS + r"\b", re.I)
+    years = re.compile(r"(?<!\d)(?:19|20)\d{2}(?!\d)")
+    currencies = re.compile(r"\b(?:US|AU|CA|NZ|HK|SG|A|C)\$|" + _CUR_ANY.pattern, re.I)
+    scales = {mult: name for name, mult in _SCALE_MULT.items()}
+    common = set("a an and by for in of or per the to with option options choice choices amount amounts value values figure figures "
+                 "annual monthly yearly quarterly total summary overview comparison chart table percent".split())
+    common |= set(_SCALE_MULT) | {w + "s" for w in _SCALE_MULT if len(w) > 3} | {c.lower() for c in _CUR_CODE_SET}
+
+    def words(text):
+        return set(re.findall(r"[^\W\d_]+", months.sub(" ", text.casefold()))) - common
+
+    def periods(texts, pattern):
+        for text in texts:
+            if hits := pattern.findall(text.casefold().translate(_DIGITS)):
+                return {w[:3] if w.isascii() and w.isalpha() else w for w in hits}
+        return set()
+
+    def common_currency(currencies):
+        codes = [_cur_code(c) for c in currencies if c]
+        cur = next((c for c in codes if c not in _CUR_BARE), codes[0] if codes else "")
+        return cur if all(_curs_agree(cur, c) for c in codes) else None
+
+    def columns(kind, given):
+        title = str(given.get("title") or "")
+        if kind == "table":
+            rows = [tuple(row) for row in given["rows"]]
+            if len(rows) >= 4 and all(rows):
+                for i, head in enumerate(rows[0][1:], 1):
+                    if all(len(row) > i for row in rows[1:]):
+                        yield [row[0] for row in rows[1:]], [row[i] for row in rows[1:]], head, title, rows[0][0]
+        elif kind == "compare":
+            for head, *values in given["rows"]:
+                yield given["options"], values, head, title, ""
+        elif kind == "bars" and len(given["series"]) == 1:
+            (head, values), = given["series"].items()
+            yield given["names"], values, head, title, ""
+        elif kind == "numbers" and all(len(it) >= 2 for it in given["items"]):
+            yield [it[1] for it in given["items"]], [it[0] for it in given["items"]], "", "", ""
+
+    def amount(text, scale, cur, pct):
+        readings = set()
+        for reading in _readings(text):
+            s = _clean_scan(_norm_fig_text(reading))
+            if _MINUS_LAST.search(s) and not s.startswith(("-", "+")):
+                s = "-" + s[:-1].rstrip()
+            brackets = _IN_BRACKETS.fullmatch(s)
+            if brackets:
+                s = s.replace("(", "").replace(")", "").strip()
+            m = _AMT_RE.fullmatch(s)
+            if not m or m.group("multx"):
+                continue
+            currency = common_currency((_cur_of(m), m.group("cur3"), cur))
+            percent = pct or bool(m.group("pct"))
+            if currency is None or percent and (currency or m.group("scale")):
+                continue
+            if scale and not (m.group("scale") or percent):
+                end = m.end("num")
+                s = f"{s[:end]} {scale}{s[end:]}"
+            parsed = _amounts_of(f"({s})" if brackets else s)
+            if not isinstance(parsed, list) or len(parsed) != 1:
+                continue
+            [(v, _, _)] = parsed
+            if math.isfinite(v):
+                readings.add((v, percent, currency))
+        return next(iter(readings)) if len(readings) == 1 else None
+
+    def places(page):
+        page_title = deck._story_title(page)
+        for kind, _, given in page.made:
+            for names, values, head, title, unit in columns(kind, given):
+                if len(names) != len(values) or len(names) < 3:
+                    continue
+                labels = [" ".join(_plain(n).split()) if n is not None else "" for n in names]
+                keys = [n.casefold() for n in labels]
+                if not all(keys) or len(set(keys)) != len(keys):
+                    continue
+                head, unit = str(head or ""), str(unit or "")
+                headers = (head, title, unit)
+                if re.search(r"\b(?:ranks?|rankings?|row number|option number)\b", " ".join((*headers, page_title)), re.I):
+                    continue
+                scale = next((scales[s] for t in headers if (s := _detect_scale(t)) in scales), "")
+                cur = common_currency(m[0] for t in headers for m in currencies.finditer(t) if not m[0].isalpha() or m[0].isupper())
+                pct = bool(re.search(r"[%٪]|\bper ?cent\b", " ".join(headers), re.I))
+                if cur is None or pct and (cur or scale):
+                    continue
+                texts = [" ".join(_plain(v).split()) for v in values]
+                amounts = [amount(t, scale, cur, pct) for t in texts]
+                if None in amounts:
+                    continue
+                by_worth = {(v, pc): c for v, pc, c in amounts}
+                if len(by_worth) != len(keys):
+                    continue
+                if not (scale or cur or pct) and all(re.fullmatch(r"[+-]?\d[\d.,'’ ]*", _clean_scan(t)) for t in texts) and all(v.is_integer() for v, _ in by_worth):
+                    low, high = min(v for v, _ in by_worth), max(v for v, _ in by_worth)
+                    if high - low == len(keys) - 1 or 1900 <= low <= high <= 2100:
+                        continue
+                hw, tw = words(head), words(title)
+                dates = (head, title, page_title)
+                measures = (hw, tw, hw or tw or words(page_title))
+                when = (periods(dates, years), periods(dates, months))
+                yield (frozenset(keys), frozenset(by_worth)), by_worth, measures, when, dict(zip(keys, zip(labels, texts, amounts)))
+
+    seen = {}
+    for page in pages:
+        remark = None
+        for key, worth, measures, when, entries in places(page):
+            earlier = seen.setdefault(key, [])
+            for n, old_worth, old_measures, old_when, old_entries in earlier:
+                if remark or n == page.n:
+                    continue
+                if any(a and b and a.isdisjoint(b) for a, b in zip(measures, old_measures)) or any(a and b and a != b for a, b in zip(when, old_when)):
+                    continue
+                if not all(_curs_agree(c, old_worth[v]) for v, c in worth.items()):
+                    continue
+                for name, (label, text, val) in entries.items():
+                    _, old_text, old_val = old_entries[name]
+                    if val[:2] != old_val[:2]:
+                        remark = f'amounts may be swapped: "{label}" has {text} here and {old_text} on slide {n}'
+                        break
+            earlier.append((page.n, worth, measures, when, entries))
+        if remark:
+            yield page.n, remark
