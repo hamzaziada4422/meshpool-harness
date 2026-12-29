@@ -292,7 +292,7 @@ def _read_quota(base: str, key: str) -> dict | None:
         if model_spent is not None and model_budget is not None and model_budget >= 0:
             label = str(row.get("label") or row.get("alias") or "").replace(key, "***")
             models.append({"label": label, "spent": model_spent, "budget": model_budget})
-    if spent is None and wallet is None and not models:                 # a budget alone says nothing about what is left
+    if spent is None and wallet is None:                 # a budget or a model alone does not say what is left: the key page can
         return None
 
     res = {"available": True, "spent": spent, "budget": budget, "source": "quota"}
@@ -301,7 +301,7 @@ def _read_quota(base: str, key: str) -> dict | None:
     if models:
         res["models"] = models
     remaining = {name: limit - used for name, (used, limit) in (("company", company), ("person", seat))
-                 if used is not None and limit is not None}
+                 if used is not None and limit is not None and math.isfinite(limit - used)}
     if wallet is not None:
         remaining["credit"] = wallet
     # Every limit must be known: one whose spend is not known can be the lower one, however high it is.

@@ -11,15 +11,16 @@ from time import monotonic
 def summary(days: int = 30, since: float = 0.0, fresh: bool = False, parts=("usage", "days", "key")) -> dict:
     from meshpool_harness.ui import account_api as SV
     from meshpool_harness.ui import workbench as W
-    out = {}
+    out, pair = {}, SV._pair() if "key" in parts else None      # one account for the whole page, also when it changes meanwhile
     if "usage" in parts:
         out["usage"] = W.usage(since)
     if "days" in parts:
         out["days"] = SV.usage_by_day(days)
     if "key" in parts:
-        start, pair = monotonic(), SV._pair()                 # one account for both, also when the person switches meanwhile
-        billed = SV.start_billed_days(pair) if pair else None
-        out["key"] = SV.key_spend(fresh, pair)
+        start = monotonic()
+        same = SV._pair() == pair
+        billed = SV.start_billed_days(pair) if pair and same else None
+        out["key"] = SV.key_spend(fresh, pair) if same else {}
         rows = []
         if billed is not None:
             try:

@@ -208,6 +208,13 @@ def test_days_of_another_account_are_left_out_when_the_key_changes_meanwhile(acc
     assert seen == ["Bearer " + KEY] * 2, "nothing is asked for an account nobody opened the page for"
 
 
+def test_a_switch_while_the_days_of_this_computer_are_read_asks_nobody(account, monkeypatch):
+    seen = []
+    monkeypatch.setattr(EP, "urlopen", lambda req, timeout: seen.append(req.full_url) or quota(1))
+    monkeypatch.setattr(SV, "usage_by_day", lambda days: account.__setitem__(1, "hm9-Jv10yyCb73_bb22") or [])
+    assert usage_view.summary(parts=("days", "key")) == {"days": [], "key": NO_FIGURES} and not seen
+
+
 def test_figures_are_left_out_after_a_switch_also_when_no_days_are_read(account, monkeypatch):
     def reply(req, timeout):
         account[1] = "hm9-Jv10yyCb73_bb22"

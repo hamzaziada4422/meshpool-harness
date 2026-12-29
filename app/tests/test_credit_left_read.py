@@ -100,8 +100,7 @@ def test_left_and_limit_use_the_figures(gateway, seat, month, wallet, mode, limi
     ({"month_to_date_usd": 4, "monthly_budget_usd": 9, "billing_mode": "PREPAID", "wallet_balance_usd": None}, {"spent": 4, "budget": 9, "own": False}),
     ({"month_to_date_usd": 3, "model_quota": [{"label": "Fast", "spend_usd": 1, "budget_usd": "-1"}]}, {"spent": 3, "budget": None, "own": False}),
     ({"wallet_balance_usd": "0", "billing_mode": "PREPAID"}, {"spent": None, "budget": None, "left": 0, "limit": "credit", "no_credit": True}),
-    ({"model_quota": [{"label": "Fast", "spend_usd": 1, "budget_usd": 2}]},
-     {"spent": None, "budget": None, "models": [{"label": "Fast", "spent": 1, "budget": 2}]}),
+    ({"month_to_date_usd": "-1e308", "monthly_budget_usd": "1e308"}, {"spent": -1e308, "budget": 1e308, "own": False}),
 ])
 def test_partial_figures_keep_spend_and_budget_together(gateway, figures, expected):
     replies, seen = gateway
@@ -112,6 +111,7 @@ def test_partial_figures_keep_spend_and_budget_together(gateway, figures, expect
 
 @pytest.mark.parametrize("quota", [
     401, 404, TimeoutError("Read timed out"), b"{", [], {"object": "other", "wallet_balance_usd": 5},
+    {"object": "meshpool.quota", "model_quota": [{"label": "Fast", "spend_usd": 1, "budget_usd": 2}]},
     {"object": "meshpool.quota", "state": "EXHAUSTED_SEAT", "message": "No allowance"},
     {"object": "meshpool.quota", "billing_mode": "POSTPAID", "wallet_balance_usd": 0},
     {"object": "meshpool.quota", "seat_monthly_budget_usd": 20},
