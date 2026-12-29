@@ -15,7 +15,12 @@ from meshpool_harness import redact as R
 _KINDS = {"[email]": "email", "[phone]": "phone", "[SSN]": "ssn", "[card]": "card"}
 _MARK = re.compile(r"\[(email|phone|ssn|card)-(\d{1,6})\]", re.I)
 # "\\nsara@..." in a tool call's JSON or a program's output: the n belongs to the escape, not to the address
-_ESCAPE = re.compile(r"(\\u[0-9a-fA-F]{4}|\\[nrtbf\"\\/])")
+# (but in "C:\\data\\t@..." the letter is all the name there is, so it is the address's). A letter, figure or mark of an
+# address or number written as \\u0040 is no border: the word is read whole, as the reader will read it.
+_PART = r"\\u00(?:2[5bdeBDE]|3\d|40|[46][1-9a-fA-F]|[57][0-9aA]|5[fF])"
+_ESCAPE = re.compile(r"((?!" + _PART + r")\\u[0-9a-fA-F]{4}|\\[nrtbf](?!@)|\\[\"\\/])")
+_SPELLED = re.compile(r"""(?<![^\s"'<>\\])[^\s"'<>\\]*(?:""" + _PART + r"""[^\s"'<>\\]*)+""")
+_FOLDER = re.compile(r"\\([nrtbf][\w.+-]*@(?:[A-Za-z0-9-]+\.)+[A-Za-z]{2,})\b")      # "\\north@...": a new line, or a folder
 _LONGEST = len("[email-999999]")
 _KEEP = 4000                                             # texts remembered, so an unchanged one is not searched again
 
@@ -24,6 +29,15 @@ def level() -> str:
     """"all", "sensitive" (only social security and card numbers) or "" (off), from MH_SCRUB_PERSONAL."""
     mode = os.environ.get("MH_SCRUB_PERSONAL", "").strip()
     return "" if mode == "0" else "sensitive" if mode == "2" else "all"
+
+
+def walk(v, one):
+    """v with one(text) in place of every text in it, names of fields left alone."""
+    if isinstance(v, str):
+        return one(v)
+    if isinstance(v, list):
+        return [walk(x, one) for x in v]
+    return {k: walk(x, one) for k, x in v.items()} if isinstance(v, dict) else v
 
 
 class PrivateWords:
@@ -64,8 +78,13 @@ class PrivateWords:
         s = self._sub(R._card, R._CARD, s)
         if self.level == "all":                          # the longer form first: "+20 100 123 4567" is one number
             s = self._sub(R._intl_phone, R._PHONE_INTL, s)
-            s = self._sub("[phone]", R._PHONE_US, s)
+            s = self._sub(R._us_phone, R._PHONE_US, s)
         return s
+
+    def _spelled(self, m) -> str:
+        plain = re.sub(r"\\u00([0-9a-fA-F]{2})", lambda x: chr(int(x.group(1), 16)), m.group(0))
+        s = self._search(plain)
+        return s if s != plain else m.group(0)
 
     def hide(self, text: str) -> str:
         """text with each personal value as its placeholder. The same value gets the same one for the whole chat: what was
@@ -77,16 +96,51 @@ class PrivateWords:
             if done is not None:
                 self._seen.move_to_end(text)
                 return done
-            for m in _MARK.finditer(text):
-                mark = m.group(0).lower()
-                if mark not in self._value:
-                    self._own.add(mark)                  # not ours: this number is never given out
-            s = "".join(x if i % 2 else self._search(x) for i, x in enumerate(_ESCAPE.split(text)))
-            self._seen[text] = s
-            if len(self._seen) > _KEEP:
-                self._seen.popitem(last=False)
-            return s
+            self._not_ours(text)
+            s = _FOLDER.sub(self._folder(text), text) if _FOLDER.search(text) else text
+            s = "".join(x if i % 2 else self._search(_SPELLED.sub(self._spelled, x) if "\\u00" in x else x)
+                        for i, x in enumerate(_ESCAPE.split(s)))
+            return self._keep(text, s)
 
+    def _folder(self, text: str):
+        """"\\north@..." where the chat knows north@... from elsewhere, and not orth@...: a folder of that name."""
+        said = {m.group(0) for m in R._EMAIL.finditer(text) if text[m.start() - 1:m.start()] != "\\"}
+
+        def one(m):
+            whole = m.group(1)
+            known = [("email", x) in self._mark or x in said for x in (whole, whole[1:])]
+            return "\\" + self._sub(R._email, R._EMAIL, whole) if known == [True, False] else m.group(0)
+        return one
+
+    def _not_ours(self, text: str) -> None:
+        for m in _MARK.finditer(text):
+            mark = m.group(0).lower()
+            if mark not in self._value:
+                self._own.add(mark)                      # this number is never given out
+
+    def _keep(self, key, s: str) -> str:
+        self._seen[key] = s
+        if len(self._seen) > _KEEP:
+            self._seen.popitem(last=False)
+        return s
+
+    def hide_arguments(self, text: str) -> str:
+        """The same for a tool call's JSON. Each value in it is searched as the text it stands for: in the JSON itself
+        "\\\\nsara@..." may be a new line or two characters of a command. One with nothing to hide stays as it was."""
+        if not isinstance(text, str) or not text:
+            return text
+        key = ("json", text)
+        with self._lock:
+            if key in self._seen:
+                self._seen.move_to_end(key)
+                return self._seen[key]
+            try:
+                was = json.loads(text)
+            except ValueError:                           # cut off, or not JSON
+                return self._keep(key, self.hide(text))
+            self._not_ours(text)
+            new = walk(was, self.hide)
+            return self._keep(key, text if new == was else json.dumps(new, ensure_ascii=False))
 
     def hide_messages(self, messages) -> list:
         """The messages to send. The caller's stay as they are, and one with nothing to hide is the same object."""
@@ -109,7 +163,7 @@ class PrivateWords:
             for call in calls:
                 fn = call.get("function") if isinstance(call, dict) else None
                 args = fn.get("arguments") if isinstance(fn, dict) else None
-                h = self.hide(args) if isinstance(args, str) else args
+                h = self.hide_arguments(args) if isinstance(args, str) else walk(args, self.hide)
                 out.append(call if h == args else {**call, "function": {**fn, "arguments": h}})
             if any(a is not b for a, b in zip(out, calls)):
                 new["tool_calls"] = out
@@ -131,9 +185,11 @@ class PrivateWords:
             return text
         return _MARK.sub(lambda m: self._value.get(m.group(0).lower(), m.group(0)), text)
 
-    def show_arguments(self, text: str) -> str:
+    def show_arguments(self, text):
         """The same inside a tool call's JSON, which stays valid JSON: also in the cut-off JSON of a stopped reply."""
-        if not isinstance(text, str) or "[" not in text:
+        if not isinstance(text, str):                    # some servers send the arguments as an object
+            return walk(text, self.show)
+        if "[" not in text:
             return text
         return _MARK.sub(lambda m: json.dumps(self._value[m.group(0).lower()], ensure_ascii=False)[1:-1]
                          if m.group(0).lower() in self._value else m.group(0), text)

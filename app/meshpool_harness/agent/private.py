@@ -50,7 +50,7 @@ class Request:
 
     def body(self, body: dict) -> dict:
         """A copy of body to send; body itself keeps the real values."""
-        if self.words is None or not isinstance(body.get("messages"), list):
+        if self.words is None or not isinstance(body, dict) or not isinstance(body.get("messages"), list):
             return body
         return {**body, "messages": _with_note(self.words.hide_messages(body["messages"]))}
 
@@ -88,11 +88,42 @@ class Request:
             elif isinstance(c, list):
                 m["content"] = [{**p, "text": self.words.show(p["text"])}
                                 if isinstance(p, dict) and isinstance(p.get("text"), str) else p for p in c]
+            if isinstance(m.get("refusal"), str):        # why it declined: read by the person, and kept in the chat
+                m["refusal"] = self.words.show(m["refusal"])
             for call in m.get("tool_calls") or []:
                 fn = call.get("function") if isinstance(call, dict) else None
-                if isinstance(fn, dict) and isinstance(fn.get("arguments"), str):
+                if isinstance(fn, dict) and fn.get("arguments"):
                     fn["arguments"] = self.words.show_arguments(fn["arguments"])
         return resp
+
+
+def shown(agent, text: str) -> str:
+    """text with the real values in it: what a service said about a request may quote a placeholder."""
+    w = words(agent)
+    return text if w is None else w.show(text)
+
+
+class Helper:
+    """A model client for a side call whose answer goes into the chat, such as the summary of its older part: it uses the
+    chat's own placeholders. Without them the summary said "[email]", and the address was gone from the chat for good."""
+
+    def __init__(self, agent, phase: str):
+        from meshpool_harness.core.client import LiveClient
+        self._agent, self._client = agent, LiveClient(phase)
+        if words(agent) is not None:
+            hidden_already(getattr(self._client, "ledger", None))
+
+    def chat(self, *, messages, **kw):
+        r = Request(self._agent)
+        return r.reply(self._client.chat(messages=r.body({"messages": messages})["messages"], **kw))
+
+
+def hidden_already(ledger):
+    """ledger, told that what it gets holds placeholders: it does not look again (it would also cut home folder paths to
+    "~", and a path the model then gives back would be another one)."""
+    if ledger is not None:
+        ledger.hidden = True
+    return ledger
 
 
 def shown_calls(agent, live: dict) -> dict:
@@ -102,6 +133,9 @@ def shown_calls(agent, live: dict) -> dict:
         return live
     out = {}
     for i, c in dict(live or {}).items():
+        if not isinstance(c, dict):
+            out[i] = c
+            continue
         fn = c.get("function") or {}
         out[i] = {**c, "function": {**fn, "arguments": w.show_arguments(fn.get("arguments") or "")}}
     return out

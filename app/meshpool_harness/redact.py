@@ -38,7 +38,10 @@ _EMAIL_KEEP = {"git", "noreply", "no-reply", "root", "user"}            # a git 
 _EMAIL_KEEP_DOMAIN = ("example.com", "example.org", "example.net", "localhost")
 _SSN = re.compile(r"(?<![\w-])\d{3}-\d{2}-\d{4}(?![\w-])")
 _CARD = re.compile(r"(?<![\w-])(?<!\d\.)\d(?:[ -]?\d){12,18}(?![\w-])(?!\.\d)")
-_PHONE_US = re.compile(r"(?<![\w.+-])(?:\+?1[ .-]?)?\(?\d{3}\)?[ .-]\d{3}[ .-]\d{4}(?![\w-])")
+# an area code and an exchange start with 2 to 9: "(120) 340 1250" in a row of figures is not a phone number
+_PHONE_US = re.compile(r"(?<![\w.+-])(?:\+?1[ .-]?)?(?:\([2-9]\d{2}\)[ .-]?|[2-9]\d{2}[ .-])[2-9]\d{2}[ .-]\d{4}(?![\w-])")
+_US_ROW = re.compile(r"[2-9]\d{2} [2-9]\d{2} \d{4}")
+_ROW_FIGURE = re.compile(r"(?<![\w.,-])\(?-?\d[\d,]*(?:\.\d+)?\)?%?(?![\w.,-])")
 _PHONE_INTL = re.compile(r"(?<![\w.+-])\+\d{1,3}(?:[ .-]?\(?\d{1,5}\)?){2,5}(?![\w-])")
 _HOME_POSIX = re.compile(r"(?<![\w.~])/(?:home|Users)/(?!Shared\b|runner\b|user\b)[^/\s'\"<>|:;,()]+")
 _HOME_WIN = re.compile(r"(?i)(?<![\w.])[A-Z]:[\\/]Users[\\/](?!Public\b|Default\b)[^\\/\s'\"<>|:;,()]+")
@@ -61,9 +64,26 @@ def _card(m: "re.Match") -> str:
 
 
 def _email(m: "re.Match") -> str:
-    if m.group(1).lower() in _EMAIL_KEEP or m.group(2).lower().endswith(_EMAIL_KEEP_DOMAIN):
+    host = m.group(2).lower()
+    if m.group(1).lower() in _EMAIL_KEEP or any(host == d or host.endswith("." + d) for d in _EMAIL_KEEP_DOMAIN):
+        return m.group(0)
+    if re.fullmatch(r"\dx\.(?:png|jpe?g|gif|webp|svg|avif)", host):        # logo@2x.png is a picture's name
         return m.group(0)
     return "[email]"
+
+
+def _us_phone(m: "re.Match") -> str:
+    """"202 315 1040" is a phone number, or three figures of a table read as text. It is a row of figures when the line
+    above or below has three or more figures that are not a phone number themselves; a list of people's numbers has none."""
+    if not _US_ROW.fullmatch(m.group(0)):
+        return "[phone]"
+    s = m.string
+    above, below = s[max(0, m.start() - 800):m.start()].split("\n")[:-1], s[m.end():m.end() + 800].split("\n")[1:]
+    return m.group(0) if any(len(_ROW_FIGURE.findall(_PHONE_US.sub(" ", x))) >= 3 for x in above[-1:] + below[:1]) \
+        else "[phone]"
+
+
+_MONEY = re.compile(r" ?(?:[$\u20ac\u00a3%]|(?:USD|EUR|GBP|EGP|LE|AED|SAR|OMR|QAR|KWD|JPY|INR|CHF|CAD|AUD)\b)")
 
 
 def _intl_phone(m: "re.Match") -> str:
@@ -72,6 +92,11 @@ def _intl_phone(m: "re.Match") -> str:
     placeholders (Edita real-model run, Dec 2026)."""
     t = m.group(0)
     end = m.string[m.end():m.end() + 2]
+    if re.fullmatch(r"\+(?:19|20)\d\d-\d\d-\d\d", t):                    # a date with a sign before it
+        return t
+    # "+12 345 678 USD": an amount in thousands, with its currency
+    if re.fullmatch(r"\+\d{1,3}(?: \d{3})+", t) and _MONEY.match(m.string, m.end()):
+        return t
     # a figure goes on past the match ("+12" of "+12.3%", "+12%"); a full stop that ends the sentence does not
     if sum(c.isdigit() for c in t) < 8 or end[:1] == "%" or re.match(r"\.\d", end) or re.fullmatch(r"\+\d+(?:[.,]\d+)*", t):
         return t
@@ -88,7 +113,7 @@ def scrub_personal(text: str) -> str:
     s = _EMAIL.sub(_email, s)
     s = _SSN.sub("[SSN]", s)
     s = _CARD.sub(_card, s)
-    s = _PHONE_US.sub("[phone]", s)
+    s = _PHONE_US.sub(_us_phone, s)
     s = _PHONE_INTL.sub(_intl_phone, s)
     s = _HOME_POSIX.sub("~", s)
     s = _HOME_WIN.sub("~", s)

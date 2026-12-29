@@ -6331,7 +6331,7 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
         except Exception as e:
             self._repair("Not run: the turn ended on an error before this call ran. Run it again if still needed.")
             self.unfinished = True                   # the next message picks the task up where it stopped
-            msg = raw = str(e.args[0]) if isinstance(e, NC.Silent) else str(e)
+            msg = raw = PRIV.shown(self, str(e.args[0]) if isinstance(e, NC.Silent) else str(e))
             down_err = False
             quota = False
             no_cure = NC.sentence(e, **self._error_where())
@@ -7635,7 +7635,8 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
         except Exception:  # noqa: BLE001 - extra context: never fail a compaction over it
             att = ""
         from meshpool_harness import providers as PV
-        r = compaction.compact_history(self.messages, model=PV.helper_model(chat_model=self.current_model()), win=win,
+        r = compaction.compact_history(self.messages, client=PRIV.Helper(self, "compact"),
+                                       model=PV.helper_model(chat_model=self.current_model()), win=win,
                                        focus=str(focus or "").strip(), keep=keep, attempts=att)
         if r:
             try:
@@ -8021,7 +8022,8 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
                     if "reasoning_effort" in extra:      # the Responses API names it reasoning.effort
                         extra["reasoning"] = {"effort": extra.pop("reasoning_effort")}
                     hid = PRIV.Request(self)
-                    resp = self._wait(SimpleLedger("agent").chat, model=body["model"], messages=hid.body(body)["messages"],
+                    led = SimpleLedger("agent") if hid.words is None else PRIV.hidden_already(SimpleLedger("agent"))
+                    resp = self._wait(led.chat, model=body["model"], messages=hid.body(body)["messages"],
                                       max_tokens=body.get("max_tokens") or body.get("max_completion_tokens") or 8192,
                                       temperature=body.get("temperature"), extra=extra, retries=0)
                     resp = hid.reply(resp)

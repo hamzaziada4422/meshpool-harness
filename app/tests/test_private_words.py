@@ -2,6 +2,7 @@
 import json
 import random
 import threading
+import time
 
 import pytest
 
@@ -113,3 +114,41 @@ def test_from_several_threads(w):
     ts = [threading.Thread(target=lambda i=i: out.append(w.hide(f"p{i % 5}@contoso-demo.com x{i}"))) for i in range(60)]
     [t.start() for t in ts], [t.join() for t in ts]
     assert len({o.split()[0] for o in out}) == 5
+
+
+def test_a_list_of_people_is_hidden_and_a_row_of_figures_is_not():
+    w = PW.PrivateWords()
+    people = "Sara 415 555 0132\nOmar 415 555 0199\nMona 628 555 0110"
+    assert w.hide(people) == "Sara [phone-1]\nOmar [phone-2]\nMona [phone-3]"
+    assert w.hide("My number is 415 555 0132") == "My number is [phone-1]"
+    table = "Item Q1 Q2 Q3\nRent 450 450 1200\nPower 90 85 310\nTotal 540 535 1510"
+    assert w.hide(table) == table
+    assert w.hide("Up +12 345 678 EGP on last year") == "Up +12 345 678 EGP on last year"
+    assert w.hide("Call +20 100 123 4567 EXT") == "Call [phone-4] EXT"
+
+
+def test_arguments_are_read_as_the_text_they_stand_for():
+    w = PW.PrivateWords()
+    same = '{"path":  "a.txt", "n": 1}'
+    assert w.hide_arguments(same) is same                        # nothing to hide: letter for letter as it was
+    for value in ("x\nsara@contoso-demo.com", r"printf 'x\nsara@contoso-demo.com'", 'say "hi" to sara@contoso-demo.com'):
+        out = w.hide_arguments(json.dumps({"c": value}))
+        assert "contoso-demo" not in out and "[email-1]" in out and "[email-2]" not in out
+        assert json.loads(w.show_arguments(out)) == {"c": value}
+    cut = '{"content": "to sara@contoso-demo.com and'
+    assert w.show_arguments(w.hide_arguments(cut)) == cut
+
+
+def test_escaped_words_keep_their_other_escapes():
+    w = PW.PrivateWords()
+    assert w.hide(r'"\u003csara\u0040contoso-demo.com\u003e"') == r'"\u003c[email-1]\u003e"'
+    assert w.hide(r'"\u0627sara@contoso-demo.com"') == r'"\u0627[email-1]"'
+    assert w.hide(r"caf\u00e9 \u0041bc 10\u002d20") == r"caf\u00e9 \u0041bc 10\u002d20"
+
+
+def test_long_unbroken_text_is_fast():
+    w = PW.PrivateWords()
+    for text in ("QUJD" * 100_000 + r"\u0040x.y", r"a\u0041" * 60_000, "415 555 0132 " * 20_000, r"\north@" * 60_000):
+        t0 = time.perf_counter()
+        w.hide(text)
+        assert time.perf_counter() - t0 < 3
