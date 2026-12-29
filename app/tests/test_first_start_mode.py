@@ -142,6 +142,9 @@ def test_a_null_or_an_empty_mode_in_a_settings_file_for_one_run_says_nothing(new
     from meshpool_harness import cli
     (new.tmp / "run.json").write_text('{"MH_AGENT_PERMISSIONS": "", "MH_PERMISSION_MODE": null, "MH_MODEL": "a/b", "MH_TIPS": false, "MH_EFFORT": ""}', encoding="utf-8")
     assert cli._settings_file(new.tmp / "run.json") == {"MH_MODEL": "a/b", "MH_TIPS": "0", "MH_EFFORT": ""}
+    for line in ("MH_AGENT_PERMISSIONS= # keep asking", 'MH_AGENT_PERMISSIONS=""  # keep asking', '{"MH_PERMISSION_MODE": "# keep asking"}'):
+        (new.tmp / "run.env").write_text(line + "\n", encoding="utf-8")            # only a comment says nothing either
+        assert cli._settings_file(new.tmp / "run.env") == {}, line
 
 
 @pytest.mark.parametrize("word", ["plan", "read-only", "strict", "aks"])

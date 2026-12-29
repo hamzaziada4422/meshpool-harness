@@ -286,7 +286,7 @@ def _settings_file(path) -> dict:
         if not re.fullmatch(r"(MH|MESHPOOL)_[A-Z0-9_]+", k):
             raise ValueError(f"{k} is not a meshpool setting (they start with MH_ or MESHPOOL_)")
         out[k] = ("1" if v else "0") if isinstance(v, bool) else str(v).strip()
-        if not out[k] and k in _config._MODE_KEYS:       # an empty mode does not take back what the shell said
+        if k in _config._MODE_KEYS and not _config._mode_word(out[k]):   # an empty mode takes back nothing the shell said
             del out[k]
     return out
 
