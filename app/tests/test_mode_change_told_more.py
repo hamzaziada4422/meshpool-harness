@@ -127,6 +127,24 @@ def test_non_mode_env_value_in_mh_permission_mode_must_not_silence_update_notice
     assert notice["old"] == "ask" and notice["new"] == "skip"
 
 
+def test_a_waiting_notice_is_not_shown_in_a_run_that_starts_in_another_mode(env, monkeypatch):
+    """The update's notice waits. A run told "ask" from the shell does not say that new chats start in Skip permissions."""
+    _set_default_mode(monkeypatch, "ask")
+    monkeypatch.setattr(MH, "__version__", "0.0.56")
+    C.ensure_home()
+    _set_default_mode(monkeypatch, "skip")
+    monkeypatch.setattr(MH, "__version__", "0.0.57")
+    C.ensure_home()
+    assert SV.get_settings()["mode_notice"]["new"] == "skip"
+
+    monkeypatch.setenv("MH_PERMISSION_MODE", "ask")
+    C.ensure_home()
+    assert C.permission_mode() == "ask" and SV.get_settings()["mode_notice"] is None
+    monkeypatch.delenv("MH_PERMISSION_MODE")
+    C.ensure_home()
+    assert SV.get_settings()["mode_notice"]["new"] == "skip"
+
+
 def test_mh_permission_mode_loaded_from_config_must_not_silence_policy_update_notice(env, tmp_path, monkeypatch):
     """MH_PERMISSION_MODE injected from meshpool.config by load_into_env() is not a CLI one-off flag."""
     (env / "meshpool.config").write_text(
@@ -306,6 +324,8 @@ def test_with_both_lines_in_the_file_the_stricter_one_counts(env, new, old):
     C.load_into_env(override=True)
     order = ["ask", "edits", "auto", "skip", "bypass"]
     want = order[min(order.index(new), order.index(old))]
+    if {new, old} == {"auto", "skip"}:                    # each asks about something the other does not: the older line holds, as before
+        want = old
     assert C.permission_mode() == want
     assert C._person_chose_mode(want)
 

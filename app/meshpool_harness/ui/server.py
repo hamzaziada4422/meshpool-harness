@@ -358,7 +358,7 @@ def _storage_notice():
 def _mode_notice():
     try:
         n = C.mode_change_notice()
-        if not n:
+        if not n or n["new"] != C.permission_mode():           # this run has a mode of its own: the notice waits for the next
             return None
         lang = ui_lang()
         en = _strings("en")

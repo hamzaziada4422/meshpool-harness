@@ -57,6 +57,19 @@ def test_saving_the_advanced_page_does_not_write_a_mode_nobody_picked(page):
     assert save()["MH_AGENT_PERMISSIONS"] == "ask"
 
 
+def test_a_mode_picked_and_taken_back_on_the_advanced_page_is_saved_both_times(page):
+    """Full access saved, then Ask again without leaving the page: Ask is what the file holds and what the next chat starts in."""
+    page.evaluate("async () => { await post('/api/settings', {values: {MH_AGENT_PERMISSIONS: 'ask'}}); await loadSettings(); openSettings('advanced'); }")
+    page.wait_for_selector("#ad_MH_AGENT_PERMISSIONS")
+    for mode in ("auto", "ask", "skip", "ask"):
+        page.select_option("#ad_MH_AGENT_PERMISSIONS", mode)
+        page.evaluate("() => { document.querySelector('#adRes').textContent = ''; }")
+        page.click("#adSave")
+        page.wait_for_function("() => document.querySelector('#adRes').textContent === 'Saved.'")
+        assert page.evaluate("async () => (await api('/api/settings')).fields.find(f => f.key === 'MH_AGENT_PERMISSIONS').value") == mode
+        assert page.evaluate("() => defaultMode()") == page.evaluate("async () => (await api('/api/settings')).new_chat_mode")
+
+
 def test_every_choice_saves_what_it_says(page):
     page.evaluate("() => openSettings('permissions')")
     page.wait_for_selector("#permAuto")

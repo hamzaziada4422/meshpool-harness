@@ -610,6 +610,8 @@ def _file_mode(vals: dict) -> str | None:
     said = [MODE_ALIASES[w] for w in (new, old) if w in MODE_ALIASES]
     if new and new not in MODE_ALIASES or old and not new and not said:
         return "ask"
+    if set(said) == {"auto", "skip"}:
+        return said[1]                                    # each asks about something the other does not: the older line, as before
     return min(said, key=list(MODE_INFO).index, default=None)         # MODE_INFO: strictest first
 
 
