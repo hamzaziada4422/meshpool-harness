@@ -185,19 +185,18 @@ class Deck:
     def outline(self, answer, pages):
         """The deck's story, written before any page: d.outline("Expand into North first.", [("North grew 18% in 2026", "bars", ["north rev"])]).
         answer: the deck's answer in one sentence. pages: list of (title, proof, figures) for each content page in order (not cover or section);
-        proof is one of numbers, bars, line, bridge, table, compare, timeline, steps, picture, text; figures are names from d.figures() and may be left out.
-        After d.options(..) each entry ends with the choice its proof speaks for and why, "Close Leeds: its loss ends only then", or with "neither"."""
+        proof is one of numbers, bars, line, bridge, table, compare, timeline, steps, picture, text; figures are names from d.figures() and may be left out."""
         example = 'd.outline("Expand into North first.", [("North grew 18% in 2026", "bars", ["revenue 2026"])])'
         if not isinstance(answer, str) or not answer.strip():
             raise ValueError(f"give the deck's answer as one sentence, followed by the list of pages: {example}")
         if not isinstance(pages, (list, tuple)) or not pages:
             raise ValueError(f"give a list of (title, proof, figures) entries after the answer: {example}")
-        parsed, unsaid, weighs = [], [], len(self.hues) > 1
+        parsed = []
         for entry in pages:
-            if not isinstance(entry, (list, tuple)) or not 2 <= len(entry) <= (4 if weighs else 3):
+            if not isinstance(entry, (list, tuple)) or not 2 <= len(entry) <= 3:
                 raise ValueError(f"each page entry must be (title, proof) or (title, proof, figures): {example}")
             title, proof = entry[0], entry[1]
-            raw_figs = entry[2] if len(entry) > 2 else None
+            raw_figs = entry[2] if len(entry) == 3 else None
             if not isinstance(title, str) or not title.strip():
                 raise ValueError(f"each page entry needs a sentence as its title: {example}")
             if not isinstance(proof, str) or proof.strip().lower() not in PROOFS:
@@ -213,29 +212,8 @@ class Deck:
             else:
                 raise ValueError(f"figures in a page entry must be a list of names from d.figures(): {example}")
             parsed.append({"title": title.strip(), "proof": proof.strip().lower(), "figures": figs})
-            if weighs:
-                said = self._speaks_for(entry[3] if len(entry) == 4 else None)
-                parsed[-1]["speaks"] = said or ""
-                if said is None:
-                    unsaid.append(title.strip())
-        if unsaid:                                          # 29 Dec 2026: a page gave the revenue that moves only if the shop closes as a reason to keep it
-            raise ValueError("the deck weighs " + " or ".join(self.hues) + ": end these entries with the one their proof speaks for and why, "
-                             f'(title, proof, figures, "{next(iter(self.hues))}: ..."), or with "neither": ' + "; ".join(f'"{t}"' for t in unsaid)
-                             + ". Ask of each figure: is it still true if the other one is chosen?")
         self.story = {"answer": answer.strip(), "pages": parsed}
         return self.story
-
-    def _speaks_for(self, text):
-        """The choice named before the colon, "" for neither, None when nothing of the kind is said or the reason is missing."""
-        said = _plain(text).strip().lower() if isinstance(text, str) else ""
-        if re.match(r"neither\b", said):
-            return ""
-        return next((o for o in self.hues if re.match(re.escape(_plain(o).strip().lower()) + r"\s*:\s*\w", said)), None)
-
-    def _opens_undecided(self, content):
-        """A deck that weighs a choice, five pages or more, whose first page is not the advice with the figures that decide."""
-        first = self.story["pages"][0] if self.story else {}
-        return len(self.hues) > 1 and len(content) >= 5 and "speaks" in first and (first["speaks"] != next(iter(self.hues)) or len(first["figures"]) < 2)
 
     @staticmethod
     def _story_title(page):
@@ -266,9 +244,6 @@ class Deck:
         if self.story is None:
             return out
         entries = self.story["pages"]
-        if self._opens_undecided(content):
-            out.append((content[0].n, f'the reader decides without a page to decide from: make the first page after the cover "{next(iter(self.hues))}" with the figures '
-                                      "that settle it for each choice and what it gives up, unless they fixed the order of the pages"))
         used, paired = set(), {}
         for p in content:
             key = self._story_key(self._story_title(p))
@@ -300,10 +275,6 @@ class Deck:
                 want = "p.text() or p.bullets()" if proof == "text" else f"p.{proof}()"
                 out.append((p.n, f'd.outline() names "{proof}" as the proof, but none was drawn: add {want} or update the outline'))
         slide_of = {idx: p.n for p, idx in paired.items()}
-        lead = next(iter(self.hues), "")
-        others = [(slide_of[i], e["speaks"]) for i, e in enumerate(entries) if i in slide_of and e.get("speaks") not in (None, "", lead)]
-        if others:                                          # 29 Dec 2026: "only 23 fits the free time" stood before "choose 18", and nothing answered it
-            out.append((min(others)[0], "; ".join(f"slide {n} speaks for {o}" for n, o in sorted(others)) + f': say there why "{lead}" still stands, or change the advice'))
         bad_figs = {}
         for idx, entry in enumerate(entries):
             n = slide_of.get(idx, first)
@@ -359,7 +330,7 @@ class Deck:
         for n, what in _same_shape_remarks(pages, [p.n for p in self.pages if p.cover]):
             say(n, "shape", what)
         late = _answer_comes_late(self, pages)
-        if late and not self._opens_undecided(pages):         # said with the outline then
+        if late:
             say(late[0], "answer", f"the choice is open until slide {late[1]}: say the answer on the cover or on the first page after it")
         left = _measures_left_out(self, pages)
         if left:

@@ -327,7 +327,7 @@ def _choice(cover, second, options=("Close Cork", "Extend lease")):
     d = Deck()
     if options:
         d.options(*options)
-    d.outline("Close Cork when the lease ends in June 2027.", [(t, "table", [], *(["neither"] if options else [])) for t in (second, "Cork lost the most of all", "Recommendation: close Cork when the lease ends in June 2027")])
+    d.outline("Close Cork when the lease ends in June 2027.", [(second, "table"), ("Cork lost the most of all", "table"), ("Recommendation: close Cork when the lease ends in June 2027", "table")])
     d.cover(cover, "Board meeting, 14 January 2027")
     for title in (second, "Cork lost the most of all", "Recommendation: close Cork when the lease ends in June 2027"):
         p = d.page(title, source=SRC)
