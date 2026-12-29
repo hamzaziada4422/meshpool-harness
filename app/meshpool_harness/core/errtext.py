@@ -94,7 +94,7 @@ _LIMIT_REACHED = re.compile(
     r"budget (?:has been )?exceeded|budget_exceeded|exceeded[_ ]?budget|max budget (?:for|of|has|reached)|"
     r"budget or (?:quota|credit)|quota or credit|"
     r"insufficient[_ ](?:credits?|balance|funds|quota)|quota[_ ]exhausted|"
-    r"out of (?:credits?|quota)|no credit(?! card|s? (?:was|were|is|are|has been) (?:charged|used|taken))|wallet is empty|wallet_empty|credit balance is too low|add credit|"
+    r"out of (?:credits?|quota)|no credit(?! card|s? (?:was|were|is|are|has been) (?:charged|used|taken))|wallet is empty|wallet_empty|credit balance is too low|"
     r"billing[_ ](?:hard[_ ]limit|not[_ ]active|limit)|"
     r"monthly[_ ]allowance[_ ]exceeded|month(?:(?:\\?'|\u2019|\\u2019)s|ly) allowance|"
     r"used (?:this|your) month(?:(?:\\?'|\u2019|\\u2019)s|ly) (?:allowance|budget)|"
@@ -121,7 +121,7 @@ def limit_reached(text: str) -> bool:
         return False
     from meshpool_harness.core.endpoint import UNSURE_429
     t = _THINK_BUDGET.sub(" ", without_links(t).replace(UNSURE_429, " "))
-    return bool(_LIMIT_REACHED.search(t) or _QUOTA_GONE.search(t) and not _RATE.search(t))
+    return bool(_LIMIT_REACHED.search(t) or (_QUOTA_GONE.search(t) or "add credit" in t.lower()) and not _RATE.search(t))
 
 
 def limit_kind(text: str) -> str:

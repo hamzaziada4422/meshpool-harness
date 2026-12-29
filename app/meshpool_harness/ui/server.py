@@ -567,8 +567,9 @@ def _meshpool_key_list(base: str, key: str):
 def _try_served_model(first: dict, base: str, key: str, spend: dict, refused=None) -> tuple:
     """The model list could not be read and the check on the default model failed for a reason that is not the key: the
     model is missing or off, or the service had a fault. The free list is read once more: a list means that the key is
-    good, and gives a model in place of a default that is missing or off. No second chat is paid for. `refused`: what the
-    first read of the list said against the key; it counts unless the list can be read now. (result, model, spend)."""
+    good, and gives a model in place of a default that is missing or off. A second chat is paid for only when that model is
+    none of meshpool's own. `refused`: what the first read of the list said against the key; it counts unless the list can
+    be read now. (result, model, spend)."""
     from meshpool_harness import provider_setup as PS
     from meshpool_harness import providers as PV
     try:
@@ -585,6 +586,9 @@ def _try_served_model(first: dict, base: str, key: str, spend: dict, refused=Non
     # and is saved; a model that is missing or off must not lock a person out. The chat says which one it is.
     ids = [i for i in ids or [] if i != PV.DEFAULT_MODEL or int(first.get("status") or 0) == 429 or int(first.get("status") or 0) >= 500]
     alt = "" if PV.DEFAULT_MODEL in ids else _pick_served(ids)
+    if alt and alt not in _PREFERRED and not test_connection(
+            {"MESHPOOL_API_KEY": key, "MESHPOOL_BASE_URL": base, "MH_MODEL": alt}, fresh=True).get("ok"):
+        return first, "", spend                      # it cannot chat
     try:
         pp = PS.parse(base)
         kind, ver = pp.kind, pp.api_version or ""
@@ -630,6 +634,9 @@ def onboard(body: dict) -> dict:
             listed = _meshpool_key_list(base, key)
         except _KeyRefused as e:
             refused = e
+        ids = (listed or ({},))[0].get("ids")
+        if ids and not {PV.DEFAULT_MODEL, *_PREFERRED} & set(ids):
+            listed = None                            # none we know: a listed model may be for sound or pictures, so a chat decides
     if listed is not None:
         r, used = listed
         spend = PS.seen_spend()                  # the list reply may still carry the key's spend and limit

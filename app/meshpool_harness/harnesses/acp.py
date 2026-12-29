@@ -479,6 +479,8 @@ def _engine_model_failure(manifest, since: int | None, session: str | None = Non
         return "The work stopped before it finished; the files made so far are kept. " + _ET.limit_words(raw)
     if code in ("401", "403"):
         return "The work stopped before it finished. " + _ET.key_rejected()
+    if re.search(r"(?i)budget|quota|insufficient|credit", why):
+        why = ""                   # such an answer can name the key, also one replaced since this engine started
     why = re.sub(r"\s+", " ", _ET._redact(why, _ET._saved_key())).strip()[:160]   # hidden before it is cut: this stays in the chat
     return (f"The model service failed{f' ({code})' if code else ''}{': ' + why if why else ''}, so the work stopped "
             "before it finished. Send your message again to continue; the files made so far are kept.")

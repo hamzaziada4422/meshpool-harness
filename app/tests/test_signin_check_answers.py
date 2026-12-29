@@ -208,6 +208,29 @@ def test_served_model_saved_without_second_models_request(home, sgw, monkeypatch
     assert C.read().get("MH_MODEL") == "meshpool-fast", C.read()
 
 
+_NO_DEFAULT = (404, {"error": {"message": f"The model `{PV.DEFAULT_MODEL}` does not exist"}})
+_NO_CHAT = (400, {"error": {"message": "This is not a chat model"}})
+
+
+@pytest.mark.parametrize("first", [[], [(503, {"error": {"message": "list down"}})]], ids=["listed", "listed on the second read"])
+def test_a_listed_model_that_cannot_chat_is_not_saved(home, sgw, monkeypatch, first):  # noqa: F811
+    """No default and no model of meshpool's own in the list: the first one listed may be for sound or pictures."""
+    g = sgw(models_replies=[*first, (200, {"object": "list", "data": [{"id": "whisper-1"}, {"id": "gpt-4o-mini"}]})],
+            chat_replies=[_NO_DEFAULT, _NO_CHAT])
+    _use(g, monkeypatch)
+    r = S.onboard({"provider": "meshpool", "key": KEY})
+    assert r["ok"] is False and PV.DEFAULT_MODEL in r["detail"], r
+    assert "MESHPOOL_API_KEY" not in C.read() and not C.read().get("MH_MODEL"), C.read()
+
+
+def test_a_listed_model_that_chats_is_saved_after_a_check(home, sgw, monkeypatch):  # noqa: F811
+    g = sgw(models_replies=[(200, {"object": "list", "data": [{"id": "house-model"}]})], chat_replies=[_NO_DEFAULT, (200, OK_CHAT)])
+    _use(g, monkeypatch)
+    r = S.onboard({"provider": "meshpool", "key": KEY})
+    assert r["ok"] is True and C.read().get("MH_MODEL") == "house-model", (r, C.read())
+    assert [x[2] for x in g.seen if x[0] == "POST"] == [PV.DEFAULT_MODEL, "house-model"]
+
+
 def test_fallback_404_missing_model_then_5xx_on_alt_saves_key(home, sgw, monkeypatch):  # noqa: F811
     """When chat returns 404 missing_model and the retry on a served model gets 503, the key must still be saved."""
     g = sgw(

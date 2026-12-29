@@ -45,10 +45,10 @@ def test_a_model_that_is_off_still_keeps_the_key_when_the_list_is_closed(home, s
 
 
 def test_a_list_row_that_repeats_the_key_is_not_a_model(home, sgw, monkeypatch):  # noqa: F811
-    g = sgw(models_replies=[(200, {"object": "list", "data": [{"id": KEY}, {"id": "other-model"}]})])
+    g = sgw(models_replies=[(200, {"object": "list", "data": [{"id": KEY}, {"id": "meshpool-fast"}]})])
     _use(g, monkeypatch)
     assert S.onboard({"provider": "meshpool", "key": KEY})["ok"] is True
-    assert C.read()["MH_MODEL"] == "other-model"
+    assert C.read()["MH_MODEL"] == "meshpool-fast"
 
 
 def test_the_second_free_list_is_read_before_a_chat_is_paid_for(home, monkeypatch):  # noqa: F811
@@ -148,7 +148,7 @@ def test_a_busy_chat_alone_still_lets_a_key_in(home, sgw, monkeypatch):  # noqa:
     assert S.onboard({"provider": "meshpool", "key": KEY})["ok"] is True
 
 
-@pytest.mark.parametrize("second,chat", [((200, {"data": [{"id": "other-model"}]}), DOWN),
+@pytest.mark.parametrize("second,chat", [((200, {"data": [{"id": "meshpool-fast"}]}), DOWN),
                                          (DOWN, (200, {"choices": [{"message": {"role": "assistant", "content": "ok"}}]}))])
 def test_a_first_refusal_gives_way_to_an_answer_that_proves_the_key(home, sgw, monkeypatch, second, chat):  # noqa: F811
     g = sgw(models_replies=[(403, {"error": {"message": "Refused", "code": "invalid_api_key"}}), second], chat_replies=[chat])
@@ -200,12 +200,12 @@ def test_an_error_beside_an_empty_list_is_not_a_list(home, sgw, monkeypatch):  #
 
 
 def test_a_list_that_comes_on_the_second_try_is_enough(home, sgw, monkeypatch):  # noqa: F811
-    g = sgw(models_replies=[(503, {"error": {"message": "down"}}), (200, {"data": [{"id": "paid-one"}]})],
+    g = sgw(models_replies=[(503, {"error": {"message": "down"}}), (200, {"data": [{"id": "meshpool-fast"}]})],
             chat_replies=[(503, {"error": {"message": "down"}})])
     _use(g, monkeypatch)
     assert S.onboard({"provider": "meshpool", "key": KEY})["ok"] is True
     assert [p[2] for p in g.seen if p[0] == "POST"] == [PV.DEFAULT_MODEL], g.seen
-    assert C.read()["MH_MODEL"] == "paid-one"
+    assert C.read()["MH_MODEL"] == "meshpool-fast"
 
 
 def test_a_persons_limit_behind_a_402_does_not_ask_for_credit(home, sgw, monkeypatch):  # noqa: F811
@@ -307,6 +307,13 @@ def test_a_quota_for_each_minute_is_waited_for():
     raw = "meshpool HTTP 429: You exceeded your current quota of 10 requests per minute."
     assert classify_error(raw) == "rate_limit" and not ET.limit_reached(raw)
     raw = "meshpool HTTP 429: You exceeded your current quota, please check your plan and billing details."
+    assert classify_error(raw) == "quota" and ET.limit_reached(raw)
+
+
+def test_a_rate_limit_that_sells_a_higher_rate_is_waited_for():
+    raw = "meshpool HTTP 429: Rate limit reached. Add credit to increase your rate limit."
+    assert classify_error(raw) == "rate_limit" and not ET.limit_reached(raw)
+    raw = "meshpool HTTP 429: Your balance is empty. Add credit to go on."
     assert classify_error(raw) == "quota" and ET.limit_reached(raw)
 
 
@@ -494,3 +501,17 @@ def test_an_engine_failure_never_shows_the_saved_key(home, tmp_path, monkeypatch
     monkeypatch.setenv("MESHPOOL_API_KEY", odd)
     msg = A._engine_model_failure({"id": "hermes"}, 0, "s1")
     assert "stopped before it finished" in msg and odd[:8] not in msg, msg
+
+
+@pytest.mark.parametrize("why", ["Requests per minute quota exceeded for key %s.", "The credit check for %s did not answer."])
+def test_an_engine_failure_about_a_quota_or_credit_repeats_no_service_words(home, tmp_path, monkeypatch, why):  # noqa: F811
+    from meshpool_harness.harnesses import acp as A
+    before = "corp.gateway.7f3a9c1e5b2d"                                          # the key the engine was started with
+    log = tmp_path / "hermes" / "logs" / "errors.log"
+    log.parent.mkdir(parents=True)
+    log.write_text("2026-12-14 12:28:34,559 ERROR [s1] agent.conversation_loop: API call failed after 3 retries. HTTP 429: "
+                   + why % before + " | provider=custom model=m\n")
+    monkeypatch.setattr("meshpool_harness.harnesses.hermes_home", lambda: tmp_path / "hermes")
+    monkeypatch.setenv("MESHPOOL_API_KEY", "corp.gateway.000111222333")           # and the one saved since
+    msg = A._engine_model_failure({"id": "hermes"}, 0, "s1")
+    assert "stopped before it finished" in msg and "(429)" in msg and before not in msg and "used" not in msg, msg
