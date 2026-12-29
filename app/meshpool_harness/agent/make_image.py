@@ -610,6 +610,9 @@ def _missing(st: int, d: dict) -> bool:
 
 def _why_key(st: int, d: dict) -> str:
     """The sentence for the person that goes with _why."""
+    own = _own_limit(st, d)
+    if own:
+        return "pic.limit_" + own
     low = (_message(d) + " " + json.dumps(d.get("error") or "")).lower()
     if _RULES.search(low):
         return "pic.no_rules"
@@ -620,6 +623,12 @@ def _why_key(st: int, d: dict) -> str:
 
 _RULES = re.compile(r"safety|moderation|content.?policy|content filter")
 _CREDIT = re.compile(r"insufficient_quota|out of credit|budget.{0,20}exceed|billing")
+MONTH_USED = "This month's allowance for this image model is used. It can make pictures again next month."
+
+
+def _own_limit(st: int, d: dict) -> str:
+    from meshpool_harness.core import own_limits as OL
+    return OL.kind(f"HTTP {st}: {_message(d)}")
 
 
 def _why(st: int, d: dict, base: str) -> str:
@@ -627,6 +636,10 @@ def _why(st: int, d: dict, base: str) -> str:
     from urllib.parse import urlparse
 
     from meshpool_harness.core import errtext as ET
+    from meshpool_harness.core import own_limits as OL
+    own = _own_limit(st, d)
+    if own:
+        return MONTH_USED if own == "model" else OL.WORDS[own]
     said, host = _message(d), urlparse(base).hostname or ""
     low = (said + " " + json.dumps(d.get("error") or "")).lower()
     if _RULES.search(low):
