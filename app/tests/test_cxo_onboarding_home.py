@@ -174,6 +174,23 @@ def test_the_first_start_says_in_which_mode_new_chats_start(app, page):  # noqa:
     assert page.errors == [], page.errors
 
 
+def test_the_sentence_about_the_mode_hides_none_of_the_choices(app, page):  # noqa: F811
+    """The notes above the choices leave room for all three of them, so nobody has to find out that the list goes on."""
+    before = page.viewport_size
+    page.set_viewport_size({"width": 1440, "height": 900})
+    try:
+        page.evaluate("() => { S.settings.new_chat_mode = 'skip'; S.pj = []; permStep(); }")
+        page.wait_for_selector("#onbPerm #oMode")
+        body = page.evaluate("() => { const b = document.querySelector('#onbPerm .onb-body') || document.querySelector('.onb-body'); return [b.scrollHeight, b.clientHeight]; }")
+        assert body[0] <= body[1], body
+        low = page.evaluate("() => Math.max(...[...document.querySelectorAll('#onbPerm [data-scope]')].map(b => b.getBoundingClientRect().bottom))")
+        assert low <= page.evaluate("() => document.querySelector('.onb-body').getBoundingClientRect().bottom"), low
+    finally:
+        _onb_clear(page)
+        page.set_viewport_size(before)
+    assert page.errors == [], page.errors
+
+
 def test_u_ob5_u_ob6_safest_choice_is_selected_and_home_folder_is_last_and_quiet(app, page):  # noqa: F811
     page.evaluate("() => { S.pj = []; permStep(); }")
     page.wait_for_selector("#onbPerm [data-scope]")

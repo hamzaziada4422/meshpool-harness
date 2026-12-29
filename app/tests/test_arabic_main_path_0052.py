@@ -188,3 +188,17 @@ def test_the_other_ways_a_turn_gives_up_have_an_arabic_sentence():
     for en, ar in zip(said, _ar(said, "err."), strict=True):
         assert ar and not _left([ar]), (en, ar)
         assert re.split(r" \(|\. |\d", en)[0].split(" the model service")[0].split(" api.")[0] in src, en     # still what the agent says
+
+
+def test_the_last_set_up_step_shows_all_its_choices(page):
+    """The Arabic sentence about the mode leaves room for the three choices too."""
+    page.evaluate("() => { S.settings.new_chat_mode = 'skip'; permStep(); }")
+    page.wait_for_selector("#onbPerm #oMode")
+    try:
+        said = page.locator("#oMode").text_content()
+        assert "{" not in said and "الإعدادات" in said, said
+        room = page.evaluate("() => { const b = document.querySelector('.onb-body'); return [b.scrollHeight, b.clientHeight]; }")
+        assert room[0] <= room[1], room
+        assert page.locator("#onbPerm [data-scope]").count() == 3
+    finally:
+        page.evaluate("() => { document.querySelector('#onb')?.remove(); }")

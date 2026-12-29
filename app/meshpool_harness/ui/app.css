@@ -373,7 +373,7 @@ button.chip:hover{background:var(--hover);color:var(--ink)}
 .pbar select{flex:1;min-width:0}
 .pbar .btn{white-space:nowrap;flex:none}
 .pbar input{flex:1;min-width:0}
-.pnote{padding:16px;color:var(--ink-3);font-size:var(--fs-s)}#oMode{padding-top:0}
+.pnote{padding:16px;color:var(--ink-3);font-size:var(--fs-s)}#oCap{padding:0;margin:-8px 0 16px}
 .flist{list-style:none;margin:0;padding:4px 0;border-bottom:1px solid var(--line-2)}
 .flist li{display:flex;gap:8px;align-items:center;padding:4px 12px;font-size:var(--fs-s);cursor:pointer}
 .flist li:hover{background:var(--hover)}

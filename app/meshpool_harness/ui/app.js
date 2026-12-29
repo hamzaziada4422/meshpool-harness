@@ -5101,7 +5101,7 @@ function permStep(host, opts = {}) {
   let chosen = mine().length ? "pick" : "later";
   const opt = (id, name, text, extra = "") => `<button class="scopeopt${id === "home" ? " quiet" : ""}" data-scope="${id}" role="radio" aria-checked="${id === chosen}"><b>${name}</b><small>${text}</small>${extra}</button>`;
   card.innerHTML = `<img class="logo mlogo" src="${logoSrc()}" alt="meshpool"><div class="onb-body">
-    ${onbSteps(2)}<h1>${T('onb.choose_where_meshpool_can_work')}</h1><p>${T('onb.only_where_you_allow')}</p><p class="pnote" id="oCap">${esc(capLine())}</p>${defaultMode() === "skip" ? `<p class="pnote" id="oMode">${esc(T('onb.mode_skip', {skip: MODE_NAME.skip, ask: MODE_NAME.ask}))}</p>` : ""}
+    ${onbSteps(2)}<h1>${T('onb.choose_where_meshpool_can_work')}</h1><p>${T('onb.only_where_you_allow')}</p><p class="pnote" id="oCap">${esc(capLine())}${defaultMode() === "skip" ? ` <span id="oMode">${esc(T('onb.mode_skip', {skip: MODE_NAME.skip, ask: MODE_NAME.ask}))}</span>` : ""}</p>
     ${opts.keyOk && opts.noCredit ? `<p class="credit" id="oKeyOk">${T('onb.your_key_works_but_your')}<a href="${MP_SIGNIN}" target="_blank" rel="noopener">${T('onb.add_credit_at_meshpoolai')}</a>${T('signin.before_first_message')}</p>` : opts.keyOk ? `<p class="credit" id="oKeyOk">${T('onb.key_accepted')} <a href="${MP_SIGNIN}" target="_blank" rel="noopener">${keyEmpty(opts.spend) ? T('onb.add_credit_at_meshpoolai') : T('onb.add_credit_or_manage_your')}</a></p>` : ""}
     <div class="scope rows" role="radiogroup" aria-label="${esc(T('onb.where_meshpool_can_work'))}">
       ${opt("later", T('onb.start_without_a_folder'), T('onb.each_chat_keeps_its_files'))}

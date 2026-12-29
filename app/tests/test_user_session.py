@@ -617,7 +617,7 @@ def test_the_real_app_from_the_first_screen_to_an_answer(tmp_path, user):
         # what a new installation starts with is the app's to say: only the address and the key are ours
         first = {x for x in (KIT.parent / "app/defaults/meshpool.config").read_text().splitlines() if re.match(r"MH_\w+=.", x)}
         assert first and first <= set(cfg.splitlines())
-        cli("click", out, 596, 810)                           # start using meshpool
+        cli("click", out, 596, 818)                           # start using meshpool
         cli("wait", out, "--most", 5, "--settled")
         # the first screen has the mode the app ships with, not one that the tool brought along
         shipped = re.search(r"(?m)^MH_AGENT_PERMISSIONS=(\w+)", (KIT.parent / "app/defaults/meshpool.config").read_text())[1]
