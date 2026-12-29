@@ -4,6 +4,7 @@ from __future__ import annotations
 import io
 import json
 import time
+import urllib.error
 
 import pytest
 
@@ -98,6 +99,26 @@ def test_a_second_list_that_refuses_the_key_wins_over_a_model_that_is_off(home, 
     assert C.read()["MESHPOOL_API_KEY"] == OLD
 
 
+@pytest.mark.parametrize("second", [DOWN, (403, {"error": {"message": "This list is not open to you."}})])
+@pytest.mark.parametrize("chat", [DOWN, MODEL_OFF])
+def test_a_first_list_that_refuses_the_key_counts_when_nothing_else_answers(home, sgw, monkeypatch, second, chat):  # noqa: F811
+    C.write({"MESHPOOL_API_KEY": OLD})
+    g = sgw(models_replies=[(403, {"error": {"message": "Refused", "code": "invalid_api_key"}}), second], chat_replies=[chat])
+    _use(g, monkeypatch)
+    r = S.onboard({"provider": "meshpool", "key": KEY})
+    assert r["ok"] is False and r["status"] == 403 and r["detail"], r
+    assert C.read()["MESHPOOL_API_KEY"] == OLD
+
+
+@pytest.mark.parametrize("second,chat", [((200, {"data": [{"id": "other-model"}]}), DOWN),
+                                         (DOWN, (200, {"choices": [{"message": {"role": "assistant", "content": "ok"}}]}))])
+def test_a_first_refusal_gives_way_to_an_answer_that_proves_the_key(home, sgw, monkeypatch, second, chat):  # noqa: F811
+    g = sgw(models_replies=[(403, {"error": {"message": "Refused", "code": "invalid_api_key"}}), second], chat_replies=[chat])
+    _use(g, monkeypatch)
+    assert S.onboard({"provider": "meshpool", "key": KEY})["ok"] is True
+    assert C.read()["MESHPOOL_API_KEY"] == KEY
+
+
 @pytest.mark.parametrize("err", [{"message": "This key is not allowed to call this route."}, {"message": "Listing is off."},
                                  {"message": "The list is disabled", "code": "route_disabled"},
                                  {"message": "Model listing is disabled for this API key."},
@@ -178,6 +199,38 @@ def test_a_help_link_does_not_make_a_rate_limit_a_spent_allowance():
         "message": "Too many requests", "code": "rate_limit_exceeded",
         "help_url": "https://docs.example.com/errors/monthly_allowance_exceeded"}})
     assert classify_error(raw) == "rate_limit" and not ET.limit_reached(raw)
+
+
+@pytest.mark.parametrize("kind", ["", "azure-v1"])
+def test_a_plain_rate_limit_is_waited_for_whatever_words_the_app_puts_on_it(kind):
+    from meshpool_harness.core import endpoint as EP
+    body = {"error": {"message": "Too many requests"}}
+    raw = "meshpool HTTP 429: " + EP.explain(429, body, kind=kind or "generic", host="llm.meshpool.ai", model="m", key=KEY)
+    assert classify_error(raw) == "rate_limit" and classify_error(raw + " " + json.dumps(body)) == "rate_limit"
+    assert not ET.limit_reached(raw), raw
+    spent = {"error": {"message": "You exceeded your current quota", "code": "insufficient_quota"}}
+    assert classify_error(raw + " " + json.dumps(spent)) == "quota"
+
+
+def test_an_engine_call_waits_out_a_plain_rate_limit(home, sgw, monkeypatch):  # noqa: F811
+    from meshpool_harness.core import client as CL
+    ok = (200, {"choices": [{"message": {"role": "assistant", "content": "done"}, "finish_reason": "stop"}]})
+    g = sgw(chat_replies=[(429, {"error": {"message": "Too many requests"}})] * 3 + [ok])
+    _use(g, monkeypatch)
+    monkeypatch.setenv("MESHPOOL_API_KEY", KEY)
+    monkeypatch.setenv("MH_STREAM", "0")
+    monkeypatch.setattr(time, "sleep", lambda s: None)
+    got = CL.LiveClient("phase_2_build").chat(model="m", messages=[{"role": "user", "content": "hi"}])
+    assert got["choices"][0]["message"]["content"] == "done"
+
+
+def test_a_key_that_looks_like_an_error_code_is_not_spelled_out_in_words():
+    key = "team_alpha_desk_seven_key"
+    for body in ({"error": key}, json.dumps({"error": key}), '{"error": "' + key + '", "cut": "'):
+        got = ET.said(body, key)
+        assert "alpha" not in got, got
+    assert "alpha" not in ET.explain("HTTP 400: " + json.dumps({"error": key}), key=key)
+    assert ET.said({"error": "gateway_path_not_exposed"}, key) == "gateway path not exposed"
 
 
 def _stream(err: dict) -> str:
@@ -316,3 +369,19 @@ def test_a_recording_the_service_answered_twice_counts_twice(monkeypatch):
     monkeypatch.setattr(U, "record", lambda model, usage, **k: counted.append(usage))
     assert TR._post_chat("speech", b"x") == "hello"
     assert len(counted) == 2 and counted[0] is None and counted[1], counted
+
+
+@pytest.mark.parametrize("post", ["_post_chat", "_post_stt"])
+def test_a_recording_is_not_sent_again_once_the_limit_is_reached(task, monkeypatch, post):
+    from meshpool_harness.core import endpoint as EP
+    sent = []
+
+    def down(*a, **k):
+        sent.append(1)
+        raise urllib.error.HTTPError("http://x", 503, "down", {}, io.BytesIO(b""))
+    monkeypatch.setattr(EP, "urlopen", down)
+    monkeypatch.setattr(TR, "_endpoint", lambda: ("http://127.0.0.1:9/v1", KEY))
+    monkeypatch.setattr(TR.time, "sleep", lambda s: U.record("meshpool-balanced", {"prompt_tokens": 10**8, "completion_tokens": 10**6}, task=task))   # another call spends the rest
+    with pytest.raises(RuntimeError, match="spending limit is reached"):
+        getattr(TR, post)("speech", b"x", task=task)
+    assert len(sent) == 1

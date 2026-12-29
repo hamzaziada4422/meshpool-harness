@@ -38,7 +38,10 @@ _REASON = {400: "bad request", 401: "unauthorized", 402: "payment required", 403
 def _redact(text: str, key: str = "") -> str:
     from meshpool_harness.core import endpoint as EP
     from meshpool_harness.redact import redact
-    return redact(EP.redact_key(str(text or ""), key))
+    out = EP.redact_key(str(text or ""), key)
+    if "_" in str(key or ""):                            # a code is shown as words (_readable_code), so a key like one is too
+        out = EP.redact_key(out, " ".join(key.replace("_", " ").split()))
+    return redact(out)
 
 
 _UUID = r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}"
@@ -115,7 +118,8 @@ def limit_reached(text: str) -> bool:
         return True
     if codes and codes[0] >= 500 and _NOT_CHECKED.search(t):
         return False
-    t = _THINK_BUDGET.sub(" ", without_links(t))
+    from meshpool_harness.core.endpoint import UNSURE_429
+    t = _THINK_BUDGET.sub(" ", without_links(t).replace(UNSURE_429, " "))
     return bool(_LIMIT_REACHED.search(t) or _QUOTA_GONE.search(t) and not _RATE.search(t))
 
 

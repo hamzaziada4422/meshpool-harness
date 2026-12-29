@@ -482,6 +482,10 @@ def _msg(body, key: str = "") -> tuple[str, str]:
     return redact_key(_from_json({k: d.get(k) for k in ("message", "detail")}), key)[:200], str(d.get("code") or "")
 
 
+# The app's own words for a 429 that gives no reason. errtext.limit_reached skips them: they are no proof of a spent quota.
+UNSURE_429 = "is limiting requests or your quota is used up"
+
+
 def redact_key(text: str, key: str) -> str:
     """`text` with every whole occurrence of `key` replaced by ***. A key of 8+ characters only, and only where it is
     not part of a longer word of letters and digits (a short key must not mangle ordinary words); punctuation next to
@@ -577,7 +581,7 @@ def explain(status: int, body=None, *, kind: str = "generic", host: str = "", mo
         out.append("meshpool switches to it for the o-series and gpt-5 models by name; if your deployment has another "
                    "name, the next try fixes it automatically.")
     elif status == 429:
-        out = [f"{who} is limiting requests or your quota is used up (429)."]
+        out = [f"{who} {UNSURE_429} (429)."]
         out.append("Wait a minute and try again. On Azure, raise the deployment's tokens-per-minute quota; "
                    "elsewhere check the plan's limits and balance." if az else
                    "Wait a minute and try again, and check your plan's limits and balance.")

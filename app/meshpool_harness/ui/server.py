@@ -542,7 +542,8 @@ def _pick_served(ids: list) -> str:
 def _meshpool_key_list(base: str, key: str):
     """Check a meshpool key by reading GET {base}/models: the list is free, a chat call is not. Returns (result, used)
     when the list decided (a 200 list, a 401, or no connection). None means the list could not be read, so the chat
-    check still has to run."""
+    check still has to run. A 403 that names the key raises _KeyRefused: the chat check runs too, but silence after it is
+    no proof of a good key."""
     from meshpool_harness import provider_setup as PS
     for cand in PS._candidates(base):
         status, data, err = PS._get(cand.rstrip("/") + "/models", PS._headers("openai", key, cand))
@@ -554,14 +555,18 @@ def _meshpool_key_list(base: str, key: str):
         if status == 401:
             return {"ok": False, "status": 401}, cand
         if status not in (200, 404):
+            data = _without_key(data, key)
+            if status == 403 and _refuses_key(data):
+                raise _KeyRefused(status, PS.explain(status, data, base=cand), True)
             return None                         # 5xx, 403: the chat check may still tell
     return None                                 # no candidate has a list (404, a web page): fall back to the chat check
 
 
-def _try_served_model(first: dict, base: str, key: str, spend: dict) -> tuple:
+def _try_served_model(first: dict, base: str, key: str, spend: dict, refused=None) -> tuple:
     """The model list could not be read and the check on the default model failed for a reason that is not the key: the
     model is missing or off, or the service had a fault. The free list is read once more: a list means that the key is
-    good, and gives a model in place of a default that is missing or off. No second chat is paid for. (result, model, spend)."""
+    good, and gives a model in place of a default that is missing or off. No second chat is paid for. `refused`: what the
+    first read of the list said against the key; it counts unless the list can be read now. (result, model, spend)."""
     from meshpool_harness import provider_setup as PS
     from meshpool_harness import providers as PV
     try:
@@ -570,6 +575,8 @@ def _try_served_model(first: dict, base: str, key: str, spend: dict) -> tuple:
         if e.status == 401 or e.off or not first.get("model_denied"):       # a model that is off: the service knows the key
             return {"ok": False, "status": e.status, "detail": e.why}, "", spend
         ids = None
+    if ids is None and refused:
+        return {"ok": False, "status": refused.status, "detail": refused.why}, "", spend
     if ids is None and first.get("missing_model"):
         return first, "", spend                          # nothing says that the service knows this key
     ids = [i for i in ids or [] if i != PV.DEFAULT_MODEL or int(first.get("status") or 0) >= 500]
@@ -613,7 +620,12 @@ def onboard(body: dict) -> dict:
     # provider made meshpool answer 404, so the right key read as refused
     r, used = {"ok": False, "detail": ""}, base
     spend: dict = {}
-    listed = _meshpool_key_list(base, key) if which == "meshpool" and not model else None
+    listed = refused = None
+    if which == "meshpool" and not model:
+        try:
+            listed = _meshpool_key_list(base, key)
+        except _KeyRefused as e:
+            refused = e
     if listed is not None:
         r, used = listed
         spend = PS.seen_spend()                  # the list reply may still carry the key's spend and limit
@@ -638,7 +650,7 @@ def onboard(body: dict) -> dict:
                 break                         # a 404 that names a missing model came from the right address
         if not r.get("ok") and which == "meshpool" and not model and (
                 r.get("missing_model") or r.get("model_denied") or int(r.get("status") or 0) >= 500):
-            r, model, spend = _try_served_model(r, used, key, spend)
+            r, model, spend = _try_served_model(r, used, key, spend, refused)
     if not r.get("ok"):
         detail = _key_refused(which, used, key) if r.get("status") == 401 else ""
         if which == "meshpool" and r.get("status") == 0 and not detail:
