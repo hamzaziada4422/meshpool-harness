@@ -8,9 +8,6 @@ import pytest
 
 from meshpool_harness import diagnostics as DG
 from meshpool_harness import prewarm as PW
-from meshpool_harness import redact as R
-from meshpool_harness.agent import compaction
-from meshpool_harness.agent import private as PRIV
 from meshpool_harness.core.private_words import PrivateWords
 
 
@@ -63,46 +60,11 @@ def test_the_end_of_a_name_is_not_another_file(tmp_path, said, named):
     assert {p.name for p in PW.candidates([], tmp_path, said)} == named
 
 
-def test_the_rest_of_a_long_summary_is_asked_for_without_the_values(monkeypatch):
-    """A summary cut at the output limit is sent back to be continued: what the model wrote is searched too."""
-    from meshpool_harness.core.client import LiveClient
-    sent = []
-
-    def send(self, *, messages, **kw):
-        sent.append(json.dumps(messages))
-        first = len(sent) == 1
-        return {"choices": [{"message": {"content": "Write to [email-1] or call +44 20 7946 0958. " if first else "[email-1] again."},
-                             "finish_reason": "length" if first else "stop"}]}
-    monkeypatch.setattr(LiveClient, "_send", send)
-    r = PRIV.Helper(_Agent(), "compact").chat(model="m", messages=[{"role": "user", "content": "sara.adel@contoso-demo.com"}], max_tokens=2800)
-    assert len(sent) == 2 and "7946" not in sent[1] and "sara" not in sent[1] and "[email-2]" not in sent[1]
-    assert r["choices"][0]["message"]["content"].count("sara.adel@contoso-demo.com") == 2
-
-
-def test_a_home_folder_is_a_tilde_as_before():
-    """A word for it took the full stop behind the name along, and a path was written that is not there."""
-    w = PRIV.words(_Agent())
-    for text, sent in ((r"Look in C:\Users\nick\work", r"Look in ~\work"), ("My files are in /home/bob.", "My files are in ~"),
-                       ("Your notes live in `/home/bob`.", "Your notes live in `~"), (r'{"stdout":"/home/bob\n","code":0}', '{"stdout":"~","code":0}')):
-        assert w.hide(text) == sent == R.scrub_personal(text) and w.hide(text, False) == text
-    assert "home" not in PRIV.NOTE and not w._value
-
-
-def test_a_summary_is_cut_between_two_words():
-    class Client:
-        def chat(self, **kw):
-            return {"choices": [{"message": {"content": "word " * 158 + "sara.adel@contoso-demo.com"}}]}
-    b = {"task": 100, "reply": 300, "note": 800}
-    note = compaction._summarize_once([], "t", Client(), "m", b, "", "", 1000)
-    assert note.endswith("word") and "sara" not in note
-
-
-@pytest.mark.parametrize("numbers", [True, False])
 @pytest.mark.parametrize("text", [
     '{"to": "sara.adel@contoso-demo.com", "to": "x"}', '{"a": [{"to": "sara.adel@contoso-demo.com", "to": 1}]}',
     '{"sara.adel@contoso-demo.com": 1, "sara.adel@contoso-demo.com": 2}'])
-def test_a_key_that_stands_twice_in_a_tool_call_hides_nothing_from_the_search(text, numbers):
-    sent = PrivateWords().hide_arguments(text, numbers)
+def test_a_key_that_stands_twice_in_a_tool_call_hides_nothing_from_the_search(text):
+    sent = PrivateWords().hide_arguments(text)
     assert "sara" not in sent and json.loads(sent)
 
 

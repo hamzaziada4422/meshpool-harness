@@ -5809,14 +5809,15 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
                 finally:
                     self._no_tools = self._less_think = False
                 native = bool(msg.get("tool_calls"))
-                msg = self._text_tools(msg)             # a model without tool calling asks for tools in text (W-02)
+                msg = PRIV.read_calls(self, msg, self._text_tools)     # a model without tool calling asks for tools in text (W-02)
                 if not tools_off and not msg.get("tool_calls"):
                     from meshpool_harness.core import textcalls as _TC
                     try:
                         offered = [t["function"]["name"] for t in self.tool_schemas()] + TS.known(self)
                     except Exception:  # noqa: BLE001
                         offered = []
-                    found = _TC.recover(msg, offered)
+                    msg = PRIV.read_calls(self, msg, lambda m: (_TC.recover(m, offered), m)[1])
+                    found = bool(msg.get("tool_calls"))
                     if (PCALL.receive(self, msg) or found) and streamed:
                         self.emit({"type": "stream_reset"})   # the raw call text was shown as it streamed: drop it
                         streamed = False
@@ -7636,8 +7637,7 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
         except Exception:  # noqa: BLE001 - extra context: never fail a compaction over it
             att = ""
         from meshpool_harness import providers as PV
-        r = compaction.compact_history(self.messages, client=PRIV.Helper(self, "compact"),
-                                       model=PV.helper_model(chat_model=self.current_model()), win=win,
+        r = compaction.compact_history(self.messages, model=PV.helper_model(chat_model=self.current_model()), win=win,
                                        focus=str(focus or "").strip(), keep=keep, attempts=att)
         if r:
             try:
@@ -8022,12 +8022,9 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
                              if k not in ("model", "messages", "max_tokens", "max_completion_tokens", "temperature")}
                     if "reasoning_effort" in extra:      # the Responses API names it reasoning.effort
                         extra["reasoning"] = {"effort": extra.pop("reasoning_effort")}
-                    hid = PRIV.Request(self, numbers=True)
-                    led = SimpleLedger("agent") if hid.words is None else PRIV.hidden_already(SimpleLedger("agent"))
-                    resp = self._wait(led.chat, model=body["model"], messages=hid.body(body)["messages"],
+                    resp = self._wait(SimpleLedger("agent").chat, model=body["model"], messages=body["messages"],
                                       max_tokens=body.get("max_tokens") or body.get("max_completion_tokens") or 8192,
                                       temperature=body.get("temperature"), extra=extra, retries=0)
-                    resp = hid.reply(resp)
                 else:
                     h = GW.health(base, key, body["model"])
                     if h.is_down() and not self._await_endpoint(h, base, key, body["model"]):

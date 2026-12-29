@@ -1,5 +1,4 @@
-"""What was hidden before stays hidden: cards beside other numbers, long names of keys, an address behind a drive. A large
-folder does not hold up the turn."""
+"""A git address, arguments of any depth, and a large folder that does not hold up the turn."""
 from __future__ import annotations
 
 import sys
@@ -8,13 +7,8 @@ from pathlib import Path
 
 import pytest
 
-from meshpool_harness import config as C
 from meshpool_harness import prewarm as PW
-from meshpool_harness import redact as R
 from meshpool_harness.core.private_words import PrivateWords
-
-VISA = ["4111 1111 1111 1111", "4111-1111-1111-1111", "4111 1111-1111 1111", "4111111111111111", "41111111 11111111"]
-AMEX = ["3782 822463 10005", "3782-822463-10005"]
 
 
 @pytest.fixture(autouse=True)
@@ -22,23 +16,9 @@ def _on(monkeypatch):
     monkeypatch.delenv("MH_SCRUB_PERSONAL", raising=False)
 
 
-@pytest.mark.parametrize("phone", ["+33 6 12 34 56 78", "+49 30 1234 5678", "+46 70 123 45 67", "+44 20 7946 0958", "+49 30 123456 12"])
-def test_a_whole_phone_number_is_one_value(phone):
-    w = PrivateWords()
-    assert w.hide(f"Call {phone} today") == "Call [phone-1] today" and w.show("[phone-1]") == phone
-
-
-@pytest.mark.parametrize("text", [r"Open C:\reports\ruser@corp.test\invoice.txt", r"Open \\server\share\ruser@corp.test\invoice.txt",
-                                  r"Open reports\ruser@corp.test\invoice.txt"])
-def test_an_address_in_a_folder_is_hidden_where_it_always_was(text):
-    w = PrivateWords()
-    assert w.hide(text) == text.replace("ruser@corp.test", "[email]") and w.show("[email-1]") == "[email-1]"
-
-
 def test_a_git_address_behind_a_written_line_break_comes_back():
     text, w = r"remote:\ngit@github.com:org/repo.git\ngit@github.com\n", PrivateWords()
-    assert w.show(w.hide(text, numbers=False)) == text and w.hide("git@github.com") == "git@github.com"
-    assert w.hide(text) == R.scrub_personal(text)                  # where the last release took "ngit@..." for an address
+    assert w.show(w.hide(text)) == text and w.hide("git@github.com") == "git@github.com"
 
 
 def test_deeply_nested_arguments_do_not_stop_the_request():
@@ -54,7 +34,7 @@ def test_deeply_nested_arguments_do_not_stop_the_request():
         sys.setrecursionlimit(limit)
 
 
-def test_only_cards_and_social_security_numbers_leaves_a_folder_name_alone(monkeypatch):
+def test_only_social_security_numbers_leaves_a_folder_name_alone(monkeypatch):
     text = r"Open C:\work\robin@corp.test\info.txt"
     assert PrivateWords("sensitive").hide(text) == text
 

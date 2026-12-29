@@ -1,4 +1,4 @@
-"""Cards in any spacing, one chat's values in that chat only, and the file that was named."""
+"""One chat's values in that chat only, and the file that was named."""
 from __future__ import annotations
 
 import json
@@ -7,7 +7,6 @@ from types import SimpleNamespace
 import pytest
 
 from meshpool_harness import prewarm as PW
-from meshpool_harness import redact as R
 from meshpool_harness.agent import private as PRIV
 from meshpool_harness.agent.core import Agent
 from meshpool_harness.core import compat

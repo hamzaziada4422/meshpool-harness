@@ -139,12 +139,13 @@ FIELDS = [
      "/grade and helpers it starts share the task's money). A call that could take the task past it is not sent."),
     ("MH_SCRUB_PERSONAL", "Hide personal data from the model", "", "Empty (the default) or 1: email addresses and "
      "US social security numbers are replaced in every chat request before it leaves this computer, except an address written so that it "
-     "cannot be told where it begins or ends, or that is part of the name of a file, which most chats send as it is. Phone numbers, card numbers and the "
-     "user name in home folder paths are replaced only for models that use the Responses interface (not a ChatGPT sign-in), in the summary of a long "
-     "chat and in Office files meshpool builds itself, not yet in other chats. In a chat each address and number has its own word, such as "
-     "[email-1], and the real one is put back in the reply and in the files it writes. Another agent in the app (Hermes, Codex, OpenCode, Pi, "
+     "cannot be told where it begins or ends, or that is part of the name of a file, which most chats send as it is. In most chats each one has its "
+     "own word, such as [email-1], and the real one is put back in the reply and in the files it writes; phone numbers, card numbers and the user name "
+     "in home folder paths are sent there as they are. For models that use the Responses interface (not a ChatGPT sign-in), in the summary of a long "
+     "chat and in Office files meshpool builds itself, those are replaced too, all with plain words ([email], [phone], [SSN], [card], ~) that are "
+     "not put back. Another agent in the app (Hermes, Codex, OpenCode, Pi, "
      "Claude Code) gets your request as you wrote it, also when meshpool hands it Office work by itself. "
-     "2: only social security numbers, and card numbers in the same places. 0: nothing is "
+     "2: only social security numbers, and card numbers where those are replaced. 0: nothing is "
      "hidden. Incident logs and support reports always hide all of them."),
     ("MH_COMMAND_JUDGE", "Safety check for commands", "0", "On: a command that would ask first gets a short check on "
      "your model, and runs without a question when the check finds it plainly harmless (reads, counts, conversions, "

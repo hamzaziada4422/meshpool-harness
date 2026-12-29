@@ -1,14 +1,12 @@
-"""Hiding personal data, a second look: cards with their date, figures that look like cards, map keys, a reply cut off."""
+"""Hiding personal data, a second look: a field named by an address, a reply cut off, which file is read ahead."""
 import json
-import time
 
 import pytest
 
 from meshpool_harness import diagnostics as DG
 from meshpool_harness import prewarm as PW
 from meshpool_harness.agent import private as PRIV
-from meshpool_harness.core import private_words as W
-from meshpool_harness.redact import HIDDEN, scrub_personal
+from meshpool_harness.redact import HIDDEN
 
 MAIL = "pat@contoso-demo.com"
 

@@ -4,13 +4,11 @@ import sys
 import time
 from pathlib import Path
 
-import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from test_agent_stream import Srv, _env, agent, chunk, deltas, js, reply, sse  # noqa: E402, F401
 
-from meshpool_harness.agent import core  # noqa: E402
 from meshpool_harness.agent import private as PRIV  # noqa: E402
 from meshpool_harness.agent.core import Agent  # noqa: E402
 from meshpool_harness.core import private_words as PW  # noqa: E402
@@ -41,15 +39,11 @@ def ask(a, text):
 
 # ---- failing tests proving real breaks -------------------------------------------------------------------------
 
-def test_summarised_chat_keeps_real_values_and_no_placeholders_in_history(tmp_path, monkeypatch):
-    def summarize_reply(h):
-        body = s.reqs[-1]["body"]
-        text = json.dumps(body, ensure_ascii=False)
-        em = "[email-1]" if "[email-1]" in text else "[email]"
-        ph = "+20 [phone-1]" if "+20 [phone-1]" in text else "[phone]"      # the rule takes the number without its country code
-        js(reply(f"Summary: send invoice to {em} and call {ph}."))(h)
-
-    s = Srv(sse(chunk("Noted [email-1]."), chunk(finish="stop")), summarize_reply)
+def test_a_summarised_chat_keeps_the_plain_words_and_goes_on_with_its_own(tmp_path, monkeypatch):
+    """The summary of a long chat has "[email]" and "[phone]", as before, and the values are not put back. What was said
+    outside it is untouched, and its address keeps its word."""
+    s = Srv(sse(chunk("Noted [email-1]."), chunk(finish="stop")), js(reply("Summary: send the invoice to [email] and call [phone].")),
+            sse(chunk("Sent to [email-1]."), chunk(finish="stop")))
     a = agent(tmp_path, s, monkeypatch)
     a.messages = [{"role": "system", "content": "You help."}]
     ask(a, f"Main task: contact {MAIL1} at {PHONE_INTL}.")
@@ -57,15 +51,13 @@ def test_summarised_chat_keeps_real_values_and_no_placeholders_in_history(tmp_pa
         a.messages.append({"role": "assistant", "content": f"Step {i}: checked {MAIL1} and {PHONE_INTL}."})
         a.messages.append({"role": "user", "content": f"Continue step {i} for {MAIL1}."})
     r = a.compact_now()
-    s.close()
     assert r and r["model"] is True
-    summary_msg = a.messages[2]["content"]
-    assert MAIL1 in summary_msg and PHONE_INTL in summary_msg
-    assert "[email]" not in summary_msg and "[phone]" not in summary_msg
-    assert "[email-1]" not in summary_msg and "[phone-1]" not in summary_msg
+    assert "Summary: send the invoice to [email] and call [phone]." in a.messages[2]["content"]
     compact_wire = sent(s, -1)
-    assert MAIL1 not in compact_wire and "123 4567" not in compact_wire
-    assert "[email-1]" in compact_wire
+    assert MAIL1 not in compact_wire and "123 4567" not in compact_wire and "[email-1]" not in compact_wire
+    assert ask(a, f"Send it to {MAIL1}")["content"] == f"Sent to {MAIL1}."
+    s.close()
+    assert MAIL1 not in sent(s, -1)
 
 
 def test_json_escape_splitting_email_and_ssn_is_sent_as_written(tmp_path, monkeypatch):
@@ -136,25 +128,6 @@ def test_non_streaming_dict_tool_arguments_restore_real_value_in_file_and_histor
     s.close()
     assert (tmp_path / "out.txt").read_text(encoding="utf-8") == f"To: {MAIL1}\n"
     assert "[email-1]" not in json.dumps(a.messages)
-
-
-def test_responses_wire_hides_the_home_folder_as_before(tmp_path, monkeypatch):
-    monkeypatch.setenv("MH_WIRE", "responses")
-    s = Srv(js({
-        "id": "r1",
-        "status": "completed",
-        "output": [{"type": "message", "content": [{"type": "output_text", "text": "Sent ~/work/report.py to [email-1]."}]}],
-        "usage": {"input_tokens": 2, "output_tokens": 2},
-    }))
-    a = agent(tmp_path, s, monkeypatch)
-    caps = a._caps(a.current_model())
-    monkeypatch.setattr(a, "_caps", lambda *_a, **_kw: type(caps)(**{**caps.__dict__, "wire": "responses"}))
-    out = ask(a, f"Open /home/acct1/work/report.py for {MAIL1}")
-    s.close()
-    wire = sent(s)
-    assert MAIL1 not in wire and "[email-1]" in wire
-    assert "/home/acct1" not in wire and "~/work/report.py" in wire
-    assert out["content"] == f"Sent ~/work/report.py to {MAIL1}."
 
 
 def test_figures_table_rows_signed_amounts_and_retina_filenames_are_not_hidden(tmp_path, monkeypatch):

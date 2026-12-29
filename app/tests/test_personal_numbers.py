@@ -29,8 +29,7 @@ def test_a_long_line_is_quick_and_keeps_assignment_redaction():
         t0 = time.perf_counter()
         shown = DG._log_line(line, "")
         assert len(shown) <= 400 and (shown in line or shown == "(one long word)")
-        for numbers in (True, False):
-            assert PW.PrivateWords().hide(line, numbers) == line
+        assert PW.PrivateWords().hide(line) == line
         assert time.perf_counter() - t0 < 5.0, (line[:16], len(line))
 
     assert redact("OPENAI_API_KEY=abcdef123456") == f"OPENAI_API_KEY={HIDDEN}"

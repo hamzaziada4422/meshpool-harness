@@ -19,14 +19,14 @@ def w():
 def test_one_value_one_placeholder(w):
     assert w.hide(f"{A} and {B}, then {A}") == "[email-1] and [email-2], then [email-1]"
     assert w.hide(f"cc {B}") == "cc [email-2]"
-    assert w.hide("call +20 100 123 4567 or (415) 555-0132") == "call +20 [phone-1] or [phone-2]"
-    assert w.hide("ssn 123-45-6789, card 4111 1111 1111 1111") == "ssn [ssn-1], card [card-1]"
+    numbers = "call +20 100 123 4567 or (415) 555-0132, card 4111 1111 1111 1111"
+    assert w.hide(numbers) == numbers and w.hide("ssn 123-45-6789") == "ssn [ssn-1]"        # numbers may be a table's figures
     assert w.show("[Email-1] [email-9] email-1 [ssn-1]") == f"{A} [email-9] email-1 123-45-6789"
 
 
 def test_arabic_text_around_an_address(w):
     t = f"ابعت الملف إلى {A} اليوم، ورقمه +20 100 123 4567."
-    assert w.hide(t) == "ابعت الملف إلى [email-1] اليوم، ورقمه +20 [phone-1]." and w.show(w.hide(t)) == t
+    assert w.hide(t) == "ابعت الملف إلى [email-1] اليوم، ورقمه +20 100 123 4567." and w.show(w.hide(t)) == t
 
 
 def test_figures_dates_and_ids_stay(w):
@@ -64,20 +64,19 @@ def test_messages_are_copied_and_unchanged_ones_are_the_same(w):
 
 def test_an_address_behind_an_escape_in_a_tools_output_gets_no_word(w):
     t = '{"text": "to\\n' + A + '\\t' + B + ' and ' + B + '"}'
-    assert w.hide(t) == '{"text": "to\\[email]\\[email] and [email-1]"}' and w.show("[email-1]") == B
-    assert w.hide(t, numbers=False) == t.replace("and " + B, "and [email-1]")
+    assert w.hide(t) == t.replace("and " + B, "and [email-1]") and w.show("[email-1]") == B
 
 
 def test_arguments_stay_valid_json_also_when_cut(w):
-    w.hide("call (415) 555-0132")
+    w.hide("ssn 123-45-6789")
     w._value["[email-1]"] = 'a"b\\c'                              # a value JSON has to escape
-    assert json.loads(w.show_arguments('{"a": "[email-1] [phone-1]"}')) == {"a": 'a"b\\c (415) 555-0132'}
-    assert w.show_arguments('{"a": "to [phone-1] an') == '{"a": "to (415) 555-0132 an'
+    assert json.loads(w.show_arguments('{"a": "[email-1] [ssn-1]"}')) == {"a": 'a"b\\c 123-45-6789'}
+    assert w.show_arguments('{"a": "to [ssn-1] an') == '{"a": "to 123-45-6789 an'
 
 
 def test_the_two_levels_and_off(monkeypatch):
     w = PW.PrivateWords("sensitive")
-    assert w.hide(f"{A} 123-45-6789 4111111111111111") == f"{A} [ssn-1] [card-1]"
+    assert w.hide(f"{A} 123-45-6789 4111111111111111") == f"{A} [ssn-1] 4111111111111111"
     for v, want in (("", "all"), ("1", "all"), ("2", "sensitive"), ("0", "")):
         monkeypatch.setenv("MH_SCRUB_PERSONAL", v)
         assert PW.level() == want
@@ -97,7 +96,7 @@ def test_every_cut_of_a_stream_gives_the_same_text(w):
 def test_text_already_searched_is_not_searched_again(w, monkeypatch):
     msgs = [{"role": "user", "content": f"{i} {A} " + "word " * 50} for i in range(200)]
     first = w.hide_messages(msgs)
-    monkeypatch.setattr(w, "_sub", lambda *a: pytest.fail("searched again"))
+    monkeypatch.setattr(w, "_addresses", lambda *a: pytest.fail("searched again"))
     assert w.hide_messages(msgs) == first
 
 
@@ -107,8 +106,7 @@ def test_round_trip_of_made_up_texts(w):
             "12%", "EGP 4,500", "مرحبا", "\n", "\\n", "\\", "a.b@", "C:\\new\\n", "https://a.contoso-demo.com/?q=1"]
     for _ in range(300):
         t = r.choice(["", " ", ", "]).join(r.choice(bits) for _ in range(r.randint(1, 9)))
-        sent = w.hide(t)
-        assert "\\" in t or "%" in t if "[email]" in sent else w.show(sent) == t, t       # behind a backslash it may be a folder: no word then
+        assert w.show(w.hide(t)) == t, t
 
 
 def test_from_several_threads(w):
@@ -116,14 +114,6 @@ def test_from_several_threads(w):
     ts = [threading.Thread(target=lambda i=i: out.append(w.hide(f"p{i % 5}@contoso-demo.com x{i}"))) for i in range(60)]
     [t.start() for t in ts], [t.join() for t in ts]
     assert len({o.split()[0] for o in out}) == 5
-
-
-def test_a_list_of_people_is_hidden():
-    w = PW.PrivateWords()
-    people = "Sara 415 555 0132\nOmar 415 555 0199\nMona 628 555 0110"
-    assert w.hide(people) == "Sara [phone-1]\nOmar [phone-2]\nMona [phone-3]"
-    assert w.hide("My number is 415 555 0132") == "My number is [phone-1]"
-    assert w.hide("Call +20 100 123 4567 EXT") == "Call +20 [phone-4] EXT"
 
 
 def test_arguments_are_read_as_the_text_they_stand_for():

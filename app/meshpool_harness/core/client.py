@@ -301,7 +301,6 @@ def _reset_probe() -> None:
 
 class LiveClient:
     notify = None                            # optional callable(text): told once after the first failure that a retry follows
-    hide = None                              # optional callable(text): a cut-off reply without its personal data, to send it back
 
     def __init__(self, phase: str = "phase_2_build"):
         self.phase = phase
@@ -356,8 +355,7 @@ class LiveClient:
         while n < self.CONTINUES and _cut_text(last):
             n += 1
             parts.append(last["choices"][0]["message"]["content"])      # only what this part added
-            said = "".join(parts)
-            more = list(messages) + [{"role": "assistant", "content": self.hide(said) if self.hide else said},
+            more = list(messages) + [{"role": "assistant", "content": "".join(parts)},
                                      {"role": "user", "content": self.CONTINUE_NOTE}]
             last = self._send(model=model, messages=more, max_tokens=max_tokens, **kw)
             r = _joined(parts, r, last)

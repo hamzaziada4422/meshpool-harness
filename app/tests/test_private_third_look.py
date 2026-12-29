@@ -1,8 +1,7 @@
-"""Card and phone numbers in more spellings, keys written with escapes in a log, and which file a message names."""
+"""Keys written with escapes in a log, and which file a message names."""
 from __future__ import annotations
 
 import sys
-import time
 from pathlib import Path
 
 import pytest
@@ -10,9 +9,7 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from meshpool_harness import diagnostics as DG  # noqa: E402
 from meshpool_harness import prewarm as PW  # noqa: E402
-from meshpool_harness import redact as R  # noqa: E402
 from meshpool_harness.agent import private as PRIV  # noqa: E402
-from meshpool_harness.core import private_words as WORDS  # noqa: E402
 
 
 def test_a_key_with_a_long_name_does_not_reach_the_report():

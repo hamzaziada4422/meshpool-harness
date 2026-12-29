@@ -319,10 +319,7 @@ def _summarize_once(steps: list, task: str, client, model, b: dict, focus: str, 
                                         + (f"\n\nThe user asked this summary to keep, in full detail: {focus[:1000]}"
                                            if focus else "")}],
             max_tokens=b["reply"], temperature=0.1, task_id="compact", role="worker")
-        note = (r["choices"][0]["message"].get("content") or "").strip()
-        if len(note) > b["note"]:                                # cut between two words: half an address is another address
-            note = re.sub(r"\S+\Z", "", note[:b["note"] + 1]).rstrip() or note[:b["note"]]
-        return note
+        return (r["choices"][0]["message"].get("content") or "").strip()[:b["note"]]
     except Exception:  # noqa: BLE001 - a failed summary must never stop the task
         return None
 

@@ -10,9 +10,7 @@ from meshpool_harness.core import private_words as PW
 MAIL1 = "acct1@contoso-demo.com"
 MAIL2 = "acct2@contoso-demo.com"
 MAIL3 = "acct3@contoso-demo.com"
-PHONE = "+20 100 123 4567"
-CARD = 4111111111111111
-CARD_BAD = 4111111111111112
+SSN = "123-45-6789"
 
 
 class _Agent:
@@ -69,77 +67,18 @@ def test_literal_placeholder_beside_unused_one_in_same_message():
     assert w.show(hidden) == "keep [email-1] and [email-2]"
 
 
-def test_card_integer_in_tool_arguments_is_hidden(monkeypatch):
-    a = _Agent()
-    req = PRIV.Request(a, numbers=True)
-    str_args = json.dumps({
-        "card": CARD,
-        "nested": [{"card": CARD}],
-        "bad_luhn": CARD_BAD,
-        "small": 42,
-        "phone_int": 4155550132,
-        "neg": -CARD,
-        "flag": True,
-        "off": False,
-        "flt": float(CARD),
-    })
-    obj_args = {
-        "card": CARD,
-        "bad_luhn": CARD_BAD,
-        "flag": True,
-        "flt": float(CARD),
-    }
-    msgs = [{"role": "assistant", "content": "", "tool_calls": [
-        {"id": "c1", "type": "function", "function": {"name": "pay", "arguments": str_args}},
-        {"id": "c2", "type": "function", "function": {"name": "pay", "arguments": obj_args}},
-    ]}]
-    before = json.dumps(msgs)
-    sent = req.body({"messages": msgs})
-    assert json.dumps(msgs) == before
-
-    out_str = json.loads(sent["messages"][0]["tool_calls"][0]["function"]["arguments"])
-    assert out_str["card"] == "[card-1]"
-    assert out_str["nested"] == [{"card": "[card-1]"}]
-    assert out_str["bad_luhn"] == CARD_BAD and isinstance(out_str["bad_luhn"], int)
-    assert out_str["small"] == 42
-    assert out_str["phone_int"] == 4155550132
-    assert out_str["neg"] == -CARD
-    assert out_str["flag"] is True and out_str["off"] is False
-    assert out_str["flt"] == float(CARD) and isinstance(out_str["flt"], float)
-
-    out_obj = sent["messages"][0]["tool_calls"][1]["function"]["arguments"]
-    assert out_obj == {"card": "[card-1]", "bad_luhn": CARD_BAD, "flag": True, "flt": float(CARD)}
-
-    # A time stamp in milliseconds goes out as a word when its digits pass the check of a card, as before; now it comes back, as text.
-    args = json.dumps({"at": [*range(1798515136000, 1798515136010)]})
-    w = PW.PrivateWords()
-    for sent in (json.loads(w.show_arguments(w.hide_arguments(args))), w.show_arguments(w.hide_arguments(json.loads(args)))):
-        assert [int(x) for x in sent["at"]] == json.loads(args)["at"]
-
-    # The same digits as text have the same word.
-    assert PRIV.words(a).hide(str(CARD)) == "[card-1]" and PRIV.words(a).show("[card-1]") == str(CARD)
-
-    # Sensitive level hides card integers too.
-    monkeypatch.setenv("MH_SCRUB_PERSONAL", "2")
-    a2 = _Agent()
-    sent2 = PRIV.Request(a2, numbers=True).body({"messages": [{"role": "assistant", "content": "", "tool_calls": [
-        {"id": "c1", "type": "function", "function": {"name": "pay", "arguments": json.dumps({"card": CARD})}},
-    ]}]})
-    assert json.loads(sent2["messages"][0]["tool_calls"][0]["function"]["arguments"]) == {"card": "[card-1]"}
-
-
 def test_reasoning_content_restored_on_reply_and_hidden_on_send():
     a = _Agent()
-    req = PRIV.Request(a, numbers=True)
+    req = PRIV.Request(a)
     req.body({"messages": [
-        {"role": "user", "content": f"Contact {MAIL1} or {PHONE}"},
+        {"role": "user", "content": f"Contact {MAIL1} or {SSN}"},
         {"role": "user", "content": "Template uses [email-1]"},
     ]})
 
-    raw_reasoning = "Need to contact [email-1] and +20 [phone-1], keeping [email-2] and [email-9]."
+    raw_reasoning = "Need to contact [email-1] and [ssn-1], keeping [email-2] and [email-9]."
     resp = req.reply(_reply_msg("Done for [email-1].", reasoning_content=raw_reasoning))
     shown_reasoning = resp["choices"][0]["message"]["reasoning_content"]
-    assert shown_reasoning == f"Need to contact {MAIL1} and {PHONE}, keeping [email-1] and [email-9]."
+    assert shown_reasoning == f"Need to contact {MAIL1} and {SSN}, keeping [email-1] and [email-9]."
 
     # Show then hide within one chat gives back the same text letter for letter.
     sent_again = req.body({"messages": [resp["choices"][0]["message"]]})

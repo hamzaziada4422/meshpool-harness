@@ -1,8 +1,10 @@
 """Personal data on the chat's own requests. What the person typed, the files the agent read and the results of its tools
-go out with a numbered placeholder ("[email-1]") in place of each email address and social security number, and where these
-were always taken out also in place of each phone number and card number, and ~ for a home folder (core/private_words.py). The
-reply comes back with the real values in their place, so the answer reads normally and a file or command the model writes holds the real value, never the placeholder. MH_SCRUB_PERSONAL=2 leaves
-out addresses, phone numbers and folders, 0 turns it off. The chat's own history always holds the real values."""
+go out with a numbered placeholder ("[email-1]") in place of each email address and social security number
+(core/private_words.py). The reply comes back with the real values in their place, so the answer reads normally and a file or
+command the model writes holds the real value, never the placeholder. MH_SCRUB_PERSONAL=2 leaves out addresses, 0 turns it off.
+The chat's own history always holds the real values.
+Not here: chats on the Responses interface and the summary of a long chat. core/wire.SimpleLedger writes "[email]", "[phone]",
+"[SSN]", "[card]" and "~" there, for good, as it always did."""
 from __future__ import annotations
 
 import json
@@ -11,7 +13,7 @@ from meshpool_harness.core import private_words as PW
 
 # Said on every request while this is on, not only once something was hidden: a line that comes and goes would change the
 # start of the conversation, and the provider would read all of it again at full price.
-NOTE = ("Personal details may appear as placeholders such as [email-1] or [phone-2]. Each one stands for one real value. "
+NOTE = ("Personal details may appear as placeholders such as [email-1] or [ssn-2]. Each one stands for one real value. "
         "Write it exactly as it is, brackets included, wherever the real value belongs, also in files and commands: the real "
         "value is put back on this computer. It may hold spaces, so in a command put it in quotes. Do not explain the placeholders or ask for the values behind them.")
 
@@ -53,18 +55,15 @@ def _with_note(messages: list) -> list:
 class Request:
     """One request and its reply. With the setting off every method hands back what it was given."""
 
-    def __init__(self, agent, numbers: bool = False):
-        """numbers: also phone numbers, card numbers and home folders. For a request that goes through SimpleLedger
-        (core/wire.py), which takes them out itself where hidden_already() was not said."""
+    def __init__(self, agent):
         self.words = words(agent)
-        self.numbers = numbers
         self._open: list = []                            # the streams that may still hold back part of a placeholder
 
     def body(self, body: dict) -> dict:
         """A copy of body to send; body itself keeps the real values."""
         if self.words is None or not isinstance(body, dict) or not isinstance(body.get("messages"), list):
             return body
-        return {**body, "messages": _with_note(self.words.hide_messages(body["messages"], self.numbers))}
+        return {**body, "messages": _with_note(self.words.hide_messages(body["messages"]))}
 
     def live(self, fn):
         """fn, given the streamed text with the real values in it."""
@@ -96,7 +95,10 @@ class Request:
                 continue
             c = m.get("content")
             if isinstance(c, str):                       # cut off inside a placeholder: the next request writes it whole
-                m["content"] = self.words.show(_without_piece(c) if _cut_off(ch) else c)
+                c = _without_piece(c) if _cut_off(ch) else c
+                m["content"] = self.words.show(c)
+                if "\\u" in c:                           # a tool call written in it may spell a placeholder: read_calls
+                    self.words.said = (m["content"], c)
             elif isinstance(c, list):
                 m["content"] = [{**p, "text": self.words.show(p["text"])}
                                 if isinstance(p, dict) and isinstance(p.get("text"), str) else p for p in c]
@@ -112,33 +114,25 @@ class Request:
         return resp
 
 
+def read_calls(agent, msg: dict, read) -> dict:
+    """read(msg), which finds the tool calls a reply wrote as text. It reads what the model wrote, and the real values are
+    put into the calls it found: in JSON "\\u005bemail-1\\u005d" is "[email-1]" only once the call is read. Never into
+    the text with the values in it already: there "[email-1]" may be the person's own word."""
+    w = words(agent)
+    shown_text, said = (w.said if w is not None else None) or (None, None)
+    if said is None or msg.get("tool_calls") or msg.get("content") != shown_text:
+        return read(msg)
+    got = read({**msg, "content": said})
+    if not got.get("tool_calls"):
+        return msg
+    return {**got, "content": w.show(got.get("content")), "tool_calls": [
+        {**c, "function": {**c["function"], "arguments": w.show_arguments(c["function"]["arguments"])}} for c in got["tool_calls"]]}
+
+
 def shown(agent, text: str) -> str:
     """text with the real values in it: what a service said about a request may quote a placeholder."""
     w = words(agent)
     return text if w is None else w.show(text)
-
-
-def hidden_already(ledger):
-    """ledger, told that what it gets holds placeholders: a second look would take what the first one left for a number."""
-    if ledger is not None:
-        ledger.hidden = True
-    return ledger
-
-
-class Helper:
-    """A model client for a side call whose answer goes into the chat, such as the summary of its older part: it uses the
-    chat's own placeholders. Without them the summary said "[email]", and the address was gone from the chat for good."""
-
-    def __init__(self, agent, phase: str):
-        from meshpool_harness.core.client import LiveClient
-        self._agent, self._client = agent, LiveClient(phase)
-        if (w := words(agent)) is not None:
-            hidden_already(getattr(self._client, "ledger", None))
-            self._client.hide = lambda t: w.hide(w.show(t))
-
-    def chat(self, *, messages, **kw):
-        r = Request(self._agent, numbers=True)
-        return r.reply(self._client.chat(messages=r.body({"messages": messages})["messages"], **kw))
 
 
 def _cut_off(choice) -> bool:

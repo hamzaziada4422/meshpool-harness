@@ -69,25 +69,26 @@ detected. Your messages, the replies and the files keep the real values, on the 
 hides keys, the home folder, email addresses, phone numbers and card numbers.
 
 Every chat request to a model has email addresses and US social security numbers (written with dashes) taken out before it
-leaves this computer: in your messages, tool results, tool calls and file text. The exception is an address written so that
-it cannot be told where it begins or ends, or that is part of the name of a file: most chats send that one as it is, also when the
-same address was taken out elsewhere (examples below). Each one taken out is replaced with a numbered word
-such as `[email-1]`, and when the answer comes back meshpool puts the real value in again, so the reply reads normally and a
-file or command the model writes holds the real value.
+leaves this computer: in your messages, tool results, tool calls and file text. How depends on the kind of chat:
 
-Phone numbers, card numbers and the user name in a home folder path are taken out in fewer places so far: in chats with a
-model that is set to the Responses interface (not a ChatGPT sign-in), and in the summary of a long chat, where the numbers have
-a numbered word that is put back and the folder is `~`; and in the parts of meshpool that build slides, workbooks and documents on their own, which use the plain words `[email]`,
-`[phone]`, `[SSN]`, `[card]` and `~`. **In every other chat, phone and card numbers are sent as they are written.** The rules
-for them also take plain figures in a table for a phone or card number, and the model has to read those.
+- **Most chats** (the ChatGPT sign-in included) replace each address and social security number with a numbered word such as
+  `[email-1]`. When the answer comes back, meshpool puts the real value in again, so the reply reads normally and a file or
+  command the model writes holds the real value. **Phone numbers, card numbers and the user name in a home folder path are sent
+  as they are written:** the rules for them also take plain figures in a table for a phone or card number, and the model has to
+  read those. An address written so that it cannot be told where it begins or ends, or that is part of the name of a file, is
+  sent as it is too, also when the same address was taken out elsewhere (examples below).
+- **Chats with a model that is set to the Responses interface, the summary of a long chat, and the parts of meshpool that build
+  slides, workbooks and documents on their own** use the plain words `[email]`, `[phone]`, `[SSN]`, `[card]`, and `~` for the
+  home folder. These are not put back: the model may write `[email]` into the answer or into a file, and a summary keeps the
+  plain word in place of the value.
 
 What a connected tool server says about its own tools (their descriptions and default values) goes to the model as it is.
 
 What is not taken out: pictures and scanned pages, names and postal addresses, keys and passwords in a file (an agent may
 need them to fix that file), an address or number written in a way the rules do not know, an address right behind a backslash
 (`list\nina@...` may be a folder, or a line break as program code writes it), one with something else written against it (a character written as a
-code, an accented letter, a name in two scripts, `o'brien@...`), and a file named after an address (`nina@corp.test.csv`). These are sent as they are in most chats, and mostly as a plain `[email]` that is not put
-back in the others. Web search words are not taken out either. Another agent in the app (Hermes, Codex,
+code, an accented letter, a name in two scripts, `o'brien@...`), and a file named after an address (`nina@corp.test.csv`). Most chats
+send these as they are; the others mostly replace them with the plain `[email]`. Web search words are not taken out either. Another agent in the app (Hermes, Codex,
 OpenCode, Pi, Claude Code) gets your request as you wrote it. That includes Office work: where Hermes is set up, meshpool
 hands requests for workbooks and other Office files to it by itself. "Hide personal data from the model" in Settings (`MH_SCRUB_PERSONAL`) is on by default; `2` hides only social
 security numbers, and card numbers in the places above, and `0` hides nothing. This happens on this computer. It does not replace masking on the gateway (below).
