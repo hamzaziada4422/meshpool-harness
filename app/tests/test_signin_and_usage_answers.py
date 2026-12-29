@@ -87,7 +87,9 @@ DOWN = (503, {"error": {"message": "down"}})
 
 
 @pytest.mark.parametrize("err", [{"message": "Refused", "code": "invalid_api_key"}, {"message": "This key has expired."},
-                                 {"message": "Your account is suspended"}, {"message": "Token revoked", "code": "x"}])
+                                 {"message": "Your account is suspended"}, {"message": "Token revoked", "code": "x"},
+                                 {"message": f'API key "{KEY}" has been revoked.'},
+                                 {"message": "Invalid API key, cannot list models"}])
 def test_a_second_list_that_refuses_the_key_wins_over_a_model_that_is_off(home, sgw, monkeypatch, err):  # noqa: F811
     C.write({"MESHPOOL_API_KEY": OLD})
     g = sgw(models_replies=[DOWN, (403, {"error": err})], chat_replies=[MODEL_OFF])
@@ -97,7 +99,9 @@ def test_a_second_list_that_refuses_the_key_wins_over_a_model_that_is_off(home, 
 
 
 @pytest.mark.parametrize("err", [{"message": "This key is not allowed to call this route."}, {"message": "Listing is off."},
-                                 {"message": "The list is disabled", "code": "route_disabled"}])
+                                 {"message": "The list is disabled", "code": "route_disabled"},
+                                 {"message": "Model listing is disabled for this API key."},
+                                 {"message": "This model is disabled for your account."}])
 def test_a_closed_list_says_nothing_about_the_key(home, sgw, monkeypatch, err):  # noqa: F811
     g = sgw(models_replies=[DOWN, (403, {"error": err})], chat_replies=[MODEL_OFF])
     _use(g, monkeypatch)
@@ -115,10 +119,16 @@ def test_a_list_of_nothing_but_the_key_is_not_a_list(home, sgw, monkeypatch, fir
     assert C.read()["MESHPOOL_API_KEY"] == OLD
 
 
+def test_a_key_too_short_to_cut_out_is_not_a_model():
+    assert S._model_ids({"data": [{"id": "abc123"}]}, "abc123") is None
+
+
 def test_a_key_with_a_sign_that_json_escapes_is_cut_out_too():
     key = "sk-mp-back\\slash-0123456789"
     got = S._without_key({"error": {"message": f"The key {key} is blocked"}}, key)
     assert key not in got["error"]["message"] and "is blocked" in got["error"]["message"], got
+    said = {"error": {"message": 'a \\\nsuffix123 "b"', "n": [1, None, "\u0627"]}}
+    assert S._without_key(said, "\\nsuffix123") == said
 
 
 def test_an_error_beside_an_empty_list_is_not_a_list(home, sgw, monkeypatch):  # noqa: F811
@@ -185,12 +195,17 @@ def test_a_streamed_limit_with_a_number_as_code_is_still_a_spent_allowance():
     assert classify_error(text) == "rate_limit" and "rate_limit_error" not in text, text
 
 
-@pytest.mark.parametrize("field", ["code", "type"])
-def test_a_streamed_error_keeps_its_code_word_and_never_a_key(field):
-    assert "0123456789" not in _stream({"message": "Refused", field: KEY})
-    assert "abcdef" not in _stream({"message": "Refused", field: "sk-abcdefabcdef"})
-    assert "Bearer" not in _stream({"message": "Refused", field: "Bearer abc"})
-    assert classify_error(_stream({"message": "Refused", field: "insufficient_quota"})) == "quota"
+@pytest.mark.parametrize("key", [KEY, "abcdefghijklmnopqrstuvwx"])
+@pytest.mark.parametrize("err", [{"message": "Refused", "type": "{}"}, {"code": "{}"}, {"message": "The key {} is blocked"}])
+def test_a_key_that_the_service_repeats_is_never_in_the_usage_log(home, key, err):  # noqa: F811
+    C.write({"MESHPOOL_API_KEY": key})
+    text = _stream({k: v.replace("{}", key) for k, v in err.items()})
+    why = U.record_failed("m", why="x" * 60 + " " + text)["why"]
+    assert "HTTP 502" in why and key[:12] not in why, why
+
+
+def test_a_streamed_limit_told_in_words_with_spaces_is_spent():
+    assert classify_error(_stream({"code": 429, "type": "monthly allowance exceeded", "message": "Limit reached"})) == "quota"
 
 
 def test_a_streamed_budget_word_with_a_number_as_code_is_spent():

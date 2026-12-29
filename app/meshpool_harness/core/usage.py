@@ -1390,7 +1390,10 @@ def record_failed(model: str, *, base: str = "", source: str | None = None, task
     """Account a request that went out and got no usable reply (a timeout, a 429, a 5xx, a dropped stream). Whether the
     provider billed it is not known: it is counted as a call with no tokens, no reported usage and no price, so the
     totals say "cost not known" for it instead of leaving it out or calling it free (QA report: the app's own count
-    was one or two calls below the gateway's)."""
+    was one or two calls below the gateway's). `why` can quote the service, and a service can quote the key: it is hidden
+    before the text is cut and written."""
+    from meshpool_harness.core import errtext as ET
+    why = ET._redact(why, ET._saved_key())
     rec = record(model, None, base=base, source=source, task=task, reservation=reservation,
                  extra={"failed": True, "why": " ".join(str(why or "").split())[:120]})
     return rec
