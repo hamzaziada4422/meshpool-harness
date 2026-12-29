@@ -294,6 +294,26 @@ class Deck:
         """Two to four choices the deck weighs up, the recommended one first. Each keeps one colour in the whole deck."""
         self.hues = {str(n): c for n, c in zip(names, (MAIN, DARK, MARK, MUTED))}
 
+    def limits(self, entries):
+        """Limits on the choices in d.options(). Use numbers or sums, and give any reason to break a limit as the fifth item.
+        An empty list means there are no limits. Calling again replaces the list."""
+        example = 'd.limits([("work hours", "at most", 80, {"Rush": "7 * 12", "Steady": 72}, "a spare crew covers the extra work")])'
+        if not isinstance(entries, list):
+            raise ValueError(f"Give a list of limits. For example, {example}.")
+        parsed = []
+        for entry in entries:
+            if not isinstance(entry, (list, tuple)) or len(entry) not in (4, 5):
+                raise ValueError(f"Each limit needs a name, direction, bound, values by choice and optional reason. For example, {example}.")
+            what, direction, bound, values = entry[:4]
+            reason = entry[4] if len(entry) == 5 else None
+            if (not isinstance(what, str) or not what.strip() or not isinstance(direction, str) or direction not in ("at most", "at least")
+                    or not isinstance(values, dict)):
+                raise ValueError(f'Give a name, "at most" or "at least", a bound and a dict of values by choice. For example, {example}.')
+            if reason is not None and not isinstance(reason, str):
+                raise ValueError(f"Write the optional reason as text after the dict. For example, {example}.")
+            parsed.append((what.strip(), direction, bound, dict(values), (reason or "").strip()))
+        self._limits = parsed
+
     def _reader_advice(self):
         """What a reader of a screen deck would stumble on. Silent on a sheet, a hidden slide, and when in doubt."""
         if W < H:
@@ -540,6 +560,10 @@ class Deck:
             self._check_material()
         except Exception as e:
             print(f"The material was not checked ({type(e).__name__}: {str(e)[:120]}). Compare the figures yourself.")
+        try:
+            self._check_limits()
+        except Exception as e:
+            print(f"The limits were not checked ({type(e).__name__}: {str(e)[:120]}). Compare the choices yourself.")
 
     def _check_figures(self):
         """Every amount in slide text (cover and section pages too, not source, slide number or notes) must stand in
@@ -599,6 +623,83 @@ class Deck:
             eg = lost[0][1]
             self.notes.append((at, f'not found in {where}: {names}. Take it from there, give its sum as ("{eg}", "25 + 15"), or write ("{eg}", "assumed") and say so on the page. When the person wrote it in the chat, quote the line: d.given(.., text=".."). A figure nobody gave is written "not given", never made up.'))
 
+    def _check_limits(self):
+        """A known breach without a reason is a fault. Missing figures and reasons to put on a page are remarks."""
+        for current, previous in zip((self.notes, self.faults), self.__dict__.get("_limit_messages", ((), ()))):
+            current[:] = [item for item in current if item not in previous]
+        notes, faults = [], []
+        self._limit_messages = notes, faults
+        at = max(1, len(self.pages))
+
+        def say(what, fault=False):
+            current, tracked = (self.faults, faults) if fault else (self.notes, notes)
+            item = (at, what.encode("utf-8", "backslashreplace").decode("utf-8"))
+            if item not in current:
+                current.append(item)
+                tracked.append(item)
+
+        choices = {}
+        for name in self.hues:
+            name = name.strip()
+            choices.setdefault(name.casefold(), name)
+        entries = self.__dict__.get("_limits")
+        if entries is None:
+            if len(choices) >= 2:
+                say("Use d.limits() to give the limits the material sets. Use d.limits([]) if nothing limits the choice.")
+            return
+        if not entries:
+            return
+        if not choices:
+            say("Name the choices in d.options() so d.limits() can check them. Put the advised choice first.")
+            return
+
+        advised = next(iter(choices))
+        breaches, broken, unknown = [], set(), set()
+        for what, direction, raw_bound, raw_values, reason in entries:
+            bound = _limit_number(raw_bound)
+            if bound is None:
+                say(f'Cannot work out the limit for "{what}" in d.limits().')
+                unknown.update(choices)
+            values = {}
+            for choice, raw_value in raw_values.items():
+                key = choice.strip().casefold() if isinstance(choice, str) else None
+                if key in choices:
+                    value = _limit_number(raw_value)
+                    values[key] = value if values.get(key, value) == value else None
+            for key, name in choices.items():
+                value = values.get(key)
+                if value is None:
+                    said = "Cannot work out the value" if key in values else "Give a value"
+                    say(f'{said} for "{name}" under "{what}" in d.limits().')
+                    unknown.add(key)
+                elif bound is not None and _breaks_limit(value, direction, bound):
+                    broken.add(key)
+                    if key == advised:
+                        breaches.append((what, direction, bound, value, reason))
+
+        keepers = [f'"{name}"' for key, name in choices.items() if key not in broken and key not in unknown]
+        if keepers:
+            keeps = "keeps" if len(keepers) == 1 else "keep"
+            advise = "it" if len(keepers) == 1 else "one of them"
+            next_step = f'{", ".join(keepers)} {keeps} every limit. Advise {advise}, or give the reason'
+        elif unknown - broken:
+            next_step = "More figures are needed to tell which choices keep every limit. Give the reason"
+        else:
+            next_step = "None of the choices keeps every limit. Give the reason"
+        page_words = None
+        for what, direction, bound, value, reason in breaches:
+            breach = f'the advised choice "{choices[advised]}" breaks a limit. {what} is {_limit_said(value)}, {direction} {_limit_said(bound)}.'
+            if not reason:
+                say(f"{breach} {next_step} as a fifth entry and say it on a page.", fault=True)
+                continue
+            if page_words is None:
+                page_words = [_limit_page_words(p) for p in self.pages if p.slide._element.get("show") not in ("0", "false")]
+            words = _limit_words(reason)
+            longer = {word for word in words if len(word) >= 4}
+            told = any(len(longer & page) * 2 > len(longer) if longer else words <= page for page in page_words)
+            if words and not told:
+                say(f'{breach} Put the reason "{reason}" on a page.')
+
 
 _SUM_HOW = re.compile(r"^=?\s*[0-9\s+\-*/().]+$")
 _TEXT_FILE = {".md", ".txt", ".csv", ".tsv", ".json", ".html", ".htm"}
@@ -642,6 +743,38 @@ def _safe_sum(how):
         return value if value is not None and math.isfinite(value) else None
     except (SyntaxError, TypeError, ValueError, ArithmeticError, RecursionError):
         return None
+
+
+def _limit_number(value):
+    try:
+        if isinstance(value, str):
+            value = _safe_sum(value)
+        if isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value):
+            return value
+    except (OverflowError, ValueError):
+        pass
+    return None
+
+
+def _breaks_limit(value, direction, bound):
+    outside = value > bound if direction == "at most" else value < bound
+    if not outside or max(abs(value), abs(bound)) >= 2**53:
+        return outside  # isclose can round a large integer to the float it is being compared to.
+    return not math.isclose(value, bound, rel_tol=0, abs_tol=1e-9)
+
+
+def _limit_said(value):
+    return f"{value:,}".removesuffix(".0")
+
+
+def _limit_words(text):
+    return set(re.findall(r"[^\W\d_]+", text.casefold()))
+
+
+def _limit_page_words(page):
+    texts = _slide_texts(page)
+    texts += [cell.text for shape in page.slide.shapes if shape.has_table for cell in shape.table.iter_cells() if not cell.is_spanned]
+    return _limit_words(" ".join(texts))
 
 
 def _shown(text):
