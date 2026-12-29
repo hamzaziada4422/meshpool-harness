@@ -174,6 +174,15 @@ def test_each_workflow_job_installs_what_its_tests_import(job):
     assert _missing(have, only | {"conftest.py"} if only else None) == {}
 
 
+def test_a_failed_test_makes_the_run_red():
+    """The whole suite on Windows had 85 failed tests and the run was green (29 Dec 2026)."""
+    import yaml
+    text = (ROOT / ".github" / "workflows" / "tests.yml").read_text(encoding="utf-8")
+    for name, job in yaml.safe_load(text)["jobs"].items():
+        assert not job.get("continue-on-error"), name
+        assert not [s for s in job.get("steps") or [] if s.get("continue-on-error")], name
+
+
 def test_test_only_packages_with_a_copyleft_licence_are_never_shipped():
     """pymupdf (AGPL) and formulas (EUPL) are for the tests only."""
     for rel in SHIPPED:
