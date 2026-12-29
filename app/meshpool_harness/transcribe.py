@@ -22,8 +22,10 @@ from __future__ import annotations
 
 import base64
 import concurrent.futures as cf
+import contextlib
 import contextvars
 import hashlib
+import http.client
 import json
 import os
 import re
@@ -67,6 +69,10 @@ _LOCK = threading.Lock()
 _MODELS: dict = {}                           # (base, key) -> (time, ids)
 STATS = {"pieces": 0, "cached": 0}
 LANGUAGES = {"en": "English", "ar": "Arabic", "fr": "French", "de": "German", "es": "Spanish"}
+
+
+MAX_TOKENS = 4000                            # the longest answer asked for one part
+LIMIT_MARK = "[the spending limit is reached]"
 
 
 class SpendingLimit(RuntimeError):
@@ -263,20 +269,27 @@ def usable() -> tuple[bool, str]:
     return True, ""
 
 
+@contextlib.contextmanager
 def _hold(model, base):
+    """Room for one request below the limit of the task at work now; the request is counted for that same task."""
     from meshpool_harness.core import usage
+    task = usage.current()[0]
+    most = None if usage.price_for(model, base).get("source") != "unknown" else 0.0      # no price: it adds nothing
     try:
-        return usage.reserve(model, base=base, usd=0.0)
+        res = usage.reserve(model, base=base, max_tokens=MAX_TOKENS, task=task, usd=most)
     except usage.BudgetExceeded:
         raise SpendingLimit() from None
+    with res:
+        yield task, res
 
 
-def _count(model, base, key, reply, res, *, failed=""):
+def _count(model, base, key, reply, held, *, failed=""):
     from meshpool_harness.core import endpoint as EP, usage
     from meshpool_harness.core.swallowed import swallowed
+    task, res = held
     try:
         if failed:
-            usage.record_failed(model, base=base, source="audio", reservation=res, why=failed)
+            usage.record_failed(model, base=base, source="audio", task=task, reservation=res, why=failed)
             return
         reply = reply if isinstance(reply, dict) else {}
         raw = reply.get("usage")
@@ -293,7 +306,8 @@ def _count(model, base, key, reply, res, *, failed=""):
         if not usage.normalize(raw)["reported"]:
             extra.update({"in": 0, "est": False, "cost": None, "budget_cost": 0.0,
                           "price_src": "unknown", "peak_hour": False, "saved": None})
-        usage.record(model, raw, base=base, source="audio", reservation=res, extra=extra)
+        usage.record(model, raw, base=base, source="audio", task=task, reservation=res, extra=extra,
+                     served=str(reply.get("model") or ""))
     except Exception as e:  # noqa: BLE001 - a transcript survives an accounting error
         swallowed(RuntimeError(EP.redact_key(f"{type(e).__name__}: {e}", key)), "transcribe._count")
 
@@ -302,7 +316,7 @@ def _post_chat(model: str, mp3: bytes, language: str = "", prompt: str = PROMPT)
     from meshpool_harness.core import endpoint as EP
     if language:
         prompt += f" The language spoken is {LANGUAGES.get(language, language)}."
-    body = {"model": model, "temperature": 0, "max_tokens": 4000,
+    body = {"model": model, "temperature": 0, "max_tokens": MAX_TOKENS,
             "messages": [{"role": "system", "content": prompt},
                          {"role": "user", "content": [
                              {"type": "input_audio",
@@ -310,9 +324,9 @@ def _post_chat(model: str, mp3: bytes, language: str = "", prompt: str = PROMPT)
     fn = _TRANSPORT["chat"]
     base, key = _endpoint()
     if fn:
-        with _hold(model, base) as res:
+        with _hold(model, base) as held:
             rep = fn(body)
-            _count(model, base, key, rep, res)
+            _count(model, base, key, rep, held)
     else:
         url, out, hdrs = EP.chat_request(base, key, body)
         rep = _send(urllib.request.Request(url, data=json.dumps(out).encode("utf-8"),
@@ -331,9 +345,9 @@ def _post_stt(model: str, mp3: bytes, language: str = "") -> str:
     base, key = _endpoint()
     fn = _TRANSPORT["stt"]
     if fn:
-        with _hold(model, base) as res:
+        with _hold(model, base) as held:
             reply = fn(model, mp3, language)
-            _count(model, base, key, reply, res)
+            _count(model, base, key, reply, held)
         return EP.redact_key(str(reply).strip(), key)
     bound = "----meshpool" + uuid.uuid4().hex
     parts = [("model", model), ("response_format", "text")] + ([("language", language)] if language else [])
@@ -353,7 +367,7 @@ def _send(req, model, base, key, raw: bool = False):
     from meshpool_harness.core import endpoint as EP
     last = None
     for attempt in range(3):
-        with _hold(model, base) as res:
+        with _hold(model, base) as held:
             answered = False
             try:
                 with EP.urlopen(req, timeout=300) as r:
@@ -367,12 +381,12 @@ def _send(req, model, base, key, raw: bool = False):
                     reply = data
             except Exception as e:  # noqa: BLE001
                 last = e
-                if answered or isinstance(e, urllib.error.HTTPError):
-                    _count(model, base, key, None, res, failed=type(e).__name__)
+                if answered or isinstance(e, (urllib.error.HTTPError, http.client.RemoteDisconnected)):
+                    _count(model, base, key, None, held, failed=type(e).__name__)
                 if getattr(e, "code", 0) in (400, 401, 403, 404, 413, 415):
                     break
             else:
-                _count(model, base, key, reply, res)
+                _count(model, base, key, reply, held)
                 return data if raw and not isinstance(reply, dict) else reply
         time.sleep(2 + attempt * 4)
     code = getattr(last, "code", "")
@@ -445,7 +459,7 @@ def transcribe(path, language: str = "", progress=None) -> str:
             return f"# {p.name}\n{kind}, {stamp(secs)} long: no sound could be read from it."
         texts: list[str] = [""] * len(parts)
         errors: list[str] = []
-        limits: list[str] = []
+        limits: list[int] = []
         done = [0]
 
         def one(i: int) -> None:
@@ -458,8 +472,8 @@ def transcribe(path, language: str = "", progress=None) -> str:
                 else:
                     t = _local(parts[i], language)
             except SpendingLimit:
-                limits.append(f"{stamp(i * PIECE_SECONDS)}: the spending limit is reached")
-                t = "[the spending limit is reached]"
+                limits.append(i)
+                t = LIMIT_MARK
             except Exception as e:  # noqa: BLE001 - one piece failing is named in the transcript
                 errors.append(f"{stamp(i * PIECE_SECONDS)}: {e}")
                 t = "[this part could not be transcribed]"
@@ -479,7 +493,12 @@ def transcribe(path, language: str = "", progress=None) -> str:
         else:
             with cf.ThreadPoolExecutor(max_workers=min(WORKERS, len(parts))) as ex:
                 _each(ex, one, range(len(parts)))
-    errors = limits + errors
+            again, limits[:] = sorted(limits), []              # room held for the others is free now: one at a time
+            for i in again:
+                done[0] -= 1
+                STATS["pieces"] -= 1
+                one(i)
+    errors = [f"{stamp(i * PIECE_SECONDS)}: the spending limit is reached" for i in limits] + errors
     if errors and len(errors) == len(parts):
         if limits:
             raise SpendingLimit()
@@ -572,6 +591,8 @@ def write_transcript(path, out: Path | None = None, language: str = "") -> Path:
     p = Path(str(path))
     text = transcribe(p, language)
     dest = Path(out) if out else p.with_name(p.stem + ".transcript.md")
+    if isinstance(text, PartialTranscript) and dest.exists():
+        raise RuntimeError(f"the spending limit was reached before the end, so {dest.name} was left as it is.")
     dest.write_text(text + "\n", encoding="utf-8")
     return dest
 

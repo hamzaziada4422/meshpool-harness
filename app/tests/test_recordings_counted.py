@@ -1,6 +1,7 @@
 """Usage and spending limits for recordings read by the model service."""
 from __future__ import annotations
 
+import http.client
 import json
 import threading
 import urllib.error
@@ -195,6 +196,7 @@ def test_unreadable_chat_answers_are_counted_on_each_attempt(monkeypatch):
 @pytest.mark.parametrize("error, counted", [
     (urllib.error.HTTPError(_BASE, 429, "busy", {}, None), 3),      # the service answered, with a refusal, each time
     (urllib.error.HTTPError(_BASE, 401, "no", {}, None), 1),        # not worth a second try
+    (http.client.RemoteDisconnected("closed"), 3),                  # sent, then closed without an answer
     (urllib.error.URLError("no route"), 0),                         # nothing reached the service
 ])
 def test_a_refused_request_is_counted_and_one_that_never_arrived_is_not(monkeypatch, error, counted):
@@ -266,3 +268,66 @@ def test_the_usage_page_has_a_group_for_recordings():
     from pathlib import Path
     page = (Path(TX.__file__).parent / "ui" / "app.js").read_text(encoding="utf-8")
     assert '["Recordings", /^audio$/]' in page
+
+
+def test_parts_read_at_once_stay_within_the_limit_and_none_is_left_out_that_still_fits(monkeypatch, tmp_path):
+    path = _sound(monkeypatch, tmp_path, count=5)
+    monkeypatch.setenv("MH_PRICES", json.dumps({"test-chat": {"in": 1.0, "out": 10.0}}))
+    monkeypatch.setattr(TX, "WORKERS", 4)
+    words = {"out": 3000}
+    TX.set_transport(chat=lambda body: _reply("Part words.", completion_tokens=words["out"]))
+    task = usage.start_task("board-chat", budget_usd=0.05)
+    with usage.bind(task):
+        TX.transcribe(path)
+    assert 0 < task.spent() <= 0.05
+    words["out"] = 100
+    short = usage.start_task("board-chat", budget_usd=0.05)
+    with usage.bind(short):
+        assert TX.transcribe(path).count("Part words.") == 5
+
+
+def test_a_part_of_a_transcript_never_replaces_a_whole_one(monkeypatch, tmp_path):
+    path = _sound(monkeypatch, tmp_path, count=2)
+    monkeypatch.setattr(TX, "WORKERS", 1)
+    TX.set_transport(chat=lambda body: _reply("Part words.", prompt_tokens=60_000))
+    dest = TX.write_transcript(path)
+    whole = dest.read_text(encoding="utf-8")
+    assert whole.count("Part words.") == 2
+    with usage.bind(usage.start_task("board-chat", budget_usd=0.05)), pytest.raises(RuntimeError, match="left as it is"):
+        TX.write_transcript(path)
+    assert dest.read_text(encoding="utf-8") == whole
+
+
+def test_a_request_is_counted_for_the_task_that_sent_it_at_the_price_of_the_model_that_answered(monkeypatch):
+    monkeypatch.setenv("MH_PRICES", json.dumps({"test-chat": {"in": 1.0, "out": 2.0}, "dear-chat": {"in": 10.0, "out": 20.0}}))
+    first = usage.start_task("board-chat", budget_usd=1.0)
+
+    def chat(body):
+        usage.start_task("board-chat", budget_usd=1.0)            # the next turn begins before the answer is here
+        return {**_reply("Hello board.", prompt_tokens=6000), "model": "dear-chat"}
+
+    TX.set_transport(chat=chat)
+    with usage.bind_chat("board-chat"):
+        TX._post_chat("test-chat", b"sound")
+    rec, = _records()
+    assert rec["task"] == first.id
+    assert first.spent() == pytest.approx(0.06)
+
+
+def test_a_recording_without_figures_is_not_called_estimated(monkeypatch):
+    TX.set_transport(stt=lambda *a: "Hello board.")
+    TX._post_stt("test-stt", b"sound")
+    total = usage.summarize(_records())
+    total = total.get("total", total)
+    assert (total["calls"], total["unpriced_calls"], total["unreported_calls"]) == (1, 1, 0)
+
+
+def test_words_about_a_limit_in_a_recording_are_kept_like_any_other(monkeypatch, tmp_path):
+    from meshpool_harness.agent import office_mcp_server as OM
+    path = _sound(monkeypatch, tmp_path)
+    monkeypatch.setenv("MH_DOC_CACHE", "1")
+    monkeypatch.setattr(OM, "_MEMO", {})
+    TX.set_transport(chat=lambda body: _reply("If the spending limit is reached, let me know."))
+    key, out = OM._memo_key("read_document", path), OM._read_document_now(str(path))
+    OM._memo_put(key, out)
+    assert OM._memo_get(key).endswith(out[0])
