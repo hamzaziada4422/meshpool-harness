@@ -50,6 +50,7 @@ def test_daily_request_returns_the_newest_seven_paid_days(account, monkeypatch):
         query = parse_qs(url.query)
         window = int(query["end_time"][0]) - int(query["start_time"][0])
         assert url.path == "/v1/usage/daily" and 0 < window <= 93 * 86400
+        assert int(query["start_time"][0]) % 86400 == 0, "the first day is a whole one"
         assert req.get_method() == "GET" and req.get_header("Authorization") == "Bearer " + KEY
         assert KEY not in req.full_url and timeout > 0
         return daily([{"date": f"2026-12-{d:02}", "cost_usd": str(d / 4), "message": KEY} for d in range(20, 29)]
@@ -213,6 +214,20 @@ def test_a_switch_while_the_days_of_this_computer_are_read_asks_nobody(account, 
     monkeypatch.setattr(EP, "urlopen", lambda req, timeout: seen.append(req.full_url) or quota(1))
     monkeypatch.setattr(SV, "usage_by_day", lambda days: account.__setitem__(1, "hm9-Jv10yyCb73_bb22") or [])
     assert usage_view.summary(parts=("days", "key")) == {"days": [], "key": NO_FIGURES} and not seen
+
+
+def test_nothing_is_paid_for_an_account_that_was_left(account, monkeypatch):
+    seen = []
+
+    def reply(req, timeout):
+        seen.append(req.get_method())
+        account[1] = "hm9-Jv10yyCb73_bb22"
+        raise OSError("no answer")
+
+    monkeypatch.setattr(EP, "urlopen", reply)
+    monkeypatch.setattr(SV, "start_billed_days", lambda pair: None)
+    assert usage_view.summary(parts=("key",))["key"] == NO_FIGURES
+    assert set(seen) == {"GET"}
 
 
 def test_figures_are_left_out_after_a_switch_also_when_no_days_are_read(account, monkeypatch):

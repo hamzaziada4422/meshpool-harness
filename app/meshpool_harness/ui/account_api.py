@@ -325,7 +325,7 @@ def _read_billed_days(base: str, key: str) -> list[dict]:
     from meshpool_harness.core import endpoint as EP
     end = int(time.time())
     try:
-        request = urllib.request.Request(_beside(base, "/usage/daily", f"start_time={end - 92 * 86400}&end_time={end}"),
+        request = urllib.request.Request(_beside(base, "/usage/daily", f"start_time={(end // 86400 - 91) * 86400}&end_time={end}"),
                                          headers={"Authorization": "Bearer " + key, "Accept": "application/json",
                                                   "User-Agent": "Meshpool"})
         with EP.urlopen(request, timeout=10) as response:
@@ -435,8 +435,9 @@ def key_spend(force: bool = False, pair: tuple[str, str] | None = None) -> dict:
         kept, now = _SPEND.setdefault("kept", {}), time.time()
         if _SPEND["v"] is None:
             kept.clear()
-        for old in [a for a, (at, _) in list(kept.items()) if now - at >= 60]:
-            kept.pop(old, None)
+        for old, answer in list(kept.items()):
+            if now - answer[0] >= 60 and kept.get(old) is answer:      # another page may just have put a new one there
+                kept.pop(old, None)
         if account in kept and not force:
             return kept[account][1]
         quota = _read_quota(base, key) if key else None
@@ -462,7 +463,7 @@ def _key_page_or_probe(res: dict, key: str, base: str) -> None:
                     res["budget"] = round(mx, 2)
         except Exception as _e:  # noqa: BLE001
             swallowed(_e, "ui.account_api.key_spend", key=key)
-        if not res["available"]:
+        if not res["available"] and _pair() in (None, (base, key)):      # not paid for an account the person has left
             _probe_spend(res, key, base)
     except Exception as _e:  # noqa: BLE001 - the page says "not available"; never an error for this
         swallowed(_e, "ui.account_api.key_spend", key=key)
