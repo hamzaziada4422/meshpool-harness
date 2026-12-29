@@ -624,7 +624,7 @@ class Deck:
         lost = [(k, t) for k, t in ask if not _found_in(t, nums)]
         if lost:
             names = ", ".join(f'"{k}" ({t})' for k, t in lost[:5])
-            where = ", ".join(self.material) or "the files"
+            where = ", ".join(self.material) or "the text you gave"
             eg = lost[0][1]
             self.notes.append((at, f'not found in {where}: {names}. Take it from there, give its sum as ("{eg}", "25 + 15"), or write ("{eg}", "assumed") and say so on the page. When the person wrote it in the chat, quote the line: d.given(.., text=".."). A figure nobody gave is written "not given", never made up.'))
 
@@ -896,36 +896,75 @@ def _found_in(text, nums):
 
 
 def _read_one(path):
-    """The text of one material file, or None when it is missing or cannot be read."""
+    """(text or None, reason the file cannot be checked in full)."""
     from pathlib import Path
-    p = Path(path)
-    p = p if p.is_absolute() else Path.cwd() / p
     try:
-        if not p.is_file() or p.stat().st_size > _FILE_MAX:
-            return None
+        p = Path(path)
+        if not p.is_file():
+            return None, ""
+        if p.stat().st_size > _FILE_MAX:
+            return None, "large"
         suf = p.suffix.lower()
         if suf in _TEXT_FILE or suf == "":
-            return p.read_text(encoding="utf-8", errors="replace")
-        if suf == ".xlsx":
+            with p.open(encoding="utf-8", errors="replace") as f:
+                text = f.read(_FILE_MAX + 1)
+        elif suf == ".xlsx":
+            from contextlib import closing
             import openpyxl
-            wb = openpyxl.load_workbook(p, data_only=True, read_only=True)
-            try:
-                lines, size = [], 0
-                for row in (r for ws in wb.worksheets for r in ws.iter_rows(values_only=True)):
-                    lines.append(" ".join("" if c is None else str(c) for c in row))
-                    size += len(lines[-1]) + 1
-                    if size > _FILE_MAX + 1:                    # a cell in the last corner of a sheet makes it endless
-                        break
-                return "\n".join(lines)
-            finally:
-                wb.close()
-        if suf == ".docx":
+
+            def rows(data_only):
+                wb = openpyxl.load_workbook(p, data_only=data_only, read_only=True)
+                try:
+                    left = 1_500_000
+                    for ws in wb.worksheets:
+                        ws.reset_dimensions()                   # count the area reached by actual rows
+                        width, cells = 1, 0
+                        for n, row in enumerate(ws.iter_rows(values_only=data_only), 1):
+                            width = max(width, len(row))
+                            cells = n * width
+                            if cells > left:
+                                yield None
+                                return
+                            yield row
+                        left -= cells
+                finally:
+                    wb.close()
+
+            lines, size, blanks = [], 0, bytearray()
+            with closing(rows(True)) as stream:
+                for row in stream:
+                    if row is None:
+                        return None, "large"
+                    size += bool(lines) + max(0, len(row) - 1)
+                    if size > _FILE_MAX:
+                        return None, "large"
+                    cells = []
+                    for cell in row:
+                        blanks.append(cell is None)
+                        s = "" if cell is None else str(cell)
+                        size += len(s)
+                        if size > _FILE_MAX:
+                            return None, "large"
+                        cells.append(s)
+                    lines.append(" ".join(cells))
+            text = "\n".join(lines)
+            if 1 in blanks:
+                at = 0
+                with closing(rows(False)) as stream:
+                    for row in stream:
+                        if row is None:
+                            return None, "large"
+                        end = at + len(row)
+                        if any(was_blank and c.data_type == "f" for c, was_blank in zip(row, blanks[at:end])):
+                            return text, "formulas"
+                        at = end
+        elif suf == ".docx":
             from docx import Document
             doc = Document(str(p))
             bits = [para.text for para in doc.paragraphs]
             bits += [c.text for t in doc.tables for row in t.rows for c in row.cells]
-            return "\n".join(bits)
-        if suf == ".pptx":
+            text = "\n".join(bits)
+        elif suf == ".pptx":
             from pptx import Presentation
             bits = []
             for sl in Presentation(str(p)).slides:
@@ -934,37 +973,50 @@ def _read_one(path):
                         bits.append(sh.text_frame.text or "")
                     if getattr(sh, "has_table", False) and sh.has_table:
                         bits += [c.text for row in sh.table.rows for c in row.cells]
-            return "\n".join(bits)
-        if suf == ".pdf":
+            text = "\n".join(bits)
+        elif suf == ".pdf":
             import pypdfium2 as pdfium
             doc = pdfium.PdfDocument(str(p))
             try:
-                return "\n".join((pg.get_textpage().get_text_range() or "") for pg in doc)
+                text = "\n".join((pg.get_textpage().get_text_range() or "") for pg in doc)
             finally:
                 doc.close()
+        else:
+            return None, ""
+        return (None, "large") if len(text) > _FILE_MAX else (text, "")
     except Exception:
-        return None
-    return None
+        return None, ""
 
 
 def _read_given(files, extra=""):
     """(all the material as one text, lines about files that could not be read)."""
-    bits, bad = [], []
+    bits, bad, size, over = [], [], 0, ""
     bad += [f"only the first {_FILE_CAP} files are read, so no figure is called unknown"] * (len(files) > _FILE_CAP)
     for name in list(files)[:_FILE_CAP]:
-        got = _read_one(name)
-        if len(got or "") <= _FILE_MAX and not (got or "").strip():      # a scan without text holds figures nobody can look up either
+        if size == _FILE_MAX:
+            over = "the files hold"
+            break
+        got, reason = _read_one(name)
+        new_size = size + len(got or "") + bool(bits)
+        if reason == "large" or new_size > _FILE_MAX:
+            over = "the files hold"
+            break
+        if reason == "formulas":
+            bad.append(f"{name} holds formulas without stored results, so no figure is called unknown")
+        elif not (got or "").strip():                           # a scan without text can hold figures too
             bad.append(f"{name} is missing or cannot be read, so no figure is called unknown")
-        else:
+            continue
+        if got:
             bits.append(got)
-            if sum(map(len, bits)) > _FILE_MAX:                 # more than is looked through: the rest need not be read
-                break
+            size = new_size
     if extra:
-        bits.append(extra)
-    text = "\n".join(bits)
-    if len(text) > _FILE_MAX:                                   # files that are fine alone can take minutes together
-        bad.append("the files hold more than can be looked through, so no figure is called unknown")
-    return text, bad
+        if size + len(extra) + bool(bits) > _FILE_MAX:
+            over = over or ("the material holds" if bits else "the text you gave holds")
+        else:
+            bits.append(extra)
+    if over:
+        bad.append(f"{over} more than can be looked through, so no figure is called unknown")
+    return "\n".join(bits), bad
 
 
 _AMOUNT = re.compile(r"\d\s?%|[$€£¥]\s?\d|\b(?:EUR|USD|GBP|EGP|AED|SAR|OMR|KWD|QAR|CHF)\s?\d")      # IPv6 and ISO 27001 are names
