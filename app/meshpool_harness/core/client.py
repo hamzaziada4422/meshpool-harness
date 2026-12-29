@@ -141,7 +141,10 @@ def classify_error(msg: str) -> str:
                                   r"token limit", re.I),
                        re.compile(r"image|vision|multi-?modal|content[ _-]?type|content part", re.I))
     m = msg or ""
+    from meshpool_harness.core import own_limits as OL
     from meshpool_harness.core import refusals as RF
+    if OL.kind(m):
+        return "quota"                              # one of meshpool's own fixed sentences for a limit that is reached
     if RF.is_tls_error(m):
         return "tls"
     if ("HTTP 401" in m or "HTTP 403" in m) and model_denied(m):
@@ -475,7 +478,8 @@ class LiveClient:
                     msg += " " + EP.redact_key(json.dumps(e.body)[:2000], k)
                 kind = classify_error(msg)
                 if kind == "quota":                                # 402: out of credit; a retry or a wait cannot help
-                    raise OutOfCredit(f"{OUT_OF_CREDIT} ({msg[:300]})") from e
+                    from meshpool_harness.core import own_limits as OL
+                    raise OutOfCredit(f"{OL.words(msg) or OUT_OF_CREDIT} ({msg[:300]})") from e
                 cur = attempt
                 conn = kind == "transient" and not side and is_connection_loss(msg)
                 if conn and not is_network_down(msg):
