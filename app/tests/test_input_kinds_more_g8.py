@@ -300,8 +300,10 @@ def test_a_project_keeps_no_sentence_as_a_files_words_and_says_why(proj, monkeyp
     k = PS.knowledge_list(pid)[0]
     assert not k["readable"] and "export it as PDF or DXF" in k["why"]
     PS.knowledge_add(pid, "budget.numbers", numbers())
-    assert "4711" not in json.dumps(PS._index(PS._exists(pid)).get("plan.dwg", {}))
-    assert "1234567.89" in PS._index(PS._exists(pid))["budget.numbers"]["chunks"][0]
+    index = PS._index(PS._exists(pid))
+    kept = index["plan.dwg"]
+    assert (kept["chars"], kept["chunks"], kept["head"]) == (0, [], ""), kept          # not the whole record: it also holds the time it was added
+    assert "1234567.89" in index["budget.numbers"]["chunks"][0]
 
 
 def test_bytes_an_older_version_kept_as_text_are_dropped(proj, monkeypatch):
