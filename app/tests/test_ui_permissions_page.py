@@ -57,6 +57,23 @@ def test_saving_the_advanced_page_does_not_write_a_mode_nobody_picked(page):
     assert save()["MH_AGENT_PERMISSIONS"] == "ask"
 
 
+def test_a_mode_picked_while_the_advanced_page_is_still_saving_stays_picked(page):
+    """The page reads the settings again after a save. A choice made meanwhile is not set back, and the next save sends it."""
+    page.evaluate("async () => { await post('/api/settings', {values: {MH_AGENT_PERMISSIONS: 'edits'}}); await loadSettings(); openSettings('advanced'); }")
+    page.wait_for_selector("#ad_MH_AGENT_PERMISSIONS")
+    page.evaluate("() => { const load = loadSettings; loadSettings = async () => { await new Promise(r => { window.goOn = r; }); return load(); }; }")
+    page.click("#adSave")
+    page.wait_for_function("() => window.goOn")
+    page.select_option("#ad_MH_AGENT_PERMISSIONS", "ask")
+    page.evaluate("() => goOn()")
+    page.wait_for_function("() => document.querySelector('#adRes').textContent === 'Saved.'")
+    assert page.eval_on_selector("#ad_MH_AGENT_PERMISSIONS", "s => s.value") == "ask"
+    with page.expect_request(lambda r: r.url.endswith("/api/settings") and r.method == "POST") as sent:
+        page.click("#adSave")
+    assert sent.value.post_data_json["values"]["MH_AGENT_PERMISSIONS"] == "ask"
+    page.evaluate("() => goOn()")
+
+
 def test_a_mode_picked_and_taken_back_on_the_advanced_page_is_saved_both_times(page):
     """Full access saved, then Ask again without leaving the page: Ask is what the file holds and what the next chat starts in."""
     page.evaluate("async () => { await post('/api/settings', {values: {MH_AGENT_PERMISSIONS: 'ask'}}); await loadSettings(); openSettings('advanced'); }")

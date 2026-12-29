@@ -142,8 +142,8 @@ def test_a_null_or_an_empty_mode_in_a_settings_file_for_one_run_says_nothing(new
     from meshpool_harness import cli
     (new.tmp / "run.json").write_text('{"MH_AGENT_PERMISSIONS": "", "MH_PERMISSION_MODE": null, "MH_MODEL": "a/b", "MH_TIPS": false, "MH_EFFORT": ""}', encoding="utf-8")
     assert cli._settings_file(new.tmp / "run.json") == {"MH_MODEL": "a/b", "MH_TIPS": "0", "MH_EFFORT": ""}
-    for line in ("MH_AGENT_PERMISSIONS= # keep asking", 'MH_AGENT_PERMISSIONS=""  # keep asking', '{"MH_PERMISSION_MODE": "# keep asking"}'):
-        (new.tmp / "run.env").write_text(line + "\n", encoding="utf-8")            # only a comment says nothing either
+    for line in ("MH_AGENT_PERMISSIONS=", 'MH_AGENT_PERMISSIONS=""'):
+        (new.tmp / "run.env").write_text(line + "\n", encoding="utf-8")
         assert cli._settings_file(new.tmp / "run.env") == {}, line
 
 
@@ -167,14 +167,15 @@ def test_plan_or_an_unknown_word_for_one_run_starts_in_ask_while_no_mode_is_save
 
 
 @pytest.mark.parametrize("line, mode", [
-    ("export MH_AGENT_PERMISSIONS=ask", "ask"), ("mh_agent_permissions=ask", "ask"), ("set MH_AGENT_PERMISSIONS=edits", "edits"),
-    ("export MH_PERMISSION_MODE=ask", "ask"), ("export  MH_AGENT_PERMISSIONS = 'ask' # by hand", "ask"),
-    ("MH_AGENT_PERMISSIONS=\nexport MH_AGENT_PERMISSIONS=ask", "ask"), ("export MH_AGENT_PERMISSIONS=ask\nMH_AGENT_PERMISSIONS=", "ask"),
+    *((x, "ask") for x in (
+        "export MH_AGENT_PERMISSIONS=ask", "mh_agent_permissions=ask", "set MH_AGENT_PERMISSIONS=edits", "export MH_PERMISSION_MODE=ask",
+        "export  MH_AGENT_PERMISSIONS = 'ask' # by hand", "MH_AGENT_PERMISSIONS=\nexport MH_AGENT_PERMISSIONS=ask",
+        "export MH_AGENT_PERMISSIONS=ask\nMH_AGENT_PERMISSIONS=", "export MH_AGENT_PERMISSIONS=bypass", "set MH_AGENT_PERMISSIONS=auto",
+        "export MH_AGENT_PERMISSIONS=whatever", "MH_AGENT_PERMISSIONS: bypass", "MH_PERMISSION_MODE bypass", "MH_AGENT_PERMI")),
     ("export MH_AGENT_PERMISSIONS=ask\nMH_AGENT_PERMISSIONS=edits", "edits"),            # the proper line is the one the app writes
-    ("export MH_AGENT_PERMISSIONS=bypass", "skip"), ("set MH_AGENT_PERMISSIONS=auto", "ask"), ("mh_agent_permissions=bypass", "skip"),
-    ("export MH_AGENT_PERMISSIONS=skip\nmh_agent_permissions=ask", "ask"), ("export MH_AGENT_PERMISSIONS=whatever", "ask"),
+    ("# MH_AGENT_PERMISSIONS=ask", "skip"), ("MH_AGENT_PERMISSIONS=", "skip"),           # off, and cleared: nothing said
 ])
-def test_a_line_written_the_way_a_shell_takes_it_counts(new, line, mode):
+def test_a_line_that_names_the_mode_in_any_other_way_starts_in_ask(new, line, mode):
     C.ensure_home()
     p = new.mh / "meshpool.config"
     p.write_text(p.read_text(encoding="utf-8") + line + "\n", encoding="utf-8")
@@ -259,7 +260,7 @@ def test_a_saved_mode_is_kept_the_old_shipped_line_included(new, saved):
 
 @pytest.mark.parametrize("line, mode", [
     ("ask # keep asking", "ask"), ('"ask" # quoted', "ask"), ("ask # \u0644\u0627 \u062a\u063a\u064a\u0631", "ask"), ("ask# close", "ask"),
-    ("Edits # my files", "edits"), ("# nothing chosen", "skip"), ("", "skip"),
+    ("Edits # my files", "ask"), ("bypass # mine", "ask"), ("# nothing chosen", "ask"), ("", "skip"),
     ("aks", "ask"), ("ask please", "ask"), ("readonly", "ask"),
 ])
 def test_a_saved_line_with_a_comment_or_a_wrong_word_does_not_start_in_skip(new, line, mode):
@@ -297,6 +298,46 @@ def test_a_settings_file_that_cannot_be_read_for_a_moment_starts_new_chats_in_as
     assert C.permission_mode() == then
     monkeypatch.setattr(C, "read", read)
     assert C.permission_mode() == saved
+
+
+@pytest.mark.parametrize("raw", [b"", b"\n \n", b"\0" * 300, b"\xef\xbb\xbf"], ids=["empty", "blank", "zeros", "mark only"])
+@pytest.mark.parametrize("saved", [None, "ask", "bypass"])
+def test_an_emptied_settings_file_is_not_a_new_installation(new, saved, raw):
+    """A power cut, or an editor between emptying the file and writing it."""
+    new.mh.mkdir()
+    p = new.mh / "meshpool.config"
+    if saved:
+        p.write_text(_saved(saved), encoding="utf-8")
+        C.load_into_env()
+    p.write_bytes(raw)
+    assert C.permission_mode() == _app_mode() == "ask"
+
+
+@pytest.mark.parametrize("name", [MODE, "MH_PERMISSION_MODE"])
+def test_a_saved_ask_holds_while_the_file_is_written_again(new, name):
+    """Whatever part of the file is there at that moment."""
+    new.mh.mkdir()
+    p = new.mh / "meshpool.config"
+    raw = f"MH_TIPS=1\n# a note\n{name}=ask\nMH_MODEL=a/b\n".encode()
+    p.write_bytes(raw)
+    C.load_into_env()
+    for n in range(len(raw)):
+        p.write_bytes(raw[:n])
+        assert C.permission_mode() == "ask", raw[:n]
+
+
+@pytest.mark.parametrize("newer", ["ask", "edits", "auto", "skip", "bypass", ""])
+@pytest.mark.parametrize("older", ["ask", "edits", "auto", "skip", "bypass", ""])
+def test_two_lines_that_contradict_each_other_give_the_one_that_asks_more(new, newer, older):
+    """Every other file with a known mode gives what it gave before. With two different modes the older line used to win,
+    so an Ask saved in the app did nothing."""
+    new.mh.mkdir()
+    (new.mh / "meshpool.config").write_text(f"MH_TIPS=1\n{MODE}={newer}\nMH_PERMISSION_MODE={older}\n", encoding="utf-8")
+    C.load_into_env()
+    before = older or newer or "skip"
+    if newer and older and {newer, older} != {"auto", "skip"}:           # of those two neither asks more in everything
+        before = min(newer, older, key=["ask", "edits", "auto", "skip", "bypass"].index)
+    assert C.permission_mode() == _app_mode() == before
 
 
 def test_a_company_limit_still_lowers_the_first_start(new, monkeypatch):

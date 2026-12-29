@@ -587,14 +587,9 @@ def tips_on() -> bool:
 
 
 def _mode_word(v) -> str:
-    """The access mode as it is written in the settings file, without a comment after it: `ask # keep asking`. A line with
-    a comment did not count before it was read like this, so it may only ask for more care: any looser word says nothing."""
-    word, comment, _ = str(v or "").partition("#")
-    word = word.strip()
-    if comment and len(word) > 1 and word[0] == word[-1] and word[0] in "\"'":      # _parse takes them off a line without one
-        word = word[1:-1].strip()
-    word = word.lower()
-    return "" if comment and MODE_ALIASES.get(word) in ("auto", *SKIP_MODES) else word
+    """The access mode as somebody wrote it. It counts only when it is exactly a known word: nothing is guessed from half a
+    quote or a comment behind it."""
+    return str(v or "").strip().lower()
 
 
 def normalize_mode(v, default: str | None = "ask") -> str | None:
@@ -611,11 +606,10 @@ def normalize_mode(v, default: str | None = "ask") -> str | None:
 def _file_mode(vals: dict, limit=str) -> str | None:
     """The mode the settings file asks for. MH_PERMISSION_MODE is the older name of the line; with both there the stricter
     one counts, so a mode saved later never loosens what somebody wrote by hand. A word nobody knows was
-    somebody's choice: ask. `limit` lowers each line to what a company allows, before the two are compared. A line with
-    a comment after the mode is not one of the two (_loose_lines)."""
-    new, old = ("" if "#" in str(vals.get(k)) else _mode_word(vals.get(k)) for k in _MODE_KEYS)
+    somebody's choice: ask. `limit` lowers each line to what a company allows, before the two are compared."""
+    new, old = (_mode_word(vals.get(k)) for k in _MODE_KEYS)
     said = [MODE_ALIASES[w] for w in (new, old) if w in MODE_ALIASES]
-    if new and new not in MODE_ALIASES or old and not new and not said:
+    if new and new not in MODE_ALIASES or old and not said:
         return "ask"
     return _stricter(*map(limit, said)) if said else None              # Full access and Skip: the older line, as before
 
@@ -634,6 +628,7 @@ def new_chat_mode(shown=None) -> str:
 
 
 _MODE_KEYS = ("MH_AGENT_PERMISSIONS", "MH_PERMISSION_MODE")
+_OLDER_LINE: dict = {}                                    # settings file -> its MH_PERMISSION_MODE line when it was last loaded
 
 
 def _careful_mode(*words) -> str | None:
@@ -643,11 +638,19 @@ def _careful_mode(*words) -> str | None:
     return "ask" if said - {"edits", *SKIP_MODES} else "edits" if "edits" in said else None
 
 
-def _loose_lines(vals: dict) -> list:
-    """What `export NAME=ask`, `set NAME=ask`, the name in small letters or `NAME=ask # why` says: lines the app itself
-    never writes."""
-    return [v for k, v in vals.items() if (k not in _MODE_KEYS or "#" in str(v))
-            and re.sub(r"^(?:EXPORT|SET)\s+", "", k.upper()) in _MODE_KEYS]
+def _no_mode_saved() -> bool:
+    """True when the settings file plainly says nothing about the mode: there is none, or it has text and no line in it
+    names the mode or is broken. A file that is held, empty or cut off may have said "ask" a moment ago."""
+    try:
+        text = read_text(config_path())
+    except FileNotFoundError:
+        return True
+    except OSError:
+        return False
+    lines = [x for x in map(str.strip, text.replace("\0", "").splitlines()) if x]
+    empty = [{k: ""} for k in _MODE_KEYS]                  # `MH_AGENT_PERMISSIONS=` is how the app clears it
+    return bool(lines) and not any("=" not in x or any(k in x.upper() for k in _MODE_KEYS) and _parse(x) not in empty
+                                   for x in lines if not x.startswith("#"))
 
 
 def permission_mode() -> str:
@@ -660,12 +663,12 @@ def permission_mode() -> str:
         return one_off
     try:
         vals = read()
-    except OSError:                                       # another program holds the file: what was saved is not known now
-        return normalize_mode(_careful_mode(*map(os.environ.get, _MODE_KEYS)) or "ask")
+    except OSError:                                       # another program holds the file: _no_mode_saved says so below
+        vals = {}
     m = _file_mode(vals, normalize_mode)
     if not m:                                             # nobody saved one: skip, the owner's choice, 24 December 2026
-        m = _careful_mode(*map(os.environ.get, _MODE_KEYS), *_loose_lines(vals))      # "plan" for this run is Ask below it
-        m = m or ("skip" if normalize_mode("skip") == "skip" else "ask")      # a company that forbids skip gets ask, not its limit
+        m = _careful_mode(*map(os.environ.get, _MODE_KEYS), _OLDER_LINE.get(config_path()))   # "plan" for this run is Ask below it
+        m = m or ("skip" if _no_mode_saved() and normalize_mode("skip") == "skip" else "ask")      # a company that forbids skip gets ask, not its limit
     return normalize_mode(m)                              # a policy may lower it
 
 
@@ -723,7 +726,7 @@ def _person_chose_mode(cur: str) -> bool:
     """True when meshpool.config (without policy) sets `cur`. A mode from the shell never gets here (_one_off_mode)."""
     try:
         vals = read(config_path())
-        return cur in (_file_mode(vals), _careful_mode(*_loose_lines(vals)))
+        return cur == (_file_mode(vals) or ("" if _no_mode_saved() else "ask"))
     except OSError:
         return False
 
@@ -1027,6 +1030,8 @@ def load_into_env(override: bool = False) -> dict:
     """Copy config values into os.environ (shell values win unless override). An empty value clears what this
     function copied in before (so a cleared setting really is cleared (M16-01)."""
     vals = read()
+    if "MH_PERMISSION_MODE" in vals:
+        _OLDER_LINE[config_path()] = vals["MH_PERMISSION_MODE"]
     for k, v in vals.items():
         if k.upper() in PROCESS_OWNED:
             continue

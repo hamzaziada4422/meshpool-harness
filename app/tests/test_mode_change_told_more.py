@@ -331,7 +331,7 @@ def test_with_both_lines_in_the_file_the_stricter_one_counts(env, new, old):
 
 
 @pytest.mark.parametrize("new, old, want", [("skip", "plan", "skip"), ("", "plan", "ask"), ("nonsense", "skip", "ask"),
-                                            ("skip", "", "skip"), ("", "edits # by hand", "edits")])
+                                            ("skip", "", "skip"), ("", "edits # by hand", "ask")])
 def test_words_that_are_not_a_mode_in_one_of_the_two_lines(env, new, old, want):
     (env / "meshpool.config").write_text(f"MH_AGENT_PERMISSIONS={new}\nMH_PERMISSION_MODE={old}\n", encoding="utf-8")
     C.load_into_env(override=True)
@@ -366,11 +366,11 @@ def test_a_new_chat_starts_in_the_stricter_of_the_saved_and_the_shown_mode(env, 
     assert C.new_chat_mode(shown) == starts
 
 
-@pytest.mark.parametrize("line, want", [("bypass # not for now", "skip"), ("bypass", "bypass"), ("ask # keep asking", "ask"),
-                                        ("edits # by hand", "edits"), ("auto # by hand", "skip"), ("skip # by hand", "skip")])
+@pytest.mark.parametrize("line, want", [("bypass", "bypass"), ("bypass # not for now", "ask"), ("ask # keep asking", "ask"),
+                                        ("edits # by hand", "ask"), ("auto # by hand", "ask"), ("skip # by hand", "ask")])
 @pytest.mark.parametrize("name", ["MH_AGENT_PERMISSIONS", "MH_PERMISSION_MODE"])
-def test_a_line_with_a_comment_never_loosens(env, name, line, want):
-    """Such a line was not read before and gave Skip. Reading it now may make somebody's chats ask more, never less."""
+def test_a_line_with_a_comment_starts_in_ask(env, name, line, want):
+    """Such a line was not read before and gave Skip. What it means is not guessed at: new chats ask."""
     (env / "meshpool.config").write_text(f"{name}={line}\n", encoding="utf-8")
     C.load_into_env(override=True)
     assert C.permission_mode() == want

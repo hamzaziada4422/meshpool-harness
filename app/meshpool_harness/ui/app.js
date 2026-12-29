@@ -4826,7 +4826,7 @@ async function renderSection(sec) {
     $("#adSave").onclick = async () => { const values = {}; keys.forEach(x => { values[x.key] = $("#ad_" + x.key).value; });
       const mode = values.MH_AGENT_PERMISSIONS;
       if (mode === shown) delete values.MH_AGENT_PERMISSIONS;      // not touched: it may come from the shell or a policy
-      if (values.MH_AGENT_PERMISSIONS === "bypass" && !(await ask(BYPASS_ASK) && await ask(BYPASS_ASK2))) return; try { await post("/api/settings", {values}); shown = mode; await loadSettings().then(() => { const m = $("#ad_MH_AGENT_PERMISSIONS"); if (m) shown = m.value = defaultMode(); }).catch(() => {}); RES("adRes").className = "res ok"; RES("adRes").textContent = "Saved."; } catch (e) { RES("adRes").className = "res bad"; RES("adRes").textContent = e.message; } };
+      if (values.MH_AGENT_PERMISSIONS === "bypass" && !(await ask(BYPASS_ASK) && await ask(BYPASS_ASK2))) return; try { await post("/api/settings", {values}); shown = mode; await loadSettings().then(() => { const m = $("#ad_MH_AGENT_PERMISSIONS"); shown = defaultMode(); if (m && m.value === mode) m.value = shown; }).catch(() => {}); RES("adRes").className = "res ok"; RES("adRes").textContent = "Saved."; } catch (e) { RES("adRes").className = "res bad"; RES("adRes").textContent = e.message; } };
     $("#adData").onclick = () => openHomeFolder("");
   }
   done();
