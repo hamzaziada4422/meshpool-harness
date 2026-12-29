@@ -287,6 +287,7 @@ def _read_quota(base: str, key: str) -> dict | None:
     msg = data.get("message")
     res = {"available": spent is not None, "spent": None if spent is None else round(spent, 6),
            "budget": None if budget is None else round(budget, 2), "source": "quota",
+           "own": seat_sp is not None,                   # whose figures these are: the person's, else the company's
            "state": "" if data.get("state") is None else _without_key(data.get("state"), key),
            "message": "" if msg is None else _without_key(msg, key),
            "wallet": wallet, "models": models}

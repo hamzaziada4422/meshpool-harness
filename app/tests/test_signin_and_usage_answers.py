@@ -64,6 +64,49 @@ def test_the_second_free_list_is_read_before_a_chat_is_paid_for(home, monkeypatc
     assert r["ok"] and used.endswith("/v1") and not any(paid for _u, paid in asked), asked
 
 
+def test_a_refusal_that_repeats_the_key_is_shown_without_it(home, sgw, monkeypatch):  # noqa: F811
+    for listed, chat in ((503, 403), (403, 503)):
+        said = {"error": {"message": f"The key {KEY} is blocked by your workspace."}}
+        g = sgw(models_replies=[(listed, said)], chat_replies=[(chat, said)])
+        _use(g, monkeypatch)
+        r = S.onboard({"provider": "meshpool", "key": KEY})
+        assert r["ok"] is False and KEY not in json.dumps(r) and KEY[:12] not in json.dumps(r), (listed, chat)
+
+
+def test_keys_switched_off_wins_over_a_model_that_is_off(home, sgw, monkeypatch):  # noqa: F811
+    C.write({"MESHPOOL_API_KEY": OLD})
+    g = sgw(models_replies=[(503, {"error": {"message": "down"}}), OFF],
+            chat_replies=[(403, {"error": {"message": "This model is not enabled for you.", "code": "model_not_enabled"}})])
+    _use(g, monkeypatch)
+    assert S.onboard({"provider": "meshpool", "key": KEY})["ok"] is False
+    assert C.read()["MESHPOOL_API_KEY"] == OLD
+
+
+def test_an_error_beside_an_empty_list_is_not_a_list(home, sgw, monkeypatch):  # noqa: F811
+    C.write({"MESHPOOL_API_KEY": OLD})
+    g = sgw(models_replies=[(200, {"data": [], "error": {"code": "invalid_api_key", "message": "Invalid key"}})],
+            chat_replies=[(401, {"error": {"message": "Invalid key", "code": "invalid_api_key"}})])
+    _use(g, monkeypatch)
+    assert S.onboard({"provider": "meshpool", "key": KEY})["ok"] is False
+    assert C.read()["MESHPOOL_API_KEY"] == OLD
+
+
+def test_a_list_that_comes_on_the_second_try_is_enough(home, sgw, monkeypatch):  # noqa: F811
+    g = sgw(models_replies=[(503, {"error": {"message": "down"}}), (200, {"data": [{"id": "paid-one"}]})],
+            chat_replies=[(503, {"error": {"message": "down"}})])
+    _use(g, monkeypatch)
+    assert S.onboard({"provider": "meshpool", "key": KEY})["ok"] is True
+    assert [p[2] for p in g.seen if p[0] == "POST"] == [PV.DEFAULT_MODEL], g.seen
+    assert C.read()["MH_MODEL"] == "paid-one"
+
+
+def test_a_persons_limit_behind_a_402_does_not_ask_for_credit(home, sgw, monkeypatch):  # noqa: F811
+    g = sgw(models_replies=[(503, {"error": {"message": "down"}})], chat_replies=[(402, {"error": {"message": SEAT}})])
+    _use(g, monkeypatch)
+    r = S.onboard({"provider": "meshpool", "key": KEY})
+    assert not r.get("no_credit") and "workspace admin" in r["detail"] and "Add credit" not in r["detail"], r
+
+
 @pytest.mark.parametrize("words, empty", [
     (SEAT, False), ("Budget has been exceeded! Ask your workspace admin to raise it.", False),
     ("Your company has used its available credit.", True), ("Insufficient credits.", True)])
@@ -103,6 +146,30 @@ def test_a_streamed_limit_with_a_number_as_code_is_still_a_spent_allowance():
     assert classify_error(text) == "rate_limit" and "rate_limit_error" not in text, text
 
 
+def test_a_streamed_budget_word_with_a_number_as_code_is_spent():
+    assert classify_error(_stream({"code": 429, "type": "budget_exceeded", "message": "Limit reached"})) == "quota"
+
+
+def test_a_quota_for_each_minute_is_waited_for():
+    raw = "meshpool HTTP 429: You exceeded your current quota of 10 requests per minute."
+    assert classify_error(raw) == "rate_limit" and not ET.limit_reached(raw)
+    raw = "meshpool HTTP 429: You exceeded your current quota, please check your plan and billing details."
+    assert classify_error(raw) == "quota" and ET.limit_reached(raw)
+
+
+def test_the_chat_and_the_key_check_know_the_same_empty_wallet():
+    raw = "meshpool HTTP 429: " + json.dumps({"error": {"message": "Wallet is empty.", "code": "wallet_empty"}})
+    assert classify_error(raw) == "quota" and ET.limit_reached(raw)
+    assert classify_error("meshpool HTTP 400: add credit to the invoice table") == "bad_request"
+
+
+def test_a_picture_service_that_is_down_is_not_an_empty_account():
+    from meshpool_harness.agent import make_image as MI
+    d = {"error": {"message": "Could not verify budget or credit: service temporarily unavailable"}}
+    assert "credit" not in MI._why(503, d, "https://api.example.com/v1") and MI._why_key(503, d) == "pic.no_service"
+    assert MI._why_key(429, {"error": {"message": "Budget has been exceeded!"}}) == "pic.no_account"
+
+
 def test_a_detail_with_a_number_as_place_is_still_read():
     assert ET.said({"error": "request_failed", "detail": [{"msg": "Not available", "loc": 42}]}) == "42: Not available"
 
@@ -122,6 +189,15 @@ def test_credit_left_is_never_more_than_the_company_has_left(monkeypatch):
     seat = _quota(monkeypatch, state="OK", seat_month_to_date_usd=10, seat_monthly_budget_usd=100)
     got = [x["left"]["line"] for x in _show([{"key": q}, {"key": only}, {"key": seat}])]
     assert got == ["Credit left: $1.00", "Credit left: $1.00", "Credit left: $90.00"], got
+
+
+def test_a_company_limit_and_a_small_rest_are_told_as_they_are(monkeypatch):
+    company = _quota(monkeypatch, month_to_date_usd=50, monthly_budget_usd=50)
+    person = _quota(monkeypatch, seat_month_to_date_usd=50, seat_monthly_budget_usd=50)
+    small = _quota(monkeypatch, state="OK", seat_month_to_date_usd=10.001, seat_monthly_budget_usd=10.004)
+    got = [x["left"] for x in _show([{"key": company}, {"key": person}, {"key": small}])]
+    assert got[0]["line"] == "Your account has no credit left." and got[1]["line"] == "You have used your limit for this month."
+    assert got[2]["empty"] is False, got[2]
 
 
 def test_one_reading_of_the_total_does_not_say_what_a_day_cost():

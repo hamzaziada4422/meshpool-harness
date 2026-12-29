@@ -187,9 +187,10 @@ def classify_error(msg: str) -> str:
     if not re.search(r"HTTP (?:400|5\d\d)", m) and re.search(        # (a 400 may quote what the person wrote, a 5xx is an outage)
             r"this\s+month's\s+allowance|used\s+your\s+monthly\s+(?:allowance|budget)", re.sub(r"\\+u(?:0027|2019)|\\+'|\u2019", "'", m), re.I):
         return "quota"
-    if re.search(r"HTTP 402|budget (has been )?exceeded|budget_exceeded|exceededbudget|exceeded your (current )?quota|"
+    if re.search(r"HTTP 402|budget (has been )?exceeded|budget_exceeded|exceededbudget|"
                  r"insufficient[_ ](credits?|balance|funds|quota)|quota[_ ]exhausted|out of credits|"
-                 r"credit balance is too low|max budget (?:for|of|has|reached)", money, re.I):
+                 r"credit balance is too low|max budget (?:for|of|has|reached)", money, re.I) or (
+                     re.search(r"HTTP 4(?!00)\d\d", m) and ET.limit_reached(m)):
         return "quota"                              # spent: waiting or retrying cannot help (UHP: quota_exhausted)
     if "HTTP 429" in m:
         return "rate_limit"

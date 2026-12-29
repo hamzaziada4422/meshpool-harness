@@ -160,43 +160,23 @@ def test_masked_or_arabic_key_reports_key_problem_not_offline(home, sgw, monkeyp
     assert "could not be reached" not in r_ar["detail"], r_ar
 
 
-def test_fallback_served_model_retry_401_must_not_save_refused_key(home, sgw, monkeypatch):  # noqa: F811
-    """If the chat fallback retries on a served model and gets 401, the refused key must NOT be saved."""
+def test_a_key_the_second_list_read_refuses_is_not_saved(home, sgw, monkeypatch):  # noqa: F811
+    """The first list and the chat had a fault; the second read of the list says that the key is refused."""
     C.write({"MESHPOOL_API_KEY": "sk-old-saved-key-12345"})
     bad_key = "sk-wrong-key-99999"
     g = sgw(
         models_replies=[
             (503, {"error": {"message": "temporary outage"}}),
-            (200, {"object": "list", "data": [{"id": "meshpool-fast"}]}),
-        ],
-        chat_replies=[
-            (503, {"error": {"message": "upstream unavailable"}}),
             (401, {"error": {"message": "Invalid proxy server token"}}),
         ],
-        key=bad_key,  # allow the second GET /models to return a served model so r2 actually runs
+        chat_replies=[(503, {"error": {"message": "upstream unavailable"}})],
+        key=bad_key,
     )
     _use(g, monkeypatch)
     r = S.onboard({"provider": "meshpool", "key": bad_key})
     assert r["ok"] is False, r
     assert r.get("status") == 401, r
     assert C.read()["MESHPOOL_API_KEY"] == "sk-old-saved-key-12345"
-
-
-def test_fallback_served_model_retry_402_must_preserve_no_credit(home, sgw, monkeypatch):  # noqa: F811
-    """If the chat fallback retries on a served model and gets 402 out of credit, no_credit must be reported."""
-    g = sgw(
-        models_replies=[
-            (503, {"error": {"message": "temporary outage"}}),
-            (200, {"object": "list", "data": [{"id": "meshpool-fast"}]}),
-        ],
-        chat_replies=[
-            (503, {"error": {"message": "upstream unavailable"}}),
-            (402, {"error": {"message": "Insufficient credit"}}),
-        ],
-    )
-    _use(g, monkeypatch)
-    r = S.onboard({"provider": "meshpool", "key": KEY})
-    assert r.get("no_credit") is True, r
 
 
 def test_model_list_in_models_key_or_name_shape_saves_served_model(home, sgw, monkeypatch):  # noqa: F811

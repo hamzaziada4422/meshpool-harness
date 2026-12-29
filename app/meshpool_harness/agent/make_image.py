@@ -616,7 +616,7 @@ def _why_key(st: int, d: dict) -> str:
     low = (_message(d) + " " + json.dumps(d.get("error") or "")).lower()
     if _RULES.search(low):
         return "pic.no_rules"
-    if st in (401, 402) or ET.limit_reached(raw):
+    if st in (401, 402) or ET.limit_reached(f"HTTP {st}: {raw}"):
         return "pic.no_account"
     return "pic.no_busy" if st == 429 else "pic.no_answer" if st == 0 else "pic.no_service"
 
@@ -636,7 +636,7 @@ def _why(st: int, d: dict, base: str) -> str:
     if _RULES.search(low):
         return ("The image service did not make this picture: its safety rules do not allow this request. Tell the "
                 "user, and offer a version that leaves out what was refused.")
-    if st == 402 or ET.limit_reached(raw):
+    if st == 402 or ET.limit_reached(f"HTTP {st}: {raw}"):
         return ET.limit_words(raw, host).replace(", then press Try again", ", then ask again")
     if st == 429:
         return "The image service is busy or this account's limit for pictures was reached. Try again in a minute."

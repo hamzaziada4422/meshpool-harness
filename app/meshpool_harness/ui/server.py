@@ -422,10 +422,15 @@ def test_connection(values: dict | None = None, fresh: bool = False) -> dict:
     t0 = time.time()
     from meshpool_harness.core.client import model_denied
     st, data, err = PS.probe_chat(base, key, model, wire, hdr, sch, ver, kind)
+    data = _without_key(data, key)
     secs = round(time.time() - t0, 1)
     if err or st not in (200, 429) or (st == 200 and not PS._is_reply(wire, data)):
         why = (PS._net_error(err, base) if err else _not_reply(PV.host(base), PS._not_reply_msg(data)) if st == 200
                else PS.explain(st, data, base=base, model=model, version=ver))
+        if st == 402 and not err:             # one model's month or the person's own limit: credit helps with neither
+            from meshpool_harness.core import errtext as _ET
+            raw = json.dumps(data, ensure_ascii=False)
+            why = _ET.limit_words(raw, PV.host(base), key) if _ET.limit_kind(raw) in ("model", "person") else why
         return {"ok": False, "detail": why[:400], "model": model, "seconds": secs, "endpoint": base,
                 "status": 0 if err else st, "missing_model": bool(not err and EP.missing_model(st, data, model)),
                 # read off the service's own answer: the plain words above fit a blocked key too
@@ -479,22 +484,43 @@ _PREFERRED = ("meshpool-balanced", "meshpool-fast", "deepseek-v4.1-flash-economy
 
 
 class _KeyRefused(Exception):
-    """The service refused this key: its status, and why in plain words."""
+    """The service refused this key: its status, why in plain words, and whether it said that keys are switched off."""
 
-    def __init__(self, status: int, why: str = ""):
+    def __init__(self, status: int, why: str = "", off: bool = False):
         super().__init__(status)
-        self.status, self.why = status, why
+        self.status, self.why, self.off = status, why, off
 
 
-def _served_default(base: str, key: str) -> str:
-    """A model a meshpool gateway lists, for when it does not serve the app's default: meshpool's own aliases first.
-    "" when there is no list (the first check's answer stands). The key follows no redirect."""
+def _without_key(data, key: str):
+    """A service's answer with the key cut out of it, before any of it is shortened or shown."""
+    from meshpool_harness.redact import HIDDEN
+    if not key or len(key) < 8 or not isinstance(data, (dict, list, str)):
+        return data
+    return json.loads(json.dumps(data).replace(key, HIDDEN))
+
+
+def _model_ids(data) -> list | None:
+    """The ids in a list of models. None when this is not one: no list, an error beside it, or rows that name no model."""
+    from meshpool_harness import provider_setup as PS
+    items = None if isinstance(data, dict) and data.get("error") else PS._items(data)
+    if items is None:
+        return None
+    ids = [str((it.get("id") or it.get("name") or "") if isinstance(it, dict) else (it or "")) for it in items]
+    ids = [re.sub(r"^models/", "", i) for i in ids]
+    ids = [i for i in ids if i]
+    return None if items and not ids else ids
+
+
+def _listed(base: str, key: str) -> list | None:
+    """The models a meshpool gateway lists for this key, None when the list could not be read. The key follows no redirect."""
     from meshpool_harness import provider_setup as PS
     status, data, _err = PS._get(base.rstrip("/") + "/models", PS._headers("openai", key, base), 20.0)
+    data = _without_key(data, key)
     if status in (401, 403):
-        raise _KeyRefused(status, PS.explain(status, data, base=base) if status == 403 else "")
-    ids = [str(m.get("id") or "") for m in PS._items(data) or [] if isinstance(m, dict)] if status == 200 else []
-    return _pick_served([i for i in ids if key not in i])
+        off = re.search(r"api[_ ]keys?[_ ](?:are |is )?(?:not enabled|disabled)", json.dumps(data), re.I)
+        raise _KeyRefused(status, PS.explain(status, data, base=base) if status == 403 else "", bool(off))
+    ids = _model_ids(data) if status == 200 else None
+    return None if ids is None else [i for i in ids if "[hidden]" not in i]
 
 
 def _pick_served(ids: list) -> str:
@@ -510,17 +536,9 @@ def _meshpool_key_list(base: str, key: str):
         status, data, err = PS._get(cand.rstrip("/") + "/models", PS._headers("openai", key, cand))
         if err:
             return {"ok": False, "status": 0}, cand
-        items = PS._items(data) if status == 200 else None
-        if status == 200 and items is not None:
-            ids = []
-            for it in items:
-                mid = str((it.get("id") or it.get("name") or "") if isinstance(it, dict) else (it or ""))
-                mid = re.sub(r"^models/", "", mid)
-                if mid and key not in mid:
-                    ids.append(mid)
-            if items and not ids:
-                return None                     # rows that name no model (an error in a list): not a list of models
-            return {"ok": True, "status": 200, "ids": ids}, cand
+        ids = _model_ids(_without_key(data, key)) if status == 200 else None
+        if ids is not None:
+            return {"ok": True, "status": 200, "ids": [i for i in ids if "[hidden]" not in i]}, cand
         if status == 401:
             return {"ok": False, "status": 401}, cand
         if status not in (200, 404):
@@ -530,33 +548,26 @@ def _meshpool_key_list(base: str, key: str):
 
 def _try_served_model(first: dict, base: str, key: str, spend: dict) -> tuple:
     """The model list could not be read and the check on the default model failed for a reason that is not the key: the
-    model is missing or off, or the service had a fault. One model the service lists is tried. (result, model, spend).
-    A key the service then refuses stays refused; one it knows is kept, whatever became of the model."""
+    model is missing or off, or the service had a fault. The free list is read once more: a list means that the key is
+    good, and gives a model in place of a default that is missing or off. No second chat is paid for. (result, model, spend)."""
     from meshpool_harness import provider_setup as PS
+    from meshpool_harness import providers as PV
     try:
-        alt = _served_default(base, key)
+        ids = _listed(base, key)
     except _KeyRefused as e:
-        if e.status == 401 or not first.get("model_denied"):       # a model that is off: the service knows the key
+        if e.status == 401 or e.off or not first.get("model_denied"):       # a model that is off: the service knows the key
             return {"ok": False, "status": e.status, "detail": e.why}, "", spend
-        alt = ""
-    second: dict = {}
-    if alt:
-        second = test_connection({"MESHPOOL_API_KEY": key, "MESHPOOL_BASE_URL": base, "MH_MODEL": alt}, fresh=True)
-        spend = PS.seen_spend() or spend
-        if second.get("ok"):
-            return second, alt, spend
-        if second.get("status") in (401, 403) and not second.get("model_denied"):
-            return second, "", spend                     # the key itself is refused or blocked
-    st = int(second.get("status") or 0)
-    if first.get("missing_model") and not (second.get("model_denied") or st == 402 or st >= 500):
+        ids = None
+    if ids is None and first.get("missing_model"):
         return first, "", spend                          # nothing says that the service knows this key
+    ids = [i for i in ids or [] if i != PV.DEFAULT_MODEL or int(first.get("status") or 0) >= 500]
+    alt = "" if PV.DEFAULT_MODEL in ids else _pick_served(ids)
     try:
         pp = PS.parse(base)
         kind, ver = pp.kind, pp.api_version or ""
     except PS.SetupError:
         kind, ver = "generic", ""
-    kept = {"ok": True, "wire": "openai", "kind": kind, "api_version": ver}
-    return {**kept, **({"no_credit": True} if second and _no_credit(second) else {})}, "", spend
+    return {"ok": True, "wire": "openai", "kind": kind, "api_version": ver}, alt, spend
 
 
 def onboard(body: dict) -> dict:

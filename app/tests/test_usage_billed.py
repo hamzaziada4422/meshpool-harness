@@ -289,8 +289,9 @@ def test_day_line_shows_billed_key_cost_without_contradicting_price_table():
         "const money = fmtCost;",
         day_line,
         "console.log(JSON.stringify({",
-        "  billed: dayLine({in: 1200, out: 300, calls: 4, cost: 0.45, unpriced_calls: 0, key_cost: 0.0123}),",
-        "  zero: dayLine({in: 1200, out: 300, calls: 4, cost: 0.45, unpriced_calls: 0, key_cost: 0}),",
+        "  billed: dayLine({in: 1200, out: 300, calls: 4, cost: 0.45, unpriced_calls: 0, key_cost: 0.0123, key_cost_utc: true}),",
+        "  zero: dayLine({in: 1200, out: 300, calls: 4, cost: 0.45, unpriced_calls: 0, key_cost: 0, key_cost_utc: true}),",
+        "  header: dayLine({in: 1200, out: 300, calls: 4, cost: 0.45, unpriced_calls: 0, key_cost: 0}),",
         "  fallback: dayLine({in: 1200, out: 300, calls: 4, cost: 0.45, unpriced_calls: 0, key_cost: null}),",
         "  unpriced: dayLine({in: 1200, out: 300, calls: 4, cost: 0.45, unpriced_calls: 1, key_cost: null}),",
         "}));",
@@ -299,5 +300,6 @@ def test_day_line_shows_billed_key_cost_without_contradicting_price_table():
     assert "$0.01" in out["billed"] and "billed on your account that day" in out["billed"]
     assert "$0.45" not in out["billed"]
     assert "$0.00" in out["zero"] and "$0.45" not in out["zero"]
+    assert "$0.45" in out["header"] and "$0.00 on your account that day" in out["header"] and "billed" not in out["header"]
     assert "$0.45" in out["fallback"] and "on your account" not in out["fallback"]
     assert "$0.45 + 1 unpriced" in out["unpriced"]
