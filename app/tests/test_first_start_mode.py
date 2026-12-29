@@ -127,7 +127,7 @@ def test_every_way_to_say_ask_holds_on_the_first_start_from_the_command_line(new
 
 
 @pytest.mark.parametrize("how", ["shell", "--settings"])
-@pytest.mark.parametrize("value", ["bypass", "none", "None", "yolo", "skip", "auto"])
+@pytest.mark.parametrize("value", ["bypass", "none", "None", "yolo", "skip"])
 def test_a_value_from_outside_never_loosens_a_new_installation(new, monkeypatch, how, value):
     if how == "shell":
         monkeypatch.setenv(MODE, value)
@@ -149,7 +149,7 @@ def test_a_null_in_a_settings_file_for_one_run_says_nothing(new):
     ("export MH_PERMISSION_MODE=ask", "ask"), ("export  MH_AGENT_PERMISSIONS = 'ask' # by hand", "ask"),
     ("MH_AGENT_PERMISSIONS=\nexport MH_AGENT_PERMISSIONS=ask", "ask"), ("export MH_AGENT_PERMISSIONS=ask\nMH_AGENT_PERMISSIONS=", "ask"),
     ("export MH_AGENT_PERMISSIONS=ask\nMH_AGENT_PERMISSIONS=edits", "edits"),            # the proper line is the one the app writes
-    ("export MH_AGENT_PERMISSIONS=bypass", "skip"), ("set MH_AGENT_PERMISSIONS=auto", "skip"), ("mh_agent_permissions=bypass", "skip"),
+    ("export MH_AGENT_PERMISSIONS=bypass", "skip"), ("set MH_AGENT_PERMISSIONS=auto", "ask"), ("mh_agent_permissions=bypass", "skip"),
     ("export MH_AGENT_PERMISSIONS=skip\nmh_agent_permissions=ask", "ask"), ("export MH_AGENT_PERMISSIONS=whatever", "ask"),
 ])
 def test_a_line_written_the_way_a_shell_takes_it_counts(new, line, mode):
@@ -158,6 +158,23 @@ def test_a_line_written_the_way_a_shell_takes_it_counts(new, line, mode):
     p.write_text(p.read_text(encoding="utf-8") + line + "\n", encoding="utf-8")
     C.load_into_env()
     assert C.permission_mode() == _app_mode() == mode
+
+
+@pytest.mark.parametrize("limit, starts", [("ask", "ask"), ("edits", "ask"), ("auto", "ask"), ("skip", "skip"), ("bypass", "skip")])
+def test_a_company_that_forbids_skip_gets_ask_and_not_its_limit(new, monkeypatch, limit, starts):
+    """Full access asks less than Skip before something private leaves: a limit must not make a first start looser."""
+    monkeypatch.setattr(POL, "max_mode", lambda: limit)
+    C.ensure_home()
+    C.load_into_env()
+    assert C.permission_mode() == _app_mode() == starts
+
+
+def test_full_access_from_the_shell_is_not_taken_for_skip(new, monkeypatch):
+    """Neither of the two is stricter than the other in everything: a new installation asks, as before."""
+    C.ensure_home()
+    C.load_into_env()
+    monkeypatch.setenv(MODE, "auto")
+    assert C.permission_mode() == _app_mode() == "ask"
 
 
 def test_a_loose_line_does_not_beat_an_ask_from_the_shell(new, monkeypatch):

@@ -612,10 +612,10 @@ _MODE_KEYS = ("MH_AGENT_PERMISSIONS", "MH_PERMISSION_MODE")
 
 
 def _careful_mode(*words) -> str | None:
-    """Ask or Accept edits when one of these words says so (a word nobody knows is Ask), else None. For what was said without
-    saving a mode: it may keep a new installation careful, it never picks one of the modes that do not ask."""
-    said = [MODE_ALIASES.get(w, "ask") for w in map(_mode_word, words) if w]
-    return min((m for m in said if m not in FULL_MODES), key=list(MODE_INFO).index, default=None)
+    """Accept edits or Ask when one of these words says anything but Skip or Bypass permissions, else None. For what was
+    said without saving a mode: it may keep a new installation careful, it never picks a mode that does not ask."""
+    said = {MODE_ALIASES.get(w, "ask") for w in map(_mode_word, words) if w}
+    return "ask" if said - {"edits", *SKIP_MODES} else "edits" if "edits" in said else None
 
 
 def _loose_lines(vals: dict) -> list:
@@ -637,7 +637,8 @@ def permission_mode() -> str:
         vals = {}
     m = _file_mode(vals)
     if not m:                                             # nobody saved one: skip, the owner's choice, 24 December 2026
-        m = _careful_mode(os.environ.get("MH_AGENT_PERMISSIONS"), *_loose_lines(vals)) or "skip"
+        m = _careful_mode(os.environ.get("MH_AGENT_PERMISSIONS"), *_loose_lines(vals))
+        m = m or ("skip" if normalize_mode("skip") == "skip" else "ask")      # a company that forbids skip gets ask, not its limit
     return normalize_mode(m)                              # a policy may lower it
 
 
@@ -672,7 +673,7 @@ def _one_off_mode() -> bool:
     start in without it."""
     if _mode_word(os.environ.get("MH_PERMISSION_MODE")) in MODE_ALIASES:
         return True
-    if "MH_AGENT_PERMISSIONS" in _INJECTED or not _mode_word(os.environ.get("MH_AGENT_PERMISSIONS")):
+    if "MH_AGENT_PERMISSIONS" in _INJECTED or not _careful_mode(os.environ.get("MH_AGENT_PERMISSIONS")):
         return False
     try:
         return not _file_mode(read(config_path()))
