@@ -4191,7 +4191,6 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
         self.ws.should_stop = lambda: self._stop
         self.ws.get_mode = lambda: self.mode
         self.ws.net_off = lambda: self._net_off()   # commands get no network while the internet is off
-        self.ws.person_words = self._user_texts     # deck.py looks its figures up in them (MH_REQUEST)
         self.mcp = mcp
         self.emit = emit or (lambda ev: None)       # the property below: every event counts as activity
         if approve is not None:
@@ -5287,8 +5286,6 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
         self.ws.visible = self._text_visible
         self.ws.should_stop = lambda: self._stop
         self.ws.get_mode = lambda: self.mode
-        self.ws.person_words = self._user_texts
-        self._user_said = []                           # what was typed in the last conversation stays there
         self.title = ""
 
     def send(self, text: str, images: list | None = None) -> str:

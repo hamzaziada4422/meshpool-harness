@@ -86,6 +86,7 @@ def test_a_figure_nobody_gave_is_one_note_for_the_deck(tmp_path, monkeypatch):
     assert len(notes) == 1
     assert notes[0] == ('not found in facts.md: "extra rent" (EUR 40k). Take it from there, give its sum as '
                         '("EUR 40k", "25 + 15"), or write ("EUR 40k", "assumed") and say so on the page. '
+                        'When the person wrote it in the chat, quote the line: d.given(.., text=".."). '
                         'A figure nobody gave is written "not given", never made up.')
 
 
@@ -133,18 +134,7 @@ def test_a_missing_file_is_said_once_and_no_figure_is_called_unknown(tmp_path, m
     assert not [w for w in notes if "not found in" in w]
 
 
-def test_what_the_person_wrote_counts_as_material(tmp_path, monkeypatch):
-    monkeypatch.chdir(tmp_path)
-    (tmp_path / "facts.md").write_text("Cork lost 640 thousand.\n", encoding="utf-8")
-    monkeypatch.setenv("MH_REQUEST", "Please put extra rent of EUR 40k on the page.")
-    d = Deck()
-    d.figures({"cork loss": "EUR -640k", "extra rent": "EUR 40k"})
-    d.given("facts.md")
-    _page(d)
-    assert not [w for w in _notes(d, tmp_path / "asked.pptx") if "not found in" in w]
-
-
-def test_given_text_is_the_fallback_for_the_persons_words(tmp_path, monkeypatch):
+def test_what_the_person_wrote_counts_when_the_script_names_it(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     (tmp_path / "facts.md").write_text("Cork lost 640 thousand.\n", encoding="utf-8")
     d = Deck()
@@ -209,109 +199,6 @@ def test_a_figure_with_a_sum_or_an_assumption_is_not_looked_up(tmp_path, monkeyp
     d.given("facts.md")
     _page(d)
     assert not [w for w in _notes(d, tmp_path / "how.pptx") if "not found in" in w]
-
-
-BUILD = "import os, sys; sys.path.insert(0, os.environ['TMPDIR']); from deck import Deck"      # as the guide writes it
-
-
-def _workspace(tmp_path, *said):
-    from meshpool_harness.core.tools import Workspace
-    (tmp_path / "proj" / "sub dir").mkdir(parents=True)
-    ws = Workspace(str(tmp_path / "proj"), str(tmp_path / "run"))
-    ws.person_words = lambda: list(said)
-    return ws, tmp_path / "proj"
-
-
-def test_a_deck_script_is_given_this_chats_words_and_no_file_holds_them(tmp_path):
-    ws, proj = _workspace(tmp_path, "Cork lost EUR 640k.", "Extra rent is EUR 40k.")
-    (proj / "make.py").write_text(BUILD, encoding="utf-8")
-    env = ws._scratch({}, "python3 make.py")
-    folder = Path(env["TMPDIR"])
-    try:
-        assert env["MH_REQUEST"] == "Cork lost EUR 640k.\nExtra rent is EUR 40k." and (folder / "deck.py").is_file()
-        assert not [f for f in folder.rglob("*") if f.is_file() and b"Cork lost EUR 640k" in f.read_bytes()]     # a script may pack it whole
-        ws.person_words = lambda: ["My name stays out.\nOnly 12 later words.\0"]
-        assert ws._scratch({}, "python3 make.py")["MH_REQUEST"] == "Only 12 later words."     # the lines with a figure, and nothing else
-        ws.person_words = lambda: ["No figure at all."]
-        assert "MH_REQUEST" not in ws._scratch({"MH_REQUEST": "of another chat 12"}, "python3 make.py")
-        ws.person_words = lambda: ["7 é"] * 100_000
-        long = ws._scratch({}, "python3 make.py")["MH_REQUEST"]
-        assert 29_000 < len(long.encode()) <= 30_010 and long.endswith("7 é\n[cut]")
-    finally:
-        import shutil
-        shutil.rmtree(folder, True)
-
-
-@pytest.mark.parametrize("command", [
-    "python3 make.py", "python make.py && ls", "/usr/bin/python3.12 -u './make.py'", "./make.py", "cd 'sub dir' && python3 inner.py",
-    'python3 "sub dir/inner.py"', 'cd "$TMPDIR" && python3 kept.py', "python3 ${TMPDIR}/kept.py", "uv run make.py", "py -3 make.py",
-    f'python3 -c "{BUILD}"', f"python3 - <<'EOF'\n{BUILD}\nEOF", "cat > new.py <<'EOF'\nimport os\nfrom deck import Deck, Page\nEOF\npython3 new.py",
-    "python3 -c 'import os, deck'", "cat > big.csv <<'EOF'\n" + "12,13\n" * 9000 + "EOF\npython3 make.py"])
-def test_a_command_that_builds_a_deck_is_given_them(tmp_path, command):
-    ws, proj = _workspace(tmp_path, "Rent is 40k.")
-    for f in (proj / "make.py", proj / "sub dir" / "inner.py", Path(ws._scratch({})["TMPDIR"]) / "kept.py"):
-        f.write_text(BUILD, encoding="utf-8")
-    assert ws._scratch({}, command).get("MH_REQUEST") == "Rent is 40k."
-
-
-@pytest.mark.parametrize("command", [
-    "", "env", "npm test", "git commit -m 'import deck 12'", "python3 -m pytest -q", "python3 plain.py", "cat make.py", "cat ./make.py", "wc -l make.py",
-    "grep -rn 'from deck import' .", "python3 gone.py", "python3 -c 'print(1)'", "python3 -c 'import deckhand'", "python3 plain.py # the deck", "ls sub"])
-def test_a_plain_command_is_not_given_them(tmp_path, command):
-    ws, proj = _workspace(tmp_path, "Rent is 40k.")
-    (proj / "make.py").write_text(BUILD, encoding="utf-8")
-    (proj / "plain.py").write_text("import json, decks\nprint('a deck')  # not from deck import\n", encoding="utf-8")
-    assert "MH_REQUEST" not in ws._scratch({"MH_REQUEST": "of another chat 12"}, command)
-
-
-def test_what_a_running_command_really_sees(tmp_path):
-    ws, proj = _workspace(tmp_path, "Sales 12")
-    show = "import os; print('saw', os.environ.get('MH_REQUEST'))"
-    (proj / "plain.py").write_text(show, encoding="utf-8")
-    (proj / "make.py").write_text(BUILD + "\n" + show, encoding="utf-8")
-    assert "saw None" in ws.bash("python3 plain.py") and "Sales 12" not in ws.bash("env")
-    (proj / "show.py").write_text("try:\n    from deck import Deck\nexcept ImportError:\n    pass\n" + show, encoding="utf-8")
-    assert "saw Sales 12" in ws.bash("python3 show.py")
-    for name, saw in (("plain.py", "saw None"), ("show.py", "saw Sales 12")):
-        ws.bash_start(f"python3 {name}", name)
-        entry = list(ws._bg.values())[-1]
-        entry["p"].wait(60)
-        end = time.monotonic() + 10
-        while saw not in "".join(entry["text"]) and time.monotonic() < end:
-            time.sleep(0.05)
-        assert saw in "".join(entry["text"])
-
-
-def test_a_huge_command_is_read_at_once(tmp_path):
-    ws, _ = _workspace(tmp_path, "Rent is 40k.")
-    t = time.monotonic()
-    for body in ("A" * 1_000_000, "import " * 150_000, "'\"" * 400_000, "cd " * 300_000, "a.py " * 200_000, "../" * 300_000 + "x.py"):
-        ws._scratch({}, "python3 - <<'E'\n" + body + "\nE")
-    assert time.monotonic() - t < 10
-
-
-def test_a_long_talk_that_was_cut_calls_no_figure_unknown(tmp_path, monkeypatch):
-    monkeypatch.chdir(tmp_path)
-    (tmp_path / "facts.md").write_text("Cork lost 640 thousand.\n", encoding="utf-8")
-    for said, told in (("Rent 12\n[cut]", False), ("Rent 12", True)):
-        monkeypatch.setenv("MH_REQUEST", said)
-        d = Deck()
-        d.figures({"extra rent": "EUR 40k"})
-        d.given("facts.md")
-        _page(d)
-        assert bool([w for w in _notes(d, tmp_path / "cut.pptx") if "not found in" in w]) is told
-
-
-def test_a_new_conversation_starts_without_the_words_of_the_last(tmp_path):
-    from meshpool_harness.agent.core import Agent
-    a = Agent(str(tmp_path), mode="auto", profile="work")
-    a._user_said = ["Sales reached EUR 8.9m."]
-    run = "python3 -c 'from deck import Deck'"
-    env = a.ws._scratch({}, run)
-    assert env["MH_REQUEST"] == "Sales reached EUR 8.9m."
-    a.reset()
-    a._user_said = [*a._user_said, "Rent is EUR 40k."]
-    assert a.ws._scratch({}, run)["MH_REQUEST"] == "Rent is EUR 40k."
 
 
 @pytest.mark.parametrize("names", [["scan.txt"], [f"f{i}.md" for i in range(21)]])
@@ -381,11 +268,12 @@ def test_more_material_than_can_be_looked_through_calls_nothing_unknown(tmp_path
     assert any("more than can be looked through" in w for w in notes) and not any("not found in" in w for w in notes)
 
 
-def test_a_workbook_used_to_its_last_corner_does_not_hold_up_the_save(tmp_path):
+@pytest.mark.parametrize("first", [12, None])
+def test_a_workbook_used_to_its_last_corner_does_not_hold_up_the_save(tmp_path, first):
     """One cell in the last row and column: read cell by cell that is 17 thousand million of them."""
     from openpyxl import Workbook
     wb = Workbook()
-    wb.active["A1"], wb.active["XFD1048576"] = 12, 13
+    wb.active["A1"], wb.active["XFD1048576"] = first, 13
     wb.save(tmp_path / "corner.xlsx")
     d = Deck()
     d.given(str(tmp_path / "corner.xlsx"))
@@ -407,3 +295,18 @@ def test_material_is_read_no_further_than_it_is_looked_through(tmp_path, monkeyp
     monkeypatch.setattr("deck._read_one", lambda p: read.append(p) or one(p))
     _, bad = deck._read_given(names)
     assert len(read) == 3 and any("more than can be looked through" in w for w in bad)
+
+
+def test_no_command_is_handed_what_was_said_in_the_chat(tmp_path):
+    from meshpool_harness.agent.core import Agent
+    (tmp_path / "proj").mkdir()
+    a = Agent(str(tmp_path / "proj"), mode="auto", profile="work")
+    a._user_said = ["Sales reached EUR 8.9m."]
+    try:
+        env = a.ws._scratch({})
+        (Path(a.ws.root) / "make.py").write_text("from deck import Deck\n", encoding="utf-8")
+        assert not [k for k, v in env.items() if "8.9m" in str(v)]
+        assert "8.9m" not in a.ws.bash("python3 make.py; env")
+    finally:
+        import shutil
+        shutil.rmtree(env["TMPDIR"], True)

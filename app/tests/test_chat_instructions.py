@@ -151,7 +151,7 @@ def test_the_hidden_notes_are_about_this_message_only(talk, ask):
     body = talk.say(talk.start(folder=False), ask)
     note = _hidden(body)
     # under 500 tokens; a deck's holds the page parts of its script (26 Dec 2026), in place of the engine's 40 calls, and since
-    # 28 Dec 2026 what makes a deck good: its plan, where a figure comes from, one colour for one option, pages that differ (4,881)
+    # 28 Dec 2026 what makes a deck good: its plan, where a figure comes from, one colour for one option, pages that differ (4,934)
     assert len(note) < (5000 if "deck" in ask else 2000), len(note)
     for line in TEXT.splitlines():                                   # nothing of the instructions is said again
         assert len(line) < 40 or line not in note

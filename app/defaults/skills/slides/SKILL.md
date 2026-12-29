@@ -12,7 +12,7 @@ One script, one look for the whole deck, every chart and table a real one that c
 Work the case out before any page: the answer, two or three reasons each with its figure, the strongest case against it, what would change it. Write it as page titles, full sentences, answer first: alone they tell the whole case. Something to decide: the cover or first page says what you advise. As few pages as carry it. Then one script. The parts below are all there is (do not read deck.py); help(Page.table) answers for one.
 import os, sys; sys.path.insert(0, os.environ["TMPDIR"]); from deck import Deck, Page
 d = Deck(colors={"main": "1F6F68", "dark": "183A37", "mark": "C8553D"}, font="Calibri", rtl=False)   # their colours; paper="A4" only to print
-d.given("facts.md", "accounts.xlsx")   # the files the figures come from
+d.given("facts.md", "accounts.xlsx")   # the files the figures come from; text=".." for a figure the person wrote in the chat
 f = d.figures({"ebitda": "EUR 8.9m", "budget": "EUR 10.5m", "gap": ("15%", "(10.5 - 8.9) / 10.5"), "leeds loss": "EUR 0.6m", "new rent": ("EUR 40k", "assumed")})   # each amount in the words, once, with its currency; one you worked out with its sum; one nobody gave is written "not given". No years, dates or counts
 d.options("Close Leeds", "Keep Leeds")   # only for a choice, the one you advise first: each keeps one colour; write the names alike in charts
 d.outline("Close Leeds in June.", [("Leeds loses EUR 0.6m a year", "bars", ["leeds loss"]), ..])   # per page: title, proof, figures. Proof: numbers, bars, line, bridge, table, compare, timeline, steps, picture or text

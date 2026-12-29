@@ -10,7 +10,6 @@ import bisect
 import copy
 import datetime as dt
 import math
-import os
 import re
 from dataclasses import dataclass
 
@@ -167,7 +166,7 @@ class Deck:
         return self._figs
 
     def given(self, *files, text=""):
-        """The files the figures come from, relative to the folder the script runs in. text: the person's words, when the app did not hand them over."""
+        """The files the figures come from, relative to the folder the script runs in. text: the lines with a figure that the person wrote in the chat."""
         self.material = [str(f) for f in files]
         self._given_text, self._given_called = str(text or ""), True
 
@@ -592,7 +591,7 @@ class Deck:
             names = ", ".join(f'"{k}" ({t})' for k, t in lost[:5])
             where = ", ".join(self.material) or "the files"
             eg = lost[0][1]
-            self.notes.append((at, f'not found in {where}: {names}. Take it from there, give its sum as ("{eg}", "25 + 15"), or write ("{eg}", "assumed") and say so on the page. A figure nobody gave is written "not given", never made up.'))
+            self.notes.append((at, f'not found in {where}: {names}. Take it from there, give its sum as ("{eg}", "25 + 15"), or write ("{eg}", "assumed") and say so on the page. When the person wrote it in the chat, quote the line: d.given(.., text=".."). A figure nobody gave is written "not given", never made up.'))
 
 
 _SUM_HOW = re.compile(r"^=?\s*[0-9\s+\-*/().]+$")
@@ -773,17 +772,12 @@ def _read_given(files, extra=""):
     bad += [f"only the first {_FILE_CAP} files are read, so no figure is called unknown"] * (len(files) > _FILE_CAP)
     for name in list(files)[:_FILE_CAP]:
         got = _read_one(name)
-        if not (got or "").strip():                             # a scan without text holds figures nobody can look up either
+        if len(got or "") <= _FILE_MAX and not (got or "").strip():      # a scan without text holds figures nobody can look up either
             bad.append(f"{name} is missing or cannot be read, so no figure is called unknown")
         else:
             bits.append(got)
             if sum(map(len, bits)) > _FILE_MAX:                 # more than is looked through: the rest need not be read
                 break
-    said = os.environ.get("MH_REQUEST") or ""                   # what the person wrote, when the app runs the script
-    if said:
-        bits.append(said)
-    if said.endswith("\n[cut]"):
-        bad.append("the person wrote more than can be looked through, so no figure is called unknown")
     if extra:
         bits.append(extra)
     text = "\n".join(bits)
