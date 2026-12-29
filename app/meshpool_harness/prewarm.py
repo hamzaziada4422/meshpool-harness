@@ -124,11 +124,14 @@ def candidates(attached: list, folder: str | Path | None, text: str | None = Non
     out: list[Path] = []
     seen: set[Path] = set()
 
-    def add(p: Path) -> None:
+    def add(p: Path, within: Path | None = None) -> None:
+        """within: a file found in the chat's folder has to lie there, not only a link to it."""
         try:
             if p.suffix.lower() != ".pdf" or not p.is_file() or not (0 < p.stat().st_size <= MAX_BYTES):
                 return
             rp = p.resolve()
+            if within is not None and within.resolve() not in rp.parents:
+                return
             if rp not in seen:
                 seen.add(rp)
                 out.append(p)
@@ -160,7 +163,7 @@ def candidates(attached: list, folder: str | Path | None, text: str | None = Non
                 for longer in (n for n in names if n.endswith(" " + _norm(p.stem))) if said is not None else ():
                     rest = re.sub(rf"{_spelled(longer)}\.pdf", "\n", rest)     # "acme 2024.pdf" does not also name 2024.pdf
                 if said is None or _named_in(p, rest, root, same[p.name.casefold()]):
-                    add(p)
+                    add(p, root)
     return out[:MAX_FILES]
 
 

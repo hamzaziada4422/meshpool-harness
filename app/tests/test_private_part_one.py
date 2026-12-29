@@ -111,3 +111,30 @@ def test_a_summary_is_cut_between_two_words():
     b = {"task": 100, "reply": 300, "note": 800}
     note = compaction._summarize_once([], "t", Client(), "m", b, "", "", 1000)
     assert note.endswith("word") and "sara" not in note
+
+
+@pytest.mark.parametrize("numbers", [True, False])
+@pytest.mark.parametrize("text", [
+    '{"to": "sara.adel@contoso-demo.com", "to": "x"}', '{"a": [{"to": "sara.adel@contoso-demo.com", "to": 1}]}',
+    '{"sara.adel@contoso-demo.com": 1, "sara.adel@contoso-demo.com": 2}'])
+def test_a_key_that_stands_twice_in_a_tool_call_hides_nothing_from_the_search(text, numbers):
+    sent = PrivateWords().hide_arguments(text, numbers)
+    assert "sara" not in sent and json.loads(sent)
+
+
+def test_a_named_link_to_a_file_outside_the_folder_is_not_read_ahead(tmp_path):
+    chat, other = tmp_path / "chat", tmp_path / "other"
+    (chat / "sub").mkdir(parents=True)
+    other.mkdir()
+    (other / "secret.pdf").write_bytes(b"%PDF-1.4 x")
+    (chat / "real.pdf").write_bytes(b"%PDF-1.4 x")
+    try:
+        (chat / "metrics.pdf").symlink_to(other / "secret.pdf")
+        (chat / "again.pdf").symlink_to(chat / "real.pdf")
+        (chat / "shared").symlink_to(other)
+    except OSError:
+        pytest.skip("no links here")
+    assert not PW.candidates([], chat, "Build a DCF from metrics.pdf and shared/secret.pdf")
+    assert not PW.candidates([], chat)
+    assert [p.name for p in PW.candidates([], chat, "Build a DCF from again.pdf")] == ["again.pdf"]
+    assert PW.candidates([chat / "metrics.pdf"], None)                      # attached by the person: read

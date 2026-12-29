@@ -208,8 +208,14 @@ class PrivateWords:
             if key in self._seen:
                 self._seen.move_to_end(key)
                 return self._seen[key]
+            twice = []
+
+            def pairs(got):                              # {"to": a, "to": b} is read as b, and a stood in the text all the same
+                d = dict(got)
+                twice.extend([1] * (len(d) < len(got)))
+                return d
             try:
-                was = json.loads(text)
+                was = json.loads(text, object_pairs_hook=pairs)
             except (ValueError, RecursionError):         # cut off, or not JSON
                 return self._keep(key, one(text))
             self._not_ours(text)
@@ -218,7 +224,7 @@ class PrivateWords:
                 new = walk(was, one, number)
             except RecursionError:                       # hundreds of lists in one another: searched as the text it is
                 return self._keep(key, one(text))
-            return self._keep(key, text if new == was else json.dumps(new, ensure_ascii=False))
+            return self._keep(key, text if new == was and not twice else json.dumps(new, ensure_ascii=False))
 
     def hide_messages(self, messages, numbers: bool = True) -> list:
         """The messages to send. The caller's stay as they are, and one with nothing to hide is the same object.
