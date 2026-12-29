@@ -88,7 +88,7 @@ def test_out_of_credit_sentence():
 
 def test_outside_engine_budget_error_is_plain_and_scrubbed():
     plain, detail = ET.outside(RAW)
-    assert plain == ET.out_of_credit()
+    assert plain == "Your company has used its credit or budget. Ask your workspace admin to add more."
     assert "601.73" not in detail and "3f0c2b7a" not in detail
 
 

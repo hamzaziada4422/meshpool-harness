@@ -513,7 +513,7 @@ def outside(raw: str) -> tuple[str, str]:
     from meshpool_harness.core import own_limits as OL
     own = OL.words(t)
     if own and (is_raw(t) or own not in t):
-        return own, scrub(t)
+        return own, _redact(t) if own == OL.WORDS["model"] else scrub(t)
     if not t or not is_raw(t):
         try:                                       # Python's own words without a class name (a YAML or codec message)
             from meshpool_harness.errors import friendly_error

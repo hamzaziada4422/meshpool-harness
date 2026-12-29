@@ -38,6 +38,8 @@ NOT_OWN = [     # near misses: words of the list inside another sentence, anothe
     (429, "Your team has reached its budget of 60 requests per minute.", "rate_limit", "net"),
     (503, "You have used this month's allowance for Balanced.", "transient", "net"),
     (400, "You have used this month's allowance for Balanced.", "bad_request", "other"),
+    (429, "Budget has been exceeded! Organization=o Current cost: 1, Max budget: 1", "quota", "net"),
+    (503, "You have used this month's allowance for Balanced. (an error event in the reply stream)", "transient", "net"),
     (400, "messages[0]: 'You have used this month's allowance for Balanced.' is not valid", "bad_request", "other"),
 ]
 SHAPES = {"bare": str, "429 first": lambda m: f"429: {m}", "error": lambda m: json.dumps({"error": {"message": m, "type": "None", "code": "429"}}),
@@ -96,6 +98,46 @@ def test_any_other_answer_is_read_as_before(status, sent, chat, goal, shape):
     raw = f"meshpool HTTP {status}: " + SHAPES[shape](sent).replace('"429"', f'"{status}"')
     assert (CL.classify_error(raw), G.error_kind(raw)) == (chat, goal)
     assert ET.outside(raw)[0] not in (MODEL, PERSON, COMPANY)
+
+
+def test_only_the_message_of_an_answer_counts():
+    raw = "HTTP 429: " + json.dumps({"error": {"message": "Rate limit reached; retry in 5 seconds.", "param": OWN[0][1]}})
+    assert CL.classify_error(raw) == "rate_limit" and "limiting requests" in ET.outside(raw)[0]
+
+
+def test_an_error_that_only_begins_with_the_apps_words_is_read_as_before():
+    raw = f"Error: {PERSON} HTTP 503: upstream timed out"
+    assert "problem on its side" in ET.outside(raw)[0]
+
+
+def test_a_team_whose_name_holds_a_key_is_still_the_company():
+    assert ET.outside("HTTP 429: Budget has been exceeded! Team=east-Key=ops Current cost: 2, Max budget: 1")[0] == COMPANY
+
+
+def test_a_long_answer_is_told_quickly():
+    import time
+    t = time.time()
+    assert ET.outside("HTTP 429: " + json.dumps({"detail": OWN[0][1], "note": " " * 20000 + "end"}))[0] == MODEL
+    assert time.time() - t < 3
+
+
+def test_a_model_changed_while_the_old_one_answers_goes_on(tmp_path, monkeypatch):
+    from meshpool_harness.agent import core
+    monkeypatch.setattr(core, "SESSIONS", tmp_path / "_sessions")
+    monkeypatch.setenv("MESHPOOL_API_KEY", "k")
+    ev, asked = [], []
+    a = core.Agent(str(tmp_path), mode="ask", emit=ev.append)
+    a.interactive, a._sleep = (lambda: True), (lambda s: None)
+
+    def post(base, key, body, stream):
+        asked.append(body["model"])
+        if len(asked) == 1:
+            a.model = "another-model"                      # the person picks another model while this call runs
+            raise RuntimeError("HTTP 429: " + json.dumps({"error": {"message": OWN[0][1]}}))
+        return {"choices": [{"message": {"role": "assistant", "content": "All done."}, "finish_reason": "stop"}]}, True
+    a._post = post
+    a.send("say hello")
+    assert "another-model" in asked and not [e for e in ev if e["type"] == "error"], (asked, ev)
 
 
 @pytest.mark.parametrize("words, sent", OWN)
