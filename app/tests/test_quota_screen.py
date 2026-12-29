@@ -112,3 +112,15 @@ def test_allowance_left_is_not_credit_left_when_the_company_has_none():
     got = _show([sp])[0]
     assert got["left"] == {"line": "Your account has no credit left.", "empty": True}
     assert "Your company has run out of credit." in got["bits"]
+
+
+def test_a_persons_used_up_month_is_not_called_an_account_without_credit():
+    """The company still has credit: only this person's limit is used up, and an admin can raise it."""
+    key = {"available": True, "spent": 20.0, "budget": 20.0, "source": "quota", "wallet": 86.5, "models": [], "message": "",
+           "no_credit": True}
+    seat = {"key": {**key, "state": "EXHAUSTED_SEAT"}}
+    no_word = {"key": {**key, "state": ""}}
+    company = {"key": {**key, "spent": 3.0, "state": "EXHAUSTED_TENANT", "wallet": 0.0}}
+    got = [x["left"] for x in _show([seat, no_word, company])]
+    assert got[0] == got[1] == {"line": "You have used your limit for this month.", "empty": True}
+    assert got[2] == {"line": "Your account has no credit left.", "empty": True}
