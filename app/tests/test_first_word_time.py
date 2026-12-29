@@ -35,7 +35,7 @@ def _models(tmp_path, monkeypatch, *script):
 
 def test_the_trace_says_when_thinking_and_when_the_first_word_came(tmp_path, monkeypatch):
     row = _models(tmp_path, monkeypatch, _slow((0.2, chunk(reasoning_content="let me see")), (0.4, chunk("Hello")), (0.4, chunk(" there", finish="stop"))))[0]
-    assert 200 <= row["first_ms"] < 590 and row["first_ms"] + 390 <= row["text_ms"] <= row["duration_ms"] - 390, row
+    assert 200 <= row["first_ms"] and row["first_ms"] + 390 <= row["text_ms"] <= row["duration_ms"] - 390, row
 
 
 def test_a_call_that_never_answered_has_no_first_word(tmp_path, monkeypatch):

@@ -561,11 +561,12 @@ def max_output(win: int, wanted: int | None) -> int:
 
 
 TOOL_OUTPUT_CHARS = 16_000      # default per-tool-result cap for a large context window
+SMALL_OUTPUT_CHARS = 8_000      # and for one under 65,536 tokens, where three long results would fill it
 
 
-def default_tool_chars() -> int:
-    """Default per-tool-result character limit: MH_TOOL_CHARS when a valid int >= 600, else 16,000."""
-    raw = os.environ.get("MH_TOOL_CHARS", "").strip()  # most characters one tool result keeps (600 or more; empty: 16,000)
+def default_tool_chars(win: int = 65_536) -> int:
+    """Default per-tool-result character limit: MH_TOOL_CHARS when a valid int >= 600, else 16,000 (8,000 in a small window)."""
+    raw = os.environ.get("MH_TOOL_CHARS", "").strip()  # most characters one tool result keeps (600 or more; empty: 16,000, or 8,000 for a model with a small context window). The shell of a Code chat has its own limit
     if raw:
         try:
             n = int(raw)
@@ -573,12 +574,13 @@ def default_tool_chars() -> int:
                 return n
         except ValueError:
             pass
-    return TOOL_OUTPUT_CHARS
+    return TOOL_OUTPUT_CHARS if win >= 65_536 else SMALL_OUTPUT_CHARS
 
 
 def tool_output_chars(win: int, default: int | None = None) -> int:
-    """Characters one tool result may keep: MH_TOOL_CHARS or 16,000, at most ~10% of the window (floor 600)."""
-    cap = default_tool_chars() if default is None else default
+    """Characters one tool result may keep: MH_TOOL_CHARS, or 16,000 (8,000 in a small window), at most ~10% of the
+    window (floor 600)."""
+    cap = default_tool_chars(win) if default is None else default
     return int(max(600, min(cap, win * 0.10 * CHARS_PER_TOKEN)))
 
 

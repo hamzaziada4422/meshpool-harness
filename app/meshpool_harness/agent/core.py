@@ -8014,6 +8014,8 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
                         nonlocal streamed
                         if self._stop or getattr(self, "_gen", 0) != gen:      # abandoned: it says nothing more, and ends
                             raise Interrupted()
+                        if not streamed and isinstance(getattr(self, "_began", None), dict):
+                            self._began.setdefault("text", time.time())
                         streamed = True
                         self._delta(t)
                     resp = from_responses(self._wait(CG.chat, body, task_id=self.id, on_text=on_text,

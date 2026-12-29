@@ -45,7 +45,11 @@ def test_summary_sends_lowest_effort_for_model_with_levels(monkeypatch):
     stub2 = _StubClient("Done: migrated.")
     out2 = K.summarize(_steps(), "Migrate billing", client=stub2, model="gpt-5.4")
     assert out2 == "Done: migrated."
-    assert stub2.calls[0].get("extra") == {"reasoning_effort": "minimal"}
+    assert stub2.calls[0].get("extra") == {"reasoning_effort": "low"}
+
+    stub3 = _StubClient("Done: migrated.")                # its family lists "minimal", which this model refuses
+    K.summarize(_steps(), "Migrate billing", client=stub3, model="o3")
+    assert (stub3.calls[0].get("extra") or {}).get("reasoning_effort") in (None, "low")
 
 
 def test_summary_omits_effort_for_model_without_levels(monkeypatch):

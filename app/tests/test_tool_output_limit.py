@@ -72,6 +72,10 @@ def test_small_window_16384_matches_old_formula_and_proportion(tmp_path, monkeyp
     assert CTX.tool_output_chars(16_384) == 5734
     assert CTX.tool_output_chars(4096) == 1433
     assert CTX.tool_output_chars(1024) == 600
+    assert CTX.tool_output_chars(32_768) == 8_000 and CTX.tool_output_chars(65_536) == 16_000
+    monkeypatch.setenv("MH_TOOL_CHARS", "10000")
+    assert CTX.tool_output_chars(32_768) == 10_000         # a number the person set is theirs
+    monkeypatch.delenv("MH_TOOL_CHARS")
 
     ws = _ws(tmp_path)
     ws.max_tool_chars = CTX.tool_output_chars(16_384)
