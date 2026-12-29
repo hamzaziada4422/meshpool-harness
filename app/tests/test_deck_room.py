@@ -4,6 +4,7 @@ import sys
 from pathlib import Path
 
 import pytest
+from PIL import Image
 from pptx.enum.dml import MSO_THEME_COLOR as TC
 from pptx.shapes.shapetree import SlideShapes
 
@@ -240,6 +241,25 @@ def test_only_a_shape_with_something_to_read_limits_a_chart(tmp_path, words):
     d.save(tmp_path / "b.pptx")
     chart = next(s for s in p.slide.shapes if s.has_chart)
     assert ((chart.top + chart.height) / 914400 <= b.y + 2.2) is bool(words)
+
+
+@pytest.mark.parametrize("below", ["photos in a group", "photos", "a plain band"])
+def test_text_takes_the_type_that_clears_what_the_script_put_below_it(tmp_path, below):
+    d = Deck(font="Arial")
+    p = d.page("The team is ready", source="Plan")
+    b = p.body
+    p.text(Box(b.x, b.y, 3.5, 2), "The help desk opens on Monday.", "The service desk opens on Friday.")
+    into = p.slide.shapes.add_group_shape().shapes if below == "photos in a group" else p.slide.shapes
+    left, top, wide, high = (int(v * 914400) for v in (b.x, b.y + 0.82, 1.75, 1.3))
+    if below == "a plain band":
+        into.add_shape(1, left, top, 2 * wide, high)
+    else:
+        Image.new("RGB", (120, 100), "#234857").save(tmp_path / "photo.png")
+        for k in range(2):
+            into.add_picture(str(tmp_path / "photo.png"), left + k * wide, top, wide, high)
+    d.save(tmp_path / "o.pptx")
+    one = next(s for s in p.slide.shapes if s.name == "Text")
+    assert (one.top + one.height) / 914400 <= b.y + 0.83
 
 
 def test_the_shapes_of_a_page_are_not_read_again_for_every_part(tmp_path, monkeypatch):

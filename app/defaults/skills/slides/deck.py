@@ -266,7 +266,7 @@ class Deck:
                 verb, what = ("was", "the page or drop it") if len(missing) == 1 else ("were", "the pages or drop them")
                 out.append((first, f"d.outline() lists {shown}, which {verb} not drawn: add {what} from d.outline()"))
         for p, idx in paired.items():
-            if p._own():
+            if p._slots():
                 continue
             proof = entries[idx]["proof"]
             parts = {part for part, _, _ in p.made}
@@ -502,9 +502,10 @@ class Deck:
         pages. All pages start at one height and use one size of type: when one of them needs the smaller size, all take it."""
         pages = [p for p in self.pages if not p.cover]
         room = self._room(max((p.lines for p in pages), default=1))
-        small = any(not p._fits(0, room) for p in pages)
-        for p in pages:
-            p._settle(2 if not p._fits(1, room) else 1 if small else 0, room)
+        pages = [(p, p._slots()) for p in pages]
+        small = any(not p._fits(0, room, slots) for p, slots in pages)
+        for p, slots in pages:
+            p._settle(2 if not p._fits(1, room, slots) else 1 if small else 0, room, slots)
         self.notes = [n for n in self.notes if "d.figures()" not in n[1]]            # said at an earlier save: a page may be hidden since
         self._checked()
         about = self.prs.core_properties                  # File > Info said "Steve Canny, 2013", from the library's own blank file
@@ -903,34 +904,32 @@ class Page:
 
     # ----------------------------------------------------------------------------------------------- the layout
     def _slots(self):
-        """Where the parts stand, and those shapes of the script that hold something to read: a band of colour limits nothing."""
+        """None, or on a page where the script drew shapes of its own, where nothing is moved: where the parts and those shapes stand,
+        by whether a chart asks. A chart gives way only to something to look at, words, a picture or a table, and not to a band of
+        colour behind it. Words stop at every shape: they lose no size by it."""
         ours = {x._element for p in self.parts for x in p.shapes}
-        read = [x for x in self.slide.shapes if x._element not in ours and (x._element.tag in (qn("p:pic"), qn("p:graphicFrame"))
-                                                                          or any((t.text or "").strip() for t in x._element.iter(qn("a:t"))))]
-        return [p.slot for p in self.parts] + [Box(x.left / 914400, x.top / 914400, x.width / 914400, x.height / 914400) for x in read
-                                               if not x.is_placeholder and x.name != "Source" and x.top is not None]
+        own = [x for x in self.slide.shapes if x._element not in ours and not x.is_placeholder and x.name != "Source"]
+        if not own:
+            return None
+        near = [(x, Box(x.left / 914400, x.top / 914400, x.width / 914400, x.height / 914400)) for x in own if x.top is not None]
+        full = [b for x, b in near if any(e.tag != qn("a:t") or (e.text or "").strip() for e in x._element.iter(qn("a:t"), qn("a:blip"), qn("p:graphicFrame")))]
+        slots = [p.slot for p in self.parts]
+        return {False: slots + [b for _, b in near], True: slots + full}
 
-    def _own(self):
-        """The script drew shapes of its own on the page: then nothing is moved."""
-        ours = {x._element for p in self.parts for x in p.shapes}
-        return any(x._element not in ours for x in self.slide.shapes if not x.is_placeholder and x.name != "Source")
-
-    def _fits(self, step, room):
+    def _fits(self, step, room, slots):
         if self.cover or not self.parts:
             return True
-        if self._own():
-            slots = self._slots()
-            return all(p.high(step) <= _free(p, slots) + 0.04 for p in self.parts)
+        if slots:
+            return all(p.high(step) <= _free(p, slots[p.flex]) + 0.04 for p in self.parts)
         return Tree(self.parts).high(step) <= room.h + 0.04
 
-    def _settle(self, step, room):
+    def _settle(self, step, room, slots):
         """Every part gets the height it needs, what stands side by side starts on one line, and charts take the room that
         is left. The shares given to rows() are only a first guess, so a script need not try them out."""
         if self.cover:
             return
-        own = self._own()
         if not self.parts:
-            if not own:
+            if not slots:
                 self.fault("there is nothing under the title")
             return
         if any(p.what.startswith(("the chart", "the table", "the headline")) for p in self.parts) and not self.source:
@@ -940,10 +939,9 @@ class Page:
                 a, b = p.drawn(), q.drawn()
                 if min(a.x + a.w, b.x + b.w) - max(a.x, b.x) > 0.03 and min(a.y + a.h, b.y + b.h) - max(a.y, b.y) > 0.03:
                     self.fault(f"{p.what} and {q.what} overlap: give each a box of its own, from .cols() or .rows()")
-        if own:
-            slots = self._slots()
+        if slots:
             for p in self.parts:
-                p.stay(step, slots)
+                p.stay(step, slots[p.flex])
                 if p.high(step) > p.slot.h + 0.04:
                     self.fault(f"{p.what} is too long for its box: shorten it or give it more room")
             return
