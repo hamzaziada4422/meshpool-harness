@@ -982,6 +982,10 @@ class Part:
     def __init__(self, what, slot, shapes, high, put, most=None, flex=False):
         self.what, self.slot, self.shapes, self.high, self.put, self.most, self.flex = what, slot, shapes, high, put, most or high, flex
         self.y, self.h = slot.y, slot.h if flex else high(0)
+        self.table = False
+
+    def table_args(self, table_step):
+        return (table_step,) if self.table and table_step is not None else ()
 
     def stay(self, step, slots):
         """Drawn where the script put it, with no air between its lines, and a chart no further than to what stands below."""
@@ -1045,16 +1049,26 @@ class Tree:
     def _reach(self):
         return max(p.slot.y + p.drawn().h for p in self.parts) - min(p.slot.y for p in self.parts)
 
-    def high(self, step):
-        return self._reach() if self.way == "clash" else self.parts[0].high(step) if self.way == "one" else self._sum([k.high(step) for k in self.kids])
+    def high(self, step, table_step=None):
+        if self.way == "clash":
+            return self._reach() if table_step is None else math.inf       # overlapping parts stay where the script put them
+        if self.way == "one":
+            p = self.parts[0]
+            return p.high(step, *p.table_args(table_step))
+        return self._sum([k.high(step, table_step) for k in self.kids])
 
-    def most(self, step):
-        return self._reach() if self.way == "clash" else max(self.high(step), self.parts[0].most(step)) if self.way == "one" else self._sum([k.most(step) for k in self.kids])
+    def most(self, step, table_step=None):
+        if self.way == "clash":
+            return self._reach()
+        if self.way == "one":
+            p = self.parts[0]
+            return max(self.high(step, table_step), p.most(step, *p.table_args(table_step)))
+        return self._sum([k.most(step, table_step) for k in self.kids])
 
     def flex(self):
         return any(p.flex for p in self.parts)
 
-    def put(self, step, y, h):
+    def put(self, step, y, h, table_step=None):
         """Lays the parts out in this height. Returns the height they cover."""
         if self.way == "clash":
             for p in self.parts:
@@ -1062,11 +1076,11 @@ class Tree:
             return max(p.y + p.h for p in self.parts) - y
         if self.way == "one":
             p = self.parts[0]
-            p.y, p.h = y, p.put(step, y, h)
+            p.y, p.h = y, p.put(step, y, h, *p.table_args(table_step))
             return p.h
         if self.way == "side":
-            return max(k.put(step, y, h) for k in self.kids)
-        each, most = [k.high(step) for k in self.kids], [k.most(step) for k in self.kids]
+            return max(k.put(step, y, h, table_step) for k in self.kids)
+        each, most = [k.high(step, table_step) for k in self.kids], [k.most(step, table_step) for k in self.kids]
         for takes in ([k.flex() for k in self.kids], [True] * len(self.kids)):          # charts first, then rows and lines get air
             for _ in range(4):
                 left = h - self._sum(each)
@@ -1078,7 +1092,7 @@ class Tree:
         gap = GAP + max(0.0, min(GAP, (h - self._sum(each)) / max(1, len(each) - 1)))
         at = y
         for k, e in zip(self.kids, each):
-            at += k.put(step, at, e) + gap
+            at += k.put(step, at, e, table_step) + gap
         return at - gap - y
 
     def sides(self):
@@ -1158,8 +1172,11 @@ class Page:
             longest = max(self.parts, key=lambda p: 0 if p.flex else p.high(step))
             self.fault(f"the page holds {over:.1f} inches more than fits: shorten {longest.what} by about {math.ceil(over / (MIN * 1.2 / 72))} lines, "
                        "or move a part to a page of its own")
+        table_step = None
+        if step and over <= 0 and any(p.table for p in self.parts):
+            table_step = next((s for s in range(step) if tree.high(step, s) <= room.h), None)
         self.air = {}
-        used = tree.put(step, room.y, min(room.h, tree.most(step)))
+        used = tree.put(step, room.y, min(room.h, tree.most(step, table_step)), table_step)
         for body, size, _ in self.air.values():                                     # points stand equally far apart on the whole page
             _type(body, size, min(space for *_, space in self.air.values()))
         self.empty = 1 - used / room.h
@@ -1497,30 +1514,36 @@ class Page:
                 _rule(cell, "a:lnB", 12700 if not i else 6350, "tx1" if not i else "accent3") if not last else None
                 _rule(cell, "a:lnT", 12700, "tx1") if last else None
 
-        def high(step):
-            return top(step) + sum(heights(step))
+        def high(step, table_step=None):
+            return top(step) + sum(heights(step if table_step is None else table_step))
 
-        def put(step, y, h):
-            hs = heights(step)
+        def put(step, y, h, table_step=None):
+            table_step = step if table_step is None else table_step
+            hs = heights(table_step)
             more = max(1.0, min(TALL, (h - top(step) - hs[0]) / max(0.1, sum(hs[1:]))))
             hs = [x * (more if i else 1) for i, x in enumerate(hs)]
             for c in range(nc):
-                t.columns[c].width = Inches(cols[step][c])
+                t.columns[c].width = Inches(cols[table_step][c])
             for i, x in enumerate(hs):
                 t.rows[i].height = Inches(x)
                 for c in range(nc):
                     par = t.cell(i, c).text_frame.paragraphs[0]
                     for run in par.runs:
-                        run.font.size = Pt(sizes[step])
+                        run.font.size = Pt(sizes[table_step])
                         if not run.text:
                             par._p.remove(run._r)                               # LibreOffice gives a run without words 18 points
                     for end in par._p.findall(qn("a:endParaRPr")):              # an empty cell is as high as its size of type
                         par._p.remove(end)
-                    etree.SubElement(par._p, qn("a:endParaRPr")).set("sz", str(sizes[step] * 100))
+                    etree.SubElement(par._p, qn("a:endParaRPr")).set("sz", str(sizes[table_step] * 100))
             head_at(step, y)
             _down([gf], y + top(step), sum(hs))
             return top(step) + sum(hs)
-        self._add("the table" + f" {(title or rows[0][0])[:40]!r}" * bool(title or rows[0][0]), box, [*heads, gf], high, put, lambda step: top(step) + TALL * sum(heights(step)) - (TALL - 1) * heights(step)[0])
+
+        def most(step, table_step=None):
+            hs = heights(step if table_step is None else table_step)
+            return top(step) + TALL * sum(hs) - (TALL - 1) * hs[0]
+        self._add("the table" + f" {(title or rows[0][0])[:40]!r}" * bool(title or rows[0][0]), box, [*heads, gf], high, put, most)
+        self.parts[-1].table = True
 
     # --------------------------------------------------------------------------------------------------- charts
     def bars(self, box, names, series, title="", fmt="", highlight=None, stacked=False, across=False):
