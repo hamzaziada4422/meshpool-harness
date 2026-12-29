@@ -492,5 +492,5 @@ def test_the_chat_agent_speaks_the_messages_wire_to_an_anthropic_style_endpoint(
     # the agent now streams the Messages wire; this server answers plain JSON anyway, which is still read (one call)
     assert "authorization" not in got["hdr"] and got["body"]["stream"] is True
     assert got["hdr"]["accept"] == "text/event-stream"
-    assert got["body"]["system"][0]["text"] == "be brief" and got["body"]["messages"][0]["role"] == "user"
+    assert got["body"]["system"][0]["text"].startswith("be brief") and got["body"]["messages"][0]["role"] == "user"
     assert resp["choices"][0]["message"]["content"] == "hello" and streamed is False

@@ -25,7 +25,7 @@ def test_a_contract_pdf_read_for_a_memo_does_not_read_the_folder_ahead(tmp_path,
     started = []
     monkeypatch.setattr(PW, "on", lambda: True)
     monkeypatch.setattr(PW, "start", lambda xs: started.append(xs))
-    monkeypatch.setattr(PW, "candidates", lambda a, d: [tmp_path / "x.pdf"])
+    monkeypatch.setattr(PW, "candidates", lambda *a: [tmp_path / "x.pdf"])
     monkeypatch.setattr(S._CALL, "asked", "Write a memo on the supplier terms in this agreement", raising=False)
     S._read_ahead_beside(tmp_path / "supply agreement.pdf")
     assert not started
