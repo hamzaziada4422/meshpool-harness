@@ -123,6 +123,8 @@ def model_denied(msg: str) -> bool:
     (Balanced) is not enabled for you. Switch to another model."): the sign-in and key are fine, so it is never
     reported as a sign-in that ended (0.0.51, owner's screenshot)."""
     import re
+    if re.search(r"api[_ ]keys?[_ ](?:are |is )?(?:not enabled|disabled)", msg or "", re.I):
+        return False                                # the workspace takes no keys: this is about the key
     return bool(re.search(MODEL_DENIED, msg or "", re.I))
 
 
@@ -181,12 +183,12 @@ def classify_error(msg: str) -> str:
     # A thinking/reasoning/token "budget" is a request setting, not money: a 400 about it is a plain bad request.
     money = re.sub(r"(?:thinking|reasoning|tokens?|output)[ _.-]*budget\w*|budget[_ ]tokens|"
                    r"budget (?:for|of) (?:\w+ )?tokens?", " ", m, flags=re.I)
-    if "HTTP 400" not in m and re.search(            # (a 400 may quote what the person wrote)
+    if not re.search(r"HTTP (?:400|5\d\d)", m) and re.search(        # (a 400 may quote what the person wrote, a 5xx is an outage)
             r"this\s+month's\s+allowance", re.sub(r"\\+u(?:0027|2019)|\\+'|\u2019", "'", m), re.I):
         return "quota"
     if re.search(r"HTTP 402|budget (has been )?exceeded|budget_exceeded|exceededbudget|exceeded your (current )?quota|"
                  r"insufficient[_ ](credits?|balance|funds|quota)|quota[_ ]exhausted|out of credits|"
-                 r"credit balance is too low|max budget (?:for|of|has|reached)|monthly[_ ]allowance[_ ]exceeded", money, re.I):
+                 r"credit balance is too low|max budget (?:for|of|has|reached)", money, re.I):
         return "quota"                              # spent: waiting or retrying cannot help (UHP: quota_exhausted)
     if "HTTP 429" in m:
         return "rate_limit"

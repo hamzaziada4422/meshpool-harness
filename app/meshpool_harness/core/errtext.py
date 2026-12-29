@@ -10,6 +10,8 @@ Keys never reach the result: the caller's key is cut out (endpoint.redact_key) a
 (redact.redact)."""
 from __future__ import annotations
 
+import ast
+import contextlib
 import html
 import json
 import re
@@ -76,13 +78,14 @@ _ASK_ADMIN = re.compile(r"ask (?:your |an |the )?(?:workspace |team |company )?a
 _COMPANY = re.compile(r"\b(?:company|workspace|team) (?:has|have) (?:used|run out|reached)", re.I)
 _FREE_MODEL = "A free model may still work: pick one in the model list."
 _THINK_BUDGET = re.compile(r"(?:thinking|reasoning|token|output)[ _.-]*budget\w*|budget[_ ]tokens", re.I)
+# a quota for each minute or second is a rate limit, and a disk quota is not about the account
+_QUOTA_GONE = re.compile(r"(?<!disk )quota.{0,12}(?:exceeded|exhausted|used up|reached)", re.I | re.S)
+_RATE = re.compile(r"\bper[ _-]?(?:min(?:ute)?|sec(?:ond)?)\b|\b[rt]pm\b|rate[ _-]?limit", re.I)
 _LIMIT_REACHED = re.compile(
     r"budget (?:has been )?exceeded|budget_exceeded|exceeded[_ ]?budget|max budget (?:for|of|has|reached)|"
     r"budget or (?:quota|credit)|quota or credit|"
     r"insufficient[_ ](?:credits?|balance|funds|quota)|quota[_ ]exhausted|exceeded your (?:current )?quota|"
-    # a quota for each minute or second is a rate limit, and a disk quota is not about the account
-    r"(?<!disk )quota.{0,12}(?:exceeded|exhausted|used up|reached)(?!.{0,200}\bper[ _-]?(?:minute|second))|"
-    r"out of (?:credits?|quota)|no credit(?! card)|wallet is empty|credit balance is too low|add credit|"
+    r"out of (?:credits?|quota)|no credit(?! card|s? (?:was|were|is|are|has been) (?:charged|used|taken))|wallet is empty|credit balance is too low|add credit|"
     r"billing[_ ](?:hard[_ ]limit|not[_ ]active|limit)|"
     r"monthly[_ ]allowance[_ ]exceeded|month(?:(?:\\?'|\u2019|\\u2019)s|ly) allowance|"
     r"used (?:this|your) month(?:(?:\\?'|\u2019|\\u2019)s|ly) (?:allowance|budget)|"
@@ -92,6 +95,9 @@ _LIMIT_REACHED = re.compile(
 )
 
 
+_NOT_CHECKED = re.compile(r"(?:could not|couldn't|cannot|unable to|failed to) (?:check|verify|read|load|get)|unavailable", re.I)
+
+
 def limit_reached(text: str) -> bool:
     """True when text describes a spent credit, budget or monthly allowance limit (not a rate limit or a task's own
     spending limit). Recognises the service's sentences and codes, HTTP 402, and limit_words/out_of_credit output.
@@ -99,38 +105,57 @@ def limit_reached(text: str) -> bool:
     t = str(text or "")
     if not t:
         return False
-    if _code_of(t) == 402:
+    codes = [int(m.group(1) or m.group(2)) for m in _CODE.finditer(t)]       # a wrapped error can name an earlier try's code first
+    if 402 in codes:
         return True
-    return bool(_LIMIT_REACHED.search(_THINK_BUDGET.sub(" ", t)))
+    if codes and codes[0] >= 500 and _NOT_CHECKED.search(t):
+        return False
+    t = _THINK_BUDGET.sub(" ", t)
+    return bool(_LIMIT_REACHED.search(t) or _QUOTA_GONE.search(t) and not _RATE.search(t))
+
+
+def one_model_spent(text: str) -> bool:
+    """The month's allowance for one model is used up; the account and its other models are not."""
+    t = str(text or "")
+    return bool(_MODEL_MONTH.search(t)) and not re.search(r"used your monthly", t, re.I)
+
+
+def _saved_key() -> str:
+    try:
+        from meshpool_harness import providers as PV
+        return PV.key() or ""
+    except Exception as _e:  # noqa: BLE001 - no key is known: the patterns still apply
+        swallowed(_e, "core.errtext._saved_key")
+        return ""
 
 
 def _meshpool_host(host: str) -> bool:
     return not host or str(host).endswith("meshpool.ai")
 
 
-def limit_words(raw: str, host: str = "") -> str:
+def limit_words(raw: str, host: str = "", key: str = "") -> str:
     """The sentence for a spent limit. The raw text starts with "QUOTA: " and then a status and body.
     A model's monthly allowance keeps the service's words. A seat's limit and a company's credit tell the person to ask
     their workspace admin. An empty wallet, HTTP 402 with nothing clearer, or a body that cannot be read keep
-    today's out-of-credit sentence. Never raises."""
+    today's out-of-credit sentence. `key` (else the saved one) is cut out of the service's words. Never raises."""
     try:
         text = str(raw or "")
         if text.startswith("QUOTA:"):
             text = text[6:].lstrip()
         status, rest = parse(text)
-        body = rest if status is not None else text
-        words = said(body)
+        body = _outside_body(rest if status is not None else text)
+        words = re.sub(r"^(?:HTTP\s*)?[45]\d\d\b[^:.]{0,40}:\s*", "", said(body))
         blob = f"{words} {body}"
         mesh = _meshpool_host(host)
         free = f" {_FREE_MODEL}" if mesh else ""
         if re.search(r"\bfree\b", words, re.I):
             free = ""                              # the service names its free model itself
         if _MODEL_MONTH.search(blob) and not re.search(r"used your monthly", words, re.I):
-            sentence = scrub(words).strip() if words else "This month's allowance for this model is used."
+            sentence = scrub(words, key or _saved_key()).strip() if words else "This month's allowance for this model is used."
             if sentence[-1:] not in ".!?":
                 sentence += "."
             return f"{sentence} Switch to another model to go on, or wait until next month.{free}"
-        if _COMPANY.search(words):
+        if _COMPANY.search(blob):                  # the body too: the short form can end before the sentence
             add = ", or add it at meshpool.ai if that is you" if mesh else ""
             return f"Your company has used its credit or budget. Ask your workspace admin to add more{add}.{free}"
         if _ASK_ADMIN.search(blob):
@@ -168,7 +193,7 @@ def is_html(body: str) -> bool:
     return bool(re.match(r"\s*(?:<!doctype html|<html|<head|<body|<\?xml|<h1|<title)", str(body or ""), re.I))
 
 
-_BARE_CODE = re.compile(r"^[a-z0-9_]+$")
+_BARE_CODE = re.compile(r"(?:[a-z]+\d{0,2}|\d{1,4})(?:_(?:[a-z]+\d{0,2}|\d{1,4}))*")       # words: a key mixes letters and digits
 
 
 def _is_bare_code(text: str) -> bool:
@@ -188,9 +213,9 @@ def _sentence_beside_code(d: dict) -> str:
         v = d.get(k)
         if isinstance(v, str) and v.strip() and not _is_bare_code(v):
             return v
-        if isinstance(v, dict):
-            m = _from_json(v)
-            if m:
+        if isinstance(v, (dict, list)):
+            m = _from_json(v if isinstance(v, dict) else {"detail": v})
+            if m and not _is_bare_code(m):
                 return m
     return ""
 
@@ -258,12 +283,11 @@ def said(body, key: str = "") -> str:
         try:
             return _one_line(_redact(_from_json(json.loads(s)), key))
         except ValueError:                                           # a body cut to length: pick the message out
-            m = re.search(r'"(?:message|detail|msg|error)"\s*:\s*"((?:[^"\\]|\\.)*)', s)
-            if m:
-                try:
-                    txt = json.loads('"' + m.group(1) + '"')
-                except ValueError:
-                    txt = m.group(1)
+            found = re.findall(r'"(?:message|detail|msg|error)"\s*:\s*"((?:[^"\\]|\\.)*)', s)
+            if found:
+                txt = next((x for x in found if x.strip() and not _is_bare_code(x)), "") or _readable_code(found[0])
+                with contextlib.suppress(ValueError):
+                    txt = json.loads('"' + txt + '"')
                 return _one_line(_redact(txt, key))
             return ""
     if is_html(s):
@@ -401,7 +425,8 @@ def explain(raw: str, *, host: str = "", model: str = "", key: str = "") -> str:
     elif status in (401, 403):
         head = (f"{where} no longer accepts this computer's meshpool sign-in ({status})." if signed_in(host) else
                 f"{where} did not accept the API key ({status}{' ' + reason if reason else ''}).")
-    return " ".join(x for x in (head, _quote(text), _next_for(text, status, host)) if x)
+    return " ".join(x for x in (head, _quote(text), MODEL_DENIED if status in (401, 403) and _denied(rest)
+                                else _next_for(text, status, host)) if x)
 
 
 _PERMANENT = re.compile(
@@ -418,7 +443,9 @@ def permanent_200(raw: str) -> bool:
     if status != 200 and not re.match(r"(?:the endpoint answered without a model reply|the model endpoint sent no "
                                        r"usable reply \(error:)", rest, re.I):
         return False
-    return bool(_PERMANENT.search(said(re.sub(r"^.*?reply\s*(?:\(error:)?:?\s*", "", rest, count=1), "") or rest))
+    words = said(re.sub(r"^.*?reply\s*(?:\(error:)?:?\s*", "", rest, count=1), "") or rest
+    codes = re.findall(r'"(?:error|code|type)"\s*:\s*"([a-z0-9_]+)"', rest)        # said() leaves a code beside a sentence out
+    return any(_PERMANENT.search(x) for x in (words, *codes))
 
 
 def for_terminal(text: str, one_shot: bool = False) -> str:
@@ -608,23 +635,38 @@ def engine_failed(text: str) -> bool:
     return bool((code is not None and 400 <= code < 600) or _REFUSED.search(t) or _CUT.search(t))
 
 
+def _python_dict(t: str, idx: int) -> tuple[dict | None, int]:
+    """The dict a Python client printed at `idx` ({'error': {...}}, single quotes) and where it ends, or (None, idx + 1)."""
+    if not re.match(r"\{\s*'", t[idx:idx + 20]):
+        return None, idx + 1
+    ends = [m.end() for m in re.finditer(r"\}", t[idx:idx + 4000])][-8:]
+    for end in reversed(ends):
+        try:
+            obj = ast.literal_eval(t[idx:idx + end])
+        except (ValueError, SyntaxError, MemoryError, RecursionError):
+            continue
+        return (obj if isinstance(obj, dict) else None), idx + end
+    return None, idx + 1
+
+
 def _outside_body(t: str) -> str:
     """The service body inside an outside engine's error text, without its status prefix or URL suffix."""
-    idx = t.find("{")
-    while idx != -1:
+    idx, tries = t.find("{"), 0
+    while idx != -1 and tries < 20:
+        tries += 1
         try:
             obj, end = json.JSONDecoder().raw_decode(t, idx)
-            if isinstance(obj, dict):
-                return t[idx:end]
-        except ValueError:
-            pass
-        idx = t.find("{", idx + 1)
-    s = _TAIL.sub("", re.sub(r",?\s*\burl:\s*https?://\S+", "", t, flags=re.I)).strip()
+        except (ValueError, RecursionError):           # not JSON, or nested too deep to read
+            obj, end = _python_dict(t, idx)
+        if isinstance(obj, dict) and _from_json(obj):  # a small object of a log line before it says nothing
+            return json.dumps(obj, ensure_ascii=False)
+        idx = t.find("{", max(end, idx + 1))
+    s = _TAIL.sub("", re.sub(r"(?:,?\s*\burl:)?\s*\(?https?://[^\s)]+\)?", "", t, flags=re.I)).strip()
     m = re.search(r"\bthe service said:\s*", s, re.I)
     if m:
         return s[m.end():].strip()
-    return re.sub(r"^(?:.*?\b(?:unexpected status|last status:?|status(?: code)?:?)\s*\d{3}|"
-                  r"(?:meshpool |chatgpt )?HTTP(?:/\d(?:\.\d)?)?\s*\d{3})[^:\n]*:\s*", "", s, count=1, flags=re.I).strip()
+    return re.sub(r"^(?:.*?\b(?:unexpected status|last status:?|status(?: code)?:?|error code:?)\s*\d{3}|"
+                  r"(?:(?:meshpool |chatgpt )?HTTP(?:/\d(?:\.\d)?)?\s*)?[45]\d\d\b)[^:\n]*:\s*", "", s, count=1, flags=re.I).strip()
 
 
 def outside(raw: str) -> tuple[str, str]:
@@ -646,11 +688,11 @@ def outside(raw: str) -> tuple[str, str]:
     limited = False
     if _denied(t):
         plain = MODEL_DENIED
-    elif code in (401, 403) or re.search(r"api.?key|unauthori[sz]ed|invalid.{0,20}token|authenticat", low):
+    elif code in (401, 403) or not limit_reached(t) and re.search(r"api.?key|unauthori[sz]ed|invalid.{0,20}token|authenticat", low):
         plain = SIGNIN_ENDED if signed_in() else KEY_REJECTED
     elif limit_reached(t):
         limited = True
-        plain = limit_words(_outside_body(t))
+        plain = limit_words(t)
     elif code == 429 or re.search(r"rate.?limit|too many requests|quota", low):
         plain = "The model service is limiting requests right now. Wait a minute, then send your message again."
     elif code == 404:

@@ -219,7 +219,7 @@ function creditLeft(k) {
     const own = k.state === "EXHAUSTED_SEAT" || (k.state !== "EXHAUSTED_TENANT" && !(k.wallet <= 0 && k.wallet != null) && k.budget > 0 && k.spent >= k.budget);
     return {line: own ? "You have used your limit for this month." : "Your account has no credit left.", empty: true};
   }
-  if (k.available && k.budget != null && k.budget > 0) { const left = Math.max(0, k.budget - (k.spent || 0)); return {line: left > 0 ? `Credit left: ${fmtCost(left)}` : "Your account has no credit left.", empty: left <= 0}; }
+  if (k.available && k.budget != null && k.budget > 0) { let left = Math.max(0, k.budget - (k.spent || 0)); if (typeof k.wallet === "number") left = Math.min(left, Math.max(0, k.wallet));   /* prepaid credit can be less than the limit */ return {line: left > 0 ? `Credit left: ${fmtCost(left)}` : "Your account has no credit left.", empty: left <= 0}; }
   if (k.no_credit || (k.available && k.budget != null && k.spent >= k.budget)) return {line: "Your account has no credit left.", empty: true};
   // A wallet with no spending limit is prepaid credit, not a key budget.
   if (typeof k.wallet === "number" && !(k.budget > 0)) return {line: `${fmtCost(k.wallet)} of credit left`, empty: k.wallet <= 0};

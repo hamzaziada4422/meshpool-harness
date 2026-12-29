@@ -612,6 +612,7 @@ def _why_key(st: int, d: dict) -> str:
     """The sentence for the person that goes with _why."""
     from meshpool_harness.core import errtext as ET
     raw = json.dumps(d, ensure_ascii=False) if isinstance(d, dict) else str(d or "")
+    d = d if isinstance(d, dict) else {}
     low = (_message(d) + " " + json.dumps(d.get("error") or "")).lower()
     if _RULES.search(low):
         return "pic.no_rules"
@@ -628,8 +629,9 @@ def _why(st: int, d: dict, base: str) -> str:
     from urllib.parse import urlparse
 
     from meshpool_harness.core import errtext as ET
-    said, host = _message(d), urlparse(base).hostname or ""
     raw = json.dumps(d, ensure_ascii=False) if isinstance(d, dict) else str(d or "")
+    d = d if isinstance(d, dict) else {}
+    said, host = _message(d), urlparse(base).hostname or ""
     low = (said + " " + json.dumps(d.get("error") or "")).lower()
     if _RULES.search(low):
         return ("The image service did not make this picture: its safety rules do not allow this request. Tell the "

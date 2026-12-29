@@ -181,3 +181,19 @@ def test_quota_cache_does_not_leak_previous_account_after_key_change(home, gw, m
     monkeypatch.setenv("MESHPOOL_API_KEY", key_b)
     second = SV.key_spend()
     assert second["spent"] == 1.25 and not second.get("no_credit")
+
+
+def test_quota_key_in_the_state_is_never_returned(home, gw, monkeypatch):
+    _use(gw(quota=dict(QUOTA, state=f"LIMITED {KEY}")), monkeypatch)
+    assert KEY not in json.dumps(SV.key_spend(force=True))
+
+
+def test_quota_a_hair_under_the_limit_is_not_used_up(home, gw, monkeypatch):
+    _use(gw(quota=dict(QUOTA, seat_month_to_date_usd="9.99996", seat_monthly_budget_usd="10")), monkeypatch)
+    r = SV.key_spend(force=True)
+    assert not r.get("no_credit") and r["spent"] < r["budget"]
+
+
+def test_quota_a_model_whose_spend_is_not_said_is_left_out(home, gw, monkeypatch):
+    _use(gw(quota=dict(QUOTA, model_quota=[{"label": "Balanced", "budget_usd": 5}])), monkeypatch)
+    assert SV.key_spend(force=True)["models"] == []

@@ -269,13 +269,14 @@ def test_onboard_and_test_connection_accept_reached_limits_with_limit_words(tmp_
     monkeypatch.setenv("MESHPOOL_BASE_URL", srv.url + "/v1")
 
     tc = S.test_connection({"MESHPOOL_API_KEY": "sk-test-example", "MESHPOOL_BASE_URL": srv.url + "/v1", "MH_MODEL": "m"}, fresh=True)
-    assert tc["ok"] is True and tc.get("no_credit") is True, tc
+    credit_gone = True if payload["error"].get("code") != "monthly_allowance_exceeded" else None    # one model's month: the others work
+    assert tc["ok"] is True and tc.get("no_credit") is credit_gone, tc
     assert want in tc["detail"], tc["detail"]
     for bad in forbid:
         assert bad not in tc["detail"], tc["detail"]
 
     r = S.onboard({"provider": "meshpool", "key": "sk-test-example"})
-    assert r["ok"] is True and r.get("no_credit") is True, r
+    assert r["ok"] is True and r.get("no_credit") is credit_gone, r
 
 
 def test_onboard_plain_rate_limit_is_not_no_credit(tmp_path, monkeypatch, stub_http):

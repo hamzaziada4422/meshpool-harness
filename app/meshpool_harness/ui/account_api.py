@@ -9,6 +9,7 @@ import math
 import os
 import re
 import shutil
+import threading
 import time
 import urllib.error
 import urllib.request
@@ -227,6 +228,7 @@ def set_capability(cid: str, on: bool) -> list[dict]:
 # ---------- spend ---------------------------------------------------------------------------------------------------------
 _SPEND = {"t": 0.0, "v": None, "k": None}
 _DAILY = {"t": 0.0, "v": None, "k": None}
+_DAILY_LOCK = threading.Lock()
 
 
 def _num(v):
@@ -277,15 +279,15 @@ def _read_quota(base: str, key: str) -> dict | None:
     for row in rows if isinstance(rows, list) else []:
         if not isinstance(row, dict):
             continue
-        mx = _num(row.get("budget_usd"))
-        if mx is None:                             # a model with no budget is not a limit the page can show
+        sp, mx = _num(row.get("spend_usd")), _num(row.get("budget_usd"))
+        if mx is None or sp is None:               # no budget is no limit to show, and an unsaid spend is not $0.00
             continue
         models.append({"label": _without_key(row.get("label") or row.get("alias") or "", key),
-                       "spent": _num(row.get("spend_usd")), "budget": mx})
+                       "spent": sp, "budget": mx})
     msg = data.get("message")
-    res = {"available": spent is not None, "spent": None if spent is None else round(spent, 4),
+    res = {"available": spent is not None, "spent": None if spent is None else round(spent, 6),
            "budget": None if budget is None else round(budget, 2), "source": "quota",
-           "state": "" if data.get("state") is None else str(data.get("state")),
+           "state": "" if data.get("state") is None else _without_key(data.get("state"), key),
            "message": "" if msg is None else _without_key(msg, key),
            "wallet": wallet, "models": models}
     reached = any(sp is not None and mx is not None and sp >= mx for sp, mx in ((seat_sp, seat_mx), (month_sp, month_mx)))
@@ -294,12 +296,13 @@ def _read_quota(base: str, key: str) -> dict | None:
     return res
 
 
-def _read_daily(base: str, key: str, days: int = 30) -> dict[str, float]:
-    """Billed USD per UTC day from GET {base}/usage/daily (window at most 93 days). Empty dict on any error or
-    other shape so the caller keeps header figures. The key is sent, never returned or logged."""
+def _read_daily(base: str, key: str) -> dict[str, float]:
+    """Billed USD per UTC day from GET {base}/usage/daily, for the 92 days it can give: the page shows the last days
+    with work in them, which may lie far apart. Empty dict on any error or other shape so the caller keeps header
+    figures. The key is sent, never returned or logged."""
     from meshpool_harness.core import endpoint as EP
     end = int(time.time())
-    start = end - min(max(int(days or 30), 30) + 1, 92) * 86400
+    start = end - 92 * 86400
     r = urllib.request.Request(f"{base.rstrip('/')}/usage/daily?start_time={start}&end_time={end}",
                                headers={"Authorization": "Bearer " + key, "Accept": "application/json",
                                         "User-Agent": "Meshpool"})
@@ -307,7 +310,7 @@ def _read_daily(base: str, key: str, days: int = 30) -> dict[str, float]:
         with EP.urlopen(r, timeout=10) as resp:
             data = json.loads(resp.read(200_000).decode("utf-8", "replace") or "{}")
     except Exception as _e:  # noqa: BLE001 - missing, refused or timed out: header figures still run
-        swallowed(_e, "ui.account_api.usage_daily")
+        swallowed(RuntimeError(_without_key(f"{type(_e).__name__}: {_e}", key)), "ui.account_api.usage_daily")
         return {}
     if not isinstance(data, dict) or data.get("object") != "list" or not isinstance(data.get("data"), list):
         return {}
@@ -377,7 +380,7 @@ def key_spend(force: bool = False) -> dict:
                         res["source"] = "headers"
     except Exception as _e:  # noqa: BLE001 - the page says "not available"; never an error for this
         swallowed(_e, "ui.account_api.key_spend")
-    if res["budget"] is not None and res["spent"] is not None and res["spent"] >= res["budget"]:
+    if res.get("source") != "quota" and res["budget"] is not None and res["spent"] is not None and res["spent"] >= res["budget"]:
         res["no_credit"] = True                    # nothing of the limit is left
     _SPEND.update(t=time.time(), v=res, k=who)
     return res
@@ -426,11 +429,12 @@ def usage_by_day(days: int = 30) -> list[dict]:
         key, base = PV.key(), PV.key_base()
         if key and _asks_quota(base):
             ck = (base.rstrip("/"), U.key_id(key))
-            if time.time() - _DAILY["t"] < 60 and _DAILY["v"] is not None and _DAILY.get("k") == ck:
-                billed = _DAILY["v"]
-            else:
-                billed = _read_daily(base, key, days)
-                _DAILY.update(t=time.time(), v=billed, k=ck)
+            with _DAILY_LOCK:                      # two pages open at once ask once
+                if time.time() - _DAILY["t"] < 60 and _DAILY["v"] is not None and _DAILY.get("k") == ck:
+                    billed = _DAILY["v"]
+                else:
+                    billed = _read_daily(base, key)
+                    _DAILY.update(t=time.time(), v=billed, k=ck)
             key_cost.update(billed)
     except Exception as _e:  # noqa: BLE001 - billed read is optional; keep ledger and header figures
         swallowed(_e, "ui.account_api.usage_by_day")

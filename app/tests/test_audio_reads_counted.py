@@ -151,3 +151,11 @@ def test_a_limit_reached_part_way_keeps_the_parts_that_were_read(monkeypatch, tm
     assert "Hello board." in text
     assert "2 of 3 parts could not be transcribed" in text and "spending limit is reached" in text
     assert "recording was not read" not in text
+
+
+def test_only_a_number_of_seconds_reaches_the_ledger(monkeypatch, tmp_path):
+    _stub_sound(monkeypatch)
+    monkeypatch.setenv("MH_TRANSCRIBE_MODEL", "whisper-1")
+    TX.set_transport(stt=lambda *a, **k: {"text": "Hello board.", "duration": "mp-plain-words-987654"})
+    TX.transcribe(_file(tmp_path))
+    assert _recs() and "987654" not in json.dumps(_recs())

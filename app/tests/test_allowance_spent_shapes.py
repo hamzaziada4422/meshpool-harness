@@ -374,3 +374,36 @@ def test_live_client_dict_and_plain_wrappers_raise_out_of_credit(env, srv, monke
             LiveClient().chat(model="meshpool-balanced", messages=[{"role": "user", "content": "hi"}])
         assert len(s.hits) == 1, s.hits
     assert waits == [], waits
+
+
+def test_a_quota_for_each_minute_is_a_rate_limit():
+    from meshpool_harness.core import errtext as ET
+    assert ET.limit_reached("HTTP 429: Per-minute quota exceeded") is False
+    assert ET.limit_reached("HTTP 429: quota exceeded") is True
+
+
+def test_an_allowance_that_could_not_be_checked_is_an_outage():
+    from meshpool_harness.core import client as CL
+    from meshpool_harness.core import errtext as ET
+    said = "HTTP 503: Could not check this month's allowance: billing service unavailable"
+    assert CL.classify_error(said) == "transient"
+    assert ET.limit_reached(said) is False
+
+
+def test_a_code_the_person_wrote_is_not_a_used_up_allowance():
+    from meshpool_harness.core import client as CL
+    said = 'HTTP 400: {"error":{"message":"Invalid input: messages[0] contains monthly_allowance_exceeded."}}'
+    assert CL.classify_error(said) == "bad_request"
+
+
+def test_the_saved_key_is_cut_out_of_the_sentence(monkeypatch):
+    from meshpool_harness.core import errtext as ET
+    monkeypatch.setenv("MESHPOOL_API_KEY", "mp-plain-words-987654")
+    said = ET.limit_words("QUOTA: HTTP 429: You have used this month's allowance for Balanced, mp-plain-words-987654")
+    assert "allowance for Balanced" in said and "987654" not in said
+
+
+def test_an_error_nested_too_deep_is_still_explained():
+    from meshpool_harness.core import errtext as ET
+    plain, _ = ET.outside('HTTP 402: {"error": ' + "[" * 100_000 + "]" * 100_000 + "}")
+    assert "credit" in plain

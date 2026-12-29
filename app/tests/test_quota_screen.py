@@ -124,3 +124,9 @@ def test_a_persons_used_up_month_is_not_called_an_account_without_credit():
     got = [x["left"] for x in _show([seat, no_word, company])]
     assert got[0] == got[1] == {"line": "You have used your limit for this month.", "empty": True}
     assert got[2] == {"line": "Your account has no credit left.", "empty": True}
+
+
+def test_prepaid_credit_smaller_than_the_limit_is_what_is_left():
+    key = {"available": True, "spent": 5.0, "budget": 20.0, "source": "quota", "models": [], "message": "", "state": "OK"}
+    got = [x["left"]["line"] for x in _show([{"key": {**key, "wallet": 2.0}}, {"key": {**key, "wallet": 80.0}}])]
+    assert got == ["Credit left: $2.00", "Credit left: $15.00"]

@@ -329,3 +329,47 @@ def test_bare_base_url_retries_v1_models_before_chat_fallback(home, sgw, monkeyp
     assert r["base_url"] == g.url + "/v1"
     assert ("GET", "/models") in g.seen and ("GET", "/v1/models") in g.seen, g.seen
     assert not any(p[0] == "POST" for p in g.seen), g.seen
+
+
+def test_the_second_list_read_follows_no_redirect(home, sgw, monkeypatch):  # noqa: F811
+    """The first read refuses a redirect; the one after a fault of the chat check must too, or the key goes along."""
+    other = sgw()
+    g = sgw(models_replies=[(302, {}, {"Location": other.url + "/v1/models"})], chat_replies=[(503, {"error": "busy"})])
+    _use(g, monkeypatch)
+    S.onboard({"provider": "meshpool", "key": KEY})
+    assert other.seen == []
+
+
+def test_a_workspace_that_takes_no_keys_does_not_replace_the_saved_key(home, sgw, monkeypatch):  # noqa: F811
+    C.write({"MESHPOOL_API_KEY": "sk-the-key-that-works-0123456789"})
+    said = {"error": {"message": "API keys are not enabled for your account."}}
+    g = sgw(models_replies=[(403, said)], chat_replies=[(403, said)])
+    _use(g, monkeypatch)
+    assert S.onboard({"provider": "meshpool", "key": KEY})["ok"] is False
+    assert C.read()["MESHPOOL_API_KEY"] == "sk-the-key-that-works-0123456789"
+
+
+def test_a_key_refused_on_the_last_request_is_not_saved(home, sgw, monkeypatch):  # noqa: F811
+    g = sgw(models_replies=[(503, {}), (401, {"error": {"message": "Invalid proxy server token"}})], chat_replies=[(503, {})])
+    _use(g, monkeypatch)
+    r = S.onboard({"provider": "meshpool", "key": KEY})
+    assert r["ok"] is False and r["status"] == 401
+    assert "not recognised" in r["detail"]
+    assert C.read().get("MESHPOOL_API_KEY") != KEY
+
+
+def test_an_error_inside_a_list_is_not_a_list_of_models(home, sgw, monkeypatch):  # noqa: F811
+    g = sgw(models_replies=[(200, [{"error": {"code": "invalid_api_key"}}])],
+            chat_replies=[(401, {"error": {"message": "Invalid proxy server token"}})])
+    _use(g, monkeypatch)
+    assert S.onboard({"provider": "meshpool", "key": KEY})["ok"] is False
+
+
+def test_one_models_used_up_month_is_not_an_account_without_credit(home, sgw, monkeypatch):  # noqa: F811
+    said = {"error": {"code": "monthly_allowance_exceeded", "message": f"You have used this month's allowance for Balanced ({KEY})."}}
+    g = sgw(models_replies=[(503, {})], chat_replies=[(429, said)])
+    _use(g, monkeypatch)
+    r = S.onboard({"provider": "meshpool", "key": KEY})
+    assert r["ok"] is True and "no_credit" not in r
+    t = S.test_connection({"MESHPOOL_API_KEY": KEY, "MESHPOOL_BASE_URL": g.url + "/v1"}, fresh=True)
+    assert "allowance for Balanced" in t["detail"] and KEY not in t["detail"]

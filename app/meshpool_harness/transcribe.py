@@ -289,15 +289,14 @@ def _stated(rep) -> tuple[dict | None, dict]:
         u = rep.get("usage")
         if isinstance(u, dict) and u:
             raw = u
-            for k in ("seconds", "duration"):
-                if u.get(k) is not None:
-                    extra["seconds"] = u[k]
-                    break
-        if "seconds" not in extra:
-            for k in ("seconds", "duration"):
-                if rep.get(k) is not None:
-                    extra["seconds"] = rep[k]
-                    break
+        for v in ((raw or {}).get("seconds"), (raw or {}).get("duration"), rep.get("seconds"), rep.get("duration")):
+            try:
+                n = float(v)                               # a number or nothing: other text of the reply stays out of the ledger
+            except (TypeError, ValueError):
+                continue
+            if 0 <= n < 1e7 and not isinstance(v, bool):
+                extra["seconds"] = v if isinstance(v, (int, float)) else n
+                break
     from meshpool_harness.core import usage
     tokens = raw if raw and usage.normalize(raw)["reported"] else None
     return tokens, extra

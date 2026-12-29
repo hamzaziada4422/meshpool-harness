@@ -435,7 +435,8 @@ def test_connection(values: dict | None = None, fresh: bool = False) -> dict:
         from meshpool_harness.core import errtext as _ET
         raw = json.dumps(data, ensure_ascii=False) if isinstance(data, (dict, list)) else str(data or "")
         if _no_credit({"detail": raw}):       # the key works, a credit, budget or allowance limit is reached
-            return {"ok": True, "no_credit": True, "detail": "Your key works. " + _ET.limit_words(raw, PV.host(base)),
+            spent = {} if _ET.one_model_spent(raw) else {"no_credit": True}       # one model's month: the others still work
+            return {"ok": True, **spent, "detail": "Your key works. " + _ET.limit_words(raw, PV.host(base), key),
                     "model": model, "seconds": secs, "endpoint": base, "wire": wire, "api_version": ver, "kind": kind}
     txt = ""
     if isinstance(data, dict):
@@ -477,17 +478,18 @@ def meshpool_gateway() -> str:
 _PREFERRED = ("meshpool-balanced", "meshpool-fast", "deepseek-v4.1-flash-economy")
 
 
+class _KeyRefused(Exception):
+    """The service answered 401 to this key."""
+
+
 def _served_default(base: str, key: str) -> str:
-    """A model a meshpool gateway lists, for when it does not serve the app's default: meshpool's own aliases first."""
-    import urllib.request
-    try:
-        req = urllib.request.Request(base.rstrip("/") + "/models", headers={"Authorization": "Bearer " + key})
-        with urllib.request.urlopen(req, timeout=20) as r:
-            ids = [str(m.get("id") or "") for m in json.loads(r.read() or b"{}").get("data") or []]
-    except Exception as e:  # noqa: BLE001 - no list: the first check's answer stands
-        swallowed(e, "ui.server._served_default")
-        return ""
-    return _pick_served(ids)
+    """A model a meshpool gateway lists, for when it does not serve the app's default: meshpool's own aliases first.
+    "" when there is no list (the first check's answer stands). The key follows no redirect."""
+    from meshpool_harness import provider_setup as PS
+    status, data, _err = PS._get(base.rstrip("/") + "/models", PS._headers("openai", key, base), 20.0)
+    if status == 401:
+        raise _KeyRefused
+    return _pick_served([str(m.get("id") or "") for m in PS._items(data) or [] if isinstance(m, dict)]) if status == 200 else ""
 
 
 def _pick_served(ids: list) -> str:
@@ -511,6 +513,8 @@ def _meshpool_key_list(base: str, key: str):
                 mid = re.sub(r"^models/", "", mid)
                 if mid:
                     ids.append(mid)
+            if items and not ids:
+                return None                     # rows that name no model (an error in a list): not a list of models
             return {"ok": True, "status": 200, "ids": ids}, cand
         if status == 401:
             return {"ok": False, "status": 401}, cand
@@ -524,7 +528,10 @@ def _try_served_model(first: dict, base: str, key: str, spend: dict) -> tuple:
     model is missing or off, or the service had a fault. One model the service lists is tried. (result, model, spend).
     A key the service then refuses stays refused; one it knows is kept, whatever became of the model."""
     from meshpool_harness import provider_setup as PS
-    alt = _served_default(base, key)
+    try:
+        alt = _served_default(base, key)
+    except _KeyRefused:
+        return {"ok": False, "status": 401, "detail": ""}, "", spend
     second: dict = {}
     if alt:
         second = test_connection({"MESHPOOL_API_KEY": key, "MESHPOOL_BASE_URL": base, "MH_MODEL": alt}, fresh=True)
