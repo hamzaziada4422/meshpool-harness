@@ -78,6 +78,25 @@ def test_an_address_written_with_escapes_is_left_so_that_an_edit_of_the_line_mat
     assert PrivateWords().hide(text) == R.scrub_personal(text)
 
 
+FILES = [f"{a}{e}{b}" for a in ("nina@acme.io", "sam@corp.test", "ana@acme.co", "Ren\u00e9@corp.io", "logo@2x") for e in
+         ("", ".zip", ".md", ".pub", ".mov", ".md.gz", ".csv.gz", ".ZIP", ".png", ".tar.gz.gpg") for b in ("", "\\a.txt", "/a.txt", ", then go on")]
+
+
+@pytest.mark.parametrize("before", ["", "exports/", "exports\\", ".\\", "C:\\data\\", "Mail ", "Hello\n", "x="])
+def test_a_tool_call_of_a_request_that_always_hid_addresses_shows_none(before):
+    """What the last release hid in the arguments of a tool call is hidden in them, and in the same words of a message."""
+    for f in FILES:
+        for args in (json.dumps({"path": before + f}), json.dumps({"path": before + f}, ensure_ascii=False), {"path": before + f},
+                     json.dumps({"edits": [{"new": json.dumps({"to": before + f})}]})):
+            text = args if isinstance(args, str) else json.dumps(args, ensure_ascii=False)
+            if "@" in R.scrub_personal(text):
+                continue
+            w = PrivateWords()
+            sent = w.hide_arguments(args)
+            assert "@" not in json.dumps(sent), (args, sent)
+            assert "@" not in w.hide(before + f), before + f
+
+
 def test_a_number_comes_back_as_a_number():
     args = json.dumps({"range": "B2", "values": [4111111111111111, "4111 1111 1111 1111", 12]})
     w = PrivateWords()

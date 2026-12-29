@@ -10,6 +10,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from test_agent_stream import Srv, _env, agent, chunk, deltas, js, reply, sse  # noqa: E402, F401
 
+from meshpool_harness import redact  # noqa: E402
 from meshpool_harness.agent import core  # noqa: E402
 from meshpool_harness.agent import private as PRIV  # noqa: E402
 from meshpool_harness.agent.core import Agent  # noqa: E402
@@ -143,10 +144,12 @@ def test_non_streaming_dict_tool_arguments_restore_real_value_in_file_and_histor
 
 def test_responses_wire_hides_the_home_folder_with_a_word_that_comes_back(tmp_path, monkeypatch):
     monkeypatch.setenv("MH_WIRE", "responses")
+    # on Windows the folder of the test lies in a person's home folder too, and is named first
+    n = 1 if redact.scrub_personal(str(tmp_path)) == str(tmp_path) else 2
     s = Srv(js({
         "id": "r1",
         "status": "completed",
-        "output": [{"type": "message", "content": [{"type": "output_text", "text": "Sent [home-1]/work/report.py to [email-1]."}]}],
+        "output": [{"type": "message", "content": [{"type": "output_text", "text": f"Sent [home-{n}]/work/report.py to [email-1]."}]}],
         "usage": {"input_tokens": 2, "output_tokens": 2},
     }))
     a = agent(tmp_path, s, monkeypatch)
@@ -156,7 +159,7 @@ def test_responses_wire_hides_the_home_folder_with_a_word_that_comes_back(tmp_pa
     s.close()
     wire = sent(s)
     assert MAIL1 not in wire and "[email-1]" in wire
-    assert "/home/acct1" not in wire and "[home-1]/work/report.py" in wire and "~/work" not in wire
+    assert "/home/acct1" not in wire and f"[home-{n}]/work/report.py" in wire and "~/work" not in wire
     assert out["content"] == f"Sent /home/acct1/work/report.py to {MAIL1}."
 
 

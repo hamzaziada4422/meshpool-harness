@@ -168,18 +168,18 @@ class PrivateWords:
             self._not_ours(text)
             s = self._hide_marks(text)
             pieces = self._unclear(s, always) if self.level == "all" and _FOLDER.search(s) else [s]
-            return self._keep(key, "".join(x if i % 2 else self._look(x, numbers) for i, x in enumerate(pieces)))
+            return self._keep(key, "".join(x if i % 2 else self._look(x, numbers, always) for i, x in enumerate(pieces)))
 
-    def _look(self, s: str, numbers: bool) -> str:
+    def _look(self, s: str, numbers: bool, always: bool) -> str:
         parts, at = [], 0
         for m in _ESCAPE.finditer(s):
             if not _half(s, m.start()):
                 parts += [s[at:m.start()], m.group(0)]
                 at = m.end()
         parts.append(s[at:])
-        s = "".join(x if i % 2 else self._addresses(x, numbers) for i, x in enumerate(parts))
+        s = "".join(x if i % 2 else self._addresses(x, always) for i, x in enumerate(parts))
         if len(parts) > 1:                               # an address may lie across the places where the text was split
-            s = self._addresses(s, numbers)
+            s = self._addresses(s, always)
         return self._folders(self._numbers(s)) if numbers else s
 
     def _unclear(self, text: str, always: bool) -> list[str]:
