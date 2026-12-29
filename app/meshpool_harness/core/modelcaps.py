@@ -88,94 +88,12 @@ class ModelCaps:
         return "medium" if "medium" in self.efforts else self.efforts[len(self.efforts) // 2]
 
 
-def _tool_text(content) -> str | None:
-    if isinstance(content, str):
-        return content
-    if isinstance(content, list):
-        if any(isinstance(p, dict) and p.get("type") in ("image_url", "input_image", "image") for p in content):
-            return None
-        return "".join(str(p.get("text") or "") for p in content if isinstance(p, dict))
-    return None
-
-
-def _tool_failed(text: str) -> bool:
-    """A failed, refused or timed-out tool result, using the agent's own marks (_FAILED, _REFUSED, _tool_error)."""
-    t = str(text or "")
-    try:
-        from meshpool_harness.agent.core import Agent
-        if Agent._FAILED.search(t) or t.lstrip().startswith(Agent._REFUSED):
-            return True
-        if Agent._tool_error(t):
-            return True
-    except Exception as _e:  # noqa: BLE001 - doubt is not routine
-        swallowed(_e, "core.modelcaps._tool_failed")
-        return True
-    return t.startswith("The user denied") or bool(re.search(r"\[timed out after \d+s\]", t))
-
-
-def _has_picture(m: dict) -> bool:
-    c = m.get("content")
-    return isinstance(c, list) and any(isinstance(p, dict) and p.get("type") in ("image_url", "input_image", "image")
-                                       for p in c)
-
-
-# A tool call this long is the turn's main part: a script, a file. Before it stands the planning, also when the step before was
-# only a short look: 64 s of thinking that held a whole deck came right after one (28 Dec 2026).
-MAIN_PART = 3000
-
-
-def _main_part_written(messages) -> bool:
-    """Since the last message of the person (or a note to the model), a call wrote something of size."""
-    for m in reversed(messages):
-        if not isinstance(m, dict) or m.get("role") == "user":
-            return False
-        for c in m.get("tool_calls") or []:
-            if len(str((c.get("function") or {}).get("arguments") or "")) >= MAIN_PART:
-                return True
-    return False
-
-
 def little_effort(model: str, efforts) -> str:
     """The level that asks for little thinking, "" for none. "low" where it is listed: levels are listed by name for whole
     families, some models of them refuse "minimal", and OpenAI's "pro" models refuse "low" as well."""
     if not efforts or re.search(r"(?:^|/)(?:gpt|o\d)[^/]*-pro\b", model or ""):
         return ""
     return "low" if "low" in efforts else efforts[0]
-
-
-def step_effort(messages, little: str) -> str:
-    """`little` (little_effort) for a routine tool step after the main part was written, "" otherwise. Reads only the messages."""
-    if not little or not messages:
-        return ""
-    last = messages[-1] if isinstance(messages[-1], dict) else None
-    if not last or last.get("role") != "tool":
-        return ""
-    i = len(messages) - 1
-    tools = []
-    while i >= 0:
-        m = messages[i]
-        if not isinstance(m, dict):
-            return ""
-        role = m.get("role")
-        if role == "tool":
-            tools.append(m)
-            i -= 1
-            continue
-        if role == "assistant":
-            break
-        return ""                                  # a note or a picture after the tools: not a plain step
-    else:
-        return ""
-    if not tools:
-        return ""
-    tail = [m for m in messages[i + 1:] if isinstance(m, dict)]
-    if any(_has_picture(m) for m in tail):
-        return ""
-    for m in tools:
-        text = _tool_text(m.get("content"))
-        if text is None or len(text) > 2000 or _tool_failed(text):
-            return ""
-    return little if _main_part_written(messages) else ""
 
 
 # A model whose levels end in "max" and that thinks at "high" when nothing is said (DeepSeek): the person's Low, Medium

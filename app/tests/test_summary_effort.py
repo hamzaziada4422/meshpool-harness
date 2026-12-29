@@ -115,3 +115,10 @@ def test_a_pro_model_is_not_asked_for_low(model):
     ("some-model", ("medium", "high"), "medium"), ("gpt-5-pro", ("minimal", "low", "high"), ""), ("x", (), "")])
 def test_little_thinking_is_a_level_the_model_takes(model, efforts, want):
     assert MC.little_effort(model, efforts) == want
+
+
+def test_a_profile_that_says_no_thinking_levels_counts_for_the_summary_too(monkeypatch):
+    from meshpool_harness import profiles as P
+    monkeypatch.setattr(P, "for_model", lambda model, override=None: {"name": "mine", "caps": {"reasoning": "none"}})
+    stub = _StubClient()
+    assert K.summarize(_steps(), "t", client=stub, model="deepseek-v4.1-flash") and "extra" not in stub.calls[0]

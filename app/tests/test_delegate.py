@@ -768,7 +768,7 @@ def test_round_nine_json_schemas_nested_files_overflow_and_skills(monkeypatch, _
     assert any(f.endswith("notes.txt") for f in r["files_written"])
     monkeypatch.delenv("MH_SUBAGENT_DEPTH")
     # an overflow file the report points to survives the sub-agent
-    (_env / "big.txt").write_text(("needle line " + "x" * 60 + "\n") * 3000)      # over the limit of one result
+    (_env / "big.txt").write_text("needle line\n" * 3000)
 
     def grepper(b):
         last = b["messages"][-1]
@@ -823,7 +823,7 @@ def test_round_ten_uploads_relative_paths_skills_settings_and_json_overflow(monk
 
 def test_an_overflow_file_cited_inside_a_json_report_is_kept(monkeypatch, _env, tmp_path):
     monkeypatch.setenv("MH_RUNS_DIR", str(tmp_path / "r\\uns"))   # a backslash, as in every Windows path
-    (_env / "big.txt").write_text(("needle line " + "x" * 60 + "\n") * 3000)      # over the limit of one result
+    (_env / "big.txt").write_text("needle line\n" * 3000)
 
     def grepper(b):
         last = b["messages"][-1]

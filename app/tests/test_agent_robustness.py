@@ -81,7 +81,7 @@ def test_mcp_output_is_capped_and_context_overflow_is_compacted(tmp_path, monkey
     _script(a, [_call("mcp__web__fetch", {}), {"role": "assistant", "content": "ok"}])
     a.send("go")
     out = _tools(a)[0]
-    assert len(out) < 16500 and "chars truncated" in out
+    assert len(out) < 10000 and "chars truncated" in out
 
     b = Agent(str(tmp_path), mode="auto")         # an over-long conversation: the endpoint says so once
     big = json.dumps({"path": "f.txt", "content": "y" * 40000})
