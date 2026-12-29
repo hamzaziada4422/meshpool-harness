@@ -2412,22 +2412,46 @@ def _matches_any(amt, refs):
 _CAVEAT = re.compile(r"\b(?:not included|does not include|excluding|excludes|excluded|assumes|assumed|assumption|"
                      r"estimate|estimated|unaudited|provisional|before tax)\b", re.I)
 _FILE_SOURCE = re.compile(r"[\w.-]+\.(?:md|xlsx|xls|csv|pdf|docx?|pptx?|txt|json)", re.I)
-_OTHER_UNIT = re.compile(r"(?i)\b(?:tonnes?|tons?|users?|units?|kwh|km|people|staff|shops?|persons?|kg|mw|gw)\b")
+_OTHER_UNIT = re.compile(r"[ \t]+(?:tonnes?|tons?|kg|litres?|liters?|kwh|mwh|gwh|km|mw|gw|users?|units?|people|staff|shops?|persons?|"
+                         r"members?|workers?|employees?|customers?|subscribers?|visits?|orders?|items?)\b(?![ \t]+(?:costs?|pay|wages|salaries)\b)", re.I)
 _CUR_ANY = re.compile(r"(?:[$€£¥]|\b(?:" + _CUR_CODES + r")\b)", re.I)
+_CUR_NAMED = re.compile(r"[$€£¥]|\b(?:" + _CUR_CODES + r"|ALL|TOP)(?=[ \t]*\(?[ \t]*[-+]?[ \t]*\d)|"
+                      r"(?<![\w.,])\d[\d.,]*(?:[ \t]*" + _SCALE_PAT + r")?\)?[ \t]*(?:" + _CUR_CODES + r"|ALL|TOP)\b")
 
 
 def _chart_says_nothing_new(page):
     """A bars chart of one or two bars, or whose every value already stands in a table or the headline figures."""
-    shown = _table_and_headline_refs(page)
-    wide = any(kind == "table" and sorted((len(given["rows"]), max(map(len, given["rows"])))) >= [4, 5] for kind, _, given in page.made)
-    for kind, _, given in page.made:
-        if kind != "bars":
-            continue
+    charts = [given for kind, _, given in page.made if kind == "bars"]
+    if not charts:
+        return False
+    rank = re.compile(r"(?:#|rank(?:ing)?|position|place)\.?", re.I)
+    rank_series = {name for chart in charts for name in chart.get("series") or {} if rank.fullmatch(_plain(name).strip())}
+    tabled = copy.copy(page)
+    tabled.made, original, wide = [], [], False
+    for kind, box, given in page.made:
+        if kind == "numbers":
+            tabled.made.append((kind, box, given))
+            original.append((kind, box, given))
+        elif kind == "table":
+            rows = given.get("rows")
+            if not isinstance(rows, (list, tuple)) or not rows or not all(isinstance(row, (list, tuple, range)) for row in rows):
+                continue
+            wide |= sorted((len(rows), max(map(len, rows)))) >= [4, 5]
+            rank_cols = {i for i, cell in enumerate(rows[0]) if rank.fullmatch(_plain(cell).strip())}
+            kept = [[cell for i, cell in enumerate(row) if i not in rank_cols] for j, row in enumerate(rows)
+                    if not (j and row and rank.fullmatch(_plain(row[0]).strip()))]
+            tabled.made.append((kind, box, {**given, "rows": kept}))
+            original.append((kind, box, given))
+    shown = _table_and_headline_refs(tabled)
+    tabled.made = original
+    ranks_shown = _table_and_headline_refs(tabled) if rank_series else []
+    for given in charts:
         series, names = given.get("series") or {}, given.get("names") or []
         if len(series) == 1 and len(names) <= 2:
             return True
-        vals = [v for vs in series.values() for v in vs if v is not None]
-        if vals and shown and not (wide and len(series) == 1 and len(names) >= 4) and all(_chart_amount_shown(v, given.get("title") or "", shown) for v in vals):
+        vals = [(name, v) for name, vs in series.items() for v in vs if v is not None]
+        if vals and (shown or ranks_shown) and not (wide and len(series) == 1 and len(names) >= 4) and all(
+                _chart_amount_shown(v, given.get("title") or "", ranks_shown if name in rank_series else shown) for name, v in vals):
             return True
     return False
 
@@ -2514,17 +2538,42 @@ def _page_words(page):
 
 def _figure_told_thrice(page):
     """The first figure that the words of the page tell three times. Years, dates and counts below 10 stay out."""
+    following = re.compile(r"[ \t]+([^\W\d_]{2,})\b")
     bits = [page.slide.shapes.title.text_frame.text or ""] if page.slide.shapes.title else []
-    bits += _told(page, "text", "bullets", "callout", "numbers", "steps", "timeline")
+    bits += _told(page, "text", "bullets", "callout", "steps", "timeline")
+    for kind, _, given in page.made:
+        if kind == "numbers":
+            for item in given.get("items") or []:
+                bits += [" ".join(item[:2]), *item[2:]] if len(item) > 1 and following.match(" " + item[1]) else item
+    linking = set(("above about after also and are around as at before below between by during for from had has have in into is less more "
+                   "near of on only onto or over per than that the then to under was were will with without").split())
     seen = {}
     for bit in bits:
-        ways = [_extract_amounts(t) for t in _readings(bit)]
-        for raw, val, mant, mult, dec, is_pct, has_cur, has_scale, cur in max(ways, key=len, default=[]):
-            if not is_pct and not has_scale and not has_cur and abs(mant) < 10:
-                continue
-            if 1900 <= abs(val) <= 2100 and not has_cur and not has_scale and not is_pct:
-                continue
-            key = (round(val, 6), is_pct)
+        ways = []
+        for reading in reversed(_readings(_plain(bit))):
+            text, found = _mask_non_amounts(reading), []
+            for m in _AMT_RE.finditer(text):
+                if m["multx"]:
+                    continue
+                num, scale, is_pct = m["num"], (m["scale"] or "").lower(), bool(m["pct"])
+                val = float(num.replace(",", "")) * _SCALE_MULT.get(scale, 1.0)
+                if not math.isfinite(val):
+                    continue
+                raw, noun = m[0].strip().lstrip("+"), ""
+                if not (scale or is_pct or _cur_of(m)):
+                    if val < 10 or 1900 <= val <= 2100:
+                        continue
+                    word = following.match(text, m.end())
+                    if word and word[1].casefold() not in linking:
+                        noun = word[1].casefold()
+                        raw += " " + word[1]
+                        if m["sign3"] == "-":
+                            val = -val
+                    elif "," not in num:
+                        continue
+                found.append(((round(val, 6), is_pct, noun), raw))
+            ways.append(found)
+        for key, raw in max(ways, key=len, default=[]):
             seen.setdefault(key, [raw, 0])
             seen[key][1] += 1
     hits = [(n, raw) for raw, n in seen.values() if n >= 3]
@@ -2595,7 +2644,7 @@ def _answer_comes_late(deck, pages):
     return (early[0].n, late) if late else None
 
 
-_WHEN = re.compile(r"\d|^(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)", re.I)
+_WHEN = re.compile(r"\d|\b" + _MONTHS + r"\b", re.I)
 
 
 def _measures_left_out(deck, pages):
@@ -2627,12 +2676,12 @@ def _measures_left_out(deck, pages):
 
 def _money_without_currency(pages):
     """The first slide with a money unit, when the deck never writes a currency and at least five such amounts stand."""
-    money, first, other, currency = 0, None, False, False
+    money, first = 0, None
     for p in pages:
         if p.slide._element.get("show") in ("0", "false"):
             continue
         bits = [p.slide.shapes.title.text_frame.text] if p.slide.shapes.title else []
-        bits += _told(p, "text", "bullets", "callout", "numbers", "steps", "timeline")
+        bits += _told(p, "text", "bullets", "callout", "steps", "timeline")
         for kind, _, given in p.made:
             if kind in ("bars", "line", "bridge"):
                 bits.append(given.get("title") or "")
@@ -2641,18 +2690,24 @@ def _money_without_currency(pages):
                 bits += [given.get("title") or "", *([str(c) for c in rows[0]] if rows else [])]
             elif kind == "compare":
                 bits += [given.get("title") or "", *(str(c) for row in given.get("rows") or [] for c in row)]
+            elif kind == "numbers":
+                for item in given.get("items") or []:
+                    bits += [" ".join(item[:2]), *item[2:]]
         for bit in bits:
-            text = str(bit)
-            if _CUR_ANY.search(text):
-                currency = True
-            refs = _extract_refs(_readings(text)[-1])
-            units = [r for r in refs if r[2] in (1e3, 1e6, 1e9)]
-            if units and _OTHER_UNIT.search(text):
-                other = True
-            elif units:
-                money += len(units)
-                first = first or p.n
-    return None if currency or other or money < 5 else first
+            text = _clean_scan(_readings(_plain(bit))[-1])
+            if _CUR_NAMED.search(text):
+                return None
+            text = _RANGE.sub(r"\1\3 to \2\3", text)
+            unit_start, unit_scale = None, None
+            for m in reversed(list(_AMT_RE.finditer(text))):
+                scale = _SCALE_MULT.get((m["scale"] or "").lower())
+                other = _OTHER_UNIT.match(text, m.end()) or (unit_start is not None and scale == unit_scale
+                        and text[m.end():unit_start].strip().lower() in ("to", "and", "or", ","))
+                unit_start, unit_scale = (m.start(), scale) if other else (None, None)
+                if scale in (1e3, 1e6, 1e9) and not other:
+                    money += 1
+                    first = first or p.n
+    return first if money >= 5 else None
 
 
 def _options_swapped(deck, pages):
