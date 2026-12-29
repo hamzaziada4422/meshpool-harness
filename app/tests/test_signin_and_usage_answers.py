@@ -133,6 +133,15 @@ def test_a_busy_chat_and_a_list_on_the_second_try_keep_the_key_and_the_default_m
     assert C.read()["MESHPOOL_API_KEY"] == KEY and not C.read().get("MH_MODEL")
 
 
+@pytest.mark.parametrize("status", [431, 451])
+def test_a_chat_refused_for_another_reason_does_not_let_a_key_in(home, sgw, monkeypatch, status):  # noqa: F811
+    C.write({"MESHPOOL_API_KEY": OLD})
+    g = sgw(models_replies=[DOWN], chat_replies=[(status, {"error": {"message": "Not here"}})])
+    _use(g, monkeypatch)
+    assert S.onboard({"provider": "meshpool", "key": KEY})["ok"] is False
+    assert C.read()["MESHPOOL_API_KEY"] == OLD
+
+
 def test_a_busy_chat_alone_still_lets_a_key_in(home, sgw, monkeypatch):  # noqa: F811
     g = sgw(models_replies=[DOWN], chat_replies=[BUSY])
     _use(g, monkeypatch)

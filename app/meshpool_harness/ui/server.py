@@ -579,7 +579,7 @@ def _try_served_model(first: dict, base: str, key: str, spend: dict, refused=Non
         return {"ok": False, "status": refused.status, "detail": refused.why}, "", spend
     if ids is None and first.get("missing_model"):
         return first, "", spend                          # nothing says that the service knows this key
-    ids = [i for i in ids or [] if i != PV.DEFAULT_MODEL or int(first.get("status") or 0) >= 429]
+    ids = [i for i in ids or [] if i != PV.DEFAULT_MODEL or int(first.get("status") or 0) == 429 or int(first.get("status") or 0) >= 500]
     alt = "" if PV.DEFAULT_MODEL in ids else _pick_served(ids)
     try:
         pp = PS.parse(base)
@@ -651,7 +651,7 @@ def onboard(body: dict) -> dict:
         if refused and r.get("busy"):                # a rate limit can come before the key is looked at
             r = {**r, "ok": False, "status": 429}
         if not r.get("ok") and which == "meshpool" and not model and (
-                r.get("missing_model") or r.get("model_denied") or int(r.get("status") or 0) >= 429):
+                r.get("missing_model") or r.get("model_denied") or int(r.get("status") or 0) == 429 or int(r.get("status") or 0) >= 500):
             r, model, spend = _try_served_model(r, used, key, spend, refused)
     if not r.get("ok"):
         detail = _key_refused(which, used, key) if r.get("status") == 401 else ""
