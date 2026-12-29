@@ -423,3 +423,50 @@ def test_a_recording_is_not_sent_again_once_the_limit_is_reached(task, monkeypat
     with pytest.raises(RuntimeError, match="spending limit is reached"):
         getattr(TR, post)("speech", b"x", task=task)
     assert len(sent) == 1
+
+
+def _gemini(quota: str) -> dict:
+    return {"error": {"code": 429, "status": "RESOURCE_EXHAUSTED",
+                      "message": "You exceeded your current quota, please check your plan and billing details.",
+                      "details": [{"@type": "type.googleapis.com/google.rpc.QuotaFailure", "violations": [{"quotaId": quota}]},
+                                  {"@type": "type.googleapis.com/google.rpc.RetryInfo", "retryDelay": "31s"}]}}
+
+
+@pytest.mark.parametrize("wrap", [lambda e: e, lambda e: [e]], ids=["object", "list"])
+def test_a_limit_for_each_minute_named_in_one_word_is_waited_for(home, sgw, monkeypatch, wrap):  # noqa: F811
+    from meshpool_harness.core import client as CL
+    ok = (200, {"choices": [{"message": {"role": "assistant", "content": "done"}, "finish_reason": "stop"}]})
+    body = wrap(_gemini("GenerateRequestsPerMinutePerProjectPerModel-FreeTier"))
+    g = sgw(chat_replies=[(429, body)] * 3 + [ok])
+    _use(g, monkeypatch)
+    monkeypatch.setenv("MESHPOOL_API_KEY", KEY)
+    monkeypatch.setenv("MH_STREAM", "0")
+    monkeypatch.setattr(time, "sleep", lambda s: None)
+    got = CL.LiveClient("phase_2_build").chat(model="m", messages=[{"role": "user", "content": "hi"}])
+    assert got["choices"][0]["message"]["content"] == "done"
+    assert not ET.limit_reached("HTTP 429: " + json.dumps(body))
+    assert ET.limit_reached("HTTP 429: " + json.dumps(wrap(_gemini("GenerateRequestsPerDayPerProjectPerModel-FreeTier"))))
+
+
+@pytest.mark.parametrize("after", range(6))
+def test_key_and_address_come_from_one_look_at_the_settings(home, monkeypatch, after):  # noqa: F811
+    old = {"MESHPOOL_API_KEY": OLD, "MESHPOOL_BASE_URL": "https://api.example.com/v1"}
+    new = {"MESHPOOL_API_KEY": KEY, "MESHPOOL_BASE_URL": "https://llm.meshpool.ai/v1"}
+    reads, sent = [], []
+
+    def read():                                     # the account is switched after so many looks at the settings
+        reads.append(1)
+        return old if len(reads) <= after else new
+    for k in old:
+        monkeypatch.delenv(k, raising=False)
+    monkeypatch.setattr(C, "_INJECTED", set())
+    monkeypatch.setattr(PV, "_read", read)
+    monkeypatch.setattr(AA, "_asks_quota", lambda base: True)
+    monkeypatch.setattr(AA, "_read_daily", lambda base, key: sent.append((base, key)) or {})
+    monkeypatch.setattr(AA, "_read_quota", lambda base, key: sent.append((base, key)) or {"available": False, "spent": None, "budget": None})
+    for ask in (AA.usage_by_day, lambda: AA.key_spend(force=True)):
+        reads.clear()
+        monkeypatch.setitem(AA._DAILY, "t", 0.0)
+        ask()
+    pairs = [(d["MESHPOOL_BASE_URL"], d["MESHPOOL_API_KEY"]) for d in (old, new)]
+    assert len(sent) == 2 and all(p in pairs for p in sent), [p for p in sent if p not in pairs]

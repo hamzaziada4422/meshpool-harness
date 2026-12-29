@@ -86,9 +86,9 @@ def _shell(k: str) -> str:
     return (os.environ.get(k) or "").strip()
 
 
-def _file(k: str) -> str:
+def _file(k: str, saved: dict | None = None) -> str:
     env = os.environ.get(k) if k in C._INJECTED else ""
-    return (_read().get(k) or env or "").strip()
+    return ((_read() if saved is None else saved).get(k) or env or "").strip()
 
 
 def endpoint_pair() -> tuple[str, str, str]:
@@ -109,9 +109,10 @@ def endpoint_pair_saved() -> tuple[str, str, str]:
     sk = _shell("MESHPOOL_API_KEY")
     if sk:
         return (_shell("MESHPOOL_BASE_URL") or DEFAULT).rstrip("/"), sk, "environment"
-    fk = _file("MESHPOOL_API_KEY")
+    saved = _read()                                # one look for both: they can be saved anew between two
+    fk = _file("MESHPOOL_API_KEY", saved)
     if fk:
-        return (_file("MESHPOOL_BASE_URL") or DEFAULT).rstrip("/"), fk, "settings"
+        return (_file("MESHPOOL_BASE_URL", saved) or DEFAULT).rstrip("/"), fk, "settings"
     ek, eb, _esrc = _env_pair()                    # OPENAI_API_KEY+OPENAI_BASE_URL, or the AZURE_OPENAI_* pair: each
     if ek:                                         # key only with the address set next to it, never with another
         return eb.rstrip("/"), ek, "environment"

@@ -361,7 +361,7 @@ def key_spend(force: bool = False) -> dict:
     res = {"available": False, "spent": None, "budget": None}
     who = None
     try:
-        key, base = PV.key(), PV.key_base()
+        base, key, _src = PV.endpoint_pair()       # read together: the account can be switched meanwhile
         who = (base.rstrip("/"), U.key_id(key))    # after signing in to another account its own figures are read at once
         if not force and time.time() - _SPEND["t"] < 60 and _SPEND["v"] is not None and _SPEND["k"] == who:
             return _SPEND["v"]
@@ -431,7 +431,7 @@ def usage_by_day(days: int = 30) -> list[dict]:
     key_cost = U.key_cost_by_day(recs)                 # N3: what the key itself was charged that day, where it said
     billed: dict = {}
     try:
-        key, base = PV.key(), PV.key_base()
+        base, key, _src = PV.endpoint_pair()       # read together: the account can be switched meanwhile
         if key and _asks_quota(base):
             ck = (base.rstrip("/"), U.key_id(key))
             with _DAILY_LOCK:                      # two pages open at once ask once

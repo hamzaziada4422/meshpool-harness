@@ -88,7 +88,8 @@ _FREE_MODEL = "A free model may still work: pick one in the model list."
 _THINK_BUDGET = re.compile(r"(?:thinking|reasoning|token|output)[ _.-]*budget\w*|budget[_ ]tokens", re.I)
 # a quota for each minute or second is a rate limit, and a disk quota is not about the account
 _QUOTA_GONE = re.compile(r"(?<!disk )quota.{0,12}(?:exceeded|exhausted|used up|reached)|exceeded your (?:current )?quota", re.I | re.S)
-_RATE = re.compile(r"\bper[ _-]?(?:min(?:ute)?|sec(?:ond)?)\b|\b[rt]pm\b|rate[ _-]?limit", re.I)
+# (Gemini names it in one word: GenerateRequestsPerMinutePerProjectPerModel)
+_RATE = re.compile(r"\bper[ _-]?(?:min|sec)\b|per[ _-]?(?:minute|second(?!ary))|\b[rt]pm\b|rate[ _-]?limit", re.I)
 _LIMIT_REACHED = re.compile(
     r"budget (?:has been )?exceeded|budget_exceeded|exceeded[_ ]?budget|max budget (?:for|of|has|reached)|"
     r"budget or (?:quota|credit)|quota or credit|"
