@@ -5,6 +5,8 @@ normally and a file or command the model writes holds the real value, never the 
 card and social security numbers, 0 turns it off. The chat's own history always holds the real values."""
 from __future__ import annotations
 
+import json
+
 from meshpool_harness.core import private_words as PW
 
 # Said on every request while this is on, not only once something was hidden: a line that comes and goes would change the
@@ -74,8 +76,7 @@ class Request:
         self._open = []
 
     def reply(self, resp):
-        """The reply with the real values in its text and in its tool calls. Its reasoning stays as it came: some
-        services want it back word for word."""
+        """The reply with the real values in its text, reasoning, refusal and tool calls."""
         if self.words is None or not isinstance(resp, dict):
             return resp
         for ch in resp.get("choices") or []:
@@ -88,6 +89,8 @@ class Request:
             elif isinstance(c, list):
                 m["content"] = [{**p, "text": self.words.show(p["text"])}
                                 if isinstance(p, dict) and isinstance(p.get("text"), str) else p for p in c]
+            if isinstance(m.get("reasoning_content"), str):
+                m["reasoning_content"] = self.words.show(m["reasoning_content"])
             if isinstance(m.get("refusal"), str):        # why it declined: read by the person, and kept in the chat
                 m["refusal"] = self.words.show(m["refusal"])
             for call in m.get("tool_calls") or []:
@@ -126,6 +129,19 @@ def hidden_already(ledger):
     return ledger
 
 
+def _trim_cut_mark(args):
+    """Drop an unfinished placeholder at the very end of cut-off arguments; a lone '[' or complete JSON stays."""
+    if not isinstance(args, str) or "[" not in args:
+        return args
+    try:
+        json.loads(args)
+    except ValueError:
+        i = args.rfind("[", max(0, len(args) - PW._LONGEST))
+        if i >= 0 and len(args) - i > 1 and PW._PARTIAL.fullmatch(args[i:]):
+            return args[:i]
+    return args
+
+
 def shown_calls(agent, live: dict) -> dict:
     """The tool calls a stopped reply had begun, with the real values: what is kept of them becomes a file."""
     w = words(agent)
@@ -137,5 +153,6 @@ def shown_calls(agent, live: dict) -> dict:
             out[i] = c
             continue
         fn = c.get("function") or {}
-        out[i] = {**c, "function": {**fn, "arguments": w.show_arguments(fn.get("arguments") or "")}}
+        args = _trim_cut_mark(fn.get("arguments") or "")
+        out[i] = {**c, "function": {**fn, "arguments": w.show_arguments(args)}}
     return out

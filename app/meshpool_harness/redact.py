@@ -26,8 +26,8 @@ _PATTERNS = [
     re.compile(r"\b(?:sk|rk|pk)-(?:ant-|proj-|live-|test-)?\.{2,}[A-Za-z0-9]{2,8}\b"),
 ]
 # key = value where the key names a secret: the key stays, the value goes
-_ASSIGN = re.compile(r"(?i)\b([A-Z0-9_.-]*(?:api[_-]?key|access[_-]?key|secret|token|passw(?:or)?d|pwd|private[_-]?key|"
-                     r"client[_-]?secret|auth(?!ored|ors?\b))[A-Z0-9_.-]*[\"']?\s*[=:]\s*[\"']?)(?!(?:bearer|token|basic)\b)([^\s\"',;]{6,})")
+_ASSIGN = re.compile(r"(?i)((?:api[_-]?key|access[_-]?key|secret|token|passw(?:or)?d|pwd|private[_-]?key|"
+                     r"client[_-]?secret|auth(?!ored|ors?\b))[A-Z0-9_.-]{0,100}[\"']?\s*[=:]\s*[\"']?)(?!(?:bearer|token|basic)\b)([^\s\"',;]{6,})")
 _BEARER = re.compile(r"(?i)\b((?:authorization|proxy-authorization)\s*:\s*(?:bearer|token|basic)?\s*)([^\s\"']{8,})")
 _URL_PASS = re.compile(r"(://[^/\s:@]+:)([^@\s/]{3,})(@)")
 
@@ -59,6 +59,9 @@ def _luhn(digits: str) -> bool:
 
 
 def _card(m: "re.Match") -> str:
+    groups = re.split(r"[ -]", m.group(0))
+    if all(len(g) == 4 and 1900 <= int(g) <= 2100 for g in groups):      # a row of years ("2023 2024 2025 2026")
+        return m.group(0)
     digits = re.sub(r"\D", "", m.group(0))
     return "[card]" if 13 <= len(digits) <= 19 and _luhn(digits) else m.group(0)
 
@@ -72,13 +75,23 @@ def _email(m: "re.Match") -> str:
     return "[email]"
 
 
+_PHONE_CUE = re.compile(
+    r"(?i)(?:(?<![A-Za-z])(?:phone|tel|telephone|mobile|cell|call|fax|whatsapp|contact)(?![A-Za-z])"
+    r"|\u0647\u0627\u062a\u0641|\u062c\u0648\u0627\u0644|\u0645\u0648\u0628\u0627\u064a\u0644"
+    r"|\u062a\u0644\u064a\u0641\u0648\u0646|\u0648\u0627\u062a\u0633\u0627\u0628)[^\r\n\d]{0,20}\Z"
+)
+
+
 def _us_phone(m: "re.Match") -> str:
     """"202 315 1040" is a phone number, or three figures of a table read as text. It is a row of figures when the line
     above or below has three or more figures that are not a phone number themselves; a list of people's numbers has none."""
     if not _US_ROW.fullmatch(m.group(0)):
         return "[phone]"
     s = m.string
-    above, below = s[max(0, m.start() - 800):m.start()].split("\n")[:-1], s[m.end():m.end() + 800].split("\n")[1:]
+    lines = s[max(0, m.start() - 800):m.start()].split("\n")
+    if _PHONE_CUE.search(lines[-1][-35:]):
+        return "[phone]"
+    above, below = lines[:-1], s[m.end():m.end() + 800].split("\n")[1:]
     return m.group(0) if any(len(_ROW_FIGURE.findall(_PHONE_US.sub(" ", x))) >= 3 for x in above[-1:] + below[:1]) \
         else "[phone]"
 
@@ -94,12 +107,15 @@ def _intl_phone(m: "re.Match") -> str:
     end = m.string[m.end():m.end() + 2]
     if re.fullmatch(r"\+(?:19|20)\d\d-\d\d-\d\d", t):                    # a date with a sign before it
         return t
-    # "+12 345 678 USD": an amount in thousands, with its currency
-    if re.fullmatch(r"\+\d{1,3}(?: \d{3})+", t) and _MONEY.match(m.string, m.end()):
+    # "+12 345 678 USD" or "+12 345 678.00 USD": an amount in thousands, with its currency
+    if re.fullmatch(r"\+\d{1,3}(?: \d{3})+(?:\.\d+)?", t) and _MONEY.match(m.string, m.end()):
         return t
     # a figure goes on past the match ("+12" of "+12.3%", "+12%"); a full stop that ends the sentence does not
-    if sum(c.isdigit() for c in t) < 8 or end[:1] == "%" or re.match(r"\.\d", end) or re.fullmatch(r"\+\d+(?:[.,]\d+)*", t):
+    if sum(c.isdigit() for c in t) < 8 or end[:1] == "%" or re.match(r"\.\d", end) or re.fullmatch(r"\+\d+(?:[.,]\d+)+", t):
         return t
+    # "+12025550142": 10 to 15 unbroken digits is a phone number unless money follows
+    if re.fullmatch(r"\+\d+", t):
+        return "[phone]" if 10 <= len(t) - 1 <= 15 and not _MONEY.match(m.string, m.end()) else t
     return "[phone]"
 
 

@@ -59,23 +59,29 @@ def _norm(s: str) -> str:
     return _SEP.sub(" ", s.casefold()).strip()
 
 
-def _named_in(stem: str, msg_norm: str) -> bool:
-    name = _norm(stem)
-    if not name or not msg_norm:
+def _said(text) -> str:
+    """The visible part of a message, any case, with Windows paths written like the others."""
+    return str(text or "").split("\n\n\u200b")[0].replace("\\", "/").casefold()
+
+
+def _named_in(p: Path, said: str) -> bool:
+    name = _norm(p.stem)
+    if not name:
         return False
-    esc = re.escape(name)
-    if sum(c.isalpha() for c in name) >= _MIN_NAME_LETTERS:
-        pat = rf"(?<![^\W_]){esc}(?:\.pdf(?![^\W_])|(?![^\W_])(?!\.[a-z0-9]))"
-    else:
-        pat = rf"(?<![^\W_]){esc}\.pdf(?![^\W_])"
-    return bool(re.search(pat, msg_norm))
+    esc = _SEP.pattern.join(re.escape(w) for w in name.split(" "))
+    bare = r"|(?![^\W_])(?!\.[a-z0-9]|/)" if sum(c.isalpha() for c in name) >= _MIN_NAME_LETTERS else ""
+    folder = re.compile(rf"(?<![\w-]){re.escape(p.parent.name.casefold())}/$|(?<![\w./-])\./$")
+    for m in re.finditer(rf"(?<![^\W_]){esc}(?:\.pdf(?![^\W_]){bare})", said):
+        before = said[:m.start()]
+        if not before.endswith("/") or folder.search(before):      # "client-a/metrics.pdf" is not client-b's file
+            return True
+    return False
 
 
 def named_in(path: str | Path, text: str) -> bool:
     """True when the visible part of text names this PDF (with or without .pdf, any case, spaces/dashes/underscores
-    treated alike; at least four letters unless .pdf is written)."""
-    msg = str(text or "").split("\n\n\u200b")[0]
-    return _named_in(Path(str(path)).stem, _norm(msg))
+    treated alike; at least four letters unless .pdf is written). A folder written in front has to be the file's own."""
+    return _named_in(Path(str(path).replace("\\", "/")), _said(text))
 
 
 def candidates(attached: list, folder: str | Path | None, text: str | None = None) -> list[Path]:
@@ -98,8 +104,8 @@ def candidates(attached: list, folder: str | Path | None, text: str | None = Non
     for a in attached or []:
         add(Path(str(a)))
     if folder:
-        msg_norm = None if text is None else _norm(str(text).split("\n\n\u200b")[0])
-        if msg_norm is None or msg_norm:
+        said = None if text is None else _said(text)
+        if said is None or said.strip():
             root = Path(str(folder))
             try:
                 found = [p for p in root.glob("*.pdf")] + [p for p in root.glob("*/*.pdf")
@@ -108,10 +114,10 @@ def candidates(attached: list, folder: str | Path | None, text: str | None = Non
             except OSError:
                 found = []
             for p in found:
-                if msg_norm is None:
+                if said is None:
                     if REPORT_NAME.search(p.stem):     # beside a file the agent opened: sibling reports
                         add(p)
-                elif _named_in(p.stem, msg_norm):      # chat folder: only files the message names
+                elif _named_in(p, said):      # chat folder: only files the message names
                     add(p)
     return out[:MAX_FILES]
 

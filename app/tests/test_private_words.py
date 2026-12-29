@@ -37,7 +37,7 @@ def test_figures_dates_and_ids_stay(w):
 
 def test_hiding_twice_changes_nothing(w):
     once = w.hide(f"to {A}")
-    assert w.hide(once) == once
+    assert w.hide(once) == "to [email-2]" and w.show(w.hide(once)) == once
 
 
 def test_a_bracketed_word_of_the_persons_own_never_becomes_an_address(w):

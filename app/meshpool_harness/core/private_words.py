@@ -14,6 +14,7 @@ from meshpool_harness import redact as R
 
 _KINDS = {"[email]": "email", "[phone]": "phone", "[SSN]": "ssn", "[card]": "card"}
 _MARK = re.compile(r"\[(email|phone|ssn|card)-(\d{1,6})\]", re.I)
+_PARTIAL = re.compile(r"\[(?:[A-Za-z]{1,5}(?:-\d{0,6})?)?")
 # "\\nsara@..." in a tool call's JSON or a program's output: the n belongs to the escape, not to the address
 # (but in "C:\\data\\t@..." the letter is all the name there is, so it is the address's). A letter, figure or mark of an
 # address or number written as \\u0040 is no border: the word is read whole, as the reader will read it.
@@ -31,13 +32,15 @@ def level() -> str:
     return "" if mode == "0" else "sensitive" if mode == "2" else "all"
 
 
-def walk(v, one):
-    """v with one(text) in place of every text in it, names of fields left alone."""
+def walk(v, one, number=None):
+    """v with one(text) in place of every text in it (and number(int) for integers when given), names of fields left alone."""
     if isinstance(v, str):
         return one(v)
+    if number is not None and isinstance(v, int) and not isinstance(v, bool):
+        return number(v)
     if isinstance(v, list):
-        return [walk(x, one) for x in v]
-    return {k: walk(x, one) for k, x in v.items()} if isinstance(v, dict) else v
+        return [walk(x, one, number) for x in v]
+    return {k: walk(x, one, number) for k, x in v.items()} if isinstance(v, dict) else v
 
 
 class PrivateWords:
@@ -53,23 +56,33 @@ class PrivateWords:
         self._seen: OrderedDict[str, str] = OrderedDict()
 
     # ---- out
+    def _assign(self, kind: str, value: str) -> str:
+        key = (kind, value)
+        mark = self._mark.get(key)
+        if mark is None:
+            n = self._next.get(kind, 0) + 1
+            while f"[{kind}-{n}]" in self._own:
+                n += 1
+            self._next[kind] = n
+            mark = self._mark[key] = f"[{kind}-{n}]"
+            self._value[mark] = value
+        return mark
+
     def _sub(self, rule, pattern, text: str) -> str:
         def one(m):
             said = rule(m) if callable(rule) else rule
             kind = _KINDS.get(said)
             if kind is None:                             # redact.py looked at it and left it: a figure, a bot's address
                 return m.group(0)
-            key = (kind, m.group(0))
-            mark = self._mark.get(key)
-            if mark is None:
-                n = self._next.get(kind, 0) + 1
-                while f"[{kind}-{n}]" in self._own:
-                    n += 1
-                self._next[kind] = n
-                mark = self._mark[key] = f"[{kind}-{n}]"
-                self._value[mark] = m.group(0)
-            return mark
+            return self._assign(kind, m.group(0))
         return pattern.sub(one, text)
+
+    def _hide_marks(self, text: str) -> str:
+        """A literal placeholder-like word that already stands for a value gets its own placeholder."""
+        if "[" not in text or not self._value:
+            return text
+        return _MARK.sub(lambda m: self._assign(m.group(1).lower(), m.group(0))
+                         if m.group(0).lower() in self._value else m.group(0), text)
 
     def _search(self, s: str) -> str:
         if self.level == "all":
@@ -97,7 +110,8 @@ class PrivateWords:
                 self._seen.move_to_end(text)
                 return done
             self._not_ours(text)
-            s = _FOLDER.sub(self._folder(text), text) if _FOLDER.search(text) else text
+            s = self._hide_marks(text)
+            s = _FOLDER.sub(self._folder(s), s) if _FOLDER.search(s) else s
             s = "".join(x if i % 2 else self._search(_SPELLED.sub(self._spelled, x) if "\\u00" in x else x)
                         for i, x in enumerate(_ESCAPE.split(s)))
             return self._keep(text, s)
@@ -113,10 +127,30 @@ class PrivateWords:
         return one
 
     def _not_ours(self, text: str) -> None:
+        if "[" not in text:
+            return
         for m in _MARK.finditer(text):
             mark = m.group(0).lower()
             if mark not in self._value:
                 self._own.add(mark)                      # this number is never given out
+
+    def _reserve(self, v) -> None:
+        if isinstance(v, str):
+            self._not_ours(v)
+        elif isinstance(v, list):
+            for x in v:
+                self._reserve(x)
+        elif isinstance(v, dict):
+            for x in v.values():
+                self._reserve(x)
+
+    def _hide_card_int(self, n: int):
+        s = str(n)
+        if 13 <= len(s) <= 19 and s[0] in "23456":       # card numbers begin so; a time stamp begins with 1
+            h = self._sub(R._card, R._CARD, s)
+            if h != s:
+                return h
+        return n
 
     def _keep(self, key, s: str) -> str:
         self._seen[key] = s
@@ -124,11 +158,16 @@ class PrivateWords:
             self._seen.popitem(last=False)
         return s
 
-    def hide_arguments(self, text: str) -> str:
-        """The same for a tool call's JSON. Each value in it is searched as the text it stands for: in the JSON itself
-        "\\\\nsara@..." may be a new line or two characters of a command. One with nothing to hide stays as it was."""
-        if not isinstance(text, str) or not text:
+    def hide_arguments(self, text):
+        """The same for a tool call's JSON (string or object). Each value in it is searched as the text it stands for: in
+        the JSON itself "\\\\nsara@..." may be a new line or two characters of a command. An integer whose digits are a card
+        number goes out as its placeholder text. One with nothing to hide stays as it was."""
+        if not text:
             return text
+        if not isinstance(text, str):
+            with self._lock:
+                self._reserve(text)
+                return walk(text, self.hide, self._hide_card_int)
         key = ("json", text)
         with self._lock:
             if key in self._seen:
@@ -139,7 +178,8 @@ class PrivateWords:
             except ValueError:                           # cut off, or not JSON
                 return self._keep(key, self.hide(text))
             self._not_ours(text)
-            new = walk(was, self.hide)
+            self._reserve(was)
+            new = walk(was, self.hide, self._hide_card_int)
             return self._keep(key, text if new == was else json.dumps(new, ensure_ascii=False))
 
     def hide_messages(self, messages) -> list:
@@ -157,13 +197,18 @@ class PrivateWords:
             parts = [self._hide_part(p) for p in c]
             if any(a is not b for a, b in zip(parts, c)):
                 new["content"] = parts
+        rc = m.get("reasoning_content")
+        if isinstance(rc, str):
+            h = self.hide(rc)
+            if h != rc:
+                new["reasoning_content"] = h
         calls = m.get("tool_calls")
         if isinstance(calls, list):
             out = []
             for call in calls:
                 fn = call.get("function") if isinstance(call, dict) else None
                 args = fn.get("arguments") if isinstance(fn, dict) else None
-                h = self.hide_arguments(args) if isinstance(args, str) else walk(args, self.hide)
+                h = self.hide_arguments(args)
                 out.append(call if h == args else {**call, "function": {**fn, "arguments": h}})
             if any(a is not b for a, b in zip(out, calls)):
                 new["tool_calls"] = out
@@ -183,16 +228,34 @@ class PrivateWords:
         """text with the values in the place of our placeholders; any other word in brackets stays."""
         if not isinstance(text, str) or "[" not in text:
             return text
-        return _MARK.sub(lambda m: self._value.get(m.group(0).lower(), m.group(0)), text)
+        with self._lock:
+            if not self._value:
+                return text
+            return _MARK.sub(lambda m: self._value.get(m.group(0).lower(), m.group(0)), text)
 
     def show_arguments(self, text):
         """The same inside a tool call's JSON, which stays valid JSON: also in the cut-off JSON of a stopped reply."""
         if not isinstance(text, str):                    # some servers send the arguments as an object
-            return walk(text, self.show)
-        if "[" not in text:
+            with self._lock:
+                return walk(text, self.show)
+        if "[" not in text and "\\u" not in text:
             return text
-        return _MARK.sub(lambda m: json.dumps(self._value[m.group(0).lower()], ensure_ascii=False)[1:-1]
-                         if m.group(0).lower() in self._value else m.group(0), text)
+        with self._lock:
+            if not self._value:
+                return text
+            raw = _MARK.sub(lambda m: json.dumps(self._value[m.group(0).lower()], ensure_ascii=False)[1:-1]
+                            if m.group(0).lower() in self._value else m.group(0), text) if "[" in text else text
+            if "\\u" not in text:
+                return raw
+            try:
+                was = json.loads(text)
+                got = json.loads(raw)
+            except ValueError:                           # cut off, or not JSON
+                return raw
+            shown = walk(was, self.show)
+            if shown == was:
+                return raw
+            return json.dumps(shown, ensure_ascii=False) if shown != got else raw
 
 
 class Stream:
@@ -204,7 +267,7 @@ class Stream:
     def feed(self, chunk: str) -> str:
         s = self._held + (chunk or "")
         i = s.rfind("[", max(0, len(s) - _LONGEST))
-        cut = i if i >= 0 and "]" not in s[i:] and re.fullmatch(r"\[[A-Za-z]{0,5}(?:-\d{0,6})?", s[i:]) else len(s)
+        cut = i if i >= 0 and "]" not in s[i:] and _PARTIAL.fullmatch(s[i:]) else len(s)
         self._held = s[cut:]
         return self.words.show(s[:cut])
 
