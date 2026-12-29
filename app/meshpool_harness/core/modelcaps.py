@@ -37,6 +37,7 @@ _LOCK = threading.Lock()
 _CACHE: dict[tuple, "ModelCaps"] = {}
 _LEARNED: dict[tuple, dict] = {}            # (host, model) -> fields learned from replies
 _PERSIST = ("refused", "no_tools", "strict_roles", "tool_id_style", "schema_subset", "max_tokens_param", "first_byte_s",
+            "step_effort_refused",
             "window", "max_output", "max_output_at", "reply_room", "reasoning", "thinks_long", "keep_reasoning")      # usage_cached / usage_reasoning change every reply: memory only
 _DISK = {"path": None, "mtime": None}       # what was last read from model_caps_learned.json (None path: not loaded)
 
@@ -57,6 +58,7 @@ class ModelCaps:
     usage_reasoning: bool = False
     keep_reasoning: bool | str = False               # send reasoning_content back inside a tool-call turn (Kimi thinking); "all": in every later request (DeepSeek)
     refused: tuple = ()               # body fields this endpoint+model refused (dropped from every request)
+    step_effort_refused: bool = False  # the level chosen for routine steps was refused
     no_tools: bool = False            # cannot take tools: tool use goes through a text protocol
     strict_roles: bool = False        # needs strictly alternating roles / one leading system message
     tool_id_style: str = ""           # "alnum9": tool call ids must be 9 letters/digits
@@ -91,6 +93,74 @@ class ModelCaps:
 # A model whose levels end in "max" and that thinks at "high" when nothing is said (DeepSeek): the person's Low, Medium
 # and High are its three levels, so that High is more than the default.
 _TO_MAX = {"minimal": "low", "low": "low", "medium": "high", "high": "max", "xhigh": "max", "max": "max"}
+
+
+class StepEffort(str):
+    """An automatic level, sent as a string and identified separately when refused."""
+
+
+def least_effort(model: str, base: str | None = None, *, caps: ModelCaps | None = None) -> str:
+    """Low effort where the meshpool service defaults to high and the model also takes max."""
+    from meshpool_harness import providers as PV
+    prov, bare = PV.split(model)
+    if prov == "chatgpt":                         # asking for its address starts the relay
+        return ""
+    base = base or PV.key_base()
+    if not ("." + _host(base)).endswith(".meshpool.ai"):
+        return ""
+    if caps is None:
+        from meshpool_harness.profiles import for_model
+        caps = resolve(base, bare, for_model(bare, os.environ.get("MH_PROFILE")))
+    return "low" if caps.reasoning == "effort" and {"low", "max"} <= set(caps.efforts) else ""
+
+
+MAIN_PART = 3000
+_BACKGROUND_FAILURE = re.compile(r"^\[bg\d+ exited with code -?[1-9]\d*\]|^bg\d+: exited -?[1-9]\d*  |"
+                                 r"^stopped bg\d+(?:, bg\d+)*$", re.M)
+
+
+def _tool_text(content) -> str | None:
+    if isinstance(content, str):
+        return content
+    if isinstance(content, list):
+        parts = [p for p in content if isinstance(p, dict)]
+        if not any(p.get("type") in ("image_url", "input_image", "image") for p in parts):
+            return "".join(str(p.get("text") or "") for p in parts)
+    return None
+
+
+def _tool_failed(text: str) -> bool:
+    from meshpool_harness.agent.core import Agent
+    return (bool(Agent._FAILED.search(text)) or text.lstrip().startswith(Agent._REFUSED) or Agent._tool_error(text)
+            or text.startswith("The user denied") or bool(re.search(r"\[timed out after \d+s\]", text))
+            or bool(_BACKGROUND_FAILURE.search(text)))
+
+
+def _main_part_written(messages) -> bool:
+    """A large tool call since the last user message."""
+    for m in reversed(messages):
+        if not isinstance(m, dict) or m.get("role") == "user":
+            return False
+        for c in m.get("tool_calls") or []:
+            if len(str((c.get("function") or {}).get("arguments") or "")) >= MAIN_PART:
+                return True
+    return False
+
+
+def step_effort(messages, little: str) -> str:
+    """Use little effort after a short, successful tool step once the main work is written."""
+    if not little or not messages or not isinstance(messages[-1], dict) or messages[-1].get("role") != "tool":
+        return ""
+    for i in range(len(messages) - 1, -1, -1):
+        m = messages[i]
+        if not isinstance(m, dict):
+            return ""
+        if m.get("role") != "tool":
+            return little if m.get("role") == "assistant" and _main_part_written(messages[:i + 1]) else ""
+        text = _tool_text(m.get("content"))
+        if text is None or len(text) > 2000 or _tool_failed(text):
+            return ""
+    return ""
 
 
 def _hint_rows(raw: bytes):

@@ -7761,6 +7761,14 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
             self.emit({"type": "status", "text": f"{model} does not take effort '{asked}'; using its default."})
         if getattr(self, "_less_think", False) and caps.reasoning == "effort" and caps.efforts:
             eff = caps.efforts[0]                         # the reply after one that was all thinking: little of it
+        elif (os.environ.get("MH_STEP_EFFORT", "0") == "1"  # Ask for low effort on routine tool steps after the main work is written.
+              and not asked and not str(prof.get("reasoning_effort") or "").strip()
+              and not os.environ.get("MH_REASONING_EFFORT", "").strip()
+              and "reasoning_effort" not in body and not caps.step_effort_refused):
+            from meshpool_harness.core import modelcaps as _MC
+            low = _MC.step_effort(body["messages"], _MC.least_effort(model, caps=caps))
+            if low:
+                eff = _MC.StepEffort(low)
         if eff and "reasoning_effort" not in body:
             body["reasoning_effort"] = eff            # only what the person chose; else the model's own default
         try:
