@@ -43,6 +43,7 @@ _CARD_SHAPES = {(4, 4, 4, n) for n in (1, 2, 3, 4)} | {(4, 6, 4), (4, 6, 5), (4,
     {(4, 4, 4, 4, n) for n in (1, 2, 3)} | {(n,) for n in range(13, 20)}
 # what cards in groups begin with: 2 to 6, four national kinds, and 1 for those of 15 digits. Other groups are a row of figures
 _CARD_START = re.compile(r"[2-6]|81|8600|9792|9860")
+_LONG_KIND = re.compile(r"6|5[06-8]")                                         # kinds that have up to 19 digits
 _TIME_STAMP = re.compile(r"1[5-9]\d{14}(?:\d{3})?")                          # in millionths or billionths of a second
 # an area code and an exchange start with 2 to 9: "(120) 340 1250" in a row of figures is not a phone number
 _PHONE_US = re.compile(r"(?<![\w.+-])(?:\+?1[ .-]?)?(?:\([2-9]\d{2}\)[ .-]?|[2-9]\d{2}[ .-])[2-9]\d{2}[ .-]\d{4}(?![\w-])"
@@ -80,6 +81,7 @@ def _card_at(s: str, g: list, i: int) -> tuple[int, bool]:
     """How many of the groups g of s make a card from the group i on (0: none), and whether some looked like one."""
     seen = False
     cue = _CARD_CUE.search(s, max(0, g[i][0] - 30), g[i][0])                 # behind the word "card" any number that adds up is one
+    found = 0
     for n in range(1, min(5, len(g) - i) + 1):
         if tuple(b - a for a, b in g[i:i + n]) not in _CARD_SHAPES:
             continue
@@ -88,9 +90,11 @@ def _card_at(s: str, g: list, i: int) -> tuple[int, bool]:
         digits = "".join(str(int(c)) for c in s[g[i][0]:g[i + n - 1][1]] if c not in " -")   # also Arabic digits
         if cue or _looks_like_card(digits, n):
             if _luhn(digits):
-                return n, True
+                found = n
+                if not _LONG_KIND.match(digits):         # a fifth group behind it is its code or its date
+                    break
             seen = seen or n > 3
-    return 0, seen
+    return found, seen or found > 0
 
 
 def card_spans(s: str) -> list[tuple[int, int]]:
@@ -188,17 +192,24 @@ def _intl_phone(m: "re.Match") -> str:
     end = m.string[m.end():m.end() + 2]
     if re.fullmatch(r"\+(?:19|20)\d\d-\d\d-\d\d", t):                    # a date with a sign before it
         return t
+    # "+44 20 7946 0958 25%": the figure of the next column, not the end of the number
+    last = re.search(r" \d+(\.\d+)?\Z", t)
+    if last and (last.group(1) and "." not in t[:last.start()] or end[:1] == "%" or re.match(r"\.\d", end)) and \
+            sum(c.isdigit() for c in t[:last.start()]) >= 10:
+        return "[phone]" + last.group(0)
     if sum(c.isdigit() for c in t) >= 8 and _PHONE_CUE.search(m.string[max(0, m.start() - 35):m.start()]):
         return "[phone]"                                                 # "Phone: +44.20.7946.0958"
-    # "+12 345 678 USD" or "+12 345 678.00": an amount in thousands, with its currency or its cents
-    if re.fullmatch(r"\+\d{1,3}(?: \d{3})+(?:\.\d+)?", t) and (t[-3] == "." or _MONEY.match(m.string, m.end())):
+    # "+12 345 678 USD" or "+12 345 678.00": an amount in thousands, with its currency or its cents. Ten digits and a
+    # currency are a phone number beside a column of currencies
+    if re.fullmatch(r"\+\d{1,3}(?: \d{3})+(?:\.\d+)?", t) and (t[-3] == "." or sum(c.isdigit() for c in t) < 10 and _MONEY.match(m.string, m.end())):
         return t
     # a figure goes on past the match ("+12" of "+12.3%", "+12%"); a full stop that ends the sentence does not
     if sum(c.isdigit() for c in t) < 8 or end[:1] == "%" or re.match(r"\.\d", end) or re.fullmatch(r"\+\d+(?:[.,]\d+)+", t):
         return t
-    # "+12025550142": 10 to 15 unbroken digits is a phone number unless money follows
+    # "+12025550142": 10 to 15 unbroken digits is a phone number unless money follows, and from 11 digits on also then
+    # (an amount of that size is round)
     if re.fullmatch(r"\+\d+", t):
-        money = _MONEY.match(m.string, m.end()) or _MONEY_LABEL.search(m.string, max(0, m.start() - 12), m.start())
+        money = (len(t) < 12 or t.endswith("000")) and (_MONEY.match(m.string, m.end()) or _MONEY_LABEL.search(m.string, max(0, m.start() - 12), m.start()))
         return "[phone]" if 10 <= len(t) - 1 <= 15 and not money else t
     return "[phone]"
 

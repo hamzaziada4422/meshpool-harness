@@ -95,6 +95,25 @@ def test_the_number_after_a_phone_number_is_not_part_of_it(tail):
     assert R.scrub_personal(f"Phone: +44 20 7946 0958{tail}") == f"Phone: [phone]{tail}"
 
 
+@pytest.mark.parametrize("phone", ["+44 20 7946 0958", "+61 491 570 006", "+20 100 123 4567", "+33 6 12 34 56 78", "(202) 555-0142", "+61491570006"])
+@pytest.mark.parametrize("after", [" 25%", " 3.5", " 3.5%", " AUD", " EGP 500", " 25% AUD", "\t12%", " | 25%", ", 25%", " $5"])
+def test_a_phone_number_in_a_row_with_figures_is_hidden_and_the_figures_stay(phone, after):
+    for who in ("Alice", "Phone:"):
+        w = PrivateWords()
+        assert w.hide(f"{who} {phone}{after}") == f"{who} [phone-1]{after}" and w.show("[phone-1]") == phone
+
+
+@pytest.mark.parametrize("text", ["+12 345 678 USD", "+12 345 678.00", "+1 234 567 890.00", "growth +12.3%", "+31.6% y-o-y", "+45 000 000 EGP", "+1500000000 USD", "+25000000000 EGP"])
+def test_a_signed_amount_stays(text):
+    assert R.scrub_personal(text) == text
+
+
+def test_a_card_of_19_digits_is_one_value():
+    w = PrivateWords()
+    assert w.hide("Card 6221 2600 0000 0000 126, thanks") == "Card [card-1], thanks"
+    assert w.show("[card-1]") == "6221 2600 0000 0000 126"
+
+
 @pytest.mark.parametrize("phone", ["+33 6 12 34 56 78", "+20 100 123 4567", "+49 30 1234 5678", "+46 70 123 45 67", "+44 20 7946 0958", "+49 30 123456 12"])
 def test_a_whole_phone_number_is_one_value(phone):
     w = PrivateWords()
