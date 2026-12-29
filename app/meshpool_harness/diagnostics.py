@@ -3,7 +3,8 @@
 Made on this computer and shown to the person before they copy it; nothing here sends anything anywhere. It holds the
 version, the system, the model service's host (never the key), whether a key is saved, the default model, the data
 folder, free disk space and the last lines of the app log. No chat content. Every line goes through both secret
-removers, the saved key itself is cut out if it appears, and the home folder is shown as ~."""
+removers, the saved key itself is cut out if it appears, the home folder is shown as ~, and personal data
+(emails, phone numbers, card and social security numbers) is hidden."""
 from __future__ import annotations
 
 import os
@@ -17,11 +18,11 @@ from meshpool_harness import config as C
 
 LOG_LINES = 60
 _MAX_LINE = 400
+_PRINTABLE_ESCAPE = re.compile(r"\\u00([2-6][0-9a-fA-F]|7[0-9a-eA-E])")
 
 
-def _clean(text: str, key: str = "") -> str:
+def _no_keys(s: str, key: str) -> str:
     from meshpool_harness.redact import HIDDEN, _PATTERNS, _ASSIGN, _BEARER, _URL_PASS
-    s = str(text)
     if key and len(key) >= 6:
         s = s.replace(key, HIDDEN)
     for p in _PATTERNS:                       # the remover's own patterns, applied even when MH_REDACT=0
@@ -30,11 +31,27 @@ def _clean(text: str, key: str = "") -> str:
     s = _ASSIGN.sub(lambda m: m.group(1) + HIDDEN, s)
     s = _URL_PASS.sub(lambda m: m.group(1) + HIDDEN + m.group(3), s)
     s = C.redact_secrets(s) or s
-    s = re.sub(r"([?&](?:k|key|token|access_token)=)[^&\s]+", r"\1" + HIDDEN, s)   # one-time links and query keys
+    return re.sub(r"([?&](?:k|key|token|access_token)=)[^&\s]+", r"\1" + HIDDEN, s)   # one-time links and query keys
+
+
+def _clean(text: str, key: str = "", cut: bool = False) -> str:
+    """cut: text is the beginning of a longer line, so its end may be half of an address or a number."""
+    from meshpool_harness.redact import scrub_personal
+    s = _no_keys(str(text), key)
     home = str(Path.home())
     if len(home) > 1:
         s = s.replace(home, "~")
-    return s
+    # People paste this report into public issues.
+    if "\\u00" in s:                           # an address written as pat\\u0040...; after the keys, whose values end at a space
+        s = _no_keys(_PRINTABLE_ESCAPE.sub(lambda m: chr(int(m.group(1), 16)), s), key)
+    if cut:                                    # half of one is not recognised: the last word goes, and figures before it
+        s = re.sub(r"[\d\s().+-]+\Z", "", re.sub(r"[^\s\"'<>,;|]+\Z", "", s))
+    return scrub_personal(s)
+
+
+def _log_line(line: str, key: str) -> str:
+    """The beginning of line, cut before it is cleaned: a cut behind the cleaning would show more of the line than was looked at."""
+    return _clean(line[:_MAX_LINE], key, cut=len(line) > _MAX_LINE) or ("(one long word)" if line.strip() else "")
 
 
 def _free(path: Path) -> str:
@@ -48,11 +65,12 @@ def _log_tail(path: Path, n: int = LOG_LINES) -> list[str]:
     try:
         with open(path, "rb") as f:
             f.seek(0, os.SEEK_END)
-            f.seek(max(0, f.tell() - 64_000))
+            start = max(0, f.tell() - 64_000)
+            f.seek(start)
             lines = f.read().decode("utf-8", "replace").splitlines()
     except OSError:
         return []
-    return [ln[:_MAX_LINE] for ln in lines[-n:]]
+    return lines[1 if start else 0:][-n:]                    # the first line may be the end of a longer one
 
 
 def report() -> str:
@@ -88,5 +106,4 @@ def report() -> str:
     ]
     tail = _log_tail(log)
     rows.append(f"Last {len(tail)} lines of {log.name}:" if tail else f"{log.name}: empty or not found")
-    rows += tail
-    return "\n".join(_clean(r, key) for r in rows) + "\n"
+    return "\n".join([_clean(r, key) for r in rows] + [_log_line(ln, key) for ln in tail]) + "\n"

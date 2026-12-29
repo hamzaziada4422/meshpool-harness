@@ -1691,14 +1691,16 @@ def _read_ahead_beside(p: Path, financial: bool = False) -> None:
     """The other reports in the folder of the one the agent opened start reading in the background (prewarm.py): in the
     0.0.35 DCF run the agent read fy2025, fy2024, fy2023 and fy2022 from one folder one after another, minutes each.
     Only for financial work (read_financials, or a request or file name about reports): a contract PDF read for a memo
-    never starts reading the rest of the folder."""
+    never starts reading the rest of the folder. Nor does a request that names the file it is about: then only the other
+    files it names are read, and a report nobody mentioned stays unread."""
     try:
         from meshpool_harness import prewarm as PW
+        from engines.forge.units import latest_of
+        asked = latest_of(str(getattr(_CALL, "asked", "") or ""))
         if not financial:
-            from engines.forge.units import latest_of
-            financial = PW.wants(latest_of(str(getattr(_CALL, "asked", "") or ""))) or bool(PW.REPORT_NAME.search(p.name))
+            financial = PW.wants(asked) or bool(PW.REPORT_NAME.search(p.name))
         if financial and PW.on():
-            PW.start([x for x in PW.candidates([], p.parent) if x != p])
+            PW.start([x for x in PW.candidates([], p.parent, asked if PW.named_in(p, asked) else None) if x != p])
     except Exception as e:  # noqa: BLE001 - reading ahead never breaks a read
         swallowed(e, "agent.office_mcp_server._read_ahead_beside")
 
