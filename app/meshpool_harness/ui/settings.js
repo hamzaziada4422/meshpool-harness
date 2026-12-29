@@ -239,11 +239,11 @@ function spendBits(k) {
   let h = "";
   if (k.source === "quota" && k.available) {        // no figure said: no "$0.00", which reads as nothing spent
     const spent = k.spent || 0, budget = k.budget;
-    const pct = budget ? Math.min(100, Math.round(100 * spent / budget)) : null;
+    const pct = budget ? Math.max(0, Math.min(100, Math.round(100 * spent / budget))) : null;
     h += `<p style="font-size:var(--fs-xl);font-weight:600;margin:0 0 4px">${fmtCost(spent)}${budget ? ` <span class="muted" style="font-size:var(--fs-s);font-weight:400">of ${fmtCost(budget)}</span>` : ""} this month</p>`;
     if (pct !== null) h += `<div class="spbar ${pct >= 90 ? "bad" : pct >= 70 ? "warn" : ""}" role="progressbar" aria-valuenow="${pct}" aria-valuemin="0" aria-valuemax="100" aria-label="Budget used"><i style="width:${pct}%"></i></div>`;
   }
-  if (k.message) h += `<p class="muted">${esc(k.message)}</p>`;
+  if (k.message) h += `<p class="muted" style="overflow-wrap:anywhere">${esc(k.message)}</p>`;
   for (const m of k.models || []) h += `<p class="muted">${esc(m.label || "")}: ${fmtCost(m.spent)} of ${fmtCost(m.budget)} this month</p>`;
   return h;
 }

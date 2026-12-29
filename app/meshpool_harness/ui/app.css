@@ -857,7 +857,7 @@ details .keyrow input{flex:1;min-width:0;padding:8px 12px;border:1px solid var(-
 .spmini{padding:0}.spsub{margin-top:4px}
 .spbr{display:flex;gap:8px}
 .spbr select,.spbr input{flex:1;min-width:0;border:1px solid var(--line-3);border-radius:var(--r-s);padding:4px 8px;background:var(--surface);color:var(--ink);font-size:var(--fs-s)}
-.spbar{height:8px;border-radius:999px;background:var(--line-2);overflow:hidden}.card .spbar+p{margin-top:10px}
+.spbar{height:8px;border-radius:999px;background:var(--line-2);overflow:hidden}.card .spbar+p,.card .spbar+.row{margin-top:10px}
 .spbar i{display:block;height:100%;width:100%;background:var(--pool-text);transform-origin:left center;transition:transform var(--t-side) var(--ease)}   /* scaleX, never width */
 .spbar.warn i{background:var(--warn)}.spbar.bad i{background:var(--del)}
 .spnum{display:flex;gap:8px;align-items:baseline;margin-top:4px;font-size:var(--fs-xs);color:var(--ink-3)}

@@ -225,7 +225,7 @@ def set_capability(cid: str, on: bool) -> list[dict]:
 
 
 # ---------- spend ---------------------------------------------------------------------------------------------------------
-_SPEND = {"t": 0.0, "v": None}
+_SPEND = {"t": 0.0, "v": None, "k": None}
 _DAILY = {"t": 0.0, "v": None, "k": None}
 
 
@@ -240,10 +240,15 @@ def _num(v):
 def _asks_quota(base: str) -> bool:
     """The free quota read is only for meshpool's own service, or a loopback stand-in used in tests."""
     from meshpool_harness import providers as PV
+    from meshpool_harness.core.http import _is_loopback
     h = PV.host(base)
-    if h == "meshpool.ai" or h.endswith(".meshpool.ai"):
-        return True
-    return h in ("127.0.0.1", "localhost", "::1") or h.startswith("127.")
+    return h == "meshpool.ai" or h.endswith(".meshpool.ai") or _is_loopback(h)
+
+
+def _without_key(text, key: str) -> str:
+    """What the service wrote, with the key cut out: a gateway can name it in a message or an error."""
+    from meshpool_harness.redact import HIDDEN
+    return str(text).replace(key, HIDDEN) if key else str(text)
 
 
 def _read_quota(base: str, key: str) -> dict | None:
@@ -257,7 +262,7 @@ def _read_quota(base: str, key: str) -> dict | None:
         with EP.urlopen(r, timeout=15) as resp:
             data = json.loads(resp.read(200_000).decode("utf-8", "replace") or "{}")
     except Exception as _e:  # noqa: BLE001 - missing or refused: the older spend reads still run
-        swallowed(_e, "ui.account_api.key_spend")
+        swallowed(RuntimeError(_without_key(f"{type(_e).__name__}: {_e}", key)), "ui.account_api.key_spend")
         return None
     if not isinstance(data, dict) or data.get("object") != "meshpool.quota":
         return None
@@ -268,19 +273,20 @@ def _read_quota(base: str, key: str) -> dict | None:
     # A company billed afterwards has no prepaid credit: its balance of 0 is not "nothing left".
     wallet = None if str(data.get("billing_mode") or "").upper() == "POSTPAID" else _num(data.get("wallet_balance_usd"))
     models = []
-    for row in data.get("model_quota") or []:
+    rows = data.get("model_quota")
+    for row in rows if isinstance(rows, list) else []:
         if not isinstance(row, dict):
             continue
         mx = _num(row.get("budget_usd"))
         if mx is None:                             # a model with no budget is not a limit the page can show
             continue
-        models.append({"label": str(row.get("label") or row.get("alias") or ""),
+        models.append({"label": _without_key(row.get("label") or row.get("alias") or "", key),
                        "spent": _num(row.get("spend_usd")), "budget": mx})
     msg = data.get("message")
     res = {"available": spent is not None, "spent": None if spent is None else round(spent, 4),
            "budget": None if budget is None else round(budget, 2), "source": "quota",
            "state": "" if data.get("state") is None else str(data.get("state")),
-           "message": "" if msg is None else str(msg),
+           "message": "" if msg is None else _without_key(msg, key),
            "wallet": wallet, "models": models}
     reached = any(sp is not None and mx is not None and sp >= mx for sp, mx in ((seat_sp, seat_mx), (month_sp, month_mx)))
     if reached or (wallet is not None and wallet <= 0) or res["state"] in ("EXHAUSTED_SEAT", "EXHAUSTED_TENANT"):
@@ -343,12 +349,15 @@ def key_spend(force: bool = False) -> dict:
     gateway's key-info page, else from the headers the model service adds to any reply (a one-token call, at most once
     a minute). {available: False} when the service does not say; "no_credit": True when the account has no credit left
     (a spent limit, an empty wallet with no limit, or the one-token call was refused for it). The key is never returned."""
-    if not force and time.time() - _SPEND["t"] < 60 and _SPEND["v"] is not None:
-        return _SPEND["v"]
     from meshpool_harness import providers as PV
+    from meshpool_harness.core import usage as U
     res = {"available": False, "spent": None, "budget": None}
+    who = None
     try:
         key, base = PV.key(), PV.key_base()
+        who = (base.rstrip("/"), U.key_id(key))    # after signing in to another account its own figures are read at once
+        if not force and time.time() - _SPEND["t"] < 60 and _SPEND["v"] is not None and _SPEND["k"] == who:
+            return _SPEND["v"]
         if key:
             got = _read_quota(base, key) if _asks_quota(base) else None
             if got is not None:                    # the quota object is the whole answer: no key-info, no paid call
@@ -370,7 +379,7 @@ def key_spend(force: bool = False) -> dict:
         swallowed(_e, "ui.account_api.key_spend")
     if res["budget"] is not None and res["spent"] is not None and res["spent"] >= res["budget"]:
         res["no_credit"] = True                    # nothing of the limit is left
-    _SPEND.update(t=time.time(), v=res)
+    _SPEND.update(t=time.time(), v=res, k=who)
     return res
 
 

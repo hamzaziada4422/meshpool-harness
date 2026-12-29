@@ -1,4 +1,4 @@
-"""Tester checks for the free model-list sign-in check in meshpool_harness.ui.server.onboard."""
+"""Checking a key at sign-in with the free list of models: which answers keep the key, and which refuse it."""
 from __future__ import annotations
 
 import json
