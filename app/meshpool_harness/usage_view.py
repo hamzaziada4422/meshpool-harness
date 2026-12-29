@@ -17,13 +17,14 @@ def summary(days: int = 30, since: float = 0.0, fresh: bool = False, parts=("usa
     if "days" in parts:
         out["days"] = SV.usage_by_day(days)
     if "key" in parts:
-        start, billed = monotonic(), SV.start_billed_days()
-        out["key"] = SV.key_spend(fresh)
+        start, pair = monotonic(), SV._pair()                 # one account for both, also when the person switches meanwhile
+        billed = SV.start_billed_days(pair) if pair else None
+        out["key"] = SV.key_spend(fresh, pair)
         if billed is not None:
             try:
                 rows = billed.result(timeout=max(0, start + 2 - monotonic()))
             except TimeoutError:                          # late: kept for the next look at the page
                 rows = []
-            if rows and billed is SV.start_billed_days():     # asked after the wait: another key by now has other days. A copy: key_spend keeps its answer for a minute
+            if rows and SV._pair() == pair:               # else the page is about to show another account. A copy: key_spend keeps its answer
                 out["key"] = {**out["key"], "billed": rows}
     return out

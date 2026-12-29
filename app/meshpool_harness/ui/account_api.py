@@ -228,7 +228,7 @@ def set_capability(cid: str, on: bool) -> list[dict]:
 
 
 # ---------- spend ---------------------------------------------------------------------------------------------------------
-_SPEND = {"t": 0.0, "v": None, "account": None}       # and "probed": {account: (when, answer)} of the last minute's paid calls
+_SPEND = {"t": 0.0, "v": None}       # the last answer, and "kept": {account: (when, answer)} of the last minute
 
 
 def _quota_amount(value) -> float | None:
@@ -249,13 +249,20 @@ def _own_service(base: str) -> bool:
     return host == "meshpool.ai" or host.endswith(".meshpool.ai") or _is_loopback(host)
 
 
+def _beside(base: str, path: str, query: str = "") -> str:
+    """The address of a page of the service: behind the path of `base`, with a query that `base` has already."""
+    from urllib.parse import urlsplit, urlunsplit
+    u = urlsplit(base)
+    return urlunsplit((u.scheme, u.netloc, u.path.rstrip("/") + path, "&".join(q for q in (u.query, query) if q), ""))
+
+
 def _read_quota(base: str, key: str) -> dict | None:
     """What is spent and left, from the service's free read. None when it gives no figure: key_spend goes on without."""
     from meshpool_harness.core import endpoint as EP
     if not _own_service(base):
         return None
     try:
-        req = urllib.request.Request(base.rstrip("/") + "/usage/quota",
+        req = urllib.request.Request(_beside(base, "/usage/quota"),
                                      headers={"Authorization": "Bearer " + key, "Accept": "application/json", "User-Agent": "Meshpool"})
         with EP.urlopen(req, timeout=2) as resp:           # beside the reads below, so a slow one costs little
             data = json.loads(resp.read(200_000).decode("utf-8", "replace"))
@@ -312,7 +319,7 @@ def _read_billed_days(base: str, key: str) -> list[dict]:
     from meshpool_harness.core import endpoint as EP
     end = int(time.time())
     try:
-        request = urllib.request.Request(f"{base}/usage/daily?start_time={end - 92 * 86400}&end_time={end}",
+        request = urllib.request.Request(_beside(base, "/usage/daily", f"start_time={end - 92 * 86400}&end_time={end}"),
                                          headers={"Authorization": "Bearer " + key, "Accept": "application/json",
                                                   "User-Agent": "Meshpool"})
         with EP.urlopen(request, timeout=10) as response:
@@ -321,6 +328,8 @@ def _read_billed_days(base: str, key: str) -> list[dict]:
             return []
         rows = []
         for row in reply["data"]:
+            if not isinstance(row, dict) or not row.get("date"):
+                continue
             day, cost = row["date"], _quota_amount(row["cost_usd"])
             if cost is None or date.fromisoformat(day).isoformat() != day:
                 return []
@@ -332,17 +341,12 @@ def _read_billed_days(base: str, key: str) -> list[dict]:
         return []
 
 
-def start_billed_days() -> Future[list[dict]] | None:
+def start_billed_days(pair: tuple[str, str] | None = None) -> Future[list[dict]] | None:
     """The billed days, read in the background: the running or kept read for this address and key, else a new one.
     None when there is nobody to ask, or another account's read is still running."""
-    from meshpool_harness import providers as PV
     from meshpool_harness.core.usage import key_id
-    try:
-        base, key, _ = PV.endpoint_pair()
-        base = base.rstrip("/")
-        if not key or not _own_service(base):
-            return None
-    except Exception:  # noqa: BLE001 - the endpoint may not be configured
+    base, key = pair or _pair() or ("", "")
+    if not key or not _own_service(base):
         return None
     identity = (base, key_id(key))
     with _DAILY_LOCK:
@@ -393,60 +397,64 @@ def _key_info(base: str, key: str) -> tuple[float | None, float | None]:
     return num(info.get("spend")), num(info.get("max_budget"))
 
 
-_SPEND_LOCK = threading.Lock()                            # two pages at once: the second takes the first one's answer
+_SPEND_LOCKS: dict[tuple[str, str], threading.Lock] = {}      # two pages at once: the second takes the first one's answer
 
 
-def key_spend(force: bool = False) -> dict:
-    with _SPEND_LOCK:
-        return _key_spend(force)
+def _pair() -> tuple[str, str] | None:
+    """(address, key) now, None when they cannot be read. Read once for everything one page shows together."""
+    from meshpool_harness import providers as PV
+    try:
+        return PV.endpoint_pair()[:2]
+    except Exception as _e:  # noqa: BLE001 - the page says "not available"; never an error for this
+        swallowed(_e, "ui.account_api.key_spend")
+        return None
 
 
-def _key_spend(force: bool) -> dict:
+def key_spend(force: bool = False, pair: tuple[str, str] | None = None) -> dict:
     """What the Meshpool key has spent and its limit: from the service's free read (which also says what is left and
     which limit is used up), else from the gateway's key-info page when it has one, else from the headers the model
-    service adds to any reply (a one-token call, at most once a minute). {available: False} when the service does not
-    say; "no_credit": True when the account has no credit left (a spent limit, or the one-token call was refused for
-    it). The key is never returned."""
-    from meshpool_harness import providers as PV
+    service adds to any reply (a one-token call). An answer is kept for a minute for its account, also after a switch
+    and back. {available: False} when the service does not say; "no_credit": True when the account has no credit left
+    (a spent limit, or the one-token call was refused for it). The key is never returned."""
     from meshpool_harness.core.usage import key_id
     res = {"available": False, "spent": None, "budget": None}
-    key, account = "", None
+    base, key = pair or _pair() or ("", "")
+    account = (base, key_id(key))
+    with _SPEND_LOCKS.setdefault(account, threading.Lock()):
+        kept, now = _SPEND.setdefault("kept", {}), time.time()
+        if _SPEND["v"] is None:
+            kept.clear()
+        for old in [a for a, (at, _) in list(kept.items()) if now - at >= 60]:
+            kept.pop(old, None)
+        if account in kept and not force:
+            return kept[account][1]
+        quota = _read_quota(base, key) if key else None
+        if quota is not None:
+            res = quota
+        elif key:
+            _key_page_or_probe(res, key, base)
+        if res["budget"] is not None and res["spent"] is not None and res["spent"] >= res["budget"]:
+            res["no_credit"] = True                # nothing of the limit is left
+        kept[account] = (time.time(), res)       # also when the paid call failed half way: it was paid as well
+        _SPEND.update(t=time.time(), v=res)
+    return res
+
+
+def _key_page_or_probe(res: dict, key: str, base: str) -> None:
+    """Fill `res` from the key page, else from the headers of a one-token call, which is paid."""
     try:
-        base, key, _ = PV.endpoint_pair()
-        account = (base, key_id(key))
-        cached = _SPEND.copy()
-        if not force and cached.get("account") == account and time.time() - cached["t"] < 60 and cached["v"] is not None:
-            return cached["v"]
-        if key:
-            quota = _read_quota(base, key)
-            if quota is not None:
-                _SPEND.update(t=time.time(), v=quota, account=account)
-                return quota
-            try:                                   # a gateway without the page (404, a redirect) is not an error
-                sp, mx = _key_info(base, key)
-                if sp is not None:
-                    res.update(available=True, spent=round(sp, 4))
-                    if mx is not None:
-                        res["budget"] = round(mx, 2)
-            except Exception as _e:  # noqa: BLE001
-                swallowed(_e, "ui.account_api.key_spend", key=key)
-            if not res["available"]:                   # this one is paid: once a minute for each account, also after a switch and back
-                probed = _SPEND.setdefault("probed", {})
-                if cached["v"] is None:
-                    probed.clear()
-                for old in [a for a, (at, _) in probed.items() if time.time() - at >= 60]:
-                    del probed[old]
-                if account in probed and not force:
-                    res.update(probed[account][1])
-                else:
-                    probed[account] = (time.time(), res)       # before it is sent: one that fails half way was paid as well
-                    _probe_spend(res, key, base)
+        try:                                       # a gateway without the page (404, a redirect) is not an error
+            sp, mx = _key_info(base, key)
+            if sp is not None:
+                res.update(available=True, spent=round(sp, 4))
+                if mx is not None:
+                    res["budget"] = round(mx, 2)
+        except Exception as _e:  # noqa: BLE001
+            swallowed(_e, "ui.account_api.key_spend", key=key)
+        if not res["available"]:
+            _probe_spend(res, key, base)
     except Exception as _e:  # noqa: BLE001 - the page says "not available"; never an error for this
         swallowed(_e, "ui.account_api.key_spend", key=key)
-    if res["budget"] is not None and res["spent"] is not None and res["spent"] >= res["budget"]:
-        res["no_credit"] = True                    # nothing of the limit is left
-    _SPEND.update(t=time.time(), v=res, account=account)
-    return res
 
 
 def _probe_spend(res: dict, key: str, base: str) -> None:

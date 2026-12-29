@@ -222,3 +222,54 @@ def test_error_without_the_key_keeps_its_words(gateway, monkeypatch, capsys):
     replies["/key/info"] = (OSError("The gateway is unavailable."), {})
     assert SV.key_spend() == EMPTY
     assert capsys.readouterr().err == "[swallowed] ui.account_api.key_spend: OSError: The gateway is unavailable.\n"
+
+
+def test_a_free_answer_is_kept_after_a_switch_and_back(gateway, monkeypatch):
+    replies, seen = gateway
+    replies["/key/info"] = ({"info": {"spend": "3.25"}}, {})
+    first = SV.key_spend()
+    monkeypatch.setenv("MESHPOOL_API_KEY", NEXT_KEY)
+    SV.key_spend()
+    monkeypatch.setenv("MESHPOOL_API_KEY", KEY)
+    replies["/key/info"] = (503, {})
+    assert SV.key_spend() == first
+    assert "/v1/chat/completions" not in [call[0] for call in seen]
+
+
+def test_a_slow_account_does_not_hold_up_another_one(gateway, monkeypatch):
+    import threading
+
+    replies, _ = gateway
+    replies["/key/info"] = ({"info": {"spend": "1"}}, {})
+    reply, waiting, go_on = EP.urlopen, threading.Event(), threading.Event()
+
+    def slow(req, timeout, **kw):
+        if req.get_header("Authorization") == f"Bearer {KEY}":
+            waiting.set()
+            assert go_on.wait(5)
+        return reply(req, timeout, **kw)
+
+    monkeypatch.setattr(EP, "urlopen", slow)
+    page = threading.Thread(target=SV.key_spend)
+    page.start()
+    try:
+        assert waiting.wait(5)
+        monkeypatch.setenv("MESHPOOL_API_KEY", NEXT_KEY)
+        got = []
+        other = threading.Thread(target=lambda: got.append(SV.key_spend()["spent"]))
+        other.start()
+        other.join(3)
+        assert got == [1]
+    finally:
+        go_on.set()
+        page.join(5)
+        other.join(5)
+
+
+def test_the_log_hides_a_key_inside_a_longer_word(gateway, monkeypatch, capsys):
+    monkeypatch.setenv("MH_DEBUG", "1")
+    replies, _ = gateway
+    replies["/v1/usage/quota"] = (OSError(f"Refused x{KEY}y"), {})
+    SV.key_spend()
+    log = capsys.readouterr().err
+    assert "Refused x***y" in log and KEY not in log

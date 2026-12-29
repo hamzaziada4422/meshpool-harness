@@ -30,8 +30,13 @@ def daily(data):
     return io.BytesIO(json.dumps({"object": "list", "data": data}).encode())
 
 
+def quota(spent):
+    return io.BytesIO(json.dumps({"object": "meshpool.quota", "seat_month_to_date_usd": spent}).encode())
+
+
 @pytest.fixture
 def account(tmp_path, monkeypatch):
+    monkeypatch.setattr(SV, "_SPEND", {"t": 0.0, "v": None})
     pair = [f"https://{tmp_path.name}.meshpool.ai/v1", KEY, "settings"]
     monkeypatch.setattr(PV, "endpoint_pair", lambda: tuple(pair))
     return pair
@@ -111,44 +116,39 @@ def test_daily_error_hides_the_key_before_the_log_is_shortened(account, monkeypa
 
 
 def test_key_answer_without_billed_days_is_the_same(account, monkeypatch):
-    spend = {"available": False, "spent": None, "budget": None}
-    monkeypatch.setattr(SV, "key_spend", lambda fresh: spend)
-    monkeypatch.setattr(EP, "urlopen", lambda req, timeout: daily([]))
+    monkeypatch.setattr(EP, "urlopen", lambda req, timeout: daily([]) if "/usage/daily" in req.full_url else quota(3.5))
     answer = usage_view.summary(parts=("key",))
-    assert answer == {"key": {"available": False, "spent": None, "budget": None}}
-    assert answer["key"] is spend
+    assert answer["key"] is SV.key_spend() and answer["key"]["spent"] == 3.5 and "billed" not in answer["key"]
 
 
 def test_late_daily_read_is_kept_for_the_next_page(account, monkeypatch):
     started, release = threading.Event(), threading.Event()
-    calls, waits = [], []
-    spend = {"available": True, "spent": 3.5, "budget": 20.0}
+    calls, waits, key_reads = [], [], []
     days = [{"day": "2026-12-28", "key_cost": 0.30}]
-    key_reads = []
     result = Future.result
 
-    def open_daily(req, timeout):
+    def reply(req, timeout):
+        if "/usage/daily" not in req.full_url:
+            assert started.wait(1), "the daily read should start beside key spend"
+            key_reads.append(req)
+            return quota(3.5)
         calls.append(req.full_url)
         started.set()
         assert release.wait(5)
         return daily([{"date": "2026-12-28", "cost_usd": 1.25}])
-
-    def key_spend(fresh):
-        assert started.wait(1), "the daily read should start beside key spend"
-        key_reads.append(fresh)
-        return spend
 
     def finish(future, timeout=None):
         assert key_reads, "the page should wait for daily usage after key spend"
         waits.append(timeout)
         return result(future, timeout if release.is_set() else 0)
 
-    monkeypatch.setattr(EP, "urlopen", open_daily)
-    monkeypatch.setattr(SV, "key_spend", key_spend)
+    monkeypatch.setattr(EP, "urlopen", reply)
     monkeypatch.setattr(SV, "usage_by_day", lambda days_back: days)
     monkeypatch.setattr(Future, "result", finish)
     try:
-        assert usage_view.summary(parts=("days", "key")) == {"days": days, "key": spend}
+        first = usage_view.summary(parts=("days", "key"))
+        spend = SV.key_spend()
+        assert first == {"days": days, "key": spend} and "billed" not in spend
         assert usage_view.summary(parts=("key",)) == {"key": spend}
         assert len(waits) == 2 and all(1 < w <= 2 for w in waits) and len(calls) == 1
         account[1] = "hm9-Jv10yyCb73_bb22"
@@ -162,39 +162,45 @@ def test_late_daily_read_is_kept_for_the_next_page(account, monkeypatch):
 
 
 def test_a_slow_key_answer_leaves_no_further_wait_for_the_days(account, monkeypatch):
-    now, waits = [100.0], []
-    read = Future()
+    now, waits, release = [100.0], [], threading.Event()
     monkeypatch.setattr(usage_view, "monotonic", lambda: now[0], raising=False)
-    monkeypatch.setattr(SV, "start_billed_days", lambda: read)
 
-    def key_spend(fresh):
+    def reply(req, timeout):
+        if "/usage/daily" in req.full_url:
+            release.wait(5)
+            return daily([])
         now[0] += 4
-        return {"spent": 1.0}
+        return quota(1)
 
     def finish(future, timeout=None):
         waits.append(timeout)
         raise TimeoutError
 
-    monkeypatch.setattr(SV, "key_spend", key_spend)
+    monkeypatch.setattr(EP, "urlopen", reply)
     monkeypatch.setattr(Future, "result", finish)
-    assert usage_view.summary(parts=("key",)) == {"key": {"spent": 1.0}} and waits == [0]
+    try:
+        key = usage_view.summary(parts=("key",))["key"]
+    finally:
+        release.set()
+    assert key["spent"] == 1 and "billed" not in key and waits == [0]
 
 
 def test_days_of_another_account_are_left_out_when_the_key_changes_meanwhile(account, monkeypatch):
-    monkeypatch.setattr(EP, "urlopen", lambda req, timeout: daily([{"date": "2026-12-28", "cost_usd": 1.25}]))
-    assert billed_days() == ROWS
-
-    def key_spend(fresh):
+    def reply(req, timeout):
+        if "/usage/daily" in req.full_url:
+            return daily([{"date": "2026-12-28", "cost_usd": 1.25}])
         account[1] = "hm9-Jv10yyCb73_bb22"
-        return {"spent": 1.0}
+        return quota(1)
 
-    monkeypatch.setattr(SV, "key_spend", key_spend)
-    assert usage_view.summary(parts=("key",)) == {"key": {"spent": 1.0}}
+    monkeypatch.setattr(EP, "urlopen", reply)
+    assert billed_days() == ROWS
+    key = usage_view.summary(parts=("key",))["key"]
+    assert key["spent"] == 1 and "billed" not in key
 
 
 def test_days_are_left_out_when_the_key_changes_while_they_are_read(account, monkeypatch):
     quota = {"object": "meshpool.quota", "seat_month_to_date_usd": 1}
-    monkeypatch.setattr(EP, "urlopen", lambda req, timeout: daily([{"date": "2026-12-28", "cost_usd": 1.25}]) if "daily" in req.full_url
+    monkeypatch.setattr(EP, "urlopen", lambda req, timeout: daily([{"date": "2026-12-28", "cost_usd": 1.25}]) if "/usage/daily" in req.full_url
                         else io.BytesIO(json.dumps(quota).encode()))
     assert usage_view.summary(fresh=True, parts=("key",))["key"]["billed"] == ROWS
     result = Future.result
@@ -236,3 +242,35 @@ def test_usage_shows_account_days_below_the_local_days():
     assert re.search(section, billed).group().endswith(
         '<span class="cn">2026-12-28</span><span class="cs">$1.25</span></li></ul>')
     assert re.sub(section, "", billed) == plain
+
+
+def test_figures_shown_together_are_of_one_account(account, monkeypatch):
+    switched = threading.Event()
+
+    def reply(req, timeout):
+        if "/usage/daily" in req.full_url:
+            account[1] = "hm9-Jv10yyCb73_bb22"                                # a switch, and back before the page is done
+            switched.set()
+            return daily([{"date": "2026-12-28", "cost_usd": 1.25}])
+        assert switched.wait(5)
+        account[1] = KEY
+        return quota(1 if req.get_header("Authorization") == "Bearer " + KEY else 30)
+
+    monkeypatch.setattr(EP, "urlopen", reply)
+    key = usage_view.summary(fresh=True, parts=("key",))["key"]
+    assert key["spent"] == 1 and key["billed"] == ROWS
+
+
+def test_a_day_without_a_date_does_not_hide_the_others(account, monkeypatch):
+    monkeypatch.setattr(EP, "urlopen", lambda req, timeout: daily([{"cost_usd": 2}, None, {"date": "2026-12-28", "cost_usd": 1.25}]))
+    assert billed_days() == ROWS
+
+
+def test_an_address_with_a_query_keeps_it(account, monkeypatch):
+    seen = []
+    account[0] += "?region=eu"
+    monkeypatch.setattr(EP, "urlopen", lambda req, timeout: seen.append(urlsplit(req.full_url)) or daily([]))
+    billed_days()
+    SV._read_quota(*account[:2])
+    assert [u.path for u in seen] == ["/v1/usage/daily", "/v1/usage/quota"]
+    assert all(parse_qs(u.query)["region"] == ["eu"] for u in seen) and "start_time" in parse_qs(seen[0].query)

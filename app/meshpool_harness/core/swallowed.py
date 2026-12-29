@@ -23,9 +23,8 @@ def swallowed(exc: BaseException, where: str, *, key: str = "") -> None:
             return
         from meshpool_harness.redact import redact
         msg = f"{type(exc).__name__}: {exc}"
-        if key:
-            from meshpool_harness.core.endpoint import redact_key
-            msg = redact_key(msg, key)
+        if len(key) >= 8:
+            msg = msg.replace(key, "***")
         msg = redact(msg)
         msg = " ".join(msg.split())[:_MAX]
         sys.stderr.write(f"[swallowed] {where}: {msg}\n")
