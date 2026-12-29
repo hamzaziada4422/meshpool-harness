@@ -3,6 +3,7 @@ import io
 import json
 import os
 import re
+import shutil
 import subprocess
 import threading
 from concurrent.futures import Future, TimeoutError
@@ -19,6 +20,7 @@ from meshpool_harness.ui import account_api as SV
 KEY = "zq7-Kd93mmAx81_tt04"
 UI = Path(__file__).resolve().parents[1] / "meshpool_harness" / "ui"
 ROWS = [{"day": "2026-12-28", "cost": 1.25}]
+NO_FIGURES = {"available": False, "spent": None, "budget": None}
 
 
 def billed_days():
@@ -116,7 +118,7 @@ def test_daily_error_hides_the_key_before_the_log_is_shortened(account, monkeypa
 
 
 def test_a_row_with_a_wrong_date_leaves_the_other_days(account, monkeypatch):
-    monkeypatch.setattr(EP, "urlopen", lambda req, timeout: daily([{"date": d, "cost_usd": 1.25} for d in ("2026-12-28", "2026-12-xx", 5)]))
+    monkeypatch.setattr(EP, "urlopen", lambda req, timeout: daily([{"date": d, "cost_usd": 1.25} for d in ("2026-12-28", "2026-12-xx", "20261227", 5)]))
     assert billed_days() == ROWS
 
 
@@ -191,7 +193,10 @@ def test_a_slow_key_answer_leaves_no_further_wait_for_the_days(account, monkeypa
 
 
 def test_days_of_another_account_are_left_out_when_the_key_changes_meanwhile(account, monkeypatch):
+    seen = []
+
     def reply(req, timeout):
+        seen.append(req.get_header("Authorization"))
         if "/usage/daily" in req.full_url:
             return daily([{"date": "2026-12-28", "cost_usd": 1.25}])
         account[1] = "hm9-Jv10yyCb73_bb22"
@@ -199,8 +204,18 @@ def test_days_of_another_account_are_left_out_when_the_key_changes_meanwhile(acc
 
     monkeypatch.setattr(EP, "urlopen", reply)
     assert billed_days() == ROWS
-    key = usage_view.summary(parts=("key",))["key"]
-    assert key["spent"] == 1 and "billed" not in key
+    assert usage_view.summary(parts=("key",))["key"] == NO_FIGURES
+    assert seen == ["Bearer " + KEY] * 2, "nothing is asked for an account nobody opened the page for"
+
+
+def test_figures_are_left_out_after_a_switch_also_when_no_days_are_read(account, monkeypatch):
+    def reply(req, timeout):
+        account[1] = "hm9-Jv10yyCb73_bb22"
+        return quota(1)
+
+    monkeypatch.setattr(EP, "urlopen", reply)
+    monkeypatch.setattr(SV, "start_billed_days", lambda pair: None)
+    assert usage_view.summary(parts=("key",))["key"] == NO_FIGURES
 
 
 def test_days_are_left_out_when_the_key_changes_while_they_are_read(account, monkeypatch):
@@ -214,10 +229,10 @@ def test_days_are_left_out_when_the_key_changes_while_they_are_read(account, mon
         return result(future, timeout)
 
     monkeypatch.setattr(Future, "result", finish)
-    key = usage_view.summary(fresh=True, parts=("key",))["key"]
-    assert key["spent"] == 30 and "billed" not in key, "nothing of the account before the switch"
+    assert usage_view.summary(fresh=True, parts=("key",))["key"] == NO_FIGURES
 
 
+@pytest.mark.skipif(not shutil.which("node"), reason="needs node")
 def test_usage_shows_account_days_below_the_local_days():
     settings = (UI / "settings.js").read_text(encoding="utf-8")
     card = settings.split('} else if (sec === "usage") {', 1)[1].split("const box = b.closest", 1)[0]

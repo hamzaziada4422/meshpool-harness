@@ -3,10 +3,13 @@ from __future__ import annotations
 
 import json
 import re
+import shutil
 import subprocess
 from pathlib import Path
 
 import pytest
+
+pytestmark = pytest.mark.skipif(not shutil.which("node"), reason="needs node")
 
 UI = Path(__file__).resolve().parents[1] / "meshpool_harness" / "ui"
 

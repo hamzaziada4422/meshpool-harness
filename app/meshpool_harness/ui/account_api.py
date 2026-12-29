@@ -278,7 +278,8 @@ def _read_quota(base: str, key: str) -> dict | None:
 
     seat = figures("seat_month_to_date_usd", "seat_monthly_budget_usd")
     company = figures("month_to_date_usd", "monthly_budget_usd")
-    wallet = _quota_amount(data.get("wallet_balance_usd")) if str(data.get("billing_mode")).upper() == "PREPAID" else None      # else it limits nothing
+    prepaid = str(data.get("billing_mode")).upper() == "PREPAID"
+    wallet = _quota_amount(data.get("wallet_balance_usd")) if prepaid else None      # else it limits nothing
     own = seat[0] is not None or (company[0] is None and seat[1] is not None)
     spent, budget = seat if own else company
 
@@ -288,7 +289,7 @@ def _read_quota(base: str, key: str) -> dict | None:
         if not isinstance(row, dict):
             continue
         model_spent, model_budget = _quota_amount(row.get("spend_usd")), _quota_amount(row.get("budget_usd"))
-        if model_spent is not None and model_budget is not None:
+        if model_spent is not None and model_budget is not None and model_budget >= 0:
             label = str(row.get("label") or row.get("alias") or "").replace(key, "***")
             models.append({"label": label, "spent": model_spent, "budget": model_budget})
     if spent is None and wallet is None and not models:                 # a budget alone says nothing about what is left
@@ -303,10 +304,9 @@ def _read_quota(base: str, key: str) -> dict | None:
                  if used is not None and limit is not None}
     if wallet is not None:
         remaining["credit"] = wallet
-    if remaining:
-        left = max(0.0, min(remaining.values()))
-        if all(limit is None or used is not None or limit >= left for used, limit in (seat, company)):
-            res["left"] = left                          # else a lower limit counts, and what it has spent is not known
+    # Every limit must be known: one whose spend is not known can be the lower one, however high it is.
+    if remaining and (wallet is not None or not prepaid) and all(limit is None or used is not None for used, limit in (seat, company)):
+        res["left"] = max(0.0, min(remaining.values()))
     for name in ("company", "credit", "person"):
         if name in remaining and remaining[name] <= 0:
             res.update(limit=name, no_credit=True)
@@ -338,10 +338,12 @@ def _read_billed_days(base: str, key: str) -> list[dict]:
                 continue
             day, cost = row["date"], _quota_amount(row.get("cost_usd"))
             try:
-                if cost is None or date.fromisoformat(day).isoformat() != day:
-                    return []
-            except (TypeError, ValueError):             # no day: the other days count
+                if date.fromisoformat(day).isoformat() != day:
+                    continue                            # no day as the service writes it: the other days count
+            except (TypeError, ValueError):
                 continue
+            if cost is None:
+                return []
             if cost > 0:
                 rows.append({"day": day, "cost": cost})
         return sorted(rows, key=lambda row: row["day"], reverse=True)[:7]

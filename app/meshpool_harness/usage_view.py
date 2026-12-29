@@ -20,13 +20,14 @@ def summary(days: int = 30, since: float = 0.0, fresh: bool = False, parts=("usa
         start, pair = monotonic(), SV._pair()                 # one account for both, also when the person switches meanwhile
         billed = SV.start_billed_days(pair) if pair else None
         out["key"] = SV.key_spend(fresh, pair)
+        rows = []
         if billed is not None:
             try:
                 rows = billed.result(timeout=max(0, start + 2 - monotonic()))
             except TimeoutError:                          # late: kept for the next look at the page
-                rows = []
-            if SV._pair() != pair:                        # another account since: its own figures, not the ones read before
-                out["key"] = SV.key_spend()
-            elif rows:                                    # a copy: key_spend keeps its answer
-                out["key"] = {**out["key"], "billed": rows}
+                pass
+        if SV._pair() != pair:                            # another account since: no figure of the one before, and no new
+            out["key"] = {"available": False, "spent": None, "budget": None}       # read that nobody opened a page for
+        elif rows:                                        # a copy: key_spend keeps its answer
+            out["key"] = {**out["key"], "billed": rows}
     return out
