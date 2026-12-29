@@ -293,7 +293,7 @@ def test_onboard_plain_rate_limit_is_not_no_credit(tmp_path, monkeypatch, stub_h
 @pytest.mark.parametrize("code,body,want,forbid", [
     ("429", SEAT_MSG, "The spending limit set for you is reached. Ask your workspace admin to raise it.", ("Add credit",)),
     ("429", COMPANY_MSG, "Your company has used its credit or budget. Ask your workspace admin to add more", ()),
-    ("429", MODEL_MONTH_MSG, "You have used this month's allowance for Balanced. Switch to another model", ("Add credit",)),
+    ("429", MODEL_MONTH_MSG, "This month's allowance for this model is used. Switch to another model", ("Add credit",)),
     ("429", MONTHLY_ADMIN_MSG, "The spending limit set for you is reached. Ask your workspace admin to raise it.", ("Add credit",)),
     ("402", "Payment Required", ET.out_of_credit(), ()),
 ])

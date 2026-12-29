@@ -488,30 +488,25 @@ def test_a_saved_key_without_an_address_never_goes_to_the_address_saved_a_moment
     assert PV.endpoint_pair() == (PV.DEFAULT, OLD, "settings")
 
 
-@pytest.mark.parametrize("why", ["HTTP 429: Requests per minute quota exceeded for key %s.", "HTTP 500: upstream refused %s",
-                                 "HTTP 500: " + "x" * 150 + " %s"])
-def test_an_engine_failure_never_shows_the_saved_key(home, tmp_path, monkeypatch, why):  # noqa: F811
+NEW = "corp.gateway.000111222333"                                                 # keys no pattern knows
+
+
+@pytest.mark.parametrize("key", ["corp.gateway.7f3a9c1e5b2d", NEW], ids=["the key it was started with", "the key saved since"])
+@pytest.mark.parametrize("why, said", [
+    ("HTTP 429: Requests per minute quota exceeded for key %s.", "(429)"), ("HTTP 429: Too many requests from %s", "Wait a minute"),
+    ("HTTP 500: upstream refused %s", "(500)"), ("HTTP 500: " + "x" * 150 + " %s", "problem on its side"),
+    ("HTTP 404: no route for %s", "Check the model"), ("Error code: 503 - {'error': {'message': 'no room for %s'}}", "(503)"),
+    ("The credit check for %s did not answer.", "Send your message again"), ("HTTP 401: Unknown key %s", "send your message again"),
+    ("HTTP 429: You have used this month's allowance for %s.", "This month's allowance for this model is used."),
+    ("HTTP 429: Your company has used its credit, key %s. Ask your workspace admin.", "workspace admin"), ("HTTP 402: %s", "out of credit")])
+def test_an_engine_failure_is_told_in_our_words_and_shows_no_key(home, tmp_path, monkeypatch, why, said, key):  # noqa: F811
+    """The engine keeps the key it was started with, so the app cannot know which one a service's answer names."""
     from meshpool_harness.harnesses import acp as A
-    odd = "corp.gateway.7f3a9c1e5b2d"                                             # a key no pattern knows
     log = tmp_path / "hermes" / "logs" / "errors.log"
     log.parent.mkdir(parents=True)
     log.write_text("2026-12-14 12:28:34,559 ERROR [s1] agent.conversation_loop: API call failed after 3 retries. "
-                   + why % odd + " | provider=custom model=m\n")
+                   + why % key + " | provider=custom model=m\n")
     monkeypatch.setattr("meshpool_harness.harnesses.hermes_home", lambda: tmp_path / "hermes")
-    monkeypatch.setenv("MESHPOOL_API_KEY", odd)
+    monkeypatch.setenv("MESHPOOL_API_KEY", NEW)
     msg = A._engine_model_failure({"id": "hermes"}, 0, "s1")
-    assert "stopped before it finished" in msg and odd[:8] not in msg, msg
-
-
-@pytest.mark.parametrize("why", ["Requests per minute quota exceeded for key %s.", "The credit check for %s did not answer."])
-def test_an_engine_failure_about_a_quota_or_credit_repeats_no_service_words(home, tmp_path, monkeypatch, why):  # noqa: F811
-    from meshpool_harness.harnesses import acp as A
-    before = "corp.gateway.7f3a9c1e5b2d"                                          # the key the engine was started with
-    log = tmp_path / "hermes" / "logs" / "errors.log"
-    log.parent.mkdir(parents=True)
-    log.write_text("2026-12-14 12:28:34,559 ERROR [s1] agent.conversation_loop: API call failed after 3 retries. HTTP 429: "
-                   + why % before + " | provider=custom model=m\n")
-    monkeypatch.setattr("meshpool_harness.harnesses.hermes_home", lambda: tmp_path / "hermes")
-    monkeypatch.setenv("MESHPOOL_API_KEY", "corp.gateway.000111222333")           # and the one saved since
-    msg = A._engine_model_failure({"id": "hermes"}, 0, "s1")
-    assert "stopped before it finished" in msg and "(429)" in msg and before not in msg and "used" not in msg, msg
+    assert "stopped before it finished" in msg and said in msg and "corp" not in msg and "xxx" not in msg, msg

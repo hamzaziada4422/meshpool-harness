@@ -340,6 +340,6 @@ def test_acp_reads_readonly_log_file_with_limit_message(tmp_path, monkeypatch):
     try:
         monkeypatch.setattr("meshpool_harness.harnesses.hermes_home", lambda: tmp_path / "hermes")
         msg = ACP._engine_model_failure({"id": "hermes"}, 0, "s1")
-        assert "You have used this month's allowance for Balanced." in msg and "files made so far are kept" in msg, msg
+        assert "This month's allowance for this model is used." in msg and "files made so far are kept" in msg, msg
     finally:
         log.chmod(stat.S_IRUSR | stat.S_IWUSR)

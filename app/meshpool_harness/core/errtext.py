@@ -171,11 +171,12 @@ _NO_REPLY = re.compile(r"^(?:but not a model reply|the endpoint answered without
                        r"reply|the model endpoint sent no usable reply)\s*:?\s*\(?", re.I)
 
 
-def limit_words(raw: str, host: str = "", key: str = "") -> str:
+def limit_words(raw: str, host: str = "", key: str = "", quote: bool = True) -> str:
     """The sentence for a spent limit. The raw text starts with "QUOTA: " and then a status and body.
     A model's monthly allowance keeps the service's words. A seat's limit and a company's credit tell the person to ask
     their workspace admin. An empty wallet, HTTP 402 with nothing clearer, or a body that cannot be read keep
-    today's out-of-credit sentence. `key` (else the saved one) is cut out of the service's words. Never raises."""
+    today's out-of-credit sentence. `key` (else the saved one) is cut out of the service's words; quote=False leaves
+    them out. Never raises."""
     try:
         text = str(raw or "")
         if text.startswith("QUOTA:"):
@@ -188,7 +189,7 @@ def limit_words(raw: str, host: str = "", key: str = "") -> str:
         mesh = _meshpool_host(host)
         free = f" {_FREE_MODEL}" if mesh else ""
         if kind == "model":
-            sentence = scrub(words, key or _saved_key())
+            sentence = scrub(words, key or _saved_key()) if quote else ""
             if not re.search(r"\w", sentence):
                 sentence = "This month's allowance for this model is used."
             if re.search(r"(?<!feel )\bfree\b", sentence, re.I):

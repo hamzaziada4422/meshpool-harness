@@ -475,15 +475,14 @@ def _engine_model_failure(manifest, since: int | None, session: str | None = Non
     code, why = hits[-1]
     raw = f"HTTP {code}: {why}" if code else why
     from meshpool_harness.core import errtext as _ET
+    # Our words only: the service's can name the key, and this engine may still use one that was replaced since.
     if _ET.limit_reached(raw):
-        return "The work stopped before it finished; the files made so far are kept. " + _ET.limit_words(raw)
+        return "The work stopped before it finished; the files made so far are kept. " + _ET.limit_words(raw, quote=False)
+    code = str(code or _ET._code_of(why) or "")
     if code in ("401", "403"):
         return "The work stopped before it finished. " + _ET.key_rejected()
-    if re.search(r"(?i)budget|quota|insufficient|credit", why):
-        why = ""                   # such an answer can name the key, also one replaced since this engine started
-    why = re.sub(r"\s+", " ", _ET._redact(why, _ET._saved_key())).strip()[:160]   # hidden before it is cut: this stays in the chat
-    return (f"The model service failed{f' ({code})' if code else ''}{': ' + why if why else ''}, so the work stopped "
-            "before it finished. Send your message again to continue; the files made so far are kept.")
+    return (f"The model service failed{f' ({code})' if code else ''}, so the work stopped before it finished. The files made "
+            "so far are kept. " + (_ET.outside(f"HTTP {code}: error")[0] if code else "Send your message again to continue."))
 
 
 def _auth_failure(text: str) -> bool:
