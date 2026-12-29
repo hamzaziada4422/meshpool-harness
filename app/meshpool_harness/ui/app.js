@@ -872,7 +872,7 @@ async function setMode(m) {
   const wasDefault = defaultMode();
   if (m === "skip" && cfg().mode !== "skip" && !await ask(SKIP_ASK)) return;
   if (m === "bypass" && cfg().mode !== "bypass" && !(await ask(BYPASS_ASK) && await ask(BYPASS_ASK2))) return;
-  if (S.cur) { try { const cur = S.cur; cur.view.mode = (await post(`/api/agent/${cur.id}/mode`, {mode: m, since: 1e9})).mode || m; } catch (e) { return toast(e.message); } }
+  if (S.cur) { try { const cur = S.cur; cur.view.mode = (await post(`/api/agent/${cur.id}/mode`, {mode: m, since: 1e9})).mode || m; cur.resets = (cur.resets || 0) + 1; } catch (e) { return toast(e.message); } }
   else S.draft.mode = m;                       // this draft only: the default for later chats is the saved setting
   if (["skip", "bypass"].includes(m) || ["skip", "bypass"].includes(wasDefault)) {
     try { await post("/api/settings", {values: {MH_AGENT_PERMISSIONS: m}}); await loadSettings(); }
@@ -1757,7 +1757,7 @@ async function poll() {
     return;
   }
   if (S.cur !== cur || cur.slicing) return;         // an answer that crossed another one: the first is being drawn
-  if (cur.resets !== resets) return poll();         // asked before an undo or rewind: only the end of the chat, never its start
+  if (cur.resets !== resets) return poll();         // asked before an undo or rewind: only the end of the chat, never its start. Or before a mode was picked: the old one
   if (cur.fails) { cur.fails = 0; $("#pollErr")?.remove(); }
   if (cur.stage && !cur.total && (v.events || []).length > SLICE * 2) {
     const st = cur.stage; cur.slicing = true;

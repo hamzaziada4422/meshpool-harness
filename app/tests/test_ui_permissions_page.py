@@ -224,6 +224,25 @@ def test_ask_picked_while_every_chat_skips_does_not_show_ask(page, app):
         page.evaluate(switch, "0")
 
 
+def test_an_answer_asked_for_before_the_pick_does_not_bring_the_old_mode_back(page, app):
+    """The page asks for the chat, Full access is picked, then the first answer arrives and still says Ask."""
+    body = {"workdir": app["work"], "task": "hello", "harness": "meshpool-work", "kind": "cowork", "mode": "ask"}
+    page.evaluate("async b => { openThread((await post('/api/agent', b)).id); }", body)
+    page.wait_for_function("() => S.cur?.view?.state === 'idle' && S.barMode === 'ask'")
+    seen = page.evaluate("""async () => {
+        const real = api, seen = [];
+        let arrive, asked;
+        const late = new Promise(r => arrive = r), there = new Promise(r => asked = r);
+        api = async (...a) => { const v = await real(...a); if (asked && a[0].includes('?since=')) { asked(); asked = null; await late; } return v; };
+        try {
+          const p = poll(); await there;
+          await setMode('auto'); seen.push(S.barMode);
+          arrive(); await p; seen.push(S.barMode);
+        } finally { api = real; }
+        return seen; }""")
+    assert seen == ["auto", "auto"]
+
+
 @pytest.mark.parametrize("mode", ["skip", "ask"])
 def test_a_first_start_without_the_set_up_steps_says_how_new_chats_start(page, app, mode):
     """With a key already there the set-up steps, whose last one says it, never come."""
