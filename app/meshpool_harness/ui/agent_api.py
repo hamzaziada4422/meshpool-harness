@@ -3540,7 +3540,7 @@ class Session:
             from meshpool_harness.core import errtext as ET
             error = HR.hide_keys(e, getattr(self, "harness", None), self.agent, 2000)
             plain, raw = ET.outside(error)
-            self.emit({"type": "error", "text": f"meshpool could not build the DCF workbook either: {plain or error}",
+            self.emit({"type": "error", "text": f"meshpool could not build the DCF workbook either: {plain or HR.hide_keys(e, getattr(self, 'harness', None), self.agent)}",
                        **({"detail": raw} if raw else {})})
             return ""
         self.emit({"type": "status", "text": NET.message(res)})

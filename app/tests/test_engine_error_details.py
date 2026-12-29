@@ -207,3 +207,22 @@ def test_a_sign_in_of_the_agent_and_a_short_password_are_keys_too():
     m = {"type": "acp", "auth": {"methodId": "own-token", "token": "Harbor!Gate"},
          "env": {"CUSTOM_PASSWORD": "quay?stone", "CUSTOM_TOKEN": "plain-words"}}
     assert HR.hide_keys("own-token Harbor!Gate quay?stone plain-words", m) == "own-token *** *** plain-words"
+
+
+def test_one_odd_sign_in_field_does_not_hide_the_other_keys_from_the_search():
+    m = {"type": "acp", "auth": {"methodId": "custom", "_meta": {"a": 1}, "username": "administrator", "password": "harborgate"},
+         "env": {"CUSTOM_API_KEY": KEY, "CUSTOM_PASSWORD": "/Rk3mV9tQzX1c8w="}}
+    assert HR.hide_keys(f"administrator harborgate {KEY} /Rk3mV9tQzX1c8w=", m) == "administrator *** *** ***"
+
+
+def test_a_workbook_error_that_begins_with_empty_space_keeps_its_reason(tmp_path, monkeypatch):
+    from meshpool_harness import dcf_net as NET
+
+    def fail(*_a, **_kw):
+        raise RuntimeError(" " * 2000 + "Workbook is locked. " + KEY)
+    s = _session(tmp_path, monkeypatch, {"id": "custom", "type": "acp", "env": {"CUSTOM_API_KEY": KEY}})
+    s._stop_req, s.cp, s.goal, s.gs = False, None, None, None
+    monkeypatch.setattr(NET, "needed", lambda *_a: None)
+    monkeypatch.setattr(NET, "build", fail)
+    assert s._dcf_net(0) == ""
+    assert s.events[-1]["text"].endswith("Workbook is locked. ***")

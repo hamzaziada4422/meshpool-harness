@@ -496,7 +496,7 @@ def shown(text: str, n: int, *keys: str) -> str:
     """The first `n` letters of `text` as they may be shown: without the keys, also one that the cut goes through. The
     cut stays where it was, so no word from behind it comes in, and a key counts only where the whole text has it."""
     out, end = [], 0
-    spans = sorted(m.span() for k in keys if len(k or "") >= 8 for m in
+    spans = sorted(m.span() for k in set(keys) if len(k or "") >= 8 for m in
                    re.finditer(r"(?<![^\W_])" + re.escape(k) + r"(?![^\W_])", text[:n + len(k) + 1]))
     for a, b in spans:
         if end <= a < n:
