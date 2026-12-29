@@ -730,7 +730,13 @@ def _read_one(path):
             import openpyxl
             wb = openpyxl.load_workbook(p, data_only=True, read_only=True)
             try:
-                return "\n".join(" ".join("" if c is None else str(c) for c in row) for ws in wb.worksheets for row in ws.iter_rows(values_only=True))
+                lines, size = [], 0
+                for row in (r for ws in wb.worksheets for r in ws.iter_rows(values_only=True)):
+                    lines.append(" ".join("" if c is None else str(c) for c in row))
+                    size += len(lines[-1]) + 1
+                    if size > _FILE_MAX + 1:                    # a cell in the last corner of a sheet makes it endless
+                        break
+                return "\n".join(lines)
             finally:
                 wb.close()
         if suf == ".docx":
@@ -771,6 +777,8 @@ def _read_given(files, extra=""):
             bad.append(f"{name} is missing or cannot be read, so no figure is called unknown")
         else:
             bits.append(got)
+            if sum(map(len, bits)) > _FILE_MAX:                 # more than is looked through: the rest need not be read
+                break
     said = os.environ.get("MH_REQUEST") or ""                   # what the person wrote, when the app runs the script
     if said:
         bits.append(said)

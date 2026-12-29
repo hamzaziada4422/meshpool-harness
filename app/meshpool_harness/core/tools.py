@@ -81,6 +81,35 @@ def _quiet_close(f) -> None:
         swallowed(_e, "core.tools._quiet_close")
 
 
+_RUNS_PY = re.compile(r"(?:^|[\s;&|(/\\\"'`])(?:python|pypy|py)[\d.]*(?:\.exe)?(?=[\s\"'])|\buv run\b|(?:^|[;&|(\n])[ \t]*\.\.?[/\\]", re.I)
+_USES_DECK = re.compile(r"(?m)(?:^|[;\"'])[ \t]*(?:from[ \t]+deck[ \t]+import\b|import[ \t][^\n;#]{0,200}?(?<![\w.])deck(?![\w.]))")
+
+
+def _runs_deck(command: str, folders: list, scratch: str = "") -> bool:
+    """The command runs a Python script that uses deck.py: written out in the command, or a file it names. In doubt no: a
+    figure is then called unknown at most."""
+    if not command or not _RUNS_PY.search(command):
+        return False
+    if _USES_DECK.search(command):
+        return True
+    text = command if len(command) <= 20_000 else command[:10_000] + "\n" + command[-10_000:]
+    for name in ("TMPDIR", "TMP", "TEMP"):
+        text = text.replace("${%s}" % name, scratch).replace("$" + name, scratch)
+    words = [a or b for a, b in re.findall(r"\"([^\"\n]{1,400})\"|'([^'\n]{1,400})'", text)] + re.split(r"[\s\"'|;&<>()=]+", text)
+    into = re.findall(r"\bcd[ \t]+(?:\"([^\"\n]{1,400})\"|'([^'\n]{1,400})'|([^\s;&|\"']{1,400}))", text)[:5]
+    at = [Path(f) for f in folders]
+    at += [f / next(filter(None, d)) for d in into for f in at[:2]]
+    for word in list(dict.fromkeys(w for w in words if w.endswith(".py")))[:20]:
+        for f in dict.fromkeys(at):
+            try:
+                p = f / word
+                if p.is_file() and p.stat().st_size <= 1_000_000 and _USES_DECK.search(p.read_text(encoding="utf-8", errors="replace")):
+                    return True
+            except (OSError, ValueError):
+                continue
+    return False
+
+
 _SPILL_NAME = re.compile(r"out_\d{3,}_[\w-]+\.txt")   # a truncated tool output saved in the run folder
 
 class _Capped:
@@ -2565,7 +2594,7 @@ class Workspace:
         except (OSError, ValueError):
             return False
 
-    def _scratch(self, env: dict) -> dict:
+    def _scratch(self, env: dict, command: str = "", cwd=None) -> dict:
         """A private temp folder per workspace for every command it runs: scratch files (check scripts, repro copies) of
         one agent cannot be read or overwritten by another running at the same time (parallel subagents, a second
         chat, the benchmark's parallel runs: eval traces showed agents clobbering each other's /tmp/check.py)."""
@@ -2582,15 +2611,15 @@ class Workspace:
             import weakref                              # removed with the workspace, or at exit at the latest
             weakref.finalize(self, shutil.rmtree, d, True)
         env["TMPDIR"] = env["TMP"] = env["TEMP"] = d
-        self._say_request(env)                         # the person's words, for deck.py to look figures up in
+        self._say_request(env, command, cwd)           # the person's words, for deck.py to look figures up in
         return env
 
-    def _say_request(self, env: dict) -> None:
-        """MH_REQUEST: the lines with a figure from this chat's own messages, for deck.py to look figures up in. Given to the
-        command and written nowhere: no file that a script packs, another chat reads or git shows."""
+    def _say_request(self, env: dict, command: str = "", cwd=None) -> None:
+        """MH_REQUEST: the lines with a figure from this chat's own messages, for deck.py to look figures up in. Given only to
+        a command that runs a deck's script, and written nowhere: no file that a script packs, another chat reads or git shows."""
         env.pop("MH_REQUEST", None)
         got = self.__dict__.get("person_words")
-        if got is None:
+        if got is None or not _runs_deck(command, [cwd or self.root, self.root], env.get("TMPDIR") or ""):
             return
         try:
             said = "\n".join(str(x) for x in (got() if callable(got) else got) or []).replace("\0", "")
@@ -2647,7 +2676,7 @@ class Workspace:
                 r = self._docker_run(cdir, command, timeout_s)
             else:
                 env.setdefault("PYTHONUTF8", "1")
-                self._scratch(env)
+                self._scratch(env, command, cwd)
                 bash = _bash()
                 from meshpool_harness.core import sandbox as _SB
                 mode = self.get_mode() if self.get_mode else None
@@ -2741,7 +2770,7 @@ class Workspace:
             env = self._py_env(_C.scrub_env(dict(os.environ)))
         env.setdefault("PYTHONUTF8", "1")
         env["PYTHONUNBUFFERED"] = "1"
-        self._scratch(env)
+        self._scratch(env, command)
         from meshpool_harness.core import sandbox as _SBX       # as in _run: never the user's own LibreOffice
         command = _SBX.system_office_rewrite(command, powershell=os.name == "nt" and not _bash())[0]
         held = _SBX.system_office_refusal(command, cwd=self.root)

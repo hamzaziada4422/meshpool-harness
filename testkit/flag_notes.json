@@ -280,7 +280,7 @@
   "MH_REPORT_BLOCKER": "0 removes the report_blocker tool the agent uses when a task cannot be done truthfully.",
   "MH_REPO_MAP": "0: code build, refactor, explain and test chats do not get the project's symbol map up front.",
   "MH_REPRO_FIRST": "0 turns off asking for a failing test first on a bug report in Code: the fix needs a check that fails before it and passes after.",
-  "MH_REQUEST": "Set by the app for each command, not by hand: the lines with a figure from this chat's own messages, so that deck.py can tell a figure the person gave from an unknown one.",
+  "MH_REQUEST": "Set by the app for a deck's script, not by hand: the lines with a figure from this chat's own messages, so that deck.py can tell a figure the person gave from an unknown one.",
   "MH_REREAD_NOTE": "0: a cat of a file the model already has unchanged is run in full instead of answered with a note.",
   "MH_RESEARCH_TURN_S": "Seconds of web research one turn may spend (default 300, at least 30), so research leaves time for the deliverables.",
   "MH_RETRY_RESUMES": "0: Try again after an error rewinds and resends the message. Default 1: it continues the turn from the last finished step.",
