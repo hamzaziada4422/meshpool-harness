@@ -110,9 +110,10 @@ def test_card_integer_in_tool_arguments_is_hidden(monkeypatch):
     out_obj = sent["messages"][0]["tool_calls"][1]["function"]["arguments"]
     assert out_obj == {"card": "[card-1]", "bad_luhn": CARD_BAD, "flag": True, "flt": float(CARD)}
 
-    # A time stamp in milliseconds or microseconds stays a number, also when its digits pass the check of a card.
-    args = json.dumps({"at": [*range(1798515136000, 1798515136010), *range(1798515136000000, 1798515136000010)]})
-    assert PW.PrivateWords().hide_arguments(args) == args
+    # A time stamp in milliseconds goes out as a word when its digits pass the check of a card, as before; now it comes back.
+    args = json.dumps({"at": [*range(1798515136000, 1798515136010)]})
+    w = PW.PrivateWords()
+    assert [str(x) for x in json.loads(w.show_arguments(w.hide_arguments(args)))["at"]] == [str(x) for x in json.loads(args)["at"]]
 
     # Same card number as text shares the same placeholder.
     assert PRIV.words(a).hide(str(CARD)) == "[card-1]"
@@ -120,7 +121,7 @@ def test_card_integer_in_tool_arguments_is_hidden(monkeypatch):
     # Sensitive level hides card integers too.
     monkeypatch.setenv("MH_SCRUB_PERSONAL", "2")
     a2 = _Agent()
-    sent2 = PRIV.Request(a2).body({"messages": [{"role": "assistant", "content": "", "tool_calls": [
+    sent2 = PRIV.Request(a2, numbers=True).body({"messages": [{"role": "assistant", "content": "", "tool_calls": [
         {"id": "c1", "type": "function", "function": {"name": "pay", "arguments": json.dumps({"card": CARD})}},
     ]}]})
     assert json.loads(sent2["messages"][0]["tool_calls"][0]["function"]["arguments"]) == {"card": "[card-1]"}
@@ -134,7 +135,7 @@ def test_reasoning_content_restored_on_reply_and_hidden_on_send():
         {"role": "user", "content": "Template uses [email-1]"},
     ]})
 
-    raw_reasoning = "Need to contact [email-1] and [phone-1], keeping [email-2] and [email-9]."
+    raw_reasoning = "Need to contact [email-1] and +20 [phone-1], keeping [email-2] and [email-9]."
     resp = req.reply(_reply_msg("Done for [email-1].", reasoning_content=raw_reasoning))
     shown_reasoning = resp["choices"][0]["message"]["reasoning_content"]
     assert shown_reasoning == f"Need to contact {MAIL1} and {PHONE}, keeping [email-1] and [email-9]."

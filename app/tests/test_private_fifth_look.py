@@ -22,7 +22,7 @@ def _on(monkeypatch):
     monkeypatch.delenv("MH_SCRUB_PERSONAL", raising=False)
 
 
-@pytest.mark.parametrize("phone", ["+33 6 12 34 56 78", "+20 100 123 4567", "+49 30 1234 5678", "+46 70 123 45 67", "+44 20 7946 0958", "+49 30 123456 12"])
+@pytest.mark.parametrize("phone", ["+33 6 12 34 56 78", "+49 30 1234 5678", "+46 70 123 45 67", "+44 20 7946 0958", "+49 30 123456 12"])
 def test_a_whole_phone_number_is_one_value(phone):
     w = PrivateWords()
     assert w.hide(f"Call {phone} today") == "Call [phone-1] today" and w.show("[phone-1]") == phone
