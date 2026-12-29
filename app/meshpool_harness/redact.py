@@ -26,8 +26,8 @@ _PATTERNS = [
     re.compile(r"\b(?:sk|rk|pk)-(?:ant-|proj-|live-|test-)?\.{2,}[A-Za-z0-9]{2,8}\b"),
 ]
 # key = value where the key names a secret: the key stays, the value goes
-_ASSIGN = re.compile(r"(?i)((?:api[_-]?key|access[_-]?key|secret|token|passw(?:or)?d|pwd|private[_-]?key|"
-                     r"client[_-]?secret|auth(?!ored|ors?\b))[A-Z0-9_.-]{0,250}[\"']?\s*[=:]\s*[\"']?)(?!(?:bearer|token|basic)\b)([^\s\"',;]{6,})")
+_ASSIGN = re.compile(r"(?i)(?<![A-Z0-9_.-])(?=[A-Z0-9_.-]*(?:api[_-]?key|access[_-]?key|secret|token|passw(?:or)?d|pwd|private[_-]?key|"
+                     r"client[_-]?secret|auth(?!ored|ors?\b)))([A-Z0-9_.-]+[\"']?\s*[=:]\s*[\"']?)(?!(?:bearer|token|basic)\b)([^\s\"',;]{6,})")
 _BEARER = re.compile(r"(?i)\b((?:authorization|proxy-authorization)\s*:\s*(?:(?:bearer|token|basic)\s*)?)([^\s\"']{8,})")
 _URL_PASS = re.compile(r"(://[^/\s:@]+:)([^@\s/]{3,})(@)")
 
@@ -37,10 +37,12 @@ _EMAIL = re.compile(r"(?<![\w.+-])([\w.+-]+)@((?:[A-Za-z0-9-]+\.)+[A-Za-z]{2,})"
 _EMAIL_KEEP = {"git", "noreply", "no-reply", "root", "user"}            # a git remote, a bot address: not a person's
 _EMAIL_KEEP_DOMAIN = ("example.com", "example.org", "example.net", "localhost")
 _SSN = re.compile(r"(?<![\w-])\d{3}-\d{2}-\d{4}(?![\w-])")
-# in one piece, or in the groups printed on a card: "4111 1111 1111 1111 01/27" is a card and its date, not one long number
-_CARD = re.compile(r"(?<![\w-])(?<!\d\.)(?:\d{4}[ -]\d{4}[ -]\d{4}[ -]\d{1,4}|\d{4}[ -]\d{6}[ -]\d{4,5}|\d{8}[ -]\d{8}|\d{8}[ -]\d{4}[ -]\d{4}"
-                   r"|\d{4}[ -]\d{8}[ -]\d{4}|\d{4}[ -]\d{4}[ -]\d{8}|\d{13,19})(?![\w-])(?!\.\d)")
-_CARD_LONG = re.compile(r"(?<![\w-])(?<!\d\.)\d{4}[ -]\d{4}[ -]\d{4}[ -]\d{4}[ -]\d{1,3}(?![\w-])(?!\.\d)")      # 17 to 19 digits, looked for first
+_DIGIT_GROUPS = re.compile(r"(?<![\w-])(?<!\d\.)\d+(?:[ -]\d+)*(?![\w-])(?!\.\d)")
+# the groups printed on a card, 13 to 19 digits; a number in one piece is a group of its own
+_CARD_SHAPES = {(4, 4, 4, n) for n in (1, 2, 3, 4)} | {(4, 6, 4), (4, 6, 5), (8, 8), (8, 4, 4), (4, 8, 4), (4, 4, 8)} | \
+    {(4, 4, 4, 4, n) for n in (1, 2, 3)} | {(n,) for n in range(13, 20)}
+# the numbers cards begin with: 2 to 6, and four national kinds. A time stamp or a budget begins with 1
+_CARD_START = re.compile(r"[2-6]|81|8600|9792|9860")
 # an area code and an exchange start with 2 to 9: "(120) 340 1250" in a row of figures is not a phone number
 _PHONE_US = re.compile(r"(?<![\w.+-])(?:\+?1[ .-]?)?(?:\([2-9]\d{2}\)[ .-]?|[2-9]\d{2}[ .-])[2-9]\d{2}[ .-]\d{4}(?![\w-])"
                        r"|(?<![\w.+-])(?:0\d{2}[ .-]|\(0\d{2}\)[ .-]?)\d{3}[ .-]\d{4}(?![\w-])")               # 011-234-5678: no figure begins with a 0
@@ -65,16 +67,48 @@ def _luhn(digits: str) -> bool:
 _CARD_CUE = re.compile(r"(?i)(?:(?<![a-z])(?:cards?|visa|mastercard|amex)(?![a-z])|\u0628\u0637\u0627\u0642\u0629)[^\r\n\d]{0,15}\Z")
 
 
-def _card(m: "re.Match") -> str:
-    groups = re.split(r"[ -]", m.group(0))
-    if len(groups) > 3 and all(1900 <= int(g) <= 2100 for g in groups[:4]):      # a row of years ("2023 2024 2025 2026")
-        return m.group(0)
-    digits = re.sub(r"\D", "", m.group(0))
-    # card numbers begin with 2 to 6 (one kind with 9792) and have 14 digits or more: a time stamp or a budget does not.
-    # Behind the word "card" any number that adds up is one. A fifth group belongs to it unless the first 16 are a card
-    looks = len(digits) > 13 and (2 <= int(digits[0]) <= 6 or digits.startswith("9792")) or \
-        _CARD_CUE.search(m.string[max(0, m.start() - 30):m.start()])
-    return "[card]" if looks and _luhn(digits) and not (len(groups) == 5 and _luhn(digits[:16])) else m.group(0)
+def card_spans(s: str) -> list[tuple[int, int]]:
+    """Where the card numbers in s begin and end. Numbers that stand beside one another are read group by group, so a card
+    behind another number ("1234-5678 4111 1111 1111 1111") or before a date ("... 1111 01/27") is found as it is printed."""
+    spans = []
+    for run in _DIGIT_GROUPS.finditer(s):
+        if run.end() - run.start() < 13:
+            continue
+        g = [(m.start(), m.end()) for m in re.finditer(r"\d+", s[run.start():run.end()])]
+        g = [(run.start() + a, run.start() + b) for a, b in g]
+        i = 0
+        while i < len(g):
+            if i and s[g[i][0] - 1] == "-":              # the middle of a longer number
+                i += 1
+                continue
+            step = 1
+            for n in range(1, min(5, len(g) - i) + 1):
+                if tuple(b - a for a, b in g[i:i + n]) not in _CARD_SHAPES:
+                    continue
+                text = s[g[i][0]:g[i + n - 1][1]]
+                digits = re.sub(r"\D", "", text)
+                if n > 3 and all(1900 <= int(s[a:b]) <= 2100 for a, b in g[i:i + 4]):       # a row of years
+                    continue
+                # behind the word "card" any number that adds up is one
+                looks = len(digits) > 13 and _CARD_START.match(digits) or _CARD_CUE.search(s, max(0, g[i][0] - 30), g[i][0])
+                if looks and _luhn(digits):
+                    spans.append((g[i][0], g[i + n - 1][1]))
+                    step = n
+                    break
+                # a row of figures ("2100 2300 2500 2700 2900") is not tried again from each of its figures: one start in
+                # ten would add up by chance. Where the spacing changes, another number may begin
+                if looks and n > 3 and not (" " in text and "-" in text):
+                    step = 4
+            i += step
+    return spans
+
+
+def _hide_cards(s: str) -> str:
+    out, at = [], 0
+    for a, b in card_spans(s):
+        out += [s[at:a], "[card]"]
+        at = b
+    return "".join(out) + s[at:]
 
 
 def _email(m: "re.Match") -> str:
@@ -111,11 +145,16 @@ _MONEY = re.compile(r" ?(?:[$\u20ac\u00a3%]|(?:USD|EUR|GBP|EGP|LE|AED|SAR|OMR|QA
 _MONEY_LABEL = re.compile(r"(?:[$\u20ac\u00a3%]|\b(?:USD|EUR|GBP|EGP|LE|AED|SAR|OMR|QAR|KWD|JPY|INR|CHF|CAD|AUD))[)\]]?[ \t]*[:=|,]?[ \t]*\Z")
 
 
+_AFTER_PHONE = re.compile(r"(?<=\d{3}) \d{1,2}\Z")
+
+
 def _intl_phone(m: "re.Match") -> str:
     """An international number has at least 8 digits; a signed figure is not one. "+12.3%" and "+31.6% y-o-y" were
     masked as [phone], so every growth rate the model sent read "[phone]%" and the DCF plan was refused for
     placeholders (Edita real-model run, Dec 2026)."""
     t = m.group(0)
+    if tail := _AFTER_PHONE.search(t):                                   # "+44 20 7946 0958 23 May": the day is not dialled
+        return "[phone]" + tail.group(0)
     end = m.string[m.end():m.end() + 2]
     if re.fullmatch(r"\+(?:19|20)\d\d-\d\d-\d\d", t):                    # a date with a sign before it
         return t
@@ -143,7 +182,7 @@ def scrub_personal(text: str) -> str:
         return s
     s = _EMAIL.sub(_email, s)
     s = _SSN.sub("[SSN]", s)
-    s = _CARD.sub(_card, _CARD_LONG.sub(_card, s))
+    s = _hide_cards(s)
     s = _PHONE_US.sub(_us_phone, s)
     s = _PHONE_INTL.sub(_intl_phone, s)
     s = _HOME_POSIX.sub("~", s)
@@ -174,7 +213,7 @@ def scrub_sensitive(text: str) -> str:
     s = str(text or "")
     if not s:
         return s
-    return _CARD.sub(_card, _CARD_LONG.sub(_card, _SSN.sub("[SSN]", s)))
+    return _hide_cards(_SSN.sub("[SSN]", s))
 
 
 def scrub_messages(messages, level: str = "all"):

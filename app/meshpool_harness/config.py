@@ -812,7 +812,7 @@ def scrub_env(env: dict) -> dict:
 _KEY_SHAPES = re.compile(r"\b(?:sk-[A-Za-z0-9_\-]{16,}|gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|"
                          r"xox[abprs]-[A-Za-z0-9\-]{10,}|AKIA[0-9A-Z]{16}|AIza[0-9A-Za-z_\-]{30,}|"
                          r"eyJ[A-Za-z0-9_\-]{10,}\.[A-Za-z0-9_\-]{10,}\.[A-Za-z0-9_\-]{10,})")
-_SECRET_ASSIGN = re.compile(r"((?:KEY|TOKEN|SECRET|PASSWORD|PASSWD|CREDENTIAL|AUTH)[A-Za-z0-9_]{0,100})"
+_SECRET_ASSIGN = re.compile(r"(?<![A-Za-z0-9_])(?=[A-Za-z0-9_]*(?:KEY|TOKEN|SECRET|PASSWORD|PASSWD|CREDENTIAL|AUTH))([A-Za-z0-9_]+)"
                             r"([\"']?\s*[=:]\s*[\"']?)(?!\[redacted\])([A-Za-z0-9_\-+/=]{8,})(?![\w(\[])")
 
 

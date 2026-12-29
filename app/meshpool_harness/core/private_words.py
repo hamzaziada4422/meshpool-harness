@@ -24,6 +24,8 @@ _SPELLED = re.compile(r"""(?<![^\s"'<>\\])[^\s"'<>\\]*(?:""" + _PART + r"""[^\s"
 _FOLDER = re.compile(r"\\([nrtbf][\w.+-]*@(?:[A-Za-z0-9-]+\.)+[A-Za-z]{2,})\b")      # "\\north@...": a new line, or a folder
 # ... "C:\\work\\robin@...": behind a drive and a folder that begins with no letter of an escape, the backslashes are a path's
 _DRIVE = re.compile(r"(?<!\w)[A-Za-z]:(?=(?:\\[^\\/:*?\"<>|\r\n]+)*\\[^\\/:*?\"<>|\r\nnrtbfu])(?:\\[^\\/:*?\"<>|\r\n]+)+\Z")
+# ... "C:\\reports\\ruser@...": user@... alone would stay to be read, so behind any folder of a drive the whole word is hidden
+_ANY_FOLDER = re.compile(r"(?<!\w)[A-Za-z]:(?:\\[^\\/:*?\"<>|\r\n]+)+\Z")
 _SPELLED_MARK = re.compile(r"\\u005b((?:email|phone|ssn|card)-\d{1,6})(?:\\u005d|\])|\[((?:email|phone|ssn|card)-\d{1,6})\\u005d", re.I)
 _LONGEST = len("[email-999999]")
 _KEEP = 4000                                             # texts remembered, so an unchanged one is not searched again
@@ -74,11 +76,20 @@ class PrivateWords:
     def _sub(self, rule, pattern, text: str) -> str:
         def one(m):
             said = rule(m) if callable(rule) else rule
-            kind = _KINDS.get(said)
-            if kind is None:                             # redact.py looked at it and left it: a figure, a bot's address
-                return m.group(0)
-            return self._assign(kind, m.group(0))
+            i = said.find("]") + 1
+            kind, tail = _KINDS.get(said[:i]), said[i:]  # tail: matched with it, but not part of it
+            whole = m.group(0)
+            if kind is None or not whole.endswith(tail):  # redact.py looked at it and left it: a figure, a bot's address
+                return whole
+            return self._assign(kind, whole[:len(whole) - len(tail)]) + tail
         return pattern.sub(one, text)
+
+    def _cards(self, s: str) -> str:
+        out, at = [], 0
+        for a, b in R.card_spans(s):
+            out += [s[at:a], self._assign("card", s[a:b])]
+            at = b
+        return "".join(out) + s[at:]
 
     def _hide_marks(self, text: str) -> str:
         """A literal placeholder-like word that already stands for a value gets its own placeholder."""
@@ -91,7 +102,7 @@ class PrivateWords:
         if self.level == "all":
             s = self._sub(R._email, R._EMAIL, s)
         s = self._sub("[SSN]", R._SSN, s)
-        s = self._sub(R._card, R._CARD, self._sub(R._card, R._CARD_LONG, s))
+        s = self._cards(s)
         if self.level == "all":                          # the longer form first: "+20 100 123 4567" is one number
             s = self._sub(R._intl_phone, R._PHONE_INTL, s)
             s = self._sub(R._us_phone, R._PHONE_US, s)
@@ -114,7 +125,7 @@ class PrivateWords:
                 return done
             self._not_ours(text)
             s = self._hide_marks(text)
-            s = _FOLDER.sub(self._folder(s), s) if _FOLDER.search(s) else s
+            s = _FOLDER.sub(self._folder(s), s) if self.level == "all" and _FOLDER.search(s) else s
             s = "".join(x if i % 2 else self._search(_SPELLED.sub(self._spelled, x) if "\\u00" in x else x)
                         for i, x in enumerate(_ESCAPE.split(s)))
             return self._keep(text, s)
@@ -126,7 +137,9 @@ class PrivateWords:
         def one(m):
             whole = m.group(1)
             known = [("email", x) in self._mark or x in said for x in (whole, whole[1:])]
-            path = known == [False, False] and _DRIVE.search(text, max(0, m.start() - 260), m.start())
+            at = max(0, m.start() - 260), m.start()
+            path = known == [False, False] and _DRIVE.search(text, *at) or \
+                R._EMAIL.sub(R._email, whole[1:]) == whole[1:] and _ANY_FOLDER.search(text, *at)
             return "\\" + self._sub(R._email, R._EMAIL, whole) if known == [True, False] or path else m.group(0)
         return one
 
@@ -151,7 +164,7 @@ class PrivateWords:
 
     def _hide_card_int(self, n: int):
         s = str(n)
-        h = self._sub(R._card, R._CARD, s)
+        h = self._cards(s)
         return h if h != s else n
 
     def _keep(self, key, s: str) -> str:

@@ -188,8 +188,8 @@ def test_escaped_placeholder_in_tool_arguments_is_restored():
     # Restoring a literal placeholder must not substitute a second time.
     assert got[4] == '{"tag":  "[email-1]", "note": "caf\\u00e9"}'
     assert json.loads(got[5]) == {"tag": "[email-1]"}
-    # Cut-off JSON keeps the raw replacement behaviour.
-    assert got[6] == '{"to": "' + MAIL1 + '", "more": "\\u005bemail-2\\u005d'
+    # Cut-off JSON gets its values back too, also where the brackets are written out.
+    assert got[6] == '{"to": "' + MAIL1 + '", "more": "' + MAIL2
 
 
 def test_shown_calls_drops_unfinished_placeholder_at_end_only():

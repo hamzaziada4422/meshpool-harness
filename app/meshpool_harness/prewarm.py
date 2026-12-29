@@ -85,7 +85,7 @@ def _own_folder(p: Path, before: str, root: Path | None, whole: bool = False) ->
     return not first
 
 
-def _named_in(p: Path, said: str, root: Path | None = None, others: tuple = ()) -> bool:
+def _named_in(p: Path, said: str, root: Path | None = None, others: list | tuple = ()) -> bool:
     """others: files of the same name. "client a/metrics.pdf" names theirs when one of them lies in "client a", not in "a"."""
     name = _norm(p.stem)
     if not name:
@@ -99,7 +99,7 @@ def _named_in(p: Path, said: str, root: Path | None = None, others: tuple = ()) 
         if not before.endswith("/"):
             return True
         if _own_folder(p, before, root, whole) and not any(     # "client-a/metrics.pdf" is not client-b's file
-                o.parent.name.casefold().endswith(" " + p.parent.name.casefold()) and _own_folder(o, before, root, whole) for o in others):
+                o.parent.name.casefold().endswith(" " + p.parent.name.casefold()) and _own_folder(o, before, root, whole) for o in others if o is not p):
             return True
     return False
 
@@ -139,11 +139,14 @@ def candidates(attached: list, folder: str | Path | None, text: str | None = Non
                 found.sort(key=lambda p: p.stat().st_mtime, reverse=True)
             except OSError:
                 found = []
+            same: dict[str, list[Path]] = {}                                   # the files of one name, in all folders
+            for p in found:
+                same.setdefault(p.name.casefold(), []).append(p)
             for p in found:
                 if said is None:
                     if REPORT_NAME.search(p.stem):     # beside a file the agent opened: sibling reports
                         add(p)
-                elif _named_in(p, said, root, tuple(o for o in found if o is not p and o.name.casefold() == p.name.casefold())):
+                elif _named_in(p, said, root, same[p.name.casefold()]):
                     # chat folder: only files the message names
                     add(p)
     return out[:MAX_FILES]
