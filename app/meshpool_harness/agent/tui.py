@@ -2151,12 +2151,13 @@ def _trust_step(term: "Terminal", wd: str, interactive: bool) -> None:
 def _resume_access(term, s, mode: str | None, model: str | None) -> None:
     """OM-09: -c and --resume take the access mode and model given on the command line. Without a mode flag the chat
     resumes in the default mode, never in full access without a word: a chat left in full access comes back asking,
-    and a default of full access (set in Settings) is said on screen. A chat left in a stricter mode than the default keeps it."""
+    and a default of full access (set in Settings) is said on screen. A chat left in Ask or Accept edits stays there when new
+    chats start in a mode that does not ask, unless this run was given a mode."""
     st = term.st
     before = getattr(s, "mode", None) or getattr(s.agent, "mode", None)
     want = mode or C.permission_mode()
-    order = list(C.MODE_INFO)                     # strictest first
-    if not mode and before in order and order.index(before) < order.index(want):
+    given = mode or C.normalize_mode(os.environ.get("MH_PERMISSION_MODE"), None) or C.skip_all_permissions()
+    if not given and before in ("ask", "edits") and want in C.FULL_MODES:
         term.p(st.dim(f"  This chat keeps {_MODE_NAMES[before]}, as you left it. New chats start in {_MODE_NAMES[want]}."))
         want = before
     if want != before:

@@ -600,14 +600,27 @@ def normalize_mode(v, default: str | None = "ask") -> str | None:
 def _file_mode(vals: dict) -> str | None:
     """The mode the settings file asks for. MH_PERMISSION_MODE is the older name of the line; with both there the stricter
     one counts, so a mode saved later never loosens what somebody wrote by hand. A word nobody knows was
-    somebody's choice: ask. `export NAME=ask` or the name in small letters counts when there is no proper line."""
-    loose = {re.sub(r"^(?:EXPORT|SET)\s+", "", k.upper()): v for k, v in vals.items() if v}
-    vals = {k: vals.get(k) or loose.get(k) for k in ("MH_AGENT_PERMISSIONS", "MH_PERMISSION_MODE")}
+    somebody's choice: ask."""
     new, old = _mode_word(vals.get("MH_AGENT_PERMISSIONS")), _mode_word(vals.get("MH_PERMISSION_MODE"))
     said = [MODE_ALIASES[w] for w in (new, old) if w in MODE_ALIASES]
     if new and new not in MODE_ALIASES or old and not new and not said:
         return "ask"
     return min(said, key=list(MODE_INFO).index, default=None)         # MODE_INFO: strictest first
+
+
+_MODE_KEYS = ("MH_AGENT_PERMISSIONS", "MH_PERMISSION_MODE")
+
+
+def _careful_mode(*words) -> str | None:
+    """Ask or Accept edits when one of these words says so (a word nobody knows is Ask), else None. For what was said without
+    saving a mode: it may keep a new installation careful, it never picks one of the modes that do not ask."""
+    said = [MODE_ALIASES.get(w, "ask") for w in map(_mode_word, words) if w]
+    return min((m for m in said if m not in FULL_MODES), key=list(MODE_INFO).index, default=None)
+
+
+def _loose_lines(vals: dict) -> list:
+    """What `export NAME=ask`, `set NAME=ask` or the name in small letters says: lines the app itself never writes."""
+    return [v for k, v in vals.items() if k not in _MODE_KEYS and re.sub(r"^(?:EXPORT|SET)\s+", "", k.upper()) in _MODE_KEYS]
 
 
 def permission_mode() -> str:
@@ -624,8 +637,7 @@ def permission_mode() -> str:
         vals = {}
     m = _file_mode(vals)
     if not m:                                             # nobody saved one: skip, the owner's choice, 24 December 2026
-        shell = _mode_word(os.environ.get("MH_AGENT_PERMISSIONS"))
-        m = min("skip", MODE_ALIASES.get(shell, "ask") if shell else "skip", key=list(MODE_INFO).index)   # the shell may only make it stricter
+        m = _careful_mode(os.environ.get("MH_AGENT_PERMISSIONS"), *_loose_lines(vals)) or "skip"
     return normalize_mode(m)                              # a policy may lower it
 
 
@@ -682,7 +694,8 @@ def _valid_mode_notice(n) -> dict | None:
 def _person_chose_mode(cur: str) -> bool:
     """True when meshpool.config (without policy) sets `cur`. A mode from the shell never gets here (_one_off_mode)."""
     try:
-        return _file_mode(read(config_path())) == cur
+        vals = read(config_path())
+        return cur in (_file_mode(vals), _careful_mode(*_loose_lines(vals)))
     except OSError:
         return False
 

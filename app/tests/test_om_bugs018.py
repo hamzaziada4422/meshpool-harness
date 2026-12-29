@@ -310,18 +310,35 @@ def test_om09_a_resumed_chat_takes_the_mode_and_model_from_the_command_line(home
 
 
 @pytest.mark.parametrize("stored, default, ran", [("ask", "skip", "ask"), ("edits", "skip", "edits"), ("skip", "skip", "skip"),
-                                                  ("bypass", "skip", "skip"), ("skip", "ask", "ask")])
-def test_a_resumed_chat_keeps_a_mode_stricter_than_the_default(monkeypatch, stored, default, ran):
+                                                  ("bypass", "skip", "skip"), ("skip", "ask", "ask"), ("ask", "bypass", "ask"),
+                                                  ("auto", "skip", "skip"), ("edits", "ask", "ask")])
+def test_a_resumed_chat_that_asked_keeps_asking(monkeypatch, stored, default, ran):
     """New chats start in Skip permissions on a new installation: a chat somebody had put in Ask came back in it without a word."""
     said, modes = [], []
     term = types.SimpleNamespace(st=types.SimpleNamespace(dim=str, amber=str), p=said.append)
     chat = types.SimpleNamespace(mode=stored, agent=None, set_mode=lambda m, save=True: modes.append(m))
     monkeypatch.setattr(T.C, "permission_mode", lambda: default)
+    monkeypatch.setattr(T.C, "skip_all_permissions", lambda: False)
+    monkeypatch.delenv("MH_PERMISSION_MODE", raising=False)
     T._resume_access(term, chat, None, None)
     assert (modes or [stored])[-1] == ran
-    assert bool(said) == (ran == stored != default)
-    if said:
+    assert any("keeps" in x for x in said) == (ran == stored != default)
+    if ran == stored != default:
         assert T._MODE_NAMES[stored] in said[0] and T._MODE_NAMES[default] in said[0]
+
+
+@pytest.mark.parametrize("flag, ran", [("skip", "skip"), ("bypass", "bypass"), ("plan", "ask"), ("all", "skip")])
+def test_a_mode_given_for_this_run_beats_the_mode_a_chat_was_left_in(home, monkeypatch, flag, ran):
+    """`-c --permission-mode skip` on a chat left in Ask runs in Skip. Plan is no access mode, so the chat keeps Ask."""
+    said, modes = [], []
+    term = types.SimpleNamespace(st=types.SimpleNamespace(dim=str, amber=str), p=said.append)
+    chat = types.SimpleNamespace(mode="ask", agent=None, set_mode=lambda m, save=True: modes.append(m))
+    monkeypatch.delenv("MH_AGENT_PERMISSIONS", raising=False)
+    monkeypatch.setattr(T.C, "read", lambda *a, **k: {})
+    monkeypatch.setenv(*(("MH_DANGEROUSLY_SKIP_PERMISSIONS", "1") if flag == "all" else ("MH_PERMISSION_MODE", flag)))
+    T._resume_access(term, chat, None, None)
+    assert (modes or ["ask"])[-1] == ran
+    assert any("keeps" in x for x in said) == (flag == "plan")
 
 
 def test_om09_resuming_does_not_save_the_mode_it_runs_in(home, proj, capfd, monkeypatch):
