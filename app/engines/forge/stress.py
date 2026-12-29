@@ -105,8 +105,9 @@ def _breakeven(m: Model, target: float, lo: float = 0.0, hi: float = 0.6) -> flo
     return (lo + hi) / 2
 
 
-def _case_notes(cases: list, cur: str, prov: str) -> list[dict]:
-    """What the stress bars mean, as differences from the base case (never a bar's value read back)."""
+def _case_notes(cases: list, cur: str, prov: str, whole: bool = True) -> list[dict]:
+    """What the stress bars mean, as differences from the base case (never a bar's value read back). whole: every case
+    was worked out, so the largest one is known."""
     base = cases[0][1]
     swing = {}
     for lab, v in cases[1:]:
@@ -115,9 +116,9 @@ def _case_notes(cases: list, cur: str, prov: str) -> list[dict]:
     out = []
     order = sorted(swing.items(), key=lambda kv: -max(abs(x) for x in kv[1]))
     for key, ds in order[:3]:
-        lead = {"Margin": "Margin moves it most" if key == order[0][0] else "Margin",
+        lead = {"Margin": "Margin moves it most" if whole and key == order[0][0] else "Margin",
                 "WACC": "WACC", "Terminal": "Terminal growth", "Scenario": "The scenarios"}.get(key, key)
-        if key == order[0][0] and key != "Margin":
+        if whole and key == order[0][0] and key != "Margin":
             lead += " moves it most"
         span = " and ".join(f"{'+' if d >= 0 else '-'}{_money(abs(d), cur)}" for d in sorted(ds, reverse=True))
         out.append({"text": f"**{lead}:** {span} a share against the base case", "prov": [prov]})
@@ -218,11 +219,18 @@ def _analyse(m: Model) -> dict | None:
         fact("Model finding: " + fd["finding"])
 
     # ---- step 3: stress the answer, then the break-even of the driver it rests on
-    cases = [("Base case", base)]
+    cases, lost = [("Base case", base)], 0       # lost: cases that could not be worked out
+
+    def case(lab: str, **held) -> None:
+        nonlocal lost
+        v = m.value(**held)
+        if v is None:
+            lost += 1
+        elif "scenario" not in held or abs(v - base) > 1e-6:
+            cases.append((lab, v))
+
     if hist is not None:
-        v = m.value(ebitda_margin=hist, ebitda_margin_end=hist)
-        if v is not None:
-            cases.append((f"Margin held at {_pct(hist)}", v))
+        case(f"Margin held at {_pct(hist)}", ebitda_margin=hist, ebitda_margin_end=hist)
     w = m.num("dcf_wacc")
     if w is not None and m.has("dcf_wacc"):
         wt = m.num("dcf_wacc_t")
@@ -230,20 +238,14 @@ def _analyse(m: Model) -> dict | None:
             held = {"dcf_wacc": w + dw}
             if wt is not None:
                 held["dcf_wacc_t"] = wt + dw
-            v = m.value(**held)
-            if v is not None:
-                cases.append((f"WACC {'+' if dw > 0 else '-'}1 percentage point", v))
+            case(f"WACC {'+' if dw > 0 else '-'}1 percentage point", **held)
     g = m.num("terminal_growth")
     if g is not None:
         for dg in (0.005, -0.005):
-            v = m.value(terminal_growth=g + dg)
-            if v is not None:
-                cases.append((f"Terminal growth {'+' if dg > 0 else '-'}0.5 percentage point", v))
+            case(f"Terminal growth {'+' if dg > 0 else '-'}0.5 percentage point", terminal_growth=g + dg)
     if m.has("scenario"):
         for k, lab in ((2, "Bull scenario"), (3, "Bear scenario")):
-            v = m.value(scenario=k)
-            if v is not None and abs(v - base) > 1e-6:
-                cases.append((lab, v))
+            case(lab, scenario=k)
     for lab, v in cases[1:]:
         fact(f"Stress case, {lab.lower()}: {_money(v, cur)} per share")
 
@@ -316,23 +318,27 @@ def _analyse(m: Model) -> dict | None:
     if len(cases) >= 4:
         ordered = [cases[0]] + sorted(cases[1:], key=lambda c: -c[1])
         below = [lab for lab, v in ordered if price and v < price]
-        title = ((f"Every stress case leaves the value below the market price of {_money(price, cur)}"
+        # the title speaks for the cases that were worked out, and for no other
+        every, here, them = ("Every stress case leaves", "", "stress cases") if not lost else (
+            f"All {len(ordered)} cases worked out here leave", " worked out here", "cases worked out here")
+        title = ((f"{every} the value below the market price of {_money(price, cur)}"
                   if len(below) == len(ordered) else
                   f"No stress case lifts the value to the market price of {_money(price, cur)}" if not any(
                       v >= price for _, v in ordered) else
-                  f"{len(below)} of {len(ordered)} cases leave the value below the market price of {_money(price, cur)}")
+                  f"{len(below)} of {len(ordered)} cases{here} leave the value below the market price of {_money(price, cur)}")
                  if price else f"The value per share runs from {_money(min(v for _, v in ordered), cur)} to "
-                               f"{_money(max(v for _, v in ordered), cur)} across the stress cases")
+                               f"{_money(max(v for _, v in ordered), cur)} across the {them}")
         pages.append({"archetype": "bar_takeaway", "fixed": True, "rank": 2.5, "section": "Risks", "layout": "side", "title": title,
                       "title_prov": [f_base],
-                      "subtitle": f"Value per share by case, {cur if cur != '$' else 'USD'}; one input changed at a time",
+                      "subtitle": f"Value per share by case, {cur if cur != '$' else 'USD'}; one input changed at a time"
+                                  + (f"; {lost} more could not be worked out" if lost else ""),
                       "chart": {"kind": "bar", "categories": [c[0] for c in ordered], "unit": cur, "decimals": 2,
                                 "series": [{"name": "Value per share", "values": [round(c[1], 2) for c in ordered]}],
                                 "highlight_categories": ["Base case"],
                                 **({"value_line": {"value": round(price, 2),
                                                    "label": f"Market price {_money(price, cur)}"}} if price else {})},
                       "takeaway": {"text": "Which inputs move the answer, and how far"},
-                      "bullets": _case_notes(cases, cur, f_base),
+                      "bullets": _case_notes(cases, cur, f_base, not lost),
                       "source": {"text": f"{name}; each case worked out from the model's own formulas",
                                  "prov": [f_base]}})
     if findings:

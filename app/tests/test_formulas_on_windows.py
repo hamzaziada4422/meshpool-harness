@@ -177,6 +177,23 @@ def test_a_model_that_cannot_be_worked_out_is_said_until_it_can(monkeypatch, ref
         checks.end("stress")
 
 
+@pytest.mark.parametrize("lost", [False, True])
+def test_the_stress_page_speaks_only_of_the_cases_worked_out(monkeypatch, lost):
+    whole = stress.Model.value
+
+    def value(m, **held):
+        if lost and held.get("dcf_wacc", 0) > m.num("dcf_wacc"):      # one case is too deep for this stack
+            m.cut = True
+            return None
+        return min(whole(m, **held), 1.0) if held else 1.0             # every case is below the market price
+    monkeypatch.setattr(stress.Model, "value", value)
+    page = next(p for p in stress.analyse(str(MODEL))["pages"] if p["archetype"] == "bar_takeaway")
+    n, words = len(page["chart"]["categories"]), page["title"] + page["subtitle"] + str(page["bullets"])
+    assert page["title"].startswith(f"All {n} cases worked out here leave" if lost else "Every stress case leaves")
+    assert ("1 more could not be worked out" in page["subtitle"]) == lost
+    assert ("moves it most" in words) != lost
+
+
 def test_a_workbook_that_never_gets_these_pages_is_not_said(book, monkeypatch, refuse, tmp_path):
     said = []
     monkeypatch.setattr(checks, "not_checked", lambda *a: said.append(a))
