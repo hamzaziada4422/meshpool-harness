@@ -359,7 +359,7 @@ def file_lock(path, *, timeout: float = 30.0, poll: float = 0.02) -> Iterator[No
 
 
 def update_json(path, fn: Callable[[Any], Any], default: Any = None, *, timeout: float = 30.0,
-                private: bool = False) -> Any:
+                private: bool = False, fsync: bool = True) -> Any:
     """Locked read-modify-write. ``fn`` gets the current value (or a copy of ``default``) and returns the new value
     (or mutates in place and returns None). A damaged file raises ``CorruptFile`` and is left untouched."""
     with file_lock(path, timeout=timeout):
@@ -367,7 +367,7 @@ def update_json(path, fn: Callable[[Any], Any], default: Any = None, *, timeout:
         new = fn(cur)
         if new is None:
             new = cur
-        atomic_write_json(path, new, private=private)
+        atomic_write_json(path, new, private=private, fsync=fsync)
         return new
 
 

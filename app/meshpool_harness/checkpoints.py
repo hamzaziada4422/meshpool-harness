@@ -225,6 +225,23 @@ def _ignored(rel: str, is_dir: bool, rules) -> bool:
     return False
 
 
+def _ignorer(rules):
+    """_ignored for one set of rules, made ready once for a walk over thousands of files: skip(rel, is_dir)."""
+    def ready(pats):
+        whole = [fnmatch.translate(os.path.normcase(p)) for p in pats]
+        return re.compile("|".join(whole)).match if whole else lambda s: None
+    by = {}
+    for is_dir in (True, False):
+        pats = [p for p, dir_only in rules if is_dir or not dir_only]
+        paths = [p for p in pats if "/" in p]
+        by[is_dir] = ready([p for p in pats if "/" not in p]), ready(paths), tuple(p + "/" for p in paths)
+
+    def skip(rel: str, is_dir: bool) -> bool:
+        name, path, under = by[is_dir]
+        return bool(name(os.path.normcase(rel.rsplit("/", 1)[-1])) or under and (rel.startswith(under) or path(os.path.normcase(rel))))
+    return skip
+
+
 # Manifest values: "<sha>:<octal mode>" for a stored file (old manifests: "<sha>"), "!sha:<sha>:<octal mode>" for a
 # file too big to keep a copy of whose hash is known (Undo can remove it when a turn made it, not put back an earlier
 # version), or a "!..." marker for a path that exists but whose contents are unknown. Keys ending in "/" are folders that
@@ -506,7 +523,8 @@ def _win_file_update(shared, fn) -> None:
     path = Path(shared) / "windows.json"
     for _ in range(2):
         try:
-            fsio.update_json(path, fn, default={}, timeout=5, private=True)
+            # not forced to disk: it says who is working now, which means nothing after a power cut
+            fsio.update_json(path, fn, default={}, timeout=5, private=True, fsync=False)
             return
         except fsio.CorruptFile:
             fsio.quarantine(path)
@@ -795,7 +813,7 @@ class Checkpoints:
         if self.disabled:
             return None
         cache = self._load_cache()
-        rules = _ignore_rules(self.root)
+        ignored = _ignorer(_ignore_rules(self.root))
         files, count, new_cache, hashed = {}, 0, {}, False
         racy = time.time_ns() - RACY_NS
 
@@ -821,7 +839,7 @@ class Checkpoints:
                     if not note(rel + "/", "!link"):
                         return None
                     continue
-                if _ignored(rel, True, rules):
+                if ignored(rel, True):
                     if not note(rel + "/", "!ignored"):
                         return None
                     continue
@@ -833,15 +851,15 @@ class Checkpoints:
                 rel = f"{rel_d}/{n}" if rel_d else n
                 if n in SKIP_FILES:
                     continue
-                p = d / n
+                p = os.path.join(dirpath, n)                # text, not a Path: this runs for every file, twice for each command
                 try:
-                    st = p.lstat()
+                    st = os.lstat(p)
                 except OSError:
                     if not note(rel, "!unreadable"):
                         return None
                     continue
                 marker = ("!link" if stat.S_ISLNK(st.st_mode) else "!special" if not stat.S_ISREG(st.st_mode)
-                          else "!ignored" if _ignored(rel, False, rules) else _big(st) if st.st_size > MAX_HASH else "")
+                          else "!ignored" if ignored(rel, False) else _big(st) if st.st_size > MAX_HASH else "")
                 if marker:
                     if not note(rel, marker):
                         return None
@@ -854,7 +872,7 @@ class Checkpoints:
                         return None
                     continue
                 try:
-                    sha = self._file_sha(p, st.st_size, store)
+                    sha = self._file_sha(Path(p), st.st_size, store)
                 except OSError:
                     sha = ""
                 if not note(rel, sha + mode if sha else "!unreadable"):
