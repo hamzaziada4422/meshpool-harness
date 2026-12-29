@@ -52,17 +52,17 @@ def test_us_phone_with_cue_word_on_own_line_is_hidden_near_figure_rows(cue):
 def test_us_phone_table_rows_and_cue_limits_keep_figures():
     """Table rows stay unhidden under a phone heading, when a digit intervenes, or past 20 chars."""
     cases = [
-        "Phone expenses Q1 Q2 Q3\nOffice 202 555 0142\nPower 90 85 310",
-        "Q1 100 200 300\nHotel 202 555 0142\nQ2 400 500 600",
-        "Q1 100 200 300\nPhone ext 1: 202 555 0142\nQ2 400 500 600",
-        "Q1 100 200 300\nPhone" + (" " * 21) + "202 555 0142\nQ2 400 500 600",
+        "Phone expenses Q1 Q2 Q3\nOffice 202 555 1142\nPower 90 85 310",
+        "Q1 100 200 300\nHotel 202 555 1142\nQ2 400 500 600",
+        "Q1 100 200 300\nPhone ext 1: 202 555 1142\nQ2 400 500 600",
+        "Q1 100 200 300\nPhone" + (" " * 21) + "202 555 1142\nQ2 400 500 600",
     ]
     for text in cases:
         assert scrub_personal(text) == text
         assert PW.PrivateWords().hide(text) == text
 
     # Exactly 20 non-digit characters between the cue word and the number still counts.
-    at_limit = "Q1 100 200 300\nPhone" + (" " * 20) + "202 555 0142\nQ2 400 500 600"
+    at_limit = "Q1 100 200 300\nPhone" + (" " * 20) + "202 555 1142\nQ2 400 500 600"
     assert "[phone]" in scrub_personal(at_limit)
     assert "[phone-1]" in PW.PrivateWords().hide(at_limit)
 

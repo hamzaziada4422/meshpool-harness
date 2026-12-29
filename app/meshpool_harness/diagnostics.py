@@ -21,9 +21,8 @@ _MAX_LINE = 400
 _PRINTABLE_ESCAPE = re.compile(r"\\u00([2-6][0-9a-fA-F]|7[0-9a-eA-E])")
 
 
-def _clean(text: str, key: str = "") -> str:
-    from meshpool_harness.redact import HIDDEN, _PATTERNS, _ASSIGN, _BEARER, _URL_PASS, scrub_personal
-    s = str(text)
+def _no_keys(s: str, key: str) -> str:
+    from meshpool_harness.redact import HIDDEN, _PATTERNS, _ASSIGN, _BEARER, _URL_PASS
     if key and len(key) >= 6:
         s = s.replace(key, HIDDEN)
     for p in _PATTERNS:                       # the remover's own patterns, applied even when MH_REDACT=0
@@ -32,14 +31,19 @@ def _clean(text: str, key: str = "") -> str:
     s = _ASSIGN.sub(lambda m: m.group(1) + HIDDEN, s)
     s = _URL_PASS.sub(lambda m: m.group(1) + HIDDEN + m.group(3), s)
     s = C.redact_secrets(s) or s
-    s = re.sub(r"([?&](?:k|key|token|access_token)=)[^&\s]+", r"\1" + HIDDEN, s)   # one-time links and query keys
+    return re.sub(r"([?&](?:k|key|token|access_token)=)[^&\s]+", r"\1" + HIDDEN, s)   # one-time links and query keys
+
+
+def _clean(text: str, key: str = "") -> str:
+    from meshpool_harness.redact import scrub_personal
+    s = _no_keys(str(text), key)
     home = str(Path.home())
     if len(home) > 1:
         s = s.replace(home, "~")
     # People paste this report into public issues. Lines arrive uncut (up to the 64 KB tail window), so every
     # pattern run here must stay fast on long lines.
     if "\\u00" in s:                           # an address written as pat\\u0040...; after the keys, whose values end at a space
-        s = _PRINTABLE_ESCAPE.sub(lambda m: chr(int(m.group(1), 16)), s)
+        s = _no_keys(_PRINTABLE_ESCAPE.sub(lambda m: chr(int(m.group(1), 16)), s), key)
     return scrub_personal(s)
 
 

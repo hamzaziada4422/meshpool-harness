@@ -64,18 +64,32 @@ def _said(text) -> str:
     return str(text or "").split("\n\n\u200b")[0].replace("\\", "/").casefold()
 
 
+def _own_folder(p: Path, before: str, root: Path | None) -> bool:
+    """True when before ends with p's own folder, as far up as it is written: "/archive/reports/" is not "/work/reports/"."""
+    if re.search(r"(?<![\w./-])\./$", before):          # "./metrics.pdf" is the one in the chat's own folder
+        return root is None or p.parent == root
+    first = True
+    for part in reversed(p.parent.parts):
+        name, before = part.casefold().strip("\\/"), before[:-1]
+        if not name:                                     # the top: "/" was the last thing written
+            return not re.search(r"[\w.~-]$", before)
+        if not re.search(rf"(?<![\w-]){re.escape(name)}$", before):
+            return not first and re.search(r"(?:^|[^\w.~/-])(?:\.\.?|~)$", before) is not None      # "../reports/"
+        before, first = before[:-len(name)], False
+        if not before.endswith("/"):
+            return True
+    return not first
+
+
 def _named_in(p: Path, said: str, root: Path | None = None) -> bool:
     name = _norm(p.stem)
     if not name:
         return False
     esc = _SEP.pattern.join(re.escape(w) for w in name.split(" "))
-    bare = r"|(?![^\W_])(?!\.[a-z0-9]|/|[_-][^\W_])" if sum(c.isalpha() for c in name) >= _MIN_NAME_LETTERS else ""
-    folder = rf"(?<![\w-]){re.escape(p.parent.name.casefold())}/$"
-    if root is None or p.parent == root:                 # "./metrics.pdf" is the one in the chat's own folder
-        folder += r"|(?<![\w./-])\./$"
+    bare = r"|(?![^\W_])(?!\.[a-z0-9]|/|[_-][^\W_]|\s+[\w-]+\.pdf)" if sum(c.isalpha() for c in name) >= _MIN_NAME_LETTERS else ""
     for m in re.finditer(rf"(?<![^\W_])(?<![^\W_][_-]){esc}(?:\.pdf(?![^\W_]){bare})", said):
         before = said[:m.start()]
-        if not before.endswith("/") or re.search(folder, before):      # "client-a/metrics.pdf" is not client-b's file
+        if not before.endswith("/") or _own_folder(p, before, root):   # "client-a/metrics.pdf" is not client-b's file
             return True
     return False
 

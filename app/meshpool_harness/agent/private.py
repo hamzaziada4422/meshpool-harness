@@ -97,7 +97,8 @@ class Request:
             for call in m.get("tool_calls") or []:
                 fn = call.get("function") if isinstance(call, dict) else None
                 if isinstance(fn, dict) and fn.get("arguments"):
-                    fn["arguments"] = self.words.show_arguments(fn["arguments"])
+                    args = fn["arguments"]
+                    fn["arguments"] = self.words.show_arguments(_trim_cut_mark(args) if _cut_off(ch) else args)
         return resp
 
 

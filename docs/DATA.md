@@ -63,7 +63,7 @@ Nothing is sent until you press Submit on GitHub. Your chats and files are not a
 ## Personal data on this computer
 
 Tool output and tool cards in the chat, incident logs and error details hide email addresses, phone numbers, US social
-security numbers, card numbers (13 to 19 digits that pass the Luhn check) and the user name in a home folder path
+security numbers, card numbers (14 to 19 digits that pass the Luhn check) and the user name in a home folder path
 (`/home/jane` becomes `~`), next to keys and passwords (`redact.py`). Names and addresses written as words are not
 detected. Your messages, the replies and the files keep the real values, on the screen and in the saved chat. Copy diagnostics
 hides keys, the home folder, email addresses, phone numbers and card numbers.
@@ -73,6 +73,7 @@ it leaves this computer: in your messages, tool results, tool calls and file tex
 word such as `[email-1]`, and when the answer comes back meshpool puts the real value in again, so the reply reads normally
 and a file or command the model writes holds the real value. The parts of meshpool that build slides, workbooks and
 documents on their own use the plain words `[email]`, `[phone]`, `[SSN]` and `[card]`, and `~` for the home folder.
+What a connected tool server says about its own tools (their descriptions and default values) goes to the model as it is.
 
 What is not taken out: pictures and scanned pages, names and postal addresses, keys and passwords in a file (an agent may
 need them to fix that file), folder names in a path, and web search words. Another agent in the app (Hermes, Codex,
