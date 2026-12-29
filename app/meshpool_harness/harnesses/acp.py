@@ -32,6 +32,7 @@ from meshpool_harness import config as C
 from meshpool_harness import leftovers, proctree
 from meshpool_harness import session_store as SS
 from meshpool_harness.core import usage as USAGE
+from meshpool_harness.harnesses import KEY_ENV_SUFFIXES, hide_keys
 
 
 def swallowed(exc, where):                 # one debug-log line for an error carried on after (core/swallowed.py);
@@ -454,7 +455,7 @@ def _engine_log_size(manifest) -> int | None:
 _GAVE_UP = re.compile(r"API call failed after \d+ retries\.?\s*(?:HTTP (\d{3}):\s*)?([^|\n]*)")
 
 
-def _engine_model_failure(manifest, since: int | None, session: str | None = None) -> str:
+def _engine_model_failure(manifest, since: int | None, session: str | None = None, agent=None) -> str:
     """A plain sentence when the engine gave up on a model call during this turn (its log grew with "API call failed
     after N retries"), else "". Hermes ended the turn mid-sentence on a gateway budget refusal and the chat showed no
     error: the user saw a half-done workbook and "Let me patch these."."""
@@ -473,6 +474,7 @@ def _engine_model_failure(manifest, since: int | None, session: str | None = Non
     if not hits:
         return ""
     code, why = hits[-1]
+    why = hide_keys(why, manifest, agent)
     from meshpool_harness.core import own_limits as OL
     own = OL.words((f"HTTP {code}: " if code else "") + why)
     if own:
@@ -641,6 +643,8 @@ class ACPAgent:
     def _emit(self, ev: dict):
         if self._replaying:
             return
+        if ev.get("type") == "error":
+            ev = dict(ev, text=hide_keys(ev.get("text"), self.manifest, self))
         if ev.get("type") not in ("text_delta", "thought", "model_start", "model_end", "context"):
             self.events.append({k: v for k, v in ev.items() if k not in ("i", "t")})
         self.emit_cb(ev)
@@ -687,6 +691,7 @@ class ACPAgent:
         for k in ("SSL_CERT_FILE", "REQUESTS_CA_BUNDLE", "CURL_CA_BUNDLE"):
             if env.get(k) and not (Path(self.root) / env[k]).exists():   # as the harness sees it from its cwd
                 env.pop(k)                     # a stale CA path breaks every HTTPS client in the harness
+        self._started_keys = tuple(v for k, v in env.items() if v and k.endswith(KEY_ENV_SUFFIXES))
         log_dir = C.runs_dir() / "harness-logs"
         log_dir.mkdir(parents=True, exist_ok=True)
         if getattr(self, "_err", None):
@@ -1692,7 +1697,7 @@ class ACPAgent:
             self._flush_text()
             stop = r.get("stopReason", "end_turn")
             failed = _engine_model_failure(self.manifest, getattr(self, "_log_at", None),
-                                           getattr(self, "acp_session", None))
+                                           getattr(self, "acp_session", None), self)
             if failed and not self._stop:                # the engine's model calls failed and it ended the turn without
                 self._emit({"type": "error", "text": failed})   # saying so (Hermes on a gateway budget refusal, 0.0.35)
             if _auth_failure(final):

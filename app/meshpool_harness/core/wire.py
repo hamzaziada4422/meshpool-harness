@@ -901,9 +901,10 @@ class SimpleLedger:
             # no caller handles. It is a dropped connection: said as one, so the agent's retry sends it again.
             raise RuntimeError(f"meshpool HTTP 0: the reply was cut off before it ended ({len(raw)} bytes of JSON "
                                "that does not parse); the connection dropped mid-reply")
-        payload = json.loads(raw.decode("utf-8", "replace")) if raw[:1] in (b"{", b"[") else {"raw": raw[:300].decode("utf-8", "replace")}
+        payload = json.loads(raw.decode("utf-8", "replace")) if raw[:1] in (b"{", b"[") else {
+            "raw": EP.redact_key(raw.decode("utf-8", "replace"), api_key)[:300]}
         if status == 0 and isinstance(payload, dict) and payload.get("raw"):             # no reply at all: the cause (a TLS certificate, a timeout) is the text
-            raise RuntimeError(f"meshpool HTTP 0: {payload['raw']}")
+            raise RuntimeError(f"meshpool HTTP 0: {EP.redact_key(str(payload['raw']), api_key)}")
         if status != 200:
             err = RuntimeError(f"meshpool HTTP {status}: " + EP.explain(
                 status, payload, kind=self.kind or EP.resolve(base_url)[0], host=PV.host(base_url),
@@ -915,10 +916,14 @@ class SimpleLedger:
         shape = ("openai" if anthropic and sse_reply                  # a streamed Anthropic reply is assembled as chat
                  else "anthropic" if anthropic else "responses" if wire == "responses" else "openai")
         if not _PS._is_reply(shape, payload):
-            txt = payload.get("raw") if isinstance(payload, dict) and "raw" in payload else _PS._not_reply_msg(payload)
-            if isinstance(payload, dict) and not payload.get("error") and "raw" not in payload:
-                txt = json.dumps(payload)[:200]
-            raise RuntimeError(f"meshpool HTTP 200 but not a model reply: {str(txt)[:200]}")
+            if isinstance(payload, dict) and "raw" in payload:
+                txt = EP.redact_key(str(payload["raw"]), api_key)
+            elif isinstance(payload, dict) and not payload.get("error"):
+                from meshpool_harness.core.private_words import walk
+                txt = json.dumps(walk(payload, lambda s: EP.redact_key(s, api_key)))
+            else:
+                txt = _PS._not_reply_msg(payload, api_key)
+            raise RuntimeError(f"meshpool HTTP 200 but not a model reply: {txt[:200]}")
         if anthropic:
             return normalize_reply(payload) if sse_reply else AW.from_response(payload)
         return from_responses(payload) if wire == "responses" else normalize_reply(payload)

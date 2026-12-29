@@ -1,6 +1,7 @@
 """Harness registry: the built-in agents plus every ACP agent described by a .json file in <home>/harnesses."""
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import re
@@ -1143,6 +1144,45 @@ def api_key() -> str:
 def base_url() -> str:
     from meshpool_harness import providers as PV
     return PV.key_base()
+
+
+KEY_ENV_SUFFIXES = ("_KEY", "_TOKEN")
+
+
+def error_keys(harness: dict | None, agent=None) -> tuple[str, ...]:
+    """Keys from the process environment or current launch settings, without starting a process or relay."""
+    keys = set()
+    with contextlib.suppress(Exception):      # an unreadable setting must not hide the error
+        m = harness or {}
+        if m.get("type") not in ("acp", "pi"):
+            return ()
+        pi, prepare = m.get("type") == "pi", m.get("prepare")
+        started = getattr(agent, "_started_keys", None)
+        if started is None:
+            env = {**os.environ, **(m.get("env") or {})}
+            for name in m.get("env_unset") or ():
+                env.pop(name, None)
+            keys.update(str(v) for name, v in env.items() if v and name.endswith(KEY_ENV_SUFFIXES))
+            if pi or prepare in ("hermes", "opencode", "openhands"):
+                from meshpool_harness.core import chatgpt_relay, key_relay
+                keys.add(key_relay._STATE["token"])
+                if prepare != "opencode":
+                    keys.add(chatgpt_relay._STATE["token"])
+        else:
+            keys.update(started)
+        if pi or m.get("provider") == "key" or prepare in ("hermes", "opencode", "openhands"):
+            from meshpool_harness import providers as PV
+            keys.add(PV.key())
+    return tuple(sorted((k for k in keys if isinstance(k, str) and len(k) >= 8), key=len, reverse=True))
+
+
+def hide_keys(text, harness: dict | None, agent=None) -> str:
+    """`text` of an outside engine without the keys it works with. Before any cut: half a key is not recognised."""
+    from meshpool_harness.core.endpoint import redact_key
+    text = str(text or "")
+    for key in error_keys(harness, agent):
+        text = redact_key(text, key)
+    return text
 
 
 def _launch(hid: str, prov: str | None) -> dict:
