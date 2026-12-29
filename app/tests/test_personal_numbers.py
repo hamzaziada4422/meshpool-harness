@@ -1,16 +1,14 @@
 """Tests for personal-number redaction edge cases and diagnostics._clean."""
 import time
 
-import pytest
-
 from meshpool_harness import config as C
 from meshpool_harness import diagnostics as DG
 from meshpool_harness.core import private_words as PW
-from meshpool_harness.redact import HIDDEN, redact, scrub_personal
+from meshpool_harness.redact import HIDDEN, redact
 
 
-def test_clean_is_fast_on_long_lines_and_keeps_assignment_redaction():
-    """Long repeated lines clean quickly (they took minutes) while named secret assignments stay hidden."""
+def test_a_long_line_is_quick_and_keeps_assignment_redaction():
+    """Copy diagnostics and a chat request are quick on long repeated lines, while named secret assignments stay hidden."""
     # Check the shorter reproducer first so a regression fails fast instead of hanging on 64 KB.
     lines = [
         "notoken-" * 200,
@@ -20,12 +18,20 @@ def test_clean_is_fast_on_long_lines_and_keeps_assignment_redaction():
         "a." * 32000,
         "1 " * 32000,
         "+1 " * 21334,
+        "C:\\n" * 13000,
+        "\\bob@" * 13000,
+        "\\n" * 21000 + "@",
+        "a@" * 32000,
+        "\\u0061" * 10000,
+        "[email-1" * 8000,
     ]
     for line in lines:
         t0 = time.perf_counter()
-        out = DG._clean(line)
+        shown = DG._log_line(line, "")
+        assert len(shown) <= 400 and (shown in line or shown == "(one long word)")
+        for numbers in (True, False):
+            assert PW.PrivateWords().hide(line, numbers) == line
         assert time.perf_counter() - t0 < 5.0, (line[:16], len(line))
-        assert out == line
 
     assert redact("OPENAI_API_KEY=abcdef123456") == f"OPENAI_API_KEY={HIDDEN}"
     assert redact('"client_secret": "zzzzzzzzzzzz"') == f'"client_secret": "{HIDDEN}"'
