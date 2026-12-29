@@ -171,6 +171,11 @@ def test_edit_and_try_again_go_back_to_their_own_message(page, app):
     # Try again under the last reply redoes that reply only
     page.fill("#input", "")
     ep = page.evaluate("S.cur.view.epoch")
+    # the button is drawn a moment after the reply: before that the last one is the reply's before it, and that one runs again
+    page.wait_for_function("""() => {
+      const u = [...document.querySelectorAll('#col .msg-user')].pop(), b = [...document.querySelectorAll("#col .racts010 [data-ra='retry']")].pop();
+      return !!(u && b && u.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+    }""", timeout=30000)
     page.locator("#col .racts010 [data-ra='retry']").last.click(force=True)
     page.wait_for_function("e => S.cur.view.epoch !== e", arg=ep, timeout=30000)        # the rewind happened
     page.wait_for_function("() => (S.cur.view.turns || []).some(t => t.title === 'make the file d2.txt' && t.done && t.changed && t.changed.length)",
@@ -215,6 +220,40 @@ def test_edit_rewind_and_undo_keep_a_draft(page, app):
     assert _until(lambda: (Path(app["proj"]) / "e9.txt").exists())
     assert page.input_value("#input") == "draft three"
     assert not (Path(app["proj"]) / "e1.txt").exists()
+    assert page.errors == [], page.errors
+
+
+def test_a_look_that_crosses_a_rewind_does_not_hide_the_earlier_messages(page, app):
+    """The page looks at the chat every few seconds. A look asked for before a rewind and answered after it holds only the
+    end of the chat; taken as the start of the new list, it left every earlier message off the screen."""
+    page.evaluate("p => { S.draft.project = p; S.draft.mode = 'auto'; renderHero(); }", app["proj"])
+    page.fill("#input", "make the file g1.txt")
+    page.press("#input", "Enter")
+    page.wait_for_function("() => S.cur && S.cur.view && S.cur.view.workdir", timeout=60000)
+    _idle(page, app, 1)
+    _send(page, app, "make the file g2.txt", 2)
+    _send(page, app, "make the file g3.txt", 3)
+    page.wait_for_function("() => document.querySelectorAll('#col .turnfoot [data-undo]').length === 3", timeout=30000)
+    crossed = page.evaluate("""async () => {
+      const cur = S.cur, real = window.fetch, ei = +[...document.querySelectorAll('#col .msg-user')].pop().dataset.ei;
+      let open, came; const rewound = new Promise(r => open = r), old = new Promise(r => came = r); let looks = 0;
+      window.fetch = async (u, o) => {
+        if (!String(u).includes(`/api/agent/${cur.id}?since=`)) return real(u, o);
+        if (++looks === 1) {                          // it had all but the rewind's own last line, "Rewound. ...", and brings that
+          await rewound; const all = await (await real(String(u).replace(/since=\\d+/, "since=0"), o)).json();
+          const r = await real(String(u).replace(/since=\\d+/, "since=" + (all.total - 1)), o); setTimeout(came, 200); return r;
+        }
+        await old; return real(u, o);                 // the new list, after it
+      };
+      try {
+        clearTimeout(cur.pollT); const look = poll();
+        const back = rewind010(ei); await new Promise(r => { const t = setInterval(() => { if (cur.epoch === -2) { clearInterval(t); r(); } }, 5); });
+        open(); await look; await back;
+      } finally { window.fetch = real; }
+      return looks;
+    }""")
+    assert crossed >= 2, crossed
+    assert _until(lambda: _users(page) == ["make the file g1.txt", "make the file g2.txt"], 10), _users(page)
     assert page.errors == [], page.errors
 
 

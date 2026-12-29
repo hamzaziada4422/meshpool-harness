@@ -1727,12 +1727,12 @@ function plainApproval(ev, folder) {   // the plain line, never the title twice
   return `${!f && line.replace(/\?$/, "") === String(ev.title || "").replace(/\?$/, "") ? "" : `<p class="apone">${esc(apPlain(line))}</p>`}${f ? `<div class="apfile"><span class="apfn">${esc(f.name)}</span><pre>${esc(f.text)}</pre></div>` : ""}<details class="apdet"><summary>${T("file.details")}</summary><pre>${esc(ev.detail)}</pre></details>`;
 }
 function resetChat(cur) {                        // the history changed under us (undo, rewind): rebuild from the start
-  stopStream(cur); cur.total = 0; cur.next = 0; cur.log = []; cur.epoch = -2; cur.turn = 0; beginStage(cur);
+  stopStream(cur); cur.total = 0; cur.next = 0; cur.log = []; cur.epoch = -2; cur.turn = 0; cur.resets = (cur.resets || 0) + 1; beginStage(cur);
 }
 async function poll() {
   const cur = S.cur; if (!cur || cur.slicing) return;        // its history is being drawn: that ends in a poll of its own
   clearTimeout(cur.pollT);
-  let v;
+  let v; const resets = cur.resets;
   try { v = await api(`/api/agent/${cur.id}?since=${cur.total}`); }
   catch (e) {
     if (S.cur !== cur) return;
@@ -1750,6 +1750,7 @@ async function poll() {
     return;
   }
   if (S.cur !== cur || cur.slicing) return;         // an answer that crossed another one: the first is being drawn
+  if (cur.resets !== resets) return poll();         // asked before an undo or rewind: only the end of the chat, never its start
   if (cur.fails) { cur.fails = 0; $("#pollErr")?.remove(); }
   if (cur.stage && !cur.total && (v.events || []).length > SLICE * 2) {
     const st = cur.stage; cur.slicing = true;
