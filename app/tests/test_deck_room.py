@@ -338,8 +338,8 @@ def test_a_part_is_not_measured_again_for_every_shape_below_it(tmp_path):
 
 def test_the_shapes_of_a_page_are_not_read_again_for_every_part(tmp_path, monkeypatch):
     """Twelve texts beside eighty small shapes took ten times longer to save: every text had all shapes read again."""
-    read, each = [], SlideShapes.__iter__
-    monkeypatch.setattr(SlideShapes, "__iter__", lambda shapes: read.append(1) or each(shapes))
+    read, each = [], SlideShapes.__iter__                       # by page: another test's thread may be reading a deck of its own
+    monkeypatch.setattr(SlideShapes, "__iter__", lambda shapes: read.append(shapes._element) or each(shapes))
 
     def reads(texts):
         d = Deck()
@@ -349,7 +349,7 @@ def test_the_shapes_of_a_page_are_not_read_again_for_every_part(tmp_path, monkey
         p.slide.shapes.add_shape(1, 11_000_000, 400_000, 300_000, 300_000)
         read.clear()
         d.save(tmp_path / "m.pptx")
-        return len(read)
+        return sum(el is p.slide.shapes._element for el in read)
     few = reads(2)
     assert 0 < few and reads(12) == few
 
