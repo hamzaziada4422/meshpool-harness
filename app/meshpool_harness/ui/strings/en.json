@@ -473,6 +473,7 @@
  "onb.cap_none": "No spending limit is set. You can set one in Settings, Plan and billing.",
  "onb.folders_added": "Added {names}. New chats work in {folder}. Add more any time with Add a folder in the sidebar.",
  "onb.home_allowed": "meshpool can work anywhere in your home folder. It asks before real destruction or sending something private. Change this any time in Settings, Permissions.",
+ "onb.mode_skip": "New chats start in “{skip}”: agents work without stopping you. They ask before real destruction or sending something private, but that check does not catch every command. To be asked first, choose “{ask}” in Settings, Permissions.",
  "onb.back": "Back",
  "onb.copy_past_chats": "Copy my past chats from {apps} into meshpool ({n})",
  "onb.chats_imported": "Chats imported: {n}",

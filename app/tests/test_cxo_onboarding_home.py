@@ -159,6 +159,21 @@ def test_u_ob3_an_accepted_meshpool_key_says_where_to_add_credit(app, page):  # 
     assert page.errors == [], page.errors
 
 
+def test_the_first_start_says_in_which_mode_new_chats_start(app, page):  # noqa: F811
+    """A new person reads on the last set-up step that agents work without asking, and where to change that."""
+    page.evaluate("() => { S.settings.new_chat_mode = 'skip'; permStep(); }")
+    page.wait_for_selector("#onbPerm")
+    said = page.locator("#oMode").text_content()
+    assert "Skip permissions" in said and "does not catch every command" in said and "Asks before risky steps" in said and "Settings, Permissions" in said, said
+    assert page.locator("#oMode").is_visible()
+    _onb_clear(page)
+    page.evaluate("() => { S.settings.new_chat_mode = 'ask'; permStep(); }")          # a saved mode, or a company's limit
+    page.wait_for_selector("#onbPerm")
+    assert page.locator("#oMode").count() == 0
+    _onb_clear(page)
+    assert page.errors == [], page.errors
+
+
 def test_u_ob5_u_ob6_safest_choice_is_selected_and_home_folder_is_last_and_quiet(app, page):  # noqa: F811
     page.evaluate("() => { S.pj = []; permStep(); }")
     page.wait_for_selector("#onbPerm [data-scope]")
