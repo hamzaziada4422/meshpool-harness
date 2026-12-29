@@ -192,6 +192,22 @@ def test_days_of_another_account_are_left_out_when_the_key_changes_meanwhile(acc
     assert usage_view.summary(parts=("key",)) == {"key": {"spent": 1.0}}
 
 
+def test_days_are_left_out_when_the_key_changes_while_they_are_read(account, monkeypatch):
+    quota = {"object": "meshpool.quota", "seat_month_to_date_usd": 1}
+    monkeypatch.setattr(EP, "urlopen", lambda req, timeout: daily([{"date": "2026-12-28", "cost_usd": 1.25}]) if "daily" in req.full_url
+                        else io.BytesIO(json.dumps(quota).encode()))
+    assert usage_view.summary(fresh=True, parts=("key",))["key"]["billed"] == ROWS
+    result = Future.result
+
+    def finish(future, timeout=None):
+        account[1] = "hm9-Jv10yyCb73_bb22"                                # the person switches during the wait
+        return result(future, timeout)
+
+    monkeypatch.setattr(Future, "result", finish)
+    key = usage_view.summary(fresh=True, parts=("key",))["key"]
+    assert key["spent"] == 1 and "billed" not in key
+
+
 def test_usage_shows_account_days_below_the_local_days():
     settings = (UI / "settings.js").read_text(encoding="utf-8")
     card = settings.split('} else if (sec === "usage") {', 1)[1].split("const box = b.closest", 1)[0]

@@ -228,7 +228,7 @@ def set_capability(cid: str, on: bool) -> list[dict]:
 
 
 # ---------- spend ---------------------------------------------------------------------------------------------------------
-_SPEND = {"t": 0.0, "v": None, "account": None}
+_SPEND = {"t": 0.0, "v": None, "account": None}       # and "probed": {account: (when, answer)} of the last minute's paid calls
 
 
 def _quota_amount(value) -> float | None:
@@ -257,7 +257,7 @@ def _read_quota(base: str, key: str) -> dict | None:
     try:
         req = urllib.request.Request(base.rstrip("/") + "/usage/quota",
                                      headers={"Authorization": "Bearer " + key, "Accept": "application/json", "User-Agent": "Meshpool"})
-        with EP.urlopen(req, timeout=4) as resp:
+        with EP.urlopen(req, timeout=2) as resp:           # beside the reads below, so a slow one costs little
             data = json.loads(resp.read(200_000).decode("utf-8", "replace"))
     except Exception as exc:  # noqa: BLE001 - the key page and probe are still available
         swallowed(exc, "ui.account_api.key_spend", key=key)
@@ -267,7 +267,7 @@ def _read_quota(base: str, key: str) -> dict | None:
 
     seat = (_quota_amount(data.get("seat_month_to_date_usd")), _quota_amount(data.get("seat_monthly_budget_usd")))
     company = (_quota_amount(data.get("month_to_date_usd")), _quota_amount(data.get("monthly_budget_usd")))
-    wallet = None if str(data.get("billing_mode")).upper() == "POSTPAID" else _quota_amount(data.get("wallet_balance_usd"))
+    wallet = _quota_amount(data.get("wallet_balance_usd")) if str(data.get("billing_mode")).upper() == "PREPAID" else None      # else it limits nothing
     own = seat[0] is not None or (company[0] is None and seat[1] is not None)
     spent, budget = seat if own else company
 
@@ -422,8 +422,18 @@ def key_spend(force: bool = False) -> dict:
                         res["budget"] = round(mx, 2)
             except Exception as _e:  # noqa: BLE001
                 swallowed(_e, "ui.account_api.key_spend", key=key)
-            if not res["available"]:
-                _probe_spend(res, key, base)
+            if not res["available"]:                   # this one is paid: once a minute for each account, also after a switch and back
+                probed = _SPEND.setdefault("probed", {})
+                if cached["v"] is None:
+                    probed.clear()
+                for old in [a for a, (at, _) in probed.items() if time.time() - at >= 60]:
+                    del probed[old]
+                if account in probed and not force:
+                    res.update(probed[account][1])
+                else:
+                    asked = time.time()
+                    _probe_spend(res, key, base)
+                    probed[account] = (asked, dict(res))
     except Exception as _e:  # noqa: BLE001 - the page says "not available"; never an error for this
         swallowed(_e, "ui.account_api.key_spend", key=key)
     if res["budget"] is not None and res["spent"] is not None and res["spent"] >= res["budget"]:

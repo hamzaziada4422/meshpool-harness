@@ -52,7 +52,7 @@ def test_quota_is_the_only_request_when_it_has_figures(gateway, monkeypatch, bas
     assert SV.key_spend() == {"available": True, "spent": 1.25, "budget": 20, "source": "quota", "own": True, "left": 12.5,
                               "models": [{"label": "Balanced (***)", "spent": 1, "budget": 5},
                                          {"label": "Fast (***)", "spent": 0, "budget": 2}]}
-    assert seen == [("/v1/usage/quota", "GET", f"Bearer {KEY}", 4, True)]
+    assert seen == [("/v1/usage/quota", "GET", f"Bearer {KEY}", 2, True)]
 
 
 @pytest.mark.parametrize("host", ["api.example.com", "127.example.com", "notmeshpool.ai", "meshpool.ai.example.com", "meshpool.ai@elsewhere.test"])
@@ -76,6 +76,7 @@ def test_other_hosts_keep_the_key_page(gateway, monkeypatch, host):
     ((1, 2), (2, 10), 0, "POSTPAID", None, 1),
     ((1, 2), (2, 10), None, "POSTPAID", None, 1),
     ((0.99996, 1), (2, 10), None, "POSTPAID", None, 0.00004),
+    ((1, 20), (4, 10), "0", None, None, 6),                      # a service that does not say how the account pays
 ])
 def test_left_and_limit_use_the_figures(gateway, seat, month, wallet, mode, limit, left):
     replies, _ = gateway
@@ -95,7 +96,7 @@ def test_left_and_limit_use_the_figures(gateway, seat, month, wallet, mode, limi
     ({"month_to_date_usd": 4}, {"spent": 4, "budget": None, "own": False}),
     ({"seat_monthly_budget_usd": 1, "month_to_date_usd": 4, "monthly_budget_usd": 9}, {"spent": 4, "budget": 9, "own": False, "left": 5}),
     ({"seat_monthly_budget_usd": 1}, {"spent": None, "budget": 1}),
-    ({"wallet_balance_usd": "0"}, {"spent": None, "budget": None, "left": 0, "limit": "credit", "no_credit": True}),
+    ({"wallet_balance_usd": "0", "billing_mode": "PREPAID"}, {"spent": None, "budget": None, "left": 0, "limit": "credit", "no_credit": True}),
     ({"model_quota": [{"label": "Fast", "spend_usd": 1, "budget_usd": 2}]},
      {"spent": None, "budget": None, "models": [{"label": "Fast", "spent": 1, "budget": 2}]}),
 ])
@@ -145,6 +146,23 @@ def test_cache_is_for_one_key_and_address(gateway, monkeypatch):
     assert SV.key_spend()["spent"] == 3
     assert len(seen) == 3
     assert KEY not in repr(SV._SPEND) and NEXT_KEY not in repr(SV._SPEND)
+
+
+def test_the_paid_call_is_sent_once_a_minute_also_after_a_switch_and_back(gateway, monkeypatch):
+    replies, seen = gateway
+    replies["/v1/chat/completions"] = ({}, {"x-litellm-key-spend": "3.25"})
+    paid = lambda: [call[2] for call in seen if call[0] == "/v1/chat/completions"]  # noqa: E731
+    first = SV.key_spend()
+    monkeypatch.setenv("MESHPOOL_API_KEY", NEXT_KEY)
+    replies["/key/info"] = ({"info": {"spend": "1"}}, {})
+    assert SV.key_spend()["spent"] == 1
+    monkeypatch.setenv("MESHPOOL_API_KEY", KEY)
+    del replies["/key/info"]
+    assert SV.key_spend() == first and first["spent"] == 3.25
+    assert paid() == [f"Bearer {KEY}"]
+    SV.key_spend(force=True)
+    assert len(paid()) == 2
+    assert KEY not in repr(SV._SPEND)
 
 
 def test_errors_hide_the_key_before_the_log_line_is_cut(gateway, monkeypatch, capsys):
