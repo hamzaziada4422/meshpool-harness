@@ -473,8 +473,7 @@ def _engine_model_failure(manifest, since: int | None, session: str | None = Non
     hits = list(_GAVE_UP.finditer(new))
     if not hits:
         return ""
-    code, why = _GAVE_UP.search(hide_keys(new[hits[-1].start():].split("\n", 1)[0], manifest, agent)).groups()     # before "|" ends it
-    code = code or ""
+    code, why = hits[-1][1] or "", hits[-1][2]
     from meshpool_harness.core import own_limits as OL
     own = OL.words((f"HTTP {code}: " if code else "") + why)
     if own:
@@ -486,6 +485,7 @@ def _engine_model_failure(manifest, since: int | None, session: str | None = Non
     if code in ("401", "403"):
         from meshpool_harness.core import errtext as _ETs
         return "The work stopped before it finished. " + _ETs.key_rejected()
+    why = hide_keys(new[hits[-1].start(2):], manifest, agent, len(why))
     why = re.sub(r"\s+", " ", why).strip()[:160]
     return (f"The model service failed{f' ({code})' if code else ''}{': ' + why if why else ''}, so the work stopped "
             "before it finished. Send your message again to continue; the files made so far are kept.")

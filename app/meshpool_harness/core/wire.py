@@ -552,13 +552,15 @@ def _count_thinking(usage: dict, shown: str) -> dict:
     return {**usage, "completion_tokens": out + think, **({"total_tokens": total + think} if total else {})}
 
 
-def sse_to_chat(lines, *, on_text=None, on_reasoning=None, data_idle=None, check=None, room=0, live_calls=None) -> dict:
+def sse_to_chat(lines, *, on_text=None, on_reasoning=None, data_idle=None, check=None, room=0, live_calls=None, key="") -> dict:
     """Assemble a streamed chat-completions reply (SSE lines) into the non-streamed response shape: content,
     tool calls (deltas merged by index), reasoning text and the final usage chunk.
     on_text gets the answer text as it arrives (without <think> blocks), on_reasoning the reasoning deltas and the
     think text. data_idle: end the read when only keep-alives arrive for that many seconds. check(): once per line.
     room: the tokens a reply holds here (modelcaps.reply_room): a stream that just closes there was cut at the limit.
-    live_calls: a dict that holds the tool calls as they arrive, for a reply that is stopped half-way."""
+    live_calls: a dict that holds the tool calls as they arrive, for a reply that is stopped half-way.
+    key: the key of the call, left out of an error's words."""
+    from .endpoint import shown
     from .stream import ThinkSplitter, iter_sse
     content, reasoning, usage, finish, rid = [], [], {}, None, None
     calls: dict = live_calls if live_calls is not None else {}
@@ -660,8 +662,8 @@ def sse_to_chat(lines, *, on_text=None, on_reasoning=None, data_idle=None, check
         if isinstance(whole, dict) and whole.get("error"):
             err = whole["error"]
             msg = (err.get("message") if isinstance(err, dict) else str(err)) or json.dumps(err)[:300]
-            raise RuntimeError(f"meshpool HTTP 200 but not a model reply: {str(msg)[:200]}")   # a 200: not transient
-        raise RuntimeError("meshpool HTTP 200 but not a model reply: " + "\n".join(plain)[:200])
+            raise RuntimeError(f"meshpool HTTP 200 but not a model reply: {shown(str(msg), 200, key)}")   # a 200: not transient
+        raise RuntimeError("meshpool HTTP 200 but not a model reply: " + shown("\n".join(plain), 200, key))
     if finish is None and not done and room:             # closed where the room ends: cut there, not a lost connection
         from .modelcaps import _reply_size
         size = _reply_size(usage) or sum(len(str(x)) for x in content + reasoning + [c["function"]["arguments"] for c in calls.values()]) / 4
@@ -847,7 +849,7 @@ class SimpleLedger:
                                 asm.feed(ev_name, ev_data)
                             rw = json.dumps(asm.result()).encode()
                         else:
-                            rw = json.dumps(sse_to_chat(lines, data_idle=timeout, **({"room": room} if room else {}))).encode()
+                            rw = json.dumps(sse_to_chat(lines, data_idle=timeout, key=api_key, **({"room": room} if room else {}))).encode()
                     else:
                         rw = ST.read_body(r, timeout)
             except urllib.error.HTTPError as e:
@@ -901,11 +903,15 @@ class SimpleLedger:
             # no caller handles. It is a dropped connection: said as one, so the agent's retry sends it again.
             raise RuntimeError(f"meshpool HTTP 0: the reply was cut off before it ended ({len(raw)} bytes of JSON "
                                "that does not parse); the connection dropped mid-reply")
-        payload = json.loads(raw.decode("utf-8", "replace")) if raw[:1] in (b"{", b"[") else {
-            "raw": EP.shown(raw[:300].decode("utf-8", "replace"), raw[:300 + len(api_key or "")].decode("utf-8", "replace"), api_key)}
+        words = raw[:300].decode("utf-8", "replace") if raw[:1] not in (b"{", b"[") else None
+        whole = words + raw[300:301 + len(api_key or "")].decode("utf-8", "replace") if words else ""      # with what the cut went through
+        payload = {"raw": words} if words is not None else json.loads(raw.decode("utf-8", "replace"))
         if status == 0 and isinstance(payload, dict) and payload.get("raw"):             # no reply at all: the cause (a TLS certificate, a timeout) is the text
-            raise RuntimeError(f"meshpool HTTP 0: {EP.redact_key(str(payload['raw']), api_key)}")
+            txt = str(payload["raw"])
+            raise RuntimeError(f"meshpool HTTP 0: {EP.shown(whole or txt, len(txt), api_key)}")
         if status != 200:
+            if words:
+                payload = {"raw": EP.shown(whole, len(words), api_key)}
             err = RuntimeError(f"meshpool HTTP {status}: " + EP.explain(
                 status, payload, kind=self.kind or EP.resolve(base_url)[0], host=PV.host(base_url),
                 model=body.get("model", ""), key=api_key, api_version=self.api_version or EP.resolve(base_url)[1])
@@ -916,11 +922,14 @@ class SimpleLedger:
         shape = ("openai" if anthropic and sse_reply                  # a streamed Anthropic reply is assembled as chat
                  else "anthropic" if anthropic else "responses" if wire == "responses" else "openai")
         if not _PS._is_reply(shape, payload):
-            txt = payload.get("raw") if isinstance(payload, dict) and "raw" in payload else _PS._not_reply_msg(payload, api_key)
-            if isinstance(payload, dict) and not payload.get("error") and "raw" not in payload:
-                txt = json.dumps(payload)
-            txt, as_json = str(txt), json.dumps(api_key or "")[1:-1]             # a key with a quote in it reads otherwise in JSON
-            raise RuntimeError(f"meshpool HTTP 200 but not a model reply: {EP.shown(txt[:200], txt, api_key, as_json)}")
+            if words:
+                txt = EP.shown(whole, min(200, len(words)), api_key)
+            elif isinstance(payload, dict) and ("raw" in payload or not payload.get("error")):
+                txt = str(payload["raw"]) if "raw" in payload else json.dumps(payload)
+                txt = EP.shown(txt, 200, api_key, json.dumps(api_key or "")[1:-1])     # a key with a quote in it reads otherwise in JSON
+            else:
+                txt = _PS._not_reply_msg(payload, api_key)
+            raise RuntimeError(f"meshpool HTTP 200 but not a model reply: {txt}")
         if anthropic:
             return normalize_reply(payload) if sse_reply else AW.from_response(payload)
         return from_responses(payload) if wire == "responses" else normalize_reply(payload)

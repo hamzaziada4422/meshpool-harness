@@ -137,7 +137,7 @@ def _not_reply_msg(data, key="") -> str:
     from meshpool_harness.core.errtext import _from_json
     txt = _from_json(data) if isinstance(data, (dict, list)) else ""
     if txt:
-        return EP.shown(str(txt)[:200], str(txt), key)
+        return EP.shown(str(txt), 200, key)
     return "The address answered, but not like a model API."
 
 

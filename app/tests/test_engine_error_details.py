@@ -156,7 +156,7 @@ def test_hermes_reason_is_cleaned_before_a_bar_ends_it(tmp_path, monkeypatch):
     monkeypatch.setattr(acp, "_engine_log", lambda _manifest: log)
     monkeypatch.setattr(PV, "key", lambda: "zq7-Kd93mmAx|81_tt04")
     msg = acp._engine_model_failure({"id": "hermes", "type": "acp", "prepare": "hermes"}, 0)
-    assert "(500): Refused *** today, so" in msg
+    assert "(500): Refused ***, so" in msg
 
 
 def test_a_failed_start_is_kept_without_the_key(tmp_path, monkeypatch):
@@ -183,3 +183,21 @@ def test_an_empty_error_field_reads_as_before(tmp_path, monkeypatch):
     agent = pi_rpc.PiAgent({"id": "pi", "type": "pi"}, str(tmp_path), mode="ask")
     agent._on({"type": "extension_error", "error": None})
     assert agent.events[-1]["text"] == "Pi extension error: None"
+
+
+def test_the_hermes_reason_is_found_as_before(tmp_path, monkeypatch):
+    """The reason may stand on the next line, and a setting may read like the log's own words."""
+    log = tmp_path / "errors.log"
+    log.write_text("API call failed after 3 retries.\nHTTP 500: Service unavailable.\n")
+    monkeypatch.setattr(acp, "_engine_log", lambda _manifest: log)
+    manifest = {"id": "hermes", "type": "acp", "prepare": "hermes", "env": {"CUSTOM_PASSWORD": "API call failed after"}}
+    assert "(500): Service unavailable., so" in acp._engine_model_failure(manifest, 0)
+
+
+def test_a_long_add_on_error_is_read_only_as_far_as_it_is_shown(tmp_path, monkeypatch):
+    from meshpool_harness.core import endpoint as EP
+    seen = []
+    real = EP.re.finditer
+    monkeypatch.setattr(EP.re, "finditer", lambda p, t, *a: seen.append(len(t)) or real(p, t, *a))
+    HR.hide_keys("x" * 3_000_000, {"type": "acp"}, SimpleNamespace(_started_keys=(KEY,)), 300)
+    assert seen and max(seen) < 400

@@ -1180,13 +1180,11 @@ def error_keys(harness: dict | None, agent=None) -> tuple[str, ...]:
     return tuple(sorted((k for k in keys if isinstance(k, str) and len(k) >= 8), key=len, reverse=True))
 
 
-def hide_keys(text, harness: dict | None, agent=None) -> str:
-    """`text` of an outside engine without the keys it works with. Before any cut: half a key is not recognised."""
-    from meshpool_harness.core.endpoint import redact_key
+def hide_keys(text, harness: dict | None, agent=None, n: int | None = None) -> str:
+    """`text` of an outside engine, or its first `n` letters, without the keys it works with."""
+    from meshpool_harness.core.endpoint import shown
     text = str(text)
-    for key in error_keys(harness, agent):
-        text = redact_key(text, key)
-    return text
+    return shown(text, len(text) if n is None else n, *error_keys(harness, agent))
 
 
 def _launch(hid: str, prov: str | None) -> dict:

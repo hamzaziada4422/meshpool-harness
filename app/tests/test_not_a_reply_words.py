@@ -94,3 +94,22 @@ def test_wire_keeps_original_text_when_answer_has_no_key(chat_error):
 def test_no_answer_at_all_is_plain_before_the_long_text_is_cut(chat_error):
     words = "x" * 290 + " "
     assert chat_error(0, f"{words}{KEY} refused".encode()) == "meshpool HTTP 0: " + f"{words}***"
+
+
+def test_a_shorter_text_after_the_clean_up_brings_no_word_in(chat_error):
+    long_key = "zq7-Kd93mmAx81_tt04-Lm82ttWy19-Rs27ssKx54-Pw66hh"
+    said = chat_error(200, f"Refused {long_key} {'x' * 135} upstream".encode(), long_key)
+    assert said == NOT_A_REPLY + f"Refused *** {'x' * 135} upstream"[:200 - len(long_key) + 3]
+    assert "upstream" not in said
+
+
+def test_part_of_a_longer_word_is_not_a_key(chat_error):
+    words = "x" * 191 + " authentication refused"
+    assert chat_error(200, {"error": words}, "authenti") == NOT_A_REPLY + words[:200]
+
+
+@pytest.mark.parametrize("body", [json.dumps({"error": f"{WORDS}{KEY} refused"}), f"{WORDS}{KEY} refused"])
+def test_a_streamed_answer_that_is_no_reply_is_cleaned_too(body):
+    with pytest.raises(RuntimeError) as caught:
+        W.sse_to_chat([line.encode() for line in body.splitlines(keepends=True)], key=KEY)
+    assert str(caught.value) == NOT_A_REPLY + f"{WORDS}***"

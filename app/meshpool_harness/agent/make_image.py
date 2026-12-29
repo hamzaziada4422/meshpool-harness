@@ -659,7 +659,7 @@ def _why(st: int, d: dict, base: str, key: str = "") -> str:
     if st == 413:
         return "The picture is too large for the image service. Make it smaller and try again."
     if 400 <= st < 500 and said and not re.search(r"[{}<>]|https?:", said):
-        return "The image service did not accept this request. It said: " + EP.shown(said[:240], said, key)
+        return "The image service did not accept this request. It said: " + EP.shown(said, 240, key)
     return "The image service had a problem, so this did not work. Try again in a minute."
 
 
