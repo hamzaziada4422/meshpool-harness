@@ -594,8 +594,10 @@ def sse_to_chat(lines, *, on_text=None, on_reasoning=None, data_idle=None, check
                 code = err.get("code") or err.get("status") if isinstance(err, dict) else None
                 stated = str(code).isdigit() and 400 <= int(code) < 600
                 code = int(code) if stated else 502          # no status given: retried like a server error
-                named = "" if stated or not isinstance(err, dict) else "".join(
-                    f" [{k}: {str(err[k])[:80]}]" for k in ("code", "type") if isinstance(err.get(k), str))
+                from meshpool_harness.core.client import _SPENT_CODE
+                named = "" if not isinstance(err, dict) else "".join(       # with a status only the word that says the allowance is spent
+                    f" [{k}: {str(err[k])[:80]}]" for k in ("code", "type") if isinstance(err.get(k), str)
+                    and (not stated or re.search(_SPENT_CODE, err[k], re.I)))
                 raise RuntimeError(f"meshpool HTTP {code}: {msg}{named}" + ("" if stated else " (an error event in the reply stream)"))
             rid = ev.get("id") or rid
             if ev.get("usage"):

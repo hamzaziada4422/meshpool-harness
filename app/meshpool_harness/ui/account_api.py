@@ -290,6 +290,9 @@ def _read_quota(base: str, key: str) -> dict | None:
            "state": "" if data.get("state") is None else _without_key(data.get("state"), key),
            "message": "" if msg is None else _without_key(msg, key),
            "wallet": wallet, "models": models}
+    left = [mx - sp for sp, mx in ((seat_sp, seat_mx), (month_sp, month_mx)) if sp is not None and mx is not None]
+    if left:
+        res["left"] = round(max(0.0, min(left)), 6)      # the smaller of the person's room and the company's
     reached = any(sp is not None and mx is not None and sp >= mx for sp, mx in ((seat_sp, seat_mx), (month_sp, month_mx)))
     if reached or (wallet is not None and wallet <= 0) or res["state"] in ("EXHAUSTED_SEAT", "EXHAUSTED_TENANT"):
         res["no_credit"] = True                    # the person's limit, the company's, or the prepaid credit is used up
@@ -425,6 +428,7 @@ def usage_by_day(days: int = 30) -> list[dict]:
     first = min((float(r.get("ts") or 0) for r in recs), default=0.0)
     buckets: dict[str, dict] = {}
     key_cost = U.key_cost_by_day(recs)                 # N3: what the key itself was charged that day, where it said
+    billed: dict = {}
     try:
         key, base = PV.key(), PV.key_base()
         if key and _asks_quota(base):
@@ -439,7 +443,8 @@ def usage_by_day(days: int = 30) -> list[dict]:
     except Exception as _e:  # noqa: BLE001 - billed read is optional; keep ledger and header figures
         swallowed(_e, "ui.account_api.usage_by_day")
     for day, b in U.summarize(recs)["by_day"].items():
-        buckets[day] = {"day": day, "in": b["in"], "out": b["out"], "calls": b["calls"], "cost": round(b["cost"], 6),
+        buckets[day] = {"day": day, "key_cost_utc": day in billed,       # the service's days are UTC days, these are this computer's
+                        "in": b["in"], "out": b["out"], "calls": b["calls"], "cost": round(b["cost"], 6),
                         "unpriced_calls": b["unpriced_calls"], "saved": round(b.get("saved", 0.0), 6), "list_calls": b.get("list_calls", 0),
                         "key_cost": key_cost.get(day)}
     first_day = time.strftime("%Y-%m-%d", time.localtime(first)) if first else ""
@@ -453,7 +458,7 @@ def usage_by_day(days: int = 30) -> list[dict]:
         if first_day and day >= first_day:
             continue
         b = buckets.setdefault(day, {"day": day, "in": 0, "out": 0, "calls": 0, "cost": 0.0, "unpriced_calls": 0,
-                                     "key_cost": key_cost.get(day)})
+                                     "key_cost": key_cost.get(day), "key_cost_utc": day in billed})
         b["in"] += int(u.get("in") or 0)
         b["out"] += int(u.get("out") or 0)
         b["calls"] += int(u.get("calls") or 0)

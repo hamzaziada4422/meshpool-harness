@@ -161,6 +161,7 @@ def classify_error(msg: str) -> str:
                                   r"token limit", re.I),
                        re.compile(r"image|vision|multi-?modal|content[ _-]?type|content part", re.I))
     m = msg or ""
+    from meshpool_harness.core import errtext as ET
     from meshpool_harness.core import refusals as RF
     if RF.is_tls_error(m):
         return "tls"
@@ -173,7 +174,7 @@ def classify_error(msg: str) -> str:
             r"(?:not found|does not exist|doesn't exist|is not available|not supported|no longer|unavailable)"
             r"|key_model_access_denied|deployment ?not ?found|deployment[^.\n]{0,60}(?:does not exist|not found)", m, re.I):
         return "model_missing"                      # an old chat on a model the endpoint no longer serves
-    if "HTTP 400" not in m and re.search(_SPENT_CODE, m, re.I):
+    if "HTTP 400" not in m and re.search(_SPENT_CODE, ET.without_links(m), re.I):
         return "quota"                              # before the length check: "your request exceeds this month's allowance"
     from meshpool_harness.core.context import is_context_error
     if is_context_error(m) and not re.search(r"HTTP 429|rate.?limit|per minute", m, re.I):
@@ -182,9 +183,9 @@ def classify_error(msg: str) -> str:
         return "context"                            # the request is too big: shrink it like a context overflow
     # A thinking/reasoning/token "budget" is a request setting, not money: a 400 about it is a plain bad request.
     money = re.sub(r"(?:thinking|reasoning|tokens?|output)[ _.-]*budget\w*|budget[_ ]tokens|"
-                   r"budget (?:for|of) (?:\w+ )?tokens?", " ", m, flags=re.I)
+                   r"budget (?:for|of) (?:\w+ )?tokens?", " ", ET.without_links(m), flags=re.I)
     if not re.search(r"HTTP (?:400|5\d\d)", m) and re.search(        # (a 400 may quote what the person wrote, a 5xx is an outage)
-            r"this\s+month's\s+allowance", re.sub(r"\\+u(?:0027|2019)|\\+'|\u2019", "'", m), re.I):
+            r"this\s+month's\s+allowance|used\s+your\s+monthly\s+(?:allowance|budget)", re.sub(r"\\+u(?:0027|2019)|\\+'|\u2019", "'", m), re.I):
         return "quota"
     if re.search(r"HTTP 402|budget (has been )?exceeded|budget_exceeded|exceededbudget|exceeded your (current )?quota|"
                  r"insufficient[_ ](credits?|balance|funds|quota)|quota[_ ]exhausted|out of credits|"

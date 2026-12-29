@@ -43,7 +43,7 @@ def _redact(text: str, key: str = "") -> str:
 _UUID = r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}"
 _SCRUB = (
     (re.compile(r"\b(?:Team|Team[ _]?id|User|User[ _]?id|Key[ _]?alias|Org(?:anization)?|Customer)\s*[=:]\s*\S+", re.I), ""),
-    (re.compile(r"\b(?:Current cost|Max budget|Spend|Budget|Cost|Soft budget)\s*[=:]\s*-?(?:[$€£]|[A-Z]{3})?\s?-?\d[\d.,]*(?:e-?\d+)?", re.I), ""),
+    (re.compile(r"\b(?:Current cost|Max budget|Spend|Budget|Cost|Soft budget)\s*[=:]\s*-?(?:[$€£]|[A-Z]{3})?\s?-?\d[\d.,]*(?:e-?\d+)?(?:\s?(?:USD|EUR|GBP|EGP|AED|SAR)\b\.?)?", re.I), ""),
     (re.compile(r"\b(?:API[ _]?)?Key\s*=\s*\S+", re.I), ""),
     (re.compile(r"\s*\[?(?:request[ _-]?id|req[ _-]?id|trace[ _-]?id)\s*[=:]?\s*[\w-]+\]?\.?", re.I), ""),
     (re.compile(_UUID), ""),
@@ -114,14 +114,19 @@ def limit_reached(text: str) -> bool:
         return True
     if codes and codes[0] >= 500 and _NOT_CHECKED.search(t):
         return False
-    t = _THINK_BUDGET.sub(" ", t)
+    t = _THINK_BUDGET.sub(" ", without_links(t))
     return bool(_LIMIT_REACHED.search(t) or _QUOTA_GONE.search(t) and not _RATE.search(t))
 
 
-def one_model_spent(text: str) -> bool:
-    """The month's allowance for one model is used up; the account and its other models are not."""
+def limit_kind(text: str) -> str:
+    """Whose limit is reached: "model" (the month of one model, the others still work), "company" (its credit or budget),
+    "person" (a limit the workspace admin set for them) or "" (nothing says so: the account's own credit)."""
     t = _readable(str(text or ""))
-    return bool(_MODEL_MONTH.search(t)) and not _OWN_MONTH.search(t)
+    if _MODEL_MONTH.search(t) and not _OWN_MONTH.search(t):
+        return "model"
+    if _COMPANY.search(t):
+        return "company"
+    return "person" if _ASK_ADMIN.search(t) or _OWN_MONTH.search(t) and not _ADD_CREDIT.search(t) else ""
 
 
 def _saved_key() -> str:
@@ -143,11 +148,16 @@ def _meshpool_host(host: str) -> bool:
 _LINK = re.compile(r'"[^"]*(?:url|link|href)"\s*:\s*"[^"]*"|https?:(?:\\?/){2}[^\s"\'<>]+', re.I)
 
 
+def without_links(text: str) -> str:
+    """text with links taken out: the address of a help page can name another error than the one that happened."""
+    return _LINK.sub(" ", text)
+
+
 def _readable(body: str) -> str:
     """body without the parts nobody reads: links, whose address can name another error, and what a page hides."""
     if is_html(body):
         body = re.sub(r"<!--.*?-->|<(script|style)[^>]*>.*?</\1>|<[^>]+>", " ", body, flags=re.I | re.S)
-    return _LINK.sub(" ", body)
+    return without_links(body)
 
 
 # how agent/core.py names a 200 that is not a model reply, before the body it got
@@ -167,10 +177,12 @@ def limit_words(raw: str, host: str = "", key: str = "") -> str:
         status, rest = parse(text)
         body = _outside_body(rest if status is not None else text)
         words = re.sub(r"^(?:HTTP\s*)?[45]\d\d\b[^:.]{0,40}:\s*", "", _NO_REPLY.sub("", said(body)))
-        blob = f"{words} {_readable(body)}"
+        words = " ".join(re.sub(r"</?[a-z!][^>]*(?:>|$)", " ", words, flags=re.I).split())       # a page cut inside a tag
+        words = re.sub(r"\s*\[(?:code|type): [^\]]*\]", "", words)       # core/wire.py keeps the code of a streamed error
+        kind = limit_kind(f"{said(body)} {_readable(body)}")            # the body too: the short form can end before the sentence
         mesh = _meshpool_host(host)
         free = f" {_FREE_MODEL}" if mesh else ""
-        if _MODEL_MONTH.search(blob) and not _OWN_MONTH.search(words):
+        if kind == "model":
             sentence = scrub(words, key or _saved_key())
             if not re.search(r"\w", sentence):
                 sentence = "This month's allowance for this model is used."
@@ -179,10 +191,10 @@ def limit_words(raw: str, host: str = "", key: str = "") -> str:
             if sentence[-1:] not in ".!?":
                 sentence += "."
             return f"{sentence} Switch to another model to go on, or wait until next month.{free}"
-        if _COMPANY.search(blob):                  # the body too: the short form can end before the sentence
+        if kind == "company":
             add = ", or add it at meshpool.ai if that is you" if mesh else ""
             return f"Your company has used its credit or budget. Ask your workspace admin to add more{add}.{free}"
-        if _ASK_ADMIN.search(blob) or _OWN_MONTH.search(blob) and not _ADD_CREDIT.search(blob):
+        if kind == "person":
             return f"The spending limit set for you is reached. Ask your workspace admin to raise it.{free}"
         return out_of_credit("" if mesh else host)
     except Exception as exc:                       # a body that cannot be read must still yield a sentence
@@ -279,7 +291,8 @@ def _from_json(d) -> str:
             parts = []
             for x in v[:3]:
                 if isinstance(x, dict) and (x.get("msg") or x.get("message")):
-                    loc = ".".join(str(p) for p in x.get("loc") or [] if p != "body")
+                    loc = x.get("loc") if isinstance(x.get("loc"), (list, tuple)) else [x.get("loc") or ""]
+                    loc = ".".join(str(p) for p in loc if p != "body")
                     parts.append((f"{loc}: " if loc else "") + str(x.get("msg") or x.get("message")))
                 elif isinstance(x, str):
                     parts.append(x)

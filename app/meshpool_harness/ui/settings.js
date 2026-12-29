@@ -219,7 +219,7 @@ function creditLeft(k) {
     const own = k.state === "EXHAUSTED_SEAT" || (k.state !== "EXHAUSTED_TENANT" && !(k.wallet <= 0 && k.wallet != null) && k.budget > 0 && k.spent >= k.budget);
     return {line: own ? "You have used your limit for this month." : "Your account has no credit left.", empty: true};
   }
-  if (k.available && k.budget != null && k.budget > 0) { let left = Math.max(0, k.budget - (k.spent || 0)); if (typeof k.wallet === "number") left = Math.min(left, Math.max(0, k.wallet));   /* prepaid credit can be less than the limit */ return {line: left > 0 ? `Credit left: ${fmtCost(left)}` : "Your account has no credit left.", empty: left <= 0}; }
+  if ((k.available && k.budget != null && k.budget > 0) || typeof k.left === "number") { let left = k.budget > 0 ? Math.max(0, k.budget - (k.spent || 0)) : Infinity; if (typeof k.left === "number") left = Math.min(left, k.left);   /* the company can have less left than the person */ if (typeof k.wallet === "number") left = Math.min(left, Math.max(0, k.wallet));   /* prepaid credit can be less than the limit */ return {line: left > 0 ? `Credit left: ${fmtCost(left)}` : "Your account has no credit left.", empty: left <= 0}; }
   if (k.no_credit || (k.available && k.budget != null && k.spent >= k.budget)) return {line: "Your account has no credit left.", empty: true};
   // A wallet with no spending limit is prepaid credit, not a key budget.
   if (typeof k.wallet === "number" && !(k.budget > 0)) return {line: `${fmtCost(k.wallet)} of credit left`, empty: k.wallet <= 0};
@@ -229,7 +229,7 @@ function creditLeft(k) {
 function spendKey(sp) {
   sp = sp || {};
   const k = Object.assign({}, sp.key || {});
-  for (const f of ["source", "state", "message", "wallet", "models", "available", "spent", "budget", "no_credit"])
+  for (const f of ["source", "state", "message", "wallet", "models", "available", "spent", "budget", "left", "no_credit"])
     if (k[f] == null && sp[f] != null) k[f] = sp[f];
   return k;
 }
@@ -650,7 +650,7 @@ const PV_host = u => { try { return new URL(u).host; } catch (e) { return String
         // N3: what the key itself was billed that day when the service said (covers the key on every device);
         // otherwise the price table's estimate for this computer. U6: what the same calls cost less than at list prices.
         const dayLine = d => [`${fmt(d.in + d.out)} tokens`, `${d.calls} call${d.calls === 1 ? "" : "s"}`,
-          d.key_cost != null ? `${money(d.key_cost)} billed on your account that day`
+          d.key_cost != null ? `${money(d.key_cost)} billed on your account that day${d.key_cost_utc ? " (UTC)" : ""}`
             : d.calls > (d.unpriced_calls || 0) ? money(d.cost) + (d.unpriced_calls ? ` + ${d.unpriced_calls} unpriced` : "") : ""
         ].filter(Boolean).join(" · ");
         const saved = days.reduce((a, d) => a + (Number(d.saved) || 0), 0), listed = days.reduce((a, d) => a + (Number(d.list_calls) || 0), 0);

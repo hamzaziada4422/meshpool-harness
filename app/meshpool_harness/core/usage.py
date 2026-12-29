@@ -795,11 +795,14 @@ def key_cost_by_day(records) -> dict:
         day = time.strftime("%Y-%m-%d", time.localtime(ts))
         k = (day, kid)
         if k not in per:
-            per[k] = [top.get(kid, v), v]
+            per[k] = [top.get(kid, v), v, kid in top]
+        else:
+            per[k][2] = True                           # two readings, or one from before: the growth is known
         per[k][1] = max(per[k][1], v)
         top[kid] = max(top.get(kid, v), v)
-    for (day, _kid), (a, b) in per.items():
-        days.setdefault(day, []).append(max(0.0, b - a))
+    for (day, _kid), (a, b, known) in per.items():
+        if known:
+            days.setdefault(day, []).append(max(0.0, b - a))
     return {d: round(sum(v), 6) for d, v in days.items()}
 
 
@@ -1241,8 +1244,9 @@ def reserve(model: str, *, request_chars: int = 0, max_tokens: int = 0, base: st
     rid = uuid.uuid4().hex
     with _RES_LOCK:
         for t in chain:
-            total = t.spent() + sum(_RES.get(t.id, {}).values())
-            if total >= t.budget or total + est > t.budget:
+            spent = t.spent()
+            total = spent + sum(_RES.get(t.id, {}).values())
+            if spent >= t.budget or est > 0 and total + est > t.budget:       # a call that holds nothing waits for no other call
                 raise BudgetExceeded(t.id, t.budget, total, est)
         for t in chain:
             _RES.setdefault(t.id, {})[rid] = est

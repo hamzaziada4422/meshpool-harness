@@ -434,8 +434,8 @@ def test_connection(values: dict | None = None, fresh: bool = False) -> dict:
     if st == 429:
         from meshpool_harness.core import errtext as _ET
         raw = json.dumps(data, ensure_ascii=False) if isinstance(data, (dict, list)) else str(data or "")
-        if _no_credit({"detail": raw}):       # the key works, a credit, budget or allowance limit is reached
-            spent = {} if _ET.one_model_spent(raw) else {"no_credit": True}       # one model's month: the others still work
+        if _ET.limit_reached(raw):            # the key works, a credit, budget or allowance limit is reached
+            spent = {"no_credit": True} if _no_credit({"detail": raw}) else {}
             return {"ok": True, **spent, "detail": "Your key works. " + _ET.limit_words(raw, PV.host(base), key),
                     "model": model, "seconds": secs, "endpoint": base, "wire": wire, "api_version": ver, "kind": kind}
     txt = ""
@@ -479,7 +479,11 @@ _PREFERRED = ("meshpool-balanced", "meshpool-fast", "deepseek-v4.1-flash-economy
 
 
 class _KeyRefused(Exception):
-    """The service answered 401 to this key."""
+    """The service refused this key: its status, and why in plain words."""
+
+    def __init__(self, status: int, why: str = ""):
+        super().__init__(status)
+        self.status, self.why = status, why
 
 
 def _served_default(base: str, key: str) -> str:
@@ -487,9 +491,10 @@ def _served_default(base: str, key: str) -> str:
     "" when there is no list (the first check's answer stands). The key follows no redirect."""
     from meshpool_harness import provider_setup as PS
     status, data, _err = PS._get(base.rstrip("/") + "/models", PS._headers("openai", key, base), 20.0)
-    if status == 401:
-        raise _KeyRefused
-    return _pick_served([str(m.get("id") or "") for m in PS._items(data) or [] if isinstance(m, dict)]) if status == 200 else ""
+    if status in (401, 403):
+        raise _KeyRefused(status, PS.explain(status, data, base=base) if status == 403 else "")
+    ids = [str(m.get("id") or "") for m in PS._items(data) or [] if isinstance(m, dict)] if status == 200 else []
+    return _pick_served([i for i in ids if key not in i])
 
 
 def _pick_served(ids: list) -> str:
@@ -511,16 +516,16 @@ def _meshpool_key_list(base: str, key: str):
             for it in items:
                 mid = str((it.get("id") or it.get("name") or "") if isinstance(it, dict) else (it or ""))
                 mid = re.sub(r"^models/", "", mid)
-                if mid:
+                if mid and key not in mid:
                     ids.append(mid)
             if items and not ids:
                 return None                     # rows that name no model (an error in a list): not a list of models
             return {"ok": True, "status": 200, "ids": ids}, cand
         if status == 401:
             return {"ok": False, "status": 401}, cand
-        if status != 404:
-            return None                         # 5xx, 403, an odd body: the chat check may still tell
-    return None                                 # every candidate answered 404: fall back to the chat check
+        if status not in (200, 404):
+            return None                         # 5xx, 403: the chat check may still tell
+    return None                                 # no candidate has a list (404, a web page): fall back to the chat check
 
 
 def _try_served_model(first: dict, base: str, key: str, spend: dict) -> tuple:
@@ -530,8 +535,10 @@ def _try_served_model(first: dict, base: str, key: str, spend: dict) -> tuple:
     from meshpool_harness import provider_setup as PS
     try:
         alt = _served_default(base, key)
-    except _KeyRefused:
-        return {"ok": False, "status": 401, "detail": ""}, "", spend
+    except _KeyRefused as e:
+        if e.status == 401 or not first.get("model_denied"):       # a model that is off: the service knows the key
+            return {"ok": False, "status": e.status, "detail": e.why}, "", spend
+        alt = ""
     second: dict = {}
     if alt:
         second = test_connection({"MESHPOOL_API_KEY": key, "MESHPOOL_BASE_URL": base, "MH_MODEL": alt}, fresh=True)
@@ -633,9 +640,11 @@ def onboard(body: dict) -> dict:
 
 
 def _no_credit(r: dict) -> bool:
-    """U4: the key check failed because a credit, budget or allowance limit is reached (402, or the gateway's words)."""
+    """U4: the account has no credit left (402, or the gateway's words). Not when one model's month or a person's own limit
+    is used up: adding credit helps with neither."""
     from meshpool_harness.core import errtext as _ET
-    return r.get("status") == 402 or _ET.limit_reached(str(r.get("detail") or ""))
+    said = str(r.get("detail") or "")
+    return (r.get("status") == 402 or _ET.limit_reached(said)) and _ET.limit_kind(said) not in ("model", "person")
 
 
 def save_upload(name: str, data: bytes) -> dict:

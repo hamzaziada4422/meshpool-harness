@@ -273,3 +273,16 @@ def test_monthly_allowance_scrubs_uuid_and_bare_cost_figures(env, srv, monkeypat
     assert "You have used this month's allowance for Balanced." in text
     for bad in ("3f0c2b7a", "12.5", "Max budget"):
         assert bad not in text, text
+
+
+def test_a_currency_after_the_figure_goes_too():
+    raw = "QUOTA: HTTP 402: " + json.dumps({"error": {"message": "You have used this month's allowance for Balanced. "
+                                                      "Current cost: USD 12.50, Max budget: 10 USD."}})
+    assert ET.limit_words(raw, "api.example.com") == ("You have used this month's allowance for Balanced. Switch to another model "
+                                                      "to go on, or wait until next month.")
+
+
+def test_a_page_cut_inside_a_link_shows_no_tag():
+    page = "<html><body>Your monthly allowance for Balanced is used. <a href='https://a.example/free'>help</a></body></html>"
+    got = ET.limit_words("QUOTA: HTTP 402: " + page, "api.example.com")
+    assert got.startswith("Your monthly allowance for Balanced is used.") and "<" not in got and "href" not in got, got

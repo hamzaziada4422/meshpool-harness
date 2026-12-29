@@ -346,7 +346,8 @@ def _post_chat(model: str, mp3: bytes, language: str = "", prompt: str = PROMPT,
             base, key = _endpoint()
             url, out, hdrs = EP.chat_request(base, key, body)
             rep = _send(urllib.request.Request(url, data=json.dumps(out).encode("utf-8"),
-                                               headers={"Content-Type": "application/json", **hdrs}))
+                                               headers={"Content-Type": "application/json", **hdrs}),
+                        unread=lambda: _count(model, None, None, task))
     except BaseException:                          # a stop by the person too
         res.close()
         raise
@@ -402,7 +403,9 @@ def _post_stt(model: str, mp3: bytes, language: str = "", task=None) -> str:
     return text
 
 
-def _send(req, raw: bool = False):
+def _send(req, raw: bool = False, unread=None):
+    """The service's answer. An answer that cannot be read is asked for again; `unread` is told of it, because the service
+    has done that work and may bill it."""
     from meshpool_harness.core import endpoint as EP
     last = None
     for attempt in range(3):
@@ -412,6 +415,8 @@ def _send(req, raw: bool = False):
             return data if raw else json.loads(data)
         except Exception as e:  # noqa: BLE001
             last = e
+            if unread and isinstance(e, json.JSONDecodeError):
+                unread()
             if getattr(e, "code", 0) in (400, 401, 403, 404, 413, 415):
                 break
             time.sleep(2 + attempt * 4)
