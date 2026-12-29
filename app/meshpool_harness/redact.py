@@ -33,7 +33,7 @@ _URL_PASS = re.compile(r"(://[^/\s:@]+:)([^@\s/]{3,})(@)")
 
 
 # ---- personal data
-_EMAIL = re.compile(r"(?<![\w.+-])([\w.+-]+)@((?:[A-Za-z0-9-]+\.)+[A-Za-z]{2,})\b")
+_EMAIL = re.compile(r"(?<![\w.+-])([\w.+-]+)@((?:[A-Za-z0-9-]+\.)+[A-Za-z]{2,})")
 _EMAIL_KEEP = {"git", "noreply", "no-reply", "root", "user"}            # a git remote, a bot address: not a person's
 _EMAIL_KEEP_DOMAIN = ("example.com", "example.org", "example.net", "localhost")
 _SSN = re.compile(r"(?<![\w-])\d{3}-\d{2}-\d{4}(?![\w-])")

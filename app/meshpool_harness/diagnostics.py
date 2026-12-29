@@ -50,11 +50,12 @@ def _log_tail(path: Path, n: int = LOG_LINES) -> list[str]:
     try:
         with open(path, "rb") as f:
             f.seek(0, os.SEEK_END)
-            f.seek(max(0, f.tell() - 64_000))
+            start = max(0, f.tell() - 64_000)
+            f.seek(start)
             lines = f.read().decode("utf-8", "replace").splitlines()
     except OSError:
         return []
-    return [ln[:_MAX_LINE] for ln in lines[-n:]]
+    return lines[1 if start else 0:][-n:]                    # the first line may be the end of a longer one
 
 
 def report() -> str:
@@ -90,5 +91,5 @@ def report() -> str:
     ]
     tail = _log_tail(log)
     rows.append(f"Last {len(tail)} lines of {log.name}:" if tail else f"{log.name}: empty or not found")
-    rows += tail
-    return "\n".join(_clean(r, key) for r in rows) + "\n"
+    # Cleaned before the cut: half an address or half a card number is no longer recognised.
+    return "\n".join([_clean(r, key) for r in rows] + [_clean(ln, key)[:_MAX_LINE] for ln in tail]) + "\n"
