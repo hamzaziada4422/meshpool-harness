@@ -737,8 +737,11 @@ def _safe_sum(how):
         if isinstance(n, ast.UnaryOp) and isinstance(n.op, (ast.UAdd, ast.USub)):
             v = walk(n.operand)
             return None if v is None else (v if isinstance(n.op, ast.UAdd) else -v)
-        if isinstance(n, ast.BinOp) and isinstance(n.op, (ast.Add, ast.Sub, ast.Mult, ast.Div)):
+        if isinstance(n, ast.BinOp) and isinstance(n.op, (ast.Add, ast.Sub, ast.Mult, ast.Div, ast.Pow)):
             a, b = walk(n.left), walk(n.right)
+            if isinstance(n.op, ast.Pow) and a is not None and b is not None:
+                power = a ** b                                   # floats: too large raises, and a root of a negative number is complex
+                return None if isinstance(power, complex) else power
             if a is None or b is None or (isinstance(n.op, ast.Div) and b == 0):
                 return None
             return a + b if isinstance(n.op, ast.Add) else a - b if isinstance(n.op, ast.Sub) else a * b if isinstance(n.op, ast.Mult) else a / b
@@ -858,7 +861,13 @@ def _sum_said(text, got):
     body = f"{best:.{dec}f}"
     if is_pct or "%" in str(text):
         return body + "%"
-    return re.sub(r"[-−]?\d[\d.,]*", body, str(text), count=1)
+    text = str(text)
+    for m in reversed(list(re.finditer(r"[-−]?(?:\d{1,3}(?: \d{3})+(?!\d)|\d[\d.,]*)", text))):       # the amount, not the year in front of it
+        said = text[:m.start()] + body + text[m.end():]
+        now = _shown(said)
+        if now and abs(now[0] - float(body)) < 1e-9:
+            return said
+    return body
 
 
 def _looked_up(text):
@@ -919,7 +928,7 @@ def _read_one(path):
                     for ws in wb.worksheets:
                         ws.reset_dimensions()                   # count the area reached by actual rows
                         width, cells = 1, 0
-                        for n, row in enumerate(ws.iter_rows(values_only=data_only), 1):
+                        for n, row in enumerate(ws.iter_rows(), 1):
                             width = max(width, len(row))
                             cells = n * width
                             if cells > left:
@@ -939,9 +948,9 @@ def _read_one(path):
                     if size > _FILE_MAX:
                         return None, "large"
                     cells = []
-                    for cell in row:
-                        blanks.append(cell is None)
-                        s = "" if cell is None else str(cell)
+                    for c in row:
+                        blanks.append(c.value is None and c.data_type == "n")       # an empty text is a stored result
+                        s = "" if c.value is None else str(c.value)
                         size += len(s)
                         if size > _FILE_MAX:
                             return None, "large"
@@ -2190,7 +2199,7 @@ def _clean_scan(text):
     return re.sub(r"(?<![\d,.])(\d{1,3}),(\d{1,2})(?![\d,])", r"\1.\2", s)      # 8,9 with a decimal comma
 
 
-_THOUSANDS = [re.compile(r"(?<![\w.,'’])\d{1,3}(?:" + sep + r"\d{3})+(?!\d|[.,]\d{3})") for sep in (" ", r"\.", "['’]")]
+_THOUSANDS = [re.compile(r"(?<![\w.,'’])(?!0)\d{1,3}(?:" + sep + r"\d{3})+(?!\d|[.,]\d{3})") for sep in (" ", r"\.", "['’]")]
 _THOUSANDS.append(re.compile(r"(?<![\w.,])\d{1,2}(?:,\d\d)+,\d{3}(?![\d,])"))          # lakh and crore
 _SCALE_WORDS = [(re.compile(r"(?i)(?<=\d)\s*(?:" + words + r")(?!\w)\.?"), " " + scale) for scale, words in (
     ("million", "millions|millionen|mio|mln|مليون|ملايين"), ("billion", "billions|milliarden|milliards?|mrd|مليار|مليارات"), ("thousand", "tausend|tsd|mille|ألف|الف|آلاف"),
@@ -2415,8 +2424,11 @@ _FILE_SOURCE = re.compile(r"[\w.-]+\.(?:md|xlsx|xls|csv|pdf|docx?|pptx?|txt|json
 _OTHER_UNIT = re.compile(r"[ \t]+(?:tonnes?|tons?|kg|litres?|liters?|kwh|mwh|gwh|km|mw|gw|users?|units?|people|staff|shops?|persons?|"
                          r"members?|workers?|employees?|customers?|subscribers?|visits?|orders?|items?)\b(?![ \t]+(?:costs?|pay|wages|salaries)\b)", re.I)
 _CUR_ANY = re.compile(r"(?:[$€£¥]|\b(?:" + _CUR_CODES + r")\b)", re.I)
-_CUR_NAMED = re.compile(r"[$€£¥]|\b(?:" + _CUR_CODES + r"|ALL|TOP)(?=[ \t]*\(?[ \t]*[-+]?[ \t]*\d)|"
-                      r"(?<![\w.,])\d[\d.,]*(?:[ \t]*" + _SCALE_PAT + r")?\)?[ \t]*(?:" + _CUR_CODES + r"|ALL|TOP)\b")
+_CUR_WORDS = "TRY|MAD|ALL|TOP"                                 # codes that are words in capitals too: only beside an amount
+_CUR_NAMED = re.compile(r"[$€£¥]|\b(?!(?:" + _CUR_WORDS + r")\b)(?:" + _CUR_CODES + r")\b|"
+                        r"\b(?i:euros?|dollars?|pounds?|francs?|dirhams?|riyals?|dinars?|liras?|yen|yuan|rupees?)\b|"
+                        r"\b(?:" + _CUR_WORDS + r")(?=[ \t]*\(?[ \t]*[-+]?[ \t]*\d)|"
+                        r"(?<![\w.,])\d[\d.,]*(?:[ \t]*" + _SCALE_PAT + r")?\)?[ \t]*(?:" + _CUR_WORDS + r")\b")
 
 
 def _chart_says_nothing_new(page):
@@ -2559,24 +2571,33 @@ def _figure_told_thrice(page):
                 val = float(num.replace(",", "")) * _SCALE_MULT.get(scale, 1.0)
                 if not math.isfinite(val):
                     continue
-                raw, noun = m[0].strip().lstrip("+"), ""
+                raw, noun, after = m[0].strip().lstrip("+"), "", set()
                 if not (scale or is_pct or _cur_of(m)):
                     if val < 10 or 1900 <= val <= 2100:
                         continue
-                    word = following.match(text, m.end())
-                    if word and word[1].casefold() not in linking:
-                        noun = word[1].casefold()
-                        raw += " " + word[1]
+                    words, at = [], m.end()
+                    while len(words) < 3 and (word := following.match(text, at)) and word[1].casefold() not in linking:
+                        words.append(word[1])
+                        at = word.end()
+                    if "," in num or val >= 1000 and words:      # long enough to be the same figure, unless the nouns differ
+                        after = {w.casefold() for w in words}
+                    elif words:
+                        noun = words[0].casefold()
+                        raw += " " + words[0]
                         if m["sign3"] == "-":
                             val = -val
-                    elif "," not in num:
+                    else:
                         continue
-                found.append(((round(val, 6), is_pct, noun), raw))
+                found.append(((round(val, 6), is_pct, noun), raw, after))
             ways.append(found)
-        for key, raw in max(ways, key=len, default=[]):
-            seen.setdefault(key, [raw, 0])
-            seen[key][1] += 1
-    hits = [(n, raw) for raw, n in seen.values() if n >= 3]
+        for key, raw, after in max(ways, key=len, default=[]):
+            seen.setdefault(key, []).append((raw, after))
+    hits = []
+    for told in seen.values():
+        nouns = [w for _, after in told for w in after]
+        n = sum(not after for _, after in told) + max(map(nouns.count, nouns), default=0)
+        if n >= 3:
+            hits.append((n, told[0][0]))
     return max(hits)[1] if hits else ""
 
 

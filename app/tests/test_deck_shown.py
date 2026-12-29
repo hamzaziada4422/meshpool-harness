@@ -6,7 +6,7 @@ import pytest
 
 APP = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(APP / "defaults" / "skills" / "slides"))
-from deck import _shown, _sum_fits  # noqa: E402
+from deck import _shown, _sum_fits, _sum_said  # noqa: E402
 
 
 @pytest.mark.parametrize("text, shown", [
@@ -98,3 +98,11 @@ def test_sum_fits_the_shown_amount(text, got, fits):
 @pytest.mark.parametrize("text", ["9" * 400, 10**5000], ids=["oversized text", "oversized integer"])
 def test_shown_ignores_amounts_outside_float_range(text):
     assert _shown(text) is None
+
+
+@pytest.mark.parametrize("text, got, said", [
+    ("in 2024 EUR 8.9m", 9.4, "in 2024 EUR 9.4m"), ("2024: EUR 8.9m", 9.4, "2024: EUR 9.4m"), ("EUR 8.9m in 2024", 9.4, "EUR 9.4m in 2024"),
+    ("EUR 8.9m", 9.4, "EUR 9.4m"), ("8.9m to 9.9m", 9.4, "9.4m to 9.9m"), ("1 200 crates", 1250, "1250 crates"), ("12%", 0.13, "13%"),
+])
+def test_the_sum_is_said_in_place_of_the_amount_not_of_the_year(text, got, said):
+    assert _sum_said(text, got) == said

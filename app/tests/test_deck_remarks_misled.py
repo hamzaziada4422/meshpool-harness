@@ -86,6 +86,10 @@ def test_comparison_remark_keeps_names_that_begin_like_months():
     (("We saw 120 in the tent", "We had 120 in the shed", "We kept 120 in the yard"), ""),
     (("We hired 1,200 staff", "We bought 1,200 desks", "We moved 1,200 crates"), ""),
     (("We trained 1 200 staff", "The first shift had 200 staff", "The second shift had 200 staff"), ""),
+    (("There are 1,150 free bench hours", "The yard has 1,150 hours", "Use 1,150 hours first"), "1,150"),
+    (("Rent is 1,310,400 EUR a year", "It was 1,310,400 vs 1,290,000", "EUR 1,310,400 is due"), "1,310,400 EUR"),
+    (("Closing costs £0.72m", "The loss is £0.72m", "Exactly £0.720m is lost"), "£0.72m"),
+    (("Share fell to 0.725%", "It was 0.725% in the yard", "At 0.725% it holds"), "0.725%"),
 ])
 def test_figure_remark_keeps_qualified_repeats_and_skips_other_numbers(words, expected):
     d = Deck()
@@ -149,3 +153,13 @@ def test_chart_remark_is_silent_for_an_empty_table():
     p, bottom = _bars(["Birch Yard", "Pine Yard", "Maple Yard"], [31, 19, 13])
     p.made.append(("table", bottom, {"rows": []}))
     assert not _chart_says_nothing_new(p)
+
+
+@pytest.mark.parametrize("named", ["Costs in EUR m", "All amounts in USD", "Costs, million euros", "Paid in pounds"])
+def test_a_currency_named_away_from_the_amounts_is_named(named):
+    d = Deck()
+    p = d.page("Annual spending")
+    top, bottom = p.body.rows(1, 1)
+    p.table(top, [["Yard", named], ["Birch", "4.5"]])
+    p.bullets(bottom, "Rent cost 1.2m", "Power cost 2.3m", "Materials cost 3.4m", "Delivery cost 4.2m", "Repairs cost 4.5m")
+    assert _money_without_currency(d.pages) is None

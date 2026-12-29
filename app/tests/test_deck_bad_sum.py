@@ -15,7 +15,7 @@ def _save(d, path):
     return [w for _, w in d.notes]
 
 
-@pytest.mark.parametrize("how", ["(25 + 15", "10 / 0", "25 + * 15", "25 +", "5 ** 2"])
+@pytest.mark.parametrize("how", ["(25 + 15", "10 / 0", "25 + * 15", "25 +", "5 // 2", "0 ** -1", "9 ** 9 ** 9", "(0 - 4) ** 0.5"])
 def test_bad_sum_is_one_remark_with_an_example(tmp_path, how):
     d = Deck()
     d.figures({"margin": ("40", how)})

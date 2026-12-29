@@ -127,3 +127,23 @@ def test_only_formulas_without_stored_results_suppress_unknown_figures(tmp_path,
 def test_unknown_figure_names_the_given_text_when_there_is_no_file(tmp_path):
     notes = _notes(tmp_path / "text.pptx", text="The workshop paid for bricks.")
     assert sum(line.startswith('not found in the text you gave: "kiln rent"') for line in notes) == 1
+
+
+def test_a_formula_that_stored_an_empty_text_has_a_result(tmp_path):
+    path = tmp_path / "rent.xlsx"
+    wb = openpyxl.Workbook()
+    wb.active.append([12, '=IF(A1>50,"late","")', "bricks"])
+    wb.save(path)
+    _rewrite_sheet(path, 1, b'<c r="B1">', b'<c r="B1" t="str">')
+    got, bad = deck._read_given([path])
+    assert got.split() == ["12", "bricks"] and bad == []
+
+
+@pytest.mark.parametrize("how, value", [
+    ("(6.6 / 5.5) ** 0.5 - 1", 0.0954), ("1.05 ** 10", 1.6289), ("2 ** -1", 0.5), ("-2 ** 2", -4.0),
+    ("0 ** -1", None), ("(-8) ** 0.5", None), ("9 ** 9 ** 9", None), ("10 ** 400", None), ("2 ** 'a'", None),
+])
+def test_a_sum_may_hold_a_power(how, value):
+    """A yearly growth rate needs one, and the remark said the sum could not be worked out."""
+    got = deck._safe_sum(how)
+    assert got is None if value is None else got == pytest.approx(value, abs=1e-4)
