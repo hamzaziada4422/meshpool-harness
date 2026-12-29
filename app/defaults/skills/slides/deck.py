@@ -565,18 +565,24 @@ class Deck:
 
     def _check_material(self):
         """A figure comes from the material, has a sum, or is called an assumption. Notes only: a missed point is better than a wrong remark."""
-        keep = ("its sum gives", "not found in", "so no figure is called unknown")
+        bad_sum = "could not work out the sum for"
+        keep = ("its sum gives", "not found in", "so no figure is called unknown", bad_sum)
         self.notes = [n for n in self.notes if not any(k in n[1] for k in keep)]
-        at, hows, last = max(1, len(self.pages)), self.__dict__.get("_fig_how") or {}, {}
+        at, hows, last, unreadable = max(1, len(self.pages)), self.__dict__.get("_fig_how") or {}, {}, {}
         for key, text in self._given:
             last[key] = text
         for key, text in last.items():
             how = hows.get(key)
             if how and _looks_sum(how):
                 got = _safe_sum(how)
-                if got is not None and not _sum_fits(text, got):
+                if got is None:
+                    unreadable[key] = how
+                elif not _sum_fits(text, got):
                     note = (at, f'the figure "{key}" says {text}, its sum gives {_sum_said(text, got)}')
                     self.notes += [note] * (note not in self.notes)
+        if unreadable:
+            names = ", ".join(f'"{key}" ("{how}")' for key, how in list(unreadable.items())[:5])
+            self.notes.append((at, f'{bad_sum} {names}. Write the sum like "25 + 15".'))
         if not self.__dict__.get("_given_called"):
             return
         blob, bad = _read_given(self.material, self.__dict__.get("_given_text") or "")
@@ -584,7 +590,7 @@ class Deck:
         if bad:
             self.notes += [(at, line) for line in bad]
             return
-        ask = [(k, t) for k, t in last.items() if not hows.get(k) and _looked_up(t)]
+        ask = [(k, t) for k, t in last.items() if (not hows.get(k) or k in unreadable) and _looked_up(t)]
         nums = _blob_nums(blob) if ask else []                  # once: a sheet can hold a hundred thousand figures
         lost = [(k, t) for k, t in ask if not _found_in(t, nums)]
         if lost:
@@ -601,7 +607,13 @@ _FILE_CAP, _FILE_MAX = 20, 5_000_000
 
 def _looks_sum(how):
     s = str(how).strip()
-    return bool(s) and len(s) <= 200 and bool(_SUM_HOW.fullmatch(s)) and bool(re.search(r"\d", s))
+    if len(s) > 200 or not _SUM_HOW.fullmatch(s) or not re.search(r"\d", s) or not re.search(r"[=*/]|[\d.)]\s*[+-]", s):
+        return False
+    if re.fullmatch(r"\d{4}([./-])(?:0?[1-9]|1[0-2])\1(?:0?[1-9]|[12]\d|3[01])|"
+                    r"(?:0?[1-9]|[12]\d|3[01])([./-])(?:0?[1-9]|[12]\d|3[01])\2(?:\d{2}|\d{4})", s):
+        return False
+    phone = r"\d{3}-\d{4}|(?:(?:\+\d{1,3}[ .-]?)?\(\d{1,4}\)[ .-]?|\+?\d{1,4}[ .-])(?:\d{1,4}[ .-]){1,4}\d{2,6}"
+    return not (7 <= len(re.findall(r"\d", s)) <= 15 and re.fullmatch(phone, s))
 
 
 def _safe_sum(how):
@@ -609,10 +621,6 @@ def _safe_sum(how):
     s = str(how).strip()
     s = s[1:].strip() if s.startswith("=") else s
     if not s or len(s) > 200:
-        return None
-    try:
-        tree = ast.parse(s, mode="eval")
-    except SyntaxError:
         return None
 
     def walk(n):
@@ -630,8 +638,9 @@ def _safe_sum(how):
             return a + b if isinstance(n.op, ast.Add) else a - b if isinstance(n.op, ast.Sub) else a * b if isinstance(n.op, ast.Mult) else a / b
         return None
     try:
-        return walk(tree)
-    except (TypeError, ValueError, OverflowError):
+        value = walk(ast.parse(s, mode="eval"))
+        return value if value is not None and math.isfinite(value) else None
+    except (SyntaxError, TypeError, ValueError, ArithmeticError, RecursionError):
         return None
 
 
