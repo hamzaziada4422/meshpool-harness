@@ -111,8 +111,10 @@ def endpoint_pair_saved() -> tuple[str, str, str]:
         return (_shell("MESHPOOL_BASE_URL") or DEFAULT).rstrip("/"), sk, "environment"
     saved = _read()                                # one look for both: they can be saved anew between two
     fk = _file("MESHPOOL_API_KEY", saved)
-    if fk:
-        return (_file("MESHPOOL_BASE_URL", saved) or DEFAULT).rstrip("/"), fk, "settings"
+    if fk:                                         # the file's key goes with the file's address: none there means the default,
+        own = (saved.get("MESHPOOL_API_KEY") or "").strip()          # never one copied in from a save a moment later
+        base = (saved.get("MESHPOOL_BASE_URL") or "").strip() if own else _file("MESHPOOL_BASE_URL", saved)
+        return (base or DEFAULT).rstrip("/"), fk, "settings"
     ek, eb, _esrc = _env_pair()                    # OPENAI_API_KEY+OPENAI_BASE_URL, or the AZURE_OPENAI_* pair: each
     if ek:                                         # key only with the address set next to it, never with another
         return eb.rstrip("/"), ek, "environment"

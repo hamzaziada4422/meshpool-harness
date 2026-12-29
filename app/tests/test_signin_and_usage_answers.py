@@ -470,3 +470,27 @@ def test_key_and_address_come_from_one_look_at_the_settings(home, monkeypatch, a
         ask()
     pairs = [(d["MESHPOOL_BASE_URL"], d["MESHPOOL_API_KEY"]) for d in (old, new)]
     assert len(sent) == 2 and all(p in pairs for p in sent), [p for p in sent if p not in pairs]
+
+
+def test_a_saved_key_without_an_address_never_goes_to_the_address_saved_a_moment_later(home, monkeypatch):  # noqa: F811
+    monkeypatch.setattr(PV, "_read", lambda: {"MESHPOOL_API_KEY": OLD})           # the look at the file: a key, the standard address
+    monkeypatch.setattr(C, "_INJECTED", {"MESHPOOL_API_KEY", "MESHPOOL_BASE_URL"})
+    monkeypatch.setattr(C, "SHELL", {})
+    monkeypatch.setenv("MESHPOOL_API_KEY", KEY)                                   # another service is saved in the same moment
+    monkeypatch.setenv("MESHPOOL_BASE_URL", "http://127.0.0.1:9/v1")
+    assert PV.endpoint_pair() == (PV.DEFAULT, OLD, "settings")
+
+
+@pytest.mark.parametrize("why", ["HTTP 429: Requests per minute quota exceeded for key %s.", "HTTP 500: upstream refused %s",
+                                 "HTTP 500: " + "x" * 150 + " %s"])
+def test_an_engine_failure_never_shows_the_saved_key(home, tmp_path, monkeypatch, why):  # noqa: F811
+    from meshpool_harness.harnesses import acp as A
+    odd = "corp.gateway.7f3a9c1e5b2d"                                             # a key no pattern knows
+    log = tmp_path / "hermes" / "logs" / "errors.log"
+    log.parent.mkdir(parents=True)
+    log.write_text("2026-12-14 12:28:34,559 ERROR [s1] agent.conversation_loop: API call failed after 3 retries. "
+                   + why % odd + " | provider=custom model=m\n")
+    monkeypatch.setattr("meshpool_harness.harnesses.hermes_home", lambda: tmp_path / "hermes")
+    monkeypatch.setenv("MESHPOOL_API_KEY", odd)
+    msg = A._engine_model_failure({"id": "hermes"}, 0, "s1")
+    assert "stopped before it finished" in msg and odd[:8] not in msg, msg
