@@ -312,13 +312,29 @@ def test_library_lookups_are_kept_for_a_moment_and_a_write_drops_them(tmp_path, 
     """0.0.36 gate (deck-autodesk, 1318 s): one deck draw looked up library items about 15,000 times, each listing the
     libraries again and opening a new connection: most of a 143 s render. The list and the items are kept for a
     moment for the same settings; a write through kb drops them at once."""
+    import threading
+
     from engines.forge import kb
     calls = {"roots": 0}
-    real = kb._roots
+    real, me = kb._roots, threading.get_ident()
+
+    class Kept(threading.local):
+        """What is kept, for each thread its own: a background reader an earlier test left at work (library-index) asked
+        for the libraries in between, was counted, and the main run after #135 and #136 went red on it (4 == 3)."""
+        def __init__(self):
+            self.d = {"gen": 0, "roots": None, "items": {}}
+
+        def __getitem__(self, k):
+            return self.d[k]
+
+        def __setitem__(self, k, v):
+            self.d[k] = v
 
     def counted():
-        calls["roots"] += 1
+        calls["roots"] += threading.get_ident() == me
         return real()
+    monkeypatch.setattr(kb, "_MEMO", Kept())
+    monkeypatch.setattr(kb, "ROOTS_TTL_S", 60.0)                   # a slow machine is not a write
     monkeypatch.setattr(kb, "_roots", counted)
     kb.forget()
     for _ in range(50):
