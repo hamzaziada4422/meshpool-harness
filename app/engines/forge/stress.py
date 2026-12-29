@@ -15,6 +15,7 @@ the same names; anything else gets no pages and the deck is built as before.
 """
 from __future__ import annotations
 
+import json
 import math
 from pathlib import Path
 
@@ -47,6 +48,7 @@ class Model:
 
         from meshpool_harness import xl_eval as X
         self.path = path
+        self.cut = False                 # a what-if run needed more depth than there is
         self.X = X
         self.wf = openpyxl.load_workbook(path)
         self.wv = openpyxl.load_workbook(path, data_only=True)
@@ -74,7 +76,10 @@ class Model:
             self.c.set(sh, a, v)
         try:
             return _f(self.c.name("dcf_per_share"))
-        except (self.X.Unsupported, self.X.XlError, RecursionError):
+        except (self.X.Unsupported, self.X.XlError):
+            return None
+        except RecursionError:
+            self.cut = True
             return None
         finally:
             self.c.reset()
@@ -131,24 +136,35 @@ def _cur(m: Model) -> str:
 
 def analyse(path: str) -> dict | None:
     """The audit, the stress cases and the break-even of a DCF workbook, or None when it cannot be flexed here."""
+    from meshpool_harness import checks
     from meshpool_harness import xl_eval as X
+    name = Path(path).name
     try:
-        return X.deep(lambda: _analyse(path))
-    except Exception:  # noqa: BLE001 - no stress pages; the deck is built as before
+        m = Model(path)
+        if not m.has(*NEEDS):
+            return None
+    except Exception:  # noqa: BLE001 - not a workbook that opens: the deck is built as before
         return None
+    try:
+        res = X.deep(lambda: _analyse(m))
+    except Exception:  # noqa: BLE001 - no stress pages, and the reply says so
+        res = None
+    if res is None or m.cut:
+        checks.not_checked("model_review", "how the value moves with the model's inputs, so pages on it are missing",
+                           "the model could not be worked out here", name)
+    elif any(json.loads(r["subject"]).get("kind") == "model_review" for r in checks._latest_details(checks.current(), "not_checked")):
+        checks.passed("model_review", "how the value moves with the model's inputs", None, name)     # an earlier try had failed
+    return res
 
 
-def _analyse(path: str) -> dict | None:
-    m = Model(path)
-    if not m.has(*NEEDS):
-        return None
+def _analyse(m: Model) -> dict | None:
     base = m.value()
     m0, m1, hist = m.num("ebitda_margin"), m.num("ebitda_margin_end"), m.num("ebitda_margin_hist")
     if base is None or m0 is None or m1 is None:
         return None
     cur = _cur(m)
     price = m.num("mc_px") if m.num("mc_px") is not None else m.num("mc_price")
-    name = Path(path).name
+    name = Path(m.path).name
     src = f"{name}, worked out from the model's own formulas"
     facts: list[dict] = []
 

@@ -15,6 +15,8 @@ import datetime as _dt
 import math
 import re
 import statistics
+import sys
+import threading
 
 MAX_CELLS = 200_000
 _TOKEN = re.compile(r"""
@@ -925,29 +927,49 @@ def compute(path, need: dict, whole: bool = False) -> dict:
     return deep(lambda: _compute(path, need, whole))
 
 
+_DEEP = threading.Lock()                  # held while one of the two settings all threads share is changed
+_DEPTHS: list = []                        # the depth limit of each deep() now running
+_DEPTH_BEFORE = [0]
+
+
+def _depth(change, limit: int) -> None:
+    """Adds (append) or takes away (remove) the limit of one deep(). The lowest one holds: a stack never gets a depth it
+    cannot carry, and nobody waits for another."""
+    with _DEEP:
+        if not _DEPTHS:
+            _DEPTH_BEFORE[0] = sys.getrecursionlimit()
+        change(limit)
+        sys.setrecursionlimit(min(_DEPTHS, default=_DEPTH_BEFORE[0]))
+
+
 def deep(fn):
-    """fn() on a thread with a 256 MB stack and a high recursion limit; its result, or its error raised here."""
-    import sys
-    import threading
+    """fn() on a thread with a 255 MB stack and a high recursion limit; its result, or its error raised here. A
+    smaller stack, with a lower limit to match, where the system refuses one of that size."""
     box: dict = {}
 
-    def go():
-        old = sys.getrecursionlimit()
-        sys.setrecursionlimit(max(old, 60_000))
+    def go(limit):
+        _depth(_DEPTHS.append, limit)
         try:
             box["out"] = fn()
         except BaseException as e:  # noqa: BLE001 - handed back to the caller's thread
             box["err"] = e
         finally:
-            sys.setrecursionlimit(old)
+            _depth(_DEPTHS.remove, limit)
 
-    size = threading.stack_size()
-    try:
-        threading.stack_size(256 * 1024 * 1024)
-        t = threading.Thread(target=go, name="xl_eval", daemon=True)
-        t.start()
-    finally:
-        threading.stack_size(size)
+    with _DEEP:
+        size = threading.stack_size()
+        try:
+            for mb, limit in ((255, max(60_000, sys.getrecursionlimit())), (64, 30_000), (16, 12_000)):   # Windows takes none of 256 MB or more
+                try:
+                    threading.stack_size(mb * 1024 * 1024)
+                    t = threading.Thread(target=go, args=(limit,), name="xl_eval", daemon=True)
+                    t.start()
+                    break
+                except (ValueError, RuntimeError):         # the size, or the memory for it, was refused
+                    if mb == 16:
+                        raise
+        finally:
+            threading.stack_size(size)
     t.join()
     if "err" in box:
         raise box["err"]
