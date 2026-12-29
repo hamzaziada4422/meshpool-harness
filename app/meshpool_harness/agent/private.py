@@ -98,7 +98,7 @@ class Request:
                 c = _without_piece(c) if _cut_off(ch) else c
                 m["content"] = self.words.show(c)
                 if "\\u" in c:                           # a tool call written in it may spell a placeholder: read_calls
-                    self.words.said = (m["content"], c)
+                    self.words.said(m["content"], c)
             elif isinstance(c, list):
                 m["content"] = [{**p, "text": self.words.show(p["text"])}
                                 if isinstance(p, dict) and isinstance(p.get("text"), str) else p for p in c]
@@ -119,8 +119,9 @@ def read_calls(agent, msg: dict, read) -> dict:
     put into the calls it found: in JSON "\\u005bemail-1\\u005d" is "[email-1]" only once the call is read. Never into
     the text with the values in it already: there "[email-1]" may be the person's own word."""
     w = words(agent)
-    shown_text, said = (w.said if w is not None else None) or (None, None)
-    if said is None or msg.get("tool_calls") or msg.get("content") != shown_text:
+    text = msg.get("content")
+    said = w.said(text) if w is not None and isinstance(text, str) and not msg.get("tool_calls") else None
+    if said is None:
         return read(msg)
     got = read({**msg, "content": said})
     if not got.get("tool_calls"):

@@ -88,7 +88,7 @@ What is not taken out: pictures and scanned pages, names and postal addresses, k
 need them to fix that file), an address or number written in a way the rules do not know, an address right behind a backslash
 (`list\nina@...` may be a folder, or a line break as program code writes it), one with something else written against it (a character written as a
 code, an accented letter, a name in two scripts, `o'brien@...`), and a file named after an address (`nina@corp.test.csv`). Most chats
-send these as they are; the others mostly replace them with the plain `[email]`. Web search words are not taken out either. Another agent in the app (Hermes, Codex,
+send all of this as it is; the chats with the plain words mostly replace such an address with `[email]`. Web search words are not taken out either. Another agent in the app (Hermes, Codex,
 OpenCode, Pi, Claude Code) gets your request as you wrote it. That includes Office work: where Hermes is set up, meshpool
 hands requests for workbooks and other Office files to it by itself. "Hide personal data from the model" in Settings (`MH_SCRUB_PERSONAL`) is on by default; `2` hides only social
 security numbers, and card numbers in the places above, and `0` hides nothing. This happens on this computer. It does not replace masking on the gateway (below).

@@ -28,7 +28,6 @@ _FILE = frozenset("csv tsv pdf doc docx xls xlsx xlsm xlsb ppt pptx odt ods odp 
                   "webp avif svg tif tiff gz tar rar bak tmp tgz xz zst asc sig gpg pgp key pem crt cer csr pfx ovpn conf cfg ini env jsonl ndjson parquet sql "
                   "sqlite db dat old orig lock heic bmp wav avi pages numbers js ts css exe dmg pkg msi".split())
 _FILE_OR_DOMAIN = frozenset(("zip", "md", "pub", "mov"))         # "ana@acme.md" is an address, "ana@acme.io.md" may be a file
-_ASCII = re.compile(r"[\x00-\x7f]+")
 _SPELLED_MARK = re.compile(r"\\u005b((?:email|ssn)-\d{1,6})(?:\\u005d|\])|\[((?:email|ssn)-\d{1,6})\\u005d", re.I)
 _LONGEST = len("[email-999999]")
 _KEEP = 4000                                             # texts remembered, so an unchanged one is not searched again
@@ -71,7 +70,17 @@ class PrivateWords:
         self._next: dict[str, int] = {}
         self._own: set[str] = set()                      # placeholder-like words that came from the person or a file
         self._seen: OrderedDict = OrderedDict()
-        self.said: tuple | None = None                   # the last reply with an escape in it: (with the values, as written)
+        self._said: OrderedDict = OrderedDict()          # replies with an escape in them: with the values -> as written
+
+    def said(self, shown: str, written: str | None = None) -> str | None:
+        """How the model wrote the reply that reads shown with the values in it. With written: remember it (the last few)."""
+        with self._lock:
+            if written is not None:
+                self._said[shown] = written
+                self._said.move_to_end(shown)
+                while len(self._said) > 8:
+                    self._said.popitem(last=False)
+            return self._said.get(shown)
 
     # ---- out
     def _assign(self, kind: str, value: str) -> str:

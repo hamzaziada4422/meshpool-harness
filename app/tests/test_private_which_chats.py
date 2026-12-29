@@ -152,3 +152,30 @@ def test_a_file_written_by_such_a_call_holds_the_real_value(tmp_path, monkeypatc
     a.send("Put sara@corp.test in to.txt")
     s.close()
     assert (Path(a.root) / "to.txt").read_text(encoding="utf-8").strip() == "to sara@corp.test"
+
+
+def test_the_same_when_the_reply_comes_in_one_piece_from_a_model_without_tools(tmp_path, monkeypatch):
+    monkeypatch.setenv("MH_STREAM", "0")
+    call = STYLES[0] % r'{"path": "to.txt", "content": "to \u005bemail-1\u005d"}'
+    s = Srv(js({"error": "this model does not support tools"}, 400), js(reply("For [email-1]:\n" + call)), js(reply("Saved.")))
+    a = agent(tmp_path, s, monkeypatch)
+    a.send("Put sara@corp.test in to.txt")
+    s.close()
+    assert (Path(a.root) / "to.txt").read_text(encoding="utf-8").strip() == "to sara@corp.test"
+    said = [m["content"] for m in a.messages if m.get("tool_calls")]
+    assert said and "[email-1]" not in str(said), said                       # nor in the words around the call
+
+
+def test_a_side_answer_in_between_does_not_change_how_a_call_is_read():
+    """A side question is answered in the same chat while the main reply is still being read."""
+    a = SimpleNamespace()
+    r = PRIV.Request(a)
+    r.body({"messages": [{"role": "user", "content": "Mail sara@corp.test"}]})
+    text = "For [email-1]:\n" + STYLES[0] % SPELLED
+    msg, side = [r.reply({"choices": [{"message": {"role": "assistant", "content": c}}]})["choices"][0]["message"]
+                 for c in (text, r"In JSON a bracket is \u005b")]
+    read = lambda m: (textcalls.recover(m, ["write_file"]), m)[1]  # noqa: E731
+    got = PRIV.read_calls(a, msg, read)
+    assert "to sara@corp.test" in json.loads(got["tool_calls"][0]["function"]["arguments"])["content"]
+    assert got["content"].strip() == "For sara@corp.test:"
+    assert not PRIV.read_calls(a, side, read).get("tool_calls")
