@@ -461,8 +461,8 @@ def test_the_app_does_both_when_it_starts(tmp_path):
         x.bind(("127.0.0.1", 0))
         port = x.getsockname()[1]
     log = open(tmp_path / "log", "w")
-    app = subprocess.Popen([sys.executable, "-m", "meshpool_harness", "ui", "--port", str(port), "--no-browser"], cwd=APP,
-                           env=dict(os.environ, MESHPOOL_HOME=str(home)), stdout=log, stderr=log)
+    app = subprocess.Popen([sys.executable, "-X", "faulthandler", "-m", "meshpool_harness", "ui", "--port", str(port), "--no-browser"],
+                           cwd=APP, env=dict(os.environ, MESHPOOL_HOME=str(home)), stdout=log, stderr=log)
     try:
         assert _gone(pid, 30), (tmp_path / "log").read_text()
         end = time.time() + 20
@@ -471,9 +471,16 @@ def test_the_app_does_both_when_it_starts(tmp_path):
         assert (chat / "session.json").exists()
     finally:
         app.terminate()
-        app.wait(30)
-        with contextlib.suppress(OSError):
-            os.killpg(pid, signal.SIGKILL)
+        try:
+            app.wait(30)
+        except subprocess.TimeoutExpired:
+            app.send_signal(signal.SIGABRT)                       # what every thread was doing goes to the crash log, or
+            app.wait(30)                                          # to its own output before that log is open
+            said = [f.read_text()[-8000:] for f in (tmp_path / "log", home / "runs" / "crash.log") if f.exists()]
+            pytest.fail("the app did not stop:\n" + "\n".join(said))
+        finally:
+            with contextlib.suppress(OSError):
+                os.killpg(pid, signal.SIGKILL)
 
 
 def test_a_damaged_name_file_does_not_break_the_list_of_chats(tmp_path, monkeypatch):

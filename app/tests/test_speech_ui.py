@@ -281,16 +281,19 @@ def test_a_failed_try_can_be_tried_again_without_speaking_again(page):
 
 
 def _each_its_own(pg):
-    """The service is down until pg.up; then every recording has words of its own: "recording 1", "recording 2"."""
-    pg.up, got = False, []
+    """The service is down until pg.up; then every recording has words of its own: "recording 1", "recording 2". The page
+    numbers them: on a busy computer two short ones can hold the same bytes, or none."""
+    pg.up = False
+    pg.evaluate("""() => { const was = window.fetch, all = [];
+        window.fetch = (u, o = {}) => { if (!(o.body instanceof Blob)) return was(u, o);
+            if (!all.includes(o.body)) all.push(o.body);
+            return was(u, {...o, headers: {...o.headers, "X-Recording": String(all.indexOf(o.body) + 1)}}); }; }""")
 
     def answer(route):
         if "/transcribe" not in route.request.url:
             return route.fulfill(json=pg.can)
-        sound = route.request.post_data_buffer
-        if sound not in got:
-            got.append(sound)
-        return route.fulfill(json={"text": f"recording {got.index(sound) + 1}"}) if pg.up else route.fulfill(status=502, json={"error": "x"})
+        n = route.request.headers["x-recording"]
+        return route.fulfill(json={"text": f"recording {n}"}) if pg.up else route.fulfill(status=502, json={"error": "x"})
     pg.route("**/api/speech**", answer)
 
 
@@ -300,9 +303,12 @@ def _failed(pg, n: int):
                          arg=[pg.evaluate("() => T('speech.failed')"), n], timeout=8000)
 
 
-def test_two_recordings_that_fail_are_both_brought_back_in_order(page):
+@pytest.mark.parametrize("sound", ["as recorded", "none"])
+def test_two_recordings_that_fail_are_both_brought_back_in_order(page, sound):
     """The second one was thrown away: a toast with the words of one still showing is not shown, and it had the recording."""
     _each_its_own(page)
+    if sound == "none":                             # a busy computer: the recorder ends before it has written anything
+        page.evaluate("() => { const was = window.Blob; window.Blob = class extends was { constructor(b, o) { super(/^audio/.test(o?.type) ? [] : b, o); } }; }")
     _talk(page)
     _failed(page, 1)
     _talk(page)
