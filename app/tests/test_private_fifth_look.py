@@ -28,17 +28,11 @@ def test_a_whole_phone_number_is_one_value(phone):
     assert w.hide(f"Call {phone} today") == "Call [phone-1] today" and w.show("[phone-1]") == phone
 
 
-def test_an_address_behind_a_drive_is_hidden_when_its_rest_would_not_be():
+@pytest.mark.parametrize("text", [r"Open C:\reports\ruser@corp.test\invoice.txt", r"Open \\server\share\ruser@corp.test\invoice.txt",
+                                  r"Open reports\ruser@corp.test\invoice.txt"])
+def test_an_address_in_a_folder_is_hidden_where_it_always_was(text):
     w = PrivateWords()
-    sent = w.hide(r"Open C:\reports\ruser@corp.test\invoice.txt")
-    assert "corp.test" not in sent and w.show(sent) == r"Open C:\reports\ruser@corp.test\invoice.txt"
-
-
-@pytest.mark.parametrize("text", [r"Open \\server\share\ruser@corp.test\invoice.txt", r"Open reports\ruser@corp.test\invoice.txt"])
-def test_an_address_in_a_shared_folder_is_hidden_too(text):
-    w = PrivateWords()
-    sent = w.hide(text)
-    assert "corp.test" not in sent and w.show(sent) == text
+    assert w.hide(text) == text.replace("ruser@corp.test", "[email]") and w.show("[email-1]") == "[email-1]"
 
 
 def test_a_git_address_behind_a_written_line_break_comes_back():

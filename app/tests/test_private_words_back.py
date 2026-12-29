@@ -110,14 +110,14 @@ def test_card_integer_in_tool_arguments_is_hidden(monkeypatch):
     out_obj = sent["messages"][0]["tool_calls"][1]["function"]["arguments"]
     assert out_obj == {"card": "[card-1]", "bad_luhn": CARD_BAD, "flag": True, "flt": float(CARD)}
 
-    # A time stamp in milliseconds goes out as a word when its digits pass the check of a card, as before; now it comes back.
+    # A time stamp in milliseconds goes out as a word when its digits pass the check of a card, as before; now it comes back, as text.
     args = json.dumps({"at": [*range(1798515136000, 1798515136010)]})
     w = PW.PrivateWords()
-    assert json.loads(w.show_arguments(w.hide_arguments(args))) == json.loads(args)
-    assert w.show_arguments(w.hide_arguments(json.loads(args))) == json.loads(args)
+    for sent in (json.loads(w.show_arguments(w.hide_arguments(args))), w.show_arguments(w.hide_arguments(json.loads(args)))):
+        assert [int(x) for x in sent["at"]] == json.loads(args)["at"]
 
-    # The same digits as text have another word: the first one comes back as a number.
-    assert PRIV.words(a).hide(str(CARD)) == "[card-2]" and PRIV.words(a).show("[card-1] [card-2]") == f"{CARD} {CARD}"
+    # The same digits as text have the same word.
+    assert PRIV.words(a).hide(str(CARD)) == "[card-1]" and PRIV.words(a).show("[card-1]") == str(CARD)
 
     # Sensitive level hides card integers too.
     monkeypatch.setenv("MH_SCRUB_PERSONAL", "2")

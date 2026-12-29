@@ -26,13 +26,6 @@ def test_a_new_chat_does_not_know_the_values_of_the_last_one(tmp_path):
     assert PRIV.shown(a, "Write to [email-1]") == "Write to [email-1]"
 
 
-def test_an_address_as_a_folder_behind_a_drive_is_read_whole():
-    w = PrivateWords()
-    sent = w.hide(r"Open C:\work\robin@corp.test\info.txt")
-    assert sent == r"Open C:\work\[email-1]\info.txt"
-    assert w.show("Mail [email-1]") == "Mail robin@corp.test"
-
-
 @pytest.mark.parametrize("text", [r"Q:\nsara@corp.test", r"Q:\nHello there\nsara@corp.test", r"Note:\nsara@corp.test", r"out: a\nsara@corp.test"])
 def test_a_line_break_written_out_is_no_folder(text):
     w = PrivateWords()

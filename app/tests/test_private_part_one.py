@@ -63,13 +63,6 @@ def test_the_end_of_a_name_is_not_another_file(tmp_path, said, named):
     assert {p.name for p in PW.candidates([], tmp_path, said)} == named
 
 
-def test_an_address_as_a_file_name_behind_a_drive_is_one_value():
-    w = PrivateWords()
-    assert w.hide(r"C:\reports\billing@corp.test", numbers=False) == r"C:\reports\[email-1]"
-    assert w.show("[email-1]") == "billing@corp.test"
-    assert PrivateWords().hide(r"C:\billing@corp.test", numbers=False) == r"C:\[email-1]"
-
-
 def test_the_rest_of_a_long_summary_is_asked_for_without_the_values(monkeypatch):
     """A summary cut at the output limit is sent back to be continued: what the model wrote is searched too."""
     from meshpool_harness.core.client import LiveClient

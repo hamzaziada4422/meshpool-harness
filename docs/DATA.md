@@ -70,7 +70,8 @@ hides keys, the home folder, email addresses, phone numbers and card numbers.
 
 Every chat request to a model has email addresses and US social security numbers (written with dashes) taken out before it
 leaves this computer: in your messages, tool results, tool calls and file text. The exception is an address written so that
-it cannot be told where it begins or ends: most chats send that one as it is (examples below). Each one taken out is replaced with a numbered word
+it cannot be told where it begins or ends, or that is part of the name of a file: most chats send that one as it is, also when the
+same address was taken out elsewhere (examples below). Each one taken out is replaced with a numbered word
 such as `[email-1]`, and when the answer comes back meshpool puts the real value in again, so the reply reads normally and a
 file or command the model writes holds the real value.
 
@@ -84,8 +85,9 @@ What a connected tool server says about its own tools (their descriptions and de
 
 What is not taken out: pictures and scanned pages, names and postal addresses, keys and passwords in a file (an agent may
 need them to fix that file), an address or number written in a way the rules do not know, an address right behind a backslash
-where the text does not say whether the letter after it is part of the name (`list\nina@...`) or in front of an ending that may be a file's or a
-domain's (`nina@corp.test.zip`), both sent as they are in most chats and as a plain `[email]` that is not put back in the others, and web search words. Another agent in the app (Hermes, Codex,
+(`list\nina@...` may be a folder, or a line break as program code writes it), one with a character beside it that is written as a code, and a
+file named after an address (`nina@corp.test.csv`). These three are sent as they are in most chats, and as a plain `[email]` that is not put back in
+the others. Web search words are not taken out either. Another agent in the app (Hermes, Codex,
 OpenCode, Pi, Claude Code) gets your request as you wrote it. That includes Office work: where Hermes is set up, meshpool
 hands requests for workbooks and other Office files to it by itself. "Hide personal data from the model" in Settings (`MH_SCRUB_PERSONAL`) is on by default; `2` hides only social
 security numbers, and card numbers in the places above, and `0` hides nothing. This happens on this computer. It does not replace masking on the gateway (below).

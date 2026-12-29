@@ -1,6 +1,8 @@
 """Where a text cannot tell a written-out line break from a folder, nothing is guessed: a wrong address in a file is worse
 than one that is not hidden. And reading ahead never takes a file that is not named like a report."""
 import json
+import random
+import re
 
 import pytest
 
@@ -8,40 +10,62 @@ from meshpool_harness import prewarm as PW
 from meshpool_harness import redact as R
 from meshpool_harness.core.private_words import PrivateWords
 
-UNCLEAR = [r"Write the address of CORP\tom@acme.io into to.txt", r"Open exports\nina@acme.io.csv", r"Open .\nina@acme.io",
-           r"Open \\srv\share\nina@acme.io", r"Open data\robin@acme.io\inbox", r"Open inbox\ben@acme.io.json",
-           r'note: "Hello\nsara@acme.io"']
+LOG = re.compile(r"\[(email|phone|ssn|card|home)-\d+\]")
+AS_LOG = {"email": "[email]", "phone": "[phone]", "ssn": "[SSN]", "card": "[card]", "home": "~"}
+
+UNCLEAR = [r"Write the address of CORP\tom@acme.io into to.txt", r"Open exports\nina@acme.io.csv", r"Open .\nina@acme.io", r"C:\\nora@acme.io",
+           r"Open \\srv\share\nina@acme.io", r"Open data\robin@acme.io\inbox", r"Open inbox\ben@acme.io.json", r"Open C:\work\sara@acme.io",
+           r"printf 'Hello\nsara@acme.io\n' > to.txt", r'note: "Hello\nsara@acme.io"', r"s\x61ra@acme.io", r"sara@mail.acme\x2eio",
+           r"sara\u0040acme.io", r"s\u0061ra@acme.io", r"sara@mail.acme\u002eio", r"\u00e9mile@corp.io", r"Ren\u00e9@corp.io", r"Ren\u00e9.du@corp.io",
+           r"\u1ef3sara@corp.io", r"\u0645\u0631sara@corp.io", r"sara@corp.io\u0645", r"\u003csara@corp.io\u003e"]
+UNCLEAR += [f"Open {before}{address}.{ending} now" for before in ("", "exports/", "exports\\") for address in ("nina@acme.io", "omar@mail.acme.com", "Ren\u00e9@corp.io")
+            for ending in ("csv", "pdf", "xlsx", "csv.gz", "asc", "key", "jsonl", "tar.gz.gpg", "zip", "md", "pub", "md.gz", "ZIP", "PNG")]
 
 
-@pytest.mark.parametrize("text", UNCLEAR)
-def test_no_address_is_made_up_from_half_a_word(text):
-    chat = PrivateWords()
-    assert chat.hide(text, numbers=False) == text                  # as it was written, and no word stands for half of it
-    assert chat.show("[email-1]") == "[email-1]"
-    old = PrivateWords()
-    assert old.hide(text) == R.scrub_personal(text)                # a request that always hid addresses hides this one whole
-    assert old.show("[email-1]") == "[email-1]"
+@pytest.mark.parametrize("known", ["", "Mail nina@acme.io, ina@acme.io and sara@corp.io"])
+def test_an_unclear_address_is_sent_exactly_as_before(known):
+    """In a message and in a tool call, in both kinds of request, also when the chat knows the address from elsewhere."""
+    for text in UNCLEAR:
+        for numbers in (True, False):
+            want = R.scrub_personal(text) if numbers else text
+            shapes = {"path": text, "edits": [{"new": f"{text}\nThe end"}]}
+            w = PrivateWords()
+            w.hide(known, numbers)
+            words = dict(w._value)
+            assert w.hide(text, numbers) == want
+            hidden = {"path": want, "edits": [{"new": f"{want}\nThe end"}]}
+            assert w.hide_arguments(shapes, numbers) == hidden
+            for ascii_only in (True, False):
+                assert json.loads(w.hide_arguments(json.dumps(shapes, ensure_ascii=ascii_only), numbers)) == hidden
+            assert w._value == words                                # and nothing stands for half of it
 
 
-@pytest.mark.parametrize("numbers", [True, False])
-def test_an_address_the_chat_knows_settles_it_but_not_in_a_path(numbers):
-    w = PrivateWords()
-    assert w.hide("Mail nina@acme.io", numbers) == "Mail [email-1]"
-    assert w.hide(r"Open exports\nina@acme.io\a.txt", numbers) == r"Open exports\[email-1]\a.txt"
-    w = PrivateWords()
-    assert w.hide("Mail ina@acme.io", numbers) == "Mail [email-1]"
-    assert w.hide(r"printf 'Hello\nina@acme.io\n' > to.txt", numbers) == r"printf 'Hello\n[email-1]\n' > to.txt"
-    for text in (r"Open exports\nina@acme.io\a.txt", r"Open exports\nina@acme.io.csv", r"Open .\nina@acme.io", r"Open \\srv\share\nina@acme.io"):
-        assert w.hide(text, numbers) == (R.scrub_personal(text) if numbers else text)       # another person's folder, perhaps
-
-
-def test_in_json_a_line_break_is_no_folder():
-    for numbers in (True, False):
+def test_random_texts_and_tool_calls_show_nothing_that_was_hidden_before():
+    r = random.Random(5)
+    names = ["nina@acme.io", "tom@corp.test", "bob@acme.co.uk", "ana@acme.co", "ren\u00e9@corp.io"]
+    bits = [*names, *names, "123-45-6789", "4111 1111 1111 1111", "(555) 123-4567", "/home/janedoe", "C:\\Users\\janedoe", ".zip", ".md", ".csv", ".gz",
+            "\\", "\\n", "\\t", "\\u0061", "\\u00e9", "\n", "\t", "/", ",", ":", "=", '"', "'", "(", ")", "data", "exports"]
+    shown = 0
+    for i in range(4000):
+        text = " ".join("".join(r.choice(bits) for _ in range(r.randint(1, 3))) for _ in range(3))
         w = PrivateWords()
-        text = r'{"note": "Hello\nsara@acme.io", "path": "C:\\nora@acme.io"}'
-        sent = w.hide(text, numbers)
-        assert sent.startswith(r'{"note": "Hello\n[email-1]"') and w.show("[email-1]") == "sara@acme.io"
-        assert "ora@acme.io" not in w._value.values()
+        sent = w.hide(text)
+        assert LOG.sub(lambda m: AS_LOG[m.group(1)], sent) == R.scrub_personal(text), text
+        chat = PrivateWords()
+        got = chat.hide(text, False)
+        assert chat.show(got) == text                               # nothing is lost in a chat that never hid addresses
+        shown += "@" in got
+        for ascii_only in (True, False):
+            args = json.dumps({"text": text}, ensure_ascii=ascii_only)
+            w = PrivateWords()
+            sent = json.loads(w.hide_arguments(args))["text"]
+            before = R.scrub_personal(args)
+            if re.search(r"@[\w.+-]*@", text):               # two addresses in one word: read in another way there, by chance
+                continue
+            for x in ("nina@", "tom@", "bob@", "ana@", "123-45-6789", "4111 1111", "555) 123", "janedoe"):
+                assert sent.count(x) <= before.count(x), (args, sent)
+            assert "[email]" in sent or "~" in sent or json.loads(w.show_arguments(json.dumps({"text": sent}))) == {"text": text}
+    assert 100 < shown < 3900
 
 
 def test_two_people_never_share_a_word():
@@ -58,24 +82,6 @@ def test_a_tool_call_hides_an_unclear_address_where_it_always_was_hidden():
     line = json.dumps({"text": "Hello\nsara@acme.io"})              # a real line break: nothing is unclear
     w = PrivateWords()
     assert json.loads(w.hide_arguments(line, False)) == {"text": "Hello\n[email-1]"} and w.show("[email-1]") == "sara@acme.io"
-
-
-@pytest.mark.parametrize("address,ending", [("nina@acme.io", "csv"), ("sara@acme.io", "pdf"), ("omar@mail.acme.com", "xlsx"), ("nina@acme.io", "csv.gz"),
-                                            ("nina@acme.io", "asc"), ("nina@acme.io", "key"), ("nina@acme.io", "jsonl"), ("nina@acme.io", "tar.gz.gpg")])
-def test_the_ending_of_a_file_is_no_part_of_the_address(address, ending):
-    name = f"{address}.{ending}"
-    for numbers in (True, False):
-        w = PrivateWords()
-        assert w.hide(f"Open exports/{name} now", numbers) == f"Open exports/[email-1].{ending} now"
-        assert w.show("[email-1]") == address
-
-
-@pytest.mark.parametrize("text", [r'{"to": "sara\u0040acme.io"}', r'{"to": "s\u0061ra@acme.io"}', r'{"to": "sara@mail.acme\u002eio"}',
-                                  r'{"to": "\u00e9mile@corp.io"}', r'{"to": "Ren\u00e9@corp.io"}', r'{"to": "Ren\u00e9.du@corp.io"}', r'{"to": "\u1ef3sara@corp.io"}'])
-def test_an_address_written_with_escapes_is_left_so_that_an_edit_of_the_line_matches(text):
-    w = PrivateWords()
-    assert w.hide(text, numbers=False) == text and w.show("[email-1]") == "[email-1]"
-    assert PrivateWords().hide(text) == R.scrub_personal(text)
 
 
 FILES = [f"{a}{e}{b}" for a in ("nina@acme.io", "sam@corp.test", "ana@acme.co", "Ren\u00e9@corp.io", "logo@2x") for e in
@@ -97,33 +103,27 @@ def test_a_tool_call_of_a_request_that_always_hid_addresses_shows_none(before):
             assert "@" not in w.hide(before + f), before + f
 
 
-def test_a_number_comes_back_as_a_number():
-    args = json.dumps({"range": "B2", "values": [4111111111111111, "4111 1111 1111 1111", 12]})
+def test_a_number_that_is_the_whole_text_of_a_file_is_written():
+    """A long number in a tool call comes back as text: as a number, a file whose whole text it is could not be written."""
     w = PrivateWords()
-    sent = w.hide_arguments(args)
-    assert "4111" not in sent and json.loads(w.show_arguments(sent)) == json.loads(args)
-    mark = json.loads(sent)["values"][0]
-    for back, want in ((f'{{"value": "{mark}"}}', {"value": 4111111111111111}), (f'{{"text": "Card {mark}"}}', {"text": "Card 4111111111111111"}),
-                       (f'{{"{mark}": 1}}', {"4111111111111111": 1}), (json.dumps({"text": f'say "{mark}"'}), {"text": 'say "4111111111111111"'})):
-        assert json.loads(w.show_arguments(back)) == want
+    sent = w.hide_arguments(json.dumps({"range": "B2", "values": [4111111111111111, "4111111111111111", 12]}))
+    assert json.loads(sent) == {"range": "B2", "values": ["[card-1]", "[card-1]", 12]}
+    for back, want in (('{"path": "a.txt", "content": "[card-1]"}', {"path": "a.txt", "content": "4111111111111111"}), ('{"text": "Card [card-1]"}', {"text": "Card 4111111111111111"}),
+                       ('{"[card-1]": 1}', {"4111111111111111": 1}), (json.dumps({"text": 'say "[card-1]"'}), {"text": 'say "4111111111111111"'})):
+        assert json.loads(w.show_arguments(back)) == want and w.show_arguments(json.loads(back)) == want
 
 
-@pytest.mark.parametrize("text", [r'{"to": "\u0645\u0631 sara@corp.io"}', r'{"to": "\ud83c\udf89sara@corp.io"}', r'{"to": "\u201csara@corp.io\u201d"}',
-                                  r'{"to": "\u0645\u0631sara@corp.io"}', r'{"to": "sara@corp.io\u0645"}'])
-def test_an_address_beside_an_escape_that_is_no_letter_is_whole(text):
+@pytest.mark.parametrize("text", [r'{"to": "\u0645\u0631 sara@corp.io"}', r'{"to": "sara@corp.io\nbob"}', r'{"to": "\"sara@corp.io\""}', r"see sara@corp.io\inbox"])
+def test_an_address_with_clear_ends_has_its_word_beside_escapes_too(text):
     for numbers in (True, False):
         w = PrivateWords()
         assert "sara" not in w.hide(text, numbers) and w.show("[email-1]") == "sara@corp.io"
 
 
-@pytest.mark.parametrize("name", ["nina@acme.io.zip", "nina@acme.io.pub", "ana@acme.co.md", "nina@acme.io.md.gz"])
-def test_nothing_is_guessed_where_an_ending_is_also_a_domain(name):
-    w = PrivateWords()
-    assert w.hide(f"Open {name}", numbers=False) == f"Open {name}" and w.show("[email-1]") == "[email-1]"
-    assert w.hide(f"Open {name}") == R.scrub_personal(f"Open {name}")
-    w = PrivateWords()
-    w.hide("Mail ana@acme.md")                                      # nothing else it could be
-    assert w.show("[email-1]") == "ana@acme.md"
+def test_an_address_at_a_domain_that_is_also_an_ending_is_an_address():
+    for numbers in (True, False):
+        w = PrivateWords()
+        assert w.hide("Mail ana@acme.md, omar@acme.zip", numbers) == "Mail [email-1], [email-2]" and w.show("[email-1]") == "ana@acme.md"
 
 
 @pytest.mark.parametrize("text,want", [
@@ -155,3 +155,10 @@ def test_reading_ahead_never_takes_a_file_the_last_release_would_not(tmp_path):
             assert got <= before, (said, n)
             taken += len(got)
     assert taken > 20
+
+
+def test_a_home_folder_named_after_an_address_is_as_before():
+    for text in (r"Open C:\Users\nina@acme.io\a.txt", r"Open C:\Users\nina@acme.io.old\a.txt"):
+        w = PrivateWords()
+        assert w.hide(text) == R.scrub_personal(text) == r"Open ~\a.txt" and not w._value
+        assert json.loads(PrivateWords().hide_arguments(json.dumps({"path": text}))) == {"path": r"Open ~\a.txt"}

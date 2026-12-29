@@ -18,27 +18,14 @@ from meshpool_harness import redact as R
 _KINDS = {"[email]": "email", "[phone]": "phone", "[SSN]": "ssn", "[card]": "card", "~": "home"}
 _MARK = re.compile(r"\[(email|phone|ssn|card|home)-(\d{1,6})\]", re.I)
 _PARTIAL = re.compile(r"(?i)\[(?:e(?:m(?:a(?:i)?)?)?|p(?:h(?:o(?:n)?)?)?|c(?:a(?:r)?)?|ho?m?|ss?|(?:email|phone|card|ssn|home)(?:-\d{0,6})?)?")
-# "\\nsara@..." in a tool call's JSON or a program's output: the n belongs to the escape, not to the address
-# (but in "C:\\data\\t@..." the letter is all the name there is, so it is the address's). _half: a letter, figure or mark of
-# an address written as \\u0061 or \\u00e9 is no border: what stands behind it is half a word, and gets no placeholder.
-_ESCAPE = re.compile(r"\\u[0-9a-fA-F]{4}|\\[nrtbf](?!@)|\\[\"\\/]")
-_CODE = re.compile(r"\\u([0-9a-fA-F]{4})")
-_FOLDER = re.compile(r"\\((?:[nrtbf]|u(?=[0-9a-fA-F]{4}))[\w.+-]*@(?:[A-Za-z0-9-]+\.)+[A-Za-z]{2,})\b")      # "\\north@...": a new line, or a folder
-# ... "C:\\work\\robin@...": behind a drive and a folder that begins with no letter of an escape, the backslashes are a path's
-_DRIVE = re.compile(r"(?<!\w)[A-Za-z]:(?=(?:\\[^\\/:*?\"<>|\r\n]+)*\\[^\\/:*?\"<>|\r\nnrtbfu])(?:\\[^\\/:*?\"<>|\r\n]+)+\Z")
-# ... "C:\\reports\\ruser@...": user@... alone would stay to be read, so behind any folder of a drive or a
-# server, or before a further folder, the whole word is hidden
-_IN_PATH = re.compile(r"\\[^\\/\"\s\Wnrtbfu]")
-_SUBFOLDER = re.compile(r"[\\/.][\w.-]*\Z")
-_ANY_FOLDER = re.compile(r"(?:(?<!\w)[A-Za-z]:|(?<!\\)\\\\[\w.-]+\\[^\\/:*?\"<>|\r\n]+)(?:\\[^\\/:*?\"<>|\r\n]+)*\Z")
+# Nothing is guessed about these: "\\nsara@..." may be a new line or a folder, "sara@corp\\u002etest" is half an address, and
+# "sara@corp.test.csv" is a file. Such an address gets no word of its own and goes out the way it did before there were any
+_BESIDE = re.compile(r"\\(?:u[0-9a-fA-F]{4}|x[0-9a-fA-F]{2})")
+_FILE = re.compile(r"(?i)\.(?:csv|tsv|pdf|docx?|xls[xmb]?|pptx?|od[tsp]|rtf|txt|log|json|xml|ya?ml|html?|eml|msg|pst|mbox|ics|vcf|png|jpe?g|gif|webp|"
+                   r"avif|svg|tiff?|gz|tar|rar|bak|tmp|tgz|xz|zst|asc|sig|gpg|pgp|key|pem|crt|cer|csr|pfx|ovpn|conf|cfg|ini|env|jsonl|ndjson|"
+                   r"parquet|sql|sqlite|db|dat|old|orig|lock|heic|bmp|wav|avi|pages|numbers|js|ts|css|exe|dmg|pkg|msi|"
+                   r"[a-z0-9-]*[a-z][a-z0-9-]*\.(?:zip|md|pub|mov))\Z")        # these four are domains too: "ana@acme.md" is an address
 _SPELLED_MARK = re.compile(r"\\u005b((?:email|phone|ssn|card|home)-\d{1,6})(?:\\u005d|\])|\[((?:email|phone|ssn|card|home)-\d{1,6})\\u005d", re.I)
-# a file named after an address, "sara@corp.test.csv.gz": the endings are the file's. None of these is also a country or a
-# domain. Behind an address the four in _MAYBE_END may be either, so nothing is guessed there
-_FILE_END = re.compile(r"(?i)\.(?:csv|tsv|pdf|docx?|xls[xmb]?|pptx?|od[tsp]|rtf|txt|log|json|xml|ya?ml|html?|eml|msg|pst|mbox|ics|vcf|png|jpe?g|gif|webp|"
-                       r"svg|tiff?|gz|tar|rar|bak|tmp|tgz|xz|zst|asc|sig|gpg|pgp|key|pem|crt|cer|csr|pfx|ovpn|conf|cfg|ini|env|jsonl|ndjson|"
-                       r"parquet|sql|sqlite|db|dat|old|orig|lock|heic|bmp|wav|avi|pages|numbers|js|ts|css|exe|dmg|pkg|msi)\Z")
-_MAYBE_END = re.compile(r"(?i)\.(?:zip|md|pub|mov)\Z")
-_QUOTED = re.compile(r'(?<!\\)"(\[card-\d{1,6}\])"(?!\s*:)', re.I)       # a whole value in JSON, not the name of a field
 _LONGEST = len("[email-999999]")
 _KEEP = 4000                                             # texts remembered, so an unchanged one is not searched again
 
@@ -60,26 +47,9 @@ def walk(v, one, number=None):
     return {one(k) if isinstance(k, str) else k: walk(x, one, number) for k, x in v.items()} if isinstance(v, dict) else v
 
 
-def _address(m) -> str:
-    """An address, but not the name of a picture ("logo@2x.png"): files are named in chats that never hid any."""
-    return m.group(0) if re.fullmatch(r"(?i)\dx\.(?:png|jpe?g|gif|webp|svg|avif)", m.group(2)) else R._email(m)
-
-
-def _half(s: str, at: int) -> bool:
-    """An escape for a Latin letter, a figure or a mark of an address. An Arabic letter written against one ends there."""
-    m = _CODE.match(s, at)
-    n = int(m.group(1), 16) if m else 0
-    return (n < 0x250 or 0x1E00 <= n < 0x1F00) and re.match(r"[\w.+%@-]", chr(n)) is not None
-
-
-def _is_json(text: str) -> bool:
-    if not text.lstrip()[:1] in ("{", "["):
-        return False
-    try:
-        json.loads(text)
-    except (ValueError, RecursionError):
-        return False
-    return True
+def _unclear(m) -> bool:
+    """An address of which nobody can say where it begins or ends, or whether it is one."""
+    return m.string[m.start() - 1:m.start()] == "\\" or _BESIDE.match(m.string, m.end()) is not None or _FILE.search(m.group(0)) is not None
 
 
 class PrivateWords:
@@ -91,7 +61,6 @@ class PrivateWords:
         self._mark: dict[tuple[str, str], str] = {}      # (kind, value) -> its placeholder
         self._value: dict[str, str] = {}                 # placeholder -> value
         self._next: dict[str, int] = {}
-        self._figures: set[str] = set()                  # placeholders of numbers that stood in JSON as numbers
         self._own: set[str] = set()                      # placeholder-like words that came from the person or a file
         self._seen: OrderedDict[str, str] = OrderedDict()
 
@@ -111,6 +80,8 @@ class PrivateWords:
     def _sub(self, rule, pattern, text: str) -> str:
         def one(m):
             kind = _KINDS.get(rule(m) if callable(rule) else rule)
+            if kind == "home" and "[email]" in m.group(0):      # named after an unclear address, which has no word to come back by
+                return "~"
             # None: redact.py looked at it and left it: a figure, a bot's address. A folder named after an address
             # holds that address's placeholder by now: its value is the folder as it was
             return self._assign(kind, self.show(m.group(0))) if kind else m.group(0)
@@ -123,21 +94,15 @@ class PrivateWords:
         return _MARK.sub(lambda m: self._assign(m.group(1).lower(), m.group(0))
                          if m.group(0).lower() in self._value else m.group(0), text)
 
-    def _addresses(self, s: str, every: bool) -> str:
+    def _addresses(self, s: str, always: bool) -> str:
+        """always: the request is one that always hid addresses, so an unclear one is "[email]" there; others send it as it is."""
+        def one(m):
+            if R._email(m) != "[email]":                 # a git remote, a bot's address
+                return m.group(0)
+            if _unclear(m):
+                return "[email]" if always else m.group(0)
+            return self._assign("email", self.show(m.group(0)))
         if self.level == "all":
-            rule = R._email if every else _address
-
-            def one(m):
-                """The address without the endings of a file named after it, unless only the whole of it is hidden."""
-                got = m
-                while (end := _FILE_END.search(got.group(0))) and (bare := R._EMAIL.fullmatch(got.group(0)[:end.start()])) and _KINDS.get(rule(bare)):
-                    got = bare
-                end = _MAYBE_END.search(got.group(0))
-                # "sara@mail.corp\\u002etest": half an address
-                unclear = _half(m.string, m.end()) or end and R._EMAIL.fullmatch(got.group(0)[:end.start()])
-                if unclear and _KINDS.get(rule(got)):
-                    return "[email]" if every else m.group(0)
-                return self._assign("email", self.show(got.group(0))) + m.group(0)[len(got.group(0)):] if _KINDS.get(rule(got)) else m.group(0)
             s = R._EMAIL.sub(one, s)
         return self._sub("[SSN]", R._SSN, s)
 
@@ -167,58 +132,8 @@ class PrivateWords:
                 return done
             self._not_ours(text)
             s = self._hide_marks(text)
-            pieces = self._unclear(s, always) if self.level == "all" and _FOLDER.search(s) else [s]
-            return self._keep(key, "".join(x if i % 2 else self._look(x, numbers, always) for i, x in enumerate(pieces)))
-
-    def _look(self, s: str, numbers: bool, always: bool) -> str:
-        parts, at = [], 0
-        for m in _ESCAPE.finditer(s):
-            if not _half(s, m.start()):
-                parts += [s[at:m.start()], m.group(0)]
-                at = m.end()
-        parts.append(s[at:])
-        s = "".join(x if i % 2 else self._addresses(x, always) for i, x in enumerate(parts))
-        if len(parts) > 1:                               # an address may lie across the places where the text was split
             s = self._addresses(s, always)
-        return self._folders(self._numbers(s)) if numbers else s
-
-    def _unclear(self, text: str, always: bool) -> list[str]:
-        """text in pieces; every second one is ready to go. "exports\\nina@...": nothing says whether that is nina@... in a
-        folder or ina@... on a new line, and a word for the wrong one would put a wrong address into a file. So it gets no word:
-        a request that always hid addresses hides it whole, any other sends it as it is written. In a text that is JSON as a whole
-        nothing is unclear: there one backslash and an n is a new line, and a folder has two."""
-        one, pieces, run, at, js = self._folder(text), [], [], 0, _is_json(text)
-        for m in _FOLDER.finditer(text):
-            run.append(text[at:m.start()])
-            before = len(run[-1]) - len(run[-1].rstrip("\\"))
-            whole = m.group(0) if js and before % 2 == 0 and m.group(1)[0] != "u" else one(m)
-            at = m.end()
-            if whole is None:
-                pieces += ["".join(run), "\\" + (R._EMAIL.sub(R._email, m.group(1)) if always else m.group(1))]
-                run = []
-            else:
-                run.append(whole)
-        return [*pieces, "".join([*run, text[at:]])]
-
-    def _folder(self, text: str):
-        """"C:\\work\\north@...": behind a drive it is a folder of that name. An address the chat knows from elsewhere settles it
-        too (a command the model wrote with its placeholder is read again with the address in it). None: unclear."""
-        said = {m.group(0) for m in R._EMAIL.finditer(text) if text[m.start() - 1:m.start()] != "\\"}
-
-        def one(m):
-            whole = m.group(1)
-            if whole[0] == "u":                          # "s\\u0061ra@...": half a word
-                return None if _half(text, m.start()) else m.group(0)
-            if whole[1] == "@":                          # the letter is all the name there is
-                return m.group(0)
-            at = max(0, m.start() - 260), m.start()
-            known = [("email", x) in self._mark or x in said for x in (whole, whole[1:])]
-            if known == [False, True]:                   # a new line, unless it stands in a path: then two people may be called so
-                return None if _IN_PATH.match(text, m.end()) or _SUBFOLDER.search(text, *at) else m.group(0)
-            path = known == [True, False] or _DRIVE.search(text, *at) or whole[0] in "bf" and _ANY_FOLDER.search(text, *at) or \
-                R._EMAIL.sub(R._email, whole[1:]) == whole[1:] and (_ANY_FOLDER.search(text, *at) or _IN_PATH.match(text, m.end()))
-            return "\\" + self._addresses(whole, True) if path else None
-        return one
+            return self._keep(key, self._folders(self._numbers(s)) if numbers else s)
 
     def _not_ours(self, text: str) -> None:
         if "[" not in text:
@@ -240,13 +155,7 @@ class PrivateWords:
                 self._reserve(x)
 
     def _hide_card_int(self, n: int):
-        """Its own placeholder, not the one of the same digits as text: it comes back as a number."""
-        if R._CARD.sub(R._card, str(n)) != "[card]":
-            return n
-        mark = self._assign("card", n)
-        self._value[mark] = str(n)
-        self._figures.add(mark)
-        return mark
+        return self._assign("card", str(n)) if R._CARD.sub(R._card, str(n)) == "[card]" else n
 
     def _keep(self, key, s: str) -> str:
         self._seen[key] = s
@@ -367,20 +276,12 @@ class PrivateWords:
     def show_arguments(self, text):
         """The same inside a tool call's JSON, which stays valid JSON: also in the cut-off JSON of a stopped reply."""
         if not isinstance(text, str):                    # some servers send the arguments as an object
-            with self._lock:
-                if self._figures:
-                    try:
-                        return json.loads(self.show_arguments(json.dumps(text)))
-                    except (TypeError, ValueError, RecursionError):
-                        pass                             # no JSON after all: as text
-                return walk(text, self.show)
+            return walk(text, self.show)
         if "[" not in text and "\\u" not in text:
             return text
         with self._lock:
             if not self._value:
                 return text
-            if self._figures:
-                text = _QUOTED.sub(lambda m: self._value[m.group(1).lower()] if m.group(1).lower() in self._figures else m.group(0), text)
 
             def put(t):
                 return _MARK.sub(lambda m: json.dumps(self._value[m.group(0).lower()], ensure_ascii=False)[1:-1]

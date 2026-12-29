@@ -62,9 +62,10 @@ def test_messages_are_copied_and_unchanged_ones_are_the_same(w):
     assert w.show_arguments(args) == msgs[2]["tool_calls"][0]["function"]["arguments"]
 
 
-def test_escapes_in_a_tools_output_are_not_part_of_the_address(w):
-    assert w.hide('{"text": "to\\n' + A + '\\t' + B + '"}') == '{"text": "to\\n[email-1]\\t[email-2]"}'
-    assert w.show("[email-1]") == A
+def test_an_address_behind_an_escape_in_a_tools_output_gets_no_word(w):
+    t = '{"text": "to\\n' + A + '\\t' + B + ' and ' + B + '"}'
+    assert w.hide(t) == '{"text": "to\\[email]\\[email] and [email-1]"}' and w.show("[email-1]") == B
+    assert w.hide(t, numbers=False) == t.replace("and " + B, "and [email-1]")
 
 
 def test_arguments_stay_valid_json_also_when_cut(w):
@@ -107,7 +108,7 @@ def test_round_trip_of_made_up_texts(w):
     for _ in range(300):
         t = r.choice(["", " ", ", "]).join(r.choice(bits) for _ in range(r.randint(1, 9)))
         sent = w.hide(t)
-        assert "\\n" in t if "[email]" in sent else w.show(sent) == t, t      # behind a written-out \\n it may be a folder: no word then
+        assert "\\" in t if "[email]" in sent else w.show(sent) == t, t       # behind a backslash it may be a folder: no word then
 
 
 def test_from_several_threads(w):
@@ -129,7 +130,7 @@ def test_arguments_are_read_as_the_text_they_stand_for():
     w = PW.PrivateWords()
     same = '{"path":  "a.txt", "n": 1}'
     assert w.hide_arguments(same) is same                        # nothing to hide: letter for letter as it was
-    for value in ("x\nsara@contoso-demo.com", r"printf 'x\nsara@contoso-demo.com'", 'say "hi" to sara@contoso-demo.com'):
+    for value in ("x\nsara@contoso-demo.com", 'say "hi" to sara@contoso-demo.com'):
         out = w.hide_arguments(json.dumps({"c": value}))
         assert "contoso-demo" not in out and "[email-1]" in out and "[email-2]" not in out
         assert json.loads(w.show_arguments(out)) == {"c": value}
@@ -137,10 +138,7 @@ def test_arguments_are_read_as_the_text_they_stand_for():
     assert w.show_arguments(w.hide_arguments(cut)) == cut
 
 
-def test_escaped_words_keep_their_other_escapes():
-    w = PW.PrivateWords()
-    assert w.hide(r'"\u003csara@contoso-demo.com\u003e"') == r'"\u003c[email-1]\u003e"'
-    assert w.hide(r'"\u0627sara@contoso-demo.com"') == r'"\u0627[email-1]"'
+def test_escaped_words_keep_their_other_escapes(w):
     assert w.hide(r"caf\u00e9 \u0041bc 10\u002d20") == r"caf\u00e9 \u0041bc 10\u002d20"
 
 
