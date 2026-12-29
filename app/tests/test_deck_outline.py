@@ -384,3 +384,77 @@ def test_rtl_deck_and_thirty_slide_speed(tmp_path):
     assert elapsed < 0.1, f"_story_advice took {elapsed:.3f}s on 30 slides"
     faults = d30.save(tmp_path / "thirty.pptx")
     assert not any("outline" in w or "sentence" in w for _, w in faults)
+
+
+# ------------------------------------------------------------------------------------------------ a choice: what each page speaks for
+NAMES = ("Close Cork", "Extend Cork")
+FIRST = ("Close Cork: it ends a loss of EUR 0.64m a year", "compare", ["loss", "refit"], "Close Cork: the loss ends only if Cork closes")
+REST = [(f"Page {i} shows one more fact about the shops", "table", ["loss"], "neither") for i in range(2, 7)]
+
+
+def _weighed(pages, options=NAMES):
+    d = Deck()
+    d.figures({"loss": "EUR 0.64m", "refit": "EUR 1.2m"})
+    if options:
+        d.options(*options)
+    d.outline("Close Cork when the lease ends in June 2027.", pages)
+    return d
+
+
+@pytest.mark.parametrize("last", [(), ("",), ("Extend Cork",), ("Extend Cork: ",), ("It speaks for closing",), (None,), ("Lease Cork: cheaper",)])
+def test_with_a_choice_each_page_says_which_one_it_speaks_for_and_why(last):
+    page = ("The case to extend rests on EUR 1.89m of revenue", "table", ["loss"], *last)
+    with pytest.raises(ValueError) as e:
+        _weighed([FIRST, page])
+    said = str(e.value)
+    assert "The case to extend rests on" in said and "Close Cork or Extend Cork" in said and "neither" in said and "if the other" in said
+
+
+def test_what_a_page_speaks_for_is_kept():
+    d = _weighed([FIRST, ("Extending keeps EUR 5.4m of revenue", "table", ["loss"], "extend cork: 65% of it is lost if Cork closes"), REST[0]])
+    assert [p["speaks"] for p in d.story["pages"]] == ["Close Cork", "Extend Cork", ""]
+
+
+def test_the_longer_of_two_names_is_the_one_meant():
+    d = _weighed([("Buy later at the lower price", "table", [], "Buy later: the price falls in May")], ("Buy", "Buy later"))
+    assert d.story["pages"][0]["speaks"] == "Buy later"
+
+
+def test_without_a_choice_nothing_is_asked():
+    d = _weighed([("North grew 18% in the year", "bars", ["loss"]), ("South held its prices steady", "table")], ())
+    assert "speaks" not in d.story["pages"][0]
+
+
+def _decision(d):
+    for e in d.story["pages"]:
+        _add_content(d, e["title"], "table")
+    return [(n, w) for n, w in d._story_advice() if "to decide from" in w]
+
+
+@pytest.mark.parametrize("first", [
+    ("Operating profit fell to EUR 1.8m in the year", "bridge", ["loss", "refit"], "neither"),
+    ("Close Cork: it ends a loss of EUR 0.64m a year", "text", ["loss"], "Close Cork: the loss ends only if Cork closes"),
+    ("Extending keeps EUR 5.4m of revenue in Cork", "table", ["loss", "refit"], "Extend Cork: 65% of it is lost if Cork closes")])
+def test_the_first_page_carries_the_decision_and_its_figures(first):
+    (n, said), = _decision(_weighed([first, *REST]))
+    assert n == 1 and "Close Cork" in said and "order" in said
+
+
+def test_a_first_page_with_the_decision_is_left_alone():
+    assert not _decision(_weighed([FIRST, *REST]))
+
+
+def test_a_short_deck_or_one_without_a_choice_starts_as_it_likes():
+    start = ("Operating profit fell to EUR 1.8m in the year", "bridge", ["loss"], "neither")
+    assert not _decision(_weighed([start, *REST[:3]]))
+    assert not _decision(_weighed([p[:3] for p in [start, *REST]], ()))
+
+
+def test_a_page_that_speaks_for_another_choice_is_to_be_answered():
+    other = ("Only extending keeps the shop open", "table", ["loss"], "Extend Cork: the shop stays only then")
+    d = _weighed([FIRST, REST[0], other, REST[1]])
+    for e in d.story["pages"]:
+        _add_content(d, e["title"], "table")
+    (n, said), = [(n, w) for n, w in d._story_advice() if "still stands" in w]
+    assert n == 3 and "Extend Cork" in said and "Close Cork" in said and "change the advice" in said
+    assert not [w for _, w in _weighed([FIRST, *REST])._story_advice() if "still stands" in w]
