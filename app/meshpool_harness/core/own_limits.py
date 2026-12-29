@@ -20,7 +20,7 @@ _SENT = {
                r"|Team=[^\"'\s]{1,100} " + _COST + ")",
 }
 # the whole message: from the start of the text or of the answer's message to its closing quote, the end, or what the app adds
-_RX = {k: re.compile(r"(?:^|: | - |\b(?:message|detail|error)\\*[\"']: ?\\*[\"'])" + rx + r"(?: \(reference: \w+\))?(?=\\*[\"']|\s*$|\s*\||\s*\[(?:retry-after|request id)|\s*\(an error event)")
+_RX = {k: re.compile(r"(?:^(?:(?:[^\"'{.!?]|[.!?](?! ))*(?:: | - ))?|\b(?:message|detail|error)\\*[\"']: ?\\*[\"'])" + rx + r"(?: \(reference: \w+\))?(?=\\*[\"']|\s*$|\s*\||\s*\[(?:retry-after|request id)|\s*\(an error event)")
        for k, rx in _SENT.items()}
 _CODE = re.compile(r"\b(?:HTTP|code:|status:?) ?(\d{3})\b")
 _STREAM = "(an error event in the reply stream)"                            # core/wire.py: it gave no status, and says 502
@@ -29,17 +29,19 @@ _SHOWN = re.compile(r"(?:QUOTA: |\w+: )?(" + "|".join(re.escape(w) for w in WORD
 
 def _ours() -> bool:
     from meshpool_harness import providers as PV
-    return (PV._cfg("MH_PROVIDER") or "meshpool") == "meshpool"           # a meshpool key, whatever address it uses
+    # a meshpool key, whatever address it uses; not another service's key and address taken from the environment
+    return (PV._cfg("MH_PROVIDER") or "meshpool") == "meshpool" and not PV._env_pair()[0]
 
 
 def kind(text: str) -> str:
     """"model", "person" or "company" for an error text that holds one of the sentences, else ""."""
     t = str(text or "").strip()
-    shown = _SHOWN.match(t)
+    code, shown = _CODE.search(t), _SHOWN.match(t)
+    if code and not (code.group(1) == "429" or code.group(1) == "502" and _STREAM in t):
+        return ""
     if shown:                                                              # already in the app's words, handed on as text
         return next(k for k, w in WORDS.items() if w == shown.group(1))
-    code = _CODE.search(t)
-    if not (code.group(1) == "429" or code.group(1) == "502" and _STREAM in t if code else re.match(r"429\b", t)):
+    if not code and not re.match(r"429\b", t):
         return ""
     hit = next((k for k, rx in _RX.items() if rx.search(t)), "")
     return hit if hit and _ours() else ""

@@ -68,10 +68,10 @@ def test_an_own_limit_stops_and_says_what_helps(words, sent, shape, tmp_path, mo
     raw = f"meshpool HTTP 429: {body}"
     assert CL.classify_error(raw) == "quota"
     assert ET.outside(raw)[0] == ET.outside("QUOTA: " + raw)[0] == words
-    assert G.error_kind(raw) == G.error_kind(words) == "quota"
+    assert G.error_kind(raw) == G.error_kind(words) == "other"      # a goal pauses, and its own limits still count
     for line in (f"HTTP 429: {body}", f"Error code: 429 - {body}"):
         said = _engine_says(tmp_path, monkeypatch, line)
-        assert said.startswith(words) and "files made so far are kept" in said and G.error_kind(said) == "quota", said
+        assert said.startswith(words) and "files made so far are kept" in said and G.error_kind(said) == "other", said
 
 
 @pytest.mark.parametrize("words, sent", OWN)
@@ -106,8 +106,30 @@ def test_only_the_message_of_an_answer_counts():
 
 
 def test_an_error_that_only_begins_with_the_apps_words_is_read_as_before():
-    raw = f"Error: {PERSON} HTTP 503: upstream timed out"
-    assert "problem on its side" in ET.outside(raw)[0]
+    for raw in (f"Error: {PERSON} HTTP 503: upstream timed out", f"RuntimeError: {PERSON} (HTTP 503: upstream timed out)"):
+        assert "problem on its side" in ET.outside(raw)[0]
+
+
+def test_a_sentence_quoted_after_another_one_is_read_as_before():
+    raw = "HTTP 429: Rate limit reached; retry in 1 second. Previous response: " + OWN[0][1]
+    assert CL.classify_error(raw) == "rate_limit" and MI._why_key(429, {"error": {"message": raw[10:]}}) == "pic.no_busy"
+
+
+@pytest.mark.parametrize("words", [MODEL, PERSON, COMPANY])
+def test_a_goal_at_its_last_turn_ends_there(words):
+    st = {"status": "active", "turns": 5, "budgets": {"turns": 5}}
+    assert G.exhausted(st) and G.decide(st, {"error": G.error_kind(words)})["action"] == "stopped"
+    st["turns"] = 1
+    assert G.decide(st, {"error": G.error_kind(words)})["action"] == "paused"
+
+
+def test_a_service_set_by_its_address_alone_is_not_ours(monkeypatch):
+    monkeypatch.setenv("OPENAI_API_KEY", "k")
+    monkeypatch.setenv("OPENAI_BASE_URL", "https://models.example.com/v1")
+    monkeypatch.delenv("MESHPOOL_API_KEY", raising=False)
+    monkeypatch.delenv("MESHPOOL_BASE_URL", raising=False)
+    said = MI._why(429, {"error": {"message": OWN[-1][1]}}, "https://models.example.com/v1")
+    assert "models.example.com" in said and CL.classify_error("HTTP 429: " + OWN[0][1]) == "rate_limit"
 
 
 def test_a_team_whose_name_holds_a_key_is_still_the_company():

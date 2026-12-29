@@ -883,7 +883,7 @@ def error_kind(text: str) -> str:
         return ""
     from meshpool_harness.core import own_limits as OL
     if OL.kind(t):
-        return "quota"
+        return "other"                             # paused for the person, once the goal's own limits are looked at
     if re.search(r"rejected the API key|(?:not accept|stopped accepting) the API key|invalid api key|unauthori[sz]ed|HTTP 401|"
                  r"key (?:is )?masked|masked\b", t, re.I):
         return "auth"
