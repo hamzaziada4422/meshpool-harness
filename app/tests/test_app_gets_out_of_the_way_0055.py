@@ -137,42 +137,6 @@ def test_correct_work_gets_no_message(chat, ask, script, reply):
     assert len([p for p in chat.root_path.iterdir() if p.suffix in (".pptx", ".xlsx", ".docx")]) == 1
 
 
-def test_a_new_deck_its_writer_never_looked_at_comes_back_once(chat, tmp_path):
-    """In the app's own mode the turn knows which files a script wrote (the fixture above scans only at the end)."""
-    from engines.forge.common import find_soffice
-    if not find_soffice():
-        pytest.skip("LibreOffice is not available here")
-    chat.checkpoint = Checkpoints(str(chat.root_path), tmp_path / "journal", mode="journal")
-    reply = "The deck is in deck.pptx: two slides."
-    got, n = _turn(chat, "Make a two-slide deck on our revenue and valuation", [_script(DECK, 0.08)], reply)
-    assert len(got) == 1 and n == 4, (n, got)
-    assert "Look at each page you wrote" in got[0] and "page 1 of 2, page 2 of 2" in got[0]
-    assert chat.answer.startswith(reply)
-
-
-def test_an_empty_reply_after_the_look_leaves_the_answer_standing(chat, tmp_path):
-    from engines.forge.common import find_soffice
-    if not find_soffice():
-        pytest.skip("LibreOffice is not available here")
-    chat.checkpoint = Checkpoints(str(chat.root_path), tmp_path / "journal", mode="journal")
-    reply = "The deck is in deck.pptx: two slides."
-    got, _ = _turn(chat, "Make a two-slide deck on our revenue and valuation", [_script(DECK, 0.08)], reply, ["", ""])
-    assert len(got) == 1 and chat.answer.startswith(reply)
-    assert not [e for e in chat.events if e.get("type") == "error"]
-
-
-def test_an_empty_reply_after_a_repair_is_still_an_error(chat, tmp_path):
-    """The file changed after the answer: the old answer may no longer be true, so it does not stand in."""
-    from engines.forge.common import find_soffice
-    if not find_soffice():
-        pytest.skip("LibreOffice is not available here")
-    chat.checkpoint = Checkpoints(str(chat.root_path), tmp_path / "journal", mode="journal")
-    (chat.root_path / ".step9.py").write_text("open('deck.pptx', 'wb').write(b'corrupt')", encoding="utf-8")
-    reply = "The deck is in deck.pptx: two slides."
-    _turn(chat, "Make a two-slide deck on our revenue and valuation", [_script(DECK, 0.08)], reply, [".step9.py", "", "", "", ""])
-    assert not chat.answer.startswith(reply) and [e for e in chat.events if e.get("type") == "error"]
-
-
 def test_a_correct_follow_up_gets_no_message(chat):
     assert _three(chat)[0] == []
     got, n = _turn(chat, "use 9% instead", [_script(x, 0.09) for x in (BOOK, DECK, MEMO)], "All three files use 9% now.")
