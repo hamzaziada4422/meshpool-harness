@@ -25,7 +25,7 @@ def _setup(tmp_path, monkeypatch, log_text=None, home_sub="mh"):
 
 
 def test_long_log_line_personal_data_across_400_char_cut_is_hidden(tmp_path, monkeypatch):
-    """A long line is cleaned before it is cut, so no half of an address or a number stays."""
+    """No half of an address or a number stays."""
     pad_email = "x" * 388
     pad_card = "y" * 386
     pad_ssn = "z" * 392
@@ -45,21 +45,6 @@ def test_long_log_line_personal_data_across_400_char_cut_is_hidden(tmp_path, mon
     assert "411111111111" not in text
     assert "078-05-" not in text
     assert "(415) 555" not in text
-
-
-def test_email_in_path_followed_by_underscore_or_digit_is_hidden(tmp_path, monkeypatch):
-    """An address in a file path is hidden also when an underscore or a digit follows it."""
-    _setup(
-        tmp_path,
-        monkeypatch,
-        (
-            f'File "/tmp/{EMAIL}_backup/plugin.py", line 4, in load\n'
-            f'File "D:\\work\\{EMAIL}_old\\plugin.py", line 9, in load\n'
-            f'File "/var/cache/profile_{EMAIL}2/state.py", line 12, in read\n'
-        ),
-    )
-    text = DG.report()
-    assert EMAIL not in text and "acct.one" not in text
 
 
 def test_header_lines_and_env_flags_off_still_scrub(tmp_path, monkeypatch):

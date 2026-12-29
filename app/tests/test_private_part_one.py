@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import re
 
 import pytest
 
@@ -30,6 +31,22 @@ def test_a_key_at_the_end_of_a_cut_log_line_is_hidden(ends):
     assert value[:12] not in DG._log_line(line, "")
 
 
+def test_a_shorter_line_after_hiding_an_address_does_not_bring_a_key_back():
+    value = "a1B2c3D4e5F6g7H8i9J0k1L2"
+    line = "mail acct.one.with.a.long.name@corp.test " + "x " * 300
+    line = line[:400 - len("CUSTOM_KEY=" + value)] + "CUSTOM_KEY=" + value + "(provider annotation)"
+    assert value[:12] not in DG._log_line(line, "")
+
+
+@pytest.mark.parametrize("value", ["acct.one@corp.test", "+44 20 7946 0958", "4111 1111 1111 1111", "078-05-1120", "/home/janeroe/x"])
+def test_no_half_of_a_value_stays_at_the_cut(value):
+    for ends in range(390, 425):
+        line = "x " * 300
+        line = line[:ends - len(value) - 1] + " " + value + " and more"
+        got = DG._log_line(line, "")
+        assert not re.search(r"acct|one@|\d{2}|\+4|jane", got), (ends, got[-60:])
+
+
 def test_a_very_long_log_line_is_read_quickly_and_hides_what_it_shows():
     assert "acct.one" not in DG._log_line("mail acct.one@corp.test " + "word " * 12000, "")
     for text in ("notoken-" * 8000, "token" * 12000, "Authorization:" + " " * 60000):
@@ -39,7 +56,7 @@ def test_a_very_long_log_line_is_read_quickly_and_hides_what_it_shows():
 @pytest.mark.parametrize("said, named", [
     ('Build a DCF from "Acme 2024.pdf"', {"Acme 2024.pdf"}), ("Build a DCF from Acme 2024.pdf", {"Acme 2024.pdf"}),
     ("Build a DCF from 2024.pdf", {"2024.pdf"}), ("Build a DCF from Acme 2024.pdf and 2024.pdf", {"Acme 2024.pdf", "2024.pdf"}),
-    ('Build a DCF from "Bravo 2024.pdf"', set())])
+    ('Build a DCF from "Bravo 2024.pdf"', set()), ("Build a DCF from Acme 2024.pdf.xlsx", set())])
 def test_the_end_of_a_name_is_not_another_file(tmp_path, said, named):
     for n in ("Acme 2024.pdf", "2024.pdf"):
         (tmp_path / n).write_bytes(b"%PDF-1.4 x")
@@ -50,6 +67,23 @@ def test_an_address_as_a_file_name_behind_a_drive_is_one_value():
     w = PrivateWords()
     assert w.hide(r"C:\reports\billing@corp.test", numbers=False) == r"C:\reports\[email-1]"
     assert w.show("[email-1]") == "billing@corp.test"
+    assert PrivateWords().hide(r"C:\billing@corp.test", numbers=False) == r"C:\[email-1]"
+
+
+def test_the_rest_of_a_long_summary_is_asked_for_without_the_values(monkeypatch):
+    """A summary cut at the output limit is sent back to be continued: what the model wrote is searched too."""
+    from meshpool_harness.core.client import LiveClient
+    sent = []
+
+    def send(self, *, messages, **kw):
+        sent.append(json.dumps(messages))
+        first = len(sent) == 1
+        return {"choices": [{"message": {"content": "Write to [email-1] or call +44 20 7946 0958. " if first else "[email-1] again."},
+                             "finish_reason": "length" if first else "stop"}]}
+    monkeypatch.setattr(LiveClient, "_send", send)
+    r = PRIV.Helper(_Agent(), "compact").chat(model="m", messages=[{"role": "user", "content": "sara.adel@contoso-demo.com"}], max_tokens=2800)
+    assert len(sent) == 2 and "7946" not in sent[1] and "sara" not in sent[1] and "[email-2]" not in sent[1]
+    assert r["choices"][0]["message"]["content"].count("sara.adel@contoso-demo.com") == 2
 
 
 @pytest.mark.parametrize("text", [

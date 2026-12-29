@@ -34,7 +34,8 @@ def _no_keys(s: str, key: str) -> str:
     return re.sub(r"([?&](?:k|key|token|access_token)=)[^&\s]+", r"\1" + HIDDEN, s)   # one-time links and query keys
 
 
-def _clean(text: str, key: str = "") -> str:
+def _clean(text: str, key: str = "", cut: bool = False) -> str:
+    """cut: text is the beginning of a longer line, so its end may be half of an address or a number."""
     from meshpool_harness.redact import scrub_personal
     s = _no_keys(str(text), key)
     home = str(Path.home())
@@ -43,17 +44,14 @@ def _clean(text: str, key: str = "") -> str:
     # People paste this report into public issues.
     if "\\u00" in s:                           # an address written as pat\\u0040...; after the keys, whose values end at a space
         s = _no_keys(_PRINTABLE_ESCAPE.sub(lambda m: chr(int(m.group(1), 16)), s), key)
+    if cut:                                    # half of one is not recognised: the last word goes, and figures before it
+        s = re.sub(r"[\d\s().+-]+\Z", "", re.sub(r"[^\s\"'<>,;|]+\Z", "", s))
     return scrub_personal(s)
 
 
 def _log_line(line: str, key: str) -> str:
-    """line cleaned, then cut: half an address or half a card number is no longer recognised. Then cleaned again: the cut may
-    take away what made a key look like something else ("KEY=name(" is a call). Of a very long line only the beginning is
-    looked at, up to a space, so that the report stays quick; its end may still be half a number."""
-    if len(line) <= 4 * _MAX_LINE:
-        return _clean(_clean(line, key)[:_MAX_LINE], key)
-    line = line[:4 * _MAX_LINE]
-    return _clean(_clean(line[:line.rfind(" ") + 1], key)[:-30][:_MAX_LINE], key) or "(a long line without a space)"
+    """The beginning of line, cut before it is cleaned: a cut behind the cleaning would show more of the line than was looked at."""
+    return _clean(line[:_MAX_LINE], key, cut=len(line) > _MAX_LINE) or ("(one long word)" if line.strip() else "")
 
 
 def _free(path: Path) -> str:

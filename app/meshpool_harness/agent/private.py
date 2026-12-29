@@ -132,8 +132,9 @@ class Helper:
     def __init__(self, agent, phase: str):
         from meshpool_harness.core.client import LiveClient
         self._agent, self._client = agent, LiveClient(phase)
-        if words(agent) is not None:
+        if (w := words(agent)) is not None:
             hidden_already(getattr(self._client, "ledger", None))
+            self._client.hide = lambda t: w.hide(w.show(t))
 
     def chat(self, *, messages, **kw):
         r = Request(self._agent, numbers=True)

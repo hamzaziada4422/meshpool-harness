@@ -97,7 +97,7 @@ def _named_in(p: Path, said: str, root: Path | None = None, others: list | tuple
         return False
     esc = _spelled(name)
     bare = r"|(?![^\W_])(?!\.[a-z0-9]|/|[_-][^\W_]|[^\S\r\n]+[\w-]+\.pdf)" if sum(c.isalpha() for c in name) >= _MIN_NAME_LETTERS else ""
-    for m in re.finditer(rf"(?<![^\W_])(?<![^\W_][_-]){esc}(?:\.pdf(?![^\W_]){bare})", said):
+    for m in re.finditer(rf"(?<![^\W_])(?<![^\W_][_-]){esc}(?:\.pdf(?![^\W_]|\.[a-z0-9]){bare})", said):
         before, whole = said[:m.start()], False
         if (opens := _QUOTES.get(said[m.end():m.end() + 1])) and (i := before.rfind(opens)) >= 0 and "\n" not in before[i:]:
             before, whole = before[i + 1:], True

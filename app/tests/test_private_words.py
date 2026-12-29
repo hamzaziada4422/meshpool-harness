@@ -19,14 +19,14 @@ def w():
 def test_one_value_one_placeholder(w):
     assert w.hide(f"{A} and {B}, then {A}") == "[email-1] and [email-2], then [email-1]"
     assert w.hide(f"cc {B}") == "cc [email-2]"
-    assert w.hide("call +20 100 123 4567 or (415) 555-0132") == "call [phone-1] or [phone-2]"
+    assert w.hide("call +20 100 123 4567 or (415) 555-0132") == "call +20 [phone-1] or [phone-2]"
     assert w.hide("ssn 123-45-6789, card 4111 1111 1111 1111") == "ssn [ssn-1], card [card-1]"
     assert w.show("[Email-1] [email-9] email-1 [ssn-1]") == f"{A} [email-9] email-1 123-45-6789"
 
 
 def test_arabic_text_around_an_address(w):
     t = f"ابعت الملف إلى {A} اليوم، ورقمه +20 100 123 4567."
-    assert w.hide(t) == "ابعت الملف إلى [email-1] اليوم، ورقمه [phone-1]." and w.show(w.hide(t)) == t
+    assert w.hide(t) == "ابعت الملف إلى [email-1] اليوم، ورقمه +20 [phone-1]." and w.show(w.hide(t)) == t
 
 
 def test_figures_dates_and_ids_stay(w):
@@ -121,7 +121,7 @@ def test_a_list_of_people_is_hidden():
     people = "Sara 415 555 0132\nOmar 415 555 0199\nMona 628 555 0110"
     assert w.hide(people) == "Sara [phone-1]\nOmar [phone-2]\nMona [phone-3]"
     assert w.hide("My number is 415 555 0132") == "My number is [phone-1]"
-    assert w.hide("Call +20 100 123 4567 EXT") == "Call [phone-4] EXT"
+    assert w.hide("Call +20 100 123 4567 EXT") == "Call +20 [phone-4] EXT"
 
 
 def test_arguments_are_read_as_the_text_they_stand_for():

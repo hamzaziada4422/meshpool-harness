@@ -30,7 +30,7 @@ _DRIVE = re.compile(r"(?<!\w)[A-Za-z]:(?=(?:\\[^\\/:*?\"<>|\r\n]+)*\\[^\\/:*?\"<
 # ... "C:\\reports\\ruser@...": user@... alone would stay to be read, so behind any folder of a drive or a
 # server, or before a further folder, the whole word is hidden
 _IN_PATH = re.compile(r"\\[^\\/\"\s\Wnrtbfu]")
-_ANY_FOLDER = re.compile(r"(?:(?<!\w)[A-Za-z]:|(?<!\\)\\\\[\w.-]+)(?:\\[^\\/:*?\"<>|\r\n]+)+\Z")
+_ANY_FOLDER = re.compile(r"(?:(?<!\w)[A-Za-z]:|(?<!\\)\\\\[\w.-]+\\[^\\/:*?\"<>|\r\n]+)(?:\\[^\\/:*?\"<>|\r\n]+)*\Z")
 _SPELLED_MARK = re.compile(r"\\u005b((?:email|phone|ssn|card|home)-\d{1,6})(?:\\u005d|\])|\[((?:email|phone|ssn|card|home)-\d{1,6})\\u005d", re.I)
 _LONGEST = len("[email-999999]")
 _KEEP = 4000                                             # texts remembered, so an unchanged one is not searched again
