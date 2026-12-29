@@ -271,6 +271,34 @@ def test_a_saved_line_with_a_comment_or_a_wrong_word_does_not_start_in_skip(new,
         assert C.permission_mode() == _app_mode() == mode
 
 
+@pytest.mark.parametrize("name", [MODE, "MH_PERMISSION_MODE"])
+@pytest.mark.parametrize("value", ['"bypass', "bypass'", "'bypass\"", '""bypass""', '"auto', '"skip', "'ask"])
+def test_a_line_with_a_broken_quote_starts_in_ask(new, name, value):
+    """Only a mode written exactly counts. Half a quote used to be dropped, so such a line switched every question off."""
+    new.mh.mkdir()
+    (new.mh / "meshpool.config").write_text(f"{name}={value}\n", encoding="utf-8")
+    C.load_into_env()
+    assert C.permission_mode() == _app_mode() == "ask"
+
+
+@pytest.mark.parametrize("name", [MODE, "MH_PERMISSION_MODE"])
+@pytest.mark.parametrize("saved, then", [("ask", "ask"), ("bypass", "ask"), ("skip", "ask")])
+def test_a_settings_file_that_cannot_be_read_for_a_moment_starts_new_chats_in_ask(new, monkeypatch, name, saved, then):
+    """Another program may hold the file. Nobody knows then what was saved, so it is not read as nothing saved."""
+    new.mh.mkdir()
+    (new.mh / "meshpool.config").write_text(f"{name}={saved}\n", encoding="utf-8")
+    C.load_into_env()
+    assert C.permission_mode() == saved
+    read = C.read
+
+    def held(*a, **k):
+        raise PermissionError(13, "held by another program")
+    monkeypatch.setattr(C, "read", held)
+    assert C.permission_mode() == then
+    monkeypatch.setattr(C, "read", read)
+    assert C.permission_mode() == saved
+
+
 def test_a_company_limit_still_lowers_the_first_start(new, monkeypatch):
     monkeypatch.setattr(POL, "max_mode", lambda: "ask")
     C.ensure_home()

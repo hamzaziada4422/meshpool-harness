@@ -590,7 +590,10 @@ def _mode_word(v) -> str:
     """The access mode as it is written in the settings file, without a comment after it: `ask # keep asking`. A line with
     a comment did not count before it was read like this, so it may only ask for more care: any looser word says nothing."""
     word, comment, _ = str(v or "").partition("#")
-    word = word.strip().strip("\"'").strip().lower()
+    word = word.strip()
+    if comment and len(word) > 1 and word[0] == word[-1] and word[0] in "\"'":      # _parse takes them off a line without one
+        word = word[1:-1].strip()
+    word = word.lower()
     return "" if comment and MODE_ALIASES.get(word) in ("auto", *SKIP_MODES) else word
 
 
@@ -657,8 +660,8 @@ def permission_mode() -> str:
         return one_off
     try:
         vals = read()
-    except OSError:
-        vals = {}
+    except OSError:                                       # another program holds the file: what was saved is not known now
+        return normalize_mode(_careful_mode(*map(os.environ.get, _MODE_KEYS)) or "ask")
     m = _file_mode(vals, normalize_mode)
     if not m:                                             # nobody saved one: skip, the owner's choice, 24 December 2026
         m = _careful_mode(*map(os.environ.get, _MODE_KEYS), *_loose_lines(vals))      # "plan" for this run is Ask below it
