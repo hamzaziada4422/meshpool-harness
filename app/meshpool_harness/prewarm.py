@@ -118,8 +118,8 @@ def named_in(path: str | Path, text: str) -> bool:
 
 
 def candidates(attached: list, folder: str | Path | None, text: str | None = None) -> list[Path]:
-    """The PDFs to read ahead: the ones attached to this message first, then those named in text (or, when no message
-    is given, those named like a report) at the top of the chat's folder and one level down, newest first. Never more
+    """The PDFs to read ahead: the ones attached to this message first, then those named like a report at the top of the
+    chat's folder and one level down, newest first; with a message, only the ones it names. Never more
     than MAX_FILES, never a huge file."""
     out: list[Path] = []
     seen: set[Path] = set()
@@ -153,9 +153,8 @@ def candidates(attached: list, folder: str | Path | None, text: str | None = Non
             for p in found:
                 same.setdefault(p.name.casefold(), []).append(p)
             words = set(_WORD.findall(said or ""))
-            if said is None:                           # beside a file the agent opened: sibling reports
-                found = [p for p in found if REPORT_NAME.search(p.stem)]
-            else:                                      # chat folder: only files the message names
+            found = [p for p in found if REPORT_NAME.search(p.stem)]     # only what is named like a report, whatever a message names
+            if said is not None:                       # and of those only the ones the message names
                 found = [p for p in found if words.issuperset(_WORD.findall(_norm(p.stem)))]
                 names = {_norm(p.stem) for p in found}
             for p in found:

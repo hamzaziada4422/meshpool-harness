@@ -68,7 +68,7 @@ def test_summarised_chat_keeps_real_values_and_no_placeholders_in_history(tmp_pa
     assert "[email-1]" in compact_wire
 
 
-def test_json_escape_splitting_email_and_ssn_still_hides_them(tmp_path, monkeypatch):
+def test_json_escape_splitting_email_and_ssn_is_sent_as_written(tmp_path, monkeypatch):
     s = Srv(sse(chunk("ok"), chunk(finish="stop")))
     a = agent(tmp_path, s, monkeypatch)
     payload = '{"email": "acct1\\u0040contoso-demo.com", "ssn": "123\\u002d45\\u002d6789"}'
@@ -81,9 +81,8 @@ def test_json_escape_splitting_email_and_ssn_still_hides_them(tmp_path, monkeypa
     ask(a, "Summarize record.json")
     s.close()
     wire = sent(s)
-    assert "contoso-demo.com" not in wire
-    assert "6789" not in wire
-    assert "[email-1]" in wire and "[ssn-1]" in wire
+    assert payload in json.loads(wire)["messages"][-2]["content"]          # so that an edit of the line matches; as in the last release
+    assert "[ssn-1]" not in wire
 
 
 def test_literal_backslash_escape_in_tool_call_arguments_keeps_same_placeholder(tmp_path, monkeypatch):

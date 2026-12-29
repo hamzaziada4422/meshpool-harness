@@ -37,7 +37,10 @@ def test_an_address_as_a_folder_behind_a_drive_is_read_whole():
 def test_a_line_break_written_out_is_no_folder(text):
     w = PrivateWords()
     w.hide(text)
-    assert w.show("[email-1]") == "sara@corp.test"
+    assert w.show("[email-1]") == "[email-1]"                      # it may be one all the same: no word for a guess
+    w.hide("Mail sara@corp.test")
+    w.hide(text + " again")
+    assert w.show("[email-1] [email-2]") == "sara@corp.test [email-2]"
 
 
 @pytest.mark.parametrize("content", ["Mail robin@corp.test", [{"type": "text", "text": "Mail robin@corp.test"}]])
@@ -68,22 +71,22 @@ def test_a_placeholder_with_written_out_brackets_comes_back_in_cut_arguments():
 
 
 @pytest.mark.parametrize("said, named", [
-    ("Build a DCF from 'Client A/metrics.pdf'", ["Client A"]),
-    ('Build a DCF from "Client A/metrics.pdf"', ["Client A"]),
-    ("Build a DCF from Client A/metrics.pdf", ["Client A"]),
-    ("Build a DCF from A/metrics.pdf", ["A"]),
-    ("Build a DCF from 'A/metrics.pdf'", ["A"]),
-    ("Build a DCF from 'Client A/metrics.pdf' and A/metrics.pdf", ["A", "Client A"]),
-    ("Use the client's file A/metrics.pdf", ["A"]),
+    ("Build a DCF from 'Client A/results.pdf'", ["Client A"]),
+    ('Build a DCF from "Client A/results.pdf"', ["Client A"]),
+    ("Build a DCF from Client A/results.pdf", ["Client A"]),
+    ("Build a DCF from A/results.pdf", ["A"]),
+    ("Build a DCF from 'A/results.pdf'", ["A"]),
+    ("Build a DCF from 'Client A/results.pdf' and A/results.pdf", ["A", "Client A"]),
+    ("Use the client's file A/results.pdf", ["A"]),
 ])
 def test_only_the_named_folder_is_read_ahead(tmp_path, said, named):
     for d in ("Client A", "A", "B"):
         (tmp_path / d).mkdir()
-        (tmp_path / d / "metrics.pdf").write_bytes(b"%PDF-1.4 " + d.encode())
+        (tmp_path / d / "results.pdf").write_bytes(b"%PDF-1.4 " + d.encode())
     assert sorted(p.parent.name for p in PW.candidates([], tmp_path, said)) == named
 
 
 def test_a_quoted_folder_that_is_not_there_reads_no_other(tmp_path):
     (tmp_path / "A").mkdir()
-    (tmp_path / "A" / "metrics.pdf").write_bytes(b"%PDF-1.4")
-    assert PW.candidates([], tmp_path, "Build a DCF from 'Client A/metrics.pdf'") == []
+    (tmp_path / "A" / "results.pdf").write_bytes(b"%PDF-1.4")
+    assert PW.candidates([], tmp_path, "Build a DCF from 'Client A/results.pdf'") == []

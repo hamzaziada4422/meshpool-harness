@@ -55,14 +55,14 @@ def test_copy_diagnostics_hides_a_whole_password_and_an_address_with_escapes():
 
 
 def test_reading_ahead_takes_only_the_file_that_is_named(tmp_path):
-    for n in ("metrics.pdf", "client/metrics.pdf", "client_metrics.pdf", "metrics_old.pdf"):
+    for n in ("results.pdf", "client/results.pdf", "client_results.pdf", "results_old.pdf"):
         (tmp_path / n).parent.mkdir(exist_ok=True)
         (tmp_path / n).write_bytes(b"%PDF-1.4 x")
 
     def named(text):
         return {str(p.relative_to(tmp_path)).replace("\\", "/") for p in PW.candidates([], tmp_path, text)}
-    assert named("Build a DCF from ./metrics.pdf") == {"metrics.pdf"}
-    assert named("Build a DCF from client_metrics.pdf") == {"client_metrics.pdf"}
-    assert named("Build a DCF from metrics_old") == {"metrics_old.pdf"}
-    assert named("Build a DCF from ./client/metrics.pdf") == {"client/metrics.pdf"}
-    assert named("Build a DCF from metrics.pdf") == {"metrics.pdf", "client/metrics.pdf"}
+    assert named("Build a DCF from ./results.pdf") == {"results.pdf"}
+    assert named("Build a DCF from client_results.pdf") == {"client_results.pdf"}
+    assert named("Build a DCF from results_old") == {"results_old.pdf"}
+    assert named("Build a DCF from ./client/results.pdf") == {"client/results.pdf"}
+    assert named("Build a DCF from results.pdf") == {"results.pdf", "client/results.pdf"}

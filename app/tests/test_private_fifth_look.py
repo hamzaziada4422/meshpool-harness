@@ -43,7 +43,8 @@ def test_an_address_in_a_shared_folder_is_hidden_too(text):
 
 def test_a_git_address_behind_a_written_line_break_comes_back():
     text, w = r"remote:\ngit@github.com:org/repo.git\ngit@github.com\n", PrivateWords()
-    assert w.show(w.hide(text)) == text and w.hide("git@github.com") == "git@github.com"
+    assert w.show(w.hide(text, numbers=False)) == text and w.hide("git@github.com") == "git@github.com"
+    assert w.hide(text) == R.scrub_personal(text)                  # where the last release took "ngit@..." for an address
 
 
 def test_deeply_nested_arguments_do_not_stop_the_request():
@@ -76,8 +77,8 @@ def test_one_named_file_among_thousands_is_found_quickly(tmp_path, monkeypatch):
     assert time.perf_counter() - t < 8
 
 
-@pytest.mark.parametrize("name, said", [("Q3 final.v2.pdf", "use q3_final.v2.pdf"), ("metrics.pdf", "the metrics file"), ("a&b report.pdf", "open A&B-report.pdf"),
-                                        ("\u062a\u0642\u0631\u064a\u0631.pdf", "\u0627\u0641\u062a\u062d \u062a\u0642\u0631\u064a\u0631.pdf")])
+@pytest.mark.parametrize("name, said", [("Q3 final.v2.pdf", "use q3_final.v2.pdf"), ("results.pdf", "the results file"), ("a&b report.pdf", "open A&B-report.pdf"),
+                                        ("\u062a\u0642\u0631\u064a\u0631 2024.pdf", "\u0627\u0641\u062a\u062d \u062a\u0642\u0631\u064a\u0631 2024.pdf")])
 def test_a_named_file_is_still_found(tmp_path, name, said):
     (tmp_path / name).write_bytes(b"%PDF")
     assert PW.candidates([], tmp_path, said) == [tmp_path / name]

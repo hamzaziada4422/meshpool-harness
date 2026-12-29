@@ -113,10 +113,11 @@ def test_card_integer_in_tool_arguments_is_hidden(monkeypatch):
     # A time stamp in milliseconds goes out as a word when its digits pass the check of a card, as before; now it comes back.
     args = json.dumps({"at": [*range(1798515136000, 1798515136010)]})
     w = PW.PrivateWords()
-    assert [str(x) for x in json.loads(w.show_arguments(w.hide_arguments(args)))["at"]] == [str(x) for x in json.loads(args)["at"]]
+    assert json.loads(w.show_arguments(w.hide_arguments(args))) == json.loads(args)
+    assert w.show_arguments(w.hide_arguments(json.loads(args))) == json.loads(args)
 
-    # Same card number as text shares the same placeholder.
-    assert PRIV.words(a).hide(str(CARD)) == "[card-1]"
+    # The same digits as text have another word: the first one comes back as a number.
+    assert PRIV.words(a).hide(str(CARD)) == "[card-2]" and PRIV.words(a).show("[card-1] [card-2]") == f"{CARD} {CARD}"
 
     # Sensitive level hides card integers too.
     monkeypatch.setenv("MH_SCRUB_PERSONAL", "2")

@@ -75,7 +75,8 @@ def test_short_names_bare_years_and_word_boundaries(tmp_path, monkeypatch):
     y2024 = _pdf(tmp_path / "2024.pdf")
     fy24 = _pdf(tmp_path / "fy2024.pdf")
     _pdf(tmp_path / "abc.pdf")
-    acme = _pdf(tmp_path / "acme.pdf")
+    _pdf(tmp_path / "acme.pdf")
+    acme = _pdf(tmp_path / "acme_annual.pdf")
     _pdf(tmp_path / "harbor_2024.pdf")
     got = []
     monkeypatch.setattr(PW, "start", lambda paths: got.extend(paths) or len(paths))
@@ -93,7 +94,10 @@ def test_short_names_bare_years_and_word_boundaries(tmp_path, monkeypatch):
     s._read_ahead("spread harbor_2024.xlsx")
     assert got == []
 
-    s._read_ahead("spread acme")
+    s._read_ahead("spread acme and acme.pdf")          # not named like a report: read when the agent opens it
+    assert got == []
+
+    s._read_ahead("spread acme annual")
     assert got == [acme]
 
     got.clear()
