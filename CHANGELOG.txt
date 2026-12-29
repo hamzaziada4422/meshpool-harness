@@ -1,0 +1,28 @@
+meshpool change log
+What changed for people who use the app, newest first.
+
+Next release (not out yet)
+- Decks look better: pages use their room, and there are new page parts for comparing options and for dates. Figures and advice in a deck can still be wrong, so read it before you send it.
+- A long deck is looked at page by page: when meshpool views a deck, it sees every page, up to 32, not only the first few.
+- Email addresses and US social security numbers are hidden from the model in most chats and come back in the answer. Not every address is caught, for example one that is part of a file's name. Names, postal addresses and pictures are not covered, and another agent you run in the app gets your request as you wrote it.
+- When a limit of your meshpool account is reached, the app says which one and what helps, and stops trying.
+- Earlier messages stay on the screen after Try again, Edit, Undo and Rewind. In rare cases they went out of sight, though they were still saved.
+
+0.0.57
+- A loss in a file you bring is drawn as a loss in the preview and the PDF. Your own file is only read, never changed.
+
+0.0.56
+- A loss is drawn as a loss in the charts meshpool makes.
+- The slides of a deck are compared with each other, and the reply names two slides that disagree.
+- A file you attached is no longer called missing.
+- "Give me that as a PDF" converts the file you have, with the same layout.
+- A title on the wrong side of an Arabic page is found by the check.
+- Slide titles no longer break inside an amount.
+
+Being worked on, not in the app yet
+- Quicker work: Undo needs about half the time to look at the folder around a command, and with some models of the meshpool service the summary of a long chat comes much sooner.
+- The effort you chose stays when a chat moves to another agent.
+- Longer results read in one go, and a switch for less thinking on routine steps, which is off unless you turn it on.
+- Slides of one deck made side by side. Designed, not built.
+
+The full list of every release: docs/RELEASE_HISTORY.md
