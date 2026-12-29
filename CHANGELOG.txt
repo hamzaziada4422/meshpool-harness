@@ -1,0 +1,28 @@
+meshpool change log
+What changed for people who use the app, newest first. In short: the exceptions stand in the full notes, named at the end.
+
+Next release (not out yet)
+- Decks look better: pages use their room, and there are new page parts for comparing options and for dates. Figures and advice in a deck can still be wrong, so read it before you send it.
+- When meshpool opens a whole PowerPoint deck to look at it, it gets small pictures of up to 32 slides, not only the first few.
+- Email addresses, and US social security numbers written with dashes, are hidden from the model in most chats and come back in the answer. This does not catch everything. Not covered are, for example, names, postal addresses, pictures, the words of a web search, and what another agent gets, also when meshpool hands Office work to Hermes by itself. Please read docs/DATA.md before you rely on it.
+- When meshpool's own service says that the month's allowance for a model, your spending limit or your company's credit is used up, the app names the limit and what helps, and stops trying.
+- Earlier messages stay on the screen after Try again, Edit, Undo and Rewind. In rare cases they went out of sight, though they were still saved.
+- Shorter waits: Undo needs about half the time to look at the folder around a command, and with some models of the meshpool service the summary of a long chat comes much sooner.
+- The effort you chose stays when a chat moves to another agent. Off is the exception: an outside agent then uses its own.
+
+0.0.57
+- A loss in a file you bring is drawn as a loss in the preview and the PDF, with a few exceptions. Your own file is only read, never changed.
+
+0.0.56
+- A loss is drawn as a loss in the charts meshpool makes.
+- The slides of a deck are compared with each other. When two of them are found to disagree, the reply names them. It does not find every case.
+- A file you attached is no longer called missing.
+- "Give me that as a PDF" converts the file you have, with the same layout.
+- A title on the wrong side of an Arabic page is found by the check.
+- Slide titles no longer break inside an amount.
+
+Being worked on, not in the app yet
+- Longer results read in one go, and a switch for less thinking on routine steps, which is off unless you turn it on.
+- Slides of one deck made side by side, for the new way decks are written. Designed, not built.
+
+The full notes with the known issues: packaging/release-notes.md for the newest release, docs/RELEASE_HISTORY.md for the ones before it.
