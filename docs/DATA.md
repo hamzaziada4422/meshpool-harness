@@ -83,7 +83,8 @@ What a connected tool server says about its own tools (their descriptions and de
 
 What is not taken out: pictures and scanned pages, names and postal addresses, keys and passwords in a file (an agent may
 need them to fix that file), an address or number written in a way the rules do not know, an address right behind a backslash
-where the text does not say whether the letter after it is part of the name (`list\nina@...`, sent as it is in most chats), and web search words. Another agent in the app (Hermes, Codex,
+where the text does not say whether the letter after it is part of the name (`list\nina@...`) or in front of an ending that may be a file's or a
+domain's (`nina@corp.test.zip`), both sent as they are in most chats and as a plain `[email]` that is not put back in the others, and web search words. Another agent in the app (Hermes, Codex,
 OpenCode, Pi, Claude Code) gets your request as you wrote it. That includes Office work: where Hermes is set up, meshpool
 hands requests for workbooks and other Office files to it by itself. "Hide personal data from the model" in Settings (`MH_SCRUB_PERSONAL`) is on by default; `2` hides only social
 security numbers, and card numbers in the places above, and `0` hides nothing. This happens on this computer. It does not replace masking on the gateway (below).

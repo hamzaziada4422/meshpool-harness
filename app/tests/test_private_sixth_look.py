@@ -60,16 +60,18 @@ def test_a_tool_call_hides_an_unclear_address_where_it_always_was_hidden():
     assert json.loads(w.hide_arguments(line, False)) == {"text": "Hello\n[email-1]"} and w.show("[email-1]") == "sara@acme.io"
 
 
-@pytest.mark.parametrize("name", ["nina@acme.io.csv", "sara@acme.io.pdf", "omar@mail.acme.com.xlsx"])
-def test_the_ending_of_a_file_is_no_part_of_the_address(name):
-    address, _, ending = name.rpartition(".")
+@pytest.mark.parametrize("address,ending", [("nina@acme.io", "csv"), ("sara@acme.io", "pdf"), ("omar@mail.acme.com", "xlsx"), ("nina@acme.io", "csv.gz"),
+                                            ("nina@acme.io", "asc"), ("nina@acme.io", "key"), ("nina@acme.io", "jsonl"), ("nina@acme.io", "tar.gz.gpg")])
+def test_the_ending_of_a_file_is_no_part_of_the_address(address, ending):
+    name = f"{address}.{ending}"
     for numbers in (True, False):
         w = PrivateWords()
         assert w.hide(f"Open exports/{name} now", numbers) == f"Open exports/[email-1].{ending} now"
         assert w.show("[email-1]") == address
 
 
-@pytest.mark.parametrize("text", [r'{"to": "sara\u0040acme.io"}', r'{"to": "s\u0061ra@acme.io"}', r'{"to": "sara@mail.acme\u002eio"}'])
+@pytest.mark.parametrize("text", [r'{"to": "sara\u0040acme.io"}', r'{"to": "s\u0061ra@acme.io"}', r'{"to": "sara@mail.acme\u002eio"}',
+                                  r'{"to": "\u00e9mile@corp.io"}', r'{"to": "Ren\u00e9@corp.io"}', r'{"to": "Ren\u00e9.du@corp.io"}', r'{"to": "\u1ef3sara@corp.io"}'])
 def test_an_address_written_with_escapes_is_left_so_that_an_edit_of_the_line_matches(text):
     w = PrivateWords()
     assert w.hide(text, numbers=False) == text and w.show("[email-1]") == "[email-1]"
@@ -87,10 +89,22 @@ def test_a_number_comes_back_as_a_number():
         assert json.loads(w.show_arguments(back)) == want
 
 
-def test_an_ending_that_is_also_a_country_stays_with_the_address():
+@pytest.mark.parametrize("text", [r'{"to": "\u0645\u0631 sara@corp.io"}', r'{"to": "\ud83c\udf89sara@corp.io"}', r'{"to": "\u201csara@corp.io\u201d"}',
+                                  r'{"to": "\u0645\u0631sara@corp.io"}', r'{"to": "sara@corp.io\u0645"}'])
+def test_an_address_beside_an_escape_that_is_no_letter_is_whole(text):
+    for numbers in (True, False):
+        w = PrivateWords()
+        assert "sara" not in w.hide(text, numbers) and w.show("[email-1]") == "sara@corp.io"
+
+
+@pytest.mark.parametrize("name", ["nina@acme.io.zip", "nina@acme.io.pub", "ana@acme.co.md", "nina@acme.io.md.gz"])
+def test_nothing_is_guessed_where_an_ending_is_also_a_domain(name):
     w = PrivateWords()
-    w.hide("Mail ana@acme.co.md")
-    assert w.show("[email-1]") == "ana@acme.co.md"
+    assert w.hide(f"Open {name}", numbers=False) == f"Open {name}" and w.show("[email-1]") == "[email-1]"
+    assert w.hide(f"Open {name}") == R.scrub_personal(f"Open {name}")
+    w = PrivateWords()
+    w.hide("Mail ana@acme.md")                                      # nothing else it could be
+    assert w.show("[email-1]") == "ana@acme.md"
 
 
 @pytest.mark.parametrize("text,want", [

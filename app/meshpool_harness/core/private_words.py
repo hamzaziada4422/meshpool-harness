@@ -19,12 +19,11 @@ _KINDS = {"[email]": "email", "[phone]": "phone", "[SSN]": "ssn", "[card]": "car
 _MARK = re.compile(r"\[(email|phone|ssn|card|home)-(\d{1,6})\]", re.I)
 _PARTIAL = re.compile(r"(?i)\[(?:e(?:m(?:a(?:i)?)?)?|p(?:h(?:o(?:n)?)?)?|c(?:a(?:r)?)?|ho?m?|ss?|(?:email|phone|card|ssn|home)(?:-\d{0,6})?)?")
 # "\\nsara@..." in a tool call's JSON or a program's output: the n belongs to the escape, not to the address
-# (but in "C:\\data\\t@..." the letter is all the name there is, so it is the address's). A letter, figure or mark of an
-# address written as \\u0061 is no border: what stands behind it is half a word, and gets no placeholder.
-_PART = r"\\u00(?:2[5bdeBDE]|3\d|40|[46][1-9a-fA-F]|[57][0-9aA]|5[fF])"
-_ESCAPE = re.compile(r"((?!" + _PART + r")\\u[0-9a-fA-F]{4}|\\[nrtbf](?!@)|\\[\"\\/])")
-_HALF = re.compile(_PART)
-_FOLDER = re.compile(r"\\((?:[nrtbf]|u00(?=[0-9a-fA-F]{2}))[\w.+-]*@(?:[A-Za-z0-9-]+\.)+[A-Za-z]{2,})\b")      # "\\north@...": a new line, or a folder
+# (but in "C:\\data\\t@..." the letter is all the name there is, so it is the address's). _half: a letter, figure or mark of
+# an address written as \\u0061 or \\u00e9 is no border: what stands behind it is half a word, and gets no placeholder.
+_ESCAPE = re.compile(r"\\u[0-9a-fA-F]{4}|\\[nrtbf](?!@)|\\[\"\\/]")
+_CODE = re.compile(r"\\u([0-9a-fA-F]{4})")
+_FOLDER = re.compile(r"\\((?:[nrtbf]|u(?=[0-9a-fA-F]{4}))[\w.+-]*@(?:[A-Za-z0-9-]+\.)+[A-Za-z]{2,})\b")      # "\\north@...": a new line, or a folder
 # ... "C:\\work\\robin@...": behind a drive and a folder that begins with no letter of an escape, the backslashes are a path's
 _DRIVE = re.compile(r"(?<!\w)[A-Za-z]:(?=(?:\\[^\\/:*?\"<>|\r\n]+)*\\[^\\/:*?\"<>|\r\nnrtbfu])(?:\\[^\\/:*?\"<>|\r\n]+)+\Z")
 # ... "C:\\reports\\ruser@...": user@... alone would stay to be read, so behind any folder of a drive or a
@@ -33,9 +32,12 @@ _IN_PATH = re.compile(r"\\[^\\/\"\s\Wnrtbfu]")
 _SUBFOLDER = re.compile(r"[\\/.][\w.-]*\Z")
 _ANY_FOLDER = re.compile(r"(?:(?<!\w)[A-Za-z]:|(?<!\\)\\\\[\w.-]+\\[^\\/:*?\"<>|\r\n]+)(?:\\[^\\/:*?\"<>|\r\n]+)*\Z")
 _SPELLED_MARK = re.compile(r"\\u005b((?:email|phone|ssn|card|home)-\d{1,6})(?:\\u005d|\])|\[((?:email|phone|ssn|card|home)-\d{1,6})\\u005d", re.I)
-# a file named after an address, "sara@corp.test.csv": the ending is the file's. None of these is also a country or a domain
+# a file named after an address, "sara@corp.test.csv.gz": the endings are the file's. None of these is also a country or a
+# domain. Behind an address the four in _MAYBE_END may be either, so nothing is guessed there
 _FILE_END = re.compile(r"(?i)\.(?:csv|tsv|pdf|docx?|xls[xmb]?|pptx?|od[tsp]|rtf|txt|log|json|xml|ya?ml|html?|eml|msg|pst|mbox|ics|vcf|png|jpe?g|gif|webp|"
-                       r"svg|tiff?|gz|tar|rar|bak|tmp)\Z")
+                       r"svg|tiff?|gz|tar|rar|bak|tmp|tgz|xz|zst|asc|sig|gpg|pgp|key|pem|crt|cer|csr|pfx|ovpn|conf|cfg|ini|env|jsonl|ndjson|"
+                       r"parquet|sql|sqlite|db|dat|old|orig|lock|heic|bmp|wav|avi|pages|numbers|js|ts|css|exe|dmg|pkg|msi)\Z")
+_MAYBE_END = re.compile(r"(?i)\.(?:zip|md|pub|mov)\Z")
 _QUOTED = re.compile(r'(?<!\\)"(\[card-\d{1,6}\])"(?!\s*:)', re.I)       # a whole value in JSON, not the name of a field
 _LONGEST = len("[email-999999]")
 _KEEP = 4000                                             # texts remembered, so an unchanged one is not searched again
@@ -61,6 +63,13 @@ def walk(v, one, number=None):
 def _address(m) -> str:
     """An address, but not the name of a picture ("logo@2x.png"): files are named in chats that never hid any."""
     return m.group(0) if re.fullmatch(r"(?i)\dx\.(?:png|jpe?g|gif|webp|svg|avif)", m.group(2)) else R._email(m)
+
+
+def _half(s: str, at: int) -> bool:
+    """An escape for a Latin letter, a figure or a mark of an address. An Arabic letter written against one ends there."""
+    m = _CODE.match(s, at)
+    n = int(m.group(1), 16) if m else 0
+    return (n < 0x250 or 0x1E00 <= n < 0x1F00) and re.match(r"[\w.+%@-]", chr(n)) is not None
 
 
 def _is_json(text: str) -> bool:
@@ -119,11 +128,14 @@ class PrivateWords:
             rule = R._email if every else _address
 
             def one(m):
-                """The address without the ending of a file named after it, unless only the whole of it is hidden."""
-                end = _FILE_END.search(m.group(0))
-                bare = R._EMAIL.fullmatch(m.group(0)[:end.start()]) if end else None
-                got = bare if bare and _KINDS.get(rule(bare)) else m
-                if _KINDS.get(rule(got)) and _HALF.match(m.string, m.end()):      # "sara@mail.corp\\u002etest": half an address
+                """The address without the endings of a file named after it, unless only the whole of it is hidden."""
+                got = m
+                while (end := _FILE_END.search(got.group(0))) and (bare := R._EMAIL.fullmatch(got.group(0)[:end.start()])) and _KINDS.get(rule(bare)):
+                    got = bare
+                end = _MAYBE_END.search(got.group(0))
+                # "sara@mail.corp\\u002etest": half an address
+                unclear = _half(m.string, m.end()) or end and R._EMAIL.fullmatch(got.group(0)[:end.start()])
+                if unclear and _KINDS.get(rule(got)):
                     return "[email]" if every else m.group(0)
                 return self._assign("email", self.show(got.group(0))) + m.group(0)[len(got.group(0)):] if _KINDS.get(rule(got)) else m.group(0)
             s = R._EMAIL.sub(one, s)
@@ -159,7 +171,12 @@ class PrivateWords:
             return self._keep(key, "".join(x if i % 2 else self._look(x, numbers) for i, x in enumerate(pieces)))
 
     def _look(self, s: str, numbers: bool) -> str:
-        parts = _ESCAPE.split(s)
+        parts, at = [], 0
+        for m in _ESCAPE.finditer(s):
+            if not _half(s, m.start()):
+                parts += [s[at:m.start()], m.group(0)]
+                at = m.end()
+        parts.append(s[at:])
         s = "".join(x if i % 2 else self._addresses(x, numbers) for i, x in enumerate(parts))
         if len(parts) > 1:                               # an address may lie across the places where the text was split
             s = self._addresses(s, numbers)
@@ -170,18 +187,18 @@ class PrivateWords:
         folder or ina@... on a new line, and a word for the wrong one would put a wrong address into a file. So it gets no word:
         a request that always hid addresses hides it whole, any other sends it as it is written. In a text that is JSON as a whole
         nothing is unclear: there one backslash and an n is a new line, and a folder has two."""
-        one, pieces, at, js = self._folder(text), [""], 0, _is_json(text)
+        one, pieces, run, at, js = self._folder(text), [], [], 0, _is_json(text)
         for m in _FOLDER.finditer(text):
-            pieces[-1] += text[at:m.start()]
-            before = len(pieces[-1]) - len(pieces[-1].rstrip("\\"))
+            run.append(text[at:m.start()])
+            before = len(run[-1]) - len(run[-1].rstrip("\\"))
             whole = m.group(0) if js and before % 2 == 0 and m.group(1)[0] != "u" else one(m)
             at = m.end()
             if whole is None:
-                pieces += ["\\" + (R._EMAIL.sub(R._email, m.group(1)) if always else m.group(1)), ""]
+                pieces += ["".join(run), "\\" + (R._EMAIL.sub(R._email, m.group(1)) if always else m.group(1))]
+                run = []
             else:
-                pieces[-1] += whole
-        pieces[-1] += text[at:]
-        return pieces
+                run.append(whole)
+        return [*pieces, "".join([*run, text[at:]])]
 
     def _folder(self, text: str):
         """"C:\\work\\north@...": behind a drive it is a folder of that name. An address the chat knows from elsewhere settles it
@@ -191,7 +208,7 @@ class PrivateWords:
         def one(m):
             whole = m.group(1)
             if whole[0] == "u":                          # "s\\u0061ra@...": half a word
-                return None if _HALF.match(m.group(0)) else m.group(0)
+                return None if _half(text, m.start()) else m.group(0)
             if whole[1] == "@":                          # the letter is all the name there is
                 return m.group(0)
             at = max(0, m.start() - 260), m.start()
