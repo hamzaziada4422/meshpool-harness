@@ -138,7 +138,8 @@ FIELDS = [
      "amount, up to 10,000, to set one: each message you send is one task, and a task stops at that amount (a check you run with "
      "/grade and helpers it starts share the task's money). A call that could take the task past it is not sent."),
     ("MH_SCRUB_PERSONAL", "Hide personal data from the model", "", "Empty (the default) or 1: email addresses and "
-     "US social security numbers are replaced in every chat request before it leaves this computer. Phone numbers, card numbers and the "
+     "US social security numbers are replaced in every chat request before it leaves this computer, except an address written so that it "
+     "cannot be told where it begins or ends, which most chats send as it is. Phone numbers, card numbers and the "
      "user name in home folder paths are replaced only for models that use the Responses interface (not a ChatGPT sign-in), in the summary of a long "
      "chat and in Office files meshpool builds itself, not yet in other chats. In a chat each value has its own word, such as "
      "[email-1], and the real one is put back in the reply and in the files it writes. Another agent in the app (Hermes, Codex, OpenCode, Pi, "

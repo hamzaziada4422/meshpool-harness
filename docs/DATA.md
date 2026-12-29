@@ -69,7 +69,8 @@ detected. Your messages, the replies and the files keep the real values, on the 
 hides keys, the home folder, email addresses, phone numbers and card numbers.
 
 Every chat request to a model has email addresses and US social security numbers (written with dashes) taken out before it
-leaves this computer: in your messages, tool results, tool calls and file text. Each one is replaced with a numbered word
+leaves this computer: in your messages, tool results, tool calls and file text. The exception is an address written so that
+it cannot be told where it begins or ends: most chats send that one as it is (examples below). Each one taken out is replaced with a numbered word
 such as `[email-1]`, and when the answer comes back meshpool puts the real value in again, so the reply reads normally and a
 file or command the model writes holds the real value.
 
