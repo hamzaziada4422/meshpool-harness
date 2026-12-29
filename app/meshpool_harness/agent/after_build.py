@@ -18,6 +18,7 @@ from __future__ import annotations
 import json
 import os
 import re
+from pathlib import Path
 
 LOOKS = frozenset({"check_deck", "check_workbook", "check_document", "deck_check", "excel_audit", "view_output",
                    "measure_office_file", "read_document", "recalc_and_read", "recalc_values"})
@@ -69,14 +70,35 @@ def _pages(spec) -> list[str]:
     return list(dict.fromkeys(out))
 
 
+def _shown_deck_pages(path: str) -> int:
+    """How many pages a whole-deck look draws: 0 when the file cannot be counted, so the old 1-8 count stands."""
+    p = Path(os.path.expanduser(path))
+    if not p.is_file():
+        p = Path(os.environ.get("MESHPOOL_PROJECT") or os.getcwd()) / path
+    if p.suffix.lower() != ".pptx" or not p.is_file():
+        return 0
+    try:
+        from pptx import Presentation
+        return len(Presentation(str(p)).slides)
+    except Exception:  # noqa: BLE001
+        return 0
+
+
 def parts(short: str, c: dict) -> list[str]:
     """The parts of the file a look is at: its pages, its sheet, its cells. [""] when it is at the whole file,
     as a redo always is."""
     a, name = _args(c), call_path(c).lower()
     pages = a.get("pages") if name.endswith(_PAGED.get(short, ())) else None
     if short == "view_output":                   # it draws the first few of the pages asked for, not all of them
-        from meshpool_harness.view import MAX_PAGES
-        out = _pages(pages or f"1-{MAX_PAGES}")[:MAX_PAGES]
+        from meshpool_harness.view import DECK, MAX_PAGES, MAX_SHEET_PAGES
+        if not pages and name.endswith(tuple(DECK)):
+            n = _shown_deck_pages(call_path(c))
+            if n > MAX_PAGES:
+                out = [str(i) for i in range(1, min(n, MAX_SHEET_PAGES) + 1)]
+            else:
+                out = _pages(f"1-{MAX_PAGES}")[:MAX_PAGES]
+        else:
+            out = _pages(pages or f"1-{MAX_PAGES}")[:MAX_PAGES]
     else:
         out = _pages(pages) if pages else []
     if not name.endswith(_BOOKS):
