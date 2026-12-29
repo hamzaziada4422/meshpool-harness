@@ -27,6 +27,7 @@ def swallowed(exc, where):                 # one debug-log line for an error car
 
 _STATUS = re.compile(r"^\s*(?:meshpool |chatgpt )?HTTP (\d{1,3})\b:?\s*", re.I)
 _TAIL = re.compile(r"\s*\[(?:retry-after(?:-ms)?|request id|rate limit(?:ed)?)[^\]]*\]", re.I)
+_TAGS = re.compile(rf"{_TAIL.pattern}|\s*\[(?:code|type): [\w.-]+\]", re.I)      # and what core/wire.py adds to a streamed error; not for people
 _REASON = {400: "bad request", 401: "unauthorized", 402: "payment required", 403: "forbidden", 404: "not found",
            405: "method not allowed", 407: "proxy sign-in required", 408: "request timeout", 409: "conflict",
            413: "request too large", 415: "unsupported media type", 422: "unprocessable request",
@@ -178,7 +179,6 @@ def limit_words(raw: str, host: str = "", key: str = "") -> str:
         body = _outside_body(rest if status is not None else text)
         words = re.sub(r"^(?:HTTP\s*)?[45]\d\d\b[^:.]{0,40}:\s*", "", _NO_REPLY.sub("", said(body)))
         words = " ".join(re.sub(r"</?[a-z!][^>]*(?:>|$)", " ", words, flags=re.I).split())       # a page cut inside a tag
-        words = re.sub(r"\s*\[(?:code|type): [^\]]*\]", "", words)       # core/wire.py keeps the code of a streamed error
         kind = limit_kind(f"{said(body)} {_readable(body)}")            # the body too: the short form can end before the sentence
         mesh = _meshpool_host(host)
         free = f" {_FREE_MODEL}" if mesh else ""
@@ -310,7 +310,7 @@ def said(body, key: str = "") -> str:
         body = body.decode("utf-8", "replace")
     if isinstance(body, (dict, list)):
         return _one_line(_redact(_from_json(body), key))
-    s = _TAIL.sub("", str(body or "")).strip()
+    s = _TAGS.sub("", str(body or "")).strip()
     m = re.fullmatch(r"b(['\"])(.*)\1", s, re.S)                  # a bytes repr from a reply that could not be read
     if m:
         s = m.group(2).encode("utf-8", "replace").decode("unicode_escape", "replace").strip()
@@ -448,7 +448,7 @@ def explain(raw: str, *, host: str = "", model: str = "", key: str = "") -> str:
                 "IT team which proxy to use.")
     if text and not _looks_raw(rest) and not is_html(rest):
         # core/wire.py already explained it (endpoint.explain): keep its words, add where it happened
-        body = _TAIL.sub("", rest).strip()
+        body = _TAGS.sub("", rest).strip()
         return f"{where}: {_redact(body, key)}"
     reason = _REASON.get(status, "")
     head = f"{where} refused the request ({status}{' ' + reason if reason else ''})."
@@ -539,7 +539,7 @@ def _secs(s: float) -> str:
 
 
 def _looks_raw(rest: str) -> bool:
-    s = _TAIL.sub("", rest).strip()
+    s = _TAGS.sub("", rest).strip()
     return not s or s[0] in "{[<" or s.startswith("b'")
 
 

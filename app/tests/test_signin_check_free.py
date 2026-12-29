@@ -125,7 +125,7 @@ def test_a_list_without_the_default_saves_a_served_model(home, gw, monkeypatch):
     r = S.onboard({"provider": "meshpool", "key": KEY})
     assert r["ok"] is True, r
     assert C.read()["MESHPOOL_API_KEY"] == KEY
-    assert C.read()["MH_MODEL"] == "meshpool-fast"                 # _served_default prefers meshpool's aliases
+    assert C.read()["MH_MODEL"] == "meshpool-fast"                 # _pick_served prefers meshpool's aliases
     assert not any(p[0] == "POST" for p in g.seen), g.seen
 
 

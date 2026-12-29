@@ -59,7 +59,7 @@ def test_a_signed_in_key_is_checked_and_saved_on_production_with_a_model_it_serv
         return {"ok": False, "status": 404, "missing_model": True, "detail": "no such model"}
     monkeypatch.setattr(S, "_meshpool_key_list", lambda base, key: None)     # no free list here: the chat check decides
     monkeypatch.setattr(S, "test_connection", check)
-    monkeypatch.setattr(S, "_served_default", lambda base, key: "meshpool-balanced")
+    monkeypatch.setattr(S, "_listed", lambda base, key: ["other-model", "meshpool-balanced"])
     r = S.onboard({"provider": "meshpool", "key": "sk-mp-" + "a" * 40})
     assert r["ok"] and "llm.meshpool.ai" in r["base_url"]
     assert all("llm.meshpool.ai" in v["MESHPOOL_BASE_URL"] for v in seen)   # 0.0.49: never the staging gateway
