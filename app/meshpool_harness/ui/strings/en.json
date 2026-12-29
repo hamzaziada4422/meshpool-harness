@@ -390,6 +390,7 @@
  "settings.quota_company_month": "this month for your company",
  "settings.quota_budget_used": "Budget used",
  "settings.quota_model_month": "{label}: {spent} of {budget} this month",
+ "settings.billed_days": "Billed on your account, all devices (days in UTC)",
  "settings.calls_not_priced": "{n} calls not priced",
  "settings.why_no_answer": "Calls that got no answer: {n}. What they cost is not known.",
  "settings.why_before_tracking": "Some calls were made before meshpool kept track of costs.",

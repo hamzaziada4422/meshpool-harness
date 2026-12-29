@@ -4,6 +4,8 @@ ledger, and the key's own spend from the provider. The app's /api/usage and /api
 call `summary`."""
 from __future__ import annotations
 
+from concurrent.futures import TimeoutError
+
 
 def summary(days: int = 30, since: float = 0.0, fresh: bool = False, parts=("usage", "days", "key")) -> dict:
     from meshpool_harness.ui import account_api as SV
@@ -14,5 +16,13 @@ def summary(days: int = 30, since: float = 0.0, fresh: bool = False, parts=("usa
     if "days" in parts:
         out["days"] = SV.usage_by_day(days)
     if "key" in parts:
+        billed = SV.start_billed_days()
         out["key"] = SV.key_spend(fresh)
+        if billed is not None:
+            try:
+                rows = billed.result(timeout=2)
+            except TimeoutError:                          # late: kept for the next look at the page
+                rows = []
+            if rows:                                      # a copy: key_spend keeps its answer for a minute
+                out["key"] = {**out["key"], "billed": rows}
     return out

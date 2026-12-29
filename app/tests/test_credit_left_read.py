@@ -90,8 +90,9 @@ def test_left_and_limit_use_the_figures(gateway, seat, month, wallet, mode, limi
 
 
 @pytest.mark.parametrize("figures, expected", [
-    ({"seat_month_to_date_usd": 0, "monthly_budget_usd": 20}, {"spent": 0, "budget": None}),
-    ({"seat_month_to_date_usd": 1, "month_to_date_usd": 4, "monthly_budget_usd": 9}, {"spent": 1, "budget": None, "left": 5}),
+    ({"seat_month_to_date_usd": 0, "monthly_budget_usd": 20}, {"spent": 0, "budget": None, "own": True}),
+    ({"seat_month_to_date_usd": 1, "month_to_date_usd": 4, "monthly_budget_usd": 9}, {"spent": 1, "budget": None, "own": True, "left": 5}),
+    ({"month_to_date_usd": 4}, {"spent": 4, "budget": None, "own": False}),
     ({"seat_monthly_budget_usd": 1, "month_to_date_usd": 4, "monthly_budget_usd": 9}, {"spent": 4, "budget": 9, "own": False, "left": 5}),
     ({"seat_monthly_budget_usd": 1}, {"spent": None, "budget": 1}),
     ({"wallet_balance_usd": "0"}, {"spent": None, "budget": None, "left": 0, "limit": "credit", "no_credit": True}),

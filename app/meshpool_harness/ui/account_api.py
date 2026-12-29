@@ -9,10 +9,13 @@ import math
 import os
 import re
 import shutil
+import threading
 import time
 import urllib.error
 import urllib.request
 import zipfile
+from concurrent.futures import Future
+from datetime import date
 from pathlib import Path
 
 from meshpool_harness import assistant as AS
@@ -281,7 +284,7 @@ def _read_quota(base: str, key: str) -> dict | None:
         return None
 
     res = {"available": True, "spent": spent, "budget": budget, "source": "quota"}
-    if spent is not None and budget is not None:
+    if spent is not None:
         res["own"] = own
     if models:
         res["models"] = models
@@ -296,6 +299,75 @@ def _read_quota(base: str, key: str) -> dict | None:
             res.update(limit=name, no_credit=True)
             break
     return res
+
+
+# The days the account was billed for, kept a minute for one address and key. _DAILY holds a read that is still running
+# as well, so a slow service is asked once at a time.
+_DAILY: dict[tuple[str, str], tuple[float, Future[list[dict]]]] = {}
+_DAILY_LOCK = threading.Lock()
+
+
+def _read_billed_days(base: str, key: str) -> list[dict]:
+    """[{day, cost}] of the newest 7 days (UTC) with a cost, for every device; [] when the service does not say."""
+    from meshpool_harness.core import endpoint as EP
+    end = int(time.time())
+    try:
+        request = urllib.request.Request(f"{base}/usage/daily?start_time={end - 92 * 86400}&end_time={end}",
+                                         headers={"Authorization": "Bearer " + key, "Accept": "application/json",
+                                                  "User-Agent": "Meshpool"})
+        with EP.urlopen(request, timeout=10) as response:
+            reply = json.loads(response.read(1_000_000))
+        if not isinstance(reply, dict) or reply.get("object") != "list" or not isinstance(reply.get("data"), list):
+            return []
+        rows = []
+        for row in reply["data"]:
+            day, cost = row["date"], _quota_amount(row["cost_usd"])
+            if cost is None or date.fromisoformat(day).isoformat() != day:
+                return []
+            if cost > 0:
+                rows.append({"day": day, "cost": cost})
+        return sorted(rows, key=lambda row: row["day"], reverse=True)[:7]
+    except Exception as exc:  # noqa: BLE001 - the daily figures are optional
+        swallowed(exc, "ui.account_api.billed_days", key=key)
+        return []
+
+
+def start_billed_days() -> Future[list[dict]] | None:
+    """The billed days, read in the background: the running or kept read for this address and key, else a new one.
+    None when there is nobody to ask, or another account's read is still running."""
+    from meshpool_harness import providers as PV
+    from meshpool_harness.core.usage import key_id
+    try:
+        base, key, _ = PV.endpoint_pair()
+        base = base.rstrip("/")
+        if not key or not _own_service(base):
+            return None
+    except Exception:  # noqa: BLE001 - the endpoint may not be configured
+        return None
+    identity = (base, key_id(key))
+    with _DAILY_LOCK:
+        now = time.monotonic()
+        for old in [k for k, (until, _) in _DAILY.items() if until <= now]:
+            del _DAILY[old]
+        if identity in _DAILY:
+            return _DAILY[identity][1]
+        if any(not read.done() for _, read in _DAILY.values()):
+            return None
+        future: Future[list[dict]] = Future()
+
+        def read():
+            rows = _read_billed_days(base, key)
+            with _DAILY_LOCK:
+                _DAILY[identity] = (time.monotonic() + 60, future)
+                future.set_result(rows)
+
+        _DAILY[identity] = (math.inf, future)
+        try:
+            threading.Thread(target=read, daemon=True).start()
+        except RuntimeError:
+            del _DAILY[identity]
+            return None
+        return future
 
 
 def _key_info(base: str, key: str) -> tuple[float | None, float | None]:
