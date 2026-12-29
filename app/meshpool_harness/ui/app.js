@@ -832,10 +832,12 @@ function setupComposer() {
   $("#fileIn").onchange = () => { addAttachments([...$("#fileIn").files]); $("#fileIn").value = ""; };
   renderBar();
 }
+// "Skip in every chat" counts over the mode of a new chat, also in what the page shows. Of an open chat the server says it.
+const runsIn = m => m && S.settings?.every_chat && !["skip", "bypass"].includes(m) ? S.settings.every_chat : m;
 function cfg() { // the settings that apply to the next message: the open thread's, or the draft's
   const v = S.cur?.view;
   if (v) return {harness: v.harness?.id, model: v.model, mode: v.mode, plan: v.plan, style: v.style, effort: v.effort, busy: ["working", "waiting"].includes(v.state), starting: v.state === "starting"};
-  return {harness: S.draft.harness, model: S.draft.model || S.models?.default, mode: S.draft.mode || defaultMode(), plan: S.draft.plan, style: S.draft.style, effort: S.draft.effort || "", busy: false};
+  return {harness: S.draft.harness, model: S.draft.model || S.models?.default, mode: runsIn(S.draft.mode || defaultMode()), plan: S.draft.plan, style: S.draft.style, effort: S.draft.effort || "", busy: false};
 }
 // S4: the whole home folder as a chat's folder together with Full access lets meshpool change or delete any of the
 // user's files without asking. Both together get a warning: next to the message box and in Settings, Permissions.
@@ -870,13 +872,14 @@ async function setMode(m) {
   const wasDefault = defaultMode();
   if (m === "skip" && cfg().mode !== "skip" && !await ask(SKIP_ASK)) return;
   if (m === "bypass" && cfg().mode !== "bypass" && !(await ask(BYPASS_ASK) && await ask(BYPASS_ASK2))) return;
-  if (S.cur) { try { await post(`/api/agent/${S.cur.id}/mode`, {mode: m, since: 1e9}); S.cur.view.mode = m; } catch (e) { return toast(e.message); } }
+  if (S.cur) { try { const cur = S.cur; cur.view.mode = (await post(`/api/agent/${cur.id}/mode`, {mode: m, since: 1e9})).mode || m; } catch (e) { return toast(e.message); } }
   else S.draft.mode = m;                       // this draft only: the default for later chats is the saved setting
   if (["skip", "bypass"].includes(m) || ["skip", "bypass"].includes(wasDefault)) {
     try { await post("/api/settings", {values: {MH_AGENT_PERMISSIONS: m}}); await loadSettings(); }
     catch (e) { toast(e.message, 5000); }
   }
   renderBar();
+  if (runsIn(m) !== m) toast(T("set.skip_every_chat"), 7000, {label: T("set.mode_changed_open"), fn: () => openSettings("permissions")});
   if (["auto", "skip", "bypass"].includes(m) && homeScoped(curRoot())) toast(HOME_FULL_WARN, 7000);
 }
 async function setModel(id) {
@@ -4823,7 +4826,7 @@ async function renderSection(sec) {
     $("#adSave").onclick = async () => { const values = {}; keys.forEach(x => { values[x.key] = $("#ad_" + x.key).value; });
       const mode = values.MH_AGENT_PERMISSIONS;
       if (mode === shown) delete values.MH_AGENT_PERMISSIONS;      // not touched: it may come from the shell or a policy
-      if (mode === "bypass" && shown !== "bypass" && !(await ask(BYPASS_ASK) && await ask(BYPASS_ASK2))) return; try { await post("/api/settings", {values}); shown = mode; await loadSettings().catch(() => {}); RES("adRes").className = "res ok"; RES("adRes").textContent = "Saved."; } catch (e) { RES("adRes").className = "res bad"; RES("adRes").textContent = e.message; } };
+      if (mode === "bypass" && shown !== "bypass" && !(await ask(BYPASS_ASK) && await ask(BYPASS_ASK2))) return; try { await post("/api/settings", {values}); shown = mode; await loadSettings().then(() => { const m = $("#ad_MH_AGENT_PERMISSIONS"); if (m) shown = m.value = defaultMode(); }).catch(() => {}); RES("adRes").className = "res ok"; RES("adRes").textContent = "Saved."; } catch (e) { RES("adRes").className = "res bad"; RES("adRes").textContent = e.message; } };
     $("#adData").onclick = () => openHomeFolder("");
   }
   done();
@@ -5255,9 +5258,18 @@ async function modeNotice() {
   S.settings.mode_notice = null;
   if (go) openSettings("permissions");
 }
+/* A first start that needs no set-up steps (a key is there already): their last one says that new chats start in Skip
+   permissions, so it is said here. Set-up counts as finished once it was read. */
+async function firstModeNotice() {
+  if (QUICK || store("onbDone") || get0("MH_ONBOARDED") === "1" || $("#onb")) return;
+  const go = defaultMode() === "skip" && await ask({title: T("composer.how_much_meshpool_does_without"),
+    text: T("onb.mode_skip", {skip: MODE_NAME.skip, ask: MODE_NAME.ask}), ok: T("set.mode_changed_open"), cancel: T("set.mode_changed_ok")});
+  store("onbDone", 1); post("/api/settings", {values: {MH_ONBOARDED: "1"}}).catch(() => {});
+  if (go) openSettings("permissions");
+}
 /* What the start has to say, one after the other, each once the dialog before it is closed. */
 async function startNotices(ms = 1000) {
-  for (const say of [modeNotice, storageNotice]) {
+  for (const say of [modeNotice, firstModeNotice, storageNotice]) {
     do await new Promise(r => setTimeout(r, ms)); while ($(".scrim"));
     await say();
   }
@@ -5386,8 +5398,6 @@ async function restartApp(bootBefore) {
   else {
     S.modelsP = loadModels().then(renderBar);
     startNotices();
-    // chats started in the terminal do not count: the app's first start still offers its folder and permission steps
-    if (!store("onbDone") && get0("MH_ONBOARDED") !== "1") { store("onbDone", 1); post("/api/settings", {values: {MH_ONBOARDED: "1"}}).catch(() => {}); }
     // 21. a thread waiting for the user's OK opens straight away after a restart. A reload stays in the chat being read:
     // the sidebar says another one waits (shell.js waitRow).
     const waiting = S.threads.find(t => t.state === "waiting" && !t.archived);

@@ -587,8 +587,11 @@ def tips_on() -> bool:
 
 
 def _mode_word(v) -> str:
-    """The access mode as it is written in the settings file, without a comment after it: `ask # keep asking`."""
-    return str(v or "").split("#", 1)[0].strip().strip("\"'").strip().lower()
+    """The access mode as it is written in the settings file, without a comment after it: `ask # keep asking`. A line with
+    a comment gave Skip permissions before it was read like this, so it never gives Bypass permissions now."""
+    word, comment, _ = str(v or "").partition("#")
+    word = word.strip().strip("\"'").strip().lower()
+    return "skip" if comment and MODE_ALIASES.get(word) == "bypass" else word
 
 
 def normalize_mode(v, default: str | None = "ask") -> str | None:

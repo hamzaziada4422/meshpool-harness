@@ -193,3 +193,62 @@ def test_the_switch_for_every_chat_shows_in_a_chat_that_is_open(page, app):
         page.wait_for_function("() => S.barMode === 'ask'")
     finally:
         switch("0")
+
+
+def test_the_advanced_page_shows_the_mode_in_force_after_a_save(page):
+    """Ask on the page, Skip saved elsewhere meanwhile, Save pressed for something else: the page must not go on saying Ask."""
+    page.evaluate("async () => { await post('/api/settings', {values: {MH_AGENT_PERMISSIONS: 'ask'}}); await loadSettings(); openSettings('advanced'); }")
+    page.wait_for_selector("#ad_MH_AGENT_PERMISSIONS")
+    page.evaluate(_SAVED_ELSEWHERE, "skip")
+    page.click("#adSave")
+    page.wait_for_function("() => document.querySelector('#adRes').textContent === 'Saved.'")
+    assert page.eval_on_selector("#ad_MH_AGENT_PERMISSIONS", "s => s.value") == "skip"
+
+
+def test_ask_picked_while_every_chat_skips_does_not_show_ask(page, app):
+    """Skip in every chat counts over the choice by the Send button, so the button says Skip and a line says why."""
+    switch = "async v => { await post('/api/settings', {values: {MH_DANGEROUSLY_SKIP_PERMISSIONS: v}}); await loadSettings(); }"
+    _shows(page, "edits")
+    try:
+        page.evaluate(switch, "1")
+        page.evaluate("async () => { await setMode('ask'); }")
+        assert page.evaluate("() => S.barMode") == "skip"
+        assert "Skip permissions in every chat" in page.inner_text("#toasts")
+        body = {"workdir": app["work"], "task": "hello", "harness": "meshpool-work", "kind": "cowork", "mode": "edits"}
+        page.evaluate("async b => { openThread((await post('/api/agent', b)).id); }", body)
+        page.wait_for_function("() => S.cur?.view?.state === 'idle'")
+        assert page.evaluate("async () => { await setMode('ask'); return S.barMode; }") == "skip"
+        page.evaluate(switch, "0")
+        page.wait_for_function("() => S.barMode === 'ask'")
+    finally:
+        page.evaluate(switch, "0")
+
+
+@pytest.mark.parametrize("mode", ["skip", "ask"])
+def test_a_first_start_without_the_set_up_steps_says_how_new_chats_start(page, app, mode):
+    """With a key already there the set-up steps, whose last one says it, never come."""
+    posted, pg = [], page.context.browser.new_page()
+
+    def settings(route):
+        if route.request.method == "POST":
+            posted.append(route.request.post_data_json.get("values") or {})
+            return route.fulfill(json={"ok": True})
+        got = route.fetch().json()
+        fields = [{**f, "value": "0"} if f["key"] == "MH_ONBOARDED" else f for f in got["fields"]]
+        route.fulfill(json={**got, "ready": True, "new_chat_mode": mode, "fields": fields})
+    pg.route("**/api/settings", settings)
+    done = lambda: any(v.get("MH_ONBOARDED") == "1" for v in posted)      # noqa: E731
+    try:
+        pg.goto(app["base"] + "/")
+        pg.wait_for_function("() => typeof S === 'object' && S.booted", timeout=30000)
+        if mode == "skip":
+            pg.wait_for_function("() => (document.querySelector('.scrim')?.textContent || '').includes('New chats start in')")
+            assert not done()                                  # closed now, the next start says it again
+            pg.locator(".scrim button", has_text="OK").click()
+        else:
+            pg.wait_for_timeout(2500)
+            assert pg.locator(".scrim").count() == 0
+        pg.wait_for_function("() => localStorage.getItem('mp_onbDone')")
+        assert done()
+    finally:
+        pg.close()

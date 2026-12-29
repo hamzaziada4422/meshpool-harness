@@ -364,3 +364,12 @@ def test_a_companys_limit_counts_before_the_two_lines_are_compared(env, tmp_path
 def test_a_new_chat_starts_in_the_stricter_of_the_saved_and_the_shown_mode(env, saved, shown, starts):
     (env / "meshpool.config").write_text(f"MH_AGENT_PERMISSIONS={saved}\n", encoding="utf-8")
     assert C.new_chat_mode(shown) == starts
+
+
+@pytest.mark.parametrize("line, want", [("bypass # not for now", "skip"), ("bypass", "bypass"), ("ask # keep asking", "ask"),
+                                        ("edits # by hand", "edits")])
+def test_a_line_with_a_comment_never_gives_bypass(env, line, want):
+    """Such a line was not read before and gave Skip. Reading it now may make somebody's chats ask more, never less."""
+    (env / "meshpool.config").write_text(f"MH_AGENT_PERMISSIONS={line}\n", encoding="utf-8")
+    C.load_into_env(override=True)
+    assert C.permission_mode() == want

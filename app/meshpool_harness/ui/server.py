@@ -264,6 +264,7 @@ def get_settings() -> dict:
             "signed_in": {p: HR.signed_in(w) for p, w in HR.LOGINS.items()},
             "signins": PV.signins_on(), "chatgpt_shown": PV.chatgpt_shown(), "storage_notice": _storage_notice(),
             "mode_notice": _mode_notice(),
+            "every_chat": C.effective_mode("ask") if C.skip_all_permissions() else "",      # it counts over a chat's own mode
             "pricing_note": _pricing_note(), "policy": _policy_view(), "meshpool_signin": _signin_on(), **_signin_server(),
             "profile": PROD.view()}
 
