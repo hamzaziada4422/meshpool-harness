@@ -496,8 +496,8 @@ def _served_default(base: str, key: str) -> str:
     return next((m for m in _PREFERRED if m in ids), next((m for m in ids if m), ""))
 
 
-def _listed_signin_model(base: str, key: str, allow_default: bool) -> str | None:
-    """The model to save after the list proves the key. An empty name uses the app's default."""
+def _listed_signin_model(base: str, key: str, allow_default: bool, chosen: str) -> str | None:
+    """The model to save after the list proves the key: the person's own choice when it is listed. "" changes nothing."""
     from meshpool_harness import provider_setup as PS
     from meshpool_harness import providers as PV
     status, data, err = PS._get(base.rstrip("/") + "/models", PS._headers("openai", key, base))
@@ -507,7 +507,7 @@ def _listed_signin_model(base: str, key: str, allow_default: bool) -> str | None
     ids = {row["id"] for row in PS._rows(PS._items(data) or [])}
     if allow_default and PV.DEFAULT_MODEL in ids:
         return ""
-    return next((m for m in _PREFERRED if m != PV.DEFAULT_MODEL and m in ids), None)
+    return next((m for m in (chosen, *_PREFERRED) if m != PV.DEFAULT_MODEL and m in ids), None)
 
 
 def onboard(body: dict) -> dict:
@@ -557,7 +557,8 @@ def onboard(body: dict) -> dict:
     if not r.get("ok") and which == "meshpool" and not model:
         default_unavailable = r.get("missing_model") or r.get("model_denied")
         if default_unavailable or r.get("status", 0) >= 500:
-            listed_model = _listed_signin_model(r.get("endpoint") or used, key, not default_unavailable)
+            listed_model = _listed_signin_model(r.get("endpoint") or used, key, not default_unavailable,
+                                                (C.read().get("MH_MODEL") or "") if was_meshpool else "")
             if listed_model is not None:
                 r, model = {"ok": True, "kind": PS.parse(used).kind}, listed_model
     if not r.get("ok"):
@@ -570,8 +571,8 @@ def onboard(body: dict) -> dict:
             **HR.provider_values(which)}
     if which == "custom" or model:
         vals["MH_MODEL"] = model
-    elif listed_model == "" or not was_meshpool:
-        vals["MH_MODEL"] = ""                            # use meshpool's default
+    elif not was_meshpool:
+        vals["MH_MODEL"] = ""                            # a model of the previous provider: meshpool's default instead
     kind = r.get("kind") or "generic"
     vals.update(MH_API_WIRE=r.get("wire") or "openai", MH_AUTH_HEADER="", MH_AUTH_SCHEME="",
                 MH_API_KIND="" if kind == "generic" else kind,        # nothing of the previous endpoint stays

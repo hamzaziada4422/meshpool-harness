@@ -44,7 +44,7 @@ def sign_in(home, monkeypatch):  # noqa: F811
     def run(chats, listed, *, legacy=None, provider="meshpool", model=""):
         calls, writes = [], []
         base = BASE if provider == "meshpool" else "https://api.example.test/v1"
-        original_write = C.write
+        original_write, had = C.write, C.read().get("MH_MODEL", "")
         answers = iter(chats)
         monkeypatch.setattr(PS, "seen_spend", lambda: {"spent": 1.25, "budget": 5.0})
 
@@ -78,7 +78,7 @@ def sign_in(home, monkeypatch):  # noqa: F811
         reply = S.onboard({"provider": provider, "key": KEY, "base_url": base, "model": model})
         assert KEY not in json.dumps(reply)
         if writes:
-            assert C.read().get("MH_MODEL", "") == writes[0].get("MH_MODEL", "saved-model")
+            assert C.read().get("MH_MODEL", "") == writes[0].get("MH_MODEL", had)
         return reply, calls, writes
 
     return run
@@ -108,7 +108,7 @@ def test_sign_in_keeps_every_success(chats, legacy, model, no_credit, listed, si
 
 
 @pytest.mark.parametrize("chats, legacy, listed, model", [
-    ([FAULT], None, models(BALANCED, DEFAULT), ""),
+    ([FAULT], None, models(BALANCED, DEFAULT), None),
     ([error(500, "Failed")], None, models(ECONOMY, FAST), FAST),
     ([OFF], None, models(DEFAULT, FAST, BALANCED), BALANCED),
     ([error(401, "model_not_enabled")], None, models(ECONOMY), ECONOMY),
@@ -124,6 +124,25 @@ def test_list_proves_the_key_after_the_chat_refuses(chats, legacy, listed, model
         prior.append(("chat", BALANCED))
     assert calls == [("chat", DEFAULT), *prior, ("list", "")]
     assert writes == saved(model)
+
+
+@pytest.mark.parametrize("chat, listed, model", [
+    (FAULT, models(DEFAULT, BALANCED, FAST), None),            # nothing written: the saved choice stays
+    (FAULT, models(BALANCED, FAST), FAST),
+    (OFF, models(DEFAULT, BALANCED, FAST), FAST),
+    (OFF, models(DEFAULT, BALANCED), BALANCED),                # the saved one is not on the list
+])
+def test_a_saved_choice_stays_when_the_list_has_it(chat, listed, model, sign_in):
+    C.write({"MH_MODEL": FAST})
+    reply, _, writes = sign_in([chat], listed)
+    assert reply["ok"] and writes == saved(model)
+    assert C.read()["MH_MODEL"] == (model or FAST)
+
+
+def test_a_model_of_another_provider_does_not_stay(sign_in):
+    C.write({"MH_PROVIDER": "custom", "MH_MODEL": FAST, "MESHPOOL_BASE_URL": "https://api.example.test/v1"})
+    reply, _, writes = sign_in([FAULT], models(DEFAULT, FAST))
+    assert reply["ok"] and writes[0]["MH_MODEL"] == ""
 
 
 @pytest.mark.parametrize("chat, listed", [(FAULT, listed) for listed in LISTS[2:]] + [
