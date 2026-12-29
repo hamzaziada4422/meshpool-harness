@@ -143,10 +143,10 @@ def test_pi_lines_about_a_retry_and_an_add_on_are_plain_before_any_cut(tmp_path,
 
 
 def test_passwords_count_as_keys_and_plain_words_and_paths_do_not():
-    env = {"CUSTOM_PASSWORD": "hq4-Lm82ttWy19_ss", "CUSTOM_KEY": "password", "AUTH_MODE": "internal", "APP_CREDENTIALS": "/home/sara/app-2024/login.json",
+    env = {"CUSTOM_PASSWORD": "hq4-Lm82ttWy19_ss", "CUSTOM_KEY": "password", "AUTH_MODE": "autenticación", "APP_CREDENTIALS": "/home/sara/app-2024/login.json",
            "CITY": "hq4-Lm82ttWy19_city"}
     manifest = {"type": "acp", "env": env}
-    text = "password: the internal login for hq4-Lm82ttWy19_ss in /home/sara/app-2024/login.json failed."
+    text = "password: the autenticación login for hq4-Lm82ttWy19_ss in /home/sara/app-2024/login.json failed."
     assert HR.hide_keys(text, manifest) == text.replace("hq4-Lm82ttWy19_ss", "***")
 
 
