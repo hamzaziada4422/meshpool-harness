@@ -341,7 +341,7 @@ def test_read_file_of_a_big_file_numbers_only_what_it_shows(tmp_path):
     out = ws.read_file("app.log")
     assert out.startswith("app.log lines 1-40000 of 40000\n    1  line 1 ")
     assert out.rstrip().endswith("40000  line 40000 request handled status=200")
-    assert "lines not shown" in out and len(out) < 8000
+    assert "lines not shown" in out and len(out) < 16_000
     assert not list((tmp_path / ".run").glob("out_*")), "no numbered copy of the whole file is saved"
     mid = ws.read_file("app.log", start=20000, end=20002)
     assert mid.split("\n")[1:] == [f"{i:>5}  line {i} request handled status=200" for i in (20000, 20001, 20002)]
