@@ -298,12 +298,12 @@ def test_make_image_old_server_shapes_string_error_and_fastapi_detail(tmp_path, 
 
 
 def test_onboard_second_call_does_not_leak_no_credit_from_first(tmp_path, monkeypatch, stub_http):
-    """Signing in once with a reached seat limit and a second time with a plain rate limit keeps no_credit accurate."""
+    """Signing in once with the company's credit gone and a second time with a plain rate limit keeps no_credit accurate."""
     monkeypatch.setenv("MESHPOOL_HOME", str(tmp_path / "mh"))
     monkeypatch.setenv("MESHPOOL_CONFIG", str(tmp_path / "mh" / "meshpool.config"))
     (tmp_path / "mh").mkdir()
     replies = [
-        (429, {"error": {"message": SEAT_MSG}}),
+        (429, {"error": {"message": COMPANY_MSG}}),
         (429, {"error": {"message": "Rate limit reached. Try again in 20 s."}}),
     ]
     idx = {"n": 0}
