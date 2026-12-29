@@ -565,7 +565,7 @@ TOOL_OUTPUT_CHARS = 16_000      # default per-tool-result cap for a large contex
 
 def default_tool_chars() -> int:
     """Default per-tool-result character limit: MH_TOOL_CHARS when a valid int >= 600, else 16,000."""
-    raw = os.environ.get("MH_TOOL_CHARS", "").strip()
+    raw = os.environ.get("MH_TOOL_CHARS", "").strip()  # most characters one tool result keeps (600 or more; empty: 16,000)
     if raw:
         try:
             n = int(raw)
