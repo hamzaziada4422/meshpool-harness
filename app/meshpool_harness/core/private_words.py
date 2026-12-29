@@ -24,8 +24,10 @@ _SPELLED = re.compile(r"""(?<![^\s"'<>\\])[^\s"'<>\\]*(?:""" + _PART + r"""[^\s"
 _FOLDER = re.compile(r"\\([nrtbf][\w.+-]*@(?:[A-Za-z0-9-]+\.)+[A-Za-z]{2,})\b")      # "\\north@...": a new line, or a folder
 # ... "C:\\work\\robin@...": behind a drive and a folder that begins with no letter of an escape, the backslashes are a path's
 _DRIVE = re.compile(r"(?<!\w)[A-Za-z]:(?=(?:\\[^\\/:*?\"<>|\r\n]+)*\\[^\\/:*?\"<>|\r\nnrtbfu])(?:\\[^\\/:*?\"<>|\r\n]+)+\Z")
-# ... "C:\\reports\\ruser@...": user@... alone would stay to be read, so behind any folder of a drive the whole word is hidden
-_ANY_FOLDER = re.compile(r"(?<!\w)[A-Za-z]:(?:\\[^\\/:*?\"<>|\r\n]+)+\Z")
+# ... "C:\\reports\\ruser@...": user@... alone would stay to be read, so behind any folder of a drive or a
+# server, or before a further folder, the whole word is hidden
+_IN_PATH = re.compile(r"\\[^\\/\"\s\Wnrtbfu]")
+_ANY_FOLDER = re.compile(r"(?:(?<!\w)[A-Za-z]:|(?<!\\)\\\\[\w.-]+)(?:\\[^\\/:*?\"<>|\r\n]+)+\Z")
 _SPELLED_MARK = re.compile(r"\\u005b((?:email|phone|ssn|card)-\d{1,6})(?:\\u005d|\])|\[((?:email|phone|ssn|card)-\d{1,6})\\u005d", re.I)
 _LONGEST = len("[email-999999]")
 _KEEP = 4000                                             # texts remembered, so an unchanged one is not searched again
@@ -139,7 +141,7 @@ class PrivateWords:
             known = [("email", x) in self._mark or x in said for x in (whole, whole[1:])]
             at = max(0, m.start() - 260), m.start()
             path = known == [False, False] and _DRIVE.search(text, *at) or \
-                R._EMAIL.sub(R._email, whole[1:]) == whole[1:] and _ANY_FOLDER.search(text, *at)
+                R._EMAIL.sub(R._email, whole[1:]) == whole[1:] and (_ANY_FOLDER.search(text, *at) or _IN_PATH.match(text, m.end()))
             return "\\" + self._sub(R._email, R._EMAIL, whole) if known == [True, False] or path else m.group(0)
         return one
 
@@ -190,11 +192,14 @@ class PrivateWords:
                 return self._seen[key]
             try:
                 was = json.loads(text)
-            except ValueError:                           # cut off, or not JSON
+            except (ValueError, RecursionError):         # cut off, or not JSON
                 return self._keep(key, self.hide(text))
             self._not_ours(text)
-            self._reserve(was)
-            new = walk(was, self.hide, self._hide_card_int)
+            try:
+                self._reserve(was)
+                new = walk(was, self.hide, self._hide_card_int)
+            except RecursionError:                       # hundreds of lists in one another: searched as the text it is
+                return self._keep(key, self.hide(text))
             return self._keep(key, text if new == was else json.dumps(new, ensure_ascii=False))
 
     def hide_messages(self, messages) -> list:
@@ -262,19 +267,23 @@ class PrivateWords:
             def put(t):
                 return _MARK.sub(lambda m: json.dumps(self._value[m.group(0).lower()], ensure_ascii=False)[1:-1]
                                  if m.group(0).lower() in self._value else m.group(0), t)
+
+            def spelled():
+                return put(_SPELLED_MARK.sub(lambda m: mark if (mark := f"[{m.group(1) or m.group(2)}]").lower() in self._value
+                                             else m.group(0), text))
             raw = put(text) if "[" in text else text
             if "\\u" not in text:
                 return raw
             try:
                 was = json.loads(text)
                 got = json.loads(raw)
-            except ValueError:                           # cut off, or not JSON: a bracket may still be written as \\u005b
-                return put(_SPELLED_MARK.sub(lambda m: mark if (mark := f"[{m.group(1) or m.group(2)}]").lower() in self._value
-                                             else m.group(0), text))
-            shown = walk(was, self.show)
-            if shown == was:
-                return raw
-            return json.dumps(shown, ensure_ascii=False) if shown != got else raw
+            except (ValueError, RecursionError):         # cut off, or not JSON: a bracket may still be written as \\u005b
+                return spelled()
+            try:
+                shown = walk(was, self.show)
+                return json.dumps(shown, ensure_ascii=False) if shown not in (was, got) else raw
+            except RecursionError:
+                return spelled()
 
 
 class Stream:

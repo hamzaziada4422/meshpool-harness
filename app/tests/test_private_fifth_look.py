@@ -2,6 +2,7 @@
 folder does not hold up the turn."""
 from __future__ import annotations
 
+import sys
 import time
 from pathlib import Path
 
@@ -31,6 +32,33 @@ def test_a_card_beside_other_numbers_is_hidden(before, card, after):
     assert R.scrub_personal(text) == f"{before}[card]{after}"
     w = PrivateWords()
     assert w.hide(text) == f"{before}[card-1]{after}" and w.show(w.hide(text)) == text
+
+
+@pytest.mark.parametrize("card", ["4111 1111 1111 1111", "4111111111111111"])
+def test_a_card_in_arabic_digits_is_hidden(card):
+    text = "Pay with " + card.translate(str.maketrans("0123456789", "\u0660\u0661\u0662\u0663\u0664\u0665\u0666\u0667\u0668\u0669"))
+    w = PrivateWords()
+    assert w.hide(text) == "Pay with [card-1]" and w.show("Pay with [card-1]") == text
+
+
+@pytest.mark.parametrize("start", ["1", "0", "7", "8", "9"])
+@pytest.mark.parametrize("size", [14, 15, 17, 18])
+def test_a_long_number_in_one_piece_that_adds_up_is_hidden_whatever_it_begins_with(start, size):
+    body = start + "0" * (size - 3) + "1"
+    number = next(body + c for c in "0123456789" if R._luhn(body + c))
+    assert R.scrub_personal(f"Charge to {number}") == "Charge to [card]"
+
+
+def test_a_time_stamp_is_no_card():
+    for size in (13, 16, 19):
+        body = "17354304" + "0" * (size - 9)
+        stamp = next(body + c for c in "0123456789" if R._luhn(body + c))
+        assert R.scrub_personal(f"at {stamp}") == f"at {stamp}"
+
+
+@pytest.mark.parametrize("year", range(2000, 2027))
+def test_the_card_is_taken_whole_behind_any_year(year):
+    assert PrivateWords().hide(f"Ref {year} 4111-1111-1111-1111") == f"Ref {year} [card-1]"
 
 
 def test_two_cards_on_one_line_are_two():
@@ -67,7 +95,7 @@ def test_the_number_after_a_phone_number_is_not_part_of_it(tail):
     assert R.scrub_personal(f"Phone: +44 20 7946 0958{tail}") == f"Phone: [phone]{tail}"
 
 
-@pytest.mark.parametrize("phone", ["+33 6 12 34 56 78", "+20 100 123 4567", "+49 30 1234 5678", "+46 70 123 45 67", "+44 20 7946 0958"])
+@pytest.mark.parametrize("phone", ["+33 6 12 34 56 78", "+20 100 123 4567", "+49 30 1234 5678", "+46 70 123 45 67", "+44 20 7946 0958", "+49 30 123456 12"])
 def test_a_whole_phone_number_is_one_value(phone):
     w = PrivateWords()
     assert w.hide(f"Call {phone} today") == "Call [phone-1] today" and w.show("[phone-1]") == phone
@@ -77,6 +105,31 @@ def test_an_address_behind_a_drive_is_hidden_when_its_rest_would_not_be():
     w = PrivateWords()
     sent = w.hide(r"Open C:\reports\ruser@corp.test\invoice.txt")
     assert "corp.test" not in sent and w.show(sent) == r"Open C:\reports\ruser@corp.test\invoice.txt"
+
+
+@pytest.mark.parametrize("text", [r"Open \\server\share\ruser@corp.test\invoice.txt", r"Open reports\ruser@corp.test\invoice.txt"])
+def test_an_address_in_a_shared_folder_is_hidden_too(text):
+    w = PrivateWords()
+    sent = w.hide(text)
+    assert "corp.test" not in sent and w.show(sent) == text
+
+
+def test_a_git_address_behind_a_written_line_break_stays():
+    text = r"remote:\ngit@github.com:org/repo.git\ngit@github.com\n"
+    assert PrivateWords().hide(text) == text
+
+
+def test_deeply_nested_arguments_do_not_stop_the_request():
+    text = '{"path": "x.json", "content": ' + "[" * 900 + "0" + "]" * 900 + "}"
+    w = PrivateWords()
+    limit = sys.getrecursionlimit()
+    sys.setrecursionlimit(600)
+    try:
+        assert w.hide_arguments(text) == text and w.show_arguments(text) == text
+        w.hide("robin@corp.test")
+        assert w.show_arguments(text.replace("0", '"\\u005bemail-1\\u005d"')).count("robin@corp.test") == 1
+    finally:
+        sys.setrecursionlimit(limit)
 
 
 def test_only_cards_and_social_security_numbers_leaves_a_folder_name_alone(monkeypatch):
@@ -108,4 +161,12 @@ def test_one_named_file_among_thousands_is_found_quickly(tmp_path, monkeypatch):
     monkeypatch.setattr(Path, "stat", lambda self, **k: real(names[0], **k))
     t = time.perf_counter()
     assert PW.candidates([], tmp_path, "Build a DCF from report0.pdf") == [names[0]]
+    assert PW.candidates([], tmp_path, "Build a DCF. " + "The notes name no file at all. " * 7_000) == []
     assert time.perf_counter() - t < 8
+
+
+@pytest.mark.parametrize("name, said", [("Q3 final.v2.pdf", "use q3_final.v2.pdf"), ("metrics.pdf", "the metrics file"), ("a&b report.pdf", "open A&B-report.pdf"),
+                                        ("\u062a\u0642\u0631\u064a\u0631.pdf", "\u0627\u0641\u062a\u062d \u062a\u0642\u0631\u064a\u0631.pdf")])
+def test_a_named_file_is_still_found(tmp_path, name, said):
+    (tmp_path / name).write_bytes(b"%PDF")
+    assert PW.candidates([], tmp_path, said) == [tmp_path / name]

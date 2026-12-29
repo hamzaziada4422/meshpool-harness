@@ -53,6 +53,7 @@ def wants(text: str) -> bool:
 
 _SEP = re.compile(r"[\s_\-\u2010-\u2015]+")
 _MIN_NAME_LETTERS = 4
+_WORD = re.compile(r"[^\W_]+")
 
 
 def _norm(s: str) -> str:
@@ -142,11 +143,12 @@ def candidates(attached: list, folder: str | Path | None, text: str | None = Non
             same: dict[str, list[Path]] = {}                                   # the files of one name, in all folders
             for p in found:
                 same.setdefault(p.name.casefold(), []).append(p)
+            words = set(_WORD.findall(said or ""))
             for p in found:
                 if said is None:
                     if REPORT_NAME.search(p.stem):     # beside a file the agent opened: sibling reports
                         add(p)
-                elif _named_in(p, said, root, same[p.name.casefold()]):
+                elif words.issuperset(_WORD.findall(_norm(p.stem))) and _named_in(p, said, root, same[p.name.casefold()]):
                     # chat folder: only files the message names
                     add(p)
     return out[:MAX_FILES]

@@ -39,10 +39,11 @@ _EMAIL_KEEP_DOMAIN = ("example.com", "example.org", "example.net", "localhost")
 _SSN = re.compile(r"(?<![\w-])\d{3}-\d{2}-\d{4}(?![\w-])")
 _DIGIT_GROUPS = re.compile(r"(?<![\w-])(?<!\d\.)\d+(?:[ -]\d+)*(?![\w-])(?!\.\d)")
 # the groups printed on a card, 13 to 19 digits; a number in one piece is a group of its own
-_CARD_SHAPES = {(4, 4, 4, n) for n in (1, 2, 3, 4)} | {(4, 6, 4), (4, 6, 5), (8, 8), (8, 4, 4), (4, 8, 4), (4, 4, 8)} | \
+_CARD_SHAPES = {(4, 4, 4, n) for n in (1, 2, 3, 4)} | {(4, 6, 4), (4, 6, 5), (4, 5, 6), (8, 8), (8, 4, 4), (4, 8, 4), (4, 4, 8)} | \
     {(4, 4, 4, 4, n) for n in (1, 2, 3)} | {(n,) for n in range(13, 20)}
-# the numbers cards begin with: 2 to 6, and four national kinds. A time stamp or a budget begins with 1
+# what cards in groups begin with: 2 to 6, four national kinds, and 1 for those of 15 digits. Other groups are a row of figures
 _CARD_START = re.compile(r"[2-6]|81|8600|9792|9860")
+_TIME_STAMP = re.compile(r"1[5-9]\d{14}(?:\d{3})?")                          # in millionths or billionths of a second
 # an area code and an exchange start with 2 to 9: "(120) 340 1250" in a row of figures is not a phone number
 _PHONE_US = re.compile(r"(?<![\w.+-])(?:\+?1[ .-]?)?(?:\([2-9]\d{2}\)[ .-]?|[2-9]\d{2}[ .-])[2-9]\d{2}[ .-]\d{4}(?![\w-])"
                        r"|(?<![\w.+-])(?:0\d{2}[ .-]|\(0\d{2}\)[ .-]?)\d{3}[ .-]\d{4}(?![\w-])")               # 011-234-5678: no figure begins with a 0
@@ -67,6 +68,31 @@ def _luhn(digits: str) -> bool:
 _CARD_CUE = re.compile(r"(?i)(?:(?<![a-z])(?:cards?|visa|mastercard|amex)(?![a-z])|\u0628\u0637\u0627\u0642\u0629)[^\r\n\d]{0,15}\Z")
 
 
+def _looks_like_card(digits: str, groups: int) -> bool:
+    if len(digits) < 14:                                 # 13 digits: a time stamp or a budget more often than a card
+        return False
+    if groups == 1:
+        return not _TIME_STAMP.fullmatch(digits)
+    return bool(_CARD_START.match(digits)) or len(digits) == 15 and digits[0] == "1"
+
+
+def _card_at(s: str, g: list, i: int) -> tuple[int, bool]:
+    """How many of the groups g of s make a card from the group i on (0: none), and whether some looked like one."""
+    seen = False
+    cue = _CARD_CUE.search(s, max(0, g[i][0] - 30), g[i][0])                 # behind the word "card" any number that adds up is one
+    for n in range(1, min(5, len(g) - i) + 1):
+        if tuple(b - a for a, b in g[i:i + n]) not in _CARD_SHAPES:
+            continue
+        if n > 3 and all(1900 <= int(s[a:b]) <= 2100 for a, b in g[i:i + 4]):               # a row of years
+            continue
+        digits = "".join(str(int(c)) for c in s[g[i][0]:g[i + n - 1][1]] if c not in " -")   # also Arabic digits
+        if cue or _looks_like_card(digits, n):
+            if _luhn(digits):
+                return n, True
+            seen = seen or n > 3
+    return 0, seen
+
+
 def card_spans(s: str) -> list[tuple[int, int]]:
     """Where the card numbers in s begin and end. Numbers that stand beside one another are read group by group, so a card
     behind another number ("1234-5678 4111 1111 1111 1111") or before a date ("... 1111 01/27") is found as it is printed."""
@@ -74,32 +100,31 @@ def card_spans(s: str) -> list[tuple[int, int]]:
     for run in _DIGIT_GROUPS.finditer(s):
         if run.end() - run.start() < 13:
             continue
-        g = [(m.start(), m.end()) for m in re.finditer(r"\d+", s[run.start():run.end()])]
-        g = [(run.start() + a, run.start() + b) for a, b in g]
+        at = run.start()
+        g = [(at + m.start(), at + m.end()) for m in re.finditer(r"\d+", run.group(0))]
+
+        def mixed(i, n):
+            text = s[g[i][0]:g[i + n - 1][1]]
+            return " " in text and "-" in text
         i = 0
         while i < len(g):
             if i and s[g[i][0] - 1] == "-":              # the middle of a longer number
                 i += 1
                 continue
-            step = 1
-            for n in range(1, min(5, len(g) - i) + 1):
-                if tuple(b - a for a, b in g[i:i + n]) not in _CARD_SHAPES:
-                    continue
-                text = s[g[i][0]:g[i + n - 1][1]]
-                digits = re.sub(r"\D", "", text)
-                if n > 3 and all(1900 <= int(s[a:b]) <= 2100 for a, b in g[i:i + 4]):       # a row of years
-                    continue
-                # behind the word "card" any number that adds up is one
-                looks = len(digits) > 13 and _CARD_START.match(digits) or _CARD_CUE.search(s, max(0, g[i][0] - 30), g[i][0])
-                if looks and _luhn(digits):
-                    spans.append((g[i][0], g[i + n - 1][1]))
-                    step = n
-                    break
-                # a row of figures ("2100 2300 2500 2700 2900") is not tried again from each of its figures: one start in
-                # ten would add up by chance. Where the spacing changes, another number may begin
-                if looks and n > 3 and not (" " in text and "-" in text):
-                    step = 4
-            i += step
+            n, seen = _card_at(s, g, i)
+            if n and mixed(i, n):                        # "2002 4111-1111-1111-1111" may add up from 2002 on: the evenly spaced one is it
+                for k in range(i + 1, i + n):
+                    m = _card_at(s, g, k)[0] if s[g[k][0] - 1] == " " else 0
+                    if m and not mixed(k, m):
+                        i, n = k, m
+                        break
+            if n:
+                spans.append((g[i][0], g[i + n - 1][1]))
+                i += n
+            else:
+                # a row of figures ("2100 2300 2500 2700 2900") is not tried again from each of its figures: one start in ten
+                # would add up by chance. Where the spacing changes, another number may begin
+                i += 4 if seen and not mixed(i, 4) else 1
     return spans
 
 
@@ -146,6 +171,11 @@ _MONEY_LABEL = re.compile(r"(?:[$\u20ac\u00a3%]|\b(?:USD|EUR|GBP|EGP|LE|AED|SAR|
 
 
 _AFTER_PHONE = re.compile(r"(?<=\d{3}) \d{1,2}\Z")
+_DAY_OR_HOUR = re.compile(r"(?i)[:/]\d| ?(?:am|pm|st|nd|rd|th|[ap]\.m\.)(?!\w)| (?:of )?(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]{0,6}(?!\w)"
+                          r"| (?:\u064a\u0646\u0627\u064a\u0631|\u0641\u0628\u0631\u0627\u064a\u0631|\u0645\u0627\u0631\u0633|\u0623\u0628\u0631\u064a\u0644"
+                          r"|\u0645\u0627\u064a\u0648|\u064a\u0648\u0646\u064a\u0648|\u064a\u0648\u0644\u064a\u0648|\u0623\u063a\u0633\u0637\u0633"
+                          r"|\u0633\u0628\u062a\u0645\u0628\u0631|\u0623\u0643\u062a\u0648\u0628\u0631|\u0646\u0648\u0641\u0645\u0628\u0631"
+                          r"|\u062f\u064a\u0633\u0645\u0628\u0631|\u0635\u0628\u0627\u062d\u0627|\u0645\u0633\u0627\u0621)")       # the months, "in the morning", "in the evening"
 
 
 def _intl_phone(m: "re.Match") -> str:
@@ -153,7 +183,7 @@ def _intl_phone(m: "re.Match") -> str:
     masked as [phone], so every growth rate the model sent read "[phone]%" and the DCF plan was refused for
     placeholders (Edita real-model run, Dec 2026)."""
     t = m.group(0)
-    if tail := _AFTER_PHONE.search(t):                                   # "+44 20 7946 0958 23 May": the day is not dialled
+    if (tail := _AFTER_PHONE.search(t)) and _DAY_OR_HOUR.match(m.string, m.end()):                                   # "+44 20 7946 0958 23 May": the day is not dialled
         return "[phone]" + tail.group(0)
     end = m.string[m.end():m.end() + 2]
     if re.fullmatch(r"\+(?:19|20)\d\d-\d\d-\d\d", t):                    # a date with a sign before it
