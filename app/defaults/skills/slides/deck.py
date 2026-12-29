@@ -351,6 +351,9 @@ class Deck:
         late = _answer_comes_late(self, pages)
         if late:
             say(late[0], "answer", f"the choice is open until slide {late[1]}: say the answer on the cover or on the first page after it")
+        against = _advice_against_own_page(self, pages)
+        if against:
+            say(against[0], "own page", against[1])
         left = _measures_left_out(self, pages)
         if left:
             say(left[0], "measures", f"the material holds more figures for {', '.join(left[1][:3])} than the deck shows: if they asked how these compare, put them side by side in a table")
@@ -2701,3 +2704,77 @@ def _options_swapped(deck, pages):
             earlier.append((page.n, worth, measures, when, entries))
         if remark:
             yield page.n, remark
+
+
+def _advice_against_own_page(deck, pages):
+    """The first page that says an option other than the advice is the only one that works."""
+    from fractions import Fraction
+    from unicodedata import name as letter_name
+
+    names = list(deck.hues)
+    if len(names) < 2 or any(not isinstance(n, str) or not any(c.isalnum() for c in n)
+                             or any(c.isalpha() and not letter_name(c, "").startswith("LATIN ") for c in n) for n in names):
+        return None
+    labels = [_norm_fig_text(_plain(n)) for n in names]
+    keys = [n.casefold() for n in labels]
+    leading = {}
+    for i, key in enumerate(keys):
+        words = key.split()
+        for end in range(1, len(words) + 1):
+            leading.setdefault(" ".join(words[:end]), []).append(i)
+
+    figures = re.compile(_AMT_RE.pattern, re.I)
+    joined = re.compile(r"[-/\u2013\u2014]|\s+[-/\u2013\u2014]\s*\d|[.,]\d")
+
+    def amount(m):
+        if not m or m["multx"] or len(m["num"]) > 18 or joined.match(m.string, m.end()):
+            return None
+        sign = -1 if "-" in (m["sign1"], m["sign2"], m["sign3"]) else 1
+        scale = int(_SCALE_MULT.get((m["scale"] or "").lower(), 1))
+        return Fraction(m["num"].replace(",", "")) * sign * scale, bool(m["pct"]), _cur_of(m)
+
+    def same(a, b):
+        return a is not None and b is not None and a[:2] == b[:2] and bool(a[2]) == bool(b[2]) and _curs_agree(a[2], b[2])
+
+    amounts = [amount(found[0]) if len(found) == 1 else None for found in (list(figures.finditer(n)) for n in labels)]
+    advised = "|".join(re.escape(k) for k, owners in leading.items() if k == keys[0] or owners == [0])
+    mentions = re.compile(r"(?<![\w-])(?:" + advised + r")(?![\w-]|[.,]\d)")
+    concession = re.compile(r"\b(?:but|still|yet|because|although|even so)\b", re.I)
+    doubt = re.compile(r"[?\uff1f]|\b(?:if|unless|whether|assuming|provided|as long as|no|not|never|none|nothing|"
+                       r"previously|formerly|yesterday|or so|last (?:day|week|month|quarter|year|season|time)|"
+                       r"(?:days?|weeks?|months?|quarters?|years?) ago)\b|n['’]t\b", re.I)
+    subject = re.compile(r"(?:(?P<scope>(?:across|among|at|by|during|for|from|in|on|under|with|within) (?:[^,?!;:]|(?<=\d),(?=\d))+), )?"
+                         r"(?:only (?P<first>.+)|(?P<own>.+) (?:alone|is the only (?:one|option|price) that))", re.I)
+    # "Fit" by itself can also be past tense.
+    predicate = re.compile(r"(?<= )(?:fits|works?|pass(?:es)?|holds?|stays? within|keeps? to|meets?|is (?:within|possible|allowed|affordable))\b(?![-'’])", re.I)
+    whole = re.compile(r"^(?:across|among|for|in) (?:all|every)\b", re.I)
+    part = re.compile(r"^[A-Z]|(?i:\b(?:across|among|at|by|during|for|from|in|on|over|through|until|with)\b)")
+
+    for p in pages:
+        bits = [deck._story_title(p)] + _told(p, "text", "bullets", "callout", "numbers", "steps", "timeline")
+        sentences = [_norm_fig_text(s) for bit in bits for s in re.split(r"(?<=[.!?])\s+|[\n\v]+", _plain(bit)) if s.strip()]
+        explained = {i for i, s in enumerate(sentences) if concession.search(s) and
+                     (mentions.search(s.casefold()) or any(same(amount(m), amounts[0]) for m in figures.finditer(s)))}
+        for i, s in enumerate(sentences):
+            if doubt.search(s):
+                continue
+            for verb in reversed(list(predicate.finditer(s))):
+                m = subject.fullmatch(s[:verb.start()].rstrip())
+                if not m:
+                    continue
+                label = (m["first"] or m["own"]).strip()
+                key = label.casefold()
+                hits = [j for j, name in enumerate(keys) if key == name]
+                if not hits:
+                    value = amount(figures.fullmatch(label))
+                    owners = leading.get(key, ())
+                    hits = [j for j, a in enumerate(amounts) if j in owners or same(a, value)]
+                if not hits:
+                    continue
+                scope = m["scope"]
+                scoped = (scope and not whole.match(scope)) or part.search(s[verb.end():].lstrip())
+                if len(hits) == 1 and hits[0] != 0 and not (scoped and explained - {i}):
+                    return p.n, (f'this page says only "{names[hits[0]]}" qualifies, and the advice is "{names[0]}": '
+                                 "change the advice or say on the same page why the advice stands")
+                break
+    return None
