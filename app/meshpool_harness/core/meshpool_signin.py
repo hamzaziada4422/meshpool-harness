@@ -57,6 +57,12 @@ UNREACHABLE = "meshpool could not be reached. Check your internet connection, th
 NOT_READY_PROD = ("Sign-in is not switched on yet on meshpool's side. Nothing was changed. Try again later, or ask "
                   "your meshpool contact.")
 NOT_READY = "meshpool's sign-in service does not accept this app yet. Try again later, or ask your IT team."
+NO_SEAT = "This account has no seat in a workspace. Ask your workspace admin to add you."
+API_KEYS_DISABLED = "Your workspace does not allow keys for the app. Ask your workspace admin to turn them on."
+KEY_LIMIT_REACHED = ("You have the most keys allowed. Delete one you no longer use on meshpool.ai under API keys, "
+                     "then sign in again.")
+WORKSPACE_NOT_READY = "Your workspace is still being set up. Try again in a few minutes."
+SERVER_ERROR = "meshpool had a problem on its side. Try again in a few minutes."
 
 
 class SigninError(Exception):
@@ -369,6 +375,16 @@ def _error_words(body: dict, status: int) -> str:
         return STALE
     if err in ("invalid_client", "unauthorized_client", "unsupported_grant_type", "invalid_scope"):
         return NOT_SET_UP
+    if err == "no_seat":
+        return NO_SEAT
+    if err == "api_keys_disabled":
+        return API_KEYS_DISABLED
+    if err == "key_limit_reached":
+        return KEY_LIMIT_REACHED
+    if err == "workspace_not_ready":
+        return WORKSPACE_NOT_READY
+    if err == "server_error":
+        return SERVER_ERROR
     detail = err or ("HTTP " + str(status))
     return f"meshpool did not finish the sign-in ({detail}). Try again."
 
@@ -486,7 +502,8 @@ def service_failed(message: str) -> bool:
     """True when a sign-in failed on meshpool's side (not set up, unreachable, no key, an unknown error), not because
     the user cancelled, waited too long or is not invited: the app then asks the service again next time."""
     m = str(message or "")
-    return m in (NOT_SET_UP, UNREACHABLE, NO_KEY, NOT_READY_PROD, NOT_READY) or m.startswith("meshpool did not finish the sign-in") or \
+    return m in (NOT_SET_UP, UNREACHABLE, NO_KEY, NOT_READY_PROD, NOT_READY, WORKSPACE_NOT_READY, SERVER_ERROR) or \
+        m.startswith("meshpool did not finish the sign-in") or \
         m.startswith("meshpool signed you in, but the key did not work")
 
 
