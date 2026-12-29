@@ -815,7 +815,24 @@ def _free(p, slots):
     under = [q.y - s.y for q in slots if q is not s and q.y > s.y + 0.03 and min(s.x + s.w, q.x + q.w) - max(s.x, q.x) > 0.03]
     if p.flex:
         return min([s.h, *(u for u in under if min(s.h, 1.5) <= u)])
-    return min([s.h, *(u if p.high(2) <= u + 0.04 else max(u, p.high(ASKED)) for u in under)])
+    if not under:
+        return s.h
+    least, asked = p.high(2), p.high(ASKED)                     # once: a table with a dot in every cell has a hundred things below it
+    return min([s.h, *(u if least <= u + 0.04 else max(u, asked) for u in under)])
+
+
+def _things(shapes, zx=1 / 914400, zy=1 / 914400, dx=0.0, dy=0.0):
+    """Every shape with its box on the page. A group stands for its members: its outline also covers what is empty between them."""
+    for x in shapes:
+        if x.top is None:
+            continue
+        grp = x._element.find(qn("p:grpSpPr") + "/" + qn("a:xfrm"))
+        if grp is None:
+            yield x, Box(x.left * zx + dx, x.top * zy + dy, x.width * zx, x.height * zy)
+        elif grp.find(qn("a:chExt")) is not None:
+            off, ext = grp.find(qn("a:chOff")), grp.find(qn("a:chExt"))
+            kx, ky = zx * x.width / (int(ext.get("cx")) or 1), zy * x.height / (int(ext.get("cy")) or 1)
+            yield from _things(x.shapes, kx, ky, x.left * zx + dx - int(off.get("x")) * kx, x.top * zy + dy - int(off.get("y")) * ky)
 
 
 class Tree:
@@ -911,7 +928,7 @@ class Page:
         own = [x for x in self.slide.shapes if x._element not in ours and not x.is_placeholder and x.name != "Source"]
         if not own:
             return None
-        near = [(x, Box(x.left / 914400, x.top / 914400, x.width / 914400, x.height / 914400)) for x in own if x.top is not None]
+        near = list(_things(own))
         full = [b for x, b in near if any(e.tag != qn("a:t") or (e.text or "").strip() for e in x._element.iter(qn("a:t"), qn("a:blip"), qn("p:graphicFrame")))]
         slots = [p.slot for p in self.parts]
         return {False: slots + [b for _, b in near], True: slots + full}

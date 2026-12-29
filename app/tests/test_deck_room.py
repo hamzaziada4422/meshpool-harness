@@ -281,6 +281,46 @@ def test_text_beside_a_chart_takes_the_smallest_type_when_only_that_clears_the_p
     assert chart.height / 914400 > 5
 
 
+@pytest.mark.parametrize("moved", [False, True])
+def test_a_group_counts_by_its_members_and_not_by_its_outline(tmp_path, moved):
+    """A higher photo in the next column hid the one right under the text, and a band grouped with a photo cut the chart above it."""
+    d = Deck(font="Arial")
+    p = d.page("Most cases come from the field", source="Plan")
+    b = p.body
+    at = lambda *inches: [int(v * 914400) for v in inches]  # noqa: E731
+    Image.new("RGB", (120, 100), "#234857").save(tmp_path / "photo.png")
+    p.bars(Box(b.x, b.y, 6, b.h), ["North", "South", "East"], {"Field": [86, 93, 90], "Office": [8, 7, 10]}, title="Cases cleared", stacked=True)
+    p.text(Box(b.x + 6.55, b.y, 3.05, 2), "The help desk opens on Monday.", "The service desk opens on Friday.")
+    group = p.slide.shapes.add_group_shape()
+    down = 1 if moved else 0
+    group.shapes.add_shape(1, *at(b.x, b.y + 1.61 + down, 6, 2.75))
+    group.shapes.add_picture(str(tmp_path / "photo.png"), *at(b.x + 6.55, b.y + 0.75 + down, 3.05, 1.5))
+    group.shapes.add_picture(str(tmp_path / "photo.png"), *at(b.x + 9.8, b.y + 0.3 + down, 2, 2))
+    group.top -= down * 914400
+    d.save(tmp_path / "o.pptx")
+    one = next(s for s in p.slide.shapes if s.name == "Text")
+    chart = next(s for s in p.slide.shapes if s.has_chart)
+    assert (one.top + one.height) / 914400 <= b.y + 0.76
+    assert chart.height / 914400 > 5
+
+
+def test_a_part_is_not_measured_again_for_every_shape_below_it(tmp_path):
+    """A table with a dot in every cell, on 24 pages, took eight seconds to save."""
+    def measured(dots):
+        d = Deck()
+        p = d.page("Sites have work pending", source="Log")
+        p.table(Box(p.body.x, p.body.y, 9, 3.6), [["Site", "Open"], *[[f"Site {n}", str(n)] for n in range(8)]])
+        for i in range(dots):
+            p.slide.shapes.add_shape(9, int((p.body.x + 0.2 * (i % 40)) * 914400), int((p.body.y + 0.3 + 0.3 * (i // 40)) * 914400), 90000, 90000)
+        part, asked = p.parts[0], []
+        high = part.high
+        part.high = lambda step: asked.append(step) or high(step)
+        d.save(tmp_path / f"{dots}.pptx")
+        return len(asked)
+
+    assert measured(120) == measured(40)
+
+
 def test_the_shapes_of_a_page_are_not_read_again_for_every_part(tmp_path, monkeypatch):
     """Twelve texts beside eighty small shapes took ten times longer to save: every text had all shapes read again."""
     read, each = [], SlideShapes.__iter__
