@@ -1677,9 +1677,10 @@ class Workspace:
             env["PYTHONPATH"] = app + (os.pathsep + env["PYTHONPATH"] if env.get("PYTHONPATH") else "")
         return env
 
-    def spill(self, text: str, cap: int) -> str:
+    def spill(self, text: str, cap: int, shown=str) -> str:
         """Shorten a result for the conversation. One that was cut before is cut again from its own file, so the notice
-        names that file with the right lines; what was put before and after it (a note, a wrapper) stays."""
+        names that file with the right lines; what was put before and after it (a note, a wrapper) stays. `shown`: what
+        was done to the text on its way from the file into the conversation."""
         if len(text) <= cap:
             return text
         note = _SPILL_NOTICE.search(text)
@@ -1692,9 +1693,10 @@ class Workspace:
                 swallowed(exc, "tools.Workspace.spill")
             else:
                 head, tail, keep = text[:note.start()], text[note.end():], (len(source) - int(note[1])) // 2
-                if keep > 0 and head.endswith(source[:keep]) and tail.startswith(source[-keep:]):
-                    pre, post = head[:-keep], tail[keep:]
-                    return pre + self._cut_output(source, cap - len(pre) - len(post), path, lines=True) + post
+                first, last = shown(source[:max(0, keep)]), shown(source[-keep:] if keep > 0 else "")
+                if keep > 0 and head.endswith(first) and tail.startswith(last):
+                    pre, post = head[:-len(first)], tail[len(last):]
+                    return pre + self._cut_output(shown(source), cap - len(pre) - len(post), path, lines=True) + post
         return self._spill_output(text, "result", cap, lines=True)
 
     @staticmethod
@@ -1725,12 +1727,14 @@ class Workspace:
         text = _squeeze(clean(text))
         cap = self.max_tool_chars
         if len(text) <= cap:
+            if len(text) > MAX_TOOL_CHARS:       # later steps shorten it, and then only this file has all of it
+                self._save_output(text, label)
             return text
         more = {"read": " Read the rest with read_file start/end.", "grep": " Narrow the pattern or the path.",
                 "glob": " Use a narrower pattern."}.get(label, "") if cap < MAX_TOOL_CHARS else ""
         return self._spill_output(text, label, cap, more, lines=cap > MAX_TOOL_CHARS)
 
-    def _spill_output(self, text: str, label: str, cap: int, more: str = "", lines: bool = False) -> str:
+    def _save_output(self, text: str, label: str) -> Path | None:
         try:                                     # the task may delete .run (e.g. git clean): recreate it
             self.run_dir.mkdir(parents=True, exist_ok=True)
             while True:
@@ -1750,9 +1754,13 @@ class Workspace:
                     path.unlink()
                 raise
         except OSError:
-            return self._cut_output(text, cap, None, more)
+            return None
+        return path
+
+    def _spill_output(self, text: str, label: str, cap: int, more: str = "", lines: bool = False) -> str:
+        path = self._save_output(text, label)
         # the path stays last before "]": sub-agents and reports cite the file by it ("full output in <path>]")
-        return self._cut_output(text, cap, path, more, lines=lines)
+        return self._cut_output(text, cap, path, more, lines=lines and path is not None)
 
     # -- container (unmounted) file access
     def _cpath(self, p: str) -> str:

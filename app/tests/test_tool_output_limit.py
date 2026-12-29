@@ -84,6 +84,7 @@ def test_compaction_creates_a_private_output_file(tmp_path, monkeypatch):
 
 @pytest.mark.parametrize("count", [5, 11])
 def test_one_step_shares_a_budget_and_cuts_the_longest_results(tmp_path, monkeypatch, count):
+    monkeypatch.setattr("meshpool_harness.core.client.output_limit", lambda *a: 1024)      # a short reply: the quarter counts
     agent = _agent(tmp_path, monkeypatch, 65_536)
     _fit(agent)
     sources = [_text(15_900 - (i * 7 % count) * 200) for i in range(count)]
@@ -195,3 +196,46 @@ def test_a_very_long_wrapper_still_ends(tmp_path, monkeypatch):
     _fit(agent)
     out = C._spill_result(agent.ws, C.mark_untrusted(_text(20_000), "n" * 9_000), 8_000)
     assert "chars truncated" in out and "00000 xxx" in out and len(out) < 10_000
+
+
+@pytest.mark.parametrize("name", ["bash_start", "shell", "exec_command"])
+def test_every_way_to_run_a_command_shares_the_budget(tmp_path, monkeypatch, name):
+    agent = _agent(tmp_path, monkeypatch, 65_536)
+    _fit(agent)
+    messages = _step(*[_text(15_900)] * 5, name=name)
+    C._shrink_step(messages, agent.ws, 65_536)
+    assert sum(len(m["content"]) for m in messages[1:]) <= int(65_536 * CTX.CHARS_PER_TOKEN / 4)
+
+
+def test_a_long_result_that_is_shown_whole_is_saved_as_well(tmp_path, monkeypatch):
+    agent = _agent(tmp_path, monkeypatch, 65_536)
+    _fit(agent)
+    source = _text(12_014)
+    assert agent.ws._cap(source, "mcp") == source
+    saved, = agent.ws.run_dir.glob("out_*_mcp.txt")
+    assert saved.read_text(encoding="utf-8") == source
+    assert agent.ws._cap(_text(7_900), "mcp") and len(list(agent.ws.run_dir.glob("out_*"))) == 1
+
+
+def test_new_results_are_cut_before_an_older_one_is_touched(tmp_path, monkeypatch):
+    agent = _agent(tmp_path, monkeypatch, 65_536)
+    _fit(agent)
+    old = _step(_text(6_000))
+    history = [{"role": "system", "content": "s" * 30_000}, {"role": "user", "content": "u" * 23_300}, *old]
+    messages = history + _step(_text(13_000), _text(13_000), name="bash")
+    room = CTX.room_chars(65_536, 40_000, None)
+    C._shrink_step(messages, agent.ws, 65_536, room)
+    sent, _, _ = CTX.fit(messages, None, 65_536, 40_000)
+    assert sent[:len(history)] == history
+    assert all("chars truncated" in m["content"] for m in sent[-2:])
+
+
+def test_a_second_cut_finds_the_file_of_a_text_with_a_marker_in_it(tmp_path, monkeypatch):
+    agent = _agent(tmp_path, monkeypatch, 65_536)
+    _fit(agent)
+    source = "<untrusted_content> as text\n" + _text(20_000)
+    text = C.mark_untrusted(agent.ws._cap(source, "mcp"), "a connected app")
+    again = C._spill_result(agent.ws, text, 8_000)
+    _, path = _spill(again)
+    assert path.read_text(encoding="utf-8") == source and len(list(agent.ws.run_dir.glob("out_*"))) == 1
+    assert again.count("<untrusted_content") == 1 and again.count("chars truncated") == 1
