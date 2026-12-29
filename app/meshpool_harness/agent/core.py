@@ -6351,7 +6351,8 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
                     own = (PV._cfg("MH_PROVIDER") or "meshpool") == "meshpool"     # a meshpool key, whatever address it uses
                 except Exception:  # noqa: BLE001
                     own = False
-                msg = _ETq.out_of_credit("" if own else self._endpoint_host())
+                from meshpool_harness.core import own_limits as OL
+                msg = OL.words(msg) or _ETq.out_of_credit("" if own else self._endpoint_host())
             elif re.search(r"rejected the API key|stopped accepting the API key", msg):
                 from meshpool_harness.core import errtext as _ETk
                 msg = _ETk.key_rejected(self._endpoint_host())
@@ -8099,7 +8100,8 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
                         raise NC.Silent(f"HTTP 0: {PV.host(base) or 'the provider'} sent nothing back for "
                                         f"{_dur(silent)} over {attempt} tries, so this step was stopped. Send "
                                         "the message again, or pick another model. (" + msg[:120] + ")", _dur(silent)) from e
-                if self._model_switched() and kind not in ("tls", "auth", "quota"):
+                from meshpool_harness.core import own_limits as OL
+                if self._model_switched() and (kind not in ("tls", "auth", "quota") or OL.kind(msg) == "model"):
                     # MP-00: the error belongs to the model the request went to, not to the one picked since. Nothing
                     # is learned about the new model (no window, no throttle) and nothing is shortened: the top of the
                     # loop sends the request again, prepared afresh for the new model. A window the server named is

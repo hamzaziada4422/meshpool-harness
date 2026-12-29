@@ -473,6 +473,10 @@ def _engine_model_failure(manifest, since: int | None, session: str | None = Non
     if not hits:
         return ""
     code, why = hits[-1]
+    from meshpool_harness.core import own_limits as OL
+    own = OL.words((f"HTTP {code}: " if code else "") + why)
+    if own:
+        return own + " The work stopped before it finished; the files made so far are kept."
     if re.search(r"(?i)budget|quota|insufficient|credit", why):
         return ("The model service refused more requests: this account's budget or credit is used up, so the work "
                 "stopped before it finished. Add credit or raise the budget, then send your message again; the files "
