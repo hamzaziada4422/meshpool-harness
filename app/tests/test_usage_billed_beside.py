@@ -115,6 +115,11 @@ def test_daily_error_hides_the_key_before_the_log_is_shortened(account, monkeypa
     assert "Gateway refused the read." in log and "***" in log and KEY[:7] not in log
 
 
+def test_a_row_with_a_wrong_date_leaves_the_other_days(account, monkeypatch):
+    monkeypatch.setattr(EP, "urlopen", lambda req, timeout: daily([{"date": d, "cost_usd": 1.25} for d in ("2026-12-28", "2026-12-xx", 5)]))
+    assert billed_days() == ROWS
+
+
 def test_key_answer_without_billed_days_is_the_same(account, monkeypatch):
     monkeypatch.setattr(EP, "urlopen", lambda req, timeout: daily([]) if "/usage/daily" in req.full_url else quota(3.5))
     answer = usage_view.summary(parts=("key",))
@@ -199,9 +204,8 @@ def test_days_of_another_account_are_left_out_when_the_key_changes_meanwhile(acc
 
 
 def test_days_are_left_out_when_the_key_changes_while_they_are_read(account, monkeypatch):
-    quota = {"object": "meshpool.quota", "seat_month_to_date_usd": 1}
     monkeypatch.setattr(EP, "urlopen", lambda req, timeout: daily([{"date": "2026-12-28", "cost_usd": 1.25}]) if "/usage/daily" in req.full_url
-                        else io.BytesIO(json.dumps(quota).encode()))
+                        else quota(1 if req.get_header("Authorization") == "Bearer " + KEY else 30))
     assert usage_view.summary(fresh=True, parts=("key",))["key"]["billed"] == ROWS
     result = Future.result
 
@@ -211,7 +215,7 @@ def test_days_are_left_out_when_the_key_changes_while_they_are_read(account, mon
 
     monkeypatch.setattr(Future, "result", finish)
     key = usage_view.summary(fresh=True, parts=("key",))["key"]
-    assert key["spent"] == 1 and "billed" not in key
+    assert key["spent"] == 30 and "billed" not in key, "nothing of the account before the switch"
 
 
 def test_usage_shows_account_days_below_the_local_days():

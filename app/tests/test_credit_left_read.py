@@ -94,7 +94,9 @@ def test_left_and_limit_use_the_figures(gateway, seat, month, wallet, mode, limi
     ({"seat_month_to_date_usd": 0, "monthly_budget_usd": 20}, {"spent": 0, "budget": None, "own": True}),
     ({"seat_month_to_date_usd": 1, "month_to_date_usd": 4, "monthly_budget_usd": 9}, {"spent": 1, "budget": None, "own": True, "left": 5}),
     ({"month_to_date_usd": 4}, {"spent": 4, "budget": None, "own": False}),
-    ({"seat_monthly_budget_usd": 1, "month_to_date_usd": 4, "monthly_budget_usd": 9}, {"spent": 4, "budget": 9, "own": False, "left": 5}),
+    ({"seat_monthly_budget_usd": 1, "month_to_date_usd": 4, "monthly_budget_usd": 9}, {"spent": 4, "budget": 9, "own": False}),       # what is left of the lower limit is not known
+    ({"seat_monthly_budget_usd": 8, "month_to_date_usd": 4, "monthly_budget_usd": 9}, {"spent": 4, "budget": 9, "own": False, "left": 5}),
+    ({"month_to_date_usd": 3, "monthly_budget_usd": "-1"}, {"spent": 3, "budget": None, "own": False}),
     ({"wallet_balance_usd": "0", "billing_mode": "PREPAID"}, {"spent": None, "budget": None, "left": 0, "limit": "credit", "no_credit": True}),
     ({"model_quota": [{"label": "Fast", "spend_usd": 1, "budget_usd": 2}]},
      {"spent": None, "budget": None, "models": [{"label": "Fast", "spent": 1, "budget": 2}]}),

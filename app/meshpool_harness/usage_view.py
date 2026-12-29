@@ -25,6 +25,8 @@ def summary(days: int = 30, since: float = 0.0, fresh: bool = False, parts=("usa
                 rows = billed.result(timeout=max(0, start + 2 - monotonic()))
             except TimeoutError:                          # late: kept for the next look at the page
                 rows = []
-            if rows and SV._pair() == pair:               # else the page is about to show another account. A copy: key_spend keeps its answer
+            if SV._pair() != pair:                        # another account since: its own figures, not the ones read before
+                out["key"] = SV.key_spend()
+            elif rows:                                    # a copy: key_spend keeps its answer
                 out["key"] = {**out["key"], "billed": rows}
     return out

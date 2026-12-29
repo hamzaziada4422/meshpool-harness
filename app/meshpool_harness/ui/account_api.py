@@ -272,8 +272,12 @@ def _read_quota(base: str, key: str) -> dict | None:
     if not isinstance(data, dict) or data.get("object") != "meshpool.quota":
         return None
 
-    seat = (_quota_amount(data.get("seat_month_to_date_usd")), _quota_amount(data.get("seat_monthly_budget_usd")))
-    company = (_quota_amount(data.get("month_to_date_usd")), _quota_amount(data.get("monthly_budget_usd")))
+    def figures(spent: str, budget: str) -> tuple[float | None, float | None]:
+        most = _quota_amount(data.get(budget))
+        return _quota_amount(data.get(spent)), None if most is None or most < 0 else most      # a limit below zero is none
+
+    seat = figures("seat_month_to_date_usd", "seat_monthly_budget_usd")
+    company = figures("month_to_date_usd", "monthly_budget_usd")
     wallet = _quota_amount(data.get("wallet_balance_usd")) if str(data.get("billing_mode")).upper() == "PREPAID" else None      # else it limits nothing
     own = seat[0] is not None or (company[0] is None and seat[1] is not None)
     spent, budget = seat if own else company
@@ -300,7 +304,9 @@ def _read_quota(base: str, key: str) -> dict | None:
     if wallet is not None:
         remaining["credit"] = wallet
     if remaining:
-        res["left"] = max(0.0, min(remaining.values()))
+        left = max(0.0, min(remaining.values()))
+        if all(limit is None or used is not None or limit >= left for used, limit in (seat, company)):
+            res["left"] = left                          # else a lower limit counts, and what it has spent is not known
     for name in ("company", "credit", "person"):
         if name in remaining and remaining[name] <= 0:
             res.update(limit=name, no_credit=True)
@@ -330,9 +336,12 @@ def _read_billed_days(base: str, key: str) -> list[dict]:
         for row in reply["data"]:
             if not isinstance(row, dict) or not row.get("date"):
                 continue
-            day, cost = row["date"], _quota_amount(row["cost_usd"])
-            if cost is None or date.fromisoformat(day).isoformat() != day:
-                return []
+            day, cost = row["date"], _quota_amount(row.get("cost_usd"))
+            try:
+                if cost is None or date.fromisoformat(day).isoformat() != day:
+                    return []
+            except (TypeError, ValueError):             # no day: the other days count
+                continue
             if cost > 0:
                 rows.append({"day": day, "cost": cost})
         return sorted(rows, key=lambda row: row["day"], reverse=True)[:7]
