@@ -278,9 +278,9 @@ def _read_quota(base: str, key: str) -> dict | None:
             continue
         model_spent, model_budget = _quota_amount(row.get("spend_usd")), _quota_amount(row.get("budget_usd"))
         if model_spent is not None and model_budget is not None:
-            label = EP.redact_key(str(row.get("label") or row.get("alias") or ""), key)
+            label = str(row.get("label") or row.get("alias") or "").replace(key, "***")
             models.append({"label": label, "spent": model_spent, "budget": model_budget})
-    if spent is None and budget is None and wallet is None and not models:
+    if spent is None and wallet is None and not models:                 # a budget alone says nothing about what is left
         return None
 
     res = {"available": True, "spent": spent, "budget": budget, "source": "quota"}
@@ -393,7 +393,15 @@ def _key_info(base: str, key: str) -> tuple[float | None, float | None]:
     return num(info.get("spend")), num(info.get("max_budget"))
 
 
+_SPEND_LOCK = threading.Lock()                            # two pages at once: the second takes the first one's answer
+
+
 def key_spend(force: bool = False) -> dict:
+    with _SPEND_LOCK:
+        return _key_spend(force)
+
+
+def _key_spend(force: bool) -> dict:
     """What the Meshpool key has spent and its limit: from the service's free read (which also says what is left and
     which limit is used up), else from the gateway's key-info page when it has one, else from the headers the model
     service adds to any reply (a one-token call, at most once a minute). {available: False} when the service does not
@@ -431,9 +439,8 @@ def key_spend(force: bool = False) -> dict:
                 if account in probed and not force:
                     res.update(probed[account][1])
                 else:
-                    asked = time.time()
+                    probed[account] = (time.time(), res)       # before it is sent: one that fails half way was paid as well
                     _probe_spend(res, key, base)
-                    probed[account] = (asked, dict(res))
     except Exception as _e:  # noqa: BLE001 - the page says "not available"; never an error for this
         swallowed(_e, "ui.account_api.key_spend", key=key)
     if res["budget"] is not None and res["spent"] is not None and res["spent"] >= res["budget"]:

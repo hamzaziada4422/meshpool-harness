@@ -5,7 +5,7 @@ import os
 import re
 import subprocess
 import threading
-from concurrent.futures import Future
+from concurrent.futures import Future, TimeoutError
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 

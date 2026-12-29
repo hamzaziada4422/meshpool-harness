@@ -44,13 +44,13 @@ def test_quota_is_the_only_request_when_it_has_figures(gateway, monkeypatch, bas
     monkeypatch.setenv("MESHPOOL_BASE_URL", base)
     replies, seen = gateway
     replies["/v1/usage/quota"] = (dict(QUOTA, state="EXHAUSTED_TENANT", message=f"Service message ({KEY})", model_quota=[
-        {"label": f"Balanced ({KEY})", "spend_usd": "1", "budget_usd": 5},
+        {"label": f"Balanced x{KEY}", "spend_usd": "1", "budget_usd": 5},
         {"alias": f"Fast ({KEY})", "spend_usd": 0, "budget_usd": "2"},
         {"label": "No budget", "spend_usd": 1, "budget_usd": None},
         {"label": "No spend", "budget_usd": 5}, None,
     ]), {})
     assert SV.key_spend() == {"available": True, "spent": 1.25, "budget": 20, "source": "quota", "own": True, "left": 12.5,
-                              "models": [{"label": "Balanced (***)", "spent": 1, "budget": 5},
+                              "models": [{"label": "Balanced x***", "spent": 1, "budget": 5},
                                          {"label": "Fast (***)", "spent": 0, "budget": 2}]}
     assert seen == [("/v1/usage/quota", "GET", f"Bearer {KEY}", 2, True)]
 
@@ -95,7 +95,6 @@ def test_left_and_limit_use_the_figures(gateway, seat, month, wallet, mode, limi
     ({"seat_month_to_date_usd": 1, "month_to_date_usd": 4, "monthly_budget_usd": 9}, {"spent": 1, "budget": None, "own": True, "left": 5}),
     ({"month_to_date_usd": 4}, {"spent": 4, "budget": None, "own": False}),
     ({"seat_monthly_budget_usd": 1, "month_to_date_usd": 4, "monthly_budget_usd": 9}, {"spent": 4, "budget": 9, "own": False, "left": 5}),
-    ({"seat_monthly_budget_usd": 1}, {"spent": None, "budget": 1}),
     ({"wallet_balance_usd": "0", "billing_mode": "PREPAID"}, {"spent": None, "budget": None, "left": 0, "limit": "credit", "no_credit": True}),
     ({"model_quota": [{"label": "Fast", "spend_usd": 1, "budget_usd": 2}]},
      {"spent": None, "budget": None, "models": [{"label": "Fast", "spent": 1, "budget": 2}]}),
@@ -111,6 +110,7 @@ def test_partial_figures_keep_spend_and_budget_together(gateway, figures, expect
     401, 404, TimeoutError("Read timed out"), b"{", [], {"object": "other", "wallet_balance_usd": 5},
     {"object": "meshpool.quota", "state": "EXHAUSTED_SEAT", "message": "No allowance"},
     {"object": "meshpool.quota", "billing_mode": "POSTPAID", "wallet_balance_usd": 0},
+    {"object": "meshpool.quota", "seat_monthly_budget_usd": 20},
     {"object": "meshpool.quota", "wallet_balance_usd": "NaN", "seat_monthly_budget_usd": "inf", "month_to_date_usd": True,
      "model_quota": [{"label": "Fast", "spend_usd": 1}]},
 ])
@@ -163,6 +163,43 @@ def test_the_paid_call_is_sent_once_a_minute_also_after_a_switch_and_back(gatewa
     SV.key_spend(force=True)
     assert len(paid()) == 2
     assert KEY not in repr(SV._SPEND)
+
+
+def test_two_pages_at_once_send_one_paid_call(gateway, monkeypatch):
+    import threading
+
+    replies, seen = gateway
+    replies["/v1/chat/completions"] = ({}, {"x-litellm-key-spend": "3.25"})
+    reply, first, both = EP.urlopen, threading.Event(), threading.Event()
+
+    def slow(req, timeout, **kw):
+        if req.full_url.endswith("/usage/quota"):
+            first.set()
+            both.wait(0.5)
+        return reply(req, timeout, **kw)
+
+    monkeypatch.setattr(EP, "urlopen", slow)
+    got = []
+    pages = [threading.Thread(target=lambda: got.append(SV.key_spend()["spent"])) for _ in range(2)]
+    pages[0].start()
+    assert first.wait(5)
+    pages[1].start()
+    for page in pages:
+        page.join(10)
+    assert got == [3.25, 3.25] and [call[0] for call in seen].count("/v1/chat/completions") == 1
+
+
+def test_a_paid_call_that_fails_half_way_is_not_sent_again_after_a_switch(gateway, monkeypatch):
+    replies, seen = gateway
+    replies["/v1/chat/completions"] = (OSError("The connection was closed."), {})
+    assert SV.key_spend() == EMPTY
+    monkeypatch.setenv("MESHPOOL_API_KEY", NEXT_KEY)
+    replies["/key/info"] = ({"info": {"spend": "1"}}, {})
+    SV.key_spend()
+    monkeypatch.setenv("MESHPOOL_API_KEY", KEY)
+    del replies["/key/info"]
+    assert SV.key_spend() == EMPTY
+    assert [call[0] for call in seen].count("/v1/chat/completions") == 1
 
 
 def test_errors_hide_the_key_before_the_log_line_is_cut(gateway, monkeypatch, capsys):
