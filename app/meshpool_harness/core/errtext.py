@@ -43,7 +43,8 @@ def _redact(text: str, key: str = "") -> str:
 _UUID = r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}"
 _SCRUB = (
     (re.compile(r"\b(?:Team|Team[ _]?id|User|User[ _]?id|Key[ _]?alias|Org(?:anization)?|Customer)\s*[=:]\s*\S+", re.I), ""),
-    (re.compile(r"\b(?:Current cost|Max budget|Spend|Budget|Cost|Soft budget)\s*[=:]\s*-?[\d.,]+(?:e-?\d+)?", re.I), ""),
+    (re.compile(r"\b(?:Current cost|Max budget|Spend|Budget|Cost|Soft budget)\s*[=:]\s*-?(?:[$€£]|[A-Z]{3})?\s?-?\d[\d.,]*(?:e-?\d+)?", re.I), ""),
+    (re.compile(r"\b(?:API[ _]?)?Key\s*=\s*\S+", re.I), ""),
     (re.compile(r"\s*\[?(?:request[ _-]?id|req[ _-]?id|trace[ _-]?id)\s*[=:]?\s*[\w-]+\]?\.?", re.I), ""),
     (re.compile(_UUID), ""),
     (re.compile(r"\bsk-[A-Za-z0-9_-]{6,}"), "[hidden]"),
@@ -66,15 +67,18 @@ def scrub(text: str, key: str = "") -> str:
 
 def out_of_credit(host: str = "") -> str:
     """The one plain sentence for a key whose account has no credit left (HTTP 402, or 429 "budget exceeded")."""
-    if not host or host.endswith("meshpool.ai"):
+    if _meshpool_host(host):
         return "Your meshpool account is out of credit. Add credit at meshpool.ai, then press Try again."
     return (f"Your account with {host} is out of credit. Add credit there, or choose another model or key in Settings, "
             "then press Try again.")
 
 
 _MODEL_MONTH = re.compile(r"monthly_allowance_exceeded|month(?:['\u2019]s|ly) allowance for\b", re.I)
-_ASK_ADMIN = re.compile(r"ask (?:your |an |the )?(?:workspace |team |company )?admin|\badmin can (?:raise|top up|add)|"
-                        r"used your monthly (?:allowance|budget)", re.I)
+_OWN_MONTH = re.compile(r"used your monthly (?:allowance|budget)(?! for\b)", re.I)          # the person's own limit, not one model's
+_ADD_CREDIT = re.compile(r"\b(?:add|buy|top up)\b.{0,20}\bcredits?\b", re.I)
+_ASK_ADMIN = re.compile(r"\b(?:ask|contact|talk to|speak (?:to|with)|see) (?:your |an |the )?"
+                        r"(?:(?:workspace|team|company|org(?:ani[sz]ation)?|account|tenant|billing) )?admin|"
+                        r"\badmin can (?:raise|top up|add)", re.I)
 _COMPANY = re.compile(r"\b(?:company|workspace|team) (?:has|have) (?:used|run out|reached)", re.I)
 _FREE_MODEL = "A free model may still work: pick one in the model list."
 _THINK_BUDGET = re.compile(r"(?:thinking|reasoning|token|output)[ _.-]*budget\w*|budget[_ ]tokens", re.I)
@@ -116,8 +120,8 @@ def limit_reached(text: str) -> bool:
 
 def one_model_spent(text: str) -> bool:
     """The month's allowance for one model is used up; the account and its other models are not."""
-    t = str(text or "")
-    return bool(_MODEL_MONTH.search(t)) and not re.search(r"used your monthly", t, re.I)
+    t = _readable(str(text or ""))
+    return bool(_MODEL_MONTH.search(t)) and not _OWN_MONTH.search(t)
 
 
 def _saved_key() -> str:
@@ -130,7 +134,25 @@ def _saved_key() -> str:
 
 
 def _meshpool_host(host: str) -> bool:
-    return not host or str(host).endswith("meshpool.ai")
+    """No host, meshpool.ai or a name under it, in any case and with or without a port."""
+    name = re.sub(r"^\w+://", "", str(host or "").strip().lower())
+    name = re.split(r"[/:]", name, maxsplit=1)[0].rstrip(".")
+    return not name or name == "meshpool.ai" or name.endswith(".meshpool.ai")
+
+
+_LINK = re.compile(r'"[^"]*(?:url|link|href)"\s*:\s*"[^"]*"|https?:(?:\\?/){2}[^\s"\'<>]+', re.I)
+
+
+def _readable(body: str) -> str:
+    """body without the parts nobody reads: links, whose address can name another error, and what a page hides."""
+    if is_html(body):
+        body = re.sub(r"<!--.*?-->|<(script|style)[^>]*>.*?</\1>|<[^>]+>", " ", body, flags=re.I | re.S)
+    return _LINK.sub(" ", body)
+
+
+# how agent/core.py names a 200 that is not a model reply, before the body it got
+_NO_REPLY = re.compile(r"^(?:but not a model reply|the endpoint answered without a model reply|the endpoint sent an unreadable "
+                       r"reply|the model endpoint sent no usable reply)\s*:?\s*\(?", re.I)
 
 
 def limit_words(raw: str, host: str = "", key: str = "") -> str:
@@ -144,21 +166,23 @@ def limit_words(raw: str, host: str = "", key: str = "") -> str:
             text = text[6:].lstrip()
         status, rest = parse(text)
         body = _outside_body(rest if status is not None else text)
-        words = re.sub(r"^(?:HTTP\s*)?[45]\d\d\b[^:.]{0,40}:\s*", "", said(body))
-        blob = f"{words} {body}"
+        words = re.sub(r"^(?:HTTP\s*)?[45]\d\d\b[^:.]{0,40}:\s*", "", _NO_REPLY.sub("", said(body)))
+        blob = f"{words} {_readable(body)}"
         mesh = _meshpool_host(host)
         free = f" {_FREE_MODEL}" if mesh else ""
-        if re.search(r"\bfree\b", words, re.I):
-            free = ""                              # the service names its free model itself
-        if _MODEL_MONTH.search(blob) and not re.search(r"used your monthly", words, re.I):
-            sentence = scrub(words, key or _saved_key()).strip() if words else "This month's allowance for this model is used."
+        if _MODEL_MONTH.search(blob) and not _OWN_MONTH.search(words):
+            sentence = scrub(words, key or _saved_key())
+            if not re.search(r"\w", sentence):
+                sentence = "This month's allowance for this model is used."
+            if re.search(r"(?<!feel )\bfree\b", sentence, re.I):
+                free = ""                          # the service names its free model itself
             if sentence[-1:] not in ".!?":
                 sentence += "."
             return f"{sentence} Switch to another model to go on, or wait until next month.{free}"
         if _COMPANY.search(blob):                  # the body too: the short form can end before the sentence
             add = ", or add it at meshpool.ai if that is you" if mesh else ""
             return f"Your company has used its credit or budget. Ask your workspace admin to add more{add}.{free}"
-        if _ASK_ADMIN.search(blob):
+        if _ASK_ADMIN.search(blob) or _OWN_MONTH.search(blob) and not _ADD_CREDIT.search(blob):
             return f"The spending limit set for you is reached. Ask your workspace admin to raise it.{free}"
         return out_of_credit("" if mesh else host)
     except Exception as exc:                       # a body that cannot be read must still yield a sentence
@@ -372,8 +396,7 @@ def explain(raw: str, *, host: str = "", model: str = "", key: str = "") -> str:
     rest_l = rest.lower()
 
     # a 200 that is not a model reply (an error body, a web page, nothing at all)
-    m = re.match(r"(?:but not a model reply|the endpoint answered without a model reply|the endpoint sent an unreadable "
-                 r"reply|the model endpoint sent no usable reply)\s*:?\s*\(?", rest, re.I)
+    m = _NO_REPLY.match(rest)
     if status == 200 or m:
         body = rest[m.end():] if m else rest
         body = re.sub(r"\)\s*$", "", body) if m and rest[m.end() - 1:m.end()] == "(" else body

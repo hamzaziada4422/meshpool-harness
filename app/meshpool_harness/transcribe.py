@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import base64
 import concurrent.futures as cf
+import contextvars
 import hashlib
 import json
 import os
@@ -68,7 +69,7 @@ LANGUAGES = {"en": "English", "ar": "Arabic", "fr": "French", "de": "German", "e
 _LIMIT = "The spending limit is reached, so the recording was not read."
 # A reply with no usage is still a call: keep it unpriced instead of guessing tokens from the text.
 _UNPRICED = {"in": 0, "cached": 0, "cache_write": 0, "out": 0, "reasoning": 0,
-             "reported": False, "est": False, "cost": None, "budget_cost": 0.0, "price_src": "unknown"}
+             "reported": False, "est": False, "cost": None, "budget_cost": 0.0, "price_src": "unknown", "peak_hour": False}
 
 
 def swallowed(exc, where):                 # one debug-log line for an error carried on after (core/swallowed.py);
@@ -273,10 +274,12 @@ def _usage_base() -> str:
 
 
 def _hold(model: str, task=None):
-    """Refuse before the service is asked when this task is already at its spending limit."""
+    """Refuse before the service is asked when this task is already at its spending limit. Nothing is held for the call
+    itself: speech models have no price in the table, and a guess at the highest price refused recordings with
+    nothing spent."""
     from meshpool_harness.core import usage
     try:
-        return usage.reserve(model, max_tokens=4000, base=_usage_base(), task=task)
+        return usage.reserve(model, usd=0.0, base=_usage_base(), task=task)
     except usage.BudgetExceeded:
         raise RuntimeError(_LIMIT) from None
 
@@ -344,7 +347,7 @@ def _post_chat(model: str, mp3: bytes, language: str = "", prompt: str = PROMPT,
             url, out, hdrs = EP.chat_request(base, key, body)
             rep = _send(urllib.request.Request(url, data=json.dumps(out).encode("utf-8"),
                                                headers={"Content-Type": "application/json", **hdrs}))
-    except Exception:
+    except BaseException:                          # a stop by the person too
         res.close()
         raise
     _count(model, rep, res, task)
@@ -374,7 +377,7 @@ def _post_stt(model: str, mp3: bytes, language: str = "", task=None) -> str:
         from meshpool_harness.core import endpoint as EP
         base, key = _endpoint()
         bound = "----meshpool" + uuid.uuid4().hex
-        parts = [("model", model), ("response_format", "text")] + ([("language", language)] if language else [])
+        parts = [("model", model), ("response_format", "json")] + ([("language", language)] if language else [])
         body = b""
         for k, v in parts:
             body += (f"--{bound}\r\nContent-Disposition: form-data; name=\"{k}\"\r\n\r\n{v}\r\n").encode()
@@ -383,7 +386,7 @@ def _post_stt(model: str, mp3: bytes, language: str = "", task=None) -> str:
         req = urllib.request.Request(EP.with_query(base.rstrip("/") + "/audio/transcriptions"), data=body,
                                      headers={**_headers(base, key), "Content-Type": f"multipart/form-data; boundary={bound}"})
         raw = _send(req, raw=True)
-    except Exception:
+    except BaseException:                          # a stop by the person too
         res.close()
         raise
     rep = None
@@ -510,7 +513,7 @@ def transcribe(path, language: str = "", progress=None) -> str:
                 one(i)
         else:
             with cf.ThreadPoolExecutor(max_workers=min(WORKERS, len(parts))) as ex:
-                list(ex.map(one, range(len(parts))))
+                _each(ex, one, range(len(parts)))
     if errors and len(errors) == len(parts):
         if spent[0]:
             raise RuntimeError(_LIMIT)
@@ -581,8 +584,13 @@ def words(sound: bytes, language: str = "") -> str:
                     else _post_chat(model, data, language, TALK_PROMPT, utask))
 
         with cf.ThreadPoolExecutor(max_workers=1 if how == "local" else min(WORKERS, len(parts))) as ex:
-            got = list(ex.map(one, parts))
+            got = _each(ex, one, parts)
     return " ".join(t for t in map(_only_words, got) if t)
+
+
+def _each(ex, fn, items) -> list:
+    """fn of every item, side by side; each in a copy of this context, so the reads count for this chat."""
+    return [f.result() for f in [ex.submit(contextvars.copy_context().run, fn, x) for x in items]]
 
 
 def _only_words(text: str) -> str:
