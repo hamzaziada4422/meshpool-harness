@@ -12,6 +12,7 @@ import datetime as dt
 import math
 import re
 from dataclasses import dataclass
+from fractions import Fraction
 
 from lxml import etree
 from pptx import Presentation
@@ -733,22 +734,26 @@ def _safe_sum(how):
         if isinstance(n, ast.Expression):
             return walk(n.body)
         if isinstance(n, ast.Constant) and isinstance(n.value, (int, float)) and not isinstance(n.value, bool):
-            return float(n.value)
+            return Fraction(repr(n.value)) if math.isfinite(n.value) else None          # exact: 20000000.01 - 20000000 is 0.01
         if isinstance(n, ast.UnaryOp) and isinstance(n.op, (ast.UAdd, ast.USub)):
             v = walk(n.operand)
             return None if v is None else (v if isinstance(n.op, ast.UAdd) else -v)
         if isinstance(n, ast.BinOp) and isinstance(n.op, (ast.Add, ast.Sub, ast.Mult, ast.Div, ast.Pow)):
             a, b = walk(n.left), walk(n.right)
             if isinstance(n.op, ast.Pow) and a is not None and b is not None:
-                power = a ** b                                   # floats: too large raises, and a root of a negative number is complex
-                return None if isinstance(power, complex) else power
+                if b.denominator == 1 and abs(b) <= 100 and max(a.numerator.bit_length(), a.denominator.bit_length()) <= 200:
+                    return a ** int(b)
+                power = float(a) ** float(b)                     # too large raises, and a root of a negative number is complex
+                return None if isinstance(power, complex) else Fraction(power)
             if a is None or b is None or (isinstance(n.op, ast.Div) and b == 0):
                 return None
             return a + b if isinstance(n.op, ast.Add) else a - b if isinstance(n.op, ast.Sub) else a * b if isinstance(n.op, ast.Mult) else a / b
         return None
     try:
         value = walk(ast.parse(s, mode="eval"))
-        return value if value is not None and math.isfinite(value) else None
+        if value is None or not math.isfinite(float(value)):
+            return None
+        return int(value) if value.denominator == 1 and abs(value) >= 2**53 else float(value)
     except (SyntaxError, TypeError, ValueError, ArithmeticError, RecursionError):
         return None
 
@@ -772,7 +777,7 @@ def _limit_number(value):
 
 def _breaks_limit(value, direction, bound):
     outside = value > bound if direction == "at most" else value < bound
-    if not outside or max(abs(value), abs(bound)) >= 2**53:
+    if not outside or max(abs(value), abs(bound)) >= 2**53 or isinstance(value, int) and isinstance(bound, int):
         return outside  # a large integer would be rounded to the float it is compared with
     return abs(value - bound) > max(1e-6, 1e-12 * max(abs(value), abs(bound)))         # what is lost in a sum such as 20000000.01 - 20000000
 
@@ -805,7 +810,8 @@ def _same_digits(text, got):
     for run in _NUMBER.findall(s) + _NUMBER_SPACED.findall(s):
         digits = re.sub(r"\D", "", run)
         if len(digits) <= 15:
-            behind = {0, *(len(re.sub(r"\D", "", run[m.end():])) for m in re.finditer(r"[.,]", run))}
+            last = len(re.split(r"[.,]", run)[-1]) if re.search("[.,]", run) else 0
+            behind = {0, 3} if last == 3 else {last}                         # 1.250 reads two ways, 8.90 does not
             scales = (0, -3, -6, -9, 3, 6, 9) if len(digits.lstrip("0")) >= 3 else (0,)          # one or two digits fit too much
             for shift in {b + scale + p for b in behind for scale in scales for p in percent}:
                 if abs(abs(got) * 10.0 ** shift - int(digits)) <= 0.5 + 1e-9 * int(digits):
@@ -865,12 +871,12 @@ def _shown(text):
 
 def _sum_fits(text, got):
     shown = _shown(text)
-    if not shown or _same_digits(text, got):
+    if not shown or _same_digits(text, got) and not (got > 0 > shown[0] and "(" not in str(text)):
         return True
     signed, dec, mult, is_pct = shown
     cands = [got, got * 100.0, got / 100.0]
     for p in (1e3, 1e6, 1e9):
-        cands += [got * p, got / p, got * p * 100.0, got / p * 100.0]
+        cands += [got * p, got / p]
     if mult and mult != 1:
         cands += [got / mult, got * mult]
     half = 0.5 * 10.0 ** -dec                                    # 12.5% may be written 12% or 13%

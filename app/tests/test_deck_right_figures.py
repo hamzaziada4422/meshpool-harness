@@ -32,7 +32,8 @@ def test_a_right_figure_is_left_alone(tmp_path, figure):
     (("14%", "(1.125 ** 2) ** 0.5 - 1"), "12%"), (("11%", "1 / 8"), "12%"), (("4,600.00- EUR", "-5000 / 1.05 ** 2"), "-4535.15"),
     (("\u0664\u066c\u0666\u0660\u0660\u066b\u0660\u0660\u2212", "-5000 / 1.05 ** 2"), "-4535.15"), (("4,535.15 EUR", "-5000 / 1.05 ** 2"), "-4535.15 EUR"),
     (("CHF 1\u2019800.00", "1000 + 900"), "CHF 1900.00"), (("(1,300) EUR", "1000 - 2250"), "-1250"), (("2024 (59% of plan)", "1900 + 125"), "2025"), (("EUR 1,250", "100 + 25"), "EUR 125"),
-    (("EUR 1,900", "1000 + 800"), "EUR 1800"), (("Q3 2026: EUR 45", "60 / 2"), "30")])
+    (("EUR 1,900", "1000 + 800"), "EUR 1800"), (("Q3 2026: EUR 45", "60 / 2"), "30"),
+    (("-1,250", "1000 + 250"), "1250"), (("8.90", "8.90 / 10"), "0.89")])
 def test_a_wrong_one_is_told_with_the_right_one_in_its_place(tmp_path, figure, said):
     (what,) = _notes(tmp_path, figure)
     assert what.endswith(f"its sum gives {said}")
@@ -47,7 +48,8 @@ def _limit(tmp_path, direction, bound, first, second):
 
 
 @pytest.mark.parametrize("direction, bound, value", [
-    ("at most", 110000000, "100000000 * 1.1"), ("at most", 0.01, "20000000.01 - 20000000"), ("at least", "3 * 1100000.1", 3300000.3), ("at most", 0.3, "0.1 + 0.2"), ("at most", 1.1e12, "1e12 * 1.1".replace("1e12", "1000000000000"))])
+    ("at most", 110000000, "100000000 * 1.1"), ("at most", 0.01, "20000000.01 - 20000000"), ("at most", 12500.05, "50000012500.05 - 50000000000"),
+    ("at least", "0.1 + 0.2", 0.3), ("at least", "3 * 1100000.1", 3300000.3), ("at most", 0.3, "0.1 + 0.2"), ("at most", 1.1e12, "1e12 * 1.1".replace("1e12", "1000000000000"))])
 def test_a_choice_that_just_meets_the_limit_keeps_it(tmp_path, direction, bound, value):
     assert _limit(tmp_path, direction, bound, value, value)[0] == []
 
@@ -99,3 +101,8 @@ def test_a_larger_table_does_not_make_the_words_beside_it_too_short(tmp_path):
     q = d.page("All regions in one table", source="Ledger")
     q.table(q.body, [("Region", "Sales"), *((f"Region {i}", str(20 + i)) for i in range(13))])
     assert [w for n, w in d.save(tmp_path / "deck.pptx") if n == 1] == []
+
+
+def test_one_more_than_a_trillion_breaks_it(tmp_path):
+    assert len(_limit(tmp_path, "at most", 1000000000000, 1000000000001, 1)[0]) == 1
+    assert len(_limit(tmp_path, "at most", "9007199254740992", "9007199254740992 + 1", 1)[0]) == 1
