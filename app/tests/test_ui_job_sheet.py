@@ -22,7 +22,7 @@ def _start(rig, pg, name: str, **sheet) -> tuple:
     d = rig.folder(name)
     rig.new(pg, d)
     cid = rig.send(pg, rig.tools([rig.sh(WAIT)], "Memo, slide and model on Northfield for tomorrow's committee."))
-    pg.wait_for_selector("#working")
+    rig.running(pg, cid)
     write_job(rig.mh, cid, **{**SHEET, **sheet})
     return d, cid
 

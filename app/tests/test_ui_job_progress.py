@@ -26,7 +26,7 @@ def _start(rig, pg, name: str, **state) -> tuple:
     d = rig.folder(name)
     rig.new(pg, d)
     cid = rig.send(pg, rig.tools([rig.sh(WAIT)], "Memo, slide and model on Northfield."))
-    pg.wait_for_selector("#working")
+    rig.running(pg, cid)
     write_job(rig.mh, cid, files=_files(**state), decisions=[decision("d1", "Lend the $40m?")])
     pg.click("[data-fold]")                                              # what it will make is read first (test_ui_job_sheet)
     pg.wait_for_selector("#jobNow")
