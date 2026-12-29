@@ -553,6 +553,8 @@ def _meshpool_key_list(base: str, key: str):
         if ids is not None:
             return {"ok": True, "status": 200, "ids": ids}, cand
         if status == 401:
+            # Final on purpose, whatever the words: only meshpool's own gateway is asked here, and it gives no key that may
+            # chat but not list. A 401 about a missing scope for lists is another provider's answer.
             return {"ok": False, "status": 401}, cand
         if status not in (200, 404):
             if status == 403:
@@ -579,6 +581,8 @@ def _try_served_model(first: dict, base: str, key: str, spend: dict, refused=Non
         return {"ok": False, "status": refused.status, "detail": refused.why}, "", spend
     if ids is None and first.get("missing_model"):
         return first, "", spend                          # nothing says that the service knows this key
+    # On purpose: a list proves the key, also when it holds nothing but the default model that just failed. The key is good
+    # and is saved; a model that is missing or off must not lock a person out. The chat says which one it is.
     ids = [i for i in ids or [] if i != PV.DEFAULT_MODEL or int(first.get("status") or 0) == 429 or int(first.get("status") or 0) >= 500]
     alt = "" if PV.DEFAULT_MODEL in ids else _pick_served(ids)
     try:
