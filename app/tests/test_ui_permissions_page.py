@@ -104,3 +104,92 @@ def test_the_switch_for_every_chat_shows_only_while_it_is_on(page):
     page.click("#permSkipAll")
     page.wait_for_function("() => !document.querySelector('#permSkipAll')")
     assert page.evaluate("() => String(get0('MH_DANGEROUSLY_SKIP_PERMISSIONS'))") == "0" and page.errors == []
+
+
+def _start_a_chat(page):
+    """A message and Send in a new chat: what the page asks the server for (caught here, so no model is called)."""
+    asked = []
+
+    def caught(route):
+        asked.append(route.request.post_data_json)
+        route.fulfill(status=400, content_type="application/json", body='{"error": "caught by the test"}')
+    page.route("**/api/agent", caught)
+    page.fill("#input", "hello")
+    page.keyboard.press("Enter")
+    page.wait_for_function("() => document.querySelector('#input').value === 'hello'")      # refused: the message is back
+    page.unroute("**/api/agent", caught)
+    page.evaluate("() => { document.querySelector('#input').value = ''; }")
+    assert len(asked) == 1
+    return asked[0]
+
+
+_SAVED_ELSEWHERE = "async m => { await post('/api/settings', {values: {MH_AGENT_PERMISSIONS: m}}); }"      # not through a page
+
+
+def _shows(page, mode):
+    """The mode a new chat opens with, once the page has read it."""
+    page.evaluate(_SAVED_ELSEWHERE, mode)
+    page.evaluate("() => newThread()")
+    page.wait_for_function("m => S.barMode === m", arg=mode)
+
+
+def test_a_mode_saved_in_capabilities_is_the_next_chats(page):
+    """The page sent the mode it had read at its start with every new chat: Ask saved here, and the next one still skipped."""
+    _shows(page, "skip")
+    page.evaluate("() => openSettings('caps')")
+    page.wait_for_selector("#capMode")
+    page.select_option("#capMode", "ask")
+    page.wait_for_function("() => document.querySelector('#capRes').textContent")
+    page.evaluate("() => closeSettings()")
+    page.wait_for_function("() => S.barMode === 'ask'")                 # the chat that was open behind the page, too
+    sent = _start_a_chat(page)
+    assert "mode" not in sent and sent["mode_shown"] == "ask"
+
+
+def test_the_mode_by_the_send_button_follows_a_change_made_elsewhere(page):
+    """Another window or a terminal saved another mode: a new chat, and coming back to this window, show it."""
+    _shows(page, "skip")
+    _shows(page, "ask")
+    page.evaluate(_SAVED_ELSEWHERE, "edits")
+    page.evaluate("() => window.dispatchEvent(new Event('focus'))")
+    page.wait_for_function("() => S.barMode === 'edits'")
+
+
+def test_a_message_says_which_mode_the_button_showed(page):
+    """Saved elsewhere while this window stayed in front: the message goes with what the person saw, and a mode picked for
+    this chat goes as picked."""
+    _shows(page, "ask")
+    page.evaluate(_SAVED_ELSEWHERE, "skip")
+    sent = _start_a_chat(page)
+    assert "mode" not in sent and sent["mode_shown"] == "ask"
+    page.evaluate("async () => { await setMode('edits'); }")
+    assert _start_a_chat(page)["mode"] == "edits"
+
+
+@pytest.mark.parametrize("saved,shown,starts", [
+    ("skip", "ask", "ask"), ("ask", "skip", "ask"), ("bypass", "edits", "edits"), ("edits", "bypass", "edits"),
+    ("skip", "auto", "auto"), ("auto", "skip", "skip"),       # each asks about something the other does not: as shown
+    ("skip", "", "skip"), ("ask", None, "ask"), ("skip", "nonsense", "skip")])
+def test_a_new_chat_never_asks_less_than_the_button_said(page, app, saved, shown, starts):
+    page.evaluate(_SAVED_ELSEWHERE, saved)
+    body = {"workdir": app["work"], "task": "hello", "harness": "meshpool-work", "kind": "cowork", "mode_shown": shown}
+    assert page.evaluate("async b => (await post('/api/agent', b)).mode", body) == starts
+    assert page.evaluate("async b => (await post('/api/agent', b)).mode", {**body, "mode": "edits"}) == "edits"      # picked
+
+
+def test_the_switch_for_every_chat_shows_in_a_chat_that_is_open(page, app):
+    """Skip in every chat reaches an open chat at once; its button went on saying Ask until the chat did something."""
+    def switch(v):
+        page.evaluate("async v => { await post('/api/settings', {values: {MH_DANGEROUSLY_SKIP_PERMISSIONS: v}}); }", v)
+    body = {"workdir": app["work"], "task": "hello", "harness": "meshpool-work", "kind": "cowork", "mode": "ask"}
+    page.evaluate("async b => { openThread((await post('/api/agent', b)).id); }", body)
+    page.wait_for_function("() => S.barMode === 'ask' && S.cur.view.state === 'idle'")
+    try:
+        switch("1")
+        page.evaluate("() => window.dispatchEvent(new Event('focus'))")                 # back from a terminal
+        page.wait_for_function("() => S.barMode === 'skip'")
+        switch("0")
+        page.evaluate("() => { clearTimeout(S.cur.pollT); poll(); }")                    # its own look at the server
+        page.wait_for_function("() => S.barMode === 'ask'")
+    finally:
+        switch("0")

@@ -602,17 +602,28 @@ def normalize_mode(v, default: str | None = "ask") -> str | None:
         return "ask" if m in ("edits", "auto", "skip", "bypass") else m
 
 
-def _file_mode(vals: dict) -> str | None:
+def _file_mode(vals: dict, limit=str) -> str | None:
     """The mode the settings file asks for. MH_PERMISSION_MODE is the older name of the line; with both there the stricter
     one counts, so a mode saved later never loosens what somebody wrote by hand. A word nobody knows was
-    somebody's choice: ask."""
+    somebody's choice: ask. `limit` lowers each line to what a company allows, before the two are compared."""
     new, old = _mode_word(vals.get("MH_AGENT_PERMISSIONS")), _mode_word(vals.get("MH_PERMISSION_MODE"))
     said = [MODE_ALIASES[w] for w in (new, old) if w in MODE_ALIASES]
     if new and new not in MODE_ALIASES or old and not new and not said:
         return "ask"
-    if set(said) == {"auto", "skip"}:
-        return said[1]                                    # each asks about something the other does not: the older line, as before
-    return min(said, key=list(MODE_INFO).index, default=None)         # MODE_INFO: strictest first
+    return _stricter(*map(limit, said)) if said else None              # Full access and Skip: the older line, as before
+
+
+def _stricter(a: str, b: str | None = None) -> str:
+    """The one that asks more. Full access and Skip permissions each ask about something the other does not: the second."""
+    if b is None or {a, b} == {"auto", "skip"}:
+        return b or a
+    return min(a, b, key=list(MODE_INFO).index)           # MODE_INFO: strictest first
+
+
+def new_chat_mode(shown=None) -> str:
+    """The mode of a new chat nobody picked one for: the saved one, or what the app's window showed by the Send button when
+    that asks more. The window may not know yet what was saved elsewhere, and nobody gets less than they saw."""
+    return _stricter(permission_mode(), normalize_mode(shown, None))
 
 
 _MODE_KEYS = ("MH_AGENT_PERMISSIONS", "MH_PERMISSION_MODE")
@@ -642,7 +653,7 @@ def permission_mode() -> str:
         vals = read()
     except OSError:
         vals = {}
-    m = _file_mode(vals)
+    m = _file_mode(vals, normalize_mode)
     if not m:                                             # nobody saved one: skip, the owner's choice, 24 December 2026
         m = _careful_mode(*map(os.environ.get, _MODE_KEYS), *_loose_lines(vals))      # "plan" for this run is Ask below it
         m = m or ("skip" if normalize_mode("skip") == "skip" else "ask")      # a company that forbids skip gets ask, not its limit

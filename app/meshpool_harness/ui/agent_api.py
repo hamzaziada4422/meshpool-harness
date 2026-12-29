@@ -5055,7 +5055,7 @@ def _create(body: dict, made: list) -> dict:
     if wt:
         wd = wt["workdir"]                          # the chat works in its own isolated copy of the folder
     try:
-        s = Session(workdir=wd, mode=body.get("mode"), harness=harness,
+        s = Session(workdir=wd, mode=C.normalize_mode(body.get("mode"), None) or C.new_chat_mode(body.get("mode_shown")), harness=harness,
                     kind=kind, model=model, plan=bool(plan), no_mcp=bool(body.get("no_mcp")), no_internet=no_net)
     except BaseException as e:
         if scratch:                                 # the private folder made above must not be left behind

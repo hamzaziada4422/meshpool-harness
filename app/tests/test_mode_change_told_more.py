@@ -336,3 +336,31 @@ def test_words_that_are_not_a_mode_in_one_of_the_two_lines(env, new, old, want):
     (env / "meshpool.config").write_text(f"MH_AGENT_PERMISSIONS={new}\nMH_PERMISSION_MODE={old}\n", encoding="utf-8")
     C.load_into_env(override=True)
     assert C.permission_mode() == want
+
+
+@pytest.mark.parametrize("limit", ["ask", "accept-edits", "full", "skip-permissions", "bypass-permissions"])
+@pytest.mark.parametrize("old", ["ask", "edits", "auto", "skip", "bypass"])
+@pytest.mark.parametrize("new", ["ask", "edits", "auto", "skip", "bypass"])
+def test_a_companys_limit_counts_before_the_two_lines_are_compared(env, tmp_path, monkeypatch, new, old, limit):
+    """Full access saved over an older Bypass line, the limit Skip: the older line is Skip there, and stays it."""
+    (tmp_path / "policy.json").write_text(json.dumps({"max_permission_mode": limit}), encoding="utf-8")
+    monkeypatch.setenv("MESHPOOL_POLICY", str(tmp_path / "policy.json"))
+    monkeypatch.setenv("MESHPOOL_POLICY_TEST", "1")
+    POL.reload()
+    (env / "meshpool.config").write_text(f"MH_AGENT_PERMISSIONS={new}\nMH_PERMISSION_MODE={old}\n", encoding="utf-8")
+    C.load_into_env(override=True)
+    order = ["ask", "edits", "auto", "skip", "bypass"]
+    top = {"accept-edits": "edits", "full": "auto", "skip-permissions": "skip", "bypass-permissions": "bypass"}.get(limit, "ask")
+    a, b = (min(m, top, key=order.index) for m in (new, old))
+    got = C.permission_mode()
+    assert got == (b if {a, b} == {"auto", "skip"} else min(a, b, key=order.index))
+    assert order.index(got) <= order.index(top)
+    if (new, old, limit) == ("auto", "bypass", "skip-permissions"):
+        assert got == "skip"
+
+
+@pytest.mark.parametrize("saved, shown, starts", [("skip", "ask", "ask"), ("ask", "skip", "ask"), ("skip", None, "skip"),
+                                                  ("auto", "skip", "skip"), ("skip", "auto", "auto"), ("skip", "plan", "skip")])
+def test_a_new_chat_starts_in_the_stricter_of_the_saved_and_the_shown_mode(env, saved, shown, starts):
+    (env / "meshpool.config").write_text(f"MH_AGENT_PERMISSIONS={saved}\n", encoding="utf-8")
+    assert C.new_chat_mode(shown) == starts

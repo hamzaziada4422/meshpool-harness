@@ -456,7 +456,9 @@ const MODE_ALIAS = {manual: "ask", supervised: "ask", ask: "ask", edits: "edits"
 function normMode(v) { return MODE_ALIAS[String(v || "").trim().toLowerCase()] || "ask"; }
 // New chats start from the saved setting (Settings, Features). Changing the access for one chat never changes it.
 // The server says which it is: with nothing saved the field is empty, the page read that as "ask" and sent it with every
-// new chat, so a new installation never started in the mode it ships with.
+// new chat, so a new installation never started in the mode it ships with. What the page read may be old by now (a terminal,
+// another window, the file by hand), so a new chat names a mode only when it was picked for that chat: otherwise the server
+// decides, never looser than what the button showed (config.py, new_chat_mode).
 function defaultMode() { return normMode(S.settings?.new_chat_mode || get0("MH_AGENT_PERMISSIONS")); }
 
 function isDark() { const t = store("theme") || "system"; return t === "dark" || (t === "system" && matchMedia("(prefers-color-scheme: dark)").matches); }
@@ -953,10 +955,11 @@ async function sendNow(interrupt) {
   let created = null; const draft0 = {project: S.draft.project, pid: S.draft.pid, incognito: !!S.draft.incognito};
   try {
     if (!S.cur) {
-      const v = created = await post("/api/agent", {workdir: S.draft.project || (S.mode === "code" ? S.settings.default_project || "" : ""), project_id: S.draft.pid || "", harness: S.draft.harness || "meshpool-auto", ...(S.mode === "code" ? {kind: "code"} : {}), model: S.draft.model, mode: S.draft.mode || defaultMode(), plan: S.draft.plan, style: styleId(), task: text, incognito: !!S.draft.incognito, no_internet: !!S.draft.noNet, memory_exclude: S.draft.exclude || [], ...(S.draft.effort ? {effort: S.draft.effort} : {}), ...(S.mode === "code" && S.draft.worktree ? {worktree: true} : {})});
+      const v = created = await post("/api/agent", {workdir: S.draft.project || (S.mode === "code" ? S.settings.default_project || "" : ""), project_id: S.draft.pid || "", harness: S.draft.harness || "meshpool-auto", ...(S.mode === "code" ? {kind: "code"} : {}), model: S.draft.model, ...(S.draft.mode ? {mode: S.draft.mode} : {mode_shown: S.barMode}), plan: S.draft.plan, style: styleId(), task: text, incognito: !!S.draft.incognito, no_internet: !!S.draft.noNet, memory_exclude: S.draft.exclude || [], ...(S.draft.effort ? {effort: S.draft.effort} : {}), ...(S.mode === "code" && S.draft.worktree ? {worktree: true} : {})});
       S.draft.style = ""; S.draft.incognito = false; S.draft.noNet = false; S.draft.worktree = false; S.draft.exclude = []; S.draft.plan = !!capOn("plan_first"); S.draft.pid = "";
       if (!draft0.incognito) rememberWhere(draft0);      // the next new chat starts where this one did
       openThread(v.id, true);
+      if (v.mode && S.cur?.id === v.id) { S.cur.view.mode = v.mode; renderBar(); }      // the mode it did start in
       // the message shows at once where it will stay: the new chat was blank for about 0.4 s until the first poll
       // brought it back (motion audit, 6 Dec 2026). The first poll's list replaces this one in place.
       { const col = $("#col"); if (col && S.cur?.id === v.id && S.cur.stage) { const n = document.createElement("div"); n.className = "msg-user"; n.innerHTML = `<div class="b">${userBody(text)}</div>`; col.replaceChildren(n); col.classList.remove("loading"); } }
@@ -1399,6 +1402,7 @@ function newThread(opt) {
   S.draft.harness = modeHarness(); S.draft.mode = "";
   renderTop(); renderBar(); renderHero(); renderSide(); renderPanel();
   restoreDraft(); $("#input").focus();
+  if (S.booted) loadSettings().catch(() => {});        // the mode by Send, if it was saved elsewhere meanwhile
 }
 const STARTERS = [       // what a banker or analyst does first: four buttons, each fills the message box (strings/*.json: starter.*)
   ...["deck", "spread", "dcf", "summary"].map(k => [T("starter." + k), T("starter." + k + "_prompt")]),
@@ -1807,7 +1811,7 @@ function ingest(cur, v) {
   if (v.epoch !== cur.epoch && cur.epoch !== -1 && cur.total) { resetChat(cur); cur.epoch = v.epoch; return true; }
   const first = !cur.view || cur.view.prefill || cur.view.state === "starting" && !cur.total;
   cur.epoch = v.epoch; cur.total = Math.max(cur.total || 0, v.total || 0);
-  const prevState = cur.view?.state, prevGoal = cur.view?.goal;
+  const prevState = cur.view?.state, prevGoal = cur.view?.goal, prevMode = cur.view?.mode;
   const evs = v.events || []; v = Object.assign({}, v); delete v.events;
   const lt = S.threads.find(x => x.id === cur.id)?.title || "";     // the list calls a second "Plan" "Plan (2)": keep that one name
   if (v.title && lt.startsWith(v.title) && /^ \(\d+\)$/.test(lt.slice(v.title.length))) v.title = lt;
@@ -1826,7 +1830,7 @@ function ingest(cur, v) {
   if (v.state === "working") { if (!cur.since) cur.since = v.turn_started ? v.turn_started * 1000 : Date.now(); } else cur.since = null;
   // A stream frame of only text carries no goal or title (server.py _event_stream): it must not redraw the header, which
   // asked the server for git status on every frame of a code chat (CPU audit: ~80 /api/git requests a second while streaming).
-  if (first || prevState !== v.state || ("goal" in v && prevGoal !== v.goal) || (v.title && v.title !== cur.shownTitle)) { cur.shownTitle = v.title; renderTop(); renderBar(); }
+  if (first || prevState !== v.state || ("mode" in v && prevMode !== v.mode) || ("goal" in v && prevGoal !== v.goal) || (v.title && v.title !== cur.shownTitle)) { cur.shownTitle = v.title; renderTop(); renderBar(); }
   if ("book" in v) figSync(cur);                              // figures that lead to their cell (figure.js)
   if ("job" in v) jobSync(cur);                               // the job sheet: lengths and limits on the cards (job.js)
   if ("goal_state" in v) window.renderGoal010?.(cur);   // goal mode: the card above the thread (goal.js)
@@ -5404,6 +5408,7 @@ async function restartApp(bootBefore) {
   setTimeout(() => checkUpdate(false), 3000); setTimeout(updStatus, 1000);
   window.addEventListener("resize", () => { clearTimeout(S.rzT); S.rzT = setTimeout(fitPanel, 120); });
   window.addEventListener("focus", () => { loadPj().then(renderSide); });
+  window.addEventListener("focus", () => { loadSettings().catch(() => {}); });      // the mode by Send, saved elsewhere meanwhile
   setupScroll();
   { const h = /^#settings\/([\w-]+)/.exec(location.hash); if (h && S.settings.ready) openSettings(h[1]); }      // a link to a settings page opens it
   // The sidebar list: every 4 s while something runs, every 20 s otherwise, never while the tab is hidden.
