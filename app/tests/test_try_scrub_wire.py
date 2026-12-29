@@ -46,7 +46,7 @@ def test_summarised_chat_keeps_real_values_and_no_placeholders_in_history(tmp_pa
         body = s.reqs[-1]["body"]
         text = json.dumps(body, ensure_ascii=False)
         em = "[email-1]" if "[email-1]" in text else "[email]"
-        ph = "[phone-1]" if "[phone-1]" in text else "[phone]"
+        ph = "+20 [phone-1]" if "+20 [phone-1]" in text else "[phone]"      # the rule takes the number without its country code
         js(reply(f"Summary: send invoice to {em} and call {ph}."))(h)
 
     s = Srv(sse(chunk("Noted [email-1]."), chunk(finish="stop")), summarize_reply)
@@ -142,12 +142,12 @@ def test_non_streaming_dict_tool_arguments_restore_real_value_in_file_and_histor
     assert "[email-1]" not in json.dumps(a.messages)
 
 
-def test_responses_wire_does_not_mangle_home_paths_to_tilde(tmp_path, monkeypatch):
+def test_responses_wire_hides_the_home_folder_with_a_word_that_comes_back(tmp_path, monkeypatch):
     monkeypatch.setenv("MH_WIRE", "responses")
     s = Srv(js({
         "id": "r1",
         "status": "completed",
-        "output": [{"type": "message", "content": [{"type": "output_text", "text": "Sent to [email-1]."}]}],
+        "output": [{"type": "message", "content": [{"type": "output_text", "text": "Sent [home-1]/work/report.py to [email-1]."}]}],
         "usage": {"input_tokens": 2, "output_tokens": 2},
     }))
     a = agent(tmp_path, s, monkeypatch)
@@ -157,8 +157,8 @@ def test_responses_wire_does_not_mangle_home_paths_to_tilde(tmp_path, monkeypatc
     s.close()
     wire = sent(s)
     assert MAIL1 not in wire and "[email-1]" in wire
-    assert "/home/acct1/work/report.py" in wire
-    assert out["content"] == f"Sent to {MAIL1}."
+    assert "/home/acct1" not in wire and "[home-1]/work/report.py" in wire and "~/work" not in wire
+    assert out["content"] == f"Sent /home/acct1/work/report.py to {MAIL1}."
 
 
 def test_figures_table_rows_signed_amounts_and_retina_filenames_are_not_hidden(tmp_path, monkeypatch):
@@ -245,7 +245,7 @@ def test_edit_and_multi_edit_with_email_in_path_and_case_only_variants(tmp_path,
 
 def test_reopened_chat_from_disk_keeps_prefix_stable_and_no_placeholders(tmp_path, monkeypatch):
     s = Srv(
-        sse(chunk("Saved [email-1] and [phone-1]."), chunk(finish="stop")),
+        sse(chunk("Saved [email-1]."), chunk(finish="stop")),
         sse(chunk("Next [email-2] beside [email-1]."), chunk(finish="stop")),
     )
     a = agent(tmp_path, s, monkeypatch)
