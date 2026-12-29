@@ -5238,6 +5238,16 @@ async function storageNotice() {
   S.settings.storage_notice = null;
   if (go) openSettings("data");
 }
+/* An update (or a policy) changed the access mode new chats start in without the person choosing it: tell them once,
+   staying until dismissed, and offer Settings, Permissions. */
+async function modeNotice() {
+  const n = S.settings?.mode_notice; if (!n || $(".scrim")) return;
+  const text = n.text || T("set.mode_changed_notice", {new: MODE_NAME[n.new] || n.new, old: MODE_NAME[n.old] || n.old});
+  const go = await ask({title: T("set.mode_changed_title"), text, ok: T("set.mode_changed_open"), cancel: T("set.mode_changed_ok")});
+  post("/api/settings", {dismiss_mode_notice: true}).catch(() => {});
+  S.settings.mode_notice = null;
+  if (go) openSettings("permissions");
+}
 async function bootId() {
   try { const r = await fetch("/healthz", {cache: "no-store"}); if (r.ok) return (await r.json()).boot || null; } catch (e) {}
   return null;
@@ -5361,7 +5371,8 @@ async function restartApp(bootBefore) {
   if (!S.settings.ready) showOnboarding();
   else {
     S.modelsP = loadModels().then(renderBar);
-    if (S.settings.storage_notice) setTimeout(storageNotice, 1500);   // once: a large data folder, offer to keep less
+    if (S.settings.mode_notice) setTimeout(modeNotice, 1000);          // once: an update changed what new chats start in
+    else if (S.settings.storage_notice) setTimeout(storageNotice, 1500);   // once: a large data folder, offer to keep less
     // chats started in the terminal do not count: the app's first start still offers its folder and permission steps
     if (!store("onbDone") && get0("MH_ONBOARDED") !== "1") { store("onbDone", 1); post("/api/settings", {values: {MH_ONBOARDED: "1"}}).catch(() => {}); }
     // 21. a thread waiting for the user's OK opens straight away after a restart. A reload stays in the chat being read:

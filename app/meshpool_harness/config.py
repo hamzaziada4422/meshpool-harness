@@ -368,6 +368,7 @@ def ensure_home() -> Path:
     _upgrade_mcp(h / "mcp.json")
     _upgrade_budget(h / "meshpool.config")
     _drop_staging(h / "meshpool.config")
+    mode_change_notice(record=True)
     try:
         from meshpool_harness.harnesses import ensure_defaults
         ensure_defaults()
@@ -580,10 +581,15 @@ def tips_on() -> bool:
     return str(v if v is not None else "1").strip().lower() not in ("0", "off", "false", "no")
 
 
+def _mode_word(v) -> str:
+    """The access mode as it is written in the settings file, without a comment after it: `ask # keep asking`."""
+    return str(v or "").split("#", 1)[0].strip().strip("\"'").strip().lower()
+
+
 def normalize_mode(v, default: str | None = "ask") -> str | None:
     """ask / edits / auto from any accepted spelling; `default` for anything else (plan is not an access level).
     Never higher than a machine-wide policy's max_permission_mode allows (policy.py)."""
-    m = MODE_ALIASES.get(str(v or "").strip().lower(), default)
+    m = MODE_ALIASES.get(_mode_word(v), default)
     try:
         from meshpool_harness import policy as POL
         return POL.clamp_mode(m)
@@ -596,17 +602,145 @@ def permission_mode() -> str:
     that moment so an edit made by hand or by another process reaches the next chat; `MH_PERMISSION_MODE` (what
     `meshpool --permission-mode` sets) is the same setting for one process and wins when it is set."""
     one_off = normalize_mode(os.environ.get("MH_PERMISSION_MODE"), None)
-    if one_off:
+    if one_off and "MH_PERMISSION_MODE" not in _INJECTED:             # from the settings file: read below, after the other
         return one_off
     try:
         vals = read()
     except OSError:
         vals = {}
     for v in (vals.get("MH_AGENT_PERMISSIONS"), vals.get("MH_PERMISSION_MODE"), os.environ.get("MH_AGENT_PERMISSIONS")):
-        m = normalize_mode(v, None)
+        m = normalize_mode(v, "ask" if _mode_word(v) else None)   # a word nobody knows was somebody's choice: ask
         if m:
             return m
     return normalize_mode("skip")                         # the owner's choice, 24 December 2026; a policy may lower it
+
+
+def _mode_notice_path() -> Path:
+    return home() / "mode-notice.json"
+
+
+def _app_version() -> str:
+    import meshpool_harness
+    return str(getattr(meshpool_harness, "__version__", "") or "")
+
+
+def _read_mode_state() -> dict | None:
+    """What was remembered: texts only, so a damaged file cannot stop the start."""
+    import json
+    try:
+        raw = _mode_notice_path().read_text(encoding="utf-8-sig")
+    except FileNotFoundError:
+        return None
+    data = json.loads(raw)
+    if not isinstance(data, dict):
+        raise ValueError("mode-notice.json must be a JSON object")
+    n = data.get("notice")
+    out = {k: v for k, v in data.items() if isinstance(v, str)}
+    if isinstance(n, dict):
+        out["notice"] = {k: v for k, v in n.items() if isinstance(v, str)}
+    return out
+
+
+def _one_off_mode() -> bool:
+    """`meshpool --permission-mode ask`: this run only, not what new chats start in."""
+    return "MH_PERMISSION_MODE" not in _INJECTED and _mode_word(os.environ.get("MH_PERMISSION_MODE")) in MODE_ALIASES
+
+
+def _write_mode_state(state: dict) -> None:
+    from meshpool_harness import fsio
+    fsio.atomic_write_json(_mode_notice_path(), state, fsync=False)
+
+
+def _valid_mode_notice(n) -> dict | None:
+    if isinstance(n, dict) and n.get("old") in MODE_INFO and n.get("new") in MODE_INFO and n["old"] != n["new"]:
+        return {"old": n["old"], "new": n["new"]}
+    return None
+
+
+def _person_chose_mode(cur: str) -> bool:
+    """True when meshpool.config (without policy) or the person's own shell sets `cur`."""
+    try:
+        raw = read(config_path())
+    except OSError:
+        raw = {}
+    for v in (raw.get("MH_AGENT_PERMISSIONS"), raw.get("MH_PERMISSION_MODE")):
+        m = MODE_ALIASES.get(_mode_word(v))
+        if m:
+            return m == cur
+    for k in ("MH_PERMISSION_MODE", "MH_AGENT_PERMISSIONS"):
+        if k in _INJECTED:
+            continue
+        m = MODE_ALIASES.get(_mode_word(os.environ.get(k)))
+        if m:
+            return m == cur
+    return False
+
+
+def mode_change_notice(record: bool = False, dismiss: bool = False) -> dict | None:
+    """Remember the version and new-chat access mode at start; return {"old", "new"} while an unchosen update change
+    has not been dismissed yet. An unreadable or damaged file stays silent and never stops start-up."""
+    try:
+        prev = _read_mode_state()
+    except ValueError as _e:                              # damaged: nothing is remembered, this start writes it afresh
+        swallowed(_e, "config.mode_change_notice")
+        prev = None
+    except Exception as _e:  # noqa: BLE001 - an unreadable file stays silent
+        swallowed(_e, "config.mode_change_notice")
+        return None
+    if record and _one_off_mode():
+        return _valid_mode_notice(prev.get("notice")) if prev else None
+    if dismiss:
+        if prev is None:
+            return None
+        state = {"version": prev.get("version") if isinstance(prev.get("version"), str) else _app_version(),
+                 "mode": prev.get("mode") if prev.get("mode") in MODE_INFO else permission_mode()}
+        try:
+            _write_mode_state(state)
+        except Exception as _e:  # noqa: BLE001 - never break saving settings
+            swallowed(_e, "config.mode_change_notice")
+        return None
+    if not record:
+        return _valid_mode_notice(prev.get("notice")) if prev else None
+    try:
+        cur_ver = _app_version()
+        cur_mode = permission_mode()
+    except Exception as _e:  # noqa: BLE001 - never stop start-up
+        swallowed(_e, "config.mode_change_notice")
+        return None
+    notice = _valid_mode_notice(prev.get("notice")) if prev else None
+    if notice and notice["new"] != cur_mode:
+        notice = None
+    if prev is not None:
+        prev_ver = prev.get("version") if isinstance(prev.get("version"), str) else ""
+        prev_mode = prev.get("mode") if prev.get("mode") in MODE_INFO else ""
+        if prev_ver and cur_ver and prev_mode and prev_ver != cur_ver and cur_mode != prev_mode and not _person_chose_mode(cur_mode):
+            notice = {"old": prev_mode, "new": cur_mode}
+    state = {"version": cur_ver, "mode": cur_mode}
+    if notice:
+        state["notice"] = notice
+    try:
+        _write_mode_state(state)
+    except Exception as _e:  # noqa: BLE001 - an unwritable folder never stops start-up
+        swallowed(_e, "config.mode_change_notice")
+        return None
+    return notice
+
+
+def _refresh_saved_mode(values: dict, path: Path) -> None:
+    """Keep the remembered mode in step after saving the access mode, so an update never reports the person's own choice."""
+    if not _is_live(path) or not any(k in values for k in ("MH_AGENT_PERMISSIONS", "MH_PERMISSION_MODE")) or _one_off_mode():
+        return
+    try:
+        cur = permission_mode()
+        prev = _read_mode_state()
+        ver = prev.get("version") if prev and isinstance(prev.get("version"), str) and prev.get("version") else _app_version()
+        state = {"version": ver, "mode": cur}
+        notice = _valid_mode_notice(prev.get("notice")) if prev else None
+        if notice and notice["new"] == cur:
+            state["notice"] = notice
+        _write_mode_state(state)
+    except Exception as _e:  # noqa: BLE001 - never break saving settings
+        swallowed(_e, "config._refresh_saved_mode")
 
 
 def clean_key(k) -> str:
@@ -633,6 +767,7 @@ def write(values: dict, path: Path | None = None) -> Path:
     with _WRITE_LOCK, _file_lock(path.with_name(path.name + ".lock")):
         out = _write(values, path)
     _settle_endpoint(values, path)
+    _refresh_saved_mode(values, path)
     return out
 
 
@@ -647,6 +782,7 @@ def update(fn, path: Path | None = None) -> Path:
             changes = _drop_locked(changes)
         out = _write(changes, path) if changes else path
     _settle_endpoint(changes, path)
+    _refresh_saved_mode(changes, path)
     return out
 
 
