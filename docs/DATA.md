@@ -68,18 +68,24 @@ security numbers, card numbers (13 to 19 digits that pass the Luhn check) and th
 detected. Your messages, the replies and the files keep the real values, on the screen and in the saved chat. Copy diagnostics
 hides keys, the home folder, email addresses, phone numbers and card numbers.
 
-A chat request to a model has email addresses, phone numbers, card numbers and US social security numbers taken out before
-it leaves this computer: in your messages, tool results, tool calls and file text. Each one is replaced with a numbered
-word such as `[email-1]`, and when the answer comes back meshpool puts the real value in again, so the reply reads normally
-and a file or command the model writes holds the real value. The parts of meshpool that build slides, workbooks and
-documents on their own use the plain words `[email]`, `[phone]`, `[SSN]` and `[card]`, and `~` for the home folder.
+Every chat request to a model has email addresses and US social security numbers (written with dashes) taken out before it
+leaves this computer: in your messages, tool results, tool calls and file text. Each one is replaced with a numbered word
+such as `[email-1]`, and when the answer comes back meshpool puts the real value in again, so the reply reads normally and a
+file or command the model writes holds the real value.
+
+Phone numbers, card numbers and the user name in a home folder path are taken out in fewer places so far: in chats with a
+model that a key endpoint offers through the Responses interface (not a ChatGPT sign-in), and in the summary of a long chat,
+also with a numbered word that is put back; and in the parts of meshpool that build slides, workbooks and documents on their own, which use the plain words `[email]`,
+`[phone]`, `[SSN]`, `[card]` and `~`. **In every other chat, phone and card numbers are sent as they are written.** The rules
+for them also take plain figures in a table for a phone or card number, and the model has to read those.
+
 What a connected tool server says about its own tools (their descriptions and default values) goes to the model as it is.
 
 What is not taken out: pictures and scanned pages, names and postal addresses, keys and passwords in a file (an agent may
-need them to fix that file), folder names in a path, and web search words. Another agent in the app (Hermes, Codex,
+need them to fix that file), a phone or card number written in a way the rules do not know, and web search words. Another agent in the app (Hermes, Codex,
 OpenCode, Pi, Claude Code) gets your request as you wrote it. That includes Office work: where Hermes is set up, meshpool
-hands requests for workbooks and other Office files to it by itself. "Hide personal data from the model" in Settings (`MH_SCRUB_PERSONAL`) is on by default; `2` hides only card and social
-security numbers, and `0` hides nothing. This happens on this computer. It does not replace masking on the gateway (below).
+hands requests for workbooks and other Office files to it by itself. "Hide personal data from the model" in Settings (`MH_SCRUB_PERSONAL`) is on by default; `2` hides only social
+security numbers, and card numbers in the places above, and `0` hides nothing. This happens on this computer. It does not replace masking on the gateway (below).
 
 ## Gateway controls (to be confirmed)
 

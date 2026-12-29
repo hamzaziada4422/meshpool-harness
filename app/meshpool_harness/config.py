@@ -137,12 +137,13 @@ FIELDS = [
     ("MH_BUDGET_USD", "Spending limit per task (USD)", "0", "Empty or 0 (the default): no spending limit. Type an "
      "amount, up to 10,000, to set one: each message you send is one task, and a task stops at that amount (a check you run with "
      "/grade and helpers it starts share the task's money). A call that could take the task past it is not sent."),
-    ("MH_SCRUB_PERSONAL", "Hide personal data from the model", "", "Empty (the default) or 1: email addresses, phone "
-     "numbers, social security numbers and card numbers are replaced in every request before it leaves this computer, so "
-     "the model never sees them. In a chat each one has its own word, such as [email-1], and the real value is put back in "
-     "the reply and in the files it writes. Another agent in the app (Hermes, Codex, OpenCode, Pi, "
+    ("MH_SCRUB_PERSONAL", "Hide personal data from the model", "", "Empty (the default) or 1: email addresses and "
+     "US social security numbers are replaced in every chat request before it leaves this computer. Phone numbers, card numbers and the "
+     "user name in home folder paths are replaced only for models that use the Responses interface, in the summary of a long "
+     "chat and in Office files meshpool builds itself, not yet in other chats. In a chat each value has its own word, such as "
+     "[email-1], and the real one is put back in the reply and in the files it writes. Another agent in the app (Hermes, Codex, OpenCode, Pi, "
      "Claude Code) gets your request as you wrote it, also when meshpool hands it Office work by itself. "
-     "2: only social security and card numbers are hidden. 0: nothing is "
+     "2: only social security numbers, and card numbers in the same places. 0: nothing is "
      "hidden. Incident logs and support reports always hide all of them."),
     ("MH_COMMAND_JUDGE", "Safety check for commands", "0", "On: a command that would ask first gets a short check on "
      "your model, and runs without a question when the check finds it plainly harmless (reads, counts, conversions, "
@@ -812,7 +813,7 @@ def scrub_env(env: dict) -> dict:
 _KEY_SHAPES = re.compile(r"\b(?:sk-[A-Za-z0-9_\-]{16,}|gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|"
                          r"xox[abprs]-[A-Za-z0-9\-]{10,}|AKIA[0-9A-Z]{16}|AIza[0-9A-Za-z_\-]{30,}|"
                          r"eyJ[A-Za-z0-9_\-]{10,}\.[A-Za-z0-9_\-]{10,}\.[A-Za-z0-9_\-]{10,})")
-_SECRET_ASSIGN = re.compile(r"(?<![A-Za-z0-9_])(?=[A-Za-z0-9_]*(?:KEY|TOKEN|SECRET|PASSWORD|PASSWD|CREDENTIAL|AUTH))([A-Za-z0-9_]+)"
+_SECRET_ASSIGN = re.compile(r"\b([A-Za-z0-9_]*(?:KEY|TOKEN|SECRET|PASSWORD|PASSWD|CREDENTIAL|AUTH)[A-Za-z0-9_]*)"
                             r"([\"']?\s*[=:]\s*[\"']?)(?!\[redacted\])([A-Za-z0-9_\-+/=]{8,})(?![\w(\[])")
 
 

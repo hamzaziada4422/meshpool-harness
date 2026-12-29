@@ -1,7 +1,10 @@
 """Personal data swapped for numbered placeholders before a request leaves this computer, and swapped back in the reply.
 ``redact.scrub_personal`` writes "[email]" for every address, which is right for a log and wrong for a chat: the model would
 write "[email]" into people's files. Here each value has its own placeholder ("[email-1]") for the whole chat, so what comes
-back can be turned into the value again. What counts as personal is redact.py's own rule, used as it is."""
+back can be turned into the value again. What counts as personal is redact.py's own rule, used as it is.
+Email addresses and social security numbers are looked for in every request of a chat. redact.py's rules for phone and card
+numbers also take plain figures of a table, which the model has to read, so they (and home folders) are used only for the
+requests they were always used for: those core/wire.SimpleLedger sends."""
 from __future__ import annotations
 
 import json
@@ -12,9 +15,9 @@ from collections import OrderedDict
 
 from meshpool_harness import redact as R
 
-_KINDS = {"[email]": "email", "[phone]": "phone", "[SSN]": "ssn", "[card]": "card"}
-_MARK = re.compile(r"\[(email|phone|ssn|card)-(\d{1,6})\]", re.I)
-_PARTIAL = re.compile(r"(?i)\[(?:e(?:m(?:a(?:i)?)?)?|p(?:h(?:o(?:n)?)?)?|c(?:a(?:r)?)?|ss?|(?:email|phone|card|ssn)(?:-\d{0,6})?)?")
+_KINDS = {"[email]": "email", "[phone]": "phone", "[SSN]": "ssn", "[card]": "card", "~": "home"}
+_MARK = re.compile(r"\[(email|phone|ssn|card|home)-(\d{1,6})\]", re.I)
+_PARTIAL = re.compile(r"(?i)\[(?:e(?:m(?:a(?:i)?)?)?|p(?:h(?:o(?:n)?)?)?|c(?:a(?:r)?)?|ho?m?|ss?|(?:email|phone|card|ssn|home)(?:-\d{0,6})?)?")
 # "\\nsara@..." in a tool call's JSON or a program's output: the n belongs to the escape, not to the address
 # (but in "C:\\data\\t@..." the letter is all the name there is, so it is the address's). A letter, figure or mark of an
 # address or number written as \\u0040 is no border: the word is read whole, as the reader will read it.
@@ -28,8 +31,10 @@ _DRIVE = re.compile(r"(?<!\w)[A-Za-z]:(?=(?:\\[^\\/:*?\"<>|\r\n]+)*\\[^\\/:*?\"<
 # server, or before a further folder, the whole word is hidden
 _IN_PATH = re.compile(r"\\[^\\/\"\s\Wnrtbfu]")
 _ANY_FOLDER = re.compile(r"(?:(?<!\w)[A-Za-z]:|(?<!\\)\\\\[\w.-]+)(?:\\[^\\/:*?\"<>|\r\n]+)+\Z")
-_SPELLED_MARK = re.compile(r"\\u005b((?:email|phone|ssn|card)-\d{1,6})(?:\\u005d|\])|\[((?:email|phone|ssn|card)-\d{1,6})\\u005d", re.I)
+_SPELLED_MARK = re.compile(r"\\u005b((?:email|phone|ssn|card|home)-\d{1,6})(?:\\u005d|\])|\[((?:email|phone|ssn|card|home)-\d{1,6})\\u005d", re.I)
 _LONGEST = len("[email-999999]")
+# "+20 100 123 4567" is one value: redact.py's rule for local numbers takes "100 123 4567", and the country code belongs to it
+_PHONE = re.compile(r"(?:(?<![\w.+-])\+\d{1,3} )?" + R._PHONE_US.pattern)
 _KEEP = 4000                                             # texts remembered, so an unchanged one is not searched again
 
 
@@ -48,6 +53,11 @@ def walk(v, one, number=None):
     if isinstance(v, list):
         return [walk(x, one, number) for x in v]
     return {one(k) if isinstance(k, str) else k: walk(x, one, number) for k, x in v.items()} if isinstance(v, dict) else v
+
+
+def _address(m) -> str:
+    """An address, but not the name of a picture ("logo@2x.png"): files are named in chats that never hid any."""
+    return m.group(0) if re.fullmatch(r"(?i)\dx\.(?:png|jpe?g|gif|webp|svg|avif)", m.group(2)) else R._email(m)
 
 
 class PrivateWords:
@@ -77,21 +87,11 @@ class PrivateWords:
 
     def _sub(self, rule, pattern, text: str) -> str:
         def one(m):
-            said = rule(m) if callable(rule) else rule
-            i = said.find("]") + 1
-            kind, tail = _KINDS.get(said[:i]), said[i:]  # tail: matched with it, but not part of it
-            whole = m.group(0)
-            if kind is None or not whole.endswith(tail):  # redact.py looked at it and left it: a figure, a bot's address
-                return whole
-            return self._assign(kind, whole[:len(whole) - len(tail)]) + tail
+            kind = _KINDS.get(rule(m) if callable(rule) else rule)
+            # None: redact.py looked at it and left it: a figure, a bot's address. A folder named after an address
+            # holds that address's placeholder by now: its value is the folder as it was
+            return self._assign(kind, self.show(m.group(0))) if kind else m.group(0)
         return pattern.sub(one, text)
-
-    def _cards(self, s: str) -> str:
-        out, at = [], 0
-        for a, b in R.card_spans(s):
-            out += [s[at:a], self._assign("card", s[a:b])]
-            at = b
-        return "".join(out) + s[at:]
 
     def _hide_marks(self, text: str) -> str:
         """A literal placeholder-like word that already stands for a value gets its own placeholder."""
@@ -100,37 +100,46 @@ class PrivateWords:
         return _MARK.sub(lambda m: self._assign(m.group(1).lower(), m.group(0))
                          if m.group(0).lower() in self._value else m.group(0), text)
 
-    def _search(self, s: str) -> str:
-        if self.level == "all":
-            s = self._sub(R._email, R._EMAIL, s)
+    def _search(self, s: str, numbers: bool) -> str:
+        """redact.py's own rules in redact.py's own order, with a numbered word for each value."""
+        every = self.level == "all"
+        if every:
+            s = self._sub(R._email if numbers else _address, R._EMAIL, s)
         s = self._sub("[SSN]", R._SSN, s)
-        s = self._cards(s)
-        if self.level == "all":                          # the longer form first: "+20 100 123 4567" is one number
+        if numbers:
+            s = self._sub(R._card, R._CARD, s)
+        if numbers and every:
+            s = self._sub("[phone]", _PHONE, s)
             s = self._sub(R._intl_phone, R._PHONE_INTL, s)
-            s = self._sub(R._us_phone, R._PHONE_US, s)
+            s = self._sub("~", R._HOME_POSIX, s)
+            s = self._sub("~", R._HOME_WIN, s)
         return s
 
-    def _spelled(self, m) -> str:
+    def _spelled(self, m, numbers: bool) -> str:
         plain = re.sub(r"\\u00([0-9a-fA-F]{2})", lambda x: chr(int(x.group(1), 16)), m.group(0))
-        s = self._search(plain)
+        s = self._search(plain, numbers)
         return s if s != plain else m.group(0)
 
-    def hide(self, text: str) -> str:
+    def hide(self, text: str, numbers: bool = True) -> str:
         """text with each personal value as its placeholder. The same value gets the same one for the whole chat: what was
-        sent before stays letter for letter the same, and the provider's cache of it holds."""
+        sent before stays letter for letter the same, and the provider's cache of it holds. numbers: also phone and card
+        numbers and home folders."""
         if not isinstance(text, str) or not text:
             return text
         with self._lock:
-            done = self._seen.get(text)
+            key = (numbers, text)
+            done = self._seen.get(key)
             if done is not None:
-                self._seen.move_to_end(text)
+                self._seen.move_to_end(key)
                 return done
             self._not_ours(text)
             s = self._hide_marks(text)
             s = _FOLDER.sub(self._folder(s), s) if self.level == "all" and _FOLDER.search(s) else s
-            s = "".join(x if i % 2 else self._search(_SPELLED.sub(self._spelled, x) if "\\u00" in x else x)
+            s = "".join(x if i % 2 else self._search(_SPELLED.sub(lambda m: self._spelled(m, numbers), x) if "\\u00" in x else x, numbers)
                         for i, x in enumerate(_ESCAPE.split(s)))
-            return self._keep(text, s)
+            # The pieces were searched one by one. Whatever redact.py's rules still find in the whole text goes too, so
+            # nothing a log would hide leaves the computer because of where the text was split
+            return self._keep(key, self._search(s, numbers))
 
     def _folder(self, text: str):
         """"\\north@..." where the chat knows north@... from elsewhere, and not orth@...: a folder of that name."""
@@ -166,7 +175,7 @@ class PrivateWords:
 
     def _hide_card_int(self, n: int):
         s = str(n)
-        h = self._cards(s)
+        h = self._sub(R._card, R._CARD, s)
         return h if h != s else n
 
     def _keep(self, key, s: str) -> str:
@@ -175,17 +184,21 @@ class PrivateWords:
             self._seen.popitem(last=False)
         return s
 
-    def hide_arguments(self, text):
+    def hide_arguments(self, text, numbers: bool = True):
         """The same for a tool call's JSON (string or object). Each value in it is searched as the text it stands for: in
         the JSON itself "\\\\nsara@..." may be a new line or two characters of a command. An integer whose digits are a card
         number goes out as its placeholder text. One with nothing to hide stays as it was."""
         if not text:
             return text
+        number = self._hide_card_int if numbers else None
+
+        def one(v):
+            return self.hide(v, numbers)
         if not isinstance(text, str):
             with self._lock:
                 self._reserve(text)
-                return walk(text, self.hide, self._hide_card_int)
-        key = ("json", text)
+                return walk(text, one, number)
+        key = ("json", numbers, text)
         with self._lock:
             if key in self._seen:
                 self._seen.move_to_end(key)
@@ -193,33 +206,33 @@ class PrivateWords:
             try:
                 was = json.loads(text)
             except (ValueError, RecursionError):         # cut off, or not JSON
-                return self._keep(key, self.hide(text))
+                return self._keep(key, one(text))
             self._not_ours(text)
             try:
                 self._reserve(was)
-                new = walk(was, self.hide, self._hide_card_int)
+                new = walk(was, one, number)
             except RecursionError:                       # hundreds of lists in one another: searched as the text it is
-                return self._keep(key, self.hide(text))
+                return self._keep(key, one(text))
             return self._keep(key, text if new == was else json.dumps(new, ensure_ascii=False))
 
-    def hide_messages(self, messages) -> list:
+    def hide_messages(self, messages, numbers: bool = True) -> list:
         """The messages to send. The caller's stay as they are, and one with nothing to hide is the same object."""
-        return [self._hide_message(m) if isinstance(m, dict) else m for m in messages or []]
+        return [self._hide_message(m, numbers) if isinstance(m, dict) else m for m in messages or []]
 
-    def _hide_message(self, m: dict) -> dict:
+    def _hide_message(self, m: dict, numbers: bool) -> dict:
         new = {}
         c = m.get("content")
         if isinstance(c, str):
-            h = self.hide(c)
+            h = self.hide(c, numbers)
             if h != c:
                 new["content"] = h
         elif isinstance(c, list):
-            parts = [self._hide_part(p) for p in c]
+            parts = [self._hide_part(p, numbers) for p in c]
             if any(a is not b for a, b in zip(parts, c)):
                 new["content"] = parts
         rc = m.get("reasoning_content")
         if isinstance(rc, str):
-            h = self.hide(rc)
+            h = self.hide(rc, numbers)
             if h != rc:
                 new["reasoning_content"] = h
         calls = m.get("tool_calls")
@@ -228,17 +241,17 @@ class PrivateWords:
             for call in calls:
                 fn = call.get("function") if isinstance(call, dict) else None
                 args = fn.get("arguments") if isinstance(fn, dict) else None
-                h = self.hide_arguments(args)
+                h = self.hide_arguments(args, numbers)
                 out.append(call if h == args else {**call, "function": {**fn, "arguments": h}})
             if any(a is not b for a, b in zip(out, calls)):
                 new["tool_calls"] = out
         return {**m, **new} if new else m
 
-    def _hide_part(self, p):
+    def _hide_part(self, p, numbers: bool):
         if isinstance(p, dict):
             for k in ("text", "content"):                # a text part, or a tool result written as one
                 if isinstance(p.get(k), str):
-                    h = self.hide(p[k])
+                    h = self.hide(p[k], numbers)
                     if h != p[k]:
                         p = {**p, k: h}
         return p

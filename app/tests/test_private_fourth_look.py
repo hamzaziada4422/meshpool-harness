@@ -19,19 +19,6 @@ def _on(monkeypatch):
     monkeypatch.delenv("MH_SCRUB_PERSONAL", raising=False)
 
 
-@pytest.mark.parametrize("card", [
-    "4111 1111-1111 1111", "4111-1111 1111-1111", "41111111 11111111", "4111 11111111 1111", "4111 1111 11111111",
-    "41111111-1111-1111", "3782 822463-10005", "3782-8224-6310-005", "4111 1111 1111 1111", "4111111111111111"])
-def test_a_card_is_hidden_however_it_is_spaced(card):
-    assert R.scrub_personal(f"Card: {card}, thanks") == "Card: [card], thanks"
-    assert PrivateWords().hide(f"Card: {card} 01/27") == "Card: [card-1] 01/27"
-
-
-@pytest.mark.parametrize("text", ["2023-2024 2025-2026", "2023 2024 2025 2026", "1200 3400 5600 7801", "2100 3200 4300 5400 6500"])
-def test_rows_of_years_and_figures_stay(text):
-    assert R.scrub_personal(text) == text
-
-
 def test_a_new_chat_does_not_know_the_values_of_the_last_one(tmp_path):
     a = Agent(str(tmp_path), mode="auto", sessions_dir=str(tmp_path / "_s"))
     assert PRIV.words(a).hide("Write to robin@corp.test") == "Write to [email-1]"

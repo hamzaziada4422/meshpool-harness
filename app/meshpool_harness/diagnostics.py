@@ -40,11 +40,19 @@ def _clean(text: str, key: str = "") -> str:
     home = str(Path.home())
     if len(home) > 1:
         s = s.replace(home, "~")
-    # People paste this report into public issues. Lines arrive uncut (up to the 64 KB tail window), so every
-    # pattern run here must stay fast on long lines.
+    # People paste this report into public issues.
     if "\\u00" in s:                           # an address written as pat\\u0040...; after the keys, whose values end at a space
         s = _no_keys(_PRINTABLE_ESCAPE.sub(lambda m: chr(int(m.group(1), 16)), s), key)
     return scrub_personal(s)
+
+
+def _log_line(line: str, key: str) -> str:
+    """line cleaned, then cut: half an address or half a card number is no longer recognised. Of a very long line only the
+    beginning is looked at, up to a space, so that the report stays quick; its end may still be half a number."""
+    if len(line) <= 4 * _MAX_LINE:
+        return _clean(line, key)[:_MAX_LINE]
+    line = line[:4 * _MAX_LINE]
+    return _clean(line[:line.rfind(" ") + 1], key)[:-30][:_MAX_LINE] or "(a long line without a space)"
 
 
 def _free(path: Path) -> str:
@@ -99,5 +107,4 @@ def report() -> str:
     ]
     tail = _log_tail(log)
     rows.append(f"Last {len(tail)} lines of {log.name}:" if tail else f"{log.name}: empty or not found")
-    # Cleaned before the cut: half an address or half a card number is no longer recognised.
-    return "\n".join([_clean(r, key) for r in rows] + [_clean(ln, key)[:_MAX_LINE] for ln in tail]) + "\n"
+    return "\n".join([_clean(r, key) for r in rows] + [_log_line(ln, key) for ln in tail]) + "\n"

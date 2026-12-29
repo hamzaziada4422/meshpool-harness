@@ -34,8 +34,9 @@ def test_an_address_leaves_as_a_placeholder_and_comes_back(tmp_path, monkeypatch
     a = agent(tmp_path, s, monkeypatch)
     msg = ask(a, f"Her address is {MAIL}, her phone {PHONE}")
     s.close()
-    assert MAIL not in sent(s) and "123 4567" not in sent(s) and "[email-1]" in sent(s)
-    assert msg["content"] == f"Write to {MAIL} or {PHONE}." and deltas(a) == msg["content"]
+    assert MAIL not in sent(s) and "[email-1]" in sent(s)
+    assert PHONE in sent(s)                                       # phone numbers are not looked for in this kind of request
+    assert msg["content"] == f"Write to {MAIL} or [phone-1]." and deltas(a) == msg["content"]
     assert MAIL in a.messages[-1]["content"]                      # the chat itself keeps the real value
 
 

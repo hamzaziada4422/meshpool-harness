@@ -71,7 +71,7 @@ def test_literal_placeholder_beside_unused_one_in_same_message():
 
 def test_card_integer_in_tool_arguments_is_hidden(monkeypatch):
     a = _Agent()
-    req = PRIV.Request(a)
+    req = PRIV.Request(a, numbers=True)
     str_args = json.dumps({
         "card": CARD,
         "nested": [{"card": CARD}],
@@ -128,7 +128,7 @@ def test_card_integer_in_tool_arguments_is_hidden(monkeypatch):
 
 def test_reasoning_content_restored_on_reply_and_hidden_on_send():
     a = _Agent()
-    req = PRIV.Request(a)
+    req = PRIV.Request(a, numbers=True)
     req.body({"messages": [
         {"role": "user", "content": f"Contact {MAIL1} or {PHONE}"},
         {"role": "user", "content": "Template uses [email-1]"},

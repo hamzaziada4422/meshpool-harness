@@ -753,8 +753,7 @@ class SimpleLedger:
             body["temperature"] = temperature
         body.update(extra or {})
         mode = os.environ.get("MH_SCRUB_PERSONAL", "").strip()
-        if mode != "0" and isinstance(body.get("messages"), list) and not getattr(self, "hidden", False):
-            # (hidden: the chat put its own placeholders in already, agent/private.py)
+        if mode != "0" and isinstance(body.get("messages"), list):
             from meshpool_harness.redact import scrub_messages     # default and "1": all personal data; "2": SSNs and card numbers only; "0": off
             body["messages"] = scrub_messages(body["messages"], "sensitive" if mode == "2" else "all")
         if body.get("max_completion_tokens"):            # the profile asked for the newer parameter name

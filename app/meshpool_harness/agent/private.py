@@ -1,8 +1,8 @@
 """Personal data on the chat's own requests. What the person typed, the files the agent read and the results of its tools
-go out with a numbered placeholder ("[email-1]") in place of each email address, phone number, card number and social
-security number (core/private_words.py). The reply comes back with the real values in their place, so the answer reads
-normally and a file or command the model writes holds the real value, never the placeholder. MH_SCRUB_PERSONAL=2 hides only
-card and social security numbers, 0 turns it off. The chat's own history always holds the real values."""
+go out with a numbered placeholder ("[email-1]") in place of each email address and social security number, and where these
+were always taken out also in place of each phone number, card number and home folder (core/private_words.py). The reply comes back with the real values in their place, so the answer reads
+normally and a file or command the model writes holds the real value, never the placeholder. MH_SCRUB_PERSONAL=2 leaves
+out addresses, phone numbers and folders, 0 turns it off. The chat's own history always holds the real values."""
 from __future__ import annotations
 
 import json
@@ -13,7 +13,7 @@ from meshpool_harness.core import private_words as PW
 # start of the conversation, and the provider would read all of it again at full price.
 NOTE = ("Personal details may appear as placeholders such as [email-1] or [phone-2]. Each one stands for one real value. "
         "Write it exactly as it is, brackets included, wherever the real value belongs, also in files and commands: the real "
-        "value is put back on this computer. It may hold spaces, so in a command put it in quotes. Do not explain the placeholders or ask for the values behind them.")
+        "value is put back on this computer. It may hold spaces, so in a command put it in quotes. [home-1] at the start of a path is a folder on this computer. Do not explain the placeholders or ask for the values behind them.")
 
 
 def words(agent):
@@ -53,15 +53,18 @@ def _with_note(messages: list) -> list:
 class Request:
     """One request and its reply. With the setting off every method hands back what it was given."""
 
-    def __init__(self, agent):
+    def __init__(self, agent, numbers: bool = False):
+        """numbers: also phone numbers, card numbers and home folders. For a request that goes through SimpleLedger
+        (core/wire.py), which has always taken them out; it looks once more itself, so what it hid is still hidden."""
         self.words = words(agent)
+        self.numbers = numbers
         self._open: list = []                            # the streams that may still hold back part of a placeholder
 
     def body(self, body: dict) -> dict:
         """A copy of body to send; body itself keeps the real values."""
         if self.words is None or not isinstance(body, dict) or not isinstance(body.get("messages"), list):
             return body
-        return {**body, "messages": _with_note(self.words.hide_messages(body["messages"]))}
+        return {**body, "messages": _with_note(self.words.hide_messages(body["messages"], self.numbers))}
 
     def live(self, fn):
         """fn, given the streamed text with the real values in it."""
@@ -122,20 +125,10 @@ class Helper:
     def __init__(self, agent, phase: str):
         from meshpool_harness.core.client import LiveClient
         self._agent, self._client = agent, LiveClient(phase)
-        if words(agent) is not None:
-            hidden_already(getattr(self._client, "ledger", None))
 
     def chat(self, *, messages, **kw):
-        r = Request(self._agent)
+        r = Request(self._agent, numbers=True)
         return r.reply(self._client.chat(messages=r.body({"messages": messages})["messages"], **kw))
-
-
-def hidden_already(ledger):
-    """ledger, told that what it gets holds placeholders: it does not look again (it would also cut home folder paths to
-    "~", and a path the model then gives back would be another one)."""
-    if ledger is not None:
-        ledger.hidden = True
-    return ledger
 
 
 def _cut_off(choice) -> bool:
