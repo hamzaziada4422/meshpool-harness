@@ -363,6 +363,7 @@ def test_the_key_check_reports_what_the_key_has_spent(monkeypatch):
     def fake_test(vals, fresh=False):
         PS._note_spend({"x-litellm-key-spend": "33.6471", "x-litellm-key-max-budget": "None"})
         return {"ok": True, "detail": "connected", "wire": "openai", "kind": "generic"}
+    monkeypatch.setattr(SV, "_meshpool_key_list", lambda base, key: None)     # no free list here: the chat check decides
     monkeypatch.setattr(SV, "test_connection", fake_test)
     r = SV.onboard({"provider": "meshpool", "key": "sk-mp-1234567890"})
     assert r["ok"] and r["spend"] == {"spent": 33.6471, "budget": None}, r
@@ -371,6 +372,7 @@ def test_the_key_check_reports_what_the_key_has_spent(monkeypatch):
 def test_a_key_with_no_credit_is_told_where_to_add_it(monkeypatch):
     from meshpool_harness.core import endpoint as EP
     from meshpool_harness.ui import server as SV
+    monkeypatch.setattr(SV, "_meshpool_key_list", lambda base, key: None)     # no free list here: the chat check decides
     monkeypatch.setattr(SV, "test_connection", lambda vals, fresh=False: {"ok": False, "status": 402, "detail": "x"})
     assert SV.onboard({"provider": "meshpool", "key": "sk-mp-1"})["no_credit"] is True
     monkeypatch.setattr(SV, "test_connection", lambda vals, fresh=False: {

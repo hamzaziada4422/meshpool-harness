@@ -206,3 +206,11 @@ def test_a_typed_model_still_uses_the_chat_check(home, gw, monkeypatch):  # noqa
     assert r["ok"] is True, r
     assert any(p[0] == "POST" and p[2] == "typed-one" for p in g.seen), g.seen
     assert C.read()["MH_MODEL"] == "typed-one"
+
+
+def test_a_masked_key_is_told_as_masked_and_never_sent(home, gw, monkeypatch):  # noqa: F811
+    from meshpool_harness import provider_setup as PS
+    sent = []
+    monkeypatch.setattr(PS, "_get", lambda *a, **k: sent.append(a) or (0, None, "cannot encode"))
+    r = S.onboard({"provider": "meshpool", "key": "sk-abc \u2026 def"})
+    assert not r["ok"] and "looks masked" in r["detail"] and not sent

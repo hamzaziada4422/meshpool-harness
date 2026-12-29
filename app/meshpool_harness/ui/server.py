@@ -533,6 +533,8 @@ def onboard(body: dict) -> dict:
     if which == "custom" and not model:
         return {"ok": False, "detail": "Enter a model the provider serves."}
     from meshpool_harness import providers as PV
+    if PV.key_problem(key):                              # masked or mangled: said before anything is sent
+        return {"ok": False, "detail": PV.key_problem(key), "endpoint": base, "status": 0, "no_credit": False}
     was_meshpool = (C.read().get("MH_PROVIDER") or "meshpool") == "meshpool" and (
         PV.host(PV.key_base()).endswith("meshpool.ai") or bool(local))
     probe = model or (PV.DEFAULT_MODEL if which == "meshpool" else "")

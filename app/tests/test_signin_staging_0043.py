@@ -57,6 +57,7 @@ def test_a_signed_in_key_is_checked_and_saved_on_production_with_a_model_it_serv
         if vals.get("MH_MODEL") == "meshpool-balanced":
             return {"ok": True, "wire": "openai"}
         return {"ok": False, "status": 404, "missing_model": True, "detail": "no such model"}
+    monkeypatch.setattr(S, "_meshpool_key_list", lambda base, key: None)     # no free list here: the chat check decides
     monkeypatch.setattr(S, "test_connection", check)
     monkeypatch.setattr(S, "_served_default", lambda base, key: "meshpool-balanced")
     r = S.onboard({"provider": "meshpool", "key": "sk-mp-" + "a" * 40})
@@ -70,6 +71,7 @@ def test_without_staging_the_key_still_goes_to_the_default_gateway(home, monkeyp
     monkeypatch.delenv("MESHPOOL_BASE_URL", raising=False)
     assert S.meshpool_gateway() == ""
     seen = []
+    monkeypatch.setattr(S, "_meshpool_key_list", lambda base, key: None)     # no free list here: the chat check decides
     monkeypatch.setattr(S, "test_connection", lambda vals, fresh=False: seen.append(vals) or {"ok": True, "wire": "openai"})
     assert S.onboard({"provider": "meshpool", "key": "sk-mp-" + "b" * 40})["ok"]
     assert seen[0]["MESHPOOL_BASE_URL"].startswith("https://llm.meshpool.ai")

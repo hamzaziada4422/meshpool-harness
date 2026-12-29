@@ -68,6 +68,7 @@ def test_u_ob4_a_refused_key_gets_a_short_message_for_the_chosen_provider(home, 
 
 
 def test_u_ob4_other_failures_keep_their_own_explanation(home, monkeypatch):  # noqa: F811
+    monkeypatch.setattr(SV, "_meshpool_key_list", lambda base, key: None)     # no free list here: the chat check decides
     monkeypatch.setattr(SV, "test_connection", lambda vals, fresh=False: {"ok": False, "status": 429, "detail": "Busy (429)."})
     assert SV.onboard({"provider": "meshpool", "key": "sk-1"})["detail"] == "Busy (429)."
 
