@@ -86,7 +86,7 @@ def _named_in(p: Path, said: str, root: Path | None = None) -> bool:
     if not name:
         return False
     esc = _SEP.pattern.join(re.escape(w) for w in name.split(" "))
-    bare = r"|(?![^\W_])(?!\.[a-z0-9]|/|[_-][^\W_]|[ \t]+[\w-]+\.pdf)" if sum(c.isalpha() for c in name) >= _MIN_NAME_LETTERS else ""
+    bare = r"|(?![^\W_])(?!\.[a-z0-9]|/|[_-][^\W_]|[^\S\r\n]+[\w-]+\.pdf)" if sum(c.isalpha() for c in name) >= _MIN_NAME_LETTERS else ""
     for m in re.finditer(rf"(?<![^\W_])(?<![^\W_][_-]){esc}(?:\.pdf(?![^\W_]){bare})", said):
         before = said[:m.start()]
         if not before.endswith("/") or _own_folder(p, before, root):   # "client-a/metrics.pdf" is not client-b's file

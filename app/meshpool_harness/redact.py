@@ -38,10 +38,11 @@ _EMAIL_KEEP = {"git", "noreply", "no-reply", "root", "user"}            # a git 
 _EMAIL_KEEP_DOMAIN = ("example.com", "example.org", "example.net", "localhost")
 _SSN = re.compile(r"(?<![\w-])\d{3}-\d{2}-\d{4}(?![\w-])")
 # in one piece, or in the groups printed on a card: "4111 1111 1111 1111 01/27" is a card and its date, not one long number
-_CARD = re.compile(r"(?<![\w-])(?<!\d\.)(?:\d{4}([ -])\d{4}\1\d{4}\1\d{4}(?:\1\d{1,3}(?![\w/-]))?|\d{4}([ -])\d{6}\2\d{4,5}|\d{13,19})(?![\w-])(?!\.\d)")
+_CARD = re.compile(r"(?<![\w-])(?<!\d\.)(?:\d{4}([ -])\d{4}\1\d{4}\1\d(?:\d{3})?|\d{4}([ -])\d{6}\2\d{4,5}|\d{13,19})(?![\w-])(?!\.\d)")
+_CARD_LONG = re.compile(r"(?<![\w-])(?<!\d\.)\d{4}([ -])\d{4}\1\d{4}\1\d{4}\1\d{1,3}(?![\w-])(?!\.\d)")      # 17 to 19 digits, looked for first
 # an area code and an exchange start with 2 to 9: "(120) 340 1250" in a row of figures is not a phone number
 _PHONE_US = re.compile(r"(?<![\w.+-])(?:\+?1[ .-]?)?(?:\([2-9]\d{2}\)[ .-]?|[2-9]\d{2}[ .-])[2-9]\d{2}[ .-]\d{4}(?![\w-])"
-                       r"|(?<![\w.+-])0\d{2}[ .-]\d{3}[ .-]\d{4}(?![\w-])")               # 011-234-5678: no figure begins with a 0
+                       r"|(?<![\w.+-])(?:0\d{2}[ .-]|\(0\d{2}\)[ .-]?)\d{3}[ .-]\d{4}(?![\w-])")               # 011-234-5678: no figure begins with a 0
 _US_ROW = re.compile(r"[2-9]\d{2} [2-9]\d{2} \d{4}")
 _ROW_FIGURE = re.compile(r"(?<![\w.,-])\(?-?\d[\d,]*(?:\.\d+)?\)?%?(?![\w.,-])")
 _PHONE_INTL = re.compile(r"(?<![\w.+-])\+(?!\d{16})\d{1,3}(?:[ .-]?\(?\d{1,5}\)?){2,5}(?![\w-])")
@@ -69,11 +70,10 @@ def _card(m: "re.Match") -> str:
         return m.group(0)
     digits = re.sub(r"\D", "", m.group(0))
     # card numbers begin with 2 to 6 (one kind with 9792) and have 14 digits or more: a time stamp or a budget does not.
-    # Behind the word "card" any number that adds up is one. A fifth group is the end of a card of 17 to 19 digits, or the
-    # code from its back
+    # Behind the word "card" any number that adds up is one. A fifth group belongs to it unless the first 16 are a card
     looks = len(digits) > 13 and (2 <= int(digits[0]) <= 6 or digits.startswith("9792")) or \
         _CARD_CUE.search(m.string[max(0, m.start() - 30):m.start()])
-    return "[card]" if looks and (_luhn(digits) or len(groups) == 5 and _luhn(digits[:16])) else m.group(0)
+    return "[card]" if looks and _luhn(digits) and not (len(groups) == 5 and _luhn(digits[:16])) else m.group(0)
 
 
 def _email(m: "re.Match") -> str:
@@ -142,7 +142,7 @@ def scrub_personal(text: str) -> str:
         return s
     s = _EMAIL.sub(_email, s)
     s = _SSN.sub("[SSN]", s)
-    s = _CARD.sub(_card, s)
+    s = _CARD.sub(_card, _CARD_LONG.sub(_card, s))
     s = _PHONE_US.sub(_us_phone, s)
     s = _PHONE_INTL.sub(_intl_phone, s)
     s = _HOME_POSIX.sub("~", s)
@@ -173,7 +173,7 @@ def scrub_sensitive(text: str) -> str:
     s = str(text or "")
     if not s:
         return s
-    return _CARD.sub(_card, _SSN.sub("[SSN]", s))
+    return _CARD.sub(_card, _CARD_LONG.sub(_card, _SSN.sub("[SSN]", s)))
 
 
 def scrub_messages(messages, level: str = "all"):

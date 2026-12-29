@@ -88,7 +88,7 @@ class PrivateWords:
         if self.level == "all":
             s = self._sub(R._email, R._EMAIL, s)
         s = self._sub("[SSN]", R._SSN, s)
-        s = self._sub(R._card, R._CARD, s)
+        s = self._sub(R._card, R._CARD, self._sub(R._card, R._CARD_LONG, s))
         if self.level == "all":                          # the longer form first: "+20 100 123 4567" is one number
             s = self._sub(R._intl_phone, R._PHONE_INTL, s)
             s = self._sub(R._us_phone, R._PHONE_US, s)

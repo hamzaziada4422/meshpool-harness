@@ -17,7 +17,6 @@ from meshpool_harness.core import private_words as WORDS  # noqa: E402
 
 @pytest.mark.parametrize("text", [
     "4000 0000 0000 0000 006",                           # a card of 19 digits
-    "4111 1111 1111 1111 123",                           # a card of 16 and the code from its back
     "4111-1111-1111-1111",
     "6759 0000 0000 0011 15",                            # a card of 18 digits
     "9792000000000003",
@@ -26,7 +25,17 @@ def test_a_card_in_groups_is_hidden_whole(text):
     assert WORDS.PrivateWords("all").hide(f"pay with {text} today") == "pay with [card-1] today"
 
 
+@pytest.mark.parametrize("text, out", [
+    ("4111 1111 1111 1111 42", "[card-1] 42"), ("4111 1111 1111 1111 123", "[card-1] 123"),
+    ("4111 1111 1111 1111 01/27", "[card-1] 01/27"), ("4000 0000 0000 0000 006/01/27", "[card-1]/01/27"),
+    ("Card: 4222 2222 2222 2", "Card: [card-1]"),
+])
+def test_what_stands_behind_a_card_is_not_part_of_it(text, out):
+    assert WORDS.PrivateWords("all").hide(text) == out
+
+
 @pytest.mark.parametrize("text", [
+    "Office: (011) 234-5678",
     "Phone: +44.20.7946.0958",
     "Office (Johannesburg): 011-234-5678",
     "Customer 202 555 0142\nTotals 100 200 300",
@@ -98,6 +107,7 @@ def test_a_reply_cut_off_inside_a_placeholder_does_not_leave_the_piece_in_a_file
     ("/work/Metrics Overview.pdf", "a DCF from Metrics Overview 2024.pdf", False),
     ("/work/Metrics Overview.pdf", "a DCF from Metrics Overview please", True),
     ("/work/Metrics Overview.pdf", "a DCF from Metrics Overview\nAppendix.pdf", True),
+    ("/work/Metrics Overview.pdf", "a DCF from Metrics Overview\u00a02024.pdf", False),
     ("/work/Metrics Overview 2024.pdf", "a DCF from Metrics Overview 2024.pdf", True),
 ])
 def test_only_the_file_that_is_named_is_read_ahead(path, said, named):
