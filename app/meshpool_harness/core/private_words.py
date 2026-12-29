@@ -21,10 +21,11 @@ _PARTIAL = re.compile(r"(?i)\[(?:e(?:m(?:a(?:i)?)?)?|p(?:h(?:o(?:n)?)?)?|c(?:a(?
 PIECE = re.compile(r"(?i)\[(?:email|phone|card|ssn)-\d{0,6}\Z")      # what a reply cut off inside a placeholder ends on ("row[c" is code)
 # Nothing is guessed about these: "\\nsara@..." may be a new line or a folder, "o'brien@..." and "sara@corp\\u002etest" are cut
 # in two by redact.py's rule, and "sara@corp.test.csv" is a file. Such an address gets no word of its own and goes out the way it did before there were any
-_BEFORE = re.compile(r"(?:\\|%|\w['\u2019]|[\u0300-\u036f]|\x1b\[[\d;]*)\Z")
+_BEFORE = re.compile(r"(?:\\|%|\w['\u2019]|[\u0300-\u036f]|(?:\x1b|\\(?:0?33|x1[bB]|u001[bB]|e))\[[\d;]*)\Z")
 _AFTER = re.compile(r"\\(?:u[0-9a-fA-F]{4}|x[0-9a-fA-F]{2})|[.-]\w")
 # ... but a sign in front ("-sara@..." in a list of changes) and a word of another script written against it are no part of it
 _LEAD = re.compile(r"(?:.*[^\x00-\u024f\u1e00-\u1eff])?[+.-]*")
+_NAME_GOES_ON = re.compile(r"[\u0080-\u024f\u1e00-\u1eff]|[+.-]\Z")     # what stands in front of the rest of a name in two scripts
 _FILE = frozenset("csv tsv pdf doc docx xls xlsx xlsm xlsb ppt pptx odt ods odp rtf txt log json xml yml yaml htm html eml msg pst mbox ics vcf png jpg jpeg gif "
                   "webp avif svg tif tiff gz tar rar bak tmp tgz xz zst asc sig gpg pgp key pem crt cer csr pfx ovpn conf cfg ini env jsonl ndjson parquet sql "
                   "sqlite db dat old orig lock heic bmp wav avi pages numbers js ts css exe dmg pkg msi".split())
@@ -55,10 +56,12 @@ def walk(v, one, number=None):
 def _unclear(m, lead: str, address: str) -> bool:
     """An address of which nobody can say where it begins or ends, or whether it is one."""
     labels = m.group(2).lower().split(".")
+    if not lead.isascii() and (not address[:1].isalpha() or _NAME_GOES_ON.search(lead)):
+        return True
     return not re.match(r"[A-Za-z0-9_]", address) or not address.isascii() or labels[-1] in _FILE or \
         labels[-1] in _FILE_OR_DOMAIN and len(labels) > 2 or \
         _AFTER.match(m.string, m.end()) is not None or \
-        lead.isascii() and _BEFORE.search(m.string, max(0, m.start() - 24), m.start()) is not None
+        lead.isascii() and _BEFORE.search(m.string, max(0, m.start() - 60), m.start()) is not None
 
 
 class PrivateWords:
@@ -100,14 +103,15 @@ class PrivateWords:
         return _MARK.sub(lambda m: self._assign(m.group(1).lower(), m.group(0))
                          if m.group(0).lower() in self._value else m.group(0), text)
 
-    def _addresses(self, s: str, always: bool) -> str:
-        """always: the request is one that always hid addresses, so an unclear one is "[email]" there; others send it as it is."""
+    def _addresses(self, s: str, always: bool, before: str = "") -> str:
+        """always: the request is one that always hid addresses, so an unclear one is "[email]" there; others send it as it is.
+        before: the letter that stands in front of s."""
         def one(m):
             if R._email(m) != "[email]":                 # a git remote, a bot's address
                 return m.group(0)
             lead = _LEAD.match(m.group(1)).group(0)
             address = m.group(0)[len(lead):]
-            if _unclear(m, lead, address):
+            if _unclear(m, lead if m.start() else before + lead, address):
                 return "[email]" if always else m.group(0)
             return lead + self._assign("email", address)
         if self.level == "all":
@@ -179,16 +183,25 @@ class PrivateWords:
             return text
         number = self._hide_card_int if numbers else None
 
-        def numbers_in(v):
-            """The numbers are looked for in the text as JSON writes it, as they always were in arguments."""
-            return json.loads(self._numbers(json.dumps(v, ensure_ascii=False)))
+        def as_written(v, rule):
+            """Numbers and folders are looked for in the text as JSON writes it, as they always were in arguments."""
+            return json.loads(rule(json.dumps(v, ensure_ascii=False)))
+
+        def alone(m):
+            """In JSON a letter behind a value may be an escape, and the value stood alone there."""
+            before = m.string[max(0, m.start() - 1):m.start()]
+            return as_written(self._addresses(m.group(0), True, before if before.isalpha() else ""), self._numbers)
 
         def one(v):
             v = self.hide(v, False, numbers)
             if numbers and v:
-                if isinstance(text, str) and "\\u" in text:       # there a letter behind a value was an escape, and the value stood alone
-                    v = _ASCII.sub(lambda m: numbers_in(self._addresses(m.group(0), True)), v)
-                v = self._folders(numbers_in(v))
+                if isinstance(text, str) and "\\u" in text:
+                    v = _ASCII.sub(alone, v)
+                v = as_written(v, self._numbers)
+                try:
+                    v = as_written(v, self._folders)
+                except ValueError:                       # the folder took the \\ of a \\" along
+                    v = self._folders(v)
             return v
         if not isinstance(text, str):
             with self._lock:
@@ -208,13 +221,13 @@ class PrivateWords:
             try:
                 was = json.loads(text, object_pairs_hook=pairs)
             except (ValueError, RecursionError):         # cut off, or not JSON
-                return self._keep(key, one(text))
+                return self._keep(key, self.hide(text, numbers))
             self._not_ours(text)
             try:
                 self._reserve(was)
                 new = walk(was, one, number)
             except RecursionError:                       # hundreds of lists in one another: searched as the text it is
-                return self._keep(key, one(text))
+                return self._keep(key, self.hide(text, numbers))
             return self._keep(key, text if new == was and not twice else json.dumps(new, ensure_ascii=False))
 
     def hide_messages(self, messages, numbers: bool = True) -> list:

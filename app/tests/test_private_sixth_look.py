@@ -164,7 +164,31 @@ def test_a_home_folder_named_after_an_address_is_as_before():
     for text in (r"Open C:\Users\nina@acme.io\a.txt", r"Open C:\Users\nina@acme.io.old\a.txt"):
         w = PrivateWords()
         assert w.hide(text) == R.scrub_personal(text) == r"Open ~\a.txt"
-        assert json.loads(PrivateWords().hide_arguments(json.dumps({"path": text}))) == {"path": r"Open ~\a.txt"}
+        assert PrivateWords().hide_arguments(json.dumps({"path": text})) == R.scrub_personal(json.dumps({"path": text}))
+
+
+@pytest.mark.parametrize("value", ["C:\\Users\\alice\\report.txt", "type C:\\Users\\alice\\a.txt", "# jobs\n/home/alice/run.sh\n/home/bob/run.sh\n", "cd /home/alice/work",
+                                   "/Users/omar", "C:/Users/bob/a.txt", "\t/home/alice/x", "/home/bob\n", "x=/home/bob/a and C:\\Users\\bob"])
+def test_a_home_folder_in_a_tool_call_is_sent_as_before(value):
+    """There is no word to come back by: a folder that was sent as written still is, or the model writes "~" into a file."""
+    for args in (json.dumps({"v": value}), json.dumps({"v": value}, ensure_ascii=False), json.dumps({"v": value})[:-2]):
+        assert PrivateWords().hide_arguments(args) == R.scrub_personal(args)
+        assert PrivateWords().hide_arguments(args, False) == args
+    assert json.loads(PrivateWords().hide_arguments(json.dumps({"v": 'echo "/home/bob"'}))) == {"v": 'echo "~"'}
+
+
+@pytest.mark.parametrize("text", [r'echo -e "\033[32msara@corp.io"', r"\x1b[1;31msara@corp.io", "\x1b[38;2;100;200;100;48;2;100;200;100msara@corp.io",
+                                  "\u0645\u062d\u0645\u062f2024@corp.io", "\u0418\u0432\u0430\u043d_petrov@corp.io", "\u0645\u062d\u0645\u062f.ali@corp.io"])
+def test_a_name_in_two_scripts_and_a_colour_code_are_sent_as_before(text):
+    w = PrivateWords()
+    assert w.hide(text, False) == text and w.hide(text) == R.scrub_personal(text) and not w._value
+    assert not PrivateWords().hide_arguments(json.dumps({"v": text})).count("[email-")
+
+
+def test_a_name_with_an_accent_beside_an_escaped_letter_is_not_cut_in_two():
+    for args in (r'{"v": "m\u00fcller.anna@corp.io\u0647"}', r'{"v": "andr\u00e9.smith@corp.io\u0647"}'):
+        w = PrivateWords()
+        assert "corp.io" not in w.hide_arguments(args) and not w._value
 
 
 def test_what_is_written_against_an_address_is_no_part_of_it():
