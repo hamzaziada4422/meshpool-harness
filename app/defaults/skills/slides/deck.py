@@ -646,16 +646,50 @@ def _safe_sum(how):
 
 def _shown(text):
     """(signed mantissa, decimals, scale, is_pct) of the first amount in the text, or None."""
-    refs = next((r for t in _readings(text) for r in [_extract_refs(t)] if r), [])
-    if not refs:
+    try:
+        text = str(text)
+    except Exception:
         return None
-    _, mant, mult, is_pct, _, _ = refs[0]
-    cleaned = _clean_scan(_joined(text) if not re.search(r"\d", str(text)) else text)
-    m = re.search(r"\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+\.\d+|\d+", _clean_scan(text)) or re.search(r"\d+(?:\.\d+)?", cleaned.replace(",", ""))
-    dec = len((m.group() if m else str(mant)).replace(",", "").partition(".")[2])
-    aa = _amounts_of(text)
-    signed = -mant if isinstance(aa, list) and aa and aa[0][0] < 0 else mant
-    return signed, dec, mult, is_pct
+    year = r"(?:19|20)\d{2}"
+    for reading in _readings(text):
+        s = _clean_scan(reading)
+        m = _AMT_RE.search(s)
+        if not m:
+            continue
+        rest = s[m.end():]
+        # A minus after a year can look like a range.
+        if re.fullmatch(year, m.group()) and re.match(r"[\s:,]", rest) and _AMT_RE.match(_mask_non_amounts(s), m.start()):
+            tail = rest.lstrip()
+            dated = tail.startswith(":") or re.search(r"\b(?:in|FY|CY)\s*$", s[:m.start()], re.I)
+            if tail.startswith((":", ",")):
+                tail = tail[1:].lstrip()
+            elif tail.startswith("-") and not dated:
+                tail = ""
+            after = _AMT_RE.match(tail) or (_IN_BRACKETS.fullmatch(tail) and _AMT_RE.search(tail))
+            if after:
+                dated_amount = dated and not re.fullmatch(year, after.group()) and _AMT_RE.match(_mask_non_amounts(tail), after.start())
+                if dated_amount or _extract_amounts(after.group()):
+                    s, m = tail, after
+
+        start = m.start("num")
+        group = re.match(r"\d{1,3}(?: \d{3})+(?!\d|,\d)", s[start:])
+        # A label such as "phase 5" cannot start a grouped amount.
+        if group and _AMT_RE.match(_mask_non_amounts(s), m.start()):
+            joined = s[:start] + _joined(group.group()) + s[start + group.end():]
+            if _AMT_RE.match(joined, m.start()):
+                s = joined
+
+        refs = _extract_refs(s)
+        m = _AMT_RE.search(_RANGE.sub(r"\1\3 to \2\3", _clean_scan(s)))
+        if not refs or not m:
+            continue
+        val, mant, mult, is_pct, _, _ = refs[0]
+        if not math.isfinite(val):
+            return None
+        signed, _, _ = _amounts_of(s)[0]
+        dec = len(m.group("num").partition(".")[2])
+        return math.copysign(mant, signed), dec, mult, is_pct
+    return None
 
 
 def _sum_fits(text, got):
