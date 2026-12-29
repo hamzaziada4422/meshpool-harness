@@ -2549,6 +2549,12 @@ class Session:
         self._bind_always(a)                         # "Allow in this chat" goes with the chat, not the agent
         a.no_internet = self.no_internet
         self.agent, self.harness = a, new
+        # the chat's chosen effort travels with it; Off does not go to an outside agent, which sends it as a level
+        if self.effort and not (self.effort == "off" and new["type"] in ("acp", "pi")):
+            try:
+                self._apply_effort()
+            except Exception as _e:  # noqa: BLE001
+                swallowed(_e, "ui.agent_api.Session.handoff")
         if self.cp:                                   # Meshpool's agent books by its tools, an outside agent by scan
             a_out = new["type"] in ("acp", "pi")
             self.cp.mode = "scan" if a_out else "journal"

@@ -7941,6 +7941,7 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
         """One model call, on the run's trace: did it answer, was it cut off (finish length), tokens, seconds."""
         from meshpool_harness.core import runtrace as RT
         t0 = time.time()
+        self._began = {}                                 # when the thinking and the first word came (runtrace.llm)
         try:
             reply, flag = self._chat_call_raw(turn)
         except BaseException as e:
@@ -8010,6 +8011,8 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
                         nonlocal streamed
                         if self._stop or getattr(self, "_gen", 0) != gen:      # abandoned: it says nothing more, and ends
                             raise Interrupted()
+                        if not streamed and isinstance(getattr(self, "_began", None), dict):
+                            self._began.setdefault("text", time.time())
                         streamed = True
                         self._delta(t)
                     hid = PRIV.Request(self)
@@ -8960,17 +8963,24 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
                         self.emit({"type": "thought", "text": "".join(thought)[-20000:], "final": True})
                         thought.clear()
 
+                def began(what):
+                    if not aux and isinstance(getattr(self, "_began", None), dict):
+                        self._began.setdefault(what, time.time())
+
                 def on_text(t):
                     nonlocal got_text
                     check()
                     if not got_text:
                         flush_thought()
+                    if t:                                # empty while a masked word is held back
+                        began("text")
                     got_text = True
                     parts.append(t)
                     self._delta(t)
 
                 def on_reasoning(t):
                     check()
+                    began("thought")
                     if not thinking and not got_text:
                         thinking.append(1)
                         self.emit({"type": "status", "text": "Thinking…"})

@@ -24,7 +24,8 @@ step, no stop reason, and 100 patches as a file name only) has the same fields:
     offer_nudge, user_steer), model, tool, input_ref and output_ref (the full bodies in blobs/: the whole patch, the
     whole command, the whole reply), status, result_summary (for a check: "8 passed, 4 failed: B23, B45"),
     input_tokens, cached_tokens, output_tokens, cost_usd (from the usage ledger records of the turn's task, helpers
-    included, so no call is left out), model_calls, duration_ms.
+    included, so no call is left out), model_calls, duration_ms. A model step also has first_ms, when the first thinking
+    or word came, and text_ms, when the first word of the reply came (None when there was none, or it was not streamed).
 
 step_id counts every model step and every tool step of the chat, once, in the order they ran: that is the one step
 count. render_log() turns the trace into a readable Markdown log of the whole chat (also log.md in the session folder,
@@ -406,11 +407,16 @@ def llm(agent, ok: bool, started: float, reply=None, error: str = "") -> None:
     else:
         summary = f"reply, {len(str(msg.get('content') or '')):,} characters" if msg else "reply"
     u = _usage_delta(agent, st)
+    began = getattr(agent, "_began", None) or {}
+
+    def ms(t):
+        return None if t is None else max(0, int((t - started) * 1000))
     row = {"ev": "llm", "step_id": sid, "turn_id": st["turn"], "kind": "model", "trigger": trig,
            "model": _model(agent), "tool": None,
            "input_ref": _blob(agent, f"{sid}_input.txt", _messages_body(new_in)),
            "output_ref": _blob(agent, f"{sid}_output.txt", body),
            "status": status, "result_summary": summary, **u, "duration_ms": int((time.time() - started) * 1000),
+           "first_ms": ms(min(began.values(), default=None)), "text_ms": ms(began.get("text")),
            "ok": ok, "finish": finish, "usage": (reply or {}).get("usage") if isinstance(reply, dict) else None,
            "s": round(time.time() - started, 2), "error": scrub(error)[:600]}
     if why and trig != "user":

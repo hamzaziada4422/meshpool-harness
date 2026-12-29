@@ -5,6 +5,8 @@ Every part is given a Box, a rectangle in inches. A page has one, `page.body`; c
 edges line up by themselves. Text goes down in size only as far as MIN; what still does not fit, overlaps or leaves the
 page is printed by save(), so a script never fails without saying so and never hides a fault either.
 """
+import ast
+import bisect
 import copy
 import datetime as dt
 import math
@@ -26,10 +28,12 @@ from pptx.oxml.ns import qn
 from pptx.util import Emu, Inches, Pt
 
 W, H, EDGE, GAP = 13.333, 7.5, 0.6, 0.35
-TITLE, HEAD, BODY, MIN, TABLE, TABLE_MIN, LABEL, SOURCE, FIGURE, COVER = 24, 16, 16, 14, 14, 12, 12, 10, 34, 40
+TITLE, HEAD, HEAD_LOW, BODY, MID, MIN, TABLE, TABLE_MID, TABLE_MIN, LABEL, SOURCE, FIGURE, COVER = 24, 18, 16, 18, 16, 14, 16, 14, 12, 12, 10, 34, 40
+AIR, TALL = 24, 1.8           # points between paragraphs at most, and how far the rows of a table may spread, when the page has room
+ASKED = 1                     # the step of the type sizes a script's boxes are read at: 16 points for words
 # A screen, and a sheet that is printed and read in the hand: a teaser, a fact sheet, a tear sheet.
-_SCREEN = dict(W=W, H=H, EDGE=EDGE, GAP=GAP, TITLE=TITLE, HEAD=HEAD, BODY=BODY, MIN=MIN, TABLE=TABLE, TABLE_MIN=TABLE_MIN, LABEL=LABEL, SOURCE=SOURCE, FIGURE=FIGURE, COVER=COVER)
-_SHEET = dict(W=8.27, H=11.69, EDGE=0.7, GAP=0.28, TITLE=18, HEAD=12, BODY=11, MIN=10, TABLE=10, TABLE_MIN=9, LABEL=9, SOURCE=8, FIGURE=24, COVER=30)
+_SCREEN = dict(W=W, H=H, EDGE=EDGE, GAP=GAP, TITLE=TITLE, HEAD=HEAD, HEAD_LOW=HEAD_LOW, BODY=BODY, MID=MID, MIN=MIN, TABLE=TABLE, TABLE_MID=TABLE_MID, TABLE_MIN=TABLE_MIN, AIR=AIR, TALL=TALL, ASKED=ASKED, LABEL=LABEL, SOURCE=SOURCE, FIGURE=FIGURE, COVER=COVER)
+_SHEET = dict(W=8.27, H=11.69, EDGE=0.7, GAP=0.28, TITLE=18, HEAD=12, HEAD_LOW=12, BODY=11, MID=10, MIN=10, TABLE=10, TABLE_MID=10, TABLE_MIN=9, AIR=14, TALL=1.35, ASKED=0, LABEL=9, SOURCE=8, FIGURE=24, COVER=30)
 INK, PAPER, DARK, TINT, MAIN, MARK, MUTED, GOOD, BAD = (TC.TEXT_1, TC.BACKGROUND_1, TC.TEXT_2, TC.BACKGROUND_2, TC.ACCENT_1,
                                                        TC.ACCENT_2, TC.ACCENT_3, TC.ACCENT_4, TC.ACCENT_5)
 COLORS = {"ink": "22282B", "dark": "183A37", "tint": "EEF2F1", "main": "1F6F68", "mark": "C8553D", "muted": "A3ADB0",
@@ -122,6 +126,10 @@ class _Figures(dict):
         raise KeyError(f"{key!r} is not in d.figures(); figures defined: {have}")
 
 
+PROOFS = ("numbers", "bars", "line", "bridge", "table", "compare", "timeline", "steps", "picture", "text")
+_NO_SPACE = re.compile(r"[\u3040-\u30ff\u31f0-\u31ff\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff\uff66-\uff9f\u0e00-\u0eff\u1000-\u109f\u1780-\u17ff]")
+
+
 class Deck:
     """Deck(colors={"main": "7A3E2B"}, font="Calibri"): the look, set once in the theme. Right to left when rtl=True.
     paper="A4" or "Letter": upright sheets to print, with type for reading in the hand."""
@@ -130,6 +138,7 @@ class Deck:
         globals().update({**_SHEET, **({"W": 8.5, "H": 11.0} if str(paper).lower() == "letter" else {})} if paper else _SCREEN)
         self.prs, self.rtl, self.font, self.pages, self.faults, self.notes = Presentation(), rtl, font, [], [], []
         self._figs, self._fig_norms, self._given, self._figures_called = _Figures(), {}, [], False
+        self.story, self.hues, self.material = None, {}, []       # outline(), options(), given()
         self.colors = {**COLORS, **{k: str(v).lstrip("#").upper() for k, v in (colors or {}).items() if k in COLORS}}
         self.prs.slide_width, self.prs.slide_height = Inches(W), Inches(H)
         _font["wider"] = _WIDER.get(font.lower(), (1.0, 1.03))
@@ -140,7 +149,11 @@ class Deck:
         """One table of the deck's figures: f = d.figures({"revenue 2026": "EUR 8.9m", "staff": "120"}). Returns a dict of
         names to the text to write. May be called again to add more."""
         self._figures_called = True
+        hows = self.__dict__.setdefault("_fig_how", {})
         for name, val in dict(table).items():
+            how = None
+            if isinstance(val, (tuple, list)) and len(val) == 2:     # (text to write, how it came about)
+                val, how = val[0], str(val[1])
             key, text = str(name), str(val)
             norm = re.sub(r"\s+", "", key.lower())
             old_name, old_val = self._fig_norms.setdefault(norm, (key, text))
@@ -149,7 +162,195 @@ class Deck:
                 self.notes += [note] * (note not in self.notes)
             self._figs[key] = text
             self._given.append((key, text))
+            hows[key] = how
         return self._figs
+
+    def given(self, *files, text=""):
+        """The files the figures come from, relative to the folder the script runs in. text: the lines with a figure that the person wrote in the chat."""
+        self.material = [str(f) for f in files]
+        self._given_text, self._given_called = str(text or ""), True
+
+    # ------------------------------------------------------------------------- what a reader notices, said by save()
+    def _advice(self):
+        """[(slide, what)]: nothing is broken, but a reader would stumble. Never a fault: one that breaks says nothing."""
+        out = []
+        for look in (self._story_advice, self._reader_advice):
+            try:
+                out += [x for x in look() if x not in out]
+            except Exception as e:
+                print(f"A look at the pages did not run ({look.__name__}, {type(e).__name__}: {str(e)[:120]}).")
+        return sorted(out, key=lambda x: x[0])
+
+    def outline(self, answer, pages):
+        """The deck's story, written before any page: d.outline("Expand into North first.", [("North grew 18% in 2026", "bars", ["north rev"])]).
+        answer: the deck's answer in one sentence. pages: list of (title, proof, figures) for each content page in order (not cover or section);
+        proof is one of numbers, bars, line, bridge, table, compare, timeline, steps, picture, text; figures are names from d.figures() and may be left out."""
+        example = 'd.outline("Expand into North first.", [("North grew 18% in 2026", "bars", ["revenue 2026"])])'
+        if not isinstance(answer, str) or not answer.strip():
+            raise ValueError(f"give the deck's answer as one sentence, followed by the list of pages: {example}")
+        if not isinstance(pages, (list, tuple)) or not pages:
+            raise ValueError(f"give a list of (title, proof, figures) entries after the answer: {example}")
+        parsed = []
+        for entry in pages:
+            if not isinstance(entry, (list, tuple)) or not 2 <= len(entry) <= 3:
+                raise ValueError(f"each page entry must be (title, proof) or (title, proof, figures): {example}")
+            title, proof = entry[0], entry[1]
+            raw_figs = entry[2] if len(entry) == 3 else None
+            if not isinstance(title, str) or not title.strip():
+                raise ValueError(f"each page entry needs a sentence as its title: {example}")
+            if not isinstance(proof, str) or proof.strip().lower() not in PROOFS:
+                raise ValueError(f"unknown proof {proof!r}: use one of {', '.join(PROOFS)}, as in {example}")
+            if raw_figs is None:
+                figs = []
+            elif isinstance(raw_figs, str):
+                figs = [raw_figs.strip()] if raw_figs.strip() else []
+            elif isinstance(raw_figs, (list, tuple, set)):
+                if not all(isinstance(x, str) and x.strip() for x in raw_figs):
+                    raise ValueError(f"figures in a page entry must be names from d.figures(): {example}")
+                figs = [x.strip() for x in raw_figs]
+            else:
+                raise ValueError(f"figures in a page entry must be a list of names from d.figures(): {example}")
+            parsed.append({"title": title.strip(), "proof": proof.strip().lower(), "figures": figs})
+        self.story = {"answer": answer.strip(), "pages": parsed}
+        return self.story
+
+    @staticmethod
+    def _story_title(page):
+        sh = page.slide.shapes.title
+        return (sh.text_frame.text or "") if sh is not None and sh.has_text_frame else ""
+
+    @staticmethod
+    def _story_key(text):
+        s = _plain(text).replace("\u00a0", " ").replace("\u202f", " ").replace("\u2212", "-")
+        return re.sub(r"\s+", " ", s).strip().rstrip(".").lower()
+
+    def _story_advice(self):
+        visible = [p for p in self.pages if p.slide._element.get("show") not in ("0", "false")]
+        content = [p for p in visible if not p.cover]
+        first = visible[0].n if visible else 1
+        out = []
+        if self.story is None and len(content) >= 5 and self.prs.slide_width > self.prs.slide_height:
+            out.append((first, "write d.outline(answer, [(title, proof, figures), ..]) before the pages: it keeps the deck to one argument and checks that every page has its proof"))
+        if len(visible) > 1:
+            for p in content:
+                title = _plain(self._story_title(p)).strip()
+                if _NO_SPACE.search(title):
+                    continue
+                words = [w for w in re.split(r"\s+", title) if any(c.isalnum() for c in w)]
+                if len(words) < 4:
+                    said = f'"{title}" is a label' if title else "the title is empty"
+                    out.append((p.n, f"{said}: say what the page shows, as a sentence"))
+        if self.story is None:
+            return out
+        entries = self.story["pages"]
+        used, paired = set(), {}
+        for p in content:
+            key = self._story_key(self._story_title(p))
+            idx = next((i for i, e in enumerate(entries) if i not in used and self._story_key(e["title"]) == key), None)
+            if idx is not None:
+                used.add(idx)
+                paired[p] = idx
+        if len(content) == len(entries):
+            for p, idx in zip((p for p in content if p not in paired), (i for i in range(len(entries)) if i not in used)):
+                used.add(idx)
+                paired[p] = idx
+        else:
+            for p in content:
+                if p not in paired:
+                    title = _plain(self._story_title(p)).strip()
+                    out.append((p.n, f'"{title}" is not in d.outline(): add it to the outline or drop the page'))
+            missing = [e["title"] for i, e in enumerate(entries) if i not in used]
+            if missing:
+                shown = ", ".join(f'"{t}"' for t in missing[:3]) + (f" and {len(missing) - 3} more" if len(missing) > 3 else "")
+                verb, what = ("was", "the page or drop it") if len(missing) == 1 else ("were", "the pages or drop them")
+                out.append((first, f"d.outline() lists {shown}, which {verb} not drawn: add {what} from d.outline()"))
+        for p, idx in paired.items():
+            if p._slots():
+                continue
+            proof = entries[idx]["proof"]
+            parts = {part for part, _, _ in p.made}
+            met = bool(parts & {"text", "bullets"}) if proof == "text" else proof in parts
+            if not met:
+                want = "p.text() or p.bullets()" if proof == "text" else f"p.{proof}()"
+                out.append((p.n, f'd.outline() names "{proof}" as the proof, but none was drawn: add {want} or update the outline'))
+        slide_of = {idx: p.n for p, idx in paired.items()}
+        bad_figs = {}
+        for idx, entry in enumerate(entries):
+            n = slide_of.get(idx, first)
+            for name in entry["figures"]:
+                if name not in self._figs and re.sub(r"\s+", "", name.lower()) not in self._fig_norms:
+                    bad_figs.setdefault(n, [])
+                    if name not in bad_figs[n]:
+                        bad_figs[n].append(name)
+        for n, names in bad_figs.items():
+            shown = ", ".join(f'"{x}"' for x in names[:5])
+            if len(names) == 1:
+                out.append((n, f"figure {shown} in d.outline() is not in d.figures(): add it to d.figures() or drop it from the outline"))
+            else:
+                out.append((n, f"figures {shown} in d.outline() are not in d.figures(): add them to d.figures() or drop them from the outline"))
+        return out
+
+    def options(self, *names):
+        """Two to four choices the deck weighs up, the recommended one first. Each keeps one colour in the whole deck."""
+        self.hues = {str(n): c for n, c in zip(names, (MAIN, DARK, MARK, MUTED))}
+
+    def _reader_advice(self):
+        """What a reader of a screen deck would stumble on. Silent on a sheet, a hidden slide, and when in doubt."""
+        if W < H:
+            return []
+        pages = [p for p in self.pages if not p.cover and p.slide._element.get("show") not in ("0", "false")]
+        out, kinds = [], set()
+
+        def say(n, kind, what):
+            if (n, kind) not in kinds:
+                kinds.add((n, kind))
+                out.append((n, what))
+
+        for p in pages:
+            if _chart_says_nothing_new(p):
+                say(p.n, "chart", "leave the chart out or show what the figures don't: over time, by part, against a limit")
+            nwords = _page_words(p)
+            if nwords > 110:
+                say(p.n, "words", f"this page has {nwords} words: cut to at most about 110")
+            told = _figure_told_thrice(p)
+            if told:
+                say(p.n, "figure", f"{told} is told three times or more on this page: say it once")
+            src = p.source or ""
+            english = not _ARABIC.search(src + (p.slide.shapes.title.text_frame.text if p.slide.shapes.title else ""))
+            if english and _CAVEAT.search(src):
+                say(p.n, "caveat", "say the caveat on the page: the source line only names where figures come from")
+            if _FILE_SOURCE.fullmatch(src.strip()):
+                say(p.n, "file", "name the source in words, with its date")
+            losers = _more_than_the_only_loser(p)
+            if losers:
+                say(p.n, "only", f"the title says one alone loses, and the page shows a loss for {' and '.join(losers)}")
+            if p.empty > 0.38:
+                say(p.n, "empty", f"the lower {p.empty:.0%} of the page is empty: a table or chart in place of the panels, or join it with another page; more words are no cure")
+        for n, what in _same_shape_remarks(pages, [p.n for p in self.pages if p.cover]):
+            say(n, "shape", what)
+        late = _answer_comes_late(self, pages)
+        if late:
+            say(late[0], "answer", f"the choice is open until slide {late[1]}: say the answer on the cover or on the first page after it")
+        left = _measures_left_out(self, pages)
+        if left:
+            say(left[0], "measures", f"the material holds more figures for {', '.join(left[1][:3])} than the deck shows: if they asked how these compare, put them side by side in a table")
+        money = _money_without_currency(self.pages)
+        if money:
+            say(money, "currency", "write the currency with the amounts, such as EUR")
+        return out
+
+    def _hue(self, name):
+        """The colour that stands for this option in the whole deck, None when the name is no option."""
+        if not self.hues or name is None:
+            return None
+        text, hits = str(name).strip(), []
+        own = next((col for opt, col in self.hues.items() if text.lower() == opt.lower()), None)
+        if own is not None:                                      # "Buy later" is itself, not "Buy" as well
+            return own
+        for opt, col in self.hues.items():
+            if re.search(r"(?<!\w)" + re.escape(opt) + r"(?!\w)", text, re.I):
+                hits.append(col)
+        return hits[0] if len(hits) == 1 else None
 
     # ------------------------------------------------------------------------------------------------ the frame
     def _theme(self):
@@ -300,9 +501,10 @@ class Deck:
         pages. All pages start at one height and use one size of type: when one of them needs the smaller size, all take it."""
         pages = [p for p in self.pages if not p.cover]
         room = self._room(max((p.lines for p in pages), default=1))
-        small = any(not p._fits(0, room) for p in pages)
-        for p in pages:
-            p._settle(2 if not p._fits(1, room) else 1 if small else 0, room)
+        pages = [(p, p._slots()) for p in pages]
+        small = any(not p._fits(0, room, slots) for p, slots in pages)
+        for p, slots in pages:
+            p._settle(2 if not p._fits(1, room, slots) else 1 if small else 0, room, slots)
         self.notes = [n for n in self.notes if "d.figures()" not in n[1]]            # said at an earlier save: a page may be hidden since
         self._checked()
         about = self.prs.core_properties                  # File > Info said "Steve Canny, 2013", from the library's own blank file
@@ -317,6 +519,11 @@ class Deck:
             print(f"slide {n}: {what}")
         if not self.faults:
             print("Nothing overlaps, runs over or leaves the page. Now look at the drawn pages.")
+        advice = self._advice()
+        if advice:
+            print("What a reader will notice. Change it once, together with the faults above, where it makes the page better:")
+            for n, what in advice:
+                print(f"slide {n}: {what}")
         if self.notes:                                       # a comparison can misread a right figure, so it never asks for a repair
             print("Figures to compare, no faults: a right figure stays as it is.")
             for n, what in sorted(self.notes, key=lambda f: f[0]):
@@ -329,6 +536,10 @@ class Deck:
             self._check_figures()
         except Exception as e:
             print(f"The figures were not checked ({type(e).__name__}: {str(e)[:120]}). Compare them yourself.")
+        try:
+            self._check_material()
+        except Exception as e:
+            print(f"The material was not checked ({type(e).__name__}: {str(e)[:120]}). Compare the figures yourself.")
 
     def _check_figures(self):
         """Every amount in slide text (cover and section pages too, not source, slide number or notes) must stand in
@@ -352,6 +563,235 @@ class Deck:
             if bad:
                 self.notes.append((p.n, f"{', '.join(bad[:5])} {'is' if len(bad) == 1 else 'are'} not in d.figures() nor in a chart or table on the slide"))
 
+    def _check_material(self):
+        """A figure comes from the material, has a sum, or is called an assumption. Notes only: a missed point is better than a wrong remark."""
+        keep = ("its sum gives", "not found in", "so no figure is called unknown")
+        self.notes = [n for n in self.notes if not any(k in n[1] for k in keep)]
+        at, hows, last = max(1, len(self.pages)), self.__dict__.get("_fig_how") or {}, {}
+        for key, text in self._given:
+            last[key] = text
+        for key, text in last.items():
+            how = hows.get(key)
+            if how and _looks_sum(how):
+                got = _safe_sum(how)
+                if got is not None and not _sum_fits(text, got):
+                    note = (at, f'the figure "{key}" says {text}, its sum gives {_sum_said(text, got)}')
+                    self.notes += [note] * (note not in self.notes)
+        if not self.__dict__.get("_given_called"):
+            return
+        blob, bad = _read_given(self.material, self.__dict__.get("_given_text") or "")
+        self._blob = blob                                       # read once at each save()
+        if bad:
+            self.notes += [(at, line) for line in bad]
+            return
+        ask = [(k, t) for k, t in last.items() if not hows.get(k) and _looked_up(t)]
+        nums = _blob_nums(blob) if ask else []                  # once: a sheet can hold a hundred thousand figures
+        lost = [(k, t) for k, t in ask if not _found_in(t, nums)]
+        if lost:
+            names = ", ".join(f'"{k}" ({t})' for k, t in lost[:5])
+            where = ", ".join(self.material) or "the files"
+            eg = lost[0][1]
+            self.notes.append((at, f'not found in {where}: {names}. Take it from there, give its sum as ("{eg}", "25 + 15"), or write ("{eg}", "assumed") and say so on the page. When the person wrote it in the chat, quote the line: d.given(.., text=".."). A figure nobody gave is written "not given", never made up.'))
+
+
+_SUM_HOW = re.compile(r"^=?\s*[0-9\s+\-*/().]+$")
+_TEXT_FILE = {".md", ".txt", ".csv", ".tsv", ".json", ".html", ".htm"}
+_FILE_CAP, _FILE_MAX = 20, 5_000_000
+
+
+def _looks_sum(how):
+    s = str(how).strip()
+    return bool(s) and len(s) <= 200 and bool(_SUM_HOW.fullmatch(s)) and bool(re.search(r"\d", s))
+
+
+def _safe_sum(how):
+    """The value of a sum of plain numbers, or None when it is not one. Never eval."""
+    s = str(how).strip()
+    s = s[1:].strip() if s.startswith("=") else s
+    if not s or len(s) > 200:
+        return None
+    try:
+        tree = ast.parse(s, mode="eval")
+    except SyntaxError:
+        return None
+
+    def walk(n):
+        if isinstance(n, ast.Expression):
+            return walk(n.body)
+        if isinstance(n, ast.Constant) and isinstance(n.value, (int, float)) and not isinstance(n.value, bool):
+            return float(n.value)
+        if isinstance(n, ast.UnaryOp) and isinstance(n.op, (ast.UAdd, ast.USub)):
+            v = walk(n.operand)
+            return None if v is None else (v if isinstance(n.op, ast.UAdd) else -v)
+        if isinstance(n, ast.BinOp) and isinstance(n.op, (ast.Add, ast.Sub, ast.Mult, ast.Div)):
+            a, b = walk(n.left), walk(n.right)
+            if a is None or b is None or (isinstance(n.op, ast.Div) and b == 0):
+                return None
+            return a + b if isinstance(n.op, ast.Add) else a - b if isinstance(n.op, ast.Sub) else a * b if isinstance(n.op, ast.Mult) else a / b
+        return None
+    try:
+        return walk(tree)
+    except (TypeError, ValueError, OverflowError):
+        return None
+
+
+def _shown(text):
+    """(signed mantissa, decimals, scale, is_pct) of the first amount in the text, or None."""
+    refs = next((r for t in _readings(text) for r in [_extract_refs(t)] if r), [])
+    if not refs:
+        return None
+    _, mant, mult, is_pct, _, _ = refs[0]
+    cleaned = _clean_scan(_joined(text) if not re.search(r"\d", str(text)) else text)
+    m = re.search(r"\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+\.\d+|\d+", _clean_scan(text)) or re.search(r"\d+(?:\.\d+)?", cleaned.replace(",", ""))
+    dec = len((m.group() if m else str(mant)).replace(",", "").partition(".")[2])
+    aa = _amounts_of(text)
+    signed = -mant if isinstance(aa, list) and aa and aa[0][0] < 0 else mant
+    return signed, dec, mult, is_pct
+
+
+def _sum_fits(text, got):
+    shown = _shown(text)
+    if not shown:
+        return True
+    signed, dec, mult, is_pct = shown
+    cands = [got, got * 100.0, got / 100.0]
+    for p in (1e3, 1e6, 1e9):
+        cands += [got * p, got / p, got * p * 100.0, got / p * 100.0]
+    if mult and mult != 1:
+        cands += [got / mult, got * mult]
+    return any(round(c, dec) == round(signed, dec) for c in cands)
+
+
+def _sum_said(text, got):
+    """The sum written as the figure is written: same decimals, same percent or scale."""
+    shown = _shown(text)
+    if not shown:
+        return f"{got:g}"
+    signed, dec, mult, is_pct = shown
+    cands = [got, got * 100.0, got / 100.0]
+    for p in (1e3, 1e6, 1e9):
+        cands += [got * p, got / p]
+    if mult and mult != 1:
+        cands += [got / mult, got * mult]
+    best = min(cands, key=lambda c: abs(c - signed))
+    body = f"{best:.{dec}f}"
+    if is_pct or "%" in str(text):
+        return body + "%"
+    return re.sub(r"[-−]?\d[\d.,]*", body, str(text), count=1)
+
+
+def _looked_up(text):
+    """A figure with an amount: years, quarters, dates and words without a number are left alone."""
+    s = str(text).strip()
+    if re.fullmatch(r"(?:19|20)\d{2}", s):
+        return False
+    masked = _mask_non_amounts(s)
+    return any(_extract_refs(t) for t in _readings(masked))
+
+
+def _blob_nums(blob):
+    """Every number of the material without its sign, each once and in order, so that one is found without a walk over all."""
+    out = set()
+    for t in dict.fromkeys([str(blob), _clean_scan(blob), _joined(blob), _scaled(str(blob)), *(_readings(blob))]):
+        for val, mant, mult, is_pct, *_ in _extract_refs(t):
+            out |= {abs(val), abs(mant), *([abs(mant) / 100] if is_pct else [])}
+        out |= {float(x) for x in re.findall(r"\d+(?:\.\d+)?", _clean_scan(t))}
+    out |= {float(re.sub(r"\s", "", x)) for x in re.findall(r"(?<!\d)\d{1,3}(?:[ \u00a0\u202f]\d{3})+(?!\d)", str(blob))}       # "volume,1 230 tonnes"
+    return sorted(out)
+
+
+def _found_in(text, nums):
+    """Same digits at the precision shown, whatever the unit, sign, thousands or percent. nums: from _blob_nums()."""
+    shown = _shown(text)
+    if not shown:
+        return True
+    signed, dec, _, is_pct = shown
+    half = 0.5000001 * 10 ** -dec
+    for by in (k * h for k in (1.0, 1e3, 1e6, 1e9, 1e-3, 1e-6, 1e-9) for h in ((1.0, 100.0, 0.01) if is_pct else (1.0,))):
+        i = bisect.bisect_left(nums, (abs(signed) - half) / by)
+        if i < len(nums) and nums[i] <= (abs(signed) + half) / by:
+            return True
+    return False
+
+
+def _read_one(path):
+    """The text of one material file, or None when it is missing or cannot be read."""
+    from pathlib import Path
+    p = Path(path)
+    p = p if p.is_absolute() else Path.cwd() / p
+    try:
+        if not p.is_file() or p.stat().st_size > _FILE_MAX:
+            return None
+        suf = p.suffix.lower()
+        if suf in _TEXT_FILE or suf == "":
+            return p.read_text(encoding="utf-8", errors="replace")
+        if suf == ".xlsx":
+            import openpyxl
+            wb = openpyxl.load_workbook(p, data_only=True, read_only=True)
+            try:
+                lines, size = [], 0
+                for row in (r for ws in wb.worksheets for r in ws.iter_rows(values_only=True)):
+                    lines.append(" ".join("" if c is None else str(c) for c in row))
+                    size += len(lines[-1]) + 1
+                    if size > _FILE_MAX + 1:                    # a cell in the last corner of a sheet makes it endless
+                        break
+                return "\n".join(lines)
+            finally:
+                wb.close()
+        if suf == ".docx":
+            from docx import Document
+            doc = Document(str(p))
+            bits = [para.text for para in doc.paragraphs]
+            bits += [c.text for t in doc.tables for row in t.rows for c in row.cells]
+            return "\n".join(bits)
+        if suf == ".pptx":
+            from pptx import Presentation
+            bits = []
+            for sl in Presentation(str(p)).slides:
+                for sh in sl.shapes:
+                    if getattr(sh, "has_text_frame", False) and sh.has_text_frame:
+                        bits.append(sh.text_frame.text or "")
+                    if getattr(sh, "has_table", False) and sh.has_table:
+                        bits += [c.text for row in sh.table.rows for c in row.cells]
+            return "\n".join(bits)
+        if suf == ".pdf":
+            import pypdfium2 as pdfium
+            doc = pdfium.PdfDocument(str(p))
+            try:
+                return "\n".join((pg.get_textpage().get_text_range() or "") for pg in doc)
+            finally:
+                doc.close()
+    except Exception:
+        return None
+    return None
+
+
+def _read_given(files, extra=""):
+    """(all the material as one text, lines about files that could not be read)."""
+    bits, bad = [], []
+    bad += [f"only the first {_FILE_CAP} files are read, so no figure is called unknown"] * (len(files) > _FILE_CAP)
+    for name in list(files)[:_FILE_CAP]:
+        got = _read_one(name)
+        if len(got or "") <= _FILE_MAX and not (got or "").strip():      # a scan without text holds figures nobody can look up either
+            bad.append(f"{name} is missing or cannot be read, so no figure is called unknown")
+        else:
+            bits.append(got)
+            if sum(map(len, bits)) > _FILE_MAX:                 # more than is looked through: the rest need not be read
+                break
+    if extra:
+        bits.append(extra)
+    text = "\n".join(bits)
+    if len(text) > _FILE_MAX:                                   # files that are fine alone can take minutes together
+        bad.append("the files hold more than can be looked through, so no figure is called unknown")
+    return text, bad
+
+
+_AMOUNT = re.compile(r"\d\s?%|[$€£¥]\s?\d|\b(?:EUR|USD|GBP|EGP|AED|SAR|OMR|KWD|QAR|CHF)\s?\d")      # IPv6 and ISO 27001 are names
+
+
+class _Name(str):
+    """A name that stays as it was given, also when it is a word a table would say more plainly."""
+
 
 class Part:
     """One thing on a page. slot: the box the script gave it, a wish for where and how big. high(step): the height it needs
@@ -362,8 +802,41 @@ class Part:
         self.what, self.slot, self.shapes, self.high, self.put, self.most, self.flex = what, slot, shapes, high, put, most or high, flex
         self.y, self.h = slot.y, slot.h if flex else high(0)
 
+    def stay(self, step, slots):
+        """Drawn where the script put it, with no air between its lines, and a chart no further than to what stands below."""
+        self.y, self.h = self.slot.y, self.put(step, self.slot.y, _free(self, slots) if self.flex else self.high(step))
+
     def drawn(self):
-        return Box(self.slot.x, self.slot.y, self.slot.w, self.slot.h if self.flex else min(self.slot.h, self.high(0)))
+        """Where the script meant it to stand, by the size of type its boxes are thought in."""
+        return Box(self.slot.x, self.slot.y, self.slot.w, self.slot.h if self.flex else min(self.slot.h, self.high(ASKED)))
+
+
+def _free(p, slots):
+    """The height p may need where it stays where the script put it: its box, or down to the next thing when that begins inside
+    the box. Text that reaches the next thing also in the smallest type grows no further than at the size its box is thought in, a
+    chart too low for that keeps its box. slots: where everything on the page stands."""
+    s = p.slot
+    under = [q.y - s.y for q in slots if q is not s and q.y > s.y + 0.03 and min(s.x + s.w, q.x + q.w) - max(s.x, q.x) > 0.03]
+    if p.flex:
+        return min([s.h, *(u for u in under if min(s.h, 1.5) <= u)])
+    if not under:
+        return s.h
+    least, asked = p.high(2), p.high(ASKED)                     # once: a table with a dot in every cell has a hundred things below it
+    return min([s.h, *(u if least <= u + 0.04 else max(u, asked) for u in under)])
+
+
+def _things(shapes, zx=1 / 914400, zy=1 / 914400, dx=0.0, dy=0.0):
+    """Every shape with its box on the page. A group stands for its members: its outline also covers what is empty between them."""
+    for x in shapes:
+        if x.top is None:
+            continue
+        grp = x._element.find(qn("p:grpSpPr") + "/" + qn("a:xfrm"))
+        if grp is None or x.rotation:                           # one turned by hand stays one block
+            yield x, Box(x.left * zx + dx, x.top * zy + dy, x.width * zx, x.height * zy)
+        elif grp.find(qn("a:chExt")) is not None:
+            off, ext = grp.find(qn("a:chOff")), grp.find(qn("a:chExt"))
+            kx, ky = zx * x.width / (int(ext.get("cx")) or 1), zy * x.height / (int(ext.get("cy")) or 1)
+            yield from _things(x.shapes, kx, ky, x.left * zx + dx - int(off.get("x")) * kx, x.top * zy + dy - int(off.get("y")) * ky)
 
 
 class Tree:
@@ -404,7 +877,7 @@ class Tree:
         """Lays the parts out in this height. Returns the height they cover."""
         if self.way == "clash":
             for p in self.parts:
-                p.y, p.h = p.slot.y, p.put(step, p.slot.y, p.slot.h)
+                p.stay(step, [q.slot for q in self.parts])
             return max(p.y + p.h for p in self.parts) - y
         if self.way == "one":
             p = self.parts[0]
@@ -421,10 +894,11 @@ class Tree:
                     break
                 for i in want:
                     each[i] = min(most[i], each[i] + left / len(want))
+        gap = GAP + max(0.0, min(GAP, (h - self._sum(each)) / max(1, len(each) - 1)))
         at = y
         for k, e in zip(self.kids, each):
-            at += k.put(step, at, e) + GAP
-        return at - GAP - y
+            at += k.put(step, at, e) + gap
+        return at - gap - y
 
     def sides(self):
         return ([self] if self.way == "side" else []) + [s for k in self.kids for s in k.sides()]
@@ -432,6 +906,8 @@ class Tree:
 
 class Page:
     def __init__(self, deck, slide, cover=False):
+        self.empty = 0.0                                     # the part of the page under the last thing on it
+        self.made = []                                       # (part, box, what it was given), in the order of the script
         self.deck, self.slide, self.cover, self.body, self.parts, self.source, self.lines = deck, slide, cover, None, [], "", 1
         self.air = {}
         deck.pages.append(self)
@@ -448,26 +924,33 @@ class Page:
         self.parts.append(Part(what, slot, shapes, high, put, most, flex))
 
     # ----------------------------------------------------------------------------------------------- the layout
-    def _own(self):
-        """The script drew shapes of its own on the page: then nothing is moved."""
+    def _slots(self):
+        """None, or on a page where the script drew shapes of its own, where nothing is moved: where the parts and those shapes stand,
+        by whether a chart asks. A chart gives way only to something to look at, words, a picture or a table, and not to a band of
+        colour behind it. Words stop at every shape: they lose no size by it."""
         ours = {x._element for p in self.parts for x in p.shapes}
-        return any(x._element not in ours for x in self.slide.shapes if not x.is_placeholder and x.name != "Source")
+        own = [x for x in self.slide.shapes if x._element not in ours and not x.is_placeholder and x.name != "Source"]
+        if not own:
+            return None
+        near = list(_things(own))
+        full = [b for x, b in near if any(e.tag != qn("a:t") or (e.text or "").strip() for e in x._element.iter(qn("a:t"), qn("a:blip"), qn("p:graphicFrame")))]
+        slots = [p.slot for p in self.parts]
+        return {False: slots + [b for _, b in near], True: slots + full}
 
-    def _fits(self, step, room):
+    def _fits(self, step, room, slots):
         if self.cover or not self.parts:
             return True
-        if self._own():
-            return all(p.high(step) <= p.slot.h + 0.04 for p in self.parts)
+        if slots:
+            return all(p.high(step) <= _free(p, slots[p.flex]) + 0.04 for p in self.parts)
         return Tree(self.parts).high(step) <= room.h + 0.04
 
-    def _settle(self, step, room):
+    def _settle(self, step, room, slots):
         """Every part gets the height it needs, what stands side by side starts on one line, and charts take the room that
         is left. The shares given to rows() are only a first guess, so a script need not try them out."""
         if self.cover:
             return
-        own = self._own()
         if not self.parts:
-            if not own:
+            if not slots:
                 self.fault("there is nothing under the title")
             return
         if any(p.what.startswith(("the chart", "the table", "the headline")) for p in self.parts) and not self.source:
@@ -477,9 +960,9 @@ class Page:
                 a, b = p.drawn(), q.drawn()
                 if min(a.x + a.w, b.x + b.w) - max(a.x, b.x) > 0.03 and min(a.y + a.h, b.y + b.h) - max(a.y, b.y) > 0.03:
                     self.fault(f"{p.what} and {q.what} overlap: give each a box of its own, from .cols() or .rows()")
-        if own:
+        if slots:
             for p in self.parts:
-                p.y, p.h = p.slot.y, p.put(step, p.slot.y, p.slot.h)
+                p.stay(step, slots[p.flex])
                 if p.high(step) > p.slot.h + 0.04:
                     self.fault(f"{p.what} is too long for its box: shorten it or give it more room")
             return
@@ -498,14 +981,16 @@ class Page:
         used = tree.put(step, room.y, min(room.h, tree.most(step)))
         for body, size, _ in self.air.values():                                     # points stand equally far apart on the whole page
             _type(body, size, min(space for *_, space in self.air.values()))
-        if used < (0.6 if W > H else 0.72) * room.h:
-            self.fault("the lower part of the page is empty: add the chart, table or reasons that prove the title, or join this page with another")
+        self.empty = 1 - used / room.h
+        whole = {"timeline", "compare"} & {k for k, _, _ in self.made}                 # three dates or one choice can be all there is to show
+        if not whole and used < (0.5 if W > H else 0.72) * room.h:
+            self.fault("the lower part of the page is empty: add the chart or table that proves the title, or join this page with another; more words are no cure")
         for side in tree.sides():
             ends = [max(p.y + p.h for p in k.parts) - min(p.y for p in k.parts) for k in side.kids]
             for k, e in zip(side.kids, ends):
-                if max(ends) > 2.6 and e < 0.5 * max(ends):
-                    self.fault(f"{k.parts[0].what} fills only {e / max(ends):.0%} of the height beside it: add what caused the figures and what follows, "
-                               "or put a small table under it")
+                if max(ends) > 2.6 and e < 0.3 * max(ends):             # three short points beside a chart are a good page
+                    self.fault(f"{k.parts[0].what} fills only {e / max(ends):.0%} of the height beside it: say what caused the figures and what follows, "
+                               "or give the chart the whole width")
 
     # ---------------------------------------------------------------------------------------------------- words
     def _text(self, box, paras, size, color=INK, bold=False, bullet=False, align=None, anchor=MSO_ANCHOR.TOP, name="Text", space=8):
@@ -535,49 +1020,189 @@ class Page:
             par._p.get_or_add_pPr().set("rtl", "1")
 
     def _head(self, box, text, name="Heading"):
-        """The heading of a part: one look for words, charts and tables. Returns its shapes and the height it takes."""
+        """The heading of a part: one look for words, charts and tables, a step smaller where the page is full. Returns its
+        shapes, top(step): the height it takes with the gap under it, and set_at(step, y): sizes it and puts it there."""
         if not text:
-            return [], 0.0
-        high = _lines(text, HEAD, box.w, True) * HEAD * 1.2 / 72
-        return [self._text(Box(box.x, box.y, box.w, high, box.rtl), [str(text)], HEAD, MAIN, True, name=name)], high + 0.09
+            return [], lambda step: 0.0, lambda step, y: None
+        sizes = [HEAD, HEAD_LOW, HEAD_LOW]
+        tall = [_lines(text, s, box.w, True) * s * 1.2 / 72 for s in sizes]
+        shape = self._text(Box(box.x, box.y, box.w, tall[0], box.rtl), [str(text)], HEAD, MAIN, True, name=name)
+
+        def set_at(step, y):
+            _type(shape, sizes[step])
+            _down([shape], y, tall[step])
+        return [shape], lambda step: tall[step] + 0.09, set_at
 
     def text(self, box, *paras, head="", size=None):
         """Paragraphs; **bold** inside them works. head: a short heading above."""
+        self.made.append(("text", box, {"head": head, "words": _flat(paras)}))
         self._words(box, _flat(paras), head, size, False)
 
     def bullets(self, box, *items, head="", size=None):
         """Three to five points, each with its figure."""
+        self.made.append(("bullets", box, {"head": head, "words": _flat(items)}))
         self._words(box, _flat(items), head, size, True)
 
     def _words(self, box, paras, head, size, bullet):
         if not paras:
             raise ValueError("there are no words to write: give the text after the box, such as p.text(l, \"First paragraph.\", head=\"...\")")
-        sizes = [BODY, MIN, MIN]                    # words have one size in the whole deck: a size of their own is not taken
+        sizes = [BODY, MID, MIN]                    # words have one size in the whole deck: a size of their own is not taken
         body = self._text(box, paras, sizes[0], bullet=bullet)
-        heads, top = self._head(box, head)
+        heads, top, head_at = self._head(box, head)
 
         def high(step, space=8):
-            return top + _tall(paras, sizes[step], box.w - (_indent() if bullet else 0), space)
+            return top(step) + _tall(paras, sizes[step], box.w - (_indent() if bullet else 0), space)
 
         def put(step, y, h):
-            space = max(8, min(14, 8 + (h - high(step)) * 72 / max(1, len(paras) - 1)))
+            space = max(8, min(AIR, 8 + (h - high(step)) * 72 / max(1, len(paras) - 1)))
             _type(body, sizes[step], space)
             if len(paras) > 1:
                 self.air[id(body)] = (body, sizes[step], space)
-            _down(heads, y)
-            _down([body], y + top, high(step, space) - top)
+            head_at(step, y)
+            _down([body], y + top(step), high(step, space) - top(step))
             return high(step, space)
-        self._add(f"the text {_plain(head or paras[0])[:40]!r}", box, [*heads, body], high, put, lambda step: high(step, 14))
+        self._add(f"the text {_plain(head or paras[0])[:40]!r}", box, [*heads, body], high, put, lambda step: high(step, AIR))
 
     def callout(self, box, *paras, head=""):
         """Words on a tinted panel, as high as they need, beside a chart or table and never under the rest of a page: one
         condition or term, once in a deck. No summary and no decision, which the title says."""
+        self.made.append(("callout", box, {"head": head, "words": _flat(paras)}))
         self._panels(box, [box], [(head, _flat(paras))], f"the panel {_plain(head or _flat(paras)[0])[:40]!r}")
 
     def steps(self, box, *items):
         """Dated steps, options or parts side by side on panels: ("By 15 December", "Freight", "Rebook the two invoices")."""
+        self.made.append(("steps", box, {"items": [[str(x) for x in it] for it in items]}))
         self._panels(box, box.cols(*[1] * len(items), gap=0.6 * GAP) if len(items) > 1 else [box],
                      [(str(it[0]), [str(x) for x in it[1:]]) for it in items], f"the panels {str(items[0][0])[:40]!r}")
+
+    def compare(self, box, options, rows, title="", pick=None):
+        """Options set side by side, for a decision: two to four option names, and rows of (criterion, answer, ...).
+        pick: the recommended option, by name or number (0 is the first), brought out with a tinted column and bold header."""
+        opts = [str(o) for o in options]
+        if not 2 <= len(opts) <= 4:
+            raise ValueError('compare takes two to four options, such as p.compare(box, ["Buy", "Lease"], [("Cost", "EUR 0.4m", "EUR 0.6m")])')
+        rows = [list(r) for r in rows]
+        if not rows or any(len(r) != len(opts) + 1 for r in rows):
+            sample = ", ".join(repr(o) for o in opts)
+            raise ValueError(f'compare rows need {len(opts) + 1} cells (criterion and one answer per option), such as [("What it costs", {sample})]')
+        picked = None
+        if pick is not None:
+            if isinstance(pick, str) and pick in opts:
+                picked = opts.index(pick)
+            elif isinstance(pick, int) and not isinstance(pick, bool) and 0 <= pick < len(opts):
+                picked = pick
+            else:
+                raise ValueError(f'pick must be an option name or 0 to {len(opts) - 1} ({", ".join(opts)}), got {pick!r}')
+        self.table(box, [["", *map(_Name, opts)], *rows], title=title)
+        if not any(_AMOUNT.search(str(c)) for r in rows for c in r[1:]):
+            self.parts[-1].what = self.parts[-1].what.replace("the table", "the comparison", 1)      # words need no source
+        self.made[-1] = ("compare", box, {"options": opts, "rows": [["" if c is None else str(c) for c in r] for r in rows], "title": title, "pick": picked})
+        t = self.parts[-1].shapes[-1].table
+        for j, name in enumerate(opts):
+            c = j + 1
+            hue = self.deck._hue(name)
+            color = hue if hue is not None else MAIN if j == picked else INK
+            for i in range(len(rows) + 1):
+                cell = t.cell(i, c)
+                pad = Emu((cell.margin_left + cell.margin_right) // 2)     # even padding inside a tinted or coloured column
+                cell.margin_left = cell.margin_right = pad
+                if j == picked:
+                    _solid(cell.fill, TINT)
+            for run in t.cell(0, c).text_frame.paragraphs[0].runs:
+                run.font.bold = picked is None or j == picked
+                if isinstance(color, RGBColor):
+                    run.font.color.rgb = color
+                else:
+                    run.font.color.theme_color = color
+
+    def timeline(self, box, *items):
+        """Dated points on one horizontal line: ("June 2027", "Lease ends", "Notice by March"). Add "key" at the end to bring one out in MARK."""
+        if not isinstance(box, Box):
+            raise TypeError("the first thing to give is the box to draw in: p.body, or one from p.body.cols(3, 2) or p.body.rows(1, 2)")
+        if not items:
+            raise ValueError('timeline needs dated points, such as p.timeline(box, ("June 2027", "Lease ends", "Notice by March"), ...)')
+        self.made.append(("timeline", box, {"items": [[str(x) for x in it] for it in items]}))
+        if len(items) > 7:
+            self.fault("a timeline holds at most seven points: group the smaller milestones or split them across two slides")
+        parsed = []
+        for it in items:
+            raw = [str(x) for x in it]
+            key = len(raw) >= 3 and raw[-1].strip().lower() == "key"
+            core = raw[:-1] if key else raw
+            parsed.append((core[0] if core else "", core[1] if len(core) > 1 else "", [w for w in core[2:] if w], key))
+        n, sizes = len(parsed), [BODY, MID, MIN]
+        boxes = box.cols(*[1] * n, gap=0.5 * GAP) if n > 1 else [box]
+        col_w = boxes[0].w
+        def too_wide(s):
+            return next((w for date, head, words, _ in parsed
+                         for txt, b in ((date, True), (head, True), *((x, False) for x in words))
+                         for w in re.split(r"[ \t\n]+", _plain(txt).strip()) if w and _wide(w, s, b) > col_w), None)
+        wide = too_wide(sizes[-1])
+        sizes = [next((s for s in sizes[i:] if not too_wide(s)), sizes[-1]) for i in range(len(sizes))]     # no word breaks in its middle
+        if wide is not None:
+            self.fault(f'"{wide}" is too wide for its timeline column: shorten the word, use fewer points, or give the timeline a wider box')
+        cxs = [b.x + b.w / 2 for b in boxes]
+        d_norm, d_key, lh = (0.20, 0.26, 0.03) if W > H else (0.16, 0.21, 0.025)
+        g_top, g_bot = 0.4 * GAP, 0.45 * GAP
+        lx, lw = (min(cxs), max(cxs) - min(cxs)) if n > 1 else (box.x, box.w)
+        line = self._plain_shape(MSO_SHAPE.RECTANGLE, Box(lx, box.y, max(0.05, lw), lh, box.rtl), MUTED, "Timeline line")
+        drawn = []
+        for b, cx, (date, head, words, key) in zip(boxes, cxs, parsed):
+            d = d_key if key else d_norm
+            dot = self._plain_shape(MSO_SHAPE.OVAL, Box(cx - d / 2, box.y, d, d, box.rtl), MARK if key else MAIN, "Timeline marker")
+            date_sh = self._text(Box(b.x, box.y, col_w, 0.3, b.rtl), [date], sizes[0], MARK if key else MAIN, True,
+                                 align=PP_ALIGN.CENTER, anchor=MSO_ANCHOR.BOTTOM, name="Timeline date")
+            paras = ([head] if head else []) + words
+            below = self._text(Box(b.x, box.y, col_w, 0.4, b.rtl), paras, sizes[0], INK, False,
+                               align=PP_ALIGN.CENTER, anchor=MSO_ANCHOR.TOP, name="Timeline text", space=4) if paras else None
+            if below is not None and head:
+                for run in below.text_frame.paragraphs[0].runs:
+                    run.font.bold = True
+                    run.font.color.theme_color = MARK if key else INK
+            drawn.append((dot, d, date_sh, below, date, head, words))
+
+        def _below_h(head, words, s):
+            if not head and not words:
+                return 0.0
+            hh = _lines(head, s, col_w, True) * s * 1.2 / 72 if head else 0.0
+            wh = _tall(words, s, col_w, 4) if words else 0.0
+            return hh + (4 / 72 if head and words else 0.0) + wh
+
+        def _date_h(s):
+            return max((_lines(d, s, col_w, True) for d, _, _, _ in parsed), default=1) * s * 1.2 / 72
+
+        def high(step):
+            s = sizes[step]
+            under = max((_below_h(head, words, s) for _, _, _, _, _, head, words in drawn), default=0.0)
+            return _date_h(s) + g_top + d_key + (g_bot + under if under else 0.0)
+
+        def put(step, y, h):
+            s = sizes[step]
+            dh = _date_h(s)
+            line_cy = y + dh + g_top + d_key / 2
+            below_y = line_cy + d_key / 2 + g_bot
+            _down([line], line_cy - lh / 2, lh)
+            for dot, d, date_sh, below, date, head, words in drawn:
+                _down([dot], line_cy - d / 2, d)
+                _type(date_sh, s)
+                _down([date_sh], y, dh)
+                if below is not None:
+                    _type(below, s)
+                    _down([below], below_y, _below_h(head, words, s))
+            return high(step)
+        shapes = [line, *[s for dot, _, date_sh, below, *_ in drawn for s in (dot, date_sh, *([] if below is None else [below]))]]
+        self._add(f"the timeline {parsed[0][0][:40]!r}", box, shapes, high, put)
+
+    def _plain_shape(self, kind, box, color, name):
+        """A solid shape with no shadow or outline from the theme."""
+        sh = self.slide.shapes.add_shape(kind, Inches(box.x), Inches(box.y), Inches(box.w), Inches(box.h))
+        sh.name = name
+        _solid(sh.fill, color)
+        sh.line.fill.background()
+        st = sh._element.find(qn("p:style"))
+        if st is not None:
+            sh._element.remove(st)
+        return sh
 
     def _panels(self, box, boxes, items, what):
         """Panels of one height, each with a heading and words on it."""
@@ -589,30 +1214,31 @@ class Page:
             sh.line.fill.background()
             sh._element.remove(sh._element.find(qn("p:style")))         # no shadow and no outline from the theme
             inner = Box(b.x + pad, b.y + pad, b.w - 2 * pad, max(0.2, b.h - 2 * pad), b.rtl)
-            heads, top = self._head(inner, head)
-            drawn.append((sh, heads, top, self._text(inner, paras, BODY, space=5) if paras else None, paras, inner.w))
-        sizes = [BODY, MIN, MIN]
+            heads, top, head_at = self._head(inner, head)
+            drawn.append((sh, heads, top, head_at, self._text(inner, paras, BODY, space=5) if paras else None, paras, inner.w))
+        sizes = [BODY, MID, MIN]
 
         def high(step):
-            return 2 * pad + max(top + (_tall(paras, sizes[step], w, 5) if paras else -0.09) for _, _, top, _, paras, w in drawn)
+            return 2 * pad + max(top(step) + (_tall(paras, sizes[step], w, 5) if paras else -0.09) for _, _, top, _, _, paras, w in drawn)
 
         def put(step, y, h):
-            for sh, heads, top, body, paras, w in drawn:
+            for sh, _, top, head_at, body, paras, w in drawn:
                 _down([sh], y, high(step))
-                _down(heads, y + pad)
+                head_at(step, y + pad)
                 if body is not None:
                     _type(body, sizes[step])
-                    _down([body], y + pad + top, _tall(paras, sizes[step], w, 5))
+                    _down([body], y + pad + top(step), _tall(paras, sizes[step], w, 5))
             return high(step)
-        self._add(what, box, [s for sh, heads, _, body, _, _ in drawn for s in (sh, *heads, *([] if body is None else [body]))], high, put)
+        self._add(what, box, [s for sh, heads, _, _, body, _, _ in drawn for s in (sh, *heads, *([] if body is None else [body]))], high, put)
 
     def numbers(self, box, *items):
         """Two to four headline figures side by side, or one under the other in a narrow box: ("9.1 million", "EBITDA in November", "budget 10.5")."""
+        self.made.append(("numbers", box, {"items": [[str(x) for x in it] for it in items]}))
         parts = [1] * len(items)
         under = len(items) > 1 and box.cols(*parts)[0].w < 1.3
         boxes = [box] * len(items) if under or len(items) == 1 else box.cols(*parts)
-        size = next((s for s in range(FIGURE, BODY, -1) if all(_wide(str(it[0]), s, True) <= b.w for b, it in zip(boxes, items))), BODY)
-        if size == BODY:
+        size = next((s for s in range(FIGURE, MID, -1) if all(_wide(str(it[0]), s, True) <= b.w for b, it in zip(boxes, items))), MID)
+        if size == MID:
             self.fault("a headline figure is too long for its place: only the number and its unit, the rest goes under it")
         first, rows = size * 1.2 / 72 + 0.03, []
         for b, it in zip(boxes, items):
@@ -638,7 +1264,8 @@ class Page:
         """rows[0] is the header. Columns of figures are set right by themselves. title: what it shows and its unit, when the
         header's first cell does not say it. total=True: the last row is the total. mark: numbers of the rows (header 0) to
         bring out, or their first words. widths: shares, such as [3, 1, 1]."""
-        rows = [[("" if c is None else WORDS.get(str(c).strip(), str(c))) for c in r] for r in rows]
+        self.made.append(("table", box, {"title": title, "rows": rows}))
+        rows = [[("" if c is None else c if isinstance(c, _Name) else WORDS.get(str(c).strip(), str(c))) for c in r] for r in rows]
         nc = max(map(len, rows))
         rows = [r + [""] * (nc - len(r)) for r in rows]
         mark = [mark] if isinstance(mark, (int, str)) else list(mark or ())
@@ -647,21 +1274,26 @@ class Page:
         rows = rows[:1] + [[re.sub(r"^(\*\*)?-(?=[\d€$£])", lambda m: (m[1] or "") + "\u2212", v) if figs[c] else v for c, v in enumerate(r)] for r in rows[1:]]
         strong = {0, *mark, *([len(rows) - 1] if total else [])}
         gap = [0.0 if not c else GAP if figs[c - 1] and not figs[c] else 0.5 * GAP for c in range(nc)]     # words after a column of figures
-        if not widths:
-            widths = [max(0.5, min(4.5, max(_wide(_plain(r[c]), TABLE, i in strong) for i, r in enumerate(rows)) + 0.08)) + gap[c] for c in range(nc)]
+        given = widths
+
+        def shares(size):
+            if given:
+                return [box.w * w / sum(given) for w in given]
+            widths = [max(0.5, min(4.5, max(_wide(_plain(r[c]), size, i in strong) for i, r in enumerate(rows)) + 0.08)) + gap[c] for c in range(nc)]
             widest = max((w for w, f in zip(widths, figs) if f), default=0)
             if widest < 0.5 * sum(widths):
                 widths = [max(w, 0.8 * widest) if f else w for w, f in zip(widths, figs)]       # figures stand in even columns
             while sum(widths) > box.w and max(widths) > 1.2:                         # the longest words wrap, dates and names do not
                 widths[widths.index(max(widths))] -= 0.05
-        cw = [box.w * w / sum(widths) for w in widths]
-        heads, top = self._head(box, title)
-        sizes = [TABLE, TABLE, TABLE_MIN]
+            return [box.w * w / sum(widths) for w in widths]
+        heads, top, head_at = self._head(box, title)
+        sizes = [TABLE, TABLE_MID, TABLE_MIN]
+        cols = [shares(s) for s in (TABLE, TABLE_MID, TABLE_MID)]                   # columns fit the size the words have
 
         def heights(step):
-            s = sizes[step]
+            s, cw = sizes[step], cols[step]
             return [max(_lines(r[c], s, cw[c] - gap[c], i in strong) for c in range(nc)) * s * 1.2 / 72 + s * (0.011 if i else 0.005) for i, r in enumerate(rows)]
-        gf = self.slide.shapes.add_table(len(rows), nc, Inches(box.x), Inches(box.y + top), Inches(box.w), Inches(sum(heights(0))))
+        gf = self.slide.shapes.add_table(len(rows), nc, Inches(box.x), Inches(box.y + top(0)), Inches(box.w), Inches(sum(heights(0))))
         gf.name, t = "Table", gf.table
         pr = t._tbl.tblPr
         pr.set("firstRow", "1")
@@ -670,7 +1302,7 @@ class Page:
             pr.set("rtl", "1")
         pr.find(qn("a:tableStyleId")).text = "{2D5ABB26-0587-4C30-8999-92F81FD0307C}"
         for c in range(nc):
-            t.columns[c].width = Inches(cw[c])
+            t.columns[c].width = Inches(cols[0][c])
         for i, r in enumerate(rows):
             last = total and i == len(rows) - 1
             for c, val in enumerate(r):
@@ -685,12 +1317,14 @@ class Page:
                 _rule(cell, "a:lnT", 12700, "tx1") if last else None
 
         def high(step):
-            return top + sum(heights(step))
+            return top(step) + sum(heights(step))
 
         def put(step, y, h):
             hs = heights(step)
-            more = max(1.0, min(1.35, (h - top - hs[0]) / max(0.1, sum(hs[1:]))))
+            more = max(1.0, min(TALL, (h - top(step) - hs[0]) / max(0.1, sum(hs[1:]))))
             hs = [x * (more if i else 1) for i, x in enumerate(hs)]
+            for c in range(nc):
+                t.columns[c].width = Inches(cols[step][c])
             for i, x in enumerate(hs):
                 t.rows[i].height = Inches(x)
                 for c in range(nc):
@@ -702,16 +1336,17 @@ class Page:
                     for end in par._p.findall(qn("a:endParaRPr")):              # an empty cell is as high as its size of type
                         par._p.remove(end)
                     etree.SubElement(par._p, qn("a:endParaRPr")).set("sz", str(sizes[step] * 100))
-            _down(heads, y)
-            _down([gf], y + top, sum(hs))
-            return top + sum(hs)
-        self._add("the table" + f" {(title or rows[0][0])[:40]!r}" * bool(title or rows[0][0]), box, [*heads, gf], high, put, lambda step: top + 1.35 * sum(heights(step)) - 0.35 * heights(step)[0])
+            head_at(step, y)
+            _down([gf], y + top(step), sum(hs))
+            return top(step) + sum(hs)
+        self._add("the table" + f" {(title or rows[0][0])[:40]!r}" * bool(title or rows[0][0]), box, [*heads, gf], high, put, lambda step: top(step) + TALL * sum(heights(step)) - (TALL - 1) * heights(step)[0])
 
     # --------------------------------------------------------------------------------------------------- charts
     def bars(self, box, names, series, title="", fmt="", highlight=None, stacked=False, across=False):
         """Columns, or bars lying down with across=True. series: {"Budget": [..], "Actual": [..]}; the last one is the one that
         speaks, the others are grey. A series that never changes is a limit (a covenant, a minimum) and is drawn as a dashed line.
         highlight: the names or numbers of the bars to bring out when there is one series."""
+        self.made.append(("bars", box, {"title": title, "names": list(names), "series": dict(series), "highlight": highlight}))
         T, fmt = XL_CHART_TYPE, fmt or _fits_all(series)
         say = fmt.format if "{" in fmt else lambda v: _say(fmt, v)
         kind = (T.BAR_STACKED if stacked else T.BAR_CLUSTERED) if across else (T.COLUMN_STACKED if stacked else T.COLUMN_CLUSTERED)
@@ -742,10 +1377,19 @@ class Page:
         for i, s in enumerate(plot.series):
             _solid(s.format.fill, order[i % len(order)])
             s.invert_if_negative = False
+            hue = self.deck._hue(s.name) if k > 1 else None
+            if hue is not None:                          # a series that is an option keeps that colour in the whole deck
+                _solid(s.format.fill, hue)
             if k == 1 and pick:
                 _solid(s.format.fill, MUTED)
                 for j in pick:
                     _solid(s.points[j].format.fill, MAIN)
+            if k == 1:
+                own = {j: hue for j, hue in enumerate(map(self.deck._hue, names)) if hue is not None}
+                if own and not pick:                     # a bar that is no option must not look like one
+                    _solid(s.format.fill, MUTED)
+                for j, hue in own.items():               # wins over highlight: the option keeps its colour
+                    _solid(s.points[j].format.fill, hue)
             _labels(s, fmt, XL_LABEL_POSITION.CENTER if stacked else XL_LABEL_POSITION.OUTSIDE_END,
                     PAPER if stacked and order[i % len(order)] not in (MUTED,) else INK)
             least = 0.24 * max(map(abs, heights), default=0) / max(0.5, box.h - 1.3) if stacked and not across else 0
@@ -757,6 +1401,7 @@ class Page:
     def line(self, box, names, series, title="", fmt="", low=None):
         """Lines over time; the last series is the one that speaks and the last point of each is labelled. A series that never
         changes is a limit, drawn dashed. low: where the axis starts, when it should not be worked out from the figures."""
+        self.made.append(("line", box, {"title": title, "names": list(names), "series": dict(series)}))
         limits, fmt = _limits(series), fmt or _fits_all(series)
         series = {**{_limit(n, fmt, series[n][0]): series[n] for n in limits}, **{n: v for n, v in series.items() if n not in limits}}
         ch = self._chart(box, XL_CHART_TYPE.LINE, names, series, title, fmt)
@@ -782,6 +1427,9 @@ class Page:
             if i < len(limits):
                 _dashed(s)
                 continue
+            hue = self.deck._hue(s.name)
+            if hue is not None:
+                s.format.line.color.theme_color = hue
             vals = [v for v in s.values]
             last = max((j for j, v in enumerate(vals) if v is not None), default=0)
             lab = s.points[last].data_label
@@ -804,6 +1452,7 @@ class Page:
         """From one total to another: [("Budget", 10.5), ("Price", -1.6), ("Cost", 0.8), ("Actual", 9.7)]. The first and the last
         are totals, what is between them changes; a subtotal is ("Gross profit", 8.2, "total"). A rise is green and a fall
         red; where that is the wrong way round (a cost, a gap) say so: ("Not covered", 106, "bad"). It has to add up."""
+        self.made.append(("bridge", box, {"title": title, "steps": [tuple(st) for st in steps]}))
         typed = max(len(f"{float(st[1]):.10g}".partition(".")[2]) for st in steps)
         off = max(1.6 * 10 ** -typed if typed < 2 else 0, 0.051 * max(1, 10 ** (len(str(int(max(abs(float(st[1])) for st in steps)))) - 3)))    # figures rounded before
         fmt = fmt or "{:,.%df}" % _places(_fits_all({"": [st[1] for st in steps]}))
@@ -868,14 +1517,14 @@ class Page:
         bad = [n for n, v in series.items() if len(v) != len(names)]
         if bad:
             raise ValueError(f"{bad[0]!r} has {len(series[bad[0]])} values for {len(names)} names")
-        heads, top = self._head(box, title, "Chart title")
+        heads, top, head_at = self._head(box, title, "Chart title")
         if not title:
             self.fault('nobody can tell what the chart shows: give it title="EBITDA by site, € million"')
         cd = CategoryChartData()
         cd.categories = [str(n) for n in names]
         for n, v in series.items():
             cd.add_series(str(n), [None if x is None else float(f"{x:.12g}") for x in v])     # whole, as 17.448% cut to 17.45% shows as 17.5%
-        gf = self.slide.shapes.add_chart(kind, Inches(box.x), Inches(box.y + top), Inches(box.w), Inches(max(1, box.h - top)), cd)
+        gf = self.slide.shapes.add_chart(kind, Inches(box.x), Inches(box.y + top(0)), Inches(box.w), Inches(max(1, box.h - top(0))), cd)
         gf.name, ch = "Chart", gf.chart
         gf._element.nvGraphicFramePr.cNvPr.set("descr", f"{title or 'Chart'}. " + "; ".join(     # read out to people who can't see it
             f"{s}: " + ", ".join(f"{n} {round(v, 2):g}" for n, v in zip(names, vs) if v is not None)
@@ -907,14 +1556,15 @@ class Page:
             self.fault("a chart is too narrow to read: give it a wider box")
 
         def put(step, y, h):
-            _down(heads, y)
-            _down([gf], y + top, max(least, h - top))
-            return top + max(least, h - top)
-        self._add(f"the chart {str(title)[:40]!r}", box, [*heads, gf], lambda step: top + least, put, lambda step: top + most, flex=True)
+            head_at(step, y)
+            _down([gf], y + top(step), max(least, h - top(step)))
+            return top(step) + max(least, h - top(step))
+        self._add(f"the chart {str(title)[:40]!r}", box, [*heads, gf], lambda step: top(step) + least, put, lambda step: top(step) + most, flex=True)
         return ch
 
     def picture(self, box, path, about=""):
         """A picture inside the box, never stretched. about: what it shows, for people who can't see it."""
+        self.made.append(("picture", box, {"about": about}))
         pic = self.slide.shapes.add_picture(str(path), Inches(box.x), Inches(box.y))
         f = min(Inches(box.w) / pic.width, Inches(box.h) / pic.height)
         pic.width, pic.height = Emu(int(pic.width * f)), Emu(int(pic.height * f))
@@ -1289,7 +1939,7 @@ _THOUSANDS.append(re.compile(r"(?<![\w.,])\d{1,2}(?:,\d\d)+,\d{3}(?![\d,])"))   
 _SCALE_WORDS = [(re.compile(r"(?i)(?<=\d)\s*(?:" + words + r")(?!\w)\.?"), " " + scale) for scale, words in (
     ("million", "millions|millionen|mio|mln|مليون|ملايين"), ("billion", "billions|milliarden|milliards?|mrd|مليار|مليارات"), ("thousand", "tausend|tsd|mille|ألف|الف|آلاف"),
     ("crore", "crores?"), ("lakh", "lakhs?|lacs?"), ("%", "per ?cent"))]
-_SCALE_ONCE = re.compile(r"(\d[\d,]*(?:\.\d+)?)(\s+(?:and|to|or)\s+(?:" + _CUR_PRE + r")?\s*\d[\d,]*(?:\.\d+)?\s*)(%|" + _SCALE_PAT + r")")      # $0.9 and $1.2bn
+_SCALE_ONCE = re.compile(r"(?<!\d)(?<!\d,)(\d+(?:,\d+)*,?(?:\.\d+)?)(\s+(?:and|to|or)\s+(?:" + _CUR_PRE + r")?\s*\d[\d,]*(?:\.\d+)?\s*)(%|" + _SCALE_PAT + r")")      # $0.9 and $1.2bn
 
 
 def _scaled(s):
@@ -1500,3 +2150,250 @@ def _matches_any(amt, refs):
             if not has_scale and not has_cur and dec > 0 and r_mult > 1.0 and abs(r_mant - mant) <= half_m:
                 return True
     return False
+
+
+# ------------------------------------------------------------------------------- what a reader notices, helpers
+_CAVEAT = re.compile(r"\b(?:not included|does not include|excluding|excludes|excluded|assumes|assumed|assumption|"
+                     r"estimate|estimated|unaudited|provisional|before tax)\b", re.I)
+_FILE_SOURCE = re.compile(r"[\w.-]+\.(?:md|xlsx|xls|csv|pdf|docx?|pptx?|txt|json)", re.I)
+_OTHER_UNIT = re.compile(r"(?i)\b(?:tonnes?|tons?|users?|units?|kwh|km|people|staff|shops?|persons?|kg|mw|gw)\b")
+_CUR_ANY = re.compile(r"(?:[$€£¥]|\b(?:" + _CUR_CODES + r")\b)", re.I)
+
+
+def _chart_says_nothing_new(page):
+    """A bars chart of one or two bars, or whose every value already stands in a table or the headline figures."""
+    shown = _table_and_headline_refs(page)
+    wide = any(kind == "table" and sorted((len(given["rows"]), max(map(len, given["rows"])))) >= [4, 5] for kind, _, given in page.made)
+    for kind, _, given in page.made:
+        if kind != "bars":
+            continue
+        series, names = given.get("series") or {}, given.get("names") or []
+        if len(series) == 1 and len(names) <= 2:
+            return True
+        vals = [v for vs in series.values() for v in vs if v is not None]
+        if vals and shown and not (wide and len(series) == 1 and len(names) >= 4) and all(_chart_amount_shown(v, given.get("title") or "", shown) for v in vals):
+            return True
+    return False
+
+
+_ALONE = re.compile(r"\b(?:only|sole|alone)\b", re.I)
+_LOSES = re.compile(r"\b(?:los(?:es|ing|s|t money)|lose money|in the red|negative result|unprofitable)\b", re.I)
+_RESULT = re.compile(r"\b(?:results?|profits?|loss(?:es)?|ebit(?:da)?|margins?|earnings|surplus)\b", re.I)
+_ALL = re.compile(r"\b(?:total|sum|group|company|all)\b", re.I)
+_BELOW = re.compile(r"\s*(?:[-\u2212]\s*[^\d\s-]{0,3}\s?\d|\(\s*[^\d\s(]{0,3}\s?\d[\d.,]*\s*%?\s*\)|[^\d\s(]{1,3}\s?[-\u2212]\s?\d)")
+
+
+def _same_year(title, head):
+    """Not when both name a year and it is another one: last year's losses say nothing about this year's title."""
+    a, b = (set(re.findall(r"\b(?:19|20)\d\d\b", str(t))) for t in (title, head))
+    return not (a and b) or bool(a & b)
+
+
+def _more_than_the_only_loser(page):
+    """The names with a loss, where the title says that one alone makes one and a chart or table of results shows two or more."""
+    title = page.slide.shapes.title.text_frame.text if page.slide.shapes.title else ""
+    if not (_ALONE.search(title) and _LOSES.search(title)):
+        return []
+    for kind, _, given in page.made:
+        pairs = []
+        if kind == "bars":
+            for name, vals in (given.get("series") or {}).items():
+                if _RESULT.search(f"{given.get('title') or ''} {name}") and _same_year(title, name):
+                    pairs.append([(str(n), v is not None and v < 0) for n, v in zip(given["names"], vals)])
+        elif kind == "table" and given.get("rows"):
+            head, *rows = [[str(c) for c in r] for r in given["rows"]]
+            pairs = [[(r[0], bool(_BELOW.match(r[i]))) for r in rows if i < len(r)] for i, h in enumerate(head) if i and _RESULT.search(h) and _same_year(title, h)]
+        for col in pairs:
+            out = [n.replace("*", "") for n, below in col if below and not _ALL.search(n)]
+            if len(out) > 1 and any(n.lower() in title.lower() for n in out):            # it is about one of these, not about years
+                return out
+    return []
+
+
+def _table_and_headline_refs(page):
+    refs = []
+    for kind, _, given in page.made:
+        if kind == "table":
+            rows = given.get("rows") or []
+            heads = [given.get("title") or ""] + ([str(c) for c in rows[0]] if rows else [])
+            scale = max((_detect_scale(h) for h in heads), default=1.0)
+            for row in rows:
+                for cell in row:
+                    got = [x for t in _readings(str(cell)) for x in _extract_refs(t)]
+                    refs += got
+                    if scale > 1:
+                        refs += [(val * scale, mant, scale, pct, fv, cur) for val, mant, mult, pct, fv, cur in got if mult == 1.0 and not pct]
+        elif kind == "numbers":
+            for item in given.get("items") or []:
+                for bit in item:
+                    refs += [x for t in _readings(str(bit)) for x in _extract_refs(t)]
+    return refs
+
+
+def _chart_amount_shown(v, title, refs):
+    av, scale = abs(float(v)), _detect_scale(title)
+    want = [av] + ([av * scale] if scale > 1 else [])
+    for r_val, r_mant, r_mult, r_pct, _, _ in refs:
+        if r_pct:
+            continue
+        if any(abs(r_val - w) <= 1e-6 * max(1.0, abs(w)) or abs(r_mant - w) <= 1e-6 for w in want):
+            return True
+        if r_mult > 1 and abs(r_mant - av) <= 1e-6:
+            return True
+    return False
+
+
+def _told(page, *kinds):
+    """The words of these parts of a page, piece by piece, as the script gave them."""
+    out = []
+    for kind, _, given in page.made:
+        if kind in kinds:
+            out += [given["head"] or "", *given["words"]] if "words" in given else [x for it in given.get("items") or [] for x in it]
+    return [str(t) for t in out if t]
+
+
+def _page_words(page):
+    return sum(len(_plain(t).split()) for t in _told(page, "text", "bullets", "callout", "steps", "timeline"))
+
+
+def _figure_told_thrice(page):
+    """The first figure that the words of the page tell three times. Years, dates and counts below 10 stay out."""
+    bits = [page.slide.shapes.title.text_frame.text or ""] if page.slide.shapes.title else []
+    bits += _told(page, "text", "bullets", "callout", "numbers", "steps", "timeline")
+    seen = {}
+    for bit in bits:
+        ways = [_extract_amounts(t) for t in _readings(bit)]
+        for raw, val, mant, mult, dec, is_pct, has_cur, has_scale, cur in max(ways, key=len, default=[]):
+            if not is_pct and not has_scale and not has_cur and abs(mant) < 10:
+                continue
+            if 1900 <= abs(val) <= 2100 and not has_cur and not has_scale and not is_pct:
+                continue
+            key = (round(val, 6), is_pct)
+            seen.setdefault(key, [raw, 0])
+            seen[key][1] += 1
+    hits = [(n, raw) for raw, n in seen.values() if n >= 3]
+    return max(hits)[1] if hits else ""
+
+
+_ALIKE = {k: "chart or table" for k in ("table", "compare", "bars", "line", "bridge", "picture")} | {"text": "words", "bullets": "words"}
+
+
+def _page_shape(page):
+    """The parts and their rough place, as a reader sees them: a table beside three points and a chart beside three points are
+    one page. A lone full-width table or chart does not count."""
+    if not page.made or page.body is None:
+        return None
+    if len(page.made) == 1 and _ALIKE.get(page.made[0][0]) == "chart or table" and page.made[0][1].w >= 0.9 * page.body.w:
+        return None
+    out = []
+    mid_x, mid_y = page.body.x + page.body.w / 2, page.body.y + page.body.h / 2
+    for kind, box, _ in page.made:
+        side = "full" if box.w >= 0.9 * page.body.w else ("left" if box.x + box.w / 2 < mid_x else "right")
+        band = "upper" if box.y + box.h / 2 < mid_y - 0.01 else "lower"
+        out.append((_ALIKE.get(kind, kind), side, band))
+    return tuple(sorted(out))
+
+
+def _same_shape_remarks(pages, breaks=()):
+    """Three alike in a row, or more than two thirds of six and more: which ones to build again, all at once, so that it is said
+    once. breaks: the numbers of the section pages, where a row ends."""
+    shapes, remarks = [_page_shape(p) for p in pages], []
+    for sh in dict.fromkeys(x for x in shapes if x is not None):
+        hold = [p for p, x in zip(pages, shapes) if x == sh]
+        run, again, last = 0, [], 0
+        for p, x in zip(pages, shapes):
+            run = 0 if x != sh else 1 if any(last < b < p.n for b in breaks) else run + 1
+            last = p.n
+            if run == 3:
+                again.append(p)
+                run = 0
+        if len(pages) >= 6 and len(hold) > 2 * len(pages) / 3:             # half would send a page to and fro between two layouts
+            rest = [p for p in hold if p not in again]
+            again += rest[len(pages) // 2:]
+        if again:
+            again.sort(key=lambda p: p.n)
+            remarks.append((again[0].n, f"slides {', '.join(str(p.n) for p in hold)} have the same shape: rebuild {' and '.join(str(p.n) for p in again)} as the "
+                                        "message asks and unlike the pages beside it: a wide chart over its reasons in a row, words left and chart right, two charts side by side"))
+    return remarks
+
+
+_ADVICE = re.compile(r"recommend|\badvi[sc]e|\bpropos", re.I)              # said in other words than the option's name
+
+
+def _answer_comes_late(deck, pages):
+    """(slide, slide) when the advised option is first said well after the first page. A deck without a choice may build up as it likes."""
+    name = next(iter(deck.hues), "")
+    if len(deck.hues) < 2 or not pages or re.search(r"[^\W\d_a-zA-Z\u00c0-\u024f]", name):
+        return None
+    keys = [w[:4].lower() for w in re.findall(r"\w{3,}", name)]
+
+    def says(text):
+        return bool(keys) and "?" not in text and all(k in text.lower() for k in keys)
+
+    early = [p for p in deck.pages if p.n <= pages[0].n and p.slide._element.get("show") not in ("0", "false")]
+    if any(says(t) or _ADVICE.search(t) for p in early for t in [sh.text_frame.text for sh in p.slide.shapes if sh.has_text_frame] + _told(p, "numbers", "text", "bullets", "callout")):
+        return None
+    if any(kind == "compare" and given.get("pick") is not None for kind, _, given in pages[0].made):
+        return None
+    late = next((p.n for p in pages[2:] if says(deck._story_title(p))), None)
+    return (early[0].n, late) if late else None
+
+
+_WHEN = re.compile(r"\d|^(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)", re.I)
+
+
+def _measures_left_out(deck, pages):
+    """(slide, names) of the first chart of things whose own rows in the material hold at least two more figures each, when no
+    table of the deck lists them. Only short, plain rows count: what cannot be read as such is left alone."""
+    blob = deck.__dict__.get("_blob") or ""
+    if not 0 < len(blob) < 300_000:                             # a comparison is a short table, an export of every sale is none
+        return None
+    cells = [c for p in pages for kind, _, given in p.made if kind in ("table", "compare")
+             for c in [*(given.get("options") or []), *((given.get("rows") or [[]])[0]), *(row[0] for row in given.get("rows") or [] if row)]]
+    tabled = {_plain(str(c)).strip().lower() for c in cells}
+    lines = None
+    for p in pages:
+        for kind, _, given in p.made:
+            names = [_plain(str(n)).strip() for n in given.get("names") or []] if kind == "bars" else []
+            if not 3 <= len(names) <= 12 or any(len(n) < 3 or _WHEN.search(n) for n in names) or sum(n.lower() in tabled for n in names) >= 3:
+                continue
+            if lines is None:
+                lines = [x.strip(" |\t*\"") for x in blob.split("\n")]
+            more = 0
+            for n in names:
+                rests = [x[len(n):] for x in lines if x.lower().startswith(n.lower()) and x[len(n):len(n) + 1] in tuple("|;,\t *\"")]
+                cells = [[c for c in re.split(r"[|;\t]" if re.search(r"[|;\t]", r) else r"," if "," in r else r"\s+", r) if re.search(r"\d", c)] for r in rests]
+                more += any(len(given.get("series") or [1]) + 2 <= len(c) <= 8 for c in cells)
+            if more >= 3:
+                return p.n, names
+    return None
+
+
+def _money_without_currency(pages):
+    """The first slide with a money unit, when the deck never writes a currency and at least five such amounts stand."""
+    money, first, other, currency = 0, None, False, False
+    for p in pages:
+        if p.slide._element.get("show") in ("0", "false"):
+            continue
+        bits = [p.slide.shapes.title.text_frame.text] if p.slide.shapes.title else []
+        bits += _told(p, "text", "bullets", "callout", "numbers", "steps", "timeline")
+        for kind, _, given in p.made:
+            if kind in ("bars", "line", "bridge"):
+                bits.append(given.get("title") or "")
+            elif kind == "table":
+                rows = given.get("rows") or []
+                bits += [given.get("title") or "", *([str(c) for c in rows[0]] if rows else [])]
+            elif kind == "compare":
+                bits += [given.get("title") or "", *(str(c) for row in given.get("rows") or [] for c in row)]
+        for bit in bits:
+            text = str(bit)
+            if _CUR_ANY.search(text):
+                currency = True
+            refs = _extract_refs(_readings(text)[-1])
+            units = [r for r in refs if r[2] in (1e3, 1e6, 1e9)]
+            if units and _OTHER_UNIT.search(text):
+                other = True
+            elif units:
+                money += len(units)
+                first = first or p.n
+    return None if currency or other or money < 5 else first

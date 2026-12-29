@@ -26,6 +26,15 @@ WEB = {".html", ".htm", ".svg"}
 OFFICE = {".pptx", ".ppt", ".docx", ".doc", ".odt", ".odp", ".ods", ".xlsx", ".xls", ".rtf"}
 TABLE = {".csv", ".tsv"}
 MAX_PAGES = 8
+MAX_SHEET_PAGES = 32
+DECK = {".pptx", ".ppt", ".odp"}
+LOOK_QUESTIONS = (
+    "Look at each page you wrote as its reader; a page the person gave you stays as it is. 1. Is the title true for every figure on the page "
+    "(\"the only one\", \"the highest\")? 2. Is a part of the page empty, crowded or cut off? "
+    "3. Does a chart or a figure say again what stands beside it? 4. Does one colour mean one thing "
+    "in the whole deck? 5. Does a condition that matters stand only in small print? "
+    "6. Does a bold start name what its line says? 7. Is something they asked to see missing, such as a measure of a comparison? Name each page "
+    "that fails, repair all of them in one go, look at those once more, then stop.")
 
 
 def kind(path: str) -> str:
@@ -86,6 +95,49 @@ def _pdf_pages(pdf: Path, pages, out: Path, stem: str, width: int = 1200) -> tup
                 page.close()
         notes = [f"{n} page{'s' if n != 1 else ''} in all."] + ([f"Showing the first {MAX_PAGES}; ask for others with pages."] if n > MAX_PAGES and not pages else [])
         return shots, notes
+
+
+def _pdf_n(pdf: Path) -> int:
+    from meshpool_harness import pdfium_lock as PL
+    with PL.document(pdf) as doc:
+        return len(doc)
+
+
+def _deck_sheets(pdf: Path, out: Path, stem: str, width: int = 1200) -> tuple[list, list]:
+    """All pages of a long deck, at most MAX_SHEET_PAGES, as 2 by 2 sheets (engines.forge.review.contact_sheets)."""
+    from engines.forge.review import contact_sheets
+    from meshpool_harness import pdfium_lock as PL
+    with PL.document(pdf) as doc:
+        n = len(doc)
+        pngs, page_text = [], {}
+        for i in range(min(n, MAX_SHEET_PAGES)):
+            page = doc[i]
+            try:
+                f = out / f"{stem}-p{i + 1:02d}.png"
+                PL.page_image(page, scale=width / page.get_width()).save(f, optimize=True)
+                pngs.append((i + 1, f))
+                try:
+                    tp = page.get_textpage()
+                    try:
+                        page_text[i + 1] = tp.get_text_range().strip()
+                    finally:
+                        tp.close()
+                except Exception as _e:  # noqa: BLE001
+                    swallowed(_e, "view._deck_sheets")
+                    page_text[i + 1] = ""
+            finally:
+                page.close()
+    shots = []
+    for k, (nums, blob) in enumerate(contact_sheets(pngs), 1):
+        f = out / f"{stem}-s{k:02d}.png"
+        f.write_bytes(blob)
+        a, b = nums[0], nums[-1]
+        shots.append((f"pages {a} to {b} of {n}", f))
+        texts[f] = "\n".join(f"page {i} of {n}\n{page_text.get(i, '')}".rstrip() for i in nums)
+    notes = [f"{n} page{'s' if n != 1 else ''} in all.",
+             ("Every page is" if n <= MAX_SHEET_PAGES else f"Only the first {MAX_SHEET_PAGES} are")
+             + " shown small. Ask for pages to see one large" + (" or to see the others." if n > MAX_SHEET_PAGES else ".")]
+    return shots, notes
 
 
 def _table_html(path: Path) -> str:
@@ -181,7 +233,10 @@ def render(path: str, pages=None, out_dir: Path | None = None, launch=None, widt
         from engines.forge.common import soffice_convert
         with tempfile.TemporaryDirectory() as tmp:
             pdf = soffice_convert(str(_as_finished(p, Path(tmp))), "pdf", tmp)
-            shots, notes = _pdf_pages(pdf, pages, out, stem)
+            if p.suffix.lower() in DECK and not pages and _pdf_n(pdf) > MAX_PAGES:
+                shots, notes = _deck_sheets(pdf, out, stem)
+            else:
+                shots, notes = _pdf_pages(pdf, pages, out, stem)
         _own_text(p, shots)
     elif k == "web":
         if launch is None:
@@ -230,6 +285,13 @@ def _own_text(p: Path, shots: list) -> None:
                 m = re.match(r"page (\d+) of (\d+)", label)
                 if m and int(m.group(2)) == len(shown):
                     texts[f] = "\n".join(words(shown[int(m.group(1)) - 1].shapes))
+                    continue
+                m = re.match(r"pages (\d+) to (\d+) of (\d+)", label)
+                if m and int(m.group(3)) == len(shown):
+                    bits = []
+                    for i in range(int(m.group(1)), int(m.group(2)) + 1):
+                        bits.append(f"page {i} of {len(shown)}\n" + "\n".join(words(shown[i - 1].shapes)))
+                    texts[f] = "\n".join(bits)
         elif p.suffix.lower() == ".docx" and any(re.search(r"[\u0600-\u06ff]", texts.get(f, "")) for _, f in shots):
             from docx import Document
             from docx.table import Table
