@@ -423,10 +423,19 @@ def test_connection(values: dict | None = None, fresh: bool = False) -> dict:
     st, data, err = PS.probe_chat(base, key, model, wire, hdr, sch, ver, kind)
     secs = round(time.time() - t0, 1)
     if err or st not in (200, 429) or (st == 200 and not PS._is_reply(wire, data)):
+        from meshpool_harness.core.client import model_denied
+        raw = json.dumps(data, ensure_ascii=False) if isinstance(data, (dict, list)) else str(data or "")
+        denied = not err and st in (401, 403) and model_denied(raw)
+        missing = not err and EP.missing_model(st, data, model)
+        if isinstance(data, (dict, list)):
+            # Redact decoded strings before the error formatter shortens them.
+            data = json.loads(re.sub(r'"(?:[^"\\]|\\.)*"', lambda m: json.dumps(EP.redact_key(json.loads(m[0]), key)), raw))
+        elif isinstance(data, str):
+            data = EP.redact_key(data, key)
         why = (PS._net_error(err, base) if err else _not_reply(PV.host(base), PS._not_reply_msg(data)) if st == 200
                else PS.explain(st, data, base=base, model=model, version=ver))
         return {"ok": False, "detail": why[:400], "model": model, "seconds": secs, "endpoint": base,
-                "status": 0 if err else st, "missing_model": bool(not err and EP.missing_model(st, data, model))}
+                "status": 0 if err else st, "missing_model": bool(missing), "model_denied": denied}
     if st == 429:
         from meshpool_harness.core import errtext as _ET
         if _no_credit({"detail": _ET.said(data)}):       # the key works, the account has nothing left to spend
@@ -439,6 +448,7 @@ def test_connection(values: dict | None = None, fresh: bool = False) -> dict:
             txt = (data.get("choices") or [{}])[0].get("message", {}).get("content") or ""
         except (AttributeError, IndexError, TypeError):
             txt = ""
+    txt = EP.redact_key(txt, key)
     return {"ok": True, "detail": ("model replied: " + repr(txt.strip()[:40])) if txt.strip() else
             ("connected" + (" (rate limited right now)" if st == 429 else "")), "model": model, "seconds": secs,
             "endpoint": base, "wire": wire, "api_version": ver, "kind": kind}
@@ -486,6 +496,20 @@ def _served_default(base: str, key: str) -> str:
     return next((m for m in _PREFERRED if m in ids), next((m for m in ids if m), ""))
 
 
+def _listed_signin_model(base: str, key: str, allow_default: bool) -> str | None:
+    """The model to save after the list proves the key. An empty name uses the app's default."""
+    from meshpool_harness import provider_setup as PS
+    from meshpool_harness import providers as PV
+    status, data, err = PS._get(base.rstrip("/") + "/models", PS._headers("openai", key, base))
+    if err or status != 200 or (isinstance(data, dict) and (
+            data.get("error") or data.get("errors") or data.get("detail") or data.get("type") == "error")):
+        return None
+    ids = {row["id"] for row in PS._rows(PS._items(data) or [])}
+    if allow_default and PV.DEFAULT_MODEL in ids:
+        return ""
+    return next((m for m in _PREFERRED if m != PV.DEFAULT_MODEL and m in ids), None)
+
+
 def onboard(body: dict) -> dict:
     """First-run key setup in one step: check the key (the typed address normalised, the /v1 variant tried when the
     first answers 404), and only when it works write the key, the address, the model and the provider in ONE write."""
@@ -529,6 +553,13 @@ def onboard(body: dict) -> dict:
             r2 = test_connection({"MESHPOOL_API_KEY": key, "MESHPOOL_BASE_URL": used, "MH_MODEL": alt}, fresh=True)
             if r2.get("ok"):
                 r, model = r2, alt
+    listed_model = None
+    if not r.get("ok") and which == "meshpool" and not model:
+        default_unavailable = r.get("missing_model") or r.get("model_denied")
+        if default_unavailable or r.get("status", 0) >= 500:
+            listed_model = _listed_signin_model(r.get("endpoint") or used, key, not default_unavailable)
+            if listed_model is not None:
+                r, model = {"ok": True, "kind": PS.parse(used).kind}, listed_model
     if not r.get("ok"):
         detail = _key_refused(which, used, key) if r.get("status") == 401 else ""
         if which == "meshpool" and r.get("status") == 0 and not detail:
@@ -539,8 +570,8 @@ def onboard(body: dict) -> dict:
             **HR.provider_values(which)}
     if which == "custom" or model:
         vals["MH_MODEL"] = model
-    elif not was_meshpool:
-        vals["MH_MODEL"] = ""                            # a model of the previous provider: meshpool's default instead
+    elif listed_model == "" or not was_meshpool:
+        vals["MH_MODEL"] = ""                            # use meshpool's default
     kind = r.get("kind") or "generic"
     vals.update(MH_API_WIRE=r.get("wire") or "openai", MH_AUTH_HEADER="", MH_AUTH_SCHEME="",
                 MH_API_KIND="" if kind == "generic" else kind,        # nothing of the previous endpoint stays
