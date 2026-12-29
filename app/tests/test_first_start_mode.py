@@ -138,10 +138,29 @@ def test_a_value_from_outside_never_loosens_a_new_installation(new, monkeypatch,
     assert C.permission_mode() == _app_mode() == "skip"
 
 
-def test_a_null_in_a_settings_file_for_one_run_says_nothing(new):
+def test_a_null_or_an_empty_mode_in_a_settings_file_for_one_run_says_nothing(new):
     from meshpool_harness import cli
-    (new.tmp / "run.json").write_text('{"MH_AGENT_PERMISSIONS": null, "MH_PERMISSION_MODE": null, "MH_MODEL": "a/b", "MH_TIPS": false}', encoding="utf-8")
-    assert cli._settings_file(new.tmp / "run.json") == {"MH_MODEL": "a/b", "MH_TIPS": "0"}
+    (new.tmp / "run.json").write_text('{"MH_AGENT_PERMISSIONS": "", "MH_PERMISSION_MODE": null, "MH_MODEL": "a/b", "MH_TIPS": false, "MH_EFFORT": ""}', encoding="utf-8")
+    assert cli._settings_file(new.tmp / "run.json") == {"MH_MODEL": "a/b", "MH_TIPS": "0", "MH_EFFORT": ""}
+
+
+@pytest.mark.parametrize("word", ["plan", "read-only", "strict", "aks"])
+def test_plan_or_an_unknown_word_for_one_run_starts_in_ask_while_no_mode_is_saved(new, monkeypatch, word):
+    """`--permission-mode plan` sets this name. Plan is no access level: when it is switched off the chat goes on in the
+    mode below it, and that was Ask."""
+    monkeypatch.setattr(C, "_app_version", lambda: "1.0.0")
+    C.ensure_home()
+    C.load_into_env()
+    monkeypatch.setenv("MH_PERMISSION_MODE", word)
+    monkeypatch.setattr(C, "_app_version", lambda: "1.0.1")
+    C.ensure_home()                                                     # a start with it is not remembered as a change
+    assert C.permission_mode() == _app_mode() == "ask" and C.mode_change_notice() is None
+    C.write({MODE: "skip"})
+    assert C.permission_mode() == "skip"                                # a saved mode is kept under plan, as before
+    monkeypatch.delenv("MH_PERMISSION_MODE")
+    monkeypatch.setattr(C, "_app_version", lambda: "1.0.2")
+    C.ensure_home()
+    assert C.mode_change_notice() is None
 
 
 @pytest.mark.parametrize("line, mode", [

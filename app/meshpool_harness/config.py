@@ -642,7 +642,7 @@ def permission_mode() -> str:
         vals = {}
     m = _file_mode(vals)
     if not m:                                             # nobody saved one: skip, the owner's choice, 24 December 2026
-        m = _careful_mode(os.environ.get("MH_AGENT_PERMISSIONS"), *_loose_lines(vals))
+        m = _careful_mode(*map(os.environ.get, _MODE_KEYS), *_loose_lines(vals))      # "plan" for this run is Ask below it
         m = m or ("skip" if normalize_mode("skip") == "skip" else "ask")      # a company that forbids skip gets ask, not its limit
     return normalize_mode(m)                              # a policy may lower it
 
@@ -678,7 +678,7 @@ def _one_off_mode() -> bool:
     start in without it."""
     if _mode_word(os.environ.get("MH_PERMISSION_MODE")) in MODE_ALIASES:
         return True
-    if "MH_AGENT_PERMISSIONS" in _INJECTED or not _careful_mode(os.environ.get("MH_AGENT_PERMISSIONS")):
+    if not _careful_mode(*(os.environ.get(k) for k in _MODE_KEYS if k not in _INJECTED)):
         return False
     try:
         return not _file_mode(read(config_path()))
