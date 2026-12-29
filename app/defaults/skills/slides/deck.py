@@ -809,13 +809,13 @@ class Part:
 
 def _free(p, slots):
     """The height p may need where it stays where the script put it: its box, or down to the next thing when that begins inside
-    the box. Text that reaches the next thing at the size its box is thought in grows no further, a chart too low for that keeps
-    its box. slots: where everything on the page stands."""
+    the box. Text that reaches the next thing also in the smallest type grows no further than at the size its box is thought in, a
+    chart too low for that keeps its box. slots: where everything on the page stands."""
     s = p.slot
     under = [q.y - s.y for q in slots if q is not s and q.y > s.y + 0.03 and min(s.x + s.w, q.x + q.w) - max(s.x, q.x) > 0.03]
     if p.flex:
         return min([s.h, *(u for u in under if min(s.h, 1.5) <= u)])
-    return min([s.h, *(max(u, p.high(ASKED)) for u in under)])
+    return min([s.h, *(u if p.high(2) <= u + 0.04 else max(u, p.high(ASKED)) for u in under)])
 
 
 class Tree:

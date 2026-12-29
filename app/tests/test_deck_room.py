@@ -262,6 +262,25 @@ def test_text_takes_the_type_that_clears_what_the_script_put_below_it(tmp_path, 
     assert (one.top + one.height) / 914400 <= b.y + 0.83
 
 
+@pytest.mark.parametrize("band", [False, True])
+def test_text_beside_a_chart_takes_the_smallest_type_when_only_that_clears_the_photos_below(tmp_path, band):
+    d = Deck(font="Arial")
+    p = d.page("Most cases come from the field", source="Plan")
+    b = p.body
+    at = lambda *inches: [int(v * 914400) for v in inches]  # noqa: E731
+    if band:
+        p.slide.shapes.add_shape(1, *at(b.x, b.y + 1.61, 6, 2.75))
+    p.bars(Box(b.x, b.y, 6, b.h), ["North", "South", "East"], {"Field": [86, 93, 90], "Office": [8, 7, 10]}, title="Cases cleared", stacked=True)
+    p.text(Box(b.x + 6.55, b.y, 3.05, 2), "The help desk opens on Monday.", "The service desk opens on Friday.")
+    Image.new("RGB", (120, 100), "#234857").save(tmp_path / "photo.png")
+    p.slide.shapes.add_group_shape().shapes.add_picture(str(tmp_path / "photo.png"), *at(b.x + 6.55, b.y + 0.73, 2.95, 1.3))
+    d.save(tmp_path / "o.pptx")
+    one = next(s for s in p.slide.shapes if s.name == "Text")
+    chart = next(s for s in p.slide.shapes if s.has_chart)
+    assert (one.top + one.height) / 914400 <= b.y + 0.74
+    assert chart.height / 914400 > 5
+
+
 def test_the_shapes_of_a_page_are_not_read_again_for_every_part(tmp_path, monkeypatch):
     """Twelve texts beside eighty small shapes took ten times longer to save: every text had all shapes read again."""
     read, each = [], SlideShapes.__iter__
