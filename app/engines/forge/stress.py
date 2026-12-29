@@ -49,6 +49,7 @@ class Model:
         from meshpool_harness import xl_eval as X
         self.path = path
         self.cut = False                 # a what-if run needed more depth than there is
+        self.unread = set()              # names of the model whose value could not be worked out
         self.X = X
         self.wf = openpyxl.load_workbook(path)
         self.wv = openpyxl.load_workbook(path, data_only=True)
@@ -60,7 +61,10 @@ class Model:
     def get(self, name: str):
         try:
             return self.c.name(name)
-        except (KeyError, self.X.Unsupported, self.X.XlError):
+        except KeyError:
+            return None
+        except (self.X.Unsupported, self.X.XlError):
+            self.unread.add(name)
             return None
 
     def num(self, name: str):
@@ -150,9 +154,9 @@ def analyse(path: str) -> dict | None:
         res = X.deep(lambda: _analyse(m))
     except Exception:  # noqa: BLE001 - no stress pages, and the reply says so
         res = None
-    if res is None or m.cut:
-        checks.not_checked("model_review", "how the value moves with the model's inputs, so pages on it are missing",
-                           "the model could not be worked out here", name)
+    if res is None or m.cut or res["lost"]:
+        checks.not_checked("model_review", "how the value moves with the model's inputs, so pages on it are missing or incomplete",
+                           "not all of the model could be worked out here", name)
     elif any(json.loads(r["subject"]).get("kind") == "model_review" for r in checks._latest_details(checks.current(), "not_checked")):
         checks.passed("model_review", "how the value moves with the model's inputs", None, name)     # an earlier try had failed
     return res
@@ -246,6 +250,7 @@ def _analyse(m: Model) -> dict | None:
     if m.has("scenario"):
         for k, lab in ((2, "Bull scenario"), (3, "Bear scenario")):
             case(lab, scenario=k)
+    lost += sum(n for given, n in (("ebitda_margin_hist", 1), ("dcf_wacc", 2), ("terminal_growth", 2)) if given in m.unread)
     for lab, v in cases[1:]:
         fact(f"Stress case, {lab.lower()}: {_money(v, cur)} per share")
 
@@ -318,9 +323,8 @@ def _analyse(m: Model) -> dict | None:
     if len(cases) >= 4:
         ordered = [cases[0]] + sorted(cases[1:], key=lambda c: -c[1])
         below = [lab for lab, v in ordered if price and v < price]
-        # the title speaks for the cases that were worked out, and for no other
-        every, here, them = ("Every stress case leaves", "", "stress cases") if not lost else (
-            f"All {len(ordered)} cases worked out here leave", " worked out here", "cases worked out here")
+        every, here, them = ("Every stress case leaves", "", "stress cases") if not lost else (       # it speaks for no other
+            f"All {len(ordered)} cases shown leave", " shown", f"{len(ordered)} cases shown")
         title = ((f"{every} the value below the market price of {_money(price, cur)}"
                   if len(below) == len(ordered) else
                   f"No stress case lifts the value to the market price of {_money(price, cur)}" if not any(
@@ -352,7 +356,7 @@ def _analyse(m: Model) -> dict | None:
                                 "highlight_rows": [0], "size": 12},
                       "takeaway": {"text": _review_takeaway(findings, base, cur)},
                       "source": {"text": f"{name}; review of the model's inputs and outputs", "prov": [f_base]}})
-    return {"pages": pages, "facts": facts, "thesis": thesis, "cases": cases, "breakeven": be, "slope": slope,
+    return {"pages": pages, "facts": facts, "thesis": thesis, "cases": cases, "lost": lost, "breakeven": be, "slope": slope,
             "findings": findings, "base": base, "price": price}
 
 

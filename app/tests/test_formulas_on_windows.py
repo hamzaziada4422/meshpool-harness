@@ -151,7 +151,7 @@ def test_one_inside_another_has_the_whole_depth_too():
 
 
 def test_a_model_that_cannot_be_worked_out_is_said_until_it_can(monkeypatch, refuse):
-    name = f"how the value moves with the model's inputs, so pages on it are missing in {MODEL.name}"
+    name = f"how the value moves with the model's inputs, so pages on it are missing or incomplete in {MODEL.name}"
     checks.begin("stress")
     try:
         refuse(256)
@@ -189,9 +189,30 @@ def test_the_stress_page_speaks_only_of_the_cases_worked_out(monkeypatch, lost):
     monkeypatch.setattr(stress.Model, "value", value)
     page = next(p for p in stress.analyse(str(MODEL))["pages"] if p["archetype"] == "bar_takeaway")
     n, words = len(page["chart"]["categories"]), page["title"] + page["subtitle"] + str(page["bullets"])
-    assert page["title"].startswith(f"All {n} cases worked out here leave" if lost else "Every stress case leaves")
+    assert page["title"].startswith(f"All {n} cases shown leave" if lost else "Every stress case leaves")
     assert ("1 more could not be worked out" in page["subtitle"]) == lost
     assert ("moves it most" in words) != lost
+
+
+@pytest.mark.parametrize("lost, more", [("a case", 1), ("last year's margin", 1), ("the discount rate", 2)])
+def test_a_case_with_an_error_or_an_input_that_cannot_be_read_counts_too(monkeypatch, refuse, lost, more):
+    whole, value = xl_eval.Calc.name, stress.Model.value
+    name = {"last year's margin": "ebitda_margin_hist", "the discount rate": "dcf_wacc"}.get(lost)
+
+    def name_(calc, n):
+        if n == name:
+            raise xl_eval.Unsupported("SIN")
+        return whole(calc, n)
+    monkeypatch.setattr(xl_eval.Calc, "name", name_)
+    if lost == "a case":
+        monkeypatch.setattr(stress.Model, "value", lambda m, **held: None if held.get("scenario") == 3 else value(m, **held))
+    checks.begin("stress")
+    try:
+        page = next(p for p in stress.analyse(str(MODEL))["pages"] if p["archetype"] == "bar_takeaway")
+        assert f"{more} more could not be worked out" in page["subtitle"] and "cases shown" in page["title"]
+        assert len(checks.unchecked_raw("stress")) == 1
+    finally:
+        checks.end("stress")
 
 
 def test_a_workbook_that_never_gets_these_pages_is_not_said(book, monkeypatch, refuse, tmp_path):
