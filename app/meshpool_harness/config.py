@@ -140,7 +140,9 @@ FIELDS = [
     ("MH_SCRUB_PERSONAL", "Hide personal data from the model", "", "Empty (the default) or 1: email addresses, phone "
      "numbers, social security numbers and card numbers are replaced in every request before it leaves this computer, so "
      "the model never sees them. In a chat each one has its own word, such as [email-1], and the real value is put back in "
-     "the reply and in the files it writes. 2: only social security and card numbers are hidden. 0: nothing is "
+     "the reply and in the files it writes. Another agent in the app (Hermes, Codex, OpenCode, Pi, "
+     "Claude Code) gets your request as you wrote it, also when meshpool hands it Office work by itself. "
+     "2: only social security and card numbers are hidden. 0: nothing is "
      "hidden. Incident logs and support reports always hide all of them."),
     ("MH_COMMAND_JUDGE", "Safety check for commands", "0", "On: a command that would ask first gets a short check on "
      "your model, and runs without a question when the check finds it plainly harmless (reads, counts, conversions, "

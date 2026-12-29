@@ -18,7 +18,7 @@ Search finds chats and files by meaning, in English and Arabic, with word lists 
 
 Your files stay in the folders you allow. meshpool does not upload them anywhere on its own. Chats can be deleted after a number of days you choose in Settings, Your data.
 
-New chats start in Skip permissions, unless you chose another mode. In that mode meshpool does not ask before commands, edits, installs, the internet or paths outside the folder. It still asks once before real destruction: deleting a database, deleting a folder recursively outside the working folder (or the home, root or working folder itself), deleting an existing file outside the chat's folder, a force push or history rewrite on a shared branch, losing uncommitted work, formatting a disk, deleting cloud resources, a connector change its server marks as destructive, and before a file or something private it read goes to another computer.
+New chats start in Skip permissions, unless you chose another mode. In that mode meshpool does not ask before commands, edits, installs, the internet or paths outside the folder. It still asks once before real destruction: deleting a database, deleting a folder recursively outside the working folder (or the home, root or working folder itself), deleting an existing file outside the chat's folder, a force push or history rewrite on a shared branch, losing uncommitted work, formatting a disk, deleting cloud resources, a connector change its server marks as destructive, and before a command or a web address sends a file, or something private it read, to another computer. It does not ask before a web search.
 
 meshpool keeps its own folder tidy (0.0.43). A chat started without a folder of yours works in its own folder, `chats/<id>` in the data folder. Temp files there (`tmp/`, caches, files named `tmp_*` or `*.tmp`, and meshpool's own working copies in `.meshpool/work`) are deleted once the chat has not used them for 6 hours (`MH_TEMP_KEEP_HOURS`). Temp folders that a meshpool process left in the system temp folder when it crashed are deleted too. The data folder stays under a storage limit, 15 GB by default (Settings, Your data, Storage; `MH_STORAGE_LIMIT_GB`). When it goes over, meshpool deletes more temp files, then the oldest Undo copies, then the app window's cache. It never deletes outputs, chats or files you attached. If only those are left, the Storage card says so and leaves the choice to you. Folders you chose yourself are never cleaned.
 
@@ -74,8 +74,9 @@ and a file or command the model writes holds the real value. The parts of meshpo
 documents on their own use the plain words `[email]`, `[phone]`, `[SSN]` and `[card]`, and `~` for the home folder.
 
 What is not taken out: pictures and scanned pages, names and postal addresses, keys and passwords in a file (an agent may
-need them to fix that file), folder names in a path, web search words, and what you do with another agent such as Claude
-Code. "Hide personal data from the model" in Settings (`MH_SCRUB_PERSONAL`) is on by default; `2` hides only card and social
+need them to fix that file), folder names in a path, and web search words. Another agent in the app (Hermes, Codex,
+OpenCode, Pi, Claude Code) gets your request as you wrote it. That includes Office work: where Hermes is set up, meshpool
+hands requests for workbooks and other Office files to it by itself. "Hide personal data from the model" in Settings (`MH_SCRUB_PERSONAL`) is on by default; `2` hides only card and social
 security numbers, and `0` hides nothing. This happens on this computer. It does not replace masking on the gateway (below).
 
 ## Gateway controls (to be confirmed)
