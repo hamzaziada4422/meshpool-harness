@@ -1,5 +1,5 @@
 """Scanned reports read ahead: when a message asks for a DCF or a model from financial statements, the scanned PDFs
-attached to it (and those in the chat's folder) start reading at once, in the background, while the agent plans.
+attached to it (or named in the message) start reading at once, in the background, while the agent plans.
 
 The 0.0.35 DCF run: the agent looked around for ten minutes before it asked for the first report, then waited one and a
 half to five minutes on every read. The pages read here land in the same page cache read_document and
@@ -51,30 +51,118 @@ def wants(text: str) -> bool:
     return bool(_WANTS.search(str(text or "").split("\n\n\u200b")[0][:4000]))
 
 
-def candidates(attached: list, folder: str | Path | None) -> list[Path]:
-    """The PDFs to read ahead: the ones attached to this message first, then those named like a report at the top of
-    the chat's folder and one level down (a "reports" folder), newest first. Never more than MAX_FILES, never a huge file."""
-    out: list[Path] = []
+_SEP = re.compile(r"[\s_\-\u2010-\u2015]+")
+_MIN_NAME_LETTERS = 4
+_WORD = re.compile(r"[^\W_]+")
 
-    def add(p: Path) -> None:
+
+def _norm(s: str) -> str:
+    return _SEP.sub(" ", s.casefold()).strip()
+
+
+def _said(text) -> str:
+    """The visible part of a message, any case, with Windows paths written like the others."""
+    return str(text or "").split("\n\n\u200b")[0].replace("\\", "/").casefold()
+
+
+_QUOTES = {"'": "'", '"': '"', "`": "`", "\u201d": "\u201c", "\u2019": "\u2018", "\u00bb": "\u00ab"}         # the closing one: the opening one
+
+
+def _own_folder(p: Path, before: str, root: Path | None, whole: bool = False) -> bool:
+    """True when before ends with p's own folder, as far up as it is written: "/archive/reports/" is not "/work/reports/".
+    whole: before is all that stands in the quotes, so "client a/" is not the folder "a"."""
+    if re.search(r"(?<![\w./-])\./$", before):          # "./metrics.pdf" is the one in the chat's own folder
+        return root is None or p.parent == root
+    first = True
+    for part in reversed(p.parent.parts):
+        name, before = part.casefold().strip("\\/"), before[:-1]
+        if not name:                                     # the top: "/" was the last thing written
+            return not re.search(r"[\w.~-]$", before)
+        if not re.search(rf"(?<![\w-]){re.escape(name)}$", before):
+            return not first and re.search(r"(?:^|[^\w.~/-])(?:\.\.?|~)$", before) is not None      # "../reports/"
+        before, first = before[:-len(name)], False
+        if not before.endswith("/"):
+            return not (whole and before)
+    return not first
+
+
+def _spelled(name: str) -> str:
+    return _SEP.pattern.join(re.escape(w) for w in name.split(" "))
+
+
+def _named_in(p: Path, said: str, root: Path | None = None, others: list | tuple = ()) -> bool:
+    """others: files of the same name. "client a/metrics.pdf" names theirs when one of them lies in "client a", not in "a"."""
+    name = _norm(p.stem)
+    if not name:
+        return False
+    esc = _spelled(name)
+    bare = r"|(?![^\W_])(?!\.[a-z0-9]|/|[_-][^\W_]|[^\S\r\n]+[\w-]+\.pdf)" if sum(c.isalpha() for c in name) >= _MIN_NAME_LETTERS else ""
+    for m in re.finditer(rf"(?<![^\W_])(?<![^\W_][_-]){esc}(?:\.pdf(?![^\W_]|\.[a-z0-9]){bare})", said):
+        before, whole = said[:m.start()], False
+        if (opens := _QUOTES.get(said[m.end():m.end() + 1])) and (i := before.rfind(opens)) >= 0 and "\n" not in before[i:]:
+            before, whole = before[i + 1:], True
+        if not before.endswith("/"):
+            if whole and before.strip() and root is not None:                # "Acme 2024.pdf" in quotes is not the file 2024.pdf
+                continue
+            return True
+        if _own_folder(p, before, root, whole) and not any(     # "client-a/metrics.pdf" is not client-b's file
+                o.parent.name.casefold().endswith(" " + p.parent.name.casefold()) and _own_folder(o, before, root, whole) for o in others if o is not p):
+            return True
+    return False
+
+
+def named_in(path: str | Path, text: str) -> bool:
+    """True when the visible part of text names this PDF (with or without .pdf, any case, spaces/dashes/underscores
+    treated alike; at least four letters unless .pdf is written). A folder written in front has to be the file's own."""
+    return _named_in(Path(str(path).replace("\\", "/")), _said(text))
+
+
+def candidates(attached: list, folder: str | Path | None, text: str | None = None) -> list[Path]:
+    """The PDFs to read ahead: the ones attached to this message first, then those named like a report at the top of the
+    chat's folder and one level down, newest first; with a message, only the ones it names. Never more
+    than MAX_FILES, never a huge file."""
+    out: list[Path] = []
+    seen: set[Path] = set()
+
+    def add(p: Path, within: Path | None = None) -> None:
+        """within: a file found in the chat's folder has to lie there, not only a link to it."""
         try:
-            if p.suffix.lower() == ".pdf" and p.is_file() and 0 < p.stat().st_size <= MAX_BYTES and p not in out:
+            if p.suffix.lower() != ".pdf" or not p.is_file() or not (0 < p.stat().st_size <= MAX_BYTES):
+                return
+            rp = p.resolve()
+            if within is not None and within.resolve() not in rp.parents:
+                return
+            if rp not in seen:
+                seen.add(rp)
                 out.append(p)
         except OSError:
             pass
     for a in attached or []:
         add(Path(str(a)))
     if folder:
-        root = Path(str(folder))
-        try:
-            found = [p for p in root.glob("*.pdf")] + [p for p in root.glob("*/*.pdf")
-                                                       if not p.parent.name.startswith(".")]
-            found.sort(key=lambda p: p.stat().st_mtime, reverse=True)
-        except OSError:
-            found = []
-        for p in found:
-            if REPORT_NAME.search(p.stem):     # the folder's other PDFs only when named like a report
-                add(p)
+        said = None if text is None else _said(text)
+        if said is None or said.strip():
+            root = Path(str(folder))
+            try:
+                found = [p for p in root.glob("*.pdf")] + [p for p in root.glob("*/*.pdf")
+                                                           if not p.parent.name.startswith(".")]
+                found.sort(key=lambda p: p.stat().st_mtime, reverse=True)
+            except OSError:
+                found = []
+            same: dict[str, list[Path]] = {}                                   # the files of one name, in all folders
+            for p in found:
+                same.setdefault(p.name.casefold(), []).append(p)
+            words = set(_WORD.findall(said or ""))
+            found = [p for p in found if REPORT_NAME.search(p.stem)]     # only what is named like a report, whatever a message names
+            if said is not None:                       # and of those only the ones the message names
+                found = [p for p in found if words.issuperset(_WORD.findall(_norm(p.stem)))]
+                names = {_norm(p.stem) for p in found}
+            for p in found:
+                rest = said
+                for longer in (n for n in names if n.endswith(" " + _norm(p.stem))) if said is not None else ():
+                    rest = re.sub(rf"{_spelled(longer)}\.pdf", "\n", rest)     # "acme 2024.pdf" does not also name 2024.pdf
+                if said is None or _named_in(p, rest, root, same[p.name.casefold()]):
+                    add(p, root)
     return out[:MAX_FILES]
 
 

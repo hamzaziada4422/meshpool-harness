@@ -2435,7 +2435,7 @@ class Session:
             if not PW.on() or not PW.wants(asked):
                 return
             att = [str(n.get("path") or "") for n in (getattr(self, "_attached", None) or []) if isinstance(n, dict)]
-            PW.start(PW.candidates(att, self.workdir))
+            PW.start(PW.candidates(att, self.workdir, asked or ""))
         except Exception as e:  # noqa: BLE001 - reading ahead never holds a message up
             swallowed(e, "ui.agent_api.Session._read_ahead")
 

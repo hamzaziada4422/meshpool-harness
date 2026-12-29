@@ -40,6 +40,7 @@ from meshpool_harness.agent import repeats as RP
 from meshpool_harness.agent import ask as ASK
 from meshpool_harness.agent import command_words as CW
 from meshpool_harness.agent import outside as OUT
+from meshpool_harness.agent import private as PRIV
 from meshpool_harness.agent import room as RO
 from meshpool_harness import config as C
 from meshpool_harness.core import gateway as GW
@@ -5278,6 +5279,7 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
         self._todos = []
         self.unfinished = False
         self.__dict__.pop("_origin_led", None)         # what the last chat read stays with it
+        self.__dict__.pop("_private_words", None)      # and so do the names it gave to personal values
         self.messages = [{"role": "system", "content": self.system_prompt()}]
         self.ws = Workspace(str(self.root), str(self.dir / "tool-output"))
         self.ws.engine_libs = False                    # the user's project runs its own Python (core/tools._py_env)
@@ -5807,14 +5809,15 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
                 finally:
                     self._no_tools = self._less_think = False
                 native = bool(msg.get("tool_calls"))
-                msg = self._text_tools(msg)             # a model without tool calling asks for tools in text (W-02)
+                msg = PRIV.read_calls(self, msg, self._text_tools)     # a model without tool calling asks for tools in text (W-02)
                 if not tools_off and not msg.get("tool_calls"):
                     from meshpool_harness.core import textcalls as _TC
                     try:
                         offered = [t["function"]["name"] for t in self.tool_schemas()] + TS.known(self)
                     except Exception:  # noqa: BLE001
                         offered = []
-                    found = _TC.recover(msg, offered)
+                    msg = PRIV.read_calls(self, msg, lambda m: (_TC.recover(m, offered), m)[1])
+                    found = bool(msg.get("tool_calls"))
                     if (PCALL.receive(self, msg) or found) and streamed:
                         self.emit({"type": "stream_reset"})   # the raw call text was shown as it streamed: drop it
                         streamed = False
@@ -6330,7 +6333,7 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
         except Exception as e:
             self._repair("Not run: the turn ended on an error before this call ran. Run it again if still needed.")
             self.unfinished = True                   # the next message picks the task up where it stopped
-            msg = raw = str(e.args[0]) if isinstance(e, NC.Silent) else str(e)
+            msg = raw = PRIV.shown(self, str(e.args[0]) if isinstance(e, NC.Silent) else str(e))
             down_err = False
             quota = False
             no_cure = NC.sentence(e, **self._error_where())
@@ -6348,7 +6351,8 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
                     own = (PV._cfg("MH_PROVIDER") or "meshpool") == "meshpool"     # a meshpool key, whatever address it uses
                 except Exception:  # noqa: BLE001
                     own = False
-                msg = _ETq.out_of_credit("" if own else self._endpoint_host())
+                from meshpool_harness.core import own_limits as OL
+                msg = OL.words(msg) or _ETq.out_of_credit("" if own else self._endpoint_host())
             elif re.search(r"rejected the API key|stopped accepting the API key", msg):
                 from meshpool_harness.core import errtext as _ETk
                 msg = _ETk.key_rejected(self._endpoint_host())
@@ -8018,8 +8022,11 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
                             self._began.setdefault("text", time.time())
                         streamed = True
                         self._delta(t)
-                    resp = from_responses(self._wait(CG.chat, body, task_id=self.id, on_text=on_text,
+                    hid = PRIV.Request(self)
+                    resp = from_responses(self._wait(CG.chat, hid.body(body), task_id=self.id, on_text=hid.live(on_text),
                                                      idle=int(os.environ.get("MH_AGENT_IDLE_S", "120"))))
+                    hid.end(resp)
+                    resp = hid.reply(resp)
                 elif wire == "responses":
                     from meshpool_harness.core.wire import SimpleLedger
                     extra = {k: v for k, v in body.items()
@@ -8103,7 +8110,8 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
                         raise NC.Silent(f"HTTP 0: {PV.host(base) or 'the provider'} sent nothing back for "
                                         f"{_dur(silent)} over {attempt} tries, so this step was stopped. Send "
                                         "the message again, or pick another model. (" + msg[:120] + ")", _dur(silent)) from e
-                if self._model_switched() and kind not in ("tls", "auth", "quota"):
+                from meshpool_harness.core import own_limits as OL
+                if self._model_switched() and (kind not in ("tls", "auth", "quota") or OL.kind(msg) == "model"):
                     # MP-00: the error belongs to the model the request went to, not to the one picked since. Nothing
                     # is learned about the new model (no window, no throttle) and nothing is shortened: the top of the
                     # loop sends the request again, prepared afresh for the new model. A window the server named is
@@ -8876,7 +8884,8 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
 
     def _post(self, base: str, key: str, body: dict, stream: bool, tok: dict | None = None) -> tuple[dict, bool]:
         tok = tok if tok is not None else _ABORT.get()    # Stop's token: set when the call was abandoned
-        b = dict(body)
+        hid = PRIV.Request(self)                         # personal data leaves as placeholders and comes back as it was
+        b = dict(hid.body(body))
         from meshpool_harness import providers as _PV
         # an Anthropic-style key endpoint (Settings, Account and models): the Messages API, translated both ways
         # (core/anthropic_wire.py) and streamed as Messages events; every other endpoint speaks chat completions
@@ -9000,16 +9009,19 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
                 sse = stream and "event-stream" in ((r.headers.get("Content-Type") if r.headers else "") or "").lower() \
                     if anthropic else stream
                 if anthropic and sse:
-                    asm = AW.StreamAssembler(on_text=on_text, on_reasoning=on_reasoning)
+                    asm = AW.StreamAssembler(on_text=hid.live(on_text), on_reasoning=hid.live(on_reasoning))
                     for ev_name, ev_data in ST.iter_sse(lines(), data_idle=first, check=check):
                         asm.feed(ev_name, ev_data)
+                    res = asm.result()
+                    hid.end(res)
                     flush_thought()
-                    return _tag(asm.result()), got_text
+                    return _tag(hid.reply(res)), got_text
                 if not anthropic and stream:
-                    res = sse_to_chat(lines(), on_text=on_text, on_reasoning=on_reasoning, data_idle=first, check=check,
+                    res = sse_to_chat(lines(), on_text=hid.live(on_text), on_reasoning=hid.live(on_reasoning), data_idle=first, check=check,
                                       room=_MC.reply_room(base, _bare), live_calls=live_calls)
+                    hid.end(res)
                     flush_thought()
-                    return _tag(res), got_text
+                    return _tag(hid.reply(res)), got_text
                 raw_body = ST.read_body(r, first)
                 try:
                     data = json.loads(raw_body.decode("utf-8", "replace"))
@@ -9018,10 +9030,10 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
                         e = data.get("error") if isinstance(data, dict) else None
                         e = (e.get("message") if isinstance(e, dict) else e) or raw_body[:200].decode("utf-8", "replace")
                         raise RuntimeError(f"HTTP 200: the endpoint answered without a model reply: {str(e)[:200]}")
-                    return _tag(AW.from_response(data) if anthropic and isinstance(data, dict) else data), False
+                    return _tag(hid.reply(AW.from_response(data) if anthropic and isinstance(data, dict) else data)), False
                 except ValueError:                       # a gateway that streams anyway, or sends an error page
                     if raw_body.lstrip().startswith(b"data:"):
-                        return _tag(sse_to_chat(raw_body.splitlines(keepends=True))), False
+                        return _tag(hid.reply(sse_to_chat(raw_body.splitlines(keepends=True)))), False
                     raise RuntimeError(f"HTTP 0: the endpoint sent an unreadable reply ({raw_body[:80]!r})")
         except RuntimeError:
             if got_text and not left():              # a reply cut short after some text: the retry starts clean
@@ -11093,7 +11105,7 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
         last = self.messages[-1] if self.messages else {}
         sc = self.__dict__.pop("_stream_calls", None)
         if sc and sc[0] == n0 and last.get("role") in ("user", "tool"):     # a file it was writing is not lost
-            self.messages += RO.keep_stopped(self, sc[1])
+            self.messages += RO.keep_stopped(self, PRIV.shown_calls(self, sc[1]))
         if last.get("role") in ("user", "tool"):
             self.messages.append({"role": "assistant",
                                   "content": (cut.rstrip() + "\n\n" if cut.strip() else "") + STOPPED_MARK})
