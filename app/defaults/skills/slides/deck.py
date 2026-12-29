@@ -674,7 +674,7 @@ class Deck:
             for key, name in choices.items():
                 value = values.get(key)
                 if value is None:
-                    said, how = ("Cannot work out the value", " Write plain numbers, such as 1250 or 1.25.") if key in values else ("Give a value", "")
+                    said, how = ("Cannot work out the value", " Write plain numbers, such as -1250 or 1.25.") if key in values else ("Give a value", "")
                     say(f'{said} for "{name}" under "{what}" in d.limits().{how}')
                     unknown.add(key)
                 elif bound is not None and _breaks_limit(value, direction, bound):
@@ -756,10 +756,13 @@ def _safe_sum(how):
 _ONE_POINT_THREE = re.compile(r"(?<![\d.,])[1-9]\d{0,2}\.\d{3}(?![\d.,])")         # 1.250 is 1250 to one reader and 1.25 to another
 
 
+_ALL_IN_BRACKETS = re.compile(r"\s*\(\s*[\d.,\s]+\)\s*")                              # (1250) is a loss in accounts and 1250 in a sum
+
+
 def _limit_number(value):
     try:
         if isinstance(value, str):
-            value = None if _ONE_POINT_THREE.search(value) else _safe_sum(value)
+            value = None if _ONE_POINT_THREE.search(value) or _ALL_IN_BRACKETS.fullmatch(value) else _safe_sum(value)
         if isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value):
             return value
     except (OverflowError, ValueError):
@@ -770,12 +773,12 @@ def _limit_number(value):
 def _breaks_limit(value, direction, bound):
     outside = value > bound if direction == "at most" else value < bound
     if not outside or max(abs(value), abs(bound)) >= 2**53:
-        return outside  # isclose can round a large integer to the float it is being compared to.
-    return abs(value - bound) > max(1e-9, 4 * math.ulp(max(abs(value), abs(bound))))
+        return outside  # a large integer would be rounded to the float it is compared with
+    return abs(value - bound) > max(1e-6, 1e-12 * max(abs(value), abs(bound)))         # what is lost in a sum such as 20000000.01 - 20000000
 
 
 def _limit_said(value):
-    return f"{value:,}".removesuffix(".0")
+    return f"{float(f'{value:.12g}') if isinstance(value, float) and not value.is_integer() else value:,}".removesuffix(".0")
 
 
 def _limit_words(text):
@@ -788,10 +791,32 @@ def _limit_page_words(page):
     return _limit_words(" ".join(texts))
 
 
+_APOSTROPHE = re.compile(r"(?<=\d)['’](?=\d{3}(?!\d))")                                  # 1’900.00
+_NUMBER = re.compile(r"(?<![A-Za-z\d])\d(?:[\d.,'’]*\d)?")
+_NUMBER_SPACED = re.compile(r"(?<![A-Za-z\d])\d{1,3}(?:[ \u00a0\u202f]\d{3})+(?!\d)(?:[.,]\d+)?")
+
+
+def _same_digits(text, got):
+    """True when a number in the text has the digits of the sum, however its thousands, its decimals and its minus are written."""
+    s = str(text).translate(_DIGITS)
+    if not got or (got < 0 and not re.search("[-−–(]", s)):
+        return False
+    percent = (0, 2, -2) if re.search("%|٪|percent|prozent|per cent", s, re.I) else (0,)
+    for run in _NUMBER.findall(s) + _NUMBER_SPACED.findall(s):
+        digits = re.sub(r"\D", "", run)
+        if len(digits) <= 15:
+            behind = {0, *(len(re.sub(r"\D", "", run[m.end():])) for m in re.finditer(r"[.,]", run))}
+            scales = (0, -3, -6, -9, 3, 6, 9) if len(digits.lstrip("0")) >= 3 else (0,)          # one or two digits fit too much
+            for shift in {b + scale + p for b in behind for scale in scales for p in percent}:
+                if abs(abs(got) * 10.0 ** shift - int(digits)) <= 0.5 + 1e-9 * int(digits):
+                    return True
+    return False
+
+
 def _shown(text):
     """(signed mantissa, decimals, scale, is_pct) of the first amount in the text, or None."""
     try:
-        text = str(text)
+        text = _APOSTROPHE.sub("", str(text))
     except Exception:
         return None
     year = r"(?:19|20)\d{2}"
@@ -840,7 +865,7 @@ def _shown(text):
 
 def _sum_fits(text, got):
     shown = _shown(text)
-    if not shown:
+    if not shown or _same_digits(text, got):
         return True
     signed, dec, mult, is_pct = shown
     cands = [got, got * 100.0, got / 100.0]
@@ -854,9 +879,13 @@ def _sum_fits(text, got):
 
 def _sum_said(text, got):
     """The sum written as the figure is written: same decimals, same percent or scale."""
+    plain = f"{got:.2f}".rstrip("0").rstrip(".") if abs(got) >= 1 else f"{got:g}"
     shown = _shown(text)
     if not shown:
-        return f"{got:g}"
+        return plain
+    text = _APOSTROPHE.sub("", str(text))
+    if (1900 <= abs(got) < 2100 or 1900 <= abs(shown[0]) < 2100) and re.search(r"(?<!\d)(?:19|20)\d{2}(?!\d)", text):          # the year was read
+        return plain
     signed, dec, mult, is_pct = shown
     cands = [got, got * 100.0, got / 100.0]
     for p in (1e3, 1e6, 1e9):
@@ -867,11 +896,11 @@ def _sum_said(text, got):
     body = f"{best:.{dec}f}"
     if is_pct or "%" in str(text):
         return body + "%"
-    text = str(text)
     text = text.translate(_DIGITS) if re.search("[٫٬]", text) else text
+    if "(" in text or _MINUS_BEHIND.search(_clean_scan(text)):          # brackets and a minus behind: the plain number says it best
+        return body
     for m in reversed(list(re.finditer(r"[-−]?(?:\d{1,3}(?: \d{3})+(?!\d)|\d[\d.,]*)", text))):       # the amount, not the year in front of it
-        rest = text[m.end():]
-        said = text[:m.start()] + body + (re.sub("[-−]", "", rest, count=1) if _MINUS_BEHIND.match(_clean_scan(rest)) else rest)
+        said = text[:m.start()] + body + text[m.end():]
         now = _shown(said)
         if now and abs(now[0] - float(body)) < 1e-9:
             return said
@@ -1244,20 +1273,24 @@ class Page:
         table_step = None
         if step and over <= 0 and any(p.table for p in self.parts):
             table_step = next((s for s in range(step) if tree.high(step, s) <= room.h), None)
-        self.air = {}
-        used = tree.put(step, room.y, min(room.h, tree.most(step, table_step)), table_step)
-        for body, size, _ in self.air.values():                                     # points stand equally far apart on the whole page
-            _type(body, size, min(space for *_, space in self.air.values()))
+        for grown in dict.fromkeys((table_step, None)):                              # a larger table must not leave the words beside it short
+            self.air = {}
+            used = tree.put(step, room.y, min(room.h, tree.most(step, grown)), grown)
+            for body, size, _ in self.air.values():                                 # points stand equally far apart on the whole page
+                _type(body, size, min(space for *_, space in self.air.values()))
+            short = []
+            for side in tree.sides():
+                ends = [max(p.y + p.h for p in k.parts) - min(p.y for p in k.parts) for k in side.kids]
+                short += [(k, e / max(ends)) for k, e in zip(side.kids, ends) if max(ends) > 2.6 and e < 0.3 * max(ends)]          # three short points beside a chart are a good page
+            if not short:
+                break
         self.empty = 1 - used / room.h
         whole = {"timeline", "compare"} & {k for k, _, _ in self.made}                 # three dates or one choice can be all there is to show
         if not whole and used < (0.5 if W > H else 0.72) * room.h:
             self.fault("the lower part of the page is empty: add the chart or table that proves the title, or join this page with another; more words are no cure")
-        for side in tree.sides():
-            ends = [max(p.y + p.h for p in k.parts) - min(p.y for p in k.parts) for k in side.kids]
-            for k, e in zip(side.kids, ends):
-                if max(ends) > 2.6 and e < 0.3 * max(ends):             # three short points beside a chart are a good page
-                    self.fault(f"{k.parts[0].what} fills only {e / max(ends):.0%} of the height beside it: say what caused the figures and what follows, "
-                               "or give the chart the whole width")
+        for k, part in short:
+            self.fault(f"{k.parts[0].what} fills only {part:.0%} of the height beside it: say what caused the figures and what follows, "
+                       "or give the chart the whole width")
 
     # ---------------------------------------------------------------------------------------------------- words
     def _text(self, box, paras, size, color=INK, bold=False, bullet=False, align=None, anchor=MSO_ANCHOR.TOP, name="Text", space=8):
