@@ -1959,7 +1959,8 @@ class Session(SharedCommands, GitCommands):
         from meshpool_harness.agent import core as A
         before = A._context_size(self.agent.messages)
         done = self.agent.compact_now(arg or "") if hasattr(self.agent, "compact_now") else None   # /compact keep X
-        A._shrink_context(self.agent.messages, max(1, int(before * 0.4)), hard=True)
+        A._shrink_context(self.agent.messages, max(1, int(before * 0.4)), hard=True,
+                          save=getattr(getattr(self.agent, "ws", None), "spill", None))
         after = A._context_size(self.agent.messages)
         if before:
             t.ctx_tokens = int(t.ctx_tokens * after / before)

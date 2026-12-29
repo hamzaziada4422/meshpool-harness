@@ -128,3 +128,27 @@ def test_a_chat_over_the_models_context_is_cut_as_far_as_before(size):
     for m in ms[3:]:
         assert len(m["content"]) < 6_200 and m["content"].startswith(text[:3000]) and m["content"].endswith(text[-3000:])
         assert f"[{size - 6000} chars cut" in m["content"]
+
+
+@pytest.mark.parametrize("size", [9_000, 16_000, 20_000, 60_000])
+def test_a_result_cut_for_a_full_chat_still_says_where_all_of_it_is(tmp_path, monkeypatch, size):
+    """Otherwise the model has to run the same tool again to see the missing part."""
+    from meshpool_harness.agent import core as C
+    monkeypatch.delenv("MH_TOOL_CHARS", raising=False)
+    ws, text = _ws(tmp_path), _lines_of_len(size)
+    ms = [{"role": "user", "content": "u"}, {"role": "assistant", "content": "", "tool_calls": []},
+          {"role": "tool", "content": ws._cap(text, "mcp"), "tool_call_id": "1"}]
+    C._shrink_context(ms, 10**9, hard=True, save=ws.spill)
+    out = ms[-1]["content"]
+    assert len(out) < 6_500 and out.startswith(text[:3000]) and out.endswith(text[-3000:])
+    cut, path = re.search(r"\[(\d+) chars truncated; .*?full output in (\S+?)\] \.\.\.\n", out).groups()
+    assert int(cut) == size - 6000 and Path(path).read_text(encoding="utf-8") == text
+
+
+def test_a_small_window_keeps_the_plain_path_at_the_usual_limit(tmp_path, monkeypatch):
+    """At 8,000 characters nothing follows the path, as before: whoever reads "full output in <path>]" finds the file."""
+    monkeypatch.delenv("MH_TOOL_CHARS", raising=False)
+    ws = _ws(tmp_path)
+    ws.max_tool_chars = CTX.tool_output_chars(32_768)
+    out = ws._cap(_lines_of_len(15_400), "grep")
+    assert ws.max_tool_chars == 8_000 and Path(re.search(r"full output in (\S+?)\]", out).group(1)).is_file()

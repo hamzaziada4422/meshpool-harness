@@ -1677,14 +1677,18 @@ class Workspace:
             env["PYTHONPATH"] = app + (os.pathsep + env["PYTHONPATH"] if env.get("PYTHONPATH") else "")
         return env
 
-    def _cap(self, text: str, label: str) -> str:
+    def spill(self, text: str) -> str:
+        """A result cut to the smaller limit after all, because the chat is over the model's context; all of it in a file."""
+        return self._cap(text, "result", min(self.max_tool_chars, _ctx.SMALL_OUTPUT_CHARS))
+
+    def _cap(self, text: str, label: str, cap: int = 0) -> str:
         text = _squeeze(clean(text))
-        cap = self.max_tool_chars
+        cap = cap or self.max_tool_chars
         if len(text) <= cap:
             return text
         head = tail = max(250, int(cap * 0.375))
         more = {"read": " Read the rest with read_file start/end.", "grep": " Narrow the pattern or the path.",
-                "glob": " Use a narrower pattern."}.get(label, "") if cap < _ctx.default_tool_chars() else ""
+                "glob": " Use a narrower pattern."}.get(label, "") if cap < min(_ctx.default_tool_chars(), _ctx.SMALL_OUTPUT_CHARS) else ""
         with _CAP_LOCK:                          # bash_many may run commands in threads (MH_PARALLEL_MANY)
             self._n += 1
             n = self._n

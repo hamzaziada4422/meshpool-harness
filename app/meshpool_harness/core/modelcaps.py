@@ -110,7 +110,7 @@ def _tool_failed(text: str) -> bool:
     except Exception as _e:  # noqa: BLE001 - doubt is not routine
         swallowed(_e, "core.modelcaps._tool_failed")
         return True
-    return bool(re.search(r"\[timed out after \d+s\]", t))
+    return t.startswith("The user denied") or bool(re.search(r"\[timed out after \d+s\]", t))
 
 
 def _has_picture(m: dict) -> bool:
@@ -135,9 +135,17 @@ def _main_part_written(messages) -> bool:
     return False
 
 
-def step_effort(messages, efforts) -> str:
-    """Lowest effort for a routine tool step after the main part was written, "" otherwise. Reads only the messages."""
-    if not efforts or not messages:
+def little_effort(model: str, efforts) -> str:
+    """The level that asks for little thinking, "" for none. "low" where it is listed: levels are listed by name for whole
+    families, some models of them refuse "minimal", and OpenAI's "pro" models refuse "low" as well."""
+    if not efforts or re.search(r"(?:^|/)(?:gpt|o\d)[^/]*-pro\b", model or ""):
+        return ""
+    return "low" if "low" in efforts else efforts[0]
+
+
+def step_effort(messages, little: str) -> str:
+    """`little` (little_effort) for a routine tool step after the main part was written, "" otherwise. Reads only the messages."""
+    if not little or not messages:
         return ""
     last = messages[-1] if isinstance(messages[-1], dict) else None
     if not last or last.get("role") != "tool":
@@ -167,7 +175,7 @@ def step_effort(messages, efforts) -> str:
         text = _tool_text(m.get("content"))
         if text is None or len(text) > 2000 or _tool_failed(text):
             return ""
-    return efforts[0] if _main_part_written(messages) else ""
+    return little if _main_part_written(messages) else ""
 
 
 # A model whose levels end in "max" and that thinks at "high" when nothing is said (DeepSeek): the person's Low, Medium

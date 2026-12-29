@@ -127,5 +127,21 @@ def test_what_an_earlier_message_wrote_does_not_count():
     small = {"role": "assistant", "tool_calls": [{"id": "b", "function": {"name": "shell", "arguments": "{}"}}]}
     ok = {"role": "tool", "content": "ok"}
     ask = {"role": "user", "content": "now a new deck"}
-    assert MC.step_effort([ask, big, ok, small, ok], ["low", "high"]) == "low"
-    assert MC.step_effort([ask, big, ok, ask, small, ok], ["low", "high"]) == ""
+    assert MC.step_effort([ask, big, ok, small, ok], "low") == "low"
+    assert MC.step_effort([ask, big, ok, ask, small, ok], "low") == ""
+
+
+def test_a_denied_action_is_not_a_routine_step(monkeypatch, proj):
+    """The next step has to find another way: that is where thinking belongs."""
+    said = "The user denied this action. Do not retry it. Take another approach or ask the user."
+    sent = capture(monkeypatch, outs=[said])
+    monkeypatch.setenv("MH_STEP_EFFORT", "1")
+    finish(new_chat(proj), "write it")
+    assert len(sent) >= 2 and all("reasoning_effort" not in b for b in sent)
+
+
+def test_a_model_that_refuses_minimal_is_asked_for_low(monkeypatch, proj):
+    sent = capture(monkeypatch, caps=json.dumps({"reasoning": "effort", "efforts": ["minimal", "low", "medium", "high"]}))
+    monkeypatch.setenv("MH_STEP_EFFORT", "1")
+    finish(new_chat(proj), "write it")
+    assert sent[1]["reasoning_effort"] == "low"

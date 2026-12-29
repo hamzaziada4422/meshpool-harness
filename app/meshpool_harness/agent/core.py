@@ -1666,7 +1666,25 @@ def _shrink_args(messages: list, keep: int = 200) -> None:
             f["arguments"] = json.dumps(a, ensure_ascii=False)
 
 
-def _shrink_context(messages: list, limit: int, hard: bool = False, keep_images: int = 0) -> None:
+# the line that Workspace._cap leaves where it cut a result: how to read all of it
+_CUT_HERE = re.compile(r"\n\.\.\. \[(\d+)( chars truncated; read_file path=.*?\] \.\.\.)\n")
+
+
+def _cut_result(text: str, save=None) -> str:
+    """The first and last 3,000 characters of a long result, and where all of it is: the file it already has, or a new one
+    (save: Workspace.spill)."""
+    cuts = list(_CUT_HERE.finditer(text))
+    if len(cuts) == 1:
+        was = cuts[0]
+        left = int(was[1]) + len(text) - len(was[0]) - 6000
+        return f"{text[:3000]}\n... [{left}{was[2]}\n{text[-3000:]}"
+    if save:
+        return save(text)
+    return (text[:3000] + f"\n... [{len(text) - 6000} chars cut: the conversation was over the model's context] ...\n"
+            + text[-3000:])
+
+
+def _shrink_context(messages: list, limit: int, hard: bool = False, keep_images: int = 0, save=None) -> None:
     """Make the conversation fit: elide older tool outputs, keeping fewer recent ones verbatim until it is under
     `limit`, then shorten long tool-call arguments. hard (the endpoint said the request is over the model's context):
     all of that at once, whatever the size, keeping only the outputs of the latest step."""
@@ -1676,8 +1694,7 @@ def _shrink_context(messages: list, limit: int, hard: bool = False, keep_images:
         for m in messages[last + 1:]:
             c = m.get("content")
             if m.get("role") == "tool" and isinstance(c, str) and len(c) > 8000:      # under the usual limit for one result
-                m["content"] = (c[:3000] + f"\n... [{len(c) - 6000} chars cut: the conversation was "
-                                "over the model's context] ...\n" + c[-3000:])
+                m["content"] = _cut_result(c, save)
         _shrink_args(messages)
         _drop_images(messages, keep=keep_images)
         return
@@ -7762,7 +7779,7 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
                 and not os.environ.get("MH_REASONING_EFFORT", "").strip()
                 and caps.reasoning == "effort" and caps.efforts):
             from meshpool_harness.core import modelcaps as _MC
-            eff = _MC.step_effort(body["messages"], caps.efforts) or eff
+            eff = _MC.step_effort(body["messages"], _MC.little_effort(model, caps.efforts)) or eff
         if asked and asked not in ("off", "none", "default") and eff != asked and self._effort_noted != asked + model:
             self._effort_noted = asked + model            # said once per level and model, and never sent
             self.emit({"type": "status", "text": f"{model} does not take effort '{asked}'; using its default."})
@@ -8228,7 +8245,7 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
                         body["model"] = PV.split(body["model"])[1]
                         continue
                     self.compact_now()
-                    _shrink_context(self.messages, 0, hard=True, keep_images=2)
+                    _shrink_context(self.messages, 0, hard=True, keep_images=2, save=self.ws.spill)
                     body = self._body()
                     body["model"] = PV.split(body["model"])[1]
                     if ctx_shrinks == 1:                   # said once, however many times it is shortened
@@ -8332,7 +8349,7 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
                         # refused on every retry, and no single message was to blame). Older tool outputs are
                         # summarised once, as when a context is full, and the request is sent again.
                         gw_compacted = True
-                        _shrink_context(self.messages, 0, hard=True)
+                        _shrink_context(self.messages, 0, hard=True, save=self.ws.spill)
                         self.emit({"type": "status", "text": "The gateway kept refusing this long session, so "
                                                              "meshpool shortened the older tool outputs and carried on."})
                         body = self._body()
@@ -8369,7 +8386,7 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
                             body = self._body()
                             body["model"] = PV.split(body["model"])[1]
                             continue
-                        _shrink_context(self.messages, 0, hard=True, keep_images=2)
+                        _shrink_context(self.messages, 0, hard=True, keep_images=2, save=self.ws.spill)
                         lim = int(os.environ.get("MH_BIG_REQUEST", "3000000"))
                         if len(json.dumps(self._body())) > lim:
                             _drop_images(self.messages, keep=1)   # still too big: only the newest image stays

@@ -294,16 +294,14 @@ def summarize(middle: list, task: str, client=None, model: str | None = None, wi
 
 def _least_effort(client, model: str) -> dict:
     """{"extra": ...} for a low reasoning effort the model lists, {} when it takes none. The turn waits for the summary:
-    a model that thinks at "high" when nothing is said spent the reply and the time limit on thinking. "low" where it is
-    listed: "minimal" is listed by name for whole families, and some models of them refuse it."""
+    a model that thinks at "high" when nothing is said spent the reply and the time limit on thinking."""
     try:
         from meshpool_harness import providers as PV
         from meshpool_harness.core import modelcaps as MC
         prov, bare = PV.split(model)
         caps = MC.resolve(getattr(client, "base_url", None) or PV.endpoint(prov)[0], bare)
-        if caps.reasoning != "effort" or not caps.efforts:
-            return {}
-        return {"extra": {"reasoning_effort": "low" if "low" in caps.efforts else caps.efforts[0]}}
+        little = MC.little_effort(bare, caps.efforts) if caps.reasoning == "effort" else ""
+        return {"extra": {"reasoning_effort": little}} if little else {}
     except Exception:  # noqa: BLE001 - the summary is written without it
         return {}
 

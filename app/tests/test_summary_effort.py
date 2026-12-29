@@ -101,3 +101,17 @@ def test_summary_preserves_request_fields_and_compact_settings(monkeypatch):
     off_stub = _StubClient("unused")
     assert K.summarize(_steps(), "Fix parser", client=off_stub) == ""
     assert off_stub.calls == []
+
+
+@pytest.mark.parametrize("model", ["gpt-5-pro", "gpt-5.2-pro", "openai/o3-pro"])
+def test_a_pro_model_is_not_asked_for_low(model):
+    """It refuses "low", and one refusal made the chat's own High go away for good on that endpoint."""
+    stub = _StubClient()
+    assert K.summarize(_steps(), "t", client=stub, model=model) and "extra" not in stub.calls[0]
+
+
+@pytest.mark.parametrize("model, efforts, want", [
+    ("o3", ("minimal", "low", "medium", "high"), "low"), ("deepseek-v4-pro", ("low", "high", "max"), "low"),
+    ("some-model", ("medium", "high"), "medium"), ("gpt-5-pro", ("minimal", "low", "high"), ""), ("x", (), "")])
+def test_little_thinking_is_a_level_the_model_takes(model, efforts, want):
+    assert MC.little_effort(model, efforts) == want
