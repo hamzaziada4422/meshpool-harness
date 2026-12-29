@@ -14,7 +14,7 @@ from meshpool_harness import redact as R
 
 _KINDS = {"[email]": "email", "[phone]": "phone", "[SSN]": "ssn", "[card]": "card"}
 _MARK = re.compile(r"\[(email|phone|ssn|card)-(\d{1,6})\]", re.I)
-_PARTIAL = re.compile(r"\[(?:[A-Za-z]{1,5}(?:-\d{0,6})?)?")
+_PARTIAL = re.compile(r"(?i)\[(?:e(?:m(?:a(?:i)?)?)?|p(?:h(?:o(?:n)?)?)?|c(?:a(?:r)?)?|ss?|(?:email|phone|card|ssn)(?:-\d{0,6})?)?")
 # "\\nsara@..." in a tool call's JSON or a program's output: the n belongs to the escape, not to the address
 # (but in "C:\\data\\t@..." the letter is all the name there is, so it is the address's). A letter, figure or mark of an
 # address or number written as \\u0040 is no border: the word is read whole, as the reader will read it.

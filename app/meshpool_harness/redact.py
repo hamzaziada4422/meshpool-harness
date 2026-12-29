@@ -27,7 +27,7 @@ _PATTERNS = [
 ]
 # key = value where the key names a secret: the key stays, the value goes
 _ASSIGN = re.compile(r"(?i)((?:api[_-]?key|access[_-]?key|secret|token|passw(?:or)?d|pwd|private[_-]?key|"
-                     r"client[_-]?secret|auth(?!ored|ors?\b))[A-Z0-9_.-]{0,100}[\"']?\s*[=:]\s*[\"']?)(?!(?:bearer|token|basic)\b)([^\s\"',;]{6,})")
+                     r"client[_-]?secret|auth(?!ored|ors?\b))[A-Z0-9_.-]{0,250}[\"']?\s*[=:]\s*[\"']?)(?!(?:bearer|token|basic)\b)([^\s\"',;]{6,})")
 _BEARER = re.compile(r"(?i)\b((?:authorization|proxy-authorization)\s*:\s*(?:(?:bearer|token|basic)\s*)?)([^\s\"']{8,})")
 _URL_PASS = re.compile(r"(://[^/\s:@]+:)([^@\s/]{3,})(@)")
 
@@ -38,9 +38,10 @@ _EMAIL_KEEP = {"git", "noreply", "no-reply", "root", "user"}            # a git 
 _EMAIL_KEEP_DOMAIN = ("example.com", "example.org", "example.net", "localhost")
 _SSN = re.compile(r"(?<![\w-])\d{3}-\d{2}-\d{4}(?![\w-])")
 # in one piece, or in the groups printed on a card: "4111 1111 1111 1111 01/27" is a card and its date, not one long number
-_CARD = re.compile(r"(?<![\w-])(?<!\d\.)(?:\d{4}([ -])\d{4}\1\d{4}\1\d{4}(?:\1\d{3})?|\d{4}([ -])\d{6}\2\d{4,5}|\d{14,19})(?![\w-])(?!\.\d)")
+_CARD = re.compile(r"(?<![\w-])(?<!\d\.)(?:\d{4}([ -])\d{4}\1\d{4}\1\d{4}(?:\1\d{1,3}(?![\w/-]))?|\d{4}([ -])\d{6}\2\d{4,5}|\d{13,19})(?![\w-])(?!\.\d)")
 # an area code and an exchange start with 2 to 9: "(120) 340 1250" in a row of figures is not a phone number
-_PHONE_US = re.compile(r"(?<![\w.+-])(?:\+?1[ .-]?)?(?:\([2-9]\d{2}\)[ .-]?|[2-9]\d{2}[ .-])[2-9]\d{2}[ .-]\d{4}(?![\w-])")
+_PHONE_US = re.compile(r"(?<![\w.+-])(?:\+?1[ .-]?)?(?:\([2-9]\d{2}\)[ .-]?|[2-9]\d{2}[ .-])[2-9]\d{2}[ .-]\d{4}(?![\w-])"
+                       r"|(?<![\w.+-])0\d{2}[ .-]\d{3}[ .-]\d{4}(?![\w-])")               # 011-234-5678: no figure begins with a 0
 _US_ROW = re.compile(r"[2-9]\d{2} [2-9]\d{2} \d{4}")
 _ROW_FIGURE = re.compile(r"(?<![\w.,-])\(?-?\d[\d,]*(?:\.\d+)?\)?%?(?![\w.,-])")
 _PHONE_INTL = re.compile(r"(?<![\w.+-])\+(?!\d{16})\d{1,3}(?:[ .-]?\(?\d{1,5}\)?){2,5}(?![\w-])")
@@ -59,14 +60,20 @@ def _luhn(digits: str) -> bool:
     return total % 10 == 0
 
 
+_CARD_CUE = re.compile(r"(?i)(?:(?<![a-z])(?:cards?|visa|mastercard|amex)(?![a-z])|\u0628\u0637\u0627\u0642\u0629)[^\r\n\d]{0,15}\Z")
+
+
 def _card(m: "re.Match") -> str:
     groups = re.split(r"[ -]", m.group(0))
     if len(groups) > 3 and all(1900 <= int(g) <= 2100 for g in groups[:4]):      # a row of years ("2023 2024 2025 2026")
         return m.group(0)
     digits = re.sub(r"\D", "", m.group(0))
-    # card numbers begin with 2 to 6 and have 14 digits or more: a time stamp or a budget does not. A fifth group is
-    # the end of a card of 19 digits, or the code from its back
-    return "[card]" if 2 <= int(digits[0]) <= 6 and (_luhn(digits) or len(groups) == 5 and _luhn(digits[:16])) else m.group(0)
+    # card numbers begin with 2 to 6 (one kind with 9792) and have 14 digits or more: a time stamp or a budget does not.
+    # Behind the word "card" any number that adds up is one. A fifth group is the end of a card of 17 to 19 digits, or the
+    # code from its back
+    looks = len(digits) > 13 and (2 <= int(digits[0]) <= 6 or digits.startswith("9792")) or \
+        _CARD_CUE.search(m.string[max(0, m.start() - 30):m.start()])
+    return "[card]" if looks and (_luhn(digits) or len(groups) == 5 and _luhn(digits[:16])) else m.group(0)
 
 
 def _email(m: "re.Match") -> str:
@@ -127,7 +134,7 @@ def _intl_phone(m: "re.Match") -> str:
 
 
 def scrub_personal(text: str) -> str:
-    """text with email addresses, phone numbers, US social security numbers, card numbers (14 to 19 digits that pass
+    """text with email addresses, phone numbers, US social security numbers, card numbers (13 to 19 digits that pass
     the Luhn check) and the user name in a home folder path (/home/jane, /Users/jane, C:\\Users\\jane becomes ~)
     replaced. Keys and passwords are ``redact``'s job."""
     s = str(text or "")
