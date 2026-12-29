@@ -23,7 +23,8 @@ def _notes(tmp_path, figure):
     ("-4,535.15 EUR", "-5000 / 1.05 ** 2"), ("(4,535.15) EUR", "-5000 / 1.05 ** 2"), ("CHF 1\u2019900.00", "1000 + 900"), ("(1.250,00) Euro", "1000 - 2250"),
     ("\u0661\u066c\u0662\u0665\u0660\u066b\u0660\u0660\u2212 \u0631\u064a\u0627\u0644", "1000 - 2250"), ("2025 (59% of plan)", "1900 + 125"), ("EUR 1 250,00", "1000 + 250"),
     ("12.5% of sales", "1 / 8"), ("1.250.000 EUR", "2500000 / 2"), ("12,50,000", "2500000 / 2"), ("FY 2026: 28", "55 / 2"), ("\u201372 \u0631\u064a\u0627\u0644", "-144 / 2"),
-    ("Q3 2026 568\u202f761,28", "568000 + 761.28"), ("(68) in 2026", "-136 / 2")])
+    ("Q3 2026 568\u202f761,28", "568000 + 761.28"), ("(68) in 2026", "-136 / 2"),
+    ("1\u2009234.5%", "(2669 - 200) / 200"), ("FY 2026: 0 EUR", "50 - 50")])
 def test_a_right_figure_is_left_alone(tmp_path, figure):
     assert _notes(tmp_path, figure) == []
 
@@ -33,7 +34,7 @@ def test_a_right_figure_is_left_alone(tmp_path, figure):
     (("\u0664\u066c\u0666\u0660\u0660\u066b\u0660\u0660\u2212", "-5000 / 1.05 ** 2"), "-4535.15"), (("4,535.15 EUR", "-5000 / 1.05 ** 2"), "-4535.15 EUR"),
     (("CHF 1\u2019800.00", "1000 + 900"), "CHF 1900.00"), (("(1,300) EUR", "1000 - 2250"), "-1250"), (("2024 (59% of plan)", "1900 + 125"), "2025"), (("EUR 1,250", "100 + 25"), "EUR 125"),
     (("EUR 1,900", "1000 + 800"), "EUR 1800"), (("Q3 2026: EUR 45", "60 / 2"), "30"),
-    (("-1,250", "1000 + 250"), "1250"), (("8.90", "8.90 / 10"), "0.89")])
+    (("-1,250", "1000 + 250"), "1250"), (("8.90", "8.90 / 10"), "0.89"), (("EUR 47 (budget EUR 40)", "20 + 20"), "40")])
 def test_a_wrong_one_is_told_with_the_right_one_in_its_place(tmp_path, figure, said):
     (what,) = _notes(tmp_path, figure)
     assert what.endswith(f"its sum gives {said}")
@@ -88,6 +89,10 @@ def test_two_parts_of_a_year_are_no_swap(a, b):
     assert _swaps((a, ONE), (b, TWO)) == [] and _swaps((a, ONE), (a, TWO)) == [2]
 
 
+def test_a_year_and_a_quarter_are_no_swap():
+    assert _swaps(("Profit by option", ONE), ("Profit in Q1", TWO)) == []
+
+
 def test_the_slide_that_has_it_right_again_is_not_blamed():
     assert _swaps(("Profit by option", ONE), ("Profit by option", TWO), ("Profit by option", ONE)) == [2]
 
@@ -105,4 +110,5 @@ def test_a_larger_table_does_not_make_the_words_beside_it_too_short(tmp_path):
 
 def test_one_more_than_a_trillion_breaks_it(tmp_path):
     assert len(_limit(tmp_path, "at most", 1000000000000, 1000000000001, 1)[0]) == 1
+    assert len(_limit(tmp_path, "at most", 1e12, 1000000000001, 1)[0]) == 1
     assert len(_limit(tmp_path, "at most", "9007199254740992", "9007199254740992 + 1", 1)[0]) == 1

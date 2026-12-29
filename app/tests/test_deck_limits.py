@@ -171,3 +171,11 @@ def test_bad_entry_shape_has_a_working_example(bad):
     d = Deck()
     with pytest.raises(ValueError, match=r'd\.limits\(\[\(.+"at most".+\{.+\}'):
         d.limits(bad)
+
+
+@pytest.mark.parametrize("reason", ["12", "\u2014", "2.1-0.4"])
+def test_a_reason_without_words_is_no_reason(tmp_path, reason):
+    d = Deck()
+    d.options("Rush", "Steady")
+    d.limits([("work hours", "at most", 14, {"Rush": 16, "Steady": 11}, reason)])
+    assert [w for _, w in d.save(tmp_path / "deck.pptx") if "breaks a limit" in w]

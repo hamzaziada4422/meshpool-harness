@@ -695,7 +695,7 @@ class Deck:
         page_words = None
         for what, direction, bound, value, reason in breaches:
             breach = f'the advised choice "{choices[advised]}" breaks a limit. {what} is {_limit_said(value)}, {direction} {_limit_said(bound)}.'
-            if not reason:
+            if not _limit_words(reason or ""):
                 say(f"{breach} {next_step} as a fifth entry and say it on a page.", fault=True)
                 continue
             if page_words is None:
@@ -779,7 +779,7 @@ def _breaks_limit(value, direction, bound):
     outside = value > bound if direction == "at most" else value < bound
     if not outside or max(abs(value), abs(bound)) >= 2**53 or isinstance(value, int) and isinstance(bound, int):
         return outside  # a large integer would be rounded to the float it is compared with
-    return abs(value - bound) > max(1e-6, 1e-12 * max(abs(value), abs(bound)))         # what is lost in a sum such as 20000000.01 - 20000000
+    return abs(value - bound) > max(1e-6, 8 * math.ulp(max(abs(value), abs(bound))))         # what a script loses in 20000000.01 - 20000000
 
 
 def _limit_said(value):
@@ -797,18 +797,24 @@ def _limit_page_words(page):
 
 
 _APOSTROPHE = re.compile(r"(?<=\d)['’](?=\d{3}(?!\d))")                                  # 1’900.00
+_THIN = re.compile("[\u00a0\u2000-\u200a\u202f]")
 _NUMBER = re.compile(r"(?<![A-Za-z\d])\d(?:[\d.,'’]*\d)?")
-_NUMBER_SPACED = re.compile(r"(?<![A-Za-z\d])\d{1,3}(?:[ \u00a0\u202f]\d{3})+(?!\d)(?:[.,]\d+)?")
+_NUMBER_SPACED = re.compile(r"(?<![A-Za-z\d])\d{1,3}(?: \d{3})+(?!\d)(?:[.,]\d+)?")
 
 
 def _same_digits(text, got):
     """True when a number in the text has the digits of the sum, however its thousands, its decimals and its minus are written."""
-    s = str(text).translate(_DIGITS)
-    if not got or (got < 0 and not re.search("[-−–(]", s)):
+    s = _THIN.sub(" ", str(text).translate(_DIGITS))
+    if (got < 0 and not re.search("[-−–(]", s)):
         return False
     percent = (0, 2, -2) if re.search("%|٪|percent|prozent|per cent", s, re.I) else (0,)
-    for run in _NUMBER.findall(s) + _NUMBER_SPACED.findall(s):
+    found = {m.start(): m[0] for pattern in (_NUMBER, _NUMBER_SPACED) for m in pattern.finditer(s)}          # the longer reading of a number wins
+    runs = [found[at] for at in sorted(found)]
+    first = next((i for i, run in enumerate(runs) if not re.fullmatch(r"(?:19|20)\d{2}", run)), len(runs))
+    for run in runs[:first + 1]:                                 # a year and the first amount: what follows is another figure
         digits = re.sub(r"\D", "", run)
+        if not got and not digits.strip("0"):
+            return True
         if len(digits) <= 15:
             last = len(re.split(r"[.,]", run)[-1]) if re.search("[.,]", run) else 0
             behind = {0, 3} if last == 3 else {last}                         # 1.250 reads two ways, 8.90 does not
@@ -822,7 +828,7 @@ def _same_digits(text, got):
 def _shown(text):
     """(signed mantissa, decimals, scale, is_pct) of the first amount in the text, or None."""
     try:
-        text = _APOSTROPHE.sub("", str(text))
+        text = _THIN.sub(" ", _APOSTROPHE.sub("", str(text)))
     except Exception:
         return None
     year = r"(?:19|20)\d{2}"
@@ -889,7 +895,7 @@ def _sum_said(text, got):
     shown = _shown(text)
     if not shown:
         return plain
-    text = _APOSTROPHE.sub("", str(text))
+    text = _THIN.sub(" ", _APOSTROPHE.sub("", str(text)))
     if (1900 <= abs(got) < 2100 or 1900 <= abs(shown[0]) < 2100) and re.search(r"(?<!\d)(?:19|20)\d{2}(?!\d)", text):          # the year was read
         return plain
     signed, dec, mult, is_pct = shown
@@ -2894,7 +2900,7 @@ def _options_swapped(deck, pages):
             for n, old_worth, old_measures, old_when, old_entries in earlier:
                 if before or n == page.n:
                     continue
-                if any(a and b and a.isdisjoint(b) for a, b in zip(measures, old_measures)) or any(a and b and a != b for a, b in zip(when, old_when)):
+                if any(a and b and a.isdisjoint(b) for a, b in zip(measures, old_measures)) or any(a != b for a, b in zip(when, old_when)):
                     continue
                 if not all(_curs_agree(c, old_worth[v]) for v, c in worth.items()):
                     continue
