@@ -218,3 +218,21 @@ def test_ui_reuses_the_existing_notice_dialog_and_settings_route():
     assert "modeNotice" in app_js
     assert 'dismiss_mode_notice' in app_js
     assert 'openSettings("permissions")' in app_js
+
+
+@pytest.mark.parametrize("flag, mode", [(["--permission-mode", "skip"], "skip"), (["--permission-mode", "ask"], "ask"),
+                                        (["--dangerously-bypass-permissions"], "bypass")])
+def test_a_mode_named_on_the_command_line_wins_over_an_old_name_in_the_settings_file(env, monkeypatch, flag, mode):
+    from meshpool_harness import cli
+    from meshpool_harness.agent import tui
+    saved = "ask" if mode == "bypass" else "bypass"
+    (env / "meshpool.config").write_text(f"MESHPOOL_BASE_URL=https://llm.example.com/v1\nMESHPOOL_API_KEY=k\nMH_PERMISSION_MODE={saved}\n", encoding="utf-8")
+    monkeypatch.setattr(C, "_INJECTED", set(C._INJECTED))
+    monkeypatch.setenv("MH_PERMISSION_MODE", "x")                 # both come back after the test
+    monkeypatch.delenv("MH_PERMISSION_MODE")
+    got = []
+    monkeypatch.setattr(tui, "main", lambda *a, **k: got.append(C.permission_mode()) or 0)
+    C.load_into_env()
+    assert C.permission_mode() == saved
+    cli.main(["-p", "hello", *flag])
+    assert got == [mode]

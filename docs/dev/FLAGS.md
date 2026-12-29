@@ -385,7 +385,7 @@ Not shown in Settings. The description is the code's own comment where the setti
 | `MH_PARALLEL_MANY` |  | `core/tools.py` | bash_many may run commands in threads (MH_PARALLEL_MANY) |
 | `MH_PARALLEL_TOOLS` | `1` | `agent/core.py` | 0: read-only tool calls asked for together run one after another instead of at the same time. |
 | `MH_PDF_IDLE_S` |  | `pdfium_lock.py` | an entry nobody holds is closed after this long unused (MH_PDF_IDLE_S overrides) |
-| `MH_PERMISSION_MODE` |  | `agent/tui.py`, `cli.py`, `config.py` | Permission mode for this run only. Set by --permission-mode. |
+| `MH_PERMISSION_MODE` |  | `agent/tui.py`, `config.py` | Permission mode for this run only. Set by --permission-mode. |
 | `MH_PICKER_IGNORED` |  | `ui/files_api.py` | 1: the file picker also lists files git ignores. |
 | `MH_PI_MCP` | empty | `harnesses/pi_rpc.py` | direct: every meshpool tool is declared to Pi, as before, at about 5k tokens per request. |
 | `MH_PI_SKILLS` | empty | `harnesses/pi_rpc.py` | all: Pi gets every skill in its system prompt, as before, at about 15k tokens per request. |

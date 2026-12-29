@@ -174,6 +174,33 @@ def test_the_first_start_says_in_which_mode_new_chats_start(app, page):  # noqa:
     assert page.errors == [], page.errors
 
 
+def test_the_first_start_does_not_promise_that_the_folder_is_a_limit(app, page):  # noqa: F811
+    """In Skip permissions agents may work outside the folder, so the step does not say that they never do."""
+    said = {}
+    for mode in ("skip", "ask"):
+        page.evaluate("(m) => { S.settings.new_chat_mode = m; permStep(); }", mode)
+        page.wait_for_selector("#onbPerm")
+        said[mode] = page.locator("#onbPerm .onb-body > p").first.text_content()
+        _onb_clear(page)
+    assert "only works in the places you allow" in said["ask"] and "only works" not in said["skip"], said
+    assert "outside" in said["skip"], said
+    assert page.errors == [], page.errors
+
+
+def test_the_notice_about_the_mode_waits_for_an_open_dialog(app, page):  # noqa: F811
+    """Another dialog is open when the notice is due: it comes when that one is closed, and the one about storage after it."""
+    page.evaluate("""() => { S.settings.mode_notice = {old: "ask", new: "skip", text: "New chats now start in Skip."};
+        S.settings.storage_notice = {bytes: 9e9}; window.__other = ask({title: "Something else", text: "first", ok: "Fine", cancel: "No"}); startNotices(20); }""")
+    page.wait_for_timeout(300)
+    assert "Something else" in page.locator(".scrim").text_content() and page.locator(".scrim").count() == 1
+    page.locator(".scrim button", has_text="Fine").click()
+    page.wait_for_function("() => (document.querySelector('.scrim')?.textContent || '').includes('New chats now start in Skip.')")
+    page.locator(".scrim button", has_text="OK").click()
+    page.wait_for_function("() => { const t = document.querySelector('.scrim')?.textContent || ''; return t && !t.includes('Skip.'); }")
+    page.evaluate("() => { S.settings.storage_notice = null; document.querySelectorAll('.scrim').forEach(x => x.remove()); }")
+    assert page.errors == [], page.errors
+
+
 def test_the_sentence_about_the_mode_hides_none_of_the_choices(app, page):  # noqa: F811
     """The notes above the choices leave room for all three of them, so nobody has to find out that the list goes on."""
     before = page.viewport_size

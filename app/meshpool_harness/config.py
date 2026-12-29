@@ -615,6 +615,12 @@ def permission_mode() -> str:
     return normalize_mode("skip")                         # the owner's choice, 24 December 2026; a policy may lower it
 
 
+def mode_for_this_run(mode: str) -> None:
+    """`meshpool --permission-mode`: it wins over the settings file, also over a value load_into_env copied from there."""
+    os.environ["MH_PERMISSION_MODE"] = mode
+    _INJECTED.discard("MH_PERMISSION_MODE")
+
+
 def _mode_notice_path() -> Path:
     return home() / "mode-notice.json"
 

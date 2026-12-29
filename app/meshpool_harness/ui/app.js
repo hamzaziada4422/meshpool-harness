@@ -5101,7 +5101,7 @@ function permStep(host, opts = {}) {
   let chosen = mine().length ? "pick" : "later";
   const opt = (id, name, text, extra = "") => `<button class="scopeopt${id === "home" ? " quiet" : ""}" data-scope="${id}" role="radio" aria-checked="${id === chosen}"><b>${name}</b><small>${text}</small>${extra}</button>`;
   card.innerHTML = `<img class="logo mlogo" src="${logoSrc()}" alt="meshpool"><div class="onb-body">
-    ${onbSteps(2)}<h1>${T('onb.choose_where_meshpool_can_work')}</h1><p>${T('onb.only_where_you_allow')}</p><p class="pnote" id="oCap">${esc(capLine())}${defaultMode() === "skip" ? ` <span id="oMode">${esc(T('onb.mode_skip', {skip: MODE_NAME.skip, ask: MODE_NAME.ask}))}</span>` : ""}</p>
+    ${onbSteps(2)}<h1>${T('onb.choose_where_meshpool_can_work')}</h1><p>${defaultMode() === "skip" ? esc(T('onb.where_chats_work', {skip: MODE_NAME.skip})) : T('onb.only_where_you_allow')}</p><p class="pnote" id="oCap">${esc(capLine())}${defaultMode() === "skip" ? ` <span id="oMode">${esc(T('onb.mode_skip', {skip: MODE_NAME.skip, ask: MODE_NAME.ask}))}</span>` : ""}</p>
     ${opts.keyOk && opts.noCredit ? `<p class="credit" id="oKeyOk">${T('onb.your_key_works_but_your')}<a href="${MP_SIGNIN}" target="_blank" rel="noopener">${T('onb.add_credit_at_meshpoolai')}</a>${T('signin.before_first_message')}</p>` : opts.keyOk ? `<p class="credit" id="oKeyOk">${T('onb.key_accepted')} <a href="${MP_SIGNIN}" target="_blank" rel="noopener">${keyEmpty(opts.spend) ? T('onb.add_credit_at_meshpoolai') : T('onb.add_credit_or_manage_your')}</a></p>` : ""}
     <div class="scope rows" role="radiogroup" aria-label="${esc(T('onb.where_meshpool_can_work'))}">
       ${opt("later", T('onb.start_without_a_folder'), T('onb.each_chat_keeps_its_files'))}
@@ -5248,6 +5248,13 @@ async function modeNotice() {
   S.settings.mode_notice = null;
   if (go) openSettings("permissions");
 }
+/* What the start has to say, one after the other, each once the dialog before it is closed. */
+async function startNotices(ms = 1000) {
+  for (const say of [modeNotice, storageNotice]) {
+    do await new Promise(r => setTimeout(r, ms)); while ($(".scrim"));
+    await say();
+  }
+}
 async function bootId() {
   try { const r = await fetch("/healthz", {cache: "no-store"}); if (r.ok) return (await r.json()).boot || null; } catch (e) {}
   return null;
@@ -5371,8 +5378,7 @@ async function restartApp(bootBefore) {
   if (!S.settings.ready) showOnboarding();
   else {
     S.modelsP = loadModels().then(renderBar);
-    if (S.settings.mode_notice) setTimeout(modeNotice, 1000);          // once: an update changed what new chats start in
-    else if (S.settings.storage_notice) setTimeout(storageNotice, 1500);   // once: a large data folder, offer to keep less
+    startNotices();
     // chats started in the terminal do not count: the app's first start still offers its folder and permission steps
     if (!store("onbDone") && get0("MH_ONBOARDED") !== "1") { store("onbDone", 1); post("/api/settings", {values: {MH_ONBOARDED: "1"}}).catch(() => {}); }
     // 21. a thread waiting for the user's OK opens straight away after a restart. A reload stays in the chat being read:
