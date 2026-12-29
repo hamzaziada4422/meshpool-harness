@@ -34,7 +34,8 @@ OFF = error(403, "This model is not enabled for your team.")
 FAULT = error(503, "Try again later.")
 LISTS = [models(DEFAULT, FAST), models(FAST, BALANCED), models(), models(UNKNOWN), models(DEFAULT, status=302),
          models(DEFAULT, status=401), models(DEFAULT, status=403), models(DEFAULT, error={"message": "Access denied"}),
-         (200, None, ""), (0, None, "timeout")]
+         (200, None, ""), (0, None, "timeout"), (200, [{"id": DEFAULT}], ""), (200, {"models": [{"id": DEFAULT}, {"id": FAST}]}, ""),
+         TimeoutError("The answer stopped half way.")]
 
 
 @pytest.fixture
@@ -60,6 +61,8 @@ def sign_in(home, monkeypatch):  # noqa: F811
         def get(url, headers, timeout=15, body=None):
             assert url == base + "/models" and headers["Authorization"] == "Bearer " + KEY and body is None
             calls.append(("list", ""))
+            if isinstance(listed, Exception):
+                raise listed
             return listed
 
         def legacy_get(req, timeout):
@@ -108,7 +111,7 @@ def test_sign_in_keeps_every_success(chats, legacy, model, no_credit, listed, si
 
 
 @pytest.mark.parametrize("chats, legacy, listed, model", [
-    ([FAULT], None, models(BALANCED, DEFAULT), None),
+    ([FAULT], None, models(BALANCED, DEFAULT), DEFAULT),            # the saved one is not on this account's list
     ([error(500, "Failed")], None, models(ECONOMY, FAST), FAST),
     ([OFF], None, models(DEFAULT, FAST, BALANCED), BALANCED),
     ([error(401, "model_not_enabled")], None, models(ECONOMY), ECONOMY),
@@ -137,6 +140,13 @@ def test_a_saved_choice_stays_when_the_list_has_it(chat, listed, model, sign_in)
     reply, _, writes = sign_in([chat], listed)
     assert reply["ok"] and writes == saved(model)
     assert C.read()["MH_MODEL"] == (model or FAST)
+
+
+@pytest.mark.parametrize("mine", ["", "key:" + FAST])
+def test_a_choice_that_works_there_is_left_alone(mine, sign_in):
+    C.write({"MH_MODEL": mine})
+    reply, _, writes = sign_in([FAULT], models(DEFAULT, FAST))
+    assert reply["ok"] and writes == saved()
 
 
 def test_a_model_of_another_provider_does_not_stay(sign_in):

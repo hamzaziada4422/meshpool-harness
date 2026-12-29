@@ -500,13 +500,17 @@ def _listed_signin_model(base: str, key: str, allow_default: bool, chosen: str) 
     """The model to save after the list proves the key: the person's own choice when it is listed. "" changes nothing."""
     from meshpool_harness import provider_setup as PS
     from meshpool_harness import providers as PV
-    status, data, err = PS._get(base.rstrip("/") + "/models", PS._headers("openai", key, base))
-    if err or status != 200 or (isinstance(data, dict) and (
-            data.get("error") or data.get("errors") or data.get("detail") or data.get("type") == "error")):
+    try:
+        status, data, err = PS._get(base.rstrip("/") + "/models", PS._headers("openai", key, base))
+    except OSError:                                          # an answer that stops half way: no list
         return None
-    ids = {row["id"] for row in PS._rows(PS._items(data) or [])}
+    if err or status != 200 or not isinstance(data, dict) or not isinstance(data.get("data"), list) or (       # meshpool's own form only
+            data.get("error") or data.get("errors") or data.get("detail") or data.get("type") == "error"):
+        return None
+    ids = {row["id"] for row in PS._rows(data["data"])}
     if allow_default and PV.DEFAULT_MODEL in ids:
-        return ""
+        provider, mine = PV.split(chosen)
+        return "" if not chosen or provider != "key" or mine in ids else PV.DEFAULT_MODEL       # one this account lacks would fail in every chat
     return next((m for m in (chosen, *_PREFERRED) if m != PV.DEFAULT_MODEL and m in ids), None)
 
 
