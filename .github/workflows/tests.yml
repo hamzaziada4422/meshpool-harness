@@ -64,63 +64,56 @@ jobs:
         run: python -m pytest -q -p no:cacheprovider -m fast -n auto tests
 
   pytest:
-    if: github.event_name != 'pull_request' && (github.event_name != 'workflow_dispatch' || inputs.jobs == 'all' || inputs.jobs == 'linux')
+    # This branch only repeats one page test on two commits, to see where it is red. It is not meant to be merged.
+    if: github.event_name == 'workflow_dispatch' && inputs.jobs == 'linux'
     runs-on: ubuntu-latest
-    timeout-minutes: 90                       # one part of 23,000 tests took 16 to 26 minutes on 27 December; the whole suite in one job took 117
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
-        python-version: ["3.10", "3.11", "3.12"]   # requires-python is >=3.10: test_py310_compat.py needs the 3.10 and 3.11 interpreters
-        part: [0, 1, 2, 3, 4, 5]                   # every sixth test file each, so the whole suite takes half an hour and not two
+        tree: [e200b266c8075d295ed5db1d25b7aafbcef68307, 4d3b83e7752a212a41592528119924f4410c3b16]
+        load: [quiet, busy]
     env:
-      # one place for Chromium: the install step and the app under test (which only sets a default) both use it
       PLAYWRIGHT_BROWSERS_PATH: /home/runner/pw-browsers
-      # The app itself never uses a LibreOffice found on the computer (it ships its own). The tests run from a source
-      # checkout on a runner with the apt LibreOffice below, so they opt in to that copy.
       MH_ALLOW_SYSTEM_SOFFICE: "1"
     steps:
       - uses: actions/checkout@v4
+        with: {path: tools}
+      - uses: actions/checkout@v4
+        with: {path: tree, ref: "${{ matrix.tree }}"}
       - uses: actions/setup-python@v5
         with:
-          python-version: |
-            3.10
-            3.11
-            ${{ matrix.python-version }}
+          python-version: "3.10"
           cache: pip
-          cache-dependency-path: packaging/requirements-cli.txt
-      - name: LibreOffice and fonts (decks and workbooks are rendered and recalculated in the tests)
+          cache-dependency-path: tree/packaging/requirements-cli.txt
+      - name: LibreOffice and fonts
         run: |
           sudo apt-get update -q
           sudo apt-get install -y -q --no-install-recommends libreoffice-calc libreoffice-impress libreoffice-writer python3-uno fonts-crosextra-carlito fonts-dejavu poppler-utils zsh
-      - name: Python packages
+      - name: Python packages and Chromium
         run: |
           python -m pip install --upgrade pip
-          # the same packages the app ships with (install.sh and the desktop builds use this file)
-          # matplotlib: the pinned one has no wheel for Python 3.10, where the tests of ordinary chart scripts take the last that has
-          pip install -r packaging/requirements-cli.txt "matplotlib>=3.10" playwright pytest pytest-xdist jsonschema pymupdf formulas   # pymupdf (AGPL) and formulas: test-only, never in the shipped requirements
-      - name: Chromium for browser use (the app installs it with meshpool install-browser)
-        run: python -m playwright install --with-deps chromium
-      - name: Segoe UI's stand-in for rendering (decks are measured with the bundled Selawik, as on a user's computer)
+          pip install -r tree/packaging/requirements-cli.txt "matplotlib>=3.10" playwright pytest pytest-xdist jsonschema pymupdf formulas
+          python -m playwright install --with-deps chromium
+      - name: The two last events of a turn in two frames
+        if: matrix.load == 'quiet'
+        working-directory: tree/app
         run: |
-          mkdir -p ~/.local/share/fonts ~/.config/fontconfig
-          cp app/engines/forge/fonts/Selawik-*.ttf ~/.local/share/fonts/
-          printf '<?xml version="1.0"?><!DOCTYPE fontconfig SYSTEM "fonts.dtd">\n<fontconfig><alias><family>Segoe UI</family><prefer><family>Selawik</family></prefer></alias></fontconfig>\n' > ~/.config/fontconfig/fonts.conf
-          fc-cache -f >/dev/null
-          fc-match "Segoe UI"
-      - name: The Mac builds of every package and program need macOS 11 or less (reads the real wheels; no Mac needed)
-        # app/tests/test_macos_floor.py holds the repository to packaging/mac/verified_minos.json; this re-reads what is
-        # published today, so a wheel that changed upstream is caught here and not in a release build.
+          cp ../../tools/app/tests/test_scroll_split.py tests/
+          timeout 400 python -m pytest -q -s -p no:cacheprovider --tb=short tests/test_scroll_split.py || true
+          rm tests/test_scroll_split.py
+      - name: Ten runs
+        working-directory: tree/app
         run: |
-          python packaging/mac/wheel_minos.py closure -r packaging/requirements-cli.txt -c packaging/mac/constraints.txt
-          python packaging/mac/wheel_minos.py programs
-      - name: Tests
-        working-directory: app
-        # -rs lists every skip; ci_skips.py counts them and fails when a test skipped because a tool installed above
-        # (LibreOffice, Chromium, Playwright, jsonschema) is missing, so a broken install step cannot pass green
-        run: |
-          FILES=$(find tests -name 'test_*.py' | LC_ALL=C sort | awk -v p=${{ matrix.part }} 'NR % 6 == p')
-          python -m pytest -q -p no:cacheprovider -rs -n auto --junitxml="$RUNNER_TEMP/pytest-report.xml" $FILES
-          python ../packaging/ci_skips.py "$RUNNER_TEMP/pytest-report.xml"
+          set +e
+          if [ "${{ matrix.load }}" = busy ]; then for k in $(seq $(( $(nproc) * 3 ))); do (while :; do :; done) & done; fi
+          red=0
+          for n in 1 2 3 4 5 6 7 8 9 10; do
+            timeout 240 python -m pytest -q -p no:cacheprovider --tb=short -k test_the_end_of_a_turn_goes_one_way_for_a_reader_who_follows tests/test_ui_scroll_cards.py > one.txt 2>&1
+            rc=$?; echo "RUN $n exit $rc $(grep -E '^E  +(Assertion|playwright|[a-zA-Z.]*Error)' one.txt | head -1 | cut -c1-260)"; [ $rc -eq 0 ] || red=$((red+1))
+          done
+          echo "RED $red of 10, ${{ matrix.load }}, ${{ matrix.tree }}"
+          kill $(jobs -p) 2>/dev/null; true
 
   windows:
     # Windows code paths on a real Windows kernel: Job Objects, the cp1252 console, long paths, script policy. A
