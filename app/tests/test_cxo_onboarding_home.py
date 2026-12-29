@@ -164,7 +164,7 @@ def test_the_first_start_says_in_which_mode_new_chats_start(app, page):  # noqa:
     page.evaluate("() => { S.settings.new_chat_mode = 'skip'; permStep(); }")
     page.wait_for_selector("#onbPerm")
     said = page.locator("#oMode").text_content()
-    assert "Skip permissions" in said and "does not catch every command" in said and "Asks before risky steps" in said and "Settings, Permissions" in said, said
+    assert "Skip permissions" in said and "does not catch every command, or what goes out by email or a connected app" in said and "Asks before risky steps" in said and "Settings, Permissions" in said, said
     assert page.locator("#oMode").is_visible()
     _onb_clear(page)
     page.evaluate("() => { S.settings.new_chat_mode = 'ask'; permStep(); }")          # a saved mode, or a company's limit

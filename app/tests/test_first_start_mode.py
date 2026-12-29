@@ -2,7 +2,8 @@
 asks before real destruction and before something private leaves this computer; a mode somebody saved is kept.
 
 The shipped settings file said "ask" while the code said "skip". The file is copied into a new home on the first start
-and a saved line wins, so a new installation asked. These tests start from the shipped file, not from a made-up one."""
+and a saved line wins, so a new installation asked. The shipped file now names the mode in a comment only: a line in it
+would win over an "ask" given in the shell. These tests start from the shipped file, not from a made-up one."""
 import re
 import subprocess
 import types
@@ -35,6 +36,13 @@ def new(tmp_path, monkeypatch):
     return types.SimpleNamespace(tmp=tmp_path, home=home, proj=proj, mh=tmp_path / "mh")
 
 
+def _saved(line: str) -> str:
+    """The shipped file with a mode somebody saved in it."""
+    text, n = re.subn(rf"(?m)^# {MODE}=.*$", lambda m: f"{MODE}={line}", SHIPPED.read_text(encoding="utf-8"))
+    assert n == 1
+    return text
+
+
 def _app_mode() -> str:
     from meshpool_harness.ui import server as SV
     return SV.get_settings()["new_chat_mode"]
@@ -54,10 +62,11 @@ def _first_chat(new, answer="no"):
 
 
 # ------------------------------------------------------------------------------------------------- the mode it opens in
-def test_the_shipped_file_and_the_code_default_are_the_same_mode(new):
+def test_the_shipped_file_only_names_the_mode_the_code_starts_in(new):
     code = next(f for f in C.FIELDS if f[0] == MODE)[2]
-    shipped = re.findall(rf"(?m)^{MODE}=(\w+)\s*$", SHIPPED.read_text(encoding="utf-8"))
-    assert shipped == [code] == ["skip"]
+    text = SHIPPED.read_text(encoding="utf-8")
+    assert re.findall(rf"(?m)^# {MODE}=(\w+)\s*$", text) == [code] == ["skip"]
+    assert not re.search(r"(?m)^\s*(?:MH_AGENT_PERMISSIONS|MH_PERMISSION_MODE)\s*=", text)      # a line would win over the shell
     assert not new.mh.exists() and C.permission_mode() == code         # and with no file at all
 
 
@@ -70,12 +79,77 @@ def test_a_first_start_opens_in_skip_permissions(new):
     assert C.permission_mode() == _app_mode() == "skip"
 
 
+@pytest.mark.parametrize("how", ["shell", "--settings"])
+@pytest.mark.parametrize("mode", ["ask", "edits", "ask # please", "aks"])
+def test_a_mode_given_from_outside_counts_on_a_new_installation(new, monkeypatch, how, mode):
+    if how == "shell":                                                  # there before the first start
+        monkeypatch.setenv(MODE, mode)
+    C.ensure_home()
+    C.load_into_env()
+    if how != "shell":                                                  # cli.py puts it there after both
+        monkeypatch.setenv(MODE, mode)
+    assert C.permission_mode() == _app_mode() == ("edits" if mode == "edits" else "ask")
+
+
+@pytest.mark.parametrize("way", ["shell", "shell, older name", "--settings", "--settings, older name", "--permission-mode",
+                                 "file", "file, older name", "file, with a comment", "saved in the app", "company limit"])
+def test_every_way_to_say_ask_holds_on_the_first_start_from_the_command_line(new, monkeypatch, way):
+    from meshpool_harness import cli
+    from meshpool_harness import settings_api as SA
+    from meshpool_harness.agent import tui
+    name = "MH_PERMISSION_MODE" if way.endswith("older name") else MODE
+    for k in (MODE, "MH_PERMISSION_MODE"):                              # both come back after the test
+        monkeypatch.setenv(k, "x")
+        monkeypatch.delenv(k)
+    for k, v in (("MESHPOOL_API_KEY", "k"), ("MESHPOOL_BASE_URL", "http://127.0.0.1:9/v1")):
+        monkeypatch.setenv(k, v)
+    monkeypatch.setattr(C, "_INJECTED", set(C._INJECTED))
+    args = ["-p", "hello"]
+    if way.startswith("shell"):
+        monkeypatch.setenv(name, "ask")
+    elif way.startswith("--settings"):
+        (new.tmp / "run.json").write_text(f'{{"{name}": "ask"}}', encoding="utf-8")
+        args += ["--settings", str(new.tmp / "run.json")]
+    elif way == "--permission-mode":
+        args += [way, "ask"]
+    elif way.startswith("file"):
+        new.mh.mkdir()
+        (new.mh / "meshpool.config").write_text(f"{name}=ask{' # please' if way.endswith('comment') else ''}\n", encoding="utf-8")
+    elif way == "company limit":
+        monkeypatch.setattr(POL, "max_mode", lambda: "ask")
+    else:
+        C.ensure_home()
+        SA.save_settings({"values": {MODE: "ask"}})
+        monkeypatch.delenv(MODE)
+    got = []
+    monkeypatch.setattr(tui, "main", lambda *a, **k: got.append(C.effective_mode(C.permission_mode())) or 0)
+    cli.main(args)
+    C.load_into_env(override=True)                                      # every turn reads the file again
+    assert [*got, C.effective_mode(C.permission_mode())] == ["ask", "ask"]
+
+
+def test_a_mode_picked_in_the_app_wins_over_the_shell(new, monkeypatch):
+    monkeypatch.setenv(MODE, "ask")
+    C.ensure_home()
+    C.write({MODE: "edits"})
+    assert C.permission_mode() == "edits"
+
+
+def test_a_limit_that_is_lifted_with_an_update_is_told_when_nobody_picked_a_mode(new, monkeypatch):
+    monkeypatch.setattr(POL, "max_mode", lambda: "ask")
+    monkeypatch.setattr(C, "_app_version", lambda: "1.0.0")
+    C.ensure_home()
+    monkeypatch.setattr(POL, "max_mode", lambda: "")
+    monkeypatch.setattr(C, "_app_version", lambda: "1.0.1")
+    C.ensure_home()
+    assert C.mode_change_notice() == {"old": "ask", "new": "skip"}
+
+
 @pytest.mark.parametrize("saved", ["ask", "edits", "auto", "bypass"])
 def test_a_saved_mode_is_kept_the_old_shipped_line_included(new, saved):
     """A home made by an earlier version holds "ask" from its shipped file, whether or not anybody picked it."""
-    old = SHIPPED.read_text(encoding="utf-8")
     new.mh.mkdir()
-    (new.mh / "meshpool.config").write_text(re.sub(rf"(?m)^{MODE}=.*$", f"{MODE}={saved}", old), encoding="utf-8")
+    (new.mh / "meshpool.config").write_text(_saved(saved), encoding="utf-8")
     for _ in range(2):
         C.ensure_home()
         assert C.permission_mode() == _app_mode() == saved
@@ -91,8 +165,7 @@ def test_a_saved_line_with_a_comment_or_a_wrong_word_does_not_start_in_skip(new,
     """Somebody wrote a word there: one that is not known is taken as the careful one, never as no choice at all."""
     new.mh.mkdir()
     for end in ("\n", "\r\n"):
-        text = re.sub(rf"(?m)^{MODE}=.*$", lambda m: f"{MODE}={line}", SHIPPED.read_text(encoding="utf-8"))
-        (new.mh / "meshpool.config").write_bytes(text.replace("\n", end).encode("utf-8"))
+        (new.mh / "meshpool.config").write_bytes(_saved(line).replace("\n", end).encode("utf-8"))
         C.ensure_home()
         assert C.permission_mode() == _app_mode() == mode
 
@@ -118,8 +191,8 @@ def test_nothing_else_that_ships_writes_a_mode_on_the_first_start():
 
 def test_the_shipped_note_above_the_line_says_what_skip_does():
     lines = SHIPPED.read_text(encoding="utf-8").splitlines()
-    at = lines.index(f"{MODE}=skip")
-    note = " ".join(x.lstrip("# ") for x in lines[at - 2:at])
+    at = lines.index(f"# {MODE}=skip")
+    note = " ".join(x.lstrip("# ") for x in lines[at - 4:at])
     assert "before real destruction" in note and "before something private leaves this computer" in note
 
 

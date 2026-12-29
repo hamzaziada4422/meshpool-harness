@@ -599,7 +599,7 @@ def normalize_mode(v, default: str | None = "ask") -> str | None:
 
 def _file_mode(vals: dict) -> str | None:
     """The mode the settings file asks for. MH_PERMISSION_MODE is the older name of the line; with both there the stricter
-    one counts, so the line a new install is given never loosens what somebody wrote by hand. A word nobody knows was
+    one counts, so a mode saved later never loosens what somebody wrote by hand. A word nobody knows was
     somebody's choice: ask."""
     new, old = _mode_word(vals.get("MH_AGENT_PERMISSIONS")), _mode_word(vals.get("MH_PERMISSION_MODE"))
     said = [MODE_ALIASES[w] for w in (new, old) if w in MODE_ALIASES]

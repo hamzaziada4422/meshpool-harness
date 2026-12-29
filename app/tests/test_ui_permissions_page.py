@@ -40,6 +40,23 @@ def test_permissions_is_its_own_page_and_search_finds_it(page):
         assert page.eval_on_selector("[data-g='permissions']", "b => !b.hidden"), q
 
 
+def test_saving_the_advanced_page_does_not_write_a_mode_nobody_picked(page):
+    """The mode of this run comes from the shell (conftest.py), the file has none: the page shows it and leaves it alone."""
+    page.evaluate("async () => { await post('/api/settings', {values: {MH_AGENT_PERMISSIONS: 'edits'}}); await loadSettings(); }")
+    page.evaluate("() => { S.settings.fields.find(f => f.key === 'MH_AGENT_PERMISSIONS').value = ''; openSettings('advanced'); }")
+    page.wait_for_selector("#ad_MH_AGENT_PERMISSIONS")
+    assert page.eval_on_selector("#ad_MH_AGENT_PERMISSIONS", "s => s.value") == "edits"
+
+    def save():
+        with page.expect_request(lambda r: r.url.endswith("/api/settings") and r.method == "POST") as sent:
+            page.click("#adSave")
+        return sent.value.post_data_json["values"]
+    values = save()
+    assert "MH_AGENT_PERMISSIONS" not in values and "MH_SUBAGENTS" in values
+    page.select_option("#ad_MH_AGENT_PERMISSIONS", "ask")
+    assert save()["MH_AGENT_PERMISSIONS"] == "ask"
+
+
 def test_every_choice_saves_what_it_says(page):
     page.evaluate("() => openSettings('permissions')")
     page.wait_for_selector("#permAuto")

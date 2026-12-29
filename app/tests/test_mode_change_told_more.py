@@ -297,7 +297,7 @@ def test_the_mode_picked_in_settings_wins_over_an_older_line_in_the_file(env):
 @pytest.mark.parametrize("old", ["ask", "edits", "auto", "skip", "bypass"])
 @pytest.mark.parametrize("new", ["ask", "edits", "auto", "skip", "bypass"])
 def test_with_both_lines_in_the_file_the_stricter_one_counts(env, new, old):
-    """A new install is given MH_AGENT_PERMISSIONS=skip: it must not loosen an older line somebody wrote by hand."""
+    """A mode saved under the name of today must not loosen an older line somebody wrote by hand."""
     (env / "meshpool.config").write_text(f"MH_AGENT_PERMISSIONS={new}\nMH_PERMISSION_MODE={old}\n", encoding="utf-8")
     C.load_into_env(override=True)
     order = ["ask", "edits", "auto", "skip", "bypass"]
