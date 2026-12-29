@@ -600,7 +600,9 @@ def normalize_mode(v, default: str | None = "ask") -> str | None:
 def _file_mode(vals: dict) -> str | None:
     """The mode the settings file asks for. MH_PERMISSION_MODE is the older name of the line; with both there the stricter
     one counts, so a mode saved later never loosens what somebody wrote by hand. A word nobody knows was
-    somebody's choice: ask."""
+    somebody's choice: ask. `export NAME=ask` or the name in small letters counts when there is no proper line."""
+    loose = {re.sub(r"^(?:EXPORT|SET)\s+", "", k.upper()): v for k, v in vals.items() if v}
+    vals = {k: vals.get(k) or loose.get(k) for k in ("MH_AGENT_PERMISSIONS", "MH_PERMISSION_MODE")}
     new, old = _mode_word(vals.get("MH_AGENT_PERMISSIONS")), _mode_word(vals.get("MH_PERMISSION_MODE"))
     said = [MODE_ALIASES[w] for w in (new, old) if w in MODE_ALIASES]
     if new and new not in MODE_ALIASES or old and not new and not said:
@@ -620,9 +622,11 @@ def permission_mode() -> str:
         vals = read()
     except OSError:
         vals = {}
-    shell = os.environ.get("MH_AGENT_PERMISSIONS")
-    m = normalize_mode(_file_mode(vals), None) or normalize_mode(shell, "ask" if _mode_word(shell) else None)
-    return m or normalize_mode("skip")                    # the owner's choice, 24 December 2026; a policy may lower it
+    m = _file_mode(vals)
+    if not m:                                             # nobody saved one: skip, the owner's choice, 24 December 2026
+        shell = _mode_word(os.environ.get("MH_AGENT_PERMISSIONS"))
+        m = min("skip", MODE_ALIASES.get(shell, "ask") if shell else "skip", key=list(MODE_INFO).index)   # the shell may only make it stricter
+    return normalize_mode(m)                              # a policy may lower it
 
 
 def _mode_notice_path() -> Path:
@@ -652,8 +656,16 @@ def _read_mode_state() -> dict | None:
 
 
 def _one_off_mode() -> bool:
-    """`meshpool --permission-mode ask`: this run only, not what new chats start in."""
-    return _mode_word(os.environ.get("MH_PERMISSION_MODE")) in MODE_ALIASES
+    """`meshpool --permission-mode ask`, or a mode from the shell while none is saved: this run only, not what new chats
+    start in without it."""
+    if _mode_word(os.environ.get("MH_PERMISSION_MODE")) in MODE_ALIASES:
+        return True
+    if "MH_AGENT_PERMISSIONS" in _INJECTED or not _mode_word(os.environ.get("MH_AGENT_PERMISSIONS")):
+        return False
+    try:
+        return not _file_mode(read(config_path()))
+    except OSError:
+        return True
 
 
 def _write_mode_state(state: dict) -> None:
@@ -668,21 +680,11 @@ def _valid_mode_notice(n) -> dict | None:
 
 
 def _person_chose_mode(cur: str) -> bool:
-    """True when meshpool.config (without policy) or the person's own shell sets `cur`."""
+    """True when meshpool.config (without policy) sets `cur`. A mode from the shell never gets here (_one_off_mode)."""
     try:
-        raw = read(config_path())
+        return _file_mode(read(config_path())) == cur
     except OSError:
-        raw = {}
-    m = _file_mode(raw)
-    if m:
-        return m == cur
-    for k in ("MH_PERMISSION_MODE", "MH_AGENT_PERMISSIONS"):
-        if k in _INJECTED:
-            continue
-        m = MODE_ALIASES.get(_mode_word(os.environ.get(k)))
-        if m:
-            return m == cur
-    return False
+        return False
 
 
 def mode_change_notice(record: bool = False, dismiss: bool = False) -> dict | None:

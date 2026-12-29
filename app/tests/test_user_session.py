@@ -620,7 +620,8 @@ def test_the_real_app_from_the_first_screen_to_an_answer(tmp_path, user):
         cli("click", out, 596, 818)                           # start using meshpool
         cli("wait", out, "--most", 5, "--settled")
         # the first screen has the mode the app ships with, not one that the tool brought along
-        shipped = re.search(r"(?m)^# MH_AGENT_PERMISSIONS=(\w+)", (KIT.parent / "app/defaults/meshpool.config").read_text())[1]
+        from meshpool_harness import config as C
+        shipped = next(f[2] for f in C.FIELDS if f[0] == "MH_AGENT_PERMISSIONS")
         base = f"http://127.0.0.1:{port}"
         ask = urllib.request.Request(base + "/api/settings", headers={"X-Meshpool-Token": token(base)})
         assert json.loads(US.OPEN.open(ask, timeout=20).read())["new_chat_mode"] == shipped

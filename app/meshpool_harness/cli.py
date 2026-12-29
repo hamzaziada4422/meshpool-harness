@@ -280,6 +280,8 @@ def _settings_file(path) -> dict:
         pairs = _config._parse(text).items()
     out = {}
     for k, v in pairs:
+        if v is None:                                    # null: nothing said, not the word "None"
+            continue
         k = str(k).strip()
         if not re.fullmatch(r"(MH|MESHPOOL)_[A-Z0-9_]+", k):
             raise ValueError(f"{k} is not a meshpool setting (they start with MH_ or MESHPOOL_)")

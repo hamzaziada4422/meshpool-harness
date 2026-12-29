@@ -7,6 +7,7 @@ import os
 import json
 import sys
 import time
+import types
 from pathlib import Path
 
 import pytest
@@ -306,6 +307,21 @@ def test_om09_a_resumed_chat_takes_the_mode_and_model_from_the_command_line(home
     A.LIVE.clear()
     rc = T.main(str(proj), resume=True, auto=True, no_mcp=True, prompt="three", json_out="json")
     assert rc == 0 and chats.read_meta(v["id"])["mode"] == "auto"     # --auto asked for it: full access
+
+
+@pytest.mark.parametrize("stored, default, ran", [("ask", "skip", "ask"), ("edits", "skip", "edits"), ("skip", "skip", "skip"),
+                                                  ("bypass", "skip", "skip"), ("skip", "ask", "ask")])
+def test_a_resumed_chat_keeps_a_mode_stricter_than_the_default(monkeypatch, stored, default, ran):
+    """New chats start in Skip permissions on a new installation: a chat somebody had put in Ask came back in it without a word."""
+    said, modes = [], []
+    term = types.SimpleNamespace(st=types.SimpleNamespace(dim=str, amber=str), p=said.append)
+    chat = types.SimpleNamespace(mode=stored, agent=None, set_mode=lambda m, save=True: modes.append(m))
+    monkeypatch.setattr(T.C, "permission_mode", lambda: default)
+    T._resume_access(term, chat, None, None)
+    assert (modes or [stored])[-1] == ran
+    assert bool(said) == (ran == stored != default)
+    if said:
+        assert T._MODE_NAMES[stored] in said[0] and T._MODE_NAMES[default] in said[0]
 
 
 def test_om09_resuming_does_not_save_the_mode_it_runs_in(home, proj, capfd, monkeypatch):

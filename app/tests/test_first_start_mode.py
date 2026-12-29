@@ -2,8 +2,8 @@
 asks before real destruction and before something private leaves this computer; a mode somebody saved is kept.
 
 The shipped settings file said "ask" while the code said "skip". The file is copied into a new home on the first start
-and a saved line wins, so a new installation asked. The shipped file now names the mode in a comment only: a line in it
-would win over an "ask" given in the shell. These tests start from the shipped file, not from a made-up one."""
+and a saved line wins, so a new installation asked. The shipped file now sets no mode: a line in it would win over an
+"ask" given in the shell. These tests start from the shipped file, not from a made-up one."""
 import re
 import subprocess
 import types
@@ -38,9 +38,7 @@ def new(tmp_path, monkeypatch):
 
 def _saved(line: str) -> str:
     """The shipped file with a mode somebody saved in it."""
-    text, n = re.subn(rf"(?m)^# {MODE}=.*$", lambda m: f"{MODE}={line}", SHIPPED.read_text(encoding="utf-8"))
-    assert n == 1
-    return text
+    return SHIPPED.read_text(encoding="utf-8") + f"\n{MODE}={line}\n"
 
 
 def _app_mode() -> str:
@@ -62,11 +60,11 @@ def _first_chat(new, answer="no"):
 
 
 # ------------------------------------------------------------------------------------------------- the mode it opens in
-def test_the_shipped_file_only_names_the_mode_the_code_starts_in(new):
+def test_the_shipped_file_sets_no_mode_and_has_no_line_that_looks_like_one(new):
     code = next(f for f in C.FIELDS if f[0] == MODE)[2]
     text = SHIPPED.read_text(encoding="utf-8")
-    assert re.findall(rf"(?m)^# {MODE}=(\w+)\s*$", text) == [code] == ["skip"]
-    assert not re.search(r"(?m)^\s*(?:MH_AGENT_PERMISSIONS|MH_PERMISSION_MODE)\s*=", text)      # a line would win over the shell
+    assert not re.search(r"(?m)^\W*(?:MH_AGENT_PERMISSIONS|MH_PERMISSION_MODE)\s*=", text)     # nor one behind a #, where a change does nothing
+    assert "chats start in skip" in " ".join(x.lstrip("# ") for x in text.splitlines()) and code == "skip"
     assert not new.mh.exists() and C.permission_mode() == code         # and with no file at all
 
 
@@ -128,6 +126,59 @@ def test_every_way_to_say_ask_holds_on_the_first_start_from_the_command_line(new
     assert [*got, C.effective_mode(C.permission_mode())] == ["ask", "ask"]
 
 
+@pytest.mark.parametrize("how", ["shell", "--settings"])
+@pytest.mark.parametrize("value", ["bypass", "none", "None", "yolo", "skip"])
+def test_a_value_from_outside_never_loosens_a_new_installation(new, monkeypatch, how, value):
+    if how == "shell":
+        monkeypatch.setenv(MODE, value)
+    C.ensure_home()
+    C.load_into_env()
+    if how != "shell":
+        monkeypatch.setenv(MODE, value)
+    assert C.permission_mode() == _app_mode() == "skip"
+
+
+def test_a_null_in_a_settings_file_for_one_run_says_nothing(new):
+    from meshpool_harness import cli
+    (new.tmp / "run.json").write_text('{"MH_AGENT_PERMISSIONS": null, "MH_PERMISSION_MODE": null, "MH_MODEL": "a/b", "MH_TIPS": false}', encoding="utf-8")
+    assert cli._settings_file(new.tmp / "run.json") == {"MH_MODEL": "a/b", "MH_TIPS": "0"}
+
+
+@pytest.mark.parametrize("line, mode", [
+    ("export MH_AGENT_PERMISSIONS=ask", "ask"), ("mh_agent_permissions=ask", "ask"), ("set MH_AGENT_PERMISSIONS=edits", "edits"),
+    ("export MH_PERMISSION_MODE=ask", "ask"), ("export  MH_AGENT_PERMISSIONS = 'ask' # by hand", "ask"),
+    ("MH_AGENT_PERMISSIONS=\nexport MH_AGENT_PERMISSIONS=ask", "ask"), ("export MH_AGENT_PERMISSIONS=ask\nMH_AGENT_PERMISSIONS=", "ask"),
+    ("export MH_AGENT_PERMISSIONS=ask\nMH_AGENT_PERMISSIONS=edits", "edits"),            # the proper line is the one the app writes
+])
+def test_a_line_written_the_way_a_shell_takes_it_counts(new, line, mode):
+    C.ensure_home()
+    p = new.mh / "meshpool.config"
+    p.write_text(p.read_text(encoding="utf-8") + line + "\n", encoding="utf-8")
+    C.load_into_env()
+    assert C.permission_mode() == _app_mode() == mode
+
+
+def test_a_run_with_a_mode_from_the_shell_neither_drops_nor_makes_a_notice(new, monkeypatch):
+    monkeypatch.setattr(C, "_app_version", lambda: "1.0.0")
+    monkeypatch.setattr(POL, "max_mode", lambda: "ask")
+    C.ensure_home()
+    monkeypatch.setattr(POL, "max_mode", lambda: "")
+    monkeypatch.setattr(C, "_app_version", lambda: "1.0.1")
+    C.ensure_home()
+    monkeypatch.setenv(MODE, "ask")                                     # one start from such a shell
+    C.ensure_home()
+    monkeypatch.delenv(MODE)
+    C.ensure_home()
+    assert C.mode_change_notice() == {"old": "ask", "new": "skip"}
+    C.mode_change_notice(dismiss=True)
+    monkeypatch.setenv(MODE, "ask")
+    C.ensure_home()
+    monkeypatch.delenv(MODE)
+    monkeypatch.setattr(C, "_app_version", lambda: "1.0.2")
+    C.ensure_home()
+    assert C.mode_change_notice() is None
+
+
 def test_a_mode_picked_in_the_app_wins_over_the_shell(new, monkeypatch):
     monkeypatch.setenv(MODE, "ask")
     C.ensure_home()
@@ -185,14 +236,16 @@ def test_nothing_else_that_ships_writes_a_mode_on_the_first_start():
     for top in (APP / "meshpool_harness", APP / "defaults", APP / "profiles", repo / "packaging"):
         for f in top.rglob("*"):
             if f.suffix in (".py", ".sh", ".ps1", ".iss", ".config", ".json", ".toml", ".cmd", ".bat") and f.name not in may:
-                found += [f"{f.relative_to(repo)}: {m.group(0)}" for m in writes.finditer(f.read_text(encoding="utf-8", errors="replace"))]
+                text = f.read_text(encoding="utf-8", errors="replace")
+                if f.suffix == ".config":                               # its comments explain the line, they do not set it
+                    text = "\n".join(x for x in text.splitlines() if not x.startswith("#"))
+                found += [f"{f.relative_to(repo)}: {m.group(0)}" for m in writes.finditer(text)]
     assert found == []
 
 
 def test_the_shipped_note_above_the_line_says_what_skip_does():
-    lines = SHIPPED.read_text(encoding="utf-8").splitlines()
-    at = lines.index(f"# {MODE}=skip")
-    note = " ".join(x.lstrip("# ") for x in lines[at - 4:at])
+    note = " ".join(x.lstrip("# ") for x in SHIPPED.read_text(encoding="utf-8").splitlines())
+    assert f"add a line {MODE}=ask" in note
     assert "before real destruction" in note and "before something private leaves this computer" in note
 
 
