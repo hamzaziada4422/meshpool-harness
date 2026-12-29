@@ -236,6 +236,9 @@ def test_meshpool_code_agent_streams_on_the_sign_in(mock, tmp_path, monkeypatch)
     a = Agent(str(tmp_path), emit=ev.append, mode="auto")
     a.send("say hello")
     assert "".join(e["text"] for e in ev if e.get("type") == "text_delta") == "hello"
+    from meshpool_harness.core import runtrace as RT
+    row = next(r for r in RT.rows(a.dir) if r.get("kind") == "model")
+    assert row["text_ms"] is not None and row["text_ms"] <= row["duration_ms"]        # when the first word came
 
 
 # ---------- the local relay (core/chatgpt_relay.py): Pi and Hermes reach the sign-in through it -------------------

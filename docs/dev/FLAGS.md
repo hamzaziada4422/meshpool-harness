@@ -402,7 +402,7 @@ Not shown in Settings. The description is the code's own comment where the setti
 | `MH_PROBE_CONTEXT` | `1` | `core/context.py` | 0: meshpool does not ask the endpoint for a model's context window size. |
 | `MH_PROBE_MCP_DELAY_S` | `20` | `ui/agent_api.py` | Seconds after app start before the user's MCP servers are started once to find broken ones (default 20). |
 | `MH_PROBE_S` | `30` | `agent/core.py` | Seconds for a probe request to the model endpoint (default 30). |
-| `MH_PROFILE` |  | `agent/core.py`, `config.py`, `core/client.py` and 6 more | MH_PROFILE also names a model profile (profiles/*.yaml) |
+| `MH_PROFILE` |  | `agent/compaction.py`, `agent/core.py`, `config.py` and 7 more | MH_PROFILE also names a model profile (profiles/*.yaml) |
 | `MH_PROFILES_DEFAULTS` |  | `hrouter/profiles.py` | "none": ignore it |
 | `MH_PROFILES_FILE` |  | `hrouter/profiles.py` | Path of an extra harness profiles JSON, applied after the shipped and data folder files. |
 | `MH_RATE_LIMIT_WAIT_S` | `1800` | `agent/core.py`, `core/client.py` | Seconds one model call may wait out rate limits before the turn ends. Unset: 300 in a chat someone is in, 900 there in Full access, 1800 in a scheduled or... |
