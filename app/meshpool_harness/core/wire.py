@@ -552,6 +552,10 @@ def _count_thinking(usage: dict, shown: str) -> dict:
     return {**usage, "completion_tokens": out + think, **({"total_tokens": total + think} if total else {})}
 
 
+# A code such as "insufficient_quota" or "1113", and never a key that the service repeats in its place: this text is logged.
+_CODE_WORD = re.compile(r"(?!sk-)(?=.{1,80}\Z)(?:[A-Za-z]{1,24}|\d{1,5})(?:[_.-](?:[A-Za-z]{1,24}|\d{1,5}))*")
+
+
 def sse_to_chat(lines, *, on_text=None, on_reasoning=None, data_idle=None, check=None, room=0, live_calls=None) -> dict:
     """Assemble a streamed chat-completions reply (SSE lines) into the non-streamed response shape: content,
     tool calls (deltas merged by index), reasoning text and the final usage chunk.
@@ -596,7 +600,7 @@ def sse_to_chat(lines, *, on_text=None, on_reasoning=None, data_idle=None, check
                 code = int(code) if stated else 502          # no status given: retried like a server error
                 from meshpool_harness.core.errtext import limit_reached
                 named = "" if not isinstance(err, dict) else "".join(       # with a status only a word that says the allowance is spent
-                    f" [{k}: {str(err[k])[:80]}]" for k in ("code", "type") if isinstance(err.get(k), str)
+                    f" [{k}: {err[k]}]" for k in ("code", "type") if isinstance(err.get(k), str) and _CODE_WORD.fullmatch(err[k])
                     and (not stated or limit_reached(err[k])))
                 raise RuntimeError(f"meshpool HTTP {code}: {msg}{named}" + ("" if stated else " (an error event in the reply stream)"))
             rid = ev.get("id") or rid

@@ -484,7 +484,7 @@ _PREFERRED = ("meshpool-balanced", "meshpool-fast", "deepseek-v4.1-flash-economy
 
 
 class _KeyRefused(Exception):
-    """The service refused this key: its status, why in plain words, and whether it said that keys are switched off."""
+    """The service refused this key: its status, why in plain words, and whether its answer names the key as the reason."""
 
     def __init__(self, status: int, why: str = "", off: bool = False):
         super().__init__(status)
@@ -496,19 +496,25 @@ def _without_key(data, key: str):
     from meshpool_harness.redact import HIDDEN
     if not key or len(key) < 8 or not isinstance(data, (dict, list, str)):
         return data
-    return json.loads(json.dumps(data).replace(key, HIDDEN))
+    return json.loads(json.dumps(data).replace(json.dumps(key)[1:-1], HIDDEN))
 
 
 def _model_ids(data) -> list | None:
-    """The ids in a list of models. None when this is not one: no list, an error beside it, or rows that name no model."""
+    """The ids in a list of models. None when this is not one: no list, an error beside it, or rows that name no model
+    (a row that only repeats the key names none; the key is cut out before this)."""
     from meshpool_harness import provider_setup as PS
     items = None if isinstance(data, dict) and data.get("error") else PS._items(data)
     if items is None:
         return None
     ids = [str((it.get("id") or it.get("name") or "") if isinstance(it, dict) else (it or "")) for it in items]
     ids = [re.sub(r"^models/", "", i) for i in ids]
-    ids = [i for i in ids if i]
+    ids = [i for i in ids if i and "[hidden]" not in i]
     return None if items and not ids else ids
+
+
+_KEY_WORD = r"(?:api[ _-]?keys?|\bkeys?|token|credentials?|account)"
+_KEY_BAD = r"(?:invalid|incorrect|expired|revoked|blocked|disabled|suspended|deactivated|not (?:enabled|valid|recogni[sz]ed))"
+_KEY_REFUSED = re.compile(rf'{_KEY_WORD}[^",{{}}]{{0,25}}{_KEY_BAD}|{_KEY_BAD}[^",{{}}]{{0,15}}{_KEY_WORD}', re.I)
 
 
 def _listed(base: str, key: str) -> list | None:
@@ -517,10 +523,9 @@ def _listed(base: str, key: str) -> list | None:
     status, data, _err = PS._get(base.rstrip("/") + "/models", PS._headers("openai", key, base), 20.0)
     data = _without_key(data, key)
     if status in (401, 403):
-        off = re.search(r"api[_ ]keys?[_ ](?:are |is )?(?:not enabled|disabled)", json.dumps(data), re.I)
+        off = _KEY_REFUSED.search(json.dumps(data))
         raise _KeyRefused(status, PS.explain(status, data, base=base) if status == 403 else "", bool(off))
-    ids = _model_ids(data) if status == 200 else None
-    return None if ids is None else [i for i in ids if "[hidden]" not in i]
+    return _model_ids(data) if status == 200 else None
 
 
 def _pick_served(ids: list) -> str:
@@ -538,7 +543,7 @@ def _meshpool_key_list(base: str, key: str):
             return {"ok": False, "status": 0}, cand
         ids = _model_ids(_without_key(data, key)) if status == 200 else None
         if ids is not None:
-            return {"ok": True, "status": 200, "ids": [i for i in ids if "[hidden]" not in i]}, cand
+            return {"ok": True, "status": 200, "ids": ids}, cand
         if status == 401:
             return {"ok": False, "status": 401}, cand
         if status not in (200, 404):
