@@ -1,5 +1,6 @@
 """Every figure comes from the material, has a sum, or is called an assumption (defaults/skills/slides/deck.py)."""
 import sys
+import time
 from pathlib import Path
 
 import pytest
@@ -7,7 +8,7 @@ import pytest
 APP = Path(__file__).resolve().parents[1]
 SLIDES = APP / "defaults" / "skills" / "slides"
 sys.path.insert(0, str(SLIDES))
-from deck import Deck  # noqa: E402
+from deck import Deck, _joined  # noqa: E402
 
 
 
@@ -291,3 +292,34 @@ def test_a_number_with_a_space_in_a_csv_field_is_found():
     from deck import _blob_nums, _found_in
     nums = _blob_nums("volume,1 230 tonnes\nother,12 345 678")
     assert _found_in("1,230 tonnes", nums) and _found_in("12.3m", nums) and not _found_in("1,240 tonnes", nums)
+
+
+@pytest.mark.parametrize("gap", [1, 2, 7])
+def test_a_wide_export_does_not_hold_up_the_save(tmp_path, gap):
+    """Thousands of columns without a space, full or with empty cells: each cell was once a new start for one pattern."""
+    row = lambda r: ",".join("" if c % gap else str(1000 + (r * c) % 8999) for c in range(3000))  # noqa: E731
+    (tmp_path / "meters.csv").write_text("\n".join(map(row, range(100))), encoding="utf-8")
+    d = Deck()
+    d.given(str(tmp_path / "meters.csv"))
+    d.figures({"known": "1,000", "unknown": "EUR 77.7m"})
+    _page(d)
+    t = time.monotonic()
+    notes = _notes(d, tmp_path / "wide.pptx")
+    assert time.monotonic() - t < 20
+    assert any('"unknown"' in w and '"known"' not in w for w in notes)
+
+
+def test_a_scale_said_once_still_holds_for_both_figures():
+    assert _joined("from $0.9 and $1.2bn, 1,200 to 1,300 million and 3,10 or 12%") == "from $0.9bn and $1.2bn, 1,200million to 1,300 million and 3,10% or 12%"
+
+
+def test_more_material_than_can_be_looked_through_calls_nothing_unknown(tmp_path, monkeypatch):
+    monkeypatch.setattr("deck._FILE_MAX", 3000)
+    for n in "ab":
+        (tmp_path / f"{n}.csv").write_text("12,13\n" * 400, encoding="utf-8")
+    d = Deck()
+    d.given(str(tmp_path / "a.csv"), str(tmp_path / "b.csv"))
+    d.figures({"unknown": "EUR 77.7m"})
+    _page(d)
+    notes = _notes(d, tmp_path / "much.pptx")
+    assert any("more than can be looked through" in w for w in notes) and not any("not found in" in w for w in notes)

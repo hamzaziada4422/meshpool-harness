@@ -1228,6 +1228,16 @@ class Checkpoints:
         return list(dict.fromkeys(out + [p for p, v in after.items()
                                          if not p.endswith("/") and before.get(p) != v and not v.startswith("!")]))
 
+    def left_by_turn(self, path) -> bool:
+        """The file still holds what a tool call of the open turn left in it. False when somebody else wrote it since, or
+        when nothing can be said: no turn open, a scan at the end only, another chat in the folder, a process still running."""
+        t, rel = self._open_turn() if self.mode == "journal" else None, _rel_in_root(self.root, path)
+        post = (t or {}).get("post") or {}
+        if rel not in post or any(c["path"] == rel and c.get("ambiguous") for c in t.get("changed") or []):
+            return False
+        left, now = _hashed(post[rel]), _plain_sha(self.root, rel)
+        return left == now if left else post[rel] is None and now is None
+
     @contextlib.contextmanager
     def own_write(self, paths):
         """Wrap a write Meshpool itself makes to files in the folder during a turn, outside any tool call: the

@@ -763,7 +763,6 @@ def _read_one(path):
 
 def _read_given(files, extra=""):
     """(all the material as one text, lines about files that could not be read)."""
-    from pathlib import Path
     bits, bad = [], []
     bad += [f"only the first {_FILE_CAP} files are read, so no figure is called unknown"] * (len(files) > _FILE_CAP)
     for name in list(files)[:_FILE_CAP]:
@@ -779,7 +778,10 @@ def _read_given(files, extra=""):
         bad.append("the person wrote more than can be looked through, so no figure is called unknown")
     if extra:
         bits.append(extra)
-    return "\n".join(bits), bad
+    text = "\n".join(bits)
+    if len(text) > _FILE_MAX:                                   # files that are fine alone can take minutes together
+        bad.append("the files hold more than can be looked through, so no figure is called unknown")
+    return text, bad
 
 
 _AMOUNT = re.compile(r"\d\s?%|[$€£¥]\s?\d|\b(?:EUR|USD|GBP|EGP|AED|SAR|OMR|KWD|QAR|CHF)\s?\d")      # IPv6 and ISO 27001 are names
@@ -1935,7 +1937,7 @@ _THOUSANDS.append(re.compile(r"(?<![\w.,])\d{1,2}(?:,\d\d)+,\d{3}(?![\d,])"))   
 _SCALE_WORDS = [(re.compile(r"(?i)(?<=\d)\s*(?:" + words + r")(?!\w)\.?"), " " + scale) for scale, words in (
     ("million", "millions|millionen|mio|mln|مليون|ملايين"), ("billion", "billions|milliarden|milliards?|mrd|مليار|مليارات"), ("thousand", "tausend|tsd|mille|ألف|الف|آلاف"),
     ("crore", "crores?"), ("lakh", "lakhs?|lacs?"), ("%", "per ?cent"))]
-_SCALE_ONCE = re.compile(r"(\d[\d,]*(?:\.\d+)?)(\s+(?:and|to|or)\s+(?:" + _CUR_PRE + r")?\s*\d[\d,]*(?:\.\d+)?\s*)(%|" + _SCALE_PAT + r")")      # $0.9 and $1.2bn
+_SCALE_ONCE = re.compile(r"(?<!\d)(?<!\d,)(\d+(?:,\d+)*,?(?:\.\d+)?)(\s+(?:and|to|or)\s+(?:" + _CUR_PRE + r")?\s*\d[\d,]*(?:\.\d+)?\s*)(%|" + _SCALE_PAT + r")")      # $0.9 and $1.2bn
 
 
 def _scaled(s):

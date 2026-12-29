@@ -414,6 +414,79 @@ def test_a_repair_that_made_it_worse_is_still_undone(proj_home, tmp_path, monkey
     assert "undone" in final or g.get("look_undone") or "Checked:" in final
 
 
+def _title(deck: Path) -> str:
+    return Presentation(str(deck)).slides[0].shapes[0].text_frame.text
+
+
+def _sent_back(proj, tmp_path, monkeypatch, then=None):
+    """A new clean deck of five pages, built by a tool under the real journal and sent back for one look."""
+    from meshpool_harness.checkpoints import Checkpoints
+    a, g, deck = _ready(proj, 5)
+    deck.unlink()
+    a.checkpoint = Checkpoints(str(proj), tmp_path / "store", mode="journal")
+    a.checkpoint.begin_turn("a deck")
+    with a.checkpoint.tool("bash", {"command": "python make.py"}):
+        _deck(deck, 5)
+    clean = _clean_render(tmp_path, 5)
+    draws = [clean, {**clean, "findings": then or []}]
+    monkeypatch.setattr(L, "render_doc", lambda *a, **k: draws.pop(0))
+    assert L._gate(a, g, "The deck is ready.")[0] is True
+    return a, g, deck
+
+
+WORSE = [{"rule": "layout", "msg": "text over other text", "sel": "", "views": []}]
+
+
+@pytest.mark.parametrize("tool", ["bash", "bash_many", "run_code", "mcp__meshpool_office__add_chart"])
+def test_a_repair_after_a_look_without_findings_stays(proj_home, tmp_path, monkeypatch, tool):
+    """No check asked for it, so no check can say that it helped: it stays unless it made something worse."""
+    a, g, deck = _sent_back(proj_home, tmp_path, monkeypatch)
+    with a.checkpoint.tool(tool, {}):
+        _deck(deck, 5, "Better title")
+    again, final = L._gate(a, g, "The title says what the page shows now.")
+    assert again is False and _title(deck) == "Better title 1 of 5"
+    assert "undone" not in final and "changed it" in final and not g.get("look_undone")
+
+
+@pytest.mark.parametrize("tool", ["bash", "bash_many", "run_code", "mcp__meshpool_office__add_chart"])
+@pytest.mark.parametrize("bad", ["fault", "pages lost", "deck gone"])
+def test_a_repair_after_a_look_that_made_it_worse_is_put_back(proj_home, tmp_path, monkeypatch, tool, bad):
+    a, g, deck = _sent_back(proj_home, tmp_path, monkeypatch, WORSE if bad == "fault" else None)
+    deck_words = "Slide with a good many more words on it"
+    with a.checkpoint.tool(tool, {}):
+        deck.unlink() if bad == "deck gone" else _deck(deck, 5 if bad == "fault" else 1, deck_words if bad == "fault" else "Slide")
+    if bad == "deck gone":
+        monkeypatch.setattr(L, "hand_over_now", lambda *a: True)
+    assert L._gate(a, g, "Fixed.")[0] is False
+    assert len(Presentation(str(deck)).slides) == 5 and _title(deck) == "Slide 1 of 5"
+
+
+@pytest.mark.parametrize("now", [False, True])
+@pytest.mark.parametrize("step", [None, "ls -l quarter.pptx", "python make.py"])
+def test_what_the_person_saves_during_the_look_is_never_put_back(proj_home, tmp_path, monkeypatch, step, now):
+    """The file is no longer what a tool left in it, so it is the person's, also when the checks like it less."""
+    a, g, deck = _sent_back(proj_home, tmp_path, monkeypatch, WORSE)
+    if step and "make" in step:
+        with a.checkpoint.tool("bash", {"command": step}):
+            _deck(deck, 5, "Better title")
+    _deck(deck, 1, "Mine")
+    if step and "ls" in step:
+        with a.checkpoint.tool("bash", {"command": step}):
+            pass
+    if now:
+        monkeypatch.setattr(L, "hand_over_now", lambda *a: True)
+    again, final = L._gate(a, g, "Looked, nothing to change.")
+    assert again is False and _title(deck) == "Mine 1 of 1"
+    assert "undone" not in final and "changed it" not in final
+
+
+def test_without_a_journal_the_file_is_left_alone(proj_home, tmp_path, monkeypatch):
+    a, g, deck = _sent_back(proj_home, tmp_path, monkeypatch, WORSE)
+    a.checkpoint.end_turn()
+    _deck(deck, 1, "Whose")
+    assert L._gate(a, g, "Fixed.")[0] is False and _title(deck) == "Whose 1 of 1"
+
+
 # ---------- 4. no LibreOffice ------------------------------------------------------------------------------------------
 def test_view_output_without_libreoffice_says_not_to_install_one(tmp_path, monkeypatch):
     from meshpool_harness.agent import browser_mcp_server as BM

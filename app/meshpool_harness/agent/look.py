@@ -1853,11 +1853,14 @@ def _gate(agent, g: dict, final: str, *, render_web_fn=None, render_doc_fn=None,
                     and bool(res.get("shots")) and st["rounds"] == 0)
         if unlooked:
             res["ask"] = True
+        wrong = st["rounds"] < rounds and (found if kind == "web" else _plainly_wrong(res, target, req))
         if st["rounds"] < rounds and not res.get("error") and (
-                verdict is not None or (wanted and st["rounds"] == 0) or (found if kind == "web" else _plainly_wrong(res, target, req))
-                or unlooked):
+                verdict is not None or (wanted and st["rounds"] == 0) or wrong or unlooked):
             if kind == "doc":
-                st["keep"] = _keep(agent, g, st, target, len(found), verdict, req)
+                st["keep"] = _keep(agent, g, st, target, len(found), verdict, req, bool(wrong))
+                if not wrong:                              # nothing asked for a repair but the look itself
+                    cp = getattr(agent, "checkpoint", None)
+                    st["ours"] = lambda: cp is not None and cp.left_by_turn(target["file"])
             msg = message(kind, target, res, req, _blind(agent), verdict)
             if st["rounds"]:                               # a later round: lead with what is still wrong
                 _lead_again(msg)
@@ -1910,19 +1913,23 @@ def _checks_of(g: dict) -> dict:
     return {str((Path(gate.root) / f["file"]).resolve()): score(f) for f in gate.report["files"]}
 
 
-def _keep(agent, g: dict, st: dict, target: dict, found: int, verdict: dict | None, request: str):
-    """The file as it is before the repair the look asks for (one_review.Kept)."""
+def _keep(agent, g: dict, st: dict, target: dict, found: int, verdict: dict | None, request: str, wrong: bool = True):
+    """The file as it is before the repair the look asks for (one_review.Kept). wrong: a check found the fault, so the repair
+    has to show in the checks; what the model sees for itself only must not make them worse."""
     from meshpool_harness.one_review import Kept
     now, main = _checks_of(g), Path(target["file"]).resolve()
     st["had"] = set(now)
     asked = "\n".join(str(p.get("what", "")) for p in (verdict or {}).get("problems") or [])
-    return Kept([main], lambda p: (*now.get(str(p), (0, 0, 0)), found), [] if st.get("evals") else [main],
+    return Kept([main], lambda p: (*now.get(str(p), (0, 0, 0)), found), [main] if wrong and not st.get("evals") else [],
                 getattr(getattr(agent, "checkpoint", None), "own_write", None), asked=asked, request=request)
 
 
 def _settle(g: dict, st: dict, found: int) -> list:
     """After that repair: the office checks again, and the version before it back when it is worse."""
     keep, gate = st.pop("keep"), g.get("office_gate")
+    if "ours" in st and not st["ours"]():                  # what the person saved meanwhile stays, better or worse
+        st["changed"] = False
+        return []
     checked = gate is not None and getattr(gate, "report", None)
     if checked:
         gate.settle()
