@@ -674,8 +674,8 @@ class Deck:
             for key, name in choices.items():
                 value = values.get(key)
                 if value is None:
-                    said = "Cannot work out the value" if key in values else "Give a value"
-                    say(f'{said} for "{name}" under "{what}" in d.limits().')
+                    said, how = ("Cannot work out the value", " Write plain numbers, such as 1250 or 1.25.") if key in values else ("Give a value", "")
+                    say(f'{said} for "{name}" under "{what}" in d.limits().{how}')
                     unknown.add(key)
                 elif bound is not None and _breaks_limit(value, direction, bound):
                     broken.add(key)
@@ -753,10 +753,13 @@ def _safe_sum(how):
         return None
 
 
+_ONE_POINT_THREE = re.compile(r"(?<![\d.,])[1-9]\d{0,2}\.\d{3}(?![\d.,])")         # 1.250 is 1250 to one reader and 1.25 to another
+
+
 def _limit_number(value):
     try:
         if isinstance(value, str):
-            value = _safe_sum(value)
+            value = None if _ONE_POINT_THREE.search(value) else _safe_sum(value)
         if isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value):
             return value
     except (OverflowError, ValueError):
@@ -768,7 +771,7 @@ def _breaks_limit(value, direction, bound):
     outside = value > bound if direction == "at most" else value < bound
     if not outside or max(abs(value), abs(bound)) >= 2**53:
         return outside  # isclose can round a large integer to the float it is being compared to.
-    return not math.isclose(value, bound, rel_tol=0, abs_tol=1e-9)
+    return abs(value - bound) > max(1e-9, 4 * math.ulp(max(abs(value), abs(bound))))
 
 
 def _limit_said(value):
@@ -829,6 +832,8 @@ def _shown(text):
             return None
         signed, _, _ = _amounts_of(s)[0]
         dec = len(m.group("num").partition(".")[2])
+        if _MINUS_BEHIND.match(s[s.index(m.group("num")) + len(m.group("num")):]):
+            signed = -abs(signed)
         return math.copysign(mant, signed), dec, mult, is_pct
     return None
 
@@ -843,7 +848,8 @@ def _sum_fits(text, got):
         cands += [got * p, got / p, got * p * 100.0, got / p * 100.0]
     if mult and mult != 1:
         cands += [got / mult, got * mult]
-    return any(round(c, dec) == round(signed, dec) for c in cands)
+    half = 0.5 * 10.0 ** -dec                                    # 12.5% may be written 12% or 13%
+    return any(abs(c - signed) <= half * (1 + 1e-9) + 4 * math.ulp(c) for c in cands if math.isfinite(c))
 
 
 def _sum_said(text, got):
@@ -857,13 +863,15 @@ def _sum_said(text, got):
         cands += [got * p, got / p]
     if mult and mult != 1:
         cands += [got / mult, got * mult]
-    best = min(cands, key=lambda c: abs(c - signed))
+    best = min(cands, key=lambda c: abs(abs(c) - abs(signed)))      # a wrong sign does not make another scale the nearest
     body = f"{best:.{dec}f}"
     if is_pct or "%" in str(text):
         return body + "%"
     text = str(text)
+    text = text.translate(_DIGITS) if re.search("[٫٬]", text) else text
     for m in reversed(list(re.finditer(r"[-−]?(?:\d{1,3}(?: \d{3})+(?!\d)|\d[\d.,]*)", text))):       # the amount, not the year in front of it
-        said = text[:m.start()] + body + text[m.end():]
+        rest = text[m.end():]
+        said = text[:m.start()] + body + (re.sub("[-−]", "", rest, count=1) if _MINUS_BEHIND.match(_clean_scan(rest)) else rest)
         now = _shown(said)
         if now and abs(now[0] - float(body)) < 1e-9:
             return said
@@ -2175,6 +2183,7 @@ def _amounts_of(text):
 
 
 _MINUS_LAST = re.compile(r"\d[^-()]{0,12}-$")
+_MINUS_BEHIND = re.compile(r"\s*(?:%|" + _SCALE_PAT + r")?\s*-\s*(?:%|[$€£¥]|(?:" + _CUR_CODES + r")\b)?\s*$")          # what follows the digits of 4,535.15- EUR
 
 
 def _same_amounts(a, b):
@@ -2735,6 +2744,9 @@ def _options_swapped(deck, pages):
     """One example per slide of the same figures assigned to the same names in a different way."""
     months = re.compile(r"\b" + _MONTHS + r"\b", re.I)
     years = re.compile(r"(?<!\d)(?:19|20)\d{2}(?!\d)")
+    parts = re.compile(r"\b(?:[qhw]|kw|quarter|quartal|half|halbjahr|week|woche|phase|part|teil)[ -]?\d{1,2}\b|\b\d{1,2}(?:\.|st|nd|rd|th)?[ -]?(?:q|h|quarter|quartal|half|halbjahr|week|woche)\b|"
+                       r"\b(?:first|second|third|fourth|last|erste|zweite|dritte|vierte)[rsn]?[ -](?:quarter|half|week|quartal|halbjahr|woche)\b|"
+                       r"(?:الربع|النصف|الأسبوع|المرحلة)\s+\w+")
     currencies = re.compile(r"\b(?:US|AU|CA|NZ|HK|SG|A|C)\$|" + _CUR_ANY.pattern, re.I)
     scales = {mult: name for name, mult in _SCALE_MULT.items()}
     common = set("a an and by for in of or per the to with option options choice choices amount amounts value values figure figures "
@@ -2832,16 +2844,16 @@ def _options_swapped(deck, pages):
                 hw, tw = words(head), words(title)
                 dates = (head, title, page_title)
                 measures = (hw, tw, hw or tw or words(page_title))
-                when = (periods(dates, years), periods(dates, months))
+                when = (periods(dates, years), periods(dates, months), periods(dates, parts))
                 yield (frozenset(keys), frozenset(by_worth)), by_worth, measures, when, dict(zip(keys, zip(labels, texts, amounts)))
 
     seen = {}
     for page in pages:
         remark = None
         for key, worth, measures, when, entries in places(page):
-            earlier = seen.setdefault(key, [])
+            earlier, before = seen.setdefault(key, []), remark
             for n, old_worth, old_measures, old_when, old_entries in earlier:
-                if remark or n == page.n:
+                if before or n == page.n:
                     continue
                 if any(a and b and a.isdisjoint(b) for a, b in zip(measures, old_measures)) or any(a and b and a != b for a, b in zip(when, old_when)):
                     continue
@@ -2850,8 +2862,11 @@ def _options_swapped(deck, pages):
                 for name, (label, text, val) in entries.items():
                     _, old_text, old_val = old_entries[name]
                     if val[:2] != old_val[:2]:
-                        remark = f'amounts may be swapped: "{label}" has {text} here and {old_text} on slide {n}'
+                        remark = remark or f'amounts may be swapped: "{label}" has {text} here and {old_text} on slide {n}'
                         break
+                else:                                                # as an earlier slide has it: the one between them is told already
+                    remark = before
+                    break
             earlier.append((page.n, worth, measures, when, entries))
         if remark:
             yield page.n, remark

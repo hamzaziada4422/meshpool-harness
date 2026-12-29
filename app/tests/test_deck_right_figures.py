@@ -1,0 +1,83 @@
+"""Figures that are right are never called wrong: rounding, signs behind the number, and limits met to the last unit."""
+import sys
+from pathlib import Path
+
+import pytest
+
+APP = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(APP / "defaults" / "skills" / "slides"))
+from deck import Deck  # noqa: E402
+
+
+def _notes(tmp_path, figure):
+    d = Deck()
+    d.figures({"it": figure})
+    d.page("The page says what it shows", source="Ledger").text(d.pages[0].body, "Words.")
+    d.save(tmp_path / "deck.pptx")
+    return [what for _, what in d.notes if "its sum gives" in what]
+
+
+@pytest.mark.parametrize("figure", [
+    ("13%", "(1.125 ** 2) ** 0.5 - 1"), ("12%", "(1.125 ** 2) ** 0.5 - 1"), ("13%", "1 / 8"), ("EUR 3", "5 / 2"), ("EUR 2", "5 / 2"),
+    ("4,535.15- EUR", "-5000 / 1.05 ** 2"), ("EUR 4,535.15-", "-5000 / 1.05 ** 2"), ("\u0664\u066c\u0665\u0663\u0665\u066b\u0661\u0665\u2212", "-5000 / 1.05 ** 2"),
+    ("-4,535.15 EUR", "-5000 / 1.05 ** 2"), ("(4,535.15) EUR", "-5000 / 1.05 ** 2")])
+def test_a_right_figure_is_left_alone(tmp_path, figure):
+    assert _notes(tmp_path, figure) == []
+
+
+@pytest.mark.parametrize("figure, said", [
+    (("14%", "(1.125 ** 2) ** 0.5 - 1"), "12%"), (("11%", "1 / 8"), "12%"), (("4,600.00- EUR", "-5000 / 1.05 ** 2"), "-4535.15 EUR"),
+    (("\u0664\u066c\u0666\u0660\u0660\u066b\u0660\u0660\u2212", "-5000 / 1.05 ** 2"), "-4535.15"), (("4,535.15 EUR", "-5000 / 1.05 ** 2"), "-4535.15 EUR")])
+def test_a_wrong_one_is_told_with_the_right_one_in_its_place(tmp_path, figure, said):
+    (what,) = _notes(tmp_path, figure)
+    assert what.endswith(f"its sum gives {said}")
+
+
+def _limit(tmp_path, direction, bound, first, second):
+    d = Deck()
+    d.options("Nord", "Sued")
+    d.limits([("Cost", direction, bound, {"Nord": first, "Sued": second})])
+    d.page("Nord is what we advise here", source="Ledger").text(d.pages[0].body, "Words.")
+    return [w for _, w in d.save(tmp_path / "deck.pptx") if "breaks a limit" in w], [w for _, w in d.notes]
+
+
+@pytest.mark.parametrize("direction, bound, value", [
+    ("at most", 110000000, "100000000 * 1.1"), ("at least", "3 * 1100000.1", 3300000.3), ("at most", 0.3, "0.1 + 0.2"), ("at most", 1.1e12, "1e12 * 1.1".replace("1e12", "1000000000000"))])
+def test_a_choice_that_just_meets_the_limit_keeps_it(tmp_path, direction, bound, value):
+    assert _limit(tmp_path, direction, bound, value, value)[0] == []
+
+
+@pytest.mark.parametrize("value", ["100000000 * 1.1 + 0.01", 110000001])
+def test_a_little_more_still_breaks_it(tmp_path, value):
+    assert len(_limit(tmp_path, "at most", 110000000, value, 1)[0]) == 1
+
+
+def test_a_number_that_reads_two_ways_is_asked_about_and_no_fault(tmp_path):
+    faults, notes = _limit(tmp_path, "at least", 1200, "1.250", 1300)
+    assert faults == [] and any("Cannot work out the value" in w and "1250 or 1.25" in w for w in notes)
+    assert len(_limit(tmp_path, "at least", 1200, "1.25", 1300)[0]) == 1
+
+
+NAMES = ("Folded frame", "Raised tray", "Flat shell")
+
+
+def _swaps(*pages):
+    d = Deck()
+    for title, values in pages:
+        p = d.page(title, source="Ledger")
+        p.table(p.body, [("Option", "Profit"), *zip(NAMES, values)])
+    return [n for n, w in d._reader_advice() if "may be swapped" in w]
+
+
+ONE, TWO = ("EUR 83", "EUR 147", "EUR 256"), ("EUR 147", "EUR 83", "EUR 256")
+
+
+@pytest.mark.parametrize("a, b", [
+    ("Profit in Q1", "Profit in Q2"), ("Gewinn im 1. Quartal", "Gewinn im 2. Quartal"), ("Profit in the first half", "Profit in the second half"),
+    ("\u0627\u0644\u0631\u0628\u062d \u0641\u064a \u0627\u0644\u0631\u0628\u0639 \u0627\u0644\u0623\u0648\u0644", "\u0627\u0644\u0631\u0628\u062d \u0641\u064a \u0627\u0644\u0631\u0628\u0639 \u0627\u0644\u062b\u0627\u0646\u064a")])
+def test_two_parts_of_a_year_are_no_swap(a, b):
+    assert _swaps((a, ONE), (b, TWO)) == [] and _swaps((a, ONE), (a, TWO)) == [2]
+
+
+def test_the_slide_that_has_it_right_again_is_not_blamed():
+    assert _swaps(("Profit by option", ONE), ("Profit by option", TWO), ("Profit by option", ONE)) == [2]

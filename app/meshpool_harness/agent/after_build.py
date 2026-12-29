@@ -79,7 +79,7 @@ def _shown_deck_pages(path: str) -> int:
         return 0
     try:
         from pptx import Presentation
-        return sum(s._element.get("show") != "0" for s in Presentation(str(p)).slides)     # hidden slides are not drawn (view.py)
+        return sum(s._element.get("show") not in ("0", "false") for s in Presentation(str(p)).slides)     # hidden slides are not drawn (view.py)
     except Exception:  # noqa: BLE001
         return 0
 
