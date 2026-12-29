@@ -329,12 +329,13 @@ def test_a_resumed_chat_that_asked_keeps_asking(monkeypatch, stored, default, ra
 
 @pytest.mark.parametrize("flag, ran", [("skip", "skip"), ("bypass", "bypass"), ("plan", "ask"), ("all", "skip")])
 def test_a_mode_given_for_this_run_beats_the_mode_a_chat_was_left_in(home, monkeypatch, flag, ran):
-    """`-c --permission-mode skip` on a chat left in Ask runs in Skip. Plan is no access mode, so the chat keeps Ask."""
+    """`-c --permission-mode skip` on a chat left in Ask runs in Skip. Plan is no access mode, so the chat keeps Ask, and
+    that is said when the saved mode is another one."""
     said, modes = [], []
     term = types.SimpleNamespace(st=types.SimpleNamespace(dim=str, amber=str), p=said.append)
     chat = types.SimpleNamespace(mode="ask", agent=None, set_mode=lambda m, save=True: modes.append(m))
     monkeypatch.delenv("MH_AGENT_PERMISSIONS", raising=False)
-    monkeypatch.setattr(T.C, "read", lambda *a, **k: {})
+    monkeypatch.setattr(T.C, "read", lambda *a, **k: {"MH_AGENT_PERMISSIONS": "skip"} if flag == "plan" else {})
     monkeypatch.setenv(*(("MH_DANGEROUSLY_SKIP_PERMISSIONS", "1") if flag == "all" else ("MH_PERMISSION_MODE", flag)))
     T._resume_access(term, chat, None, None)
     assert (modes or ["ask"])[-1] == ran

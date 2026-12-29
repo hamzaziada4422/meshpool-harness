@@ -44,7 +44,7 @@ def _set_default_mode(monkeypatch, mode: str) -> None:
             vals = {}
         for v in (os.environ.get("MH_PERMISSION_MODE"), vals.get("MH_AGENT_PERMISSIONS"),
                   vals.get("MH_PERMISSION_MODE"), os.environ.get("MH_AGENT_PERMISSIONS")):
-            if C.normalize_mode(v, None):
+            if C._mode_word(v):                           # also "plan" or a word the app does not know: never the default
                 return orig()
         return C.normalize_mode(mode)
 
@@ -108,7 +108,8 @@ def test_saving_settings_during_one_off_permission_mode_must_not_remember_one_of
 
 
 def test_non_mode_env_value_in_mh_permission_mode_must_not_silence_update_notice(env, monkeypatch):
-    """MH_PERMISSION_MODE=plan is ignored by permission_mode(), so an update default change must still be reported."""
+    """MH_PERMISSION_MODE=plan holds for one run, and that run is in Ask. The next start without it tells what the update
+    changed."""
     _set_default_mode(monkeypatch, "ask")
     monkeypatch.setattr(MH, "__version__", "0.0.56")
     C.ensure_home()
@@ -116,6 +117,9 @@ def test_non_mode_env_value_in_mh_permission_mode_must_not_silence_update_notice
     monkeypatch.setenv("MH_PERMISSION_MODE", "plan")
     _set_default_mode(monkeypatch, "skip")
     monkeypatch.setattr(MH, "__version__", "0.0.57")
+    C.ensure_home()
+    assert C.permission_mode() == "ask" and SV.get_settings()["mode_notice"] is None
+    monkeypatch.delenv("MH_PERMISSION_MODE")
     C.ensure_home()
     assert C.permission_mode() == "skip"
     notice = SV.get_settings()["mode_notice"]
