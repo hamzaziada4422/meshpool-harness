@@ -4,7 +4,6 @@ an answer that a file cannot be read is never stored as if the file said it."""
 from __future__ import annotations
 
 import io
-import json
 import re
 import struct
 import zipfile
