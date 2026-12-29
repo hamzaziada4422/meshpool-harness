@@ -3280,8 +3280,8 @@ class Session:
                     if not shown:
                         self.emit({"type": "user", "text": text.split("\u200b")[0].strip(), "images": []})
                     from meshpool_harness.core import errtext as ET
-                    error = HR.hide_keys(e, self.harness, self.agent)
-                    plain, raw = ET.outside(error[:2000])
+                    error = HR.hide_keys(e, self.harness, self.agent, 2000)
+                    plain, raw = ET.outside(error)
                     self.emit({"type": "error", "text": f"This message could not run: {(plain or error)[:300]}",
                                **({"detail": raw} if raw else {})})
                 except Exception as _e:  # noqa: BLE001
@@ -3538,8 +3538,8 @@ class Session:
                             own=self.cp.own_write if self.cp else None)
         except Exception as e:  # noqa: BLE001 - said, never a stuck turn
             from meshpool_harness.core import errtext as ET
-            error = HR.hide_keys(e, getattr(self, "harness", None), self.agent)
-            plain, raw = ET.outside(error[:2000])
+            error = HR.hide_keys(e, getattr(self, "harness", None), self.agent, 2000)
+            plain, raw = ET.outside(error)
             self.emit({"type": "error", "text": f"meshpool could not build the DCF workbook either: {plain or error}",
                        **({"detail": raw} if raw else {})})
             return ""

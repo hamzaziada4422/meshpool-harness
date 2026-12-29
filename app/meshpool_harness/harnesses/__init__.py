@@ -1150,7 +1150,7 @@ def env_keys(env: dict) -> tuple[str, ...]:
     """The keys and passwords among these settings: a name that says so and a value that is no plain word or path."""
     from meshpool_harness import config as C
     return tuple(v for k, v in env.items() if isinstance(v, str) and len(v) >= 8 and C.is_secret_name(k)
-                 and (len(v) >= 16 or re.search(r"\d", v)) and not os.path.isabs(v))
+                 and (len(v) >= 16 or re.search(r"[^A-Za-z_-]", v)) and not os.path.isabs(v))
 
 
 def error_keys(harness: dict | None, agent=None) -> tuple[str, ...]:
@@ -1161,6 +1161,8 @@ def error_keys(harness: dict | None, agent=None) -> tuple[str, ...]:
         if m.get("type") not in ("acp", "pi"):
             return ()
         pi, prepare = m.get("type") == "pi", m.get("prepare")
+        if isinstance(m.get("auth"), dict):               # what an own sign-in of the agent is given
+            keys.update(v for k, v in m["auth"].items() if k != "methodId")
         started = getattr(agent, "_started_keys", None)
         if started is None:
             env = {**os.environ, **(m.get("env") or {})}

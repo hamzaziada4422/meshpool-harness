@@ -201,3 +201,9 @@ def test_a_long_add_on_error_is_read_only_as_far_as_it_is_shown(tmp_path, monkey
     monkeypatch.setattr(EP.re, "finditer", lambda p, t, *a: seen.append(len(t)) or real(p, t, *a))
     HR.hide_keys("x" * 3_000_000, {"type": "acp"}, SimpleNamespace(_started_keys=(KEY,)), 300)
     assert seen and max(seen) < 400
+
+
+def test_a_sign_in_of_the_agent_and_a_short_password_are_keys_too():
+    m = {"type": "acp", "auth": {"methodId": "own-token", "token": "Harbor!Gate"},
+         "env": {"CUSTOM_PASSWORD": "quay?stone", "CUSTOM_TOKEN": "plain-words"}}
+    assert HR.hide_keys("own-token Harbor!Gate quay?stone plain-words", m) == "own-token *** *** plain-words"

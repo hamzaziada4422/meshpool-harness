@@ -113,3 +113,26 @@ def test_a_streamed_answer_that_is_no_reply_is_cleaned_too(body):
     with pytest.raises(RuntimeError) as caught:
         W.sse_to_chat([line.encode() for line in body.splitlines(keepends=True)], key=KEY)
     assert str(caught.value) == NOT_A_REPLY + f"{WORDS}***"
+
+
+@pytest.mark.parametrize("err, said", [
+    ({"message": f"Refused {KEY}."}, "Refused ***."),
+    ({"detail": "x" * 280 + f" {KEY}"}, '{"detail": "' + "x" * 280 + " ***"),
+])
+def test_an_error_inside_a_stream_is_cleaned_too(err, said):
+    call = {"choices": [{"delta": {"tool_calls": [{"index": 0, "id": "a", "function": {"name": "f", "arguments": "{}"}}]}}]}
+    with pytest.raises(RuntimeError) as caught:
+        W.sse_to_chat([f"{line}\n".encode() for x in (call, {"error": err}) for line in (f"data: {json.dumps(x)}", "")], key=KEY)
+    assert str(caught.value) == f"meshpool HTTP 502: {said} (an error event in the reply stream)"
+
+
+def test_a_long_key_in_an_answer_without_a_message_is_cleaned():
+    key = "zq7-" + "Kd93" * 80
+    with pytest.raises(RuntimeError) as caught:
+        W.sse_to_chat([json.dumps({"error": {"detail": f"Refused {key}"}}).encode()], key=key)
+    assert str(caught.value) == NOT_A_REPLY + '{"detail": "Refused ***'
+
+
+def test_the_end_of_a_word_with_other_letters_is_not_a_key():
+    from meshpool_harness.core.endpoint import shown
+    assert shown("\u00dcberweisung abgelehnt", 100, "berweisung") == "\u00dcberweisung abgelehnt"

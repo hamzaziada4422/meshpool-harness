@@ -569,6 +569,8 @@ def sse_to_chat(lines, *, on_text=None, on_reasoning=None, data_idle=None, check
     by_index: dict = {}                                  # provider index -> key of the call slot currently using it
     splitter = ThinkSplitter() if (on_text or on_reasoning) else None
 
+    secret = (key, json.dumps(key or "")[1:-1])          # a key with a quote in it reads otherwise in JSON
+
     def live(c, r):
         if c and on_text:
             on_text(c)
@@ -592,7 +594,9 @@ def sse_to_chat(lines, *, on_text=None, on_reasoning=None, data_idle=None, check
                 continue
             if ev.get("error"):                          # an error event after HTTP 200 (overload, rejected request)
                 err = ev["error"]
-                msg = err.get("message") or json.dumps(err)[:300] if isinstance(err, dict) else str(err)[:300]
+                msg = err.get("message") if isinstance(err, dict) else None
+                text = str(msg or (json.dumps(err) if isinstance(err, dict) else err))
+                msg = shown(text, len(text) if msg else 300, *secret)
                 code = err.get("code") or err.get("status") if isinstance(err, dict) else None
                 stated = str(code).isdigit() and 400 <= int(code) < 600
                 code = int(code) if stated else 502          # no status given: retried like a server error
@@ -661,8 +665,8 @@ def sse_to_chat(lines, *, on_text=None, on_reasoning=None, data_idle=None, check
             return normalize_reply(whole)
         if isinstance(whole, dict) and whole.get("error"):
             err = whole["error"]
-            msg = (err.get("message") if isinstance(err, dict) else str(err)) or json.dumps(err)[:300]
-            raise RuntimeError(f"meshpool HTTP 200 but not a model reply: {shown(str(msg), 200, key)}")   # a 200: not transient
+            msg = (err.get("message") if isinstance(err, dict) else str(err)) or json.dumps(err)
+            raise RuntimeError(f"meshpool HTTP 200 but not a model reply: {shown(str(msg), 200, *secret)}")   # a 200: not transient
         raise RuntimeError("meshpool HTTP 200 but not a model reply: " + shown("\n".join(plain), 200, key))
     if finish is None and not done and room:             # closed where the room ends: cut there, not a lost connection
         from .modelcaps import _reply_size
