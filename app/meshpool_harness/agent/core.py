@@ -5279,6 +5279,7 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
         self._todos = []
         self.unfinished = False
         self.__dict__.pop("_origin_led", None)         # what the last chat read stays with it
+        self.__dict__.pop("_private_words", None)      # and so do the names it gave to personal values
         self.messages = [{"role": "system", "content": self.system_prompt()}]
         self.ws = Workspace(str(self.root), str(self.dir / "tool-output"))
         self.ws.engine_libs = False                    # the user's project runs its own Python (core/tools._py_env)

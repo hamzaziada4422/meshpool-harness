@@ -22,6 +22,9 @@ _PART = r"\\u00(?:2[5bdeBDE]|3\d|40|[46][1-9a-fA-F]|[57][0-9aA]|5[fF])"
 _ESCAPE = re.compile(r"((?!" + _PART + r")\\u[0-9a-fA-F]{4}|\\[nrtbf](?!@)|\\[\"\\/])")
 _SPELLED = re.compile(r"""(?<![^\s"'<>\\])[^\s"'<>\\]*(?:""" + _PART + r"""[^\s"'<>\\]*)+""")
 _FOLDER = re.compile(r"\\([nrtbf][\w.+-]*@(?:[A-Za-z0-9-]+\.)+[A-Za-z]{2,})\b")      # "\\north@...": a new line, or a folder
+# ... "C:\\work\\robin@...": behind a drive and a folder that begins with no letter of an escape, the backslashes are a path's
+_DRIVE = re.compile(r"(?<!\w)[A-Za-z]:(?=(?:\\[^\\/:*?\"<>|\r\n]+)*\\[^\\/:*?\"<>|\r\nnrtbfu])(?:\\[^\\/:*?\"<>|\r\n]+)+\Z")
+_SPELLED_MARK = re.compile(r"\\u005b((?:email|phone|ssn|card)-\d{1,6})(?:\\u005d|\])|\[((?:email|phone|ssn|card)-\d{1,6})\\u005d", re.I)
 _LONGEST = len("[email-999999]")
 _KEEP = 4000                                             # texts remembered, so an unchanged one is not searched again
 
@@ -123,7 +126,8 @@ class PrivateWords:
         def one(m):
             whole = m.group(1)
             known = [("email", x) in self._mark or x in said for x in (whole, whole[1:])]
-            return "\\" + self._sub(R._email, R._EMAIL, whole) if known == [True, False] else m.group(0)
+            path = known == [False, False] and _DRIVE.search(text, max(0, m.start() - 260), m.start())
+            return "\\" + self._sub(R._email, R._EMAIL, whole) if known == [True, False] or path else m.group(0)
         return one
 
     def _not_ours(self, text: str) -> None:
@@ -241,15 +245,19 @@ class PrivateWords:
         with self._lock:
             if not self._value:
                 return text
-            raw = _MARK.sub(lambda m: json.dumps(self._value[m.group(0).lower()], ensure_ascii=False)[1:-1]
-                            if m.group(0).lower() in self._value else m.group(0), text) if "[" in text else text
+
+            def put(t):
+                return _MARK.sub(lambda m: json.dumps(self._value[m.group(0).lower()], ensure_ascii=False)[1:-1]
+                                 if m.group(0).lower() in self._value else m.group(0), t)
+            raw = put(text) if "[" in text else text
             if "\\u" not in text:
                 return raw
             try:
                 was = json.loads(text)
                 got = json.loads(raw)
-            except ValueError:                           # cut off, or not JSON
-                return raw
+            except ValueError:                           # cut off, or not JSON: a bracket may still be written as \\u005b
+                return put(_SPELLED_MARK.sub(lambda m: mark if (mark := f"[{m.group(1) or m.group(2)}]").lower() in self._value
+                                             else m.group(0), text))
             shown = walk(was, self.show)
             if shown == was:
                 return raw

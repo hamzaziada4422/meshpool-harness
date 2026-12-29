@@ -29,6 +29,13 @@ def words(agent):
 
 def _with_note(messages: list) -> list:
     """messages with NOTE at the end of the first system message; the caller's messages stay as they are."""
+    first = messages[0] if messages else None
+    if isinstance(first, dict) and first.get("role") == "user":        # a model without system messages has them here (compat._strict)
+        c, head = first.get("content"), "[System instructions]\n"
+        if isinstance(c, str) and c.startswith(head):
+            return [{**first, "content": head + NOTE + "\n\n" + c[len(head):]}, *messages[1:]]
+        if isinstance(c, list) and c and isinstance(c[0], dict) and str(c[0].get("text") or "").startswith(head):
+            return [{**first, "content": [{**c[0], "text": head + NOTE + "\n\n" + c[0]["text"][len(head):]}, *c[1:]]}, *messages[1:]]
     for i, m in enumerate(messages):
         if not isinstance(m, dict) or m.get("role") != "system":
             continue
@@ -97,8 +104,8 @@ class Request:
             for call in m.get("tool_calls") or []:
                 fn = call.get("function") if isinstance(call, dict) else None
                 if isinstance(fn, dict) and fn.get("arguments"):
-                    args = fn["arguments"]
-                    fn["arguments"] = self.words.show_arguments(_trim_cut_mark(args) if _cut_off(ch) else args)
+                    # arguments that are no whole JSON were cut off, whatever the service calls it
+                    fn["arguments"] = self.words.show_arguments(_trim_cut_mark(fn["arguments"]))
         return resp
 
 

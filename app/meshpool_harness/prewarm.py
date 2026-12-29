@@ -64,8 +64,12 @@ def _said(text) -> str:
     return str(text or "").split("\n\n\u200b")[0].replace("\\", "/").casefold()
 
 
-def _own_folder(p: Path, before: str, root: Path | None) -> bool:
-    """True when before ends with p's own folder, as far up as it is written: "/archive/reports/" is not "/work/reports/"."""
+_QUOTES = {"'": "'", '"': '"', "`": "`", "\u201d": "\u201c", "\u2019": "\u2018", "\u00bb": "\u00ab"}         # the closing one: the opening one
+
+
+def _own_folder(p: Path, before: str, root: Path | None, whole: bool = False) -> bool:
+    """True when before ends with p's own folder, as far up as it is written: "/archive/reports/" is not "/work/reports/".
+    whole: before is all that stands in the quotes, so "client a/" is not the folder "a"."""
     if re.search(r"(?<![\w./-])\./$", before):          # "./metrics.pdf" is the one in the chat's own folder
         return root is None or p.parent == root
     first = True
@@ -77,19 +81,25 @@ def _own_folder(p: Path, before: str, root: Path | None) -> bool:
             return not first and re.search(r"(?:^|[^\w.~/-])(?:\.\.?|~)$", before) is not None      # "../reports/"
         before, first = before[:-len(name)], False
         if not before.endswith("/"):
-            return True
+            return not (whole and before)
     return not first
 
 
-def _named_in(p: Path, said: str, root: Path | None = None) -> bool:
+def _named_in(p: Path, said: str, root: Path | None = None, others: tuple = ()) -> bool:
+    """others: files of the same name. "client a/metrics.pdf" names theirs when one of them lies in "client a", not in "a"."""
     name = _norm(p.stem)
     if not name:
         return False
     esc = _SEP.pattern.join(re.escape(w) for w in name.split(" "))
     bare = r"|(?![^\W_])(?!\.[a-z0-9]|/|[_-][^\W_]|[^\S\r\n]+[\w-]+\.pdf)" if sum(c.isalpha() for c in name) >= _MIN_NAME_LETTERS else ""
     for m in re.finditer(rf"(?<![^\W_])(?<![^\W_][_-]){esc}(?:\.pdf(?![^\W_]){bare})", said):
-        before = said[:m.start()]
-        if not before.endswith("/") or _own_folder(p, before, root):   # "client-a/metrics.pdf" is not client-b's file
+        before, whole = said[:m.start()], False
+        if (opens := _QUOTES.get(said[m.end():m.end() + 1])) and (i := before.rfind(opens)) >= 0 and "\n" not in before[i:]:
+            before, whole = before[i + 1:], True
+        if not before.endswith("/"):
+            return True
+        if _own_folder(p, before, root, whole) and not any(     # "client-a/metrics.pdf" is not client-b's file
+                o.parent.name.casefold().endswith(" " + p.parent.name.casefold()) and _own_folder(o, before, root, whole) for o in others):
             return True
     return False
 
@@ -133,7 +143,8 @@ def candidates(attached: list, folder: str | Path | None, text: str | None = Non
                 if said is None:
                     if REPORT_NAME.search(p.stem):     # beside a file the agent opened: sibling reports
                         add(p)
-                elif _named_in(p, said, root):   # chat folder: only files the message names
+                elif _named_in(p, said, root, tuple(o for o in found if o is not p and o.name.casefold() == p.name.casefold())):
+                    # chat folder: only files the message names
                     add(p)
     return out[:MAX_FILES]
 

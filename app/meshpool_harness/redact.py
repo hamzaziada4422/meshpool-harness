@@ -38,8 +38,9 @@ _EMAIL_KEEP = {"git", "noreply", "no-reply", "root", "user"}            # a git 
 _EMAIL_KEEP_DOMAIN = ("example.com", "example.org", "example.net", "localhost")
 _SSN = re.compile(r"(?<![\w-])\d{3}-\d{2}-\d{4}(?![\w-])")
 # in one piece, or in the groups printed on a card: "4111 1111 1111 1111 01/27" is a card and its date, not one long number
-_CARD = re.compile(r"(?<![\w-])(?<!\d\.)(?:\d{4}([ -])\d{4}\1\d{4}\1\d(?:\d{3})?|\d{4}([ -])\d{6}\2\d{4,5}|\d{13,19})(?![\w-])(?!\.\d)")
-_CARD_LONG = re.compile(r"(?<![\w-])(?<!\d\.)\d{4}([ -])\d{4}\1\d{4}\1\d{4}\1\d{1,3}(?![\w-])(?!\.\d)")      # 17 to 19 digits, looked for first
+_CARD = re.compile(r"(?<![\w-])(?<!\d\.)(?:\d{4}[ -]\d{4}[ -]\d{4}[ -]\d{1,4}|\d{4}[ -]\d{6}[ -]\d{4,5}|\d{8}[ -]\d{8}|\d{8}[ -]\d{4}[ -]\d{4}"
+                   r"|\d{4}[ -]\d{8}[ -]\d{4}|\d{4}[ -]\d{4}[ -]\d{8}|\d{13,19})(?![\w-])(?!\.\d)")
+_CARD_LONG = re.compile(r"(?<![\w-])(?<!\d\.)\d{4}[ -]\d{4}[ -]\d{4}[ -]\d{4}[ -]\d{1,3}(?![\w-])(?!\.\d)")      # 17 to 19 digits, looked for first
 # an area code and an exchange start with 2 to 9: "(120) 340 1250" in a row of figures is not a phone number
 _PHONE_US = re.compile(r"(?<![\w.+-])(?:\+?1[ .-]?)?(?:\([2-9]\d{2}\)[ .-]?|[2-9]\d{2}[ .-])[2-9]\d{2}[ .-]\d{4}(?![\w-])"
                        r"|(?<![\w.+-])(?:0\d{2}[ .-]|\(0\d{2}\)[ .-]?)\d{3}[ .-]\d{4}(?![\w-])")               # 011-234-5678: no figure begins with a 0
