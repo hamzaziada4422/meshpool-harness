@@ -588,10 +588,10 @@ def tips_on() -> bool:
 
 def _mode_word(v) -> str:
     """The access mode as it is written in the settings file, without a comment after it: `ask # keep asking`. A line with
-    a comment gave Skip permissions before it was read like this, so it never gives Bypass permissions now."""
+    a comment did not count before it was read like this, so it may only ask for more care: any looser word says nothing."""
     word, comment, _ = str(v or "").partition("#")
     word = word.strip().strip("\"'").strip().lower()
-    return "skip" if comment and MODE_ALIASES.get(word) == "bypass" else word
+    return "" if comment and MODE_ALIASES.get(word) in ("auto", *SKIP_MODES) else word
 
 
 def normalize_mode(v, default: str | None = "ask") -> str | None:
@@ -608,8 +608,9 @@ def normalize_mode(v, default: str | None = "ask") -> str | None:
 def _file_mode(vals: dict, limit=str) -> str | None:
     """The mode the settings file asks for. MH_PERMISSION_MODE is the older name of the line; with both there the stricter
     one counts, so a mode saved later never loosens what somebody wrote by hand. A word nobody knows was
-    somebody's choice: ask. `limit` lowers each line to what a company allows, before the two are compared."""
-    new, old = _mode_word(vals.get("MH_AGENT_PERMISSIONS")), _mode_word(vals.get("MH_PERMISSION_MODE"))
+    somebody's choice: ask. `limit` lowers each line to what a company allows, before the two are compared. A line with
+    a comment after the mode is not one of the two (_loose_lines)."""
+    new, old = ("" if "#" in str(vals.get(k)) else _mode_word(vals.get(k)) for k in _MODE_KEYS)
     said = [MODE_ALIASES[w] for w in (new, old) if w in MODE_ALIASES]
     if new and new not in MODE_ALIASES or old and not new and not said:
         return "ask"
@@ -640,8 +641,10 @@ def _careful_mode(*words) -> str | None:
 
 
 def _loose_lines(vals: dict) -> list:
-    """What `export NAME=ask`, `set NAME=ask` or the name in small letters says: lines the app itself never writes."""
-    return [v for k, v in vals.items() if k not in _MODE_KEYS and re.sub(r"^(?:EXPORT|SET)\s+", "", k.upper()) in _MODE_KEYS]
+    """What `export NAME=ask`, `set NAME=ask`, the name in small letters or `NAME=ask # why` says: lines the app itself
+    never writes."""
+    return [v for k, v in vals.items() if (k not in _MODE_KEYS or "#" in str(v))
+            and re.sub(r"^(?:EXPORT|SET)\s+", "", k.upper()) in _MODE_KEYS]
 
 
 def permission_mode() -> str:

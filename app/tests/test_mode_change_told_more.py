@@ -367,9 +367,23 @@ def test_a_new_chat_starts_in_the_stricter_of_the_saved_and_the_shown_mode(env, 
 
 
 @pytest.mark.parametrize("line, want", [("bypass # not for now", "skip"), ("bypass", "bypass"), ("ask # keep asking", "ask"),
-                                        ("edits # by hand", "edits")])
-def test_a_line_with_a_comment_never_gives_bypass(env, line, want):
+                                        ("edits # by hand", "edits"), ("auto # by hand", "skip"), ("skip # by hand", "skip")])
+@pytest.mark.parametrize("name", ["MH_AGENT_PERMISSIONS", "MH_PERMISSION_MODE"])
+def test_a_line_with_a_comment_never_loosens(env, name, line, want):
     """Such a line was not read before and gave Skip. Reading it now may make somebody's chats ask more, never less."""
-    (env / "meshpool.config").write_text(f"MH_AGENT_PERMISSIONS={line}\n", encoding="utf-8")
+    (env / "meshpool.config").write_text(f"{name}={line}\n", encoding="utf-8")
     C.load_into_env(override=True)
     assert C.permission_mode() == want
+
+
+@pytest.mark.parametrize("line", ["edits # by hand", "auto # by hand", "skip # by hand", "bypass # by hand"])
+@pytest.mark.parametrize("name", ["MH_AGENT_PERMISSIONS", "MH_PERMISSION_MODE"])
+def test_an_ask_said_elsewhere_holds_beside_a_line_with_a_comment(env, monkeypatch, name, line):
+    """As before: the line with the comment did not count, so the shell, a --settings file or the other line did."""
+    (env / "meshpool.config").write_text(f"{name}={line}\n", encoding="utf-8")
+    monkeypatch.setenv("MH_AGENT_PERMISSIONS", "ask")
+    assert C.permission_mode() == "ask"
+    monkeypatch.delenv("MH_AGENT_PERMISSIONS")
+    other = {"MH_AGENT_PERMISSIONS": "MH_PERMISSION_MODE", "MH_PERMISSION_MODE": "MH_AGENT_PERMISSIONS"}[name]
+    (env / "meshpool.config").write_text(f"{name}={line}\n{other}=ask\n", encoding="utf-8")
+    assert C.permission_mode() == "ask"
