@@ -236,3 +236,33 @@ def test_local_transcription_ignores_the_spending_limit(monkeypatch, tmp_path):
         assert "Local words." in TX.transcribe(path)
         assert TX.words(b"sound") == "Local words."
     assert [r for r in _records() if r["source"] == "audio"] == []
+
+
+@pytest.mark.parametrize("parts, said", [(1, "The spending limit is reached"), (3, "2 of 3 parts could not be transcribed")])
+def test_the_file_tool_reads_again_after_the_limit_is_raised(monkeypatch, tmp_path, parts, said):
+    from meshpool_harness.agent import office_mcp_server as OM
+    path = _sound(monkeypatch, tmp_path, count=parts)
+    monkeypatch.setenv("MH_DOC_CACHE", "1")
+    monkeypatch.setattr(TX, "WORKERS", 1)
+    monkeypatch.setattr(OM, "_MEMO", {})
+    TX.set_transport(chat=lambda body: _reply("Part words.", prompt_tokens=60_000))
+    task = usage.start_task("board-chat", budget_usd=0.05)
+    if parts == 1:
+        usage.record("test-chat", {"prompt_tokens": 60_000}, task=task)
+    key = OM._memo_key("read_document", path)
+    with usage.bind(task):
+        out = OM._read_document_now(str(path))
+    assert said in out[0]
+    OM._memo_put(key, out)
+    assert key is not None and OM._memo_get(key) is None
+    with usage.bind(usage.start_task("board-chat", budget_usd=1.0)):
+        out = OM._read_document_now(str(path))
+    assert out[0].count("Part words.") == parts
+    OM._memo_put(key, out)
+    assert OM._memo_get(key).endswith(out[0])
+
+
+def test_the_usage_page_has_a_group_for_recordings():
+    from pathlib import Path
+    page = (Path(TX.__file__).parent / "ui" / "app.js").read_text(encoding="utf-8")
+    assert '["Recordings", /^audio$/]' in page
