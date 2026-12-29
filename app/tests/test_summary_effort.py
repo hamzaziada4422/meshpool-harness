@@ -42,15 +42,6 @@ def test_summary_sends_lowest_effort_for_model_with_levels(monkeypatch):
     assert len(stub.calls) == 1
     assert stub.calls[0].get("extra") == {"reasoning_effort": "low"}
 
-    stub2 = _StubClient("Done: migrated.")
-    out2 = K.summarize(_steps(), "Migrate billing", client=stub2, model="gpt-5.4")
-    assert out2 == "Done: migrated."
-    assert stub2.calls[0].get("extra") == {"reasoning_effort": "low"}
-
-    stub3 = _StubClient("Done: migrated.")                # its family lists "minimal", which this model refuses
-    K.summarize(_steps(), "Migrate billing", client=stub3, model="o3")
-    assert (stub3.calls[0].get("extra") or {}).get("reasoning_effort") in (None, "low")
-
 
 def test_summary_omits_effort_for_model_without_levels(monkeypatch):
     stub = _StubClient("Done: plain.")
@@ -103,18 +94,22 @@ def test_summary_preserves_request_fields_and_compact_settings(monkeypatch):
     assert off_stub.calls == []
 
 
-@pytest.mark.parametrize("model", ["gpt-5-pro", "gpt-5.2-pro", "openai/o3-pro"])
-def test_a_pro_model_is_not_asked_for_low(model):
-    """It refuses "low", and one refusal made the chat's own High go away for good on that endpoint."""
+@pytest.mark.parametrize("off", ["", "off"])
+@pytest.mark.parametrize("model", ["gpt-5.4", "gpt-5-pro", "openai/o3-pro", "o3"])
+def test_a_model_that_does_not_think_at_high_by_itself_is_asked_as_before(monkeypatch, model, off):
+    """Some of them do not think at all when nothing is said, others refuse "low": nothing to win, thinking to lose."""
+    monkeypatch.setenv("MH_REASONING_EFFORT", off)
     stub = _StubClient()
     assert K.summarize(_steps(), "t", client=stub, model=model) and "extra" not in stub.calls[0]
 
 
-@pytest.mark.parametrize("model, efforts, want", [
-    ("o3", ("minimal", "low", "medium", "high"), "low"), ("deepseek-v4-pro", ("low", "high", "max"), "low"),
-    ("some-model", ("medium", "high"), "medium"), ("gpt-5-pro", ("minimal", "low", "high"), ""), ("x", (), "")])
-def test_little_thinking_is_a_level_the_model_takes(model, efforts, want):
-    assert MC.little_effort(model, efforts) == want
+@pytest.mark.parametrize("base", ["https://mine.services.ai.azure.com/models", "https://api.deepseek.com/v1", "https://notmeshpool.ai/v1"])
+def test_another_service_is_asked_as_before(monkeypatch, base):
+    """The same model takes other levels elsewhere, and one refusal is remembered for the chat's own level too."""
+    monkeypatch.setenv("MESHPOOL_BASE_URL", base)
+    MC.reset()
+    stub = _StubClient()
+    assert K.summarize(_steps(), "t", client=stub, model="deepseek-v4.1-flash") and "extra" not in stub.calls[0]
 
 
 def test_a_profile_that_says_no_thinking_levels_counts_for_the_summary_too(monkeypatch):

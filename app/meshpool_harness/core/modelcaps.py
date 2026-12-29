@@ -88,14 +88,6 @@ class ModelCaps:
         return "medium" if "medium" in self.efforts else self.efforts[len(self.efforts) // 2]
 
 
-def little_effort(model: str, efforts) -> str:
-    """The level that asks for little thinking, "" for none. "low" where it is listed: levels are listed by name for whole
-    families, some models of them refuse "minimal", and OpenAI's "pro" models refuse "low" as well."""
-    if not efforts or re.search(r"(?:^|/)(?:gpt|o\d)[^/]*-pro\b", model or ""):
-        return ""
-    return "low" if "low" in efforts else efforts[0]
-
-
 # A model whose levels end in "max" and that thinks at "high" when nothing is said (DeepSeek): the person's Low, Medium
 # and High are its three levels, so that High is more than the default.
 _TO_MAX = {"minimal": "low", "low": "low", "medium": "high", "high": "max", "xhigh": "max", "max": "max"}

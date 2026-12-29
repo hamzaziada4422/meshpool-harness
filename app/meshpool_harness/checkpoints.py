@@ -45,6 +45,7 @@ from __future__ import annotations
 import contextlib
 import difflib
 import fnmatch
+import functools
 import hashlib
 import itertools
 import json
@@ -226,7 +227,12 @@ def _ignored(rel: str, is_dir: bool, rules) -> bool:
 
 
 def _ignorer(rules):
-    """_ignored for one set of rules, made ready once for a walk over thousands of files: skip(rel, is_dir)."""
+    """_ignored for one set of rules, made ready once for all walks over thousands of files: skip(rel, is_dir)."""
+    return _ready_ignorer(tuple(rules))
+
+
+@functools.lru_cache(maxsize=8)
+def _ready_ignorer(rules: tuple):
     def ready(pats):
         whole = [fnmatch.translate(os.path.normcase(p)) for p in pats]
         return re.compile("|".join(whole)).match if whole else lambda s: None

@@ -8971,8 +8971,9 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
                     nonlocal got_text
                     check()
                     if not got_text:
-                        began("text")
                         flush_thought()
+                    if t:                                # empty while a masked word is held back
+                        began("text")
                     got_text = True
                     parts.append(t)
                     self._delta(t)

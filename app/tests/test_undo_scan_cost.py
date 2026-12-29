@@ -105,3 +105,14 @@ def test_a_walk_sees_every_kind_of_entry(tmp_path):
         ".gitignore", "run.sh", "target/in.txt", "d0/f0.txt", "d1/f1.txt", "d2/f2.txt"}
     assert got["run.sh"].endswith(":755") and dirs == {"target", "d0", "d1", "d2"}
     assert stat.S_IMODE((root / "run.sh").stat().st_mode) == 0o755
+
+
+def test_ignore_rules_are_made_ready_once_while_they_stay_the_same(monkeypatch):
+    """A list of 5,000 generated paths took 0.1 s to make ready, twice for each command."""
+    made, real = [], ck.fnmatch.translate
+    monkeypatch.setattr(ck.fnmatch, "translate", lambda p: (made.append(p), real(p))[1])
+    rules = [("*.once", False), ("gen/once", True)]
+    assert ck._ignorer(rules)("a.once", False) and made
+    made.clear()
+    assert ck._ignorer(list(rules))("a.once", False) and not made
+    assert not ck._ignorer(rules[1:])("a.once", False) and made

@@ -293,19 +293,23 @@ def summarize(middle: list, task: str, client=None, model: str | None = None, wi
 
 
 def _least_effort(client, model: str) -> dict:
-    """{"extra": ...} for a low reasoning effort the model lists, {} when it takes none. The turn waits for the summary:
-    a model that thinks at "high" when nothing is said spent the reply and the time limit on thinking."""
+    """{"extra": ...} for low thinking, {} for the request as it is. The turn waits for the summary, and a model that
+    thinks at "high" when nothing is said (its levels end in "max", modelcaps._TO_MAX) spent the reply and the time limit
+    on thinking. Only on meshpool's own service: elsewhere the same model may refuse "low", and a refusal is remembered
+    for the level the person chose as well."""
     try:
         from meshpool_harness import providers as PV
         from meshpool_harness.core import modelcaps as MC
         from meshpool_harness.profiles import for_model
         prov, bare = PV.split(model)
-        if prov == "chatgpt":                       # its summary is as it was; asking for its address starts the relay
+        if prov == "chatgpt":                       # asking for its address starts the relay
             return {}
-        prof = for_model(bare, os.environ.get("MH_PROFILE"))
-        caps = MC.resolve(getattr(client, "base_url", None) or PV.endpoint(prov)[0], bare, prof)
-        little = MC.little_effort(bare, caps.efforts) if caps.reasoning == "effort" else ""
-        return {"extra": {"reasoning_effort": little}} if little else {}
+        base = getattr(client, "base_url", None) or PV.endpoint(prov)[0]
+        if not ("." + MC._host(base)).endswith(".meshpool.ai"):
+            return {}
+        caps = MC.resolve(base, bare, for_model(bare, os.environ.get("MH_PROFILE")))
+        low = caps.reasoning == "effort" and {"low", "max"} <= set(caps.efforts)
+        return {"extra": {"reasoning_effort": "low"}} if low else {}
     except Exception:  # noqa: BLE001 - the summary is written without it
         return {}
 

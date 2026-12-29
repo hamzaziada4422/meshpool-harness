@@ -96,3 +96,14 @@ def test_raising_set_effort_does_not_stop_move(monkeypatch, proj):
     assert s.agent.calls == [("set_effort", "high"), ("save", "high")]
     assert any(e.get("handoff", {}).get("harness") == "stub-outside" for e in s.events)
     assert ("RuntimeError", "ui.agent_api.Session.handoff") in logged
+
+
+def test_off_is_not_sent_to_an_outside_agent_by_a_move(monkeypatch, proj):
+    """It has no "say nothing" of its own: the agent would send a level that not every model takes."""
+    created = _stub_outside(monkeypatch)
+    s = new_chat(proj, harness="meshpool-work", effort="off")
+    s.handoff("stub-outside", "move to outside")
+    assert created[0].calls == [("save", "")] and s.effort == "off"
+
+    s.handoff("meshpool-code", "back")
+    assert s.agent.effort == "off"
