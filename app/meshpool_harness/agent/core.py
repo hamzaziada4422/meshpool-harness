@@ -1675,9 +1675,9 @@ def _shrink_context(messages: list, limit: int, hard: bool = False, keep_images:
         _compact(messages, keep_recent=sum(1 for m in messages[last + 1:] if m.get("role") == "tool"))
         for m in messages[last + 1:]:
             c = m.get("content")
-            if m.get("role") == "tool" and isinstance(c, str) and len(c) > T.MAX_TOOL_CHARS:
-                m["content"] = (c[:T.HEAD] + f"\n... [{len(c) - T.HEAD - T.TAIL} chars cut: the conversation was "
-                                "over the model's context] ...\n" + c[-T.TAIL:])
+            if m.get("role") == "tool" and isinstance(c, str) and len(c) > 8000:      # under the usual limit for one result
+                m["content"] = (c[:3000] + f"\n... [{len(c) - 6000} chars cut: the conversation was "
+                                "over the model's context] ...\n" + c[-3000:])
         _shrink_args(messages)
         _drop_images(messages, keep=keep_images)
         return

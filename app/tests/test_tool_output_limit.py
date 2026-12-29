@@ -114,3 +114,17 @@ def test_mh_tool_chars_env_valid_and_invalid(monkeypatch, tmp_path):
     for bad in ("notanumber", "", "   ", "599", "0", "-100", "16000.5"):
         monkeypatch.setenv("MH_TOOL_CHARS", bad)
         assert CTX.tool_output_chars(200_000) == 16_000
+
+
+@pytest.mark.parametrize("size", [9_000, 16_000, 60_000])
+def test_a_chat_over_the_models_context_is_cut_as_far_as_before(size):
+    """The endpoint said "too long": twelve results read at once, each under the new limit, must still get shorter. Left whole
+    they fill 84% of a window of 65,536 tokens, and the next try is refused too."""
+    from meshpool_harness.agent import core as C
+    text = _lines_of_len(size)
+    ms = [{"role": "system", "content": "s"}, {"role": "user", "content": "u"}, {"role": "assistant", "content": "", "tool_calls": []}]
+    ms += [{"role": "tool", "content": text, "tool_call_id": str(i)} for i in range(12)]
+    C._shrink_context(ms, 10**9, hard=True)
+    for m in ms[3:]:
+        assert len(m["content"]) < 6_200 and m["content"].startswith(text[:3000]) and m["content"].endswith(text[-3000:])
+        assert f"[{size - 6000} chars cut" in m["content"]
