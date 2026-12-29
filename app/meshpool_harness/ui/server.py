@@ -651,7 +651,7 @@ def onboard(body: dict) -> dict:
         if refused and r.get("busy"):                # a rate limit can come before the key is looked at
             r = {**r, "ok": False, "status": 429}
         if not r.get("ok") and which == "meshpool" and not model and (
-                r.get("missing_model") or r.get("model_denied") or int(r.get("status") or 0) == 429 or int(r.get("status") or 0) >= 500):
+                r.get("missing_model") or r.get("model_denied") or r.get("busy") or int(r.get("status") or 0) >= 500):
             r, model, spend = _try_served_model(r, used, key, spend, refused)
     if not r.get("ok"):
         detail = _key_refused(which, used, key) if r.get("status") == 401 else ""
