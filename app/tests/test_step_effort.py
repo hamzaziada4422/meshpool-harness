@@ -9,8 +9,9 @@ CAPS = json.dumps({"reasoning": "effort", "efforts": ["low", "medium", "high"]})
 PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="
 
 
-def capture(monkeypatch, caps=CAPS, outs=None, n_calls=1, picture=False):
-    """Real request building; the HTTP send is replaced and records the body. First reply asks for tools."""
+def capture(monkeypatch, caps=CAPS, outs=None, n_calls=1, picture=False, wrote=3000):
+    """Real request building; the HTTP send is replaced and records the body. First reply asks for tools. wrote: how many
+    characters its first call holds, as a script it writes does."""
     monkeypatch.setenv("MH_CAPS", caps)
     monkeypatch.setenv("MH_AGENT_PERMISSIONS", "skip")
     MC._CACHE.clear()
@@ -23,7 +24,7 @@ def capture(monkeypatch, caps=CAPS, outs=None, n_calls=1, picture=False):
         replies["n"] += 1
         if replies["n"] == 1:
             calls = [{"id": f"c{k}", "type": "function",
-                      "function": {"name": "read_file", "arguments": json.dumps({"path": f"f{k}.txt"})}}
+                      "function": {"name": "read_file", "arguments": json.dumps({"path": f"f{k}.txt", "note": "" if k else "x" * wrote})}}
                      for k in range(n_calls)]
             return ({"choices": [{"message": {"role": "assistant", "content": "", "tool_calls": calls},
                                   "finish_reason": "tool_calls"}],
@@ -110,3 +111,21 @@ def test_model_without_levels_gets_none(monkeypatch, proj):
     monkeypatch.setenv("MH_STEP_EFFORT", "1")
     finish(new_chat(proj), "read the file")
     assert all("reasoning_effort" not in b for b in sent)
+
+
+def test_no_cut_before_the_turn_has_written_its_main_part(monkeypatch, proj):
+    """A run of 28 Dec looked the slide helper up in three short calls, then planned and wrote the whole deck in one step: 64 s
+    of thinking right after a short result that worked. That is the thinking to keep."""
+    monkeypatch.setenv("MH_STEP_EFFORT", "1")
+    sent = capture(monkeypatch, outs=["short ok"], wrote=400)
+    finish(new_chat(proj), "make the deck")
+    assert len(sent) >= 2 and all("reasoning_effort" not in b for b in sent)
+
+
+def test_what_an_earlier_message_wrote_does_not_count():
+    big = {"role": "assistant", "tool_calls": [{"id": "a", "function": {"name": "shell", "arguments": "x" * 5000}}]}
+    small = {"role": "assistant", "tool_calls": [{"id": "b", "function": {"name": "shell", "arguments": "{}"}}]}
+    ok = {"role": "tool", "content": "ok"}
+    ask = {"role": "user", "content": "now a new deck"}
+    assert MC.step_effort([ask, big, ok, small, ok], ["low", "high"]) == "low"
+    assert MC.step_effort([ask, big, ok, ask, small, ok], ["low", "high"]) == ""

@@ -119,8 +119,24 @@ def _has_picture(m: dict) -> bool:
                                        for p in c)
 
 
+# A tool call this long is the turn's main part: a script, a file. Before it stands the planning, also when the step before was
+# only a short look: 64 s of thinking that held a whole deck came right after one (28 Dec 2026).
+MAIN_PART = 3000
+
+
+def _main_part_written(messages) -> bool:
+    """Since the last message of the person (or a note to the model), a call wrote something of size."""
+    for m in reversed(messages):
+        if not isinstance(m, dict) or m.get("role") == "user":
+            return False
+        for c in m.get("tool_calls") or []:
+            if len(str((c.get("function") or {}).get("arguments") or "")) >= MAIN_PART:
+                return True
+    return False
+
+
 def step_effort(messages, efforts) -> str:
-    """Lowest effort for a routine tool step, "" otherwise. Reads only the messages."""
+    """Lowest effort for a routine tool step after the main part was written, "" otherwise. Reads only the messages."""
     if not efforts or not messages:
         return ""
     last = messages[-1] if isinstance(messages[-1], dict) else None
@@ -151,7 +167,7 @@ def step_effort(messages, efforts) -> str:
         text = _tool_text(m.get("content"))
         if text is None or len(text) > 2000 or _tool_failed(text):
             return ""
-    return efforts[0]
+    return efforts[0] if _main_part_written(messages) else ""
 
 
 # A model whose levels end in "max" and that thinks at "high" when nothing is said (DeepSeek): the person's Low, Medium
