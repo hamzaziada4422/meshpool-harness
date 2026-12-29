@@ -33,14 +33,14 @@ def level() -> str:
 
 
 def walk(v, one, number=None):
-    """v with one(text) in place of every text in it (and number(int) for integers when given), names of fields left alone."""
+    """v with one(text) in place of every text in it, also where a field is named by an address, and number(int) for integers."""
     if isinstance(v, str):
         return one(v)
     if number is not None and isinstance(v, int) and not isinstance(v, bool):
         return number(v)
     if isinstance(v, list):
         return [walk(x, one, number) for x in v]
-    return {k: walk(x, one, number) for k, x in v.items()} if isinstance(v, dict) else v
+    return {one(k) if isinstance(k, str) else k: walk(x, one, number) for k, x in v.items()} if isinstance(v, dict) else v
 
 
 class PrivateWords:
@@ -141,16 +141,14 @@ class PrivateWords:
             for x in v:
                 self._reserve(x)
         elif isinstance(v, dict):
-            for x in v.values():
+            for k, x in v.items():
+                self._reserve(k)
                 self._reserve(x)
 
     def _hide_card_int(self, n: int):
         s = str(n)
-        if 13 <= len(s) <= 19 and s[0] in "23456":       # card numbers begin so; a time stamp begins with 1
-            h = self._sub(R._card, R._CARD, s)
-            if h != s:
-                return h
-        return n
+        h = self._sub(R._card, R._CARD, s)
+        return h if h != s else n
 
     def _keep(self, key, s: str) -> str:
         self._seen[key] = s

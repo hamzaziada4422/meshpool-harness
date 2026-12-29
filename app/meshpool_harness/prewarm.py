@@ -64,16 +64,18 @@ def _said(text) -> str:
     return str(text or "").split("\n\n\u200b")[0].replace("\\", "/").casefold()
 
 
-def _named_in(p: Path, said: str) -> bool:
+def _named_in(p: Path, said: str, root: Path | None = None) -> bool:
     name = _norm(p.stem)
     if not name:
         return False
     esc = _SEP.pattern.join(re.escape(w) for w in name.split(" "))
-    bare = r"|(?![^\W_])(?!\.[a-z0-9]|/)" if sum(c.isalpha() for c in name) >= _MIN_NAME_LETTERS else ""
-    folder = re.compile(rf"(?<![\w-]){re.escape(p.parent.name.casefold())}/$|(?<![\w./-])\./$")
-    for m in re.finditer(rf"(?<![^\W_]){esc}(?:\.pdf(?![^\W_]){bare})", said):
+    bare = r"|(?![^\W_])(?!\.[a-z0-9]|/|[_-][^\W_])" if sum(c.isalpha() for c in name) >= _MIN_NAME_LETTERS else ""
+    folder = rf"(?<![\w-]){re.escape(p.parent.name.casefold())}/$"
+    if root is None or p.parent == root:                 # "./metrics.pdf" is the one in the chat's own folder
+        folder += r"|(?<![\w./-])\./$"
+    for m in re.finditer(rf"(?<![^\W_])(?<![^\W_][_-]){esc}(?:\.pdf(?![^\W_]){bare})", said):
         before = said[:m.start()]
-        if not before.endswith("/") or folder.search(before):      # "client-a/metrics.pdf" is not client-b's file
+        if not before.endswith("/") or re.search(folder, before):      # "client-a/metrics.pdf" is not client-b's file
             return True
     return False
 
@@ -117,7 +119,7 @@ def candidates(attached: list, folder: str | Path | None, text: str | None = Non
                 if said is None:
                     if REPORT_NAME.search(p.stem):     # beside a file the agent opened: sibling reports
                         add(p)
-                elif _named_in(p, said):      # chat folder: only files the message names
+                elif _named_in(p, said, root):   # chat folder: only files the message names
                     add(p)
     return out[:MAX_FILES]
 

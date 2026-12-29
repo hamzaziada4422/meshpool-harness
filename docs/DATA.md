@@ -62,10 +62,11 @@ Nothing is sent until you press Submit on GitHub. Your chats and files are not a
 
 ## Personal data on this computer
 
-What the chat shows, incident logs and error details hide email addresses, phone numbers, US social
+Tool output and tool cards in the chat, incident logs and error details hide email addresses, phone numbers, US social
 security numbers, card numbers (13 to 19 digits that pass the Luhn check) and the user name in a home folder path
 (`/home/jane` becomes `~`), next to keys and passwords (`redact.py`). Names and addresses written as words are not
-detected. Copy diagnostics hides keys, the home folder, email addresses, phone numbers and card numbers.
+detected. Your messages, the replies and the files keep the real values, on the screen and in the saved chat. Copy diagnostics
+hides keys, the home folder, email addresses, phone numbers and card numbers.
 
 A chat request to a model has email addresses, phone numbers, card numbers and US social security numbers taken out before
 it leaves this computer: in your messages, tool results, tool calls and file text. Each one is replaced with a numbered

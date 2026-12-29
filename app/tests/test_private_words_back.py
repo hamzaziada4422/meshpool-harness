@@ -111,10 +111,8 @@ def test_card_integer_in_tool_arguments_is_hidden(monkeypatch):
     assert out_obj == {"card": "[card-1]", "bad_luhn": CARD_BAD, "flag": True, "flt": float(CARD)}
 
     # A time stamp in milliseconds or microseconds stays a number, also when its digits pass the check of a card.
-    stamps = [n for n in (*range(1798515136000, 1798515136010), *range(1798515136000000, 1798515136000010))
-              if "[card" in PW.PrivateWords().hide(str(n))]
-    args = json.dumps({"at": stamps})
-    assert stamps and PW.PrivateWords().hide_arguments(args) == args
+    args = json.dumps({"at": [*range(1798515136000, 1798515136010), *range(1798515136000000, 1798515136000010)]})
+    assert PW.PrivateWords().hide_arguments(args) == args
 
     # Same card number as text shares the same placeholder.
     assert PRIV.words(a).hide(str(CARD)) == "[card-1]"

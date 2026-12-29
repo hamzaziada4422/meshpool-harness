@@ -8013,7 +8013,7 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
                     hid = PRIV.Request(self)
                     resp = from_responses(self._wait(CG.chat, hid.body(body), task_id=self.id, on_text=hid.live(on_text),
                                                      idle=int(os.environ.get("MH_AGENT_IDLE_S", "120"))))
-                    hid.end()
+                    hid.end(resp)
                     resp = hid.reply(resp)
                 elif wire == "responses":
                     from meshpool_harness.core.wire import SimpleLedger
@@ -8996,13 +8996,14 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
                     asm = AW.StreamAssembler(on_text=hid.live(on_text), on_reasoning=hid.live(on_reasoning))
                     for ev_name, ev_data in ST.iter_sse(lines(), data_idle=first, check=check):
                         asm.feed(ev_name, ev_data)
-                    hid.end()
+                    res = asm.result()
+                    hid.end(res)
                     flush_thought()
-                    return _tag(hid.reply(asm.result())), got_text
+                    return _tag(hid.reply(res)), got_text
                 if not anthropic and stream:
                     res = sse_to_chat(lines(), on_text=hid.live(on_text), on_reasoning=hid.live(on_reasoning), data_idle=first, check=check,
                                       room=_MC.reply_room(base, _bare), live_calls=live_calls)
-                    hid.end()
+                    hid.end(res)
                     flush_thought()
                     return _tag(hid.reply(res)), got_text
                 raw_body = ST.read_body(r, first)

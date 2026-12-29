@@ -73,7 +73,7 @@ def test_row_of_four_digit_years_is_not_a_card_number():
         assert scrub_personal(years) == years
         assert PW.PrivateWords().hide(years) == years
 
-    for card in ("4111 1111 1111 1111", "2023202420252026", "1899 2024 2025 2029"):
+    for card in ("4111 1111 1111 1111", "2023202420252026", "2221 2024 2025 1903"):
         assert scrub_personal(card) == "[card]"
         assert PW.PrivateWords().hide(card) == "[card-1]"
 

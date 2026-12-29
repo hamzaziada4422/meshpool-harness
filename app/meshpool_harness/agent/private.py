@@ -13,7 +13,7 @@ from meshpool_harness.core import private_words as PW
 # start of the conversation, and the provider would read all of it again at full price.
 NOTE = ("Personal details may appear as placeholders such as [email-1] or [phone-2]. Each one stands for one real value. "
         "Write it exactly as it is, brackets included, wherever the real value belongs, also in files and commands: the real "
-        "value is put back on this computer. Do not explain the placeholders or ask for the values behind them.")
+        "value is put back on this computer. It may hold spaces, so in a command put it in quotes. Do not explain the placeholders or ask for the values behind them.")
 
 
 def words(agent):
@@ -67,11 +67,12 @@ class Request:
             fn(s.feed(t) if isinstance(t, str) else t)   # "" too: fn also notices Stop
         return feed
 
-    def end(self) -> None:
-        """The stream is over: what was held back is said."""
+    def end(self, resp=None) -> None:
+        """The stream is over: what was held back is said, but not the piece of a placeholder where resp was cut off."""
+        cut = any(_cut_off(ch) for ch in (resp or {}).get("choices") or [])
         for s, fn in self._open:
             rest = s.end()
-            if rest:
+            if rest and not (cut and PW._PARTIAL.fullmatch(rest)):
                 fn(rest)
         self._open = []
 
@@ -84,8 +85,8 @@ class Request:
             if not isinstance(m, dict):
                 continue
             c = m.get("content")
-            if isinstance(c, str):
-                m["content"] = self.words.show(c)
+            if isinstance(c, str):                       # cut off inside a placeholder: the next request writes it whole
+                m["content"] = self.words.show(_without_piece(c) if _cut_off(ch) else c)
             elif isinstance(c, list):
                 m["content"] = [{**p, "text": self.words.show(p["text"])}
                                 if isinstance(p, dict) and isinstance(p.get("text"), str) else p for p in c]
@@ -129,16 +130,24 @@ def hidden_already(ledger):
     return ledger
 
 
+def _cut_off(choice) -> bool:
+    return isinstance(choice, dict) and choice.get("finish_reason") == "length"
+
+
+def _without_piece(text: str) -> str:
+    """text without an unfinished placeholder at its very end; a lone "[" stays."""
+    i = text.rfind("[", max(0, len(text) - PW._LONGEST))
+    return text[:i] if i >= 0 and len(text) - i > 1 and PW._PARTIAL.fullmatch(text[i:]) else text
+
+
 def _trim_cut_mark(args):
-    """Drop an unfinished placeholder at the very end of cut-off arguments; a lone '[' or complete JSON stays."""
+    """The same for the cut-off arguments of a tool call; complete JSON stays as it is."""
     if not isinstance(args, str) or "[" not in args:
         return args
     try:
         json.loads(args)
     except ValueError:
-        i = args.rfind("[", max(0, len(args) - PW._LONGEST))
-        if i >= 0 and len(args) - i > 1 and PW._PARTIAL.fullmatch(args[i:]):
-            return args[:i]
+        return _without_piece(args)
     return args
 
 

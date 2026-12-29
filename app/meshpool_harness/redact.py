@@ -28,7 +28,7 @@ _PATTERNS = [
 # key = value where the key names a secret: the key stays, the value goes
 _ASSIGN = re.compile(r"(?i)((?:api[_-]?key|access[_-]?key|secret|token|passw(?:or)?d|pwd|private[_-]?key|"
                      r"client[_-]?secret|auth(?!ored|ors?\b))[A-Z0-9_.-]{0,100}[\"']?\s*[=:]\s*[\"']?)(?!(?:bearer|token|basic)\b)([^\s\"',;]{6,})")
-_BEARER = re.compile(r"(?i)\b((?:authorization|proxy-authorization)\s*:\s*(?:bearer|token|basic)?\s*)([^\s\"']{8,})")
+_BEARER = re.compile(r"(?i)\b((?:authorization|proxy-authorization)\s*:\s*(?:(?:bearer|token|basic)\s*)?)([^\s\"']{8,})")
 _URL_PASS = re.compile(r"(://[^/\s:@]+:)([^@\s/]{3,})(@)")
 
 
@@ -37,7 +37,8 @@ _EMAIL = re.compile(r"(?<![\w.+-])([\w.+-]+)@((?:[A-Za-z0-9-]+\.)+[A-Za-z]{2,})"
 _EMAIL_KEEP = {"git", "noreply", "no-reply", "root", "user"}            # a git remote, a bot address: not a person's
 _EMAIL_KEEP_DOMAIN = ("example.com", "example.org", "example.net", "localhost")
 _SSN = re.compile(r"(?<![\w-])\d{3}-\d{2}-\d{4}(?![\w-])")
-_CARD = re.compile(r"(?<![\w-])(?<!\d\.)\d(?:[ -]?\d){12,18}(?![\w-])(?!\.\d)")
+# in one piece, or in the groups printed on a card: "4111 1111 1111 1111 01/27" is a card and its date, not one long number
+_CARD = re.compile(r"(?<![\w-])(?<!\d\.)(?:\d{4}([ -])\d{4}\1\d{4}\1\d{4}|\d{4}([ -])\d{6}\2\d{4,5}|\d{13,19})(?![\w-])(?!\.\d)")
 # an area code and an exchange start with 2 to 9: "(120) 340 1250" in a row of figures is not a phone number
 _PHONE_US = re.compile(r"(?<![\w.+-])(?:\+?1[ .-]?)?(?:\([2-9]\d{2}\)[ .-]?|[2-9]\d{2}[ .-])[2-9]\d{2}[ .-]\d{4}(?![\w-])")
 _US_ROW = re.compile(r"[2-9]\d{2} [2-9]\d{2} \d{4}")
@@ -63,7 +64,8 @@ def _card(m: "re.Match") -> str:
     if all(len(g) == 4 and 1900 <= int(g) <= 2100 for g in groups):      # a row of years ("2023 2024 2025 2026")
         return m.group(0)
     digits = re.sub(r"\D", "", m.group(0))
-    return "[card]" if 13 <= len(digits) <= 19 and _luhn(digits) else m.group(0)
+    # card numbers begin with 2 to 6, the old ones of 13 digits with 4: a time stamp or a budget does not
+    return "[card]" if int(digits[0]) in ((4,) if len(digits) == 13 else (2, 3, 4, 5, 6)) and _luhn(digits) else m.group(0)
 
 
 def _email(m: "re.Match") -> str:
@@ -97,6 +99,7 @@ def _us_phone(m: "re.Match") -> str:
 
 
 _MONEY = re.compile(r" ?(?:[$\u20ac\u00a3%]|(?:USD|EUR|GBP|EGP|LE|AED|SAR|OMR|QAR|KWD|JPY|INR|CHF|CAD|AUD)\b)")
+_MONEY_LABEL = re.compile(r"(?:[$\u20ac\u00a3%]|\b(?:USD|EUR|GBP|EGP|LE|AED|SAR|OMR|QAR|KWD|JPY|INR|CHF|CAD|AUD))[)\]]?[ \t]*[:=|,]?[ \t]*\Z")
 
 
 def _intl_phone(m: "re.Match") -> str:
@@ -115,7 +118,8 @@ def _intl_phone(m: "re.Match") -> str:
         return t
     # "+12025550142": 10 to 15 unbroken digits is a phone number unless money follows
     if re.fullmatch(r"\+\d+", t):
-        return "[phone]" if 10 <= len(t) - 1 <= 15 and not _MONEY.match(m.string, m.end()) else t
+        money = _MONEY.match(m.string, m.end()) or _MONEY_LABEL.search(m.string, max(0, m.start() - 12), m.start())
+        return "[phone]" if 10 <= len(t) - 1 <= 15 and not money else t
     return "[phone]"
 
 
