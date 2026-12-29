@@ -647,11 +647,12 @@ const PV_host = u => { try { return new URL(u).host; } catch (e) { return String
         const k = spendKey(sp), days = sp.days || [], used = days.filter(d => d.calls);
         const pct = k.available && k.budget ? Math.min(100, Math.round(100 * k.spent / k.budget)) : null;
         const money = fmtCost;
-        // N3: each day's cost from the price table, and what the key itself was charged that day where the gateway
-        // said (it counts the key's use on every device). U6: what the same calls cost less than at list prices.
+        // N3: what the key itself was billed that day when the service said (covers the key on every device);
+        // otherwise the price table's estimate for this computer. U6: what the same calls cost less than at list prices.
         const dayLine = d => [`${fmt(d.in + d.out)} tokens`, `${d.calls} call${d.calls === 1 ? "" : "s"}`,
-          d.calls > (d.unpriced_calls || 0) ? money(d.cost) + (d.unpriced_calls ? ` + ${d.unpriced_calls} unpriced` : "") : "",
-          d.key_cost != null ? `${money(d.key_cost)} on your account that day` : ""].filter(Boolean).join(" · ");
+          d.key_cost != null ? `${money(d.key_cost)} billed on your account that day`
+            : d.calls > (d.unpriced_calls || 0) ? money(d.cost) + (d.unpriced_calls ? ` + ${d.unpriced_calls} unpriced` : "") : ""
+        ].filter(Boolean).join(" · ");
         const saved = days.reduce((a, d) => a + (Number(d.saved) || 0), 0), listed = days.reduce((a, d) => a + (Number(d.list_calls) || 0), 0);
         const cl = creditLeft(k);
         const card = `<div class="card" id="spCard" style="max-width:560px;margin:0 0 16px"><div class="chd"><span class="ci">${ICON.person}</span><h3>Your meshpool account</h3></div>

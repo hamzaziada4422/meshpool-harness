@@ -226,6 +226,7 @@ def set_capability(cid: str, on: bool) -> list[dict]:
 
 # ---------- spend ---------------------------------------------------------------------------------------------------------
 _SPEND = {"t": 0.0, "v": None}
+_DAILY = {"t": 0.0, "v": None, "k": None}
 
 
 def _num(v):
@@ -285,6 +286,33 @@ def _read_quota(base: str, key: str) -> dict | None:
     if reached or (wallet is not None and wallet <= 0) or res["state"] in ("EXHAUSTED_SEAT", "EXHAUSTED_TENANT"):
         res["no_credit"] = True                    # the person's limit, the company's, or the prepaid credit is used up
     return res
+
+
+def _read_daily(base: str, key: str, days: int = 30) -> dict[str, float]:
+    """Billed USD per UTC day from GET {base}/usage/daily (window at most 93 days). Empty dict on any error or
+    other shape so the caller keeps header figures. The key is sent, never returned or logged."""
+    from meshpool_harness.core import endpoint as EP
+    end = int(time.time())
+    start = end - min(max(int(days or 30), 30) + 1, 92) * 86400
+    r = urllib.request.Request(f"{base.rstrip('/')}/usage/daily?start_time={start}&end_time={end}",
+                               headers={"Authorization": "Bearer " + key, "Accept": "application/json",
+                                        "User-Agent": "Meshpool"})
+    try:
+        with EP.urlopen(r, timeout=10) as resp:
+            data = json.loads(resp.read(200_000).decode("utf-8", "replace") or "{}")
+    except Exception as _e:  # noqa: BLE001 - missing, refused or timed out: header figures still run
+        swallowed(_e, "ui.account_api.usage_daily")
+        return {}
+    if not isinstance(data, dict) or data.get("object") != "list" or not isinstance(data.get("data"), list):
+        return {}
+    out: dict[str, float] = {}
+    for row in data["data"]:
+        if not isinstance(row, dict):
+            continue
+        day, cost = row.get("date"), _num(row.get("cost_usd"))
+        if isinstance(day, str) and re.fullmatch(r"\d{4}-\d{2}-\d{2}", day) and cost is not None and cost >= 0:
+            out[day] = round(cost, 6)
+    return out
 
 
 def _key_info(base: str, key: str) -> tuple[float | None, float | None]:
@@ -375,7 +403,9 @@ def _probe_spend(res: dict, key: str, base: str) -> None:
 
 def usage_by_day(days: int = 30) -> list[dict]:
     """Tokens and cost per day from the call ledger (by the day of each call). Days before the first ledger record
-    come from the saved chats (a chat counts on the day it was last used) and have no cost."""
+    come from the saved chats (a chat counts on the day it was last used) and have no cost. Where meshpool's daily
+    usage read has a day, its billed cost fills key_cost; otherwise header figures stay."""
+    from meshpool_harness import providers as PV
     from meshpool_harness.agent.core import SESSIONS
     from meshpool_harness.core import usage as U
     U.flush()
@@ -383,6 +413,18 @@ def usage_by_day(days: int = 30) -> list[dict]:
     first = min((float(r.get("ts") or 0) for r in recs), default=0.0)
     buckets: dict[str, dict] = {}
     key_cost = U.key_cost_by_day(recs)                 # N3: what the key itself was charged that day, where it said
+    try:
+        key, base = PV.key(), PV.key_base()
+        if key and _asks_quota(base):
+            ck = (base.rstrip("/"), U.key_id(key))
+            if time.time() - _DAILY["t"] < 60 and _DAILY["v"] is not None and _DAILY.get("k") == ck:
+                billed = _DAILY["v"]
+            else:
+                billed = _read_daily(base, key, days)
+                _DAILY.update(t=time.time(), v=billed, k=ck)
+            key_cost.update(billed)
+    except Exception as _e:  # noqa: BLE001 - billed read is optional; keep ledger and header figures
+        swallowed(_e, "ui.account_api.usage_by_day")
     for day, b in U.summarize(recs)["by_day"].items():
         buckets[day] = {"day": day, "in": b["in"], "out": b["out"], "calls": b["calls"], "cost": round(b["cost"], 6),
                         "unpriced_calls": b["unpriced_calls"], "saved": round(b.get("saved", 0.0), 6), "list_calls": b.get("list_calls", 0),
@@ -397,7 +439,8 @@ def usage_by_day(days: int = 30) -> list[dict]:
         day = time.strftime("%Y-%m-%d", time.localtime(d.get("updated", 0) or 0))
         if first_day and day >= first_day:
             continue
-        b = buckets.setdefault(day, {"day": day, "in": 0, "out": 0, "calls": 0, "cost": 0.0, "unpriced_calls": 0})
+        b = buckets.setdefault(day, {"day": day, "in": 0, "out": 0, "calls": 0, "cost": 0.0, "unpriced_calls": 0,
+                                     "key_cost": key_cost.get(day)})
         b["in"] += int(u.get("in") or 0)
         b["out"] += int(u.get("out") or 0)
         b["calls"] += int(u.get("calls") or 0)
