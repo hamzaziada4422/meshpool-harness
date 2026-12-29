@@ -323,7 +323,7 @@ def test_mac_helper_script_really_swaps_and_rolls_back(tmp_path):
         text = AU.mac_helper_script(999999, str(old), str(new), str(root / ".stage"), str(root / "Meshpool.app.previous"),
                                     str(root / "log"), str(root / "result.json"), False)
         text = text.replace("/usr/bin/codesign", str(stubs / "true_cs")).replace("/usr/bin/xattr", str(stubs / "true_cs"))
-        text = text.replace("seq 1 60", "seq 1 2")
+        text = text.replace("seq 1 360", "seq 1 2")
         script = root / "apply.sh"
         script.write_text(text)
         env = dict(os.environ, PATH=f"{stubs}:{os.environ['PATH']}", OPENED=str(root / "opened"),

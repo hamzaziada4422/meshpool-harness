@@ -160,6 +160,45 @@ app_mac() {
   say "  ${DIM}Installing the meshpool app. This takes a minute.${OFF}"
   say ""
 
+  # /Applications needs admin rights; without them, install for this user only, which macOS also runs from.
+  DEST="${MESHPOOL_APP_DIR:-/Applications}"
+  if [ ! -w "$DEST" ]; then
+    DEST="$HOME/Applications"
+    mkdir -p "$DEST"
+    say "  ${DIM}No admin rights for /Applications, installing to ~/Applications instead.${OFF}"
+  fi
+  # A new install is meshpool.app. One that is there already keeps its name and place (Meshpool.app): the terminal
+  # command and scheduled tasks point into it, and on a case-sensitive disk a new name would leave them behind.
+  APP="$(ls -1 "$DEST" 2>/dev/null | grep -ix 'meshpool.app' | head -1)"
+  # An install that was cut off after it moved the old app aside left only that one, under the name the app removes
+  # after its next start.
+  [ -n "$APP" ] || APP="$(ls -1 "$DEST" 2>/dev/null | grep -ix 'meshpool.app.previous' | head -1 | sed 's/\.[^.]*$//')"
+  APP="${APP:-meshpool.app}"
+  BACKUP="${DEST:?}/$APP.previous"
+  STAGE="${DEST:?}/.$APP.new.$$"
+  REPLACED="${DEST:?}/.$APP.old.$$"
+  LOCK="${DEST:?}/.meshpool.installing"
+  app_cleanup() {
+    if [ ! -e "$DEST/$APP" ] && [ ! -L "$DEST/$APP" ] && { [ -e "$BACKUP" ] || [ -L "$BACKUP" ]; }; then
+      mv "$BACKUP" "$DEST/$APP" 2>/dev/null || true
+    fi
+    rm -rf "$STAGE" ${REPLACED:+"$REPLACED"}
+    if [ -n "${MNT:-}" ]; then hdiutil detach "$MNT" -quiet 2>/dev/null || true; fi
+    if [ "$(cat "$LOCK" 2>/dev/null || true)" = "$$" ]; then rm -f "$LOCK"; fi
+    rm -rf "$TMP"
+  }
+  # One install at a time: two would put one app inside the other.
+  take_app_lock || die "Another install of meshpool is running. Wait until it is finished, then run this again. If none is running, delete $LOCK first."
+  trap 'app_cleanup' EXIT
+  trap 'app_cleanup; trap - EXIT INT TERM; exit 130' INT
+  trap 'app_cleanup; trap - EXIT INT TERM; exit 143' TERM
+  rm -rf "$DEST/.$APP.new."* "$DEST/.$APP.old."*
+  # Before any download, so it also works without the internet.
+  if [ ! -e "$DEST/$APP" ] && [ ! -L "$DEST/$APP" ] && [ -e "$BACKUP" ]; then
+    mv "$BACKUP" "$DEST/$APP" || die "An earlier install stopped part way, and your app could not be put back. In Finder, rename $BACKUP to $APP."
+    ok "Your earlier app is back. The last install stopped before it was finished."
+  fi
+
   BASE="$RELEASES/latest/download"
   step "Downloading $NAME..."
   curl -fL --progress-bar "$BASE/$NAME" -o "$TMP/$NAME" || die "Could not download $NAME. Check your internet connection."
@@ -180,31 +219,111 @@ app_mac() {
   DMG_APP="$(ls -1 "$MNT" 2>/dev/null | grep -ix 'meshpool.app' | head -1)"
   [ -n "$DMG_APP" ] || { hdiutil detach "$MNT" -quiet || true; die "meshpool.app is not in $NAME."; }
 
-  # /Applications needs admin rights; without them, install for this user only, which macOS also runs from.
-  DEST="/Applications"
-  if [ ! -w "$DEST" ]; then
-    DEST="$HOME/Applications"
-    mkdir -p "$DEST"
-    say "  ${DIM}No admin rights for /Applications, installing to ~/Applications instead.${OFF}"
-  fi
-  # A new install is meshpool.app. One that is there already keeps its name and place (Meshpool.app): the terminal
-  # command and scheduled tasks point into it, and on a case-sensitive disk a new name would leave them behind.
-  APP="$(ls -1 "$DEST" 2>/dev/null | grep -ix 'meshpool.app' | head -1)"
-  APP="${APP:-meshpool.app}"
   step "Installing to $(echo "$DEST" | sed "s|^$HOME|~|")..."
-  rm -rf "${DEST:?}/$APP"
-  ditto "$MNT/$DMG_APP" "$DEST/$APP" || { hdiutil detach "$MNT" -quiet || true; die "Could not copy $APP."; }
-  hdiutil detach "$MNT" -quiet || true
+  # Copy to a temporary name on the same disk first, then swap, so a failed or cancelled copy keeps the old app.
+  if ! ditto "$MNT/$DMG_APP" "$STAGE"; then
+    if [ -e "$DEST/$APP" ] || [ -L "$DEST/$APP" ]; then
+      die "Could not copy the new $APP (is the disk full?). Your existing $APP was kept. Free up space and run this again."
+    fi
+    die "Could not copy $APP (is the disk full?). Nothing was installed. Free up space and run this again."
+  fi
+  HAD_OLD=""
+  KEPT_BACKUP=""
+  if [ -e "$DEST/$APP" ] || [ -L "$DEST/$APP" ]; then
+    HAD_OLD=1
+    if { [ -e "$BACKUP" ] || [ -L "$BACKUP" ]; } && bundle_clears_backup "$DEST/$APP"; then
+      # .previous is still here beside a release that clears it on start: keep .previous and replace the installed copy.
+      KEPT_BACKUP=1
+      if ! mv "$DEST/$APP" "$REPLACED"; then
+        die "Could not move the existing $APP aside. Close meshpool and run this again. Your existing $APP was kept."
+      fi
+    else
+      # An older copy still there would take the app inside itself.
+      rm -rf "$BACKUP" 2>/dev/null || true
+      if [ -e "$BACKUP" ] || [ -L "$BACKUP" ]; then
+        die "Could not remove the old copy at $BACKUP. Move it to the Trash and run this again. Your existing $APP was kept."
+      fi
+      if ! mv "$DEST/$APP" "$BACKUP"; then
+        die "Could not move the existing $APP aside. Close meshpool and run this again. Your existing $APP was kept."
+      fi
+    fi
+  fi
+  if ! mv "$STAGE" "$DEST/$APP"; then
+    if [ -n "$KEPT_BACKUP" ] && [ ! -e "$DEST/$APP" ] && [ ! -L "$DEST/$APP" ]; then
+      mv "$REPLACED" "$DEST/$APP" || true
+    elif [ -n "$HAD_OLD" ] && [ ! -e "$DEST/$APP" ] && [ ! -L "$DEST/$APP" ]; then
+      mv "$BACKUP" "$DEST/$APP" || true
+    fi
+    if [ -n "$HAD_OLD" ] && { [ -e "$DEST/$APP" ] || [ -L "$DEST/$APP" ]; }; then
+      die "Could not move the new $APP into place. Your existing $APP was put back. Close meshpool and run this again."
+    fi
+    die "Could not move the new $APP into place. Run this again."
+  fi
   ok "$APP"
 
   # curl does not set the quarantine mark, but be sure: without it macOS has nothing to warn about.
   xattr -dr com.apple.quarantine "$DEST/$APP" 2>/dev/null || true
 
   say ""
-  say "  ${BLUE}meshpool is installed.${OFF} Opening it now."
+  say "  ${BLUE}Opening meshpool...${OFF}"
+  if ! open "$DEST/$APP"; then
+    if [ -z "$HAD_OLD" ]; then
+      die "Could not open $APP. Try opening it from Applications."
+    fi
+    RESTORE="$BACKUP"
+    if [ -n "$KEPT_BACKUP" ]; then RESTORE="$REPLACED"; fi
+    if mv "$DEST/$APP" "$STAGE" && mv "$RESTORE" "$DEST/$APP"; then
+      die "Could not open $APP. Your existing $APP was put back. Open it from Applications."
+    fi
+    # Leave the old copies in place for manual recovery.
+    BACKUP=""
+    REPLACED=""
+    die "Could not open $APP or put your previous app back. Move the new app to the Trash if it is still there, then rename $RESTORE to $APP."
+  fi
+  rm -rf "$REPLACED"
+
+  if [ -n "$HAD_OLD" ] && ! bundle_clears_backup "$DEST/$APP"; then
+    # An older release cannot clear .previous on its own, so do not leave a second full bundle behind.
+    rm -rf "$BACKUP" 2>/dev/null || true
+    HAD_OLD=""
+  fi
+
+  say "  ${BLUE}meshpool is installed.${OFF}"
   say "  ${DIM}You can also open it from Applications, or Spotlight.${OFF}"
+  if [ -n "$HAD_OLD" ]; then
+    # The app removes it after its first good start (autoupdate.mark_started); the next install does too.
+    say "  ${DIM}The version you had is kept until the new one has started. If it does not start, go back with:${OFF}"
+    say "  [ -e \"$BACKUP\" ] && mv \"$DEST/$APP\" \"$DEST/$APP.failed\" && mv \"$BACKUP\" \"$DEST/$APP\" && rm -rf \"$DEST/$APP.failed\""
+  fi
   say ""
-  open "$DEST/$APP" || true
+}
+
+# A real Mac bundle whose app code predates cleanup_previous cannot remove .previous after a good start.
+bundle_clears_backup() {
+  [ ! -d "$1/Contents/Resources/app/meshpool_harness" ] ||
+    grep -q 'def cleanup_previous' "$1/Contents/Resources/app/meshpool_harness/autoupdate.py" 2>/dev/null
+}
+
+# The lock is a file with our PID in it. It is written aside and then linked into place, so it is never seen empty.
+# The app's own update helper takes the same lock (autoupdate.py).
+take_app_lock() {
+  LOCK_TMP="$LOCK.$$"
+  printf '%s\n' "$$" > "$LOCK_TMP" || return 1
+  for n in 1 2 3; do
+    if [ ! -d "$LOCK" ] && ln "$LOCK_TMP" "$LOCK" 2>/dev/null; then rm -f "$LOCK_TMP"; return 0; fi
+    OWNER="$(cat "$LOCK" 2>/dev/null || true)"
+    if [ -n "$OWNER" ]; then
+      case "$(ps -p "$OWNER" -o command= 2>/dev/null || true)" in *sh*) rm -f "$LOCK_TMP"; return 1 ;; esac
+    fi
+    # Its install is gone. Of two that see this one moves it away; the other may get hold of the first one's new lock
+    # and gives it back without overwriting another winner.
+    if mv "$LOCK" "$LOCK.stale.$$" 2>/dev/null; then
+      if [ "$(cat "$LOCK.stale.$$" 2>/dev/null || true)" != "$OWNER" ]; then ln "$LOCK.stale.$$" "$LOCK" 2>/dev/null || true; fi
+      rm -rf "$LOCK.stale.$$"
+    fi
+  done
+  rm -f "$LOCK_TMP"
+  return 1
 }
 
 private_python() {

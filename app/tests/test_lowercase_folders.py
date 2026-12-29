@@ -296,10 +296,12 @@ def test_the_updater_takes_meshpool_app_from_the_image_and_keeps_the_installed_n
     monkeypatch.setattr(AU, "_run", run)
     checked = []
     monkeypatch.setattr(AU, "verify_staged_mac", lambda staged, current, v: checked.append((staged, current)))
+    started = []
+    monkeypatch.setattr(AU, "_check_mac_stage", started.append)       # this image holds no program to start
     out = AU.stage_mac(tmp_path / "meshpool.dmg", {"tag": "v0.0.23"}, cur, tmp_path / "work")
     staged = Path(out["staged"])
     assert staged.name == "meshpool.app" and staged.parent == apps / ".Meshpool-update-0.0.23"
-    assert Path(out["bundle"]) == cur and checked == [(staged, cur)]
+    assert Path(out["bundle"]) == cur and checked == [(staged, cur)] and started == [staged]
     text = AU.mac_helper_script(999999, str(cur), str(staged), out["stage_root"], str(cur) + ".previous",
                                 str(tmp_path / "log"), str(tmp_path / "result.json"), False)
     assert f"OLD={cur}" in text or f"OLD='{cur}'" in text
