@@ -878,13 +878,14 @@ def decide(st: dict, out: dict, check: dict | None = None) -> dict:
 
 def error_kind(text: str) -> str:
     """What a turn's last error means for the goal: an outage to wait out, or a problem only the user can fix."""
+    from meshpool_harness.core import errtext as ET
     t = str(text or "")
     if not t:
         return ""
     if re.search(r"rejected the API key|(?:not accept|stopped accepting) the API key|invalid api key|unauthori[sz]ed|HTTP 401|"
                  r"key (?:is )?masked|masked\b", t, re.I):
         return "auth"
-    if re.search(r"quota|budget or quota|insufficient (?:credit|funds|balance)|billing|HTTP 402", t, re.I):
+    if ET.limit_reached(t):
         return "quota"
     if re.search(r"does not offer a model|model (?:was )?not found|no such model|unknown model|model_not_found|"
                  r"pick another model", t, re.I):

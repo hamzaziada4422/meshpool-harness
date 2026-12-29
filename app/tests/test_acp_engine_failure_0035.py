@@ -19,5 +19,5 @@ def test_a_budget_refusal_in_this_chat_is_said_plainly(tmp_path, monkeypatch):
     with open(log, "a") as f:
         f.write(LINE.format(sid="s1"))
     msg = A._engine_model_failure(m, at, "s1")
-    assert "budget or credit is used up" in msg and "files made so far are kept" in msg
+    assert "out of credit" in msg and "stopped before it finished" in msg and "files made so far are kept" in msg
     assert A._engine_model_failure({"id": "codex"}, at, "s1") == ""

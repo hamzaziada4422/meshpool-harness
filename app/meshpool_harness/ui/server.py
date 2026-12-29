@@ -429,9 +429,9 @@ def test_connection(values: dict | None = None, fresh: bool = False) -> dict:
                 "status": 0 if err else st, "missing_model": bool(not err and EP.missing_model(st, data, model))}
     if st == 429:
         from meshpool_harness.core import errtext as _ET
-        if _no_credit({"detail": _ET.said(data)}):       # the key works, the account has nothing left to spend
-            return {"ok": True, "no_credit": True, "detail": "Your key works, but your account has no credit left. Add credit at " + (
-                        "meshpool.ai." if PV.host(base).endswith("meshpool.ai") else PV.host(base) + "."),
+        raw = json.dumps(data, ensure_ascii=False) if isinstance(data, (dict, list)) else str(data or "")
+        if _no_credit({"detail": raw}):       # the key works, a credit, budget or allowance limit is reached
+            return {"ok": True, "no_credit": True, "detail": "Your key works. " + _ET.limit_words(raw, PV.host(base)),
                     "model": model, "seconds": secs, "endpoint": base, "wire": wire, "api_version": ver, "kind": kind}
     txt = ""
     if isinstance(data, dict):
@@ -552,13 +552,10 @@ def onboard(body: dict) -> dict:
     return {"ok": True, "base_url": used, **({"spend": spend} if spend else {}), **({"no_credit": True} if r.get("no_credit") else {})}
 
 
-_NO_CREDIT = re.compile(r"insufficient (?:credit|balance|funds|quota)|out of credit|no credit|wallet is empty|"
-                        r"budget has been exceeded|exceeded ?budget|add credit", re.I)
-
-
 def _no_credit(r: dict) -> bool:
-    """U4: the key check failed because the account has no credit left (402, or the gateway's words for it)."""
-    return r.get("status") == 402 or bool(_NO_CREDIT.search(str(r.get("detail") or "")))
+    """U4: the key check failed because a credit, budget or allowance limit is reached (402, or the gateway's words)."""
+    from meshpool_harness.core import errtext as _ET
+    return r.get("status") == 402 or _ET.limit_reached(str(r.get("detail") or ""))
 
 
 def save_upload(name: str, data: bytes) -> dict:

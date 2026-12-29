@@ -473,13 +473,12 @@ def _engine_model_failure(manifest, since: int | None, session: str | None = Non
     if not hits:
         return ""
     code, why = hits[-1]
-    if re.search(r"(?i)budget|quota|insufficient|credit", why):
-        return ("The model service refused more requests: this account's budget or credit is used up, so the work "
-                "stopped before it finished. Add credit or raise the budget, then send your message again; the files "
-                "made so far are kept.")
+    raw = f"HTTP {code}: {why}" if code else why
+    from meshpool_harness.core import errtext as _ET
+    if _ET.limit_reached(raw):
+        return "The work stopped before it finished; the files made so far are kept. " + _ET.limit_words(raw)
     if code in ("401", "403"):
-        from meshpool_harness.core import errtext as _ETs
-        return "The work stopped before it finished. " + _ETs.key_rejected()
+        return "The work stopped before it finished. " + _ET.key_rejected()
     why = re.sub(r"\s+", " ", why).strip()[:160]
     return (f"The model service failed{f' ({code})' if code else ''}{': ' + why if why else ''}, so the work stopped "
             "before it finished. Send your message again to continue; the files made so far are kept.")

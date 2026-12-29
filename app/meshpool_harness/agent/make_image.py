@@ -610,16 +610,17 @@ def _missing(st: int, d: dict) -> bool:
 
 def _why_key(st: int, d: dict) -> str:
     """The sentence for the person that goes with _why."""
+    from meshpool_harness.core import errtext as ET
+    raw = json.dumps(d, ensure_ascii=False) if isinstance(d, dict) else str(d or "")
     low = (_message(d) + " " + json.dumps(d.get("error") or "")).lower()
     if _RULES.search(low):
         return "pic.no_rules"
-    if st in (401, 402) or _CREDIT.search(low):
+    if st in (401, 402) or ET.limit_reached(raw):
         return "pic.no_account"
     return "pic.no_busy" if st == 429 else "pic.no_answer" if st == 0 else "pic.no_service"
 
 
 _RULES = re.compile(r"safety|moderation|content.?policy|content filter")
-_CREDIT = re.compile(r"insufficient_quota|out of credit|budget.{0,20}exceed|billing")
 
 
 def _why(st: int, d: dict, base: str) -> str:
@@ -628,12 +629,13 @@ def _why(st: int, d: dict, base: str) -> str:
 
     from meshpool_harness.core import errtext as ET
     said, host = _message(d), urlparse(base).hostname or ""
+    raw = json.dumps(d, ensure_ascii=False) if isinstance(d, dict) else str(d or "")
     low = (said + " " + json.dumps(d.get("error") or "")).lower()
     if _RULES.search(low):
         return ("The image service did not make this picture: its safety rules do not allow this request. Tell the "
                 "user, and offer a version that leaves out what was refused.")
-    if st == 402 or _CREDIT.search(low):
-        return ET.out_of_credit(host).replace(", then press Try again", ", then ask again")
+    if st == 402 or ET.limit_reached(raw):
+        return ET.limit_words(raw, host).replace(", then press Try again", ", then ask again")
     if st == 429:
         return "The image service is busy or this account's limit for pictures was reached. Try again in a minute."
     if st == 401:

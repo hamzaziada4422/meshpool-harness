@@ -75,6 +75,33 @@ _ASK_ADMIN = re.compile(r"ask (?:your |an |the )?(?:workspace |team |company )?a
                         r"used your monthly (?:allowance|budget)", re.I)
 _COMPANY = re.compile(r"\b(?:company|workspace|team) (?:has|have) (?:used|run out|reached)", re.I)
 _FREE_MODEL = "A free model may still work: pick one in the model list."
+_THINK_BUDGET = re.compile(r"(?:thinking|reasoning|token|output)[ _.-]*budget\w*|budget[_ ]tokens", re.I)
+_LIMIT_REACHED = re.compile(
+    r"budget (?:has been )?exceeded|budget_exceeded|exceeded[_ ]?budget|max budget (?:for|of|has|reached)|"
+    r"budget or (?:quota|credit)|quota or credit|"
+    r"insufficient[_ ](?:credits?|balance|funds|quota)|quota[_ ]exhausted|exceeded your (?:current )?quota|"
+    # a quota for each minute or second is a rate limit, and a disk quota is not about the account
+    r"(?<!disk )quota.{0,12}(?:exceeded|exhausted|used up|reached)(?!.{0,200}\bper[ _-]?(?:minute|second))|"
+    r"out of (?:credits?|quota)|no credit(?! card)|wallet is empty|credit balance is too low|add credit|"
+    r"billing[_ ](?:hard[_ ]limit|not[_ ]active|limit)|"
+    r"monthly[_ ]allowance[_ ]exceeded|month(?:(?:\\?'|\u2019|\\u2019)s|ly) allowance|"
+    r"used (?:this|your) month(?:(?:\\?'|\u2019|\\u2019)s|ly) (?:allowance|budget)|"
+    r"wait until next month|spending limit set for you|"
+    r"\b(?:company|workspace|team) (?:has|have) (?:used|run out|reached) (?:its|their) (?:available )?(?:credit|budget)",
+    re.I,
+)
+
+
+def limit_reached(text: str) -> bool:
+    """True when text describes a spent credit, budget or monthly allowance limit (not a rate limit or a task's own
+    spending limit). Recognises the service's sentences and codes, HTTP 402, and limit_words/out_of_credit output.
+    "Ask your admin" alone is not one: a person with no seat is told that too, and must not pass as signed in."""
+    t = str(text or "")
+    if not t:
+        return False
+    if _code_of(t) == 402:
+        return True
+    return bool(_LIMIT_REACHED.search(_THINK_BUDGET.sub(" ", t)))
 
 
 def _meshpool_host(host: str) -> bool:
@@ -581,6 +608,25 @@ def engine_failed(text: str) -> bool:
     return bool((code is not None and 400 <= code < 600) or _REFUSED.search(t) or _CUT.search(t))
 
 
+def _outside_body(t: str) -> str:
+    """The service body inside an outside engine's error text, without its status prefix or URL suffix."""
+    idx = t.find("{")
+    while idx != -1:
+        try:
+            obj, end = json.JSONDecoder().raw_decode(t, idx)
+            if isinstance(obj, dict):
+                return t[idx:end]
+        except ValueError:
+            pass
+        idx = t.find("{", idx + 1)
+    s = _TAIL.sub("", re.sub(r",?\s*\burl:\s*https?://\S+", "", t, flags=re.I)).strip()
+    m = re.search(r"\bthe service said:\s*", s, re.I)
+    if m:
+        return s[m.end():].strip()
+    return re.sub(r"^(?:.*?\b(?:unexpected status|last status:?|status(?: code)?:?)\s*\d{3}|"
+                  r"(?:meshpool |chatgpt )?HTTP(?:/\d(?:\.\d)?)?\s*\d{3})[^:\n]*:\s*", "", s, count=1, flags=re.I).strip()
+
+
 def outside(raw: str) -> tuple[str, str]:
     """(the plain sentence the chat shows, the raw text for its Details fold) for an outside engine's or harness's
     error. A text that is already plain words comes back unchanged, with no details. The plain sentence names no
@@ -597,12 +643,14 @@ def outside(raw: str) -> tuple[str, str]:
         return t, ""
     code = _code_of(t)
     low = t.lower()
+    limited = False
     if _denied(t):
         plain = MODEL_DENIED
     elif code in (401, 403) or re.search(r"api.?key|unauthori[sz]ed|invalid.{0,20}token|authenticat", low):
         plain = SIGNIN_ENDED if signed_in() else KEY_REJECTED
-    elif code == 402 or re.search(r"budget (?:has been )?exceeded|budget_exceeded|out of credit|insufficient[_ ](?:credits?|balance|funds)", low):
-        plain = out_of_credit()
+    elif limit_reached(t):
+        limited = True
+        plain = limit_words(_outside_body(t))
     elif code == 429 or re.search(r"rate.?limit|too many requests|quota", low):
         plain = "The model service is limiting requests right now. Wait a minute, then send your message again."
     elif code == 404:
@@ -622,4 +670,4 @@ def outside(raw: str) -> tuple[str, str]:
         plain = "The model service did not answer in time. Try again in a moment."
     else:
         plain = "Something went wrong while working on this. Send your message again; the details are below."
-    return plain, (scrub(t) if plain == out_of_credit() else _redact(t))
+    return plain, (scrub(t) if limited else _redact(t))
