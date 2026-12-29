@@ -110,6 +110,35 @@ def test_a_first_list_that_refuses_the_key_counts_when_nothing_else_answers(home
     assert C.read()["MESHPOOL_API_KEY"] == OLD
 
 
+BUSY = (429, {"error": {"message": "Too many requests"}})
+
+
+@pytest.mark.parametrize("chat", [DOWN, BUSY])
+@pytest.mark.parametrize("err", [{"message": "Refused", "code": "invalid_api_key"}, {"message": "Forbidden", "code": "invalid_key"},
+                                 {"message": "Forbidden"}])
+def test_a_key_that_nothing_proves_after_a_refused_list_is_not_saved(home, sgw, monkeypatch, chat, err):  # noqa: F811
+    C.write({"MESHPOOL_API_KEY": OLD})
+    g = sgw(models_replies=[(403, {"error": err}), DOWN], chat_replies=[chat])
+    _use(g, monkeypatch)
+    r = S.onboard({"provider": "meshpool", "key": KEY})
+    assert r["ok"] is False and r["detail"], r
+    assert C.read()["MESHPOOL_API_KEY"] == OLD
+
+
+def test_a_busy_chat_and_a_list_on_the_second_try_keep_the_key_and_the_default_model(home, sgw, monkeypatch):  # noqa: F811
+    g = sgw(models_replies=[(403, {"error": {"message": "Forbidden"}}), (200, {"data": [{"id": "a"}, {"id": PV.DEFAULT_MODEL}]})],
+            chat_replies=[BUSY])
+    _use(g, monkeypatch)
+    assert S.onboard({"provider": "meshpool", "key": KEY})["ok"] is True
+    assert C.read()["MESHPOOL_API_KEY"] == KEY and not C.read().get("MH_MODEL")
+
+
+def test_a_busy_chat_alone_still_lets_a_key_in(home, sgw, monkeypatch):  # noqa: F811
+    g = sgw(models_replies=[DOWN], chat_replies=[BUSY])
+    _use(g, monkeypatch)
+    assert S.onboard({"provider": "meshpool", "key": KEY})["ok"] is True
+
+
 @pytest.mark.parametrize("second,chat", [((200, {"data": [{"id": "other-model"}]}), DOWN),
                                          (DOWN, (200, {"choices": [{"message": {"role": "assistant", "content": "ok"}}]}))])
 def test_a_first_refusal_gives_way_to_an_answer_that_proves_the_key(home, sgw, monkeypatch, second, chat):  # noqa: F811

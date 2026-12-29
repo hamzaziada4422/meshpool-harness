@@ -451,7 +451,7 @@ def test_connection(values: dict | None = None, fresh: bool = False) -> dict:
             txt = ""
     return {"ok": True, "detail": ("model replied: " + repr(txt.strip()[:40])) if txt.strip() else
             ("connected" + (" (rate limited right now)" if st == 429 else "")), "model": model, "seconds": secs,
-            "endpoint": base, "wire": wire, "api_version": ver, "kind": kind}
+            "endpoint": base, "wire": wire, "api_version": ver, "kind": kind, **({"busy": True} if st == 429 else {})}
 
 
 def _key_refused(which: str, base: str, key: str) -> str:
@@ -542,8 +542,8 @@ def _pick_served(ids: list) -> str:
 def _meshpool_key_list(base: str, key: str):
     """Check a meshpool key by reading GET {base}/models: the list is free, a chat call is not. Returns (result, used)
     when the list decided (a 200 list, a 401, or no connection). None means the list could not be read, so the chat
-    check still has to run. A 403 that names the key raises _KeyRefused: the chat check runs too, but silence after it is
-    no proof of a good key."""
+    check still has to run. A 403 raises _KeyRefused: the chat check runs too, but the key is good only when something
+    proves it, an outage or a busy service does not."""
     from meshpool_harness import provider_setup as PS
     for cand in PS._candidates(base):
         status, data, err = PS._get(cand.rstrip("/") + "/models", PS._headers("openai", key, cand))
@@ -555,10 +555,10 @@ def _meshpool_key_list(base: str, key: str):
         if status == 401:
             return {"ok": False, "status": 401}, cand
         if status not in (200, 404):
-            data = _without_key(data, key)
-            if status == 403 and _refuses_key(data):
-                raise _KeyRefused(status, PS.explain(status, data, base=cand), True)
-            return None                         # 5xx, 403: the chat check may still tell
+            if status == 403:
+                data = _without_key(data, key)
+                raise _KeyRefused(status, PS.explain(status, data, base=cand), _refuses_key(data))
+            return None                         # 5xx: the chat check may still tell
     return None                                 # no candidate has a list (404, a web page): fall back to the chat check
 
 
@@ -575,11 +575,11 @@ def _try_served_model(first: dict, base: str, key: str, spend: dict, refused=Non
         if e.status == 401 or e.off or not first.get("model_denied"):       # a model that is off: the service knows the key
             return {"ok": False, "status": e.status, "detail": e.why}, "", spend
         ids = None
-    if ids is None and refused:
+    if ids is None and refused and (refused.off or not first.get("model_denied")):
         return {"ok": False, "status": refused.status, "detail": refused.why}, "", spend
     if ids is None and first.get("missing_model"):
         return first, "", spend                          # nothing says that the service knows this key
-    ids = [i for i in ids or [] if i != PV.DEFAULT_MODEL or int(first.get("status") or 0) >= 500]
+    ids = [i for i in ids or [] if i != PV.DEFAULT_MODEL or int(first.get("status") or 0) >= 429]
     alt = "" if PV.DEFAULT_MODEL in ids else _pick_served(ids)
     try:
         pp = PS.parse(base)
@@ -648,8 +648,10 @@ def onboard(body: dict) -> dict:
             spend = PS.seen_spend()                  # U4: what the check's reply said the key has spent, and its limit
             if r.get("ok") or r.get("status") != 404 or r.get("missing_model"):
                 break                         # a 404 that names a missing model came from the right address
+        if refused and r.get("busy"):                # a rate limit can come before the key is looked at
+            r = {**r, "ok": False, "status": 429}
         if not r.get("ok") and which == "meshpool" and not model and (
-                r.get("missing_model") or r.get("model_denied") or int(r.get("status") or 0) >= 500):
+                r.get("missing_model") or r.get("model_denied") or int(r.get("status") or 0) >= 429):
             r, model, spend = _try_served_model(r, used, key, spend, refused)
     if not r.get("ok"):
         detail = _key_refused(which, used, key) if r.get("status") == 401 else ""
