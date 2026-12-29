@@ -304,6 +304,21 @@ def test_a_group_counts_by_its_members_and_not_by_its_outline(tmp_path, moved):
     assert chart.height / 914400 > 5
 
 
+def test_a_group_turned_by_hand_counts_by_its_outline(tmp_path):
+    """Where its members stand after the turn is not worked out, so they must not be taken for where they stood before it."""
+    d = Deck(font="Arial")
+    p = d.page("The pickup routine")
+    g = p.slide.shapes.add_group_shape()
+    for box in ((2, 6, 1.3, 1.3), (4.45, 4.6, 0.55, 0.8)):
+        g.shapes.add_shape(1, *[int(v * 914400) for v in box])
+    g.rotation = 90
+    p.text(Box(2, p.body.y, 2.42, 4.5), "Show your work badge at the front desk. The site team will mark your name and hand over your order. "
+           "Keep your receipt with you and check the order before you leave. If the order is incomplete, go back to the front desk so the team can help you.")
+    d.save(tmp_path / "o.pptx")
+    one = next(s for s in p.slide.shapes if s.name == "Text")
+    assert (one.top + one.height) / 914400 <= 4.45
+
+
 def test_a_part_is_not_measured_again_for_every_shape_below_it(tmp_path):
     """A table with a dot in every cell, on 24 pages, took eight seconds to save."""
     def measured(dots):

@@ -827,7 +827,7 @@ def _things(shapes, zx=1 / 914400, zy=1 / 914400, dx=0.0, dy=0.0):
         if x.top is None:
             continue
         grp = x._element.find(qn("p:grpSpPr") + "/" + qn("a:xfrm"))
-        if grp is None:
+        if grp is None or x.rotation:                           # one turned by hand stays one block
             yield x, Box(x.left * zx + dx, x.top * zy + dy, x.width * zx, x.height * zy)
         elif grp.find(qn("a:chExt")) is not None:
             off, ext = grp.find(qn("a:chOff")), grp.find(qn("a:chExt"))
