@@ -74,6 +74,24 @@ def test_a_mode_picked_while_the_advanced_page_is_still_saving_stays_picked(page
     page.evaluate("() => goOn()")
 
 
+def test_a_second_save_on_the_advanced_page_waits_for_the_first(page):
+    """Full access saved and Ask saved right after it: the second one was compared with what the page had shown before the
+    first, found unchanged and left out, and both said Saved."""
+    page.evaluate("async () => { await post('/api/settings', {values: {MH_AGENT_PERMISSIONS: 'ask'}}); await loadSettings(); openSettings('advanced'); }")
+    page.wait_for_selector("#ad_MH_AGENT_PERMISSIONS")
+    page.evaluate("() => { const send = window.fetch; window.fetch = async (...a) => { if (a[1]?.method === 'POST') await new Promise(r => { window.goOn = () => { window.fetch = send; r(); }; }); return send(...a); }; }")
+    page.select_option("#ad_MH_AGENT_PERMISSIONS", "auto")
+    page.click("#adSave")
+    page.wait_for_function("() => window.goOn")
+    page.select_option("#ad_MH_AGENT_PERMISSIONS", "ask")
+    assert page.locator("#adSave").is_disabled()
+    page.evaluate("() => goOn()")
+    page.click("#adSave")                                                # waits until it can be clicked
+    page.wait_for_function("async () => (await api('/api/settings')).fields.find(f => f.key === 'MH_AGENT_PERMISSIONS').value === 'ask'")
+    assert page.eval_on_selector("#ad_MH_AGENT_PERMISSIONS", "s => s.value") == "ask"
+    page.wait_for_selector("#adSave:not([disabled])")
+
+
 def test_a_mode_picked_and_taken_back_on_the_advanced_page_is_saved_both_times(page):
     """Full access saved, then Ask again without leaving the page: Ask is what the file holds and what the next chat starts in."""
     page.evaluate("async () => { await post('/api/settings', {values: {MH_AGENT_PERMISSIONS: 'ask'}}); await loadSettings(); openSettings('advanced'); }")
