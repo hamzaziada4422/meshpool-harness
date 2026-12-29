@@ -50,7 +50,7 @@ from meshpool_harness.core import wincmd as WC
 from meshpool_harness.core import tools as T
 from meshpool_harness.core import usage
 from meshpool_harness.core.client import (_plain_notes, _replace_notes, _reply_chars, _trailing_notes,
-                                          _withhold_latest_output, classify_error, rate_limit_wait, stated_wait)
+                                          _withhold_latest_output, classify_error, rate_limit_wait, said_by_service, stated_wait)
 from meshpool_harness.core.loop import _compact, _sanitize_calls
 from meshpool_harness.core.tools import ToolError, Workspace, clean, validate
 from meshpool_harness.core import stream as ST
@@ -8081,6 +8081,9 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
                 if type(e).__name__ == "NotSignedIn":     # no sign-in: retrying cannot help
                     raise
                 kind = classify_error(msg)                 # the same reading as LiveClient.chat (core/client.py)
+                if kind == "rate_limit" and (said := said_by_service(getattr(e, "body", None))) and \
+                        classify_error(f"HTTP 429: {said}") == "quota":
+                    kind, msg = "quota", f"{msg} [{said}]"      # the plain words for a 429 name no reason
                 if re.search(r"timed out", msg, re.I) and not self._model_switched():
                     # QA report: a connection that sends nothing (no first byte, or text then silence) stayed open
                     # 555 to 600+ s over a dozen retries. Silence has one budget per call: past it the turn ends
@@ -9017,7 +9020,9 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
             rid = _request_id(getattr(e, "headers", None))
             if rid and not getattr(_AUX, "on", False):
                 self.last_request_id = rid
-            raise RuntimeError(f"HTTP {e.code}: {e.read()[:400].decode('utf-8', 'replace')}"
+            raw = e.read()
+            said = said_by_service(raw) if len(raw) > 400 else ""      # the code may stand after the cut
+            raise RuntimeError(f"HTTP {e.code}: {raw[:400].decode('utf-8', 'replace')}" + (f" [{said[:400]}]" if said else "")
                                + (f" [retry-after: {ra:g}]" if ra is not None else "") + (f" [request id: {rid}]" if rid else ""))
         except (urllib.error.URLError, TimeoutError, ConnectionError, OSError, http.client.HTTPException) as e:
             if got_text and not left():              # HTTPException: e.g. IncompleteRead, the stream dropped mid-reply

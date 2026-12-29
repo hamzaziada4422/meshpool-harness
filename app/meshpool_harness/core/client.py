@@ -126,6 +126,24 @@ def model_denied(msg: str) -> bool:
     return bool(re.search(MODEL_DENIED, msg or "", re.I))
 
 
+_SPENT_CODE = r"monthly[_ ]allowance[_ ]exceeded|insufficient_quota"
+
+
+def said_by_service(body) -> str:
+    """The service's own error (code, type, message) as text for classify_error, "" when there is none. An error that
+    was put in plain words, or cut to a few hundred characters, has lost the code that says the allowance is spent."""
+    if isinstance(body, (bytes, str)):
+        try:
+            body = json.loads(body)
+        except ValueError:
+            return ""
+    e = body[0] if isinstance(body, list) and body else body
+    e = e.get("error", e) if isinstance(e, dict) else None
+    if not isinstance(e, dict):
+        return ""
+    return "; ".join(f"{k}: {str(e[k])[:300]}" for k in ("code", "type", "message") if e.get(k))
+
+
 def classify_error(msg: str) -> str:
     """What a failed model call means, for the retry policy of both LiveClient.chat and the app agent (agent/core.py):
     'tls' (the endpoint's certificate is not trusted: retrying cannot help), 'auth' (key refused), 'model_denied' (a 401/403 saying this account may not use the model), 'model_missing' (the endpoint does not serve that model), 'quota' (a budget or quota is spent: never retried), 'rate_limit' (429), 'gateway_reject' (the gateway's 400 "rejected as invalid", which comes
@@ -153,17 +171,22 @@ def classify_error(msg: str) -> str:
             r"(?:not found|does not exist|doesn't exist|is not available|not supported|no longer|unavailable)"
             r"|key_model_access_denied|deployment ?not ?found|deployment[^.\n]{0,60}(?:does not exist|not found)", m, re.I):
         return "model_missing"                      # an old chat on a model the endpoint no longer serves
+    if "HTTP 400" not in m and re.search(_SPENT_CODE, m, re.I):
+        return "quota"                              # before the length check: "your request exceeds this month's allowance"
     from meshpool_harness.core.context import is_context_error
     if is_context_error(m) and not re.search(r"HTTP 429|rate.?limit|per minute", m, re.I):
         return "context"                            # any status: llama.cpp and Ollama servers use 400, 500 or 200
     if "HTTP 413" in m or re.search(r"entity too large|payload too large|request too large", m, re.I):
         return "context"                            # the request is too big: shrink it like a context overflow
     # A thinking/reasoning/token "budget" is a request setting, not money: a 400 about it is a plain bad request.
-    money = re.sub(r"(?:thinking|reasoning|token|output)[ _.-]*budget\w*|budget[_ ]tokens", " ", m, flags=re.I)
+    money = re.sub(r"(?:thinking|reasoning|tokens?|output)[ _.-]*budget\w*|budget[_ ]tokens|"
+                   r"budget (?:for|of) (?:\w+ )?tokens?", " ", m, flags=re.I)
+    if "HTTP 400" not in m and re.search(            # (a 400 may quote what the person wrote)
+            r"this\s+month's\s+allowance", re.sub(r"\\+u(?:0027|2019)|\\+'|\u2019", "'", m), re.I):
+        return "quota"
     if re.search(r"HTTP 402|budget (has been )?exceeded|budget_exceeded|exceededbudget|exceeded your (current )?quota|"
                  r"insufficient[_ ](credits?|balance|funds|quota)|quota[_ ]exhausted|out of credits|"
-                 r"credit balance is too low|max budget (?:for|of|has|reached)|monthly[_ ]allowance[_ ]exceeded|"
-                 r"this month(?:\\?'|" "\u2019" r"|\\u2019)s allowance", money, re.I):
+                 r"credit balance is too low|max budget (?:for|of|has|reached)|monthly[_ ]allowance[_ ]exceeded", money, re.I):
         return "quota"                              # spent: waiting or retrying cannot help (UHP: quota_exhausted)
     if "HTTP 429" in m:
         return "rate_limit"
@@ -472,7 +495,7 @@ class LiveClient:
                 from meshpool_harness.core import endpoint as EP
                 k = getattr(self.ledger, "api_key", "") or getattr(self, "api_key", "") or ""   # (on the ledger)
                 msg = EP.redact_key(str(e), k)
-                if isinstance(getattr(e, "body", None), dict):     # the service's structured error (param, code)
+                if isinstance(getattr(e, "body", None), (dict, list)):   # the service's structured error (param, code)
                     msg += " " + EP.redact_key(json.dumps(e.body)[:2000], k)
                 kind = classify_error(msg)
                 if kind == "quota":                                # 402: out of credit; a retry or a wait cannot help

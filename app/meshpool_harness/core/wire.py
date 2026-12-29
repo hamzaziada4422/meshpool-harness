@@ -594,7 +594,9 @@ def sse_to_chat(lines, *, on_text=None, on_reasoning=None, data_idle=None, check
                 code = err.get("code") or err.get("status") if isinstance(err, dict) else None
                 stated = str(code).isdigit() and 400 <= int(code) < 600
                 code = int(code) if stated else 502          # no status given: retried like a server error
-                raise RuntimeError(f"meshpool HTTP {code}: {msg}" + ("" if stated else " (an error event in the reply stream)"))
+                named = "" if stated or not isinstance(err, dict) else "".join(
+                    f" [{k}: {str(err[k])[:80]}]" for k in ("code", "type") if isinstance(err.get(k), str))
+                raise RuntimeError(f"meshpool HTTP {code}: {msg}{named}" + ("" if stated else " (an error event in the reply stream)"))
             rid = ev.get("id") or rid
             if ev.get("usage"):
                 usage = ev["usage"]
