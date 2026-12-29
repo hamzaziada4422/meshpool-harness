@@ -808,10 +808,13 @@ class Part:
 
 def _free(p, slots):
     """The height p may need where it stays where the script put it: its box, or down to the next thing when that begins inside
-    the box and p can end above it. slots: where everything on the page stands."""
+    the box. Text that reaches the next thing at the size its box is thought in grows no further, a chart too low for that keeps
+    its box. slots: where everything on the page stands."""
     s = p.slot
     under = [q.y - s.y for q in slots if q is not s and q.y > s.y + 0.03 and min(s.x + s.w, q.x + q.w) - max(s.x, q.x) > 0.03]
-    return min([s.h, *(u for u in under if (min(s.h, 1.5) if p.flex else p.high(ASKED)) <= u)])
+    if p.flex:
+        return min([s.h, *(u for u in under if min(s.h, 1.5) <= u)])
+    return min([s.h, *(max(u, p.high(ASKED)) for u in under)])
 
 
 class Tree:
@@ -900,10 +903,12 @@ class Page:
 
     # ----------------------------------------------------------------------------------------------- the layout
     def _slots(self):
-        """Where the parts and the script's own shapes stand."""
+        """Where the parts stand, and those shapes of the script that hold something to read: a band of colour limits nothing."""
         ours = {x._element for p in self.parts for x in p.shapes}
-        return [p.slot for p in self.parts] + [Box(x.left / 914400, x.top / 914400, x.width / 914400, x.height / 914400) for x in self.slide.shapes
-                                               if x._element not in ours and not x.is_placeholder and x.name != "Source" and x.top is not None]
+        read = [x for x in self.slide.shapes if x._element not in ours and (x._element.tag in (qn("p:pic"), qn("p:graphicFrame"))
+                                                                          or any((t.text or "").strip() for t in x._element.iter(qn("a:t"))))]
+        return [p.slot for p in self.parts] + [Box(x.left / 914400, x.top / 914400, x.width / 914400, x.height / 914400) for x in read
+                                               if not x.is_placeholder and x.name != "Source" and x.top is not None]
 
     def _own(self):
         """The script drew shapes of its own on the page: then nothing is moved."""
@@ -914,7 +919,8 @@ class Page:
         if self.cover or not self.parts:
             return True
         if self._own():
-            return all(p.high(step) <= _free(p, self._slots()) + 0.04 for p in self.parts)
+            slots = self._slots()
+            return all(p.high(step) <= _free(p, slots) + 0.04 for p in self.parts)
         return Tree(self.parts).high(step) <= room.h + 0.04
 
     def _settle(self, step, room):
@@ -935,8 +941,9 @@ class Page:
                 if min(a.x + a.w, b.x + b.w) - max(a.x, b.x) > 0.03 and min(a.y + a.h, b.y + b.h) - max(a.y, b.y) > 0.03:
                     self.fault(f"{p.what} and {q.what} overlap: give each a box of its own, from .cols() or .rows()")
         if own:
+            slots = self._slots()
             for p in self.parts:
-                p.stay(step, self._slots())
+                p.stay(step, slots)
                 if p.high(step) > p.slot.h + 0.04:
                     self.fault(f"{p.what} is too long for its box: shorten it or give it more room")
             return

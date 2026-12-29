@@ -5,6 +5,7 @@ from pathlib import Path
 
 import pytest
 from pptx.enum.dml import MSO_THEME_COLOR as TC
+from pptx.shapes.shapetree import SlideShapes
 
 APP = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(APP / "defaults" / "skills" / "slides"))
@@ -216,6 +217,47 @@ def test_text_above_a_caption_drawn_by_hand_takes_the_type_that_clears_it(tmp_pa
     assert not d.save(tmp_path / "o.pptx")
     one = next(s for s in p.slide.shapes if s.name == "Text")
     assert (one.top + one.height) / 914400 <= b.y + 0.33
+
+
+def test_text_that_touches_a_caption_already_does_not_grow_into_it(tmp_path):
+    d = Deck()
+    p = d.page("Service teams are ready", source="Plan")
+    b = p.body
+    p.slide.shapes.add_textbox(int(b.x * 914400), int((b.y + 0.24) * 914400), 3_000_000, 300_000).text_frame.text = "Signed on Friday"
+    p.text(Box(b.x, b.y, 3.25, 1), "The help desk opens on Monday.")
+    d.save(tmp_path / "o.pptx")
+    assert _sizes(p, "Text") == {16}
+
+
+@pytest.mark.parametrize("words", ["", "East opens on Monday"])
+def test_only_a_shape_with_something_to_read_limits_a_chart(tmp_path, words):
+    d = Deck()
+    p = d.page("Most cases come from the field", source="Plan")
+    b = p.body
+    band = p.slide.shapes.add_shape(1, int((b.x - 0.15) * 914400), int((b.y + 2.17) * 914400), int(6.3 * 914400), int(2.8 * 914400))
+    band.text_frame.text = words
+    p.bars(Box(b.x, b.y, 6, b.h), ["North", "South", "East"], {"Field": [86, 93, 90], "Office": [8, 7, 10]}, title="Cases cleared", stacked=True)
+    d.save(tmp_path / "b.pptx")
+    chart = next(s for s in p.slide.shapes if s.has_chart)
+    assert ((chart.top + chart.height) / 914400 <= b.y + 2.2) is bool(words)
+
+
+def test_the_shapes_of_a_page_are_not_read_again_for_every_part(tmp_path, monkeypatch):
+    """Twelve texts beside eighty small shapes took ten times longer to save: every text had all shapes read again."""
+    read, each = [], SlideShapes.__iter__
+    monkeypatch.setattr(SlideShapes, "__iter__", lambda shapes: read.append(1) or each(shapes))
+
+    def reads(texts):
+        d = Deck()
+        p = d.page("The teams are ready", source="Plan")
+        for j in range(texts):
+            p.text(Box(p.body.x + 2 * (j // 8), p.body.y + 0.62 * (j % 8), 1.75, 0.5), "Actions complete")
+        p.slide.shapes.add_shape(1, 11_000_000, 400_000, 300_000, 300_000)
+        read.clear()
+        d.save(tmp_path / "m.pptx")
+        return len(read)
+    few = reads(2)
+    assert 0 < few and reads(12) == few
 
 
 def test_a_timeline_takes_the_size_its_words_fit_at(tmp_path):
