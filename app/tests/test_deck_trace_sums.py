@@ -392,8 +392,101 @@ def test_bridges_with_a_subtotal_or_under_zero(here, steps, want, right):
     assert len(wrong) == want and (not right or right in wrong[0]), wrong
 
 
+# ------------------------------------------------------------------------------- stated rules, in the ways people state them
+SHARE = ("Share of sales", "Share of sales, %")
+REV = ("Revenue", "Revenue, EUR m")
+FROM12, FROM10 = "Share of sales was 12% in 2025.", "Revenue was EUR 10.0m in 2025."
+
+
+def _over_time(vals, plan, names=SHARE, source="", words="", years=None):
+    from pptx.enum.chart import XL_CHART_TYPE as T
+    from pptx.util import Inches
+    prs = _chart(T.LINE, (years or [str(y) for y in range(2025, 2035)])[:len(vals)], {names[0]: vals}, names[1])
+    s = prs.slides[0]
+    s.shapes.title.text = "Where the plan leads"
+    for t, y in ((source and f"Source: {source}", 6.6), (words, 1.4)):
+        if t:
+            s.shapes.add_textbox(Inches(0.5), Inches(y), Inches(8), Inches(0.4)).text_frame.text = t
+    return _traced(prs, {"plan.md": plan + "\n"} if plan else {})
+
+
+@pytest.mark.parametrize("vals,plan,more,right", [
+    ([12, 14, 16, 18, 23, 22], FROM12, dict(words="The plan adds 2 points a year"), "20"),
+    ([10.0, 10.8, 12.7, 12.6, 13.6, 14.7], FROM10, dict(words="Revenue grows 8% a year", names=REV), "11.7"),
+    ([10.0, 12.0, 14.0, 17.0, 18.0], FROM10 + " The plan adds EUR 2m a year.", dict(names=REV), "16"),
+    ([40, 45, 50, 59, 60], "We run 40 shops in 2025 and open 5 shops a year.", dict(names=("Shops", "Shops")), "55"),
+    ([30, 27, 24, 19, 18], "Scrap was 30% in 2025. The plan cuts 3 points a year.", dict(names=("Scrap", "Scrap, %")), "21"),
+    ([100, 97, 94.1, 95.3, 88.5], "Emissions were 100 kt in 2025. The plan cuts them by 3% a year.", dict(names=("Emissions", "Emissions, kt")), "91.3"),
+    ([10, 10.2, 10.4, 10.9, 10.8], "Share was 10% in Q1 2026. The plan adds 0.2 points a quarter.", dict(names=("Share", "Share, %"), years=["Q1 2026", "Q2 2026", "Q3 2026", "Q4 2026", "Q1 2027"]), "10.6"),
+    ([12, 14, 16, 18, 23, 22], "La part des ventes était de 12% en 2025. Le plan ajoute 2 points par an.", dict(names=("Part des ventes", "Part des ventes, %")), "20"),
+    ([12, 14, 16, 18, 23, 22], "بلغت حصة المبيعات 12% في 2025. تضيف الخطة 2 نقطة سنويا.", dict(names=("حصة المبيعات", "حصة المبيعات، %")), "20"),
+    ([18, 19.5, 21, 22.5, 24, 28.5, 27], "", dict(names=("Private label", "Private label share of sales, %"), source="team projection at 1.5 points a year"), "25.5"),
+])
+def test_a_rule_is_followed_however_it_is_stated(here, vals, plan, more, right):
+    _judge(_over_time(vals, plan, **more), 1, f"gives {right}")
+
+
+def test_every_point_at_another_rate_than_the_one_stated_is_wrong(here):
+    wrong, _ = _over_time([10.0, 11.0, 12.1, 13.3, 14.6], FROM10 + " Revenue grows 8% a year.", REV)
+    assert len(wrong) == 4 and "gives 10.8" in wrong[0] and "gives 13.6" in wrong[3], wrong
+
+
+@pytest.mark.parametrize("vals,plan,more", [
+    ([10.0, 10.8, 11.7, 12.6, 13.6, 14.7], FROM10 + " The plan grows it by 8% a year.", dict(names=REV)),
+    ([10, 10.8, 11.66, 12.6, 13.6, 14.69], FROM10 + " The plan grows it by 8% a year.", dict(names=REV)),
+    ([10.0, 10.8, 11.7, 12.7, 13.8, 14.9], FROM10 + " The plan grows it by 8% a year.", dict(names=REV)),          # 8.3%, stated as 8%
+    ([12, 18, 22], FROM12 + " The plan adds 2 points a year.", dict(years=["2025", "2028", "2030"])),
+])
+def test_a_series_on_its_rule_is_traced(here, vals, plan, more):
+    _judge(_over_time(vals, plan, **more), None)
+
+
+@pytest.mark.parametrize("vals,plan,more", [
+    ([12, 14, 16, 21, 23, 25], FROM12 + " The plan adds 2 points a year.", {}),                                    # a level that moved for good: said as not traced
+    ([12, 14, 16, 21, 20, 22], FROM12 + " The plan adds 2 points a year. The new plant adds 3 points in 2028.", {}),
+    ([10.0, 10.8, 11.7, 12.2, 13.6, 14.7], FROM10, dict(names=REV, words="Revenue grew 8% a year")),               # an average over uneven years
+    ([10.0, 10.8, 11.7, 12.2, 13.6, 14.7], "", dict(names=REV, words="Revenue growth of 8% a year")),
+    ([10.0, 10.5, 11.4, 13.0, 13.6], FROM10, dict(names=REV, words="Revenue grows 8% a year")),
+    ([10.0, 10.5, 11.0, 11.6, 13.5], FROM10, dict(names=REV, words="The market grows 5% a year")),
+    ([10.0, 10.5, 11.0, 11.6, 13.5], FROM10, dict(names=REV, words="Costs rise 5% a year")),
+    ([10.0, 11.0, 12.1, 13.3, 14.6], FROM10, dict(names=REV, words="Revenue grows at least 8% a year")),
+    ([10.0, 10.8, 11.7, 12.2, 12.9, 13.5], FROM10, dict(names=REV, words="Revenue grows 8% a year to 2027, then 5% a year")),
+    ([10.0, 11.0, 12.1, 13.3, 14.6], FROM10 + " Revenue grows 8% a year.", dict(names=("Revenue", "Revenue, high case, EUR m"))),
+])
+def test_a_series_that_is_not_bound_by_the_rule_is_never_accused(here, vals, plan, more):
+    _judge(_over_time(vals, plan, **more), 0)
+
+
+TWO = "North held a share of 20% in 2025 and South a share of 10%."
+
+
+@pytest.mark.parametrize("series,plan,want", [
+    ({"North": [20, 22, 24, 27, 28], "South": [10, 11, 14, 15, 18]}, TWO + " The plan adds 2 points a year in the north.", 1),
+    ({"North": [20, 22, 24, 26, 28], "South": [10, 12, 14, 17, 18]}, TWO + " The plan adds 2 points a year in the north.", 0),
+    ({"South": [10, 12, 14, 17, 18]}, TWO + " The plan adds 2 points a year in the north.", 0),
+    ({"Shop 12": [10, 12, 14, 17, 18]}, "Shop 7 held a share of 20% in 2025. The plan adds 2 points a year for shop 7.", 0),
+    ({"Demand": [90, 100, 110, 125, 130]}, "Capacity was 100% in 2025. We add 10 points of capacity a year.\nDemand was 90% in 2025.", 0),
+])
+def test_the_rule_of_one_line_is_not_held_against_another(here, series, plan, want):
+    from pptx.enum.chart import XL_CHART_TYPE as T
+    title = "Capacity and demand, %" if "Demand" in series else "Share, %"
+    wrong, _ = _traced(_chart(T.LINE, [str(y) for y in range(2025, 2030)], series, title), {"plan.md": plan + "\n"})
+    assert len(wrong) == want and all("North" in w and "gives 26" in w for w in wrong), wrong
+
+
 def test_counts_that_overlap_are_not_added_up(here):
     """25 orders are worked on by both teams; the same table in EUR has to add up."""
     rows = [["Field sales", "120"], ["Inside sales", "50"], ["Total", "145"]]
     _judge(_traced(_slide("", rows, ["Sales team", "Open orders"], "Orders by team"), {}), 0)
     _judge(_traced(_slide("", rows, ["Sales team", "Sales"], "Sales by team, EUR m"), {}), 1, "170")
+
+
+def test_hundreds_of_rules_and_long_lines_are_held_in_little_time(here):
+    import time
+
+    from pptx.enum.chart import XL_CHART_TYPE as T
+    plan = "\n".join(f"The share of shop {i} was {i % 40}% in 2025. The plan adds {1 + i % 3} points a year for shop {i}." for i in range(200))
+    prs = _chart(T.LINE, [str(y) for y in range(2025, 2055)], {f"Shop {i}": [10 + i + k * 1.7 + k % 3 for k in range(30)] for i in range(12)}, "Share, %")
+    t = time.process_time()
+    _traced(prs, {"plan.md": plan})
+    assert time.process_time() - t < 6

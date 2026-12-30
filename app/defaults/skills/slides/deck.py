@@ -13,7 +13,7 @@ import datetime as dt
 import decimal
 import math
 import re
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from fractions import Fraction
 
 from lxml import etree
@@ -4919,7 +4919,7 @@ def _trace(prs, sources, claims=()):
             times.setdefault((x.words, x.unit), set()).add(x.period)
     said = _claims_read(claims)
     out = [_judged(x, known, pages[x.slide], times, deck_words, said) for x in items]
-    _fit_each_other(out, known, pages)
+    _fit_each_other(out, known, pages, said)
     traced = {}
     for t in out:
         if t.state == "traced":
@@ -5097,7 +5097,7 @@ def _alike(x, words, value, page, known):
     return _Found(x, "traced", "chat" if known.kinds.get(f.file) == "chat" else "source", f)
 
 
-# ---- figures that have to fit each other: a sum that comes with a figure, totals, pies, bridges, what is worked out from two others
+# ---- figures that have to fit each other: a sum that comes with a figure, totals, pies, bridges, what is worked out from two others, stated rules
 # What belongs together is told by its label and its place, never by trying which figures would fit. Other readings are only tried to
 # excuse a figure: a table with a subtotal nobody marked, a change against the other base.
 _NO_TOTAL = re.compile(r"(?i)(?<!\w)(?:average\w*|avg\.?|mean|median|prices?|rates?|margins?|per|index|ratios?|scores?|ranks?|yields?|growth|changes?|churn|age|duration|durchschnitt\w*|moyenne?s?|prix|preis\w*|متوسط|سعر|معدل|نسبة)(?!\w)")
@@ -5875,7 +5875,292 @@ def _converted(x, held, rates):
     return (verdict, right, why, p.sure) if verdict == "yes" or verdict == "no" and clear else None
 
 
-def _fit_each_other(out, known, pages):
+# ---- stated rules
+@dataclass
+class _Rule:
+    by: float                   # what one period adds: 1.5 (points), 8 (per cent) or an amount
+    step: float
+    unit: str
+    cur: str
+    many: float                 # how many of its periods a year has
+    words: frozenset
+    ahead: bool                 # it speaks of what is to come, and not of an average over past years
+    span: "tuple | None"
+    quote: str
+    place: str
+    fact: "_Fact | None"
+    slide: int = 0
+
+
+_PAST = re.compile(r"(?i)(?<!\w)(?:grew|rose|risen|fell|fallen|added|gained|lost|increased|decreased|declined|dropped|climbed|was|were|had|has|have|averaged|stieg|sank|wuchs|gestiegen|était|a (?:augmenté|progressé)|نما|ارتفع\w*|انخفض\w*|بلغ\w*|كان\w*|زاد\w*)(?!\w)")
+_AHEAD = re.compile(r"(?i)(?<!\w)(?:plan\w*|project\w*|forecast\w*|assum\w*|expect\w*|target\w*|budget\w*|outlook|scenario|case|model\w*|will|would|adds?|grows?|gains?|rises?|falls?|loses?|drops?|declines?|increases?|shrinks?|opens?|cuts?|"
+                    r"to (?:add|grow|gain|rise|fall)|pace|speed|prognos\w*|annahme\w*|planung|wächst|steigt|sinkt|prévision\w*|hypothèse\w*|croît|augmente|baisse|خطة|الخطة|توقعات|نفترض|افتراض|ينمو|تنمو|يزيد|تزيد|يضيف|تضيف|سوف)(?!\w)")
+_DOWN = re.compile(r"(?i)(?<!\w)(?:falls?|loses?|drops?|declines?|decreas\w*|shrinks?|cuts?|less|down|minus|reduc\w*|sinkt|baisse|ينخفض|تنخفض|يتراجع|تتراجع)(?!\w)")
+_OUTSIDE = re.compile(r"(?i)(?<!\w)(?:market|industry|sector|category|gdp|inflation|economy|competitors?|peers?|rivals?|population|costs?|prices?|wages?|markt|marché|السوق|التضخم)(?!\w)")
+_RULE_FILL = _GENERAL | _FILL | _MOVES | frozenset(map(_stem, "add adds plan plans project projection projections forecast team base pace speed current currently assume assumed assumption expected expect rule rate growth point points percentage more less gain gains"
+                                                    " suppliers supplier will would new model scenario case outlook target".split()))
+
+
+def _rules_in(text, place, fact=None, slide=0):
+    out = []
+    for s in _SENTENCE.split(_level(text)):
+        if not (_PER_TIME.search(s) and re.search(r"\d", s)):
+            continue
+        periods = _periods_in(s)
+        plain = _blank(s, [p[:2] for p in periods])
+        found, taken = _amounts_in(plain, _comma_locale(s)), -1
+        for i, a in enumerate(found):
+            nxt = found[i + 1].start if i + 1 < len(found) else len(s)
+            after, before = plain[a.end:nxt], plain[found[i - 1].end if i else 0:a.start]
+            m = _PER_TIME.search(after)
+            if m and (len(after[:m.start()].split()) > 5 or re.search(r"[;:]|,\s", after[:m.start()])):
+                m = None
+            if m is None:
+                since = found[i - 1].end if i else 0             # "2 points a year for shop 7": the year belongs to the points
+                m = next((k for k in _PER_TIME.finditer(before) if since + k.start() != taken and len(before[k.end():].split()) < 5 and not re.search(r"[;:]", before[k.end():])), None)
+            else:
+                taken = a.end + m.start()
+            if m is None or a.unit in _SPANS or a.linked or i + 1 < len(found) and found[i + 1].linked or _BOUND_BEFORE.search(_ABOUT.sub(lambda k: k[0], plain[:a.start])):
+                continue
+            here = max(s.rfind(", ", 0, a.start), s.rfind(" and ", 0, a.start)) if i else -1
+            clause = s[here + 1:nxt]
+            if _PAST.search(clause) or not a.raw:
+                continue
+            down = a.raw < 0 or _DOWN.search(clause)
+            many = _PER_WHAT.get((m["p"] or "").lower(), 1.0)
+            span = next((e for p in periods if (e := _ends_of(p[2]))), None)
+            by = abs(a.raw) * (a.scale or 1.0) * (-1 if down else 1)
+            out.append(_Rule(by, a.step * (a.scale or 1.0), a.unit, a.cur, many, _words_in(_blank(plain, [(k.start, k.end) for k in found])), bool(_AHEAD.search(s)) and not (span and not _AHEAD.search(clause)),
+                             span, " ".join(text.split())[:200], place, fact, slide))
+    return out
+
+
+def _all_rules(known, pages, said):
+    out, seen = [], set()
+    for f, _, _ in known.all:
+        if f.quote in seen and f.unit not in ("%", "pp"):
+            continue
+        if f.quote not in seen:
+            seen.add(f.quote)
+            if _PER_TIME.search(_level(f.quote)):
+                got = _rules_in(f.quote, f"{f.file}, {f.place}", f)
+                out += got
+                if got:
+                    continue
+        if f.unit in ("%", "pp") and _PER_TIME.search(_level(f.label)) and not _PAST.search(f.label) and not any(r.fact is f for r in out):       # "Share gain a year | 2 points" in a table of assumptions
+            over = " ".join(sorted(f.more))
+            out.append(_Rule(f.value, f.step, f.unit, f.cur, 1.0, f.words, bool(_AHEAD.search(f"{f.label} {over}")), _ends_of(f.period), f.quote, f"{f.file}, {f.place}", f))
+    for n, p in pages.items():
+        for text, where in [*((t, "the source line of slide {}") for t in p.sources), *((t, "slide {}") for t in [*p.texts, *(" ".join(c) for g in p.tables for c in g)])]:
+            for line in re.split(r"[\n\v]", text):
+                out += _rules_in(line, where.format(n), slide=n)
+    for c in dict((id(c), c) for c, _, _ in said).values():
+        text = f"{c.get('name') or ''}: {c.get('text') or ''}"
+        got = _rules_in(str(c.get("text") or ""), "d.figures()") or _rules_in(re.sub(r"[:_]", " ", text), "d.figures()")
+        for r in got:
+            r.words, r.ahead = _words_in(str(c.get("name") or "")) | r.words, r.ahead or bool(c.get("how") and _ASSUMED.search(str(c["how"])))
+        out += got
+    return out
+
+
+def _series_of(out):
+    """[[(time, _Found)]]: the figures of one line, one row or one column over time, in order."""
+    lines = {}
+    for t in out:
+        m = re.fullmatch(r"(\d+)/([a-z]+)(\d+)/(\d+)", t.item.group)
+        when = _at(t.item.period)
+        if not m or not when or m[2] in ("words", "headline", "pie", "bridge", "radar"):
+            continue
+        keys = [("row", t.item.pos), ("col", m[4])] if m[2] == "table" else [("series", m[4])]
+        for k in keys:
+            lines.setdefault((m[1], m[2] == "table", m[3], k, t.item.unit, t.item.cur, t.item.words - {"forecast", "plan", "budget"}), {}).setdefault(when, []).append(t)
+    out = []
+    for got in lines.values():
+        if len(got) > 1 and all(len(ts) == 1 for ts in got.values()) and len({w[1] for w in got}) == 1:
+            out.append([(w[0], w[1], got[w][0]) for w in sorted(got)])
+    return out
+
+
+def _on_rule(rule, a, k):
+    return a * (1 + rule.by / 100) ** k if rule.unit == "%" else a + rule.by * k
+
+
+def _numbered(text):
+    """{("shop", "7")}: names that only their number tells apart."""
+    return {(_stem(m[1].lower()), m[2]) for m in re.finditer(r"([^\W\d_]{2,})\s+(?:no\.?\s*)?(\d{1,3})(?![\d%]|[.,]\d)", text)}
+
+
+def _steps_of(line):
+    """What one period can have added from each point to the next two, (least, most) in per cent and in points or an amount: a rule
+    that none of them fits has no two neighbours on it."""
+    out, half = [], [2.5 * t.item.step + 1e-9 * abs(t.item.value) for *_, t in line]
+    for i, (w, _, a) in enumerate(line):
+        for j in range(i + 1, min(i + 3, len(line))):
+            k = (line[j][0] - w) * line[0][1]
+            (lo, hi), (low, high) = ((x.item.value - h, x.item.value + h) for x, h in ((a, half[i]), (line[j][2], half[j])))
+            grown = (100 * ((low / hi) ** (1 / k) - 1), 100 * ((high / lo) ** (1 / k) - 1)) if lo > 0 and low > 0 else (-math.inf, math.inf)
+            out.append((*grown, (low - hi) / k, (high - lo) / k))
+    return out
+
+
+def _rule_explains(rule, points, spread):
+    """Whether one start and one rate within what the rule says give every point as it is shown. points: [(periods from the start, value, half)]."""
+    many = 41 if spread else 1
+    for i in range(many):
+        r = replace(rule, by=rule.by + spread * (2 * i / (many - 1) - 1) if many > 1 else rule.by)
+        lo, hi = -math.inf, math.inf
+        for k, v, half in points:
+            by = (1 + r.by / 100) ** k if r.unit == "%" else 1.0
+            if by <= 0:
+                return False
+            less = 0.0 if r.unit == "%" else r.by * k
+            lo, hi = max(lo, (v - half - less) / by), min(hi, (v + half - less) / by)
+        if hi - lo > 1e-6 * max(1.0, abs(hi)):
+            return True
+    return False
+
+
+def _rules_kept(out, known, pages, said):
+    lines = [s for s in _series_of(out) if any(not t.firm for *_, t in s) and len({t.item.value for *_, t in s}) > 1]
+    rules = _all_rules(known, pages, said) if lines else []
+    shown_names = frozenset(w for t in out if not re.search(r"/(?:words|headline)", t.item.group) for w in t.item.words)
+    for line in lines:
+        best, steps, mine = None, _steps_of(line), line[-1][2].item.words - _FILL - _MOVES
+        tags, places, tried = _numbered(_level(line[-1][2].item.label)), {(t.fact.file, t.fact.place) for *_, t in line if t.fact}, set()
+        for r in rules:
+            whose = frozenset(n for w, n in _numbered(_level(r.quote)) if any(w == t[0] for t in tags)) if tags else frozenset()
+            if whose and not whose & {n for _, n in tags}:
+                continue                                         # the rule of shop 7 is not the rule of shop 12
+            same = (r.by, r.step, r.unit, r.cur, r.many, r.words, r.ahead, r.span, r.slide, bool(r.fact), whose)
+            if same in tried and not (r.fact and (r.fact.file, r.fact.place) in places):
+                continue
+            tried.add(same)
+            lo, hi = r.by - r.step, r.by + r.step
+            near = any(lo <= b and a <= hi for p in steps for a, b in ([p[:2]] if r.unit == "%" else [p[2:]])) or r.unit == "%" and line[0][2].item.unit == "%" and any(lo <= p[3] and p[2] <= hi for p in steps)
+            if not near and not (mine and mine <= r.words):
+                continue                                         # thousands of lines of a source can hold a rule
+            got = _follow(r, line, known, pages, rules, shown_names)
+            if got and (best is None or got[0] > best[0]):
+                best = got
+        if best is None:
+            continue
+        _, rule, start, right, wrong, left = best
+        per = {1.0: "year", 2.0: "half", 4.0: "quarter", 12.0: "month"}[rule.many]
+        by = f"{abs(rule.by):.6g}%" if rule.unit == "%" else f"{abs(rule.by):.6g} points" if rule.unit == "pp" else _num(abs(rule.by), start.item) if start.item.value else f"{abs(rule.by):.6g}"
+        how = f"{start.item.shown} in {start.item.period} {'less' if rule.by < 0 else 'plus'} {by} a {per}"
+        for t, _ in right:
+            if start.state == "traced":
+                _prove(t, "rule", f"{how} ({rule.place})", rule.fact)
+        for t, value in wrong:
+            if _open(t) and not _said_apart(t, value, rule, out, known):
+                _refute(t, "rule", f'{how} gives {_num(value, t.item)} ({rule.place}: "{rule.quote[:160]}")', _num(value, t.item), rule.fact)
+        for t, value in left:
+            if t.state == "untraced":
+                t.why, t.should = f"it leaves the stated rule: {how} gives {_num(value, t.item)} ({rule.place})", _num(value, t.item)
+
+
+def _said_apart(t, value, rule, out, known):
+    """"The new plant adds 3 points in 2028": a jump that is written down is no error."""
+    x, off = t.item, abs(t.item.value - value)
+    near = lambda y: y.unit in ({"%", "pp"} if x.unit == "%" else {x.unit}) and y.period[:4] == x.period[:4] and abs(abs(y.value) - off) <= 0.5 * max(x.step, y.step) + 1e-9
+    return any(near(o.item) and o is not t and o.item.unit != "%" or near(o.item) and o.item.words & _MOVES and o is not t for o in out) or any(near(f) and (f.unit != "%" or f.words & _MOVES) for f, _, _ in known.all[:100_000])
+
+
+def _follow(rule, line, known, pages, rules, shown_names):
+    """(how well, rule, the point it starts from, [(right, value)], [(wrong, value)], [(left open, value)]) of a line under a rule, or None
+    when nothing says that the rule is about this line. That is said by the same words, or by most of its points following it."""
+    x = line[-1][2].item
+    fits_unit = rule.unit == "pp" and x.unit == "%" or rule.unit == "%" or rule.unit == x.unit and _curs_agree(rule.cur, x.cur) and rule.unit not in ("pp", "x") and (rule.cur or x.unit or not x.cur)
+    if not fits_unit or rule.many != line[0][1] or rule.slide and rule.slide != x.slide and not rule.words & x.words:
+        return None
+    page = pages[x.slide]
+    about, ours = rule.words - _RULE_FILL, x.words | x.more
+    text = f"{x.label} {x.where} {page.title}"
+    if _OUTSIDE.search(rule.quote) and any(m[0].lower() not in text.lower() for m in _OUTSIDE.finditer(rule.quote)):
+        return None                                              # "the market grows 5% a year" is not our revenue
+    linked = rule.words & ours - _FILL - _MOVES
+    if about and not linked and any(f.quote != rule.quote for w in about for f, _, _ in known.by_word.get(w, ())[:200]):
+        return None                                              # its words name another figure of the sources
+    own = {id(t.fact) for *_, t in line}
+    if any(f.quote != rule.quote and id(f) not in own and f.unit == x.unit and f.words <= about | _GENERAL and not f.words & (x.words - _GENERAL) for w in about & x.more - x.words for f, _, _ in known.by_word.get(w, ())[:200]):
+        return None                                              # the chart is called "Capacity and demand", and the rule is about the other line
+    for w in about - ours:                                       # "North adds 2 points a year" says nothing about the line of the south
+        if w in shown_names or any(f.quote != rule.quote and f.unit == x.unit and f.words & x.words and f.words - x.words <= about for f, _, _ in known.by_word.get(w, ())[:200]):
+            return None
+    if rule.span:
+        lo, hi = float(rule.span[0]), float(rule.span[1])
+        if not rule.ahead:
+            return None
+        line = [p for p in line if lo <= p[0] <= hi + 1 - 1 / rule.many + 1e-9]
+    firm = [i for i, (*_, t) in enumerate(line) if t.firm]
+    later = [i for i in firm if any(not t.firm for *_, t in line[i + 1:]) and not any(j > i for j in firm)]
+    at = firm[-1] if later else None
+    if firm and at is None:
+        return None
+    if at is not None:
+        line = line[at:]
+    if len(line) < 2:
+        return None
+    k = lambda w: round((w - line[0][0]) * rule.many, 6)
+    step = min(_seen_step(t.item) for *_, t in line)              # 11 between 10.8 and 12.1 is 11.0
+    shown = [(k(w), t.item.value, 0.5 * step + 1e-9 * abs(t.item.value), t) for w, _, t in line]
+    spread = 0.5 * rule.step if rule.step < abs(rule.by) else 0.0
+    if rule.unit == "%" and x.unit == "%" and _rule_explains(replace(rule, unit="pp"), [s[:3] for s in shown], 0.0):
+        rule = replace(rule, unit="pp")
+    if at is None and not rule.ahead:
+        return None
+    if len(shown) > 2 and _rule_explains(rule, [s[:3] for s in shown], spread) or len(shown) == 2 and (linked or rule.slide) and _rule_explains(rule, [s[:3] for s in shown], 0.0):
+        return (len(shown), 1, bool(rule.fact)), rule, shown[0][3], [(t, 0.0) for *_, t in shown[1:]], [], []
+    # one start: the traced figure, exact as its source has it, or the one most points agree on
+    starts = [(shown[0], v, h) for v, h in {(shown[0][1], shown[0][2]), *([(shown[0][3].fact.value, 0.5 * shown[0][3].fact.step)] if at is not None and shown[0][3].fact and abs(shown[0][3].fact.value - shown[0][1]) <= 2 * shown[0][2] else [])}] \
+        if at is not None else [(s, s[1], s[2]) for s in shown]
+
+    def judged(start, v, half):
+        out, prev = [], (start[0], v, half)
+        for s in shown:
+            if s is start:
+                continue
+            here = _on_rule(rule, v, s[0] - start[0])
+            grown = (1 + rule.by / 100) ** (s[0] - start[0]) if rule.unit == "%" else 1.0
+            chain = _on_rule(rule, prev[1], s[0] - prev[0])
+            ok = abs(s[1] - here) <= s[2] + 1e-9 * abs(here) + 0.2 * half * grown or s[0] > prev[0] and abs(s[1] - chain) <= s[2] + 1e-9 * abs(chain)
+            if ok:
+                prev = s[:3]
+            out.append((s, here, ok))
+        return out
+    got = max((judged(*s) + [s] for s in starts), key=lambda g: sum(ok for _, _, ok in g[:-1]))
+    start, got = got[-1][0], got[:-1]
+    right, off = [(s[3], v) for s, v, ok in got if ok], [(s, v) for s, v, ok in got if not ok]
+    if not off:
+        return (len(shown), 1, bool(rule.fact)), rule, start[3], right, [], []
+    start_at = start[3].fact
+    linked = linked or bool(rule.fact and start_at and (rule.fact.file, rule.fact.place) == (start_at.file, start_at.place))          # "The share was 12% in 2025. The plan adds 2 points a year."
+    enough = 2 if linked or rule.slide == x.slide and rule.slide else 3
+    enough += at is None
+    # steps that go on from the point that left the line: a level that moved, and nobody can tell why
+    moved = len(off) > 1 and all(abs(b[1] - _on_rule(rule, a[1], b[0] - a[0])) <= a[2] + b[2] for (a, _), (b, _) in zip(off, off[1:])) and off[-1][0][0] == shown[-1][0]
+    other = [r for r in rules if r.unit == rule.unit and abs(r.by - rule.by) > 1e-9 and r.many == rule.many and not _OUTSIDE.search(r.quote)]
+    for s, _ in off:                                             # "8% a year to 2027, then 5%"
+        before = next((p for p in reversed(shown) if p[0] < s[0]), None)
+        if before and any(abs(s[1] - _on_rule(r, before[1], s[0] - before[0])) <= s[2] + before[2] for r in other):
+            return None
+    if len(right) >= enough and len(right) > len(off):
+        ends_well = got[-1][2]
+        if not rule.ahead and ends_well and rule.unit == "%":
+            return None
+        return (len(right), 0, bool(rule.fact)), rule, start[3], right, [] if moved else [(s[3], v) for s, v in off], [(s[3], v) for s, v in off] if moved else []
+    # few points or none follow it, but the words name this very figure
+    mine = x.words - _FILL - _MOVES
+    named = mine and mine <= rule.words and about <= ours and x.more - _GENERAL - _FILL <= rule.words and not _NOT_NOW.search(re.sub(r"(?i)\b(?:plan\w*|forecast\w*|budget\w*)\b", "", f"{x.label} {x.where}"))
+    surely = rule.fact is None and rule.slide or rule.fact is not None and rule.fact.file in known.sure
+    if named and surely and rule.ahead and at is not None and not moved and not got[-1][2]:
+        far = [(s, v) for s, v in off if not _rule_explains(rule, [shown[0][:3], s[:3]], spread)]
+        if far and far[-1][0] is shown[-1]:
+            return (0, 0, bool(rule.fact)), rule, start[3], right, [(s[3], v) for s, v in far], []
+    return ((len(right), -1, bool(rule.fact)), rule, start[3], right if len(right) >= enough else [], [], [(s[3], v) for s, v in off]) if len(right) >= enough or moved and (linked or rule.slide) else None
+
+
+def _fit_each_other(out, known, pages, said):
     charts, tables = {}, {}
     for t in out:
         m = re.fullmatch(r"(\d+)/([a-z]+)(\d+)/(\d+)", t.item.group)
@@ -5883,6 +6168,7 @@ def _fit_each_other(out, known, pages):
             tables.setdefault((t.item.slide, int(m[3])), {}).setdefault((t.item.pos, int(m[4])), []).append(t)
         elif m[2] not in ("words", "headline"):
             charts.setdefault((t.item.slide, int(m[3])), []).append((m[2], int(m[4]), t))
+    _rules_kept(out, known, pages, said)                         # first: a total of points that follow a rule is traced too
     _tables_fit(tables, known, pages)
     _charts_fit(charts, known, pages)
     _said_fits(out, known, pages)
