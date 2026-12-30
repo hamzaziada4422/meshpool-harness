@@ -355,3 +355,56 @@ def test_the_three_statement_recipe_names_what_it_does_not_use(tmp_path):
     assert len(res["open_points"]) == 2 and _shows(" ".join(res["notes"]), 1.37) and "0.0312" in _cover(res["path"])
     (tmp_path / "right").mkdir()
     assert _build(tmp_path / "right")["open_points"] == []
+
+
+# --------------------------------------------------------------------------- the blocks a script calls (builder.py)
+def _book(names):
+    from engines.sheets import builder as B
+    wb = B.banker_workbook("Harbor Biscuit Co", "Test", "", "", middle=("Inputs", "Model"))
+    book = B.assumption_book(wb["Inputs"])
+    for n in names:
+        book.add(n, 0.1, "num", name=n, source="test")
+    return B, wb
+
+
+def _dcf(wb, B, driver=None, **kw):
+    d = {"key": "rev", "label": "Revenue", "start": "rev_start", "growth": "rev_growth", "fmt": "usd", **(driver or {})}
+    return B.dcf_block(wb["Model"], 3, [2027, 2028, 2029], [{k: v for k, v in d.items() if v}], **kw)
+
+
+ODD_BLOCKS = {"a misspelled growth": (dict(driver={"growth": None, "growht": "rev_growth"}), ["growht in drivers", "rev_growth", "Did you mean growth?"]),
+              "an unknown name": (dict(names={"earn_out": "rev_growth"}), ["earn_out in names"]),
+              "growth and step": (dict(driver={"step": "rev_step"}), ["step of Revenue", "rev_step", "growth"])}
+
+
+@pytest.mark.parametrize("case", ODD_BLOCKS)
+def test_a_block_names_the_lines_it_does_not_read(case, tmp_path):
+    kw, words = ODD_BLOCKS[case]
+    from engines.sheets import builder as B
+    B, wb = _book([*(v for v in B.DCF_NAMES.values() if v), "rev_start", "rev_growth", "rev_step", "ebitda_margin"])
+    with pytest.warns(UserWarning, match="Not used"):
+        out = _dcf(wb, B, **kw)
+    assert len(out["open_points"]) == 1 and all(w in out["open_points"][0] for w in words), out["open_points"]
+    wb.save(tmp_path / "a.xlsx")
+    assert out["open_points"][0] in _cover(tmp_path / "a.xlsx")
+
+
+def test_a_multiple_typed_on_a_peer_is_named_and_a_right_block_gets_no_word(recwarn):
+    from engines.sheets import builder as B
+    B, wb = _book([*(v for v in B.DCF_NAMES.values() if v), "rev_start", "rev_growth", "ebitda_margin"])
+    peer = {"name": "Alpha Foods", "source": "10-K", "price": 41.2, "shares": 120, "debt": 800, "cash": 150, "revenue": 2400, "ebitda": 410}
+    assert _dcf(wb, B)["open_points"] == []
+    assert B.comps_table(wb["Model"], 90, [peer])["open_points"] == []
+    assert not [w for w in recwarn if "Not used" in str(w.message)]
+    with pytest.warns(UserWarning, match="ev_ebitda in peers .9.7 for Alpha Foods"):
+        B.comps_table(wb["Model"], 120, [dict(peer, ev_ebitda=9.7)], prefix="second_")
+
+
+def test_every_name_a_block_reads_is_a_name_it_knows():
+    """A new N["..."] in builder.py without its place in the lists would call a used line unused."""
+    from engines.sheets import builder as B
+    src = Path(B.__file__).read_text(encoding="utf-8")
+    known = {*B.DCF_NAMES, *B.DCF_STMT_NAMES, *B.TS_NAMES, *B.LBO_NAMES, *B.MA_NAMES, *B.CA_NAMES, *B._TAIL, "tax_start", "nwc_end"}
+    assert set(re.findall(r"""\bN(?:\.get\(|\[)["'](\w+)["']""", src)) <= known
+    assert {k for k, *_ in B.BRIDGE_ITEMS} == set(B._BRIDGE)
+    assert set(re.findall(r"""\bp(?:\.get\(|\[)["'](\w+)["']""", src[src.index("def select_methods"):src.index("def tv_factor")])) <= set(B._PROFILE)
