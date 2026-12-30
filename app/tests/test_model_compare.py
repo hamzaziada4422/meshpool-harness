@@ -208,6 +208,12 @@ def test_planted_mistakes_are_found_and_nothing_else(MC, case, table):
     assert not any(p == "wrong" for *_, p in lines) or any(r["state"] == "wrong" for r in got.values())
 
 
+def test_a_line_about_a_longer_name_is_not_shown_for_the_shorter_one(MC):
+    key = {"figures": [{"name": "Senior loan", "value": 560, "unit": "SEK m"}, {"name": "Senior loan at the end of FY31", "value": 128, "unit": "SEK m"}]}
+    loan, later = MC.figures("Senior loan at the end of FY31: SEK 141m", key)
+    assert (loan["state"], loan["look"]) == ("missing", []) and (later["state"], later["look"]) == ("wrong", [])       # and a wrong one is said once
+
+
 # ------------------------------------------------------------------------------------------------------- addresses
 
 def cli(*a, **env):

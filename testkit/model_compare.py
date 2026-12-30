@@ -333,8 +333,10 @@ def figures(text: str, key: dict) -> list[dict]:
                      and (not _CASE.search(h) or _CASE.search(f["name"])))
             if exact and row["state"] == "missing":
                 row["state"], row["said"] = "wrong", c[:200]
-            elif not any(_match(n, g, c) == "yes" for g in others for n in rest) and c[:200] != row["said"] and c[:200] not in row["look"] and len(row["look"]) < 3:
+            elif not (others and (len(rest) == 1 or any(_match(n, g, c) == "yes" for g in others for n in rest))) and c[:200] != row["said"] and c[:200] not in row["look"] and len(row["look"]) < 3:
                 row["look"].append(c[:200])
+        if row["state"] == "wrong":                          # said once, not a second time as something to check
+            row["look"] = []
     return out
 
 
@@ -583,7 +585,7 @@ def judge(row: dict, box: Path, ask: Asker, judge_name: str, names) -> dict:
     text = "\n\n".join([
         "You are the reader. An AI tool did this work for a person; you don't know which tool. Mark it by the sheet below, hard and honestly.", page, hard_fails(),
         "# What the person asked, and the answers in the chat\n\n" + blind(asked, names),
-        "# The files\n\n" + (blind("\n".join(f"- {f['file']}: {f['pages']} pages" for f in row["files"]), names) or "No file was made.") +
+        "# The files\n\n" + (blind(_files(row), names) or "No file was made.") +
         (f"\nThe pictures are the first {MAX_PAGES} of {len(pics)} pages." if len(pics) > MAX_PAGES else "") + "\nThe pictures that follow are their pages, in this order.",
         "# truth.md\n\n" + json.dumps({k: v for k, v in key.items()}, ensure_ascii=False),
         "Reply with ONLY JSON: {" + ", ".join(f'"{w}": 0 to 10' for w in weights) +
@@ -644,6 +646,10 @@ def table(rows: list[dict]) -> str:
             grid(["Piece", "Model", "How it ended", "Quality", "Hard fails", "Right", "Wrong", "Missing", "To check", "Time", "Cost, USD"], each))
 
 
+def _files(r: dict) -> str:
+    return ", ".join(f["file"] + (f" ({n} page{'s' * (n != 1)})" if isinstance(n := f.get("pages"), int) else "") for f in r.get("files") or [])
+
+
 def report(out: Path, plan: dict) -> str:
     rows = []
     for job, letters in plan["letters"].items():
@@ -683,7 +689,7 @@ def report(out: Path, plan: dict) -> str:
             c = r.get("calls") or {}
             text += "\n".join([f"### {r['job']}, {r['model']}: {r['state']}" + (f" ({r['why']})" if r["why"] else ""), "",
                                f"{c.get('calls', 0)} calls, {c.get('in', 0):,} tokens in, {c.get('out', 0):,} out. Files: " +
-                               (", ".join(f"{f['file']} ({f['pages']} pages)" for f in r.get("files") or []) or "none") + f". Everything: run/{r['job']}/{r['letter']}", *bits, "", ""])
+                               (_files(r) or "none") + f". Everything: run/{r['job']}/{r['letter']}", *bits, "", ""])
     (out / "report.md").write_text(text, encoding="utf-8")
     _write(out / "report.json", rows)
     return text
