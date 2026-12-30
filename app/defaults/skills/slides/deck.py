@@ -4255,8 +4255,55 @@ def _slide_shapes(shapes, zx=1 / 914400, zy=1 / 914400, dx=0.0, dy=0.0):
         yield from _slide_shapes(x.shapes, kx, ky, ox, oy)
 
 
+_NOTE_MARK = re.compile(r"\s*[(\[]?(?:\d{1,2}|[a-z*†‡§¹²³⁰-⁹])(?:\s?[,;–-]\s?(?:\d{1,2}|[a-z*†‡§]))*[)\]]?\s*")
+
+
+def _raised(text, before):
+    """What a raised run says: "" for the mark of a note, which is no digit of the figure before it, and "²" for the 2 of a square metre."""
+    if not _NOTE_MARK.fullmatch(text):
+        return text
+    if text.strip() in ("2", "3") and (m := re.search(r"([^\s\d]*)\s?[\d.,]*\d\s?(?:m|km|cm|mm|ft)$|(?:^|[\s(,])(?:m|km|cm|ft)$", before[-24:])) and not re.search(_CUR_ANY + r"$", m[1] or ""):
+        return "²" if text.strip() == "2" else "³"
+    return ""
+
+
+def _words_of(frame):
+    """The text of a text frame or a cell as a reader takes it, without the raised marks of notes."""
+    body = getattr(frame, "_txBody", None)
+    body = frame._tc.txBody if body is None and hasattr(frame, "_tc") else body
+    if body is None or not any(r.get("baseline", "0").lstrip("+") not in ("0", "0%") and not r.get("baseline").startswith("-") for r in body.iter(qn("a:rPr"))):
+        return _TYPED_MARK.sub("", frame.text)
+    out = []
+    for par in body.iterchildren(qn("a:p")):
+        said = ""
+        for x in par.iterchildren(qn("a:r"), qn("a:br"), qn("a:fld")):
+            text = "\v" if x.tag == qn("a:br") else "".join(t.text or "" for t in x.iterchildren(qn("a:t")))
+            up = x.find(qn("a:rPr"))
+            said += _raised(text, said) if up is not None and re.match(r"\+?[1-9]", up.get("baseline") or "") else text
+        out.append(said)
+    return _TYPED_MARK.sub("", "\n".join(out))
+
+
+_TYPED_MARK = re.compile(r"(?<=[\d%)])[¹²³⁰-⁹]+|(?<=\d[kmKM])[¹⁰⁴-⁹]+|(?<=\d(?:bn|mn))[¹²³⁰-⁹]+|(?<=[^\W\d_]{4})[¹²³⁰-⁹]+")          # typed as a small digit: "EUR 247.7m¹", "Revenue²"
+
+
 def _text_of(shape):
-    return shape.text_frame.text if getattr(shape, "has_text_frame", False) and shape.has_text_frame else ""
+    return _words_of(shape.text_frame) if getattr(shape, "has_text_frame", False) and shape.has_text_frame else ""
+
+
+def _joined_down(rows, joined):
+    """rows as _grid() takes them, where a name in a cell that goes over several rows stands in each of them: "North" over Pumps and
+    Valves. joined: {(row, column): row of the cell it belongs to}. A figure stays one figure."""
+    first, of_row = {}, {}
+    for (r, k), top in joined.items():
+        of_row.setdefault(r, []).append((k, top))
+    for r, cells in rows:
+        for k, top in of_row.get(r, ()):
+            c = first.get((top, k))
+            if c is not None and cells.get(k) is None:
+                cells[k] = c
+        first.update({(r, k): c for k, c in cells.items() if c is not None and (c.kind != "n" or c.period)} if joined else {})
+        yield r, cells
 
 
 def _title_over(at, texts, alone, page_title):
@@ -4274,7 +4321,7 @@ def _slide_items(prs):
     slides = [(n, s) for n, s in enumerate(prs.slides, 1) if s._element.get("show") not in ("0", "false")]
     shapes = {n: list(_slide_shapes(s.shapes)) for n, s in slides}
     said = [_text_of(x) for n, _ in slides for x, _ in shapes[n]]
-    said += [c.text for n, _ in slides for x, _ in shapes[n] if getattr(x, "has_table", False) and x.has_table for c in x.table.iter_cells()]
+    said += [_words_of(c) for n, _ in slides for x, _ in shapes[n] if getattr(x, "has_table", False) and x.has_table for c in x.table.iter_cells()]
     comma = _comma_locale("\n".join(said))
     out = []
     for n, slide in slides:
@@ -4384,8 +4431,11 @@ def _seen_on(slide, shapes, page_title, comma, foot):
         if getattr(s, "has_table", False) and s.has_table:
             no = count["table"] = count.get("table", 0) + 1
             head = " ".join(_title_over(b, texts, alone, page_title).split())
-            rows = [(r, {c: _cell_of(x.text, comma) for c, x in enumerate(row.cells) if not x.is_spanned}) for r, row in enumerate(s.table.rows)]
-            for x in _grid(rows, head, comma):
+            rows, joined = [], {}
+            for r, row in enumerate(s.table.rows):
+                rows.append((r, {c: _cell_of(_words_of(x), comma) for c, x in enumerate(row.cells) if not x.is_spanned}))
+                joined.update({(r, c): joined.get((r - 1, c), r - 1) for c, x in enumerate(row.cells) if r and x._tc.vMerge and not x._tc.hMerge})
+            for x in _grid(_joined_down(rows, joined), head, comma):
                 yield "table", no, f'table "{head}"' if head else "the table", x
             continue
         space, data = _chart_of(s)
@@ -4748,7 +4798,12 @@ def _rich(el):
     """The words of a cell without the reading aid some languages add above them."""
     if len(el) == 1 and not len(el[0]):
         return el[0].text or ""
-    return "".join(t.text or "" for t in el.iter("{*}t") if not etree.QName(t.getparent()).localname == "rPh")
+    out = ""
+    for t in el.iter("{*}t"):
+        if etree.QName(t.getparent()).localname != "rPh":
+            up = t.getparent().find("{*}rPr/{*}vertAlign")
+            out += _raised(t.text or "", out) if up is not None and up.get("val") == "superscript" else t.text or ""
+    return out
 
 
 def _let_go(el):
@@ -4881,8 +4936,13 @@ def _book_facts(path, need):
                         if times[key] > 12:
                             continue
                     yield no, got
+            joined = {}
+            if size <= _BOOK_ALL:
+                for a, top, b, end in re.findall(rb'mergeCell [^>]*?ref="([A-Z]+)(\d+):([A-Z]+)(\d+)"', z.read(part)):
+                    if int(top) < int(end) < int(top) + 500:
+                        joined.update({(r, _col_no(a.decode())): int(top) for r in range(int(top) + 1, int(end) + 1)})
             try:
-                for x in _grid(rows(), "" if _NO_SHEET_NAME.fullmatch(sheet) else sheet):
+                for x in _grid(_joined_down(rows(), joined) if joined else rows(), "" if _NO_SHEET_NAME.fullmatch(sheet) else sheet):
                     when = f", {x.period}" if x.period and x.period not in x.label else ""
                     out.append(_Fact("", f"{sheet}!{_col_name(x.col)}{x.row}", f"{x.label}{when}: {x.shown}".lstrip(", :"), x.words, x.value, x.step, x.unit, x.cur, x.period, x.raw, x.more, x.label, x.shown, x.end, x.names, x.row, x.col))
             except _Unread:
@@ -5043,22 +5103,28 @@ def _docx_facts(path):
     w = "{" + body.nsmap["w"] + "}"
 
     def said(el):
-        return "".join("\t" if x.tag == w + "tab" else "\n" if x.tag == w + "br" else x.text or "" for x in el.iter(w + "t", w + "tab", w + "br"))
+        out = ""
+        for x in el.iter(w + "t", w + "tab", w + "br"):
+            up = x.getparent().find(f"{w}rPr/{w}vertAlign") if x.tag == w + "t" else None
+            out += "\t" if x.tag == w + "tab" else "\n" if x.tag == w + "br" else _raised(x.text or "", out) if up is not None and up.get(w + "val") == "superscript" else x.text or ""
+        return _TYPED_MARK.sub("", out)
     comma, out, section, lead, tables, pars = _comma_locale("\n".join(said(p) for p in body.iter(w + "p"))), [], [], [], 0, 0
     if not said(body).strip():
         raise _Unread("holds no text that can be read")
 
     def table(t):
-        rows = []
+        rows, joined = [], {}
         for r, tr in enumerate(t.iterchildren(w + "tr"), 1):
             cells, k = {}, 0
             for tc in tr.iterchildren(w + "tc"):
                 span, merged = tc.find(f"{w}tcPr/{w}gridSpan"), tc.find(f"{w}tcPr/{w}vMerge")
                 if merged is None or merged.get(w + "val") == "restart":
                     cells[k] = _cell_of(" ".join(said(p) for p in tc.iterchildren(w + "p")), comma)
+                else:
+                    joined[r, k] = joined.get((r - 1, k), r - 1)
                 k += int(span.get(w + "val") or 1) if span is not None else 1
             rows.append((r, cells))
-        return rows
+        return list(_joined_down(rows, joined))
     for el in body.iter(w + "p", w + "tbl"):
         if el.tag == w + "tbl":
             tables += 1
@@ -5183,6 +5249,11 @@ def _html_facts(text):
         raise _Unread("is damaged or not a web page") from None
     for x in list(root.iter("script", "style", "noscript", "template", "svg")):
         x.drop_tree()
+    for x in list(root.iter("sup")):
+        last = x.getprevious()
+        x.text = _raised(x.text_content(), (last.tail if last is not None else x.getparent().text) or "")
+        for c in list(x):
+            x.remove(c)
     comma, out, tables, section, lead = _comma_locale(root.text_content()), [], 0, [], []
     blocks = {"p", "li", "h1", "h2", "h3", "h4", "h5", "h6", "div", "td", "th", "dd", "dt", "blockquote", "figcaption", "caption", "section", "article", "body", "pre", "span", "main", "table", "ul", "ol"}
 
@@ -5199,7 +5270,7 @@ def _html_facts(text):
         if el.tag == "table":
             if el.find(".//table") is not None:
                 continue                                         # a table that only lays out the page
-            tables, rows, below = tables + 1, [], {}
+            tables, rows, below, joined = tables + 1, [], {}, {}
             for r, tr in enumerate(el.iter("tr"), 1):
                 cells, k = {}, 0
                 for td in tr.iterchildren("td", "th"):
@@ -5207,13 +5278,14 @@ def _html_facts(text):
                         k += 1
                     cells[k] = _cell_of(" ".join(td.text_content().split()), comma)
                     wide, deep = (int(re.sub(r"\D", "", td.get(a) or "") or 1) for a in ("colspan", "rowspan"))
+                    joined.update({(q, k): r for q in range(r + 1, r + min(deep, 200))})
                     for q in range(k, k + min(wide, 200)):
                         below[q] = r + deep
                     k += wide
                 rows.append((r, cells))
             title = el.find("caption")
             title = title.text_content() if title is not None else ", ".join(h.text for h in [*section, *lead])
-            out += [_fact(x, f"table {tables}, row {x.row}") for x in _grid(rows, title, comma)]
+            out += [_fact(x, f"table {tables}, row {x.row}") for x in _grid(_joined_down(rows, joined), title, comma)]
             continue
         if any(isinstance(a.tag, str) and a.tag == "table" and a.find(".//table") is None for a in el.iterancestors()):
             continue
@@ -5589,7 +5661,7 @@ class _Page:
         self.sources = source
         self.texts = [t for s, t in texts if t.strip() and t not in source]
         self.remarks = " ".join(p for _, t in texts for p in re.split(r"[\n\v]", t) if re.match(r"(?i)\s*(?:[*†¹]|notes?\b|remarque|hinweis|anmerkung|ملاحظة)", p))
-        self.tables = [[[" " * (not k and _set_in(c)) + c.text if not c.is_spanned else "" for k, c in enumerate(row.cells)] for row in s.table.rows] for s, _ in _slide_shapes(slide.shapes) if getattr(s, "has_table", False) and s.has_table]
+        self.tables = [[[" " * (not k and _set_in(c)) + _words_of(c) if not c.is_spanned else "" for k, c in enumerate(row.cells)] for row in s.table.rows] for s, _ in _slide_shapes(slide.shapes) if getattr(s, "has_table", False) and s.has_table]
 
 
 def _others_of(fits, f):
