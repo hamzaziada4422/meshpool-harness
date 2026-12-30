@@ -370,7 +370,7 @@ class Machine:
                 left[u] -= 1
                 if not left[u]:
                     order.append(u)
-        why = dict.fromkeys(left.keys() - set(order), "it is worked out in a circle, or from cells that are")
+        why = dict.fromkeys(left.keys() - set(order), _ROUND)
         keep, cells, ranges = {k: self.v.get(k) for k in left}, {k: own.get(k) for k in new}, (self._cells, self.columns)
         stir = set(new)                                                # new, or something it reads has changed
         try:
@@ -391,7 +391,7 @@ class Machine:
                     self.dark = self.dark or v is _LOST
                     stir.update(then[k])
             unsure = self._rests(new, reads)
-            no = {k: why[k] if self.v.get(k) is _LOST else self.lost[unsure[k]] for k in wanted if self.v.get(k) is _LOST or k in unsure}
+            no = {k: why[k] if self.v.get(k) is _LOST else unsure[k] for k in wanted if self.v.get(k) is _LOST or k in unsure}
             return {k: self.v.get(k) for k in wanted if k not in no}, no
         finally:
             self.v.update(keep)
@@ -405,26 +405,39 @@ class Machine:
                     own[k] = x
 
     def _rests(self, new: dict, reads: dict) -> dict:
-        """{cell: the cell that is not trusted behind it}, with the new cells in place. A figure that rests on one is not promised, even when the
-        repair leaves that one alone: nobody has checked what it is today."""
-        if not self.lost:
+        """{cell: why it isn't sure}: what rests on a formula that is not trusted or on a circle, with the new cells in place. Such a figure is not
+        promised, even when the repair leaves the cause alone: nobody has checked what it is today, and a circle stops where the rounds end."""
+        if not self.lost and not self.loops:
             return {}
         if self._dim is None:
-            self._dim = self._spread(self.lost, {}, {})
+            self._dim = self._spread({}, {})
         if not any(k in self._dim or any(q in self._dim for q in reads[k]) for k in new):
             return self._dim
-        return self._spread(self.lost, new, reads)
+        return self._spread(new, reads)
 
-    def _spread(self, lost, new: dict, reads: dict) -> dict:
-        out = {k: k for k in lost if k not in new}
+    def _spread(self, new: dict, reads: dict) -> dict:
+        def then(k) -> list:
+            return [u for u in self.users.get(k, ()) if u not in new] + [u for u in new if k in reads[u]]
+        round_ = set(self.loops)                                       # in a circle or behind one: what the new cells free leaves it
+        left = {k: sum(q in round_ for q in (reads[k] if k in new else self.needs(k))) for k in round_}
+        free = [k for k, n in left.items() if not n]
+        while free:
+            k = free.pop()
+            round_.discard(k)
+            for u in then(k):
+                if u in round_:
+                    left[u] -= 1
+                    if not left[u]:
+                        free.append(u)
+        out = {k: v for k, v in self.lost.items() if k not in new}
         todo = list(out)
         while todo:
             k = todo.pop()
-            for u in [u for u in self.users.get(k, ()) if u not in new] + [u for u in new if k in reads[u]]:
+            for u in then(k):
                 if u not in out:
                     out[u] = out[k]
                     todo.append(u)
-        return out
+        return {**dict.fromkeys(round_, _ROUND), **out}
 
     def _anew(self, x: Cell, new: bool, why: dict):
         """The figure of a cell while others are repaired; the reason goes into `why` when it is not known."""
@@ -479,6 +492,7 @@ class Machine:
             self.v.update(keep)
 
 
+_ROUND = "it is worked out in a circle, or from cells that are"
 _STUMBLES = (_Unknown, Unsupported, RecursionError, TypeError, IndexError, KeyError, ValueError, OverflowError)
 _FAST = {"+": operator.add, "-": operator.sub, "*": operator.mul}
 

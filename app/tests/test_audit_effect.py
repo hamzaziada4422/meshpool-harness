@@ -272,13 +272,43 @@ def test_a_number_kept_as_text_that_still_counts_changes_nothing(tmp_path):
     assert got["effect"] and got["weight"] == 0 and not got["effect_why"], got
 
 
-@pytest.mark.parametrize("cell, formula, word", [("B4", "=-B7*0.1", "Model!B4 comes out differently"), ("B4", '=-CUBEVALUE("x","y")', "CUBEVALUE"), ("B4", '=-LEN(CELL("filename",A1))', "CELL")])
+@pytest.mark.parametrize("cell, formula, word", [("B4", "=-B7*0.1", "circle|differently"), ("B4", '=-CUBEVALUE("x","y")', "CUBEVALUE"), ("B4", '=-LEN(CELL("filename",A1))', "CELL")])
 def test_a_result_that_rests_on_a_cell_nobody_can_work_out(cell, formula, word, tmp_path):
     """The only result reads the cell: None with the reason, never a guess and never "changes nothing"."""
     wb = A.plant(A.small(), ("Summary", "B1", f"=Model!D7+0*Model!{cell}"), ("Summary", "A2", None), ("Summary", "B2", None), ("Model", "D5", "=SUM(D4:D4)"), ("Model", cell, formula))
     wb.calculation.iterate = True
     got, _ = _effect(wb, _calc(tmp_path, {"a": wb})["a"], ("Model", "D5", "=SUM(D3:D4)"))
-    assert got["effect"] is None and got["weight"] == 0 and word in got["effect_why"], got
+    assert got["effect"] is None and got["weight"] == 0 and any(w in got["effect_why"] for w in word.split("|")), got
+
+
+def test_a_circle_is_never_promised_and_its_repair_is(tmp_path):
+    """The figure of a circle depends on how many rounds were made. Here it has settled to the last digit, which no reader can know, so the evaluator
+    agrees with every cell of it: a result behind it still isn't promised. The repair that takes the circle out is known."""
+    from engines.sheets import effect
+    from engines.sheets.graph import Book
+    wb = A.plant(A.small(), ("Summary", "B1", "=Model!D7+0*Model!B4"), ("Summary", "A2", None), ("Summary", "B2", None), ("Model", "D5", "=SUM(D4:D4)"), ("Model", "B4", "=-B7*0.1"))
+    wb.calculation.iterate = True
+    vals = _calc(tmp_path, {"a": wb})["a"]
+    net = 30 * .75 / (1 + .75 * .1)
+    for at, v in (("B4", -net * .1), ("B5", 30 - net * .1), ("B6", -(30 - net * .1) * .25), ("B7", net)):
+        vals["Model"][at].value = v
+    b = Book(wb, vals)
+    m = shake.Machine(b)
+    assert not m.lost and m.loops
+    fs = [_fix("Model", "D5", "=SUM(D3:D4)"), _fix("Model", "B4", -5)]
+    effect.attach(b, fs, m)
+    assert fs[0]["effect"] is None and "circle" in fs[0]["effect_why"], fs[0]
+    both = effect.combined(b, fs, m)
+    assert [round(e["fixed"], 6) for e in both["effect"] if e["cell"] == "Summary!B1"] == [23.475], both
+    assert fs[1]["effect"] and all(e["now"] == e["fixed"] or e["cell"].startswith("Model!B") for e in fs[1]["effect"]), fs[1]
+
+
+def test_a_circle_somewhere_else_takes_nothing_from_the_others(tmp_path):
+    slip = A.SLIPS["total skips a line"]
+    wb = A.plant(A.small(), slip, ("Inputs", "D1", "=E1*0.5+1"), ("Inputs", "E1", "=D1*0.5"))
+    wb.calculation.iterate = True
+    got, _ = _effect(wb, _calc(tmp_path, {"a": wb})["a"], (slip[0], slip[1], slip[3]))
+    assert {e["cell"] for e in got["effect"]} >= {"Summary!B1", "Summary!B2"} and got["weight"] > 0, got
 
 
 @pytest.mark.parametrize("formula", ['=-CUBEVALUE("x","y")', '=-LEN(CELL("filename",A1))'])
