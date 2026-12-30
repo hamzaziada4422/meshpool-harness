@@ -190,6 +190,44 @@ def _r1c1(formula: str, row: int, col: int) -> str:
     return "".join(out)
 
 
+def _by_name(formula: str, row: int, col: int, names: dict) -> list:
+    """The pattern of a formula piece by piece, each a pair: (as written, where the named cell lies from here). h_revenue_2027 / h_revenue_2026 in one
+    column and h_revenue_2028 / h_revenue_2027 in the next are one formula, and so is a tax rate that has the same name in both."""
+    try:
+        toks = Tokenizer(formula).items
+    except Exception:
+        return [(formula, None)]
+    out = []
+    for t in toks:
+        at = names.get(t.value.lower()) if t.type == Token.OPERAND and t.subtype == Token.RANGE else None
+        out.append((_r1c1("=" + t.value, row, col), (at[0], at[1] - row, at[2] - col) if at else None))
+    return out
+
+
+def _named_cells(defined: list) -> dict:
+    """{name in small letters: (sheet, row, column)} of the names that stand for one cell. A name two sheets use for themselves is left out."""
+    out: dict = {}
+    for name, text in defined:
+        m = re.fullmatch(r"('(?:[^']|'')+'|[^'!:,()]+)!\$?([A-Z]{1,3})\$?(\d+)", str(text or ""))
+        at = (m[1].strip("'").lower(), int(m[3]), column_index_from_string(m[2])) if m else None
+        out[name.lower()] = at if out.get(name.lower(), at) == at else None
+    return out
+
+
+def _alike(row: int, cells: dict, names: dict) -> list:
+    """The columns of a row in groups of one formula, the largest group first. `cells`: {column: formula}."""
+    groups: list = []
+    for c, f in cells.items():
+        mine = _by_name(f, row, c, names)
+        for g in groups:
+            if len(g[0]) == len(mine) and all(a[0] == b[0] or a[1] is not None and a[1] == b[1] for a, b in zip(g[0], mine)):
+                g[1].append(c)
+                break
+        else:
+            groups.append((mine, [c]))
+    return sorted((g[1] for g in groups), key=len, reverse=True)
+
+
 def _tarjan(graph: dict) -> list[list]:
     index, low, on, stack, sccs, counter = {}, {}, set(), [], [], [0]
     for root in list(graph):
@@ -386,6 +424,7 @@ def validate(path: str, rules: dict | None = None, recompute: dict | None = None
                     c.value = "\u200b" + c.value
     sheets = set(wb.sheetnames)
     names_raw = _defined_names(wb)
+    named = _named_cells(names_raw)
     names = {}
     for n, dest in names_raw:
         names[n.upper()] = dest if dest and "#REF!" not in str(dest) else None
@@ -572,6 +611,8 @@ def validate(path: str, rules: dict | None = None, recompute: dict | None = None
             if not common:
                 continue
             odd = [c for c in fc if pats[c] != common[0][0]]
+            if odd and named and all(isinstance(ws.cell(r, c).value, str) for c in fc):      # names with the year in them differ in every column
+                odd = sorted(c for g in _alike(r, {c: ws.cell(r, c).value for c in fc}, named)[1:] for c in g)
             if odd:
                 odd_cells = [f"{get_column_letter(c)}{r}" for c in odd]
                 cells = ", ".join(odd_cells)

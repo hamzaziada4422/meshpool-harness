@@ -388,3 +388,35 @@ def test_an_empty_reply_with_nothing_to_tell_is_still_an_error(tmp_path, monkeyp
     from meshpool_harness.agent.core import Agent
     a = Agent.__new__(Agent)
     assert a._draft_stands({}) == "" and a._draft_stands({"drafts": [("Done.", set())]}) == ""
+
+
+# ------------------------------------------------------------------------------------------------ names with the year in them
+def _ratios(odd=False, years=range(2023, 2029)):
+    """A tab of ratios whose formulas read names such as h_sales_2025, as a finance engine writes them; `odd`: 2027 takes the profit of 2026."""
+    from openpyxl.workbook.defined_name import DefinedName
+    ys = list(years)
+    wb = A.book(Lines=[["EUR m", *ys], ["Sales", *[100 + 7 * k for k in range(len(ys))]], ["Profit", *[12 + k for k in range(len(ys))]], ["Tax rate", .25]],
+                Ratios=[["Ratio", *ys], ["Net margin"], ["Growth", "n/a"]])
+    wb.defined_names["tax_rate"] = DefinedName("tax_rate", attr_text="Lines!$B$4")
+    for k, y in enumerate(ys, 2):
+        for r, n in ((2, "sales"), (3, "profit")):
+            wb.defined_names[f"h_{n}_{y}"] = DefinedName(f"h_{n}_{y}", attr_text=f"Lines!${A.L(k)}${r}")
+        wb["Ratios"][f"{A.L(k)}2"] = f"=h_profit_{y - (odd and y == 2027)}*(1-tax_rate)/h_sales_{y}"
+        if k > 2:
+            wb["Ratios"][f"{A.L(k)}3"] = f"=h_sales_{y}/h_sales_{y - 1}-1"
+    return wb
+
+
+def _x8(tmp_path, wb) -> list:
+    from engines.forge.validate_xlsx import validate
+    p = tmp_path / "ratios.xlsx"
+    wb.save(p)
+    return [f["cells"] for f in validate(str(p))["failures"] if f["rule"] == "X8"]
+
+
+def test_formulas_with_a_name_for_each_year_are_one_formula(tmp_path):
+    assert _x8(tmp_path, _ratios()) == []
+
+
+def test_a_name_of_the_wrong_year_is_still_unlike_its_row(tmp_path):
+    assert _x8(tmp_path, _ratios(odd=True)) == [["F2"]]
