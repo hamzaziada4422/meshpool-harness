@@ -67,12 +67,23 @@ def _text(data: bytes, name: str = "") -> str:
     return docread.decode_text(data).replace("\0", "")
 
 
-def note(name: str, path: str, data: bytes, shown: bool = False) -> str:
-    """The bracketed note for one attached file. shown: an image the model sees in this message."""
+def _start(data: bytes | Path) -> tuple[bytes, int]:
+    """(the bytes a note needs, the size of the file). data: the bytes, or the file that holds them: of a long one only
+    the start is read, so 100 MB never goes through memory for a note of three lines."""
+    if not isinstance(data, Path):
+        return data, len(data)
+    with open(data, "rb") as f:
+        return f.read(INLINE_TEXT + 1), data.stat().st_size
+
+
+def note(name: str, path: str, data: bytes | Path, shown: bool = False) -> str:
+    """The bracketed note for one attached file. data: its bytes, or the file that holds them. shown: an image the
+    model sees in this message."""
+    data, whole = _start(data)
     if not data:
         return (f"[The user sent a file: '{name}', saved at: {path}. It is empty (0 bytes): its download or copy may not have "
                 "finished, or it is still only in the cloud. Say so, and ask for it to be downloaded or copied again and attached.]")
-    k, size = kind(name, data), _size(len(data))
+    k, size = kind(name, data), _size(whole)
     if k == "image":
         if shown:
             return f"[The user attached an image: '{name}'. It is shown to you with this message and saved at: {path}]"
@@ -93,7 +104,7 @@ def note(name: str, path: str, data: bytes, shown: bool = False) -> str:
                 "text, tables and slides of these files, before answering, instead of asking the user to paste the "
                 "contents.]")
     if k == "text":
-        if len(data) <= INLINE_TEXT:
+        if whole <= INLINE_TEXT:
             body = _text(data, name).replace("```", "``​`")
             return (f"[The user sent a text file: '{name}'. Its content is included below. The file is also saved at: "
                     f"{path}]\n```\n{body.rstrip()}\n```")
@@ -150,10 +161,13 @@ def as_png(data: bytes) -> bytes | None:
         return None
 
 
-def shown_image(name: str, data: bytes) -> dict | None:
-    """{"name", "mime", "data"} for an attached image file a vision model can be shown, converted when needed."""
+def shown_image(name: str, data: bytes | Path) -> dict | None:
+    """{"name", "mime", "data"} for an attached image file a vision model can be shown, converted when needed. data: its
+    bytes, or the file that holds them."""
     if kind(name) != "image":
         return None
+    if isinstance(data, Path):
+        data = data.read_bytes()
     ext = Path(name).suffix.lower()
     mime = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".jfif": "image/jpeg",
             ".gif": "image/gif", ".webp": "image/webp"}.get(ext)

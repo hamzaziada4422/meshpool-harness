@@ -2233,39 +2233,36 @@ class Session:
         and says of each what it is and how to read it (attach_notes.py, the Hermes way); what the agent makes
         still goes to the folder. An image file a model can be shown (converted to PNG when needed) is kept in
         self._file_images for the message, after the shown_before images the composer sent."""
-        import base64
         from meshpool_harness import attach_notes as AN
         from meshpool_harness import project_store as PS
         from meshpool_harness.ui import workbench as W
         if not self.workdir:
             raise ValueError("This chat has no folder to save files in.")
         here, kept, notes, items, origs = [], [], [], [], []
-        for f in files:
-            f = f if isinstance(f, dict) else {}
-            try:
-                data = base64.b64decode(f.get("data", "") or "")
-            except (ValueError, TypeError):
-                raise ValueError(f"Couldn't read {f.get('name') or 'the file'}.")
+        for f, data in [(f, self._file_sent(f)) for f in (f if isinstance(f, dict) else {} for f in files)]:     # all there before one is saved
             name = Path(str(f.get("name") or "file")).name
+            size = data.stat().st_size if isinstance(data, Path) else len(data)
             orig = str(f.get("orig") or "")
             try:                                     # the user's own file, dropped on the window: same name and size
-                if orig and Path(orig).is_file() and Path(orig).name == name and Path(orig).stat().st_size == len(data):
+                if orig and Path(orig).is_file() and Path(orig).name == name and Path(orig).stat().st_size == size:
                     origs.append(orig)
             except OSError:
                 pass
             same = W.find_same(Path(self.workdir), Path(name).name, data)
             if same and "\n" not in same:            # (a line cannot name it: it is kept under a name of one line)
-                here.append(same)
-                notes.append({"name": name, "path": same, "reused": True})
-                items.append((name, same, data))
+                if same not in here:
+                    here.append(same)
+                    notes.append({"name": name, "path": same, "reused": True})
+                    items.append((name, same, data))
                 continue
             box = self.attachments_dir()
             box.mkdir(parents=True, exist_ok=True)
-            r = W.attach_to(box, name, data)
+            r = W.attach_to(box, name, data, reuse=True)      # sent again (twice, or after a send that failed): one copy
             p = str(box / r["path"])
-            kept.append(p)
-            notes.append({"name": name, "path": p, "attached": True})
-            items.append((name, p, data))
+            if p not in kept:
+                kept.append(p)
+                notes.append({"name": name, "path": p, "attached": True})
+                items.append((name, p, data))
         self._attached = notes                       # the app says where each one is (session_action "attached")
         where = "this chat's folder" if PS.is_scratch(self.workdir) else "the project folder"
         # The line naming the files stands before the notes only the model reads (_save_images may have added some):
@@ -2278,8 +2275,8 @@ class Session:
             said.append(f"[meshpool] The user's own file{'s are' if len(origs) > 1 else ' is'} at: {', '.join(origs)}. "
                         "Read the attached copy; do not search for it.")
         for name, path, data in items:
-            img = AN.shown_image(name, data)
-            shown = bool(img) and shown_before + len(self._file_images) < AN.SHOWN_IMAGES
+            img = AN.shown_image(name, data) if shown_before + len(self._file_images) < AN.SHOWN_IMAGES else None
+            shown = bool(img)
             if shown:
                 self._file_images.append(img)
             said.append(AN.note(name, path, data, shown=shown))
@@ -2289,6 +2286,18 @@ class Session:
         if said:
             out += "\n\n\u200b" + "\n\n".join(said)
         return out
+
+    def _file_sent(self, f: dict) -> bytes | Path:
+        """What came with one attached file: the file the page uploaded ahead of the message ({"upload"}), which is never
+        read whole here, or its bytes inside the message ({"data"}: the terminal, a pasted picture, older callers)."""
+        import base64
+        from meshpool_harness.ui import workbench as W
+        if "upload" in f:
+            return W.uploaded(f["upload"], f.get("name"))
+        try:
+            return base64.b64decode(f.get("data", "") or "")
+        except (ValueError, TypeError):
+            raise ValueError(f"Couldn't read {f.get('name') or 'the file'}.")
 
     def _save_images(self, text: str, images: list) -> str:
         """The pictures the composer sent go to the model as pictures (at most AN.SHOWN_IMAGES); each one is also
@@ -5464,6 +5473,10 @@ def session_action(sid: str, act: str, b: dict) -> dict:
         s._attached = []
         r = s.send(b.get("text", ""), images=b.get("images") or None, interrupt=bool(b.get("interrupt")),
                    files=b.get("files") or None)
+        for f in b.get("files") or []:               # only now: after a send that failed the page sends the same ones again
+            if isinstance(f, dict) and f.get("upload"):
+                from meshpool_harness.ui import workbench as W
+                W.forget_upload(f["upload"])
         return dict(s.view(since), sent=r, attached=list(getattr(s, "_attached", None) or []))
     if act == "take_back":                          # a message sent while the agent worked, back to the box
         return dict(s.view(since), taken=s.take_back())
