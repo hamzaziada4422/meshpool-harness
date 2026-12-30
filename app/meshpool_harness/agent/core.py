@@ -6286,7 +6286,7 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
                 self._track_progress(calls, step_out, g)
                 self._watch_rebuilds(calls, g)          # EDITA_RUN_PLAN 1.1: rebuilds that change nothing stop the build
                 step_note = self._step_budget(g)        # counts every step, so it runs even when another guard speaks
-                looked = self._same_file_looks(calls, g)     # counts every step too
+                looked = self._same_file_looks(calls, g, self._step_said(calls))     # counts every step too
                 note = self._refusal_escalation(g) or looked or self._budget_escalation(g, turn) or step_note
                 if note:
                     self.messages.append({"role": "user", "content": "[meshpool] " + note})

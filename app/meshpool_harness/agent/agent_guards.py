@@ -13,6 +13,7 @@ import re
 import time
 
 from meshpool_harness import config
+from meshpool_harness.agent import file_looks as FL
 from meshpool_harness.agent import mcp_assist as MA
 from meshpool_harness.agent import repeats as RP
 from meshpool_harness.core import usage
@@ -848,51 +849,85 @@ class GuardsMixin:
                     "once more, and answer. Do not write new probe scripts.")
         return ""
 
-    _LOOKED_FILE = re.compile(r"([^\\/\"'\n=(]*\.(?:pptx|docx|xlsx|xlsm))\b", re.I)
+    def _step_said(self, calls: list) -> list:
+        """The answer to each call of this step, in the order of the calls (a call that was held back has one too)."""
+        said = {m.get("tool_call_id"): m.get("content") for m in self.messages[-(len(calls) + 40):] if m.get("role") == "tool"}
+        return [str(said.get(c.get("id")) or "") for c in calls]
 
-    def _same_file_looks(self, calls: list, g: dict) -> str:
-        """Step after step that only looks at the same Office file. "Slide 3 has too much text, make it lighter" on a slide
+    _LOOKED_FILE = FL.ENDS
+
+    def _same_file_looks(self, calls: list, g: dict, outputs: list | None = None) -> str:
+        """Step after step that only looks at the same Office or PDF file. "Slide 3 has too much text, make it lighter" on a slide
         with four words: a real model read the file 25 times in seven minutes, each time with a new command, changed
         nothing and said nothing (24 December 2026). New files and new commands are exploring, so no other guard saw it.
-        After six looks the model is told to change it or say what it found; much later tools go off and it answers."""
-        import json as _json
+        After six looks the model is told to change it or say what it found; much later tools go off and it answers.
+        outputs: what each call showed. A look that shows a page, slide, sheet, range or text not seen before in this turn is
+        reading: it takes one look off the count, so a report of 200 pages is read to its end (file_looks.py)."""
+        looked: dict = {}                                       # file -> what this step added to what is known of it
         try:
-            named = set()
-            for c in calls:
-                raw = str(c.get("function", {}).get("arguments", "") or "")
-                try:
-                    vals = _json.loads(raw)
-                    raw = "\n".join(str(v) for v in vals.values()) if isinstance(vals, dict) else raw
-                except ValueError:
-                    pass
+            files = None
+            for i, c in enumerate(calls):
+                f = c.get("function", {})
+                tool = str(f.get("name", "")).rsplit("__", 1)[-1]
+                raw, args = FL.said(tool, str(f.get("arguments", "") or ""))
+                out = outputs[i] if outputs is not None and i < len(outputs) else None
+                if _waiting(c, out):
+                    continue
+                written = g.setdefault("look_scripts", {})
                 if self._SAVES.search(raw):              # a script that writes the file, also one that stopped half way: that is
                     g["looks"] = {}                         # work ("you looked in 6 steps" came for a deck that was not made yet)
+                    for s in FL.scripts(raw):
+                        written.pop(s, None)
                     continue
-                named |= {m.group(1).strip().lower() for m in self._LOOKED_FILE.finditer(raw)}
-            now = tuple(sorted((p.name, p.stat().st_mtime_ns, p.stat().st_size) for p in Path(self.root).iterdir()
-                               if p.suffix.lower() in (".pptx", ".docx", ".xlsx", ".xlsm") and not p.name.startswith("~$")))
+                own = FL.scripts(raw)
+                if not FL.ENDS.search(raw) and not own & set(written):
+                    continue
+                if files is None:
+                    files = FL.there(self.root)
+                    now = (tuple(sorted(x for v in files.values() for x in v)), self.ws.edits)
+                    if g.get("look_sig", now) != now:           # a file was made or changed: that is work, not looking
+                        g["looks"], g["look_ground"], g["look_told"] = {}, {}, {}
+                    g["look_sig"] = now
+                named = FL.names(raw, files)
+                if named and ("<<" in raw or args.get("content") or args.get("input")):      # a script that reads the file: running it is a look at it
+                    written.update(dict.fromkeys(own, named))
+                for s in own & set(written):
+                    named = named | written[s]
+                if not named:
+                    continue
+                failed = out is not None and bool(re.match(r"(?:ERROR: |\[exit [1-9]\d*\]|\[meshpool\] Not run)|"
+                                                           r"(?s:.{0,200}?)Process exited with code (?!0\b)", str(out)))
+                made = FL.made_files(self.root, raw, g.get("t0", time.time())) if out is not None else []
+                for n in named:
+                    st = g.setdefault("look_ground", {}).setdefault(n, {})
+                    was = looked.get(n, 1)
+                    looked[n] = min(was, FL.brings(st, tool, raw, args, out, failed, made) if out is not None else 1)
         except OSError:
             return ""
-        edits = self.ws.edits
-        if g.get("look_sig") != (now, edits):                  # a file was made or changed: that is work, not looking
-            g["look_sig"], g["looks"] = (now, edits), {}
+        if not looked:
             return ""
-        looks = g.setdefault("looks", {})
-        for n in named:
-            looks[n] = looks.get(n, 0) + 1
-        if not named or g.get("hard_wrap"):
+        looks, told = g.setdefault("looks", {}), g.setdefault("look_told", {})
+        for n, d in looked.items():
+            looks[n] = max(0, looks.get(n, 0) + d)
+            if not looks[n]:
+                told.pop(n, None)
+        if g.get("hard_wrap"):
             return ""
-        name = max(named, key=lambda n: looks[n])
-        n, book = looks[name], name.endswith(("xlsx", "xlsm"))      # a workbook is also read to answer questions about it
+        name = max(looked, key=lambda n: looks[n])
+        n, book = looks[name], name.endswith((".xlsx", ".xlsm", ".xls", ".xlsb", ".ods"))      # a workbook is also read to answer questions about it
         first, last = (12, 30) if book else (6, 14)
-        if n == last:
+        if n >= last:
             g["hard_wrap"] = True
-            return (f"You have looked at {name} in {n} steps and changed nothing. Tools are off now. Answer the user: what the file "
-                    "really has where they pointed, what you would change, and one short question if you need their choice.")
-        if n in (first, first + 4):
-            return (f"You have looked at {name} in {n} steps and changed nothing. You know enough. Make the smallest change that does "
-                    "what the user asked, now. If the file is not as they describe it (the slide they call crowded has four words), "
-                    "do not look further: tell them what is there, say what you suggest, and ask one short question.")
+            looks[name] = first + 4                             # if the turn goes on after its answer, it ends again a little later
+            return (f"You have looked at {name} in {n} steps that showed nothing new, and changed nothing. Tools are off now. Answer the "
+                    "user: what the file really has where they pointed, what you would change, and one short question if you need their choice.")
+        due = 2 if n >= first + 4 else 1 if n >= first else 0
+        if due > told.get(name, 0):
+            told[name] = due
+            return (f"You have looked at {name} in {n} steps that showed nothing new, and changed nothing. You know enough. If they asked "
+                    "a question, answer it now; if they asked for a change, make the smallest one that does it. If the file is not as they "
+                    "describe it (the slide they call crowded has four words), do not look further: tell them what is there, say what you "
+                    "suggest, and ask one short question.")
         return ""
 
     def _step_budget(self, g: dict) -> str:
