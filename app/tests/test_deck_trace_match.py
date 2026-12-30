@@ -138,3 +138,10 @@ def test_a_check_that_breaks_never_stops_the_save(here, monkeypatch):
     monkeypatch.setattr(deck, "_trace", lambda *a, **k: 1 / 0)
     faults, said = saved(deck_of("rounding", here), "still.pptx")
     assert (here / "still.pptx").is_file() and "not checked" in said and not all_traced(said)
+
+
+@pytest.mark.parametrize("text,found", [
+    ("12%", False), ("41%", True), ("9.5%", True), ("45%", True), ("7%", True), ("120%", False), ("EUR 0.4m", False), ("EUR 41m", False), ("1.2k", True), ("EUR 1,200", True), ("41", True), ("EUR 8.9m", True)])
+def test_per_cent_and_amounts_are_looked_up_apart(text, found):
+    from deck import _blob_nums, _found_in
+    assert _found_in(text, _blob_nums("orders 1,200\nshare 41%\nmargin 0.095\nreturns 45 percent\nchurn %,7\nrevenue 8912")) == found

@@ -827,33 +827,48 @@ _READS_ONE_WAY = re.compile(r"(?:[A-Za-z_]+\d*|\d+(?:\.\d+)?|[-:;()\"])?(?:[ \t]
 _MAY_BELONG = re.compile(r"\d(?:\.|[ \t]+)\d{3}(?!\d)|\d[ \t]+[A-Za-z]")               # 1 234, 70.621 and 5 lakh
 
 
+class _Nums(list):
+    """The numbers of the material, in order. rates: those that stand as per cent, plain: the others."""
+    rates = plain = ()
+
+
+_NO_RATE = re.compile(r"(?<![\d.])\d+(?:\.\d+)?(?![\d.]*\d|\s*(?:%|٪|per ?cent\b))")
+
+
 def _blob_nums(blob):
     """Every number of the material without its sign, each once and in order, so that one is found without a walk over all."""
-    out, odd = set(), []
+    out, rates, odd = set(), set(), []
     for line in str(blob).split("\n"):                       # most rows of a large sheet hold plain numbers, which read one way only
         if _MAY_BELONG.search(line) or not _READS_ONE_WAY.fullmatch(line):
             odd.append(line)
         else:
             out |= {float(x) for x in re.findall(r"\d+(?:\.\d+)?", line)}
-    blob = "\n".join(odd)
+    plain, blob = set(out), "\n".join(odd)
     for t in dict.fromkeys([blob, _clean_scan(blob), *_readings(blob)]):
         for val, mant, mult, is_pct, *_ in _extract_refs(t):
             out |= {abs(val), abs(mant), *([abs(mant) / 100] if is_pct else [])}
-        out |= {float(x) for x in re.findall(r"\d+(?:\.\d+)?", _clean_scan(t))}
-    out |= {float(re.sub(r"\s", "", x)) for x in re.findall(r"(?<!\d)\d{1,3}(?:[ \u00a0\u202f]\d{3})+(?!\d)", str(blob))}       # "volume,1 230 tonnes"
-    return sorted(out)
+            (rates if is_pct else plain).update((abs(val), abs(mant)))
+        t = _clean_scan(t)
+        out |= {float(x) for x in re.findall(r"\d+(?:\.\d+)?", t)}
+        plain |= {float(x) for x in _NO_RATE.findall(t)}
+    apart = {float(re.sub(r"\s", "", x)) for x in re.findall(r"(?<!\d)\d{1,3}(?:[ \u00a0\u202f]\d{3})+(?!\d)", str(blob))}       # "volume,1 230 tonnes"
+    nums = _Nums(sorted(out | apart))
+    nums.rates, nums.plain = sorted(rates), sorted(plain | apart)
+    return nums
 
 
 def _found_in(text, nums):
-    """Same digits at the precision shown, whatever the unit, sign, thousands or percent. nums: from _blob_nums()."""
+    """Same digits at the precision shown, whatever the sign or the thousands. 12% stands as 12%, 12 or 0.12, and never as 1,200, and
+    EUR 0.4m is not found in 41%. nums: from _blob_nums()."""
     shown = _plain_figure(text)
     if not shown:
         return True
     signed, step, is_pct = shown
     half = 0.5000001 * min(step, 1.0)
-    for by in (k * h for k in (1.0, 1e3, 1e6, 1e9, 1e-3, 1e-6, 1e-9) for h in ((1.0, 100.0, 0.01) if is_pct else (1.0,))):
-        i = bisect.bisect_left(nums, (abs(signed) - half) / by)
-        if i < len(nums) and nums[i] <= (abs(signed) + half) / by:
+    scales = [(nums.plain, by) for by in (1.0, 1e3, 1e6, 1e9, 1e-3, 1e-6, 1e-9)]
+    for held, by in [(nums.rates, 1.0), (nums.plain, 1.0), (nums.plain, 100.0)] if is_pct else scales + [(nums, 1.0)] * bool(re.fullmatch(r"[-+\d.,\s]+", str(text))):
+        i = bisect.bisect_left(held, (abs(signed) - half) / by)
+        if i < len(held) and held[i] <= (abs(signed) + half) / by:
             return True
     return False
 
