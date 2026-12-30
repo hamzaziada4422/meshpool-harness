@@ -124,7 +124,7 @@ def test_when_all_was_read_nothing_is_said_about_the_rest(tmp_path, monkeypatch,
 def test_a_file_that_was_not_read_is_never_said_to_be(tmp_path, monkeypatch):
     note, _ = _sent(tmp_path, monkeypatch, ["locked.pdf", "lease.pdf", "scan.pdf"])
     assert "The attached file locked.pdf was not read: locked.pdf is password-protected" in note and TEXT.format("lease.pdf") in note
-    assert "with the text above: lease.pdf. Not read yet: locked.pdf; scan.pdf." in note
+    assert "with the text above: lease.pdf. Not read yet: scan.pdf." in note
 
 
 def test_scanned_pages_are_left_to_the_reader_not_read_before_the_message_shows(tmp_path, monkeypatch):

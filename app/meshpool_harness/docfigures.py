@@ -731,7 +731,8 @@ def for_attachments(root, question: str, see: bool, cap: int = CAP, room: Room |
         return "", []
     words = MF.without_note(question).split("\n\n\u200b")[0].lower()
     docs.sort(key=lambda p: not _meant(p, words))
-    parts, read, show = [], [], []
+    parts, read, show, shut = [], [], [], []
+    told = str(question).partition("\n\n\u200b")[2]       # what the app said of a file already (attach_notes.told)
     for d in docs[:TEXT_FILES + 2]:                     # one that cannot be read leaves its place to the next
         if len(read) == TEXT_FILES:
             break
@@ -745,9 +746,11 @@ def for_attachments(root, question: str, see: bool, cap: int = CAP, room: Room |
             show.append(d)
         elif not text:                                   # all pictures: no words to send, but its pages can be looked at
             show.append(d)
-        else:                                            # locked, damaged, blank: a sentence that says so
-            parts.append(f"[meshpool] The attached file {d.name} was not read: {text}")
-    left = [p.name for p in docs if p not in read] + [p.name for p in others if AN.kind(p.name) == "document"]
+        else:                                            # locked, damaged, blank: a sentence that says so, once
+            shut.append(d)
+            if text not in told:
+                parts.append(f"[meshpool] The attached file {d.name} was not read: {text}")
+    left = [p.name for p in docs if p not in read and p not in shut] + [p.name for p in others if AN.kind(p.name) == "document"]
     if read and left:
         parts.append(f"[meshpool] Read at once, with the text above: {'; '.join(p.name for p in read)}. Not read yet: {'; '.join(left)}. "
                      "Read those you need with read_document before you answer about them, and say which you did not read.")

@@ -116,6 +116,14 @@ def note(name: str, path: str, data: bytes | Path, shown: bool = False) -> str:
             "tell the user the file type is unsupported: give them what you read, or that sentence.]")
 
 
+def told(words: dict[str, list]) -> str:
+    """What is wrong with the attached files, for the agent: {path: the sentences the chat shows the person}. "" for good ones."""
+    lines = [f"- {s}" for said in words.values() for s in said]
+    return ("[meshpool] The chat shows the person this under the attached files:\n" + "\n".join(lines) + "\nGo by it: work with what "
+            "can be read, and never guess what is in a file that can't be. Don't explain it again; say only what it means for the "
+            "request.") if lines else ""
+
+
 # What the notes say about read_document -> what they say in a chat that does not offer it (an ordinary Work chat about
 # an office file has its command tool only; the note named a tool that was not there, hunt X11).
 _WITHOUT = (

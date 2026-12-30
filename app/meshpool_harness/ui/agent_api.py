@@ -17,6 +17,7 @@ from meshpool_harness import config as C
 from meshpool_harness import fsio
 from meshpool_harness import session_store as SS
 from meshpool_harness import incidents as INC
+from meshpool_harness import said as SAID
 from meshpool_harness import chat_titles as CT
 from meshpool_harness.errors import why as _why
 from meshpool_harness.agent.history_repair import repair_tool_pairs
@@ -1294,6 +1295,8 @@ class Session:
             FIG.ended(self)                          # what this turn changed in the figures, under its answer
         if t == "user" and _apps_own(ev.get("text")):
             ev["own"] = True                         # a next step of the app's: the page never shows it as the person's words
+        if t == "user" and (said := self._files_said(ev.get("text"))):
+            ev = dict(ev, files_said=said)           # a locked, damaged or very long file: one sentence under its name
         if "down" not in ev:
             self._last_ev_at = time.time()           # what the outside agent's endpoint watch counts quiet from
         if t == "model_wait":                        # a note for the terminal (waiting for the model): not part of the chat,
@@ -2097,6 +2100,7 @@ class Session:
             images = [*(images or []), *getattr(self, "_file_images", [])] or None   # BMP, TIFF, HEIC...: as PNG
             with contextlib.suppress(AttributeError):             # the run trace lists the attachments (core/runtrace.py)
                 self.agent._trace_files = [n.get("path") for n in (getattr(self, "_attached", None) or []) if n.get("path")]
+        text = self._say_about_files(text)
         if images:
             self._last_images = [dict(im) for im in images if isinstance(im, dict)]     # Try again sends them again
         self.touched = time.time()
@@ -2286,6 +2290,61 @@ class Session:
         if said:
             out += "\n\n\u200b" + "\n\n".join(said)
         return out
+
+    def _file_words(self, text: str, fresh: bool = False) -> dict[str, list]:
+        """{path: sentences} for the files a message names, only those with something wrong (docread_more.for_person). fresh:
+        look at the files again; else what was found when the message was sent, so a wait or a queue costs nothing."""
+        known, out = self.__dict__.setdefault("_words_of", {}), {}
+        shown = str(text or "").split("\n\n\u200b")[0]
+        if not getattr(self, "workdir", None) or not MF.has_note(shown):
+            return out
+        from meshpool_harness import docread_more as MORE
+        roots, sees = [Path(self.workdir).resolve(), self.attachments_dir().resolve()], None
+        for name in dict.fromkeys(MF.paths(shown, self.workdir)):
+            try:
+                p = Path(self.workdir, name)
+                key, at = str(p), p.resolve()
+                if fresh or key not in known:
+                    if not any(r in at.parents for r in roots):      # typed in the same words, not a file of this chat
+                        continue
+                    sees = self._scans_are_seen() if sees is None else sees
+                    known[key] = MORE.for_person(p, sees)
+                if known[key]:
+                    out[key] = known[key]
+            except (OSError, ValueError):                            # longer than a path can be
+                continue
+        return out
+
+    def _scans_are_seen(self) -> bool:
+        """A page that is only a picture can be read here: this chat's model looks at pictures, or read_document has one that
+        does. An agent of another maker is not known to be blind."""
+        try:
+            from meshpool_harness import ocr
+            from meshpool_harness import visionread as VR
+            sees = getattr(self.agent, "_sees_pages", None)
+            return bool(sees is None or sees() or (ocr.installed() and VR.usable()[0]))
+        except Exception as e:  # noqa: BLE001 - nobody knows the model: no warning
+            swallowed(e, "ui.agent_api.Session._scans_are_seen")
+            return True
+
+    def _say_about_files(self, text: str) -> str:
+        """What is wrong with an attached file goes to the agent in the words the person sees under it (_files_said)."""
+        try:
+            from meshpool_harness import attach_notes as AN
+            if note := AN.told(self._file_words(text, fresh=True)):
+                return text + ("\n\n" if "\n\n\u200b" in text else "\n\n\u200b") + note
+        except Exception as e:  # noqa: BLE001 - a remark never blocks a message
+            swallowed(e, "ui.agent_api.Session._say_about_files")
+        return text
+
+    def _files_said(self, text: str) -> list[dict]:
+        """The same sentences for the page, kept with the message: said by the app, not left to the model's answer. Each with
+        its parts, so the page shows it in the person's language."""
+        try:
+            return [SAID.fields("text", s) for said in self._file_words(text).values() for s in said]
+        except Exception as e:  # noqa: BLE001
+            swallowed(e, "ui.agent_api.Session._files_said")
+            return []
 
     def _file_sent(self, f: dict) -> bytes | Path:
         """What came with one attached file: the file the page uploaded ahead of the message ({"upload"}), which is never

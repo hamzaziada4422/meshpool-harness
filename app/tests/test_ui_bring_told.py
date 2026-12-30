@@ -34,9 +34,11 @@ def _attach(pg, *files):
 
 
 def _lines(pg, name: str) -> list[str]:
-    """What the chat shows about this file, without its chip and without the model's own words."""
-    text = pg.evaluate("() => { const c = document.querySelector('#col').cloneNode(true); c.querySelectorAll('.flink, .msg-ai, .md').forEach(x => x.remove()); return c.innerText; }")
-    return [ln for ln in text.splitlines() if name in ln and ln.strip() != name]
+    """What the chat shows about this file, without its chip and without the model's own words. The copy is put on the page for a
+    moment: innerText of a node that is not drawn has no line breaks, and every file seemed to be on one line."""
+    text = pg.evaluate("""() => { const c = document.querySelector('#col').cloneNode(true); c.querySelectorAll('.flink, .msg-ai, .md').forEach(x => x.remove());
+        document.body.append(c); const t = c.innerText; c.remove(); return t; }""")
+    return [ln for ln in re.sub("[\u2066-\u2069\u200e\u200f]", "", text).splitlines() if name in ln and ln.strip() != name]
 
 
 WANT = {"locked": "password", "cut": "damaged|download|cut off", "misnamed": "PDF", "empty_word": "no text|empty|nothing", "scan": "scan|picture", "long": "80"}
@@ -71,4 +73,73 @@ def test_good_files_say_nothing(rig, tmp_path):
         _attach(pg, *(f[k] for k in ("word", "macro_word", "book", "deck", "pk_csv", "landscape")))
         rig.say(pg, "What is in these?")
         assert not [x for k in ("word", "macro_word", "book", "deck", "pk_csv", "landscape") for x in _lines(pg, f[k].name)]
+        pg.context.browser.close()
+
+
+def test_odd_but_right_files_say_nothing(rig, tmp_path):
+    f = BF.more_right(tmp_path)
+    with sync_api.sync_playwright() as pw:
+        pg = rig.page(pw)
+        rig.new(pg)
+        _attach(pg, *(f[k] for k in ("80 pages.pdf", "secured.pdf", "form.pdf", "photos.pdf", "jpeg.png", "tags.csv", "macro.xlsm", "files.zip")))
+        rig.say(pg, "What is in these?")
+        assert pg.locator("[data-said]").count() == 0
+        pg.context.browser.close()
+
+
+def test_in_arabic_the_sentence_is_arabic_and_runs_from_the_right(rig, tmp_path):
+    f = _files(tmp_path)
+    with sync_api.sync_playwright() as pw:
+        pg = rig.page(pw)
+        rig.new(pg)
+        _attach(pg, *f.values())
+        cid = rig.say(pg, "What is in these?")
+        english = {k: _lines(pg, p.name) for k, p in f.items()}
+        pg.context.browser.close()
+        rig.env["MH_TEST_UI_LANG"] = "ar"                      # the same chat, opened in the other language
+        try:
+            rig.restart()
+            pg = rig.page(pw)
+            pg.evaluate("id => openThread(id)", cid)
+            pg.wait_for_selector("[data-said]")
+            said = {k: _lines(pg, p.name) for k, p in f.items()}
+            assert all(len(v) == 1 and re.search("[\u0621-\u064a]{3}", v[0]) and v != english[k] for k, v in said.items()), said
+            assert not any(TECH.search(v[0]) for v in said.values())
+            assert pg.eval_on_selector_all("[data-said]", "xs => xs.every(x => getComputedStyle(x).direction === 'rtl')")
+            assert pg.errors == []
+            pg.context.browser.close()
+        finally:
+            del rig.env["MH_TEST_UI_LANG"]
+            rig.restart()
+
+
+def test_a_file_added_while_it_works_gets_its_sentence_and_no_path(rig, tmp_path):
+    f = BF.make(tmp_path, "locked")["locked"]
+    with sync_api.sync_playwright() as pw:
+        pg = rig.page(pw)
+        rig.new(pg)
+        rig.send(pg, rig.tools([rig.sh("sleep 12")]))
+        pg.wait_for_function("() => S.cur?.view?.state === 'working'")
+        _attach(pg, f)
+        rig.send(pg, "Use this one too")
+        pg.wait_for_selector(".msg-user.steer [data-said]")
+        added = pg.inner_text(".msg-user.steer")
+        assert "password" in added and not TECH.search(added) and "Attached files (in" not in added, added
+        assert pg.locator(".msg-user.steer .flink").count() == 1
+        pg.wait_for_function("() => !['working', 'starting', 'waiting'].includes(S.cur.view.state)", timeout=60000)
+        pg.context.browser.close()
+
+
+def test_a_message_sent_again_after_undo_says_it_once(rig, tmp_path):
+    f = BF.make(tmp_path, "locked")["locked"]
+    with sync_api.sync_playwright() as pw:
+        pg = rig.page(pw)
+        rig.new(pg)
+        _attach(pg, f)
+        rig.say(pg, "Read this")
+        pg.evaluate("() => { ask = async () => true; }")
+        pg.evaluate("() => undoTurn(S.cur.view.turns.at(-1).n)")
+        pg.wait_for_function("() => S.attachments.length === 1 && !document.querySelector('.msg-user')")
+        rig.say(pg, "Read this please")
+        assert len(_lines(pg, f.name)) == 1 and "password" in _lines(pg, f.name)[0]
         pg.context.browser.close()

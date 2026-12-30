@@ -102,6 +102,7 @@ button.chip:hover{background:var(--hover);color:var(--ink)}
 .msg-user{display:flex;justify-content:flex-end;margin:24px 0 12px}
 .msg-user .b{background:var(--fill);border-radius:var(--r-l);padding:8px 16px;max-width:85%;white-space:pre-wrap;word-break:break-word}
 .msg-user .att{display:block;font-size:var(--fs-xs);color:var(--ink-3);margin-top:4px}
+.msg-user [data-said]{color:var(--ink-2)}      /* what is wrong with a file: not as quiet as its name */
 .msg-user .attfiles{display:flex;flex-wrap:wrap;gap:8px;margin-top:4px}
 .msg-user .tag{display:inline-block;font-size:var(--fs-xs);font-weight:500;color:var(--pool-text);margin-bottom:4px}
 .msg-ai{margin:8px 0 12px;line-height:1.65;word-break:break-word}
