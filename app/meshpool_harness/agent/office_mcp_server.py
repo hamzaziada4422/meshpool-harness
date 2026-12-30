@@ -4112,7 +4112,7 @@ def _rows_of(src: Path, sha: str) -> list:
 
 def _no_office() -> str:
     from meshpool_harness.said import say
-    return f"""Tell the user: {say("convert.add_no_office", "No slide was added: that needs LibreOffice, which this copy of meshpool can't find. "
+    return f"""Tell the user: {say("newslide.no_office", "No slide was added: that needs LibreOffice, which this copy of meshpool can't find. "
                                 "Reinstall meshpool, then ask again.")}"""
 
 
@@ -4147,8 +4147,7 @@ def _into_pdf_deck(src: Path, new):
                     "after: the slide it comes after. title: its message in one line. body: a few short lines. chart or table when there are "
                     "figures (table: a list of rows, the header first). source: where the figures come from. Write in the language of the "
                     "slides. Take figures only from the user, this deck or their files; when there are none, ask the user for them, or "
-                    "leave the chart out. The tool does the look, the page numbers and the PDF."), True      # not a step that worked: an answer
-            # "I added slide 6" over this list alone passed every check at the end of the turn, and there was no file
+                    "leave the chart out. The tool does the look, the page numbers and the PDF."), False
         try:
             return _build_into(src, deck, sha, is_pdf, DA.read(new), asked)
         except DA.Unclear as e:
@@ -4168,7 +4167,7 @@ def _build_into(src: Path, deck: Path | None, sha: str, is_pdf: bool, items: lis
 
     def go_on():
         if stopped():
-            raise PD.DeckError(say("convert.add_stopped", "Stopped, so no slide was added."))
+            raise PD.DeckError(say("newslide.stopped", "Stopped, so no slide was added."))
     with tempfile.TemporaryDirectory(prefix="meshpool-new-slide-", ignore_cleanup_errors=True) as tmp:
         tmp = Path(tmp)
         part, first = tmp / "deck.pptx", None
@@ -4199,7 +4198,7 @@ def _build_into(src: Path, deck: Path | None, sha: str, is_pdf: bool, items: lis
                 if not (pdf and DA.write_pdf(pdf, drawn, got, page, plan, go_on)):
                     shutil.copyfile(drawn, page)
             except PD.DeckError as e:
-                if e.said_key == "convert.add_stopped":
+                if e.said_key == "newslide.stopped":
                     raise
                 swallowed(e, "office_mcp_server.add_slides")
             except Exception as e:  # noqa: BLE001 - the deck is there; only its PDF is not
@@ -4211,7 +4210,7 @@ def _build_into(src: Path, deck: Path | None, sha: str, is_pdf: bool, items: lis
         has_pdf = page.is_file()
         DA.remember(part, sha, DA.sha_of(page) if has_pdf else "")
         if stopped():
-            return str(say("convert.add_stopped", "Stopped, so no slide was added.")), True
+            return str(say("newslide.stopped", "Stopped, so no slide was added.")), True
         printed = bool(got.stuck and pdf and DA.prints(pdf, got.stuck))
         strange = _unknown_figures(items, f"{asked}\n{DA.words_of(part)}")
         stem = src.stem if is_pdf else src.stem.removesuffix(" (updated)")
@@ -4255,26 +4254,26 @@ def _build_into(src: Path, deck: Path | None, sha: str, is_pdf: bool, items: lis
     lines += [f"Saved: {out}"] + ([f"Saved: {page_out}"] if page_out else []) + there
     pages = PD._pages(sorted(got.places))
     if len(got.places) == 1 and got.again:
-        tell.append(say("convert.add_again", f'Slide {pages}, "{title[got.places[0]]}", has the new content, and the other slides are as they were.',
+        tell.append(say("newslide.again", f'Slide {pages}, "{title[got.places[0]]}", has the new content, and the other slides are as they were.',
                         page=pages, title=title[got.places[0]]))
     elif len(got.places) == 1:
-        tell.append(say("convert.add_one_moved", f'Slide {pages}, "{title[got.places[0]]}", is new; on the other slides only the page numbers after it changed.',
+        tell.append(say("newslide.one_moved", f'Slide {pages}, "{title[got.places[0]]}", is new; on the other slides only the page numbers after it changed.',
                         page=pages, title=title[got.places[0]]) if got.moved else
-                    say("convert.add_one", f'Slide {pages}, "{title[got.places[0]]}", is new, and the other slides are as they were.',
+                    say("newslide.one", f'Slide {pages}, "{title[got.places[0]]}", is new, and the other slides are as they were.',
                         page=pages, title=title[got.places[0]]))
     else:
-        tell.append(say("convert.add_more_moved", f"Slides {pages} are new; on the other slides only the page numbers changed.", pages=pages) if got.moved else
-                    say("convert.add_more", f"Slides {pages} are new, and the other slides are as they were.", pages=pages))
+        tell.append(say("newslide.more_moved", f"Slides {pages} are new; on the other slides only the page numbers changed.", pages=pages) if got.moved else
+                    say("newslide.more", f"Slides {pages} are new, and the other slides are as they were.", pages=pages))
     if page_out:
-        tell.append(say("convert.add_files", f"{out.name} can be edited in PowerPoint, and {page_out.name} is the same as a PDF.", deck=out.name, pdf=page_out.name))
+        tell.append(say("newslide.files", f"{out.name} can be edited in PowerPoint, and {page_out.name} is the same as a PDF.", deck=out.name, pdf=page_out.name))
     else:
-        tell.append(say("convert.add_no_pdf", f"{out.name} can be edited in PowerPoint. Its PDF could not be made this time; ask for it once more.", deck=out.name))
+        tell.append(say("newslide.no_pdf", f"{out.name} can be edited in PowerPoint. Its PDF could not be made this time; ask for it once more.", deck=out.name))
     if busy:
-        tell.append(say("convert.add_copy", "It is a copy; the deck you had is unchanged."))
+        tell.append(say("newslide.copy", "It is a copy; the deck you had is unchanged."))
     if got.plain:
-        tell.append(say("convert.add_plain", "The pages have no titles to take the look from, so the new slide is plain."))
+        tell.append(say("newslide.plain", "The pages have no titles to take the look from, so the new slide is plain."))
     if printed:
-        tell.append(say("convert.add_stuck", "Some later pages are pictures, so the page numbers printed on them did not change."))
+        tell.append(say("newslide.stuck", "Some later pages are pictures, so the page numbers printed on them did not change."))
     if first is not None:
         now = {page + 1: i for i, (what, page) in enumerate(got.plan, 1) if what != "new"}      # a page's slide, now that there are new ones
         said = PD._words(first.pages, *([now.get(n, n) for n in x] for x in (first.pictures, first.scans, first.wordless, first.unsure)))
