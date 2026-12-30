@@ -275,10 +275,14 @@ HELLOS = ["Bonjour", "Bonsoir", "Salut", "Coucou", "Bonjour Madame", "Bonjour à
 WISHES = {"fr": "Je souhaite une lettre pour ma cliente", "de": "Ich brauche den Bericht für November", "es": "Necesito el informe de noviembre", "ar": "عايز تسوية البنك لشهر نوفمبر"}
 
 
+HELLOS += ["Bonjour Madame Lefèvre", "Salut Camille", "Bonjour, ça va ?", "Guten Tag Herr Novak", "Grüß Gott", "Hallo, wie geht's?", "Moin moin", "Hola Marta", "Hola, ¿qué tal?", "Buenas",
+           "السلام عليكم يا أحمد", "صباح النور", "مرحباً، كيف حالك؟", "مرحبا كيف الحال", "أهلاً", "سلام عليكم ورحمه الله"]
+
+
 def wish(hello):
     if re.search("[\u0600-\u06ff]", hello):
         return WISHES["ar"]
-    return WISHES["de" if re.match("Guten|Hallo|Moin", hello) else "es" if re.match("Buen|Hola", hello) else "fr"]
+    return WISHES["de" if re.match("Guten|Gr|Hallo|Moin", hello) else "es" if re.match("Buen|Hola", hello) else "fr"]
 
 
 @pytest.mark.parametrize("hello", HELLOS)
@@ -288,13 +292,20 @@ def test_a_greeting_does_not_name_the_chat(hello):
         assert A.nice_title(text) == A.nice_title(w), text
 
 
-@pytest.mark.parametrize("hello", ["Bonjour !", "Guten Tag", "Buenos días", "السلام عليكم", "صباح الخير"])
+@pytest.mark.parametrize("text", ["Bonjour je souhaite une lettre pour ma cliente", "Guten Tag ich brauche den Bericht für November", "Hola necesito el informe de noviembre", "السلام عليكم محتاج جدول المبيعات"])
+def test_a_wish_right_after_the_hello_without_a_comma(text):
+    want = re.sub("^(?:Bonjour|Guten Tag|Hola|السلام عليكم) ", "", text)
+    assert A.nice_title(text) == want[0].upper() + want[1:]
+
+
+@pytest.mark.parametrize("hello", ["Bonjour, ça va ?", "Hallo zusammen!", "Hola, ¿qué tal?", "مرحبا كيف الحال", "Bonjour !", "Guten Tag", "Buenos días", "السلام عليكم", "صباح الخير"])
 def test_a_greeting_sent_alone_leaves_the_name_to_the_next_message(hello):
     assert CT.first_request([hello, wish(hello)]) == wish(hello)
 
 
 @pytest.mark.parametrize("text", ["Hallo Welt poster", "Hola mundo poster", "Bonjour tristesse, fiche de lecture", "Guten Morgen Deutschland poster", "Buenos Aires travel plan",
-                                  "أهلا بكم لوحة ترحيب للفرع", "Morgen brauche ich den Bericht", "Salutation letters for the gala", "Bonjour", "السلام عليكم", "Hallo Welt"])
+                                  "أهلا بكم لوحة ترحيب للفرع", "Hallo Berlin travel plan", "Bonjour Paris guide for tourists", "Hej verden plakat", "Moinblick Hotel Broschüre", "Buenas prácticas de seguridad en la planta",
+                                  "Buenas noticias para el equipo", "صباح الخير يا مصر حلقة اليوم", "سلام عليكم أغنية كلمات", "Salut les copains fan page", "Hola.com landing page", "Hallo-Kitty invitation cards", "Morgen brauche ich den Bericht", "Salutation letters for the gala", "Bonjour", "السلام عليكم", "Hallo Welt"])
 def test_a_subject_that_looks_like_a_greeting_keeps_its_name(text):
     assert A.nice_title(text) == text
 
