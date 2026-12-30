@@ -5977,7 +5977,7 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
                     # nothing said and nothing asked for: not a reply to keep in the history
                     self.emit({"type": "assistant", "text": "", "streamed": streamed, "has_tools": False})
                     self.emit({"type": "error", "text": "The model returned an empty reply. Send your message again, "
-                                                        "or switch to another model."})
+                                                        "or pick another model."})
                     return ""
                 keep = {"role": "assistant", "content": content or ""}
                 if calls:
