@@ -95,6 +95,7 @@ def test_m39_first_plugins_view_is_a_short_curated_set():
 
 
 def test_m40_doctor_names_the_missing_key(monkeypatch, tmp_path):
+    monkeypatch.setattr(doctor, "machine", lambda root=".": [])          # the computer itself: test_doctor_machine.py
     monkeypatch.setattr(doctor, "_no_model_ready", lambda: True)
     monkeypatch.setattr(doctor, "check", lambda root=".": [])
     text, code = doctor.report(str(tmp_path))
