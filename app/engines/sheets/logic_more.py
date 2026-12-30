@@ -70,16 +70,14 @@ class More:
                     out = [y for y in ys if (y.c if side else y.r) in gone]
                     if out and any(y.v for y in out) and len(out) < len(ys):
                         lines = tuple(sorted({y.c if side else y.r for y in out}))
-                        found[x.sheet, n[1], side, lines, x.c if side else x.r].append((x, out))
-        told: dict = {}
-        for (at, sh, side, lines, _), hits in sorted(found.items(), key=lambda kv: kv[0][0] != kv[0][1]):    # the sheet that hides it comes first
-            if told.setdefault((sh, side, lines), at) != at:
-                continue
+                        found[n[1], side, lines].append((x, out))
+        for (sh, side, lines), hits in found.items():
+            hits.sort(key=lambda h: h[0].sheet != sh)              # the sheet that hides it comes first
             if not self._says_hidden(sh, side, lines, [x for x, _ in hits]) and not (side and self._past(sh, lines, hits)):
                 self._hidden_hit(sh, side, lines, hits)
 
     def _hidden_hit(self, sh: str, side: int, lines: tuple, hits: list) -> None:
-        x, out = next((h for h in hits if sum(y.v for y in h[1])), hits[0])
+        x, out = next((h for h in hits if sum(y.v for y in h[1])), hits[0])        # with an amount to name
         what, amount = ("column", "row")[1 - side], sum(y.v for y in out)
         names = [letters(k) if side else str(k) for k in lines]
         head = self.b.header(sh, out[0].r, out[0].c)
@@ -87,7 +85,7 @@ class More:
         name = (head.text if head is not None else "") if side else first or self.b.name(out[0])
         which = f"the hidden {what} {names[0]}{f', {name[:40]!r}' if name else ''}" if len(lines) == 1 else f"{len(lines)} hidden {what}s ({', '.join(names[:4])}{' and more' if len(names) > 4 else ''})"
         there = "" if sh == x.sheet else f" of '{sh}'"
-        rest = f" It is the same in {len(hits) - 1} more cell{'s' if len(hits) > 2 else ''} of this {('row', 'column')[side]}" if len(hits) > 1 else ""
+        rest = f" It is the same in {len(hits) - 1} more total{'s' if len(hits) > 2 else ''}, {hits[-1][0].where if hits[-1][0].sheet != x.sheet else hits[-1][0].at}{' among them' if len(hits) > 2 else ''}" if len(hits) > 1 else ""
         why = f"{_exact(amount, x)} of the total comes from there" + (f": what shows adds up to {_exact(x.v - amount, x)}, not to {_exact(x.v, x)}" if x.num and x.tree[:2] == ("f", "SUM") and len(x.tree[2]) == 1 else "")
         self.say("hidden_sum", x, f"{x.f[:60]} takes in {which}{there}", why + ("." + rest if rest else ""), f"Show the {what}{'s, or say in the label that they are' if len(lines) > 1 else ', or say in the label that it is'} in the total")
 

@@ -293,6 +293,12 @@ def test_the_kinds_are_found_in_files_built_otherwise(name, tmp_path):
         assert A.same_formula(A.repaired(f), repair), f
 
 
+def test_a_hidden_row_is_asked_about_once(tmp_path):
+    wb = _hide(_hotel(), "Rooms", 3)
+    found = _found(tmp_path, wb)
+    assert [f["where"] for f in found] == ["Rooms!B5"] and "4 more totals, Report!B1 among them" in found[0]["message"], A.told(found)
+
+
 def test_a_whole_row_of_numbers_stored_as_text_is_one_finding(tmp_path):
     wb = A.plant(_one_sheet(), *[("Deal", f"{c}10", v) for c, v in zip("BCDE", ("0.5", "1.5", "2.5", "3.5"))], ("Deal", "A10", "Years to the middle of the period"), *[("Deal", f"{c}11", f"={c}9/(1+$B$2)^{c}10") for c in "BCDE"], ("Deal", "A11", "Value today"))
     found = [f for f in _found(tmp_path, wb) if f["rule"] == "text_number"]
