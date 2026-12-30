@@ -290,6 +290,9 @@ MORE = {
     "base: a bonus on sales instead of costs": lambda: (_share("Bonus, % of costs", 2), "Shop", ("B4", "C4", "D4", "E4")),
     "base: a commission on costs, French": lambda: (_share("Commission, en % du chiffre d'affaires", 3, "Chiffre d'affaires", "Charges", "Commission", "k€"), "Shop", ("B4", "C4", "D4", "E4")),
     "base: a commission on costs, Arabic": lambda: (_share("العمولة، نسبة من المبيعات", 3, "المبيعات", "التكاليف", "العمولة", "ألف ريال"), "Shop", ("B4", "C4", "D4", "E4")),
+    "average: against an Arabic note": lambda: (_loan("تحتسب الفائدة على الرصيد الافتتاحي للقرض", "AVERAGE({c}2,{c}4)", ("الرصيد الافتتاحي", "السداد", "الرصيد الختامي", "الفائدة"), "القرض", "مليون ريال"), "القرض", ("B5", "C5", "D5", "E5")),
+    "average: halves typed out": lambda: (_loan("Interest is calculated on the opening balance", "({c}2+{c}4)/2"), "Loan", ("B5", "C5", "D5", "E5")),
+    "average: opening although the file says average": lambda: (_loan("Interest is charged on the average balance of the year", "{c}2"), "Loan", ("B5", "C5", "D5", "E5")),
 }
 RIGHT = {
     "currency: one currency under two spellings": lambda: _sums("Sales", "Lyon (EUR 000)", "Paris (k€)", "Total (EUR 000)"),
@@ -306,6 +309,9 @@ RIGHT = {
     "base: the file says why the tax is on EBITDA": lambda: _pnl("{c}4", note="By agreement with the tax office the tax is charged on EBITDA until 2029"),
     "base: a bonus on costs": lambda: _share("Bonus, % of costs", 3),
     "base: a commission on sales, Arabic": lambda: _share("العمولة، نسبة من المبيعات", 2, "المبيعات", "التكاليف", "العمولة", "ألف ريال"),
+    "average: the file says average, Arabic": lambda: _loan("تحتسب الفائدة على متوسط رصيد القرض", "AVERAGE({c}2,{c}4)", ("الرصيد الافتتاحي", "السداد", "الرصيد الختامي", "الفائدة"), "القرض", "مليون ريال"),
+    "average: the file says nothing": lambda: _loan("Figures are management's own", "AVERAGE({c}2,{c}4)"),
+    "average: not on the opening balance": lambda: _loan("Interest is not charged on the opening balance but on the mean of the year", "AVERAGE({c}2,{c}4)"),
     "base: a long note beside the rate": lambda: A.plant(_share("Bonus", 3), ("Inputs", "C4", "Set as a share of sales in 2019; since the new contract of 2024 it follows the costs of the shop")),
 }
 

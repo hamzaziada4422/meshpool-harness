@@ -1,8 +1,10 @@
-"""What an audit finds only when it knows what a row means (logic.py runs these): a rate on another base than the file names.
+"""What an audit finds only when it knows what a row means (logic.py runs these): a rate on another base than the file names, interest on the average balance where the file says the opening one.
 
 A label is a weak witness. A finding is a fault only when a second fact of the file says the same, such as its own words on the base; else it is
 a question. A name that explains itself ("Minimum tax on revenue") raises nothing."""
 from __future__ import annotations
+
+from collections import defaultdict
 
 from engines.sheets import words as W
 from engines.sheets.graph import Cell, Line, Table, is_check, walk
@@ -146,6 +148,84 @@ class Meaning:
         return {"said": f"{x.f[:60]} is worked out on {b.called(cells[0])} ({cells[0].at}, {self.show(cells[0].v, cells[0])})", "why": why, "level": level, "fix": fix,
                 "should": (f"Work it out on {right.at}" if right is not None else "Work it out on the base that the name gives") + (f": {fix}" if fix else "")}
 
+    # ---------------------------------------------------------------------------------------------- the balance that interest is charged on
+    def balance_basis(self) -> None:
+        """Interest on the average balance while the file says opening, or while the other loans of the file are charged on another one."""
+        b, found = self.b, []
+        for t in self._tables("period"):
+            for ln in t.lines:
+                if ln.kind not in ("interest", "interest_income") or b.is_ratio(ln.list()[0]):
+                    continue
+                at = [(i, ln.cells[i]) for i in t.order() if i in ln.cells and t.heads[i].period and ln.cells[i].tree is not None and ln.cells[i].link is None]
+                how = [w for i, x in at for w in [self._basis(t, x)] if w]
+                if len(how) >= 2 and len(set(how[1:])) == 1:       # the first period can start in its own way
+                    found.append((t, ln, at[-len(how)][1] if len(how) < len(at) else at[0][1], how[-1], len(how)))
+        if not found:
+            return
+        named = [W.tokens(f"{ln.label} {ln.section}") for _, ln, *_ in found]
+        shared = frozenset.intersection(*named)
+        notes = [(y, basis) for y in b.cells.values() if isinstance(y.v, str) and y.f is None for basis in [_basis_said(y.v)] if basis]
+        rows = {(ln.cells[i].sheet, ln.cells[i].r if not t.down else -1) for t, ln, *_ in found for i in ln.cells}
+        told = set()
+        for (t, ln, x, how, n), mine in zip(found, named):
+            own = _basis_said(ln.label, True)
+            say, where, level = own, "Its name says", "fault"
+            if not own:
+                about = [(y, basis) for y, basis in notes if (y.sheet, y.r) not in rows and (W.kind(y.v) == "interest_income") == (ln.kind == "interest_income")]
+                other = frozenset().union(*named) - shared
+                about = [(y, basis) for y, basis in about if not W.tokens(y.v) & other or W.tokens(y.v) & (mine - shared)]
+                if len({basis for _, basis in about}) == 1:
+                    say, where, level = about[0][1], f"{about[0][0].where} says '{' '.join(about[0][0].v.split())[:80]}':", "fault" if len(found) == 1 else "question"
+            if say:
+                told.add(id(ln))
+                if say != how:
+                    self._basis_hit(x, n, how, f"{where} {_BASES[say]}", say, level)
+        if len(found) - len(told) < 1 or len(found) < 2:
+            return
+        alike = [(ln, x, how, n) for _, ln, x, how, n in found if ln.kind == "interest" and not W._has(f"{ln.label} {ln.section} {x.sheet}", _DRAWN_DAILY)]
+        ways = defaultdict(list)
+        for ln, x, how, n in alike:
+            ways[how].append((ln, x, n))
+        if len(ways) != 2:
+            return
+        few, many = sorted(ways, key=lambda w: (len(ways[w]), w != "average"))
+        if len(ways[few]) == len(ways[many]) and "average" not in ways or len(ways[few]) > 1 and len(ways[few]) == len(ways[many]):
+            return
+        for ln, x, n in ways[few]:
+            if id(ln) not in told:
+                like = ways[many][0]
+                self._basis_hit(x, n, few, f"{b.called(like[1])} ({like[1].where}) is charged on {_BASES[many]}" + (f", like {len(ways[many]) - 1} more" if len(ways[many]) > 1 else ""), many, "question")
+
+    def _basis_hit(self, x: Cell, n: int, how: str, why: str, want: str, level: str) -> None:
+        more = f", in all {n} periods" if n > 1 else ""
+        self.say("average_basis", x, f"{x.f[:60]} charges interest on {_BASES[how]}{more}", why, f"Charge it on {_BASES[want]}, or correct the words", level=level)
+
+    def _basis(self, t: Table, x: Cell) -> str:
+        """"average", "opening" or "closing": the balance that a formula charges its rate on; "" when that can't be told."""
+        b, own = self.b, self.b_period(x)
+        ys = [y for y in dict.fromkeys(b.reads(x)) if y.num and not b.is_ratio(y) and b.kind(y) not in ("days", "rate", "fx", "time")]
+        if not own or not ys or len(ys) > 3:
+            return ""
+        at = set()
+        for y in ys:
+            p = self.b_period(y)
+            name = b.name(y)
+            owed = b.kind(y) in _OWED or bool(W._has(name, _BALANCE))
+            if W._has(name, _MEAN):
+                at.add("average")
+            elif not p or p[0] != own[0]:
+                return ""
+            elif W.opening(name) and p == own or p[1] == own[1] - 1 and (W.closing(name) or not W.opening(name) and owed):
+                at.add("opening")
+            elif p == own and (W.closing(name) or owed):
+                at.add("closing")
+            else:
+                return ""
+        halves = any(n[0] == "f" and n[1] == "AVERAGE" or n[0] == "n" and n[1] in (2.0, 0.5) for n in walk(x.tree))
+        if at == {"opening", "closing"}:
+            return "average" if halves else ""
+        return next(iter(at)) if len(at) == 1 and len(ys) == 1 else ""
+
 
 # ------------------------------------------------------------------------------------------------ words
 _FAMILY = {"rent": "revenue", "inflow": "revenue", "outflow": "cost", "cost_price": "cost", "net_debt": "debt", "fcf": "cash_flow", "cfads": "cash_flow", "nwc_change": "nwc", "drawdown": "debt",
@@ -155,8 +235,19 @@ _SHARE = W._phrases("% of|share of|in % of|as a % of|percent of|percentage of|pe
 _OTHER_TAX = W._phrases("vat|sales tax|turnover tax|revenue tax|business tax|gross receipt|withholding|excise|custom|duty|duties|property tax|real estate tax|payroll tax|social|royalty|tonnage|minimum tax|alternative minimum|"
                         "zakat|levy|digital service|trade tax|deferred tax|tva|retenue|cotisation|taxe fonciere|cvae|cfe|taxe professionnelle|ضريبة القيمة المضافة|ضريبة الاستقطاع|ضريبة المبيعات|الزكاة|زكاة|رسوم")
 _ON = (" on", " on the", " of", " of the", " from", " sur", " sur le", " sur la", " sur l", " du", " de la", " على", " من")
+_BALANCE = W._phrases("balance|outstanding|principal|solde|encours|capital restant|رصيد|الرصيد")
 _UNLEVERED = W._phrases("unlevered|notional|nopat|before financing|on ebit|on operating profit|theorique|operationnel")
 _OF_SALES = W._phrases("ebitda margin|gross margin|net margin|operating margin|profit margin|ebit margin|contribution margin|taux de marge|marge brute|هامش الربح|هامش")
+_OWED = frozenset(("debt", "net_debt", "cash", "net_cash"))
+_MEAN = W._phrases("average|avg|mean|moyen|moyenne|متوسط")
+_DRAWN_DAILY = W._phrases("revolver|revolving|rcf|overdraft|credit line|working capital facility|commitment|construction|decouvert|ligne de credit|سحب على المكشوف|تسهيل متجدد")
+_BASES = {"average": "the average balance", "opening": "the opening balance", "closing": "the closing balance"}
+_SAYS = {"average": W._phrases("average balance|average debt|average loan|average cash|average outstanding|average principal|on average|on the average|mean balance|solde moyen|encours moyen|dette moyenne|sur la moyenne|متوسط"),
+         "opening": W._phrases("opening balance|opening debt|opening loan|opening cash|opening principal|beginning balance|beginning of the|start of the|balance brought forward|solde d'ouverture|solde initial|encours d'ouverture|"
+                               "debut de|رصيد اول|الرصيد الافتتاحي|رصيد افتتاحي|اول المدة|بداية"),
+         "closing": W._phrases("closing balance|closing debt|closing loan|closing cash|closing principal|ending balance|end of the|year end balance|solde de cloture|solde final|encours de cloture|fin de|الرصيد الختامي|رصيد اخر|اخر المدة|نهاية")}
+_INTEREST = tuple(p for k, ps in W._KINDS if k in ("interest", "interest_income") for p in ps if p != " charge ")
+_NOT = W._phrases("not|no longer|instead of|rather than|unlike|changed from|ne pas|pas|non|au lieu|et non|ليس|بدلا|لا")
 def _family(k: str) -> str:
     return _FAMILY.get(k, k)
 
@@ -178,3 +269,15 @@ def _share_of(text: str) -> tuple:
 
 
 _BASE_KINDS = frozenset(("revenue", "cost", "ebitda", "ebit", "ebt", "net_income", "gross_profit", "debt", "capex", "equity", "interest", "asset", "nwc", "tax", "value"))
+
+
+def _basis_said(text: str, own: bool = False) -> str:
+    """"average", "opening" or "closing" when a text says which balance interest is charged on, and names one alone. The name of a line of interest
+    needs no word for interest."""
+    if len(text) > 300 or not own and len(text.split()) < 4:
+        return ""
+    n = W.norm(text)
+    if not own and not any(p in n for p in _INTEREST) or any(p in n for p in _NOT):
+        return ""
+    says = [b for b, words in _SAYS.items() if any(p in n for p in words)]
+    return says[0] if len(says) == 1 else ""

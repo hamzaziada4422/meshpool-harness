@@ -50,7 +50,7 @@ def show(v, cell: Cell | None = None) -> str:
 
 # what the formulas can't prove: it rests on what a label usually means (a cost is taken off, a downside is worse). It is told as a question.
 ASKED = frozenset(("sign", "left_out", "roll_sign", "roll_misses", "roll_below_zero", "case_direction", "case_size", "case_better", "case_worse", "order",
-                   "ratio_turned", "ratio_base", "rate_base", "ratio_part", "yearly_rate", "verdict_turned", "hidden_sum"))
+                   "ratio_turned", "ratio_base", "rate_base", "average_basis", "ratio_part", "yearly_rate", "verdict_turned", "hidden_sum"))
 LEVELS = dict.fromkeys(ASKED, "question")       # every other rule is a fault, unless the finding says otherwise
 # what each rule finds, in the words an auditor uses; one finding of a rule can name a closer kind
 KINDS = {
@@ -65,6 +65,7 @@ KINDS = {
     "percent": "percentage typed as a whole number",
     "currency": "mixed currencies",
     **dict.fromkeys(("interest_flat", "rate_base", "ratio_base", "ratio_part", "ratio_turned"), "rate applied to the wrong base"),
+    "average_basis": "average instead of end or opening balance",
     "text_number": "text that looks like a number",
     **dict.fromkeys(("wrong_link", "case_size"), "label says one thing and the cell holds another"),
     "dead_input": "input nothing uses",
@@ -112,7 +113,7 @@ class Logic(Parts, More, Meaning):
                    self.sizes, self.scales, self.signs, self.ratios, self.valuation, self.short_periods,
                    self.links, self.groups, self.pairs, self.text_numbers, self.variances, self.solved, self.dead,
                    self.twins, self.ranges, self.empty_reads, self.compound, self.headings,
-                   self.bases,
+                   self.bases, self.balance_basis,
                    self.hidden_sums, self.other_files, self.circles, self.stale, self.results):
             n = len(self.out)
             try:
