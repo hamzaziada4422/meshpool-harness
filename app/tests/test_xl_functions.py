@@ -105,6 +105,99 @@ def test_xlookup_is_judged_by_its_value(xf, tmp_path):
     assert xf.works("XLOOKUP") is right
 
 
+@needs_office
+@pytest.mark.parametrize("name,change", [("SORT", lambda ws, c: ws.__setitem__(c.coordinate, 1)),                       # the first cell alone is filled
+                                         ("TRANSPOSE", lambda ws, c: ws.__setitem__(c.coordinate, "=K!A1")),
+                                         ("SUMIFS", lambda ws, c: ws.__setitem__(c.coordinate, 21)),                       # a wrong figure, no error
+                                         ("TEXTJOIN", lambda ws, c: ws.__setitem__(c.coordinate, None))])                 # nothing at all
+def test_only_the_whole_right_result_counts(name, change, xf, monkeypatch, tmp_path):
+    real = qa.values_or_why
+
+    def values(path):
+        wb = load_workbook(path)
+        for row in wb["Tried"].iter_rows():
+            for c in row:
+                if f"{name}(" in str(getattr(c.value, "text", c.value)):
+                    change(wb["Tried"], c)
+        wb.save(tmp_path / "changed.xlsx")
+        return real(str(tmp_path / "changed.xlsx"))
+    monkeypatch.setattr(qa, "values_or_why", values)
+    assert xf.works(name) is False
+    assert xf.works("SUM") is True
+
+
+@pytest.mark.parametrize("end", [lambda p: (None, "LibreOffice could not recalculate the workbook: it did not finish in time"),
+                                 lambda p: (_ for _ in ()).throw(OSError("disk"))])
+@needs_office
+def test_a_run_that_failed_is_not_repeated_for_every_function(end, xf, monkeypatch):
+    runs = []
+    monkeypatch.setattr(qa, "values_or_why", lambda path: runs.append(path) or end(path))
+    assert [xf.works(n) for n in ("XLOOKUP", "LET", "SUM", "BINOM.DIST.RANGE")] == [None] * 4 and len(runs) == 1
+    assert not xf._file().exists()
+    monkeypatch.undo()                                      # a minute later LibreOffice is back
+    xf._failed.clear()
+    assert xf.works("SUM") is True
+
+
+@needs_office
+def test_the_answer_outlives_the_process_and_a_broken_file_does_no_harm(xf, office):
+    runs = office(True)
+    assert xf.works("XLOOKUP") is True
+    again = importlib.reload(xf)
+    assert again.works("XLOOKUP") is True and len(runs) == 1
+    again._file().write_text('{"build": 3, "tried": ', encoding="utf-8")
+    assert importlib.reload(again).works("XLOOKUP") is True and len(runs) == 2
+
+
+def test_an_update_in_place_is_another_build(xf, monkeypatch, tmp_path):
+    """On Linux the program is a script with the same date and size in every version."""
+    from meshpool_harness import office_runtime
+    exe = tmp_path / "soffice"
+    exe.write_text("#!/bin/sh\n", encoding="utf-8")
+    monkeypatch.setattr(office_runtime, "find_soffice", lambda *a, **k: str(exe))
+    (tmp_path / "versionrc").write_text("buildid=1", encoding="utf-8")
+    old = xf._build()
+    assert old and old == xf._build()
+    (tmp_path / "versionrc").write_text("buildid=2", encoding="utf-8")
+    assert xf._build() != old
+
+
+@needs_office
+def test_a_function_without_a_trial_of_its_own(xf):
+    """Called with ones, enough to see whether it is known. One that would reach out of the workbook is never started."""
+    assert xf.works("_xlfn.GAMMA") is True and xf.works("ERF.PRECISE") is True
+    assert xf.works("A MADE UP NAME") is None and xf.works("") is None and xf.works(None) is None
+    assert xf.works("WEBSERVICE") is None and xf.works("_xlfn.IMAGE") is None
+
+
+def test_the_newer_functions_of_a_formula(xf):
+    from openpyxl.worksheet.formula import ArrayFormula
+    assert xf.newer("=_xlfn.XLOOKUP(1,A:A,B:B)+_xlfn.XLOOKUP(2,A:A,B:B)") == ["XLOOKUP"]
+    assert xf.newer(ArrayFormula("A1:A3", "=_xlfn._xlws.SORT(B1:B3)")) == ["SORT"]
+    assert xf.newer("=xlookup(1,A:A,B:B)") == ["XLOOKUP"]
+    assert xf.newer("=_xlfn.LET(_xlpm.f,_xlfn.LAMBDA(_xlpm.x,_xlpm.x+1),_xlpm.f(2))") == ["LET", "LAMBDA"]
+    for f in ('="XLOOKUP(1)"&A1', "='LET(x)'!A1+SUM(A1:A3)", "=BDP(A1)", "=OUTLET(1)", "XLOOKUP(1,2,3)", 5, None, "=SUM("):
+        assert xf.newer(f) == [], f
+
+
+@needs_office
+def test_the_table_for_the_pull_request(xf, capsys):
+    assert xf.main([]) == 0
+    out = capsys.readouterr().out
+    rows = [r for r in out.splitlines() if re.match(r"\| [A-Z]", r) and "| `=" in r]
+    assert len(rows) >= 25 and "Tried on LibreOffice" in out and "not tried" not in out
+    assert xf.main(["xlookup", "SORT"]) == 0
+    out = capsys.readouterr().out
+    assert "XLOOKUP: " in out and "Excel 2021" in out and "_xlfn._xlws.SORT(" in out and "ArrayFormula" in out
+
+
+def test_the_table_without_libreoffice(xf, monkeypatch, capsys):
+    from meshpool_harness import office_runtime
+    monkeypatch.setattr(office_runtime, "find_soffice", lambda *a, **k: None)
+    assert xf.works("SUM") is None
+    assert xf.main([]) == 1 and "Nothing could be tried" in capsys.readouterr().out
+
+
 # ------------------------------------------------------------------------------------------------ the audit
 def _modelaudit(monkeypatch, tmp_path, works):
     from meshpool_harness import xl_functions
@@ -131,6 +224,48 @@ def test_a_function_that_could_not_be_tried_is_not_called_wrong(monkeypatch, tmp
     assert all("could not be tried" in x or "not tried" in x for x in got), got
 
 
+def _audited(monkeypatch, tmp_path, works, **cells):
+    """The lines on functions that modelaudit gives for a book with these formulas on Summary."""
+    from meshpool_harness import xl_functions
+    monkeypatch.setattr(xl_functions, "works", works)
+    monkeypatch.syspath_prepend(str(KT.MODELAUDIT.parent))
+    spec = importlib.util.spec_from_file_location("modelaudit_tried", KT.MODELAUDIT)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    wb = A.small()
+    wb.create_sheet("LET(1)")
+    for c, f in cells.items():
+        wb["Summary"][c] = f
+    wb.save(tmp_path / "m.xlsx")
+    return mod.audit(str(tmp_path / "m.xlsx"), Namespace(no_recalc=True, recalc=None, sheets=None, strict=True, max=15, input_color=None, link_color=None))["UNSUPPORTED"]
+
+
+def test_it_is_seen_inside_an_array_formula_and_beside_others(monkeypatch, tmp_path):
+    from openpyxl.worksheet.formula import ArrayFormula
+    got = _audited(monkeypatch, tmp_path, lambda n: n not in ("SORT", "LET", "TEXTSPLIT"), D1=ArrayFormula("D1:D3", "=_xlfn._xlws.SORT(Model!B7:B9)"),
+                   D5="=IFERROR(_xlfn.LET(_xlpm.x,2,_xlpm.x+1),0)", D6='=_xlfn.TEXTSPLIT("a-b","-")', D7='=_xlfn.TEXTJOIN("-",TRUE,A1:A2)')
+    assert [g.split(":")[0] for g in got] == ["Summary!D1", "Summary!D5", "Summary!D6"] and all("not calculated here" in g for g in got), got
+
+
+def test_right_formulas_raise_nothing_wherever_they_are_calculated(monkeypatch, tmp_path):
+    got = _audited(monkeypatch, tmp_path, lambda n: n not in ("LET", "FILTER", "SORT", "XLOOKUP"), D1='="LET(x) and FILTER(y)"', D2="='LET(1)'!A1",
+                   D3='=_xlfn.TEXTJOIN("-",TRUE,A1:A2)', D4="=NETWORKDAYS.INTL(1,8)", D5="=INDEX(Model!B7:D7,MATCH(2027,Model!B1:D1,0))", D6='=BDP("x")')
+    assert got == []
+
+
+@needs_office
+def test_a_sound_workbook_with_a_newer_function_is_not_called_faulty(tmp_path):
+    """The same workbook with INDEX and with XLOOKUP: one counts no more issues than the other, whatever this computer calculates."""
+    import subprocess
+    import sys
+    said = []
+    for f in ("=INDEX(Model!B7:D7,MATCH(Model!D1,Model!B1:D1,0))", "=_xlfn.XLOOKUP(Model!D1,Model!B1:D1,Model!B7:D7)"):
+        A.plant(A.small(), ("Summary", "B1", f)).save(tmp_path / "m.xlsx")
+        r = subprocess.run([sys.executable, str(KT.MODELAUDIT), str(tmp_path / "m.xlsx")], capture_output=True, text=True, timeout=120)
+        said.append(r.stdout.splitlines()[-1])
+    assert said[0] == said[1], said
+
+
 # ------------------------------------------------------------------------------------------------ the guides
 GUIDES = ["defaults/skills/excel-model/SKILL.md", "defaults/skills/anthropic-xlsx/SKILL.md", "engines/office_kits/excel/STANDARDS.md", "engines/office_kits/excel/PLAYBOOK.md", "meshpool_harness/dcf_agent.py"]
 NEW = r"`?(?:XLOOKUP|XMATCH|FILTER|SORT|UNIQUE|SEQUENCE|LET|LAMBDA|dynamic arrays?)`?"
@@ -150,3 +285,32 @@ def test_every_guide_gives_the_same_rule(guide):
     text = (APP / guide).read_text(encoding="utf-8")
     rule = [p for p in re.split(r"\n(?=[-|#]|\s*\n)", text) if re.search(r"(?i)newer functions?|XLOOKUP", p) and TRIED.search(p)]
     assert rule and any(re.search(r"(?i)older|INDEX", p) for p in rule), f"{guide}: no line says that it depends on what is calculated here"
+
+
+@pytest.mark.parametrize("guide", GUIDES[:2] + GUIDES[3:4])
+def test_the_guides_give_the_first_excel_of_each_function_as_the_trials_do(guide):
+    from meshpool_harness import xl_functions
+    text = (APP / guide).read_text(encoding="utf-8")
+    part = next(p for p in text.split("\n") if "2019" in p and "2021" in p and "2024" in p)
+    part = part[part.index("TEXTJOIN", part.index("2019") - 90):]
+    for year in (2019, 2021, 2024):
+        names, part = part.split(str(year), 1)
+        names = re.findall(r"[A-Z]{3,}", names)
+        assert names and all(xl_functions.since(n) == year for n in names), (year, names)
+    for n in ("XLOOKUP", "FILTER", "SORT"):
+        written = xl_functions.TRIED[n][1].split("(")[0] + "("
+        assert written in text, written
+    assert "ArrayFormula(" in text
+
+
+@pytest.mark.parametrize("name", ["excel-model", "anthropic-xlsx", "dcf-model"])
+def test_an_install_that_never_changed_the_guide_gets_the_new_one(name):
+    """The guide in a person's data folder is renewed only when the text they have is one that meshpool shipped."""
+    import hashlib
+    import subprocess
+
+    from meshpool_harness import skills
+    r = subprocess.run(["git", "show", f"v0.0.57:app/defaults/skills/{name}/SKILL.md"], capture_output=True, cwd=APP)
+    if r.returncode:
+        pytest.skip("the tag v0.0.57 is not in this checkout")
+    assert hashlib.sha256(r.stdout).hexdigest() in skills.REFRESHED_DEFAULTS[name]

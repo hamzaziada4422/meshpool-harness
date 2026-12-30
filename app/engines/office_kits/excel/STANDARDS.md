@@ -42,7 +42,7 @@ Income and assets positive; costs, cash outflows (capex, increase in working cap
 - **No numbers inside formulas** except 0, 1 and unit conversions (12, 100, 365, 1000). Everything else is an input cell.
 - **Scenarios:** each driver has one row per scenario on Inputs; the calculation sheet picks with `CHOOSE(selector, ...)`. One selector cell drives everything.
 - **No circular references** unless asked; then an iteration setting plus a breaker cell.
-- **Functions:** Excel-2007-era (`SUMIFS`, `INDEX`, `MATCH`, `IFERROR`, `SUMPRODUCT`, `CHOOSE`). No volatile functions, no `XLOOKUP`/`FILTER`/`SORT`/`UNIQUE`/`SEQUENCE`/`LET`/`LAMBDA`, no data tables.
+- **Functions:** Excel-2007-era ones (`SUMIFS`, `INDEX`, `MATCH`, `IFERROR`, `SUMPRODUCT`, `CHOOSE`) calculate everywhere; use a newer function (`XLOOKUP`, `LET`, `FILTER`, `SORT`, `UNIQUE`, `TEXTJOIN`...) when this computer calculates it and the person's Excel is new enough. For a file meant for older Excel, or when that isn't known, stay with the older ones. How to see it and how to write one: PLAYBOOK, "Newer functions". No volatile functions, no data tables.
 - **Freeze panes** below the timeline and right of the labels.
 - **Page setup:** landscape, fit to page, so the PDF check is readable.
 
