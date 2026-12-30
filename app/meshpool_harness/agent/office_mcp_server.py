@@ -7,7 +7,7 @@ Tools
   analyze_data(request, files)        -> charts, tables and a written analysis from data files
   make_document(markdown, filename)   -> .docx from Markdown (headings, lists, tables, bold, code)
   make_pdf(markdown, filename)        -> .pdf from Markdown (```chart blocks, images)
-  convert_document(path, to)          -> docx/pptx/xlsx to PDF, and PDF to Word (docx, odt, rtf) or a picture, through LibreOffice
+  convert_document(path, to)          -> docx/pptx/xlsx to PDF, and PDF to Word (docx, odt, rtf), slides (pptx) or a picture, through LibreOffice
   read_document(path, sheet?, pages?) -> text of a PDF, Word, PowerPoint, Excel, CSV or Power BI file
   office_job_status(job_id)           -> result of a job that was still running
   check_deck(path, slide_count?)      -> what is wrong in a deck and on which slide (forge deck rules P0-P19)
@@ -3902,6 +3902,9 @@ def convert_document(path: str, to: str = "pdf", output: str | None = None):
     from meshpool_harness import convert_notes
     if locked := convert_notes.locked(src):
         return f"Not converted: {locked}", True
+    from meshpool_harness.docread import MORE
+    if to == "pptx" and (src.suffix.lower() == ".pdf" or MORE.is_pdf(MORE.head_of(src, 1024), src.name)):
+        return _pdf_to_deck(src, output)
     infilter: list[str] = []
     if src.suffix.lower() == ".pdf":
         # LibreOffice opens a PDF in Draw, which has no Word export ("no export filter"). Opened as a text document
@@ -3909,8 +3912,8 @@ def convert_document(path: str, to: str = "pdf", output: str | None = None):
         if to in ("docx", "odt", "rtf"):
             infilter = ["--infilter=writer_pdf_import"]
         elif to not in ("png", "jpg", "jpeg", "svg"):
-            return (f"A PDF can be converted to Word (docx, odt, rtf) or to a picture (png, jpg, svg), not to {to}. "
-                    "Use read_document to read it, then build that file (make_deck for a deck, make_document for Word)."), True
+            return (f"A PDF can be converted to PowerPoint (pptx), to Word (docx, odt, rtf) or to a picture (png, jpg, svg), "
+                    f"not to {to}. Use read_document to read it, then build that file."), True
     from meshpool_harness import odd_sheets
     is_csv = src.suffix.lower() in (".csv", ".tsv") or odd_sheets.kind(src) == "text"     # an export named .xls
     if is_csv:
@@ -3967,6 +3970,30 @@ def convert_document(path: str, to: str = "pdf", output: str | None = None):
             return _capped(f"Saved: {dst}\n{scan}", src, "convert"), False
     lost = convert_notes.left_out(src, to)
     return f"Saved: {dst}" + (f"\nTell the user: {lost}" if lost else ""), False
+
+
+def _pdf_to_deck(src: Path, output: str | None):
+    """A PDF of slides as a deck whose texts and shapes can be edited (pdf_deck.py), said with what changed on the way."""
+    from meshpool_harness import convert_notes, office_runtime, pdf_deck, pdf_kind
+    from meshpool_harness.agent.mcp_stdio import stop_check
+    exe = _soffice()
+    if not exe:
+        return (f"Turning a PDF into slides needs meshpool's LibreOffice, which is not available: {office_runtime.missing_reason()}. "
+                "Or read the PDF and build the slides with make_deck."), True
+    ends = time.monotonic() + CONVERT_TIMEOUT
+    key = _conversion_key(src, "pptx", output)
+    with _convert_lock(key):
+        dst = _own_conversion(key) or _dest(output, f"{src.stem}.pptx", ".pptx", bool(output), exact=True)
+        try:
+            made = pdf_deck.make(src, dst, exe=exe, ends=ends, stopped=stop_check())
+        except pdf_deck.DeckError as e:
+            return f"{e}" + (f" {_CONVERT_NEXT}" if e.again else ""), True
+        _remember_conversion(key, dst)
+    kind = pdf_kind.kind(src, str(getattr(_CALL, "asked", None) or ""))
+    lost = " ".join(x for x in (made.said, convert_notes.left_out(src, "pptx"), kind.why if kind.per_sheet > 1 else "") if x)
+    other = ("" if kind.kind == "deck" or kind.per_sheet > 1 else
+             f"\n{kind.why} Each page is one slide now. If the user wanted slides about what it says, read it and build them with make_deck.")
+    return f"Saved: {dst}\nTell the user: {lost}{other}", False
 
 
 # The file each conversion made, per (chat, source, format, name asked for): a conversion of the same source in the same chat replaces
@@ -4509,7 +4536,7 @@ TOOLS = {
     "make_pdf": (make_pdf, "Save a new text, written in Markdown, as a PDF (`filename`), never one from a file that is there already. A fenced ```chart block with JSON {\"type\": bar|line|pie, \"title\", \"labels\", \"values\" or \"series\"} draws a chart; ![caption](file.png) embeds an image.",
                  {"markdown": S, "filename": S, "title": S, "paper": PAPER, "brand": S}, ["markdown"]),
     "convert_document": (convert_document, "Convert a document to another format (docx, pptx, xlsx, md to pdf; pdf to "
-                         "docx). `to` is the target extension; `output` names the result.",
+                         "docx; a pdf of slides to an editable pptx). `to` is the target extension; `output` names the result.",
                          {"path": S, "to": S, "output": S}, ["path", "to"]),
     "find_icon": (find_icon, "Find icons by meaning in the open-licence sets; returns set:name and the SVG path. "
                   "list_sets=true lists the sets.",

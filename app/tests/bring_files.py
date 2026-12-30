@@ -837,3 +837,249 @@ def reviewed_table_and_header(p: Path) -> None:
     d.part.relate_to(Part(PackURI("/word/commentsExtended.xml"), CT.WML_COMMENTS.replace("comments+", "commentsExtended+"), xml, d.part.package),
                      "http://schemas.microsoft.com/office/2011/relationships/commentsExtended")
     d.save(str(p))
+
+
+# ---------------------------------------------------------------- slides in PDF that become a deck (package B3)
+def _photo(w: int = 640, h: int = 400):
+    """A picture with something on every part of it, the same each time."""
+    from PIL import Image
+    im = Image.new("RGB", (w, h))
+    im.putdata([((x + y) % 255, (x * 2 + y) % 200, 255 - y * 255 // h) for y in range(h) for x in range(w)])
+    return im
+
+
+def _page(c, ground: str, ink: str, title: str, lines=(), font: str = "Helvetica") -> None:
+    c.setFillColor(ground)
+    c.rect(0, 0, W, H, stroke=0, fill=1)
+    c.setFillColor(ink)
+    c.setFont(f"{font}-Bold" if font in ("Helvetica", "Courier") else "Times-Bold", 26)
+    c.drawString(40, 480, title)
+    c.setFont(font, 16)
+    for i, t in enumerate(lines):
+        c.drawString(60, 400 - 34 * i, t)
+
+
+def _canvas(p, size=(W, H)):
+    from reportlab.pdfgen import canvas
+    return canvas.Canvas(p if hasattr(p, "write") else str(p), pagesize=size)
+
+
+def dark_deck(p) -> None:
+    """White on dark blue: a chart, a list and a table."""
+    c = _canvas(p)
+    _page(c, "#0B1F33", "white", "Revenue grew 18% in 2025")
+    _chart(c, W, H, 1)
+    c.showPage()
+    _page(c, "#0B1F33", "white", "Three branches bring 61% of sales", ("Cairo EGP 148m", "Giza EGP 71m", "Alexandria EGP 33m"))
+    c.showPage()
+    _page(c, "#0B1F33", "#E9C46A", "Next steps", ("Open Luxor in May 2026", "Renew the bank line by 30 June"), "Times-Roman")
+    c.setStrokeColor("white")
+    c.line(40, 460, 920, 460)
+    c.showPage()
+    c.save()
+
+
+def pictures_deck(p) -> None:
+    """Every page is one picture, as a scan or an export "as images" gives it."""
+    from PIL import ImageDraw
+    from reportlab.lib.utils import ImageReader
+    c = _canvas(p)
+    for k in range(3):
+        im = _photo(1280, 720)
+        ImageDraw.Draw(im).text((90, 90), SLIDES[k][0], fill="white", font=_font(52))
+        c.drawImage(ImageReader(im), 0, 0, W, H)
+        c.showPage()
+    c.save()
+
+
+def mixed_deck(p) -> None:
+    """Pages of four sizes, one upright: LibreOffice alone gives all of them the first page's size."""
+    from pypdf import PdfReader, PdfWriter
+    w = PdfWriter()
+    for k, size in enumerate(((960, 540), (720, 540), (960, 540), (540, 720), (1920, 1080))):
+        b = io.BytesIO()
+        deck(b, 1, size)
+        w.append(PdfReader(b))
+    w.write(p if hasattr(p, "write") else str(p))
+
+
+def turned_deck(p) -> None:
+    """A page turned to each side, one cut to a crop box, one that starts away from 0."""
+    from pypdf import PdfReader, PdfWriter
+    from pypdf.generic import RectangleObject
+    b = io.BytesIO()
+    deck(b, 6)
+    w = PdfWriter(clone_from=PdfReader(b))
+    for k, turn in enumerate((90, 180, 270)):
+        w.pages[k].rotate(turn)
+    w.pages[4].cropbox = RectangleObject((100, 50, 900, 500))
+    w.pages[5].mediabox = w.pages[5].cropbox = RectangleObject((-40, -20, 920, 520))
+    w.write(p if hasattr(p, "write") else str(p))
+
+
+def far_fonts_deck(p) -> None:
+    """Fonts named in the PDF but not in it, nor on this computer."""
+    from pypdf import PdfReader, PdfWriter
+    from pypdf.generic import DictionaryObject, NameObject
+    b = io.BytesIO()
+    deck(b, 4)
+    w = PdfWriter(clone_from=PdfReader(b))
+    for o in list(w._objects):
+        if isinstance(o, DictionaryObject) and o.get("/Type") == "/Font":
+            n = NameObject("/Montserrat-Bold" if "Bold" in o["/BaseFont"] else "/Montserrat-Regular")
+            o[NameObject("/BaseFont")], o[NameObject("/Subtype")] = n, NameObject("/TrueType")
+            o[NameObject("/FontDescriptor")] = w._add_object(DictionaryObject({NameObject("/Type"): NameObject("/FontDescriptor"), NameObject("/FontName"): n}))
+    w.write(p if hasattr(p, "write") else str(p))
+
+
+def busy_deck(p) -> None:
+    """What decks are full of, and all of it comes out well: a pale panel, a shade over a photo, turned words, signs, a pie, dashes,
+    small print."""
+    from reportlab.lib.colors import Color
+    from reportlab.lib.utils import ImageReader
+    c = _canvas(p)
+    _page(c, "white", NAVY, "Cash covers 14 months")
+    c.setFillColor("#F2F4F7")
+    c.rect(40, 80, 420, 360, stroke=0, fill=1)
+    c.drawImage(ImageReader(_photo()), 500, 80, 420, 360)
+    c.setFillColor(Color(0, 0, 0, alpha=.5))
+    c.rect(500, 80, 420, 90, stroke=0, fill=1)
+    c.setFillColor("white")
+    c.setFont("Helvetica", 18)
+    c.drawString(520, 120, "Cairo warehouse, March 2025")
+    c.saveState()
+    c.translate(940, 200)
+    c.rotate(90)
+    c.setFillColor(GREY)
+    c.setFont("Helvetica", 12)
+    c.drawString(0, 0, "Nile Foods S.A.E. 2025")
+    c.restoreState()
+    c.showPage()
+    _page(c, "white", "black", "Next steps", ("Open Luxor in May", "Renew the bank line", "Hire 4 drivers"))
+    c.setFont("ZapfDingbats", 14)
+    for i in range(3):
+        c.drawString(40, 400 - 34 * i, "4")
+    for i, color in enumerate((NAVY, TEAL, "#E9C46A", "#E76F51", GREY)):
+        c.setFillColor(color)
+        c.wedge(520, 100, 820, 400, i * 72, 72, stroke=0, fill=1)
+    c.setDash(6, 4)
+    c.line(40, 460, 920, 460)
+    c.showPage()
+    _page(c, "white", "black", "Risks")
+    c.setFont("Helvetica", 11)
+    for k in range(2):
+        for i in range(24):
+            c.drawString(40 + k * 460, 440 - i * 15, (CLAUSE * 4)[i * 70:i * 70 + 72])
+    c.showPage()
+    c.save()
+
+
+def hard_deck(p) -> None:
+    """Pages LibreOffice gets wrong by itself: 2 a photo cut to a circle (it comes back square), 3 words drawn so that
+    nobody sees them (they come back in black), 4 a photo cut to a triangle. Page 1 is fine."""
+    from reportlab.lib.utils import ImageReader
+    c = _canvas(p)
+    _page(c, "white", NAVY, "The team", ("Four people run the depot",))
+    c.showPage()
+    for shape in ("circle", "", "triangle"):
+        if not shape:
+            t = c.beginText(60, 400)
+            t.setFont("Helvetica", 30)
+            t.setTextRenderMode(3)
+            t.textLine("Hidden words")
+            c.drawText(t)
+            c.showPage()
+            continue
+        _page(c, "white", NAVY, "The team")
+        c.saveState()
+        path = c.beginPath()
+        if shape == "circle":
+            path.circle(300, 250, 120)
+        else:
+            path.moveTo(150, 120)
+            path.lineTo(450, 120)
+            path.lineTo(300, 380)
+            path.close()
+        c.clipPath(path, stroke=0)
+        c.drawImage(ImageReader(_photo()), 150, 120, 300, 260)
+        c.restoreState()
+        c.showPage()
+    c.save()
+
+
+def office_deck(p, arabic: bool = False) -> None:
+    """A deck as PowerPoint makes it, with a real chart and a real table: to be exported to PDF."""
+    from pptx import Presentation
+    from pptx.chart.data import CategoryChartData
+    from pptx.enum.chart import XL_CHART_TYPE
+    from pptx.util import Inches, Pt
+    prs = Presentation()
+    prs.slide_width, prs.slide_height = Inches(13.333), Inches(7.5)
+    title = "نمت الإيرادات 18% إلى 412 مليون جنيه" if arabic else SLIDES[0][0]
+    body = ("افتتحنا ثلاثة فروع جديدة في القاهرة والجيزة", "ارتفع هامش الربح إلى 42%", "السيولة تكفي 14 شهرا") if arabic else (
+        "Three branches opened in Cairo and Giza", "Gross margin held at 42%", "Cash covers 14 months of costs")
+    for k in range(3):
+        s = prs.slides.add_slide(prs.slide_layouts[6])
+
+        def words(x, y, w, h, lines, size, bold=False):
+            f = s.shapes.add_textbox(Inches(x), Inches(y), Inches(w), Inches(h)).text_frame
+            f.word_wrap = True
+            for i, line in enumerate(lines):
+                par = f.paragraphs[0] if i == 0 else f.add_paragraph()
+                r = par.add_run()
+                r.text, r.font.size, r.font.bold, r.font.name = line, Pt(size), bold, "DejaVu Sans"
+                if arabic:
+                    par._p.get_or_add_pPr().set("rtl", "1")
+                    par._p.get_or_add_pPr().set("algn", "r")
+        words(.6, .4, 12, .9, (title,), 28, True)
+        words(8, 1.7, 4.8, 4, body, 18)
+        if k == 1:
+            t = s.shapes.add_table(6, 5, Inches(.6), Inches(1.6), Inches(7), Inches(4)).table
+            for r in range(6):
+                for j in range(5):
+                    t.cell(r, j).text = str(r * 13 + j * 7) if r and j else ("فرع" if arabic else "Branch")
+        else:
+            cd = CategoryChartData()
+            cd.categories = ["2021", "2022", "2023", "2024", "2025"]
+            cd.add_series("Revenue", (210, 250, 301, 349, 412))
+            cd.add_series("Costs", (150, 170, 190, 220, 251))
+            kind = XL_CHART_TYPE.LINE_MARKERS if k else XL_CHART_TYPE.COLUMN_CLUSTERED
+            s.shapes.add_chart(kind, Inches(.6), Inches(1.6), Inches(7), Inches(5), cd).chart.has_legend = True
+        words(12, 6.9, 1, .4, (str(k + 1),), 10)
+    prs.save(str(p))
+
+
+def numbered_letters(p) -> None:
+    """A font in the file whose letters are only numbers, with no table that says which letter each is: copied out of a reader the
+    page is nonsense."""
+    from pypdf import PdfReader, PdfWriter
+    from pypdf.generic import DictionaryObject
+    from reportlab.pdfbase import pdfmetrics
+    from reportlab.pdfbase.ttfonts import TTFont
+    pdfmetrics.registerFont(TTFont("BringLetters", _font(20).path))
+    b = io.BytesIO()
+    c = _canvas(b)
+    for t in ("Revenue grew 18%", "Cash covers 14 months"):
+        c.setFont("BringLetters", 30)
+        c.drawString(60, 400, t)
+        c.showPage()
+    c.save()
+    w = PdfWriter(clone_from=PdfReader(b))
+    for o in w._objects:
+        if isinstance(o, DictionaryObject) and o.get("/Type") == "/Font" and "/ToUnicode" in o:
+            del o["/ToUnicode"]
+    w.write(p if hasattr(p, "write") else str(p))
+
+
+def signed(p: Path) -> None:
+    """Slides with a signature on them (only its place in the file; nobody checks it here)."""
+    from pypdf import PdfReader, PdfWriter
+    from pypdf.generic import ArrayObject, DictionaryObject, NameObject, TextStringObject
+    b = io.BytesIO()
+    deck(b, 2)
+    w = PdfWriter(clone_from=PdfReader(b))
+    seal = w._add_object(DictionaryObject({NameObject("/Type"): NameObject("/Sig"), NameObject("/Filter"): NameObject("/Adobe.PPKLite"),
+                                           NameObject("/Name"): TextStringObject("Nile Foods S.A.E.")}))
+    field = w._add_object(DictionaryObject({NameObject("/FT"): NameObject("/Sig"), NameObject("/T"): TextStringObject("Signature1"), NameObject("/V"): seal}))
+    w._root_object[NameObject("/AcroForm")] = DictionaryObject({NameObject("/Fields"): ArrayObject([field])})
+    w.write(str(p))

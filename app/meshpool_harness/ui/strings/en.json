@@ -2349,5 +2349,21 @@
  "fig.update.two": "Update {n} files",
  "fig.update.few": "Update {n} files",
  "fig.update.many": "Update {n} files",
- "fig.update.other": "Update {n} files"
+ "fig.update.other": "Update {n} files",
+ "convert.pdf_deck": "Any charts and tables are now plain shapes, and titles are ordinary text boxes, not title placeholders.",
+ "convert.pdf_all_bad": "No page came out well, so every slide is a picture of the original page and can't be edited.",
+ "convert.pdf_bad_one": "Page {page} did not come out well, so its slide is a picture of the original page and can't be edited.",
+ "convert.pdf_bad": "These pages did not come out well, so their slides are pictures of the original pages and can't be edited: {pages}.",
+ "convert.pdf_scans_all": "Every page of the PDF is only a picture, so the slides are pictures too and their text can't be edited.",
+ "convert.pdf_scans": "These pages are only a picture in the PDF, and stay one: {pages}.",
+ "convert.pdf_unsure_all": "The slides could not be compared with the PDF, so look through them before you use them.",
+ "convert.pdf_unsure": "There was no time to compare these pages with the PDF, so look at them before you use them: {pages}.",
+ "convert.pdf_signed": "The PDF is signed; the signature does not cover the new file, and the PDF itself is unchanged.",
+ "convert.pdf_form": "The PDF's form fields can't be filled in on the slides.",
+ "convert.no_office": "The PDF was not turned into slides: that needs LibreOffice, which this copy of meshpool can't find. Reinstall meshpool, or open the PDF in PowerPoint.",
+ "convert.slow": "The PDF was not turned into slides, because it took too long and was stopped. Try once more, or split a long PDF.",
+ "convert.failed": "The PDF was not turned into slides: LibreOffice could not read its pages.",
+ "convert.stopped": "Stopped, so no deck was made from the PDF.",
+ "convert.no_room": "The deck was not saved: {name} could not be written. Check that the disk is not full, that the folder can be written to and that the file is not open in another program.",
+ "convert.unreadable": "{name} could not be read. Check that it is still there and that you are allowed to open it."
 }
