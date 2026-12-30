@@ -1796,6 +1796,8 @@
  "read.locked": "It is protected with a password: ask whoever sent it for the password, or for the files themselves.",
  "read.unsafe": "Warning: this archive is not safe to unpack as it is. {n} of its entries would land outside the folder it is unpacked in (listed last). Take out only the files you need, by name, into a new empty folder.",
  "read.huge": "Warning: it is only {size} packed, so it may be made to fill the disk. Do not unpack it unless you know where it comes from.",
+ "read.inner_shut": "(what is in this one was not looked at: it is too big, damaged or protected with a password)",
+ "read.inner_unsafe": "Warning: {n} of these would land outside the folder this inner archive is unpacked in.",
  "read.archive_part": "[This is a very large archive: only its first part is listed.]",
  "read.more_files": "... and {n} more",
  "read.outside": "Outside the folder:",

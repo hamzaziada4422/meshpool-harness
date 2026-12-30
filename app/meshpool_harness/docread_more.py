@@ -9,11 +9,13 @@ from __future__ import annotations
 
 import codecs
 import contextlib
+import io
 import itertools
 import os
 import re
 import time
 import zipfile
+import zlib
 from pathlib import Path
 from xml.etree import ElementTree
 
@@ -327,8 +329,10 @@ def _entry(name: str, size: int, link: str | None) -> Said:
     return "- " + say("read.entry", f"{n} ({_bytes(size)})", name=n, size=_bytes(size))
 
 
-def _listing(p: Path, rows: list[tuple[str, int, str | None]], total: int, n: int, how: str, notes: list[str]) -> str:
-    """rows: (name, size, link target or None) of the members kept, the unsafe ones always among them."""
+def _listing(p: Path, rows: list[tuple[str, int, str | None]], total: int, n: int, how: str, notes: list[str],
+             inside: dict[str, list[str]] | None = None) -> str:
+    """rows: (name, size, link target or None) of the members kept, the unsafe ones always among them. inside: {a member that
+    is an archive itself: the lines for what is in it}."""
     if not n:
         return f"# {p.name}\n" + say("read.archive_empty", "This archive is empty: there are no files in it.")
     bad = [r for r in rows if _outside(r[0], r[2])]
@@ -347,7 +351,8 @@ def _listing(p: Path, rows: list[tuple[str, int, str | None]], total: int, n: in
     if not bad and not huge:
         out.append(how)
     out += notes
-    out += [_entry(*r) for r in good[:LISTED]]
+    for r in good[:LISTED]:
+        out += [_entry(*r), *(inside or {}).get(r[0], [])]
     if n - len(bad) > LISTED:
         out.append(say("read.more_files", f"... and {n - len(bad) - LISTED:,} more", n=n - len(bad) - LISTED))
     if bad:
@@ -386,7 +391,7 @@ def _last_part(p: Path) -> bool:
 def read_zip(p: Path) -> str:
     if _last_part(p):
         return _part(p)
-    rows, total, count, locked = [], 0, 0, False
+    rows, total, count, locked, inside, room = [], 0, 0, False, {}, [INNER_BYTES, INNER_ZIPS]
     with zipfile.ZipFile(p) as z:
         for i in z.infolist():
             if i.is_dir():
@@ -400,8 +405,49 @@ def read_zip(p: Path) -> str:
             name = _zip_name(i)
             if len(rows) < LISTED or _outside(name, link):
                 rows.append((name, i.file_size, link))
+                if name.lower().endswith(".zip") and link is None:
+                    inside[name] = _inner(z, i, room, 1)
     return _listing(p, rows, total, count, _EXTRACT,
-                    [say("read.locked", "It is protected with a password: ask the user for it, or for the files themselves.")] if locked else [])
+                    [say("read.locked", "It is protected with a password: ask the user for it, or for the files themselves.")] if locked else [],
+                    inside)
+
+
+INNER_BYTES, INNER_ZIPS, INNER_DEEP, INNER_LISTED = 100_000_000, 20, 3, 50
+
+
+def _inner(z: zipfile.ZipFile, i: zipfile.ZipInfo, room: list[int], deep: int) -> list[str]:
+    """What is in a zip that lies in a zip, one line a file. It is unpacked in memory, and only as far as `room` (bytes and
+    archives left for all of them together) allows: one made to fill the disk is named and left shut."""
+    pad = "  " * deep
+    shut = [pad + say("read.inner_shut", "(what is in this one was not looked at: it is too big, damaged or protected with a password)")]
+    if i.flag_bits & 1 or i.file_size > room[0] or room[1] < 1 or deep > INNER_DEEP:
+        return shut
+    try:
+        with z.open(i) as fh:
+            raw = fh.read(room[0] + 1)
+        if len(raw) > room[0]:
+            return shut
+        room[0] -= len(raw)
+        room[1] -= 1
+        out, n, bad = [], 0, 0
+        with zipfile.ZipFile(io.BytesIO(raw)) as y:
+            for k in y.infolist():
+                if k.is_dir():
+                    continue
+                n += 1
+                name = _zip_name(k)
+                bad += _outside(name)
+                if n <= INNER_LISTED:
+                    out.append(pad + _entry(name, k.file_size, None))
+                    if name.lower().endswith(".zip"):
+                        out += _inner(y, k, room, deep + 1)
+        if n > INNER_LISTED:
+            out.append(pad + say("read.more_files", f"... and {n - INNER_LISTED:,} more", n=n - INNER_LISTED))
+        if bad:
+            out.append(pad + say("read.inner_unsafe", f"Warning: {bad} of these would land outside the folder this inner archive is unpacked in.", n=bad))
+        return out
+    except (zipfile.BadZipFile, OSError, RuntimeError, NotImplementedError, EOFError, zlib.error):
+        return shut
 
 
 def read_tar(p: Path) -> str:
