@@ -14,6 +14,7 @@ from __future__ import annotations
 import math
 import re
 from collections import Counter, defaultdict
+from datetime import date
 
 from engines.sheets import words as W
 from engines.sheets.graph import Book, Cell, Line, Table, _far, is_check, terms, walk
@@ -279,7 +280,29 @@ class Logic(Parts):
             self._years_missed(x, fn, n, spans)
         for t in self._tables("text", "case", "period"):
             self._columns_missed(t)
+        for t in self._tables("period"):
+            self._quarters_missed(t)
         self._rows_not_added()
+
+    def _quarters_missed(self, t: Table) -> None:
+        """A year beside its quarters or months that doesn't add up all of them."""
+        for i, h in t.heads.items():
+            if not h.period or h.period[0] != "Y":
+                continue
+            inside = [j for j, g in t.heads.items() if g.period and h.period[1] == {"Q": lambda n: (n - 1) // 4, "M": lambda n: (n - 1) // 12, "D": _year_of}.get(g.period[0], lambda n: None)(g.period[1])]
+            took = {}
+            for ln in t.lines:
+                x = ln.cells.get(i)
+                spans = [n for _, n in terms(x.tree) if n[0] == "r" and n[7]] if x is not None and x.tree is not None and x.tree[0] == "f" and x.tree[1] == "SUM" else []
+                if len(spans) == 1 and {y.key for y in self.b.inside(spans[0])} <= {ln.cells[j].key for j in inside if j in ln.cells}:
+                    took[ln.i] = ln, x, spans[0], {j for j in inside if j in ln.cells and spans[0][2] <= ln.cells[j].r <= spans[0][4] and spans[0][3] <= ln.cells[j].c <= spans[0][5]}
+            whole = sum(len(js) == len(inside) for *_, js in took.values())
+            for ln, x, n, js in took.values():
+                left = [j for j in inside if j not in js and j in ln.cells and ln.cells[j].v]
+                if left and len(js) >= 2 and (whole or len(inside) == 4 and len(took) == 1):
+                    a, c = min(inside), max(inside)
+                    self.say("sum_period", x, f"{x.f[:60]} leaves out {t.heads[left[0]].text}", f"It stands under {h.text}, and {show(ln.cells[left[0]].v)} is missing",
+                             f"Take {_span(ln, sorted(inside))}", fix=swapped(x, n, a, n[3], c, n[5]) if t.down else swapped(x, n, n[2], a, n[4], c))
 
     def _years_missed(self, x: Cell, fn: str, n: tuple, spans: dict) -> None:
         b = self.b
@@ -1572,6 +1595,10 @@ def _third(fs: list, x: Cell, y: Cell, shapes: dict) -> Cell | None:
     at = {c.key: k for k, (_, c) in enumerate(fs)}
     rest = [c for i, c in fs if c.key not in (x.key, y.key) and shapes[i] == _shape(y.tree)]
     return min(rest, key=lambda c: abs(at[c.key] - at[y.key]), default=None)
+
+
+def _year_of(day: int) -> int | None:
+    return date.fromordinal(day).year if 0 < day < 3_000_000 else None
 
 
 def _as_number(text: str, near: list) -> float | None:

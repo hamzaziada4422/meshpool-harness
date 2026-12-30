@@ -160,6 +160,11 @@ def quarters_down():
                   Inputs=[["Cost ratio", .6], ["Growth", .02]])
 
 
+def months_and_year():
+    cols = "BCDEFGHIJKLM"
+    return A.book(Plan=[["", *MONTHS, "2026"], ["Sales", 100, *_rows("", "={p}2*1.01", cols[1:])[1:], "=SUM(B2:M2)"], [*_rows("Costs", "=-{c}2*.6", cols), "=SUM(B3:M3)"], _rows("Profit", "={c}2+{c}3", cols + "N")])
+
+
 def pounds():
     """High inflation and a dear loan, typed as shares."""
     return A.book(Plan=[["EGP m", 2025, 2026, 2027, 2028], ["Revenue", 100, *_rows("", "={p}2*(1+Assumptions!$B$1)", "CDE")[1:]], ["Costs", -70, *_rows("", "={p}3*(1+Assumptions!$B$1)", "CDE")[1:]],
@@ -245,10 +250,13 @@ MORE = {  # name: (workbook, [(sheet, cell, typed)], repair of the first of them
     "machine: one of two signs is wrong": (machine, [("Plan", "D5", "=Inputs!$B$7/5")], "=-Inputs!$B$7/5", "question"),
     "quarters: typed in the middle": (quarters, [("Plan", "D3", -70)], _COSTS),
     "quarters: typed in the last quarter": (quarters, [("Plan", "E3", -70)], "=-E2*(1-Inputs!$B$2)"),
+    "quarters: the year misses a quarter": (quarters, [("Plan", "F2", "=SUM(B2:D2)")], "=SUM(B2:E2)"),
     "quarters: total leaves out the rent": (quarters, [("Plan", "C5", "=SUM(C2:C3)")], "=SUM(C2:C4)"),
+    "quarters down: the year misses a quarter": (quarters_down, [("Plan", "B6", "=SUM(B2:B4)")], "=SUM(B2:B5)"),
     "quarters down: sign turned in the last": (quarters_down, [("Plan", "C5", "=B5*Inputs!$B$1")], "=-B5*Inputs!$B$1"),
     "quarters down: total leaves out the rent": (quarters_down, [("Plan", "E3", "=SUM(B3:C3)")], "=SUM(B3:D3)"),
     "quarters down: typed in the last": (quarters_down, [("Plan", "B5", 110)], "=B4*(1+Inputs!$B$2)"),
+    "months: the year misses December": (months_and_year, [("Plan", "N3", "=SUM(B3:L3)")], "=SUM(B3:M3)"),
     "pounds: interest of 28": (pounds, [("Assumptions", "B2", 28)], .28),
     "pounds: inflation of 60": (pounds, [("Assumptions", "B1", 60)], .6),
     "start-up: one year of growth typed as 11": (start_up, [("Plan", "D2", 11), ("Plan", "C2", .12), ("Plan", "E2", .1)], .11),
@@ -264,7 +272,7 @@ MORE = {  # name: (workbook, [(sheet, cell, typed)], repair of the first of them
     "plan: a note on the inputs": (plan, [("Plan", "D3", -80), ("Inputs", "A9", "Costs 2027: manual override, contract")], _COSTS, "question"),
     "plan: blue like an input": (plan, [("Plan", "D3", -80)], _COSTS, "question", _blue),
 }
-RIGHT = {**{f.__name__: (f, []) for f in (shop, two_years, machine, quarters, quarters_down, pounds, start_up, bank, plan, cases, over_a_hundred, rolling, margins, loan, one_offs, grid)},
+RIGHT = {**{f.__name__: (f, []) for f in (shop, two_years, machine, quarters, quarters_down, months_and_year, pounds, start_up, bank, plan, cases, over_a_hundred, rolling, margins, loan, one_offs, grid)},
          "one more month of actuals": (rolling, [("Forecast", "E2", 108), ("Forecast", "E3", -66), ("Forecast", "E4", -21)]),
          "the sales of a month are booked first": (rolling, [("Forecast", "E2", 108)]),
          "inflation of 120%": (pounds, [("Assumptions", "B1", 1.2)])}
