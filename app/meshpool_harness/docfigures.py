@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import base64
 import io
+import math
 import re
 import tempfile
 import threading
@@ -171,7 +172,50 @@ def note(path, figs: list) -> str:
 
 
 # ---------- pictures of the pages -------------------------------------------------------------------------------------
-def _render_pdf(pdf: Path, pages: list[int], width: int = WIDTH) -> dict[int, bytes]:
+def _turn(page) -> int:
+    """How far to turn the picture of an open PDFium page clockwise so that its words are upright: 0, 90, 180 or 270. Taken
+    from the way most of its letters stand, as the page is shown; 0 for a page without a text layer."""
+    import ctypes
+
+    import pypdfium2.raw as raw
+    tp = page.get_textpage()
+    ways = [0, 0, 0, 0]
+    try:
+        n, m, at = tp.count_chars(), raw.FS_MATRIX(), page.get_rotation() // 90
+        for i in range(0, n, max(1, n // 400)):
+            if not chr(raw.FPDFText_GetUnicode(tp.raw, i) or 32).isalnum() or not raw.FPDFText_GetMatrix(tp.raw, i, ctypes.byref(m)):
+                continue
+            if m.a * m.d - m.b * m.c > 0:              # a mirrored letter (some Arabic fonts are drawn so) says nothing
+                ways[(round(math.degrees(math.atan2(m.b, m.a)) / 90) - at) % 4] += 1
+    finally:
+        tp.close()
+    most = max(range(4), key=lambda i: ways[i])
+    return most * 90 if ways[most] >= 12 and ways[most] >= 0.7 * sum(ways) else 0
+
+
+def _page_picture(page, size: float, long_side: bool = False):
+    """An open PDFium page as a picture, upright, `size` pixels wide (or along its long side). The caller holds the lock."""
+    from meshpool_harness import pdfium_lock as PL
+    from meshpool_harness import pdfpages as PP
+    try:
+        turn = _turn(page)
+    except Exception as e:  # noqa: BLE001 - then it is shown as it lies
+        swallowed(e, "docfigures._turn")
+        turn = 0
+    w, h = page.get_size()
+    if turn in (90, 270):
+        w, h = h, w
+    return PP.rotate_by(PL.page_image(page, scale=size / max(1.0, w, h if long_side else 0)), turn)
+
+
+def _png(im, tight: bool = True) -> bytes:
+    buf = io.BytesIO()
+    im.save(buf, "PNG", optimize=tight)             # tight: a tenth smaller, and three times as long
+    return buf.getvalue()
+
+
+def _pictures(pdf: Path, pages: list[int], width: int = WIDTH) -> dict:
+    """{page number: its picture, upright}; a page that can't be drawn is left out."""
     from meshpool_harness import pdfium_lock as PL
     imgs = {}
     with PL.document(pdf) as doc:                   # PDFium under the app-wide lock; pages closed before the doc
@@ -181,17 +225,16 @@ def _render_pdf(pdf: Path, pages: list[int], width: int = WIDTH) -> dict[int, by
             try:
                 pg = doc[n - 1]
                 try:
-                    imgs[n] = PL.page_image(pg, scale=width / max(1.0, pg.get_width()))
+                    imgs[n] = _page_picture(pg, width)
                 finally:
                     pg.close()
             except Exception:  # noqa: BLE001 - one bad page does not stop the rest
                 continue
-    out: dict[int, bytes] = {}
-    for n, im in imgs.items():                      # PNG encoding needs no lock
-        buf = io.BytesIO()
-        im.save(buf, "PNG", optimize=True)
-        out[n] = buf.getvalue()
-    return out
+    return imgs
+
+
+def _render_pdf(pdf: Path, pages: list[int], width: int = WIDTH) -> dict[int, bytes]:
+    return {n: _png(im) for n, im in _pictures(pdf, pages, width).items()}
 
 
 def _office_pdf(p: Path, tmp: str) -> Path | None:
