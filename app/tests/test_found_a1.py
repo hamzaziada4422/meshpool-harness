@@ -387,6 +387,29 @@ def test_an_old_encoding_reaches_the_model_as_words(tmp_path, text, enc):
     assert seen["till export.csv"] == text
 
 
+@pytest.mark.parametrize("text", ["Item,Amount\nHall hire,£412.75\n", "Amount (£),Café\n£3,“quoted” – 5\n", "Straße;Größe\nMünchen;5\n"])
+def test_a_price_list_from_an_old_excel_too(tmp_path, text):
+    (tmp_path / "prices.csv").write_bytes(text.encode("cp1252"))
+    out, seen = build(tmp_path)
+    assert f'<file path="prices.csv">\n{text.rstrip()}\n</file>' in out and seen == {"prices.csv": text}
+
+
+@pytest.mark.parametrize("enc,text", [("cp1251", "Филиал,Продажи\nМосква,1250\n"), ("koi8-r", "Филиал,Продажи\nМосква,1250\n"),
+                                      ("gbk", "分店,销售\n北京,1250\n"), ("cp1250", "Příjem,Částka\nŽižkov,1250\n"),
+                                      ("cp1253", "Κατάστημα,Πωλήσεις\nΑθήνα,1250\n"), ("iso8859-6", AR)])
+def test_a_file_that_would_come_out_as_nonsense_is_only_listed(tmp_path, enc, text):
+    """These decode without an error, as other letters: "Ôèëèàë" for "Филиал"."""
+    (tmp_path / "sales.csv").write_bytes(text.encode(enc))
+    out, seen = build(tmp_path)
+    assert "sales.csv (" in out and "<file " not in out and seen == {}
+
+
+def test_a_damaged_utf8_file_is_only_listed(tmp_path):
+    (tmp_path / "log.txt").write_bytes("Größe über alles\n".encode() * 5 + b"\xff\xfe cut\n")
+    out, seen = build(tmp_path)
+    assert "log.txt (" in out and "<file " not in out and seen == {}
+
+
 @pytest.mark.parametrize("enc", ["utf-16", "utf-16-le"])
 def test_unicode_text_from_excel_is_shown_right_or_only_listed(tmp_path, enc):
     (tmp_path / "till export.csv").write_bytes(AR.encode(enc))
@@ -404,7 +427,7 @@ def test_a_file_nobody_could_decode_is_listed_but_not_shown_and_not_booked_as_re
     assert set(seen) == {"notes.txt"}
 
 
-@pytest.mark.parametrize("text", [AR, FR, "a,b\r\n1,2\r\n", "Plain English.\n\n  indented\n"])
+@pytest.mark.parametrize("text", [AR, FR, "a,b\r\n1,2\r\n", "\ufeffa,é\n1,2\n", "Plain English.\n\n  indented\n"])
 def test_utf8_comes_out_as_before(tmp_path, text):
     (tmp_path / "f.csv").write_bytes(text.encode("utf-8"))
     out, seen = build(tmp_path)
