@@ -36,7 +36,7 @@ NO_LIST = [models(), models(status=503), models(DEFAULT, status=302), models(DEF
            (200, None, ""), (0, None, "timeout"), (200, [{"id": DEFAULT}], ""), (200, {"models": [{"id": DEFAULT}, {"id": FAST}]}, ""),
            (200, {"object": "list", "data": [DEFAULT, FAST]}, ""), (200, {"object": "list", "data": [{"name": FAST}, {"id": None}, {"id": 5}]}, ""),
            TimeoutError("The answer stopped half way."), http.client.IncompleteRead(b"")]
-NOT_OURS = [models(UNKNOWN), models(DEFAULT, error={"message": "Access denied"}), models(FAST, object="proxy_status"), (200, {"data": [{"id": FAST}]}, ""),
+NOT_OURS = [models(UNKNOWN), (200, {"object": "list", "data": [None, {"id": FAST, "object": "model"}]}, ""), models(DEFAULT, error={"message": "Access denied"}), models(FAST, object="proxy_status"), (200, {"data": [{"id": FAST}]}, ""),
             (200, {"object": "list", "data": [{"id": FAST, "object": "route"}]}, "")]
 
 
@@ -119,7 +119,7 @@ def test_an_account_without_credit_gets_in(chats, sign_in):
 @pytest.mark.parametrize("second", [error(401, "Invalid API key"), error(402, "Out of credit"), (0, None, "refused"), error(403, "Forbidden")])
 def test_the_list_never_outweighs_a_refused_key(refusal, second, sign_in):
     reply, calls, writes = sign_in([refusal, second, second], models(DEFAULT, BALANCED, FAST))
-    assert not reply["ok"] and reply["status"] == refusal[0] and not writes
+    assert not reply["ok"] and reply["status"] == (401 if second[0] == 401 else refusal[0]) and not writes
     assert len(calls) == (4 if second[0] == 403 else 3)
 
 
@@ -133,9 +133,10 @@ def test_the_list_is_enough_while_the_service_fails(listed, model, sign_in):
 
 
 @pytest.mark.parametrize("chats, listed, model", [
-    ([FAULT], models(DEFAULT, BALANCED, FAST), None),              # nothing written: the saved choice stays
+    ([FAULT], models(DEFAULT, BALANCED, FAST), FAST),
     ([FAULT], models(BALANCED, FAST), FAST),
     ([MISSING, REPLY], models(BALANCED, FAST), FAST),
+    ([MISSING, REPLY], models(MAX, FAST, UNKNOWN), FAST),
     ([OFF, REPLY], models(DEFAULT, BALANCED), BALANCED),           # the saved one is not on the list
 ])
 @pytest.mark.parametrize("prefix", ["", "key:"])
@@ -143,6 +144,15 @@ def test_a_saved_choice_stays_when_the_list_has_it(chats, listed, model, prefix,
     C.write({"MH_MODEL": prefix + FAST})
     reply, _, writes = sign_in(chats, listed)
     assert reply["ok"] and writes == saved(prefix + FAST if model == FAST else model)
+
+
+def test_the_model_main_would_try_is_tried_first(sign_in):
+    """A saved choice that is refused or does not answer never keeps out a person main lets in."""
+    C.write({"MH_MODEL": UNKNOWN})
+    reply, calls, writes = sign_in([MISSING, REPLY], models(MAX, UNKNOWN))
+    assert reply["ok"] and calls[2:] == [("chat", MAX)] and writes == saved(UNKNOWN)
+    reply, calls, writes = sign_in([OFF, OFF, REPLY], models(MAX, UNKNOWN))
+    assert reply["ok"] and calls[2:] == [("chat", MAX), ("chat", UNKNOWN)] and writes == saved(UNKNOWN)
 
 
 def test_a_model_of_another_provider_does_not_stay(sign_in):

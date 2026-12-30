@@ -495,31 +495,37 @@ def _signin_models(base: str, key: str, timeout: float) -> tuple[list[str], list
     rows = [m for m in rows if isinstance(m, dict) and isinstance(m.get("id"), str) and m["id"]] if isinstance(rows, list) else []
     known = {PV.DEFAULT_MODEL, *_PREFERRED}
     own = [m["id"] for m in rows if m.get("object") == "model" and (m["id"] in known or m["id"].startswith("meshpool-"))]
-    return [m["id"] for m in rows], own if rows and data.get("object") == "list" and not data.get("error") else []
+    return [m["id"] for m in rows], own if rows and rows == data["data"] and data.get("object") == "list" and not data.get("error") else []
 
 
 def _signin_other_model(r: dict, base: str, key: str, chosen: str) -> tuple[dict, str]:
     """The test message to the default model was refused, which can be about the model and not the key: (the result that
     counts, the model to save, "" to leave it). A reply from another listed model proves the key; no wording is
-    interpreted. Only when the service itself fails (500 and above) is its own model list enough, as it needs a valid key."""
+    interpreted. When the service itself fails (500 and above) its own model list is enough, as it needs a valid key."""
     from meshpool_harness import provider_setup as PS
     from meshpool_harness import providers as PV
     failing = r.get("status", 0) >= 500
     ids, own = _signin_models(base, key, 5 if failing else 20)
     provider, mine = PV.split(chosen)
     theirs = bool(chosen) and provider == "key"
-    mine = mine if theirs and mine in ids else ""
+    keep = chosen if theirs and mine in ids else ""                # a listed choice stays, whichever model replied
     proved = {"ok": True, "kind": PS.parse(base).kind}
     if failing:
-        if PV.DEFAULT_MODEL in own:
-            return proved, "" if mine or not theirs else PV.DEFAULT_MODEL      # one this account lacks would fail in every chat
-        return (proved, chosen if mine else next((m for m in _PREFERRED if m in own), own[0])) if own else (r, "")
-    names = dict.fromkeys(m for m in (mine, *(m for m in _PREFERRED if m in ids)) if m and m != PV.DEFAULT_MODEL)
-    for name in list(names or ids)[:3 if names else 1]:
+        if not own:
+            return r, ""
+        if keep or PV.DEFAULT_MODEL in own:
+            return proved, keep or (PV.DEFAULT_MODEL if theirs else "")      # one this account lacks would fail in every chat
+        return proved, next((m for m in _PREFERRED if m in own), own[0])
+    if not r.get("missing_model"):
+        ids = [m for m in ids if m != PV.DEFAULT_MODEL]            # it was refused, so it is not asked again
+    best = [m for m in _PREFERRED if m in ids]
+    for name in list(dict.fromkeys([*(best or ids)[:1], *([mine] if keep and mine in ids else []), *best]))[:3]:
         got = test_connection({"MESHPOOL_API_KEY": key, "MESHPOOL_BASE_URL": base, "MH_MODEL": name}, fresh=True)
-        if got.get("ok") or got.get("status", 0) >= 500 and name in own:
-            return got if got.get("ok") else proved, chosen if name == mine else name
-        if got.get("status") not in (400, 403, 404):         # about the key, the credit or the connection
+        if got.get("ok") or own and got.get("status", 0) >= 500:
+            return got if got.get("ok") else proved, keep or name
+        if got.get("status") == 401:                               # this one is about the key itself
+            return got, ""
+        if got.get("status") not in (400, 403, 404):
             break
     return r, ""
 
