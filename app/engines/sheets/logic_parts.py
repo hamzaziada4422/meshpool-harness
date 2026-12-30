@@ -73,7 +73,7 @@ class Rows:
             z = self.b.cells.get(a[q][1][1:4]) if a[q][1][0] == "r" else None
             others = [self.b.cells.get(s[q][1][1:4]) for s in (signed(w.tree) for _, w in rest) if s[q][1][0] == "r"]
             vs = [w.v for w in others if w is not None and w.num and w.v]
-            if z is not None and z.num and z.v and vs and all(v * z.v < 0 for v in vs):
+            if z is not None and z.num and z.v and z.key not in self._wrong and vs and all(v * z.v < 0 for v in vs):
                 level = "question"
         why = f"{y.at} is {y.f[:60]}" + ("" if level == "fault" else ", and the figure behind it changes its sign in this period as well")
         return [{"x": x, "i": i, "of": "sign", "said": f"{x.f[:70]} has the opposite sign of the other periods", "why": why, "should": "Use the same sign in every period",

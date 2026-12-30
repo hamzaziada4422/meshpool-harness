@@ -71,6 +71,8 @@ def test_all_six_slips_at_once_give_six_findings(tmp_path):
     found = A.check(tmp_path, A.plant(A.small(), *A.SLIPS.values()))
     lost = [n for n, s in A.SLIPS.items() if not A.at(found, *s[:2])]
     assert not lost, (lost, A.told(found))
+    for slip in A.SLIPS.values():                                  # the tax turned its sign although only the slip above it makes the profit negative
+        _one(found, slip)
 
 
 @pytest.mark.parametrize("name", A.SOUND)

@@ -152,8 +152,10 @@ class Logic(Parts):
                 self._odd_in(t, order)
 
     def _odd_in(self, t: Table, order: list) -> None:
-        hits = []
+        hits: list = []
+        self._wrong: set = set()
         for ln in t.lines:
+            self._wrong |= {h["x"].key for h in hits}
             fs = [(i, ln.cells[i]) for i in order if i in ln.cells and ln.cells[i].tree is not None]
             hits += self._row_slips(t, ln, self._forecast(fs, t.down), order) + self._typed(t, ln, order)
         tail = {i: t.heads[i].text.strip().rstrip("0123456789")[-1:] == t.heads[i].text.strip()[-1:] and t.heads[i].text.strip()[-1:] for i in order}
