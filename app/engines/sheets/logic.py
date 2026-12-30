@@ -2069,7 +2069,12 @@ def in_a_list(wb) -> list:
     if b.too_big:
         return []
     one = Logic(b)
-    one.dates()
+    try:
+        one.dates()
+    except Exception as e:  # noqa: BLE001 - a list this can't read is no reason to say nothing else of the file
+        from meshpool_harness.core.swallowed import swallowed
+        swallowed(e, "sheets.logic.in_a_list")
+        return []
     return one.out
 
 

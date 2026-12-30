@@ -14,8 +14,8 @@ from bisect import bisect_left, bisect_right
 from collections import defaultdict
 
 from engines.sheets import words as W
-from engines.sheets.graph import Book, Cell, is_check, terms, verdict, walk
-from engines.sheets.logic import Logic, digits, show
+from engines.sheets.graph import MAX_CELLS, Book, Cell, is_check, terms, verdict, walk
+from engines.sheets.logic import Logic, digits, in_a_list, show
 from meshpool_harness.xl_eval import _AGG, Calc, Unsupported, XlError, _arith, _cmp, _each, _num, _Rng, _txt
 
 SECONDS = 15.0                            # for one workbook, all inputs together
@@ -865,6 +865,12 @@ def examine(path: str, recalc: bool = True) -> Seen:
         out.cells += len(held)
         out.formulas += sum(1 for c in held if c.data_type == "f")
     if out.formulas < MIN_FORMULAS:
+        if out.cells > MAX_CELLS:
+            out.note = "the dates of the workbook were not tested: it holds too many cells"
+            return out
+        out.found = in_a_list(wb)                              # a list of payments has dates that can be turned
+        for f in out.found:
+            f.update(effect=None, effect_why="the workbook has no results that rest on it", weight=0.0)
         return out
     vals, why = qa.values_or_why(path) if recalc else (None, NOT_ASKED)
     out.vals, out.why = vals, why
