@@ -11,9 +11,12 @@ import copy
 import datetime as dt
 import decimal
 import difflib
+import hashlib
+import json
 import math
 import os
 import re
+import tempfile
 from dataclasses import dataclass
 from fractions import Fraction
 
@@ -384,6 +387,12 @@ def _cell_figure(ref, file, cell, form):
     return _in_form(v * (has or want) / want, form)
 
 
+def _claims_file(path, temp=None):
+    """Where the script leaves word of a deck's figures for the app: in the temp folder, by the place of the deck."""
+    folder = temp or tempfile.gettempdir()
+    return os.path.join(folder, "meshpool-figures", hashlib.sha256(os.path.normcase(os.path.realpath(str(path))).encode("utf-8", "replace")).hexdigest() + ".json")
+
+
 PROOFS = ("numbers", "bars", "line", "bridge", "table", "compare", "timeline", "steps", "picture", "text")
 _NO_SPACE = re.compile(r"[\u3040-\u30ff\u31f0-\u31ff\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff\uff66-\uff9f\u0e00-\u0eff\u1000-\u109f\u1780-\u17ff]")
 
@@ -484,6 +493,39 @@ class Deck:
     def _no_name(self, n, name, what):
         fault = (n, f"{{{name}}} stands on the slide as it is typed: no figure had that name there, {what}")
         self.faults += [fault] * (fault not in self.faults)
+
+    def _claims(self):
+        """What the script says of each figure, for the check of the finished deck: a sum, a cell and its stored value, or neither."""
+        hows, cells = self.__dict__.get("_fig_how") or {}, self.__dict__.get("_fig_cells") or {}
+        out = []
+        for name, text in self._figs.items():
+            file, cell, value = cells.get(name) or (None, None, None)
+            out.append({"name": name, "text": str(text), "how": None if file else hows.get(name), "file": file, "cell": cell, "value": value})
+        return out
+
+    def _hand_over(self, path):
+        """Leaves the claims in the temp folder, where the app finds them when it checks the finished file. Never in the person's
+        folder, and a deck is saved whether this works or not."""
+        spare = ""
+        if not isinstance(path, (str, os.PathLike)):         # saved into memory: there is no file to check
+            return
+        try:
+            def whole(file):
+                return os.path.abspath(next((m for m in self.material if not os.path.isfile(file) and re.split(r"[\\/]", m)[-1] == file), file))
+            to = _claims_file(path)
+            os.makedirs(os.path.dirname(to), mode=0o700, exist_ok=True)
+            word = {"deck": os.path.realpath(str(path)), "given": [os.path.abspath(m) for m in self.material],
+                    "claims": [{**c, "file": whole(c["file"]) if c["file"] else None} for c in self._claims()]}
+            with tempfile.NamedTemporaryFile("w", encoding="utf-8", dir=os.path.dirname(to), suffix=".new", delete=False) as f:
+                spare = f.name
+                json.dump(word, f)
+            os.replace(spare, to)
+        except Exception:                                    # the app checks the file without it
+            if spare and os.path.exists(spare):
+                try:
+                    os.remove(spare)
+                except OSError:
+                    pass
 
     def given(self, *files, text=""):
         """The files the figures come from, relative to the folder the script runs in. text: the lines with a figure that the person wrote in the chat."""

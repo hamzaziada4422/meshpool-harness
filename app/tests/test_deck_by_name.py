@@ -365,6 +365,29 @@ def test_a_workbook_in_a_folder_is_found_by_the_name_given(here):
     assert d.figures({"revenue": ("model.xlsx", "Valuation!C2")})["revenue"] == "EUR 8.9m"
 
 
+def test_hand_over_keeps_the_last_word_with_full_paths(here):
+    d = Deck()
+    d.given("model.xlsx")
+    d.figures({"revenue": ("model.xlsx", "Valuation!C2"), "rent": ("EUR 40k", "assumed")})
+    d._hand_over("a deck.pptx")
+    d.figures({"revenue": "EUR 9.0m"})                        # typed now: the cell is no longer its source
+    d._hand_over(here / "a deck.pptx")
+    files = list((Path(tempfile.gettempdir()) / "meshpool-figures").iterdir())
+    assert [str(f) for f in files] == [D._claims_file("a deck.pptx")]
+    word = json.loads(files[0].read_text(encoding="utf-8"))
+    assert word["given"] == [str(here / "model.xlsx")] and word["claims"][0] == {"name": "revenue", "text": "EUR 9.0m", "how": None, "file": None, "cell": None, "value": None}
+    assert word["claims"][1]["how"] == "assumed" and {x.name for x in here.iterdir()} == {"model.xlsx"}
+
+
+def test_hand_over_never_raises(here, monkeypatch):
+    (Path(tempfile.gettempdir()) / "meshpool-figures").write_text("a file stands where the folder belongs")
+    d = Deck()
+    d.figures({"revenue \ud800": "EUR 8.9m"})
+    d._hand_over("x.pptx")
+    monkeypatch.setattr(D.tempfile, "gettempdir", lambda: (_ for _ in ()).throw(FileNotFoundError("no temp folder")))
+    d._hand_over("x.pptx")
+
+
 def test_a_deck_with_no_typed_number_in_any_part(here):
     d = Deck()
     d.given("model.xlsx")
