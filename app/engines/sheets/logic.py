@@ -68,7 +68,7 @@ KINDS = {
     "average_basis": "average instead of end or opening balance",
     "text_number": "text that looks like a number",
     "date_swapped": "date read the wrong way round",
-    **dict.fromkeys(("wrong_link", "case_size"), "label says one thing and the cell holds another"),
+    **dict.fromkeys(("wrong_link", "case_size", "label_says"), "label says one thing and the cell holds another"),
     "dead_input": "input nothing uses",
     "output_typed": "output typed in place of its formula",
     **dict.fromkeys(("output_empty", "output_unfed"), "output nothing feeds"),
@@ -114,7 +114,7 @@ class Logic(Parts, More, Meaning):
                    self.sizes, self.scales, self.signs, self.ratios, self.valuation, self.short_periods,
                    self.links, self.groups, self.pairs, self.text_numbers, self.variances, self.solved, self.dead,
                    self.twins, self.ranges, self.empty_reads, self.compound, self.headings,
-                   self.bases, self.balance_basis, self.dates,
+                   self.bases, self.balance_basis, self.dates, self.named_functions,
                    self.hidden_sums, self.other_files, self.circles, self.stale, self.results):
             n = len(self.out)
             try:

@@ -297,6 +297,9 @@ MORE = {
     "date: weeks": lambda: (_down(_turned(WEEKS, 5), ("Semaine", "Payé (k€)", "Frais (k€)")), "Paid", ("A7",)),
     "date: an Arabic list of quarters": lambda: (_down(_turned([D(2026, 2, 10), D(2026, 5, 10), D(2026, 8, 10), D(2026, 11, 10), D(2027, 2, 10), D(2027, 5, 10)], 2), ("تاريخ الدفع", "المدفوع (ألف ريال)", "الرسوم (ألف ريال)")), "Paid", ("A4",)),
     "date: what could not be read stayed text": lambda: (_down([D(2026, 5, 1), "19/01/2026", D(2026, 3, 2), "17/02/2026", D(2026, 9, 3), "23/03/2026"]), "Paid", ("A2",)),
+    "name: a minimum that is an average": lambda: (_cover("Minimum DSCR", "AVERAGE"), "Summary", ("B1",)),
+    "name: a French maximum that is a minimum": lambda: (_cover("Couverture maximale", "MIN", "Couverture du service de la dette"), "Summary", ("B1",)),
+    "name: an Arabic average that is a maximum": lambda: (_cover("متوسط نسبة التغطية", "MAX", "نسبة تغطية خدمة الدين"), "Summary", ("B1",)),
 }
 RIGHT = {
     "currency: one currency under two spellings": lambda: _sums("Sales", "Lyon (EUR 000)", "Paris (k€)", "Total (EUR 000)"),
@@ -320,6 +323,9 @@ RIGHT = {
     "date: weeks": lambda: _down(WEEKS),
     "date: days as they came": lambda: _down([D(2026, 1, 9), D(2026, 2, 3), D(2026, 2, 27), D(2026, 4, 1), D(2026, 4, 11), D(2026, 6, 2)]),
     "date: a list in no order": lambda: _down([D(2026, 6, 9), D(2026, 2, 3), D(2026, 11, 7), D(2026, 4, 1), D(2026, 1, 11)]),
+    "name: a minimum": lambda: _cover("Minimum DSCR", "MIN"),
+    "name: the average of the row": lambda: _cover("متوسط نسبة التغطية", "AVERAGE", "نسبة تغطية خدمة الدين"),
+    "name: the largest shortfall as the lowest figure": lambda: _cover("Peak funding need", "MIN"),
     "base: a long note beside the rate": lambda: A.plant(_share("Bonus", 3), ("Inputs", "C4", "Set as a share of sales in 2019; since the new contract of 2024 it follows the costs of the shop")),
 }
 

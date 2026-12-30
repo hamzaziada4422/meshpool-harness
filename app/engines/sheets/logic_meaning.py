@@ -1,4 +1,5 @@
-"""What an audit finds only when it knows what a row means (logic.py runs these): a rate on another base than the file names, interest on the average balance where the file says the opening one, a date with day and month swapped.
+"""What an audit finds only when it knows what a row means (logic.py runs these): a rate on another base than the file names, interest on the average
+balance where the file says the opening one, a date with day and month swapped, a result whose name says "minimum" over a formula that takes the average.
 
 A label is a weak witness. A finding is a fault only when a second fact of the file says the same, such as its own words on the base; else it is
 a question. A name that explains itself ("Minimum tax on revenue") raises nothing."""
@@ -319,6 +320,25 @@ class Meaning:
                 hits.append(k)
         return (hits, "The list runs in the order of its dates, and this one stands out of it", "question") if len(hits) == 1 else None
 
+    # ---------------------------------------------------------------------------------------------- a name and its function
+    def named_functions(self) -> None:
+        """"Minimum DSCR" over the average of the row, "Peak debt" over its lowest figure."""
+        b = self.b
+        for x in b.formulas:
+            f = x.tree
+            if f is None or f[0] != "f" or f[1] not in _TAKES or len(f[2]) != 1 or f[2][0][0] != "r" or not f[2][0][7]:
+                continue
+            head = b.named(x)[2]
+            text = f"{b.name(x)} | {head.text if head is not None and not head.period else ''}"
+            says = {fn for fn, words in _TAKES.items() if W._has(text, words)}
+            vs = [y.v for y in b.inside(f[2][0]) if y.num]
+            if len(says) != 1 or f[1] in says or len(vs) < 3 or min(vs) < 0 or min(vs) == max(vs) or {f[1], *says} == {"AVERAGE", "MEDIAN"}:
+                continue
+            want = says.pop()
+            if {f[1], want} == {"MIN", "MAX"} and W._has(text, _LIMITS):
+                continue
+            self.say("label_says", x, f"{x.f[:60]} takes the {_TOOK[f[1]]} of the row", f"Its name says the {_TOOK[want]}", f"Take the {_TOOK[want]}, or correct the name", level="fault", fix=f"={want}({x.f.partition('(')[2]}")
+
 
 # ------------------------------------------------------------------------------------------------ words
 _FAMILY = {"rent": "revenue", "inflow": "revenue", "outflow": "cost", "cost_price": "cost", "net_debt": "debt", "fcf": "cash_flow", "cfads": "cash_flow", "nwc_change": "nwc", "drawdown": "debt",
@@ -334,6 +354,7 @@ _OF_SALES = W._phrases("ebitda margin|gross margin|net margin|operating margin|p
 _OWED = frozenset(("debt", "net_debt", "cash", "net_cash"))
 _MEAN = W._phrases("average|avg|mean|moyen|moyenne|متوسط")
 _DRAWN_DAILY = W._phrases("revolver|revolving|rcf|overdraft|credit line|working capital facility|commitment|construction|decouvert|ligne de credit|سحب على المكشوف|تسهيل متجدد")
+_LIMITS = W._phrases("drawdown|need|requirement|shortfall|gap|deficit|besoin|floor|cap|العجز")
 _TEXT_DATE = re.compile(r"(\d{1,2})[/.-](\d{1,2})[/.-](?:19|20)\d\d")
 _BASES = {"average": "the average balance", "opening": "the opening balance", "closing": "the closing balance"}
 _SAYS = {"average": W._phrases("average balance|average debt|average loan|average cash|average outstanding|average principal|on average|on the average|mean balance|solde moyen|encours moyen|dette moyenne|sur la moyenne|متوسط"),
@@ -342,6 +363,12 @@ _SAYS = {"average": W._phrases("average balance|average debt|average loan|averag
          "closing": W._phrases("closing balance|closing debt|closing loan|closing cash|closing principal|ending balance|end of the|year end balance|solde de cloture|solde final|encours de cloture|fin de|الرصيد الختامي|رصيد اخر|اخر المدة|نهاية")}
 _INTEREST = tuple(p for k, ps in W._KINDS if k in ("interest", "interest_income") for p in ps if p != " charge ")
 _NOT = W._phrases("not|no longer|instead of|rather than|unlike|changed from|ne pas|pas|non|au lieu|et non|ليس|بدلا|لا")
+_TAKES = {"MIN": W._phrases("minimum|min|lowest|smallest|trough|minimal|minimale|plus bas|plus faible|الادنى|ادنى|الحد الادنى|اقل"),
+          "MAX": W._phrases("maximum|max|highest|largest|peak|maximal|maximale|plus haut|plus eleve|الاقصى|اقصى|الحد الاقصى|اعلى|ذروة"),
+          "AVERAGE": W._phrases("average|avg|mean|moyen|moyenne|متوسط|المتوسط"), "MEDIAN": W._phrases("median|mediane|الوسيط")}
+_TOOK = {"MIN": "lowest figure", "MAX": "highest figure", "AVERAGE": "average", "MEDIAN": "median"}
+
+
 def _family(k: str) -> str:
     return _FAMILY.get(k, k)
 
