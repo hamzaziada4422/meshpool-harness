@@ -1486,11 +1486,41 @@ def _eml(p: Path) -> str:
     m = email.message_from_bytes(p.read_bytes(), policy=policy.default)
     head = "\n".join(f"{k}: {m[k]}" for k in ("From", "To", "Cc", "Date", "Subject") if m[k])
     body = m.get_body(preferencelist=("plain", "html"))
-    text = body.get_content() if body else ""
-    if body is not None and body.get_content_type() == "text/html":
-        text = _strip_html(text)
-    atts = [a.get_filename() for a in m.iter_attachments()]
-    return f"# {p.name}\n{head}\n\n{text}" + (f"\n\nAttachments: {', '.join(filter(None, atts))}" if atts else "")
+    text = _mail_text(body) if body is not None else ""
+    atts = []
+    for a in m.iter_attachments():
+        name, kind = a.get_filename(), a.get_content_type()
+        if kind == "message/rfc822":                       # a mail forwarded as it was
+            inner = a.get_payload()
+            inner = inner[0] if isinstance(inner, list) and inner else a
+            atts.append((name or f"{inner['Subject'] or 'no subject'} (an email)", len(inner.as_bytes())))
+        elif not name and kind.startswith("text/") and a.get_content_disposition() != "attachment":
+            text += "\n\n" + _mail_text(a)                 # more text of the mail itself, below a picture or a footer
+        elif a.is_multipart():
+            atts.append((name or kind, 0))
+        else:
+            atts.append((name or f"no name ({kind})", len(a.get_payload(decode=True) or b"")))
+    return f"# {p.name}\n{head}\n\n{text}" + _attachments(atts, "in Python: email.message_from_bytes(data, policy=email.policy.default), then iter_attachments()")
+
+
+def _mail_text(part) -> str:
+    raw = part.get_payload(decode=True) or b""
+    try:
+        text = part.get_content()
+    except (LookupError, UnicodeError, KeyError):          # an encoding nobody knows, "unknown-8bit"
+        text = "\ufffd"
+    if "\ufffd" in text:                                  # it says one encoding, or none, and is written in another
+        text = decode_text(raw).replace("\r\n", "\n")
+    return _strip_html(text) if part.get_content_type() == "text/html" else text
+
+
+def _attachments(atts: list[tuple[str, int]], how: str) -> str:
+    """The files in a mail, and how to get at them: they were named, and nothing said that their text is not here."""
+    if not atts:
+        return ""
+    named = ", ".join(f"{' '.join(n.split())}" + (f" ({MORE._bytes(size)})" if size else "") for n, size in atts)
+    return (f"\n\nAttachments: {named}\n[Note: what is in the attachments is not read here. To read one, save it out of the mail first ({how}), "
+            "or ask the user to attach it on its own]")
 
 
 def _strip_html(s: str) -> str:
@@ -1532,10 +1562,12 @@ def _msg(p: Path) -> str:
     ole = olefile.OleFileIO(str(p))
 
     def prop(code: str, base: str = "") -> str:
-        for suffix, enc in (("001F", "utf-16-le"), ("001E", "latin-1")):
+        for suffix in ("001F", "001E"):
             name = f"{base}__substg1.0_{code}{suffix}"
             if ole.exists(name):
-                return ole.openstream(name).read().decode(enc, errors="replace").rstrip("\x00")
+                raw = ole.openstream(name).read()
+                text = raw.decode("utf-16-le", errors="replace") if suffix == "001F" else decode_text(raw)
+                return text.rstrip("\x00")
         return ""
     head = [f"From: {prop('0C1A')} <{prop('5D01') or prop('0C1F')}>", f"To: {prop('0E04')}", f"Cc: {prop('0E03')}",
             f"Subject: {prop('0037')}"]
@@ -1543,14 +1575,15 @@ def _msg(p: Path) -> str:
     if not body:
         html = ""
         if ole.exists("__substg1.0_10130102"):
-            html = ole.openstream("__substg1.0_10130102").read().decode("utf-8", errors="replace")
+            html = decode_text(ole.openstream("__substg1.0_10130102").read())
         body = _strip_html(html) if html else ""
     atts = []
     for entry in ole.listdir(streams=False, storages=True):
         if entry and entry[0].startswith("__attach_version1.0_") and len(entry) == 1:
-            n = prop("3707", entry[0] + "/") or prop("3704", entry[0] + "/")
-            if n:
-                atts.append(n)
+            n = prop("3707", entry[0] + "/") or prop("3704", entry[0] + "/") or prop("3001", entry[0] + "/")
+            data = entry[0] + "/__substg1.0_37010102"
+            if n or ole.exists(data):
+                atts.append((n or "no name", ole.get_size(data) if ole.exists(data) else 0))
     ole.close()
     return f"# {p.name}\n" + "\n".join(h for h in head if not h.endswith(": ") and h != "From:  <>") + \
-        f"\n\n{body.strip()}" + (f"\n\nAttachments: {', '.join(atts)}" if atts else "")
+        f"\n\n{body.strip()}" + _attachments(atts, "in Python with olefile: the stream __substg1.0_37010102 of each __attach_version1.0_ storage")
