@@ -3612,7 +3612,7 @@ class _Format:
     cur: str = ""
     scale: float = 0.0          # "0.0m" with 8.9 stored is 8.9 million
     places: "int | None" = None          # None: as many as the number has
-    by: float = 1.0             # "#,##0," shows thousands of what is stored
+    by: float = 1.0             # "#,##0," shows thousands of what is stored, "0%" hundred times what is
     date: str = ""              # y, or ym for a day or a month
     commas: bool = True
 
@@ -3631,7 +3631,7 @@ def _format(code):
             got = _Format()
         else:
             h, tail = _heading(said), re.search(r"[0#?](,+)(?![0#?])", core)
-            got = _Format("%" if "%" in core else h.unit, h.cur, h.scale, _places(core), 1000.0 ** len(tail[1]) if tail else 1.0, "", "," in core.strip(" ,"))
+            got = _Format("%" if "%" in core else h.unit, h.cur, h.scale, _places(core), (1000.0 ** len(tail[1]) if tail else 1.0) / (100 if "%" in core else 1), "", "," in core.strip(" ,"))
         _FORMATS[code] = got
     return got
 
@@ -3646,7 +3646,7 @@ def _digits_after(v):
 
 def _formatted(v, f):
     """(as it is shown, the number shown, the worth of its last digit) of a stored number."""
-    raw = float(f"{v * (100 if f.unit == '%' and f.places is not None else 1) / f.by:.12g}")
+    raw = float(f"{v / f.by:.12g}")                              # a "%" in quotes only stands behind the number: 59"%" is 59%, not 5,900%
     own = _digits_after(raw)
     n = own if f.places is None else f.places
     shown = f"{raw:{',' if f.commas else ''}.{n}f}"
@@ -4021,7 +4021,7 @@ def _chart_seen(space, title, comma):
                     continue
             f = _format(label_code or r["code"])
             if whole > 1 and not f.unit:
-                f = _Format("%", "", 0.0, max(0, _digits_after(v) - 2))
+                f = _Format("%", "", 0.0, max(0, _digits_after(v) - 2), 0.01)
             shown, raw, step = _formatted(v, f)
             if on and label_code and f.places is not None:
                 step = max(step, 10.0 ** -f.places)              # what is read is what the label says
@@ -4874,6 +4874,12 @@ class _Known:
                     yield one
 
 
+def _set_in(cell):
+    """A name that stands further in is a detail of the row over it."""
+    pr = cell.text_frame.paragraphs[0]._p.pPr
+    return pr is not None and (int(pr.get("lvl") or 0) > 0 or int(pr.get("marL") or 0) + int(pr.get("indent") or 0) > 0)
+
+
 class _Page:
     """What a slide says around its figures."""
 
@@ -4888,7 +4894,7 @@ class _Page:
         self.sources = source
         self.texts = [t for s, t in texts if t.strip() and t not in source]
         self.remarks = " ".join(p for _, t in texts for p in re.split(r"[\n\v]", t) if re.match(r"(?i)\s*(?:[*†¹]|notes?\b|remarque|hinweis|anmerkung|ملاحظة)", p))
-        self.tables = [[[c.text if not c.is_spanned else "" for c in row.cells] for row in s.table.rows] for s, _ in _slide_shapes(slide.shapes) if getattr(s, "has_table", False) and s.has_table]
+        self.tables = [[[" " * (not k and _set_in(c)) + c.text if not c.is_spanned else "" for k, c in enumerate(row.cells)] for row in s.table.rows] for s, _ in _slide_shapes(slide.shapes) if getattr(s, "has_table", False) and s.has_table]
 
 
 def _others_of(fits, f):
@@ -5109,7 +5115,7 @@ def _alike(x, words, value, page, known):
 _NO_TOTAL = re.compile(r"(?i)(?<!\w)(?:average\w*|avg\.?|mean|median|prices?|rates?|margins?|per|index|ratios?|scores?|ranks?|yields?|growth|changes?|churn|age|duration|durchschnitt\w*|moyenne?s?|prix|preis\w*|متوسط|سعر|معدل|نسبة)(?!\w)")
 _NOT_ALL = re.compile(r"(?i)(?<!\w)(?:top|largest|biggest|main|major|selected|selection|leading|examples?|excerpt|extract|of which|among others|not (?:all )?shown|overlap\w*|more than one|several answers|multiple|unique|distinct|"
                       r"sample|principa(?:l|le|ux|les)|größte\w*|wichtigste\w*|auswahl|dont|davon|أكبر|أهم|مختارة|منها)(?!\w)")
-_OF_WHICH = re.compile(r"(?i)\s*(?:[-–•]\s*)?(?:of which|thereof|incl(?:\.|uding)?|dont|davon|منها|من ذلك)(?!\w)")
+_OF_WHICH = re.compile(r"(?i)\s*(?:[-–•]\s*)?(?:of (?:which|it|them|this|that|these|those)|there ?of|incl(?:\.|uding)?|included|includes|dont|davon|darunter|منها|منه|من ذلك|من بينها)(?!\w)")
 _TAKEN_OFF = re.compile(r"(?i)(?<!\w)(?:less|minus|discounts?|returns?|deductions?|rebates?|tax(?:es)?|costs?|expenses?|abzüglich|moins|remises?|ناقص|خصم)(?!\w)")
 _HEADS = frozenset(map(_stem, "customers customer users user visitors subscribers respondents patients members clients kunden عملاء".split()))
 _TOTAL_WORDS = frozenset(map(_stem, "total totals grand overall sum subtotal sub gesamt gesamtsumme summe insgesamt ensemble إجمالي اجمالي مجموع الإجمالي المجموع combined together cumulative".split()))
@@ -5214,7 +5220,7 @@ def _seen_step(x):
 
 def _slack(ts):
     """What rounding can add up to: each figure may be half a step off."""
-    step = min(_seen_step(t.item) for t in ts)
+    step = min([_seen_step(t.item) for t in ts if abs(t.item.raw) >= 1] or [_seen_step(t.item) for t in ts])          # 1.99 less 0.044 is 1.95
     return 0.5 * step * len(ts) + 1e-9 * max(abs(t.item.value) for t in ts) + 1e-12
 
 
@@ -5305,28 +5311,40 @@ def _charts_fit(charts, known, pages):
             _bridge_closes(got)
 
 
+_DOWN_NAME = re.compile(r"(?i)(?<!\w)(?:down|minus|negative|cuts?|loss(?:es)?|baisse|negativ|سلبي)\s*$")
+
+
 def _bridge_closes(got):
     """From each total over the steps to the next. A step goes down when its figure or the name of its series says so."""
     bars = {}
     for _, _, t in got:
         bars.setdefault(t.item.pos, []).append(t)
-    if len(bars) < 3 or any(len(b) > 1 for b in bars.values()) or not _alike_kind([t for _, _, t in got]):
+    if len(bars) < 3 or any(len(b) > 1 for b in bars.values()) or not _alike_kind([t for _, _, t in got]) or len({f"{t.item.value / t.item.raw:.3g}" for _, _, t in got if t.item.raw}) > 1:
         return
     row = [bars[p][0] for p in sorted(bars)]
     if not all(t.item.part for t in row):
         return
-    tol, at, since = _slack(row), 0.0, []
+    tol, at, at0, since = _slack(row), 0.0, 0.0, []
+
+    def leads(start, steps, goal):
+        """"9.83, 0.25, 9.57": where a step has no sign, only its colour says that the 0.25 is taken off."""
+        ends = {start}
+        for s in steps[:16]:
+            v = s.item.value
+            down = v < 0 or "fall" in s.item.words or _DOWN_NAME.search(_level(s.item.label))
+            ends = {e + d for e in ends for d in ((-abs(v),) if down else (v,) if s.item.shown.lstrip().startswith("+") else (v, -v))}
+        return any(abs(e - goal) <= tol for e in ends)
     for i, t in enumerate(row):
-        x, down = t.item, "fall" in t.item.words or re.search(r"(?i)(?<!\w)(?:down|minus|negative|cuts?|loss(?:es)?|baisse|negativ|سلبي)\s*$", _level(t.item.label))
+        x, down = t.item, "fall" in t.item.words or _DOWN_NAME.search(_level(t.item.label))
         v = -abs(x.value) if down else x.value
         if i and x.part == "total" and abs(at - v) > tol and len(since) and not (at + v) * at <= tol * tol + 1e-12 * at * at:
-            if t.state != "wrong" and not any(s.state == "wrong" for s in since):
+            if t.state != "wrong" and not any(s.state == "wrong" for s in since) and not leads(at0, since[1:], v):
                 _refute(t, "sum", f"the steps before it give {_num(at, x)}", _num(at, x))
-            at, since = v, [t]
+            at, at0, since = v, v, [t]
         elif i and x.part == "total" and abs(at - v) <= tol or not i:
             if i and _open(t) and all(s.state == "traced" for s in since):
                 _prove(t, "sum", "where the steps before it lead")
-            at, since = v, [t]
+            at, at0, since = v, v, [t]
         else:
             at += v
             since.append(t)
@@ -5408,7 +5426,7 @@ def _tables_fit(tables, known, pages):
                 total = cells.get((r, c))
                 if total is None or _NO_TOTAL.search(heads[c]):
                     continue
-                ways = [w for w in ([q for q in above if q > last], [q for q in above if q not in totals], [q for q in above if q in totals]) if len([q for q in w if (q, c) in cells]) > 1]
+                ways = [w for w in ([q for q in above if q > last], [q for q in above if q not in totals], [q for q in above if q in totals], [q for q in above if q not in totals and not names[q][:1].isspace()]) if len([q for q in w if (q, c) in cells]) > 1]
                 ways = [w for w in ways if _total_of(names[r], f"{title} {heads[c]}", [names[q] for q in w]) and _alike_kind([total, *(cells[q, c] for q in w if (q, c) in cells)])]
                 if any(_NO_TOTAL.search(names[q]) for w in ways for q in w) or not ways:
                     continue
@@ -5606,8 +5624,8 @@ class _Held:
             if t.item is x or not y.words & words or y.group.partition("/")[2][:5] == "words" and _turns(y.label):
                 continue
             theirs = _sense(y.words, 0)[0]
-            if words - theirs - y.more - _FILL or theirs - words - more - _FILL:
-                continue
+            if words - theirs - y.more - _FILL or theirs - words - more - _FILL or y.more - words - here - _FILL - _GENERAL - _MOVES - _AVERAGE - _TOTAL_WORDS:
+                continue                                         # "Revenue" in a chart called "Offshore revenue" is not the revenue of the group
             out.setdefault((y.unit, y.cur), {}).setdefault(y.period, []).append(_part_of(t))
         return out
 
@@ -5624,6 +5642,8 @@ _SINCE_THEN = r"(?i)(?<!\w)(?:on|vs\.?|versus|against|from|since|over|compared (
 _SHARE_OF = r"\s*(?:of|von|der|des|du|de|من)\s+(?:(?:the|our|its|all|total|la|le|les|der|den|dem|unserer?|nos|notre)\s+)*([^,;()]+)"
 _SALES = [frozenset(map(_stem, w.split())) for w in ("revenue", "sales", "net sales", "net revenue", "turnover", "total revenue", "total sales", "umsatz", "chiffre affaires", "إيرادات", "مبيعات")]
 _MARGIN = frozenset(map(_stem, "margin marge هامش".split()))
+_PROFIT = frozenset(map(_stem, "ebitda ebit ebita gross operating net profit result contribution pretax ebitdar brutto netto betrieb rohertrag gewinn ergebnis brute opérationnelle nette résultat الربح ربح التشغيل صافي مجمل".split()))
+_PART_YEAR = re.compile(r"(?i)(?<!\w)(?:\d{1,2}\s?M\s?(?:FY)?\s?(?:20)?\d\d|YTD|LTM|NTM|TTM|year to date|(?:three|six|nine|[369])[\s-]months?)(?!\w)")
 _RATE_NAMES = frozenset(("cagr", "compound", "change"))
 _OTHER_TIME = {"past", "next", "month", "week", "quarter", "day", "maybe", "some", "each", "than"}
 
@@ -5676,16 +5696,17 @@ def _worked(x, held, kind):
     """(yes, near or no; the right value; how it is worked out; whether what it is worked out from is traced), or None when nothing is known."""
     clause, words = _level(x.label), _sense(x.words, 0)[0] - _FILL
     at = clause.find(_level(x.shown))
-    per = _PER_TIME.search(clause) or _PER_TIME.search(_level(x.where)) or _PER_TIME.search(_level(x.said).partition(clause)[0]) if x.unit == "%" else None
+    per = _PER_TIME.search(clause) or _PER_TIME.search(_level(x.where)) or clause and _PER_TIME.search(_level(x.said).partition(clause)[0]) if x.unit == "%" else None
     if per and _PER_WHAT.get((per["p"] or "").lower()):
         return None
     side = _UP_DOWN.search(_ABOUT.sub("", clause[:at])) if at > 0 else None
     falls = "fall" in x.words and "growth" not in x.words or bool(side and side["down"])
     moved = bool(x.words & _MOVES) or bool(side and (side["up"] or side["down"])) or x.shown.lstrip().startswith("+")
     rest = _PER_TIME.sub(" ", clause)
-    clear = not _turns(rest) & _OTHER_TIME and not _NOT_NOW.search(clause) and "forecast" not in x.words
+    clear = not _turns(rest) & _OTHER_TIME and not _NOT_NOW.search(clause) and "forecast" not in x.words and not _PART_YEAR.search(f"{x.said} {x.where}")
+    level = at > 0 and re.search(r"(?i)(?<!\w)(?:to|auf|à|إلى|الى)\s*$", _ABOUT.sub("", clause[:at]))          # "grows to EUR 66.5m" says where it ends
     base = words - _MOVES - _RATE_NAMES
-    moved = moved or bool(x.words & _RATE_NAMES)
+    moved = (moved or bool(x.words & _RATE_NAMES)) and not level
     value = -abs(x.value) if falls else x.value
 
     def judge(tries, clear=clear, same_sign=True):
@@ -5717,6 +5738,8 @@ def _worked(x, held, kind):
             tops, unders = [words - under], [under, under | {"total"}, frozenset(("total",))]
         elif words & _MARGIN and len(words) > 1 and x.unit == "%":
             name = words - _MARGIN
+            if not name & _PROFIT:
+                return None                                      # "Group, margin H1": of what, only the rest of the table says
             tops, unders = [name, name | {"result"}], _SALES
         for top in tops:
             up = held.of(top, x, unders[0] if m else frozenset())
@@ -5730,9 +5753,12 @@ def _worked(x, held, kind):
                         b = next((d[p] for (u, c), d in down.items() if u == unit and _curs_agree(cur, c) and p in d), None)
                         if b and pick(a) and pick(b) and (not x.period or p == x.period):
                             for m1, m2 in [(pick(a)[0], pick(b)[0]), *([(a[-1], b[-1])] if len(a) > 1 and len(b) > 1 else [])]:
+                                if not (x.period or p) and clear and not (m1.sure and m2.sure):
+                                    clear = False                # two figures of unknown years
+                                tries += [(_reach(lambda i, k, far=far: 100 * far * i / k, m1, m2), None, False, False) for far in (1e-9, 1e-6, 1e-3, 1e3, 1e6, 1e9)]          # one of them said without its "m"
                                 tries.append((_reach(lambda i, k: 100 * i / k, m1, m2), lambda right, m1=m1, m2=m2, p=p: f"{m1.shown} of {m2.shown}{f' in {p}' if p else ''}{f' is {right}' if right else ''}{f' ({m1.place})' if m1.place else ''}", m1.sure and m2.sure, True))
                 if tries:
-                    return judge(tries)
+                    return judge(tries, clear=clear)
         if m:
             return None
     mean, total = words & _AVERAGE, words & _TOTAL_WORDS and _ends_of(x.period)
@@ -5765,6 +5791,10 @@ def _worked(x, held, kind):
             if not p or not q:
                 clear = False
                 continue
+            if x.unit == unit and any(abs(v.value - x.value) <= 1e-9 * abs(x.value) for v in (p[0], q[0])):
+                return None                                      # "Grow" is the name of a row, and the figure the margin of that year
+            if p[0].value and not 1 / 300 < abs(q[0].value / p[0].value) < 300:
+                clear = False                                    # one of them was said without its "m"
             years = _at(b)[0] - _at(a)[0]
             ways = [(lambda i, k: k - i)] if not relative else [_yearly(years) if per and years > 1 else _grew]
             extra = [_yearly(years)] if relative and not per and years > 1 else [lambda i, k, years=years: _grew(i, k) / years] if per and years > 1 and re.search(r"(?i)averag|mean|moyenne|durchschnitt|متوسط", clause) else []

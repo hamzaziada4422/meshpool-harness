@@ -320,6 +320,9 @@ N3, HS, BY = [["North", "4.0"], ["South", "4.9"], ["West", "1.1"]], ["Region", "
     ([["Europe", "10.0"], ["Germany", "6.0"], ["France", "4.0"], ["Asia", "5.0"], ["Total", "15.0"]], HS, BY, {}, 0, ""),
     ([["Germany", "6.0"], ["France", "4.0"], ["Europe", "10.0"], ["Asia", "5.0"], ["Total", "15.0"]], HS, BY, {}, 0, ""),
     ([["North", "10.0"], ["of which online", "6.0"], ["South", "5.0"], ["Total", "15.0"]], HS, BY, {}, 0, ""),
+    ([["North", "4.0"], ["South", "5.0"], ["Of it new", "0.8"], ["Of it export", "1.1"], ["Total", "9.0"]], HS, BY, {}, 0, ""),
+    ([["North", "4.0"], ["  Oslo", "1.8"], ["South", "5.0"], ["  Rome", "3.1"], ["Total", "9.0"]], HS, BY, {}, 0, ""),
+    ([["North", "4.0"], ["  Oslo", "1.8"], ["South", "5.0"], ["  Rome", "3.1"], ["Total", "9.6"]], HS, BY, {}, 1, "add up"),
     ([["Revenue", "8.9"], ["EBITDA", "1.6"], ["Total debt", "2.8"]], ["EUR m", "2026"], KPI, {}, 0, ""),
     ([["Gross sales", "10.0"], ["Less returns", "1.0"], ["Total", "9.0"]], ["", "EUR m"], "Sales, EUR m", {}, 0, ""),
     ([["Shop A", "4,100"], ["Shop B", "3,050"], ["Total", "5,900"]], ["Shop", "Customers"], "Customers by shop", {}, 0, ""),
@@ -518,3 +521,80 @@ def test_hundreds_of_rules_and_long_lines_are_held_in_little_time(here):
     t = time.process_time()
     _traced(prs, {"plan.md": plan})
     assert time.process_time() - t < 6
+
+
+# ------------------------------------------------------------------------------- right figures of real decks that were called wrong at first
+@pytest.mark.parametrize("rows,head,title", [
+    ([["Services", "Grow", "17.3%", "18.4%"], ["Parts", "Hold", "9.0%", "9.1%"]], ["Unit", "What we do", "EBITDA margin 2024", "EBITDA margin 2025"], "Our units"),
+    ([["Ferries", "7.1", "6.4%"], ["Group", "6.0", "2.3%"]], ["EUR m", "H1 2024", "Margin H1 2024"], "Operating result by division, EUR m"),
+])
+def test_a_margin_beside_names_and_other_sales_is_not_worked_out(here, rows, head, title):
+    from pptx.enum.chart import XL_CHART_TYPE as T
+    prs = _slide("", rows, head, title)
+    s = prs.slides.add_slide(prs.slide_layouts[5])
+    s.shapes.title.text = "Offshore is small"
+    other = _chart(T.COLUMN_CLUSTERED, ["H1 2024", "H1 2025"], {"Revenue": [14.2, 23.5]}, "Offshore revenue, EUR m")
+    _judge(_traced(other, {}), 0)
+    from pptx.chart.data import CategoryChartData
+    from pptx.util import Inches
+    data = CategoryChartData(number_format="0.0")
+    data.categories = ["H1 2024", "H1 2025"]
+    data.add_series("Revenue", [14.2, 23.5])
+    ch = s.shapes.add_chart(T.COLUMN_CLUSTERED, Inches(1), Inches(2), Inches(8), Inches(4), data).chart
+    ch.has_title, ch.plots[0].has_data_labels = True, True
+    ch.chart_title.text_frame.text = "Offshore revenue, EUR m"
+    _judge(_traced(prs, {}), 0)
+
+
+@pytest.mark.parametrize("say", [
+    "Revenue grows to EUR 8.9m in 2026.", "9M2026 EBITDA was EUR 1.4m at a 20.1% margin.", "In the first nine months revenue grew 21%.",
+    "EBITDA margin rose to 18.2% in 2026.", "Revenue LTM grew 12%."])
+def test_a_level_reached_and_a_part_of_a_year_are_no_growth(here, say):
+    _judge(_traced(_slide(say), ACC), 0)
+
+
+def test_a_cost_ratio_with_one_amount_said_without_its_unit(here):
+    rows = [["Revenue, EUR m", "61.0", "66.5"], ["Cost of goods", "36.6", "39.9"]]
+    _judge(_traced(_slide("The cost of goods stays at about 60% of revenue.", rows, ["", "2025", "2026"], "Plan"), {}), 0)
+
+
+@pytest.mark.parametrize("names,vals,want", [
+    (["Risk-free", "Beta x ERP", "Cost of equity", "Debt blend", "WACC"], [5.08, 4.75, 9.83, 0.25, 9.57], 0),          # only its colour says that the 0.25 is taken off
+    (["Operating cash flow", "Capital expenditure", "Free cash flow", "Repurchases", "Retained"], [1.99, 0.044, 1.95, -1.25, 0.70], 0),
+    (["ألف", "باء", "جيم", "دال", "هاء"], [10.5, -1.6, 8.9, -0.8, 8.1], 0),                                          # the letter alif is also the word for a thousand
+    (["Risk-free", "Beta x ERP", "Cost of equity", "Debt blend", "WACC"], [5.08, 4.75, 9.83, 0.25, 8.57], 1),
+])
+def test_steps_whose_direction_is_only_drawn(here, names, vals, want):
+    from pptx.enum.chart import XL_CHART_TYPE as T
+    level, base, total, step = 0.0, [], [], []
+    for i, v in enumerate(vals):
+        if i % 2 == 0:
+            base, total, step, level = [*base, 0], [*total, v], [*step, None], v
+        else:
+            after = vals[i + 1]
+            base, total, step, level = [*base, min(level, after)], [*total, None], [*step, v], after
+    wrong = _wrong(_chart(T.COLUMN_STACKED, names, {"Base": base, "Total": total, "Steps": step}, "How it adds up", "General", _no_fill(0)))
+    assert len(wrong) == want, wrong
+
+
+@pytest.mark.parametrize("fmt,vals,want", [('#,##0"%"', [59, 23, 18], None), ('0.0"%";-0.0"%"', [59.4, 22.4, 18.2], None), ("0\\%", [59, 23, 8], "90%"), ("0%", [0.59, 0.23, 0.18], None)])
+def test_a_percent_sign_in_quotes_does_not_multiply(here, fmt, vals, want):
+    """think-cell and many people write 59 with a sign behind it: read as 5,900% the pie was "10000%"."""
+    from pptx.enum.chart import XL_CHART_TYPE as T
+    wrong = _wrong(_chart(T.PIE, ["A", "B", "C"], {"Share": vals}, "Share of sales", fmt))
+    assert len(wrong) == bool(want) and (not want or want in wrong[0]), wrong
+
+
+def test_a_chart_without_any_name_does_not_stop_the_check(here):
+    from pptx.enum.chart import XL_CHART_TYPE as T
+    prs = _chart(T.COLUMN_CLUSTERED, ["", ""], {"": [0.4, 0.6]}, "", "0%")
+    prs.slides[0].shapes[-1].chart.has_title = False
+    assert _wrong(prs) == []
+
+
+def test_rows_set_in_under_their_group_are_not_added_twice(here):
+    prs = _slide("", [["North", "4.0"], ["Oslo", "1.8"], ["South", "5.0"], ["Rome", "3.1"], ["Total", "9.0"]], HS, BY)
+    table = prs.slides[0].shapes[-1].table
+    for r in (2, 4):
+        table.cell(r, 0).text_frame.paragraphs[0]._p.get_or_add_pPr().set("marL", "180000")
+    _judge(_traced(prs, {}), 0)
