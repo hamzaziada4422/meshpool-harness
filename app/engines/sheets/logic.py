@@ -18,6 +18,7 @@ from datetime import date
 
 from engines.sheets import words as W
 from engines.sheets.graph import Book, Cell, Line, Table, _far, is_check, letters, terms, walk
+from engines.sheets.logic_more import More
 from engines.sheets.logic_parts import _COLOUR, Parts, address, copied, rebuilt, signed, swapped
 
 FLOWS = frozenset(("revenue", "cost", "gross_profit", "ebitda", "ebit", "ebt", "net_income", "tax", "capex", "da", "fcf", "cfads", "nopat", "interest",
@@ -48,7 +49,7 @@ def show(v, cell: Cell | None = None) -> str:
 
 # what the formulas can't prove: it rests on what a label usually means (a cost is taken off, a downside is worse). It is told as a question.
 ASKED = frozenset(("sign", "left_out", "roll_sign", "roll_misses", "roll_below_zero", "case_direction", "case_size", "case_better", "case_worse", "order",
-                   "ratio_turned", "ratio_base", "ratio_part", "yearly_rate", "verdict_turned"))
+                   "ratio_turned", "ratio_base", "ratio_part", "yearly_rate", "verdict_turned", "hidden_sum"))
 LEVELS = dict.fromkeys(ASKED, "question")       # every other rule is a fault, unless the finding says otherwise
 # what each rule finds, in the words an auditor uses; one finding of a rule can name a closer kind
 KINDS = {
@@ -66,6 +67,12 @@ KINDS = {
     "text_number": "text that looks like a number",
     **dict.fromkeys(("wrong_link", "case_size"), "label says one thing and the cell holds another"),
     "dead_input": "input nothing uses",
+    "output_typed": "output typed in place of its formula",
+    **dict.fromkeys(("output_empty", "output_unfed"), "output nothing feeds"),
+    "hidden_sum": "hidden row or column in a sum",
+    "other_file": "link to another file",
+    "stale": "stale stored value",
+    "circular": "circular reference",
     **dict.fromkeys(("check_fixed", "check_itself", "check_copy", "check_loose", "check_missed"), "check that can never fail"),
     "verdict_turned": "limit compared the wrong way round",
     **dict.fromkeys(("roll_open", "roll_misses", "roll_below_zero"), "balance that doesn't roll forward"),
@@ -75,7 +82,7 @@ KINDS = {
     "not_equal": "totals that have to be equal", "solved": "input solved from the answer"}
 
 
-class Logic(Parts):
+class Logic(Parts, More):
     show = staticmethod(show)
 
     def __init__(self, book: Book):
@@ -103,7 +110,8 @@ class Logic(Parts):
         for fn in (self.odd_one, self.wrong_period, self.sums, self.stock_sums, self.rolls, self.interest, self.cases, self.weights, self.order,
                    self.sizes, self.scales, self.signs, self.ratios, self.valuation, self.short_periods,
                    self.links, self.groups, self.pairs, self.text_numbers, self.variances, self.solved, self.dead,
-                   self.twins, self.ranges, self.empty_reads, self.compound, self.headings):
+                   self.twins, self.ranges, self.empty_reads, self.compound, self.headings,
+                   self.hidden_sums, self.other_files, self.circles, self.stale, self.results):
             n = len(self.out)
             try:
                 fn()
