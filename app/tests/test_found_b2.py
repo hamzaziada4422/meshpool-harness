@@ -368,6 +368,64 @@ def test_a_word_longer_than_the_line_is_still_all_there(where):
     assert word in "".join(ln.replace("❯", "").strip() for ln in lines) and all(R.vlen(ln) <= 60 for ln in lines)
 
 
+def beside(kind):
+    def line(text, width):
+        out = S.FakeTTY()
+        T.Terminal(out=out, width=width, depth=0, interactive=True, clock=lambda: 0.0).emit({"type": kind, "text": text})
+        return [ln.replace("Checked: ", "") for ln in vt.render(out.getvalue(), width).lines()]
+    return line
+
+
+def told(text, width):
+    """-p at a terminal: what is said between the steps, on stderr."""
+    err = S.FakeTTY()
+    t = T.Terminal(print_mode=True, out=S.FakeTTY(), err=err, width=width, depth=0, interactive=False)
+    t.emit({"type": "text_delta", "text": text})
+    t.emit({"type": "assistant", "text": text, "streamed": True, "has_tools": True})
+    return vt.render(err.getvalue(), width).lines()
+
+
+@pytest.mark.parametrize("text", [ARABIC, ENGLISH, MARKS, "Vergleiche den Kontoauszug mit dem Kassenbuch und nenne die Verbindlichkeitsrückstellungen, die im Auszug fehlen",
+                                  "راجع ملف budget 2026.xlsx ثم قارن EBITDA مع 1,250,000 جنيه و٪٤٫٥ من المبيعات واكتب الفرق في سطر واحد"],
+                         ids=["arabic", "english", "vowel signs", "german", "mixed"])
+@pytest.mark.parametrize("where", [echoed, answered, printed, told, *map(beside, ("look_line", "status", "checks_line", "goal_check"))],
+                         ids=["echoed", "answered", "printed", "told", "look line", "status", "checks line", "goal check"])
+def test_nor_in_other_places_and_languages(where, text):
+    for width in (36, 60, 61, 79):
+        lines = where(text, width)
+        assert " ".join(" ".join(lines).replace("❯", " ").split()) == bare(text), "\n".join(lines)
+
+
+@pytest.mark.parametrize("tty", [True, False])
+def test_p_says_the_lines_beside_the_answer_the_same_way(tty):
+    import io
+    err = S.FakeTTY() if tty else io.StringIO()
+    T.Terminal(print_mode=True, out=io.StringIO(), err=err, width=60, depth=0, interactive=False).emit({"type": "status", "text": ENGLISH})
+    lines = err.getvalue().splitlines()
+    assert " ".join(" ".join(lines).split()) == ENGLISH and (len(lines) > 1 and max(map(len, lines)) <= 60) is tty
+
+
+def test_a_line_beside_the_answer_keeps_its_own_lines():
+    out = S.FakeTTY()
+    T.Terminal(out=out, width=60, depth=0, interactive=True, clock=lambda: 0.0).emit({"type": "status", "text": "one\n  two"})
+    assert vt.render(out.getvalue(), 60).lines()[:2] == ["  one", "    two"]
+
+
+def test_p_keeps_code_tables_and_links_in_one_piece():
+    code, row = "x = " + " + ".join(f"value_{i}" for i in range(12)), "| " + " | ".join(f"column {i}" for i in range(12)) + " |"
+    link = "- https://example.com/" + "statement-2026-11-" * 8 + "end"
+    same = f"```python\n{code}\n~~~\n{code}\n```\n{row}\n{link}\n\n  - short  one"
+    assert R.fold(same, 60) == same
+    assert R.fold(f"~~~\n{code}\n~~~\n{ENGLISH}", 60).startswith(f"~~~\n{code}\n~~~\nCompare the November bank statement with the cash book, then\n")
+
+
+def test_a_very_long_answer_is_folded_at_once():
+    import time
+    t0 = time.perf_counter()
+    assert "".join(R.fold("كلمة " * 40000 + "x" * 100000, 80).split()) == "كلمة" * 40000 + "x" * 100000
+    assert time.perf_counter() - t0 < 5
+
+
 def test_what_you_typed_keeps_its_lines_and_spaces():
     lines = [ln.rstrip() for ln in echoed("def f(x):\n    return  x\n\nshort", 60)]
     assert lines[-4:] == [" ❯ def f(x):", "       return  x", "", "   short"]

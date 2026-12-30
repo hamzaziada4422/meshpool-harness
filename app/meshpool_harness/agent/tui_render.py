@@ -195,6 +195,42 @@ def word_wrap(s: str, width: int) -> list[int]:
     return starts
 
 
+def between_words(line: str, width: int) -> list[str]:
+    """One line of text broken between its words so that they stay whole at `width` columns; its own spaces stay. A word
+    longer than a row (a link) is not touched: it goes on where it stands."""
+    out, cur, n = [], "", 0
+    for gap, word in re.findall(r"( *)([^ ]*)", line):
+        w = vlen(word)
+        if word and cur.strip() and w <= width < n + len(gap) + w:
+            out.append(cur)
+            cur, n = word, w
+            continue
+        cur, n = cur + gap + word, n + len(gap) + w
+        if n > width:
+            n = n % width or width                             # the column where the terminal stands after a long word
+    return out + [cur]
+
+
+def text_rows(line: str, width: int) -> list[str]:
+    """The rows of one line of plain text: broken between words, and a word longer than a row is cut. For code, where
+    every column counts, there is hard_wrap."""
+    return [seg for r in between_words(line, width) for seg in hard_wrap(r, width)]
+
+
+def fold(text: str, width: int) -> str:
+    """Text written straight to a terminal (-p), with a new line before each word that does not fit: a terminal breaks a
+    line at its last column, in the middle of a word, and Arabic letters change their shape there (found.md c18). Code
+    and tables stay as they are, and a link stays in one piece, so that it can still be copied."""
+    out, fence = [], ""
+    for ln in text.split("\n"):
+        m = re.match(r"^\s*(`{3}|~{3})", ln)
+        code = bool(m or fence)
+        if m and fence in ("", m.group(1)):
+            fence = "" if fence else m.group(1)
+        out += [ln] if code or ln.lstrip().startswith("|") else between_words(ln, width)
+    return "\n".join(out)
+
+
 def exec_output(out: str) -> str:
     """The output of an exec_command result without the lines meant for the model (Chunk ID, Wall time, Process
     exited, Original token count, Output:): the screen shows the command's own output (OM-08)."""

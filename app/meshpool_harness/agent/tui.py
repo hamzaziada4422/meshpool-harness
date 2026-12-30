@@ -279,6 +279,13 @@ class Terminal:
         else:
             self._write(s + end, to or self.info)
 
+    def _aside(self, text: str):
+        """One of the dim lines beside the answer, its words kept whole on the screen."""
+        seen = self.interactive or getattr(self.info, "isatty", lambda: False)()
+        for ln in text.split("\n"):
+            for x in R.text_rows(ln, max(10, self.width - 3)) if seen else [ln]:
+                self.p(self.st.dim("  " + x))
+
     # ---------- the live area ----------
     def _clear_seq(self) -> str:
         if not self._rows:
@@ -548,18 +555,21 @@ class Terminal:
                 nar = getattr(self, "_pbuf", "")
                 self._pbuf = ""
                 if nar.strip() and getattr(self.info, "isatty", lambda: False)():
-                    self._write(nar.rstrip("\n") + "\n", self.info)
+                    self._write(self._fold(nar.rstrip("\n"), self.info) + "\n", self.info)
             else:
                 self._write("\n", self.out)
         self._text_open = False
         self._md = R.MdState()
 
+    def _fold(self, text: str, to) -> str:
+        """-p: words are kept whole at a terminal's right edge; a file or a pipe gets the text as the model wrote it."""
+        return R.fold(text, self.width) if getattr(to, "isatty", lambda: False)() else text
+
     def _release_held(self):
         h, self._held = getattr(self, "_held", None), None
         if h is not None:
             self._wrote = getattr(self, "_wrote", 0) + 1
-            self._write(h, self.out)
-            self._write("\n", self.out)
+            self._write(self._fold(h, self.out) + "\n", self.out)
 
     def flush_held(self):
         """-p: the last answer is held until the turn shows no review round follows it (turn_end and the like release
@@ -622,14 +632,14 @@ class Terminal:
                 self.p(st.dim("  (that was a first answer. meshpool is checking it, and the final answer follows)"))
         elif t == "look_line":                         # the turn's "Checked:" line (agent/look.py), not part of the answer
             if self.print_mode:
-                self._write(str(ev.get("text") or "") + "\n", self.info)
+                self._write(self._fold(str(ev.get("text") or ""), self.info) + "\n", self.info)
             else:
                 self._flush_text()
-                self.p(st.dim("  " + str(ev.get("text") or "")))
+                self._aside(str(ev.get("text") or ""))
         elif t == "assistant" and self.print_mode and ev.get("look"):
             # -p: the "Checked:" line goes to stderr, so a script that reads the answer from stdout gets the answer
             # alone (the JSON result has it as "checked")
-            self._write(str(ev.get("text") or "") + "\n", self.info)
+            self._write(self._fold(str(ev.get("text") or ""), self.info) + "\n", self.info)
         elif t == "reply_trim":
             # the answer as corrected at the end of the turn: a promise taken out, a line added, a sentence put right.
             # -p swaps the held text. What a terminal streamed stays on screen, so only what is new is shown under it.
@@ -685,7 +695,7 @@ class Terminal:
                     self.agents = max(0, self.agents - 1)
                 self.p(st.dim(f"{tag}: {ev.get('text') or ev.get('status', '')}"))
         elif t == "status":
-            self.p(st.dim("  " + ev["text"]))
+            self._aside(ev["text"])
         elif t == "plan":
             self._plan(ev.get("entries") or [])
         elif t == "usage":
@@ -699,7 +709,7 @@ class Terminal:
             tx = str(ev.get("text", ""))
             if self._added:                      # not "all good" under an answer that got such a line
                 tx = re.sub(r"\s*·\s*all good\b", "", tx)
-            self.p(st.dim("  " + (tx if tx.startswith(("Checked", "Not checked")) else "Checked: " + tx)))
+            self._aside(tx if tx.startswith(("Checked", "Not checked")) else "Checked: " + tx)
         elif t == "deck_preview":                  # phase 2: the slides a turn made, as one short line
             self._flush_text()
             n, imgs = int(ev.get("slides") or 0), list(ev.get("images") or [])
@@ -713,19 +723,19 @@ class Terminal:
             if self.print_mode:
                 self._write(line + "\n", self.info)
             else:
-                self.p(st.dim("  " + line))
+                self._aside(line)
         elif t == "task_receipt":
             self._flush_text()
             from meshpool_harness import receipts as RC
             line = RC.line(ev)
             if line:
-                self.p(st.dim("  " + line))
+                self._aside(line)
         elif t == "review":
             self._flush_text()
             self.scroll([""] + self._review_lines(ev))
         elif t == "goal_check":                  # goal mode: one plain line per independent check
             self._flush_text()
-            self.p(st.dim("  " + str(ev.get("text") or "")))
+            self._aside(str(ev.get("text") or ""))
         elif t == "goal_rubric":                 # goal mode: the rubric, open for a minute before it freezes
             self._flush_text()
             rows = ["", "  " + st.dim("Rubric for the goal. It freezes in 60 s; type /goal start to begin now.")]
@@ -1112,7 +1122,7 @@ class Terminal:
         return True
 
     def echo_user(self, text: str):
-        rows = [seg for r in text.split("\n") for seg in R.hard_wrap(r, max(10, self.width - 4))]
+        rows = [seg for r in text.split("\n") for seg in R.text_rows(r, max(10, self.width - 4))]
         self.scroll([""] + [f" {self.st.accent('❯') if i == 0 else ' '} {r}" for i, r in enumerate(rows)])
 
     def read_input(self, prefill: str = "") -> str | None:
