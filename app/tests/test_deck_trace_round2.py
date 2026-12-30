@@ -4,6 +4,7 @@ from __future__ import annotations
 import deck_trace_cases as K
 import pytest
 from test_deck_trace_breaker import D, _by_hand, _pages, _raised, _trace, _wrong, here  # noqa: F401 - here is a fixture
+from trace_fixture import Deck, saved
 
 FIN = {"p.csv": "EUR m,2024,2025\nRevenue,231.0,247.7\nEBITDA,41.2,44.6\n"}
 
@@ -358,3 +359,80 @@ def test_a_table_of_growth_is_worked_out(here):
     for title in ("Growth on the year before", "Change vs 2024"):
         t = _trace(RATES_3, ("table", title, [["", "2025"], ["Revenue", "7.2%"], ["EBIT", "26.5%"]]))
         assert len(t.traced) == 2, [(x.item.shown, x.state, x.why) for x in t.found]
+
+
+# ------------------------------------------------------------------------------- whose figure it is, and what was only wanted, assumed or claimed
+OURS = {"o.csv": "Measure,2025\nCustomers,541\nFTE,1240\nBranches,140\nStaff,1856\nClients,300000\nSites,90\nBeds,875\n"}
+
+
+@pytest.mark.parametrize("say", ["Rival Aldra serves 300,000 clients with 1,856 staff.", "Aldra runs 90 sites with 875 beds.", "Post offices manage with 140 branches and 1,856 staff.",
+                                 "Kvist: the competitor serves 541 customers with 1,240 FTE.", "Our largest competitor has 140 branches and 1,856 staff."])
+def test_who_it_is_about_holds_for_the_whole_sentence(here, say):
+    t = _trace(OURS, ("words", ["We serve 541 customers with 1,240 FTE.", say]))
+    assert [x.item.shown for x in t.traced] == ["541", "1,240"], [(x.item.shown, x.state, x.why) for x in t.found]
+
+
+@pytest.mark.parametrize("say", ["We serve 300,000 clients with 1,856 staff.", "The group runs 90 sites with 875 beds.", "We manage with 140 branches and 1,856 staff."])
+def test_our_own_sentence_is_traced(here, say):
+    t = _trace(OURS, ("words", [say]))
+    assert len(t.traced) == t.total == 2, [(x.item.shown, x.state, x.why) for x in t.found]
+
+
+REGIONS = {"r.csv": "Region,Sales 2025 (EUR m),Cost 2025 (EUR m)\nNorth,42,30\nSouth,21,15\n"}
+
+
+@pytest.mark.parametrize("say,state", [
+    ("The North sells EUR 30m.", "wrong"), ("The North made EUR 30m of revenue.", "wrong"), ("The South brought in EUR 15m.", "wrong"), ("The South earns EUR 15m.", "untraced"), ("The North sold EUR 46m.", "wrong"),
+    ("The North sells EUR 42m.", "traced"), ("The North brought in EUR 42m.", "traced"), ("The North spent EUR 30m.", "traced"), ("Costs in the South are EUR 15m.", "traced"),
+])
+def test_a_verb_says_which_column_it_is(here, say, state):
+    t = _trace(REGIONS, ("words", [say]))
+    assert [x.state for x in t.found] == [state], [(x.item.shown, x.state, x.why) for x in t.found]
+
+
+@pytest.mark.parametrize("say,state", [("The North sold EUR 46m and we assume 3% growth.", "wrong"), ("The North sold EUR 46m (assumption: 3% growth).", "wrong"), ("Assumptions: sales in the North were EUR 46m.", "untraced"),
+                                       ("We assume sales of EUR 50m in the North in 2027.", "traced")])
+def test_an_assumption_is_only_about_its_own_figure(here, say, state):
+    t = _trace(REGIONS, ("words", [say]))
+    assert t.found[0].state == state, [(x.item.shown, x.state, x.why) for x in t.found]
+    assert all(x.state == "traced" for x in t.found[1:])
+
+
+WANTED = {"k.csv": "Measure,2025,Target 2027\nNPS,38,45\nComplaints,410,300\nCosts (EUR m),7.9,6.5\nOn-time delivery,91%,95%\n"}
+
+
+@pytest.mark.parametrize("say", ["NPS has to rise to 45.", "Complaints have to come down to 300.", "Costs have to fall to EUR 6.5m.", "On-time delivery has to improve to 95%.", "NPS must go up to 45.", "On-time delivery needs to rise to 95% by 2027."])
+def test_what_has_to_be_reached_comes_from_the_goals(here, say):
+    t = _trace(WANTED, ("words", [say]))
+    assert len(t.traced) == 1, [(x.item.shown, x.state, x.why) for x in t.found]
+    only_now = {"k.csv": "\n".join(line.rpartition(",")[0] for line in WANTED["k.csv"].splitlines()) + "\n"}
+    assert not _trace(only_now, ("words", [say])).wrong
+
+
+def test_what_is_wanted_is_still_no_state(here):
+    assert _trace(WANTED, ("words", ["NPS is 45."])).wrong
+
+
+LIMITS = {"b.md": "The bank asks for a leverage below 3.0x; we stand at 2.4x. Occupancy must stay above 80%; it is 76%. Sick leave may not pass 5%.\n"}
+
+
+def test_a_limit_is_not_what_it_is(here):
+    t = _trace(LIMITS, ("words", ["Leverage stands at 3.0x.", "Occupancy is 80%.", "Sick leave is 5%."]))
+    assert not t.traced and "2.4x" in t.found[0].should and "76%" in t.found[1].should, [(x.item.shown, x.state, x.why) for x in t.found]
+    t = _trace(LIMITS, ("words", ["Leverage stands at 2.4x.", "Occupancy is 76%.", "The limit for leverage is 3.0x.", "Sick leave may not pass 5%.", "Leverage is 2.4x, below the 3.0x the bank asks for."]))
+    assert len(t.traced) == t.total, [(x.item.shown, x.state, x.why) for x in t.found]
+
+
+@pytest.mark.parametrize("figures,excused", [({"price rise": ("12%", "assumed")}, False), ({"snacks": ("12%", "6 / 50")}, False), ({"lift": ("12%", "(43 - 31) / 100")}, False), ({"snacks share": ("12%", "assumed")}, True)])
+def test_a_claim_excuses_only_its_own_figure(here, figures, excused):
+    with open("s.csv", "w", encoding="utf-8") as f:
+        f.write("Category,Private label share\nDairy,31%\nSnacks,0%\nFrozen,0%\n")
+    d = Deck()
+    d.given("s.csv")
+    d.figures(figures)
+    p = d.page("Private label is small", source="Category book")
+    p.table(p.body, [["Category", "Private label share"], ["Dairy", "31%"], ["Snacks", "12%"], ["Frozen", "0%"]], title="Share by category")
+    faults, said = saved(d, "claim.pptx")
+    assert bool([w for _, w in faults if "the slide says" in w]) is not excused, (faults, said)
+    if excused:
+        assert "s.csv says" in said, said
