@@ -1,6 +1,6 @@
 import io
 import json
-from urllib.error import HTTPError
+from urllib.error import HTTPError, URLError
 from urllib.parse import urlsplit
 
 import pytest
@@ -106,7 +106,8 @@ def test_partial_figures_keep_spend_and_budget_together(gateway, figures, expect
     replies, seen = gateway
     replies["/v1/usage/quota"] = ({"object": "meshpool.quota", **figures}, {})
     assert SV.key_spend() == {"available": True, "source": "quota", **expected}
-    assert [call[0] for call in seen] == ["/v1/usage/quota"]
+    no_limit = not {"seat_monthly_budget_usd", "billing_mode"} & set(figures) and figures.get("monthly_budget_usd") in (None, "-1")
+    assert [call[0] for call in seen] == ["/v1/usage/quota"] + ["/key/info"] * no_limit      # that page may know a limit
 
 
 @pytest.mark.parametrize("quota", [
@@ -210,7 +211,7 @@ def test_errors_hide_the_key_before_the_log_line_is_cut(gateway, monkeypatch, ca
     monkeypatch.setenv("MH_DEBUG", "1")
     replies, _ = gateway
     replies["/v1/usage/quota"] = (TimeoutError("x" * 273 + f" ({KEY})"), {})
-    replies["/key/info"] = (OSError(f"Key page refused ({KEY})"), {})
+    replies["/key/info"] = (ValueError(f"Key page refused ({KEY})"), {})
     replies["/v1/chat/completions"] = (OSError(f"Probe refused ({KEY})"), {})
     assert SV.key_spend() == EMPTY
     log = capsys.readouterr().err
@@ -279,11 +280,36 @@ def test_the_log_hides_a_key_inside_a_longer_word(gateway, monkeypatch, capsys):
     assert "Refused x***y" in log and KEY not in log
 
 
-@pytest.mark.parametrize("same", ["https://llm.meshpool.ai:443/v1", "https://LLM.meshpool.ai/v1/"])
-def test_another_spelling_of_the_address_is_not_paid_for_again(gateway, monkeypatch, same):
+@pytest.mark.parametrize("page, expected", [
+    ({"spend": 2, "max_budget": 5}, {"left": 3}), ({"spend": 5, "max_budget": 5}, {"left": 0, "limit": "credit", "no_credit": True}),
+    ({"spend": 2}, {}), ({"max_budget": 5}, {}), ({"spend": 2, "max_budget": -1}, {}), (503, {}), (TimeoutError(), {}),
+])
+def test_a_quota_without_any_limit_takes_the_one_of_the_key_page(gateway, page, expected):
+    replies, seen = gateway
+    replies["/v1/usage/quota"] = ({"object": "meshpool.quota", "seat_month_to_date_usd": 2}, {})
+    replies["/key/info"] = ({"info": page} if isinstance(page, dict) else page, {})
+    assert SV.key_spend() == {"available": True, "source": "quota", "spent": 2, "budget": None, "own": True, **expected}
+    assert [call[0] for call in seen] == ["/v1/usage/quota", "/key/info"]
+
+
+@pytest.mark.parametrize("silence", [TimeoutError(), URLError("timed out"), ConnectionResetError()])
+def test_a_free_page_that_does_not_answer_is_not_replaced_by_a_paid_call(gateway, silence):
+    replies, seen = gateway
+    replies.update({"/v1/usage/quota": (TimeoutError(), {}), "/key/info": (silence, {}),
+                    "/v1/chat/completions": ({}, {"x-litellm-key-spend": "3.25"})})
+    assert SV.key_spend() == EMPTY and [call[0] for call in seen] == ["/v1/usage/quota", "/key/info"]
+    replies["/key/info"] = ({"info": {"spend": 2, "max_budget": 5}}, {})
+    assert SV.key_spend() == {"available": True, "spent": 2, "budget": 5}, "and it is asked again at the next look"
+
+
+@pytest.mark.parametrize("base, same", [
+    (BASE, "https://llm.meshpool.ai:443/v1"), (BASE, "https://LLM.meshpool.ai/v1/"),
+    ("http://[::1]:8079/v1", "http://[0:0:0:0:0:0:0:1]:8079/v1")])
+def test_another_spelling_of_the_address_is_not_paid_for_again(gateway, monkeypatch, base, same):
     replies, seen = gateway
     replies["/v1/chat/completions"] = ({}, {"x-litellm-key-spend": "3.25"})
-    first = SV.key_spend(pair=(BASE, KEY))
+    monkeypatch.setattr(SV, "_pair", lambda: (base, KEY))
+    first = SV.key_spend()
     monkeypatch.setattr(SV, "_pair", lambda: (same, KEY))
     assert SV.key_spend() == first and first["spent"] == 3.25
     assert [call[0] for call in seen].count("/v1/chat/completions") == 1

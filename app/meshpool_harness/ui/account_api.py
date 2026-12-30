@@ -4,6 +4,7 @@ by day, where the data lives (export, clear). server.py exposes them under /api/
 from __future__ import annotations
 
 import io
+import ipaddress
 import json
 import math
 import os
@@ -307,6 +308,13 @@ def _read_quota(base: str, key: str) -> dict | None:
     # Every limit must be known: one whose spend is not known can be the lower one, however high it is.
     if remaining and (wallet is not None or not prepaid) and all(limit is None or used is not None for used, limit in (seat, company)):
         res["left"] = max(0.0, min(remaining.values()))
+    if not remaining and not prepaid and seat[1] is None and company[1] is None:      # no limit said: the key page may know one
+        try:
+            used, most = _key_info(base, key)
+            if used is not None and most is not None and math.isfinite(most - used) and most >= 0:
+                res["left"] = remaining["credit"] = max(0.0, most - used)
+        except Exception as exc:  # noqa: BLE001 - what is spent is known without it
+            swallowed(exc, "ui.account_api.key_spend", key=key)
     for name in ("company", "credit", "person"):
         if name in remaining and remaining[name] <= 0:
             res.update(limit=name, no_credit=True)
@@ -417,7 +425,8 @@ def _address(base: str) -> str:
     try:
         u = urlsplit(base)
         port = "" if u.port in (None, {"https": 443, "http": 80}.get(u.scheme)) else f":{u.port}"
-        return f"{u.scheme}://{u.hostname}{port}{u.path.rstrip('/')}" + (f"?{u.query}" if u.query else "")
+        host = str(ipaddress.ip_address(u.hostname)) if ":" in (u.hostname or "") else u.hostname
+        return f"{u.scheme}://{host}{port}{u.path.rstrip('/')}" + (f"?{u.query}" if u.query else "")
     except ValueError:
         return base
 
@@ -456,7 +465,7 @@ def key_spend(force: bool = False, pair: tuple[str, str] | None = None) -> dict:
             res = quota
         elif key:
             if not _key_page_or_probe(res, key, base):
-                return res                       # left half way: asked again when the person is back
+                return res                       # left half way: asked again at the next look
         if res["budget"] is not None and res["spent"] is not None and res["spent"] >= res["budget"]:
             res["no_credit"] = True                # nothing of the limit is left
         kept[account] = (time.time(), res)       # also when the paid call failed half way: it was paid as well
@@ -466,7 +475,7 @@ def key_spend(force: bool = False, pair: tuple[str, str] | None = None) -> dict:
 
 def _key_page_or_probe(res: dict, key: str, base: str) -> bool:
     """Fill `res` from the key page, else from the headers of a one-token call, which is paid. False when that call was
-    left out because the person has changed the account."""
+    left out: the free page did not answer in time, or the person has changed the account."""
     try:
         try:                                       # a gateway without the page (404, a redirect) is not an error
             sp, mx = _key_info(base, key)
@@ -476,6 +485,8 @@ def _key_page_or_probe(res: dict, key: str, base: str) -> bool:
                     res["budget"] = round(mx, 2)
         except Exception as _e:  # noqa: BLE001
             swallowed(_e, "ui.account_api.key_spend", key=key)
+            if isinstance(_e, OSError) and not isinstance(_e, urllib.error.HTTPError):
+                return False                           # no answer at all says nothing about the page: no paid call for that
         if not res["available"]:
             if _pair() not in (None, (base, key)):                       # not paid for an account the person has left
                 return False

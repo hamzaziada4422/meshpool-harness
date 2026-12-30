@@ -206,7 +206,7 @@ def test_days_of_another_account_are_left_out_when_the_key_changes_meanwhile(acc
     monkeypatch.setattr(EP, "urlopen", reply)
     assert billed_days() == ROWS
     assert usage_view.summary(parts=("key",))["key"] == NO_FIGURES
-    assert seen == ["Bearer " + KEY] * 2, "nothing is asked for an account nobody opened the page for"
+    assert set(seen) == {"Bearer " + KEY}, "nothing is asked for an account nobody opened the page for"
 
 
 def test_a_switch_while_the_days_of_this_computer_are_read_asks_nobody(account, monkeypatch):
