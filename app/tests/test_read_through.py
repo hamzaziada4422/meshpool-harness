@@ -24,6 +24,10 @@ def _gate_env(monkeypatch, tmp_path):
     monkeypatch.setenv("MESHPOOL_HOME", str(tmp_path / "home"))
 
 
+# the figure of the deck comes from the person: one without any source is asked for once (deck_trace.py)
+ASKED = "Build a board deck on Brampton Retail. The store loses EUR 1.4 m per year."
+
+
 def _store_deck(path: Path, slide3_text: str = "Keep the store open through 2027.", notes: str = "") -> Path:
     d = DK.Deck()
     d.cover("Brampton Retail review", "Northwind Advisory, Q4 2026")
@@ -110,7 +114,7 @@ def test_close_vs_keep_open_is_told_and_not_sent_back(tmp_path):
             }]
         })
 
-    g = OF.Gate(tmp_path, t0, render=False, request="Build a board deck on Brampton Retail", read=fake_ask)
+    g = OF.Gate(tmp_path, t0, render=False, request=ASKED, read=fake_ask)
     assert g.step("Here is the deck.") == "" and g.done and g.rounds == 0 and len(calls) == 1
     assert g.note == "Two statements in plan.pptx may contradict each other (slides 2 and 3). Look at both before you send it."
     (p43,) = _against(g.report)
@@ -214,7 +218,7 @@ def test_clean_deck_and_short_deck_give_nothing(tmp_path):
         calls.append(1)
         return json.dumps({"pairs": []})
 
-    g = OF.Gate(tmp_path, t0, render=False, request="Build a deck", read=clean_ask)
+    g = OF.Gate(tmp_path, t0, render=False, request=ASKED, read=clean_ask)
     assert g.step() == ""
     assert calls == [1]
     assert g.report["files"][0]["fails"] == []
@@ -354,7 +358,7 @@ def test_read_none_unchanged_bytes_and_engine_made_deck(tmp_path, monkeypatch):
             }]
         })
 
-    g = OF.Gate(tmp_path, t0, render=False, request="Build a deck", read=flag_once)
+    g = OF.Gate(tmp_path, t0, render=False, request=ASKED, read=flag_once)
     assert len(_against(g._look())) == 1
     assert len(calls) == 1
     # The file is as it was; Gate checks again without paying for a second read
@@ -576,7 +580,7 @@ def test_repair_removing_one_statement_clears_finding_without_second_call(tmp_pa
             }]
         })
 
-    g = OF.Gate(tmp_path, t0, render=False, request="Build a deck", read=fake_ask)
+    g = OF.Gate(tmp_path, t0, render=False, request=ASKED, read=fake_ask)
     assert len(_against(g._look())) == 1
     assert len(calls) == 1
     _store_deck(path, slide3_text="Close the store by 31 March as planned.")

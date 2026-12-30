@@ -152,6 +152,16 @@ def test_another_agents_turn_is_traced_through_run(home):
     assert asked == [] and note == "" and "All 8 figures traced" in CK.summary("t6")["line"]
 
 
+@pytest.mark.parametrize("asked, back", [("Make a deck. The coast took 37% of all loads.", 0), ("Make a deck on the year", 1)])
+def test_without_a_chat_file_the_request_is_the_persons_word(home, asked, back):
+    work, sent = home / "work", []
+    _csv(work)
+    _hand(work / "Year.pptx", words=OTHERS)
+    CK.begin("t10")
+    OF.run(work, time.time() - 60, sent.append, home / "session", render=False, request=asked)
+    assert len(sent) == back and ("All 9" if not back else "8 of 9") + " figures traced" in CK.summary("t10")["line"], sent
+
+
 # ------------------------------------------------------------------------------- a follow-up
 def test_in_the_persons_own_deck_only_what_this_turn_changed_is_judged(home):
     """Slide 1 was wrong when it came. This turn changed slide 2 only."""
