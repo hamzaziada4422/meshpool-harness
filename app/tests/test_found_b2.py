@@ -309,6 +309,12 @@ def test_a_folder_outside_home_keeps_its_path(monkeypatch, tmp_path):
         assert header(p, 200).rstrip().endswith(p)
 
 
+def test_a_label_and_an_arabic_folder_in_the_header(monkeypatch, tmp_path):
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
+    assert "~/projects/demo" in S.startup_scene()[2].text()
+    assert header(tmp_path / "home" / "حسابات الفرع").rstrip().endswith("~/حسابات الفرع")
+
+
 ARABIC = "راجع كشف حساب البنك الأهلي عن شهر نوفمبر وقارنه بدفتر النقدية ثم اكتب لي قائمة بالمبالغ التي لا تظهر في الكشف مع سبب كل فرق وتاريخه"
 ENGLISH = "Compare the November bank statement with the cash book, then give me a list of every amount that the statement leaves out, with the reason and the date"
 MARKS = "رَاجِعْ كَشْفَ الحِسَابِ وَقَارِنْهُ بِدَفْتَرِ النَّقْدِيَّةِ ثُمَّ اكْتُبْ قَائِمَةً بِالمَبَالِغِ الَّتِي لَا تَظْهَرُ فِيهِ مَعَ سَبَبِ كُلِّ فَرْقٍ"

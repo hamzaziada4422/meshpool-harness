@@ -912,7 +912,7 @@ class Terminal:
 
     # ---------- screens ----------
     def startup(self):
-        rows = [""] + R.header(self.st, self.width, self.version, self.model, self.provider, self.cwd) + [""]
+        rows = [""] + R.header(self.st, self.width, self.version, self.model, self.provider, _tilde(self.cwd)) + [""]
         rows += R.notice_lines(self.st, self.width, self.notices) + [""]
         self.scroll(rows)
         self.set_title("")
