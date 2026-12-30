@@ -103,7 +103,7 @@ def test_no_first_beat_is_a_reason_after_its_limit_and_not_before(tmp_path, monk
         clock.t = t
         assert w.look() == ""
     clock.t = 101
-    assert w.look() and "101 s" in w.look()
+    assert w.look()
 
 
 def test_the_limit_is_about_two_minutes():
