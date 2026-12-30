@@ -664,6 +664,7 @@ class Gate:
         self.checked = False     # the free checks had their round
         self.again = True        # a page that is still broken after it goes back once more
         self.keep = None         # the files before the repair that is being made (one_review.Kept)
+        self.back: list = []     # the files that the last settle() put back
         self.done = False
         self.note = ""
 
@@ -709,6 +710,7 @@ class Gate:
         old = {f["file"] for f in (self.report or {}).get("files") or []}
         same = {str(p) for p, was in (keep.was if keep else {}).items() if p.is_file() and p.read_bytes() == was[0]}
         kept = list((self.report or {}).get("kept") or [])
+        self.back = []
         self.report = self._look()
         self.keep = None         # only now: Stop can end the look, and the files from before the repair are still wanted then
         if keep is None:
@@ -717,6 +719,7 @@ class Gate:
         none = {"fails": []}
         back = keep.settle(lambda p: score(by.get(str(p), none)), any(f["file"] not in old for f in self.report["files"]),
                            said=lambda p: said(by.get(str(p), none)))
+        self.back = back
         if back:
             self.report = self._look()
         # put back now, or earlier and still so: a later repair that was kept makes the earlier note untrue
@@ -810,8 +813,10 @@ def run(root, since: float, ask, session_dir=None, render: bool | None = None, s
                 g.settle()
         except Interrupted:             # more to read than somebody who pressed Stop waits for: nobody knows if the repair is better
             g.stopped = False
-            g.keep.settle(lambda p: (99, 99, 99))
+            back = g.back if g.keep is None else g.keep.settle(lambda p: (99, 99, 99))          # None: put back already, and the look after that was ended
+            g.keep = None
             g.report = g._look()
+            g.report["kept"] = [str(p) for p in back]
         deck_trace.close(g.report or {}, g.session_dir)
         if g.report and g.session_dir:
             record(g.session_dir, g.report, g.rounds)
