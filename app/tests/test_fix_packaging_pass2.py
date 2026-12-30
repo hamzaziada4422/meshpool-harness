@@ -31,6 +31,11 @@ def test_measure_pdf_without_pymupdf_gives_a_readable_error(monkeypatch):
         measure_pdf.measure("x.pdf")
 
 
-def test_readme_does_not_promise_bundled_ocr():
+def test_readme_says_where_scanned_pages_are_read():
+    """The Windows and Linux apps have had the reader since packaging/requirements-ocr.txt came: nobody installs it by hand.
+    The Mac app and the terminal install do not have it, and the README says so."""
     text = (ROOT / "README.md").read_text(encoding="utf-8")
-    assert "with offline OCR" not in text and "pip install rapidocr onnxruntime" in text
+    line = next(x for x in text.splitlines() if x.startswith("- **Scanned pages.**"))
+    assert "with offline OCR" not in text and "pip install rapidocr" not in text
+    assert "The Mac app does not have this part, and neither does the terminal install" in line
+    assert "rapidocr" not in (ROOT / "packaging/requirements-cli.txt").read_text(encoding="utf-8")
