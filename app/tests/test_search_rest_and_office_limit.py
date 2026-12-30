@@ -143,6 +143,16 @@ def test_the_line_names_the_way_out_in_both_languages():
 
 
 
+def test_why_an_engine_rests_and_an_older_app_beside_this_one():
+    S.trip("Bing", True)
+    for _ in range(3):
+        S.trip("Yahoo", False)
+    S.rest("Brave", 600, "unrelated")
+    S._run("INSERT OR REPLACE INTO breaker VALUES (?,?,?,?)", ("Bing", 0, 2, time.time() + 1800))      # as an older meshpool writes it
+    assert {r["engine"]: r["why"] for r in S.resting()} == {"Bing": "", "Yahoo": "failing", "Brave": "unrelated"}
+    assert [r["until"] for r in S.resting()] == sorted(r["until"] for r in S.resting())
+
+
 def _shell(monkeypatch, tmp_path, limit, shared, exe="/x/soffice"):
     """soffice_cli._run with a clock of its own: (exit code, runs of a one-off LibreOffice)."""
     runs, clock = [], [1000.0]
