@@ -31,6 +31,7 @@ from meshpool_harness.ui import carry_on as CARRY
 from meshpool_harness.ui import figure_api as FIG
 from meshpool_harness.ui import job_api as JOB
 from meshpool_harness.ui import message_files as MF
+from meshpool_harness.agent import check_in as CI
 from meshpool_harness.ui import stop_now as SN
 from meshpool_harness.ui import waiting as WAIT
 
@@ -4876,7 +4877,8 @@ class Session:
         except Exception:  # noqa: BLE001
             ops = []
         return {"id": self.id, "workdir": self.workdir, "state": self.state, "mode": C.effective_mode(a.mode),
-                "open": {"approvals": open_ids, "question": oq, "office_ops": ops},
+                "open": {"approvals": open_ids, "question": oq, "office_ops": ops,
+                         "checkin": getattr(a, "check_in", CI.NONE).open or None},
                 "turn_started": getattr(self, "t_turn", None) if self.state in ("working", "waiting") else None,
                 # seconds since Stop was pressed for the running turn: after 10 the page offers Stop now (stop_now.py)
                 "stopping": round(time.time() - self._stop_at[1], 1) if self._stop_req and self.state in _BUSY
@@ -5517,6 +5519,8 @@ def session_action(sid: str, act: str, b: dict) -> dict:
         SN.keep(s, str(b["keep"]))
     elif act == "stop":
         s.stop(now=bool(b.get("now")))
+    elif act == "checkin":                          # keep going, give me what you have, or stop (agent/check_in.py)
+        CI.answer(s, str(b.get("id") or ""), str(b.get("choice") or ""))
     elif act == "grade":
         s.grade(float(b.get("ask") or 0))
     elif act == "answer":

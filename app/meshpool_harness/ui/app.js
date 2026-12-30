@@ -1872,6 +1872,7 @@ function reconcileOpen(cur, v) {
       for (const d of $$(".appr:not(.done)", colEl())) if (!ids.has(d.id) && !seen(d)) applyEv({type: "approval_done", id: d.id.slice(5), decision: "stopped", closed: true});
       const qid = op.question == null ? null : qId({id: op.question});
       for (const d of $$(".qcard:not(.done)", colEl())) if (d.id !== qid && !seen(d)) questionDone({id: d.id.slice(2), source: "stopped", answers: [], text: ""});
+      for (const d of $$(".checkin", colEl())) if (d.dataset.card !== op.checkin && !seen(d)) checkinDone(d.dataset.card, "");
     }
     if (fresh && !["starting", "working", "waiting"].includes(v.state)) {
       settleSteps("");
@@ -2706,12 +2707,32 @@ function lastAnswer(cur, any) {                     // this turn's last answer i
 // What a stopped build had finished. It goes into the folder only when the person presses the button.
 function evStoppedPart(ev, cur, add) {
   if (ev.kept) { $$("[data-keep]", $("#col")).forEach(b => { if (b.dataset.keep === ev.job) b.hidden = true; }); return; }
-  const said = ev.unchanged ? T("stop.unchanged", {name: ltr(ev.unchanged)}) : ev.n ? T("stop.part", {n: ev.n, of: ev.of}) : T("stop.part_file", {name: ltr(ev.what)});
+  const said = ev.unchanged ? T("stop.unchanged", {name: ltr(ev.unchanged)}) : ev.n ? T("stop.part", {n: ev.n, of: ev.of}) : T(ev.copy ? "checkin.copy" : "stop.part_file", {name: ltr(ev.what)});
   const n = add(esc(said) + (ev.job ? ` <button class="linkbtn" type="button" data-keep="${esc(ev.job)}">${esc(T("stop.keep"))}</button>` : ""), "note");
   $("[data-keep]", n)?.addEventListener("click", async e => {
     const b = e.currentTarget; b.disabled = true;
     try { await post(`/api/agent/${cur.id}/stop`, {keep: ev.job}); if (S.cur === cur) { clearTimeout(cur.pollT); poll(); } } catch (x) { b.disabled = false; toast(x.message, 5000); }
   });
+}
+// A small change, and after ten minutes no file has changed (agent/check_in.py): what was tried, what is in the way, and
+// three choices. The work goes on while it stands, and nothing happens when nobody presses.
+function evCheckin(ev, cur, add) {
+  const tried = (ev.tried || []).map(x => `<li dir="auto">${esc(x)}</li>`).join("");
+  const btns = ["keep", "have", "stop"].map(c => `<button class="btn" type="button" data-ci="${c}">${esc(T("checkin." + c))}</button>`).join("");
+  const n = add(`<p class="ci-head">${esc(T("checkin.head", {n: ev.mins}))}</p><b>${esc(T("checkin.tried"))}</b><ul>${tried}</ul>`
+    + `<b>${esc(T("checkin.blocked"))}</b><p dir="auto">${esc(ev.blocked || "")}</p><div class="row">${btns}</div>`, "planbox checkin");
+  n.dataset.card = ev.id; n.dataset.mins = ev.mins; n.setAttribute("role", "status");
+  $$("button", n).forEach(b => b.onclick = async () => {
+    $$("button", n).forEach(x => { x.disabled = true; });
+    try { await post(`/api/agent/${cur.id}/checkin`, {id: ev.id, choice: b.dataset.ci}); } catch (x) { toast(x.message, 5000); $$("button", n).forEach(y => { y.disabled = false; }); }
+    if (S.cur === cur) { clearTimeout(cur.pollT); poll(); }
+  });
+}
+function checkinDone(id, choice) {
+  const n = $$(".checkin", colEl()).find(x => x.dataset.card === id), row = n && n.querySelector(".row"); if (!row) return;
+  row.hidden = true; row.className = "";
+  const said = {keep: "checkin.kept", have: "checkin.asked", stop: "checkin.stopped"}[choice];
+  $(".ci-head", n).textContent = T("checkin.ended", {n: n.dataset.mins}) + (said ? " " + T(said) : "");
 }
 function evInterrupted(ev, cur, add) {
   settleLive(cur); clearBusy(); clearRetry(); endLook(cur, "it was stopped");
@@ -2959,6 +2980,8 @@ function applyEvRaw(ev) {
     case "error": evError(ev, cur, add, closeGroup); break;
     case "interrupted": evInterrupted(ev, cur, add); break;
     case "stopped_part": evStoppedPart(ev, cur, add); break;
+    case "checkin": closeGroup(); evCheckin(ev, cur, add); break;
+    case "checkin_done": checkinDone(ev.id, ev.choice); break;
     case "files": {                                      // the server checked these on disk (core/deliver.py): each gets a card
       for (const f of ev.files || []) { if (f.inside) { (cur.sent ||= new Set()).add(String(f.path).replace(/\\/g, "/")); if (f.image) (cur.pics ||= {})[f.path] = f.image; else if (cur.pics && f.new !== false) delete cur.pics[f.path]; if (!(cur.tpaths ||= []).includes(f.path)) cur.tpaths.push(f.path); if (f.named) (cur.named ||= new Set()).add(f.path); if (f.new === false) (cur.read ||= []).push(f.path); } else { (cur.xfiles ||= []).push(f); if (f.new !== false) (cur.xmade ||= []).push(String(f.name || "")); } }
       cur.lost = [...(ev.broken || []).map(b => String(b.path)), ...(ev.missing || []).map(String)];

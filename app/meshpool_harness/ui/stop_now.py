@@ -12,6 +12,7 @@ from __future__ import annotations
 import threading
 import time
 
+from meshpool_harness.agent import check_in as CI
 from meshpool_harness.agent import leave as LV
 from meshpool_harness.core.swallowed import swallowed
 from meshpool_harness.ui.carry_on import _words
@@ -237,6 +238,13 @@ def keep(s, jid: str) -> None:
     from meshpool_harness.ui import agent_api as AA
     if s.state in ("working", "waiting"):
         raise ValueError(_words("stop.keep_later"))
+    if jid.startswith("copy-"):                              # the unfinished copy of a small change (agent/check_in.py)
+        good = CI.keep(s, jid)
+        if not good:
+            raise ValueError(_words("stop.keep_none"))
+        s.emit({"type": "files", "files": [dict(g, new=True) for g in good], "broken": [], "missing": []})
+        s.emit({"type": "stopped_part", "job": jid, "kept": True})
+        return
     rec = next((r for r in OJ._records(s.id) if r.get("id") == jid), None)
     if rec is None or jid not in OJ.JOBS and not OJ.revive(rec) or not OJ._as_is(jid):
         raise ValueError(_words("stop.keep_none"))

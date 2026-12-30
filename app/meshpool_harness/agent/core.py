@@ -36,6 +36,7 @@ from meshpool_harness import proctree
 from meshpool_harness import session_store as SS
 from meshpool_harness.agent.history_repair import repair_tool_pairs
 from meshpool_harness.agent import after_build as AB
+from meshpool_harness.agent import check_in as CI
 from meshpool_harness.agent import app_notes as NOTE
 from meshpool_harness.agent import repeats as RP
 from meshpool_harness.agent import ask as ASK
@@ -4940,6 +4941,7 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
         return POL.enforce_model(os.environ.get("MH_MODEL") or DEFAULT_MODEL, substitute=True)
 
     # ---------- public -----------------------------------------------------------------------------------------
+    check_in = CI.NONE               # this turn's check-in (agent/check_in.py)
     left = False                     # the chat went on with another agent (Stop now, agent/leave.py)
 
     @property
@@ -5621,6 +5623,7 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
                 return None                          # the chat is with its next message
             self._last_ev_at = time.time()           # the stall watchdog's clock: any event is activity
             _RT_OBSERVE(self, ev)                    # the run trace: message -> step ids, checks, stop reasons
+            self.check_in.seen(ev)                   # what the check-in tells from
             return _raw(ev)
         self._emit_fn = tracked
 
@@ -5628,13 +5631,17 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
         """Edita, 0.0.29: a deck job vanished and the chat showed "Working on the" for 31 minutes. No activity (no
         event, tool output, model text or job stage) for MH_STALL_S (180 s) says so in the chat, with the step it is on,
         records an incident, and offers Stop or Try again; it repeats every 3 minutes. A turn waiting on the user
-        (an approval or a question) is not a stall."""
+        (an approval or a question) is not a stall. The check-in of a small change is looked at from here too."""
         # seconds with no activity before the chat says a step looks stuck (0 turns the watchdog off)
         limit = float(os.environ.get("MH_STALL_S", "180"))
-        if limit <= 0:
-            return
         told = 0.0
-        while not done.wait(min(15.0, max(0.05, limit / 4))):
+        while not done.wait(min(15.0, max(0.05, limit / 4)) if limit > 0 else 15.0):
+            try:
+                self.check_in.look()
+            except Exception as _e:  # noqa: BLE001 - a check-in never stops a turn
+                swallowed(_e, "agent.core._stall_watch")
+            if limit <= 0:
+                continue
             idle = time.time() - getattr(self, "_last_ev_at", time.time())
             if idle < limit or getattr(self, "_awaiting_user", False) or getattr(self, "_question", None) or time.time() - told < limit:
                 continue
@@ -5654,11 +5661,13 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
     def _turn(self) -> str:
         done = threading.Event()
         self._last_ev_at = time.time()
+        self.check_in = CI.Watch(self)
         threading.Thread(target=self._stall_watch, args=(done,), daemon=True, name="stall-watch").start()
         try:
             return self._turn_inner()
         finally:
             done.set()
+            self.check_in.close()
             self._stuck_model = ""                   # an escalated model lasts for one turn only
 
     def _status(self, text: str) -> None:
@@ -6335,16 +6344,24 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
             n0 = len(self.messages)
             self._repair()
             self._begun.clear()
-            self._mark_stopped(n0)
+            asked = self.check_in.asked()            # "Give me what you have": the step it was in has ended, the turn goes on
+            if not asked:
+                self._mark_stopped(n0)
             for cid, nm in list(self._open_calls.items()):       # no card stays "running" after a Stop
                 self._open_calls.pop(cid, None)
                 self.emit({"type": "tool_end", "id": cid, "name": nm, "ok": False, "denied": False,
                            "output": "Not finished: the turn ended."})
             added = [t for t, _ in getattr(self, "_inbox", [])]
             self._take_inbox()                       # keep what the user added; the next turn sees it
-            self.emit({"type": "interrupted", "text": "Stopped. " + (
-                "What you added wasn't answered yet; it goes along with your next message." if added
-                else "Send a message to continue.")})
+            last = self.check_in.last_answer(turn, n0) if asked else None
+            if last is None:
+                if asked:                            # Stop came during that answer
+                    self._mark_stopped(len(self.messages))
+                self.emit({"type": "interrupted", "text": "Stopped. " + (
+                    "What you added wasn't answered yet; it goes along with your next message." if added
+                    else "Send a message to continue.")})
+            else:
+                final = last
         except usage.BudgetExceeded as e:           # the spending limit: end the turn here, nothing is lost
             self._repair("Not run: the spending limit was reached before this call ran.")
             self.budget_stopped = True
