@@ -73,7 +73,7 @@ class Rows:
             z = self.b.cells.get(a[q][1][1:4]) if a[q][1][0] == "r" else None
             others = [self.b.cells.get(s[q][1][1:4]) for s in (signed(w.tree) for _, w in rest) if s[q][1][0] == "r"]
             vs = [w.v for w in others if w is not None and w.num and w.v]
-            if z is not None and z.num and z.v and vs and all(v * z.v < 0 for v in vs):
+            if z is not None and z.num and z.v and z.key not in self._wrong and vs and all(v * z.v < 0 for v in vs):
                 level = "question"
         why = f"{y.at} is {y.f[:60]}" + ("" if level == "fault" else ", and the figure behind it changes its sign in this period as well")
         return [{"x": x, "i": i, "of": "sign", "said": f"{x.f[:70]} has the opposite sign of the other periods", "why": why, "should": "Use the same sign in every period",
@@ -177,13 +177,14 @@ class Rows:
         if len(fs) < 2:
             return self._typed_beside(t, ln, order, cells, fs[0]) if fs else []
         first, out = fs[0][0], []
-        inner = [(i, x) for i, x in cells if x.typed and x.v and order.index(i) > order.index(first)]
+        at = {i: k for k, i in enumerate(order)}
+        inner = [(i, x) for i, x in cells if x.typed and x.v and at[i] > at[first]]
         if 2 * len(inner) > len(fs):
             return self._typed_first(t, ln, order, cells, fs)
         for i, x in inner:
-            k = order.index(i)
-            before = [(j, y) for j, y in fs if order.index(j) < k][-2:]
-            after = next(((j, y) for j, y in fs if order.index(j) > k), None)
+            k = at[i]
+            before = [(j, y) for j, y in fs if at[j] < k][-2:]
+            after = next(((j, y) for j, y in fs if at[j] > k), None)
             a, c = before[-1], after or (before[0] if len(before) == 2 else None)
             if c is None or not self._matches(a[1], a[0], c[1], c[0], t.down) or W.actual(t.heads[i].text) or not after and (W.terminal(t.heads[i].text) or W.budget(t.heads[i].text)):
                 continue
@@ -193,7 +194,7 @@ class Rows:
             by_hand = sum(y.typed and bool(y.v) for y in others)
             if by_hand and by_hand >= len(others) / 2:
                 continue                                           # the whole period was typed
-            alone = sum(1 for q, y in inner if abs(order.index(q) - k) == 1)
+            alone = sum(1 for q, y in inner if abs(at[q] - k) == 1)
             sure = not alone and (after or len(others) > by_hand)
             out.append(self._typed_hit(x, i, a[1], c[1], "between formulas" if after else "at the end of a row of formulas", "fault" if sure else "question"))
         return out + self._typed_first(t, ln, order, cells, fs)
@@ -251,7 +252,10 @@ class Rows:
             return f"'{' '.join(str(cell.comment.text).split())[:80]}'"
         name, head = W.tokens(self.b.name(x)), self.b.named(x)[2]
         period = head.period if head is not None else None
+        worked = any(2 * sum(z.tree is not None for z in ln.cells.values()) > len(ln.cells) - 1 for _, ln, _ in self.b.place.get(x.key, ()))
         for y, said, at in self._notes:
+            if worked and self.b.name(x) == y.v.strip() and x.at not in at and not W.years(y.v):
+                continue                                           # 'Actual contribution' names a line of formulas, it doesn't explain one typed figure in it
             years = {("Y", v) for v in W.years(y.v)}
             here = y.sheet == x.sheet and (y.r == x.r or y.c == x.c and self.b.name(x) == y.v.strip())
             if x.at in at or here and (not years or period in years or period is None or period[0] != "Y") or period in years and name and name <= W.tokens(y.v):
