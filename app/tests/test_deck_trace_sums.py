@@ -331,6 +331,10 @@ N3, HS, BY = [["North", "4.0"], ["South", "4.9"], ["West", "1.1"]], ["Region", "
     ([["Revenue", "8.9"], ["EBITDA", "1.6"], ["Total debt", "2.8"]], ["EUR m", "2026"], KPI, {}, 0, ""),
     ([["Gross sales", "10.0"], ["Less returns", "1.0"], ["Total", "9.0"]], ["", "EUR m"], "Sales, EUR m", {}, 0, ""),
     ([["Shop A", "4,100"], ["Shop B", "3,050"], ["Total", "5,900"]], ["Shop", "Customers"], "Customers by shop", {}, 0, ""),
+    ([["North", "5.0"], ["South", "4.5"], ["Eliminations", "0.6"], ["Total", "8.9"]], HS, BY, {}, 0, ""),
+    ([["North", "5.0"], ["South", "4.5"], ["Eliminations", "0.6"], ["Total", "9.6"]], HS, BY, {}, 1, "add up"),
+    ([["Site visit", "2"], ["Design", "6"], ["Build", "12"], ["Total", "16"]], ["Phase", "Weeks"], "Time plan", {}, 0, ""),          # design and build overlap
+    ([["Site visit", "2"], ["Design", "6"], ["Build", "12"], ["Total", "26"]], ["Phase", "Weeks"], "Time plan", {}, 1, "20"),
     ([["Chairs", "3", "40", "120"], ["Desks", "2", "100", "200"]], ["Item", "Pieces", "Price, EUR", "Total, EUR"], "The order", {}, 0, ""),
     ([["North", "33.3", "4%"], ["South", "33.3", "5%"], ["West", "33.3", "9%"], ["Total", "100.0", "6%"]], ["Region", "Sales, EUR m", "Growth"], "Sales by region", {}, 0, ""),
     ([["Dairy", "33%"], ["Snacks", "33%"], ["Frozen", "33%"], ["Total", "100%"]], ["Category", "Share"], "Share of sales", {}, 0, ""),
@@ -379,6 +383,13 @@ def test_pies_stacks_and_bridges_of_any_maker(here, kind, names, series, title, 
     from pptx.enum.chart import XL_CHART_TYPE as T
     wrong = _wrong(_chart(getattr(T, kind), names, series, title, fmt, change))
     assert len(wrong) == want and (not right or right in wrong[0]), wrong
+
+
+@pytest.mark.parametrize("title,want", [("Answers, %", 1), ("Answers, % (rest: no answer)", 0), ("Answers, %, without \"don't know\"", 0)])
+def test_one_bar_below_100_among_bars_that_reach_it(here, title, want):
+    from pptx.enum.chart import XL_CHART_TYPE as T
+    wrong = _wrong(_chart(T.COLUMN_STACKED, ["2024", "2025", "2026"], {"Yes": [60, 55, 50], "No": [40, 45, 40]}, title))
+    assert len(wrong) == want and (not want or "90%" in wrong[0]), wrong
 
 
 @pytest.mark.parametrize("steps,want,right", [

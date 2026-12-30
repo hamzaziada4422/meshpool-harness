@@ -5115,9 +5115,9 @@ def _alike(x, words, value, page, known):
 # excuse a figure: a table with a subtotal nobody marked, a change against the other base.
 _NO_TOTAL = re.compile(r"(?i)(?<!\w)(?:average\w*|avg\.?|mean|median|prices?|rates?|margins?|per|index|ratios?|scores?|ranks?|yields?|growth|changes?|churn|age|duration|durchschnitt\w*|moyenne?s?|prix|preis\w*|متوسط|سعر|معدل|نسبة)(?!\w)")
 _NOT_ALL = re.compile(r"(?i)(?<!\w)(?:top|largest|biggest|main|major|selected|selection|leading|examples?|excerpt|extract|of which|among others|not (?:all )?shown|overlap\w*|more than one|several answers|multiple|unique|distinct|"
-                      r"sample|principa(?:l|le|ux|les)|größte\w*|wichtigste\w*|auswahl|dont|davon|أكبر|أهم|مختارة|منها)(?!\w)")
+                      r"no (?:answer|reply|opinion)|don'?t know|rest(?=\s*[:=])|remainder|sample|principa(?:l|le|ux|les)|größte\w*|wichtigste\w*|auswahl|dont|davon|أكبر|أهم|مختارة|منها)(?!\w)")
 _OF_WHICH = re.compile(r"(?i)\s*(?:[-–•]\s*)?(?:of (?:which|it|them|this|that|these|those)|there ?of|incl(?:\.|uding)?|included|includes|dont|davon|darunter|منها|منه|من ذلك|من بينها)(?!\w)")
-_TAKEN_OFF = re.compile(r"(?i)(?<!\w)(?:less|minus|discounts?|returns?|deductions?|rebates?|tax(?:es)?|costs?|expenses?|abzüglich|moins|remises?|ناقص|خصم)(?!\w)")
+_TAKEN_OFF = re.compile(r"(?i)(?<!\w)(?:less|minus|discounts?|returns?|deductions?|rebates?|tax(?:es)?|costs?|expenses?|eliminations?|consolidation|inter-?(?:company|segment)|abzüglich|konsolidierung|éliminations?|moins|remises?|ناقص|خصم)(?!\w)")
 _HEADS = frozenset(map(_stem, "customers customer users user visitors subscribers respondents patients members clients kunden عملاء".split()))
 _TOTAL_WORDS = frozenset(map(_stem, "total totals grand overall sum subtotal sub gesamt gesamtsumme summe insgesamt ensemble إجمالي اجمالي مجموع الإجمالي المجموع combined together cumulative".split()))
 _MOVES = frozenset(("growth", "fall"))
@@ -5238,8 +5238,8 @@ def _hold_total(total, parts, names, title, remarks, known, how):
     if _reaches(vals, goal, tol) or any(t.state == "wrong" or t.item.value == goal for t in parts) or _NOT_ALL.search(" ".join([title, remarks, *names])):
         return
     counted = not total.item.unit and not total.item.cur and all(float(t.item.raw).is_integer() for t in [total, *parts])
-    if goal < plain and (counted and goal >= max(v for v, _ in vals) or _HEADS & (_words_in(_level(title)) | total.item.words | total.item.more)):
-        return                                                   # a customer can buy in two shops, and two teams can share an order: each is one
+    if goal < plain and (counted and goal >= max(v for v, _ in vals) or total.item.unit in _SPANS or _HEADS & (_words_in(_level(title)) | total.item.words | total.item.more)):
+        return                                                   # a customer can buy in two shops, two teams can share an order, two phases can run side by side
     more = _rows_left_out(parts, known)
     if more is not None and abs(more - goal) <= tol:
         if all(t.state == "traced" for t in parts):
@@ -5304,7 +5304,7 @@ def _charts_fit(charts, known, pages):
                 stack.setdefault(t.item.pos, []).append(t)
         off = {pos: sum(t.item.raw for t in ts) - 100 for pos, ts in stack.items()}
         short = [pos for pos, o in off.items() if abs(o) > _slack(stack[pos])]
-        if len(off) > 2 and len(short) == 1 and len(stack[short[0]]) > 1 and not any(t.state == "wrong" for t in stack[short[0]]):
+        if not _NOT_ALL.search(f"{title} {remarks}") and len(off) > 2 and len(short) == 1 and len(stack[short[0]]) > 1 and not any(t.state == "wrong" for t in stack[short[0]]):
             ts = stack[short[0]]
             name = ts[0].item.period or re.split(r",\s", ts[0].item.label)[0]
             _refute(next((t for t in ts if t.state != "traced"), ts[-1]), "page", "", "100%", whole=f"the parts of {name} add up to {off[short[0]] + 100:.6g}%, and those of the others to 100%")
