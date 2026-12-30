@@ -187,6 +187,27 @@ def test_the_count_of_a_hung_build_survives_closing_meshpool(left, steps, rec, r
     assert bool(JN.pending("chat-l"))                              # nobody waits for it: its end is told
 
 
+@pytest.mark.parametrize("since,runs", [(0, 1), (2, 2)])
+def test_an_engine_taken_over_and_then_gone_gets_no_third_start(tmp_path, monkeypatch, since, runs):
+    """It ended together with its server and was in the process list for a moment longer: taken over as a living one, it
+    was started a third time. One that has finished steps since the hang goes on."""
+    monkeypatch.setenv("MESHPOOL_HOME", str(tmp_path / "home"))
+    monkeypatch.setattr(OJ, "JOBS", {})
+    (tmp_path / "P").mkdir()
+    (tmp_path / "engine.py").write_text(HEAD + DECK)
+    p = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(3)"])
+    jid = OJ.new_job("slides", "deck", [], tmp_path / "P", scope="chat-l")
+    out = OJ.JOBS.pop(jid)["out"]
+    for i in range(1 + since):
+        CP.Checkpoint(out).put(f"slide:{i}", {})
+    (out / "runs.txt").write_text("run\n")
+    threading.Thread(target=p.wait, daemon=True).start()
+    OJ.adopt(dict(json.loads((out / "job.json").read_text()), server_pid=0, job_pid=p.pid, hang_restarts=1, hang_at=1, resumes=1,
+                  retried=True, cmd=[sys.executable, str(tmp_path / "engine.py"), "--out", str(out)]))
+    assert OJ.JOBS[jid]["event"].wait(60)
+    assert len((out / "runs.txt").read_text().split()) == runs and bool(OJ.JOBS[jid]["error"]) == (runs == 1)
+
+
 def test_an_engine_that_cannot_be_ended_does_not_hold_its_build_for_ever(tmp_path, monkeypatch):
     """Taken over from another server, it hangs in the system itself and no kill reaches it."""
     monkeypatch.setenv("MESHPOOL_HOME", str(tmp_path / "home"))

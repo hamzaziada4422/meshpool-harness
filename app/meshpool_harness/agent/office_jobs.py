@@ -1330,7 +1330,7 @@ def adopt(rec: dict, restart: bool = False, settle: bool = False) -> str:
                                              or j.get("hung")) else 1
                     can = bool(j.get("cmd")) and not _disk_full(j)
                     again = can and _after_hang(jid)
-                    if again or (can and _resumable(j)):  # it died with no result (the app quit, memory): go on from its
+                    if again or (can and _resumable(j) and not _hung_and_no_further(j)):  # it died with no result (the app quit, memory): go on from its
                         if not again:                    # last finished step in this server, as run() does
                             _note_resume(j)
                         from meshpool_harness import checks as CK
@@ -1485,6 +1485,13 @@ def go_on(rec: dict, model: str | None = None) -> str:
     return jid
 
 
+def _hung_and_no_further(rec: dict) -> bool:
+    """It hung once, was started again, and has finished nothing since: another start, after its server went as well,
+    would be the third, and most likely hang too. hang_at -1: the start it is owed has not happened yet."""
+    from meshpool_harness import checkpoint as CP
+    return bool(rec.get("hang_restarts")) and CP.summary(rec["out"])[0] <= int(rec.get("hang_at") or 0)
+
+
 def _resume_dead(rec: dict, restart: bool = False, settle: bool = False) -> str:
     """A job whose server and engine are both gone, with no result but with finished steps: run its engine again in
     this server with MH_RESUME=1, so the build goes on from its last finished step instead of being lost. Called
@@ -1497,11 +1504,9 @@ def _resume_dead(rec: dict, restart: bool = False, settle: bool = False) -> str:
     jid = str(rec.get("id") or "")
     cmd = [str(x) for x in rec.get("cmd") or []]
     fresh, quit_ = not CP.has_journal(rec["out"]), bool(rec.get("quit"))
-    # hung once, started again, and nothing finished since: another start would be the third, and most likely hang too
-    hang_at = int(rec.get("hang_at") or 0)      # -1: the start it is owed has not happened yet
-    stuck = bool(rec.get("hang_restarts")) and CP.summary(rec["out"])[0] <= hang_at
+    stuck, owed = _hung_and_no_further(rec), int(rec.get("hang_at") or 0) < 0
     over = int(rec.get("resumes") or 0) >= RESUMES or stuck or (     # (a build killed the same way again is not started
-        fresh and (not restart or quit_ or (bool(rec.get("retried")) and hang_at >= 0)))     # forever)
+        fresh and (not restart or quit_ or (bool(rec.get("retried")) and not owed)))     # forever)
     if not cmd or rec.get("stopped") or (over and not (restart and (quit_ or settle or stuck))):
         return ""
     j = {"engine": rec.get("engine", ""), "cmd": cmd, "out": Path(rec["out"]),
