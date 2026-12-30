@@ -160,7 +160,9 @@ def test_a_temp_folder_that_cannot_be_written_never_stops_a_save(here, monkeypat
 def test_the_guide_of_each_release_is_replaced_by_this_one():
     """An installed slides folder is renewed only when the hash of its SKILL.md is known: without these no install got this deck.py."""
     from meshpool_harness import skills as SK
-    assert {"ec550e74aa6ce59a0fc58b9aa2e37a86bfecf721b5903d29a68aa7ba7bcd85fa",                  # at a29a50e5
+    assert {"73079d9b0608a93eafa88bf88389a178ef296ec32de9de1dad0a488157552ceb",                  # 0.0.55
+            "6ee37ee9dbc87f4d07802cee0ed7c07484d4e958c583f5d6ff8b2bbc30880a4a",                  # 0.0.56 and 0.0.57
+            "ec550e74aa6ce59a0fc58b9aa2e37a86bfecf721b5903d29a68aa7ba7bcd85fa",                  # at a29a50e5
             "0ad5db6fd0dffc13034f2b05e4cbbc3994e5a985ecc1a942f6190aa538a01eda"} <= SK.REFRESHED_DEFAULTS["slides"]      # at 3ed64b6c
 
 
