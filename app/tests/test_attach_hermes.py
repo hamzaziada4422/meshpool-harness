@@ -107,3 +107,79 @@ def test_images_past_the_limit_are_named_not_dropped_without_a_word(home, proj, 
     assert out.count("It is shown to you") == AN.SHOWN_IMAGES
     more = s._save_files("and this", [{"name": "late.png", "data": _b64(PNG)}], shown_before=AN.SHOWN_IMAGES)
     assert s._file_images == [] and "'late.png' (1 KB). It is saved at:" in more and "not shown" in more
+
+
+# ---------------------------------------------------------------- the text of the files goes with their message
+def _docx(text: str) -> bytes:
+    import docx
+    d, out = docx.Document(), io.BytesIO()
+    d.add_paragraph(text)
+    d.save(out)
+    return out.getvalue()
+
+
+def _pdf(tmp, text: str) -> bytes:
+    from tests import bring_files as BF
+    BF.contract(tmp / "made.pdf", 1, text=text)
+    return (tmp / "made.pdf").read_bytes()
+
+
+def _asked(messages) -> str:
+    c = [m for m in messages if m["role"] == "user"][-1]["content"]
+    return c if isinstance(c, str) else "\n".join(p.get("text", "") for p in c if p.get("type") == "text")
+
+
+@pytest.mark.parametrize("where", ["chat", "project"])
+def test_a_document_sent_to_a_chat_is_read_with_its_message(home, proj, monkeypatch, where):  # noqa: F811
+    """In the app, from send() to the request: nothing but the name of an ordinary upload reached the model."""
+    seen = script(monkeypatch, "Read.", "Still here.")
+    s = chats.get(chats.create({"workdir": str(proj) if where == "project" else "", "no_mcp": True})["id"])
+    s.send("What is the notice period?", files=[{"name": "terms v1.2, final.docx", "data": _b64(_docx("Notice is ninety days."))}],
+           images=[{"name": "shot.png", "mime": "image/png", "data": _b64(PNG)}])
+    _idle(s)
+    first = _asked(seen[0])
+    assert "The text of the attached file terms v1.2, final.docx:" in first and "Notice is ninety days." in first
+    s.send("thanks")
+    _idle(s)
+    assert "The text of the attached file" not in _asked(seen[1])                  # once, with its own message
+
+
+def test_after_a_restart_a_follow_up_still_knows_the_file(home, proj, monkeypatch):  # noqa: F811
+    from meshpool_harness import docfigures as DF
+    from meshpool_harness.ui import agent_api as A
+    script(monkeypatch, "Read.")
+    s = chats.get(chats.create({"workdir": str(proj), "no_mcp": True})["id"])
+    s.send("Read it", files=[{"name": "report v1.2, final.pdf", "data": _b64(_pdf(home, "Rent is EGP 900 a month."))}])
+    _idle(s)
+    sid = s.id
+    s.close()
+    A.LIVE.clear()
+    back = A.Session(resume_id=sid)
+    try:
+        assert [p.name for p in DF.docs_in_chat(back.agent.root, back.agent.messages, "and the chart in it?")] == ["report v1.2, final.pdf"]
+        from meshpool_harness.agent import honesty
+        assert [p.name for p in honesty.attached(back.agent.messages)] == ["report v1.2, final.pdf"]
+    finally:
+        back.close()
+
+
+def test_a_name_with_brackets_is_one_of_the_files_the_person_sent(tmp_path):
+    from meshpool_harness.agent import honesty
+    f = tmp_path / "Q3 [draft], v2.csv"
+    f.write_text("a,b\n1,2\n")
+    said = f"Look\n\nAttached files (in meshpool's attachments for this chat): {f}\n\n\u200b" + AN.note(f.name, str(f), f.read_bytes())
+    assert honesty.attached([{"role": "user", "content": said}]) == [f]
+
+
+def test_the_latest_message_gives_the_template_and_all_its_tables(tmp_path, monkeypatch):
+    """Two messages with a template each: the older one was used. A table in the folder and one kept with the chat are two lines."""
+    from meshpool_harness.agent import office_mcp_server as M
+    for n in ("Old template.pptx", "New, 2026 template.pptx", "a.xlsx", "Sites, v1.2.csv", "before.csv"):
+        (tmp_path / n).write_bytes(b"x")
+    kept = "Attached files (in meshpool's attachments for this chat): "
+    monkeypatch.setattr(M._CALL, "project", str(tmp_path), raising=False)
+    monkeypatch.setattr(M._CALL, "asked", f"Latest message:\nUse this template\n\nAttached files (in the project folder): a.xlsx\n\n{kept}"
+                        f"{tmp_path / 'New, 2026 template.pptx'}, {tmp_path / 'Sites, v1.2.csv'}\n\nEarlier messages:\nUse this template\n\n{kept}"
+                        f"{tmp_path / 'Old template.pptx'}, {tmp_path / 'before.csv'}", raising=False)
+    assert M._with_attached_template(None) == [str(tmp_path / "New, 2026 template.pptx")]
+    assert M._with_attached_data(None) == ["a.xlsx", str(tmp_path / "Sites, v1.2.csv")]

@@ -15,6 +15,8 @@ from __future__ import annotations
 
 import re
 
+from meshpool_harness.ui import message_files as MF
+
 DASH = "—"
 _FENCE = re.compile(r"(^[ \t]*(?:```|~~~)[^\n]*\n.*?(?:^[ \t]*(?:```|~~~)[ \t]*$|\Z))", re.S | re.M)
 _INLINE = re.compile(r"(`+)[^`\n]*?\1")
@@ -279,7 +281,7 @@ def language_asked(message: str) -> str:
 def language_note(text: str) -> str:
     """The note that goes with a chat's first message when it is not in Latin letters: an Arabic request was answered "I'll build a
     3-slide management deck" and its file got an English name, though the last reply came in Arabic (24 December 2026)."""
-    text = re.sub(r"(?m)^Attached files \(.*$", "", str(text or ""))
+    text = MF.without_note(text)
     us, share = _main(scripts(text), 8)
     if not us or us == "latin" or share < 0.6 or _TRANSLATE.search(text) or re.search(r"(?i)" + _ASKS["latin"], text):
         return ""

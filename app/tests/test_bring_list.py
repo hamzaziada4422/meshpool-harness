@@ -127,6 +127,23 @@ def test_the_page_reads_the_list_the_same_way():
         assert shown == want and cards == want
 
 
+@pytest.mark.skipif(not shutil.which("node"), reason="needs node")
+def test_the_page_reads_what_the_app_writes_and_knows_the_same_endings():
+    from test_message_files_0052 import HARD
+    app = (APP / "meshpool_harness/ui/app.js").read_text(encoding="utf-8")
+    split = app[app.index("const ATT_LINE"):]
+    split = split[:split.index("\n}\n", split.index("function splitAtt")) + 3]
+    texts = ["Look" + MF.note_lines(HARD, [HOME + n.replace("/", "_") for n in HARD], "the project folder", "/w"),
+             "Look" + MF.note_lines([], [WIN + n.replace("/", "_") for n in HARD[::-1]], ""), "Attached files are below", "a.pdf, b.pdf",
+             "x\n\nAttached files (in the chat): , a.csv, , b.csv, "]
+    out = subprocess.run(["node", "-"], input=f"{split}\nconsole.log(JSON.stringify([[...ATT_ENDS], {json.dumps(texts)}.map(t => splitAtt(t))]));",
+                         capture_output=True, text=True, encoding="utf-8", timeout=30)
+    assert out.returncode == 0, out.stderr
+    ends, got = json.loads(out.stdout)
+    assert set(ends) == MF.ENDINGS
+    assert [g["files"] for g in got] == [MF.paths(t) for t in texts] and [g["text"] for g in got][:4] == ["Look", "Look", *texts[2:4]]
+
+
 def test_no_other_code_reads_or_writes_the_list_by_itself():
     """Every private copy of the pattern is one more that can drift from the writer."""
     found = []

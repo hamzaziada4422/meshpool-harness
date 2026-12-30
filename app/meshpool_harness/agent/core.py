@@ -4398,9 +4398,8 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
                 return ""
             said = [m.get("content") for m in self.messages if m.get("role") == "user"] + [str(text or "")]
             said = [c if isinstance(c, str) else " ".join(str(x.get("text", "")) for x in c or [] if isinstance(x, dict)) for c in said]
-            names = [n.strip() for c in said for line in re.findall(r"(?m)^Attached files \(in [^)\n]*\): ?([^\n]*)$", c)
-                     for n in line.split(", ")]
-            decks = list(dict.fromkeys(n for n in names if n.lower().endswith(".pptx")))
+            from meshpool_harness.ui import message_files as MF
+            decks = list(dict.fromkeys(n for c in said for n in MF.paths(c, self.root) if n.lower().endswith(".pptx")))
             if len(decks) != 1:
                 return ""
             p = Path(decks[0])

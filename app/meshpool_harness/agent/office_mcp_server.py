@@ -35,6 +35,7 @@ import time
 from pathlib import Path
 
 from meshpool_harness.agent import office_jobs as OJ
+from meshpool_harness.ui import message_files as MF
 
 
 def swallowed(exc, where):                 # one debug-log line for an error carried on after (core/swallowed.py);
@@ -612,7 +613,10 @@ def _own_count(request: str, own) -> str:
     return f"{out.rstrip()}\n\n{where} asks for {own.words()} in all. That is the whole deck: no cover, agenda or closing page on top." if own.n <= 5 else out
 
 
-_ATTACHED = re.compile(r"(?m)^Attached files \(in [^)\n]*\): (.+)$")
+def _attached(asked: str) -> list[list[str]]:
+    """The files the person sent, the latest message first (forge/units.py latest_first): all of that message, then the earlier lines."""
+    now, _, before = asked.partition("\n\nEarlier messages:\n")
+    return [x for x in [MF.paths(now, _project()), *MF.lists(before, _project())] if x]
 
 
 def _with_attached_template(files: list | None) -> list | None:
@@ -626,9 +630,9 @@ def _with_attached_template(files: list | None) -> list | None:
         if str(APP) not in sys.path:
             sys.path.insert(0, str(APP))
         from engines.forge.engine import asks_for_look
-        words = _ATTACHED.sub(" ", asked)
-        for line in reversed(_ATTACHED.findall(asked)):           # the latest message first
-            decks = [n for n in re.findall(r"(?:^|, )(.+?\.\w{2,5})(?=, |$)", line.strip()) if n.lower().endswith((".pptx", ".potx"))]
+        words = MF.without_note(asked)
+        for names in _attached(asked):
+            decks = [n for n in names if n.lower().endswith((".pptx", ".potx"))]
             decks = [d for d in decks if asks_for_look(words, [d]) and not OJ.resolve_files(_project(), [d])[1]]
             if decks:
                 return list(files or []) + decks[:1]
@@ -646,8 +650,8 @@ def _with_attached_data(files: list | None) -> list | None:
         return files
     try:
         asked = str(getattr(_CALL, "asked", None) or "").strip() or _asked_file()
-        for line in _ATTACHED.findall(asked) if asked.startswith("Latest message:") else reversed(_ATTACHED.findall(asked)):
-            got = [n for n in re.findall(r"(?:^|, )(.+?\.\w{2,5})(?=, |$)", line.strip()) if n.lower().endswith(data)]
+        for names in _attached(asked):
+            got = [n for n in names if n.lower().endswith(data)]
             got = [n for n in got if not OJ.resolve_files(_project(), [n])[1]]
             if got:
                 return list(files or []) + got[:4]
@@ -666,7 +670,7 @@ def _memo_not_deck() -> str:
         t = str(getattr(_CALL, "asked", "") or "")
         if not t or not tidy.enabled():
             return ""
-        exts, names = tidy.asked([t], [m.group(0) for m in re.finditer(r"[^/,\n]+\.\w{2,5}(?=, |$)", "\n".join(_ATTACHED.findall(t)), re.M)])
+        exts, names = tidy.asked([t], MF.names(t))
         if ".docx" not in exts or exts & {".pptx", ".ppt", ".odp"}:
             return ""
     except Exception as e:  # noqa: BLE001 - a guard on the kind, never a reason not to build

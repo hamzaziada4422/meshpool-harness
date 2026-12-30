@@ -18,6 +18,8 @@ import tempfile
 import threading
 from pathlib import Path
 
+from meshpool_harness.ui import message_files as MF
+
 
 def swallowed(exc, where):                 # one debug-log line for an error carried on after (core/swallowed.py);
     try:                                   # imported here, when used, so importing this module stays as it was
@@ -366,13 +368,15 @@ def docs_in_chat(root, messages: list, question: str = "") -> list[Path]:
                 seen.append(q)
         except OSError:
             pass
-    for m in _named_docs(question):
+    for m in _named_docs(MF.without_note(question)):
         words = m.split()                    # "the chart in report.pdf": the name is the shortest tail that exists
         for k in range(1, len(words) + 1):
             n = len(seen)
             add(" ".join(words[-k:]))
             if len(seen) > n:
                 break
+    for nm in chat_folder_files(question, root):          # and the files sent with it
+        add(nm)
     if seen:
         return seen[:2]
     import json
@@ -381,9 +385,8 @@ def docs_in_chat(root, messages: list, question: str = "") -> list[Path]:
         text = c if isinstance(c, str) else " ".join(x.get("text", "") for x in c or [] if isinstance(x, dict)) \
             if isinstance(c, list) else ""
         if m.get("role") == "user":
-            for line in re.findall(r"Attached files \(in [^)]*\): ([^\n]+)", text):
-                for nm in line.split(", "):
-                    add(nm)
+            for nm in MF.paths(text, root):
+                add(nm)
         for tc in m.get("tool_calls") or []:
             fn = tc.get("function") or {}
             if str(fn.get("name", "")).endswith("read_document"):
@@ -399,14 +402,10 @@ def docs_in_chat(root, messages: list, question: str = "") -> list[Path]:
 TEXT_CAP = 30_000               # characters of an attached file's text that go with the message
 
 
-def chat_folder_files(question: str) -> list[str]:
-    """The names on the "Attached files (in this chat's folder): ..." line of a message: files attached to a chat that
-    has no folder of its own choosing."""
-    own = str(question or "").split("\n\n​")[0]
-    out: list[str] = []
-    for line in re.findall(r"Attached files \(in this chat's folder\): ([^\n]+)", own):
-        out += [x.strip() for x in line.split(", ") if x.strip()]
-    return out
+def chat_folder_files(question: str, root=None) -> list[str]:
+    """The files sent with this message, wherever they are kept: the chat's own folder, the project folder, or meshpool's
+    attachments. This looked for the first of these only, so an ordinary upload never reached the model with its message."""
+    return MF.paths(str(question or "").split("\n\n\u200b")[0], root)
 
 
 def for_attachments(root, question: str, see: bool, cap: int = CAP) -> tuple[str, list]:
@@ -414,7 +413,7 @@ def for_attachments(root, question: str, see: bool, cap: int = CAP) -> tuple[str
     pages that hold figures as images (Daniel, round 3: the model saw three chart pages, no text, and asked him to
     paste the report). ("", []) when the message has no such file."""
     docs = []
-    for name in chat_folder_files(question):
+    for name in chat_folder_files(question, root):
         q = Path(name)
         q = q if q.is_absolute() else Path(root or ".") / q
         try:

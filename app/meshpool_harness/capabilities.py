@@ -13,6 +13,8 @@ from __future__ import annotations
 
 import re
 
+from meshpool_harness.ui import message_files as MF
+
 # capability -> (what the user calls it, how Meshpool's office tools make it)
 CAPS: dict[str, tuple[str, str]] = {
     "presentation": ("PowerPoint presentations", "as said below"),
@@ -148,7 +150,6 @@ _EXT_CAP = {"xls": "spreadsheet", "xlsx": "spreadsheet", "xlsm": "spreadsheet", 
 # "draft cert, letter and the SFA definitions attached": a clause that ends in "attached" lists what was sent, unless it asks for something
 _SENT = re.compile(r"(?:^|(?<=[.;:!?\n]))(?:(?!" + _MAKE.pattern.replace("draft|", r"draft (?:an?|the|me|us|up|this|one)\b|")
                    + r")[^.;:!?\n])*\b(?:attached|enclosed)\b(?=\s*(?:[.;:!?,\n]|$))", re.I)
-_ATTACHED = re.compile(r"(?m)^Attached files \(in [^)\n]*\):.*$")
 
 
 def _no_file(t: str) -> bool:
@@ -185,7 +186,7 @@ def needs(text: str) -> list[str]:
                 or (make and _WEAK_RX[cap] and _WEAK_RX[cap].search(words))]
     # the person's own words first: the files they sent are not files they ask for ("5 slides" with a workbook, a Word
     # note and a PDF attached was told how to make all four, 26 Dec 2026)
-    return named(_ATTACHED.sub(" ", t)) or named(t) or [c for c in CAPS if c in derived]
+    return named(MF.without_note(t)) or named(t) or [c for c in CAPS if c in derived]
 
 
 def of_harness(h: dict) -> frozenset:

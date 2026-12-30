@@ -24,6 +24,7 @@ from pathlib import Path
 
 from meshpool_harness.agent import mcp_assist as MA
 from meshpool_harness.capabilities import _EDIT, _MAKE, SEP
+from meshpool_harness.ui import message_files as MF
 
 FIND = MA.FIND
 OFFICE, HELPER = "mcp__meshpool_office__", "mcp__meshpool_assistant__"
@@ -134,8 +135,6 @@ _ITS = re.compile(r"\b(?:it|its|it's|this|that|these|those|them|there)\b|"
                   % ("|".join(x for v in _NOUNS.values() for x in v), "|".join(x for v in _AR.values() for x in v)), re.I)
 _THANKS = re.compile(r"\W*(?:(?:many |ok(?:ay)? |great |perfect |cool |no )*(?:thanks?|thank you|thx|ty|cheers|great|perfect|cool|hi|hello|"
                      r"good (?:morning|evening))(?: so much| a lot| very much| you)?|شكرا(?: جزيلا| لك)?|تسلم|ممتاز|مرحبا|السلام عليكم)\W*", re.I)
-# Session._save_files puts these on a message with files
-_ATTACHED = re.compile(r"(?m)^(?:Attached files \(in [^)\n]*\): |The user's own files? (?:is|are) at: ).*$")
 # "make this friendlier: Send me the numbers": the text is in the message, no file is meant
 _PASTED = re.compile(r"^\W*(?:(?:please|can you|could you) )*(?:make (?:this|it)|translate|rewrite|rephrase|reword|proofread|shorten|fix|correct|"
                      r"summari[sz]e|ترجم|صحح|لخص|اعد صياغه)[^:\n]{0,60}[:\n]\s*\S", re.I)
@@ -150,7 +149,7 @@ _NOT_TYPO = {"better", "latter", "later", "litter", "setter", "matter", "demo", 
 
 def _said(text: str) -> str:
     """The person's own words: without the notes, and without the lines the app adds for files sent with them."""
-    return _ATTACHED.sub("", str(text or "").split(SEP)[0]).strip()
+    return MF.without_note(str(text or "").split(SEP)[0]).strip()
 
 
 def _plain(text: str) -> str:

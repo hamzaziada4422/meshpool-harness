@@ -3161,12 +3161,29 @@ function userText(mu) {
 // fill put there is replaced, not added to: undoing two replies in a row ran both messages together.
 // A message can carry two such lines (files used where they are, and files kept with the chat): all of them go.
 const ATT_LINE = /\n*Attached files \((in [^)\n]*)\): ([^\n]*)/g;
+// A name may hold a comma ("report v1.2, final.pdf"): it ends at a file ending, or where the next full path starts. The
+// same rule and the same endings as ui/message_files.py, which writes the line (tests/test_bring_list.py compares them).
+const ATT_ENDS = new Set(`pdf doc docx docm dot dotx dotm rtf odt ott pages epub xls xlsx xlsm xlsb xltx xltm ods ots numbers csv tsv ppt pptx pptm pps
+ppsx pot potx potm odp key msg eml ics vcf pbix pbit zip rar 7z tar gz tgz bz2 xz png jpg jpeg jfif gif webp bmp tif tiff heic heif avif ico svg psd
+mp3 wav m4a aac flac ogg oga opus wma aif aiff amr mid midi mp4 mov m4v mkv avi webm wmv flv mpeg mpg 3gp mts m2ts txt md markdown
+json jsonl yaml yml toml ini cfg conf xml html htm css log sql db sqlite parquet py ipynb js mjs ts tsx jsx java c h cpp hpp cs go rs rb php swift kt sh bat
+ps1 r rmd tex bib srt vtt env example gitignore dockerfile`.split(/\s+/));
+const attFull = x => /^\s*(?:~?[\\/]|[A-Za-z]:[\\/])/.test(x);
+function attNames(list) {
+  const out = []; let cur = "";
+  const ends = x => { const m = x.trimEnd().match(/\.([^.]*)$/); return !!m && ATT_ENDS.has(m[1].length === 1 ? m[1] : m[1].toLowerCase()); };
+  for (const bit of list.split(", ")) {
+    if (cur && (attFull(bit) || !attFull(cur) && ends(cur))) { out.push(cur); cur = bit; }
+    else cur = cur ? `${cur}, ${bit}` : bit.trim() && bit;
+  }
+  return [...out, cur].map(x => x.trim()).filter(Boolean);
+}
 const OWN_LINE = /\n*The user's own files? (?:is|are) at: [^\n]*do not search for it\./g;      // for the agent; chats saved before 0.0.52 show it
 function splitAtt(text) {
   text = String(text ?? "");
   const files = [], wheres = [];
   const rest = text.replace(ATT_LINE, (m, where, list) => {
-    for (const f of list.split(", ").map(x => x.trim()).filter(Boolean)) { files.push(f); wheres.push(where); }
+    for (const f of attNames(list)) { files.push(f); wheres.push(where); }
     return "";
   }).replace(OWN_LINE, "");
   if (!files.length) return {text, where: "", files: [], wheres: []};

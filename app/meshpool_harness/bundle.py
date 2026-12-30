@@ -10,6 +10,7 @@ import zipfile
 from pathlib import Path
 
 from meshpool_harness.core.deliver import SaveError
+from meshpool_harness.ui import message_files as MF
 
 _CHUNK = 1 << 20
 # Already packed: stored as they are, so a long video does not keep the computer busy for nothing.
@@ -218,13 +219,12 @@ _AR_PLAIN = re.compile(rf"{_AR_PRE}(?:(?:اضغط|تضغط|ضغط|ازيب|زي�
                        rf"{_AR_GIVE}(?: لي| لنا)? (?:{_AR_FILES}|{_AR_THESE} {_AR_INTO})|"
                        rf"{_AR_GIVE}(?:ها|هم)(?: لي| لنا)? {_AR_INTO}|"
                        rf"(?:ضع|حط|اجمع)(?:ي? {_AR_THESE}|ها|هم) {_AR_INTO})(?: (?:من فضلك|لو سمحت|رجاء|الان|شكرا|{_AR_INTO}))*")
-_FILES_GIVEN = re.compile(r"^(?:Attached files \(in |The user's own files? (?:is|are) at: )", re.M)     # added by the app
 
 
 def plain_ask(text) -> bool:
     """Is the whole message a plain ask for every file of the chat ("send me everything", "zip these")?"""
     t = str(text or "").split("\u200b")[0]
-    if len(t) > 200 or _FILES_GIVEN.search(t):
+    if len(t) > 200 or MF.has_note(t):
         return False
     t = " ".join(re.sub(r"[.!?,;:\u060c\u061b\u061f\u2026]+(?=\s|$)", " ", fold(t)).split())
     return bool(_PLAIN.fullmatch(t) or _AR_PLAIN.fullmatch(t))

@@ -656,7 +656,7 @@ def retitle_from_work(sid: str, root: Path, made: list, reset: bool = False, ask
         rt = meta.get("reply_title") or ""             # the title the first reply gave (_title_after_reply)
         ask = _SKILL.sub("", _paths_to_names(CT.request_text(typed)))
         shown = nice_title(typed)
-        shown = "" if shown == "New chat" else CT.request_text(shown, attached="Attached files (in " in typed)
+        shown = "" if shown == "New chat" else CT.request_text(shown, attached=MF.has_note(typed))
         title = work_title(files, ask, shown)
         now = str(meta.get("title") or "")
         back, later = rt, opened and opened != asked and not thin_message(asked)
@@ -2028,7 +2028,7 @@ class Session:
             if len(now) < 4 or not AK.ABOUT_FILES.search(now):
                 return ""
             every = [str(e.get("text") or "") for e in self.events if e.get("type") == "user" and str(e.get("text") or "").strip() != now.strip()]
-            return AK.again(latest_first([x for x in every if "Attached files (in " in x][-2:] + [now]), self.workdir)
+            return AK.again(latest_first([x for x in every if MF.has_note(x)][-2:] + [now]), self.workdir)
         except Exception as e:  # noqa: BLE001 - a note never blocks a message
             swallowed(e, "ui.agent_api.Session._brief_note")
             return ""
@@ -2254,7 +2254,7 @@ class Session:
             except OSError:
                 pass
             same = W.find_same(Path(self.workdir), Path(name).name, data)
-            if same:
+            if same and "\n" not in same:            # (a line cannot name it: it is kept under a name of one line)
                 here.append(same)
                 notes.append({"name": name, "path": same, "reused": True})
                 items.append((name, same, data))
@@ -2271,11 +2271,7 @@ class Session:
         # The line naming the files stands before the notes only the model reads (_save_images may have added some):
         # what comes after that mark is not shown, so the files of a message with a picture disappeared from it.
         text, _, hidden = text.partition("\n\n\u200b")
-        out = text.rstrip()
-        if here:
-            out += f"\n\nAttached files (in {where}): {', '.join(here)}"
-        if kept:
-            out += f"\n\nAttached files (in meshpool's attachments for this chat): {', '.join(kept)}"
+        out = text.rstrip() + MF.note_lines(here, kept, where, self.workdir)
         self._file_images = []
         said = [hidden] if hidden else []
         if origs:
@@ -3633,7 +3629,7 @@ class Session:
         with self.lock:
             first = next((str(e.get("text") or "") for e in self.events if e.get("type") == "user"), "")
             said = any(e.get("type") == "checks_line" and e.get("missing_workbook") for e in self.events)
-        first = CT.request_text(CT.panel_ask(first)[1], attached="Attached files (in " in first)
+        first = CT.request_text(CT.panel_ask(first)[1], attached=MF.has_note(first))
         if made and not said and lacks_workbook(first, [o["path"] for o in made] + earlier):
             self.emit({"type": "checks_line", "text": "No spreadsheet was made yet, so there is no model to check.",
                        "summary": "You asked for an Excel model. This reply did not produce one; the file above is "
@@ -3663,8 +3659,8 @@ class Session:
                 for p in BW.strangers(self.events, turns):      # nor is one that another chat in this folder wrote
                     made.pop(p, None)
                 said = [str(e.get("text") or "") for e in self.events if e.get("type") == "user"]
-            attached = {x.strip() for t in said for line in re.findall(r"Attached files \(in [^)]*\): ([^\n]+)", t)
-                        for x in line.split(", ")}
+            attached = {x for t in said for x in MF.paths(t, root)}
+            attached |= {Path(x).relative_to(root).as_posix() for x in attached if Path(x).is_relative_to(root)}
             if not reset and any(k not in attached for k in made):
                 try:                               # the time from the first launch to the first file (local log)
                     from meshpool_harness.ui import firstrun_api as FR

@@ -25,6 +25,7 @@ import weakref
 from pathlib import Path
 
 from meshpool_harness.core.swallowed import swallowed
+from meshpool_harness.ui import message_files as MF
 
 WORK_DIR = (".meshpool", "work")
 
@@ -185,9 +186,6 @@ def built_for_others(scope: str, since: float) -> set[str]:
     return out
 
 
-_ATTACHED = re.compile(r"(?m)^Attached files \(in [^)\n]*\): .+$")
-
-
 def _of_brief(text: str) -> list[str]:
     """What an attached brief asks for: "complete this case study" names no kind, its brief a memo, a presentation and a model."""
     try:
@@ -207,7 +205,7 @@ def asked(texts, existing=()) -> tuple[set[str], set[str]]:
     for t in texts or ():
         t = str(t or "").split("\n\n​")[0]                 # notes only the model sees follow this
         brief = _of_brief(t)
-        t = _ATTACHED.sub(" ", t)                          # "Case study.docx" is what was given, not a kind to make
+        t = MF.without_note(t)                             # "Case study.docx" is what was given, not a kind to make
         t = "\n".join([t, *brief])
         for m in _FILE_WORD.finditer(t):
             nm = m.group(0).strip(".()-").lower()
