@@ -127,3 +127,19 @@ def test_real_text_is_trusted(case):
 def test_a_damaged_layer_is_still_seen(text):
     from meshpool_harness import pdfpages
     assert pdfpages.layer_problem(text)
+
+
+@pytest.mark.parametrize("main", ["application/vnd.ms-word.document.macroEnabled.main+xml", "application/vnd.ms-word.template.macroEnabledTemplate.main+xml",
+                                  "application/vnd.openxmlformats-officedocument.wordprocessingml.template.main+xml"])
+@pytest.mark.parametrize("name", ["memo.docm", "memo.docx"])
+def test_a_word_file_with_macros_or_a_template_is_read_whatever_its_name(tmp_path, main, name):
+    """A .docm was never read: python-docx refuses the type written inside it."""
+    import zipfile
+    raw = BF._bytes_of(BF.word)
+    with zipfile.ZipFile(io.BytesIO(raw)) as z:
+        types = z.read("[Content_Types].xml").replace(b"application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml", main.encode())
+    with zipfile.ZipFile(io.BytesIO(raw)) as z, zipfile.ZipFile(tmp_path / name, "w") as new:
+        for n in z.namelist():
+            new.writestr(n, types if n == "[Content_Types].xml" else z.read(n))
+    out = docread.extract(tmp_path / name)
+    assert "pack your desk" in out and "limit of the reader" not in out and "is really" not in out

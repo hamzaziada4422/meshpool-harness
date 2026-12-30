@@ -575,18 +575,25 @@ def _docx_notes(p: Path) -> list[str]:
     return out
 
 
+_OTHER_MAIN = re.compile(rb"application/vnd\.(?:openxmlformats-officedocument\.(?:wordprocessingml\.template|presentationml\.(?:template|"
+                         rb"slideshow))|ms-word\.\w+\.macroEnabled\w*|ms-powerpoint\.(?:template|slideshow)\.macroEnabled\w*)\.main")
+
+
 def _main(p: Path):
-    """What python-docx and python-pptx open. They refuse a template (.dotx, .potx) and a slide show (.ppsx) by the type
-    written inside, though the parts are the same: those are opened from memory as the plain document."""
-    if p.suffix.lower() not in (".dotx", ".potx", ".ppsx"):
+    """What python-docx and python-pptx open. They refuse a template (.dotx, .potx), a slide show (.ppsx) and a Word file
+    with macros (.docm) by the type written inside, whatever the name, though the parts are the same: those are opened
+    from memory as the plain document. No macro runs here."""
+    with zipfile.ZipFile(p) as z:
+        types = z.read("[Content_Types].xml") if "[Content_Types].xml" in z.namelist() else b""
+    if not _OTHER_MAIN.search(types):
         return str(p)
     out = io.BytesIO()
     with zipfile.ZipFile(p) as z, zipfile.ZipFile(out, "w", zipfile.ZIP_STORED) as new:
         for i in z.infolist():
             data = z.read(i)
             if i.filename == "[Content_Types].xml":
-                data = re.sub(rb"(wordprocessingml\.)template(\.main)", rb"\1document\2", data)
-                data = re.sub(rb"(presentationml\.)(?:template|slideshow)(\.main)", rb"\1presentation\2", data)
+                data = _OTHER_MAIN.sub(lambda m: b"application/vnd.openxmlformats-officedocument." + (
+                    b"wordprocessingml.document" if b"word" in m[0] else b"presentationml.presentation") + b".main", data)
             new.writestr(i.filename, data)
     out.seek(0)
     return out
