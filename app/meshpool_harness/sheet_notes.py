@@ -625,6 +625,8 @@ def _two_ways(s: str, column: list[Figure], every: list[Figure], sep: str) -> tu
     thousands; a point parts decimals where the file is written in English."""
     if s == "." and sep in (",", "|") and not any(x.groups == "." for x in every):
         return 1, None
+    if s == "." and any(x.sign == "." for x in every) and not any(x.sign == "," or x.groups == "." for x in every):
+        return 1, None                                            # 2.375 beside 5.01%: a point is the decimal point all over
     for near in (column, every):
         signs = [x for x in near if x.sign]
         same = [x for x in signs if x.sign == s]
@@ -692,7 +694,7 @@ def _as_text(g: Grid, book: Book, within: tuple | None = None) -> list[str]:
     for c, col in sorted(columns.items()):
         top = next((v for r in range(1, min(c_r for c_r, _ in col)) if isinstance(v := g.values.get((r, c)), str)), "")
         code = bool(_CODE.search(top))
-        strong = any(f.strong for _, f in col)
+        strong = any(f.strong for _, f in col) or (top and sum(len(f.reads) == 2 for _, f in col) > 1)      # "Sales" over 1.200 and 1.350
         keep = []
         for r, f in col:
             if f.plain and 1900 <= f.reads[0] <= 2100 and not is_number(g.values.get((r - 1, c))):

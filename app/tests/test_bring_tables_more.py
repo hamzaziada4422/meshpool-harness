@@ -108,6 +108,17 @@ def test_a_text_thousands_that_nothing_contradicts_is_one_number(tmp_path):
     assert "can be read" not in text and '"1,200" = 1200' in text
 
 
+@pytest.mark.parametrize("others, open_", [(["5.01%", "0.98"], False), (["5,01%", "0,98"], False), (["1.250.000", "0,98"], False),
+                                           (["1.350"], True), ([900], True)])
+def test_a_point_before_three_digits_is_open_only_where_points_are_not_the_decimals(tmp_path, others, open_):
+    text = _read(lambda p: BF._save(p, {"S": [["Item", "Sales"], ["Cairo", "2.375"], *(["Giza", x] for x in others)]}), tmp_path)
+    assert ("can be read as" in text) is open_, text
+
+
+def test_version_numbers_are_not_figures(tmp_path):
+    assert not _notes(_read(lambda p: BF._save(p, {"S": [["Item", "Version"], ["App", "1.200"], ["Site", "1.350"]]}), tmp_path))
+
+
 @pytest.mark.parametrize("make, unit", [(BF.lakhs, "lakhs"), (BF.arabic_figures, "بالألف"), (BF.shown_in_thousands, "EGP 000s")])
 def test_the_unit_of_the_title_stays_with_the_figures(tmp_path, make, unit):
     assert any("unit in the title" in x and unit in x for x in _notes(_read(make, tmp_path)))
