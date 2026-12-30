@@ -5226,12 +5226,15 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
         from meshpool_harness.redact import redact
         self.emit({"type": "tool_output", "id": cid, "text": redact(text)})
 
-    def take_back(self) -> str | None:
-        """The last message added while working, if the agent has not read it yet (it comes out of the turn)."""
+    def take_back(self, pictures: list | None = None) -> str | None:
+        """The last message added while working, if the agent has not read it yet (it comes out of the turn). Its pictures
+        are added to `pictures`: for the page, never in the event, which is saved with the chat."""
         with self._inbox_lock:
             if not self._inbox:
                 return None
-            text, _ = self._inbox.pop()
+            text, images = self._inbox.pop()
+        if pictures is not None:
+            pictures.extend(images)
         shown = text.split("\n\n\u200b")[0]
         self.emit({"type": "unsteer", "text": shown})
         return shown

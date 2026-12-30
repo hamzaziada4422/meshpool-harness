@@ -274,6 +274,31 @@ def test_from_the_queue_it_comes_back_with_both_pictures_and_the_words_as_typed(
         s.state, s._undo_token = "idle", None
 
 
+def test_a_picture_without_words_and_one_that_is_no_png_come_back_too(proj, monkeypatch):
+    """A BMP is sent as a file and shown to the model as a PNG: it comes back as a picture, and named as a file."""
+    from io import BytesIO
+
+    from PIL import Image
+    a, m = BytesIO(), Model(monkeypatch, [])
+    Image.new("RGB", (30, 20), "red").save(a, "BMP")
+    s = chat(proj)
+    ask(s, m, "hello there")
+    with s.lock:
+        s.state, s._undo_token = "working", s._turn_id
+    s.send("", images=pics()[:1])
+    s.send("and this scan", images=pics()[1:], files=[{"name": "scan.bmp", "data": base64.b64encode(a.getvalue()).decode()}])
+    seen = []
+    s.listeners.append(seen.append)
+    got = s.take_back()
+    assert [(p["name"], p["mime"]) for p in got["images"]] == [("till.png", "image/png"), ("scan.png", "image/png")]
+    assert [e["text"] for e in seen if e["type"] == "queued"] == [""], "the one still waiting is named without the agent's note"
+    assert got["text"].startswith("and this scan\n\nAttached files (in ") and got["text"].endswith("scan.bmp")
+    got = s.take_back()
+    assert got["text"] == "" and [p["name"] for p in got["images"]] == ["shop.png"]
+    with s.lock:
+        s.state, s._undo_token = "idle", None
+
+
 def got_by_the_model(rig, cid):
     """(words, number of pictures) of each message the model has, from the chat as it is saved."""
     from meshpool_harness import session_store as SS
@@ -341,3 +366,50 @@ def test_the_words_alone_come_back_as_before(rig):
         pg.click("[data-takeback]")
         pg.wait_for_function("() => document.querySelector('#input').value === 'also the totals'")
         assert pg.evaluate("() => S.attachments.length") == 0 and pg.errors == []
+
+
+def test_two_messages_taken_back_one_after_the_other_are_both_in_the_box(rig):
+    """The box is full of the first one when the second comes: neither may push the other out. A table comes back as its chip."""
+    sync_api = pytest.importorskip("playwright.sync_api")
+    with sync_api.sync_playwright() as pw:
+        pg = rig.page(pw)
+        cid = busy(rig, pg, rig.folder("Two"), 12)
+        for words, name, mime, data in (("the shop first", "shop.png", "image/png", base64.b64decode(PNG)),
+                                        ("then the takings", "takings.csv", "text/csv", b"day,sales\nMon,120\n")):
+            pg.set_input_files("#fileIn", [{"name": name, "mimeType": mime, "buffer": data}])
+            pg.wait_for_function("() => S.attachments.length === 1")
+            pg.fill("#input", words)
+            pg.press("#input", "Enter")
+            pg.wait_for_function("t => [...document.querySelectorAll('.msg-user.steer')].some(b => b.innerText.includes(t))", arg=words)
+        for left in (1, 0):
+            pg.locator("[data-takeback]").last.click()
+            pg.wait_for_function("n => document.querySelectorAll('.msg-user.steer [data-takeback]').length === n", arg=left)
+            pg.wait_for_timeout(200)
+        assert pg.input_value("#input") == "the shop first\nthen the takings"
+        assert pg.evaluate("() => S.attachments.map(a => a.name)") == ["shop.png", "takings.csv"]
+        assert pg.locator("#attachRow .att-chip:visible").count() == 2
+        pg.wait_for_function("() => S.cur.view.state === 'idle'", timeout=60000)
+        n = pg.locator(".turnfoot").count()
+        pg.press("#input", "Enter")
+        pg.wait_for_function("n => document.querySelectorAll('.turnfoot').length > n && S.cur.view.state === 'idle'", arg=n, timeout=60000)
+        assert pg.errors == []
+    sent = [(t, k) for t, k in got_by_the_model(rig, cid) if "the shop first" in t]
+    assert [k for _, k in sent] == [1] and "then the takings" in sent[0][0]
+    assert re.search(r"Attached files \(in [^)]*\): \S.*takings\.csv", sent[0][0])
+
+
+def test_undo_after_a_message_was_taken_back_keeps_both(rig):
+    sync_api = pytest.importorskip("playwright.sync_api")
+    with sync_api.sync_playwright() as pw:
+        pg = rig.page(pw)
+        busy(rig, pg, rig.folder("Undone"), 6)
+        pg.set_input_files("#fileIn", [{"name": "shop.png", "mimeType": "image/png", "buffer": base64.b64decode(PNG)}])
+        pg.wait_for_function("() => S.attachments.length === 1")
+        pg.fill("#input", "also the shop")
+        pg.press("#input", "Enter")
+        pg.click("[data-takeback]")
+        pg.wait_for_function("() => document.querySelector('#input').value === 'also the shop'")
+        pg.wait_for_function("() => S.cur.view.state === 'idle'", timeout=60000)
+        pg.evaluate("() => { fillInput('the one that was undone', {back: true}); }")          # as undoTurn does
+        assert pg.input_value("#input") == "also the shop\n\nthe one that was undone"
+        assert pg.evaluate("() => S.attachments.map(a => a.name)") == ["shop.png"] and pg.errors == []

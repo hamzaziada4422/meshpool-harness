@@ -2328,7 +2328,13 @@ document.addEventListener("click", async e => {              // Take back: a mes
     const r = await post(`/api/agent/${S.cur.id}/take_back`, {since: 1e9});
     const t = r.taken?.text;
     if (t == null) { toast("The agent has already read it."); b.remove(); return; }
-    const inp = $("#input"); inp.value = t + (inp.value ? "\n" + inp.value : ""); inp.dispatchEvent(new Event("input")); inp.focus();
+    // Its words first, then what was typed meanwhile; its pictures and files go the same way. The box is no filled-in message
+    // of Undo (S.filled): a second Take back, or an Undo, adds to it and never puts another message in its place.
+    const inp = $("#input"), typed = inp.value, had = S.attachments.length;
+    inp.value = ""; S.filled = null; fillInput(t, {images: r.taken.images});
+    S.attachments.unshift(...S.attachments.splice(had)); S.attachments.forEach(a => { delete a.filled; }); renderAttach();
+    if (typed) { inp.value += (inp.value ? "\n" : "") + typed; inp.dispatchEvent(new Event("input")); }
+    S.filled = null;
     clearTimeout(S.cur.pollT); poll();
   } catch (err) { toast(err.message); b.disabled = false; }
 });

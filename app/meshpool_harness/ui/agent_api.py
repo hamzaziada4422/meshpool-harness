@@ -2198,18 +2198,27 @@ class Session:
 
     def take_back(self) -> dict:
         """The last message sent while the agent worked, back to the user: from the queue, or from the running
-        turn when the agent has not read it yet. {"text": None} when there is nothing left to take back. The copies
-        made for that message belong to no turn now: a later turn's Undo must not remove them."""
+        turn when the agent has not read it yet. {"text": None} when there is nothing left to take back. "images": the
+        pictures it was sent with, for the message box. The copies made for that message belong to no turn now: a later
+        turn's Undo must not remove them."""
         self.__dict__.pop("_attach_made", None)
         with self.lock:
             if self.queue:
-                text, _ = self.queue.pop()
+                text, images = self.queue.pop()
                 self._box().drop("queue", last=True)
-                self.emit({"type": "queued", "text": self.queue[-1][0] if self.queue else "", "n": len(self.queue)})
-                return {"text": text}
+                self.emit({"type": "queued", "n": len(self.queue),        # without the notes only the agent reads
+                           "text": self.queue[-1][0].split("\n\n\u200b")[0] if self.queue else ""})
+                return self._taken(text.split("\n\n\u200b")[0], images)
         if hasattr(self.agent, "take_back"):
-            return {"text": self.agent.take_back()}
+            images = []
+            return self._taken(self.agent.take_back(images), images)
         return {"text": None}
+
+    @staticmethod
+    def _taken(text: str | None, images: list | None) -> dict:
+        pics = [{k: im.get(k) for k in ("name", "mime", "data")} for im in images or [] if im.get("data")]
+        return {"text": text, **({"images": pics} if pics else {})}
+
     def attachments_dir(self) -> Path:
         """Where files dropped into this chat from outside its folder are kept: meshpool's data, not the user's folder
         (runs/_uploads, which the agent, the office tools and outside agents may read)."""
