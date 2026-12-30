@@ -191,13 +191,19 @@ def test_a_fault_is_told_once_for_the_formula_and_its_copies(tmp_path):
 
 
 def test_a_block_without_a_source_line_still_needs_one(tmp_path):
-    wb = _kit("finance_habits").dressed(_kit("finance_habits").MODELS["source_below"]())
+    """The check of a valuation still finds it. The person isn't asked: this layout has no place for a source, and the answer said nothing of it before
+    either (30 Dec 2026: it stood in the log only)."""
+    from engines.sheets import qa
+    kit = _kit("finance_habits")
+    wb = kit.dressed(kit.MODELS["source_below"]())
+    wb.save(tmp_path / "with.xlsx")
     for row in wb["Model"].iter_rows():
         for c in row:
             if str(c.value).startswith("Source:"):
                 c.value = None
-    said, _ = _said(tmp_path, wb)
-    assert any("no Source" in x for x in said), said
+    said, r = _said(tmp_path, wb)
+    assert qa.missing_sources(str(tmp_path / "with.xlsx")) == [] and any("no Source" in x for x in qa.missing_sources(str(tmp_path / "Model.xlsx")))
+    assert not [x for x in [*r["fails"], *r["tell"]] if x["rule"] == "md:source_missing"], said
 
 
 def test_repaying_more_and_waiting_longer_are_no_faults(tmp_path):

@@ -37,7 +37,8 @@ def _turn(root, save, request="Build me a valuation model of the company in Exce
 
 
 def _sourced(gaps=("Growth", "Margin", "Tax rate")):
-    """A model with a Source column, empty beside some inputs. Growth moves the answer most."""
+    """A model with a Source column, empty beside some inputs. The margin moves the answer most: a tenth more of it adds 10% to the value, a tenth more
+    growth 2.7%, a tenth more tax takes 0.2% off."""
     rows = [("Sales in 2026 (USD m)", 200), ("Growth", 0.2), ("Margin", 0.3), ("Tax rate", 0.02), ("Discount rate", 0.09)]
     wb = A.book(Inputs=[("Item", "Value", "Source"), *[(n, v, None if n in gaps else "Annual report 2025, page 41") for n, v in rows]],
                 DCF=[("USD m", 2026, 2027, 2028, 2029), ("Sales", "=Inputs!$B$2", *[f"={c}2*(1+Inputs!$B$3)" for c in "BCD"]), ("Profit", *[f"={c}2*Inputs!$B$4" for c in "BCDE"]),
@@ -55,8 +56,8 @@ def test_inputs_without_a_source_are_one_question_with_the_one_that_matters_most
     sent, note = _turn(tmp_path / "w", _sourced().save)
     assert not [m for m in sent if "are not right yet" in m], sent
     assert re.search(r"(?i)\bsource", note), note
-    assert re.search(r"\b3\b|\bthree\b", note) and "Growth" in note and "Value today" in note, note
-    assert _count(note.lower(), "source") == 1 and "Margin" not in note, note
+    assert re.search(r"\b3\b|\bthree\b", note) and "Margin" in note and "Value today" in note, note
+    assert _count(note.lower(), "source") == 1 and "Growth" not in note, note
 
 
 def test_a_model_with_all_its_sources_gets_no_question(tmp_path):
@@ -112,3 +113,109 @@ def _own_layout():
 def test_a_list_a_tracker_a_budget_and_their_own_layout_get_no_question(make, request_, before, tmp_path):
     sent, note = _turn(tmp_path / "w", make().save, request_, before=before)
     assert not [m for m in [*sent, note] if re.search(r"(?i)\bsources?\b|\bpeers?\b", m)], (sent, note)
+
+
+def _lead_tracker():
+    """Where a lead came from is no source of a figure."""
+    wb = A.book(Pipeline=[("Lead", "Value", "Chance", "Weighted", "Source"), ("Halden", 40000, 0.5, "=B2*C2", "Trade fair"), ("Merrow", 25000, 0.2, "=B3*C3", None),
+                          ("Tarn", 61000, 0.7, "=B4*C4", None), ("Total", "=SUM(B2:B4)", None, "=SUM(D2:D4)", None)], Forecast=[("Expected sales", "=Pipeline!D5")])
+    for r in (2, 3, 4):
+        wb["Pipeline"][f"B{r}"].font = BLUE
+    return wb
+
+
+def _choices():
+    """The days of a year, the length of the plan and the case that runs are choices: nobody measured them."""
+    wb = A.book(Inputs=[("Item", "Value", "Source"), ("Sales in 2026 (USD m)", 200, "Annual report 2025"), ("Receivable days", 45, "Annual report 2025"), ("Days in the year", 365, None), ("Scenario (1 to 3)", 2, None),
+                        ("Growth", 0.05, "Order book, December 2026")],
+                Model=[("USD m", 2026, 2027, 2028), ("Sales", "=Inputs!$B$2", "=B2*(1+Inputs!$B$6*Inputs!$B$5)", "=C2*(1+Inputs!$B$6*Inputs!$B$5)"),
+                       ("Receivables", *[f"={c}2*Inputs!$B$3/Inputs!$B$4" for c in "BCD"])], Summary=[("Receivables in 2028 (USD m)", "=Model!D3")])
+    return wb
+
+
+@pytest.mark.parametrize("make, request_", [(_lead_tracker, "Make a tracker of our leads in Excel"), (_choices, "Build me a model of our receivables in Excel")], ids=["where leads came from", "choices"])
+def test_what_is_no_measured_figure_gets_no_question(make, request_, tmp_path):
+    sent, note = _turn(tmp_path / "w", make().save, request_, before=set())
+    assert not [m for m in [*sent, note] if re.search(r"(?i)\bno source\b", m)], (sent, note)
+
+
+# ------------------------------------------------------------------------------------------------ the same in other models and languages
+def _hypotheses():
+    """A French plan, nothing in blue, the source missing beside two figures; the price weighs more than the rent."""
+    return A.book(**{"Hypothèses": [("Libellé", "Valeur", "Source"), ("Chambres", 80, "Permis de construire"), ("Prix de la chambre (€)", 120, None), ("Loyer annuel (€)", 300000, None), ("Taux d'occupation", 0.7, "Étude de marché 2026")],
+                     "Compte": [("€", 2027, 2028), ("Chiffre d'affaires", *["='Hypothèses'!$B$2*'Hypothèses'!$B$3*'Hypothèses'!$B$5*365"] * 2), ("Loyer", *["=-'Hypothèses'!$B$4"] * 2), ("Résultat", "=B2+B3", "=C2+C3")],
+                     "Synthèse": [("Résultat 2028 (€)", "=Compte!C4")]})
+
+
+def _no_column():
+    """An inputs sheet of a new model without a Source column at all, in blue as a bank has it."""
+    wb = _sourced(gaps=())
+    for r in range(1, 7):
+        wb["Inputs"][f"C{r}"] = None
+    return wb
+
+
+@pytest.mark.parametrize("make, request_, wants", [
+    (_hypotheses, "Construis un modèle d'hôtel dans Excel", ("2 chiffres", "Prix de la chambre", "Résultat 2028", "source")),
+    (_no_column, "Build me a valuation model of the company in Excel", ("5 typed figures", "Value today", "source")),
+    (_sourced, "اعمل نموذج تقييم للشركة في إكسل", ("مصدر", "Margin", "Value today", "وعددها 3"))], ids=["French, nothing blue", "no Source column", "asked in Arabic"])
+def test_the_source_question_in_other_models_and_languages(make, request_, wants, tmp_path):
+    sent, note = _turn(tmp_path / "w", make().save, request_, reply="", before=set())
+    assert all(w in note for w in wants) and len(sent) == 1, note
+
+
+def test_what_the_person_gave_in_the_chat_is_not_asked_for(tmp_path):
+    _, note = _turn(tmp_path / "w", _sourced().save, "Build me a valuation model in Excel: growth 20%, margin 30%, tax rate 2%")
+    assert "source" not in note, note
+    _, note = _turn(tmp_path / "x", _sourced().save, "Build me a valuation model in Excel: growth 20%, margin 30%")
+    assert note.startswith("Tax rate (Inputs!B5) in model.xlsx has no source. At 0.022 instead of 0.02, Value today (USD m) would be "), note
+
+
+def test_the_question_is_asked_once_and_again_only_when_another_figure_joins(tmp_path):
+    def turn(gaps, n):
+        (tmp_path / "w").mkdir(exist_ok=True)
+        since = time.time() - 2
+        _sourced(gaps).save(tmp_path / "w" / "model.xlsx")
+        g = OF.Gate(tmp_path / "w", since, session_dir=tmp_path / "s", request="Build me a valuation model of the company in Excel")
+        while g.step("The model is in model.xlsx."):
+            pass
+        return g.note
+    assert "3 typed figures" in turn(("Growth", "Margin", "Tax rate"), 1)
+    assert turn(("Growth", "Margin", "Tax rate"), 2) == "" == turn(("Growth",), 3)
+    assert "no source" in turn(("Growth", "Discount rate"), 4)
+
+
+def test_an_answer_that_says_so_itself_is_not_followed_by_the_same_words(tmp_path):
+    sent, note = _turn(tmp_path / "w", _sourced().save, reply="The model is in model.xlsx. The growth, margin and tax rate are my assumptions; send me your sources.")
+    assert (sent, note) == ([], "")
+
+
+# ------------------------------------------------------------------------------------------------ multiples
+def _buyout(exit_, source, entry=8, names=("Entry multiple", "Exit multiple"), source_head="Source"):
+    return A.book(Inputs=[("Input", "Value", source_head), ("EBITDA at entry ($m)", 24, "2026 accounts"), (names[0], entry, "Offer of 3 December 2026"), ("Debt at entry ($m)", 96, "Term sheet"),
+                          ("EBITDA growth", 0.07, "Plan of the company"), (names[1], exit_, source), ("Years held", 5, "Fund rules")],
+                  Returns=[("$m", "Value"), ("Equity invested", "=Inputs!B2*Inputs!B3-Inputs!B4"), ("EBITDA at exit", "=Inputs!B2*(1+Inputs!B5)^Inputs!B7"), ("Enterprise value at exit", "=B3*Inputs!B6"),
+                           ("Equity value at exit", "=B4-Inputs!B4"), ("Money multiple", "=B5/B2"), ("IRR", "=B6^(1/Inputs!B7)-1")])
+
+
+@pytest.mark.parametrize("exit_, source, names, head", [
+    (10, "Sector view, December 2026", ("Entry multiple", "Exit multiple"), "Source"), (10.5, "Avis de la direction", ("Multiple d'acquisition", "Multiple de sortie"), "Source"),
+    (11, "تقدير الإدارة", ("مضاعف الشراء", "مضاعف التخارج"), "المصدر"), (10, None, ("Entry multiple", "Exit multiple"), "Source")], ids=["a sector view", "French", "Arabic", "nothing beside it"])
+def test_a_sale_above_the_price_paid_needs_companies_behind_it(exit_, source, names, head, tmp_path):
+    _, note = _turn(tmp_path / "w", _buyout(exit_, source, names=names, source_head=head).save, "Build me a buyout model in Excel")
+    assert f"{names[1]} (Inputs!B6) in model.xlsx is {exit_}x and names no peers. With one turn more, {exit_ + 1}x, " in note and "no source" not in note, note
+    assert re.search(r"(Money multiple|IRR|Equity value at exit) would be", note), note
+
+
+@pytest.mark.parametrize("exit_, source", [
+    (8, "Prudence"), (7.5, "Our own view"), (10, "Halden 10,5x, Merrow 9,8x, 14 December 2026"), (10, "Halden trades at 10.5x and Merrow at 9.8x"), (10, "Median of Halden, Merrow and Osric, 14 Dec 2026"),
+    (10, "10.5x Halden, 9.8x Merrow"), (10, "وسيط هالدن 10.5x وميرو 9.8x"), (10, "Agreed in the term sheet"), (10, "Damodaran, food processing, January 2026")],
+    ids=["as bought", "below", "decimal comma", "trades at", "a list", "figure first", "Arabic", "agreed", "published table"])
+def test_a_multiple_with_ground_under_it_gets_no_question(exit_, source, tmp_path):
+    _, note = _turn(tmp_path / "w", _buyout(exit_, source).save, "Build me a buyout model in Excel")
+    assert not re.search(r"(?i)peers|no source", note), note
+
+
+def test_a_multiple_the_person_gave_gets_no_question(tmp_path):
+    _, note = _turn(tmp_path / "w", _buyout(10, "Given in the request").save, "Build me a buyout model in Excel with an exit at 10x")
+    assert "peers" not in note, note

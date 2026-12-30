@@ -253,7 +253,7 @@ def _read_slides(p: Path, rel: str, out: dict, read) -> None:
 
 
 def check_file(root, rel: str, render: bool | None = None, light: bool = False, request: str = "",
-               new: bool = False, sent=(), was=None, there: bool | None = False, read=None) -> dict:
+               new: bool = False, sent=(), was=None, there: bool | None = False, read=None, words: str = "") -> dict:
     """{"file", "tool", "fails": [{"rule", "message", "scope"}], "tell": [the cells to ask or tell the person about], "unchecked": [str],
     "error": str, "light": bool} for one file. light: an edit or derivation, checked for breakage and, in a workbook, for its logic
     (full_check). new: made in this turn on this request. there: it was in the folder before the turn (None: not known)."""
@@ -285,7 +285,6 @@ def check_file(root, rel: str, render: bool | None = None, light: bool = False, 
                 _read_slides(p, rel, out, read)
         elif ext in (".xlsx", ".xlsm"):
             from engines.forge.tools import _sidecar
-            from engines.forge.plain_budget import wants_sources
             from engines.forge.validate_xlsx import is_model, validate
             from engines.forge.own_layout import base_of, leave_out
             res = validate(str(p), recompute=_sidecar(p, "recompute"))
@@ -294,18 +293,9 @@ def check_file(root, rel: str, render: bool | None = None, light: bool = False, 
             from openpyxl import load_workbook
             wb = load_workbook(str(p), read_only=True)
             try:
-                model, sourced = is_model(wb.sheetnames), wants_sources(wb)
+                model = is_model(wb.sheetnames)
             finally:
                 wb.close()
-            # (by any harness; a list of guests or hours needs none)
-            if sourced and os.environ.get("MH_DOC_MD", "1") != "0":
-                from engines.sheets import qa as _qa
-                gaps = _qa.missing_sources(str(p))
-                own = base_of(p, sent) if gaps else None
-                gaps = [g for g in gaps if g not in _qa.missing_sources(str(own))] if own else gaps      # their layout has no Source column
-                if gaps:
-                    out["fails"].append(_fail("md:source_missing", f"{len(gaps)} typed input(s) have no Source, for example "
-                                              f"{'; '.join(gaps[:3])}. Add a Source column (name, date) or mark each as an assumption.", n=len(gaps)))
             if model:
                 from engines.sheets import qa
                 r = qa.check(str(p), allow_hardcoded=True, truth=False)      # validate() above has said both already
@@ -322,6 +312,7 @@ def check_file(root, rel: str, render: bool | None = None, light: bool = False, 
                 _dcf_substance(p, out)
             _logic(p, out, sent)
             _cell_rules(p, out)
+            _expert(p, out, base_of(p, sent), words or request)
         elif ext == ".docx":
             from engines.forge.ooxml_check import check
             from engines.forge.tools import _problem_words
@@ -351,9 +342,9 @@ def check_file(root, rel: str, render: bool | None = None, light: bool = False, 
             kept = theirs(p, sent)[1] if sent else set()
             known = {x.get("where") for x in out["fails"] + out["tell"]}
             out["tell"] += [_typed_over(x, keep=True) for x in (slips(p, kept) if kept else []) if x["where"] not in known]
-            from engines.sheets import assumption_log as _AL
-            for b in _AL.unexplained(str(p)):
-                out["fails"].append(_fail(ASSUMPTION_RULE, b["message"]))
+            if light:                                 # (a file made on a message that isn't read as an order for a model, in French for one, is new all the same)
+                before = _before(p, sent, was, there)
+                _expert(p, out, None, words or request, edit=before != b"", old=before)
         except Exception as e:  # noqa: BLE001 - the other checks stand
             from meshpool_harness.core.swallowed import swallowed
             swallowed(e, "office_finish.assumptions")
@@ -599,6 +590,26 @@ def _cells_of_an_edit(p: Path, out: dict, old: bytes | None, request: str) -> No
         (out["fails"] if x["level"] == "fault" and not x.get("keep") else out["tell"]).append(x)
 
 
+def _expert(p: Path, out: dict, own: Path | None, words: str, edit: bool = False, old: bytes | None = None) -> None:
+    """What a senior reviewer would ask before signing: where the typed figures come from, the peers behind a multiple, the reason for an assumption
+    changed after the build (engines/sheets/expert.py). The valuation engine asks the first two of its own workbooks itself, at the build."""
+    import io
+
+    from openpyxl import load_workbook
+
+    from engines.sheets import expert, qa
+    try:
+        built = Path(str(p) + ".provenance.json").is_file()
+        before = qa.unsourced(load_workbook(str(own)), any_colour=True) if own and not (edit or built) else None
+        found = expert.questions(str(p), str(words or "").split("\u200b")[0], before, edit=edit or built, was=load_workbook(io.BytesIO(old)) if old else None)
+    except Exception as e:  # noqa: BLE001 - a question that can't be worked out is not asked; the other checks stand
+        from meshpool_harness.core.swallowed import swallowed
+        return swallowed(e, "office_finish.expert")
+    new = [{**_fail(f["rule"], f["message"], n=1), **f, "said": f["about"][0]} for f in found if os.environ.get("MH_DOC_MD", "1") != "0" or f["asks"] != "source"]
+    _percents(p, new)
+    out["tell"] += new
+
+
 def _dcf_substance(p: Path, out: dict) -> None:
     """A DCF built by hand (no valuation-engine sidecar): the MD rubric's blocking items that say whether the valuation
     makes sense (sanity, the market gap, the WACC build, terminal values, the bridge, ...), as substance-stage fails.
@@ -635,8 +646,7 @@ def _words(scope: str, request: str) -> str:
 # panes, a checks tab), and a sound one-page budget was sent back for each of them. None: every check of the rule.
 _PROVED_X = {"X0": None, "X3": ("bs_imbalance",), "X4": ("tieout_nonzero",), "X5": None, "X6": ("circular_reference",),
              "X7": ("recompute_mismatch",), "X12": ("master_flag_wrong", "checks_failing", "check_refs_empty")}
-_GUESSED = ("sheets:hardcoded_number", "sheets:limit_missed", "sheets:check_refs_own_sheet", "sheets:missing_sheets", "sheets:no_formulas", "asked:section", "md:source_missing", "logic:not_moved",
-            ASSUMPTION_RULE)
+_GUESSED = ("sheets:hardcoded_number", "sheets:limit_missed", "sheets:check_refs_own_sheet", "sheets:missing_sheets", "sheets:no_formulas", "asked:section", "logic:not_moved")
 _PROVED_DCF = ("dcf:units", "dcf:sanity", "dcf:errors")
 
 
@@ -677,7 +687,7 @@ def review(root, since: float, render: bool | None = None, request: str = "", be
     words = words or _words(scope, request)
     files = [check_file(root, rel, render, light=not full_check(request, rel, before), request=request,
                         new=not is_change(request, before is not None and rel in before), sent=sent or named_in(words), was=was,
-                        there=None if before is None else rel in before, read=read) for rel in rels]
+                        there=None if before is None else rel in before, read=read, words=words) for rel in rels]
     for f in files:                                    # its length against the message and the brief attached to it
         try:
             from engines.review.asks import too_long
@@ -738,7 +748,7 @@ def fixable(report: dict, all_files: bool = False) -> list[dict]:
     for f in report.get("files") or []:
         bad = [x for x in f["fails"] if ours(f, x)]
         if f.get("engine_built") and not all_files:      # its look is the engine's; what it says is the author's, whoever built it
-            bad = [x for x in bad if x["rule"] == ASSUMPTION_RULE or x["rule"].startswith(_MEANING)]
+            bad = [x for x in bad if x["rule"].startswith(_MEANING)]
         if bad:
             out.append({"file": f["file"], "tool": f["tool"], "fails": bad})
     return out
@@ -788,6 +798,10 @@ def _line(x: dict) -> str:
     """A finding for the agent: what is wrong, the repair, and what that does to the results."""
     from meshpool_harness.filereply import effect
     out, fix = plain(x["message"], x["rule"]), x.get("fix") or {}
+    if x.get("asks"):
+        moves = effect(x)
+        one = f"With {x['then']:g} instead of {x['now']:g} in {x['where']}, {moves}" if moves and x.get("then") is not None else ""
+        return f"{out.rstrip('.')}." + (f" {one}." if one else "")
     put, moves = fix.get("formula") or fix.get("value"), effect(x)
     if put is not None:
         out += f" Repair: {put} in {fix.get('cell') or x['where']}."
@@ -878,8 +892,9 @@ def to_footer(report: dict) -> None:
             CK.not_checked("file_points", "some points", "", Path(f["file"]).name)     # what went wrong in the check is in qa.json
 
 
-def _told_key(name: str, x: dict) -> str:
-    return " | ".join(str(v) for v in (name, x["rule"], x.get("where"), x.get("said")))
+def _told_keys(name: str, x: dict) -> list[str]:
+    """What the person has heard with this point. A question about several figures is open again only when a new figure joins them."""
+    return [f"{name} | {x['rule']} | {v}" for v in x["about"]] if x.get("about") else [" | ".join(str(v) for v in (name, x["rule"], x.get("where"), x.get("said")))]
 
 
 def _told_before(session_dir) -> set:
@@ -989,7 +1004,7 @@ class Gate:
                         read=self._reader)
         for f in report["files"]:
             for x in f.get("tell") or []:
-                if _told_key(f["file"], x) in self.told_before:
+                if self.told_before.issuperset(_told_keys(f["file"], x)):
                     x["heard"] = True
         return report
 
@@ -1003,7 +1018,7 @@ class Gate:
         self._note = answer_note(report, self.lang, said)
         from meshpool_harness.filereply import points
         heard = [id(x) for x in points([(f["file"], points_of(f)) for f in report.get("files") or []], self.lang, said)[1]]
-        report["told"] = [_told_key(f["file"], x) for f in report.get("files") or [] for x in f.get("tell") or [] if id(x) in heard]
+        report["told"] = [k for f in report.get("files") or [] for x in f.get("tell") or [] if id(x) in heard for k in _told_keys(f["file"], x)]
         if self.session_dir and self.report:
             record(self.session_dir, self.report, self.rounds)
 

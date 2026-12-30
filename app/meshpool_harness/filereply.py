@@ -661,8 +661,6 @@ _SAY = {
     "value": ("The valuation in {f} is not settled yet: an assumption behind it still needs your decision.",
               "التقييم في «{f}» غير نهائي بعد: ما زال أحد افتراضاته يحتاج إلى قرارك.",
               "La valorisation de {f} n'est pas encore arrêtée : une de ses hypothèses attend votre décision."),
-    "why": ("An assumption in {f} was changed and no reason is given for it.", "تغيّر أحد الافتراضات في «{f}» دون ذكر السبب.",
-            "Une hypothèse de {f} a été modifiée sans que la raison soit donnée."),
     "name": ("A name in {f} is not written the way you gave it. Correct it before you send the file.",
              "يوجد اسم في «{f}» غير مكتوب كما ذكرته. صحّحه قبل إرسال الملف.",
              "Un nom dans {f} n'est pas écrit comme vous l'avez donné. Corrigez-le avant d'envoyer le fichier."),
@@ -691,7 +689,7 @@ _SAY = {
 }
 _BY_RULE = {"X0": "opens", "X3": "balance", "X4": "total", "X5": "errors", "X6": "loop", "X7": "total", "X13": "links", "X14": "total",
             "P0": "opens", "P1": "seen", "P5": "text", "P14": "chart", "P22": "chart", "P38": "total", "P42": "maybe", "P43": "against", "md:W6": "two", "md:W7": "total", "md:W14": "part",
-            "md:W16": "part", "sheets:error_literal": "errors", "sheets:formula_no_value": "errors", "dcf:assumption_unexplained": "why",
+            "md:W16": "part", "sheets:error_literal": "errors", "sheets:formula_no_value": "errors",
             **dict.fromkeys(("opens", "zip", "xml_syntax", "schema", "content_type", "broken_relationship", "duplicate_shape_id",
                              "slide_ids", "table_grid", "office_value"), "opens")}
 _AGAINST = {"length": "length", "name": "name", "date": "date", "weekday": "date", "amount": "amount", "language": "language", "section": "part",
@@ -767,6 +765,29 @@ _POINT_SAY = {
     "one": ('1 more point is listed under "Checked" below this answer.', "توجد نقطة أخرى تحت «تم فحص» أسفل هذه الإجابة (1).", "1 autre point figure sous « Checked », en dessous de cette réponse."),
     "more": ('{n} more points are listed under "Checked" below this answer.', "عدد النقاط الأخرى: {n}، وهي تحت «تم فحص» أسفل هذه الإجابة.", "{n} autres points figurent sous « Checked », en dessous de cette réponse."),
 }
+# What a reviewer would ask before signing (engines/sheets/expert.py): English, Arabic, French.
+_QUESTIONS = {
+    "source": ("{l} ({w}) in {f} has no source.", "لا يوجد مصدر للرقم {l} ({w}) في «{f}».", "{l} ({w}) dans {f} n'a pas de source."),
+    "sources": ("{n} typed figures in {f} have no source.", "في «{f}» أرقام مكتوبة باليد بلا مصدر، وعددها {n}.", "{n} chiffres saisis dans {f} n'ont pas de source."),
+    "peers": ("{l} ({w}) in {f} is {a}x and names no peers.", "{l} ({w}) في «{f}» هو {a}x ولا يذكر شركات مماثلة.", "{l} ({w}) dans {f} est de {a}x et ne cite aucune société comparable."),
+    "reason": ("{l} ({w}) in {f} was changed from {b} to {a} and no reason is given.", "تغيّر {l} ({w}) في «{f}» من {b} إلى {a} دون ذكر سبب.",
+               "{l} ({w}) dans {f} est passé de {b} à {a} sans raison indiquée."),
+    "reasons": ("{n} key assumptions in {f} were changed and no reason is given.", "تغيّرت افتراضات أساسية في «{f}» دون ذكر سبب، وعددها {n}.",
+                "{n} hypothèses clés de {f} ont changé sans raison indiquée."),
+    "most": (" {l} ({w}) moves the answer most: at {b} instead of {a}, {e}.", " وأكثرها أثرًا في النتيجة {l} ({w}): عند {b} بدلًا من {a} {e}.",
+             " {l} ({w}) pèse le plus sur le résultat : à {b} au lieu de {a}, {e}."),
+    "one": (" At {b} instead of {a}, {e}.", " عند {b} بدلًا من {a} {e}.", " À {b} au lieu de {a}, {e}."),
+    "turn": (" With one turn more, {b}x, {e}.", " وبزيادة مرة واحدة، أي {b}x، {e}.", " Avec un tour de plus, {b}x, {e}."),
+    "among": (" One of them is {l} ({w}).", " ومنها {l} ({w}).", " L'un d'eux est {l} ({w})."),
+    "dark": (" What that changes in the results could not be worked out.", " وتعذّر حساب أثر ذلك على النتائج.", " L'effet sur les résultats n'a pas pu être calculé."),
+    "dark turn": (" What one turn of it is worth could not be worked out.", " وتعذّر حساب أثر زيادته مرة واحدة.", " L'effet d'un tour de plus n'a pas pu être calculé."),
+    "source?": (" Where does it come from?", " ما مصدره؟", " D'où vient-il ?"), "sources?": (" Where do they come from?", " ما مصدرها؟", " D'où viennent-ils ?"),
+    "peers?": (" Which companies or deals does it rest on?", " على أي شركات أو صفقات يستند؟", " Sur quelles sociétés ou opérations repose-t-il ?"),
+    "reason?": (" What does it rest on?", " على ماذا يستند؟", " Sur quoi repose ce choix ?"), "reasons?": (" What do they rest on?", " على ماذا تستند؟", " Sur quoi reposent-elles ?"),
+}
+_ASKED_ALREADY = {"source": re.compile(r"(?i)sources?|sourced|assum|estimat|placeholder|hypoth|مصدر|مصادر|افتراض|تقدير"),
+                  "peers": re.compile(r"(?i)peers?|comparable|comps|soci[ée]t[ée]s|شركات|نظير|مقارن"),
+                  "reason": re.compile(r"(?i)reasons?|because|rests? on|basis|source|from.*to|raison|parce que|repose|سبب|لأن|يستند|تستند")}
 IN_FULL = 3                      # points told in full in one answer; the others are counted
 _DIGITS = str.maketrans("٠١٢٣٤٥٦٧٨٩٫", "0123456789.")
 _DOUBT = re.compile(r"(?i)\?|؟|\b(?:should|instead|typed|hard-?coded|overwrit\w+|overrid\w+|wrong|errors?|mistakes?|slips?|odd|unusual|meant|intended|on purpose|confirm|question|differs?|"
@@ -848,8 +869,25 @@ def effect(x: dict, lang: str = "en") -> str:
     return _POINT_SAY["and"][i].join(out)
 
 
+def _expert_asks(x: dict, name: str, lang: str) -> str:
+    """A question about where figures come from: what is open, what hangs on the figure that matters most, the question itself."""
+    i, kind = _IN.get(lang, 0), x["asks"]
+    say = {k: v[i] for k, v in _QUESTIONS.items()}
+    many = kind + "s" if (x.get("count") or 1) > 1 else kind
+    pct = bool(x.get("pct_in")) and kind != "peers"
+    a, b = _two({"now": x.get("now"), "fixed": x.get("then")}, lang, pct)
+    by = {"l": x.get("label") or x["where"], "w": x["where"], "f": name, "n": x.get("count"), "a": a, "b": b, "e": effect(x, lang)}
+    if by["e"]:
+        after = say["turn" if kind == "peers" else "most" if many != kind else "one"]
+    else:
+        after = (say["among"] if many != kind else "") + say["dark turn" if kind == "peers" else "dark"] if x.get("effect") is None else say["among"] if many != kind else ""
+    return (say[many] + after + say[many + "?"]).format(**by)
+
+
 def point(x: dict, name: str, lang: str = "en") -> str:
     """One finding on a cell for the person: the cell, what is odd in it, what that does to the results."""
+    if x.get("asks"):
+        return _expert_asks(x, name, lang)
     i = _IN.get(lang, 0)
     say = {k: v[i] for k, v in _POINT_SAY.items()}
     where, label = str(x["where"]), _named(x)
@@ -915,6 +953,9 @@ def told(x: dict, reply: str) -> bool:
     A cell named for another reason ("the answer is in Summary!B1") does not count."""
     text = re.sub(r"[*_`]", "", str(reply or "")).translate(_DIGITS)
     parts = [s for s in re.split(r"(?<=[.!?؟])\s+(?=\S)|\n+", text) if s.strip()]
+    if x.get("asks"):                                  # it names the figure, or all of them by their number, and says that its ground is open
+        name, n = str(x.get("label") or "").split(" (")[0].casefold(), x.get("count") or 1
+        return any(_ASKED_ALREADY[x["asks"]].search(p) and (name and name in p.casefold() or n > 1 and re.search(rf"(?<![\d.,]){n}(?![\d.,])", p)) for p in parts)
     sheet, _, cell = str(x.get("where") or "").rpartition("!")
     sheet, label = sheet.strip("'"), re.match(r"'(.*?)'(?: \((.*)\))?$", _named(x))
     for k, part in enumerate(parts):
@@ -934,6 +975,8 @@ def told(x: dict, reply: str) -> bool:
 def first(x: dict) -> tuple:
     """The costliest first; one whose cost is not known before those that change nothing."""
     w = x.get("weight") or 0
+    if x.get("asks"):                                  # where a figure comes from: after what may be wrong and moves a result
+        return (0.5, True)
     return (-w if w else 1 if x.get("effect") is None else 2, x.get("level") != "fault")
 
 

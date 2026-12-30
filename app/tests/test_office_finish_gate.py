@@ -271,8 +271,8 @@ def test_pi_gets_the_same_gate(tmp_path):
     assert [c["type"] for c in p.sent] == ["prompt"] and note.startswith("report.docx may not open properly")
 
 
-def test_any_workbook_with_a_typed_input_and_no_source_fails_the_gate(tmp_path):
-    """A budget (not a model) is held to the same sourcing as a DCF: a blue typed input needs a Source (MD, Dec 2026)."""
+def test_a_typed_input_of_a_model_without_a_source_is_asked_about_and_one_of_a_budget_is_not(tmp_path):
+    """A budget was held to the same sourcing as a DCF (Dec 2026), and both ended in the log. A budget is the person's own; in a model it is a question."""
     from openpyxl import Workbook
     from openpyxl.styles import Font
     wb = Workbook()
@@ -283,12 +283,17 @@ def test_any_workbook_with_a_typed_input_and_no_source_fails_the_gate(tmp_path):
     ws["B2"].font = Font(color="0000FF")
     ws.append(["Total", "=SUM(B2:B2)", None])
     wb.save(str(tmp_path / "budget.xlsx"))
-    f = OF.check_file(tmp_path, "budget.xlsx", render=False)
-    assert any(x["rule"] == "md:source_missing" for x in f["fails"])
+    asked = lambda name: [x for x in OF.check_file(tmp_path, name, render=False)["tell"] if x["rule"] == "md:source_missing"]  # noqa: E731
+    assert not asked("budget.xlsx")                        # the rent of a plain budget is the person's own (30 Dec 2026: it stood in the log)
+    ws.title = "Inputs"
+    ws["B3"] = None
+    m = wb.create_sheet("Model")
+    m.append(["Rent a year", "=Inputs!B2*12"])
+    wb.save(str(tmp_path / "model.xlsx"))
+    assert [x["where"] for x in asked("model.xlsx")] == ["Inputs!B2"]
     ws["C2"] = "Lease, Jan 2026"
-    wb.save(str(tmp_path / "budget.xlsx"))
-    f = OF.check_file(tmp_path, "budget.xlsx", render=False)
-    assert not any(x["rule"] == "md:source_missing" for x in f["fails"])
+    wb.save(str(tmp_path / "model.xlsx"))
+    assert not asked("model.xlsx")
 
 
 def test_a_sort_of_the_users_sheet_is_checked_for_breakage_not_held_to_the_model_rules(tmp_path):
