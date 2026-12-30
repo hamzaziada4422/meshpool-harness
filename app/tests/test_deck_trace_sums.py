@@ -347,7 +347,7 @@ N3, HS, BY = [["North", "4.0"], ["South", "4.9"], ["West", "1.1"]], ["Region", "
     ([["North", "5.0"], ["South", "4.5"], ["Eliminations", "0.6"], ["Total", "8.9"]], HS, BY, {}, 0, ""),
     ([["North", "5.0"], ["South", "4.5"], ["Eliminations", "0.6"], ["Total", "9.6"]], HS, BY, {}, 1, "add up"),
     ([["Site visit", "2"], ["Design", "6"], ["Build", "12"], ["Total", "16"]], ["Phase", "Weeks"], "Time plan", {}, 0, ""),          # design and build overlap
-    ([["Site visit", "2"], ["Design", "6"], ["Build", "12"], ["Total", "26"]], ["Phase", "Weeks"], "Time plan", {}, 1, "20"),
+    ([["Site visit", "2"], ["Design", "6"], ["Build", "12"], ["Total", "23"]], ["Phase", "Weeks"], "Time plan", {}, 1, "20"),          # 26 would leave room for a phase that is not on the slide
     ([["Chairs", "3", "40", "120"], ["Desks", "2", "100", "200"]], ["Item", "Pieces", "Price, EUR", "Total, EUR"], "The order", {}, 0, ""),
     ([["North", "33.3", "4%"], ["South", "33.3", "5%"], ["West", "33.3", "9%"], ["Total", "100.0", "6%"]], ["Region", "Sales, EUR m", "Growth"], "Sales by region", {}, 0, ""),
     ([["Dairy", "33%"], ["Snacks", "33%"], ["Frozen", "33%"], ["Total", "100%"]], ["Category", "Share"], "Share of sales", {}, 0, ""),
