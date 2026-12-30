@@ -59,7 +59,7 @@ def test_what_stands_in_their_own_file_is_told_and_never_sent_back_to_be_changed
     _model(root / "model v8.xlsx", rolled=True)
     got = check_file(root, "model v8.xlsx", request="build the board model", new=True, sent=[theirs])
     assert not [f for f in got["fails"] if "D5" in f["message"] or f["rule"] in ("X14", "md:source_missing", "logic:odd_one")], got["fails"]
-    assert [(x["where"], x["level"], x["keep"]) for x in got["tell"]] == [("Model!D5", "question", True)] and "268" in got["tell"][0]["message"], got
+    assert [(x["where"], x["level"], x["keep"]) for x in got["tell"]] == [("Model!D5", "fault", True)] and "268" in got["tell"][0]["message"], got
     gate = Gate(root, 0, request="pls roll q1 in", sent=[theirs])
     asked = gate.step("Q1 is in the model.")
     assert "Model!D5" in asked and "Leave it as it is" in asked and "Fix each one" not in asked, asked
