@@ -1,5 +1,6 @@
 """What test_first_sign_of_life.py starts, further: other ways an engine hangs before it shows life, what must not be called
-a hang (sleep, a slow start), the count that survives a closed app, and the words the person reads."""
+a hang (sleep, a full disk, a slow start), the count that survives a closed app, and the words the person reads."""
+import errno
 import json
 import os
 import shutil
@@ -29,6 +30,7 @@ UI = APP / "meshpool_harness" / "ui"
 TWICE = ("The deck could not be finished because the build stopped answering twice, so close meshpool, open it again and ask "
          "for it once more.")
 AGAIN = "meshpool started the deck again, because the build stopped answering."
+FULL = "The deck could not be finished because the disk is full. Free some space, then ask for it again."
 unix = pytest.mark.skipif(os.name == "nt", reason="signals")
 
 
@@ -105,6 +107,27 @@ def test_a_computer_that_sleeps_before_the_first_sign_of_life_ends_nothing(tmp_p
         p.wait()
     assert json.loads(out.splitlines()[-1]) == [True, None]
     assert sum(len(f.read_text().splitlines()) for f in (tmp_path / "home").rglob("runs.txt")) == 1
+
+
+def test_a_working_engine_on_a_full_disk_still_shows_life(tmp_path, monkeypatch):
+    """Its beat could not be written, so it looked frozen: the file's time says it lives."""
+    monkeypatch.setattr(HB, "_ST", dict(HB._ST, out=tmp_path, inflight={}))
+    monkeypatch.setattr(HB, "FROZEN_S", 100)
+    clock = Clock()
+    w = HB.Watch(tmp_path, clock)
+    HB._beat()
+    assert w.look() == ""
+
+    def full(*a, **k):
+        raise OSError(errno.ENOSPC, "No space left on device")
+    monkeypatch.setattr(HB.os, "replace", full)
+    for t in range(30, 400, 30):
+        clock.t = t
+        time.sleep(0.01)
+        HB._beat()
+        assert w.look() == "", t
+    clock.t = 600                                                  # and when it really stops, it is ended
+    assert "stopped responding" in w.look()
 
 
 def test_a_beat_that_cannot_be_read_just_now_is_not_a_missing_first_one(tmp_path, monkeypatch):
@@ -224,6 +247,81 @@ def test_stop_during_a_hang_starts_nothing_again(job):
     assert runs == 1 and j["stopped"] and not j["error"] and not said and _left(j["out"]) == []
 
 
+# ---- a full disk ---------------------------------------------------------------------------------------------------------
+@pytest.fixture()
+def full(tmp_path, monkeypatch):
+    """A file system of 2 MB of its own as meshpool's folder; full() fills it to the last byte."""
+    d = tmp_path / "small"
+    d.mkdir()
+    if sys.platform != "linux" or os.geteuid() or subprocess.run(["mount", "-t", "tmpfs", "-o", "size=2m", "tmpfs", str(d)],
+                                                                 capture_output=True).returncode:
+        pytest.skip("a small file system can only be made as root on Linux")
+    monkeypatch.setenv("MESHPOOL_HOME", str(d / "home"))
+    (d / "filler").touch()
+
+    def fill():
+        with open(d / "filler", "ab", buffering=0) as f:
+            try:
+                while True:
+                    f.write(b"x" * 1024)
+            except OSError:
+                pass
+    fill.free = lambda: os.truncate(d / "filler", 0)
+    yield fill
+    subprocess.run(["umount", "-l", str(d)], capture_output=True)
+
+
+def test_a_disk_that_fills_up_is_the_reason_and_the_build_does_not_run_again(job, full, monkeypatch, tmp_path):
+    """The engine could not write why it ended: "the computer stopped the build", three times, each with its model calls."""
+    monkeypatch.setenv("MESHPOOL_HOME", str(tmp_path / "small" / "home"))
+    j, runs, _ = job(STEP + f"with open({str(tmp_path / 'small' / 'filler')!r}, 'ab', buffering=0) as f:\n    try:\n"
+                     "        while True:\n            f.write(b'x' * 1024)\n    except OSError:\n        pass\n"
+                     "open(os.path.join(out, 'plan.pptx'), 'wb').write(b'x' * 100000)\n")
+    assert runs == 1 and j["error"] == FULL and list((tmp_path / "P").iterdir()) == []
+    text, failed = OJ.report(next(iter(OJ.JOBS)))
+    assert failed and text.startswith(FULL) and "Do not call the build tool again" in text
+
+
+def test_the_end_of_a_build_is_told_once_the_disk_takes_it(full, monkeypatch, tmp_path):
+    monkeypatch.setattr(OJ, "JOBS", {})
+    monkeypatch.setattr("engines.forge.tools.qa_summary", lambda files: "")
+    (tmp_path / "P").mkdir()
+    jid = OJ.new_job("slides", "deck", [], tmp_path / "P", scope="chat-full")
+    j = OJ.JOBS[jid]
+    j.update(bg=True, result={}, returncode=1, stderr="")
+    later, args = OJ._say_later, []
+    monkeypatch.setattr(OJ, "_say_later", lambda jid: args.append(jid) or later(jid, every=0.2))
+    full()
+    OJ._finish(jid)
+    rec = j["out"] / "job.json"
+    assert j["error"] == FULL and JN.pending("chat-full") == [] and not json.loads(rec.read_text())["done"]
+    full.free()
+    end = time.time() + 10
+    while not (JN.pending("chat-full") and json.loads(rec.read_text())["done"]) and time.time() < end:
+        time.sleep(0.05)
+    assert args == [jid] and [n["text"] for n in JN.pending("chat-full")] == [FULL]
+
+
+@pytest.mark.parametrize("e,is_full", [(OSError(errno.ENOSPC, "x"), True), (OSError(errno.EACCES, "x"), False),
+                                       (OSError(errno.ENOENT, "x"), False), (None, False)])
+def test_only_a_full_disk_is_called_full(tmp_path, monkeypatch, e, is_full):
+    def write(self, data):
+        if e:
+            raise e
+    monkeypatch.setattr(Path, "write_bytes", write)
+    j = {"engine": "slides", "out": tmp_path, "result": {}, "returncode": 1, "stderr": ""}
+    assert OJ._disk_full(j) is is_full
+
+
+def test_a_notice_after_a_half_written_one_is_read(tmp_path, monkeypatch):
+    monkeypatch.setenv("MESHPOOL_HOME", str(tmp_path / "home"))
+    assert JN.post("chat-s", "j1", "slides", True, "", ["/x/a.pptx"])
+    f = JN._file("chat-s")
+    f.write_bytes(f.read_bytes() + b'{"jid": "j2", "engine": "sli')
+    assert JN.post("chat-s", "j2", "slides", False, "Résumé \u0639")
+    assert [(n["jid"], n["text"]) for n in JN.pending("chat-s")] == [("j1", ""), ("j2", "Résumé \u0639")]
+
+
 # ---- what the person reads -----------------------------------------------------------------------------------------------
 class Chat(SimpleNamespace):
     def __init__(self, state):
@@ -287,7 +385,8 @@ def test_a_build_nobody_waits_for_says_what_to_do_after_its_second_hang(tmp_path
 def test_every_sentence_about_a_build_has_its_arabic(tmp_path, monkeypatch):
     monkeypatch.setattr(OJ, "_no_file", lambda j: True)
     monkeypatch.setattr(OJ, "_libreoffice_stopped", lambda j: j.get("lo"))
-    how = [dict(hung="x", hang_restarts=1), dict(quit=1), dict(lo=1), dict(returncode=-9), dict(returncode=0)]
+    monkeypatch.setattr(OJ, "_disk_full", lambda j: j.get("full"))
+    how = [dict(hung="x", hang_restarts=1), dict(full=1), dict(quit=1), dict(lo=1), dict(returncode=-9), dict(returncode=0)]
     said = [OJ._why_no_file(dict(h, engine=e)) for e in ("slides", "sheets", "data", "other") for h in how]
     said.append(said[0].replace("so close meshpool, open it again and ask for it once more.",
                                 "so a draft is in your folder. Ask meshpool to finish it."))
@@ -303,4 +402,4 @@ def test_every_sentence_about_a_build_has_its_arabic(tmp_path, monkeypatch):
     for x in got[0] + got[1]:
         assert x and "{" not in x and not [w for w in x.replace("meshpool", "").replace("LibreOffice", "").split() if w.isascii()
                                            and any(c.isalpha() for c in w)], x
-    assert len(set(got[0])) == 21 and len(set(got[1])) == 4
+    assert len(set(got[0])) == 25 and len(set(got[1])) == 4

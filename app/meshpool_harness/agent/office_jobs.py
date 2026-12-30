@@ -503,15 +503,16 @@ def settle(scope: str) -> None:
 _REC_LOCK = threading.RLock()      # a record made before the user quit is never written over the one that says so
 
 
-def _write_record(jid: str) -> None:
+def _write_record(jid: str) -> bool:
     with _REC_LOCK:
-        _write_record_now(jid)
+        return _write_record_now(jid)
 
 
-def _write_record_now(jid: str) -> None:
+def _write_record_now(jid: str) -> bool:
+    """False when it could not be written (a full disk): a build that ended says so again later (_finish)."""
     j = JOBS.get(jid)
     if not j:
-        return
+        return True
     try:
         rec = {"id": jid, "engine": j["engine"], "scope": j.get("scope", ""), "request": j.get("request", ""),
                "paths": [str(x[0]) if isinstance(x, (list, tuple)) else str(x) for x in j.get("paths") or []],
@@ -532,8 +533,10 @@ def _write_record_now(jid: str) -> None:
         tmp = f.with_name(f".job.json.{os.getpid()}.tmp")
         tmp.write_text(json.dumps(rec), encoding="utf-8")
         os.replace(tmp, f)
+        return True
     except Exception as _e:  # noqa: BLE001 - the record is a courtesy
         swallowed(_e, "agent.office_jobs.write_record")
+        return False
 
 
 def _outcome(j: dict) -> dict:
@@ -1322,7 +1325,7 @@ def adopt(rec: dict, restart: bool = False, settle: bool = False) -> str:
                 if not j.get("result"):
                     j["returncode"] = -9 if ("Traceback (most recent call last)" not in str(j.get("stderr"))
                                              or j.get("hung")) else 1
-                    can = bool(j.get("cmd"))
+                    can = bool(j.get("cmd")) and not _disk_full(j)
                     again = can and _after_hang(jid)
                     if again or (can and _resumable(j)):  # it died with no result (the app quit, memory): go on from its
                         if not again:                    # last finished step in this server, as run() does
@@ -1716,9 +1719,10 @@ def _run(jid: str, timeout: float | None = None, should_stop=None, env_extra: di
                         j.update(hang_restarts=1, hang_at=-1, retried=True)
                         _write_record(jid)
                     return
-                if _after_hang(jid):        # it stopped answering: started again by itself, once
+                full = _disk_full(j)        # it would only end the same way, at the cost of its model calls
+                if not full and _after_hang(jid):      # it stopped answering: started again by itself, once
                     continue
-                if _resumable(j):           # stopped by the computer after finishing some steps: go on from there
+                if not full and _resumable(j):         # stopped by the computer after finishing some steps: go on from there
                     _note_resume(j)
                     continue
                 got = _partial(j, 0, _stop_cause(j), draft=False)     # what it had saved is delivered as a draft, as after a
@@ -1943,12 +1947,36 @@ def _libreoffice_stopped(j: dict) -> bool:
     return bool(hits) and (not said.strip() or not hits[-1].get("recovered"))
 
 
+_NO_SPACE = re.compile(r"no space left on device|not enough space on the disk|disk quota exceeded|\[(?:Errno 28|WinError 112)\]", re.I)
+
+
+def _disk_full(j: dict) -> bool:
+    """The disk that holds the job's folder takes no more: the engine said so before it ended, or 64 KB do not fit now.
+    An engine on a full disk cannot even write why it ends, which read as "the computer stopped the build", three times."""
+    if not j.get("disk_full"):
+        probe = Path(j["out"]) / f".space.{os.getpid()}.tmp"
+        try:
+            if _NO_SPACE.search(_said(j)):
+                j["disk_full"] = True
+            else:
+                probe.write_bytes(os.urandom(65536))
+        except OSError as e:
+            import errno
+            j["disk_full"] = e.errno in (errno.ENOSPC, getattr(errno, "EDQUOT", -1)) or getattr(e, "winerror", 0) == 112
+        finally:
+            try:
+                probe.unlink(missing_ok=True)
+            except OSError as _e:
+                swallowed(_e, "agent.office_jobs.disk_full")
+    return bool(j.get("disk_full"))
+
+
 def _retry(j: dict) -> bool:
     """Run a job that ended without its file once more. Only for an end another run can change: LibreOffice stopped, or
     the engine was ended, or ended without a result, with nothing said. Its own error would only come back."""
     if j.get("quit") or j.get("retried") or not _no_file(j) or scope_stopped(j) or j.get("exit_why"):
         return False
-    if j.get("hung") and not j.get("result"):        # its one restart is _after_hang's
+    if (j.get("hung") and not j.get("result")) or _disk_full(j):     # a hung one's restart is _after_hang's
         return False
     lo = _libreoffice_stopped(j)
     quiet = not j.get("result") and not j.get("returncode")
@@ -1981,6 +2009,8 @@ def _why_no_file(j: dict) -> str:
         return f"{head} in the time it had. Try again."
     if j.get("exit_why") == "app_gone" or (j.get("quit") and not j.get("result")):
         return f"{head} because meshpool was closed. Try again."
+    if _disk_full(j):
+        return f"{head} because the disk is full. Free some space, then ask for it again."
     if j.get("hung") and not j.get("result"):
         return f"{head} because the build stopped answering" + (
             " twice, so close meshpool, open it again and ask for it once more." if j.get("hang_restarts") else ". Try again.")
@@ -2034,7 +2064,7 @@ def _say_ended(jid: str) -> None:
             why = (f"{_NOUN.get(j.get('engine', ''), 'The file')} could not be finished because the build stopped answering "
                    "twice, so a draft is in your folder. Ask meshpool to finish it.")
         ok = bool(res.get("ok")) and bool(made) and not j.get("stopped")
-        JN.post(check_chat(j), jid, j.get("engine", ""), ok, "stopped" if j.get("stopped") else why, made)
+        j["told_end"] = JN.post(check_chat(j), jid, j.get("engine", ""), ok, "stopped" if j.get("stopped") else why, made)
     except Exception as _e:  # noqa: BLE001
         swallowed(_e, "agent.office_jobs.notice")
 
@@ -2068,11 +2098,27 @@ def _finish(jid: str) -> None:
     if j.get("bg"):                     # before the record says done: nothing looks at a done build again, so a note that
         _say_ended(jid)                 # came after it was lost when meshpool closed in between
     j["done"] = time.time()
-    _write_record(jid)
+    kept = _write_record(jid)
     if j.get("bg"):                     # the call left while this ran (still_running)
         _say_ended(jid)
     if j.get("event"):
         j["event"].set()
+    if (not kept or (j.get("bg") and not j.get("told_end"))) and _disk_full(j):     # it took no record and no notice:
+        threading.Thread(target=_say_later, args=(jid,), daemon=True, name=f"late-{jid}").start()     # nobody heard
+
+
+def _say_later(jid: str, every: float = 10.0, tries: int = 360) -> None:
+    """Write a build's end again until the disk takes it, for an hour."""
+    j = JOBS[jid]
+    for _ in range(tries):
+        time.sleep(every)
+        if jid not in JOBS:
+            return
+        kept = _write_record(jid)
+        if j.get("bg"):
+            _say_ended(jid)
+        if kept and (not j.get("bg") or j.get("told_end")):
+            return
 
 
 PREVIEW_SLIDES = 6
@@ -2275,6 +2321,9 @@ def report(jid: str, rel_to: Path | None = None, reused: str = "", as_is: bool =
     res = j.get("result") or {}
     deliver(jid)
     made = _made(j)
+    if j.get("error") and j.get("disk_full"):
+        return (f"{j['error']} Nothing was saved. Do not call the build tool again before the user says there is space: its "
+                "finished steps are kept, and it goes on from there. Tell the user this in one plain sentence."), True
     if j.get("error") and j.get("retried"):
         return failed_text(j["error"]), True
     if not res:

@@ -1435,6 +1435,7 @@
  "err.empty": "The model returned an empty reply. Send your message again, or pick another model.",
  "err.build_hung": "{say_what} could not be finished because the build stopped answering twice, so close meshpool, open it again and ask for it once more.",
  "err.build_hung_draft": "{say_what} could not be finished because the build stopped answering twice, so a draft is in your folder. Ask meshpool to finish it.",
+ "err.build_disk": "{say_what} could not be finished because the disk is full. Free some space, then ask for it again.",
  "err.build_closed": "{say_what} could not be finished because meshpool was closed. Try again.",
  "err.build_office": "{say_what} could not be finished because LibreOffice stopped. Try again.",
  "err.build_computer": "{say_what} could not be finished because the computer stopped the build. Try again.",

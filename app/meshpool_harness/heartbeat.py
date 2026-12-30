@@ -68,8 +68,11 @@ def _beat() -> None:
         tmp = f.with_name(f".heartbeat.{os.getpid()}.tmp")
         tmp.write_text(json.dumps(rec), encoding="utf-8")
         os.replace(tmp, f)
-    except OSError:
-        pass
+    except OSError:                       # a full disk: the file's time still says that the engine lives (Watch), or a
+        try:                              # working build was ended as one that hangs
+            f.touch()
+        except OSError:
+            pass
 
 
 def trace(kind: str, **kw) -> None:
