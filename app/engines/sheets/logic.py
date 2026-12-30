@@ -126,7 +126,20 @@ class Logic(Parts, More, Meaning):
                 from meshpool_harness.core.swallowed import swallowed
                 swallowed(e, f"sheets.logic.{fn.__name__}")
                 del self.out[n:]
+        self._once()
         return self.out
+
+    def _once(self) -> None:
+        """One slip, one finding: a flipped sign is also "not worked out like the cells beside it", with the same repair in the same cell; and a figure
+        typed over a formula needs its formula back, whatever unit it was typed in."""
+        back = {f["where"] for f in self.out if f["rule"] == "typed" and (f["fix"] or {}).get("formula")}
+        told, keep = set(), set()
+        for f in sorted(self.out, key=lambda f: f["level"] == "question"):           # what is proved stands before what is asked
+            same = (f["where"], repr(sorted(f["fix"].items()))) if f["fix"] else id(f)
+            if same not in told and not (f["rule"] == "scale" and f["where"] in back):
+                told.add(same)
+                keep.add(id(f))
+        self.out[:] = [f for f in self.out if id(f) in keep]
 
     # ---------------------------------------------------------------------------------------------- rows along time
     def _tables(self, *of) -> list:

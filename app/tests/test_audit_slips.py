@@ -340,3 +340,24 @@ def test_the_older_rule_on_typed_numbers_leaves_what_a_note_explains(name):
 def test_the_older_rule_leaves_an_opening_balance():
     from engines.sheets import truth
     assert truth.hardcode_findings(A.loop_on_purpose(), {}) == []
+
+
+# ------------------------------------------------------------------------------------------------ one slip, one finding
+@pytest.mark.parametrize("trade", list(A.TRADES))
+@pytest.mark.parametrize("k", [1, -1])
+def test_a_flipped_sign_is_told_once(tmp_path, trade, k):
+    plan = A.TRADES[trade]()
+    sheet, cell, value, back = plan.slip("sign", k % plan.n)
+    found = A.at(A.check(tmp_path, A.plant(plan.wb, (sheet, cell, value))), sheet, cell)
+    assert len(found) == 1 and found[0]["fix"]["formula"] == back, A.told(found)
+
+
+@pytest.mark.parametrize("cells", [("H26",), ("H26", "I26"), ("P15",)])
+def test_a_figure_typed_over_a_formula_gets_its_formula_back_whatever_its_size(tmp_path, cells):
+    wb = A.big(2, 24, 20)
+    want = {}
+    for n, c in enumerate(cells):
+        want[c] = wb["Unit 2"][c].value
+        wb["Unit 2"][c] = 12345 + n
+    found = A.at(A.check(tmp_path, wb), "Unit 2", *cells)
+    assert {f["fix"]["cell"].rpartition("!")[2]: f["fix"].get("formula") for f in found} == want and len(found) == len(cells), A.told(found)
