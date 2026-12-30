@@ -85,8 +85,7 @@ class GuardsMixin:
         import hashlib
         # steps in a row whose every call (tool and arguments) was already made this turn: going over old ground. A
         # step that reads a new file or runs a new command is exploring, not stuck (_budget_escalation)
-        keys = [str(c.get("function", {}).get("name", "")) + ":" + str(c.get("function", {}).get("arguments", ""))[:2000]
-                for c in calls]
+        keys = [RP.call_key(c.get("function", {}).get("name", ""), c.get("function", {}).get("arguments", "")) for c in calls]
         made = g.setdefault("call_keys", set())
         fresh = any(k not in made for k in keys) or any(
             _waiting(c, o) for c, o in zip(calls, outs))   # polling a long build is not circling
@@ -106,8 +105,7 @@ class GuardsMixin:
             g["np"], g["sigs"], g["b_edits"] = 0, [], self.ws.edits
             return
         g["np"] = g.get("np", 0) + 1
-        sig = "|".join(str(c.get("function", {}).get("name", "")) + ":" + str(c.get("function", {}).get("arguments", ""))[:2000]
-                       for c in calls) + "#" + hashlib.md5("\x00".join(map(str, outs)).encode("utf-8", "replace")).hexdigest()
+        sig = "|".join(keys) + "#" + hashlib.md5("\x00".join(map(str, outs)).encode("utf-8", "replace")).hexdigest()
         g["sigs"] = (g.get("sigs", []) + [sig])[-12:]
 
     def _break_loop(self, calls: list, g: dict, turn: dict) -> str:
@@ -393,7 +391,7 @@ class GuardsMixin:
         MH_REPEAT_SHAPE=1   a shell command that differs only in its numbers counts as the same call;
         MH_FAILURE_HINT=1   the second identical failure gets a note to change approach."""
         f = c.get("function", {})
-        key = str(f.get("name", "")) + ":" + str(f.get("arguments", ""))[:2000]
+        key = RP.call_key(f.get("name", ""), f.get("arguments", ""))
         if os.environ.get("MH_REPEAT_SHAPE") == "1" and f.get("name") in ("shell", "exec_command", "bash", "bash_many"):
             key = re.sub(r"\d+", "#", key)
         if f.get("name") in ("shell", "exec_command", "bash", "bash_many"):
@@ -1001,7 +999,7 @@ class GuardsMixin:
         for c in calls:
             f = c.get("function", {})
             if not _waiting(c):                          # polling a long command or build is waiting, not repeating
-                g["hist"].append(f.get("name", "") + ":" + str(f.get("arguments", ""))[:500])
+                g["hist"].append(RP.call_key(f.get("name", ""), f.get("arguments", ""), 500))
         if _c.E2E:                                          # the same lookup over and over, spread among other calls
             seen = g.setdefault("dups", {})
             for c in calls:

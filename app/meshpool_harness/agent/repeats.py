@@ -51,6 +51,49 @@ def asked_runs(asked: str) -> int:
     return max(n, 10 if _AGAIN.search(t) else 0)
 
 
+def call_key(name: str, args: str, most: int = 2000) -> str:
+    """One call, by its name and its arguments. Long arguments are cut and end in two marks of the whole: one that stays when only
+    numbers change (letters) and one that never does (digits). Two long scripts with the same first page are two scripts: thirty
+    of them were refused as "this command has run 12 times"."""
+    args = str(args or "")
+    if len(args) <= most:
+        return f"{name}:{args}"
+    def mark(t):
+        return hashlib.md5(t.encode("utf-8", "replace")).hexdigest()
+    kind = mark(re.sub(r"\d+", "#", args)).translate(str.maketrans("0123456789", "ghijklmnop"))
+    return f"{name}:{args[:most]}~{kind}~{int(mark(args), 16)}"
+
+
+_SCRIPTS = re.compile(r"(?i)\.(?:py|sh|js|mjs|ts|rb|r|pl|ps1|bat|exe)$")
+_CLOCK = re.compile(r"\b(?:time|timeit|perf_counter|hyperfine|benchmark|bench)\b")
+_NAMED = re.compile(r"'([^'\n]+)'|\"([^\"\n]+)\"|((?:\\.|[^\s'\"|;&<>()=])+)")
+
+
+def looks_at_file(root, words: str) -> bool:
+    """The command reads a file of the folder: it names one that is there, runs no script and measures no time. What it
+    answers comes out of the file, so other figures are another part of it and not the same sum with another number."""
+    words = str(words or "")[:20000]
+    if _CLOCK.search(words):
+        return False
+    found = False
+    for m in _NAMED.finditer(words):
+        name = (m[1] or m[2] or re.sub(r"\\(.)", r"\1", m[3] or "")).strip()
+        for one in [name, *(a or b for a, b in re.findall(r"'([^'\n]+)'|\"([^\"\n]+)\"", name))]:      # python3 -c "open('log.txt')"
+            if not 2 < len(one) < 240:
+                continue
+            if _SCRIPTS.search(one):
+                return False
+            try:
+                found = found or os.path.isfile(os.path.join(str(root), os.path.expanduser(one)))
+            except (OSError, ValueError):
+                continue
+    return found
+
+
+_FIGURE = re.compile(r"\d[\d.,]*")
+FULL = 6                     # so many new figures in one answer: a statement, a page of a table
+
+
 def same_but_for_time(out: str) -> str:
     """A fingerprint of an answer that leaves out times and hashes: "1 failed in 1.2s" and "1 failed in 1.3s" are the same
     answer. "starting" and "ready" are not, and neither are 4.31 and 4.32: a rate or a multiple is the answer."""
