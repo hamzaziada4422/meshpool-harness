@@ -515,7 +515,7 @@ def stage_of(fail: dict) -> str:
     if str(fail.get("rule", "")).startswith("logic:"):
         return "integrity"
     return _stage(fail.get("rule", ""), fail.get("message", ""),
-                  "substance" if str(fail.get("rule", "")).startswith("asked:") else "hygiene")
+                  "substance" if str(fail.get("rule", "")).startswith(("asked:", "figure:")) else "hygiene")
 
 
 def by_stage(report: dict) -> dict:
@@ -643,7 +643,9 @@ class Gate:
 
     def __init__(self, root, since: float, session_dir=None, render: bool | None = None, request: str = "",
                  before: set | None = None, scope: str = "", allow=None,
-                 told=lambda name: False, own=None, words: str = "", sent=(), was=None, printed=None, read=None):
+                 told=lambda name: False, own=None, words: str = "", sent=(), was=None, printed=None, read=None,
+                 said: str = "", heard=(), turn=None, stopped=None):
+        self.said, self.heard, self.turn, self.stopped = said, heard, turn, stopped     # for the trace of a deck's figures (deck_trace.look)
         self.printed = printed or {}       # the figures the app read from the pictures of this chat (photo_figures.seen)
         self.was = was                     # was(path) -> what the file held before this turn (checkpoints.was)
         self.sent = sent                   # the files the person sent in this chat
@@ -683,8 +685,15 @@ class Gate:
 
     def _look(self) -> dict:
         self._mend()
-        return review(self.root, self.since, self.render, self.request, self.before, self.scope, self.words, self.sent, self.was,
-                      read=self._reader)
+        return self._trace(review(self.root, self.since, self.render, self.request, self.before, self.scope, self.words, self.sent, self.was,
+                                  read=self._reader))
+
+    def _trace(self, report: dict) -> dict:
+        """Every figure of the decks, looked up in the files of the chat."""
+        from meshpool_harness import deck_trace
+        deck_trace.look(report, self.root, self.since, sent=self.sent, words=self.said or self.words or _words(self.scope, self.request),
+                        heard=self.heard, scope=self.scope, was=self.was, there=self.before or (), kept=self.session_dir, turn=self.turn, stopped=self.stopped)
+        return report
 
     def hold(self, must: list, asked: str) -> None:
         """Keep the files as they are now: a repair starts, asked for in the message `asked`, by the checks for the files
@@ -696,13 +705,14 @@ class Gate:
 
     def settle(self) -> list:
         """After a repair: check again, and put back each file it did not make better. Returns the files put back."""
-        keep, self.keep = self.keep, None
+        keep = self.keep
         old = {f["file"] for f in (self.report or {}).get("files") or []}
         same = {str(p) for p, was in (keep.was if keep else {}).items() if p.is_file() and p.read_bytes() == was[0]}
         kept = list((self.report or {}).get("kept") or [])
         self.report = self._look()
+        self.keep = None         # only now: Stop can end the look, and the files from before the repair are still wanted then
         if keep is None:
-            return []
+            return self._booked([])
         by = {str(self.root / f["file"]): f for f in self.report["files"]}
         none = {"fails": []}
         back = keep.settle(lambda p: score(by.get(str(p), none)), any(f["file"] not in old for f in self.report["files"]),
@@ -711,10 +721,20 @@ class Gate:
             self.report = self._look()
         # put back now, or earlier and still so: a later repair that was kept makes the earlier note untrue
         self.report["kept"] = [k for k in kept if k not in {str(p) for p in back} and k in same] + [str(p) for p in back]
+        return self._booked(back)
+
+    def _booked(self, back: list) -> list:
+        """After the end another check can have a file changed or put back (agent/look.py): the line counts the deck that is there."""
+        if self.done:
+            from meshpool_harness import deck_trace
+            deck_trace.close(self.report, self.session_dir)
         return back
 
     def step(self, reply: str | None = None) -> str:
+        from meshpool_harness import deck_trace
         if self.done:
+            if deck_trace.recheck(self.report, self.root, self._trace, self.session_dir):     # another check had the deck changed
+                self.note = answer_note(self.report, self.lang)
             return ""
         self.settle()
         if not self.report["files"]:
@@ -726,6 +746,8 @@ class Gate:
                              if self.told(Path(f["file"]).name) else f for f in self.report["files"]]}
             from meshpool_harness.photo_figures import look_again
             tell = tell_message(self.report, reply) + look_again(self.report, self.root, self.printed)
+            untraced = deck_trace.tell(self.report)
+            tell += "\n" + untraced if untraced else ""
             stages = by_stage(ask)
             first = next(iter(stages), "")              # by_stage keeps review order: the earliest failing stage
             if first and (self.allow is None or self.allow(first, [x for v in stages.values() for x in v], stages)):
@@ -753,6 +775,7 @@ class Gate:
         self.done = True
         self.note = answer_note(self.report, self.lang)
         to_footer(self.report)
+        deck_trace.close(self.report, self.session_dir)
         if self.session_dir:
             record(self.session_dir, self.report, self.rounds)
         return ""
@@ -767,18 +790,29 @@ def run(root, since: float, ask, session_dir=None, render: bool | None = None, s
     undone gets the files whose last repair was put back, for closing()."""
     if not enabled():
         return ""
-    g = Gate(root, since, session_dir, render, request, before, scope=scope, read=read)
+    from meshpool_harness import deck_trace
+    from meshpool_harness.agent.core import Interrupted
+    g = Gate(root, since, session_dir, render, request, before, scope=scope, read=read, stopped=stopped)
     while True:
-        msg = g.step()
+        try:
+            msg = g.step()
+        except Interrupted:             # Stop while the figures were looked up
+            break
         if not msg or stopped():
             break
         ask(msg)
         if stopped():
             break
     if not g.done:                      # stopped mid-way: a half-made repair is not kept, what is known is recorded
-        g.done = True
-        if g.keep is not None:
-            g.settle()
+        g.done, g.stopped = True, deck_trace.a_moment()
+        try:
+            if g.keep is not None:
+                g.settle()
+        except Interrupted:             # more to read than somebody who pressed Stop waits for: nobody knows if the repair is better
+            g.stopped = False
+            g.keep.settle(lambda p: (99, 99, 99))
+            g.report = g._look()
+        deck_trace.close(g.report or {}, g.session_dir)
         if g.report and g.session_dir:
             record(g.session_dir, g.report, g.rounds)
         g.note = answer_note(g.report or {}, g.lang)
