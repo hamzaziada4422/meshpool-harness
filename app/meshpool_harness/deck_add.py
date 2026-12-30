@@ -27,9 +27,10 @@ MARK = "added:"                                       # p:cSld name of a slide m
 FROM = "meshpool-pdf:"                                # the deck's identifier: which PDF it was made from
 MOST = 12                                             # slides in one call
 KINDS = ("column", "bar", "stacked_column", "stacked_bar", "line", "area", "pie", "doughnut")
-SHAPE = ('new=[{"after": 3, "title": "Two plans cover most customers", "body": ["Basic is for one branch", "Pro adds stock"], '
-         '"chart": {"kind": "column", "categories": ["Basic", "Pro"], "series": {"EGP a month": [900, 2400]}}, '
-         '"source": "Price list, December 2026"}]')
+SHAPE = ('new=[{"after": 3, "title": "<what the slide says, one line>", "body": ["<short line>", "<short line>"], '
+         '"chart": {"kind": "column", "categories": ["<name>", "<name>"], "series": {"<what is measured, unit>": [12, 34]}}, '
+         '"source": "<where the figures are from>"}]')
+MANY = 300                                            # characters of a slide that the list of slides shows
 _DIGITS = str.maketrans("٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹", "01234567890123456789")
 _AR = re.compile(r"[\u0600-\u06ff\u0750-\u077f\ufb50-\ufdff\ufe70-\ufefc]")
 _FR = re.compile(r"[éèêàçùœ]|\b(?:les?|la|des|une?|du|et|pour|par|sur|dans)\b", re.I)
@@ -173,6 +174,9 @@ def read(new) -> list:
         it.table = _table(x["table"]) if x.get("table") else None
         if not title:
             raise Unclear("Each new slide needs a title that says its message in one line.")
+        left = [w for w in [title, it.source, *it.body, *(it.chart or {}).get("categories", []), *(it.chart or {}).get("series", {})] if re.fullmatch(r"<.*>", str(w))]
+        if left:
+            raise Unclear(f"{left[0]} is only the example. Write what the slide really says.")
         if not (it.body or it.chart or it.table):
             raise Unclear(f'The slide "{title}" has only a title. Give body (a list of short lines), chart or table with it.')
         out.append(it)
@@ -561,8 +565,9 @@ def listing(deck) -> list:
     out = []
     for i, p in enumerate(look.pages):
         t = titles.get(i)
-        rest = " ".join(x.text.strip() for x in p if x.text.strip() and x is not t and not x.keep)
-        out.append((t.text.strip() if t is not None else "", " ".join(rest.split())[:120]))
+        mine = {id(t), *(id(x) for x in getattr(t, "parts", None) or [])}
+        rest = " ".join(x.text.strip() for x in p if x.text.strip() and id(x) not in mine and not x.keep)
+        out.append((t.text.strip() if t is not None else "", " ".join(rest.split())[:MANY]))
     return out
 
 
@@ -572,8 +577,9 @@ def words_of(deck) -> str:
     return "\n".join(t.text for s in Presentation(str(deck)).slides if not (s._element.cSld.get("name") or "").startswith(MARK) for t in _things(s))
 
 
-def pages_of(pdf) -> list:
-    """The same for the PDF itself, without LibreOffice: the tallest line in the upper third is the title."""
+def pages_of(pdf) -> list | None:
+    """The same for the PDF itself, without LibreOffice: the tallest line in the upper third is the title. None when it is in Arabic: a PDF
+    keeps those letters as they are drawn, and only the deck made from it has the words right."""
     from meshpool_harness import pdfium_lock as PL
     out = []
     with PL.document(pdf) as doc:
@@ -581,16 +587,15 @@ def pages_of(pdf) -> list:
             page = doc[i]
             tp = page.get_textpage()
             try:
-                high, rows = page.get_height(), []
-                for k in range(min(tp.count_rects(), 400)):
-                    a, b, c, d = tp.get_rect(k)
-                    text = " ".join(tp.get_text_bounded(a, b + (d - b) * 0.35, c, d - (d - b) * 0.35).split())
-                    if text:
-                        rows.append((high - d, d - b, a, text))
-                top = max((x for x in rows if x[0] < high / 3), key=lambda x: (round(x[1]), -x[0]), default=None)
-                line = [x for x in rows if top and abs(x[0] + x[1] / 2 - top[0] - top[1] / 2) < top[1] * 0.5]
-                line.sort(key=lambda x: x[2], reverse=any(_AR.search(x[3]) for x in line))
-                out.append((" ".join(x[3] for x in line), " ".join(x[3] for x in rows if x not in line)[:120]))
+                lines = [" ".join(x.split()) for x in tp.get_text_range().splitlines() if x.strip()]
+                if _AR.search(" ".join(lines)):
+                    return None
+                high = page.get_height()
+                rows = [tp.get_rect(k) for k in range(min(tp.count_rects(), 400))]
+                top = max((x for x in rows if high - x[3] < high / 3), key=lambda x: (round(x[3] - x[1]), x[3]), default=None)
+                seen = set(re.findall(r"\w+", tp.get_text_bounded(*top))) if top else set()
+                title = max(lines, key=lambda x: len(seen & set(re.findall(r"\w+", x))), default="") if seen else ""
+                out.append((title, " ".join(x for x in lines if x != title)[:MANY]))
             finally:
                 tp.close()
                 page.close()

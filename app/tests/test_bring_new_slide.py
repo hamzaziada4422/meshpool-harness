@@ -242,3 +242,44 @@ def test_a_powerpoint_file_goes_to_the_engine_as_before(proj, monkeypatch):
     monkeypatch.setattr(O, "_engine", lambda kind, request, files=None, *a: (asked.append((kind, request, files)), ("made", False))[1])
     assert O.add_slides("deck.pptx", "a slide about pricing", 2, ["prices.xlsx"]) == ("made", False)
     assert asked == [("slides", "[add to deck: deck.pptx] a slide about pricing (2 slides)", ["deck.pptx", "prices.xlsx"])]
+
+
+# ---------------------------------------------------------------- what the next message is told
+def test_the_note_of_a_deck_from_a_pdf_names_the_way_to_a_new_slide(proj):
+    from meshpool_harness import deck_state as DS
+    BF.deck(proj / "deck.pdf", 3)
+    O.add_slides("deck.pdf", "x", new=[NEW])
+    said = DS.note(str(proj / "deck.pptx"), proj, "one more slide", "made")
+    assert "made from a PDF" in said and "`new`" in said and f"3. {NEW['title']}" in said and "$TMPDIR" not in said, said
+    BF.office_deck(proj / "own.pptx")
+    assert DS.note(str(proj / "own.pptx"), proj, "one more slide", "sent").endswith(DS.THEIRS)
+
+
+def test_a_path_that_is_not_right_finds_the_sent_file_or_names_it(proj, monkeypatch, tmp_path):
+    sent = tmp_path / "home" / "runs" / "_uploads" / "chat-7"
+    sent.mkdir(parents=True)
+    BF.deck(sent / "Results deck.pdf", 3)
+    monkeypatch.setattr(O._CALL, "sent", [str(sent / "Results deck.pdf")], raising=False)
+    said, failed = O.add_slides("uploads/results deck.pdf", "x", new=[NEW])
+    assert not failed and files(proj) == ["Results deck (updated).pdf", "Results deck.pptx"], said
+    said, failed = O.add_slides("the deck.pdf", "x", new=[NEW])
+    assert failed and str(sent / "Results deck.pdf") in said and "cannot change it" not in said, said
+    monkeypatch.setattr(O._CALL, "sent", [], raising=False)
+    said, failed = O.add_slides("the deck.pdf", "x", new=[NEW])
+    assert failed and "There is no file the deck.pdf" in said, said
+
+
+@pytest.mark.parametrize("look", list(BF.LOOKS))
+def test_the_pages_are_listed_with_their_own_words(proj, looks, look):
+    (proj / "deck.pdf").write_bytes(looks[look].read_bytes())
+    said, failed = O.add_slides("deck.pdf", "a slide about pricing")
+    assert not failed and "2,400" in said and files(proj) == ["deck.pdf"], said
+    want = ["نمت الإيرادات", "القاهرة تحقق ثلث المبيعات", "الجيزة 64 71"] if look == "arabic" else \
+        ["2. Revenue grew 18% to EGP 412m: ", "4. Cairo brings a third of sales: ", "Giza 64 71"]
+    assert not [w for w in want if w not in said], said
+
+
+def test_the_example_sent_back_is_not_put_on_a_slide(proj):
+    BF.deck(proj / "deck.pdf", 3)
+    said, failed = O.add_slides("deck.pdf", "x", new=DA.SHAPE.removeprefix("new="))
+    assert failed and "only the example" in said and files(proj) == ["deck.pdf"], said
