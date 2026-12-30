@@ -315,9 +315,66 @@ def test_a_text_that_is_two_things_says_so_in_a_chart():
         assert says in str(e.value) and "Price" in str(e.value)
 
 
+def test_names_in_braces_work_wherever_words_come_in(here):
+    d = Deck()
+    d.figures({"rev": ("model.xlsx", "Valuation!C2"), "goal": "EUR 9.5m"})
+    d.cover("Grow from {rev}", "To {goal} by 2027")
+    d.section("Now {rev}")
+    p = d.page("We reach {rev} in 2026", source="Model, {rev}", notes="Say {goal}")
+    a, b, c = p.body.rows(1, 1, 2)
+    p.numbers(a, ("{rev}", "against {goal}", ""), ("{goal}", "goal", ""))
+    p.callout(b, "If {goal} holds", head="Goal {goal}")
+    l, r = c.cols(1, 1)
+    p.bars(l, ["Now {rev}", "Goal"], {"Revenue": ["rev", "goal"]}, title="Revenue against {goal}, EUR m")
+    p.text(r, "From {rev}", ["to {goal}"], head="Path to {goal}")
+    saved(d, "all.pptx")
+    prs = Presentation("all.pptx")
+    said = " | ".join(sh.text_frame.text for sl in prs.slides for sh in sl.shapes if sh.has_text_frame).replace("\u00a0", " ") + prs.slides[2].notes_slide.notes_text_frame.text
+    chart = next(sh.chart for sh in prs.slides[2].shapes if sh.has_chart)
+    assert "{" not in said and said.count("EUR 9.5m") >= 8 and list(chart.plots[0].categories)[0] == "Now EUR 8.9m" and "Revenue against EUR 9.5m, EUR m" in said
+
+
+def test_a_name_in_braces_that_is_misspelt_or_too_early_is_a_fault(here):
+    d = Deck()
+    d.page("We reach {goal} soon enough")
+    d.figures({"revenue": "EUR 8.9m", "goal": "EUR 9.5m"})
+    p = d.page("We made {revnue} this year")
+    p.text(p.body, "The set {a, b} and the key {id} and {revenue}.")
+    faults = [f for f in d.faults if "typed" in f[1]]
+    assert sorted(n for n, _ in faults) == [1, 2]
+    assert any("{revnue}" in w and '"revenue"' in w for _, w in faults) and any("{goal}" in w for _, w in faults)
+
+
+def test_a_figure_from_a_cell_is_not_looked_for_in_other_files(here):
+    """The cell is its source. With only facts.md given, a right figure from the workbook was "not found in facts.md"."""
+    Path("facts.md").write_text("Prices rose 3%.")
+    d = Deck()
+    d.given("facts.md")
+    d.figures({"revenue": ("model.xlsx", "Valuation!C2")})
+    p = d.page("Revenue reached {revenue} in 2026", source="Model")
+    p.text(p.body, *WORDS)
+    saved(d, "cells.pptx")
+    assert not [w for _, w in d.notes if "not found" in w]
+
+
 def test_a_workbook_in_a_folder_is_found_by_the_name_given(here):
     Path("data").mkdir()
     Path("model.xlsx").rename("data/model.xlsx")
     d = Deck()
     d.given("data/model.xlsx")
     assert d.figures({"revenue": ("model.xlsx", "Valuation!C2")})["revenue"] == "EUR 8.9m"
+
+
+def test_a_deck_with_no_typed_number_in_any_part(here):
+    d = Deck()
+    d.given("model.xlsx")
+    d.figures({"before": ("model.xlsx", "Valuation!B2"), "now": ("model.xlsx", "Valuation!C2"), "was": ("model.xlsx", "Valuation!B4"), "margin": ("model.xlsx", "Valuation!C4"), "loads": ("model.xlsx", "Valuation!C5")})
+    p = d.page("Revenue reached {now}, and the margin {margin}", source="Model")
+    top, low = p.body.rows(1, 2)
+    p.numbers(top, ("{now}", "revenue", "{before} the year before"), ("{loads}", "loads", ""))
+    a, b = low.cols(1, 1)
+    p.line(a, ["2025", "2026"], {"Margin": ["was", "margin"]}, title="EBITDA margin, %")
+    p.table(b, [["Item", "2025", "2026"], ["Revenue", "{before}", "{now}"], ["Margin", "{was}", "{margin}"]], title="Key figures")
+    faults, _ = saved(d, "none.pptx")
+    assert faults == [] and _chart_values("none.pptx") == [[[pytest.approx(15.8), pytest.approx(18.3)]]]
+    assert {"EUR 7.6m", "EUR 8.9m", "15.8%", "18.3%", "12,480"} <= set(_texts("none.pptx"))

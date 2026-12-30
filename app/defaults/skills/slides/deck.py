@@ -407,7 +407,7 @@ class Deck:
         """One table of the deck's figures: f = d.figures({"revenue 2026": ("model.xlsx", "Valuation!B21"), "staff": "120", "gap": ("8 points", "26 - 18")}).
         A figure is a text, a text with its sum, or a cell, written as the cell shows it or in a form given as the third item:
         ("model.xlsx", "Valuation!B21", "EUR 0.0m"). Returns a dict of names to the text to write. bars, line and bridge take
-        f["staff"] or "staff" as a number. May be called again to add more."""
+        f["staff"] or "staff" as a number; titles, words and table cells take {staff} in braces. May be called again to add more."""
         self._figures_called = True
         hows, cells, table = self.__dict__.setdefault("_fig_how", {}), self.__dict__.setdefault("_fig_cells", {}), dict(table)
         taken = self._from_cells({str(name): val for name, val in table.items() if _is_cell(val)})
@@ -428,6 +428,8 @@ class Deck:
             self._figs[key] = _figure(text, key, how, number, heading)
             self._given.append((key, text))
             hows[key] = how
+            for n in self.__dict__.get("_braces", {}).pop(key, ()):
+                self._no_name(n, key, "give d.figures() before the pages")
         return self._figs
 
     def _from_cells(self, asked):
@@ -460,6 +462,28 @@ class Deck:
         if wrong:
             raise ValueError("\n".join(wrong[:8]) + (f"\nand {len(wrong) - 8} more" if len(wrong) > 8 else ""))
         return out
+
+    def _said(self, text, n=None):
+        """The words with every {name} that is exactly a name in d.figures() written as its figure. Any other brace stays."""
+        if "{" not in str(text) or isinstance(text, _Name):
+            return text
+        n = n or len(self.pages) + 1
+
+        def write(m):
+            name = m[1]
+            if name in self._figs:
+                return str(self._figs[name])
+            near = difflib.get_close_matches(name.lower(), [k.lower() for k in self._figs], 1, 0.85)
+            if near:
+                self._no_name(n, name, f'the nearest is "{next(k for k in self._figs if k.lower() == near[0])}"')
+            else:
+                self.__dict__.setdefault("_braces", {}).setdefault(name, []).append(n)
+            return m[0]
+        return re.sub(r"\{([^{}]+)\}", write, str(text))
+
+    def _no_name(self, n, name, what):
+        fault = (n, f"{{{name}}} stands on the slide as it is typed: no figure had that name there, {what}")
+        self.faults += [fault] * (fault not in self.faults)
 
     def given(self, *files, text=""):
         """The files the figures come from, relative to the folder the script runs in. text: the lines with a figure that the person wrote in the chat."""
@@ -741,6 +765,7 @@ class Deck:
 
     # ------------------------------------------------------------------------------------------------ the pages
     def cover(self, title, under="", layout="Cover"):
+        title, under = self._said(title), self._said(under)
         sl = self._add(layout, title)
         for ph in list(sl.placeholders):
             if ph.placeholder_format.idx:
@@ -769,6 +794,7 @@ class Deck:
 
     def page(self, title, source="", notes=""):
         """A page with its message as the title. source: where the figures come from, small at the foot."""
+        title, source, notes = self._said(title), self._said(source), self._said(notes)
         sl = self._add("Page", title)
         for ph in sl.slide_layout.placeholders:
             if "SLIDE_NUMBER" in str(ph.placeholder_format.type):
@@ -1536,11 +1562,13 @@ class Page:
 
     def text(self, box, *paras, head="", size=None):
         """Paragraphs; **bold** inside them works. head: a short heading above."""
+        head, paras = self._said(head), self._said(paras)
         self.made.append(("text", box, {"head": head, "words": _flat(paras)}))
         self._words(box, _flat(paras), head, size, False)
 
     def bullets(self, box, *items, head="", size=None):
         """Three to five points, each with its figure."""
+        head, items = self._said(head), self._said(items)
         self.made.append(("bullets", box, {"head": head, "words": _flat(items)}))
         self._words(box, _flat(items), head, size, True)
 
@@ -1567,6 +1595,7 @@ class Page:
     def callout(self, box, *paras, head=""):
         """Words on a tinted panel, as high as they need, beside a chart or table and never under the rest of a page: one
         condition or term, once in a deck. No summary and no decision, which the title says."""
+        head, paras = self._said(head), self._said(paras)
         self.made.append(("callout", box, {"head": head, "words": _flat(paras)}))
         self._panels(box, [box], [(head, _flat(paras))], f"the panel {_plain(head or _flat(paras)[0])[:40]!r}")
 
@@ -1734,6 +1763,7 @@ class Page:
 
     def numbers(self, box, *items):
         """Two to four headline figures side by side, or one under the other in a narrow box: ("9.1 million", "EBITDA in November", "budget 10.5")."""
+        items = self._said(items)
         self.made.append(("numbers", box, {"items": [[str(x) for x in it] for it in items]}))
         parts = [1] * len(items)
         under = len(items) > 1 and box.cols(*parts)[0].w < 1.3
@@ -1765,6 +1795,7 @@ class Page:
         """rows[0] is the header. Columns of figures are set right by themselves. title: what it shows and its unit, when the
         header's first cell does not say it. total=True: the last row is the total. mark: numbers of the rows (header 0) to
         bring out, or their first words. widths: shares, such as [3, 1, 1]."""
+        title, rows = self._said(title), [self._said(list(r)) for r in rows]
         self.made.append(("table", box, {"title": title, "rows": rows}))
         rows = [[("" if c is None else c if isinstance(c, _Name) else WORDS.get(str(c).strip(), str(c))) for c in r] for r in rows]
         nc = max(map(len, rows))
@@ -1853,6 +1884,7 @@ class Page:
         """Columns, or bars lying down with across=True. series: {"Budget": [..], "Actual": [..]}; the last one is the one that
         speaks, the others are grey. A series that never changes is a limit (a covenant, a minimum) and is drawn as a dashed line.
         highlight: the names or numbers of the bars to bring out when there is one series."""
+        title, names = self._said(title), self._said(list(names))
         series = self._plotted("bars", names, series, title, fmt)
         self.made.append(("bars", box, {"title": title, "names": list(names), "series": dict(series), "highlight": highlight}))
         T, fmt = XL_CHART_TYPE, fmt or _fits_all(series)
@@ -1909,6 +1941,7 @@ class Page:
     def line(self, box, names, series, title="", fmt="", low=None):
         """Lines over time; the last series is the one that speaks and the last point of each is labelled. A series that never
         changes is a limit, drawn dashed. low: where the axis starts, when it should not be worked out from the figures."""
+        title, names = self._said(title), self._said(list(names))
         series = self._plotted("line", names, series, title, fmt)
         self.made.append(("line", box, {"title": title, "names": list(names), "series": dict(series)}))
         limits, fmt = _limits(series), fmt or _fits_all(series)
@@ -1961,6 +1994,7 @@ class Page:
         """From one total to another: [("Budget", 10.5), ("Price", -1.6), ("Cost", 0.8), ("Actual", 9.7)]. The first and the last
         are totals, what is between them changes; a subtotal is ("Gross profit", 8.2, "total"). A rise is green and a fall
         red; where that is the wrong way round (a cost, a gap) say so: ("Not covered", 106, "bad"). It has to add up."""
+        title, steps = self._said(title), [self._said(tuple(st)) for st in steps]
         plotted = self._plotted("bridge", [st[0] for st in steps], {"": [st[1] for st in steps]}, title, fmt)[""]
         steps = [(st[0], v, *st[2:]) for st, v in zip(steps, plotted)]
         self.made.append(("bridge", box, {"title": title, "steps": [tuple(st) for st in steps]}))
@@ -2023,10 +2057,16 @@ class Page:
             f"{sp[0]} {'' if sp[4] or sp[1] < 0 else '+'}{say(sp[1])}" for sp in spans))[:900])
         return ch
 
+    def _said(self, words):
+        """A text, or a list or tuple of them, with each {name} written as its figure. What is no text stays what it is."""
+        if isinstance(words, (list, tuple)):
+            return type(words)(self._said(x) for x in words) if type(words) in (list, tuple) else words
+        return self.deck._said(words, self.n) if isinstance(words, str) else words
+
     def _plotted(self, part, names, series, title, fmt):
         """The series with a number for every f["name"], "name" and "EUR 8.9m", in the unit of the chart. That unit is what fmt, the
         name of the series or the title says; when none does, the largest one among its figures. A number stays as it is given."""
-        series = dict(series)
+        series = {self._said(n): vs for n, vs in dict(series).items()}
         if not any(isinstance(v, str) for vs in series.values() for v in vs):
             return series
         figs, read = self.deck._figs, {}
