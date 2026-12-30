@@ -4,14 +4,19 @@ by day, where the data lives (export, clear). server.py exposes them under /api/
 from __future__ import annotations
 
 import io
+import ipaddress
 import json
+import math
 import os
 import re
 import shutil
+import threading
 import time
 import urllib.error
 import urllib.request
 import zipfile
+from concurrent.futures import Future
+from datetime import date
 from pathlib import Path
 
 from meshpool_harness import assistant as AS
@@ -19,12 +24,12 @@ from meshpool_harness import config as C
 from meshpool_harness import fsio
 
 
-def swallowed(exc, where):                 # one debug-log line for an error carried on after (core/swallowed.py);
+def swallowed(exc, where, *, key=""):      # one debug-log line for an error carried on after (core/swallowed.py);
     try:                                   # imported here, when used, so importing this module stays as it was
         from meshpool_harness.core.swallowed import swallowed as _note
     except ImportError:                    # run on its own, outside the app: no debug log to write to
         return
-    _note(exc, where)
+    _note(exc, where, key=key)
 
 
 BILLING_URL = "https://meshpool.ai/auth/signin"    # where keys, billing and accounts are managed (never the chat site)
@@ -224,7 +229,168 @@ def set_capability(cid: str, on: bool) -> list[dict]:
 
 
 # ---------- spend ---------------------------------------------------------------------------------------------------------
-_SPEND = {"t": 0.0, "v": None}
+_SPEND = {"t": 0.0, "v": None}       # the last answer, and "kept": {account: (when, answer)} of the last minute
+
+
+def _quota_amount(value) -> float | None:
+    if isinstance(value, bool):
+        return None
+    try:
+        amount = float(value)
+    except (TypeError, ValueError, OverflowError):
+        return None
+    return amount if math.isfinite(amount) else None
+
+
+def _own_service(base: str) -> bool:
+    """True for meshpool's own service, and for a gateway on this computer."""
+    from meshpool_harness import providers as PV
+    from meshpool_harness.core.http import _is_loopback
+    host = PV.host(base).rstrip(".")
+    return host == "meshpool.ai" or host.endswith(".meshpool.ai") or _is_loopback(host)
+
+
+def _beside(base: str, path: str, query: str = "") -> str:
+    """The address of a page of the service: behind the path of `base`, with a query that `base` has already."""
+    from urllib.parse import urlsplit, urlunsplit
+    u = urlsplit(base)
+    return urlunsplit((u.scheme, u.netloc, u.path.rstrip("/") + path, "&".join(q for q in (u.query, query) if q), ""))
+
+
+def _read_quota(base: str, key: str) -> dict | None:
+    """What is spent and left, from the service's free read. None when it gives no figure: key_spend goes on without."""
+    from meshpool_harness.core import endpoint as EP
+    if not _own_service(base):
+        return None
+    try:
+        req = urllib.request.Request(_beside(base, "/usage/quota"),
+                                     headers={"Authorization": "Bearer " + key, "Accept": "application/json", "User-Agent": "Meshpool"})
+        with EP.urlopen(req, timeout=2) as resp:           # beside the reads below, so a slow one costs little
+            data = json.loads(resp.read(200_000).decode("utf-8", "replace"))
+    except Exception as exc:  # noqa: BLE001 - the key page and probe are still available
+        swallowed(exc, "ui.account_api.key_spend", key=key)
+        return None
+    if not isinstance(data, dict) or data.get("object") != "meshpool.quota":
+        return None
+
+    def figures(spent: str, budget: str) -> tuple[float | None, float | None]:
+        most = _quota_amount(data.get(budget))
+        return _quota_amount(data.get(spent)), None if most is None or most < 0 else most      # a limit below zero is none
+
+    seat = figures("seat_month_to_date_usd", "seat_monthly_budget_usd")
+    company = figures("month_to_date_usd", "monthly_budget_usd")
+    prepaid = str(data.get("billing_mode")).upper() == "PREPAID"
+    wallet = _quota_amount(data.get("wallet_balance_usd")) if prepaid else None      # else it limits nothing
+    own = seat[0] is not None or (company[0] is None and seat[1] is not None)
+    spent, budget = seat if own else company
+
+    models = []
+    rows = data.get("model_quota")
+    for row in rows if isinstance(rows, list) else []:
+        if not isinstance(row, dict):
+            continue
+        model_spent, model_budget = _quota_amount(row.get("spend_usd")), _quota_amount(row.get("budget_usd"))
+        if model_spent is not None and model_budget is not None and model_budget >= 0:
+            label = str(row.get("label") or row.get("alias") or "").replace(key, "***")
+            models.append({"label": label, "spent": model_spent, "budget": model_budget})
+    if spent is None and wallet is None:                 # a budget or a model alone does not say what is left: the key page can
+        return None
+
+    res = {"available": True, "spent": spent, "budget": budget, "source": "quota"}
+    if spent is not None:
+        res["own"] = own
+    if models:
+        res["models"] = models
+    remaining = {name: limit - used for name, (used, limit) in (("company", company), ("person", seat))
+                 if used is not None and limit is not None and math.isfinite(limit - used)}
+    if wallet is not None:
+        remaining["credit"] = wallet
+    # Every limit must be known: one whose spend is not known can be the lower one, however high it is.
+    if remaining and (wallet is not None or not prepaid) and all(limit is None or used is not None for used, limit in (seat, company)):
+        res["left"] = max(0.0, min(remaining.values()))
+    if not remaining and not prepaid and seat[1] is None and company[1] is None:      # no limit said: the key page may know one
+        try:
+            used, most = _key_info(base, key)
+            if used is not None and most is not None and math.isfinite(most - used) and most >= 0:
+                res["left"] = remaining["credit"] = max(0.0, most - used)
+        except Exception as exc:  # noqa: BLE001 - what is spent is known without it
+            swallowed(exc, "ui.account_api.key_spend", key=key)
+    for name in ("company", "credit", "person"):
+        if name in remaining and remaining[name] <= 0:
+            res.update(limit=name, no_credit=True)
+            break
+    return res
+
+
+# The days the account was billed for, kept a minute for one address and key. _DAILY holds a read that is still running
+# as well, so a slow service is asked once at a time.
+_DAILY: dict[tuple[str, str], tuple[float, Future[list[dict]]]] = {}
+_DAILY_LOCK = threading.Lock()
+
+
+def _read_billed_days(base: str, key: str) -> list[dict]:
+    """[{day, cost}] of the newest 7 days (UTC) with a cost, for every device; [] when the service does not say."""
+    from meshpool_harness.core import endpoint as EP
+    end = int(time.time())
+    try:
+        request = urllib.request.Request(_beside(base, "/usage/daily", f"start_time={(end // 86400 - 91) * 86400}&end_time={end}"),
+                                         headers={"Authorization": "Bearer " + key, "Accept": "application/json",
+                                                  "User-Agent": "Meshpool"})
+        with EP.urlopen(request, timeout=10) as response:
+            reply = json.loads(response.read(1_000_000))
+        if not isinstance(reply, dict) or reply.get("object") != "list" or not isinstance(reply.get("data"), list):
+            return []
+        rows = []
+        for row in reply["data"]:
+            if not isinstance(row, dict) or not row.get("date"):
+                continue
+            day, cost = row["date"], _quota_amount(row.get("cost_usd"))
+            try:
+                if date.fromisoformat(day).isoformat() != day:
+                    continue                            # no day as the service writes it: the other days count
+            except (TypeError, ValueError):
+                continue
+            if cost is None:
+                return []
+            if cost > 0:
+                rows.append({"day": day, "cost": cost})
+        return sorted(rows, key=lambda row: row["day"], reverse=True)[:7]
+    except Exception as exc:  # noqa: BLE001 - the daily figures are optional
+        swallowed(exc, "ui.account_api.billed_days", key=key)
+        return []
+
+
+def start_billed_days(pair: tuple[str, str] | None = None) -> Future[list[dict]] | None:
+    """The billed days, read in the background: the running or kept read for this address and key, else a new one.
+    None when there is nobody to ask, or another account's read is still running."""
+    from meshpool_harness.core.usage import key_id
+    base, key = pair or _pair() or ("", "")
+    if not key or not _own_service(base):
+        return None
+    identity = (_address(base), key_id(key))
+    with _DAILY_LOCK:
+        now = time.monotonic()
+        for old in [k for k, (until, _) in _DAILY.items() if until <= now]:
+            del _DAILY[old]
+        if identity in _DAILY:
+            return _DAILY[identity][1]
+        if any(not read.done() for _, read in _DAILY.values()):
+            return None
+        future: Future[list[dict]] = Future()
+
+        def read():
+            rows = _read_billed_days(base, key)
+            with _DAILY_LOCK:
+                _DAILY[identity] = (time.monotonic() + 60, future)
+                future.set_result(rows)
+
+        _DAILY[identity] = (math.inf, future)
+        try:
+            threading.Thread(target=read, daemon=True).start()
+        except RuntimeError:
+            del _DAILY[identity]
+            return None
+        return future
 
 
 def _key_info(base: str, key: str) -> tuple[float | None, float | None]:
@@ -250,34 +416,84 @@ def _key_info(base: str, key: str) -> tuple[float | None, float | None]:
     return num(info.get("spend")), num(info.get("max_budget"))
 
 
-def key_spend(force: bool = False) -> dict:
-    """What the Meshpool key has spent and its limit: from the gateway's key-info page when it has one, else from the
-    headers the model service adds to any reply (a one-token call, at most once a minute). {available: False} when the
-    service does not say; "no_credit": True when the account has no credit left (a spent limit, or the one-token call
-    was refused for it). The key is never returned."""
-    if not force and time.time() - _SPEND["t"] < 60 and _SPEND["v"] is not None:
-        return _SPEND["v"]
-    from meshpool_harness import providers as PV
-    res = {"available": False, "spent": None, "budget": None}
+_SPEND_LOCKS: dict[tuple[str, str], threading.Lock] = {}      # two pages at once: the second takes the first one's answer
+
+
+def _address(base: str) -> str:
+    """One name for one address: https://host/v1 and https://HOST:443/v1/ are the same place."""
+    from urllib.parse import urlsplit
     try:
-        key, base = PV.key(), PV.key_base()
-        if key:
-            try:                                   # a gateway without the page (404, a redirect) is not an error
-                sp, mx = _key_info(base, key)
-                if sp is not None:
-                    res.update(available=True, spent=round(sp, 4))
-                    if mx is not None:
-                        res["budget"] = round(mx, 2)
-            except Exception as _e:  # noqa: BLE001
-                swallowed(_e, "ui.account_api.key_spend")
-            if not res["available"]:
-                _probe_spend(res, key, base)
+        u = urlsplit(base)
+        port = "" if u.port in (None, {"https": 443, "http": 80}.get(u.scheme)) else f":{u.port}"
+        host = str(ipaddress.ip_address(u.hostname)) if ":" in (u.hostname or "") else u.hostname
+        return f"{u.scheme}://{host}{port}{u.path.rstrip('/')}" + (f"?{u.query}" if u.query else "")
+    except ValueError:
+        return base
+
+
+def _pair() -> tuple[str, str] | None:
+    """(address, key) now, None when they cannot be read. Read once for everything one page shows together."""
+    from meshpool_harness import providers as PV
+    try:
+        return PV.endpoint_pair()[:2]
     except Exception as _e:  # noqa: BLE001 - the page says "not available"; never an error for this
         swallowed(_e, "ui.account_api.key_spend")
-    if res["budget"] is not None and res["spent"] is not None and res["spent"] >= res["budget"]:
-        res["no_credit"] = True                    # nothing of the limit is left
-    _SPEND.update(t=time.time(), v=res)
+        return None
+
+
+def key_spend(force: bool = False, pair: tuple[str, str] | None = None) -> dict:
+    """What the Meshpool key has spent and its limit: from the service's free read (which also says what is left and
+    which limit is used up), else from the gateway's key-info page when it has one, else from the headers the model
+    service adds to any reply (a one-token call). An answer is kept for a minute for its account, also after a switch
+    and back. {available: False} when the service does not say; "no_credit": True when the account has no credit left
+    (a spent limit, or the one-token call was refused for it). The key is never returned."""
+    from meshpool_harness.core.usage import key_id
+    res = {"available": False, "spent": None, "budget": None}
+    base, key = pair or _pair() or ("", "")
+    account = (_address(base), key_id(key))
+    with _SPEND_LOCKS.setdefault(account, threading.Lock()):
+        kept, now = _SPEND.setdefault("kept", {}), time.time()
+        if _SPEND["v"] is None:
+            kept.clear()
+        for old, answer in list(kept.items()):
+            if now - answer[0] >= 60 and kept.get(old) is answer:      # another page may just have put a new one there
+                kept.pop(old, None)
+        if account in kept and not force:
+            return kept[account][1]
+        quota = _read_quota(base, key) if key else None
+        if quota is not None:
+            res = quota
+        elif key:
+            if not _key_page_or_probe(res, key, base):
+                return res                       # left half way: asked again at the next look
+        if res["budget"] is not None and res["spent"] is not None and res["spent"] >= res["budget"]:
+            res["no_credit"] = True                # nothing of the limit is left
+        kept[account] = (time.time(), res)       # also when the paid call failed half way: it was paid as well
+        _SPEND.update(t=time.time(), v=res)
     return res
+
+
+def _key_page_or_probe(res: dict, key: str, base: str) -> bool:
+    """Fill `res` from the key page, else from the headers of a one-token call, which is paid. False when that call was
+    left out: the free page did not answer in time, or the person has changed the account."""
+    try:
+        try:                                       # a gateway without the page (404, a redirect) is not an error
+            sp, mx = _key_info(base, key)
+            if sp is not None:
+                res.update(available=True, spent=round(sp, 4))
+                if mx is not None:
+                    res["budget"] = round(mx, 2)
+        except Exception as _e:  # noqa: BLE001
+            swallowed(_e, "ui.account_api.key_spend", key=key)
+            if isinstance(_e, OSError) and not isinstance(_e, urllib.error.HTTPError):
+                return False                           # no answer at all says nothing about the page: no paid call for that
+        if not res["available"]:
+            if _pair() not in (None, (base, key)):                       # not paid for an account the person has left
+                return False
+            _probe_spend(res, key, base)
+    except Exception as _e:  # noqa: BLE001 - the page says "not available"; never an error for this
+        swallowed(_e, "ui.account_api.key_spend", key=key)
+    return True
 
 
 def _probe_spend(res: dict, key: str, base: str) -> None:
@@ -298,13 +514,13 @@ def _probe_spend(res: dict, key: str, base: str) -> None:
     except urllib.error.HTTPError as e:
         try:
             from meshpool_harness.core import errtext as ET
-            said = ET.said(e.read(50_000).decode("utf-8", "replace"))
+            said = ET.said(e.read(50_000).decode("utf-8", "replace"), key)
             if e.code == 402 or (e.code == 429 and re.search(
                     r"budget (?:has been )?exceeded|budget_exceeded|out of credit|insufficient[_ ](?:credits?|balance|funds)",
                     said, re.I)):
                 res["no_credit"] = True
         except Exception as _e:  # noqa: BLE001
-            swallowed(_e, "ui.account_api._probe_spend")
+            swallowed(_e, "ui.account_api._probe_spend", key=key)
 
 
 def usage_by_day(days: int = 30) -> list[dict]:
