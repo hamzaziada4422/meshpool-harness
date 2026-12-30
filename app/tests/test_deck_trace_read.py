@@ -542,3 +542,75 @@ def test_what_was_said_in_the_chat_is_a_source_that_accuses_nobody():
     prs.slides[0].shapes[1].table.cell(1, 1).text = "8.9"
     t = D._trace(prs, [D._Source(name="the chat", text="Revenue was EUR 8.9m in 2026.", kind="chat")])
     assert [x.fact.place for x in t.traced] == ["the chat, line 1"]
+
+
+@pytest.mark.parametrize("line,want", [
+    ("Revenue reached EUR 8.94m in 2026, up from EUR 7.62m a year earlier.", [(8.94e6, "2026"), (7.62e6, "2025")]),
+    ("In 2026, revenue was EUR 8.94m compared with EUR 7.62m the previous year.", [(8.94e6, "2026"), (7.62e6, "2025")]),
+    ("Revenue rose from EUR 7.62m to EUR 8.94m in 2026.", [(7.62e6, ""), (8.94e6, "2026")]),
+    ("Revenue was EUR 8.94m in 2026 against EUR 7.62m.", [(8.94e6, "2026"), (7.62e6, "")]),
+    ("Revenue rose from EUR 7.62m in 2025 to EUR 8.94m in 2026.", [(7.62e6, "2025"), (8.94e6, "2026")]),
+])
+def test_the_figure_a_year_is_compared_with_is_not_of_that_year(line, want, tmp_path):
+    facts = _facts(tmp_path, "a.md", line + "\n")
+    assert [(round(f.value), f.period) for f in facts] == want and {f.words for f in facts} == {frozenset({"revenue"})}
+
+
+def test_a_clause_without_a_figure_lends_no_words_to_the_next(tmp_path):
+    a, b = _facts(tmp_path, "a.md", "Revenue reached EUR 8.94m, because the northern shops opened early, while net debt fell to EUR 2.79m.\n")
+    assert (a.words, b.words) == ({"revenue"}, {"net", "debt"})
+
+
+def test_a_report_as_word_file_and_as_pdf(tmp_path):
+    import docx
+    doc = docx.Document()
+    doc.add_heading("Annual report 2026", 1)
+    doc.add_paragraph("Revenue reached EUR 8.94m, up 17%.")
+    doc.add_paragraph("Share of sales by category:")
+    doc.add_paragraph("Dairy: 31%", style="List Bullet")
+    doc.add_paragraph("Snacks: 0%", style="List Bullet")
+    doc.save(tmp_path / "r.docx")
+    facts, why, _ = D._facts(D._Source(name="r.docx", path=str(tmp_path / "r.docx")))
+    assert not why and [(f.value, f.unit, f.period, f.place) for f in facts] == [
+        (8.94e6, "", "2026", "paragraph 2"), (17, "%", "2026", "paragraph 2"), (31, "%", "2026", "paragraph 4"), (0, "%", "2026", "paragraph 5")]
+    assert {"snack", "share"} <= facts[3].words
+    canvas = pytest.importorskip("reportlab.pdfgen.canvas")
+    c = canvas.Canvas(str(tmp_path / "r.pdf"))
+    c.drawString(72, 780, "Revenue reached EUR 8.94m in 2026 because the shops in the north and on the")
+    c.drawString(72, 766, "coast opened early, while net debt fell to EUR 2.79m.")
+    c.showPage()
+    c.drawString(72, 780, "Churn is 4.1%.")
+    c.save()
+    facts, why, _ = D._facts(D._Source(name="r.pdf", path=str(tmp_path / "r.pdf")))
+    assert not why and [(f.value, f.period, f.place) for f in facts] == [(8.94e6, "2026", "page 1"), (2.79e6, "2026", "page 1"), (4.1, "", "page 2")]
+
+
+def test_a_file_still_in_the_cloud_is_not_fetched(tmp_path, monkeypatch):
+    import os
+    import pathlib
+    (tmp_path / "accounts.csv").write_text(CSV, encoding="utf-8")
+    real = pathlib.Path.stat
+
+    class Cloud:
+        def __init__(self, st):
+            self.st_mode, self.st_size, self.st_file_attributes = st.st_mode, st.st_size, 0x400000
+    monkeypatch.setattr(pathlib.Path, "stat", lambda p, **kw: Cloud(real(p, **kw)) if p.name == "accounts.csv" else real(p, **kw))
+    monkeypatch.setattr(D, "_decoded", lambda p: pytest.fail("the file was opened"))
+    facts, why, _ = D._facts(D._Source(name="accounts.csv", path=os.fspath(tmp_path / "accounts.csv")))
+    assert facts == [] and "in the cloud" in why
+
+
+@pytest.mark.parametrize("text", ["1 " * 6000, "5% " * 6000, "@1" * 6000, "(5)" * 5000, " " * 20000 + "5%", "a, " * 6000 + "5%", "(" * 6000 + "5%" + ")" * 6000])
+def test_a_text_without_sentences_is_read_in_a_moment(text, tmp_path):
+    (tmp_path / "a.txt").write_text(text, encoding="utf-8")
+    at = time.process_time()
+    D._facts(D._Source(name="a.txt", path=str(tmp_path / "a.txt")))
+    assert time.process_time() - at < 5
+
+
+def test_a_long_csv_gives_the_rows_the_deck_speaks_of(tmp_path):
+    (tmp_path / "sales.csv").write_text("Shop,2025,2026\n" + "".join(f"Shop {i},{i * 7 % 900},{i * 3 % 800}\n" for i in range(1, 30001)), encoding="utf-8")
+    prs = Presentation()
+    _table(_slide(prs), [["Shop", "2025", "2026"], ["Shop 29000", 29000 * 7 % 900, 29000 * 3 % 800], ["Shop 12345", 12345 * 7 % 900, "1"]])
+    t = D._trace(prs, [D._Source(name="sales.csv", path=str(tmp_path / "sales.csv"))])
+    assert [x.state for x in t.found] == ["traced", "traced", "traced", "wrong"] and t.wrong[0].fact.place == "line 12346"

@@ -3088,7 +3088,7 @@ def _blank(s, spans):
 # ---- words
 _NO_WORD = frozenset("""the a an of in on at to by for from with and or as our we us its it is are was were be been being has have had this that these those than then there their they per each
  about around some roughly approximately approx nearly almost over more reach reached went go goes moved against versus vs compared until till stand stands stood came come comes want wants make makes made give gives gave show shows shown run runs ran also still now
- today year yearly annual annually annum month monthly figure figures key value values amount number data item items actual actuals company will would can could may might did does do so if when while which who
+ today earlier previous prior year yearly annual annually annum month monthly figure figures key value values amount number data item items actual actuals company will would can could may might did does do so if when while which who
  what how much many up into out within across between both all any one two three first second last next n
  le la les un une des du de et en au aux par pour sur est sont était avec dans ce cette nos notre plus moins environ an ans année contre atteint atteignent
  der die das den dem ein eine einer von im am zu mit und auf für ist sind war waren wir unser etwa rund jahr um gegen betrug beträgt erreicht erreichte
@@ -3212,7 +3212,8 @@ _VERB = re.compile(r"(?i)(?<!\w)(?:is|are|was|were|be|been|being|has|have|had|wi
                    r"adds?|added|made|makes?|needs?|needed|wants?|runs?|ran|gives?|gave|gets?|got|went|goes|kept|keeps?|lost|los\w+|won|wins?|costs? (?:us|about|around)|say|says|said|earns?|earned|increased?|decreased?|"
                    r"declined?|dropped|improved?|paid|pays?|spent|spends?|sold|sells?|bought|buys?|opened|closed|shows?|showed|est|sont|était|a atteint|ist|sind|war|waren|wird|stieg|كان|كانت|بلغ|بلغت|ارتفع|انخفض)(?!\w)")
 _AGAINST = r"(?:up |down )?(?:against|versus|vs\.?|compared (?:with|to)|than|from|gegen|contre|مقابل)\s(?=[^\d,.;]{0,14}\d)"
-_CUT = re.compile(r"(?i)(?:,\s|;|،)\s*(?P<then>" + _AGAINST + r")?|\s(?:but|while|whereas|as|mais|tandis que|aber|während)\s|\s[–—-]\s|\s(?P<weak>and|with|et|und)\s|\s(?P<against>" + _AGAINST + ")")
+_TURN = r"(?:but|because|although|while|whereas|mais|parce que|tandis que|aber|weil|obwohl|während|لأن|بينما|لكن)\s"
+_CUT = re.compile(r"(?i)(?:,\s|;|،)\s*(?:(?P<then>" + _AGAINST + r")|(?P<turn>" + _TURN + r"))?|\s(?P<turns>" + _TURN + r")|\sas\s|\s[–—-]\s|\s(?P<weak>and|with|et|und)\s|\s(?P<against>" + _AGAINST + ")")
 _SENTENCE = re.compile(r"(?<=[.!?؟؛;])\s+(?=\S)|[\n\v\r]+")
 _SHORTENED = re.compile(r"(?i)(?:\b(?:approx|ca|c|vs|incl|excl|no|nos|e\.g|i\.e|est|avg|mio|mrd|rs|cr|inc|ltd|st|dr|mr|fig|[a-z]))\.$")
 _LINKS_TO = re.compile(r"(?i)[\s,(]*(?:(?:in|for|by|at|during|through|of|as of|until|en|im|für|في|عام|سنة|بحلول)\s*)*[\s(]*")
@@ -3270,6 +3271,8 @@ _STARTS = re.compile(r"(?i)\s*(?:then\s+|also\s+)?(?:" + _VERB.pattern.partition
 _UNTIL = re.compile(r"(?i)\b(?:by|until|till|bis|d'ici)\s*$|بحلول\s*$")
 _BELONGS = re.compile(r"(?i)\s*(?:of|des?|du|der|von|من)\s")
 _MOVED = re.compile(r"(?i)(?<!\w)(?:grew|grow|rose|risen|increased|gained|fell|fallen|declined|decreased|dropped|improved|stieg|gestiegen|sank|gesunken|augmenté|progressé|baissé|reculé|passé|ارتفع\w*|انخفض\w*|تراجع\w*|زاد\w*)(?!\w)")
+_FROM = re.compile(r"(?i)(?<!\w)(?:from|von|de|من)\s*$")
+_YEAR_BEFORE = re.compile(r"(?i)^\s*(?:(?:a|one|the) year (?:earlier|before|ago)|(?:in the |the )?(?:previous|prior|last) year|un an plus tôt|l'année précédente|im vorjahr|قبل عام|العام السابق)")
 _AIM = re.compile(r"(?i)\bto (?:reach|hit|get to)\b")
 
 
@@ -3298,7 +3301,7 @@ def _sentence(whole, s, comma, heads, lead, near, over):
             if m.start() < at or inside(m.start()) != hole:
                 continue
             joins = any(x.linked and p.end <= m.start() + 1 and m.end() - 1 <= x.start for p, x in zip(inner, inner[1:]))
-            if not joins and any(at <= x.start < m.start() for x in inner):
+            if not joins and (m["turn"] or m["turns"] or any(at <= x.start < m.start() for x in inner)):
                 clauses.append((at, m.start(), against, hole, weak))
                 at, against, weak = m.end(), bool(m["against"] or m["then"]), bool(m["weak"])
         clauses.append((at, hi, against, hole, weak))
@@ -3363,7 +3366,12 @@ def _sentence(whole, s, comma, heads, lead, near, over):
             if after and ahead and "," in s[x.end:after[0]]:
                 after = None                                     # "2025 12%, 2026 14%"
             period = after[2] if after else ahead[2] if ahead and len(told) > 1 else next(iter(told)) if len(told) == 1 else ""
-            if not told:
+            came_from = level and _MOVED.search(s[:x.start]) and _FROM.search(_ABOUT.sub("", s[max(lo, x.start - 40):x.start]))
+            if period and not after and (came_from or against and period not in here):
+                period = ""                                      # "EUR 8.9m in 2026, up from EUR 7.6m": the 7.6 is not of 2026
+                if len(told) == 1 and _YEAR_BEFORE.search(s[x.end:hi]) and re.fullmatch(r"\d{4}", next(iter(told))):
+                    period = str(int(next(iter(told))) - 1)
+            elif not told:
                 period = next((h.period for h in around if h.period), "")
             if kinds.get(period):
                 own = own | {kinds[period]}
