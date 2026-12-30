@@ -730,15 +730,99 @@ def _docx(p: Path, ocr_mode: str = "auto") -> str:
                 out.append(f"[{label}] {t}")
     out += _docx_notes(p)
     if revs[0] or revs[1]:
+CHANGES = 200                              # tracked changes and comments listed
+
+
+def _docx_changes(d) -> list[str]:
+    """Each tracked change: who, when, what and in which sentence. The text itself reads as if all were accepted, so a word
+    somebody struck out ("30 days") was nowhere to be seen."""
+    said = {"ins": "added", "del": "deleted", "moveFrom": "moved away"}
+    rows: list = []
+    parts = [d.element.body] + [x._element for s in d.sections for x in (s.header, s.footer) if not x.is_linked_to_previous]
+    for root in parts:
+        before = None
+        for e in root.iter(*(_W + k for k in said)):
+            if e.getparent().tag in (_W + "rPr", _W + "trPr"):
+                continue                               # the mark of a paragraph or a table row; its words have marks of their own
+            kind = e.tag[len(_W):]
+            text = _w_text(e) if kind == "ins" else "".join(t.text or "" for t in e.iter(_W + "t", _W + "delText"))
+            if not text.strip():
+                continue
+            who = (kind, e.get(_W + "author") or "", (e.get(_W + "date") or "")[:10])
+            para = next(e.iterancestors(_W + "p"), None)
+            if rows and before is not None and before is e.getprevious() and rows[-1][0] == who:
+                rows[-1][1] += text                    # one change cut into pieces by its formats
+            else:
+                rows.append([who, text, "" if para is None else " ".join(_w_text(para).split())])
+            before = e
+    if not rows:
+        return []
+    out = []
+    for (kind, name, day), text, line in rows[:CHANGES]:
+        text = " ".join(text.split())
+        near = "" if not line or line == text else f", in \"{_near(line, text if kind == 'ins' else '')}\""
+        out.append(f"- {name or 'Somebody'}{f' ({day})' if day else ''} {said[kind]} \"{text[:300]}{'...' if len(text) > 300 else ''}\"{near}")
+    if len(rows) > CHANGES:
+        out.append(f"- ... and {len(rows) - CHANGES} more")
+    return ["\n## Tracked changes\n" + "\n".join(out)]
+
+
+def _near(line: str, text: str, room: int = 140) -> str:
+    """The part of a paragraph around these words."""
+    if len(line) <= room:
+        return line
+    at = max(0, line.find(text)) if text else 0
+    a = max(0, at - room // 3)
+    return ("..." if a else "") + line[a:a + room].strip() + ("..." if a + room < len(line) else "")
+
+
+def _docx_comments(d) -> list[str]:
+    """Each comment with its author and the words it stands beside; a reply and a resolved one are named as that."""
+    found = list(d.comments) if hasattr(d, "comments") else []
+    if not found:
+        return []
+    beside: dict = {}
+    on: set = set()
+    for e in d.element.body.iter():
+        if e.tag == _W + "commentRangeStart":
+            on.add(e.get(_W + "id"))
+            beside.setdefault(e.get(_W + "id"), [])
+        elif e.tag == _W + "commentRangeEnd":
+            on.discard(e.get(_W + "id"))
+        elif e.tag == _W + "t" and on:
+            for i in on:
+                beside[i].append(e.text or "")
+        elif e.tag == _W + "p" and on:
+            for i in on:
+                beside[i].append(" ")
+    state: dict = {}
+    for r in d.part.rels.values():
+        if r.reltype.endswith("/commentsExtended") and not r.is_external:
+            from lxml import etree
+            for x in etree.fromstring(r.target_part.blob, etree.XMLParser(resolve_entities=False, no_network=True)):
+                a = {k.rpartition("}")[2]: v for k, v in x.attrib.items()}
+                state[a.get("paraId")] = (a.get("done") in ("1", "true"), bool(a.get("paraIdParent")))
+    out = []
+    for c in found[:CHANGES]:
+        ids = [next((v for k, v in p.attrib.items() if k.endswith("}paraId")), None) for p in c._comment_elm.iter(_W + "p")]
+        done, reply = next((state[i] for i in reversed(ids) if i in state), (False, False))
+        words = " ".join("".join(beside.get(str(c.comment_id), [])).split())
+        head = (c.author or "") + (" (resolved)" if done else "")
+        where = "" if not words else f"on \"{_near(words, '', 100)}\""
+        lead = ", ".join(x for x in (head.strip() + (" replied" if reply and c.author else ""), where) if x)
+        out.append(f"- {lead}: {c.text}" if lead else f"- {c.text}")
+    if len(found) > CHANGES:
+        out.append(f"- ... and {len(found) - CHANGES} more")
+    return ["\n## Comments\n" + "\n".join(out)]
+
+
         out.append(f"[tracked changes: {revs[0]} insertion(s) and {revs[1]} deletion(s) not yet accepted; the text "
                    "above reads as if they were accepted]")
     blobs = [(Path(r.target_ref).name, r.target_part.blob) for r in d.part.rels.values()
              if "image" in r.reltype and not r.is_external]
     out += _picture_text(blobs, ocr_mode)
     try:
-        comments = [c.text for c in d.comments] if hasattr(d, "comments") else []
-        if comments:
-            out.append("\n## Comments\n" + "\n".join(f"- {c}" for c in comments))
+        out += _docx_comments(d)
     except Exception as _e:  # noqa: BLE001
         swallowed(_e, "docread._docx")
     return "\n\n".join(out)
@@ -751,6 +835,10 @@ def _num(v) -> str:
         return f"{v:.15g}"
     return "" if v is None else str(v)
 
+    try:
+        out += _docx_changes(d)
+    except Exception as _e:  # noqa: BLE001 - the text and the count stand without them
+        swallowed(_e, "docread._docx_changes")
 
 def _md_table(rows: list[list[str]]) -> str:
     rows = [[str(c).replace("|", "\\|").replace("\n", " ") for c in r] for r in rows if any(str(c).strip() for c in r)]
