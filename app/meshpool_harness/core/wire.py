@@ -667,7 +667,7 @@ def sse_to_chat(lines, *, on_text=None, on_reasoning=None, data_idle=None, check
             err = whole["error"]
             msg = (err.get("message") if isinstance(err, dict) else str(err)) or json.dumps(err)
             raise RuntimeError(f"meshpool HTTP 200 but not a model reply: {shown(str(msg), 200, *secret)}")   # a 200: not transient
-        raise RuntimeError("meshpool HTTP 200 but not a model reply: " + shown("\n".join(plain), 200, key))
+        raise RuntimeError("meshpool HTTP 200 but not a model reply: " + shown("\n".join(plain), 200, *secret))
     if finish is None and not done and room:             # closed where the room ends: cut there, not a lost connection
         from .modelcaps import _reply_size
         size = _reply_size(usage) or sum(len(str(x)) for x in content + reasoning + [c["function"]["arguments"] for c in calls.values()]) / 4

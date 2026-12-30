@@ -136,3 +136,10 @@ def test_a_long_key_in_an_answer_without_a_message_is_cleaned():
 def test_the_end_of_a_word_with_other_letters_is_not_a_key():
     from meshpool_harness.core.endpoint import shown
     assert shown("\u00dcberweisung abgelehnt", 100, "berweisung") == "\u00dcberweisung abgelehnt"
+
+
+def test_a_json_page_without_an_error_field_hides_a_key_with_a_quote():
+    key = 'qq"' + KEY
+    with pytest.raises(RuntimeError) as e:
+        W.sse_to_chat([json.dumps({"note": f"Refused {key}"}).encode()], key=key)
+    assert KEY not in str(e.value) and "Refused ***" in str(e.value)
