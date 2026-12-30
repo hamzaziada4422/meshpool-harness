@@ -2011,7 +2011,7 @@ class Session:
                 return ""
             self._office_ready()                       # every one of them, as in the turn that built the deck
             from meshpool_harness import deck_state as DS
-            return DS.note(deck, self.workdir, text)
+            return DS.note(deck, self.workdir, text, kept=getattr(self.agent, "dir", None))
         except Exception:  # noqa: BLE001 - a note never blocks a message
             return ""
 

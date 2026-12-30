@@ -5487,7 +5487,7 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
             body += RESUME_NOTE                      # hidden in the chat (after \u200b)
         if deck:
             from meshpool_harness import deck_state as DS
-            body += DS.note(deck, self.root, asked, how)      # the deck as it is now; the model chooses the tool
+            body += DS.note(deck, self.root, asked, how, self.dir)      # the deck as it is now; the model chooses the tool
         lean = self._lean() or self._bare_codex()
         if self.profile == "code" and not self.plan and not lean and os.environ.get("MH_KEEP_NOTE", "1") != "0" \
                 and _KEEP.search(text):
