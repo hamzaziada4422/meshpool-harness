@@ -7,11 +7,16 @@ from __future__ import annotations
 
 import datetime as _dt
 import math
+import re
 from collections import defaultdict
 from dataclasses import dataclass, field
+from urllib.parse import unquote
+
+from openpyxl.worksheet.formula import ArrayFormula, DataTableFormula
 
 from engines.sheets import words as W
-from meshpool_harness.xl_eval import Unsupported, _names, _tokens
+from meshpool_harness.xl_cells import is_error
+from meshpool_harness.xl_eval import Unsupported, _names
 
 MAX_CELLS = 400_000                       # a data dump, not a model
 MAX_RANGE = 200_000
@@ -19,7 +24,9 @@ MAX_RANGE = 200_000
 
 # ------------------------------------------------------------------------------------------------ formulas as trees
 # ("n", 1.5)  ("s", "OK")  ("b", True)  ("r", sheet, r1, c1, r2, c2, "rRcC" absolute marks, is a range)  ("o", op, a, b)  ("u", op, a)
-# ("f", "SUM", [args])  ("x",) an argument left out
+# ("f", "SUM", [args])  ("x",) an argument left out  ("e", "#REF!") an error  ("k", "rate", 0.25) a name that holds a figure and no cell
+# ("v", "x") a step that LET or LAMBDA names, or a figure of another file. Several areas are ("f", "UNION", [areas]); a list {1,2;3,4} is
+# ("f", "{}", [figures], (rows, columns))
 def _col(s: str) -> int:
     n = 0
     for ch in s.upper():
@@ -35,6 +42,9 @@ def letters(c: int) -> str:
     return s
 
 
+ROWS, COLUMNS = 1_048_576, 16_384          # of a sheet
+
+
 def _corner(a: str) -> tuple:
     ac = a.startswith("$")
     a = a[1:] if ac else a
@@ -44,36 +54,157 @@ def _corner(a: str) -> tuple:
     col, row = a[:i], a[i:]
     ar = row.startswith("$")
     row = row.lstrip("$")
-    return _col(col), int(row) if row else 0, ac, ar
+    return _col(col), int(row) if row else 0, ac or not col, ar or not row
 
 
 def ref(text: str, here: str) -> tuple:
+    """A reference as a node: B2, $B$2:D9, 'Q1''s P&L'!B2, the whole columns B:D and the whole rows 7:9."""
     sh, bang, rng = text.rpartition("!")
-    sh = (sh[1:-1].replace("''", "'") if sh.startswith("'") else sh) if bang else here
+    sh = _bare_sheet(sh) if bang else here
     a, _, b = rng.partition(":")
     c1, r1, ac1, ar1 = _corner(a)
     c2, r2, ac2, ar2 = _corner(b) if b else (c1, r1, ac1, ar1)
-    if not r1:
-        r1, r2 = 1, 1_048_576
+    if not (r1 and r2 and c1 and c2):
+        if not b or bool(r1) != bool(r2) or bool(c1) != bool(c2) or not (r1 or c1):
+            raise ValueError(text)
+        r1, r2, c1, c2 = r1 or 1, r2 or ROWS, c1 or 1, c2 or COLUMNS
+    if max(r1, r2) > ROWS or max(c1, c2) > COLUMNS:
+        raise ValueError(text)
     return ("r", sh, min(r1, r2), min(c1, c2), max(r1, r2), max(c1, c2), (ar1, ac1, ar2, ac2), bool(b))
 
 
+def _bare_sheet(sh: str) -> str:
+    return sh[1:-1].replace("''", "'") if sh.startswith("'") else sh
+
+
+def quoted(sheet: str) -> str:
+    """A sheet's name as a formula writes it: 'Q1''s P&L'."""
+    return sheet if _PLAIN.fullmatch(sheet) and not _LIKE_A_CELL.fullmatch(sheet) else "'" + sheet.replace("'", "''") + "'"
+
+
+_PLAIN, _LIKE_A_CELL = re.compile(r"[^\W\d][\w.]*"), re.compile(r"[A-Za-z]{1,3}\d+|[Rr]\d*[Cc]\d*|TRUE|FALSE", re.I)
+_SHEET = r"(?:'(?:[^']|'')+'|\[[^\[\]]+\](?:[^\W\d][\w.]*)?|[^\W\d][\w.]*(?::[^\W\d][\w.]*)?)!"
+_AT = r"\$?[A-Za-z]{1,3}\$?\d+(?::\$?[A-Za-z]{1,3}\$?\d+)?|\$?[A-Za-z]{1,3}:\$?[A-Za-z]{1,3}|\$?\d+:\$?\d+"
+_WORD = r"(?:[^\W\d]|\\)[\w.?\\]*"
+_TOKEN = re.compile(rf"""
+    \s*(?:
+      (?P<ref>(?:{_SHEET})?(?:{_AT})(?![\w.(\[]))
+     |(?P<str>"(?:[^"]|"")*")
+     |(?P<num>\d+\.?\d*(?:[eE][+-]?\d+)?|\.\d+(?:[eE][+-]?\d+)?)
+     |(?P<bool>(?:TRUE|FALSE)(?![\w.(]))
+     |(?P<name>[A-Za-z_][\w.]*(?=\s*\())
+     |(?P<err>(?:{_SHEET})?\#(?:REF!(?:{_AT})?|DIV/0!|VALUE!|NAME\?|N/A|NUM!|NULL!|SPILL!|CALC!|FIELD!|BLOCKED!|CONNECT!|BUSY!|UNKNOWN!|GETTING_DATA))
+     |(?P<table>(?:{_SHEET})?(?:{_WORD})?\[(?:[^\[\]']|'.|\[(?:[^\[\]']|'.)*\])*\](?!!|[^\W\d]))
+     |(?P<ident>(?:{_SHEET})?{_WORD})
+     |(?P<op><>|<=|>=|[-+*/^&=<>%(),:;{{}}@\#])
+    )""", re.X | re.I)
+_OPERAND = frozenset(("ref", "ident", "table", "err"))
+
+
+def _tokens(s: str) -> list:
+    out, i, s = [], 0, s.rstrip()
+    while i < len(s):
+        m = _TOKEN.match(s, i)
+        if not m or m.end() == i:
+            raise Unsupported(s[i:i + 12])
+        i = m.end()
+        out.append((m.lastgroup, m[m.lastgroup]))
+    return out
+
+
+class Names(dict):
+    """What a formula can call by a name: {NAME: its definition} for the whole workbook, the names of single sheets, the tables, the sheets
+    in their order and the other files."""
+
+    def __init__(self, wb):
+        super().__init__()
+        self.local, self.tables, self.links, self.trees = {}, {}, [], {}
+        self.sheets = {ws.title.casefold(): ws.title for ws in wb.worksheets}
+        for k, d in _defined(wb):
+            self[k.upper()] = str(d.attr_text or "").removeprefix("=")
+        for ws in wb.worksheets:
+            for k, d in _defined(ws):
+                self.local[ws.title, k.upper()] = str(d.attr_text or "").removeprefix("=")
+            for t in getattr(ws, "tables", {}).values():
+                self.tables[str(t.displayName or t.name).upper()] = (ws, t)
+        for x in getattr(wb, "_external_links", ()):
+            self.links.append(unquote(str(getattr(getattr(x, "file_link", None), "Target", "") or "")).replace("\\", "/").rpartition("/")[2])
+
+    def definition(self, name: str, sheet: str) -> str | None:
+        return self.local.get((sheet, name.upper()), self.get(name.upper()))
+
+    def cells(self) -> set:
+        """The cells that have a name of their own."""
+        out = set()
+        for sheet, text in [*(("", t) for t in self.values()), *((s, t) for (s, _), t in self.local.items())]:
+            try:
+                n = _Parser(text, sheet, self).whole()
+            except _NO_FORMULA:
+                continue
+            if n[0] == "r" and n[2:4] == n[4:6]:
+                out.add(n[1:4])
+        return out
+
+    def file(self, sheet: str) -> str:
+        """The other file a reference names: '[Budget.xlsx]Sheet1' or, as Excel keeps it, '[1]Sheet1'."""
+        f = sheet[sheet.index("[") + 1:].partition("]")[0]
+        known = f.isdigit() and 0 < int(f) <= len(self.links) and self.links[int(f) - 1]
+        return known or (f"link {f}" if f.isdigit() else f)
+
+
+def _defined(owner) -> list:
+    d = getattr(owner, "defined_names", None) or {}
+    return list(d.items()) if hasattr(d, "items") else [(x.name, x) for x in d.definedName]       # older openpyxl: a list
+
+
+def _table_parts(inside: str) -> tuple:
+    """([Qty]:[Price] and #This Row of a table reference) -> ({"#this row"}, ["Qty", "Price"])."""
+    s, what, cols = inside.strip(), set(), []
+    if s.startswith("@"):
+        what.add("#this row")
+        s = s[1:].strip()
+    for part in re.findall(r"\[((?:[^\[\]']|'.)*)\]", s) if s.startswith("[") else [s] if s else []:
+        if part.strip().startswith("#"):
+            what.add(part.strip().lower())
+        elif part.startswith("@"):
+            what.add("#this row")
+            cols += [part[1:]] if part[1:] else []
+        else:
+            cols.append(part)
+    return what, [re.sub(r"'(.)", r"\1", c) for c in cols]
+
+
+def _heading(v) -> str:
+    return " ".join(str("" if v is None else v).replace("_x000a_", " ").split()).casefold()
+
+
 class _Parser:
-    def __init__(self, text: str, here: str, names: dict):
-        self.t, self.i, self.here, self.names = _tokens(text), 0, here, names
+    """`names`: a Names, or {NAME: reference}. `at`: (row, column) of the formula, for the row of a table and for names that move with the cell.
+    `notes` holds, after whole(), how the names in the formula read ("is") and what can't be followed from here ("left")."""
+
+    def __init__(self, text: str, here: str, names: dict, at: tuple | None = None, deep: int = 0, scope: str | None = None):
+        self.t, self.i, self.here, self.names, self.at, self.deep = _tokens(text), 0, here, names, at, deep
+        self.scope = here if scope is None else scope              # the sheet whose own names count; a name of the whole workbook knows none
+        self.notes, self.own, self.moves = [], set(), False
 
     def peek(self):
         return self.t[self.i] if self.i < len(self.t) else (None, None)
 
     def eat(self, want=None):
         t = self.peek()
-        if want is not None and t[1] != want:
+        if want is not None and t != ("op", want):
             raise Unsupported(want)
         self.i += 1
         return t
 
+    def left(self, text: str) -> None:
+        self.notes.append(("left", text))
+
     def whole(self):
         a = self.level(0)
+        while self.deep and self.peek() == ("op", ","):          # a name over several areas
+            self.eat()
+            a = _union(a, self.level(0))
         if self.i != len(self.t):
             raise Unsupported("trailing")
         return a
@@ -99,6 +230,29 @@ class _Parser:
         return a
 
     def atom(self):
+        """An operand with what joins references: A1:B2, the space between two of them, the # of a spilled array."""
+        a = self.one()
+        while self.i < len(self.t):
+            kind, val = self.t[self.i]
+            if kind == "op" and val == ":":
+                self.eat()
+                bare = self.peek()[0] == "ref" and "!" not in str(self.peek()[1])
+                b = self.one()
+                if bare and a[0] == b[0] == "r":               # Model!B2 : D2 with spaces: the second corner is on the sheet of the first
+                    b = (*b[:1], a[1], *b[2:])
+                a = ("r", *a[1:2], min(a[2], b[2]), min(a[3], b[3]), max(a[4], b[4]), max(a[5], b[5]), (*a[6][:2], *b[6][2:]), True) if a[0] == b[0] == "r" and a[1] == b[1] else ("f", ":", [a, b])
+            elif kind == "op" and val == "#":
+                self.eat()
+                a = ("f", "ANCHORARRAY", [a])
+            elif kind in _OPERAND and a[0] in "rfe":
+                a = _cross(a, self.one())
+                if a == ("e", "#NULL!"):
+                    self.left("two ranges with a space between them that share no cell")
+            else:
+                break
+        return a
+
+    def one(self):
         kind, val = self.eat()
         if kind == "num":
             return ("n", float(val))
@@ -107,30 +261,253 @@ class _Parser:
         if kind == "bool":
             return ("b", val.upper() == "TRUE")
         if kind == "ref":
-            return ref(val, self.here)
+            return self.place(val)
         if kind == "ident":
-            dest = self.names.get(val.upper())
-            if not dest:
-                raise Unsupported(val)
-            return ref(dest, self.here)
+            sh, bang, name = val.rpartition("!")
+            return self.name(name, _bare_sheet(sh) if bang else None)
+        if kind == "table":
+            return self.table(val)
+        if kind == "err":
+            code = val[val.index("#"):]
+            code = "#REF!" if code.upper().startswith("#REF!") else code.upper()
+            if code == "#REF!":
+                self.left("a reference whose cell was deleted (#REF!)")
+            return ("e", code)
         if kind == "name":
-            args = []
-            self.eat("(")
-            if self.peek()[1] != ")":
-                while True:
-                    args.append(("x",) if self.peek()[1] in (",", ")") else self.level(0))
-                    if self.peek()[1] != ",":
-                        break
-                    self.eat()
-            self.eat(")")
-            return ("f", val.upper().removeprefix("_XLFN."), args)
+            return self.call(val)
         if val == "(":
             a = self.level(0)
+            while self.peek() == ("op", ","):
+                self.eat()
+                a = _union(a, self.level(0))
             self.eat(")")
             return a
+        if val == "{":
+            return self.constants()
+        if val == "@":
+            return self.single(self.atom())
         raise Unsupported(str(val))
 
+    def constants(self):
+        rows = [[]]
+        while True:
+            rows[-1].append(self.unary())
+            sep = self.eat()[1]
+            if sep == ";":
+                rows.append([])
+            elif sep == "}":
+                break
+            elif sep != ",":
+                raise Unsupported(str(sep))
+        if len({len(r) for r in rows}) != 1:
+            raise Unsupported("{}")
+        return ("f", "{}", [v for r in rows for v in r], (len(rows), len(rows[0])))
 
+    def single(self, a):
+        return a if a[0] != "r" or not a[7] else ("f", "SINGLE", [a])
+
+    def call(self, val: str):
+        f = val.upper().removeprefix("_XLFN.").removeprefix("_XLWS.")
+        args, own = [], set(self.own)
+        self.eat("(")
+        if self.peek() != ("op", ")"):
+            while True:
+                if self.peek() in _LEFT_OUT:
+                    args.append(("x",))
+                elif f in ("LET", "LAMBDA") and self.peek()[0] == "ident" and self.t[self.i + 1:self.i + 2] == [("op", ",")] and (f == "LAMBDA" or not len(args) % 2):
+                    word = self.eat()[1]                       # the formula's own name for a step
+                    self.own.add(word.upper())
+                    args.append(("v", word))
+                else:
+                    args.append(self.level(0))
+                if self.peek() != ("op", ","):
+                    break
+                self.eat()
+        self.eat(")")
+        self.own = own
+        if f == "SINGLE" and len(args) == 1:
+            return self.single(args[0])
+        if f == "INDIRECT" and len(args) == 1 and args[0][0] == "s":
+            n = self.written(args[0][1])
+            if n is not None:
+                return n
+        if f in ("INDIRECT", "OFFSET"):
+            self.left(f"{f} picks its cells by figures or words, so they can change with the workbook")
+        if f in _FLAT and any(a[0] == "f" and a[1] == "UNION" for a in args):
+            args = [b for a in args for b in (a[2] if a[0] == "f" and a[1] == "UNION" else [a])]
+        return ("f", f, args)
+
+    def written(self, text: str):
+        """The reference in INDIRECT("Inputs!B2"); it never moves with a copy."""
+        try:
+            n = _Parser(text, self.here, self.names, self.at).whole()
+        except _NO_FORMULA:
+            return None
+        return (*n[:6], (True,) * 4, n[7]) if n[0] == "r" else None
+
+    # ---- what an operand stands for
+    def place(self, val: str):
+        try:
+            n = ref(val, self.here)
+        except ValueError:                                     # ABCD1 and XFE1 are no cells: they can be names
+            sh, bang, name = val.rpartition("!")
+            return self.name(name, _bare_sheet(sh) if bang else None)
+        if "!" in val and isinstance(self.names, Names):
+            sheet = self.names.sheets.get(n[1].casefold())
+            if sheet is not None:
+                n = (n[0], sheet, *n[2:])
+            elif "[" in n[1]:
+                self.left(f"{val.rpartition('!')[2]} on the sheet '{n[1].rpartition(']')[2]}' of another file, {self.names.file(n[1])}")
+            elif ":" in n[1]:
+                return self.through(n)
+            else:
+                self.left(f"{val}: this workbook has no sheet '{n[1]}'")
+        return self.moved(n) if self.deep else n
+
+    def moved(self, n):
+        """An address without $ in the definition of a name counts from A1: it moves with the cell that uses the name."""
+        if all(n[6]):
+            return n
+        self.moves = True
+        if self.at is None:
+            return n
+        (r, c), (ar1, ac1, ar2, ac2) = self.at, n[6]
+        r1, r2 = (v if fix else (v + r - 2) % ROWS + 1 for v, fix in ((n[2], ar1), (n[4], ar2)))
+        c1, c2 = (v if fix else (v + c - 2) % COLUMNS + 1 for v, fix in ((n[3], ac1), (n[5], ac2)))
+        return ("r", n[1], min(r1, r2), min(c1, c2), max(r1, r2), max(c1, c2), n[6], n[7])
+
+    def through(self, n):
+        """Jan:Dec!B5, the same place on every sheet from one to the other."""
+        order = list(self.names.sheets)
+        a, b = (s.casefold() for s in n[1].split(":", 1))
+        if a not in order or b not in order:
+            raise Unsupported(n[1])
+        i, j = sorted((order.index(a), order.index(b)))
+        return _many([("r", self.names.sheets[s], *n[2:]) for s in order[i:j + 1]])
+
+    def name(self, word: str, sheet: str | None = None):
+        names, key = self.names, word.upper()
+        if key in self.own or key.startswith("_XLPM."):
+            return ("v", word)
+        if not isinstance(names, Names):
+            if not names.get(key):
+                raise Unsupported(word)
+            return ref(names[key], self.here)
+        if sheet is not None and "[" in sheet:
+            self.left(f"the name '{word}' of another file, {names.file(sheet)}")
+            return ("v", word)
+        home = names.sheets.get(sheet.casefold(), sheet) if sheet is not None else self.scope
+        text = names.definition(key, home)
+        if text is None:
+            if key in names.tables:
+                return self.table(word)
+            on = next((s for s, k in names.local if k == key), None)
+            self.left(f"'{word}' is no name of this workbook" if on is None else f"the name '{word}' is known on the sheet '{on}' alone")
+            return ("e", "#NAME?")
+        scope = home if (home, key) in names.local else ""
+        got = names.trees.get((text, self.here, scope))
+        if got is None:
+            if self.deep > 20:
+                raise Unsupported(word)
+            p = _Parser(text, self.here, names, self.at, self.deep + 1, scope)
+            got = p.whole(), p.notes
+            if p.moves:
+                self.moves = True
+            else:
+                names.trees[text, self.here, scope] = got
+        tree, notes = got
+        if tree == ("e", "#REF!"):
+            self.left(f"the name '{word}' points nowhere (#REF!)")
+            return tree
+        self.notes += [("is", f"{word} is {text}"), *notes]
+        if tree[0] == "u" and tree[2][0] == "n":
+            tree = ("n", tree[2][1] / 100)
+        return ("k", word, tree[1]) if tree[0] in "nsb" else tree
+
+    def table(self, val: str):
+        """tab[Amount], tab[[#This Row],[Qty]], tab[[Qty]:[Price]], [@Qty] inside the table: by the place of the table and its headings."""
+        names = self.names
+        if not isinstance(names, Names):
+            raise Unsupported(val)
+        name, _, inside = val.partition("[")
+        if "!" in name:
+            self.left(f"{val}: a table of another file")
+            return ("v", val)
+        what, cols = _table_parts(inside[:-1])
+        if name:
+            ws, t = names.tables.get(name.upper(), (None, None))
+        else:
+            ws, t = next(((w, t) for w, t in names.tables.values() if self.at and w.title == self.here and _inside(self.at, ref(t.ref, ""))), (None, None))
+        if t is None:
+            self.left(f"{val}: this workbook has no table '{name}'" if name else f"{val}: the formula stands in no table")
+            return ("e", "#REF!")
+        _, _, top, c1, bottom, c2 = ref(t.ref, "")[:6]
+        head, foot = 1 if t.headerRowCount is None else t.headerRowCount, t.totalsRowCount or 0
+        if cols:
+            known = [_heading(ws._cells[top, c].value) if head and (top, c) in ws._cells else "" for c in range(c1, c2 + 1)]
+            for k, c in enumerate(getattr(t, "tableColumns", ())[:len(known)]):
+                known[k] = known[k] or _heading(c.name)
+            gone = [c for c in cols if _heading(c) not in known]
+            if gone:
+                self.left(f"{val}: the table '{t.displayName}' has no column '{gone[0]}'")
+                return ("e", "#REF!")
+            at = [c1 + known.index(_heading(c)) for c in cols]
+            c1, c2 = min(at), max(at)
+        first, last = top + head, bottom - foot
+        if "#this row" in what:
+            if self.at is None or not first <= self.at[0] <= last:
+                self.left(f"{val}: the formula stands in no row of the table '{t.displayName}'")
+                return ("e", "#VALUE!")
+            self.moves = True
+            return ("r", ws.title, self.at[0], c1, self.at[0], c2, (False, True, False, True), c1 != c2)
+        if what - {"#data"}:
+            spans = {"#all": (top, bottom), "#headers": (top, top + head - 1), "#totals": (bottom - foot + 1, bottom), "#data": (first, last)}
+            if not what <= set(spans):
+                raise Unsupported(val)
+            first, last = min(spans[w][0] for w in what), max(spans[w][1] for w in what)
+        if first > last:
+            self.left(f"{val}: the table '{t.displayName}' has no such row")
+            return ("e", "#REF!")
+        self.notes.append(("is", f"{val} is {quoted(ws.title)}!{letters(c1)}{first}:{letters(c2)}{last}"))
+        return ("r", ws.title, first, c1, last, c2, (True,) * 4, (first, c1) != (last, c2) or not cols or what <= {"#data"})
+
+
+def _many(ns: list):
+    return ns[0] if len(ns) == 1 else ("f", "UNION", ns)
+
+
+def _union(a, b):
+    return ("f", "UNION", [m for n in (a, b) for m in (n[2] if n[0] == "f" and n[1] == "UNION" else [n])])
+
+
+def _cross(a, b):
+    """What two references share."""
+    if a[0] != "r" or b[0] != "r" or a[1] != b[1]:
+        return ("f", "SHARED", [a, b])
+    r1, c1, r2, c2 = max(a[2], b[2]), max(a[3], b[3]), min(a[4], b[4]), min(a[5], b[5])
+    if r1 > r2 or c1 > c2:
+        return ("e", "#NULL!")
+    return ("r", a[1], r1, c1, r2, c2, tuple(x and y for x, y in zip(a[6], b[6])), (r1, c1) != (r2, c2))
+
+
+def _inside(at: tuple, n: tuple) -> bool:
+    return n[2] <= at[0] <= n[4] and n[3] <= at[1] <= n[5]
+
+
+def _fixed(n):
+    """A tree whose addresses don't move: every cell of an array formula reads the same cells."""
+    if n[0] == "r":
+        return (*n[:6], (True,) * 4, n[7])
+    if n[0] == "o":
+        return ("o", n[1], _fixed(n[2]), _fixed(n[3]))
+    if n[0] == "u":
+        return ("u", n[1], _fixed(n[2]))
+    return ("f", n[1], [_fixed(a) for a in n[2]], *n[3:]) if n[0] == "f" else n
+
+
+_NO_FORMULA = (Unsupported, RecursionError, ValueError, IndexError)
+_LEFT_OUT = (("op", ","), ("op", ")"))
+_FLAT = frozenset("SUM AVERAGE AVERAGEA MIN MINA MAX MAXA COUNT COUNTA PRODUCT MEDIAN SUMSQ GEOMEAN HARMEAN AND OR XOR STDEV STDEV.S STDEV.P STDEVP VAR VAR.S VAR.P VARP NPV SUBTOTAL AGGREGATE CONCAT".split())
 _LEVELS = (("=", "<>", "<", ">", "<=", ">="), ("&",), ("+", "-"), ("*", "/"), ("^",))
 
 
@@ -200,6 +577,28 @@ class Cell:
 
 
 @dataclass
+class Area:
+    """An array formula or a data table and the cells it fills."""
+    r1: int
+    c1: int
+    r2: int
+    c2: int
+    f: str
+    many: bool                             # more than one cell
+    tree: tuple | None = None              # of a data table: it has no formula to read
+
+
+def _data_table(sheet: str, r1: int, c1: int, r2: int, c2: int, f) -> tuple:
+    """What a data table reads: the cells it puts its headings into, the headings, and the formulas it works out again."""
+    fix = (True,) * 4
+    n = [("r", sheet, *ref(str(a), "")[2:6], fix, False) for a in (f.r1, f.r2) if a]
+    n += [("r", sheet, r1 - 1, c1, r1 - 1, c2, fix, True)] if r1 > 1 else []
+    n += [("r", sheet, r1, c1 - 1, r2, c1 - 1, fix, True)] if c1 > 1 else []
+    n += [("r", sheet, r1 - 1, c1 - 1, r1 - 1, c1 - 1, fix, False)] if str(f.dt2D).lower() in ("1", "true") and r1 > 1 and c1 > 1 else []
+    return "f", "TABLE", n
+
+
+@dataclass
 class Head:
     i: int
     text: str
@@ -235,12 +634,15 @@ class Table:
 class Book:
     file: str | None = None                # the workbook as saved, for what openpyxl doesn't tell (stored values, hidden rows)
 
-    def __init__(self, wb_f, wb_v=None):
-        self.wb, self.names = wb_f, _names(wb_f)
+    def __init__(self, wb_f, wb_v=None, limit: int | None = None):
+        """`limit`: the cells it takes at most, MAX_CELLS when it is left out."""
+        self.wb, self.names = wb_f, Names(wb_f)
         self.cells: dict = {}
         self.by_sheet: dict = {}
         self.unread = 0                    # formulas the parser does not cover
-        self.too_big = sum(len(getattr(ws, "_cells", ())) for ws in wb_f.worksheets) > MAX_CELLS
+        self.too_big = sum(len(getattr(ws, "_cells", ())) for ws in wb_f.worksheets) > (limit or MAX_CELLS)
+        self.areas: dict = {}              # cell -> the array formula or data table it is a part of
+        self._wide: dict = {}
         self.sheets = [ws.title for ws in wb_f.worksheets if hasattr(ws, "_cells")]
         if self.too_big:
             self.tables, self.formulas = [], []
@@ -253,13 +655,20 @@ class Book:
                 wv = wb_v[ws.title] if ws.title in wb_v.sheetnames else wb_v.worksheets[k] if k < len(wb_v.worksheets) else None
             vals = getattr(wv, "_cells", {}) if wv is not None else {}
             rows: dict = defaultdict(dict)
+            areas = []
             for (r, c), x in ws._cells.items():
                 raw = getattr(x.value, "text", x.value)
+                if isinstance(x.value, (ArrayFormula, DataTableFormula)):
+                    areas.append((r, c, x.value))
+                    if not isinstance(raw, str):
+                        continue
                 if raw is None or raw == "":
                     continue
                 f = isinstance(raw, str) and raw.startswith("=")
                 v = raw if not f else (vals[r, c].value if (r, c) in vals else None)
                 rows[r][c] = self.cells[ws.title, r, c] = Cell(ws.title, r, c, raw, v, x.number_format)
+            for r, c, f in areas:
+                self._area(ws, rows, vals, r, c, f)
             for m in ws.merged_cells.ranges:                   # a heading over several columns names each of them
                 top = rows.get(m.min_row, {}).get(m.min_col)
                 if top is not None and m.min_row == m.max_row and m.max_col - m.min_col < 60 and isinstance(top.v, str):
@@ -271,12 +680,12 @@ class Book:
             if x.f:
                 self.formulas.append(x)
                 try:
-                    x.tree = _Parser(x.f[1:], x.sheet, self.names).whole()
+                    x.tree = self.read(x)[0]
                     x.refs = tuple(self._clip(n) for n in walk(x.tree) if n[0] == "r")
-                except (Unsupported, RecursionError, ValueError, IndexError):
+                except _NO_FORMULA:
                     x.tree = None
                     self.unread += 1
-                    x.refs = self._loose(x)
+                    x.refs = self._loose(x)[0]
         self._labels: dict = {}
         self._notes = {s: self._note(s) for s in self.sheets}
         self._read_by()
@@ -289,23 +698,81 @@ class Book:
                     self.place[x.key].append((t, ln, i))
 
     # ---- what reads what
+    def read(self, x) -> tuple:
+        """(the tree of a formula, the notes of its reader); _NO_FORMULA when it can't be read."""
+        area = self.areas.get(x.key)
+        if area is not None and area.tree is not None:
+            return area.tree, []
+        p = _Parser(x.f[1:], x.sheet, self.names, (area.r1, area.c1) if area is not None else (x.r, x.c))
+        tree = p.whole()
+        return _fixed(tree) if area is not None and area.many else tree, p.notes
+
+    def notes(self, x) -> list:
+        """[("is", how a name or a table in a formula reads) or ("left", what can't be followed from here)]."""
+        if x.f is None:
+            return []
+        try:
+            notes = self.read(x)[1]
+        except _NO_FORMULA:
+            notes = self._loose(x)[1]
+        return list(dict.fromkeys(notes))
+
+    def _area(self, ws, rows, vals, r, c, f) -> None:
+        """An array formula or a data table over several cells: the file keeps the formula in the first and plain figures in the rest, and none of
+        them is typed."""
+        try:
+            _, _, r1, c1, r2, c2 = ref(str(f.ref or f"{letters(c)}{r}"), "")[:6]
+        except ValueError:
+            return
+        if (r2 - r1 + 1) * (c2 - c1 + 1) > MAX_RANGE:
+            r2, c2 = r, c
+        if isinstance(f, DataTableFormula):
+            area = Area(r1, c1, r2, c2, "=TABLE(" + ",".join(str(a) for a in (f.r1, f.r2) if a) + ")", True, _data_table(ws.title, r1, c1, r2, c2, f))
+        else:
+            area = Area(r1, c1, r2, c2, str(f.text), (r1, c1) != (r2, c2))
+            if not area.f.startswith("="):
+                return
+        for q in range(r1, r2 + 1):
+            for k in range(c1, c2 + 1):
+                x = ws._cells.get((q, k))
+                if x is not None and (q, k) != (r, c) and isinstance(getattr(x.value, "text", x.value), str) and x.data_type == "f":
+                    continue                                   # a formula of its own stands there
+                v = vals[q, k].value if (q, k) in vals else None
+                if v is None and x is not None and x.data_type != "f":
+                    v = x.value
+                rows[q][k] = y = self.cells[ws.title, q, k] = Cell(ws.title, q, k, area.f, v, x.number_format if x is not None else "General")
+                self.areas[y.key] = area
+            if q in rows:
+                rows[q] = dict(sorted(rows[q].items()))
+
     def _clip(self, n):
+        """Whole columns and rows, no further than the sheet is filled."""
         rows = self.by_sheet.get(n[1])
-        if rows is None or n[4] < 1_048_576:
+        if rows is None or n[4] < ROWS and n[5] < COLUMNS:
             return n
-        return n[:4] + (max(rows, default=1),) + n[5:]
+        if n[1] not in self._wide:
+            self._wide[n[1]] = max(rows, default=1), max((c for row in rows.values() for c in row), default=1)
+        down, across = self._wide[n[1]]
+        return n[:4] + (max(n[2], down) if n[4] == ROWS else n[4], max(n[3], across) if n[5] == COLUMNS else n[5]) + n[6:]
 
     def _loose(self, x) -> tuple:
-        """The references of a formula the parser does not cover (a table reference, a LET)."""
-        from engines.sheets.qa import formula_refs
-        out = []
+        """(the references, the notes) of a formula the parser does not cover: each operand by itself, and what can't be read is said."""
+        from openpyxl.formula.tokenizer import Token, Tokenizer, TokenizerError
+        out, notes = [], [("left", "its formula can't be read here as a whole")]
         try:
-            for sh, rng in formula_refs(x.f):
-                rng = self.names.get(rng.upper(), rng)
-                out.append(self._clip(ref(rng if "!" in rng else f"'{sh or x.sheet}'!{rng}", x.sheet)))
-        except Exception:  # noqa: BLE001 - a formula nobody can read: nothing is said of it
-            return tuple(out)
-        return tuple(out)
+            items = Tokenizer(x.f).items
+        except (TokenizerError, IndexError):
+            return (), notes
+        for t in items:
+            if t.type == Token.OPERAND and t.subtype == Token.RANGE:
+                p = None
+                try:
+                    p = _Parser(t.value, x.sheet, self.names, (x.r, x.c))
+                    out += [self._clip(n) for n in walk(p.whole()) if n[0] == "r"]
+                    notes += p.notes
+                except _NO_FORMULA:
+                    notes.append(("left", f"{t.value} can't be read here"))
+        return tuple(out), notes
 
     def _read_by(self) -> None:
         self.one: dict = defaultdict(list)                     # cell -> the formulas that name it by itself
@@ -349,7 +816,7 @@ class Book:
 
     # ---- what a cell is called
     def _text(self, x) -> str:
-        return x.v.strip() if x is not None and isinstance(x.v, str) and (x.f is None or len(x.v) < 60) else ""
+        return x.v.strip() if x is not None and isinstance(x.v, str) and (x.f is None or len(x.v) < 60) and not is_error(x.v) else ""       # "#VALUE!" names nothing
 
     def _find_heads(self) -> None:
         """The heading rows of each sheet: {row: {column: Head}}, and the heading columns of tables that lie on their side."""
@@ -371,7 +838,7 @@ class Book:
 
     def _head_row(self, sh, rows, order, k, got) -> dict | None:
         cells = {c: x for c, x in rows[order[k]].items() if x.v is not None and x.v != ""}
-        if len(cells) < 2:
+        if len(cells) < 2 or any(is_error(x.v) for x in cells.values()):
             return None
         ps = {c: W.period(x.v) for c, x in cells.items()}
         runs = [(c, p) for c, p in sorted(ps.items()) if p]
@@ -705,13 +1172,13 @@ def _far(x: Cell) -> str:
     out = []
     for n in walk(x.tree):
         out.append(f"{n[1] if n[1] != x.sheet else ''}{[v if fix else v - o for v, o, fix in zip(n[2:6], (x.r, x.c, x.r, x.c), n[6])]}" if n[0] == "r" else
-                   f"{n[1]}" if n[0] in "nsbou" else f"{n[1]}{len(n[2])}" if n[0] == "f" else "x")
+                   f"{n[1]}" if n[0] in "nsbouekv" else f"{n[1]}{len(n[2])}" if n[0] == "f" else "x")
     return " ".join(out)
 
 
 def _build(x: Cell) -> str:
     """What a formula does, whichever cells it reads: a script writes 'Our case'!B10 into every column of a table where a copy would say $B$10."""
-    return " ".join(n[1] or "." if n[0] == "r" else f"{n[1]}{len(n[2])}" if n[0] == "f" else f"{n[1]}" if n[0] in "nsbou" else "x" for n in walk(x.tree))
+    return " ".join(n[1] or "." if n[0] == "r" else f"{n[1]}{len(n[2])}" if n[0] == "f" else f"{n[1]}" if n[0] in "nsbouekv" else "x" for n in walk(x.tree))
 
 
 def assumed(wb, heads: bool = False) -> frozenset:

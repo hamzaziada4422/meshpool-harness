@@ -1,57 +1,38 @@
 #!/usr/bin/env python3
-"""modelaudit: consistency audit for any Excel financial model (yours, a client's, or one you just built).
+"""modelaudit: the audit of any Excel model (yours, a client's, or one you just built), from the command line.
 
-usage: modelaudit.py MODEL.xlsx [--recalc PATH_TO_recalc.py] [--no-recalc] [--sheets Model,Inputs] [--strict]
+usage: modelaudit.py MODEL.xlsx [--no-recalc] [--sheets Model,Inputs] [--strict] [--input-color HEX] [--link-color HEX]
 
-Checks, per sheet:
-  ERRORS       formula errors after a LibreOffice recalculation (#REF!, #DIV/0!, #NAME? ...)
-  BROKEN ROW   a formula that differs in shape from the rest of its row (the commonest silent error)
-  HARDCODE     a typed number sitting in a row of formulas, or a number typed inside a formula (=B5*1.05)
-  COLOR        typed numbers not in blue, formulas in blue, pure links to another sheet (=Inputs!B5) not in green
-  FORMAT       formula cells left in General number format
-  LINK         links to other workbooks
+What is wrong comes from the app's own audit (engines/sheets/audit.py): each fault with its cell, its repair and what it does to the main results,
+the largest first; then questions, what was checked and what was not. This file adds how the workbook is built and how it looks, measured by the
+file's own habits and never counted as wrong:
+  HARDCODE     a number typed inside a formula (=B5*1.05)
+  COLOR        a typed input, a link or a formula in another colour than the file gives most of them
+  FORMAT       a computed figure in the General format where most have a format
   VOLATILE     OFFSET, INDIRECT, NOW, TODAY, RAND (slow, hard to audit)
-  UNSUPPORTED  a function newer than Excel 2007 that the LibreOffice in use doesn't calculate, by trying it: not calculated
-               here, so its figure is not checked. That is no fault of the file, and it isn't counted as one
-  CHECKS       a sheet named Checks whose overall flag is not 1
+  UNSUPPORTED  a function newer than Excel 2007 that the LibreOffice in use doesn't calculate, by trying it
   PLUG         a row labelled plug, balancing figure, unclassified, other adjustment, rounding difference or tolerance
                holding a typed number other than zero, or a difference that forces a check to zero
-Exit code 1 with --strict when anything above (except FORMAT, VOLATILE and UNSUPPORTED) is found.
+Prints AUDIT CLEAN when no fault is found. Exit code 1 with --strict when there is one, 2 when the file could not be checked.
 """
-import argparse, atexit, json, os, re, shutil, subprocess, sys, tempfile
+import argparse, os, re, sys
 from collections import Counter, defaultdict
-import kitenv
-kitenv.need("openpyxl")
-kitenv.use_soffice()
+
+APP = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", ".."))
+if APP not in sys.path:
+    sys.path.append(APP)                    # the findings are the app's own
 
 from openpyxl import load_workbook
-from openpyxl.utils import column_index_from_string
 
 REF = re.compile(r"(\$?)([A-Z]{1,3})(\$?)(\d+)(?![\d(])")
 SHEETREF = re.compile(r"(?:'[^']+'|[A-Za-z_][\w. ]*)!")
 NUMLIT = re.compile(r"(?<![A-Za-z$_\d.])(\d+\.\d+|\d+)(?![\d.(])")
-ALLOWED_LITERALS = {"0", "1", "2", "3", "4", "5", "12", "100", "365", "360", "1000", "0.5", "0.000001", "0.001",
-                    "365.25", "1000000", "1000000.0", "1000000000"}   # days in a year, unit scales
+ALLOWED_LITERALS = {0, 1, 2, 3, 4, 5, 12, 100, 365, 360, 1000, 0.5, 0.000001, 0.001, 365.25, 1e6, 1e9}   # days in a year, unit scales
 VOLATILE = ("OFFSET(", "INDIRECT(", "NOW(", "TODAY(", "RAND(", "RANDBETWEEN(")
-BLUE = {"FF0000FF", "000000FF", "0000FF"}
-GREEN = {"FF008000", "00008000", "008000"}
 
 
 def strip_strings(f):
     return re.sub(r'"[^"]*"', '""', f)
-
-
-def shape(formula, row, col):
-    """Formula with every relative reference turned into an offset from the cell (R1C1 style)."""
-    f = strip_strings(formula)
-
-    def rep(m):
-        cabs, cl, rabs, rw = m.group(1), m.group(2), m.group(3), int(m.group(4))
-        c = column_index_from_string(cl)
-        cs = f"C{c}" if cabs else f"C[{c - col}]"
-        rs = f"R{rw}" if rabs else f"R[{rw - row}]"
-        return rs + cs
-    return REF.sub(rep, f)
 
 
 def _greenish(col):
@@ -68,25 +49,6 @@ def color_of(cell):
     if c is None or c.type != "rgb" or not isinstance(c.rgb, str):
         return None
     return c.rgb.upper()
-
-
-def _scratch(prefix):
-    """A folder for copies of the user's workbook, gone when this script ends: before, each run left one behind."""
-    d = tempfile.mkdtemp(prefix=prefix)
-    atexit.register(shutil.rmtree, d, True)
-    return d
-
-
-def run_recalc(path, script):
-    tmp = _scratch("ma-")
-    p = os.path.join(tmp, os.path.basename(path))
-    shutil.copy(path, p)
-    out = subprocess.run([sys.executable, script, p, "120"], capture_output=True, text=True).stdout
-    try:
-        res = json.loads(out[out.index("{"):])
-    except ValueError:
-        res = {"error": out[-300:]}
-    return p, res
 
 
 PLUG_LABEL = re.compile(r"(?i)\bplug(?:s|ged)?\b|\bbalancing\s+(?:figure|item|amount|line)s?\b|\bunclassified\b|"
@@ -134,12 +96,13 @@ def _plug_rows(wb, vals, sheets):
     return out
 
 
+PURE_LINK = re.compile(r"=-?(?:'[^']+'|[A-Za-z_][\w.]*)!\$?[A-Z]{1,3}\$?\d+")
+MOST = 0.6                                  # a colour or a format is a habit of the file when this share follows it
+
+
 def _not_here(wb, sheets):
     """UNSUPPORTED lines: the cells with a function that this computer's LibreOffice doesn't calculate, or couldn't be asked about. Which ones is
     tried on that LibreOffice (meshpool_harness/xl_functions.py), never read from a list: a list is wrong after the next update."""
-    app = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", ".."))
-    if app not in sys.path:
-        sys.path.append(app)
     try:
         from meshpool_harness import xl_functions
     except ImportError:                                     # the kit copied out of the app
@@ -158,81 +121,103 @@ def _not_here(wb, sheets):
     return out
 
 
-def audit(path, a):
+def _is_formula(c):
+    return isinstance(c.value, str) and c.value.startswith("=")
+
+
+def _is_number(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool)
+
+
+def _hex(color):
+    return color[-6:] if color and color[-6:] != "000000" else None
+
+
+def _habit(cells, given):
+    """The colour that these cells have as a rule, or `given`; None when the file has no such rule."""
+    if given:
+        return given.upper()[-6:]
+    top = Counter(_hex(color_of(c)) for c in cells).most_common(1)
+    return top[0][0] if top and top[0][0] and top[0][1] >= max(3, MOST * len(cells)) else None
+
+
+def _colors(wb, sheets, a):
+    """COLOR findings by the file's own habits: a file whose inputs are black has no black input to report."""
+    from engines.sheets.graph import assumed
+    heads, belongs = assumed(wb, heads=True), assumed(wb)
+    inputs, links, formulas = [], [], []
+    for name in sheets:
+        for c in wb[name]._cells.values():
+            if _is_formula(c):
+                formulas.append(c)
+                if PURE_LINK.fullmatch(c.value.strip()):
+                    links.append(c)
+            elif _is_number(c.value) and (name, c.row, c.column) in belongs and (name, c.row, c.column) not in heads:
+                inputs.append(c)            # a year above a column is no input
+    out = []
+    typed, link = _habit(inputs, getattr(a, "input_color", None)), _habit(links, getattr(a, "link_color", None))
+    if typed:
+        out += [(c, f"typed number {c.value} is not in the colour of the other inputs") for c in inputs if _hex(color_of(c)) != typed]
+    if link and link != typed:
+        out += [(c, "link to another sheet is not in the colour of the other links") for c in links if _hex(color_of(c)) not in (link, typed) and not (_greenish(link) and _greenish(color_of(c)))]
+    blue = [c for c in formulas if _hex(color_of(c)) in ({typed} if typed else {"0000FF"})]
+    if blue and 2 * len(blue) < len(formulas):
+        out += [(c, "formula in the colour of a typed input") for c in blue]
+    return out
+
+
+def _formats(wb, vals, sheets):
+    """FORMAT findings: a computed figure that shows as it was worked out, where most of the file's figures have a format."""
+    got = []
+    for name in sheets if vals is not None else []:
+        for c in wb[name]._cells.values():
+            v = vals[name][c.coordinate].value if _is_formula(c) and name in vals.sheetnames else None
+            if isinstance(v, float) and abs(v - round(v, 2)) > 1e-9:
+                got.append((c, v))
+    bare = [(c, v) for c, v in got if c.number_format == "General"]
+    return bare if len(bare) <= (1 - MOST) * len(got) else []
+
+
+def audit(path, a, wb=None, vals=None):
+    """How a workbook is built and how it looks: {category: [line]}. `a`: sheets, input_color, link_color."""
+    from engines.forge.plain_budget import is_check, literals
     findings = defaultdict(list)
-    vals = None
-    if not a.no_recalc:
-        rp, res = run_recalc(path, a.recalc)
-        if "error" in res:
-            findings["ERRORS"].append(f"recalculation did not run: {res['error']}")
-        else:
-            for kind, info in (res.get("error_summary") or {}).items():
-                locs = info.get("locations", []) if isinstance(info, dict) else info
-                findings["ERRORS"].append(f"{kind}: {info.get('count', len(locs)) if isinstance(info, dict) else len(locs)} cell(s), e.g. {', '.join(locs[:8])}")
-            vals = load_workbook(rp, data_only=True)
-    wb = load_workbook(path)
-    sheets = a.sheets.split(",") if a.sheets else wb.sheetnames
+    wb = wb or load_workbook(path)
+    sheets = [s for s in a.sheets.split(",") if s in wb.sheetnames] if a.sheets else [ws.title for ws in wb.worksheets]
     findings["PLUG"].extend(_plug_rows(wb, vals, sheets))
-    findings["UNSUPPORTED"].extend(_not_here(wb, sheets))
+    if path:                                 # looks() leaves these out: audit.py names what was not worked out here from the figures themselves
+        findings["UNSUPPORTED"].extend(_not_here(wb, sheets))
+    findings["COLOR"].extend(f"{c.parent.title}!{c.coordinate}: {what}" for c, what in _colors(wb, sheets, a))
+    findings["FORMAT"].extend(f"{c.parent.title}!{c.coordinate}: General format on a computed number ({v:.4g})" for c, v in _formats(wb, vals, sheets))
     for name in sheets:
         ws = wb[name]
-        rows = defaultdict(list)
         for row in ws.iter_rows():
-            for c in row:
-                if c.value is None:
-                    continue
-                rows[c.row].append(c)
-        for r, cells in rows.items():
-            formulas = [c for c in cells if isinstance(c.value, str) and c.value.startswith("=")]
-            consts = [c for c in cells if isinstance(c.value, (int, float)) and not isinstance(c.value, bool)]
-            # broken row: compare formula shapes across the row's formula cells (needs 3+ to have a majority)
-            if len(formulas) >= 3:
-                shapes = {c.coordinate: shape(c.value, c.row, c.column) for c in formulas}
-                common, n = Counter(shapes.values()).most_common(1)[0]
-                if n >= 2 and n < len(formulas):
-                    span = [c.column for c in formulas if shapes[c.coordinate] == common]
-                    lo, hi = min(span), max(span)
-                    example = next(c for c in formulas if shapes[c.coordinate] == common)
-                    for c in formulas:
-                        if shapes[c.coordinate] != common and lo <= c.column <= hi:
-                            findings["BROKEN ROW"].append(f"{name}!{c.coordinate}: {c.value[:70]}  (rest of row is like {example.coordinate}: {example.value[:50]})")
-                # typed number in the middle of a formula row
-                lo, hi = min(c.column for c in formulas), max(c.column for c in formulas)
-                for c in consts:
-                    if lo < c.column < hi:
-                        findings["HARDCODE"].append(f"{name}!{c.coordinate}: typed {c.value} inside a row of formulas")
+            formulas = [c for c in row if _is_formula(c)]
             for c in formulas:
                 f = c.value
-                body = SHEETREF.sub("", strip_strings(f))
-                body = REF.sub("", body)
-                lits = [x for x in NUMLIT.findall(body[1:]) if x not in ALLOWED_LITERALS]
+                lits = [f"{x:g}" for x in literals(f, tolerance=True, check=is_check(f) or "check" in name.lower()) if x not in ALLOWED_LITERALS]
                 if lits:
                     findings["HARDCODE"].append(f"{name}!{c.coordinate}: number(s) {', '.join(lits[:4])} typed inside {f[:70]}")
-                if "[" in f and "]" in f.split("!")[0]:
-                    findings["LINK"].append(f"{name}!{c.coordinate}: {f[:80]}")
                 up = f.upper()
                 for v in VOLATILE:
                     if v in up:
                         findings["VOLATILE"].append(f"{name}!{c.coordinate}: {v[:-1]}")
-                col = color_of(c)
-                pure_link = re.fullmatch(r"=-?(?:'[^']+'|[A-Za-z_][\w.]*)!\$?[A-Z]{1,3}\$?\d+", f.strip()) is not None
-                if col in BLUE:
-                    findings["COLOR"].append(f"{name}!{c.coordinate}: formula in blue (blue is for typed inputs)")
-                elif pure_link and col not in GREEN and not _greenish(col) and not (c.fill and c.fill.fgColor and c.fill.fgColor.rgb not in (None, "00000000")):
-                    findings["COLOR"].append(f"{name}!{c.coordinate}: pure link to another sheet not in green")
-                if c.number_format == "General" and vals is not None:
-                    v = vals[name][c.coordinate].value
-                    if isinstance(v, float) and abs(v) not in (0.0, 1.0):
-                        findings["FORMAT"].append(f"{name}!{c.coordinate}: General format on a computed number ({v:.4g})")
-            for c in consts:
-                col = color_of(c)
-                if col not in BLUE and c.column > 1:
-                    findings["COLOR"].append(f"{name}!{c.coordinate}: typed number {c.value} not in blue")
-    if vals is not None:
-        flag = _master_flag(wb, vals)
-        if flag is not None and _master_passes(flag[1], flag[2]) is False:   # None: not calculated
-            findings["CHECKS"].append(f"{flag[0]}: the master check is {flag[1]} (a check fails)")
     return findings
+
+
+SAID = (("HARDCODE", "numbers typed inside formulas, which nobody finds when they change"), ("COLOR", "colours unlike the rest of the file"), ("FORMAT", "figures without a number format, where most have one"),
+        ("VOLATILE", "functions that are worked out again at every change, which makes a large file slow"))
+
+
+def looks(wb, vals, input_color=None, link_color=None, sheets=None, most=5):
+    """One line for each category of audit() that has something, for engines/sheets/audit.py."""
+    got = audit(None, argparse.Namespace(sheets=sheets, input_color=input_color, link_color=link_color), wb, vals)
+    out = []
+    for kind, what in SAID:
+        lines = got.get(kind) or []
+        if lines:
+            out.append(f"{what}: {'; '.join(lines[:most])}" + (f"; and {len(lines) - most} more" if len(lines) > most else ""))
+    return out
 
 
 _MASTER = re.compile(r"(?i)\b(?:master|overall|all)\s+(?:checks?|status|result)\b|\bchecks?\s+(?:pass|ok|status|summary)\b|^\s*overall\s*$")
@@ -310,31 +295,26 @@ def _master_passes(value, zero_passes) -> bool | None:
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("xlsx"); ap.add_argument("--recalc", default=os.environ.get("XLSX_RECALC") or (
-        os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "third_party", "xlsx", "recalc.py")
-        if os.path.exists(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "third_party", "xlsx", "recalc.py"))
-        else "/mnt/skills/public/xlsx/scripts/recalc.py"))
-    ap.add_argument("--no-recalc", action="store_true"); ap.add_argument("--sheets"); ap.add_argument("--strict", action="store_true")
-    ap.add_argument("--max", type=int, default=15, help="lines shown per category")
+    ap.add_argument("xlsx"); ap.add_argument("--recalc", help="kept for older calls: the app recalculates by itself")
+    ap.add_argument("--no-recalc", action="store_true"); ap.add_argument("--sheets", help="only what stands on these sheets"); ap.add_argument("--strict", action="store_true")
     ap.add_argument("--input-color", help="hex of the workbook's input font color when it isn't blue (from modelmap style)")
     ap.add_argument("--link-color", help="hex of the workbook's cross-sheet link color when it isn't green")
     a = ap.parse_args()
-    if a.input_color:
-        BLUE.clear(); BLUE.update({a.input_color.upper(), "FF" + a.input_color.upper(), "00" + a.input_color.upper()})
-    if a.link_color:
-        GREEN.clear(); GREEN.update({a.link_color.upper(), "FF" + a.link_color.upper(), "00" + a.link_color.upper()})
-    fnd = audit(a.xlsx, a)
-    order = ["ERRORS", "CHECKS", "PLUG", "BROKEN ROW", "HARDCODE", "LINK", "UNSUPPORTED", "COLOR", "FORMAT", "VOLATILE"]
-    for k in order:
-        items = fnd.get(k, [])
-        print(f"{k:<12} {len(items)}")
-        for line in items[: a.max]:
-            print(f"   {line}")
-        if len(items) > a.max:
-            print(f"   ... {len(items) - a.max} more")
-    serious = sum(len(fnd.get(k, [])) for k in order if k not in ("FORMAT", "VOLATILE", "UNSUPPORTED"))
-    print("AUDIT CLEAN" if serious == 0 else f"AUDIT FOUND {serious} issue(s) to fix")
-    sys.exit(1 if a.strict and serious else 0)
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import kitenv
+    kitenv.need("openpyxl")
+    kitenv.use_soffice()
+    from engines.sheets import audit as report
+    got = report.report(a.xlsx, a.input_color, a.link_color, recalc=not a.no_recalc)
+    if a.sheets:
+        got["findings"] = [f for f in got["findings"] if f["where"].rpartition("!")[0] in a.sheets.split(",")]
+    print(report.words(got))
+    if not got["opened"]:
+        sys.exit(2)
+    faults = sum(f["level"] == "fault" for f in got["findings"])
+    if not faults:
+        print("AUDIT CLEAN")
+    sys.exit(1 if a.strict and faults else 0)
 
 
 if __name__ == "__main__":

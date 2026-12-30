@@ -144,11 +144,9 @@ class Machine:
     def _range(self, n) -> _Rng:
         ks = self._cells.get(n)
         if ks is None:
-            _, sh, r1, c1, r2, c2 = n[:6]
+            _, sh, r1, c1, r2, c2 = self.b._clip(n)[:6]
             if (r2 - r1 + 1) * (c2 - c1 + 1) > MAX_SPAN:
-                r2 = min(r2, max(self.b.by_sheet.get(sh, {}), default=1))
-                if (r2 - r1 + 1) * (c2 - c1 + 1) > MAX_SPAN:
-                    raise Unsupported("range")
+                raise Unsupported("range")
             ks = self._cells[n] = (self.columns.span(sh, r1, c1, r2, c2), (r2 - r1 + 1, c2 - c1 + 1))
         out = _Rng(map(self.v.get, ks[0]))
         if self.dark:
@@ -162,9 +160,7 @@ class Machine:
         try:
             v = self._ev(x.tree, x)
             if isinstance(v, _Rng):
-                if len(v) != 1:
-                    raise Unsupported("array")
-                v = v[0]
+                v = _part(v, self.b.areas.get(x.key), x)
             return 0.0 if v is None else v
         except XlError as e:
             return e
@@ -174,6 +170,8 @@ class Machine:
         if t in "nsb":
             return n[1]
         if t == "r":
+            if n[1] not in self.b.by_sheet:
+                raise Unsupported(_ELSEWHERE) if "[" in n[1] else XlError("#REF!")
             if n[7]:
                 return self._range(n)
             v = self._get(n[1:4])
@@ -188,15 +186,26 @@ class Machine:
                 return _txt(self._one(a)) + _txt(self._one(c))
             if not isinstance(a, _Rng) and not isinstance(c, _Rng):
                 return _arith(op, a, c) if op in "+-*/^" else _cmp(op, a, c)
-            if op in _FAST:
-                fast = _vector(_FAST[op], a, c)
-                if fast is not None:
-                    return fast
-            return _each((lambda p, q: _arith(op, p, q)) if op in "+-*/^" else (lambda p, q: _cmp(op, p, q)), a, c)
+            out = _vector(_FAST[op], a, c) if op in _FAST else None
+            if out is None:
+                out = _each((lambda p, q: _arith(op, p, q)) if op in "+-*/^" else (lambda p, q: _cmp(op, p, q)), a, c)
+            if isinstance(out, _Rng):
+                out.shape = next((p.shape for p in (a, c) if isinstance(p, _Rng) and len(p) == len(out)), ())
+            return out
         if t == "u":
             return _each((lambda p: -_num(p)) if n[1] == "-" else (lambda p: _num(p) / 100), self._ev(n[2], x))
         if t == "x":
             return None
+        if t == "k":
+            return n[2]
+        if t == "e":
+            raise XlError(n[1])
+        if t == "v":
+            raise Unsupported(n[1])
+        if n[1] == "{}":
+            out = _Rng(self._ev(a, x) for a in n[2])
+            out.shape = n[3]
+            return out
         return self._call(n[1], n[2], x)
 
     @staticmethod
@@ -210,6 +219,8 @@ class Machine:
         return v
 
     def _call(self, f: str, a: list, x):
+        if f in _NOT_HERE:
+            raise Unsupported(f)
         if f == "IF":
             c = self._one(self._ev(a[0], x))
             c = c if isinstance(c, bool) else bool(_num(c))
@@ -236,6 +247,12 @@ class Machine:
             if r is None:
                 raise Unsupported(f)
             return float(r if f == "ROW" else c)
+        if f == "SUBTOTAL" and len(a) > 1 and all(n[0] == "r" for n in a[1:]):
+            what = _SUBTOTAL.get(int(_num(self._one(self._ev(a[0], x)))) % 100)
+            if what is None:
+                raise Unsupported(f)
+            ys = [y for n in a[1:] for y in self.b.inside(self.b._clip(n)) if y.tree is None or not _functions(y.tree) & {"SUBTOTAL", "AGGREGATE"}]
+            return self.fn._func(what, [_Rng(self._get(y.key) for y in ys)])
         got = []
         for n in a:
             v = self._ev(n, x)
@@ -492,6 +509,20 @@ class Machine:
             self.v.update(keep)
 
 
+def _part(v: _Rng, area, x: Cell):
+    """The figure of one cell out of what an array formula gives: a single row or column is repeated over the cells it fills."""
+    if len(v) == 1:
+        return v[0]
+    rows, cols = v.dims()
+    if area is None or not area.many or rows * cols != len(v):
+        raise Unsupported("array")
+    r, c = x.r - area.r1 if rows > 1 else 0, x.c - area.c1 if cols > 1 else 0
+    return v[r * cols + c] if r < rows and c < cols else XlError("#N/A")
+
+
+_ELSEWHERE = "another file"
+_SUBTOTAL = {1: "AVERAGE", 2: "COUNT", 3: "COUNTA", 4: "MAX", 5: "MIN", 6: "PRODUCT", 7: "STDEV", 9: "SUM"}      # 109 and the like leave hidden rows out: calibration tells
+_NOT_HERE = frozenset(("LET", "LAMBDA", "TABLE", "UNION", "SHARED", ":", "OFFSET", "INDIRECT", "SINGLE", "ANCHORARRAY"))
 _ROUND = "it is worked out in a circle, or from cells that are"
 _STUMBLES = (_Unknown, Unsupported, RecursionError, TypeError, IndexError, KeyError, ValueError, OverflowError)
 _FAST = {"+": operator.add, "-": operator.sub, "*": operator.mul}
@@ -517,7 +548,9 @@ def _reason(e: Exception, x: Cell) -> str:
         return f"the formula in {x.where} can't be read here"
     if isinstance(e, Unsupported) and said == "range":
         return f"{x.where} reads a range that is too long to work out here"
-    if isinstance(e, Unsupported) and said in _functions(x.tree):
+    if isinstance(e, Unsupported) and said == _ELSEWHERE:
+        return f"{x.where} reads another file"
+    if isinstance(e, Unsupported) and said in _functions(x.tree) and said[:1].isalpha() and said not in ("UNION", "SHARED", "SINGLE", "ANCHORARRAY"):
         return f"{x.where} uses {said}, which can't be worked out here"
     return f"{x.where} can't be worked out here"
 
@@ -799,40 +832,70 @@ def check(path: str) -> tuple:
     """(findings, what could not be tested) for a workbook file: its structure (logic.py), then its inputs moved. A workbook without a model
     in it (a list, a data extract, a few sums) has nothing to test: ([], ""). What is proved wrong and what is a question both come back; each
     says what its repair does to the main results (effect.py), or why that isn't known."""
+    seen = examine(path)
+    return seen.found, seen.note
+
+
+class Seen:
+    """What one look at a workbook file gave: the findings of check(), and what they rest on, for a reader that says more (audit.py)."""
+
+    def __init__(self, path: str):
+        self.path, self.found, self.note = str(path), [], ""
+        self.formulas = self.cells = 0
+        self.wb = self.vals = None             # the workbook with its formulas, and with its figures
+        self.why = ""                          # why the figures are not freshly worked out
+        self.recalc = True                     # False: the caller asked for the file as it is
+        self.book: Book | None = None          # None: the findings of the logic were not looked for
+        self.machine: Machine | None = None
+
+
+NOT_ASKED = "it was not asked for"
+
+
+def examine(path: str, recalc: bool = True) -> Seen:
     from openpyxl import load_workbook
 
     from engines.sheets import effect, qa
-    wb = load_workbook(path)
-    n = 0
+    out = Seen(path)
+    out.recalc = recalc
+    out.wb = wb = load_workbook(path)
     for ws in wb.worksheets:
-        n += sum(1 for c in getattr(ws, "_cells", {}).values() if c.data_type == "f")
-    if n < MIN_FORMULAS:
-        return [], ""
-    vals, why = qa.values_or_why(path)
+        held = getattr(ws, "_cells", {}).values()
+        out.cells += len(held)
+        out.formulas += sum(1 for c in held if c.data_type == "f")
+    if out.formulas < MIN_FORMULAS:
+        return out
+    vals, why = qa.values_or_why(path) if recalc else (None, NOT_ASKED)
+    out.vals, out.why = vals, why
     if vals is None:
-        vals = load_workbook(path, data_only=True)             # what the file itself remembers; without it nothing can be said
+        out.vals = vals = load_workbook(path, data_only=True)  # what the file itself remembers; without it nothing can be said
         first = next((c for ws in wb.worksheets for c in getattr(ws, "_cells", {}).values() if c.data_type == "f"), None)
         if first is None or vals[first.parent.title][first.coordinate].value is None:
-            return [], f"the logic of the model was not tested: {why}"
+            out.note = f"the logic of the model was not tested: {why}"
+            return out
     b = Book(wb, vals)
     b.file = str(path)
     if b.too_big:
-        return [], "the logic of the model was not tested: the workbook holds too many cells"
+        out.note = "the logic of the model was not tested: the workbook holds too many cells"
+        return out
+    out.book = b
     one = Logic(b)
     one.run()
     two = Shake(b, one.out)
     two.run()
+    out.machine = two.m
     asked = one.asked + two.asked
-    out = list({id(f): f for f in one.out + two.out + asked}.values())
+    out.found = found = list({id(f): f for f in one.out + two.out + asked}.values())
     for f in asked:                                            # never read as a fault by somebody who takes the list as it is
         f["level"] = "question"
-    for f in out:
+    for f in found:
         f.setdefault("level", "fault")
-    effect.attach(b, out, two.m, f"the figures could not be recalculated: {why}" if why else "")
-    late = sum(f["effect_why"] == effect.LATE for f in out)
-    left = f"for {late} of {len(out)} findings the change in the main results was not worked out, because the time for it ran out" if late else ""
-    return out, "; ".join(t for t in (two.note, left) if t)
+    effect.attach(b, found, two.m, f"the figures could not be recalculated: {why}" if why else "")
+    late = sum(f["effect_why"] == effect.LATE for f in found)
+    left = f"for {late} of {len(found)} findings the change in the main results was not worked out, because the time for it ran out" if late else ""
+    out.note = "; ".join(t for t in (two.note, left) if t)
+    return out
 
 
 MIN_FORMULAS = 6
-__all__ = ["Machine", "Shake", "digits", "findings"]
+__all__ = ["Machine", "Seen", "Shake", "digits", "examine", "findings"]

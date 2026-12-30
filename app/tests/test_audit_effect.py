@@ -103,6 +103,29 @@ def test_several_slips_have_an_effect_together(tmp_path):
     assert both and all(_close(e["fixed"], _val(after, e["cell"])) for e in both), both
 
 
+@pytest.mark.parametrize("book, slips, hidden, says", [
+    (A.small, list(A.SLIPS.values()), "Inputs!B2", "2,719"),                                              # its year is typed over, the next one skipped by the total
+    (A.average_interest, [("Inputs", "B4", 7), ("Loan", "D2", "=B4")], "", ""),
+    (A.lender_case, [("Model", "D7", 80), ("Model", "E3", "=C3*(1+Inputs!$B$2)")], "", "")])
+def test_slips_that_hide_each_other_are_weighed_by_what_each_would_leave_wrong(book, slips, hidden, says, tmp_path):
+    """30 Dec 2026: with the six slips of Appendix B in one workbook, 10 typed for 10% came last with "changes nothing"."""
+    wb = book()
+    sound = _values(tmp_path, wb, "sound.xlsx")
+    before = {(s, c): wb[s][c].value for s, c, *_ in slips}
+    A.plant(wb, *slips).save(tmp_path / "m.xlsx")
+    found = [f for f in shake.check(str(tmp_path / "m.xlsx"))[0] if f["level"] == "fault" and f["fix"]]
+    assert len(found) >= 2, found
+    for f in found:                                    # left alone in the sound workbook, as LibreOffice works it out
+        sheet, _, cell = f["where"].replace("'", "").rpartition("!")
+        one = book()
+        one[sheet][cell] = next((s[2] for s in slips if (s[0], s[1]) == (sheet, cell)), before.get((sheet, cell)))
+        left = _values(tmp_path, one, "one.xlsx")
+        off = [abs(_val(left, e["cell"]) - _val(sound, e["cell"])) / abs(_val(sound, e["cell"])) for e in f["effect"]]
+        assert _close(f["weight"], max(off)) or f["weight"] > max(off), (f["where"], f["weight"], off)
+        if f["where"] == hidden:
+            assert "hides it today" in f["effect_why"] and says in f["effect_why"], f["effect_why"]
+
+
 # ---------------------------------------------------------------------------------------------------- the main results of any workbook
 @pytest.mark.parametrize("make, want", [
     (A.small, {"Summary!B1", "Summary!B2"}), (A.lender_case, {"Summary!B1", "Summary!B2", "Summary!B3"}), (lambda: A.clinic().wb, {"الملخص!B1", "الملخص!B2"}), (A.monthly_actuals, {"Result!B1"}),
