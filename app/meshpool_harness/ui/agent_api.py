@@ -3326,9 +3326,10 @@ class Session:
                 return None if SN.gone(self) else fn(*a)
             except Exception:  # noqa: BLE001
                 return None
-        again = guard(self._dcf_net, ev0) or None    # a DCF asked for and no workbook written: meshpool builds it,
+        enough = getattr(self.agent, "check_in", CI.NONE).have       # "Give me what you have": nothing more is started
+        again = not enough and guard(self._dcf_net, ev0) or None     # a DCF asked for and no workbook written: meshpool builds it,
         # then the agent gets one short turn to research the open inputs and rebuild (dcf_net.fill_next)
-        again = again or guard(self._file_net, ev0)  # a file asked for and none saved: once more, then it is said
+        again = again or not enough and guard(self._file_net, ev0) or None     # a file asked for and none saved: once more, then it is said
         if not again:
             guard(self._job_failed, ev0)             # a deck or workbook build that ended without its file says so
         guard(self._finish_values)                   # before the checkpoint closes: the write is booked to this turn

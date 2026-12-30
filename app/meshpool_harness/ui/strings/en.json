@@ -1066,6 +1066,7 @@
  "checkin.open": "{name} is open in another program (for example Word or Excel). Close it there so that it can be changed.",
  "checkin.locked": "{name} is read-only, so it can't be changed.",
  "checkin.not_found": "There is no {name} in this chat's folder.",
+ "checkin.no_drive": "The folder does not answer. Check that its drive is connected.",
  "checkin.slow_step": "The current step has been running for {n} min.",
  "checkin.model_quiet": "The model has not answered for {n} min.",
  "checkin.failing": "The last {n} steps all failed.",

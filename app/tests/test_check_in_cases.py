@@ -240,6 +240,16 @@ def test_a_file_that_is_there_is_found_however_it_is_written(turn, ask, name):
     assert "There is no" not in _card(w)["blocked"]
 
 
+def test_a_drive_that_does_not_answer_is_said_and_does_not_hold_the_watch(turn, monkeypatch):
+    monkeypatch.setattr(CI, "DISK_S", 0.3)
+    hung = threading.Event()
+    monkeypatch.setattr(CI, "_walk", lambda *a: hung.wait(60) and [] or [])
+    w = turn("In plan.xlsx change cell B4 to 120")
+    t0 = time.time()
+    assert "folder does not answer" in _card(w)["blocked"] and time.time() - t0 < 5
+    hung.set()
+
+
 def test_a_step_that_runs_and_a_model_that_does_not_answer(turn):
     w = turn("In plan.xlsx change cell B4 to 120")
     w.step(ok=None)
@@ -362,8 +372,11 @@ def _server_of(monkeypatch):
 
 def test_the_models_answer_is_the_end_of_the_turn(chat):
     s = chat(_steps(lambda h: (h.say("B4 is still 100. The sheet is protected."), h.end())[-1]))
+    more = []
+    s._dcf_net = s._file_net = more.append               # what looks for a missing file and goes on by itself
     s.choose("have")
     idle(s, 15)
+    assert not more
     assert _said(s, "assistant")[-1]["text"] == "B4 is still 100. The sheet is protected."
     assert not _said(s, "interrupted") and not s.agent._stop and _said(s, "checkin_done")[-1]["choice"] == "have"
     assert "Tools are off" in str(s.srv.asked[-1][-1]["content"]) and s.agent.messages[-1]["role"] == "assistant"
@@ -456,3 +469,17 @@ def test_the_view_says_which_card_is_open(chat):
     idle(s, 10)
     assert s.view(0)["open"]["checkin"] is None and _said(s, "interrupted")
     assert not list(s.proj.glob("*draft*"))
+
+
+def test_the_terminal_says_it_too():
+    import io
+
+    from meshpool_harness.agent import tui
+    out = io.StringIO()
+    t = tui.Terminal(out=out, width=80)
+    t.emit({"type": "checkin", "id": "ci-1", "mins": 10, "tried": ["Commands run: 4 (failed: 2)"],
+            "blocked": "plan.xlsx is open in another program (for example Word or Excel). Close it there so that it can be changed."})
+    t.emit({"type": "checkin_done", "id": "ci-1", "choice": "keep"})
+    said = " ".join(re.sub(r"\x1b\[[0-9;]*m", "", out.getvalue()).split())
+    assert "10 min of work, and no file has changed yet" in said and "press Ctrl+C to stop it" in said
+    assert "Commands run: 4 (failed: 2)" in said and "Close it there" in said and "ci-1" not in said

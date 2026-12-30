@@ -24,6 +24,7 @@ AFTER_S = 600              # awake seconds of work without a changed file before
 AGAIN_S = 1200             # and after "Keep going", before it says so once more
 ANSWER_S = 120             # "Give me what you have": how long the model has for its one answer
 GAP_S = 20                 # more than this between two looks is a computer that slept
+DISK_S = 10                # and the folder, for one look at it
 SLOW_S = 60                # a step, or an answer of the model, that takes longer than this is what is in the way
 FILES = (".xlsx", ".xlsm", ".xls", ".docx", ".doc", ".pptx", ".ppt", ".pdf", ".csv", ".odt", ".ods", ".odp")
 _SHELL = {"bash", "bash_many", "bash_start", "shell", "exec_command", "write_stdin", "run_code", "terminal"}
@@ -94,6 +95,22 @@ def _builds(agent) -> bool:
 
 
 # ---- the folder ------------------------------------------------------------------------------------------------------------
+def _within(fn, hung=None):
+    """What fn finds in the folder, or `hung` when its drive does not answer: a look never holds up the thread that says so."""
+    got = []
+
+    def run():
+        try:
+            got.append(fn())
+        except Exception as e:  # noqa: BLE001 - nothing found
+            swallowed(e, "agent.check_in._within")
+            got.append(None)
+    t = threading.Thread(target=run, daemon=True, name="check-in-folder")
+    t.start()
+    t.join(DISK_S)
+    return got[0] if got else hung
+
+
 def _walk(root, cap: int = 20000):
     """(path, name) of the files under root, without hidden and vendored folders."""
     from meshpool_harness.agent.core import _WALK_SKIP
@@ -149,6 +166,12 @@ class Watch:
 
     # -- what the turn shows
     def seen(self, ev: dict) -> None:
+        try:
+            self._seen(ev)
+        except Exception as e:  # noqa: BLE001 - a check-in never stops a turn
+            swallowed(e, "agent.check_in.seen")
+
+    def _seen(self, ev: dict) -> None:
         t = ev.get("type")
         if t == "tool_start":
             self.steps.append([self._kind(ev), None, time.time(), ev.get("id")])
@@ -197,7 +220,7 @@ class Watch:
             return
         if self.sure == "maybe" and not any(s[0] == "change" for s in self.steps):
             return
-        if changed(a.root, self.t0, self._paths()):
+        if _within(lambda: changed(a.root, self.t0, self._paths())):
             self.off = True
             return
         self._say()
@@ -244,9 +267,9 @@ class Watch:
                 return real, Path(p).with_name(real)
         return (want[-1] if want else ""), None
 
-    def blocked(self) -> str:
+    def _in_the_file(self) -> str:
+        """The sentence about the file itself, "" when nothing is wrong with it."""
         from meshpool_harness.core import permrules as PR
-        a, now = self.agent, time.time()
         name, at = self._target()
         shown = f"\u2068{name}\u2069" if re.search(r"[\u0600-\u06ff]", _words("stop")) else name
         if at is not None:
@@ -258,6 +281,13 @@ class Watch:
                 return _words("locked", name=shown)
         elif name and "Attached files (" not in self.ask:
             return _words("not_found", name=shown)
+        return ""
+
+    def blocked(self) -> str:
+        a, now = self.agent, time.time()
+        said = _within(self._in_the_file, _words("no_drive"))
+        if said:
+            return said
         run = [s for s in self.steps if s[1] is None]
         if run and now - run[0][2] >= SLOW_S:
             return _words("slow_step", n=round((now - run[0][2]) / 60) or 1)
@@ -361,7 +391,8 @@ class Watch:
         return text
 
     def _changed(self) -> list[str]:
-        return list(dict.fromkeys(os.path.basename(p) for p in changed(self.agent.root, self.t0, self._paths())))
+        got = _within(lambda: changed(self.agent.root, self.t0, self._paths()))
+        return list(dict.fromkeys(os.path.basename(p) for p in got or ()))
 
     def no_words(self) -> str:
         """The answer when the model gives none, in the person's language."""
@@ -378,7 +409,7 @@ class Watch:
     def _offer(self) -> None:
         """A sound copy with the change in it that the work had not put in the folder yet: said, and offered as a draft."""
         try:
-            p = self._copy()
+            p = _within(self._copy)
             if p is None:
                 return
             jid = "copy-" + uuid.uuid4().hex[:8]
@@ -404,7 +435,7 @@ class Watch:
 
 class _None:
     """No turn has begun."""
-    open = ""
+    open, have = "", 0
 
     def seen(self, ev):
         pass
