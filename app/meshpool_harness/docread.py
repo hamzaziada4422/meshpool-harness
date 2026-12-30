@@ -42,12 +42,12 @@ SHEET_ROWS = 5000                        # rows of one named sheet (a whole work
 
 def is_document(p: Path) -> bool:
     """A file read_document has a reader for, or a sentence about (MORE looks at the bytes: .key is also a text file)."""
-    return p.suffix.lower() in DOC_EXT or MORE.is_document(p)
+    return p.suffix.lower() in DOC_EXT or MORE.is_document(p) or bool(MORE.misnamed(p))
 
 
 def opens_as_text(p: Path) -> bool:
     """A document that read_file and the file view answer with its extracted text instead of its source."""
-    return p.suffix.lower() not in SOURCE_EXT and is_document(p)
+    return (p.suffix.lower() not in SOURCE_EXT or bool(MORE.misnamed(p))) and is_document(p)
 
 
 def is_image(p: Path) -> bool:
@@ -187,8 +187,35 @@ def _extract(p: Path, max_chars: int, sheet, pages, lang: str, ocr: str) -> str:
     return out if out.strip() else MORE.nothing(p)          # only blank lines, or NUL bytes: said, never an empty answer
 
 
+def _read_as(p: Path, real: str, max_chars: int, sheet, pages, lang: str, ocr: str) -> str:
+    """A file whose name says one kind and whose content is another, read as what it is, with a line that says so."""
+    if real == ".locked":
+        return MORE.with_password(p)
+    if real == ".html" and p.suffix.lower() in (".csv", ".tsv"):
+        from meshpool_harness import odd_sheets
+        return odd_sheets.read(p, "html")
+    with MORE.under(p, real) as q:
+        out = _extract(q, max_chars, sheet, pages, lang, ocr)
+        if isinstance(out, Unread):
+            return MORE.for_name(out, q.name, p.name)
+        out = out.removeprefix(f"# {q.name}").lstrip("\n")
+        if real in (".png", ".mp4"):                       # "No text read from NAME": the name the person knows
+            out = out.replace(q.name, p.name)
+    if not p.suffix:
+        return f"# {p.name}\n{out}"
+    return f"# {p.name}\n[This {p.suffix} file is really {MORE.IS[real]}; it was read as that.]\n{out}"
+
+
+class _Other(Exception):
+    """A reader found that the file is of another kind: the ending that fits it."""
+
+
 def _read(p: Path, max_chars: int, sheet, pages, lang: str, ocr: str) -> str:
     ext = p.suffix.lower()
+    late = ext in MORE.TEXT and ext not in (".csv", ".tsv")      # a log or a page can be huge: looked at in what is read of it below
+    real = "" if late else MORE.misnamed(p)
+    if real:
+        return _read_as(p, real, max_chars, sheet, pages, lang, ocr)
     locked = _protected(p) or MORE.bomb(p) or (MORE.with_password(p) if MORE.odf_sealed(p) else None)
     if locked:
         return locked
@@ -228,7 +255,9 @@ def _read(p: Path, max_chars: int, sheet, pages, lang: str, ocr: str) -> str:
         if not p.is_dir():
             with open(p, "rb") as fh:              # a file that may not be read raises here: never an empty answer
                 raw = fh.read(max_chars * 4 + 4)
-        if ext not in MORE.READS and raw.startswith(b"%PDF-"):        # an Illustrator file, a PDF without its ending
+        if late and (real := MORE.misnamed(p, raw[:8192])):
+            return _read_as(p, real, max_chars, sheet, pages, lang, ocr)
+        if ext not in MORE.READS and MORE.is_pdf(raw[:8192], p.name):        # an Illustrator file, a PDF without its ending
             fn = _pdf
     if not fn:
         try:
@@ -259,6 +288,8 @@ def _read(p: Path, max_chars: int, sheet, pages, lang: str, ocr: str) -> str:
             kw["pages"] = pages          # slides asked for: those slides (0.0.33: "6-10" returned slide 1 again, twice,
                                          # and the agent went on reading the deck with commands instead of answering)
         out = fn(p, **kw)
+    except _Other as e:
+        return _read_as(p, str(e), max_chars, sheet, pages, lang, ocr)
     except ImportError as e:
         swallowed(e, "docread._read")
         return MORE.no_reader(p)
@@ -1389,6 +1420,8 @@ HTML_MAX = 20_000_000
 def _html(p: Path) -> str:
     with open(p, "rb") as fh:                      # a huge saved page or log: the start is read, not all of it
         raw = fh.read(HTML_MAX + 1)
+    if real := MORE.misnamed(p, raw[:8192]):
+        raise _Other(real)
     text = _strip_html(decode_text(raw[:HTML_MAX], cut=len(raw) > HTML_MAX))
     if len(raw) > HTML_MAX:
         text += f"\n\n[only the first {HTML_MAX // 1_000_000} MB of this page were read]"
