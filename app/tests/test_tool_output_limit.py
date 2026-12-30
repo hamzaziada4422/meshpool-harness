@@ -367,16 +367,17 @@ def test_a_file_whose_middle_was_left_out_is_printed_again(tmp_path):
     assert "already in this conversation" in ws.shell("cat data.txt")
 
 
-def test_the_notice_names_the_first_line_that_is_missing(tmp_path):
+@pytest.mark.parametrize("blank", ["", "\n"])
+def test_the_notice_names_the_first_line_that_is_missing(tmp_path, blank):
     ws = T.Workspace(tmp_path, run_dir=tmp_path / ".run")
     ws.max_tool_chars = 16_000
     on_a_line_end = 0
-    for first in range(40, 121):                 # one of 81 lets the cut fall on the end of a line
-        lines = ["a" * first] + [f"{i:04d}" + "x" * 76 for i in range(300)]
-        out = ws._cap("\n".join(lines), "bash")
+    for first in range(40, 122):                 # one of them lets the cut fall on the end of a line, blank or not
+        text = "a" * first + "\n" + blank + "".join(f"{i:04d}" + "x" * 75 + "\n" + blank for i in range(300))
+        out = ws._cap(text, "bash")
         start = int(re.search(r"use start/end for lines (\d+)-", out).group(1))
-        head = out.split("\n... [")[0].split("\n")
-        whole = head[-1] == lines[len(head) - 1]
-        on_a_line_end += whole
-        assert start == len(head) + whole
+        head = out.split("\n... [")[0]
+        whole = bool(head) and head[-1] != "\n" and text[len(head)] == "\n"
+        on_a_line_end += text[len(head)] == "\n"
+        assert start == head.count("\n") + 1 + whole
     assert on_a_line_end
