@@ -329,7 +329,8 @@ def record(workbooks: list[Path], docs: list[Path], sources: list[Path] | None =
            given: list[Path] | None = None) -> list[dict]:
     """Compare and record the result in the turn's checks (checks.py): a pass per matching document, a failure with
     the figures that match nothing; then the workbook against its source data, PDFs against their documents and
-    charts for empty series. Returns what compare() found, the other findings after it."""
+    charts for empty series. A deck gets no pass here: deck_trace.py counts how many of its figures were found.
+    Returns what compare() found, the other findings after it."""
     from meshpool_harness import checks as CK
     res = compare(workbooks, docs, [*(sources or []), *(given or [])])
     extra = []
@@ -347,6 +348,8 @@ def record(workbooks: list[Path], docs: list[Path], sources: list[Path] | None =
             extra.append(dict(r, kind=kind))
     for r in res:
         label = f"the figures in {r['doc']} match the workbook"
+        if Path(r["doc"]).suffix.lower() == ".pptx":      # the same digits in two swapped rows are no match: deck_trace.py says how many
+            continue                                      # figures of a deck were found where they belong
         if not r["off"]:                      # a figure the workbook has no cell for may be the sum of two rows: it proves nothing
             CK.passed("figures_match", label, r["checked"], r["doc"])
     return res + extra
