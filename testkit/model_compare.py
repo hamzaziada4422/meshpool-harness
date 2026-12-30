@@ -488,7 +488,11 @@ def written(res: dict, out: Path) -> tuple[str, list[str]]:
 
 
 def render(out: Path) -> None:
-    subprocess.run(["bash", str(HERE / "heavy.sh"), sys.executable, str(HERE / "finance_case.py"), str(out), "--render"], check=False)
+    """The pages, in the place for jobs of up to 90 seconds; what takes longer waits for one of the others."""
+    for lane in (["--short"], []):
+        subprocess.run(["bash", str(HERE / "heavy.sh"), *lane, sys.executable, str(HERE / "finance_case.py"), str(out), "--render"], check=False)
+        if (out / "pages.json").exists():
+            return
 
 
 def play(job: str, name: str, url: str, box: Path, minutes: float, tag: str = "", door: str = "") -> dict:
@@ -725,10 +729,12 @@ def estimate(names: list[str], judge_name: str, only: list[str], pages: int = 10
             parts.append("deck")
     lines = ["Counted in live runs (calls, tokens in as live_run.py charges them, tokens out), the mean of each kind:"]
     mean = {k: [sum(x[i] for x in v) / len(v) for i in range(3)] for k, v in b.items()}
-    lines += [f"  {k}: {mean[k][0]:.0f} calls, {mean[k][1]:,.0f} in, {mean[k][2]:,.0f} out, from {len(v)} runs; {parts.count(k)} times in these pieces" for k, v in b.items() if k in parts]
+    lines += [f"  {k}: {mean[k][0]:.0f} calls, {mean[k][1]:,.0f} in, {mean[k][2]:,.0f} out, from {len(v)} run{'s' * (len(v) != 1)}; {parts.count(k)} times in these pieces" for k, v in b.items() if k in parts]
     ci = [sum(mean[k][i] for k in parts) for i in range(3)]
     top = [sum(max(x[i] for x in b[k]) for k in parts) for i in range(3)]
     lines.append(f"One model, {len(only)} pieces: about {ci[0]:.0f} calls, {ci[1] / 1e6:.1f} m tokens in, {ci[2] / 1e6:.2f} m out; with the longest run of each kind {top[0]} calls.")
+    seen = [r for r in _read(R / "docs" / "plan" / "look" / "live" / "before" / "results.json", []) if r.get("cost_as_reported")]
+    lines.append(f"In {len(seen)} of those runs the service's own count came to {sum(r['cost_as_reported'] for r in seen) / sum(r['cost'] for r in seen):.0%} of the cost reckoned this way, so the bill is likely lower. The cap uses the higher one.")
     total = 0.0
     for n in names:
         rows = LR.prices(n)
@@ -738,7 +744,7 @@ def estimate(names: list[str], judge_name: str, only: list[str], pages: int = 10
         c = sum(p * t for p, t in zip(LR.rates(rows, int(ci[1] / ci[0])), ci[1:])) / 1e6
         hi = sum(p * t for p, t in zip(LR.rates(rows, int(top[1] / max(1, top[0]))), top[1:])) / 1e6
         total += c
-        lines.append(f"  {n}: about {c:.2f} USD, up to {hi:.2f}")
+        lines.append(f"  {n}: about {c:.2f} USD, up to {hi:.2f} when every piece is as long as the longest of its kind")
     if judge_name:
         fin = sum(j in FINANCE for j in only)
         calls, pics = fin + 3 * (len(only) - fin), (fin + 3 * (len(only) - fin)) * pages
