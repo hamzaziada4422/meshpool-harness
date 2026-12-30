@@ -266,7 +266,9 @@ def _read(p: Path, max_chars: int, sheet, pages, lang: str, ocr: str) -> str:
                     "opens: this is a limit of the reader, not a damaged file. Do not tell the user the file is "
                     "broken; read it another way (python-pptx, python-docx or openpyxl in a command).")
         return Unread(say("read.damaged", f"Could not read {p.name}: {type(e).__name__}: {e}", name=p.name))
-    if len(out) > max_chars:
+    if len(out) > max_chars and fn is _pdf:
+        out = _cut_pages(out, max_chars)
+    elif len(out) > max_chars:
         out = out[:max_chars] + f"\n\n[... cut at {max_chars} characters of {len(out)}. Ask for specific pages or sheets.]"
     if ext in (".pdf", ".docx", ".pptx"):
         try:                                       # charts drawn as pictures have no text: say where they are (Daniel,
@@ -346,6 +348,25 @@ def _scan_pass(p: Path, n: int, idx: list[int], pages, ocr_mode: str):
     return _Scan(doc, read_idx, not_read, notes)
 
 
+def _first_part(last: int, n: int) -> str:
+    return (f"Showing pages 1 to {last}; {n - last} more pages are not read yet. "
+            f"Ask for them with pages=\"{last + 1}-{min(n, last + PDF_PAGES)}\" and so on.")
+
+
+def _cut_pages(out: str, max_chars: int) -> str:
+    """A PDF's text cut at max_chars, with the pages that are really in it said at the top and at the end: 80 dense pages
+    are more than fits, and the top still said "pages 1 to 80"."""
+    cut = out[:max_chars]
+    seen = [int(x) for x in re.findall(r"(?m)^## Page (\d+)", cut)]
+    n = int((re.match(r"[^\n]*\n(\d+) pages", out) or [0, 0])[1])
+    if len(seen) < 2 or not n:
+        return cut + f"\n\n[... cut at {max_chars} characters of {len(out)}. Ask for specific pages or sheets.]"
+    last = seen[-2]                                # the newest one is cut in the middle
+    cut = re.sub(r"(?m)^Showing pages 1 to \d+; .*$", lambda m: _first_part(last, n), cut, count=1)
+    return cut + (f"\n\n[... cut at {max_chars} characters of {len(out)}, in page {seen[-1]} of {n}. "
+                  f"Ask for the rest with pages=\"{seen[-1]}-{min(n, last + PDF_PAGES)}\".]")
+
+
 def _pdf(p: Path, pages: str | None = None, lang: str = "auto", ocr_mode: str = "auto") -> str:
     from meshpool_harness import pdfium_lock as PL
     with PL.reader(p) as r:                        # the app's one shared reader of this file, not a new one per read
@@ -369,8 +390,7 @@ def _pdf_read(r, p: Path, pages: str | None, lang: str, ocr_mode: str) -> str:
         idx = scan.read_idx
         head += "\n".join("\n" + x for x in scan.notes if x) + ("\n" if scan.notes else "")
     elif not pages and len(idx) > PDF_PAGES:      # a long PDF in one go is slow and floods the context: a first part
-        head += (f"\nShowing pages 1 to {PDF_PAGES}; {len(idx) - PDF_PAGES} more pages are not read yet. "
-                 f"Ask for them with pages=\"{PDF_PAGES + 1}-{min(n, 2 * PDF_PAGES)}\" and so on.\n")
+        head += f"\n{_first_part(PDF_PAGES, n)}\n"
         idx = idx[:PDF_PAGES]
     texts: list[str] = []
     miner, tries = True, 0
