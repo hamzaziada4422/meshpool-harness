@@ -75,6 +75,18 @@ WANTED = [
     ("أُكتُب تَقريراً عن المبيعات", "write a report on the sales", [D]),
     ("اعمل عرض تقديمى عن المشروع", "make a presentation on the project", [P]),
     ("اعمل ملف ايكسيل بالمصاريف", "make an Excel file with the expenses", [S]),
+    # found while repairing: other ways to ask, a greeting or a question before the wish, a file sent with it, no verb at all
+    ("Pourriez-vous préparer un rapport pour le conseil ?", "could you prepare a report for the board?", [D]),
+    ("J'ai pas de fichier, fais une présentation sur le café", "I have no file, make a presentation on coffee", [P]),
+    ("Le rapport est joint. Fais une présentation de six diapos", "The report is attached. Make a presentation of six slides", [P]),
+    ("Könntest du bitte den Quartalsbericht schreiben", "could you please write the quarterly report", [D]),
+    ("Ich brauche einen Bericht und sechs Folien", "I need a report and six slides", [P, D]),
+    ("Convertis rapport.docx en PDF", "convert report.docx to PDF", [F]), ("Hola, ¿me preparas un informe con estos datos?", "hello, can you prepare a report with this data?", [D]),
+    ("كيف حالك؟ محتاج تقرير عن الربع الثالث", "how are you? I need a report on the third quarter", [D]),
+    ("هل يمكنك إعداد تقرير عن المبيعات", "can you prepare a report on the sales", [D]), ("المطلوب: عرض تقديمي من ٦ شرائح", "needed: make a presentation of 6 slides", [P]),
+    ("أحتاج مذكرة بصفحة واحدة عن هذا الخطاب", "I need a one-page memo about this letter", [D]), ("أريد مستحقاتهم في ملف إكسل", "I want an Excel file with their dues", [S]),
+    ("شريحة واحدة فيها رسم بياني", "one slide with a chart", [P]), ("Trois diapos sur les ventes", "3 slides on the sales", [P]),
+    ("Eine Folie mit einem Diagramm", "one slide with a chart", [P]), ("بوربوينت عن القهوة", "PowerPoint on coffee", [P]),
 ]
 # (what the person writes, the same in English): neither brings an office tool
 ORDINARY = [
@@ -99,6 +111,17 @@ ORDINARY = [
     ("Arregla el error en main.py", "fix the bug in main.py"), ("Escribe una función que sume dos números", "write a function that adds two numbers"),
     ("Crea una tabla en la base de datos", "create a table in the database"), ("Haz una página web para una floristería", "make a web page for a florist"),
 ]
+# Near misses: a word of the tables is in it, a wish for a file is not (some give a file in English: here they must not)
+NEAR = ["J'ai préparé un rapport, relis-le", "Ich habe einen Bericht erstellt, was meinst du?", "كتبت تقرير امبارح ومش عاجبني", "Mon chef a rédigé un rapport hier",
+        "How do I build rapport with a client?", "Create rapport between the two teams", "Give me tips to build rapport with customers", "Fais-moi un résumé de ce rapport",
+        "Mach mir eine Zusammenfassung von diesem Bericht", "Haz un resumen del informe", "اعمل ملخص للتقرير ده", "Je veux savoir ce que dit le rapport", "Ich möchte wissen, was im Bericht steht",
+        "Quiero saber qué dice el informe", "عايز أفهم التقرير", "Écris une fonction qui compte les lettres", "Schreib eine Funktion, die den Bericht einliest", "اكتب دالة تقرأ التقرير",
+        "اكتب برنامج يجمع رقمين", "اعمل جدول في قاعدة البيانات", "اعمل خطة لإصلاح الكود", "اكتب رسالة commit", "أنا أعمل في شركة والتقرير متأخر", "سؤال حول التقرير", "محتاج شريحة موبايل",
+        "اعمل تحليل لشرائح العملاء", "التقرير لا يعمل", "خطاب من أبي", "Ne fais pas de fichier, réponds ici : quel est le total du rapport ?", "Mach keine Datei, sag mir nur, was der Bericht kostet",
+        "No hagas un archivo, dime solo el total del informe", "لا تعمل ملف، قولي بس المجموع", "C'est une folie, fais quelque chose", "Il faut que je lise le rapport", "Mon document Word ne s'ouvre pas",
+        "ملف الاكسل مش بيفتح", "Par rapport à hier, fais mieux", "Corrige la fonction rapport() dans main.py", "Refactorise src/rapport/index.ts", "One page on the site is slow",
+        "Slides with videos play slowly", "Two slides with charts are missing", "Presentation on Monday went well", "The report names no date and no preparer", "تسوية البنك أكتوبر 2026.xlsx",
+        "ترجم للإنجليزي: نعتذر عن التأخير في إرسال التقرير، وسيصلكم مع الملاحق المطلوبة"]
 
 
 @pytest.mark.parametrize("text,english,want", WANTED, ids=[w[0][:40] for w in WANTED])
@@ -111,6 +134,11 @@ def test_a_wish_counts_as_the_same_wish_in_english(text, english, want):
 def test_an_ordinary_message_asks_for_no_file(text, english):
     assert CAP.needs(english) == [] and CAP.needs(text) == []
     assert not CAP.edits(text)
+
+
+@pytest.mark.parametrize("text", NEAR)
+def test_a_word_of_the_tables_alone_asks_for_no_file(text):
+    assert CAP.needs(text) == []
 
 
 @pytest.mark.parametrize("text", [
