@@ -627,8 +627,9 @@ def write_transcript(path, out: Path | None = None, language: str = "") -> Path:
     text = transcribe(p, language)
     dest = Path(out) if out else p.with_name(p.stem + ".transcript.md")
     if text.startswith(LIMIT_MARK + "\n"):
-        note = f" {dest.name} was left as it is." if dest.exists() else ""
-        raise RuntimeError("The spending limit was reached before the end." + note)
+        part = dest.with_name(dest.stem + ".incomplete" + dest.suffix)      # never in the place of a finished one
+        part.write_text(text + "\n", encoding="utf-8")
+        raise RuntimeError(f"The spending limit was reached before the end. What was read is in {part.name}.")
     dest.write_text(text + "\n", encoding="utf-8")
     return dest
 

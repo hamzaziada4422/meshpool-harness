@@ -291,9 +291,11 @@ def test_a_part_of_a_transcript_never_replaces_a_whole_one(monkeypatch, tmp_path
     dest = TX.write_transcript(path)
     whole = dest.read_text(encoding="utf-8")
     assert whole.count("Part words.") == 2
-    with usage.bind(usage.start_task("board-chat", budget_usd=0.05)), pytest.raises(RuntimeError, match="left as it is"):
+    with usage.bind(usage.start_task("board-chat", budget_usd=0.05)), pytest.raises(RuntimeError, match="What was read is in"):
         TX.write_transcript(path)
     assert dest.read_text(encoding="utf-8") == whole
+    part = dest.with_name(dest.stem + ".incomplete" + dest.suffix).read_text(encoding="utf-8")
+    assert part.startswith(TX.LIMIT_MARK) and part.count("Part words.") == 1
 
 
 def test_a_request_is_counted_for_the_task_that_sent_it_at_the_price_of_the_model_that_answered(monkeypatch):
