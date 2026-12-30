@@ -48,6 +48,19 @@ def test_the_owners_point_off_its_line_is_named(tmp_path):
     assert not [x for x in r.stdout.splitlines() if x.startswith("slide 4:") and "27" in x and "28.5" not in x], r.stdout     # the point after it is right
 
 
+@pytest.mark.parametrize("shown,label,traced", [
+    ("8 points", "gap to close", True), ("8 points", "difference", True), ("9 points", "gap to close", False), ("8 points", "gap in staff cover", False), ("8%", "gap to close", False)])
+def test_a_headline_that_says_the_worked_out_gap_again(shown, label, traced):
+    """Without the script's own sums (a deck made by hand, a restart) "8 points, gap to close" was asked about, under a title that says it."""
+    import deck
+    prs = _slide(f"{shown} {label}", page="Private label is 18% of our sales, 8 points below the US average")
+    from pptx.util import Inches
+    prs.slides[0].shapes.add_textbox(Inches(0.5), Inches(4), Inches(8), Inches(1)).text_frame.text = "26% US grocery average"
+    got = deck._trace(prs, [deck._Source("facts.md", text=FACTS)])
+    mine = [t for t in got.found if t.item.shown == shown and "title" not in t.item.where]
+    assert got.wrong == [] and len(mine) == 1 and (mine[0].state == "traced") is traced, [(t.item.label, t.state) for t in got.found]
+
+
 # ------------------------------------------------------------------------------- a stated rule
 RULE = "Share of sales was 12% in 2025. The plan adds 2 points a year.\n"
 RIGHT_LINE = [12, 14, 16, 18, 20, 22]

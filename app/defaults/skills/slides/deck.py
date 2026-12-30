@@ -5470,6 +5470,11 @@ def _claimed(x, known, said):
         if a.unit != x.unit or not _curs_agree(a.cur, x.cur) or abs(abs(worth) - abs(x.value)) > 1e-9 * abs(worth) + 1e-9 and not (not a.scale and not a.cur and not a.unit and abs(a.raw) == abs(x.raw)):
             continue
         if c.get("file"):
+        if t.state == "untraced" and not t.should and x.words & _GAP_NAMES and not x.words - _GAP_NAMES - _FILL:
+            twin = next((o for o in traced.get((x.unit, float(f"{x.value:.6g}")), ()) if o.by == "sum" and o.item.slide == x.slide and _curs_agree(x.cur, o.item.cur)
+                         and _when(x.period, o.item.period)), None)
+            if twin:                                             # "8 points, gap to close" under "8 points below the US average", which was worked out
+                _prove(t, "page", f"the same figure as in {twin.item.where}")
             one = known.places.get((re.split(r"[\\/]", str(c["file"]))[-1].lower(), str(c.get("cell") or "").replace("$", "").lower()))
             if one and _stands(x, x.value, one[0], one[2]) in ("same", "unsaid"):
                 return _Found(x, "traced", "source", one[0], firm=True)
@@ -6552,6 +6557,7 @@ def _gap(t, out, held):
     ours = [o for o in out if o.item.unit == "%" and words <= o.item.words | o.item.more and words & o.item.words and o.state == "traced" and _when(o.item.period, first.item.period)
             and not o.item.words & _MOVES and o is not first and o.item.value != first.item.value]
     if not ours or len({o.item.value for o in ours}) > 1:
+_GAP_NAMES = frozenset(map(_stem, "gap difference spread distance shortfall close écart différence combler lücke abstand differenz schließen فجوة الفجوة فرق الفرق".split()))          # names of no item: the difference of two others
         return None
     a, b = first, ours[0]
     got = _reach(lambda i, k: abs(k - i), _part_of(a), _part_of(b))
