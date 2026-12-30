@@ -218,7 +218,8 @@ def kinds(text: str) -> set:
         out.add("later")
     if _MEMORY.search(t):
         out.add("memory")
-    if question(own):
+    adds = OI.new_slides(own) and OI.adds_slides(full)
+    if question(own) and not adds:
         return out
     if _FINANCE.search(t):
         out.add("finance")
@@ -245,9 +246,9 @@ def kinds(text: str) -> set:
             out.add(k + " edit")
     if OI.engines_wanted(own) and not out & {"document", "deck", "workbook", "finance"}:
         out.add("document")
+    if adds:
+        out = out - {"deck"} | {"deck add", "deck edit"}
     if any(k.startswith("deck") for k in out):
-        if OI.adds_slides(own):
-            out = out - {"deck"} | {"deck add", "deck edit"}
         if _TEMPLATE.search(t) and (named or edit):
             out.add("template")
     if any(k.startswith("workbook") for k in out) and _STUDY.search(t):
@@ -336,9 +337,24 @@ def _asked_back(messages) -> bool:
 _STEER = "[Added by the user while you were working]"       # Agent.send puts it on what is added in a running turn
 
 
-def _in_folder(root) -> str:
-    """The kind of the office files in the chat's folder ("" for none, "document" when there are several kinds)."""
+def deck_sent(messages) -> str:
+    """The deck in the person's earlier messages, PowerPoint or slides in PDF, the newest first; "" for none. A PDF that is
+    there and is a contract or a report is not one."""
+    from meshpool_harness import office_intent as OI
+    for m in reversed([x for x in messages or [] if isinstance(x, dict) and x.get("role") == "user"]):
+        own = _own_words(m)
+        for line in reversed([x.split(": ", 1)[1] for x in _ATTACHED.findall(own)] + OI._FILE.findall(_ATTACHED.sub("", own))):
+            if OI._SENT_DECK.search(line) and not OI._report(line, ""):
+                return line
+    return ""
+
+
+def _in_folder(root, like=None):
+    """The kind of the office files in the chat's folder ("" for none, "document" when there are several kinds). like: only
+    whether a file with such an ending is there."""
     try:
+        if like is not None:
+            return any(like.search(p.name[-6:]) and not p.name.startswith(("~$", ".")) for i, p in enumerate(Path(root).iterdir()) if i < 300)
         there = {_BY_EXT[m.group(1).lower()] for i, p in enumerate(Path(root).iterdir()) if i < 300
                  and not p.name.startswith(("~$", ".")) and (m := _EXT.search(p.name[-6:]))}
     except (OSError, TypeError):
@@ -374,6 +390,12 @@ def start(agent, asked: str, deck: str = "", how: str = "engine") -> None:
     from meshpool_harness.agent.core import _WEB_ASK
     own, said = str(asked or "").split(SEP)[0], getattr(agent, "messages", None)
     jobs, want = kinds(own), set()
+    from meshpool_harness import office_intent as OI
+    if "deck add" not in jobs and OI.new_slides(own):       # the deck is in an earlier message, or lies in the folder
+        if OI.adds_slides(own, deck or deck_sent(said)):
+            jobs = jobs - {"deck"} | {"deck add", "deck edit"}
+        elif _in_folder(getattr(agent, "root", None), OI._SENT_DECK):
+            jobs = jobs | {"deck add"}
     kind, then, used, waits = before(said)
     follows = _follows(own, said, waits)
     if getattr(agent, "office_revisions", False):

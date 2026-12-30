@@ -6,6 +6,8 @@ and nothing committed but this script.
 from __future__ import annotations
 
 import io
+import shutil
+import tempfile
 import zipfile
 from pathlib import Path
 
@@ -1126,3 +1128,132 @@ def curves_deck(p) -> None:
     c.restoreState()
     c.showPage()
     c.save()
+
+
+# ---------------------------------------------------------------- decks of different looks that get a new slide (package B4)
+LOOKS = {
+    "light": dict(ground="#FFFFFF", ink="#12355B", text="#2B2B2B", hues=("#12355B", "#2A9D8F"), font="DejaVu Sans", foot="Nile Foods S.A.E.", side="l", band="", rule="#2A9D8F"),
+    "dark": dict(ground="#0B1F33", ink="#E9C46A", text="#F2F4F7", hues=("#E9C46A", "#4FB3BF"), font="DejaVu Serif", foot="Delta Dairy, board pack", side="ctr", band="", rule=""),
+    "arabic": dict(ground="#FFFFFF", ink="#FFFFFF", text="#22333B", hues=("#7A1F3D", "#C9A227"), font="DejaVu Sans", foot="شركة النيل للأغذية", side="r", band="#7A1F3D", rule=""),
+}
+_WORDS = {
+    "": ("Results 2025", "Board of directors, January 2026", "Thank you", "Revenue, EGP m",
+         ("Revenue grew 18% to EGP 412m", "Costs grew slower than revenue", "Cairo brings a third of sales", "Two plans cover most delivery customers"),
+         ("Three branches opened in Cairo and Giza", "Gross margin held at 42%", "Cash covers 14 months of costs"),
+         (("Branch", "2024", "2025"), ("Cairo", "118", "148"), ("Giza", "64", "71"), ("Alexandria", "29", "33")),
+         ("Basic costs EGP 900 a month and Pro EGP 2,400", "Basic is for one branch", "Pro adds stock and reports", "Prices hold until June 2027")),
+    "arabic": ("نتائج 2025", "مجلس الإدارة، يناير 2026", "شكرا لكم", "الإيرادات بالمليون جنيه",
+               ("نمت الإيرادات 18% إلى 412 مليون جنيه", "التكاليف نمت أبطأ من الإيرادات", "القاهرة تحقق ثلث المبيعات", "خطتان تغطيان أغلب عملاء التوصيل"),
+               ("افتتحنا ثلاثة فروع جديدة في القاهرة والجيزة", "ثبت هامش الربح عند 42%", "السيولة تكفي 14 شهرا"),
+               (("الفرع", "2024", "2025"), ("القاهرة", "118", "148"), ("الجيزة", "64", "71"), ("الإسكندرية", "29", "33")),
+               ("الأساسية 900 جنيه في الشهر والمتقدمة 2,400 جنيه", "الأساسية لفرع واحد", "المتقدمة تضيف المخزون والتقارير", "الأسعار ثابتة حتى يونيو 2027")),
+}
+
+
+def look_deck(p, look: str = "light", size=(13.333, 7.5)) -> None:
+    """A deck as an office makes it: a cover, two charts, a table, a list with the prices, a closing page; a logo, a footer and
+    page numbers on every page between them. To be exported to PDF (look_pdf)."""
+    from PIL import Image, ImageDraw
+    from pptx import Presentation
+    from pptx.chart.data import CategoryChartData
+    from pptx.dml.color import RGBColor
+    from pptx.enum.chart import XL_CHART_TYPE, XL_LEGEND_POSITION
+    from pptx.util import Inches, Pt
+    L, rtl = LOOKS[look], look == "arabic"
+    cover, under, bye, unit, titles, points, rows, prices = _WORDS.get(look, _WORDS[""])
+    prs = Presentation()
+    prs.slide_width, prs.slide_height = Inches(size[0]), Inches(size[1])
+    W_, H_ = size
+    logo = io.BytesIO()
+    im = Image.new("RGB", (220, 80), L["hues"][0])
+    ImageDraw.Draw(im).ellipse((14, 14, 66, 66), fill=L["hues"][1])
+    ImageDraw.Draw(im).text((84, 24), "NILE", fill="white", font=_font(30))
+    im.save(logo, "PNG")
+
+    def color(x):
+        return RGBColor.from_string(x.strip("#"))
+
+    def block(s, x, y, w, h, fill):
+        b = s.shapes.add_shape(1, Inches(x), Inches(y), Inches(w), Inches(h))
+        b.fill.solid()
+        b.fill.fore_color.rgb = color(fill)
+        b.line.fill.background()
+
+    def words(s, x, y, w, h, lines, pt, ink, bold=False, side=""):
+        f = s.shapes.add_textbox(Inches(x), Inches(y), Inches(w), Inches(h)).text_frame
+        f.word_wrap = True
+        for i, line in enumerate(lines):
+            par = f.paragraphs[0] if i == 0 else f.add_paragraph()
+            par.space_after = Pt(8)
+            r = par.add_run()
+            r.text, r.font.size, r.font.bold, r.font.name, r.font.color.rgb = line, Pt(pt), bold, L["font"], color(ink)
+            ppr = par._p.get_or_add_pPr()
+            ppr.set("algn", side or ("r" if rtl else "l"))
+            if rtl:
+                ppr.set("rtl", "1")
+
+    def tinted(ch, size=12):
+        ch.font.size, ch.font.name, ch.font.color.rgb = Pt(size), L["font"], color(L["text"])
+    for k in range(6):
+        s = prs.slides.add_slide(prs.slide_layouts[6])
+        block(s, 0, 0, W_, H_, L["ground"])
+        if k in (0, 5):
+            block(s, 0, H_ * .62, W_, .12, L["hues"][1])
+            words(s, .6, H_ * .36, W_ - 1.2, 1.2, (cover if k == 0 else bye,), 44, L["hues"][0], True, L["side"])
+            if k == 0:
+                words(s, .6, H_ * .5, W_ - 1.2, .6, (under,), 18, L["text"], False, L["side"])
+            continue
+        if L["band"]:
+            block(s, 0, 0, W_, 1.15, L["band"])
+        gap = .6 if L["side"] == "ctr" else 2.6
+        words(s, gap if rtl or L["side"] == "ctr" else .6, .32, W_ - .6 - gap, .7, (titles[k - 1],), 26, L["ink"], True, L["side"])
+        if L["rule"]:
+            block(s, .6, 1.12, W_ - 1.2, .03, L["rule"])
+        logo.seek(0)
+        s.shapes.add_picture(logo, Inches(.5 if rtl else W_ - 1.8), Inches(.3 if L["side"] != "ctr" else H_ - .75), Inches(1.3))
+        words(s, W_ / 2 if rtl else .6, H_ - .5, W_ / 2 - .6, .35, (L["foot"],), 10, L["text"])
+        words(s, .6 if rtl else W_ / 2 - .4, H_ - .5, .8, .35, (str(k + 1),), 10, L["text"], False, "l" if rtl else "ctr")
+        x, wide = (5.4 if rtl else .6), W_ - 6.0
+        if k == 3:
+            frame = s.shapes.add_table(len(rows), 3, Inches(.6), Inches(1.7), Inches(W_ - 1.2), Inches(2.6))
+            frame._element.find(".//{*}tblPr").set("rtl", "1" if rtl else "0")
+            for i, row in enumerate(rows):
+                for j, c in enumerate(row):
+                    cell = frame.table.cell(i, j)
+                    cell.text = c
+                    cell.fill.solid()
+                    cell.fill.fore_color.rgb = color(L["hues"][0] if i == 0 else L["ground"])
+                    for r in cell.text_frame.paragraphs[0].runs:
+                        r.font.size, r.font.name, r.font.color.rgb = Pt(14), L["font"], color(L["ground"] if i == 0 else L["text"])
+                    cell.text_frame.paragraphs[0]._p.get_or_add_pPr().set("algn", "r" if rtl or j else "l")
+        elif k == 4:
+            words(s, .6, 1.7, W_ - 1.2, 4, prices, 18, L["text"])
+        else:
+            cd = CategoryChartData()
+            cd.categories = ["2021", "2022", "2023", "2024", "2025"]
+            cd.add_series(unit, (210, 250, 301, 349, 412))
+            if k == 2:
+                cd.add_series("التكاليف" if rtl else "Costs, EGP m", (150, 170, 190, 220, 251))
+            ch = s.shapes.add_chart(XL_CHART_TYPE.LINE if k == 2 else XL_CHART_TYPE.COLUMN_CLUSTERED, Inches(x), Inches(1.6), Inches(wide), Inches(H_ - 2.5), cd).chart
+            ch.has_legend, ch.has_title = k == 2, False
+            if k == 2:
+                ch.legend.position, ch.legend.include_in_layout = XL_LEGEND_POSITION.BOTTOM, False
+            tinted(ch)
+            ch.value_axis.has_major_gridlines = False
+            for i, ser in enumerate(ch.plots[0].series):
+                if k == 2:
+                    ser.format.line.color.rgb, ser.smooth = color(L["hues"][i]), False
+                else:
+                    ser.format.fill.solid()
+                    ser.format.fill.fore_color.rgb = color(L["hues"][0])
+            words(s, .6 if rtl else W_ - 5.0, 1.8, 4.4, 3, points, 16, L["text"])
+    prs.save(p if hasattr(p, "write") else str(p))
+
+
+def look_pdf(p: Path, look: str = "light", size=(13.333, 7.5)) -> Path:
+    """That deck exported to PDF. LibreOffice stands in for PowerPoint."""
+    from meshpool_harness import pdf_deck
+    with tempfile.TemporaryDirectory() as tmp:
+        look_deck(src := Path(tmp) / "slides.pptx", look, size)
+        shutil.move(str(pdf_deck._office(src, "pdf")), str(p))
+    return Path(p)
