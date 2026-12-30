@@ -338,7 +338,7 @@ class More:
 
     # ---------------------------------------------------------------------------------------------- results
     def results(self) -> None:
-        """A result that is typed, empty, or takes a cell that nothing fills, on a sheet where the results are links to the model."""
+        """A result that is typed, empty, or takes a cell that nothing fills, on a sheet where the results are links to the model, or that is named after its results."""
         b = self.b
         for sh in b.sheets:
             links = defaultdict(list)
@@ -350,6 +350,8 @@ class More:
                 xs = [x for x in xs if any(self._of_model(n, sh) for n in x.refs)]
                 if xs:
                     self._result_column(sh, c, xs)
+            if b.tables and W._has(sh, _SHOWS) and not any(any(self._of_model(n, sh) for n in x.refs) for xs in links.values() for x in xs):
+                self._result_column(sh, min((c for row in b.by_sheet[sh].values() for c, y in row.items() if isinstance(y.v, str)), default=1) + 1, [])
 
     def _of_model(self, n: tuple, sh: str) -> bool:
         """A reference to another sheet, or on the same one to a table along time."""
@@ -357,10 +359,12 @@ class More:
 
     def _stands_alone(self, sh: str, r: int, c: int) -> bool:
         """A figure with a name to its left, in no table of periods or cases."""
+        place = self.b.place.get((sh, r, c), ())
+        if any(t.of != "text" and (t.down or len(ln.cells) != 1 or len(t.heads) < 3) for t, ln, _ in place):
+            return False
         head, rows = self.b.header(sh, r, c), self.b.by_sheet[sh]
         below = head is not None and head.cell is not None and any(k not in rows for k in range(head.cell.r + 1, r))     # an empty row ends the table above
-        return bool(self.b.row_name(sh, r, c)[0]) and (below or head is None or not head.period and not head.case) and all(
-            t.of == "text" or below and not t.down and len(ln.cells) == 1 and len(t.heads) > 2 for t, ln, _ in self.b.place.get((sh, r, c), ()))
+        return bool(self.b.row_name(sh, r, c)[0]) and (below or head is None or not head.period and not head.case) and (below or all(t.of == "text" for t, _, _ in place))
 
     def _result_column(self, sh: str, c: int, xs: list) -> None:
         b = self.b
@@ -378,6 +382,8 @@ class More:
                 while r in rows and r not in block:
                     block.add(r)
                     r += step
+        alone = not xs                                             # nothing on this sheet of results comes from the model
+        block = set(rows) if alone else block
         users = self._users() or {}
         for r in sorted(block):
             x = rows[r].get(c)
@@ -391,18 +397,18 @@ class More:
                 if any(sum(y.num or y.f is not None for y in rows.get(q, {}).values()) > 1 or q in near and self._label_of(sh, q, c)[:1] != self._label_of(sh, r, c)[:1] for q in (r - 1, r + 1)):
                     continue                                       # the heading of a table with several columns
                 if want is not None:
-                    self.say("output_empty", Cell(sh, r, c, None, None, "General"), "the result has a name and no figure", f"The cells around it take theirs from the model, and {at} holds it ({_exact(y.v, y)})", f"Write {want}", fix=want)
-                elif {r - 1, r + 1} <= {z.r for z in xs} and (W.kind(lab) or W.total(lab)) and self._label_of(sh, r, c) == self._label_of(sh, r - 1, c):
-                    self.say("output_empty", Cell(sh, r, c, None, None, "General"), "the result has a name and no figure", "The results above and below it have one", "Link it to the model, or take the line out", level="question")
+                    self.say("output_empty", Cell(sh, r, c, None, None, "General"), "the result has a name and no figure", f"{'' if alone else 'The cells around it take theirs from the model, and '}{at[0].upper() + at[1:] if alone else at} holds it ({_exact(y.v, y)})", f"Write {want}", fix=want)
+                elif ({r - 1, r + 1} <= {z.r for z in xs} and (W.kind(lab) or W.total(lab)) or {r - 1, r + 1} & {z.r for z in xs} and W.kind(lab) in _MEASURES) and self._label_of(sh, r, c) in [self._label_of(sh, q, c) for q in (r - 1, r + 1) if q in near]:
+                    self.say("output_empty", Cell(sh, r, c, None, None, "General"), "the result has a name and no figure", "The results beside it have one", "Link it to the model, or take the line out", level="question")
                 continue
             if users.get(x.key):
                 continue
             if want is not None:
                 note = self._noted(x)
                 said = f"{'A note says' if note != _COLOUR else 'It has'} {note}. " if note else ""
-                self.say("output_typed", x, f"{_exact(x.v, x)} is typed where the other results are links", f"{said}{at[0].upper() + at[1:] if at.startswith('the ') else at} {'gives' if at.startswith('the ') else 'works it out as' if y.f else 'holds'} {_exact(y.v, y)}, and this cell doesn't follow", "Say whether it is meant to stay" if note else f"Write {want}",
+                self.say("output_typed", x, f"{_exact(x.v, x)} is typed {'on the sheet of results' if alone else 'where the other results are links'}", f"{said}{at[0].upper() + at[1:] if at.startswith('the ') else at} {'gives' if at.startswith('the ') else 'works it out as' if y.f else 'holds'} {_exact(y.v, y)}, and this cell doesn't follow", "Say whether it is meant to stay" if note else f"Write {want}",
                          level="question" if note else None, fix=want)
-            elif want is None and (W.kind(lab) in _RESULTS or W.total(lab)) and {r - 1, r + 1} & {z.r for z in across} and len(across) >= 2 and not self._noted(x):
+            elif not alone and (W.kind(lab) in _RESULTS or W.total(lab)) and {r - 1, r + 1} & {z.r for z in across} and len(across) >= 2 and not self._noted(x):
                 self.say("output_typed", x, f"{_exact(x.v, x)} is typed where the other results are links", "No cell of the model by this name was found, so it can't be checked and doesn't follow the inputs", "Link it to the model, or say where it comes from", level="question")
 
     def _label_of(self, sh: str, r: int, c: int) -> tuple:
@@ -442,7 +448,8 @@ class More:
     def _named_in_model(self, label: str, here: str, first: set) -> tuple:
         """(formula, where it is, cell) of the one figure of the model that a label names: its line and its year, the sum of a line, or a single figure."""
         b, ys = self.b, W.years(label)
-        said = _name(label)
+        of = next((f for f, words in _TAKEN if W._has(label, words)), "SUM" if W.total(label) else "")
+        said = _name(label) - _TAKEN_WORDS if of else _name(label)
         if not said or len(ys) > 1:
             return None, "", None
         hits, sums, single = [], [], []
@@ -450,23 +457,25 @@ class More:
             if t.of != "period":
                 continue
             for ln in t.lines:
-                if t.sheet == here and len(ln.cells) < 2 or _name(ln.label) != said or W.kind(ln.label) != W.kind(label) and W.kind(label) and W.kind(ln.label):
+                if t.sheet == here and len(ln.cells) < 2 or _name(ln.label) != said or W.kind(ln.label) != W.kind(label) and W.kind(label) and W.kind(ln.label) and not of:
                     continue
                 if ys:
                     hits += [y for i, y in ln.cells.items() if t.heads[i].period == ("Y", ys[0])]
-                elif W.total(label) and not W.opening(ln.label) and not W.closing(ln.label) and all(t.heads[i].period for i in ln.cells) and len({t.heads[i].period[0] for i in ln.cells}) == 1:
+                elif of and (of != "SUM" or not W.opening(ln.label) and not W.closing(ln.label) and W.kind(ln.label) not in ("debt", "cash", "net_debt")) and all(t.heads[i].period for i in ln.cells) and len({t.heads[i].period[0] for i in ln.cells}) == 1:
                     sums.append(ln)
         if not ys and not sums:
-            single = [y for y in b.formulas if y.sheet != here and y.num and y.link is None and not b.place.get(y.key) and _name(b.row_name(*y.key)[0]) == said and W.total(label) == W.total(b.row_name(*y.key)[0])]
+            single = [y for y in b.formulas if y.sheet != here and y.num and y.link is None and not b.place.get(y.key) and _name(b.row_name(*y.key)[0]) == _name(label) and W.total(label) == W.total(b.row_name(*y.key)[0])]
         for found in (hits, single):
             found = [y for y in found if y.sheet in first] or found
             made = [y for y in found if y.link is None] or found    # the figure itself before its copies
             if len(made) == 1:
                 return f"={address(made[0], here)}", made[0].where, made[0]
         sums = [ln for ln in sums if ln.list()[0].sheet in first] or sums
-        if len(sums) == 1 and len(sums[0].cells) >= 2 and not b.is_ratio(sums[0].list()[0]):
+        if len(sums) == 1 and len(sums[0].cells) >= 2 and (of != "SUM" or not b.is_ratio(sums[0].list()[0])):
             row = sums[0].list()
-            return f"=SUM({address(row[0], here)}:{row[-1].at})", f"the sum of {row[0].where} to {row[-1].at}", Cell(*row[-1].key, None, sum(y.v for y in row if y.num), row[-1].fmt)
+            vs = [y.v for y in row if y.num] or [0]
+            v = {"SUM": sum(vs), "MIN": min(vs), "MAX": max(vs), "AVERAGE": sum(vs) / len(vs)}[of]
+            return f"={of}({address(row[0], here)}:{row[-1].at})", f"the {dict(SUM='sum', MIN='lowest', MAX='highest', AVERAGE='average')[of]} of {row[0].where} to {row[-1].at}", Cell(*row[-1].key, None, v, row[-1].fmt)
         return None, "", None
 
 
@@ -475,7 +484,14 @@ _OUT = re.compile(r"=?(?P<folder>'?[^\[\]!]*)\[(?P<file>[^\[\]]+)\][^\[\]!]*!")
 _UNSEEN = W._phrases("hidden|hide|not shown|not visible|out of sight|masque|masquee|masques|masquees|cache|cachee|caches|cachees|مخفي|مخفية|المخفي|المخفية|مخفى|oculto|oculta|ausgeblendet")
 _CIRCLE = W._phrases("iterative|iteration|iterations|iterate|circular|circularity|circ|circularite|circulaire|iteratif|iterativement|تكرار|التكرار|تكراري|التكراري|دائري|دائرية|الدائرية|zirkel|circularidad")
 _SET = W._phrases("target|goal|objective|hurdle|minimum required|last year|prior year|previous year|consensus|guidance|objectif|cible|exercice precedent|المستهدف|مستهدف|الهدف|العام السابق|ziel|vorjahr")
-_RESULTS = frozenset(("ebitda", "ebit", "ebt", "gross_profit", "net_income", "ev", "equity_value", "irr", "moic", "npv", "per_share", "fcf", "cfads", "tv", "tv_pv", "dscr", "icr", "debt", "net_debt", "cash", "revenue"))
+_RESULTS = frozenset(("ebitda", "ebit", "ebt", "gross_profit", "net_income", "ev", "equity_value", "irr", "moic", "npv", "per_share", "fcf", "cfads", "tv", "tv_pv", "dscr", "icr", "debt", "net_debt", "cash", "revenue", "multiple", "yield"))
+_MEASURES = frozenset(("irr", "moic", "npv", "per_share", "dscr", "icr", "ebitda", "net_income", "equity_value", "fcf", "multiple", "yield", "margin"))
+_SHOWS = W._phrases("summary|result|results|output|outputs|dashboard|key figure|key figures|returns|synthese|resultats|الملخص|ملخص|النتائج|zusammenfassung|ergebnis|resumen")
+# what a result says of a whole row
+_TAKEN = (("MIN", W._phrases("lowest|smallest|plus bas|plus basse|ادنى|اقل")), ("MAX", W._phrases("highest|peak|largest|plus haut|plus haute|اعلى")), ("AVERAGE", W._phrases("average|avg|mean|moyen|moyenne|متوسط")),
+          ("SUM", W._phrases("all years|all periods|all months|cumulative|cumule|cumulee|over the period|over the plan|over three years|over four years|over five years|over six years|over ten years|sum|whole period|sur la periode|مجموع")))
+_TAKEN_WORDS = W.tokens("lowest smallest plus bas basse highest peak largest haut haute average avg mean moyen moyenne all years periods months cumulative cumule cumulee over period plan two three four five six seven eight nine ten sum whole sur periode "
+                        "ادنى أدنى اقل أقل اعلى أعلى متوسط مجموع إجمالي اجمالي")
 # functions that every program works out alike, from the cells they read alone
 _PLAIN_WORK = frozenset("SUM SUMIF SUMIFS SUMPRODUCT AVERAGE AVERAGEIF AVERAGEIFS MIN MAX MEDIAN ROUND ROUNDUP ROUNDDOWN INT TRUNC ABS SIGN MOD POWER SQRT EXP LN LOG10 IF AND OR NOT IFERROR IFNA CHOOSE INDEX MATCH VLOOKUP HLOOKUP "
                         "LOOKUP COUNT COUNTA COUNTIF COUNTIFS COUNTBLANK NPV PMT PV FV IPMT PPMT SLN YEAR MONTH DAY DATE EDATE EOMONTH ISNUMBER ISBLANK ISERROR ISTEXT N PRODUCT LARGE SMALL SUBTOTAL".split())

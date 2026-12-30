@@ -1399,14 +1399,17 @@ class Logic(Parts, More):
                 self.say("text_number", x, f"'{x.v[:20]}' is text, not a number{more}", why, f"Type {'them' if more else 'it'} as {'numbers' if more else 'a number'}", fix=v)
 
     def _works_with(self, y: Cell, x: Cell, far: int = 3) -> bool:
-        """The formula y takes the cell x for a number: it adds, multiplies or compares it with one. A key to look up, a word to join and a switch do not count."""
+        """The formula y takes the cell x for a number: it adds, multiplies or compares it with one. A key to look up, a word to join and a switch do not
+        count. A link, and an IF or CHOOSE that picks the cell, hand it on to their own readers."""
         def it(n) -> bool:
-            return n[0] == "r" and not n[7] and n[1:4] == x.key
+            if n[0] == "r":
+                return n[1:4] == x.key if not n[7] else far < 3 and n[1] == x.sheet and n[2] <= x.r <= n[4] and n[3] <= x.c <= n[5]
+            return n[0] == "f" and n[1] in ("IF", "CHOOSE", "IFERROR") and any(it(a) for a in (n[2] if n[1] == "IFERROR" else n[2][1:]))
         def number(n) -> bool:
             z = self.b.cells.get(n[1:4]) if n[0] == "r" and not n[7] else None
-            return n[0] == "n" or z is not None and z.num
+            return n[0] in "nu" or z is not None and z.num or n[0] == "o" and n[1] in "+-*/^" or n[0] == "f" and n[1] in _OF_NUMBERS
         if it(y.tree):
-            return far > 0 and any(self._works_with(z, y, far - 1) for z in self.b.readers(y.key) if z.tree is not None)
+            return far > 0 and any(self._works_with(z, y, far - 1) for z in self.b.readers(y.key)[:20] if z.tree is not None)
         for n in walk(y.tree):
             if n[0] == "u" and it(n[2]) or n[0] == "o" and n[1] in "+-*/^" and (it(n[2]) or it(n[3])):
                 return True
@@ -1553,13 +1556,12 @@ class Logic(Parts, More):
         count = Counter((x.sheet, x.c) for x in self.inputs())
         made = {b.kind(x) for x in b.formulas}
         for x in b.cells.values():
-            k = b.kind(x) if x.typed else ""
-            if k not in _DRIVES or not x.v or x.v == int(x.v) and 1900 <= x.v <= 2100 or b.readers(x.key) or W.limit(b.name(x)) or W._has(b.name(x) + " " + b.section(*x.key), _MEMO + _REFER) or self.b_period(x):
+            if not x.typed or not x.v or x.v == int(x.v) and 1900 <= x.v <= 2100 or b.readers(x.key) or self.b_period(x) or not b.name(x):
                 continue
-            lab = b.name(x)
-            if W.actual(lab) or W.years(lab) or not set(_DRIVES[k]) & made or W._has(f"{x.sheet} {b.beside(x)}", _REFER + W.CHECK):
+            k, lab = b.kind(x), b.name(x)
+            if W._has(lab + " " + b.section(*x.key), _MEMO + _REFER) or W.actual(lab) or W.years(lab) or W._has(f"{x.sheet} {b.beside(x)}", _REFER + W.CHECK):
                 continue
-            if self._typed_instead(x, k) or (x.sheet, x.c) not in live or count[x.sheet, x.c] < 4:
+            if self._typed_instead(x, k) or k not in _DRIVES or W.limit(lab) or not set(_DRIVES[k]) & made or (x.sheet, x.c) not in live or count[x.sheet, x.c] < 4:
                 continue
             col = [y for y in b.cells.values() if y.typed and y.sheet == x.sheet and y.c == x.c and not W.period(y.v)]
             if count[x.sheet, x.c] < 0.6 * len(col):
@@ -1573,13 +1575,17 @@ class Logic(Parts, More):
         b = self.b
         if not hasattr(self, "_typed_in"):
             self._typed_in = defaultdict(list)                     # {figure: the formulas that hold it}
-            for y in b.formulas:
-                for v in {v for _, v in _figures(y.tree)} if y.tree is not None else ():
+            for y in b.formulas:                                   # a check compares with figures of its own
+                for v in {v for _, v in _figures(y.tree)} if y.tree is not None and not is_check(y) and not W.names_check(f"{y.sheet} {b.name(y)}") else ():
                     self._typed_in[v].append(y)
         ways = [("", x.v)] + ([("1+", 1 + x.v), ("1-", 1 - x.v)] if 0 < abs(x.v) < 1 else [])
         for sign, v in ways:
             v = float(f"{v:.12g}")
-            hits = [y for y in self._typed_in.get(v, ()) if b.kind(y) in _DRIVES[k] or W.tokens(b.name(x)) & W.tokens(b.name(y))] if v not in (0, 1, -1, 12) else []
+            held = [y for y in self._typed_in.get(v, ()) if y.v != x.v or y.sheet != x.sheet] if v not in (0, 1, -1, 12) else []
+            hits = [y for y in held if b.kind(y) in _DRIVES.get(k, ()) or W.tokens(b.name(x)) & W.tokens(b.name(y))]
+            sure, head = bool(hits), b.named(x)[2]
+            if not hits and v not in _COMMON and not sign and not (head is not None and head.case):
+                hits = held                                        # no word says so, but a figure like 0.0575 or 310 rarely stands in a formula by chance
             if not hits:
                 continue
             y, at = hits[0], address(x, hits[0].sheet).rpartition("!")
@@ -1589,7 +1595,7 @@ class Logic(Parts, More):
             fix = rebuilt(y, node[0], ref if not sign else ("o", sign[1], ("n", 1.0), ref)) if len(hits) == len(node) == 1 else None
             more = f", like {len(hits) - 1} more formula{'s' if len(hits) > 2 else ''}" if len(hits) > 1 else ""
             self.say("dead_input", x, "no formula reads this assumption", f"{y.where} has {v:g} typed in it instead ({y.f[:60]}){more}, so changing the assumption changes nothing",
-                     f"Put {f'({sign}{to})' if sign else to} in place of {v:g}", level="question" if self._noted(x) not in ("", _COLOUR) else "fault", fix={"cell": y.where, "formula": fix} if fix else None)
+                     f"Put {f'({sign}{to})' if sign else to} in place of {v:g}", level="question" if not sure or self._noted(x) not in ("", _COLOUR) else "fault", fix={"cell": y.where, "formula": fix} if fix else None)
             return True
         return False
 
@@ -1690,6 +1696,10 @@ def _as_number(text: str, near: list) -> float | None:
 # the digits and marks of an Arabic keyboard
 _ARABIC_MARKS = str.maketrans("٠١٢٣٤٥٦٧٨٩٫٬٪", "0123456789.,%")
 _OF_NUMBERS = frozenset("SUM AVERAGE MIN MAX MEDIAN ROUND ROUNDUP ROUNDDOWN INT ABS SIGN MOD POWER SQRT EXP LN PRODUCT SUMPRODUCT NPV IRR PMT IPMT PPMT PV FV RATE NPER SLN DB DDB EDATE EOMONTH DATE".split())
+
+
+# figures that a formula holds for reasons of its own: days, months, weeks, thousands, a half
+_COMMON = frozenset((2, 3, 4, 5, 6, 7, 10, 24, 30, 36, 48, 52, 60, 90, 100, 180, 250, 252, 360, 365, 366, 1000, 10000, 1e6, 1e9, 0.5, 0.25, 0.1, 0.01, 0.001, 1.5, 1.1))
 
 
 def _figures(tree) -> list:
