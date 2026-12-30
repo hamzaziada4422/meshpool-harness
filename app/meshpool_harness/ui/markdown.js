@@ -400,6 +400,44 @@ function mdRefs(state) {
   state.tokens = out;
 }
 const MD_RTL_RX = /[\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufefc]/, MD_RTL_ALL_RX = /[\u05d0-\u05f2\u0620-\u064a\u066e-\u06d3\u0750-\u077f\u08a0-\u08c9\ufb1d-\ufdff\ufe70-\ufefc]/g;
+// A figure with a sign, a currency's sign or a percent. Between Arabic words the browser puts that sign on the figure's other side: "-450 (-2.5%)"
+// is drawn "450-" and "(%2.5-)". A date, a span ("5-10"), a phone number, a code ("TRF-55") and Arabic digits, whose sign stands left as it does
+// in Arabic writing, are none.
+const MD_SIGNED_RX = (() => {
+  const cur = "[$\u00a3\u20ac\u00a5\u20b9\u20ba\u20aa]", sp = "[ \\u00a0\\u202f]?", num = "(?:\\d{1,3}(?:[\\u00a0\\u202f]\\d{3})+(?:[.,]\\d+)?|\\d{1,3}(?: \\d{3}){2,}(?:[.,]\\d+)?|\\d+(?:[.,'\u2019]\\d+)*|\\.\\d+)";
+  const share = "[%\u066a\u2030]", unit = `(?:${sp}(?:${share}|${cur}|\u00d7|(?:x|bps?|bn?|[BMmKk]|million|billion|thousand)(?![\\p{L}\\p{N}_]))|\u00b0[CF]?|[A-Za-z]{1,4}(?![\\p{L}\\p{N}_]))?`;
+  return new RegExp(`(?:(?<=^|[\\s([{"'\u00ab\u201c\u2018:\u060c\u061b;=~\u2248<>|\u0640])${cur}?[-\u2212\u2013+\u00b1](?:[A-Z]{1,3}(?![A-Za-z])${sp})?(?:${cur}${sp})?${num}${unit}`
+    + `|(?<![A-Za-z\\p{N}_.,'\u2019\\\\@#])(?:${cur}\u00a0?${num}${unit}|${num}${sp}(?:${share}|${cur})))(?![A-Za-z\\p{N}_]|\\.[A-Za-z]|(?<=\\d)[.,:'\u2019\\/\\\\\u2013-]\\d)`, "gmu");
+})();
+const MD_PHONE_RX = /^\+\d[\d ().\u00a0-]{7,}\d(?![\d.,]*[%\u066a])/, MD_LETTERS_RX = /[\p{L}\u200e\u200f]/gu, mdIsRtl = c => c === "\u200f" || MD_RTL_RX.test(c || "");
+// Puts each such figure of the words `t` that the browser would turn round in a span that reads left to right; the text itself gets no hidden marks,
+// so a copy has none. dir: the side the line was given, "" when its own first letter decides. Code, formulas, addresses and files' names stay as they are.
+function mdSigns(state, t, dir) {
+  if (!MD_RTL_RX.test(t.content)) return;
+  const kids = t.children = t.children.filter(k => k.type !== "text" || k.content), at = []; let s = "", own = "", deep = 0, shut = 0;       // s: all the words; own: the same without those in bold or a link, which an Arabic page reads by themselves
+  for (const k of kids) {
+    if (k.type === "file_open" || k.markup === "linkify" || k.markup === "autolink") shut += k.nesting; else if (k.type === "file_close") shut--;
+    if (k.nesting < 0) deep--;
+    const w = /break$/.test(k.type) ? "\n" : k.nesting ? "" : k.type === "text" && !shut ? k.content : "\ufffc".repeat(k.content.length || 1);
+    at.push(s.length); s += w; own += deep ? w.replace(/[^\n]/g, "\ufffc") : w; if (k.nesting > 0) deep++;
+  }
+  const last = x => x.match(MD_LETTERS_RX)?.pop();
+  const turned = (a, b) => {                                                        // the letter before a figure decides on which side its sign is drawn
+    const from = s.lastIndexOf("\n", a - 1) + 1, near = [last(s.slice(from, a)), last(own.slice(from, a))];
+    return near.some(mdIsRtl) || !near[0] && (dir === "rtl" || mdIsRtl(s.slice(b).split("\n")[0].match(MD_LETTERS_RX)?.[0] || last(s.slice(0, from))));
+  };
+  for (const m of [...s.matchAll(MD_SIGNED_RX)].reverse()) {
+    const a = m.index, b = a + m[0].length, phone = MD_PHONE_RX.exec(s.slice(a, a + 40));
+    if (phone && phone[0].replace(/\D/g, "").length > 8 && (phone[0].length > m[0].length || !/[.,]/.test(m[0])) || !turned(a, b)) continue;
+    if (/[\\/][^\n<"'`)]*$/.test(s.slice(0, a)) && /^[^\n<"'`)\\/]*\.[a-z]{2,5}(?!\w)/i.test(s.slice(b))) continue;       // a part of a file's path
+    const has = n => at.findLastIndex(x => x <= n), cut = (i, n) => { const k = kids[i], r = new state.Token("text", "", 0); if (n <= 0 || n >= k.content.length) return n > 0; r.content = k.content.slice(n); k.content = k.content.slice(0, n); kids.splice(i + 1, 0, r); return true; };
+    let z = has(b - 1), i = has(a); cut(z, b - at[z]); z++; const n = kids.length; if (cut(i, a - at[i])) { i++; z += kids.length - n; }
+    for (;;) {                                                                      // "**12**%": the span goes round the bold, never half of it
+      const part = kids.slice(i, z).reduce((x, k) => x + k.nesting, 0);
+      if (part > 0 && kids[z]?.nesting < 0) z++; else if (part < 0 && kids[i - 1]?.nesting > 0) i--; else { if (!part) { const o = new state.Token("span_open", "span", 1); o.attrSet("dir", "ltr"); kids.splice(z, 0, new state.Token("span_close", "span", -1)); kids.splice(i, 0, o); } break; }
+    }
+  }
+}
 function mdFinish(state) {
   mdRefs(state);
   const T0 = state.tokens, open = [];
@@ -417,8 +455,9 @@ function mdFinish(state) {
     // the script most of the line is written in, not its first letter: "NR-01" or a product's name before Arabic words is still an Arabic line
     const said = kids.map(k => k.type === "text" ? k.content : "").join(" "), rtl = (said.match(MD_RTL_ALL_RX) || []).length, first = MD_RTL_RX.test(letter) ? "rtl" : "ltr";
     const dir = first === "ltr" && rtl && rtl * 2 >= (said.match(/\p{L}/gu) || []).length ? "rtl" : first, p = T0[i - 1], li = T0[i - 2]; for (const o of open) if (!o.attrGet("dir")) o.attrSet("dir", dir);
-    if (!deep && dir === first || !/^(?:paragraph|heading)_open$/.test(p?.type)) continue;
-    if (!p.hidden) p.attrSet("dir", dir); else if (li?.type === "list_item_open" && open[open.length - 1]?.attrGet("dir") === dir) li.attrSet("dir", dir);      // never against its list: its bullet would change sides
+    const it = !deep && dir === first || !/^(?:paragraph|heading)_open$/.test(p?.type) ? null : !p.hidden ? p
+      : li?.type === "list_item_open" && open[open.length - 1]?.attrGet("dir") === dir ? li : null;      // never against its list: its bullet would change sides
+    it?.attrSet("dir", dir); mdSigns(state, t, it ? dir : "");
   }
 }
 

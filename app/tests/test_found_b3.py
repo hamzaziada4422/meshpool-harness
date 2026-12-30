@@ -70,21 +70,49 @@ def test_a_sign_stands_before_its_number_in_an_arabic_sentence(pg, text):
     assert drawn(pg, LAST, "-450", "-2.5%", "+410", "12%", "1,250") == ["-450", "-2.5%", "+410", "12%", "1,250"]
 
 
-@pytest.mark.parametrize("figure", ["-£450", "-$1,250.75", "-0.5", "\u2212450", "+12.5%", "-1.234,56", "-12,34,567", "-EGP 450"])
+@pytest.mark.parametrize("figure", ["-£450", "-$1,250.75", "-0.5", "\u2212450", "+12.5%", "-1.234,56", "-12,34,567", "-EGP 450",
+                                    "\u2013450", "\u00b15%", "-1.2bn", "+3.5x", "-25 bps", "$450", "450\u20ac", "-5\u00b0C", "-12\u202f450,50 \u20ac", "+1,250,000", "12.5 %", "12\u066a", "-.5%"])
 def test_the_ways_a_signed_figure_is_written(pg, figure):
     reply(pg, f"والفرق {figure} عن الموازنة")
     assert drawn(pg, LAST, figure) == [figure]
 
 
+MORE = {"after a bold name in Latin letters": ("المبيعات **EBITDA** -450 جنيه", ["-450"]), "the bold ends before the percent": ("النمو **12.5**% هذا الشهر", ["12.5%"]),
+        "only the number is bold": ("الفرق -**450** جنيه", ["-450"]), "in bold words": ("ملخص: **الفرق -450 أي 12%** اليوم", ["-450", "12%"]), "in a link's words": ("انظر [فرق -4.2% هنا](https://example.com/a)", ["-4.2%"]),
+        "a line that begins in Latin": ("TRF 55 الفرق -450 جنيه في الفرع", ["-450"]), "a line of figures under a line of words": ("الفرق:\n-450 (-2.5%)", ["-450", "-2.5%"]),
+        "the figure first": ("-450 هو الفرق\n+12% هو النمو", ["-450", "+12%"]), "English with an Arabic name": ("Sales at سموحة -450 fell 12% at المنار 12% more", ["-450", "12% at", "12% more"]),
+        "glued to a word": ("زادت بـ12% وقلت بـ-7% والباقي و30%", ["12%", "-7%", "30%"]), "an Arabic comma": ("الفرق:-450، ثم +7.", ["-450", "+7"]), "one after the other": ("القيم -1، -2، -3% و 4%/5%", ["-1", "-2", "-3%", "4%", "5%"]),
+        "a note": ("زاد[^1].\n\n[^1]: الفرق -450 هنا", ["-450"]), "a folded part": ("<details open><summary>الفرق -450</summary>\n\nنص -7\n\n</details>", ["-450", "-7"])}
+
+
+@pytest.mark.parametrize("name", MORE)
+def test_where_a_signed_figure_stands(pg, name):
+    text, want = MORE[name]
+    html = reply(pg, text)
+    assert drawn(pg, LAST, *want) == want, html
+    assert reply(pg, text, 3) == html
+
+
 ALONE = {"code": "شغل `x = -5` ثم أعد", "link": "انظر [التقرير](https://example.com/a-5%25-b) الآن", "address": "انظر https://example.com/q-3 الآن",
          "date": "التاريخ 2026-12-30 أو 30-12-2026", "phone": "اتصل على +20 100 123 4567 الآن", "a phone number with lines": "اتصل على 010-1234-5678 الآن",
-         "span of numbers": "من 5-10 أيام", "name": "الطلب COVID-19 والرمز TRF-55 هنا", "arabic digits": "الفرق ٤٥٠ جنيه", "plain number": "لدينا 1,250 عميلا"}
+         "span of numbers": "من 5-10 أيام", "name": "الطلب COVID-19 والرمز TRF-55 هنا", "arabic digits": "الفرق ٤٥٠ جنيه", "arabic digits with a sign": "الفرق -٤٥٠ جنيه أي ٤٫٥٪",
+         "a phone number in one piece": "اتصل على +201001234567 الآن", "a phone number in threes": "اتصل على +966 500 123 456 الآن", "a name in arabic with a number": "لقاح كوفيد-19 متاح", "a time zone": "الموعد 10:30 GMT+3 مساء",
+         "a version": "الإصدار 2.5.1 متاح", "a dash between words": "البند 5 - الإيجار 450 جنيه", "a label in Latin": "أرباح EBITDA -450 هذا العام", "plain number": "لدينا 1,250 عميلا"}
 
 
 @pytest.mark.parametrize("name", ALONE)
 def test_what_is_no_signed_figure_gets_no_mark(pg, name):
     html = reply(pg, ALONE[name])
     assert not re.search(r"<(?:span|bdi)[^>]*\bdir=", html), html
+
+
+def test_the_path_of_a_file_with_a_sign_in_its_name_is_still_one_button(pg):
+    pg.evaluate("() => { window._root = window.curRoot; window.curRoot = () => '/w/proj'; }")
+    try:
+        html = reply(pg, "الملف /w/proj/تقرير -450 نهائي.xlsx جاهز والفرق -7 جنيه")
+        assert 'data-open="تقرير -450 نهائي.xlsx"' in html and drawn(pg, LAST, "-7") == ["-7"], html
+    finally:
+        pg.evaluate("() => { window.curRoot = window._root; }")
 
 
 def test_code_and_a_link_beside_a_signed_figure_stay_as_they_are(pg):
