@@ -196,6 +196,60 @@ def test_the_whole_turn_says_nothing_about_a_photo_nobody_could_read(tmp_path, m
     assert a._claims_gate({"msg0": 0, "t0": 0}, "The accounts are on one sheet.") == "The accounts are on one sheet."
 
 
+def _pasted(d, tmp, size=(1600, 900), rows=200):
+    """A Word file with the photo of the page in it, and a sentence above it."""
+    import docx
+    import random
+    from PIL import Image
+    im = Image.new("L", size)
+    rnd = random.Random(1)
+    im.putdata([rnd.randrange(256) if i // size[0] < rows else 255 for i in range(size[0] * size[1])])
+    im.save(str(tmp / "_p.png"))
+    f = docx.Document()
+    f.add_paragraph("Here is the page from the cash book.")
+    f.add_picture(str(tmp / "_p.png"))
+    f.save(str(d / "from the treasurer.docx"))
+    (tmp / "_p.png").unlink()
+    return [d / "from the treasurer.docx"]
+
+
+def test_photos_pasted_into_word_accuse_nobody(tmp_path):
+    chat, box = tmp_path / "chat", tmp_path / "box"
+    chat.mkdir(), box.mkdir()
+    line = check(chat, memo(chat / "Club accounts.docx", BOOK), _pasted(box, tmp_path))
+    assert not accused(line), line
+
+
+def test_text_from_notepad_in_any_encoding_is_a_source(tmp_path):
+    for enc in ("utf-16", "utf-16-le", "cp1252"):
+        (tmp_path / "book.txt").write_bytes("\n".join(BOOK).encode(enc))
+        assert check(tmp_path, memo(tmp_path / "a.docx", BOOK)) == ""
+        assert "777.35" in check(tmp_path, memo(tmp_path / "a.docx", [*BOOK, "Raffle £777.35"]))
+
+
+def test_an_attached_archive_is_only_listed_so_it_accuses_nobody(tmp_path):
+    chat = tmp_path / "chat"
+    chat.mkdir()
+    with zipfile.ZipFile(tmp_path / "papers.zip", "w") as z:
+        z.writestr("book.txt", "\n".join(BOOK))
+    line = check(chat, memo(chat / "a.docx", BOOK), [tmp_path / "papers.zip"])
+    assert not accused(line), line
+
+
+def test_no_model_is_asked_when_its_answer_could_accuse_nobody(tmp_path):
+    pic = photo(tmp_path / "cash book page.jpg")
+    H.new_turn()
+    res = H.verify_turn(tmp_path, [str(memo(tmp_path / "a.docx", BOOK))], [], "Done.", chat=lambda s, u: 1 / 0, sent=[pic])["result"]
+    assert res["status"] == "not_compared" and "cash book page.jpg" in res["why"] and res["todo"] == 3
+
+
+def test_a_sentence_about_an_unread_file_is_no_text_of_it(tmp_path):
+    (tmp_path / "book.txt").write_text(BOOK[0], encoding="utf-8")
+    missed = []
+    got = H.source_texts(tmp_path, [], [], [photo(tmp_path / "p.jpg"), locked(tmp_path / "statement.pdf")], missed)
+    assert [n for n, _ in got] == ["book.txt"] and missed[:2] == ["p.jpg", "statement.pdf"]
+
+
 # ---------- what stays: everything was read, and a figure is nowhere ------------------------------------------------------
 @pytest.mark.parametrize("name", ["book.csv", "book.txt", "book.docx"])
 def test_an_invented_figure_is_still_named_when_everything_was_read(tmp_path, name):
@@ -205,6 +259,43 @@ def test_an_invented_figure_is_still_named_when_everything_was_read(tmp_path, na
         (tmp_path / name).write_text("\n".join(x.replace(" £", ";") for x in BOOK), encoding="utf-8")
     line = check(tmp_path, memo(tmp_path / "Club accounts.docx", [*BOOK, "Raffle £777.35"]))
     assert "One figure in Club accounts.docx is not in your files" in line and "777.35" in line
+
+
+def _logo_seen(d, tmp, monkeypatch):
+    """A machine with OCR, and a logo it finds no words in."""
+    monkeypatch.setattr(ocr, "available", lambda: True)
+    monkeypatch.setattr(ocr, "read_image", lambda img, lang="auto": {"text": " ", "script": "latin", "confidence": 0.0})
+    photo(d / "logo.png", [])
+
+
+def _logo_in_word(d, tmp, monkeypatch):
+    f = _pasted(d, tmp, size=(300, 120), rows=20)[0]
+    assert "[Figures]" in docread.extract(f)
+
+
+def _word_is_open(d, tmp, monkeypatch):
+    (d / "~$ok.docx").write_bytes(b"\x05Stan" + bytes(160))
+
+
+def _empty_note(d, tmp, monkeypatch):
+    (d / "New Text Document.txt").write_bytes(b"")
+    (d / "export.csv").write_bytes(b"\r\n\r\n")
+
+
+def _says_it_itself(d, tmp, monkeypatch):
+    (d / "minutes.txt").write_text("Could not read the meter. The old page could not be read.\nmeshpool cannot read minds.\n"
+                                   "The file is password-protected.", encoding="utf-8")
+    memo(d / "letter.docx", ["The second page (scanned, could not be read) was sent again.", "OCR did not run."])
+
+
+@pytest.mark.parametrize("beside", [_logo_seen, _logo_in_word, _word_is_open, _empty_note, _says_it_itself])
+def test_and_still_named_beside_a_file_that_hides_nothing(tmp_path, monkeypatch, beside):
+    chat = tmp_path / "chat"
+    chat.mkdir()
+    beside(chat, tmp_path, monkeypatch)
+    (chat / "book.txt").write_text("\n".join(BOOK), encoding="utf-8")
+    line = check(chat, memo(chat / "Club accounts.docx", [*BOOK, "Raffle £777.35"]))
+    assert "is not in your files" in line and "777.35" in line
 
 
 def test_a_photo_that_was_read_is_a_source_like_any_other(tmp_path, monkeypatch):
