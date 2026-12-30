@@ -4225,8 +4225,15 @@ def _build_into(src: Path, deck: Path | None, sha: str, is_pdf: bool, items: lis
     fresh = [n for n in got.places if n not in got.again]
     title = {n: it.title for n, it in zip(got.places, [i for i in items if i.title not in [t for t, _ in got.there]])}
     lines, tell = [], []
+    runs: list = []                                  # review_loop reads "at slide N" for each run, look.py "as slides ..." of all of them:
+    for n in sorted(fresh):                          # with one of the two, faults of the person's own last slide were sent to be mended
+        if runs and n == runs[-1][0] + runs[-1][1]:
+            runs[-1][1] += 1
+        else:
+            runs.append([n, 1])
+    lines += [f"Added {k} slide{'s' if k != 1 else ''} to {out.name} at slide {n}" for n, k in runs]
     if fresh:
-        lines.append(f"Added {len(fresh)} slide{'s' if len(fresh) != 1 else ''} to {out.name} as slide{'s' if len(fresh) != 1 else ''} {', '.join(map(str, sorted(fresh)))}")
+        lines[-1] += f", so {'it is' if len(fresh) == 1 else 'they are'} in {out.name} as slide{'s' if len(fresh) != 1 else ''} {', '.join(map(str, sorted(fresh)))}"
     if got.again:
         lines.append(f"Rebuilt slide{'s' if len(got.again) != 1 else ''} {', '.join(map(str, sorted(got.again)))} of {out.name}")
     lines += [f"Saved: {out}"] + ([f"Saved: {page_out}"] if page_out else []) + there

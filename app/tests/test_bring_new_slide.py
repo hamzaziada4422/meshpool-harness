@@ -334,3 +334,18 @@ def test_a_figure_worked_out_from_known_ones_is_not_strange(proj, looks):
 def test_numbers_in_a_table_are_shown_as_the_deck_shows_them():
     it = DA.read([{"title": "Prices", "table": [["Plan", "Price", "Year"], ["Pro", 2400, 2027], ["Group", 12500.5, "2028"]]}])[0]
     assert it.table[1:] == [["Pro", "2,400", "2027"], ["Group", "12,500.5", "2028"]]
+
+
+def test_the_reviews_know_which_slides_are_new(proj):
+    """A label on a gridline of the person's own last slide was sent back to be mended."""
+    from types import SimpleNamespace
+
+    from meshpool_harness.agent import look, review_loop
+    BF.deck(proj / "deck.pdf")
+    for new, want in (([NEW], [3]), ([{**NEW, "after": 1, "title": "Prices for branches"}, TABLE, {**NEW, "after": 3, "title": "Prices for groups"}], [2, 4, 6])):
+        said, failed = O.add_slides("deck.pdf", "x", new=new)
+        assert not failed, said
+        agent = SimpleNamespace(messages=[{"role": "user", "content": "add a slide"}, {"role": "tool", "content": said}], _abs=lambda f: proj / f)
+        got = sorted(review_loop.ReviewLoopMixin._touched_slides(agent))
+        assert got == look.added_pages(agent, {}, proj / "deck.pptx") == want, said
+        assert review_loop.other_slides_only("- Slide 7: text has other drawing running through it", set(got))
