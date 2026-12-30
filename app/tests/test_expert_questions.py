@@ -255,3 +255,16 @@ def test_a_word_a_checker_looks_for_and_does_not_find_is_no_question():
     assert asked["level"] == "question" and "keep one" not in asked["said"] and "DCF!B2" in asked["said"], asked
     from meshpool_harness.filereply import odd
     assert odd(asked, 2) == "la date d'évaluation n'est pas la même sur toutes les feuilles"
+
+
+def test_a_disagreement_of_the_rubric_carries_the_cell_of_its_figure(tmp_path):
+    """The rubric's own findings, not made up here: debt in the bridge against the balance sheet, and D&A that fades without a reason."""
+    from engines.valuation import dcf_md, dcf_substance as S
+    from meshpool_harness.filereply import odd
+    A.book(Inputs=[("Input", "Unit", "Value", "Source"), ("Debt (USD m)", "m", 90, "Plan"), ("Cash (USD m)", "m", 12, "Plan"), ("Depreciation and amortisation / revenue", "%", 0.017, "Plan"),
+                   ("Depreciation and amortisation / revenue, last forecast year", "%", 0.05, "Plan")],
+           Historicals=[("USD m", 2024, 2025), ("Total borrowings", 120, 140), ("Cash and cash equivalents", 11, 12)]).save(tmp_path / "m.xlsx")
+    bk = dcf_md._Book(str(tmp_path / "m.xlsx"), values=dcf_md.load_workbook(tmp_path / "m.xlsx", data_only=True))
+    got = [OF._dcf_asks({**S._bridge_ties(bk), "id": "x"}, {"fails": []}), OF._dcf_asks({**S._history_tie(bk), "id": "x"}, {"fails": []})]
+    assert [(x["where"], x["level"], odd(x, 0)) for x in got] == [("Inputs!C2", "question", got[0]["said"]), ("Inputs!C4", "question", got[1]["said"])], got
+    assert got[0]["said"] == "debt 90 in the bridge against 140 in the statements, with no source" and "tie it" not in got[0]["said"]

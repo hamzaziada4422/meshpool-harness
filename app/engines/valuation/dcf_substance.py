@@ -113,7 +113,7 @@ def _scale(bk) -> float:
 
 
 def _bridge_ties(bk):
-    bad, ok = [], []
+    bad, ok, at = [], [], ""
     scale = _scale(bk)
     for label, inp_rx, hist_rx in (("debt", r"^debt \(", r"total borrowings|total debt|^debt"),
                                    ("cash", r"^cash \(", r"^cash( and cash equivalents)?$")):
@@ -127,9 +127,9 @@ def _bridge_ties(bk):
             ok.append(f"{label} (replaced, sourced)")
         else:
             bad.append(f"{label} {a[0]:,.0f} in the bridge against {h_m:,.0f} in the statements, with no source ({a[3]})")
+            at = at or a[3]
     if bad:
-        return _item("bridge_ties", "fail", "; ".join(bad) + ": tie it to the balance sheet or source the difference",
-                     re.search(r"\(([^()]*![A-Z]+\d+)\)", bad[0])[1])
+        return _item("bridge_ties", "fail", "; ".join(bad) + ": tie it to the balance sheet or source the difference", at)
     return _item("bridge_ties", "pass", "debt and cash tie to the statements" if ok else "no balance-sheet lines to tie")
 
 
@@ -282,7 +282,7 @@ def _own_gates(bk):
 
 
 def _history_tie(bk):
-    out = []
+    out, at = [], ""
     da, dh = _inp(bk, r"^depreciation and amortisation / revenue$"), _inp(bk, r"^depreciation and amortisation / revenue, last")
     # the reason for a fade can sit on either row: the Juhayna model said why D&A rises on the last-year row ("as the
     # new assets are commissioned") and was failed for an unexplained fade (0.0.36 client gate)
@@ -291,6 +291,7 @@ def _history_tie(bk):
             r"step.?down|because|as the|rolls? off|commission|asset base", why_da, re.I):
         out.append(f"D&A {da[0]:.1%} of revenue in the first forecast year against {dh[0]:.1%} in the last, "
                    f"unexplained ({da[3]})")
+        at = da[3]
     ce, dd = _inp(bk, r"^capital expenditure / revenue, last forecast"), _inp(bk, r"^depreciation and amortisation / revenue$")
     ch = _inp(bk, r"^capital expenditure / revenue, last hist")
     split = _inp(bk, r"^terminal capex, growth part")
@@ -300,9 +301,9 @@ def _history_tie(bk):
         out.append(f"terminal capex {ce[0]:.1%} of revenue is {ce[0] / dd[0]:.1f}x D&A ({dd[0]:.1%})"
                    + (f" and {ce[0] / ch[0]:.0f}x the last actual {ch[0]:.1%}" if ch and ch[0] else "")
                    + f", set by a solve: show maintenance plus growth capex and why history does not carry ({ce[3]})")
+        at = at or ce[3]
     if out:
-        return _item("history_tie", "fail", "; ".join(out) + ": show maintenance plus growth capex and tie D&A to the base",
-                     re.findall(r"\(([^()]*![A-Z]+\d+)\)", out[0])[-1])
+        return _item("history_tie", "fail", "; ".join(out) + ": show maintenance plus growth capex and tie D&A to the base", at)
     return _item("history_tie", "pass", "D&A and capex tie to the historical base")
 
 
