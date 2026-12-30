@@ -9,6 +9,7 @@ from pathlib import Path
 
 import pytest
 from openpyxl import load_workbook
+from openpyxl.worksheet.formula import ArrayFormula
 
 import audit_books as A
 from engines.forge.common import find_soffice
@@ -314,3 +315,35 @@ def test_an_install_that_never_changed_the_guide_gets_the_new_one(name):
     if r.returncode:
         pytest.skip("the tag v0.0.57 is not in this checkout")
     assert hashlib.sha256(r.stdout).hexdigest() in skills.REFRESHED_DEFAULTS[name]
+
+
+# ---------------------------------------------------------------------------------------------------- what recalc_and_read says of such a cell
+def _errors(xf, monkeypatch, known, cells, errs):
+    """The report on a workbook with these formulas, where the LibreOffice in use knows a function as `known` says."""
+    import openpyxl
+
+    from meshpool_harness import xl_cells as XC
+    monkeypatch.setattr(xf, "works", lambda name: known.get(xf.bare(name)))
+    wb = openpyxl.Workbook()
+    for at, f in cells.items():
+        wb.active[at] = f
+    return XC.error_report({"Sheet": errs}, forms=wb)
+
+
+@pytest.mark.parametrize("cells, errs", [
+    ({"A1": "=_xlfn.LAMBDA(_xlpm.x,_xlpm.x+1)(2)"}, [("A1", "#VALUE!")]),
+    ({"D1": ArrayFormula("D1:D3", "=_xlfn._xlws.FILTER(A1:A9,B1:B9>1)")}, [("D1", "#VALUE!"), ("D2", "#VALUE!"), ("D3", "#VALUE!")]),
+    ({"D1": ArrayFormula("D1:E2", "=_xlfn._xlws.SORT(A1:B2)")}, [("D1", "#NAME?"), ("E1", "#NAME?"), ("D2", "#NAME?"), ("E2", "#NAME?")])])
+def test_a_function_not_worked_out_here_is_no_error_to_repair(xf, monkeypatch, cells, errs):
+    text = _errors(xf, monkeypatch, {"LAMBDA": False, "FILTER": False, "SORT": False}, cells, errs)
+    assert text.startswith("Not calculated here") and "fix the first cause" not in text, text
+
+
+@pytest.mark.parametrize("cells, errs, known", [
+    ({"A1": "=1+B1", "B1": "text"}, [("A1", "#VALUE!")], {}),                                                   # words in a sum
+    ({"A1": '=_xlfn.TEXTJOIN(",",TRUE,B1:B3)+1'}, [("A1", "#VALUE!")], {"TEXTJOIN": True}),                      # the function works, the formula doesn't
+    ({"A1": "=_xlfn.LAMBDA(_xlpm.x,_xlpm.x+1)(2)"}, [("A1", "#VALUE!")], {"LAMBDA": None}),                      # it could not be tried: nothing is claimed
+    ({"D1": ArrayFormula("D1:D2", "=A1:A2/B1:B2")}, [("D1", "#DIV/0!"), ("D2", "#DIV/0!")], {})])
+def test_a_real_error_stays_one(xf, monkeypatch, cells, errs, known):
+    text = _errors(xf, monkeypatch, known, cells, errs)
+    assert "fix the first cause" in text and "Not calculated here" not in text, text

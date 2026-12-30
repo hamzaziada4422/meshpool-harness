@@ -529,12 +529,38 @@ def cells_text(keys, cap: int = 6) -> str:
     return "; ".join(f"{quote_sheet(sh)}!{cell_list(cs, cap)}" for sh, cs in list(by.items())[:4])
 
 
+def _spilled(ws) -> dict:
+    """{cell: the formula that fills it} for the cells of a sheet that an array formula fills beside its own."""
+    from openpyxl.utils import get_column_letter, range_boundaries
+    out = {}
+    for row in ws.iter_rows():
+        for c in row:
+            ref = getattr(c.value, "ref", None)
+            if ref and getattr(c.value, "text", None) and ":" in ref:
+                c1, r1, c2, r2 = range_boundaries(ref)
+                if (r2 - r1 + 1) * (c2 - c1 + 1) <= 100_000:
+                    out.update({f"{get_column_letter(k)}{r}": c.value for r in range(r1, r2 + 1) for k in range(c1, c2 + 1)})
+    return out
+
+
+def _not_known_here(formula, error: str) -> list[str]:
+    """The functions of a formula that this error comes from, when it says that LibreOffice does not know them. #NAME? says so by itself; a
+    LAMBDA or FILTER it can't work out can show #VALUE!, which means a mistake as well, so there the function is tried."""
+    if error == "#NAME?":
+        return unknown_functions(formula)
+    if error != "#VALUE!":
+        return []
+    from meshpool_harness import xl_functions
+    return [fn for fn in xl_functions.newer(formula) if xl_functions.works(fn) is False]
+
+
 def _unknown_note(errs: dict, forms) -> tuple[dict, str]:
-    """(errs without the cells whose #NAME? comes from a function only Excel knows, the line about those cells)."""
+    """(errs without the cells whose error comes from a function only Excel knows, the line about those cells)."""
     rest, cells, fns = {}, set(), []
     for sh, rows in errs.items():
+        spilled = _spilled(forms[sh]) if sh in forms.sheetnames else {}
         for c, e in rows:
-            fn = unknown_functions(forms[sh][c].value) if e == "#NAME?" and sh in forms.sheetnames else []
+            fn = _not_known_here(spilled.get(c, forms[sh][c].value), e) if sh in forms.sheetnames else []
             if fn:
                 cells.add((sh, c))
                 fns += fn
