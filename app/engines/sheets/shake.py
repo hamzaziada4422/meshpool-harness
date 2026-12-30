@@ -832,40 +832,70 @@ def check(path: str) -> tuple:
     """(findings, what could not be tested) for a workbook file: its structure (logic.py), then its inputs moved. A workbook without a model
     in it (a list, a data extract, a few sums) has nothing to test: ([], ""). What is proved wrong and what is a question both come back; each
     says what its repair does to the main results (effect.py), or why that isn't known."""
+    seen = examine(path)
+    return seen.found, seen.note
+
+
+class Seen:
+    """What one look at a workbook file gave: the findings of check(), and what they rest on, for a reader that says more (audit.py)."""
+
+    def __init__(self, path: str):
+        self.path, self.found, self.note = str(path), [], ""
+        self.formulas = self.cells = 0
+        self.wb = self.vals = None             # the workbook with its formulas, and with its figures
+        self.why = ""                          # why the figures are not freshly worked out
+        self.recalc = True                     # False: the caller asked for the file as it is
+        self.book: Book | None = None          # None: the findings of the logic were not looked for
+        self.machine: Machine | None = None
+
+
+NOT_ASKED = "it was not asked for"
+
+
+def examine(path: str, recalc: bool = True) -> Seen:
     from openpyxl import load_workbook
 
     from engines.sheets import effect, qa
-    wb = load_workbook(path)
-    n = 0
+    out = Seen(path)
+    out.recalc = recalc
+    out.wb = wb = load_workbook(path)
     for ws in wb.worksheets:
-        n += sum(1 for c in getattr(ws, "_cells", {}).values() if c.data_type == "f")
-    if n < MIN_FORMULAS:
-        return [], ""
-    vals, why = qa.values_or_why(path)
+        held = getattr(ws, "_cells", {}).values()
+        out.cells += len(held)
+        out.formulas += sum(1 for c in held if c.data_type == "f")
+    if out.formulas < MIN_FORMULAS:
+        return out
+    vals, why = qa.values_or_why(path) if recalc else (None, NOT_ASKED)
+    out.vals, out.why = vals, why
     if vals is None:
-        vals = load_workbook(path, data_only=True)             # what the file itself remembers; without it nothing can be said
+        out.vals = vals = load_workbook(path, data_only=True)  # what the file itself remembers; without it nothing can be said
         first = next((c for ws in wb.worksheets for c in getattr(ws, "_cells", {}).values() if c.data_type == "f"), None)
         if first is None or vals[first.parent.title][first.coordinate].value is None:
-            return [], f"the logic of the model was not tested: {why}"
+            out.note = f"the logic of the model was not tested: {why}"
+            return out
     b = Book(wb, vals)
     b.file = str(path)
     if b.too_big:
-        return [], "the logic of the model was not tested: the workbook holds too many cells"
+        out.note = "the logic of the model was not tested: the workbook holds too many cells"
+        return out
+    out.book = b
     one = Logic(b)
     one.run()
     two = Shake(b, one.out)
     two.run()
+    out.machine = two.m
     asked = one.asked + two.asked
-    out = list({id(f): f for f in one.out + two.out + asked}.values())
+    out.found = found = list({id(f): f for f in one.out + two.out + asked}.values())
     for f in asked:                                            # never read as a fault by somebody who takes the list as it is
         f["level"] = "question"
-    for f in out:
+    for f in found:
         f.setdefault("level", "fault")
-    effect.attach(b, out, two.m, f"the figures could not be recalculated: {why}" if why else "")
-    late = sum(f["effect_why"] == effect.LATE for f in out)
-    left = f"for {late} of {len(out)} findings the change in the main results was not worked out, because the time for it ran out" if late else ""
-    return out, "; ".join(t for t in (two.note, left) if t)
+    effect.attach(b, found, two.m, f"the figures could not be recalculated: {why}" if why else "")
+    late = sum(f["effect_why"] == effect.LATE for f in found)
+    left = f"for {late} of {len(found)} findings the change in the main results was not worked out, because the time for it ran out" if late else ""
+    out.note = "; ".join(t for t in (two.note, left) if t)
+    return out
 
 
 MIN_FORMULAS = 6
-__all__ = ["Machine", "Shake", "digits", "findings"]
+__all__ = ["Machine", "Seen", "Shake", "digits", "examine", "findings"]
