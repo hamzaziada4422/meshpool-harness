@@ -1,0 +1,244 @@
+"""A new slide in a deck that came as a PDF: made by code from the content of one call, in the look of the page it is copied from.
+Every other page stays as it was, and the PDF with the new page in it is the person's own PDF, not a new drawing of it."""
+from __future__ import annotations
+
+import collections
+import json
+import re
+import zipfile
+
+import pytest
+from pptx import Presentation
+
+from meshpool_harness import deck_add as DA
+from meshpool_harness import pdf_deck as PD
+from meshpool_harness import pdfium_lock as PL
+from meshpool_harness.agent import mcp_stdio
+from meshpool_harness.agent import office_mcp_server as O
+from tests import bring_files as BF
+
+NEW = {"after": 2, "title": "Two plans cover most customers", "body": ["Basic is for one branch", "Pro adds stock and reports"],
+       "chart": {"kind": "column", "categories": ["Basic", "Pro"], "series": {"EGP a month": [900, 2400]}}, "source": "Price list, December 2026"}
+ARABIC = {"after": 2, "title": "خطتان تكفيان معظم العملاء في 2027", "body": ["الأساسية لفرع واحد", "المتقدمة تضيف المخزون والتقارير"],
+          "chart": {"kind": "column", "categories": ["الأساسية", "المتقدمة"], "series": {"جنيه في الشهر": [900, 2400]}}, "source": "قائمة الأسعار، ديسمبر 2026"}
+TABLE = {"after": 2, "title": "Pro costs less for each branch", "table": [["Plan", "Branches", "EGP a month"], ["Basic", 1, 900], ["Pro", 5, 2400]]}
+
+
+@pytest.fixture
+def proj(tmp_path, monkeypatch):
+    monkeypatch.setenv("MESHPOOL_HOME", str(tmp_path / "home"))
+    root = tmp_path / "work"
+    root.mkdir()
+    monkeypatch.setattr(O._CALL, "project", str(root), raising=False)
+    monkeypatch.setattr(O._CALL, "asked", None, raising=False)
+    monkeypatch.setattr(O, "_engine", lambda *a, **k: pytest.fail("the slides engine was asked"))
+    return root
+
+
+@pytest.fixture(scope="module")
+def looks(tmp_path_factory):
+    folder = tmp_path_factory.mktemp("looks")
+    return {look: BF.look_pdf(folder / f"{look}.pdf", look) for look in BF.LOOKS}
+
+
+def pages(pdf, scale=0.5) -> list:
+    with PL.document(pdf) as doc:
+        return [PL.page_image(doc[i], scale=scale).convert("RGB").tobytes() for i in range(len(doc))]
+
+
+def texts(pdf) -> list:
+    out = []
+    with PL.document(pdf) as doc:
+        for i in range(len(doc)):
+            tp = doc[i].get_textpage()
+            out.append(tp.get_text_bounded())
+            tp.close()
+    return out
+
+
+def files(root) -> list:
+    return sorted(p.name for p in root.iterdir())
+
+
+def words(slide) -> str:
+    return " ".join(t.text for t in DA._things(slide))
+
+
+# ---------------------------------------------------------------- the look
+@pytest.mark.parametrize("look", list(BF.LOOKS))
+def test_the_new_slide_has_the_look_of_the_page_before_it(proj, looks, look):
+    (proj / "deck.pdf").write_bytes(looks[look].read_bytes())
+    new = ARABIC if look == "arabic" else NEW
+    said, failed = O.add_slides("deck.pdf", "a slide about pricing", new=[new])
+    assert not failed and "as slide 3" in said and "is not good yet" not in said, said
+    prs = Presentation(proj / "deck.pptx")
+    assert len(prs.slides) == 7
+    made, old = DA._things(prs.slides[2]), DA._look(prs)
+    assert any(s.has_chart for s in prs.slides[2].shapes)
+    title = next(t for t in made if new["title"] in t.text)
+    like = old.titles.get(1) or old.title
+    assert (title.font, title.ink) == (like.font, like.ink) and abs(title.pt - like.pt) < 1.5
+    names = collections.Counter(zipfile.ZipFile(proj / "deck.pptx").namelist())
+    assert max(names.values()) == 1, "a part is in the file twice: PowerPoint calls it damaged"
+
+
+@pytest.mark.parametrize("look", list(BF.LOOKS))
+def test_every_other_page_of_the_pdf_is_the_persons_own(proj, looks, look):
+    (proj / "deck.pdf").write_bytes(looks[look].read_bytes())
+    O.add_slides("deck.pdf", "a slide about pricing", new=[NEW])
+    was, now = pages(proj / "deck.pdf"), pages(proj / "deck (updated).pdf")
+    assert len(now) == len(was) + 1 and now[:2] == was[:2]
+    a, b = texts(proj / "deck.pdf"), texts(proj / "deck (updated).pdf")
+    for i in range(2, len(was)):                   # after the new page only its number may differ
+        assert re.sub(r"\d+", "#", " ".join(a[i].split())) == re.sub(r"\d+", "#", " ".join(b[i + 1].split()))
+    assert (proj / "deck.pdf").read_bytes() == looks[look].read_bytes()
+
+
+def test_page_numbers_after_the_new_page_go_up_by_one(proj):
+    BF.deck(proj / "deck.pdf")
+    said, _ = O.add_slides("deck.pdf", "x", new=[NEW])
+    assert "only the page numbers" in said
+    for n, t in enumerate(texts(proj / "deck (updated).pdf"), 1):
+        assert t.split()[-1] == str(n) or str(n) in t.split(), (n, t[-40:])
+
+
+def test_a_deck_without_page_numbers_gets_none(proj):
+    BF.dark_deck(proj / "deck.pdf")
+    said, _ = O.add_slides("deck.pdf", "x", new=[NEW])
+    assert "page number" not in said and "as they were" in said
+    assert pages(proj / "deck (updated).pdf")[3:] == pages(proj / "deck.pdf")[2:]
+
+
+# ---------------------------------------------------------------- again, and later
+def test_the_same_slide_twice_is_one_slide(proj):
+    BF.deck(proj / "deck.pdf")
+    O.add_slides("deck.pdf", "x", new=[NEW])
+    first = (proj / "deck.pptx").read_bytes()
+    said, failed = O.add_slides("deck.pdf", "x", new=[NEW])
+    assert not failed and "already there as slide 3" in said and (proj / "deck.pptx").read_bytes() == first
+    assert files(proj) == ["deck (updated).pdf", "deck.pdf", "deck.pptx"]
+
+
+def test_the_same_title_with_new_content_takes_the_place_of_the_first(proj):
+    BF.deck(proj / "deck.pdf")
+    O.add_slides("deck.pdf", "x", new=[NEW])
+    said, failed = O.add_slides("deck.pptx", "x", new=[{**NEW, "body": ["Only one line now"]}])
+    prs = Presentation(proj / "deck.pptx")
+    assert not failed and len(prs.slides) == 7 and "Only one line now" in words(prs.slides[2]) and "stock" not in words(prs.slides[2]), said
+    assert files(proj) == ["deck (updated).pdf", "deck.pdf", "deck.pptx"]
+
+
+@pytest.mark.parametrize("name", ["deck.pdf", "deck.pptx"])
+def test_a_second_slide_in_a_later_message_goes_into_the_same_deck(proj, name):
+    """Known by what is written in the file, so also after a restart."""
+    BF.deck(proj / "deck.pdf")
+    O.add_slides("deck.pdf", "x", new=[NEW])
+    said, failed = O.add_slides(name, "x", new=[TABLE])
+    assert not failed and len(Presentation(proj / "deck.pptx").slides) == 8, said
+    assert len(texts(proj / "deck (updated).pdf")) == 8 and files(proj) == ["deck (updated).pdf", "deck.pdf", "deck.pptx"]
+
+
+def test_a_pdf_the_person_made_under_our_name_is_kept(proj):
+    BF.deck(proj / "deck.pdf")
+    (proj / "deck (updated).pdf").write_bytes(b"%PDF-1.4 theirs")
+    said, failed = O.add_slides("deck.pdf", "x", new=[NEW])
+    assert not failed and (proj / "deck (updated).pdf").read_bytes() == b"%PDF-1.4 theirs"
+    assert len([f for f in files(proj) if f.endswith(".pdf")]) == 3, said
+
+
+def test_a_deck_of_the_person_with_the_same_name_is_kept(proj):
+    BF.deck(proj / "deck.pdf")
+    BF.office_deck(proj / "deck.pptx")
+    theirs = (proj / "deck.pptx").read_bytes()
+    said, failed = O.add_slides("deck.pdf", "x", new=[NEW])
+    assert not failed and (proj / "deck.pptx").read_bytes() == theirs, said
+
+
+# ---------------------------------------------------------------- what the model may send
+@pytest.mark.parametrize("new", [
+    json.dumps([NEW]), NEW, {**NEW, "after": "2"}, {**NEW, "body": "Basic is for one branch\nPro adds stock and reports"},
+    {**NEW, "chart": {"type": "bar", "labels": ["Basic", "Pro"], "values": ["900", "2,400"]}},
+    {**NEW, "chart": {"kind": "pie", "categories": ["أساسية", "متقدمة"], "series": [{"name": "حصة", "values": ["٤٠", "٦٠"]}]}},
+    {**NEW, "chart": None, "table": [{"Plan": "Basic", "EGP": 900}, {"Plan": "Pro", "EGP": 2400}]},
+    {**NEW, "table": TABLE["table"]}, {"title": "Only a title and a line", "body": "One line"}])
+def test_content_in_other_shapes_still_makes_a_slide(proj, new):
+    BF.deck(proj / "deck.pdf", 3)
+    said, failed = O.add_slides("deck.pdf", "x", new=new)
+    assert not failed and said.startswith("Added 1 slide to deck.pptx"), said
+
+
+@pytest.mark.parametrize("new, word", [
+    ([{"after": 2}], "title"), ("a slide about pricing", "title"), ([{"title": "Prices"}], "body"),
+    ([{**NEW, "after": 40}], "40"),
+    ([{**NEW, "chart": {"categories": ["a", "b"], "series": {"x": [1]}}}], "x"),
+    ([{**NEW, "chart": {"categories": ["a"], "series": {"x": ["many"]}}}], "many")])
+def test_content_that_can_not_be_used_says_what_to_change_and_leaves_no_file(proj, new, word):
+    BF.deck(proj / "deck.pdf", 3)
+    said, failed = O.add_slides("deck.pdf", "x", new=new)
+    assert failed and said.startswith("Nothing was added") and word in said, said
+    assert files(proj) == ["deck.pdf"]
+
+
+def test_far_too_much_on_one_slide_is_told(proj):
+    BF.deck(proj / "deck.pdf", 3)
+    long = [f"Line {i} " + "about the plans we sell in every branch and what they cost " * 3 for i in range(30)]
+    said, failed = O.add_slides("deck.pdf", "x", new=[{"title": "All of it", "body": long}])
+    assert failed or "is not good yet" in said, said
+
+
+def test_figures_nobody_gave_are_named_and_known_ones_are_not(proj):
+    BF.deck(proj / "deck.pdf")
+    said, _ = O.add_slides("deck.pdf", "x", new=[NEW])
+    assert "2,400" in said and "Not in the user's message" in said
+    O._CALL.asked = "add a slide on pricing: Basic 900 and Pro 2400 EGP a month"
+    said, _ = O.add_slides("deck.pdf", "x", new=[{**NEW, "title": "Prices for 2027"}])
+    assert "Not in the user's message" not in said, said
+
+
+# ---------------------------------------------------------------- when it can't be done
+def test_a_report_in_pdf_gets_no_slide(proj):
+    BF.contract(proj / "report.pdf")
+    said, failed = O.add_slides("report.pdf", "x", new=[NEW])
+    assert failed and "not slides" in said and files(proj) == ["report.pdf"], said
+
+
+def test_a_damaged_pdf_is_told_in_one_sentence(proj):
+    (proj / "deck.pdf").write_bytes(b"%PDF-1.4\nnothing in it")
+    for new in (None, [NEW]):
+        said, failed = O.add_slides("deck.pdf", "x", new=new)
+        assert failed and "Nothing was added" in said and "Traceback" not in said, said
+    assert files(proj) == ["deck.pdf"]
+
+
+def test_stop_leaves_no_file(proj, monkeypatch):
+    BF.deck(proj / "deck.pdf", 3)
+    monkeypatch.setattr(mcp_stdio, "stop_check", lambda: lambda: True)
+    said, failed = O.add_slides("deck.pdf", "x", new=[NEW])
+    assert failed and "topped" in said and files(proj) == ["deck.pdf"], said
+
+
+def test_without_libreoffice_it_says_so_and_leaves_no_file(proj, monkeypatch):
+    BF.deck(proj / "deck.pdf", 3)
+    monkeypatch.setattr(O, "_soffice", lambda: None)
+    said, failed = O.add_slides("deck.pdf", "x", new=[NEW])
+    assert failed and "LibreOffice" in said and files(proj) == ["deck.pdf"], said
+    said, failed = O.add_slides("deck.pdf", "x")
+    assert not failed and BF.SLIDES[0][0] in said        # the pages are read without it
+
+
+def test_when_the_drawing_fails_the_deck_is_still_there_and_the_missing_pdf_is_said(proj, monkeypatch):
+    BF.deck(proj / "deck.pdf", 3)
+
+    def broken(*a, **k):
+        raise PD.DeckError("LibreOffice did not answer.")
+    monkeypatch.setattr(DA, "draw", broken)
+    said, failed = O.add_slides("deck.pdf", "x", new=[NEW])
+    assert not failed and files(proj) == ["deck.pdf", "deck.pptx"] and "PDF could not be made" in said, said
+
+
+def test_a_powerpoint_file_goes_to_the_engine_as_before(proj, monkeypatch):
+    BF.office_deck(proj / "deck.pptx")
+    asked = []
+    monkeypatch.setattr(O, "_engine", lambda kind, request, files=None, *a: (asked.append((kind, request, files)), ("made", False))[1])
+    assert O.add_slides("deck.pptx", "a slide about pricing", 2, ["prices.xlsx"]) == ("made", False)
+    assert asked == [("slides", "[add to deck: deck.pptx] a slide about pricing (2 slides)", ["deck.pptx", "prices.xlsx"])]
