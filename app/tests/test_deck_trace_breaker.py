@@ -134,3 +134,167 @@ def test_a_wrong_term_after_for_is_counted(here):
 def test_what_has_to_stay_as_it_is(here, files, part, wrong):
     t = _trace(files, part)
     assert len(t.wrong) == wrong, _wrong(t)
+
+
+# =============================================================================== the second review
+def _pages(files, pages):
+    """The trace of a whole deck by hand."""
+    from pptx import Presentation
+    K.write_files(os.getcwd(), files)
+    path = K.make(K.Case("many", "", "", {}, pages, made="plain", source="Files of the person"), os.getcwd())
+    with D._books_open():
+        return D._trace(Presentation(str(path)), [D._Source(n, n) for n in files], ())
+
+
+def _by_hand(files, build):
+    """The trace of one slide that build(slide) fills, for what the cases can't draw: raised marks and joined cells."""
+    from pptx import Presentation
+    K.write_files(os.getcwd(), files)
+    prs = Presentation()
+    slide = prs.slides.add_slide(prs.slide_layouts[5])
+    slide.shapes.title.text = "How the year went"
+    build(slide)
+    prs.save("hand.pptx")
+    with D._books_open():
+        return D._trace(Presentation("hand.pptx"), [D._Source(n, n) for n in files], ())
+
+
+COSTS = {"co.csv": "EUR k,2024,2025\nMaterials,41200,43900\nWages,28700,30150\nTransport,9400,8800\nTotal,79300,82850\n"}
+COST_PAGE = ("Costs rose 4.5% in 2025", [("table", "Costs, EUR m", [["EUR m", "2024", "2025"], ["Materials", "41.2", "43.9"], ["Wages", "28.7", "30.2"], ["Transport", "9.4", "8.8"], ["Total", "79.3", "82.9"]])])
+OTHER_MEASURES = [
+    ("We now buy from 211 suppliers instead of 243", "By item", {"Materials": [212, 187], "Transport": [31, 24]}),
+    ("The savings programme nearly doubled its result in 2025", "EUR m", {"Materials": [1.1, 2.4], "Wages": [0.4, 0.6], "Transport": [0.8, 1.3]}),
+    ("Unpaid invoices are building up at our suppliers", "EUR m", {"Materials": [3.9, 4.4], "Transport": [1.2, 1.0]}),
+    ("Our closest rival spends more on every item", "EUR m", {"Materials": [52.0, 55.1], "Wages": [30.3, 31.9], "Transport": [7.7, 7.9]}),
+    ("A tonne costs more than a year ago", "EUR", {"Materials": [318, 331], "Wages": [221, 227], "Transport": [73, 66]}),
+    ("The Lyon site keeps its costs flat", "EUR m", {"Materials": [11.2, 12.0], "Wages": [8.1, 8.4], "Transport": [2.6, 2.2]}),
+]
+
+
+@pytest.mark.parametrize("kind", ["bars", "table"])
+@pytest.mark.parametrize("title,head,rows", OTHER_MEASURES, ids=["suppliers", "savings", "invoices", "a rival", "per tonne", "one site"])
+def test_a_measure_that_only_the_page_title_names(here, kind, title, head, rows):
+    """The title says what is shown and the chart is headed "EUR m", as most decks are built. Every figure was held against the costs."""
+    part = ("bars", head, ["2024", "2025"], rows) if kind == "bars" else ("table", head, [["", "2024", "2025"], *[[n, *(f"{v:,}" for v in vs)] for n, vs in rows.items()]])
+    t = _pages(COSTS, [COST_PAGE, (title, [part])])
+    assert not t.wrong, _wrong(t)
+
+
+@pytest.mark.parametrize("files,say", [
+    ({"p.csv": "EUR m,2024,2025\nRevenue,231.0,247.7\nEBITDA,41.2,44.6\n"}, "Revenue grew by EUR 16.7m in 2025, EBITDA by EUR 3.4m"),
+    ({"p.csv": "EUR m,2024,2025\nRevenue,231.0,247.7\nEBITDA,41.2,44.6\n"}, "Revenue: EUR 16.7m up in 2025; EBITDA: EUR 3.4m up"),
+    ({"p.csv": "M€;2024;2025\nChiffre d'affaires;231,0;247,7\nEBITDA;41,2;44,6\n"}, "Le chiffre d'affaires a progressé de 16,7 M€ en 2025, l'EBITDA de 3,4 M€"),
+    ({"p.csv": "Mio. EUR;2024;2025\nUmsatz;231,0;247,7\nEBITDA;41,2;44,6\n"}, "Der Umsatz stieg 2025 um 16,7 Mio. EUR, das EBITDA um 3,4 Mio. EUR"),
+    ({"p.csv": "مليون ريال,2024,2025\nالمبيعات,12.4,13.2\nالرواتب,4.3,4.7\n"}, "زادت المبيعات 0.8 مليون ريال في 2025، والرواتب 0.4 مليون ريال"),
+], ids=["english", "up", "french", "german", "arabic"])
+def test_the_second_of_two_changes_has_no_verb_of_its_own(here, files, say):
+    t = _trace(files, ("words", [say]))
+    assert not t.wrong, _wrong(t)
+
+
+@pytest.mark.parametrize("say", ["Sales to June 2025: EUR 2,000k", "Sales up to June 2025 were EUR 2.0m", "Until June 2025 sales came to EUR 2.0m", "Sales by June 2025: EUR 2.0m"])
+def test_sales_up_to_a_month_are_not_the_sales_of_that_month(here, say):
+    t = _trace({"m.csv": "EUR k,Jan 2025,Feb 2025,Mar 2025,Apr 2025,May 2025,Jun 2025\nSales,310,290,330,340,360,370\n"}, ("words", [say]))
+    assert not t.wrong, _wrong(t)
+
+
+def test_sales_up_to_a_quarter_are_not_the_sales_of_that_quarter(here):
+    t = _trace({"q.csv": "USD m,Q1 2025,Q2 2025,Q3 2025,Q4 2025\nSales,10,12,11,15\n"}, ("words", ["Sales up to Q3 2025: USD 33m"]))
+    assert not t.wrong, _wrong(t)
+
+
+@pytest.mark.parametrize("title,head", [
+    ("Savings add up to EUR 9.3m over three years", "Savings, EUR m"),
+    ("By 2026 we will have saved EUR 9.3m", "Savings, EUR m"),
+    ("How the year went", "Savings so far, EUR m"),
+    ("How the year went", "Overall savings, EUR m"),
+])
+def test_a_running_total_in_other_words(here, title, head):
+    """2.0, 5.1 and 9.3 are the sums of 2.0, 3.1 and 4.2: adding up says it without a list of words."""
+    t = _trace({"s.csv": "EUR m,2024,2025,2026\nSavings,2.0,3.1,4.2\n"}, ("bars", head, ["2024", "2025", "2026"], {"Savings": [2.0, 5.1, 9.3]}), title)
+    assert not t.wrong, _wrong(t)
+
+
+@pytest.mark.parametrize("files,say", [
+    ({"r.csv": "Region,Sales 2025 (EUR m),Growth 2025\nNorth,132,10.0%\nSouth,84,5.0%\nWest,59,18.0%\nTotal,275,10.0%\n"}, "The North gave 48% of the growth"),
+    ({"r.csv": "Region,Sales 2025 (EUR m),Growth 2025\nNorth,132,10.0%\nSouth,84,5.0%\nWest,59,18.0%\nTotal,275,10.0%\n"}, "The West made 36% of the growth of 2025 with 21% of sales"),
+    ({"w.csv": "Metric,2024,2025\nConversion rate,2.0%,2.4%\nOccupancy,70.0%,77.0%\n"}, "The conversion rate is up 20% on 2024"),
+    ({"w.csv": "Metric,2024,2025\nConversion rate,2.0%,2.4%\nOccupancy,70.0%,77.0%\n"}, "Occupancy is up 10% on 2024"),
+], ids=["share of growth", "share of growth and of sales", "up on a rate", "up on occupancy"])
+def test_a_per_cent_of_a_per_cent(here, files, say):
+    """A share of the growth is not the growth, and a rate that is up 20% is not 20%."""
+    t = _trace(files, ("words", [say]))
+    assert not t.wrong, _wrong(t)
+
+
+def _raised(paragraph, *parts):
+    for text, up in parts:
+        run = paragraph.add_run()
+        run.text = text
+        if up:
+            run._r.get_or_add_rPr().set("baseline", "30000")
+
+
+def test_a_footnote_mark_hides_no_figure(here):
+    """"EUR 274.7m" with a raised 1 after it was no figure at all: the source says 247.7, and the person read "The one figure is traced"."""
+    from pptx.util import Inches
+
+    def build(slide):
+        for i, parts in enumerate([[("Revenue rose to EUR 274.7m", 0), ("1", 1), (" in 2025", 0)], [("EBITDA rose to EUR 44.6m in 2025", 0)]]):
+            _raised(slide.shapes.add_textbox(Inches(1), Inches(2 + i), Inches(8), Inches(.6)).text_frame.paragraphs[0], *parts)
+    t = _by_hand({"p.csv": "EUR m,2024,2025\nRevenue,231.0,247.7\nEBITDA,41.2,44.6\n"}, build)
+    assert t.total == 2 and len(t.traced) == 1
+
+
+def test_a_footnote_mark_is_no_digit(here):
+    from pptx.util import Inches
+
+    def build(slide):
+        _raised(slide.shapes.add_textbox(Inches(1), Inches(2), Inches(8), Inches(.6)).text_frame.paragraphs[0], ("The company has 1,310", 0), ("2", 1), (" staff in 2025", 0))
+    t = _by_hand({"p.csv": "Metric,2024,2025\nStaff,1200,1310\n"}, build)
+    assert not t.wrong, _wrong(t)
+
+
+def test_rows_under_a_joined_cell_belong_to_it(here):
+    """The valves of the south stand under "North", which is one cell over two rows: they were traced to the south."""
+    from pptx.util import Inches
+    rows = [["Region", "Product", "2024", "2025"], ["North", "Pumps", "40", "44"], ["", "Valves", "12", "16"], ["South", "Pumps", "33", "35"], ["", "Valves", "21", "19"]]
+
+    def build(slide):
+        table = slide.shapes.add_table(5, 4, Inches(1), Inches(2), Inches(8), Inches(3)).table
+        for i, row in enumerate(rows):
+            for j, text in enumerate(row):
+                table.cell(i, j).text = text
+        table.cell(1, 0).merge(table.cell(2, 0))
+        table.cell(3, 0).merge(table.cell(4, 0))
+    t = _by_hand({"r.csv": "Region,Product,2024,2025\nNorth,Pumps,40,44\nNorth,Valves,21,19\nSouth,Pumps,33,35\nSouth,Valves,12,16\n"}, build)
+    assert len(t.traced) == 4, [(x.item.shown, x.fact.quote) for x in t.traced]
+
+
+@pytest.mark.parametrize("say", ["Research cost EUR 2.9m", "The Tarn plant wastes 18,400 t a year", "Three retailers pay a margin of 31.7%", "58% of sales go abroad"])
+def test_a_statement_no_source_makes_is_not_traced(here, say):
+    """The digits are in the file, for another thing."""
+    text = "Brannock Foods sold EUR 64.3m in 2025. Its gross margin was 31.7%. The Tarn plant makes 18,400 t a year. Marketing cost EUR 2.9m. 58% of sales go to three retailers.\n"
+    t = _trace({"f.md": text}, ("words", [say]))
+    assert not t.traced, t.traced[0].fact.quote
+
+
+@pytest.mark.parametrize("title", ["Rolling out the new tills lifted sales", "Our cost index is 100 this year", "The run-rate is better than the year shows"])
+def test_a_word_in_the_page_title_does_not_excuse_a_table(here, title):
+    """The table is headed "Key figures, EUR m" and one of its six figures is wrong. "Rolling" in the title made it only not traced."""
+    files = {"p.csv": "EUR m,2023,2024,2025\nRevenue,212.4,231.0,247.7\nEBITDA,33.9,41.2,44.6\nNet debt,88.0,91.5,79.3\n"}
+    t = _trace(files, ("table", "Key figures, EUR m", [["EUR m", "2024", "2025"], ["Revenue", "231.0", "274.7"], ["EBITDA", "41.2", "44.6"], ["Net debt", "91.5", "79.3"]]), title)
+    assert [x.item.shown for x in t.wrong] == ["274.7"]
+
+
+def test_a_long_report_beside_a_right_deck_is_read_in_time(here):
+    """480 short paragraphs with an amount and two counts each, and 20 slides: 0.7 s before the first review was fixed, 10 s after it."""
+    import time
+    names = [f"{a} {b}" for a in ("Alder", "Birch", "Cedar", "Dorn", "Elm", "Fir", "Gale", "Holt", "Iver", "Juno", "Kite", "Lark") for b in ("Works", "Mill", "Yard", "Dock", "Farm", "Lodge", "House", "Park", "Quay", "Hall")]
+    worth = {(n, y, k): 100 + (i * 7919 + y * 31 + len(k) * 977) % 9900 for i, n in enumerate(names) for y in (2024, 2025) for k in ("sales", "costs")}
+    text = "\n\n".join(f"In {y} {k} of {n} came to EUR {v:,}k, and the team there planned for another year of steady work with {3 + v % 90} people in {2 + v % 8} rooms." for (n, y, k), v in worth.items())
+    pages = [(f"{names[i]} kept its pace", [("table", "Sales and costs, EUR k", [["EUR k", "2024", "2025"], *[[f"{k.capitalize()} of {names[i + j]}", f"{worth[names[i + j], 2024, k]:,}", f"{worth[names[i + j], 2025, k]:,}"]
+                                                                                                         for j in range(3) for k in ("sales", "costs")]])]) for i in range(20)]
+    start = time.process_time()
+    t = _pages({"report.md": text}, pages)
+    assert not t.wrong and time.process_time() - start < 4, f"{time.process_time() - start:.1f} s for {t.total} figures"
