@@ -17,7 +17,7 @@ from collections import Counter, defaultdict
 from datetime import date
 
 from engines.sheets import words as W
-from engines.sheets.graph import Book, Cell, Line, Table, _far, is_check, terms, walk
+from engines.sheets.graph import Book, Cell, Line, Table, _far, is_check, letters, terms, walk
 from engines.sheets.logic_parts import _COLOUR, Parts, address, copied, rebuilt, signed, swapped
 
 FLOWS = frozenset(("revenue", "cost", "gross_profit", "ebitda", "ebit", "ebt", "net_income", "tax", "capex", "da", "fcf", "cfads", "nopat", "interest",
@@ -1542,18 +1542,45 @@ class Logic(Parts):
         count = Counter((x.sheet, x.c) for x in self.inputs())
         made = {b.kind(x) for x in b.formulas}
         for x in b.cells.values():
-            k = b.kind(x) if x.typed and (x.sheet, x.c) in live and count[x.sheet, x.c] >= 4 else ""
+            k = b.kind(x) if x.typed else ""
             if k not in _DRIVES or not x.v or x.v == int(x.v) and 1900 <= x.v <= 2100 or b.readers(x.key) or W.limit(b.name(x)) or W._has(b.name(x) + " " + b.section(*x.key), _MEMO + _REFER) or self.b_period(x):
                 continue
             lab = b.name(x)
             if W.actual(lab) or W.years(lab) or not set(_DRIVES[k]) & made or W._has(f"{x.sheet} {b.beside(x)}", _REFER + W.CHECK):
+                continue
+            if self._typed_instead(x, k) or (x.sheet, x.c) not in live or count[x.sheet, x.c] < 4:
                 continue
             col = [y for y in b.cells.values() if y.typed and y.sheet == x.sheet and y.c == x.c and not W.period(y.v)]
             if count[x.sheet, x.c] < 0.6 * len(col):
                 continue
             twin = next((y for y in self.inputs() if y.key != x.key and b.kind(y) == k and W.tokens(b.name(y)) == W.tokens(lab)), None)
             self.say("dead_input", x, "no formula reads this assumption", f"Changing it changes nothing in the model{', which reads ' + twin.where + ' instead' if twin else ''}",
-                     "Link it to the figure it should drive, or take it out")
+                     "Link it to the figure it should drive, or take it out", level="question" if self._noted(x) not in ("", _COLOUR) else "fault")
+
+    def _typed_instead(self, x: Cell, k: str) -> bool:
+        """The figure of an assumption that nothing reads is typed into the formulas it should drive: 1.15 for a growth of 15%."""
+        b = self.b
+        if not hasattr(self, "_typed_in"):
+            self._typed_in = defaultdict(list)                     # {figure: the formulas that hold it}
+            for y in b.formulas:
+                for v in {v for _, v in _figures(y.tree)} if y.tree is not None else ():
+                    self._typed_in[v].append(y)
+        ways = [("", x.v)] + ([("1+", 1 + x.v), ("1-", 1 - x.v)] if 0 < abs(x.v) < 1 else [])
+        for sign, v in ways:
+            v = float(f"{v:.12g}")
+            hits = [y for y in self._typed_in.get(v, ()) if b.kind(y) in _DRIVES[k] or W.tokens(b.name(x)) & W.tokens(b.name(y))] if v not in (0, 1, -1, 12) else []
+            if not hits:
+                continue
+            y, at = hits[0], address(x, hits[0].sheet).rpartition("!")
+            to = f"{at[0]}{at[1]}${letters(x.c)}${x.r}"
+            node = [n for n, u in _figures(y.tree) if u == v]
+            ref = ("r", x.sheet, x.r, x.c, x.r, x.c, (True,) * 4, False)
+            fix = rebuilt(y, node[0], ref if not sign else ("o", sign[1], ("n", 1.0), ref)) if len(hits) == len(node) == 1 else None
+            more = f", like {len(hits) - 1} more formula{'s' if len(hits) > 2 else ''}" if len(hits) > 1 else ""
+            self.say("dead_input", x, "no formula reads this assumption", f"{y.where} has {v:g} typed in it instead ({y.f[:60]}){more}, so changing the assumption changes nothing",
+                     f"Put {f'({sign}{to})' if sign else to} in place of {v:g}", level="question" if self._noted(x) not in ("", _COLOUR) else "fault", fix={"cell": y.where, "formula": fix} if fix else None)
+            return True
+        return False
 
 
 # ------------------------------------------------------------------------------------------------ small parts
