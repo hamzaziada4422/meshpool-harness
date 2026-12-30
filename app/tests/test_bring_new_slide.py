@@ -283,3 +283,51 @@ def test_the_example_sent_back_is_not_put_on_a_slide(proj):
     BF.deck(proj / "deck.pdf", 3)
     said, failed = O.add_slides("deck.pdf", "x", new=DA.SHAPE.removeprefix("new="))
     assert failed and "only the example" in said and files(proj) == ["deck.pdf"], said
+
+
+# ---------------------------------------------------------------- the checks at the end of a turn
+@pytest.mark.parametrize("look", list(BF.LOOKS))
+def test_the_checks_at_the_end_of_a_turn_have_nothing_to_say(proj, looks, look):
+    """They sent the model to move the person's own shapes: LibreOffice puts shadows 3 pt past the edge and uses a number twice."""
+    from meshpool_harness.agent import core
+    (proj / "deck.pdf").write_bytes(looks[look].read_bytes())
+    O.add_slides("deck.pdf", "x", new=[ARABIC if look == "arabic" else NEW])
+    assert core._off_slide_miss(proj, 0) == ""
+    prs = Presentation(proj / "deck.pptx")
+    for part in [*prs.slides, *prs.slide_masters, *(x for m in prs.slide_masters for x in m.slide_layouts)]:
+        ids = [e.get("id") for e in part._element.iter("{http://schemas.openxmlformats.org/presentationml/2006/main}cNvPr")]
+        assert len(ids) == len(set(ids)) and "0" not in ids
+
+
+@pytest.mark.parametrize("make", [lambda p: BF.look_pdf(p, "arabic"), BF.busy_deck, BF.hard_deck, BF.curves_deck, BF.dark_deck])
+def test_tidying_changes_nothing_that_is_seen(proj, make):
+    from PIL import ImageChops
+    make(proj / "deck.pdf")
+    PD.make(proj / "deck.pdf", proj / "a.pptx")
+    (proj / "b.pptx").write_bytes((proj / "a.pptx").read_bytes())
+    DA.tidy(proj / "b.pptx")
+    drawn = [DA.draw(proj / f, proj / f[0]) for f in ("a.pptx", "b.pptx") if (proj / f[0]).mkdir() is None]
+    for i in range(len(texts(drawn[0]))):
+        with PL.document(drawn[0]) as one, PL.document(drawn[1]) as two:
+            a, b = (PL.page_image(d[i], scale=1).convert("L") for d in (one, two))
+        off = ImageChops.difference(a, b).point(lambda v: 255 if v > 40 else 0)
+        assert off.histogram()[255] < a.width * a.height * 0.002, i + 1
+
+
+def test_pages_that_are_pictures_are_named_by_their_new_number(proj, looks):
+    (proj / "deck.pdf").write_bytes(looks["light"].read_bytes())
+    said, _ = O.add_slides("deck.pdf", "x", new=[NEW])
+    assert "can't be edited: 1, 7." in said, said
+
+
+def test_a_figure_worked_out_from_known_ones_is_not_strange(proj, looks):
+    (proj / "deck.pdf").write_bytes(looks["light"].read_bytes())
+    said, _ = O.add_slides("deck.pdf", "x", new=[{**NEW, "title": "Pro costs EGP 1,500 a month more than Basic"}])
+    assert "Not in the user's message" not in said, said
+    said, _ = O.add_slides("deck.pdf", "x", new=[{**NEW, "title": "Group costs EGP 7,350 a month"}])
+    assert "Not in the user's message or the deck: 7,350." in said, said
+
+
+def test_numbers_in_a_table_are_shown_as_the_deck_shows_them():
+    it = DA.read([{"title": "Prices", "table": [["Plan", "Price", "Year"], ["Pro", 2400, 2027], ["Group", 12500.5, "2028"]]}])[0]
+    assert it.table[1:] == [["Pro", "2,400", "2027"], ["Group", "12,500.5", "2028"]]

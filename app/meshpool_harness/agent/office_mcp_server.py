@@ -4061,6 +4061,9 @@ def _slides_list(rows: list) -> str:
 def _unknown_figures(items: list, known: str) -> list:
     """The amounts on the new slides that stand neither in the person's message nor in the deck."""
     from meshpool_harness.deck_add import _DIGITS
+    def value(tok: str) -> float:
+        num = re.sub(r"[^\d.]", "", tok).strip(".")
+        return float(num) if num.count(".") < 2 and num else 0.0
     have = {re.sub(r"[^\d.]", "", m[0]).rstrip(".") for m in _FIG.finditer(known.translate(_DIGITS))}
     out = []
     for it in items:
@@ -4069,19 +4072,25 @@ def _unknown_figures(items: list, known: str) -> list:
         for m in _FIG.finditer("\n".join(shown).translate(_DIGITS)):
             if _material(m[0]) and re.sub(r"[^\d.]", "", m[0]).rstrip(".") not in have and m[0].strip() not in out:
                 out.append(m[0].strip())
-    return out
+    here = {value(m[0]) for it in items for m in _FIG.finditer(it.words.translate(_DIGITS)) if m[0].strip() not in out}
+    here |= {v for it in items for vs in (it.chart or {}).get("series", {}).values() for v in vs if v is not None and f"{v:,.10g}" not in out}
+    here = sorted(here)[:60]                         # a difference, a sum, a share or a growth of known figures on the slide is known too
+    worked = {round(x, 1) for a in here for b in here if a and b for x in (a + b, abs(a - b), 100 * a / b, 100 * abs(a - b) / b)}
+    whole = {round(x) for x in worked}
+    return [t for t in out if round(value(t), 1) not in worked and not (value(t).is_integer() and value(t) in whole)]
 
 
 _READY: dict = {}       # the PDF read last (its sha) -> (the deck made from it, pdf_deck.Made): an Arabic one is read by way of its deck
 
 
 def _deck_of(src: Path, sha: str, part: Path, exe: str, ends: float, stopped):
-    from meshpool_harness import pdf_deck as PD
+    from meshpool_harness import deck_add, pdf_deck as PD
     kept = _READY.get(sha)
     if kept:
         part.write_bytes(kept[0])
         return kept[1]
     made = PD.make(src, part, exe=exe, ends=ends, stopped=stopped)
+    deck_add.tidy(part)
     _READY.clear()
     _READY[sha] = (part.read_bytes(), made)
     return made
@@ -4244,7 +4253,9 @@ def _build_into(src: Path, deck: Path | None, sha: str, is_pdf: bool, items: lis
     if printed:
         tell.append(say("convert.add_stuck", "Some later pages are pictures, so the page numbers printed on them did not change."))
     if first is not None:
-        tell += [x for x in (first.said, convert_notes.left_out(src, "pptx")) if x]
+        now = {page + 1: i for i, (what, page) in enumerate(got.plan, 1) if what != "new"}      # a page's slide, now that there are new ones
+        said = PD._words(first.pages, *([now.get(n, n) for n in x] for x in (first.pictures, first.scans, first.wordless, first.unsure)))
+        tell += [x for x in (said, convert_notes.left_out(src, "pptx")) if x]
     lines.append(f"Tell the user: {join(' ', tell)}")
     for n, why in faults.items():
         lines.append(f"Slide {n} is not good yet: {why}. Send it again with the same title and shorter words or fewer figures; it takes the place of this one.")

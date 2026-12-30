@@ -139,7 +139,12 @@ def _table(t) -> list:
     wide = max(map(len, rows))
     if len(rows) > 16 or wide > 8:
         raise Unclear(f"A table of {len(rows)} rows and {wide} columns is too much for a slide: at most 16 rows and 8 columns.")
-    return [[("" if c is None else " ".join(str(c).split())) for c in r] + [""] * (wide - len(r)) for r in rows]
+
+    def cell(c) -> str:                               # a bare 2400 is shown as the charts show it; a year stays 2027
+        if isinstance(c, (int, float)) and not isinstance(c, bool) and abs(c) >= 1000 and not (c == int(c) and 1900 <= c <= 2100):
+            return f"{c:,}"
+        return "" if c is None else " ".join(str(c).split())
+    return [[cell(c) for c in r] + [""] * (wide - len(r)) for r in rows]
 
 
 def read(new) -> list:
@@ -1091,6 +1096,59 @@ def prints(pdf, stuck: list) -> bool:
                 tp.close()
                 page.close()
     return False
+
+
+# ---------------------------------------------------------------- a deck LibreOffice made from a PDF
+def _is_box(sh) -> bool:
+    """A plain rectangle, so cutting its frame cuts the shape itself."""
+    from pptx.oxml.ns import qn
+    path = sh._element.find(".//" + qn("a:path"))
+    if path is None:
+        return sh._element.find(".//" + qn("a:prstGeom")) is not None and sh._element.find(".//" + qn("a:prstGeom")).get("prst") == "rect"
+    if path.find(qn("a:cubicBezTo")) is not None or path.find(qn("a:arcTo")) is not None or path.find(qn("a:quadBezTo")) is not None:
+        return False
+    w, h = int(path.get("w") or 0), int(path.get("h") or 0)
+    pts = [(int(x.get("x")), int(x.get("y"))) for x in path.iter(qn("a:pt"))]
+    return bool(w and h and len(pts) >= 4 and all(min(x, w - x) <= w / 500 and min(y, h - y) <= h / 500 for x, y in pts))
+
+
+def tidy(deck: Path) -> None:
+    """What goes a little past the edge of the slide is cut there, as the page of the PDF cut it; numbers of shapes are used once and
+    every shape has a name. Nothing looks different. The check at the end of a turn read those as mistakes of the model and sent it
+    to move the person's own shapes."""
+    from pptx import Presentation
+    from pptx.oxml.ns import qn
+    prs = Presentation(str(deck))
+    W, H = prs.slide_width, prs.slide_height
+    for slide in prs.slides:
+        for sh in slide.shapes:
+            el = sh._element
+            x, y, w, h = sh.left, sh.top, sh.width, sh.height
+            if None in (x, y, w, h) or sh.has_text_frame and sh.text_frame.text.strip() or not w or not h:
+                continue
+            cut = (max(0, -x), max(0, -y), max(0, x + w - W), max(0, y + h - H))
+            xfrm = el.find(".//" + qn("a:xfrm"))
+            if not any(cut) or cut[0] + cut[2] >= w or cut[1] + cut[3] >= h or xfrm is None or any(xfrm.get(k) for k in ("rot", "flipH", "flipV")):
+                continue
+            if sh.shape_type == 13:
+                a, b, c, d = sh.crop_left, sh.crop_top, sh.crop_right, sh.crop_bottom
+                wide, tall = 1 - a - c, 1 - b - d      # the share of the picture that is shown
+                sh.crop_left, sh.crop_top = a + wide * cut[0] / w, b + tall * cut[1] / h
+                sh.crop_right, sh.crop_bottom = c + wide * cut[2] / w, d + tall * cut[3] / h
+            elif not _is_box(sh) and max(cut) > 12700 / 4:
+                continue
+            sh.left, sh.top, sh.width, sh.height = x + cut[0], y + cut[1], w - cut[0] - cut[2], h - cut[1] - cut[3]
+    for part in [*prs.slides, *prs.slide_masters, *(x for m in prs.slide_masters for x in m.slide_layouts)]:
+        seen, named = set(), list(part._element.iter(qn("p:cNvPr")))
+        top = max([int(e.get("id") or 0) for e in named] or [0])
+        for e in named:
+            if not int(e.get("id") or 0) or e.get("id") in seen:
+                top += 1
+                e.set("id", str(top))
+            seen.add(e.get("id"))
+            if not e.get("name"):
+                e.set("name", ("Picture " if e.getparent().tag == qn("p:nvPicPr") else "Shape ") + e.get("id"))
+    prs.save(str(deck))
 
 
 # ---------------------------------------------------------------- which PDF a deck came from
