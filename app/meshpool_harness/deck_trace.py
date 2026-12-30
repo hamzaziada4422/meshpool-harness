@@ -249,8 +249,8 @@ def _lying(root: Path, beside: Path, unread: list) -> list[Path]:
 def said_by_the_person(words: str) -> str:
     """The person's own words: without what only the model sees, and without the lines that name their files."""
     from meshpool_harness.ui.message_files import without_note
-    parts = [t.split("\u200b")[0] for t in re.split(r"\n\n(?=Latest message:|Earlier messages:)", str(words or ""))]
-    return _NOT_THEIRS.sub("", without_note("\n\n".join(parts))).strip()
+    parts = [t.split("\u200b")[0] for t in re.split(r"(?:^|\n\n)(?:Latest message|Earlier messages):[^\S\n]*\n|\f", str(words or ""))]
+    return "\n\f\n".join(t for x in parts if (t := _NOT_THEIRS.sub("", without_note(x)).strip()))          # deck.py reads what a \f parts on its own
 
 
 def said_in(messages, latest=()) -> str:
@@ -258,17 +258,24 @@ def said_in(messages, latest=()) -> str:
     typed (core's _user_said, eight at most, gone after a restart); the older ones are read from the chat, where what meshpool wrote to the
     model stands among them and is left out."""
     said = [t.strip() for t in (str(x or "").split("\u200b")[0] for x in latest or ()) if t.strip()]
-    older = []
+    bare = lambda t: " ".join(said_by_the_person(t).split())
+    older, theirs = [], []
     for m in messages or []:
         c = m.get("content") if m.get("role") == "user" else ""
         t = c if isinstance(c, str) else " ".join(str(p.get("text") or "") for p in c or [] if isinstance(p, dict) and p.get("type") == "text")
         if t.lstrip("\u200b\n ").startswith(_FROM_THE_APP):
             continue
         t = _ADDED.sub("", t).split("\u200b")[0].strip()
-        if t and not any(t.startswith(x) for x in said):
-            older.append(t)
+        if t:
+            theirs.append(t)
+    left = [bare(x) for x in said]
+    for t in reversed(theirs):                                   # each typed message stands once in the chat: "Yes" is not "Yes, but the budget is .."
+        if (b := bare(t)) in left:
+            left.remove(b)
+        else:
+            older.insert(0, t)
     every = [*older, *said]
-    return ("Latest message:\n" + every[-1] + ("\n\nEarlier messages:\n" + "\n\n".join(reversed(every[:-1])) if every[1:] else ""))[:400_000] if every else ""
+    return ("Latest message:\n" + every[-1] + ("\n\nEarlier messages:\n" + "\n\f\n".join(reversed(every[:-1])) if every[1:] else ""))[:400_000] if every else ""
 
 
 def pages_read(messages) -> list[tuple[str, str]]:

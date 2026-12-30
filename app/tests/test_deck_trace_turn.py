@@ -501,6 +501,31 @@ def test_stop_during_the_repair_puts_a_half_made_one_back_and_counts_what_is_the
     assert deck.read_bytes() == was and "Year.pptx" in note and "7 of 8 figures traced" in CK.summary("s3")["line"]
 
 
+def test_stop_ends_the_second_look_after_a_repair_was_put_back(home, monkeypatch):
+    """The first look says that the repair is worse and the file is put back. The look at the file put back takes too long: the turn still
+    has its note and its record."""
+    work = home / "work"
+    _csv(work)
+    deck, stop, looks, real = work / "Year.pptx", [], [], DT.look
+    _hand(deck, [["Revenue", "7.6", "8.8"], *ROWS[1:]])
+    was = deck.read_bytes()
+
+    def look(*args, **kw):
+        looks.append(1)
+        if len(looks) == 3:                                      # the deck, the worse repair, and now the file put back
+            raise core.Interrupted()
+        return real(*args, **kw)
+    monkeypatch.setattr(DT, "look", look)
+
+    def ask(msg):
+        _hand(deck, [["Revenue", "7.7", "8.8"], *ROWS[1:]])
+        stop.append(1)
+    undone = []
+    note = OF.run(work, time.time() - 60, ask, home / "session", render=False, request="Make a deck on the year", stopped=lambda: bool(stop), undone=undone)
+    assert deck.read_bytes() == was and undone == [str(deck)], (note, undone)
+    assert (home / "session" / "qa.json").exists() and "figures traced" not in note
+
+
 # ------------------------------------------------------------------------------- the chat
 READER = "You are reading a complete slide deck"            # the one paid reading of the slides against each other: it finds nothing here
 
@@ -723,3 +748,36 @@ def test_played_through_the_agent_a_model_that_ignores_not_traced_is_told_once(h
     assert len(back) == 1 and "37%" in back[0] and "slide 2" in back[0], back
     assert "8 of 9 figures traced. Look at slide 2." in CK.summary("p3")["line"]
     assert (Path(a.dir) / "figures" / "Year.json").is_file() and sorted(p.name for p in work.iterdir()) == ["Year.pptx", "accounts.csv"]
+
+
+@pytest.mark.parametrize("short", ["Yes", "Ok", "Yes please"])
+def test_a_short_answer_does_not_hide_the_older_message_that_begins_with_it(short):
+    """After a restart the older messages are read from the chat: "Yes, but the budget is EUR 9.1m now" was taken for the "Yes" of today."""
+    older = f"{short}, but the budget for 2026 is EUR 9.1m now, not what the file says"
+    said = DT.said_in([{"role": "user", "content": older}, {"role": "assistant", "content": "Right."}, {"role": "user", "content": short}], [short])
+    assert older in said and said.startswith(f"Latest message:\n{short}\n")
+
+
+def test_a_message_with_its_files_is_still_the_same_message():
+    typed = "Make the deck from the file"
+    sent = typed + "\n\nAttached files (in /tmp/x): books.csv"
+    assert DT.said_in([{"role": "user", "content": sent}], [typed]).count(typed) == 1
+    assert DT.said_in([{"role": "user", "content": "Yes"}, {"role": "user", "content": "Yes"}], ["Yes", "Yes"]).count("Yes") == 2
+
+
+SPOKEN = "First half income, CHF m: Zurich 75.0, Bern 43.0, Vaud 41.0, Ticino 14.5, Basel 36.0."
+
+
+@pytest.mark.parametrize("talk", [[SPOKEN], ["Please make a deck about our regions.", SPOKEN], [SPOKEN, "Make the second slide shorter"]], ids=["alone", "the latest", "an older one"])
+def test_figures_the_person_dictated_are_read_with_the_lines_of_the_app_around_them(home, talk):
+    """look() gets what said_in() gives: "Latest message:" stood over the dictated line as its name, and none of the five was traced."""
+    work = home / "work"
+    prs = Presentation()
+    _slide(prs, "Most regions earned about half of the year by June",
+           [["Zurich", "75.0"], ["Bern", "43.0"], ["Vaud", "41.0"], ["Ticino", "14.5"], ["Basel", "36.0"]], head=["CHF m", "First half income"])
+    prs.save(work / "Half.pptx")
+    for words in ("\n\n".join(talk), DT.said_in([{"role": "user", "content": t} for t in talk], talk)):
+        report = {"files": [{"file": "Half.pptx", "fails": []}]}
+        DT.look(report, work, time.time() - 60, words=words)
+        g = report["files"][0]["figures"]
+        assert (g["traced"], g["total"]) == (5, 5), (words[:60], g)

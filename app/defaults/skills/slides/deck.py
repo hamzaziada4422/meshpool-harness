@@ -5236,7 +5236,12 @@ def _facts(source, need=None):
     from pathlib import Path
     try:
         if source.text is not None and not source.path:
-            got = _text_facts(source.text, "the chat, line {}" if source.kind == "chat" else "line {}")
+            got, at = [], 0
+            for part in source.text.split("\f") if source.kind == "chat" else [source.text]:          # each message on its own: the first line of one is no heading over the next
+                more = _text_facts(part, "{}")
+                for x in more:
+                    x.place = f"{'the chat, ' if source.kind == 'chat' else ''}line {at + int(x.place)}"
+                got, at = got + more, at + part.count("\n")
         else:
             got = _file_facts(Path(source.path or source.name), need)
         facts, why, sure = got if isinstance(got, tuple) else (got, "", True)
