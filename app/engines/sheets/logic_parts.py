@@ -177,13 +177,14 @@ class Rows:
         if len(fs) < 2:
             return self._typed_beside(t, ln, order, cells, fs[0]) if fs else []
         first, out = fs[0][0], []
-        inner = [(i, x) for i, x in cells if x.typed and x.v and order.index(i) > order.index(first)]
+        at = {i: k for k, i in enumerate(order)}
+        inner = [(i, x) for i, x in cells if x.typed and x.v and at[i] > at[first]]
         if 2 * len(inner) > len(fs):
             return self._typed_first(t, ln, order, cells, fs)
         for i, x in inner:
-            k = order.index(i)
-            before = [(j, y) for j, y in fs if order.index(j) < k][-2:]
-            after = next(((j, y) for j, y in fs if order.index(j) > k), None)
+            k = at[i]
+            before = [(j, y) for j, y in fs if at[j] < k][-2:]
+            after = next(((j, y) for j, y in fs if at[j] > k), None)
             a, c = before[-1], after or (before[0] if len(before) == 2 else None)
             if c is None or not self._matches(a[1], a[0], c[1], c[0], t.down) or W.actual(t.heads[i].text) or not after and (W.terminal(t.heads[i].text) or W.budget(t.heads[i].text)):
                 continue
@@ -193,7 +194,7 @@ class Rows:
             by_hand = sum(y.typed and bool(y.v) for y in others)
             if by_hand and by_hand >= len(others) / 2:
                 continue                                           # the whole period was typed
-            alone = sum(1 for q, y in inner if abs(order.index(q) - k) == 1)
+            alone = sum(1 for q, y in inner if abs(at[q] - k) == 1)
             sure = not alone and (after or len(others) > by_hand)
             out.append(self._typed_hit(x, i, a[1], c[1], "between formulas" if after else "at the end of a row of formulas", "fault" if sure else "question"))
         return out + self._typed_first(t, ln, order, cells, fs)
