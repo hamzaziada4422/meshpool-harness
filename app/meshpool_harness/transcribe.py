@@ -302,9 +302,6 @@ def _count(model, base, key, reply, held, *, failed=""):
             raw = {**raw, "prompt_tokens": total - read["out"], "completion_tokens": read["out"],
                    "prompt_tokens_details": {"cached_tokens": read["cached"], "cache_write_tokens": read["cache_write"]},
                    "completion_tokens_details": {"reasoning_tokens": read["reasoning"]}}
-        if failed and not usage.normalize(raw)["reported"]:                  # with figures it was paid for all the same
-            usage.record_failed(model, base=base, source="audio", task=task, reservation=res, why=failed)
-            return
         extra = {}
         for value in (raw.get("seconds"), raw.get("duration"), reply.get("seconds"), reply.get("duration")):
             try:
@@ -314,13 +311,26 @@ def _count(model, base, key, reply, held, *, failed=""):
             if not isinstance(value, bool) and 0 <= seconds < float("inf"):
                 extra["seconds"] = seconds
                 break
-        if not usage.normalize(raw)["reported"]:
+        read = usage.normalize(raw)
+        known = read["in"] or read["out"]
+        if failed and not known and not extra:                               # with figures it was paid for all the same
+            usage.record_failed(model, base=base, source="audio", task=task, reservation=res, why=failed)
+            return
+        if not known:
             extra.update({"in": 0, "est": False, "cost": None, "budget_cost": 0.0,
                           "price_src": "unknown", "peak_hour": False, "saved": None})
         usage.record(model, raw, base=base, source="audio", task=task, reservation=res, extra=extra,
                      served=str(reply.get("model") or ""))
     except Exception as e:  # noqa: BLE001 - a transcript survives an accounting error
         swallowed(RuntimeError(EP.redact_key(f"{type(e).__name__}: {e}", key)), "transcribe._count")
+
+
+def _said(reply):
+    """The words of a chat or speech answer, None when it holds none."""
+    try:
+        return reply["text"] if isinstance(reply.get("text"), str) else reply["choices"][0]["message"]["content"]
+    except (AttributeError, KeyError, IndexError, TypeError):
+        return None
 
 
 def _post_chat(model: str, mp3: bytes, language: str = "", prompt: str = PROMPT) -> str:
@@ -396,12 +406,16 @@ def _send(req, model, base, key, mp3, prompt="", *, raw: bool = False):
             except Exception as e:  # noqa: BLE001
                 last = e
                 if answered or isinstance(e, (urllib.error.HTTPError, http.client.RemoteDisconnected, TimeoutError)):
-                    _count(model, base, key, None, held, failed=type(e).__name__)
+                    refused = None
+                    if isinstance(e, urllib.error.HTTPError):
+                        with contextlib.suppress(Exception):      # most errors have no figures, and some no body
+                            refused = json.loads(e.read())
+                    _count(model, base, key, refused, held, failed=type(e).__name__)
                 if getattr(e, "code", 0) in (400, 401, 403, 404, 413, 415):
                     break
             else:
                 error = isinstance(reply, dict) and reply.get("error") and not (reply.get("choices") or reply.get("text"))
-                empty = isinstance(reply, dict) and not reply.get("choices") and not isinstance(reply.get("text"), str)
+                empty = isinstance(reply, dict) and _said(reply) is None
                 _count(model, base, key, reply, held, failed="service error" if error else "no transcript" if empty else "")
                 if error:
                     raise RuntimeError("the model's answer had no transcript")
@@ -640,7 +654,7 @@ def write_transcript(path, out: Path | None = None, language: str = "") -> Path:
                     f.write(text + "\n")
                 break
             except FileExistsError:
-                if part.read_text(encoding="utf-8", errors="replace") == text + "\n":
+                if part.is_file() and part.read_text(encoding="utf-8", errors="replace") == text + "\n":
                     break
             n += 1
             part = dest.with_name(f"{dest.stem}.incomplete ({n}){dest.suffix}")

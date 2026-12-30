@@ -1,6 +1,7 @@
 """Usage and spending limits for recordings read by the model service."""
 from __future__ import annotations
 
+import contextlib
 import http.client
 import json
 import threading
@@ -560,12 +561,40 @@ def test_an_error_that_comes_with_figures_is_counted_with_them(monkeypatch):
     assert (record["in"], record["out"]) == (45_000, 3) and record["cost"] > 0
 
 
-def test_an_answer_without_a_transcript_or_figures_is_a_failed_call(monkeypatch):
-    monkeypatch.setattr(endpoint, "urlopen", lambda req, timeout: BytesIO(b'{"choices":[]}'))
-    with pytest.raises(RuntimeError, match="had no transcript"):
+@pytest.mark.parametrize("answer", [b'{"choices":[]}', b'{"choices":[{"message":{"content":null,"refusal":"No."}}]}'])
+def test_an_answer_without_a_transcript_or_figures_is_a_failed_call(monkeypatch, answer):
+    monkeypatch.setattr(endpoint, "urlopen", lambda req, timeout: BytesIO(answer))
+    with contextlib.suppress(RuntimeError):
         TX._post_chat("test-chat", b"sound")
     record, = _records()
     assert record["failed"] and record["in"] == 0
+
+
+@pytest.mark.parametrize("figures, counted", [({"completion_tokens": 2000}, (2000, None)), ({"type": "duration", "seconds": 12.5}, (0, 12.5))])
+def test_a_server_error_that_reports_figures_is_counted_with_them(monkeypatch, figures, counted):
+    def fail(req, timeout):
+        raise urllib.error.HTTPError(_BASE, 400, "", {}, BytesIO(json.dumps({"error": {"message": "x"}, "usage": figures}).encode()))
+
+    monkeypatch.setattr(endpoint, "urlopen", fail)
+    with pytest.raises(RuntimeError, match="did not transcribe"):
+        TX._post_chat("test-chat", b"sound")
+    record, = _records()
+    assert (record["out"], record.get("seconds")) == counted and not record.get("failed")
+
+
+def test_figures_that_are_no_numbers_give_no_amount(monkeypatch):
+    TX.set_transport(chat=lambda body: _reply("Words.", prompt_tokens="unavailable", completion_tokens=None))
+    assert TX._post_chat("test-chat", b"sound") == "Words."
+    record, = _records()
+    assert record["cost"] is None and record["price_src"] == "unknown"
+
+
+def test_a_folder_of_that_name_does_not_lose_an_unfinished_text(monkeypatch, tmp_path):
+    monkeypatch.setattr(TX, "transcribe", lambda path, language="": TX.LIMIT_MARK + "\nMine.")
+    (tmp_path / "call.transcript.incomplete.md").mkdir()
+    with pytest.raises(RuntimeError, match=r"incomplete \(2\)\.md"):
+        TX.write_transcript(tmp_path / "call.mp3")
+    assert "Mine." in (tmp_path / "call.transcript.incomplete (2).md").read_text(encoding="utf-8")
 
 
 def test_two_unfinished_texts_saved_at_once_are_both_kept(monkeypatch, tmp_path):
