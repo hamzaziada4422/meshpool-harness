@@ -131,13 +131,13 @@ def _is_reply(wire: str, data) -> bool:
     return isinstance(data.get("choices"), list)
 
 
-def _not_reply_msg(data) -> str:
+def _not_reply_msg(data, key="") -> str:
     """A 200 that is not a model reply: the service's own words in any common shape ({"error"}, {"detail"},
     {"message"}), else that it did not answer like a model API."""
     from meshpool_harness.core.errtext import _from_json
     txt = _from_json(data) if isinstance(data, (dict, list)) else ""
     if txt:
-        return str(txt)[:200]
+        return EP.shown(str(txt), 200, key)
     return "The address answered, but not like a model API."
 
 
@@ -417,7 +417,7 @@ def test(base_url: str, api_key=None, wire: str = "auto", env: str = "", model: 
                            error="Connected, but this endpoint does not list models: type a model name.")
                 return out
             if st == 200 and not note:
-                note = _not_reply_msg(dt)
+                note = _not_reply_msg(dt, key)
         out["error"] = (note + " " if note and not note.startswith("The address answered") else "") + \
             f"The address answered, but not like a model API ({last_status}). Check the address: it should end in " \
             "/v1 for most services."
