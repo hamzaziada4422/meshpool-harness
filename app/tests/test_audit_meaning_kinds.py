@@ -269,6 +269,13 @@ def _by_sheet(link):
     return A.book(Inputs=[("Input", "Value"), ("Revenue", 300), ("Growth", 0.04), ("Cost share", 0.7), ("Fall", 0.15)], Base=side(0), Downside=side("Inputs!$B$5"), Results=[("Result", "Value"), ("Base: net profit 2027", "=Base!C4"), ("Downside: net profit 2027", link)])
 
 
+def _terms(days, gap=1, first="Start date", name="Payment"):
+    """The dates of a contract among its other terms, and what is paid on them."""
+    rows = [("Term", "Value"), ("Amount (USD 000)", 480), ("Rate a year", 0.06), (first, D(2025, 1, 1)), *[("Fee share", 0.05)] * gap, *[(f"{name} {k}", d) for k, d in enumerate(days, 1)]]
+    return A.book(Terms=rows, Plan=[("USD 000", *range(2025, 2029)), ("Owed", "=Terms!B2", "=B4", "=C4", "=D4"), ("Repaid", *["=-Terms!$B$2/4"] * 4), ("Left", *[f"={c}2+{c}3" for c in "BCDE"]), ("Interest", *[f"={c}2*Terms!$B$3" for c in "BCDE"])],
+                  Summary=[("Interest in all", "=SUM(Plan!B5:E5)")])
+
+
 MONTHS = [D(2026, m, 3) for m in range(1, 8)]
 WEEKS = [D(2026, 2, 2) + dt.timedelta(days=7 * k) for k in range(8)]
 
@@ -294,6 +301,9 @@ MORE = {
     "average: halves typed out": lambda: (_loan("Interest is calculated on the opening balance", "({c}2+{c}4)/2"), "Loan", ("B5", "C5", "D5", "E5")),
     "average: opening although the file says average": lambda: (_loan("Interest is charged on the average balance of the year", "{c}2"), "Loan", ("B5", "C5", "D5", "E5")),
     "date: a month in the row": lambda: (_down(_turned(MONTHS, 4)), "Paid", ("A6",)),
+    "date: a start date two rows above the payments": lambda: (_terms([D(2025, 1, 5), D(2025, 2, 5), D(2025, 5, 3), D(2025, 4, 5)]), "Terms", ("B8",)),
+    "date: a start date right above the payments": lambda: (_terms([D(2025, 1, 5), D(2025, 2, 5), D(2025, 5, 3), D(2025, 4, 5)], 0), "Terms", ("B7",)),
+    "date: French instalments under a signing date": lambda: (_terms([D(2025, 3, 10), D(2025, 10, 6), D(2025, 9, 10), D(2025, 12, 10)], 1, "Signature", "Échéance"), "Terms", ("B7",)),
     "date: weeks": lambda: (_down(_turned(WEEKS, 5), ("Semaine", "Payé (k€)", "Frais (k€)")), "Paid", ("A7",)),
     "date: an Arabic list of quarters": lambda: (_down(_turned([D(2026, 2, 10), D(2026, 5, 10), D(2026, 8, 10), D(2026, 11, 10), D(2027, 2, 10), D(2027, 5, 10)], 2), ("تاريخ الدفع", "المدفوع (ألف ريال)", "الرسوم (ألف ريال)")), "Paid", ("A4",)),
     "date: what could not be read stayed text": lambda: (_down([D(2026, 5, 1), "19/01/2026", D(2026, 3, 2), "17/02/2026", D(2026, 9, 3), "23/03/2026"]), "Paid", ("A2",)),
@@ -330,6 +340,9 @@ RIGHT = {
     "average: not on the opening balance": lambda: _loan("Interest is not charged on the opening balance but on the mean of the year", "AVERAGE({c}2,{c}4)"),
     "date: the third of each month": lambda: _down(MONTHS),
     "date: weeks": lambda: _down(WEEKS),
+    "date: a start date above the payments": lambda: _terms([D(2025, 1, 5), D(2025, 2, 5), D(2025, 3, 5), D(2025, 4, 5)]),
+    "date: a signing date, a first and a last one": lambda: A.plant(_terms([D(2025, 2, 3), D(2025, 6, 9)]), ("Terms", "A8", "Handed over"), ("Terms", "B8", D(2025, 11, 4)), ("Terms", "A9", "Guarantee ends"), ("Terms", "B9", D(2027, 11, 4))),
+    "date: payments that came late, under a start date": lambda: _terms([D(2025, 1, 5), D(2025, 2, 7), D(2025, 3, 4), D(2025, 4, 11)]),
     "date: days as they came": lambda: _down([D(2026, 1, 9), D(2026, 2, 3), D(2026, 2, 27), D(2026, 4, 1), D(2026, 4, 11), D(2026, 6, 2)]),
     "date: a list in no order": lambda: _down([D(2026, 6, 9), D(2026, 2, 3), D(2026, 11, 7), D(2026, 4, 1), D(2026, 1, 11)]),
     "name: a minimum": lambda: _cover("Minimum DSCR", "MIN"),

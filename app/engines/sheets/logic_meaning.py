@@ -245,12 +245,23 @@ class Meaning:
                 if at in half:
                     continue
                 xs.sort(key=lambda p: p[0])
-                run: list = []
-                for at, x, d in [*xs, (10 ** 9, None, None)]:
-                    if run and (x is None or at - run[-1][0] > 3):
-                        self._dates_in([(y, e) for _, y, e in run])
-                        run = []
-                    run.append((at, x, d))
+                done: set = set()
+                for alike, gap in ((True, 1), (False, 1), (False, 3)):     # the payments alone, then with the start date above them
+                    for run in self._date_runs(xs, alike, gap):
+                        if not done & {x.key for x, _ in run} and self._dates_in(run):
+                            done |= {x.key for x, _ in run}
+
+    def _date_runs(self, xs: list, alike: bool, gap: int) -> list:
+        """The dates that stand next to each other, up to `gap` cells apart; `alike`: under one name, "Payment 1", "Payment 2"."""
+        runs: list = []
+        last = None
+        for at, x, d in xs:
+            name = W.norm(re.sub(r"\d+", " ", self.b.row_name(*x.key)[0])) if alike else ""
+            if last is None or at - last[0] > gap or name != last[1]:
+                runs.append([])
+            runs[-1].append((x, d))
+            last = at, name
+        return runs
 
     def _half_read(self, sh: str) -> set:
         """A column brought in from a file with the day first: what could not be a month stayed text (19/01/2026), and every other date was read month
@@ -276,9 +287,10 @@ class Meaning:
                      level="question")
         return out
 
-    def _dates_in(self, run: list) -> None:
+    def _dates_in(self, run: list) -> bool:
+        """Tells the turned dates of a run. True: something was found, or the run keeps a rhythm as it stands, so nobody need look again."""
         if len(run) < 3 or not any(_swap(d) and x.f is None for x, d in run):
-            return
+            return False
         days = [d for _, d in run]
         hits, why, level = _off_beat(days), "", "fault"
         if hits:
@@ -293,6 +305,7 @@ class Meaning:
             s = _swap(d)
             more = f", like {len(hits) - 3} more dates here" if len(hits) > 3 and k == hits[2] else ""
             self.say("date_swapped", x, f"it holds {_said(d)}, and day and month look swapped{more}", why, f"Type {_said(s)}", level=level, fix=f"=DATE({s.year},{s.month},{s.day})")
+        return bool(hits) or len(run) >= 4 and _keeps_beat(days)
 
     def _by_month_name(self, run: list) -> tuple | None:
         """The name of the row or the column says March, and the date is 3 May."""
@@ -443,6 +456,10 @@ def _off_beat(days: list) -> tuple | None:
                     if best is None or len(off) < len(best[0]):
                         best = off, beat[1]
     return best if best and n - len(best[0]) >= max(2, len(best[0]) + 1) else None
+
+
+def _keeps_beat(days: list) -> bool:
+    return any(all(beat[0](k) == d for k, d in enumerate(days)) for beat in _beats((0, days[0]), (1, days[1])))
 
 
 def _beats(p: tuple, q: tuple) -> list:
