@@ -307,8 +307,13 @@ def _count(model, base, key, reply, held, *, failed=""):
         if total and not read["reported"]:                                   # a total alone, or with the cached part of it
             raw = {"prompt_tokens": 0, "prompt_tokens_details": raw.get("input_tokens_details"), **raw}
             read = usage.normalize(raw)
-        if total > read["in"] + read["out"]:                                 # what no other figure covers is the sound
-            raw = {**raw, "prompt_tokens": total - read["out"], "completion_tokens": read["out"],
+        # A refusal can give one figure under the names of one kind of service and the other under those of another.
+        other = usage.normalize({k: v for k, v in raw.items() if k not in ("prompt_tokens", "completion_tokens")})
+        mixed = [k for whole, group in (("in", ("in", "cached", "cache_write")), ("out", ("out", "reasoning")))
+                 if other[whole] and not read[whole] for k in group]
+        read.update({k: other[k] for k in mixed})
+        if mixed or total > read["in"] + read["out"]:                        # what no other figure covers is the sound
+            raw = {**raw, "prompt_tokens": max(read["in"], total - read["out"]), "completion_tokens": read["out"],
                    "prompt_tokens_details": {"cached_tokens": read["cached"], "cache_write_tokens": read["cache_write"]},
                    "completion_tokens_details": {"reasoning_tokens": read["reasoning"]}}
         extra = {}
@@ -345,7 +350,7 @@ def _said(reply, chat):
     try:
         text = reply["choices"][0]["message"]["content"] if chat else reply["text"]
         if chat and isinstance(text, list):
-            return " ".join(str(p.get("text") or "") for p in text if isinstance(p, dict)) or None
+            return " ".join(str(p["text"]) for p in text if isinstance(p, dict) and p.get("text")) or None
         return text if chat or isinstance(text, str) else None
     except (KeyError, IndexError, TypeError):
         return None
@@ -416,6 +421,20 @@ def _whole(answer) -> bytes:
         raise
 
 
+REFUSAL_SECONDS = 10.0         # the figures of a refusal are worth this long a wait for the rest of its body
+
+
+def _refusal(error):
+    """What a refusal says, or None. Most have no figures, some no body, and one that does not end is left."""
+    body, until = b"", time.monotonic() + REFUSAL_SECONDS
+    with contextlib.suppress(Exception):
+        while len(body) < 1_000_000 and time.monotonic() < until and (more := error.read1(65_536)):
+            body += more
+    with contextlib.suppress(ValueError):
+        return json.loads(body)
+    return None
+
+
 def _send(req, model, base, key, mp3, prompt="", *, raw: bool = False):
     from meshpool_harness.core import endpoint as EP
     last = None
@@ -437,10 +456,7 @@ def _send(req, model, base, key, mp3, prompt="", *, raw: bool = False):
             except Exception as e:  # noqa: BLE001
                 last = e
                 if answered or isinstance(e, (urllib.error.HTTPError, http.client.RemoteDisconnected, TimeoutError)):
-                    refused = None
-                    if isinstance(e, urllib.error.HTTPError):
-                        with contextlib.suppress(Exception):      # most errors have no figures, and some no body
-                            refused = json.loads(_whole(e))
+                    refused = _refusal(e) if isinstance(e, urllib.error.HTTPError) else None
                     _count(model, base, key, refused, held, failed=type(e).__name__)
                 if getattr(e, "code", 0) in (400, 401, 403, 404, 413, 415):
                     break
@@ -689,8 +705,8 @@ def write_transcript(path, out: Path | None = None, language: str = "") -> Path:
                     f.write((text + "\n").encode("utf-8"))
                 break
             except FileExistsError:
-                with contextlib.suppress(OSError):                                # a folder, or not readable: the next name
-                    if part.read_bytes() == (text + "\n").encode("utf-8"):
+                with contextlib.suppress(OSError):                                # a folder, a pipe, not readable: the next name
+                    if part.is_file() and part.read_bytes() == (text + "\n").encode("utf-8"):
                         break
             n += 1
         raise RuntimeError(f"The spending limit was reached before the end. What was read is in {part.name}.")
@@ -702,6 +718,8 @@ def main(argv: list[str]) -> int:
     """meshpool transcribe FILE [--out PATH] [--language xx] [--print]"""
     import argparse
     import sys
+
+    from meshpool_harness.core import usage
     ap = argparse.ArgumentParser(prog="meshpool transcribe",
                                  description="Speech to text for an audio or video file, through the model service you "
                                              "set up (or faster-whisper on this computer when installed).")
@@ -716,11 +734,12 @@ def main(argv: list[str]) -> int:
               file=sys.stderr)
         return 2
     try:
-        if a.print:
-            text = transcribe(p, a.language)
-            print(text, flush=True)          # the end of the command can wait for a usage file that is in use
-            return int(text.startswith(LIMIT_MARK + "\n"))
-        dest = write_transcript(p, Path(a.out).expanduser() if a.out else None, a.language)
+        with usage.bind(usage.current()[0] or usage.start_task(label="transcribe")):   # alone it is a task of its own
+            if a.print:
+                text = transcribe(p, a.language)
+                print(text, flush=True)      # the end of the command can wait for a usage file that is in use
+                return int(text.startswith(LIMIT_MARK + "\n"))
+            dest = write_transcript(p, Path(a.out).expanduser() if a.out else None, a.language)
     except RuntimeError as e:
         print(f"Could not transcribe {p.name}: {e}", file=sys.stderr)
         return 1

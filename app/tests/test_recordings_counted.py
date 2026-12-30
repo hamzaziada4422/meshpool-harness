@@ -6,6 +6,7 @@ import contextlib
 import gc
 import http.client
 import json
+import os
 import threading
 import time
 import urllib.error
@@ -187,7 +188,7 @@ def test_a_transport_exception_releases_the_reservation(monkeypatch, error):
 
 
 def test_unreadable_chat_answers_are_counted_on_each_attempt(monkeypatch):
-    monkeypatch.setattr(TX, "time", SimpleNamespace(sleep=lambda _: None))
+    monkeypatch.setattr(TX, "time", SimpleNamespace(sleep=lambda _: None, monotonic=time.monotonic))
     monkeypatch.setattr(endpoint, "urlopen", lambda *a, **k: BytesIO(b"unreadable reply"))
     task = usage.start_task("board-chat", budget_usd=0.05)
     with usage.bind(task), pytest.raises(RuntimeError, match=r"the model service did not transcribe the audio \(JSONDecodeError\)"):
@@ -207,7 +208,7 @@ def test_a_refused_request_is_counted_and_one_that_never_arrived_is_not(monkeypa
     def refuse(*args, **kwargs):
         raise error
 
-    monkeypatch.setattr(TX, "time", SimpleNamespace(sleep=lambda _: None))
+    monkeypatch.setattr(TX, "time", SimpleNamespace(sleep=lambda _: None, monotonic=time.monotonic))
     monkeypatch.setattr(endpoint, "urlopen", refuse)
     task = usage.start_task("board-chat", budget_usd=0.05)
     with usage.bind(task), pytest.raises(RuntimeError, match="did not transcribe the audio"):
@@ -473,7 +474,7 @@ def test_openai_speech_usage_counts_toward_the_limit(monkeypatch, tmp_path, mode
 @pytest.mark.parametrize("answer", [b'{"text": "Part wor', b'"Part words."', b"[]", b'{"text": null}'])
 def test_an_answer_that_is_not_the_json_asked_for_is_no_transcript(monkeypatch, answer):
     monkeypatch.setattr(TX, "_endpoint", lambda: ("https://api.openai.com/v1", _KEY))
-    monkeypatch.setattr(TX, "time", SimpleNamespace(sleep=lambda _: None))
+    monkeypatch.setattr(TX, "time", SimpleNamespace(sleep=lambda _: None, monotonic=time.monotonic))
     monkeypatch.setattr(endpoint, "urlopen", lambda req, timeout: BytesIO(answer))
     with pytest.raises(RuntimeError):
         TX._post_stt("gpt-4o-transcribe", b"sound")
@@ -488,7 +489,7 @@ def test_requests_that_time_out_before_headers_are_counted(monkeypatch):
             raise reply
         return BytesIO(json.dumps(reply).encode())
 
-    monkeypatch.setattr(TX, "time", SimpleNamespace(sleep=lambda _: None))
+    monkeypatch.setattr(TX, "time", SimpleNamespace(sleep=lambda _: None, monotonic=time.monotonic))
     monkeypatch.setattr(endpoint, "urlopen", open_reply)
     assert TX._post_chat("test-chat", b"sound") == "Part words."
     assert [(r.get("failed", False), r["out"]) for r in _records()] == [(True, 0), (True, 0), (False, 10)]
@@ -944,3 +945,78 @@ def test_an_unfinished_text_with_other_line_ends_is_saved_once(monkeypatch, tmp_
         with pytest.raises(RuntimeError, match=r"transcript\.incomplete\.md"):
             TX.write_transcript(tmp_path / "call.mp3")
     assert len(list(tmp_path.glob("*incomplete*"))) == 1
+
+
+@pytest.mark.parametrize("beside, inside", [
+    ({"completion_tokens": 100}, {"input_tokens": 60_000}), ({"output_tokens": 100}, {"prompt_tokens": 60_000})])
+def test_figures_of_two_kinds_are_counted_together(monkeypatch, beside, inside):
+    answer = json.dumps({"usage": beside, "error": {"message": "x", "usage": inside}}).encode()
+
+    def refuse(req, *a, **k):
+        raise urllib.error.HTTPError(req.full_url, 400, "", {}, BytesIO(answer))
+
+    monkeypatch.setattr(endpoint, "urlopen", refuse)
+    with pytest.raises(RuntimeError):
+        TX._post_chat("test-chat", b"sound")
+    assert [(r["in"], r["out"]) for r in _records()] == [(60_000, 100)]
+
+
+@pytest.mark.parametrize("argv", [[], ["--print"]])
+def test_the_command_alone_keeps_to_the_limit_of_the_settings(monkeypatch, tmp_path, argv):
+    """Outside a chat the command is a task of its own, as a run of the engine is."""
+    path, sent = _sound(monkeypatch, tmp_path, count=5), []
+    monkeypatch.setattr(TX, "WORKERS", 1)
+    monkeypatch.setenv("MH_BUDGET_USD", "0.05")
+    TX.set_transport(chat=lambda body: sent.append(1) or _reply("Part words.", prompt_tokens=60_000))
+    assert TX.main([str(path), *argv]) == 1
+    assert len(sent) == 1
+
+
+def test_the_body_of_a_refusal_that_does_not_end_is_not_waited_for(monkeypatch):
+    class Drip:
+        def read1(self, n=-1):
+            time.sleep(0.02)
+            return b" "
+
+        def read(self, *a):
+            time.sleep(8)
+            return b""
+
+        def close(self):
+            pass
+
+    def refuse(req, *a, **k):
+        raise urllib.error.HTTPError(req.full_url, 400, "", {}, Drip())
+
+    monkeypatch.setattr(TX, "REFUSAL_SECONDS", 0.2, raising=False)
+    monkeypatch.setattr(endpoint, "urlopen", refuse)
+    began = time.monotonic()
+    with pytest.raises(RuntimeError):
+        TX._post_chat("test-chat", b"sound")
+    assert time.monotonic() - began < 4 and [r["failed"] for r in _records()] == [True]
+
+
+@pytest.mark.skipif(not hasattr(os, "mkfifo"), reason="no named pipes here")
+def test_a_pipe_of_that_name_does_not_hold_an_unfinished_text(monkeypatch, tmp_path):
+    monkeypatch.setattr(TX, "transcribe", lambda path, language="": TX.LIMIT_MARK + "\nMine.")
+    os.mkfifo(tmp_path / "call.transcript.incomplete.md")
+    said = []
+
+    def save():
+        try:
+            TX.write_transcript(tmp_path / "call.mp3")
+        except RuntimeError as e:
+            said.append(str(e))
+
+    t = threading.Thread(target=save, daemon=True)
+    t.start()
+    t.join(5)
+    assert said and "incomplete (2).md" in said[0]
+
+
+def test_an_answer_of_refusal_blocks_alone_is_a_failed_call(monkeypatch):
+    blocks = [{"type": "refusal", "refusal": "No."}, {"type": "refusal", "refusal": "Sorry."}]
+    answer = json.dumps({"choices": [{"message": {"content": blocks}}]}).encode()
+    monkeypatch.setattr(endpoint, "urlopen", lambda *a, **k: BytesIO(answer))
+    assert TX._post_chat("test-chat", b"sound") == ""
+    assert [bool(r.get("failed")) for r in _records()] == [True]
