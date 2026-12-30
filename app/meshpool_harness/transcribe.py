@@ -290,15 +290,19 @@ def _hold(model, base, mp3, prompt=""):
         yield task, res
 
 
+_BUSY = {"until": 0.0}         # the usage file was in use: until then no part waits for it
+
+
 def _count(model, base, key, reply, held, *, failed=""):
     from meshpool_harness.core import endpoint as EP, usage
     from meshpool_harness.core.swallowed import swallowed
     task, res = held
     try:
         reply = reply if isinstance(reply, dict) else {}
-        error = reply.get("error")                                           # some services put the figures of a refusal in it
-        both = [at["usage"] for at in (reply, error) if isinstance(at, dict) and isinstance(at.get("usage"), dict)]
-        raw = next((u for u in both if any(map(usage._n, u.values()))), both[0] if both else {})
+        raw: dict = {}
+        for at in (reply.get("error"), reply):                               # some services put figures of a refusal in it
+            if isinstance(at, dict) and isinstance(at.get("usage"), dict):
+                raw.update({k: v for k, v in at["usage"].items() if v not in (None, 0, "0", "")})
         total, read = usage._n(raw.get("total_tokens")), usage.normalize(raw)
         if total and not read["reported"]:                                   # a total alone, or with the cached part of it
             raw = {"prompt_tokens": 0, "prompt_tokens_details": raw.get("input_tokens_details"), **raw}
@@ -326,9 +330,12 @@ def _count(model, base, key, reply, held, *, failed=""):
                           "price_src": "unknown", "peak_hour": False, "saved": None})
         usage.record(model, raw, base=base, source="audio", task=task, reservation=res, extra=extra,
                      served=str(reply.get("model") or ""))
-        saved = threading.Thread(target=usage.flush, daemon=True)            # on disk before the text is given: another
-        saved.start()                                                        # process may hold the limit. A usage file
-        saved.join(5)                                                        # that is in use does not keep the text back.
+        if time.monotonic() >= _BUSY["until"]:                               # on disk before the text is given: another
+            saved = threading.Thread(target=usage.flush, daemon=True)        # process may hold the limit. A usage file
+            saved.start()                                                    # that is in use keeps the text back once,
+            saved.join(5)                                                    # not for each part: the regular write
+            if saved.is_alive():                                             # brings the rest.
+                _BUSY["until"] = time.monotonic() + 60
     except Exception as e:  # noqa: BLE001 - a transcript survives an accounting error
         swallowed(RuntimeError(EP.redact_key(f"{type(e).__name__}: {e}", key)), "transcribe._count")
 
@@ -337,6 +344,8 @@ def _said(reply, chat):
     """The words of a chat answer or of a speech answer, None when it holds none."""
     try:
         text = reply["choices"][0]["message"]["content"] if chat else reply["text"]
+        if chat and isinstance(text, list):
+            return " ".join(str(p.get("text") or "") for p in text if isinstance(p, dict)) or None
         return text if chat or isinstance(text, str) else None
     except (KeyError, IndexError, TypeError):
         return None
@@ -366,7 +375,7 @@ def _post_chat(model: str, mp3: bytes, language: str = "", prompt: str = PROMPT)
     except (KeyError, IndexError, TypeError):
         raise RuntimeError("the model's answer had no transcript") from None
     if isinstance(txt, list):
-        txt = " ".join(str(p.get("text") or "") for p in txt if isinstance(p, dict))
+        txt = _said(rep, True) or ""
     return EP.redact_key(str(txt).strip(), key)
 
 
@@ -676,12 +685,12 @@ def write_transcript(path, out: Path | None = None, language: str = "") -> Path:
             stem = dest.stem.encode("utf-8")[:255 - len(tail.encode("utf-8"))].decode("utf-8", "ignore")
             part = dest.with_name(stem + tail)
             try:
-                with open(part, "x", encoding="utf-8") as f:                      # nor of any other file
-                    f.write(text + "\n")
+                with open(part, "xb") as f:                                       # nor of any other file
+                    f.write((text + "\n").encode("utf-8"))
                 break
             except FileExistsError:
-                with contextlib.suppress(OSError, ValueError):                    # a folder, or not readable: the next name
-                    if part.read_text(encoding="utf-8") == text + "\n":
+                with contextlib.suppress(OSError):                                # a folder, or not readable: the next name
+                    if part.read_bytes() == (text + "\n").encode("utf-8"):
                         break
             n += 1
         raise RuntimeError(f"The spending limit was reached before the end. What was read is in {part.name}.")

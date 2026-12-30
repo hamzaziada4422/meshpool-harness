@@ -32,6 +32,7 @@ def _setup(monkeypatch):
     for name in ("MH_BUDGET_USD", "MH_BUDGET_PRICES", "MH_USAGE_TASK", "MH_CHAT_ID"):
         monkeypatch.delenv(name, raising=False)
     monkeypatch.setitem(usage._CFG, "at", 0.0)
+    monkeypatch.setitem(TX._BUSY, "until", 0.0)
     monkeypatch.setattr(TX, "_endpoint", lambda: (_BASE, _KEY))
     yield
     TX.set_transport()
@@ -602,7 +603,7 @@ def test_the_amount_is_on_disk_when_the_text_is_given(monkeypatch):
 
 def test_a_file_that_cannot_be_read_does_not_lose_an_unfinished_text(monkeypatch, tmp_path):
     monkeypatch.setattr(TX, "transcribe", lambda path, language="": TX.LIMIT_MARK + "\nMine.")
-    first, real = tmp_path / "call.transcript.incomplete.md", TX.Path.read_text
+    first, real = tmp_path / "call.transcript.incomplete.md", TX.Path.read_bytes
     first.write_text("Not yours.", encoding="utf-8")
 
     def read(p, *a, **k):
@@ -611,7 +612,7 @@ def test_a_file_that_cannot_be_read_does_not_lose_an_unfinished_text(monkeypatch
         return real(p, *a, **k)
 
     with monkeypatch.context() as m:
-        m.setattr(TX.Path, "read_text", read)
+        m.setattr(TX.Path, "read_bytes", read)
         with pytest.raises(RuntimeError, match=r"incomplete \(2\)\.md"):
             TX.write_transcript(tmp_path / "call.mp3")
     assert first.read_text(encoding="utf-8") == "Not yours."
@@ -883,3 +884,63 @@ def test_a_speech_answer_is_listed_as_what_it_was_given_as(monkeypatch, answer, 
     monkeypatch.setattr(endpoint, "urlopen", lambda *a, **k: BytesIO(answer))
     assert TX._post_stt("test-stt", b"sound") == text
     assert [bool(r.get("failed")) for r in _records()] == [failed]
+
+
+def test_a_length_beside_an_error_does_not_hide_the_tokens_inside_it(monkeypatch, tmp_path):
+    path, sent = _sound(monkeypatch, tmp_path, count=3), []
+    monkeypatch.setattr(TX, "WORKERS", 1)
+    answer = json.dumps({"usage": {"seconds": 300}, "error": {"message": "x", "usage": {"input_tokens": 60_000}}}).encode()
+
+    def refuse(req, *a, **k):
+        sent.append(req)
+        raise urllib.error.HTTPError(req.full_url, 400, "", {}, BytesIO(answer))
+
+    monkeypatch.setattr(endpoint, "urlopen", refuse)
+    monkeypatch.setattr(TX, "route", lambda: ("chat", "test-chat"))
+    with usage.bind(usage.start_task("room", budget_usd=0.05)), pytest.raises(RuntimeError):
+        TX.transcribe(path)
+    assert len(sent) == 1 and [(r["in"], r["seconds"]) for r in _records()] == [(60_000, 300)]
+
+
+def test_a_usage_file_that_is_in_use_holds_a_recording_back_once(monkeypatch, tmp_path):
+    free, waits, real = threading.Event(), [], usage.fsio.file_lock
+
+    @contextlib.contextmanager
+    def busy(path, *a, **k):
+        free.wait(timeout=60)
+        with real(path, *a, **k):
+            yield
+
+    class Saving(threading.Thread):
+        def join(self, timeout=None):
+            if timeout == 5:
+                waits.append(timeout)
+                timeout = 0.05
+            super().join(timeout)
+
+    path = _sound(monkeypatch, tmp_path, count=6)
+    monkeypatch.setattr(TX, "WORKERS", 1)
+    monkeypatch.setattr(usage.fsio, "file_lock", busy)
+    monkeypatch.setattr(TX, "threading", SimpleNamespace(Thread=Saving))
+    TX.set_transport(chat=lambda body: _reply("Good words.", prompt_tokens=40))
+    try:
+        assert TX.transcribe(path).count("Good words.") == 6
+        assert waits == [5]
+    finally:
+        free.set()
+    assert [r["in"] for r in _records()] == [40] * 6
+
+
+def test_a_refusal_in_the_place_of_the_words_is_a_failed_call(monkeypatch):
+    said = [[{"type": "refusal", "refusal": "No."}], [{"type": "text", "text": "Good"}, {"type": "text", "text": "words."}]]
+    monkeypatch.setattr(endpoint, "urlopen", lambda *a, **k: BytesIO(json.dumps({"choices": [{"message": {"content": said.pop(0)}}]}).encode()))
+    assert [TX._post_chat("test-chat", b"sound") for _ in range(2)] == ["", "Good words."]
+    assert [bool(r.get("failed")) for r in _records()] == [True, False]
+
+
+def test_an_unfinished_text_with_other_line_ends_is_saved_once(monkeypatch, tmp_path):
+    monkeypatch.setattr(TX, "transcribe", lambda path, language="": TX.LIMIT_MARK + "\nOne.\r\nTwo.")
+    for _ in range(2):
+        with pytest.raises(RuntimeError, match=r"transcript\.incomplete\.md"):
+            TX.write_transcript(tmp_path / "call.mp3")
+    assert len(list(tmp_path.glob("*incomplete*"))) == 1
