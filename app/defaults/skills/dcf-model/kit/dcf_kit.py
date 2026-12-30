@@ -404,7 +404,7 @@ def _meant(name, where, tree, labels, aliases) -> str:
             if 0 < len(hits) <= most:
                 said = [k + (f" in {w[-1]}" if w and not here else "") for w, k in hits]
                 return ", ".join(said[:-1]) + (" or " if len(said) > 1 else "") + said[-1]
-    return next(iter(difflib.get_close_matches(n, [k for w, k in every if w == where], 1, 0.85)), "")
+    return next(iter(difflib.get_close_matches(n, [k for w, k in every if w == where], 1, 0.8)), "")
 
 
 def not_used(given, tree, labels, aliases) -> list:

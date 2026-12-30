@@ -23,6 +23,7 @@ import os
 import re
 import time
 from pathlib import Path
+from engines.sheets import given as G
 from meshpool_harness.core import reply as RP
 
 CAPITAL_ALLOCATION = re.compile(r"(?i)capital allocation|return (?:more )?cash|uses of cash|cash return")
@@ -111,6 +112,10 @@ FIGURE = RP.item(value=RP.NUM, low=RP.NUM, high=RP.NUM, source=RP.LINE, rational
 INPUTS_SHAPE = {"company": RP.LINE, "title": RP.LINE, "first_year": RP.NUM, "years": RP.NUM, "inputs": {"*": FIGURE}}
 
 
+CA_READS = G.names("company", "title", "first_year", "years",
+                   inputs={n: {**G.ITEM, "low": None, "high": None} for n, *_ in CA_INPUTS})
+
+
 def ask_inputs(task: str, client, model: str, task_id: str) -> dict:
     from engines.review import memory as _MEM             # the partner's and MD's Excel masterclass, every model
     spec = "\n".join(f'- "{n}": {lab} ({unit})' for n, lab, _, unit in CA_INPUTS)
@@ -139,6 +144,9 @@ risk-free rate; exit_multiple is EV / EBITDA for the company's peers."""
 
 TARGET_SHAPE = {"company": RP.LINE, "ticker": RP.LINE, "industry": RP.LINE, "terminal_growth": FIGURE,
                 "exit_multiple": FIGURE}
+
+
+TARGET_READS = G.names("company", "ticker", "industry", terminal_growth=G.ITEM, exit_multiple=G.ITEM)
 
 
 def ask_target(task: str, client, model: str, task_id: str) -> dict:
@@ -214,6 +222,10 @@ def _build_three_statement(task: str, ws, client, model: str, task_id: str, pin:
     safe = re.sub(r"[^\w]+", "_", company or ticker).strip("_")[:60] or "Company"
     out = Path(ws.root) / f"{safe}_three_statement_model.xlsx"
     kw = {"cache_dir": _sec_cache(ws), "dcf": dcf}
+    left = G.not_used({k: v for k, v in got.items() if dcf or k not in ("terminal_growth", "exit_multiple")},
+                      TARGET_READS, {}, {})
+    if left:
+        kw["left"] = left
     if fin is not None:
         kw["financials"] = fin
     res = TS.build(company, ticker, str(out), **kw)
@@ -234,7 +246,7 @@ def _build_three_statement(task: str, ws, client, model: str, task_id: str, pin:
     if res.get("checks_ok") is False:
         raise RuntimeError("the balance sheet or cash checks failed after recalculation")
     return {"path": res["path"], "inputs": {}, "missing": [], "notes": notes, "company": company, "ticker": ticker,
-            "recipe": "three_statement"}
+            "recipe": "three_statement", "open_points": res.get("open_points") or []}
 
 
 def _col(n_years: int) -> str:
@@ -305,6 +317,8 @@ def build(task: str, ws, client, model: str, task_id: str = "sheets", recipe: st
         raise RuntimeError("the model left these inputs out: " + ", ".join(missing))
     first = RP.year(_num(got.get("first_year")), time.gmtime().tm_year + 1)
     n = max(3, min(10, int(_num(got.get("years")) or 5)))
+    points = G.not_used(got, CA_READS, {n: lab.split(" (")[0].split(",")[0] for n, lab, *_ in CA_INPUTS}, {}) \
+        + G.span_left(got, first, n, _num)
     years = list(range(first, first + n))
     company = str(got.get("company") or "Company").strip()
     title = str(got.get("title") or f"{company} capital allocation model")
@@ -390,11 +404,12 @@ def build(task: str, ws, client, model: str, task_id: str = "sheets", recipe: st
     B.widths(wb["Model"], default=14, first=40)
     safe = re.sub(r"[^\w]+", "_", company).strip("_")[:60] or "Company"
     path = Path(ws.root) / f"{safe}_capital_allocation_model.xlsx"
+    G.tell(wb, points)
     wb.save(path)
     notes = [f"Built by the capital-allocation recipe in code: {len(CA_INPUTS)} sourced inputs, {n} forecast years "
-             f"({years[0]}-{years[-1]}), every other number a formula."]
+             f"({years[0]}-{years[-1]}), every other number a formula.", *G.told(points)]
     assumed = [n for n, it in inputs.items() if it["source"].lower().startswith("assum")]
     if assumed:
         notes.append("Inputs that are assumptions (not reported figures): " + ", ".join(assumed) + ".")
     return {"path": str(path), "inputs": inputs, "missing": missing, "notes": notes, "years": years, "company": company,
-            "recipe": "capital_allocation"}
+            "recipe": "capital_allocation", "open_points": points}

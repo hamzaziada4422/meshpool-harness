@@ -261,7 +261,19 @@ def test_what_the_buyout_recipe_cannot_use_is_named_too(case, tmp_path):
     spec, words = ODD_DEALS[case]
     res = R.build_from(copy.deepcopy(spec), tmp_path, name="deal.xlsx")
     assert any(all(w in p for w in words) for p in res["open_points"]), res["open_points"]
+    assert len(res["open_points"]) == 1
     assert all(p in _cover(res["path"]) and p in " ".join(res["notes"]) for p in res["open_points"])
+
+
+def test_the_open_points_stand_right_under_the_cover_once_and_in_the_books_language():
+    from engines.sheets import builder as B, given as G
+    for title, head in (("Harbor Biscuit Co", "Open points"), ("\u0646\u0645\u0648\u0630\u062c", "\u0646\u0642\u0627\u0637 \u0645\u0641\u062a\u0648\u062d\u0629")):
+        ws = B.banker_workbook(title, title)["Cover"]
+        last = max(c.row for row in ws.iter_rows() for c in row if c.value)
+        ws.cell(row=last + 9, column=2)                                  # a bare cell, as a style leaves it
+        G.tell(ws.parent, ["one", "two"])
+        G.tell(ws.parent, ["two", "three"])
+        assert [ws.cell(row=last + k, column=2).value for k in range(1, 7)] == [None, head, "one", "two", "three", None]
 
 
 @needs_office
@@ -305,3 +317,41 @@ def test_the_comps_recipe_names_an_input_it_does_not_use(name, spec, figure, tmp
     assert name in _words(res) and _shows(_words(res), figure), _words(res)[:600]
     plain = R.build_comps({"title": "Peers", "peers": [{"ticker": t, "name": t} for t in ("AAPL", "MSFT", "EMR")]}, tmp_path, name="d.xlsx", **kw)
     assert not re.search(r"(?i)not used|unused|did you mean", _words(plain))
+
+
+# ------------------------------------------------------------------------------------- the pipeline's other two recipes
+def _capital(change, tmp_path):
+    from test_no_reply_can_crash_an_engine_0052 import CAP, cap
+    given = copy.deepcopy(CAP)
+    change(given)
+    return cap([given], tmp_path)
+
+
+ODD_CAPITAL = {
+    "an unknown input": (lambda g: g["inputs"].update(litigation_reserve={"value": 730, "source": "10-K"}), ["litigation_reserve in inputs", "730"]),
+    "a line at the top": (lambda g: g.update(pension_gap=415), ["pension_gap", "415"]),
+    "twelve years": (lambda g: g.update(years=12), ["years (12)", "built with 10"]),
+    "a near name": (lambda g: g["inputs"].update(buy_back={"value": 990}), ["buy_back in inputs", "990", "Did you mean buyback?"])}
+
+
+@pytest.mark.parametrize("case", ODD_CAPITAL)
+def test_the_capital_allocation_recipe_names_what_it_does_not_use(case, tmp_path):
+    change, words = ODD_CAPITAL[case]
+    res = _capital(change, tmp_path)
+    assert len(res["open_points"]) == 1 and all(w in res["open_points"][0] for w in words), res["open_points"]
+    assert res["open_points"][0] in _cover(res["path"]) and res["open_points"][0] in " ".join(res["notes"])
+
+
+def test_the_right_capital_allocation_inputs_get_no_word(tmp_path):
+    res = _capital(lambda g: None, tmp_path)
+    assert res["open_points"] == [] and "Open points" not in _cover(res["path"]) + " ".join(res["notes"])
+
+
+@needs_office
+def test_the_three_statement_recipe_names_what_it_does_not_use(tmp_path):
+    from test_recipe_threestatement_dcf import PICKS, _build
+    odd = {**PICKS, "beta": 1.37, "terminal_growth": {**PICKS["terminal_growth"], "high": 0.0312}}
+    res = _build(tmp_path, odd)
+    assert len(res["open_points"]) == 2 and _shows(" ".join(res["notes"]), 1.37) and "0.0312" in _cover(res["path"])
+    (tmp_path / "right").mkdir()
+    assert _build(tmp_path / "right")["open_points"] == []

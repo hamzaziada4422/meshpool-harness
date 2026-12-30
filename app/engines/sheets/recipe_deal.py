@@ -273,11 +273,8 @@ def clean(spec: dict) -> dict:
                       "source": ("Illustrative, not market data" if ill else str(p.get("source"))[:120]),
                       "illustrative": ill})
     first = RP.year(_num(spec.get("first_year")), time.gmtime().tm_year + 1)
-    if _num(spec.get("first_year")) not in (None, 0.0, float(first)):
-        lost.append(f"Not used: first_year ({spec['first_year']}) is no calendar year. The forecast starts in {first}.")
     years = max(3, min(10, int(_num(spec.get("years")) or 5)))
-    if _num(spec.get("years")) and int(_num(spec["years"])) != years:
-        lost.append(f"Not used: years ({spec['years']}). The model runs 3 to 10 years and is built with {years}.")
+    lost += G.span_left(spec, first, years, _num)
     company = re.sub(r"\s+", " ", str(spec.get("company") or "Target")).strip()[:60] or "Target"
     wanted = [str(p.get("ticker") or p.get("name") or "").strip() for p in spec.get("peers") or []
               if isinstance(p, dict) and (p.get("ticker") or p.get("name"))]
@@ -302,7 +299,9 @@ def clean(spec: dict) -> dict:
         if x and not anchors[f"{side}_rev"]:
             lost.append(f"Not used: {side}_rev_multiple in anchors ({x:g}). It counts only when {side}_basis is \"revenue\"; "
                         f"the model uses lbo_{side}_multiple, {inputs[f'lbo_{side}_multiple']['value']:g}x EBITDA.")
-    lost = G.not_used(spec, READS, READ_LABELS, READ_ALIASES) + lost
+    whole = [t for t in spec.get("tranches") or [] if isinstance(t, dict) and _num(t.get("multiple")) is not None
+             and _rate(t.get("rate")) is not None][:4]                       # the others are named as a whole above
+    lost = G.not_used(dict(spec, tranches=whole), READS, READ_LABELS, READ_ALIASES) + lost
     return {"cleaned": True, "unused": lost, "peers_bare": bare, "anchors": anchors, "structure": structure, "peer_names": wanted[:10], "peer_labels": labels, "company": company, "title": str(spec.get("title") or f"{company} LBO model")[:90],
             "first_year": first, "years": years, "inputs": inputs, "tranches": tranches, "peers": peers[:12]}
 
@@ -323,11 +322,6 @@ def left_over(s: dict) -> list:
         out.append("Not used: " + ", ".join(s["peers_bare"]) + " in peers. A peer needs a price, a share count and "
                    "revenue.")
     return list(dict.fromkeys(out))
-
-
-def told(points: list) -> list:
-    """The open points as the reply says them: one sentence, or none."""
-    return ["Open points, also on the Cover. No result includes these: " + " ".join(points)] if points else []
 
 
 def describe(wb, desc: dict) -> None:
@@ -878,7 +872,7 @@ def plain_notes(s: dict, path, tr_names, labels) -> list[str]:
                  .startswith(("assum", "peer")) and not an.get("exit_rev"))
     if h:
         out.append(h)
-    out += told(s.get("open_points") or [])
+    out += G.told(s.get("open_points") or [])
     out.append(f"The model covers {labels[0]}-{labels[-1]}: operating forecast, sources and uses, a debt schedule "
                f"that pays debt down from cash flow, IRR and money-multiple tables by entry and exit multiple"
                + (", trading comps" if s.get("peers") else "") + " and a valuation summary. Every number outside "
@@ -1222,7 +1216,7 @@ def build_comps(spec: dict, root, name: str | None = None, **kw) -> dict:
     notes = [f"{len(rows)} peers from their filings (the last twelve months where the quarterly reports give them, "
              "else the last annual report); equity value, EV and the multiples are formulas, and each row names its "
              "source and period on the Comps tab. Share counts are basic (the filing's cover), so equity values are "
-             "slightly understated against diluted counts.", *told(points),
+             "slightly understated against diluted counts.", *G.told(points),
              PEER_NOTE + " The price column is yours to overwrite: every multiple updates."]
     if unpriced:
         notes.append("Enter a price for " + ", ".join(unpriced) + " (the multiples show NM until you do).")

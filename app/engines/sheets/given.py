@@ -106,7 +106,7 @@ def _meant(name, where, tree, labels, aliases) -> str:
             if 0 < len(hits) <= most:
                 said = [k + (f" in {w[-1]}" if w and not here else "") for w, k in hits]
                 return ", ".join(said[:-1]) + (" or " if len(said) > 1 else "") + said[-1]
-    return next(iter(difflib.get_close_matches(n, [k for w, k in every if w == where], 1, 0.85)), "")
+    return next(iter(difflib.get_close_matches(n, [k for w, k in every if w == where], 1, 0.8)), "")
 
 
 def not_used(given, tree, labels, aliases) -> list:
@@ -124,16 +124,31 @@ def not_used(given, tree, labels, aliases) -> list:
 
 
 # ----------------------------------------------------------------------------------------------------------------------
+def span_left(spec: dict, first: int, years: int, num) -> list:
+    """The open points for a first year and a number of years a recipe can't take as given. num: its reader of numbers."""
+    out, y0, n = [], num(spec.get("first_year")), num(spec.get("years"))
+    if y0 not in (None, 0.0, float(first)):
+        out.append(f"Not used: first_year ({spec['first_year']}) is no calendar year. The forecast starts in {first}.")
+    if n and int(n) != years:
+        out.append(f"Not used: years ({spec['years']}). The model runs 3 to 10 years and is built with {years}.")
+    return out
+
+
+def told(points: list) -> list:
+    """The open points as the reply says them: one sentence, or none."""
+    return ["Open points, also on the Cover. No result includes these: " + " ".join(points)] if points else []
+
+
 def tell(wb, points: list) -> None:
     """The open points on the Cover, under what is there already. Points that stand there are not written twice."""
     from openpyxl.styles import Font
     if not points or "Cover" not in wb.sheetnames:
         return
     ws = wb["Cover"]
-    there = {ws.cell(row=r, column=2).value for r in range(1, ws.max_row + 1)}
+    there = {ws.cell(row=r, column=2).value: r for r in range(1, ws.max_row + 1)}
     new = [p for p in dict.fromkeys(points) if p not in there]
     head = "نقاط مفتوحة" if getattr(wb, "_mp_arabic", False) else "Open points"
-    r = ws.max_row + 1
+    r = max(c.row for row in ws.iter_rows() for c in row if c.value is not None) + 1      # not max_row: rows can be bare
     font = ws["B3"].font.name or "Arial"
     if new and head not in there:
         ws.cell(row=r + 1, column=2, value=head).font = Font(name=font, bold=True)
