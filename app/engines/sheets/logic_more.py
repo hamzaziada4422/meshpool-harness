@@ -448,7 +448,7 @@ class More:
 
     def _by_name(self) -> tuple:
         """({name: [(table, line)] along time}, {name: [figures worked out in no table]}), read once."""
-        if not hasattr(self, "_names"):
+        if not hasattr(self, "_named_once"):
             b, lines, alone = self.b, defaultdict(list), defaultdict(list)
             for t in b.tables:
                 for ln in t.lines if t.of == "period" else ():
@@ -456,8 +456,8 @@ class More:
             for y in b.formulas:
                 if y.num and y.link is None and not b.place.get(y.key):
                     alone[_name(b.row_name(*y.key)[0])].append(y)
-            self._names = lines, alone
-        return self._names
+            self._named_once = lines, alone
+        return self._named_once
 
     def _named_in_model(self, label: str, here: str, first: set) -> tuple:
         """(formula, where it is, cell) of the one figure of the model that a label names: its line and its year, the sum of a line, or a single figure."""
