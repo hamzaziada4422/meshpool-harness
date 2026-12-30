@@ -388,3 +388,58 @@ def test_every_sentence_is_in_both_languages_with_the_same_values():
     for said in made:                                                      # what the model reads is what the page shows in English
         assert "".join(en[k].format(**v) if k else t for t, k, v in said.bits) == str(said)
     assert pdf_deck._pages([2, 5, 7, 8, 10, 11, 12]) == "2, 5, 7, 8, 10-12"
+
+
+# ---------------------------------------------------------------- pages that lie on their head or side
+@needs_office
+def test_pages_on_their_head_or_side_become_upright_slides(tmp_path):
+    """The slides lay as the pages did: a deck scanned or printed upside down was a deck of text boxes at 180 degrees. Page 4 lies on its
+    side by the way it is drawn, not by the PDF's mark; page 5 is right and stays."""
+    import io
+
+    from pptx import Presentation
+    from pypdf import PdfReader, PdfWriter, Transformation
+    from pypdf.generic import RectangleObject
+    b = io.BytesIO()
+    BF.deck(b, 5)
+    w = PdfWriter(clone_from=PdfReader(b))
+    for i, turn in enumerate((90, 180, 270)):
+        w.pages[i].rotate(turn)
+    side = w.pages[3]
+    side.add_transformation(Transformation().rotate(90).translate(540, 0))
+    for box in ("mediabox", "cropbox"):
+        setattr(side, box, RectangleObject((0, 0, 540, 960)))
+    w.write(str(src := tmp_path / "head.pdf"))
+    before = _sha(src)
+    made = pdf_deck.make(src, tmp_path / "out.pptx")
+    assert not made.faults and _sha(src) == before
+    prs = Presentation(str(tmp_path / "out.pptx"))
+    assert prs.slide_width > prs.slide_height
+    for sl in prs.slides:
+        said = [s for s in sl.shapes if _words(s).strip()]
+        assert len(said) > 3 and all(round(s.rotation) % 360 == 0 for s in said)
+        assert _title(sl).top < prs.slide_height * 0.2
+
+
+def test_a_page_with_words_on_its_side_is_not_turned(tmp_path):
+    """An axis title, a stamp in the margin, a page with no words: they stay as they are."""
+    from reportlab.pdfgen import canvas
+
+    from meshpool_harness import pdfium_lock as PL
+    c = canvas.Canvas(str(tmp_path / "axis.pdf"), pagesize=(960, 540))
+    c.drawString(60, 480, "Revenue by branch, in millions of pounds, 2020 to 2025")
+    c.saveState()
+    c.rotate(90)
+    c.drawString(100, -30, "Revenue in EGP m")
+    c.restoreState()
+    c.showPage()
+    c.rotate(180)
+    c.drawString(-300, -300, "Copy")
+    c.showPage()
+    c.rect(10, 10, 300, 200)
+    c.save()
+    before = _sha(tmp_path / "axis.pdf")
+    pdf_deck._upright(tmp_path / "axis.pdf")
+    assert _sha(tmp_path / "axis.pdf") == before
+    with PL.document(tmp_path / "axis.pdf") as doc:
+        assert [pdf_deck._lies(doc[i]) for i in range(3)] == [0, 0, 0]
