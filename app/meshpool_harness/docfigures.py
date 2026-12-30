@@ -400,6 +400,7 @@ def docs_in_chat(root, messages: list, question: str = "") -> list[Path]:
 
 
 TEXT_CAP = 30_000               # characters of an attached file's text that go with the message
+TEXT_FILES = 2                  # attached files whose text goes with it; the others are named
 
 
 def chat_folder_files(question: str, root=None) -> list[str]:
@@ -408,47 +409,94 @@ def chat_folder_files(question: str, root=None) -> list[str]:
     return MF.paths(str(question or "").split("\n\n\u200b")[0], root)
 
 
-def for_attachments(root, question: str, see: bool, cap: int = CAP) -> tuple[str, list]:
-    """A chat with no folder of its own: its PDF, Word and PowerPoint attachments reach the model as text, with the
-    pages that hold figures as images (Daniel, round 3: the model saw three chart pages, no text, and asked him to
-    paste the report). ("", []) when the message has no such file."""
-    docs = []
-    for name in chat_folder_files(question, root):
-        q = Path(name)
-        q = q if q.is_absolute() else Path(root or ".") / q
+def _sent_with_chat(p: Path, root) -> bool:
+    """p is where files sent with a message are kept: the chat's folder or meshpool's attachments. A line pasted from a page
+    or a mail that names another file of this computer brings nothing."""
+    from meshpool_harness import config as C
+    p = p.resolve()
+    return any(p.is_relative_to(d.resolve()) for d in (Path(root or "."), C.runs_dir() / "_uploads"))
+
+
+def _text_now(p: Path) -> str:
+    """The text that goes with the message: what the file itself holds. Reading a scanned page takes a model or many
+    seconds, before the message is even kept, so such pages are named and left to read_document, which shows its progress.
+    "" for a file that is all pictures, or cannot be read."""
+    from meshpool_harness import docread
+    slow, bare = [], False
+    if p.suffix.lower() == ".pdf":
         try:
-            if q.suffix.lower() in EXTS and q.is_file():
-                docs.append(q)
-        except OSError:
+            from meshpool_harness import pdfium_lock as PL
+            from meshpool_harness import pdfpages as PP
+            infos = PP.classify(p, list(range(min(PL.page_count(p), docread.PDF_PAGES))))
+            slow = [i.index + 1 for i in infos if i.needs_reading or i.has_pictures]
+            bare = not any(i.text.strip() for i in infos)
+        except Exception:  # noqa: BLE001 - locked or damaged: the reader says it in words
+            slow = []
+    if slow and bare:
+        return ""
+    text = str(docread.extract(p, max_chars=TEXT_CAP, ocr="never" if slow else "auto") or "").strip()
+    if text and len(text) >= TEXT_CAP:
+        text += "\n[meshpool] The text above is cut here. Read the rest with read_document."
+    if text and slow:
+        some = ", ".join(map(str, slow[:12])) + (f" and {len(slow) - 12} more" if len(slow) > 12 else "")
+        text += (f"\n[meshpool] Page{'s' if len(slow) > 1 else ''} {some} may hold more than this text, or other words: a scan, a picture, "
+                 "or a text layer that looks wrong. Read them with read_document before you rely on them.")
+    return text
+
+
+def _meant(p: Path, words: str) -> bool:
+    """The person's words name this file ("what does lease 7 say?")."""
+    return p.name.lower() in words or len(p.stem) > 3 and bool(re.search(rf"(?<!\w){re.escape(p.stem.lower())}(?!\w)", words))
+
+
+def for_attachments(root, question: str, see: bool, cap: int = CAP) -> tuple[str, list]:
+    """The PDF, Word and PowerPoint files sent with this message reach the model as text, with the pages that hold figures as
+    images (Daniel, round 3: the model saw three chart pages, no text, and asked him to paste the report). At most
+    TEXT_FILES of them, those the words name first; the note says which others were not read. ("", []) when the message
+    has no such file."""
+    from meshpool_harness import attach_notes as AN
+    docs, others = [], []
+    for name in dict.fromkeys(chat_folder_files(question, root)):
+        q = Path(root or ".") / name
+        try:
+            if q.is_file() and _sent_with_chat(q, root):
+                (docs if q.suffix.lower() in EXTS else others).append(q)
+        except (OSError, ValueError):
             pass
     if not docs:
         return "", []
-    from meshpool_harness import docread
-    parts = []
-    for d in docs[:2]:
+    words = MF.without_note(question).split("\n\n\u200b")[0].lower()
+    docs.sort(key=lambda p: not _meant(p, words))
+    parts, read = [], []
+    for d in docs[:TEXT_FILES + 2]:                     # one that cannot be read leaves its place to the next
+        if len(read) == TEXT_FILES:
+            break
         try:
-            text = docread.extract(d, max_chars=TEXT_CAP)
+            text = _text_now(d)
         except Exception:  # noqa: BLE001 - a file that cannot be read is left to read_document
             continue
-        text = str(text or "").strip()
-        if not text:
-            continue
-        more = ("\n[meshpool] The text above is cut here. Read the rest with read_document." if len(text) >= TEXT_CAP
-                else "")
-        parts.append(f"[meshpool] The text of the attached file {d.name}:\n{text}{more}")
-    note_, images = for_question(root, [], question, see, cap, force=True)
+        if text.startswith("# "):                       # what every reader puts above a file's text
+            parts.append(f"[meshpool] The text of the attached file {d.name}:\n{text}")
+            read.append(d)
+        elif text:                                       # locked, damaged, blank: a sentence that says so
+            parts.append(f"[meshpool] The attached file {d.name} was not read: {text}")
+    left = [p.name for p in docs if p not in read] + [p.name for p in others if AN.kind(p.name) == "document"]
+    if read and left:
+        parts.append(f"[meshpool] Read at once, with the text above: {'; '.join(p.name for p in read)}. Not read yet: {'; '.join(left)}. "
+                     "Read those you need with read_document before you answer about them, and say which you did not read.")
+    note_, images = for_question(root, [], question, see, cap, docs=read or docs[:TEXT_FILES])
     return "\n\n".join(parts + ([note_] if note_ else [])), images
 
 
-def for_question(root, messages: list, question: str, see: bool, cap: int = CAP, force: bool = False) -> tuple[str, list]:
+def for_question(root, messages: list, question: str, see: bool, cap: int = CAP, docs: list | None = None) -> tuple[str, list]:
     """For a message that names a chart or figure: (a note on where the figures are in this chat's documents, the
     page pictures when the model takes images). ("", []) for any other message, or when no document has figures.
-    force: for a message that names no figure but comes with an attached file (for_attachments)."""
-    if not force and not asks_about_figures(question):
+    docs: the files sent with the message, which need not name a figure (for_attachments)."""
+    if docs is None and not asks_about_figures(question):
         return "", []
     want = _words(question)
     notes, images = [], []
-    for doc in docs_in_chat(root, messages, question):
+    for doc in docs_in_chat(root, messages, question) if docs is None else docs:
         figs = figures(doc)
         if not figs:
             continue
@@ -466,5 +514,5 @@ def for_question(root, messages: list, question: str, see: bool, cap: int = CAP,
         notes.append(n)
     if not notes:
         return "", []
-    head = "The attached file has figures." if force else "The user asks about a chart or figure."
+    head = "The attached file has figures." if docs is not None else "The user asks about a chart or figure."
     return f"[meshpool] {head}\n" + "\n\n".join(notes), images[:cap]
