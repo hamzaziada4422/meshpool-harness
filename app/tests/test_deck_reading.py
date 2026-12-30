@@ -105,15 +105,10 @@ def test_only_formulas_without_stored_results_suppress_unknown_figures(tmp_path,
     wb.save(path)
     if cached:
         _rewrite_sheet(path, 2, b"<v></v>", b"<v>42</v>")
-    loads, load = [], openpyxl.load_workbook
-
-    def opened(*args, **kw):
-        loads.append(kw["data_only"])
-        return load(*args, **kw)
-
-    monkeypatch.setattr(openpyxl, "load_workbook", opened)
+    loads, load = [], deck._open_book
+    monkeypatch.setattr(deck, "_open_book", lambda p: loads.append(p) or load(p))
     notes = _notes(tmp_path / "rent.pptx", [path])
-    assert loads == ([True, False] if gap or not cached else [True])
+    assert loads == [path]                                 # one look tells the values and the formulas without one
     if cached:
         assert sum(line.startswith(f"not found in {path}:") for line in notes) == 1
         assert not any("without stored results" in line for line in notes)
@@ -147,3 +142,33 @@ def test_a_sum_may_hold_a_power(how, value):
     """A yearly growth rate needs one, and the remark said the sum could not be worked out."""
     got = deck._safe_sum(how)
     assert got is None if value is None else got == pytest.approx(value, abs=1e-4)
+
+
+def test_the_text_of_a_workbook_is_what_python_writes_for_its_cells(tmp_path):
+    """The workbook is read as XML, which takes a third of the time; what the figures are looked up in stays the same."""
+    import datetime
+    path = tmp_path / "mixed.xlsx"
+    wb = openpyxl.Workbook()
+    wb.active.append(["Rent", 12, 7.6200000000000001, -3.25, True, datetime.date(2026, 3, 31), None, "8,9 m"])
+    wb.active.append([])
+    wb.active.append([None, 1e-7, 100000000000, "12%"])
+    wb.create_sheet().append(["ألف", 5.0])
+    wb.save(path)
+    assert deck._read_one(path) == ("Rent 12 7.62 -3.25 True 2026-03-31 00:00:00  8,9 m\n\n 1e-07 100000000000 12%\nألف 5", "")
+
+
+@pytest.mark.parametrize("text, has, lacks", [
+    ("Sales 1 234 567 in all", [1234567], []), ("70.621\n8,94", [70.621, 70621, 8.94], []), ("Rent 5 lakh", [500000], []), ("Shop 12 40.5\nShop 13 41.5", [12, 13, 40.5, 41.5], [1240.5]),
+    ("(1,250)\nx 7", [1250, 7], []), ("EUR 4.5bn", [4.5e9], []),
+])
+def test_plain_rows_and_odd_ones_give_the_same_numbers_as_before(text, has, lacks):
+    got = set(deck._blob_nums(text))
+    assert all(any(abs(g - x) < 1e-6 * max(1, x) for g in got) for x in has) and not got & set(lacks)
+
+
+def test_a_hundred_thousand_plain_rows_are_looked_through_in_seconds():
+    import time
+    rows = "\n".join(f"Shop {i} {i * 7 % 900000 + 1000} {i % 971 + 1000}.5" for i in range(100_000))
+    at = time.process_time()
+    assert 1970.5 in deck._blob_nums(rows)
+    assert time.process_time() - at < 5
