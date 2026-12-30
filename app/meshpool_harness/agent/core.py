@@ -9029,7 +9029,7 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
                     return _tag(hid.reply(res)), got_text
                 if not anthropic and stream:
                     res = sse_to_chat(lines(), on_text=hid.live(on_text), on_reasoning=hid.live(on_reasoning), data_idle=first, check=check,
-                                      room=_MC.reply_room(base, _bare), live_calls=live_calls)
+                                      room=_MC.reply_room(base, _bare), live_calls=live_calls, key=key)
                     hid.end(res)
                     flush_thought()
                     return _tag(hid.reply(res)), got_text
@@ -9044,7 +9044,7 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
                     return _tag(hid.reply(AW.from_response(data) if anthropic and isinstance(data, dict) else data)), False
                 except ValueError:                       # a gateway that streams anyway, or sends an error page
                     if raw_body.lstrip().startswith(b"data:"):
-                        return _tag(hid.reply(sse_to_chat(raw_body.splitlines(keepends=True)))), False
+                        return _tag(hid.reply(sse_to_chat(raw_body.splitlines(keepends=True), key=key))), False
                     raise RuntimeError(f"HTTP 0: the endpoint sent an unreadable reply ({raw_body[:80]!r})")
         except RuntimeError:
             if got_text and not left():              # a reply cut short after some text: the retry starts clean
