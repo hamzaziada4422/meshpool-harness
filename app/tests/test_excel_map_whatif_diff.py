@@ -533,3 +533,69 @@ def test_rows_put_in_are_told_before_the_cells_they_pushed_down(at, n, tmp_path)
     back = _diff(tmp_path, b, A.small(), values=False)
     assert re.search(rf"{n} rows? taken out of Inputs at row {at}\b", back), back
     assert "put into" not in _diff(tmp_path, A.small(), A.plant(A.small(), ("Inputs", "A12", "A note at the end")), values=False)
+
+
+def _results(rows, tmp_path, model=None):
+    """A model of twelve steps on one sheet and a results sheet with these rows, as the outputs are told."""
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "Work"
+    ws["A1"], ws["B1"] = "Sales", 100
+    for r in range(2, 14):
+        ws.cell(r, 1, f"Step {r}")
+        ws.cell(r, 2, f"=B{r - 1}*1.0{r % 7 + 1}+{r}")
+    for r in range(20, 26):
+        ws.cell(r, 1, f"Try {r}")
+        ws.cell(r, 2, f"=B1*{r}/100")
+    out = wb.create_sheet("Summary")
+    for r, row in enumerate(rows, 1):
+        for c, v in enumerate(row, 1):
+            out.cell(r, c, v)
+    return _firsts(wb, tmp_path)
+
+
+def _firsts(wb, tmp_path):
+    from engines.sheets import effect
+    from engines.sheets.graph import Book
+    from engines.sheets.qa import values_or_why
+    wb.save(tmp_path / "r.xlsx")
+    b = Book(load_workbook(tmp_path / "r.xlsx"), values_or_why(tmp_path / "r.xlsx")[0])
+    return [(x.where, effect._label(b, x)) for x in effect.outputs(b)]
+
+
+TRIES = [["Driver", "Range", "{0}, input low", "{0}, input high"]] + [[f"Driver {i}", f"+/- {i} points", f"=Work!B{19 + i}", f"=Work!B{20 + i}"] for i in range(1, 5)]
+
+
+@pytest.mark.parametrize("name", ["Value per share", "Net income", "IRR", "NPV"])
+def test_a_row_of_a_sensitivity_table_is_not_the_answer(name, tmp_path):
+    rows = [[name, "=Work!B13"], ["Price today", 90], ["Upside to the price", "=B1/B2-1"], []] + [[str(c).replace("{0}", name) for c in r] for r in TRIES]
+    assert _results(rows, tmp_path)[0][0] == "Summary!B1"
+
+
+@pytest.mark.parametrize("label", ["Value per share, Gordon growth", "Net income (after tax rate change)", "NPV: base growth", "Equity value, tax rate as today"])
+def test_what_stands_before_the_comma_says_what_a_result_is(label, tmp_path):
+    rows = [["Days in stock", "=Work!B20"], ["Payout (dividends / net income)", "=Work!B21/Work!B22"], [label, "=Work!B13"], ["Difference to 100", "=B3-100"]]
+    assert _results(rows, tmp_path)[0][0] == "Summary!B3"
+
+
+def test_a_sentence_above_a_column_names_nothing(tmp_path):
+    prose = "The terminal value is Gordon growth on normalised cash; the exit multiple is used only when somebody asks for it."
+    got = _results([["Why", prose], ["Enterprise value", "=Work!B13"], ["Days in stock", "=Work!B20"]], tmp_path)
+    assert got[0] == ("Summary!B2", "Enterprise value") and not any("terminal" in lab for _, lab in got), got
+
+
+def test_a_table_whose_columns_are_the_results_keeps_them(tmp_path):
+    """The right ones: two results in the columns of one line, a list with its total, and rows that name their own figure."""
+    got = _results([["", "NPV", "IRR"], ["Plant", "=Work!B13", "=Work!B12/1000"]], tmp_path)
+    assert [w for w, _ in got[:2]] == ["Summary!B2", "Summary!C2"], got
+    got = _results([["Shop", "Net income"], ["North", "=Work!B20"], ["South", "=Work!B21"], ["Total", "=SUM(B2:B3)"]], tmp_path)
+    assert got[0][0] == "Summary!B4", got
+    got = _results([["Result", "Value"], ["Net income", "=Work!B20"], ["NPV", "=Work!B13"]], tmp_path)
+    assert {w for w, _ in got[:2]} == {"Summary!B2", "Summary!B3"}, got
+
+
+@pytest.mark.parametrize("book, want", [("Example_DCF.xlsx", "Value per share"), ("Example_LBO.xlsx", "MOIC")])
+def test_the_answer_of_the_models_the_kit_ships(book, want, tmp_path):
+    out, failed = KT.excel_map(str(KT.EXCEL / "examples" / book))
+    first = next(ln for ln in out.splitlines() if ln.startswith("- The answer:"))
+    assert not failed and want in first.split(" = ")[0], first

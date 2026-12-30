@@ -24,6 +24,7 @@ from meshpool_harness.xl_eval import Unsupported, XlError
 MOST = 8
 LATE = "the model is too large to work this repair out in the time this test has"
 SECONDS = 12.0                                    # for the repairs of one workbook, all findings together
+SENTENCE = 80            # a heading longer than this is prose that happens to stand above a column
 _HEADLINE = frozenset(("npv", "irr", "moic", "per_share", "equity_value", "ev", "net_income", "fcf", "dscr", "discount", "eps"))
 _HELPS = frozenset(("growth", "tax_rate", "days", "discount_factor", "fx", "weight", "da", "time", "elasticity", "base_rate", "shares"))
 
@@ -40,6 +41,11 @@ def outputs(b: Book, m=None) -> list:
     heads = {h.cell.key for side in (b.head_rows, b.head_cols) for hs in side.values() for g in hs.values() for h in g.values() if h.cell is not None and h.period}
     high, read, front = _heights(b, m), _read(b, m, checks), _front(b, checks)
     top, named = max(high.values(), default=0) or 1, b.names.cells()
+    own: dict = defaultdict(set)                                      # the sheets that read a formula
+    for k, qs in m.behind.items():
+        for q in qs:
+            if k[0] not in checks:
+                own[q].add(k[0])
     lines: dict = defaultdict(list)
     some = [x for x in b.formulas if x.sheet not in checks and x.key not in heads and high.get(x.key) and (x.num or _failed(x))]
     last = _last(b)
@@ -47,12 +53,13 @@ def outputs(b: Book, m=None) -> list:
         spot = _line(b, x, last)
         if spot is None:
             continue
-        lab, kind, head = b.named(x)
+        lab, kind, head = _named(b, x)
         main = bool(W.total(b.name(x)) or {kind, W.kind(b.name(x))} & (_RESULTS | _HEADLINE))
         words = f"{lab} {head.text}" if head is not None and not head.period else lab
         if W._has(words, W.CHECK) or W.limit(words) and x.link is not None:
             continue
-        end, face = x.key not in read, x.sheet in front
+        face = x.sheet in front
+        end = x.key not in read or face and kind in _HEADLINE and own.get(x.key) == {x.sheet}      # the value above, the upside to the price below it
         step = not (end or face or main and not front)
         score = 2.5 * face + 2.5 * end + 2.0 * high[x.key] / top + 0.5 * (x.key in named) + 2.0 * (kind in _HEADLINE) + (kind in _RESULTS) + W.total(words)
         score -= 1.5 * (kind in _HELPS) + 2.0 * (not lab) + 3.0 * (b.wb[x.sheet].sheet_state != "visible")
@@ -77,6 +84,20 @@ def outputs(b: Book, m=None) -> list:
         if rows and len(out) < MOST:
             out.append(rows[len(rows) // 2])
     return out or left[:MOST]
+
+
+def _named(b: Book, x: Cell) -> tuple:
+    """(name, kind, heading) of a possible result. What stands before the comma says what a figure is ("Value per share, Gordon growth"), a quotient
+    in brackets says how it is made. A heading names a figure for itself only where it is the one of its column: under "Value per share, input low"
+    every row of a sensitivity table is one more try. A sentence above a column is no heading."""
+    lab, kind, head = b.named(x)
+    row = b.label(x)
+    if head is not None and not head.period and not head.case and kind != W.kind(row):
+        near = [b.cells.get((x.sheet, x.r + d, x.c)) for d in (-1, 1)]
+        if len(head.text) > SENTENCE or any(y is not None and y.f and y.num and b.named(y)[1] == kind and not W.total(b.name(y)) for y in near) and not W.total(b.name(x)):
+            lab, kind, head = row, W.kind(row), head if len(head.text) <= SENTENCE else None
+    said = re.sub(r"\([^()]*/[^()]*\)", " ", lab)
+    return lab, W.kind(re.split(r"[,،:(]", said)[0]) or (kind if said == lab else W.kind(said)), head
 
 
 def _heights(b: Book, m) -> dict:
@@ -202,6 +223,8 @@ def _new_cell(b: Book, fix: dict) -> tuple:
 def _label(b: Book, x: Cell) -> str:
     """'Net 2027', 'EBITDA, 2028', 'Total, Expected loss': the name of the line, and the heading where the line has several figures."""
     lab, _, head = b.named(x)
+    if head is not None and len(head.text) > SENTENCE:
+        lab, head = b.label(x) or lab, None
     one = next((sum(y.num for y in ln.cells.values()) < 2 for _, ln, _ in b.place.get(x.key, ())), sum(bool(y.f) for y in b.by_sheet[x.sheet][x.r].values()) < 2)
     h = head.text if head is not None and not one and head.text not in lab and W.kind(head.text) != "value" and not W.unit(head.text) else ""
     return (f"{lab[:60].rstrip()}, {h[:30].rstrip()}" if lab and h else lab[:60].rstrip()) or x.where
