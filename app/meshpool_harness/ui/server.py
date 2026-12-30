@@ -547,6 +547,8 @@ def onboard(body: dict) -> dict:
                 MH_API_VERSION=(r.get("api_version") or "") if kind in ("azure-classic", "azure-foundry") else "")
     if (C.read().get("MH_SUBAGENT_MODEL") or "").strip() and not PS._same_endpoint(used, PV.key_base()):
         vals["MH_SUBAGENT_MODEL"] = ""                   # named a model of the old endpoint
+    if (C.read().get("MH_BUILD_MODEL") or "").strip() and not PS._same_endpoint(used, PV.key_base()):
+        vals["MH_BUILD_MODEL"] = ""                      # so did the model for decks
     C.write(vals)
     HR.apply_env(vals)
     return {"ok": True, "base_url": used, **({"spend": spend} if spend else {}), **({"no_credit": True} if r.get("no_credit") else {})}
