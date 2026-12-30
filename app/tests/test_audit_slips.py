@@ -315,3 +315,20 @@ def test_a_slip_is_found_where_the_row_alone_does_not_show_it(name, checked):
 def test_a_row_that_differs_for_a_reason_raises_nothing(name, checked):
     assert A.told(checked[name]) == []
 
+
+@pytest.mark.parametrize("name", [n for n, (make, *_) in MORE.items() if make is plan])
+def test_the_older_rule_on_typed_numbers_leaves_what_a_note_explains(name):
+    """X1 (truth.hardcode_findings) called an override wrong although the file says why it is there."""
+    from engines.sheets import truth
+    make, changes, _, *more = MORE[name]
+    wb = make()
+    for sheet, cell, v in changes:
+        wb[sheet][cell] = v
+    if len(more) > 1:
+        more[1](wb)
+    assert bool(truth.hardcode_findings(wb, {})) == (not more or more[0] == "fault")
+
+
+def test_the_older_rule_leaves_an_opening_balance():
+    from engines.sheets import truth
+    assert truth.hardcode_findings(A.loop_on_purpose(), {}) == []

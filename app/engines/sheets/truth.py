@@ -864,10 +864,17 @@ def _col_has_formula(ws, c) -> bool:
                for r in range(1, min(_mr(ws), 600) + 1) if r != c.row)
 
 
+def _said_on_purpose(wb, sheet: str, r: int, c: int) -> bool:
+    """A note in the file says that this figure was typed on purpose. The logic audit asks about it (logic._typed)."""
+    from engines.sheets.logic import noted
+    return noted(wb, sheet, r, c)
+
+
 def hardcode_findings(wb, names: dict) -> list[dict]:
     """Typed numbers that should be formulas: in a cell a defined output name points at, on a row labelled as a
     valuation result (enterprise value, IRR, WACC ...), or in a row that otherwise holds formulas. Input-styled (blue)
-    cells stay allowed unless they sit on one of the first two; so does a column of reported actuals."""
+    cells stay allowed unless they sit on one of the first two; so does a column of reported actuals, and a figure that a comment or a note
+    explains."""
     out = []
     if not any(_MODEL_TABS.search(ws.title) for ws in wb.worksheets):
         return out                                   # a list or table: its numbers are data, not a calculation
@@ -892,11 +899,12 @@ def hardcode_findings(wb, names: dict) -> list[dict]:
                 by_label = bool(_OUTPUT_LABEL.fullmatch(re.sub(r"\s*\(.*?\)\s*$", "", lab))) and not is_input_tab
                 by_row = (n_formulas >= 2 and not is_input_tab and (ws.title, r, c.column) not in belongs and not _blue(c) and _col_has_formula(ws, c)
                           and any(isinstance(ws.cell(r, cc).value, str) and ws.cell(r, cc).value.startswith("=")
-                                  for cc in (c.column - 1, c.column + 1) if cc >= 2))
+                                  for cc in (c.column - 1, c.column + 1) if cc >= 2)
+                          and any(isinstance(cc.value, str) and cc.value.startswith("=") for cc in cells[:c.column - 2]))      # the opening balance starts its row
                 if by_name:
                     what = f"'{named_out[(ws.title, c.coordinate)]}'"
                 elif by_label or by_row:
-                    if _column_is_actual(ws, c) or (c.comment and not by_label):
+                    if _column_is_actual(ws, c) or not by_label and (c.comment or _said_on_purpose(wb, ws.title, r, c.column)):
                         continue
                     what = f"'{lab}'" if lab else "a calculated row"
                 else:

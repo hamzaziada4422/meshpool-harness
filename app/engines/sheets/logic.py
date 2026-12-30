@@ -18,7 +18,7 @@ from datetime import date
 
 from engines.sheets import words as W
 from engines.sheets.graph import Book, Cell, Line, Table, _far, is_check, terms, walk
-from engines.sheets.logic_parts import Parts, address, copied, rebuilt, swapped
+from engines.sheets.logic_parts import _COLOUR, Parts, address, copied, rebuilt, swapped
 
 FLOWS = frozenset(("revenue", "cost", "gross_profit", "ebitda", "ebit", "ebt", "net_income", "tax", "capex", "da", "fcf", "cfads", "nopat", "interest",
                    "repayment", "drawdown", "debt_service", "cash_flow", "rent"))
@@ -1671,3 +1671,11 @@ def findings(wb_f, wb_v=None, book: Book | None = None) -> list:
     b = book or Book(wb_f, wb_v)
     return [] if b.too_big else Logic(b).run()
 
+
+def noted(wb, sheet: str, r: int, c: int) -> bool:
+    """A comment or a note in the file says that this typed figure is meant (a rule outside this module asks)."""
+    if not hasattr(wb, "_mh_logic"):
+        b = Book(wb)
+        wb._mh_logic = None if b.too_big else Logic(b)
+    x = wb._mh_logic.b.cells.get((sheet, r, c)) if wb._mh_logic is not None else None
+    return x is not None and wb._mh_logic._noted(x) not in ("", _COLOUR)
