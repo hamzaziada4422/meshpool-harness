@@ -275,3 +275,86 @@ def test_an_odd_figure_in_a_line_of_another_language_is_held_against_its_cell(he
     t = _trace(files, ("table", "المبيعات", [["مليون ريال", "2023", "2024", "2025"], ["صافي المبيعات", "184.2", "210.5", "228.4"]]))
     assert [x.state for x in t.found if x.item.shown == "210.5"] != ["traced"]
     assert any("201,500" in x.why or x.should.replace(",", "").startswith("2015") for x in t.found if x.item.shown == "210.5"), [(x.item.shown, x.state, x.why, x.should) for x in t.found]
+
+
+# ------------------------------------------------------------------------------- which year a figure in words is of
+POTTERY = {"g.csv": "Measure,2023,2024,2025\nBreakage rate,0.0412,0.0467,0.0384\nRecycled share,0.312,0.287,0.341\nNet sales (GBP thousand),52100,54800,57900\nGlaze cost (GBP thousand),4390,4020,3840\n"
+                    "Repair cost (GBP thousand),4210,4675,3840\nStaff,812,843,874\nBottles filled,6915000,7215000,7864000\nCracks,2184,2057,1893\nGuests from abroad,4410,4985,5230\n"}
+
+
+@pytest.mark.parametrize("say", [
+    "The breakage rate fell to 3.8%, below its 2023 level.", "The breakage rate fell to 3.8%, below 2023.", "The recycled share rose to 34.1%, above its 2023 level.", "Net sales rose to £57.9m, topping the 2023 peak.",
+    "Staff rose to 874, topping the 2023 level.", "Glaze cost fell to £3.8m, beneath its 2023 level.", "Net sales rose to £57.9m and beat 2023.", "Staff rose to 874, well clear of the 2024 number.", "Glaze cost fell 13% below 2023.",
+])
+def test_a_year_that_is_only_compared_with_is_not_when_the_figure_was(here, say):
+    t = _trace(POTTERY, ("words", [say]))
+    assert t.total == 1 and not t.wrong and t.traced, [(x.item.shown, x.item.period, x.state, x.why) for x in t.found]
+
+
+@pytest.mark.parametrize("say", ["Die Bruchquote sank auf 3,8 %, unter das Niveau von 2023.", "Die Mitarbeiterzahl stieg auf 874, über den Wert von 2023.", "Der Umsatz stieg auf 57,9 Mio. EUR und übertraf 2023.",
+                                 "Le taux de casse est tombé à 3,8 %, sous le niveau de 2023.", "Les ventes ont atteint 57,9 M€, plus que le pic de 2023."])
+def test_a_year_that_is_only_compared_with_in_german_and_french(here, say):
+    files = {"g.csv": "Kennzahl;2023;2024;2025\nBruchquote;4,12%;4,67%;3,84%\nMitarbeiterzahl;812;843;874\nUmsatz (Mio. EUR);52,1;54,8;57,9\n", "f.csv": "Mesure;2023;2024;2025\nTaux de casse;4,12%;4,67%;3,84%\nVentes (M€);52,1;54,8;57,9\n"}
+    t = _trace(files, ("words", [say]))
+    assert t.total == 1 and t.traced, [(x.item.shown, x.item.period, x.state, x.why) for x in t.found]
+
+
+@pytest.mark.parametrize("say,right", [("The breakage rate was 3.8% in 2023.", "0.0412"), ("Staff rose to 874 in 2024, topping the 2023 level.", "843"), ("In 2024 net sales were £57.9m.", "54800"),
+                                       ("Repair cost was £3.4m.", "3840"), ("Repair cost was £3.8bn.", "3840"), ("Bottles filled were 7.68 million.", "7864000"), ("Bottles filled were 7.68 million in 2025.", "7864000"),
+                                       ("The breakage rate is 8.34% in 2025.", "0.0384")])
+def test_a_figure_of_no_year_of_its_row_is_wrong(here, say, right):
+    t = _trace(POTTERY, ("words", [say]))
+    assert len(t.wrong) == 1 and right in _wrong(t)[0], [(x.item.shown, x.item.period, x.state, x.why) for x in t.found]
+
+
+@pytest.mark.parametrize("say,new", [("Cracks fell to 2,057.", "1893"), ("Guests from abroad rose to 4,985.", "5230"), ("Staff rose to 843, more than in 2023.", "874"), ("The recycled share fell to 28.7%.", "0.341")])
+def test_the_figure_of_an_older_year_is_not_traced_without_its_year(here, say, new):
+    t = _trace(POTTERY, ("words", [say]))
+    assert not t.traced and not t.wrong and new in t.found[0].why, [(x.item.shown, x.state, x.why) for x in t.found]
+
+
+# ------------------------------------------------------------------------------- units, months, changes
+SCALES = {"a.csv": "Region,Sales EUR\nAlps,8412345.1\nCoast,10233410.5\nTotal,18645755.6\n", "c.csv": "\"Cargo, thousand tonnes\",2024,2025\nGrain,19440,20885\nOre,8120,8455\n",
+          "o.csv": "Hotel,2024,2025\nOccupancy,0.744,0.768\nRepeat rate,1.104,1.117\nNet revenue retention,1.02,1.08\n", "m.csv": "Shop,Margin\nQuay,0.38\nHill,0.41\n"}
+
+
+@pytest.mark.parametrize("say,state", [
+    ("Total sales were €18.6m.", "traced"), ("Total sales were €18.65bn.", "wrong"), ("Sales in the Alps were €8.41bn.", "wrong"), ("Sales in the Alps were €8.41k.", "wrong"), ("Sales in the Alps were €8.41m.", "traced"),
+    ("We moved 20.9 million tonnes of grain in 2025.", "traced"), ("Grain, 2025: 20.9 thousand tonnes.", "wrong"), ("Occupancy was 76.8% in 2025.", "traced"), ("Occupancy was 76.3% in 2025.", "wrong"),
+    ("The repeat rate was 111.7% in 2025.", "traced"), ("The repeat rate was 117.1% in 2025.", "wrong"), ("Net revenue retention was 108% in 2025.", "traced"), ("Net revenue retention was 118% in 2025.", "wrong"),
+    ("Quay keeps 38.0% of its sales.", "traced"), ("Quay keeps 43.0% of its sales.", "wrong"),
+])
+def test_slips_of_scale_and_shares_stored_as_decimals(here, say, state):
+    t = _trace(SCALES, ("words", [say]))
+    assert [x.state for x in t.found] == [state], [(x.item.shown, x.state, x.why) for x in t.found]
+
+
+MONTHLY = {"m.csv": "EUR k,Jan 2025,Feb 2025,Mar 2025,Apr 2025\nSales,310,290,330,340\nCosts,250,240,260,265\n"}
+
+
+def test_a_month_without_its_year_is_the_only_one_the_sources_have(here):
+    good = [["EUR k", "Jan", "Feb", "Mar"], ["Sales", "310", "290", "330"], ["Costs", "250", "240", "260"]]
+    assert len(_trace(MONTHLY, ("table", "Three months", good)).traced) == 6
+    t = _trace(MONTHLY, ("table", "Three months", [good[0], ["Sales", "290", "310", "330"], good[2]]))
+    assert [x.item.shown for x in t.wrong] == ["290", "310"] and len(t.traced) == 4 and "jan\"" not in str([x.why for x in t.found])
+    two = {"m.csv": "EUR k,Jan 2024,Feb 2024,Jan 2025,Feb 2025\nSales,300,280,310,290\n"}
+    t = _trace(two, ("table", "Two months", [["EUR k", "Jan", "Feb"], ["Sales", "300", "280"]]))
+    assert not t.wrong
+
+
+RATES_3 = {"p.csv": "EUR m,2022,2023,2024,2025\nNet interest margin,2.05%,2.12%,2.20%,2.31%\nRevenue,200.0,212.4,231.0,247.7\nEBIT,24.0,25.1,29.8,37.7\nBreakage rate,8.0%,6.1%,5.0%,3.8%\nStaff,200,205,217,230\n"}
+
+
+@pytest.mark.parametrize("say,state", [
+    ("The net interest margin widened to 2.31%.", "traced"), ("The net interest margin widened to 2.41% in 2025.", "wrong"), ("The breakage rate fell 4.2 points in three years.", "traced"), ("The breakage rate fell 4.2% in three years.", "untraced"),
+    ("The breakage rate fell by 1.2% in 2025.", "untraced"), ("The breakage rate fell by 1.2 points in 2025.", "traced"), ("Staff grew by 13 people in a year.", "traced"), ("Staff grew by 40 people in three years.", "untraced"), ("Staff grew 15% in three years.", "traced"),
+])
+def test_changes_over_a_time_that_is_said(here, say, state):
+    t = _trace(RATES_3, ("words", [say]))
+    assert [x.state for x in t.found] == [state], [(x.item.shown, x.state, x.why) for x in t.found]
+
+
+def test_a_table_of_growth_is_worked_out(here):
+    for title in ("Growth on the year before", "Change vs 2024"):
+        t = _trace(RATES_3, ("table", title, [["", "2025"], ["Revenue", "7.2%"], ["EBIT", "26.5%"]]))
+        assert len(t.traced) == 2, [(x.item.shown, x.state, x.why) for x in t.found]
