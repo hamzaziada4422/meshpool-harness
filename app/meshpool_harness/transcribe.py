@@ -321,6 +321,7 @@ def _count(model, base, key, reply, held, *, failed=""):
                           "price_src": "unknown", "peak_hour": False, "saved": None})
         usage.record(model, raw, base=base, source="audio", task=task, reservation=res, extra=extra,
                      served=str(reply.get("model") or ""))
+        usage.flush()                        # on disk before the text is given: another process may hold the limit
     except Exception as e:  # noqa: BLE001 - a transcript survives an accounting error
         swallowed(RuntimeError(EP.redact_key(f"{type(e).__name__}: {e}", key)), "transcribe._count")
 
@@ -415,7 +416,7 @@ def _send(req, model, base, key, mp3, prompt="", *, raw: bool = False):
                     break
             else:
                 error = isinstance(reply, dict) and reply.get("error") and not (reply.get("choices") or reply.get("text"))
-                empty = isinstance(reply, dict) and _said(reply) is None
+                empty = not isinstance(reply, str) and _said(reply) is None
                 _count(model, base, key, reply, held, failed="service error" if error else "no transcript" if empty else "")
                 if error:
                     raise RuntimeError("the model's answer had no transcript")
@@ -654,8 +655,9 @@ def write_transcript(path, out: Path | None = None, language: str = "") -> Path:
                     f.write(text + "\n")
                 break
             except FileExistsError:
-                if part.is_file() and part.read_text(encoding="utf-8", errors="replace") == text + "\n":
-                    break
+                with contextlib.suppress(OSError):                                # a folder, or not readable: the next name
+                    if part.read_text(encoding="utf-8", errors="replace") == text + "\n":
+                        break
             n += 1
             part = dest.with_name(f"{dest.stem}.incomplete ({n}){dest.suffix}")
         raise RuntimeError(f"The spending limit was reached before the end. What was read is in {part.name}.")

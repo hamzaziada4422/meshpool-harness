@@ -561,7 +561,7 @@ def test_an_error_that_comes_with_figures_is_counted_with_them(monkeypatch):
     assert (record["in"], record["out"]) == (45_000, 3) and record["cost"] > 0
 
 
-@pytest.mark.parametrize("answer", [b'{"choices":[]}', b'{"choices":[{"message":{"content":null,"refusal":"No."}}]}'])
+@pytest.mark.parametrize("answer", [b"[]", b'{"choices":[]}', b'{"choices":[{"message":{"content":null,"refusal":"No."}}]}'])
 def test_an_answer_without_a_transcript_or_figures_is_a_failed_call(monkeypatch, answer):
     monkeypatch.setattr(endpoint, "urlopen", lambda req, timeout: BytesIO(answer))
     with contextlib.suppress(RuntimeError):
@@ -587,6 +587,30 @@ def test_figures_that_are_no_numbers_give_no_amount(monkeypatch):
     assert TX._post_chat("test-chat", b"sound") == "Words."
     record, = _records()
     assert record["cost"] is None and record["price_src"] == "unknown"
+
+
+def test_the_amount_is_on_disk_when_the_text_is_given(monkeypatch):
+    """Another process of the app (the chat, for an Office read) counts it from then on."""
+    TX.set_transport(chat=lambda body: _reply("Words.", prompt_tokens=40, completion_tokens=8))
+    TX._post_chat("test-chat", b"sound")
+    assert [(r["in"], r["out"]) for r in usage.read_records()] == [(40, 8)]
+
+
+def test_a_file_that_cannot_be_read_does_not_lose_an_unfinished_text(monkeypatch, tmp_path):
+    monkeypatch.setattr(TX, "transcribe", lambda path, language="": TX.LIMIT_MARK + "\nMine.")
+    first, real = tmp_path / "call.transcript.incomplete.md", TX.Path.read_text
+    first.write_text("Not yours.", encoding="utf-8")
+
+    def read(p, *a, **k):
+        if p == first:
+            raise PermissionError(13, "Permission denied")
+        return real(p, *a, **k)
+
+    with monkeypatch.context() as m:
+        m.setattr(TX.Path, "read_text", read)
+        with pytest.raises(RuntimeError, match=r"incomplete \(2\)\.md"):
+            TX.write_transcript(tmp_path / "call.mp3")
+    assert first.read_text(encoding="utf-8") == "Not yours."
 
 
 def test_a_folder_of_that_name_does_not_lose_an_unfinished_text(monkeypatch, tmp_path):
