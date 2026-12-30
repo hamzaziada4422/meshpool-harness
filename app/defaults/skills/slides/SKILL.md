@@ -14,7 +14,7 @@ import os, sys; sys.path.insert(0, os.environ["TMPDIR"]); from deck import Deck,
 d = Deck(colors={"main": "1F6F68", "dark": "183A37", "mark": "C8553D"}, font="Calibri", rtl=False)   # their colours; paper="A4" only to print
 d.given("facts.md", "pl.xlsx")   # where the figures come from; text="..": from the chat
 f = d.figures({"margin": ("pl.xlsx", "Q2!C12"), "ebitda": ("pl.xlsx", "Q2!C9", "EUR 0.0m"), "budget": "EUR 10.5m", "gap": ("15%", "(10.5 - 8.9) / 10.5"), "leeds loss": "EUR 0.6m", "rent": ("EUR 40k", "assumed")})   # each amount once, with its currency: its cell (third: the form), its sum, or "not given". No years, dates or counts
-Then names, not figures: "ebitda" in bars, line, bridge; "{ebitda}" in titles, text, bullets, tables.
+Then names, not figures: "ebitda" in bars, line, bridge; "{ebitda}" in all words.
 d.options("Close Leeds", "Keep Leeds")   # for a choice, your advice first, named alike in charts
 d.limits([("Cash left, EUR m", "at least", 1, {"Close Leeds": "2.1 - 0.4", "Keep Leeds": 0.9})])   # limits a choice must keep, as sums; [] if nothing
 d.outline("Close Leeds in June.", [("Leeds loses EUR 0.6m a year", "bars", ["leeds loss"]), ..])   # per page: title, proof, figures. Proof: numbers, bars, line, bridge, table, compare, timeline, steps, picture or text
@@ -36,5 +36,5 @@ What makes it good:
 - A bold start names what its line says.
 - "Only", "highest", "every" in a title must hold for each figure on the page.
 - What is left out or assumed and could change the decision is a sentence on the page. The source line: only the source and its date.
-Fix what save() says in one go, then look at every page (view_output; without it, a PDF): title proved, nothing cut, crowded, empty or wrong? Fix once, look at those again, stop.
+Fix what save() says in one go, then look at every page as its reader (view_output; without it, a PDF): title proved, nothing cut, crowded, empty or wrong? Fix once, look at those again, stop.
 Later: change the script and rerun it; a file they edited, with python-pptx.
