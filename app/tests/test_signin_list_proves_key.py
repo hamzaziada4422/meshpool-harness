@@ -220,8 +220,9 @@ def test_stop_during_the_check_saves_nothing(answers, at, home, monkeypatch):  #
 def test_only_the_code_tells_a_model_from_a_key(sign_in):
     reply, calls, writes = sign_in([(401, {"error": {"type": "model_not_enabled", "message": "Unauthorized"}}, "")], models(BALANCED))
     assert not reply["ok"] and calls == [("chat", DEFAULT)] and not writes
-    reply, _, writes = sign_in([(401, {"code": "model_not_enabled"}, ""), REPLY], models(BALANCED))
-    assert reply["ok"] and writes == saved(BALANCED)
+    for beside in ({}, {"error": {"message": "Disabled"}}, {"error": "Disabled"}):
+        reply, _, writes = sign_in([(401, {"code": "model_not_enabled", **beside}, ""), REPLY], models(BALANCED))
+        assert reply["ok"] and writes == saved(BALANCED)
 
 
 def test_a_model_that_hangs_up_is_followed_by_the_next(sign_in):
@@ -296,16 +297,18 @@ def test_a_saved_choice_that_was_refused_itself_is_not_saved_again(answer, model
     assert reply["ok"] and calls[2:] == [("chat", BALANCED), ("chat", UNKNOWN), ("chat", FAST)] and writes == saved(model)
 
 
-def test_an_error_that_is_cut_short_keeps_its_status(monkeypatch):
+@pytest.mark.parametrize("status, seen", [(503, (503, None, "")), (429, (0, None, "not_http")), (401, (0, None, "not_http"))])
+def test_a_fault_that_is_cut_short_keeps_its_status(status, seen, monkeypatch):
+    """The words of a refusal say what was refused, so a refusal without its words is no answer."""
     class Cut(io.BytesIO):
         def read(self, *a):
             raise http.client.IncompleteRead(b"")
 
     def refuse(req, *a, **k):
-        raise urllib.error.HTTPError(req.full_url, 503, "", {}, Cut())
+        raise urllib.error.HTTPError(req.full_url, status, "", {}, Cut())
 
     monkeypatch.setattr(EP, "urlopen", refuse)
-    assert PS.probe_chat(BASE, KEY, BALANCED) == (503, None, "")
+    assert PS.probe_chat(BASE, KEY, BALANCED) == seen
 
 
 def test_slow_refusals_do_not_add_up(sign_in, monkeypatch):

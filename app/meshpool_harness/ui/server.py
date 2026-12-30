@@ -425,9 +425,8 @@ def test_connection(values: dict | None = None, fresh: bool = False) -> dict:
     if err or st not in (200, 429) or (st == 200 and not PS._is_reply(wire, data)):
         raw = json.dumps(data, ensure_ascii=False) if isinstance(data, (dict, list)) else str(data or "")
         missing = not err and EP.missing_model(st, data, model)
-        said = data.get("error") if isinstance(data, dict) else None
-        code = (said if isinstance(said, dict) else data if isinstance(data, dict) else {}).get("code")
-        off = st == 401 and code == "model_not_enabled"                      # the model, not the key
+        said = [data, data.get("error")] if isinstance(data, dict) else []
+        off = st == 401 and any(isinstance(x, dict) and x.get("code") == "model_not_enabled" for x in said)      # not the key
         if isinstance(data, (dict, list)):
             # Redact decoded strings before the error formatter shortens them.
             data = json.loads(re.sub(r'"(?:[^"\\]|\\.)*"', lambda m: json.dumps(EP.redact_key(json.loads(m[0]), key)), raw))
