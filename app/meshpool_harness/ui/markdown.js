@@ -443,7 +443,14 @@ function mdFinish(state) {
   const T0 = state.tokens, open = [];
   for (let i = 0; i < T0.length; i++) {
     const t = T0[i];
-    if (/^(?:bullet_list|ordered_list|blockquote|table|details|footnote_block)_/.test(t.type)) { if (t.nesting > 0) open.push(t); else open.pop(); continue; }
+    if (/^(?:bullet_list|ordered_list|blockquote|table|details|footnote_block)_/.test(t.type)) {
+      if (t.nesting > 0) { open.push(t); continue; }
+      const o = open.pop(), side = o.type === "table_open" && o.attrGet("dir"); if (!side) continue;
+      // The side of the table is known at its end. In one that reads from the right every cell is given the direction of its words, so that a copy
+      // keeps it, and all stand at the right (app.css); in any other only an Arabic cell whose first word does not say so to the page.
+      for (let k = i; T0[--k] !== o;) { const m = T0[k].meta; if (m?.cell && (side === "rtl" || m.cell === "rtl" && !m.own)) T0[k].attrSet("dir", m.cell); }
+      continue;
+    }
     if (t.type !== "inline") continue;
     const kids = t.children || [], c = kids[0];
     const box = c?.type === "text" && T0[i - 1]?.type === "paragraph_open" && T0[i - 2]?.type === "list_item_open" && /^\[([ xX])\](?:\s+|$)/.exec(c.content);
@@ -451,13 +458,14 @@ function mdFinish(state) {
     // a paragraph whose first word is bold, a link or a picture's name: the page finds its side only in words of its own (not in an element isolated for bidi)
     const at = kids.findIndex(k => k.type === "text" ? /\p{L}/u.test(k.content) : k.type === "image" || k.type === "file_pic"), pic = at >= 0 && kids[at].type !== "text", deep = pic || at > 0 && kids.slice(0, at).some(k => k.nesting);
     const words = pic ? kids[at].content || kids[at].meta?.alt || "" : at >= 0 ? kids[at].content : "", letter = /\p{L}/u.exec(words)?.[0];
-    if (!letter) continue;
+    const p = T0[i - 1], li = T0[i - 2], cell = /^t[hd]_open$/.test(p?.type); if (!letter) { if (cell && kids.length) p.meta = {cell: "ltr"}; continue; }
     // the script most of the line is written in, not its first letter: "NR-01" or a product's name before Arabic words is still an Arabic line
     const said = kids.map(k => k.type === "text" ? k.content : "").join(" "), rtl = (said.match(MD_RTL_ALL_RX) || []).length, first = MD_RTL_RX.test(letter) ? "rtl" : "ltr";
-    const dir = first === "ltr" && rtl && rtl * 2 >= (said.match(/\p{L}/gu) || []).length ? "rtl" : first, p = T0[i - 1], li = T0[i - 2]; for (const o of open) if (!o.attrGet("dir")) o.attrSet("dir", dir);
+    const dir = first === "ltr" && rtl && rtl * 2 >= (said.match(/\p{L}/gu) || []).length ? "rtl" : first; for (const o of open) if (!o.attrGet("dir")) o.attrSet("dir", dir);
+    if (cell) p.meta = {cell: dir, own: !deep && dir === first};
     const it = !deep && dir === first || !/^(?:paragraph|heading)_open$/.test(p?.type) ? null : !p.hidden ? p
       : li?.type === "list_item_open" && open[open.length - 1]?.attrGet("dir") === dir ? li : null;      // never against its list: its bullet would change sides
-    it?.attrSet("dir", dir); mdSigns(state, t, it ? dir : "");
+    it?.attrSet("dir", dir); mdSigns(state, t, it || cell ? dir : "");
   }
 }
 

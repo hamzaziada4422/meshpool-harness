@@ -140,6 +140,33 @@ def test_signs_in_the_cells_stand_before_the_number(pg):
     assert drawn(pg, ".msg-ai table", *want) == want
 
 
+SIDES = """n => { const t = [...document.querySelectorAll('.msg-ai table')].pop(); return [...t.rows].map(r => { const c = r.cells[n], g = document.createRange(); g.selectNodeContents(c);
+    const a = g.getBoundingClientRect(), b = c.getBoundingClientRect(), x = Math.round(a.left - b.left), y = Math.round(b.right - a.right); return Math.abs(x - y) < 4 ? 'mid' : x < y ? 'left' : 'right'; }); }"""
+
+
+def test_every_kind_of_cell_stands_at_the_side_of_an_arabic_table(pg):
+    cells = ["-180", "12%", "-EGP 450", "1.234,56", "TRF-55", "Harbour (UK) Ltd.", "2026-12-30", "**NR-01** قسط", "[Q3](https://example.com)", "`x`", "\u2014", "٤٥٠"]
+    reply(pg, "الأرقام:\n\n| الفرع | عنوان عمود طويل يترك مكانا للخلايا |\n|---|---|\n" + "".join(f"| فرع | {c} |\n" for c in cells))
+    assert set(pg.evaluate(SIDES, 1)[1:]) == {"right"}
+    want = ["-180", "12%", "-EGP 450", "TRF-55", "Harbour (UK) Ltd.", "2026-12-30"]
+    assert drawn(pg, ".msg-ai table", *want) == want
+
+
+def test_the_side_a_column_was_given_still_counts(pg):
+    reply(pg, "الأرقام:\n\n| عنوان عمود طويل جدا | عنوان عمود طويل جدا | عنوان عمود طويل جدا |\n|:---|:---:|---:|\n| يسار | وسط | يمين |\n| **-5** | **-6** | **-7** |\n")
+    assert [pg.evaluate(SIDES, n)[1:] for n in range(3)] == [["left"] * 2, ["mid"] * 2, ["right"] * 2]
+
+
+def test_a_table_whose_first_heads_have_no_letters(pg):
+    reply(pg, "الأرقام:\n\n| | 2025 | عنوان عمود طويل جدا |\n|---|---|---|\n| عنوان صف طويل جدا | 640 | -5 |\n| **صاف** | عنوان عمود طويل | *-7* |\n")
+    assert pg.evaluate(SIDES, 1)[:2] == ["right"] * 2 and pg.evaluate(SIDES, 2)[1:] == ["right"] * 2 and pg.evaluate(SIDES, 0)[2] == "right"
+
+
+def test_an_arabic_cell_of_an_english_table_stands_as_it_did_also_in_bold(pg):
+    html = reply(pg, "Sales:\n\n| Branch with a long name | Actual |\n|---|---|\n| سموحة | -640 |\n| **سموحة** | **-890** |\n| TRF 55 المنار للتوريدات | 5 |\n| Total | 5 |\n")
+    assert pg.evaluate(SIDES, 0)[1:] == ["right", "right", "right", "left"] and html.count("<td dir=") == 2, html
+
+
 def test_the_cells_of_an_english_table_stand_at_the_left(pg):
     reply(pg, "Sales:\n\n| Branch with a long name | Actual |\n|---|---:|\n| Smouha | 640 |\n| **Total** | **-890** |\n| *Net* | 5 |\n| [Link](https://example.com) | 5 |\n| 55 TRF | 5 |\n")
     gaps = pg.evaluate(GAPS, ".msg-ai table")
