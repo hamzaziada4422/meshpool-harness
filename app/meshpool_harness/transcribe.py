@@ -300,6 +300,9 @@ def _count(model, base, key, reply, held, *, failed=""):
         reply = reply if isinstance(reply, dict) else {}
         raw = reply.get("usage")
         raw = raw if isinstance(raw, dict) else {}
+        total = raw.get("total_tokens")
+        if isinstance(total, int) and total > 0 and not usage.normalize(raw)["reported"]:
+            raw = {**raw, "prompt_tokens": total}            # only a total: nearly all of it is the sound
         extra = {}
         for value in (raw.get("seconds"), raw.get("duration"), reply.get("seconds"), reply.get("duration")):
             try:
@@ -627,7 +630,10 @@ def write_transcript(path, out: Path | None = None, language: str = "") -> Path:
     text = transcribe(p, language)
     dest = Path(out) if out else p.with_name(p.stem + ".transcript.md")
     if text.startswith(LIMIT_MARK + "\n"):
-        part = dest.with_name(dest.stem + ".incomplete" + dest.suffix)      # never in the place of a finished one
+        part, n = dest.with_name(dest.stem + ".incomplete" + dest.suffix), 1      # never in the place of a finished one
+        while part.exists() and not part.read_text(encoding="utf-8", errors="replace").startswith(LIMIT_MARK + "\n"):
+            n += 1                                                                # nor of another file of that name
+            part = dest.with_name(f"{dest.stem}.incomplete ({n}){dest.suffix}")
         part.write_text(text + "\n", encoding="utf-8")
         raise RuntimeError(f"The spending limit was reached before the end. What was read is in {part.name}.")
     dest.write_text(text + "\n", encoding="utf-8")

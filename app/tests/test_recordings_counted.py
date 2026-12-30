@@ -298,6 +298,29 @@ def test_a_part_of_a_transcript_never_replaces_a_whole_one(monkeypatch, tmp_path
     assert part.startswith(TX.LIMIT_MARK) and part.count("Part words.") == 1
 
 
+def test_a_part_never_replaces_another_file_of_that_name(monkeypatch, tmp_path):
+    path = _sound(monkeypatch, tmp_path, count=2)
+    monkeypatch.setattr(TX, "WORKERS", 1)
+    TX.set_transport(chat=lambda body: _reply("Part words.", prompt_tokens=60_000))
+    own = path.with_name(path.stem + ".transcript.incomplete.md")
+    own.write_text("My own notes.\n", encoding="utf-8")
+    for _ in range(2):                                             # the second time it replaces its own earlier part
+        with usage.bind(usage.start_task("board-chat", budget_usd=0.05)):
+            with pytest.raises(RuntimeError, match=r"What was read is in .*\.transcript\.incomplete \(2\)\.md"):
+                TX.write_transcript(path)
+    assert own.read_text(encoding="utf-8") == "My own notes.\n" and len(list(tmp_path.glob("*.incomplete*"))) == 2
+
+
+def test_a_reply_that_gives_only_a_total_counts_toward_the_limit(monkeypatch, tmp_path):
+    path = _sound(monkeypatch, tmp_path, count=3)
+    monkeypatch.setattr(TX, "WORKERS", 1)
+    calls = []
+    TX.set_transport(chat=lambda body: calls.append(body) or _reply("Part words.", total_tokens=60_000))
+    with usage.bind(usage.start_task("board-chat", budget_usd=0.05)):
+        assert "2 of 3 parts could not be transcribed" in TX.transcribe(path)
+    assert len(calls) == 1 and [r["in"] for r in _records()] == [60_000]
+
+
 def test_a_request_is_counted_for_the_task_that_sent_it_at_the_price_of_the_model_that_answered(monkeypatch):
     monkeypatch.setenv("MH_PRICES", json.dumps({"test-chat": {"in": 1.0, "out": 2.0}, "dear-chat": {"in": 10.0, "out": 20.0}}))
     first = usage.start_task("board-chat", budget_usd=1.0)
