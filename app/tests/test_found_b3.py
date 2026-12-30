@@ -174,11 +174,21 @@ def test_the_cells_of_an_english_table_stand_at_the_left(pg):
     assert drawn(pg, ".msg-ai table", "-890") == ["-890"]
 
 
-@pytest.mark.parametrize("step", [1, 9])
-def test_streamed_it_ends_as_the_loaded_one(pg, step):
-    text = CELLS + "\n" + SENTENCE + "\n"
+PIECEWISE = {"cells of every kind": CELLS + "\n" + SENTENCE + "\n", "no words after the table's lines": "| الفرع | فعلي |\n|---|---:|\n$5 جنيه", "an empty cell": "| الفرع | فعلي |\n|---|---:|\n| سموحة | |\n| | -5 |\n\nوالفرق -7."}
+
+
+@pytest.mark.parametrize("step", [1, 2, 9])
+@pytest.mark.parametrize("name", PIECEWISE)
+def test_streamed_it_ends_as_the_loaded_one(pg, name, step):
+    text = PIECEWISE[name]
     whole = reply(pg, text)
     assert reply(pg, text, step) == whole
+
+
+@pytest.mark.parametrize("name", PIECEWISE)
+def test_drawn_again_after_every_letter_it_ends_as_drawn_once(pg, name):
+    assert pg.evaluate("""s => { const x = document.createElement('div'), y = document.createElement('div'); mdRender(x, s);
+        for (let i = 1; i <= s.length; i++) mdRender(y, mdLive(s.slice(0, i)), true); mdRender(y, s); return x.innerHTML === y.innerHTML; }""", PIECEWISE[name])
 
 
 WAYS = ["١٢٬٣٤٥", "1.234,56", "1,250,000", "12,34,567", "4.2 مليار", "4.2bn", "٤٫٥"]

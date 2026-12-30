@@ -448,7 +448,7 @@ function mdFinish(state) {
       const o = open.pop(), side = o.type === "table_open" && o.attrGet("dir"); if (!side) continue;
       // The side of the table is known at its end. In one that reads from the right every cell is given the direction of its words, so that a copy
       // keeps it, and all stand at the right (app.css); in any other only an Arabic cell whose first word does not say so to the page.
-      for (let k = i; T0[--k] !== o;) { const m = T0[k].meta; if (m?.cell && (side === "rtl" || m.cell === "rtl" && !m.own)) T0[k].attrSet("dir", m.cell); }
+      for (let k = i; T0[--k] !== o;) { const m = T0[k].meta; if (m?.cell && (side === "rtl" || m.cell === "rtl" && !m.own)) T0[k].attrs = [["dir", m.cell], ...(T0[k].attrs || [])]; }
       continue;
     }
     if (t.type !== "inline") continue;
@@ -458,7 +458,7 @@ function mdFinish(state) {
     // a paragraph whose first word is bold, a link or a picture's name: the page finds its side only in words of its own (not in an element isolated for bidi)
     const at = kids.findIndex(k => k.type === "text" ? /\p{L}/u.test(k.content) : k.type === "image" || k.type === "file_pic"), pic = at >= 0 && kids[at].type !== "text", deep = pic || at > 0 && kids.slice(0, at).some(k => k.nesting);
     const words = pic ? kids[at].content || kids[at].meta?.alt || "" : at >= 0 ? kids[at].content : "", letter = /\p{L}/u.exec(words)?.[0];
-    const p = T0[i - 1], li = T0[i - 2], cell = /^t[hd]_open$/.test(p?.type); if (!letter) { if (cell && kids.length) p.meta = {cell: "ltr"}; continue; }
+    const p = T0[i - 1], li = T0[i - 2], cell = /^t[hd]_open$/.test(p?.type); if (!letter) { if (cell) p.meta = {cell: "ltr"}; continue; }
     // the script most of the line is written in, not its first letter: "NR-01" or a product's name before Arabic words is still an Arabic line
     const said = kids.map(k => k.type === "text" ? k.content : "").join(" "), rtl = (said.match(MD_RTL_ALL_RX) || []).length, first = MD_RTL_RX.test(letter) ? "rtl" : "ltr";
     const dir = first === "ltr" && rtl && rtl * 2 >= (said.match(/\p{L}/gu) || []).length ? "rtl" : first; for (const o of open) if (!o.attrGet("dir")) o.attrSet("dir", dir);
