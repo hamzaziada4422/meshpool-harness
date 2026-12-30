@@ -4421,6 +4421,22 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
         except Exception:  # noqa: BLE001 - a note never blocks a message
             return ""
 
+    def newer_than_deck(self, deck: str) -> str:
+        """The latest workbook, document or table this chat made after that deck, "" when there is none. "Make it shorter" on
+        the day after a slide and a workbook was told that "it" is the slide (30 Dec 2026). The deck's own PDF is the deck."""
+        try:
+            from meshpool_harness import deck_state as DS
+            d, root, got = Path(deck), Path(self.root), []
+            for p in map(Path, self._chat_touched()):
+                kind = p.suffix.lower()
+                if kind in DS.FILES and kind not in (".pptx", ".ppt", ".odp") and (kind, p.stem) != (".pdf", d.stem) and p.is_file() \
+                        and p.is_relative_to(root) and not any(x.startswith(("~$", ".")) for x in p.relative_to(root).parts):
+                    got.append((p.stat().st_mtime, str(p)))         # (scratch files lie outside the folder)
+            when, name = max(got, default=(0, ""))
+            return name if when > d.stat().st_mtime else ""
+        except Exception:  # noqa: BLE001 - a note never blocks a message
+            return ""
+
     def deck_now(self, text: str = "") -> tuple[str, str]:
         """(the deck this message is about, how it came to be: deck_state.note). The latest of the one the chat made and the
         one the person sent; one the slides engine built keeps its own tools."""
@@ -5510,7 +5526,7 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
             body += RESUME_NOTE                      # hidden in the chat (after \u200b)
         if deck:
             from meshpool_harness import deck_state as DS
-            body += DS.note(deck, self.root, asked, how)      # the deck as it is now; the model chooses the tool
+            body += DS.note(deck, self.root, asked, how, newer=self.newer_than_deck(deck) if how == "made" else "")   # the deck as it is now; the model chooses the tool
         body += self._changed_outside()              # a file of this chat that holds something else now than it left
         lean = self._lean() or self._bare_codex()
         if self.profile == "code" and not self.plan and not lean and os.environ.get("MH_KEEP_NOTE", "1") != "0" \

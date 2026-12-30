@@ -442,3 +442,42 @@ def test_of_two_chats_files_only_the_one_this_chat_speaks_of_is_named(proj):  # 
         {"id": "1", "type": "function", "function": {"name": "bash", "arguments": '{"command": "python3 make.py > \\u0645\\u0628\\u064a\\u0639\\u0627\\u062a.csv"}'}}]})
     line = a._changed_outside()
     assert "مبيعات.csv" in line and "other.csv" not in line
+
+
+# ---------- p8: others of the same kind ----------------------------------------------------------------------------------------
+@pytest.mark.parametrize("newer", ["تكاليف الفروع.xlsx", "Model.XLSM", "minutes.md", "Board pack.pdf"])
+def test_also_these_newer_files(proj, monkeypatch, newer):  # noqa: F811
+    said = note(monkeypatch, proj, ["Board.pptx", newer])
+    assert f'"{newer}"' in said and IT not in said and "under the same name, and keep the look" in said
+
+
+@pytest.mark.parametrize("left", ["~$Costs.xlsx", ".~lock.Costs.xlsx", "chart data.json", "index.html"])
+def test_these_are_no_newer_work(proj, monkeypatch, left):  # noqa: F811
+    assert IT in note(monkeypatch, proj, ["Board.pptx", left])
+
+
+def test_a_scratch_table_outside_the_folder_is_no_newer_work(proj, monkeypatch, tmp_path):  # noqa: F811
+    make_deck(proj / "Board.pptx", TITLES)
+    os.utime(proj / "Board.pptx", (1000, 1000))
+    (tmp_path / "scratch.csv").write_text("1", encoding="utf-8")
+    from tests.test_deck_state_followup import _own
+    assert IT in _own(monkeypatch, proj, "make it shorter", [proj / "Board.pptx", tmp_path / "scratch.csv"])[0]
+
+
+def test_a_deck_changed_after_the_workbook_is_it_again(made, proj):  # noqa: F811
+    s, m = made("Board.pptx", "November.xlsx")
+    os.utime(proj / "Board.pptx", (1000, 1000))
+    m.replies[:] = [runs(DECK.replace("Cash is fine until June", "Cash is fine until May"), "r2"), "Changed it."]
+    ask(s, m, "the second slide: until May")
+    assert IT in ask(s, m, "make it shorter")
+
+
+def test_the_words_that_are_taken_out_are_still_in_the_note():
+    """note() swaps one sentence of MADE; when MADE is written anew, this says so."""
+    assert DS.MADE.count(DS.IT) == 1 and IT in DS.IT and IT not in DS.NOT_IT
+
+
+def test_their_own_deck_and_one_of_the_engine_read_as_before(proj):  # noqa: F811
+    make_deck(proj / "Board.pptx", TITLES)
+    for how in ("sent", "engine"):
+        assert "Costs.xlsx" not in DS.note(str(proj / "Board.pptx"), proj, "", how, newer="Costs.xlsx")
