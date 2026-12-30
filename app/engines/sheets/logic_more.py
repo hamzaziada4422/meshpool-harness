@@ -86,7 +86,10 @@ class More:
         there = "" if sh == x.sheet else f" of '{sh}'"
         rest = f" It is the same in {len(hits) - 1} more total{'s' if len(hits) > 2 else ''}, {hits[-1][0].where if hits[-1][0].sheet != x.sheet else hits[-1][0].at}{' among them' if len(hits) > 2 else ''}" if len(hits) > 1 else ""
         why = f"{_exact(amount, x)} of the total comes from there" + (f": what shows adds up to {_exact(x.v - amount, x)}, not to {_exact(x.v, x)}" if x.num and x.tree[:2] == ("f", "SUM") and len(x.tree[2]) == 1 else "")
+        n = len(self.out)
         self.say("hidden_sum", x, f"{x.f[:60]} takes in {which}{there}", why + ("." + rest if rest else ""), f"Show the {what}{'s, or say in the label that they are' if len(lines) > 1 else ', or say in the label that it is'} in the total")
+        for f in self.out[n:]:
+            f.update(amount=amount, stake=f"{_exact(amount, x)} of the total comes from there")      # what hangs on it is known without a repair
 
     def _says_hidden(self, sh: str, side: int, lines: tuple, totals: list) -> bool:
         """The file speaks of the hidden lines: in a label, a note on the sheet, a comment, or on another sheet with the name of this one or of the line."""

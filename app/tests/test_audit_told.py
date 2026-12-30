@@ -325,3 +325,24 @@ def test_every_kind_has_its_words_in_three_languages():
     for kind, words in filereply._SAY.items():
         assert len(words) == 3 and all("{f}" in w and "—" not in w for w in words), kind
     assert all(len(w) == 3 for _, w in filereply._ODD) and all(len(w) == 3 for w in filereply._POINT_SAY.values())
+
+
+def test_every_rule_of_the_audit_says_its_own_point_in_arabic_and_french():
+    """No finding ends as "this cell does not fit the rest of the file", and a turned limit isn't told as a check that can't fail."""
+    from engines.sheets.logic import KINDS
+    from meshpool_harness import filereply
+    said = {rule: filereply.odd({"rule": f"logic:{rule}", "kind": kind, "said": "English words"}, 2) for rule, kind in KINDS.items()}
+    vague = filereply.odd({"rule": "", "kind": "", "said": ""}, 2)
+    assert [r for r, w in said.items() if w == vague] == []
+    for rule, word in (("verdict_turned", "sens"), ("roll_open", "ouverture"), ("roll_sign", "signe"), ("roll_misses", "oublie"), ("sum_period", "périodes"), ("stock_sum", "à tort"),
+                       ("average_basis", "moyen"), ("date_swapped", "jour"), ("rate_base", "base"), ("label_says", "libellé"), ("hidden_sum", "masquée")):
+        assert word in said[rule], (rule, said[rule])
+
+
+@pytest.mark.parametrize("lang, words", [("en", "900 of the total comes from there. Is that meant?"), ("fr", "900 du total viennent de là. Est-ce voulu"), ("ar", "900")])
+def test_a_hidden_row_is_asked_about_with_its_amount(lang, words):
+    from meshpool_harness import filereply
+    x = {"rule": "logic:hidden_sum", "kind": "hidden row or column in a sum", "level": "question", "where": "Plan!B9", "said": "=SUM(B4:B8) takes in the hidden row 5", "effect": None,
+         "effect_why": "900 of the total comes from there", "amount": 900, "message": "Plan!B9: x."}
+    text = filereply.point(x, "plan.xlsx", lang)
+    assert words in text and "known" not in text and text.count("900") == 1, text

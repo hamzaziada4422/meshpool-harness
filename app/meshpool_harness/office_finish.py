@@ -419,7 +419,7 @@ def _not_ours(p: Path, found: list, old: bytes | None, request: str) -> None:
             f["keep"] = True
 
 
-_POINT = ("where", "said", "should", "why", "kind", "level", "fix", "effect", "effect_why", "weight", "keep", "before", "asked", "also", "cells")
+_POINT = ("where", "said", "should", "why", "kind", "level", "fix", "effect", "effect_why", "weight", "keep", "before", "asked", "also", "cells", "amount")
 
 
 def _logic(p: Path, out: dict, sent=(), light: bool = False, old: bytes | None = None, request: str = "") -> None:
@@ -833,7 +833,7 @@ def _line(x: dict) -> str:
         out += f" {str(x['effect_why']).rstrip('.')}." if x.get("effect_why") else ""
     elif x.get("effect") is not None:
         out += " It changes none of the main results today."
-    elif "effect" in x:
+    elif "effect" in x and x.get("amount") is None:
         out += f" What it changes in the results could not be worked out{': ' + str(x['effect_why']).rstrip('.') if x.get('effect_why') else ''}."
     return out
 

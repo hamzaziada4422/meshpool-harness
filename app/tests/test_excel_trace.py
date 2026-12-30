@@ -131,7 +131,9 @@ def test_the_audit_works_these_formulas_out_and_says_nothing(name, tmp_path):
     from engines.sheets import shake
     CASES[name][0]().save(tmp_path / "m.xlsx")
     found, note = shake.check(str(tmp_path / "m.xlsx"))
-    assert A.told(found) == []
+    # a total that takes in a hidden row nothing explains is asked about, with its amount (section 9: "hidden row in a sum"); nothing else is said
+    asked = [f for f in found if f["rule"] == "hidden_sum" and f["level"] == "question"] if "hidden row" in name else []
+    assert A.told([f for f in found if f not in asked]) == [] and len(asked) == ("hidden row" in name), A.told(found)
     assert "syntax" not in note, note
 
 

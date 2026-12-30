@@ -307,7 +307,7 @@ def attach(b: Book, found: list, m, why: str = "", seconds: float = SECONDS) -> 
     for f in sorted(found, key=lambda f: f.get("level", "fault") != "fault"):      # when the time runs out, what is proved has had its turn
         fix = f.setdefault("fix", None)
         if scene["why"] or not fix:
-            f.update(effect=None, effect_why=scene["why"] or "it is not known what belongs in the cell, so the effect isn't known either", weight=0.0)
+            f.update(effect=None, effect_why=f.get("stake") or scene["why"] or "it is not known what belongs in the cell, so the effect isn't known either", weight=0.0)
             continue
         at = (str(fix.get("cell")), str(fix.get("formula")), repr(fix.get("value")))
         if at not in had:

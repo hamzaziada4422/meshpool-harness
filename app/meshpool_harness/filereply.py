@@ -732,6 +732,15 @@ _ODD = [(re.compile(rx), said) for rx, *said in (
     (r"^history_tie", "the forecast breaks with the past years and no reason is given", "التوقع يخالف السنوات السابقة دون ذكر سبب", "la prévision rompt avec les années passées sans raison indiquée"),
     (r"^gap_explained", "the value is far from the market price and no reason is given", "القيمة بعيدة عن سعر السوق دون ذكر سبب", "la valeur est loin du cours sans raison indiquée"),
     (r"^stale_data", "the last actual year is old for this valuation date", "آخر سنة فعلية قديمة مقارنة بتاريخ التقييم", "la dernière année réelle est ancienne pour cette date d'évaluation"),
+    (r"^verdict_turned", "a limit is compared the wrong way round", "حد تتم مقارنته بالاتجاه المعاكس", "une limite est comparée dans le mauvais sens"),
+    (r"^roll_open", "what one period opens with is not what the one before it closed with", "رصيد أول المدة لا يساوي رصيد آخر المدة السابقة", "le solde d'ouverture n'est pas le solde de clôture de la période précédente"),
+    (r"^roll_below_zero", "the balance goes below zero", "الرصيد يصبح سالبًا", "le solde devient négatif"),
+    (r"^order$", "a worse case gives the better result", "الحالة الأسوأ تعطي نتيجة أفضل", "un cas moins favorable donne un meilleur résultat"),
+    (r"^terminal$|^discounting$", "the value is worked out the wrong way", "طريقة حساب القيمة غير صحيحة", "la valeur est mal calculée"),
+    (r"^not_equal$", "two totals that should be equal are not", "مجموعان يجب أن يتساويا غير متساويين", "deux totaux qui devraient être égaux ne le sont pas"),
+    (r"^solved$", "an input is set so that the answer comes out", "مدخل محدد بحيث تظهر النتيجة المطلوبة", "une donnée est réglée pour obtenir le résultat"),
+    (r"^sum_period$", "the total takes in the wrong periods", "المجموع يشمل فترات غير صحيحة", "le total couvre les mauvaises périodes"),
+    (r"^irr_average$|^weights_sum$|^stock_sum$|^ratio_in_sum$", "figures are added or averaged that can't be", "أرقام لا يصح جمعها أو حساب متوسطها", "des chiffres sont additionnés ou moyennés à tort"),
     (r"^typed|typed over", "a number is typed where the row has a formula", "رقم مكتوب باليد في صف محسوب بمعادلات", "un nombre est saisi à la place d'une formule"),
     (r"output.*typed|typed.*output|output_typed", "a result is typed instead of worked out", "نتيجة مكتوبة باليد وليست محسوبة", "un résultat est saisi au lieu d'être calculé"),
     (r"output|nothing feeds", "nothing in the model feeds this result", "لا يصل أي شيء من النموذج إلى هذه النتيجة", "rien dans le modèle n'alimente ce résultat"),
@@ -769,6 +778,7 @@ _POINT_SAY = {
     "and": (" and ", " و", " et "),
     "nothing": ("; it changes none of the main results today", "؛ ولا يغيّر ذلك أيًا من النتائج الرئيسية اليوم", " ; cela ne change aucun des résultats principaux aujourd'hui"),
     "unknown": ("; what that changes in the results is not known", "؛ وأثر ذلك على النتائج غير معروف", " ; l'effet sur les résultats n'est pas connu"),
+    "amount": ("; {x} of the total comes from there", "؛ ومقدار ما يأتي منه في المجموع {x}", " ; {x} du total viennent de là"),
     "ask": (" Is that meant?", " هل هذا مقصود؟", " Est-ce voulu ?"),
     "before": (" It stood there before this change, and I left it as it is.", " كانت كذلك قبل هذا التعديل، وتركتها كما هي.", " C'était déjà ainsi avant cette modification, et je n'y ai pas touché."),
     "lead": ("Look at these before you use the file:", "راجع هذه النقاط قبل استخدام الملف:", "À regarder avant d'utiliser le fichier :"),
@@ -913,6 +923,8 @@ def point(x: dict, name: str, lang: str = "en") -> str:
         out += say["should"].format(x=put) if put else ""
         if x.get("effect") is not None:
             out += say["nothing"]
+        elif x.get("amount") is not None:                     # a hidden row in a total: how much of it comes from there
+            out += say["amount"].format(x=_number(x["amount"], lang))
         elif "effect" in x:                                   # worked out for this finding, and it could not be
             out += say["unknown"] + (f" ({_code(why)})" if why and not i else "")
     if x.get("before"):
