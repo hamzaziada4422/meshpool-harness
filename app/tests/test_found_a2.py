@@ -11,7 +11,7 @@ import pytest
 
 from meshpool_harness import pace as PACE
 from meshpool_harness.agent import core
-from tests.test_look_review import Model, text_of, write
+from tests.test_look_review import Model, call, text_of, write
 from tests.ui_rig import Rig, rig_fixture
 
 PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="
@@ -50,6 +50,18 @@ def ask(s, m, text, **kw):
     assert len(m.bodies) > n, f"the message reached the model: {[e for e in s.events if e.get('type') == 'error']}"
     got = [text_of(x) for x in m.bodies[n]["messages"] if x.get("role") == "user" and text[:20] in text_of(x)]
     return got[-1]
+
+
+def step(names, command):
+    return call("shell" if "shell" in names else "bash", {"command": command})
+
+
+def stopped(s):
+    """The person presses Stop while the model is in the middle of a step."""
+    def f(names):
+        s.stop()
+        return step(names, "echo halfway")
+    return f
 
 
 def quick(said):
@@ -99,6 +111,36 @@ def test_also_after_stop_halfway(proj, monkeypatch):
     assert not quick(ask(s, m, "Give me what you have."))
 
 
+@pytest.mark.parametrize("text", ["Give me what you have.", "Can you show me how far you got?", "ممكن تديني اللي خلصته?"])
+def test_also_after_stop_before_anything_was_saved(proj, monkeypatch, text):
+    """Stopped while its script was still in the temp folder: nothing lies in the person's folder yet, and the work asked
+    for is not done. The draft has to be made into a file, or a sentence has to say why there is none."""
+    assert PACE.classify(text) == "quick"
+    s = chat(proj)
+    m = Model(monkeypatch, [stopped(s)])
+    ask(s, m, "Make me a page with our prices")
+    assert not s._has_own_files()
+    assert not quick(ask(s, m, text))
+    assert quick(ask(s, m, "What's the capital of France?")), "only the message after the stop"
+
+
+def test_a_change_of_mind_halfway_is_about_the_work_it_stops(proj, monkeypatch):
+    """Sent with "Send now" while the page was being made, and the one after it was stopped again."""
+    s = chat(proj)
+
+    def other(names):
+        s.send("Can you do it in French instead?", interrupt=True)
+        return step(names, "echo halfway")
+    m = Model(monkeypatch, [other, stopped(s)])
+    s.send("Make me a page with our prices")
+    end = time.time() + 40
+    while time.time() < end and not (len(m.bodies) > 1 and s.state == "idle"):
+        time.sleep(0.02)
+    said = [text_of(x) for x in m.bodies[1]["messages"] if x.get("role") == "user" and "in French instead" in text_of(x)]
+    assert said and not quick(said[-1])
+    assert not quick(ask(s, m, "Give me what you have."))
+
+
 def test_also_when_the_chat_changed_a_file_that_was_there(proj, monkeypatch):
     m = Model(monkeypatch, [write("notes.md", "Budget is in EGP thousands.\n"), "Changed."])
     s = chat(proj)
@@ -118,6 +160,39 @@ def test_also_when_the_person_sent_a_file_that_lies_in_the_folder(proj, monkeypa
     assert not quick(ask(s, m, "is november higher than last year?"))
 
 
+def test_also_in_a_fork_of_that_chat(after_a_file):
+    """The fork has no Undo record of its own: the chat it came from keeps it."""
+    from meshpool_harness.ui import agent_api as A
+    s, m = after_a_file()
+    s.agent.save()
+    s._persist(running=False)
+    fork = A.Session(resume_id=s.fork(next(e["i"] for e in s.events if e.get("type") == "user")), no_mcp=True)
+    assert not any(t.get("changed") for t in fork.cp.turns())
+    assert not quick(ask(fork, m, "Could you use a darker blue instead?"))
+
+
+def test_also_when_the_file_was_made_by_a_script(proj, monkeypatch):
+    m = Model(monkeypatch, [lambda names: step(names, "printf 'a,b\\n1,2\\n' > figures.csv"), "Made it."])
+    s = chat(proj)
+    ask(s, m, "Make me a table of our prices")
+    assert (proj / "figures.csv").is_file()
+    assert not quick(ask(s, m, "Tu peux inverser les deux colonnes ?"))
+
+
+def test_where_undo_has_no_record_the_files_the_chat_showed_say_it(proj):
+    """An outside agent in a folder too big to track: no turn is booked, only the card of the file is in the chat."""
+    from meshpool_harness.ui import agent_api as A
+    s = A.Session.__new__(A.Session)
+    s.id, s.workdir, s.cp = "nobody", str(proj), None
+    row = {"path": "main.py", "name": "main.py", "inside": True}
+    s.events = [{"type": "user", "text": "hello"}, {"type": "files", "files": [dict(row, new=False)], "broken": [], "missing": []}]
+    assert not s._about_files(), "a file it only read is not its work"
+    s.events.append({"type": "files", "files": [dict(row, new=True)], "shared": {"ours": [], "theirs": ["main.py"], "unsure": []}})
+    assert not s._about_files(), "nor one that another chat in the folder wrote"
+    s.events.append({"type": "files", "files": [dict(row, path="b.html", new=True)], "broken": [], "missing": []})
+    assert s._about_files()
+
+
 # ---------- what stays quick ----------------------------------------------------------------------------------------------
 @pytest.mark.parametrize("kind", KINDS, ids=["work", "code"])
 @pytest.mark.parametrize("text", ["what does this do?", "Is this any good?", "What's the capital of France?", "À quoi ça sert ?"])
@@ -134,6 +209,26 @@ def test_a_file_another_chat_made_there_changes_nothing(after_a_file, proj, monk
     s = chat(proj)
     ask(s, m, "hello there")
     assert quick(ask(s, m, "what does this do?"))
+
+
+def test_after_undo_of_the_only_file_a_question_is_quick_again(after_a_file):
+    s, m = after_a_file()
+    s.revert(s.cp.turns()[-1]["n"])
+    assert quick(ask(s, m, "What's the capital of France?"))
+
+
+def test_looking_at_files_does_not_make_them_the_chats(proj, monkeypatch):
+    m = Model(monkeypatch, [lambda names: step(names, "cat main.py notes.md"), "It adds up rows."])
+    s = chat(proj)
+    ask(s, m, "Look at the code here, please")
+    assert quick(ask(s, m, "what does this do?"))
+
+
+def test_after_stop_of_a_quick_question_the_next_one_is_quick(proj, monkeypatch):
+    s = chat(proj)
+    m = Model(monkeypatch, [stopped(s)])
+    ask(s, m, "What's the capital of France?")
+    assert quick(ask(s, m, "What's the capital of Spain?"))
 
 
 # ---------- a message taken back keeps its pictures ---------------------------------------------------------------------------

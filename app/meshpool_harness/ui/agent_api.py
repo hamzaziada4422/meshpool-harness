@@ -2218,13 +2218,52 @@ class Session:
     def _about_files(self) -> bool:
         """This chat has files, attached or made in it, so a short question is about that work and gets the full time and
         tools: "lindiwe says cover everything. should we?" on a hedge of 60 million was a 30-second answer with the file
-        tools taken away (26 Dec 2026)."""
+        tools taken away (26 Dec 2026). In a folder the person chose, the files lying there say nothing: the chat's own
+        record does ("Could you use a darker blue instead?" after it made a page there, 30 Dec 2026)."""
         from meshpool_harness import project_store as PS
         at = [self.attachments_dir()] + ([Path(self.workdir)] if self.workdir and PS.is_scratch(self.workdir) else [])
         try:
-            return any(not p.name.startswith(".") for d in at if d.is_dir() for p in d.iterdir())
+            if any(not p.name.startswith(".") for d in at if d.is_dir() for p in d.iterdir()):
+                return True
         except OSError:
-            return False
+            pass
+        return self._has_own_files() or self._work_cut_short()
+
+    def _work_cut_short(self) -> bool:
+        """The last turn was stopped, or ended on an error, in the middle of a piece of work: "Give me what you have." and
+        "Can you do it in French instead?" are about that work, also when no file of it was saved yet."""
+        from meshpool_harness import pace as PACE
+        turn = []
+        for e in reversed(list(getattr(self, "events", None) or [])):
+            turn.append(e)
+            if e.get("type") != "user" or e.get("steer"):
+                continue
+            out = _turn_outcome(turn[::-1])
+            if not (out["interrupted"] or out["error"]):
+                return False
+            if any(x.get("type") == "user" and PACE.classify(x.get("text") or "") != "quick" for x in turn):
+                return True
+            turn = []                                # a short message that was stopped too: about the work before it
+        return False
+
+    def _has_own_files(self) -> bool:
+        """This chat made, changed or was sent a file: what Undo booked in its turns, or, where Undo has no record (a fork,
+        a folder too big to track, a file saved elsewhere), what its events say."""
+        try:
+            cp = getattr(self, "cp", None)
+            if cp is not None and any(t.get("changed") for t in cp.turns()):
+                return True
+        except Exception as _e:  # noqa: BLE001 - no Undo record: the events still say it
+            swallowed(_e, "ui.agent_api.Session._has_own_files")
+        for e in list(getattr(self, "events", None) or []):
+            if e.get("type") == "user" and MF.paths(e.get("text")) or \
+                    e.get("type") == "checkpoint" and any(t.get("changed") for t in e.get("turns") or []):
+                return True
+            if e.get("type") == "files":
+                theirs = set((e.get("shared") or {}).get("theirs") or [])      # another chat in the same folder wrote it
+                if any(f.get("new", True) and f.get("path") not in theirs for f in e.get("files") or []):
+                    return True
+        return False
 
     def _save_files(self, text: str, files: list, shown_before: int = 0) -> str:
         """Attached files: one already in this chat's folder (same name, same bytes) is used where it is (WF-02);
