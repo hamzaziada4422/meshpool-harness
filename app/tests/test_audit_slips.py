@@ -361,3 +361,38 @@ def test_a_figure_typed_over_a_formula_gets_its_formula_back_whatever_its_size(t
         wb["Unit 2"][c] = 12345 + n
     found = A.at(A.check(tmp_path, wb), "Unit 2", *cells)
     assert {f["fix"]["cell"].rpartition("!")[2]: f["fix"].get("formula") for f in found} == want and len(found) == len(cells), A.told(found)
+
+
+def _months(first=(2026, 1), n=12, down=False, per_year=12, miss=False) -> Workbook:
+    """Months written as real dates, each year behind its own as a number, and the year as the sum of its months."""
+    import datetime as dt
+    heads, cols = ["USD m"], []
+    for k in range(n):
+        y, m = first[0] + (first[1] - 1 + k) // 12, (first[1] - 1 + k) % 12 + 1
+        cols.append(len(heads) + 1)
+        heads.append(dt.datetime(y, m, 28))
+        if m == 12 or k == n - 1:
+            heads.append((y, cols))
+            cols = []
+    at = (lambda r, c: f"{A.L(r)}{c}") if down else (lambda r, c: f"{A.L(c)}{r}")
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "Plan"
+    for c, h in enumerate(heads, 1):
+        ws[at(1, c)] = h[0] if isinstance(h, tuple) else h
+    for r, name, start in ((2, "Revenue", 100), (3, "Costs", -60)):
+        ws[at(r, 1)] = name
+        for c, h in enumerate(heads[1:], 2):
+            ws[at(r, c)] = f"=SUM({at(r, h[1][0])}:{at(r, h[1][-1] - (miss and r == 3))})" if isinstance(h, tuple) else start * (1 + c / 100)
+    ws[at(4, 1)] = "Profit"
+    for c in range(2, len(heads) + 1):
+        ws[at(4, c)] = f"={at(2, c)}+{at(3, c)}"
+    return wb
+
+
+@pytest.mark.parametrize("down", [False, True])
+@pytest.mark.parametrize("first, n", [((2026, 1), 12), ((2026, 7), 18)])
+def test_months_as_real_dates_with_their_year_behind_them(tmp_path, first, n, down):
+    assert not A.check(tmp_path, _months(first, n, down)), "a sound plan"
+    found = [f for f in A.check(tmp_path, _months(first, n, down, miss=True), "slip.xlsx") if f["level"] == "fault"]
+    assert found and all("SUM(" in f["message"] for f in found), A.told(found)
