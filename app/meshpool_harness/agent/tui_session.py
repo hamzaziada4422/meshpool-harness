@@ -125,6 +125,10 @@ class TermFrontend:
             sys.__stdout__.write(json.dumps({k: v for k, v in ev.items() if k not in ("i", "t")},
                                             ensure_ascii=False, default=str) + "\n")
             sys.__stdout__.flush()
+        if t == "reply_trim":
+            self._fixed = str(ev.get("text") or "")          # the answer as corrected at the end of the turn
+        elif t in ("user", "assistant") and not ev.get("append") and not ev.get("look"):
+            self._fixed = ""
         if t == "status" and str(ev.get("text", "")).startswith(_QUIET):
             return
         if t == "status" and str(ev.get("text", "")).startswith("MCP: ") and "Failed" not in ev["text"]:
@@ -241,7 +245,9 @@ class TermFrontend:
         for m in reversed(getattr(a, "messages", None) or []):
             if isinstance(m, dict) and m.get("role") == "assistant" and isinstance(m.get("content"), str) \
                     and m["content"].strip():
-                return m["content"]
+                from meshpool_harness.agent.tui_render import added_to_answer
+                fixed = getattr(self, "_fixed", "")          # a line the history did not get belongs to the answer too
+                return fixed if fixed and added_to_answer(m["content"], fixed) else m["content"]
         with self.s.lock:
             for e in reversed(self.s.events):
                 if e.get("type") == "assistant" and str(e.get("text") or "").strip():

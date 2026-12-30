@@ -337,6 +337,94 @@ def test_an_editor_gets_nothing_for_a_promise_taken_out_and_a_note_as_before():
                     {"type": "reply_trim", "text": SAID + "\n\n" + LINE, "note": "\n\n" + LINE}) == SAID + "\n\n" + LINE
 
 
+@pytest.mark.parametrize("said, now, want", [
+    ("The file is ready. I'll check it next.", "The file is ready.", ""),                       # a promise inside a paragraph
+    ("- Rent 5\n- Wages 7\n- Power 9", "- Rent 5\n- Wages 8\n- Power 9", "- Wages 8"),
+    (f"Here:\n\n{BRANCHES}\n\nDone.", f"Here:\n\n{BRANCHES.replace('2,250', '2,350')}\n\nDone.", BRANCHES.replace("2,250", "2,350")),
+    ("```\na = 1\n\nb = 2\n```", "```\na = 1\n\nb = 3\n```\n\nRun it.", "```\na = 1\n\nb = 3\n```\n\nRun it."),
+    ("1. Open it.\n2. Save it.", "1. Open it.\n2. Save it as a copy.", "2. Save it as a copy."),
+    ("Costs fell by 4%.", "Costs fell by -4%.", "Costs fell by -4%."),
+    ("\u0627\u0644\u062a\u0643\u0644\u0641\u0629 \u0665\u0660. \u062a\u0645.", "\u0627\u0644\u062a\u0643\u0644\u0641\u0629 \u0665\u0660. \u062a\u0645. \u0631\u0627\u062c\u0639 \u0627\u0644\u0631\u0642\u0645.", "\u0631\u0627\u062c\u0639 \u0627\u0644\u0631\u0642\u0645."),
+    ("Ask Dr. Hana first. Then send it.", "Ask Dr. Mona first. Then send it.", "Ask Dr. Mona first."),
+    ("Yes.", "Yes.\n\nYes.", "Yes."),
+    # nothing of these is new to the person
+    ("One. Two.\n\nThree.", "Three.\n\nOne.\nTwo.", ""), ("It is done \u2014 The file is saved.", "It is done. The file is saved.", ""),
+    ("- a\n- b", "- a\n\n- b\n", ""), ("Total: 5.\n", "Total: 5", ""), ("", "", "")])
+def test_what_is_new_in_a_corrected_answer(said, now, want):
+    assert R.added_to_answer(said, now) == want
+
+
+CHECKED = "Checked: report.docx was made and opens."
+
+
+def test_the_checked_line_of_the_turn_is_not_taken_for_an_added_one():
+    """The app's own agent puts it under the answer in the event; the screen has it already, and -p sends it to stderr."""
+    for mode in ({}, {"interactive": False}, {"interactive": False, "print_mode": True}):
+        out, err = (S.FakeTTY() if not mode else io.StringIO()), io.StringIO()
+        t = T.Terminal(out=out, err=err if "print_mode" in mode else None, width=100, depth=0, clock=lambda: 0.0, **{"interactive": True, **mode})
+        if not mode:
+            t.turn_begin()
+        for e in ({"type": "text_delta", "text": SAID}, {"type": "assistant", "text": SAID, "streamed": True},
+                  {"type": "look_line", "text": CHECKED, "look": True}, {"type": "reply_trim", "text": f"{SAID}\n\n{LINE}"},
+                  {"type": "reply_trim", "text": f"{SAID}\n\n{CHECKED}\n\n{LINE}"} if "print_mode" not in mode else {"type": "usage"},
+                  {"type": "turn_end"}):
+            t.emit(e)
+        t.flush_held()
+        text = " ".join((vt.render(out.getvalue(), 100).text() if not mode else out.getvalue()).split())
+        assert (text.count(LINE), text.count("Costs rose")) == (1, 1), mode
+        assert text.count(CHECKED) == (0 if "print_mode" in mode else 1), mode
+    assert over_acp({"type": "assistant", "text": SAID, "streamed": False}, {"type": "look_line", "text": CHECKED},
+                    {"type": "reply_trim", "text": f"{SAID}\n\n{CHECKED}"}) == SAID
+
+
+def test_p_adds_the_line_when_the_answer_is_written_already():
+    out = io.StringIO()
+    t = T.Terminal(print_mode=True, out=out, err=io.StringIO(), interactive=False)
+    for e in ({"type": "assistant", "text": SAID, "streamed": False}, {"type": "plan", "entries": []},
+              {"type": "reply_trim", "text": SAID + "\n\n" + LINE}, {"type": "turn_end"}):
+        t.emit(e)
+    t.flush_held()
+    assert out.getvalue().strip() == SAID + "\n\n" + LINE
+
+
+def whole_run(monkeypatch, proj, capfd, said, line, **kw):  # noqa: F811
+    """A turn through the app's own agent and its own check at the end; only the reader of the files is scripted."""
+    from meshpool_harness.agent import honesty as CL
+    monkeypatch.setattr(CL, "verify_turn", lambda *a, **k: {"line": line, "result": {}})
+    script(monkeypatch, said)
+    rc = T.main(str(proj), no_mcp=True, prompt="how are costs?", **kw)
+    return rc, capfd.readouterr().out
+
+
+def test_the_line_of_the_last_check_is_in_the_answer_of_p_and_in_its_json(monkeypatch, proj, capfd):  # noqa: F811
+    import json
+    _, out = whole_run(monkeypatch, proj, capfd, SAID, LINE)
+    assert out.strip() == SAID + "\n\n" + LINE
+    _, out = whole_run(monkeypatch, proj, capfd, SAID, LINE, json_out="json")
+    assert json.loads(out.strip().splitlines()[-1])["result"] == SAID + "\n\n" + LINE
+
+
+def test_a_line_the_history_did_not_get_is_in_the_json_result_too(monkeypatch, proj, capfd):  # noqa: F811
+    """With a "Checked:" line under the answer the check does not find the reply in the history and leaves it as it was."""
+    import json
+
+    from meshpool_harness.agent import core
+    was = core.Agent._claims_gate
+
+    def looked(self, g, final):
+        self.last_look = {"turn": getattr(self, "_turn_no", 0), "line": CHECKED}
+        self.emit({"type": "look_line", "text": CHECKED, "look": True})
+        return was(self, g, final + "\n\n" + CHECKED)
+    monkeypatch.setattr(core.Agent, "_claims_gate", looked)
+    _, out = whole_run(monkeypatch, proj, capfd, SAID, LINE, json_out="json")
+    r = json.loads(out.strip().splitlines()[-1])
+    assert r["result"] == SAID + "\n\n" + LINE and r["checked"] == CHECKED
+    _, out = whole_run(monkeypatch, proj, capfd, SAID, LINE)
+    assert out.strip() == SAID + "\n\n" + LINE
+    _, out = whole_run(monkeypatch, proj, capfd, SAID, "", json_out="json")
+    assert json.loads(out.strip().splitlines()[-1])["result"] == SAID
+
+
 # ---------- --attach without -p ------------------------------------------------------------------------------------------------------------
 def start(monkeypatch, proj, typed=(), **kw):  # noqa: F811
     """`meshpool --attach ...` at a terminal: (exit code, what the screen showed, the messages the model got)."""

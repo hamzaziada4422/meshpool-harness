@@ -5,6 +5,7 @@ tested at a fixed width and drawn to a screenshot.
   vlen / wrap      display width and word wrapping that know about ANSI codes and wide characters
   markdown(...)    one source line of an assistant reply -> terminal lines (bold, `code`, lists, fences)
   table_end(...)   the table those lines made, in columns, or as "head: value" lines in a narrow window
+  added_to_answer  what a corrected answer says that the shown one does not
   shell_block      a shell tool call as a filled, full-width block
   tool_line        any other tool call as one compact line
   header, notice_lines, rule, counters, ...   the screen furniture
@@ -473,6 +474,66 @@ def _records(head: list | None, body: list, width: int, st: Style) -> list[str]:
             lines[-1] += (" " if label and value[0] else "") + value[0]
             out += lines + ["    " + v for v in value[1:]]
     return out
+
+
+# ---------- an answer corrected at the end of the turn -----------------------------------------------------------------
+_SENTENCE = re.compile(r"[.!?\u061f\u06d4\u3002]+[\"'\u201d\u00bb)\]*_`]*\s+(?=[^\w\s]*[^\W\d_a-z])")
+_SHORT = re.compile(r"(?:^\s*(?:[-*+]\s+)?\d+|\b(?:mr|mrs|ms|dr|no|nos|st|vs|inc|ltd|co|approx|fig|p|pp|e\.g|i\.e))\.\s*$", re.I)
+
+
+def _said_parts(text: str) -> list[tuple[str, str]]:
+    """The text as (what stands before the part, the part): sentences, and tables and code as one part each."""
+    out: list[tuple[str, str]] = []
+    gap, fence, table = "", "", False
+    for ln in text.splitlines():
+        bar = ln.lstrip().startswith("|")
+        mark = re.match(r"\s*(`{3,}|~{3,})", ln)
+        if fence or (table and bar):
+            out[-1] = (out[-1][0], out[-1][1] + "\n" + ln)
+            fence = "" if fence and mark and mark.group(1).startswith(fence) else fence
+            continue
+        table = bar
+        if not ln.strip():
+            gap = "\n\n" if out else ""
+            continue
+        if mark or bar:
+            fence = mark.group(1) if mark else ""
+            out.append((gap, ln))
+        else:
+            at = 0
+            for m in _SENTENCE.finditer(ln):
+                if not _SHORT.search(ln[at:m.end()]):
+                    out.append((gap, ln[at:m.end()].rstrip()))
+                    at, gap = m.end(), " "
+            if ln[at:].strip():
+                out.append((gap, ln[at:].rstrip()))
+        gap = "\n"
+    return out
+
+
+def added_to_answer(shown: str, now: str, apart=()) -> str:
+    """What the corrected answer `now` (a reply_trim event) says that the one on the screen does not: whole sentences,
+    tables and code blocks; "" when something was only taken out. For screens that cannot change what they have
+    shown (the terminal, an editor over ACP). apart: lines of the turn that are shown on their own (its "Checked:"
+    line), which `now` may hold."""
+    from collections import Counter
+
+    from meshpool_harness.replytext import dashless
+
+    def same(s: str) -> str:                          # spaces and the mark before a space do not make a sentence new
+        return re.sub(r"[.,:;]+(?=\s|$)", "", " ".join(s.split())).casefold()
+    now = dashless(now)
+    for line in apart:
+        now = now.replace("\n\n" + dashless(line).strip(), "", 1) if line.strip() else now
+    have, out, gap = Counter(same(p) for _, p in _said_parts(dashless(shown))), "", ""
+    for before, part in _said_parts(now):
+        gap = max(gap, before, key=lambda g: (g.count("\n"), len(g)))
+        if have[same(part)] > 0:
+            have[same(part)] -= 1
+        else:
+            out += (gap if out else "") + part
+            gap = ""
+    return out.strip("\n")
 
 
 # ---------- tool blocks --------------------------------------------------------------------------------------------

@@ -177,7 +177,7 @@ def _tilde(path: str) -> str:
 
 # events that may arrive between a final answer and the review round that replaces it (print mode holds the answer)
 _HOLD_THROUGH = ("model_wait", "assistant", "review_round", "status", "usage", "model_start", "model_end", "text_delta", "thought",
-                 "stream_reset", "reply_trim", "reply_superseded", "reply_continues")
+                 "stream_reset", "reply_trim", "reply_superseded", "reply_continues", "look_line")
 
 def _set_text(b, text: str) -> None:
     """Put text in the input line (a prompt_toolkit Buffer) with the cursor at its end."""
@@ -222,6 +222,9 @@ class Terminal:
         self._partial = ""
         self._md = R.MdState()
         self._text_open = False
+        self._said = ""                         # the answer shown last: a corrected one is compared with it
+        self._apart: list[str] = []             # this turn's lines that are shown on their own (look_line, review)
+        self._added = False                     # a line was added to this turn's answer
         self._frame = 0
         self._tools: dict = {}
         self._label = ""
@@ -349,6 +352,7 @@ class Terminal:
     def turn_begin(self):
         self._turn = True
         self.stopping = False
+        self._apart, self._added = [], False
         self._busy_t0 = self.clock()
         self._label = "Thinking"
         if self.interactive:
@@ -567,6 +571,10 @@ class Terminal:
     def emit(self, ev: dict):
         ev = {k: (R.safe_text(v) if isinstance(v, str) else v) for k, v in ev.items()}   # model text never drives the tty
         t, st = ev.get("type"), self.st
+        if t == "assistant" and ev.get("text") and not ev.get("has_tools") and not ev.get("look"):
+            self._said = (self._said + "\n\n" if ev.get("append") else "") + ev["text"]
+        elif t in ("look_line", "review") and ev.get("text"):
+            self._apart.append(str(ev["text"]))
         if getattr(self, "_held", None) is not None and t not in _HOLD_THROUGH:
             self._release_held()                       # something else came after it: it was the last answer
         if t == "model_wait":                          # the model has said nothing for a while: -p says so on stderr
@@ -620,12 +628,20 @@ class Terminal:
             # alone (the JSON result has it as "checked")
             self._write(str(ev.get("text") or "") + "\n", self.info)
         elif t == "reply_trim":
-            # the answer without its trailing promise (core._without_trailing_promise): -p swaps the held text; what a
-            # terminal already streamed stays on screen
+            # the answer as corrected at the end of the turn: a promise taken out, a line added, a sentence put right.
+            # -p swaps the held text. What a terminal streamed stays on screen, so only what is new is shown under it.
+            now = str(ev.get("text") or "")
+            new = str(ev.get("note") or "").strip() or R.added_to_answer(self._said, now, self._apart)
+            self._said, self._added = now, self._added or bool(new)
             if self.print_mode and getattr(self, "_held", None) is not None:
-                self._held = str(ev.get("text") or "")
-            elif not self.print_mode and ev.get("note"):       # a line added at the end: the answer above is on screen
-                self._text(str(ev["note"]).strip() + "\n")
+                self._held = now
+            elif self.print_mode and new:
+                self._held = "\n" + new                 # the answer is written already
+            elif new:
+                self._flush_text()
+                if self.interactive:
+                    self.scroll([""])
+                self._text(new + "\n")
                 self._flush_text()
         elif t == "assistant" and self.print_mode and not ev.get("has_tools"):
             if ev.get("append") and getattr(self, "_held", None) is not None:
@@ -678,6 +694,8 @@ class Terminal:
         elif t == "checks_line":
             self._flush_text()
             tx = str(ev.get("text", ""))
+            if self._added:                      # not "all good" under an answer that got such a line
+                tx = re.sub(r"\s*·\s*all good\b", "", tx)
             self.p(st.dim("  " + (tx if tx.startswith(("Checked", "Not checked")) else "Checked: " + tx)))
         elif t == "deck_preview":                  # phase 2: the slides a turn made, as one short line
             self._flush_text()

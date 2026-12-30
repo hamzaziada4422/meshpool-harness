@@ -123,7 +123,7 @@ class Server:
                 st["busy"] = True
                 a = st["agent"]
                 try:
-                    st["errored"] = False
+                    st["errored"], st["apart"] = False, []
                     a.send("\n\n".join(parts))
                     stopped = a._stop or st.get("cancelled", 0) >= seq
                     self.reply(rid, {"stopReason": "cancelled" if stopped else "refusal" if st.get("errored")
@@ -137,14 +137,24 @@ class Server:
     # ---------- agent -> client --------------------------------------------------------------------------------
     def on_event(self, sid, ev):
         t = ev.get("type")
-        st = self.sessions.get(sid) or {}
+        st = self.sessions.get(sid, {})
+        if t == "assistant" and ev.get("text") and not ev.get("has_tools") and not ev.get("look"):
+            st["said"] = (st.get("said", "") + "\n\n" if ev.get("append") else "") + ev["text"]
+        elif t in ("look_line", "review") and ev.get("text"):
+            st.setdefault("apart", []).append(str(ev["text"]))
         if t == "text_delta":
             self.notify_update(sid, {"sessionUpdate": "agent_message_chunk", "content": {"type": "text", "text": ev["text"]}})
         elif t == "assistant" and not ev.get("streamed") and ev.get("text"):
             self.notify_update(sid, {"sessionUpdate": "agent_message_chunk", "content": {
                 "type": "text", "text": ev.get("part") or ev["text"]}})          # part: what this piece of a long reply added
-        elif t == "reply_trim" and ev.get("note"):
-            self.notify_update(sid, {"sessionUpdate": "agent_message_chunk", "content": {"type": "text", "text": ev["note"]}})
+        elif t == "reply_trim":                  # the answer as corrected: the editor has it already, so it gets what is new
+            from meshpool_harness.agent.tui_render import added_to_answer
+            now = str(ev.get("text") or "")
+            new = ev.get("note") or added_to_answer(st.get("said", ""), now, st.get("apart") or ())
+            st["said"] = now
+            if new:
+                self.notify_update(sid, {"sessionUpdate": "agent_message_chunk", "content": {
+                    "type": "text", "text": new if ev.get("note") else "\n\n" + new}})
         elif t == "tool_start":
             tid = ev.get("id") or uuid.uuid4().hex
             st.setdefault("calls", {})[tid] = ev
