@@ -102,7 +102,8 @@ def _blocks(n):
 
 @pytest.mark.parametrize("layout", [_running, _links, _ledger, _loan, _wide, _blocks], ids=lambda f: f.__name__[1:])
 def test_a_formula_costs_the_same_in_a_longer_list(layout, tmp_path):
-    """Eight times the rows. Before, a formula of the running total cost 15 times as much there, a link 9 times."""
+    """Eight times the rows. Before, a formula cost 13 times as much there in the wide rows, 8 in the links, 6 in the running total and 2.6 in the small
+    tables; the ledger and the loan are guards."""
     cost = {}
     for n in (700, 5600):
         p = tmp_path / f"{n}.xlsx"
