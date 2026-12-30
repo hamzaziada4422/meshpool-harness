@@ -267,6 +267,54 @@ def test_a_figure_is_a_text_that_knows_its_number(here):
     assert (f["margin"].number, f["margin"].unit) == (pytest.approx(18.3), "%") and f["gap"].number == 8 and f["gap"].origin == "26 - 18" and f["who"].number is None
 
 
+@pytest.mark.parametrize("value,title,fmt,number", [
+    ("38%", "Margin, %", "", 38), ("38%", "Margin", "0%", 0.38), ("38%", "Margin", '0"%"', 38), ("38%", "Margin", "{:.0%}", 0.38), ("EUR 900k", "Revenue, EUR m", "", 0.9), ("EUR 900k", "Revenue", '0.0"m"', 0.9),
+    ("EUR 900k", "Revenue", "0.0,,", 900000), ("USD 1.2bn", "Revenue, USD m", "", 1200), ("EUR 45", "Rent per m, EUR", "", 45), ("EUR 40,000", "M&A fees, EUR", "", 40000), ("EUR (1.6)m", "Result, EUR m", "", -1.6),
+    ("40 bps", "Change, %", "", 0.4), ("40 bps", "Change, bps", "", 40), ("120 staff", "Staff", "", 120), ("9.4x", "Net debt to EBITDA", "", 9.4), ("8,9 Mio. EUR", "Umsatz, Mio. EUR", "", 8.9), ("٣٨٪", "الهامش، %", "", 38)])
+def test_a_text_takes_the_unit_of_the_chart(value, title, fmt, number):
+    p = Deck().page("Revenue")
+    assert p._plotted("bars", ["2026"], {"Revenue": [value]}, title, fmt)["Revenue"] == [pytest.approx(number)]
+
+
+def test_without_a_unit_in_the_title_the_largest_one_counts():
+    p = Deck().page("Revenue")
+    assert p._plotted("bars", ["a", "b", "c"], {"Revenue": ["EUR 900k", "EUR 8.9m", None]}, "Revenue", "") == {"Revenue": [0.9, 8.9, None]}
+
+
+def test_a_bare_cell_is_turned_by_the_heading_of_its_sheet(units):
+    """8,940 on a sheet in thousands stood at 8,940 in a chart in EUR m. A count on that sheet is no money and stays."""
+    d = Deck()
+    d.figures({"revenue": ("units.xlsx", "P&L!C4"), "loads": ("units.xlsx", "P&L!C5"), "full": ("units.xlsx", "Full!B2")})
+    p = d.page("Revenue")
+    assert p._plotted("bars", ["2026"], {"Revenue": ["revenue"]}, "Revenue, EUR m", "")["Revenue"] == [8.94]
+    assert p._plotted("bars", ["2026"], {"Loads": ["loads"]}, "Loads, thousand", "")["Loads"] == [12480]
+    with pytest.raises(ValueError) as e:
+        p._plotted("bars", ["2026"], {"Revenue": ["full"]}, "Revenue, EUR m", "")
+    assert "form" in str(e.value) and "full" in str(e.value)
+
+
+def test_a_large_figure_in_millions_of_a_small_currency_is_right(here):
+    book("japan.xlsx", [["JPY m", "2026"], ["Revenue", 45095325]], "#,##0")
+    d = Deck()
+    d.figures({"revenue": ("japan.xlsx", "Model!B2")})
+    assert d.page("Revenue")._plotted("bars", ["2026"], {"Revenue": ["revenue"]}, "Revenue, JPY m", "")["Revenue"] == [45095325]
+
+
+def test_plain_numbers_reach_the_chart_as_they_were_given():
+    given = {"Budget": [10.5, None, 0.1 + 0.2], "Actual": (8, 9, 1e-9)}
+    p = Deck().page("Revenue")
+    got = p._plotted("bars", ["a", "b", "c"], given, "Revenue, EUR m", "")
+    assert got == given and all(got[k] is given[k] for k in given)
+
+
+def test_a_text_that_is_two_things_says_so_in_a_chart():
+    p = Deck().page("Revenue")
+    for value, says in (("1.250 EUR", "two ways"), ("4-5", "one figure"), ("", "one figure"), ("nan", "one figure")):
+        with pytest.raises(ValueError) as e:
+            p.bridge(p.body, [("Budget", 10), ("Price", value), ("Actual", 12)], title="Result, EUR m")
+        assert says in str(e.value) and "Price" in str(e.value)
+
+
 def test_a_workbook_in_a_folder_is_found_by_the_name_given(here):
     Path("data").mkdir()
     Path("model.xlsx").rename("data/model.xlsx")

@@ -10,6 +10,7 @@ import bisect
 import copy
 import datetime as dt
 import decimal
+import difflib
 import math
 import os
 import re
@@ -405,7 +406,8 @@ class Deck:
     def figures(self, table):
         """One table of the deck's figures: f = d.figures({"revenue 2026": ("model.xlsx", "Valuation!B21"), "staff": "120", "gap": ("8 points", "26 - 18")}).
         A figure is a text, a text with its sum, or a cell, written as the cell shows it or in a form given as the third item:
-        ("model.xlsx", "Valuation!B21", "EUR 0.0m"). Returns a dict of names to the text to write. May be called again to add more."""
+        ("model.xlsx", "Valuation!B21", "EUR 0.0m"). Returns a dict of names to the text to write. bars, line and bridge take
+        f["staff"] or "staff" as a number. May be called again to add more."""
         self._figures_called = True
         hows, cells, table = self.__dict__.setdefault("_fig_how", {}), self.__dict__.setdefault("_fig_cells", {}), dict(table)
         taken = self._from_cells({str(name): val for name, val in table.items() if _is_cell(val)})
@@ -1851,6 +1853,7 @@ class Page:
         """Columns, or bars lying down with across=True. series: {"Budget": [..], "Actual": [..]}; the last one is the one that
         speaks, the others are grey. A series that never changes is a limit (a covenant, a minimum) and is drawn as a dashed line.
         highlight: the names or numbers of the bars to bring out when there is one series."""
+        series = self._plotted("bars", names, series, title, fmt)
         self.made.append(("bars", box, {"title": title, "names": list(names), "series": dict(series), "highlight": highlight}))
         T, fmt = XL_CHART_TYPE, fmt or _fits_all(series)
         say = fmt.format if "{" in fmt else lambda v: _say(fmt, v)
@@ -1906,6 +1909,7 @@ class Page:
     def line(self, box, names, series, title="", fmt="", low=None):
         """Lines over time; the last series is the one that speaks and the last point of each is labelled. A series that never
         changes is a limit, drawn dashed. low: where the axis starts, when it should not be worked out from the figures."""
+        series = self._plotted("line", names, series, title, fmt)
         self.made.append(("line", box, {"title": title, "names": list(names), "series": dict(series)}))
         limits, fmt = _limits(series), fmt or _fits_all(series)
         series = {**{_limit(n, fmt, series[n][0]): series[n] for n in limits}, **{n: v for n, v in series.items() if n not in limits}}
@@ -1957,6 +1961,8 @@ class Page:
         """From one total to another: [("Budget", 10.5), ("Price", -1.6), ("Cost", 0.8), ("Actual", 9.7)]. The first and the last
         are totals, what is between them changes; a subtotal is ("Gross profit", 8.2, "total"). A rise is green and a fall
         red; where that is the wrong way round (a cost, a gap) say so: ("Not covered", 106, "bad"). It has to add up."""
+        plotted = self._plotted("bridge", [st[0] for st in steps], {"": [st[1] for st in steps]}, title, fmt)[""]
+        steps = [(st[0], v, *st[2:]) for st, v in zip(steps, plotted)]
         self.made.append(("bridge", box, {"title": title, "steps": [tuple(st) for st in steps]}))
         typed = max(len(f"{float(st[1]):.10g}".partition(".")[2]) for st in steps)
         off = max(1.6 * 10 ** -typed if typed < 2 else 0, 0.051 * max(1, 10 ** (len(str(int(max(abs(float(st[1])) for st in steps)))) - 3)))    # figures rounded before
@@ -2016,6 +2022,60 @@ class Page:
         self.slide.shapes[-1]._element.nvGraphicFramePr.cNvPr.set("descr", (f"{title or 'Bridge'}. " + ", ".join(
             f"{sp[0]} {'' if sp[4] or sp[1] < 0 else '+'}{say(sp[1])}" for sp in spans))[:900])
         return ch
+
+    def _plotted(self, part, names, series, title, fmt):
+        """The series with a number for every f["name"], "name" and "EUR 8.9m", in the unit of the chart. That unit is what fmt, the
+        name of the series or the title says; when none does, the largest one among its figures. A number stays as it is given."""
+        series = dict(series)
+        if not any(isinstance(v, str) for vs in series.values() for v in vs):
+            return series
+        figs, read = self.deck._figs, {}
+        for n, vs in series.items():
+            for j, v in enumerate(vs):
+                if not isinstance(v, str):
+                    continue
+                if not isinstance(v, _Figure):
+                    try:
+                        read[n, j] = float(v)
+                    except ValueError:
+                        v = figs[v] if v in figs else _figure(v)
+                    else:
+                        if math.isfinite(read[n, j]):
+                            continue
+                        v = _Figure(v)                       # "nan"
+                read[n, j] = v
+                if v.number is None:
+                    two = len(_amounts_read(v)) > 1
+                    where = " for ".join(x for x in (f'"{n}"' * bool(n), f'"{names[j]}"' if j < len(names) else "") if x)
+                    near = difflib.get_close_matches(str(v), list(figs), 3) or list(figs)[:5]
+                    raise ValueError(f'p.{part}(), {where}: "{str(v)[:60]}" ' + ("can be read two ways: write 1,250 or 1.25." if two else "is not one figure. Give a number, a text with one amount such as \"38%\", None for a gap, or a name in d.figures()"
+                                     + (f": {', '.join(near)}." if near else ".")))
+        full = [v for v in read.values() if isinstance(v, _Figure)]
+        bare = _bare(fmt) if "{" not in fmt else "".join(re.findall(r"\{[^{}]*\}", fmt))
+        in_fmt = _amounts_read(fmt.format(1) if "{" in fmt else _written(1, fmt)[0], True) if fmt else []
+        by_fmt = 1.0 if _DIVIDES.search(bare) and "{" not in fmt else in_fmt[0][1] if in_fmt and in_fmt[0][1] > 1 else None
+        scaled = any(v.scale > 1 for v in full)
+        by_title, most = _scale_said(title, scaled), max((v.scale for v in full if v.money or v.scale > 1), default=1.0)
+
+        def number(n, v):
+            if not isinstance(v, _Figure):
+                return v
+            x, said = v.number, by_fmt or _scale_said(n, scaled) or by_title
+            if v.money or v.scale > 1:
+                x = x if (said or most) == v.scale else x * v.scale / (said or most)
+            elif v.cell and not v.kind and said and _CUR_NAMED.search(f"{n} {title} {fmt}"):      # a bare cell in a chart of money
+                if v.heading:
+                    x = x if said == v.heading else x * v.heading / said
+                elif said >= 1e6 and abs(x) >= 1e6:
+                    raise ValueError(f'p.{part}(): "{v.name}" is {v} and the chart is in another unit. Give the cell a form in d.figures(), such as ("model.xlsx", "Model!B2", "EUR 0.0m").')
+            elif v.kind == "%" and "%" in bare:
+                x /= 100
+            elif v.kind == "bps" and "%" in bare:
+                x /= 10000
+            elif v.kind == "bps" and "%" in str(title) and not re.search(r"\bbps\b|basis point", str(title), re.I):
+                x /= 100
+            return float(f"{x:.12g}")
+        return {n: [number(n, read.get((n, j), v)) for j, v in enumerate(vs)] for n, vs in series.items()}
 
     def _chart(self, box, kind, names, series, title, fmt, legend=True):
         series = series if isinstance(series, dict) else dict(series)
