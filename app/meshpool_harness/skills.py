@@ -264,11 +264,12 @@ REFRESHED_DEFAULTS = {
 # today's DCF note (it would build by hand for hours instead of with the kit). An edited copy is left alone.
 for _name, _old in {
     "analyse-data": {"3a0be9fa07273a3a4cce66bda560c672b23dfa4a7650cd979cdc74a5cf2b22de"},
-    "anthropic-xlsx": {"e3eea82c822ef66b0f90dd41f60a3c99015e0aa4c96439ed69d3d0e64d91960e"},
+    "anthropic-xlsx": {"ac7c454e65c482dac9a8f3f8bcd0fc53db322a6aee4e9c9dd6b266387de7c947", "e3eea82c822ef66b0f90dd41f60a3c99015e0aa4c96439ed69d3d0e64d91960e"},
     "competitor-analysis": {"433a60fc3ed4addc8aaae1fc75b88a2929c2046dac6fad5575d7f6a5dde5ecdc"},
     "dcf-community-quick": {"10afc5bc806696acc830ca77ed3e2457408768e7b5212cc520f6da250d67eea0", "7615190499b907c3feb4af7931361695dc6bb99596534571384549e8a094487b"},
     # every dcf-model ever committed, so a test build of 0.0.36 (kit or not) gets today's too
-    "dcf-model": {"74b84645a43b807a6cfc24c3c402b177b008807c7368b646cd5abb9fe3640819",
+    "dcf-model": {"35a7b01528e5e6e12c8f79691f26f61239093280bcff28dd56be0af52ea39417",
+                  "74b84645a43b807a6cfc24c3c402b177b008807c7368b646cd5abb9fe3640819",
                   "ddb0d654810e34fd7c22b9e935724da996413874b993bc818d0be1faaafe479e",
                   "ed5cff51d1692e5f4520acd05864a095d0d09df28bd7d4d6fc5beabaab99df54",
                   "9d0f32fdec5477a85ef97363736b8daab9b5c80ee8952eb04bcd47afd74b1459",
@@ -290,7 +291,7 @@ for _name, _old in {
                      "d46e49a807afb27e68fdee6c949f2915b7a175e8fef39fe2cec4bac9911503ad"},
     "deck-polish-review": {"d2ea64c60fc0f5dfeb091a3581f111509bb482c57a28d0bd86dfab091e910f86"},
     "deck-template-fill": {"16881250fb2dfb3d170a049e4d916967dca041103dd9800bd1997cd38eff8399"},
-    "excel-model": {"0046e143af9cf7651df14903f0273f7916a0117da029ca2473e3d54527914606", "84d5858f84ebf0bcfcd95d644e23eece5da3054ab3c8f58530143d9233cb75bd", "9ab54b16ce3905cccd47936d7328bbdf8b594c51126040e50607f03cb077059b"},
+    "excel-model": {"09f61505b873dcd054d67c078e7c28c2bb40ceac99d536e333dd8ed0aefda71a", "974aee340e1345821b3b327a8deb58b01e46bef021d1e7f8262fe7a6401c2701", "0046e143af9cf7651df14903f0273f7916a0117da029ca2473e3d54527914606", "84d5858f84ebf0bcfcd95d644e23eece5da3054ab3c8f58530143d9233cb75bd", "9ab54b16ce3905cccd47936d7328bbdf8b594c51126040e50607f03cb077059b"},
     "feedback-synthesis": {"9758008219e2a763e8c805db24ee1a7c09554f994bbc1e8e43f92de775e57674"},
     "finance-dcf-valuation": {"19f57c710f1966944a43533e63e920350fe8d6dbef2892eec7c1fe9a1da4d758", "57d147c1a535dc4ea3eee405f7a338f43321d16a8cde12fa4d0da232fc87955c", "a711fdacaae10c16b9800c78ed2730a81c20bfb1bf16ef2adcce8d7727d513fe"},
     "finance-three-statement-model": {"058952880862221d5f5a256d590959ce6372347e5708935b168e3e7a486a0a66"},
