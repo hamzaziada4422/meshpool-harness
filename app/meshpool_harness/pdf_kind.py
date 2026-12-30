@@ -43,23 +43,48 @@ class _Page:
     long: int                                         # lines of 70 letters and more: running text
 
 
+def _sideways(tp) -> bool:
+    """Most of its letters are drawn up or down the page. Asked of the letters: a browser places each one by itself, so a page
+    of running text is a thousand narrow boxes, taller than wide, and an upright report was taken for wide slides."""
+    import pypdfium2.raw as raw
+    m, n, seen, up = raw.FS_MATRIX(), tp.count_chars(), 0, 0
+    for i in range(0, n, max(1, n // 200)):
+        if raw.FPDFText_IsGenerated(tp.raw, i) != 1 and raw.FPDFText_GetMatrix(tp.raw, i, m):
+            seen, up = seen + 1, up + (abs(m.b) > abs(m.a))
+    return up > seen / 2
+
+
+def _joined(lines: list) -> list:
+    """The boxes of one line as one box, where they follow each other with no more room than a space takes."""
+    out: list = []
+    for r in lines:
+        if out:
+            a, tall = out[-1], max(out[-1][3] - out[-1][1], r[3] - r[1])
+            if min(a[3], r[3]) - max(a[1], r[1]) > 0.4 * min(a[3] - a[1], r[3] - r[1]) and -0.3 * tall < r[0] - a[2] < 0.6 * tall:
+                out[-1] = (min(a[0], r[0]), min(a[1], r[1]), max(a[2], r[2]), max(a[3], r[3]))
+                continue
+        out.append(tuple(r))
+    return out
+
+
 def _page(page) -> _Page:
     w, h = page.get_size()
     tp = page.get_textpage()
     try:
         text = tp.get_text_range() or ""
         rects = [tp.get_rect(i) for i in range(min(tp.count_rects(), 3000))]
+        sideways = _sideways(tp)
     finally:
         tp.close()
     left, bottom = page.get_cropbox()[:2]
     if page.get_rotation() in (90, 270):              # get_size is of the page as shown, the text is placed as it was drawn
         w, h = h, w
     lines = [(a - left, b - bottom, c - left, d - bottom) for a, b, c, d in rects if c > a and d > b]
-    if sum(r[3] - r[1] for r in lines) > sum(r[2] - r[0] for r in lines):      # drawn sideways
+    if sideways:
         w, h, lines = h, w, [(b, a, d, c) for a, b, c, d in lines]
     elif not lines:
         w, h = page.get_size()
-    return _Page((w, h), lines, len(text.split()), sum(len(x.strip()) >= 70 for x in text.splitlines()))
+    return _Page((w, h), _joined(lines), len(text.split()), sum(len(x.strip()) >= 70 for x in text.splitlines()))
 
 
 def _full(p: _Page) -> bool:

@@ -193,3 +193,29 @@ def test_two_hundred_pages_are_looked_at_quickly(tmp_path):
     BF.contract(tmp_path / "x.pdf", 200)
     t0 = time.perf_counter()
     assert _kind(tmp_path / "x.pdf").pages == 200 and time.perf_counter() - t0 < 2
+
+
+def _letter_by_letter(p, size, lines, pt):
+    """As a browser prints: every letter placed by itself, so PDFium finds one narrow box for each."""
+    from reportlab.pdfgen import canvas
+    c = canvas.Canvas(str(p), pagesize=size)
+    for _ in range(4):
+        for i in range(lines):
+            x = 60.0
+            for ch in "Nile Foods sold 412,000 tonnes in the year, 6% more than the year before, and the margin rose.":
+                if x < size[0] - 70:
+                    t = c.beginText(x, size[1] - 70 - i * pt * 1.5)
+                    t.setFont("Helvetica", pt)
+                    t.textOut(ch)
+                    c.drawText(t)
+                x += c.stringWidth(ch, "Helvetica", pt) + 0.01
+        c.showPage()
+    c.save()
+
+
+def test_a_report_printed_from_a_browser_is_not_taken_for_wide_slides(tmp_path):
+    """Its letters are boxes taller than wide, and that was read as text running up the page: "its pages are wide like slides"."""
+    _letter_by_letter(tmp_path / "web.pdf", (595, 842), 40, 10)
+    assert _kind(tmp_path / "web.pdf", "add a page about pricing").kind == "report"
+    _letter_by_letter(tmp_path / "slides.pdf", (960, 540), 3, 24)
+    assert _kind(tmp_path / "slides.pdf", "add a slide about pricing").kind == "deck"
