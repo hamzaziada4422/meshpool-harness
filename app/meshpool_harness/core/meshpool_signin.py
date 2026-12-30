@@ -57,6 +57,12 @@ UNREACHABLE = "meshpool could not be reached. Check your internet connection, th
 NOT_READY_PROD = ("Sign-in is not switched on yet on meshpool's side. Nothing was changed. Try again later, or ask "
                   "your meshpool contact.")
 NOT_READY = "meshpool's sign-in service does not accept this app yet. Try again later, or ask your IT team."
+NO_SEAT = "This account has no seat in a workspace. Ask your workspace admin to add you."
+API_KEYS_DISABLED = "Your workspace does not allow keys for the app. Ask your workspace admin to turn them on."
+KEY_LIMIT_REACHED = ("You have the most keys allowed. Delete one you no longer use on meshpool.ai under API keys, "
+                     "then sign in again.")
+WORKSPACE_NOT_READY = "Your workspace is still being set up. Try again in a few minutes."
+SERVER_ERROR = "meshpool had a problem on its side. Try again in a few minutes."
 
 
 class SigninError(Exception):
@@ -369,6 +375,16 @@ def _error_words(body: dict, status: int) -> str:
         return STALE
     if err in ("invalid_client", "unauthorized_client", "unsupported_grant_type", "invalid_scope"):
         return NOT_SET_UP
+    if err == "no_seat":
+        return NO_SEAT
+    if err == "api_keys_disabled":
+        return API_KEYS_DISABLED
+    if err == "key_limit_reached":
+        return KEY_LIMIT_REACHED
+    if err == "workspace_not_ready":
+        return WORKSPACE_NOT_READY
+    if err == "server_error":
+        return SERVER_ERROR
     detail = err or ("HTTP " + str(status))
     return f"meshpool did not finish the sign-in ({detail}). Try again."
 
@@ -378,15 +394,17 @@ def _error_words(body: dict, status: int) -> str:
 _SAVE_LOCK = threading.Lock()
 
 
-def _save(tok: dict) -> dict:
+def _save(tok: dict, stopped=lambda: False) -> dict:
     """Take the key out of a token response and save it with first-run setup's own function. Returns no key."""
     key = C.clean_key(str(tok.get(KEY_FIELD) or ""))
     if not key:
         raise SigninError(NO_KEY)
     from meshpool_harness.ui import server as SV
     with _SAVE_LOCK:
-        r = SV.onboard({"provider": "meshpool", "key": key})
+        r = SV.onboard({"provider": "meshpool", "key": key}, stopped)
     if not r.get("ok"):
+        if stopped():
+            raise SigninError(DENIED)
         detail = str(r.get("detail") or "The key could not be checked.").replace(key, "[key]")
         raise SigninError("meshpool signed you in, but the key did not work: " + detail)
     LOG.info("meshpool sign-in finished; key saved")
@@ -403,6 +421,7 @@ def _save(tok: dict) -> dict:
 _LOCK = threading.Lock()
 _FLOWS: dict[str, dict] = {}            # state -> {verifier, redirect, t}
 _DONE: list = []                         # states of sign-ins that finished: a reload of the browser's last page says so again
+_STOPS = [0]                             # how often a sign-in was cancelled: one that is being finished sees it here
 LAST: dict = {"status": "idle", "message": ""}   # the latest browser sign-in, for the app to poll
 
 
@@ -442,6 +461,7 @@ def owns_state(state: str) -> bool:
 
 def finish(state: str, code: str | None, error: str | None = None) -> dict:
     """The browser came back. Check `state`, exchange the code, save the key. Raises SigninError in plain words."""
+    stops = _STOPS[0]
     with _LOCK:
         if any(secrets.compare_digest(str(state or "").encode(), k.encode()) for k in _DONE):
             return {"ok": True}
@@ -463,10 +483,11 @@ def finish(state: str, code: str | None, error: str | None = None) -> dict:
                                                "code_verifier": f["verifier"]})
         if status != 200:
             raise SigninError(_error_words(tok, status))
-        r = _save(tok)
+        r = _save(tok, lambda: _STOPS[0] != stops)
     except SigninError as e:
         with _LOCK:
-            LAST.update(status="error", message=str(e))
+            if _STOPS[0] == stops:               # after Stop there is nothing to report
+                LAST.update(status="error", message=str(e))
         LOG.info("meshpool sign-in did not finish")
         raise
     except Exception as e:  # noqa: BLE001 - a full disk, a settings file that cannot be written: the app must not wait on
@@ -486,7 +507,8 @@ def service_failed(message: str) -> bool:
     """True when a sign-in failed on meshpool's side (not set up, unreachable, no key, an unknown error), not because
     the user cancelled, waited too long or is not invited: the app then asks the service again next time."""
     m = str(message or "")
-    return m in (NOT_SET_UP, UNREACHABLE, NO_KEY, NOT_READY_PROD, NOT_READY) or m.startswith("meshpool did not finish the sign-in") or \
+    return m in (NOT_SET_UP, UNREACHABLE, NO_KEY, NOT_READY_PROD, NOT_READY, WORKSPACE_NOT_READY, SERVER_ERROR) or \
+        m.startswith("meshpool did not finish the sign-in") or \
         m.startswith("meshpool signed you in, but the key did not work")
 
 
@@ -510,6 +532,7 @@ def status() -> dict:
 
 def cancel() -> None:
     with _LOCK:
+        _STOPS[0] += 1
         _FLOWS.clear()
         LAST.clear()
         LAST.update(status="idle", message="")
