@@ -102,3 +102,51 @@ def test_a_joined_name_cell_in_a_workbook_and_a_word_file(here):
     for name in ("r.xlsx", "r.docx"):
         facts = D._facts(D._Source(name, name))[0]
         assert [f.label.split(",")[0].split(" ")[0] for f in facts] == ["North"] * 4 + ["South"] * 4, (name, [f.quote for f in facts])
+
+
+def test_a_message_names_the_file_and_the_unit_of_the_column(here):
+    """"uploads/a1b2/hospital.csv says 3,120 (CHF k)" for visits in thousands."""
+    import os
+    os.makedirs("uploads/a1b2")
+    files = {"uploads/a1b2/hospital.csv": "\"All amounts in CHF k\"\n\nSite,Visits 2025 (thousand),Income 2025\nLenz,3120,84200\nMurg,2475,61300\n"}
+    t = _trace(files, ("table", "Sites in 2025", [["Site", "Visits (thousand)", "Income, CHF m"], ["Lenz", "3,210", "84.2"], ["Murg", "2,475", "61.3"]]))
+    assert len(t.wrong) == 1 and len(t.traced) == 3, [(x.item.shown, x.state, x.why) for x in t.found]
+    said = _wrong(t)[0]
+    assert "hospital.csv says 3120 (k)" in said and "uploads" not in said and "CHF" not in said, said
+
+
+ANSWERS = [("shares", "Question,Yes,No\nWould buy again,62%,38%\nPrice is fair,55%,45%\n", "38%", "45%", "54%"), ("counts", "Question,Yes,No\nWould buy again,620,380\nPrice is fair,550,450\n", "380", "450", "540"),
+           ("only no", "Question,No\nWould buy again,380\nPrice is fair,450\n", "380", "450", "540"), ("not sure", "Question,In favour,No,Not sure\nWould buy again,620,310,70\nPrice is fair,550,390,60\n", "310", "390", "930")]
+
+
+@pytest.mark.parametrize("name,csv,first,second,wrong", ANSWERS, ids=[a[0] for a in ANSWERS])
+def test_a_column_of_the_answer_no_is_no_row_number(here, name, csv, first, second, wrong):
+    head, *rows = [r.split(",") for r in csv.strip().split("\n")]
+    many = sum(len(r) - 1 for r in rows)
+    t = _trace({"s.csv": csv}, ("table", "Answers", [head, *rows]))
+    assert len(t.traced) == t.total == many
+    rows[1][head.index("No")] = wrong
+    t = _trace({"s.csv": csv}, ("table", "Answers", [head, *rows]))
+    assert t.total == many and [x.item.shown for x in t.wrong] == [wrong] and second in _wrong(t)[0]
+
+
+@pytest.mark.parametrize("head,ids", [("No", ["1", "2", "3"]), ("No.", ["104", "271", "330"]), ("Nr", ["1001", "1002", "1005"]), ("Shop no.", ["12", "7", "31"])])
+@pytest.mark.parametrize("first", [True, False])
+def test_a_column_of_numbers_of_rows_is_still_left_out(here, head, ids, first):
+    rows = [["Shop", "Sales"], ["Alba", "42"], ["Brisa", "30"], ["Cala", "12"]]
+    rows = [[n, *r] if first else [r[0], n, r[1]] for n, r in zip([head, *ids], rows)]
+    t = _trace({"s.csv": "\n".join(",".join(r) for r in rows)}, ("table", "Shops", rows))
+    assert [x.item.shown for x in t.traced] == ["42", "30", "12"] and t.total == 3
+
+
+@pytest.mark.parametrize("ours,theirs", [("Queue time hours", "Queue time, hours"), ("Queue time (hours)", "Queue time hours"), ("Queue time in hours", "Queue time hours"), ("Queue time hours", "Queue time hours")])
+def test_a_name_that_ends_in_its_unit_of_time(here, ours, theirs):
+    files = {"s.csv": f'Measure,2024,2025\n"{theirs}",24.1,22.8\nAverage stay days,5.2,4.9\n'}
+    for shown, state in (("22.8", "traced"), ("28.2", "wrong")):
+        t = _trace(files, ("table", "Service", [["", "2024", "2025"], [ours, "24.1", shown], ["Average stay (days)", "5.2", "4.9"]]))
+        assert [x.state for x in t.found] == ["traced", state, "traced", "traced"], [(x.item.shown, x.state, x.why) for x in t.found]
+
+
+def test_sick_days_are_still_a_name(here):
+    t = _trace({"s.csv": "Measure,2024,2025\nSick days,9.1,8.4\nWorking days,251,250\n"}, ("table", "People", [["", "2024", "2025"], ["Sick days", "9.1", "8.4"], ["Working days", "251", "250"]]))
+    assert len(t.traced) == 4
