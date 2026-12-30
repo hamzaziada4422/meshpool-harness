@@ -346,13 +346,28 @@ def fingerprint(path) -> tuple[str | None, dict]:
             else document_fingerprint(path))
 
 
-def note_rebuild(state: dict, file: str, fp, passes) -> int:
+def version(path) -> str:
+    """A mark of all an Office file holds (words, formulas, colours), without the time of its save; "" when it can't be read."""
+    import zipfile
+    try:
+        with zipfile.ZipFile(str(path)) as z:
+            return hashlib.md5(repr(sorted((i.filename, i.CRC) for i in z.infolist() if not i.filename.startswith("docProps/"))).encode()).hexdigest()
+    except (OSError, zipfile.BadZipFile):
+        return ""
+
+
+def note_rebuild(state: dict, file: str, fp, passes, mark: str = "", checked: bool = True) -> int:
     """Book one rebuild of `file`; the count of rebuilds in a row that changed neither its main results (fp) nor how much
-    the checker found. A rebuild with neither known counts as a change: no evidence is not proof of no progress."""
+    the checker found. A rebuild with neither known counts as a change: no evidence is not proof of no progress. A version the
+    file never had before (mark) counts only when a checker looked at it and found as much as before: slide after slide
+    given its new words, or its colours, moves no figure and is work all the same."""
     prev = state.get(file)
     known = fp is not None or passes is not None
-    same = prev["same"] + 1 if prev is not None and known and prev["fp"] == fp and prev["passes"] == passes else 0
-    state[file] = {"fp": fp, "passes": passes, "same": same}
+    same = 0
+    marks = prev["marks"] if prev else set()
+    if prev is not None and known and prev["fp"] == fp and prev["passes"] == passes:
+        same = prev["same"] + (not mark or mark in marks or checked)
+    state[file] = {"fp": fp, "passes": passes, "same": same, "marks": marks | {mark}}
     return same
 
 
@@ -668,7 +683,8 @@ class ReviewLoopMixin:
             last = g.get("checker_last") or {}
             for p in self._deliverables_changed(g):
                 fp, shown = fingerprint(p)
-                same = note_rebuild(state, str(p), fp, last.get("failed"))
+                same = note_rebuild(state, str(p), fp, last.get("failed"), version(p), bool(last) and last is not g.get("rb_checked"))
+                g["rb_checked"] = last
                 if same < n:
                     continue
                 vals = ", ".join(f"{k} {v:,.4g}" if isinstance(v, float) else f"{k} {v}" for k, v in shown.items())

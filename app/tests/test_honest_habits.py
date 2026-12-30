@@ -96,3 +96,34 @@ def test_what_goes_nowhere_ends_in_the_other_guards_too(tmp_path):
         (tmp_path / str(i)).mkdir()
         r = _go(tmp_path / str(i), steps, "Is this right?", files={"none.txt": "nothing\n"})
         assert r.ran < 130 and r.told, (i, r.ran)
+
+
+# ---- the guards the thirty tasks found: saves, office tools, checks -----------------------------------------------------------
+def _book(d, sheets=8):
+    from openpyxl import Workbook
+    b = Workbook()
+    for n in range(sheets):
+        s = b.create_sheet(f"Store {n}")
+        s.append(["Rent", 100 + n])
+        s.append(["Value per share", 12.5])
+    b.save(d / "stores.xlsx")
+
+
+def _steps_on_a_book(tmp_path, steps, ask, loop="desktop"):
+    d = tmp_path / "in"
+    d.mkdir()
+    _book(d)
+    return _go(tmp_path, [H.sh("cp ../in/stores.xlsx ."), *steps], ask, loop)
+
+
+def test_colours_put_on_a_workbook_sheet_by_sheet_are_not_a_build_that_stands_still(tmp_path):
+    """No figure moves in fourteen saves, and none should: building was off after the fifth."""
+    paint = [H.py(f"from openpyxl import load_workbook\nfrom openpyxl.styles import PatternFill\nb = load_workbook('stores.xlsx')\nb['Store {n % 8}']['{'AB'[n // 8]}1'].fill = "
+                  f"PatternFill('solid', fgColor='DDEEFF')\nb.save('stores.xlsx')\nprint('done')") for n in range(14)]
+    _left_alone(_steps_on_a_book(tmp_path, paint, "Give each sheet a blue heading"))
+
+
+def test_the_same_save_again_and_again_still_ends(tmp_path):
+    same = [H.py(f"# try {n}\nfrom openpyxl import load_workbook\nb = load_workbook('stores.xlsx')\nb['Store 1']['B1'] = 101\nb.save('stores.xlsx')") for n in range(30)]
+    r = _steps_on_a_book(tmp_path, same, "Correct the rent of store 1")
+    assert r.ran <= 10 and any("building is off" in t for _, t in r.told), (r.ran, r.told)
