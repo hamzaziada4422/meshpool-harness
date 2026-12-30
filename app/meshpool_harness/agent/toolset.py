@@ -219,7 +219,8 @@ def kinds(text: str) -> set:
     if _MEMORY.search(t):
         out.add("memory")
     adds = OI.new_slides(own) and OI.adds_slides(full)
-    if question(own) and not adds:
+    page = OI.adds_page(full)
+    if question(own) and not adds and not page:
         return out
     if _FINANCE.search(t):
         out.add("finance")
@@ -248,6 +249,10 @@ def kinds(text: str) -> set:
         out.add("document")
     if adds:
         out = out - {"deck"} | {"deck add", "deck edit"}
+    if page:                                                # a page in a contract, a report or a form in PDF
+        out.add("pdf")
+        if OI.pdf_slides(full):
+            out |= {"deck add"}
     if any(k.startswith("deck") for k in out):
         if _TEMPLATE.search(t) and (named or edit):
             out.add("template")
@@ -349,6 +354,19 @@ def deck_sent(messages) -> str:
     return ""
 
 
+def pdf_sent(messages) -> str:
+    """The PDF in the person's earlier messages, when it is the newest file they sent; "" for none."""
+    from meshpool_harness import office_intent as OI
+    for m in reversed([x for x in messages or [] if isinstance(x, dict) and x.get("role") == "user"]):
+        own = _own_words(m)
+        for line in reversed([x.split(": ", 1)[1] for x in _ATTACHED.findall(own)] + OI._FILE.findall(_ATTACHED.sub("", own))):
+            if re.search(r"\.pdf(?!\w)", line, re.I):
+                return line
+            if OI._OTHER_FILE.search(line):
+                return ""
+    return ""
+
+
 def _in_folder(root, like=None):
     """The kind of the office files in the chat's folder ("" for none, "document" when there are several kinds). like: only
     whether a file with such an ending is there."""
@@ -397,6 +415,8 @@ def start(agent, asked: str, deck: str = "", how: str = "engine") -> None:
         elif _in_folder(getattr(agent, "root", None), OI._SENT_DECK):
             jobs = jobs | {"deck add"}
     kind, then, used, waits = before(said)
+    if "pdf" not in jobs and OI.adds_page(own, pdf_sent(said) or not kind and _in_folder(getattr(agent, "root", None), re.compile(r"\.pdf$", re.I))):
+        jobs = jobs | {"pdf"}
     follows = _follows(own, said, waits)
     if getattr(agent, "office_revisions", False):
         jobs.add("document edit")

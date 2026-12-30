@@ -3786,15 +3786,19 @@ def _same_words(markdown: str) -> Path | None:
 
 
 def make_pdf(markdown: str, filename: str = "document.pdf", title: str | None = None, _named: bool | None = None,
-             paper: str | None = None, brand: str | None = None, _path: Path | None = None):
-    """The pages are laid out in agent/doc_pdf.py. brand: as in make_document."""
+             paper: str | None = None, brand: str | None = None, _path: Path | None = None, insert_into: str | None = None,
+             after=None, _like=None):
+    """The pages are laid out in agent/doc_pdf.py. brand: as in make_document. insert_into: a PDF that is there, which gets
+    the text as a new page behind page `after` (_page_into); _like is how the page beside it looks."""
     from reportlab.lib.pagesizes import A4, LETTER
     from meshpool_harness.agent import doc_pdf as DP
     markdown, title = _clean_md(markdown), _clean(title) or None
     if not markdown.strip():
         return ("Not made: the call had no text, so no PDF was written. Call make_pdf again with the whole text as "
                 "Markdown in `markdown`.", True)
-    twin = _same_words(f"{title or ''}\n{markdown}") if _path is None and brand != "" else None
+    if insert_into:
+        return _page_into(markdown, filename, title, str(insert_into), after)
+    twin = _same_words(f"{title or ''}\n{markdown}") if _path is None and brand != "" else None      # _path: a conversion, or a page for a PDF
     if twin and (key := (_scope(), str(getattr(_CALL, "asked", None) or ""), str(twin))) not in _TOLD_SAME:
         _TOLD_SAME[key] = True                            # said once: a PDF that is meant to differ is made at the second call
         while len(_TOLD_SAME) > 200:
@@ -3803,7 +3807,9 @@ def make_pdf(markdown: str, filename: str = "document.pdf", title: str | None = 
                 f"path \"{twin}\": it keeps the look and the words. If this PDF is meant to differ from it, call make_pdf again.", True)
     markdown = _drop_title_heading(markdown, title)
     spec, footer = {}, None
-    if brand != "":                                       # "" is a conversion: the text as written
+    if _like:                                             # the look of the PDF it goes into, never a brand's
+        spec = {"colors": {"primary": _like.head_ink or _like.ink or "000000"}, "fonts": {"minor": _like.font, "major": _like.font}}
+    elif brand != "":                                     # "" is a conversion: the text as written
         try:
             if str(APP) not in sys.path:
                 sys.path.insert(0, str(APP))
@@ -3815,8 +3821,8 @@ def make_pdf(markdown: str, filename: str = "document.pdf", title: str | None = 
             swallowed(_e, "agent.office_mcp_server.make_pdf.brand")
     fonts = _pdf_font(DP.base_text(markdown + (title or "") + (footer or "")))
     try:
-        pages = DP.Pages(markdown, title, LETTER if page_size(paper) == "Letter" else A4, fonts, _pdf_image,
-                         lambda text: _pdf_chart(text, fonts[0]), spec, footer)
+        pages = DP.Pages(markdown, title, _like.size if _like else LETTER if page_size(paper) == "Letter" else A4, fonts, _pdf_image,
+                         lambda text: _pdf_chart(text, fonts[0]), spec, footer, _like)
         pages.compose()
     except (ValueError, KeyError, TypeError) as e:
         if "chart" not in str(e) and "label" not in str(e) and "```chart" not in markdown:
@@ -3848,7 +3854,87 @@ def make_pdf(markdown: str, filename: str = "document.pdf", title: str | None = 
         note = (f" The first try failed because {why}, so it was made again with {n} part{'s' if n != 1 else ''} "
                 "left out; tell the user which part is missing and offer to add it in a smaller form.") if n else \
             f" The first try failed because {why}; the second try worked."
-    return f"Saved the PDF: {path}{_pictures_note(pages.left_out)}{note}{_length_note(path, title or '', markdown) if brand != '' else ''}", False
+    return f"Saved the PDF: {path}{_pictures_note(pages.left_out)}{note}{_length_note(path, title or '', markdown) if brand != '' and not _like else ''}", False
+
+
+_PUT_IN: dict = {}                     # (chat, message) -> [(the PDF it went into, first heading, the file made, the person's own file)]
+
+
+def _page_into(markdown: str, filename: str | None, title: str | None, into: str, after):
+    """The text as a new page of a PDF that is there (meshpool_harness/pdf_page.py): a copy with the page in it, every other page
+    as it was. Slides get a slide in their own look from add_slides; when it isn't clear what the file is, a page is what
+    changes least, and the answer says so."""
+    import tempfile
+
+    from meshpool_harness import pdf_kind, pdf_page as PP
+    from meshpool_harness.agent.mcp_stdio import stop_check
+    from meshpool_harness.docread import MORE
+    src = _resolve(into)
+    if not src.is_file():
+        named, sent = _sent_like(into)
+        if named is None:
+            pdfs = [f for f in sent if f.suffix.lower() == ".pdf"]
+            return (f"No page was put in: there is no file {into}. " + ("The PDFs sent in this chat: " + ", ".join(f'"{f}"' for f in pdfs[-4:]) + ". Call make_pdf "
+                    "again with that path in insert_into." if pdfs else "Look in the folder for the PDF, and call make_pdf with its path in insert_into.")), True
+        src = named
+    if not MORE.is_pdf(MORE.head_of(src, 1024), src.name) and src.suffix.lower() != ".pdf":
+        return (f"No page was put in: {src.name} is not a PDF. For a Word file use edit_office_file, for a deck add_slides."), True
+    if why := PP.refuses(src):
+        return f"{why}" if str(why).startswith("No page") else f"No page was put in. {why}", True
+    asked = str(getattr(_CALL, "asked", None) or "")
+    kind, scope = pdf_kind.kind(src, asked), (_scope(), asked.strip())
+    if kind.kind == "deck" and _soffice() and (told := (*scope, "slides", str(src))) not in _TOLD_SAME:
+        _TOLD_SAME[told] = True
+        return (f"Not made yet: {src.name} is slides. {kind.why} add_slides (deck \"{src}\") puts in a slide in the deck's own look. If the user wants this "
+                "text as a plain page in the PDF all the same, call make_pdf again."), True
+    n = kind.pages
+    try:
+        at = n if after in (None, "") else int(str(after).strip())
+    except ValueError:
+        at = -1
+    if not 0 <= at <= n:
+        return (f"No page was put in: after is the number of the page the new one comes behind, from 0 (in front of the first) to {n} (at the end). "
+                f"{src.name} has {n} pages."), True
+    mine = _PUT_IN.setdefault(scope, []) if scope[1] else []
+    while len(_PUT_IN) > 200:
+        _PUT_IN.pop(next(iter(_PUT_IN)))
+    head = next((ln.strip("# *").casefold() for ln in [title or "", *markdown.split("\n")] if ln.strip()), "")
+    again = next((x for x in mine if x[0] == str(src) and x[1] == head and x[2].is_file()), None)       # the same page, put right
+    goes_on = next((x for x in mine if x[2] == src), None)                                             # one more page for this message
+    own = goes_on[3] if goes_on else src.name
+    with tempfile.TemporaryDirectory(prefix="meshpool-new-page-", ignore_cleanup_errors=True) as tmp:
+        page = Path(tmp) / "page.pdf"
+        look = PP.look_at(src, at)
+        said, failed = make_pdf(markdown, page.name, title, _path=page, _like=look)
+        if failed:
+            return said, True
+        stem = re.sub(r"(?: \(updated\))?(?: \(\d+\)| v\d+)?$", "", src.stem) or src.stem
+        given = "" if Path(str(filename or "")).name.casefold() in ("document.pdf", src.name.casefold(), own.casefold()) else str(filename or "")
+        out = again[2] if again else src if goes_on else _dest(given or None, f"{stem} (updated).pdf", ".pdf", bool(given), exact=True)
+        try:
+            if out.is_file():
+                from meshpool_harness import pdfium_lock as PL
+                PL.release(out)
+            got = PP.put_in(src, page, at, out, stop_check())
+        except PP.PageError as e:
+            return str(e), True
+        except Exception as e:  # noqa: BLE001 - a PDF pypdf can't write again
+            return _err(e, "make_pdf", "No page was put in: ") + f". {src.name} is as it was.", True
+    if not again:
+        mine.append((str(src), head, out, own))
+    lines = [f"Saved the PDF: {out}{said.split(str(page), 1)[-1]}", f"Tell the user: {PP.words(got, own, kind.why if kind.kind == 'unclear' else '', look.numbered)}"]
+    if after in (None, "") and n > 1:
+        lines.append(f"`after` was not given, so it went to the end, behind page {n}. If it belongs elsewhere (a contract ends with its signatures), call make_pdf again "
+                     "with the same text and after.")
+    if len(got.pages) > 1:
+        lines.append(f"The text fills {len(got.pages)} pages. If one page was asked for, call make_pdf again with the same insert_into, after and heading and a shorter text: "
+                     "it takes the place of this one.")
+    other = [x for x in mine if x[0] == str(src) and x[2] != out and x[2].is_file()]
+    if other and not goes_on:
+        lines.append(f"The page made before this one is only in {other[-1][2].name}. To have both in one file, call make_pdf with insert_into \"{other[-1][2]}\" and this text.")
+    else:
+        lines.append(f"One more page: call make_pdf with insert_into \"{out}\". Look at page {got.pages[0]} with view_output before you say it is done.")
+    return "\n".join(lines), False
 
 
 def _pictures_note(left_out: list) -> str:
@@ -4126,8 +4212,14 @@ def _into_pdf_deck(src: Path, new):
     if is_pdf:
         kind = pdf_kind.kind(src, asked)
         if kind.kind == "report":
-            return (f"Nothing was added: {src.name} is a document, not slides. {kind.why} Tell the user that, and ask whether they want a page in "
-                    "the PDF or slides about what it says (make_deck)."), True
+            return (f"Nothing was added: {src.name} is a document, not slides. {kind.why} Put the text in as a page: call make_pdf with insert_into \"{src}\", "
+                    "and tell the user it is a page and not a slide."), True
+        key = (_scope(), asked.strip(), "slide", str(src))
+        if kind.kind == "unclear" and kind.pages and (kind.per_sheet > 1 or key not in _TOLD_SAME):      # a page changes least
+            _TOLD_SAME[key] = True
+            return (f"Nothing was added yet: it isn't clear whether {src.name} is slides or a report. {kind.why} The safe way is a page: call make_pdf with "
+                    f"insert_into \"{src}\", which leaves every other page as it is." + ("" if kind.per_sheet > 1 else " Call add_slides again only if the user said "
+                    "that these are slides.")), True
         if kind.pages == 0:
             return f"Nothing was added: {src.name} could not be read. {kind.why}", True
     sha = DA.sha_of(src) if is_pdf else DA.origin(src)[0]
@@ -4828,8 +4920,8 @@ TOOLS = {
                          "name cells as read), insert_rows, delete_rows, set_format.",
                          {"path": S, "operations": {"type": "array", "items": {"type": "object"}, "description": SLIDE_STEPS},
                           "output": S, "in_place": {"type": "boolean"}}, ["path", "operations"]),
-    "make_pdf": (make_pdf, "Save a new text, written in Markdown, as a PDF (`filename`), never one from a file that is there already. A fenced ```chart block with JSON {\"type\": bar|line|pie, \"title\", \"labels\", \"values\" or \"series\"} draws a chart; ![caption](file.png) embeds an image.",
-                 {"markdown": S, "filename": S, "title": S, "paper": PAPER, "brand": S}, ["markdown"]),
+    "make_pdf": (make_pdf, "Save a new text, written in Markdown, as a PDF (`filename`), never one from a file that is there already. A fenced ```chart block with JSON {\"type\": bar|line|pie, \"title\", \"labels\", \"values\" or \"series\"} draws a chart; ![caption](file.png) embeds an image. \"Add a page\" to a contract, report or form in PDF: `insert_into` is that PDF, and the text becomes a page in its look behind page `after` (0: first); all other pages stay as they are, in a new file.",
+                 {"markdown": S, "filename": S, "title": S, "paper": PAPER, "brand": S, "insert_into": S, "after": {"type": "integer"}}, ["markdown"]),
     "convert_document": (convert_document, "Convert a document to another format (docx, pptx, xlsx, md to pdf; pdf to "
                          "docx; a pdf of slides to an editable pptx). `to` is the target extension; `output` names the result.",
                          {"path": S, "to": S, "output": S}, ["path", "to"]),

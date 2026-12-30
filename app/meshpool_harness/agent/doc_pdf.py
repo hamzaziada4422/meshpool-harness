@@ -127,11 +127,14 @@ class Pages:
     """One PDF: compose() makes its parts, build() writes them (twice when page numbers or a contents list need it)."""
 
     def __init__(self, markdown: str, title: str | None, page: tuple, fonts: tuple[str, str], picture, chart,
-                 brand: dict | None = None, footer: str | None = None):
+                 brand: dict | None = None, footer: str | None = None, like=None):
+        """like: a page of a PDF that is there (pdf_page.Look), for a page that goes in beside it: its margins and the sizes of
+        its type are taken over, and the page is neither turned on its side nor numbered."""
         from reportlab.lib import colors
         from reportlab.lib.styles import ParagraphStyle
         self.md, self.title, self.fonts, self.picture, self.chart, self.footer = markdown, title, fonts, picture, chart, footer
         self.blocks, self.refs = M.read(markdown)
+        self.up = min((b.level for b in self.blocks if b.kind == "heading"), default=1) - 1 if like else 0      # "## Prices" alone leads its page
         self.reg, self.bold = fonts
         _slanted(*fonts)
         c, f = (brand or {}).get("colors") or {}, (brand or {}).get("fonts") or {}
@@ -144,22 +147,34 @@ class Pages:
         self.rtl = RTL.is_rtl(M.plain(re.sub(r"\S+@\S+|https?://\S+", "", markdown)))
         self.left_out: list[str] = []
         self.notes: list[str] = []                         # footnote labels in the order they are cited
-        self.pagesize = page
-        self.width = page[0] - 2 * MARGIN
-        if any(b.kind == "table" and not self._columns(b, self.width)[2] for b in self.blocks) and page[0] < page[1]:
+        self.pagesize, self.like = page, like
+        self.left, self.top, self.right, self.foot = like.margins if like else (MARGIN,) * 4
+        self.width = page[0] - self.left - self.right
+        if not like and any(b.kind == "table" and not self._columns(b, self.width)[2] for b in self.blocks) and page[0] < page[1]:
             self.pagesize = (page[1], page[0])             # a table too wide for the upright page: turned on its side
             self.width = page[1] - 2 * MARGIN
-        self.height = self.pagesize[1] - 2 * MARGIN
-        base = dict(fontName=self.reg, fontSize=10.5, leading=14.5, spaceAfter=7, allowWidows=0, allowOrphans=0,
-                    bulletFontName=self.reg, bulletFontSize=10.5)
+        self.height = self.pagesize[1] - self.top - self.foot
+        pt, lead = (like.body, like.leading) if like else (10.5, 14.5)
+        self.pt = pt
+        base = dict(fontName=self.reg, fontSize=pt, leading=lead, spaceAfter=like.between if like else 7, allowWidows=0, allowOrphans=0,
+                    bulletFontName=self.reg, bulletFontSize=pt)
+        if like and like.ink:
+            base["textColor"] = colors.HexColor(like.ink)
         self.body = ParagraphStyle("body", **base)
         self.head = {k: ParagraphStyle(f"h{k}", parent=self.body, fontName=head[1], fontSize=s, leading=s * 1.25,
-                                       spaceBefore=a, spaceAfter=5, textColor=self.colour)
-                     for k, (s, a) in enumerate([(21, 0), (16, 14), (13, 13), (11.5, 10), (10.5, 8)])}
-        self.head[0].spaceAfter = 10
-        self.small = ParagraphStyle("small", parent=self.body, fontSize=9, leading=12, spaceAfter=4)
+                                       spaceBefore=a, spaceAfter=like.after_head if like else 5, textColor=self.colour)
+                     for k, (s, a) in enumerate(self._head_sizes())}
+        self.head[0].spaceAfter = max(10, self.head[1].spaceAfter)
+        self.small = ParagraphStyle("small", parent=self.body, fontSize=min(9, pt), leading=min(9, pt) * 4 / 3, spaceAfter=4)
         self.at: dict[int, int] = {}                       # heading -> its page, from the first pass
         self.total = 0
+
+    def _head_sizes(self) -> list[tuple[float, float]]:
+        """(size, room above) of the title and of each level of heading; beside a page that is there, its own heading leads."""
+        if not self.like:
+            return [(21, 0), (16, 14), (13, 13), (11.5, 10), (10.5, 8)]
+        top, pt = max(self.like.heading, self.pt), self.pt
+        return [(top, 0), (top, pt * 1.2), (pt + (top - pt) * 0.4, pt * 1.1), (pt, pt), (pt, pt * 0.8)]
 
     # ---- text --------------------------------------------------------------------------------------------------
     def markup(self, spans: list, font: str | None = None, size: float = 10.5) -> str:
@@ -331,6 +346,8 @@ class Pages:
         """The title's style, a little smaller when that keeps one last word from standing on a line of its own."""
         from reportlab.pdfbase.pdfmetrics import stringWidth
         st = self.head[0]
+        if self.like:
+            return st
         size = next((s for s in (21, 20, 19, 18, 17) if stringWidth(RTL.shape(M.plain(self.title)), st.fontName, s) <= self.width - 1), 21)
         return st if size == 21 else st.clone("title", fontSize=size, leading=size * 1.25)
 
@@ -353,7 +370,7 @@ class Pages:
             if b.gap >= 2 and not b.sign:
                 out.append(Spacer(1, min(90, 14 * b.gap)))
             if b.kind == "heading":
-                p = self.para(b.text, self.head[min(b.level, 4)])
+                p = self.para(b.text, self.head[min(b.level - (0 if level else self.up), 4)])
                 if not level:
                     p._head = (b.level, M.plain(b.text, self.refs), self.count)
                     self.count += 1
@@ -475,7 +492,7 @@ class Pages:
         self.at, self.total = {}, 0
         first = io.BytesIO()
         self.total = self._write(first, (refit or list)(self.compose()))
-        if self.total > PAGES_UNNUMBERED or any(b.kind == "toc" for b in self.blocks):
+        if self.total > PAGES_UNNUMBERED and not self.like or any(b.kind == "toc" for b in self.blocks):
             first = io.BytesIO()
             self._write(first, (refit or list)(self.compose()))
         Path(target).write_bytes(first.getvalue())
@@ -496,6 +513,9 @@ class Pages:
                 self.canv.addOutlineEntry(h[1] or " ", f"h{h[2]}", lv, closed=lv > 0)
 
         def foot(canv, doc):
+            if self.like:
+                self.like.draw_running(canv, self.reg)
+                return
             text = self.footer or ""
             if self.total > PAGES_UNNUMBERED:
                 num = f"صفحة {doc.page} من {self.total}" if self.rtl else f"Page {doc.page} of {self.total}"
@@ -507,10 +527,10 @@ class Pages:
                 canv.drawCentredString(self.pagesize[0] / 2, MARGIN * 0.55, RTL.visual(text))
                 canv.restoreState()
         title = self.title or next((t for _, t in M.headings(self.blocks)), None)
-        doc = Doc(target, pagesize=self.pagesize, leftMargin=MARGIN,
-                  rightMargin=MARGIN, topMargin=MARGIN, bottomMargin=MARGIN, title=title or "Document")
+        doc = Doc(target, pagesize=self.pagesize, leftMargin=self.left,
+                  rightMargin=self.right, topMargin=self.top, bottomMargin=self.foot, title=title or "Document")
         doc.addPageTemplates(PageTemplate(id="p", onPage=foot, frames=[
-            Frame(MARGIN, MARGIN, self.width, self.height, leftPadding=0, rightPadding=0, topPadding=0, bottomPadding=0)]))
+            Frame(self.left, self.foot, self.width, self.height, leftPadding=0, rightPadding=0, topPadding=0, bottomPadding=0)]))
         doc.build(flow)
         return doc.page
 
@@ -531,7 +551,7 @@ def _toc_line():
             return self.width, self.height
 
         def draw(self):
-            c, p, size = self.canv, self.p, 10.5
+            c, p, size = self.canv, self.p, self.p.pt
             page = str(p.at.get(self.key, ""))
             inset, room = 14 * self.level, self.width - 14 * self.level - 30
             font = p.bold if self.level == 0 else p.reg

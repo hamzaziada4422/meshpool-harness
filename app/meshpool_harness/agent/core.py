@@ -4004,6 +4004,9 @@ def _office_card(name: str, args: dict, root) -> tuple[str, list]:
         return "Make a new PowerPoint deck" + (f", {base(args.get('save_as'))}" if args.get("save_as") else "") + using, [new_file]
     if tool == "make_document":
         return "Make a Word document" + (f", {base(args.get('filename'))}" if args.get("filename") else ""), [new_file]
+    if tool == "make_pdf" and args.get("insert_into"):
+        src = base(args.get("insert_into"))
+        return f"Put a page into {src}", [f"In a copy. All its other pages stay as they are, and {src} itself is not changed."]
     if tool == "make_pdf":
         return "Make a PDF" + (f", {base(args.get('filename'))}" if args.get("filename") else ""), [new_file]
     if tool == "add_slides":
@@ -5435,12 +5438,12 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
         if deck:
             self.office_on = True
         if self._office_direct_raw() and not self.office_engines:   # decided here, before the turn: fixed for the turn
-            from meshpool_harness.office_intent import adds_slides, wants_revisions
+            from meshpool_harness.office_intent import adds_page, adds_slides, wants_revisions
             if TS.engines(asked) or deck or adds_slides(asked, TS.deck_sent(self.messages)):  # a new deck, report or model: the engines join, and stay
                 self.office_engines = self.office_on = True
             else:                                            # Word tracked changes or comments: edit_office_file joins
                 self.office_revisions = wants_revisions(asked)   # for this message only
-                if self.office_revisions:
+                if self.office_revisions or adds_page(asked, TS.pdf_sent(self.messages)):   # a page into a PDF: make_pdf
                     self.office_on = True
         TS.start(self, asked, deck, how)                          # this message's tools: fixed for the turn, they only grow
         if self._office_direct_raw() and os.environ.get("MH_WORK_OFFICE_STYLE", "c171") == "c171":

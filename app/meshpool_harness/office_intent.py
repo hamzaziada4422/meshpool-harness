@@ -489,9 +489,10 @@ _ADD_NOT = re.compile(r"(?<!why )\b(?:do(?:n'?t| not)|never|without|no need (?:t
                       r"\b(?:slides?|diapos?(?:itives?)?)\b|(?<!\w)(?:لا|ما|بدون|بلا|من غير|مش|مو)\s+(?:\w+\s+){0,3}?(?:شريحه|شرائح|سلايد\w*)", re.I)
 _ADD_ASKS = re.compile(r"^\W*(?:(?:hi|hey|hello|ok|okay|so|and|please)\W+)*(?:what(?! about\b)|why(?! (?:not|don'?t)\b)|how(?! about\b)|where|when|who|which|is|are|was|does|do (?:i|we|you think)|did|has|have|"
                        r"should|explain|comment|pourquoi|combien|est-ce qu'il y a|كيف|ازاي|هل (?:يوجد|هناك|في|فيه)|ليش|ليه|لماذا|كم|ما هي|ماذا|ايش|وين|اين|فين)(?!\w)[^.!?؟\n]*[?؟]?\s*$", re.I)
-_ALMOST = {"slide": ("slide", "slides"), "add": ("add",), "insert": ("insert",), "another": ("another",)}
+_ALMOST = {"slide": ("slide", "slides"), "page": ("page", "pages"), "add": ("add",), "insert": ("insert",), "another": ("another",)}
 _REAL = {"side", "sides", "slice", "slices", "slicer", "slime", "glide", "glides", "slider", "sliders", "sliced", "bride", "pride", "guide", "slit", "slip", "sled", "solid", "ideas",
-         "asides", "aside", "inset", "insets", "invert", "inserts", "inserted", "dad", "and", "dada", "other", "others", "mother", "bother", "idle", "sidle", "elide", "deals", "leads", "ideal"}
+         "asides", "aside", "inset", "insets", "invert", "inserts", "inserted", "dad", "and", "dada", "other", "others", "mother", "bother", "idle", "sidle", "elide", "deals", "leads", "ideal",
+         "paige", "pager", "pagers", "paged", "gape", "gapes", "pare", "pace", "paces"}
 _LINES = re.compile(r"(?m)^(?:Attached files \(in [^)\n]*\): |The user's own files? (?:is|are) at: ).*$")
 _SENT_DECK = re.compile(r"\.(?:pptx?|pptm|potx|pdf)(?![\w])", re.I)
 _THIS_DECK = re.compile(r"\b(?:the|this|that|my|our|same) (?:[\w-]+ )?(?:deck|presentation|slides|slideshow|power ?point)\b|\b(?:la|cette|ma|notre) pr[eé]sentation\b|"
@@ -510,14 +511,14 @@ def _spelled(t: str) -> str:
     words = re.findall(r"(?<![\w./\\-])[a-z]{2,9}(?![\w./\\-])", t)
     put = {}
     for w in dict.fromkeys(words):
-        if w in _REAL or w in ("slide", "slides", "add", "insert", "another"):
+        if w in _REAL or w in ("slide", "slides", "page", "pages", "add", "insert", "another"):
             continue
         for right, forms in _ALMOST.items():
             hit = next((f for f in forms if sorted(f) == sorted(w) or right != "add" and w[0] == f[0] and SequenceMatcher(None, f, w).ratio() >= 0.85), "")
             if hit or right == "add" and re.fullmatch(r"ad|aad|addd|ads(?= a)|ading|adding", w):
                 put[w] = hit or right
                 break
-    if put.get("ad") and not re.search(r"\bad\W+(?:in\W+)?(?:an?|one|two|another|some|new|more|slides?)\b", re.sub(r"[a-z]+", lambda m: put.get(m[0], m[0]) if m[0] != "ad" else "ad", t)):
+    if put.get("ad") and not re.search(r"\bad\W+(?:in\W+)?(?:an?|one|two|another|some|new|more|slides?|pages?)\b", re.sub(r"[a-z]+", lambda m: put.get(m[0], m[0]) if m[0] != "ad" else "ad", t)):
         put.pop("ad")                                      # "an ad for the new store"
     return re.sub(r"(?<![\w./\\-])[a-z]{2,9}(?![\w./\\-])", lambda m: put.get(m[0], m[0]), t) if put else t
 
@@ -560,6 +561,61 @@ def adds_slides(text: str, deck="") -> bool:
         return True
     sent = [m.group(0).split(": ", 1)[1] for m in _LINES.finditer(full)]
     return bool(_SENT_DECK.search(own)) or any(_SENT_DECK.search(x) and not _report(x, own) for x in sent)
+
+
+# A page for a PDF that is there: the same ways to ask, with a page (or what fills one: an appendix, a clause) for the slide. "Add
+# page numbers", "add a page break" and "add a table to page 3" are something else.
+_PAGE_END = (r"(?![\w'])(?!\s+(?:numbers?|numbering|breaks?|borders?|headers?|footers?|titles?|margins?|colou?rs?|size|count|layouts?|setup|orientation|order|ranges?)\b)(?!-\w)")
+_PAGE = (rf"(?:(?:one[- ]page )?(?:pages?(?![\s#-]*[\d٠-٩]){_PAGE_END}|(?<=new )page(?= \d)|summary(?= (?:to|in|into|for|at|on)\b))|cover (?:sheet|letter)s?(?!\w)|"
+         rf"(?:appendix|appendices|annex(?:es|ures?)?|addend(?:um|a)|schedules?|clauses?|sections?){_PAGE_END})")
+_FR_PAGE = r"(?:pages?(?! de garde num)|annexes?|clauses?|sections?)(?!\w)(?![\s#-]*\d)"
+_AR_PAGE = (r"(?:صفح(?:ه|ات|تين)|(?:ملحق|ملاحق|غلاف|بند(?:ين)?|بنود|قسم(?:ين)?)|pages?)" + _PAGE_END + r"(?![\s#-]*[\d٠-٩])(?!\s*رقم)")
+_NOT_A_PAGE = re.compile(r"(?<!\w)(?:و|ب|ل)?(?:ال)?(?:ارقام|رقم|ترقيم|فاصل|فواصل|حدود|هوامش|هامش|راس|تذييل|عنوان|عناوين|اخر|اول|نفس|كل|جميع|هذه|هاي|هذي)\s+(?:ال|لل)?صفح\w+")
+
+
+_BESIDE_PAGE = re.compile(r"\b(?:before|after|behind|between|above|below|near|beside|next to|until|till|from)\s+(?:the\s+|this\s+|that\s+)?(?:\w+\s+)?"
+                          r"(?:pages?|clauses?|sections?|schedules?|appendix|annex)\b")
+
+
+def _of_pages(rx: re.Pattern, noun: str, page: str) -> re.Pattern:
+    """A pattern for new slides, asking for pages of a document."""
+    return re.compile(rx.pattern.replace(noun, page).replace("(?:deck|presentation|slides)", "(?:pdf|contract|agreement|report|document|doc|file|form|lease|letter|paper|"
+                                                             "proposal|policy|statement|study)"), rx.flags)
+
+
+_PAGES = (_of_pages(_ADD_EN, "slides?" + _SLIDE_END, _PAGE), _of_pages(_ADD_FR, _FR_SLIDE, _FR_PAGE), _of_pages(_ADD_AR, _AR_SLIDE, _AR_PAGE))
+_PAGES = (re.compile(_PAGES[0].pattern.replace("slide" + _SLIDE_END, _PAGE), _PAGES[0].flags), *_PAGES[1:])
+_NO_PAGES = re.compile(_ADD_NOT.pattern.replace(r"\b(?:slides?|diapos?(?:itives?)?)\b", r"\b(?:pages?|annex\w*|appendi\w+|clauses?|sections?)\b")
+                       .replace("(?:شريحه|شرائح|سلايد\\w*)", "(?:صفح\\w+|ملحق|بند|قسم|غلاف)"), _ADD_NOT.flags)
+_OTHER_FILE = re.compile(r"\.(?:docx?|xls[xmb]?|csv|pptx?|pptm|odt|rtf|md|txt|html?)(?!\w)", re.I)
+
+
+def new_pages(text: str) -> bool:
+    """The words ask for a page that is not there yet, whatever file it is for: "add a page about pricing", "insert an appendix after
+    page 4", "أضف صفحة عن الأسعار", "ajoute une page". Not a question, page numbers, a change to a page, or "don't add a page"."""
+    t = _spelled(_FILE.sub(" ", _letters(_LINES.sub("", str(text or "").split(SEP)[0])[:6000])))
+    t = _BESIDE_PAGE.sub(" , ", _NOT_A_PAGE.sub(" . ", _NO_PAGES.sub(" ", t)))
+    return any(not _ADD_ASKS.match(part) and any(rx.search(part) for rx in _PAGES) for part in re.split(r"(?<=[.!?؟\n])\s+|\n", t))
+
+
+def adds_page(text: str, pdf="") -> bool:
+    """A new page for a PDF the person has: attached or named here, or sent before (pdf). make_pdf(insert_into) puts it in. A slide
+    asked for in a PDF that is a contract or a report is one too."""
+    full = str(text or "").split(SEP)[0]
+    own = _LINES.sub("", full)
+    if code_first(own) or not (new_pages(own) or new_slides(own)):
+        return False
+    if re.search(r"\.pdf(?!\w)", full, re.I):
+        return True
+    return bool(pdf) and not _OTHER_FILE.search(full)
+
+
+def pdf_slides(text: str) -> bool:
+    """A PDF sent with this message is slides: its new page is a slide, and add_slides makes it."""
+    from meshpool_harness import pdf_kind
+    full = str(text or "").split(SEP)[0]
+    there = [Path(n.strip()) for m in _LINES.finditer(full) for n in re.split(r", (?=/|~|[A-Za-z]:\\)", m.group(0).split(": ", 1)[1]) if n.strip().lower().endswith(".pdf")]
+    return any(p.is_absolute() and p.is_file() and pdf_kind.kind(p, _LINES.sub("", full)).kind == "deck" for p in there[:6])
 
 
 _QUESTION_ONLY = re.compile(r"^\W*(?:what|why|how|where|when|who|which|is|are|does|do|can you explain)\b[^.!]*\?\s*$",
