@@ -2300,12 +2300,12 @@ def main(workdir: str | None = None, prompt: str | None = None, auto: bool = Fal
         term.history = TM.load_history(wd)       # Up arrow reaches prompts from earlier sessions in this folder
         term._history_cwd = wd                   # the folder it was read for (follow_history reloads on /resume)
     try:
+        extra, images = "", None
+        if attach:                                # read before anything starts: a file that is not there ends the run here
+            from meshpool_harness.agent.tui_session import collect_attachments
+            extra, images = collect_attachments(attach, s.workdir)
         if headless:
-            text, images = prompt, None
-            if attach:
-                from meshpool_harness.agent.tui_session import collect_attachments
-                extra, images = collect_attachments(attach, s.workdir)
-                text = prompt + ("\n\n" + extra if extra else "")
+            text = prompt + ("\n\n" + extra if extra else "")
             import contextlib
             with contextlib.redirect_stdout(sys.stderr) if json_out else contextlib.nullcontext():
                 front.send(text, images)
@@ -2326,6 +2326,10 @@ def main(workdir: str | None = None, prompt: str | None = None, auto: bool = Fal
         term.notices = (term.notices or []) + _notices(s.agent, s.mcp)    # --mcp-config and --subagent notes first
         term.startup()
         t_start = time.time()
+        if attach:                                # they go with the first message, given with the command or typed
+            sess.pending_attach = (extra, images)
+            names = ", ".join(os.path.basename(x) for x in attach)
+            term.p(st.dim(f"  Goes with your {'' if first else 'first '}message: {names}"))
         sess.loop(first)
     finally:
         term.spin.stop()
