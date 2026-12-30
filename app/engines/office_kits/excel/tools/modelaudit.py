@@ -11,11 +11,12 @@ Checks, per sheet:
   FORMAT       formula cells left in General number format
   LINK         links to other workbooks
   VOLATILE     OFFSET, INDIRECT, NOW, TODAY, RAND (slow, hard to audit)
-  UNSUPPORTED  XLOOKUP, FILTER, SORT, UNIQUE, SEQUENCE, LET, LAMBDA (fail in LibreOffice-based checks)
+  UNSUPPORTED  a function newer than Excel 2007 that the LibreOffice in use doesn't calculate, by trying it: not calculated
+               here, so its figure is not checked. That is no fault of the file, and it isn't counted as one
   CHECKS       a sheet named Checks whose overall flag is not 1
   PLUG         a row labelled plug, balancing figure, unclassified, other adjustment, rounding difference or tolerance
                holding a typed number other than zero, or a difference that forces a check to zero
-Exit code 1 with --strict when anything above (except FORMAT and VOLATILE) is found.
+Exit code 1 with --strict when anything above (except FORMAT, VOLATILE and UNSUPPORTED) is found.
 """
 import argparse, atexit, json, os, re, shutil, subprocess, sys, tempfile
 from collections import Counter, defaultdict
@@ -32,7 +33,6 @@ NUMLIT = re.compile(r"(?<![A-Za-z$_\d.])(\d+\.\d+|\d+)(?![\d.(])")
 ALLOWED_LITERALS = {"0", "1", "2", "3", "4", "5", "12", "100", "365", "360", "1000", "0.5", "0.000001", "0.001",
                     "365.25", "1000000", "1000000.0", "1000000000"}   # days in a year, unit scales
 VOLATILE = ("OFFSET(", "INDIRECT(", "NOW(", "TODAY(", "RAND(", "RANDBETWEEN(")
-UNSUPPORTED = ("XLOOKUP(", "XMATCH(", "FILTER(", "SORT(", "UNIQUE(", "SEQUENCE(", "LET(", "LAMBDA(")
 BLUE = {"FF0000FF", "000000FF", "0000FF"}
 GREEN = {"FF008000", "00008000", "008000"}
 
@@ -134,6 +134,30 @@ def _plug_rows(wb, vals, sheets):
     return out
 
 
+def _not_here(wb, sheets):
+    """UNSUPPORTED lines: the cells with a function that this computer's LibreOffice doesn't calculate, or couldn't be asked about. Which ones is
+    tried on that LibreOffice (meshpool_harness/xl_functions.py), never read from a list: a list is wrong after the next update."""
+    app = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", ".."))
+    if app not in sys.path:
+        sys.path.append(app)
+    try:
+        from meshpool_harness import xl_functions
+    except ImportError:                                     # the kit copied out of the app
+        return ["newer functions were not looked for: this copy of the kit stands outside meshpool"]
+    out, known = [], {}
+    for name in sheets:
+        for row in wb[name].iter_rows():
+            for c in row:
+                for f in xl_functions.newer(c.value):
+                    if f not in known:
+                        known[f] = xl_functions.works(f)
+                    if known[f] is None:
+                        out.append(f"{name}!{c.coordinate}: {f} could not be tried here, so its figure is not checked")
+                    elif not known[f]:
+                        out.append(f"{name}!{c.coordinate}: {f} is not calculated here, so its figure is not checked. Excel calculates it when it is new enough")
+    return out
+
+
 def audit(path, a):
     findings = defaultdict(list)
     vals = None
@@ -149,6 +173,7 @@ def audit(path, a):
     wb = load_workbook(path)
     sheets = a.sheets.split(",") if a.sheets else wb.sheetnames
     findings["PLUG"].extend(_plug_rows(wb, vals, sheets))
+    findings["UNSUPPORTED"].extend(_not_here(wb, sheets))
     for name in sheets:
         ws = wb[name]
         rows = defaultdict(list)
@@ -189,9 +214,6 @@ def audit(path, a):
                 for v in VOLATILE:
                     if v in up:
                         findings["VOLATILE"].append(f"{name}!{c.coordinate}: {v[:-1]}")
-                for u in UNSUPPORTED:
-                    if u in up.replace("_XLFN.", ""):
-                        findings["UNSUPPORTED"].append(f"{name}!{c.coordinate}: {u[:-1]}")
                 col = color_of(c)
                 pure_link = re.fullmatch(r"=-?(?:'[^']+'|[A-Za-z_][\w.]*)!\$?[A-Z]{1,3}\$?\d+", f.strip()) is not None
                 if col in BLUE:
@@ -310,7 +332,7 @@ def main():
             print(f"   {line}")
         if len(items) > a.max:
             print(f"   ... {len(items) - a.max} more")
-    serious = sum(len(fnd.get(k, [])) for k in order if k not in ("FORMAT", "VOLATILE"))
+    serious = sum(len(fnd.get(k, [])) for k in order if k not in ("FORMAT", "VOLATILE", "UNSUPPORTED"))
     print("AUDIT CLEAN" if serious == 0 else f"AUDIT FOUND {serious} issue(s) to fix")
     sys.exit(1 if a.strict and serious else 0)
 
