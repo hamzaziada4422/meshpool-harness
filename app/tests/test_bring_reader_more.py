@@ -107,7 +107,7 @@ def test_every_new_sentence_is_in_both_languages_word_for_word(tmp_path):
 
 
 # ---------------------------------------------------------------- what the reader gives (extract)
-@pytest.mark.parametrize("case", [x for x in BF.MORE_BROKEN if " named " not in x])
+@pytest.mark.parametrize("case", BF.MORE_BROKEN)
 def test_the_reader_gives_one_sentence_without_a_class_name_or_a_path(tmp_path, case):
     p = _one(tmp_path, BF.MORE_BROKEN, case)
     out = docread.extract(p)
@@ -116,9 +116,32 @@ def test_the_reader_gives_one_sentence_without_a_class_name_or_a_path(tmp_path, 
     assert case == "odt with only a picture" or [str(x) for x in MORE.for_person(p)] == [str(out)]           # the person hears the same
 
 
+@pytest.mark.parametrize("case", BF.MORE_MISNAMED)
+def test_a_misnamed_file_is_read_and_said_once(tmp_path, case):
+    p = _one(tmp_path, BF.MORE_MISNAMED, case)
+    before = p.read_bytes()
+    out = docread.extract(p)
+    _, _, kind, words = BF.MORE_MISNAMED[case]
+    assert words in out and len(re.findall(rf"\breally\b[^.\n]*{kind}", out)) == 1 and out.startswith(f"# {p.name}\n"), out[:400]
+    assert not TECH.search(out) and "meshpool-read-" not in out and str(tmp_path) not in out and p.read_bytes() == before
+    assert not re.search(rf"\b{re.escape(p.stem)}\.(?!{p.suffix[1:]}\b)\w+", out)                 # nor the name of the copy it was read under
+    assert docread.is_document(p) and docread.opens_as_text(p)
+
+
+def test_odd_files_that_are_right_are_read_without_a_remark(tmp_path):
+    files = BF.more_right(tmp_path / "right")
+    has = {"secured.pdf": "delivers the goods", "line before.pdf": "delivers the goods", "bytes after.pdf": "delivers the goods",
+           "drawing.ai": "delivers the goods", "macro.xlsm": "Item 3", "template.dotx": "pack your desk", "show.ppsx": "Three branches",
+           "files.zip": "notes.txt", "with office inside.zip": "letter.docx", "book.epub": "Chapter one", "letter.rtf": "Dear Sara",
+           "pdf notes.txt": "up to you", "tags.csv": "<table>", "photo.docx": "[Figures] photo.docx has figures that are pictures", "GIF89a.csv": "Bolt", "page.html": "Move on Friday", "source.txt": "Kept as text"}
+    for n, p in files.items():
+        out = docread.extract(p)
+        assert has.get(n, "") in out and not re.search(r"is really|cannot be trusted|damaged|not a ", out[:600]), (n, out[:300])
+
+
 @pytest.mark.parametrize("main", ["application/vnd.ms-word.document.macroEnabled.main+xml", "application/vnd.ms-word.template.macroEnabledTemplate.main+xml",
                                   "application/vnd.openxmlformats-officedocument.wordprocessingml.template.main+xml"])
-@pytest.mark.parametrize("name", ["memo.docm", "memo.docx"])
+@pytest.mark.parametrize("name", ["memo.docm", "memo.docx", "memo.pdf"])
 def test_a_word_file_with_macros_or_a_template_is_read_whatever_its_name(tmp_path, main, name):
     """A .docm was never read: python-docx refuses the type written inside it."""
     import zipfile
@@ -129,7 +152,7 @@ def test_a_word_file_with_macros_or_a_template_is_read_whatever_its_name(tmp_pat
         for n in z.namelist():
             new.writestr(n, types if n == "[Content_Types].xml" else z.read(n))
     out = docread.extract(tmp_path / name)
-    assert "pack your desk" in out and "limit of the reader" not in out and "is really" not in out
+    assert "pack your desk" in out and "limit of the reader" not in out and ("is really" in out) == (name == "memo.pdf")
 
 
 @pytest.mark.parametrize("case", ["locked odt", "locked pdf"])
