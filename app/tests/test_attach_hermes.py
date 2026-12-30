@@ -98,6 +98,20 @@ def test_send_saves_every_file_and_the_model_gets_notes_and_pictures(home, proj,
     assert len(pics) == 2                                          # the composer's PNG and the BMP as PNG
 
 
+def test_a_pasted_photo_is_shown_upright_and_kept_as_it_came(home, proj, monkeypatch):  # noqa: F811
+    from PIL import Image
+    im, raw = Image.new("RGB", (400, 300), "white"), io.BytesIO()
+    ex = im.getexif()
+    ex[274] = 6                                                    # the camera's own mark: turn it a quarter
+    im.save(raw, "JPEG", exif=ex)
+    script(monkeypatch, "ok")
+    s = chats.get(chats.create({"workdir": str(proj), "no_mcp": True})["id"])
+    shot = {"name": "receipt.jpg", "mime": "image/jpeg", "data": _b64(raw.getvalue())}
+    s._save_images("what is this", [shot])
+    assert Image.open(io.BytesIO(base64.b64decode(shot["data"]))).size == (300, 400)
+    assert Path(shot["kept"]).read_bytes() == raw.getvalue()
+
+
 def test_images_past_the_limit_are_named_not_dropped_without_a_word(home, proj, monkeypatch):  # noqa: F811
     script(monkeypatch, "ok")
     v = chats.create({"workdir": str(proj), "no_mcp": True})

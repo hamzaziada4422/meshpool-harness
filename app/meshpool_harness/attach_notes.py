@@ -139,11 +139,26 @@ def without_reader(text: str) -> str:
     return text
 
 
+def upright(data: bytes) -> bytes:
+    """A photo turned the way its own mark says. A camera saves the picture as it was held, with a mark for the program that
+    shows it; a model reads the pixels only and saw a receipt on its side. The same bytes when there is nothing to turn."""
+    try:
+        from PIL import Image, ImageOps
+        with Image.open(io.BytesIO(data)) as im:
+            if im.getexif().get(274, 1) in (0, 1) or getattr(im, "n_frames", 1) > 1:
+                return data
+            out, colours = io.BytesIO(), im.info.get("icc_profile")
+            ImageOps.exif_transpose(im).save(out, im.format, quality=92, **({"icc_profile": colours} if colours else {}))
+            return out.getvalue()
+    except Exception:  # noqa: BLE001 - no Pillow, or a picture it does not read: shown as it is
+        return data
+
+
 def as_png(data: bytes) -> bytes | None:
     """An image in a format vision models do not take (BMP, TIFF, HEIC, AVIF, ICO) as PNG; None when it cannot be
     read here. Large ones are shrunk later with every attached image (agent/core.py _image_part)."""
     try:
-        from PIL import Image
+        from PIL import Image, ImageOps
     except ImportError:
         return None
     import contextlib
@@ -153,6 +168,7 @@ def as_png(data: bytes) -> bytes | None:
     try:
         with Image.open(io.BytesIO(data)) as im:
             im.seek(0)
+            im = ImageOps.exif_transpose(im)
             rgb = im.convert("RGBA" if im.mode in ("RGBA", "LA", "P") else "RGB")
             out = io.BytesIO()
             rgb.save(out, "PNG")
@@ -162,7 +178,7 @@ def as_png(data: bytes) -> bytes | None:
 
 
 def shown_image(name: str, data: bytes | Path) -> dict | None:
-    """{"name", "mime", "data"} for an attached image file a vision model can be shown, converted when needed. data: its
+    """{"name", "mime", "data"} for an attached image file a vision model can be shown, turned and converted when needed. data: its
     bytes, or the file that holds them."""
     if kind(name) != "image":
         return None
@@ -172,6 +188,6 @@ def shown_image(name: str, data: bytes | Path) -> dict | None:
     mime = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".jfif": "image/jpeg",
             ".gif": "image/gif", ".webp": "image/webp"}.get(ext)
     if mime:
-        return {"name": name, "mime": mime, "data": base64.b64encode(data).decode()}
+        return {"name": name, "mime": mime, "data": base64.b64encode(upright(data)).decode()}
     png = as_png(data)
     return {"name": Path(name).stem + ".png", "mime": "image/png", "data": base64.b64encode(png).decode()} if png else None

@@ -2315,6 +2315,7 @@ class Session:
                 box.mkdir(parents=True, exist_ok=True)
                 r = W.attach_to(box, name, data, reuse=True)
                 im["kept"] = path = str(box / r["path"])
+                im["data"] = base64.b64encode(AN.upright(data)).decode()      # the file is kept as it came
                 name = im["name"] = Path(path).name       # two pasted "image.png": each is shown, and found again, by its own name
             except (ValueError, TypeError, OSError):
                 data, path = b"", ""
