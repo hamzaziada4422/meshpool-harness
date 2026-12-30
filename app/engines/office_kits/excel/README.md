@@ -34,4 +34,4 @@ The process, standards and tested tools for building, understanding, editing, re
 
 ## Requirements
 
-Python 3 with `openpyxl`; LibreOffice; the xlsx skill's `recalc.py`, found through `XLSX_RECALC`, the kit's `third_party/xlsx/`, or `/mnt/skills/public/xlsx/scripts/`. All are present in a Claude cloud session.
+Python 3 with `openpyxl`; LibreOffice, which `modelmap.py` runs through the app (or through a `recalc.py` named in `XLSX_RECALC`); for the other tools the xlsx skill's `recalc.py`, found through `XLSX_RECALC`, the kit's `third_party/xlsx/`, or `/mnt/skills/public/xlsx/scripts/`. All are present in a Claude cloud session.

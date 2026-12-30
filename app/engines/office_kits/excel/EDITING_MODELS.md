@@ -8,7 +8,7 @@ Most model work is editing: a client's file, a colleague's model, last quarter's
 Map → Trace → Plan → Edit a copy → Recalculate → What changed → Audit → Log
 ```
 
-1. **Map.** `python3 tools/modelmap.py map MODEL.xlsx -o map.md`. Read the sheets and their roles, the flows, the key outputs, the inputs that drive the most, the conventions, dropdowns, conditional formatting and problems. Never edit a workbook you haven't mapped.
+1. **Map.** `python3 tools/modelmap.py map MODEL.xlsx -o map.md`. Read "In short" first: what the workbook is, where the answer is, what moves it most and what to look at. Then the problems, the key outputs, the inputs ranked by how far a tenth more moves the answer, the switches, the sheets and their flows, and the conventions. Never edit a workbook you haven't mapped.
 2. **Trace.** For each cell you'll touch: `modelmap trace MODEL.xlsx "Sheet!C10"` for what it's built from, and `--down` for what it feeds. If a typed number you want to change has dependents on five sheets, you now know where to look after.
 3. **Plan.** Write down the change, where it goes (input, formula or structure), which outputs should move and in which direction, and which shouldn't move at all.
 4. **Edit a copy.** Never the original. Keep the workbook's conventions: its input color, its number formats, its sign convention, its formula shape for the row.
