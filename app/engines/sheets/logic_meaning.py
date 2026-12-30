@@ -8,6 +8,7 @@ from __future__ import annotations
 import datetime as dt
 import re
 from collections import defaultdict
+from functools import lru_cache
 
 from engines.sheets import words as W
 from engines.sheets.graph import Cell, Line, Table, is_check, walk
@@ -81,8 +82,15 @@ class Meaning:
 
     def _base_named(self, text: str, kinds: set, own: str) -> bool:
         """The words beside a figure name the base it is worked out on: "Tax (on EBITDA, as agreed)", "Minimum tax on revenue"."""
-        n = W.norm(text)
-        words = [p for k, ps in W._KINDS if _family(k) in kinds and k != own and _family(k) != _family(own) for p in ps if len(p) > 4]
+        at = text, frozenset(kinds), own
+        if not hasattr(self, "_named_bases"):
+            self._named_bases: dict = {}                           # the cells of a row ask the same
+        if at not in self._named_bases:
+            self._named_bases[at] = self._base_said(*at)
+        return self._named_bases[at]
+
+    def _base_said(self, text: str, kinds: frozenset, own: str) -> bool:
+        n, words = W.norm(text), _words_for(kinds, own)
         if any(p in n for p in words):
             return True
         if not hasattr(self, "_remarks"):                          # sentences of the file, wherever they stand
@@ -324,10 +332,12 @@ class Meaning:
     @staticmethod
     def _out_of_order(days: list) -> tuple | None:
         """A list in the order of its dates, but for one that fits when its day and month change places."""
-        if len(days) < 5:
+        drops = [k for k in range(len(days) - 1) if days[k] > days[k + 1]]
+        if len(days) < 5 or not 1 <= len(drops) <= 2:              # in order as it stands, or no single date can mend it
             return None
         hits = []
-        for k, d in enumerate(days):
+        for k in sorted({k for drop in drops for k in (drop, drop + 1)}):
+            d = days[k]
             s, rest = _swap(d), days[:k] + days[k + 1:]
             if s and all(a <= c for a, c in zip(rest, rest[1:])) and 0 < k < len(days) - 1 and rest[k - 1] <= s <= rest[k] and not rest[k - 1] <= d <= rest[k] and (rest[k] - rest[k - 1]).days <= 45:
                 hits.append(k)
@@ -386,6 +396,13 @@ def _family(k: str) -> str:
     return _FAMILY.get(k, k)
 
 
+@lru_cache(maxsize=2000)
+def _words_for(kinds: frozenset, own: str) -> tuple:
+    """The names of these measures, without those that also name the measure `own`."""
+    return tuple(p for k, ps in W._KINDS if _family(k) in kinds and k != own and _family(k) != _family(own) for p in ps if len(p) > 4)
+
+
+@lru_cache(maxsize=20000)
 def _share_of(text: str) -> tuple:
     """(the measure, the words) of a rate that says what it is a share of: "Commission, share of sales", "% of revenue"."""
     n = W.norm(text or "")

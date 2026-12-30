@@ -66,10 +66,64 @@ def _running(n):
     return _sheets(Payments=[["Day", "Payments, USD", "Paid so far, USD"], *[[45000 + r, (r * 37) % 991 + 3.5, f"=SUM(B$2:B{r})"] for r in range(2, n + 2)]])
 
 
+def _links(n):
+    """A report that takes over a list line by line."""
+    return _sheets(Data=[["Store", "Sales, USD", "Rent, USD"], *[[f"Store {r}", 900 + r % 77, 100 + r % 13] for r in range(n)]],
+                   Report=[["Store", "Sales, USD", "Rent, USD", "After rent, USD"], *[[f"=Data!A{r}", f"=Data!B{r}", f"=Data!C{r}", f"=B{r}-C{r}"] for r in range(2, n + 2)]])
+
+
 def _ledger(n):
     """Totals by region over whole columns of a long list."""
     return _sheets(Ledger=[["Date", "Region", "Amount, USD", "VAT, USD"], *[[45000 + r % 360, f"R{r % 40}", (r * 37) % 991 + 3.5, f"=C{r}*0.05"] for r in range(2, n + 2)]],
                    Summary=[["Region", "Amount, USD"], *[[f"R{k}", f"=SUMIF(Ledger!$B$2:$B${n + 1},A{k + 2},Ledger!$C$2:$C${n + 1})"] for k in range(40)]])
+
+
+def _loan(n):
+    """A chain: every month opens with what the month before closed with."""
+    return _sheets(Inputs=[["Rate", 0.06], ["Repayment, USD", 10]], Loan=[["Month", "Opening debt, USD", "Interest, USD", "Repayment, USD", "Closing debt, USD"], *[
+        [r - 1, 10 * n + 500 if r == 2 else f"=E{r - 1}", f"=B{r}*Inputs!$B$1/12", "=Inputs!$B$2", f"=B{r}-D{r}"] for r in range(2, n + 2)]])
+
+
+def _wide(n):
+    """Few rows and very many periods."""
+    c = [get_column_letter(k) for k in range(2, n + 2)]
+    return _sheets(Model=[["USD", *[f"M{k}" for k in range(1, n + 1)]], ["Revenue", *[1000 + k for k in range(n)]], ["Costs", *[f"={x}2*0.6" for x in c]], ["EBITDA", *[f"={x}2-{x}3" for x in c]],
+                          ["Closing cash", "=B4", *[f"={a}5+{x}4" for a, x in zip(c, c[1:])]]])
+
+
+def _blocks(n):
+    """Many small tables under each other, each with its totals."""
+    rows, r = [["Item", 2025, 2026, 2027]], 2
+    for k in range(n // 6):
+        rows += [[f"Cost {k}-{j}", *[100 + j * 7 + k % 13 + y for y in range(3)]] for j in range(4)] + [[f"Total cost {k}", *[f"=SUM({c}{r}:{c}{r + 3})" for c in "BCD"]], []]
+        r += 6
+    return _sheets(Costs=rows)
+
+
+@pytest.mark.parametrize("layout", [_running, _links, _ledger, _loan, _wide, _blocks], ids=lambda f: f.__name__[1:])
+def test_a_formula_costs_the_same_in_a_longer_list(layout, tmp_path):
+    """Eight times the rows. Before, a formula of the running total cost 15 times as much there, a link 9 times."""
+    cost = {}
+    for n in (700, 5600):
+        p = tmp_path / f"{n}.xlsx"
+        layout(n).save(p)
+        wb, vals, best = load_workbook(p), A.recalculated(p), None
+        for _ in range(3 if n < 1000 else 1):
+            t = time.process_time()
+            b = Book(wb, vals)
+            assert logic.findings(wb, vals, b) == []
+            best = min(best or 1e9, time.process_time() - t)
+        cost[n] = best / len(b.formulas)
+    assert cost[5600] < 2.5 * cost[700], f"{1e6 * cost[700]:.0f} microseconds a formula in 700 rows, {1e6 * cost[5600]:.0f} in 5,600"
+
+
+def test_a_fault_in_a_long_list_is_found_at_its_cell(tmp_path):
+    wb = _links(3000)
+    wb["Report"]["B1500"] = "=Data!C1500"
+    p = tmp_path / "m.xlsx"
+    wb.save(p)
+    vals = A.recalculated(p)
+    assert [(f["rule"], f["where"]) for f in logic.findings(wb, vals)] == [("odd_row", "Report!B1500")]
 
 
 def test_a_circle_is_found_however_much_the_other_formulas_read(tmp_path):
@@ -145,3 +199,13 @@ def test_the_lookups_of_a_book_give_what_a_plain_search_gives(seed):
         for k in done:
             del left[k]
     assert set(b.unsettled()) == set(left)
+
+
+def test_no_part_of_the_logic_replaces_a_method_of_another_part():
+    """Logic is put together from four classes. A second method of the same name silently turns off the rules that use the first."""
+    seen: dict = {}
+    for part in logic.Logic.__mro__[:-1]:
+        for name in vars(part):
+            if not name.startswith("__"):
+                assert name not in seen, f"{name} is in {seen[name]} and in {part.__name__}"
+                seen[name] = part.__name__

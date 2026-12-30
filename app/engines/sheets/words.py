@@ -269,6 +269,7 @@ def terminal(t) -> bool:
     return bool(_has(t, _TERMINAL))
 
 
+@lru_cache(maxsize=20000)
 def tokens(text) -> frozenset:
     """The words that tell one label from another, without those that all labels share."""
     return frozenset(w for w in norm(text).split() if w not in _PLAIN and not w.replace(".", "").isdigit())
