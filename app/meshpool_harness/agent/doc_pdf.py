@@ -17,6 +17,8 @@ PAGES_UNNUMBERED = 2               # as in Word (engines/forge/docstyle.py): two
 _SYMBOLS = re.compile("[\u2000-\u206f\u2190-\u2bff\ufe00-\ufe0f\U0001f000-\U0001faff]")
 _SERIF = re.compile(r"(?i)georgia|times|garamond|cambria|serif|palatino|baskerville|book antiqua|merriweather|playfair")
 
+_ADDRESS = re.compile(r"\S+@\S+|https?://\S+")
+
 
 def base_text(text: str) -> str:
     """The text that decides the document's font: one arrow or tick must not change the font of every page."""
@@ -144,7 +146,7 @@ class Pages:
             self.reg, self.bold = body
         head = (brand_fonts(f.get("major")) if plain else None) or (self.reg, self.bold)
         self.colour = colors.HexColor("#" + str(c.get("primary") or "000000").lstrip("#"))
-        self.rtl = RTL.is_rtl(M.plain(re.sub(r"\S+@\S+|https?://\S+", "", markdown)))
+        self.rtl = RTL.is_rtl(M.plain(_ADDRESS.sub("", markdown)))
         self.left_out: list[str] = []
         self.notes: list[str] = []                         # footnote labels in the order they are cited
         self.pagesize, self.like = page, like
@@ -239,7 +241,7 @@ class Pages:
         if marker and not sym and not _draws(self.reg, marker[0]):
             sym = next((f for f in _spare_fonts() if _draws(f, marker[0])), "")
         if RTL.has_rtl(words):
-            rtl = RTL.is_rtl(words)
+            rtl = RTL.is_rtl(_ADDRESS.sub("", words))        # a mail address has more letters than the line it stands in
             if rtl:
                 style = style.clone(style.name + "-rtl", rightIndent=style.leftIndent, leftIndent=0,
                                     alignment=TA_RIGHT if style.alignment == TA_LEFT else style.alignment)

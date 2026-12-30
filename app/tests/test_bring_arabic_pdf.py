@@ -193,6 +193,15 @@ def test_a_page_on_its_side_and_an_english_page_with_an_arabic_name(tmp_path, fo
     assert TEXT[2] in _read(tmp_path / "s1.pdf")
 
 
+def test_make_pdf_in_arabic_is_read_back_and_a_mail_address_does_not_turn_the_line(tmp_path, font):
+    """The line with the address was laid out from the left: "الهاتف" stood in the middle and the full stop at the wrong end."""
+    said, failed = O.make_pdf("# عقد توريد\n\n" + "\n\n".join(TEXT), "arabic.pdf")
+    assert not failed, said
+    got = " ".join(_read(tmp_path / "arabic.pdf").split())
+    for line in TEXT:
+        assert " ".join(line.split()) in got, got
+
+
 def _wrong_letters(line):
     a = "ابتثجحخدذرزسشصضطظعغفقكلمنهويةىأإ"
     return line.translate({ord(x): y for x, y in zip(a, "ةىبتثجحخدذرزسشصضطظعغفقكلمنهويأإا")})[::-1]
