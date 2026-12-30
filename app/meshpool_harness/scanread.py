@@ -1638,8 +1638,11 @@ def read_pdf(path: str | Path, pages: list[int] | None = None, infos: list | Non
         line = PP.summary_line(infos)
         doc.notes.append(line)
     if todo and not (opts["vision"] or opts["local"]):
-        doc.notes.append("meshpool cannot read these pages here: " + (why_no_vision or "no reader is available") +
-                         ". Look at the pages as pictures, or turn on the setting under Settings, Features.")
+        why = why_no_vision or "no reader is available"
+        doc.notes.append(f"meshpool cannot read these pages here: {why}. " + (
+            "Tell the user to choose a model that can look at pictures, or to attach a copy with real text in it." if "cannot look" in why else
+            "Look at the pages as pictures, or set up a model that can look at pictures." if "no model" in why else
+            "Look at the pages as pictures, or turn on the setting under Settings, Features."))
         return doc
     if todo and not opts["vision"]:
         doc.notes.append(f"Pages were read without your model ({why_no_vision}), so numbers are less certain and Arabic pages "

@@ -159,3 +159,20 @@ def test_the_part_that_was_read_is_said_after_every_cut(tmp_path):
     note = cut.split("characters not shown here")[1]
     assert "pages 1 to 80" in note and "40 pages after" in note and 'pages="81-120"' in note
     assert "whole text" in OS._capped("a\n" * 9000, p)
+
+
+# ---------------------------------------------------------------- a scan, and text that is no scan
+def test_a_model_that_cannot_look_is_not_told_to_look(tmp_path, monkeypatch):
+    from meshpool_harness import ocr, scanread, visionread
+    from meshpool_harness.core import modelcaps as MC
+    BF.scan(tmp_path / "s.pdf")
+    BF.picture(tmp_path / "p.png")
+    monkeypatch.setattr(ocr, "available", lambda: False)
+    assert "Look at the picture with view_output" in docread.extract(tmp_path / "p.png")          # a model that can see: as before
+    monkeypatch.setattr(MC, "vision_ok", lambda *a: False)
+    monkeypatch.setattr(visionread, "usable", lambda: (False, "the model you chose cannot look at pictures"))
+    monkeypatch.setattr(scanread, "default_opts", lambda: {"vision": False, "local": False})
+    for n in ("s.pdf", "p.png"):
+        out = docread.extract(tmp_path / n)
+        assert "choose a model that can" in out and "copy with real text" in out, out
+        assert "view_output" not in out and "Look at the pages" not in out and "Settings, Features" not in out, out

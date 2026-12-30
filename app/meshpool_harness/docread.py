@@ -427,7 +427,7 @@ def _pdf_read(r, p: Path, pages: str | None, lang: str, ocr_mode: str) -> str:
         try:
             from meshpool_harness import ocr
             if not ocr.available():
-                raise RuntimeError(ocr.MISSING)
+                raise RuntimeError(ocr.missing())
             for i, img in ocr.pdf_page_images(p, sorted(want[:40])):
                 ocr_text[i] = ocr.describe(img, f"page {i + 1}", lang)
             if ocr_text:
@@ -439,7 +439,7 @@ def _pdf_read(r, p: Path, pages: str | None, lang: str, ocr_mode: str) -> str:
         except Exception as e:  # noqa: BLE001
             if blank:
                 head += (f"\n{len(blank)} of {len(idx)} pages have no text layer (probably scanned) and OCR did not "
-                         f"run ({e}).\n")
+                         f"run: {e}.\n")
             elif ocr_mode == "always":
                 head += f"\nOCR did not run ({e}); the text layer is shown.\n"
     parts = []
