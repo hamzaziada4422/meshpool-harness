@@ -1671,7 +1671,7 @@ _SIZED = {"read_file", "grep", "glob", "bash", "bash_start", "bash_output", "she
 
 
 def _shrink_context(messages: list, limit: int, hard: bool = False, keep_images: int = 0,
-                    keep_output_file: bool = False) -> None:
+                    save=None) -> None:
     """Make the conversation fit: elide older tool outputs, keeping fewer recent ones verbatim until it is under
     `limit`, then shorten long tool-call arguments. hard (the endpoint said the request is over the model's context):
     all of that at once, whatever the size, keeping only the outputs of the latest step."""
@@ -1681,13 +1681,8 @@ def _shrink_context(messages: list, limit: int, hard: bool = False, keep_images:
         for m in messages[last + 1:]:
             c = m.get("content")
             if m.get("role") == "tool" and isinstance(c, str) and len(c) > T.MAX_TOOL_CHARS:
-                where = ""
-                if keep_output_file:
-                    notices = re.finditer(rf"\n\.\.\. \[\d+ chars truncated; read_file path=({T._SPILL_NAME.pattern}) reads it; "
-                                          r"[^\n]*full output in [^\n]+\] \.\.\.\n", c)
-                    names = [m[1] for m in notices if m.end() > T.HEAD and m.start() < len(c) - T.TAIL]
-                    if names:
-                        where = f"; read_file path={names[-1]} reads it"
+                path = save(c, "cut") if save else None
+                where = f"; read_file path={path.name} reads it; full output in {path}" if path else ""
                 m["content"] = (c[:T.HEAD] + f"\n... [{len(c) - T.HEAD - T.TAIL} chars cut: the conversation was "
                                 f"over the model's context{where}] ...\n" + c[-T.TAIL:])
         _shrink_args(messages)
@@ -6240,8 +6235,6 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
                 else:
                     count = sum((name := c["function"]["name"]) in _SIZED or name.startswith("mcp__") for c in calls)
                     self.ws.max_tool_chars = CTX.agent_tool_chars(win, count)
-                    self.ws.tool_output_tokens = (win // (4 * max(1, count))
-                                                  if self.ws.max_tool_chars != CTX.tool_output_chars(win) else None)
                 for batch in _batches(calls):
                     self._check_stop()
                     # an edit in this step failed: a check, a commit or a deck may be built on it, so those wait. A look, or
@@ -7712,7 +7705,6 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
         win = self._ctx_window()
         CTX.tell_once(self.current_model(), win, lambda t: self.emit({"type": "status", "text": t}), "agent")
         self.ws.max_tool_chars = CTX.tool_output_chars(win)
-        self.ws.tool_output_tokens = None
         key = "max_completion_tokens" if "max_completion_tokens" in body else "max_tokens"
         msgs, tools, out = CTX.fit(body["messages"], body.get("tools"), win, body.get(key),
                                    getattr(self, "_ctx_tighten", 1.0))
@@ -8246,7 +8238,7 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
                         body["model"] = PV.split(body["model"])[1]
                         continue
                     self.compact_now()
-                    _shrink_context(self.messages, 0, hard=True, keep_images=2, keep_output_file=True)
+                    _shrink_context(self.messages, 0, hard=True, keep_images=2, save=self.ws._save_output)
                     body = self._body()
                     body["model"] = PV.split(body["model"])[1]
                     if ctx_shrinks == 1:                   # said once, however many times it is shortened
@@ -8387,7 +8379,7 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
                             body = self._body()
                             body["model"] = PV.split(body["model"])[1]
                             continue
-                        _shrink_context(self.messages, 0, hard=True, keep_images=2, keep_output_file=True)
+                        _shrink_context(self.messages, 0, hard=True, keep_images=2, save=self.ws._save_output)
                         lim = int(os.environ.get("MH_BIG_REQUEST", "3000000"))
                         if len(json.dumps(self._body())) > lim:
                             _drop_images(self.messages, keep=1)   # still too big: only the newest image stays

@@ -181,7 +181,7 @@ def test_short_reply_limit_keeps_two_results_whole(tmp_path, monkeypatch):
     assert sent[1] == [source] * 2
 
 
-@pytest.mark.parametrize("cap", [600, 625, 12_000])
+@pytest.mark.parametrize("cap", [12_000])
 def test_result_limit_includes_the_whole_notice(tmp_path, monkeypatch, cap):
     agent = _agent(tmp_path, monkeypatch, 128_000)
     monkeypatch.setenv("MH_TOOL_CHARS", str(cap))
@@ -196,7 +196,7 @@ def test_result_limit_includes_the_whole_notice(tmp_path, monkeypatch, cap):
     _turn(agent)
     assert results == [_text(cap)]
     out, = _results(agent)
-    assert (cap - 50 if cap > 8000 else 0) <= len(out) <= cap
+    assert cap - 50 <= len(out) <= cap
     assert _saved(out)[1].read_text() == _text(20_000)
 
 

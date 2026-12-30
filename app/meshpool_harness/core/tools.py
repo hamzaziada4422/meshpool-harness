@@ -1664,7 +1664,6 @@ class Workspace:
         return hashlib.sha1(text.lstrip("\ufeff").replace("\r\n", "\n").encode("utf-8", "replace")).hexdigest()
 
     max_tool_chars = MAX_TOOL_CHARS          # lowered for a small context window (core/context.py)
-    tool_output_tokens: int | None = None
 
     engine_libs = True        # an engine's own scripts import its helper libraries (from engines.sheets import ...)
 
@@ -1692,7 +1691,7 @@ class Workspace:
                 where += f"full output in {saved}"
             notice = f"\n... [{cut} chars truncated{where}{'.' + more if more else ''}] ...\n"
             room = cap - len(notice)
-            if 2 * keep <= room or not keep or (cap <= MAX_TOOL_CHARS and self.tool_output_tokens is None):
+            if 2 * keep <= room or not keep or cap <= MAX_TOOL_CHARS:
                 return text[:keep] + notice + text[len(text) - keep:]
             if room < 300 and path and saved != path.name:
                 saved = path.name                # a very long folder name
@@ -1702,10 +1701,10 @@ class Workspace:
     def _cap(self, text: str, label: str) -> str:
         text = _squeeze(clean(text))
         cap = self.max_tool_chars
-        if cap > MAX_TOOL_CHARS and self.tool_output_tokens is not None and not text.isascii():
-            # Wide characters can take several tokens each. Use UTF-8 bytes for the extra room above the usual limit.
-            room = max(cap, self.tool_output_tokens) // 2
-            if len(text) > cap or len(text.encode("utf-8")) > 2 * room:
+        if cap > MAX_TOOL_CHARS and not text.isascii():
+            # Wide characters can take several tokens each: above the usual limit the room is counted in UTF-8 bytes.
+            room = cap // 2
+            if len(text) > cap or len(text.encode("utf-8")) > cap:
                 keep = min(cap, len(text)) // 2
                 head = text[:keep].encode("utf-8")[:room].decode("utf-8", "ignore")
                 tail = text[-keep:].encode("utf-8")[-room:].decode("utf-8", "ignore")
@@ -1804,6 +1803,8 @@ class Workspace:
             # a big file (a log, a data dump): only the head and the tail are shown, so only those are numbered, and no
             # numbered copy of the whole file goes to the run folder (135 MB read whole: 3.8 s and a 152 MB copy)
             keep = max(250, int(cap * 0.375))
+            if not text.isascii():
+                keep = min(keep, HEAD)             # wide characters can take several tokens each
 
             def rows(idx):
                 out, n = [], 0
