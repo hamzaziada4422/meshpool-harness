@@ -83,7 +83,6 @@ def _quiet_close(f) -> None:
 
 
 _SPILL_NAME = re.compile(r"out_\d{3,}_[\w-]+\.txt")   # a truncated tool output saved in the run folder
-_SPILL_NOTICE = re.compile(rf"\n\.\.\. \[(\d+) chars truncated; read_file path=({_SPILL_NAME.pattern}) reads it; [^\n]*\] \.\.\.\n")
 
 class _Capped:
     """A command's output kept as its first and last characters only, so a runaway producer cannot fill memory."""
@@ -1665,6 +1664,7 @@ class Workspace:
         return hashlib.sha1(text.lstrip("\ufeff").replace("\r\n", "\n").encode("utf-8", "replace")).hexdigest()
 
     max_tool_chars = MAX_TOOL_CHARS          # lowered for a small context window (core/context.py)
+    tool_output_tokens: int | None = None
 
     engine_libs = True        # an engine's own scripts import its helper libraries (from engines.sheets import ...)
 
@@ -1677,31 +1677,7 @@ class Workspace:
             env["PYTHONPATH"] = app + (os.pathsep + env["PYTHONPATH"] if env.get("PYTHONPATH") else "")
         return env
 
-    def spill(self, text: str, cap: int, shown=str) -> str:
-        """Shorten a result for the conversation. One that was cut before is cut again from its own file, so the notice
-        names that file with the right lines; what was put before and after it (a note, a wrapper) stays. `shown`: what
-        was done to the text on its way from the file into the conversation."""
-        if len(text) <= cap:
-            return text
-        note = _SPILL_NOTICE.search(text)
-        if note:
-            path = self.run_dir / note[2]
-            try:
-                with path.open(encoding="utf-8", newline="") as f:
-                    source = f.read()
-            except (OSError, UnicodeError) as exc:
-                swallowed(exc, "tools.Workspace.spill")
-            else:
-                head, tail, keep = text[:note.start()], text[note.end():], (len(source) - int(note[1])) // 2
-                first, last = shown(source[:max(0, keep)]), shown(source[-keep:] if keep > 0 else "")
-                if keep > 0 and head.endswith(first) and tail.startswith(last):
-                    pre, post = head[:-len(first)], tail[len(last):]
-                    return pre + self._cut_output(shown(source), cap - len(pre) - len(post), path, lines=True) + post
-        return self._spill_output(text, "result", cap, lines=True)
-
-    @staticmethod
-    def _cut_output(text: str, cap: int, path: Path | None, more: str = "", lines: bool = False) -> str:
-        cap = max(600, cap)                      # room for the notice, whatever stands around the result
+    def _cut_output(self, text: str, cap: int, path: Path | None, more: str) -> str:
         keep = cap // 2 if cap > MAX_TOOL_CHARS else max(250, int(cap * 0.375))
         saved = str(path) if path else ""
         while True:
@@ -1709,14 +1685,14 @@ class Workspace:
             where = ""
             if path:
                 where = f"; read_file path={path.name} reads it; "
-                if lines:
+                if cap > MAX_TOOL_CHARS:
                     start = text.count("\n", 0, keep) + 1
                     end = text.count("\n", 0, len(text) - keep - 1) + 1
                     where += f"use start/end for lines {start}-{end}; "
                 where += f"full output in {saved}"
             notice = f"\n... [{cut} chars truncated{where}{'.' + more if more else ''}] ...\n"
             room = cap - len(notice)
-            if 2 * keep <= room or not keep:
+            if 2 * keep <= room or not keep or (cap <= MAX_TOOL_CHARS and self.tool_output_tokens is None):
                 return text[:keep] + notice + text[len(text) - keep:]
             if room < 300 and path and saved != path.name:
                 saved = path.name                # a very long folder name
@@ -1726,13 +1702,20 @@ class Workspace:
     def _cap(self, text: str, label: str) -> str:
         text = _squeeze(clean(text))
         cap = self.max_tool_chars
+        if cap > MAX_TOOL_CHARS and self.tool_output_tokens is not None and not text.isascii():
+            # Wide characters can take several tokens each. Use UTF-8 bytes for the extra room above the usual limit.
+            room = max(cap, self.tool_output_tokens) // 2
+            if len(text) > cap or len(text.encode("utf-8")) > 2 * room:
+                keep = min(cap, len(text)) // 2
+                head = text[:keep].encode("utf-8")[:room].decode("utf-8", "ignore")
+                tail = text[-keep:].encode("utf-8")[-room:].decode("utf-8", "ignore")
+                cap = max(MAX_TOOL_CHARS, 2 * min(len(head), len(tail)))
         if len(text) <= cap:
-            if len(text) > MAX_TOOL_CHARS:       # later steps shorten it, and then only this file has all of it
-                self._save_output(text, label)
             return text
         more = {"read": " Read the rest with read_file start/end.", "grep": " Narrow the pattern or the path.",
                 "glob": " Use a narrower pattern."}.get(label, "") if cap < MAX_TOOL_CHARS else ""
-        return self._spill_output(text, label, cap, more, lines=cap > MAX_TOOL_CHARS)
+        # Keep the path last in the notice so a report can cite it.
+        return self._cut_output(text, cap, self._save_output(text, label), more)
 
     def _save_output(self, text: str, label: str) -> Path | None:
         try:                                     # the task may delete .run (e.g. git clean): recreate it
@@ -1756,11 +1739,6 @@ class Workspace:
         except OSError:
             return None
         return path
-
-    def _spill_output(self, text: str, label: str, cap: int, more: str = "", lines: bool = False) -> str:
-        path = self._save_output(text, label)
-        # the path stays last before "]": sub-agents and reports cite the file by it ("full output in <path>]")
-        return self._cut_output(text, cap, path, more, lines=lines and path is not None)
 
     # -- container (unmounted) file access
     def _cpath(self, p: str) -> str:

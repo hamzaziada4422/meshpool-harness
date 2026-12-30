@@ -560,7 +560,7 @@ def max_output(win: int, wanted: int | None) -> int:
     return max(256, min(wanted, win // 4))
 
 
-def agent_tool_chars(win: int) -> int:
+def agent_tool_chars(win: int, calls: int = 1) -> int:
     raw = os.environ.get("MH_TOOL_CHARS", "")  # Agent tool result limit in characters (at least 600). Default: 16,000, or 8,000 below 65,536 tokens. The Code chat shell has its own limit.
     try:
         cap = int(raw)
@@ -568,7 +568,8 @@ def agent_tool_chars(win: int) -> int:
         cap = 0
     if cap < 600:
         cap = 16_000 if win >= 65_536 else 8_000
-    return tool_output_chars(win, cap)
+    share = int(win * CHARS_PER_TOKEN / (4 * max(1, calls)))
+    return tool_output_chars(win, min(cap, max(8000, share)))
 
 
 def tool_output_chars(win: int, default: int = 8000) -> int:
@@ -713,18 +714,14 @@ def latest_calls(messages: list, max_chars: int = LATEST_ARGS_KEEP) -> set:
     return keep
 
 
-def room_chars(win: int, out_tok: int, tools: list | None, tighten: float = 1.0) -> int:
-    """The characters the messages of one request may have in `win`, beside the tools and a reply of `out_tok`."""
-    room = max(512, win - out_tok - 48)
-    return max(1200, int((room * FIT * tighten) * CHARS_PER_TOKEN) - len(json.dumps(tools or [], ensure_ascii=False)))
-
-
 def fit(messages: list, tools: list | None, win: int, max_tokens: int | None = None, tighten: float = 1.0):
     """(messages, tools, max_tokens) that fit `win`. Copies what it changes; the caller's list is left as it was.
     tighten < 1 trims harder (a retry after the server said the request was too long)."""
     tools = compact_tools(tools, win)
     out_tok = max_output(win, max_tokens)
-    limit_chars = room_chars(win, out_tok, tools, tighten)
+    room = max(512, win - out_tok - 48)
+    limit_chars = int((room * FIT * tighten) * CHARS_PER_TOKEN) - len(json.dumps(tools or [], ensure_ascii=False))
+    limit_chars = max(limit_chars, 1200)
     if _size(messages) <= limit_chars:
         return messages, tools, out_tok
     msgs = [dict(m) for m in messages]
