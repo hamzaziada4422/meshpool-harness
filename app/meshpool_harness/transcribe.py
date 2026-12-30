@@ -296,9 +296,12 @@ def _count(model, base, key, reply, held, *, failed=""):
     task, res = held
     try:
         reply = reply if isinstance(reply, dict) else {}
-        raw = reply.get("usage")
-        raw = raw if isinstance(raw, dict) else {}
+        error = reply.get("error")                                           # some services put the figures of a refusal in it
+        raw = next((at["usage"] for at in (reply, error) if isinstance(at, dict) and isinstance(at.get("usage"), dict)), {})
         total, read = usage._n(raw.get("total_tokens")), usage.normalize(raw)
+        if total and not read["reported"]:                                   # a total alone, or with the cached part of it
+            raw = {"prompt_tokens": 0, "prompt_tokens_details": raw.get("input_tokens_details"), **raw}
+            read = usage.normalize(raw)
         if total > read["in"] + read["out"]:                                 # what no other figure covers is the sound
             raw = {**raw, "prompt_tokens": total - read["out"], "completion_tokens": read["out"],
                    "prompt_tokens_details": {"cached_tokens": read["cached"], "cache_write_tokens": read["cache_write"]},
@@ -329,11 +332,11 @@ def _count(model, base, key, reply, held, *, failed=""):
         swallowed(RuntimeError(EP.redact_key(f"{type(e).__name__}: {e}", key)), "transcribe._count")
 
 
-def _said(reply):
-    """The words of a chat or speech answer, None when it holds none."""
+def _said(reply, chat):
+    """The words of a chat answer or of a speech answer, None when it holds none."""
     try:
-        return reply["text"] if isinstance(reply.get("text"), str) else reply["choices"][0]["message"]["content"]
-    except (AttributeError, KeyError, IndexError, TypeError):
+        return reply["choices"][0]["message"]["content"] if chat else reply["text"]
+    except (KeyError, IndexError, TypeError):
         return None
 
 
@@ -430,7 +433,7 @@ def _send(req, model, base, key, mp3, prompt="", *, raw: bool = False):
                     break
             else:
                 error = isinstance(reply, dict) and reply.get("error") and not (reply.get("choices") or reply.get("text"))
-                empty = not (raw and isinstance(reply, str)) and _said(reply) is None
+                empty = not (raw and isinstance(reply, str)) and _said(reply, bool(prompt)) is None
                 _count(model, base, key, reply, held, failed="service error" if error else "no transcript" if empty else "")
                 if error:
                     raise RuntimeError("the model's answer had no transcript")
@@ -473,8 +476,8 @@ def _each(ex, fn, items, account):
     def read(item):
         try:
             return fn(item)
-        except SpendingLimit as e:
-            return e
+        except SpendingLimit:
+            return SpendingLimit()           # a new one: the one that was raised holds the part's sound and request
 
     task, chat = account
     with usage.bind(task), usage.bind_chat(chat):
@@ -673,8 +676,8 @@ def write_transcript(path, out: Path | None = None, language: str = "") -> Path:
                     f.write(text + "\n")
                 break
             except FileExistsError:
-                with contextlib.suppress(OSError):                                # a folder, or not readable: the next name
-                    if part.read_text(encoding="utf-8", errors="replace") == text + "\n":
+                with contextlib.suppress(OSError, ValueError):                    # a folder, or not readable: the next name
+                    if part.read_text(encoding="utf-8") == text + "\n":
                         break
             n += 1
         raise RuntimeError(f"The spending limit was reached before the end. What was read is in {part.name}.")
@@ -702,7 +705,7 @@ def main(argv: list[str]) -> int:
     try:
         if a.print:
             text = transcribe(p, a.language)
-            print(text)
+            print(text, flush=True)          # the end of the command can wait for a usage file that is in use
             return int(text.startswith(LIMIT_MARK + "\n"))
         dest = write_transcript(p, Path(a.out).expanduser() if a.out else None, a.language)
     except RuntimeError as e:

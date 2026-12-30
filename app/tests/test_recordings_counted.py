@@ -1,13 +1,16 @@
 """Usage and spending limits for recordings read by the model service."""
 from __future__ import annotations
 
+import concurrent.futures as cf
 import contextlib
+import gc
 import http.client
 import json
 import threading
 import time
 import urllib.error
-from io import BytesIO
+import weakref
+from io import BytesIO, StringIO
 from types import SimpleNamespace
 
 import pytest
@@ -747,3 +750,90 @@ def test_an_unfinished_text_is_kept_when_its_name_would_be_too_long(monkeypatch,
     kept = list(tmp_path.glob("*incomplete*"))
     assert sorted(p.read_text(encoding="utf-8").split("\n")[1] for p in kept) == ["One.", "Two."]
     assert all(len(p.name.encode()) <= 255 for p in kept)
+
+
+@pytest.mark.parametrize("place", ["figures inside the error", "figures beside it"])
+def test_the_figures_inside_an_error_are_counted(monkeypatch, place):
+    figures = {"usage": {"prompt_tokens": 45_000, "completion_tokens": 3}}
+    answer = {"error": {"message": "Stopped", **figures}} if "inside" in place else {"error": {"message": "Stopped"}, **figures}
+
+    def refuse(req, *a, **k):
+        raise urllib.error.HTTPError(req.full_url, 400, "", {}, BytesIO(json.dumps(answer).encode()))
+
+    monkeypatch.setattr(endpoint, "urlopen", refuse)
+    with pytest.raises(RuntimeError, match="did not transcribe"):
+        TX._post_chat("test-chat", b"sound")
+    record, = _records()
+    assert (record["in"], record["out"]) == (45_000, 3) and not record.get("failed")
+
+
+@pytest.mark.parametrize("details", ["prompt_tokens_details", "input_tokens_details"])
+def test_a_total_alone_leaves_the_cached_part_at_its_price(monkeypatch, details):
+    TX.set_transport(chat=lambda body: _reply("Words.", total_tokens=1000, **{details: {"cached_tokens": 900}}))
+    TX._post_chat("test-chat", b"sound")
+    assert [(r["in"], r["cached"], r["out"]) for r in _records()] == [(1000, 900, 0)]
+
+
+def test_a_part_that_was_refused_does_not_keep_its_sound():
+    class Sound:
+        pass
+
+    kept = []
+
+    def one(item):
+        sound = Sound()
+        kept.append(weakref.ref(sound))
+        raise TX.SpendingLimit()
+
+    with cf.ThreadPoolExecutor(1) as ex:
+        got = TX._each(ex, one, range(3), (False, ""))
+    gc.collect()
+    assert len(got) == 3 and all(isinstance(r, TX.SpendingLimit) for r in got)
+    assert len(kept) == 6 and not [r for r in kept if r()]
+
+
+@pytest.mark.parametrize("figures", [{"prompt_tokens": 60_000}, {"prompt_tokens": 40}])
+def test_the_text_that_was_read_is_given_when_no_copy_can_be_saved(monkeypatch, tmp_path, figures):
+    path = _sound(monkeypatch, tmp_path, count=3)
+    monkeypatch.setattr(TX, "WORKERS", 1)
+    TX.set_transport(chat=lambda body: _reply("Part words. " * 40, **figures))
+
+    def full(*a):
+        raise OSError(28, "No space left on device")
+
+    monkeypatch.setattr(TX, "saved_copy", full)
+    with usage.bind(usage.start_task("room", budget_usd=0.05)):
+        text = docread.extract(path, max_chars=400)
+    assert "Part words." in text and "cut at 400 characters" in text and "could not be saved" in text
+    assert text.startswith(TX.LIMIT_MARK) == (figures["prompt_tokens"] == 60_000)
+
+
+def test_the_printed_text_is_out_before_the_command_ends(monkeypatch, tmp_path):
+    """The end of the command can wait for a usage file that is in use."""
+    out = []
+
+    class Screen(StringIO):
+        def flush(self):
+            out.append(self.getvalue())
+
+    monkeypatch.setattr(TX, "transcribe", lambda path, language="": "Good words.")
+    monkeypatch.setattr("sys.stdout", Screen())
+    assert TX.main([str(tmp_path / "call.mp3"), "--print"]) == 0
+    assert out and "Good words." in out[-1]
+
+
+def test_a_text_without_choices_is_no_chat_answer(monkeypatch):
+    monkeypatch.setattr(endpoint, "urlopen", lambda *a, **k: BytesIO(b'{"text": "words"}'))
+    with pytest.raises(RuntimeError, match="had no transcript"):
+        TX._post_chat("test-chat", b"sound")
+    assert TX._post_stt("test-stt", b"sound") == "words"
+    assert [bool(r.get("failed")) for r in _records()] == [True, False]
+
+
+def test_a_damaged_file_is_not_taken_for_the_same_text(monkeypatch, tmp_path):
+    monkeypatch.setattr(TX, "transcribe", lambda path, language="": TX.LIMIT_MARK + "\nCaf\ufffd.")
+    damaged = (TX.LIMIT_MARK + "\nCaf").encode() + b"\xe9.\n"
+    (tmp_path / "call.transcript.incomplete.md").write_bytes(damaged)
+    with pytest.raises(RuntimeError, match=r"incomplete \(2\)\.md"):
+        TX.write_transcript(tmp_path / "call.mp3")
+    assert (tmp_path / "call.transcript.incomplete.md").read_bytes() == damaged

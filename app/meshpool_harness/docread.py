@@ -208,10 +208,12 @@ def _read(p: Path, max_chars: int, sheet, pages, lang: str, ocr: str) -> str:
         if partial:
             max_chars = max(max_chars, len(TX.LIMIT_MARK))
         if len(text) > max_chars:                  # the whole transcript is kept on disk: say where, never lose the rest
-            saved = TX.saved_copy(p, text)
             label = "The rest of this read" if partial else "The whole transcript"
-            text = type(text)(text[:max_chars] + f"\n\n[... cut at {max_chars} characters of {len(text):,}. {label} "
-                    f"is saved at {saved}; read it there in parts.]")
+            try:
+                where = f"is saved at {TX.saved_copy(p, text)}; read it there in parts."
+            except OSError as e:                   # a full disk does not take what was read and paid for
+                where = f"could not be saved ({type(e).__name__})."
+            text = type(text)(text[:max_chars] + f"\n\n[... cut at {max_chars} characters of {len(text):,}. {label} {where}]")
         return text
     if ext in IMAGE_EXT:
         from meshpool_harness import ocr
