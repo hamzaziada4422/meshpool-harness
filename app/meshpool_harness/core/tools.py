@@ -1112,6 +1112,7 @@ class _Detached(Exception):
         self.sess = sess
 
 
+_CUT = re.compile(r"\n\.\.\. \[\d+ chars truncated")
 _INT_TEXT = re.compile(r"[+-]?\d+")
 _NUM_TEXT = re.compile(r"[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?")
 
@@ -1705,7 +1706,7 @@ class Workspace:
             head, tail_start = keep, len(text) - keep
             head -= int(bool(head) and text[head - 1:head + 1] == "\r\n")
             tail_start += int(text[tail_start - 1:tail_start + 1] == "\r\n")
-            start, end = text.count("\n", 0, head) + 1, text.count("\n", 0, tail_start - 1) + 1
+            start, end = text.count("\n", 0, head + 1) + 1, text.count("\n", 0, tail_start - 1) + 1
             lines = f"; use start/end for lines {start}-{end}" if path and end > start else ""
             notice = f"\n... [{tail_start - head} chars truncated{lines}] ...\n"
             room = cap - len(notice) - len(footer)
@@ -3217,7 +3218,8 @@ class Workspace:
             text = p.read_text(encoding="utf-8", errors="replace")
         except OSError:
             return
-        if len(text) <= self.max_tool_chars and len(str(out)) >= len(text):     # printed whole, not cut
+        # printed whole, not cut: just under the limit the notice about a cut is as long as what it left out
+        if len(text) <= self.max_tool_chars and len(str(out)) >= len(text) and not _CUT.search(str(out)):
             self.remember_text(p, text, "you printed it")
 
     def apply_patch(self, input, base=None):

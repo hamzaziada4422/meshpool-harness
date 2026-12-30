@@ -351,3 +351,32 @@ def test_main_and_below_caps_equal_fixed_main_output(tmp_path, monkeypatch):
 
         monkeypatch.setattr(ws, "_save_output", lambda *args: None)
         assert ws._cap(source, label) == main_expected(source, cap, label, None)
+
+
+def test_a_file_whose_middle_was_left_out_is_printed_again(tmp_path):
+    """Just under the limit the notice makes up for what is missing, so the length alone does not tell."""
+    ws = T.Workspace(tmp_path, run_dir=tmp_path / ".run")
+    ws.max_tool_chars = 16_000
+    ws.visible = lambda text: True
+    (tmp_path / "data.txt").write_text(_text(15_999), encoding="utf-8")
+    for _ in range(2):
+        out = ws.shell("cat data.txt")
+        assert "chars truncated" in out and "already in this conversation" not in out
+    (tmp_path / "data.txt").write_text(_text(12_000), encoding="utf-8")
+    assert _text(12_000) in ws.shell("cat data.txt")
+    assert "already in this conversation" in ws.shell("cat data.txt")
+
+
+def test_the_notice_names_the_first_line_that_is_missing(tmp_path):
+    ws = T.Workspace(tmp_path, run_dir=tmp_path / ".run")
+    ws.max_tool_chars = 16_000
+    on_a_line_end = 0
+    for first in range(40, 121):                 # one of 81 lets the cut fall on the end of a line
+        lines = ["a" * first] + [f"{i:04d}" + "x" * 76 for i in range(300)]
+        out = ws._cap("\n".join(lines), "bash")
+        start = int(re.search(r"use start/end for lines (\d+)-", out).group(1))
+        head = out.split("\n... [")[0].split("\n")
+        whole = head[-1] == lines[len(head) - 1]
+        on_a_line_end += whole
+        assert start == len(head) + whole
+    assert on_a_line_end
