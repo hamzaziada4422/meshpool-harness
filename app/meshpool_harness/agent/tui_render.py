@@ -3,7 +3,8 @@ tested at a fixed width and drawn to a screenshot.
 
   Style            colors (24-bit, 256 or none) and text attributes
   vlen / wrap      display width and word wrapping that know about ANSI codes and wide characters
-  markdown(...)    one source line of an assistant reply -> terminal lines (bold, `code`, lists, fences, tables)
+  markdown(...)    one source line of an assistant reply -> terminal lines (bold, `code`, lists, fences)
+  table_end(...)   the table those lines made, in columns, or as "head: value" lines in a narrow window
   shell_block      a shell tool call as a filled, full-width block
   tool_line        any other tool call as one compact line
   header, notice_lines, rule, counters, ...   the screen furniture
@@ -285,13 +286,22 @@ class MdState:
     def __init__(self):
         self.fence = ""            # the opening fence while inside a code block
         self.lang = ""
+        self.rows: list[str] = []  # the lines of a table that is still coming: drawn when it is whole (table_end)
 
 
 def markdown(line: str, width: int, st: Style, state: MdState) -> list[str]:
     """One source line of markdown -> terminal lines. Headings become bold run-in text, bullets become hyphens with a
-    two-column hanging indent, code blocks are indented, tables keep their cells."""
+    two-column hanging indent, code blocks are indented. The lines of a table are held in `state` and come out with
+    the first line after it, or with table_end() when nothing follows: a column's width is known only then."""
     width = max(20, width)
     raw = line.rstrip("\n")
+    if not state.fence and raw.lstrip().startswith("|"):
+        state.rows.append(raw)
+        return []
+    return table_end(width, st, state) + _md_line(raw, width, st, state)
+
+
+def _md_line(raw: str, width: int, st: Style, state: MdState) -> list[str]:
     m = re.match(r"^\s*(`{3,}|~{3,})\s*([\w+-]*)", raw)
     if m and (not state.fence or raw.strip().startswith(state.fence[:3])):
         if state.fence:
@@ -318,16 +328,151 @@ def markdown(line: str, width: int, st: Style, state: MdState) -> list[str]:
         lead = f"{indent}{bullet} "
         return wrap_inline(li.group(3), width, st, first=lead if not st.on else indent + st.dim(bullet) + " ",
                            rest=" " * len(lead))
-    if raw.lstrip().startswith("|") and raw.rstrip().endswith("|"):
-        cells = [c.strip() for c in raw.strip().strip("|").split("|")]
-        if all(re.fullmatch(r":?-{2,}:?", c) for c in cells if c):
-            return []
-        return [clip("  ".join(_cell(st, c) for c in cells), width)]
     return wrap_inline(raw.strip() if not raw.startswith("    ") else raw, width, st)
 
 
-def _cell(st: Style, c: str) -> str:
-    return "".join(_style_word(st, t, k) for t, k in inline_tokens(c))
+# ---------- tables -------------------------------------------------------------------------------------------------
+# Every figure is shown whole and under its own head (found.md c2: rows were cut at the window's edge, and an empty cell
+# left nothing, so the figure after it stood under the wrong head).
+_LONG = 24                         # a word longer than this (a link, a path) may be broken over two lines; no figure is
+_PROSE = 12                        # a column of sentences is not made narrower than this
+_KEEP = "\ue000"                   # stands for the space inside "1 234 567" while a cell is wrapped
+_FIGURE = re.compile(r"[^\w]*(?:[A-Z]{1,3}\s?)?\d[\d.,\s\u066b\u066c]*[^\w]*\w{0,3}[^\w]*")
+
+
+def table_end(width: int, st: Style, state: MdState) -> list[str]:
+    """The table held in `state`, drawn; [] when there is none."""
+    raw, state.rows = state.rows, []
+    if not raw:
+        return []
+    width = max(20, width)
+    rows = [_row_cells(r) for r in raw]
+    ruled = [i for i, r in enumerate(rows) if _is_rule(r, 1 if i == 1 else 3)]
+    if not ruled and (not all(r.rstrip().endswith("|") for r in raw) or len(rows[0]) < 2):
+        return [ln for r in raw for ln in wrap_inline(r.strip(), width, st)]      # "|x| is the size of x": no table
+    at = ruled[0] if ruled and ruled[0] < 2 else -1                  # the rule under the head; the head is above it
+    head, form = rows[0] if at == 1 else None, rows[at] if at >= 0 else []
+    body = [None if i in ruled else r for i, r in enumerate(rows) if i > at]
+    n = max((len(r) for r in [head, *body] if r), default=0)
+    if not n:
+        return []
+    full = [r and r + [""] * (n - len(r)) for r in [head, *body]]
+    head, body = full[0], full[1:]
+    return _columns(head, body, form + [""] * (n - len(form)), width, st) or _records(head, body, width, st)
+
+
+def _row_cells(raw: str) -> list[str]:
+    raw = raw.strip()[1:]
+    if raw.endswith("|") and not raw.endswith("\\|"):
+        raw = raw[:-1]
+    return [c.strip().replace("\\|", "|") for c in re.split(r"(?<!\\)\|", raw)]
+
+
+def _is_rule(cells: list[str], dashes: int) -> bool:
+    return any(cells) and all(re.fullmatch(r":?-{%d,}:?" % dashes, c) for c in cells if c)
+
+
+def _cell_words(text: str, st: Style, bold: bool = False) -> list[tuple[str, str]]:
+    """The words of a cell as (as shown, with colour). What stands together without a space is one word."""
+    out, glued = [], False
+    for tok, kind in inline_tokens(re.sub(r"(?<=\d) (?=\d{3}(?!\d))", _KEEP, text)):
+        for part in re.split(r"([ \t]+)", tok):
+            if not part:
+                continue
+            if part.isspace():
+                glued = False
+                continue
+            was = out.pop() if glued else ("", "")
+            out.append((was[0] + part, was[1] + _style_word(st, part, "bold" if bold and kind == "plain" else kind)))
+            glued = True
+    return out
+
+
+def _cell_lines(text: str, width: int, st: Style, bold: bool = False, first: int = 0) -> list[str]:
+    """A cell wrapped between words to `width` columns; its first line has `first` columns less."""
+    out = []
+    for seg in re.split(r"(?i)<br\s*/?>", text):
+        cur, n = "", 0 if out else first
+        for plain, styled in _cell_words(seg, st, bold):
+            w = vlen(plain)
+            if n and n + (1 if cur else 0) + w > width:
+                out.append(cur)
+                cur, n = "", 0
+            if w > width:                              # a link or a path wider than the column
+                *whole, plain = hard_wrap(plain, width)
+                out += whole
+                styled, w = plain, vlen(plain)
+            cur, n = (cur + " " if cur else "") + styled, n + (1 if cur else 0) + w
+        out.append(cur)
+    return [x.replace(_KEEP, " ") for x in out]
+
+
+def _columns(head: list | None, body: list, form: list, width: int, st: Style) -> list[str]:
+    """The table in columns, or [] when the window is too narrow for them. A row of `body` that is None is a rule."""
+    rows = [r for r in ([head] if head else []) + body if r]
+    cols = list(zip(*rows))
+    words = [[vlen(p) for c in col for seg in re.split(r"(?i)<br\s*/?>", c) for p, _ in _cell_words(seg, st)] for col in cols]
+    full = [max([1] + [vlen(ln) for c in col for ln in _cell_lines(c, 10 ** 6, Style(0))]) for col in cols]
+    least = [min(f, max([1] + [min(w, _LONG) for w in ws])) for f, ws in zip(full, words)]
+    for sep in (" │ ", "│"):
+        room = width - vlen(sep) * (len(cols) - 1)
+        if sum(full) <= room:
+            wide = full
+            break
+        wide = [max(x, min(f, _PROSE)) for x, f in zip(least, full)]
+        if sum(wide) <= room:
+            for _ in range(room - sum(wide)):          # what is left goes to the columns that wrap most
+                i = max(range(len(wide)), key=lambda k: full[k] / wide[k])
+                wide[i] += full[i] > wide[i]
+            break
+    else:
+        return []
+
+    def side(i: int) -> str:
+        f = form[i] or ""
+        if f.endswith(":"):
+            return "mid" if f.startswith(":") else "right"
+        figures = [r[i] for r in body if r and r[i]]
+        return "right" if not f.startswith(":") and figures and all(_FIGURE.fullmatch(strip(re.sub(r"[*`]", "", c))) for c in figures) else ""
+    sides = [side(i) for i in range(len(cols))]
+
+    def lay(row: list, bold: bool = False) -> list[str]:
+        cells = [_cell_lines(c, w, st, bold) for c, w in zip(row, wide)]
+        out = []
+        for k in range(max(len(c) for c in cells)):
+            bits = []
+            for c, w, how in zip(cells, wide, sides):
+                x = c[k] if k < len(c) else ""
+                gap = w - vlen(x)
+                left = gap if how == "right" else gap // 2 if how == "mid" else 0
+                bits.append(" " * left + x + " " * (gap - left))
+            out.append(st.dim(sep).join(bits).rstrip())
+        return out
+    line = st.dim(sep.replace(" ", "─").replace("│", "┼").join("─" * w for w in wide))
+    drawn = [r and lay(r) for r in body]
+    tall = any(r and len(r) > 1 for r in drawn)
+    out = lay(head, True) + [line] if head else []
+    for i, r in enumerate(drawn):
+        if r is None or (tall and i and drawn[i - 1]):  # rows of several lines are kept apart
+            out.append(line)
+        out += r or []
+    return out
+
+
+def _records(head: list | None, body: list, width: int, st: Style) -> list[str]:
+    """The table as "head: value" lines, one group for each row: for a window too narrow for its columns."""
+    out: list[str] = []
+    for row in [r for r in body if r]:
+        out += [""] if out else []
+        for i, c in enumerate(row):
+            label = (head[i] if head else "").rstrip(" :")
+            if not label and not c:
+                continue
+            lines = [("  " if i else "") + x for x in _cell_lines(label + ":" if label else "", width - 4, st)]
+            value = _cell_lines(c, width - 4, st, first=max(0, vlen(lines[-1]) + 1 - 4))
+            lines[-1] += (" " if label and value[0] else "") + value[0]
+            out += lines + ["    " + v for v in value[1:]]
+    return out
 
 
 # ---------- tool blocks --------------------------------------------------------------------------------------------
@@ -641,8 +786,8 @@ def context_window(model: str, known: dict | None = None) -> int:
 
 
 # ---- OSS-30: a console that cannot show the interface's glyphs (Windows cp1252, a redirected stdout) -------------------
-GLYPHS = "❯…─│·•✓✗↑↓✢✳✶✻✽"
-_ASCII = {"❯": ">", "…": "...", "─": "-", "│": "|", "·": "-", "•": "*", "✓": "v", "✗": "x", "↑": "^", "↓": "v",
+GLYPHS = "❯…─│┼·•✓✗↑↓✢✳✶✻✽"
+_ASCII = {"❯": ">", "…": "...", "─": "-", "│": "|", "┼": "+", "·": "-", "•": "*", "✓": "v", "✗": "x", "↑": "^", "↓": "v",
           "✢": "*", "✳": "*", "✶": "*", "✻": "*", "✽": "*", "—": "-", "–": "-", "“": '"', "”": '"', "’": "'"}
 ASCII = [False]                      # True: this terminal shows the plain-text look
 

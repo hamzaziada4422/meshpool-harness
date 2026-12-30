@@ -338,7 +338,10 @@ class Terminal:
 
     def _turn_live(self):
         # the reply's rows already fit (word_wrap at width - 4): only the spinner line is measured on each redraw
-        lines = ["  " + r for r in self._live_rows()] if self._partial else []
+        # a table is drawn when it is whole: until then its last lines stand here as they come
+        held = [r.strip() for r in self._md.rows[-self.LIVE_ROWS:]]
+        lines = ["  " + r for r in ([R.clip(r, max(8, self.width - 4)) for r in held] +
+                                    (self._live_rows() if self._partial else []))[-self.LIVE_ROWS:]]
         secs = int(self.clock() - self._busy_t0) if self._busy_t0 is not None else 0
         lines.append(R.clip(" " + R.spinner_line(self.st, self._frame, self._label or "Working", secs), self.width - 1))
         return lines, (len(lines) - 1, 0)
@@ -527,9 +530,10 @@ class Terminal:
     def _flush_text(self):
         if self.interactive:
             self._pw = None
-            if self._partial:
-                rest, self._partial = self._partial, ""
-                self.scroll(["  " + x if x else "" for x in R.markdown(rest, self.width - 2, self.st, self._md)])
+            rest, self._partial = self._partial, ""
+            done = R.markdown(rest, self.width - 2, self.st, self._md) if rest else []
+            done += R.table_end(self.width - 2, self.st, self._md)      # a table with nothing after it
+            self.scroll(["  " + x if x else "" for x in done])
         elif self._text_open:
             if self.print_mode:
                 # -p: text that is not the final answer is narration ("Let me look at the project first."). It goes
@@ -591,7 +595,7 @@ class Terminal:
             self._label = "Thinking: " + R.clip(last[-1].strip(), max(20, self.width - 30)) if last else "Thinking"
         elif t == "stream_reset":
             if self._text_open:
-                self._partial = ""
+                self._partial, self._md.rows = "", []
                 if self.print_mode:                    # the partial reply is discarded, nothing was written yet
                     self._pbuf, self._text_open = "", False
                 self._flush_text()

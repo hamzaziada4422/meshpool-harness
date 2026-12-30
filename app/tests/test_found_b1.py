@@ -143,6 +143,62 @@ def test_two_tables_do_not_run_together():
     assert text.count("Branch") == 2 and text.index("+15.4%") < text.rindex("Branch")
 
 
+MORE = {"no word in the first head": "|| Q1 | Q2 |\n|---|---|---|\n|| 1,250 | 7 |\n| Rent || 180 |",
+        "a row with one cell too many": "| Item | EGP |\n|---|---|\n| Rent | 1,250 | 9,875 |",
+        "an account number": table(["Bank", "IBAN", "Fee", "Held", "Rate"], [["CIB", "EG380019000500000000263180002", "-", "(1,250)", "4%"]]),
+        "sides given": "| Name | Mid | Sum |\n|:--|:-:|--:|\n| Rent | b2 | 1 |\n| Longer | c3 | -1,000.50 |",
+        "wide letters": table(["\u9879\u76ee", "\u4e5d\u6708"], [["\u79df\u91d1", "1,250"], ["\u5de5\u8d44", ""]])}
+
+
+@pytest.mark.parametrize("width", [80, 40, 24])
+@pytest.mark.parametrize("name", MORE)
+def test_other_tables_keep_every_figure_too(name, width):
+    lines = shown(MORE[name], width)
+    text = "".join("".join(lines).split())
+    assert not any("\u2026" in ln for ln in lines) and all(R.vlen(ln) <= width for ln in lines)
+    for figure in re.findall(r"(?<![\w.,])[(+-]?[A-Z]{0,2}\d[\d.,]*[%)]?", MORE[name]):
+        assert figure in text and (len(figure) > 20 or any(figure in ln for ln in lines)), (figure, "\n".join(lines))
+
+
+def test_an_empty_cell_at_either_end_keeps_its_place():
+    lines = [ln[2:] for ln in shown(MORE["no word in the first head"]) if ln.strip()]
+    q1, q2 = lines[0].index("Q1"), lines[0].index("Q2")
+    assert lines[2].index("1,250") + 5 == q1 + 2 and lines[3].index("180") + 3 == q2 + 2 and lines[3].startswith("Rent")
+
+
+def test_a_cell_may_hold_a_bar_two_lines_or_only_a_dash():
+    text = "\n".join(shown("| Do | Note |\n|---|---|\n| a \\| b | one<br>two |\n| - | - |\n| -- | 5 |"))
+    assert "a | b" in text and "<br>" not in text and re.search(r"one *\n +\u2502 two", text) and re.search(r"-- +\u2502 +5", text)
+    assert re.search(r"(?m)^ +- +\u2502 +-$", text), "a row of dashes is a row"
+
+
+def test_a_line_that_only_starts_with_a_bar_is_no_table():
+    assert "|x| is the size of x" in "\n".join(shown("|x| is the size of x\n")) and "|x|" in "\n".join(shown("|x|"))
+
+
+def test_while_a_table_comes_its_last_lines_stand_above_the_working_line():
+    out = S.FakeTTY()
+    t = T.Terminal(out=out, width=60, depth=0, interactive=True, clock=lambda: 0.0)
+    t.turn_begin()
+    t.emit({"type": "text_delta", "text": BRANCHES.rsplit("\n", 1)[0] + "\n| Tot"})
+    text = vt.render(out.getvalue(), 60).text()
+    assert "Zamalek" in text and "| Tot" in text and text.index("Tot") < text.index("Thinking")
+    t.emit({"type": "stream_reset"})
+    t.emit({"type": "text_delta", "text": BRANCHES})
+    t.emit({"type": "turn_end"})
+    text = vt.render(out.getvalue(), 60).text()
+    assert text.count("Zamalek") == 1 and text.count("1,250") == 1, "a reply that starts again leaves no half table"
+
+
+def test_an_old_console_gets_plain_lines(monkeypatch):
+    monkeypatch.setattr(R, "ASCII", [True])
+    out = S.FakeTTY()
+    t = T.Terminal(out=out, width=80, depth=0, interactive=True, clock=lambda: 0.0)
+    t.emit({"type": "assistant", "text": BRANCHES, "streamed": False})
+    text = out.getvalue()
+    assert not re.search("[\u2500-\u257f]", text) and re.search(r"Smouha +\| +\| +940 \|", text)
+
+
 def test_what_is_no_table_reads_as_before():
     lines = [x.rstrip() for x in shown("```\n| a | b |\n|---|---|\n| 1 |   |\n```\nUse a | b here.\n- one\n- two\n")]
     assert any("| a | b |" in x for x in lines) and any("| 1 |   |" in x for x in lines), "code stays as written"
