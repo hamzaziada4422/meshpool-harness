@@ -307,6 +307,9 @@ def check_file(root, rel: str, render: bool | None = None, light: bool = False, 
                     if i.get("check") == "formula_error" and any(
                             m.startswith(str(i.get("cell")).rpartition("!")[0] + "!") and str(i.get("detail")).split(" ")[0] in m for m in said):
                         continue                               # the rule above names this error on this sheet, with its cells
+                    if i.get("check") == "limit_missed" and i.get("cell"):      # a covenant or a target the figures don't reach: a result the person must know of
+                        out["tell"].append(_question("sheets:limit_missed", "limit_missed", [i["cell"]], str(i.get("detail")).partition(" (=")[0]))
+                        continue
                     where = f" ({i['cell']})" if i.get("cell") else ""
                     out["fails"].append(_fail(f"sheets:{i.get('check')}", f"{i.get('detail')}{where}"))
                 _dcf_substance(p, out)
@@ -610,6 +613,22 @@ def _expert(p: Path, out: dict, own: Path | None, words: str, edit: bool = False
     out["tell"] += new
 
 
+# The items of the DCF rubric that set two figures of the file against each other. The others look for a word, a tab or a table and miss one that is
+# called something else, or say how a DCF is best laid out: they stay in the log.
+_DCF_ASKS = ("wacc_build", "terminal_reconcile", "terminal_growth", "one_date", "rf_consistent", "bridge_ties", "history_tie", "gap_explained", "stale_data")
+
+
+def _dcf_asks(it: dict, out: dict) -> dict | None:
+    """An item of the rubric as a question about its cell, or None. What the file lacks or could not be read has no cell of its own."""
+    key, detail, where = it.get("key"), str(it.get("detail") or ""), str(it.get("where") or "")
+    if it.get("status") != "fail" or key not in _DCF_ASKS or not re.search(r"![A-Z]{1,3}\d+$", where) or key == "wacc_build" and " lacks: " in detail:
+        return None
+    if key == "terminal_growth" and "is not below the" not in detail or key == "terminal_reconcile" and any(x["rule"] == "dcf:sanity" for x in out["fails"]):
+        return None                                                      # no reason beside it: the question on sources; the two terminal values: sanity says so
+    said = re.split(r":\s+(?=(?:tie|keep|reconcile|one dated|show|answer)\b)|\. (?=research )| (?=research the latest)", re.sub(r" \([^()]*![A-Z]+\d+\)", "", detail))[0]
+    return _question(f"dcf:{key}", str(key), [where], said.rstrip(". "))
+
+
 def _dcf_substance(p: Path, out: dict) -> None:
     """A DCF built by hand (no valuation-engine sidecar): the MD rubric's blocking items that say whether the valuation
     makes sense (sanity, the market gap, the WACC build, terminal values, the bridge, ...), as substance-stage fails.
@@ -623,7 +642,9 @@ def _dcf_substance(p: Path, out: dict) -> None:
             return
         for it in dcf_md.grade(str(p)).get("items") or []:
             rule = f"dcf:{it.get('key')}"
-            if it.get("status") == "fail" and it.get("severity") == "blocking" \
+            if ask := _dcf_asks(it, out):
+                out["tell"].append(ask)
+            elif it.get("status") == "fail" and it.get("severity") == "blocking" \
                     and stage_of(rule) in ("substance", "integrity"):
                 where = f" ({it['where']})" if it.get("where") else ""
                 out["fails"].append(_fail(rule, f"{str(it.get('key')).replace('_', ' ')}: {it.get('detail')}{where}"))
@@ -646,7 +667,7 @@ def _words(scope: str, request: str) -> str:
 # panes, a checks tab), and a sound one-page budget was sent back for each of them. None: every check of the rule.
 _PROVED_X = {"X0": None, "X3": ("bs_imbalance",), "X4": ("tieout_nonzero",), "X5": None, "X6": ("circular_reference",),
              "X7": ("recompute_mismatch",), "X12": ("master_flag_wrong", "checks_failing", "check_refs_empty")}
-_GUESSED = ("sheets:hardcoded_number", "sheets:limit_missed", "sheets:check_refs_own_sheet", "sheets:missing_sheets", "sheets:no_formulas", "asked:section", "logic:not_moved")
+_GUESSED = ("sheets:hardcoded_number", "sheets:check_refs_own_sheet", "sheets:missing_sheets", "sheets:no_formulas", "asked:section", "logic:not_moved")
 _PROVED_DCF = ("dcf:units", "dcf:sanity", "dcf:errors")
 
 

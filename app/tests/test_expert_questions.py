@@ -219,3 +219,39 @@ def test_a_multiple_with_ground_under_it_gets_no_question(exit_, source, tmp_pat
 def test_a_multiple_the_person_gave_gets_no_question(tmp_path):
     _, note = _turn(tmp_path / "w", _buyout(10, "Given in the request").save, "Build me a buyout model in Excel with an exit at 10x")
     assert "peers" not in note, note
+
+
+# ------------------------------------------------------------------------------------------------ figures of a file that disagree
+def _rates(kd_after=0.06, covenant=1.2):
+    """A small DCF with its discount rate built up beside it, and a check on the cover of interest."""
+    wb = A.book(Inputs=[("Item", "Value", "Source"), ("Sales in 2026 (USD m)", 200, "Annual report 2025"), ("Growth", 0.05, "Order book, December 2026"), ("Margin", 0.3, "Average of 2023 to 2025"),
+                        ("Risk-free rate", 0.04, "Treasury, 14 December 2026"), ("Pre-tax cost of debt", 0.08, "Loan agreement"), ("Tax rate", 0.25, "Tax law"), ("After-tax cost of debt", kd_after, "Worked out by hand"),
+                        ("Cost of equity", 0.11, "CAPM, 14 December 2026"), ("WACC", 0.095, "Half debt, half equity"), ("Lowest interest cover", covenant, "Loan agreement"), ("Interest a year (USD m)", 20, "Loan agreement")],
+                DCF=[("USD m", 2026, 2027, 2028, 2029), ("Sales", "=Inputs!$B$2", *[f"={c}2*(1+Inputs!$B$3)" for c in "BCD"]), ("Profit", *[f"={c}2*Inputs!$B$4" for c in "BCDE"]), ("Tax", *[f"=-{c}3*Inputs!$B$7" for c in "BCDE"]),
+                     ("Cash flow", *[f"={c}3+{c}4" for c in "BCDE"]), ("Interest cover", *[f"={c}3/Inputs!$B$12" for c in "BCDE"])],
+                Summary=[("Value today (USD m)", "=NPV(Inputs!$B$10,DCF!B5:E5)")], Checks=[("Check", "Result"), ("Interest cover stays above the loan agreement", '=IF(MIN(DCF!B6:E6)>=Inputs!$B$11,"OK","FAIL")')])
+    return wb
+
+
+@pytest.mark.parametrize("request_, wants", [("Build a DCF of the company in Excel", ("tax is counted twice in the cost of debt (8.0% pre-tax, 4.5% after tax at a 25% rate)", "Is that meant?")),
+                                             ("Construis un DCF de la société dans Excel", ("le taux d'actualisation ne découle pas de ses composantes", "Est-ce voulu ?"))], ids=["English", "French"])
+def test_a_discount_rate_that_does_not_follow_from_its_parts_is_asked_about(request_, wants, tmp_path):
+    sent, note = _turn(tmp_path / "w", _rates(kd_after=0.045).save, request_)
+    assert not [m for m in sent if "are not right yet" in m] and all(w in note for w in wants), note
+    assert _turn(tmp_path / "x", _rates().save, request_) == ([], "")
+
+
+def test_a_covenant_that_is_missed_is_told(tmp_path):
+    _, note = _turn(tmp_path / "w", _rates(covenant=4).save, "Build a DCF of the company in Excel")
+    assert "Checks!B2 in model.xlsx: " in note and "Interest cover stays above the loan agreement" in note and "FAIL" in note, note
+
+
+def test_a_word_a_checker_looks_for_and_does_not_find_is_no_question():
+    """Rows, tabs and tables that the DCF rubric knows by an English name."""
+    missing = ("revenue_build", "da", "nwc", "tv_gordon", "structure", "football_complete", "market_driven", "shares_sourced", "live_formulas")
+    assert not [k for k in missing if OF._dcf_asks({"id": "M1", "key": k, "status": "fail", "detail": "not found", "where": "Inputs!B3"}, {"fails": []})]
+    assert OF._dcf_asks({"id": "M8", "key": "wacc_build", "status": "fail", "detail": "the WACC build lacks: beta", "where": "Inputs!B3"}, {"fails": []}) is None
+    asked = OF._dcf_asks({"id": "M41", "key": "one_date", "status": "fail", "detail": "the valuation date differs between tabs (Cover!B3 31 Dec 2026, DCF!B2 14 Dec 2026): keep one valuation date cell", "where": "Cover!B3"}, {"fails": []})
+    assert asked["level"] == "question" and "keep one" not in asked["said"] and "DCF!B2" in asked["said"], asked
+    from meshpool_harness.filereply import odd
+    assert odd(asked, 2) == "la date d'évaluation n'est pas la même sur toutes les feuilles"

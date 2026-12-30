@@ -722,6 +722,16 @@ def _kind(rule: str, message: str) -> str:
 # What is odd in it, by the rule that found it or by its kind (engines/sheets/logic.py): English without words of the finding's own, Arabic,
 # French. The first line that fits counts, the last one fits all.
 _ODD = [(re.compile(rx), said) for rx, *said in (
+    (r"^limit_missed", "a limit of the model is not met", "حد من حدود النموذج غير مستوفى", "une limite du modèle n'est pas respectée"),
+    (r"^wacc_build", "the discount rate does not follow from its parts", "معدل الخصم لا يتفق مع مكوناته", "le taux d'actualisation ne découle pas de ses composantes"),
+    (r"^terminal_reconcile", "the two terminal values are far apart", "القيمتان النهائيتان متباعدتان كثيرًا", "les deux valeurs terminales sont très éloignées"),
+    (r"^terminal_growth", "the growth after the forecast is not below the discount rate", "النمو بعد فترة التوقع ليس أقل من معدل الخصم", "la croissance après la prévision n'est pas inférieure au taux d'actualisation"),
+    (r"^one_date", "the valuation date is not the same on every sheet", "تاريخ التقييم ليس واحدًا في كل الأوراق", "la date d'évaluation n'est pas la même sur toutes les feuilles"),
+    (r"^rf_consistent", "the risk-free rate is not the same on every sheet", "المعدل الخالي من المخاطر ليس واحدًا في كل الأوراق", "le taux sans risque n'est pas le même sur toutes les feuilles"),
+    (r"^bridge_ties", "debt or cash is not the figure of the balance sheet", "الدين أو النقد ليس الرقم الوارد في الميزانية العمومية", "la dette ou la trésorerie n'est pas celle du bilan"),
+    (r"^history_tie", "the forecast breaks with the past years and no reason is given", "التوقع يخالف السنوات السابقة دون ذكر سبب", "la prévision rompt avec les années passées sans raison indiquée"),
+    (r"^gap_explained", "the value is far from the market price and no reason is given", "القيمة بعيدة عن سعر السوق دون ذكر سبب", "la valeur est loin du cours sans raison indiquée"),
+    (r"^stale_data", "the last actual year is old for this valuation date", "آخر سنة فعلية قديمة مقارنة بتاريخ التقييم", "la dernière année réelle est ancienne pour cette date d'évaluation"),
     (r"^typed|typed over", "a number is typed where the row has a formula", "رقم مكتوب باليد في صف محسوب بمعادلات", "un nombre est saisi à la place d'une formule"),
     (r"output.*typed|typed.*output|output_typed", "a result is typed instead of worked out", "نتيجة مكتوبة باليد وليست محسوبة", "un résultat est saisi au lieu d'être calculé"),
     (r"output|nothing feeds", "nothing in the model feeds this result", "لا يصل أي شيء من النموذج إلى هذه النتيجة", "rien dans le modèle n'alimente ce résultat"),
