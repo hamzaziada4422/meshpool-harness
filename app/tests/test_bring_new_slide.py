@@ -272,7 +272,7 @@ def test_without_libreoffice_it_says_so_and_leaves_no_file(proj, monkeypatch):
     said, failed = O.add_slides("deck.pdf", "x", new=[NEW])
     assert failed and "LibreOffice" in said and files(proj) == ["deck.pdf"], said
     said, failed = O.add_slides("deck.pdf", "x")
-    assert not failed and BF.SLIDES[0][0] in said        # the pages are read without it
+    assert failed and BF.SLIDES[0][0] in said            # the pages are read without it
 
 
 def test_when_the_drawing_fails_the_deck_is_still_there_and_the_missing_pdf_is_said(proj, monkeypatch):
@@ -327,7 +327,7 @@ def test_a_path_that_is_not_right_finds_the_sent_file_or_names_it(proj, monkeypa
 def test_the_pages_are_listed_with_their_own_words(proj, looks, look):
     (proj / "deck.pdf").write_bytes(looks[look].read_bytes())
     said, failed = O.add_slides("deck.pdf", "a slide about pricing")
-    assert not failed and "2,400" in said and files(proj) == ["deck.pdf"], said
+    assert failed and "2,400" in said and files(proj) == ["deck.pdf"], said
     want = ["نمت الإيرادات", "القاهرة تحقق ثلث المبيعات", "الجيزة 64 71"] if look == "arabic" else \
         ["2. Revenue grew 18% to EGP 412m: ", "4. Cairo brings a third of sales: ", "Giza 64 71"]
     assert not [w for w in want if w not in said], said

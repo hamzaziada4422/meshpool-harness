@@ -4139,7 +4139,8 @@ def _into_pdf_deck(src: Path, new):
                     "after: the slide it comes after. title: its message in one line. body: a few short lines. chart or table when there are "
                     "figures (table: a list of rows, the header first). source: where the figures come from. Write in the language of the "
                     "slides. Take figures only from the user, this deck or their files; when there are none, ask the user for them, or "
-                    "leave the chart out. The tool does the look, the page numbers and the PDF."), False
+                    "leave the chart out. The tool does the look, the page numbers and the PDF."), True      # not a step that worked: an answer
+            # "I added slide 6" over this list alone passed every check at the end of the turn, and there was no file
         try:
             return _build_into(src, deck, sha, is_pdf, DA.read(new), asked)
         except DA.Unclear as e:
