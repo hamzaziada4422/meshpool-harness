@@ -306,3 +306,19 @@ def test_a_large_export_of_bare_numbers_traces_nothing(here):
     _page(d, say=["**Demand:** 1,234 loads went to the coast, first in the north", *WORDS[1:]])
     faults, said = saved(d, "meters.pptx")
     assert faults == [] and "meters.csv holds only numbers" in said and "0 of 9 figures traced" in said, said
+
+
+@pytest.mark.parametrize("chat,known", [
+    ("please use EUR 8.8m for revenue 2026", True), ("take 8.8 as revenue for 2026", True), ("Revenue 2026 should be 8.8", True), ("revenue 2026 is 8.8, not 8.94", True), ("استخدم 8.8 للإيرادات في 2026", True),
+    ("make a deck from accounts.csv", False), ("EBITDA was 8.8 last time, wasn't it?", False), ("use 8.8 for revenue in 2024", False)])
+def test_what_the_person_asked_for_is_not_called_wrong(here, chat, known):
+    """Their word beats the file, which is only named. A line about something else takes nothing back."""
+    write_files(here, {"accounts.csv": CSV})
+    d = Deck()
+    d.given("accounts.csv", text=chat)
+    _page(d, rows=[["Revenue", "7.6", "8.8"], *ROWS[1:]])
+    faults, said = saved(d, "chat.pptx")
+    if known:
+        assert faults == [] and all_traced(said) and any("8.8 is from the chat" in x and "accounts.csv says 8.94" in x for x in said.splitlines()), said
+    else:
+        assert points_at(faults, "8.8", "8.94", "accounts.csv"), said
