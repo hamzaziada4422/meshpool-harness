@@ -4017,12 +4017,12 @@ def _sent_like(deck) -> tuple[Path | None, list]:
     from meshpool_harness import config as C
     chat = str(getattr(_CALL, "chat", None) or os.environ.get("MH_CHAT_ID") or "")
     here = [Path(str(f)) for f in getattr(_CALL, "sent", None) or []]
-    try:
-        here += sorted((C.runs_dir() / "_uploads" / chat).iterdir()) if re.fullmatch(r"[\w-]+", chat) else []
+    try:                                             # this chat's own folder (agent_api), so the files of another chat are never seen
+        here += sorted((C.runs_dir() / "_uploads" / f"chat-{chat}").iterdir(), key=lambda f: f.stat().st_mtime) if re.fullmatch(r"[\w-]+", chat) else []
     except OSError:
         pass
     here = [f for f in dict.fromkeys(here) if f.suffix.lower() in (".pdf", ".pptx", ".potx", ".pptm") and f.is_file()]
-    named = [f for f in here if f.name.casefold() == Path(str(deck or "")).name.casefold()]
+    named = [f for f in here if f.name.casefold() == Path(str(deck or "").replace("\\", "/")).name.casefold()]
     return (named[-1] if named else None), here
 
 

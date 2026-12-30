@@ -259,12 +259,17 @@ def test_a_path_that_is_not_right_finds_the_sent_file_or_names_it(proj, monkeypa
     sent = tmp_path / "home" / "runs" / "_uploads" / "chat-7"
     sent.mkdir(parents=True)
     BF.deck(sent / "Results deck.pdf", 3)
-    monkeypatch.setattr(O._CALL, "sent", [str(sent / "Results deck.pdf")], raising=False)
+    other = sent.with_name("chat-8")
+    other.mkdir()
+    BF.deck(other / "Board.pdf", 3)                    # of another chat: neither used nor named
+    monkeypatch.setattr(O._CALL, "chat", "7", raising=False)
     said, failed = O.add_slides("uploads/results deck.pdf", "x", new=[NEW])
     assert not failed and files(proj) == ["Results deck (updated).pdf", "Results deck.pptx"], said
     said, failed = O.add_slides("the deck.pdf", "x", new=[NEW])
-    assert failed and str(sent / "Results deck.pdf") in said and "cannot change it" not in said, said
-    monkeypatch.setattr(O._CALL, "sent", [], raising=False)
+    assert failed and str(sent / "Results deck.pdf") in said and "cannot change it" not in said and "Board" not in said, said
+    said, failed = O.add_slides("Board.pdf", "x", new=[NEW])
+    assert failed and str(other) not in said, said
+    monkeypatch.setattr(O._CALL, "chat", "9", raising=False)
     said, failed = O.add_slides("the deck.pdf", "x", new=[NEW])
     assert failed and "There is no file the deck.pdf" in said, said
 
