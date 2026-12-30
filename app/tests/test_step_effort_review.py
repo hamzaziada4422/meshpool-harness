@@ -1,14 +1,12 @@
 """Routine effort with recorded tool results and fake model replies."""
-import io
 import json
 from pathlib import Path
-from urllib.error import HTTPError
 
 import pytest
 
 from meshpool_harness.agent import compaction
 from meshpool_harness.core import client, modelcaps as MC, tools
-from test_step_effort import ASK, BASE, MODEL, agent, proof  # noqa: F401
+from test_step_effort import ASK, BASE, MODEL, agent  # noqa: F401
 
 WRITE = {"path": "note.txt", "content": "x" * 3000}
 DONE = {"choices": [{"message": {"role": "assistant", "content": "Done."}, "finish_reason": "stop"}]}
@@ -33,23 +31,6 @@ def capture(monkeypatch, agent, reject=None):
 
     monkeypatch.setattr(agent, "_post", post)
     return sent
-
-
-def test_proof_http_error_prints_status_only(proof, monkeypatch, tmp_path, capsys):
-    path = tmp_path / "recording.json"
-    path.write_text(json.dumps([ASK, {"role": "assistant", "content": "Done."}]))
-    monkeypatch.setenv("PROOF_KEY", "tiny")
-
-    def open_request(request, timeout):
-        echoed = {"message": json.loads(request.data)["messages"][0]["content"],
-                  "authorization": request.get_header("Authorization")}
-        raise HTTPError(request.full_url, 400, "Bad Request", {}, io.BytesIO(json.dumps(echoed).encode()))
-
-    monkeypatch.setattr(proof.http, "open", open_request)
-    assert proof.main([str(path), "--model", MODEL, "--base", BASE, "--key-env", "PROOF_KEY"]) == 1
-    out = capsys.readouterr()
-    assert out.err == "HTTP 400\n"
-    assert "tiny" not in out.out and ASK["content"] not in out.out
 
 
 @pytest.mark.parametrize("error", [
@@ -106,6 +87,8 @@ def test_last_write_must_be_large_and_successful(monkeypatch, agent, steps):
     ("exec_command", {"cmd": "print output", "max_output_tokens": 50}, tools.exec_result("x" * 4000, 0, 0.1, 50)),
     ("mcp__test__screen", {}, "[image attached]"),
     ("mcp__test__check", {}, '{"ok":true}'),
+    ("bash", {"command": "true"}, "[exit 0]\n\n[meshpool] chart.png is saved in the user's folder and shown to the user in this chat, as a picture."),
+    ("bash", {"command": "true"}, "[exit 0]\n[check after this edit: fix before moving on]\nnote.yaml:4: not closed"),
 ])
 def test_uncertain_receipt_keeps_default(monkeypatch, agent, name, args, result):
     monkeypatch.setenv("MH_VISION", "0")
@@ -114,6 +97,18 @@ def test_uncertain_receipt_keeps_default(monkeypatch, agent, name, args, result)
     sent = capture(monkeypatch, agent)
     agent._chat_call(TURN.copy())
     assert sent == [(BASE, None)]
+
+
+def test_another_format_or_a_field_that_was_refused_before_keeps_the_default(monkeypatch, agent):
+    agent.messages = [ASK, *call("write_file", WRITE, "wrote note.txt (3000 chars)")]
+    sent = capture(monkeypatch, agent)
+    monkeypatch.setenv("MH_API_WIRE", "anthropic")
+    agent._chat_call(TURN.copy())
+    monkeypatch.delenv("MH_API_WIRE")
+    agent._chat_call(TURN.copy())
+    MC.learn(BASE, MODEL, refused=["reasoning_effort"])
+    agent._chat_call(TURN.copy())
+    assert sent == [(BASE, None), (BASE, "low"), (BASE, None)]
 
 
 def test_large_edit_with_short_check_uses_low(monkeypatch, agent):
@@ -151,6 +146,7 @@ def test_a_large_write_that_does_not_parse_keeps_the_default(monkeypatch, agent)
     ("HTTP 402: insufficient credits", False, False), ("HTTP 429: too many requests", False, False),
     ("HTTP 401: Invalid API key", False, False), ("HTTP 400: the request is over the context window", True, False),
     ("HTTP 400: Temperature is too low.", True, False), ("HTTP 400: 'low' is not a valid value", True, True),
+    ("HTTP 422: messages[2].reasoning_content: Field required", True, False),
     ("HTTP 400: reasoning_effort is not supported", True, True)])
 def test_only_an_answer_about_the_level_is_remembered(error, dropped, kept):
     base, body = "https://llm.example.test/v1", {"reasoning_effort": MC.StepEffort("low")}

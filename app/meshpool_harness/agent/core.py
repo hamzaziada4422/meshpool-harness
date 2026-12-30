@@ -7954,17 +7954,21 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
 
     def _add_step_effort(self, body: dict, base: str) -> None:
         from types import SimpleNamespace
+        from meshpool_harness import providers as PV
         from meshpool_harness.agent.compaction import _least_effort
         from meshpool_harness.core import modelcaps as MC
         from meshpool_harness.profiles import for_model
         if isinstance(body.get("reasoning_effort"), MC.StepEffort):
             body.pop("reasoning_effort")
+        if PV.wire_for(base) != "openai":
+            return
         if ("reasoning_effort" in body or (self.effort or "").strip() or getattr(self, "_less_think", False)
                 or os.environ.get("MH_REASONING_EFFORT", "").strip() or not MC.step_effort(self.messages, "low")):
             return
         prof = for_model(self._body_model, os.environ.get("MH_PROFILE"))
-        if (str(prof.get("reasoning_effort") or "").strip() or MC.resolve(base, body["model"], prof).step_effort_refused
-                or "reasoning_effort" in MC.refused(base, body["model"])):
+        caps = MC.resolve(base, body["model"], prof)
+        if (str(prof.get("reasoning_effort") or "").strip() or caps.step_effort_refused
+                or "reasoning_effort" in {*caps.refused, *MC.refused(base, body["model"])}):
             return
         if _least_effort(SimpleNamespace(base_url=base), body["model"]):
             body["reasoning_effort"] = MC.StepEffort("low")

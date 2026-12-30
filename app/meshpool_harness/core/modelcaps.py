@@ -103,7 +103,7 @@ class StepEffort(str):
 def drop_step_effort(body: dict, error: str, base: str, model: str) -> bool:
     """Drop an automatic level from a request that was refused as invalid; remembered when the answer names the level."""
     if isinstance(body.get("reasoning_effort"), StepEffort) and re.match(r"(?:meshpool )?HTTP 4(?:00|22)\b", error):
-        if re.search(r"effort|reasoning|['\"`]low['\"`]", error, re.I):
+        if re.search(r"effort|['\"`]low['\"`]", error, re.I):
             learn(base, model, step_effort_refused=True)
         body.pop("reasoning_effort")
         return True
@@ -114,7 +114,7 @@ _WRITES = {"write_file": "wrote ", "edit_file": "edited ", "edit": "edited ", "a
 _STEP_TOOLS = {*_WRITES, "bash", "bash_start", "bash_output", "exec_command", "write_stdin"}
 _INCOMPLETE = re.compile(r"^\[bg\d+ exited with code -?[1-9]\d*\]|^bg\d+: exited -?[1-9]\d*  |"
                          r"\[timed out after \d+s\]|\[exit -[1-9]\d*\]|\bchars (?:truncated|cut|elided)\b|"
-                         r"more results truncated|^It does not parse yet|the line above repeated|\[cut from|\[elided at compaction\]|\[image attached\]", re.M)
+                         r"more results truncated|^It does not parse yet|the line above repeated|\[cut from|\[elided at compaction\]|\[image attached\]|shown to the user in this chat, as |\[check after this edit", re.M)
 
 
 def _large_write(name: str, arguments, text: str) -> bool:

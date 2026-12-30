@@ -1,9 +1,5 @@
 """Reasoning effort for the next step after a tool call."""
-import importlib.util
-import io
 import json
-from pathlib import Path
-from urllib.error import HTTPError
 
 import pytest
 
@@ -195,58 +191,3 @@ def test_refused_automatic_effort_leaves_later_choice_available(monkeypatch, age
     agent.effort = "high"
     agent._chat_call(turn)
     assert sent == ["low", None, "max"]
-
-
-@pytest.fixture
-def proof():
-    path = Path(__file__).resolve().parents[2] / "testkit" / "step_effort_proof.py"
-    spec = importlib.util.spec_from_file_location("step_effort_proof", path)
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
-
-
-def test_proof_replays_recorded_prefixes_with_fake_transport(proof, monkeypatch, tmp_path, capsys):
-    messages = [ASK, *step(WROTE), {"role": "assistant", "content": "Done."}]
-    path = tmp_path / "recording.json"
-    path.write_text(json.dumps({"model": MODEL, "messages": messages, "tools": [{"type": "function", "function": {"name": "write_file"}}]}))
-    monkeypatch.setenv("MH_CAPS", json.dumps(CAPS))
-    monkeypatch.setenv("PROOF_KEY", KEY)
-    sent = []
-
-    def fake_open(request, timeout):
-        if not sent:
-            assert "4 calls" in capsys.readouterr().out
-        assert request.full_url == BASE + "/chat/completions"
-        assert request.get_header("Authorization") == "Bearer " + KEY
-        sent.append(json.loads(request.data))
-        finish = "tool_calls" if len(sent) % 2 else "stop"
-        return io.BytesIO(json.dumps({"choices": [{"finish_reason": finish}], "usage": {"completion_tokens": 7}}).encode())
-
-    monkeypatch.setattr(proof.http, "open", fake_open)
-    assert proof.main([str(path)]) == 0
-    assert proof.main([str(path), "--base", BASE]) == 0
-    assert proof.main([str(path), "--key-env", "PROOF_KEY"]) == 0
-    assert sent == []
-    capsys.readouterr()
-    assert proof.main([str(path), "--base", BASE, "--key-env", "PROOF_KEY"]) == 0
-    assert [body["messages"] for body in sent] == [messages[:1], messages[:3]] * 2
-    assert [body.get("reasoning_effort") for body in sent] == [None, None, None, "low"]
-    assert all(body["tools"][0]["function"]["name"] == "write_file" for body in sent)
-    out = capsys.readouterr().out
-    assert out.count("seconds") == out.count("7 output tokens") == 4
-    assert out.count("tool_calls") == out.count("stop") == 2
-
-
-@pytest.mark.parametrize("detail", ["A plain refusal.", "x" * 190 + " " + KEY])
-def test_proof_error_status(proof, monkeypatch, tmp_path, capsys, detail):
-    path = tmp_path / "recording.json"
-    path.write_text(json.dumps([ASK, {"role": "assistant", "content": "Done."}]))
-    monkeypatch.setenv("PROOF_KEY", KEY)
-
-    def fake_open(request, timeout):
-        raise HTTPError(request.full_url, 400, "Bad Request", {}, io.BytesIO(detail.encode()))
-
-    monkeypatch.setattr(proof.http, "open", fake_open)
-    assert proof.main([str(path), "--model", MODEL, "--base", BASE, "--key-env", "PROOF_KEY"]) == 1
-    assert capsys.readouterr().err == "HTTP 400\n"
