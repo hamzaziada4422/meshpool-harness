@@ -10,6 +10,8 @@ With no statements workbook, `init history.json inputs.json` takes {"company", "
 history, drivers set from it, and every market input (risk-free rate, beta, peers, price, shares...) as a placeholder
 whose source starts "TO RESEARCH". Replace those with researched, sourced values, then `build`. A placeholder left in
 is listed on the Cover under "Open points" and flagged on Checks, so a model is never passed off as finished.
+A line of inputs.json the model has no place for ("tax" where the kit reads "income_tax") is named there too, with its
+value, and never guessed at.
 
 Tabs: Cover, Summary (football field, weighted triangulation, primary method), Inputs (value, source, rationale on every
 row; scenario switch), Historicals, Revenue build (volume x price per segment), Operating model (EBITDA margin, D&A,
@@ -24,6 +26,7 @@ from __future__ import annotations
 
 import datetime as dt
 from copy import copy
+import difflib
 import json
 import re
 import sys
@@ -219,7 +222,7 @@ def defaults_from(fin: dict, valuation_date: str | None = None) -> dict:
     if not years:
         raise ValueError("no years of history")
     hsrc = f"{hs}: FY{years[-1]} ratio, fading to the three-year average" if years else TODO
-    return {
+    cfg = {
         "company": fin["company"], "ticker": "", "country": "", "currency": cur,
         "unit": fin.get("unit") or "thousands", "unit_multiplier": _multiplier(fin.get("unit") or "thousands"),
         "valuation_date": vd, "fiscal_year_end": f"{years[-1]}-12-31" if years else f"{dt.date.today().year - 1}-12-31",
@@ -287,6 +290,157 @@ def defaults_from(fin: dict, valuation_date: str | None = None) -> dict:
         "weights": {"dcf": 0.6, "comps": 0.25, "precedents": 0.15},
         "primary_method": "DCF: the business has a long, forecastable cash-flow record; comps and precedents are the cross-check",
     }
+    taken = dict.fromkeys(("company", "currency", "unit", "years", "history", "warnings", "path"))
+    for _w, k, v, _who in _left(fin, taken):     # a line of the history file beside the history: it goes along, and the
+        if k in cfg:                             # build names it unless it is a line of inputs.json that has its own value
+            cfg["history_warnings"].append(f"Not used: {k} in the history file ({_shown(v)}). Type it in inputs.json, which "
+                                           "has its own line for it.")
+        else:
+            cfg[k] = v
+    return cfg
+
+
+# ------------------------------------------------------------------------------------------------ inputs nobody reads
+# 30 Dec 2026: a litigation provision of 61 and minority interests of 517 were in inputs.json, the model had no line for
+# them, and the build ended with "No open points." engines/sheets/given.py does the same for the recipes: this file also
+# runs where the app's own modules can't be imported.
+ALIASES = {"tax": "income_tax", "taxes": "income_tax", "debt": "total_debt", "borrowings": "total_debt",
+           "ebit": "operating_income", "sales": "revenue", "turnover": "revenue", "depreciation": "da",
+           "capital_expenditures": "capex", "ebt": "pretax_income", "pbt": "pretax_income", "net_profit": "net_income",
+           "minorities": "nci", "minority_interest": "nci", "minority_interests": "nci", "leases": "lease_liab",
+           "accounts_receivable": "receivables", "accounts_payable": "payables", "inventories": "inventory",
+           "fixed_assets": "ppe", "cost_of_debt": "pre_tax_cost_of_debt", "erp": "equity_risk_premium",
+           "crp": "country_risk_premium", "shares": "diluted_shares_m", "share_price": "price",
+           "nwc": ("receivables", "inventory", "payables"), "working_capital": ("receivables", "inventory", "payables")}
+_NOTE = {"note", "notes", "comment", "comments", "source", "sources", "rationale", "reason", "why", "remark", "remarks",
+         "description", "url", "link", "quote", "explanation"}          # the last word of a name that explains a figure
+_BESIDE = {"date", "as_of", "page", "pages", "file", "cell", "unit", "units", "label", "name", "currency", "country",
+           "sector", "industry", "exchange", "basis", "confidence", "status", "retrieved", "accessed", "document",
+           "period", "id", "type", "method", "ticker"}                  # beside one figure, or in a row of a list
+_ABOUT = {"ticker", "country", "exchange", "sector", "industry", "isin", "author", "analyst", "prepared_by", "client",
+          "website", "language", "version"}                             # text about the company, at the top
+
+
+def _norm(name) -> str:
+    return re.sub(r"[^a-z0-9]+", "_", str(name).lower()).strip("_")
+
+
+def _tree(cfg):
+    """The names a filled inputs file has, read off the one init writes: a figure with its source, a group or a list."""
+    if isinstance(cfg, dict):
+        return {k: _tree(v) for k, v in cfg.items()}
+    return [_tree(cfg[0])] if isinstance(cfg, list) and cfg and isinstance(cfg[0], dict) else None
+
+
+def _is_note(name, v, tree, where, row) -> bool:
+    n = _norm(name)
+    if str(name).startswith("_") or n.rpartition("_")[2] in _NOTE:
+        return True
+    if "value" in tree or row:
+        return n in _BESIDE
+    return isinstance(v, str) and n in (_ABOUT if not where else {"date", "as_of"})
+
+
+def _left(given, tree, where=(), who="", row=False):
+    """(where, name, value, whose) of every line of `given` that `tree` has no place for."""
+    if isinstance(tree, list):
+        for i, r in enumerate(given if isinstance(given, list) else [], 1):
+            if isinstance(r, dict):
+                whose = next((str(r[k]) for k in ("name", "label", "target") if r.get(k)), f"no. {i}")
+                yield from _left(r, tree[0], where, whose, True)
+    elif isinstance(given, dict) and isinstance(tree, dict):
+        for k, v in given.items():
+            if k in tree:
+                yield from _left(v, tree[k], (*where, k), who)
+            elif not (_empty(v) or _is_note(k, v, tree, where, row)):
+                yield where, str(k), v, who
+
+
+def _empty(v) -> bool:
+    if isinstance(v, dict):
+        return _empty(v["value"]) if "value" in v else all(_empty(x) for x in v.values())
+    return all(_empty(x) for x in v) if isinstance(v, (list, tuple)) else v is None or v is False or v == ""
+
+
+def _shown(v) -> str:
+    if isinstance(v, bool):
+        return "yes" if v else "no"
+    if isinstance(v, (int, float)):
+        return f"{v:,.15g}"
+    if isinstance(v, dict):
+        return _shown(v["value"]) if "value" in v else ", ".join(f"{k} {_shown(x)}" for k, x in v.items()
+                                                                 if not _empty(x))[:200]
+    if isinstance(v, (list, tuple)):
+        return ", ".join(_shown(x) for x in v[:12]) + (f" and {len(v) - 12} more" if len(v) > 12 else "")
+    return "none" if v is None else str(v)[:80]
+
+
+def _places(tree, where=()):
+    tree = tree[0] if isinstance(tree, list) else tree
+    if isinstance(tree, dict) and "value" not in tree:
+        for k, t in tree.items():
+            yield where, k
+            yield from _places(t, (*where, k))
+
+
+def _meant(name, where, tree, labels, aliases) -> str:
+    """The line that was probably meant: the same place first, then the others. "" when none is near."""
+    n, every = _norm(name), list(_places(tree))
+    if not n:                                                   # a name in another script: nothing to compare
+        return ""
+    also = aliases.get(n) or next((k for a, k in aliases.items() if "_" in a and n.startswith(a + "_")), ())
+    also = (also,) if isinstance(also, str) else also
+    at = tree
+    for k in where:
+        at = at[0] if isinstance(at, list) else at
+        at = at[k]
+    if isinstance(at, dict) and "value" in at:                  # beside one figure: "amount" for its value, nothing else
+        return "value" if n in ("amount", "val", "figure", "number") else ""
+    tests = ((lambda k: n in (_norm(k), _norm(labels.get(k, ""))), 2, 2), (lambda k: k in also, 3, 3),
+             (lambda k: set(n.split("_")) <= set(k.split("_")), 2, 1))
+    for test, most_here, most_there in tests:
+        for here, most in ((True, most_here), (False, most_there)):
+            hits = [(w, k) for w, k in every if (w == where) is here and test(k)]
+            if 0 < len(hits) <= most:
+                said = [k + (f" in {w[-1]}" if w and not here else "") for w, k in hits]
+                return ", ".join(said[:-1]) + (" or " if len(said) > 1 else "") + said[-1]
+    return next(iter(difflib.get_close_matches(n, [k for w, k in every if w == where], 1, 0.85)), "")
+
+
+def not_used(given, tree, labels, aliases) -> list:
+    """One sentence for every line of `given` that `tree` has no place for: its name, where it stood, its value (one line
+    for the same name in every row of a list) and the name that was probably meant, which is never applied."""
+    lines, out = {}, []
+    for where, name, v, who in _left(given, tree):
+        lines.setdefault((where, name), []).append(_shown(v) + (f" for {who}" if who else ""))
+    for (where, name), vals in lines.items():
+        near = _meant(name, where, tree, labels, aliases)
+        name = name if re.fullmatch(r"[\w.-]+", name) else f'"{name}"'
+        out.append(f"Not used: {name}{' in ' + ', '.join(where) if where else ''} ({'; '.join(vals)}). The model has no "
+                   "line of that name." + (f" Did you mean {near}?" if near else ""))
+    return out
+
+
+def unused_inputs(cfg: dict) -> list:
+    """One sentence for every line of inputs.json that the model takes up nowhere, with its value and the name that was
+    probably meant. Nothing is applied: a wrong guess would change the value per share in silence."""
+    tree = _tree(defaults_from(blank_financials(years=[2000])))
+    tree["history"] = {k: None for k, _, _ in HIST_LINES}
+    labels = {k: lab for k, lab, _ in HIST_LINES}
+    out = not_used(cfg, tree, labels, ALIASES)
+    n = len(cfg.get("hist_years") or [])
+    for k, vals in (cfg.get("history") or {}).items():
+        if k in labels and isinstance(vals, list) and not _empty(vals) and len(vals) != n:
+            out.append(f"{labels[k]} in history has {len(vals)} values for {n} years: "
+                       + (f"{_shown(vals[n:])} is not used, and the others may stand in the wrong year" if len(vals) > n
+                          else "the last years show as zero") + ". Give one value for each year.")
+    for group, who, keys in (("peers", "name", ("ev_ebitda", "pe")), ("precedents", "target", ("ev_ebitda",))):
+        for r in cfg.get(group) or []:
+            for k in keys if isinstance(r, dict) else ():
+                if _num(r.get(k)) is None and not _empty(r.get(k)):
+                    out.append(f"Not used: {k} of {r.get(who) or 'a row'} in {group} ({_shown(r[k])}). Type it as a plain "
+                               "number.")
+    return out
 
 
 # ------------------------------------------------------------------------------------------------------------ hard checks
@@ -485,6 +639,8 @@ class Model:
         self.open_points = [str(w) for w in cfg.get("history_warnings") or []]
         self.errors, self.warnings = hard_checks(cfg)
         self.open_points += [f"Error: {e}" for e in self.errors]
+        self.unused = unused_inputs(cfg)
+        self.open_points += self.unused
         self.n = int(cfg.get("forecast_years") or 5)
         self.hy = list(cfg["hist_years"])
         self.fy = [self.hy[-1] + i for i in range(1, self.n + 1)]
@@ -1353,7 +1509,8 @@ def _finish_tabs(model, order):
 def build(cfg: dict, out: str) -> dict:
     m = Model(cfg)
     m.build(out)
-    return {"path": out, "open_points": m.open_points, "errors": m.errors, "warnings": m.warnings}
+    return {"path": out, "open_points": m.open_points, "errors": m.errors, "warnings": m.warnings,
+            "unused": m.unused}
 
 
 def main(argv=None) -> int:
@@ -1370,6 +1527,9 @@ def main(argv=None) -> int:
         todo = sum(json.dumps(cfg).count(TODO) for _ in [0])
         print(f"Wrote {a[2]}: {len(fin['years'])} years of history ({', '.join(map(str, fin['years']))}), "
               f"{len(fin['history'])} lines; {todo} inputs marked {TODO} to research and fill.")
+        lost = [w for w in cfg["history_warnings"] if w.startswith("Not used")] + unused_inputs(cfg)
+        if lost:
+            print("NOT USED (rename each line in inputs.json, or leave it out and say so):\n  " + "\n  ".join(lost))
         return 0
     if len(a) >= 3 and a[0] == "build":
         cfg = json.loads(Path(a[1]).read_text(encoding="utf-8"))
@@ -1383,8 +1543,12 @@ def main(argv=None) -> int:
                   + "; ".join(res["errors"]))
         if res["warnings"]:
             print("WARNINGS (judgements: report each in your reply, with why): " + "; ".join(res["warnings"]))
+        if res["unused"]:                    # all of them: one left out of what is printed is lost again
+            print("NOT USED (lines of the inputs file the model does not hold: rename each one, model it on a tab of its "
+                  "own, or say in your reply that it is left out):\n  " + "\n  ".join(res["unused"]))
+        first = [p for p in res["open_points"] if p not in res["unused"]][:8] or ["the lines not used, above"]
         said = f"Built {res['path']}." + (f" {len(res['open_points'])} open points (listed on the Cover): "
-                                          + "; ".join(res["open_points"][:8]) if res["open_points"] else
+                                          + "; ".join(first) if res["open_points"] else
                                           " No open points.")
         if res["errors"] or res["warnings"]:
             said = (said.rstrip(".") + f". {len(res['errors'])} error(s) and {len(res['warnings'])} warning(s) "

@@ -99,6 +99,101 @@ def test_notes_beside_an_input_are_not_inputs(tmp_path):
     assert NET.kit().build(cfg, str(tmp_path / "a.xlsx"))["open_points"] == []
 
 
+def test_a_named_line_changes_no_cell_of_the_model(tmp_path):
+    """Named, not guessed: with tax and beta left over, every tab but the Cover and the Checks stays as it was."""
+    cfg, plain = _filled(), _filled()
+    cfg["history"]["tax"], cfg["beta"] = [9, 9, 9, 9, 9], 1.9
+    NET.kit().build(cfg, str(tmp_path / "a.xlsx"))
+    NET.kit().build(plain, str(tmp_path / "b.xlsx"))
+    a, b = load_workbook(tmp_path / "a.xlsx"), load_workbook(tmp_path / "b.xlsx")
+    for ws in b.worksheets:
+        if ws.title != "Cover":
+            assert [[c.value for c in r] for r in a[ws.title].iter_rows()] == [[c.value for c in r] for r in ws.iter_rows()], ws.title
+
+
+ODD = {"a sixth year": (("history", "capex"), [-55, -60, -66, -72, -80, -91], ["6 values for 5 years", "-91"]),
+       "a year short": (("history", "cash"), [100, 120, 150, 170], ["4 values for 5 years", "zero"]),
+       "a multiple as text": (("peers", 1, "pe"), "16.5x", ["pe of Beta Snacks", "16.5x"]),
+       "a multiple with its source": (("precedents", 0, "ev_ebitda"), {"value": 12.5, "source": "Press"}, ["ev_ebitda of Delta Cookies", "12.5"]),
+       "a range beside a figure": (("wacc", "risk_free", "high"), 0.0517, ["high in wacc, risk_free", "0.0517"]),
+       "a name with a capital": (("history", "Goodwill"), [1, 2, 3, 4, 77], ["Goodwill in history", "77"]),
+       "a name in Arabic": (("\u0645\u062e\u0635\u0635",), 61, ["\u0645\u062e\u0635\u0635", "61"]),
+       "a group": (("regions",), {"North": 0.6, "South": 0.4}, ["regions", "North 0.6", "South 0.4"]),
+       "a figure under another word": (("market", "price", "amount"), 43.5, ["amount in market, price", "43.5", "Did you mean value?"])}
+
+
+@pytest.mark.parametrize("case", ODD)
+def test_what_the_dcf_kit_cannot_read_is_named_too(case, tmp_path):
+    way, given, words = ODD[case]
+    cfg = _filled()
+    _put(cfg, way, given)
+    res = NET.kit().build(cfg, str(tmp_path / "a.xlsx"))
+    said = [p for p in res["open_points"] if all(w in p for w in words)]
+    assert len(said) == 1 and [p for p in res["open_points"] if p not in said and "TO RESEARCH" not in p] == [], res["open_points"]
+    assert said[0] in _cover(tmp_path / "a.xlsx")
+
+
+def test_a_line_of_the_history_file_is_not_lost_on_the_way(tmp_path, capsys):
+    """init took company, years and history from the file and dropped the rest."""
+    given = {"company": "Harbor Biscuit Co", "currency": "USD", "unit": "millions", "years": [2024, 2025], "source": "Annual report",
+             "history": {"revenue": [1120, 1250], "tax": [-48, -56]}, "net_debt": 317, "valuation_date": "2026-06-30"}
+    (tmp_path / "h.json").write_text(json.dumps(given), encoding="utf-8")
+    K = NET.kit()
+    assert K.main(["init", str(tmp_path / "h.json"), str(tmp_path / "in.json")]) == 0
+    first = capsys.readouterr().out
+    assert K.main(["build", str(tmp_path / "in.json"), str(tmp_path / "a.xlsx")]) == 0
+    second, cover = capsys.readouterr().out, _cover(tmp_path / "a.xlsx")
+    for name, figure in (("net_debt", "317"), ("valuation_date", "2026-06-30"), ("tax", "-48, -56")):
+        assert all(re.search(rf"\b{name}\b[^\n]*{figure}", t) for t in (first, second, cover)), (name, first, second)
+
+
+def test_what_explains_a_figure_or_is_empty_gets_no_word(tmp_path):
+    cfg = _filled()
+    cfg.update(ticker="HBC", country="US", exchange="NYSE", sector="Food", prepared_by="J. Doe", extra=None, options=[], leases={"value": None, "source": ""})
+    cfg["peers"][0].update(country="US", url="https://example.com", page=4, note="Closest in size", ev_sales=None)
+    cfg["history"].update(goodwill=[None] * 5, revenue_source="Note 4")
+    cfg["market"].update(date="14 Dec 2026", price_note="Closing price")
+    assert NET.kit().build(cfg, str(tmp_path / "a.xlsx"))["open_points"] == []
+
+
+def test_every_name_the_kit_knows_is_read(tmp_path):
+    """The names come from the file init writes. One that no tab reads would be a line lost without a word."""
+    K, seen = NET.kit(), set()
+
+    class Seen(dict):
+        way = ()
+
+        def __getitem__(self, k):
+            seen.add((*self.way, k))
+            return super().__getitem__(k)
+
+        def get(self, k, d=None):
+            return self[k] if k in self else d
+
+    def wrap(v, way=()):
+        if isinstance(v, dict) and "value" not in v:
+            out = Seen({k: wrap(x, (*way, k)) for k, x in v.items()})
+            out.way = way
+            return out
+        return [wrap(x, way) for x in v] if isinstance(v, list) and v and isinstance(v[0], dict) else v
+    cfg = _filled()
+    model = K.Model(cfg)
+    model.c = wrap(K.defaults_from({**K.blank_financials("X", years=cfg["hist_years"]), "history": cfg["history"]}))
+    model.build(str(tmp_path / "a.xlsx"))
+    known = {(*w, k) for w, k in K._places(K._tree(model.c))}
+    unread = {k for k in known - seen if k[0] not in ("ticker", "country", "unit", "currency", "forecast_years", "history_warnings", "hist_years")}
+    assert not unread          # those seven are text about the company, or read when the model is set up
+
+
+def test_the_kit_and_the_recipes_name_lines_the_same_way():
+    import inspect
+    from engines.sheets import given as G
+    K = NET.kit()
+    for f in ("_norm", "_is_note", "_left", "_empty", "_shown", "_places", "_meant", "not_used"):
+        assert inspect.getsource(getattr(K, f)) == inspect.getsource(getattr(G, f)), f
+    assert (K._NOTE, K._BESIDE, K._ABOUT) == (G._NOTE, G._BESIDE, G._ABOUT)
+
+
 # ------------------------------------------------------------------------------------------------ the buyout recipe
 def _words(res) -> str:
     """What the result says, without the inputs it repeats."""
