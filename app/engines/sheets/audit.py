@@ -50,7 +50,10 @@ def report(path, input_color: str | None = None, link_color: str | None = None, 
 
 def _shut(p: Path) -> str:
     """Why a file is no workbook that can be read here, in words; "" when it looks like one."""
-    data = p.read_bytes()
+    try:
+        data = p.read_bytes()
+    except OSError:                                                # locked by another program, or still in the cloud
+        return "it can't be opened: another program holds it, or it is not on this computer yet"
     if not data:
         return "the file is empty"
     if data[:8] == b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1":

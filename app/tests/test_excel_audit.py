@@ -257,6 +257,39 @@ def test_few_formulas_and_none(tmp_path):
     assert got["findings"] == [] and "has no formulas" in text, text
 
 
+@needs_office
+def test_a_file_with_figures_is_audited_without_libreoffice_and_says_what_it_rests_on(tmp_path, monkeypatch):
+    from engines.sheets import audit, qa
+    _with(("Model", "D7", 80), ("Summary", "B5", "=B1/Inputs!B20")).save(tmp_path / "bare.xlsx")
+    (tmp_path / "out").mkdir()
+    full = qa.recalc(str(tmp_path / "bare.xlsx"), str(tmp_path / "out"))            # as Excel saves it, with its figures
+    for why, word in (("LibreOffice is not installed", "could not run on this machine"), ("LibreOffice could not recalculate the workbook: it did not finish in time", "did not finish in time")):
+        monkeypatch.setattr(qa, "values_or_why", lambda path, why=why: (None, why))
+        got = audit.report(full)
+        text = audit.words(got)
+        assert {f["where"] for f in got["findings"]} >= {"Model!D7", "Summary!B5"} and word in text and "saved with" in text, text
+        assert all(f["effect"] is None and f["effect_why"] for f in got["findings"]) and "not a problem with the workbook" in text
+    A.lender_case().save(tmp_path / "bare.xlsx")
+    assert "nothing wrong found" not in audit.words(audit.report(str(tmp_path / "bare.xlsx"))).lower()
+
+
+@needs_office
+def test_macros_pivots_and_very_hidden_sheets_are_named(tmp_path):
+    import zipfile
+
+    from engines.sheets import audit
+    wb = _with(("Model", "D7", 80))
+    wb["Model"].sheet_state = "veryHidden"
+    wb["Inputs"].protection.sheet = True
+    wb.save(tmp_path / "m.xlsx")
+    with zipfile.ZipFile(tmp_path / "m.xlsx", "a") as z:
+        z.writestr("xl/vbaProject.bin", b"x")
+        z.writestr("xl/pivotTables/pivotTable1.xml", b"<x/>")
+    got = audit.report(str(tmp_path / "m.xlsx"))
+    assert {"macros", "pivot tables"} <= {x["what"] for x in got["not_checked"]} and got["hidden"] == ["Model"], got["not_checked"]
+    assert "Model!D7" in [f["where"] for f in got["findings"]], audit.words(got)
+
+
 # ------------------------------------------------------------------------------------------------ the files it can't read
 @pytest.mark.parametrize("data, word", [(b"", "empty"), (b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1" + b"\0" * 600, ".xls format"),
                                         (b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1" + "EncryptedPackage".encode("utf-16-le"), "password"), (b"%PDF-1.7 a report", "not an Excel workbook")])
