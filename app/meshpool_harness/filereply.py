@@ -620,6 +620,8 @@ _SAY = {
               "شريحتان في «{f}» تذكران قيمتين مختلفتين لما يبدو أنه الرقم نفسه ({at}). راجعهما قبل إرسال الملف."),
     "against": ("Two statements in {f} may contradict each other ({at}). Look at both before you send it.",
                 "قد توجد عبارتان في «{f}» تناقض إحداهما الأخرى ({at}). راجعهما قبل إرسال الملف."),
+    "figure": ("{f} shows a figure that is not the one in its source ({at}). Correct it before you send it.",
+               "في «{f}» رقم يختلف عن الرقم في مصدره ({at}). صحّحه قبل إرسال الملف."),
     "text": ("Some text on the slides of {f} runs past its box.", "بعض النصوص في شرائح «{f}» تتجاوز إطارها."),
     "over": ("On a slide of {f}, some words are printed over others. Move them apart before you send it.",
              "في إحدى شرائح «{f}» كلمات مطبوعة فوق كلمات أخرى. باعد بينها قبل إرسال الملف."),
@@ -645,7 +647,7 @@ _SAY = {
              "تعذّر عليّ رؤية شكل «{f}» على هذا الجهاز. ألقِ نظرة عليه قبل إرساله."),
 }
 _BY_RULE = {"X0": "opens", "X3": "balance", "X4": "total", "X5": "errors", "X6": "loop", "X7": "total", "X13": "links", "X14": "total",
-            "P0": "opens", "P1": "seen", "P5": "text", "P14": "chart", "P22": "chart", "P38": "total", "P42": "maybe", "P43": "against", "md:W6": "two", "md:W7": "total", "md:W14": "part",
+            "P0": "opens", "P1": "seen", "P5": "text", "P14": "chart", "P22": "chart", "P38": "total", "P42": "maybe", "P43": "against", "figure:wrong": "figure", "md:W6": "two", "md:W7": "total", "md:W14": "part",
             "md:W16": "part", "sheets:error_literal": "errors", "sheets:formula_no_value": "errors", "dcf:assumption_unexplained": "why",
             **dict.fromkeys(("opens", "zip", "xml_syntax", "schema", "content_type", "broken_relationship", "duplicate_shape_id",
                              "slide_ids", "table_grid", "office_value"), "opens")}
@@ -688,6 +690,10 @@ def problems(report: dict, lang: str = "en", said: str = "") -> str:
             if x.get("rule") in ("P42", "P43") and (m := re.match(r"Slides? (\d+)(?: and (\d+))?", str(x.get("message") or ""))):
                 two = ("slides {} and {}", "الشريحتان {} و{}") if m[2] else ("slide {}", "الشريحة {}")
                 where.setdefault(_BY_RULE[x["rule"]], []).append(two[i].format(*m.groups()))
+        at = sorted({int(m[1]) for x in fails if x.get("rule") == "figure:wrong" and (m := re.match(r"Slide (\d+)", str(x.get("message") or "")))})
+        if at:                                            # every slide with a wrong figure, once
+            many = ", ".join(map(str, at[:-1])) + f" and {at[-1]}" if not i else "، ".join(map(str, at[:-1])) + f" و{at[-1]}"
+            where["figure"] = [(("slide {}", "الشريحة {}") if len(at) == 1 else ("slides {}", "الشرائح {}"))[i].format(at[0] if len(at) == 1 else many)]
         for u in f.get("unchecked") or []:                # a check of ours that broke (f["error"]) is in the log and the footer
             kinds.append("apart" if re.search(r"slides agree with each other|one value on every slide", str(u))
                          else "calc" if re.search(r"(?i)recalcul|formula|values", str(u)) else "seen")

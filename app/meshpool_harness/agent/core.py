@@ -6605,6 +6605,7 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
         """office_finish: every .pptx/.xlsx/.docx written or changed in this turn checked with meshpool's validators.
         (True, final) after sending fix instructions back (once; the reader of the file is in the look); else (False, final),
         and the result in the session's qa.json and the footer. A real problem that is left is said by _review_closing."""
+        from meshpool_harness import deck_trace as DT
         from meshpool_harness import office_finish as OF
         from meshpool_harness import photo_figures as PHOTO
         from meshpool_harness.agent.honesty import attached
@@ -6623,6 +6624,8 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
                                                   allow=lambda st, lines, by: self._review_allows(g, st, lines, by),
                                                   own=getattr(getattr(self, "checkpoint", None), "own_write", None),
                                                   was=getattr(getattr(self, "checkpoint", None), "was", None),
+                                                  turn=DT.turn_began(self.checkpoint) if getattr(self, "checkpoint", None) else None,
+                                                  stopped=lambda: self._stop,
                                                   read=lambda system, user, room: self._aux_complete(      # the slides against each other
                                                       system, user, getattr(self, "_turn_usage", None) or {"in": 0, "cached": 0, "out": 0, "calls": 0},
                                                       max_tokens=room, source="slides", limit=READ_SECONDS),
@@ -6630,6 +6633,7 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
                                                       m.get("role") == "tool" and OF.TOLD in str(m.get("content"))
                                                       and name in str(m.get("content")).split("\n")[0]
                                                       for m in self.messages[g.get("msg0", -60):]))
+            gate.said, gate.heard = DT.said_in(self.messages, getattr(self, "_user_said", None)), DT.pages_read(self.messages)
             msg = gate.step(final)
             if msg:
                 g.pop("office_done", None)             # a finished file is open again: this asks for its repair

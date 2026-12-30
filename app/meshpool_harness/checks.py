@@ -296,6 +296,75 @@ def fact(name: str, value: bool, subject: str = "") -> bool:
     return record("fact", name, None, bool(value), subject)
 
 
+def traced(subject: str, total: int, done: int, slides=(), open_slides=(), source: bool = True, unread=(), partly=(), differ=(), lines=()) -> bool:
+    """How many figures of a deck were found in its sources (deck_trace.py). slides: those with a figure that was not, open_slides:
+    those of them where it is only not found, not wrong. source False: there was nothing to hold the figures against. unread and
+    partly: files that could not be read, or not all of them. differ: [(slides, the file used, the file that has another value)].
+    lines: the figures not found, for the details. A count and no pass: the line says it as it is. A later record of the same deck
+    takes its place. Never raises."""
+    d = {"subject": subject, "total": int(total), "done": int(done), "slides": sorted(set(slides)), "open": sorted(set(open_slides)), "source": bool(source),
+         "unread": list(unread), "partly": list(partly), "differ": [[sorted(set(n)), a, b] for n, a, b in differ], "lines": [str(x)[:300] for x in lines][:8]}
+    return record("traced", _traced_said(d), int(total), source and done == total, json.dumps(d, ensure_ascii=False))
+
+
+def _slide_list(slides: list) -> str:
+    """"slide 4", "slides 4 and 7", "slides 2-9, 12 and 14"."""
+    runs: list = []
+    for n in slides:
+        if runs and n == runs[-1][1] + 1:
+            runs[-1][1] = n
+        else:
+            runs.append([n, n])
+    said = [x for a, b in runs for x in ([str(a)] if a == b else [str(a), str(b)] if b == a + 1 else [f"{a}-{b}"])]
+    return ("slides " if len(slides) > 1 else "slide ") + (said[0] if len(said) == 1 else ", ".join(said[:-1]) + " and " + said[-1])
+
+
+def _traced_said(d: dict) -> str:
+    """The count of one deck. The page says it phrase by phrase in the person's language (the chk.* strings), so each phrase here
+    has its string there."""
+    if not d["source"]:
+        return "The figures were not traced" + ("" if d["unread"] else ": there was no source to compare them with") + "."
+    if d["done"] == d["total"] > 1:
+        out = f"All {d['total']} figures traced."
+    else:
+        out = f"{d['done']} of {d['total']} figures traced."
+    if d["slides"]:
+        out += f" Look at {_slide_list(d['slides'])}."
+    for slides, used, other in d["differ"][:2]:
+        out += f" Two sources differ on {_slide_list(slides)}: {used} was used, not {other}."
+    return out
+
+
+def _traced(run_id: str) -> dict:
+    """{"said": the sentences on the figures of this turn's decks, "look": what is left to look at, in brief, "clean": every figure
+    was found and every source read, "lines": the figures not found, "rows": one per deck}."""
+    last: dict = {}
+    for r in _rows(run_id):
+        if r.get("kind") == "traced":
+            try:
+                d = json.loads(r.get("subject") or "")
+                last[d["subject"]] = (d, r)
+            except (ValueError, KeyError, TypeError):
+                continue
+        elif r.get("kind") == "not_checked" and '"figures_traced"' in str(r.get("subject")):     # looked at again, and the look broke
+            last.pop(json.loads(r["subject"]).get("subject"), None)
+    said, look, lines, unread, partly = [], [], [], [], []
+    for name, (d, r) in last.items():
+        said.append((f"{name}: " if len(last) > 1 else "") + str(r["label"]))
+        if d["source"] and d["open"]:
+            look.append((f"{name}: " if len(last) > 1 else "") + f"figures not traced on {_slide_list(d['open'])}")
+        lines += [f"{name}: {x}" for x in d["lines"]]
+        unread += [x for x in d["unread"] if x not in unread]
+        partly += [x for x in d["partly"] if x not in partly]
+    for names, what in ((unread, "could not be read"), (partly, "could only be read in part")):
+        shown = names if len(names) <= 4 else names[:3]
+        said += [f"{x} {what}." for x in shown] + ([f"{len(names) - 3} more files {what}."] if len(names) > 4 else [])
+        look += [f"{x} {what}" for x in names]
+    ds = [d for d, _ in last.values()]
+    return {"said": " ".join(said), "look": look, "lines": lines, "rows": [r for _, r in last.values()], "none": any(not d["source"] for d in ds),
+            "clean": all(d["source"] and d["done"] == d["total"] and not d["differ"] for d in ds) and not unread and not partly}
+
+
 def _detail(kind: str, subject: str, lines: list) -> None:
     """The names of what did not pass, for the "details" line. Not a check: never counted."""
     record("detail", kind, None, True, json.dumps({"kind": kind, "subject": subject, "lines": lines}))
@@ -345,7 +414,7 @@ def _row_text(r: dict) -> str:
     return _phrase(kind, r["label"], n) + (" passed" if ok else " did not pass")
 
 
-_NOT_A_CHECK = ("stage", "detail", "fact", "not_checked")
+_NOT_A_CHECK = ("stage", "detail", "fact", "not_checked", "traced")
 
 
 def _checked_rows(run_id: str) -> list[dict]:
@@ -365,6 +434,8 @@ def _latest_details(run_id: str, row_kind: str = "detail") -> list[dict]:
     for i, r in enumerate(rows):
         if r.get("kind") not in _NOT_A_CHECK:
             last[(r.get("kind"), r.get("subject", ""))] = i
+        elif r.get("kind") == "traced":
+            last[("figures_traced", json.loads(r["subject"]).get("subject", ""))] = i
     out = []
     for i, r in enumerate(rows):
         if r.get("kind") != row_kind:
@@ -516,6 +587,9 @@ def summary(run_id: str) -> dict:
                          + (f" ({k['bad']} did not hold up)" if k["bad"] else ""))
     if what:
         sents.insert(0, "Checked " + (what[0] if len(what) == 1 else ", ".join(what[:-1]) + ", and " + what[-1]))
+    trace = _traced(run_id)
+    if trace["said"]:
+        sents.append(trace["said"])
     if probs:
         sents.append(("One thing to look at: " if len(probs) == 1 else "Things to look at: ") + "; ".join(probs))
     skipped = unchecked(run_id)
@@ -524,12 +598,13 @@ def summary(run_id: str) -> dict:
     line = " ".join(x.rstrip(".") + "." for x in sents)
     items = [{"kind": r["kind"], "label": _row_text(r), "ok": r["ok"], "subject": r.get("subject", "")} for r in rows]
     items += [{"kind": "not_checked", "label": "Not checked: " + x, "ok": False, "not_checked": True} for x in skipped]
-    details = _details(run_id) if nbad else []
+    items += [{"kind": "figures_traced", "label": r["label"], "ok": r["ok"]} for r in trace["rows"]]
+    details = [*(_details(run_id) if nbad else []), *trace["lines"]]
     raw = unchecked_raw(run_id)
     if raw and raw != skipped:
         details = details + ["Technical detail: " + x for x in raw]
     return {"line": line, "items": items, "details": details, "failed": nbad,
-            "not_checked": skipped}
+            "not_checked": skipped, **({"traced": trace} if trace["said"] else {})}
 
 
 _LOOK_RX = re.compile(r"Checked(?: as (?P<who>[^:]+?))?: (?P<body>.+)", re.S)
@@ -562,11 +637,12 @@ def open_doubt(reply) -> bool:
     return last.rstrip("*_ )\"'").endswith("?") or bool(_DOUBT.search(last)) or bool(_DOUBT.search(paras[0]))
 
 
-def merge_line(look: str, checks: str, reply: str = "") -> str:
+def merge_line(look: str, checks: str, reply: str = "", clean: bool = True) -> str:
     """One line from the look line ("Checked as a florist shop owner: found nothing to fix.") and the checks line ("Checked
     the formulas, and that the file opens cleanly."): "Checked it the way a florist shop owner would, and the formulas, and
     that the file opens: all good." The persona is left out when it adds nothing ("someone opening this file"). "" when the
-    look line is not in the shape this reads (the two lines then stay as they are)."""
+    look line is not in the shape this reads (the two lines then stay as they are). clean False: something that stands
+    outside these two lines is open, so there is no "all good"."""
     if _LOOK_NOT_RUN.search(str(look or "").strip()):
         return ""                                      # the look did not run: it is said as it is, never merged
     m = _LOOK_RX.fullmatch(str(look or "").strip())
@@ -588,7 +664,7 @@ def merge_line(look: str, checks: str, reply: str = "") -> str:
         head += (", and " if what.startswith(("that ", "the ")) else ", ") + what
     first = body.rstrip(".")
     verdict = "all good" if first.lower() == "found nothing to fix" and not rest else first
-    if verdict == "all good" and open_doubt(reply):
+    if first.lower() == "found nothing to fix" and not clean or verdict == "all good" and open_doubt(reply):
         verdict = ""                                   # the reply itself is unsure: the line claims nothing it is not
     return " ".join([f"{head}: {verdict}." if verdict else f"{head}."] + rest)
 
@@ -629,7 +705,12 @@ def footer(look: str, checks: dict | None = None, reply="") -> tuple[str, str]:
     cline = str(sm.get("line") or "").strip()
     if not look and not cline:
         return "", ""
-    full = (merge_line(look, cline, reply=reply) if look and cline else "") or " ".join(x for x in (look, cline) if x)
+    trace = sm.get("traced") or {}
+    if trace.get("said"):                              # the count of the figures keeps its own sentences, whatever the rest is merged into
+        cline = " ".join(cline.replace(trace["said"], "", 1).split())
+    clean = bool(trace.get("clean", True))
+    full = (merge_line(look, cline, reply=reply, clean=clean) if look and cline else "") or " ".join(x for x in (look, cline) if x)
+    full = " ".join(x for x in (full, trace.get("said")) if x)
     fixed = still = 0
     named: list = []                                   # what is still open, by name (Maya, round 4: "1 to look at" said
     low = look.lower()                                 # not what)
@@ -649,6 +730,9 @@ def footer(look: str, checks: dict | None = None, reply="") -> tuple[str, str]:
     if m:
         still += len([x for x in m.group(1).split("; ") if x.strip()]) if m.group(0).startswith("Things") else 1
         named.append(m.group(1))
+    if trace.get("look"):
+        still += len(trace["look"])
+        named += trace["look"]
     skipped += len(sm.get("not_checked") or []) if isinstance(sm.get("not_checked"), list) else \
         (1 if re.search(r"\bNot checked:", cline) else 0)
     bits = []
@@ -658,12 +742,14 @@ def footer(look: str, checks: dict | None = None, reply="") -> tuple[str, str]:
         point = _brief(named[0]) if still == 1 and len(named) == 1 else ""
         bits.append(f"{still} to look at" + (f": {point}" if point else ""))
     if skipped:
-        ran = bool(re.match(r"Checked\b", cline)) or bool(look and not _LOOK_NOT_RUN.search(look))
+        ran = bool(re.match(r"Checked\b", cline)) or bool(trace) or bool(look and not _LOOK_NOT_RUN.search(look))
         if not ran and not bits:                       # nothing was checked at all: never "Checked ..."
             return "Not checked", full
         bits.append(f"{skipped} not checked")
     if not bits:
-        if open_doubt(reply) or int(sm.get("failed") or 0) > 0:      # a check that did not pass and names nothing: no claim
+        if trace.get("none"):                          # figures, and no source to find them in: said, and nobody's fault
+            return "Checked · figures not traced", full
+        if open_doubt(reply) or int(sm.get("failed") or 0) > 0 or not clean:      # a check that did not pass and names nothing: no claim
             return "Checked", full
         bits.append("all good")
     return "Checked · " + " · ".join(bits), full
@@ -704,6 +790,13 @@ def events_for(run_id: str, since: int = 0) -> list[dict]:
             out.append({"type": "check", "kind": "not_checked", "ok": False, "not_checked": True,
                         "subject": d.get("subject", ""),
                         "text": "Not checked: " + str(r.get("label") or "").rstrip(".") + (f" ({why})" if why else "")})
+            continue
+        if r.get("kind") == "traced":                  # the count of a deck's figures: said as it is, no pass and no failure
+            try:
+                name = str(json.loads(r.get("subject") or "{}").get("subject") or "")
+            except (ValueError, AttributeError):
+                name = ""
+            out.append({"type": "check", "kind": "figures_traced", "ok": r["ok"], "subject": name, "text": str(r.get("label") or "")})
             continue
         out.append({"type": "check", "kind": r["kind"], "ok": r["ok"], "subject": r.get("subject", ""),
                     "text": _row_text(r)})
