@@ -359,7 +359,7 @@ def start_billed_days(pair: tuple[str, str] | None = None) -> Future[list[dict]]
     base, key = pair or _pair() or ("", "")
     if not key or not _own_service(base):
         return None
-    identity = (base, key_id(key))
+    identity = (_address(base), key_id(key))
     with _DAILY_LOCK:
         now = time.monotonic()
         for old in [k for k, (until, _) in _DAILY.items() if until <= now]:
@@ -411,6 +411,17 @@ def _key_info(base: str, key: str) -> tuple[float | None, float | None]:
 _SPEND_LOCKS: dict[tuple[str, str], threading.Lock] = {}      # two pages at once: the second takes the first one's answer
 
 
+def _address(base: str) -> str:
+    """One name for one address: https://host/v1 and https://HOST:443/v1/ are the same place."""
+    from urllib.parse import urlsplit
+    try:
+        u = urlsplit(base)
+        port = "" if u.port in (None, {"https": 443, "http": 80}.get(u.scheme)) else f":{u.port}"
+        return f"{u.scheme}://{u.hostname}{port}{u.path.rstrip('/')}" + (f"?{u.query}" if u.query else "")
+    except ValueError:
+        return base
+
+
 def _pair() -> tuple[str, str] | None:
     """(address, key) now, None when they cannot be read. Read once for everything one page shows together."""
     from meshpool_harness import providers as PV
@@ -430,7 +441,7 @@ def key_spend(force: bool = False, pair: tuple[str, str] | None = None) -> dict:
     from meshpool_harness.core.usage import key_id
     res = {"available": False, "spent": None, "budget": None}
     base, key = pair or _pair() or ("", "")
-    account = (base, key_id(key))
+    account = (_address(base), key_id(key))
     with _SPEND_LOCKS.setdefault(account, threading.Lock()):
         kept, now = _SPEND.setdefault("kept", {}), time.time()
         if _SPEND["v"] is None:
@@ -444,7 +455,8 @@ def key_spend(force: bool = False, pair: tuple[str, str] | None = None) -> dict:
         if quota is not None:
             res = quota
         elif key:
-            _key_page_or_probe(res, key, base)
+            if not _key_page_or_probe(res, key, base):
+                return res                       # left half way: asked again when the person is back
         if res["budget"] is not None and res["spent"] is not None and res["spent"] >= res["budget"]:
             res["no_credit"] = True                # nothing of the limit is left
         kept[account] = (time.time(), res)       # also when the paid call failed half way: it was paid as well
@@ -452,8 +464,9 @@ def key_spend(force: bool = False, pair: tuple[str, str] | None = None) -> dict:
     return res
 
 
-def _key_page_or_probe(res: dict, key: str, base: str) -> None:
-    """Fill `res` from the key page, else from the headers of a one-token call, which is paid."""
+def _key_page_or_probe(res: dict, key: str, base: str) -> bool:
+    """Fill `res` from the key page, else from the headers of a one-token call, which is paid. False when that call was
+    left out because the person has changed the account."""
     try:
         try:                                       # a gateway without the page (404, a redirect) is not an error
             sp, mx = _key_info(base, key)
@@ -463,10 +476,13 @@ def _key_page_or_probe(res: dict, key: str, base: str) -> None:
                     res["budget"] = round(mx, 2)
         except Exception as _e:  # noqa: BLE001
             swallowed(_e, "ui.account_api.key_spend", key=key)
-        if not res["available"] and _pair() in (None, (base, key)):      # not paid for an account the person has left
+        if not res["available"]:
+            if _pair() not in (None, (base, key)):                       # not paid for an account the person has left
+                return False
             _probe_spend(res, key, base)
     except Exception as _e:  # noqa: BLE001 - the page says "not available"; never an error for this
         swallowed(_e, "ui.account_api.key_spend", key=key)
+    return True
 
 
 def _probe_spend(res: dict, key: str, base: str) -> None:

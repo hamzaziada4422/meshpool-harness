@@ -242,7 +242,7 @@ function quotaSpend(k) {
   }
   for (const m of k.models || []) {
     if (!Number.isFinite(m.spent) || !Number.isFinite(m.budget)) continue;
-    html += `<p class="muted">${esc(T("settings.quota_model_month", {label: m.label ?? "", spent: fmtCost(m.spent), budget: fmtCost(m.budget)}))}</p>`;
+    html += `<p class="muted">${esc(T("settings.quota_model_month", {label: m.label ?? "", spent: ltr(fmtCost(m.spent)), budget: ltr(fmtCost(m.budget))}))}</p>`;
   }
   return html ? `<div style="margin-bottom:12px">${html}</div>` : "";
 }

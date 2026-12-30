@@ -18,9 +18,9 @@ def summary(days: int = 30, since: float = 0.0, fresh: bool = False, parts=("usa
         out["days"] = SV.usage_by_day(days)
     if "key" in parts:
         start = monotonic()
-        same = SV._pair() == pair
-        billed = SV.start_billed_days(pair) if pair and same else None
-        out["key"] = SV.key_spend(fresh, pair) if same else {}
+        out["key"] = SV.key_spend(fresh, pair) if SV._pair() == pair else {}
+        # After the credit: a service that answers one request at a time would let the free reads wait for the days.
+        billed = SV.start_billed_days(pair) if pair and SV._pair() == pair else None
         rows = []
         if billed is not None:
             try:

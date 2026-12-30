@@ -277,3 +277,34 @@ def test_the_log_hides_a_key_inside_a_longer_word(gateway, monkeypatch, capsys):
     SV.key_spend()
     log = capsys.readouterr().err
     assert "Refused x***y" in log and KEY not in log
+
+
+@pytest.mark.parametrize("same", ["https://llm.meshpool.ai:443/v1", "https://LLM.meshpool.ai/v1/"])
+def test_another_spelling_of_the_address_is_not_paid_for_again(gateway, monkeypatch, same):
+    replies, seen = gateway
+    replies["/v1/chat/completions"] = ({}, {"x-litellm-key-spend": "3.25"})
+    first = SV.key_spend(pair=(BASE, KEY))
+    monkeypatch.setattr(SV, "_pair", lambda: (same, KEY))
+    assert SV.key_spend() == first and first["spent"] == 3.25
+    assert [call[0] for call in seen].count("/v1/chat/completions") == 1
+    assert SV._address("https://llm.meshpool.ai:8443/v1") != SV._address(BASE)
+
+
+def test_a_read_cut_short_by_a_switch_is_made_again_after_the_way_back(gateway, monkeypatch):
+    replies, seen = gateway
+    replies["/v1/chat/completions"] = ({}, {"x-litellm-key-spend": "3.25"})
+    now = [(BASE, NEXT_KEY)]                             # changed while the page of the first account was loading
+    monkeypatch.setattr(SV, "_pair", lambda: now[0])
+    assert SV.key_spend(pair=(BASE, KEY)) == EMPTY and "/v1/chat/completions" not in [call[0] for call in seen]
+    now[0] = (BASE, KEY)
+    assert SV.key_spend()["spent"] == 3.25
+
+
+def test_the_days_are_asked_for_after_the_credit(gateway):
+    """A service that answers one request at a time would otherwise keep the free reads waiting, and then be paid."""
+    from meshpool_harness import usage_view
+    replies, seen = gateway
+    replies["/key/info"] = ({"info": {"spend": "1"}}, {})
+    SV._DAILY.clear()
+    usage_view.summary(parts=("key",))
+    assert [call[0] for call in seen] == ["/v1/usage/quota", "/key/info", "/v1/usage/daily"]

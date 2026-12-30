@@ -137,7 +137,7 @@ def test_late_daily_read_is_kept_for_the_next_page(account, monkeypatch):
 
     def reply(req, timeout):
         if "/usage/daily" not in req.full_url:
-            assert started.wait(1), "the daily read should start beside key spend"
+            assert not started.is_set(), "the daily read should start after key spend"
             key_reads.append(req)
             return quota(3.5)
         calls.append(req.full_url)
@@ -286,20 +286,19 @@ def test_usage_shows_account_days_below_the_local_days():
 
 
 def test_figures_shown_together_are_of_one_account(account, monkeypatch):
-    switched = threading.Event()
+    asked = []
 
     def reply(req, timeout):
+        asked.append(req.get_header("Authorization"))
         if "/usage/daily" in req.full_url:
-            account[1] = "hm9-Jv10yyCb73_bb22"                                # a switch, and back before the page is done
-            switched.set()
             return daily([{"date": "2026-12-28", "cost_usd": 1.25}])
-        assert switched.wait(5)
+        account[1] = "hm9-Jv10yyCb73_bb22"                                        # a switch, and back before the page is done
         account[1] = KEY
-        return quota(1 if req.get_header("Authorization") == "Bearer " + KEY else 30)
+        return quota(1)
 
     monkeypatch.setattr(EP, "urlopen", reply)
     key = usage_view.summary(fresh=True, parts=("key",))["key"]
-    assert key["spent"] == 1 and key["billed"] == ROWS
+    assert key["spent"] == 1 and key["billed"] == ROWS and set(asked) == {"Bearer " + KEY}
 
 
 def test_a_day_without_a_date_does_not_hide_the_others(account, monkeypatch):
