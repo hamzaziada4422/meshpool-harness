@@ -9,6 +9,7 @@ import ast
 import bisect
 import copy
 import datetime as dt
+import decimal
 import math
 import re
 from dataclasses import dataclass
@@ -718,6 +719,10 @@ def _looks_sum(how):
     return len(s) <= 200 and bool(_SUM_HOW.fullmatch(s) and re.search(r"\d", s) and re.search(r"^=|\*|\s[-+/]{1,2}(?:\s|$)", s))
 
 
+_ROOTS = decimal.Context(prec=60, Emax=400, Emin=-400,                                # 40 digits stay: a root taken and undone leaves nothing over
+                         traps=[decimal.InvalidOperation, decimal.DivisionByZero, decimal.Overflow])
+
+
 def _safe_sum(how):
     """The value of a sum of plain numbers, or None when it is not one. Never eval."""
     s = str(how).strip()
@@ -738,12 +743,9 @@ def _safe_sum(how):
             if isinstance(n.op, ast.Pow) and a is not None and b is not None:
                 if b.denominator == 1 and abs(b) <= 100 and max(a.numerator.bit_length(), a.denominator.bit_length()) <= 200:
                     return a ** int(b)
-                power = float(a) ** float(b)                     # too large raises, and a root of a negative number is complex
-                if isinstance(power, complex):
-                    return None
-                even = Fraction(power).limit_denominator(10 ** 9)                # the root of 1.44 is 1.2, not a hair beside it
-                small = b.denominator <= 12 and abs(b.numerator) <= 12 and max(a.numerator.bit_length(), a.denominator.bit_length()) <= 200
-                return even if small and even ** b.denominator == a ** b.numerator else Fraction(power)
+                with decimal.localcontext(_ROOTS):               # too large raises, and so does the root of a negative number
+                    fine = (decimal.Decimal(a.numerator) / a.denominator) ** (decimal.Decimal(b.numerator) / b.denominator)
+                    return Fraction(fine.quantize(decimal.Decimal(1).scaleb(fine.adjusted() - 40)))
             if a is None or b is None or (isinstance(n.op, ast.Div) and b == 0):
                 return None
             return a + b if isinstance(n.op, ast.Add) else a - b if isinstance(n.op, ast.Sub) else a * b if isinstance(n.op, ast.Mult) else a / b

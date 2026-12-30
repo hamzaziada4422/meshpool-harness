@@ -43,7 +43,7 @@ def test_a_figure_that_may_be_right_or_reads_two_ways_is_left_alone(tmp_path, fi
 
 @pytest.mark.parametrize("figure, said", [
     (("14%", "(1.125 ** 2) ** 0.5 - 1"), "12.5%"), (("EUR 1,250", "100 + 35"), "135"), (("EUR 1,900m", "1000 + 700"), "1,700"), (("8.90", "8.90 / 2"), "4.45"),
-    (("24", "14 + 6"), "20"), (("38.5%", "38 * 1"), "38%"), (("GBP 12.1m", "38.5 * 0.4"), "15.4"), (("11.2x", "62 / 6.6"), "9.393939394")])
+    (("24", "14 + 6"), "20"), (("EUR 8.9 million", "4 + 1"), "5"), (("38.5%", "38 * 1"), "38%"), (("GBP 12.1m", "38.5 * 0.4"), "15.4"), (("11.2x", "62 / 6.6"), "9.393939394")])
 def test_a_plain_figure_that_cannot_be_its_sum_is_told(tmp_path, figure, said):
     (what,) = _notes(tmp_path, figure)
     assert what.endswith(f"its sum gives {said} ({figure[1]})")
@@ -107,6 +107,19 @@ def test_people_counted_with_a_word_between_are_no_money():
 @pytest.mark.parametrize("total, bound", [("30000000000 * 1.44 ** 0.5 - 36000000000", 0), ("8 ** (1 / 3) - 2", 0), ("100000000000 * 1.0201 ** 0.5 - 100000000000", 1000000000)])
 def test_a_root_that_comes_out_even_is_exact(total, bound):
     assert deck._safe_sum(total) == bound
+
+
+@pytest.mark.parametrize("amount", [10 ** 6, 10 ** 8, 10 ** 10, 10 ** 12])
+@pytest.mark.parametrize("parts", [2, 4, 12, 52, 365])
+@pytest.mark.parametrize("rate", ["1.05", "1.075", "1.12"])
+def test_a_yearly_rate_taken_apart_and_put_together_is_the_same_rate(amount, parts, rate):
+    left = deck._safe_sum(f"{amount} * ({rate} ** (1 / {parts})) ** {parts} - {amount} * {rate}")
+    assert abs(left) < 1e-9 and not deck._breaks_limit(left, "at most", 0)
+
+
+@pytest.mark.parametrize("how", ["10 ** 999.5", "0 ** (-0.5)", "(-8) ** (1 / 3)", "9 ** 9 ** 9.5"])
+def test_a_root_or_power_without_a_usable_value_is_none(how):
+    assert deck._safe_sum(how) is None
 
 
 def test_a_root_that_does_not_come_out_even_still_works():
