@@ -81,14 +81,17 @@ def test_two_builds_of_one_chat_each_have_their_own_offer(chat, hung, build):  #
 def test_another_chats_draft_is_not_given_away(chat, hung, build, A):  # noqa: F811
     s = chat(("read_file", {"path": "network/ledger.csv"}))
     A.LIVE[s.id] = s
-    jid, _ = build("another-chat", SLIDES)
+    jid, pids = build("another-chat", SLIDES)
     with pytest.raises(ValueError):
         A.session_action(s.id, "stop", {"keep": jid})
-    assert _running(OJ.JOBS[jid]["pid"] if OJ.JOBS[jid].get("pid") else os.getpid()) and _decks(A) == []
+    assert all(map(_running, pids)) and _decks(A) == []
 
 
 def test_a_deck_that_was_being_changed_is_said_to_be_unchanged(chat, hung, build, A):  # noqa: F811
     s = chat(("read_file", {"path": "network/ledger.csv"}))
+    old = A.PROJ / "Pitch" / "plan 2027.pptx"
+    old.parent.mkdir()
+    old.write_bytes(b"the deck as it was")
     jid, _ = build(s.id, SLIDES, request="[revise deck: Pitch/plan 2027.pptx] A shorter title on slide 3")
     s.send("Read the ledger")
     assert hung.inside.wait(20)
@@ -100,4 +103,4 @@ def test_a_deck_that_was_being_changed_is_said_to_be_unchanged(chat, hung, build
     with pytest.raises(ValueError):
         A.LIVE[s.id] = s
         A.session_action(s.id, "stop", {"keep": jid})
-    assert _decks(A) == []                                                          # no second deck beside the old one
+    assert _decks(A) == [old] and old.read_bytes() == b"the deck as it was"         # whole, and no second deck beside it
