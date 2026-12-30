@@ -3283,6 +3283,8 @@ _NAMES_ONLY = [p for p in _NON_AMOUNTS if "hour|minute" not in p.pattern] + [
 _FRAMEWORK = re.compile(r"(?i)(?:options?|steps?|phases?|reasons?|priorit|scenarios?|ways?|questions?|levers?|workstreams?|pages?|slides?|things?|parts?|areas?|themes?|goals?|pillars?|points?|cases?|"
                         r"topics?|actions?|decisions?|stages?|findings?|messages?|risks?|initiatives?|moves?|blocks?|choices?)")
 _TIME_FRAME = re.compile(r"(?i)(?:\b(?:in|over|within|next|last|past|for|after|every|each|during|first|the|coming|previous|under|dans|pendant|sur|in den|خلال|بعد|كل)\s*)$")
+_AGE = re.compile(r"(?i)(?<!\w)(?:(?:aged?|ages)\s+(?:(?:over|under|above|below)\s+)?|(?:people|persons?|men|women|residents?|volunteers?|patients?|members?|citizens?|voters?|drivers?|population|adults?|children|staff|employees|customers?|visitors?|"
+                  r"are|is|were|those|anyone|everyone)\s+(?:aged?\s+)?(?:over|under|above|below|older than|younger than)\s+)[1-9]\d(?=\s*(?:s|\+|years? old|and (?:over|older|above|under|younger))?\s*(?:$|[.,;:)?!%]?\s*$|[.,;:)]\s|(?:who|that|live|need|are|is|have|and|or|in|of|by)\s))")
 _VERB = re.compile(r"(?i)(?<!\w)(?:is|are|was|were|be|been|being|has|have|had|will|would|can|could|may|might|must|should|do|does|did|grew|grows?|rose|rises?|fell|falls?|reach\w*|stood|stands?|came|comes?|took|takes?|"
                    r"adds?|added|made|makes?|needs?|needed|wants?|runs?|ran|gives?|gave|gets?|got|went|goes|kept|keeps?|lost|los\w+|won|wins?|costs? (?:us|about|around)|say|says|said|earns?|earned|increased?|decreased?|"
                    r"declined?|dropped|improved?|paid|pays?|spent|spends?|sold|sells?|bought|buys?|opened|closed|shows?|showed|est|sont|était|a atteint|ist|sind|war|waren|wird|stieg|كان|كانت|بلغ|بلغت|ارتفع|انخفض)(?!\w)")
@@ -3344,6 +3346,7 @@ def _prose(text, comma=0, heads=(), lead=(), near=()):
 
 _STARTS = re.compile(r"(?i)\s*(?:then\s+|also\s+)?(?:" + _VERB.pattern.partition("(?<!\\w)")[2] + r"|[a-z]{3,}ed(?!\w))")
 _UNTIL = re.compile(r"(?i)\b(?:by|until|till|bis|d'ici)\s*$|بحلول\s*$")
+_BASE_TIME = re.compile(r"(?i)(?<!\w)(?:than|versus|vs\.?|against|compared (?:with|to)|gegenüber|als|qu'|que|par rapport à|مقارنة ب|مقابل)\s*(?:(?:in|en|im|at|for|the|fin|end of|في|عام|سنة)\s+)*$")
 _BELONGS = re.compile(r"(?i)\s*(?:of|des?|du|der|von|من)\s")
 _MOVED = re.compile(r"(?i)(?<!\w)(?:grew|grow|rose|risen|increased|gained|fell|fallen|declined|decreased|dropped|improved|stieg|gestiegen|sank|gesunken|augmenté|progressé|baissé|reculé|passé|ارتفع\w*|انخفض\w*|تراجع\w*|زاد\w*)(?!\w)")
 _FROM = re.compile(r"(?i)(?<!\w)(?:from|von|de|من)\s*$")
@@ -3356,7 +3359,7 @@ _AIM = re.compile(r"(?i)\bto (?:reach|hit|get to)\b")
 def _sentence(whole, s, comma, heads, lead, near, over):
     periods, masked = _periods_in(s), s
     masked = _blank(s, [p[:2] for p in periods])
-    for pat in _NAMES_ONLY:
+    for pat in (*_NAMES_ONLY, _AGE):
         masked = pat.sub(lambda m: " " * len(m[0]), masked)
     found, end = _amounts_in(masked, comma), len(s)
     if len(found) > 60:
@@ -3427,7 +3430,9 @@ def _sentence(whole, s, comma, heads, lead, near, over):
         else:
             first = first | subject
         same = len({(x.unit, bool(x.cur or x.scale)) for x in mine}) < 2
-        here = {p[2] for p in periods if lo <= p[0] < hi and inside(p[0]) == hole}
+        base = {p[2] for p in periods if _BASE_TIME.search(s[max(0, p[0] - 40):p[0]])}          # "USD 768, 9% less than in 2024": the 768 is not of 2024
+        here = {p[2] for p in periods if lo <= p[0] < hi and inside(p[0]) == hole} - base
+        others = {p[2] for (a, b, vs, h, _), some in zip(clauses, mine_of) if vs and h == hole and a != lo and some for p in periods if a <= p[0] < b}          # "EUR 61, against EUR 68 in 2024"
         for x in kept:
             own = every
             if not same:                                         # "$40M each to reach 30% of sales": what stands around each of them
@@ -3444,7 +3449,7 @@ def _sentence(whole, s, comma, heads, lead, near, over):
                 own = own | {"target"}
             after = next((p for p in periods if p[0] >= x.end and _LINKS_TO.fullmatch(s[x.end:p[0]])), None)
             ahead = next((p for p in reversed(periods) if p[1] <= x.start and re.fullmatch(r"[\s:,(]*", s[p[1]:x.start])), None)
-            told = here or {p[2] for p in periods if not _UNTIL.search(s[max(0, p[0] - 20):p[0]]) and (hole or not inside(p[0]))}         # "45 shops today and 60 by 2028": the year is the second one's
+            told = here or {p[2] for p in periods if not _UNTIL.search(s[max(0, p[0] - 20):p[0]]) and (hole or not inside(p[0]))} - base - others         # "45 shops today and 60 by 2028": the year is the second one's
             if after and ahead and "," in s[x.end:after[0]]:
                 after = None                                     # "2025 12%, 2026 14%"
             period = after[2] if after else ahead[2] if ahead and len(told) > 1 else next(iter(told)) if len(told) == 1 else ""
@@ -5327,16 +5332,20 @@ def _bridge_closes(got):
         return
     tol, at, at0, since = _slack(row), 0.0, 0.0, []
 
+    def falls(x):
+        """By its name or its series. A plus sign counts for more than a name: "Debt paid down, +52"."""
+        return not x.shown.lstrip().startswith("+") and ("fall" in x.words or bool(_DOWN_NAME.search(_level(x.label))))
+
     def leads(start, steps, goal):
         """"9.83, 0.25, 9.57": where a step has no sign, only its colour says that the 0.25 is taken off."""
         ends = {start}
         for s in steps[:16]:
             v = s.item.value
-            down = v < 0 or "fall" in s.item.words or _DOWN_NAME.search(_level(s.item.label))
+            down = v < 0 or falls(s.item)
             ends = {e + d for e in ends for d in ((-abs(v),) if down else (v,) if s.item.shown.lstrip().startswith("+") else (v, -v))}
         return any(abs(e - goal) <= tol for e in ends)
     for i, t in enumerate(row):
-        x, down = t.item, "fall" in t.item.words or _DOWN_NAME.search(_level(t.item.label))
+        x, down = t.item, falls(t.item)
         v = -abs(x.value) if down else x.value
         if i and x.part == "total" and abs(at - v) > tol and len(since) and not (at + v) * at <= tol * tol + 1e-12 * at * at:
             if t.state != "wrong" and not any(s.state == "wrong" for s in since) and not leads(at0, since[1:], v):
