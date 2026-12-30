@@ -159,6 +159,27 @@ def test_a_real_balance_sheet_is_read_as_it_is_printed():
         assert [i for i in range(len(doc)) if A.doubt(A.page_text(doc[i]))] == [22]
 
 
+KIT = {"عرض مقهى فناجين.pdf": ("خالية من الشواغل في تاريخ البدء", "رسوم خدمات البناية كاملة ويدفعها", "٤٢٠ متراً مربعاً", "١٬٩٠٠ درهم للمتر المربع"),
+       "لائحة العمل الداخلية.pdf": ("لا تُحسب فترات الراحة والصلاة", "إلى ثلاثين يوماً إذا أمضى في الشركة خمس سنوات", "على عشرين يوماً في مجموعها"),
+       "السجل التجاري.pdf": ("الشركاء   عبدالرحمن السدري 60%، نورة السدري 40%", "مستخرج إلكتروني، لا يحتاج إلى توقيع"),
+       "مستخلص رقم 6 معتمد.pdf": ("خرسانة مسلحة   م٣   ٧٨٠   ٤٬٩٠٠   ٣٬٨٢٢٬٠٠٠", "يخصم: استرداد الدفعة المقدمة ١٠٪   ٩٨٥٬٨٥٠"),
+       "إقرار الربع السابق.pdf": ("١. مبيعات بالنسبة الأساسية   ١٤٢٬٣٠٠   ٧٬١١٥", "عكسي في الخانتين ٣ و٥"),
+       "نشرة المبيعات أكتوبر 2026.pdf": ("أكتوبر   4,470   4,620   39,020", "بسبب شهر رمضان، الذي جاء في 2026 قبل موعده")}
+
+
+@pytest.mark.parametrize("name", KIT)
+def test_the_arabic_pdfs_of_the_test_kit_read_as_they_look(name):
+    """Two letters drawn as one sign ("تارخي" for "تاريخ"), and words with next to no room between them."""
+    real = next((Path(__file__).resolve().parents[2] / "testkit").rglob(name), None)
+    if real is None:
+        pytest.skip("the file is not here")
+    with PL.document(real) as doc:
+        said = "\n".join(A.page_text(doc[i]) for i in range(len(doc)))
+    for line in KIT[name]:
+        assert line in said, said
+    assert not A.doubt(said)
+
+
 def test_two_columns_stay_two_columns(tmp_path, font):
     c = canvas.Canvas(str(tmp_path / "c.pdf"), pagesize=(595, 842))
     c.setFont(font, 10)

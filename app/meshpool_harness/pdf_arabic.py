@@ -52,7 +52,7 @@ def _units(tp) -> tuple[list, list]:
         size = raw.FPDFText_GetFontSize(tp.raw, i) * max((m.c ** 2 + m.d ** 2) ** 0.5, 1e-6)
         ch = chr(code)
         if ch.isspace():
-            spaces.append((min(l, ox), oy, way, i))
+            spaces.append((min(l, ox), oy, way, i if r - l > 0.02 * size else -9))      # without a width: PDFium's own guess
             last = None
             continue
         text = unicodedata.normalize("NFKC", ch) if ARABIC.match(ch) and code >= 0xFB50 else ch
@@ -150,6 +150,27 @@ def _figures(row: list) -> dict:
 _PHONE = re.compile("هاتف|تليفون|تلفون|جوال|موبايل|محمول|فاكس|واتس|رقم")
 
 
+def _untangle(main: list) -> None:
+    """Two letters that stand over each other ("يخ" as one sign, "را" pushed together) have no left and right to go by: they follow each
+    other as in the file, in the way the other letters of the line do."""
+    pairs = [(i, a, b) for i, (a, b) in enumerate(zip(main, main[1:])) if abs(a.at - b.at) in (1, 2) and _LETTER.search(a.text) and _LETTER.search(b.text)]
+    def over(a, b):
+        return min(a.right, b.right) - max(a.left, b.left) > 0.75 * min(a.right - a.left, b.right - b.left)
+    clear = [a.at > b.at for _, a, b in pairs if not over(a, b)]
+    if len(clear) < 4 or 0.2 < sum(clear) / len(clear) < 0.8:
+        return
+    later_left = sum(clear) > len(clear) / 2
+    for i, a, b in pairs:
+        if over(a, b) and (a.at > b.at) != later_left and main[i] is a:
+            main[i], main[i + 1] = b, a
+
+
+def _ends(right: str, left: str) -> bool:
+    """Whether a word must end between two letters: nothing in Arabic comes after "ة" or after "اً" in one word."""
+    base = re.sub(r"[ً-ْٰـ]", "", right)
+    return bool(_LETTER.search(left)) and (base == "ة" or base == "ا" and "ً" in right)
+
+
 def _thousands(main: list, gaps: list) -> list:
     """The letters of a line, with the spaces inside "1 624 174 417" as a part of the number: taken as four numbers they were read from the
     right, 417 174 624 1. A telephone number is read group by group, as it was. gaps is changed with it."""
@@ -186,6 +207,7 @@ def _line(row: list, spaces: list, arabic: bool) -> str:
             main.append(u)
     if not main:
         return ""
+    _untangle(main)
     for k in marks:                                   # a vowel sign goes with the letter it stands over
         mid = (k.left + k.right) / 2
         over = min(main, key=lambda v: (max(v.left - mid, mid - v.right, 0), abs((v.left + v.right) / 2 - mid)))
@@ -196,12 +218,12 @@ def _line(row: list, spaces: list, arabic: bool) -> str:
     here = [x for x, y, way, _ in spaces if way == row[0].way and abs(y - _base(row)) < 0.5 * size]
     typed, figures = {at for *_, at in spaces}, _figures(row)
     gaps = []                                         # between each glyph and the next one to its right: "" or a space or a wide gap
-    for a, b in zip(main, main[1:]):
-        wide = (b.left - a.right) / size
+    for i, (a, b) in enumerate(zip(main, main[1:])):
+        wide = (min(u.left for u in main[i + 1:i + 3]) - max(u.right for u in main[max(i - 1, 0):i + 1])) / size       # two may stand over each other
         told = any(a.right - 0.05 * size <= x <= b.left + 0.05 * size for x in here)
         (a0, a1), (b0, b1) = figures.get(a.at, (a.at, a.at)), figures.get(b.at, (b.at, b.at))
         between = a1 + 2 == b0 and a1 + 1 in typed or b1 + 2 == a0 and b1 + 1 in typed       # the text over a scan has no gaps to see
-        gaps.append(WIDE if wide > 1.6 else " " if between or wide > 0.21 or wide > 0.07 and told or wide > 0.16 and not here else "")
+        gaps.append(WIDE if wide > 1.6 else " " if between or wide > 0.21 or wide > 0.02 and _ends(b.text, a.text) or wide > 0.07 and told or wide > 0.16 and not here else "")
     glyphs = _thousands(main, gaps)
     return _logical(glyphs, gaps, _from_the_right(glyphs, arabic))
 
