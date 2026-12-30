@@ -230,7 +230,8 @@ class More:
         b = self.b
         on = bool(getattr(b.wb.calculation, "iterate", False))
         groups: dict = {}
-        for ring in self._circles():
+        first = lambda ring: min((b.sheets.index(x.sheet), x.c, x.r) for x in ring)  # noqa: E731 - the earliest year speaks for the others
+        for ring in sorted(self._circles(), key=first):
             if not on and not any(isinstance(x.v, str) and x.v.startswith(("#", "Err:")) for x in ring):
                 continue                                           # a switch in the formula keeps the circle open
             by_row, by_col = frozenset((x.sheet, x.r) for x in ring), frozenset((x.sheet, x.c) for x in ring)
@@ -249,7 +250,7 @@ class More:
                 why = "Iterative calculation is switched on, so Excel shows a figure without a warning, and nothing in the file says that the circle is meant"
             else:
                 why = "Excel can't work it out and shows a warning or 0"
-            self.say("circular", x, f"the formula leads back to itself{more}: {shown}" if len(way) > 1 else f"{x.f[:60]} reads its own cell{more}", why,
+            self.say("circular", x, f"Circular reference, the formula refers back to itself{more}: {shown}" if len(way) > 1 else f"Circular reference, {x.f[:60]} refers back to itself{more}", why,
                      f"Write {fix[:80]}" if fix else "Say in the file that it is meant, or work one of the figures out from the opening balance" if on else "Work one of the figures out from the opening balance or the period before",
                      level="question" if on else None, fix=fix)
 
