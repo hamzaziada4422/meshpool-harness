@@ -1,4 +1,5 @@
 """The model list can prove a key after the usual sign-in checks refuse it."""
+import http.client
 import io
 import json
 import urllib.error
@@ -142,6 +143,18 @@ def test_a_saved_choice_stays_when_the_list_has_it(chat, listed, model, sign_in)
     assert C.read()["MH_MODEL"] == (model or FAST)
 
 
+def test_a_choice_with_its_provider_stays_when_the_default_is_off(sign_in):
+    C.write({"MH_MODEL": "key:" + FAST})
+    reply, _, writes = sign_in([OFF], models(BALANCED, FAST))
+    assert reply["ok"] and writes == saved("key:" + FAST)
+
+
+def test_the_gateways_other_words_for_a_missing_model_count_too(sign_in):
+    gone = error(400, f"Invalid model name passed in model={DEFAULT}. Call `/v1/models` to view available models for your key.")
+    reply, calls, writes = sign_in([gone, REPLY], models(), legacy=models(FAST))
+    assert reply["ok"] and writes == saved(FAST) and calls == [("chat", DEFAULT), ("legacy list", ""), ("chat", FAST)]
+
+
 @pytest.mark.parametrize("mine", ["", "key:" + FAST])
 def test_a_choice_that_works_there_is_left_alone(mine, sign_in):
     C.write({"MH_MODEL": mine})
@@ -156,9 +169,9 @@ def test_a_model_of_another_provider_does_not_stay(sign_in):
 
 
 @pytest.mark.parametrize("chat, listed", [(FAULT, listed) for listed in LISTS[2:]] + [
-    (OFF, models(DEFAULT)), (MISSING, models(DEFAULT)),
-    (error(403, "API keys are not enabled for your team."), models(BALANCED, status=401)),
-    (error(403, "API keys are not enabled for your organization."), models(BALANCED, status=403)),
+    (OFF, models(DEFAULT)), (MISSING, models(DEFAULT)), (OFF, models(UNKNOWN, "saved-model")),
+    (FAULT, (200, {"data": [DEFAULT, FAST]}, "")), (FAULT, (200, {"data": [{"name": DEFAULT}, {"id": None}, {"id": 5}]}, "")),
+    (FAULT, http.client.IncompleteRead(b"")),
 ])
 def test_unusable_list_keeps_the_chat_refusal(chat, listed, sign_in):
     legacy = models() if chat == MISSING else None
@@ -172,6 +185,10 @@ def test_unusable_list_keeps_the_chat_refusal(chat, listed, sign_in):
 @pytest.mark.parametrize("chat, provider, model", [
     (error(401, "Invalid API key"), "meshpool", ""), (error(403, "Forbidden"), "meshpool", ""),
     (error(403, "API keys are disabled for this workspace."), "meshpool", ""),
+    (error(403, "API keys are not enabled for your team."), "meshpool", ""),
+    (error(403, "API keys are not enabled for your organization. No model was called."), "meshpool", ""),
+    ((403, {"error": {"code": "api_keys_disabled", "message": "Not enabled for your team."}}, ""), "meshpool", ""),
+    (error(400, "Bad JSON for this model"), "meshpool", ""),
     (error(402, "Out of credit"), "meshpool", ""), ((0, None, "refused"), "meshpool", ""),
     (FAULT, "meshpool", FAST), (FAULT, "custom", FAST),
 ])

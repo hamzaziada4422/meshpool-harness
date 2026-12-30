@@ -425,8 +425,8 @@ def test_connection(values: dict | None = None, fresh: bool = False) -> dict:
     if err or st not in (200, 429) or (st == 200 and not PS._is_reply(wire, data)):
         from meshpool_harness.core.client import model_denied
         raw = json.dumps(data, ensure_ascii=False) if isinstance(data, (dict, list)) else str(data or "")
-        denied = not err and st in (401, 403) and model_denied(raw)
-        missing = not err and EP.missing_model(st, data, model)
+        denied = not err and st in (401, 403) and model_denied(raw) and "model" in raw.lower() and not _KEYS_OFF.search(raw)
+        missing = not err and (EP.missing_model(st, data, model) or st == 400 and "invalid model name passed in model=" in raw.lower())
         if isinstance(data, (dict, list)):
             # Redact decoded strings before the error formatter shortens them.
             data = json.loads(re.sub(r'"(?:[^"\\]|\\.)*"', lambda m: json.dumps(EP.redact_key(json.loads(m[0]), key)), raw))
@@ -452,6 +452,9 @@ def test_connection(values: dict | None = None, fresh: bool = False) -> dict:
     return {"ok": True, "detail": ("model replied: " + repr(txt.strip()[:40])) if txt.strip() else
             ("connected" + (" (rate limited right now)" if st == 429 else "")), "model": model, "seconds": secs,
             "endpoint": base, "wire": wire, "api_version": ver, "kind": kind}
+
+
+_KEYS_OFF = re.compile(r"api[ _-]?keys?\b[^.]{0,40}(?:disabled|not (?:enabled|allowed|permitted))|api_keys?_disabled", re.I)      # the key is refused, not a model
 
 
 def _key_refused(which: str, base: str, key: str) -> str:
@@ -498,20 +501,25 @@ def _served_default(base: str, key: str) -> str:
 
 def _listed_signin_model(base: str, key: str, allow_default: bool, chosen: str) -> str | None:
     """The model to save after the list proves the key: the person's own choice when it is listed. "" changes nothing."""
+    from http.client import HTTPException
     from meshpool_harness import provider_setup as PS
     from meshpool_harness import providers as PV
     try:
         status, data, err = PS._get(base.rstrip("/") + "/models", PS._headers("openai", key, base))
-    except OSError:                                          # an answer that stops half way: no list
+    except (OSError, HTTPException):                         # an answer that stops half way: no list
         return None
     if err or status != 200 or not isinstance(data, dict) or not isinstance(data.get("data"), list) or (       # meshpool's own form only
             data.get("error") or data.get("errors") or data.get("detail") or data.get("type") == "error"):
         return None
-    ids = {row["id"] for row in PS._rows(data["data"])}
+    ids = {row["id"] for row in data["data"] if isinstance(row, dict) and isinstance(row.get("id"), str)}
+    if not ids & {PV.DEFAULT_MODEL, *_PREFERRED}:            # not the list of meshpool's service
+        return None
+    provider, mine = PV.split(chosen)
     if allow_default and PV.DEFAULT_MODEL in ids:
-        provider, mine = PV.split(chosen)
         return "" if not chosen or provider != "key" or mine in ids else PV.DEFAULT_MODEL       # one this account lacks would fail in every chat
-    return next((m for m in (chosen, *_PREFERRED) if m != PV.DEFAULT_MODEL and m in ids), None)
+    if provider == "key" and mine in ids and mine != PV.DEFAULT_MODEL:
+        return chosen
+    return next((m for m in _PREFERRED if m in ids), None)
 
 
 def onboard(body: dict) -> dict:
