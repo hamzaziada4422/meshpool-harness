@@ -32,12 +32,12 @@ from meshpool_harness.ui import workbench as W
 from meshpool_harness.ui import pty_term as PT
 
 
-def swallowed(exc, where):                 # one debug-log line for an error carried on after (core/swallowed.py);
+def swallowed(exc, where, *, key=""):      # one debug-log line for an error carried on after (core/swallowed.py);
     try:                                   # imported here, when used, so importing this module stays as it was
         from meshpool_harness.core.swallowed import swallowed as _note
     except ImportError:                    # run on its own, outside the app: no debug log to write to
         return
-    _note(exc, where)
+    _note(exc, where, key=key)
 
 
 APP = C.APP
@@ -492,7 +492,7 @@ def _signin_models(base: str, key: str) -> list[str]:
         with EP.urlopen(req, 20, refuse_redirects=False) as got:             # follows on the same host only
             return [m for m in (str(m.get("id") or "") for m in json.loads(got.read() or b"{}").get("data") or []) if m]
     except Exception as e:  # noqa: BLE001 - no list: the first check's answer stands
-        swallowed(e, "ui.server._signin_models")
+        swallowed(e, "ui.server._signin_models", key=key)
         return []
 
 
@@ -511,6 +511,7 @@ def _signin_other_model(r: dict, base: str, key: str, chosen: str) -> tuple[dict
     best = [m for m in _PREFERRED if m in ids]
     began = time.monotonic()
     for name in list(dict.fromkeys([*(best or ids)[:1], *([mine] if keep and mine != PV.DEFAULT_MODEL else []), *best]))[:3]:
+        name = name if PV.split(name)[1] == name else "key:" + name             # "anthropic:x" is this list's own name here
         got = test_connection({"MESHPOOL_API_KEY": key, "MESHPOOL_BASE_URL": base, "MH_MODEL": name}, fresh=True)
         if got.get("ok"):
             return got, keep or ((PV.DEFAULT_MODEL if theirs else "") if stays else name)

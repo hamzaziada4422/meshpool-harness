@@ -179,6 +179,23 @@ def test_the_model_main_would_try_is_tried_first(sign_in):
     assert reply["ok"] and calls[2:] == [("chat", MAX), ("chat", UNKNOWN)] and writes == saved(UNKNOWN)
 
 
+def test_a_name_with_an_old_provider_in_front_is_asked_as_it_is(sign_in):
+    name = "anthropic:claude-sonnet-4-5"
+    C.write({"MH_MODEL": "key:" + name})
+    reply, calls, writes = sign_in([OFF, OFF, REPLY], models(BALANCED, name))
+    assert reply["ok"] and calls[2:] == [("chat", BALANCED), ("chat", name)] and writes == saved("key:" + name)
+    C.write({"MH_MODEL": ""})
+    reply, calls, writes = sign_in([OFF, REPLY], models(name))
+    assert reply["ok"] and calls[2:] == [("chat", name)] and writes == saved("key:" + name)
+
+
+def test_the_key_stays_out_of_the_log_when_the_list_fails(sign_in, monkeypatch, capsys):
+    monkeypatch.setenv("MH_DEBUG", "1")
+    sign_in([OFF], RuntimeError("No list for " + KEY))
+    log = capsys.readouterr().err
+    assert "No list for ***" in log and KEY not in log
+
+
 def test_a_model_of_another_provider_does_not_stay(sign_in):
     C.write({"MH_PROVIDER": "custom", "MH_MODEL": FAST, "MESHPOOL_BASE_URL": "https://api.example.test/v1"})
     reply, _, writes = sign_in([FAULT, REPLY], models(DEFAULT, FAST))
