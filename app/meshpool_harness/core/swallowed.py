@@ -125,7 +125,7 @@ def recent() -> list[dict]:
         return [_row(k, r) for k, r in reversed(_KINDS.items())]
 
 
-def swallowed(exc: BaseException, where: str, *, key: str = "") -> None:
+def swallowed(exc: BaseException, where: str = "", *, key: str = "") -> None:
     """Record that `exc` was caught and ignored at `where` (a short name such as "forge.render.chart_style")."""
     try:
         _keep(exc, where, key)

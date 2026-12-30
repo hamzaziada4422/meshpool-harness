@@ -231,6 +231,16 @@ def test_every_small_door_passes_the_error_on():
     assert n > 90
 
 
+def test_a_call_without_a_place_does_not_stop_the_work(tmp_path, monkeypatch):
+    """The slide library calls it like that: a labels file that can't be read ended in a TypeError."""
+    from engines.forge.assets import registry as RG
+    monkeypatch.setattr(RG, "_LABELS", dict(RG._LABELS, key=None))
+    monkeypatch.setattr(RG, "label_paths", lambda: [tmp_path])              # there, and no file
+    assert RG.labels() == {}
+    r = SW.recent()[0]
+    assert r["file"] == "engines/forge/assets/registry.py" and r["line"] and r["where"] == "" and r["errno"] == errno.EISDIR
+
+
 def test_with_the_debug_setting_it_is_written_and_kept(monkeypatch, capsys):
     monkeypatch.setenv("MH_DEBUG", "1")
     _raise(ValueError("bad chart"), "rec.debug")
