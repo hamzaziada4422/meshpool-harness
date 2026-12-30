@@ -177,6 +177,11 @@ def _protected(p: Path) -> str | None:
     return None
 
 
+def old_office(p: Path, ext: str) -> Unread:
+    return Unread(say("read.office_old", f"{p.name} is an old binary Office file ({ext}). Save it as {ext}x in Word or PowerPoint, or convert "
+                      f"it with LibreOffice (soffice --headless --convert-to {ext[1:]}x), then read that.", name=p.name, ext=ext, new=ext + "x"))
+
+
 def _extract(p: Path, max_chars: int, sheet, pages, lang: str, ocr: str) -> str:
     out = _read(p, max_chars, sheet, pages, lang, ocr)
     return out if out.strip() else MORE.nothing(p)          # only blank lines, or NUL bytes: said, never an empty answer
@@ -193,8 +198,7 @@ def _read(p: Path, max_chars: int, sheet, pages, lang: str, ocr: str) -> str:
           ".html": _html, ".htm": _html, ".epub": _epub, ".msg": _msg,
           ".dotx": _docx, ".ppsx": _pptx, ".potx": _pptx, ".xltx": _xlsx}.get(ext)
     if ext in (".doc", ".ppt"):
-        return Unread(say("read.office_old", f"{p.name} is an old binary Office file ({ext}). Save it as {ext}x in Word or PowerPoint, or convert "
-                          f"it with LibreOffice (soffice --headless --convert-to {ext[1:]}x), then read that.", name=p.name, ext=ext, new=ext + "x"))
+        return old_office(p, ext)
     from meshpool_harness import transcribe as TX
     if TX.is_media(p):                           # 0.0.39: speech to text is back, through the model service (transcribe.py)
         try:
