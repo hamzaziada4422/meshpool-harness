@@ -4163,7 +4163,12 @@ def _build_into(src: Path, deck: Path | None, sha: str, is_pdf: bool, items: lis
     with tempfile.TemporaryDirectory(prefix="meshpool-new-slide-", ignore_cleanup_errors=True) as tmp:
         tmp = Path(tmp)
         part, first = tmp / "deck.pptx", None
-        pdf = src if is_pdf else _beside(".pdf", lambda q: DA.sha_of(q) == sha)
+        # The PDF made here last time comes first: its old pages are the person's own, and they show the numbers the deck shows now. Else their
+        # own PDF, in the folder or sent in this chat.
+        made = DA.origin(deck)[1] if deck else ""
+        last = _beside(".pdf", lambda q: DA.sha_of(q) == made) if made else None
+        pdf = last or (src if is_pdf else _beside(".pdf", lambda q: DA.sha_of(q) == sha)
+                       or next((f for f in _sent_like(None)[1] if DA.sha_of(f) == sha), None))
         try:
             if deck:
                 shutil.copyfile(deck, part)
@@ -4175,6 +4180,8 @@ def _build_into(src: Path, deck: Path | None, sha: str, is_pdf: bool, items: lis
             if not got.places:
                 return (f"Nothing to add: {' '.join(there)}\nSaved: {deck}\nTell the user where it is. To change it, send it with the same title and "
                         "the new content."), False
+            if last:
+                got.plan = DA.plan_on_last(got)
             go_on()
             drawn, faults, page = None, {}, tmp / "deck.pdf"
             try:

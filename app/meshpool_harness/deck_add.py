@@ -1349,6 +1349,18 @@ def _masked(d, boxes: list, k: float):
     return Drawn(im, out, d.only_picture, d.wordless, Counter("".join(x.text for x in out)))
 
 
+def plan_on_last(got: Added) -> list:
+    """The plan when the pages come from the PDF made last time, not from the person's first one: the slides added then are pages of it."""
+    out, page = [], 0
+    for at in range(len(got.plan)):
+        if at + 1 in got.places and at + 1 not in got.again:
+            out.append(("new", 0))
+        else:
+            out.append(("drawn" if at + 1 in got.again else "number" if at in got.numbers else "old", page))
+            page += 1
+    return out
+
+
 def check(pdf, drawn, got: Added, trust: bool, go_on=lambda: None) -> tuple:
     """({new slide: what a reader would see wrong}, plan): an old page that no longer looks like the PDF's, because the person
     changed its slide, is taken from the deck. trust: the deck was made a moment ago and compared then."""
@@ -1374,6 +1386,8 @@ def check(pdf, drawn, got: Added, trust: bool, go_on=lambda: None) -> tuple:
                     a, b = PD._draw(old[page], fits[page], size), PD._draw(new[at], f[0], s)
                 k = PD.LONG / max(size)
                 boxes = [tuple(v * k + o for v, o in zip(x, (-3, -3, 9, 3))) for x in numbers.get(at, [])]
+                if a.lines and not b.lines:           # the slide is a picture of this page: it has no words to compare
+                    a, b = (PD.Drawn(x.image, [], signs=Counter()) for x in (a, b))
                 if PD.compare(*((_masked(a, boxes, k), _masked(b, boxes, k)) if boxes else (a, b))):
                     plan[at] = ("drawn", page)
     finally:

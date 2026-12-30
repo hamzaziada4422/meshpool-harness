@@ -5,6 +5,7 @@ from __future__ import annotations
 import collections
 import json
 import re
+import shutil
 import zipfile
 
 import pytest
@@ -136,6 +137,54 @@ def test_a_second_slide_in_a_later_message_goes_into_the_same_deck(proj, name):
     said, failed = O.add_slides(name, "x", new=[TABLE])
     assert not failed and len(Presentation(proj / "deck.pptx").slides) == 8, said
     assert len(texts(proj / "deck (updated).pdf")) == 8 and files(proj) == ["deck (updated).pdf", "deck.pdf", "deck.pptx"]
+
+
+def _above_the_number(pdf, which) -> list:
+    with PL.document(pdf) as doc:
+        drawn = [PL.page_image(doc[i], scale=1).convert("RGB") for i in which]
+    return [(x.size, x.crop((0, 0, x.width, x.height - 40)).tobytes()) for x in drawn]
+
+
+@pytest.mark.parametrize("look", ["light", "arabic"])
+def test_a_page_that_became_a_picture_keeps_its_words_in_the_pdf(proj, looks, look):
+    """Page 1 is a picture in the deck, so its slide has no words: with the second slide the PDF lost them too."""
+    shutil.copyfile(looks[look], proj / "deck.pdf")
+    for new in (NEW, {**TABLE, "after": 1}):
+        said, failed = O.add_slides("deck.pdf", "x", new=[new])
+        assert not failed, said
+    made = proj / "deck (updated).pdf"
+    assert not words(Presentation(proj / "deck.pptx").slides[0]).strip()
+    assert texts(made)[0] == texts(looks[look])[0] and texts(made)[7] == texts(looks[look])[5]
+    prs = Presentation(proj / "deck.pptx")               # the person puts something else on that slide: then the page is the slide's
+    for sh in list(prs.slides[0].shapes):
+        sh._element.getparent().remove(sh._element)
+    prs.save(proj / "deck.pptx")
+    said, failed = O.add_slides("deck.pptx", "x", new=[{**NEW, "title": "A third slide"}])
+    assert not failed and not texts(made)[0].strip() and len(texts(made)) == 9, said
+
+
+@pytest.mark.parametrize("where", ["sent in the chat", "nowhere"])
+def test_old_pages_stay_the_persons_own_when_their_pdf_is_not_in_the_folder(proj, looks, monkeypatch, tmp_path, where):
+    """A file sent in the chat is not in the folder: the second slide drew every old page again from the converted deck."""
+    from meshpool_harness import config as C
+    mine = C.runs_dir() / "_uploads" / "chat-7" / "deck.pdf"
+    mine.parent.mkdir(parents=True)
+    shutil.copyfile(looks["dark"], mine)
+    monkeypatch.setattr(O._CALL, "chat", "7", raising=False)
+    said, failed = O.add_slides(str(mine), "x", new=[{**NEW, "after": 3}])
+    assert not failed, said
+    if where == "nowhere":
+        mine.unlink()
+    said, failed = O.add_slides("deck.pptx", "x", new=[{**TABLE, "after": 1}])
+    made, own = proj / "deck (updated).pdf", looks["dark"]
+    assert not failed and len(texts(made)) == 8, said
+    assert _above_the_number(made, [0, 2, 3, 5, 6, 7]) == _above_the_number(own, range(6))
+    said, failed = O.add_slides("deck.pptx", "x", new=[{**TABLE, "after": 1, "body": ["Only one line now"]}])      # the same slide again
+    assert not failed and "Only one line now" in texts(made)[1] and len(texts(made)) == 8, said
+    assert _above_the_number(made, [0, 2, 3, 5, 6, 7]) == _above_the_number(own, range(6))
+    with PL.document(made) as doc:
+        foot = [doc[i].get_textpage().get_text_bounded(0, 0, doc[i].get_width(), 40) for i in range(1, 7)]
+    assert [re.findall(r"\d+", t)[-1] for t in foot] == list("234567")
 
 
 def test_a_pdf_the_person_made_under_our_name_is_kept(proj):
