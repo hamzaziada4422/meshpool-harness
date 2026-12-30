@@ -1139,7 +1139,6 @@
  "chat.build_plan": "نفّذ هذه الخطة",
  "chat.keep_planning": "واصل التخطيط",
  "chat.copy_code": "نسخ هذا الكود",
- "chat.copied": "تم النسخ",
  "chat.no_copy": "تعذر النسخ.",
  "chat.preview_code": "معاينة هذا الـ {lang}",
  "chat.code_text": "نص",
