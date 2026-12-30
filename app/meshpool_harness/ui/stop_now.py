@@ -3,7 +3,10 @@
 Stop asks the turn to end and waits for the step it is in. A file on a network drive that hangs, or a command that keeps
 its children, never got there, and the chat said "Stopping" for as long. Stop now ends the open request, the programs of
 this turn and the builds of this chat (agent/leave.py), and gives the turn a moment. Then the chat goes on without it:
-the turn's token is taken away, so nothing it does later counts, and the chat gets a new agent from what was said."""
+the turn's token is taken away, so nothing it does later counts, and the chat gets a new agent from what was said.
+
+After any Stop, a build that had finished a part says so in the chat, and offers it as a draft. Nothing is put in the
+person's folder before they press that."""
 from __future__ import annotations
 
 import threading
@@ -11,6 +14,7 @@ import time
 
 from meshpool_harness.agent import leave as LV
 from meshpool_harness.core.swallowed import swallowed
+from meshpool_harness.ui.carry_on import _words
 
 GRACE_S = 1.5              # how long a turn may take to end by itself once its programs are gone
 OUTSIDE_S = 3.5            # an outside agent answers a cancel itself, and its programs end with it
@@ -193,3 +197,56 @@ def next_agent(s, token: int) -> None:
                          daemon=True).start()
     if hasattr(s.agent, "usage_task"):
         s.agent.usage_task = s._usage_task
+
+
+# ---- the part of a stopped build that is finished ------------------------------------------------------------------------
+def builds(s) -> list[dict]:
+    """The builds of this chat that run now, whichever process has them. Asked before they are told to stop."""
+    from meshpool_harness.agent import office_jobs as OJ
+    try:
+        return OJ.unfinished(s.id)
+    except Exception as e:  # noqa: BLE001 - Stop never fails
+        swallowed(e, "ui.stop_now.builds")
+        return []
+
+
+def offer(s, were: list[dict]) -> None:
+    """Say what each stopped build has to show, once it has stopped."""
+    from meshpool_harness.agent import office_jobs as OJ
+
+    def look():
+        left, end = {r["id"] for r in were}, time.time() + 30
+        while left and time.time() < end:
+            for r in OJ._records(s.id):
+                if r.get("id") not in left or not r.get("done"):
+                    continue
+                left.discard(r["id"])
+                part = OJ.stopped_part(r) if r.get("stopped") else {}
+                if part:
+                    s.emit({"type": "stopped_part", **part})
+            time.sleep(0.2)
+    if were:
+        threading.Thread(target=look, daemon=True, name="meshpool-stopped-part").start()
+
+
+def keep(s, jid: str) -> None:
+    """Keep it as a draft: the stopped build's part goes into the person's folder, and gets its card."""
+    from meshpool_harness import job_notices as JN
+    from meshpool_harness.agent import office_jobs as OJ
+    from meshpool_harness.core import deliver as DL
+    from meshpool_harness.ui import agent_api as AA
+    if s.state in ("working", "waiting"):
+        raise ValueError(_words("stop.keep_later"))
+    rec = next((r for r in OJ._records(s.id) if r.get("id") == jid), None)
+    if rec is None or jid not in OJ.JOBS and not OJ.revive(rec) or not OJ._as_is(jid):
+        raise ValueError(_words("stop.keep_none"))
+    j = OJ.JOBS[jid]
+    why = "; ".join(f"{name}: {w}" for name, w in j.get("not_delivered") or [])
+    good, _ = DL.verified([str(p) for p in OJ._made(j)], s.workdir)
+    if not good:
+        raise ValueError(why or _words("stop.keep_none"))
+    s.emit({"type": "files", "files": [dict(g, new=True) for g in good], "broken": [], "missing": []})
+    s.emit({"type": "stopped_part", "job": jid, "kept": True})
+    AA._NOTICED.add(jid)                                     # no "Your deck is ready": they just pressed it
+    JN.post(s.id, jid, rec.get("engine", ""), True, "the user kept its finished part as a draft",      # for the agent's next turn
+            [g["abs"] for g in good])

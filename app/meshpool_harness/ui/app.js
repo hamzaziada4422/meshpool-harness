@@ -2703,6 +2703,16 @@ function lastAnswer(cur, any) {                     // this turn's last answer i
   }
   return null;
 }
+// What a stopped build had finished. It goes into the folder only when the person presses the button.
+function evStoppedPart(ev, cur, add) {
+  if (ev.kept) { $$("[data-keep]", $("#col")).forEach(b => { if (b.dataset.keep === ev.job) b.hidden = true; }); return; }
+  const said = ev.unchanged ? T("stop.unchanged", {name: ltr(ev.unchanged)}) : ev.n ? T("stop.part", {n: ev.n, of: ev.of}) : T("stop.part_file", {name: ltr(ev.what)});
+  const n = add(esc(said) + (ev.job ? ` <button class="linkbtn" type="button" data-keep="${esc(ev.job)}">${esc(T("stop.keep"))}</button>` : ""), "note");
+  $("[data-keep]", n)?.addEventListener("click", async e => {
+    const b = e.currentTarget; b.disabled = true;
+    try { await post(`/api/agent/${cur.id}/stop`, {keep: ev.job}); if (S.cur === cur) { clearTimeout(cur.pollT); poll(); } } catch (x) { b.disabled = false; toast(x.message, 5000); }
+  });
+}
 function evInterrupted(ev, cur, add) {
   settleLive(cur); clearBusy(); clearRetry(); endLook(cur, "it was stopped");
   cur.gateEl?.remove(); cur.gateEl = null; cur.down = false; cur.downEl = null;
@@ -2948,6 +2958,7 @@ function applyEvRaw(ev) {
       break; }
     case "error": evError(ev, cur, add, closeGroup); break;
     case "interrupted": evInterrupted(ev, cur, add); break;
+    case "stopped_part": evStoppedPart(ev, cur, add); break;
     case "files": {                                      // the server checked these on disk (core/deliver.py): each gets a card
       for (const f of ev.files || []) { if (f.inside) { (cur.sent ||= new Set()).add(String(f.path).replace(/\\/g, "/")); if (f.image) (cur.pics ||= {})[f.path] = f.image; else if (cur.pics && f.new !== false) delete cur.pics[f.path]; if (!(cur.tpaths ||= []).includes(f.path)) cur.tpaths.push(f.path); if (f.named) (cur.named ||= new Set()).add(f.path); if (f.new === false) (cur.read ||= []).push(f.path); } else { (cur.xfiles ||= []).push(f); if (f.new !== false) (cur.xmade ||= []).push(String(f.name || "")); } }
       cur.lost = [...(ev.broken || []).map(b => String(b.path)), ...(ev.missing || []).map(String)];

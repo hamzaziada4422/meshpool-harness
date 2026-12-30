@@ -9,7 +9,7 @@ import time
 import pytest
 
 from f1_support import App, new_page, shot, sync_api
-from test_arabic_main_path_0052 import _port
+from test_arabic_main_path_0052 import _left, _port
 from test_stop_now import UI
 from test_ws09_turns import wait_for
 
@@ -79,5 +79,23 @@ def test_a_step_that_never_answers_is_ended_from_the_chat(running):
         pg.fill("#input", "markdown demo")
         pg.click("#sendBtn")
         pg.wait_for_function("() => S.cur.view.state === 'idle' && document.querySelector('#col table')", timeout=40000)
+        # what a stopped build has to show
+        pg.evaluate("""() => { applyEv({type: 'stopped_part', job: 'j1', n: 7, of: 12, what: 'Pitch.pptx'});
+            applyEv({type: 'stopped_part', job: 'j2', what: 'Plan.xlsx'});
+            applyEv({type: 'stopped_part', unchanged: 'plan 2027.pptx'}); }""")
+        pg.wait_for_timeout(500)
+        notes = pg.evaluate("() => $$('#col .note').filter(n => n.offsetParent).slice(-3).map(n => n.textContent.trim())")
+        assert "7" in notes[0] and "12" in notes[0] and said["stop.keep"] in notes[0] and said["stop.keep"] in notes[1]
+        assert "plan 2027.pptx" in notes[2] and said["stop.keep"] not in notes[2]
+        if lang == "ar":
+            assert not _left([n.replace("Plan.xlsx", "").replace("plan 2027.pptx", "") for n in notes]), notes
+        pg.evaluate("() => { const c = document.querySelector('#conv'); if (c) c.scrollTop = c.scrollHeight; }")
+        shot(pg, f"stop-now-{lang}-3-draft")
+        pg.click('[data-keep="j1"]')
+        pg.wait_for_function("() => !document.querySelector('[data-keep=\"j1\"]').disabled", timeout=5000)
+        assert asked[-1] == {"keep": "j1"}                       # refused here: this chat has no such build
+        shot(pg, f"stop-now-{lang}-4-refused")
+        pg.evaluate("() => { applyEv({type: 'stopped_part', job: 'j1', kept: true}); }")
+        assert pg.evaluate("() => $$('[data-keep]').map(x => x.hidden)") == [True, False]
         assert not pg.errors
         b.close()

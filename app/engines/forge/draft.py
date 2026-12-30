@@ -22,7 +22,7 @@ def make(out: str | Path) -> Path | None:
             shutil.copy2(p, dest)
             return dest
     slides = _written(cp)
-    if not any(s.get("archetype") not in ("cover", "agenda", "section_divider", "end") for s in slides):
+    if not _bodies(slides):
         return None
     from engines.forge.render import render
     look = cp.get("look") or {}
@@ -34,6 +34,20 @@ def make(out: str | Path) -> Path | None:
     except Exception:  # noqa: BLE001 - a look that cannot be read back: the app's own look
         render(slides, str(dest), carry=False, density="balanced", notes=True)
     return dest if _opens(dest) else None
+
+
+def finished(out: str | Path) -> tuple[int, int]:
+    """(slides finished, slides planned) of the build in this job folder; (0, _) when make() would find no deck in it."""
+    from meshpool_harness import checkpoint as CP
+    cp = CP.Checkpoint(Path(out), read=True)
+    slides = _written(cp)
+    n = len(slides) if _bodies(slides) else 0
+    plan = cp.get("plan") or {}
+    return n, max(n, len(plan.get("slides") or []) if isinstance(plan, dict) else 0)
+
+
+def _bodies(slides: list[dict]) -> bool:
+    return any(s.get("archetype") not in ("cover", "agenda", "section_divider", "end") for s in slides)
 
 
 def _written(cp) -> list[dict]:

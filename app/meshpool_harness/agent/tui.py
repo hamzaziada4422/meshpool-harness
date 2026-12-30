@@ -707,6 +707,10 @@ class Terminal:
             rows += ["  - " + str(c.get("text") or "") + (st.dim(" (must)") if c.get("must") else "")
                      for c in ev.get("rubric") or []]
             self.scroll(rows)
+        elif t == "stopped_part" and not ev.get("kept"):
+            self._flush_text()
+            self.p(st.dim(f"  {ev['unchanged']} is unchanged." if ev.get("unchanged") else
+                          f"  Finished before you stopped: {ev.get('what')}. Ask for it as it is to get it as a draft."))
         elif t in ("error", "interrupted"):
             self.failed = True
             self._flush_text()

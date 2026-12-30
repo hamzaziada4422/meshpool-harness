@@ -201,7 +201,7 @@ _CONN_RE = re.compile(r"HTTP 0|Can't reach |Couldn't reach|connection problem|ti
 _REPLY = ("assistant", "reply_trim")        # the words of an answer, and the same answer corrected
 _KEEP = {"user", "assistant", "reply_trim", "reply_superseded", "reply_continues", "offer", "tool_end", "interrupted", "error", "turn_end", "approval", "approval_done",
          "checkpoint", "status", "plan", "check", "checks_line", "task_receipt", "insight", "review", "retry_ok",
-         "review_round", "steps_retried", "goal_check", "goal_rubric", "steps_failed", "files", "job", "changed"}
+         "review_round", "stopped_part", "steps_retried", "goal_check", "goal_rubric", "steps_failed", "files", "job", "changed"}
 # A step's files, for "a later step redid it" (Session._mark_retried_steps): names with an extension in its summary.
 # The ending is looked for first and the name is read back from it: one pattern for both took minutes on a page with a
 # picture inside it (300 KB without a blank), and every other chat stood still meanwhile.
@@ -4831,11 +4831,14 @@ class Session:
             pend = list(self.pendings.values())
         if had:
             self.emit({"type": "queued", "text": "", "n": 0})
+        were = SN.builds(self)
         if self.agent:
             self.agent.stop()
         if not getattr(self.agent, "keep_builds", False):      # (not the user's Stop: the chat closes)
             from meshpool_harness.agent import office_jobs as OJ
             OJ.stop_scope(self.id)                   # a build taken up when the chat was opened runs in this process
+            if going_on is None:
+                SN.offer(self, were)
         for p in pend:
             p["ev"].set()
         if now:
@@ -5510,7 +5513,9 @@ def session_action(sid: str, act: str, b: dict) -> dict:
     if act == "probe":                              # Retry now, on the outage line: check the endpoint at once
         from meshpool_harness.core import gateway as GW
         return dict(s.view(since), probed=GW.probe_now())
-    if act == "stop":
+    if act == "stop" and b.get("keep"):             # Keep it as a draft: the finished part of a build that was stopped
+        SN.keep(s, str(b["keep"]))
+    elif act == "stop":
         s.stop(now=bool(b.get("now")))
     elif act == "grade":
         s.grade(float(b.get("ask") or 0))

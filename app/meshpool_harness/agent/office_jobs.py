@@ -525,7 +525,7 @@ def _write_record_now(jid: str) -> bool:
                "save_as": str(j.get("save_as") or ""), "cmd": list(j.get("cmd") or []),
                "resumes": int(j.get("resumes") or 0), "resumed_at": str(j.get("resumed_at") or ""),
                "retried": bool(j.get("retried")), "hang_restarts": int(j.get("hang_restarts") or 0),
-               "hang_at": int(j.get("hang_at") or 0), "quit": _quitting(j), "lost": bool(j.get("lost")),
+               "hang_at": int(j.get("hang_at") or 0), "quit": _quitting(j), "lost": bool(j.get("lost")), "as_is": bool(j.get("as_is")),
                "delivered": [str(x) for x in _made(j)] if j.get("done") else []}
         if j.get("done"):                   # how it ended, for a server that reads it back (disk_job "ended")
             rec["outcome"] = _outcome(j)
@@ -1410,6 +1410,8 @@ def _as_is(jid: str) -> bool:
     j = JOBS[jid]
     if not (j.get("stopped") and j.get("done")) or j.get("as_is"):
         return bool(j.get("as_is"))
+    if _kept_already(j):
+        return True
     if str(j.get("request") or "").startswith("[revise deck:"):   # the deck it was changing is still there, whole: a half-made
         return False                                            # "deck v2" next to it was one deck too many (24 December 2026)
     got = _partial(j, 0, "The build was stopped by the user before it was finished")
@@ -1423,6 +1425,42 @@ def _as_is(jid: str) -> bool:
         swallowed(_e, "agent.office_jobs.as_is")
     _write_record(jid)
     return True
+
+
+def stopped_part(rec: dict) -> dict:
+    """What a build the user stopped has to show: {"job", "what", "n", "of"} for the finished slides of a deck, {"job",
+    "what"} for a file it had saved, {"unchanged": name} for a deck it was changing, or {} for nothing worth keeping."""
+    asked = re.match(r"\s*\[revise deck:\s*([^\]]*)\]?", str(rec.get("request") or ""))
+    if asked:
+        return {"unchanged": Path(asked[1].strip().replace("\\", "/")).name}
+    try:
+        got = _partial(dict(rec, inputs=_input_names(rec.get("paths"))), 0, draft=False)
+        if got:
+            return {"job": rec["id"], "what": Path(got["steps"][0]["artifacts"][0]).name}
+        if rec.get("engine") != "slides":
+            return {}
+        if str(APP) not in sys.path:
+            sys.path.insert(0, str(APP))
+        from engines.forge import draft
+        n, of = draft.finished(rec["out"])
+        return {"job": rec["id"], "what": f"{n} of {of} slides", "n": n, "of": of} if n else {}
+    except Exception as _e:  # noqa: BLE001 - no offer
+        swallowed(_e, "agent.office_jobs.stopped_part")
+        return {}
+
+
+def _kept_already(j: dict) -> bool:
+    """The stopped build's part was kept as a draft from another process (the app and the office server both can)."""
+    try:
+        rec = json.loads((Path(j["out"]) / "job.json").read_text(encoding="utf-8"))
+        files = [x for x in rec.get("delivered") or [] if Path(x).is_file()] if rec.get("as_is") else []
+    except (OSError, ValueError):
+        return False
+    if files:
+        j.update(stopped=False, as_is=True, error="", delivered=files, delivered_sha={}, result={
+            "ok": False, "partial": True, "steps": [{"ok": False, "artifacts": files, "reason": "timeout",
+            "answer": "The build was stopped by the user, who kept this part as a draft"}]})
+    return bool(files)
 
 
 def revive(rec: dict) -> bool:
