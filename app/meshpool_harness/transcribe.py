@@ -27,6 +27,7 @@ import contextvars
 import hashlib
 import http.client
 import json
+import math
 import os
 import re
 import shutil
@@ -45,6 +46,7 @@ VIDEO_EXT = {".mp4", ".mov", ".mkv", ".avi", ".webm", ".m4v", ".wmv", ".flv", ".
 MEDIA_EXT = AUDIO_EXT | VIDEO_EXT
 
 PIECE_SECONDS = 300            # 5 minutes: about 1,000 output tokens of speech, 1.2 MB at 32 kbit/s
+MP3_KBPS = 32
 WORKERS = 4
 MAX_SECONDS = 6 * 3600         # longer than 6 hours: the first 6 are transcribed and the cut is said
 
@@ -72,7 +74,7 @@ LANGUAGES = {"en": "English", "ar": "Arabic", "fr": "French", "de": "German", "e
 
 
 MAX_TOKENS = 4000                            # the longest answer asked for one part
-LIMIT_MARK = "[the spending limit is reached]"
+LIMIT_MARK = "The recording is incomplete because the spending limit is reached."
 
 
 class SpendingLimit(RuntimeError):
@@ -145,7 +147,7 @@ def pieces(path: Path, out: Path, seconds: float, exe: str | None = None) -> lis
     """The media's sound as mono 16 kHz MP3 pieces of PIECE_SECONDS in `out`, in order."""
     exe = exe or ffmpeg()
     cmd = [exe, "-hide_banner", "-loglevel", "error", "-y", "-i", str(path), "-vn", "-ac", "1", "-ar", "16000",
-           "-c:a", "libmp3lame", "-b:a", "32k"]
+           "-c:a", "libmp3lame", "-b:a", f"{MP3_KBPS}k"]
     if seconds > MAX_SECONDS:
         cmd += ["-t", str(MAX_SECONDS)]
     cmd += ["-f", "segment", "-segment_time", str(PIECE_SECONDS), "-reset_timestamps", "1", str(out / "p%04d.mp3")]
@@ -269,17 +271,28 @@ def usable() -> tuple[bool, str]:
     return True, ""
 
 
+def _recording_account(chat=""):
+    from meshpool_harness.core import usage
+    task = usage.chat_task(chat) if chat else usage.current()[0]
+    # False binds the absence of a task. None would look up the chat's current task again.
+    return task or False, chat or usage._CHAT.get() or os.environ.get("MH_CHAT_ID", "")
+
+
 @contextlib.contextmanager
-def _hold(model, base):
-    """Room for one request below the limit of the task at work now; the request is counted for that same task."""
+def _hold(model, base, mp3, prompt=""):
     from meshpool_harness.core import usage
     task = usage.current()[0]
-    most = None if usage.price_for(model, base).get("source") != "unknown" else 0.0      # no price: it adds nothing
+    most = 0.0
+    if task and any(t.budget > 0 for t in task.chain()):
+        # Allow 100 tokens per second of the fixed-rate MP3, plus the prompt and reply.
+        seconds = len(mp3) * 8 / (MP3_KBPS * 1000)
+        tokens = math.ceil(seconds * 100)
+        most = usage.budget_cost(model, {"in": tokens + len(prompt.encode("utf-8")) + 16, "out": MAX_TOKENS}, base)
     try:
-        res = usage.reserve(model, base=base, max_tokens=MAX_TOKENS, task=task, usd=most)
+        res = usage.reserve(model, base=base, task=task, usd=most) if task else usage.Reservation()
     except usage.BudgetExceeded:
         raise SpendingLimit() from None
-    with res:
+    with res, usage.bind(task or False):
         yield task, res
 
 
@@ -324,13 +337,13 @@ def _post_chat(model: str, mp3: bytes, language: str = "", prompt: str = PROMPT)
     fn = _TRANSPORT["chat"]
     base, key = _endpoint()
     if fn:
-        with _hold(model, base) as held:
+        with _hold(model, base, mp3, prompt) as held:
             rep = fn(body)
             _count(model, base, key, rep, held)
     else:
         url, out, hdrs = EP.chat_request(base, key, body)
         rep = _send(urllib.request.Request(url, data=json.dumps(out).encode("utf-8"),
-                                           headers={"Content-Type": "application/json", **hdrs}), model, base, key)
+                                           headers={"Content-Type": "application/json", **hdrs}), model, base, key, mp3, prompt)
     try:
         txt = rep["choices"][0]["message"]["content"] or ""
     except (KeyError, IndexError, TypeError):
@@ -345,12 +358,13 @@ def _post_stt(model: str, mp3: bytes, language: str = "") -> str:
     base, key = _endpoint()
     fn = _TRANSPORT["stt"]
     if fn:
-        with _hold(model, base) as held:
+        with _hold(model, base, mp3) as held:
             reply = fn(model, mp3, language)
             _count(model, base, key, reply, held)
         return EP.redact_key(str(reply).strip(), key)
     bound = "----meshpool" + uuid.uuid4().hex
-    parts = [("model", model), ("response_format", "text")] + ([("language", language)] if language else [])
+    reports_tokens = EP.detect(base) == "openai" and re.fullmatch(r"gpt-4o-(?:mini-)?transcribe(?:-\d{4}-\d\d-\d\d)?", model)
+    parts = [("model", model), ("response_format", "json" if reports_tokens else "text")] + ([("language", language)] if language else [])
     body = b""
     for k, v in parts:
         body += (f"--{bound}\r\nContent-Disposition: form-data; name=\"{k}\"\r\n\r\n{v}\r\n").encode()
@@ -358,16 +372,16 @@ def _post_stt(model: str, mp3: bytes, language: str = "") -> str:
              "Content-Type: audio/mpeg\r\n\r\n").encode() + mp3 + f"\r\n--{bound}--\r\n".encode()
     req = urllib.request.Request(EP.with_query(base.rstrip("/") + "/audio/transcriptions"), data=body,
                                  headers={**_headers(base, key), "Content-Type": f"multipart/form-data; boundary={bound}"})
-    reply = _send(req, model, base, key, raw=True)
+    reply = _send(req, model, base, key, mp3, raw=True)
     text = str(reply.get("text") or "") if isinstance(reply, dict) else reply
     return EP.redact_key(text.strip(), key)
 
 
-def _send(req, model, base, key, raw: bool = False):
+def _send(req, model, base, key, mp3, prompt="", *, raw: bool = False):
     from meshpool_harness.core import endpoint as EP
     last = None
     for attempt in range(3):
-        with _hold(model, base) as held:
+        with _hold(model, base, mp3, prompt) as held:
             answered = False
             try:
                 with EP.urlopen(req, timeout=300) as r:
@@ -381,12 +395,15 @@ def _send(req, model, base, key, raw: bool = False):
                     reply = data
             except Exception as e:  # noqa: BLE001
                 last = e
-                if answered or isinstance(e, (urllib.error.HTTPError, http.client.RemoteDisconnected)):
+                if answered or isinstance(e, (urllib.error.HTTPError, http.client.RemoteDisconnected, TimeoutError)):
                     _count(model, base, key, None, held, failed=type(e).__name__)
                 if getattr(e, "code", 0) in (400, 401, 403, 404, 413, 415):
                     break
             else:
-                _count(model, base, key, reply, held)
+                error = isinstance(reply, dict) and reply.get("error") and not (reply.get("choices") or reply.get("text"))
+                _count(model, base, key, reply, held, failed="service error" if error else "")
+                if error:
+                    raise RuntimeError("the model's answer had no transcript")
                 return data if raw and not isinstance(reply, dict) else reply
         time.sleep(2 + attempt * 4)
     code = getattr(last, "code", "")
@@ -420,9 +437,21 @@ def _cache_file(p: Path, how: str, model: str, language: str) -> Path:
     return C.home() / "cache" / "transcripts" / f"{key[:40]}.md"
 
 
-def _each(ex, fn, items):
-    jobs = [ex.submit(contextvars.copy_context().run, fn, item) for item in items]
-    return [job.result() for job in jobs]
+def _each(ex, fn, items, account):
+    from meshpool_harness.core import usage
+
+    def read(item):
+        try:
+            return fn(item)
+        except SpendingLimit as e:
+            return e
+
+    task, chat = account
+    with usage.bind(task), usage.bind_chat(chat):
+        jobs = [ex.submit(contextvars.copy_context().run, read, item) for item in items]
+        got = [job.result() for job in jobs]
+        # The other parts have released their holds. Try the blocked parts in order.
+        return [read(item) if isinstance(result, SpendingLimit) else result for item, result in zip(items, got)]
 
 
 def transcribe(path, language: str = "", progress=None) -> str:
@@ -435,6 +464,7 @@ def transcribe(path, language: str = "", progress=None) -> str:
     if not exe:
         raise RuntimeError("ffmpeg is not available here to read the sound. Install the meshpool app (it carries "
                            "ffmpeg) or put ffmpeg on PATH.")
+    account = _recording_account()
     how, model = route()
     if not how:
         raise RuntimeError("no model here can transcribe audio: the model service you set up lists no speech or "
@@ -472,12 +502,14 @@ def transcribe(path, language: str = "", progress=None) -> str:
                 else:
                     t = _local(parts[i], language)
             except SpendingLimit:
-                limits.append(i)
-                t = LIMIT_MARK
+                raise
             except Exception as e:  # noqa: BLE001 - one piece failing is named in the transcript
                 errors.append(f"{stamp(i * PIECE_SECONDS)}: {e}")
                 t = "[this part could not be transcribed]"
             texts[i] = t
+            part_done()
+
+        def part_done():
             STATS["pieces"] += 1
             with _LOCK:
                 done[0] += 1
@@ -492,29 +524,31 @@ def transcribe(path, language: str = "", progress=None) -> str:
                 one(i)
         else:
             with cf.ThreadPoolExecutor(max_workers=min(WORKERS, len(parts))) as ex:
-                _each(ex, one, range(len(parts)))
-            again, limits[:] = sorted(limits), []              # room held for the others is free now: one at a time
-            for i in again:
-                done[0] -= 1
-                STATS["pieces"] -= 1
-                one(i)
-    errors = [f"{stamp(i * PIECE_SECONDS)}: the spending limit is reached" for i in limits] + errors
-    if errors and len(errors) == len(parts):
+                got = _each(ex, one, range(len(parts)), account)
+            limits = [i for i, result in enumerate(got) if isinstance(result, SpendingLimit)]
+            for i in limits:
+                texts[i] = "[this part could not be transcribed]"
+                part_done()
+    missed = len(limits) + len(errors)
+    if missed == len(parts):
         if limits:
             raise SpendingLimit()
         raise RuntimeError("the audio could not be transcribed: " + errors[0].split(": ", 1)[-1])
     via = {"stt": f"{model} (the service's speech-to-text route)", "chat": model,
            "local": "faster-whisper on this computer"}[how]
     head = [f"# {p.name}", f"{kind}, {stamp(secs)} long, transcribed with {via}."]
+    if limits:
+        head.insert(0, LIMIT_MARK)
     if secs > MAX_SECONDS:
         head.append(f"Only the first {MAX_SECONDS // 3600} hours were transcribed.")
-    if errors:
-        head.append(f"{len(errors)} of {len(parts)} parts could not be transcribed (" + "; ".join(errors[:3]) + ").")
+    if missed:
+        note = " (" + "; ".join(errors[:3]) + ")" if errors else ""
+        head.append(f"{missed} of {len(parts)} parts could not be transcribed{note}.")
     if how == "chat" and len(parts) > 1:
         head.append("Speaker numbers are given per 5-minute part and may not match across parts.")
     body = "\n\n".join(f"[{stamp(i * PIECE_SECONDS)}] {t}" for i, t in enumerate(texts) if t and t != "[no speech]")
     out = "\n".join(head) + "\n\n" + (body or "[no speech]")
-    if cache and not errors:
+    if cache and not missed:
         try:
             cache.parent.mkdir(parents=True, exist_ok=True)
             cache.write_text(out, encoding="utf-8")
@@ -547,6 +581,8 @@ def words(sound: bytes, language: str = "") -> str:
     """What was said in a recording made in the message box: the words alone, "" when nothing was said. Nothing of it is
     kept on this computer. Raises RuntimeError when any part could not be written down: half of what a person said is not
     put in their message as if it were all of it. Silence is not sent: speech models make up words for it."""
+    from meshpool_harness.ui.files_api import CHAT
+    account = _recording_account(CHAT.get())
     exe = ffmpeg()
     how, model = route()
     if not exe or not how:
@@ -565,7 +601,10 @@ def words(sound: bytes, language: str = "") -> str:
             return _post_stt(model, data, language) if how == "stt" else _post_chat(model, data, language, TALK_PROMPT)
 
         with cf.ThreadPoolExecutor(max_workers=1 if how == "local" else min(WORKERS, len(parts))) as ex:
-            got = _each(ex, one, parts)
+            got = _each(ex, one, parts, account)
+        for result in got:
+            if isinstance(result, SpendingLimit):
+                raise result
     return " ".join(t for t in map(_only_words, got) if t)
 
 
@@ -591,8 +630,9 @@ def write_transcript(path, out: Path | None = None, language: str = "") -> Path:
     p = Path(str(path))
     text = transcribe(p, language)
     dest = Path(out) if out else p.with_name(p.stem + ".transcript.md")
-    if isinstance(text, PartialTranscript) and dest.exists():
-        raise RuntimeError(f"the spending limit was reached before the end, so {dest.name} was left as it is.")
+    if text.startswith(LIMIT_MARK + "\n"):
+        note = f" {dest.name} was left as it is." if dest.exists() else ""
+        raise RuntimeError("The spending limit was reached before the end." + note)
     dest.write_text(text + "\n", encoding="utf-8")
     return dest
 
@@ -616,8 +656,9 @@ def main(argv: list[str]) -> int:
         return 2
     try:
         if a.print:
-            print(transcribe(p, a.language))
-            return 0
+            text = transcribe(p, a.language)
+            print(text)
+            return int(text.startswith(LIMIT_MARK + "\n"))
         dest = write_transcript(p, Path(a.out).expanduser() if a.out else None, a.language)
     except RuntimeError as e:
         print(f"Could not transcribe {p.name}: {e}", file=sys.stderr)

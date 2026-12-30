@@ -37,7 +37,7 @@ def _reply(text, **counts):
     return {"choices": [{"message": {"content": text}}], "usage": counts}
 
 
-def _sound(monkeypatch, tmp_path, count=1):
+def _sound(monkeypatch, tmp_path, count=1, *, part=b"sound"):
     monkeypatch.setattr(TX, "ffmpeg", lambda: "/usr/bin/ffmpeg")
     monkeypatch.setattr(TX, "duration", lambda *a: count * 2.0)
     monkeypatch.setattr(TX, "loudest", lambda *a: 0.0)
@@ -45,7 +45,7 @@ def _sound(monkeypatch, tmp_path, count=1):
     def pieces(path, out, seconds, exe):
         got = [out / f"p{i:04d}.mp3" for i in range(count)]
         for p in got:
-            p.write_bytes(b"sound")
+            p.write_bytes(part)
         return got
 
     monkeypatch.setattr(TX, "pieces", pieces)
@@ -331,3 +331,192 @@ def test_words_about_a_limit_in_a_recording_are_kept_like_any_other(monkeypatch,
     key, out = OM._memo_key("read_document", path), OM._read_document_now(str(path))
     OM._memo_put(key, out)
     assert OM._memo_get(key).endswith(out[0])
+
+
+def test_dictation_uses_the_chat_from_the_request(monkeypatch, tmp_path):
+    from meshpool_harness.ui import files_api, server
+
+    _sound(monkeypatch, tmp_path)
+    task = usage.start_task("room", budget_usd=0.05)
+    usage.record("test-chat", {"prompt_tokens": 60_000}, task=task)
+    calls = []
+    TX.set_transport(chat=lambda body: calls.append(body) or _reply("Book the room."))
+    handler = object.__new__(server.Handler)
+    handler.path, handler.command = "/api/speech/transcribe", "POST"
+    handler.headers = {"X-Meshpool-Token": server.TOKEN, "X-Meshpool-Chat": "room"}
+    handler._host_ok = lambda: True
+    handler._body = lambda: b"sound"
+    handler._send = lambda status, body, *args: (status, body)
+    previous = files_api.CHAT.set("")
+    try:
+        status, body = handler.do_POST()
+    finally:
+        files_api.CHAT.reset(previous)
+    assert (status, body, len(calls)) == (502, {"error": "The spending limit is reached, so the recording was not read."}, 0)
+
+
+@pytest.mark.parametrize("prices, counts", [
+    ("input", {"prompt_tokens": 3000}),
+    ("budget", {"completion_tokens": 3000}),
+])
+def test_parallel_parts_hold_room_at_the_budget_price(monkeypatch, tmp_path, prices, counts):
+    path = _sound(monkeypatch, tmp_path, count=2, part=b"x" * 120_000)
+    monkeypatch.setattr(TX, "WORKERS", 2)
+    if prices == "input":
+        monkeypatch.setenv("MH_PRICES", '{"test-chat":{"in":10,"out":1}}')
+    else:
+        monkeypatch.setenv("MH_PRICES", "{}")
+        monkeypatch.setenv("MH_BUDGET_PRICES", "0,0,10")
+    TX.set_transport(chat=lambda body: _reply("Part words.", **counts))
+    task = usage.start_task("room", budget_usd=0.05)
+    with usage.bind(task):
+        text = TX.transcribe(path)
+    assert (text.count("Part words."), task.spent()) == (1, 0.03)
+
+
+def test_a_new_turn_does_not_move_later_parts_to_another_task(monkeypatch, tmp_path):
+    path = _sound(monkeypatch, tmp_path, count=2, part=b"x" * 120_000)
+    monkeypatch.setenv("MH_PRICES", '{"test-chat":{"in":1,"out":0.1}}')
+    monkeypatch.setattr(TX, "WORKERS", 1)
+    first = usage.start_task("room", budget_usd=0.005)
+    later = []
+
+    def chat(body):
+        later.append(usage.start_task("room", budget_usd=0.005))
+        return _reply("Part words.", prompt_tokens=3000)
+
+    with usage.bind_chat("room"):
+        TX.set_transport(chat=chat)
+        text = TX.transcribe(path)
+    assert (text.count("Part words."), [r["task"] for r in _records()], [t.spent() for t in later]) == (1, [first.id], [0])
+
+
+def test_a_turn_started_during_recording_does_not_pick_up_its_parts(monkeypatch, tmp_path):
+    path = _sound(monkeypatch, tmp_path, count=2)
+    monkeypatch.setattr(TX, "WORKERS", 1)
+
+    def chat(body):
+        usage.start_task("room")
+        return _reply("Part words.", prompt_tokens=10)
+
+    with usage.bind_chat("room"):
+        TX.set_transport(chat=chat)
+        assert TX.transcribe(path).count("Part words.") == 2
+    assert [(r["chat"], r["task"]) for r in _records()] == [("room", "")] * 2
+
+
+@pytest.mark.parametrize("model", ["gpt-4o-transcribe", "gpt-4o-mini-transcribe"])
+def test_openai_speech_usage_counts_toward_the_limit(monkeypatch, tmp_path, model):
+    path = _sound(monkeypatch, tmp_path, count=3)
+    monkeypatch.setattr(TX, "_endpoint", lambda: ("https://api.openai.com/v1", _KEY))
+    monkeypatch.setattr(TX, "route", lambda: ("stt", model))
+    monkeypatch.setattr(TX, "WORKERS", 1)
+    monkeypatch.setenv("MH_BUDGET_PRICES", "0,0,10")
+    formats = []
+
+    def open_reply(req, timeout):
+        sent = req.data.split(b'name="response_format"\r\n\r\n')[1].split(b"\r\n")[0]
+        formats.append(sent)
+        answer = {"text": "Part words.", "usage": {"input_tokens": 50, "output_tokens": 3000}}
+        return BytesIO(json.dumps(answer).encode() if sent == b"json" else b"Part words.")
+
+    monkeypatch.setattr(endpoint, "urlopen", open_reply)
+    task = usage.start_task("room", budget_usd=0.05)
+    with usage.bind(task):
+        text = TX.transcribe(path)
+    assert (formats, text.count("Part words."), task.spent()) == ([b"json"], 1, 0.03)
+
+
+def test_requests_that_time_out_before_headers_are_counted(monkeypatch):
+    attempts = iter([TimeoutError(), TimeoutError(), _reply("Part words.", completion_tokens=10)])
+
+    def open_reply(req, timeout):
+        reply = next(attempts)
+        if isinstance(reply, Exception):
+            raise reply
+        return BytesIO(json.dumps(reply).encode())
+
+    monkeypatch.setattr(TX, "time", SimpleNamespace(sleep=lambda _: None))
+    monkeypatch.setattr(endpoint, "urlopen", open_reply)
+    assert TX._post_chat("test-chat", b"sound") == "Part words."
+    assert [(r.get("failed", False), r["out"]) for r in _records()] == [(True, 0), (True, 0), (False, 10)]
+
+
+def test_the_file_tool_does_not_keep_a_long_incomplete_transcript(monkeypatch, tmp_path):
+    from meshpool_harness.agent import office_mcp_server as OM
+
+    path = _sound(monkeypatch, tmp_path, count=46)
+    monkeypatch.setattr(TX, "WORKERS", 1)
+    monkeypatch.setattr(OM, "_project", lambda: tmp_path)
+    monkeypatch.setattr(OM, "_MEMO", {})
+    monkeypatch.setenv("MH_DOC_CACHE", "1")
+    TX.set_transport(chat=lambda body: _reply("Part words. " * 640, prompt_tokens=1430))
+    key = OM._memo_key("read_document", path)
+    with usage.bind(usage.start_task("room", budget_usd=0.05)):
+        out = OM._read_document_now(str(path))
+    assert "cut at 200000 characters" in out[0] and "Part words." in out[0]
+    OM._memo_put(key, out)
+    assert OM._memo_get(key) is None
+    with usage.bind(usage.start_task("room", budget_usd=0.05)):
+        short = docread.extract(path, max_chars=25)
+    assert short.startswith("The recording is incomplete because the spending limit is reached.")
+    with usage.bind(usage.start_task("room", budget_usd=1.0)):
+        complete = OM._read_document_now(str(path))
+    OM._memo_put(key, complete)
+    assert OM._memo_get(key).endswith(complete[0])
+
+
+def test_dictation_retries_a_part_that_can_fit_after_another_finishes(monkeypatch, tmp_path):
+    _sound(monkeypatch, tmp_path, count=2)
+    monkeypatch.setenv("MH_PRICES", '{"test-chat":{"in":1,"out":10}}')
+    monkeypatch.setattr(TX, "WORKERS", 2)
+    refused = threading.Event()
+    reserve = usage.reserve
+
+    def hold(*args, **kwargs):
+        try:
+            return reserve(*args, **kwargs)
+        except usage.BudgetExceeded:
+            refused.set()
+            raise
+
+    def chat(body):
+        assert refused.wait(5)
+        return _reply("Part words.", completion_tokens=100)
+
+    monkeypatch.setattr(usage, "reserve", hold)
+    TX.set_transport(chat=chat)
+    task = usage.start_task("room", budget_usd=0.05)
+    with usage.bind(task):
+        assert TX.words(b"sound") == "Part words. Part words."
+    assert task.spent() == 0.002
+
+
+@pytest.mark.parametrize("argv", [[], ["--print"]])
+def test_the_command_reports_an_incomplete_transcript_as_a_failure(monkeypatch, tmp_path, capsys, argv):
+    path = _sound(monkeypatch, tmp_path, count=3)
+    monkeypatch.setattr(TX, "WORKERS", 1)
+    TX.set_transport(chat=lambda body: _reply("Part words.", prompt_tokens=60_000))
+    with usage.bind(usage.start_task("room", budget_usd=0.05)):
+        assert TX.main([str(path), *argv]) == 1
+    out = capsys.readouterr()
+    assert "Saved the transcript" not in out.out
+    assert "spending limit" in out.out + out.err
+    assert not path.with_suffix(".transcript.md").exists()
+
+
+@pytest.mark.parametrize("post", [TX._post_chat, TX._post_stt])
+def test_a_json_error_is_counted_as_a_failed_call(monkeypatch, post):
+    answer = b'{"error":{"message":"Provider rejected this recording"}}'
+    monkeypatch.setattr(endpoint, "urlopen", lambda *a, **k: BytesIO(answer))
+    with pytest.raises(RuntimeError, match="no transcript"):
+        post("test-chat", b"sound")
+    assert [(r.get("failed", False), r["cost"]) for r in _records()] == [(True, None)]
+
+
+def test_an_invalid_price_does_not_block_a_recording_without_a_limit(monkeypatch, tmp_path):
+    path = _sound(monkeypatch, tmp_path)
+    monkeypatch.setenv("MH_PRICES", json.dumps({"test-chat": {"in": 10**350, "out": 1}}))
+    TX.set_transport(chat=lambda body: _reply("Part words.", prompt_tokens=10))
+    with usage.bind(usage.start_task("room", budget_usd=0)):
+        assert "Part words." in TX.transcribe(path)

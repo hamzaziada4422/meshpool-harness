@@ -204,9 +204,13 @@ def _read(p: Path, max_chars: int, sheet, pages, lang: str, ocr: str) -> str:
             return Unread(str(e))
         except RuntimeError as e:
             return Unread(f"{p.name} is an audio or video file ({p.stat().st_size // 1_000_000} MB). It could not be transcribed: {e}")
+        partial = isinstance(text, TX.PartialTranscript)
+        if partial:
+            max_chars = max(max_chars, len(TX.LIMIT_MARK))
         if len(text) > max_chars:                  # the whole transcript is kept on disk: say where, never lose the rest
             saved = TX.saved_copy(p, text)
-            text = type(text)(text[:max_chars] + f"\n\n[... cut at {max_chars} characters of {len(text):,}. The whole transcript "
+            label = "The rest of this read" if partial else "The whole transcript"
+            text = type(text)(text[:max_chars] + f"\n\n[... cut at {max_chars} characters of {len(text):,}. {label} "
                     f"is saved at {saved}; read it there in parts.]")
         return text
     if ext in IMAGE_EXT:
