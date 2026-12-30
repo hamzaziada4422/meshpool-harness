@@ -231,3 +231,47 @@ def test_a_workbook_cell_shown_in_thousands(here):
         assert len(t.wrong) == wrong and len(t.traced) == 4 - wrong
         facts = D._facts(D._Source("b.xlsx", "b.xlsx"))[0]
         assert facts[1].value == 231000
+
+
+# ------------------------------------------------------------------------------- differences and tables in another language
+NETWORK = {"n.csv": "Region,Income 2024,Income 2025,Costs 2024,Costs 2025\nZurich,148200,151900,92400,95100\nBern,88100,86700,61300,62900\nVaud,79400,83200,54800,55700\nTicino,31200,29800,27900,28300\nBasel,69800,72100,46100,46900\n"}
+
+
+def _left(last):
+    rows = [["Zurich", "151,900", "95,100"], ["Bern", "86,700", "62,900"], ["Vaud", "83,200", "55,700"], ["Ticino", "29,800", "28,300"]]
+    return ("table", "What the regions leave in 2025", [["Region", "Income", "Costs", "Left"], *[[*r, x] for r, x in zip(rows, last)]])
+
+
+def test_what_is_left_is_of_one_year(here):
+    t = _trace(NETWORK, _left(["56,800", "23,800", "27,500", "1,500"]))
+    assert len(t.traced) == t.total == 12, [(x.item.shown, x.state, x.why) for x in t.found]
+    t = _trace(NETWORK, _left(["59,500", "25,400", "28,400", "1,900"]))      # the income of 2025 less the costs of 2024
+    assert len(t.wrong) == 4 and "56,800" in _wrong(t)[0] and "2024" in _wrong(t)[0], _wrong(t)
+
+
+@pytest.mark.parametrize("say", ["Ticino left 1,900 in 2025.", "Zurich keeps 59,500 in 2025."])
+def test_words_with_a_difference_of_two_years_are_not_traced(here, say):
+    assert not _trace(NETWORK, ("words", [say])).traced
+
+
+OTHER_NAMES = {
+    "arabic": (["المنطقة", "الدخل", "التكاليف"], ["زيورخ", "برن", "فو", "تيتشينو"]), "french": (["Région", "Produits", "Charges"], ["Zurich", "Berne", "Vaud", "Tessin"]),
+    "german": (["Region", "Erträge", "Aufwand"], ["Zürich", "Bern", "Waadt", "Tessin"]), "greek": (["Περιοχή", "Έσοδα", "Έξοδα"], ["Ζυρίχη", "Βέρνη", "Βω", "Τιτσίνο"])}
+
+
+@pytest.mark.parametrize("which", OTHER_NAMES)
+def test_a_table_with_names_in_another_language_is_laid_over_its_source(here, which):
+    head, names = OTHER_NAMES[which]
+    rows = [["151,900", "95,100"], ["86,700", "62,900"], ["83,200", "55,700"], ["29,800", "28,300"]]
+    table = lambda rs: ("table", "2025", [head, *[[n, *r] for n, r in zip(names, rs)]])
+    t = _trace(NETWORK, table(rows))
+    assert len(t.traced) == t.total == 8, [(x.item.shown, x.state, x.why) for x in t.found]
+    t = _trace(NETWORK, table([["83,200", "95,100"], rows[1], ["151,900", "55,700"], rows[3]]))          # the income of two regions in each other's place
+    assert not [x for x in t.traced if x.item.shown in ("83,200", "151,900")]
+
+
+def test_an_odd_figure_in_a_line_of_another_language_is_held_against_its_cell(here):
+    files = {"s.csv": "Measure,2023,2024,2025\nNet sales (SAR thousand),184200,201500,228400\nStores,44,47,51\n"}
+    t = _trace(files, ("table", "المبيعات", [["مليون ريال", "2023", "2024", "2025"], ["صافي المبيعات", "184.2", "210.5", "228.4"]]))
+    assert [x.state for x in t.found if x.item.shown == "210.5"] != ["traced"]
+    assert any("201,500" in x.why or x.should.replace(",", "").startswith("2015") for x in t.found if x.item.shown == "210.5"), [(x.item.shown, x.state, x.why, x.should) for x in t.found]

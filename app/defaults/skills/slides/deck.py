@@ -3971,7 +3971,7 @@ def _sentence(whole, s, comma, heads, lead, near, over):
         same = len({(x.unit, bool(x.cur or x.scale)) for x in mine}) < 2
         moved = [z.start for p, q in zip(mine, mine[1:]) if q.linked and s[p.end:q.start].strip().isalpha() and _FROM.search(_ABOUT.sub("", s[max(lo, p.start - 40):p.start])) and _MOVED.search(s[lo:p.start])
                  for z in (p, q)]                                # "rose from 36 to 41": two figures at two times, no range
-        apart = [z.start for p, q in zip(mine, mine[1:]) if q.linked and _BY_HOW_MUCH.search(s[max(lo, p.start - 24):p.start]) and _MOVED.search(s[lo:p.start]) for z in (p, q)]          # "rose by 16.7 to 247.7"
+        apart = [z.start for p, q in zip(mine, mine[1:]) if q.linked and _BY_HOW_MUCH.search(s[max(lo, p.start - 24):p.start]) and (_MOVED.search(s[lo:p.start]) or last & _MOVES or out and out[-1].words & _MOVES) for z in (p, q)]          # "rose by 16.7 to 247.7"
         base = {p[2] for p in periods if _BASE_TIME.search(s[max(0, p[0] - 40):p[0]])}          # "USD 768, 9% less than in 2024": the 768 is not of 2024
         # "EUR 66.5m, 9% above 2024" and "the highest since 2019": a level is not of that year. For a rate, a change, a sum or a mean the year is one end of it.
         ends_there = {p[2] for p in periods if not _ends_of(p[2]) and _SINCE_TIME.search(s[max(0, p[0] - 40):p[0]])}
@@ -5645,7 +5645,15 @@ class _Known:
         for got in self.by_value.values():
             got.sort(key=lambda t: t[0])
         self.values = {k: [t[0] for t in got] for k, got in self.by_value.items()}
-        self.lines = {}
+        self.lines, self.sheets = {}, {}
+
+    def in_sheet(self, sheet):
+        """All facts of one table of the sources: [(fact, its words, its value)]."""
+        if not self.sheets:
+            for one in self.all:
+                if one[0].col >= 0:
+                    self.sheets.setdefault(_sheet_of(one[0]), []).append(one)
+        return self.sheets.get(sheet, ())
 
     def line_of(self, f):
         """{period: (fact, value)} of the row a fact of a table stands in."""
@@ -5768,6 +5776,7 @@ def _trace(prs, sources, claims=()):
     if known.proven:                                             # no slide says "Harbour & Finch, trading results", and ten figures come from under it
         out = [_judged(t.item, known, pages[t.item.slide], times, deck_words, said) if t.state == "untraced" else t for t in out]
     _same_measure(out)
+    _laid_over(out, known)
     _worked_out_again(out, known)
     _times_added(out, known)
     _come_from_their_rows(out, known)
@@ -5883,6 +5892,114 @@ def _one_row_each(out):
                     t.state, t.by, t.fact, t.why = "untraced", "", None, f'the figures beside it are from another row than this one: {_file_said(f.file)}, {f.place}, "{f.quote[:120]}"'
 
 
+def _sheet_of(f):
+    m = re.match(r"(.*)!|table \d+", f.place)
+    return f.file, m[0] if m else ""
+
+
+def _laid_over(out, known):
+    """A table or a chart whose names are in another language than the source, laid over the table it comes from: every line of the one has to be
+    one line of the other. Then "Berne" is the row Bern without a dictionary, two figures in each other's place are not traced, and an odd
+    figure among right ones is held against the cell it should come from."""
+    groups = {}
+    for t in out:
+        if _in_a_table(t.item) and t.item.raw and _digits_that_count(t.item.raw) > 1:
+            groups.setdefault(t.item.group.rpartition("/")[0], []).append(t)
+    for some in groups.values():
+        if len(some) < 3 or all(t.firm and t.state == "traced" for t in some) or len(some) > 400:
+            continue
+        cands = {}
+        for t in some:
+            got = {}
+            for f, _, _ in known.worth(t.item, _sense(t.item.words, t.item.value)[1]):
+                if f.col >= 0 and not f.end and _when(t.item.period, f.period) > 1:
+                    got[f.file, f.place] = f
+                if len(got) > 60:
+                    break
+            cands[id(t)] = list(got.values())
+        sheets = collections.Counter(k for t in some for k in {_sheet_of(f) for f in cands[id(t)]})
+        best = None
+        for sheet, many in sheets.most_common(3):
+            if many < 2:
+                continue
+            wide = len({t.item.group for t in some}) > 1         # a line of the slide is a row of its table, or the only series
+            for by_row in (True, False):                         # and in the source a row or a column
+                got = _lay(some, cands, sheet, wide, by_row)
+                if got and (best is None or got[0] > best[0]):
+                    best = got
+        if best:
+            _settle_lines(best, cands, known)
+
+
+def _lay(some, cands, sheet, by_pos, by_row):
+    """(how many figures fit, {line of the slide: its figures}, {line: its line in the source, or None for two}, which line of the source a fact stands in, sheet)"""
+    line_of = (lambda t: t.item.pos) if by_pos else (lambda t: t.item.group.rpartition("/")[2])
+    across_of = (lambda t: t.item.group.rpartition("/")[2]) if by_pos else (lambda t: t.item.pos)
+    mine, other = (lambda f: f.row if by_row else f.col), (lambda f: f.col if by_row else f.row)
+    lines, columns = {}, {}
+    for t in some:
+        lines.setdefault(line_of(t), []).append(t)
+        columns.setdefault(across_of(t), []).append(t)
+    if max(map(len, lines.values())) < 2:
+        return None
+    cross = {}
+    for j, ts in columns.items():
+        votes = collections.Counter(k for t in ts for k in {other(f) for f in cands[id(t)] if _sheet_of(f) == sheet}).most_common(2)
+        if votes and votes[0][1] > 1 and 2 * votes[0][1] > len(ts) and (len(votes) < 2 or votes[0][1] > votes[1][1]):
+            cross[j] = votes[0][0]
+    fits, where = 0, {}
+    for i, ts in lines.items():
+        votes = collections.Counter(k for t in ts for k in {mine(f) for f in cands[id(t)] if _sheet_of(f) == sheet and (across_of(t) not in cross or other(f) == cross[across_of(t)])}).most_common(2)
+        if votes and votes[0][1] > 1 and (len(votes) < 2 or votes[0][1] > votes[1][1]):
+            where[i] = votes[0][0]
+            fits += votes[0][1]
+        elif len(votes) > 1:
+            where[i] = None
+    return (fits, lines, where, mine, other, cross, across_of, sheet) if fits > 1 else None
+
+
+def _settle_lines(best, cands, known):
+    _, lines, where, mine, other, cross, across_of, sheet = best
+    everything = [one for one in known.in_sheet(sheet)]
+    names = {}
+    for f, words, _ in everything:
+        names.setdefault(mine(f), []).append(words)
+    names = {k: frozenset.intersection(*ws) for k, ws in names.items()}
+    common = frozenset.intersection(*names.values()) if len(names) > 1 else frozenset()
+    taken = collections.Counter(v for v in where.values() if v is not None)
+    for i, ts in lines.items():
+        at = where.get(i, "")
+        own = frozenset.intersection(*(t.item.words for t in ts)) - common - _FILL
+        if at is None:                                           # its figures stand in two lines of the source
+            if not any(t.firm and t.state == "traced" for t in ts):
+                for t in ts:
+                    if t.state == "traced" and t.by == "source":
+                        f = t.fact
+                        t.state, t.by, t.fact, t.why = "untraced", "", None, f'the figures beside it are from another row than this one: {_file_said(f.file)}, {f.place}, "{f.quote[:120]}"'
+            continue
+        if at == "" or taken[at] > 1 or not own & names[at] and any(own & (w - names[at]) for k, w in names.items() if k != at):
+            continue                                             # the name on the slide is that of another line of the source
+        hit = {id(t): next((f for f in cands[id(t)] if _sheet_of(f) == sheet and mine(f) == at and other(f) == cross.get(across_of(t), other(f))), None) for t in ts}
+        good = sum(f is not None for f in hit.values())
+        for t in ts:
+            f, x = hit[id(t)], t.item
+            if t.firm and t.state == "traced" or t.state == "wrong" or t.by in ("chat", "assumed"):
+                continue
+            if f is not None:
+                if t.state != "traced" or t.fact is not f:
+                    t.state, t.by, t.fact, t.why, t.should, t.doubt, t.others = "traced", "source", f, "", "", None, []
+                t.firm = True
+                continue
+            j = across_of(t)
+            g = next((one for one in everything if mine(one[0]) == at and (other(one[0]) == cross[j] if j in cross else bool(x.period) and one[0].period == x.period)), None)
+            if g is None or own & names[at] or _stands(x, _sense(x.words, x.value)[1], g[0], g[2]) != "other":
+                continue
+            if good >= 2 and good > len(ts) - good and g[0].file in known.sure and not _NOT_NOW.search(_level(f"{x.label} {_over_of(x)}")) and not _MADE.search(_level(f"{x.label} {_over_of(x)}")):
+                t.state, t.by, t.fact, t.should, t.why, t.doubt = "wrong", "source", g[0], g[0].shown, "the figures beside it are from this row of the source", None
+            else:
+                t.should, t.why = g[0].shown, f'the figures beside it are from the row "{g[0].quote[:120]}" ({_file_said(g[0].file)}, {g[0].place}), which has {g[0].shown} here'
+
+
 def _worked_out_again(out, known):
     """An index and a running total from the figures of the source: 100, 110, 125 for 80, 88, 100, and 80, 168, 268."""
     lines = {}
@@ -5915,8 +6032,10 @@ def _worked_out_again(out, known):
                     break
 
 
-_BY_TIME = [(re.compile(r"(?i)(?<!\w)(?:" + words + r")(?!\w)"), many) for words, many in (
-    (r"month(?:ly|s)?|monat\w*|mensuel\w*|mois|شهري\w*|(?:ال)?شهر", 12), (r"quarter(?:ly)?|quartal\w*|trimestr\w*|ربع\w*", 4), (r"half|halves|halbjahr\w*|semestre?|نصف", 2), (r"week(?:ly)?|woche\w*|wöchentlich|semaine|hebdomadaire|أسبوع\w*", 52), (r"day|daily|täglich\w*|jour|quotidien\w*|يوم\w*", 365))]
+_EACH = r"(?:(?:per|an?|each|every|one|average|normal|typical|mean|pro|je|im|par|chaque|لكل|كل)\s+(?:average |normal |typical |single )?"
+_BY_TIME = [(re.compile(r"(?i)(?<!\w)(?:" + _EACH + r"(?:" + one + r"))|" + each + r")(?!\w)"), many) for one, each, many in (          # "the fourth quarter" is no average of the four
+    ("month|monat|mois|شهر", r"monthly|monatlich\w*|mensuel\w*|شهري\w*", 12), ("quarter|quartal|trimestre|ربع", r"quarterly|quartalsweise|trimestriel\w*", 4),
+    ("week|woche|semaine|أسبوع", r"weekly|wöchentlich\w*|hebdomadaire\w*|أسبوعي\w*", 52), ("day|tag|jour|يوم", r"daily|täglich\w*|quotidien\w*|يومي\w*", 365))]
 _CHANGED = re.compile(r"(?i)(?<!\w)(?:up|down|more|less|fewer|higher|lower|change|difference|gap|extra|added|gain(?:s|ed)?|mehr|weniger|plus|moins|écart|différence)(?!\w)|[+±Δ∆]|فرق|أكثر|أقل")
 
 
@@ -6149,10 +6268,27 @@ def _wholes(out, known):
                     if g.col >= 0 and g.unit == x.unit and _curs_agree(g.cur, x.cur):
                         rows.setdefault((g.file, g.more, g.row), {})[g.col] = (g, v)
             for row in rows.values():
-                two = [(a, b) for a, v in row.values() for b, w in row.values() if v > w and abs(v - w - abs(x.value)) <= 0.5000001 * (x.step + a.step + b.step)]
-                if two and len(row) < 12:
-                    _prove(t, "sum", f"{two[0][0].shown} less {two[0][1].shown}, {_file_said(two[0][0].file)}, {two[0][0].place}")
+                two = [(a, b, v - w) for a, v in row.values() for b, w in row.values() if v > w and abs(v - w - abs(x.value)) <= 0.5000001 * (x.step + a.step + b.step)]
+                if not two or len(row) >= 12:
+                    continue
+                one_time = next(((a, b) for a, b, _ in two if a.period == b.period and _when(x.period, a.period)), None)
+                if one_time:
+                    _prove(t, "sum", f"{one_time[0].shown} less {one_time[1].shown}, {_file_said(one_time[0].file)}, {one_time[0].place}")
                     break
+                if _CHANGED.search(_level(x.label)) or _VERSUS.search(_level(x.label)):
+                    continue
+                a, b, _ = two[0]                                 # the income of 2025 less the costs of 2024 is nothing
+                other = next(((g, v) for g, v in row.values() if g.period == a.period and g is not a and g.words - {a.period} == b.words - {b.period} and g.unit == b.unit), None)
+                if other is None:
+                    continue
+                right = _num(next(v for g, v in row.values() if g is a) - other[1], x)
+                why = f"{a.shown} is of {a.period} and {b.shown} of {b.period} ({_file_said(a.file)}, {a.place}): with {other[0].shown} for {a.period} it is {right}"
+                beside = [o.fact for o in out if o.item.slide == x.slide and o.item.group.rpartition("/")[0] == x.group.rpartition("/")[0] and o.item.pos == x.pos and o.state == "traced"] if _in_a_table(x) else []
+                if any(g is a for g in beside) and any(g is other[0] for g in beside):
+                    _refute(t, "sum", why, right)
+                else:
+                    t.should, t.why = right, why
+                break
 
 
 def _claims_read(claims):
