@@ -20,6 +20,7 @@ from meshpool_harness import docread_more as MORE
 def _fresh(tmp_path, monkeypatch):
     monkeypatch.setenv("MH_DOC_CACHE", "0")
     monkeypatch.setenv("MESHPOOL_HOME", str(tmp_path / "home"))
+    monkeypatch.setenv("MESHPOOL_PROJECT", str(tmp_path))
 
 
 def _one(tmp_path, table, case) -> Path:
@@ -103,3 +104,26 @@ def test_every_new_sentence_is_in_both_languages_word_for_word(tmp_path):
                     assert fill(s) == str(s)
     assert {"read.cut", "read.pdf_locked", "read.file_locked", "read.no_text", "read.really"} <= seen
     assert all(MORE._name_of(k).bits[0][1] in en and MORE._name_of(k).bits[0][1] in ar for k in MORE.IS)
+
+
+GOOD_TEXT = {
+    "sentences": BF.CLAUSE * 4,
+    "contents": "\n".join(f"{i}. Terms of payment {'.' * 90} {i + 3}" for i in range(1, 25)),
+    "form": "\n".join(f"Name of the tenant: {'_' * 60}" for _ in range(20)),
+    "table of figures": "\n".join("Revenue 1,250 1,310 1,402 (18.3%)" for _ in range(20)),
+    "Chinese": "本合同由双方于二零二五年签订并自签字之日起生效" * 30,
+    "German": "Die Lieferantenbewertungsrichtlinie gilt für Einkaufsgenossenschaften. " * 12,
+    "Arabic": "يلتزم المورد بتسليم البضاعة خلال عشرة أيام من تاريخ الطلب. " * 12,
+    "lost its spaces": "TheSupplierdeliversthegoodstothewarehouse." * 20}
+
+
+@pytest.mark.parametrize("case", GOOD_TEXT)
+def test_real_text_is_trusted(case):
+    from meshpool_harness import pdfpages
+    assert pdfpages.layer_problem(GOOD_TEXT[case]) == ""
+
+
+@pytest.mark.parametrize("text", ["x7 4 9q 2 1 8 3z 5 " * 60, "ab�� c�d�� " * 60, "#$ %& *( )@ !~ ^| " * 60, "a b c d e f g h " * 60])
+def test_a_damaged_layer_is_still_seen(text):
+    from meshpool_harness import pdfpages
+    assert pdfpages.layer_problem(text)
