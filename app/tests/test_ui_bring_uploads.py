@@ -70,7 +70,7 @@ def test_a_file_that_cannot_be_read_is_named_and_the_others_go(rig, page, tmp_pa
     for f in files:
         f.write_text(f"this is {f.name}")
     _pick(page, files)
-    files[1].unlink()                                       # gone, or held by another program: the browser's NotReadableError
+    files[1].unlink()                                       # picked, then gone: the browser can't read it any more
     _attach(page)
     page.wait_for_function("() => window.__done", timeout=15000)
     assert _chips(page) == ["first.txt", "last.txt"]
@@ -104,7 +104,7 @@ def test_three_files_of_100_mb_arrive_whole_while_the_app_answers(rig, page, tmp
     want = {f.name: hashlib.sha256(f.read_bytes()).hexdigest() for f in files}
     _pick(page, files)
     page.evaluate("() => { window.__gap = 0; let t = performance.now(); setInterval(() => { const n = performance.now(); window.__gap = Math.max(window.__gap, n - t); t = n; }, 50); }")
-    # Playwright's driver dies on a request with more than 512 MB of text in it, and the app does not: a request the app
+    # Playwright's own driver process ended when the page sent two or three of these files as text, and the app did not: a request the app
     # refuses for its size gets here the answer it gives in a plain Chromium (tried with two and with three files).
     page.evaluate("""() => { const f = window.fetch; window.fetch = (u, o) => typeof o?.body === 'string' && o.body.length > 260 * 1024 * 1024
         ? Promise.resolve(new Response('{"error": "File is larger than 260 MB."}', {status: 400, headers: {'Content-Type': 'application/json'}})) : f(u, o); }""")
