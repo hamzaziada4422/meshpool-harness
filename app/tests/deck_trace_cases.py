@@ -671,3 +671,76 @@ def _by_hand(c, pages, path):
         box(s, 0.5, 7.0, 12, 0.3, f"Source: {c.source}", size=10)
     prs.save(str(path))
     return path
+
+
+# ------------------------------------------------------------------ the measuring
+
+@dataclass
+class Judged:
+    """What became of one plant: wrong (caught, a fault) | untraced (the person is told which slide) | traced or unread (missed)."""
+    plant: Plant
+    state: str
+    said: str = ""       # the fault as the person reads it, or what the figure was traced to
+    shown: str = ""
+
+
+def trace_of(c, folder, pages=None, finished=False):
+    """The trace of the case's deck, as save() makes it for a script and as the end of a turn makes it for a finished file.
+    finished=True: a deck from a script is read from its file as well, without what the script knows."""
+    import contextlib
+    import io
+
+    import deck as D
+    from pptx import Presentation
+    made = make(c, folder, pages)
+    if c.made == "deck.py" and not finished:
+        with contextlib.redirect_stdout(io.StringIO()):
+            made.save(Path(folder) / "deck.pptx")
+        assert made._trace is not None, f"{c.name}: the check of the figures broke"
+        return made._trace
+    if c.made == "deck.py":
+        with contextlib.redirect_stdout(io.StringIO()):
+            made.save(Path(folder) / "deck.pptx")
+    sources = [D._Source(n, str(Path(folder) / n)) for n in c.files] + [D._Source("the chat", text=c.chat, accuse=False, kind="chat")] * bool(c.chat)
+    with D._books_open():
+        return D._trace(Presentation(str(Path(folder) / "deck.pptx")), sources, ())
+
+
+_ARABIC = str.maketrans("٠١٢٣٤٥٦٧٨٩٫", "0123456789.", "٬")
+_FIGURE = re.compile(r"\d[\d,.\u00a0]*(?: \d{3}(?!\d)[\d,.]*)*")
+
+
+def digits(text):
+    """The figures of a text without their commas and spaces, in a way that 7.20, 7,2 and 7.2 are one."""
+    out = []
+    for m in _FIGURE.finditer(str(text).translate(_ARABIC)):
+        s = re.sub(r"[ \u00a0]", "", m[0]).strip(".,")
+        head, sep, tail = s.rpartition("," if "," in s and "." not in s else ".")
+        if sep and not (sep == "," and len(tail) == 3):
+            s = f"{re.sub(r'[.,]', '', head)}.{tail}".rstrip("0").rstrip(".")
+        out.append(re.sub(",", "", s))
+    return out
+
+
+def judge(c, trace):
+    """([Judged] for every plant, [the figures called wrong that nobody planted]). A plant is found on its slide by its digits."""
+    import deck as D
+    left, out = list(trace.found), []
+    for p in c.plants:
+        right, wrong = digits(p.right), digits(p.wrong)
+        turned = [w for i, w in enumerate(wrong) if i >= len(right) or right[i] != w]
+        number = next((w for w in turned if not re.fullmatch(r"20[12]\d", w)), wrong[0])
+        part = "" if p.part < 0 else c.pages[p.page - 1][1][p.part][0]
+        kind = {"table": "table", "bars": "bars", "stack": "stack", "line": "line", "pie": "pie"}.get(part, ("words", "headline"))
+        hits = [t for t in left if t.item.slide == p.page and number in (*digits(t.item.shown)[:1], f"{abs(t.item.raw):.10g}")          # a chart may show 39.3 as 39
+                and t.item.group.partition("/")[2].startswith(kind)]
+        names = [re.sub(r"\W+", " ", str(w).translate(_ARABIC).lower()).strip() for w in p.where]
+        about = lambda t: re.sub(r"\W+", " ", f"{t.item.label} {t.item.where} {t.item.period} {' '.join(reversed(t.item.period.split()))}".translate(_ARABIC).lower())
+        hits.sort(key=lambda t: (-sum(n in about(t) for n in names), t.item.shown.lstrip().startswith(("(", "-")) != str(p.wrong).lstrip().startswith(("(", "-"))))
+        if not hits:
+            out.append(Judged(p, "unread"))
+            continue
+        t = hits[0]
+        left = [x for x in left if x is not t]
+        out.append(Judged(p, t.state, D._wrong_said(t) if t.state == "wrong" else f"{t.by}: {t.fact.file}, {t.fact.place}, {t.fact.quote[:90]}" if t.state == "traced" and t.fact else t.by or t.why, t.item.shown))
+    return out, [D._wrong_said(t) for t in left if t.state == "wrong"]

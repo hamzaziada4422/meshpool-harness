@@ -1,0 +1,178 @@
+"""How well the figures of a deck are traced (app/defaults/skills/slides/deck.py), on decks with known answers.
+
+    python testkit/deck_trace_bench.py            all of it, about two minutes
+    python testkit/deck_trace_bench.py right      right decks: a figure called wrong is the worst fault there is, it must be 0
+    python testkit/deck_trace_bench.py planted    wrong numbers in 12 decks: caught, only "not traced", missed
+    python testkit/deck_trace_bench.py large      40 slides beside a workbook of 100,000 rows: seconds and memory
+    -v: every fault as the person reads it. -k NAME: only the cases with NAME in their name.
+
+The decks and their files are app/tests/deck_trace_cases.py, all invented. No model and no network is used, so nothing here is
+a live result: it measures the check, not how often a model gets a number wrong."""
+from __future__ import annotations
+
+import argparse
+import collections
+import os
+import subprocess
+import sys
+import tempfile
+import time
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "app" / "tests"))
+import deck_trace_cases as K  # noqa: E402
+
+BAR_S, AIM = 10.0, 95.0
+
+
+def in_a_folder(c, pages=None, finished=False):
+    old = os.getcwd()
+    with tempfile.TemporaryDirectory() as folder:
+        os.chdir(folder)
+        try:
+            return K.trace_of(c, folder, pages, finished)
+        finally:
+            os.chdir(old)
+
+
+def right(cases, loud):
+    wrong = total = traced = 0
+    print(f"RIGHT DECKS: {len(cases)}")
+    for c in cases:
+        for finished in (False, True)[: 1 + (c.made == "deck.py")]:
+            t = in_a_folder(c, finished=finished)
+            missing = {n for n in c.unread if n not in {f for f, _ in t.unread}}
+            if not finished:
+                total, traced = total + t.total, traced + len(t.traced)
+            wrong += len(t.wrong)
+            for x in t.wrong:
+                print(f"  CALLED WRONG  {c.name}{' (finished file)' if finished else ''}, slide {x.item.slide}: {K_said(x)}")
+            for n in sorted(missing):
+                print(f"  NOT NAMED AS UNREAD  {c.name}: {n}")
+            if loud and not finished:
+                print(f"  {c.name} ({c.trade}, {c.lang}, {c.made}): {len(t.traced)} of {t.total} traced")
+                for x in t.untraced if not c.unread else ():
+                    print(f"      not traced: slide {x.item.slide}, {x.item.where}, {x.item.label[:70]!r}: {x.item.shown}")
+    print(f"  figures called wrong: {wrong} (must be 0)")
+    print(f"  figures traced: {traced} of {total} ({100 * traced / max(1, total):.1f}%); the rest is only counted, not accused")
+    return wrong
+
+
+def K_said(x):
+    import deck as D
+    return D._wrong_said(x)
+
+
+def planted(cases, loud):
+    cases = [c for c in cases if c.plants]
+    got, others = [], 0
+    for c in cases:
+        judged, more = K.judge(c, in_a_folder(c, K.planted(c)))
+        got += [(c, j) for j in judged]
+        others += len(more)
+        for m in more:
+            print(f"  A RIGHT FIGURE CALLED WRONG beside the plants  {c.name}: {m}")
+    print(f"PLANTED: {len(got)} wrong numbers in {len(cases)} decks")
+    names = {"wrong": "caught", "untraced": "only not traced", "traced": "missed", "unread": "missed (not read)"}
+    for title, key in (("by kind", lambda c, j: j.plant.kind), ("by place", lambda c, j: "title" if j.plant.part < 0 else c.pages[j.plant.page - 1][1][j.plant.part][0])):
+        table = collections.defaultdict(collections.Counter)
+        for c, j in got:
+            table[key(c, j)][names[j.state]] += 1
+        print(f"  {title}: " + "; ".join(f"{k} {n['caught']} of {sum(n.values())}" for k, n in sorted(table.items())))
+    for c, j in got:
+        p = j.plant
+        if j.state != "wrong":
+            print(f"  {names[j.state].upper()}  {c.name}, slide {p.page} ({p.kind}{'' if p.clear else ', no readable label in the source'}): {' / '.join(map(str, p.where))} {p.right} -> {p.wrong}. {j.said}")
+        elif loud:
+            print(f"  caught  {c.name}, slide {p.page} ({p.kind}): {j.said}")
+        if j.state == "wrong" and not set(K.digits(p.should)) & set(K.digits(j.said)):
+            print(f"  CAUGHT, BUT THE SOURCE'S {p.should} IS NOT NAMED  {c.name}, slide {p.page}: {j.said}")
+    clear = [j for _, j in got if j.plant.clear]
+    share = 100 * sum(j.state == "wrong" for j in clear) / max(1, len(clear))
+    count = collections.Counter(names[j.state] for _, j in got)
+    print("  " + ", ".join(f"{k}: {v}" for k, v in count.items()))
+    print(f"  caught where the item has a readable label in the source: {share:.1f}% of {len(clear)} (aim {AIM:.0f}%){'' if share >= AIM else '  NOT MET'}")
+    print(f"  right figures called wrong beside them: {others} (must be 0)")
+    return others, share
+
+
+LARGE = '''
+import resource, sys, time
+sys.path.insert(0, {skills!r})
+import deck as D
+from pptx import Presentation
+start, cpu = time.perf_counter(), time.process_time()
+base = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+prs = Presentation("large.pptx")
+with D._books_open():
+    t = D._trace(prs, [D._Source("ledger.xlsx", "ledger.xlsx")], ())
+print(len(t.traced), t.total, len(t.wrong), round(time.perf_counter() - start, 1), round(time.process_time() - cpu, 1), base // 1024, resource.getrusage(resource.RUSAGE_SELF).ru_maxrss // 1024)
+'''
+
+
+def large(rows=100_000, slides=40):
+    """From opening the finished deck to the last figure judged, in a process of its own, so that the memory is that of the check."""
+    import openpyxl
+    from pptx import Presentation
+    from pptx.chart.data import CategoryChartData
+    from pptx.enum.chart import XL_CHART_TYPE
+    from pptx.util import Inches
+    with tempfile.TemporaryDirectory() as folder:
+        folder = Path(folder)
+        wb = openpyxl.Workbook(write_only=True)
+        ws = wb.create_sheet("Ledger")
+        ws.append(["Account", "Region", "2023 (EUR k)", "2024 (EUR k)", "2025 (EUR k)", "Orders 2025"])
+        amount = lambda i, y: 1000 + (i * 7919 + y * 104729) % 89_000
+        for i in range(rows):
+            ws.append([f"Account {i + 1:06d}", ("North", "South", "East", "West")[i % 4], amount(i, 0), amount(i, 1), amount(i, 2), 10 + i % 977])
+        wb.save(str(folder / "ledger.xlsx"))
+        prs = Presentation()
+        for s in range(slides):
+            picks = [(s * 2399 + k * 337) % rows for k in range(4)]
+            sl = prs.slides.add_slide(prs.slide_layouts[5])
+            sl.shapes.title.text = f"Group {s + 1} of the accounts held its place"
+            t = sl.shapes.add_table(5, 3, Inches(.4), Inches(1.6), Inches(4.4), Inches(2)).table
+            for r, row in enumerate([["EUR k", "2024", "2025"], *[[f"Account {i + 1:06d}", f"{amount(i, 1):,}", f"{amount(i, 2):,}"] for i in picks]]):
+                for k, v in enumerate(row):
+                    t.cell(r, k).text = v
+            data = CategoryChartData()
+            data.categories = [f"Account {i + 1:06d}" for i in picks]
+            data.add_series("2023", [amount(i, 0) for i in picks])
+            ch = sl.shapes.add_chart(XL_CHART_TYPE.COLUMN_CLUSTERED, Inches(5), Inches(1.6), Inches(4.6), Inches(3), data).chart
+            ch.has_title = True
+            ch.chart_title.text_frame.text = "2023, EUR k"
+        prs.save(str(folder / "large.pptx"))
+        r = subprocess.run([sys.executable, "-c", LARGE.format(skills=str(K.SLIDES))], cwd=folder, capture_output=True, text=True)
+        if r.returncode:
+            sys.exit(r.stderr)
+        size = (folder / "ledger.xlsx").stat().st_size / 1e6
+    traced, total, wrong, secs, cpu, base, peak = r.stdout.split()
+    print(f"LARGE: {slides} slides, {total} figures, a workbook of {rows:,} rows ({size:.1f} MB)")
+    print(f"  {traced} of {total} traced, {wrong} called wrong")
+    print(f"  {secs} s by the clock, {cpu} s of work (bar: under {BAR_S:.0f} s){'' if float(secs) < BAR_S else '  NOT MET'}; machine load {os.getloadavg()[0]:.1f} on {os.cpu_count()} cores")
+    print(f"  peak memory {peak} MB, of which {base} MB before the check started")
+    return float(secs), int(peak)
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("part", nargs="*", choices=["right", "planted", "large", []], help="default: all")
+    ap.add_argument("-v", action="store_true", dest="loud")
+    ap.add_argument("-k", default="", dest="only")
+    a = ap.parse_args()
+    parts, cases, bad = a.part or ["right", "planted", "large"], [c for c in K.CASES if a.only in c.name], False
+    for part in parts:
+        start = time.perf_counter()
+        if part == "right":
+            bad |= right(cases, a.loud) > 0
+        elif part == "planted":
+            others, share = planted(cases, a.loud)
+            bad |= others > 0 or share < AIM
+        else:
+            bad |= large()[0] >= BAR_S
+        print(f"  ({part}: {time.perf_counter() - start:.0f} s)\n")
+    return int(bad)
+
+
+if __name__ == "__main__":
+    sys.exit(main())
