@@ -208,6 +208,24 @@ def file_state(root, path) -> tuple | None:
         return None
 
 
+def named_files(root, args) -> tuple:
+    """The files a tool's arguments name, with the size and time of each: ((name, state), ...)."""
+    out, todo = [], [args]
+    while todo:
+        v = todo.pop()
+        if isinstance(v, dict):
+            todo += [x for k, x in v.items() if not str(k).startswith("_")]
+        elif isinstance(v, (list, tuple)):
+            todo += v[:200]
+        elif isinstance(v, str) and 2 < len(v) < 400 and "\n" not in v:
+            try:
+                if os.path.isfile(os.path.join(str(root), os.path.expanduser(v))):
+                    out.append((v, file_state(root, v)))
+            except (OSError, ValueError):
+                continue
+    return tuple(sorted(out))
+
+
 def still_there(messages: list, out: str) -> bool:
     """The model can still see this answer. A compaction shortens old answers: what is gone may be read again."""
     head = str(out)[:80].strip()

@@ -10,6 +10,7 @@ import json
 import os
 from pathlib import Path
 import re
+import threading
 import time
 
 from meshpool_harness import config
@@ -110,7 +111,8 @@ class GuardsMixin:
                                      str(o or ""))
                     for c, o in zip(calls, outs))
         if new or wrote or self.ws.edits != g.get("b_edits", g["edits0"]):
-            g["np"], g["sigs"], g["b_edits"] = 0, [], self.ws.edits
+            g["np"], g["np_x"], g["sigs"], g["b_edits"] = 0, 0, [], self.ws.edits
+            made.clear()                             # a page read again after the file changed is a check, not old ground
             return
         g["np"] = g.get("np", 0) + 1
         sig = "|".join(keys) + "#" + hashlib.md5("\x00".join(map(str, outs)).encode("utf-8", "replace")).hexdigest()
@@ -160,20 +162,28 @@ class GuardsMixin:
     # ---------- independent grader (agent/grader.py) -----------------------------------------------------------
     def _repeat_note(self, name: str, args: dict, ok: bool) -> str:
         """E2E-AUTONOMY: the same connected-app call that already succeeded this turn, made again, and not a read:
-        say it may have been done twice. Reads are never flagged."""
+        say it may have been done twice. Reads are never flagged, and neither is the same work on a file that was changed in
+        between: the page made again as a PDF after it was shortened. Such a file also starts the count of equal answers
+        again: "no error cells" after each of eight typed rows is eight good answers, and the eighth was kept from the model."""
         if not (_c.E2E and MA.assist_on()):
             return ""
         done = self.__dict__.setdefault("_done_calls", {})
         if self._turn_no != done.get("_turn"):
             done.clear()
             done["_turn"] = self._turn_no
+        before = dict(self.__dict__.get("_named_before", {}).pop(threading.get_ident(), ()))
+        after = dict(RP.named_files(self.root, args))
+        last = self.__dict__.setdefault("_named_after", {})
+        if before and before != last.get(name):
+            self.__dict__.get("_same_out", {}).pop(name, None)
+        last[name] = after
         if not ok or MA.read_like(name):
             return ""
         key = name + ":" + json.dumps(args, sort_keys=True, default=str)     # all of it: a correction may stand far down
-        if key in done:
-            return MA.REPEAT
-        done[key] = True
-        return ""
+        # a file it reads was changed since the last such call. Not the file it writes: a row added twice is there twice
+        other = key in done and any(before.get(f) != s and before.get(f) == after.get(f) for f, s in done[key].items())
+        again, done[key] = key in done and not other, after
+        return MA.REPEAT if again else ""
 
     def _engine_built(self, p, since: float) -> bool:
         """A file an engine job of this chat delivered this turn: it ran its own sourcing and checks."""
@@ -517,6 +527,8 @@ class GuardsMixin:
         # walks of up to 4,000 files per command. The guard's walk is handed to _run_tool and _run_tool's back.
         self.__dict__.pop("_sig_post", None)
         self._sig_pre = (id(c), sig) if sh else None
+        if nm.startswith("mcp__"):
+            self.__dict__.setdefault("_named_before", {})[threading.get_ident()] = RP.named_files(self.root, FL.said(nm, f.get("arguments", ""))[1])
         count[key] = count.get(key, 0) + 1
         try:
             out = self._run_tool(c, cut=cut)
@@ -716,7 +728,10 @@ class GuardsMixin:
         # only checks count: a read or an assert, never a script that may itself write (`python make_letter.py 3`)
         looks = [c for c in after if re.search(r"\bassert\b|\bcheck|\bverify|load_workbook|Document\(|Presentation\(|"
                                                r"\bunzip\b|\bgrep\b|\bcat\b|\bhead\b", str(c.get("cmd", "")), re.I)]
-        if len(looks) < cap or len(looks) != len(after) or any(c.get("code") not in (0, None) for c in after):
+        seen: dict = {}
+        # slide 1, slide 2, slide 3: each check looks at a part no check since the save has looked at
+        again = [c for c in looks if not FL.new_part(seen, str(c.get("cmd", "")))]
+        if len(again) < cap or len(looks) != len(after) or any(c.get("code") not in (0, None) for c in after):
             return ""
         g["verify_capped"] = True
         return (f"\n[meshpool] The file is saved and your last {len(after)} checks passed. Stop checking: answer now, "
@@ -1022,7 +1037,9 @@ class GuardsMixin:
                                      "update_plan", "edit", "write_file", "apply_patch", "shell", "exec_command",
                                      "write_stdin", "probe", "trace"):
                     continue
-                k = f.get("name", "") + ":" + str(f.get("arguments", ""))[:500]
+                # recalculated after each change of the workbook: another question each time
+                k = RP.call_key(f.get("name", ""), f.get("arguments", ""), 500) + str(
+                    RP.named_files(self.root, FL.said(f.get("name", ""), f.get("arguments", ""))[1]) or "")
                 seen[k] = seen.get(k, 0) + 1
                 if seen[k] == 3:
                     notes.append(f"You have made the same {f.get('name')} call three times; the result does not "
