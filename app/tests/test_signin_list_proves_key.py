@@ -1,13 +1,19 @@
 """Sign-in when the default model is refused: a reply from another listed model proves the key, whatever the words of the
 refusal; the list alone does so only while the service itself fails."""
 import http.client
+import http.server
+import io
 import json
+import threading
+import urllib.error
+import urllib.response
 
 import pytest
 
 from meshpool_harness import config as C
 from meshpool_harness import provider_setup as PS
 from meshpool_harness import providers as PV
+from meshpool_harness.core import endpoint as EP
 from meshpool_harness.ui import server as S
 from tests.test_provider_setup import home  # noqa: F401
 
@@ -32,12 +38,14 @@ def models(*ids, status=200, **fields):
 MISSING = error(404, f"The model `{DEFAULT}` does not exist")
 OFF = error(403, "This model is not enabled for your team.")
 FAULT = error(503, "Try again later.")
+OFF_401 = (401, {"error": {"code": "model_not_enabled", "message": "Switch to another one."}}, "")
 NO_LIST = [models(), models(status=503), models(DEFAULT, status=302), models(DEFAULT, status=401), models(DEFAULT, status=403),
            (200, None, ""), (0, None, "timeout"), (200, [{"id": DEFAULT}], ""), (200, {"models": [{"id": DEFAULT}, {"id": FAST}]}, ""),
            (200, {"object": "list", "data": [DEFAULT, FAST]}, ""), (200, {"object": "list", "data": [{"name": FAST}, {"id": None}, {"id": 5}]}, ""),
            TimeoutError("The answer stopped half way."), http.client.IncompleteRead(b"")]
 NOT_OURS = [models(UNKNOWN), (200, {"object": "list", "data": [None, {"id": FAST, "object": "model"}]}, ""), models(DEFAULT, error={"message": "Access denied"}), models(FAST, object="proxy_status"), (200, {"data": [{"id": FAST}]}, ""),
-            (200, {"object": "list", "data": [{"id": FAST, "object": "route"}]}, "")]
+            (200, {"object": "list", "data": [{"id": FAST, "object": "route"}]}, ""),
+            (200, {"object": "list", "data": [{"id": FAST, "object": "model"}, {"id": "saved-model", "object": "route"}]}, "")]
 
 
 @pytest.fixture
@@ -60,16 +68,23 @@ def sign_in(home, monkeypatch):  # noqa: F811
             calls.append(("chat", selected))
             return next(answers)
 
-        def get(url, headers, timeout=15, body=None):
-            assert url == base + "/models" and headers["Authorization"] == "Bearer " + KEY and body is None
+        def get(req, timeout=30, handlers=(), refuse_redirects=True):
+            url = req.full_url
+            assert url == base + "/models" and req.get_header("Authorization") == "Bearer " + KEY and req.data is None
             calls.append(("list", ""))
             if isinstance(listed, Exception):
                 raise listed
-            return listed
+            status, data, err = listed
+            if err:
+                raise TimeoutError(err)
+            body = io.BytesIO(b"<html>" if data is None else json.dumps(data).encode())
+            if status != 200:
+                raise urllib.error.HTTPError(url, status, "", {}, body)
+            return urllib.response.addinfourl(body, {}, url, status)
 
         monkeypatch.setattr(C, "write", write)
         monkeypatch.setattr(PS, "probe_chat", probe)
-        monkeypatch.setattr(PS, "_get", get)
+        monkeypatch.setattr(EP, "urlopen", get)
         reply = S.onboard({"provider": provider, "key": KEY, "base_url": base, "model": model})
         assert KEY not in json.dumps(reply)
         if writes:
@@ -98,6 +113,8 @@ GOOD = {"ok": True, "base_url": BASE, "spend": {"spent": 1.25, "budget": 5.0}}
     ([OFF, OFF, REPLY], models(DEFAULT, FAST, BALANCED), [BALANCED, FAST], FAST),            # Balanced is off as well
     ([error(400, "Invalid model name passed in model=x"), REPLY], models(FAST), [FAST], FAST),
     ([OFF, FAULT], models(FAST), [FAST], FAST),
+    ([OFF, OFF_401, REPLY], models(BALANCED, FAST), [BALANCED, FAST], FAST),                 # a 401 about the model, not the key
+    ([OFF_401, REPLY], models(DEFAULT, FAST), [FAST], FAST),
     ([MISSING, REPLY], models(DEFAULT), [DEFAULT], DEFAULT),                                 # nothing else is listed: once more
 ])
 def test_a_reply_from_a_listed_model_proves_the_key(chats, listed, asked, model, sign_in):
@@ -119,7 +136,8 @@ def test_an_account_without_credit_gets_in(chats, sign_in):
 @pytest.mark.parametrize("second", [error(401, "Invalid API key"), error(402, "Out of credit"), (0, None, "refused"), error(403, "Forbidden")])
 def test_the_list_never_outweighs_a_refused_key(refusal, second, sign_in):
     reply, calls, writes = sign_in([refusal, second, second], models(DEFAULT, BALANCED, FAST))
-    assert not reply["ok"] and reply["status"] == (401 if second[0] == 401 else refusal[0]) and not writes
+    assert not reply["ok"] and reply["status"] == (second[0] if second[0] in (401, 402) else refusal[0]) and not writes
+    assert reply["no_credit"] == (second[0] == 402)
     assert len(calls) == (4 if second[0] == 403 else 3)
 
 
@@ -194,3 +212,57 @@ def test_connection_hides_the_key_before_shortening_a_reply(home, monkeypatch): 
     monkeypatch.setattr(PS, "probe_chat", lambda *args: (200, {"choices": [{"message": {"content": "A" * 34 + " " + KEY}}]}, ""))
     reply = S.test_connection({"MESHPOOL_API_KEY": KEY, "MESHPOOL_BASE_URL": BASE}, fresh=True)
     assert reply["ok"] and reply["detail"] == "model replied: '" + "A" * 34 + " ***'"
+
+
+def test_a_saved_default_that_was_refused_takes_no_place_of_another_model(sign_in):
+    C.write({"MH_MODEL": DEFAULT})
+    reply, calls, _ = sign_in([MISSING, OFF, OFF, REPLY], models(DEFAULT, BALANCED, FAST, ECONOMY))
+    assert reply["ok"] and calls[2:] == [("chat", BALANCED), ("chat", FAST), ("chat", ECONOMY)]
+
+
+def test_slow_refusals_do_not_add_up(sign_in, monkeypatch):
+    now = [1000.0]
+    monkeypatch.setattr(S.time, "time", lambda: now[0])
+
+    def slow():
+        yield MISSING
+        while True:
+            now[0] += 29
+            yield OFF
+
+    reply, calls, writes = sign_in(slow(), models(BALANCED, FAST, ECONOMY))
+    assert not reply["ok"] and reply["status"] == 404 and calls[2:] == [("chat", BALANCED)] and not writes
+
+
+@pytest.mark.parametrize("first, gets_in", [(404, True), (503, False)])
+def test_a_list_that_moved_on_the_same_host_finds_a_model_but_proves_no_key(first, gets_in, home, monkeypatch):  # noqa: F811
+    class Gateway(http.server.BaseHTTPRequestHandler):
+        def answer(self, status, body=b"", **headers):
+            self.send_response(status)
+            for k, v in {"Content-Length": str(len(body)), **headers}.items():
+                self.send_header(k, v)
+            self.end_headers()
+            self.wfile.write(body)
+
+        def do_GET(self):
+            if self.path == "/v1/models":
+                return self.answer(307, Location="/v1/models/")
+            self.answer(200, b"\xef\xbb\xbf" + json.dumps(models(DEFAULT, BALANCED)[1]).encode())
+
+        def do_POST(self):
+            asked = json.loads(self.rfile.read(int(self.headers["Content-Length"])))["model"]
+            status, data, _ = REPLY if asked == BALANCED else MISSING if first == 404 else FAULT
+            self.answer(status, json.dumps(data).encode())
+
+        def log_message(self, *args):
+            pass
+
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Gateway)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        monkeypatch.setenv("MESHPOOL_BASE_URL", f"http://127.0.0.1:{server.server_port}/v1")
+        reply = S.onboard({"provider": "meshpool", "key": KEY})
+    finally:
+        server.shutdown()
+        server.server_close()
+    assert reply["ok"] is gets_in and C.read().get("MH_MODEL", "") == (BALANCED if gets_in else "")

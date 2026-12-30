@@ -425,6 +425,7 @@ def test_connection(values: dict | None = None, fresh: bool = False) -> dict:
     if err or st not in (200, 429) or (st == 200 and not PS._is_reply(wire, data)):
         raw = json.dumps(data, ensure_ascii=False) if isinstance(data, (dict, list)) else str(data or "")
         missing = not err and EP.missing_model(st, data, model)
+        off = st in (401, 403) and EP._msg(data)[1] == "model_not_enabled"       # about this model, not the key
         if isinstance(data, (dict, list)):
             # Redact decoded strings before the error formatter shortens them.
             data = json.loads(re.sub(r'"(?:[^"\\]|\\.)*"', lambda m: json.dumps(EP.redact_key(json.loads(m[0]), key)), raw))
@@ -433,7 +434,7 @@ def test_connection(values: dict | None = None, fresh: bool = False) -> dict:
         why = (PS._net_error(err, base) if err else _not_reply(PV.host(base), PS._not_reply_msg(data)) if st == 200
                else PS.explain(st, data, base=base, model=model, version=ver))
         return {"ok": False, "detail": why[:400], "model": model, "seconds": secs, "endpoint": base,
-                "status": 0 if err else st, "missing_model": bool(missing)}
+                "status": 0 if err else st, "missing_model": bool(missing), "model_off": off}
     if st == 429:
         from meshpool_harness.core import errtext as _ET
         if _no_credit({"detail": _ET.said(data)}):       # the key works, the account has nothing left to spend
@@ -483,19 +484,24 @@ _PREFERRED = ("meshpool-balanced", "meshpool-fast", "deepseek-v4.1-flash-economy
 
 def _signin_models(base: str, key: str, timeout: float) -> tuple[list[str], list[str]]:
     """The models the address lists for this key, and of those meshpool's own when the list has the service's form."""
-    from http.client import HTTPException
+    import urllib.request
     from meshpool_harness import provider_setup as PS
     from meshpool_harness import providers as PV
+    from meshpool_harness.core import endpoint as EP
+    url = base.rstrip("/") + "/models"
     try:
-        status, data, err = PS._get(base.rstrip("/") + "/models", PS._headers("openai", key, base), timeout)
-    except (OSError, HTTPException) as e:                    # an answer that stops half way: no list
+        req = urllib.request.Request(url, headers={"User-Agent": "Meshpool", **PS._headers("openai", key, base)})
+        with EP.urlopen(req, timeout, refuse_redirects=False) as got:        # follows on the same host only
+            data, moved = json.loads(got.read(4_000_000).decode("utf-8-sig", "replace")), got.geturl() != url
+    except Exception as e:  # noqa: BLE001 - no list: the first check's answer stands
         swallowed(e, "ui.server._signin_models")
         return [], []
-    rows = data.get("data") if not err and status == 200 and isinstance(data, dict) else None
-    rows = [m for m in rows if isinstance(m, dict) and isinstance(m.get("id"), str) and m["id"]] if isinstance(rows, list) else []
-    known = {PV.DEFAULT_MODEL, *_PREFERRED}
-    own = [m["id"] for m in rows if m.get("object") == "model" and (m["id"] in known or m["id"].startswith("meshpool-"))]
-    return [m["id"] for m in rows], own if rows and rows == data["data"] and data.get("object") == "list" and not data.get("error") else []
+    data = data if isinstance(data, dict) else {}
+    listed = data.get("data") if isinstance(data.get("data"), list) else []
+    rows = [m for m in listed if isinstance(m, dict) and isinstance(m.get("id"), str) and m["id"]]
+    ids, known = [m["id"] for m in rows], {PV.DEFAULT_MODEL, *_PREFERRED}
+    ours = not moved and rows == listed and all(m.get("object") == "model" for m in rows) and data.get("object") == "list" and not data.get("error")
+    return ids, [m for m in ids if m in known or m.startswith("meshpool-")] if ours else []
 
 
 def _signin_other_model(r: dict, base: str, key: str, chosen: str) -> tuple[dict, str]:
@@ -519,13 +525,14 @@ def _signin_other_model(r: dict, base: str, key: str, chosen: str) -> tuple[dict
     if not r.get("missing_model"):
         ids = [m for m in ids if m != PV.DEFAULT_MODEL]            # it was refused, so it is not asked again
     best = [m for m in _PREFERRED if m in ids]
-    for name in list(dict.fromkeys([*(best or ids)[:1], *([mine] if keep and mine in ids else []), *best]))[:3]:
+    began = time.time()
+    for name in list(dict.fromkeys([*(best or ids)[:1], *([mine] if keep and mine != PV.DEFAULT_MODEL else []), *best]))[:3]:
         got = test_connection({"MESHPOOL_API_KEY": key, "MESHPOOL_BASE_URL": base, "MH_MODEL": name}, fresh=True)
         if got.get("ok") or own and got.get("status", 0) >= 500:
             return got if got.get("ok") else proved, keep or name
-        if got.get("status") == 401:                               # this one is about the key itself
+        if got.get("status") in (401, 402) and not got.get("model_off"):       # about the key or the account itself
             return got, ""
-        if got.get("status") not in (400, 403, 404):
+        if got.get("status") not in (400, 401, 403, 404) or time.time() - began > 20:
             break
     return r, ""
 
@@ -568,7 +575,7 @@ def onboard(body: dict) -> dict:
         if r.get("ok") or r.get("status") != 404 or r.get("missing_model"):
             break                         # a 404 that names a missing model came from the right address
     if not r.get("ok") and which == "meshpool" and not model and (
-            r.get("missing_model") or r.get("status", 0) in (400, 403) or r.get("status", 0) >= 500):
+            r.get("missing_model") or r.get("model_off") or r.get("status", 0) in (400, 403) or r.get("status", 0) >= 500):
         r, model = _signin_other_model(r, used, key, (C.read().get("MH_MODEL") or "") if was_meshpool else "")
     if not r.get("ok"):
         detail = _key_refused(which, used, key) if r.get("status") == 401 else ""
