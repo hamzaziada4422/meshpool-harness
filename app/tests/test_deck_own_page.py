@@ -14,23 +14,23 @@ def _remarks(deck):
 
 
 @pytest.mark.parametrize("part, claim", [
-    ("text", "Only GBP 23 fits under the 22-hour total."),
-    ("title", "Across all 6,800 patients, only GBP 23 fits free chair time"),
+    ("text", "Only GBP 27 fits under the 30-hour cap."),
+    ("title", "Across all 5,300 members, only GBP 27 fits open court time"),
 ])
-@pytest.mark.parametrize("advised", ["GBP 18", "GBP 23"])
+@pytest.mark.parametrize("advised", ["GBP 16", "GBP 27"])
 def test_only_one_price_fits(part, claim, advised):
     d = Deck()
-    d.options(advised, "GBP 23" if advised == "GBP 18" else "GBP 18")
+    d.options(advised, "GBP 27" if advised == "GBP 16" else "GBP 16")
     p = d.page(claim if part == "title" else "Time available")
     if part == "text":
         p.text(p.body, claim)
     remarks = _remarks(d)
-    if advised == "GBP 23":
+    if advised == "GBP 27":
         assert remarks == []
     else:
         assert len(remarks) == 1
         n, said = remarks[0]
-        assert n == p.n and "GBP 23" in said and "GBP 18" in said
+        assert n == p.n and "GBP 27" in said and "GBP 16" in said
         assert "same page" in said and "why the advice stands" in said
 
 
@@ -64,8 +64,8 @@ def test_present_exclusive_claims_are_remarked(claim):
 
 
 @pytest.mark.parametrize("options, claim", [
-    (("Price GBP 18", "Price GBP 23"), "Only GBP 23 fits."),
-    (("Price GBP 18", "Price GBP 23"), "Only **£23** fits."),
+    (("Price GBP 16", "Price GBP 27"), "Only GBP 27 fits."),
+    (("Price GBP 16", "Price GBP 27"), "Only **£27** fits."),
     (("Buy now", "Lease long term"), "Lease long alone works."),
     (("Lease early", "Lease late"), "Only Lease late works."),
     (("Lease", "Lease long term"), "Only Lease long term works."),
@@ -107,18 +107,18 @@ def test_ambiguous_or_out_of_scope_claims_stay_silent(claim):
 
 
 @pytest.mark.parametrize("claim, reason", [
-    ("Only GBP 23 fits in March.", "But GBP 18 works over the year."),
-    ("Only GBP 23 fits Bay Seven.", "GBP 18 still works for the whole site."),
-    ("Only GBP 23 fits in March.", "Yet GBP 18 works over the year."),
-    ("In March, only GBP 23 fits.", "Yet GBP 18 works over the year."),
-    ("Only GBP 23 fits in March.", "We advise £18 because April balances March."),
-    ("Across all 6,800 patients, only GBP 23 fits in March.", "We advise £18 because April balances March."),
-    ("Only GBP 23 fits in March.", "We can use GBP 18 although March is tight."),
-    ("Only GBP 23 fits in March.", "Even so, GBP 18 works over the year."),
+    ("Only GBP 27 fits in March.", "But GBP 16 works over the year."),
+    ("Only GBP 27 fits Bay Seven.", "GBP 16 still works for the whole site."),
+    ("Only GBP 27 fits in March.", "Yet GBP 16 works over the year."),
+    ("In March, only GBP 27 fits.", "Yet GBP 16 works over the year."),
+    ("Only GBP 27 fits in March.", "We advise £16 because April balances March."),
+    ("Across all 5,300 members, only GBP 27 fits in March.", "We advise £16 because April balances March."),
+    ("Only GBP 27 fits in March.", "We can use GBP 16 although March is tight."),
+    ("Only GBP 27 fits in March.", "Even so, GBP 16 works over the year."),
 ])
 def test_a_part_has_an_explanation_on_the_same_page(claim, reason):
     d = Deck()
-    d.options("GBP 18", "GBP 23")
+    d.options("GBP 16", "GBP 27")
     p = d.page("Time available")
     p.text(p.body, f"{claim} {reason}")
     assert _remarks(d) == []
@@ -126,39 +126,39 @@ def test_a_part_has_an_explanation_on_the_same_page(claim, reason):
 
 def test_an_explanation_on_another_page_does_not_settle_the_claim():
     d = Deck()
-    d.options("GBP 18", "GBP 23")
-    p = d.page("Only GBP 23 fits in March.")
+    d.options("GBP 16", "GBP 27")
+    p = d.page("Only GBP 27 fits in March.")
     q = d.page("The rest of the year")
-    q.text(q.body, "But GBP 18 works over the year.")
+    q.text(q.body, "But GBP 16 works over the year.")
     assert [n for n, _ in _remarks(d)] == [p.n]
 
 
 @pytest.mark.parametrize("claim", [
-    "Only GBP 23 fits.",
-    "Only GBP 23 fits under the 22-hour total.",
-    "Across all 6,800 patients, only GBP 23 fits free chair time.",
+    "Only GBP 27 fits.",
+    "Only GBP 27 fits under the 30-hour cap.",
+    "Across all 5,300 members, only GBP 27 fits open court time.",
 ])
 def test_repeating_the_advice_does_not_settle_an_unqualified_claim(claim):
     d = Deck()
-    d.options("GBP 18", "GBP 23")
+    d.options("GBP 16", "GBP 27")
     p = d.page(claim)
-    p.text(p.body, "But GBP 18 is still our choice.")
+    p.text(p.body, "But GBP 16 is still our choice.")
     assert [n for n, _ in _remarks(d)] == [p.n]
 
 
 @pytest.mark.parametrize("options, claim", [
-    (("GBP 18", "GBP 23"), "Only GBP 230 fits."),
-    (("GBP 18", "GBP 23"), "Only GBP 23.5 fits."),
-    (("GBP 18", "Price GBP 23"), "Only EUR 23 fits."),
-    (("GBP 18",), "Only GBP 23 fits."),
-    ((), "Only GBP 23 fits."),
+    (("GBP 16", "GBP 27"), "Only GBP 270 fits."),
+    (("GBP 16", "GBP 27"), "Only GBP 27.5 fits."),
+    (("GBP 16", "Price GBP 27"), "Only EUR 27 fits."),
+    (("GBP 16",), "Only GBP 27 fits."),
+    ((), "Only GBP 27 fits."),
     (("方案甲", "方案乙"), "Only 方案乙 fits."),
     (("方案甲", "Lease"), "Only Lease fits."),
     (("Buy", "Lease early", "Lease late"), "Only Lease fits."),
     (("Bay one", "Bay two"), "Only Bay fits."),
-    (("Draft GBP 23", "Final GBP 23"), "Only £23 fits."),
-    (("GBP 18", "Price GBP 23-30"), "Only GBP 23 fits."),
-    (("GBP 18", "Price GBP 23–30"), "Only GBP 23 fits."),
+    (("Draft GBP 27", "Final GBP 27"), "Only £27 fits."),
+    (("GBP 16", "Price GBP 27-35"), "Only GBP 27 fits."),
+    (("GBP 16", "Price GBP 27–35"), "Only GBP 27 fits."),
     (("", "Lease"), "Only Lease fits."),
     (("Buy", "Lease"), "Only the ** ** fits."),
 ])
@@ -183,12 +183,12 @@ def test_the_cover_and_hidden_pages_stay_silent(where):
 
 def test_the_first_page_is_remarked_when_saved(tmp_path, capsys):
     d = Deck()
-    options = ("GBP 18", "GBP 23")
+    options = ("GBP 16", "GBP 27")
     d.options(*options)
-    p = d.page("Only GBP 23 fits in March", source="Chair schedule, March")
-    p.compare(p.body, options, [("Free chairs in March", "0", "3")])
-    q = d.page("Only GBP 23 works", source="Chair schedule, April")
-    q.compare(q.body, options, [("Free chairs in April", "0", "4")])
+    p = d.page("Only GBP 27 fits in March", source="Court schedule, March")
+    p.compare(p.body, options, [("Open courts in March", "0", "3")])
+    q = d.page("Only GBP 27 works", source="Court schedule, April")
+    q.compare(q.body, options, [("Open courts in April", "0", "4")])
     path = tmp_path / "choices.pptx"
     faults = d.save(path)
     said = capsys.readouterr().out

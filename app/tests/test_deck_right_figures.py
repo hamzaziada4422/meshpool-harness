@@ -1,11 +1,13 @@
 """Figures that are right are never called wrong: rounding, signs behind the number, and limits met to the last unit."""
 import sys
+import time
 from pathlib import Path
 
 import pytest
 
 APP = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(APP / "defaults" / "skills" / "slides"))
+import deck  # noqa: E402
 from deck import Deck, _money_without_currency  # noqa: E402
 
 
@@ -32,7 +34,7 @@ def test_a_right_figure_is_left_alone(tmp_path, figure):
 
 
 @pytest.mark.parametrize("figure", [
-    ("EUR 1,200", "1000 + 180"), ("EUR 2.50", "100 + 150"), ("40", "25 + 17"), ("9.4x", "46 / 4.9"), ("9.3x", "46 / 4.9"), ("EUR 5", "2026-12-31"),
+    ("EUR 1,200", "1000 + 180"), ("EUR 2.50", "100 + 150"), ("40", "25 + 17"), ("9.4x", "62 / 6.6"), ("9.3x", "62 / 6.6"), ("EUR 5", "2026-12-31"),
     ("1.250", "1000 + 250"), ("12.500 EUR", "12000 + 500"), ("about EUR 5m", "2 + 2"), ("EUR 40k a year", "20 + 10"), ("5% lower", "-1 / 20"), ("-5%", "1 / 20"),
     ("two thirds", "1 / 3"), ("EUR 1.5 lakh", "100 + 50"), ("Phase 2: EUR 25", "5 * 4"), ("\u0664\u0660", "20 + 9")])
 def test_a_figure_that_may_be_right_or_reads_two_ways_is_left_alone(tmp_path, figure):
@@ -41,7 +43,7 @@ def test_a_figure_that_may_be_right_or_reads_two_ways_is_left_alone(tmp_path, fi
 
 @pytest.mark.parametrize("figure, said", [
     (("14%", "(1.125 ** 2) ** 0.5 - 1"), "12.5%"), (("EUR 1,250", "100 + 35"), "135"), (("EUR 1,900m", "1000 + 700"), "1,700"), (("8.90", "8.90 / 2"), "4.45"),
-    (("24", "14 + 6"), "20"), (("38.5%", "38 * 1"), "38%"), (("GBP 14.8m", "43.5 * 0.4"), "17.4"), (("11.2x", "46 / 4.9"), "9.387755102")])
+    (("24", "14 + 6"), "20"), (("38.5%", "38 * 1"), "38%"), (("GBP 12.1m", "38.5 * 0.4"), "15.4"), (("11.2x", "62 / 6.6"), "9.393939394")])
 def test_a_plain_figure_that_cannot_be_its_sum_is_told(tmp_path, figure, said):
     (what,) = _notes(tmp_path, figure)
     assert what.endswith(f"its sum gives {said} ({figure[1]})")
@@ -100,3 +102,18 @@ def test_people_counted_with_a_word_between_are_no_money():
         return _money_without_currency(d.pages)
     assert first("active users") is None and first("newly signed members") is None
     assert first("rent") == 1 and first("rent for the staff") == 1
+
+
+@pytest.mark.parametrize("total, bound", [("30000000000 * 1.44 ** 0.5 - 36000000000", 0), ("8 ** (1 / 3) - 2", 0), ("100000000000 * 1.0201 ** 0.5 - 100000000000", 1000000000)])
+def test_a_root_that_comes_out_even_is_exact(total, bound):
+    assert deck._safe_sum(total) == bound
+
+
+def test_a_root_that_does_not_come_out_even_still_works():
+    assert abs(deck._safe_sum("2 ** 0.5") - 2 ** 0.5) < 1e-15 and deck._safe_sum("(-8) ** 0.5") is None
+
+
+def test_a_limit_full_of_spaces_is_read_at_once():
+    start = time.perf_counter()
+    assert deck._limit_number("(" + " " * 40000) is None
+    assert time.perf_counter() - start < 0.5

@@ -739,7 +739,11 @@ def _safe_sum(how):
                 if b.denominator == 1 and abs(b) <= 100 and max(a.numerator.bit_length(), a.denominator.bit_length()) <= 200:
                     return a ** int(b)
                 power = float(a) ** float(b)                     # too large raises, and a root of a negative number is complex
-                return None if isinstance(power, complex) else Fraction(power)
+                if isinstance(power, complex):
+                    return None
+                even = Fraction(power).limit_denominator(10 ** 9)                # the root of 1.44 is 1.2, not a hair beside it
+                small = b.denominator <= 12 and abs(b.numerator) <= 12 and max(a.numerator.bit_length(), a.denominator.bit_length()) <= 200
+                return even if small and even ** b.denominator == a ** b.numerator else Fraction(power)
             if a is None or b is None or (isinstance(n.op, ast.Div) and b == 0):
                 return None
             return a + b if isinstance(n.op, ast.Add) else a - b if isinstance(n.op, ast.Sub) else a * b if isinstance(n.op, ast.Mult) else a / b
@@ -754,7 +758,7 @@ def _safe_sum(how):
 _ONE_POINT_THREE = re.compile(r"(?<![\d.,])[1-9]\d{0,2}\.\d{3}(?![\d.,])")         # 1.250 is 1250 to one reader and 1.25 to another
 
 
-_ALL_IN_BRACKETS = re.compile(r"\s*\(\s*[\d.,\s]+\)\s*")                              # (1250) is a loss in accounts and 1250 in a sum
+_ALL_IN_BRACKETS = re.compile(r"\s*\([\d.,\s]+\)\s*")                                 # (1250) is a loss in accounts and 1250 in a sum
 
 
 def _limit_number(value):
