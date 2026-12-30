@@ -323,3 +323,192 @@ def right(folder) -> dict[str, Path]:
     plain_book(f["book"])
     deck(f["deck"])
     return f
+
+
+# ---------------------------------------------------------------- more of what goes wrong (package B1)
+def _bytes_of(make) -> bytes:
+    b = io.BytesIO()
+    make(b)
+    return b.getvalue()
+
+
+def word(b, text: str = "") -> None:
+    import docx
+    d = docx.Document()
+    for _ in range(20):
+        d.add_paragraph(text or MEMO)
+    d.save(b)
+
+
+def book(b) -> None:
+    import openpyxl
+    wb = openpyxl.Workbook()
+    for i in range(200):
+        wb.active.append([f"Item {i}", i * 7])
+    wb.save(b)
+
+
+def picture(b) -> None:
+    from PIL import Image
+    Image.new("RGB", (500, 300), "white").save(b, "PNG")
+
+
+def ole(*streams: str) -> bytes:
+    """An old binary Office container with these parts, all empty: enough to say what it is, nothing to read."""
+    import struct
+    free, end, none = 0xFFFFFFFF, 0xFFFFFFFE, 0xFFFFFFFF
+    head = b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1" + b"\0" * 16 + struct.pack("<HHHHH6xIIIIIIIII", 0x3E, 3, 0xFFFE, 9, 6, 0, 1, 1, 0, 4096, end, 0, end, 0)
+    head += struct.pack("<I", 0) + struct.pack("<I", free) * 108
+    fat = struct.pack("<II", 0xFFFFFFFD, end) + struct.pack("<I", free) * 126
+
+    def entry(name, kind, child=none, right=none):
+        n = (name + "\0").encode("utf-16-le")
+        return n.ljust(64, b"\0") + struct.pack("<HBBIII", len(n), kind, 1, none, right, child) + b"\0" * 36 + struct.pack("<III", end, 0, 0)
+    ents = [entry("Root Entry", 5, child=1)] + [entry(s, 2, right=i + 2 if i + 1 < len(streams) else none) for i, s in enumerate(streams)]
+    return head + fat + b"".join(ents) + b"\0" * 128 * (-len(ents) % 4)
+
+
+def without(data: bytes, *names: str, **put: bytes) -> bytes:
+    """A zip without some of its parts, or with others in their place (put: part name with __ for / and no ending .xml)."""
+    b, swap = io.BytesIO(), {k.replace("__", "/") + ".xml": v for k, v in put.items()}
+    with zipfile.ZipFile(io.BytesIO(data)) as z, zipfile.ZipFile(b, "w", zipfile.ZIP_DEFLATED) as out:
+        for n in z.namelist():
+            if n not in names:
+                out.writestr(n, swap.get(n, z.read(n)))
+    return b.getvalue()
+
+
+def locked_odt(p: Path) -> None:
+    with zipfile.ZipFile(p, "w") as z:
+        z.writestr("mimetype", "application/vnd.oasis.opendocument.text")
+        z.writestr("META-INF/manifest.xml", "<manifest><file-entry><encryption-data/></file-entry></manifest>")
+        z.writestr("content.xml", bytes(range(256)) * 9)
+
+
+def web_pdf_cut(p: Path) -> None:
+    """The first part of a PDF made for the web: it opens, with its page count, and most pages are not there."""
+    whole = _contract_bytes(3, text=MEMO)
+    p.write_bytes(whole.replace(b"\n", b"\n1 0 obj\n<< /Linearized 1 /L %d /N 3 >>\nendobj\n" % len(whole), 1)[:-60])
+
+
+def _put(make):
+    return lambda p: p.write_bytes(make() if callable(make) else make)
+
+
+# name of the case: (file name, maker). Each gets one plain sentence with a next step
+MORE_BROKEN = {
+    "half odt": ("half.odt", _put(lambda: _bytes_of(word)[:9000])), "half docm": ("half.docm", _put(lambda: _bytes_of(word)[:9000])),
+    "docx, broken inside": ("inside.docx", _put(lambda: without(_bytes_of(word), word__document=b"<w:document><w:body>"))),
+    "half pdf for the web": ("statement.pdf", web_pdf_cut), "pdf, noise after its start": ("noise.pdf", _put(b"%PDF-1.7\n" + b"\x07\x9c\x00\x11" * 900)),
+    "half zip": ("files.zip", _put(lambda: _bytes_of(word)[:9000])), "noise pptx": ("noise.pptx", _put(b"\x07\x9c\x00\x11" * 900)),
+    "locked odt": ("locked.odt", locked_odt), "locked docx": ("locked.docx", _put(ole("EncryptionInfo", "EncryptedPackage"))),
+    "locked xlsx named csv": ("figures.csv", _put(ole("EncryptionInfo", "EncryptedPackage"))),
+    "locked pdf named docx": ("contract.docx", locked), "half docx named pdf": ("letter.pdf", _put(lambda: _bytes_of(word)[:9000])),
+    "old word named pdf": ("memo.pdf", _put(ole("WordDocument", "1Table"))), "rar named docx": ("pack.docx", _put(b"Rar!\x1a\x07\x01\0" + b"\x9c\0" * 900)),
+    "empty pptx": ("empty.pptx", lambda p: __import__("pptx").Presentation().save(str(p))),
+    "empty xlsx": ("empty.xlsx", lambda p: __import__("openpyxl").Workbook().save(p)),
+    "blank pdf": ("blank.pdf", lambda p: _blank(p)), "empty txt": ("empty.txt", _put(b"")),
+    "word with only a picture": ("scan.docx", lambda p: _picture_word(p))}
+
+
+def _blank(p: Path) -> None:
+    from pypdf import PdfWriter
+    w = PdfWriter()
+    for _ in range(3):
+        w.add_blank_page(595, 842)
+    w.write(str(p))
+
+
+def _picture_word(p: Path) -> None:
+    import docx
+    d = docx.Document()
+    d.add_picture(io.BytesIO(_bytes_of(picture)))
+    d.save(str(p))
+
+
+# (file name, maker, its real kind as it is said, words that must be read, if any)
+MORE_MISNAMED = {
+    "word named zip": ("letter.zip", _put(lambda: _bytes_of(word)), "Word", "pack your desk"),
+    "word named doc": ("letter.doc", _put(lambda: _bytes_of(word)), "Word", "pack your desk"),
+    "book named xls.pdf": ("items.pdf", _put(lambda: _bytes_of(book)), "Excel", "Item 3"),
+    "book named txt": ("items.txt", _put(lambda: _bytes_of(book)), "Excel", "Item 3"),
+    "slides named docx": ("board.docx", lambda p: deck_file(p), "PowerPoint", "Three branches"),
+    "pdf named xlsx": ("terms.xlsx", _put(lambda: _contract_bytes(1)), "PDF", "delivers the goods"),
+    "pdf named csv": ("terms.csv", _put(lambda: _contract_bytes(1)), "PDF", "delivers the goods"),
+    "pdf named jpg": ("terms.jpg", _put(lambda: _contract_bytes(1)), "PDF", "delivers the goods"),
+    "picture named xlsx": ("table.xlsx", _put(lambda: _bytes_of(picture)), "picture", "500x300"),
+    "picture named pdf": ("table.pdf", _put(lambda: _bytes_of(picture)), "picture", "500x300"),
+    "sign-in page named pdf": ("invoice.pdf", _put(b"<!DOCTYPE html><html><body><p>Please sign in again</p></body></html>"), "web page", "sign in again"),
+    "web page named csv": ("export.csv", _put(b"<html><table><tr><td>Cairo</td><td>1250</td></tr></table></html>"), "web page", "| Cairo | 1250 |"),
+    "an error named docx": ("offer.docx", _put(b'{"error": "This link has expired"}'), "plain text", "link has expired"),
+    "rtf named doc": ("notice.doc", _put(rb"{\rtf1\ansi The office moves on Friday.}"), "RTF", "moves on Friday"),
+    "zip named docx": ("bundle.docx", lambda p: _plain_zip(p), "zip archive", "notes.txt")}
+
+
+def deck_file(p) -> None:
+    from pptx import Presentation
+    prs = Presentation()
+    for t, _ in SLIDES:
+        prs.slides.add_slide(prs.slide_layouts[5]).shapes.title.text = t
+    prs.save(p if hasattr(p, "write") else str(p))
+
+
+def _plain_zip(p: Path) -> None:
+    with zipfile.ZipFile(p, "w") as z:
+        z.writestr("notes.txt", "The office moves on Friday.")
+
+
+def more_right(folder) -> dict[str, Path]:
+    """Odd files that are right all the same."""
+    from pypdf import PdfReader, PdfWriter
+    folder = Path(folder)
+    folder.mkdir(parents=True, exist_ok=True)
+
+    def put(name: str, data) -> None:
+        (folder / name).write_bytes(data.encode("utf-8") if isinstance(data, str) else data)
+    w = PdfWriter(clone_from=PdfReader(io.BytesIO(_contract_bytes(2))))
+    w.encrypt("", "only for editing")                            # opens without a password, as most "secured" PDFs do
+    w.write(str(folder / "secured.pdf"))
+    put("line before.pdf", b"\n" + _contract_bytes(1))
+    put("bytes after.pdf", _contract_bytes(1) + b"\0" * 3000)
+    put("drawing.ai", _contract_bytes(1))
+    put("pdf notes.txt", "%PDF-1.7 is how such a file starts.\nThe rest is up to you.\n")
+    put("tags.csv", "<table>,<html>\n1,2\n")
+    put("GIF89a.csv", "GIF89a Ltd,Qty\nBolt,40\n")
+    put("readme.md", "# Plan\n<html> is a tag\n")
+    put("page.html", "<html><body><h1>Plan</h1><p>Move on Friday</p></body></html>")
+    put("source.txt", "<html><body><p>Kept as text</p></body></html>")
+    put("letter.rtf", r"{\rtf1\ansi Dear Sara, the office moves.}")
+    put("jpeg.png", _bytes_of(lambda b: __import__("PIL.Image").Image.new("RGB", (400, 300), "white").save(b, "JPEG")))
+    deck_file(folder / "slides.pptx")
+    slides = (folder / "slides.pptx").read_bytes()
+    put("show.ppsx", without(slides, _=b""))
+    put("macro.pptm", slides)
+    put("macro.xlsm", _bytes_of(book))
+    put("template.dotx", _bytes_of(word))
+    _plain_zip(folder / "files.zip")
+    with zipfile.ZipFile(folder / "with office inside.zip", "w") as z:
+        z.writestr("letter.docx", _bytes_of(word))
+        z.writestr("word/notes.txt", "a folder called word")
+    with zipfile.ZipFile(folder / "book.epub", "w") as z:
+        z.writestr("mimetype", "application/epub+zip")
+        z.writestr("a.xhtml", "<html><body><p>Chapter one</p></body></html>")
+    deck(folder / "80 pages.pdf", 80)
+    _photo_deck(folder / "photos.pdf")
+    return {x.name: x for x in sorted(folder.iterdir())}
+
+
+def _photo_deck(p: Path) -> None:
+    """Slides with a photo page and a cover of two words between them: no scan."""
+    from PIL import Image
+    from reportlab.lib.utils import ImageReader
+    from reportlab.pdfgen import canvas
+    c = canvas.Canvas(str(p), pagesize=(W, H))
+    for k in range(6):
+        if k in (0, 3):
+            c.drawImage(ImageReader(Image.new("RGB", (960, 540), "#88AACC")), 0, 0, W, H)
+        else:
+            c.setFont("Helvetica", 20)
+            c.drawString(40, 400, SLIDES[k][0])
+        c.showPage()
+    c.save()
