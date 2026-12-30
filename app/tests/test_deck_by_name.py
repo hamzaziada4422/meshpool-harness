@@ -1,5 +1,7 @@
 """The safest figure is one nobody typed: a figure straight from a cell, and charts, tables and words that take it by its name
 in d.figures() (defaults/skills/slides/deck.py). Every form a script uses today keeps working."""
+import copy
+import datetime as dt
 import json
 import re
 import sys
@@ -9,6 +11,8 @@ from pathlib import Path
 import pytest
 from pptx import Presentation
 from trace_fixture import WORDS, Deck, book, saved
+
+import deck as D
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
@@ -40,7 +44,7 @@ def _texts(path):
     out = []
     for sh in Presentation(path).slides[0].shapes:
         out += [sh.text_frame.text] if sh.has_text_frame else [c.text for c in sh.table.iter_cells()] if sh.has_table else []
-    return out
+    return [x.replace("\u00a0", " ") for x in out]          # the page holds a figure and its unit together with a space that doesn't break
 
 
 def test_a_figure_comes_straight_from_a_cell(here):
@@ -153,8 +157,8 @@ def test_a_temp_folder_that_cannot_be_written_never_stops_a_save(here, monkeypat
     assert Path("still.pptx").is_file() and callable(getattr(d, "_hand_over", None))
 
 
-def test_the_guide_of_the_last_two_releases_is_replaced_by_this_one():
-    """An installed slides folder is renewed only when the hash of its SKILL.md is known: without these two no install got this deck.py."""
+def test_the_guide_of_each_release_is_replaced_by_this_one():
+    """An installed slides folder is renewed only when the hash of its SKILL.md is known: without these no install got this deck.py."""
     from meshpool_harness import skills as SK
     assert {"ec550e74aa6ce59a0fc58b9aa2e37a86bfecf721b5903d29a68aa7ba7bcd85fa",                  # at a29a50e5
             "0ad5db6fd0dffc13034f2b05e4cbbc3994e5a985ecc1a942f6190aa538a01eda"} <= SK.REFRESHED_DEFAULTS["slides"]      # at 3ed64b6c
@@ -163,3 +167,109 @@ def test_the_guide_of_the_last_two_releases_is_replaced_by_this_one():
 def test_the_guide_shows_a_cell_and_a_name():
     guide = (Path(__file__).resolve().parents[1] / "defaults" / "skills" / "slides" / "SKILL.md").read_text(encoding="utf-8")
     assert re.search(r'\("[\w ]+\.xlsx", "\w+![A-Z]+\d+"\)', guide)
+
+
+# ------------------------------------------------------------------------------------------- the same faults with other inputs
+@pytest.mark.parametrize("value,fmt,text", [
+    (8.94, '"EUR "0.0"m"', "EUR 8.9m"), (8940000, '0.0,,"m"', "8.9m"), (0.1834, "0.0%", "18.3%"), (18.3, '0.0"%"', "18.3%"), (9.4, '0.0"x"', "9.4x"),
+    (-1234.5, "#,##0.00;(#,##0.00)", "(1,234.50)"), (-1234.5, "#,##0.0;[Red]-#,##0.0", "-1,234.5"), (-1.6, "0.0", "-1.6"), (-0.04, "0.0", "0.0"),
+    (0, '#,##0;-#,##0;"-"', "-"), (1.005, "0.00", "1.01"), (2.5, "0", "3"), (0.1 + 0.2, "General", "0.3"), (12480, "General", "12480"), (1e-7, "General", "0.0000001"),
+    (12480, "_-* #,##0.00\\ [$€-407]_-;\\-* #,##0.00\\ [$€-407]_-", "12,480.00 €"), (12480, "# ##0", "12 480"), (3, "#,##0.0#", "3.0"), (12, "000", "012"),
+    (1234567, '[>=1000000]0.0,,"m";[>=1000]0.0,"k";0', "1.2m"), (2500, '[>=1000000]0.0,,"m";[>=1000]0.0,"k";0', "2.5k"), (0.5, "# ?/?", "0.5"), (1.5e6, "0.00E+00", "1.50E+06")])
+def test_a_cell_is_written_as_its_format_shows_it(value, fmt, text):
+    assert D._written(value, fmt)[0] == text
+
+
+@pytest.mark.parametrize("text,number,scale", [
+    ("EUR 8.9m", 8.9, 1e6), ("-EUR 1.6m", -1.6, 1e6), ("EUR (1.6)m", -1.6, 1e6), ("(1,250) EUR", -1250, 1), ("- 1.6", -1.6, 1), ("120,000-", -120000, 1), ("\u22124.3%", -4.3, 1),
+    ("8,9 Mio. €", 8.9, 1e6), ("1 234 EUR", 1234, 1), ("EUR 1.250.000", 1250000, 1), ("٣٨٪", 38, 1), ("8.9 مليون", 8.9, 1e6), ("12,34,567", 1234567, 1), ("Rs 3.2 crore", 3.2, 1e7),
+    ("9.4x", 9.4, 1), ("about 40", 40, 1), ("8 points", 8, 1), ("12.345%", 12.345, 1)])
+def test_a_text_with_one_amount_is_a_number(text, number, scale):
+    assert [w[:2] for w in D._amounts_read(text)] == [(number, scale)]
+
+
+@pytest.mark.parametrize("text", ["4-5", "10 to 15%", "H1", "not given", "", "1.250", "EUR 8.9m or 9.1m"])
+def test_no_amount_or_more_than_one_is_no_number(text):
+    assert len(D._amounts_read(text)) != 1
+
+
+@pytest.mark.parametrize("title,scale", [
+    ("Revenue, EUR m", 1e6), ("Revenue (€k)", 1e3), ("In EUR 000", 1e3), ("£'000", 1e3), ("TEUR", 1e3), ("Umsatz in Mrd. €", 1e9), ("الإيرادات، مليون درهم", 1e6), ("Sales in INR crore", 1e7),
+    ("M&A fees, EUR", None), ("Rent per m, EUR", None), ("Cost per thousand views, EUR", None), ("Gross margin, %", None), ("5,000 loads", None), ("EUR/m2", None), ("Milliken sales", None), ("Year 2000", None),
+    ("Raised EUR 2.1 million in May", None), ("Loan of 40 thousand", None), ("Mio. EUR", 1e6), ("(EUR thousands)", 1e3)])
+def test_what_a_title_says_its_figures_are_in(title, scale):
+    assert D._scale_said(title) == scale
+
+
+@pytest.fixture()
+def units(here):
+    """Sheets in thousands, in full euros and in millions, with the cells people get wrong."""
+    import openpyxl
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    ws.title = "P&L"
+    for r in (["Amounts in EUR thousand"], [], ["", "2025", "2026"], ["Revenue", 7620, 8940], ["Loads", 11250, 12480], ["Margin %", 18.3, 0.9], ["Share", 0.31, "n/a"], ["As text", "8.94", "EUR 8.9m"], ["Error", "#DIV/0!"]):
+        ws.append(r)
+    full = wb.create_sheet("Full")
+    for r in (["Item", "2026"], ["Revenue", 8940000], ["Fee", 45000], ["Cash", -1600000]):
+        full.append(r)
+    odd = wb.create_sheet("It's m")
+    for r in (["EUR m", 2026], ["Revenue", 8.94], ["Lease end", dt.date(2026, 6, 30)], ["Audited", True]):
+        odd.append(r)
+    wb.save("units.xlsx")
+    return here
+
+
+@pytest.mark.parametrize("cell,form,text", [
+    ("P&L!C4", "EUR 0.0m", "EUR 8.9m"), ("P&L!C4", "EUR #,##0k", "EUR 8,940k"), ("P&L!C5", "0.0,k", "12.5k"), ("P&L!B6", "0.0%", "18.3%"), ("P&L!B7", "0%", "31%"), ("P&L!C6", '0.0"%"', "0.9%"),
+    ("Full!B2", "EUR 0.0m", "EUR 8.9m"), ("Full!B3", "EUR 0,k", "EUR 45k"), ("Full!B4", "EUR 0.0 million", "EUR -1.6 million"), ("'It''s m'!$B$2", "EUR 0.0m", "EUR 8.9m"),
+    ("It's m!B2", "0.0", "8.9"), ("full!b2", "#,##0", "8,940,000"), ("P&L!C8", None, "EUR 8.9m")])
+def test_a_form_turns_the_figure_into_its_unit(units, cell, form, text):
+    """8,940 on a sheet in thousands and 8,940,000 on one in euros are both EUR 8.9m, not EUR 8940.0m."""
+    assert Deck().figures({"x": ("units.xlsx", cell, form) if form else ("units.xlsx", cell)})["x"] == text
+
+
+def test_an_amount_in_a_note_over_the_table_is_not_its_unit(here):
+    """A line "raised EUR 2.1 million in May" over a table in euros made 8,940,000 into EUR 8940000.0m."""
+    book("noted.xlsx", [["Raised EUR 2.1 million in May", ""], ["Item", "2026"], ["Revenue", 8940000]])
+    assert Deck().figures({"x": ("noted.xlsx", "Model!B3", "EUR 0.0m")})["x"] == "EUR 8.9m"
+
+
+@pytest.mark.parametrize("cell,form,says", [
+    ("Full!B3", "EUR 0.0m", "EUR 0.0,,m"), ("P&L!C5", "0.0k", "0.0,k"), ("P&L!C6", "0.0%", '0.0"%"'), ("P&L!C7", "0%", "n/a"), ("P&L!B9", "0%", "#DIV/0!"), ("P&L!C8", "0.0", "third item"),
+    ("'It''s m'!B3", "0", "2026-06-30"), ("'It''s m'!B4", "0", "True"), ("Full!B2:B4", "0", "one cell"), ("B2", "0", "which sheet"), ("Full!B2", "words", "form")])
+def test_what_can_be_read_two_ways_is_asked_not_guessed(units, cell, form, says):
+    with pytest.raises(ValueError) as e:
+        Deck().figures({"x": ("units.xlsx", cell, form)})
+    assert says in str(e.value) and '"x"' in str(e.value) and len(str(e.value)) < 300
+
+
+def test_every_bad_cell_is_told_at_once(units):
+    Path("broken.xlsx").write_text("no workbook")
+    Path("old.csv").write_text("a,b\n1,2\n")
+    with pytest.raises(ValueError) as e:
+        Deck().figures({"a": ("units.xlsx", "Full!B9"), "b": ("broken.xlsx", "Full!B2"), "c": ("old.csv", "B2"), "good": ("units.xlsx", "Full!B2"), "d": ("units.xlsx", "Plan!B2")})
+    lines = str(e.value).split("\n")
+    assert len(lines) == 4 and all(any(f'"{n}"' in x for x in lines) for n in "abcd") and "good" not in str(e.value)
+
+
+def test_a_sum_that_names_a_cell_is_still_a_pair(here):
+    """Only a first item that is a workbook makes a cell: the second item was always free words."""
+    f = Deck().figures({"a": ("EUR 8.9m", "Valuation!C2"), "b": ("EUR 8.9m", "model.xlsx, Valuation"), "c": ["18%", "assumed"]})
+    assert dict(f) == {"a": "EUR 8.9m", "b": "EUR 8.9m", "c": "18%"}
+
+
+def test_a_figure_is_a_text_that_knows_its_number(here):
+    f = Deck().figures({"revenue": ("model.xlsx", "Valuation!C2"), "margin": ("model.xlsx", "Valuation!C4"), "gap": ("8 points", "26 - 18"), "who": "not given"})
+    r = f["revenue"]
+    assert isinstance(r, str) and r + " a year" == "EUR 8.9m a year" and json.dumps(f["gap"]) == '"8 points"' and copy.deepcopy(r).number == r.number
+    assert (r.number, r.unit, r.name, r.origin) == (pytest.approx(8.94), "EUR m", "revenue", "model.xlsx, Valuation!C2")
+    assert (f["margin"].number, f["margin"].unit) == (pytest.approx(18.3), "%") and f["gap"].number == 8 and f["gap"].origin == "26 - 18" and f["who"].number is None
+
+
+def test_a_workbook_in_a_folder_is_found_by_the_name_given(here):
+    Path("data").mkdir()
+    Path("model.xlsx").rename("data/model.xlsx")
+    d = Deck()
+    d.given("data/model.xlsx")
+    assert d.figures({"revenue": ("model.xlsx", "Valuation!C2")})["revenue"] == "EUR 8.9m"

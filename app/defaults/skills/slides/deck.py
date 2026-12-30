@@ -11,6 +11,7 @@ import copy
 import datetime as dt
 import decimal
 import math
+import os
 import re
 from dataclasses import dataclass
 from fractions import Fraction
@@ -128,6 +129,260 @@ class _Figures(dict):
         raise KeyError(f"{key!r} is not in d.figures(); figures defined: {have}")
 
 
+class _Figure(str):
+    """The text of a figure, which also carries number: 8.94 behind "EUR 8.9m", whole when it comes from a cell; unit: "EUR m",
+    "%"; name: in d.figures(); origin: its cell or sum. scale: what one of the unit is worth; kind: "%", "bps" or "". cell: it comes
+    from one, and heading: what the headings there say the sheet is in, such as 1e3 for "EUR k"."""
+    number, unit, name, origin, scale, kind, money, cell, heading = None, "", "", None, 1.0, "", False, False, None
+
+
+def _figure(text, name="", origin=None, number=None, heading=None):
+    out = _Figure(text)
+    out.name, out.origin, out.cell, out.heading = name, origin, number is not None, heading
+    ways = _amounts_read(text, number is not None)
+    if number is not None or len(ways) == 1:
+        read, out.scale, out.kind, out.unit, out.money = ways[0] if ways else (None, 1.0, "", "", False)
+        out.number = read if number is None else number
+    return out
+
+
+def _amounts_read(text, loose=False):
+    """What a text with one amount says, as [(number, scale, kind, unit, whether it is money)]: "EUR (1.6)m" is (-1.6, 1e6, "", "EUR m", True).
+    Empty when it holds no amount or several, two entries when it can be read two ways (1.250). loose: only the unit is asked for."""
+    out = []
+    money = rf"(?:{_CUR_CODES}|(?:US|AU|CA|NZ|HK|SG|A|C)?[$€£¥])"
+    for t in _readings(text):
+        s = _clean_scan(t).strip()
+        less = re.fullmatch(rf"(?:{money}\s*)?\(\s*(?:{money}\s*)?[\d.,\s'’]*\d\s*(?:%|x|{_SCALE_PAT})?\s*{money}?\s*\)\s*(?:%|x|{_SCALE_PAT})?\s*{money}?", s)
+        if less:
+            s = re.sub(r"\s+", " ", re.sub(r"[()]", " ", s)).strip()
+        found = list(_AMT_RE.finditer(s))
+        if not found or not loose and (len(found) > 1 or re.search(r"\d", s[:found[0].start()] + s[found[0].end():])):
+            continue
+        m = found[0]
+        before, after = s[:m.start("num")], s[m.end():].strip().lower()
+        less = less or re.fullmatch(rf"(?:{money}|\s)*-(?:{money}|\s)*", before) or before.endswith("-") or after == "-"
+        number, scale = float(m["num"].replace(",", "")), (m["scale"] or "").lower()
+        kind = "%" if m["pct"] or re.match(r"(?:pp|pts?|points?|percentage points?)\b", after) else "bps" if re.match(r"(?:bps|basis points?)\b", after) else ""
+        cur = _cur_code(_cur_of(m))
+        way = (-number if less else number, _SCALE_MULT.get(scale, 1.0), kind, " ".join(x for x in (cur, scale) if x) or kind or ("x" if m["multx"] else ""), bool(cur))
+        if way not in out:
+            out.append(way)
+        if m["pct"] or m["multx"]:                           # 12.345% is no 12345%
+            break
+    return out
+
+
+def _scale_said(text, bare=True):
+    """What a title or a heading says its figures are in: 1e6 for "Revenue, EUR m" or "in millions", None when it does not say.
+    "Rent per m", "M&A fees" and "raised EUR 2.1 million" say nothing. bare: a lone k or m after a comma or in brackets counts, which may be metres."""
+    s = re.sub(r"(?i)(?:\b(?:per|pro|par)|/)\s*(?:thousand|million|billion|mille|mm|mn|bn|k|m)\b", " ", str(text).translate(_DIGITS).replace("\u00a0", " "))
+    money = rf"(?:{_CUR_CODES}|[$€£¥])"
+    found = []
+    for scale, words in ((1e3, r"thousands?|tausend|tsd|mille|ألف|الف|آلاف"), (1e6, r"millions?|millionen|mio|mln|mn|مليون|ملايين"),
+                         (1e9, r"billions?|milliarden|milliards?|mrd|bn|مليار|مليارات"), (1e5, r"lakhs?|lacs?"), (1e7, r"crores?")):
+        found += [(m.start(), scale) for m in re.finditer(rf"(?i)(?<![\w-])(?<!\d\s)(?:{words})(?!\w)", s)]
+    for scale, letters in ((1e3, "k|K"), (1e6, "m|M|mm|MM")):
+        found += [(m.start(), scale) for m in re.finditer(rf"{money}\s?(?:{letters})\b(?!\s?&)|\b(?:{letters})(?={money}(?!\w))" + (rf"|(?:^|[(,]\s*|\bin )(?:{letters})(?=\s*(?:$|[),;]))" if bare else ""), s)]
+    found += [(m.start(), 1e3) for m in re.finditer(rf"(?<![\d.,])['’]?000s?\b|\bT(?={money}(?!\w))", s)]
+    return min(found)[1] if found else None
+
+
+def _written(v, fmt):
+    """(the text of a number in an Excel number format, the number that text says, not rounded): 0.1834 in 0.0% is ("18.3%", 18.34).
+    Letters without quotes stand for themselves, so "EUR 0.0m" is a format too."""
+    held = []
+
+    def hold(m):
+        held.append(next((x for x in m.groups() if x), ""))
+        return chr(0xE000 + len(held) - 1)
+    fmt = str(fmt or "General")
+    spaced = re.sub(r'#(?:\\|")?[ \u00a0\u202f]"?##0', "#,##0", fmt)          # 12 480
+    s = re.sub(r'"([^"]*)"|\\(.)|\[\$([^\]-]*)(?:-[^\]]*)?\]|_.|\*.', hold, spaced)
+    parts = [re.sub(r"\[[A-Za-z]+\s*\d*\]", "", p) for p in s.split(";")]
+    limits = [re.match(r"\s*\[(<=|>=|<>|=|<|>)(-?[\d.]+)\]", p) for p in parts]
+    less = v < 0
+    if any(limits):
+        holds = {"<": lambda a, b: a < b, ">": lambda a, b: a > b, "<=": lambda a, b: a <= b, ">=": lambda a, b: a >= b, "=": lambda a, b: a == b, "<>": lambda a, b: a != b}
+        k = next((i for i, m in enumerate(limits) if not m or holds[m[1]](v, float(m[2]))), len(parts) - 1)
+        part = parts[k][limits[k].end():] if limits[k] else parts[k]
+    else:
+        k = 1 if less and len(parts) > 1 else 2 if not v and len(parts) > 2 else 0
+        part, less = parts[k], less and not k
+    with decimal.localcontext(decimal.Context(prec=400)):      # 15 digits, as Excel keeps them, and a half goes up
+        said = decimal.Decimal(f"{v:.15g}") * 100 ** part.count("%")
+        m = re.search(r"(?:(?P<whole>[0#?][0#?,]*)(?:\.(?P<part>[0#?]*))?|\.(?P<only>[0#?]+))(?P<e>[Ee][+-]?0+)?", part)
+        if "General" in part or "@" in part or re.search(r"[0#?]\s*/\s*[0-9#?]", part):       # a fraction: as a plain number
+            digits, part = f"{abs(said):.10g}", part if "General" in part else "General"
+            digits = f"{decimal.Decimal(digits):f}"
+            at = part.index("General"), part.index("General") + 7
+        elif not m:
+            digits, at = "", (0, 0)                          # a format of words only, such as "-" for nothing
+        else:
+            whole, places = m["whole"] or "", m["part"] or m["only"] or ""
+            cut = len(whole) - len(whole.rstrip(","))
+            end = m.end()
+            while places and part[end:end + 1] == ",":       # 0.0,, is in millions
+                cut, end = cut + 1, end + 1
+            said, whole = said / 1000 ** cut, whole.rstrip(",")
+            if m["e"]:
+                digits = f"{float(abs(said)):.{len(places)}E}"
+            else:
+                digits = f"{abs(said).quantize(decimal.Decimal(1).scaleb(-len(places)), decimal.ROUND_HALF_UP):{',' if ',' in whole else ''}f}"
+                least = len(places.rstrip("#?"))
+                while "." in digits and len(digits.partition(".")[2]) > least and digits.endswith("0"):
+                    digits = digits[:-1]
+                before, dot, after = digits.rstrip(".").partition(".")
+                digits = (before.replace(",", " ") if spaced != fmt else before).zfill(whole.count("0")) + dot + after
+            at = m.start(), end
+    text = part[:at[0]] + digits + part[at[1]:]
+    text = re.sub("[\ue000-\uf8ff]", lambda x: held[ord(x.group()) - 0xE000], text)
+    text = re.sub(r"\s+", " ", text).strip()
+    return ("-" if less and re.search(r"[1-9]", digits) else "") + text, float(said)
+
+
+_BOOK = re.compile(r"\.(?:xls[xmb]?|xlt[xm]|ods|numbers|csv|tsv)$", re.I)
+_CELL = re.compile(r"(?:(?:'((?:[^']|'')+)'|([^!]+))!)?\$?([A-Za-z]{1,3})\$?([1-9]\d{0,6})")
+
+
+def _is_cell(val):
+    """("model.xlsx", "Valuation!B21"), with a form behind it or not. In a pair of a text and its sum the text is no workbook."""
+    return isinstance(val, (tuple, list)) and len(val) in (2, 3) and bool(_BOOK.search(str(val[0]).strip()))
+
+
+def _read_cells(path, refs):
+    """{ref: what stands in that cell, or a sentence that says why nothing can be taken from it}. One walk through each sheet."""
+    import warnings
+    from contextlib import closing
+
+    import openpyxl
+    from openpyxl.utils import column_index_from_string
+    file, out, by_sheet = re.split(r"[\\/]", str(path))[-1], {}, {}
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        with closing(openpyxl.load_workbook(path, data_only=True, read_only=True)) as wb:
+            sheets = {ws.title: ws for ws in wb.worksheets}
+            names = ", ".join(list(sheets)[:6]) + (", .." if len(sheets) > 6 else "")
+            for ref in refs:
+                m = _CELL.fullmatch(ref.strip())
+                if not m:
+                    out[ref] = f'"{ref}" is not one cell of {file}. Write the sheet and the cell, such as "{next(iter(sheets), "Sheet1")}!B21".'
+                    continue
+                asked = (m[1] or "").replace("''", "'") or m[2]
+                alike = [n for n in sheets if n == asked] or [n for n in sheets if not asked or n.strip().lower() == asked.strip().lower()]
+                sheet = alike[0] if len(alike) == 1 else None                # one sheet needs no name
+                if sheet is None:
+                    out[ref] = (f'{file} has no sheet "{asked}"' if asked else f'"{ref}" does not say which sheet of {file}') + f". It has: {names}."
+                else:
+                    by_sheet.setdefault(sheet, {}).setdefault((int(m[4]), column_index_from_string(m[3].upper())), []).append(ref)
+            blank = []
+            for sheet, wanted in by_sheet.items():
+                ws, cols = sheets[sheet], {c for _, c in wanted}
+                ws.reset_dimensions()
+                head, block, above = {}, [], []              # the word over each column, and what the headings say the figures are in
+                for r, row in enumerate(ws.iter_rows(max_row=max(r for r, _ in wanted)), 1):
+                    for c in cols:
+                        cell = row[c - 1] if c <= len(row) else None
+                        value = getattr(cell, "value", None)
+                        if (r, c) in wanted:
+                            here = dict(sheet=sheet, value=value, fmt=getattr(cell, "number_format", "") or "General", error=getattr(cell, "data_type", "") == "e",
+                                        near=[str(x.value) for x in row[:c - 1] if isinstance(x.value, str)] + [x for x in [head.get(c)] if x], block=list(block), above=set(above))
+                            for ref in wanted[r, c]:
+                                out[ref] = here
+                            blank += [(sheet, r, c)] * (value is None)
+                        if value is None or isinstance(value, str):
+                            head[c] = value
+                    words = [x.value for x in row if isinstance(x.value, str)]
+                    if not words and all(x.value is None for x in row):
+                        block = []
+                    elif words and len(above) < 200:         # headings, not every row of a long list
+                        said = [x for x in map(_scale_said, words) if x]
+                        block, above = block + said, above + said
+                blank += [(sheet, r, c) for (r, c), asked in wanted.items() if asked[0] not in out]          # under the last row
+        if blank:
+            with closing(openpyxl.load_workbook(path, read_only=True)) as wb:
+                for sheet, r, c in blank:
+                    ws = wb[sheet]
+                    ws.reset_dimensions()
+                    cell = next(iter(next(iter(ws.iter_rows(r, r, c, c)), ())), None)
+                    for ref in by_sheet[sheet][r, c]:
+                        out[ref] = (f"{ref} in {file} is a formula without a stored result. Let Excel or LibreOffice open and save the file, then run this again."
+                                    if getattr(cell, "data_type", "") == "f" else f"{ref} in {file} is empty. Give the cell that holds the figure.")
+    return out
+
+
+_DIVIDES = re.compile(r"[0#?],+(?![0#?,])")                                        # 0.0,, is in millions
+
+
+def _bare(fmt):
+    """A number format without what it only writes: words in quotes, colours and currencies."""
+    return re.sub(r'"[^"]*"|\\.|\[[^\]]*\]', "", str(fmt))
+
+
+def _heading_scale(cell, money):
+    """What a cell is in by its number format, its row, its column and, for money, by what stands over the table. None: nothing says."""
+    shown = _amounts_read(_written(1, cell["fmt"])[0], True)
+    if _DIVIDES.search(_bare(cell["fmt"])):
+        return 1.0
+    if shown and shown[0][1] > 1:
+        return shown[0][1]
+    near = next((x for x in map(_scale_said, cell["near"]) if x), None)
+    if near or not money:
+        return near
+    return cell["block"][-1] if cell["block"] else next(iter(cell["above"])) if len(cell["above"]) == 1 else None
+
+
+def _in_form(v, form):
+    """A loss is "EUR -1.6m" here, as in the words of a deck: in "-EUR 1.6m" a line could end behind the minus."""
+    text, number = _written(v, form)
+    return re.sub(rf"^-((?:{_CUR_CODES})\s)", r"\1-", text), number
+
+
+def _cell_figure(ref, file, cell, form):
+    """(text, number) of a cell in its own number format, or in form. Raises ValueError with what to do instead."""
+    where, v = f"{ref} in {file}", cell["value"]
+    if cell["error"]:
+        raise ValueError(f"{where} holds the error {v}. Repair the workbook first.")
+    if isinstance(v, str):
+        try:
+            v = float(v)                                     # a number stored as text
+        except ValueError:
+            pass
+        if isinstance(v, float) and math.isfinite(v):
+            pass
+        elif not _looked_up(str(cell["value"])):
+            raise ValueError(f'{where} holds the words "{str(cell["value"]).strip()[:60]}", no figure. Give the cell that holds the figure.')
+        elif form:
+            raise ValueError(f'{where} is a text, "{cell["value"].strip()[:60]}", so it takes no form. Leave the third item out.')
+        else:
+            return re.sub(r"\s+", " ", cell["value"]).strip(), None
+    if isinstance(v, bool) or not isinstance(v, (int, float)):
+        said = str(v).removesuffix(" 00:00:00")[:40]
+        raise ValueError(f"{where} holds {said}, no amount. Write a date, a time or a yes in the words yourself.")
+    if not form:
+        return _written(v, cell["fmt"])
+    form, unquoted = str(form), _bare(form)
+    if not re.search(r"[0#]|General", unquoted):
+        raise ValueError(f'"{form}" is no form for {where}. Write one such as "EUR 0.0m", "#,##0" or "0.0%".')
+    if ";" in unquoted or _DIVIDES.search(unquoted):         # written as Excel does it
+        return _written(v, form)
+    # A unit written plainly in the form is a wish, so the figure is turned into it. In quotes it is Excel's, and only written.
+    plain = _amounts_read(_written(1, unquoted)[0], True)
+    want, money = (plain[0][1], plain[0][4]) if plain else (1.0, False)
+    if "%" in unquoted and "%" not in _bare(cell["fmt"]) and any(re.search(r"%|\bper ?cent\b", x, re.I) for x in cell["near"]):
+        if 0 < abs(v) <= 1:
+            raise ValueError(f"""{where} holds {v:.6g} under a heading in %. Write the form as '{form.replace("%", '"%"')}' for {v:.6g}%, or as '{form};-{form}' for {v * 100:.6g}%.""")
+        return _in_form(v / 100, form)
+    if want == 1:
+        return _in_form(v, form)
+    has = _heading_scale(cell, money) or (1.0 if abs(v) >= 1e6 else None)
+    if has is None and abs(v) >= 1000:
+        unit = re.search(r"[^0#?.,]*$", unquoted)[0]
+        base = form[:len(form) - len(unit)]
+        raise ValueError(f"""{where} holds {v:,.10g} and no heading says in what. Write the form as '{base}{"," * max(1, round(math.log(want, 1000)))}{unit}' to divide it, or as '{base}"{unit}"' to write it as it stands.""")
+    return _in_form(v * (has or want) / want, form)
+
+
 PROOFS = ("numbers", "bars", "line", "bridge", "table", "compare", "timeline", "steps", "picture", "text")
 _NO_SPACE = re.compile(r"[\u3040-\u30ff\u31f0-\u31ff\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff\uff66-\uff9f\u0e00-\u0eff\u1000-\u109f\u1780-\u17ff]")
 
@@ -148,24 +403,61 @@ class Deck:
         self._layouts()
 
     def figures(self, table):
-        """One table of the deck's figures: f = d.figures({"revenue 2026": "EUR 8.9m", "staff": "120"}). Returns a dict of
-        names to the text to write. May be called again to add more."""
+        """One table of the deck's figures: f = d.figures({"revenue 2026": ("model.xlsx", "Valuation!B21"), "staff": "120", "gap": ("8 points", "26 - 18")}).
+        A figure is a text, a text with its sum, or a cell, written as the cell shows it or in a form given as the third item:
+        ("model.xlsx", "Valuation!B21", "EUR 0.0m"). Returns a dict of names to the text to write. May be called again to add more."""
         self._figures_called = True
-        hows = self.__dict__.setdefault("_fig_how", {})
-        for name, val in dict(table).items():
-            how = None
-            if isinstance(val, (tuple, list)) and len(val) == 2:     # (text to write, how it came about)
+        hows, cells, table = self.__dict__.setdefault("_fig_how", {}), self.__dict__.setdefault("_fig_cells", {}), dict(table)
+        taken = self._from_cells({str(name): val for name, val in table.items() if _is_cell(val)})
+        for name, val in table.items():
+            how, number, heading, cell = None, None, None, taken.get(str(name)) if _is_cell(val) else None
+            if cell:
+                val, number, heading, how, cells[str(name)] = cell
+            elif isinstance(val, (tuple, list)) and len(val) == 2:     # (text to write, how it came about)
                 val, how = val[0], str(val[1])
             key, text = str(name), str(val)
+            if not cell:
+                cells.pop(key, None)
             norm = re.sub(r"\s+", "", key.lower())
             old_name, old_val = self._fig_norms.setdefault(norm, (key, text))
             if _norm_fig_text(text) != _norm_fig_text(old_val) and not _same_amounts(text, old_val):
                 note = (max(1, len(self.pages)), f'the figure "{old_name}" has two values, {old_val} and {text}')
                 self.notes += [note] * (note not in self.notes)
-            self._figs[key] = text
+            self._figs[key] = _figure(text, key, how, number, heading)
             self._given.append((key, text))
             hows[key] = how
         return self._figs
+
+    def _from_cells(self, asked):
+        """{name: (text, number, what its headings say it is in, origin, (file, cell, stored value))} for figures given as cells. Every one that can't be taken is in one error."""
+        out, wrong, books = {}, [], {}
+        for name, val in asked.items():
+            books.setdefault(str(val[0]).strip(), []).append((name, str(val[1]).strip(), val[2] if len(val) == 3 else None))
+        for file, wanted in books.items():
+            path = file if os.path.isfile(file) else next((m for m in self.material if re.split(r"[\\/]", m)[-1] == file and os.path.isfile(m)), file)
+            why, read = "", {}
+            if not re.search(r"\.xl[st][xm]$", file, re.I):
+                why = f"{file} is no .xlsx workbook. Save it as .xlsx, or write the figure as a text."
+            elif not os.path.isfile(path):
+                why = f"there is no file {file} in the folder the script runs in. Give its path as in d.given()."
+            else:
+                try:
+                    read = _read_cells(path, dict.fromkeys(ref for _, ref, _ in wanted))
+                except Exception as e:
+                    why = f"{file} can't be read ({type(e).__name__}). It may be damaged or locked with a password: save it again as .xlsx."
+            for name, ref, form in wanted:
+                try:
+                    cell = why or read[ref]
+                    if isinstance(cell, str):
+                        raise ValueError(cell)
+                    text, number = _cell_figure(ref, file, cell, form)
+                    at = ref.replace("$", "") if "!" in ref else f"{cell['sheet']}!{ref.replace('$', '')}"
+                    out[name] = text, number, _heading_scale(cell, True), f"{file}, {at}", (file, at, None if number is None else float(cell["value"]))
+                except ValueError as e:
+                    wrong.append(f'd.figures(), "{name}": {e}')
+        if wrong:
+            raise ValueError("\n".join(wrong[:8]) + (f"\nand {len(wrong) - 8} more" if len(wrong) > 8 else ""))
+        return out
 
     def given(self, *files, text=""):
         """The files the figures come from, relative to the folder the script runs in. text: the lines with a figure that the person wrote in the chat."""
