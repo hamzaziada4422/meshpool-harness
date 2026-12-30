@@ -4929,8 +4929,9 @@ def _book_facts(path, need):
                 continue
             budget -= size
             wants = need.wants if need is not None and size > _BOOK_ALL else None
+            kept = {}                                            # {cell: how many times more is stored than its format shows}
 
-            def rows(part=part, wants=wants, sheet=sheet):
+            def rows(part=part, wants=wants, sheet=sheet, kept=kept):
                 times = {}
                 for no, cells in _sheet_rows(z, part, strings, wants):
                     got = {}
@@ -4950,6 +4951,8 @@ def _book_facts(path, need):
                                 got[col] = _Cell("p", said, period=said) if said else None
                                 continue
                             shown, raw, step = _formatted(v, f)
+                            if f.by >= 1000:
+                                kept[no, col] = f.by
                             year = v == int(v) and 1900 <= v <= 2100 and not (f.unit or f.cur or f.scale or f.places)
                             got[col] = _Cell("n", str(int(v)) if year else shown, raw, step, f.unit, f.cur, f.scale, str(int(v)) if year else "")
                         elif t == "d":
@@ -4970,6 +4973,8 @@ def _book_facts(path, need):
             try:
                 for x in _grid(_joined_down(rows(), joined) if joined else rows(), "" if _NO_SHEET_NAME.fullmatch(sheet) else sheet):
                     when = f", {x.period}" if x.period and x.period not in x.label else ""
+                    if (x.row, x.col) in kept and x.value == x.raw:          # "#,##0," shows 231 for 231,000, and no heading says thousands
+                        x.value, x.step = x.raw * kept[x.row, x.col], x.step * kept[x.row, x.col]
                     out.append(_Fact("", f"{sheet}!{_col_name(x.col)}{x.row}", f"{x.label}{when}: {x.shown}".lstrip(", :"), x.words, x.value, x.step, x.unit, x.cur, x.period, x.raw, x.more, x.label, x.shown, x.end, x.names, x.row, x.col))
             except _Unread:
                 raise
