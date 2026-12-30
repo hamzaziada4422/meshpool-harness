@@ -675,3 +675,28 @@ Revenue grew 17% despite a 2% drop in volume.
 Revenue rose 4% in the last month of 2026.""".splitlines())
 def test_right_sentences_are_never_called_wrong(here, say):
     _judge(_traced(_slide(say), PLAN), 0)
+
+
+@pytest.mark.parametrize("vals,totals,want", [([10.5, -1.6, 0.8, 9.7], (0, 3), 0), ([10.5, -1.6, 0.8, 9.2], (0, 3), 1), ([10.5, -1.6, 8.9, 0.8, 9.2], (0, 2, 4), 1), ([10.5, -1.6, 0.8, 9.2], (0,), 0)])
+def test_the_waterfall_of_powerpoint_itself(here, vals, totals, want):
+    """Its totals are marked in the file. Without a mark the last bar is one more step, as PowerPoint draws it."""
+    from lxml import etree
+    from pptx import Presentation
+    from pptx.opc.package import Part
+    from pptx.opc.packuri import PackURI
+    cx = "http://schemas.microsoft.com/office/drawing/2014/chartex"
+    pts = lambda row: "".join(f'<cx:pt idx="{i}">{v}</cx:pt>' for i, v in enumerate(row))
+    names = ["Budget", *(f"Step {i}" for i in range(1, len(vals) - 1)), "Actual"]
+    marks = "".join(f'<cx:idx val="{i}"/>' for i in totals)
+    xml = (f'<cx:chartSpace xmlns:cx="{cx}" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><cx:chartData><cx:data id="0"><cx:strDim type="cat"><cx:lvl ptCount="{len(vals)}">{pts(names)}</cx:lvl></cx:strDim>'
+           f'<cx:numDim type="val"><cx:lvl ptCount="{len(vals)}" formatCode="0.0">{pts(vals)}</cx:lvl></cx:numDim></cx:data></cx:chartData><cx:chart><cx:title><cx:tx><cx:rich><a:p><a:r><a:t>EBITDA, EUR m</a:t></a:r></a:p></cx:rich></cx:tx></cx:title>'
+           f'<cx:plotArea><cx:plotAreaRegion><cx:series layoutId="waterfall"><cx:dataId val="0"/><cx:layoutPr><cx:subtotals>{marks}</cx:subtotals></cx:layoutPr></cx:series></cx:plotAreaRegion></cx:plotArea></cx:chart></cx:chartSpace>')
+    prs = Presentation()
+    s = prs.slides.add_slide(prs.slide_layouts[5])
+    part = Part(PackURI("/ppt/charts/chartEx1.xml"), "application/vnd.ms-office.chartex+xml", s.part.package, xml.encode())
+    rid = s.part.relate_to(part, "http://schemas.microsoft.com/office/2014/relationships/chartEx")
+    s.shapes._spTree.append(etree.fromstring(
+        f'<mc:AlternateContent xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"><mc:Choice Requires="cx1" xmlns:cx1="http://schemas.microsoft.com/office/drawing/2015/9/8/chartex"><cx:chart xmlns:cx="{cx}" '
+        f'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" r:id="{rid}"/></mc:Choice></mc:AlternateContent>'))
+    wrong = _wrong(prs)
+    assert len(wrong) == want and (not want or "9.7" in wrong[0]), wrong
