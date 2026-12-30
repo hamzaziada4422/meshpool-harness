@@ -279,8 +279,9 @@ def _hold(model, base, mp3, prompt=""):
     if task and any(t.budget > 0 for t in task.chain()):
         # Allow 100 tokens per second of the fixed-rate MP3, plus the prompt and reply.
         seconds = len(mp3) * 8 / (MP3_KBPS * 1000)
-        tokens = math.ceil(seconds * 100)
-        most = usage.budget_cost(model, {"in": tokens + len(prompt.encode("utf-8")) + 16, "out": MAX_TOKENS}, base)
+        tokens = math.ceil(seconds * 100) + len(prompt.encode("utf-8")) + 16
+        most = max(usage.budget_cost(model, {"in": tokens, "cache_write": written, "out": MAX_TOKENS}, base)
+                   for written in (0, tokens))                               # storing the sound can cost more than reading it
     try:
         res = usage.reserve(model, base=base, task=task, usd=most) if task else usage.Reservation()
     except usage.BudgetExceeded:
@@ -321,7 +322,9 @@ def _count(model, base, key, reply, held, *, failed=""):
                           "price_src": "unknown", "peak_hour": False, "saved": None})
         usage.record(model, raw, base=base, source="audio", task=task, reservation=res, extra=extra,
                      served=str(reply.get("model") or ""))
-        usage.flush()                        # on disk before the text is given: another process may hold the limit
+        saved = threading.Thread(target=usage.flush, daemon=True)            # on disk before the text is given: another
+        saved.start()                                                        # process may hold the limit. A usage file
+        saved.join(5)                                                        # that is in use does not keep the text back.
     except Exception as e:  # noqa: BLE001 - a transcript survives an accounting error
         swallowed(RuntimeError(EP.redact_key(f"{type(e).__name__}: {e}", key)), "transcribe._count")
 
@@ -388,6 +391,17 @@ def _post_stt(model: str, mp3: bytes, language: str = "") -> str:
     return EP.redact_key(text.strip(), key)
 
 
+def _whole(answer) -> bytes:
+    """The body of an answer. One that is all there is used although it was announced as longer: it was paid for."""
+    try:
+        return answer.read()
+    except http.client.IncompleteRead as e:
+        with contextlib.suppress(ValueError):
+            if isinstance(json.loads(e.partial), dict):
+                return e.partial
+        raise
+
+
 def _send(req, model, base, key, mp3, prompt="", *, raw: bool = False):
     from meshpool_harness.core import endpoint as EP
     last = None
@@ -397,7 +411,7 @@ def _send(req, model, base, key, mp3, prompt="", *, raw: bool = False):
             try:
                 with EP.urlopen(req, timeout=300) as r:
                     answered = True
-                    data = r.read().decode("utf-8", errors="replace")
+                    data = _whole(r).decode("utf-8", errors="replace")
                 try:                         # some services answer JSON whatever response_format says
                     reply = json.loads(data)
                 except ValueError:
@@ -648,8 +662,11 @@ def write_transcript(path, out: Path | None = None, language: str = "") -> Path:
     text = transcribe(p, language)
     dest = Path(out) if out else p.with_name(p.stem + ".transcript.md")
     if text.startswith(LIMIT_MARK + "\n"):
-        part, n = dest.with_name(dest.stem + ".incomplete" + dest.suffix), 1      # never in the place of a finished one
+        n = 1
         while True:
+            tail = f".incomplete{f' ({n})' if n > 1 else ''}{dest.suffix}"        # never in the place of a finished one
+            stem = dest.stem.encode("utf-8")[:255 - len(tail.encode("utf-8"))].decode("utf-8", "ignore")
+            part = dest.with_name(stem + tail)
             try:
                 with open(part, "x", encoding="utf-8") as f:                      # nor of any other file
                     f.write(text + "\n")
@@ -659,7 +676,6 @@ def write_transcript(path, out: Path | None = None, language: str = "") -> Path:
                     if part.read_text(encoding="utf-8", errors="replace") == text + "\n":
                         break
             n += 1
-            part = dest.with_name(f"{dest.stem}.incomplete ({n}){dest.suffix}")
         raise RuntimeError(f"The spending limit was reached before the end. What was read is in {part.name}.")
     dest.write_text(text + "\n", encoding="utf-8")
     return dest

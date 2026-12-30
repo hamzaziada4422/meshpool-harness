@@ -5,6 +5,7 @@ import contextlib
 import http.client
 import json
 import threading
+import time
 import urllib.error
 from io import BytesIO
 from types import SimpleNamespace
@@ -659,3 +660,70 @@ def test_an_invalid_price_does_not_block_a_recording_without_a_limit(monkeypatch
     TX.set_transport(chat=lambda body: _reply("Part words.", prompt_tokens=10))
     with usage.bind(usage.start_task("room", budget_usd=0)):
         assert "Part words." in TX.transcribe(path)
+
+
+def test_a_part_holds_room_at_the_price_of_a_cache_write_when_that_is_dearer(monkeypatch, tmp_path):
+    path = _sound(monkeypatch, tmp_path, count=2, part=b"x" * 120_000)
+    monkeypatch.setattr(TX, "WORKERS", 1)
+    monkeypatch.setenv("MH_PRICES", '{"test-chat":{"in":1,"out":1,"cache_write":20}}')
+    TX.set_transport(chat=lambda body: _reply("Part words.", prompt_tokens=1500,
+                                              prompt_tokens_details={"cache_write_tokens": 1500}))
+    task = usage.start_task("room", budget_usd=0.08)
+    with usage.bind(task):
+        text = TX.transcribe(path)
+    assert text.count("Part words.") == 1 and task.spent() == pytest.approx(0.03)
+
+
+class _Short(BytesIO):
+    """An answer that ends before the length it was announced with."""
+
+    def read(self, *a):
+        raise http.client.IncompleteRead(super().read(), 5)
+
+
+@pytest.mark.parametrize("whole", [True, False])
+def test_a_whole_answer_with_a_wrong_length_is_used_and_not_asked_for_again(monkeypatch, whole):
+    data, asked = json.dumps(_reply("Good words.", prompt_tokens=40, completion_tokens=8)).encode(), []
+
+    def urlopen(*a, **k):
+        asked.append(1)
+        return _Short(data if whole else data[:-9]) if len(asked) == 1 else BytesIO(data)
+
+    monkeypatch.setattr(endpoint, "urlopen", urlopen)
+    monkeypatch.setattr(TX.time, "sleep", lambda s: None)
+    assert TX._post_chat("test-chat", b"sound") == "Good words."
+    assert len(asked) == (1 if whole else 2)
+    assert [(r["in"], bool(r.get("failed"))) for r in _records()] == ([(40, False)] if whole else [(0, True), (40, False)])
+
+
+def test_the_words_do_not_wait_long_for_a_usage_file_that_is_in_use(monkeypatch):
+    free, real = threading.Event(), usage.fsio.file_lock
+
+    @contextlib.contextmanager
+    def busy(path, *a, **k):
+        free.wait(timeout=60)
+        with real(path, *a, **k):
+            yield
+
+    monkeypatch.setattr(usage.fsio, "file_lock", busy)
+    TX.set_transport(chat=lambda body: _reply("Good words.", prompt_tokens=40))
+    start = time.monotonic()
+    try:
+        assert TX._post_chat("test-chat", b"sound") == "Good words."
+        assert time.monotonic() - start < 20
+    finally:
+        free.set()
+    assert [r["in"] for r in _records()] == [40]
+
+
+@pytest.mark.parametrize("stem", ["n" * 240, "ت" * 120])
+def test_an_unfinished_text_is_kept_when_its_name_would_be_too_long(monkeypatch, tmp_path, stem):
+    said = ["One.", "Two."]
+    monkeypatch.setattr(TX, "transcribe", lambda path, language="": TX.LIMIT_MARK + "\n" + said[0])
+    for _ in range(2):
+        with pytest.raises(RuntimeError, match="What was read is in"):
+            TX.write_transcript(tmp_path / f"{stem}.mp3")
+        said.pop(0)
+    kept = list(tmp_path.glob("*incomplete*.md"))
+    assert sorted(p.read_text(encoding="utf-8").split("\n")[1] for p in kept) == ["One.", "Two."]
+    assert all(len(p.name.encode()) <= 255 for p in kept)
