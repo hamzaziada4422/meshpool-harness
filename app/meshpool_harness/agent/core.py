@@ -4432,6 +4432,26 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
             return made, "made"
         return sent, "sent"
 
+    def _changed_outside(self) -> str:
+        """The line that names the files this chat wrote which somebody or something else changed since (deck_state.changed),
+        "" for none. 30 Dec 2026: a line renamed in Excel was gone, because the writer ran its first script again. It
+        only tells; nothing is held back. Where another chat worked in the folder at the same time, only a file this chat
+        speaks of counts as its own."""
+        try:
+            cp = getattr(self, "checkpoint", None)
+            if cp is None or self._office_live_host():
+                return ""
+            from meshpool_harness import deck_state as DS
+            got = cp.changed_since(DS.FILES)
+            if not all(sure for _, sure in got):
+                said = "\n".join(str(x) for m in self.messages if m.get("role") == "assistant" for x in
+                                 [m.get("content"), *((c.get("function") or {}).get("arguments") for c in m.get("tool_calls") or [])])
+                got = [(p, sure) for p, sure in got if sure or Path(p).name in said or json.dumps(Path(p).name)[1:-1] in said]
+            return DS.changed([p for p, _ in got], code=self.profile == "code")
+        except Exception as e:  # noqa: BLE001 - a note never blocks a message
+            swallowed(e, "agent.core._changed_outside")
+            return ""
+
     def deck_followup_for(self, asked: str) -> str:
         """That deck when the message's words ask to change it ("fix the funnel", "no gray text"), else "". Only the
         slide guard reads it (_slide_by_hand): the model hears of the deck and gets its tools with every message."""
@@ -5491,6 +5511,7 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
         if deck:
             from meshpool_harness import deck_state as DS
             body += DS.note(deck, self.root, asked, how)      # the deck as it is now; the model chooses the tool
+        body += self._changed_outside()              # a file of this chat that holds something else now than it left
         lean = self._lean() or self._bare_codex()
         if self.profile == "code" and not self.plan and not lean and os.environ.get("MH_KEEP_NOTE", "1") != "0" \
                 and _KEEP.search(text):

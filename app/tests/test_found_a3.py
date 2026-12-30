@@ -262,3 +262,183 @@ def test_in_a_whole_chat_the_workbook_made_after_the_deck_is_it(made, proj):  # 
     ask(s, m, "now the same as an Excel file")
     said = ask(s, m, "make it shorter")
     assert IT not in said and "Board.pptx" in said and "November.xlsx" in said
+
+
+# ---------- p11: others of the same kind -------------------------------------------------------------------------------------
+def test_a_report_in_a_subfolder_with_an_arabic_name_changed_in_the_apps_own_editor(proj, monkeypatch):  # noqa: F811
+    from meshpool_harness.ui import workbench as W
+    m = Model(monkeypatch, [runs("import os\nos.makedirs('تقارير', exist_ok=True)\n"
+                                 "open('تقارير/تقرير نوفمبر.md', 'w', encoding='utf-8').write('# نوفمبر\\nالإيجار 1200\\n')\n"), "Made it."])
+    s = chat(proj)
+    ask(s, m, "write the November report")
+    assert told(s, m, "is it good?") == ""
+    monkeypatch.setattr(W, "known_roots", lambda: [proj])
+    W.write_file(str(proj), "تقارير/تقرير نوفمبر.md", "# نوفمبر\nالإيجار 1350\n")
+    assert "تقرير نوفمبر.md" in told(s, m, "now a memo")
+
+
+def test_a_file_put_in_its_place_under_the_same_name(made, proj):  # noqa: F811
+    """They sent the workbook to a colleague and saved the answer over it, with the older date the mail gave it."""
+    import openpyxl
+    s, m = made("November.xlsx")
+    (proj / "November.xlsx").unlink()
+    wb = openpyxl.Workbook()
+    wb.active.append(["Line", "Checked by Petra"])
+    wb.save(proj / "November.xlsx")
+    os.utime(proj / "November.xlsx", (1_000_000, 1_000_000))
+    assert "November.xlsx" in told(s, m)
+
+
+def test_the_line_stays_until_the_chat_works_in_the_changed_file(made, proj):  # noqa: F811
+    s, m = made("sales.csv")
+    by_hand(proj / "sales.csv")
+    assert "sales.csv" in told(s, m, "how many branches are there?")
+    assert "sales.csv" in told(s, m, "and in total?"), "the old script would still write over it"
+    m.replies[:] = [runs("open('sales.csv', 'a').write('Zamalek,700\\n')\n", "r2"), "Added."]
+    assert "sales.csv" in told(s, m, "add Zamalek with 700")
+    text = (proj / "sales.csv").read_text(encoding="utf-8")
+    assert "Smouha,940" in text and "Zamalek,700" in text
+    assert told(s, m, "thanks") == ""
+
+
+def test_undo_gives_the_persons_version_back_and_it_is_still_named(made, proj):  # noqa: F811
+    s, m = made("sales.csv")
+    by_hand(proj / "sales.csv")
+    m.replies[:] = [runs(TABLE, "r2"), "Done."]                    # a writer that runs the old script all the same
+    ask(s, m, "one more time")
+    assert "Smouha" not in (proj / "sales.csv").read_text(encoding="utf-8")
+    s.revert(s.cp.turns()[-1]["n"])
+    assert "Smouha" in (proj / "sales.csv").read_text(encoding="utf-8")
+    assert "sales.csv" in told(s, m, "so, a memo")
+
+
+def test_in_a_code_chat_a_programs_own_result_is_left_out(proj, monkeypatch):  # noqa: F811
+    from tests.test_found_a2 import KINDS
+    m = Model(monkeypatch, [runs(TABLE + "open('report.py', 'w').write('x = 1\\n')\n"), "Made it."])
+    s = chat(proj, KINDS[1])
+    ask(s, m, "write report.py and run it")
+    (proj / "report.py").write_text("x = 2\n", encoding="utf-8")
+    assert told(s, m, "next") == "", "source code is read again before it is changed"
+    by_hand(proj / "sales.csv")
+    line = told(s, m, "now the tests")
+    assert "sales.csv" in line and "report.py" not in line and line.endswith(DS.OWN_RESULT)
+
+
+# ---------- p11: what must stay quiet -----------------------------------------------------------------------------------------
+def test_what_the_app_itself_writes_at_the_end_of_a_reply_is_no_change(proj, monkeypatch):  # noqa: F811
+    """A script leaves formulas without results; the app writes the results in before the reply ends."""
+    code = ("import openpyxl\nwb = openpyxl.Workbook()\nws = wb.active\nws.append(['Line', 'EGP'])\nws.append(['Rent', 1200])\n"
+            "ws.append(['Parts', 800])\nws.append(['Total', '=SUM(B2:B3)'])\nwb.save('Costs.xlsx')\n")
+    m = Model(monkeypatch, [runs(code), "Made it."])
+    s = chat(proj)
+    ask(s, m, "a workbook with a total")
+    assert told(s, m) == ""
+
+
+def test_a_file_written_before_stop_is_the_chats_own(proj, monkeypatch):  # noqa: F811
+    from tests.test_found_a2 import stopped
+    m = Model(monkeypatch, [runs(TABLE), stopped(None), "Stopped."])
+    s = chat(proj)
+    m.replies[1] = stopped(s)
+    ask(s, m, "a table of the branches")
+    assert (proj / "sales.csv").is_file()
+    assert told(s, m, "give me what you have") == ""
+
+
+def _cp(tmp_path, name="one"):
+    from meshpool_harness.checkpoints import Checkpoints
+    root = tmp_path / "folder"
+    root.mkdir(exist_ok=True)
+    return root, Checkpoints(str(root), tmp_path / name, mode="journal", shared=tmp_path / "shared")
+
+
+def _turn(cp, write, end=True):
+    cp.begin_turn("t")
+    with cp.tool("bash", {}):
+        write()
+    if end:
+        cp.end_turn()
+
+
+def _named(cp):
+    return cp.changed_since(DS.FILES)
+
+
+def test_after_a_crash_nothing_is_said_about_the_file_that_was_being_written(tmp_path):
+    root, cp = _cp(tmp_path)
+    f = root / "a.csv"
+    _turn(cp, lambda: f.write_text("1"), end=False)
+    f.write_text("1, and the rest the script wrote after the app was killed")
+    _, again = _cp(tmp_path)
+    again.begin_turn("continue")
+    assert _named(again) == []
+    with again.tool("bash", {}):
+        f.write_text("2")
+    again.end_turn()
+    f.write_text("3")
+    assert _named(again) == [("a.csv", True)], "once written again it is known again"
+
+
+def test_a_file_undo_could_not_take_back_is_still_the_chats_own(tmp_path, monkeypatch):
+    """Excel held the file during Undo: it keeps the text of the turn that is gone from the list."""
+    from meshpool_harness import winlock
+    root, cp = _cp(tmp_path)
+    a, b = root / "a.csv", root / "b.csv"
+    _turn(cp, lambda: (a.write_text("1"), b.write_text("1")))
+    _turn(cp, lambda: (a.write_text("2"), b.write_text("2")))
+    monkeypatch.setattr(winlock, "held", lambda p: str(p).endswith("a.csv"))
+    with pytest.raises(ValueError):
+        cp.revert_to_before(2)
+    assert _named(cp) == []
+    cp.revert_to_before(2)
+    assert (a.read_text(), b.read_text()) == ("2", "1") and _named(cp) == []
+    a.write_text("their own")
+    assert _named(cp) == [("a.csv", True)]
+
+
+@pytest.mark.parametrize("rule", ["*.csv\n", ""])
+def test_a_file_undo_does_not_track_is_not_named_nor_one_deleted_by_the_chat(tmp_path, rule):
+    root, cp = _cp(tmp_path)
+    (root / ".gitignore").write_text(rule, encoding="utf-8")
+    f = root / "a.csv"
+    _turn(cp, lambda: f.write_text("1"))
+    if not rule:
+        _turn(cp, f.unlink)
+    f.write_text("theirs")
+    assert _named(cp) == []
+
+
+def test_only_the_rights_of_a_file_changed(tmp_path):
+    root, cp = _cp(tmp_path)
+    f = root / "a.csv"
+    _turn(cp, lambda: f.write_text("1"))
+    f.chmod(0o600)
+    assert _named(cp) == []
+
+
+def test_two_chats_at_work_in_one_folder(tmp_path):
+    """The record of a step holds what the other chat wrote during it: such a file is not surely this chat's."""
+    root, one = _cp(tmp_path)
+    _, two = _cp(tmp_path, "two")
+    mine, other = root / "mine.csv", root / "other.csv"
+    one.begin_turn("t")
+    two.begin_turn("t")
+    with one.tool("bash", {}):
+        with two.tool("bash", {}):
+            mine.write_text("1")
+            other.write_text("1")
+    one.end_turn()
+    two.end_turn()
+    mine.write_text("2")
+    other.write_text("2")
+    assert sorted(_named(one)) == [("mine.csv", False), ("other.csv", False)]
+
+
+def test_of_two_chats_files_only_the_one_this_chat_speaks_of_is_named(proj):  # noqa: F811
+    from tests.test_look_review import agent
+    a, _ = agent(proj)
+    a.checkpoint = type("Cp", (), {"changed_since": lambda self, kinds: [("مبيعات.csv", False), ("other.csv", False)]})()
+    a.messages.append({"role": "assistant", "content": None, "tool_calls": [
+        {"id": "1", "type": "function", "function": {"name": "bash", "arguments": '{"command": "python3 make.py > \\u0645\\u0628\\u064a\\u0639\\u0627\\u062a.csv"}'}}]})
+    line = a._changed_outside()
+    assert "مبيعات.csv" in line and "other.csv" not in line

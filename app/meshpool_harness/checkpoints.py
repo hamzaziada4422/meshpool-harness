@@ -774,6 +774,34 @@ class Checkpoints:
             pass
         return None
 
+    def changed_since(self, kinds: tuple) -> list:
+        """The files of these kinds (".xlsx", ...) that hold something else now than this chat's last change to them left:
+        [(path, sure)], the latest turn first. Nothing is written. sure is False when another chat worked in the folder at
+        the same time and the file may be that chat's. Not listed: a file that is gone, one whose content Undo does not
+        know, and one written around a turn that was cut off (its last write was never booked)."""
+        with self._lk:
+            idx = self._load()
+            turns = [t for t in idx["turns"] if self._done(t)]
+            undone = [x.get("post") or {} for x in idx.get("unfinished") or []] + [idx.get("back") or {}]
+        surely = {c["path"] for t in turns for c in t.get("changed") or [] if not c.get("ambiguous")}
+        rules, seen, out = _ignore_rules(self.root), set(), []
+        for t in reversed(turns):
+            if t.get("incomplete"):
+                break
+            try:
+                post = self._pre_post(t)[1]
+            except ValueError:                     # the record of an old turn is damaged: nothing can be said
+                break
+            for path in (c["path"] for c in t.get("changed") or []):
+                if path in seen or not path.lower().endswith(kinds) or any(x.startswith(("~$", ".")) for x in path.split("/")):
+                    continue
+                seen.add(path)
+                left, now = _hashed(post.get(path)), _hashed(self._value_of(path, rules, store=False))
+                # what an Undo put back, or could not take back, is no change from outside
+                if left and now and now != left and now not in {_hashed(x.get(path)) for x in undone}:
+                    out.append((path, path in surely))
+        return out
+
     def _has(self, sha: str) -> bool:
         return (self.objects / sha[:2] / sha[2:]).exists()
 
