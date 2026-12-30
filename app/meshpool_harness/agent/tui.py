@@ -667,6 +667,10 @@ class Terminal:
             from meshpool_harness.web import rest_line
             self._flush_text()
             self.p(st.dim("  " + rest_line(ev)))
+        elif t == "stronger_model":                 # a deck or a financial model on an economy model (core/build_model.py)
+            from meshpool_harness.core.build_model import line
+            self._flush_text()
+            self.p(st.dim("  " + line(ev)))
         elif t == "plan":
             self._plan(ev.get("entries") or [])
         elif t == "usage":

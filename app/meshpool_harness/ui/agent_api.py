@@ -24,6 +24,7 @@ from meshpool_harness.agent import mcp as M
 from meshpool_harness.agent.core import SESSIONS, Agent
 from meshpool_harness.agent import goal as GL
 from meshpool_harness import harnesses as HR
+from meshpool_harness.core import build_model as BM
 from meshpool_harness.core import usage
 from meshpool_harness.harnesses.acp import ACPAgent
 from meshpool_harness.harnesses.pi_rpc import PiAgent
@@ -197,10 +198,12 @@ RESUME_CONN_WAIT_S = 5
 _CONN_RE = re.compile(r"HTTP 0|Can't reach |Couldn't reach|connection problem|timed out|urlopen error|did not answer|"
                       r"getaddrinfo|Name or service not known|connection (?:reset|lost)|stream ended|cut off", re.I)
 
+_MAKES_SLIDES = re.compile(r"(?:^|[^a-z])(?:make_deck|add_slides)$")      # a step's name, however the agent writes it
 _REPLY = ("assistant", "reply_trim")        # the words of an answer, and the same answer corrected
 _KEEP = {"user", "assistant", "reply_trim", "reply_superseded", "reply_continues", "offer", "tool_end", "interrupted", "error", "turn_end", "approval", "approval_done",
          "checkpoint", "status", "plan", "check", "checks_line", "task_receipt", "insight", "review", "retry_ok",
-         "review_round", "steps_retried", "goal_check", "goal_rubric", "steps_failed", "files", "job", "changed", "search_rest"}
+         "review_round", "steps_retried", "goal_check", "goal_rubric", "steps_failed", "files", "job", "changed", "search_rest",
+         "stronger_model"}
 # A step's files, for "a later step redid it" (Session._mark_retried_steps): names with an extension in its summary.
 # The ending is looked for first and the name is read back from it: one pattern for both took minutes on a page with a
 # picture inside it (300 KB without a blank), and every other chat stood still meanwhile.
@@ -1447,8 +1450,65 @@ class Session:
             from meshpool_harness import web as WEB  # an outside engine searches through meshpool's web server, and only
             if rest := WEB.rest_event(self, ev["output"]):      # the words come here (meshpool's own agent tells it itself)
                 self.emit(rest)
+        if t == "tool_start" and _MAKES_SLIDES.search(str(ev.get("name") or "")):
+            if told := self._stronger_model():       # a deck begins and the message's words had not said so
+                self.emit(told)
         if offer:                                    # the reply offered a folder: the app shows the button under it
             self.emit({"type": "offer", "action": "add_folder", "label": "Add a folder"})
+
+    # ---- the model for decks and financial models (core/build_model.py)
+    def _build_turn(self, text: str) -> dict | None:
+        """This turn makes a deck or a financial model, or not: the agent works on the model chosen for that, for this turn
+        alone. The notice to show under the message when none is chosen and the chat's is an economy model."""
+        try:
+            with self.lock:
+                before = [{"role": e["type"], "content": e.get("text")} for e in self.events[-400:]
+                          if e.get("type") in ("user", "assistant") and not e.get("gone")]
+            makes = BM.builds(self._ask_behind(text), before)
+            if self.harness.get("type") not in ("acp", "pi"):
+                self.agent._turn_makes = makes           # Agent._send takes it from there
+            elif hasattr(self.agent, "use_for_turn"):
+                self.agent.use_for_turn(self._runs_here(BM.chosen()) if makes else "")
+            return self._stronger_model() if makes else None
+        except Exception as e:  # noqa: BLE001 - the work goes on, on the chat's model
+            swallowed(e, "ui.agent_api.Session._build_turn")
+            return None
+
+    def _runs_here(self, model: str) -> str:
+        """The model, when this chat's outside agent can run it (as set_model has it), else ""."""
+        from meshpool_harness import providers as PV
+        if not model or self.harness.get("models") != "meshpool":
+            return ""                                    # an agent with an account and models of its own
+        prov, only = PV.split(model)[0], self.harness.get("providers") or [self.harness.get("provider") or ""]
+        return model if prov in only or only == [""] else ""
+
+    def _stronger_model(self) -> dict | None:
+        """The notice that a stronger model makes decks and financial models better: for an economy model, once per model on
+        this computer, never when one is chosen already and never in a scheduled run, where nobody reads it."""
+        try:
+            if self.scheduled or BM.setting() or self.harness.get("models") != "meshpool":
+                return None
+            have = self.agent.current_model()
+            if not BM.economy(have) or not BM.tell_once(have):
+                return None
+            return {"type": "stronger_model", "have": have, "offer": BM.offer(have)}
+        except Exception as e:  # noqa: BLE001 - a notice never holds the work up
+            swallowed(e, "ui.agent_api.Session._stronger_model")
+            return None
+
+    def set_build_model(self, model: str):
+        """The notice's button: the model for decks and financial models from the next one on, in every chat."""
+        from meshpool_harness import policy as POL
+        from meshpool_harness import providers as PV
+        model = str(model or "").strip()
+        if not model:
+            raise ValueError("Choose a model first.")
+        prov, bare = PV.split(POL.enforce_model(model))
+        known = _known_models(prov)
+        if known is not None and bare not in known:
+            raise ValueError(f"The endpoint does not offer a model named {model}. Pick one from the model list.")
+        C.write({BM.KEY: model})
+        HR.apply_env({BM.KEY: model})
 
     def _keep_lease(self) -> None:
         """A run that works, or waits to go on, keeps its scheduled task claimed: another process must not start it too."""
@@ -3266,6 +3326,7 @@ class Session:
                     self.agent._expect_gen = gen0     # a Stop since the message was taken ends this turn at once
                 elif self.harness.get("type") in ("acp", "pi"):
                     threading.Thread(target=self._watch_outside, args=(token,), daemon=True).start()
+                told = self._after_user = self._build_turn(text)
                 if images:
                     self.agent.send(body, images=images)
                 else:
@@ -3276,6 +3337,8 @@ class Session:
                         self.agent.send(body, images=images)
                     else:
                         self.agent.send(body)
+                    if told and not any(e.get("type") == "stronger_model" for e in self.events[ev0:]):
+                        self.emit(told)                # it went with the failed attempt
                 try:
                     from meshpool_harness.hrouter import outcomes as OUT
                     OUT.log_turn(self, getattr(self, "_turn_route", None), u0, ev0=ev0,
@@ -5515,6 +5578,8 @@ def session_action(sid: str, act: str, b: dict) -> dict:
         s.set_mode(b.get("mode", "ask"))
     elif act == "model":
         s.set_model(b.get("model", ""), check=True)
+    elif act == "build_model":
+        s.set_build_model(b.get("model", ""))
     elif act == "harness":
         s.switch_harness(b.get("harness", ""))
     elif act == "route":
