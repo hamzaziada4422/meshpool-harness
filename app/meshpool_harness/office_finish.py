@@ -558,7 +558,7 @@ def _cell_rules(p: Path, out: dict) -> None:
                 left.append(x)
         elif rule == "X6" and check == "circular_reference" and (of("circular") or (meant := _circle_meant(p)) is not None):
             if not of("circular") and not meant:
-                circle += new or cells
+                circle += [c for c in cells if c not in circle]
         else:
             left.append(x)
     asks += [_question("X6", "circular reference", circle)] if circle else []
@@ -793,6 +793,7 @@ def _line(x: dict) -> str:
         out += f" Repair: {put} in {fix.get('cell') or x['where']}."
     if moves:
         out += f" With that, {moves}." if put is not None else f" Put right, {moves}."
+        out += f" {str(x['effect_why']).rstrip('.')}." if x.get("effect_why") else ""
     elif x.get("effect") is not None:
         out += " It changes none of the main results today."
     elif "effect" in x:

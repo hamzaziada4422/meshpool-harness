@@ -74,6 +74,12 @@ def test_a_fault_that_is_left_is_in_the_answer_with_its_cell_and_its_effect(tmp_
     assert _names(note, "Model!D2") and "model.xlsx" in note and "Net 2027" in note and re.search(r"\b21\b", note), note
 
 
+def test_what_the_figures_of_an_effect_do_not_show_is_said_with_them(tmp_path, monkeypatch):
+    found = {**_finding(), "effect_why": "Covenant (Summary!B3) says Breach today and Pass with the repair"}
+    sent, note = _turn(tmp_path, monkeypatch, [[found]])
+    assert "Breach today" in sent[0] and "instead of 21. Covenant" in note, note
+
+
 def test_a_fault_that_is_left_is_not_said_again_when_the_reply_says_it(tmp_path, monkeypatch):
     _, note = _turn(tmp_path, monkeypatch, [[_finding()]], reply="The model is in model.xlsx. Model!D2 still grows from 2025; with the right year Net 2027 is 23.475 and not 21.")
     assert not _names(note, "Model!D2"), note

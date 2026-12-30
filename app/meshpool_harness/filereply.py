@@ -858,15 +858,14 @@ def point(x: dict, name: str, lang: str = "en") -> str:
     out = say["left" if fault and not x.get("keep") else "at"].format(w=w, f=name, odd=odd(x, i))
     fix = x.get("fix") or {}
     put = f"`{fix['formula']}`" if fix.get("formula") else _number(fix["value"], lang) if fix.get("value") is not None else ""
-    moves = effect(x, lang)
+    moves, why = effect(x, lang), re.sub(r", so the effect .*$", "", str(x.get("effect_why") or "").strip().rstrip("."))      # (the reasons are English)
     if moves:
-        out += say["with"].format(x=put, e=moves) if put else say["mended"].format(e=moves)
+        out += (say["with"].format(x=put, e=moves) if put else say["mended"].format(e=moves)) + (f". {_code(why)}" if why and not i else "")
     else:
         out += say["should"].format(x=put) if put else ""
         if x.get("effect") is not None:
             out += say["nothing"]
         elif "effect" in x:                                   # worked out for this finding, and it could not be
-            why = str(x.get("effect_why") or "").strip().rstrip(".")
             out += say["unknown"] + (f" ({_code(why)})" if why and not i else "")
     if x.get("before"):
         return out + "." + (say["before"] if fault else say["ask"])
