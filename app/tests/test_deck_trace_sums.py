@@ -457,6 +457,34 @@ def test_a_series_that_is_not_bound_by_the_rule_is_never_accused(here, vals, pla
     _judge(_over_time(vals, plan, **more), 0)
 
 
+# ------------------------------------------------------------------------------- the sum of a figure, and assumptions
+@pytest.mark.parametrize("text,how,gives", [("EUR 12.5m", "8.9 + 1.6 + 1.0", "11.5"), ("9.4x", "8.9 / 1.6", "5.56"), ("1,250", "50 * 20", "1,000")])
+def test_other_sums_that_do_not_give_their_figure(here, text, how, gives):
+    faults, said = saved(_deck(_say(f"the change came to {text}"), {"change": (text, how)}), "sum.pptx")
+    assert len(faults) == 1 and points_at(faults, text, gives, how) and said.count("its sum gives") == 1, said          # not a second time as a note
+
+
+def test_a_wrong_sum_of_a_figure_no_slide_shows_stays_a_note(here):
+    d = _deck(figures={"change": ("25%", "(10.5 - 8.9) / 10.5")})
+    faults, said = saved(d, "unused.pptx")
+    assert faults == [] and "its sum gives 15.24%" in said
+
+
+def test_a_stated_assumption_is_traced_and_marked(here):
+    d = _deck(_say("the move costs EUR 40k"), {"move": ("EUR 40k", "assumed")}, source="Management accounts; rent assumed at EUR 90k")
+    saved(d, "assumed.pptx")
+    assert [t.by for t in d._trace.found if t.item.shown == "EUR 40k"] == ["assumed"]
+
+
+def test_the_sum_of_the_writer_does_not_excuse_the_wrong_years(here):
+    """The formula gives what is written, and is itself wrong: three years where there are four."""
+    write_files(here, LONG)
+    d = _deck(_say("revenue grew 8.0% a year from 2022 to 2026"), {"growth": ("8.0%", "(8.94 / 7.10) ** (1 / 3) - 1")}, files=("long.csv",),
+              rows=[["Revenue", "7.1", "8.9"], ["EBITDA", "1.0", "1.6"], ["Net debt", "3.4", "2.8"]], head=["EUR m", "2022", "2026"])
+    faults, _ = saved(d, "years.pptx")
+    assert len(faults) == 1 and points_at(faults, "8.0%", "5.9%", "4 years"), faults
+
+
 TWO = "North held a share of 20% in 2025 and South a share of 10%."
 
 

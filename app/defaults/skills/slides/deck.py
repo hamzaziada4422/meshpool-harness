@@ -648,10 +648,9 @@ class Deck:
                 if got is None:
                     unreadable[key] = how
                 elif _sum_differs(text, got):
-                    number, _, percent = _plain_figure(text)
-                    value = min((got, got * 100.0), key=lambda v: abs(abs(v) - number)) if percent else got
-                    note = (at, f'the figure "{key}" says {text}, its sum gives {value:,.{4 if percent else 10}g}{"%" * percent} ({how})')
-                    self.notes += [note] * (note not in self.notes)
+                    said = f"its sum gives {_sum_said(text, got)} ({how})"
+                    note = (at, f'the figure "{key}" says {text}, {said}')
+                    self.notes += [note] * (note not in self.notes and not any(said in what for _, what in self.faults))          # on a slide it is a fault, with its place
         if unreadable:
             names = ", ".join(f'"{key}" ("{how}")' for key, how in list(unreadable.items())[:5])
             self.notes.append((at, f'{bad_sum} {names}. Write the sum like "25 + 15".'))
@@ -854,6 +853,13 @@ def _sum_differs(text, got):
         return False
     number, step, _ = shown
     return not any(abs(abs(got) * 1000.0 ** k * h - number) <= step * (1 + 1e-9) for k in range(-4, 5) for h in (1.0, 100.0, 0.01))
+
+
+def _sum_said(text, got):
+    """What a sum gives, written like the figure it was given for."""
+    number, _, percent = _plain_figure(text)
+    value = min((got, got * 100.0), key=lambda v: abs(abs(v) - number)) if percent else got
+    return f'{value:,.{4 if percent else 10}g}{"%" * percent}'
 
 
 def _looked_up(text):
@@ -6160,6 +6166,20 @@ def _follow(rule, line, known, pages, rules, shown_names):
     return ((len(right), -1, bool(rule.fact)), rule, start[3], right if len(right) >= enough else [], [], [(s[3], v) for s, v in off]) if len(right) >= enough or moved and (linked or rule.slide) else None
 
 
+def _sums_given(out, said):
+    """A figure of d.figures() whose own sum gives something else, where the slides show it."""
+    for c, a, worth in said:
+        how = str(c.get("how") or "")
+        got = _safe_sum(how) if how and not c.get("file") and _looks_sum(how) else None
+        if got is None or not _sum_differs(c["text"], got):
+            continue
+        hits = [t for t in out if t.state == "untraced" and t.item.unit == a.unit and _curs_agree(t.item.cur, a.cur) and abs(abs(t.item.value) - abs(worth)) <= 1e-9 * abs(worth) + 1e-9]
+        names = _words_in(_level(str(c.get("name") or "")))
+        mine = [t for t in hits if names & t.item.words] or (hits if len({t.item.words for t in hits}) == 1 else hits[:1])
+        for t in mine:
+            _refute(t, "sum", f"its sum gives {_sum_said(c['text'], got)} ({how})", _sum_said(c["text"], got))
+
+
 def _fit_each_other(out, known, pages, said):
     charts, tables = {}, {}
     for t in out:
@@ -6172,6 +6192,11 @@ def _fit_each_other(out, known, pages, said):
     _tables_fit(tables, known, pages)
     _charts_fit(charts, known, pages)
     _said_fits(out, known, pages)
+    _sums_given(out, said)
+    for t in out:                                                # "team projection at 1.5 points a year" in the source line: the rate is said to be assumed
+        x = t.item
+        if t.state == "untraced" and any(_ASSUMED.search(s) and any(a.unit == x.unit and a.raw * (a.scale or 1.0) == x.value and _curs_agree(a.cur, x.cur) for a in _amounts_in(_level(s))) for s in pages[x.slide].sources):
+            _prove(t, "assumed", "the source line says it is assumed")
 
 
 def _worth_said(f):
