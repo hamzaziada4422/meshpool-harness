@@ -143,3 +143,19 @@ def test_a_word_file_with_macros_or_a_template_is_read_whatever_its_name(tmp_pat
             new.writestr(n, types if n == "[Content_Types].xml" else z.read(n))
     out = docread.extract(tmp_path / name)
     assert "pack your desk" in out and "limit of the reader" not in out and "is really" not in out
+
+
+# ---------------------------------------------------------------- a long PDF
+def test_the_part_that_was_read_is_said_after_every_cut(tmp_path):
+    from meshpool_harness.agent import office_mcp_server as OS
+    p = tmp_path / "long.pdf"
+    BF.contract(p, 120)
+    out = docread.extract(p)
+    assert "Showing pages 1 to 80; 40 more pages" in out
+    short = docread.extract(p, max_chars=20_000)
+    last = int(re.search(r"Showing pages 1 to (\d+); (\d+) more pages", short)[1])
+    assert f"## Page {last + 1}" in short and f"## Page {last + 2}" not in short and f'pages="{last + 1}-' in short.split("[... cut")[1]
+    cut = OS._capped(out, p)
+    note = cut.split("characters not shown here")[1]
+    assert "pages 1 to 80" in note and "40 pages after" in note and 'pages="81-120"' in note
+    assert "whole text" in OS._capped("a\n" * 9000, p)

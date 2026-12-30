@@ -1761,8 +1761,11 @@ def _capped(text: str, src: Path, what: str = "", guide: str = "") -> str:
     tail = tail[tail.find("\n") + 1:] if "\n" in tail[:-1] else tail
     hint = (" For a workbook, read_document with range=\"'Sheet name'!A17:F24\" returns just those cells, values and "
             "formulas; recalc_and_read returns them recalculated." if src.suffix.lower() in (".xlsx", ".xlsm") else "")
+    part = re.search(r"(?m)^Showing pages 1 to (\d+); (\d+) more pages .*$", text[:4000])      # a long PDF: "whole" is not all of it
+    whole = "whole text" if not part else f"text of pages 1 to {part[1]} (not of the {part[2]} pages after them)"
+    hint = f" {part[0]}" if part else hint
     return (f"{head}\n\n[... {len(text) - len(head) - len(tail):,} of {len(text):,} characters not shown here. The "
-            f"whole text is in {shown} in this chat's folder ({f}): read it with read_file, in parts by line "
+            f"{whole} is in {shown} in this chat's folder ({f}): read it with read_file, in parts by line "
             f"number.{hint}]" + (f"\n{guide}" if guide else "") + f"\n...\n{tail}")
 
 
