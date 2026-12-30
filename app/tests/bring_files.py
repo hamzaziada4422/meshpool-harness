@@ -353,19 +353,24 @@ def picture(b) -> None:
     Image.new("RGB", (500, 300), "white").save(b, "PNG")
 
 
-def ole(*streams: str) -> bytes:
-    """An old binary Office container with these parts, all empty: enough to say what it is, nothing to read."""
+def ole(*streams: str, data: bytes = b"") -> bytes:
+    """An old binary Office container with these parts, all empty but the first (data): enough to say what it is."""
+    data = data and data.ljust(4096, b"\0")                       # shorter parts are kept in another way
+    n_data = -(-len(data) // 512)
     import struct
     free, end, none = 0xFFFFFFFF, 0xFFFFFFFE, 0xFFFFFFFF
     head = b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1" + b"\0" * 16 + struct.pack("<HHHHH6xIIIIIIIII", 0x3E, 3, 0xFFFE, 9, 6, 0, 1, 1, 0, 4096, end, 0, end, 0)
     head += struct.pack("<I", 0) + struct.pack("<I", free) * 108
-    fat = struct.pack("<II", 0xFFFFFFFD, end) + struct.pack("<I", free) * 126
+    n_dir = -(-(len(streams) + 1) // 4)
+    chain = [0xFFFFFFFD, *range(2, 1 + n_dir), end, *range(2 + n_dir, 1 + n_dir + n_data), *([end] if data else [])]
+    fat = struct.pack(f"<{len(chain)}I", *chain) + struct.pack("<I", free) * (128 - len(chain))
 
-    def entry(name, kind, child=none, right=none):
+    def entry(name, kind, child=none, right=none, start=end, size=0):
         n = (name + "\0").encode("utf-16-le")
-        return n.ljust(64, b"\0") + struct.pack("<HBBIII", len(n), kind, 1, none, right, child) + b"\0" * 36 + struct.pack("<III", end, 0, 0)
-    ents = [entry("Root Entry", 5, child=1)] + [entry(s, 2, right=i + 2 if i + 1 < len(streams) else none) for i, s in enumerate(streams)]
-    return head + fat + b"".join(ents) + b"\0" * 128 * (-len(ents) % 4)
+        return n.ljust(64, b"\0") + struct.pack("<HBBIII", len(n), kind, 1, none, right, child) + b"\0" * 36 + struct.pack("<III", start, size, 0)
+    ents = [entry("Root Entry", 5, child=1)] + [entry(s, 2, right=i + 2 if i + 1 < len(streams) else none, start=1 + n_dir if data and not i else end,
+                                                    size=len(data) if not i else 0) for i, s in enumerate(streams)]
+    return head + fat + b"".join(ents) + b"\0" * 128 * (-len(ents) % 4) + data
 
 
 def without(data: bytes, *names: str, **put: bytes) -> bytes:
@@ -391,6 +396,10 @@ def web_pdf_cut(p: Path) -> None:
     p.write_bytes(whole.replace(b"\n", b"\n1 0 obj\n<< /Linearized 1 /L %d /N 3 >>\nendobj\n" % len(whole), 1)[:-60])
 
 
+# the first records of an Excel 97 workbook with a password: its start, then the one that holds the password's check
+LOCKED_BOOK = (b"\x09\x08\x10\x00\x00\x06\x05\x00\xbb\x0d\xcc\x07\x00\x00\x00\x00\x06\x00\x00\x00" + b"\x2f\x00\x36\x00\x01\x00\x01\x00\x01\x00" + b"\x5a" * 48)
+
+
 def _put(make):
     return lambda p: p.write_bytes(make() if callable(make) else make)
 
@@ -403,12 +412,13 @@ MORE_BROKEN = {
     "half zip": ("files.zip", _put(lambda: _bytes_of(word)[:9000])), "noise pptx": ("noise.pptx", _put(b"\x07\x9c\x00\x11" * 900)),
     "locked odt": ("locked.odt", locked_odt), "locked docx": ("locked.docx", _put(ole("EncryptionInfo", "EncryptedPackage"))),
     "locked xlsx named csv": ("figures.csv", _put(ole("EncryptionInfo", "EncryptedPackage"))),
+    "locked old xls": ("old.xls", _put(ole("Workbook", data=LOCKED_BOOK))), "locked old xls named xlsx": ("new.xlsx", _put(ole("Workbook", data=LOCKED_BOOK))),
     "locked pdf named docx": ("contract.docx", locked), "half docx named pdf": ("letter.pdf", _put(lambda: _bytes_of(word)[:9000])),
     "old word named pdf": ("memo.pdf", _put(ole("WordDocument", "1Table"))), "rar named docx": ("pack.docx", _put(b"Rar!\x1a\x07\x01\0" + b"\x9c\0" * 900)),
     "empty pptx": ("empty.pptx", lambda p: __import__("pptx").Presentation().save(str(p))),
     "empty xlsx": ("empty.xlsx", lambda p: __import__("openpyxl").Workbook().save(p)),
     "blank pdf": ("blank.pdf", lambda p: _blank(p)), "empty txt": ("empty.txt", _put(b"")),
-    "word with only a picture": ("scan.docx", lambda p: _picture_word(p))}
+    "odt with only a picture": ("scan.odt", lambda p: _picture_odt(p))}
 
 
 def _blank(p: Path) -> None:
@@ -417,6 +427,13 @@ def _blank(p: Path) -> None:
     for _ in range(3):
         w.add_blank_page(595, 842)
     w.write(str(p))
+
+
+def _picture_odt(p: Path) -> None:
+    with zipfile.ZipFile(p, "w") as z:
+        z.writestr("mimetype", "application/vnd.oasis.opendocument.text")
+        z.writestr("content.xml", "<office:document-content xmlns:office='o' xmlns:draw='d'><draw:image/></office:document-content>")
+        z.writestr("Pictures/1.png", _bytes_of(picture))
 
 
 def _picture_word(p: Path) -> None:
@@ -433,6 +450,8 @@ MORE_MISNAMED = {
     "book named xls.pdf": ("items.pdf", _put(lambda: _bytes_of(book)), "Excel", "Item 3"),
     "book named txt": ("items.txt", _put(lambda: _bytes_of(book)), "Excel", "Item 3"),
     "slides named docx": ("board.docx", lambda p: deck_file(p), "PowerPoint", "Three branches"),
+    "pdf named html": ("terms.html", _put(lambda: _contract_bytes(1)), "PDF", "delivers the goods"),
+    "slides named log": ("board.log", lambda p: deck_file(p), "PowerPoint", "Three branches"),
     "pdf named xlsx": ("terms.xlsx", _put(lambda: _contract_bytes(1)), "PDF", "delivers the goods"),
     "pdf named csv": ("terms.csv", _put(lambda: _contract_bytes(1)), "PDF", "delivers the goods"),
     "pdf named jpg": ("terms.jpg", _put(lambda: _contract_bytes(1)), "PDF", "delivers the goods"),
@@ -494,6 +513,7 @@ def more_right(folder) -> dict[str, Path]:
         z.writestr("mimetype", "application/epub+zip")
         z.writestr("a.xhtml", "<html><body><p>Chapter one</p></body></html>")
     deck(folder / "80 pages.pdf", 80)
+    _picture_word(folder / "photo.docx")
     _photo_deck(folder / "photos.pdf")
     return {x.name: x for x in sorted(folder.iterdir())}
 

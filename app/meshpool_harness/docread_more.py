@@ -795,9 +795,9 @@ def _ole_kind(p: Path) -> str:
     return ""
 
 
-def content(p: Path) -> str:
+def content(p: Path, head: bytes | None = None) -> str:
     """The ending that fits what is in a file, from its first bytes (and a zip's list of names); "" when they don't say."""
-    head = head_of(p)
+    head = head_of(p) if head is None else head
     if head.startswith(b"%PDF-"):
         return ".pdf" if _OBJECT.search(head) else ""
     if head.startswith(b"PK\x03\x04"):
@@ -820,16 +820,17 @@ def content(p: Path) -> str:
     return ".html" if _PAGE.match(text) else ".txt" if text else ""
 
 
-def misnamed(p: Path) -> str:
+def misnamed(p: Path, head: bytes | None = None) -> str:
     """The ending a file should have, when its name says one kind and its content is clearly another; else "". A right file
-    of any kind gives "": .docm is Word, .xps and .sketch are zips, and a text file may talk about "%PDF-1.7"."""
+    of any kind gives "": .docm is Word, .xps and .sketch are zips, and a text file may talk about "%PDF-1.7".
+    head: the file's start, when the caller has read it already."""
     ext = p.suffix.lower()
     if not p.is_file() or is_part(p) or ext in SQLITE | TAR | PACKED | _PROGRAM:
         return ""
     from meshpool_harness.transcribe import MEDIA_EXT
     if ext in MEDIA_EXT:
         return ""
-    real, name = content(p), _same(ext)
+    real, name = content(p, head), _same(ext)
     if not real or real == name:
         return ""
     text = real in (".txt", ".html", ".rtf")
@@ -902,7 +903,7 @@ def _for_person(p: Path, sees: bool) -> list[str]:
         return [for_name(cannot(as_kind), as_kind.name, p.name)]
     if kind in (".doc", ".ppt"):
         return [docread.old_office(p, kind)]
-    wrong = docread._protected(p) or bomb(p, kind) or _trouble(p, kind)
+    wrong = (None if real else docread._protected(p)) or bomb(p, kind) or _trouble(p, kind)
     if wrong:
         return [wrong]
     out = []
@@ -963,6 +964,17 @@ def odf_locked(z: zipfile.ZipFile) -> bool:
     try:
         return b"encryption-data" in z.read("META-INF/manifest.xml")
     except KeyError:
+        return False
+
+
+def odf_sealed(p: Path) -> bool:
+    """An OpenDocument file with a password: its parts are encrypted, and were read as pages of noise."""
+    if p.suffix.lower() not in _ODF:
+        return False
+    try:
+        with zipfile.ZipFile(p) as z:
+            return odf_locked(z)
+    except (OSError, zipfile.BadZipFile):
         return False
 
 

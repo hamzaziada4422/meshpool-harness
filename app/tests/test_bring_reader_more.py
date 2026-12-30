@@ -34,7 +34,7 @@ def _one(tmp_path, table, case) -> Path:
 def test_the_person_hears_one_sentence_with_a_next_step(tmp_path, case):
     p = _one(tmp_path, BF.MORE_BROKEN, case)
     said = MORE.for_person(p, False)
-    if case == "word with only a picture":                                 # known only when the whole file is read
+    if case == "odt with only a picture":                                  # known only when the whole file is read
         assert said == []
         return
     assert len(said) == 1 and p.name in said[0] and DO.search(said[0]) and not TECH.search(said[0]) and str(tmp_path) not in said[0], said
@@ -106,27 +106,14 @@ def test_every_new_sentence_is_in_both_languages_word_for_word(tmp_path):
     assert all(MORE._name_of(k).bits[0][1] in en and MORE._name_of(k).bits[0][1] in ar for k in MORE.IS)
 
 
-GOOD_TEXT = {
-    "sentences": BF.CLAUSE * 4,
-    "contents": "\n".join(f"{i}. Terms of payment {'.' * 90} {i + 3}" for i in range(1, 25)),
-    "form": "\n".join(f"Name of the tenant: {'_' * 60}" for _ in range(20)),
-    "table of figures": "\n".join("Revenue 1,250 1,310 1,402 (18.3%)" for _ in range(20)),
-    "Chinese": "本合同由双方于二零二五年签订并自签字之日起生效" * 30,
-    "German": "Die Lieferantenbewertungsrichtlinie gilt für Einkaufsgenossenschaften. " * 12,
-    "Arabic": "يلتزم المورد بتسليم البضاعة خلال عشرة أيام من تاريخ الطلب. " * 12,
-    "lost its spaces": "TheSupplierdeliversthegoodstothewarehouse." * 20}
-
-
-@pytest.mark.parametrize("case", GOOD_TEXT)
-def test_real_text_is_trusted(case):
-    from meshpool_harness import pdfpages
-    assert pdfpages.layer_problem(GOOD_TEXT[case]) == ""
-
-
-@pytest.mark.parametrize("text", ["x7 4 9q 2 1 8 3z 5 " * 60, "ab�� c�d�� " * 60, "#$ %& *( )@ !~ ^| " * 60, "a b c d e f g h " * 60])
-def test_a_damaged_layer_is_still_seen(text):
-    from meshpool_harness import pdfpages
-    assert pdfpages.layer_problem(text)
+# ---------------------------------------------------------------- what the reader gives (extract)
+@pytest.mark.parametrize("case", [x for x in BF.MORE_BROKEN if " named " not in x])
+def test_the_reader_gives_one_sentence_without_a_class_name_or_a_path(tmp_path, case):
+    p = _one(tmp_path, BF.MORE_BROKEN, case)
+    out = docread.extract(p)
+    assert isinstance(out, docread.Unread) and out.strip().count("\n") == 0 and p.name in out and DO.search(out), out
+    assert not TECH.search(out) and str(tmp_path) not in out and "meshpool-read-" not in out, out
+    assert case == "odt with only a picture" or [str(x) for x in MORE.for_person(p)] == [str(out)]           # the person hears the same
 
 
 @pytest.mark.parametrize("main", ["application/vnd.ms-word.document.macroEnabled.main+xml", "application/vnd.ms-word.template.macroEnabledTemplate.main+xml",
@@ -143,6 +130,50 @@ def test_a_word_file_with_macros_or_a_template_is_read_whatever_its_name(tmp_pat
             new.writestr(n, types if n == "[Content_Types].xml" else z.read(n))
     out = docread.extract(tmp_path / name)
     assert "pack your desk" in out and "limit of the reader" not in out and "is really" not in out
+
+
+@pytest.mark.parametrize("case", ["locked odt", "locked pdf"])
+def test_turning_a_locked_file_into_another_kind_says_the_same(tmp_path, case):
+    from meshpool_harness import convert_notes
+    name, make = {"locked pdf": ("a.pdf", BF.locked), **BF.MORE_BROKEN}[case]
+    make(tmp_path / name)
+    said = convert_notes.locked(tmp_path / name)
+    assert said == str(docread.extract(tmp_path / name)) and "password-protected" in said and DO.search(said)
+
+
+def test_a_file_nobody_may_open_says_so(tmp_path, monkeypatch):
+    BF.contract(tmp_path / "a.pdf", 1)
+
+    def no(*a, **k):
+        raise PermissionError(13, "Permission denied", str(tmp_path / "a.pdf"))
+    monkeypatch.setattr(docread, "_pdf_read", no)
+    out = docread.extract(tmp_path / "a.pdf")
+    assert "not allowed to open" in out and "Close the program" in out and not TECH.search(out) and str(tmp_path) not in out
+
+
+def test_the_readers_limit_and_a_missing_part_name_no_class(tmp_path, monkeypatch):
+    BF.word(tmp_path / "a.docx")
+
+    def limit(*a, **k):
+        raise ValueError(f"boom at {tmp_path}")
+
+    def gone(*a, **k):
+        raise ImportError("No module named 'docx'")
+    for fake, said in ((limit, "limit of the reader, not a damaged file"), (gone, "a part of this install is missing")):
+        monkeypatch.setattr(docread, "_docx", fake)
+        out = docread.extract(tmp_path / "a.docx")
+        assert said in out and not TECH.search(out) and "No module" not in out and str(tmp_path) not in out, out
+
+
+def test_a_pdf_only_browsers_open_is_read(tmp_path, monkeypatch):
+    from meshpool_harness import pdfium_lock as PL
+    BF.contract(tmp_path / "a.pdf", 2)
+
+    def no(*a, **k):
+        raise ValueError("invalid literal")
+    monkeypatch.setattr(PL, "reader", no)
+    out = docread.extract(tmp_path / "a.pdf")
+    assert "delivers the goods" in out and "## Page 2" in out and "2 pages" in out
 
 
 # ---------------------------------------------------------------- a long PDF
@@ -176,3 +207,26 @@ def test_a_model_that_cannot_look_is_not_told_to_look(tmp_path, monkeypatch):
         out = docread.extract(tmp_path / n)
         assert "choose a model that can" in out and "copy with real text" in out, out
         assert "view_output" not in out and "Look at the pages" not in out and "Settings, Features" not in out, out
+
+
+GOOD_TEXT = {
+    "sentences": BF.CLAUSE * 4,
+    "contents": "\n".join(f"{i}. Terms of payment {'.' * 90} {i + 3}" for i in range(1, 25)),
+    "form": "\n".join(f"Name of the tenant: {'_' * 60}" for _ in range(20)),
+    "table of figures": "\n".join("Revenue 1,250 1,310 1,402 (18.3%)" for _ in range(20)),
+    "Chinese": "本合同由双方于二零二五年签订并自签字之日起生效" * 30,
+    "German": "Die Lieferantenbewertungsrichtlinie gilt für Einkaufsgenossenschaften. " * 12,
+    "Arabic": "يلتزم المورد بتسليم البضاعة خلال عشرة أيام من تاريخ الطلب. " * 12,
+    "lost its spaces": "TheSupplierdeliversthegoodstothewarehouse." * 20}
+
+
+@pytest.mark.parametrize("case", GOOD_TEXT)
+def test_real_text_is_trusted(case):
+    from meshpool_harness import pdfpages
+    assert pdfpages.layer_problem(GOOD_TEXT[case]) == ""
+
+
+@pytest.mark.parametrize("text", ["x7 4 9q 2 1 8 3z 5 " * 60, "ab�� c�d�� " * 60, "#$ %& *( )@ !~ ^| " * 60, "a b c d e f g h " * 60])
+def test_a_damaged_layer_is_still_seen(text):
+    from meshpool_harness import pdfpages
+    assert pdfpages.layer_problem(text)

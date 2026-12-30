@@ -141,5 +141,6 @@ def through_libreoffice(p: Path):
             if Path(made).is_file():
                 yield Path(made)
                 return
-    raise ValueError(f"no sheet could be read from it ({why.rstrip('.') or 'an unusual workbook format'}). It is not empty: "
+    from meshpool_harness.docread_more import Plain
+    raise Plain(f"no sheet could be read from it ({why.rstrip('.') or 'an unusual workbook format'}). It is not empty: "
                      "ask the user to save it again as an Excel Workbook (.xlsx)")
