@@ -864,6 +864,7 @@ class Logic(Parts, More):
         for x in b.cells.values():
             if x.typed and x.v and not W.period(x.v):
                 own, cur = b.unit(x)
+                cur = (b.money(x) or (cur,))[0] if cur else cur        # a format that hides thousands: the figure is held in single units
                 if own in ("money", "") and (cur and cur[1] >= 1e3 or not cur and b.is_money(x)):
                     typed[(cur[1] if cur else 0, "" if cur else x.sheet)].append(x)
         for (scale, _), xs in typed.items():
@@ -873,7 +874,7 @@ class Logic(Parts, More):
             top, nxt = xs[-1], abs(xs[-2].v)
             step = next((s for s in (1e6, 1e3) if abs(top.v) >= (200 if scale else 1e5) * nxt and abs(top.v) / s <= 20 * nxt and abs(top.v) / s >= 0.001 * nxt), None)
             if step:
-                unit = "in " + {1e3: "thousands", 1e6: "millions", 1e9: "billions"}[scale] if scale else "like the other amounts"
+                unit = "in " + _SCALES.get(scale, f"units of {scale:,.0f}") if scale else "like the other amounts"
                 self.say("scale", top, f"{show(top.v)} stands in a model kept {unit}", f"The next largest amount is {show(nxt)}, so this one is in another unit",
                          f"Write {top.v / step:,.6g}", level="question" if self._noted(top) else None, fix=float(f"{top.v / step:.12g}"))
         for t in self._tables("period"):
@@ -886,10 +887,26 @@ class Logic(Parts, More):
                         if c is not None and k:
                             self.say("scale", x, f"{show(x.v)} stands between {show(a.v)} and {show(c.v)}", "One period is in another scale than the rest of its row",
                                      "Put the whole row in one unit", level="question" if self._noted(x) else None, fix=float(f"{x.v / k if r > 1 else x.v * k:.12g}"))
+                self._ends(t, [c for c in cs if not b.is_ratio(c)])
         for x in b.cells.values():
             if x.typed:
                 self._percent(x)
         self._mixed_units()
+
+    def _ends(self, t: Table, cs: list) -> None:
+        """The first or the last period of a row, a thousand times the figures beside it: 310,000 in a row of 310."""
+        if len(cs) < 3 or len(cs) != len({c.key for c in cs}):
+            return
+        for x, near in ((cs[-1], cs[-2:-4:-1]), (cs[0], cs[1:3])):
+            a, c = (abs(y.v) for y in near)
+            k = next((k for k in (1e3, 1e6) if k / 2 < abs(x.v) / a < k * 2 or k / 2 < a / abs(x.v) < k * 2), None)
+            if not x.typed or k is None or not 0.5 < a / c < 2:
+                continue
+            large = abs(x.v) > a
+            rest = max((abs(y.v) for ln in t.lines for y in ln.cells.values() if y.num and not self.b.is_ratio(y) and (y.typed and y.key != x.key or y.tree is not None and x.key not in self._behind(y, 6))), default=0)
+            sure = large and rest and abs(x.v) >= 20 * rest
+            self.say("scale", x, f"{show(x.v)} stands beside {show(near[0].v)} and {show(near[1].v)}", "One period is in another scale than the rest of its row" + (f", and no other amount of the table is above {show(rest)}" if sure else ""),
+                     "Put the whole row in one unit", level="fault" if sure and not self._noted(x) else "question", fix=float(f"{x.v / k if large else x.v * k:.12g}"))
 
     def _percent(self, x: Cell) -> None:
         """8 typed where the model reads 0.08, or basis points used as they stand."""
@@ -959,17 +976,33 @@ class Logic(Parts, More):
         return "fault" if len(near) >= 2 and small >= 0.7 * len(near) else ""
 
     def _scale(self, y: Cell) -> tuple | None:
-        """The currency and scale of an amount. A difference of two amounts in one currency is in that currency, whatever its
-        name says: "Dollar rate effect", in EGP. A product of two cells that both name one currency, dollars times the dollar rate, is
-        in another one."""
-        parts = [self.b.cells.get(n[1:4]) for _, n in terms(y.tree) if n[0] == "r" and not n[7]] if y.tree is not None else []
-        of = {self.b.scale(z) for z in parts if z is not None and z.num} if len(parts) >= 2 else set()
-        if len(of) == 1 and None not in of:
-            return of.pop()
-        own = self.b.scale(y)
-        for n in walk(y.tree) if own and own[0] and y.tree is not None else ():
-            if n[0] == "o" and n[1] == "*" and all(self._names(side, own[0]) for side in n[2:4]):
+        """((currency, scale), who says so) of an amount as graph.money gives it. A difference of two amounts in one currency is in that currency,
+        whatever its name says: "Dollar rate effect", in EGP. A product of two cells that both name one currency, dollars times the dollar rate, is
+        in another one. An amount that is worked out with an exchange rate, or said to be converted, may stand in either: nothing is known."""
+        b = self.b
+        if y.key not in self._units_of:
+            self._units_of[y.key] = None
+            self._units_of[y.key] = self._scale_of(y)
+        return self._units_of[y.key]
+
+    def _scale_of(self, y: Cell) -> tuple | None:
+        b = self.b
+        parts = [b.cells.get(n[1:4]) for _, n in terms(y.tree) if n[0] == "r" and not n[7]] if y.tree is not None else []
+        of = {self.b.money(z) for z in parts if z is not None and z.num} if len(parts) >= 2 else set()
+        if len({m and m[0] for m in of}) == 1 and None not in of:
+            return min(of, key=lambda m: m[1])
+        own = b.money(y)
+        if own is None:
+            return None
+        head = b.named(y)[2]
+        if W._has(f"{b.name(y)} | {b.section(*y.key)} | {b.beside(y)} | {head.text if head is not None else ''}", W.CONVERTED):
+            return None
+        if y.tree is not None:
+            if any(b.kind(z) == "fx" for z in b.reads(y)[:40]):
                 return None
+            for n in walk(y.tree) if own[0][0] else ():
+                if n[0] == "o" and n[1] == "*" and all(self._names(side, own[0][0]) for side in n[2:4]):
+                    return None
         return own
 
     def _names(self, n, currency: str) -> bool:
@@ -978,37 +1011,142 @@ class Logic(Parts, More):
         return any((self.b.scale(z) or ("",))[0] == currency for z in cells if z is not None and z.num)
 
     def _mixed_units(self) -> None:
-        """Amounts in two currencies or scales added up or linked as they stand."""
+        """Amounts in two currencies or scales added up, divided by each other or taken over as they stand."""
         b = self.b
+        self._units_of: dict = {}
         told: Counter = Counter()
+        lines: dict = {}
         for x in b.formulas:
-            if x.tree is None or is_check(x) or self._closes(x):
+            if x.tree is None or is_check(x):
                 continue
-            if x.link is not None:
-                y = b.cells.get(x.link[1:4])
-                pair = [(x, b.scale(x)), (y, self._scale(y))] if y is not None and y.num else []
+            hit = self._clash(x)
+            if hit is None:
+                continue
+            row = x.sheet, ("c", x.c) if any(t.down for t, _, _ in b.place.get(x.key, ())) else ("r", x.r), hit["rule"]
+            if row in lines:
+                lines[row][1].append(x)
+            elif told[x.sheet, hit["y"].sheet] < 3:
+                told[x.sheet, hit["y"].sheet] += 1
+                lines[row] = hit, [x]
+        for hit, xs in lines.values():                             # the same total in every year is one finding
+            more = f", and so do {len(xs) - 1} more cells of its {'column' if xs[-1].c == xs[0].c else 'row'} up to {xs[-1].at}" if len(xs) > 1 else ""
+            self.say(hit["rule"], xs[0], hit["said"] + more, hit["why"], hit["should"], level=hit["level"], fix=hit.get("fix") if len(xs) == 1 else None, kind=hit.get("kind"))
+
+    def _clash(self, x: Cell) -> dict | None:
+        """The two amounts of a formula that are not in one unit, or None."""
+        b = self.b
+        inner, times, y = self._taken(x)
+        if y is not None:                                          # it takes over one amount, as it stands or in another unit
+            return self._clash_taken(x, y, times)
+        if self._closes(x):
+            return None
+        ratio = self._clash_ratio(x)
+        if ratio:
+            return ratio
+        ys = [y for s, n in terms(x.tree) if n[0] == "r" for y in self._each(n)]
+        pair = [(y, m) for y in dict.fromkeys(ys) if y.num and y.v and y.key != x.key for m in [self._scale(y)] if m]
+        if len(ys) < 2 or len(pair) < 1:
+            return None
+        own = b.money(x)
+        mine = own[0] if own and own[1] == "cell" else None
+        (x0, (s0, by0)) = pair[0]
+        for y, (s, by) in pair[1:]:
+            sure = by0 == by == "cell"
+            if s0[1] != s[1] and not _by_factor(x.tree) and self._apart(x0, s0, y, s):
+                named = mine and mine[1] in (s0[1], s[1])
+                return {"rule": "scale", "y": y, "said": f"{x.f[:60]} adds up {b.called(x0)} in {_unit(s0)} ({x0.where}) and {b.called(y)} in {_unit(s)} ({y.where})",
+                        "why": "The two are not in the same unit" + (f", and the total says {_unit(mine)}" if named else ""), "should": f"Convert one of them: {self._convert(x0, s0, y, s, mine)}",
+                        "level": "fault" if sure else "question"}
+            if s0[0] and s[0] and s0[0] != s[0]:
+                named = mine and mine[0] in (s0[0], s[0])
+                return {"rule": "currency", "y": y, "said": f"{x.f[:60]} adds up {b.called(x0)} in {s0[0]} ({x0.where}) and {b.called(y)} in {s[0]} ({y.where})",
+                        "why": "Nothing converts the one into the other" + (f", and the total says {mine[0]}" if named else ""), "should": "Convert at a named exchange rate first",
+                        "level": "fault" if sure and named else "question"}
+        if mine and mine[0] and all(m[0][0] and m[0][0] != mine[0] and m[1] == "cell" for _, m in pair) and len({m[0][0] for _, m in pair}) == 1 and len(pair) == len(set(ys)):
+            return {"rule": "currency", "y": x0, "said": f"{x.f[:60]} adds up amounts in {s0[0]} ({x0.where})", "why": f"Its own name says {mine[0]}, and nothing converts them", "should": "Convert at a named exchange rate first, or correct the name",
+                    "level": "question", "kind": _LABEL}
+        return None
+
+    def _each(self, n) -> list:
+        """The cells a part of a sum takes in: of a long range the first ones, which name its unit as well as all of them do."""
+        return self.b.inside(n)[:60]
+
+    def _apart(self, x: Cell, s: tuple, y: Cell, z: tuple) -> bool:
+        """Single units meet thousands: a file often names a currency and leaves the scale to its title, so the figures themselves have to be apart."""
+        return 1.0 not in (s[1], z[1]) or all(abs(q.v) >= 1e5 for q, u in ((x, s), (y, z)) if u[1] == 1.0)
+
+    @staticmethod
+    def _convert(x: Cell, s: tuple, y: Cell, z: tuple, mine) -> str:
+        (a, u), (c, v) = ((x, s), (y, z)) if s[1] < z[1] else ((y, z), (x, s))
+        if mine and mine[1] == u[1]:
+            return f"{c.at} times {v[1] / u[1]:,.0f} is in {_unit(u)}"
+        return f"{a.at} divided by {v[1] / u[1]:,.0f} is in {_unit(v)}"
+
+    def _taken(self, x: Cell) -> tuple:
+        """(its reference, the factor, the cell) of a formula that only takes over one figure: =Model!D4, =Model!D4/1000, =ROUND(D4*1000,0), =-D4."""
+        n, times = x.tree, 1.0
+        for _ in range(6):
+            if n[0] == "f" and n[1] in ("ROUND", "IFERROR", "ABS") and n[2]:
+                n = n[2][0]
+            elif n[0] == "u" and n[1] == "-":
+                n = n[2]
+            elif n[0] == "o" and n[1] in "*/":
+                side = next((k for k in (3, 2) if (v := self._power(n[k])) and (k == 3 or n[1] == "*")), None)
+                if side is None:
+                    break
+                v = self._power(n[side])
+                n, times = n[5 - side], times * v if n[1] == "*" else times / v
             else:
-                ys = [b.cells.get(n[1:4]) for _, n in terms(x.tree) if n[0] == "r" and not n[7]]
-                ys = [y for y in ys if y is not None and y.num and y.v]
-                pair = [(y, self._scale(y)) for y in ys] if len(ys) >= 2 else []
-            pair = [(y, s) for y, s in pair if s]
-            for y, s in pair[1:]:
-                x0, s0 = pair[0]
-                big = {1.0} & {s0[1], s[1]}
-                if s0[1] != s[1] and (not big or all(abs(q.v) >= 1e5 for q, z in pair if z[1] == 1.0)):
-                    if _by_factor(x.tree):
-                        continue
-                    if told[x.sheet, y.sheet] < 3:
-                        self.say("scale", x, f"{x.f[:60]} {'takes over' if x.link else 'adds up'} {y.where} in {_unit(s)} {'as' if x.link else 'and'} {_unit(s0)}",
-                                 "The two are not in the same unit", "Convert one of them")
-                    told[x.sheet, y.sheet] += 1
-                    break
-                if s0[0] and s[0] and s0[0] != s[0]:
-                    if told[x.sheet, y.sheet] < 3:
-                        self.say("currency", x, f"{x.f[:60]} {'takes over' if x.link else 'adds up'} {y.where} in {s[0]} {'as' if x.link else 'and'} {s0[0]}",
-                                 "Nothing converts the one into the other", "Convert at a named exchange rate first")
-                    told[x.sheet, y.sheet] += 1
-                    break
+                break
+        y = self.b.cells.get(n[1:4]) if n[0] == "r" and not n[7] else None
+        return (n, times, y) if y is not None and y.num else (None, 1.0, None)
+
+    def _power(self, n) -> float | None:
+        """10, 100, 1,000 and so on, typed in the formula or in a cell of its own."""
+        z = self.b.cells.get(n[1:4]) if n[0] == "r" and not n[7] else None
+        v = n[1] if n[0] == "n" else z.v if z is not None and z.num and self.b.source(z).typed and abs(z.v) >= 1000 else None
+        return v if v and v > 0 and v != 1 and abs(math.log10(v) - round(math.log10(v))) < 1e-9 else None
+
+    def _clash_taken(self, x: Cell, y: Cell, times: float) -> dict | None:
+        b = self.b
+        a, m = b.money(x), self._scale(y)
+        if not a or not m or not y.v:
+            return None
+        (own, by), (s, by_y) = a, m
+        said, sure = f"{x.f[:60]} takes over {b.called(y)} in {_unit(s)} ({y.where})", by == by_y == "cell"
+        if own[0] and s[0] and own[0] != s[0]:
+            return {"rule": "currency", "y": y, "said": said, "why": f"It stands under {own[0]}, and nothing converts the one into the other", "should": "Convert at a named exchange rate first, or correct the name",
+                    "level": None if times == 1 else "question", "kind": _LABEL}
+        if self._per(x) or self._per(y):
+            return None
+        want = s[1] / own[1]
+        if _same(times, want) or {own[1], s[1]} == {1.0} or s[1] == 1.0 and abs(y.v) < 1e5 or own[1] == 1.0 and abs(x.v or 0) < 1e5 or want == 1 and not sure:
+            return None                                            # "Revenue (USD)" on a sheet in thousands names its currency alone: small figures are no single units
+        node = next((n for n in walk(x.tree) if n[0] == "r"), None)
+        fix = rebuilt(x, x.tree, ("o", "*", node, ("n", want)) if want > 1 else ("o", "/", node, ("n", 1 / want)) if want < 1 else node) if x.tree[0] in "ro" else None
+        return {"rule": "scale", "y": y, "said": said + ("" if times == 1 else f" and turns it by {times:,.0f}" if times > 1 else f" and divides it by {1 / times:,.0f}"),
+                "why": f"It stands under {_unit(own)}, and the way from {_unit(s)} to {_unit(own)} is {'to multiply by' if want > 1 else 'to divide by'} {max(want, 1 / want):,.0f}" if want != 1 else f"Both are in {_unit(own)}",
+                "should": "Convert it" if want != 1 else "Take it over as it stands", "level": "fault" if sure else None if times == 1 else "question", "kind": _LABEL, "fix": fix}
+
+    def _per(self, x: Cell) -> bool:
+        """An amount for one of something: a price for a kilo and for a tonne are both in dollars."""
+        head = self.b.named(x)[2]
+        n = W.norm(f"{self.b.name(x)} {self.b.row_name(*x.key)[1]} {head.text if head is not None and not head.period else ''}")
+        return " per " in n or " / " in n or " par " in n or " لكل " in n or self.b.kind(x) in ("price", "cost_price", "per_share", "eps", "share_price", "fx")
+
+    def _clash_ratio(self, x: Cell) -> dict | None:
+        """EBITDA in thousands over revenue in millions."""
+        b = self.b
+        if b.kind(x) not in ("margin", "leverage", "dscr", "icr", "ltv") or _powers(x.tree):
+            return None
+        q = self._quotient(x)
+        ends = [[(y, m) for n in walk(part) if n[0] == "r" for y in self._each(n) if y.num and y.v for m in [self._scale(y)] if m] for part in q] if q else [(), ()]
+        if not all(ends) or any(len({m[0][1] for _, m in e}) != 1 for e in ends):
+            return None
+        (y, (s, by)), (z, (u, bz)) = ends[0][0], ends[1][0]
+        if s[1] == u[1] or by != "cell" or bz != "cell" or not self._apart(y, s, z, u):
+            return None
+        return {"rule": "scale", "y": z, "said": f"{x.f[:60]} divides {b.called(y)} in {_unit(s)} by {b.called(z)} in {_unit(u)}", "why": "The two are not in the same unit", "should": f"Convert one of them: {self._convert(y, s, z, u, None)}", "level": "fault"}
 
     # ---------------------------------------------------------------------------------------------- what a measure is made of
     def _parts(self, x: Cell) -> list:
@@ -1744,8 +1882,16 @@ def _by_factor(tree) -> bool:
     return any(n[0] == "o" and n[1] in "*/" for n in walk(tree))
 
 
+def _powers(tree) -> bool:
+    return any(n[0] == "n" and abs(n[1]) >= 10 and abs(math.log10(abs(n[1])) - round(math.log10(abs(n[1])))) < 1e-9 for n in walk(tree))
+
+
+_LABEL = "label says one thing and the cell holds another"
+_SCALES = {1.0: "", 1e3: "thousands", 1e5: "lakh", 1e6: "millions", 1e7: "crore", 1e9: "billions"}
+
+
 def _unit(s: tuple) -> str:
-    return f"{s[0]} {({1.0: '', 1e3: 'thousands', 1e6: 'millions', 1e9: 'billions'})[s[1]]}".strip() or "single units"
+    return f"{s[0]} {_SCALES.get(s[1], f'in units of {s[1]:,.0f}')}".strip() or "single units"
 
 
 def _event(text: str) -> tuple | None:

@@ -9,6 +9,8 @@ import re
 import unicodedata
 from functools import lru_cache
 
+from openpyxl.styles.numbers import BUILTIN_FORMATS
+
 _DIGITS = {ord(a): str(i % 10) for i, a in enumerate("٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹")}
 _SAME = str.maketrans({"ة": "ه", "ى": "ي", "ـ": "", "œ": "oe", "ß": "ss", "\u2212": "-", "\u066b": ".", "\u066a": "%"})
 
@@ -118,6 +120,11 @@ _KINDS = [(k, _phrases(p)) for k, p in (
                   "flux de tresorerie|cash flow|net movement|net flow|التدفق النقدي|صافي التدفق"),
     ("capex", "capex|capital expenditure|growth capex|maintenance capex|purchase of ppe|investissement|النفقات الراسمالية|الانفاق الراسمالي"),
     ("invested", "investment|new investment|investissement initial|الاستثمار"),
+    # spelled out, before the words they are made of
+    ("ebitda", "earning before interest tax depreciation|earning before interest taxe depreciation|earning before interest and taxe depreciation|earning before interest and tax depreciation|profit before interest tax depreciation|profit before depreciation|"
+               "resultat avant interet impot et amortissement|resultat avant interet impot amortissement|"
+               "الارباح قبل الفوائد والضرائب والاهلاك|الارباح قبل الفائدة والضريبة والاهلاك|الارباح قبل الفوائد والضرائب والاستهلاك|الربح قبل الفوائد والضرائب والاهلاك"),
+    ("ebit", "earning before interest and tax|earning before interest and taxe|earning before interest tax|profit before interest and tax|resultat avant interet et impot|الارباح قبل الفوائد والضرائب|الارباح قبل الفائدة والضريبة|الربح قبل الفوائد والضرائب"),
     ("da", "depreciation|d and a|depreciation and amortisation|depreciation and amortization|dotation aux amortissement|dotation|الاهلاك|الاستهلاك"),
     ("gross_profit", "gross profit|marge brute|مجمل الربح|اجمالي الربح"),
     ("ebitda", "ebitda|ebe|excedent brut d'exploitation|ebitdar|noi|net operating income|الارباح قبل الفوائد والضرائب والاهلاك|صافي الدخل التشغيلي"),
@@ -474,22 +481,36 @@ def budget(t) -> bool:
 _CUR = {"$": "USD", "usd": "USD", "dollar": "USD", "دولار": "USD", "€": "EUR", "eur": "EUR", "euro": "EUR", "يورو": "EUR", "£": "GBP", "gbp": "GBP",
         "sar": "SAR", "ريال": "SAR", "aed": "AED", "درهم": "AED", "egp": "EGP", "جنيه": "EGP", "qar": "QAR", "kwd": "KWD", "دينار": "KWD", "bhd": "BHD", "omr": "OMR",
         "jod": "JOD", "mad": "MAD", "chf": "CHF", "jpy": "JPY", "¥": "JPY", "cny": "CNY", "inr": "INR", "try": "TRY", "cad": "CAD", "aud": "AUD", "sgd": "SGD",
-        "zar": "ZAR", "ngn": "NGN", "brl": "BRL", "sek": "SEK", "nok": "NOK", "tnd": "TND", "dzd": "DZD"}
+        "zar": "ZAR", "ngn": "NGN", "brl": "BRL", "sek": "SEK", "nok": "NOK", "tnd": "TND", "dzd": "DZD",
+        "₹": "INR", "₺": "TRY", "pln": "PLN", "czk": "CZK", "huf": "HUF", "dkk": "DKK", "hkd": "HKD", "myr": "MYR", "krw": "KRW", "mxn": "MXN", "ils": "ILS", "kes": "KES",
+        "us dollar": "USD", "us dollars": "USD", "dollars": "USD", "euros": "EUR", "pound sterling": "GBP", "pounds sterling": "GBP", "livre sterling": "GBP",
+        "livres sterling": "GBP", "yen": "JPY", "yens": "JPY", "rupee": "INR", "rupees": "INR", "roupies": "INR", "swiss francs": "CHF", "francs suisses": "CHF",
+        "canadian dollars": "CAD", "australian dollars": "AUD", "singapore dollars": "SGD", "hong kong dollars": "HKD", "dollars canadiens": "CAD",
+        **{f"{al}{w}": c for w, c in (("دولار", "USD"), ("دولارات", "USD"), ("يورو", "EUR"), ("ريال", "SAR"), ("ريالات", "SAR"), ("ريال قطري", "QAR"), ("ريال عماني", "OMR"), ("ريال عُماني", "OMR"),
+                                      ("درهم", "AED"), ("دراهم", "AED"), ("درهم مغربي", "MAD"), ("جنيه", "EGP"), ("جنيهات", "EGP"), ("جنيه استرليني", "GBP"), ("جنيه إسترليني", "GBP"),
+                                      ("دينار", "KWD"), ("دينار اردني", "JOD"), ("دينار أردني", "JOD"), ("دينار بحريني", "BHD"), ("دينار تونسي", "TND"), ("فرنك سويسري", "CHF")) for al in ("", "ال")}}
 _CODE = "|".join(sorted((re.escape(c) for c in _CUR), key=len, reverse=True))
 _SCALE = {**dict.fromkeys(("k", "'000", "’000", "000", "000s", "'000s", "thousand", "thousands", "thousand of", "thousands of", "milliers", "milliers de", "milliers d'", "الف", "آلاف"), 1e3),
           **dict.fromkeys(("m", "mn", "mm", "mio", "million", "millions", "millions of", "million of", "millions de", "millions d'", "مليون", "ملايين"), 1e6),
-          **dict.fromkeys(("bn", "b", "billion", "billions", "md", "mds", "milliard", "milliards", "milliards de", "milliards d'", "مليار"), 1e9)}
+          **dict.fromkeys(("bn", "b", "billion", "billions", "md", "mds", "milliard", "milliards", "milliards de", "milliards d'", "مليار", "مليارات"), 1e9),
+          **dict.fromkeys(("lakh", "lakhs", "lac", "lacs", "lakh of", "lakhs of"), 1e5), **dict.fromkeys(("crore", "crores", "cr", "crore of", "crores of"), 1e7)}
 _SPELT = {k: v for k, v in _SCALE.items() if len(k) > 2 and k.isalpha()}
 _SC = "|".join(sorted((re.escape(c) for c in _SCALE), key=len, reverse=True))
 _APART = str.maketrans("(),;.", "     ")
 _UNIT = re.compile(rf"(?<![a-z])(?:(?P<c1>{_CODE})\s*(?P<s1>{_SC})?|(?P<s2>{_SC})\s*(?P<c2>{_CODE}))(?![a-z\u0621-\u064a])")
 
 
+# what a name says about a currency, not in it: "Dollar rate effect", "Effet du dollar", "سعر الدولار"
+_ABOUT = re.compile(r"\W*(?:exchange |fx )?(?:rates?|effects?|exposures?|impact|sensitivity)\b")
+_ABOUT_IT = re.compile(r"(?:\b(?:effet|taux|cours|impact|baisse|hausse) (?:du |de l'|de |d')|(?:سعر|سعر صرف|أثر|اثر|تأثير) )$")
+
+
 @lru_cache(maxsize=20000)
 def money_unit(text) -> tuple | None:
     """(currency, scale) a text states: '$m' -> ('USD', 1e6), "SAR '000" -> ('SAR', 1e3), 'in thousands' -> ('', 1e3)."""
     t = str(text).translate(_DIGITS).lower().replace("us$", "$").replace("ريال سعودي", "ريال")
-    said = [(_CUR[m.group("c1") or m.group("c2")], m.group("s1") or m.group("s2")) for m in _UNIT.finditer(t)]
+    said = [(_CUR[m.group("c1") or m.group("c2")], m.group("s1") or m.group("s2")) for m in _UNIT.finditer(t)
+            if m.group("s1") or m.group("s2") or not (_ABOUT.match(t, m.end()) or _ABOUT_IT.search(t[:m.start("c1" if m.group("c1") else "c2")]))]
     if len({c for c, _ in said}) > 1:                              # "at the budget dollar rate, EGP m" is in EGP; "USD per EUR" in neither
         said = [x for x in said if x[1]] if len({c for c, s in said if s}) == 1 else []
         if not said:
@@ -503,6 +524,26 @@ def money_unit(text) -> tuple | None:
         if w in _SPELT:
             return "", _SPELT[w]
     return None
+
+
+CONVERTED = _phrases("converted|translated|equivalent|constant currency|in group currency|at the average rate|at average rate|at the closing rate|at closing rate|at the budget rate|at budget rate|"
+                     "converti|convertie|converties|contre valeur|au taux moyen|au taux de cloture|محول|محولة|ما يعادل|بما يعادل|بسعر الصرف")
+
+
+@lru_cache(maxsize=4000)
+def format_unit(fmt) -> tuple:
+    """((currency, scale) or None, what one shown unit stands for) of a number format: '[$€-407] #,##0' -> (('EUR', 1), 1), '#,##0 "k€"' -> (('EUR', 1e3), 1),
+    '#,##0,,' -> (None, 1e6). The dollar of Excel's own currency format says nothing: it turns into the currency of whoever opens the file."""
+    text = str(fmt or "").split(";")[0]
+    said = re.findall(r"\[\$([^\]-]+)", text) + re.findall(r'"([^"]*)"', text) + re.findall("[€£¥₹₺]", text)
+    if text in _OWN_FORMATS:
+        said = []
+    cur = next((u for u in (money_unit(t) for t in said) if u and u[0]), None)
+    digits = re.search(r"[0#?](,+)(?![,#0?])", re.sub(r'"[^"]*"|\\.|\[[^\]]*\]', "", text))
+    return cur, 1e3 ** len(digits[1]) if digits else 1.0
+
+
+_OWN_FORMATS = frozenset(f.split(";")[0] for f in BUILTIN_FORMATS.values())
 
 
 @lru_cache(maxsize=20000)

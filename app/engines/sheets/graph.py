@@ -9,6 +9,7 @@ import datetime as _dt
 import math
 from collections import defaultdict
 from dataclasses import dataclass, field
+from functools import cached_property
 
 from engines.sheets import words as W
 from meshpool_harness.xl_eval import Unsupported, _names, _tokens
@@ -582,18 +583,33 @@ class Book:
     def kind(self, x: Cell) -> str:
         return self.named(x)[1]
 
+    @cached_property
+    def _units(self) -> dict:
+        return {}
+
+    @cached_property
+    def _monies(self) -> dict:
+        return {}
+
     def unit(self, x: Cell) -> tuple:
         """(what it is: money, pct, x, days, count, bps or '', the currency and scale it states or None)."""
+        if x.key not in self._units:
+            self._units[x.key] = self._unit_of(x)
+        return self._units[x.key]
+
+    def _unit_of(self, x: Cell) -> tuple:
         name, unit_, _ = self.row_name(x.sheet, x.r, x.c)
         lab, k, head = self.named(x)
         own = W.unit(unit_) if unit_ else ""
         if not own and head is not None:
             own = W.unit(head.text) or ""
-        cur = None
-        for t in (unit_, lab if lab != name else "", name, head.text if head is not None and not head.period else ""):
+        cur, over = None, W.money_unit(head.text) if head is not None and not head.period else None
+        for t in (unit_, lab if lab != name else "", name):
             cur = W.money_unit(t) if t else None
             if cur:
                 break
+        if over and (not cur or over[0] and cur[0] and over[0] != cur[0]):
+            cur = over                                             # a list with a currency for each line and a column "Amount (USD)": the column says what it holds
         tail = lab[lab.rfind("(") + 1:].rstrip(") ") if "(" in lab else ""
         own = own or (W.unit(tail) if tail else "")
         fmt = str(x.fmt or "")
@@ -602,14 +618,54 @@ class Book:
         return own, cur
 
     def scale(self, x: Cell) -> tuple | None:
-        """(currency, scale) of an amount: said at the cell, else at the top of its sheet."""
+        """(currency, scale) of an amount: said at the cell, else at the top of its table or sheet."""
+        return (self.money(x) or (None,))[0]
+
+    def money(self, x: Cell) -> tuple | None:
+        """((currency, scale), who says so) of an amount: "cell" (its row, its column or its unit), "format" (the currency its number format
+        shows) or "sheet" (the head of its table or sheet). A format that hides thousands changes what the words mean: 5,000,000 shown as 5
+        under "USD m" is held in dollars."""
+        if x.key not in self._monies:
+            self._monies[x.key] = self._money_of(x)
+        return self._monies[x.key]
+
+    def _money_of(self, x: Cell) -> tuple | None:
         own, cur = self.unit(x)
         if own in ("pct", "x", "days", "count", "bps"):
             return None
-        k = self.kind(x)
-        if cur:
-            return cur
-        return W.money_unit(self._notes[x.sheet]) if k in W.MONEY else None
+        shown, hides = W.format_unit(x.fmt)
+        by = "cell"
+        if not cur and shown:
+            cur, by = shown, "format"
+            above = self._over(x)
+            if shown[1] == 1.0 and above and above[0] in ("", shown[0]):
+                cur = shown[0], above[1]
+        elif not cur and self.kind(x) in W.MONEY:
+            cur, by = self._over(x), "sheet"
+        if not cur:
+            return None
+        if hides > 1:
+            if cur[1] % hides:
+                return None
+            cur = cur[0], cur[1] / hides
+        return cur, by
+
+    def _over(self, x: Cell) -> tuple | None:
+        """The unit at the head of a table ("GBP m" in its corner, "Europe, EUR 000" over its rows), else at the top of the sheet."""
+        for t in (self.section(*x.key), self._corner_of(x)):
+            cur = W.money_unit(t) if t else None
+            if cur:
+                return cur
+        return W.money_unit(self._notes[x.sheet])
+
+    def _corner_of(self, x: Cell) -> str:
+        """The words before the first heading of the table a cell stands in."""
+        top = max((r for r, hs in self.head_rows.get(x.sheet, {}).items() if r < x.r and x.c in hs), default=None)
+        if top is None:
+            return ""
+        row = self.by_sheet[x.sheet][top]
+        first = min((c for c, h in self.head_rows[x.sheet][top].items() if h.period), default=0)
+        return next((self._text(y) for c, y in sorted(row.items()) if c < first and self._text(y)), "")
 
     # ---- the typed figures
     def assumed(self) -> frozenset:

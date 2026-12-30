@@ -221,6 +221,97 @@ def test_a_right_file_with_the_same_words_raises_nothing(name, tmp_path):
     assert A.told(A.check(tmp_path, ALIKE[name]())) == []
 
 
+# ---------------------------------------------------------------------------------------------------- more files for each rule, of other trades and layouts
+def _fmt(wb, sheet, **formats):
+    for at, f in formats.items():
+        wb[sheet][at].number_format = f
+    return wb
+
+
+def _sums(head, first, second, total, formula="=SUM({c}2:{c}3)", a=(120, 126, 131), b=(80, 84, 90), out="Total 2028", sheet="Sales"):
+    """Two typed lines and what a formula makes of them, over three years."""
+    return A.book(**{sheet: [(head, 2026, 2027, 2028), (first, *a), (second, *b), (total, *[formula.format(c=c) for c in "BCD"])]},
+                  Inputs=[("Input", "Value"), ("Share kept", 0.4), ("Rate", 1.1)], Summary=[(out, f"={sheet}!D4"), ("Kept", "=B1*Inputs!B2"), ("Three years", f"=SUM({sheet}!B4:D4)")])
+
+
+def _pnl(tax, lines=("Revenue", "Costs", "EBITDA", "Depreciation", "Interest", "Profit before tax", "Tax", "Net profit"), rate="Tax rate", unit="USD m", note=""):
+    n = "BCDE"
+    return A.book(Inputs=[("Input", "Value"), ("Growth", 0.05), ("Cost share", 0.6), (rate, 0.25), (note,)],
+                  Model=[(unit, 2026, 2027, 2028, 2029), (lines[0], 500, *[f"={c}2*(1+Inputs!$B$2)" for c in "BCD"]), (lines[1], *[f"=-{c}2*Inputs!$B$3" for c in n]), (lines[2], *[f"={c}2+{c}3" for c in n]), (lines[3], -30, -31, -32, -33),
+                         (lines[4], -12, -11, -10, -9), (lines[5], *[f"=SUM({c}4:{c}6)" for c in n]), (lines[6], *[f"=-{tax.format(c=c)}*Inputs!$B$4" for c in n]), (lines[7], *[f"={c}7+{c}8" for c in n])],
+                  Summary=[(f"{lines[7]} 2029", "=Model!E9")])
+
+
+FR_PNL = ("Chiffre d'affaires", "Charges", "EBITDA", "Amortissements", "Charges d'intérêts", "Résultat avant impôt", "Impôt sur les sociétés", "Résultat net")
+AR_PNL = ("الإيرادات", "التكاليف", "الأرباح قبل الفوائد والضرائب والإهلاك", "الإهلاك", "مصروف الفوائد", "الربح قبل الضريبة", "الضريبة", "صافي الربح")
+
+
+def _share(label, base, first="Sales", second="Costs", own="Bonus", unit="EUR 000"):
+    """A share of the first or the second line, over four quarters."""
+    n = "BCDE"
+    return A.book(Inputs=[("Input", "Value"), ("Growth", 0.02), ("Unit cost share", 0.55), (label, 0.08)],
+                  Shop=[(unit, "Q1 2026", "Q2 2026", "Q3 2026", "Q4 2026"), (first, 700, *[f"={c}2*(1+Inputs!$B$2)" for c in "BCD"]), (second, *[f"={c}2*Inputs!$B$3" for c in n]), (own, *[f"={c}{base}*Inputs!$B$4" for c in n]),
+                        ("-", *[f"={c}2-{c}3-{c}4" for c in n])], Summary=[("2026", "=SUM(Shop!B5:E5)")])
+
+
+def _down(days, heads=("Month", "Paid (USD 000)", "Fee (USD 000)")):
+    """Dates down the side, with a formula beside each."""
+    return A.book(Paid=[heads, *[(d, 40 + 3 * k, f"=B{k + 2}*Inputs!$B$2") for k, d in enumerate(days)]], Inputs=[("Input", "Value"), ("Fee", 0.02)], Summary=[("Fees", f"=SUM(Paid!C2:C{len(days) + 1})")])
+
+
+def _cover(name, fn, row="DSCR", values=(1.45, 1.38, 1.52, 1.61)):
+    return A.book(Inputs=[("Input", "Value"), ("Debt service", 40), ("Growth", 0.03)], Cover=[("USD m", 2026, 2027, 2028, 2029), ("Cash flow", *[round(v * 40, 1) for v in values]), ("Debt service", *["=Inputs!$B$2"] * 4), (row, *[f"={c}2/{c}3" for c in "BCDE"])],
+                  Summary=[(name, f"={fn}(Cover!B4:E4)")])
+
+
+def _by_sheet(link):
+    side = lambda fall: [("GBP m", 2026, 2027), ("Revenue", f"=Inputs!$B$2*(1-{fall})", "=B2*(1+Inputs!$B$3)"), ("Costs", "=-B2*Inputs!$B$4", "=-C2*Inputs!$B$4"), ("Net profit", "=B2+B3", "=C2+C3")]
+    return A.book(Inputs=[("Input", "Value"), ("Revenue", 300), ("Growth", 0.04), ("Cost share", 0.7), ("Fall", 0.15)], Base=side(0), Downside=side("Inputs!$B$5"), Results=[("Result", "Value"), ("Base: net profit 2027", "=Base!C4"), ("Downside: net profit 2027", link)])
+
+
+MONTHS = [D(2026, m, 3) for m in range(1, 8)]
+WEEKS = [D(2026, 2, 2) + dt.timedelta(days=7 * k) for k in range(8)]
+
+
+def _turned(days, *at):
+    return [D(d.year, d.day, d.month) if k in at else d for k, d in enumerate(days)]
+
+
+MORE = {
+    "currency: pounds and dirhams under Arabic names": lambda: (_sums("المبيعات", "مبيعات مصر (مليون جنيه)", "مبيعات دبي (مليون درهم)", "إجمالي المبيعات", sheet="المبيعات"), "المبيعات", ("B4",)),
+    "currency: a column for each city": lambda: (A.book(Sales=[("Month", "Paris (EUR 000)", "London (GBP 000)", "Group (EUR 000)"), *[(D(2026, m, 1), 40 + m, 50 + m, f"=B{m + 1}+C{m + 1}") for m in range(1, 7)]], Summary=[("Half year", "=SUM(Sales!D2:D7)")]), "Sales", ("D2",)),
+    "currency: euro and pound formats": lambda: (_fmt(_sums("Shops", "Lyon", "Leeds", "All shops", "={c}2+{c}3"), "Sales", **{f"{c}2": "#,##0 [$€-40C]" for c in "BCD"}, **{f"{c}3": "[$£-809]#,##0" for c in "BCD"}), "Sales", ("B4",)),
+    "scale: k€ and M€": lambda: (_sums("Ventes", "Ventes Lyon (k€)", "Ventes Paris (M€)", "Total des ventes (k€)", a=(4200, 4300, 4450), b=(6.1, 6.3, 6.6), sheet="Ventes"), "Ventes", ("B4",)),
+    "scale: billions beside millions": lambda: (_sums("Loans", "Retail loans (USD bn)", "Corporate loans (USD m)", "All loans (USD m)", a=(1.2, 1.3, 1.4), b=(640, 655, 670)), "Sales", ("B4",)),
+    "scale: millions taken over as thousands": lambda: (A.plant(_labels(A.lender_case(), "Summary", A1="Net income 2030 (USD 000)")), "Summary", ("B1",)),
+    "scale: the last year in single units": lambda: (_sums("k€", "Loyers", "Salaires", "Charges", a=(310, 322, 335000), b=(410, 420, 431), sheet="Charges"), "Charges", ("D2",)),
+}
+RIGHT = {
+    "currency: one currency under two spellings": lambda: _sums("Sales", "Lyon (EUR 000)", "Paris (k€)", "Total (EUR 000)"),
+    "currency: pounds turned into euros": lambda: _sums("Sales", "Lyon (EUR 000)", "Leeds (GBP 000)", "Total (EUR 000)", "={c}2+{c}3*Inputs!$B$3"),
+    "currency: converted lines added up": lambda: _sums("Sales", "Lyon (EUR 000)", "Leeds, GBP sales converted to EUR 000", "Total (EUR 000)"),
+    "currency: the dollar rate effect of a pound result": lambda: _sums("EGP m", "Result before the dollar rate", "Dollar rate effect", "Result (EGP m)"),
+    "scale: k€ and M€, converted": lambda: _sums("Ventes", "Ventes Lyon (k€)", "Ventes Paris (M€)", "Total des ventes (k€)", "={c}2+{c}3*1000", (4200, 4300, 4450), (6.1, 6.3, 6.6)),
+    "scale: single units shown in thousands": lambda: _fmt(_sums("USD", "Rent", "Wages", "Costs", a=(310_000, 322_000, 335_000), b=(410_000, 420_000, 431_000)), "Sales", **{f"{c}{r}": "#,##0," for c in "BCD" for r in (2, 3, 4)}),
+    "scale: millions taken over into thousands": lambda: A.plant(_labels(A.lender_case(), "Summary", A1="Net income 2030 (USD 000)"), ("Summary", "B1", "=Model!G10*1000")),
+    "scale: a year that really grew": lambda: _sums("k€", "Loyers", "Salaires", "Charges", a=(310, 322, 980), b=(410, 420, 431)),
+}
+
+
+@pytest.mark.parametrize("name", MORE)
+def test_other_files_with_the_same_fault_are_found(name, tmp_path):
+    test = MORE[name]()
+    found = A.check(tmp_path, test[0])
+    here = A.at(found, test[1], *test[2])
+    assert here, f"nothing is said of {test[1]}!{', '.join(test[2])}: {A.told(found)}"
+    assert here[0]["kind"] in set(logic.KINDS.values()) and here[0]["why"], here[0]
+
+
+@pytest.mark.parametrize("name", RIGHT)
+def test_other_right_files_raise_nothing(name, tmp_path):
+    assert A.told(A.check(tmp_path, RIGHT[name]())) == []
+
+
 def test_the_kinds_of_the_brief_all_have_a_rule():
     """Section 9: at least these kinds. `logic.KINDS` holds the rules and what each finds, in the words of the brief."""
     kinds = " | ".join(sorted(set(logic.KINDS.values()))).lower()
