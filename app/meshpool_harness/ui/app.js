@@ -4726,9 +4726,14 @@ async function renderSection(sec) {
       const rk = Object.entries(r.risks || {}); if (rk.length) { RES("skRes").className = "res bad"; RES("skRes").textContent = "Added. Check these before you use them: " + rk.map(([n, l]) => `${n}: ${l.slice(0, 4).join("; ")}${l.length > 4 ? ` and ${l.length - 4} more` : ""}`).join(" | "); } } catch (e) { RES("skRes").className = "res bad"; RES("skRes").textContent = e.message; } };
     drawSk();
     const upload = async (files, paths) => {
-      const list = [];
-      for (let i = 0; i < files.length; i++) { const f = files[i]; const data = await new Promise(res => { const r = new FileReader(); r.onload = () => res(String(r.result).split(",")[1] || ""); r.readAsDataURL(f); }); list.push({name: (paths && paths[i]) || f.webkitRelativePath || f.name, data}); }
-      skillAct({action: "upload", files: list});
+      const list = [], bad = {};
+      for (let i = 0; i < files.length; i++) {
+        const f = files[i], name = (paths && paths[i]) || f.webkitRelativePath || f.name;
+        try { list.push({name, data: await readB64(f)}); } catch (e) { (bad[e.why] ||= []).push(name); }
+      }
+      if (list.length) await skillAct({action: "upload", files: list});
+      const left = Object.entries(bad).map(([why, names]) => upWords(why, names)).join(" "), r = RES("skRes");
+      if (left && r) { r.className = "res bad"; r.textContent = [list.length ? r.textContent : "", left].filter(Boolean).join(" "); }
     };
     const dz = $("#skDrop");
     dz.onclick = () => $("#skFile").click(); $("#skFile").onchange = () => upload([...$("#skFile").files]);
@@ -5157,7 +5162,7 @@ async function drawPlugins(b, close) {
       try { await post("/api/mcp", {name: x.dataset.ps, enabled: x.checked}); } catch (e) { say(e.message, true); x.checked = !x.checked; }
     });
     $("#plAdd").onclick = async () => { const src = $("#plSrc").value.trim(); if (!src) { $("#plSrc").focus(); return; } say("Installing..."); installed(await act({action: "install", source: src})); };
-    const upload = async f => { if (!f) return; const data = await new Promise(res => { const r = new FileReader(); r.onload = () => res(String(r.result).split(",")[1] || ""); r.readAsDataURL(f); }); say("Installing..."); installed(await act({action: "upload", file: {name: f.name, data}})); };
+    const upload = async f => { if (!f) return; let data; try { data = await readB64(f); } catch (e) { return say(upWords(e.why, [f.name]), true); } say("Installing..."); installed(await act({action: "upload", file: {name: f.name, data}})); };
     const dz = $("#plDrop"); dz.onclick = () => $("#plFile").click(); $("#plFile").onchange = () => upload($("#plFile").files[0]);
     dz.ondragover = e => { e.preventDefault(); dz.classList.add("over"); }; dz.ondragleave = () => dz.classList.remove("over");
     dz.ondrop = e => { e.preventDefault(); dz.classList.remove("over"); upload(e.dataTransfer.files[0]); };

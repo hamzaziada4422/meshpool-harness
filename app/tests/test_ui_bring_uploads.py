@@ -463,6 +463,37 @@ def test_a_window_loaded_again_says_which_file_was_not_in(rig, page):
     assert _chips(page) == ["in.pdf"] and "half.pdf was not in yet" in _said(page)
 
 
+# ---------------------------------------------------------------- Skills and Plugins
+def test_skills_name_the_file_that_cannot_be_read_and_add_the_other(rig, page, tmp_path):
+    for n in ("gone", "tidy"):
+        (tmp_path / f"{n}.md").write_text(f"---\nname: {n}-notes\ndescription: Tidy the notes\n---\nTidy them.\n")
+    page.evaluate("() => openSettings('skills')")
+    page.wait_for_selector("#skFile", state="attached")
+    _pick(page, [tmp_path / "gone.md", tmp_path / "tidy.md"], "skpick")
+    (tmp_path / "gone.md").unlink()
+    page.evaluate("() => { const dt = new DataTransfer(); for (const f of document.getElementById('skpick').files) dt.items.add(f); "
+                  "const i = document.getElementById('skFile'); i.files = dt.files; i.dispatchEvent(new Event('change')); }")
+    page.wait_for_function("() => document.getElementById('skRes').textContent.includes('gone.md')", timeout=15000)
+    assert "gone.md can't be read" in page.inner_text("#skRes") and page.errors == []
+    assert page.evaluate("() => S.skills.some(s => /tidy/.test(s.name || s.id))"), page.inner_text("#skRes")
+
+
+@pytest.mark.parametrize("how", ["gone", "never ends"])
+def test_a_plugin_that_cannot_be_read_is_said(rig, page, tmp_path, how):
+    (tmp_path / "tool.zip").write_bytes(b"PK")
+    page.evaluate("() => openSettings('plugins')")
+    page.wait_for_selector("#plFile", state="attached")
+    _pick(page, [tmp_path / "tool.zip"], "plpick")
+    if how == "gone":
+        (tmp_path / "tool.zip").unlink()
+    else:
+        page.evaluate("() => { window.UPLOAD_STALL_MS = 900; FileReader.prototype.readAsDataURL = () => {}; }")
+    page.evaluate("() => { const dt = new DataTransfer(); dt.items.add(document.getElementById('plpick').files[0]); "
+                  "const i = document.getElementById('plFile'); i.files = dt.files; i.dispatchEvent(new Event('change')); }")
+    page.wait_for_function("() => document.getElementById('plRes').textContent.includes('tool.zip')", timeout=15000)
+    assert ("can't be read" if how == "gone" else "took too long") in page.inner_text("#plRes") and page.errors == []
+
+
 # ---------------------------------------------------------------- files put back by Undo or Edit
 def test_the_page_writes_the_line_that_names_files_as_python_does(page):
     from meshpool_harness.ui import message_files as MF
