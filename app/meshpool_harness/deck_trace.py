@@ -415,13 +415,6 @@ def _by_name(mod, x) -> bool:
     return x.state == "traced" and x.fact is not None and bool(x.item.words & x.fact.words)
 
 
-def _said_so(mod, item, fact) -> bool:
-    """The person asked for this value under this name ("please use 8.8 for revenue in 2026"): their word against their file. Both are
-    then named in the line, and nothing is called wrong. It only ever takes an accusation back, so the scale may be left out."""
-    return (item.unit == fact.unit and mod._curs_agree(item.cur, fact.cur) and bool(item.words) and item.words <= mod._words_in(fact.quote)
-            and bool(mod._same_period(item.period, fact.period)) and (mod._same_value(item, fact) or not fact.cur and item.raw == fact.raw))
-
-
 def _run(mod, prs, srcs: list, claims: list):
     """One trace. A file that merely lies in the folder accuses only when the deck is seen to come from it."""
     tr = mod._trace(prs, [s.said(mod) for s in srcs], claims)
@@ -431,12 +424,6 @@ def _run(mod, prs, srcs: list, claims: list):
         for s in srcs:
             s.accuse = s.accuse and s.name not in strangers
         tr = mod._trace(prs, [s.said(mod) for s in srcs], claims)
-    if tr.wrong:
-        own = [f for s in srcs if s.how == "chat" for f in mod._facts(s.said(mod), None)[0]]
-        for x in tr.wrong:
-            told = next((f for f in own if _said_so(mod, x.item, f)), None)
-            if told is not None:
-                x.state, x.by, x.should, x.why, x.others, x.fact = "traced", "chat", "", "", [x.fact], told
     return tr
 
 

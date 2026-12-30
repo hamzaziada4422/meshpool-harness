@@ -304,6 +304,14 @@ def test_what_the_person_wrote_is_a_source_and_beats_the_file(home, ask):
     assert not _wrongs(report) and told == "" and "All 9 figures traced. Two sources differ on slide 1: the chat was used, not accounts.csv." in line, line
 
 
+def test_what_the_app_uses_of_deck_py_is_there():
+    """deck.py is loaded by its path and its own names are used. One that is gone only shows as "Not checked" under the reply."""
+    from meshpool_harness import deck_trace as DT
+    used = set(re.findall(r"\bmod\.(_[a-z][a-z_]*)", Path(DT.__file__).read_text(encoding="utf-8")))
+    mod = DT.lib()
+    assert len(used) > 5 and [n for n in sorted(used) if not hasattr(mod, n)] == []
+
+
 def test_the_name_of_a_file_is_not_the_persons_word(home):
     """The coast's 37% stands only in the name of an attachment, and in what the app wrote for the model."""
     from meshpool_harness import deck_trace as DT
