@@ -282,6 +282,28 @@ def test_a_disk_that_fills_up_is_the_reason_and_the_build_does_not_run_again(job
     assert failed and text.startswith(FULL) and "Do not call the build tool again" in text
 
 
+@pytest.mark.parametrize("how", [dict(disk_full=True, returncode=1), dict(returncode=-9, resumes=2),
+                                 dict(returncode=-9, hung="x", hang_restarts=1, retried=True)])
+@pytest.mark.parametrize("reopened", [False, True])
+def test_a_build_that_ended_while_it_saved_goes_on_from_its_steps(tmp_path, monkeypatch, how, reopened):
+    """The half written deck in the job's folder was taken for its result: asked for again, the build began from zero."""
+    monkeypatch.setenv("MESHPOOL_HOME", str(tmp_path / "home"))
+    monkeypatch.setattr(OJ, "JOBS", {})
+    monkeypatch.setattr("engines.forge.tools.qa_summary", lambda files: "")
+    (tmp_path / "P").mkdir()
+    jid, _ = OJ.start("slides", "a deck on water", [], tmp_path / "P", scope="chat-w")
+    j = OJ.JOBS[jid]
+    CP.Checkpoint(j["out"]).put("research", {})
+    (j["out"] / "Board.pptx").write_bytes(b"PK\x03\x04 half")
+    j.update(result={}, stderr="", **how)
+    OJ._finish(jid)
+    assert j["error"] and list((tmp_path / "P").iterdir()) == []
+    if reopened:
+        OJ.JOBS.clear()
+    again, _ = OJ.start("slides", "a deck on water", [], tmp_path / "P", scope="chat-w")
+    assert again != jid and OJ.JOBS[again].get("carry") and CP.summary(OJ.JOBS[again]["out"]) == (1, "research")
+
+
 def test_the_end_of_a_build_is_told_once_the_disk_takes_it(full, monkeypatch, tmp_path):
     monkeypatch.setattr(OJ, "JOBS", {})
     monkeypatch.setattr("engines.forge.tools.qa_summary", lambda files: "")

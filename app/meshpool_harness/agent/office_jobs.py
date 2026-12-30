@@ -759,10 +759,13 @@ def _kept_suffixes(j: dict) -> tuple:
 
 def _made(j: dict) -> list[Path]:
     """The files a finished job made for the user: the ones delivered into their folder (deliver), and the file moved
-    to the name the user asked for (save_as). A job from before delivery existed lists its folder's results."""
+    to the name the user asked for (save_as). A job from before delivery existed lists its folder's results. A build that
+    ended with an error and no result made none: what lies in its folder is a file it was still writing."""
     saved = j.get("saved_as")
     if j.get("delivered") is not None:
         have = {Path(p).resolve() for p in j["delivered"] if Path(p).is_file()}
+    elif j.get("error") and not j.get("result"):
+        have = set()
     else:
         have = set(_job_files(j))
     if saved and Path(saved).is_file():           # the file was moved to the name the user asked for (save_as)
