@@ -436,3 +436,25 @@ def test_a_claim_excuses_only_its_own_figure(here, figures, excused):
     assert bool([w for _, w in faults if "the slide says" in w]) is not excused, (faults, said)
     if excused:
         assert "s.csv says" in said, said
+
+
+# ------------------------------------------------------------------------------- growth kept as a bare number, and what is told
+@pytest.mark.parametrize("say,state", [("Revenue grew 12.5% in 2025.", "traced"), ("Revenue grew 12.5% to EUR 4,200,000 in 2025.", "traced"), ("Revenue grew 21.5% in 2025.", "untraced"), ("Headcount grew 12.5% in 2025.", "untraced")])
+def test_a_row_called_growth_is_that_of_the_rows_over_it(here, say, state):
+    t = _trace({"m.csv": "EUR,2025,2026\nRevenue,4200000,4725000\nCosts,3100000,3487500\nGrowth,0.125,\nDiscount rate,0.08,\n"}, ("words", [say]))
+    assert t.found[0].state == state, [(x.item.shown, x.state, x.why) for x in t.found]
+
+
+def test_the_writer_is_told_where_a_figure_stands_under_another_name():
+    from meshpool_harness import deck_trace as DT
+    figure = {"slide": 2, "shown": "EUR 2.9m", "label": "Research cost", "told": False}
+    said = lambda **more: DT.tell({"files": [{"file": "d.pptx", "figures": {"tell": [{**figure, **more}], "sources": [{"kind": "file", "name": "f.md"}], "why_unread": []}}]})
+    assert "none of the sources (f.md), and" in said() and "under the name that they have on the slide" not in said()
+    told = said(near='EUR 2.9m is in f.md for another one: line 1, "Marketing cost EUR 2.9m."')
+    assert "Marketing cost EUR 2.9m." in told and "none of the sources (f.md) under the name that they have on the slide" in told
+
+
+def test_an_assumption_beside_another_value_in_a_source_is_said_in_the_line():
+    from meshpool_harness import checks as CK
+    line = CK._traced_said({"source": True, "done": 4, "total": 4, "slides": [], "unread": [], "differ": [[[2], "", "facts.md"]]})
+    assert "facts.md has another figure than slide 2" in line

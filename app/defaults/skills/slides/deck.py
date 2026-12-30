@@ -7026,6 +7026,10 @@ def _alike(x, words, value, page, known):
             there |= _words_in(counted[0])
         if _LIMIT_SAID.search(_level(f.label)):
             there |= _LIMIT_WORDS
+        if f.col >= 0 and f.words - {f.period} <= _CHANGE_WORDS:          # a row that is only called "Growth" is that of the rows over it
+            over = [one[0] for one in known.in_sheet(_sheet_of(f)) if one[0].row < f.row]
+            last = max((g.row for g in over if g.words - {g.period} <= _CHANGE_WORDS), default=-1)
+            there = there.union(*(g.words for g in over if g.row > last))
         whose = {w for w in _whose(x, words) - there - _FILL - _VERBS_LONG - _RATE_WORDS - _ANY_TABLE - _SELF - _ANY_CASE - {"growth", "fall", "share", "target"} if not _kin(w, there) and not w.isdigit() or w.isdigit() and len(w) < 4}
         if not _in_a_table(x) and f.col < 0 and not whose:
             behind = _GO_WHERE.search(label.partition(_level(x.shown))[2]) if x.unit == "%" else None          # "58% of sales go abroad", where the source has them go to three retailers

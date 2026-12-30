@@ -299,7 +299,7 @@ def fact(name: str, value: bool, subject: str = "") -> bool:
 def traced(subject: str, total: int, done: int, slides=(), open_slides=(), source: bool = True, unread=(), partly=(), differ=(), lines=()) -> bool:
     """How many figures of a deck were found in its sources (deck_trace.py). slides: those with a figure that was not, open_slides:
     those of them where it is only not found, not wrong. source False: there was nothing to hold the figures against. unread and
-    partly: files that could not be read, or not all of them. differ: [(slides, the file used, the file that has another value)].
+    partly: files that could not be read, or not all of them. differ: [(slides, the file used, or "" for a sum or an assumption, the file that has another value)].
     lines: the figures not found, for the details. A count and no pass: the line says it as it is. A later record of the same deck
     takes its place. Never raises."""
     d = {"subject": subject, "total": int(total), "done": int(done), "slides": sorted(set(slides)), "open": sorted(set(open_slides)), "source": bool(source),
@@ -333,6 +333,9 @@ def _traced_said(d: dict) -> str:
     if d["slides"]:
         out += f" Look at {_slide_list(d['slides'])}."
     for slides, used, other in d["differ"][:2]:
+        if not used:                                             # a sum of the script, or an assumption
+            out += f" {other} has another figure than {_slide_list(slides)}, where it is worked out or assumed."
+            continue
         out += f" Two sources differ on {_slide_list(slides)}: {used} was used, not {other}."
     return out
 

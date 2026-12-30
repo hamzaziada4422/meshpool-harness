@@ -619,6 +619,8 @@ def _figures(mod, deck: Path, rel: str, got: _Found, since: float, before: _Befo
                 differ.setdefault((s.name, o.file), []).append(x.item.slide)
         if others and f is None and x.state == "traced":        # a stated sum or an assumption over a source that has the figure: worth a word, no fault
             lines.append(f"Slide {x.item.slide}: {mod._differ_said(replace(x, others=others))}"[:300])
+            for o in others:
+                differ.setdefault(("", o.file), []).append(x.item.slide)
         rows.append({"slide": x.item.slide, "where": x.item.where, "figure": x.item.label, "shown": x.item.shown, "value": float(f"{x.item.value:.12g}"),
                      "unit": x.item.unit or x.item.cur, "period": x.item.period, "state": x.state, "by": x.by, "source": (s.path.name if s and s.path else f.file) if f else "",
                      "path": str(s.path) if s and s.path else "", "place": _place(s, f), "quote": f.quote if f else "", "why": x.why or x.should if x.state != "wrong" else x.should,
@@ -633,11 +635,12 @@ def _figures(mod, deck: Path, rel: str, got: _Found, since: float, before: _Befo
             else:
                 wrong.append({"message": said[:600], "slide": x.item.slide})
         elif x.state == "untraced":
-            lines.append(f"Slide {x.item.slide}: the figure {x.item.shown} ({_short(x.item.label or x.item.where)}) was not found in a source")
+            near = (getattr(x, "like", ()) or x.should or getattr(x, "doubt", None)) and x.why or ""          # its digits or its name do stand in a source: say where, not that it is in none
+            lines.append(f"Slide {x.item.slide}: the figure {x.item.shown} ({_short(x.item.label or x.item.where)}) was not found in a source" + (f" under this name: {near}" if near else ""))
             known_one = told_before[k] > 0
             told_before[k] -= known_one
             if before.known and not (stood or known_one):
-                tell.append({"slide": x.item.slide, "shown": x.item.shown, "label": _short(x.item.label or x.item.where), "told": _stands_in(x.item.shown, chat)})
+                tell.append({"slide": x.item.slide, "shown": x.item.shown, "label": _short(x.item.label or x.item.where), "told": _stands_in(x.item.shown, chat), "near": near[:240]})
     used = {x.fact.file for x in tr.found if x.fact}
     quiet = {n for n, _, _ in unread}
     usable = [s for s in srcs if s.name not in quiet or s.name in used]
@@ -783,14 +786,15 @@ def recheck(report: dict | None, root, look_again, session_dir) -> bool:
 def tell(report: dict) -> str:
     """What the writer is told, once, of the figures that were not found ("" for none). What stood in the deck before this turn, what an
     earlier turn was told, and what the slides engine drew are left out."""
-    lines, more, unread, names, theirs, chat = [], 0, [], [], [], False
+    lines, more, unread, names, theirs, chat, near = [], 0, [], [], [], False, False
     for f in (report or {}).get("files") or []:
         g = f.get("figures") or {}
         if f.get("engine_built") or not g.get("tell"):
             continue
         said = [x for x in g["tell"] if x.get("told")]
         rest = [x for x in g["tell"] if not x.get("told")]
-        lines += [f"- {f['file']}, slide {x['slide']}: {x['shown']} ({x['label']})" for x in rest[:12]]
+        lines += [f"- {f['file']}, slide {x['slide']}: {x['shown']} ({x['label']})" + (f": {x['near']}" if x.get("near") else "") for x in rest[:12]]
+        near = near or any(x.get("near") for x in rest[:12])
         theirs += [f"- {f['file']}, slide {x['slide']}: {x['shown']} ({x['label']})" for x in said[:12]]
         more += max(0, len(rest) - 12)
         chat = chat or any(s["kind"] == "chat" for s in g["sources"])
@@ -802,6 +806,8 @@ def tell(report: dict) -> str:
         return "\n".join(own)
     looked = [*names[:6], *(["others"] if len(names) > 6 else []), *(["the person's message"] if chat else [])]
     where = f"in none of the sources ({', '.join(looked)})" if names or chat else "in no source: no file was given for them"
+    if near and (names or chat):
+        where += " under the name that they have on the slide"
     return "\n".join([f"These figures on the slides stand {where}, and no sum or assumption is stated for them:", *lines, *([f"- and {more} more"] if more else []), *unread[:4],
                       "Look each one up. If it is wrong, correct it. If you worked it out, write how on the slide or in the source line. If it is an assumption or an "
                       "estimate, say so there. If it is right and comes from somewhere else, name that. Never make up a source, and take out a figure that has none.", *own])
