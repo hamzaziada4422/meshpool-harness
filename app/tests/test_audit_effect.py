@@ -144,3 +144,45 @@ def test_every_finding_has_all_its_keys(tmp_path):
     for name, slip in A.SLIPS.items():
         for f in A.check(tmp_path, A.plant(A.small(), slip)):
             assert {"rule", "kind", "level", "where", "said", "why", "should", "message", "fix", "effect", "effect_why", "weight"} <= set(f), (name, set(f))
+
+
+# ---------------------------------------------------------------------------------------------------- the evaluator at size
+def test_a_range_is_read_the_same_the_fast_way():
+    """The columns in order give the cells of every reference that the graph gives, and the evaluator sees them in their places, blanks too."""
+    from engines.sheets.graph import Book
+    F = A.kit("finance_models")
+    seen = 0
+    for make in [*F.MODELS.values(), *A.SOUND.values(), A.big]:
+        b = Book(make(), None)
+        cols = shake._Columns(b, {k: k for k in b.cells})
+        for n in {n for x in b.formulas for n in x.refs}:
+            f, typed = cols.read(n)
+            assert set(f) == {y.key for y in b.inside(n) if y.f} and set(typed) == {y.key for y in b.inside(n) if not y.f}, n
+            _, sh, r1, c1, r2, c2 = n[:6]
+            if (r2 - r1 + 1) * (c2 - c1 + 1) <= 5000:
+                assert cols.span(sh, r1, c1, r2, c2) == [(sh, r, c) if (sh, r, c) in b.cells else None for r in range(r1, r2 + 1) for c in range(c1, c2 + 1)], n
+            seen += 1
+    assert seen > 2000
+
+
+def test_a_long_running_total_is_within_the_limits():
+    """3,000 rows of =SUM($B$2:B3000) read 4.5 million cells: more than the limit was, and worked out."""
+    from openpyxl import Workbook
+
+    from engines.sheets.graph import Book
+    wb, vals = Workbook(), Workbook()
+    s = 0
+    for w in (wb, vals):
+        w.active.append(["Item", "Amount", "Running"])
+    for r in range(2, 3002):
+        s += r % 17
+        wb.active.append([f"i{r}", r % 17, f"=SUM($B$2:B{r})"])
+        vals.active.append([f"i{r}", r % 17, s])
+    m = shake.Machine(Book(wb, vals), seconds=300)
+    assert not m.why and not m.lost
+    small = shake.Machine(Book(wb, vals), seconds=-1)
+    assert "time" in small.why
+
+
+def test_a_hundred_thousand_formulas_are_within_the_limits():
+    assert shake.MAX_FORMULAS >= 100_000 and shake.MAX_READS >= 4_000_000
