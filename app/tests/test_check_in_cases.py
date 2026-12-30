@@ -63,7 +63,8 @@ def turn(tmp_path, monkeypatch):
 @pytest.mark.parametrize("ask", [
     "In plan.xlsx change cell B4 to 120", "Fix the typo in plan.xlsx", "chnage B4 in plan.xlsx to 120",
     "Dans plan.xlsx, change la cellule B4 à 120", "عدّل الخلية B4 في plan.xlsx إلى 120", "غيّر العنوان في plan.xlsx",
-    "صحح الخطأ الإملائي في plan.xlsx"])
+    "صحح الخطأ الإملائي في plan.xlsx", "Change B4 in plan.xlsx to 120 and don't touch the other cells",
+    "عدّل الخلية B4 في plan.xlsx دون تغيير باقي الخلايا"])
 def test_the_card_comes_once_at_ten_minutes(turn, ask):
     w = turn(ask)
     w.step()
@@ -93,7 +94,8 @@ def test_in_a_language_whose_verbs_it_does_not_know_a_try_to_change_the_file_set
     "ماذا يقول plan.xlsx عن 2026؟", "Que dit plan.xlsx sur 2026 ?", "Make a deck from plan.xlsx", "أنشئ عرضا من plan.xlsx",
     "Fais une présentation à partir de plan.xlsx", "Compare plan.xlsx with the budget in budget.xlsx and forecast.xlsx",
     "Fix the bug where the plan.xlsx export crashes", "Résume plan.xlsx", "Read plan.xlsx and tell me what changed since June",
-    "Summarise the update in plan.xlsx", "لخص plan.xlsx", "Review plan.xlsx", "hello", "Continue", ""])
+    "Summarise the update in plan.xlsx", "لخص plan.xlsx", "Review plan.xlsx", "Don't change plan.xlsx, just tell me what B4 is",
+    "لا تغيّر plan.xlsx، أخبرني فقط بقيمة B4", "Ne change pas plan.xlsx, dis-moi B4", "hello", "Continue", ""])
 def test_no_card_for_a_long_brief_a_question_or_other_work(turn, ask):
     w = turn(ask)
     w.step()

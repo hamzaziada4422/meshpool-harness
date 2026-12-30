@@ -32,6 +32,8 @@ _EDITS = {"edit", "write_file", "apply_patch", "notebook_edit", "multi_edit"}
 _LOOKS = {"read_file", "grep", "glob", "read_document", "view_output", "list_files", "recalc_and_read", "check_workbook",
           "check_deck", "check_document", "bash_output"}
 _WEB = {"web_search", "web_research", "web_fetch", "fetch_url"}
+# "Don't change plan.xlsx, just tell me what B4 is": what comes after a no is not asked for
+_NOT = re.compile(r"(?:\b(?:don['\u2019]?t|do not|never|without|ne)\b|(?<!\w)(?:لا|دون|بدون|بلا|عدم)(?!\w))[^,.;:!?\n،؛]*", re.I)
 NOTE = ("[meshpool] The user looked at how far this is and asked for what there is now. Tools are off. Answer once, in the language "
         "of the user's request, in a few plain sentences: what was found out, what was tried, what stood in the way, and what the "
         "user can do next. {files} Promise no more work.")
@@ -67,8 +69,8 @@ def small_change(text: str) -> str:
     if CAP.needs(full) or OI.code_first(own) or TS.question(own) or PACE.report_only(own):
         return ""
     if CAP.edits(full):
-        return "yes" if CR.asks_for_change(own) else "maybe"         # "Summarise the update in plan.xlsx"
-    t = TS._plain(own)
+        return "yes" if CR.asks_for_change(_NOT.sub(" ", own)) else "maybe"         # "Summarise the update in plan.xlsx"
+    t = TS._plain(_NOT.sub(" ", own))
     asks = [m for m in TS._AR_EDIT.finditer(t) if not re.fullmatch(r"[وف]?غير", m.group(0)) or "\u064a\u0651" in own
             or not t[:m.start()].strip()]                # without its mark this word is also "not" and "other"
     if TS._AR_MAKE.search(t):
