@@ -241,6 +241,22 @@ def test_a_copied_arabic_table_keeps_its_signs(pg, how):
         m.close()
 
 
+def test_a_copied_reply_in_two_languages_keeps_the_side_of_each_part(pg):
+    """In the mail each part reads from the side it has in the page: an English table and list in an Arabic reply, and a line that begins with a Latin code."""
+    reply(pg, "الملخص بالعربية -7 جنيه.\n\n| Branch | Change |\n|---|---|\n| Smouha | -640 |\n\n- First item (a).\n- Second item\n\nTRF 55 الفرق -450 جنيه في الفرع.\n\n"
+          "| المدينة | الفرق |\n|---|---|\n| سموحة | -180 |\n| Zamalek (new). | -$90 |\n")
+    where = """() => { const x = (s, up) => { const e = [...document.querySelectorAll(up)].find(n => n.textContent.includes(s)), r = document.createRange(); r.selectNodeContents(e); return Math.round(r.getBoundingClientRect().left); };
+        const wide = document.body.getBoundingClientRect(), li = document.querySelector('li'), list = li.parentNode;
+        return {english: x('Branch', 'th') < x('Change', 'th'), arabic: x('المدينة', 'th') > x('الفرق', 'th'), list: [getComputedStyle(list).direction, getComputedStyle(li).direction, li.getBoundingClientRect().left < 80],
+            line: getComputedStyle([...document.querySelectorAll('p')].pop()).direction}; }"""
+    m = mail(pg, _copy(pg)["html"])
+    try:
+        assert m.evaluate(where) == {"english": True, "arabic": True, "list": ["ltr", "ltr", True], "line": "rtl"}
+        assert drawn(m, "body", "-7", "-640", "-450", "-180", "-$90", "(a).", "Zamalek (new).") == ["-7", "-640", "-450", "-180", "-$90", "(a).", "Zamalek (new)."]
+    finally:
+        m.close()
+
+
 def test_the_plain_text_of_a_copy_has_no_marks_in_it(pg):
     reply(pg, CELLS + "\n" + SENTENCE + "\n")
     text = _copy(pg)["text"]
