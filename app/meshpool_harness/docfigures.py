@@ -53,97 +53,12 @@ def _head(text: str) -> str:
 
 
 # ---------- PDF -----------------------------------------------------------------------------------------------------
-_PATH_OPS = re.compile(rb"[\s\d.\-](?:re|l|c|v|y|m)\s")
-
-
-def _xobjects(res, depth: int = 0, seen: dict | None = None) -> tuple[list, int]:
-    """(images as (width, height), path operators in forms) in a page's resources, forms included. `seen` maps a form's
-    object number to its result: a form shared by many pages (a logo, a template) or reachable by several routes is
-    counted once per page and never re-read, so a 20-page report no longer walks the same forms millions of times."""
-    imgs, ops = [], 0
-    if res is None or depth > 3:
-        return imgs, ops
-    if seen is None:
-        seen = {}
-    try:
-        res = res.get_object()
-        xo = res.get("/XObject")
-        xo = xo.get_object() if xo is not None else {}
-    except Exception:  # noqa: BLE001
-        return imgs, ops
-    for v in list(xo.values())[:60]:
-        try:
-            o = v.get_object()
-            sub = o.get("/Subtype")
-            if sub == "/Image":
-                imgs.append((int(o.get("/Width") or 0), int(o.get("/Height") or 0)))
-            elif sub == "/Form":
-                key = getattr(v, "idnum", None)
-                if key is not None and key in seen:
-                    a, b = seen[key]
-                else:
-                    n = 0
-                    try:
-                        n = len(_PATH_OPS.findall(o.get_data()[:2_000_000]))
-                    except Exception as _e:  # noqa: BLE001
-                        swallowed(_e, "docfigures._xobjects")
-                    a, b = _xobjects(o.get("/Resources"), depth + 1, seen)
-                    b += n
-                    if key is not None:
-                        seen[key] = (a, b)
-                imgs += a
-                ops += b
-        except Exception:  # noqa: BLE001
-            continue
-    return imgs, ops
-
-
-def _pdf_figs(p: Path) -> list[dict]:
+def _pdf_figs(p: Path, scans: bool = True) -> list[dict]:
+    from meshpool_harness import drawn_charts
     from meshpool_harness import pdfium_lock as PL
-    with PL.reader(p) as r:                        # the shared reader of this file (docread opened it a moment ago)
-        return _pdf_figs_read(r)
-
-
-def _pdf_figs_read(r) -> list[dict]:
-    if r.is_encrypted:
-        try:
-            if not int(r.decrypt("")):
-                return []
-        except Exception:  # noqa: BLE001
-            return []
-    out = []
-    seen: dict = {}
-    for i, page in enumerate(r.pages[:SCAN_PAGES]):
-        try:
-            imgs, ops = _xobjects(page.get("/Resources"), 0, seen)
-            big = [(w, h) for w, h in imgs if w >= 120 and h >= 80]
-            try:
-                data = page.get_contents().get_data() if page.get_contents() is not None else b""
-            except Exception:  # noqa: BLE001
-                data = b""
-            ops += len(_PATH_OPS.findall(data[:2_000_000]))
-            if not big and ops < 400:
-                continue
-            try:
-                text = page.extract_text() or ""
-            except Exception:  # noqa: BLE001
-                text = ""
-            words = len(text.split())
-            if big:
-                if words < 8:
-                    continue                 # a scanned page: the reader OCRs it, it is not a figure on a text page
-                pw, ph = float(page.mediabox.width or 1), float(page.mediabox.height or 1)
-                if len(big) == 1 and big[0][0] >= 1000 and abs(big[0][0] / max(1, big[0][1]) - pw / ph) < 0.05:
-                    continue                 # a searchable scan: one page-sized picture under an OCR text layer
-                what = "a picture (a chart, diagram or photo)"
-            elif words < 400:
-                what = "a drawing (probably a chart or diagram)"
-            else:
-                continue                     # a long text page with table rules, not a figure
-            out.append({"page": i + 1, "unit": "page", "what": what, "head": _head(text), "text": text.lower()})
-        except Exception:  # noqa: BLE001 - one odd page never stops the rest
-            continue
-    return out
+    with PL.document(p) as doc:                    # the shared document of this file (docread opened it a moment ago)
+        found = drawn_charts.figures(doc, SCAN_PAGES, scans)
+    return [{"page": i + 1, "unit": "page", "what": what, "head": _head(text), "text": text.lower()} for i, what, text in found]
 
 
 # ---------- PowerPoint and Word ---------------------------------------------------------------------------------------
@@ -172,15 +87,17 @@ def _docx_figs(p: Path) -> list[dict]:
     import docx
     d = docx.Document(str(p))
     W = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
+    C = "{http://schemas.openxmlformats.org/drawingml/2006/chart}"
     out, head, n = [], "", 0
     for para in d.element.body.iter(W + "p"):
         style = para.find(f"{W}pPr/{W}pStyle")
         t = "".join(x.text or "" for x in para.iter(W + "t")).strip()
         if t and style is not None and str(style.get(W + "val", "")).lower().startswith(("heading", "title")):
             head = t[:60]
-        if any(True for _ in para.iter(_A + "blip")) or any(True for _ in para.iter("{urn:schemas-microsoft-com:vml}imagedata")):
+        chart = any(True for _ in para.iter(C + "chart"))       # Word's own chart: the reader gives no text for it either
+        if chart or any(True for _ in para.iter(_A + "blip")) or any(True for _ in para.iter("{urn:schemas-microsoft-com:vml}imagedata")):
             n += 1
-            out.append({"page": None, "unit": "picture", "n": n, "what": "a picture (a chart, diagram or photo)",
+            out.append({"page": None, "unit": "picture", "n": n, "what": "a chart" if chart else "a picture (a chart, diagram or photo)",
                         "head": head, "text": head.lower()})
     return out
 
@@ -309,7 +226,7 @@ def page_images(path, figs: list, cap: int = CAP, width: int = WIDTH) -> list[di
                 if ext == ".pptx":
                     pages = sorted({f["page"] for f in figs if f.get("page")})
                 else:                         # Word: the pages are known once it is laid out
-                    pages = [f["page"] for f in _pdf_figs(pdf)]
+                    pages = [f["page"] for f in _pdf_figs(pdf, scans=False)]
             pages = pages[:cap]
             got = _render_pdf(pdf, pages, width)
     except Exception:  # noqa: BLE001
