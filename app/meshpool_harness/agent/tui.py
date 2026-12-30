@@ -663,6 +663,10 @@ class Terminal:
                 self.p(st.dim(f"{tag}: {ev.get('text') or ev.get('status', '')}"))
         elif t == "status":
             self.p(st.dim("  " + ev["text"]))
+        elif t == "search_rest":                    # every web search rests: until when, and what avoids it
+            from meshpool_harness.web import rest_line
+            self._flush_text()
+            self.p(st.dim("  " + rest_line(ev)))
         elif t == "plan":
             self._plan(ev.get("entries") or [])
         elif t == "usage":

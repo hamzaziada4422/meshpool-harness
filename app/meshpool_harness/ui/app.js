@@ -2710,6 +2710,16 @@ function evInterrupted(ev, cur, add) {
   on("resend", () => fill(ev.resend).focus());
   on("again", () => retryLast());
 }
+// No web search answered: until when they rest, on the person's own clock (with the day when it isn't today), and the
+// way round it. A line from before (a chat opened again) says that it was so.
+function searchRest(ev, add) {
+  const at = new Date(ev.until * 1000), day = at.toDateString() === new Date().toDateString() ? {} : {weekday: "short", day: "numeric", month: "short"};
+  const time = at.toLocaleString(MP_LANG === "ar" ? "ar-EG-u-nu-latn" : /^en\b/.test(navigator.language) ? navigator.language : "en", {...day, hour: "numeric", minute: "2-digit"});
+  const all = ev.names || [], few = all.length > 4 ? all.slice(0, 3) : all, over = at < Date.now();
+  const list = few.map(ltr).join(T("common.comma")), names = few === all ? list : T("search.rest_more", {names: list, n: all.length - 3});
+  const n = add(esc(T(over ? "search.rested" : ev.key ? "search.rest_key" : "search.rest", {time, names})) + (over ? "" : ` <button class="linkbtn" type="button">${esc(T("chat.open_settings"))}</button>`), "note");
+  $("button", n)?.addEventListener("click", () => openSettings("web"));
+}
 function evTurnEnd(ev, cur, add) {
   const col = colEl();
   S.sendHold = 0;                                 // the turn is over: "Writing" must not outlast the reply (motion audit)
@@ -2867,6 +2877,7 @@ function applyEvRaw(ev) {
       cur.activity = "Sub-agents working"; cur.activityTool = "";
       break; }
     case "stall": { cur.stalled = true; const idle = Math.max(60, +ev.idle || 180); waitNote(idle, true, true, String(ev.text || "No activity for a while. Stop it, or try again.")); break; }   // the server's watchdog: no activity for 3 min, naming the step
+    case "search_rest": closeGroup(); searchRest(ev, add); break;
     case "context": if (cur.view) cur.view.context = {used: ev.used, size: ev.size}; break;
     case "job_stage": cur.jobStageRaw = String(ev.text || "").slice(0, 120); cur.jobStage = (typeof deckPlain010 === "function" ? deckPlain010(ev.text) : String(ev.text || "")).slice(0, 90); break;   // a long engine job's stage: the working line
     case "review": { closeGroup(); window.reviewCard010?.(ev, add); break; }   // the independent check (chat.js)

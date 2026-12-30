@@ -200,7 +200,7 @@ _CONN_RE = re.compile(r"HTTP 0|Can't reach |Couldn't reach|connection problem|ti
 _REPLY = ("assistant", "reply_trim")        # the words of an answer, and the same answer corrected
 _KEEP = {"user", "assistant", "reply_trim", "reply_superseded", "reply_continues", "offer", "tool_end", "interrupted", "error", "turn_end", "approval", "approval_done",
          "checkpoint", "status", "plan", "check", "checks_line", "task_receipt", "insight", "review", "retry_ok",
-         "review_round", "steps_retried", "goal_check", "goal_rubric", "steps_failed", "files", "job", "changed"}
+         "review_round", "steps_retried", "goal_check", "goal_rubric", "steps_failed", "files", "job", "changed", "search_rest"}
 # A step's files, for "a later step redid it" (Session._mark_retried_steps): names with an extension in its summary.
 # The ending is looked for first and the name is read back from it: one pattern for both took minutes on a page with a
 # picture inside it (300 KB without a blank), and every other chat stood still meanwhile.
@@ -1286,9 +1286,15 @@ class Session:
         self.emit({"type": "assistant", "text": SB.glue(first, text), "streamed": streamed, "has_tools": False,
                    "partial": True, **({"whole": True} if first else {})})
 
+    def _rest_said(self) -> float:
+        """Until when the chat was last told that web search rests, also before the app was closed."""
+        return next((float(e.get("until") or 0) for e in reversed(self.events) if e.get("type") == "search_rest"), 0.0)
+
     def emit(self, ev: dict):
         self._question_state(ev)
         t = ev.get("type")
+        if t == "search_rest" and time.time() < self._rest_said():
+            return                                   # the chat has the line: another agent of it met the same rest
         if t == "turn_end":
             JOB.ended(self)                          # with no page open the sheet's place in the chat is kept here
             FIG.ended(self)                          # what this turn changed in the figures, under its answer
@@ -1436,6 +1442,11 @@ class Session:
             after = self.__dict__.pop("_after_user", None)
             if after:                                # the fallback line goes under the message it is about
                 self.emit(after)
+        if (t == "tool_end" and "search failed: " in str(ev.get("output") or "")
+                and (getattr(self, "harness", None) or {}).get("type") in ("acp", "pi")):
+            from meshpool_harness import web as WEB  # an outside engine searches through meshpool's web server, and only
+            if rest := WEB.rest_event(self, ev["output"]):      # the words come here (meshpool's own agent tells it itself)
+                self.emit(rest)
         if offer:                                    # the reply offered a folder: the app shows the button under it
             self.emit({"type": "offer", "action": "add_folder", "label": "Add a folder"})
 

@@ -429,6 +429,10 @@ class Delegation:
                     rec["usage"]["cost"] = rec["usage"].get("cost", 0.0) + float(ev["cost"])
             elif t == "error":
                 rec["errors"].append(str(ev.get("text") or "")[:300])
+            elif t == "search_rest":                    # one line in the chat, however many sub-agents searched
+                from meshpool_harness.web import rest_news
+                if rest_news(self.parent, ev["until"]):
+                    self.parent.emit(ev)
         return emit
 
     def _child(self, sid: str, index: int, rec: dict):

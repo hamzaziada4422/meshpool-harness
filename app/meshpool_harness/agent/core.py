@@ -10918,6 +10918,10 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
         from meshpool_harness.errors import tool_card    # the card: a raw exception in plain words (model text as is)
         self.emit({"type": "tool_end", "id": cid, "name": name, "ok": ok, "denied": denied,   # shown: secrets hidden
                    "output": redact(tool_card(out[:6000])) + ("\n..." if len(out) > 6000 else "")})
+        if "search failed: " in out:                     # no engine answered: the person is told, not only the model
+            from meshpool_harness import web as WEB
+            if rest := WEB.rest_event(self, out):
+                self.emit(rest)
         return out
 
     # ---------- questions (ask_user) -----------------------------------------------------------------------------
