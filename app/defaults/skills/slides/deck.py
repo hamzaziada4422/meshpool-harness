@@ -743,6 +743,7 @@ def _safe_sum(how):
             if isinstance(n.op, ast.Pow) and a is not None and b is not None:
                 if b.denominator == 1 and abs(b) <= 100 and max(a.numerator.bit_length(), a.denominator.bit_length()) <= 200:
                     return a ** int(b)
+                a = a if abs(a) > 1e-20 else Fraction(0)         # what an earlier root left over is nothing, and so is its root
                 with decimal.localcontext(_ROOTS):               # too large raises, and so does the root of a negative number
                     fine = (decimal.Decimal(a.numerator) / a.denominator) ** (decimal.Decimal(b.numerator) / b.denominator)
                     return Fraction(fine.quantize(decimal.Decimal(1).scaleb(fine.adjusted() - 40)))
