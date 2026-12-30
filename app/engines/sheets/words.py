@@ -129,7 +129,8 @@ _KINDS = [(k, _phrases(p)) for k, p in (
     ("gross_profit", "gross profit|marge brute|مجمل الربح|اجمالي الربح"),
     ("ebitda", "ebitda|ebe|excedent brut d'exploitation|ebitdar|noi|net operating income|الارباح قبل الفوائد والضرائب والاهلاك|صافي الدخل التشغيلي"),
     ("nopat", "nopat|operating profit after tax"),
-    ("ebt", "profit before tax|pbt|ebt|pre tax profit|earning before tax|income before tax|resultat avant impot|الربح قبل الضريبة|الدخل قبل الضريبة|الربح قبل الزكاة"),
+    ("ebt", "profit before zakat|income before zakat|earning before zakat|profit before income tax|income before income tax|profit before taxe|resultat avant zakat|resultat avant impot sur|الدخل قبل الزكاة|الارباح قبل الزكاة|الارباح قبل الضريبة|"
+            "profit before tax|pbt|ebt|pre tax profit|earning before tax|income before tax|resultat avant impot|الربح قبل الضريبة|الدخل قبل الضريبة|الربح قبل الزكاة"),
     ("net_income", "net income|net profit|profit after tax|pat|net earning|profit for the year|profit for the period|resultat net|benefice net|صافي الربح|صافي الدخل"),
     ("ebit", "ebit|operating profit|operating income|profit from operation|resultat d'exploitation|resultat operationnel|الربح التشغيلي|ربح التشغيل"),
     ("tax", "tax|taxe|income tax|zakat|cash tax|impot|impot sur les societes|الضريبة|ضريبة|الزكاة"),
