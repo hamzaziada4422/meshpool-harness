@@ -662,11 +662,13 @@ def test_an_invalid_price_does_not_block_a_recording_without_a_limit(monkeypatch
         assert "Part words." in TX.transcribe(path)
 
 
-def test_a_part_holds_room_at_the_price_of_a_cache_write_when_that_is_dearer(monkeypatch, tmp_path):
+@pytest.mark.parametrize("price", ['"cache_write":20', '"cache_write":1,"cache_write_1h":20'])
+def test_a_part_holds_room_at_the_price_of_a_cache_write_when_that_is_dearer(monkeypatch, tmp_path, price):
     path = _sound(monkeypatch, tmp_path, count=2, part=b"x" * 120_000)
     monkeypatch.setattr(TX, "WORKERS", 1)
-    monkeypatch.setenv("MH_PRICES", '{"test-chat":{"in":1,"out":1,"cache_write":20}}')
-    TX.set_transport(chat=lambda body: _reply("Part words.", prompt_tokens=1500,
+    monkeypatch.setenv("MH_PRICES", '{"test-chat":{"in":1,"out":1,%s}}' % price)
+    held = {"cache_creation": {"ephemeral_1h_input_tokens": 1500}} if "1h" in price else {}
+    TX.set_transport(chat=lambda body: _reply("Part words.", prompt_tokens=1500, **held,
                                               prompt_tokens_details={"cache_write_tokens": 1500}))
     task = usage.start_task("room", budget_usd=0.08)
     with usage.bind(task):
@@ -696,6 +698,24 @@ def test_a_whole_answer_with_a_wrong_length_is_used_and_not_asked_for_again(monk
     assert [(r["in"], bool(r.get("failed"))) for r in _records()] == ([(40, False)] if whole else [(0, True), (40, False)])
 
 
+def test_the_figures_of_an_error_with_a_wrong_length_are_counted(monkeypatch):
+    def refuse(req, *a, **k):
+        raise urllib.error.HTTPError(req.full_url, 400, "", {}, _Short(b'{"error":{},"usage":{"prompt_tokens":40}}'))
+
+    monkeypatch.setattr(endpoint, "urlopen", refuse)
+    with pytest.raises(RuntimeError):
+        TX._post_chat("test-chat", b"sound")
+    assert [r["in"] for r in _records()] == [40]
+
+
+def test_a_text_in_the_place_of_a_chat_answer_is_a_failed_call(monkeypatch):
+    monkeypatch.setattr(endpoint, "urlopen", lambda *a, **k: BytesIO(b'"not a chat answer"'))
+    with pytest.raises(RuntimeError, match="had no transcript"):
+        TX._post_chat("test-chat", b"sound")
+    assert TX._post_stt("test-stt", b"sound") == '"not a chat answer"'               # there a text is the answer
+    assert [bool(r.get("failed")) for r in _records()] == [True, False]
+
+
 def test_the_words_do_not_wait_long_for_a_usage_file_that_is_in_use(monkeypatch):
     free, real = threading.Event(), usage.fsio.file_lock
 
@@ -716,14 +736,14 @@ def test_the_words_do_not_wait_long_for_a_usage_file_that_is_in_use(monkeypatch)
     assert [r["in"] for r in _records()] == [40]
 
 
-@pytest.mark.parametrize("stem", ["n" * 240, "ت" * 120])
-def test_an_unfinished_text_is_kept_when_its_name_would_be_too_long(monkeypatch, tmp_path, stem):
+@pytest.mark.parametrize("stem, out", [("n" * 240, None), ("ت" * 120, None), ("a", "a." + "x" * 248)])
+def test_an_unfinished_text_is_kept_when_its_name_would_be_too_long(monkeypatch, tmp_path, stem, out):
     said = ["One.", "Two."]
     monkeypatch.setattr(TX, "transcribe", lambda path, language="": TX.LIMIT_MARK + "\n" + said[0])
     for _ in range(2):
         with pytest.raises(RuntimeError, match="What was read is in"):
-            TX.write_transcript(tmp_path / f"{stem}.mp3")
+            TX.write_transcript(tmp_path / f"{stem}.mp3", tmp_path / out if out else None)
         said.pop(0)
-    kept = list(tmp_path.glob("*incomplete*.md"))
+    kept = list(tmp_path.glob("*incomplete*"))
     assert sorted(p.read_text(encoding="utf-8").split("\n")[1] for p in kept) == ["One.", "Two."]
     assert all(len(p.name.encode()) <= 255 for p in kept)

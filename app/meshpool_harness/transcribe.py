@@ -280,7 +280,7 @@ def _hold(model, base, mp3, prompt=""):
         # Allow 100 tokens per second of the fixed-rate MP3, plus the prompt and reply.
         seconds = len(mp3) * 8 / (MP3_KBPS * 1000)
         tokens = math.ceil(seconds * 100) + len(prompt.encode("utf-8")) + 16
-        most = max(usage.budget_cost(model, {"in": tokens, "cache_write": written, "out": MAX_TOKENS}, base)
+        most = max(usage.budget_cost(model, {"in": tokens, "cache_write": written, "out": MAX_TOKENS}, base, writes_unsplit=True)
                    for written in (0, tokens))                               # storing the sound can cost more than reading it
     try:
         res = usage.reserve(model, base=base, task=task, usd=most) if task else usage.Reservation()
@@ -424,13 +424,13 @@ def _send(req, model, base, key, mp3, prompt="", *, raw: bool = False):
                     refused = None
                     if isinstance(e, urllib.error.HTTPError):
                         with contextlib.suppress(Exception):      # most errors have no figures, and some no body
-                            refused = json.loads(e.read())
+                            refused = json.loads(_whole(e))
                     _count(model, base, key, refused, held, failed=type(e).__name__)
                 if getattr(e, "code", 0) in (400, 401, 403, 404, 413, 415):
                     break
             else:
                 error = isinstance(reply, dict) and reply.get("error") and not (reply.get("choices") or reply.get("text"))
-                empty = not isinstance(reply, str) and _said(reply) is None
+                empty = not (raw and isinstance(reply, str)) and _said(reply) is None
                 _count(model, base, key, reply, held, failed="service error" if error else "no transcript" if empty else "")
                 if error:
                     raise RuntimeError("the model's answer had no transcript")
@@ -664,7 +664,8 @@ def write_transcript(path, out: Path | None = None, language: str = "") -> Path:
     if text.startswith(LIMIT_MARK + "\n"):
         n = 1
         while True:
-            tail = f".incomplete{f' ({n})' if n > 1 else ''}{dest.suffix}"        # never in the place of a finished one
+            kind = dest.suffix if len(dest.suffix) < 50 else ".md"
+            tail = f".incomplete{f' ({n})' if n > 1 else ''}{kind}"               # never in the place of a finished one
             stem = dest.stem.encode("utf-8")[:255 - len(tail.encode("utf-8"))].decode("utf-8", "ignore")
             part = dest.with_name(stem + tail)
             try:
