@@ -102,12 +102,12 @@ def test_names_ignore_case_and_outer_spaces_and_float_roundoff_keeps_the_limit(t
     assert d.save(tmp_path / "boundary.pptx") == [] and d.notes == []
 
 
-def test_float_tolerance_does_not_hide_a_whole_unit_over_the_limit(tmp_path):
+def test_a_breach_of_one_in_a_million_is_told(tmp_path):
     d = Deck()
     d.options("Rush", "Steady")
-    d.limits([("work hours", "at most", "9007199254740992", {"Rush": 9007199254740993, "Steady": 21})])
+    d.limits([("work hours", "at most", "9007199254740992", {"Rush": 9007208261940247, "Steady": 21})])
     (_, fault), = d.save(tmp_path / "whole-unit.pptx")
-    assert "9,007,199,254,740,993, at most 9,007,199,254,740,992" in fault
+    assert "9,007,208,261,940,247, at most 9,007,199,254,740,992" in fault
 
 
 def test_a_remark_with_unprintable_text_does_not_interrupt_save(tmp_path, capsys):

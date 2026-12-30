@@ -358,8 +358,6 @@ class Deck:
         left = _measures_left_out(self, pages)
         if left:
             say(left[0], "measures", f"the material holds more figures for {', '.join(left[1][:3])} than the deck shows: if they asked how these compare, put them side by side in a table")
-        for n, what in _options_swapped(self, pages):
-            say(n, "swapped", what)
         money = _money_without_currency(self.pages)
         if money:
             say(money, "currency", "write the currency with the amounts, such as EUR")
@@ -607,8 +605,10 @@ class Deck:
                 got = _safe_sum(how)
                 if got is None:
                     unreadable[key] = how
-                elif not _sum_fits(text, got):
-                    note = (at, f'the figure "{key}" says {text}, its sum gives {_sum_said(text, got)}')
+                elif _sum_differs(text, got):
+                    number, _, percent = _plain_figure(text)
+                    value = min((got, got * 100.0), key=lambda v: abs(abs(v) - number)) if percent else got
+                    note = (at, f'the figure "{key}" says {text}, its sum gives {value:,.{4 if percent else 10}g}{"%" * percent} ({how})')
                     self.notes += [note] * (note not in self.notes)
         if unreadable:
             names = ", ".join(f'"{key}" ("{how}")' for key, how in list(unreadable.items())[:5])
@@ -713,14 +713,9 @@ _FILE_CAP, _FILE_MAX = 20, 5_000_000
 
 
 def _looks_sum(how):
+    """A sum is written with room around its signs, with a *, or after an =. A date, a telephone or 1940-1610 is none for sure."""
     s = str(how).strip()
-    if len(s) > 200 or not _SUM_HOW.fullmatch(s) or not re.search(r"\d", s) or not re.search(r"[=*/]|[\d.)]\s*[+-]", s):
-        return False
-    if re.fullmatch(r"\d{4}([./-])(?:0?[1-9]|1[0-2])\1(?:0?[1-9]|[12]\d|3[01])|"
-                    r"(?:0?[1-9]|[12]\d|3[01])([./-])(?:0?[1-9]|[12]\d|3[01])\2(?:\d{2}|\d{4})", s):
-        return False
-    phone = r"\d{3}-\d{4}|(?:(?:\+\d{1,3}[ .-]?)?\(\d{1,4}\)[ .-]?|\+?\d{1,4}[ .-])(?:\d{1,4}[ .-]){1,4}\d{2,6}"
-    return not (7 <= len(re.findall(r"\d", s)) <= 15 and re.fullmatch(phone, s))
+    return len(s) <= 200 and bool(_SUM_HOW.fullmatch(s) and re.search(r"\d", s) and re.search(r"^=|\*|\s[-+/]{1,2}(?:\s|$)", s))
 
 
 def _safe_sum(how):
@@ -751,9 +746,7 @@ def _safe_sum(how):
         return None
     try:
         value = walk(ast.parse(s, mode="eval"))
-        if value is None or not math.isfinite(float(value)):
-            return None
-        return int(value) if value.denominator == 1 and abs(value) >= 2**53 else float(value)
+        return None if value is None or not math.isfinite(float(value)) else float(value)
     except (SyntaxError, TypeError, ValueError, ArithmeticError, RecursionError):
         return None
 
@@ -776,10 +769,9 @@ def _limit_number(value):
 
 
 def _breaks_limit(value, direction, bound):
+    """A hair over the limit may be what a script loses in a sum: a breach is more than a billionth."""
     outside = value > bound if direction == "at most" else value < bound
-    if not outside or max(abs(value), abs(bound)) >= 2**53 or isinstance(value, int) and isinstance(bound, int):
-        return outside  # a large integer would be rounded to the float it is compared with
-    return abs(value - bound) > max(1e-6, 8 * math.ulp(max(abs(value), abs(bound))))         # what a script loses in 20000000.01 - 20000000
+    return outside and abs(value - bound) > 1e-6 + 1e-9 * max(abs(value), abs(bound))
 
 
 def _limit_said(value):
@@ -796,127 +788,24 @@ def _limit_page_words(page):
     return _limit_words(" ".join(texts))
 
 
-_APOSTROPHE = re.compile(r"(?<=\d)['’](?=\d{3}(?!\d))")                                  # 1’900.00
-_THIN = re.compile("[\u00a0\u2000-\u200a\u202f]")
-_NUMBER = re.compile(r"(?<![A-Za-z\d])\d(?:[\d.,'’]*\d)?")
-_NUMBER_SPACED = re.compile(r"(?<![A-Za-z\d])\d{1,3}(?: \d{3})+(?!\d)(?:[.,]\d+)?")
-
-
-def _same_digits(text, got):
-    """True when a number in the text has the digits of the sum, however its thousands, its decimals and its minus are written."""
-    s = _THIN.sub(" ", str(text).translate(_DIGITS))
-    if (got < 0 and not re.search("[-−–(]", s)):
-        return False
-    percent = (0, 2, -2) if re.search("%|٪|percent|prozent|per cent", s, re.I) else (0,)
-    found = {m.start(): m[0] for pattern in (_NUMBER, _NUMBER_SPACED) for m in pattern.finditer(s)}          # the longer reading of a number wins
-    runs = [found[at] for at in sorted(found)]
-    first = next((i for i, run in enumerate(runs) if not re.fullmatch(r"(?:19|20)\d{2}", run)), len(runs))
-    for run in runs[:first + 1]:                                 # a year and the first amount: what follows is another figure
-        digits = re.sub(r"\D", "", run)
-        if not got and not digits.strip("0"):
-            return True
-        if len(digits) <= 15:
-            last = len(re.split(r"[.,]", run)[-1]) if re.search("[.,]", run) else 0
-            behind = {0, 3} if last == 3 else {last}                         # 1.250 reads two ways, 8.90 does not
-            scales = (0, -3, -6, -9, 3, 6, 9) if len(digits.lstrip("0")) >= 3 else (0,)          # one or two digits fit too much
-            for shift in {b + scale + p for b in behind for scale in scales for p in percent}:
-                if abs(abs(got) * 10.0 ** shift - int(digits)) <= 0.5 + 1e-9 * int(digits):
-                    return True
-    return False
-
-
-def _shown(text):
-    """(signed mantissa, decimals, scale, is_pct) of the first amount in the text, or None."""
-    try:
-        text = _THIN.sub(" ", _APOSTROPHE.sub("", str(text)))
-    except Exception:
+def _plain_figure(text):
+    """(number, what one step of its last digit is worth, is_pct) of a figure in a form that reads one way only: EUR 8.9m, 1,250, 12.5% or 9.4x.
+    None for any other: a remark about a figure that was misread costs more than a wrong figure that is missed."""
+    m = _PLAIN.fullmatch(str(text).strip())
+    if not m:
         return None
-    year = r"(?:19|20)\d{2}"
-    for reading in _readings(text):
-        s = _clean_scan(reading)
-        m = _AMT_RE.search(s)
-        if not m:
-            continue
-        rest = s[m.end():]
-        # A minus after a year can look like a range.
-        if re.fullmatch(year, m.group()) and re.match(r"[\s:,]", rest) and _AMT_RE.match(_mask_non_amounts(s), m.start()):
-            tail = rest.lstrip()
-            dated = tail.startswith(":") or re.search(r"\b(?:in|FY|CY)\s*$", s[:m.start()], re.I)
-            if tail.startswith((":", ",")):
-                tail = tail[1:].lstrip()
-            elif tail.startswith("-") and not dated:
-                tail = ""
-            after = _AMT_RE.match(tail) or (_IN_BRACKETS.fullmatch(tail) and _AMT_RE.search(tail))
-            if after:
-                dated_amount = dated and not re.fullmatch(year, after.group()) and _AMT_RE.match(_mask_non_amounts(tail), after.start())
-                if dated_amount or _extract_amounts(after.group()):
-                    s, m = tail, after
-
-        start = m.start("num")
-        group = re.match(r"\d{1,3}(?: \d{3})+(?!\d|,\d)", s[start:])
-        # A label such as "phase 5" cannot start a grouped amount.
-        if group and _AMT_RE.match(_mask_non_amounts(s), m.start()):
-            joined = s[:start] + _joined(group.group()) + s[start + group.end():]
-            if _AMT_RE.match(joined, m.start()):
-                s = joined
-
-        refs = _extract_refs(s)
-        m = _AMT_RE.search(_RANGE.sub(r"\1\3 to \2\3", _clean_scan(s)))
-        if not refs or not m:
-            continue
-        val, mant, mult, is_pct, _, _ = refs[0]
-        if not math.isfinite(val):
-            return None
-        signed, _, _ = _amounts_of(s)[0]
-        dec = len(m.group("num").partition(".")[2])
-        if _MINUS_BEHIND.match(s[s.index(m.group("num")) + len(m.group("num")):]):
-            signed = -abs(signed)
-        return math.copysign(mant, signed), dec, mult, is_pct
-    return None
+    whole, _, behind = m["num"].replace(",", "").partition(".")
+    step = 10.0 ** -len(behind) if behind else 10.0 ** (len(whole) - len(whole.rstrip("0") or "0"))          # 1,200 may be 1,180 rounded
+    return float(m["num"].replace(",", "")), step, m["unit"] == "%"
 
 
-def _sum_fits(text, got):
-    shown = _shown(text)
-    if not shown or _same_digits(text, got) and not (got > 0 > shown[0] and "(" not in str(text)):
-        return True
-    signed, dec, mult, is_pct = shown
-    cands = [got, got * 100.0, got / 100.0]
-    for p in (1e3, 1e6, 1e9):
-        cands += [got * p, got / p]
-    if mult and mult != 1:
-        cands += [got / mult, got * mult]
-    half = 0.5 * 10.0 ** -dec                                    # 12.5% may be written 12% or 13%
-    return any(abs(c - signed) <= half * (1 + 1e-9) + 4 * math.ulp(c) for c in cands if math.isfinite(c))
-
-
-def _sum_said(text, got):
-    """The sum written as the figure is written: same decimals, same percent or scale."""
-    plain = f"{got:.2f}".rstrip("0").rstrip(".") if abs(got) >= 1 else f"{got:g}"
-    shown = _shown(text)
+def _sum_differs(text, got):
+    """True when a plain figure cannot be its sum: not in thousands, millions, cents or percent either, and not rounded up or down."""
+    shown = _plain_figure(text)
     if not shown:
-        return plain
-    text = _THIN.sub(" ", _APOSTROPHE.sub("", str(text)))
-    if (1900 <= abs(got) < 2100 or 1900 <= abs(shown[0]) < 2100) and re.search(r"(?<!\d)(?:19|20)\d{2}(?!\d)", text):          # the year was read
-        return plain
-    signed, dec, mult, is_pct = shown
-    cands = [got, got * 100.0, got / 100.0]
-    for p in (1e3, 1e6, 1e9):
-        cands += [got * p, got / p]
-    if mult and mult != 1:
-        cands += [got / mult, got * mult]
-    best = min(cands, key=lambda c: abs(abs(c) - abs(signed)))      # a wrong sign does not make another scale the nearest
-    body = f"{best:.{dec}f}"
-    if is_pct or "%" in str(text):
-        return body + "%"
-    text = text.translate(_DIGITS) if re.search("[٫٬]", text) else text
-    if "(" in text or _MINUS_BEHIND.search(_clean_scan(text)):          # brackets and a minus behind: the plain number says it best
-        return body
-    for m in reversed(list(re.finditer(r"[-−]?(?:\d{1,3}(?: \d{3})+(?!\d)|\d[\d.,]*)", text))):       # the amount, not the year in front of it
-        said = text[:m.start()] + body + text[m.end():]
-        now = _shown(said)
-        if now and abs(now[0] - float(body)) < 1e-9:
-            return said
-    return body
+        return False
+    number, step, _ = shown
+    return not any(abs(abs(got) * 1000.0 ** k * h - number) <= step * (1 + 1e-9) for k in range(-4, 5) for h in (1.0, 100.0, 0.01))
 
 
 def _looked_up(text):
@@ -941,11 +830,11 @@ def _blob_nums(blob):
 
 def _found_in(text, nums):
     """Same digits at the precision shown, whatever the unit, sign, thousands or percent. nums: from _blob_nums()."""
-    shown = _shown(text)
+    shown = _plain_figure(text)
     if not shown:
         return True
-    signed, dec, _, is_pct = shown
-    half = 0.5000001 * 10 ** -dec
+    signed, step, is_pct = shown
+    half = 0.5000001 * min(step, 1.0)
     for by in (k * h for k in (1.0, 1e3, 1e6, 1e9, 1e-3, 1e-6, 1e-9) for h in ((1.0, 100.0, 0.01) if is_pct else (1.0,))):
         i = bisect.bisect_left(nums, (abs(signed) - half) / by)
         if i < len(nums) and nums[i] <= (abs(signed) + half) / by:
@@ -2126,6 +2015,9 @@ def _rule(cell, tag, width, color):
 
 # --------------------------------------------------------------------------------------------------- figure checks
 _CUR_CODES = r"EUR|USD|GBP|EGP|SEK|NOK|DKK|CHF|AUD|CAD|JPY|CNY|RMB|SAR|AED|INR|ZAR|PLN|BRL|MXN|SGD|HKD|NZD|KRW|TRY|QAR|KWD|BHD|OMR|MAD"
+_PLAIN = re.compile(r"[-\u2212]?(?:(?:[$€£¥]|(?:" + _CUR_CODES + r")\s?)-?)?(?P<num>[0-9]{1,3}(?:,[0-9]{3})+(?:\.[0-9]{1,2})?|[0-9]{1,12}(?:\.[0-9]{1,6})?)"
+                    r"(?P<unit>%|x|\s?(?:k|m|mn|bn|thousand|million|billion))?(?:\s(?:" + _CUR_CODES + r"))?")
+
 _CUR_PRE = r"(?:(?:US|AU|CA|NZ|HK|SG|A|C)\$|[$€£¥]|(?:" + _CUR_CODES + r")(?=[^\S\n\v]*[-+]?\d))"
 _CUR_POST = r"(?:[^\S\n\v]+(?:" + _CUR_CODES + r")\b(?![^\S\n\v]*[-+]?\d))"          # not the one in front of the next amount
 _SCALE_PAT = r"(?i:thousand|million|billion|crore|lakh|mn|mm|bn|k|m)\b"
@@ -2228,7 +2120,6 @@ def _amounts_of(text):
 
 
 _MINUS_LAST = re.compile(r"\d[^-()]{0,12}-$")
-_MINUS_BEHIND = re.compile(r"\s*(?:%|" + _SCALE_PAT + r")?\s*-\s*(?:%|[$€£¥]|(?:" + _CUR_CODES + r")\b)?\s*$")          # what follows the digits of 4,535.15- EUR
 
 
 def _same_amounts(a, b):
@@ -2475,9 +2366,9 @@ def _matches_any(amt, refs):
 _CAVEAT = re.compile(r"\b(?:not included|does not include|excluding|excludes|excluded|assumes|assumed|assumption|"
                      r"estimate|estimated|unaudited|provisional|before tax)\b", re.I)
 _FILE_SOURCE = re.compile(r"[\w.-]+\.(?:md|xlsx|xls|csv|pdf|docx?|pptx?|txt|json)", re.I)
-_OTHER_UNIT = re.compile(r"[ \t]+(?:tonnes?|tons?|kg|litres?|liters?|kwh|mwh|gwh|km|mw|gw|users?|units?|people|staff|shops?|persons?|"
-                         r"members?|workers?|employees?|customers?|subscribers?|visits?|orders?|items?)\b(?![ \t]+(?:costs?|pay|wages|salaries)\b)", re.I)
-_CUR_ANY = re.compile(r"(?:[$€£¥]|\b(?:" + _CUR_CODES + r")\b)", re.I)
+_MONEY = r"(?:costs?|spend(?:ing)?|rents?|revenues?|turnover|sales|profits?|ebitda|budgets?|loans?|debts?|cash|prices?|fees?|wages|salaries)"
+_MONEY_WORD = re.compile(r"\b" + _MONEY + r"\b", re.I)
+_AFTER_MONEY = re.compile(r"\s*(?:$|[.,;:)]|(?:in|a|per|by|from|to|for|and|or|than|on|this|last|below|under|over|above|less|more|net|gross|operating|total|staff|" + _MONEY + r")\b)", re.I)
 _CUR_WORDS = "TRY|MAD|ALL|TOP"                                 # codes that are words in capitals too: only beside an amount
 _CUR_NAMED = re.compile(r"[$€£¥]|\b(?!(?:" + _CUR_WORDS + r")\b)(?:" + _CUR_CODES + r")\b|"
                         r"\b(?i:euros?|dollars?|pounds?|francs?|dirhams?|riyals?|dinars?|liras?|yen|yuan|rupees?)\b|"
@@ -2773,148 +2664,13 @@ def _money_without_currency(pages):
             if _CUR_NAMED.search(text):
                 return None
             text = _RANGE.sub(r"\1\3 to \2\3", text)
-            unit_start, unit_scale = None, None
-            for m in reversed(list(_AMT_RE.finditer(text))):
-                scale = _SCALE_MULT.get((m["scale"] or "").lower())
-                other = _OTHER_UNIT.match(text, m.end()) or (unit_start is not None and scale == unit_scale
-                        and text[m.end():unit_start].strip().lower() in ("to", "and", "or", ","))
-                unit_start, unit_scale = (m.start(), scale) if other else (None, None)
-                if scale in (1e3, 1e6, 1e9) and not other:
+            if not _MONEY_WORD.search(text):                     # 140k active users: only what the words call money is money
+                continue
+            for m in _AMT_RE.finditer(text):
+                if _SCALE_MULT.get((m["scale"] or "").lower()) in (1e3, 1e6, 1e9) and _AFTER_MONEY.match(text, m.end()):
                     money += 1
                     first = first or p.n
     return first if money >= 5 else None
-
-
-def _options_swapped(deck, pages):
-    """One example per slide of the same figures assigned to the same names in a different way."""
-    months = re.compile(r"\b" + _MONTHS + r"\b", re.I)
-    years = re.compile(r"(?<!\d)(?:19|20)\d{2}(?!\d)")
-    parts = re.compile(r"\b(?:[qhw]|kw|quarter|quartal|half|halbjahr|week|woche|phase|part|teil)[ -]?\d{1,2}\b|\b\d{1,2}(?:\.|st|nd|rd|th)?[ -]?(?:q|h|quarter|quartal|half|halbjahr|week|woche)\b|"
-                       r"\b(?:first|second|third|fourth|last|erste|zweite|dritte|vierte)[rsn]?[ -](?:quarter|half|week|quartal|halbjahr|woche)\b|"
-                       r"(?:الربع|النصف|الأسبوع|المرحلة)\s+\w+")
-    currencies = re.compile(r"\b(?:US|AU|CA|NZ|HK|SG|A|C)\$|" + _CUR_ANY.pattern, re.I)
-    scales = {mult: name for name, mult in _SCALE_MULT.items()}
-    common = set("a an and by for in of or per the to with option options choice choices amount amounts value values figure figures "
-                 "annual monthly yearly quarterly total summary overview comparison chart table percent".split())
-    common |= set(_SCALE_MULT) | {w + "s" for w in _SCALE_MULT if len(w) > 3} | {c.lower() for c in _CUR_CODE_SET}
-
-    def words(text):
-        return set(re.findall(r"[^\W\d_]+", months.sub(" ", text.casefold()))) - common
-
-    def periods(texts, pattern):
-        for text in texts:
-            if hits := pattern.findall(text.casefold().translate(_DIGITS)):
-                return {w[:3] if w.isascii() and w.isalpha() else w for w in hits}
-        return set()
-
-    def common_currency(currencies):
-        codes = [_cur_code(c) for c in currencies if c]
-        cur = next((c for c in codes if c not in _CUR_BARE), codes[0] if codes else "")
-        return cur if all(_curs_agree(cur, c) for c in codes) else None
-
-    def columns(kind, given):
-        title = str(given.get("title") or "")
-        if kind == "table":
-            rows = [tuple(row) for row in given["rows"]]
-            if len(rows) >= 4 and all(rows):
-                for i, head in enumerate(rows[0][1:], 1):
-                    if all(len(row) > i for row in rows[1:]):
-                        yield [row[0] for row in rows[1:]], [row[i] for row in rows[1:]], head, title, rows[0][0]
-        elif kind == "compare":
-            for head, *values in given["rows"]:
-                yield given["options"], values, head, title, ""
-        elif kind == "bars" and len(given["series"]) == 1:
-            (head, values), = given["series"].items()
-            yield given["names"], values, head, title, ""
-        elif kind == "numbers" and all(len(it) >= 2 for it in given["items"]):
-            yield [it[1] for it in given["items"]], [it[0] for it in given["items"]], "", "", ""
-
-    def amount(text, scale, cur, pct):
-        readings = set()
-        for reading in _readings(text):
-            s = _clean_scan(_norm_fig_text(reading))
-            if _MINUS_LAST.search(s) and not s.startswith(("-", "+")):
-                s = "-" + s[:-1].rstrip()
-            brackets = _IN_BRACKETS.fullmatch(s)
-            if brackets:
-                s = s.replace("(", "").replace(")", "").strip()
-            m = _AMT_RE.fullmatch(s)
-            if not m or m.group("multx"):
-                continue
-            currency = common_currency((_cur_of(m), m.group("cur3"), cur))
-            percent = pct or bool(m.group("pct"))
-            if currency is None or percent and (currency or m.group("scale")):
-                continue
-            if scale and not (m.group("scale") or percent):
-                end = m.end("num")
-                s = f"{s[:end]} {scale}{s[end:]}"
-            parsed = _amounts_of(f"({s})" if brackets else s)
-            if not isinstance(parsed, list) or len(parsed) != 1:
-                continue
-            [(v, _, _)] = parsed
-            if math.isfinite(v):
-                readings.add((v, percent, currency))
-        return next(iter(readings)) if len(readings) == 1 else None
-
-    def places(page):
-        page_title = deck._story_title(page)
-        for kind, _, given in page.made:
-            for names, values, head, title, unit in columns(kind, given):
-                if len(names) != len(values) or len(names) < 3:
-                    continue
-                labels = [" ".join(_plain(n).split()) if n is not None else "" for n in names]
-                keys = [n.casefold() for n in labels]
-                if not all(keys) or len(set(keys)) != len(keys):
-                    continue
-                head, unit = str(head or ""), str(unit or "")
-                headers = (head, title, unit)
-                if re.search(r"\b(?:ranks?|rankings?|row number|option number)\b", " ".join((*headers, page_title)), re.I):
-                    continue
-                scale = next((scales[s] for t in headers if (s := _detect_scale(t)) in scales), "")
-                cur = common_currency(m[0] for t in headers for m in currencies.finditer(t) if not m[0].isalpha() or m[0].isupper())
-                pct = bool(re.search(r"[%٪]|\bper ?cent\b", " ".join(headers), re.I))
-                if cur is None or pct and (cur or scale):
-                    continue
-                texts = [" ".join(_plain(v).split()) for v in values]
-                amounts = [amount(t, scale, cur, pct) for t in texts]
-                if None in amounts:
-                    continue
-                by_worth = {(v, pc): c for v, pc, c in amounts}
-                if len(by_worth) != len(keys):
-                    continue
-                if not (scale or cur or pct) and all(re.fullmatch(r"[+-]?\d[\d.,'’ ]*", _clean_scan(t)) for t in texts) and all(v.is_integer() for v, _ in by_worth):
-                    low, high = min(v for v, _ in by_worth), max(v for v, _ in by_worth)
-                    if high - low == len(keys) - 1 or 1900 <= low <= high <= 2100:
-                        continue
-                hw, tw = words(head), words(title)
-                dates = (head, title, page_title)
-                measures = (hw, tw, hw or tw or words(page_title))
-                when = (periods(dates, years), periods(dates, months), periods(dates, parts))
-                yield (frozenset(keys), frozenset(by_worth)), by_worth, measures, when, dict(zip(keys, zip(labels, texts, amounts)))
-
-    seen = {}
-    for page in pages:
-        remark = None
-        for key, worth, measures, when, entries in places(page):
-            earlier, before = seen.setdefault(key, []), remark
-            for n, old_worth, old_measures, old_when, old_entries in earlier:
-                if before or n == page.n:
-                    continue
-                if any(a and b and a.isdisjoint(b) for a, b in zip(measures, old_measures)) or any(a != b for a, b in zip(when, old_when)):
-                    continue
-                if not all(_curs_agree(c, old_worth[v]) for v, c in worth.items()):
-                    continue
-                for name, (label, text, val) in entries.items():
-                    _, old_text, old_val = old_entries[name]
-                    if val[:2] != old_val[:2]:
-                        remark = remark or f'amounts may be swapped: "{label}" has {text} here and {old_text} on slide {n}'
-                        break
-                else:                                                # as an earlier slide has it: the one between them is told already
-                    remark = before
-                    break
-            earlier.append((page.n, worth, measures, when, entries))
-        if remark:
-            yield page.n, remark
 
 
 def _advice_against_own_page(deck, pages):

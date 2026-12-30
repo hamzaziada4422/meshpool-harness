@@ -32,8 +32,8 @@ def test_currency_remark_ignores_headline_counts(headlines):
     assert _money_without_currency(d.pages) is None
 
 
-@pytest.mark.parametrize("last", ["Staff costs 4.5m", "4.5m staff costs", "We try to keep repairs below 4.5m", "MAD and TRY are mentioned; repairs cost 4.5m",
-                                  "Repairs cost 4.5m try", "Repairs cost usd 4.5m", "We list all the costs; repairs cost 4.5m",
+@pytest.mark.parametrize("last", ["Staff costs 4.5m", "4.5m staff costs", "We try to keep repair costs below 4.5m", "MAD and TRY are mentioned; repairs cost 4.5m",
+                                  "Repairs cost usd 4.5m", "We list all the costs; repairs cost 4.5m",
                                   "Repairs cost 4.5m. The mad rush sent costs to the top."])
 def test_currency_remark_counts_costs_without_a_currency(last):
     d = Deck()

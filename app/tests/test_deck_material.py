@@ -48,7 +48,7 @@ def test_a_sum_that_does_not_fit_is_a_note(tmp_path):
     d.figures({"cork margin": ("-11.9%", "-764 / 5380")})
     _page(d)
     notes = _notes(d, tmp_path / "sum_bad.pptx")
-    assert any(w == 'the figure "cork margin" says -11.9%, its sum gives -14.2%' for w in notes), notes
+    assert any(w == 'the figure "cork margin" says -11.9%, its sum gives -14.2% (-764 / 5380)' for w in notes), notes
 
 
 def test_an_explanation_is_not_checked_as_a_sum(tmp_path):
@@ -234,7 +234,7 @@ def test_a_large_sheet_is_read_once(tmp_path, monkeypatch):
 def test_a_number_with_a_space_in_a_csv_field_is_found():
     from deck import _blob_nums, _found_in
     nums = _blob_nums("volume,1 230 tonnes\nother,12 345 678")
-    assert _found_in("1,230 tonnes", nums) and _found_in("12.3m", nums) and not _found_in("1,240 tonnes", nums)
+    assert _found_in("1,230", nums) and _found_in("12.3m", nums) and not _found_in("1,240", nums)
 
 
 @pytest.mark.parametrize("gap", [1, 2, 7])

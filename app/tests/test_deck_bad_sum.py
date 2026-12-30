@@ -71,6 +71,6 @@ def test_each_save_replaces_the_previous_bad_sum_remark(tmp_path, capsys):
 
 def test_compact_arithmetic_still_gives_the_value(tmp_path):
     d = Deck()
-    d.figures({"margin": ("40", "18/3/2"), "rent": ("40", "=(25+17)")})
+    d.figures({"margin": ("45", "=18/3/2"), "rent": ("45", "=(25+17)"), "stock": ("45", "1940-1610")})
     notes = _save(d, tmp_path / "deck.pptx")
-    assert notes == ['the figure "margin" says 40, its sum gives 3', 'the figure "rent" says 40, its sum gives 42']
+    assert notes == ['the figure "margin" says 45, its sum gives 3 (=18/3/2)', 'the figure "rent" says 45, its sum gives 42 (=(25+17))']
