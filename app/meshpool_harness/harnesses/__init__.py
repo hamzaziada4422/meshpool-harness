@@ -1,6 +1,7 @@
 """Harness registry: the built-in agents plus every ACP agent described by a .json file in <home>/harnesses."""
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import re
@@ -1143,6 +1144,52 @@ def api_key() -> str:
 def base_url() -> str:
     from meshpool_harness import providers as PV
     return PV.key_base()
+
+
+def env_keys(env: dict) -> tuple[str, ...]:
+    """The keys and passwords among these settings: a name that says so and a value that is no plain word, path or web address."""
+    from meshpool_harness import config as C
+    return tuple(v for k, v in env.items() if isinstance(v, str) and len(v) >= 8 and C.is_secret_name(k)
+                 and (len(v) >= 16 or re.search(r"[^\w-]|\d", v)) and not re.match(r"https?://", v)
+                 and not (os.path.isabs(v) and ("." in os.path.basename(v) or os.path.exists(v))))
+
+
+def error_keys(harness: dict | None, agent=None) -> tuple[str, ...]:
+    """Keys from the process environment or current launch settings, without starting a process or relay."""
+    keys = set()
+    with contextlib.suppress(Exception):      # an unreadable setting must not hide the error
+        m = harness or {}
+        if m.get("type") not in ("acp", "pi"):
+            return ()
+        pi, prepare = m.get("type") == "pi", m.get("prepare")
+        if isinstance(m.get("auth"), dict):               # what an own sign-in of the agent is given
+            from meshpool_harness import config as C
+            keys.update(v for k, v in m["auth"].items() if k != "methodId" and isinstance(v, str)
+                        and (C.is_secret_name(k) or re.search(r"[^\w-]|\d", v)))       # a user name can be a plain word
+        started = getattr(agent, "_started_keys", None)
+        if started is None:
+            env = {**os.environ, **(m.get("env") or {})}
+            for name in m.get("env_unset") or ():
+                env.pop(name, None)
+            keys.update(env_keys(env))
+            if pi or prepare in ("hermes", "opencode", "openhands"):
+                from meshpool_harness.core import chatgpt_relay, key_relay
+                keys.add(key_relay._STATE["token"])
+                if prepare != "opencode":
+                    keys.add(chatgpt_relay._STATE["token"])
+        else:
+            keys.update(started)
+        if pi or m.get("provider") == "key" or prepare in ("hermes", "opencode", "openhands"):
+            from meshpool_harness import providers as PV
+            keys.add(PV.key())
+    return tuple(sorted((k for k in keys if isinstance(k, str) and len(k) >= 8), key=len, reverse=True))
+
+
+def hide_keys(text, harness: dict | None, agent=None, n: int | None = None) -> str:
+    """`text` of an outside engine, or its first `n` letters, without the keys it works with."""
+    from meshpool_harness.core.endpoint import shown
+    text = str(text)
+    return shown(text, len(text) if n is None else n, *error_keys(harness, agent))
 
 
 def _launch(hid: str, prov: str | None) -> dict:
