@@ -533,6 +533,8 @@ def _cell_rules(p: Path, out: dict) -> None:
     left, asks, typed, linked, circle = [], [], set(), False, []
     for x in out["fails"]:
         rule, check, cells = x["rule"], x.get("check"), [c for c in x.get("cells") or []]
+        if rule == "X2" and any(y["rule"] == "logic:dead_input" and str(y.get("why")).startswith(x["message"].partition(":")[0] + " has ") for y in points):
+            continue                                        # "the input is used by nothing, because Model!C2 has its figure typed in" says the same, with the input
         new = [c for c in cells if _cell(c) not in named]
         if rule not in _CELL_RULES:
             left.append(x)
