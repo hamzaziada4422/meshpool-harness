@@ -82,6 +82,8 @@ class Machine:
         self.dark = False                                              # a figure is unknown while something is moved
         self._cells: dict = {}
         self._reach: dict = {}
+        self._leads: dict = {}
+        self._dim: dict | None = None                                  # what rests on a formula that is not trusted, once it is asked for
         self.at: dict = {}
         self._order()
         if work and not self.why:
@@ -336,6 +338,130 @@ class Machine:
             self.v.update(keep)
             self.dark = False
         return {k: v for k, v in out.items() if v is not _LOST}
+
+    # ---- one cell written anew
+    def repair(self, new: dict, wanted) -> tuple:
+        """({cell: its figure}, {cell: why it is not known}) of the `wanted` cells with the cells of `new` ({key: Cell}, its formula read) in the
+        place of the workbook's own. Only what a new cell moves is worked out, in an order that follows its new references. The workbook's own
+        cells and figures stand again afterwards."""
+        b, own = self.b, self.b.cells
+        fresh = {k: list(dict.fromkeys(x.key for x in b.readers(k) if x.tree is not None)) for k in new if k not in self.key}   # empty so far
+        reads = {k: self._reads_now(x, new) for k, x in new.items()}
+
+        lead = self._lead(frozenset(wanted)) | set(new)
+        lead |= self._lead(frozenset(k for ks in reads.values() for k in ks if k not in lead))
+        joins = defaultdict(list)                                      # {cell: the new formulas that read it}
+        for u, ks in reads.items():
+            for k in ks:
+                joins[k].append(u)
+        then, todo, left = {}, list(new), dict.fromkeys(new, 0)        # then: {cell: the cells that follow from it}
+        while todo:
+            k = todo.pop()
+            then[k] = us = [u for u in fresh.get(k) or self.users.get(k) or self.direct.get(k, ()) if u in lead and u not in new] + joins.get(k, [])
+            for u in us:
+                if u in left:
+                    left[u] += 1
+                else:
+                    left[u] = 1
+                    todo.append(u)
+        order = [k for k in new if not left[k]]
+        for k in order:                                                # it grows while it is read
+            for u in then[k]:
+                left[u] -= 1
+                if not left[u]:
+                    order.append(u)
+        why = dict.fromkeys(left.keys() - set(order), "it is worked out in a circle, or from cells that are")
+        keep, cells, ranges = {k: self.v.get(k) for k in left}, {k: own.get(k) for k in new}, (self._cells, self.columns)
+        stir = set(new)                                                # new, or something it reads has changed
+        try:
+            own.update(new)
+            if fresh:
+                self.key.update((k, k) for k in fresh)
+                self._cells, self.columns = {}, _Columns(b, self.key)
+            self.v.update(dict.fromkeys(why, _LOST))
+            self.dark = bool(why)
+            for n, k in enumerate(order):
+                if not n % 200:
+                    self.in_time()
+                if k not in stir:
+                    continue
+                v = self._anew(own[k], k in new, why)
+                if v is _LOST or not _still(v, keep[k]):
+                    self.v[k] = v
+                    self.dark = self.dark or v is _LOST
+                    stir.update(then[k])
+            unsure = self._rests(new, reads)
+            no = {k: why[k] if self.v.get(k) is _LOST else self.lost[unsure[k]] for k in wanted if self.v.get(k) is _LOST or k in unsure}
+            return {k: self.v.get(k) for k in wanted if k not in no}, no
+        finally:
+            self.v.update(keep)
+            self.dark, (self._cells, self.columns) = False, ranges
+            for k, x in cells.items():
+                if x is None:
+                    own.pop(k, None)
+                    self.v.pop(k, None)
+                    self.key.pop(k, None)
+                else:
+                    own[k] = x
+
+    def _rests(self, new: dict, reads: dict) -> dict:
+        """{cell: the cell that is not trusted behind it}, with the new cells in place. A figure that rests on one is not promised, even when the
+        repair leaves that one alone: nobody has checked what it is today."""
+        if not self.lost:
+            return {}
+        if self._dim is None:
+            self._dim = self._spread(self.lost, {}, {})
+        if not any(k in self._dim or any(q in self._dim for q in reads[k]) for k in new):
+            return self._dim
+        return self._spread(self.lost, new, reads)
+
+    def _spread(self, lost, new: dict, reads: dict) -> dict:
+        out = {k: k for k in lost if k not in new}
+        todo = list(out)
+        while todo:
+            k = todo.pop()
+            for u in [u for u in self.users.get(k, ()) if u not in new] + [u for u in new if k in reads[u]]:
+                if u not in out:
+                    out[u] = out[k]
+                    todo.append(u)
+        return out
+
+    def _anew(self, x: Cell, new: bool, why: dict):
+        """The figure of a cell while others are repaired; the reason goes into `why` when it is not known."""
+        k = x.key
+        if x.f is None:
+            return _plain(x.v)
+        odd = _functions(x.tree) & self.differs if new else ()
+        if k in self.lost and not new:
+            why[k] = self.lost[k]
+        elif odd:
+            why[k] = f"the repair of {x.where} uses {min(odd)}, which comes out differently here than in the recalculated workbook"
+        else:
+            try:
+                return self.run(x)
+            except _Unknown as e:
+                why[k] = why.get(e.args[0], "it rests on a cell that is not known")
+            except _STUMBLES as e:
+                why[k] = _reason(e, x)
+        return _LOST
+
+    def _reads_now(self, x: Cell, new: dict) -> set:
+        """The cells a new formula reads that are worked out, or are new themselves."""
+        if x.tree is None:
+            return set()
+        return {y.key for n in x.refs for y in self.b.inside(n) if y.f} | {k for k in new for n in x.refs if n[1] == k[0] and n[2] <= k[1] <= n[4] and n[3] <= k[2] <= n[5]}
+
+    def _lead(self, wanted: frozenset) -> set:
+        """These cells and every formula behind them."""
+        if wanted not in self._leads:
+            seen, todo = set(wanted), list(wanted)
+            while todo:
+                for q in self.behind.get(todo.pop(), ()):
+                    if q not in seen:
+                        seen.add(q)
+                        todo.append(q)
+            self._leads[wanted] = seen
+        return self._leads[wanted]
 
     def in_time(self) -> None:
         if time.monotonic() > self.end:
@@ -657,10 +783,11 @@ def questions(b: Book) -> list:
 
 def check(path: str) -> tuple:
     """(findings, what could not be tested) for a workbook file: its structure (logic.py), then its inputs moved. A workbook without a model
-    in it (a list, a data extract, a few sums) has nothing to test: ([], "")."""
+    in it (a list, a data extract, a few sums) has nothing to test: ([], ""). What is proved wrong and what is a question both come back; each
+    says what its repair does to the main results (effect.py), or why that isn't known."""
     from openpyxl import load_workbook
 
-    from engines.sheets import logic, qa
+    from engines.sheets import effect, qa
     wb = load_workbook(path)
     n = 0
     for ws in wb.worksheets:
@@ -674,11 +801,23 @@ def check(path: str) -> tuple:
         if first is None or vals[first.parent.title][first.coordinate].value is None:
             return [], f"the logic of the model was not tested: {why}"
     b = Book(wb, vals)
+    b.file = str(path)
     if b.too_big:
         return [], "the logic of the model was not tested: the workbook holds too many cells"
-    out = logic.findings(wb, vals, b)
-    more, note = findings(b, out)
-    return out + more, note
+    one = Logic(b)
+    one.run()
+    two = Shake(b, one.out)
+    two.run()
+    asked = one.asked + two.asked
+    out = list({id(f): f for f in one.out + two.out + asked}.values())
+    for f in asked:                                            # never read as a fault by somebody who takes the list as it is
+        f["level"] = "question"
+    for f in out:
+        f.setdefault("level", "fault")
+    effect.attach(b, out, two.m, f"the figures could not be recalculated: {why}" if why else "")
+    late = sum(f["effect_why"] == effect.LATE for f in out)
+    left = f"for {late} of {len(out)} findings the change in the main results was not worked out, because the time for it ran out" if late else ""
+    return out, "; ".join(t for t in (two.note, left) if t)
 
 
 MIN_FORMULAS = 6
