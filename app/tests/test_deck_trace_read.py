@@ -505,6 +505,39 @@ def test_why_a_source_cannot_be_read_is_said_and_nothing_of_it_is_used(name, mak
     assert facts == [] and why in said and not sure
 
 
+@pytest.mark.parametrize("sub", ["plain", "html"])
+def test_a_saved_mail_is_a_source_like_any_other(tmp_path, monkeypatch, sub):
+    """d.given("mail.eml") said the mail "is missing or cannot be read", and no figure was called unknown any more."""
+    from email.message import EmailMessage
+    say = ["Revenue in 2026 was EUR 8.94m.", "Gross margin was 29% in 2026."]
+    mail = EmailMessage()
+    mail["Subject"] = "The year"
+    mail.set_content("\n".join(say) if sub == "plain" else "".join(f"<p>{x}</p>" for x in say), subtype=sub)
+    mail.add_attachment(b"1,2", maintype="text", subtype="csv", filename="other.csv")
+    (tmp_path / "mail.eml").write_bytes(bytes(mail))
+    facts, why, sure = D._facts(D._Source("mail.eml", str(tmp_path / "mail.eml")))
+    assert (why, sure) == ("", True) and {(round(x.value), x.unit) for x in facts} == {(8940000, ""), (29, "%")}
+    monkeypatch.chdir(tmp_path)
+    assert D._read_given(["mail.eml"])[1] == [] and "8.94" in D._read_given(["mail.eml"])[0]
+
+
+def test_a_mail_that_holds_only_attachments_is_named(tmp_path):
+    from email.message import EmailMessage
+    mail = EmailMessage()
+    mail.add_attachment(b"Revenue,8.94", maintype="application", subtype="octet-stream", filename="a.bin")
+    (tmp_path / "mail.eml").write_bytes(bytes(mail))
+    facts, why, sure = D._facts(D._Source("mail.eml", str(tmp_path / "mail.eml")))
+    assert facts == [] and why and not sure
+
+
+def test_a_workbook_with_macros_is_read_by_both_checks(tmp_path, monkeypatch):
+    """The trace read model.xlsm, and the check of the material called the same file missing."""
+    _book([HEAD, *([r[0], *map(float, r[1:])] for r in ROWS)])(tmp_path / "model.xlsm")
+    monkeypatch.chdir(tmp_path)
+    text, bad = D._read_given(["model.xlsm"])
+    assert bad == [] and "Revenue" in text and D._facts(D._Source("model.xlsm", "model.xlsm"))[0]
+
+
 def test_a_sheet_too_large_is_named_and_the_small_one_is_still_read(tmp_path, monkeypatch):
     def more(wb):
         big = wb.create_sheet("Ledger")

@@ -1106,7 +1106,7 @@ class Deck:
 
 
 _SUM_HOW = re.compile(r"^=?\s*[0-9\s+\-*/().]+$")
-_TEXT_FILE = {".md", ".txt", ".csv", ".tsv", ".json", ".html", ".htm"}
+_TEXT_FILE = {".md", ".markdown", ".txt", ".text", ".csv", ".tsv", ".json", ".html", ".htm", ".xhtml"}
 _FILE_CAP, _FILE_MAX = 20, 5_000_000
 
 
@@ -1305,7 +1305,9 @@ def _read_one(path):
         if suf in _TEXT_FILE or suf == "":
             with p.open(encoding="utf-8", errors="replace") as f:
                 text = f.read(_FILE_MAX + 1)
-        elif suf == ".xlsx":
+        elif suf == ".eml":
+            text = _mail(p)[0]
+        elif suf in (".xlsx", ".xlsm", ".xltx", ".xltm"):
             (z, sheets, strings, styles, base), over = _book_of(p)
             forms, lines, size, left, missing = [_format(c) for c in styles], [], 0, 1_500_000, False
             with over:
@@ -1329,13 +1331,13 @@ def _read_one(path):
             text = "\n".join(lines)
             if missing:
                 return text, "formulas"
-        elif suf == ".docx":
+        elif suf in (".docx", ".docm"):
             from docx import Document
             doc = Document(str(p))
             bits = [para.text for para in doc.paragraphs]
             bits += [c.text for t in doc.tables for row in t.rows for c in row.cells]
             text = "\n".join(bits)
-        elif suf == ".pptx":
+        elif suf in (".pptx", ".pptm"):
             from pptx import Presentation
             bits = []
             for sl in Presentation(str(p)).slides:
@@ -1699,17 +1701,17 @@ class Page:
 
     def steps(self, box, *items):
         """Dated steps, options or parts side by side on panels: ("By 15 December", "Freight", "Rebook the two invoices")."""
+        items = self._said(items)
         self.made.append(("steps", box, {"items": [[str(x) for x in it] for it in items]}))
         self._panels(box, box.cols(*[1] * len(items), gap=0.6 * GAP) if len(items) > 1 else [box],
-        items = self._said(items)
                      [(str(it[0]), [str(x) for x in it[1:]]) for it in items], f"the panels {str(items[0][0])[:40]!r}")
 
     def compare(self, box, options, rows, title="", pick=None):
         """Options set side by side, for a decision: two to four option names, and rows of (criterion, answer, ...).
         pick: the recommended option, by name or number (0 is the first), brought out with a tinted column and bold header."""
+        title, rows = self._said(title), [self._said(list(r)) for r in rows]
         opts = [str(o) for o in options]
         if not 2 <= len(opts) <= 4:
-        title, rows = self._said(title), [self._said(list(r)) for r in rows]
             raise ValueError('compare takes two to four options, such as p.compare(box, ["Buy", "Lease"], [("Cost", "EUR 0.4m", "EUR 0.6m")])')
         rows = [list(r) for r in rows]
         if not rows or any(len(r) != len(opts) + 1 for r in rows):
@@ -1751,9 +1753,9 @@ class Page:
             raise TypeError("the first thing to give is the box to draw in: p.body, or one from p.body.cols(3, 2) or p.body.rows(1, 2)")
         if not items:
             raise ValueError('timeline needs dated points, such as p.timeline(box, ("June 2027", "Lease ends", "Notice by March"), ...)')
+        items = self._said(items)
         self.made.append(("timeline", box, {"items": [[str(x) for x in it] for it in items]}))
         if len(items) > 7:
-        items = self._said(items)
             self.fault("a timeline holds at most seven points: group the smaller milestones or split them across two slides")
         parsed = []
         for it in items:
@@ -4770,6 +4772,18 @@ def _decoded(path):
     return text
 
 
+def _mail(path):
+    """(what a saved mail says, whether that is a web page). Its attachments are files of their own."""
+    import email
+    import email.policy
+    with open(path, "rb") as f:
+        data = f.read(4 * _TEXT_MAX + 1)
+    if len(data) > 4 * _TEXT_MAX:
+        raise _Unread("is too large to be read here")
+    body = email.message_from_bytes(data, policy=email.policy.default).get_body(("plain", "html"))
+    return (body.get_content(), body.get_content_subtype() == "html") if body else ("", False)
+
+
 def _fact(x, place, quote=""):
     return _Fact("", place, (quote or x.quote).strip()[:240], x.words, x.value, x.step, x.unit, x.cur, x.period, x.raw, x.more, x.label, x.shown, x.end, x.names)
 
@@ -5115,6 +5129,10 @@ def _file_facts(p, need):
         return _csv_facts(text, suf == ".tsv", need) if suf in (".csv", ".tsv") else _html_facts(text) if suf in _PAGE_KIND else _text_facts(text, need=need)
     if suf == ".json":
         return _json_facts(_decoded(p))
+    if suf == ".eml":
+        text, page = _mail(p)
+        if text.strip():                                         # one that holds only attachments has nothing to read here
+            return _html_facts(text) if page else _text_facts(text, need=need)
     raise _Unread("is of a kind that can't be read here")
 
 
@@ -5452,6 +5470,11 @@ def _trace(prs, sources, claims=()):
                          and (x.words & (o.item.words | o.item.more) - _COMMON_WORDS or x.words == o.item.words)), None)
             if twin:
                 t.state, t.by, t.fact, t.why = "traced", "page", twin.fact, f"the same figure as in {twin.item.where} on slide {twin.item.slide}"
+        if t.state == "untraced" and not t.should and x.words & _GAP_NAMES and not x.words - _GAP_NAMES - _FILL:
+            twin = next((o for o in traced.get((x.unit, float(f"{x.value:.6g}")), ()) if o.by == "sum" and o.item.slide == x.slide and _curs_agree(x.cur, o.item.cur)
+                         and _when(x.period, o.item.period)), None)
+            if twin:                                             # "8 points, gap to close" under "8 points below the US average", which was worked out
+                _prove(t, "page", f"the same figure as in {twin.item.where}")
     return _Trace(out, unread)
 
 
@@ -5470,11 +5493,6 @@ def _claimed(x, known, said):
         if a.unit != x.unit or not _curs_agree(a.cur, x.cur) or abs(abs(worth) - abs(x.value)) > 1e-9 * abs(worth) + 1e-9 and not (not a.scale and not a.cur and not a.unit and abs(a.raw) == abs(x.raw)):
             continue
         if c.get("file"):
-        if t.state == "untraced" and not t.should and x.words & _GAP_NAMES and not x.words - _GAP_NAMES - _FILL:
-            twin = next((o for o in traced.get((x.unit, float(f"{x.value:.6g}")), ()) if o.by == "sum" and o.item.slide == x.slide and _curs_agree(x.cur, o.item.cur)
-                         and _when(x.period, o.item.period)), None)
-            if twin:                                             # "8 points, gap to close" under "8 points below the US average", which was worked out
-                _prove(t, "page", f"the same figure as in {twin.item.where}")
             one = known.places.get((re.split(r"[\\/]", str(c["file"]))[-1].lower(), str(c.get("cell") or "").replace("$", "").lower()))
             if one and _stands(x, x.value, one[0], one[2]) in ("same", "unsaid"):
                 return _Found(x, "traced", "source", one[0], firm=True)
@@ -6539,6 +6557,7 @@ def _worked(x, held, kind):
     return judge(tries, clear=clear) if tries else None
 
 
+_GAP_NAMES = frozenset(map(_stem, "gap difference spread distance shortfall close écart différence combler lücke abstand differenz schließen فجوة الفجوة فرق الفرق".split()))          # names of no item: the difference of two others
 _GAP = re.compile(r"(?i)^\s*(?:[a-z]+\s+)?(?P<how>below|under|behind|short of|less than|lower than|above|over|ahead of|more than|higher than)\s+(?:the|our|its)?\s*(?P<of>[^,;()]+)")
 
 
@@ -6557,7 +6576,6 @@ def _gap(t, out, held):
     ours = [o for o in out if o.item.unit == "%" and words <= o.item.words | o.item.more and words & o.item.words and o.state == "traced" and _when(o.item.period, first.item.period)
             and not o.item.words & _MOVES and o is not first and o.item.value != first.item.value]
     if not ours or len({o.item.value for o in ours}) > 1:
-_GAP_NAMES = frozenset(map(_stem, "gap difference spread distance shortfall close écart différence combler lücke abstand differenz schließen فجوة الفجوة فرق الفرق".split()))          # names of no item: the difference of two others
         return None
     a, b = first, ours[0]
     got = _reach(lambda i, k: abs(k - i), _part_of(a), _part_of(b))
