@@ -20,7 +20,7 @@ import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "app" / "tests"))
-import deck_trace_cases as K  # noqa: E402
+import deck_trace_cases as K
 
 BAR_S, AIM = 10.0, 95.0
 
@@ -46,7 +46,7 @@ def right(cases, loud):
                 total, traced = total + t.total, traced + len(t.traced)
             wrong += len(t.wrong)
             for x in t.wrong:
-                print(f"  CALLED WRONG  {c.name}{' (finished file)' if finished else ''}, slide {x.item.slide}: {K_said(x)}")
+                print(f"  CALLED WRONG  {c.name}{' (finished file)' if finished else ''}, slide {x.item.slide}: {said(x)}")
             for n in sorted(missing):
                 print(f"  NOT NAMED AS UNREAD  {c.name}: {n}")
             if loud and not finished:
@@ -58,9 +58,15 @@ def right(cases, loud):
     return wrong
 
 
-def K_said(x):
+def said(x):
     import deck as D
     return D._wrong_said(x)
+
+
+def names_it(should, said):
+    """Whether the message holds the source's figure: 53.7 in millions is 53,684 in thousands."""
+    told = [float(n) for n in K.digits(said)]
+    return any(abs(t / by - float(n)) <= 0.5 * 10 ** -len(n.partition(".")[2]) + 1e-9 for n in K.digits(should) for t in told for by in (1, 1e3, 1e6))
 
 
 def planted(cases, loud):
@@ -85,7 +91,7 @@ def planted(cases, loud):
             print(f"  {names[j.state].upper()}  {c.name}, slide {p.page} ({p.kind}{'' if p.clear else ', no readable label in the source'}): {' / '.join(map(str, p.where))} {p.right} -> {p.wrong}. {j.said}")
         elif loud:
             print(f"  caught  {c.name}, slide {p.page} ({p.kind}): {j.said}")
-        if j.state == "wrong" and not set(K.digits(p.should)) & set(K.digits(j.said)):
+        if j.state == "wrong" and not names_it(p.should, j.said):
             print(f"  CAUGHT, BUT THE SOURCE'S {p.should} IS NOT NAMED  {c.name}, slide {p.page}: {j.said}")
     clear = [j for _, j in got if j.plant.clear]
     share = 100 * sum(j.state == "wrong" for j in clear) / max(1, len(clear))
@@ -110,8 +116,9 @@ print(len(t.traced), t.total, len(t.wrong), round(time.perf_counter() - start, 1
 '''
 
 
-def large(rows=100_000, slides=40):
-    """From opening the finished deck to the last figure judged, in a process of its own, so that the memory is that of the check."""
+def large(rows=100_000, slides=40, spoil=0):
+    """From opening the finished deck to the last figure judged, in a process of its own, so that the memory is that of the check.
+    spoil=5: every fifth figure of the tables is wrong and each slide has a sentence no file knows, which is more work than a right deck."""
     import openpyxl
     from pptx import Presentation
     from pptx.chart.data import CategoryChartData
@@ -132,9 +139,11 @@ def large(rows=100_000, slides=40):
             sl = prs.slides.add_slide(prs.slide_layouts[5])
             sl.shapes.title.text = f"Group {s + 1} of the accounts held its place"
             t = sl.shapes.add_table(5, 3, Inches(.4), Inches(1.6), Inches(4.4), Inches(2)).table
-            for r, row in enumerate([["EUR k", "2024", "2025"], *[[f"Account {i + 1:06d}", f"{amount(i, 1):,}", f"{amount(i, 2):,}"] for i in picks]]):
+            for r, row in enumerate([["EUR k", "2024", "2025"], *[[f"Account {i + 1:06d}", f"{amount(i, 1):,}", f"{amount(i, 2) + (1234 if spoil and i % spoil == 0 else 0):,}"] for i in picks]]):
                 for k, v in enumerate(row):
                     t.cell(r, k).text = v
+            if spoil:
+                sl.shapes.add_textbox(Inches(.4), Inches(5.5), Inches(9), Inches(1)).text_frame.text = f"Orders of the accounts in the North grew by {s + 3}.4% and reached {4000 + s * 37:,} in 2025"
             data = CategoryChartData()
             data.categories = [f"Account {i + 1:06d}" for i in picks]
             data.add_series("2023", [amount(i, 0) for i in picks])
@@ -142,12 +151,12 @@ def large(rows=100_000, slides=40):
             ch.has_title = True
             ch.chart_title.text_frame.text = "2023, EUR k"
         prs.save(str(folder / "large.pptx"))
-        r = subprocess.run([sys.executable, "-c", LARGE.format(skills=str(K.SLIDES))], cwd=folder, capture_output=True, text=True)
+        r = subprocess.run([sys.executable, "-c", LARGE.format(skills=str(K.SLIDES))], check=False, cwd=folder, capture_output=True, text=True)
         if r.returncode:
             sys.exit(r.stderr)
         size = (folder / "ledger.xlsx").stat().st_size / 1e6
     traced, total, wrong, secs, cpu, base, peak = r.stdout.split()
-    print(f"LARGE: {slides} slides, {total} figures, a workbook of {rows:,} rows ({size:.1f} MB)")
+    print(f"LARGE{', every fifth figure wrong' if spoil else ''}: {slides} slides, {total} figures, a workbook of {rows:,} rows ({size:.1f} MB)")
     print(f"  {traced} of {total} traced, {wrong} called wrong")
     print(f"  {secs} s by the clock, {cpu} s of work (bar: under {BAR_S:.0f} s){'' if float(secs) < BAR_S else '  NOT MET'}; machine load {os.getloadavg()[0]:.1f} on {os.cpu_count()} cores")
     print(f"  peak memory {peak} MB, of which {base} MB before the check started")
@@ -169,7 +178,7 @@ def main():
             others, share = planted(cases, a.loud)
             bad |= others > 0 or share < AIM
         else:
-            bad |= large()[0] >= BAR_S
+            bad |= max(large()[0], large(spoil=5)[0]) >= BAR_S
         print(f"  ({part}: {time.perf_counter() - start:.0f} s)\n")
     return int(bad)
 

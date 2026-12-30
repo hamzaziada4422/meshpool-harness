@@ -734,9 +734,10 @@ def judge(c, trace):
         kind = {"table": "table", "bars": "bars", "stack": "stack", "line": "line", "pie": "pie"}.get(part, ("words", "headline"))
         hits = [t for t in left if t.item.slide == p.page and number in (*digits(t.item.shown)[:1], f"{abs(t.item.raw):.10g}")          # a chart may show 39.3 as 39
                 and t.item.group.partition("/")[2].startswith(kind)]
+        said = lambda text: re.sub(r"\W+", " ", str(text).translate(_ARABIC).lower()).strip()
         names = [re.sub(r"\W+", " ", str(w).translate(_ARABIC).lower()).strip() for w in p.where]
         about = lambda t: re.sub(r"\W+", " ", f"{t.item.label} {t.item.where} {t.item.period} {' '.join(reversed(t.item.period.split()))}".translate(_ARABIC).lower())
-        hits.sort(key=lambda t: (-sum(n in about(t) for n in names), t.item.shown.lstrip().startswith(("(", "-")) != str(p.wrong).lstrip().startswith(("(", "-"))))
+        hits.sort(key=lambda t: (-sum(n in about(t) for n in names), said(t.item.label) not in said(p.wrong) and said(p.wrong) not in said(t.item.label) if kind[0] == "words" else False, t.item.shown.lstrip().startswith(("(", "-")) != str(p.wrong).lstrip().startswith(("(", "-"))))
         if not hits:
             out.append(Judged(p, "unread"))
             continue
