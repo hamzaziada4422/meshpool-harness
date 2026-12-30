@@ -385,6 +385,18 @@ def test_a_lost_recording_can_be_tried_again_however_the_next_one_ends(page, end
     assert page.input_value("#input") == ("next" if end == "words" else "")
 
 
+def test_a_recording_is_sent_for_the_chat_it_was_made_in(page):
+    """Its cost and its limit are that chat's, also when another chat is open at the second try."""
+    said = []
+    page.on("request", lambda r: said.append(r.headers.get("x-meshpool-chat")) if "/transcribe" in r.url else None)
+    page.heard = (502, {"error": "x"})
+    page.evaluate("() => { MIC.run = {key: 'k', chat: 'first-chat', t0: Date.now()}; MIC.run.sound = new Blob(['x']); S.cur = {id: 'other-chat'}; micGo(MIC.run); micSend(MIC.run); }")
+    _failed(page, 1)
+    page.evaluate("() => { MIC.lost.push({key: 'n', chat: '', t0: Date.now(), sound: new Blob(['x'])}); micAgain(MIC.lost.splice(0)); }")
+    page.wait_for_function("() => MIC.lost.length === 2", timeout=8000)
+    assert said == ["first-chat", "first-chat", ""]
+
+
 def test_a_long_try_again_does_not_lose_the_one_that_failed_first(page):
     """The first fails again, the second takes long and gets its words: the first is still there."""
     _each_its_own(page)

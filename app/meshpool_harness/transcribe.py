@@ -372,7 +372,9 @@ def _post_stt(model: str, mp3: bytes, language: str = "") -> str:
              "Content-Type: audio/mpeg\r\n\r\n").encode() + mp3 + f"\r\n--{bound}--\r\n".encode()
     req = urllib.request.Request(EP.with_query(base.rstrip("/") + "/audio/transcriptions"), data=body,
                                  headers={**_headers(base, key), "Content-Type": f"multipart/form-data; boundary={bound}"})
-    reply = _send(req, model, base, key, mp3, raw=True)
+    reply = _send(req, model, base, key, mp3, raw=not reports_tokens)
+    if reports_tokens and not (isinstance(reply, dict) and isinstance(reply.get("text"), str)):
+        raise RuntimeError("the model's answer had no transcript")
     text = str(reply.get("text") or "") if isinstance(reply, dict) else reply
     return EP.redact_key(text.strip(), key)
 

@@ -427,6 +427,15 @@ def test_openai_speech_usage_counts_toward_the_limit(monkeypatch, tmp_path, mode
     assert (formats, text.count("Part words."), task.spent()) == ([b"json"], 1, 0.03)
 
 
+@pytest.mark.parametrize("answer", [b'{"text": "Part wor', b'"Part words."', b"[]", b'{"text": null}'])
+def test_an_answer_that_is_not_the_json_asked_for_is_no_transcript(monkeypatch, answer):
+    monkeypatch.setattr(TX, "_endpoint", lambda: ("https://api.openai.com/v1", _KEY))
+    monkeypatch.setattr(TX, "time", SimpleNamespace(sleep=lambda _: None))
+    monkeypatch.setattr(endpoint, "urlopen", lambda req, timeout: BytesIO(answer))
+    with pytest.raises(RuntimeError):
+        TX._post_stt("gpt-4o-transcribe", b"sound")
+
+
 def test_requests_that_time_out_before_headers_are_counted(monkeypatch):
     attempts = iter([TimeoutError(), TimeoutError(), _reply("Part words.", completion_tokens=10)])
 
