@@ -1593,7 +1593,8 @@ class Logic(Parts, More):
             node = [n for n, u in _figures(y.tree) if u == v]
             ref = ("r", x.sheet, x.r, x.c, x.r, x.c, (True,) * 4, False)
             fix = rebuilt(y, node[0], ref if not sign else ("o", sign[1], ("n", 1.0), ref)) if len(hits) == len(node) == 1 else None
-            more = f", like {len(hits) - 1} more formula{'s' if len(hits) > 2 else ''}" if len(hits) > 1 else ""
+            also = [z.at if z.sheet == y.sheet else z.where for z in hits[1:]]
+            more = f", like {', '.join(also[:4])}{f' and {len(also) - 4} more' if len(also) > 4 else ''}" if also else ""
             self.say("dead_input", x, "no formula reads this assumption", f"{y.where} has {v:g} typed in it instead ({y.f[:60]}){more}, so changing the assumption changes nothing",
                      f"Put {f'({sign}{to})' if sign else to} in place of {v:g}", level="question" if not sure or self._noted(x) not in ("", _COLOUR) else "fault", fix={"cell": y.where, "formula": fix} if fix else None)
             return True
