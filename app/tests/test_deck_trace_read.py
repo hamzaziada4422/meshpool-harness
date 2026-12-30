@@ -649,3 +649,20 @@ def test_a_chart_whose_part_is_gone_does_not_stop_the_rest(monkeypatch):
     _chart(s, T.LINE, ["2025", "2026"], {"Sales": [1, 2]}, "Sales")
     monkeypatch.setattr(GraphicFrame, "chart", property(lambda self: {}["rId2"]))
     assert [x.shown for x in D._slide_items(prs)] == ["EUR 8.9m"]
+
+
+def test_a_pdf_with_pages_that_are_pictures_is_used_and_the_pages_are_named(tmp_path):
+    canvas = pytest.importorskip("reportlab.pdfgen.canvas")
+    c = canvas.Canvas(str(tmp_path / "r.pdf"))
+    c.drawString(72, 780, "Churn is 4.1%.")
+    c.showPage()
+    c.rect(72, 72, 100, 100, fill=1)
+    c.save()
+    facts, why, _ = D._facts(D._Source(name="r.pdf", path=str(tmp_path / "r.pdf")))
+    assert [f.value for f in facts] == [4.1] and "without text" in why and "(2)" in why
+
+
+@pytest.mark.parametrize("cell", ["(1,250)", "1,250-", "-1,250", "−1,250", "EUR (1,250)", "(EUR 1,250)"])
+def test_the_ways_accounts_write_a_loss(cell, tmp_path):
+    f, = _facts(tmp_path, "a.csv", f'Item;2026\nResult, EUR;"{cell}"\n')
+    assert (f.value, f.cur, f.words) == (-1250, "EUR", {"result"})
