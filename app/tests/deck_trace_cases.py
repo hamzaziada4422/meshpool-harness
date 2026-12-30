@@ -487,6 +487,65 @@ case("clinic_json", "health", "en", {
         ("bars", "Share of visits by age group, %", ["0-17", "18-64", "65 and over"], {"Share of visits": [21, 48, 31]})])])
 
 
+# ------------------------------------------------------------------ the kinds of deck that the first review found
+# Written before the check was run on them, like the others.
+case("two_measures", "building materials", "en", {
+    "sites.xlsx": Book({"Sales": [["Region, EUR m", 2024, 2025], ["Northfield", 41.2, 44.6], ["Eastmarch", 28.7, 27.9], ["Lowmoor", 19.4, 22.3], ["Total", 89.3, 94.8]]})},
+    [("Sales grew in two of three regions", [
+        ("table", "Sales, EUR m", [["Region", "2024", "2025"], ["Northfield", "41.2", "44.6"], ["Eastmarch", "28.7", "27.9"], ["Lowmoor", "19.4", "22.3"], ["Total", "89.3", "94.8"]])]),
+     ("Northfield has most of the people too", [
+         ("table", "Employees", [["Region", "2024", "2025"], ["Northfield", "212", "221"], ["Eastmarch", "168", "160"], ["Lowmoor", "97", "104"], ["Total", "477", "485"]])]),
+     ("Lowmoor ships the most tonnes", [
+         ("bars", "Tonnes shipped, thousand", ["Northfield", "Eastmarch", "Lowmoor"], {"2024": [310, 244, 391], "2025": [322, 238, 416]})])],
+    [P("value", 1, 0, ("Eastmarch", "2025"), "27.9", "29.7"), P("value", 1, 0, ("Total", "2024"), "89.3", "83.9"), *swap(1, 0, ("Northfield", "2025"), ("Lowmoor", "2025"), "44.6", "22.3")])
+
+case("part_of_the_whole", "logistics", "en", {
+    "sites.csv": "Site,Drivers,Budget EUR k,Spent EUR k\nMarl,131,900,610\nTorv,79,400,390\nPell,60,350,205\n"},
+    [("Marl has 131 of 270 drivers", [
+        ("words", ["Torv has spent EUR 390k of its EUR 400k", "Marl still has EUR 290k of its budget", "79 of 270 drivers work in Torv"]),
+        ("bars", "Drivers", ["Marl", "Torv", "Pell"], {"Drivers": [131, 79, 60]})])],
+    [P("value", 1, 1, ("Drivers", "Torv"), 79, 97), P("value", 1, 0, (), "EUR 390k of", "EUR 350k of")])
+
+case("worked_out_series", "retail", "en", {
+    "sales.csv": "EUR m,2021,2022,2023,2024,2025\nSales,80,88,100,104,122\nStaff cost,31,33,36,39,41\n"},
+    [("Sales grew faster than what the staff cost", [
+        ("line", "Index, 2021 = 100", ["2021", "2022", "2023", "2024", "2025"], {"Sales": [100, 110, 125, 130, 152.5], "Staff cost": [100, 106.5, 116.1, 125.8, 132.3]})]),
+     ("The five years brought in EUR 494m", [
+         ("bars", "Cumulative sales, EUR m", ["2021", "2022", "2023", "2024", "2025"], {"Sales": [80, 168, 268, 372, 494]}),
+         ("words", ["Sales came to EUR 122m in 2025", "The staff cost EUR 41m in 2025"])])],
+    [P("value", 2, 1, (), "EUR 122m", "EUR 112m"), P("value", 2, 1, (), "EUR 41m", "EUR 14m")])
+
+case("german_thousands", "machinery", "de", {
+    "guv.csv": "TEUR;2024;2025\nUmsatz;12.400;13.150\nPersonalkosten;4.300;4.710\nMaterial;5.120;5.365\n"},
+    [("Der Umsatz stieg auf 13,2 Mio. EUR", [
+        ("table", "Kennzahlen, Mio. EUR", [["Mio. EUR", "2024", "2025"], ["Umsatz", "12,4", "13,2"], ["Personalkosten", "4,3", "4,7"], ["Material", "5,1", "5,4"]])])],
+    [P("value", 1, 0, ("Personalkosten", "2025"), "4,7", "7,4"), P("period", 1, 0, ("Umsatz", "2025"), "13,2", "12,4"), P("value", 1, 0, ("Material", "2024"), "5,1", "1,5")])
+
+case("cjk_scales", "electronics", "ja", {
+    "業績.csv": "百万円,2024,2025\n売上,41200,44650\n営業利益,3890,4120\n"},
+    [("Sales rose to JPY 44.65bn in 2025", [
+        ("table", "JPY bn", [["JPY bn", "2024", "2025"], ["売上", "41.2", "44.7"], ["営業利益", "3.9", "4.1"]])])], source="業績.csv")
+
+case("price_and_multiples", "finance", "en", {
+    "bikes.csv": "Model,Sales (EUR m),Units\nTourer,24,12000\nScooter,9,18000\n", "peers.csv": "Company,EV/EBITDA,P/E\nNorda,9.4,15.1\nVelt,11.2,18.3\nOrsa,7.9,12.6\n"},
+    [("A tourer sells for EUR 2,000 and a scooter for EUR 500", [
+        ("table", "What we sell", [["Model", "Sales, EUR m", "Units", "Price, EUR"], ["Tourer", "24", "12,000", "2,000"], ["Scooter", "9", "18,000", "500"]]),
+        ("table", "Listed peers", [["Company", "EV/EBITDA", "P/E"], ["Norda", "9.4x", "15.1x"], ["Velt", "11.2x", "18.3x"], ["Orsa", "7.9x", "12.6x"]])])],
+    [P("value", 1, 1, ("Velt", "EV/EBITDA"), "11.2x", "12.1x"), P("value", 1, 0, ("Scooter", "Units"), "18,000", "81,000"), *swap(1, 1, ("Norda", "P/E"), ("Orsa", "P/E"), "15.1x", "12.6x")])
+
+case("goals_and_requirements", "banking", "en", {
+    "bank.md": "The CET1 ratio is 14.2% (requirement 10.5%). Costs were 61% of income.\nThe bank has 48 branches and 1,310 employees. 91% of the complaints were answered in time.\n"},
+    [("The bank is well funded", [
+        ("words", ["The CET1 ratio of 14.2% is 3.7 points above the requirement of 10.5%", "48 branches with 1,310 employees"])]),
+     ("What we want to reach by 2028", [("words", ["Complaints answered in time: 97%", "Costs at 55% of income", "42 branches"])])],
+    [P("value", 1, 0, (), "14.2% is", "12.4% is"), P("value", 1, 0, (), "1,310 employees", "1,130 employees")])
+
+case("age_bands", "wholesale", "en", {
+    "ageing.csv": "Age,EUR k\nNot due,27502\n1-30 days,8038\n31-60 days,3808\nOver 60 days,2962\n"},
+    [("Two thirds of what customers owe is not due yet", [
+        ("table", "Receivables by age, EUR m", [["Age", "EUR m"], ["Not due", "27.5"], ["1-30 days", "8.0"], ["31-60 days", "3.8"], ["Over 60 days", "3.0"], ["Total", "42.3"]])])],
+    [*swap(1, 0, ("1-30 days", "EUR m"), ("31-60 days", "EUR m"), "8.0", "3.8"), P("value", 1, 0, ("Not due", "EUR m"), "27.5", "25.7")])
+
 # ------------------------------------------------------------------ the files
 
 def write_files(folder, files):
