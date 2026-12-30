@@ -10,13 +10,14 @@ harnesses and Pi in harnesses/).
 
 - a new file of any kind: names, dates, amounts, parts and language against the request (engines/review/asked_for.py)
 
-What is proved wrong (proved() below) goes back to the agent once, all of it in one message in review order: substance,
-integrity, hygiene, presentation (agent/review_loop.stage_of); a page or a cell that is still broken, once more. When the
-repair does not make a file better, the version before it is put back (one_review.Kept). Opinions, such as how a model is
-best laid out or that an input has no Source, are sent to nobody: they stand in the session's qa.json. No second model reads
-the file. What still fails after that is in qa.json too and stands under "Checked" in the footer; only a real problem for
-the person (a wrong total, a file that may not open, figures that could not be recalculated) is added to the answer, in
-their words and language (filereply.problems).
+Every finding has a level (level() below). A fault, what is proved wrong, goes back to the agent once, all of it in one
+message in review order: substance, integrity, hygiene, presentation (agent/review_loop.stage_of); a page or a cell that is
+still broken, once more. When the repair does not make a file better, the version before it is put back (one_review.Kept). A
+question, a cell of a workbook that is unusual and not proved wrong, is given to the agent to ask the person, with what it
+does to the results; so is what was wrong in the person's own cells before the turn, which nobody mends unasked. What the
+answer then doesn't say, a fault that is left or a question, the app adds to it in the person's language (filereply.points):
+neither is ever in the log only. Style, such as how a model is best laid out, is sent to nobody: it stands in the session's
+qa.json. No second model reads the file. What is left is in qa.json too and stands under "Checked" in the footer.
 
 MH_OFFICE_FINISH_GATE=0 turns it off (the test suite does, as for the grader; tests/test_office_finish_gate.py covers
 it). MH_OFFICE_GATE_RENDER=0 leaves out the deck render (it goes through the shared LibreOffice and the convert cache)."""
@@ -76,6 +77,8 @@ def _forge(res: dict, out: dict) -> None:
             # a file that does not open is the author's to put right whoever drew it, never a matter of layout
             scope = "content" if f.get("rule") in ("P0", "X0") and f.get("check") != "custom_rules" else f.get("fix_scope", "content")
             out["fails"].append(_fail(f.get("rule"), f.get("message") or f.get("check"), scope, check=f.get("check") or ""))
+            if f.get("rule") in _CELL_RULES:
+                out["fails"][-1]["cells"] = [c if "!" in str(c) else f"{f.get('sheet')}!{c}" for c in f.get("cells") or [f.get("cell")] if c]
     for what, why in unchecked_list(res.get("failures") or []):
         out["unchecked"].append(f"{what}: {why}" if why else str(what))
 
@@ -129,6 +132,18 @@ def _broken_pages(p: Path, out: dict, render: bool, sent=(), was=None, there: bo
         found = [f for f in found if OWN._key(f) not in same]
     for f in found:
         out["fails"].append(_fail(f["rule"], " ".join(str(f.get("message") or "").split()), scope=f.get("fix_scope") or "content", check=f.get("check") or ""))
+
+
+def _before(p: Path, sent=(), was=None, there: bool | None = None) -> bytes | None:
+    """What the workbook of an edit held before this chat wrote it; b"" for one the chat made itself, None when nobody can say."""
+    from engines.forge.own_layout import base_of
+    old = was(p) if was else None
+    if old:
+        return old
+    base = base_of(p, sent)                             # saved under a new name: the file it was made from
+    if base is not None and (base in [Path(q) for q in sent or ()] or not was or was(base) != b""):
+        return base.read_bytes()
+    return b"" if old == b"" or there is False else None
 
 
 def _light(p: Path, ext: str, out: dict) -> None:
@@ -238,20 +253,24 @@ def _read_slides(p: Path, rel: str, out: dict, read) -> None:
 
 
 def check_file(root, rel: str, render: bool | None = None, light: bool = False, request: str = "",
-               new: bool = False, sent=(), was=None, there: bool = False, read=None) -> dict:
-    """{"file", "tool", "fails": [{"rule", "message", "scope"}], "unchecked": [str], "error": str, "light": bool} for one
-    file. light: an edit or derivation, checked for breakage only (full_check). new: made in this turn on this request."""
+               new: bool = False, sent=(), was=None, there: bool | None = False, read=None) -> dict:
+    """{"file", "tool", "fails": [{"rule", "message", "scope"}], "tell": [the cells to ask or tell the person about], "unchecked": [str],
+    "error": str, "light": bool} for one file. light: an edit or derivation, checked for breakage and, in a workbook, for its logic
+    (full_check). new: made in this turn on this request. there: it was in the folder before the turn (None: not known)."""
     _engines()
     p = Path(root) / rel
     ext = p.suffix.lower()
-    out = {"file": rel, "tool": TOOL.get(ext, ""), "fails": [], "unchecked": [], "error": "", "light": light}
+    out = {"file": rel, "tool": TOOL.get(ext, ""), "fails": [], "tell": [], "unchecked": [], "error": "", "light": light}
     if render is None:
         render = os.environ.get("MH_OFFICE_GATE_RENDER", "1") != "0"
     try:
         if light:
             _light(p, ext, out)
             if ext == ".pptx" and not out["fails"]:
-                _broken_pages(p, out, bool(render), sent, was, there)
+                _broken_pages(p, out, bool(render), sent, was, bool(there))
+            if ext in (".xlsx", ".xlsm") and not any(x["rule"] in ("opens", "zip", "xml_syntax") for x in out["fails"]):
+                old = _before(p, sent, was, there)
+                _logic(p, out, sent, light=True, old=old, request=request)
         elif ext == ".pptx":
             from engines.forge.own_layout import leave_out, not_engine_made
             from engines.forge.tools import _sidecar
@@ -301,6 +320,7 @@ def check_file(root, rel: str, render: bool | None = None, light: bool = False, 
                     out["fails"].append(_fail(f"sheets:{i.get('check')}", f"{i.get('detail')}{where}"))
                 _dcf_substance(p, out)
             _logic(p, out, sent)
+            _cell_rules(p, out)
         elif ext == ".docx":
             from engines.forge.ooxml_check import check
             from engines.forge.tools import _problem_words
@@ -328,7 +348,8 @@ def check_file(root, rel: str, render: bool | None = None, light: bool = False, 
         try:
             from engines.forge.own_layout import slips, theirs
             kept = theirs(p, sent)[1] if sent else set()
-            out["tell"] = {**{x["where"]: x["message"] for x in (slips(p, kept) if kept else [])}, **out.get("tell", {})}
+            known = {x.get("where") for x in out["fails"] + out["tell"]}
+            out["tell"] += [_typed_over(x, keep=True) for x in (slips(p, kept) if kept else []) if x["where"] not in known]
             from engines.sheets import assumption_log as _AL
             for b in _AL.unexplained(str(p)):
                 out["fails"].append(_fail(ASSUMPTION_RULE, b["message"]))
@@ -341,41 +362,209 @@ def check_file(root, rel: str, render: bool | None = None, light: bool = False, 
         if why:
             out["unchecked"].append(f"formula values: {why}, so they were not recalculated")
     out["unchecked"] = list(dict.fromkeys(out["unchecked"]))
+    for x in out["fails"] + out["tell"]:
+        x.pop("cells", None)
+        x["level"] = level(x)
     return out
 
 
-def _logic(p: Path, out: dict, sent=()) -> None:
+def _cell(where: str) -> tuple[str, str]:
+    sheet, _, at = str(where).rpartition("!")
+    return sheet.strip("'"), at
+
+
+def _called(f: dict) -> str:
+    """'EBIT' (2027): what a finding calls its cell, wherever it stands."""
+    from meshpool_harness.filereply import _named
+    return _named(f)
+
+
+def _asked(value, f: dict, request: str) -> bool:
+    """The person asked for this very figure or formula in this cell. 10 typed for "10%" is not what they asked."""
+    text = str(request or "").split("\u200b")[0].translate(str.maketrans("٠١٢٣٤٥٦٧٨٩", "0123456789"))
+    if "percent" in f"{f['rule']} {f.get('kind')}" or isinstance(value, bool):
+        return False
+    if isinstance(value, str):
+        return value.startswith("=") and re.sub(r"[\s$]", "", value).upper() in re.sub(r"[\s$]", "", text).upper()
+    return isinstance(value, (int, float)) and any(
+        abs(float(n.replace(",", "")) / (100 if pct else 1) - abs(value)) <= 1e-9 * max(1, abs(value)) for n, pct in re.findall(r"(?<![\w.])(\d[\d,]*(?:\.\d+)?)\s*(%)?", text))
+
+
+def _not_ours(p: Path, found: list, old: bytes | None, request: str) -> None:
+    """In an edit of the person's workbook: what stood there before, what follows from a figure they gave and what they asked for is told, never
+    mended ("keep"). The rest came in with this work and goes back."""
+    import tempfile
+
+    from engines.forge.own_layout import raw_cells
+    from engines.sheets import shake
+    from meshpool_harness.checks import off_record
+    if old == b"" or not found:
+        return
+    if old is None:                                         # nothing to tell their slips from ours
+        for f in found:
+            f["keep"] = True
+        return
+    with tempfile.TemporaryDirectory(prefix="meshpool-was-") as d:
+        q = Path(d) / p.name
+        q.write_bytes(old)
+        with off_record():
+            had, gap = shake.check(str(q))
+        a = raw_cells(q)
+    b = raw_cells(p)
+    built = any(str(a.get(k, "")).startswith("=") or str(b.get(k, "")).startswith("=") or (k in a) != (k in b) and not isinstance(a.get(k, b.get(k)), str)
+                for k in a.keys() | b.keys() if a.get(k) != b.get(k))           # a formula or a line of figures came, went or changed
+    for f in found:
+        k = _cell(f["where"])
+        same = a.get(k) == b.get(k)
+        if any(o["rule"] == f["rule"] and (same if o["where"] == f["where"] else _called(f) and _called(o) == _called(f)) for o in had):
+            f["keep"] = f["before"] = True
+        elif _asked(b.get(k), f, request):
+            f["keep"] = f["asked"] = True
+        elif same and (gap or not built):
+            f["keep"] = True
+
+
+_POINT = ("where", "said", "should", "why", "kind", "level", "fix", "effect", "effect_why", "weight", "keep", "before", "asked", "also", "cells")
+
+
+def _logic(p: Path, out: dict, sent=(), light: bool = False, old: bytes | None = None, request: str = "") -> None:
     """What the model means, whoever built it and whatever its tabs are called: its structure (engines/sheets/logic.py) and what happens when an
-    input moves (shake.py). The same said about several cells of one row is one finding. At most three findings of a kind; the fourth and later are
-    counted in the third."""
+    input moves (shake.py). The same said about several cells of one row is one finding. At most three faults of a kind; the fourth and later are
+    counted in the third. Questions, and what is wrong in the person's own cells, go to out["tell"]."""
     from engines.sheets import shake
     found, note = shake.check(str(p))
+    found = [{**f, "level": f.get("level", "fault")} for f in found]
     if note:                                          # our test stopped, the figures did not: "I could not recalculate the figures" was untrue
         out["fails"].append(_fail("logic:not_moved", note, "opinion"))
-    from engines.forge.own_layout import theirs
-    kept = theirs(p, sent)[1]
-    if kept:                                               # in their own cells: told, not mended behind their back
-        own = [f for f in found if (f["where"].rpartition("!")[0].strip("'"), f["where"].rpartition("!")[2]) in kept]
-        found = [f for f in found if f not in own]
-        out["tell"] = {f["where"]: f["message"] for f in own}
+    if light:
+        _not_ours(p, found, old, request)
+    else:
+        from engines.forge.own_layout import theirs
+        kept = theirs(p, sent)[1]
+        for f in found:
+            if _cell(f["where"]) in kept:              # in their own cells: told, not mended behind their back
+                f["keep"] = f["before"] = True
+
     def row(f):                                            # (sheet, row) of a cell
         sheet, _, at = f["where"].rpartition("!")
         return sheet, re.sub(r"\D", "", at) if at.isalnum() else at
-    kinds, rows = {}, {}
-    for f in found:
-        rows.setdefault((f["rule"], *row(f), f["said"], f["why"]), []).append(f)
-    for (rule, *_), fs in rows.items():
-        also = ", ".join(x["where"].rpartition("!")[2] for x in fs[1:9]) + (" and more" if len(fs) > 9 else "")
-        kinds.setdefault(rule, []).append({**fs[0], "message": f"{fs[0]['message']} The same in {also}."} if also else fs[0])
+
+    def grouped(fs) -> dict:
+        kinds, rows = {}, {}
+        for f in fs:
+            rows.setdefault((f["rule"], *row(f), f["said"], f["why"], f["level"], bool(f.get("before"))), []).append(f)
+        for (rule, *_), same in rows.items():
+            same.sort(key=lambda f: -(f.get("weight") or 0))
+            also = [x["where"].rpartition("!")[2] for x in same[1:9]]
+            words = ", ".join(also) + (" and more" if len(same) > 9 else "")
+            kinds.setdefault(rule, []).append({**same[0], "cells": [x["where"] for x in same], **({"also": also, "message": f"{same[0]['message']} The same in {words}."} if also else {})})
+        return kinds
+
+    def entry(rule, f, message, n=1) -> dict:
+        return {**_fail(f"logic:{rule}", f["message"], n=n), **{q: f[q] for q in _POINT if q in f}, "message": " ".join(message.split())[:600]}
     new = []
-    for rule, fs in kinds.items():
+    for rule, fs in grouped([f for f in found if f["level"] == "fault" and not f.get("keep")]).items():
+        fs.sort(key=lambda f: -(f.get("weight") or 0))
         for k, f in enumerate(fs[:3]):
             more = f" The same in {len(fs) - 3} more: {', '.join(x['where'] for x in fs[3:8])}." if k == 2 and len(fs) > 3 else ""
-            new.append({**_fail(f"logic:{rule}", f["message"], n=len(fs) - 2 if more else 1), **{q: f[q] for q in ("where", "said", "should", "why")},
-                        "message": " ".join((f["message"] + more).split())[:600]})
-    # the pattern check of the workbook rules (X8) names a whole row; the finding above says which cell and what is wrong with it
-    rows = {row(f) for f in found if f["rule"] in ("odd_one", "typed")}
-    out["fails"] = [x for x in out["fails"] if not (x["rule"] == "X8" and any(x["message"].startswith(f"{s} row {r} ") for s, r in rows))] + new
+            new.append(entry(rule, {**f, "cells": f["cells"] + [c for x in fs[3:] for c in x["cells"]]} if more else f, f["message"] + more, len(fs) - 2 if more else 1))
+    out["fails"] += new
+    out["tell"] += [entry(rule, f, f["message"]) for rule, fs in grouped([f for f in found if f["level"] != "fault" or f.get("keep")]).items() for f in fs]
+    _percents(p, new + out["tell"])
+
+
+def _percents(p: Path, points: list) -> None:
+    """Which of the results a finding moves are shown as a percentage in the workbook: 0.183 is 18.3% to the person ("pct")."""
+    cells = {e["cell"] for x in points for e in x.get("effect") or [] if e.get("cell")}
+    if not cells:
+        return
+    from openpyxl import load_workbook
+    wb, pct = load_workbook(str(p), read_only=True), set()
+    try:
+        for c in cells:
+            sheet, at = _cell(c)
+            if sheet in wb.sheetnames and "%" in str(getattr(wb[sheet][at], "number_format", "") or ""):
+                pct.add(c)
+    finally:
+        wb.close()
+    for x in points:
+        if mine := [e["cell"] for e in x.get("effect") or [] if e.get("cell") in pct]:
+            x["pct"] = mine
+
+
+# The workbook rules that speak of single cells: a typed number, a circle, a formula unlike its row, a typed result, a link to another workbook.
+_CELL_RULES = ("X1", "X6", "X8", "X9", "X13")
+
+
+def _and(also: list, word: str = " and ") -> str:
+    """The other cells of a finding after the first one: ", C4 and D4"."""
+    return "".join(f", {c}" for c in also[:-1]) + word + also[-1] if also else ""
+
+
+def _question(rule: str, kind: str, cells: list, said: str = "", message: str = "", **more) -> dict:
+    from meshpool_harness.filereply import odd
+    said = said or odd({"rule": rule, "kind": kind})
+    also = [_cell(c)[1] for c in cells[1:9] if _cell(c)[0] == _cell(cells[0])[0]]
+    return {**_fail(rule, message or f"{cells[0]}{_and(also)}: {said}.", n=1), "level": "question", "kind": kind, "where": cells[0], "said": said, "cells": cells,
+            **({"also": also} if also else {}), **more}
+
+
+def _typed_over(x: dict, **more) -> dict:
+    """A number typed between two formulas (own_layout.slips), as a question."""
+    return _question("logic:typed", "typed over a formula", [x["where"]], x["message"].rpartition("': ")[2].rstrip(".") if "': " in x["message"] else "", x["message"], effect=None, **more)
+
+
+def _circle_meant(p: Path) -> bool | None:
+    """Iterative calculation is on, so a circle works out: True when the workbook also says so in words. None: it is off."""
+    from openpyxl import load_workbook
+    wb = load_workbook(str(p), read_only=True)
+    try:
+        if not getattr(wb.calculation, "iterate", False):
+            return None
+        return any(isinstance(v, str) and not v.startswith("=") and re.search(r"(?i)iterat|itérat|circular|circulaire|تكرار|دائري", v)
+                   for ws in wb.worksheets for r in ws.iter_rows(values_only=True) for v in r)
+    finally:
+        wb.close()
+
+
+def _cell_rules(p: Path, out: dict) -> None:
+    """The workbook rules and the logic of the model (_logic) look at the same cells. What the logic says already is not said again; what only the
+    rules see is a question of its own: a typed result, a link to another workbook, a formula unlike its row, a number typed between two formulas."""
+    from engines.forge.own_layout import slips
+    points = [x for x in out["fails"] + out["tell"] if x["rule"].startswith("logic:") and x.get("where")]
+    named = {_cell(c) for x in points for c in x.get("cells") or [x["where"]]}
+    rows = {(s, re.sub(r"\D", "", at)) for x in points if x["rule"] in ("logic:odd_one", "logic:typed") for s, at in map(_cell, x.get("cells") or [x["where"]])}
+    of = lambda *words: any(w in f"{x['rule']} {x.get('kind')}".lower() for x in points for w in words)  # noqa: E731
+    left, asks, typed, linked, circle = [], [], set(), False, []
+    for x in out["fails"]:
+        rule, check, cells = x["rule"], x.get("check"), [c for c in x.get("cells") or []]
+        new = [c for c in cells if _cell(c) not in named]
+        if rule not in _CELL_RULES:
+            left.append(x)
+        elif rule == "X1":                                  # typed inputs on a sheet of the model are how many work; between two formulas one is a slip
+            typed |= {_cell(c) for c in new}
+            left += [x] if new or not cells else []
+        elif rule == "X8":
+            if len(new) == len(cells) and not any((s, re.sub(r"\D", "", at)) in rows for s, at in map(_cell, cells)):
+                asks.append(_question(rule, "formula unlike the rest of its row", new, effect=None) if new else x)
+        elif rule == "X9" and check != "chart_literal":
+            asks += [_question(rule, "output typed", new)] if new else [] if cells else [x]
+        elif rule == "X13" and str(check).startswith("external"):
+            if new and not of("another file", "other file", "link to", "external"):
+                linked = True
+                asks.append(_question(rule, "link to another file", new))
+            elif not cells:
+                left.append(x)
+        elif rule == "X6" and check == "circular_reference" and (of("circular") or (meant := _circle_meant(p)) is not None):
+            if not of("circular") and not meant:
+                circle += new or cells
+        else:
+            left.append(x)
+    asks += [_question("X6", "circular reference", circle)] if circle else []
+    asks += [_typed_over(x) for x in (slips(p, typed) if typed else [])]
+    out["fails"] = [x for x in left if not (x["rule"] == "X13" and (linked or of("another file", "other file", "link to")) and str(x.get("check")).startswith("external"))]
+    out["tell"] += [x for x in asks if x.get("where")]
+    out["fails"] += [x for x in asks if not x.get("where")]
 
 
 def _dcf_substance(p: Path, out: dict) -> None:
@@ -423,16 +612,27 @@ _PROVED_DCF = ("dcf:units", "dcf:sanity", "dcf:errors")
 _BROKEN = ("P1", "X5", "sheets:error_literal", "sheets:formula_error", "sheets:formula_no_value")
 
 
-def proved(x: dict) -> bool:
-    """The finding is wrong in the file whoever reads it: it does not open, a formula gives an error, a total or a balance
-    is off, words lie over each other, a limit the person set is broken. The rest is an opinion (agent/app_notes.py)."""
+def level(x: dict) -> str:
+    """"fault": wrong in the file whoever reads it: it does not open, a formula gives an error, a total or a balance is off, words lie
+    over each other, a limit the person set is broken. "question": unusual, or right only if the person means it so: they are told. "style": how a
+    file is best laid out (agent/app_notes.py). A finding of the workbook's logic brings its own."""
+    if x.get("level"):
+        return x["level"]
     rule, check = x["rule"], x.get("check")
+    if rule in ONLY_TOLD:
+        return "question"
     if rule[0] == "P" and rule[1:].isdigit():
         from engines.forge import own_layout as OWN
-        return rule not in ONLY_TOLD and OWN.wrong(x)
+        return "fault" if OWN.wrong(x) else "style"
+    if rule == "X13" and str(check).startswith("external"):
+        return "question"
     if rule[0] == "X" and rule[1:].isdigit():
-        return rule in _PROVED_X and (_PROVED_X[rule] is None or check in _PROVED_X[rule])
-    return rule not in _GUESSED and (not rule.startswith("dcf:") or rule in _PROVED_DCF)
+        return "fault" if rule in _PROVED_X and (_PROVED_X[rule] is None or check in _PROVED_X[rule]) else "style"
+    return "fault" if rule not in _GUESSED and (not rule.startswith("dcf:") or rule in _PROVED_DCF) else "style"
+
+
+def proved(x: dict) -> bool:
+    return level(x) == "fault"
 
 
 def review(root, since: float, render: bool | None = None, request: str = "", before: set | None = None,
@@ -445,7 +645,7 @@ def review(root, since: float, render: bool | None = None, request: str = "", be
     words = words or _words(scope, request)
     files = [check_file(root, rel, render, light=not full_check(request, rel, before), request=request,
                         new=not is_change(request, before is not None and rel in before), sent=sent or named_in(words), was=was,
-                        there=before is not None and rel in before, read=read) for rel in rels]
+                        there=None if before is None else rel in before, read=read) for rel in rels]
     for f in files:                                    # its length against the message and the brief attached to it
         try:
             from engines.review.asks import too_long
@@ -462,7 +662,9 @@ def review(root, since: float, render: bool | None = None, request: str = "", be
             f["engine_built"] = True
         elif str(f["file"]).lower().endswith((".xlsx", ".xlsm")) and _dcf_built(root, f["file"], since):
             f["engine_built"] = True
-    for f in files:                                    # kept in qa.json and the turn's log, told to nobody (but ONLY_TOLD)
+    for f in files:                                    # style is kept in qa.json and the turn's log only; what the person is told is in f["tell"] (and ONLY_TOLD)
+        for x in f["fails"]:
+            x["level"] = level(x)
         f["opinions"] = [x for x in f["fails"] if not proved(x)]
         f["fails"] = [x for x in f["fails"] if proved(x)]
     return {"at": time.strftime("%Y-%m-%d %H:%M:%S"), "files": files}
@@ -543,22 +745,45 @@ def fix_message(report: dict) -> str:
              "for a workbook or deck it built, call the engine again with the fix in the request."]
     for f in todo:
         lines.append(f"{f['file']}:")
-        fails = sorted(f["fails"], key=lambda x: STAGES.index(stage_of(x)))
-        lines += [f"- {plain(x['message'], x['rule'])}" for x in fails[:PER_FILE]]
+        fails = sorted(f["fails"], key=lambda x: (STAGES.index(stage_of(x)), -(x.get("weight") or 0)))
+        lines += [f"- {_line(x)}" for x in fails[:PER_FILE]]
         if len(fails) > PER_FILE:
             lines.append(f"- and {len(fails) - PER_FILE} more")
     return "\n".join(lines + [REPLY_AGAIN])
 
 
+def _line(x: dict) -> str:
+    """A finding for the agent: what is wrong, the repair, and what that does to the results."""
+    from meshpool_harness.filereply import effect
+    out, fix = plain(x["message"], x["rule"]), x.get("fix") or {}
+    put, moves = fix.get("formula") or fix.get("value"), effect(x)
+    if put is not None:
+        out += f" Repair: {put} in {fix.get('cell') or x['where']}."
+    if moves:
+        out += f" With that, {moves}." if put is not None else f" Put right, {moves}."
+    elif x.get("effect") is not None:
+        out += " It changes none of the main results today."
+    elif "effect" in x:
+        out += f" What it changes in the results could not be worked out{': ' + str(x['effect_why']).rstrip('.') if x.get('effect_why') else ''}."
+    return out
+
+
 def tell_message(report: dict, reply: str | None) -> str:
-    """What stands wrong in the person's own cells and the reply doesn't name yet. A bank compares its copy cell by cell, so nothing there is
-    changed unasked, but they must hear of it (26 Dec 2026). reply None: not known, nothing is asked."""
-    left = [] if reply is None else [said for f in report.get("files") or [] for at, said in (f.get("tell") or {}).items()
-                                     if not re.search(rf"\b{re.escape(at.rpartition('!')[2])}\b", reply)]
-    if not left:
-        return ""
-    return ("\nThis stands in the file they sent, and your answer doesn't name it. Leave it as it is in the file. If it is a mistake, say so in your "
-            "answer: the cell, what it should be, and what that changes in the result.\n" + "\n".join(f"- {x}" for x in left[:5]))
+    """The cells the person has to hear of and the reply doesn't speak of yet, the costliest three: questions, and what stands wrong in their own
+    cells. A bank compares its copy cell by cell, so nothing there is changed unasked (26 Dec 2026). reply None: not known, nothing is asked;
+    answer_note says it in every case, and alone what follows from something they asked for."""
+    from meshpool_harness.filereply import IN_FULL, first, told
+    tell = sorted((x for f in report.get("files") or [] for x in f.get("tell") or [] if not x.get("heard") and not x.get("asked")), key=first)[:IN_FULL]
+    left = [] if reply is None else [x for x in tell if not told(x, reply)]
+    theirs, ask = [x for x in left if x.get("keep")], [x for x in left if not x.get("keep")]
+    out = ""
+    if theirs:
+        out += ("\nThis stands in the person's own file, and your answer doesn't name it. Leave it as it is in the file. If it is a mistake, say so in your "
+                "answer: the cell, what it should be, and what that changes in the result.\n" + "\n".join(f"- {_line(x)}" for x in theirs))
+    if ask:
+        out += ("\nThis is unusual in the file and not proved wrong, and your answer doesn't name it. If it is a slip of yours, put it right. If not, leave it and ask "
+                "the person in your answer: the cell, what is odd, and what it changes in the result.\n" + "\n".join(f"- {_line(x)}" for x in ask))
+    return out
 
 
 def score(f: dict) -> tuple:
@@ -589,12 +814,18 @@ def plain(line: str, rule: str = "") -> str:
     return _plain(line, rule)
 
 
+def points_of(f: dict) -> list[dict]:
+    """The cells of a workbook the person hears of: the faults that are left, the questions, and what was wrong in their own cells."""
+    return [x for x in f["fails"] if x["rule"].startswith("logic:") and x.get("where") and ours(f, x)] + [x for x in f.get("tell") or [] if not x.get("heard")]
+
+
 def answer_note(report: dict, lang: str = "en", said: str = "") -> str:
     """What the person is told at the end of the answer: a real problem left in a file, or figures that could not be
-    recalculated, in one plain sentence each and in their language ("" for none). Small points, and every detail, are under
-    "Checked" in the turn's footer (to_footer). said: the reply, so nothing is said twice."""
+    recalculated, the cells of a workbook that are still wrong or that they are asked about, in one plain sentence each and in their
+    language ("" for none). Small points, and every detail, are under "Checked" in the turn's footer (to_footer). said: the reply, so
+    nothing is said twice."""
     from meshpool_harness.filereply import problems
-    return problems({"files": [dict(f, fails=[dict(x, scope="content") for x in [x for x in f["fails"] if ours(f, x)] + [o for o in f.get("opinions") or [] if o["rule"] in ONLY_TOLD]]) for f in report.get("files") or []]},
+    return problems({"files": [dict(f, points=points_of(f), fails=[dict(x, scope="content") for x in [x for x in f["fails"] if ours(f, x)] + [o for o in f.get("opinions") or [] if o["rule"] in ONLY_TOLD]]) for f in report.get("files") or []]},
                     lang, said)
 
 
@@ -604,19 +835,33 @@ def to_footer(report: dict) -> None:
     that does not open (the light look at an edit books nothing: "all good" stood under a broken deck)."""
     from meshpool_harness import checks as CK
     for f in report.get("files") or []:
-        left = [plain(x["message"], x["rule"]) for x in f["fails"] if not (x["rule"][0] in "XP" and x["rule"][1:].isdigit())]
+        left = [plain(x["message"], x["rule"]) for x in f["fails"] if not (x["rule"][0] in "XP" and x["rule"][1:].isdigit()) and x not in points_of(f)]
+        left += [_line(x) for x in sorted(points_of(f), key=lambda x: -(x.get("weight") or 0))]
         if left:
             name = Path(f["file"]).name
             CK.failed("file_points", "points in the file", len(left), name)
-            CK._detail("file_points", name, [f"{name}: {x}" for x in left[:8]])
+            CK._detail("file_points", name, [f"{name}: {x}" for x in left[:40]])
         if f.get("error") or any(str(u).startswith(_AGREE) for u in f.get("unchecked") or []):
             CK.not_checked("file_points", "some points", "", Path(f["file"]).name)     # what went wrong in the check is in qa.json
 
 
+def _told_key(name: str, x: dict) -> str:
+    return " | ".join(str(v) for v in (name, x["rule"], x.get("where"), x.get("said")))
+
+
+def _told_before(session_dir) -> set:
+    """What the person was told of in earlier turns of this chat. The same question under every later answer is nagging."""
+    try:
+        gate = json.loads((Path(session_dir) / "qa.json").read_text(encoding="utf-8")).get("office_gate") if session_dir else {}
+        return set((gate or {}).get("told") or [])
+    except (OSError, ValueError, AttributeError, TypeError):
+        return set()
+
+
 def record(session_dir, report: dict, rounds: int) -> dict:
     """Put the gate's result under "office_gate" in <session_dir>/qa.json. Returns what was written for the gate."""
-    gate = {"at": report.get("at"), "rounds": rounds,
-            "files": [{"file": f["file"], "tool": f["tool"], "fails": f["fails"], "opinions": f.get("opinions") or [], "unchecked": f["unchecked"],
+    gate = {"at": report.get("at"), "rounds": rounds, "told": sorted(_told_before(session_dir) | set(report.get("told") or [])),
+            "files": [{"file": f["file"], "tool": f["tool"], "fails": f["fails"], "tell": f.get("tell") or [], "opinions": f.get("opinions") or [], "unchecked": f["unchecked"],
                        **({"error": f["error"]} if f["error"] else {})} for f in report.get("files") or []],
             "still_failing": sum(len(f["fails"]) for f in fixable(report, all_files=True)),
             "passed": not fixable(report) and not any(f["unchecked"] or f["error"] for f in report.get("files") or [])}
@@ -658,12 +903,32 @@ class Gate:
         from meshpool_harness.filereply import language
         self.lang = language(self.request)
         self.rounds = 0
+        self.told_before = _told_before(session_dir)
+        self.replies: list = []  # the answers that were sent back, from draft()
         self.report: dict | None = None
         self.checked = False     # the free checks had their round
         self.again = True        # a page that is still broken after it goes back once more
         self.keep = None         # the files before the repair that is being made (one_review.Kept)
         self.done = False
-        self.note = ""
+        self._note = ""
+
+    @property
+    def note(self) -> str:
+        """What is added to the answer. A turn can end while a repair is under way (the time limit, too many messages sent back, a build that
+        stands still): the files are then looked at as they are now, or what was sent back would reach nobody."""
+        if not self.done and self.rounds:
+            self.done = True
+            try:
+                self.settle()
+                self.close()
+                to_footer(self.report)
+            except Exception as e:  # noqa: BLE001 - the answer stands without the note
+                from meshpool_harness.agent.core import Interrupted
+                from meshpool_harness.core.swallowed import swallowed
+                if isinstance(e, Interrupted):
+                    raise
+                swallowed(e, "office_finish.note")
+        return self._note
 
     def _mend(self) -> None:
         """What needs no judgement is put right here, not sent back to the model (ooxml_check.mend)."""
@@ -683,8 +948,27 @@ class Gate:
 
     def _look(self) -> dict:
         self._mend()
-        return review(self.root, self.since, self.render, self.request, self.before, self.scope, self.words, self.sent, self.was,
-                      read=self._reader)
+        report = review(self.root, self.since, self.render, self.request, self.before, self.scope, self.words, self.sent, self.was,
+                        read=self._reader)
+        for f in report["files"]:
+            for x in f.get("tell") or []:
+                if _told_key(f["file"], x) in self.told_before:
+                    x["heard"] = True
+        return report
+
+    def close(self, reply: str | None = None) -> None:
+        """The turn ends: what is added to the answer, and the record. reply: the last answer; the person may get the words of an earlier one with
+        it (filereply.settle), so the note is held against what they get."""
+        report = self.report or {}
+        said = reply or ""
+        if said and self.replies and any(points_of(f) for f in report.get("files") or []):
+            said = closing(said, self.replies, self.root, self.since, self.request, undone=report.get("kept") or ())
+        self._note = answer_note(report, self.lang, said)
+        from meshpool_harness.filereply import points
+        heard = [id(x) for x in points([(f["file"], points_of(f)) for f in report.get("files") or []], self.lang, said)[1]]
+        report["told"] = [_told_key(f["file"], x) for f in report.get("files") or [] for x in f.get("tell") or [] if id(x) in heard]
+        if self.session_dir and self.report:
+            record(self.session_dir, self.report, self.rounds)
 
     def hold(self, must: list, asked: str) -> None:
         """Keep the files as they are now: a repair starts, asked for in the message `asked`, by the checks for the files
@@ -714,6 +998,12 @@ class Gate:
         return back
 
     def step(self, reply: str | None = None) -> str:
+        msg = self._step(reply)
+        if msg and reply:
+            self.replies.append(draft(reply, self.root, self.since))
+        return msg
+
+    def _step(self, reply: str | None) -> str:
         if self.done:
             return ""
         self.settle()
@@ -751,10 +1041,8 @@ class Gate:
                 self.rounds += 1
                 return msg
         self.done = True
-        self.note = answer_note(self.report, self.lang)
+        self.close(reply)
         to_footer(self.report)
-        if self.session_dir:
-            record(self.session_dir, self.report, self.rounds)
         return ""
 
 
@@ -779,12 +1067,18 @@ def run(root, since: float, ask, session_dir=None, render: bool | None = None, s
         g.done = True
         if g.keep is not None:
             g.settle()
-        if g.report and g.session_dir:
-            record(g.session_dir, g.report, g.rounds)
-        g.note = answer_note(g.report or {}, g.lang)
+        g.close()
     if undone is not None:
         undone += (g.report or {}).get("kept") or []
-    return g.note
+    note = Note(g.note)
+    note.report, note.lang = g.report or {}, g.lang
+    return note
+
+
+class Note(str):
+    """The note of run(). The reply was not known there: closing() holds it against the answer, so that nothing is said twice."""
+    report: dict = {}
+    lang = "en"
 
 
 def draft(text: str, root, since: float) -> tuple:
@@ -800,6 +1094,8 @@ def closing(final: str, drafts: list, root, since: float, request: str, note: st
     try:
         files = changed(root, since) if enabled() else []
         out = settle(final, drafts, files, str(root), request, now=file_facts(root, files) if drafts else None, undone=bool(undone))
+        if note and isinstance(note, Note):
+            note = answer_note(note.report, note.lang, out)
         return (out.rstrip() + "\n\n" + note).strip() if note and note not in out else out
     except Exception as e:  # noqa: BLE001 - the answer stands as written
         from meshpool_harness.core.swallowed import swallowed
