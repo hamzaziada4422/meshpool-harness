@@ -145,3 +145,11 @@ def test_a_check_that_breaks_never_stops_the_save(here, monkeypatch):
 def test_per_cent_and_amounts_are_looked_up_apart(text, found):
     from deck import _blob_nums, _found_in
     assert _found_in(text, _blob_nums("orders 1,200\nshare 41%\nmargin 0.095\nreturns 45 percent\nchurn %,7\nrevenue 8912")) == found
+
+
+def test_plain_cells_read_the_short_way_are_what_the_long_way_reads(monkeypatch):
+    import deck
+    cells = ["0", "1900", "2026", "2101", "-2026", "0.12", "12.5", "-1250", "999999999", "-3.25", "1.2345", "1.234", "007", "1.", "12e3", " 12", "2026.0"]
+    short = [deck._cell_of(c, 0, True) for c in cells]
+    monkeypatch.setattr(deck, "_ONLY_DIGITS", re.compile(r"(?!)"))
+    assert short == [deck._cell_of(c, 0, True) for c in cells]

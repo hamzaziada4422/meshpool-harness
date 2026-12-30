@@ -7,6 +7,7 @@ page is printed by save(), so a script never fails without saying so and never h
 """
 import ast
 import bisect
+import contextlib
 import copy
 import datetime as dt
 import decimal
@@ -531,7 +532,8 @@ class Deck:
         for p, slots in pages:
             p._settle(2 if not p._fits(1, room, slots) else 1 if small else 0, room, slots)
         self.notes = [n for n in self.notes if "d.figures()" not in n[1]]            # said at an earlier save: a page may be hidden since
-        self._checked()
+        with _books_open():
+            self._checked()
         about = self.prs.core_properties                  # File > Info said "Steve Canny, 2013", from the library's own blank file
         about.title = _plain(self.pages[0].slide.shapes.title.text_frame.text)[:250] if self.pages and self.pages[0].slide.shapes.title else ""
         about.author = about.last_modified_by = about.comments = about.keywords = ""
@@ -902,9 +904,9 @@ def _read_one(path):
             with p.open(encoding="utf-8", errors="replace") as f:
                 text = f.read(_FILE_MAX + 1)
         elif suf == ".xlsx":
-            z, sheets, strings, styles, base = _open_book(p)
+            (z, sheets, strings, styles, base), over = _book_of(p)
             forms, lines, size, left, missing = [_format(c) for c in styles], [], 0, 1_500_000, False
-            with z:
+            with over:
                 for _, part, _ in sheets:
                     width, last = 1, 0
                     for no, row in _sheet_rows(z, part, strings):
@@ -3407,8 +3409,14 @@ _SINCE = re.compile(r"(?i)\s*(?:founded|established|since|opened|opening|built|l
 _ASIDE = re.compile(r"(?i)\s*(?:source|comments?|notes?|remarks?|owner|status|description|link|url|المصدر|ملاحظات?|remarque|bemerkung)\s*")
 
 
+_ONLY_DIGITS = re.compile(r"-?(?:0|[1-9]\d{0,8})(?:\.(\d{1,2}|\d{4,9}))?")          # not 1.234, which is 1234 to some
+
+
 def _cell_of(text, comma=0, exact=False):
     """A cell that holds text: a figure, a period, a unit, words, or None for an empty one. exact: a file of data, where 1200 is no round figure."""
+    if exact and (m := _ONLY_DIGITS.fullmatch(text)):            # most cells of a large export, a hundred times faster than reading them as words
+        v = float(text)
+        return _Cell("n", text.replace("-", "\u2212"), v, 10.0 ** -len(m[1] or ""), period=text if len(text) == 4 and 1900 <= v <= 2100 else "")
     text = _plain(str(text)).strip()
     if text.lower() in _NOTHING:
         return None
@@ -3981,6 +3989,29 @@ def _need_of(items):
     return _Need(frozenset().union(*(x.words | x.more for x in items)), frozenset(x.period for x in items if x.period))
 
 
+_BOOKS = []                                                      # while save() checks: [{path: what _open_book gave}]
+
+
+def _book_of(path):
+    """(what _open_book gives, what to leave it with). Two checks of one save() read a workbook, and it is opened once."""
+    if not _BOOKS:
+        got = _open_book(path)
+        return got, got[0]
+    if str(path) not in _BOOKS[-1]:
+        _BOOKS[-1][str(path)] = _open_book(path)
+    return _BOOKS[-1][str(path)], contextlib.nullcontext()
+
+
+@contextlib.contextmanager
+def _books_open():
+    _BOOKS.append({})
+    try:
+        yield
+    finally:
+        for got in _BOOKS.pop().values():
+            got[0].close()
+
+
 def _open_book(path):
     """(zip file, [(sheet name, its part, bytes)], shared strings, [number format of each style], first day of the calendar)."""
     import zipfile
@@ -4132,9 +4163,9 @@ _NO_SHEET_NAME = re.compile(r"(?i)(?:sheet|tabelle|feuil(?:le)?|hoja|foglio|blad
 
 
 def _book_facts(path, need):
-    z, sheets, strings, styles, base = _open_book(path)
+    (z, sheets, strings, styles, base), over = _book_of(path)
     forms, out, bare, left = [_format(c) for c in styles], [], [], []
-    with z:
+    with over:
         budget = _BOOK_MAX
         for sheet, part, size in sorted(sheets, key=lambda s: s[2]):         # the small ones first: a summary is worth more than its postings
             if size > budget:
@@ -4219,6 +4250,8 @@ def _fact(x, place, quote=""):
 def _csv_facts(text, tab, need=None):
     import csv
     import io
+    if len(text) > 200_000 and not re.search(r"[^\W\d_]{2}", text):          # any figure at all is somewhere in it
+        return [], "holds only numbers without a name, so no figure was traced to it", True
     head = [line for line in text.splitlines()[:40] if line.strip()]
     mark = "\t" if tab else max(";\t|,", key=lambda c: (min((line.count(c) for line in head[1:6] or head), default=0) > 0, sum(line.count(c) for line in head)) if c != "," else (any("," in x for x in head), 0))
     old = csv.field_size_limit(10_000_000)
