@@ -31,6 +31,7 @@ from meshpool_harness import config as C
 from meshpool_harness import leftovers, proctree
 from meshpool_harness import session_store as SS
 from meshpool_harness.core import usage as USAGE
+from meshpool_harness.harnesses import env_keys, hide_keys
 from meshpool_harness.harnesses.acp import _kill_tree
 from meshpool_harness.harnesses.safe_tools import SAFE_MCP
 
@@ -421,6 +422,8 @@ class PiAgent:
 
     # ---------- process ----------------------------------------------------------------------------------------
     def _emit(self, ev: dict):
+        if ev.get("type") == "error":
+            ev = dict(ev, text=hide_keys(ev.get("text") or "", self.manifest, self))
         if ev.get("type") not in ("text_delta", "thought", "model_start", "model_end", "context"):
             self.events.append({k: v for k, v in ev.items() if k not in ("i", "t")})
         self.emit_cb(ev)
@@ -432,10 +435,10 @@ class PiAgent:
             self._start()
         except Exception as e:  # noqa: BLE001 - PiError, or the process could not be spawned (OSError)
             if not self._stop:                       # a Stop is not a failed start
-                self.start_error = str(e)
+                self.start_error = hide_keys(e, self.manifest, self)
                 try:
                     from meshpool_harness.hrouter import health
-                    health.start_failed(hid, str(e))
+                    health.start_failed(hid, self.start_error)
                 except Exception as _e:  # noqa: BLE001
                     swallowed(_e, "harnesses.pi_rpc.PiAgent._start_tracked")
             raise
@@ -475,6 +478,7 @@ class PiAgent:
         if PV.ready("chatgpt"):
             from meshpool_harness.core import chatgpt_relay
             env.update(chatgpt_relay.env())    # the relay's address and token, never the ChatGPT sign-in
+        self._started_keys = env_keys(env)
         nb = str(Path(node).parent)
         env["PATH"] = nb + os.pathsep + env.get("PATH", "")      # npx and node for MCP servers the user adds
         log_dir = C.runs_dir() / "harness-logs"
@@ -635,7 +639,7 @@ class PiAgent:
                 has_tools = any(isinstance(c, dict) and c.get("type") == "toolCall" for c in msg.get("content") or [])
                 self._flush_text(has_tools)
                 if msg.get("stopReason") == "error" and msg.get("errorMessage"):
-                    self._emit({"type": "error", "text": str(msg["errorMessage"])[:600]})
+                    self._emit({"type": "error", "text": hide_keys(msg["errorMessage"], self.manifest, self, 600)})
         elif t == "tool_execution_start":
             self._flush_text(True)
             name, args = m.get("toolName", ""), m.get("args") or {}
@@ -659,12 +663,14 @@ class PiAgent:
             if not m.get("willRetry"):
                 self._done.set()
         elif t == "auto_retry_start":
-            self._emit({"type": "status", "text": f"The model call failed ({str(m.get('errorMessage', ''))[:160]}). "
+            text = hide_keys(m.get("errorMessage", ""), self.manifest, self, 160)
+            self._emit({"type": "status", "text": f"The model call failed ({text}). "
                                                   f"Retrying ({m.get('attempt')}/{m.get('maxAttempts')})."})
         elif t == "compaction_start":
             self._emit({"type": "status", "text": "Summarizing earlier messages to make room..."})
         elif t == "extension_error":
-            self._emit({"type": "status", "text": f"Pi extension error: {str(m.get('error', ''))[:300]}"})
+            text = hide_keys(m.get("error", ""), self.manifest, self, 300)
+            self._emit({"type": "status", "text": f"Pi extension error: {text}"})
 
     def _ui(self, m: dict):
         rid, method = m.get("id"), m.get("method")

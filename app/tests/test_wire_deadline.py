@@ -96,7 +96,7 @@ def test_reviewers_pass_their_limit_to_the_call(monkeypatch):
 def test_a_parser_error_from_the_cut_stream_still_says_time_limit(trickle, monkeypatch):
     """Under load the stream parser, not the socket read, can be the one that notices the closed connection and
     raise its own error ("the stream ended before the reply was complete"). The call still reports the time limit."""
-    def parse(lines, data_idle=None):
+    def parse(lines, data_idle=None, **_):
         try:
             for _ in lines:                                 # read until the deadline closes the connection
                 pass
