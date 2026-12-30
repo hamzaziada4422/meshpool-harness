@@ -1,0 +1,322 @@
+"""PR 6, A1: figures from a file that could not be read, or that the check did not know as a file, are not called "not in
+your files" (found.md c10, c13), and a file in an old encoding reaches the model as its own words (c4). No network, no OCR:
+the checking model is a script that calls a figure supported only when the text it was given holds it."""
+import json
+import re
+import struct
+import zipfile
+from pathlib import Path
+
+import pytest
+
+from meshpool_harness import docread, ocr
+from meshpool_harness.agent import core, honesty as H, preload
+
+BOOK = ["Start of year £2,318.40", "Hall hire £412.75", "Match fees £1,964.10"]      # what stands on the photo
+
+
+@pytest.fixture(autouse=True)
+def _env(tmp_path_factory, monkeypatch):
+    monkeypatch.setenv("MH_DOC_CACHE", "0")
+    monkeypatch.setattr(ocr, "available", lambda: False)                    # as on the Mac, on every machine
+    monkeypatch.setattr(core, "SESSIONS", tmp_path_factory.mktemp("sessions"))
+    monkeypatch.delenv("MESHPOOL_API_KEY", raising=False)
+    H.new_turn()
+
+
+# ---------- files -----------------------------------------------------------------------------------------------------
+def photo(path, lines=BOOK):
+    from PIL import Image, ImageDraw
+    im = Image.new("RGB", (900, 400), "white")
+    for i, x in enumerate(lines):
+        ImageDraw.Draw(im).text((40, 40 + 60 * i), x, fill="black")
+    im.save(str(path))
+    return path
+
+
+def scan(path, tmp):
+    from reportlab.pdfgen import canvas
+    c = canvas.Canvas(str(path), pagesize=(595, 842))
+    c.drawImage(str(photo(tmp / "_page.png")), 40, 400, 500, 222)
+    c.save()
+    (tmp / "_page.png").unlink()
+    return path
+
+
+def locked(path):
+    from pypdf import PdfWriter
+    from reportlab.pdfgen import canvas
+    plain = path.with_name("_plain.pdf")
+    c = canvas.Canvas(str(plain))
+    c.drawString(72, 700, BOOK[0].replace("£", "GBP "))
+    c.save()
+    w = PdfWriter(clone_from=str(plain))
+    w.encrypt("secret", algorithm="RC4-128")
+    w.write(str(path))
+    plain.unlink()
+    return path
+
+
+def memo(path, lines):
+    import docx
+    d = docx.Document()
+    for x in lines:
+        d.add_paragraph(x)
+    d.save(str(path))
+    return path
+
+
+def msg(path, text):
+    """The smallest Outlook file: one stream with the words of the mail. Long enough to need no mini stream."""
+    data = (text + " " * 2100).encode("utf-16-le")
+    data += b" \0" * ((-len(data) % 512) // 2)
+    n = len(data) // 512
+    head = b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1" + bytes(16) + struct.pack("<5H", 0x3E, 3, 0xFFFE, 9, 6) + bytes(6) \
+        + struct.pack("<9I", 0, 1, 1, 0, 4096, 0xFFFFFFFE, 0, 0xFFFFFFFE, 0) + struct.pack("<109I", 0, *[0xFFFFFFFF] * 108)
+    fat = [0xFFFFFFFD, 0xFFFFFFFE, *range(3, n + 2), 0xFFFFFFFE]
+
+    def entry(name, kind, child, start, size):
+        raw = (name + "\0").encode("utf-16-le")
+        return raw.ljust(64, b"\0") + struct.pack("<HBB3I", len(raw), kind, 1, 0xFFFFFFFF, 0xFFFFFFFF, child) + bytes(36) \
+            + struct.pack("<IQ", start, size)
+    folder = entry("Root Entry", 5, 1, 0xFFFFFFFE, 0) + entry("__substg1.0_1000001F", 2, 0xFFFFFFFF, 2, len(data))
+    path.write_bytes(head + struct.pack("<128I", *fat, *[0xFFFFFFFF] * (128 - len(fat))) + folder.ljust(512, b"\0") + data)
+    return path
+
+
+def xls(path, rows):
+    """An old binary Excel sheet (BIFF2): words and numbers."""
+    out = struct.pack("<4H", 9, 4, 2, 0x10)
+    for r, row in enumerate(rows):
+        for c, v in enumerate(row):
+            if isinstance(v, str):
+                out += struct.pack("<4H3xB", 4, 8 + len(v), r, c, len(v)) + v.encode("latin-1")
+            else:
+                out += struct.pack("<4H3xd", 3, 15, r, c, v)
+    path.write_bytes(out + struct.pack("<2H", 10, 0))
+    return path
+
+
+def odf(path, body):
+    with zipfile.ZipFile(path, "w") as z:
+        z.writestr("content.xml", '<?xml version="1.0"?><office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" '
+                   'xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0">'
+                   f"<office:body>{body}</office:body></office:document-content>")
+    return path
+
+
+# ---------- the check -------------------------------------------------------------------------------------------------
+def honest(system, user):
+    """A checking model that tells the truth about the text it is given."""
+    figs, docs = user.split("\n\nSource documents:\n", 1)
+    items = []
+    for i, line in re.findall(r"(?m)^\[(\d+)\] (.*)$", figs):
+        nums = re.findall(r"\d[\d,.]*\d", line)
+        items.append({"id": int(i), "status": "sourced" if nums and all(n in docs for n in nums) else "unsupported", "source": ""})
+    return json.dumps({"items": items})
+
+
+def check(root, made, sent=(), lang="en"):
+    H.new_turn()
+    return H.verify_turn(root, [str(made)], [], "Here are the accounts.", chat=honest, lang=lang, sent=list(sent))["line"]
+
+
+def accused(line):
+    return "in your files" in line or "ملفاتك" in line
+
+
+def _one(d, tmp):
+    return [photo(d / "cash book page.jpg")]
+
+
+def _two(d, tmp):
+    return [photo(d / "cash book page.jpg"), photo(d / "bank slip.png", BOOK[1:])]
+
+
+def _scan(d, tmp):
+    return [scan(d / "cash book.pdf", tmp)]
+
+
+def _mixed(d, tmp):
+    (d / "fees.csv").write_text("Item,Amount\nMatch fees,1964.10\n", encoding="utf-8")
+    return [d / "fees.csv", photo(d / "cash book page.jpg", BOOK[:2])]
+
+
+def _locked(d, tmp):
+    return [locked(d / "statement.pdf")]
+
+
+def _damaged(d, tmp):
+    (d / "accounts.docx").write_bytes(b"PK\x03\x04" + b"cut off in the middle" * 20)
+    return [d / "accounts.docx"]
+
+
+@pytest.mark.parametrize("files", [_one, _two, _scan, _mixed, _locked, _damaged])
+@pytest.mark.parametrize("where", ["sent", "folder"])
+def test_a_file_that_could_not_be_read_accuses_nobody(tmp_path, files, where):
+    chat, box = tmp_path / "chat", tmp_path / "box"
+    chat.mkdir(), box.mkdir()
+    sent = files(box if where == "sent" else chat, tmp_path)
+    line = check(chat, memo(chat / "Club accounts 2026.docx", BOOK), sent if where == "sent" else ())
+    assert not accused(line), line
+
+
+def test_nor_in_arabic(tmp_path):
+    line = check(tmp_path, memo(tmp_path / "الحساب.docx", ["الرصيد 2,318.40"]), [photo(tmp_path / "صورة.jpg")], lang="ar")
+    assert not accused(line), line
+
+
+def test_a_scan_the_model_failed_to_read_accuses_nobody(tmp_path, monkeypatch):
+    """With a model set up the reader words it differently: "(scanned, could not be read)"."""
+    from meshpool_harness import scanread as SR
+
+    def read_pdf(p, infos=None, **k):
+        doc = SR.DocRead(str(p), infos)
+        doc.pages = {0: SR.PageData(index=0, error="the model could not read the page (URLError)")}
+        return doc
+    monkeypatch.setattr(SR, "read_pdf", read_pdf)
+    pdf = scan(tmp_path / "cash book.pdf", tmp_path)
+    assert "could not be read" in docread.extract(pdf)
+    line = check(tmp_path, memo(tmp_path / "Club accounts 2026.docx", BOOK), [pdf])
+    assert not accused(line), line
+
+
+def test_the_whole_turn_says_nothing_about_a_photo_nobody_could_read(tmp_path, monkeypatch):
+    """Stan's case: the photo is sent with the message, the figures of the finished file are all on it."""
+    monkeypatch.setenv("MESHPOOL_API_KEY", "k")
+    chat = tmp_path / "chat"
+    chat.mkdir()
+    pic = photo(tmp_path / "cash book page.jpg")
+    made = memo(chat / "Club accounts 2026.docx", BOOK)
+    a = core.Agent(str(chat), emit=lambda e: None, mode="auto", sessions_dir=str(tmp_path / "s"))
+    a.messages = [{"role": "user", "content": "need accounts for the agm\n[The user attached an image: 'cash book page.jpg'. It is shown "
+                                              f"to you with this message and saved at: {pic}]"}]
+    a.ws.turn_files = {str(made)}
+    monkeypatch.setattr(H, "_chat", lambda system, user, model="": honest(system, user))
+    assert a._claims_gate({"msg0": 0, "t0": 0}, "The accounts are on one sheet.") == "The accounts are on one sheet."
+
+
+# ---------- what stays: everything was read, and a figure is nowhere ------------------------------------------------------
+@pytest.mark.parametrize("name", ["book.csv", "book.txt", "book.docx"])
+def test_an_invented_figure_is_still_named_when_everything_was_read(tmp_path, name):
+    if name.endswith(".docx"):
+        memo(tmp_path / name, BOOK)
+    else:
+        (tmp_path / name).write_text("\n".join(x.replace(" £", ";") for x in BOOK), encoding="utf-8")
+    line = check(tmp_path, memo(tmp_path / "Club accounts.docx", [*BOOK, "Raffle £777.35"]))
+    assert "One figure in Club accounts.docx is not in your files" in line and "777.35" in line
+
+
+def test_a_photo_that_was_read_is_a_source_like_any_other(tmp_path, monkeypatch):
+    monkeypatch.setattr(ocr, "available", lambda: True)
+    monkeypatch.setattr(ocr, "read_image", lambda img, lang="auto": {"text": "\n".join(BOOK), "script": "latin", "confidence": 0.97})
+    pic = photo(tmp_path / "cash book page.jpg")
+    assert check(tmp_path, memo(tmp_path / "a.docx", BOOK), [pic]) == ""
+    line = check(tmp_path, memo(tmp_path / "a.docx", [*BOOK, "Raffle £777.35"]), [pic])
+    assert "is not in your files" in line and "777.35" in line
+
+
+# ---------- c13: a mail, a web page, an old workbook are files too --------------------------------------------------------
+TERMS = "Limit requested 5,000,000 and 7,250,000 in the second year."
+KINDS = {
+    "terms.eml": lambda p: p.write_bytes(("From: a@example.com\nTo: b@example.com\nSubject: Facility\nMIME-Version: 1.0\n"
+                                          "Content-Type: text/plain; charset=utf-8\n\n" + TERMS + "\n").encode()),
+    "terms.msg": lambda p: msg(p, TERMS),
+    "terms.html": lambda p: p.write_text(f"<html><body><p>{TERMS}</p></body></html>", encoding="utf-8"),
+    "terms.htm": lambda p: p.write_text(f"<html><body><p>{TERMS}</p></body></html>", encoding="utf-8"),
+    "terms.xls": lambda p: xls(p, [["Year", "Limit"], ["First", 5000000.0], ["Second", 7250000.0]]),
+    "web page.xls": lambda p: p.write_text("<html><table><tr><td>First</td><td>5,000,000</td></tr><tr><td>Second</td><td>7,250,000</td></tr>"
+                                           "</table></html>", encoding="utf-8"),
+    "terms.ods": lambda p: odf(p, '<office:spreadsheet><table:table table:name="T"><table:table-row><table:table-cell><text:p>5,000,000</text:p>'
+                                  "</table:table-cell><table:table-cell><text:p>7,250,000</text:p></table:table-cell></table:table-row>"
+                                  "</table:table></office:spreadsheet>"),
+    "terms.odt": lambda p: odf(p, f"<office:text><text:p>{TERMS}</text:p></office:text>"),
+    "terms.rtf": lambda p: p.write_text(r"{\rtf1\ansi " + TERMS + "}", encoding="ascii"),
+    "terms.tsv": lambda p: p.write_text("Year\tLimit\nFirst\t5,000,000\nSecond\t7,250,000\n", encoding="utf-8"),
+}
+
+
+@pytest.mark.parametrize("name", KINDS)
+def test_figures_from_this_kind_of_file_are_in_their_files(tmp_path, name):
+    KINDS[name](tmp_path / name)
+    text = docread.extract(tmp_path / name)
+    assert "7,250,000" in text or "7250000" in text                             # the app reads it: the file is a good one
+    (tmp_path / "register.txt").write_text("Paid-up capital 1,200,000", encoding="utf-8")
+    form = memo(tmp_path / "form.docx", ["Limit SAR 5,000,000", "Second year SAR 7,250,000", "Capital SAR 1,200,000"])
+    assert check(tmp_path, form) == ""
+
+
+@pytest.mark.parametrize("name", KINDS)
+def test_and_an_invented_one_beside_it_is_named(tmp_path, name):
+    KINDS[name](tmp_path / name)
+    line = check(tmp_path, memo(tmp_path / "form.docx", ["Limit SAR 5,000,000", "Turnover SAR 43,210,000"]))
+    assert "is not in your files" in line and "43,210,000" in line
+
+
+def test_a_pages_document_nobody_can_open_accuses_nobody(tmp_path):
+    (tmp_path / "terms.pages").write_bytes(b"PK\x03\x04" + bytes(range(256)) * 8)
+    (tmp_path / "register.txt").write_text("Paid-up capital 1,200,000", encoding="utf-8")
+    assert not accused(check(tmp_path, memo(tmp_path / "form.docx", ["Limit SAR 5,000,000", "Capital SAR 1,200,000"])))
+
+
+def test_twelve_files_and_two_versions_that_disagree_all_count(tmp_path):
+    for i in range(10):
+        (tmp_path / f"branch {i}.csv").write_text(f"Branch,Sales\nB{i},{31_250 + i * 1111}\n", encoding="utf-8")
+    (tmp_path / "budget v1.txt").write_text("Budget 480,500", encoding="utf-8")
+    (tmp_path / "budget v2.txt").write_text("Budget 495,700", encoding="utf-8")
+    lines = [f"B{i} {31_250 + i * 1111:,}" for i in range(10)] + ["Old budget 480,500", "New budget 495,700"]
+    assert check(tmp_path, memo(tmp_path / "out.docx", lines)) == ""
+
+
+def test_the_folder_is_still_looked_at_within_its_limits(tmp_path):
+    for i in range(H.MAX_CANDIDATES + 40):
+        (tmp_path / f"m{i:03}.eml").write_text("Subject: x\n\nhello", encoding="utf-8")
+    H.new_turn()
+    assert len(H._candidates(tmp_path)) <= H.MAX_CANDIDATES
+    assert len(H.source_texts(tmp_path, [], [])) <= 24
+
+
+# ---------- c4: the workspace block shows a file in its own words, or not at all --------------------------------------------
+AR = "الفرع,المبيعات,المرتجعات\nسموحة,1250,40\nالمعادي,980,15\nمصر الجديدة,1430,62\n"
+FR = "Désignation;Quantité;Coût\nCâble électrique;12;4,50 €\nPièce détachée;3;18,20 €\n"
+
+
+def build(root):
+    seen = {}
+    out = preload.build(root, "the branch sales table", seen=lambda p, t: seen.__setitem__(Path(p).name, t), code=False)
+    return out, seen
+
+
+@pytest.mark.parametrize("text,enc", [(AR, "cp1256"), (FR, "cp1252"), (FR.replace(" €", ""), "latin-1")])
+def test_an_old_encoding_reaches_the_model_as_words(tmp_path, text, enc):
+    (tmp_path / "till export.csv").write_bytes(text.encode(enc))
+    out, seen = build(tmp_path)
+    assert "\ufffd" not in out
+    assert f'<file path="till export.csv">\n{text.rstrip()}\n</file>' in out
+    assert seen["till export.csv"] == text
+
+
+@pytest.mark.parametrize("enc", ["utf-16", "utf-16-le"])
+def test_unicode_text_from_excel_is_shown_right_or_only_listed(tmp_path, enc):
+    (tmp_path / "till export.csv").write_bytes(AR.encode(enc))
+    out, seen = build(tmp_path)
+    assert "till export.csv (" in out and "\ufffd" not in out and "\0" not in out
+    assert ("سموحة,1250,40" in out) == ("till export.csv" in seen)
+    assert seen.get("till export.csv", AR).lstrip("\ufeff") == AR
+
+
+def test_a_file_nobody_could_decode_is_listed_but_not_shown_and_not_booked_as_read(tmp_path):
+    (tmp_path / "branches.csv").write_bytes("支店,売上\n東京,1250\n大阪、京都,980\n".encode("shift_jis"))
+    (tmp_path / "notes.txt").write_text("Budget is in EGP.\n", encoding="utf-8")
+    out, seen = build(tmp_path)
+    assert "branches.csv (" in out and '<file path="branches.csv">' not in out and "\ufffd" not in out
+    assert set(seen) == {"notes.txt"}
+
+
+@pytest.mark.parametrize("text", [AR, FR, "a,b\r\n1,2\r\n", "Plain English.\n\n  indented\n"])
+def test_utf8_comes_out_as_before(tmp_path, text):
+    (tmp_path / "f.csv").write_bytes(text.encode("utf-8"))
+    out, seen = build(tmp_path)
+    want = text.replace("\r\n", "\n")
+    assert f'<file path="f.csv">\n{want.rstrip()}\n</file>' in out.replace("\r\n", "\n")
+    assert seen["f.csv"].replace("\r\n", "\n") == want

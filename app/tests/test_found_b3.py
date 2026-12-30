@@ -1,0 +1,249 @@
+"""PR 6, B3: in an Arabic reply a sign stands before its number, in the page and in a mail it is pasted into (found.md p2, p7), and
+the cells of a table keep one side (p4); a greeting in French, German, Spanish or Arabic does not name the chat (p9); a strings
+file says each thing once (pr1 B2). The real app in Chromium with measured places, English and Arabic interface; no model call."""
+import json
+import re
+from pathlib import Path
+
+import pytest
+
+pytest.importorskip("playwright.sync_api")
+from playwright.sync_api import sync_playwright  # noqa: E402
+
+from meshpool_harness import chat_titles as CT  # noqa: E402
+from meshpool_harness.ui import agent_api as A  # noqa: E402
+from tests.test_ui_bugs018 import _fake_chat  # noqa: E402
+from tests.test_ui_copy_reply_0052 import _copy, _paste  # noqa: E402
+from tests.ui_rig import Rig  # noqa: E402
+
+STRINGS = Path(__file__).resolve().parents[1] / "meshpool_harness" / "ui" / "strings"
+
+
+@pytest.fixture(scope="module", params=["en", "ar"])
+def pg(request, tmp_path_factory):
+    """The app's window, in the English and in the Arabic interface."""
+    r = Rig(tmp_path_factory.mktemp("b3" + request.param), {"MH_TEST_UI_LANG": request.param})
+    try:
+        with sync_playwright() as pw:
+            p = r.page(pw, 1366, 768)
+            assert p.evaluate("document.documentElement.lang") == request.param
+            p.context.grant_permissions(["clipboard-read", "clipboard-write"])
+            yield p
+            assert not p.errors
+    finally:
+        r.close()
+
+
+def reply(pg, text, step=0):
+    """One finished answer, drawn by the app's own code, whole or in pieces of `step` letters; its HTML."""
+    _fake_chat(pg)
+    pg.evaluate("""([text, step]) => { S.cur.view = S.cur.view || {}; S.cur.ready = true; applyEv({type: 'user', text: 'go', i: 0});
+        for (let i = 0; step && i < text.length; i += step) applyEv({type: 'text_delta', text: text.slice(i, i + step)});
+        applyEv({type: 'assistant', text, i: 1, ...(step ? {streamed: true} : {})}); applyEv({type: 'turn_end', i: 2}); }""", [text, step])
+    pg.wait_for_selector(".racts010 [data-ra=copy]")
+    return pg.evaluate("() => { const m = [...document.querySelectorAll('.msg-ai .mdh, .msg-ai .md')].pop(); return m.innerHTML; }")
+
+
+SEE = """([sel, want]) => { const root = [...document.querySelectorAll(sel)].pop(), text = [], out = [];
+    const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT); for (let n; (n = w.nextNode());) for (let i = 0; i < n.data.length; i++) text.push([n, i]);
+    const all = text.map(([n, i]) => n.data[i]).join('');
+    const box = k => { const r = document.createRange(); r.setStart(text[k][0], text[k][1]); r.setEnd(text[k][0], text[k][1] + 1); const b = r.getBoundingClientRect(); return [b.left, b.right, b.top]; };
+    for (const s of want) { const at = all.indexOf(s); if (at < 0) { out.push(null); continue; }
+        const g = [...s].map((c, k) => [c, ...box(at + k)]); out.push(g.sort((a, b) => a[1] - b[1]).map(x => x[0]).join('')); }
+    return out; }"""
+
+
+def drawn(pg, sel, *want):
+    """Each piece of text as the eye reads it, from the left to the right."""
+    return pg.evaluate(SEE, [sel, list(want)])
+
+
+LAST = ".msg-ai"
+SENTENCE = "المبيعات 1,250 والفرق -450 (-2.5%) عن الموازنة، والنمو +410 أي 12% هذا الشهر."
+
+
+@pytest.mark.parametrize("text", [SENTENCE, "- " + SENTENCE + "\n- بند ثان", "1. " + SENTENCE, "> " + SENTENCE, "## " + SENTENCE, "**" + SENTENCE + "**",
+                                  SENTENCE.replace("-450", "**-450**")],
+                         ids=["sentence", "list", "numbered", "quote", "heading", "bold", "a bold figure"])
+def test_a_sign_stands_before_its_number_in_an_arabic_sentence(pg, text):
+    reply(pg, text)
+    assert drawn(pg, LAST, "-450", "-2.5%", "+410", "12%", "1,250") == ["-450", "-2.5%", "+410", "12%", "1,250"]
+
+
+@pytest.mark.parametrize("figure", ["-£450", "-$1,250.75", "-0.5", "\u2212450", "+12.5%", "-1.234,56", "-12,34,567", "-EGP 450"])
+def test_the_ways_a_signed_figure_is_written(pg, figure):
+    reply(pg, f"والفرق {figure} عن الموازنة")
+    assert drawn(pg, LAST, figure) == [figure]
+
+
+ALONE = {"code": "شغل `x = -5` ثم أعد", "link": "انظر [التقرير](https://example.com/a-5%25-b) الآن", "address": "انظر https://example.com/q-3 الآن",
+         "date": "التاريخ 2026-12-30 أو 30-12-2026", "phone": "اتصل على +20 100 123 4567 الآن", "a phone number with lines": "اتصل على 010-1234-5678 الآن",
+         "span of numbers": "من 5-10 أيام", "name": "الطلب COVID-19 والرمز TRF-55 هنا", "arabic digits": "الفرق ٤٥٠ جنيه", "plain number": "لدينا 1,250 عميلا"}
+
+
+@pytest.mark.parametrize("name", ALONE)
+def test_what_is_no_signed_figure_gets_no_mark(pg, name):
+    html = reply(pg, ALONE[name])
+    assert not re.search(r"<(?:span|bdi)[^>]*\bdir=", html), html
+
+
+def test_code_and_a_link_beside_a_signed_figure_stay_as_they_are(pg):
+    html = reply(pg, "الفرق -450 في `a = -7` وفي [ملف -8](https://example.com/x-9) اليوم\n\n```\ny = -10\n```\n")
+    assert '<code>a = -7</code>' in html and 'href="https://example.com/x-9"' in html and "y = -10" in re.sub(r"<[^>]+>", "", html)
+    assert drawn(pg, LAST, "-450") == ["-450"]
+
+
+# ---------- the cells of a table -----------------------------------------------------------------------------------------------------------
+CELLS = ("المبيعات:\n\n| الفرع مع اسم طويل جدا حتى آخر السطر | فعلي | الفرق |\n|---|---:|---|\n| سموحة | 640 | -180 |\n| **الإجمالي** | **-890** | **+410** |\n| *الصافي* | 5 | -4.2% |\n"
+         "| [رابط](https://example.com) | 5 | *-7* |\n| TRF 55 المنار للتوريدات | 5 | 0 |\n| `R-1` المخزن | 5 | 0 |\n| ***معا*** | 5 | 0 |\n")
+GAPS = """sel => { const t = [...document.querySelectorAll(sel)].pop(); return [...t.rows].map(r => { const c = r.cells[0], g = document.createRange(); g.selectNodeContents(c);
+    const a = g.getBoundingClientRect(), b = c.getBoundingClientRect(); return [c.textContent, Math.round(b.right - a.right), Math.round(a.left - b.left)]; }); }"""
+
+
+def test_every_first_cell_of_an_arabic_table_stands_at_the_right(pg):
+    reply(pg, CELLS)
+    gaps = pg.evaluate(GAPS, ".msg-ai table")
+    assert len(gaps) == 8 and max(r for _, r, _ in gaps) - min(r for _, r, _ in gaps) <= 2 and gaps[0][1] < 20, gaps
+
+
+def test_signs_in_the_cells_stand_before_the_number(pg):
+    reply(pg, CELLS)
+    want = ["-180", "-890", "+410", "-4.2%", "-7", "640"]
+    assert drawn(pg, ".msg-ai table", *want) == want
+
+
+def test_the_cells_of_an_english_table_stand_at_the_left(pg):
+    reply(pg, "Sales:\n\n| Branch with a long name | Actual |\n|---|---:|\n| Smouha | 640 |\n| **Total** | **-890** |\n| *Net* | 5 |\n| [Link](https://example.com) | 5 |\n| 55 TRF | 5 |\n")
+    gaps = pg.evaluate(GAPS, ".msg-ai table")
+    assert max(g for *_, g in gaps) - min(g for *_, g in gaps) <= 2 and gaps[0][2] < 20, gaps
+    assert drawn(pg, ".msg-ai table", "-890") == ["-890"]
+
+
+@pytest.mark.parametrize("step", [1, 9])
+def test_streamed_it_ends_as_the_loaded_one(pg, step):
+    text = CELLS + "\n" + SENTENCE + "\n"
+    whole = reply(pg, text)
+    assert reply(pg, text, step) == whole
+
+
+WAYS = ["١٢٬٣٤٥", "1.234,56", "1,250,000", "12,34,567", "4.2 مليار", "4.2bn", "٤٫٥"]
+
+
+def test_figures_in_a_table_are_shown_as_written(pg):
+    reply(pg, "الأرقام:\n\n| البند | القيمة |\n|---|---|\n" + "".join(f"| بند {i} | {w} |\n" for i, w in enumerate(WAYS)))
+    assert pg.evaluate("() => [...[...document.querySelectorAll('.msg-ai table')].pop().rows].slice(1).map(r => r.cells[1].textContent)") == WAYS
+
+
+ENGLISH = ("Costs were -450 (-2.5%), so **+410** is left; see [the plan](https://example.com/p-1) and `x = -5`.\n\n- first -7\n- second 12%\n\n"
+           "| Branch | Change |\n|---|---:|\n| **Total** | -4.2% |\n| *Net* | +8 |\n\nCall +20 100 123 4567 by 2026-12-30.")
+ENGLISH_HTML = ('<p>Costs were -450 (-2.5%), so <strong>+410</strong> is left; see <a href="https://example.com/p-1" target="_blank" rel="noopener">the plan</a> and <c'
+    'ode>x = -5</code>.</p>\n<ul dir="ltr">\n<li>first -7</li>\n<li>second 12%</li>\n</ul>\n<div class="tblw" dir="ltr"><table dir="ltr">\n<thead>\n<tr>\n<th>Branc'
+    'h</th>\n<th class="a-right">Change</th>\n</tr>\n</thead>\n<tbody>\n<tr>\n<td><strong>Total</strong></td>\n<td class="a-right fig">-4.2%</td>\n</tr>\n<tr>\n<td><'
+    'em>Net</em></td>\n<td class="a-right fig">+8</td>\n</tr>\n</tbody>\n</table></div><p>Call +20 100 123 4567 by 2026-12-30.</p>\n')
+ENGLISH_MAIL = ('<html><head><meta charset="utf-8"></head><body><div dir="ltr"><p>Costs were -450 (-2.5%), so <strong>+410</strong> is left; see <a href="https://examp'
+    'le.com/p-1">the plan</a> and <code>x = -5</code>.</p>\n<ul>\n<li>first -7</li>\n<li>second 12%</li>\n</ul>\n<table border="1" cellspacing="0" dir="ltr" sty'
+    'le="border-collapse: collapse;">\n<thead>\n<tr>\n<th style="border: 1px solid rgb(191, 191, 191); padding: 4px 8px; vertical-align: top; text-align: left'
+    ';">Branch</th>\n<th style="border: 1px solid rgb(191, 191, 191); padding: 4px 8px; vertical-align: top; text-align: right;">Change</th>\n</tr>\n</thead>\n'
+    '<tbody>\n<tr>\n<td style="border: 1px solid rgb(191, 191, 191); padding: 4px 8px; vertical-align: top; text-align: left;"><strong>Total</strong></td>\n<t'
+    'd style="border: 1px solid rgb(191, 191, 191); padding: 4px 8px; vertical-align: top; text-align: right;">-4.2%</td>\n</tr>\n<tr>\n<td style="border: 1px'
+    ' solid rgb(191, 191, 191); padding: 4px 8px; vertical-align: top; text-align: left;"><em>Net</em></td>\n<td style="border: 1px solid rgb(191, 191, 191)'
+    '; padding: 4px 8px; vertical-align: top; text-align: right;">+8</td>\n</tr>\n</tbody>\n</table><p>Call +20 100 123 4567 by 2026-12-30.</p>\n</div></body><'
+    '/html>')
+
+
+def test_an_english_reply_comes_out_as_before_to_the_letter(pg):
+    assert reply(pg, ENGLISH) == ENGLISH_HTML
+    assert reply(pg, ENGLISH, 5) == ENGLISH_HTML
+
+
+# ---------- copied into a mail ----------------------------------------------------------------------------------------------------------
+def mail(pg, html):
+    """The pasted HTML in a page that knows nothing of the app, as a mail program shows it."""
+    p = pg.context.new_page()
+    p.set_content("<!doctype html><body style='font:14px sans-serif'>" + html)
+    return p
+
+
+@pytest.mark.parametrize("how", ["button", "selection"])
+def test_a_copied_arabic_table_keeps_its_signs(pg, how):
+    reply(pg, CELLS + "\n" + SENTENCE + "\n")
+    if how == "button":
+        got = _copy(pg)
+    else:
+        pg.evaluate("() => { const r = document.createRange(); r.selectNodeContents([...document.querySelectorAll('.msg-ai .mdh, .msg-ai .md')].pop()); const s = getSelection(); s.removeAllRanges(); s.addRange(r); }")
+        pg.keyboard.press("Control+C")
+        got = _paste(pg)
+    m = mail(pg, got["html"])
+    try:
+        want = ["-180", "-890", "+410", "-4.2%", "-7", "640"]
+        assert drawn(m, "table", *want) == want
+        assert m.evaluate("() => document.querySelector('table').closest('[dir]').dir") == "rtl"
+        gaps = m.evaluate(GAPS, "table")
+        assert max(r for _, r, _ in gaps) - min(r for _, r, _ in gaps) <= 2 and gaps[0][1] < 20, gaps
+        want = ["-450", "-2.5%", "+410"]
+        assert drawn(m, "p:last-of-type", *want) == want
+    finally:
+        m.close()
+
+
+def test_the_plain_text_of_a_copy_has_no_marks_in_it(pg):
+    reply(pg, CELLS + "\n" + SENTENCE + "\n")
+    text = _copy(pg)["text"]
+    assert SENTENCE in text and "سموحة\t640\t-180" in text and not re.search("[\u200e\u200f\u202a-\u202e\u2066-\u2069]", text)
+
+
+def test_an_english_copy_is_unchanged(pg):
+    reply(pg, ENGLISH)
+    assert _copy(pg)["html"] == ENGLISH_MAIL
+
+
+# ---------- the chat's name ---------------------------------------------------------------------------------------------------------------
+HELLOS = ["Bonjour", "Bonsoir", "Salut", "Coucou", "Bonjour Madame", "Bonjour à tous", "Guten Tag", "Guten Morgen", "Guten Abend", "Hallo zusammen", "Moin", "Buenos días",
+          "Buenas tardes", "Buenas noches", "Hola, buenos días", "السلام عليكم", "السلام عليكم ورحمة الله وبركاته", "سلام عليكم", "صباح الخير", "مساء الخير", "مرحبا",
+          "مرحبًا", "أهلا", "أهلا وسهلا"]
+WISHES = {"fr": "Je souhaite une lettre pour ma cliente", "de": "Ich brauche den Bericht für November", "es": "Necesito el informe de noviembre", "ar": "عايز تسوية البنك لشهر نوفمبر"}
+
+
+def wish(hello):
+    if re.search("[\u0600-\u06ff]", hello):
+        return WISHES["ar"]
+    return WISHES["de" if re.match("Guten|Hallo|Moin", hello) else "es" if re.match("Buen|Hola", hello) else "fr"]
+
+
+@pytest.mark.parametrize("hello", HELLOS)
+def test_a_greeting_does_not_name_the_chat(hello):
+    w = wish(hello)
+    for text in (f"{hello}. {w}", f"{hello}, {w}", f"{hello}! {w}", f"{hello}\n{w}", f"{hello}،\n\n{w}" if w == WISHES["ar"] else f"{hello},\n\n{w}"):
+        assert A.nice_title(text) == A.nice_title(w), text
+
+
+@pytest.mark.parametrize("hello", ["Bonjour !", "Guten Tag", "Buenos días", "السلام عليكم", "صباح الخير"])
+def test_a_greeting_sent_alone_leaves_the_name_to_the_next_message(hello):
+    assert CT.first_request([hello, wish(hello)]) == wish(hello)
+
+
+@pytest.mark.parametrize("text", ["Hallo Welt poster", "Hola mundo poster", "Bonjour tristesse, fiche de lecture", "Guten Morgen Deutschland poster", "Buenos Aires travel plan",
+                                  "أهلا بكم لوحة ترحيب للفرع", "Morgen brauche ich den Bericht", "Salutation letters for the gala", "Bonjour", "السلام عليكم", "Hallo Welt"])
+def test_a_subject_that_looks_like_a_greeting_keeps_its_name(text):
+    assert A.nice_title(text) == text
+
+
+@pytest.mark.parametrize("text,want", [("Hello. I need the November report.", "I need the November report"), ("Hi Sam, make a deck about tea", "Make a deck about tea")])
+def test_english_greetings_as_before(text, want):
+    assert A.nice_title(text) == want
+
+
+# ---------- the strings files ---------------------------------------------------------------------------------------------------------------
+@pytest.mark.parametrize("name", sorted(p.name for p in STRINGS.glob("*.json")))
+def test_no_key_stands_twice_in_a_strings_file(name):
+    twice = []
+
+    def pairs(items):
+        seen = set()
+        for k, _ in items:
+            if k in seen:
+                twice.append(k)
+            seen.add(k)
+        return dict(items)
+    json.loads((STRINGS / name).read_text(encoding="utf-8"), object_pairs_hook=pairs)
+    assert not twice

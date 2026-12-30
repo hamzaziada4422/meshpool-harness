@@ -1,0 +1,264 @@
+"""PR 6, A3: a file the chat made and somebody changed by hand since the last reply is named with the next message, so the
+writer keeps that change (found.md p11), and a deck is not "it" when the chat made a newer file of another kind (p8). The
+model is a script; what is checked is what it is sent. No network."""
+import os
+import re
+import time
+
+import pytest
+
+from meshpool_harness import deck_state as DS
+from tests.test_deck_state_followup import make_deck
+from tests.test_found_a2 import ask, chat, proj  # noqa: F401
+from tests.test_look_review import Model, call
+
+OUTSIDE = re.compile(r"[^\n]*changed outside this chat[^\n]*")
+TITLES = ["October: costs rose", "Cash is fine until June"]
+
+
+# ---------- the stand-in's scripts and the person's hands ------------------------------------------------------------------
+BOOK = ("import openpyxl\nwb = openpyxl.Workbook()\nws = wb.active\nfor r in [['Line', 'EGP'], ['Service', 1200], ['Parts', 800]]:\n"
+        "    ws.append(r)\nwb.save('November.xlsx')\n")
+LETTER = "import docx\nd = docx.Document()\nd.add_paragraph('Dear Ms Adel, the fee is EGP 1,200.')\nd.save('Letter.docx')\n"
+DECK = ("from pptx import Presentation\np = Presentation()\nfor t in ['October: costs rose', 'Cash is fine until June']:\n"
+        "    p.slides.add_slide(p.slide_layouts[5]).shapes.title.text = t\np.save('Board.pptx')\n")
+TABLE = "open('sales.csv', 'w').write('branch,sales\\nMaadi,1250\\n')\n"
+
+
+def runs(code, cid="r1"):
+    """The model writes a Python script and runs it, with whatever shell the chat offers."""
+    cmd = f"python3 - <<'EOF'\n{code}EOF"
+
+    def pick(names):
+        if "exec_command" in names:
+            return call("exec_command", {"cmd": cmd}, cid)
+        if "bash" in names:
+            return call("bash", {"command": cmd}, cid)
+        return call("shell", {"command": ["bash", "-lc", cmd]}, cid)
+    return pick
+
+
+def by_hand(path):
+    """What a person does in Excel, Word, PowerPoint or a text editor: one change, saved."""
+    ext = path.suffix
+    if ext == ".xlsx":
+        import openpyxl
+        wb = openpyxl.load_workbook(path)
+        wb.active["A2"] = "Service and montage"
+        wb.save(path)
+    elif ext == ".docx":
+        import docx
+        d = docx.Document(path)
+        d.paragraphs[0].runs[0].text = "Dear Ms Adel, the fee is EGP 1,350."
+        d.save(path)
+    elif ext == ".pptx":
+        from pptx import Presentation
+        p = Presentation(path)
+        p.slides[0].shapes.title.text = "October: costs rose by 4%"
+        p.save(path)
+    else:
+        path.write_text(path.read_text(encoding="utf-8") + "Smouha,940\n", encoding="utf-8")
+
+
+FILES = {"November.xlsx": BOOK, "Letter.docx": LETTER, "Board.pptx": DECK, "sales.csv": TABLE}
+
+
+@pytest.fixture()
+def made(proj, monkeypatch):  # noqa: F811
+    """A chat that made these files with a script, and the model behind it."""
+    def make(*names):
+        m = Model(monkeypatch, [runs("".join(FILES[n] for n in names)), "Made it."])
+        s = chat(proj)
+        ask(s, m, "Please make what we talked about")
+        assert all((proj / n).is_file() for n in names)
+        return s, m
+    return make
+
+
+def told(s, m, text="One-page memo from it, please"):
+    said = OUTSIDE.findall(ask(s, m, text))
+    assert len(said) <= 1, said
+    return said[0] if said else ""
+
+
+# ---------- the line ----------------------------------------------------------------------------------------------------------
+@pytest.mark.parametrize("name", FILES)
+def test_a_file_changed_by_hand_is_named_with_the_next_message(made, proj, name):  # noqa: F811
+    s, m = made(name)
+    by_hand(proj / name)
+    line = told(s, m)
+    assert name in line and "script" in line and "as it is now" in line, line
+    shown = [e["text"] for e in s.events if e.get("type") == "user"]
+    assert "outside this chat" not in " ".join(shown), "the line is for the model only"
+
+
+@pytest.mark.parametrize("name", ["November.xlsx", "Letter.docx"])
+def test_also_after_the_app_was_closed_and_opened_again(made, proj, name):  # noqa: F811
+    from meshpool_harness.ui import agent_api as A
+    s, m = made(name)
+    s.agent.save()
+    by_hand(proj / name)
+    assert name in told(A.Session(resume_id=s.id, no_mcp=True), m, "same as last time, for December")
+
+
+def test_tomas_renames_a_line_in_excel_and_asks_for_a_memo(made, proj):  # noqa: F811
+    """found.md p11: the writer ran the first script again and "Service and montage" was "Service" once more."""
+    s, m = made("November.xlsx", "Board.pptx")
+    by_hand(proj / "November.xlsx")
+    line = told(s, m, "One-page memo")
+    assert "November.xlsx" in line and "Board.pptx" not in line
+
+
+def test_the_last_turn_that_changed_the_file_counts(made, proj):  # noqa: F811
+    s, m = made("sales.csv")
+    m.replies[:] = [runs("open('sales.csv', 'a').write('Zamalek,700\\n')\n", "r2"), "Added."]
+    assert not told(s, m, "add Zamalek with 700")
+    assert not told(s, m, "thanks, is that all?")
+    by_hand(proj / "sales.csv")
+    assert "sales.csv" in told(s, m, "now a memo")
+
+
+def test_many_changed_files_make_one_short_line(proj, monkeypatch):  # noqa: F811
+    code = "".join(f"open('branch {i}.csv', 'w').write('a,b\\n1,{i}\\n')\n" for i in range(9))
+    m = Model(monkeypatch, [runs(code), "Made them."])
+    s = chat(proj)
+    ask(s, m, "one file per branch")
+    for i in range(9):
+        by_hand(proj / f"branch {i}.csv")
+    assert 1 <= len(re.findall(r"branch \d\.csv", told(s, m, "now a memo"))) <= 5
+
+
+# ---------- no line ---------------------------------------------------------------------------------------------------------------
+def test_nothing_changed_no_line(made):
+    s, m = made(*FILES)
+    assert told(s, m) == ""
+
+
+def test_opened_and_saved_with_the_same_content_is_no_change(made, proj):  # noqa: F811
+    s, m = made("November.xlsx")
+    p = proj / "November.xlsx"
+    p.write_bytes(p.read_bytes())
+    os.utime(p, (time.time() + 5, time.time() + 5))
+    assert told(s, m) == ""
+
+
+def test_an_office_lock_file_beside_it_is_no_change(made, proj):  # noqa: F811
+    s, m = made("November.xlsx")
+    (proj / "~$November.xlsx").write_bytes(b"\x05Tomas" + b" " * 159)
+    (proj / ".~lock.November.xlsx#").write_text(",tomas,pc,,;", encoding="utf-8")
+    assert told(s, m) == ""
+
+
+def test_a_deleted_file_is_not_called_changed(made, proj):  # noqa: F811
+    s, m = made("November.xlsx")
+    (proj / "November.xlsx").unlink()
+    assert told(s, m) == ""
+
+
+def test_their_own_file_the_chat_never_touched_is_theirs(made, proj):  # noqa: F811
+    s, m = made("November.xlsx")
+    (proj / "notes.md").write_text("Budget is in USD.\n", encoding="utf-8")
+    assert told(s, m) == ""
+
+
+def test_after_undo_there_is_no_line(made, proj):  # noqa: F811
+    s, m = made("sales.csv")
+    m.replies[:] = [runs("open('sales.csv', 'a').write('Zamalek,700\\n')\n", "r2"), "Added."]
+    ask(s, m, "add Zamalek with 700")
+    s.revert(s.cp.turns()[-1]["n"])
+    assert "Zamalek" not in (proj / "sales.csv").read_text(encoding="utf-8")
+    assert told(s, m, "now a memo") == ""
+    s.revert(1)
+    assert not (proj / "sales.csv").exists()
+    assert told(s, m, "now a memo") == ""
+
+
+def test_a_change_of_another_chat_is_not_called_the_persons(made, proj):  # noqa: F811
+    s, m = made("sales.csv")
+    other = chat(proj)
+    m.replies[:] = [runs("open('sales.csv', 'a').write('Zamalek,700\\n')\n", "r2"), "Added."]
+    ask(other, m, "add Zamalek with 700")
+    line = told(s, m, "now a memo")
+    assert not re.search(r"(?i)\b(user|person|they|their|he|she|by hand)\b", line), line
+
+
+# ---------- p8: which file "it" is ---------------------------------------------------------------------------------------------------
+IT = 'so "it", "the deck" and "slide 3" mean this file'
+OWN = "If this message is about something else, ignore this note."
+
+
+def note(monkeypatch, proj, files, text="make it shorter"):  # noqa: F811
+    """files: names, the oldest first. Each is a file this chat made."""
+    from tests.test_deck_state_followup import _own
+    for i, n in enumerate(files):
+        p = proj / n
+        if n.endswith(".pptx"):
+            make_deck(p, TITLES)
+        elif n.endswith(".xlsx"):
+            import openpyxl
+            openpyxl.Workbook().save(p)
+        elif n.endswith(".docx"):
+            import docx
+            docx.Document().save(p)
+        else:
+            p.write_bytes(b"x")
+        os.utime(p, (1000 + 100 * i, 1000 + 100 * i))
+    said, _ = _own(monkeypatch, proj, text, [proj / n for n in files])
+    return next((x for x in said.split(DS.SEP) if "The deck in this chat: " in x), "")
+
+
+@pytest.mark.parametrize("newer", ["Branches.xlsx", "Memo to the board.docx", "Minutes.pdf", "till export.csv"])
+def test_a_newer_file_of_another_kind_takes_it_away_from_the_deck(proj, monkeypatch, newer):  # noqa: F811
+    said = note(monkeypatch, proj, ["Board.pptx", newer])
+    assert "Board.pptx" in said and TITLES[1] in said, "the deck is still named, with its slides"
+    assert newer in said and IT not in said, said
+    assert said.rstrip().endswith(OWN)
+
+
+def test_two_newer_files_the_newest_is_named(proj, monkeypatch):  # noqa: F811
+    said = note(monkeypatch, proj, ["Branches.xlsx", "Board.pptx", "Costs.xlsx", "Memo.docx"])
+    assert "Memo.docx" in said and IT not in said
+
+
+@pytest.mark.parametrize("files", [["Board.pptx"], ["Branches.xlsx", "Board.pptx"], ["Memo.docx", "Branches.xlsx", "Board.pptx"]])
+def test_a_deck_made_last_is_still_it(proj, monkeypatch, files):  # noqa: F811
+    said = note(monkeypatch, proj, files)
+    assert IT in said and "Branches.xlsx" not in said and "Memo.docx" not in said
+
+
+@pytest.mark.parametrize("left", ["deck1.py", "page-1.png", "Board.pdf"])
+def test_a_script_a_picture_or_the_decks_own_pdf_is_no_newer_work(proj, monkeypatch, left):  # noqa: F811
+    assert IT in note(monkeypatch, proj, ["Board.pptx", left])
+
+
+def test_a_newer_file_that_is_gone_again_changes_nothing(proj, monkeypatch):  # noqa: F811
+    from tests.test_deck_state_followup import _own
+    make_deck(proj / "Board.pptx", TITLES)
+    said, _ = _own(monkeypatch, proj, "make it shorter", [proj / "Board.pptx", proj / "Branches.xlsx"])
+    assert IT in said
+
+
+def test_the_deck_keeps_its_tools_and_stays_a_made_one(proj, monkeypatch):  # noqa: F811
+    """agent/toolset.py asks deck_now how the deck came to be: that answer stays."""
+    from tests.test_deck_state_followup import _own
+    from tests.test_look_review import agent
+    import openpyxl
+    make_deck(proj / "Board.pptx", TITLES)
+    os.utime(proj / "Board.pptx", (1000, 1000))
+    openpyxl.Workbook().save(proj / "Branches.xlsx")
+    files = [proj / "Board.pptx", proj / "Branches.xlsx"]
+    _, names = _own(monkeypatch, proj, "make it shorter", files)
+    assert "edit_office_file" in names and "revise_slides" not in names
+    a, _ = agent(proj)
+    monkeypatch.setattr(a, "_chat_touched", lambda: {str(p) for p in files})
+    assert a.deck_now("make it shorter")[:2] == (str(proj / "Board.pptx"), "made")
+
+
+def test_in_a_whole_chat_the_workbook_made_after_the_deck_is_it(made, proj):  # noqa: F811
+    """Tarek: a slide on day 1, an Excel on day 2, then a message about "it"."""
+    s, m = made("Board.pptx")
+    os.utime(proj / "Board.pptx", (1000, 1000))
+    m.replies[:] = [runs(BOOK, "r2"), "Made it."]
+    ask(s, m, "now the same as an Excel file")
+    said = ask(s, m, "make it shorter")
+    assert IT not in said and "Board.pptx" in said and "November.xlsx" in said
