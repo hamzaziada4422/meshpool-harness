@@ -426,7 +426,8 @@ def test_connection(values: dict | None = None, fresh: bool = False) -> dict:
         raw = json.dumps(data, ensure_ascii=False) if isinstance(data, (dict, list)) else str(data or "")
         missing = not err and EP.missing_model(st, data, model)
         said = data.get("error") if isinstance(data, dict) else None
-        off = st == 401 and isinstance(said, dict) and said.get("code") == "model_not_enabled"      # the model, not the key
+        code = (said if isinstance(said, dict) else data if isinstance(data, dict) else {}).get("code")
+        off = st == 401 and code == "model_not_enabled"                      # the model, not the key
         if isinstance(data, (dict, list)):
             # Redact decoded strings before the error formatter shortens them.
             data = json.loads(re.sub(r'"(?:[^"\\]|\\.)*"', lambda m: json.dumps(EP.redact_key(json.loads(m[0]), key)), raw))
@@ -505,10 +506,13 @@ def _signin_other_model(r: dict, base: str, key: str, chosen: str, stopped) -> t
     ids = _signin_models(base, key)
     provider, mine = PV.split(chosen)
     theirs = bool(chosen) and provider == "key"
-    keep = chosen if theirs and mine in ids else ""                # a listed choice stays, whichever model replied
+    refused = mine == PV.DEFAULT_MODEL and r.get("status", 0) < 500        # the choice is the model that was just refused
+    keep = chosen if theirs and mine in ids and not refused else ""        # a listed choice stays, whichever model replied
     stays = not keep and r.get("status", 0) >= 500 and PV.DEFAULT_MODEL in ids       # it fails now and not for good
     if not r.get("missing_model"):
         ids = [m for m in ids if m != PV.DEFAULT_MODEL]            # it was refused, so it is not asked again
+    if stopped():
+        return r, ""
     best = [m for m in _PREFERRED if m in ids]
     began = time.monotonic()
     for name in list(dict.fromkeys([*(best or ids)[:1], *([mine] if keep and mine != PV.DEFAULT_MODEL else []), *best]))[:3]:
@@ -518,6 +522,8 @@ def _signin_other_model(r: dict, base: str, key: str, chosen: str, stopped) -> t
             return got, keep or ((PV.DEFAULT_MODEL if theirs else "") if stays else name)
         if got.get("status") in (401, 402) and not got.get("model_off"):       # about the key or the account itself
             return got, ""
+        if PV.split(name)[1] == mine and 0 < got.get("status", 0) < 500:      # refused itself: the one that replies is saved
+            keep = ""
         if stopped() or time.monotonic() - began > 20:
             break
     return r, ""
@@ -560,7 +566,7 @@ def onboard(body: dict, stopped=lambda: False) -> dict:
         spend = PS.seen_spend()                  # U4: what the check's reply said the key has spent, and its limit
         if r.get("ok") or r.get("status") != 404 or r.get("missing_model"):
             break                         # a 404 that names a missing model came from the right address
-    if not r.get("ok") and which == "meshpool" and not model and (
+    if not r.get("ok") and which == "meshpool" and not model and not stopped() and (
             r.get("missing_model") or r.get("model_off") or r.get("status", 0) in (400, 403) or r.get("status", 0) >= 500):
         r, model = _signin_other_model(r, used, key, (C.read().get("MH_MODEL") or "") if was_meshpool else "", stopped)
     if stopped():                                        # the person ended the sign-in meanwhile: nothing is saved

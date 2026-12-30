@@ -190,11 +190,11 @@ def test_a_name_with_an_old_provider_in_front_is_asked_as_it_is(sign_in):
     assert reply["ok"] and calls[2:] == [("chat", name)] and writes == saved("key:" + name)
 
 
-@pytest.mark.parametrize("answers, at", [([REPLY], 1), ([OFF, REPLY], 2), ([OFF, OFF, REPLY], 2)])
+@pytest.mark.parametrize("answers, at", [([REPLY], 1), ([OFF], 1), ([OFF, REPLY], 2), ([OFF, OFF, REPLY], 2)])
 def test_stop_during_the_check_saves_nothing(answers, at, home, monkeypatch):  # noqa: F811
     """Stop pressed while a model is asked: no other one is asked, and a reply that still comes changes nothing."""
     C.write({"MH_PROVIDER": "meshpool", "MH_MODEL": "saved-model"})
-    before, asked, left = C.read(), [], iter(answers)
+    before, asked, lists, left = C.read(), [], [], iter(answers)
 
     def probe(*args):
         asked.append(args[2])
@@ -203,19 +203,25 @@ def test_stop_during_the_check_saves_nothing(answers, at, home, monkeypatch):  #
         return next(left)
 
     monkeypatch.setattr(PS, "probe_chat", probe)
-    monkeypatch.setattr(EP, "urlopen", lambda req, *a, **k: io.BytesIO(json.dumps(models(BALANCED, FAST)[1]).encode()))
+    def read(req, *a, **k):
+        lists.append(req.full_url)
+        return io.BytesIO(json.dumps(models(BALANCED, FAST)[1]).encode())
+
+    monkeypatch.setattr(EP, "urlopen", read)
     monkeypatch.setattr(MS, "_require_on", lambda: None)
     monkeypatch.setattr(MS, "endpoints", lambda *names: {"token": "", "client_id": ""})
     monkeypatch.setattr(MS, "_post_form", lambda *a: (200, {MS.KEY_FIELD: KEY}))
     monkeypatch.setitem(MS._FLOWS, "one", {"verifier": "", "redirect": "", "t": MS.time.time()})
     with pytest.raises(MS.SigninError, match="Sign-in was cancelled"):
         MS.finish("one", "code")
-    assert len(asked) == at and C.read() == before and MS.status()["status"] == "idle"
+    assert len(asked) == at and len(lists) == (at > 1) and C.read() == before and MS.status()["status"] == "idle"
 
 
 def test_only_the_code_tells_a_model_from_a_key(sign_in):
     reply, calls, writes = sign_in([(401, {"error": {"type": "model_not_enabled", "message": "Unauthorized"}}, "")], models(BALANCED))
     assert not reply["ok"] and calls == [("chat", DEFAULT)] and not writes
+    reply, _, writes = sign_in([(401, {"code": "model_not_enabled"}, ""), REPLY], models(BALANCED))
+    assert reply["ok"] and writes == saved(BALANCED)
 
 
 def test_a_model_that_hangs_up_is_followed_by_the_next(sign_in):
@@ -271,10 +277,35 @@ def test_connection_hides_the_key_before_shortening_a_reply(home, monkeypatch): 
     assert reply["ok"] and reply["detail"] == "model replied: '" + "A" * 34 + " ***'"
 
 
-def test_a_saved_default_that_was_refused_takes_no_place_of_another_model(sign_in):
-    C.write({"MH_MODEL": DEFAULT})
-    reply, calls, _ = sign_in([MISSING, OFF, OFF, REPLY], models(DEFAULT, BALANCED, FAST, ECONOMY))
-    assert reply["ok"] and calls[2:] == [("chat", BALANCED), ("chat", FAST), ("chat", ECONOMY)]
+@pytest.mark.parametrize("prefix", ["", "key:"])
+def test_a_saved_default_that_was_refused_takes_no_place_of_another_model(prefix, sign_in):
+    """It is not saved again either: the next message would go to the model that was just refused."""
+    C.write({"MH_MODEL": prefix + DEFAULT})
+    reply, calls, writes = sign_in([MISSING, OFF, OFF, REPLY], models(DEFAULT, BALANCED, FAST, ECONOMY))
+    assert reply["ok"] and calls[2:] == [("chat", BALANCED), ("chat", FAST), ("chat", ECONOMY)] and writes == saved(ECONOMY)
+    for refusal, model in ((OFF, BALANCED), (FAULT, prefix + DEFAULT)):              # it stays when it only fails now
+        C.write({"MH_MODEL": prefix + DEFAULT})
+        reply, _, writes = sign_in([refusal, REPLY], models(DEFAULT, BALANCED))
+        assert reply["ok"] and writes == saved(model)
+
+
+@pytest.mark.parametrize("answer, model", [(OFF, FAST), (OFF_401, FAST), (MISSING, FAST), (FAULT, UNKNOWN), ((0, None, "timeout"), UNKNOWN)])
+def test_a_saved_choice_that_was_refused_itself_is_not_saved_again(answer, model, sign_in):
+    C.write({"MH_MODEL": UNKNOWN})
+    reply, calls, writes = sign_in([MISSING, OFF, answer, REPLY], models(BALANCED, FAST, UNKNOWN))
+    assert reply["ok"] and calls[2:] == [("chat", BALANCED), ("chat", UNKNOWN), ("chat", FAST)] and writes == saved(model)
+
+
+def test_an_error_that_is_cut_short_keeps_its_status(monkeypatch):
+    class Cut(io.BytesIO):
+        def read(self, *a):
+            raise http.client.IncompleteRead(b"")
+
+    def refuse(req, *a, **k):
+        raise urllib.error.HTTPError(req.full_url, 503, "", {}, Cut())
+
+    monkeypatch.setattr(EP, "urlopen", refuse)
+    assert PS.probe_chat(BASE, KEY, BALANCED) == (503, None, "")
 
 
 def test_slow_refusals_do_not_add_up(sign_in, monkeypatch):
