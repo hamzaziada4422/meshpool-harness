@@ -492,7 +492,8 @@ def excel_trace(path: str, cell: str, down: bool = False, depth: int | None = No
 
 
 def excel_whatif(path: str, sets: list, watch: str | None = None, output: str | None = None) -> tuple[str, bool]:
-    """Change inputs ("Inputs!C8=0.12") in a copy, recalculate both, report what moved."""
+    """Change inputs ("Inputs!C8=0.12") in a copy, recalculate both, report what moved. The copy is saved by openpyxl: what that leaves out
+    is said, and the file itself is never touched."""
     if (e := _exists(path)):
         return e, True
     if not sets:
@@ -501,13 +502,20 @@ def excel_whatif(path: str, sets: list, watch: str | None = None, output: str | 
         out = _out_path(path, output, "whatif")
     except ValueError as e:
         return str(e), True
+    if Path(out).suffix.lower() != Path(path).suffix.lower():            # a workbook with macros under another ending doesn't open in Excel
+        out = str(Path(out).with_suffix(Path(path).suffix))
     args = ["whatif", path, "-o", out]
     for s in sets:
         args += ["--set", s]
     if watch:
         args += ["--watch", watch]
     t, rc = _run(MODELMAP, args)
-    return _result(f"{t}\nChanged copy written to {out}" if rc == 0 else t, rc)
+    if rc == 0:
+        from meshpool_harness.agent.office_mcp_server import _xlsx_lost_parts
+        lost = _xlsx_lost_parts(Path(path))
+        t += f"\nChanged copy written to {out}" + (f"\nThe copy has lost its {', '.join(lost)}, which can't be kept here. Your own file still has them and was not touched: "
+                                                  "make the change there by hand if you want to keep it." if lost else "")
+    return _result(t, rc)
 
 
 def excel_diff(path: str, other: str, values: bool = True) -> tuple[str, bool]:
@@ -607,16 +615,16 @@ TOOLS = {
                        "keeping the slides in `slides` (\"1,4,7\"), recolouring to `rehue` (hex) and swapping in `logo`.",
                        {"slides": S, "output": S, "rehue": S, "logo": S, "logo_part": S, "palette": S, "source": S},
                        ["slides", "output"]),
-    "excel_map": (excel_map, "Understand any workbook before changing it: sheets, inputs, calculations, outputs, flows "
-                  "between sheets, scenario switches, colours, circular references, errors.", {"path": S}, ["path"]),
+    "excel_map": (excel_map, "Understand any workbook before changing or checking it. First in a few lines: what it is, where the answer is and what moves it "
+                  "most; then problems, outputs, inputs ranked by how far a tenth more moves the answer, switches, sheets and the flows between them.", {"path": S}, ["path"]),
     "excel_trace": (excel_trace, "Trace a cell down to the typed inputs it is built from (or, with down, to what it feeds): label, period, "
                     "value and formula at each step, and what could not be followed. `depth` stops it earlier.",
                     {"path": S, "cell": S, "down": B, "depth": I}, ["path", "cell"]),
-    "excel_whatif": (excel_whatif, "Change inputs (\"Inputs!C8=0.12\") in a copy, recalculate, and report every output "
-                     "that moved and by how much.", {"path": S, "sets": {"type": "array", "items": S}, "watch": S,
+    "excel_whatif": (excel_whatif, "Change inputs (\"Inputs!C8=0.12\", \"Inputs!B3=8%\", \"Inputs!B4=2026-07-01\") in a copy, recalculate, and report "
+                     "what moved: the main results before and after, new errors, checks that now fail. `watch` names cells to follow.", {"path": S, "sets": {"type": "array", "items": S}, "watch": S,
                                                      "output": S}, ["path", "sets"]),
-    "excel_diff": (excel_diff, "What changed between two versions of a workbook: formulas, hardcoded-over formulas, "
-                   "inputs, and outputs that moved.", {"path": S, "other": S, "values": B}, ["path", "other"]),
+    "excel_diff": (excel_diff, "What changed between two versions of a workbook: formulas, formulas typed over or cleared, inputs, names, "
+                   "and results that moved. After an inserted row every row below it is listed too.", {"path": S, "other": S, "values": B}, ["path", "other"]),
     "excel_style": (excel_style, "Read a company workbook's look (fonts, header and input colours, number formats) "
                     "into a style JSON.", {"path": S, "output": S}, ["path"]),
     "excel_restyle": (excel_restyle, "Apply a style JSON to a model by cell role without touching formulas or values; "

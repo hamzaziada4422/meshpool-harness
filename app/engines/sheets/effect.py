@@ -5,12 +5,16 @@ figures, so a result that can't be worked out here is never given a figure: the 
 
     outputs(book) -> [Cell]                      the main results of any workbook, at most 8
     attach(book, findings, machine)              adds "effect", "effect_why" and "weight" to each finding; several faults are weighed against each other
-    together(book, findings) -> [effect] | None  every repair at once; combined() also says why, and which findings are not in it"""
+    together(book, findings) -> [effect] | None  every repair at once; combined() also says why, and which findings are not in it
+    drivers(book, machine) -> Drivers            what the answer rests on: each input moved a tenth, each choice set to its other options"""
 from __future__ import annotations
 
+import datetime as _dt
 import math
+import re
 import time
 from collections import defaultdict
+from dataclasses import dataclass, field
 
 from engines.sheets import words as W
 from engines.sheets.graph import _RESULTS, Book, Cell, _far, _Parser, is_check, ref, walk
@@ -347,4 +351,232 @@ def together(b: Book, found: list, m=None) -> list | None:
     return combined(b, found, m)["effect"]
 
 
-__all__ = ["attach", "combined", "outputs", "together"]
+# ------------------------------------------------------------------------------------------------ what the answer rests on
+LIST = 40                                         # typed figures in one column that are rows of a list, and move together
+_CONSTANTS = frozenset((1, 12, 52, 100, 360, 365, 366, 1000, 1_000_000))
+_CHOSEN = re.compile(r"(?i)days (?:in|per) (?:a |the )?year|months (?:in|per) (?:a |the )?year|convention|rounding|tolerance|scenario|scénario|\bcase\b|switch|toggle|سيناريو|الحالة المختارة")
+
+
+@dataclass
+class Driver:
+    cells: list                                   # one input, or the figures of a line or a list that belong together
+    label: str
+    now: object                                   # of the first cell that is not nothing
+    tried: object
+    result: Cell | None = None                    # the main result that it moves; None: none of them
+    then: object = None                           # what that result is with it
+    share: float = 0.0                            # how much of itself the result moves by, with its sign
+    weight: float = 0.0                           # the same for a move of a tenth: inputs are compared by it
+
+
+@dataclass
+class Drivers:
+    answer: Cell | None = None
+    outputs: list = field(default_factory=list)
+    inputs: list = field(default_factory=list)    # [Driver], what moves the answer most first
+    choices: list = field(default_factory=list)   # [(Cell, label, [Driver for each other option])]
+    still: list = field(default_factory=list)     # [Driver] that move none of the main results
+    unknown: list = field(default_factory=list)   # [(label, Cell, why)]
+    left: int = 0                                 # inputs the time ran out for
+    why: str = ""                                 # why nothing was moved
+
+
+def drivers(b: Book, m, seconds: float = SECONDS) -> Drivers:
+    """Every typed input behind the main results moved by a tenth (a count by one, a date by a month, a rate of nothing by a point), and every
+    choice (the case that runs) set to its other options. The figures of one line over time, and the rows of a list, move together."""
+    out = Drivers(outputs=outputs(b, m))
+    out.answer = next((x for x in out.outputs if _figure(x.v)), None) or next((x for x in out.outputs if x.num), None)
+    if m.why or out.answer is None:
+        out.why = f"the model could not be worked out here: {m.why}" if m.why else "the workbook has no result with a figure that could be told from its other figures"
+        return out
+    main = sorted([out.answer] + [x for x in out.outputs if x is not out.answer], key=lambda x: not x.v)      # a difference that is nothing comes last
+    out.answer = main[0]
+    wanted = [x.key for x in main]
+    behind = m._lead(frozenset(wanted))
+    m.end = time.monotonic() + seconds
+    picks, rest = _choices(b, m, behind)
+    try:
+        for x, options in picks:
+            tried = [_try(b, m, [x], x.v, v, main, wanted, out) for v in options]
+            if any(d is not None and d.result is not None for d in tried):
+                out.choices.append((x, _label(b, x), [d for d in tried if d is not None]))
+        groups = _bundles(b, m, behind, {x.key for x, _ in picks} | rest)
+        out.left = len(groups)
+        for xs in groups:
+            x = next((x for x in xs if x.v), xs[0])
+            now, then = x.v, _nudged(x)
+            d = _try(b, m, xs, now, then, main, wanted, out)
+            out.left -= 1
+            if d is not None:
+                (out.inputs if d.result is not None else out.still).append(d)
+    except TimeoutError:
+        pass
+    out.answer = next((x for x in main if any(d.result is x for d in out.inputs)), out.answer)      # weights that add up to 1 are nobody's answer
+    out.inputs.sort(key=lambda d: (d.result is not out.answer, not d.now, -d.weight))      # a tenth of nothing is nothing: those come last
+    return out
+
+
+def _nudged(x: Cell):
+    v = x.v
+    if isinstance(v, _dt.time):
+        return v
+    if isinstance(v, (_dt.date, _dt.datetime)):
+        return v + _dt.timedelta(days=30)
+    if v == 0:
+        return 0.01 if "%" in str(x.fmt or "") else 1
+    if isinstance(v, int) and 1 < abs(v) <= 20 and "%" not in str(x.fmt or ""):
+        return v + (1 if v > 0 else -1)
+    return float(f"{v * 1.1:.12g}")
+
+
+def _try(b: Book, m, xs: list, now, then, main: list, wanted: list, out: Drivers) -> Driver | None:
+    """What the main results do when these inputs change; None, with a word in out.unknown, when that isn't known."""
+    values = [then] if len(xs) == 1 else [x.v if x.v == 0 and any(y.v for y in xs) else _nudged(x) for x in xs]      # a gap in a line stays a gap
+    got, lost = m.repair({x.key: Cell(*x.key, v, v, x.fmt) for x, v in zip(xs, values)}, wanted)
+    d = Driver(xs, _called(b, xs), now, then)
+    for n, y in enumerate(main):
+        if y.key in lost:
+            if not n:
+                out.unknown.append((d.label, xs[0], lost[y.key]))
+                return None
+            continue
+        a, c = m.v.get(y.key), got[y.key]
+        p, q = _figure(a), _figure(c)
+        if _text(a) == _text(c) if p is None or q is None else math.isclose(p, q, rel_tol=1e-9, abs_tol=1e-9):
+            continue
+        d.result, d.then = y, c
+        d.share = (q - p) / abs(p) if p and q is not None else math.inf
+        step = abs(then / now - 1) if _figure(now) and _figure(then) is not None else 0.1
+        d.weight = min(abs(d.share), 1e12) * 0.1 / (step or 0.1)
+        break
+    return d
+
+
+def _called(b: Book, xs: list) -> str:
+    x = xs[0]
+    if len(xs) == 1:
+        return _label(b, x)
+    if xs[-1].r != x.r:                                                # a column: its heading names it
+        head = b.header(*x.key)
+        return head.text if head is not None and head.text else next((ln.label for t, ln, _ in b.place.get(x.key, ()) if t.down), "") or _label(b, x)
+    first, last = (h.text if (h := b.header(*y.key)) is not None else "" for y in (x, xs[-1]))
+    return (b.name(x)[:60].rstrip() or x.where) + (f", {first} to {last}" if first and last else "")
+
+
+def _bundles(b: Book, m, behind: set, no: set) -> list:
+    """The typed figures behind the results, those that belong together as one; what most formulas read comes first."""
+    heads = {h.cell.key for side in (b.head_rows, b.head_cols) for hs in side.values() for g in hs.values() for h in g.values() if h.cell is not None and h.period}
+    heads |= b.headings()
+    held, column = [], defaultdict(int)
+    for k, us in m.direct.items():
+        x = b.cells[k]
+        if k in no or k in heads or x.v in (0, 1) and W.step(b.name(x)) or not (x.num or isinstance(x.v, _dt.date)) or not any(u in behind for u in us):
+            continue
+        own = k in b.one and any((y.sheet, y.r) != k[:2] for y in b.one[k])      # another place names this one figure
+        held.append((x, own))
+        column[k[0], k[2]] += not own
+    groups: dict = defaultdict(list)
+    for x, own in held:
+        t, ln = next(((t, ln) for t, ln, _ in b.place.get(x.key, ()) if t.of == "period"), (None, None))
+        at = ("list", x.sheet, x.c) if not own and column[x.sheet, x.c] > LIST else (t.down, x.sheet, ln.i) if t is not None else x.key
+        groups[at].append(x)
+    out = []
+    for xs in groups.values():
+        xs.sort(key=lambda x: (x.r, x.c))
+        name = b.name(xs[0])
+        if _CHOSEN.search(name) or not name and len(xs) == 1 and xs[0].v in _CONSTANTS:
+            continue                                                   # 365 days, 1,000 to a thousand: nobody's assumption
+        out.append(xs)
+    return sorted(out, key=lambda xs: -sum(len(m.direct[x.key]) for x in xs))
+
+
+PICKS, OPTIONS = 6, 5
+
+
+def _choices(b: Book, m, behind: set) -> tuple:
+    """([(cell, its other options)], the cells that choose, all of them): a cell that formulas compare, look up or pick by."""
+    lists, found = _dropdowns(b), {}
+    rest = set()
+    for k, us in m.direct.items():
+        x = b.cells[k]
+        if isinstance(x.v, float) and not x.v.is_integer() or isinstance(x.v, _dt.date) or not any(u in behind for u in us):
+            continue
+        seen: list = []
+        for u in list(us)[:200]:
+            for n in walk(b.cells[u].tree) if b.cells[u].tree is not None else ():
+                seen += _picks(b, m, n, k)
+        if not seen:
+            continue
+        rest.add(k)
+        options = [v for v in dict.fromkeys([*lists.get(k, ()), *seen]) if isinstance(v, bool) == isinstance(x.v, bool) and isinstance(v, str) == isinstance(x.v, str) and _text(_same(v)) != _text(_same(x.v))]
+        if options:
+            found[k] = (x, options[:OPTIONS], len(us) + 1000 * (k in lists))
+    best = sorted(found.values(), key=lambda t: -t[2])
+    return ([(x, options) for x, options, _ in best[:PICKS]] if len(found) <= LIST else [(x, o) for x, o, _ in best[:PICKS] if x.key in lists]), rest
+
+
+def _same(v):
+    """1.0 and 1 are one option."""
+    return int(v) if isinstance(v, float) and v.is_integer() else v
+
+
+def _picks(b: Book, m, n, k) -> list:
+    """The values a cell could take, by what this part of a formula does with it."""
+    def is_it(a) -> bool:
+        return a[0] == "r" and a[1:4] == k and not a[7]
+
+    def held(a) -> list:
+        return [_same(v) for y in b.inside(b._clip(a))[:12] if (v := m.v.get(y.key)) is not None and isinstance(v, (str, int, float))]
+    if n[0] == "o" and n[1] in ("=", "<>") and (is_it(n[2]) or is_it(n[3])):
+        a = n[3] if is_it(n[2]) else n[2]
+        return [_same(a[1])] if a[0] in "ns" else held(a) if a[0] == "r" else []
+    if n[0] != "f" or not n[2]:
+        return []
+    a = n[2]
+    if n[1] == "CHOOSE" and is_it(a[0]):
+        return list(range(1, len(a)))
+    if n[1] in ("MATCH", "XMATCH", "XLOOKUP", "LOOKUP") and len(a) > 1 and is_it(a[0]) and a[1][0] == "r":
+        return held(a[1])
+    if n[1] in ("VLOOKUP", "HLOOKUP") and len(a) > 1 and is_it(a[0]) and a[1][0] == "r":
+        r = a[1]
+        return held(r[:4] + ((r[4], r[3]) if n[1] == "VLOOKUP" else (r[2], r[5])) + r[6:])
+    if n[1] == "INDEX" and len(a) > 1 and a[0][0] == "r" and any(is_it(p) for p in a[1:3]):
+        r = a[0]
+        rows, cols = r[4] - r[2] + 1, r[5] - r[3] + 1
+        many = rows if is_it(a[1]) and (rows > 1 or len(a) > 2) else cols
+        return list(range(1, min(many, 12) + 1))
+    if n[1] in ("IF", "AND", "OR", "NOT") and any(is_it(p) for p in (a[:1] if n[1] == "IF" else a)):
+        return [not b.cells[k].v] if isinstance(b.cells[k].v, bool) else [1 - b.cells[k].v] if b.cells[k].v in (0, 1) else []
+    return []
+
+
+def _dropdowns(b: Book) -> dict:
+    """{cell: the options of its list}, for lists on single cells."""
+    out = {}
+    for ws in b.wb.worksheets:
+        for dv in getattr(getattr(ws, "data_validations", None), "dataValidation", ()):
+            f = str(dv.formula1 or "")
+            if dv.type != "list" or not f:
+                continue
+            if f[:1] == '"':
+                options = [_number(t.strip()) for t in f.strip('"').split(",")]
+            else:
+                try:
+                    n = _Parser(f.removeprefix("="), ws.title, b.names).whole()
+                except (Unsupported, RecursionError, ValueError, IndexError):
+                    continue
+                options = [_same(y.v) for y in b.inside(b._clip(n))[:12] if y.v is not None] if n[0] == "r" else []
+            for rng in dv.sqref.ranges:
+                if rng.size["rows"] * rng.size["columns"] <= 4:
+                    out.update({(ws.title, r, c): options for r in range(rng.min_row, rng.max_row + 1) for c in range(rng.min_col, rng.max_col + 1)})
+    return out
+
+
+def _number(t: str):
+    try:
+        return _same(float(t))
+    except ValueError:
+        return t
+
+
+__all__ = ["Driver", "Drivers", "attach", "combined", "drivers", "outputs", "together"]

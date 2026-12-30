@@ -85,19 +85,21 @@ class Machine:
         self._leads: dict = {}
         self._dim: dict | None = None                                  # what rests on a formula that is not trusted, once it is asked for
         self.at: dict = {}
-        self._order()
+        self.behind: dict = {}                                         # formula -> the formulas it reads
+        self.direct: dict = defaultdict(set)                           # typed cell -> the formulas that read it
+        self.users: dict = defaultdict(list)                           # formula -> the formulas that read it
+        self.loops: list = []                                          # in a circle, or behind one
+        self._order(MAX_FORMULAS if work else 10 * MAX_FORMULAS)
         if work and not self.why:
             self._calibrate()
 
     # ---- order
-    def _order(self) -> None:
+    def _order(self, most: int) -> None:
         b = self.b
-        if len(b.formulas) > MAX_FORMULAS:
+        if len(b.formulas) > most:
             self.why = f"{len(b.formulas):,} formulas are more than this test covers"
             return
-        reads, need, users = 0, {}, defaultdict(list)
-        self.behind: dict = {}                                         # formula -> the formulas it reads
-        self.direct: dict = defaultdict(set)                           # typed cell -> the formulas that read it
+        reads, need, users = 0, {}, self.users
         self.key = {k: k for k in b.cells}                             # one tuple for each cell, however many ranges name it
         self.columns = columns = _Columns(b, self.key)
         seen: dict = {}
@@ -130,9 +132,8 @@ class Machine:
                 if not need[u]:
                     ready.append(u)
         got = set(order)
-        self.loops = [x.key for x in b.formulas if x.key not in got]   # in a circle, or behind one
+        self.loops = [x.key for x in b.formulas if x.key not in got]
         self.at = {k: i for i, k in enumerate(order + self.loops)}
-        self.users = users
 
     # ---- one formula
     def _get(self, k):
