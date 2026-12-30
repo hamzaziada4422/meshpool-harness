@@ -282,7 +282,7 @@ def test_live_run_itself_is_not_taken_for_a_local_model(tmp_path):
                          env={**os.environ, "MESHPOOL_API_KEY": "test-key-1234", "MESHPOOL_LIVE_BUDGET_USD": "10"}, stdout=subprocess.PIPE, text=True)
     try:
         url = p.stdout.readline().split()[2].rstrip(",")
-        r = cli("--model", f"deepseek-v4.1-flash={url}", "--out", tmp_path / "out")
+        r = cli("--model", f"tin-7={url}", "--out", tmp_path / "out")
         assert r.returncode and "live_run.py answers at this address" in r.stderr and not (tmp_path / "out").exists()
         assert not ledger.exists() or not ledger.read_text()
     finally:
@@ -291,7 +291,7 @@ def test_live_run_itself_is_not_taken_for_a_local_model(tmp_path):
 
 
 def test_paid_without_live_run_calls_nothing(MC, tmp_path):
-    r = cli("--paid", "--door", MC._port(), "--model", "deepseek-v4.1-flash=https://llm.meshpool.ai/v1", "--out", tmp_path / "out")
+    r = cli("--paid", "--door", MC._port(), "--model", "tin-7=https://llm.meshpool.ai/v1", "--out", tmp_path / "out")
     assert r.returncode and "Start it first" in r.stderr and not (tmp_path / "out").exists()
 
 
@@ -356,7 +356,7 @@ def test_a_run_with_other_models_or_limits_does_not_mix_in(MC, played, tmp_path,
 def test_paid_goes_through_the_door_with_a_tag_and_stops_at_the_cap(MC, played, local, tmp_path, capsys):
     """The door here is a stand-in for live_run.py, on this computer. No paid model is near."""
     door, url = local(status={"cap": 10, "spent": 1.0, "fails": 0, "tag": ""})
-    args = ["--paid", "--door", str(door.server_port), "--model", "deepseek-v4.1-flash=https://llm.meshpool.ai/v1", "--out", str(tmp_path / "out"), "--only", "deck-a,deck-b"]
+    args = ["--paid", "--door", str(door.server_port), "--model", "tin-7=https://llm.meshpool.ai/v1", "--out", str(tmp_path / "out"), "--only", "deck-a,deck-b"]
     assert MC.main([*args, "--at-most", "1"]) == 0
     (job, _, at, _, tag, by), = played
     assert at == url and by == url.removesuffix("/v1") and re.fullmatch(rf"{job}/A-\d+", tag)
@@ -380,7 +380,7 @@ def test_a_piece_the_budget_ended_is_no_failure_of_the_model(MC, monkeypatch, lo
         return r
     monkeypatch.setattr(MC, "play", play)
     monkeypatch.setattr(MC.signal, "signal", lambda *a: None)
-    args = ["--paid", "--door", str(door.server_port), "--model", "deepseek-v4.1-flash=https://llm.meshpool.ai/v1", "--out", str(tmp_path / "out"), "--only", "deck-a"]
+    args = ["--paid", "--door", str(door.server_port), "--model", "tin-7=https://llm.meshpool.ai/v1", "--out", str(tmp_path / "out"), "--only", "deck-a"]
     assert MC.main(args) == (0 if counts else 2)
     text = (tmp_path / "out" / "report.md").read_text()
     assert ("1 failed" in text, "1 not played" in text, "0.25 USD that is in no table" in text) == (counts, not counts, not counts)
@@ -428,7 +428,7 @@ def test_the_files_break_a_limit_or_are_missing(MC):
 
 
 def test_the_estimate_calls_nothing_and_says_how_it_was_reckoned(MC):
-    r = cli("--estimate", "--model", "deepseek-v4.1-flash")
+    r = cli("--estimate", "--model", next(iter(json.loads((KIT.parent / "app" / "defaults" / "prices.json").read_text(encoding="utf-8"))["models"])))
     assert r.returncode == 0 and "Counted in live runs" in r.stdout and "about" in r.stdout and "USD" in r.stdout
 
 
