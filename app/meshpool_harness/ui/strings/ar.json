@@ -2384,6 +2384,7 @@
  "convert.no_office": "لم يُحوَّل ملف PDF إلى شرائح، لأن ذلك يحتاج إلى LibreOffice وهو غير موجود في هذه النسخة من meshpool. أعد تثبيت meshpool، أو افتح ملف PDF في PowerPoint.",
  "convert.slow": "لم يُحوَّل ملف PDF إلى شرائح، لأن العملية طالت فأُوقفت. حاول مرة أخرى، أو قسّم الملف الطويل.",
  "convert.failed": "لم يُحوَّل ملف PDF إلى شرائح: لم يستطع LibreOffice قراءة صفحاته.",
+ "convert.add_no_office": "لم تُضَف أي شريحة، لأن ذلك يحتاج إلى LibreOffice وهو غير موجود في هذه النسخة من meshpool. أعد تثبيت meshpool، ثم اطلبها مرة أخرى.",
  "convert.add_stopped": "توقفت العملية، فلم تُضف أي شريحة.",
  "convert.add_one": "الشريحة {page} «{title}» جديدة، وبقية الشرائح كما كانت.",
  "convert.add_one_moved": "الشريحة {page} «{title}» جديدة، ولم تتغير في بقية الشرائح إلا أرقام الصفحات التي بعدها.",

@@ -2363,6 +2363,7 @@
  "convert.no_office": "The PDF was not turned into slides: that needs LibreOffice, which this copy of meshpool can't find. Reinstall meshpool, or open the PDF in PowerPoint.",
  "convert.slow": "The PDF was not turned into slides, because it took too long and was stopped. Try once more, or split a long PDF.",
  "convert.failed": "The PDF was not turned into slides: LibreOffice could not read its pages.",
+ "convert.add_no_office": "No slide was added: that needs LibreOffice, which this copy of meshpool can't find. Reinstall meshpool, then ask again.",
  "convert.add_stopped": "Stopped, so no slide was added.",
  "convert.add_one": "Slide {page}, \"{title}\", is new, and the other slides are as they were.",
  "convert.add_one_moved": "Slide {page}, \"{title}\", is new; on the other slides only the page numbers after it changed.",

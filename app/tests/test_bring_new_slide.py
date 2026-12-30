@@ -269,10 +269,9 @@ def test_stop_leaves_no_file(proj, monkeypatch):
 def test_without_libreoffice_it_says_so_and_leaves_no_file(proj, monkeypatch):
     BF.deck(proj / "deck.pdf", 3)
     monkeypatch.setattr(O, "_soffice", lambda: None)
-    said, failed = O.add_slides("deck.pdf", "x", new=[NEW])
-    assert failed and "LibreOffice" in said and files(proj) == ["deck.pdf"], said
-    said, failed = O.add_slides("deck.pdf", "x")
-    assert failed and BF.SLIDES[0][0] in said            # the pages are read without it
+    for new in ([NEW], None):                            # also before the model has written a slide for nothing
+        said, failed = O.add_slides("deck.pdf", "x", new=new)
+        assert failed and "LibreOffice" in said and "Reinstall meshpool" in said and "MH_" not in said and files(proj) == ["deck.pdf"], said
 
 
 def test_when_the_drawing_fails_the_deck_is_still_there_and_the_missing_pdf_is_said(proj, monkeypatch):

@@ -4110,6 +4110,12 @@ def _rows_of(src: Path, sha: str) -> list:
         return DA.listing(Path(tmp) / "deck.pptx")
 
 
+def _no_office() -> str:
+    from meshpool_harness.said import say
+    return f"""Tell the user: {say("convert.add_no_office", "No slide was added: that needs LibreOffice, which this copy of meshpool can't find. "
+                                "Reinstall meshpool, then ask again.")}"""
+
+
 def _into_pdf_deck(src: Path, new):
     """New slides in a deck that is a PDF, or that was made here from one: the deck as .pptx, and the PDF with the pages in it."""
     from meshpool_harness import convert_notes, deck_add as DA, pdf_deck as PD, pdf_kind
@@ -4128,6 +4134,8 @@ def _into_pdf_deck(src: Path, new):
     with _convert_lock(("slides into", sha)):         # two calls for one deck: the second sees what the first added
         deck = _beside(".pptx", lambda q: DA.origin(q)[0] == sha) if is_pdf else src
         if new in (None, "", [], {}):
+            if not _soffice():                       # said before the model writes a slide for nothing
+                return _no_office(), True
             try:
                 rows = DA.listing(deck) if deck else _rows_of(src, sha)
             except PD.DeckError as e:
@@ -4151,12 +4159,12 @@ def _build_into(src: Path, deck: Path | None, sha: str, is_pdf: bool, items: lis
     import shutil
     import tempfile
 
-    from meshpool_harness import convert_notes, deck_add as DA, office_runtime, pdf_deck as PD
+    from meshpool_harness import convert_notes, deck_add as DA, pdf_deck as PD
     from meshpool_harness.agent.mcp_stdio import stop_check
     from meshpool_harness.said import join, say
     exe, ends, stopped = _soffice(), time.monotonic() + CONVERT_TIMEOUT, stop_check()
     if not exe:
-        return (f"Nothing was added: that needs meshpool's LibreOffice, which is not available: {office_runtime.missing_reason()}."), True
+        return _no_office(), True
 
     def go_on():
         if stopped():
