@@ -289,10 +289,13 @@ def test_the_example_sent_back_is_not_put_on_a_slide(proj):
 @pytest.mark.parametrize("look", list(BF.LOOKS))
 def test_the_checks_at_the_end_of_a_turn_have_nothing_to_say(proj, looks, look):
     """They sent the model to move the person's own shapes: LibreOffice puts shadows 3 pt past the edge and uses a number twice."""
+    from engines.forge.visual_check import layout_findings
     from meshpool_harness.agent import core
     (proj / "deck.pdf").write_bytes(looks[look].read_bytes())
     O.add_slides("deck.pdf", "x", new=[ARABIC if look == "arabic" else NEW])
     assert core._off_slide_miss(proj, 0) == ""
+    said = [x for x in layout_findings(str(proj / "deck.pptx")) if "does not fit" in x]
+    assert not said, said
     prs = Presentation(proj / "deck.pptx")
     for part in [*prs.slides, *prs.slide_masters, *(x for m in prs.slide_masters for x in m.slide_layouts)]:
         ids = [e.get("id") for e in part._element.iter("{http://schemas.openxmlformats.org/presentationml/2006/main}cNvPr")]

@@ -1124,7 +1124,13 @@ def tidy(deck: Path) -> None:
         for sh in slide.shapes:
             el = sh._element
             x, y, w, h = sh.left, sh.top, sh.width, sh.height
-            if None in (x, y, w, h) or sh.has_text_frame and sh.text_frame.text.strip() or not w or not h:
+            if None in (x, y, w, h) or not w or not h:
+                continue
+            if sh.has_text_frame and sh.text_frame.text.strip():
+                rows = [max([int(k.get("sz")) for k in q._p.iter(qn("a:rPr")) if k.get("sz")] or [0]) for q in sh.text_frame.paragraphs]
+                body, turned = el.find(".//" + qn("a:bodyPr")), el.find(".//" + qn("a:xfrm"))
+                if body is not None and body.get("anchor", "t") == "t" and turned is not None and not turned.get("rot"):
+                    sh.height = max(h, min(round(sum(rows) * 127 * 1.3), H - y))      # as tall as its lines, not as its letters
                 continue
             cut = (max(0, -x), max(0, -y), max(0, x + w - W), max(0, y + h - H))
             xfrm = el.find(".//" + qn("a:xfrm"))
