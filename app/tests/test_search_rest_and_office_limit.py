@@ -1,4 +1,4 @@
-"""Two waits a person could not see the end of. A LibreOffice that hangs was given 15 minutes, and the message after it
+"""Two waits a person could not see the end of. A LibreOffice that hangs was given 15 minutes three times over, and the message after it
 was for a program. A search that rests after a refusal said so to the model only: the chat went on, slower and with less."""
 import json
 import os
@@ -25,9 +25,13 @@ posix = pytest.mark.skipif(os.name != "posix", reason="a stand-in LibreOffice wr
 
 
 # ---- the limit of one LibreOffice run ------------------------------------------------------------------------------------
-def test_the_limit_is_shorter_and_the_setting_stays(monkeypatch):
+SLOWEST_S = 608.7       # measured: 120,000 rows that each look up a name in a list of 120,000, saved as xlsx on a loaded computer
+
+
+def test_the_limit_leaves_the_slowest_measured_workbook_alone_and_the_setting_stays(monkeypatch):
+    """Planned: three times the slowest, below 900 s. Three times 609 s is above it, so 900 stays (the reason is in soffice_cli)."""
     monkeypatch.delenv("MH_SOFFICE_TIMEOUT", raising=False)
-    assert 120 <= SC.timeout_s() < 900
+    assert SLOWEST_S < SC.timeout_s() == 900 < 3 * SLOWEST_S
     for given, used in (("1200", 1200), ("30", 30), ("5", 30), ("soon", SC.TIMEOUT_S)):
         monkeypatch.setenv("MH_SOFFICE_TIMEOUT", given)
         assert SC.timeout_s() == used
@@ -35,7 +39,6 @@ def test_the_limit_is_shorter_and_the_setting_stays(monkeypatch):
 
 def test_the_pages_about_the_setting_say_the_same():
     said = f"default {int(SC.TIMEOUT_S)}"
-    assert SC.TIMEOUT_S < 900
     assert said in json.loads((REPO / "testkit" / "flag_notes.json").read_text(encoding="utf-8"))["MH_SOFFICE_TIMEOUT"]
     assert said in next(x for x in (REPO / "docs/dev/FLAGS.md").read_text(encoding="utf-8").splitlines() if "MH_SOFFICE_TIMEOUT" in x)
 
@@ -137,3 +140,43 @@ def test_the_line_names_the_way_out_in_both_languages():
     en, ar = (json.loads((UI / "strings" / f"{x}.json").read_text(encoding="utf-8")) for x in ("en", "ar"))
     keys = [k for k, v in en.items() if re.search(r"search key", v, re.I) and "Settings" in v and k in js]
     assert keys and all(re.search("[\u0600-\u06ff]", ar.get(k, "")) for k in keys) and not [k for k in keys if "—" in en[k]]
+
+
+
+def _shell(monkeypatch, tmp_path, limit, shared, exe="/x/soffice"):
+    """soffice_cli._run with a clock of its own: (exit code, runs of a one-off LibreOffice)."""
+    runs, clock = [], [1000.0]
+    monkeypatch.setenv("MH_SOFFICE_TIMEOUT", str(limit))
+    from meshpool_harness import lo_run
+
+    def one_off(cmd, timeout):
+        runs.append(timeout)
+        raise subprocess.TimeoutExpired(cmd, timeout)
+
+    def in_shared(exe, args):
+        clock[0] += shared[1]
+        return shared[0]
+    monkeypatch.setattr(lo_run, "run_soffice", one_off)
+    monkeypatch.setattr(SC, "shared_run", in_shared)
+    monkeypatch.setattr(time, "time", lambda: clock[0])
+    return SC._run(exe, ["--convert-to", "pdf", "a.xlsx"], lo_run), runs, lo_run.is_warm(exe)
+
+
+@pytest.mark.parametrize("shared,runs", [((False, 600), 0), ((False, 3), 1), ((None, 600), 1), ((None, 0), 1)])
+def test_a_file_libreoffice_hangs_on_takes_the_limit_once(monkeypatch, tmp_path, capsys, shared, runs):
+    """It was given the whole limit in the shared LibreOffice, again in one of its own, and again as a "cold start": three
+    times 15 minutes. One that crashed early, or was busy with another file, still gets its own run."""
+    code, got, _ = _shell(monkeypatch, tmp_path, 600, shared)
+    assert code == 124 and len(got) == runs and "10 minutes" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("limit,once", [(600, True), (60, False)])
+def test_a_slow_first_start_still_gets_its_second_try_when_the_limit_is_short(monkeypatch, tmp_path, limit, once):
+    assert _shell(monkeypatch, tmp_path, limit, (None, 0), f"/x/{limit}/soffice")[2] is once
+
+
+@posix
+def test_a_missing_libreoffice_is_said(tmp_path):
+    env = {**_env(tmp_path, tmp_path / "none"), "MH_ALLOW_SYSTEM_SOFFICE": "0"}
+    r = subprocess.run([sys.executable, str(CLI), "--headless", "--convert-to", "pdf", str(tmp_path / "a.xlsx")], capture_output=True, text=True, timeout=60, env=env)
+    assert r.returncode == 1 and "LibreOffice" in r.stderr and re.search("not (installed|available)", r.stderr) and "Traceback" not in r.stderr
