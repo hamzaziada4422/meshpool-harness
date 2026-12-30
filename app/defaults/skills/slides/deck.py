@@ -5409,7 +5409,7 @@ def _judged(x, known, page, times, deck_words, said):
             each = {t[2].file: t[2] for t in reversed(at_top)}
             return _Found(x, "untraced", should=first[2].shown, why=_DIFFER + " and ".join(f"{name} says {_worth_said(f)} ({f.place})" for name, f in list(each.items())[:3]))
         if one_value and sure:
-            told = _told(x, words, value, known)
+            told = _persons_word(x, words, value, known)
             if told:
                 return _Found(x, "traced", "chat", told, others=[first[2]])
             mean = _meant_by_the_page(x, words, value, page, known)
@@ -5462,7 +5462,7 @@ def _only_of(label, shown, words):
     return bool(m) and len(m[1].split()) < 4 and words <= _words_in(_level(m[1]))
 
 
-def _told(x, words, value, known):
+def _persons_word(x, words, value, known):
     """"Please use 8.8 for revenue": the person's own word beats the file. The line has to name the figure, or stand in another script."""
     ours = _letters(words)
     for f, theirs, _ in known.worth(x, value):
