@@ -531,11 +531,25 @@ def _choices(b: Book, m, behind: set) -> tuple:
         if not seen:
             continue
         rest.add(k)
+        if _of_a_row(b, m, k):
+            continue
         options = [v for v in dict.fromkeys([*lists.get(k, ()), *seen]) if isinstance(v, bool) == isinstance(x.v, bool) and isinstance(v, str) == isinstance(x.v, str) and _text(_same(v)) != _text(_same(x.v))]
         if options:
             found[k] = (x, options[:OPTIONS], len(us) + 1000 * (k in lists))
     best = sorted(found.values(), key=lambda t: -t[2])
     return ([(x, options) for x, options, _ in best[:PICKS]] if len(found) <= LIST else [(x, o) for x, o, _ in best[:PICKS] if x.key in lists]), rest
+
+
+def _of_a_row(b: Book, m, k) -> bool:
+    """The currency of a unit, the grade of a loan: the cell above or below is read the same way by the formula above or below, so it says
+    something of its row and is no switch of the model."""
+    for dr, dc in ((-1, 0), (1, 0), (0, -1), (0, 1)):
+        by = m.direct.get((k[0], k[1] + dr, k[2] + dc), ())
+        for u in list(m.direct[k])[:200] if by else ():
+            v = (u[0], u[1] + dr, u[2] + dc)
+            if v in by and v not in m.direct[k] and b.cells[u].tree is not None and b.cells[v].tree is not None and _far(b.cells[u]) == _far(b.cells[v]):
+                return True
+    return False
 
 
 def _same(v):

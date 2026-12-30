@@ -599,3 +599,55 @@ def test_the_answer_of_the_models_the_kit_ships(book, want, tmp_path):
     out, failed = KT.excel_map(str(KT.EXCEL / "examples" / book))
     first = next(ln for ln in out.splitlines() if ln.startswith("- The answer:"))
     assert not failed and want in first.split(" = ")[0], first
+
+
+def _keyed(across: bool, formula: str, keys, table) -> Workbook:
+    """A list whose rows (or columns) each name the entry of a table they take: formula is written for row 2."""
+    wb = Workbook()
+    ws, t = wb.active, wb.create_sheet("Table")
+    ws.title = "List"
+    for r, (k, v) in enumerate(table, 1):
+        t.cell(r, 1, k)
+        t.cell(r, 2, v)
+    put = lambda r, c, v: ws.cell(*((c, r) if across else (r, c)), v)
+    for c, h in enumerate(("Name", "Key", "Amount", "Result"), 1):
+        put(1, c, h)
+    for r, k in enumerate(keys, 2):
+        put(r, 1, f"Unit {r}")
+        put(r, 2, k)
+        put(r, 3, 100 * r)
+        put(r, 4, formula.replace("KEY", ws.cell(*((2, r) if across else (r, 2))).coordinate).replace("AMOUNT", ws.cell(*((3, r) if across else (r, 3))).coordinate))
+    end = len(keys) + 2
+    put(end, 1, "Total")
+    first, last = (ws.cell(*((4, r) if across else (r, 4))).coordinate for r in (2, end - 1))
+    put(end, 4, f"=SUM({first}:{last})")
+    return wb
+
+
+RATES = [("USD", 1), ("EUR", 1.1), ("PEN", 0.27)]
+
+
+@pytest.mark.parametrize("across, formula, keys, table", [
+    (False, "=AMOUNT*VLOOKUP(KEY,Table!$A$1:$B$3,2,FALSE)", ["PEN", "EUR", "USD"], RATES),
+    (False, "=AMOUNT*INDEX(Table!$B$1:$B$3,MATCH(KEY,Table!$A$1:$A$3,0))", ["A", "B", "B", "C"], [("A", 0.01), ("B", 0.02), ("C", 0.05)]),
+    (True, "=AMOUNT*INDEX(Table!$B$1:$B$3,MATCH(KEY,Table!$A$1:$A$3,0))", ["PEN", "EUR", "USD"], RATES),
+    (False, '=IF(KEY="yes",AMOUNT,0)', ["yes", "no", "yes"], RATES)])
+def test_the_key_of_a_row_is_no_switch(across, formula, keys, table, tmp_path):
+    text, bad = KT.excel_map(_save(tmp_path, _keyed(across, formula, keys, table)))
+    assert not bad and "A choice" not in text, text[:1800]
+
+
+def test_switches_that_stand_below_each_other_stay_switches(tmp_path):
+    wb = Workbook()
+    ws, m = wb.active, wb.create_sheet("Model")
+    ws.title = "Inputs"
+    for r, row in enumerate([("Demand case (1 low, 2 base, 3 high)", 2), ("Cost case (1 low, 2 base, 3 high)", 2), ("Currency shown", "EUR"), ("Sales", 500), ("Costs", 300)], 1):
+        for c, v in enumerate(row, 1):
+            ws.cell(r, c, v)
+    for r, row in enumerate([("Sales", "=Inputs!B4*CHOOSE(Inputs!$B$1,0.9,1,1.1)"), ("Costs", "=Inputs!B5*CHOOSE(Inputs!$B$2,0.9,1,1.1)"),
+                             ("Rate", '=IF(Inputs!$B$3="EUR",1,1.1)'), ("Net income", "=(B1-B2)*B3")], 1):
+        for c, v in enumerate(row, 1):
+            m.cell(r, c, v)
+    text, bad = KT.excel_map(_save(tmp_path, wb))
+    told = " ".join(ln for ln in text.splitlines() if ln.startswith("- A choice"))
+    assert not bad and all(f"Inputs!B{r}" in told for r in (1, 2)), text[:1800]
