@@ -3094,7 +3094,7 @@ _NO_WORD = frozenset("""the a an of in on at to by for from with and or as our w
  der die das den dem ein eine einer von im am zu mit und auf für ist sind war waren wir unser etwa rund jahr um gegen betrug beträgt erreicht erreichte
  في من على إلى الى عن مع أن ان هو هي هذا هذه كان كانت بلغ بلغت وصل وصلت التي الذي حوالي نحو سنة عام سنويا لكل مقابل و""".split())
 _LIMITING = re.compile(r"(?i)(?<!\w)(?:excl|incl|without|before|after|net|gross|only|except|adjusted|underlying|like-for-like|hors|sans|ohne|vor|nach|باستثناء|بدون|قبل|بعد)")
-_WORD_IN = re.compile(r"[^\W_]{2,}|\d")
+_WORD_IN = re.compile(r"[^\W_]{2,}|\d|(?<=[a-z]\s)[A-Z](?![\w'’&])|^\s*[A-Z]\s*$")              # Plant A is not plant B
 _SAME = {**dict.fromkeys("grew grow grows growing growth rose rise rises risen rising increase increased increases up gain gained croissance hausse augmenté progressé wachstum stieg steigt gestiegen نمو ارتفع ارتفعت زاد زادت زيادة نما".split(), "growth"),
          **dict.fromkeys("fell fall falls fallen falling decline declined declines decrease decreased decreases drop dropped down lower baisse baissé reculé rückgang sank sinkt gesunken انخفض انخفضت انخفاض تراجع".split(), "fall"),
          **dict.fromkeys("proportion".split(), "share")}
@@ -3108,7 +3108,9 @@ def _stem(word):
         import unicodedata
         low = word.casefold()
         s = "".join(c for c in unicodedata.normalize("NFKD", low) if not unicodedata.combining(c))
-        if word != "US" and (low in _NO_WORD or s in _NO_WORD):
+        if len(low.strip()) == 1 and word.strip().isupper():
+            got = word.strip()                                   # the A of plant A
+        elif word != "US" and (low in _NO_WORD or s in _NO_WORD):
             got = ""
         elif low in _SAME:
             got = _SAME[low]
@@ -3641,8 +3643,13 @@ def _seen_on(slide, shapes, page_title, comma, foot):
         above = [(b.y - (x.y + x.h), o) for o, x in mates if -0.25 <= b.y - (x.y + x.h) <= 0.4 and min(b.x + b.w, x.x + x.w) - max(b.x, x.x) > 0.3 * min(b.w, x.w)]
         best = min(below or beside or above, key=lambda y: abs(y[0]), default=None)
         labels[i] = best[1] if best else None
+    lone = {i: int(_level(t)) for i, (_, _, t) in enumerate(texts) if re.fullmatch(r"\s*\d{1,2}\s*", _level(t))}
+    marks = set(lone.values()) == set(range(1, len(set(lone.values())) + 1)) and len(set(lone.values())) > 1           # 1, 2, 3 beside three steps
+    marks = {i for i in lone if marks or labels.get(i) is None or _level(texts[i][2]).strip().startswith("0") and len(_level(texts[i][2]).strip()) > 1}
     count = {}
     for i, (s, b, t) in enumerate(texts):
+        if i in marks:
+            continue
         if not re.search(r"\d", t.translate(_LEVEL)):
             continue
         no = count["words"] = count.get("words", 0) + 1
@@ -3709,7 +3716,10 @@ def _seen_on(slide, shapes, page_title, comma, foot):
 def _chart_of(shape):
     """(the chart's XML or None, the paragraphs of a SmartArt diagram)."""
     if getattr(shape, "has_chart", False) and shape.has_chart:
-        return shape.chart._chartSpace, []
+        try:
+            return shape.chart._chartSpace, []
+        except (KeyError, etree.XMLSyntaxError):                 # its part is gone: the slide shows an empty frame
+            return None, []
     ids = next((x for x in shape._element.iter() if isinstance(x.tag, str) and x.tag.endswith("}relIds")), None)
     if ids is None:
         return None, []
