@@ -32,7 +32,7 @@ def _owner(folder, *args):
     return r.stdout
 
 
-@pytest.mark.parametrize("slide,shown,should,line", [(2, "12%", "0%", 7), (3, "24", "29", 4)])
+@pytest.mark.parametrize("slide,shown,should,line", [(2, "12%", "0%", 6), (3, "24", "29", 3)])
 def test_the_owners_wrong_deck_names_each_wrong_number(tmp_path, slide, shown, should, line):
     """Three planted numbers passed every check. The third, a point off its line, is in test_deck_trace_sums.py."""
     out = _owner(tmp_path, "bad")
@@ -140,6 +140,127 @@ def test_a_check_that_breaks_never_stops_the_save(here, monkeypatch):
     assert (here / "still.pptx").is_file() and "not checked" in said and not all_traced(said)
 
 
+# ---- other words and other tables than the examples above. Each wrong one stands beside right ones that must raise nothing.
+REPORT = """Northwind annual report 2026
+Revenue was EUR 48.2m in 2026, up from EUR 44.1m in 2025.
+EBITDA margin improved from 14.2% to 16.8%.
+We employ 312 people in 14 branches.
+Customer churn fell to 6.4% in 2026.
+Net promoter score is 47.
+Average order value: EUR 83.
+Online sales grew 23% while store sales fell 4%.
+Germany accounts for 41% of revenue, France for 27% and Italy for 12%.
+Transport costs were EUR 3.9m, or 8% of revenue.
+Payback takes 18 months.
+"""
+
+
+def _lines(*say, report=REPORT, title="The year held up"):
+    """What _trace() makes of a slide with these lines, against the report."""
+    import deck
+    from pptx import Presentation
+    from pptx.util import Inches
+    prs = Presentation()
+    slide = prs.slides.add_slide(prs.slide_layouts[5])
+    slide.shapes.title.text = title
+    for i, text in enumerate(say):
+        slide.shapes.add_textbox(Inches(0.5), Inches(1.6 + i * 0.45), Inches(9), Inches(0.4)).text_frame.text = text
+    return deck._trace(prs, [deck._Source("report.md", text=report)])
+
+
+@pytest.mark.parametrize("text", [
+    "Revenue reached EUR 48.2m in 2026, against EUR 44.1m in 2025", "Revenue is EUR 48m", "EBITDA margin rose to 16.8% from 14.2%", "312 people work in 14 branches",
+    "Net promoter score of 47", "The average order is worth EUR 83", "Online sales are up 23%, store sales are down 4%", "France (27%) and Italy (12%) follow Germany (41%)", "Transport costs EUR 3.9m",
+    "Churn is down to 6.4%", "Transport takes 8% of revenue", "Payback takes 1.5 years", "More than 300 people work here", "Over 40% of revenue comes from Germany"])
+def test_a_right_figure_in_other_words_is_traced(text):
+    got = _lines(text)
+    assert got.total and not got.untraced and not got.wrong, [(x.state, x.item.shown, x.why) for x in got.found]
+
+
+@pytest.mark.parametrize("text,should", [
+    ("Revenue reached EUR 42.8m in 2026", "48.2"), ("Revenue was EUR 48.2bn in 2026", "48.2"), ("Revenue was EUR 48.2m in 2025", "44.1"), ("Customer churn is 4.6%", "6.4"), ("Net promoter score is 74", "47"),
+    ("Average order value: EUR 38", "83"), ("Online sales grew 32%", "23"), ("Online sales fell 23%", "23"), ("Store sales grew 4%", "4"), ("Transport costs were EUR 9.3m", "3.9"), ("Payback takes 24 months", "18"),
+    ("Payback takes 18 years", "18"), ("EBITDA margin improved from 14.2% to 18.6%", "16.8"), ("Germany accounts for 27% of revenue, France for 41%", "41")])
+def test_a_wrong_figure_in_other_words_is_named(text, should):
+    got = _lines(text)
+    assert got.wrong and any(should in x.should for x in got.wrong), [(x.state, x.item.shown, x.why) for x in got.found]
+
+
+@pytest.mark.parametrize("text", [
+    "Revenue could reach EUR 60m by 2029", "Raise EBITDA margin to 20%", "Cut customer churn to 5%", "If prices hold, revenue will be EUR 52m next year", "Target EBITDA margin: 20%", "Budget 2026: revenue EUR 50.0m",
+    "EUR 4.1m more revenue than in 2025", "Revenue of EUR 4.0m a month", "Revenue per branch is EUR 3.4m", "Revenue in Q3 2026 was EUR 12.1m", "Revenue was EUR 41.0m in 2024", "Revenue: +9%", "Peers have an EBITDA margin of 19%",
+    "Germany: EBITDA margin 19%", "Customer churn was 7.1% a year earlier", "Revenue excluding Italy is EUR 42.4m", "Average order value for new customers: EUR 61", "EBITDA margin before rent: 21%", "EBITDA margin up 2.6 points"])
+def test_another_figure_with_nearly_the_same_words_is_not_accused(text):
+    """A target, a part, another time or another company: no source has it, and that is no fault."""
+    got = _lines(text)
+    assert got.untraced and not got.wrong, [(x.state, x.item.shown, x.should) for x in got.found]
+
+
+def _of_figures(faults):
+    return [x for x in faults if "the slide says" in x[1]]          # the pages here are thin, and a thin page has a fault of its own
+
+
+def _sheets(folder):
+    import openpyxl
+    wb = openpyxl.Workbook()
+    wb.remove(wb.active)
+    for name, rows in (("Group", [["EUR k", "FY 2025", "FY 2026"], ["Revenue", 44100, 48200], ["Employees", 290, 312]]),
+                       ("Germany", [["EUR k", "FY 2025", "FY 2026"], ["Revenue", 18520, 19762], ["Employees", 117, 121]]), ("Budget 2027", [["EUR k", "2027"], ["Revenue", 52500]])):
+        ws = wb.create_sheet(name)
+        for row in rows:
+            ws.append(row)
+    wb.save(folder / "model.xlsx")
+    d = Deck()
+    d.given("model.xlsx")
+    return d
+
+
+@pytest.mark.parametrize("title,rows,wrong", [
+    ("Key figures, EUR m", [["Revenue", "44.1", "48.2"], ["Employees", "290", "312"]], []), ("Germany, EUR m", [["Revenue", "18.5", "19.8"], ["Employees", "117", "121"]], []),
+    ("Key figures, EUR m", [["Revenue", "44.1", "46.2"], ["Employees", "209", "312"]], [("46.2", "48,200", "Group!C2"), ("209", "290", "Group!B3")]),
+    ("Germany, EUR m", [["Revenue", "18.5", "18.9"], ["Employees", "117", "121"]], [("18.9", "19,762", "Germany!C2")])])
+def test_each_sheet_is_held_against_the_table_that_is_about_it(here, title, rows, wrong):
+    d = _sheets(here)
+    _page(d, rows=rows, say=["**Demand:** the north grew first, and the coast followed in the second half", "**Costs:** fuel took the rest of the gain, as the price rose in spring"], head=["", "2025", "2026"], title=title)
+    faults, said = saved(d, "sheets.pptx")
+    faults = _of_figures(faults)
+    assert len(faults) == len(wrong) and all(points_at(faults, *w, slide=1) for w in wrong), (faults, said)
+    assert wrong or all_traced(said), said
+
+
+def test_a_second_save_does_not_say_a_fault_twice_and_forgets_a_mended_one(here):
+    d = _sheets(here)
+    p = _page(d, rows=[["Revenue", "44.1", "46.2"]], say=["**Demand:** the north grew first, and the coast followed in the second half", "**Costs:** fuel took the rest of the gain"], head=["", "2025", "2026"])
+    assert len(_of_figures(saved(d, "one.pptx")[0])) == len(_of_figures(saved(d, "two.pptx")[0])) == 1
+    table = next(s for s in p.slide.shapes if s.has_table).table
+    cell = next(c for c in table.iter_cells() if c.text == "46.2")
+    cell.text_frame.paragraphs[0].runs[0].text = "48.2"
+    faults, said = saved(d, "three.pptx")
+    assert not _of_figures(faults) and all_traced(said), (faults, said)
+
+
+def test_a_sum_an_assumption_and_the_chat_trace_a_figure(here):
+    write_files(here, {"accounts.csv": CSV})
+    say = ["**Demand:** the gap to the best rival is 14 loads a day, and 1,350 loads are booked", "**Plan:** a second depot takes 11 weeks to open"]
+    for claims, chat, all_of_them in (({}, "", False), ({"gap": ("14", "40 - 26"), "depot": ("11 weeks", "assumed")}, "We have 1,350 loads booked.", True)):
+        d = Deck()
+        d.given("accounts.csv", **({"text": chat} if chat else {}))
+        d.figures(claims)
+        _page(d, say=say)
+        faults, said = saved(d, "claims.pptx")
+        assert faults == [] and bool(all_traced(said)) == all_of_them, said
+
+
+def test_the_finished_deck_is_handed_on_and_a_break_there_is_only_told(here):
+    d, got = deck_of("rounding", here), []
+    d._hand_over = got.append
+    saved(d, "handed.pptx")
+    assert len(got) == 1 and (here / "handed.pptx").is_file()
+    d._hand_over = lambda path: 1 / 0
+    _, said = saved(d, "again.pptx")
+    assert "not handed on" in said and all_traced(said)
+
+
 @pytest.mark.parametrize("text,found", [
     ("12%", False), ("41%", True), ("9.5%", True), ("45%", True), ("7%", True), ("120%", False), ("EUR 0.4m", False), ("EUR 41m", False), ("1.2k", True), ("EUR 1,200", True), ("41", True), ("EUR 8.9m", True)])
 def test_per_cent_and_amounts_are_looked_up_apart(text, found):
@@ -153,3 +274,35 @@ def test_plain_cells_read_the_short_way_are_what_the_long_way_reads(monkeypatch)
     short = [deck._cell_of(c, 0, True) for c in cells]
     monkeypatch.setattr(deck, "_ONLY_DIGITS", re.compile(r"(?!)"))
     assert short == [deck._cell_of(c, 0, True) for c in cells]
+
+
+def test_a_third_value_beside_two_sources_that_disagree_names_both(here):
+    """No fault, as the sources do not agree themselves, and no silence either."""
+    write_files(here, {"accounts.csv": CSV, "board.md": "Board paper\nRevenue 2026: EUR 9.4m.\n"})
+    d = Deck()
+    d.given("accounts.csv", "board.md")
+    _page(d, rows=[["Revenue", "7.6", "8.8"], *ROWS[1:]])
+    faults, said = saved(d, "third.pptx")
+    assert faults == [] and any(all(y in x for y in ("8.8", "accounts.csv says 8.94", "board.md says EUR 9.4m")) for x in said.splitlines()), said
+
+
+def test_a_missing_file_is_named_once_and_a_deck_without_a_source_is_not_called_traced(here):
+    write_files(here, {"accounts.csv": CSV})
+    d = Deck()
+    d.given("accounts.csv", "gone.xlsx")
+    _page(d)
+    assert saved(d, "gone.pptx")[1].count("gone.xlsx") == 1
+    d = Deck()
+    _page(d)
+    faults, said = saved(d, "none.pptx")
+    assert faults == [] and "0 of 8 figures traced" in said and "d.given(" in said and not all_traced(said)
+
+
+def test_a_large_export_of_bare_numbers_traces_nothing(here):
+    """Among three hundred thousand numbers without a name every figure is found, so none is proven."""
+    (here / "meters.csv").write_text("\n".join(",".join(str(1000 + (r * c) % 8999) for c in range(3000)) for r in range(100)), encoding="utf-8")
+    d = Deck()
+    d.given("meters.csv")
+    _page(d, say=["**Demand:** 1,234 loads went to the coast, first in the north", *WORDS[1:]])
+    faults, said = saved(d, "meters.pptx")
+    assert faults == [] and "meters.csv holds only numbers" in said and "0 of 9 figures traced" in said, said
