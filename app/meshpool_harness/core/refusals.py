@@ -139,16 +139,6 @@ def _drop_field(msg: str, body: dict | None) -> dict | None:
             if re.search(rf"\b{_NOUN}\b[^\n]{{0,40}}?(?<![\w.]){q}(?!\w)|(?<![\w.]){q}(?!\w)[^\n]{{0,25}}?\b"
                          rf"(?:parameter|argument|field|property|key)\b", msg, re.I):
                 add(n)
-    from meshpool_harness.core.modelcaps import StepEffort
-    if isinstance((body or {}).get("reasoning_effort"), StepEffort):
-        if not found and re.search(rf"\breasoning_effort\b[^.\n]{{0,80}}(?:{_REFUSAL_WORD.pattern})|"
-                                   rf"(?:{_REFUSAL_WORD.pattern})[^.\n]{{0,80}}\breasoning_effort\b", msg, re.I):
-            add("reasoning_effort")
-        if "reasoning_effort" in found:
-            other = [f for f in found if f != "reasoning_effort"]
-            return {"action": "drop_field", "field": found[0], "fields": found,
-                    "learn": {"step_effort_refused": True, **({"refused": other} if other else {})},
-                    "note": "This model refused a request setting; meshpool adjusted it and tried again."}
     if not found:
         return None
     return {"action": "drop_field", "field": found[0], "fields": found, "learn": {"refused": list(found)},

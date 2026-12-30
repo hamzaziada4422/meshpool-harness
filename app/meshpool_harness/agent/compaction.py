@@ -22,6 +22,7 @@ from __future__ import annotations
 import json
 import os
 import re
+from copy import copy
 from pathlib import Path
 
 from meshpool_harness.core.loop import fact_lines
@@ -292,17 +293,38 @@ def summarize(middle: list, task: str, client=None, model: str | None = None, wi
     return ""
 
 
-def _least_effort(client, model: str) -> dict:
-    """{"extra": ...} for low thinking, {} for the request as it is. The turn waits for the summary, and a model that
-    thinks at "high" when nothing is said (its levels end in "max", modelcaps._TO_MAX) spent the reply and the time limit
-    on thinking. Only on meshpool's own service: elsewhere the same model may refuse "low", and a refusal is remembered
-    for the level the person chose as well."""
+def _summary_chat(client, model: str, **kw):
+    from meshpool_harness import providers as PV
+    from meshpool_harness.core import modelcaps as MC
+    automatic = os.environ.get("MH_STEP_EFFORT", "0") == "1"
+    ledger = getattr(client, "ledger", None) if automatic else None
     try:
-        from meshpool_harness.core import modelcaps as MC
-        low = MC.least_effort(model, getattr(client, "base_url", None))
-        return {"extra": {"reasoning_effort": low}} if low else {}
+        base = getattr(ledger or client, "base_url", None) or PV.key_base()
+        low = MC.least_effort(model, base, automatic=automatic)
     except Exception:  # noqa: BLE001 - the summary is written without it
-        return {}
+        low = ""
+    if not low or not automatic:
+        return client.chat(model=model, **kw, **({"extra": {"reasoning_effort": low}} if low else {}))
+
+    effort = {"reasoning_effort": MC.StepEffort(low)}
+    send = (ledger or client).chat
+
+    def without_a_refused_level(**request):
+        try:
+            return send(**request)
+        except RuntimeError as e:
+            if not MC.drop_step_effort(request.get("extra") or {}, str(e), base, model):
+                raise
+            effort.clear()
+            return send(**request)
+
+    if ledger is None:
+        return without_a_refused_level(model=model, extra=effort, **kw)
+    # Retry at the transport before the client learns about request fields.
+    client = copy(client)
+    client.ledger = copy(ledger)
+    client.ledger.chat = without_a_refused_level
+    return client.chat(model=model, extra=effort, **kw)
 
 
 def _summarize_once(steps: list, task: str, client, model, b: dict, focus: str, previous: str, max_log: int):
@@ -322,7 +344,7 @@ def _summarize_once(steps: list, task: str, client, model, b: dict, focus: str, 
                 own = ""
         base = SYSTEM if rolling(bool(previous)) else SYSTEM_SHORT
         system = (own[:6000] + "\n\nUse only facts in the log. " + words) if own else base.replace("Under 700 words.", words)
-        r = client.chat(model=model, messages=[
+        r = _summary_chat(client, model, messages=[
             {"role": "system", "content": system},
             {"role": "user", "content": f"The task:\n{task[:b['task']]}\n\n"
                                         + (f"The note written at the last compaction (everything in it that is still "
@@ -331,8 +353,7 @@ def _summarize_once(steps: list, task: str, client, model, b: dict, focus: str, 
                                         f"{render(steps, max_log)}"
                                         + (f"\n\nThe user asked this summary to keep, in full detail: {focus[:1000]}"
                                            if focus else "")}],
-            max_tokens=b["reply"], temperature=0.1, task_id="compact", role="worker",
-            **_least_effort(client, model))
+            max_tokens=b["reply"], temperature=0.1, task_id="compact", role="worker")
         return (r["choices"][0]["message"].get("content") or "").strip()[:b["note"]]
     except Exception:  # noqa: BLE001 - a failed summary must never stop the task
         return None

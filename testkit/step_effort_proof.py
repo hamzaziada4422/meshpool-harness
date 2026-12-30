@@ -18,7 +18,6 @@ from urllib.parse import urlsplit
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "app"))
 
 from meshpool_harness.core import http, modelcaps as MC  # noqa: E402
-from meshpool_harness.core.endpoint import redact_key  # noqa: E402
 
 
 def main(argv=None) -> int:
@@ -76,16 +75,17 @@ def main(argv=None) -> int:
                 tokens = (data.get("usage") or {}).get("completion_tokens")
                 finish = data["choices"][0].get("finish_reason") or "unknown"
             except HTTPError as e:
-                with e:
-                    detail = redact_key(e.read().decode("utf-8", "replace"), key)[:200]
-                print(f"HTTP {e.code}: {detail}", file=sys.stderr)
+                e.close()
+                print(f"HTTP {e.code}", file=sys.stderr)
                 return 1
-            except (OSError, ValueError, KeyError, IndexError, TypeError, AttributeError) as e:
-                print(redact_key(str(e), key)[:200], file=sys.stderr)
+            except (OSError, ValueError, KeyError, IndexError, TypeError, AttributeError):
+                print("Request failed.", file=sys.stderr)
                 return 1
-            tokens = "unknown" if tokens is None else tokens
-            result = f"{mode} step {step}: {time.perf_counter() - start:.3f} seconds, {tokens} output tokens, finish {finish}"
-            print(redact_key(result, key), flush=True)
+            if type(tokens) is not int or tokens < 0:
+                tokens = "unknown"
+            if finish not in ("stop", "length", "tool_calls", "function_call", "content_filter"):
+                finish = "unknown"
+            print(f"{mode} step {step}: {time.perf_counter() - start:.3f} seconds, {tokens} output tokens, finish {finish}", flush=True)
     return 0
 
 

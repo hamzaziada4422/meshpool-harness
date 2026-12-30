@@ -7,7 +7,7 @@ from urllib.error import HTTPError
 
 import pytest
 
-from meshpool_harness import profiles
+from meshpool_harness import profiles, providers
 from meshpool_harness.agent import core
 from meshpool_harness.core import chatgpt_relay, client, modelcaps as MC, tools
 
@@ -17,11 +17,12 @@ MODEL = "test-step-model"
 CAPS = {"reasoning": "effort", "efforts": ["low", "high", "max"]}
 PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="
 ASK = {"role": "user", "content": "Write the file."}
+WROTE = "wrote note.txt (3000 chars)"
 
 
 def step(*outputs, size=3000, name="write_file", prefix="c"):
     calls = [{"id": f"{prefix}{i}", "type": "function", "function": {
-        "name": name, "arguments": json.dumps({"text": "x" * size})}} for i in range(len(outputs))]
+        "name": name, "arguments": json.dumps({"path": "note.txt", "content": "x" * size})}} for i in range(len(outputs))]
     return [{"role": "assistant", "content": "", "tool_calls": calls},
             *[{"role": "tool", "tool_call_id": call["id"], "content": out} for call, out in zip(calls, outputs)]]
 
@@ -42,16 +43,28 @@ def agent(monkeypatch, tmp_path):
     a = core.Agent(str(tmp_path), mode="auto", sessions_dir=str(tmp_path / "sessions"))
     monkeypatch.setattr(a, "tool_schemas", lambda: [])
     a.model = MODEL
-    a.messages = [ASK, *step("short ok")]
+    a.messages = [ASK, *step(WROTE)]
     return a
+
+
+def request_body(agent):
+    body = agent._body()
+    agent._add_step_effort(body, providers.key_base())
+    return body
 
 
 def test_switch_off_keeps_request_bytes(monkeypatch, agent):
     expected = {"model": MODEL, "max_tokens": 128, "tools": [], "tool_choice": "auto", "messages": agent.messages}
+    def post(base, key, body, stream):
+        assert core.ST.encode_body(body) == core.ST.encode_body(expected)
+        return {"choices": [{"message": {"role": "assistant", "content": "Done."}, "finish_reason": "stop"}]}, False
+
+    monkeypatch.setattr(agent, "_post", post)
+    turn = {"in": 0, "out": 0, "cached": 0, "calls": 0}
     monkeypatch.delenv("MH_STEP_EFFORT")
-    assert core.ST.encode_body(agent._body()) == core.ST.encode_body(expected)
+    assert agent._chat_call(turn)[0]["content"] == "Done."
     monkeypatch.setenv("MH_STEP_EFFORT", "0")
-    assert core.ST.encode_body(agent._body()) == core.ST.encode_body(expected)
+    assert agent._chat_call(turn)[0]["content"] == "Done."
 
 
 def test_switch_off_with_chosen_effort_keeps_request_bytes(monkeypatch, agent):
@@ -68,9 +81,9 @@ def test_switch_off_with_chosen_effort_keeps_request_bytes(monkeypatch, agent):
 
 
 def test_switch_on_routine_step_gets_low(agent):
-    assert agent._body()["reasoning_effort"] == "low"
+    assert request_body(agent)["reasoning_effort"] == "low"
     agent.messages = [ASK]
-    assert "reasoning_effort" not in agent._body()
+    assert "reasoning_effort" not in request_body(agent)
 
 
 @pytest.mark.parametrize("output", [
@@ -80,12 +93,12 @@ def test_switch_on_routine_step_gets_low(agent):
 ])
 def test_failed_long_or_picture_result_keeps_default(agent, output):
     agent.messages = [ASK, *step(output)]
-    assert "reasoning_effort" not in agent._body()
+    assert "reasoning_effort" not in request_body(agent)
 
 
 def test_two_tool_results_with_one_failure_keep_default(agent):
-    agent.messages = [ASK, *step("ok", "[exit 1]\nno")]
-    assert "reasoning_effort" not in agent._body()
+    agent.messages = [ASK, *step(WROTE, "[exit 1]\nno")]
+    assert "reasoning_effort" not in request_body(agent)
 
 
 @pytest.mark.parametrize("name, output", [
@@ -100,14 +113,14 @@ def test_two_tool_results_with_one_failure_keep_default(agent):
 def test_failed_background_command_keeps_default(agent, name, output):
     agent.messages += step("[bg1 running]\n(no new output)", size=0, name="bash_start", prefix="bg")
     agent.messages += step(output, size=0, name=name, prefix="poll")
-    assert "reasoning_effort" not in agent._body()
+    assert "reasoning_effort" not in request_body(agent)
 
 
 @pytest.mark.parametrize("output", ["[bg1 running]\n(no new output)", "[bg1 exited with code 0]\n(no new output)",
                                    "bg1: exited 0  setup\nbg2: running  worker"])
 def test_healthy_background_command_gets_low(agent, output):
     agent.messages += step(output, size=0, name="bash_output", prefix="poll")
-    assert agent._body()["reasoning_effort"] == "low"
+    assert request_body(agent)["reasoning_effort"] == "low"
 
 
 @pytest.mark.parametrize("source", ["chat", "setting", "profile"])
@@ -118,20 +131,20 @@ def test_chosen_effort_wins(monkeypatch, agent, source):
         monkeypatch.setenv("MH_REASONING_EFFORT", "high")
     else:
         monkeypatch.setattr(profiles, "for_model", lambda *_: {"reasoning_effort": "high"})
-    assert agent._body()["reasoning_effort"] == "max"
+    assert request_body(agent)["reasoning_effort"] == "max"
 
 
 @pytest.mark.parametrize("caps", [{"reasoning": "none"}, {"reasoning": "effort", "efforts": ["low", "medium", "high"]},
                                   {"reasoning": "effort", "efforts": ["minimal", "high", "max"]}])
 def test_model_without_both_levels_keeps_default(monkeypatch, agent, caps):
     monkeypatch.setenv("MH_CAPS", json.dumps(caps))
-    assert "reasoning_effort" not in agent._body()
+    assert "reasoning_effort" not in request_body(agent)
 
 
 @pytest.mark.parametrize("base", ["https://notmeshpool.ai/v1", "https://api.deepseek.com/v1", "http://127.0.0.1:9/v1"])
 def test_other_service_keeps_default(monkeypatch, agent, base):
     monkeypatch.setenv("MESHPOOL_BASE_URL", base)
-    assert "reasoning_effort" not in agent._body()
+    assert "reasoning_effort" not in request_body(agent)
 
 
 def test_chatgpt_step_keeps_default_without_starting_relay(monkeypatch, agent):
@@ -143,22 +156,22 @@ def test_chatgpt_step_keeps_default_without_starting_relay(monkeypatch, agent):
     monkeypatch.setattr(agent, "_caps", lambda *_: MC.ModelCaps(**CAPS))
     monkeypatch.setattr(agent, "_prepare", lambda body, *_: body)
     agent.model = "chatgpt:" + MODEL
-    assert "reasoning_effort" not in agent._body()
+    assert "reasoning_effort" not in request_body(agent)
 
 
 def test_step_before_main_write_keeps_default(agent):
-    agent.messages = [ASK, *step("ok", size=400)]
-    assert "reasoning_effort" not in agent._body()
+    agent.messages = [ASK, *step("wrote note.txt (400 chars)", size=400)]
+    assert "reasoning_effort" not in request_body(agent)
 
 
 def test_write_before_new_user_message_does_not_count(agent):
-    agent.messages += [ASK, *step("ok", size=0, prefix="next")]
-    assert "reasoning_effort" not in agent._body()
+    agent.messages += [ASK, *step("[exit 0]", size=0, name="bash", prefix="next")]
+    assert "reasoning_effort" not in request_body(agent)
 
 
 def test_model_with_minimal_and_low_is_asked_for_low(monkeypatch, agent):
     monkeypatch.setenv("MH_CAPS", json.dumps({**CAPS, "efforts": ["minimal", *CAPS["efforts"]]}))
-    assert agent._body()["reasoning_effort"] == "low"
+    assert request_body(agent)["reasoning_effort"] == "low"
 
 
 @pytest.mark.parametrize("refusal", [
@@ -194,7 +207,7 @@ def proof():
 
 
 def test_proof_replays_recorded_prefixes_with_fake_transport(proof, monkeypatch, tmp_path, capsys):
-    messages = [ASK, *step("short ok"), {"role": "assistant", "content": "Done."}]
+    messages = [ASK, *step(WROTE), {"role": "assistant", "content": "Done."}]
     path = tmp_path / "recording.json"
     path.write_text(json.dumps({"model": MODEL, "messages": messages, "tools": [{"type": "function", "function": {"name": "write_file"}}]}))
     monkeypatch.setenv("MH_CAPS", json.dumps(CAPS))
@@ -225,11 +238,8 @@ def test_proof_replays_recorded_prefixes_with_fake_transport(proof, monkeypatch,
     assert out.count("tool_calls") == out.count("stop") == 2
 
 
-@pytest.mark.parametrize("detail, expected", [
-    ("A plain refusal.", "A plain refusal."),
-    ("x" * 190 + " " + KEY, "x" * 190 + " ***"),
-])
-def test_proof_error_text(proof, monkeypatch, tmp_path, capsys, detail, expected):
+@pytest.mark.parametrize("detail", ["A plain refusal.", "x" * 190 + " " + KEY])
+def test_proof_error_status(proof, monkeypatch, tmp_path, capsys, detail):
     path = tmp_path / "recording.json"
     path.write_text(json.dumps([ASK, {"role": "assistant", "content": "Done."}]))
     monkeypatch.setenv("PROOF_KEY", KEY)
@@ -239,4 +249,4 @@ def test_proof_error_text(proof, monkeypatch, tmp_path, capsys, detail, expected
 
     monkeypatch.setattr(proof.http, "open", fake_open)
     assert proof.main([str(path), "--model", MODEL, "--base", BASE, "--key-env", "PROOF_KEY"]) == 1
-    assert capsys.readouterr().err == f"HTTP 400: {expected}\n"
+    assert capsys.readouterr().err == "HTTP 400\n"

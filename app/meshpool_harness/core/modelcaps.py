@@ -22,6 +22,7 @@ import re
 import threading
 import time
 from dataclasses import dataclass, field
+from hashlib import sha256
 from urllib.parse import urlparse
 
 
@@ -35,7 +36,7 @@ def swallowed(exc, where):                 # one debug-log line for an error car
 
 _LOCK = threading.Lock()
 _CACHE: dict[tuple, "ModelCaps"] = {}
-_LEARNED: dict[tuple, dict] = {}            # (host, model) -> fields learned from replies
+_LEARNED: dict[tuple, dict] = {}            # (host or address, model) -> fields learned from replies
 _PERSIST = ("refused", "no_tools", "strict_roles", "tool_id_style", "schema_subset", "max_tokens_param", "first_byte_s",
             "step_effort_refused",
             "window", "max_output", "max_output_at", "reply_room", "reasoning", "thinks_long", "keep_reasoning")      # usage_cached / usage_reasoning change every reply: memory only
@@ -99,67 +100,92 @@ class StepEffort(str):
     """An automatic level, sent as a string and identified separately when refused."""
 
 
-def least_effort(model: str, base: str | None = None, *, caps: ModelCaps | None = None) -> str:
+def least_effort(model: str, base: str | None = None, *, profile: dict | None = None, automatic: bool = False) -> str:
     """Low effort where the meshpool service defaults to high and the model also takes max."""
     from meshpool_harness import providers as PV
     prov, bare = PV.split(model)
     if prov == "chatgpt":                         # asking for its address starts the relay
         return ""
-    base = base or PV.key_base()
+    base = PV.key_base() if base is None else base
     if not ("." + _host(base)).endswith(".meshpool.ai"):
         return ""
-    if caps is None:
+    if profile is None:
         from meshpool_harness.profiles import for_model
-        caps = resolve(base, bare, for_model(bare, os.environ.get("MH_PROFILE")))
+        profile = for_model(bare, os.environ.get("MH_PROFILE"))
+    caps = resolve(base, bare, profile)
+    if automatic and (caps.step_effort_refused or "reasoning_effort" in refused(base, bare)):
+        return ""
     return "low" if caps.reasoning == "effort" and {"low", "max"} <= set(caps.efforts) else ""
 
 
-MAIN_PART = 3000
-_BACKGROUND_FAILURE = re.compile(r"^\[bg\d+ exited with code -?[1-9]\d*\]|^bg\d+: exited -?[1-9]\d*  |"
-                                 r"^stopped bg\d+(?:, bg\d+)*$", re.M)
-
-
-def _tool_text(content) -> str | None:
-    if isinstance(content, str):
-        return content
-    if isinstance(content, list):
-        parts = [p for p in content if isinstance(p, dict)]
-        if not any(p.get("type") in ("image_url", "input_image", "image") for p in parts):
-            return "".join(str(p.get("text") or "") for p in parts)
-    return None
-
-
-def _tool_failed(text: str) -> bool:
-    from meshpool_harness.agent.core import Agent
-    return (bool(Agent._FAILED.search(text)) or text.lstrip().startswith(Agent._REFUSED) or Agent._tool_error(text)
-            or text.startswith("The user denied") or bool(re.search(r"\[timed out after \d+s\]", text))
-            or bool(_BACKGROUND_FAILURE.search(text)))
-
-
-def _main_part_written(messages) -> bool:
-    """A large tool call since the last user message."""
-    for m in reversed(messages):
-        if not isinstance(m, dict) or m.get("role") == "user":
-            return False
-        for c in m.get("tool_calls") or []:
-            if len(str((c.get("function") or {}).get("arguments") or "")) >= MAIN_PART:
-                return True
+def drop_step_effort(body: dict, error: str, base: str, model: str) -> bool:
+    """Drop an automatic level from a request that was refused as invalid; remembered when the answer names the level."""
+    if isinstance(body.get("reasoning_effort"), StepEffort) and re.match(r"(?:meshpool )?HTTP 4(?:00|22)\b", error):
+        if re.search(r"effort|reasoning|\blow\b", error, re.I):
+            learn(base, model, step_effort_refused=True)
+        body.pop("reasoning_effort")
+        return True
     return False
 
 
+_WRITES = {"write_file": "wrote ", "edit_file": "edited ", "edit": "edited ", "apply_patch": "Success. Updated the following files:"}
+_STEP_TOOLS = {*_WRITES, "bash", "bash_start", "bash_output", "exec_command", "write_stdin"}
+_INCOMPLETE = re.compile(r"^\[bg\d+ exited with code -?[1-9]\d*\]|^bg\d+: exited -?[1-9]\d*  |"
+                         r"\[timed out after \d+s\]|\[exit -[1-9]\d*\]|\bchars (?:truncated|cut|elided)\b|"
+                         r"more results truncated|the line above repeated|\[cut from|\[elided at compaction\]|\[image attached\]", re.M)
+
+
+def _large_write(name: str, arguments, text: str) -> bool:
+    if not text.startswith(_WRITES[name]):
+        return False
+    try:
+        a = json.loads(arguments) if isinstance(arguments, str) else arguments
+        if name == "write_file":
+            return isinstance(a["content"], str) and len(a["content"]) >= 2000
+        if name == "apply_patch":
+            return sum(len(line) - 1 for line in a["input"].splitlines() if line.startswith("+")) >= 2000
+        return sum(len(edit.get("new") or "") for change in [a, *(a.get("changes") or [])]
+                   for edit in change.get("edits") or [change]) >= 2000
+    except (AttributeError, KeyError, TypeError, ValueError):
+        return False
+
+
 def step_effort(messages, little: str) -> str:
-    """Use little effort after a short, successful tool step once the main work is written."""
+    """Use little effort after a large write and short, successful tool results."""
     if not little or not messages or not isinstance(messages[-1], dict) or messages[-1].get("role") != "tool":
         return ""
-    for i in range(len(messages) - 1, -1, -1):
-        m = messages[i]
-        if not isinstance(m, dict):
+    from meshpool_harness.agent.core import Agent
+    from meshpool_harness.core import tools
+    results = {}
+    for m in reversed(messages):
+        role = m.get("role") if isinstance(m, dict) else None
+        if role == "tool":
+            text = m.get("content")
+            if (not isinstance(text, str) or len(text) > 2000 or _INCOMPLETE.search(text) or Agent._FAILED.search(text)
+                    or Agent._tool_error(text) or text.lstrip().startswith((*Agent._REFUSED, "Not run:", "The user denied"))):
+                return ""
+            cid = m.get("tool_call_id")
+            if not isinstance(cid, str) or not cid or cid in results:
+                return ""
+            results[cid] = text
+            continue
+        calls = m.get("tool_calls") if role == "assistant" else None
+        if not isinstance(calls, list) or not calls or len(calls) != len(results):
             return ""
-        if m.get("role") != "tool":
-            return little if m.get("role") == "assistant" and _main_part_written(messages[:i + 1]) else ""
-        text = _tool_text(m.get("content"))
-        if text is None or len(text) > 2000 or _tool_failed(text):
-            return ""
+        last_write = None
+        for c in calls:
+            cid = c.get("id") if isinstance(c, dict) else None
+            if not isinstance(cid, str) or not isinstance(f := c.get("function"), dict):
+                return ""
+            name, text = f.get("name"), results.pop(cid, None)
+            if text is None or not isinstance(name, str) or name not in _STEP_TOOLS or (name == "bash" and not text.startswith("[exit 0]")):
+                return ""
+            if name in ("exec_command", "write_stdin") and tools.exec_exit_code(text) != 0 and tools.exec_session_id(text) is None:
+                return ""
+            if name in _WRITES:
+                last_write = (name, f.get("arguments"), text)
+        if last_write:
+            return little if _large_write(*last_write) else ""
     return ""
 
 
@@ -529,11 +555,13 @@ def observe_first_byte(base: str, model: str, seconds: float) -> None:
 def resolve(base: str, model: str, profile: dict | None = None) -> ModelCaps:
     bare = _bare(str(model))
     _ensure_loaded()
+    address = sha256((base or "").rstrip("/").encode("utf-8", "surrogatepass")).hexdigest()
     key = (_hostkey(base), bare, json.dumps((profile or {}).get("caps") or {}, sort_keys=True), os.environ.get("MH_CAPS", ""),
-           os.environ.get("MH_WIRE", ""))
+           os.environ.get("MH_WIRE", ""), address)
     with _LOCK:
         hit = _CACHE.get(key)
         learned = dict(_LEARNED.get((key[0], bare), {}))
+        learned.update(_LEARNED.get((address, bare), {}))
     if hit is not None and not learned:
         return hit
     c, src = ModelCaps(), {}
@@ -596,7 +624,8 @@ def learn(base: str, model: str, **fields) -> None:
     """Remember what a reply showed (usage_cached, usage_reasoning, reasoning "none" after a refused parameter, a refused
     field, no_tools ...). "refused" is merged, not replaced. Persisted per endpoint+model (see _PERSIST)."""
     _ensure_loaded()
-    host, bare = _hostkey(base), _bare(model)
+    address = (base or "").rstrip("/").encode("utf-8", "surrogatepass")
+    host, bare = (sha256(address).hexdigest() if fields.keys() == {"step_effort_refused"} else _hostkey(base)), _bare(model)
     if "max_output" in fields:
         fields = {"max_output_at": round(time.time()), **fields}
     with _LOCK:
