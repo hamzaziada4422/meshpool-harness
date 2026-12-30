@@ -5262,6 +5262,9 @@ def _stands(x, a, f, b):
         a, b = abs(a), abs(b)                                    # costs stand as minus in one book and as plus in the next
     if kind != other:
         bare, share = (x, f) if other == "%" else (f, x)
+        if {kind, other} == {"%", ""} and bare is f and 0 < abs(f.raw) < 1 and (f.cur or f.value != f.raw) and _RATIO.search(f.label):
+            k = f.value / f.raw / 100                            # "Churn rate 0.12" on a sheet headed EUR k. It may be money after all, so it proves nothing wrong
+            return "same" if _near(a, b / k, x.step, f.step / k) == "same" else ""
         if {kind, other} != {"%", ""} or bare.cur or abs(bare.value - bare.raw) > 1e-9:
             return ""
         ways = [1.0, 100.0] if abs(bare.raw) <= 1 else [1.0]     # 0.183 in a cell is 18.3%

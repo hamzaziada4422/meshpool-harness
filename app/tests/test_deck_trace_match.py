@@ -322,3 +322,29 @@ def test_what_the_person_asked_for_is_not_called_wrong(here, chat, known):
         assert faults == [] and all_traced(said) and any("8.8 is from the chat" in x and "accounts.csv says 8.94" in x for x in said.splitlines()), said
     else:
         assert points_at(faults, "8.8", "8.94", "accounts.csv"), said
+
+
+@pytest.mark.parametrize("head", ["EUR k", "EUR m", "EUR", "Item"])
+@pytest.mark.parametrize("shown,states", [(("12%", "9%"), {"traced"}), (("9%", "12%"), None), (("13%", "8%"), None)])
+def test_a_rate_stored_as_a_decimal_under_a_heading_of_money(tmp_path, head, shown, states):
+    """"Churn rate 0.12" on a sheet headed "EUR k" was read as 120 euros, so 12% on the slide was asked about. The heading may be
+    right after all ("Gross margin 0.4" in EUR m), so there the cell proves nothing wrong."""
+    import deck as D
+    import openpyxl
+    from pptx import Presentation
+    from pptx.util import Inches
+    wb = openpyxl.Workbook()
+    for r in ([head, "2025", "2026"], ["Revenue", 7620, 8940], ["Churn rate", 0.12, 0.09], ["Gross margin", 0.4, 0.5]):
+        wb.active.append(r)
+    wb.save(tmp_path / "m.xlsx")
+    prs = Presentation()
+    s = prs.slides.add_slide(prs.slide_layouts[5])
+    s.shapes.title.text = "The year held up"
+    t = s.shapes.add_table(3, 3, Inches(1), Inches(2), Inches(8), Inches(2)).table
+    for i, row in enumerate([["", "2025", "2026"], ["Churn rate", *shown], ["Gross margin", "31%", "33%"]]):
+        for j, v in enumerate(row):
+            t.cell(i, j).text = v
+    got = D._trace(prs, [D._Source("m.xlsx", str(tmp_path / "m.xlsx"))])
+    rate = {x.state for x in got.found if x.item.label.startswith("Churn")}
+    assert rate == states if states else "traced" not in rate
+    assert head == "Item" or got.wrong == [], [D._wrong_said(x) for x in got.wrong]
