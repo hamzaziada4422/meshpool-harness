@@ -651,3 +651,21 @@ def test_switches_that_stand_below_each_other_stay_switches(tmp_path):
     text, bad = KT.excel_map(_save(tmp_path, wb))
     told = " ".join(ln for ln in text.splitlines() if ln.startswith("- A choice"))
     assert not bad and all(f"Inputs!B{r}" in told for r in (1, 2)), text[:1800]
+
+
+def test_a_file_without_results_is_not_said_to_have_none(tmp_path, monkeypatch):
+    """Written by a program, never opened in Excel, and no LibreOffice here: the answer isn't known. With its results saved the map uses those."""
+    broken = tmp_path / "recalc.py"
+    broken.write_text('print(\'{"error": "LibreOffice is not here"}\')')
+    bare = _save(tmp_path, A.small())
+    A.recalculated(bare)
+    from engines.sheets.qa import recalc
+    monkeypatch.setenv("XLSX_RECALC", str(broken))
+    text, bad = KT.excel_map(bare)
+    assert not bad and "The answer: not known" in text and "Formula errors: not known" in text and "saved with:" not in text and "stands out" not in text, text[:1500]
+    monkeypatch.delenv("XLSX_RECALC")
+    (tmp_path / "out").mkdir()
+    full = str(recalc(bare, tmp_path / "out"))
+    monkeypatch.setenv("XLSX_RECALC", str(broken))
+    text, bad = KT.excel_map(full)
+    assert not bad and "The answer: Summary!B1" in text and "The values are those the file was saved with" in text, text[:1500]

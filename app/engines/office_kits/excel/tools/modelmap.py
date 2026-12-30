@@ -388,6 +388,9 @@ def _alike(rows):
     return [part for n, names, e in out for part in ([(n, names, e)] if len(names) > 3 else [(n + i, [x], e) for i, x in enumerate(names)])]
 
 
+EMPTY = "The file was saved without the results of its formulas and could not be recalculated here."
+
+
 def cmd_map(a):
     B = Book(a.model, recalc_script(a.recalc))
     b = B.graph
@@ -446,12 +449,13 @@ def cmd_map(a):
         w(f"- What it is: {f'{chr(34)}{title}{chr(34)}, ' if title else ''}a workbook without formulas ({count(len(B.wb.worksheets), 'sheet')}). Nothing in it is worked out, so it is a list or a page and no model."
           + (f" Its largest sheet, {sheet}, has {count(many, 'row')}" + (f" under {some(heads, 8)}" if heads else "") + "." if sheet and many else ""))
     show = lambda x: figure(x.v, x.fmt)
+    none = not B.fresh and all(x.v is None for x in b.formulas)       # written by a program and never opened in Excel
     if D.outputs:
         first = D.answer or D.outputs[0]
         rest = [x for x in D.outputs if x is not first][:3]
         w(f"- The answer: {place(*first.key)}{', ' + label(first) if label(first) else ''} = {show(first)}." + (" Also " + "; ".join(f"{place(*x.key)}{', ' + label(x) if label(x) else ''} = {show(x)}" for x in rest) + "." if rest else ""))
     elif b.formulas:
-        w("- The answer: no cell stands out as the result of this workbook.")
+        w("- The answer: not known. " + EMPTY if none else "- The answer: no cell stands out as the result of this workbook.")
     best = [d for d in D.inputs if d.result is D.answer]
     if best:
         w(f"- What moves {place(*D.answer.key)} most: " + "; ".join(f"{_cells(d.cells)}{', ' + d.label.replace('|', '/') if d.label != d.cells[0].where else ''} ({figure(d.now, d.cells[0].fmt)}): {_step(d)} moves it {moved_by(d.share)}" for d in best[:3]) + ".")
@@ -469,7 +473,7 @@ def cmd_map(a):
     if first:
         w("- Look first at: " + "; ".join(first) + ".")
     if b.formulas and not B.fresh:
-        w(f"- The values are those the file was saved with: {B.why}.")
+        w(f"- {'Not recalculated' if none else 'The values are those the file was saved with'}: {B.why.rstrip('.')}.")
     w("\nSheet roles are read from what the sheets do. This is a map and not a check: excel_audit looks for what is wrong.")
 
     w("\n## Problems\n")
@@ -478,7 +482,7 @@ def cmd_map(a):
     if B.fresh or not b.formulas:
         w(f"- Formula errors after recalculation: {len(errs)}" + (" (" + some((f"{place(*k)} {b.cells[k].v}" for k in errs), 12) + ")" if errs else ""))
     else:
-        w(f"- Formula errors in the saved values: {len(errs)}" + (" (" + some((f"{place(*k)} {b.cells[k].v}" for k in errs), 12) + ")" if errs else "") + f". Not recalculated: {B.why}")
+        w(f"- Formula errors: not known. Not recalculated, and the file holds no results: {B.why}" if none else f"- Formula errors in the saved values: {len(errs)}" + (" (" + some((f"{place(*k)} {b.cells[k].v}" for k in errs), 12) + ")" if errs else "") + f". Not recalculated: {B.why}")
     if unknown:
         w(f"- No value here: {unknown}.")
     w(f"- Hidden sheets: {some(hidden, 20) or 'none'}")
@@ -491,7 +495,7 @@ def cmd_map(a):
         for x in D.outputs:
             w(f"| {place(*x.key)} | {label(x)[:70]} | {show(x)} | `{str(x.f)[:70].replace('|', '/')}` |")
     else:
-        w("None: the workbook has no formulas." if not b.formulas else "None that stands out.")
+        w("None: the workbook has no formulas." if not b.formulas else "Not known. " + EMPTY if none else "None that stands out.")
 
     w("\n## Inputs that drive the most\n")
     if D.why and b.formulas:
