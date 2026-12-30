@@ -598,3 +598,53 @@ def test_rows_set_in_under_their_group_are_not_added_twice(here):
     for r in (2, 4):
         table.cell(r, 0).text_frame.paragraphs[0]._p.get_or_add_pPr().set("marL", "180000")
     _judge(_traced(prs, {}), 0)
+
+
+PLAN = {"accounts.csv": "EUR m,2023,2024,2025,2026\nRevenue,6.90,7.20,7.62,8.94\nRevenue Germany,3.10,3.30,3.40,4.40\nRevenue export,3.80,3.90,4.22,4.54\nCost of goods,4.20,4.35,4.60,5.30\n"
+                        "Gross profit,2.70,2.85,3.02,3.64\nEBITDA,1.02,1.05,1.21,1.63\nHeadcount,40,41,44,52\n",
+        "plan.md": "The plan adds EUR 0.5m of revenue a year from 2026. Prices rise 3% a year. Target margin: 20% by 2028.\nUSD 1 = EUR 0.92\n"}
+
+
+@pytest.mark.parametrize("right,wrong", [
+    ("Revenue is up 30% since 2023.", "Revenue is up 48% since 2023."), ("Revenue is 24% above 2024.", "Revenue is 39% above 2024."),
+    ("Revenue grew 9.0% a year since 2023.", "Revenue grew 5.7% a year since 2023."), ("Revenue in Germany grew 29% in 2026.", "Revenue in Germany grew 36% in 2026."),
+    ("Revenue of USD 9.7m in 2026.", "Revenue of USD 11.5m in 2026."), ("Germany makes 49% of revenue in 2026.", "Germany makes 59% of revenue in 2026."),
+    ("Revenue added up to EUR 30.7m over 2023 to 2026.", "Revenue added up to EUR 36.7m over 2023 to 2026."),
+])
+def test_more_ways_to_say_it_right_and_wrong(here, right, wrong):
+    _judge(_traced(_slide(right), PLAN), None)
+    _judge(_traced(_slide(wrong), PLAN), 1)
+
+
+@pytest.mark.parametrize("say", """Revenue grew 17% in 2026, after 6% in 2025.
+Revenue rose 17% to EUR 8.9m, and EBITDA 35% to EUR 1.6m.
+Revenue grew by EUR 1.3m, of which EUR 1.0m came from Germany.
+Growth: 17% in total, 29% in Germany.
+Gross margin reached 40.7% in 2026, up from 39.6% in 2025.
+EBITDA margin rose 2.4 points to 18.2%.
+Revenue per head rose to EUR 172k from EUR 173k.
+Half of revenue, 49%, comes from Germany in 2026.
+Revenue grew 17% in 2026, twice the 8% of export.
+Revenue grew almost 20% in 2026.
+Revenue grew more than 15% in 2026.
+We hired 8 people in 2026, 18% more than in 2025.
+Costs grew 15% in 2026, slower than revenue at 17%.
+With 17% more revenue in 2026, EBITDA rose by a third.
+Revenue could reach EUR 9.4m in 2027, 6% more than in 2026.
+Without Germany revenue grew 8% in 2026.
+In local currency revenue grew 15% in 2026.
+Like-for-like revenue grew 11% in 2026.
+Revenue grew 12% in the first half of 2026.
+Revenue growth slowed to 6% in 2025 and picked up to 17% in 2026.
+Revenue growth of 17% beat the budget of 10%.
+Every 1% more price adds EUR 0.09m of revenue.
+EBITDA grew 35% on revenue growth of 17%.
+A 10% fall in revenue would cost EUR 0.4m of EBITDA.
+Germany contributed EUR 1.0m of the EUR 1.3m growth, or 76%.
+Three quarters of the growth, 76%, came from Germany.
+Revenue fell short of plan by 3% in 2026.
+Revenue was 3% below budget in 2026.
+Revenue grew 17% despite a 2% drop in volume.
+Revenue rose 4% in the last month of 2026.""".splitlines())
+def test_right_sentences_are_never_called_wrong(here, say):
+    _judge(_traced(_slide(say), PLAN), 0)

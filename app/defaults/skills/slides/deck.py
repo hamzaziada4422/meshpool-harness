@@ -5635,10 +5635,13 @@ class _Held:
         around = (x.more | page.words | x.words) - words - _GENERAL - _FILL - _MOVES - _AVERAGE - _TOTAL_WORDS
         if around & _PLACES:
             return True
-        return any(words <= theirs | f.more and w in theirs | f.more for w in around for f, theirs, _ in self.known.by_word.get(w, ())[:2000])
+        return any(words <= theirs | f.more and w in theirs | f.more for w in around for f, theirs, _ in self.known.by_word.get(w, ())[:2000]
+                   if not _PER_TIME.search(_level(f.quote)))     # "the plan adds EUR 0.5m of revenue a year" is no other revenue
 
 
-_SINCE_THEN = r"(?i)(?<!\w)(?:on|vs\.?|versus|against|from|since|over|compared (?:with|to)|than(?: in)?)\s+(?:FY\s?)?"
+_SINCE_THEN = r"(?i)(?<!\w)(?:on|vs\.?|versus|against|from|since|over|above|below|under|compared (?:with|to)|than(?: in)?)\s+(?:FY\s?)?"
+_BESIDE_THEN = re.compile(r"(?i)\s*(?:(?P<up>above|over|higher than|more than|up on)|(?P<down>below|under|lower than|less than|down on))\s+(?:in\s+)?(?:FY\s?)?(?:19|20)\d\d(?!\w|\s*(?:[-–,]|to|and|until|bis|und|à|et|إلى)\s*(?:FY\s?)?(?:19|20)\d\d)")
+_JOINING = frozenset(map(_stem, "since above below under over versus against higher lower more less up down added adds".split()))
 _SHARE_OF = r"\s*(?:of|von|der|des|du|de|من)\s+(?:(?:the|our|its|all|total|la|le|les|der|den|dem|unserer?|nos|notre)\s+)*([^,;()]+)"
 _SALES = [frozenset(map(_stem, w.split())) for w in ("revenue", "sales", "net sales", "net revenue", "turnover", "total revenue", "total sales", "umsatz", "chiffre affaires", "إيرادات", "مبيعات")]
 _MARGIN = frozenset(map(_stem, "margin marge هامش".split()))
@@ -5663,7 +5666,7 @@ def _pairs_of(x, times, clause, per_year):
         at = order.index(x.period)
         if re.search(_SINCE_THEN + re.escape(x.period), clause):
             later = [(x.period, b) for b in order[at + 1:]]
-            return later[-1:], later, len(later) == 1
+            return later[-1:], later, bool(later)
         before = [(a, x.period) for a in order[:at]]
         if per_year:
             return before[:1], before, len(before) == 1
@@ -5694,12 +5697,14 @@ def _said_fits(out, known, pages):
 
 def _worked(x, held, kind):
     """(yes, near or no; the right value; how it is worked out; whether what it is worked out from is traced), or None when nothing is known."""
-    clause, words = _level(x.label), _sense(x.words, 0)[0] - _FILL
+    clause, words = _level(x.label), _sense(x.words, 0)[0] - _FILL - _JOINING
     at = clause.find(_level(x.shown))
     per = _PER_TIME.search(clause) or _PER_TIME.search(_level(x.where)) or clause and _PER_TIME.search(_level(x.said).partition(clause)[0]) if x.unit == "%" else None
     if per and _PER_WHAT.get((per["p"] or "").lower()):
         return None
     side = _UP_DOWN.search(_ABOUT.sub("", clause[:at])) if at > 0 else None
+    if at >= 0 and x.unit in ("%", "pp") and not (side and (side["up"] or side["down"])):
+        side = _BESIDE_THEN.match(clause[at + len(_level(x.shown)):])          # "24% above 2024"
     falls = "fall" in x.words and "growth" not in x.words or bool(side and side["down"])
     moved = bool(x.words & _MOVES) or bool(side and (side["up"] or side["down"])) or x.shown.lstrip().startswith("+")
     rest = _PER_TIME.sub(" ", clause)
@@ -5761,7 +5766,7 @@ def _worked(x, held, kind):
                     return judge(tries, clear=clear)
         if m:
             return None
-    mean, total = words & _AVERAGE, words & _TOTAL_WORDS and _ends_of(x.period)
+    mean, total = words & _AVERAGE, (words & _TOTAL_WORDS or re.search(r"(?i)(?<!\w)(?:adds?|added|adding) up to(?!\w)", clause)) and _ends_of(x.period)
     if (mean or total) and not moved and (ends := _ends_of(x.period)):
         for (unit, cur), times in held.of(base - _AVERAGE - _TOTAL_WORDS, x).items():
             years = [str(y) for y in range(int(ends[0]), int(ends[1]) + 1)]
