@@ -314,3 +314,64 @@ def test_pages_that_lie_on_their_side_or_stand_on_their_head(proj):
             assert doc[0].get_size() == doc[1].get_size()
             text = next(x for x in PP._lines(doc[1]) if "Buyer pays" in x.text)         # upright, in the type of the others
             assert "Times" in text.font
+
+
+def test_notes_pages_and_four_slides_on_a_sheet_take_a_page_and_that_is_said(proj, monkeypatch):
+    from tests import test_pdf_kind as K
+    monkeypatch.setattr(O, "_soffice", lambda: "/usr/bin/soffice")
+    K._made_with(proj / "notes.pdf", "Microsoft PowerPoint", lambda b: BF.contract(b, 4))
+    K._handout(proj / "sheets.pdf", 2, 2)
+    for name, why in (("notes.pdf", "like notes pages"), ("sheets.pdf", "4 slides printed on each page")):
+        said, failed = O._into_pdf_deck(proj / name, None)
+        assert failed and why in said and "make_pdf with insert_into" in said
+        said = _put(proj, name, 1)[2]
+        assert "so a page was put in and nothing else was touched" in said and why in said
+    assert O._into_pdf_deck(proj / "sheets.pdf", None)[1]            # said again: four slides on a sheet never become one slide
+
+
+def test_the_sentences_are_there_in_both_languages():
+    import json
+    from pathlib import Path
+    strings = Path(O.__file__).parents[1] / "ui" / "strings"
+    en, ar = (json.loads((strings / f"{x}.json").read_text(encoding="utf-8")) for x in ("en", "ar"))
+    import re
+    keys = set(re.findall(r'say\("(newpage\.\w+)"', Path(PP.__file__).read_text(encoding="utf-8")))
+    assert len(keys) == 10
+    for k in keys:
+        assert set(re.findall(r"\{(\w+)\}", en[k])) == set(re.findall(r"\{(\w+)\}", ar[k])) and "—" not in en[k] + ar[k], k
+    said = PP.words(PP.Put(Path("a (updated).pdf"), [3], signed=True), "a.pdf", "", True)
+    assert [k for _, k, _ in said.bits if k] == ["newpage.one", "newpage.signed", "newpage.numbers"]
+    one = said.bits[0]
+    assert en["newpage.one"].format(**one[2]) == one[0]
+
+
+def test_fonts_that_are_not_in_the_file_do_not_stop_it(proj):
+    """PDFium draws a stand-in font a little otherwise each time a file is opened: "another page would not have stayed as it is"."""
+    BF.far_fonts_deck(proj / "fonts.pdf")
+    from pypdf import PdfReader
+    O.make_pdf(PAGE, insert_into="fonts.pdf", after=1)                 # slides: told once about add_slides
+    said, failed = O.make_pdf(PAGE, insert_into="fonts.pdf", after=1)
+    assert not failed, said
+    old, new = (PdfReader(str(proj / n)) for n in ("fonts.pdf", "fonts (updated).pdf"))
+    kept = [p for i, p in enumerate(new.pages) if i != 1]
+    assert [p.get_contents().get_data() for p in kept] == [p.get_contents().get_data() for p in old.pages]
+    names = [[f.get_object()["/BaseFont"] for f in p["/Resources"]["/Font"].values()] for p in (*kept, *old.pages)]
+    assert names[:4] == names[4:]
+    assert not any(PP._far(a, b) for a, b in zip(PP._pictures(proj / "fonts.pdf", [0, 1, 2, 3]), PP._pictures(proj / "fonts (updated).pdf", [0, 2, 3, 4])))
+
+
+def test_a_lost_line_is_more_than_an_edge(proj):
+    import numpy as np
+    BF.far_fonts_deck(proj / "fonts.pdf")
+    from meshpool_harness import pdfium_lock as PL
+    a = PP._pictures(proj / "fonts.pdf", [0])[0]
+    PL.release(proj / "fonts.pdf")
+    b = PP._pictures(proj / "fonts.pdf", [0])[0]
+    assert not PP._far(a, b)
+    ys, xs = np.nonzero(a.reshape(*a.shape[:2], -1).min(axis=2) < 160)
+    for part in (slice(0, 40), slice(80, 240)):                       # without its title, without its chart
+        c = a.copy()
+        assert ((ys >= part.start) & (ys < part.stop)).any()
+        c[part] = 255
+        assert PP._far(a, c)
+    assert PP._far(a, np.roll(a, 4, axis=0))

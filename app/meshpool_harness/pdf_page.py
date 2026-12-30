@@ -412,6 +412,26 @@ def put_in(pdf, page_pdf, after: int, out, stopped=lambda: False) -> Put:
     return Put(out, list(range(after + 1, after + k + 1)), convert_notes._pdf_parts(pdf)[0])
 
 
+def _pictures(pdf: Path, pages: list) -> list:
+    from meshpool_harness import pdfium_lock as PL
+    out = []
+    with PL.document(pdf) as doc:
+        for i in pages:
+            page = doc[i]
+            out.append(PL.page_array(page, scale=0.5).copy())
+            page.close()
+    return out
+
+
+def _far(a, b) -> bool:
+    """Whether two pictures of a page differ by more than the edges of their letters: a line or a figure that is gone, moved or added."""
+    if a.shape != b.shape:
+        return True
+    d = abs(a.astype("int16") - b.astype("int16")).reshape(*a.shape[:2], -1).max(axis=2)
+    h, w = d.shape[0] // 6 * 6, d.shape[1] // 6 * 6
+    return bool((d[:h, :w].reshape(h // 6, 6, w // 6, 6).mean(axis=(1, 3)) > 60).any())
+
+
 def _same(part: Path, before: list, after: int, k: int, pdf: Path) -> None:
     """Every page that was there is there as it was; else nothing is saved."""
     from meshpool_harness import pdfium_lock as PL
@@ -420,13 +440,13 @@ def _same(part: Path, before: list, after: int, k: int, pdf: Path) -> None:
     bad = len(kept) != len(before) or any(_bytes(p) != b for p, b in zip(kept, before))
     if not bad:
         try:                                          # and the ones beside it look as they did
-            with PL.document(pdf) as old, PL.document(part) as now:
-                for i in {max(after - 1, 0), min(after, len(before) - 1), 0, len(before) - 1}:
-                    pages = old[i], now[i if i < after else i + k]
-                    a, b = (PL.page_array(p, scale=0.5).copy() for p in pages)
-                    bad = bad or a.shape != b.shape or bool((a != b).any())
-                    for p in pages:
-                        p.close()
+            look = sorted({max(after - 1, 0), min(after, len(before) - 1), 0, len(before) - 1})
+            old, now = _pictures(pdf, look), _pictures(part, [i if i < after else i + k for i in look])
+            if any(a.shape != b.shape or (a != b).any() for a, b in zip(old, now)):
+                PL.release(pdf)                       # a font that isn't in the file is drawn a little otherwise each time it is opened
+                again = _pictures(pdf, look)
+                noisy = any((a != b).any() for a, b in zip(old, again))
+                bad = not noisy or any(_far(a, b) for a, b in zip(old, now))
         except Exception as e:  # noqa: BLE001 - can't be opened again
             _note(e, "pdf_page._same")
             bad = True
