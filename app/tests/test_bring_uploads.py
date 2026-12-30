@@ -245,6 +245,24 @@ def test_only_what_a_disk_refuses_is_changed_in_a_name(uploads, name, kept):
     assert r["name"] == Path(r["path"]).name == kept and Path(r["path"]).parent.parent == uploads
 
 
+# ---------------------------------------------------------------- projects
+def test_a_project_takes_an_upload_and_refuses_a_path(chat, uploads, tmp_path):  # noqa: F811
+    pid = PS.create("Deal")["id"]
+    up = S.save_upload("ميزانية.txt", "الميزانية 2025".encode())["path"]
+    d = PS.api_action(pid, {"action": "knowledge_add", "name": "ميزانية.txt", "upload": up})
+    assert [k["name"] for k in d["knowledge"]] == ["ميزانية.txt"] and not Path(up).exists()
+    secret = tmp_path / "secret.txt"
+    secret.write_text("the salary list")
+    with pytest.raises(ValueError, match="attach it again"):
+        PS.api_action(pid, {"action": "knowledge_add", "name": "s.txt", "upload": str(secret)})
+    big = S.save_upload("big.bin", b"0")["path"]
+    os.truncate(big, PS.FILE_MAX + 1)
+    with pytest.raises(ValueError, match="up to 25 MB"):
+        PS.api_action(pid, {"action": "knowledge_add", "name": "big.bin", "upload": big})
+    PS.api_action(pid, {"action": "knowledge_add", "name": "old.txt", "data": base64.b64encode(b"old caller").decode()})
+    assert sorted(k["name"] for k in PS.detail(pid)["knowledge"]) == ["old.txt", "ميزانية.txt"] and secret.exists()
+
+
 def test_a_picture_sent_as_a_file_is_shown_to_the_model(chat, uploads):  # noqa: F811
     from PIL import Image
     out = io.BytesIO()
