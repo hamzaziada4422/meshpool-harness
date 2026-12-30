@@ -293,6 +293,12 @@ def test_the_kinds_are_found_in_files_built_otherwise(name, tmp_path):
         assert A.same_formula(A.repaired(f), repair), f
 
 
+def test_a_whole_row_of_numbers_stored_as_text_is_one_finding(tmp_path):
+    wb = A.plant(_one_sheet(), *[("Deal", f"{c}10", v) for c, v in zip("BCDE", ("0.5", "1.5", "2.5", "3.5"))], ("Deal", "A10", "Years to the middle of the period"), *[("Deal", f"{c}11", f"={c}9/(1+$B$2)^{c}10") for c in "BCDE"], ("Deal", "A11", "Value today"))
+    found = [f for f in _found(tmp_path, wb) if f["rule"] == "text_number"]
+    assert [f["where"] for f in found] == ["Deal!B10"] and "up to E10" in found[0]["message"]
+
+
 def test_one_formula_with_the_figure_of_an_unused_input_gets_its_repair(tmp_path):
     p = _typed_rate(("tax", 1), "", A.bakery)
     q = p._q(p.w["inputs"])
@@ -303,10 +309,10 @@ def test_one_formula_with_the_figure_of_an_unused_input_gets_its_repair(tmp_path
 
 
 # ---------------------------------------------------------------------------------------------------- right files with something like it
-def _with(wb, *slips, comment=None, sheet=None):
+def _with(wb, *slips, comment=None, sheet=None, also=()):
     if sheet:
         wb.create_sheet(sheet)
-    A.plant(wb, *slips)
+    A.plant(wb, *slips, *also)
     if comment:
         from openpyxl.comments import Comment
         wb[comment[0]][comment[1]].comment = Comment(comment[2], "Finance")
@@ -343,6 +349,9 @@ ALIKE = {
     "output: a heading between two blocks": lambda: _with(_blocks(), ("Returns", "A5", "Lending")),
     "output: a year that is not there yet": lambda: _with(_fund(), ("Returns", "A7", "Net rent 2035")),
     "output: the sheet to come is empty": lambda: _with(_fund(), ("Returns", "A7", "Tax due"), ("Returns", "B7", "=Taxes!C4"), sheet="Taxes"),
+    "output: the heading of a grid": lambda: _with(_one_sheet(), ("Deal", "A17", "Value at another rate and margin"), ("Deal", "B18", "EBITDA 2029"), *[("Deal", f"{c}19", v) for c, v in zip("BCD", (.35, .4, .45))], *[("Deal", f"A{r}", v) for r, v in ((20, .09), (21, .1), (22, .11))],
+                                                   *[("Deal", f"{c}{r}", f"=NPV($A{r},$B$6:$E$6)*{c}$19*0.8") for c in "BCD" for r in (20, 21, 22)]),
+    "output: notes that are taken over": lambda: _with(_fund(), *[("Terms", f"D{r}", v) for r, v in ((2, "Agreed in March"), (4, "Last year's sales"), (6, "Term sheet"))], sheet="Terms used", also=[("Terms used", f"{a}{r}", f"=Terms!{c}{r}") for a, c in (("A", "A"), ("B", "B"), ("C", "D")) for r in range(2, 7)]),
     "all on one sheet": _one_sheet,
     "a list and its total": _shops,
     "circle: iteration is on and nothing goes round": lambda: _iterate(_fund()),

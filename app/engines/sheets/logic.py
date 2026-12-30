@@ -1376,7 +1376,7 @@ class Logic(Parts, More):
 
     def text_numbers(self) -> None:
         """Numbers stored as text: a sum passes over them in silence, and a calculation may stop at them."""
-        b = self.b
+        b, rows = self.b, {}
         for x in list(b.cells.values()):
             if x.f or not isinstance(x.v, str) or len(x.v) > 24 or not any(ch.isdigit() for ch in x.v):
                 continue
@@ -1387,13 +1387,16 @@ class Logic(Parts, More):
             use = next((y for y in readers if any(n[0] == "f" and n[1] in ("SUM", "AVERAGE", "SUMPRODUCT", "NPV", "IRR") for n in walk(y.tree))), None)
             near = [y for y in (b.cells.get((x.sheet, x.r, x.c + d)) for d in (-1, 1)) if y is not None and y.num] + [
                 y for y in (b.cells.get((x.sheet, x.r + d, x.c)) for d in (-1, 1)) if y is not None and y.num]
-            if use is not None and near:
-                self.say("text_number", x, f"'{x.v[:20]}' is text, not a number", f"{use.where} passes over it", "Type it as a number", fix=_as_number(x.v, near))
-            elif not re.fullmatch(r"0\d+", x.v.strip()) and len(t) < 12:  # 0410 is a code
+            why = f"{use.where} passes over it" if use is not None and near else ""
+            if not why and not re.fullmatch(r"0\d+", x.v.strip()) and len(t) < 12:      # 0410 is a code
                 use = next((y for y in readers if self._works_with(y, x)), None)
-                if use is not None:
-                    self.say("text_number", x, f"'{x.v[:20]}' is text, not a number", f"{use.where} works with it: a sum passes over text, and a calculation can stop at it with #VALUE!",
-                             "Type it as a number", fix=_as_number(x.v, near))
+                why = f"{use.where} works with it: a sum passes over text, and a calculation can stop at it with #VALUE!" if use is not None else ""
+            if why:
+                rows.setdefault((x.sheet, x.r), []).append((x, why, _as_number(x.v, near)))
+        for hits in rows.values():
+            for x, why, v in hits if len(hits) < 3 else hits[:1]:  # a whole row of them is one finding
+                more = f", like {len(hits) - 1} more cells of this row up to {hits[-1][0].at}" if len(hits) > 2 else ""
+                self.say("text_number", x, f"'{x.v[:20]}' is text, not a number{more}", why, f"Type {'them' if more else 'it'} as {'numbers' if more else 'a number'}", fix=v)
 
     def _works_with(self, y: Cell, x: Cell, far: int = 3) -> bool:
         """The formula y takes the cell x for a number: it adds, multiplies or compares it with one. A key to look up, a word to join and a switch do not count."""

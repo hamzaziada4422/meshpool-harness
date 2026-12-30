@@ -89,7 +89,7 @@ class More:
         there = "" if sh == x.sheet else f" of '{sh}'"
         rest = f" It is the same in {len(hits) - 1} more cell{'s' if len(hits) > 2 else ''} of this {('row', 'column')[side]}" if len(hits) > 1 else ""
         why = f"{_exact(amount, x)} of the total comes from there" + (f": what shows adds up to {_exact(x.v - amount, x)}, not to {_exact(x.v, x)}" if x.num and x.tree[:2] == ("f", "SUM") and len(x.tree[2]) == 1 else "")
-        self.say("hidden_sum", x, f"{x.f[:60]} takes in {which}{there}", why + ("." + rest if rest else ""), f"Show the {what}, or say in the label that it is in the total")
+        self.say("hidden_sum", x, f"{x.f[:60]} takes in {which}{there}", why + ("." + rest if rest else ""), f"Show the {what}{'s, or say in the label that they are' if len(lines) > 1 else ', or say in the label that it is'} in the total")
 
     def _says_hidden(self, sh: str, side: int, lines: tuple, totals: list) -> bool:
         """The file speaks of the hidden lines: in a label, a note on the sheet, a comment, or on another sheet with the name of this one or of the line."""
@@ -224,7 +224,7 @@ class More:
         """The groups of formulas that read each other round in a circle."""
         if not hasattr(self, "_rounds"):
             users = self._users()
-            self._rounds = _rings(self.b.formulas, users) if users is not None else []
+            self._rounds = [g for g in _rings(self.b.formulas, users) if all(x.tree is not None for x in g)] if users is not None else []
         return self._rounds
 
     def circles(self) -> None:
@@ -368,9 +368,10 @@ class More:
         b = self.b
         rows = b.by_sheet[sh]
         across = xs
-        for x in across:
-            if any(n[1] != sh for n in x.refs):
-                self._unfed(x)
+        if sum(x.num for x in xs if self._reads_something(x)) >= sum(isinstance(x.v, str) for x in xs):      # a column of figures, not of notes and units
+            for x in across:
+                if any(n[1] != sh for n in x.refs):
+                    self._unfed(x)
         near = {x.r for x in across if self._reads_something(x)} or {x.r for x in across}
         block = set()                                              # the lines above and below the links, up to an empty row
         for r0 in near:
@@ -389,9 +390,11 @@ class More:
                 continue
             want, at, y = self._named_in_model(lab, sh, {n[1] for z in across for n in z.refs})
             if x is None:
+                if any(sum(y.num or y.f is not None for y in rows.get(q, {}).values()) > 1 or q in near and self._label_of(sh, q, c)[:1] != self._label_of(sh, r, c)[:1] for q in (r - 1, r + 1)):
+                    continue                                       # the heading of a table with several columns
                 if want is not None:
                     self.say("output_empty", Cell(sh, r, c, None, None, "General"), "the result has a name and no figure", f"The cells around it take theirs from the model, and {at} holds it ({_exact(y.v, y)})", f"Write {want}", fix=want)
-                elif {r - 1, r + 1} <= {z.r for z in xs} and (W.kind(lab) or W.total(lab)) and self._looks_like(sh, r, r - 1, c):
+                elif {r - 1, r + 1} <= {z.r for z in xs} and (W.kind(lab) or W.total(lab)) and self._label_of(sh, r, c) == self._label_of(sh, r - 1, c):
                     self.say("output_empty", Cell(sh, r, c, None, None, "General"), "the result has a name and no figure", "The results above and below it have one", "Link it to the model, or take the line out", level="question")
                 continue
             if users.get(x.key):
@@ -404,13 +407,11 @@ class More:
             elif want is None and (W.kind(lab) in _RESULTS or W.total(lab)) and {r - 1, r + 1} & {z.r for z in across} and len(across) >= 2 and not self._noted(x):
                 self.say("output_typed", x, f"{_exact(x.v, x)} is typed where the other results are links", "No cell of the model by this name was found, so it can't be checked and doesn't follow the inputs", "Link it to the model, or say where it comes from", level="question")
 
-    def _looks_like(self, sh: str, r: int, q: int, c: int) -> bool:
-        """Two labels written alike: a heading over a block is bold, or stands further left."""
+    def _label_of(self, sh: str, r: int, c: int) -> tuple:
+        """Where the label of a row stands and how it is written: a heading over a block is bold, or stands further left."""
         ws = self.b.wb[sh]
-        def style(row):
-            cell = next((ws.cell(row, k) for k in range(1, c) if isinstance(ws.cell(row, k).value, str)), None)
-            return (cell.column, bool(cell.font.b), cell.fill.fill_type, cell.alignment.indent) if cell is not None and cell.font is not None else None
-        return style(r) == style(q)
+        cell = next((ws.cell(r, k) for k in range(1, c) if isinstance(ws.cell(r, k).value, str)), None)
+        return (cell.column, bool(cell.font.b), cell.fill.fill_type, cell.alignment.indent) if cell is not None and cell.font is not None else ()
 
     def _reads_something(self, x: Cell) -> bool:
         return bool(x.refs) and any(self.b.inside(n) for n in x.refs)
