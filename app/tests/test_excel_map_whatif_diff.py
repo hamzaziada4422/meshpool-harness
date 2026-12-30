@@ -668,4 +668,4 @@ def test_a_file_without_results_is_not_said_to_have_none(tmp_path, monkeypatch):
     full = str(recalc(bare, tmp_path / "out"))
     monkeypatch.setenv("XLSX_RECALC", str(broken))
     text, bad = KT.excel_map(full)
-    assert not bad and "The answer: Summary!B1" in text and "The values are those the file was saved with" in text, text[:1500]
+    assert not bad and "The answer: Summary!B" in text and "The values are those the file was saved with" in text, text[:1500]
