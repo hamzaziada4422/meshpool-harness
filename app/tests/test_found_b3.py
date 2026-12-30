@@ -174,7 +174,8 @@ def test_the_cells_of_an_english_table_stand_at_the_left(pg):
     assert drawn(pg, ".msg-ai table", "-890") == ["-890"]
 
 
-PIECEWISE = {"cells of every kind": CELLS + "\n" + SENTENCE + "\n", "no words after the table's lines": "| الفرع | فعلي |\n|---|---:|\n$5 جنيه", "an empty cell": "| الفرع | فعلي |\n|---|---:|\n| سموحة | |\n| | -5 |\n\nوالفرق -7."}
+PIECEWISE = {"cells of every kind": CELLS + "\n" + SENTENCE + "\n", "no words after the table's lines": "| الفرع | فعلي |\n|---|---:|\n$5 جنيه", "an empty cell": "| الفرع | فعلي |\n|---|---:|\n| سموحة | |\n| | -5 |\n\nوالفرق -7.",
+             "an Arabic cell in an English table": "| Site | Name |\n|---|---:|\n| A | **الإجمالي** |\n| B | TRF 55 فرع |\n| C | -5 |\n"}
 
 
 @pytest.mark.parametrize("step", [1, 2, 9])

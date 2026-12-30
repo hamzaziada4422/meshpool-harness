@@ -448,7 +448,8 @@ function mdFinish(state) {
       const o = open.pop(), side = o.type === "table_open" && o.attrGet("dir"); if (!side) continue;
       // The side of the table is known at its end. In one that reads from the right every cell is given the direction of its words, so that a copy
       // keeps it, and all stand at the right (app.css); in any other only an Arabic cell whose first word does not say so to the page.
-      for (let k = i; T0[--k] !== o;) { const m = T0[k].meta; if (m?.cell && (side === "rtl" || m.cell === "rtl" && !m.own)) T0[k].attrs = [["dir", m.cell], ...(T0[k].attrs || [])]; }
+      // The order is the one a streamed reply ends with: known from the start in the first, added when the Arabic word comes in the other.
+      for (let k = i; T0[--k] !== o;) { const m = T0[k].meta; if (m?.cell && (side === "rtl" || m.cell === "rtl" && !m.own)) T0[k].attrs = side === "rtl" ? [["dir", m.cell], ...(T0[k].attrs || [])] : [...(T0[k].attrs || []), ["dir", m.cell]]; }
       continue;
     }
     if (t.type !== "inline") continue;
