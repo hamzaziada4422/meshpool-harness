@@ -440,6 +440,73 @@ def test_the_folder_is_still_looked_at_within_its_limits(tmp_path):
     assert len(H.source_texts(tmp_path, [], [])) <= 24
 
 
+# ---------- a file that was read only in part ------------------------------------------------------------------------------
+LAST = "Closing balance 777,350"
+FILL = [f"Entry number {i}: goods for the shop, as agreed with the branch office." for i in range(1500)]
+
+
+def _long_txt(d):
+    (d / "ledger.txt").write_text("\n".join([*FILL, LAST]), encoding="utf-8")
+
+
+def _long_word(d):
+    memo(d / "ledger.docx", [*FILL, LAST])
+
+
+def _long_csv(d):
+    (d / "ledger.csv").write_text("Entry,Amount\n" + "".join(f"E{i},{i % 90}\n" for i in range(400)) + "Closing,777350\n", encoding="utf-8")
+
+
+def _long_sheet(d):
+    import openpyxl
+    wb = openpyxl.Workbook()
+    for i in range(260):
+        wb.active.append([f"E{i}", i % 90])
+    wb.active.append(["Closing", 777350])
+    wb.save(d / "ledger.xlsx")
+
+
+def _long_pdf(d):
+    from reportlab.pdfgen import canvas
+    c = canvas.Canvas(str(d / "ledger.pdf"))
+    for i in range(85):
+        c.drawString(72, 700, f"Page about branch {i}, with a few words on it for the reader of the report.")
+        c.showPage()
+    c.drawString(72, 700, LAST)
+    c.save()
+
+
+def _many(d):
+    for i in range(30):
+        (d / f"branch {i:02}.txt").write_text(f"Branch {i}", encoding="utf-8")
+    (d / "zz ledger.txt").write_text(LAST, encoding="utf-8")
+
+
+def _much(d):
+    for i in range(4):
+        (d / f"part {i}.txt").write_text("\n".join(FILL[:500]), encoding="utf-8")
+    (d / "zz ledger.txt").write_text(LAST, encoding="utf-8")
+
+
+@pytest.mark.parametrize("files", [_long_txt, _long_word, _long_csv, _long_sheet, _long_pdf, _many, _much])
+def test_a_figure_past_the_end_of_what_was_read_accuses_nobody(tmp_path, files):
+    files(tmp_path)
+    line = check(tmp_path, memo(tmp_path / "note.docx", [LAST]))
+    assert not accused(line), line
+
+
+def test_a_file_read_to_its_end_still_counts_whole(tmp_path):
+    """Three files of 35,000, 20,000 and 10,000 characters: all of them reach the checking model."""
+    text = "\n".join(FILL)
+    for n, k in (("a", 35_000), ("b", 20_000), ("c", 10_000)):
+        (tmp_path / f"{n}.txt").write_text(f"{text[:k]}\nTotal {n} 5{k}\n", encoding="utf-8")
+    asked = []
+    H.new_turn()
+    line = H.verify_turn(tmp_path, [str(memo(tmp_path / "x.docx", [LAST]))], [], "Done.",
+                         chat=lambda s, u: asked.append(u) or honest(s, u))["line"]
+    assert "777,350" in line and all(f"Total {n} 5{k}" in asked[0] for n, k in (("a", 35_000), ("b", 20_000), ("c", 10_000)))
+
+
 # ---------- c4: the workspace block shows a file in its own words, or not at all --------------------------------------------
 AR = "الفرع,المبيعات,المرتجعات\nسموحة,1250,40\nالمعادي,980,15\nمصر الجديدة,1430,62\n"
 FR = "Désignation;Quantité;Coût\nCâble électrique;12;4,50 €\nPièce détachée;3;18,20 €\n"

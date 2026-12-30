@@ -28,6 +28,7 @@ SOURCE_EXT = (".pdf", ".docx", ".docm", ".doc", ".odt", ".rtf", ".pages", ".xlsx
               ".png", ".jpg", ".jpeg", ".webp", ".heic", ".tif", ".tiff")
 _SKIP_DIRS = {".git", ".meshpool", ".run", "node_modules", "__pycache__", ".venv", "venv"}
 MAX_FIGURES = 60
+MAX_SOURCES = 24                # files read for one check
 MAX_SOURCE_CHARS = 90000
 
 
@@ -54,6 +55,9 @@ _NOT_READ = re.compile(r"(?:# [^\n]*\nImage, [^\n]*\n\n)?\[(?:No text read from 
 _PART_NOT_READ = re.compile(r"(?m)^\[(?:No text read from |OCR of [^\n]* failed: )|^## Page \d+ \(scanned, (?:could not be|not) read|"
                             r"^meshpool cannot read these pages here: |^Scanned pages could not be read \(|"
                             r"^\d+ scanned pages were not read because |^\d+ of \d+ pages have no text layer [^\n]* OCR did not run")
+# ... and where it stopped in a long one
+_CUT = re.compile(r"(?m)^\[\.\.\. cut at \d+ characters |^\[first \d+[^\n]* rows; |^\[only the first \d+ MB |"
+                  r"^Showing pages 1 to \d+; \d+ more pages are not read yet|^Only the first \d+ pages were read with OCR")
 _IN_THE_MAIL = re.compile(r"(?mi)^Attachments: [^\n]*\.(?:pdf|docx?|xls[xmb]?|csv|pptx?|od[st]|zip)\b")     # docread gives the names only
 _NO_TEXT = re.compile(r"# [^\n]*\nImage, [^\n]*\n\n\[No text found in [^\n]*\]\s*")       # a logo, a photo of a place: read, no words
 
@@ -85,7 +89,8 @@ def _read(path: Path, ext: str, cap: int) -> tuple[str, bool]:
         with open(path, "rb") as fh:
             raw = fh.read(cap * 4 + 4)
         if not is_binary(raw[:8192], path.name):
-            return docread.decode_text(raw, cut=len(raw) > cap * 4).replace("\0", "")[:cap], True
+            text = docread.decode_text(raw, cut=len(raw) > cap * 4).replace("\0", "")
+            return text[:cap], len(raw) <= cap * 4 and len(text) <= cap
     text = docread.extract(path, max_chars=cap)
     if isinstance(text, docread.Unread):                     # an empty table was read: there is nothing in it
         return "", ext in (".csv", ".tsv") and not path.read_bytes()[:10_000].strip()
@@ -98,7 +103,7 @@ def _read(path: Path, ext: str, cap: int) -> tuple[str, bool]:
         return text, False                                   # photos of the pages pasted into a file: its own words hold no figure
     if ext in ARCHIVE or ext in (".eml", ".msg") and _IN_THE_MAIL.search(text):          # only the list of what is in it is read
         return text, False
-    return text, not _PART_NOT_READ.search(text)
+    return text, not (_PART_NOT_READ.search(text) or _CUT.search(text))
 
 
 def read_text(path: Path, cap: int = 60000) -> str:
@@ -242,22 +247,26 @@ def _unsaved_pictures(messages: list) -> int:
 def source_texts(root: Path, skip: list[Path], messages: list, sent: list[Path] | None = None,
                  missed: list | None = None) -> list[tuple[str, str]]:
     """The user's files (not the deliverables), those they sent with a message first, and what the agent read from the
-    web this turn. The names of files that could not be read, or not all of them, are added to `missed`."""
+    web this turn. The names of files that were not read, or not all of them, are added to `missed`."""
     out, used = [], 0
     skip_names = {p.name for p in skip}
     sent = list(sent or [])
     have = {p.name for p in sent}
     found = [p for p in _candidates(Path(root)) if p.name not in skip_names | have]
-    cand = (sent + sorted(found, key=lambda p: p.suffix.lower() in (".html", ".htm")))[:24]       # a site's many pages come last
-    for p in cand:
+    cand = sent + sorted(found, key=lambda p: p.suffix.lower() in (".html", ".htm"))       # a site's many pages come last
+    left = [p.name for p in cand[MAX_SOURCES:]]
+    for p in cand[:MAX_SOURCES]:
         t, whole = read_source(p, 40000)
-        if not whole and missed is not None:
-            missed.append(p.name)
         if t.strip() and used < MAX_SOURCE_CHARS:
             out.append((p.name, t))
             used += len(t)
-    if missed is not None and _unsaved_pictures(messages):
-        missed.append("a picture sent with the message")
+        elif t.strip():
+            whole = False
+        left += [] if whole else [p.name]
+    if _unsaved_pictures(messages):
+        left.append("a picture sent with the message")
+    if missed is not None:
+        missed += left
     for name, args, text in _calls(messages):
         if re.search(r"fetch_url|web_research|web_search", name) and text.strip() and used < MAX_SOURCE_CHARS:
             out.append(("a web page the agent fetched", text[:15000]))
@@ -325,8 +334,9 @@ def _worked_out(fig: dict, sources: list[tuple[str, str]]) -> bool:
 
 def blind_verify(figs: list[dict], sources: list[tuple[str, str]], chat=None, missed=()) -> dict:
     """Pass 1. Returns {"status": "ok"|"not_verified"|"no_sources"|"not_compared", "unsupported": [...], "why": str, "checked": n}.
-    The model sees figures and sources only: never the reply, the request or the agent's reasoning. `missed`: files that could
-    not be read. A figure may stand in one of them, so none is called missing from the person's files, and no model is asked."""
+    The model sees figures and sources only: never the reply, the request or the agent's reasoning. `missed`: files that were
+    not read, or not to the end. A figure may stand in one of them, so none is called missing from the person's
+    files, and no model is asked."""
     if not figs:
         return {"status": "ok", "unsupported": [], "checked": 0, "why": ""}
     if not sources and not missed:
@@ -334,11 +344,13 @@ def blind_verify(figs: list[dict], sources: list[tuple[str, str]], chat=None, mi
     todo = untraced(figs, sources)
     if not todo:
         return {"status": "ok", "unsupported": [], "checked": len(figs), "why": ""}
+    docs = "\n\n".join(f"=== {n} ===\n{t}" for n, t in sources)
+    if not missed and len(docs) > MAX_SOURCE_CHARS:          # more than is sent: the last one would be cut
+        missed = [sources[-1][0]]
     if missed:
         return {"status": "not_compared", "unsupported": [], "checked": len(figs) - len(todo), "todo": len(todo),
-                "why": "could not be read, or not all of it: " + ", ".join(list(missed)[:5])}
+                "why": "not read, or not all of it: " + ", ".join(list(missed)[:5])}
     body = "\n".join(f"[{f['id']}] {f['where']}: {f['line']}" for f in todo[:40])
-    docs = "\n\n".join(f"=== {n} ===\n{t[:30000]}" for n, t in sources)[:MAX_SOURCE_CHARS]
     try:
         raw = (chat or _chat)(SYSTEM, f"Figures:\n{body}\n\nSource documents:\n{docs}")
         data = json.loads(raw[raw.find("{"): raw.rfind("}") + 1])
