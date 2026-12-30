@@ -15,7 +15,7 @@ from functools import cached_property
 from engines.sheets import words as W
 from meshpool_harness.xl_eval import Unsupported, _names, _tokens
 
-MAX_CELLS = 400_000                       # a data dump, not a model
+MAX_CELLS = 1_500_000                     # filled cells; above it nothing is tested, and shake.check says so. At a million: 45 seconds and 1.8 GB (30 Dec 2026)
 MAX_RANGE = 200_000
 
 
