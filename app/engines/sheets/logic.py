@@ -822,8 +822,9 @@ class Logic(Parts, More):
         for x in b.formulas:
             if x.tree is None or is_check(x) or self._closes(x):
                 continue
+            inner = {id(m) for n in walk(x.tree) if n[0] == "o" and n[1] in "+-" for m in n[2:4]}
             for n in walk(x.tree):
-                if n[0] != "o" or n[1] not in "+-":
+                if n[0] != "o" or n[1] not in "+-" or id(n) in inner:  # a part of a longer sum was looked at with the whole
                     continue
                 ts = terms(n)
                 money = [m for _, m in ts if self._class(m) == "money"]
