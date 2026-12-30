@@ -429,6 +429,20 @@ def test_a_chat_opened_again_says_it_once(A):  # noqa: F811
         A.LIVE.pop(s.id, None)
 
 
+@pytest.mark.parametrize("down,answer,said", [
+    (True, "the model wrote nothing for this deck", " because the model can't be reached. Check the internet connection, then ask "
+                                                    "for it again."),
+    (False, "the model wrote nothing for this deck", "."),
+    (True, "Board.pptx has 5 slides; there is no slide 9.", ": Board.pptx has 5 slides; there is no slide 9."),
+])
+def test_a_build_without_the_internet_says_so(tmp_path, down, answer, said):
+    """It said only "The deck could not be finished."."""
+    (tmp_path / HB.HEARTBEAT).write_text(json.dumps({"ts": 1.0, **({"down": True} if down else {})}))
+    j = {"engine": "slides", "out": tmp_path, "root": tmp_path, "returncode": 1, "stderr": "", "result": {"ok": False, "steps": [
+        {"engine": "slides", "ok": False, "reason": "x", "answer": answer}]}}
+    assert OJ._why_no_file(j) == "The deck could not be finished" + said
+
+
 @pytest.mark.parametrize("draft", [False, True])
 def test_a_build_nobody_waits_for_says_what_to_do_after_its_second_hang(tmp_path, monkeypatch, draft):
     monkeypatch.setenv("MESHPOOL_HOME", str(tmp_path / "home"))
@@ -455,8 +469,11 @@ def test_every_sentence_about_a_build_has_its_arabic(tmp_path, monkeypatch):
     monkeypatch.setattr(OJ, "_no_file", lambda j: True)
     monkeypatch.setattr(OJ, "_libreoffice_stopped", lambda j: j.get("lo"))
     monkeypatch.setattr(OJ, "_disk_full", lambda j: j.get("full"))
-    how = [dict(hung="x", hang_restarts=1), dict(full=1), dict(quit=1), dict(lo=1), dict(returncode=-9), dict(returncode=0)]
-    said = [OJ._why_no_file(dict(h, engine=e)) for e in ("slides", "sheets", "data", "other") for h in how]
+    monkeypatch.setattr(OJ, "_own_reason", lambda j: "")
+    monkeypatch.setattr(HB, "read", lambda out: {"down": True})
+    how = [dict(hung="x", hang_restarts=1), dict(full=1), dict(quit=1), dict(lo=1), dict(returncode=-9), dict(returncode=0),
+           dict(down=1, returncode=1, result={"ok": False})]
+    said = [OJ._why_no_file(dict(h, engine=e, out=tmp_path)) for e in ("slides", "sheets", "data", "other") for h in how]
     said.append(said[0].replace("so close meshpool, open it again and ask for it once more.",
                                 "so a draft is in your folder. Ask meshpool to finish it."))
     lines = [f"meshpool started {w} again, because the build stopped answering." for w in ("the deck", "the workbook", "the analysis", "the file")]
@@ -471,4 +488,4 @@ def test_every_sentence_about_a_build_has_its_arabic(tmp_path, monkeypatch):
     for x in got[0] + got[1]:
         assert x and "{" not in x and not [w for w in x.replace("meshpool", "").replace("LibreOffice", "").split() if w.isascii()
                                            and any(c.isalpha() for c in w)], x
-    assert len(set(got[0])) == 25 and len(set(got[1])) == 4
+    assert len(set(got[0])) == 29 and len(set(got[1])) == 4

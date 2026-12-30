@@ -73,7 +73,7 @@ def _beat() -> None:
         rec = {"ts": time.time(), "pid": os.getpid(), "stage": _ST["stage"], "stage_at": _ST["stage_at"],
                "step": _ST["step"], "calls": _ST["calls"],
                "inflight": [{"id": i, "role": c["role"], "since": c["since"]} for i, c in calls]}
-    if calls and _down():
+    if _down():
         rec["down"] = True
     try:
         f = out / HEARTBEAT

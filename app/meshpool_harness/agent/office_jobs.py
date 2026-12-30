@@ -2029,6 +2029,10 @@ def _why_no_file(j: dict) -> str:
     if not j.get("result") and not j.get("returncode"):
         return f"{head} because the build stopped early. Try again."
     why = _own_reason(j)                 # an error of its own: trying again may not help, so its words, not "Try again"
+    if not why:
+        from meshpool_harness import heartbeat as HB
+        if HB.read(j["out"]).get("down"):       # the engine's last pulse: its model service was out of reach
+            return f"{head} because the model can't be reached. Check the internet connection, then ask for it again."
     return f"{head}: {why}" if why else f"{head}."
 
 
