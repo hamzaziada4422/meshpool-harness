@@ -963,6 +963,10 @@ class Gate:
                 swallowed(e, "office_finish.note")
         return self._note
 
+    @note.setter
+    def note(self, text: str) -> None:
+        self._note = text
+
     def _mend(self) -> None:
         """What needs no judgement is put right here, not sent back to the model (ooxml_check.mend)."""
         import contextlib
