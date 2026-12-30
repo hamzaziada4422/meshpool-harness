@@ -21,6 +21,7 @@ import os
 import re
 import time
 from pathlib import Path
+from engines.sheets import given as G
 from meshpool_harness.core import reply as RP
 
 DEAL = re.compile(r"(?i)\blbos?\b|leveraged[- ]buy[- ]?outs?|take[- ]privates?|sponsor returns?|buy[- ]?out model|"
@@ -170,6 +171,21 @@ DEAL_SHAPE = {"company": RP.LINE, "title": RP.LINE, "first_year": RP.NUM, "years
               "anchors": {"ebitda_ltm": RP.NUM, "entry_basis": RP.TEXT, "entry_rev_multiple": RP.NUM,
                           "exit_basis": RP.TEXT, "exit_rev_multiple": RP.NUM},
               "structure": {"*": RP.NUM}, "peers": [PEER]}
+# what clean() reads of a spec, and what the steps after it add (given.py names every other line)
+READS = G.names(
+    "company", "title", "first_year", "years", inputs={n: G.ITEM for n, *_ in INPUTS},
+    tranches=[G.names("label", "multiple", "rate", "amort", "sweep", "source", "rationale")],
+    anchors=G.names(*DEAL_SHAPE["anchors"]), structure=G.names(*[k for k, *_ in STRUCTURE + STEPS]),
+    peers=[G.names("name", "ticker", "named", "source", "illustrative", "price", "shares", "debt", "cash", "revenue",
+                   "ebitda")])
+CLEANED = dict(READS, peers=None, anchors=None, **G.names(
+    "cleaned", "unused", "peer_names", "peer_labels", "peers_bare", "peers_given", "peers_failed", "peers_reasons",
+    "peers_dropped", "peers_short", "peers_full", "peers_too_big"))
+READ_LABELS = {n: lab.split(" (")[0].split(",")[0] for n, lab, *_ in INPUTS}
+READ_ALIASES = {"sales": "revenue_ltm", "revenue": "revenue_ltm", "ebitda": "ebitda_ltm", "hold": "years",
+                "hold_years": "years", "holding_period": "years", "management_rollover": "mgmt_rollover",
+                "minimum_cash": "min_cash", "coupon": "rate", "interest_rate": "rate", "amortisation": "amort",
+                "amortization": "amort", "pik": ("pik_x", "pik_rate")}
 NOT_NEEDED = ("total_debt", "cash", "diluted_shares", "sens_step")     # clean() has a stated default for each
 PEERS_SHAPE = {"title": RP.LINE, "target": RP.LINE, "peers": [PEER]}
 
@@ -204,7 +220,7 @@ def clean(spec: dict) -> dict:
     """The model's reply checked and normalised: every input present, rates as decimals, tranches and peers usable.
     Raises with the missing names."""
     raw = spec.get("inputs") or {}
-    inputs, missing = {}, []
+    inputs, missing, lost = {}, [], []
     for name, label, fmt, _ in INPUTS:
         it = raw.get(name) if isinstance(raw.get(name), dict) else {"value": raw.get(name)}
         v = _rate(it.get("value")) if fmt == "pct" else _num(it.get("value"))
@@ -229,6 +245,7 @@ def clean(spec: dict) -> dict:
     tranches = []
     for i, t in enumerate(spec.get("tranches") or []):
         if not isinstance(t, dict) or _num(t.get("multiple")) is None or _rate(t.get("rate")) is None:
+            lost += _lost_tranche(t, "It needs an amount as a multiple of EBITDA and a rate.")
             continue
         tranches.append({"label": str(t.get("label") or f"Tranche {i + 1}")[:40],
                          "multiple": _num(t["multiple"]), "rate": _rate(t["rate"]),
@@ -236,15 +253,18 @@ def clean(spec: dict) -> dict:
                          "source": str(t.get("source") or "assumption"), "rationale": str(t.get("rationale") or "")})
     if not tranches:
         raise RuntimeError("the model gave no debt tranches")
+    for t in tranches[4:]:
+        lost += _lost_tranche(t, "The model holds four tranches.")
     tranches = tranches[:4]
     if not any(t["sweep"] for t in tranches):
         tranches[0]["sweep"] = True                     # free cash flow pays debt down, senior first
-    peers = []
+    peers, bare = [], []
     for p in spec.get("peers") or []:
         if not isinstance(p, dict) or not str(p.get("name") or "").strip():
             continue
         vals = {k: _num(p.get(k)) for k in ("price", "shares", "debt", "cash", "revenue", "ebitda")}
         if any(not vals[k] or vals[k] <= 0 for k in ("price", "shares", "revenue")):
+            bare.append(str(p["name"]).strip()[:40])
             continue                                    # a placeholder zero is not a peer
         vals = {k: (0.0 if v is None else v) for k, v in vals.items()}
         ill = bool(p.get("illustrative")) or not re.search(r"\bF\d+\b|10-[KQ]|20-F|filing|annual report",
@@ -253,7 +273,11 @@ def clean(spec: dict) -> dict:
                       "source": ("Illustrative, not market data" if ill else str(p.get("source"))[:120]),
                       "illustrative": ill})
     first = RP.year(_num(spec.get("first_year")), time.gmtime().tm_year + 1)
+    if _num(spec.get("first_year")) not in (None, 0.0, float(first)):
+        lost.append(f"Not used: first_year ({spec['first_year']}) is no calendar year. The forecast starts in {first}.")
     years = max(3, min(10, int(_num(spec.get("years")) or 5)))
+    if _num(spec.get("years")) and int(_num(spec["years"])) != years:
+        lost.append(f"Not used: years ({spec['years']}). The model runs 3 to 10 years and is built with {years}.")
     company = re.sub(r"\s+", " ", str(spec.get("company") or "Target")).strip()[:60] or "Target"
     wanted = [str(p.get("ticker") or p.get("name") or "").strip() for p in spec.get("peers") or []
               if isinstance(p, dict) and (p.get("ticker") or p.get("name"))]
@@ -271,8 +295,39 @@ def clean(spec: dict) -> dict:
         v = _rate(st_in.get(k)) if fmt == "pct" else _num(st_in.get(k))
         if v is not None and v >= 0:
             structure[k] = v
-    return {"cleaned": True, "anchors": anchors, "structure": structure, "peer_names": wanted[:10], "peer_labels": labels, "company": company, "title": str(spec.get("title") or f"{company} LBO model")[:90],
+        elif not G._empty(st_in.get(k)):
+            lost.append(f"Not used: {k} in structure ({G._shown(st_in[k])}). It takes a number of zero or more.")
+    for side in ("entry", "exit"):
+        x = _num(an.get(f"{side}_rev_multiple"))
+        if x and not anchors[f"{side}_rev"]:
+            lost.append(f"Not used: {side}_rev_multiple in anchors ({x:g}). It counts only when {side}_basis is \"revenue\"; "
+                        f"the model uses lbo_{side}_multiple, {inputs[f'lbo_{side}_multiple']['value']:g}x EBITDA.")
+    lost = G.not_used(spec, READS, READ_LABELS, READ_ALIASES) + lost
+    return {"cleaned": True, "unused": lost, "peers_bare": bare, "anchors": anchors, "structure": structure, "peer_names": wanted[:10], "peer_labels": labels, "company": company, "title": str(spec.get("title") or f"{company} LBO model")[:90],
             "first_year": first, "years": years, "inputs": inputs, "tranches": tranches, "peers": peers[:12]}
+
+
+def _lost_tranche(t, why: str) -> list:
+    """A tranche the model leaves out, as an open point; none for a row that holds no figure."""
+    if not isinstance(t, dict):
+        return [] if G._empty(t) else [f"Not used: {G._shown(t)} in tranches. {why}"]
+    figures = {k: t[k] for k in t if k not in ("label", "sweep", "source", "rationale") and not G._empty(t[k])}
+    return [f"Not used: {t.get('label') or 'a tranche'} in tranches ({G._shown(figures)}). {why}"] if figures else []
+
+
+def left_over(s: dict) -> list:
+    """Every line a cleaned spec carries that build_from takes up nowhere: what clean() found, what was added after it,
+    and peers that came without figures and were not looked up."""
+    out = list(s.get("unused") or []) + G.not_used(s, CLEANED, READ_LABELS, READ_ALIASES)
+    if s.get("peers_bare") and s.get("peer_names") and "peers_dropped" not in s:
+        out.append("Not used: " + ", ".join(s["peers_bare"]) + " in peers. A peer needs a price, a share count and "
+                   "revenue.")
+    return list(dict.fromkeys(out))
+
+
+def told(points: list) -> list:
+    """The open points as the reply says them: one sentence, or none."""
+    return ["Open points, also on the Cover. No result includes these: " + " ".join(points)] if points else []
 
 
 def describe(wb, desc: dict) -> None:
@@ -540,13 +595,15 @@ def build_from(spec: dict, root, name: str | None = None) -> dict:
                   "Valuation": "Football field: enterprise value by method against the purchase price.",
                   "Outputs": "The answer: returns, the price, leverage. Start here."})
     B.widths(out, {"A": 50, "B": 18})
+    points = left_over(s)
+    G.tell(wb, points)
     safe = re.sub(r"[^\w]+", "_", company).strip("_")[:50] or "Target"
     path = Path(root) / (name or f"{safe}_LBO_model.xlsx")
     wb.save(path)
     ill = [p["name"] for p in s["peers"] if p["illustrative"]]
-    notes = plain_notes(s, path, tr_names, labels)
+    notes = plain_notes(dict(s, open_points=points), path, tr_names, labels)
     return {"path": str(path), "inputs": s["inputs"], "missing": [], "notes": notes, "years": years,
-            "illustrative_peers": ill, "company": company}
+            "illustrative_peers": ill, "company": company, "open_points": points}
 
 
 def _scenario_block(sc, r, label, model, tr_names, lr_main, rows_main, g_ref=None, m_ref=None, scale_ref=None):
@@ -800,7 +857,8 @@ def plain_notes(s: dict, path, tr_names, labels) -> list[str]:
     replaced = {"margin_ltm": an.get("ebitda_ltm"), "lbo_entry_multiple": an.get("entry_rev"),
                 "lbo_exit_multiple": an.get("exit_rev")}
     for k, it in s["inputs"].items():
-        if k == "sens_step" or replaced.get(k):          # the user's own figure stands in for it (below)
+        # the user's own figure stands in for it (below); a name the model has no line for is an open point, never "used"
+        if k == "sens_step" or replaced.get(k) or k not in PLAIN:
             continue
         lab = PLAIN.get(k, k).split(" (")[0].replace(", last twelve months", "")
         lab = lab[0].lower() + lab[1:] if lab[:2] != lab[:2].upper() else lab     # "EBITDA" and "EV" keep case
@@ -820,6 +878,7 @@ def plain_notes(s: dict, path, tr_names, labels) -> list[str]:
                  .startswith(("assum", "peer")) and not an.get("exit_rev"))
     if h:
         out.append(h)
+    out += told(s.get("open_points") or [])
     out.append(f"The model covers {labels[0]}-{labels[-1]}: operating forecast, sources and uses, a debt schedule "
                f"that pays debt down from cash flow, IRR and money-multiple tables by entry and exit multiple"
                + (", trading comps" if s.get("peers") else "") + " and a valuation summary. Every number outside "
@@ -915,7 +974,9 @@ def source_peers(spec: dict, want: int | None = None, task: str | None = None, *
     names = spec.get("peer_names") or []
     given = peers_given(task or "")
     if given:                                                # confirmed by the user: theirs, not the model's
-        names, spec = given, dict(spec, peer_names=given, peer_labels={}, peers_given=True)
+        names = given[:PEERS_MOST]
+        spec = dict(spec, peer_names=names, peer_labels={}, peers_given=True,
+                    unused=list(spec.get("unused") or []) + peers_over(given))
     if task is not None and not ASKS_PEERS.search(task):     # comps nobody asked for are left out
         return dict(spec, peers=[], peer_names=[])
     if not names or os.environ.get("MH_PEER_DATA", "1") == "0":
@@ -970,7 +1031,17 @@ def peers_given(task: str) -> list[str]:
     ms = PEERS_LINE.findall(task or "")
     if not ms:
         return []
-    return [x.strip() for x in re.split(r"\s*[,;]\s*|\s+and\s+", ms[-1]) if x.strip()][:12]
+    return [x.strip() for x in re.split(r"\s*[,;]\s*|\s+and\s+", ms[-1]) if x.strip()]
+
+
+PEERS_MOST = 12
+
+
+def peers_over(names: list) -> list:
+    """The open point for confirmed peers beyond the number the comps take."""
+    over = names[PEERS_MOST:]
+    return [f"Not used: {', '.join(over)} in peers. The comps take {PEERS_MOST} companies, the first ones listed."] if over \
+        else []
 
 
 def propose_peers(task: str, client=None, model: str | None = None, task_id: str = "peers") -> list[dict]:
@@ -1086,13 +1157,18 @@ def applies_comps(task: str) -> bool:
 def ask_peers(task: str, client, model: str, task_id: str) -> dict:
     given = peers_given(task)
     if given:                                        # the user's confirmed list: no model call for it
-        return {"title": "Trading comparables", "target": "", "peers": [{"name": g, "named": True} for g in given]}
+        return {"title": "Trading comparables", "target": "", "unused": peers_over(given),
+                "peers": [{"name": g, "named": True} for g in given[:PEERS_MOST]]}
     try:
         return RP.ask(client, PEERS_SHAPE, (3000, 6000), model=model,
                       messages=[{"role": "system", "content": PEERS_PROMPT}, {"role": "user", "content": task[:20000]}],
                       temperature=0.0, task_id=f"{task_id}-peers", extra={"response_format": {"type": "json_object"}})
     except RuntimeError as e:
         raise RuntimeError(f"the model did not name the peers: {e}") from None
+
+
+READS_FIGURES = G.names("revenue", "ebitda", "debt", "cash", "shares", "currency", "source", "period")
+READS_COMPS = G.names("title", "target", "unused", peers=[G.names("name", "ticker", "named", figures=READS_FIGURES)])
 
 
 def build_comps(spec: dict, root, name: str | None = None, **kw) -> dict:
@@ -1109,6 +1185,10 @@ def build_comps(spec: dict, root, name: str | None = None, **kw) -> dict:
     if given and "figures_given" not in kw:
         kw["figures_given"] = given
     rows, failed = peer_data([n for n in names if n], labels=labels, **kw)
+    points = list(spec.get("unused") or []) + G.not_used(spec, READS_COMPS, {}, {})
+    filed = {str(r.get(k) or "").strip().upper() for r in rows if not r.get("regional") for k in ("ticker", "name")}
+    points += [f"Not used: the figures given for {n} ({G._shown({k: v for k, v in f.items() if k in READS_FIGURES})}). Its "
+               "own filings are used instead." for n, f in given.items() if not G._empty(f) and n.upper() in filed]
     if not rows:
         raise RuntimeError("no peer could be sourced from filings or a quote: "
                            + (" ".join(PEERS.user_sentences(rows, failed)) or ", ".join(failed or names)))
@@ -1134,6 +1214,7 @@ def build_comps(spec: dict, root, name: str | None = None, **kw) -> dict:
     B.widths(out, {"A": 40, "B": 16})
     describe(wb, {"Comps": "Peers' multiples from their latest 10-K and the last close, source by row.",
                   "Outputs": "Median and quartile multiples. Start here."})
+    G.tell(wb, points)
     safe = re.sub(r"[^\w]+", "_", title).strip("_")[:50] or "Comps"
     path = Path(root) / (name or f"{safe}.xlsx")
     wb.save(path)
@@ -1141,7 +1222,7 @@ def build_comps(spec: dict, root, name: str | None = None, **kw) -> dict:
     notes = [f"{len(rows)} peers from their filings (the last twelve months where the quarterly reports give them, "
              "else the last annual report); equity value, EV and the multiples are formulas, and each row names its "
              "source and period on the Comps tab. Share counts are basic (the filing's cover), so equity values are "
-             "slightly understated against diluted counts.",
+             "slightly understated against diluted counts.", *told(points),
              PEER_NOTE + " The price column is yours to overwrite: every multiple updates."]
     if unpriced:
         notes.append("Enter a price for " + ", ".join(unpriced) + " (the multiples show NM until you do).")
@@ -1154,5 +1235,5 @@ def build_comps(spec: dict, root, name: str | None = None, **kw) -> dict:
     if failed and not hasattr(failed, "sentences"):
         notes.append("Left out (no annual report in the last 18 months: acquired, delisted or not a US filer): "
                      + ", ".join(failed) + ".")
-    return {"path": str(path), "notes": notes, "peers": [r["name"] for r in rows], "table": t,
+    return {"path": str(path), "notes": notes, "peers": [r["name"] for r in rows], "table": t, "open_points": points,
             "peers_failed": list(failed), "peer_reasons": getattr(failed, "reasons", {})}

@@ -236,6 +236,61 @@ def test_the_right_buyout_inputs_get_no_word(tmp_path):
     assert not re.search(r"(?i)not used|unused|did you mean", _words(full) + _cover(full["path"]))
 
 
+def _deal(**more):
+    spec = copy.deepcopy(BASE)
+    spec.update(more)
+    return spec
+
+
+NOTES = {"label": "Notes", "multiple": 0.5, "rate": 0.12}
+ODD_DEALS = {
+    "a fifth tranche": (_deal(tranches=BASE["tranches"] + [NOTES, NOTES, dict(NOTES, label="Mezzanine", multiple=0.7)]), ["Mezzanine in tranches", "0.7", "four tranches"]),
+    "a tranche in money": (_deal(tranches=BASE["tranches"] + [{"label": "Vendor loan", "loan": 41, "rate": 0.07}]), ["Vendor loan in tranches", "loan 41", "multiple of EBITDA"]),
+    "an option below zero": (_deal(structure={"min_cash": -5}), ["min_cash in structure", "-5"]),
+    "a revenue multiple without its basis": (_deal(anchors={"entry_basis": "ebitda", "entry_rev_multiple": 6.5}), ["entry_rev_multiple", "6.5", "10x EBITDA"]),
+    "twelve years": (_deal(years=12), ["years (12)", "built with 10"]),
+    "a year of two digits": (_deal(first_year=27), ["first_year (27)"]),
+    "peers without figures": (_deal(peers=[{"name": "Alpha Foods"}, {"name": "Beta Snacks", "ebitda": 7}]), ["Alpha Foods, Beta Snacks in peers"]),
+    "an unknown anchor": (_deal(anchors={"net_income_ltm": 37}), ["net_income_ltm in anchors", "37"]),
+    "a range beside a figure": (_deal(inputs={**BASE["inputs"], "tax_rate": {"value": 0.25, "high": 0.31}}), ["high in inputs, tax_rate", "0.31"])}
+
+
+@needs_office
+@pytest.mark.parametrize("case", ODD_DEALS)
+def test_what_the_buyout_recipe_cannot_use_is_named_too(case, tmp_path):
+    spec, words = ODD_DEALS[case]
+    res = R.build_from(copy.deepcopy(spec), tmp_path, name="deal.xlsx")
+    assert any(all(w in p for w in words) for p in res["open_points"]), res["open_points"]
+    assert all(p in _cover(res["path"]) and p in " ".join(res["notes"]) for p in res["open_points"])
+
+
+@needs_office
+def test_a_line_added_to_a_cleaned_deal_is_named(tmp_path):
+    spec = dict(R.clean(copy.deepcopy(BASE)), earn_out=250)
+    spec["inputs"]["management_fee"] = {"value": 3.7}
+    res = R.build_from(spec, tmp_path, name="deal.xlsx")
+    said = " ".join(res["open_points"])
+    assert "earn_out (250)" in said and "management_fee in inputs (3.7)" in said
+    assert not any("used as given" in n and "management_fee" in n for n in res["notes"])
+
+
+@needs_office
+def test_the_blank_lines_of_the_prompt_are_not_inputs(tmp_path):
+    """The reply the prompt asks for carries empty anchors and names for peers nobody asked for."""
+    spec = _deal(title="BaseCo LBO", anchors={"ebitda_ltm": None, "entry_basis": "ebitda", "entry_rev_multiple": None, "exit_basis": "ebitda", "exit_rev_multiple": None},
+                 peers=[{"name": "Veeva Systems", "ticker": "VEEV"}])
+    spec = R.source_peers(R.clean(spec), task="LBO of BaseCo at 10x EBITDA with 5.5x debt")
+    assert R.build_from(spec, tmp_path, name="deal.xlsx")["open_points"] == []
+
+
+def test_a_confirmed_peer_beyond_the_twelfth_is_named():
+    names = [f"P{k}" for k in range(1, 15)]
+    task = "Trading comps for BaseCo\nPeers: " + ", ".join(names)
+    asked = R.ask_peers(task, None, "", "t")
+    assert len(asked["peers"]) == 12 and "P13, P14" in asked["unused"][0]
+    assert R.ask_peers("Comps\nPeers: " + ", ".join(names[:12]), None, "", "t")["unused"] == []
+
+
 # ------------------------------------------------------------------------------------------------ the comps recipe
 @needs_office
 @pytest.mark.parametrize("name, spec, figure", [
