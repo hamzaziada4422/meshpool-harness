@@ -2365,5 +2365,6 @@
  "convert.failed": "The PDF was not turned into slides: LibreOffice could not read its pages.",
  "convert.stopped": "Stopped, so no deck was made from the PDF.",
  "convert.no_room": "The deck was not saved: {name} could not be written. Check that the disk is not full, that the folder can be written to and that the file is not open in another program.",
- "convert.unreadable": "{name} could not be read. Check that it is still there and that you are allowed to open it."
+ "convert.unreadable": "{name} could not be read. Check that it is still there and that you are allowed to open it.",
+ "convert.pdf_wordless": "No text was found on these pages, so any words on them are shapes and can't be edited as text: {pages}."
 }

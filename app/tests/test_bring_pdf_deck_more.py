@@ -50,7 +50,7 @@ def test_a_good_deck_raises_nothing(tmp_path, look):
         src = _office_pdf(tmp_path, look == "Arabic")
     before = _sha(src)
     made = pdf_deck.make(src, tmp_path / "out.pptx")
-    assert (made.pages, made.faults, made.pictures, made.unsure) == (n, {}, [], []), look
+    assert (made.pages, made.faults, made.pictures, made.wordless, made.unsure) == (n, {}, [], [], []), look
     assert _sha(src) == before and not TECH.search(made.said), made.said
     assert made.scans == ([1, 2, 3] if look == "pictures only" else []) and ("shapes" in made.said) == (look != "pictures only")
     from pptx import Presentation
@@ -183,6 +183,16 @@ def test_what_libreoffice_gets_wrong_by_itself_is_caught(tmp_path):
     BF.numbered_letters(tmp_path / "numbers.pdf")
     made = pdf_deck.make(tmp_path / "numbers.pdf", tmp_path / "numbers.pptx")
     assert made.pictures == [1, 2] and set(made.faults.values()) == {"letters"} and "every slide is a picture" in made.said and "shapes" not in made.said
+
+
+@needs_office
+def test_a_deck_of_a_design_tool_keeps_its_curves_and_names_the_page_that_is_wrong(tmp_path):
+    pytest.importorskip("fontTools")
+    BF.curves_deck(tmp_path / "menu.pdf")
+    made = pdf_deck.make(tmp_path / "menu.pdf", tmp_path / "menu.pptx")
+    assert made.pictures == [3] and made.scans == [] and "Page 3 did not come out well" in made.said, (made.faults, made.said)
+    assert made.wordless == [1] and "can't be edited as text: 1." in made.said
+    assert [len(x) for x in _pictures(tmp_path / "menu.pptx")] == [0, 1, 1]
 
 
 # ---------------------------------------------------------------- what can go wrong, and what is left then
@@ -373,7 +383,8 @@ def test_every_sentence_is_in_both_languages_with_the_same_values():
     assert used == {k for k in en if k.startswith("convert.")} == {k for k in ar if k.startswith("convert.")}
     for k in used:
         assert set(re.findall(r"\{\w+\}", en[k])) == set(re.findall(r"\{\w+\}", ar[k])) and "—" not in en[k] + ar[k] and re.search("[\u0600-\u06ff]", ar[k])
-    made = [pdf_deck._words(*a) for a in ((6, [], [], []), (6, [2], [], []), (6, [2, 5], [1], [3]), (6, [1, 2, 3, 4, 5, 6], [], []), (2, [], [1, 2], []), (2, [], [], [1, 2]))]
+    made = [pdf_deck._words(*a) for a in (
+        (6, [], [], [], []), (6, [2], [], [], []), (6, [2, 5], [1], [6], [3]), (6, [1, 2, 3, 4, 5, 6], [], [], []), (2, [], [1, 2], [], []), (2, [], [], [], [1, 2]))]
     for said in made:                                                      # what the model reads is what the page shows in English
         assert "".join(en[k].format(**v) if k else t for t, k, v in said.bits) == str(said)
     assert pdf_deck._pages([2, 5, 7, 8, 10, 11, 12]) == "2, 5, 7, 8, 10-12"

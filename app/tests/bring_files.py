@@ -1083,3 +1083,46 @@ def signed(p: Path) -> None:
     field = w._add_object(DictionaryObject({NameObject("/FT"): NameObject("/Sig"), NameObject("/T"): TextStringObject("Signature1"), NameObject("/V"): seal}))
     w._root_object[NameObject("/AcroForm")] = DictionaryObject({NameObject("/Fields"): ArrayObject([field])})
     w.write(str(p))
+
+
+def curves_deck(p) -> None:
+    """As a design tool exports: 1 words drawn as curves, so there is no text to find, 2 a photo with words on it, 3 a photo cut to a
+    circle beside words drawn as curves."""
+    from fontTools.pens.recordingPen import DecomposingRecordingPen
+    from fontTools.pens.qu2cuPen import Qu2CuPen
+    from fontTools.ttLib import TTFont
+    from reportlab.lib.utils import ImageReader
+    font = TTFont(_font(20).path)
+    glyphs, names, em = font.getGlyphSet(), font.getBestCmap(), font["head"].unitsPerEm
+    c = _canvas(p)
+
+    def curves(x, y, size, text, color):
+        k, path = size / em, c.beginPath()
+        for ch in text:
+            pen = DecomposingRecordingPen(glyphs)
+            glyphs[names[ord(ch)]].draw(Qu2CuPen(pen, 1.0, all_cubic=True))
+            for what, pts in pen.value:
+                q = [v for a, b in pts for v in (x + a * k, y + b * k)]
+                {"moveTo": path.moveTo, "lineTo": path.lineTo, "curveTo": path.curveTo, "closePath": path.close, "endPath": lambda: None}[what](*q)
+            x += glyphs[names[ord(ch)]].width * k
+        c.setFillColor(color)
+        c.drawPath(path, stroke=0, fill=1)
+    curves(60, 420, 44, "Summer menu 2026", NAVY)
+    curves(60, 340, 20, "Twelve new dishes, from EGP 85", GREY)
+    c.setFillColor(TEAL)
+    c.roundRect(60, 80, 380, 180, 30, stroke=0, fill=1)
+    c.showPage()
+    c.drawImage(ImageReader(_photo()), 0, 0, W, H)
+    c.setFillColor("white")
+    c.setFont("Helvetica-Bold", 40)
+    c.drawString(60, 60, "Open until midnight")
+    c.showPage()
+    curves(480, 300, 36, "Our chef", NAVY)
+    c.saveState()
+    path = c.beginPath()
+    path.circle(250, 270, 150)
+    c.clipPath(path, stroke=0)
+    c.drawImage(ImageReader(_photo()), 100, 120, 300, 300)
+    c.restoreState()
+    c.showPage()
+    c.save()

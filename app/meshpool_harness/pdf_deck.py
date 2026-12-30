@@ -135,6 +135,7 @@ class Drawn:
     image: object                                     # RGB, the whole slide
     lines: list = field(default_factory=list)
     only_picture: bool = False
+    wordless: bool = False                            # something is drawn on it, and none of it is text
     signs: Counter = field(default_factory=Counter)   # how often each letter, digit, % and currency sign stands on it
 
 
@@ -166,7 +167,8 @@ def _draw(page, fit: Fit, size) -> Drawn:
         for o in page.get_objects(filter=[raw.FPDF_PAGEOBJ_IMAGE], max_depth=3):
             x0, y0, x1, y1 = PL.obj_bounds(o)
             only = only or (x1 - x0) * (y1 - y0) >= 0.6 * area
-    return Drawn(full, lines, only, signs)
+    drawn = bare and not only and any(lo != hi for lo, hi in full.getextrema())
+    return Drawn(full, lines, only, drawn, signs)
 
 
 def _signs(tp, fit: Fit, size) -> Counter:
@@ -349,7 +351,7 @@ def compare(old: Drawn, new: Drawn) -> str:
     import numpy as np
     a, b = np.asarray(old.image), np.asarray(new.image)
     if a.shape != b.shape:
-        new = Drawn(new.image.resize(old.image.size), new.lines, new.only_picture, new.signs)
+        new = Drawn(new.image.resize(old.image.size), new.lines, signs=new.signs)
         b = np.asarray(new.image)
     groups = _groups(old.lines, new.lines)
     off = np.maximum(_unlike(a, b), _unlike(b, a))
@@ -475,6 +477,7 @@ class Made:
     pages: int
     pictures: list                                    # pages (from 1) that are a picture of the original, because they came out badly
     scans: list                                       # pages that hold only a picture in the PDF
+    wordless: list                                    # pages without text: their words, if any, are drawn as curves
     unsure: list                                      # pages nobody compared: no time left, or the new deck could not be drawn
     said: Said
     faults: dict = field(default_factory=dict)        # page -> why, for the log and the tests
@@ -491,7 +494,7 @@ def _pages(numbers: list) -> str:
     return ", ".join(str(a) if a == b else f"{a}, {b}" if b == a + 1 else f"{a}-{b}" for a, b in runs)
 
 
-def _words(n: int, pictures: list, scans: list, unsure: list) -> Said:
+def _words(n: int, pictures: list, scans: list, wordless: list, unsure: list) -> Said:
     out = []
     if len(pictures) + len(set(scans) - set(pictures)) < n:
         out.append(say("convert.pdf_deck", "Any charts and tables are now plain shapes, and titles are ordinary text boxes, not title placeholders."))
@@ -507,6 +510,9 @@ def _words(n: int, pictures: list, scans: list, unsure: list) -> Said:
         out.append(say("convert.pdf_scans_all", "Every page of the PDF is only a picture, so the slides are pictures too and their text can't be edited."))
     elif scans:
         out.append(say("convert.pdf_scans", f"These pages are only a picture in the PDF, and stay one: {_pages(scans)}.", pages=_pages(scans)))
+    if wordless:
+        out.append(say("convert.pdf_wordless", f"No text was found on these pages, so any words on them are shapes and can't be edited as text: {_pages(wordless)}.",
+                       pages=_pages(wordless)))
     if unsure and len(unsure) == n:
         out.append(say("convert.pdf_unsure_all", "The slides could not be compared with the PDF, so look through them before you use them."))
     elif unsure:
@@ -628,7 +634,7 @@ def _make(pdf: Path, tmp: Path, exe, ends: float, go_on) -> Made:
             if e.said_key == "convert.stopped":
                 raise
             _note(e, "pdf_deck.draw")
-        faults, scans, unsure = _look(src, doc, drawn, fits, size, ends, go_on)
+        faults, scans, wordless, unsure = _look(src, doc, drawn, fits, size, ends, go_on)
         for i, slide in enumerate(prs.slides):
             if i + 1 in faults:
                 go_on()
@@ -641,7 +647,7 @@ def _make(pdf: Path, tmp: Path, exe, ends: float, go_on) -> Made:
                 _as_picture(slide, prs, picture, f"Page {i + 1} of {pdf.name}")
         prs.save(str(deck))
         bad = sorted(faults)
-        return Made(deck, n, bad, scans, unsure, _words(n, bad, scans, unsure), faults)
+        return Made(deck, n, bad, scans, wordless, unsure, _words(n, bad, scans, wordless, unsure), faults)
     finally:
         PL.checkin(doc)
         for x in tmp.glob("**/*.pdf"):
@@ -660,10 +666,10 @@ def _sealed(pdf: Path) -> bool:
 
 
 def _look(src: Path, doc, drawn: Path | None, fits: list, size, ends: float, go_on) -> tuple:
-    """({page: why it is bad}, [pages that are only a picture], [pages not compared])."""
+    """({page: why it is bad}, [pages that are only a picture], [pages without text], [pages not compared])."""
     from meshpool_harness import pdfium_lock as PL
     n = len(fits)
-    faults, scans, blind = {}, [], set()
+    faults, scans, wordless, blind = {}, [], [], set()
     try:
         with PL.reader(src) as r:
             blind = {i + 1 for i, page in enumerate(r.pages) if _blind(page)}
@@ -696,12 +702,14 @@ def _look(src: Path, doc, drawn: Path | None, fits: list, size, ends: float, go_
                         p.close()
             if old.only_picture:
                 scans.append(i + 1)
+            if old.wordless:
+                wordless.append(i + 1)
             if why := "letters" if i + 1 in blind else compare(old, now):
                 faults[i + 1] = why
     finally:
         if new is not None:
             PL.checkin(new)
-    return faults, [p for p in scans if p not in faults], [p for p in unsure if p not in faults]
+    return faults, *([p for p in pages if p not in faults] for pages in (scans, wordless, unsure))
 
 
 def to_deck(pdf, out, **how) -> Said:
