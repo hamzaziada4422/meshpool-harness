@@ -189,7 +189,7 @@ def _extract(p: Path, max_chars: int, sheet, pages, lang: str, ocr: str) -> str:
 
 def _read(p: Path, max_chars: int, sheet, pages, lang: str, ocr: str) -> str:
     ext = p.suffix.lower()
-    locked = _protected(p) or MORE.bomb(p)
+    locked = _protected(p) or MORE.bomb(p) or (MORE.with_password(p) if MORE.odf_sealed(p) else None)
     if locked:
         return locked
     fn = {".pdf": _pdf, ".docx": _docx, ".docm": _docx, ".pptx": _pptx, ".pptm": _pptx, ".xlsx": _xlsx,
@@ -234,7 +234,8 @@ def _read(p: Path, max_chars: int, sheet, pages, lang: str, ocr: str) -> str:
         try:
             out = MORE.read(p, max_chars, raw, pages)
         except ImportError as e:
-            return f"meshpool cannot read {ext} files in this install ({e})."
+            swallowed(e, "docread._read")
+            return MORE.no_reader(p)
         if out is not None:
             if len(out) > max_chars + 500:
                 out = out[:max_chars] + f"\n\n[... cut at {max_chars} characters of {len(out)}.]"
@@ -259,13 +260,29 @@ def _read(p: Path, max_chars: int, sheet, pages, lang: str, ocr: str) -> str:
                                          # and the agent went on reading the deck with commands instead of answering)
         out = fn(p, **kw)
     except ImportError as e:
-        return f"meshpool cannot read {ext} files in this install ({e})."
+        swallowed(e, "docread._read")
+        return MORE.no_reader(p)
     except Exception as e:  # noqa: BLE001  damaged or unusual files
-        if ext in OOXML and _opens(p):             # the reader's limit, not a broken file (Daniel, 0.0.18: "could not
-            return (f"meshpool's reader could not read part of {p.name} ({type(e).__name__}: {e}). The file itself "  # parse it")
-                    "opens: this is a limit of the reader, not a damaged file. Do not tell the user the file is "
-                    "broken; read it another way (python-pptx, python-docx or openpyxl in a command).")
-        return Unread(say("read.damaged", f"Could not read {p.name}: {type(e).__name__}: {e}", name=p.name))
+        swallowed(e, "docread._read")              # the parser's own words go to the log: a person and a model get what to do
+        if isinstance(e, MORE.Plain):
+            return Unread(f"Could not read {p.name}: {e}")
+        if isinstance(e, PermissionError):
+            return MORE.not_allowed(p)
+        if (ext == ".xls" and MORE.xls_locked(p)) or "encrypted" in str(e).lower():
+            return MORE.with_password(p)
+        out = _pdf_plain(p, pages) if fn is _pdf else ""
+        # the reader's limit, not a broken file (Daniel, 0.0.18: "could not parse it"); XML that ends in the middle is one,
+        # and every parser's error for it is a SyntaxError
+        if not out and ext in OOXML and _opens(p) and not isinstance(e, SyntaxError):
+            return (f"meshpool's reader could not read part of {p.name}. The file itself opens: this is a limit of the reader, not a "
+                    "damaged file. Do not tell the user the file is broken; read it another way (python-pptx, python-docx or openpyxl "
+                    "in a command).")
+        if not out:
+            return MORE.damaged(p)
+    if fn in (_docx, _pptx, _xlsx, _odf, _rtf, _epub) and not _FRAME.sub("", out).strip():
+        n = _pictures_in(p)
+        if n == 0 or (n > 0 and ext not in (".docx", ".pptx")):      # for those two the note below says where the pictures are
+            return MORE.no_text(p, n)
     if len(out) > max_chars and fn is _pdf:
         out = _cut_pages(out, max_chars)
     elif len(out) > max_chars:
@@ -279,6 +296,22 @@ def _read(p: Path, max_chars: int, sheet, pages, lang: str, ocr: str) -> str:
         except Exception as _e:  # noqa: BLE001 - the note is extra; the text stands without it
             swallowed(_e, "docread._extract")
     return out
+
+
+# what the readers write around a document's own words
+_FRAME = re.compile(r"(?m)^(?:# .*|\d+ slides.*|## Slide \d+: \(no title\).*|Sheets: .*|## Sheet: .*|\(empty\))$")
+
+
+def _pictures_in(p: Path) -> int:
+    """How many pictures an Office file holds; -1 when it has a chart or a drawing, which the reader says nothing about."""
+    try:
+        with zipfile.ZipFile(p) as z:
+            names = z.namelist()
+    except (OSError, zipfile.BadZipFile):
+        return 0
+    if any(re.search(r"/(?:charts|diagrams|embeddings)/", n) for n in names):
+        return -1
+    return sum(bool(re.search(r"(?:^|/)(?:media|Pictures)/[^/]+$", n)) for n in names)
 
 
 def _opens(p: Path) -> bool:
@@ -367,8 +400,34 @@ def _cut_pages(out: str, max_chars: int) -> str:
                   f"Ask for the rest with pages=\"{seen[-1]}-{min(n, last + PDF_PAGES)}\".]")
 
 
+def _pdf_plain(p: Path, pages: str | None) -> str:
+    """The text of a PDF that pypdf can't open and PDFium can (browsers use it, so the person sees a good file); ""
+    when there is none."""
+    from meshpool_harness import pdfium_lock as PL
+    try:
+        with PL.document(p) as doc:
+            n = len(doc)
+            idx = _page_set(pages, n)
+            head = f"# {p.name}\n{n} pages\n" + (f"\n{_first_part(PDF_PAGES, n)}\n" if not pages and n > PDF_PAGES else "")
+            texts = []
+            for i in idx[:PDF_PAGES]:
+                page = doc[i]
+                try:
+                    tp = page.get_textpage()
+                    texts.append((i, (tp.get_text_range() or "").replace("\r\n", "\n").strip()))
+                    tp.close()
+                finally:
+                    page.close()
+    except Exception as e:  # noqa: BLE001 - nobody here opens it
+        swallowed(e, "docread._pdf_plain")
+        return ""
+    return head + "\n".join(f"\n## Page {i + 1}\n{t}" for i, t in texts) if any(t for _, t in texts) else ""
+
+
 def _pdf(p: Path, pages: str | None = None, lang: str = "auto", ocr_mode: str = "auto") -> str:
     from meshpool_harness import pdfium_lock as PL
+    if MORE.cut_short(p):
+        return MORE.damaged(p)
     with PL.reader(p) as r:                        # the app's one shared reader of this file, not a new one per read
         return _pdf_read(r, p, pages, lang, ocr_mode)
 
@@ -380,7 +439,7 @@ def _pdf_read(r, p: Path, pages: str | None, lang: str, ocr_mode: str) -> str:
         except Exception:  # noqa: BLE001
             ok = 0
         if not ok:
-            return f"{p.name} is password-protected."
+            return MORE.with_password(p)
     n = len(r.pages)
     meta = r.metadata or {}
     head = f"# {p.name}\n{n} pages" + (f", title: {meta.get('/Title')}" if meta.get("/Title") else "") + "\n"
@@ -438,6 +497,8 @@ def _pdf_read(r, p: Path, pages: str | None, lang: str, ocr_mode: str) -> str:
                 head += "\nOnly the first 40 pages were read with OCR; ask for specific pages for the rest.\n"
         except Exception as e:  # noqa: BLE001
             if blank:
+                if len(blank) == n and set(MORE.pdf_pages(p)[1]) == {"blank"}:
+                    return MORE.no_text(p)                 # empty pages, no scan
                 head += (f"\n{len(blank)} of {len(idx)} pages have no text layer (probably scanned) and OCR did not "
                          f"run: {e}.\n")
             elif ocr_mode == "always":

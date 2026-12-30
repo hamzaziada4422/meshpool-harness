@@ -24,14 +24,14 @@ def locked(p: Path) -> str:
             from pypdf import PdfReader
             r = PdfReader(str(p))
             if r.is_encrypted and not int(r.decrypt("")):
-                return f"{p.name} is password-protected. Ask the user for a copy without the password."
+                return str(docread.MORE.with_password(p))
         except Exception:  # noqa: BLE001 - a damaged PDF: the conversion says so
             return ""
     if ext in (".odt", ".ods", ".odp"):
         try:
             with zipfile.ZipFile(p) as z:
                 if b"encryption-data" in z.read("META-INF/manifest.xml"):
-                    return f"{p.name} is password-protected. Ask the user for a copy without the password."
+                    return str(docread.MORE.with_password(p))
         except (OSError, KeyError, zipfile.BadZipFile):
             return ""
     return ""
