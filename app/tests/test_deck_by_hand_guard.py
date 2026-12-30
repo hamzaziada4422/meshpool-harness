@@ -4,6 +4,7 @@ said that every such script is refused and the slides engine builds the deck."""
 import re
 import json
 import os
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -58,8 +59,10 @@ def test_every_call_in_the_note_works_as_written(tmp_path):
     wb.active["C9"], wb.active["C12"] = 8900000, 0.183
     wb.active["C12"].number_format = "0.0%"
     wb.save(tmp_path / "pl.xlsx")
+    temp = tmp_path / "temp"                                  # save() leaves its figures in the temp folder: not in the app's own
+    shutil.copytree(APP / "defaults" / "skills" / "slides", temp, ignore=shutil.ignore_patterns("__pycache__", "meshpool-figures"))
     r = subprocess.run([sys.executable, "-c", head + code + "\nd.save('x.pptx')"], cwd=tmp_path, capture_output=True, text=True,
-                       env={**{k: v for k, v in os.environ.items() if k != "PYTHONPATH"}, "TMPDIR": str(APP / "defaults" / "skills" / "slides")})
+                       env={**{k: v for k, v in os.environ.items() if k != "PYTHONPATH"}, "TMPDIR": str(temp)})
     assert r.returncode == 0, r.stderr                         # from any folder: "No module named 'deck'" cost the credit case a turn
     assert len(Presentation(tmp_path / "x.pptx").slides) == 3 and "d.figures()" not in r.stdout, r.stdout
     said = {k: next(x for x in lines if k in x) for k in ("d.figures(", "p.numbers(")}
