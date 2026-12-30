@@ -192,10 +192,25 @@ def test_an_error_that_is_meant_or_caught_is_no_fault(cell, tmp_path):
 
 
 @needs_office
-@pytest.mark.parametrize("cell, word", [('=BDP("ACME US Equity","PX_LAST")', "BDP"), ("=[1]Budget!$B$4", "another file"), ("=_xlfn.NOTYETKNOWN(Model!B5)", "NOTYETKNOWN")])
+@pytest.mark.parametrize("cell, word", [('=BDP("ACME US Equity","PX_LAST")', "BDP"), ("=_xlfn.NOTYETKNOWN(Model!B5)", "NOTYETKNOWN")])
 def test_what_only_this_computer_can_not_work_out_is_no_fault_of_the_file(cell, word, tmp_path):
     got, text = _report(tmp_path, _with(("Summary", "B5", cell)))
     assert got["findings"] == [] and any(word in x["what"] + x["why"] and "Summary!B5" in x["why"] for x in got["not_checked"]), text
+
+
+@needs_office
+def test_a_link_to_another_file_is_asked_about_and_named_as_not_checked(tmp_path):
+    """The figure can't be checked and may be missing on another computer: a question, as at the end of a turn, never a fault."""
+    got, text = _report(tmp_path, _with(("Summary", "B5", "=[1]Budget!$B$4")))
+    assert [(f["where"], f["level"], f["kind"]) for f in got["findings"]] == [("Summary!B5", "question", "link to another file")], text
+    assert "Nothing wrong found" in text and "Summary!B5 reads another file, which was not opened" in text, text
+
+
+@needs_office
+def test_each_kind_looked_for_is_named_once(tmp_path):
+    line = next(x for x in _report(tmp_path, _with(("Summary", "B5", "=Model!B5")))[1].splitlines() if x.startswith("- looked for: "))
+    kinds = line.partition(": ")[2].split(", ")
+    assert len({k.rstrip("s") for k in kinds}) == len(kinds), line
 
 
 CIRCLE = [("Model", f"{c}8", f"=-AVERAGE({c}11,{c}13)*Inputs!$B$5") for c in "BCDEFG"] + [("Model", f"{c}12", f"=-Inputs!$B$7+{c}10*0.1") for c in "BCDEFG"]

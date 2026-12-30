@@ -156,7 +156,7 @@ class _Audit:
             if any(re.search(pat, n) for n in names):
                 self.left(what, "they are in the file and were not read")
         if self.b is not None:
-            out["also"] = (["circular references"] if self.none else ["error values", "circular references", "balance sheets that don't balance", "checks that fail"])
+            out["also"] = (["circular reference"] if self.none else ["error values", "circular reference", "balance sheets that don't balance", "checks that fail"])
 
     # ---- findings of the audit itself
     def say(self, rule: str, kind: str, cells: list, said: str, why: str, should: str, level: str = "fault", hit: list = (), unknown: str = "") -> None:
@@ -588,7 +588,7 @@ def words(got: dict) -> str:
     out += ["", "Checked", f"- {_n(len(sheets), 'sheet')} ({', '.join(sheets[:12])}{' and more' if len(sheets) > 12 else ''}), {_n(got.get('formulas', 0), 'formula')} in {_n(got.get('cells', 0), 'filled cell')}"]
     if hidden:
         out.append(f"- hidden {'sheet' if len(hidden) == 1 else 'sheets'} read too: {', '.join(hidden[:12])}{' and more' if len(hidden) > 12 else ''}")
-    kinds = [*got["checked"], *got.get("also", [])]
+    kinds = list(dict.fromkeys([*got["checked"], *got.get("also", [])]))
     if kinds:
         out.append(f"- looked for: {', '.join(kinds)}")
     if got["not_checked"]:
