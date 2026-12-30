@@ -520,7 +520,7 @@ Not shown in Settings. The description is the code's own comment where the setti
 | `MH_TIDY_OUTPUTS` | `1` | `agent/office_mcp_server.py`, `agent/tidy.py` | 0 stops the end-of-turn tidy that moves helper scripts and scratch files out of the user's folder |
 | `MH_TIMING_LOG` |  | `api.py`, `core/loop.py` | where the time goes: model calls vs tools (MH_TIMING_LOG) |
 | `MH_TODO` |  | `cli.py`, `core/loop.py`, `engines/code/engine.py` | The benchmarked flag set for the code and browser engines of `meshpool run` (run C in docs/BENCHMARKS.md). |
-| `MH_TOOL_CHARS` | empty | `core/context.py` | Agent tool result limit in characters (at least 600). Default: 16,000, or 8,000 below 65,536 tokens. The Code chat shell has its own limit. |
+| `MH_TOOL_CHARS` | empty | `core/context.py` | Agent tool result limit in characters (at least 600; capped at 8,000 below 65,536 tokens). Default: 16,000. The Code chat shell has its own limit. |
 | `MH_TRACE_BLOBS` | `1` | `core/runtrace.py` | 0 keeps full request and reply bodies out of the run trace's blobs folder; the trace lines are still written. |
 | `MH_TRACE_BLOB_MAX` | `2000000` | `core/runtrace.py` | Largest body in characters kept as one blob in the run trace (default 2000000, at least 1000). |
 | `MH_TRAFILATURA` | `1` | `web.py` | 1 extracts page text with Trafilatura; 0 uses the built-in extractor. |

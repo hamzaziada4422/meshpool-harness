@@ -561,13 +561,15 @@ def max_output(win: int, wanted: int | None) -> int:
 
 
 def agent_tool_chars(win: int, calls: int = 1) -> int:
-    raw = os.environ.get("MH_TOOL_CHARS", "")  # Agent tool result limit in characters (at least 600). Default: 16,000, or 8,000 below 65,536 tokens. The Code chat shell has its own limit.
+    raw = os.environ.get("MH_TOOL_CHARS", "")  # Agent tool result limit in characters (at least 600; capped at 8,000 below 65,536 tokens). Default: 16,000. The Code chat shell has its own limit.
     try:
         cap = int(raw)
     except ValueError:
         cap = 0
     if cap < 600:
-        cap = 16_000 if win >= 65_536 else 8_000
+        cap = 16_000
+    if win < 65_536:
+        cap = min(cap, 8_000)
     share = int(win * CHARS_PER_TOKEN / (4 * max(1, calls)))
     return tool_output_chars(win, min(cap, max(8000, share)))
 

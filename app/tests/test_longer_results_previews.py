@@ -1,6 +1,7 @@
 """Tool previews, saved files, and shortening after a context error."""
 import errno
 import os
+import re
 from pathlib import Path
 
 import pytest
@@ -78,9 +79,12 @@ def test_a_wrapped_result_keeps_the_original_file_and_lines(tmp_path, monkeypatc
 
     def run(call, state, cut=False):
         result = agent.ws._cap(source, "mcp")
-        note, path = _saved(result)
+        _, path = _saved(result)
+        body = result[:result.rindex("[read_file ")]
+        note = re.search(r"\n\.\.\. \[\d+ chars truncated.*?\] \.\.\.\n", body)
+        assert note
         start = source.count("\n", 0, note.start()) + 1
-        end = source.count("\n", 0, len(source) - len(result[note.end():]) - 1) + 1
+        end = source.count("\n", 0, len(source) - len(body[note.end():]) - 1) + 1
         outputs[call["id"]] = (C.mark_untrusted(result, "connected app") + hook, path, start, end)
         return outputs[call["id"]][0]
 
@@ -117,78 +121,64 @@ def test_a_quoted_notice_stays_with_the_result(tmp_path, monkeypatch):
     assert len(list(agent.ws.run_dir.glob("out_*"))) == 7
 
 
-def test_hard_shortening_keeps_the_file_named_in_the_removed_notice(tmp_path, monkeypatch):
+def test_hard_shrink_context_keeps_file_line_on_12000_char_result(tmp_path, monkeypatch):
     agent = _agent(tmp_path, monkeypatch, 65_536)
-    quoted = "\n... [4000 chars truncated; read_file path=out_001_bash.txt reads it; full output in out_001_bash.txt] ...\n"
-    source = "An old result said:" + quoted + _text(20_000)
-    monkeypatch.setattr(agent, "compact_now", lambda: None)
-    monkeypatch.setattr(agent, "_guarded_tool",
-                        lambda call, state, cut=False: C.mark_untrusted(agent.ws._cap(source, "mcp"), "connected app")
-                        + "\n[Hook] Log read finished.")
+    agent.ws.max_tool_chars = 16_000
+    source = _text(12_000)
+    capped = agent.ws._cap(source, "bash")
+    _, path = _saved(capped)
+    last_line = capped.splitlines()[-1]
+    assert last_line == f"[nothing cut; read_file path={path.name} reads it; full output in {path}]"
+    assert path.read_text(encoding="utf-8") == source
 
-    def reject(body):
-        raise RuntimeError("HTTP 400: This model's maximum context length is 65536 tokens")
-
-    sent = _script(agent, _calls("mcp__web__fetch", 1), reject, retry=True)
-    assert _turn(agent) == "Done."
-    first, retry = sent[1][0], sent[2][0]
-    first_saved = _saved(first[first.index(quoted) + len(quoted):])[1]
-    assert first_saved.read_text() == source
-    cut_path = Path(retry.split("full output in ")[-1].split("]")[0])
-    assert cut_path != first_saved and cut_path.parent == agent.ws.run_dir
-    assert cut_path.read_text() == first
-    assert quoted in retry
-    assert retry == (first[:3000] + f"\n... [{len(first) - 6000} chars cut: the conversation was over the model's context"
-                     f"; read_file path={cut_path.name} reads it; full output in {cut_path}] ...\n" + first[-3000:])
+    msgs = [_calls("bash", 1, {"command": "cat log"}),
+            {"role": "tool", "tool_call_id": "a0", "content": capped}]
+    C._shrink_context(msgs, 0, hard=True)
+    cut = msgs[-1]["content"]
+    assert "chars cut: the conversation was over the model's context" in cut
+    assert cut.splitlines()[-1] == last_line
+    assert path.read_text(encoding="utf-8") == source
 
 
-def test_hard_cut_saves_whole_result_ignores_quoted_notice_and_does_not_resave(tmp_path, monkeypatch):
-    agent = _agent(tmp_path, monkeypatch, 65_536)
-    whole = _text(12_000)
-    quoted = "\n... [4000 chars truncated; read_file path=out_001_bash.txt reads it; full output in /old/out_001_bash.txt] ...\n"
-    with_quoted = _text(8_300) + quoted + _text(3_500)
-    monkeypatch.setattr(agent, "compact_now", lambda: None)
-    monkeypatch.setattr(agent, "_guarded_tool", lambda call, state, cut=False: agent.ws._cap(whole, "bash"))
+def test_single_line_20000_chars_recommends_no_line_range(tmp_path):
+    ws = T.Workspace(str(tmp_path / "proj"), str(tmp_path / "run"))
+    ws.max_tool_chars = 16_000
+    source = "x" * 20_000
+    out = ws._cap(source, "bash")
+    last_line = out.splitlines()[-1]
+    _, path = _saved(last_line)
+    assert last_line == f"[read_file path={path.name} reads it; full output in {path}]"
+    assert path.read_text(encoding="utf-8") == source
+    assert "chars truncated]" in out
+    assert "start/end" not in out and "lines " not in out
+    assert len(out) <= ws.max_tool_chars + len(last_line)
 
-    def reject(body):
-        raise RuntimeError("HTTP 400: This model's maximum context length is 65536 tokens")
 
-    sent = _script(agent, _calls("bash", 1, {"command": "cat log"}), reject, retry=True)
-    assert _turn(agent) == "Done."
-    first, retry = sent[1][0], sent[2][0]
-    assert first == whole
-    saved = Path(retry.split("full output in ")[1].split("]")[0])
-    assert saved.read_text() == whole
-    assert f"read_file path={saved.name} reads it; full output in {saved}]" in retry
-
-    # A quoted older notice near the end of the cut middle must not be named instead of the new file.
-    saves = []
-    real_save = agent.ws._save_output
-
-    def spy_save(text, label):
-        path = real_save(text, label)
-        saves.append(path)
-        return path
-
-    msgs = [{"role": "assistant", "content": "", "tool_calls": []},
-            {"role": "tool", "tool_call_id": "q1", "content": with_quoted}]
-    C._shrink_context(msgs, 0, hard=True, save=spy_save)
-    after_first = msgs[-1]["content"]
-    assert len(saves) == 1
-    new_path = Path(after_first.split("full output in ")[-1].split("]")[0])
-    assert new_path == saves[0] and new_path.name != "out_001_bash.txt"
-    assert new_path.read_text() == with_quoted
-
-    # A repeated hard cut does not save again when the message is already short enough.
-    C._shrink_context(msgs, 0, hard=True, save=spy_save)
-    assert len(saves) == 1 and msgs[-1]["content"] == after_first
-
-    # If saving fails, the cut text matches main (no file named).
-    fail_msgs = [{"role": "assistant", "content": "", "tool_calls": []},
-                 {"role": "tool", "tool_call_id": "f1", "content": whole}]
-    C._shrink_context(fail_msgs, 0, hard=True, save=lambda text, label: None)
-    assert fail_msgs[-1]["content"] == (
-        whole[:3000] + "\n... [6000 chars cut: the conversation was over the model's context] ...\n" + whole[-3000:])
+def test_crlf_at_cut_boundaries_is_not_split(tmp_path):
+    ws = T.Workspace(str(tmp_path / "proj"), str(tmp_path / "run"))
+    ws.max_tool_chars = 16_000
+    # 10,000 CRLF pairs (20,000 chars): every odd index is \n preceded by \r, so any symmetric odd cut hits \r|\n
+    # on both head and tail. Test both even and odd lengths so both boundaries are exercised.
+    for extra in ("", "a"):
+        source = extra + "\r\n" * 10_000
+        out = ws._cap(source, "bash")
+        _, path = _saved(out)
+        assert path.read_bytes().decode("utf-8") == source
+        body = out[:out.rindex("[read_file ")]
+        mid = re.search(r"\n\.\.\. \[\d+ chars truncated.*?\] \.\.\.\n", body)
+        assert mid, f"missing middle notice in {out!r}"
+        head, tail = body[:mid.start()], body[mid.end():]
+        assert not head.endswith("\r"), "head cut split CRLF"
+        assert not tail.startswith("\n"), "tail cut split CRLF"
+        # Verify the cut also handles a targeted CRLF landing directly on head and tail boundaries.
+    probe = "a" * 7900 + "\r\n" + "b" * 4196 + "\r\n" + "c" * 7900
+    assert len(probe) == 20_000
+    out_probe = ws._cap(probe, "bash")
+    body_probe = out_probe[:out_probe.rindex("[read_file ")]
+    mid_probe = re.search(r"\n\.\.\. \[\d+ chars truncated.*?\] \.\.\.\n", body_probe)
+    assert mid_probe
+    assert not body_probe[:mid_probe.start()].endswith("\r")
+    assert not body_probe[mid_probe.end():].startswith("\n")
 
 
 def test_wide_characters_cap_rule(tmp_path):
@@ -206,9 +196,12 @@ def test_wide_characters_cap_rule(tmp_path):
     # Up to 8,000 characters are always shown as on main, even when 4 bytes each.
     assert ws._cap("𰻞" * 8_000, "bash") == "𰻞" * 8_000
 
-    # 12,000 ASCII characters are shown whole.
+    # 12,000 ASCII characters are shown whole, with the saved file named on the last line.
     ascii_text = "a" * 12_000
-    assert ws._cap(ascii_text, "bash") == ascii_text
+    out_ascii = ws._cap(ascii_text, "bash")
+    ascii_path = _saved(out_ascii)[1]
+    assert out_ascii == f"{ascii_text}\n[nothing cut; read_file path={ascii_path.name} reads it; full output in {ascii_path}]"
+    assert ascii_path.read_text() == ascii_text
 
     # A few wide characters: more than on main, within 16,000 UTF-8 bytes. Many of them: as on main.
     few, many = "aaa𰻞" * 3_000, "a𰻞" * 6_000

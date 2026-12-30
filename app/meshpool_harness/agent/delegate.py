@@ -656,10 +656,6 @@ class Delegation:
                         for o, n in forms:
                             summ = summ.replace(o, n)
                         rec["summary"] = summ
-                        for f in keep.glob("out_*_cut.txt"):
-                            text = f.read_text(encoding="utf-8", errors="replace")
-                            if out_dir in text:
-                                f.write_text(text.replace(out_dir, str(keep)), encoding="utf-8")
                     except OSError:
                         pass
                 shutil.rmtree(a.dir, ignore_errors=True)

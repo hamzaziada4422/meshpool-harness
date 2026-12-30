@@ -1676,45 +1676,42 @@ class Workspace:
             env["PYTHONPATH"] = app + (os.pathsep + env["PYTHONPATH"] if env.get("PYTHONPATH") else "")
         return env
 
-    def _cut_output(self, text: str, cap: int, path: Path | None, more: str) -> str:
-        keep = cap // 2 if cap > MAX_TOOL_CHARS else max(250, int(cap * 0.375))
-        saved = str(path) if path else ""
-        while True:
-            cut = len(text) - 2 * keep
-            where = ""
-            if path:
-                where = f"; read_file path={path.name} reads it; "
-                if cap > MAX_TOOL_CHARS:
-                    start = text.count("\n", 0, keep) + 1
-                    end = text.count("\n", 0, len(text) - keep - 1) + 1
-                    where += f"use start/end for lines {start}-{end}; "
-                where += f"full output in {saved}"
-            notice = f"\n... [{cut} chars truncated{where}{'.' + more if more else ''}] ...\n"
-            room = cap - len(notice)
-            if 2 * keep <= room or not keep or cap <= MAX_TOOL_CHARS:
-                return text[:keep] + notice + text[len(text) - keep:]
-            if room < 300 and path and saved != path.name:
-                saved = path.name                # a very long folder name
-            else:
-                keep = max(0, room // 2)
-
     def _cap(self, text: str, label: str) -> str:
         text = _squeeze(clean(text))
         cap = self.max_tool_chars
-        if cap > MAX_TOOL_CHARS and not text.isascii():
-            # Wide characters can take several tokens each: above the usual limit the room is counted in UTF-8 bytes.
-            room = cap // 2
-            if len(text) > cap or len(text.encode("utf-8")) > cap:
-                keep = min(cap, len(text)) // 2
-                head = text[:keep].encode("utf-8")[:room].decode("utf-8", "ignore")
-                tail = text[-keep:].encode("utf-8")[-room:].decode("utf-8", "ignore")
-                cap = max(MAX_TOOL_CHARS, 2 * min(len(head), len(tail)))
-        if len(text) <= cap:
+        if len(text) <= min(cap, MAX_TOOL_CHARS):
             return text
-        more = {"read": " Read the rest with read_file start/end.", "grep": " Narrow the pattern or the path.",
-                "glob": " Use a narrower pattern."}.get(label, "") if cap < MAX_TOOL_CHARS else ""
-        # Keep the path last in the notice so a report can cite it.
-        return self._cut_output(text, cap, self._save_output(text, label), more)
+        if cap > MAX_TOOL_CHARS and not text.isascii() and (len(text) > cap or len(text.encode("utf-8")) > cap):
+            # Wide characters can take several tokens each: above the usual limit the room is counted in UTF-8 bytes.
+            room, keep = cap // 2, min(cap, len(text)) // 2
+            head = text[:keep].encode("utf-8")[:room].decode("utf-8", "ignore")
+            tail = text[-keep:].encode("utf-8")[-room:].decode("utf-8", "ignore")
+            cap = max(MAX_TOOL_CHARS, 2 * min(len(head), len(tail)))
+        path = self._save_output(text, label)
+        if cap <= MAX_TOOL_CHARS:
+            head = tail = HEAD if cap >= MAX_TOOL_CHARS else max(250, int(cap * 0.375))
+            more = {"read": " Read the rest with read_file start/end.", "grep": " Narrow the pattern or the path.",
+                    "glob": " Use a narrower pattern."}.get(label, "") if cap < MAX_TOOL_CHARS else ""
+            where = f"; read_file path={path.name} reads it; full output in {path}" if path else ""
+            return (text[:head] + f"\n... [{len(text) - head - tail} chars truncated{where}"
+                    f"{'.' + more if more else ''}] ...\n" + text[-tail:])
+        # Keep the saved file on the last line so hard context cuts preserve it ("full output in <path>]").
+        footer = (("" if text.endswith("\n") else "\n")
+                  + f"[read_file path={path.name} reads it; full output in {path}]") if path else ""
+        if len(text) <= cap:                     # nothing is missing: said, so that it is not read again
+            return text + footer.replace("[", "[nothing cut; ", 1)
+        keep = cap // 2
+        while True:
+            head, tail_start = keep, len(text) - keep
+            head -= int(bool(head) and text[head - 1:head + 1] == "\r\n")
+            tail_start += int(text[tail_start - 1:tail_start + 1] == "\r\n")
+            start, end = text.count("\n", 0, head) + 1, text.count("\n", 0, tail_start - 1) + 1
+            lines = f"; use start/end for lines {start}-{end}" if path and end > start else ""
+            notice = f"\n... [{tail_start - head} chars truncated{lines}] ...\n"
+            room = cap - len(notice) - len(footer)
+            if head + (len(text) - tail_start) <= room or not keep:
+                return text[:head] + notice + text[tail_start:] + footer
+            keep = max(0, room // 2)
 
     def _save_output(self, text: str, label: str) -> Path | None:
         try:                                     # the task may delete .run (e.g. git clean): recreate it

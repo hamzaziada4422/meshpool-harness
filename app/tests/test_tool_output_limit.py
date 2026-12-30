@@ -77,10 +77,10 @@ def _turn(agent):
 
 
 def _saved(out):
-    note = re.search(r"\n\.\.\. \[(\d+) chars truncated; read_file path=(\S+) .*?full output in (.*?\.txt)"
-                     r"(?:\. Read the rest with read_file start/end\.)?\] \.\.\.\n", out)
+    note = re.search(r"read_file path=(\S+) reads it; full output in (.*?\.txt)"
+                     r"(?:\. Read the rest with read_file start/end\.)?\]", out)
     assert note, "the result should name its saved file"
-    return note, Path(note[3])
+    return note, Path(note[2])
 
 
 @pytest.mark.parametrize(("win", "caps"), [(32_768, [8000] * 4), (65_536, [16_000, 16_000, 9557, 8000]),
@@ -124,8 +124,12 @@ def test_tools_with_their_own_limits_do_not_take_a_share(tmp_path, monkeypatch):
     monkeypatch.setattr(agent, "_guarded_tool", run)
     _script(agent, reply)
     _turn(agent)
-    assert _results(agent) == [source] * 9 + [preview] * 4
-    assert not list(agent.ws.run_dir.glob("out_*"))
+    results = _results(agent)
+    g0_path = _saved(results[0])[1]
+    assert results[0] == f"{source}[nothing cut; read_file path={g0_path.name} reads it; full output in {g0_path}]"
+    assert g0_path.read_text() == source
+    assert results[1:] == [source] * 8 + [preview] * 4
+    assert list(agent.ws.run_dir.glob("out_*")) == [g0_path]
 
 
 def test_a_model_switch_applies_to_the_next_step(tmp_path, monkeypatch):
@@ -141,7 +145,9 @@ def test_a_model_switch_applies_to_the_next_step(tmp_path, monkeypatch):
     sent = _script(agent, _calls("grep", 1, {"pattern": "x"}), switch)
     _turn(agent)
     first, second = _results(agent)
-    assert first == source and sent[1][0] == sent[2][0] == first
+    first_path = _saved(first)[1]
+    assert first == f"{source}[nothing cut; read_file path={first_path.name} reads it; full output in {first_path}]"
+    assert first_path.read_text() == source and sent[1][0] == sent[2][0] == first
     assert len(second) <= 8000 and _saved(second)[1].read_text() == source
 
 
@@ -159,8 +165,12 @@ def test_a_filtered_reply_keeps_results_already_sent(tmp_path, monkeypatch):
 
     sent = _script(agent, _calls("bash", 2, {"command": "cat log"}), filtered)
     _turn(agent)
-    assert sent[1:] == [[source] * 2, [source] * 2]
-    assert _results(agent) == [source] * 2
+    results = _results(agent)
+    assert len(results) == 2 and sent[1:] == [results, results]
+    for out in results:
+        path = _saved(out)[1]
+        assert out == f"{source}\n[nothing cut; read_file path={path.name} reads it; full output in {path}]"
+        assert path.read_text() == source
 
 
 def test_short_reply_limit_keeps_two_results_whole(tmp_path, monkeypatch):
@@ -178,7 +188,11 @@ def test_short_reply_limit_keeps_two_results_whole(tmp_path, monkeypatch):
 
     sent = _script(agent, _calls("bash", 2, {"command": "cat log"}), finish)
     assert _turn(agent) == "Done."
-    assert sent[1] == [source] * 2
+    assert len(sent[1]) == 2
+    for out in sent[1]:
+        path = _saved(out)[1]
+        assert out == f"{source}\n[nothing cut; read_file path={path.name} reads it; full output in {path}]"
+        assert path.read_text() == source
 
 
 @pytest.mark.parametrize("cap", [12_000])
@@ -194,7 +208,11 @@ def test_result_limit_includes_the_whole_notice(tmp_path, monkeypatch, cap):
     monkeypatch.setattr(agent, "_guarded_tool", run)
     _script(agent, _calls("read_file", 1, {"path": "log.txt"}))
     _turn(agent)
-    assert results == [_text(cap)]
+    fit, = results
+    fit_path = _saved(fit)[1]
+    assert fit == f"{_text(cap)}[nothing cut; read_file path={fit_path.name} reads it; full output in {fit_path}]"
+    assert fit_path.read_text() == _text(cap)
+    assert len(fit) <= cap + len(fit.splitlines()[-1])
     out, = _results(agent)
     assert cap - 50 <= len(out) <= cap
     assert _saved(out)[1].read_text() == _text(20_000)
@@ -264,3 +282,71 @@ def test_a_failed_save_names_no_file(tmp_path, monkeypatch):
     out, = _results(agent)
     assert len(out) <= 16_000 and "chars truncated]" in out
     assert "read_file path=" not in out and "full output in" not in out
+    # When a result fits the extended cap and cannot be saved, the last line is left out.
+    agent.ws.max_tool_chars = 16_000
+    fit = _text(12_000)
+    assert agent.ws._cap(fit, "grep") == fit
+
+
+def test_fourteen_results_of_12000_chars_in_one_step_are_all_saved(tmp_path, monkeypatch):
+    agent = _agent(tmp_path, monkeypatch, 230_000)
+    sources = {f"a{i}": f"result-{i:02d}\n" + _text(12_000 - len(f"result-{i:02d}\n")) for i in range(14)}
+    assert len(set(sources.values())) == 14 and all(len(s) == 12_000 for s in sources.values())
+    monkeypatch.setattr(agent, "_guarded_tool",
+                        lambda call, state, cut=False: agent.ws._cap(sources[call["id"]], "bash"))
+    sent = _script(agent, _calls("bash", 14, {"command": "cat log"}))
+    assert _turn(agent) == "Done."
+    assert len(sent[1]) == 14
+    paths = set()
+    for i, out in enumerate(sent[1]):
+        source = sources[f"a{i}"]
+        last_line = out.splitlines()[-1]
+        _, path = _saved(last_line)
+        assert last_line == f"[nothing cut; read_file path={path.name} reads it; full output in {path}]"
+        assert path.exists() and path.read_text(encoding="utf-8") == source
+        assert out == source + ("" if source.endswith("\n") else "\n") + last_line
+        paths.add(path)
+    assert len(paths) == 14
+
+
+def test_mh_tool_chars_respects_small_window_and_ignores_invalid_values(monkeypatch):
+    monkeypatch.setenv("MH_TOOL_CHARS", "16000")
+    assert CTX.agent_tool_chars(32_768) <= 8_000
+    assert CTX.agent_tool_chars(32_768) == 8_000
+    assert CTX.agent_tool_chars(65_535) == 8_000
+    assert CTX.agent_tool_chars(65_536) == 16_000
+
+    monkeypatch.setenv("MH_TOOL_CHARS", "4000")
+    assert CTX.agent_tool_chars(32_768) == 4_000
+
+    for bad in ("599", "0", "-10", "not-a-number", ""):
+        monkeypatch.setenv("MH_TOOL_CHARS", bad)
+        assert CTX.agent_tool_chars(32_768) == 8_000
+        assert CTX.agent_tool_chars(65_536) == 16_000
+
+
+def test_main_and_below_caps_equal_fixed_main_output(tmp_path, monkeypatch):
+    def main_expected(text, cap, label, path):
+        if len(text) <= cap:
+            return text
+        head = tail = 3000 if cap >= 8000 else max(250, int(cap * 0.375))
+        more = {"read": " Read the rest with read_file start/end.", "grep": " Narrow the pattern or the path.",
+                "glob": " Use a narrower pattern."}.get(label, "") if cap < 8000 else ""
+        cut = len(text) - head - tail
+        if path is None:
+            return text[:head] + f"\n... [{cut} chars truncated{'.' + more if more else ''}] ...\n" + text[-tail:]
+        return (text[:head] + f"\n... [{cut} chars truncated; read_file path={path.name} reads it; full output in {path}"
+                f"{'.' + more if more else ''}] ...\n" + text[-tail:])
+
+    source = _text(20_000)
+    for cap, label in [(8000, "bash"), (8000, "read"), (4000, "read"), (4000, "grep"), (4000, "glob"), (600, "bash")]:
+        ws = T.Workspace(str(tmp_path / f"proj_{cap}_{label}"), str(tmp_path / f"run_{cap}_{label}"))
+        ws.max_tool_chars = cap
+        assert ws._cap(_text(cap), label) == _text(cap)
+        out = ws._cap(source, label)
+        path = ws.run_dir / f"out_001_{label}.txt"
+        assert out == main_expected(source, cap, label, path)
+        assert path.read_text(encoding="utf-8") == source
+
+        monkeypatch.setattr(ws, "_save_output", lambda *args: None)
+        assert ws._cap(source, label) == main_expected(source, cap, label, None)

@@ -1670,8 +1670,7 @@ def _shrink_args(messages: list, keep: int = 200) -> None:
 _SIZED = {"read_file", "grep", "glob", "bash", "bash_start", "bash_output", "shell", "run_tests", "trace"}
 
 
-def _shrink_context(messages: list, limit: int, hard: bool = False, keep_images: int = 0,
-                    save=None) -> None:
+def _shrink_context(messages: list, limit: int, hard: bool = False, keep_images: int = 0) -> None:
     """Make the conversation fit: elide older tool outputs, keeping fewer recent ones verbatim until it is under
     `limit`, then shorten long tool-call arguments. hard (the endpoint said the request is over the model's context):
     all of that at once, whatever the size, keeping only the outputs of the latest step."""
@@ -1681,10 +1680,8 @@ def _shrink_context(messages: list, limit: int, hard: bool = False, keep_images:
         for m in messages[last + 1:]:
             c = m.get("content")
             if m.get("role") == "tool" and isinstance(c, str) and len(c) > T.MAX_TOOL_CHARS:
-                path = save(c, "cut") if save else None
-                where = f"; read_file path={path.name} reads it; full output in {path}" if path else ""
                 m["content"] = (c[:T.HEAD] + f"\n... [{len(c) - T.HEAD - T.TAIL} chars cut: the conversation was "
-                                f"over the model's context{where}] ...\n" + c[-T.TAIL:])
+                                "over the model's context] ...\n" + c[-T.TAIL:])
         _shrink_args(messages)
         _drop_images(messages, keep=keep_images)
         return
@@ -8238,7 +8235,7 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
                         body["model"] = PV.split(body["model"])[1]
                         continue
                     self.compact_now()
-                    _shrink_context(self.messages, 0, hard=True, keep_images=2, save=self.ws._save_output)
+                    _shrink_context(self.messages, 0, hard=True, keep_images=2)
                     body = self._body()
                     body["model"] = PV.split(body["model"])[1]
                     if ctx_shrinks == 1:                   # said once, however many times it is shortened
@@ -8379,7 +8376,7 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
                             body = self._body()
                             body["model"] = PV.split(body["model"])[1]
                             continue
-                        _shrink_context(self.messages, 0, hard=True, keep_images=2, save=self.ws._save_output)
+                        _shrink_context(self.messages, 0, hard=True, keep_images=2)
                         lim = int(os.environ.get("MH_BIG_REQUEST", "3000000"))
                         if len(json.dumps(self._body())) > lim:
                             _drop_images(self.messages, keep=1)   # still too big: only the newest image stays
