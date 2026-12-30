@@ -145,10 +145,23 @@ def test_a_word_of_the_tables_alone_asks_for_no_file(text):
     "عدّل الخلية B4 في plan.xlsx", "Corrige la faute sur la diapositive 3 de board.pptx",
     "غيّر العنوان في board.pptx", "ضيف عمود للضريبة في sales.xlsx", "Ajoute une colonne TVA dans sales.xlsx",
     "Supprime la dernière diapositive de board.pptx", "Ändere Zelle B4 in plan.xlsx", "Füge in sales.xlsx eine Spalte für die Steuer hinzu",
-    "Cambia el título en board.pptx", "Añade una columna de IVA en sales.xlsx"])
+    "Cambia el título en board.pptx", "Añade una columna de IVA en sales.xlsx",
+    "غير العنوان في board.pptx", "افتح plan.xlsx وغير المبلغ في B4", "ممكن تعدل التاريخ في memo.docx", "شيل آخر صفحة من memo.docx", "ترجم memo.docx للإنجليزي",
+    "Peux-tu supprimer la colonne C de sales.xlsx ?", "Mets à jour les totaux dans sales.xlsx", "Kannst du in sales.xlsx die Spalte C löschen?", "Übersetze memo.docx ins Englische",
+    "¿Puedes cambiar el título de board.pptx?", "Traduce memo.docx al inglés"])
 def test_a_change_to_a_named_file_is_an_edit_and_nothing_new(text):
     assert CAP.edits("Change cell B4 in plan.xlsx") and CAP.needs("Change cell B4 in plan.xlsx") == []
     assert CAP.edits(text) and CAP.needs(text) == []
+
+
+@pytest.mark.parametrize("text", [
+    "الفواتير غير المدفوعة في sales.xlsx كام؟", "البيانات غير صحيحة في sales.xlsx", "ماذا حدث في plan.xlsx؟", "غيرت العنوان في board.pptx", "من غير المجموع في sales.xlsx كام",
+    "لخص memo.docx", "Welche andere Blätter hat sales.xlsx?", "Ich habe plan.xlsx geändert", "Wie kann ich in sales.xlsx eine Spalte löschen?", "¿Qué cambia entre a.xlsx y b.xlsx?",
+    "¿Cuál es la fila más baja de sales.xlsx?", "J'ai modifié sales.xlsx hier", "Comment ajouter une colonne dans sales.xlsx ?", "Résume memo.docx",
+    "Corrige le bug dans report.py", "عدل الكود في main.py", "What is the total in Edita results 2025.xlsx?"])
+def test_a_word_that_only_looks_like_a_change_is_no_edit(text):
+    """"غير" is also "not", "حدث" also "happened", "andere" is not "ändere"; done is not asked, and how to do it is a question."""
+    assert not CAP.edits(text) and CAP.needs(text) == []
 
 
 @pytest.mark.parametrize("text", ["ما هو أعلى رقم في sales.xlsx؟", "Quel est le total dans sales.xlsx ?", "Was steht in board.pptx?",

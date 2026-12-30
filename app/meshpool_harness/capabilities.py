@@ -92,6 +92,10 @@ _LATIN = [
     ("give me", r"(?:donne|envoie|envoye)[rz]?-(?:moi|nous)|(?:gib|schick) (?:mir|uns)|(?:dame|danos)(?= (?:una?|el|la|los|las)\b)|manda(?:me|nos)|envia(?:me|nos)"),
     ("save as", r"(?:enregistre|sauvegarde|speicher|guarda)\w{0,3}(?: \w+){0,3} (?:en|als|como|au format)"),
     ("convert", r"(?:converti(?:s|r|ssez)|transforme[rsz]?|exporte[rsz]?)(?:-(?:moi|le|la))?|wandle|wandeln?|umwandeln|konvertier(?:e|en)|exportier(?:e|en)|conviert(?:e|elo|eme)|convertir(?:lo|me)?|exporta(?:r|lo|me)?"),
+    # a change to a file that is there (edits)
+    ("change", r"(?:ajoute|supprime|enleve|retire|modifie|corrige|remplace|insere|renomme|deplace|trie|filtre|formate|surligne|arrondi[st]?|raccourci[st]?)[rsz]?|tradui(?:s|re|sez)|met(?:s|tre|tez) a jour|"
+               r"(?:änder|lösch|ersetz|korrigier|aktualisier|entfern|sortier|verschieb|formatier|übersetz|kürz|rund|markier|(?:hinzu|ein)?füg)(?:e|en)?|benenne|"
+               r"(?<!que )(?:cambi|añad|agreg|elimin|borr|corrig|corrij|reemplaz|sustitu[iy]|actualiz|modific|insert|orden|filtr|traduc|traduzc|rellen|quit|renombr|redonde|acort)(?:a|e|ar|er|ir)(?:me|lo|la)?|editar|editame"),
     # what is asked for
     ("word document", r"(?:fichiers?|documents?|archivos?|documentos?)(?: de)? word|word-(?:dokument|datei)(?:e|en|s)?|(?:en|als|im|au format|formato) word"),
     ("presentation", r"pr(?:ä|a|e)sent\w{1,3}ion(?:en|es|s)?|diaporamas?"),
@@ -125,6 +129,8 @@ _AR_SAID = [                                            # may carry "and", "so" 
     ("write", r"[اتن]كتب"), ("make", r"(?<!انا )[اتن]عمل(?! (?:في|لدي|مع)\b)|[تن]?(?:جهز|صمم)|(?<!من )[تن]?حضر(?! (?:ال)?(?:اجتماع|جلسة|حفل))|[اتن]نشيء?|ن?سوي?|تسوي(?!ه)|صغ|ابني?(?= ?لي)|"
                                       r"طلع|اعد(?! (?:قراء|المحاول|محاول|تشغيل|كتاب|صياغ|النظر))"),
     ("need", r"عايز(?:ة|ين)?|عاوز(?:ة|ين)?|محتاج(?:ة|ين)?|[ان]حتاج|[اني]ريد|ابغ[يا]|نبغي|(?<!من )(?<!عن )(?<!مع )(?<!الي )ابي|نبي|بد(?:ي|نا)|(?:(?:ال)?مطلوب|ممكن)(?= ?:| (?:عرض|تقرير|ملف|شيت|سلايد|مذكرة|خطاب))"),
+    ("change", r"[تن]?غير(?! (?:ال)?(?:م(?!بلغ|جموع|بيعات|يزاني|حتو|كان|عادل|خطط|صروف)|صحيح|ذلك|كاف|قابل|دقيق|واضح|نشط|خاضع|ضروري))(?<!من غير)|(?<!ما )(?<!ماذا )(?<!اللي )(?<!الذي )[تن]?حدث|"
+               r"[تن]?(?:عدل|صحح|صلح|بدل|رتب|ترجم|نسق|لون(?= ال))|ا?[تن]?(?:حذف|مسح|ستبدل|ضيف|ضف|ختصر|نقل|جعل)|شيل|زود|زد|خلي|حط|ضع|كبر|صغر|املا"),
     ("give me", r"(?:ا?عط|اد)ي?ني|هات(?:لي)?|(?:ارسل|ابعت|ابعث)ي? ?(?=لي|لنا)"),
     ("convert", r"حول(?=(?:ه|ها|لي)\b)|(?<=\n)حول|حول(?= .{1,60} (?:الي|ل) ?(?:ملف )?(?:pdf|word|excel|power|بي دي|وورد|اكسل|بور|باور|عرض))"),
 ]
@@ -180,7 +186,8 @@ def _english(t: str) -> str:
     long paste the start and the end: that is where the request stands, and it is read before every message goes out."""
     t = t if len(t) <= 40_000 else t[:20_000] + "\n" + t[-20_000:]
     t = re.sub(r"(?<=\w{3})(?<!résum)(?<!resum)ée?s?(?!\w)", "ed", unicodedata.normalize("NFC", t))     # "j'ai préparé" is done, "prépare" is asked
-    t = re.sub(r"(?<!\w)[وف]?حو\u0651[\u064b-\u0650]?ل(?=ه|ها|ي|لي|\s)", " convert ", t)            # with its sign the verb, not "about"
+    for verb, en in (("حول", "convert"), ("غير", "change")):               # with its sign the verb, not "about" or "not"
+        t = re.sub(rf"(?<!\w)[وف]?{verb[:2]}\u0651[\u064b-\u0650]?{verb[2]}(?=ها?|ي|لي|\s)", f" {en} ", t)
     t = "\n" + _fold(t)
     if _FRENCH.search(t):
         t = _RAPPORT.sub("report", t)
@@ -206,7 +213,8 @@ def edits(text: str) -> bool:
     """The message changes an office file that exists ("In inventory.xlsx add a Value column"): a named .xlsx, .docx or
     .pptx with an edit verb and no ask for a new file. That is edit_office_file's job (or python on the file), never
     the engines that build a file from nothing (make_spreadsheet, make_deck: minutes and many model calls)."""
-    return _edits(str(text or "").split(SEP)[0])
+    t = str(text or "").split(SEP)[0]
+    return _edits(t) or _edits(_english(t)) and not _QUESTION.search(_english(t))
 
 
 def _edits(t: str) -> bool:
