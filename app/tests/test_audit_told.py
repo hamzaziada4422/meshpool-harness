@@ -195,3 +195,22 @@ def test_an_edit_of_a_right_file_gets_no_word(name, tmp_path):
     wb = make()
     wb.worksheets[0]["H1"] = "Checked by the finance team"
     assert _real(tmp_path / "w", wb, "Add 'Checked by the finance team' in H1", was=make()) == ([], "")
+
+
+# ------------------------------------------------------------------------------------------------ languages
+FRENCH, ARABIC = "Construis-moi un modèle financier sur trois ans dans Excel", "ابن لي نموذجا ماليا لثلاث سنوات في إكسل"
+
+
+@pytest.mark.parametrize("said, lang", [
+    (FRENCH, "fr"), ("Ajoute une colonne au classeur", "fr"), ("corrige la marge dans model.xlsx pour 2027", "fr"), (ARABIC, "ar"), (BUILD, "en"), ("Build a DCF for Les Mills in Excel", "en"),
+    ("Haz un modelo de ventas para los tres años", "en"), ("Crea il modello con le vendite per anno", "en"), ("Erstelle ein Modell für die nächsten drei Jahre", "en"),
+    ("Faça um modelo de vendas para três anos ou mais", "en"), ("", "en")])
+def test_the_language_of_the_answer_is_the_persons(said, lang):
+    from meshpool_harness import filereply
+    assert filereply.language(said) == lang
+
+
+def test_every_kind_has_its_words_in_three_languages():
+    from meshpool_harness import filereply
+    for kind, words in filereply._SAY.items():
+        assert len(words) == 3 and all("{f}" in w and "—" not in w for w in words), kind
