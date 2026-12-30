@@ -195,6 +195,10 @@ def clear(out) -> None:
             pass
 
 
+# No pulse yet since the process started. Measured from the start of the process to its first beat (30 December 2026):
+# 0.5 s from a cold disk, 4.1 s on a ninth of one core, 6.5 s there without compiled files, 19.8 s with every file
+# 20 ms late as well, as on an old hard disk behind a virus scanner. The limit is six times the slowest.
+FIRST_BEAT_S = float(os.environ.get("OFFICE_FIRST_BEAT_S", "120"))
 FROZEN_S = float(os.environ.get("OFFICE_FROZEN_S", "120"))       # no pulse at all: the process is stuck
 CALL_HANG_S = float(os.environ.get("OFFICE_CALL_HANG_S", "900"))  # one model call longer than every client timeout
 STAGE_HANG_S = float(os.environ.get("OFFICE_STAGE_HANG_S", "900"))  # no stage, step or call change, none in flight
@@ -202,11 +206,12 @@ STAGE_HANG_S = float(os.environ.get("OFFICE_STAGE_HANG_S", "900"))  # no stage, 
 
 class Watch:
     """Judges a job's pulse in awake seconds (the runner's clock), so a laptop asleep mid-build is never a hang. Each
-    look() returns "" while the job is alive and moving, else why it is stuck, in words for the user."""
+    look() returns "" while the job is alive and moving, else why it is stuck, in words for the user. Make it when the
+    engine's process starts: a job waiting for its place has not started."""
 
     def __init__(self, out, clock):
         self.out, self.clock = Path(out), clock
-        self.ts = None
+        self.ts = None                              # the last beat seen; None until the first one
         self.ts_at = clock.elapsed()
         self.sig = None
         self.sig_at = clock.elapsed()
@@ -215,13 +220,19 @@ class Watch:
         self.last = {}
 
     def look(self) -> str:
-        hb = read(self.out)
+        hb = read(self.out) or self.last            # (one that cannot be read just now: as it was)
         now = self.clock.elapsed()
-        if not hb:                                  # an engine that never beat (an old one, or not started yet)
+        try:
+            beat = (hb.get("ts"), (self.out / HEARTBEAT).stat().st_mtime_ns)
+        except OSError:
+            beat = self.ts
+        if beat is None:                            # it has not beaten once: starting, or hung before it could
+            if now - self.ts_at > FIRST_BEAT_S:
+                return f"the engine gave no sign of life in its first {int(now - self.ts_at)} s"
             return ""
         self.last = hb
-        if hb.get("ts") != self.ts:
-            self.ts, self.ts_at = hb.get("ts"), now
+        if beat != self.ts:
+            self.ts, self.ts_at = beat, now
         sig = (hb.get("stage"), hb.get("stage_at"), hb.get("step"), hb.get("calls"))
         if sig != self.sig:
             self.sig, self.sig_at = sig, now

@@ -40,7 +40,7 @@ function routeMenu(anchor) {
 // "Summarized 12 earlier messages so the task can keep going." (agent/core.py) in the words of the chat.
 // A note's details hold nothing technical: a line that names a folder of saved copies (a checkpoint path) is left out.
 const plainDetail = t => String(t || "").split("\n").filter(l => !/[\/\\]checkpoints[\/\\]/.test(l)).join("\n").trim();
-const plainStatus = t => /^Making .{1,20} for about \$/.test(t) ? TW("pic.", t) ?? t : String(t || "").replace(/^Summarized \d+ earlier messages so the task can keep going( \(from the log only\))?\.$/, "Made room to keep going: the earlier steps are now a short summary.").replace(/^Noted for next time:/, T("note.noted")).replace(/^Waiting: the model is busy with other requests right now\. Yours starts as soon as there is room\.$/, T("wait.gate"));
+const plainStatus = t => /^Making .{1,20} for about \$/.test(t) ? TW("pic.", t) ?? t : /^meshpool started the .+ again, /.test(t) ? TW("job.again", t) ?? t : String(t || "").replace(/^Summarized \d+ earlier messages so the task can keep going( \(from the log only\))?\.$/, "Made room to keep going: the earlier steps are now a short summary.").replace(/^Noted for next time:/, T("note.noted")).replace(/^Waiting: the model is busy with other requests right now\. Yours starts as soon as there is room\.$/, T("wait.gate"));
 // Every account and billing link goes to the meshpool account sign-in (U-S1); a new user's "No key yet?" goes
 // to sign-up (MP_SIGNUP, U-OB1). Never to the chat site.
 const ACCOUNT_URL = "https://meshpool.ai/auth/signin";

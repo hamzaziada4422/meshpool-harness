@@ -5449,6 +5449,7 @@ def get(sid: str, no_mcp: bool = False) -> Session:
                 from meshpool_harness import job_notices as JN
                 from meshpool_harness.agent import office_jobs as OJ
                 OJ.settle(sid)
+                _say_lines(s, JN.lines(sid))
                 _say_failed_builds(s, JN.pending(sid))
             except Exception as _e:  # noqa: BLE001
                 swallowed(_e, "ui.agent_api.get.notices")
@@ -6213,6 +6214,8 @@ def _notice_pass() -> None:
     from meshpool_harness import job_notices as JN
     for sc in JN.recent_scopes():
         s = LIVE.get(sc)
+        if s is not None:
+            _say_lines(s, JN.lines(sc))
         if s is not None and getattr(s, "state", "idle") in _BUSY:
             continue                         # its turn is running: the agent reports it itself
         rows = [r for r in JN.pending(sc) if time.time() - float(r.get("ts") or 0) >= 15]
@@ -6231,6 +6234,16 @@ def _notice_pass() -> None:
 
 
 _SAY_LOCK = threading.Lock()
+
+
+def _say_lines(s, rows: list[dict]) -> None:
+    """What meshpool did with a build on its own (started it again after it stopped answering), said in the chat, each once."""
+    with _SAY_LOCK:
+        with s.lock:
+            said = {e.get("job_line") for e in s.events if e.get("job_line")}
+        for r in rows:
+            if r["id"] not in said:
+                s.emit({"type": "status", "text": r["say"], "job_line": r["id"]})
 
 
 def _say_failed_builds(s, rows: list[dict]) -> None:
