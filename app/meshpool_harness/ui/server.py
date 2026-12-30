@@ -482,57 +482,41 @@ def meshpool_gateway() -> str:
 _PREFERRED = ("meshpool-balanced", "meshpool-fast", "deepseek-v4.1-flash-economy")
 
 
-def _signin_models(base: str, key: str, timeout: float) -> tuple[list[str], list[str]]:
-    """The models the address lists for this key, and of those meshpool's own when the list has the service's form."""
+def _signin_models(base: str, key: str) -> list[str]:
+    """The models the address lists for this key. A list says what can be tried, never that the key is good."""
     import urllib.request
     from meshpool_harness import provider_setup as PS
-    from meshpool_harness import providers as PV
     from meshpool_harness.core import endpoint as EP
-    url = base.rstrip("/") + "/models"
     try:
-        req = urllib.request.Request(url, headers={"User-Agent": "Meshpool", **PS._headers("openai", key, base)})
-        with EP.urlopen(req, timeout, refuse_redirects=False) as got:        # follows on the same host only
-            data, moved = json.loads(got.read(4_000_000).decode("utf-8-sig", "replace")), got.geturl() != url
+        req = urllib.request.Request(base.rstrip("/") + "/models", headers={"User-Agent": "Meshpool", **PS._headers("openai", key, base)})
+        with EP.urlopen(req, 20, refuse_redirects=False) as got:             # follows on the same host only
+            return [m for m in (str(m.get("id") or "") for m in json.loads(got.read() or b"{}").get("data") or []) if m]
     except Exception as e:  # noqa: BLE001 - no list: the first check's answer stands
         swallowed(e, "ui.server._signin_models")
-        return [], []
-    data = data if isinstance(data, dict) else {}
-    listed = data.get("data") if isinstance(data.get("data"), list) else []
-    rows = [m for m in listed if isinstance(m, dict) and isinstance(m.get("id"), str) and m["id"]]
-    ids, known = [m["id"] for m in rows], {PV.DEFAULT_MODEL, *_PREFERRED}
-    ours = not moved and rows == listed and all(m.get("object") == "model" for m in rows) and data.get("object") == "list" and not data.get("error")
-    return ids, [m for m in ids if m in known or m.startswith("meshpool-")] if ours else []
+        return []
 
 
 def _signin_other_model(r: dict, base: str, key: str, chosen: str) -> tuple[dict, str]:
-    """The test message to the default model was refused, which can be about the model and not the key: (the result that
-    counts, the model to save, "" to leave it). A reply from another listed model proves the key; no wording is
-    interpreted. When the service itself fails (500 and above) its own model list is enough, as it needs a valid key."""
-    from meshpool_harness import provider_setup as PS
+    """The test message to the default model was refused or failed, which can be about the model and not the key: (the
+    result that counts, the model to save, "" to leave it). Only a reply from another listed model proves the key; no
+    wording is interpreted."""
     from meshpool_harness import providers as PV
-    failing = r.get("status", 0) >= 500
-    ids, own = _signin_models(base, key, 5 if failing else 20)
+    ids = _signin_models(base, key)
     provider, mine = PV.split(chosen)
     theirs = bool(chosen) and provider == "key"
     keep = chosen if theirs and mine in ids else ""                # a listed choice stays, whichever model replied
-    proved = {"ok": True, "kind": PS.parse(base).kind}
-    if failing:
-        if not own:
-            return r, ""
-        if keep or PV.DEFAULT_MODEL in own:
-            return proved, keep or (PV.DEFAULT_MODEL if theirs else "")      # one this account lacks would fail in every chat
-        return proved, next((m for m in _PREFERRED if m in own), own[0])
+    stays = not keep and r.get("status", 0) >= 500 and PV.DEFAULT_MODEL in ids       # it fails now and not for good
     if not r.get("missing_model"):
         ids = [m for m in ids if m != PV.DEFAULT_MODEL]            # it was refused, so it is not asked again
     best = [m for m in _PREFERRED if m in ids]
-    began = time.time()
+    began = time.monotonic()
     for name in list(dict.fromkeys([*(best or ids)[:1], *([mine] if keep and mine != PV.DEFAULT_MODEL else []), *best]))[:3]:
         got = test_connection({"MESHPOOL_API_KEY": key, "MESHPOOL_BASE_URL": base, "MH_MODEL": name}, fresh=True)
-        if got.get("ok") or own and got.get("status", 0) >= 500:
-            return got if got.get("ok") else proved, keep or name
+        if got.get("ok"):
+            return got, keep or ((PV.DEFAULT_MODEL if theirs else "") if stays else name)
         if got.get("status") in (401, 402) and not got.get("model_off"):       # about the key or the account itself
             return got, ""
-        if got.get("status") not in (400, 401, 403, 404) or time.time() - began > 20:
+        if not got.get("status") or time.monotonic() - began > 20:
             break
     return r, ""
 

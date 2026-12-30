@@ -1,5 +1,5 @@
-"""Sign-in when the default model is refused: a reply from another listed model proves the key, whatever the words of the
-refusal; the list alone does so only while the service itself fails."""
+"""Sign-in when the default model is refused or fails: a reply from another listed model proves the key, whatever the
+words of the refusal. The list only says which models there are; it never proves a key."""
 import http.client
 import http.server
 import io
@@ -41,11 +41,10 @@ FAULT = error(503, "Try again later.")
 OFF_401 = (401, {"error": {"code": "model_not_enabled", "message": "Switch to another one."}}, "")
 NO_LIST = [models(), models(status=503), models(DEFAULT, status=302), models(DEFAULT, status=401), models(DEFAULT, status=403),
            (200, None, ""), (0, None, "timeout"), (200, [{"id": DEFAULT}], ""), (200, {"models": [{"id": DEFAULT}, {"id": FAST}]}, ""),
-           (200, {"object": "list", "data": [DEFAULT, FAST]}, ""), (200, {"object": "list", "data": [{"name": FAST}, {"id": None}, {"id": 5}]}, ""),
+           (200, {"object": "list", "data": [DEFAULT, FAST]}, ""), (200, {"object": "list", "data": [{"name": FAST}, {"id": None}]}, ""),
            TimeoutError("The answer stopped half way."), http.client.IncompleteRead(b"")]
-NOT_OURS = [models(UNKNOWN), (200, {"object": "list", "data": [None, {"id": FAST, "object": "model"}]}, ""), models(DEFAULT, error={"message": "Access denied"}), models(FAST, object="proxy_status"), (200, {"data": [{"id": FAST}]}, ""),
-            (200, {"object": "list", "data": [{"id": FAST, "object": "route"}]}, ""),
-            (200, {"object": "list", "data": [{"id": FAST, "object": "model"}, {"id": "saved-model", "object": "route"}]}, "")]
+ANY_LIST = [models(DEFAULT, BALANCED, FAST), (200, {"object": "list", "data": [{"id": FAST, "object": "route"}]}, ""),
+            models(FAST, errors=[{"code": "invalid_api_key"}])]
 
 
 @pytest.fixture
@@ -112,7 +111,8 @@ GOOD = {"ok": True, "base_url": BASE, "spend": {"spent": 1.25, "budget": 5.0}}
     ([OFF, REPLY], models(DEFAULT, FAST, BALANCED), [BALANCED], BALANCED),
     ([OFF, OFF, REPLY], models(DEFAULT, FAST, BALANCED), [BALANCED, FAST], FAST),            # Balanced is off as well
     ([error(400, "Invalid model name passed in model=x"), REPLY], models(FAST), [FAST], FAST),
-    ([OFF, FAULT], models(FAST), [FAST], FAST),
+    ([OFF, FAULT, REPLY], models(BALANCED, FAST), [BALANCED, FAST], FAST),
+    ([MISSING, REPLY], (200, {"data": [{"id": 42}]}, ""), ["42"], "42"),
     ([OFF, OFF_401, REPLY], models(BALANCED, FAST), [BALANCED, FAST], FAST),                 # a 401 about the model, not the key
     ([OFF_401, REPLY], models(DEFAULT, FAST), [FAST], FAST),
     ([MISSING, REPLY], models(DEFAULT), [DEFAULT], DEFAULT),                                 # nothing else is listed: once more
@@ -141,18 +141,24 @@ def test_the_list_never_outweighs_a_refused_key(refusal, second, sign_in):
     assert len(calls) == (4 if second[0] == 403 else 3)
 
 
-@pytest.mark.parametrize("listed, model", [
-    (models(BALANCED, DEFAULT), DEFAULT),                          # the saved one is not on this account's list
-    (models(ECONOMY, FAST), FAST), (models(MAX), MAX),
+@pytest.mark.parametrize("listed, asked, model", [
+    (models(BALANCED, DEFAULT), BALANCED, DEFAULT),                # it fails now and not for good; the saved one is not listed
+    (models(ECONOMY, FAST), FAST, FAST), (models(MAX), MAX, MAX),
 ])
-def test_the_list_is_enough_while_the_service_fails(listed, model, sign_in):
-    reply, calls, writes = sign_in([FAULT], listed)
-    assert reply == GOOD and calls == [("chat", DEFAULT), ("list", "")] and writes == saved(model)
+def test_another_model_proves_the_key_while_the_default_fails(listed, asked, model, sign_in):
+    reply, calls, writes = sign_in([FAULT, REPLY], listed)
+    assert reply == GOOD and calls == [("chat", DEFAULT), ("list", ""), ("chat", asked)] and writes == saved(model)
+
+
+@pytest.mark.parametrize("listed", ANY_LIST)
+def test_a_list_alone_proves_nothing(listed, sign_in):
+    reply, _, writes = sign_in([FAULT] * 4, listed)
+    assert not reply["ok"] and reply["status"] == 503 and not writes
 
 
 @pytest.mark.parametrize("chats, listed, model", [
-    ([FAULT], models(DEFAULT, BALANCED, FAST), FAST),
-    ([FAULT], models(BALANCED, FAST), FAST),
+    ([FAULT, REPLY], models(DEFAULT, BALANCED, FAST), FAST),
+    ([FAULT, REPLY], models(BALANCED, FAST), FAST),
     ([MISSING, REPLY], models(BALANCED, FAST), FAST),
     ([MISSING, REPLY], models(MAX, FAST, UNKNOWN), FAST),
     ([OFF, REPLY], models(DEFAULT, BALANCED), BALANCED),           # the saved one is not on the list
@@ -175,11 +181,11 @@ def test_the_model_main_would_try_is_tried_first(sign_in):
 
 def test_a_model_of_another_provider_does_not_stay(sign_in):
     C.write({"MH_PROVIDER": "custom", "MH_MODEL": FAST, "MESHPOOL_BASE_URL": "https://api.example.test/v1"})
-    reply, _, writes = sign_in([FAULT], models(DEFAULT, FAST))
+    reply, _, writes = sign_in([FAULT, REPLY], models(DEFAULT, FAST))
     assert reply["ok"] and writes[0]["MH_MODEL"] == ""
 
 
-@pytest.mark.parametrize("chat, listed", [(FAULT, x) for x in NO_LIST + NOT_OURS] + [(OFF, x) for x in NO_LIST])
+@pytest.mark.parametrize("chat, listed", [(chat, x) for chat in (FAULT, OFF) for x in NO_LIST])
 def test_without_a_list_the_first_answer_stands(chat, listed, sign_in):
     reply, calls, writes = sign_in([chat], listed)
     assert reply == {"ok": False, "status": chat[0], "detail": PS.explain(chat[0], chat[1], base=BASE, model=DEFAULT),
@@ -222,7 +228,7 @@ def test_a_saved_default_that_was_refused_takes_no_place_of_another_model(sign_i
 
 def test_slow_refusals_do_not_add_up(sign_in, monkeypatch):
     now = [1000.0]
-    monkeypatch.setattr(S.time, "time", lambda: now[0])
+    monkeypatch.setattr(S.time, "monotonic", lambda: now[0])
 
     def slow():
         yield MISSING
@@ -234,8 +240,7 @@ def test_slow_refusals_do_not_add_up(sign_in, monkeypatch):
     assert not reply["ok"] and reply["status"] == 404 and calls[2:] == [("chat", BALANCED)] and not writes
 
 
-@pytest.mark.parametrize("first, gets_in", [(404, True), (503, False)])
-def test_a_list_that_moved_on_the_same_host_finds_a_model_but_proves_no_key(first, gets_in, home, monkeypatch):  # noqa: F811
+def test_a_list_that_moved_on_the_same_host_is_read(home, monkeypatch):  # noqa: F811
     class Gateway(http.server.BaseHTTPRequestHandler):
         def answer(self, status, body=b"", **headers):
             self.send_response(status)
@@ -251,7 +256,7 @@ def test_a_list_that_moved_on_the_same_host_finds_a_model_but_proves_no_key(firs
 
         def do_POST(self):
             asked = json.loads(self.rfile.read(int(self.headers["Content-Length"])))["model"]
-            status, data, _ = REPLY if asked == BALANCED else MISSING if first == 404 else FAULT
+            status, data, _ = REPLY if asked == BALANCED else MISSING
             self.answer(status, json.dumps(data).encode())
 
         def log_message(self, *args):
@@ -265,4 +270,4 @@ def test_a_list_that_moved_on_the_same_host_finds_a_model_but_proves_no_key(firs
     finally:
         server.shutdown()
         server.server_close()
-    assert reply["ok"] is gets_in and C.read().get("MH_MODEL", "") == (BALANCED if gets_in else "")
+    assert reply["ok"] and C.read()["MH_MODEL"] == BALANCED
