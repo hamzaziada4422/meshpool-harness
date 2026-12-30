@@ -336,6 +336,33 @@ def test_names_in_braces_work_wherever_words_come_in(here):
     assert "{" not in said and said.count("EUR 9.5m") >= 8 and list(chart.plots[0].categories)[0] == "Now EUR 8.9m" and "Revenue against EUR 9.5m, EUR m" in said
 
 
+def test_names_in_braces_work_on_steps_timelines_and_comparisons(here):
+    """{revenue} stood on the slide as it was typed in these three parts."""
+    d = Deck()
+    d.figures({"revenue": "EUR 8.9m", "Cost": "EUR 0.4m"})
+    p = d.page("Three steps to the new plan", source="Model")
+    a, b = p.body.rows(1, 1)
+    p.steps(a, ("By June", "Freight", "Revenue of {revenue} is kept"), ("By July", "Rates", "{unknown name} stays"))
+    p.timeline(b, ("June 2027", "Lease ends", "{revenue}"), ("July 2027", "New site", "Notice"))
+    p = d.page("Leasing costs less than buying", source="Model")
+    p.compare(p.body, ["Buy", "Lease"], [("Cost", "EUR 0.6m", "{Cost}"), ("Revenue", "{revenue}", "{revenue}")], title="Of {revenue}")
+    saved(d, "parts.pptx")
+    words = " ".join(_texts("parts.pptx")).replace("\xa0", " ")
+    assert "{revenue}" not in words and "{Cost}" not in words and "{unknown name}" in words and "Revenue of EUR 8.9m is kept" in words
+    made = str([d.pages[0].made, d.pages[1].made])
+    assert "{revenue}" not in made and "{Cost}" not in made and made.count("EUR 8.9m") == 5          # and a page drawn again says the same
+
+
+def test_no_name_in_deck_py_is_defined_twice():
+    """The second _told hid the first, and every remark on the look of the pages was gone."""
+    import ast
+    from collections import Counter
+    tree = ast.parse(Path(D.__file__).read_text(encoding="utf-8"))
+    for body in (tree.body, *(n.body for n in tree.body if isinstance(n, ast.ClassDef))):
+        names = Counter(n.name for n in body if isinstance(n, (ast.FunctionDef, ast.ClassDef)) and not n.decorator_list)
+        assert [n for n, k in names.items() if k > 1] == []
+
+
 def test_a_name_in_braces_that_is_misspelt_or_too_early_is_a_fault(here):
     d = Deck()
     d.page("We reach {goal} soon enough")

@@ -904,7 +904,7 @@ class Deck:
             _own_side(sl)
         self.prs.save(str(path))
         try:                                                 # what the script knows of its figures, for the check of the finished file
-            getattr(self, "_hand_over", lambda path: None)(path)
+            self._hand_over(path)
         except Exception as e:
             print(f"The figures were not handed on ({type(e).__name__}: {str(e)[:120]}). The deck is saved.")
         print(f"{path}: {len(self.pages)} slides")
@@ -954,13 +954,7 @@ class Deck:
         sources = [_Source(m, m) for m in dict.fromkeys(self.material)]
         chat = self.__dict__.get("_given_text") or ""
         sources += [_Source("the chat", text=chat, accuse=False, kind="chat")] * bool(chat.strip())
-        claims = getattr(self, "_claims", None)
-        if claims:
-            claims = claims()
-        else:
-            hows = self.__dict__.get("_fig_how") or {}
-            claims = [dict(name=k, text=t, how=hows.get(k), file=None, cell=None, value=None) for k, t in dict(self._given).items()]
-        got = _trace(self.prs, sources, claims)
+        got = _trace(self.prs, sources, self._claims())
         open_bridge = {n for n, what in self.faults if what.startswith("the bridge does not add up")}          # its own script heard it from bridge()
         faults = list(dict.fromkeys((x.item.slide, _wrong_said(x)) for x in got.wrong if not (x.by == "sum" and "/bridge" in x.item.group and x.item.slide in open_bridge)))
         notes = list(dict.fromkeys((x.item.slide, _differ_said(x)) for x in got.traced if x.others and x.fact))
@@ -1707,6 +1701,7 @@ class Page:
         """Dated steps, options or parts side by side on panels: ("By 15 December", "Freight", "Rebook the two invoices")."""
         self.made.append(("steps", box, {"items": [[str(x) for x in it] for it in items]}))
         self._panels(box, box.cols(*[1] * len(items), gap=0.6 * GAP) if len(items) > 1 else [box],
+        items = self._said(items)
                      [(str(it[0]), [str(x) for x in it[1:]]) for it in items], f"the panels {str(items[0][0])[:40]!r}")
 
     def compare(self, box, options, rows, title="", pick=None):
@@ -1714,6 +1709,7 @@ class Page:
         pick: the recommended option, by name or number (0 is the first), brought out with a tinted column and bold header."""
         opts = [str(o) for o in options]
         if not 2 <= len(opts) <= 4:
+        title, rows = self._said(title), [self._said(list(r)) for r in rows]
             raise ValueError('compare takes two to four options, such as p.compare(box, ["Buy", "Lease"], [("Cost", "EUR 0.4m", "EUR 0.6m")])')
         rows = [list(r) for r in rows]
         if not rows or any(len(r) != len(opts) + 1 for r in rows):
@@ -1757,6 +1753,7 @@ class Page:
             raise ValueError('timeline needs dated points, such as p.timeline(box, ("June 2027", "Lease ends", "Notice by March"), ...)')
         self.made.append(("timeline", box, {"items": [[str(x) for x in it] for it in items]}))
         if len(items) > 7:
+        items = self._said(items)
             self.fault("a timeline holds at most seven points: group the smaller milestones or split them across two slides")
         parsed = []
         for it in items:
