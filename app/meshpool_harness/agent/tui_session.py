@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import sys
 import threading
 import time
@@ -403,7 +404,7 @@ def collect_attachments(paths: list, workdir: str) -> tuple[str, list]:
     names, images = [], []
     for raw in paths:
         p = Path(os.path.expanduser(raw))
-        if not p.is_file():
+        if not os.path.isfile(p):                          # False, not an error, for a name longer than a disk allows
             raise ValueError(f"Attachment not found: {raw}")
         if p.suffix.lower() in _IMAGES:
             images.append({"name": p.name, "mime": _IMAGES[p.suffix.lower()],
@@ -426,6 +427,56 @@ def split_args(arg: str) -> list:
         return list(lex)
     except ValueError:
         return (arg or "").split()
+
+
+_SHELL_ESCAPE = re.compile(r"\\([^\w\\/:.])")          # "\ " and "\(", as a shell and a dragged file write them; never "C:\Scans"
+_TYPED_NAME = re.compile(r"""(?:"([^"]+)"|'([^']+)')(?!\S)|(?:\\\s|\S)+""")
+
+
+def attach_paths(arg: str) -> list:
+    """The files typed after /attach. A name may stand as it is, spaces and all, in quotes, or as a shell writes it
+    (cash\\ book.jpg, which is also what dragging a file into the terminal types); one or several of them. What is on
+    the disk decides, so a Windows path keeps its backslashes. A name that is no file comes back whole, for the
+    sentence that says it was not found."""
+    import shlex
+    arg = (arg or "").strip()
+
+    def there(name: str) -> bool:
+        return bool(name) and os.path.isfile(os.path.expanduser(name))
+    try:
+        shell = shlex.split(arg)
+    except ValueError:                                     # a lone quote: Stan's book.jpg
+        shell = []
+    for reading in ([arg], [arg.strip("\"'\u201c\u201d\u201e\u2018\u2019\u00ab\u00bb")], split_args(arg), shell):
+        if reading and all(map(there, reading)):
+            return reading
+    words, out, lost, i = list(_TYPED_NAME.finditer(arg)), [], [], 0
+
+    def give_up():                                         # the words in a row that are no file: one name
+        if lost:
+            name = arg[lost[0].start():lost[-1].end()]
+            out.append(name if re.match(r"[A-Za-z]:|\\\\", name) else _SHELL_ESCAPE.sub(r"\1", name))
+            lost.clear()
+    while i < len(words):
+        quoted = words[i][1] or words[i][2]
+        if quoted:
+            give_up()
+            out.append(quoted)
+            i += 1
+            continue
+        for j in range(min(len(words), i + 40), i, -1):    # the longest run of words that is a file
+            name = arg[words[i].start():words[j - 1].end()]
+            found = next((n for n in (name, _SHELL_ESCAPE.sub(r"\1", name)) if there(n)), "")
+            if found:
+                give_up()
+                out.append(found)
+                i = j
+                break
+        else:
+            lost.append(words[i])
+            i += 1
+    give_up()
+    return out
 
 
 # ---------- slash commands that call the Session ---------------------------------------------------------------
@@ -612,11 +663,15 @@ class SharedCommands:
     def cmd_attach(self, arg):
         if not self._need_shared():
             return
-        text, images = collect_attachments([a for a in arg.split() if a], self.s.workdir)
+        text, images = collect_attachments(attach_paths(arg), self.s.workdir)
         if not text and not images:
             return self.term.p(self.term.st.dim("  /attach PATH [PATH...] then your message follows."))
+        if self.pending_attach:                            # added to what waits already (an earlier /attach, --attach)
+            before, first = self.pending_attach
+            text = " ".join(x for x in (before, text.removeprefix("Attached: ") if before else text) if x)
+            images = (first or []) + [i for i in images if i not in (first or [])]
         self.pending_attach = (text, images)
-        self.term.p(self.term.st.dim(f"  {len(images)} image(s) and {text.count('@') if text else 0} file(s) "
+        self.term.p(self.term.st.dim(f"  {len(images)} image(s) and {text.count(' @')} file(s) "
                                      "will go with your next message."))
 
     def cmd_clear(self, arg):

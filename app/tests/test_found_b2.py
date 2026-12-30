@@ -94,6 +94,43 @@ def test_names_without_spaces_work_as_before(desk, typed, names):
     assert Chat(desk).attach(typed)[0] == names
 
 
+MAC = "Screenshot 2026-11-30 at 3.15.02\u202fPM.png"            # what a Mac calls a screenshot: a narrow space before PM
+
+
+@pytest.mark.parametrize("typed,names", [
+    (f"{ONE} bank slip.jpg", [ONE, "bank slip.jpg"]), ("Stan's book.jpg till.png", ["Stan's book.jpg", "till.png"]), (f"till.png   {ONE}", ["till.png", ONE]),
+    ("'Stan'\\''s book.jpg'", ["Stan's book.jpg"]), ("~/'my pictures'/\"shop front.png\"", ["shop front.png"]), (f'"{ONE}', [ONE]), (f"\u201c{ONE}\u201d", [ONE]),
+    (MAC, [MAC]), (MAC.replace(" ", "\\ "), [MAC]), (f"\"{ONE}\" C:\\Scans\\till.png", [ONE, "C:\\Scans\\till.png"]),
+    ("cash\\ book\\ page.jpg C:\\Scans\\till.png", [ONE, "C:\\Scans\\till.png"])])
+def test_other_ways_a_name_arrives(desk, typed, names):
+    (desk / MAC).write_bytes(PNG)
+    assert Chat(desk).attach(typed)[0] == names
+
+
+@pytest.mark.parametrize("typed,named", [(f"{ONE} no such page.jpg", "no such page.jpg"), ("no\\ such\\ page.jpg till.png", "no such page.jpg"),
+                                         ("no such page.jpg till.png", "no such page.jpg"), ("Nour's page.jpg", "Nour's page.jpg"), ("x" * 5000 + " y", "x" * 5000 + " y")])
+def test_the_one_that_is_missing_is_named(desk, typed, named):
+    c = Chat(desk)
+    with pytest.raises(ValueError) as e:
+        c.cmd_attach(typed)
+    assert str(e.value) == f"Attachment not found: {named}" and c.pending_attach is None
+
+
+def test_a_second_attach_adds_to_the_first(desk):
+    c = Chat(desk)
+    (desk / "nour@work.csv").write_text("a\n1\n", encoding="utf-8")
+    c.cmd_attach(ONE)
+    c.cmd_attach("sales 2026.csv")
+    c.cmd_attach("nour@work.csv")
+    c.cmd_attach(f"till.png {ONE}")
+    text, images = c.pending_attach
+    assert text == "Attached: @sales 2026.csv @nour@work.csv" and [i["name"] for i in images] == [ONE, "till.png"]
+    assert "2 image(s) and 2 file(s) will go with your next message." in S.screen(c.out).text()
+    with pytest.raises(ValueError):
+        c.cmd_attach("gone.png")
+    assert c.pending_attach == (text, images)               # what waits still waits
+
+
 def test_no_name_says_how(desk):
     c = Chat(desk)
     c.cmd_attach("")
