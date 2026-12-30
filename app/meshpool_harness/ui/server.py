@@ -425,7 +425,8 @@ def test_connection(values: dict | None = None, fresh: bool = False) -> dict:
     if err or st not in (200, 429) or (st == 200 and not PS._is_reply(wire, data)):
         raw = json.dumps(data, ensure_ascii=False) if isinstance(data, (dict, list)) else str(data or "")
         missing = not err and EP.missing_model(st, data, model)
-        off = st in (401, 403) and EP._msg(data)[1] == "model_not_enabled"       # about this model, not the key
+        said = data.get("error") if isinstance(data, dict) else None
+        off = st == 401 and isinstance(said, dict) and said.get("code") == "model_not_enabled"      # the model, not the key
         if isinstance(data, (dict, list)):
             # Redact decoded strings before the error formatter shortens them.
             data = json.loads(re.sub(r'"(?:[^"\\]|\\.)*"', lambda m: json.dumps(EP.redact_key(json.loads(m[0]), key)), raw))
@@ -496,7 +497,7 @@ def _signin_models(base: str, key: str) -> list[str]:
         return []
 
 
-def _signin_other_model(r: dict, base: str, key: str, chosen: str) -> tuple[dict, str]:
+def _signin_other_model(r: dict, base: str, key: str, chosen: str, stopped) -> tuple[dict, str]:
     """The test message to the default model was refused or failed, which can be about the model and not the key: (the
     result that counts, the model to save, "" to leave it). Only a reply from another listed model proves the key; no
     wording is interpreted."""
@@ -517,12 +518,12 @@ def _signin_other_model(r: dict, base: str, key: str, chosen: str) -> tuple[dict
             return got, keep or ((PV.DEFAULT_MODEL if theirs else "") if stays else name)
         if got.get("status") in (401, 402) and not got.get("model_off"):       # about the key or the account itself
             return got, ""
-        if not got.get("status") or time.monotonic() - began > 20:
+        if stopped() or time.monotonic() - began > 20:
             break
     return r, ""
 
 
-def onboard(body: dict) -> dict:
+def onboard(body: dict, stopped=lambda: False) -> dict:
     """First-run key setup in one step: check the key (the typed address normalised, the /v1 variant tried when the
     first answers 404), and only when it works write the key, the address, the model and the provider in ONE write."""
     from meshpool_harness import provider_setup as PS
@@ -561,7 +562,9 @@ def onboard(body: dict) -> dict:
             break                         # a 404 that names a missing model came from the right address
     if not r.get("ok") and which == "meshpool" and not model and (
             r.get("missing_model") or r.get("model_off") or r.get("status", 0) in (400, 403) or r.get("status", 0) >= 500):
-        r, model = _signin_other_model(r, used, key, (C.read().get("MH_MODEL") or "") if was_meshpool else "")
+        r, model = _signin_other_model(r, used, key, (C.read().get("MH_MODEL") or "") if was_meshpool else "", stopped)
+    if stopped():                                        # the person ended the sign-in meanwhile: nothing is saved
+        return {"ok": False, "detail": "Sign-in was cancelled. Nothing was changed."}
     if not r.get("ok"):
         detail = _key_refused(which, used, key) if r.get("status") == 401 else ""
         if which == "meshpool" and r.get("status") == 0 and not detail:

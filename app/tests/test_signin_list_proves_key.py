@@ -14,6 +14,7 @@ from meshpool_harness import config as C
 from meshpool_harness import provider_setup as PS
 from meshpool_harness import providers as PV
 from meshpool_harness.core import endpoint as EP
+from meshpool_harness.core import meshpool_signin as MS
 from meshpool_harness.ui import server as S
 from tests.test_provider_setup import home  # noqa: F401
 
@@ -133,7 +134,7 @@ def test_an_account_without_credit_gets_in(chats, sign_in):
     OFF, MISSING, error(403, "Forbidden"), error(403, "API keys are not enabled for your team."),
     (403, {"error": {"code": "invalid_api_key", "message": "This key is not enabled for your team."}, "model": DEFAULT}, ""),
     error(400, "Bad JSON for this model")])
-@pytest.mark.parametrize("second", [error(401, "Invalid API key"), error(402, "Out of credit"), (0, None, "refused"), error(403, "Forbidden")])
+@pytest.mark.parametrize("second", [error(401, "Invalid API key"), error(402, "Out of credit"), error(403, "Forbidden")])
 def test_the_list_never_outweighs_a_refused_key(refusal, second, sign_in):
     reply, calls, writes = sign_in([refusal, second, second], models(DEFAULT, BALANCED, FAST))
     assert not reply["ok"] and reply["status"] == (second[0] if second[0] in (401, 402) else refusal[0]) and not writes
@@ -187,6 +188,39 @@ def test_a_name_with_an_old_provider_in_front_is_asked_as_it_is(sign_in):
     C.write({"MH_MODEL": ""})
     reply, calls, writes = sign_in([OFF, REPLY], models(name))
     assert reply["ok"] and calls[2:] == [("chat", name)] and writes == saved("key:" + name)
+
+
+@pytest.mark.parametrize("answers, at", [([REPLY], 1), ([OFF, REPLY], 2), ([OFF, OFF, REPLY], 2)])
+def test_stop_during_the_check_saves_nothing(answers, at, home, monkeypatch):  # noqa: F811
+    """Stop pressed while a model is asked: no other one is asked, and a reply that still comes changes nothing."""
+    C.write({"MH_PROVIDER": "meshpool", "MH_MODEL": "saved-model"})
+    before, asked, left = C.read(), [], iter(answers)
+
+    def probe(*args):
+        asked.append(args[2])
+        if len(asked) == at:
+            MS.cancel()
+        return next(left)
+
+    monkeypatch.setattr(PS, "probe_chat", probe)
+    monkeypatch.setattr(EP, "urlopen", lambda req, *a, **k: io.BytesIO(json.dumps(models(BALANCED, FAST)[1]).encode()))
+    monkeypatch.setattr(MS, "_require_on", lambda: None)
+    monkeypatch.setattr(MS, "endpoints", lambda *names: {"token": "", "client_id": ""})
+    monkeypatch.setattr(MS, "_post_form", lambda *a: (200, {MS.KEY_FIELD: KEY}))
+    monkeypatch.setitem(MS._FLOWS, "one", {"verifier": "", "redirect": "", "t": MS.time.time()})
+    with pytest.raises(MS.SigninError, match="Sign-in was cancelled"):
+        MS.finish("one", "code")
+    assert len(asked) == at and C.read() == before and MS.status()["status"] == "idle"
+
+
+def test_only_the_code_tells_a_model_from_a_key(sign_in):
+    reply, calls, writes = sign_in([(401, {"error": {"type": "model_not_enabled", "message": "Unauthorized"}}, "")], models(BALANCED))
+    assert not reply["ok"] and calls == [("chat", DEFAULT)] and not writes
+
+
+def test_a_model_that_hangs_up_is_followed_by_the_next(sign_in):
+    reply, calls, _ = sign_in([MISSING, (0, None, "Connection reset"), REPLY], models(BALANCED, FAST))
+    assert reply["ok"] and calls[2:] == [("chat", BALANCED), ("chat", FAST)]
 
 
 def test_the_key_stays_out_of_the_log_when_the_list_fails(sign_in, monkeypatch, capsys):

@@ -195,7 +195,7 @@ def test_a_refusal_is_said_in_plain_words_and_can_be_tried_again(flow, answer, w
 
 def test_a_settings_file_that_cannot_be_written_ends_the_wait(flow, monkeypatch):
     sv, p, opened, _ = flow
-    monkeypatch.setattr(MS, "_save", lambda tok: (_ for _ in ()).throw(OSError(28, "No space left on device")))
+    monkeypatch.setattr(C, "write", lambda *_: (_ for _ in ()).throw(OSError(28, "No space left on device")))
     p.click("#oMpSign")
     _wait(p, 1, opened)
     _continue(p, opened[0])
