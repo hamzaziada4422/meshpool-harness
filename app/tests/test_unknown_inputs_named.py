@@ -408,3 +408,49 @@ def test_every_name_a_block_reads_is_a_name_it_knows():
     assert set(re.findall(r"""\bN(?:\.get\(|\[)["'](\w+)["']""", src)) <= known
     assert {k for k, *_ in B.BRIDGE_ITEMS} == set(B._BRIDGE)
     assert set(re.findall(r"""\bp(?:\.get\(|\[)["'](\w+)["']""", src[src.index("def select_methods"):src.index("def tv_factor")])) <= set(B._PROFILE)
+
+
+# ------------------------------------------------------------------------------------------------ a file of statements (scanned.financials_from_spec)
+def _year(**more):
+    return {"revenue": 100, "operating_income": 20, "pretax_income": 18, "income_tax": 4, "net_income": 14, "da": 5, "capex": 6, "cash": 9, "long_debt": 12, **more}
+
+
+def _read(tmp_path, spec):
+    from engines.sheets import scanned as SN
+    fin, probs = SN.financials_from_spec(copy.deepcopy(spec), tmp_path / "s.json")
+    assert fin is not None and not probs, probs
+    return fin
+
+
+@pytest.mark.parametrize("years, top, words", [
+    ({"net_debt": 23, "fcf": 9}, {}, ("net_debt (23 in 2024, 23 in 2025)", "fcf (9 in 2024, 9 in 2025)")),
+    ({"ebitda_margin": 0.25}, {}, ("ebitda_margin (0.25 in 2024",)),
+    ({"short_debt": 3, "total_debt": 40}, {}, ("total_debt (40 in 2024",)),
+    ({}, {"contingent": 44}, ("contingent (44)",)),
+    ({}, {"pension_deficit": {"2025": 7}}, ("pension_deficit",))])
+def test_a_line_of_a_statements_file_that_nothing_reads_is_named(tmp_path, years, top, words):
+    fin = _read(tmp_path, {"source": "Annual report 2025", "unit": "m", "years": {"2024": _year(**years), "2025": _year(**years)}, **top})
+    said = " ".join(fin.left)
+    assert "Not used" in said and all(w in said for w in words), said
+
+
+@pytest.mark.parametrize("spec", [
+    {"years": {"2024": _year(note="audited"), "2025": _year()}, "company": "Nile Foods", "fiscal_year_end": "12-31", "tax_rate": 0.22},
+    {"years": {y: {k: v for k, v in _year(ebitda=25, debt=12).items() if k not in ("operating_income", "long_debt")} for y in ("2024", "2025")}},      # both are taken up
+    {"revenue": {"2024": 90, "2025": 100}, "operating_income": {"2024": 18, "2025": 20}, "pretax_income": {"2024": 16, "2025": 18}, "income_tax": {"2024": 4, "2025": 4},
+     "da": {"2024": 5, "2025": 5}, "capex": {"2024": 6, "2025": 6}, "cash": {"2024": 8, "2025": 9}, "debt": 12}])
+def test_a_statements_file_that_is_read_whole_gets_no_word(tmp_path, spec):
+    assert _read(tmp_path, {"source": "Annual report 2025", "unit": "m", **spec}).left == []
+
+
+def test_the_lines_left_of_an_attached_file_are_open_points_of_the_three_statement_model(tmp_path, monkeypatch):
+    from engines.sheets import pipeline as PL
+    from engines.sheets import recipe_threestatement as TS
+    f = tmp_path / "nile_foods.json"
+    f.write_text(json.dumps({"source": "Annual report 2025", "unit": "m", "contingent": 44, "years": {"2024": _year(), "2025": _year()}}), encoding="utf-8")
+    got = {}
+    monkeypatch.setattr(PL, "ask_target", lambda *a, **k: {"company": "Nile Foods"})
+    monkeypatch.setattr(TS, "build", lambda company, ticker, out, **kw: got.update(kw) or {"path": out, "open_points": kw.get("left")})
+    ws = type("WS", (), {"root": str(tmp_path)})()
+    res = PL._build_three_statement("Build a three-statement model of Nile Foods", ws, None, "m", "t", files=[str(f)])
+    assert any("contingent (44)" in p for p in got["left"]) and res["open_points"] == got["left"]

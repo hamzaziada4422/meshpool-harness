@@ -223,7 +223,7 @@ def _build_three_statement(task: str, ws, client, model: str, task_id: str, pin:
     out = Path(ws.root) / f"{safe}_three_statement_model.xlsx"
     kw = {"cache_dir": _sec_cache(ws), "dcf": dcf}
     left = G.not_used({k: v for k, v in got.items() if dcf or k not in ("terminal_growth", "exit_multiple")},
-                      TARGET_READS, {}, {})
+                      TARGET_READS, {}, {}) + list(getattr(fin, "left", None) or [])
     if left:
         kw["left"] = left
     if fin is not None:
