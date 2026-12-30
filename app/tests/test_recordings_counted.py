@@ -117,8 +117,6 @@ def test_limit_before_first_part_is_one_sentence(monkeypatch, tmp_path):
     usage.record("test-chat", {"prompt_tokens": 60_000}, task=task)
     with usage.bind(task):
         assert docread.extract(path) == "The spending limit is reached, so the recording was not read."
-        with pytest.raises(RuntimeError, match=r"^The spending limit is reached, so the recording was not read\.$"):
-            TX.words(b"sound")
     assert called == []
 
 
@@ -333,14 +331,14 @@ def test_words_about_a_limit_in_a_recording_are_kept_like_any_other(monkeypatch,
     assert OM._memo_get(key).endswith(out[0])
 
 
-def test_dictation_uses_the_chat_from_the_request(monkeypatch, tmp_path):
+def test_dictation_is_counted_for_its_chat_and_not_refused_after_a_turn_used_its_limit(monkeypatch, tmp_path):
     from meshpool_harness.ui import files_api, server
 
     _sound(monkeypatch, tmp_path)
     task = usage.start_task("room", budget_usd=0.05)
     usage.record("test-chat", {"prompt_tokens": 60_000}, task=task)
-    calls = []
-    TX.set_transport(chat=lambda body: calls.append(body) or _reply("Book the room."))
+    spent = task.spent()
+    TX.set_transport(chat=lambda body: _reply("Book the room."))
     handler = object.__new__(server.Handler)
     handler.path, handler.command = "/api/speech/transcribe", "POST"
     handler.headers = {"X-Meshpool-Token": server.TOKEN, "X-Meshpool-Chat": "room"}
@@ -352,7 +350,9 @@ def test_dictation_uses_the_chat_from_the_request(monkeypatch, tmp_path):
         status, body = handler.do_POST()
     finally:
         files_api.CHAT.reset(previous)
-    assert (status, body, len(calls)) == (502, {"error": "The spending limit is reached, so the recording was not read."}, 0)
+    assert (status, body) == (200, {"text": "Book the room."})
+    rec = _records()[-1]
+    assert (rec["source"], rec["chat"], rec["task"], task.spent()) == ("audio", "room", "", spent)
 
 
 @pytest.mark.parametrize("prices, counts", [
@@ -475,8 +475,8 @@ def test_the_file_tool_does_not_keep_a_long_incomplete_transcript(monkeypatch, t
     assert OM._memo_get(key).endswith(complete[0])
 
 
-def test_dictation_retries_a_part_that_can_fit_after_another_finishes(monkeypatch, tmp_path):
-    _sound(monkeypatch, tmp_path, count=2)
+def test_a_part_that_can_fit_after_another_finishes_is_read(monkeypatch, tmp_path):
+    path = _sound(monkeypatch, tmp_path, count=2)
     monkeypatch.setenv("MH_PRICES", '{"test-chat":{"in":1,"out":10}}')
     monkeypatch.setattr(TX, "WORKERS", 2)
     refused = threading.Event()
@@ -497,7 +497,7 @@ def test_dictation_retries_a_part_that_can_fit_after_another_finishes(monkeypatc
     TX.set_transport(chat=chat)
     task = usage.start_task("room", budget_usd=0.05)
     with usage.bind(task):
-        assert TX.words(b"sound") == "Part words. Part words."
+        assert TX.transcribe(path).count("Part words.") == 2
     assert task.spent() == 0.002
 
 

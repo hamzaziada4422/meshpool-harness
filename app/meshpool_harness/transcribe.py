@@ -271,13 +271,6 @@ def usable() -> tuple[bool, str]:
     return True, ""
 
 
-def _recording_account(chat=""):
-    from meshpool_harness.core import usage
-    task = usage.chat_task(chat) if chat else usage.current()[0]
-    # False binds the absence of a task. None would look up the chat's current task again.
-    return task or False, chat or usage._CHAT.get() or os.environ.get("MH_CHAT_ID", "")
-
-
 @contextlib.contextmanager
 def _hold(model, base, mp3, prompt=""):
     from meshpool_harness.core import usage
@@ -466,7 +459,9 @@ def transcribe(path, language: str = "", progress=None) -> str:
     if not exe:
         raise RuntimeError("ffmpeg is not available here to read the sound. Install the meshpool app (it carries "
                            "ffmpeg) or put ffmpeg on PATH.")
-    account = _recording_account()
+    from meshpool_harness.core import usage
+    # False binds the absence of a task. None would look up the chat's current task again.
+    account = usage.current()[0] or False, usage._CHAT.get() or os.environ.get("MH_CHAT_ID", "")
     how, model = route()
     if not how:
         raise RuntimeError("no model here can transcribe audio: the model service you set up lists no speech or "
@@ -583,8 +578,10 @@ def words(sound: bytes, language: str = "") -> str:
     """What was said in a recording made in the message box: the words alone, "" when nothing was said. Nothing of it is
     kept on this computer. Raises RuntimeError when any part could not be written down: half of what a person said is not
     put in their message as if it were all of it. Silence is not sent: speech models make up words for it."""
+    from meshpool_harness.core import usage
     from meshpool_harness.ui.files_api import CHAT
-    account = _recording_account(CHAT.get())
+    # Words for the next message belong to no turn: the limit of the last one, used up or not, does not refuse them.
+    account = False, CHAT.get() or usage._CHAT.get()
     exe = ffmpeg()
     how, model = route()
     if not exe or not how:
@@ -604,9 +601,6 @@ def words(sound: bytes, language: str = "") -> str:
 
         with cf.ThreadPoolExecutor(max_workers=1 if how == "local" else min(WORKERS, len(parts))) as ex:
             got = _each(ex, one, parts, account)
-        for result in got:
-            if isinstance(result, SpendingLimit):
-                raise result
     return " ".join(t for t in map(_only_words, got) if t)
 
 
