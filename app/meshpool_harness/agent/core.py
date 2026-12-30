@@ -5496,7 +5496,7 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
                 and _requirements(text) >= 2:
             body += REQ_NOTE                         # eval: short wrong answers checked the agent's reading of the task,
                                                      # not each stated rule (line-diff: the tie-break rule went untested)
-        fig_note, fig_pages = self._figure_pages(asked)   # a question about "the barriers chart": the pages with
+        fig_note, fig_pages = self._figure_pages(asked, images)   # a question about "the barriers chart": the pages with
         if fig_note:                                       # figures go with it (Daniel, 0.0.18)
             body += "\n\n" + fig_note
         try:                                               # a file asked for in a chat with no folder of its own
@@ -7187,47 +7187,83 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
         """True when this chat's model takes images, as the chat knows it (MH_VISION, a model that refused them)."""
         return os.environ.get("MH_VISION", "1") != "0" and not self._model_is_blind()
 
-    def _figure_pages(self, asked: str) -> tuple[str, list]:
-        """For a message that names a chart, figure, graph, diagram or image: a note on where the figures are in the
-        chat's PDF, Word and PowerPoint files, and their pages as pictures when the model takes images. The model
-        answered "The report has no barriers chart" from the text alone, without calling a tool (Daniel, 0.0.18)."""
-        self._fig_sent = set()                       # pages sent with this message: read_document does not resend them
+    def _figure_pages(self, asked: str, own: list | None = None) -> tuple[str, list]:
+        """For a message that brings a PDF, Word or PowerPoint file, or names a chart, figure, graph, diagram or image: a note
+        on what the files show, and the pages of a deck, or a report's pages with figures, as pictures when the model takes
+        images. The model answered "The report has no barriers chart" from the text alone, without calling a tool (Daniel,
+        0.0.18). own: the pictures the person sent with it, which come first."""
         if os.environ.get("MH_DOC_FIGURES", "1") == "0":
             return "", []
         try:
             from meshpool_harness import docfigures as DF
-            if DF.chat_folder_files(asked):            # a chat with no folder of its own: the file's text and its
-                note, pages = DF.for_attachments(self.root, asked, self._sees_images())   # figure pages go with it
-                if note or pages:
-                    self._fig_sent = {(str(Path(im["label"].rsplit(",", 1)[0])), im["page"]) for im in pages}
-                    return note, pages
-            if not DF.asks_about_figures(asked):
+            files, own = DF.chat_folder_files(asked), (own or [])[:6]
+            if not files and not DF.asks_about_figures(asked):
                 return "", []
-            see = self._sees_images()
-            note, pages = DF.for_question(self.root, self.messages, asked, see)
-            if pages:
-                self._fig_sent = {(str(Path(im["label"].rsplit(",", 1)[0])), im["page"]) for im in pages}
+            see = self._sees_pages()
+            full = getattr(self, "_tools_full", False)      # looking at the list decides nothing about it (fit_notes)
+            looks = tuple(t for t in DF.LOOKS if self._offered_tool(t)
+                          or any(n.endswith(t) for n in getattr(self, "_lazy_hidden", None) or ()))
+            self._tools_full = full
+            room = DF.Room(looks=looks, seen=None if own else self._pages_seen)
+            room.slots -= len(own)
+            mine = sum(min(len(str(im.get("data") or "")), 1_500_000) for im in own)       # (_image_part makes larger ones smaller)
+            room.chars = min(room.chars, room.chars * 13 // 10 - mine)
+            note, pages = DF.for_attachments(self.root, asked, see, room=room) if files else ("", [])
+            if not note and not pages:
+                note, pages = DF.for_question(self.root, self.messages, asked, see, room=room)
+            self._pages_sent(pages)
             return note, pages
         except Exception:  # noqa: BLE001 - never in the way of the message
             return "", []
 
+    def _sees_pages(self) -> bool:
+        """_sees_images, and not a model known to take text only: the pages would be refused, and called shown."""
+        from meshpool_harness import providers as PV
+        from meshpool_harness.core import modelcaps as MC
+        prov, bare = PV.split(self.current_model())
+        return self._sees_images() and MC.vision_ok("" if prov == "chatgpt" else PV.key_base(), bare)
+
+    def _pages_sent(self, pages: list) -> None:
+        """Keeps which pages of which file the picture under a label shows."""
+        self._fig_sent = getattr(self, "_fig_sent", {}) | {im["label"]: (im["file"], tuple(im["pages"])) for im in pages}
+
+    def _pages_seen(self, path) -> set:
+        """The pages of this file, as it is now, that the next request still carries as pictures: only the newest ones go
+        along (_body)."""
+        from meshpool_harness import docfigures as DF
+        sent, now, out, had, keep = getattr(self, "_fig_sent", {}), DF._version(Path(path)), set(), 0, 0
+        for m in reversed(self.messages) if sent else []:
+            c = m.get("content")
+            at = [i for i, x in enumerate(c) if x.get("type") == "image_url"] if isinstance(c, list) else []
+            keep = keep or (max(int(os.environ.get("MH_MAX_IMAGES", "4") or 4), min(8, len(at))) if at else 0)
+            for i in reversed(at):
+                file, pages = sent.get(c[i - 1].get("text"), ("", ())) if i and had < keep else ("", ())
+                out |= set(pages) if file == now else set()
+                had += 1
+        return out
+
     def _doc_figure_shots(self, call: dict, out) -> list:
-        """The pages with figures of a file read_document just read, as (tool name, image) shots for the model, when
-        it takes images and the reader's note says the file has figures."""
-        if "[Figures]" not in str(out) or not self._sees_images() or os.environ.get("MH_DOC_FIGURES", "1") == "0":
+        """The pages of a deck read_document just read, or the pages with figures of another file, as (tool name, image)
+        shots for the model, when it takes images. Pages it has already are not sent again, and one step brings no more
+        than are kept (_attach_images)."""
+        if os.environ.get("MH_DOC_FIGURES", "1") == "0" or str(out).lstrip().startswith("ERROR"):
             return []
         try:
+            if not self._sees_pages():
+                return []
             from meshpool_harness import docfigures as DF
-            args = json.loads((call.get("function") or {}).get("arguments") or "{}") or {}
+            fn = call.get("function") or {}
+            args = json.loads(fn.get("arguments") or "{}") or {}
             p = Path(str(args.get("path") or ""))
             p = p if p.is_absolute() else Path(self.root) / p
-            figs = DF.in_pages(DF.figures(p), args.get("pages") if p.suffix.lower() != ".docx" else None)
-            sent = getattr(self, "_fig_sent", set())
-            figs = [f for f in figs if (p.name, f.get("page")) not in sent]
-            name = (call.get("function") or {}).get("name", "read_document")
-            got = DF.page_images(p, figs)
-            self._fig_sent = sent | {(p.name, im["page"]) for im in got}
-            return [(name, im) for im in got]
+            step = max((i for i, m in enumerate(self.messages) if m.get("role") == "assistant"), default=-1)
+            was, n = getattr(self, "_fig_step", (None, 0))
+            n = n if was == step else 0
+            keep = min(4, int(os.environ.get("MH_MAX_IMAGES", "4") or 4))
+            got = DF.for_read(p, args.get("pages"), self._pages_seen(p), keep - n, listed="[Figures]" in str(out))
+            self._fig_step = (step, n + len(got))
+            self._pages_sent(got)
+            return [(fn.get("name", "read_document"), im) for im in got]
         except Exception:  # noqa: BLE001
             return []
 

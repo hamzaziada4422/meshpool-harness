@@ -13,7 +13,7 @@ from tests import bring_files as BF
 from meshpool_harness import attach_notes as AN
 from meshpool_harness import docfigures as DF
 
-LIMIT = 20_000_000                                          # characters of pictures in one message
+LIMIT = 2_000_000                                           # characters of pictures in one message
 
 
 def _ask(folder, *names, see=True):
@@ -48,8 +48,9 @@ def test_the_pages_of_a_deck_with_drawn_charts_are_shown(tmp_path):
 def test_a_long_deck_stays_within_the_limit_and_says_how_to_see_the_rest(tmp_path):
     BF.deck(tmp_path / "deck.pdf", 200)
     note, images = _ask(tmp_path, "deck.pdf")
-    assert 0 < len(images) < 200 and sum(len(im["data"]) for im in images) < LIMIT
-    assert re.search(rf"{len(images)} of (?:its |the )?200 pages", note) and re.search(r"read_document|view_output", note), note[-600:]
+    shown = sum(len(im["pages"]) for im in images)          # four pages on a picture of a long deck
+    assert 0 < len(images) <= 8 < shown < 200 and sum(len(im["data"]) for im in images) < LIMIT
+    assert re.search(rf"{shown} of (?:its |the )?200 pages", note) and re.search(r"read_document|view_output", note), note[-600:]
 
 
 def test_a_model_that_cannot_see_gets_no_picture_and_is_told(tmp_path):
