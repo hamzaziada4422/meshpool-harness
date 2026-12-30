@@ -346,3 +346,45 @@ def test_a_hidden_row_is_asked_about_with_its_amount(lang, words):
          "effect_why": "900 of the total comes from there", "amount": 900, "message": "Plan!B9: x."}
     text = filereply.point(x, "plan.xlsx", lang)
     assert words in text and "known" not in text and text.count("900") == 1, text
+
+
+# ------------------------------------------------------------------------------------------------ a model that answers the note with nothing
+def _played(tmp_path, monkeypatch, found, after, request="Change growth to 12% in model.xlsx"):
+    """A whole turn of the agent: the model changes the workbook, answers, and from the check's note on gives the replies of `after`."""
+    from meshpool_harness.agent import core
+    monkeypatch.setattr(core, "SESSIONS", tmp_path / "sessions")
+    monkeypatch.setenv("MESHPOOL_API_KEY", "k")
+    monkeypatch.setattr(shake, "check", lambda path, *a, **k: ([dict(f) for f in found], ""))
+    work = tmp_path / "work"
+    work.mkdir()
+    events = []
+    a = core.Agent(str(work), mode="auto", profile="work", emit=events.append)
+    replies, asked = ["Growth is 12% now in model.xlsx.", *after], []
+
+    def post(base, key, body, stream):
+        if not asked:
+            A.small().save(work / "model.xlsx")
+        asked.append(body["messages"][-1])
+        text = replies.pop(0) if replies else ""
+        return {"choices": [{"message": {"role": "assistant", "content": text}, "finish_reason": "stop"}], "usage": {}}, False
+    a._post = post
+    return a.send(request), events, asked
+
+
+def test_a_model_that_answers_the_note_with_nothing_does_not_hide_the_fault(tmp_path, monkeypatch):
+    out, events, asked = _played(tmp_path, monkeypatch, [_finding()], ["", "", "", ""])
+    assert out.startswith("Growth is 12% now in model.xlsx.") and "Model!D2" in out and "Net 2027" in out, out
+    assert not [e for e in events if e["type"] == "error"], events[-3:]
+    assert [e for e in events if e["type"] == "reply_trim"][-1]["text"] == out
+    assert len(asked) <= 6
+
+
+def test_a_question_reaches_the_person_past_an_empty_reply(tmp_path, monkeypatch):
+    out, _, _ = _played(tmp_path, monkeypatch, [_finding("Model!C3", "question", "typed", said="33 is typed between formulas")], [])
+    assert "Model!C3" in out and "Is that meant?" in out, out
+
+
+def test_an_empty_reply_with_nothing_to_tell_is_still_an_error(tmp_path, monkeypatch):
+    from meshpool_harness.agent.core import Agent
+    a = Agent.__new__(Agent)
+    assert a._draft_stands({}) == "" and a._draft_stands({"drafts": [("Done.", set())]}) == ""

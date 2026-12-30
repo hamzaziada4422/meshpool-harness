@@ -480,6 +480,17 @@ class ReviewLoopMixin:
         from meshpool_harness.filereply import file_facts
         g.setdefault("drafts", []).append((self._own_words(final)[0], file_facts(self.root, self._turn_office(g))))
 
+    def _draft_stands(self, g: dict) -> str:
+        """The model answered the note of the finish check with nothing, again and again. The answer it had given then ends the turn, with what is
+        still wrong or open in the file under it: an error alone left that in the log. "" when there is nothing of the kind to tell."""
+        gate, drafts = g.get("office_gate"), g.get("drafts")
+        if not drafts or not str(getattr(gate, "note", "") or ""):
+            return ""
+        text = drafts[-1][0]
+        self.messages.append({"role": "assistant", "content": text})
+        self.emit({"type": "assistant", "text": text, "streamed": False, "has_tools": False})
+        return self._review_closing(g, text)
+
     def _turn_office(self, g: dict) -> list:
         """The Office files this turn made or changed, by name."""
         rep = getattr(g.get("office_gate"), "report", None) or {}

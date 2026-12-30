@@ -5945,6 +5945,8 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
                     self.messages.append({"role": "assistant", "content": final})
                     self.emit({"type": "assistant", "text": final, "streamed": False, "has_tools": False})
                     break
+                if not calls and not content.strip() and not said and (stands := self._draft_stands(g)):
+                    return stands
                 if not calls and not content.strip() and not said:
                     # nothing said and nothing asked for: not a reply to keep in the history
                     self.emit({"type": "assistant", "text": "", "streamed": streamed, "has_tools": False})
