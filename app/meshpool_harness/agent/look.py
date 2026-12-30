@@ -1645,10 +1645,11 @@ def _draw_docs(agent, g: dict, st: dict, target: dict, tag: str, req: str, fn) -
     """The files of the turn drawn and measured, as one result: decks first, at most MAX_DOCS, together no more pictures
     than one file gets (MAX_IMAGES). Each finding has its "file", and "in", its name, where more than one file could be
     meant. "undrawn": what could not be drawn, with the reason; "left": files nobody drew. Only when none could be drawn
-    has the result an "error"."""
+    has the result an "error". Stop ends it at once: LibreOffice may take minutes, and finishes unseen."""
     import inspect
     from functools import partial
     docs = target.get("docs") or [target]
+    wait = getattr(agent, "_wait", None) or (lambda f: f())
     try:                                           # the request picks the pages (changed_pages), where it is taken
         params = inspect.signature(fn).parameters
     except (TypeError, ValueError):
@@ -1667,11 +1668,11 @@ def _draw_docs(agent, g: dict, st: dict, target: dict, tag: str, req: str, fn) -
         if "limit" in params:
             kw["limit"] = limit
         draw = partial(fn, d["file"], out_dir(agent), tag, **kw)
-        res = draw()
+        res = wait(draw)
         if res.get("error") and again:                 # a cold LibreOffice often works the second time
             again = False
             agent._check_stop()
-            res = draw()
+            res = wait(draw)
         agent._check_stop()
         if res.get("error"):
             failed.append((d, res))
@@ -1693,8 +1694,11 @@ def _draw_docs(agent, g: dict, st: dict, target: dict, tag: str, req: str, fn) -
     if each:
         st["label"] = _join([n for n, _ in each])
         try:
-            _measured_extra(agent, g, target, res)
+            wait(partial(_measured_extra, agent, g, target, res))
         except Exception as _e:  # noqa: BLE001 - a measurement that cannot run adds nothing
+            from meshpool_harness.agent.core import Interrupted
+            if isinstance(_e, Interrupted):
+                raise
             swallowed(_e, "agent.look._draw_docs")
     names = {str(d["file"]): d["label"] for d in docs}
     for x in res.get("findings") or []:
