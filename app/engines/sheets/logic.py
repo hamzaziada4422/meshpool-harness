@@ -18,7 +18,7 @@ from datetime import date
 
 from engines.sheets import words as W
 from engines.sheets.graph import Book, Cell, Line, Table, _far, is_check, terms, walk
-from engines.sheets.logic_parts import _COLOUR, Parts, address, copied, rebuilt, swapped
+from engines.sheets.logic_parts import _COLOUR, Parts, address, copied, rebuilt, signed, swapped
 
 FLOWS = frozenset(("revenue", "cost", "gross_profit", "ebitda", "ebit", "ebt", "net_income", "tax", "capex", "da", "fcf", "cfads", "nopat", "interest",
                    "repayment", "drawdown", "debt_service", "cash_flow", "rent"))
@@ -1038,6 +1038,8 @@ class Logic(Parts):
                             continue                               # the income of a building, not the cost of a shop
                         if yk in ("cost", "tax", "interest") and W._has(b.name(y), _CREDIT):
                             continue
+                        if yk in ("tax", "interest", "nwc_change") and s > 0 and y.v > 0 > w and self._charged(y):
+                            continue                               # =-B85*rate on a loss: a credit, and its formula takes it off in every other year
                         if yk == "nwc_change":                     # it rises in one year and falls in another: its own formula says which way
                             w = self._grows(y, w)
                         elif w and W._has(b.name(y), _MINUS):
@@ -1053,6 +1055,11 @@ class Logic(Parts):
                 if not t.down:
                     self._left_out(t, ln, t.lines[prev:k])
                 prev = k + 1 if ln.kind in ("gross_profit", "ebitda", "ebit", "ebt", "net_income") else prev
+
+    def _charged(self, y: Cell) -> bool:
+        """The formula takes the figure off (=-B85*rate), and what it is worked out on is negative in this period."""
+        ps = signed(y.tree) if y.tree is not None else []
+        return len(ps) <= 3 and bool(ps) and ps[0][0] < 0 and any(n[0] == "r" and any(z.num and z.v < 0 for z in self.b.inside(n)) for _, n in ps)
 
     def _grows(self, y: Cell, w: int) -> int:
         """Which way an increase in working capital has to count, by its own formula: 0 when that can't be told."""

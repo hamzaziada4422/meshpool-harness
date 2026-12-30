@@ -214,6 +214,12 @@ def loan():
                         ["Interest", "=-Inputs!$B$1*Inputs!$B$2", *_rows("", "=-{p}4*Inputs!$B$2", "CDE")[1:]], ["Profit before tax", 50, 55, 60, 65], ["Tax", 0, 0, "=-D6*Inputs!$B$3", "=-E6*Inputs!$B$3"]], Inputs=[["Loan", 300], ["Interest rate", .06], ["Tax rate", .2]])
 
 
+def losses():
+    """Losses in the first two years, and a tax credit on them."""
+    return A.book(Plan=[["", 2025, 2026, 2027, 2028], ["EBIT", -40, -10, 25, 60], _rows("Interest", "=-Inputs!$B$1*Inputs!$B$2", "BCDE"), _rows("Profit before tax", "={c}2+{c}3", "BCDE"), _rows("Tax", "=-{c}4*Inputs!$B$3", "BCDE"),
+                        _rows("Net income", "={c}4+{c}5", "BCDE")], Inputs=[["Loan", 100], ["Interest rate", .05], ["Tax rate", .25]])
+
+
 def one_offs():
     """Rows that change their formula for a reason that stands in the file."""
     return A.book(Shops=[["", 2025, 2026, 2027], ["Shop A", 100, 105, 110], ["Shop B", 50, 52, 55], ["Shop C (opens 2027)", 0, 0, 30], ["Sales", "=B2+B3", "=C2+C3", "=D2+D3+D4"], ["Cash received (one year later)", 90, "=B5*0.95", "=C5*0.95"]],
@@ -272,7 +278,7 @@ MORE = {  # name: (workbook, [(sheet, cell, typed)], repair of the first of them
     "plan: a note on the inputs": (plan, [("Plan", "D3", -80), ("Inputs", "A9", "Costs 2027: manual override, contract")], _COSTS, "question"),
     "plan: blue like an input": (plan, [("Plan", "D3", -80)], _COSTS, "question", _blue),
 }
-RIGHT = {**{f.__name__: (f, []) for f in (shop, two_years, machine, quarters, quarters_down, months_and_year, pounds, start_up, bank, plan, cases, over_a_hundred, rolling, margins, loan, one_offs, grid)},
+RIGHT = {**{f.__name__: (f, []) for f in (shop, two_years, machine, quarters, quarters_down, months_and_year, pounds, start_up, bank, plan, cases, over_a_hundred, rolling, margins, loan, losses, one_offs, grid)},
          "one more month of actuals": (rolling, [("Forecast", "E2", 108), ("Forecast", "E3", -66), ("Forecast", "E4", -21)]),
          "the sales of a month are booked first": (rolling, [("Forecast", "E2", 108)]),
          "inflation of 120%": (pounds, [("Assumptions", "B1", 1.2)])}
