@@ -199,6 +199,38 @@ def test_where_no_key_can_be_pressed_none_is_named():
     assert more(text) == 41 and "ctrl" not in text.lower()
 
 
+def test_one_very_long_line_is_shortened_too_and_ctrl_o_has_it_all():
+    words = [f"word{i:03d}" for i in range(400)]
+    t, out = ran("python -c '" + " ".join(words) + "'")
+    text = S.screen(out).text()
+    assert "word000" in text and "word399" not in text and "ctrl+o" in text.lower() and more(text) is None and len(text.splitlines()) < 16
+    t.expand_last()
+    full = "".join(ln.strip() for ln in S.screen(out).text().splitlines()).replace(" ", "")
+    assert all(w in full for w in words)
+
+
+@pytest.mark.parametrize("n,wide,left", [(20, 250, 18), (5, 250, 3), (7, 120, 3)])
+def test_long_lines_do_not_make_the_count_wrong(n, wide, left):
+    """What is counted is the lines of the script not reached, whatever the width of the window."""
+    lines, _ = R.shell_block("\n".join(f"L{i:02d} " + "x" * wide for i in range(1, n + 1)), "ok", 1.0, R.Style(0), 100)
+    text = "\n".join(lines)
+    assert more(text) == left and f"L{n - left:02d} " in text and f"L{n - left + 1:02d} " not in text and all(R.vlen(ln) <= 100 for ln in lines)
+
+
+@pytest.mark.parametrize("command", ["git log --oneline -20 -- " + " ".join(f"reports/branch_{i}/november.md" for i in range(22)), "", "a\n\nb\n\nc\n\n",
+                                     "cat > a.md <<'EOF'\n# Title\ntext\nEOF"])
+def test_an_ordinary_command_is_shown_whole(command):
+    lines, _ = R.shell_block(command, "", 1.0, R.Style(0), 100)
+    assert command.replace("\n", "").replace(" ", "") in "".join(lines).replace(" ", "") and "…" not in "".join(lines)
+
+
+@pytest.mark.parametrize("depth", [24, 0])
+@pytest.mark.parametrize("width", [20, 30])
+def test_a_long_script_in_a_narrow_window(width, depth):
+    lines, _ = R.shell_block(lines_of(45), "ok", 1.0, R.Style(depth), width, meta="(timeout 60s)")
+    assert all(R.vlen(ln) <= width for ln in lines) and "41 more" in "\n".join(lines)
+
+
 def test_the_question_before_a_run_shows_every_line():
     t, out, _ = S.make_terminal()
     shots = []

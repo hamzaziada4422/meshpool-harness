@@ -569,20 +569,38 @@ def guard(fn, st: Style, *a, **k):
         return (msg, 0) if fn is shell_block else msg
 
 
+CMD_LINES, CMD_SHOWN, CMD_ROWS = 6, 4, 10       # a command of more lines, or more rows on this screen, is shown in part
+
+
+def _command_rows(command: str, inner: int, expand: bool) -> tuple[list[str], str]:
+    """The rows of a command and the line under them. A long script shows its first lines and says how many more there
+    are: whoever asked for a memo does not scroll past the program that writes it (found.md c17)."""
+    src = ("$ " + command.rstrip()).splitlines()
+    rows = [(n, seg) for n, ln in enumerate(src) for seg in hard_wrap(ln, inner)]
+    if len(src) <= CMD_LINES and len(rows) <= CMD_ROWS:
+        return [seg for _, seg in rows], ""
+    first = [r for r in rows if r[0] < CMD_SHOWN]
+    if len(first) > CMD_ROWS:                                  # very long lines: the first rows of them
+        first = first[:CMD_SHOWN]
+    out, last = [seg for _, seg in first], first[-1][0]
+    if rows[len(first)][0] == last:                            # it stops inside a line
+        out[-1] = clip(out[-1], max(1, inner - 1), "") + "…"
+    left = len(src) - 1 - last
+    return out, "… (" + (f"{left} more line{'s' if left != 1 else ''}" if left else "cut here") + (", ctrl+o to expand)" if expand else ")")
+
+
 def shell_block(command: str, output: str, took: float | None, st: Style, width: int, meta: str = "",
-                limit: int = 10, ok: bool = True, expand: bool = True) -> tuple[list[str], int]:
+                limit: int = 10, ok: bool = True, expand: bool = True, whole: bool = False) -> tuple[list[str], int]:
     """A shell call as a full-width block: bold `$ command` (with dim metadata at the end of the last line), a blank
     line, the output (dim), a blank line, `Took 2.6s`. Returns (lines, hidden output line count). expand: say that
-    Ctrl+O shows the hidden lines (not in a -p run, where no key can be pressed)."""
+    Ctrl+O shows the hidden lines (not in a -p run, where no key can be pressed). whole: a long command in full."""
     inner = max(4, width - 2)
     fill = st.on_bg(FILL) if st.on else st
-    cmd_lines = []
-    first = True
-    for src in command.rstrip().splitlines() or [""]:
-        text = ("$ " if first else "") + src
-        first = False
-        cmd_lines.extend(hard_wrap(text, inner))
-    body = [fill.bold(c) for c in cmd_lines]
+    if whole:
+        cmd_lines, more = [seg for ln in ("$ " + command.rstrip()).splitlines() for seg in hard_wrap(ln, inner)], ""
+    else:
+        cmd_lines, more = _command_rows(command, inner, expand)
+    body = [fill.bold(c) for c in cmd_lines] + ([fill.dim(more)] if more else [])
     if meta:
         tail = " " + meta
         if vlen(strip(body[-1])) + len(tail) <= inner:

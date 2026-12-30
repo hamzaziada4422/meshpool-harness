@@ -106,7 +106,7 @@ PLACEHOLDERS = ["fix the failing test in tests/", "explain how this project is o
 
 HELP_TIPS = ["End a line with \\ (or press Alt+Enter) for a new line. Esc stops the agent while it works.",
              "Shift+Tab cycles access: ask, accept edits, full access.",
-             "Ctrl+O prints the last collapsed output in full. Ctrl+C stops a step; twice at the prompt quits."]
+             "Ctrl+O prints the last command and its output in full. Ctrl+C stops a step; twice at the prompt quits."]
 
 
 def _enable_ansi() -> int:
@@ -823,12 +823,12 @@ class Terminal:
                                                     info["diff"], bool(info["mcp"]))])
 
     def expand_last(self):
-        """Ctrl+O: print the last shell output in full (the screen above is append-only, so it is printed again)."""
+        """Ctrl+O: print the last command and its output in full (the screen above is append-only, so it is printed again)."""
         b = self.last_block
         if not b:
             return self.scroll(["  " + self.st.dim("Nothing to expand.")])
         lines, _ = R.guard(R.shell_block, self.st, b["command"], b["output"], b["took"], self.st, self.width,
-                           meta=b["meta"], limit=0, ok=b["ok"])
+                           meta=b["meta"], limit=0, ok=b["ok"], whole=True)
         self.scroll(lines)
 
     # ---------- facts for the screen ----------
