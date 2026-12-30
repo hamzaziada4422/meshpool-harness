@@ -7,9 +7,10 @@ Commands
            outputs sit, how sheets feed each other, key outputs and the inputs that drive them, named ranges,
            scenario switches (data validation lists), conditional formatting, color conventions, circular
            references, external links and errors.
-  trace    MODEL.xlsx "Sheet!C10" [--down] [--depth 4]
+  trace    MODEL.xlsx "Sheet!C10" [--down] [--depth N]
            Precedents (what this cell is built from) or, with --down, dependents (what it feeds), as a tree
-           with each cell's row label, column header, formula and value.
+           with each cell's row label, period, value and formula. It goes down to the typed inputs, or says where it
+           stopped, and names what it can't follow.
   whatif   MODEL.xlsx --set "Inputs!C8=0.12" [--set ...] [--watch "Summary!B6,Summary!B9"] [-o OUT.xlsx]
            Change inputs in a copy, recalculate both, and report every value that moved: counts per sheet,
            the largest moves with labels, watched cells, the Checks flag, and any new errors.
@@ -33,10 +34,17 @@ kitenv.need("openpyxl")
 kitenv.use_soffice()
 
 from openpyxl import load_workbook
-from openpyxl.formula.tokenizer import Tokenizer
-from openpyxl.utils import get_column_letter, range_boundaries
+from openpyxl.utils import get_column_letter
+from openpyxl.utils.cell import coordinate_to_tuple
+from openpyxl.worksheet.formula import ArrayFormula, DataTableFormula
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+APP = os.path.normpath(os.path.join(HERE, "..", "..", "..", ".."))
+if APP not in sys.path:
+    sys.path.append(APP)                    # the graph of a workbook is the app's own
+
+from engines.sheets.graph import Book as Graph
+from engines.sheets.trace import key_of
 YEAR = re.compile(r"^(FY)?\s?'?(19|20)\d\d\s?[AEFBP]?$|^(19|20)\d\d[AEFBP]?$|^[AEFB]\s?(19|20)\d\d$", re.I)
 KEY_OUTPUT = re.compile(r"enterprise value|equity value|value per share|per share|price target|target price|\birr\b|moic|"
                         r"\bnpv\b|\bwacc\b|upside|all checks|net debt|terminal value|implied|ev\s*/\s*ebitda", re.I)
@@ -79,69 +87,62 @@ def norm(sheet, coord):
     return f"{sheet}!{coord.replace('$', '')}"
 
 
+def split_key(key):
+    """("Go! plan", "B2") of "Go! plan!B2": a sheet's name can hold an exclamation mark, a cell can't."""
+    sh, _, co = key.rpartition("!")
+    return sh, co
+
+
+def cell_key(text, wb):
+    """The key of a cell as a person or a formula writes it ('Q1''s P&L'!$B$2, Model!B2), or an end with one sentence."""
+    got = key_of(text, wb.sheetnames)
+    if got is None:
+        sys.exit(f"{text} is not a cell of this workbook. Its sheets: {', '.join(wb.sheetnames[:40])}")
+    return norm(*got)
+
+
+def opened(path, **kw):
+    try:
+        return load_workbook(path, **kw)
+    except Exception as e:  # noqa: BLE001 - one sentence instead of a traceback
+        sys.exit(f"{os.path.basename(path)} can't be opened here as an Excel workbook ({type(e).__name__}). It may be damaged, locked with a password, or not an .xlsx or .xlsm file.")
+
+
 class Book:
-    def __init__(self, path, script=None, values=True):
+    """The workbook and its graph (engines.sheets.graph), the one reader of formulas in the app: what a table, a name, a whole column or an
+    array formula reads is found there, for the map and the trace as for the audit."""
+
+    def __init__(self, path, script=None, values=True, map_=True):
         self.path = path
-        self.wb = load_workbook(path, data_only=False)
+        self.wb = opened(path)
         vpath = recalculated_copy(path, script) if values else None
         self.vwb = load_workbook(vpath, data_only=True) if vpath else None
-        self.names = {}
-        for n, dn in self._defined_names():
-            self.names[n.upper()] = dn
+        saved = opened(path, data_only=True) if values and self.vwb is None else None
+        self.graph = Graph(self.wb, self.vwb or saved, limit=10 ** 9)
+        self.names = {n: d.attr_text for n, d in self.wb.defined_names.items()}
         self.prec, self.dep = {}, defaultdict(set)
         self.ext_links = set()
-        for ws in self.wb.worksheets:
-            for row in ws.iter_rows():
-                for c in row:
-                    if isinstance(c.value, str) and c.value.startswith("="):
-                        refs = self.refs(ws.title, c.value)
-                        key = norm(ws.title, c.coordinate)
-                        self.prec[key] = refs
-                        for r in refs:
-                            self.dep[r].add(key)
+        for x in self.graph.formulas if map_ else ():
+            key = norm(x.sheet, x.at)
+            self.prec[key] = refs = [norm(y.sheet, y.at) for y in self.graph.reads(x)]
+            self.ext_links.update(self.graph.names.file(n[1]) for n in x.refs if "[" in n[1])
+            for r in refs:
+                self.dep[r].add(key)
 
-    def _defined_names(self):
-        dn = self.wb.defined_names
-        items = dn.items() if hasattr(dn, "items") else [(d.name, d) for d in dn.definedName]
-        for n, d in items:
-            yield n, d.attr_text
+    def typed(self, c):
+        """A cell that holds a figure somebody typed: the cells an array formula or a data table fills look the same in the file."""
+        return kind(c) == "number" and (c.parent.title, c.row, c.column) not in self.graph.areas
 
-    def refs(self, sheet, formula):
-        out = []
-        try:
-            toks = Tokenizer(formula).items
-        except Exception:
-            return out
-        for t in toks:
-            if t.type != "OPERAND" or t.subtype != "RANGE":
-                continue
-            v = t.value
-            if v.upper() in self.names:
-                v = self.names[v.upper()]
-            if "[" in v:
-                self.ext_links.add(v.split("]")[0] + "]")
-                continue
-            sh = sheet
-            if "!" in v:
-                sh, v = v.rsplit("!", 1)
-                sh = sh.strip("'")
-            v = v.replace("$", "")
-            if sh not in self.wb.sheetnames:
-                continue
-            if re.fullmatch(r"[A-Z]{1,3}\d+", v):
-                out.append(f"{sh}!{v}")
-            elif re.fullmatch(r"[A-Z]{1,3}\d+:[A-Z]{1,3}\d+", v):
-                c1, r1, c2, r2 = range_boundaries(v)
-                if (c2 - c1 + 1) * (r2 - r1 + 1) <= 5000:
-                    out += [f"{sh}!{get_column_letter(c)}{r}" for r in range(r1, r2 + 1) for c in range(c1, c2 + 1)]
-        return out
+    def formula(self, key):
+        x = self.graph.cells.get((split_key(key)[0], *coordinate_to_tuple(split_key(key)[1])))
+        return x.f if x is not None else None
 
     def cell(self, key):
-        sh, co = key.split("!")
+        sh, co = split_key(key)
         return self.wb[sh][co]
 
     def value(self, key):
-        sh, co = key.split("!")
+        sh, co = split_key(key)
         if self.vwb is None:
             v = self.wb[sh][co].value
             return None if isinstance(v, str) and v.startswith("=") else v
@@ -173,7 +174,7 @@ class Book:
         return None, {}
 
     def describe(self, key):
-        sh, co = key.split("!")
+        sh, co = split_key(key)
         c = self.wb[sh][co]
         lab = self.row_label(sh, c.row, c.column)
         tr, hdr = self.timeline(sh)
@@ -183,6 +184,8 @@ class Book:
 
 def kind(cell):
     v = cell.value
+    if isinstance(v, (ArrayFormula, DataTableFormula)):
+        return "formula"
     if isinstance(v, str) and v.startswith("="):
         body = v[1:].strip()
         if re.fullmatch(r"(?:'[^']+'|[A-Za-z_][\w. ]*)!\$?[A-Z]{1,3}\$?\d+", body):
@@ -252,9 +255,9 @@ def cmd_map(a):
     w("Read this before editing. Roles are inferred from content: check them against the sheet names and titles.\n")
     flows = Counter()
     for k, refs in B.prec.items():
-        s = k.split("!")[0]
+        s = split_key(k)[0]
         for r in refs:
-            t = r.split("!")[0]
+            t = split_key(r)[0]
             if t != s:
                 flows[(t, s)] += 1
     w("## Sheets\n")
@@ -270,7 +273,7 @@ def cmd_map(a):
                     continue
                 cnt[k] += 1
                 key = norm(ws.title, c.coordinate)
-                if k == "number" and key in B.dep:
+                if key in B.dep and B.typed(c):
                     ins.append(c)
                     colors["input"][font_rgb(c)] += 1
                 elif k == "formula":
@@ -301,11 +304,10 @@ def cmd_map(a):
     w("| --- | --- | --- | --- |")
     outs = []
     for k in B.prec:
-        c = B.cell(k)
         lab = B.describe(k)
-        if KEY_OUTPUT.search(lab) or (not B.dep.get(k) and B.wb[k.split("!")[0]].sheet_state == "visible" and lab):
-            outs.append((0 if KEY_OUTPUT.search(lab) else 1, k, lab, c.value))
-    outs.sort(key=lambda t: (t[0], B.wb.sheetnames.index(t[1].split("!")[0])))
+        if KEY_OUTPUT.search(lab) or (not B.dep.get(k) and B.wb[split_key(k)[0]].sheet_state == "visible" and lab):
+            outs.append((0 if KEY_OUTPUT.search(lab) else 1, k, lab, B.formula(k)))
+    outs.sort(key=lambda t: (t[0], B.wb.sheetnames.index(split_key(t[1])[0])))
     for _, k, lab, f_ in outs[: a.top]:
         v = B.value(k)
         w(f"| {k} | {lab[:60]} | {fmt(v)} | `{str(f_)[:70]}` |")
@@ -391,39 +393,14 @@ def fmt(v):
 
 # ---------------------------------------------------------------- trace
 def cmd_trace(a):
-    B = Book(a.model, recalc_script(a.recalc))
-    start = a.cell.replace("$", "")
-    if "!" not in start:
-        start = f"{B.wb.sheetnames[0]}!{start}"
-    sh, co = start.rsplit("!", 1)
-    start = f"{sh.strip(chr(39))}!{co}"
-    seen = set()
-
-    def show(k, depth, prefix=""):
-        c = B.cell(k)
-        f_ = c.value if isinstance(c.value, str) and c.value.startswith("=") else None
-        mark = " (seen above)" if k in seen else ""
-        print(f"{prefix}{k}  [{B.describe(k)[:50]}]  = {fmt(B.value(k))}" + (f"   {f_[:90]}" if f_ else "   (typed input)") + mark)
-        if k in seen or depth >= a.depth:
-            return
-        seen.add(k)
-        nxt = sorted(B.dep.get(k, ())) if a.down else dedupe(B.prec.get(k, []))
-        if len(nxt) > a.width:
-            print(f"{prefix}   ... {len(nxt)} cells; first {a.width} shown")
-        for n in nxt[: a.width]:
-            show(n, depth + 1, prefix + "   ")
-    print(("Dependents of " if a.down else "Precedents of ") + start)
-    show(start, 0)
-    if a.down:
-        print(f"\n{len(downstream(B, start))} cells depend on {start} in total.")
-
-
-def dedupe(xs):
-    out = []
-    for x in xs:
-        if x not in out:
-            out.append(x)
-    return out
+    from engines.sheets.trace import trace
+    B = Book(a.model, recalc_script(a.recalc), map_=False)
+    text, ok = trace(B.graph, a.cell, a.down, a.depth, a.width)
+    if not ok:
+        sys.exit(text)
+    if B.vwb is None:
+        text += "\n\nThe workbook could not be recalculated here: the values are those it was saved with."
+    print(text)
 
 
 # ---------------------------------------------------------------- what-if
@@ -457,14 +434,16 @@ def cmd_whatif(a):
         sys.exit("whatif needs recalc.py (set XLSX_RECALC)")
     tmp = _scratch("wi-")
     new = os.path.join(tmp, "changed_" + os.path.basename(a.model))
-    wb = load_workbook(a.model)
+    wb = opened(a.model)
     for s in a.set:
-        ref, val = s.split("=", 1)
-        sh, co = ref.rsplit("!", 1)
-        sh = sh.strip("'")
-        c = wb[sh][co.replace("$", "")]
-        if isinstance(c.value, str) and c.value.startswith("="):
-            print(f"WARNING {ref} holds a formula ({c.value}); overwriting it with a number breaks the model's logic. "
+        m = re.fullmatch(r"(?s)(.*?\$?[A-Za-z]{1,3}\$?\d+)\s*=(.*)", s)
+        if not m:
+            sys.exit(f"{s}: write a change as Sheet!B2=0.12")
+        ref, val = m[1].strip(), m[2]
+        sh, co = split_key(cell_key(ref, wb))
+        c = wb[sh][co]
+        if kind(c) in ("formula", "link"):
+            print(f"WARNING {ref} holds a formula ({getattr(c.value, 'text', c.value)}); overwriting it with a number breaks the model's logic. "
                   "Change the input it is built from instead (trace it).")
         try:
             v = float(val) if re.fullmatch(r"-?\d+(\.\d+)?(e-?\d+)?", val.strip()) else val
@@ -485,7 +464,7 @@ def cmd_whatif(a):
         if isinstance(x, float) and isinstance(y, float) and abs(x - y) <= 1e-9 * max(1, abs(x)):
             continue
         moved.append(k)
-    per = Counter(k.split("!")[0] for k in moved)
+    per = Counter(split_key(k)[0] for k in moved)
     print(f"\n{len(moved)} cells changed: " + ", ".join(f"{s} {n}" for s, n in per.most_common()))
     new_err = [k for k in moved if isinstance(va.get(k), str)]
     if new_err:
@@ -503,8 +482,8 @@ def cmd_whatif(a):
         print(f"  {k:22} {B.describe(k)[:48]:48} {fmt(x):>16} -> {fmt(y):>16} {pct}")
     if a.watch:
         print("\nWatched:")
-        for k in a.watch.split(","):
-            k = k.strip().replace("$", "")
+        for k in re.findall(r"\s*(.+?\$?[A-Za-z]{1,3}\$?\d+)\s*(?:,|$)", a.watch):
+            k = cell_key(k, wb)
             x, y = vb.get(k), va.get(k)
             print(f"  {k:22} {B.describe(k)[:48]:48} {fmt(x):>16} -> {fmt(y):>16}")
     fb, fa = checks_flag(before), checks_flag(after)
@@ -516,7 +495,7 @@ def cmd_whatif(a):
 
 # ---------------------------------------------------------------- diff
 def cmd_diff(a):
-    A_, B_ = load_workbook(a.old), load_workbook(a.new)
+    A_, B_ = opened(a.old), opened(a.new)
     sa, sb = set(A_.sheetnames), set(B_.sheetnames)
     if sa - sb:
         print("Sheets removed: " + ", ".join(sorted(sa - sb)))
@@ -662,7 +641,7 @@ def cmd_restyle(a):
                     n["header"] += 1
                     continue
                 key = norm(ws.title, c.coordinate)
-                if k == "number" and key in B.dep:
+                if key in B.dep and B.typed(c):
                     color = st["input_color"]; n["input"] += 1
                 elif k == "link":
                     color = st["link_color"]; n["link"] += 1
@@ -687,7 +666,7 @@ def main():
     sp = ap.add_subparsers(dest="cmd", required=True)
     p = sp.add_parser("map"); p.add_argument("model"); p.add_argument("-o"); p.add_argument("--top", type=int, default=25); p.set_defaults(f=cmd_map)
     p = sp.add_parser("trace"); p.add_argument("model"); p.add_argument("cell"); p.add_argument("--down", action="store_true")
-    p.add_argument("--depth", type=int, default=4); p.add_argument("--width", type=int, default=12); p.set_defaults(f=cmd_trace)
+    p.add_argument("--depth", type=int, help="levels to show; without it down to the typed inputs, or as far as one reply holds"); p.add_argument("--width", type=int, default=12); p.set_defaults(f=cmd_trace)
     p = sp.add_parser("whatif"); p.add_argument("model"); p.add_argument("--set", action="append", required=True)
     p.add_argument("--watch"); p.add_argument("--top", type=int, default=20); p.add_argument("-o"); p.set_defaults(f=cmd_whatif)
     p = sp.add_parser("diff"); p.add_argument("old"); p.add_argument("new"); p.add_argument("--values", action="store_true"); p.set_defaults(f=cmd_diff)

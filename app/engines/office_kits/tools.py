@@ -480,11 +480,12 @@ def excel_map(path: str) -> tuple[str, bool]:
     return _result(t, rc)
 
 
-def excel_trace(path: str, cell: str, down: bool = False, depth: int = 4) -> tuple[str, bool]:
+def excel_trace(path: str, cell: str, down: bool = False, depth: int | None = None) -> tuple[str, bool]:
+    """How a cell is built, down to the typed inputs (engines.sheets.trace); `depth` stops it earlier."""
     if (e := _exists(path)):
         return e, True
     with _Copy(path) as c:
-        t, rc = _run(MODELMAP, ["trace", c.files[0], cell, "--depth", depth, *(["--down"] if down else [])])
+        t, rc = _run(MODELMAP, ["trace", c.files[0], cell, *(["--depth", depth] if depth else []), *(["--down"] if down else [])])
     return _result(t, rc)
 
 
@@ -616,7 +617,8 @@ TOOLS = {
                        ["slides", "output"]),
     "excel_map": (excel_map, "Understand any workbook before changing it: sheets, inputs, calculations, outputs, flows "
                   "between sheets, scenario switches, colours, circular references, errors.", {"path": S}, ["path"]),
-    "excel_trace": (excel_trace, "Trace a cell to what it is built from (or, with down, what it feeds).",
+    "excel_trace": (excel_trace, "Trace a cell down to the typed inputs it is built from (or, with down, to what it feeds): label, period, "
+                    "value and formula at each step, and what could not be followed. `depth` stops it earlier.",
                     {"path": S, "cell": S, "down": B, "depth": I}, ["path", "cell"]),
     "excel_whatif": (excel_whatif, "Change inputs (\"Inputs!C8=0.12\") in a copy, recalculate, and report every output "
                      "that moved and by how much.", {"path": S, "sets": {"type": "array", "items": S}, "watch": S,

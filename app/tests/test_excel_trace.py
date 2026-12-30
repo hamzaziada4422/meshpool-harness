@@ -268,12 +268,43 @@ def _plain(text):
 
 
 @pytest.mark.parametrize("name", OTHERS)
+def test_other_files_with_the_same_kinds_of_reference(name, tmp_path):
+    make, cell, want, never = OTHERS[name]
+    text = _trace(tmp_path, make(), cell)
+    after = _plain("\n".join(text.splitlines()[2 if "in " not in want[0] else 1:]))
+    assert [w for w in want if not re.search(rf"(?<!\w){re.escape(w)}(?!\d)", after)] == [], text
+    assert [w for w in never if re.search(rf"(?<!\w){re.escape(w)}(?!\d)", after)] == [], text
+
+
+@pytest.mark.parametrize("name", ["a cell inside an array formula", "a cell inside a data table"])
+def test_a_figure_an_array_fills_is_not_called_typed(name, tmp_path):
+    make, cell, *_ = OTHERS[name]
+    text = _trace(tmp_path, make(), cell)
+    assert "typed" not in text.splitlines()[1], text
+    mapped, bad = KT.excel_map(str(tmp_path / "m.xlsx"))
+    assert not bad
+    ranked = mapped.partition("## Inputs that drive the most")[2].partition("## Conventions")[0]
+    assert not re.search(rf"\| {re.escape(cell)} \|", ranked), ranked
+
+
+@pytest.mark.parametrize("name", OTHERS)
 def test_the_audit_says_nothing_about_right_files_with_them(name, tmp_path):
     from engines.sheets import shake
     OTHERS[name][0]().save(tmp_path / "m.xlsx")
     found, note = shake.check(str(tmp_path / "m.xlsx"))
     assert A.told(found) == []
     assert "syntax" not in note, note
+
+
+@pytest.mark.parametrize("make, cell, says", [
+    (_with("=[1]Plan!$C$4+Model!D7"), "Summary!B3", "Plan"),
+    (_with("=Old!B2+Model!D7"), "Summary!B3", "no sheet 'Old'"),
+    (_with("=nett*2+Model!D7"), "Summary!B3", "'nett' is no name of this workbook"),
+    (_with("=headline+Model!D7", headline="lost", lost="Model!#REF!"), "Summary!B3", "points nowhere"),
+], ids=["a file by its number", "a sheet that is gone", "an unknown name", "a name on a name that points nowhere"])
+def test_what_is_left_is_named_and_the_rest_is_followed(make, cell, says, tmp_path):
+    after = "\n".join(_trace(tmp_path, make(), cell).splitlines()[2:])
+    assert says in after and _names(after, "Model!D7") and _names(after, "Inputs!B3"), after
 
 
 # formulas written in ways a program or a person can leave in a file: (what stands in Summary!B3, the references it reads)
@@ -307,3 +338,47 @@ def test_the_graph_reads_every_way_to_write_a_reference(formula, reads):
     x = b.cells["Summary", 3, 2]
     got = [f"{n[1]}!{letters(n[3])}{n[2]}" + (f":{letters(n[5])}{n[4]}" if n[2:4] != n[4:6] else "") for n in x.refs]
     assert x.tree is not None and got == reads and b.unread == 0
+
+
+def test_a_wide_range_says_which_cells_it_left_out(tmp_path):
+    wb = A.big(2, 24, 6)
+    text = _trace(tmp_path, wb, "Summary!B2", depth=1)
+    m = re.search(r"\((\d+) more cells of ([^)]+)\)", text)
+    assert m and text.count("(goes on)") - 1 + int(m[1]) == 24, text
+
+
+def test_a_tree_too_long_for_one_reply_says_where_it_stopped(tmp_path):
+    text = _trace(tmp_path, A.big(), "Summary!B2")
+    assert "too long for one reply" in text and "(goes on)" in text and len(text) < KT.MAX_TEXT
+
+
+def test_down_counts_all_and_names_what_may_read_it_too(tmp_path):
+    wb = _case_row("=OFFSET($A$7,0,$B$8)")()
+    text = _trace(tmp_path, wb, "Inputs!B8", down=True)
+    assert "13 cells depend on Inputs!B8" in text and "Summary!B1" in text and "OFFSET or" not in text, text
+    text = _trace(tmp_path, wb, "Inputs!C7", down=True)              # the growth OFFSET takes today: no formula names it
+    assert re.search(r"1 formula picks its cells with OFFSET.*Inputs!B2", text), text
+
+
+def test_a_chart_on_a_sheet_of_its_own(tmp_path):
+    wb = A.small()
+    ch = LineChart()
+    ch.add_data(Reference(wb["Model"], min_col=1, max_col=4, min_row=7), from_rows=True)
+    wb.create_chartsheet("Chart", 0).add_chart(ch)
+    assert _names(_trace(tmp_path, wb, "Summary!B1"), "Model!D7")
+    text, bad = KT.excel_trace(str(tmp_path / "m.xlsx"), "Chart!B1")
+    assert bad and "has no cells" in text, text
+
+
+@pytest.mark.parametrize("cell, says", [("Nope!B1", "no sheet Nope"), ("Model!A1:B2", "not one cell"), ("rubbish", "not one cell")])
+def test_a_cell_that_is_not_there_is_said_in_a_sentence(cell, says, tmp_path):
+    A.small().save(tmp_path / "m.xlsx")
+    text, bad = KT.excel_trace(str(tmp_path / "m.xlsx"), cell)
+    assert bad and says in text and "Error" not in text, text
+
+
+def test_a_change_is_written_with_the_sheet_as_a_formula_names_it(tmp_path):
+    wb = _renamed(A.small(), "Q1's P&L")
+    wb.save(tmp_path / "m.xlsx")
+    text, bad = KT.excel_whatif(str(tmp_path / "m.xlsx"), ["'Q1''s P&L'!B2=200"], output=str(tmp_path / "w.xlsx"))
+    assert not bad and re.search(r"Summary!B1 .*->\s+50\.7", text), text
