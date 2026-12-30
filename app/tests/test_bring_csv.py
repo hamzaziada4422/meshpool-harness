@@ -1,0 +1,79 @@
+"""Tables as text: a quote never closed, tabs, old Arabic files, dates and figures with two readings (package B2)."""
+import os
+import re
+
+import pytest
+
+from meshpool_harness import docread
+from tests import bring_files as BF
+
+
+@pytest.fixture(autouse=True)
+def _no_cache(monkeypatch):
+    monkeypatch.setitem(os.environ, "MH_DOC_CACHE", "0")
+
+
+def _read(make, tmp_path, name="book.xlsx", **kw) -> str:
+    p = tmp_path / name
+    make(p)
+    return docread.extract(p, **kw)
+
+
+def _notes(text: str) -> list[str]:
+    return [x for x in text.splitlines() if x.startswith("[Note: ")]
+
+
+@pytest.mark.parametrize("dates, said", [
+    (("03/04/2026", "05/06/2026", "11/12/2026"), True), (("03/04/2026", "25/06/2026"), False), (("04/25/2026", "05/06/2026"), False),
+    (("2026-03-04", "2026-04-05"), False)])
+def test_a_date_that_could_be_day_or_month_first_is_said(tmp_path, dates, said):
+    text = _read(lambda p: BF.text_dates(p, dates), tmp_path, "d.csv")
+    assert bool(_notes(text)) is said, text
+
+
+@pytest.mark.parametrize("body, line", [
+    ('Branch,Name,Sales\nCairo,"Nile Foods,100\nGiza,"Delta, Ltd",200\nTanta,Oasis,300\n', 2),
+    ('Branch,Name,Sales\nCairo,Nile,100\nGiza,"Delta,200\nTanta,Oasis,300\nAswan,Luxor,400\n', 3),
+    ('Branch;Name;Sales\r\nCairo;Nile;100\r\nGiza;"Delta;200\r\nTanta;"Oasis";300\r\n', 3)])
+def test_a_quote_never_closed_loses_no_row(tmp_path, body, line):
+    text = _read(lambda p: p.write_bytes(body.encode()), tmp_path, "q.csv")
+    assert f"line {line} has a quote mark that is never closed" in text
+    for word in re.findall(r"Cairo|Giza|Tanta|Aswan", body):
+        assert re.search(rf"(?m)^\| {word} \| [^|]+ \| \d+ \|$", text), text
+
+
+@pytest.mark.parametrize("body", [
+    'Name,Address,N\nAli,"12 Nile St,\nCairo, Egypt\nFloor 3",5\nMona,Giza,6\nOmar,Tanta,7\n', 'Item,Size,N\nPipe,5",10\nTube,6,20\nRod,7,30\n',
+    'Name,Said,N\nAli,"He said ""yes""",5\nMona,Giza,6\n'])
+def test_good_quotes_raise_nothing(tmp_path, body):
+    assert not _notes(_read(lambda p: p.write_text(body), tmp_path, "g.csv"))
+
+
+def test_a_row_with_too_many_cells_is_named(tmp_path):
+    text = _read(lambda p: p.write_text("a,b,c\n1,2,3\n1,1,200,5\n4,5,6\n7,8,9\n3,3,3\n3,3,3\n"), tmp_path, "w.csv")
+    assert any("row 3 has more cells" in x for x in _notes(text))
+
+
+@pytest.mark.parametrize("name, data, cells", [
+    ("t.tsv", "Branch\tSales\nCairo\t980\n".encode(), "| Cairo | 980 |"), ("s.tsv", b"Branch;Sales\nCairo;980\n", "| Cairo | 980 |"),
+    ("a.csv", "الفرع,المبيعات\nالقاهرة,1200\nالجيزة,980\n".encode("cp1256"), "| القاهرة | 1200 |")])
+def test_tabs_semicolons_and_arabic_windows_files(tmp_path, name, data, cells):
+    text = _read(lambda p: p.write_bytes(data), tmp_path, name)
+    assert cells in text and not _notes(text)
+
+
+@pytest.mark.parametrize("body, open_", [
+    ("Branch;Sales\nCairo;1,200\nGiza;1,350\n", True), ('Branch,Sales\nCairo,"1,200"\nGiza,"1,350.50"\n', False),
+    ("Branch;Sales\nCairo;1,200\nGiza;1,350,000\n", False)])
+def test_a_figure_with_two_readings_is_said(tmp_path, body, open_):
+    assert ("can be read as" in _read(lambda p: p.write_text(body), tmp_path, "n.csv")) is open_
+
+
+def test_a_big_table_cut_in_a_quote_is_not_called_broken_and_what_settles_a_figure_may_stand_far_down(tmp_path):
+    p = tmp_path / "big.csv"
+    p.write_text("Name,Sales\n" + '"Nile Foods, Cairo branch","1,200"\n' * 160_000)
+    assert "quote mark" not in docread.extract(p)
+    p.write_text("Name;Sales\n" + "Nile;1,200\n" * 5000)
+    assert "can be read as" in docread.extract(p)
+    p.write_text("Name;Sales\n" + "Nile;1,200\n" * 5000 + "Delta;1,350,000\n")
+    assert "can be read as" not in docread.extract(p)

@@ -61,7 +61,7 @@ _CACHE_MAX = 300                         # files kept in the cache folder
 _NOT_CACHED = ("Could not read", "meshpool cannot read", "[meshpool] ", "[Meshpool] ")
 # Bumped whenever a reader changes what it returns: the cache outlives upgrades, and a file read by an older reader
 # kept its old text until the file itself changed (review, 0.0.18: tracked changes, footnotes, RTF, CSV encodings).
-READER_VERSION = 23
+READER_VERSION = 24
 
 
 def _cache_dir() -> Path:
@@ -316,6 +316,8 @@ def _read(p: Path, max_chars: int, sheet, pages, lang: str, ocr: str) -> str:
             return MORE.no_text(p, n)
     if len(out) > max_chars and fn is _pdf:
         out = _cut_pages(out, max_chars)
+    elif len(out) > max_chars and fn in (_xlsx, _xls):
+        out = _cut_sheets(out, max_chars)
     elif len(out) > max_chars:
         out = out[:max_chars] + f"\n\n[... cut at {max_chars} characters of {len(out)}. Ask for specific pages or sheets.]"
     if ext in (".pdf", ".docx", ".pptx"):
@@ -330,7 +332,7 @@ def _read(p: Path, max_chars: int, sheet, pages, lang: str, ocr: str) -> str:
 
 
 # what the readers write around a document's own words
-_FRAME = re.compile(r"(?m)^(?:# .*|\d+ slides.*|## Slide \d+: \(no title\).*|Sheets: .*|## Sheet: .*|\(empty\))$")
+_FRAME = re.compile(r"(?m)^(?:# .*|\d+ slides.*|## Slide \d+: \(no title\).*|Sheets: .*|## Sheet: .*|\[Note: .*|\(empty\))$")
 
 
 def _pictures_in(p: Path) -> int:
@@ -429,6 +431,23 @@ def _cut_pages(out: str, max_chars: int) -> str:
     cut = re.sub(r"(?m)^Showing pages 1 to \d+; .*$", lambda m: _first_part(last, n), cut, count=1)
     return cut + (f"\n\n[... cut at {max_chars} characters of {len(out)}, in page {seen[-1]} of {n}. "
                   f"Ask for the rest with pages=\"{seen[-1]}-{min(n, last + PDF_PAGES)}\".]")
+
+
+def _cut_sheets(out: str, max_chars: int) -> str:
+    """A workbook's text cut at max_chars, with the sheets that are not in it named at the top and at the end: of 30 tabs
+    the first six came, and "ask for specific sheets" did not say which were missing."""
+    heads = [(m.start(), m[1]) for m in re.finditer(r"(?m)^## Sheet: (.*?)(?: \(\d+ rows x \d+ columns\))?(?: \[[a-z ]+ sheet: .*)?$", out)]
+    cut = out[:max_chars]
+    here = [n for at, n in heads if at < max_chars]
+    rest = [n for at, n in heads if at >= max_chars]
+    if not here:
+        return cut + f"\n\n[... cut at {max_chars} characters of {len(out)}. Ask for specific pages or sheets.]"
+    named = ", ".join(rest[:60]) + (f" and {len(rest) - 60} more" if len(rest) > 60 else "")
+    if rest:
+        top, _, below = cut.partition("\n\n## Sheet: ")
+        cut = f"{top}\n[Note: too long for one read. Not read yet: {named}. Ask for them one at a time with sheet=\"{rest[0]}\" and so on]\n\n## Sheet: {below}"
+    return cut + (f"\n\n[... cut at {max_chars} characters of {len(out)}, in sheet {here[-1]}."
+                  + (f" Not shown at all: {named}." if rest else "") + " Ask for the rest with sheet= and a range.]")
 
 
 def _pdf_plain(p: Path, pages: str | None) -> str:
@@ -711,25 +730,6 @@ def _main(p: Path):
     return out
 
 
-def _docx(p: Path, ocr_mode: str = "auto") -> str:
-    import docx
-    d = docx.Document(_main(p))
-    out = [f"# {p.name}"]
-    _docx_blocks(d.element.body, d, out)
-    revs = [sum(1 for e in d.element.body.iter(_W + t) if e.getparent().tag != _W + "rPr") for t in ("ins", "del")]
-    shown = set()
-    for s in d.sections:                    # every section's header and footer (a linked one is the same text)
-        for label, part in (("header", s.header), ("footer", s.footer), ("first page header", s.first_page_header),
-                            ("first page footer", s.first_page_footer), ("even page header", s.even_page_header),
-                            ("even page footer", s.even_page_footer)):
-            if part.is_linked_to_previous:
-                continue
-            t = _paras_text(part._element)
-            if t and (label, t) not in shown:
-                shown.add((label, t))
-                out.append(f"[{label}] {t}")
-    out += _docx_notes(p)
-    if revs[0] or revs[1]:
 CHANGES = 200                              # tracked changes and comments listed
 
 
@@ -816,8 +816,31 @@ def _docx_comments(d) -> list[str]:
     return ["\n## Comments\n" + "\n".join(out)]
 
 
+def _docx(p: Path, ocr_mode: str = "auto") -> str:
+    import docx
+    d = docx.Document(_main(p))
+    out = [f"# {p.name}"]
+    _docx_blocks(d.element.body, d, out)
+    revs = [sum(1 for e in d.element.body.iter(_W + t) if e.getparent().tag != _W + "rPr") for t in ("ins", "del")]
+    shown = set()
+    for s in d.sections:                    # every section's header and footer (a linked one is the same text)
+        for label, part in (("header", s.header), ("footer", s.footer), ("first page header", s.first_page_header),
+                            ("first page footer", s.first_page_footer), ("even page header", s.even_page_header),
+                            ("even page footer", s.even_page_footer)):
+            if part.is_linked_to_previous:
+                continue
+            t = _paras_text(part._element)
+            if t and (label, t) not in shown:
+                shown.add((label, t))
+                out.append(f"[{label}] {t}")
+    out += _docx_notes(p)
+    if revs[0] or revs[1]:
         out.append(f"[tracked changes: {revs[0]} insertion(s) and {revs[1]} deletion(s) not yet accepted; the text "
                    "above reads as if they were accepted]")
+    try:
+        out += _docx_changes(d)
+    except Exception as _e:  # noqa: BLE001 - the text and the count stand without them
+        swallowed(_e, "docread._docx_changes")
     blobs = [(Path(r.target_ref).name, r.target_part.blob) for r in d.part.rels.values()
              if "image" in r.reltype and not r.is_external]
     out += _picture_text(blobs, ocr_mode)
@@ -835,18 +858,17 @@ def _num(v) -> str:
         return f"{v:.15g}"
     return "" if v is None else str(v)
 
-    try:
-        out += _docx_changes(d)
-    except Exception as _e:  # noqa: BLE001 - the text and the count stand without them
-        swallowed(_e, "docread._docx_changes")
 
-def _md_table(rows: list[list[str]]) -> str:
+def _md_table(rows: list[list[str]], ends: dict[int, str] | None = None) -> str:
+    """ends: {index of a row: what is said after it}, past its last cell, so that every cell keeps its column."""
+    said = [(ends or {}).get(i, "") for i, r in enumerate(rows) if any(str(c).strip() for c in r)]
     rows = [[str(c).replace("|", "\\|").replace("\n", " ") for c in r] for r in rows if any(str(c).strip() for c in r)]
     if not rows:
         return ""
     w = max(len(r) for r in rows)
     rows = [r + [""] * (w - len(r)) for r in rows]
-    return "\n".join(["| " + " | ".join(rows[0]) + " |", "|" + "---|" * w] + ["| " + " | ".join(r) + " |" for r in rows[1:]])
+    return "\n".join(["| " + " | ".join(rows[0]) + " |" + said[0], "|" + "---|" * w]
+                     + ["| " + " | ".join(r) + " |" + e for r, e in zip(rows[1:], said[1:])])
 
 
 # ---------- PowerPoint ----------------------------------------------------------------------------------------------
@@ -972,8 +994,10 @@ def _sheet_state(ws) -> str:
 
 
 def _xlsx_text(p: Path, vals, forms, sheet: str | None, rows: int) -> str:
-    from meshpool_harness import xl_notes
+    from meshpool_harness import sheet_notes as SN, xl_notes
     notes = _comments(p)
+    book = _book(p, vals)
+    said = rows <= SHEET_ROWS                           # more rows are asked for by the search index only: it wants the words
     names = vals.sheetnames
     listed = [n + (f" ({_sheet_state(vals[n])})" if _sheet_state(vals[n]) else "") for n in names]
     out = [f"# {p.name}\nSheets: " + ", ".join(listed)]
@@ -982,6 +1006,7 @@ def _xlsx_text(p: Path, vals, forms, sheet: str | None, rows: int) -> str:
         if not match:
             return f"{p.name} has no sheet named {sheet!r}. Sheets: {', '.join(listed)}"
         sheet = match[0]
+    unvalued, parts = 0, []
     for name in ([sheet] if sheet else names):
         ws = vals[name]
         if not hasattr(ws, "iter_rows"):            # a chart sheet: a chart on its own tab, no cells (it failed the read)
@@ -997,6 +1022,7 @@ def _xlsx_text(p: Path, vals, forms, sheet: str | None, rows: int) -> str:
         out.append(f"\n## Sheet: {name}{size}" + (f" [{state} sheet: not shown in Excel]" if state else ""))
         table, nform, more, seen = [], 0, False, xl_notes.Shown()
         frows = fws.iter_rows(max_row=rows) if fws is not None else None
+        grid = SN.Grid(name)
         for r_i, row in enumerate(ws.iter_rows()):
             if r_i >= rows:
                 more = True
@@ -1005,24 +1031,65 @@ def _xlsx_text(p: Path, vals, forms, sheet: str | None, rows: int) -> str:
             cells = []
             for c_i, c in enumerate(row):
                 f = frow[c_i].value if frow is not None and c_i < len(frow) else None
+                f = getattr(f, "text", f)                       # a formula over several cells ({=SUM(...)})
+                f = f if isinstance(f, str) and f.startswith("=") else None
+                if said and (c.value is not None or f):
+                    grid.put(r_i + 1, c_i + 1, c.value, f, getattr(c, "number_format", None))
                 s = _num(c.value)
                 if s:
                     s = seen.text(c, s)
-                if isinstance(f, str) and f.startswith("="):
+                if f:
                     nform += 1
                     s = f"{s} [{f}]" if s else f"[{f}]"
                 cells.append(s)
             table.append(cells)
         while table and not any(table[-1]):
             table.pop()
-        out.append(_md_table(table) if table else "(empty)")
+        marks = _marks(book, name) if said else SN.Marks()
+        unvalued += marks.unvalued
+        if not state and (marks.rows or SN.hidden_line(marks, grid)):
+            parts.append(name)
+        out += _sheet_lines(grid, book) if said else []
+        out.append(_md_table(table, {r - 1: SN.row_end(marks, r) for r in marks.rows if r <= len(table)}) if table else "(empty)")
         if more:
             total = f" of {ws.max_row}" if ws.max_row else ""
             out.append(f"[first {rows}{total} rows; ask for a sheet or use analyze_data for the rest]")
         if nform:
             out.append(f"[{nform} formulas shown in brackets after their values]")
         out += [x for x in (seen.line(), xl_notes.comment_lines(notes.get(name, []))) if x]
+    out[1:1] = [x for x in (
+        SN.never_calculated(unvalued) if unvalued else "", SN.MACROS if book.macros else "",
+        # a long workbook is cut below: what is hidden far down is said here
+        f"[Note: some rows or columns are hidden in {', '.join(parts[:20])}. Each sheet says which]"
+        if parts and len(names) > 1 and sum(map(len, out)) > 6000 else "") if x]
     return "\n".join(out)
+
+
+def _book(p: Path, vals, forms=None):
+    from meshpool_harness import sheet_notes as SN
+    try:
+        return SN.Book(p, vals, forms)
+    except Exception as e:  # noqa: BLE001 - the cells stand without what is said about them
+        swallowed(e, "docread._book")
+        return SN.Book(None, vals, forms)
+
+
+def _marks(book, name: str):
+    from meshpool_harness import sheet_notes as SN
+    try:
+        return book.marks(name)
+    except Exception as e:  # noqa: BLE001
+        swallowed(e, "docread._marks")
+        return SN.Marks()
+
+
+def _sheet_lines(grid, book, within: tuple | None = None) -> list[str]:
+    from meshpool_harness import sheet_notes as SN
+    try:
+        return SN.lines(grid, book, within)
+    except Exception as e:  # noqa: BLE001
+        swallowed(e, "docread._sheet_lines")
+        return []
 
 
 def _comments(p: Path) -> dict:
@@ -1056,6 +1123,7 @@ def xlsx_range(p: Path, ref: str, sheet: str | None = None) -> str:
     try:
         from meshpool_harness import xl_notes
         notes = _comments(p)
+        book = _book(p, vals, forms)
         out = [f"# {p.name}"]
         uncached = 0
         for one in split_refs(ref):
@@ -1079,6 +1147,7 @@ def xlsx_range(p: Path, ref: str, sheet: str | None = None) -> str:
                         uncached += 1
             label = f"{XC.quote_sheet(name)}!{XC.col_letter(c0)}{r0}:{XC.col_letter(c1)}{r1}"
             out.append(f"\n## {label} ({r1 - r0 + 1} rows x {c1 - c0 + 1} columns), values as saved in the file")
+            out += _sheet_lines(_part_grid(name, fws, vws, r0, r1), book, (c0, r0, c1, r1))
             out.append(XC.range_text(fws, vws, rng))
             seen = xl_notes.Shown()
             for row in vws.iter_rows(min_row=r0, max_row=r1, min_col=c0, max_col=c1):
@@ -1096,6 +1165,21 @@ def xlsx_range(p: Path, ref: str, sheet: str | None = None) -> str:
                 wb.close()
             except Exception as _e:  # noqa: BLE001
                 swallowed(_e, "docread.xlsx_range")
+
+
+def _part_grid(name: str, fws, vws, r0: int, r1: int):
+    """The rows of a range with the first ones of its sheet, where the title, the unit and the headings are."""
+    from meshpool_harness import sheet_notes as SN
+    grid = SN.Grid(name)
+    for a, b in ((1, min(40, r0 - 1)), (r0, r1)):
+        for row in fws.iter_rows(min_row=a, max_row=b) if b >= a else ():
+            for c in row:
+                if c.value is None:
+                    continue
+                f = getattr(c.value, "text", c.value)
+                f = f if isinstance(f, str) and f.startswith("=") and c.data_type == "f" else None
+                grid.put(c.row, c.column, vws.cell(c.row, c.column).value, f, c.number_format)
+    return grid
 
 
 def xlsx_sheet_ranges(p: Path, sheet: str) -> tuple[str, str]:
@@ -1144,7 +1228,14 @@ def _xls(p: Path, sheet: str | None = None, rows: int = 200) -> str:
     if what:
         return odd_sheets.read(p, what, rows)
     import xlrd
-    wb = xlrd.open_workbook(str(p))
+    from meshpool_harness import sheet_notes as SN
+    try:
+        wb = xlrd.open_workbook(str(p), formatting_info=True)        # which rows and columns are hidden, what is merged
+    except Exception as e:  # noqa: BLE001 - an odd style table: the values are read without it
+        swallowed(e, "docread._xls")
+        wb = xlrd.open_workbook(str(p))
+    book = SN.Book()
+    book.names, book.hidden = wb.sheet_names(), {s.name for s in wb.sheets() if s.visibility}
     hidden = {s.name: {1: "hidden", 2: "very hidden"}.get(s.visibility, "") for s in wb.sheets()}
     listed = [n + (f" ({hidden[n]})" if hidden.get(n) else "") for n in wb.sheet_names()]
     out = [f"# {p.name}\nSheets: " + ", ".join(listed)]
@@ -1154,8 +1245,45 @@ def _xls(p: Path, sheet: str | None = None, rows: int = 200) -> str:
         sh = wb.sheet_by_name(name)
         out.append(f"\n## Sheet: {name} ({sh.nrows} rows x {sh.ncols} columns)"
                    + (f" [{hidden[name]} sheet: not shown in Excel]" if hidden.get(name) else ""))
-        out.append(_md_table([[str(c) for c in sh.row_values(r)] for r in range(min(rows, sh.nrows))]) or "(empty)")
+        try:
+            marks = book._marks[name] = SN.from_xls(sh)
+        except Exception as e:  # noqa: BLE001
+            swallowed(e, "docread._xls")
+            marks = book._marks[name] = SN.Marks()
+        grid, table = SN.Grid(name), []
+        for r in range(min(rows, sh.nrows)):
+            table.append([])
+            for c in range(sh.row_len(r)):
+                v = _xls_value(sh, r, c, wb.datemode)
+                grid.put(r + 1, c + 1, v, None, _xls_format(wb, sh, r, c))
+                table[-1].append(str(v))
+        out += _sheet_lines(grid, book)
+        out.append(_md_table(table, {r - 1: SN.row_end(marks, r) for r in marks.rows}) or "(empty)")
+        if sh.nrows > rows:
+            out.append(f"[first {rows} of {sh.nrows} rows; ask for a sheet or use analyze_data for the rest]")
     return "\n".join(out)
+
+
+def _xls_value(sh, r: int, c: int, datemode: int):
+    """A cell of an old workbook: a date was read as the days since 1900 (46027.0), an error as its number."""
+    import xlrd
+    v, kind = sh.cell_value(r, c), sh.cell_type(r, c)
+    if kind == xlrd.XL_CELL_DATE:
+        try:
+            when = xlrd.xldate_as_datetime(v, datemode)
+            return when.time() if v < 1 else when
+        except (ValueError, OverflowError, xlrd.XLDateError):
+            return v
+    if kind == xlrd.XL_CELL_ERROR:
+        return xlrd.error_text_from_code.get(v, "#ERROR")
+    return bool(v) if kind == xlrd.XL_CELL_BOOLEAN else v
+
+
+def _xls_format(wb, sh, r: int, c: int) -> str:
+    try:
+        return wb.format_map[wb.xf_list[sh.cell_xf_index(r, c)].format_key].format_str
+    except Exception:  # noqa: BLE001 - opened without its formats
+        return ""
 
 
 _BOMS = ((b"\xef\xbb\xbf", "utf-8"), (b"\xff\xfe\x00\x00", "utf-32-le"), (b"\x00\x00\xfe\xff", "utf-32-be"),
@@ -1243,16 +1371,29 @@ def sniff_delimiter(text: str, default: str = ",") -> str:
     return csv_shape.separator(text)[0] if text.strip() else default
 
 
+def _table_lines(data: list, delim: str) -> list[str]:
+    from meshpool_harness import sheet_notes as SN
+    try:
+        return SN.table_lines(data, delim)
+    except Exception as e:  # noqa: BLE001 - the rows stand without what is said about them
+        swallowed(e, "docread._table_lines")
+        return []
+
+
 def _csv(p: Path, rows: int = 300) -> str:
     from meshpool_harness import csv_shape
     size = p.stat().st_size
     with open(p, "rb") as fh:                      # only the start of a big file, never all of it
         raw = decode_text(fh.read(5_000_000), cut=size > 5_000_000)
-    delim = "\t" if p.suffix.lower() == ".tsv" else sniff_delimiter(raw)
+    if size > 5_000_000 and "\n" in raw:
+        raw = raw[:raw.rfind("\n") + 1]             # the last line is cut in the middle, a quote in it with it
+    delim = "\t" if p.suffix.lower() == ".tsv" and "\t" in raw else sniff_delimiter(raw)
     csv.field_size_limit(min(sys.maxsize, 2**31 - 1))     # a huge cell must not fail the whole file
-    data = list(csv.reader(io.StringIO(csv_shape.without_sep_line(raw)), delimiter=delim))
+    data, said = csv_shape.table(csv_shape.without_sep_line(raw), delim)
     cut = p.stat().st_size > 5_000_000
-    out = f"# {p.name}\n{'at least ' if cut else ''}{len(data)} rows x {max((len(r) for r in data), default=0)} columns\n\n" + _md_table(data[:rows])
+    said += _table_lines(data, delim)
+    out = (f"# {p.name}\n{'at least ' if cut else ''}{len(data)} rows x {max((len(r) for r in data), default=0)} columns\n"
+           + "".join(x + "\n" for x in said) + "\n" + _md_table(data[:rows]))
     if len(data) > rows:
         out += f"\n[first {rows} of {len(data)} rows; use analyze_data for the full file]"
     if p.stat().st_size > 5_000_000:
