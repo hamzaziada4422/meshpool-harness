@@ -348,3 +348,22 @@ def test_a_rate_stored_as_a_decimal_under_a_heading_of_money(tmp_path, head, sho
     rate = {x.state for x in got.found if x.item.label.startswith("Churn")}
     assert rate == states if states else "traced" not in rate
     assert head == "Item" or got.wrong == [], [D._wrong_said(x) for x in got.wrong]
+
+
+@pytest.mark.parametrize("told,said,state", [
+    ("The store loses EUR 1.4 m per year.", "Close the store by 31 March to cut losses of EUR 1.4 m per year.", "traced"),
+    ("The store has losses of EUR 1.4 m per year.", "The store loses EUR 1.4 m per year.", "traced"),
+    ("The store loses EUR 1.4 m per year.", "Close the store by 31 March to cut losses of EUR 1.9 m per year.", "untraced"),
+    ("The store loses EUR 1.4 m per year.", "Sales of the store fell by EUR 1.4 m.", "untraced"),
+])
+def test_a_loss_the_person_told_in_a_verb_is_the_loss_on_the_slide(told, said, state):
+    """The verb gave a plus and the noun a minus, so the person was asked for the source of a figure they had given."""
+    import deck as D
+    from pptx import Presentation
+    from pptx.util import Inches
+    prs = Presentation()
+    s = prs.slides.add_slide(prs.slide_layouts[5])
+    s.shapes.title.text = "The case"
+    s.shapes.add_textbox(Inches(1), Inches(2), Inches(8), Inches(1)).text_frame.text = said
+    got = D._trace(prs, [D._Source("the chat", text=told, accuse=False, kind="chat")])
+    assert [x.state for x in got.found] == [state], [(x.item.shown, x.why) for x in got.found]

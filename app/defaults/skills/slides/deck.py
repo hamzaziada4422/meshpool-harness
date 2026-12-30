@@ -5170,6 +5170,7 @@ _WORTH = {"month": ("time", 1.0), "year": ("time", 12.0), "week": ("time", 12 / 
           "kw": ("power", 1.0), "mw": ("power", 1e3), "gw": ("power", 1e6), "sqm": ("area", 1.0), "hectare": ("area", 1e4)}
 _POWERS = (1e3, 1e6, 1e9, 1e5, 1e7, 1e-3, 1e-6, 1e-9, 1e-5, 1e-7)
 _ONE_WORD = {"fall": "growth", "loss": "result", "losse": "result", "profit": "result"}
+_LOSING = frozenset(("lose", "lost", "losing"))
 _SIGNED = re.compile(r"(?i)\b(?:results?|profits?|loss(?:es)?|ebit(?:da)?|margins?|earnings|surplus|deficit|income|cash ?flow|change|variance|growth|grew|fell|growing|falling|résultat|bénéfice|perte|marge|variation|"
                      r"ergebnis|gewinn|verlust|marge|veränderung)\b|ربح|أرباح|خسارة|خسائر|نتيجة|تغير|نمو|هامش")
 _RATIO = re.compile(r"(?i)margin|share|\brate\b|churn|growth|per ?cent|quota|marge|\btaux\b|anteil|هامش|حصة|نسبة|معدل")
@@ -5389,7 +5390,8 @@ class _Known:
             h += 1e-9 * v + 1e-12
             for i in range(bisect.bisect_left(keys, v - h), min(bisect.bisect_right(keys, v + h), bisect.bisect_left(keys, v - h) + 2000)):
                 one = self.by_value[k][i][2]
-                if _stands(x, value, one[0], one[2]) == "same":
+                lost = value < 0 < one[2] and x.words & {"loss", "losse"} and one[1] & _LOSING or one[2] < 0 < value and one[0].words & {"loss", "losse"} and x.words & _LOSING          # "the store loses 1.4" and "losses of 1.4"
+                if _stands(x, abs(value) if lost else value, one[0], abs(one[2]) if lost else one[2]) == "same":
                     yield one
 
 

@@ -414,7 +414,7 @@ def test_read_none_unchanged_bytes_and_engine_made_deck(tmp_path, monkeypatch):
     run_dir.mkdir()
     _store_deck(run_dir / "plan.pptx")
     asked_msgs = []
-    note = OF.run(run_dir, t0, asked_msgs.append, render=False, request="Build a deck", read=flag_once)
+    note = OF.run(run_dir, t0, asked_msgs.append, render=False, request=ASKED, read=flag_once)
     assert asked_msgs == [] and "may contradict each other (slides 2 and 3)" in note
 
 
