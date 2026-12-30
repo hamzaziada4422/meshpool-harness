@@ -215,17 +215,31 @@ def test_the_notice_about_the_mode_waits_for_an_open_dialog(app, page):  # noqa:
     assert page.errors == [], page.errors
 
 
-def test_the_sentence_about_the_mode_hides_none_of_the_choices(app, page):  # noqa: F811
+def choices_in_view(page):
+    """The three choices of the last set-up step, with the list Windows shows below them: how far the last one ends above the
+    lower edge of what is in view. The list itself may scroll."""
+    said = json.dumps({"platform": "win32", "note": "", "asking": False, "rows": [
+        {"id": "shell", "name": "Bash shell", "ok": True, "why": "Agents run commands with Git Bash. " * 4}]})
+    page.route("**/api/permissions", lambda r: r.fulfill(status=200, content_type="application/json", body=said))
+    try:
+        page.evaluate("() => { document.querySelector('#onb')?.remove(); S.settings.new_chat_mode = 'skip'; S.pj = []; permStep(); }")
+        page.wait_for_selector("#oPermH:not([hidden])", state="attached")
+        page.wait_for_function("() => document.querySelector('.onb-card').getAnimations({subtree: true}).every(a => a.playState !== 'running')")
+        assert page.locator("#onbPerm #oMode").count() == 1 and page.locator("#onbPerm [data-scope]").count() == 3
+        return page.evaluate("""() => document.querySelector('.onb-body').getBoundingClientRect().bottom
+            - Math.max(...[...document.querySelectorAll('#onbPerm [data-scope]')].map(b => b.getBoundingClientRect().bottom))""")
+    finally:
+        page.unroute("**/api/permissions")
+
+
+@pytest.mark.parametrize("width,height", [(1440, 900), (1280, 720)])
+def test_the_sentence_about_the_mode_hides_none_of_the_choices(app, page, width, height):  # noqa: F811
     """The notes above the choices leave room for all three of them, so nobody has to find out that the list goes on."""
     before = page.viewport_size
-    page.set_viewport_size({"width": 1440, "height": 900})
+    page.set_viewport_size({"width": width, "height": height})
     try:
-        page.evaluate("() => { S.settings.new_chat_mode = 'skip'; S.pj = []; permStep(); }")
-        page.wait_for_selector("#onbPerm #oMode")
-        body = page.evaluate("() => { const b = document.querySelector('#onbPerm .onb-body') || document.querySelector('.onb-body'); return [b.scrollHeight, b.clientHeight]; }")
-        assert body[0] <= body[1], body
-        low = page.evaluate("() => Math.max(...[...document.querySelectorAll('#onbPerm [data-scope]')].map(b => b.getBoundingClientRect().bottom))")
-        assert low <= page.evaluate("() => document.querySelector('.onb-body').getBoundingClientRect().bottom"), low
+        left = choices_in_view(page)
+        assert left >= 16, left                    # the last 16 px of the list fade out
     finally:
         _onb_clear(page)
         page.set_viewport_size(before)

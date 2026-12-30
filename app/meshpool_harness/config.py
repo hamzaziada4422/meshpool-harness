@@ -609,8 +609,8 @@ def _file_mode(vals: dict, limit=str) -> str | None:
     somebody's choice: ask. `limit` lowers each line to what a company allows, before the two are compared."""
     new, old = (_mode_word(vals.get(k)) for k in _MODE_KEYS)
     said = [MODE_ALIASES[w] for w in (new, old) if w in MODE_ALIASES]
-    if new and new not in MODE_ALIASES or old and not said:
-        return "ask"
+    if new and new not in MODE_ALIASES or old and old not in MODE_ALIASES and (old != "plan" or not said):
+        return "ask"                                      # plan is no mode of its own: the saved one stays below it
     return _stricter(*map(limit, said)) if said else None              # Full access and Skip: the older line, as before
 
 

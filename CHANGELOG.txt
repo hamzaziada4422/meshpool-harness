@@ -9,6 +9,7 @@ Next release (not out yet)
 - Earlier messages stay on the screen after Try again, Edit, Undo and Rewind. In rare cases they went out of sight, though they were still saved.
 - Shorter waits: Undo needs about half the time to look at the folder around a command, and with some models of the meshpool service the summary of a long chat comes much sooner.
 - New installs start in Skip permissions: agents work without stopping you, and still ask before real destruction and before something private leaves the computer. The checks do not catch every case. If you have a saved mode, it stays.
+- The settings file: an older line `MH_PERMISSION_MODE` with a word the app does not know, or with a comment behind the mode, now means Ask, also beside a clear `MH_AGENT_PERMISSIONS` line. Until now it was passed over. Take the line out, or write a plain mode, to get your saved mode back.
 - The effort you chose stays when a chat moves to another agent. Off is the exception: an outside agent then uses its own.
 
 0.0.57

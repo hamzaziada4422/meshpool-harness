@@ -379,7 +379,7 @@ def test_a_line_with_a_comment_starts_in_ask(env, name, line, want):
 @pytest.mark.parametrize("line", ["edits # by hand", "auto # by hand", "skip # by hand", "bypass # by hand"])
 @pytest.mark.parametrize("name", ["MH_AGENT_PERMISSIONS", "MH_PERMISSION_MODE"])
 def test_an_ask_said_elsewhere_holds_beside_a_line_with_a_comment(env, monkeypatch, name, line):
-    """As before: the line with the comment did not count, so the shell, a --settings file or the other line did."""
+    """A line with a comment behind the mode means Ask by itself, and nothing said beside it makes it less."""
     (env / "meshpool.config").write_text(f"{name}={line}\n", encoding="utf-8")
     monkeypatch.setenv("MH_AGENT_PERMISSIONS", "ask")
     assert C.permission_mode() == "ask"
@@ -387,3 +387,21 @@ def test_an_ask_said_elsewhere_holds_beside_a_line_with_a_comment(env, monkeypat
     other = {"MH_AGENT_PERMISSIONS": "MH_PERMISSION_MODE", "MH_PERMISSION_MODE": "MH_AGENT_PERMISSIONS"}[name]
     (env / "meshpool.config").write_text(f"{name}={line}\n{other}=ask\n", encoding="utf-8")
     assert C.permission_mode() == "ask"
+
+
+@pytest.mark.parametrize("old", ["ask # by hand", '"ask', "asks", "skip # by hand"])
+@pytest.mark.parametrize("new", ["edits", "auto", "skip", "bypass"])
+def test_an_unclear_older_line_means_ask_beside_a_clear_one(env, new, old):
+    """Somebody wrote it to say something. It was passed over when the line of today held a mode the app knows."""
+    (env / "meshpool.config").write_text(f"MH_AGENT_PERMISSIONS={new}\nMH_PERMISSION_MODE={old}\n", encoding="utf-8")
+    C.load_into_env()
+    assert C.permission_mode() == "ask"
+
+
+@pytest.mark.parametrize("old", ["", "plan"])
+@pytest.mark.parametrize("new", ["ask", "edits", "auto", "skip", "bypass"])
+def test_an_empty_older_line_or_plan_leaves_the_saved_mode(env, new, old):
+    """Plan is a word the app knows and no mode of its own: the saved mode is the one below it."""
+    (env / "meshpool.config").write_text(f"MH_AGENT_PERMISSIONS={new}\nMH_PERMISSION_MODE={old}\n", encoding="utf-8")
+    C.load_into_env()
+    assert C.permission_mode() == new
