@@ -113,6 +113,19 @@ def test_in_arabic_the_sentence_is_arabic_and_runs_from_the_right(rig, tmp_path)
             rig.restart()
 
 
+def test_an_arabic_name_does_not_turn_the_english_sentence_round(rig, tmp_path):
+    p = tmp_path / "\u0639\u0642\u062f \u0627\u0644\u062a\u0648\u0631\u064a\u062f.pdf"
+    p.write_bytes(BF.make(tmp_path / "from", "locked")["locked"].read_bytes())
+    with sync_api.sync_playwright() as pw:
+        pg = rig.page(pw)
+        rig.new(pg)
+        _attach(pg, p)
+        rig.say(pg, "\u0634\u0648\u0641 \u062f\u0647")
+        assert pg.eval_on_selector_all("[data-said]", "xs => xs.map(x => getComputedStyle(x).direction)") == ["ltr"]
+        assert len(_lines(pg, p.name)) == 1 and pg.errors == []
+        pg.context.browser.close()
+
+
 def test_a_file_added_while_it_works_gets_its_sentence_and_no_path(rig, tmp_path):
     f = BF.make(tmp_path, "locked")["locked"]
     with sync_api.sync_playwright() as pw:
