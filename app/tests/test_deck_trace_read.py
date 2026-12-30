@@ -614,3 +614,55 @@ def test_a_long_csv_gives_the_rows_the_deck_speaks_of(tmp_path):
     _table(_slide(prs), [["Shop", "2025", "2026"], ["Shop 29000", 29000 * 7 % 900, 29000 * 3 % 800], ["Shop 12345", 12345 * 7 % 900, "1"]])
     t = D._trace(prs, [D._Source(name="sales.csv", path=str(tmp_path / "sales.csv"))])
     assert [x.state for x in t.found] == ["traced", "traced", "traced", "wrong"] and t.wrong[0].fact.place == "line 12346"
+
+
+def test_plant_a_is_not_plant_b(tmp_path):
+    (tmp_path / "plants.csv").write_text("Plant,Output 2026\nPlant A,30\nPlant B,20\n", encoding="utf-8")
+    prs = Presentation()
+    _table(_slide(prs), [["Plant", "Output 2026"], ["Plant A", "20"], ["Plant B", "20"], ["Plant C", "31"]])
+    t = D._trace(prs, [D._Source(name="plants.csv", path=str(tmp_path / "plants.csv"))])
+    assert [(x.item.label, x.state) for x in t.found] == [("Plant A, Output 2026", "wrong"), ("Plant B, Output 2026", "traced"), ("Plant C, Output 2026", "untraced")]
+    _words(_slide(prs).shapes, "A loss of EUR 2m")
+    assert D._slide_items(prs)[-1].words == {"loss"}
+
+
+def test_the_numbers_of_steps_are_no_figures_but_a_labelled_count_is():
+    prs = Presentation()
+    s = _slide(prs)
+    for i, name in enumerate(("Listen", "Plan", "Build")):
+        _words(s.shapes, str(i + 1), y=2 + i).width = Inches(0.6)
+        _words(s.shapes, name, y=2 + i).left = Inches(1.7)
+    assert _seen(prs) == []
+    s = _slide(prs)
+    _words(s.shapes, "02", y=1.6)
+    assert _seen(prs) == []
+    s = _slide(prs)
+    _words(s.shapes, "7", y=3)
+    _words(s.shapes, "new shops", y=4)
+    assert [(x.label, x.value) for x in D._slide_items(prs)] == [("new shops", 7)]
+
+
+def test_a_chart_whose_part_is_gone_does_not_stop_the_rest(monkeypatch):
+    from pptx.shapes.graphfrm import GraphicFrame
+    prs = Presentation()
+    s = _slide(prs, "Revenue was EUR 8.9m")
+    _chart(s, T.LINE, ["2025", "2026"], {"Sales": [1, 2]}, "Sales")
+    monkeypatch.setattr(GraphicFrame, "chart", property(lambda self: {}["rId2"]))
+    assert [x.shown for x in D._slide_items(prs)] == ["EUR 8.9m"]
+
+
+def test_a_pdf_with_pages_that_are_pictures_is_used_and_the_pages_are_named(tmp_path):
+    canvas = pytest.importorskip("reportlab.pdfgen.canvas")
+    c = canvas.Canvas(str(tmp_path / "r.pdf"))
+    c.drawString(72, 780, "Churn is 4.1%.")
+    c.showPage()
+    c.rect(72, 72, 100, 100, fill=1)
+    c.save()
+    facts, why, _ = D._facts(D._Source(name="r.pdf", path=str(tmp_path / "r.pdf")))
+    assert [f.value for f in facts] == [4.1] and "without text" in why and "(2)" in why
+
+
+@pytest.mark.parametrize("cell", ["(1,250)", "1,250-", "-1,250", "−1,250", "EUR (1,250)", "(EUR 1,250)"])
+def test_the_ways_accounts_write_a_loss(cell, tmp_path):
+    f, = _facts(tmp_path, "a.csv", f'Item;2026\nResult, EUR;"{cell}"\n')
+    assert (f.value, f.cur, f.words) == (-1250, "EUR", {"result"})
