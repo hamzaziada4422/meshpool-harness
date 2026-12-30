@@ -67,6 +67,7 @@ KINDS = {
     **dict.fromkeys(("interest_flat", "rate_base", "ratio_base", "ratio_part", "ratio_turned"), "rate applied to the wrong base"),
     "average_basis": "average instead of end or opening balance",
     "text_number": "text that looks like a number",
+    "date_swapped": "date read the wrong way round",
     **dict.fromkeys(("wrong_link", "case_size"), "label says one thing and the cell holds another"),
     "dead_input": "input nothing uses",
     "output_typed": "output typed in place of its formula",
@@ -113,7 +114,7 @@ class Logic(Parts, More, Meaning):
                    self.sizes, self.scales, self.signs, self.ratios, self.valuation, self.short_periods,
                    self.links, self.groups, self.pairs, self.text_numbers, self.variances, self.solved, self.dead,
                    self.twins, self.ranges, self.empty_reads, self.compound, self.headings,
-                   self.bases, self.balance_basis,
+                   self.bases, self.balance_basis, self.dates,
                    self.hidden_sums, self.other_files, self.circles, self.stale, self.results):
             n = len(self.out)
             try:
@@ -1917,6 +1918,16 @@ def _event(text: str) -> tuple | None:
 def findings(wb_f, wb_v=None, book: Book | None = None) -> list:
     b = book or Book(wb_f, wb_v)
     return [] if b.too_big else Logic(b).run()
+
+
+def in_a_list(wb) -> list:
+    """What can be wrong in a workbook with too few formulas to be a model, a list of payments: its dates."""
+    b = Book(wb)
+    if b.too_big:
+        return []
+    one = Logic(b)
+    one.dates()
+    return one.out
 
 
 def noted(wb, sheet: str, r: int, c: int) -> bool:

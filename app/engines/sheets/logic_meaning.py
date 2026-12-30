@@ -1,9 +1,11 @@
-"""What an audit finds only when it knows what a row means (logic.py runs these): a rate on another base than the file names, interest on the average balance where the file says the opening one.
+"""What an audit finds only when it knows what a row means (logic.py runs these): a rate on another base than the file names, interest on the average balance where the file says the opening one, a date with day and month swapped.
 
 A label is a weak witness. A finding is a fault only when a second fact of the file says the same, such as its own words on the base; else it is
 a question. A name that explains itself ("Minimum tax on revenue") raises nothing."""
 from __future__ import annotations
 
+import datetime as dt
+import re
 from collections import defaultdict
 
 from engines.sheets import words as W
@@ -226,6 +228,97 @@ class Meaning:
             return "average" if halves else ""
         return next(iter(at)) if len(at) == 1 and len(ys) == 1 else ""
 
+    # ---------------------------------------------------------------------------------------------- dates
+    def dates(self) -> None:
+        """5 January, 5 February, 3 May, 5 April: a date read with its day and month the wrong way round."""
+        for sh in self.b.sheets:
+            lines: dict = defaultdict(list)
+            for r, row in self.b.by_sheet[sh].items():
+                for c, x in row.items():
+                    d = _day(x.v) if x.c == c else None
+                    if d is not None:
+                        lines["c", c].append((r, x, d))
+                        lines["r", r].append((c, x, d))
+            half = self._half_read(sh)
+            for at, xs in lines.items():
+                if at in half:
+                    continue
+                xs.sort(key=lambda p: p[0])
+                run: list = []
+                for at, x, d in [*xs, (10 ** 9, None, None)]:
+                    if run and (x is None or at - run[-1][0] > 3):
+                        self._dates_in([(y, e) for _, y, e in run])
+                        run = []
+                    run.append((at, x, d))
+
+    def _half_read(self, sh: str) -> set:
+        """A column brought in from a file with the day first: what could not be a month stayed text (19/01/2026), and every other date was read month
+        first. Then no date of the column has a day over 12."""
+        texts, dates = defaultdict(list), defaultdict(list)
+        for r, row in self.b.by_sheet[sh].items():
+            for c, x in row.items():
+                m = _TEXT_DATE.fullmatch(x.v.strip()) if isinstance(x.v, str) and x.f is None and x.c == c else None
+                if m and (int(m[1]) > 12) != (int(m[2]) > 12) and max(int(m[1]), int(m[2])) <= 31:
+                    texts["c", c].append(x)
+                elif x.c == c and x.f is None and _day(x.v):
+                    dates["c", c].append((x, _day(x.v)))
+        out = set()
+        for at, ts in texts.items():
+            first = {int(_TEXT_DATE.fullmatch(x.v.strip())[1]) > 12 for x in ts}
+            ds = [(x, d) for x, d in dates.get(at, ()) if _swap(d)]
+            if len(ts) < 2 or len(ds) < 2 or len(first) != 1 or any(d.day > 12 for _, d in dates[at]):
+                continue
+            out.add(at)
+            x, d = ds[0]
+            self.say("date_swapped", x, f"it holds {_said(d)}, and day and month look swapped, like the {len(ds) - 1} other dates of the column with a day up to 12",
+                     f"{len(ts)} dates that can't be read the other way round stayed text, such as '{ts[0].v.strip()}' in {ts[0].at}", f"Bring the column in again with the {'day' if first == {True} else 'month'} first: this one is {_said(_swap(d))}",
+                     level="question")
+        return out
+
+    def _dates_in(self, run: list) -> None:
+        if len(run) < 3 or not any(_swap(d) and x.f is None for x, d in run):
+            return
+        days = [d for _, d in run]
+        hits, why, level = _off_beat(days), "", "fault"
+        if hits:
+            steps, beat = hits
+            why, hits = f"The dates beside it come {beat}", steps
+            level = "fault" if len(days) - len(hits) >= 3 else "question"
+        else:
+            hits, why, level = self._by_month_name(run) or self._out_of_order(days) or ((), "", "")
+        hits = [k for k in hits if run[k][0].f is None]
+        for k in hits[:3]:
+            x, d = run[k]
+            s = _swap(d)
+            more = f", like {len(hits) - 3} more dates here" if len(hits) > 3 and k == hits[2] else ""
+            self.say("date_swapped", x, f"it holds {_said(d)}, and day and month look swapped{more}", why, f"Type {_said(s)}", level=level, fix=f"=DATE({s.year},{s.month},{s.day})")
+
+    def _by_month_name(self, run: list) -> tuple | None:
+        """The name of the row or the column says March, and the date is 3 May."""
+        b, hits, right = self.b, [], 0
+        for k, (x, d) in enumerate(run):
+            head = b.header(*x.key)
+            months = {m for text in (b.row_name(*x.key)[0], head.text if head is not None and head.cell is not x else "") for w in W.norm(text).split() for m in [W._MONTHS.get(w)] if m}
+            if len(months) != 1:
+                continue
+            m = months.pop()
+            right += d.month == m
+            if d.month != m and _swap(d) and d.day == m:
+                hits.append(k)
+        return (hits, "The name beside it gives the other month", "fault" if right >= 2 else "question") if hits and right >= len(hits) else None
+
+    @staticmethod
+    def _out_of_order(days: list) -> tuple | None:
+        """A list in the order of its dates, but for one that fits when its day and month change places."""
+        if len(days) < 5:
+            return None
+        hits = []
+        for k, d in enumerate(days):
+            s, rest = _swap(d), days[:k] + days[k + 1:]
+            if s and all(a <= c for a, c in zip(rest, rest[1:])) and 0 < k < len(days) - 1 and rest[k - 1] <= s <= rest[k] and not rest[k - 1] <= d <= rest[k] and (rest[k] - rest[k - 1]).days <= 45:
+                hits.append(k)
+        return (hits, "The list runs in the order of its dates, and this one stands out of it", "question") if len(hits) == 1 else None
+
 
 # ------------------------------------------------------------------------------------------------ words
 _FAMILY = {"rent": "revenue", "inflow": "revenue", "outflow": "cost", "cost_price": "cost", "net_debt": "debt", "fcf": "cash_flow", "cfads": "cash_flow", "nwc_change": "nwc", "drawdown": "debt",
@@ -241,6 +334,7 @@ _OF_SALES = W._phrases("ebitda margin|gross margin|net margin|operating margin|p
 _OWED = frozenset(("debt", "net_debt", "cash", "net_cash"))
 _MEAN = W._phrases("average|avg|mean|moyen|moyenne|متوسط")
 _DRAWN_DAILY = W._phrases("revolver|revolving|rcf|overdraft|credit line|working capital facility|commitment|construction|decouvert|ligne de credit|سحب على المكشوف|تسهيل متجدد")
+_TEXT_DATE = re.compile(r"(\d{1,2})[/.-](\d{1,2})[/.-](?:19|20)\d\d")
 _BASES = {"average": "the average balance", "opening": "the opening balance", "closing": "the closing balance"}
 _SAYS = {"average": W._phrases("average balance|average debt|average loan|average cash|average outstanding|average principal|on average|on the average|mean balance|solde moyen|encours moyen|dette moyenne|sur la moyenne|متوسط"),
          "opening": W._phrases("opening balance|opening debt|opening loan|opening cash|opening principal|beginning balance|beginning of the|start of the|balance brought forward|solde d'ouverture|solde initial|encours d'ouverture|"
@@ -281,3 +375,71 @@ def _basis_said(text: str, own: bool = False) -> str:
         return ""
     says = [b for b, words in _SAYS.items() if any(p in n for p in words)]
     return says[0] if len(says) == 1 else ""
+
+
+# ------------------------------------------------------------------------------------------------ dates
+def _day(v) -> dt.date | None:
+    if isinstance(v, dt.datetime):
+        return v.date() if not (v.hour or v.minute) and 1950 <= v.year <= 2150 else None
+    return v if isinstance(v, dt.date) and 1950 <= v.year <= 2150 else None
+
+
+def _swap(d: dt.date) -> dt.date | None:
+    return dt.date(d.year, d.day, d.month) if d.day <= 12 and d.day != d.month else None
+
+
+def _said(d: dt.date) -> str:
+    return f"{d.day} {d:%B %Y}"
+
+
+def _month(d: dt.date) -> int:
+    return d.year * 12 + d.month - 1
+
+
+def _off_beat(days: list) -> tuple | None:
+    """(the places of the swapped dates, the rhythm in words) when all dates keep one rhythm once those few are turned round, and don't as they stand."""
+    n, best = len(days), None
+    fixed = [(k, d) for k, d in enumerate(days)]
+    for a in range(n):
+        for c in range(a + 1, min(n, a + 4)):
+            for beat in _beats(fixed[a], fixed[c]):
+                off = []
+                for k, d in fixed:
+                    want = beat[0](k)
+                    if want is None or d != want:
+                        if want is None or _swap(d) != want:
+                            break
+                        off.append(k)
+                else:
+                    if not off:
+                        return None                                # it keeps a rhythm as it stands
+                    if best is None or len(off) < len(best[0]):
+                        best = off, beat[1]
+    return best if best and n - len(best[0]) >= max(2, len(best[0]) + 1) else None
+
+
+def _beats(p: tuple, q: tuple) -> list:
+    """The rhythms two dates of a row can stand in: a number of months on the same day or on the last day, or a number of days."""
+    (i, a), (j, c) = p, q
+    gap, out = j - i, []
+    months, days = _month(c) - _month(a), (c - a).days
+    if months > 0 and months % gap == 0:
+        step = months // gap
+        last = [(x + dt.timedelta(days=1)).day == 1 for x in (a, c)]
+        name = {1: "a month apart", 3: "a quarter apart", 12: "a year apart"}.get(step, f"{step} months apart")
+        if a.day == c.day:
+            out.append((lambda k: _at(_month(a) + (k - i) * step, a.day), name + f", on day {a.day} of the month"))
+        if all(last):
+            out.append((lambda k: _at(_month(a) + (k - i) * step, 31), name + ", at the end of the month"))
+    if days > 0 and days % gap == 0 and days // gap <= 28:
+        step = days // gap
+        out.append((lambda k: a + dt.timedelta(days=(k - i) * step), {1: "a day apart", 7: "a week apart", 14: "two weeks apart"}.get(step, f"{step} days apart")))
+    return out
+
+
+def _at(month: int, day: int) -> dt.date | None:
+    y, m = divmod(month, 12)
+    if not 1900 <= y <= 2200:
+        return None
+    end = (dt.date(y + (m == 11), (m + 1) % 12 + 1, 1) - dt.timedelta(days=1)).day
+    return dt.date(y, m + 1, min(day, end))

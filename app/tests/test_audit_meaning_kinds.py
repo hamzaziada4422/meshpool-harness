@@ -293,6 +293,10 @@ MORE = {
     "average: against an Arabic note": lambda: (_loan("تحتسب الفائدة على الرصيد الافتتاحي للقرض", "AVERAGE({c}2,{c}4)", ("الرصيد الافتتاحي", "السداد", "الرصيد الختامي", "الفائدة"), "القرض", "مليون ريال"), "القرض", ("B5", "C5", "D5", "E5")),
     "average: halves typed out": lambda: (_loan("Interest is calculated on the opening balance", "({c}2+{c}4)/2"), "Loan", ("B5", "C5", "D5", "E5")),
     "average: opening although the file says average": lambda: (_loan("Interest is charged on the average balance of the year", "{c}2"), "Loan", ("B5", "C5", "D5", "E5")),
+    "date: a month in the row": lambda: (_down(_turned(MONTHS, 4)), "Paid", ("A6",)),
+    "date: weeks": lambda: (_down(_turned(WEEKS, 5), ("Semaine", "Payé (k€)", "Frais (k€)")), "Paid", ("A7",)),
+    "date: an Arabic list of quarters": lambda: (_down(_turned([D(2026, 2, 10), D(2026, 5, 10), D(2026, 8, 10), D(2026, 11, 10), D(2027, 2, 10), D(2027, 5, 10)], 2), ("تاريخ الدفع", "المدفوع (ألف ريال)", "الرسوم (ألف ريال)")), "Paid", ("A4",)),
+    "date: what could not be read stayed text": lambda: (_down([D(2026, 5, 1), "19/01/2026", D(2026, 3, 2), "17/02/2026", D(2026, 9, 3), "23/03/2026"]), "Paid", ("A2",)),
 }
 RIGHT = {
     "currency: one currency under two spellings": lambda: _sums("Sales", "Lyon (EUR 000)", "Paris (k€)", "Total (EUR 000)"),
@@ -312,6 +316,10 @@ RIGHT = {
     "average: the file says average, Arabic": lambda: _loan("تحتسب الفائدة على متوسط رصيد القرض", "AVERAGE({c}2,{c}4)", ("الرصيد الافتتاحي", "السداد", "الرصيد الختامي", "الفائدة"), "القرض", "مليون ريال"),
     "average: the file says nothing": lambda: _loan("Figures are management's own", "AVERAGE({c}2,{c}4)"),
     "average: not on the opening balance": lambda: _loan("Interest is not charged on the opening balance but on the mean of the year", "AVERAGE({c}2,{c}4)"),
+    "date: the third of each month": lambda: _down(MONTHS),
+    "date: weeks": lambda: _down(WEEKS),
+    "date: days as they came": lambda: _down([D(2026, 1, 9), D(2026, 2, 3), D(2026, 2, 27), D(2026, 4, 1), D(2026, 4, 11), D(2026, 6, 2)]),
+    "date: a list in no order": lambda: _down([D(2026, 6, 9), D(2026, 2, 3), D(2026, 11, 7), D(2026, 4, 1), D(2026, 1, 11)]),
     "base: a long note beside the rate": lambda: A.plant(_share("Bonus", 3), ("Inputs", "C4", "Set as a share of sales in 2019; since the new contract of 2024 it follows the costs of the shop")),
 }
 
@@ -328,6 +336,13 @@ def test_other_files_with_the_same_fault_are_found(name, tmp_path):
 @pytest.mark.parametrize("name", RIGHT)
 def test_other_right_files_raise_nothing(name, tmp_path):
     assert A.told(A.check(tmp_path, RIGHT[name]())) == []
+
+
+@pytest.mark.parametrize("days, at", [([D(2026, 1, 10), D(2026, 10, 4), D(2026, 7, 10), D(2026, 10, 10)], ["B3"]), ([D(2026, 2, 3), D(2026, 3, 3), D(2026, 3, 4), D(2026, 5, 3)], ["B4"]),
+                                      ([D(2026, 1, 10), D(2026, 4, 10), D(2026, 7, 10)], []), ([D(2026, 1, 9), D(2026, 2, 3), D(2026, 2, 27)], [])])
+def test_the_dates_of_a_list_with_few_formulas(days, at):
+    """A list of payments is no model, and its dates can be turned round all the same."""
+    assert [f["where"].partition("!")[2] for f in logic.in_a_list(_payments(days))] == at
 
 
 def test_the_kinds_of_the_brief_all_have_a_rule():
