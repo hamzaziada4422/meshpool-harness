@@ -18,6 +18,7 @@ from __future__ import annotations
 import itertools
 import json
 import os
+import sys
 import threading
 import time
 import traceback
@@ -54,6 +55,15 @@ def _loop() -> None:
         _beat()
 
 
+def _down() -> bool:
+    """A model service this engine calls is marked as not reachable (core/gateway): its calls wait for the network."""
+    G = sys.modules.get("meshpool_harness.core.gateway")
+    try:
+        return G is not None and any(h.is_down() for h in list(G._REG.values()))
+    except Exception:  # noqa: BLE001 - the pulse goes on whatever this finds
+        return False
+
+
 def _beat() -> None:
     out = _ST["out"]
     if out is None:
@@ -63,6 +73,8 @@ def _beat() -> None:
         rec = {"ts": time.time(), "pid": os.getpid(), "stage": _ST["stage"], "stage_at": _ST["stage_at"],
                "step": _ST["step"], "calls": _ST["calls"],
                "inflight": [{"id": i, "role": c["role"], "since": c["since"]} for i, c in calls]}
+    if calls and _down():
+        rec["down"] = True
     try:
         f = out / HEARTBEAT
         tmp = f.with_name(f".heartbeat.{os.getpid()}.tmp")
@@ -241,8 +253,8 @@ class Watch:
             self.sig, self.sig_at = sig, now
         inflight = hb.get("inflight") or []
         oldest = min((c.get("id") for c in inflight), default=None)
-        if oldest != self.oldest:
-            self.oldest, self.oldest_at = oldest, now
+        if oldest != self.oldest or hb.get("down"):     # waiting for the network is no hang: the call gives up by itself
+            self.oldest, self.oldest_at = oldest, now   # (gateway, 30 min), and the engine says why
         where = describe(hb)
         if now - self.ts_at > FROZEN_S:
             return f"the engine stopped responding for {int(now - self.ts_at)} s{where}"

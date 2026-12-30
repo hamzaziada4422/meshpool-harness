@@ -130,6 +130,32 @@ def test_a_working_engine_on_a_full_disk_still_shows_life(tmp_path, monkeypatch)
     assert "stopped responding" in w.look()
 
 
+@pytest.mark.parametrize("down", [True, False])
+def test_a_call_that_waits_for_the_network_is_no_hang(tmp_path, monkeypatch, down):
+    """A laptop that woke with the internet off: the first call waits up to 30 min for the network (gateway), the build was
+    ended after 15 as one that hangs, twice, and the person was told to close meshpool."""
+    from meshpool_harness.core import gateway as G
+    monkeypatch.setattr(HB, "_ST", dict(HB._ST, out=tmp_path, inflight={}))
+    monkeypatch.setattr(G, "_REG", {})
+    h = G.health("http://127.0.0.1:9/v1", "test-key-a3", "some-model")
+    monkeypatch.setattr(h, "is_down", lambda: down)
+    clock = Clock()
+    w = HB.Watch(tmp_path, clock)
+    HB.call_start("worker", "some-model")
+    got = []
+    for t in range(0, 1800, 60):
+        clock.t = t
+        HB._beat()
+        got.append(w.look())
+    assert any(got) is (not down) and (down or "got no answer for 16 min" in "".join(got))
+    if down:                                                       # the network is back and this call still hangs: ended
+        monkeypatch.setattr(h, "is_down", lambda: False)
+        for t in range(1800, 2820, 60):
+            clock.t = t
+            HB._beat()
+        assert "got no answer" in w.look()
+
+
 def test_a_beat_that_cannot_be_read_just_now_is_not_a_missing_first_one(tmp_path, monkeypatch):
     monkeypatch.setattr(HB, "FIRST_BEAT_S", 100)
     monkeypatch.setattr(HB, "FROZEN_S", 300)
