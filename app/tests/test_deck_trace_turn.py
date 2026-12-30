@@ -21,6 +21,7 @@ from trace_fixture import APP, AR, AR_ROWS, BUILD, CSV, FACTS, HEAD, ROWS, SLIDE
 sys.path.insert(0, str(APP))
 
 from meshpool_harness import checks as CK  # noqa: E402
+from meshpool_harness import deck_state as DS  # noqa: E402
 from meshpool_harness import deck_trace as DT  # noqa: E402
 from meshpool_harness import office_finish as OF  # noqa: E402
 from meshpool_harness.agent import core  # noqa: E402
@@ -546,6 +547,22 @@ def test_where_does_a_figure_come_from_is_answered_from_the_record(home, monkeyp
     record = Path(a.dir) / "figures" / "Year.json"
     assert "Year.pptx" in note and record.is_file() and str(record) in note, note[-1500:]
     assert sorted(x.name for x in work.iterdir() if not x.name.startswith(".")) == ["Year.pptx", "accounts.csv"]
+
+
+def test_the_note_names_the_record_and_where_the_workbook_is(home):
+    work = home / "work"
+    sent = _csv(work)
+    _hand(work / "Year.pptx")
+    assert "Where does this figure" not in DS.note(str(work / "Year.pptx"), work, "Where does the 8.9 come from?", "made", kept=home / "session")
+    assert _gate(home, [sent], "n1").step("Done.") == ""
+    record = home / "session" / "figures" / "Year.json"
+    for how in ("made", "sent", "engine"):
+        note = DS.note(str(work / "Year.pptx"), work, "Where does the 8.9 on slide 1 come from?", how, kept=home / "session")
+        assert str(record) in note and "Year.xlsx" in note and "Only when they ask" in note
+        assert note.rstrip().endswith("ignore this note.") or how == "engine"
+    line = next(x for x in record.read_text(encoding="utf-8").splitlines() if '"8.9"' in x)      # what a search for the figure gives
+    assert all(x in line for x in ('"slide": 1', "accounts.csv", "line 2", "8.94")), line
+    assert record.with_suffix(".xlsx").is_file()
 
 
 def test_the_model_reads_the_record_without_being_asked_for_leave_and_no_other_chats(home, monkeypatch):
