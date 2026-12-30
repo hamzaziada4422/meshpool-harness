@@ -170,7 +170,7 @@ def test_a_message_taken_back_has_its_file_as_a_chip(rig, tmp_path):
         pg = rig.page(pw)
         rig.new(pg)
         rig.send(pg, rig.tools([rig.sh("sleep 12")]))
-        pg.wait_for_function("() => S.cur?.view?.state === 'working'")
+        pg.wait_for_function("() => S.cur?.activityTool")      # its step runs: a message before that is read at once
         _attach(pg, f)
         rig.send(pg, "Use this one too")
         pg.wait_for_selector(".msg-user.steer [data-said]")
