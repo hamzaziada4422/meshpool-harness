@@ -304,21 +304,25 @@ def test_a_part_never_replaces_another_file_of_that_name(monkeypatch, tmp_path):
     TX.set_transport(chat=lambda body: _reply("Part words.", prompt_tokens=60_000))
     own = path.with_name(path.stem + ".transcript.incomplete.md")
     own.write_text("My own notes.\n", encoding="utf-8")
-    for _ in range(2):                                             # the second time it replaces its own earlier part
+    for n, words in ((2, "First words."), (2, "First words."), (3, "Other words.")):      # the same text needs no second file
+        TX.set_transport(chat=lambda body, words=words: _reply(words, prompt_tokens=60_000))
         with usage.bind(usage.start_task("board-chat", budget_usd=0.05)):
-            with pytest.raises(RuntimeError, match=r"What was read is in .*\.transcript\.incomplete \(2\)\.md"):
+            with pytest.raises(RuntimeError, match=rf"What was read is in .*\.transcript\.incomplete \({n}\)\.md"):
                 TX.write_transcript(path)
-    assert own.read_text(encoding="utf-8") == "My own notes.\n" and len(list(tmp_path.glob("*.incomplete*"))) == 2
+    assert own.read_text(encoding="utf-8") == "My own notes.\n" and len(list(tmp_path.glob("*.incomplete*"))) == 3
 
 
-def test_a_reply_that_gives_only_a_total_counts_toward_the_limit(monkeypatch, tmp_path):
+@pytest.mark.parametrize("figures, counted", [
+    ({"total_tokens": 60_000}, (60_000, 0)), ({"total_tokens": 60_000, "completion_tokens": 1000}, (59_000, 1000)),
+    ({"total_tokens": 60_000, "prompt_tokens": 60_000, "completion_tokens": 0}, (60_000, 0))])
+def test_a_total_counts_toward_the_limit(monkeypatch, tmp_path, figures, counted):
     path = _sound(monkeypatch, tmp_path, count=3)
     monkeypatch.setattr(TX, "WORKERS", 1)
     calls = []
-    TX.set_transport(chat=lambda body: calls.append(body) or _reply("Part words.", total_tokens=60_000))
+    TX.set_transport(chat=lambda body: calls.append(body) or _reply("Part words.", **figures))
     with usage.bind(usage.start_task("board-chat", budget_usd=0.05)):
         assert "2 of 3 parts could not be transcribed" in TX.transcribe(path)
-    assert len(calls) == 1 and [r["in"] for r in _records()] == [60_000]
+    assert len(calls) == 1 and [(r["in"], r["out"]) for r in _records()] == [counted]
 
 
 def test_a_request_is_counted_for_the_task_that_sent_it_at_the_price_of_the_model_that_answered(monkeypatch):
