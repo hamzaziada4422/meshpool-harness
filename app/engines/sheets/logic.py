@@ -18,6 +18,7 @@ from datetime import date
 
 from engines.sheets import words as W
 from engines.sheets.graph import Book, Cell, Line, Table, _far, is_check, letters, terms, walk
+from engines.sheets.logic_meaning import Meaning
 from engines.sheets.logic_more import More
 from engines.sheets.logic_parts import _COLOUR, Parts, address, copied, rebuilt, signed, swapped
 
@@ -49,7 +50,7 @@ def show(v, cell: Cell | None = None) -> str:
 
 # what the formulas can't prove: it rests on what a label usually means (a cost is taken off, a downside is worse). It is told as a question.
 ASKED = frozenset(("sign", "left_out", "roll_sign", "roll_misses", "roll_below_zero", "case_direction", "case_size", "case_better", "case_worse", "order",
-                   "ratio_turned", "ratio_base", "ratio_part", "yearly_rate", "verdict_turned", "hidden_sum"))
+                   "ratio_turned", "ratio_base", "rate_base", "ratio_part", "yearly_rate", "verdict_turned", "hidden_sum"))
 LEVELS = dict.fromkeys(ASKED, "question")       # every other rule is a fault, unless the finding says otherwise
 # what each rule finds, in the words an auditor uses; one finding of a rule can name a closer kind
 KINDS = {
@@ -63,7 +64,7 @@ KINDS = {
     **dict.fromkeys(("scale", "yearly_rate"), "wrong unit or scale"),
     "percent": "percentage typed as a whole number",
     "currency": "mixed currencies",
-    **dict.fromkeys(("interest_flat", "ratio_base", "ratio_part", "ratio_turned"), "rate applied to the wrong base"),
+    **dict.fromkeys(("interest_flat", "rate_base", "ratio_base", "ratio_part", "ratio_turned"), "rate applied to the wrong base"),
     "text_number": "text that looks like a number",
     **dict.fromkeys(("wrong_link", "case_size"), "label says one thing and the cell holds another"),
     "dead_input": "input nothing uses",
@@ -82,7 +83,7 @@ KINDS = {
     "not_equal": "totals that have to be equal", "solved": "input solved from the answer"}
 
 
-class Logic(Parts, More):
+class Logic(Parts, More, Meaning):
     show = staticmethod(show)
 
     def __init__(self, book: Book):
@@ -111,6 +112,7 @@ class Logic(Parts, More):
                    self.sizes, self.scales, self.signs, self.ratios, self.valuation, self.short_periods,
                    self.links, self.groups, self.pairs, self.text_numbers, self.variances, self.solved, self.dead,
                    self.twins, self.ranges, self.empty_reads, self.compound, self.headings,
+                   self.bases,
                    self.hidden_sums, self.other_files, self.circles, self.stale, self.results):
             n = len(self.out)
             try:

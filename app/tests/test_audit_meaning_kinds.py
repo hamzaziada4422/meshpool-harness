@@ -285,6 +285,11 @@ MORE = {
     "scale: billions beside millions": lambda: (_sums("Loans", "Retail loans (USD bn)", "Corporate loans (USD m)", "All loans (USD m)", a=(1.2, 1.3, 1.4), b=(640, 655, 670)), "Sales", ("B4",)),
     "scale: millions taken over as thousands": lambda: (A.plant(_labels(A.lender_case(), "Summary", A1="Net income 2030 (USD 000)")), "Summary", ("B1",)),
     "scale: the last year in single units": lambda: (_sums("k€", "Loyers", "Salaires", "Charges", a=(310, 322, 335000), b=(410, 420, 431), sheet="Charges"), "Charges", ("D2",)),
+    "base: tax on sales, French": lambda: (_pnl("{c}2", FR_PNL, "Taux d'impôt", "k€"), "Model", tuple("BCDE"[k] + "8" for k in range(4))),
+    "base: tax on EBITDA, Arabic": lambda: (_pnl("{c}4", AR_PNL, "معدل الضريبة", "مليون ريال"), "Model", tuple("BCDE"[k] + "8" for k in range(4))),
+    "base: a bonus on sales instead of costs": lambda: (_share("Bonus, % of costs", 2), "Shop", ("B4", "C4", "D4", "E4")),
+    "base: a commission on costs, French": lambda: (_share("Commission, en % du chiffre d'affaires", 3, "Chiffre d'affaires", "Charges", "Commission", "k€"), "Shop", ("B4", "C4", "D4", "E4")),
+    "base: a commission on costs, Arabic": lambda: (_share("العمولة، نسبة من المبيعات", 3, "المبيعات", "التكاليف", "العمولة", "ألف ريال"), "Shop", ("B4", "C4", "D4", "E4")),
 }
 RIGHT = {
     "currency: one currency under two spellings": lambda: _sums("Sales", "Lyon (EUR 000)", "Paris (k€)", "Total (EUR 000)"),
@@ -295,6 +300,13 @@ RIGHT = {
     "scale: single units shown in thousands": lambda: _fmt(_sums("USD", "Rent", "Wages", "Costs", a=(310_000, 322_000, 335_000), b=(410_000, 420_000, 431_000)), "Sales", **{f"{c}{r}": "#,##0," for c in "BCD" for r in (2, 3, 4)}),
     "scale: millions taken over into thousands": lambda: A.plant(_labels(A.lender_case(), "Summary", A1="Net income 2030 (USD 000)"), ("Summary", "B1", "=Model!G10*1000")),
     "scale: a year that really grew": lambda: _sums("k€", "Loyers", "Salaires", "Charges", a=(310, 322, 980), b=(410, 420, 431)),
+    "base: tax on the profit before tax, French": lambda: _pnl("{c}7", FR_PNL, "Taux d'impôt", "k€"),
+    "base: tax on the profit before tax, Arabic": lambda: _pnl("{c}7", AR_PNL, "معدل الضريبة", "مليون ريال"),
+    "base: a minimum tax on revenue": lambda: _pnl("{c}2", ("Revenue", "Costs", "EBITDA", "Depreciation", "Interest", "Profit before tax", "Minimum tax on revenue", "Net profit"), "Minimum tax rate"),
+    "base: the file says why the tax is on EBITDA": lambda: _pnl("{c}4", note="By agreement with the tax office the tax is charged on EBITDA until 2029"),
+    "base: a bonus on costs": lambda: _share("Bonus, % of costs", 3),
+    "base: a commission on sales, Arabic": lambda: _share("العمولة، نسبة من المبيعات", 2, "المبيعات", "التكاليف", "العمولة", "ألف ريال"),
+    "base: a long note beside the rate": lambda: A.plant(_share("Bonus", 3), ("Inputs", "C4", "Set as a share of sales in 2019; since the new contract of 2024 it follows the costs of the shop")),
 }
 
 
