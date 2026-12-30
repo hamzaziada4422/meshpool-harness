@@ -138,3 +138,35 @@ def test_a_waiting_message_comes_back_without_the_notes_for_the_agent(home, proj
     s.queue.append((s._say_about_files(text), None))
     back = s.take_back()["text"]
     assert back.startswith("And this one") and "Attached files (in" in back and "The chat shows" not in back and "\u200b" not in back
+
+
+def test_a_model_that_refuses_the_pages_of_a_scan_is_told_and_so_is_the_person(home, proj, monkeypatch):  # noqa: F811
+    from meshpool_harness import ocr, visionread
+    monkeypatch.setattr(ocr, "installed", lambda: False)
+    monkeypatch.setattr(visionread, "usable", lambda: (False, ""))
+    f = [BF.make(home / "from", "scan")["scan"], BF.right(home / "a")["contract"]]
+    s = _chat(proj, monkeypatch)
+    s.send("What is the total?", files=[_file(p) for p in f])
+    _idle(s)
+    assert "files_said" not in _users(s)[-1]                    # nobody knew that it is blind
+    said = s.agent.messages.pop()                              # the moment before the answer: the request was refused
+    s.agent._sees_pages = lambda: False
+    for t in ("status", "tool_end", "status"):
+        s.emit({"type": t, "text": "This model cannot see images, so screenshots are left out."})
+    late = [e for e in s.events if e.get("type") == "files_said"]
+    assert len(late) == 1 and [f[0].name in x["text"] for x in late[0]["files_said"]] == [True]
+    assert _model(s).count(late[0]["files_said"][0]["text"]) == 1
+    s.agent.messages.append(said)
+    s.send("And in words?")
+    _idle(s)
+    s.emit({"type": "status", "text": "This model cannot see images, so screenshots are left out."})
+    assert len([e for e in s.events if e.get("type") == "files_said"]) == 1
+
+
+def test_the_status_of_a_blind_model_says_nothing_about_good_files(home, proj, monkeypatch):  # noqa: F811
+    s = _chat(proj, monkeypatch)
+    s.send("What is in it?", files=[_file(BF.right(home / "a")["contract"])])
+    _idle(s)
+    s.agent._sees_pages = lambda: False
+    s.emit({"type": "tool_end", "id": "1", "ok": True})
+    assert not [e for e in s.events if e.get("type") == "files_said"]

@@ -1297,6 +1297,8 @@ class Session:
             ev["own"] = True                         # a next step of the app's: the page never shows it as the person's words
         if t == "user" and (said := self._files_said(ev.get("text"))):
             ev = dict(ev, files_said=said)           # a locked, damaged or very long file: one sentence under its name
+        if t in ("status", "tool_end"):
+            self._scans_unseen()                     # it refused a picture, in the chat or in read_document: the scans of this message are shut
         if "down" not in ev:
             self._last_ev_at = time.time()           # what the outside agent's endpoint watch counts quiet from
         if t == "model_wait":                        # a note for the terminal (waiting for the model): not part of the chat,
@@ -2345,6 +2347,31 @@ class Session:
         except Exception as e:  # noqa: BLE001
             swallowed(e, "ui.agent_api.Session._files_said")
             return []
+
+    def _scans_unseen(self) -> None:
+        """A model nobody knew to be blind refused the pages of a scan in the middle of the turn. The page and the agent get the
+        sentence they would have had with the message."""
+        try:
+            from meshpool_harness import attach_notes as AN
+            ev = next((e for e in reversed(self.events) if e.get("type") == "user" and MF.has_note(str(e.get("text") or ""))), None)
+            last = next((e for e in reversed(self.events) if e.get("type") == "user" and not e.get("steer")), None)
+            if ev is None or last is None or ev["i"] < last["i"] or self.__dict__.get("_unseen_said") == ev["i"] or self._scans_are_seen():
+                return
+            self._unseen_said = ev["i"]                              # once for a message, whatever else the turn reports
+            had = {str(s) for said in self._file_words(ev["text"]).values() for s in said}
+            now = self._file_words(ev["text"], fresh=True)
+            new = {p: fresh for p, said in now.items() if (fresh := [s for s in said if str(s) not in had])}
+            if not new:
+                return
+            self.emit({"type": "files_said", "of": ev["i"], "files_said": [SAID.fields("text", s) for said in now.values() for s in said]})
+            m = (getattr(self.agent, "messages", None) or [{}])[-1]          # not yet answered; later the tool's own result says it
+            c = m.get("content") if m.get("role") == "user" else None
+            part = m if isinstance(c, str) else next((x for x in c or [] if isinstance(x, dict) and x.get("type") == "text"), None)
+            key = "content" if part is m else "text"
+            if part and ev["text"].split("\n\n\u200b")[0] in str(part[key]):
+                part[key] += "\n\n\u200b" + AN.told(new)
+        except Exception as e:  # noqa: BLE001 - a remark never stops a turn
+            swallowed(e, "ui.agent_api.Session._scans_unseen")
 
     def _file_sent(self, f: dict) -> bytes | Path:
         """What came with one attached file: the file the page uploaded ahead of the message ({"upload"}), which is never

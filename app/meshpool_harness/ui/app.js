@@ -2729,6 +2729,12 @@ function endLook(cur, why) {
   if (why) { n.textContent = "Could not finish the check: " + why; n.removeAttribute("data-look"); } else n.remove();   // settled: it stays as history
 }
 /* ---------- the reply of a turn: one function for each event that writes, replaces or ends it (called by applyEvRaw) ---------- */
+const saidOf = said => (said || []).map(x => `<span class="att" data-said dir="${document.documentElement.dir}">${esc(x.text_say ? SAY(x.text_say) : x.text)}</span>`).join("");
+function evFilesSaid(ev, col) {                              // what turned out about the files of the last message while it was answered
+  const b = [...col.querySelectorAll(".msg-user:not(.taken) .att")].pop()?.parentElement; if (!b) return;
+  for (const x of b.querySelectorAll("[data-said]")) x.remove();
+  b.insertAdjacentHTML("beforeend", saidOf(ev.files_said));
+}
 function evUnsteer(col) {                                    // a message added while working, taken back before it was read
   const b = [...col.querySelectorAll(".msg-user.steer:not(.taken)")].pop();
   if (b) { b.classList.add("taken"); const t = b.querySelector(".tag"); if (t) t.textContent = "Taken back"; b.querySelector("[data-takeback]")?.remove(); }
@@ -2888,6 +2894,7 @@ function applyEvRaw(ev) {
       if (ev.n) box.insertAdjacentHTML("afterbegin", `<span class="att-chip" id="queuedChip">${ICON.list}<span>${ev.after_stop ? "Runs after the stop: " : "Queued: "}${esc(ev.text.slice(0, 60))}${ev.n > 1 ? ` and ${ev.n - 1} more` : ""}</span><button class="linkbtn" data-takeback title="Put it back in the message box">Take back</button></span>`);
       break; }
     case "unsteer": evUnsteer(col); break;
+    case "files_said": evFilesSaid(ev, col); break;
     case "steer_read": { col.querySelectorAll(".msg-user.steer [data-takeback]").forEach(x => x.remove()); break; }
     case "user": cur.errEl?.querySelector("[data-again]")?.remove(); cur.errEl = null; evUser(ev, cur, add); break;      // Try again is about the last message
     case "text_delta": evTextDelta(ev, cur, add); break;
@@ -3358,7 +3365,7 @@ document.addEventListener("click", e => {
 function userBody(text, said) {
   const a = splitAtt(text), pastes = [];
   a.text = a.text.replace(PASTE_RX, (m, name, body) => { pastes.push([name, body]); return ""; }).trim();
-  return longText(a.text) + pastes.map(([name, body]) => `<details class="upaste"><summary>${esc(name)}</summary><pre>${esc(body)}</pre></details>`).join("") + (a.files.length ? `<span class="att">${a.files.map(f => { const o = attTarget(f); return `<button class="flink" data-open="${esc(o.path)}"${o.root ? ` data-root="${esc(o.root)}"` : ""} title="${esc(f)}">${ICON.file}${esc(baseName(f))}</button>`; }).join(" ")}</span>` : "") + (said || []).map(x => `<span class="att" data-said dir="${document.documentElement.dir}">${esc(x.text_say ? SAY(x.text_say) : x.text)}</span>`).join("");
+  return longText(a.text) + pastes.map(([name, body]) => `<details class="upaste"><summary>${esc(name)}</summary><pre>${esc(body)}</pre></details>`).join("") + (a.files.length ? `<span class="att">${a.files.map(f => { const o = attTarget(f); return `<button class="flink" data-open="${esc(o.path)}"${o.root ? ` data-root="${esc(o.root)}"` : ""} title="${esc(f)}">${ICON.file}${esc(baseName(f))}</button>`; }).join(" ")}</span>` : "") + saidOf(said);
 }
 // opts.back: Undo or Rewind put the message back. The box is focused with the caret at the end, so Enter sends it again
 // (Daniel, round 3: Enter did nothing because the box was not focused), and a note says so.

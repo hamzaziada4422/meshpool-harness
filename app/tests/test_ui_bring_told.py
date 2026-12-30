@@ -126,6 +126,27 @@ def test_an_arabic_name_does_not_turn_the_english_sentence_round(rig, tmp_path):
         pg.context.browser.close()
 
 
+def test_what_turns_out_while_it_answers_joins_the_message(rig, tmp_path):
+    """The model refused the pages of a scan: agent_api._scans_unseen sends the sentence after the message."""
+    f = BF.make(tmp_path, "scan")["scan"]
+    rig.env["MH_VISION"] = "1"
+    rig.restart()
+    try:
+        with sync_api.sync_playwright() as pw:
+            pg = rig.page(pw)
+            rig.new(pg)
+            _attach(pg, f)
+            rig.say(pg, "What is the total?")
+            assert _lines(pg, f.name) == []
+            for _ in range(2):
+                pg.evaluate("n => evFilesSaid({files_said: [{text: n + ' has scanned pages.', text_say: [['read.scan_blind', {name: n}]]}]}, colEl())", f.name)
+            assert len(_lines(pg, f.name)) == 1 and pg.errors == []
+            pg.context.browser.close()
+    finally:
+        rig.env["MH_VISION"] = "0"
+        rig.restart()
+
+
 def test_a_file_added_while_it_works_gets_its_sentence_and_no_path(rig, tmp_path):
     f = BF.make(tmp_path, "locked")["locked"]
     with sync_api.sync_playwright() as pw:
