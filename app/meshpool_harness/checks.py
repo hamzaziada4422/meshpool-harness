@@ -326,6 +326,8 @@ def _traced_said(d: dict) -> str:
         return "The figures were not traced" + ("" if d["unread"] else ": there was no source to compare them with") + "."
     if d["done"] == d["total"] > 1:
         out = f"All {d['total']} figures traced."
+    elif d["total"] == 1:
+        out = "The one figure is traced." if d["done"] else "The one figure is not traced."
     else:
         out = f"{d['done']} of {d['total']} figures traced."
     if d["slides"]:

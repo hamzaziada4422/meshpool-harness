@@ -299,7 +299,7 @@ def _collect(mod, root: Path, deck: Path, decks: set, since: float, sent, words:
     lying = _lying(root, deck.parent, out.unread)
     chosen += [p for p in lying if p.name.casefold() in low]
     for p in chosen:
-        in_folder = root in p.parents
+        in_folder = Path(_real(root)) in Path(_real(p)).parents          # the folder may be a link: both sides as they really lie
         if in_folder and _mtime(p) >= since - 1 and p.suffix.lower() in BOOKS:
             add(p, "made", True)
             continue
@@ -598,6 +598,7 @@ def _figures(mod, deck: Path, rel: str, got: _Found, since: float, before: _Befo
     pages = _pages(mod, prs, [x.item for x in tr.found])
     told_before = before.told
     rows, wrong, tell, lines, differ = [], [], [], [], {}
+    chat = " ".join(s.text or "" for s in srcs if s.how == "chat")
     for x in tr.found:
         k = _key(x.item)
         stood = before.stood(x.item, pages.get(x.item.slide, ""))
@@ -609,6 +610,8 @@ def _figures(mod, deck: Path, rel: str, got: _Found, since: float, before: _Befo
         for o in others:
             if s is not None and (s.named or s.how == "chat") and by[o.file].named:
                 differ.setdefault((s.name, o.file), []).append(x.item.slide)
+        if others and f is None and x.state == "traced":        # a stated sum or an assumption over a source that has the figure: worth a word, no fault
+            lines.append(f"Slide {x.item.slide}: {mod._differ_said(replace(x, others=others))}"[:300])
         rows.append({"slide": x.item.slide, "where": x.item.where, "figure": x.item.label, "shown": x.item.shown, "value": float(f"{x.item.value:.12g}"),
                      "unit": x.item.unit or x.item.cur, "period": x.item.period, "state": x.state, "by": x.by, "source": (s.path.name if s and s.path else f.file) if f else "",
                      "path": str(s.path) if s and s.path else "", "place": _place(s, f), "quote": f.quote if f else "", "why": x.why or x.should if x.state != "wrong" else x.should,
@@ -627,7 +630,7 @@ def _figures(mod, deck: Path, rel: str, got: _Found, since: float, before: _Befo
             known_one = told_before[k] > 0
             told_before[k] -= known_one
             if before.known and not (stood or known_one):
-                tell.append({"slide": x.item.slide, "shown": x.item.shown, "label": _short(x.item.label or x.item.where)})
+                tell.append({"slide": x.item.slide, "shown": x.item.shown, "label": _short(x.item.label or x.item.where), "told": _stands_in(x.item.shown, chat)})
     used = {x.fact.file for x in tr.found if x.fact}
     quiet = {n for n, _, _ in unread}
     usable = [s for s in srcs if s.name not in quiet or s.name in used]
@@ -642,6 +645,13 @@ def _figures(mod, deck: Path, rel: str, got: _Found, since: float, before: _Befo
             "partly": [n for n in say if n in some], "why_unread": [[n, w] for n, w, _ in unread], "differ": [[sorted(set(v)), a, b] for (a, b), v in differ.items()],
             "pages": [pages[n] for n in sorted(pages)], "ours": before.chats, "rows": rows, "fails": wrong, "tell": tell, "lines": lines, "rel": rel,
             "sources": [{"name": s.name, "path": str(s.path or ""), "kind": s.how, "may_accuse": s.accuse} for s in srcs]}
+
+
+def _stands_in(shown: str, text: str) -> bool:
+    """Whether the number of a figure is in the person's message, with or without its commas."""
+    flat = lambda t: re.sub(r"(?<=\d),(?=\d{3}(?!\d))", "", t)
+    n = re.search(r"\d[\d.,]*", flat(shown))
+    return bool(n and re.search(rf"(?<![\d.,]){re.escape(n[0].rstrip('.,'))}(?![\d]|[.,]\d)", flat(text)))
 
 
 def _place(s: _Src | None, f) -> str:
@@ -766,21 +776,28 @@ def recheck(report: dict | None, root, look_again, session_dir) -> bool:
 def tell(report: dict) -> str:
     """What the writer is told, once, of the figures that were not found ("" for none). What stood in the deck before this turn, what an
     earlier turn was told, and what the slides engine drew are left out."""
-    lines, more, unread, names = [], 0, [], []
+    lines, more, unread, names, theirs, chat = [], 0, [], [], [], False
     for f in (report or {}).get("files") or []:
         g = f.get("figures") or {}
         if f.get("engine_built") or not g.get("tell"):
             continue
-        lines += [f"- {f['file']}, slide {x['slide']}: {x['shown']} ({x['label']})" for x in g["tell"][:12]]
-        more += max(0, len(g["tell"]) - 12)
+        said = [x for x in g["tell"] if x.get("told")]
+        rest = [x for x in g["tell"] if not x.get("told")]
+        lines += [f"- {f['file']}, slide {x['slide']}: {x['shown']} ({x['label']})" for x in rest[:12]]
+        theirs += [f"- {f['file']}, slide {x['slide']}: {x['shown']} ({x['label']})" for x in said[:12]]
+        more += max(0, len(rest) - 12)
+        chat = chat or any(s["kind"] == "chat" for s in g["sources"])
         unread += [f"{n} {w}." for n, w in g["why_unread"] if f"{n} {w}." not in unread]
         names += [s["name"] for s in g["sources"] if s["kind"] != "chat" and s["name"] not in names]
+    own = ["The numbers of these figures are in the person's message, so keep them. Only check that each stands beside the right name and unit, and name the person as the source:",
+           *theirs] if theirs else []
     if not lines:
-        return ""
-    where = "in none of the sources (" + ", ".join(names[:6]) + (" and others" if len(names) > 6 else "") + ")" if names else "in no source: no file was given for them"
+        return "\n".join(own)
+    looked = [*names[:6], *(["others"] if len(names) > 6 else []), *(["the person's message"] if chat else [])]
+    where = f"in none of the sources ({', '.join(looked)})" if names or chat else "in no source: no file was given for them"
     return "\n".join([f"These figures on the slides stand {where}, and no sum or assumption is stated for them:", *lines, *([f"- and {more} more"] if more else []), *unread[:4],
                       "Look each one up. If it is wrong, correct it. If you worked it out, write how on the slide or in the source line. If it is an assumption or an "
-                      "estimate, say so there. If it is right and comes from somewhere else, name that. Never make up a source, and take out a figure that has none."])
+                      "estimate, say so there. If it is right and comes from somewhere else, name that. Never make up a source, and take out a figure that has none.", *own])
 
 
 # ---------- the record and the line ----------------------------------------------------------------------------------------

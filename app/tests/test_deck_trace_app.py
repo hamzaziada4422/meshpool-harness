@@ -511,7 +511,8 @@ def test_the_last_count_of_a_deck_is_the_one_that_stands(home):
 LINES = [(dict(total=43, done=43), "All 43 figures traced.", True),
          (dict(total=43, done=41, slides=[4, 7], open_slides=[4, 7]), "41 of 43 figures traced. Look at slides 4 and 7.", False),
          (dict(total=43, done=30, slides=[2, 3, 4, 5, 9, 12], open_slides=[2]), "30 of 43 figures traced. Look at slides 2-5, 9 and 12.", False),
-         (dict(total=1, done=1), "1 of 1 figures traced.", True),
+         (dict(total=1, done=1), "The one figure is traced.", True),
+         (dict(total=1, done=0, slides=[2], open_slides=[2]), "The one figure is not traced. Look at slide 2.", False),
          (dict(total=43, done=0, slides=[4], open_slides=[4]), "0 of 43 figures traced. Look at slide 4.", False),
          (dict(total=43, done=0, source=False), "The figures were not traced: there was no source to compare them with.", False),
          (dict(total=43, done=0, source=False, unread=["a.xlsx"]), "The figures were not traced. a.xlsx could not be read.", False),
@@ -614,3 +615,32 @@ def test_the_note_names_every_slide_once(home, slides, en, ar):
     fails = [{"rule": "figure:wrong", "message": f"Slide {n}: Revenue, 2026: the slide says 8.8, a.csv says 8.94", "scope": "content", "n": 1} for n in slides]
     report = {"files": [{"file": "Year.pptx", "tool": "check_deck", "fails": fails, "unchecked": [], "error": ""}]}
     assert en in OF.answer_note(report, "en") and ar in OF.answer_note(report, "ar")
+
+
+# ------------------------------------------------------------------------------- the first review
+@pytest.mark.parametrize("linked", [False, True])
+def test_a_workbook_changed_in_this_turn_accuses_in_a_linked_folder_too(home, linked):
+    """The folder was opened through a link, so nothing in it counted as lying in the folder, and the new workbook as an old copy."""
+    work = home / "work"
+    book(work / "accounts.xlsx", [["EUR m", "2025", "2026"], ["Revenue", 7.6, 8.9], ["EBITDA", 1.2, 1.6]])
+    _hand(work / "Year.pptx", [["Revenue", "7.6", "8.8"], ["EBITDA", "1.2", "1.6"]])
+    seen = work
+    if linked:
+        seen = home / "shortcut"
+        seen.symlink_to(work, target_is_directory=True)
+    report, _, _ = _turn(seen, f"ln{linked}", sent=("accounts.xlsx",))
+    wrong = _wrongs(report)
+    assert len(wrong) == 1 and "8.8" in wrong[0] and "8.9" in wrong[0], report
+
+
+def test_a_number_of_the_persons_message_is_never_to_be_taken_out(home):
+    """The person dictated it. The writer was told that it has no source and to take it out."""
+    work = home / "work"
+    _csv(work)
+    _hand(work / "Year.pptx", words="The Aldebrook team handled 4,350 parcels, and the coast took 37% of all loads")
+    _, told, _ = _turn(work, "own", words="Make a deck from accounts.csv. 4350 was the count at the depot.")
+    gone, _, kept = told.partition("are in the person's message, so keep them")
+    assert "37%" in gone and "4,350" not in gone and "4,350" in kept and "37%" not in kept, told
+    assert "accounts.csv, the person's message" in gone, told
+    from meshpool_harness import deck_trace as DT
+    assert DT._stands_in("EUR 4,350", "we had 4350 of them") and not DT._stands_in("4,350", "14350 or 4350.5") and not DT._stands_in("some", "4350")

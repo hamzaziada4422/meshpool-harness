@@ -1987,6 +1987,8 @@
  "chk.on_slide": "on slide",
  "chk.traced_all": "All {n} figures traced",
  "chk.traced_some": "{n} of {all} figures traced",
+ "chk.traced_one": "The one figure is traced",
+ "chk.one_not_traced": "The one figure is not traced",
  "chk.no_source": "The figures were not traced: there was no source to compare them with",
  "chk.none_traced": "The figures were not traced",
  "chk.look_slides": "Look at slides",
