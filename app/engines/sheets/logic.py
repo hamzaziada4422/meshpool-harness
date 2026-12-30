@@ -18,7 +18,7 @@ from datetime import date
 
 from engines.sheets import words as W
 from engines.sheets.graph import Book, Cell, Line, Table, _far, is_check, letters, terms, walk
-from engines.sheets.logic_meaning import Meaning
+from engines.sheets.logic_meaning import Meaning, _family
 from engines.sheets.logic_more import More
 from engines.sheets.logic_parts import _COLOUR, Parts, address, copied, rebuilt, signed, swapped
 
@@ -1449,34 +1449,104 @@ class Logic(Parts, More, Meaning):
         """A cell that takes over a figure of another name, year or case while the right one is there."""
         b = self.b
         for x in b.formulas:
-            if x.link is None or not x.num:
+            if x.tree is None or not x.num or is_check(x):
                 continue
-            y = b.cells.get(x.link[1:4])
-            if y is None or not y.num:
+            node, times, y = self._taken(x)
+            if y is None or y.key == x.key:
                 continue
-            lab, _, head = b.named(x)
-            ylab, _, yhead = b.named(y)
-            spot = next(((t, ln, i) for t, ln, i in b.place.get(y.key, ())), None)
-            ys = W.years(lab) if not (head is not None and head.period) else ()
-            if len(ys) == 1 and spot and spot[0].of == "period" and yhead is not None and yhead.period and yhead.period[0] == "Y" and not W.lagged(lab):
-                right = next((spot[1].cells[i] for i, h in spot[0].heads.items() if h.period == ("Y", ys[0]) and i in spot[1].cells), None)
-                if right is not None and yhead.period[1] != ys[0]:
-                    self.say("wrong_link", x, f"it takes {y.where}, the figure of {yhead.text}", f"Its name says {ys[0]}", f"Link it to {right.where}", fix=f"={address(right, x.sheet)}")
-                    continue
-            if head is not None and head.case and spot and spot[0].of == "case" and yhead is not None and yhead.case and yhead.case != head.case and y.sheet != x.sheet \
-                    and "named" not in (yhead.case, head.case) and not W.tokens(head.text) & W.tokens(ylab):
-                right = next((spot[1].cells[i] for i, h in spot[0].heads.items() if (h.text == head.text or h.case == head.case != "named") and i in spot[1].cells), None)
-                if right is not None:
-                    self.say("wrong_link", x, f"it takes {y.where}, the figure of the case '{yhead.text[:30]}'", f"It stands under '{head.text[:30]}'", f"Link it to {right.where}", fix=f"={address(right, x.sheet)}")
-                    continue
-            a, c = W.tokens(lab), W.tokens(ylab)
-            if not a or not c or a & c or W.kind(lab) == W.kind(ylab) or not W.kind(lab) or not W.kind(ylab) or W.lagged(lab) or W.lagged(ylab):
+            hit = self._other_year(x, y) or self._other_case(x, y) or self._other_line(x, y)
+            if hit:
+                said, why, right, level = hit
+                to = ("r", right.sheet, right.r, right.c, right.r, right.c, (False,) * 4, False) if right is not None else None
+                fix = f"={address(right, x.sheet)}" if to and x.link is not None else rebuilt(x, node, to) if to else None
+                self.say("wrong_link", x, said, why, f"Link it to {right.where}" if right is not None else "Correct the name or the link", level=level, fix=fix)
+
+    def _spot(self, y: Cell) -> tuple | None:
+        return next(iter(self.b.place.get(y.key, ())), None)
+
+    def _other_year(self, x: Cell, y: Cell) -> tuple | None:
+        lab, _, head = self.b.named(x)
+        spot, yhead = self._spot(y), self.b.named(y)[2]
+        ys = W.years(lab) if not (head is not None and head.period) else ()
+        if len(ys) != 1 or not spot or spot[0].of != "period" or yhead is None or not yhead.period or yhead.period[0] != "Y" or W.lagged(lab) or yhead.period[1] == ys[0]:
+            return None
+        right = next((spot[1].cells[i] for i, h in spot[0].heads.items() if h.period == ("Y", ys[0]) and i in spot[1].cells), None)
+        return (f"it takes {y.where}, the figure of {yhead.text}", f"Its name says {ys[0]}", right, None) if right is not None else None
+
+    def _other_case(self, x: Cell, y: Cell) -> tuple | None:
+        b = self.b
+        lab, _, head = b.named(x)
+        ylab, _, yhead = b.named(y)
+        spot = next(((t, ln, i) for t, ln, i in b.place.get(y.key, ()) if t.of == "case"), None)
+        if spot and yhead is not None and yhead.case and head is not None and head.case and yhead.case != head.case and y.sheet != x.sheet \
+                and "named" not in (yhead.case, head.case) and not W.tokens(head.text) & W.tokens(ylab):
+            right = next((spot[1].cells[i] for i, h in spot[0].heads.items() if (h.text == head.text or h.case == head.case != "named") and i in spot[1].cells), None)
+            if right is not None:
+                return f"it takes {y.where}, the figure of the case '{yhead.text[:30]}'", f"It stands under '{head.text[:30]}'", right, None
+        said = f"{lab} | {head.text}" if head is not None and not head.period and head.text not in lab else lab
+        if spot:
+            t, ln, i = spot
+            named = [j for j, h in t.heads.items() if j in ln.cells and _names_case(lab, h.text, h.case)] if not W._has(t.heads[i].text, _CHOSEN) else []
+            if y.tree is not None and any(ln.cells[j] in b.reads(y) for j in named):
+                named = []                                         # the cell that picks one of the cases
+            if len(named) == 1 and named[0] != i and not _names_case(said, t.heads[i].text, t.heads[i].case) and ln.cells[named[0]].key != x.key and x.key not in {c.key for c in ln.cells.values()}:
+                return f"it takes {y.where}, the figure of '{t.heads[i].text[:30]}'", f"Its name says '{t.heads[named[0]].text[:30]}'", ln.cells[named[0]], None
+        if y.sheet == x.sheet:
+            return None
+        # a sheet for each case, or for each company: "Downside: net profit" takes the cell of the sheet Base
+        said = f"{said} | {b.section(*x.key)}"
+        if _names_sheet(said, y.sheet):
+            return None
+        for sh in b.sheets:
+            z = b.cells.get((sh, y.r, y.c))
+            if sh in (y.sheet, x.sheet) or z is None or not z.num or not _names_sheet(said, sh) or b.name(z) != b.name(y) or not b.name(y):
                 continue
-            col = b.by_sheet[y.sheet]
-            right = next((row[y.c] for r, row in col.items() if y.c in row and row[y.c].num and row[y.c].r == r and r != y.r
-                          and W.tokens(b.name(row[y.c])) == a and W.kind(b.name(row[y.c])) == W.kind(lab)), None)
-            if right is not None and x.key != right.key and x.key not in self._behind(right, 4) and not _same(right.v, x.v):
-                self.say("wrong_link", x, f"it takes {b.called(y)} from {y.where}", f"{b.called(right)} stands in {right.where}", f"Link it to {right.where}", fix=f"={address(right, x.sheet)}")
+            return f"it takes {y.where}, from the sheet '{y.sheet[:30]}'", f"Its name says '{sh[:30]}'", z, None
+        return None
+
+    def _other_line(self, x: Cell, y: Cell) -> tuple | None:
+        b = self.b
+        lab, ylab = b.named(x)[0], b.named(y)[0]
+        a, c = W.tokens(lab), W.tokens(ylab)
+        k, yk = W.kind(lab), W.kind(ylab)
+        other = bool(k and yk and _family(k) != _family(yk))
+        if not a or not c or not other and (W.lagged(lab) and not W.closing(lab) or W.lagged(ylab) and not W.opening(ylab)):
+            return None
+        if not other and (W.opening(lab) and not W.opening(ylab) or W.closing(ylab) and not W.closing(lab)):
+            return None                                            # a period opens with what the one before closed with
+        col = [row[y.c] for r, row in b.by_sheet[y.sheet].items() if r != y.r and y.c in row and row[y.c].num and row[y.c].r == r and row[y.c].c == y.c]
+        same = [z for z in col if W.tokens(b.name(z)) == a and z.key != x.key]
+        right = next((z for z in same if W.kind(b.name(z)) == k), None)
+        if not yk and W.tokens(b.section(*y.key)) & a or right is not None and (right.sheet, right.r) == (x.sheet, x.r):
+            return None                                            # "Result" under "Solver: the WACC that gives the market price"
+        if not other and right is not None and any(z.tree is not None and z is not x and b.source(z) is b.source(right) for z in b.by_sheet[x.sheet][x.r].values()):
+            return None                                            # the row holds the right figure too, beside another one: "Model" and "Market needs"
+        free = right is not None and x.key not in self._behind(right, 4) and not _same(right.v, x.v)
+        if not a & c and k and yk and k != yk and free:
+            return f"it takes {b.called(y)} from {y.where}", f"{b.called(right)} stands in {right.where}", right, None
+        if free and len(same) == 1 and a != c and not a <= c and not c <= a and y.key not in self._behind(right, 4):
+            return f"it takes {b.called(y)} from {y.where}", f"{b.called(right)} stands in {right.where}", right, "fault" if y.sheet != x.sheet else "question"
+        hit = self._other_measure(x, y, lab, ylab, k, yk, right if free else None)
+        if hit or a & c or not k or not yk or k == yk or x.sheet == y.sheet or not x.v or same:
+            return hit
+        near = [z for z in col if b.kind(z) == k and W.tokens(b.name(z)) & a and z.key != x.key and not b.is_ratio(z)]
+        if len(near) == 1 and k in W.MONEY and yk in W.MONEY and x.key not in self._behind(near[0], 4) and near[0].key not in self._behind(y, 2) and not _same(near[0].v, x.v):
+            return f"it takes {b.called(y)} from {y.where}", f"{b.called(near[0])} stands in {near[0].where}", near[0], "question"
+        return None
+
+    def _other_measure(self, x: Cell, y: Cell, lab: str, ylab: str, k: str, yk: str, right) -> tuple | None:
+        """A name in per cent over an amount, or the name of an amount over a rate."""
+        b = self.b
+        own = b.unit(x)[0]
+        if not k or not ylab or self._per(x) or self._per(y) or not y.v:
+            return None
+        rate = k in _PURE and not b.unit(x)[1] or own == "pct" and " % " in W.norm(f"{lab} {b.row_name(*x.key)[1]}")
+        if rate and yk in W.MONEY and not b.is_ratio(y) and abs(y.v) >= 5:
+            return f"it takes {b.called(y)} from {y.where} ({show(y.v, y)}), an amount", "Its name says a rate", right, "question" if right is None else "fault"
+        if k in W.MONEY and (yk in _PURE | {"margin", "growth", "days"} or b.unit(y)[0] == "pct" or W._has(ylab, _PART)) and (b.is_ratio(y) or y.typed and abs(y.v) < 1) and own not in ("pct", "x") and "%" not in str(x.fmt) \
+                and abs(y.v) <= 20 and not W.tokens(lab) & W.tokens(ylab):  # a row "Tax" may hold the tax rate
+            return f"it takes {b.called(y)} from {y.where} ({show(y.v, y)}), a rate", "Its name says an amount", right, "question" if right is None else "fault"
+        return None
 
     def groups(self) -> None:
         """A group total over the sheets of its companies that leaves one of them out."""
@@ -1884,6 +1954,27 @@ def _span(ln: Line, idx: list) -> str:
 
 def _by_factor(tree) -> bool:
     return any(n[0] == "o" and n[1] in "*/" for n in walk(tree))
+
+
+_PURE = frozenset(("irr", "moic", "dscr", "icr", "ltv", "leverage", "tax_rate"))
+
+
+_PART = W._phrases("share|ratio|proportion|percentage|part de|part des|taux|quote part|نسبة|حصة")
+_CHOSEN = W._phrases("selected|chosen|live|active|current|in use|used|running|retenu|choisi|actif|selectionne|المختار|الحالي|المستخدم")
+
+
+def _names_case(said: str, head: str, case: str) -> bool:
+    """A name holds the words of a case heading, or the word for the same kind of case: "Net profit, downside" and "Downside case"."""
+    ws = W.tokens(head)
+    if ws and ws <= W.tokens(said):
+        return True
+    of = {"base": W._BASE, "down": W._DOWN, "up": W._UP}
+    return case in of and bool(W._has(said, of[case])) and not any(W._has(said, words) for c, words in of.items() if c != case)
+
+
+def _names_sheet(said: str, sheet: str) -> bool:
+    ws = W.tokens(sheet)
+    return bool(ws) and (ws <= W.tokens(said) and not W.kind(sheet) or bool(W.case(sheet)) and _names_case(said, sheet, W.case(sheet)))
 
 
 def _powers(tree) -> bool:

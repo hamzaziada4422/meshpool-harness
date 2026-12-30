@@ -300,6 +300,12 @@ MORE = {
     "name: a minimum that is an average": lambda: (_cover("Minimum DSCR", "AVERAGE"), "Summary", ("B1",)),
     "name: a French maximum that is a minimum": lambda: (_cover("Couverture maximale", "MIN", "Couverture du service de la dette"), "Summary", ("B1",)),
     "name: an Arabic average that is a maximum": lambda: (_cover("متوسط نسبة التغطية", "MAX", "نسبة تغطية خدمة الدين"), "Summary", ("B1",)),
+    "row: an opening loan that takes the sales": lambda: (A.plant(A.lender_case(), ("Model", "B11", "=Inputs!$B$2")), "Model", ("B11",)),
+    "row: a net profit that takes a share": lambda: (A.plant(_pnl("{c}7"), ("Summary", "B1", "=Inputs!B3")), "Summary", ("B1",)),
+    "row: French sales that take the taxes": lambda: (A.plant(_pnl("{c}7", FR_PNL, "Taux d'impôt", "k€"), ("Summary", "A1", "Chiffre d'affaires 2029"), ("Summary", "B1", "=Model!E8")), "Summary", ("B1",)),
+    "case: the sheet of the other case": lambda: (_by_sheet("=Base!C4"), "Results", ("B3",)),
+    "case: French names": lambda: (_cases("=Cases!B4", ("Scénario central", "Scénario pessimiste"), ("Résultat net, scénario central", "Résultat net, scénario pessimiste"), ("Chiffre d'affaires", "Charges", "Résultat net")), "Results", ("B3",)),
+    "case: Arabic names": lambda: (_cases("=Cases!B4", ("السيناريو الأساسي", "السيناريو المتشائم"), ("صافي الربح، السيناريو الأساسي", "صافي الربح، السيناريو المتشائم"), ("الإيرادات", "التكاليف", "صافي الربح")), "Results", ("B3",)),
 }
 RIGHT = {
     "currency: one currency under two spellings": lambda: _sums("Sales", "Lyon (EUR 000)", "Paris (k€)", "Total (EUR 000)"),
@@ -326,7 +332,20 @@ RIGHT = {
     "name: a minimum": lambda: _cover("Minimum DSCR", "MIN"),
     "name: the average of the row": lambda: _cover("متوسط نسبة التغطية", "AVERAGE", "نسبة تغطية خدمة الدين"),
     "name: the largest shortfall as the lowest figure": lambda: _cover("Peak funding need", "MIN"),
+    "row: a tax rate under the name Tax": lambda: A.plant(_pnl("{c}7"), ("Summary", "A2", "Tax"), ("Summary", "B2", "=Inputs!B4")),
+    "row: an opening balance out of the closing one of last year": lambda: A.book(Old=[("USD m", 2028), ("Loan, opening", 340), ("Loan, repaid", -30), ("Loan, closing", "=B2+B3")], New=[("USD m", 2029), ("Loan, opening", "=Old!B4"), ("Loan, repaid", "=Old!B3"), ("Loan, closing", "=B2+B3")],
+                                                                                 Summary=[("Loan at the end of 2029", "=New!B4"), ("Repaid in 2028 and 2029", "=-(Old!B3+New!B3)")]),
+    "row: sales under another word": lambda: A.plant(_pnl("{c}7", ("Turnover", "Costs", "EBITDA", "Depreciation", "Interest", "Profit before tax", "Tax", "Net profit")), ("Summary", "A1", "Sales 2029"), ("Summary", "B1", "=Model!E2")),
+    "case: each sheet under its own name": lambda: _by_sheet("=Downside!C4"),
+    "case: French names": lambda: _cases("=Cases!C4", ("Scénario central", "Scénario pessimiste"), ("Résultat net, scénario central", "Résultat net, scénario pessimiste"), ("Chiffre d'affaires", "Charges", "Résultat net")),
+    "case: the low end of a range out of the chosen case": lambda: A.book(
+        Inputs=[("Input", "Selected case", "Base", "Bull", "Bear"), ("Case", 1, None, None, None), ("Low value a share", "=CHOOSE($B$2,C3,D3,E3)", 30, 34, 25), ("High value a share", "=CHOOSE($B$2,C4,D4,E4)", 45, 52, 36)],
+        Range=[("Method", "Low", "High", "Middle"), ("Comparables", "=Inputs!B3", "=Inputs!B4", "=AVERAGE(B2:C2)")], Summary=[("Low end", "=Range!B2"), ("High end", "=Range!C2"), ("Middle", "=Range!D2")]),
+    "case: what a solver found beside what the model holds": lambda: A.book(
+        Solver=[("Input", "Value"), ("WACC", 0.09), ("Cash flow", 40), (None,), ("Solver: the WACC that gives the market price",), ("Price paid", 520), ("Result", "=B3/B6"), ("Gap", "=B7-B2")],
+        Market=[("Input", "Model", "Market needs", "Change"), ("WACC", "=Solver!B2", "=Solver!B7", "=C2-B2")], Summary=[("Change in the WACC", "=Market!D2"), ("Value at the model's WACC", "=Solver!B3/Market!B2")]),
     "base: a long note beside the rate": lambda: A.plant(_share("Bonus", 3), ("Inputs", "C4", "Set as a share of sales in 2019; since the new contract of 2024 it follows the costs of the shop")),
+    "case: a result with no case in its name": lambda: _cases(labels=("Net profit", "Net profit if it goes badly")),
 }
 
 
