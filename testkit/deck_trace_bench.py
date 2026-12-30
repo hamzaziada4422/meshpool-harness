@@ -103,16 +103,17 @@ def planted(cases, loud):
 
 
 LARGE = '''
-import resource, sys, time
+import re, sys, time
 sys.path.insert(0, {skills!r})
 import deck as D
 from pptx import Presentation
+peak = lambda: int(re.search(r"VmHWM:\\s+(\\d+)", open("/proc/self/status").read())[1]) // 1024          # ru_maxrss would keep the size of the bench itself
 start, cpu = time.perf_counter(), time.process_time()
-base = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+base = peak()
 prs = Presentation("large.pptx")
 with D._books_open():
     t = D._trace(prs, [D._Source("ledger.xlsx", "ledger.xlsx")], ())
-print(len(t.traced), t.total, len(t.wrong), round(time.perf_counter() - start, 1), round(time.process_time() - cpu, 1), base // 1024, resource.getrusage(resource.RUSAGE_SELF).ru_maxrss // 1024)
+print(len(t.traced), t.total, len(t.wrong), round(time.perf_counter() - start, 1), round(time.process_time() - cpu, 1), base, peak())
 '''
 
 
