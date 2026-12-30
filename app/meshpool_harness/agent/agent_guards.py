@@ -138,12 +138,16 @@ class GuardsMixin:
                 files.append(os.path.relpath(f, self.root))
             except ValueError:
                 files.append(str(f))
-        text = text or "I stopped because I was repeating the same steps without making progress."
+        from meshpool_harness.filereply import language
+        arabic = language(self._user_texts()) == "ar"            # the model said nothing: the app does, in the person's language
+        text = text or ("توقفت لأني كنت أكرر الخطوات نفسها دون تقدم. قل لي ما الأهم وسأبدأ من هناك." if arabic else
+                        "I stopped because I was repeating the same steps without making progress. Tell me what matters most and I start there.")
         if files:
-            text += "\n\nFiles changed this turn: " + ", ".join(files)
+            text += ("\n\nملفات تغيرت في هذا الرد: " if arabic else "\n\nFiles changed this turn: ") + ", ".join(files)
         self.emit({"type": "assistant", "text": text, "streamed": False, "has_tools": False})
         self.emit({"type": "error", "loop": True,
-                   "text": "Stopped: the agent kept repeating the same steps without progress. What it "
+                   "text": "توقف العمل: كانت الخطوات نفسها تتكرر دون تقدم. ما أُنجز محفوظ؛ أرسل رسالة لتوجيهه." if arabic else
+                           "Stopped: the agent kept repeating the same steps without progress. What it "
                            "did so far is kept; send a message to steer it."})
         return text
 

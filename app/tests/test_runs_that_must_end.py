@@ -159,3 +159,18 @@ def test_the_same_page_as_a_picture_in_every_size_ends(room):
     """A model that can't see pictures asks for a sharper one, and a sharper one."""
     r = _go(room, [H.sh(f"pdftoppm -r {50 + 5 * i} -f 1 -l 1 -png scan.pdf p{i}") for i in range(90)], "What does this page say?")
     assert r.ran <= 26 and r.final.strip() == SAID and r.told
+
+
+def test_a_model_that_never_answers_in_words_is_answered_for(room):
+    """It asks for tools while they are off: the app ends the turn itself, in the language of the person."""
+    a = H.make_agent(room, emit=(seen := []).append)
+    n = iter(range(1, 400))
+
+    def post(base, key, body, stream, *x):
+        i = next(n)
+        return {"choices": [{"message": {"role": "assistant", "content": "", "tool_calls": [{"id": f"k{i}", "type": "function", "function": {
+            "name": "shell", "arguments": '{"command": ["bash", "-lc", "head -c %d \'عرض المجلس.pptx\'"]}' % (i + 4)}}]}, "finish_reason": "tool_calls"}], "usage": {}}, False
+    a._post = post
+    final = a.send("اجعل الشريحة الثالثة أخف")
+    assert next(n) <= 40 and re.search("[\u0600-\u06ff]{3}", final), final
+    assert any(e.get("type") == "error" and e.get("loop") for e in seen)
