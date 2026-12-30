@@ -1,9 +1,7 @@
-"""The model list can prove a key after the usual sign-in checks refuse it."""
+"""Sign-in when the default model is refused: a reply from another listed model proves the key, whatever the words of the
+refusal; the list alone does so only while the service itself fails."""
 import http.client
-import io
 import json
-import urllib.error
-import urllib.request
 
 import pytest
 
@@ -18,6 +16,7 @@ BASE = "https://llm.meshpool.ai/v1"
 KEY = "zq7-Kd93mmAx81_tt04"
 DEFAULT = PV.DEFAULT_MODEL
 BALANCED, FAST, ECONOMY = "meshpool-balanced", "meshpool-fast", "deepseek-v4.1-flash-economy"
+MAX = "meshpool-max"
 UNKNOWN = "other-model"
 REPLY = (200, {"choices": [{"message": {"content": "pong"}}]}, "")
 
@@ -27,23 +26,25 @@ def error(status, message):
 
 
 def models(*ids, status=200, **fields):
-    return status, {"data": [{"id": m} for m in ids], **fields}, ""
+    return status, {"object": "list", "data": [{"id": m, "object": "model"} for m in ids], **fields}, ""
 
 
 MISSING = error(404, f"The model `{DEFAULT}` does not exist")
 OFF = error(403, "This model is not enabled for your team.")
 FAULT = error(503, "Try again later.")
-LISTS = [models(DEFAULT, FAST), models(FAST, BALANCED), models(), models(UNKNOWN), models(DEFAULT, status=302),
-         models(DEFAULT, status=401), models(DEFAULT, status=403), models(DEFAULT, error={"message": "Access denied"}),
-         (200, None, ""), (0, None, "timeout"), (200, [{"id": DEFAULT}], ""), (200, {"models": [{"id": DEFAULT}, {"id": FAST}]}, ""),
-         TimeoutError("The answer stopped half way.")]
+NO_LIST = [models(), models(status=503), models(DEFAULT, status=302), models(DEFAULT, status=401), models(DEFAULT, status=403),
+           (200, None, ""), (0, None, "timeout"), (200, [{"id": DEFAULT}], ""), (200, {"models": [{"id": DEFAULT}, {"id": FAST}]}, ""),
+           (200, {"object": "list", "data": [DEFAULT, FAST]}, ""), (200, {"object": "list", "data": [{"name": FAST}, {"id": None}, {"id": 5}]}, ""),
+           TimeoutError("The answer stopped half way."), http.client.IncompleteRead(b"")]
+NOT_OURS = [models(UNKNOWN), models(DEFAULT, error={"message": "Access denied"}), models(FAST, object="proxy_status"), (200, {"data": [{"id": FAST}]}, ""),
+            (200, {"object": "list", "data": [{"id": FAST, "object": "route"}]}, "")]
 
 
 @pytest.fixture
 def sign_in(home, monkeypatch):  # noqa: F811
     C.write({"MH_PROVIDER": "meshpool", "MH_MODEL": "saved-model"})
 
-    def run(chats, listed, *, legacy=None, provider="meshpool", model=""):
+    def run(chats, listed, *, provider="meshpool", model=""):
         calls, writes = [], []
         base = BASE if provider == "meshpool" else "https://api.example.test/v1"
         original_write, had = C.write, C.read().get("MH_MODEL", "")
@@ -66,19 +67,9 @@ def sign_in(home, monkeypatch):  # noqa: F811
                 raise listed
             return listed
 
-        def legacy_get(req, timeout):
-            assert legacy is not None and req.full_url == base + "/models"
-            assert req.get_header("Authorization") == "Bearer " + KEY
-            calls.append(("legacy list", ""))
-            status, data, _ = legacy
-            if status != 200:
-                raise urllib.error.HTTPError(req.full_url, status, "", {}, None)
-            return io.BytesIO(json.dumps(data).encode())
-
         monkeypatch.setattr(C, "write", write)
         monkeypatch.setattr(PS, "probe_chat", probe)
         monkeypatch.setattr(PS, "_get", get)
-        monkeypatch.setattr(urllib.request, "urlopen", legacy_get)
         reply = S.onboard({"provider": provider, "key": KEY, "base_url": base, "model": model})
         assert KEY not in json.dumps(reply)
         if writes:
@@ -94,72 +85,64 @@ def saved(model=None):
              "MH_API_VERSION": "", **({"MH_MODEL": model} if model is not None else {})}]
 
 
-@pytest.mark.parametrize("listed", LISTS)
-@pytest.mark.parametrize("chats, legacy, model, no_credit", [
-    ([REPLY], None, None, False),
-    ([error(429, "Too many requests")], None, None, False),
-    ([error(429, "Budget has been exceeded")], None, None, True),
-    ([MISSING, REPLY], models(UNKNOWN), UNKNOWN, False),
-    ([MISSING, REPLY], models(FAST, BALANCED), BALANCED, False),
-    ([MISSING, error(429, "No credit")], models(FAST), FAST, True),
+GOOD = {"ok": True, "base_url": BASE, "spend": {"spent": 1.25, "budget": 5.0}}
+
+
+@pytest.mark.parametrize("chats, listed, asked, model", [
+    ([REPLY], None, [], None),
+    ([error(429, "Too many requests")], None, [], None),
+    ([MISSING, REPLY], models(UNKNOWN), [UNKNOWN], UNKNOWN),
+    ([MISSING, REPLY], (200, {"data": [{"id": UNKNOWN}]}, ""), [UNKNOWN], UNKNOWN),
+    ([MISSING, REPLY], models(FAST, BALANCED), [BALANCED], BALANCED),
+    ([OFF, REPLY], models(DEFAULT, FAST, BALANCED), [BALANCED], BALANCED),
+    ([OFF, OFF, REPLY], models(DEFAULT, FAST, BALANCED), [BALANCED, FAST], FAST),            # Balanced is off as well
+    ([error(400, "Invalid model name passed in model=x"), REPLY], models(FAST), [FAST], FAST),
+    ([OFF, FAULT], models(FAST), [FAST], FAST),
+    ([MISSING, REPLY], models(DEFAULT), [DEFAULT], DEFAULT),                                 # nothing else is listed: once more
 ])
-def test_sign_in_keeps_every_success(chats, legacy, model, no_credit, listed, sign_in):
-    reply, calls, writes = sign_in(chats, listed, legacy=legacy)
-    assert reply == {"ok": True, "base_url": BASE, "spend": {"spent": 1.25, "budget": 5.0},
-                     **({"no_credit": True} if no_credit else {})}
-    assert calls == [("chat", DEFAULT)] + ([("legacy list", ""), ("chat", model)] if legacy else [])
-    assert writes == saved(model)
+def test_a_reply_from_a_listed_model_proves_the_key(chats, listed, asked, model, sign_in):
+    reply, calls, writes = sign_in(chats, listed)
+    assert reply == GOOD and writes == saved(model)
+    assert calls == [("chat", DEFAULT)] + ([("list", "")] if listed else []) + [("chat", m) for m in asked]
 
 
-@pytest.mark.parametrize("chats, legacy, listed, model", [
-    ([FAULT], None, models(BALANCED, DEFAULT), DEFAULT),            # the saved one is not on this account's list
-    ([error(500, "Failed")], None, models(ECONOMY, FAST), FAST),
-    ([OFF], None, models(DEFAULT, FAST, BALANCED), BALANCED),
-    ([error(401, "model_not_enabled")], None, models(ECONOMY), ECONOMY),
-    ([error(403, "A" * 205 + ". This model is not enabled for you.")], None, models(FAST), FAST),
-    ([MISSING, FAULT], models(FAST, BALANCED), models(FAST, BALANCED), BALANCED),
-    ([MISSING], models(status=503), models(FAST), FAST),
+@pytest.mark.parametrize("chats", [[error(429, "Budget has been exceeded")], [MISSING, error(429, "No credit")]])
+def test_an_account_without_credit_gets_in(chats, sign_in):
+    reply, _, writes = sign_in(chats, models(FAST))
+    assert reply == {**GOOD, "no_credit": True} and writes == saved(FAST if len(chats) == 2 else None)
+
+
+@pytest.mark.parametrize("refusal", [
+    OFF, MISSING, error(403, "Forbidden"), error(403, "API keys are not enabled for your team."),
+    (403, {"error": {"code": "invalid_api_key", "message": "This key is not enabled for your team."}, "model": DEFAULT}, ""),
+    error(400, "Bad JSON for this model")])
+@pytest.mark.parametrize("second", [error(401, "Invalid API key"), error(402, "Out of credit"), (0, None, "refused"), error(403, "Forbidden")])
+def test_the_list_never_outweighs_a_refused_key(refusal, second, sign_in):
+    reply, calls, writes = sign_in([refusal, second, second], models(DEFAULT, BALANCED, FAST))
+    assert not reply["ok"] and reply["status"] == refusal[0] and not writes
+    assert len(calls) == (4 if second[0] == 403 else 3)
+
+
+@pytest.mark.parametrize("listed, model", [
+    (models(BALANCED, DEFAULT), DEFAULT),                          # the saved one is not on this account's list
+    (models(ECONOMY, FAST), FAST), (models(MAX), MAX),
 ])
-def test_list_proves_the_key_after_the_chat_refuses(chats, legacy, listed, model, sign_in):
-    reply, calls, writes = sign_in(chats, listed, legacy=legacy)
-    assert reply == {"ok": True, "base_url": BASE, "spend": {"spent": 1.25, "budget": 5.0}}
-    prior = [("legacy list", "")] if legacy else []
-    if len(chats) == 2:
-        prior.append(("chat", BALANCED))
-    assert calls == [("chat", DEFAULT), *prior, ("list", "")]
-    assert writes == saved(model)
+def test_the_list_is_enough_while_the_service_fails(listed, model, sign_in):
+    reply, calls, writes = sign_in([FAULT], listed)
+    assert reply == GOOD and calls == [("chat", DEFAULT), ("list", "")] and writes == saved(model)
 
 
-@pytest.mark.parametrize("chat, listed, model", [
-    (FAULT, models(DEFAULT, BALANCED, FAST), None),            # nothing written: the saved choice stays
-    (FAULT, models(BALANCED, FAST), FAST),
-    (OFF, models(DEFAULT, BALANCED, FAST), FAST),
-    (OFF, models(DEFAULT, BALANCED), BALANCED),                # the saved one is not on the list
+@pytest.mark.parametrize("chats, listed, model", [
+    ([FAULT], models(DEFAULT, BALANCED, FAST), None),              # nothing written: the saved choice stays
+    ([FAULT], models(BALANCED, FAST), FAST),
+    ([MISSING, REPLY], models(BALANCED, FAST), FAST),
+    ([OFF, REPLY], models(DEFAULT, BALANCED), BALANCED),           # the saved one is not on the list
 ])
-def test_a_saved_choice_stays_when_the_list_has_it(chat, listed, model, sign_in):
-    C.write({"MH_MODEL": FAST})
-    reply, _, writes = sign_in([chat], listed)
-    assert reply["ok"] and writes == saved(model)
-    assert C.read()["MH_MODEL"] == (model or FAST)
-
-
-def test_a_choice_with_its_provider_stays_when_the_default_is_off(sign_in):
-    C.write({"MH_MODEL": "key:" + FAST})
-    reply, _, writes = sign_in([OFF], models(BALANCED, FAST))
-    assert reply["ok"] and writes == saved("key:" + FAST)
-
-
-def test_the_gateways_other_words_for_a_missing_model_count_too(sign_in):
-    gone = error(400, f"Invalid model name passed in model={DEFAULT}. Call `/v1/models` to view available models for your key.")
-    reply, calls, writes = sign_in([gone, REPLY], models(), legacy=models(FAST))
-    assert reply["ok"] and writes == saved(FAST) and calls == [("chat", DEFAULT), ("legacy list", ""), ("chat", FAST)]
-
-
-@pytest.mark.parametrize("mine", ["", "key:" + FAST])
-def test_a_choice_that_works_there_is_left_alone(mine, sign_in):
-    C.write({"MH_MODEL": mine})
-    reply, _, writes = sign_in([FAULT], models(DEFAULT, FAST))
-    assert reply["ok"] and writes == saved()
+@pytest.mark.parametrize("prefix", ["", "key:"])
+def test_a_saved_choice_stays_when_the_list_has_it(chats, listed, model, prefix, sign_in):
+    C.write({"MH_MODEL": prefix + FAST})
+    reply, _, writes = sign_in(chats, listed)
+    assert reply["ok"] and writes == saved(prefix + FAST if model == FAST else model)
 
 
 def test_a_model_of_another_provider_does_not_stay(sign_in):
@@ -168,30 +151,17 @@ def test_a_model_of_another_provider_does_not_stay(sign_in):
     assert reply["ok"] and writes[0]["MH_MODEL"] == ""
 
 
-@pytest.mark.parametrize("chat, listed", [(FAULT, listed) for listed in LISTS[2:]] + [
-    (OFF, models(DEFAULT)), (MISSING, models(DEFAULT)), (OFF, models(UNKNOWN, "saved-model")),
-    (FAULT, (200, {"data": [DEFAULT, FAST]}, "")), (FAULT, (200, {"data": [{"name": DEFAULT}, {"id": None}, {"id": 5}]}, "")),
-    (FAULT, http.client.IncompleteRead(b"")),
-])
-def test_unusable_list_keeps_the_chat_refusal(chat, listed, sign_in):
-    legacy = models() if chat == MISSING else None
-    reply, calls, writes = sign_in([chat], listed, legacy=legacy)
+@pytest.mark.parametrize("chat, listed", [(FAULT, x) for x in NO_LIST + NOT_OURS] + [(OFF, x) for x in NO_LIST])
+def test_without_a_list_the_first_answer_stands(chat, listed, sign_in):
+    reply, calls, writes = sign_in([chat], listed)
     assert reply == {"ok": False, "status": chat[0], "detail": PS.explain(chat[0], chat[1], base=BASE, model=DEFAULT),
                      "endpoint": BASE, "no_credit": False}
-    assert calls == [("chat", DEFAULT)] + ([("legacy list", "")] if legacy else []) + [("list", "")]
-    assert not writes
+    assert calls == [("chat", DEFAULT), ("list", "")] and not writes
 
 
 @pytest.mark.parametrize("chat, provider, model", [
-    (error(401, "Invalid API key"), "meshpool", ""), (error(403, "Forbidden"), "meshpool", ""),
-    (error(403, "API keys are disabled for this workspace."), "meshpool", ""),
-    (error(403, "API keys are not enabled for your team."), "meshpool", ""),
-    (error(403, "API keys are not enabled for your organization. No model was called."), "meshpool", ""),
-    ((403, {"error": {"code": "api_keys_disabled", "message": "Not enabled for your team."}}, ""), "meshpool", ""),
-    (error(400, "Bad JSON for this model"), "meshpool", ""),
-    (error(402, "Out of credit"), "meshpool", ""), ((0, None, "refused"), "meshpool", ""),
-    (FAULT, "meshpool", FAST), (FAULT, "custom", FAST),
-])
+    (error(401, "Invalid API key"), "meshpool", ""), (error(402, "Out of credit"), "meshpool", ""),
+    ((0, None, "refused"), "meshpool", ""), (FAULT, "meshpool", FAST), (FAULT, "custom", FAST), (OFF, "custom", FAST)])
 def test_other_refusals_do_not_read_the_list(chat, provider, model, sign_in):
     reply, calls, writes = sign_in([chat], models(BALANCED), provider=provider, model=model)
     assert not reply["ok"] and reply["status"] == chat[0]
@@ -200,9 +170,8 @@ def test_other_refusals_do_not_read_the_list(chat, provider, model, sign_in):
 
 @pytest.mark.parametrize("status, prefix", [(200, "A" * 190 + " "), (400, "B" * 190 + " ")])
 def test_refusal_hides_the_key_before_shortening(status, prefix, sign_in):
-    reply, calls, writes = sign_in([error(status, prefix + KEY)], models(BALANCED))
-    assert not reply["ok"] and "***" in reply["detail"] and KEY[:10] not in reply["detail"]
-    assert calls == [("chat", DEFAULT)] and not writes
+    reply, _, writes = sign_in([error(status, prefix + KEY)], models())
+    assert not reply["ok"] and "***" in reply["detail"] and KEY[:10] not in reply["detail"] and not writes
 
 
 def test_refusal_without_the_key_keeps_its_words(sign_in):
