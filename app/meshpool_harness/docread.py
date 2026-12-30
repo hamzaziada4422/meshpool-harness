@@ -194,7 +194,7 @@ def _read_as(p: Path, real: str, max_chars: int, sheet, pages, lang: str, ocr: s
     if real == ".html" and p.suffix.lower() in (".csv", ".tsv"):
         from meshpool_harness import odd_sheets
         return odd_sheets.read(p, "html")
-    with MORE.under(p, real) as q:
+    with MORE.under(p, ".eml" if real == ".mht" else real) as q:      # packed as a mail is
         out = _extract(q, max_chars, sheet, pages, lang, ocr)
         if isinstance(out, Unread):
             return MORE.for_name(out, q.name, p.name)

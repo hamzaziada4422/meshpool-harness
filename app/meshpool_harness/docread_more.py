@@ -734,7 +734,7 @@ _SEALED = _WORD | _DECK | _BOOK | _PICTURE | _ODF | {".pdf", ".doc", ".xls", ".p
 IS = {".pdf": "a PDF", ".docx": "a Word document", ".pptx": "a PowerPoint file", ".xlsx": "an Excel workbook", ".xlsb": "a binary Excel workbook",
        ".doc": "an old Word document", ".ppt": "an old PowerPoint file", ".xls": "an old Excel workbook", ".msg": "an Outlook message",
        ".odt": "an OpenDocument text", ".ods": "an OpenDocument spreadsheet", ".odp": "an OpenDocument presentation", ".epub": "an EPUB book",
-       ".pbix": "a Power BI report", ".rtf": "an RTF document", ".html": "a web page", ".txt": "a plain text file", ".zip": "a zip archive",
+       ".pbix": "a Power BI report", ".rtf": "an RTF document", ".html": "a web page", ".mht": "a web page saved as one file", ".txt": "a plain text file", ".zip": "a zip archive",
        ".png": "a picture", ".mp4": "a sound or video file", ".sqlite": "a SQLite database", ".parquet": "a Parquet table",
        ".rar": "a RAR archive", ".7z": "a 7-Zip archive", ".gz": "a packed file"}
 _MARKS = ((b"\x89PNG", ".png"), (b"\xff\xd8\xff", ".png"), (b"GIF87a", ".png"), (b"GIF89a", ".png"), (b"II*\0", ".png"), (b"MM\0*", ".png"),
@@ -746,7 +746,7 @@ _PAGE = re.compile(r"(?s)(?:<\?xml[^>]*>\s*|<!--.*?-->\s*)*(?:<!doctype html|<ht
 def _same(ext: str) -> str:
     """One ending for all the endings of a kind."""
     return (".docx" if ext in _WORD else ".pptx" if ext in _DECK else ".xlsx" if ext in _BOOK else ".png" if ext in _PICTURE
-            else {".htm": ".html", ".pbit": ".pbix"}.get(ext, ext))
+            else {".htm": ".html", ".mhtml": ".mht", ".pbit": ".pbix"}.get(ext, ext))
 
 
 def _zip_kind(p: Path) -> str:
@@ -817,6 +817,11 @@ def content(p: Path, head: bytes | None = None) -> str:
         return ""
     from meshpool_harness.docread import decode_text
     text = decode_text(head, cut=True).lstrip("\ufeff \t\r\n")
+    if re.search(r'progid="Word\.Document"|<w:wordDocument', text[:2000]):
+        return ""                                                # Word 2003 XML: its tags are no text for anyone
+    if re.match(r"(?:[\w-]+:.*\r?\n(?:[ \t].*\r?\n)*)*MIME-Version:", text) and re.search(r"(?i)multipart/related", text[:2000]) \
+            and not re.search(r"(?m)^From: .*@", text[:2000]):
+        return ".mht"                                            # what a wiki's "Export to Word" and a saved web page are
     return ".html" if _PAGE.match(text) else ".txt" if text else ""
 
 
@@ -833,7 +838,7 @@ def misnamed(p: Path, head: bytes | None = None) -> str:
     real, name = content(p, head), _same(ext)
     if not real or real == name:
         return ""
-    text = real in (".txt", ".html", ".rtf")
+    text = real in (".txt", ".html", ".rtf", ".mht")
     if ext in _SEALED:
         if ext == ".pdf" and b"%PDF-" in head_of(p):             # a line or a mail header before its start
             return ""
@@ -1012,7 +1017,7 @@ def _tail(p: Path, mark: bytes) -> bool:
 
 def _pdf_trouble(p: Path) -> Unread | None:
     from meshpool_harness import pdfium_lock as PL
-    if cut_short(p) or not (_OBJECT.search(head_of(p)) or _tail(p, b"startxref")):
+    if cut_short(p) or (p.stat().st_size > 20_000_000 and not (_OBJECT.search(head_of(p)) or _tail(p, b"startxref"))):
         return damaged(p)                                        # nothing of a PDF at either end: PDFium would search all of it
     try:
         with PL.document(p) as doc:
@@ -1042,7 +1047,8 @@ def scan_words(p: Path, whole: bool) -> Said:
 
 
 def _bare(page) -> str:
-    """"" for a page with words on it; else "blank", "picture" (one picture over most of it, as a scanner makes) or "drawn"."""
+    """"" for a page with words on it; else "blank", "form", "picture" (one picture over most of it, as a scanner
+    makes) or "drawn"."""
     import pypdfium2.raw as raw
     from meshpool_harness import pdfium_lock as PL
     tp = page.get_textpage()
@@ -1054,7 +1060,7 @@ def _bare(page) -> str:
     w, h = page.get_size()
     if page.get_rotation() in (90, 270):
         w, h = h, w
-    seen = "blank"
+    seen = "form" if raw.FPDFPage_GetAnnotCount(page) else "blank"         # its words are in the fields to fill in
     for o in itertools.islice(page.get_objects(max_depth=2), 500):
         seen = "drawn"
         if o.type == raw.FPDF_PAGEOBJ_IMAGE:
@@ -1065,11 +1071,14 @@ def _bare(page) -> str:
 
 
 def pdf_pages(p: Path) -> tuple[int, list[str], bool]:
-    """(how many pages, what _bare says of up to 12 of them, whether the first is upright)."""
+    """(how many pages, what _bare says of up to 12 of them, or of more when those are empty, whether the first is upright)."""
     from meshpool_harness import pdfium_lock as PL
     with PL.document(p) as doc:
         n, out, upright = len(doc), [], True
-        for i in sorted({round(i * (n - 1) / max(1, min(n, 12) - 1)) for i in range(min(n, 12))}):
+        some = sorted({round(i * (n - 1) / max(1, min(n, 12) - 1)) for i in range(min(n, 12))})
+        for at, i in enumerate([*some, *(i for i in range(min(n, 1000)) if i not in some)]):
+            if at >= len(some) and set(out) != {"blank"}:
+                break
             page = doc[i]
             try:
                 w, h = page.get_size()
@@ -1088,7 +1097,7 @@ def _pdf_notes(p: Path, sees: bool) -> list[str]:
         return []
     if all(x == "blank" for x in bare):
         return [no_text(p)]
-    out, whole = [], all(bare)
+    out, whole = [], all(bare) and "form" not in bare
     if n > docread.PDF_PAGES:
         first = docread.PDF_PAGES
         out.append(say("read.long", f"{p.name} has {n} pages, and meshpool starts with the first {first}. To use a later part, name its pages or what to "

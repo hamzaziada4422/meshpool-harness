@@ -52,6 +52,14 @@ def test_the_person_hears_nothing_about_odd_files_that_are_right(tmp_path):
         assert MORE.misnamed(p) == "" and MORE.for_person(p, True) == [] and MORE.for_person(p, False) == [], n
 
 
+def test_an_old_kind_of_word_file_is_not_called_plain_text(tmp_path):
+    (tmp_path / "plan.doc").write_bytes(BF.WORD_2003_XML)
+    out = docread.extract(tmp_path / "plan.doc")
+    assert "Save it as .docx" in out and "plain text" not in out and "w:body" not in out
+    said = MORE.for_person(tmp_path / "plan.doc")
+    assert len(said) == 1 and "plain text" not in said[0]
+
+
 def test_a_long_scan_says_both_and_a_mixed_one_says_some(tmp_path, monkeypatch):
     from pypdf import PdfReader, PdfWriter
     from meshpool_harness import ocr
@@ -133,7 +141,7 @@ def test_odd_files_that_are_right_are_read_without_a_remark(tmp_path):
     has = {"secured.pdf": "delivers the goods", "line before.pdf": "delivers the goods", "bytes after.pdf": "delivers the goods",
            "drawing.ai": "delivers the goods", "macro.xlsm": "Item 3", "template.dotx": "pack your desk", "show.ppsx": "Three branches",
            "files.zip": "notes.txt", "with office inside.zip": "letter.docx", "book.epub": "Chapter one", "letter.rtf": "Dear Sara",
-           "pdf notes.txt": "up to you", "tags.csv": "<table>", "photo.docx": "[Figures] photo.docx has figures that are pictures", "GIF89a.csv": "Bolt", "page.html": "Move on Friday", "source.txt": "Kept as text"}
+           "pdf notes.txt": "up to you", "tags.csv": "<table>", "backs.pdf": "19 March 2027", "photo.docx": "[Figures] photo.docx has figures that are pictures", "GIF89a.csv": "Bolt", "page.html": "Move on Friday", "source.txt": "Kept as text"}
     for n, p in files.items():
         out = docread.extract(p)
         assert has.get(n, "") in out and not re.search(r"is really|cannot be trusted|damaged|not a ", out[:600]), (n, out[:300])
