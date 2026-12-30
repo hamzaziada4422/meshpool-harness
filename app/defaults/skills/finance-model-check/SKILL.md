@@ -5,15 +5,15 @@ description: Find the mistakes in somebody's spreadsheet or financial model, say
 
 # Checking a model
 
-Asked to find mistakes, change nothing: the file stays as it is. Asked to fix them, work in a copy.
+Asked what is wrong, change nothing: the file stays as it is. Asked to fix it, work in a copy.
 
-## 1. Read it as formulas and as values
+## 1. Run `excel_audit` first
 
-Load it twice with openpyxl, `data_only=False` and `True`. List each sheet, hidden sheets, rows and columns too, and the named ranges. Follow the main result back to its inputs, cell by cell, before you judge anything.
+Once, before you read anything by hand. It recalculates a copy and gives, in this order: the faults, the costliest first, each with its cell, its reason, its effect on the main results and its fix; the questions; what was checked; what was not. If it says the file can't be opened, tell the person why and stop.
 
-## 2. Look for these
+## 2. Then look for what it can't know
 
-**Formulas**: one cell in a row built differently from its neighbours; a typed number where the row has formulas; a number typed inside a formula; a SUM that misses the first or last row; a link to the wrong year, sheet or case; error cells; thousands added to millions; percent stored as whole numbers.
+The audit reads the workbook, not the deal. Follow the main result back to its inputs with `excel_trace`. Read formulas and values with openpyxl (`data_only=False`, then `True`), hidden sheets too, and compare with the documents you were given.
 
 **Logic of any model**: signs of costs and of working capital; the balance sheet balances in each year and cash ties; opening equals last closing; tax on the right profit; growth and margins against the company's own past.
 
@@ -22,12 +22,18 @@ Load it twice with openpyxl, `data_only=False` and `True`. List each sheet, hidd
 **Merger**: shares before the deal in the new EPS; synergies in full from year one; lost interest on cash, new interest or amortisation missing; tax left off one of them.
 **Lending**: cover without principal; loan to value on an old value; covenant on another definition than the contract.
 
-## 3. Measure each one
+A point of your own counts when you can name the cell and the figure that proves it wrong. Measure it: `excel_whatif` for an input; for a formula, repair it alone in a scratch copy and compare with `excel_diff`. If it may be meant, it is a question.
 
-Repair each mistake alone in a scratch copy, recalculate, and note what the main result does. Then repair all together: the total is not the sum. A finding without its effect is half a finding. If something is odd but may be meant, call it a question, not a mistake.
+## 3. Report
 
-## 4. Report
+As long as they asked. First line: can the result be used, what is it now, what is it with everything repaired. Then:
 
-As long as they asked. First line: whether the result can be used, what it is now and what it is when repaired. Then a table, the costliest first: cell | what is wrong | what it should be | effect on the result. Add what you checked and found right, in one line.
+1. **Faults**, the costliest first, in a table: cell | what is wrong | why | effect on the result | fix. An effect that isn't known is said as not known.
+2. **Questions**, apart from the faults: cell, what is unusual, what hangs on it. Never call one a mistake.
+3. **What was checked and what wasn't**, from the end of the audit, in a line or two each.
 
-When fixing: only the cells named, in the model's own style, each marked with a note, and a tab "Changes" with cell, old formula, new formula, result before and after. Write a formula there as text, with a word before the "=" ("was =C4*1.06"), and end that tab with `finish(sheet)` from `sheet.py`, so it reads and prints. Then give the repaired result in the base case and in the downside.
+If there are no faults, the first line is "Nothing wrong found", with what was checked and what wasn't, and the questions if there are any. Don't fill the page: colours, layout and how you would have built it are taste, and are left out unless they ask.
+
+## 4. Fix, only when asked
+
+Only the cells named, in the model's own style, each marked with a note, and a tab "Changes" with cell, old formula, new formula, result before and after. Write a formula there as text, with a word before the "=" ("was =C4*1.06"), and end that tab with `finish(sheet)` from `sheet.py`, so it reads and prints. Then give the repaired result in the base case and in the downside.

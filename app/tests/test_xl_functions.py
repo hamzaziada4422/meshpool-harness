@@ -303,7 +303,7 @@ def test_the_guides_give_the_first_excel_of_each_function_as_the_trials_do(guide
     assert "ArrayFormula(" in text
 
 
-@pytest.mark.parametrize("name", ["excel-model", "anthropic-xlsx", "dcf-model"])
+@pytest.mark.parametrize("name", ["excel-model", "anthropic-xlsx", "dcf-model", "finance-model-check", "excel-model-edit"])
 def test_an_install_that_never_changed_the_guide_gets_the_new_one(name):
     """The guide in a person's data folder is renewed only when the text they have is one that meshpool shipped."""
     import hashlib

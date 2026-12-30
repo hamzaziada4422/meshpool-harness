@@ -146,7 +146,7 @@ Write a short Python recomputation of the headline outputs from the inputs, and 
 python3 tools/modelaudit.py "Company DCF.xlsx" --strict
 ```
 
-It must end `AUDIT CLEAN`. It finds: formula errors, rows where one formula differs in shape from its neighbors, typed numbers inside formula rows or inside formulas, color-convention breaks, General formats on computed numbers, links to other workbooks, volatile and unsupported functions, and a failing Checks flag. Use it on client models too: it is the fastest way to find where a messy model is broken.
+It must end `AUDIT CLEAN`, which means no fault was found. It gives each fault with its cell, reason, effect on the main results and fix, the costliest first; then questions, which may be right as they are; then what was checked and what was not. How the file looks comes last and is never a fault. Use it on client models too: it is the fastest way to find where a messy model is broken.
 
 ### Step 8. Visual check
 
@@ -184,7 +184,7 @@ Conditional formatting goes where it signals something: check flags, sensitivity
 ## Part 5. Spreading a client's messy file
 
 1. Keep the client's file untouched; work on a copy.
-2. Run `modelaudit.py` on it to see where it is broken (hardcodes, broken rows, errors, links).
+2. Run `modelaudit.py` on it to see where it is broken, and what each fault does to the results.
 3. Put reported figures on a Reported tab exactly as given. Never adjust there.
 4. Map each reported line to one standard line (mapping table: reported label, standard line, note reference).
 5. Tie out before trusting: assets = liabilities + equity; cash on the cash flow = balance sheet cash; retained earnings roll forward.
@@ -200,7 +200,7 @@ Egypt specifics used before: corporate tax 22.5%; employee profit share treated 
 
 | Failure | Effect | Prevention |
 | --- | --- | --- |
-| A typed number replaces a formula mid-row | Silent wrong output after any input change | `modelaudit` BROKEN ROW and HARDCODE |
+| A typed number replaces a formula mid-row | Silent wrong output after any input change | `modelaudit` names the cell, the formula to put back and what it changes |
 | A number typed inside a formula (`=B5*1.05`) | Hidden assumption nobody can find | Every assumption in its own input cell; `modelaudit` HARDCODE |
 | Off-by-one range in a SUM or SUMPRODUCT | Clean file, wrong number | A hand recomputation |
 | Growth at or above WACC | Negative or infinite terminal value | Check on the Checks sheet; the builder blocks it |

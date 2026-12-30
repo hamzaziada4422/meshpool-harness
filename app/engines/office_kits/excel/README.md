@@ -22,7 +22,7 @@ The process, standards and tested tools for building, understanding, editing, re
 | `EDITING_MODELS.md` | The edit loop (map, trace, plan, edit a copy, recalculate, what changed, audit, log), each kind of edit and where it goes, structural edits, other people's models |
 | `FORMATTING_AND_TEMPLATES.md` | House format, working to a company template, when to use conditional formatting and how, number formats by kind, print |
 | `tools/modelmap.py` | `map` (the whole workbook on one page), `trace` (precedents and dependents), `whatif` (change inputs, see every value that moved), `diff` (two versions, including formulas pasted over with numbers), `style` and `restyle` (read a company template's look and apply it by cell role) |
-| `tools/modelaudit.py` | Audits any workbook: formula errors, broken rows, hardcodes, color convention, formats, external links, volatile and unsupported functions, failing checks |
+| `tools/modelaudit.py` | Audits any workbook: each fault with its cell, reason, effect and fix, the costliest first; then questions, what was checked and what was not, and last how the file looks |
 | `tools/selftest.sh` | Recalculates and audits both examples, confirms the auditor catches planted faults, and tests map, trace, whatif, diff, style and restyle |
 | `tests/` | A stand-in company template for the style test |
 | `examples/` | Example inputs and the workbooks built from them (`Example_DCF.xlsx`, `Example_LBO.xlsx`). The numbers are illustrative |

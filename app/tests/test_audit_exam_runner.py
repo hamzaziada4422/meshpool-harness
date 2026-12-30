@@ -241,3 +241,21 @@ def test_a_check_of_somebodys_model_starts_from_excel_audit(name):
 def test_finance_model_check_names_the_audit_before_reading_by_hand():
     text = _skill("finance-model-check")
     assert "excel_audit" in text and text.index("excel_audit") < text.index("openpyxl")
+
+
+def test_the_skills_use_the_words_of_the_audit(tmp_path):
+    """What excel_audit prints and what the skills ask for go by the same names, so a weak model has nothing to translate."""
+    from engines.sheets import audit
+    A.plant(A.small(), A.SLIPS["growth from the wrong year"]).save(tmp_path / "m.xlsx")
+    A.small().save(tmp_path / "sound.xlsx")
+    said, right = (audit.words(audit.report(tmp_path / n)) for n in ("m.xlsx", "sound.xlsx"))
+    assert all(w in said for w in ("Faults", "Fix:", "Why:", "Effect", "Checked")) and right.startswith("Nothing wrong found")
+    for name in ("finance-model-check", "excel-model-edit"):
+        text = _skill(name).lower()
+        assert all(w in text for w in ("faults", "questions", "effect", "fix", "checked and what wasn't", "nothing wrong found")), name
+
+
+def test_no_guide_names_a_line_that_the_audit_no_longer_prints():
+    texts = [*(APP / "defaults" / "skills").rglob("*.md"), *(APP / "engines" / "office_kits").rglob("*.md")]
+    old = re.compile(r"BROKEN ROW|issue\(s\) to fix|no broken rows|checks flag 1")
+    assert [str(p.relative_to(APP)) for p in texts if old.search(p.read_text(encoding="utf-8"))] == []
