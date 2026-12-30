@@ -14,7 +14,7 @@ The kits are tested and self-contained. The job is integration, not rewriting: t
 | Fit measurement for Segoe UI | metric twins in `deckkit.py` (`METRIC_TWIN`) | Selawik in `engines/forge/fonts` (metric match for Segoe UI) |
 | Model building | openpyxl by hand, following `excel/STANDARDS.md` | `engines/sheets` (`builder.py`, `financial.py`, three statements, scenario book) |
 | Understanding and editing a workbook | `excel/tools/modelmap.py`: `map`, `trace`, `whatif`, `diff`, `style`, `restyle`; `EDITING_MODELS.md`, `MODEL_ANATOMY.md` | `engines/forge/edits.py` (`recalc_and_read`), `engines/sheets/qa.py` |
-| Model audit | `excel/tools/modelaudit.py` (errors, broken rows, hardcodes, colors incl. company colors, formats, links, volatile and unsupported functions, checks flag) | `engines/forge/validate_xlsx.py` (X0 to X14), `docs/finance-engine/STANDARD.md` M1 to M16 |
+| Model audit | `excel/tools/modelaudit.py` (the findings of `engines/sheets/audit.py`, then colors incl. company colors, formats, numbers inside formulas, volatile functions) | `engines/forge/validate_xlsx.py` (X0 to X14), `docs/finance-engine/STANDARD.md` M1 to M16 |
 | LibreOffice | kits call `soffice` (or `SOFFICE`) and the vendored `recalc.py` | bundled LibreOffice (`meshpool_harness/lo_run.py`, `lo_session.py`), `engines.sheets.qa.recalc` |
 
 ## Work items, in order

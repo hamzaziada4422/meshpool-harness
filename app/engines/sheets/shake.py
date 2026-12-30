@@ -10,6 +10,7 @@ from __future__ import annotations
 import math
 import operator
 import time
+from bisect import bisect_left, bisect_right
 from collections import defaultdict
 
 from engines.sheets import words as W
@@ -17,30 +18,75 @@ from engines.sheets.graph import Book, Cell, is_check, terms, verdict, walk
 from engines.sheets.logic import Logic, digits, show
 from meshpool_harness.xl_eval import _AGG, Calc, Unsupported, XlError, _arith, _cmp, _each, _num, _Rng, _txt
 
-SECONDS = 8.0                             # for one workbook, all inputs together
-MAX_FORMULAS = 60_000
-MAX_READS = 4_000_000                     # cells read through ranges, all formulas together
+SECONDS = 15.0                            # for one workbook, all inputs together
+MAX_FORMULAS = 200_000
+MAX_READS = 12_000_000                    # cells read through ranges, all formulas together
+MAX_SPAN = 200_000                        # cells in one range
 
 
 class _Unknown(Exception):
-    """A figure this evaluator does not know."""
+    """A figure this evaluator does not know; it carries the cell."""
 
 
 _LOST = object()
 
 
+class _Columns:
+    """The cells of each column in the order of its rows, so that a long range is a slice and not a search for every cell."""
+
+    def __init__(self, b: Book, key):
+        by: dict = defaultdict(list)
+        for k in key:
+            by[k[0], k[2]].append(k)
+        self.at: dict = defaultdict(dict)                              # sheet -> {column: ((rows, cells) of its formulas, of the others, of all)}
+        for (sh, c), ks in by.items():
+            ks.sort(key=lambda k: k[1])
+            parts = ([k for k in ks if b.cells[k].f], [k for k in ks if not b.cells[k].f], ks)
+            self.at[sh][c] = tuple(([k[1] for k in p], p) for p in parts)
+
+    def _of(self, sh: str, c1: int, c2: int) -> list:
+        cols = self.at.get(sh, {})
+        return [cols[c] for c in range(c1, c2 + 1) if c in cols] if c2 - c1 < 4 * len(cols) else [v for c, v in cols.items() if c1 <= c <= c2]
+
+    def read(self, n) -> tuple:
+        """(the formulas, the typed cells) of a reference."""
+        _, sh, r1, c1, r2, c2 = n[:6]
+        out = ([], [])
+        for col in self._of(sh, c1, c2):
+            for got, (rows, ks) in zip(out, col):
+                got += ks[bisect_left(rows, r1):bisect_right(rows, r2)]
+        return out
+
+    def span(self, sh: str, r1: int, c1: int, r2: int, c2: int) -> list:
+        """Every place of a range, row by row; None where nothing stands: None has no figure."""
+        out, wide = [None] * ((r2 - r1 + 1) * (c2 - c1 + 1)), c2 - c1 + 1
+        for c, (_, _, (rows, ks)) in self.at.get(sh, {}).items():
+            if c1 <= c <= c2:
+                i, j = bisect_left(rows, r1), bisect_right(rows, r2)
+                if j - i == r2 - r1 + 1:
+                    out[c - c1::wide] = ks[i:j]
+                else:
+                    for k in ks[i:j]:
+                        out[(k[1] - r1) * wide + c - c1] = k
+        return out
+
+
 class Machine:
-    def __init__(self, b: Book, seconds: float = SECONDS):
+    def __init__(self, b: Book, seconds: float = SECONDS, work: bool = True):
+        """`work` False: only what reads what and in which order, no figure is worked out."""
         self.b, self.end = b, time.monotonic() + seconds
         self.fn = Calc.__new__(Calc)
         self.v = {k: _plain(x.v) for k, x in b.cells.items()}
         self.why = ""
-        self.lost: set = set()
+        self.lost: dict = {}                                           # formula that is not trusted -> why
+        self.dark = False                                              # a figure is unknown while something is moved
         self._cells: dict = {}
         self._reach: dict = {}
-        self._needs: dict = {}
+        self._leads: dict = {}
+        self._dim: dict | None = None                                  # what rests on a formula that is not trusted, once it is asked for
+        self.at: dict = {}
         self._order()
-        if not self.why:
+        if work and not self.why:
             self._calibrate()
 
     # ---- order
@@ -50,18 +96,30 @@ class Machine:
             self.why = f"{len(b.formulas):,} formulas are more than this test covers"
             return
         reads, need, users = 0, {}, defaultdict(list)
-        for x in b.formulas:
-            ks = set()
-            for n in x.refs:
-                ys = b.inside(n)
-                reads += len(ys)
-                ks.update(y.key for y in ys if y.f)
-            if reads > MAX_READS:
-                self.why = "its formulas read more cells than this test covers"
+        self.behind: dict = {}                                         # formula -> the formulas it reads
+        self.direct: dict = defaultdict(set)                           # typed cell -> the formulas that read it
+        self.key = {k: k for k in b.cells}                             # one tuple for each cell, however many ranges name it
+        self.columns = columns = _Columns(b, self.key)
+        seen: dict = {}
+        for i, x in enumerate(b.formulas):
+            if not i % 500 and time.monotonic() > self.end:
+                self.why = "it is too large to work out in the time this test has"
                 return
-            need[x.key] = len(ks)
+            key, ks = self.key[x.key], set()
+            for n in x.refs:
+                got = seen.get(n[1:6])
+                if got is None:
+                    got = seen[n[1:6]] = columns.read(n)
+                reads += len(got[0]) + len(got[1])
+                ks.update(got[0])
+                for k in got[1]:
+                    self.direct[k].add(key)
+            if reads > MAX_READS:
+                self.why = f"its formulas read more than {MAX_READS:,} cells, which is more than this test covers"
+                return
+            need[key], self.behind[key] = len(ks), tuple(ks)
             for k in ks:
-                users[k].append(x.key)
+                users[k].append(key)
         ready = [k for k, n in need.items() if not n]
         order = []
         while ready:
@@ -75,31 +133,26 @@ class Machine:
         self.loops = [x.key for x in b.formulas if x.key not in got]   # in a circle, or behind one
         self.at = {k: i for i, k in enumerate(order + self.loops)}
         self.users = users
-        self.direct: dict = defaultdict(set)                           # typed cell -> the formulas that read it
-        for x in b.formulas:
-            for n in x.refs:
-                for y in b.inside(n):
-                    if not y.f:
-                        self.direct[y.key].add(x.key)
 
     # ---- one formula
     def _get(self, k):
         v = self.v.get(k)
         if v is _LOST:
-            raise _Unknown
+            raise _Unknown(k)
         return v
 
     def _range(self, n) -> _Rng:
         ks = self._cells.get(n)
         if ks is None:
-            _, sh, r1, c1, r2, c2 = n[:6]
-            if (r2 - r1 + 1) * (c2 - c1 + 1) > 50_000:
-                n2 = self.b._clip(n)
-                r2 = min(r2, max(self.b.by_sheet.get(sh, {}), default=1))
-                if (r2 - r1 + 1) * (c2 - c1 + 1) > 50_000 or n2 is None:
-                    raise Unsupported("range")
-            ks = self._cells[n] = ([(sh, r, c) for r in range(r1, r2 + 1) for c in range(c1, c2 + 1)], (r2 - r1 + 1, c2 - c1 + 1))
-        out = _Rng(self._get(k) for k in ks[0])
+            _, sh, r1, c1, r2, c2 = self.b._clip(n)[:6]
+            if (r2 - r1 + 1) * (c2 - c1 + 1) > MAX_SPAN:
+                raise Unsupported("range")
+            ks = self._cells[n] = (self.columns.span(sh, r1, c1, r2, c2), (r2 - r1 + 1, c2 - c1 + 1))
+        out = _Rng(map(self.v.get, ks[0]))
+        if self.dark:
+            for k, v in zip(ks[0], out):
+                if v is _LOST:
+                    raise _Unknown(k)
         out.shape = ks[1]
         return out
 
@@ -107,9 +160,7 @@ class Machine:
         try:
             v = self._ev(x.tree, x)
             if isinstance(v, _Rng):
-                if len(v) != 1:
-                    raise Unsupported("array")
-                v = v[0]
+                v = _part(v, self.b.areas.get(x.key), x)
             return 0.0 if v is None else v
         except XlError as e:
             return e
@@ -119,6 +170,8 @@ class Machine:
         if t in "nsb":
             return n[1]
         if t == "r":
+            if n[1] not in self.b.by_sheet:
+                raise Unsupported(_ELSEWHERE) if "[" in n[1] else XlError("#REF!")
             if n[7]:
                 return self._range(n)
             v = self._get(n[1:4])
@@ -133,15 +186,26 @@ class Machine:
                 return _txt(self._one(a)) + _txt(self._one(c))
             if not isinstance(a, _Rng) and not isinstance(c, _Rng):
                 return _arith(op, a, c) if op in "+-*/^" else _cmp(op, a, c)
-            if op in _FAST:
-                fast = _vector(_FAST[op], a, c)
-                if fast is not None:
-                    return fast
-            return _each((lambda p, q: _arith(op, p, q)) if op in "+-*/^" else (lambda p, q: _cmp(op, p, q)), a, c)
+            out = _vector(_FAST[op], a, c) if op in _FAST else None
+            if out is None:
+                out = _each((lambda p, q: _arith(op, p, q)) if op in "+-*/^" else (lambda p, q: _cmp(op, p, q)), a, c)
+            if isinstance(out, _Rng):
+                out.shape = next((p.shape for p in (a, c) if isinstance(p, _Rng) and len(p) == len(out)), ())
+            return out
         if t == "u":
             return _each((lambda p: -_num(p)) if n[1] == "-" else (lambda p: _num(p) / 100), self._ev(n[2], x))
         if t == "x":
             return None
+        if t == "k":
+            return n[2]
+        if t == "e":
+            raise XlError(n[1])
+        if t == "v":
+            raise Unsupported(n[1])
+        if n[1] == "{}":
+            out = _Rng(self._ev(a, x) for a in n[2])
+            out.shape = n[3]
+            return out
         return self._call(n[1], n[2], x)
 
     @staticmethod
@@ -155,6 +219,8 @@ class Machine:
         return v
 
     def _call(self, f: str, a: list, x):
+        if f in _NOT_HERE:
+            raise Unsupported(f)
         if f == "IF":
             c = self._one(self._ev(a[0], x))
             c = c if isinstance(c, bool) else bool(_num(c))
@@ -181,6 +247,12 @@ class Machine:
             if r is None:
                 raise Unsupported(f)
             return float(r if f == "ROW" else c)
+        if f == "SUBTOTAL" and len(a) > 1 and all(n[0] == "r" for n in a[1:]):
+            what = _SUBTOTAL.get(int(_num(self._one(self._ev(a[0], x)))) % 100)
+            if what is None:
+                raise Unsupported(f)
+            ys = [y for n in a[1:] for y in self.b.inside(self.b._clip(n)) if y.tree is None or not _functions(y.tree) & {"SUBTOTAL", "AGGREGATE"}]
+            return self.fn._func(what, [_Rng(self._get(y.key) for y in ys)])
         got = []
         for n in a:
             v = self._ev(n, x)
@@ -197,6 +269,7 @@ class Machine:
     def _calibrate(self) -> None:
         """Work every formula out once from the recalculated figures; one that comes out differently is not trusted."""
         b, odd = self.b, defaultdict(int)
+        self.differs: set = set()                                      # functions in formulas that came out differently
         for k in self.at:
             x = b.cells[k]
             if time.monotonic() > self.end:
@@ -206,15 +279,16 @@ class Machine:
                 if x.tree is None:
                     raise Unsupported("syntax")
                 v = self.run(x)
-            except (Unsupported, _Unknown, RecursionError, TypeError, IndexError, KeyError, ValueError, OverflowError) as e:
-                self.lost.add(k)
+            except _STUMBLES as e:
+                self.lost[k] = _reason(e, x)
                 odd[str(e)[:20]] += 1
                 continue
             if not _agree(v, self.v[k]):
                 if x.v is None and not self.b_has_values:
                     self.v[k] = v
                     continue
-                self.lost.add(k)
+                self.lost[k] = f"{x.where} comes out differently here than in the recalculated workbook"
+                self.differs |= _functions(x.tree)
                 odd["a different figure"] += 1
         self.odd = dict(odd)
 
@@ -224,9 +298,7 @@ class Machine:
 
     def needs(self, key) -> tuple:
         """The formulas a formula reads."""
-        if key not in self._needs:
-            self._needs[key] = tuple({y.key for y in self.b.reads(self.b.cells[key]) if y.f})
-        return self._needs[key]
+        return self.behind.get(key, ())
 
     def reach(self, key) -> list:
         """The formulas behind an input, in the order they are worked out."""
@@ -260,7 +332,9 @@ class Machine:
             circle = set(self.loops)
             for rounds in range(60 if circle.intersection(ks) else 1):
                 far = 0.0
-                for k in ks:
+                for n, k in enumerate(ks):
+                    if not n % 200:
+                        self.in_time()
                     if rounds and k not in circle:
                         continue
                     old = self.v.get(k)
@@ -269,18 +343,159 @@ class Machine:
                     else:
                         try:
                             v = self.run(self.b.cells[k])
-                        except (_Unknown, Unsupported, RecursionError, TypeError, IndexError, KeyError, ValueError, OverflowError):
+                        except _STUMBLES:
                             v = _LOST
                     self.v[k] = out[k] = v
+                    self.dark = self.dark or v is _LOST
                     if isinstance(v, float) and isinstance(old, (int, float)):
                         far = max(far, abs(v - old) / max(1.0, abs(v)))
                 if far < 1e-9:
                     break
-                if time.monotonic() > self.end:
-                    raise TimeoutError
         finally:
             self.v.update(keep)
+            self.dark = False
         return {k: v for k, v in out.items() if v is not _LOST}
+
+    # ---- one cell written anew
+    def repair(self, new: dict, wanted) -> tuple:
+        """({cell: its figure}, {cell: why it is not known}) of the `wanted` cells with the cells of `new` ({key: Cell}, its formula read) in the
+        place of the workbook's own. Only what a new cell moves is worked out, in an order that follows its new references. The workbook's own
+        cells and figures stand again afterwards."""
+        b, own = self.b, self.b.cells
+        fresh = {k: list(dict.fromkeys(x.key for x in b.readers(k) if x.tree is not None)) for k in new if k not in self.key}   # empty so far
+        reads = {k: self._reads_now(x, new) for k, x in new.items()}
+
+        lead = self._lead(frozenset(wanted)) | set(new)
+        lead |= self._lead(frozenset(k for ks in reads.values() for k in ks if k not in lead))
+        joins = defaultdict(list)                                      # {cell: the new formulas that read it}
+        for u, ks in reads.items():
+            for k in ks:
+                joins[k].append(u)
+        then, todo, left = {}, list(new), dict.fromkeys(new, 0)        # then: {cell: the cells that follow from it}
+        while todo:
+            k = todo.pop()
+            then[k] = us = [u for u in fresh.get(k) or self.users.get(k) or self.direct.get(k, ()) if u in lead and u not in new] + joins.get(k, [])
+            for u in us:
+                if u in left:
+                    left[u] += 1
+                else:
+                    left[u] = 1
+                    todo.append(u)
+        order = [k for k in new if not left[k]]
+        for k in order:                                                # it grows while it is read
+            for u in then[k]:
+                left[u] -= 1
+                if not left[u]:
+                    order.append(u)
+        why = dict.fromkeys(left.keys() - set(order), _ROUND)
+        keep, cells, ranges = {k: self.v.get(k) for k in left}, {k: own.get(k) for k in new}, (self._cells, self.columns)
+        stir = set(new)                                                # new, or something it reads has changed
+        try:
+            own.update(new)
+            if fresh:
+                self.key.update((k, k) for k in fresh)
+                self._cells, self.columns = {}, _Columns(b, self.key)
+            self.v.update(dict.fromkeys(why, _LOST))
+            self.dark = bool(why)
+            for n, k in enumerate(order):
+                if not n % 200:
+                    self.in_time()
+                if k not in stir:
+                    continue
+                v = self._anew(own[k], k in new, why)
+                if v is _LOST or not _still(v, keep[k]):
+                    self.v[k] = v
+                    self.dark = self.dark or v is _LOST
+                    stir.update(then[k])
+            unsure = self._rests(new, reads)
+            no = {k: why[k] if self.v.get(k) is _LOST else unsure[k] for k in wanted if self.v.get(k) is _LOST or k in unsure}
+            return {k: self.v.get(k) for k in wanted if k not in no}, no
+        finally:
+            self.v.update(keep)
+            self.dark, (self._cells, self.columns) = False, ranges
+            for k, x in cells.items():
+                if x is None:
+                    own.pop(k, None)
+                    self.v.pop(k, None)
+                    self.key.pop(k, None)
+                else:
+                    own[k] = x
+
+    def _rests(self, new: dict, reads: dict) -> dict:
+        """{cell: why it isn't sure}: what rests on a formula that is not trusted or on a circle, with the new cells in place. Such a figure is not
+        promised, even when the repair leaves the cause alone: nobody has checked what it is today, and a circle stops where the rounds end."""
+        if not self.lost and not self.loops:
+            return {}
+        if self._dim is None:
+            self._dim = self._spread({}, {})
+        if not any(k in self._dim or any(q in self._dim for q in reads[k]) for k in new):
+            return self._dim
+        return self._spread(new, reads)
+
+    def _spread(self, new: dict, reads: dict) -> dict:
+        def then(k) -> list:
+            return [u for u in self.users.get(k, ()) if u not in new] + [u for u in new if k in reads[u]]
+        round_ = set(self.loops)                                       # in a circle or behind one: what the new cells free leaves it
+        left = {k: sum(q in round_ for q in (reads[k] if k in new else self.needs(k))) for k in round_}
+        free = [k for k, n in left.items() if not n]
+        while free:
+            k = free.pop()
+            round_.discard(k)
+            for u in then(k):
+                if u in round_:
+                    left[u] -= 1
+                    if not left[u]:
+                        free.append(u)
+        out = {k: v for k, v in self.lost.items() if k not in new}
+        todo = list(out)
+        while todo:
+            k = todo.pop()
+            for u in then(k):
+                if u not in out:
+                    out[u] = out[k]
+                    todo.append(u)
+        return {**dict.fromkeys(round_, _ROUND), **out}
+
+    def _anew(self, x: Cell, new: bool, why: dict):
+        """The figure of a cell while others are repaired; the reason goes into `why` when it is not known."""
+        k = x.key
+        if x.f is None:
+            return _plain(x.v)
+        odd = _functions(x.tree) & self.differs if new else ()
+        if k in self.lost and not new:
+            why[k] = self.lost[k]
+        elif odd:
+            why[k] = f"the repair of {x.where} uses {min(odd)}, which comes out differently here than in the recalculated workbook"
+        else:
+            try:
+                return self.run(x)
+            except _Unknown as e:
+                why[k] = why.get(e.args[0], "it rests on a cell that is not known")
+            except _STUMBLES as e:
+                why[k] = _reason(e, x)
+        return _LOST
+
+    def _reads_now(self, x: Cell, new: dict) -> set:
+        """The cells a new formula reads that are worked out, or are new themselves."""
+        if x.tree is None:
+            return set()
+        return {y.key for n in x.refs for y in self.b.inside(n) if y.f} | {k for k in new for n in x.refs if n[1] == k[0] and n[2] <= k[1] <= n[4] and n[3] <= k[2] <= n[5]}
+
+    def _lead(self, wanted: frozenset) -> set:
+        """These cells and every formula behind them."""
+        if wanted not in self._leads:
+            seen, todo = set(wanted), list(wanted)
+            while todo:
+                for q in self.behind.get(todo.pop(), ()):
+                    if q not in seen:
+                        seen.add(q)
+                        todo.append(q)
+            self._leads[wanted] = seen
+        return self._leads[wanted]
+
+    def in_time(self) -> None:
+        if time.monotonic() > self.end:
+            raise TimeoutError
 
     def alone(self, x: Cell, changes: dict):
         """What one formula says when the cells it reads are changed and nothing else is; None when that is not known."""
@@ -288,13 +503,56 @@ class Machine:
         try:
             self.v.update(changes)
             return self.run(x)
-        except (_Unknown, Unsupported, RecursionError, TypeError, IndexError, KeyError, ValueError, OverflowError):
+        except _STUMBLES:
             return None
         finally:
             self.v.update(keep)
 
 
+def _part(v: _Rng, area, x: Cell):
+    """The figure of one cell out of what an array formula gives: a single row or column is repeated over the cells it fills."""
+    if len(v) == 1:
+        return v[0]
+    rows, cols = v.dims()
+    if area is None or not area.many or rows * cols != len(v):
+        raise Unsupported("array")
+    r, c = x.r - area.r1 if rows > 1 else 0, x.c - area.c1 if cols > 1 else 0
+    return v[r * cols + c] if r < rows and c < cols else XlError("#N/A")
+
+
+_ELSEWHERE = "another file"
+_SUBTOTAL = {1: "AVERAGE", 2: "COUNT", 3: "COUNTA", 4: "MAX", 5: "MIN", 6: "PRODUCT", 7: "STDEV", 9: "SUM"}      # 109 and the like leave hidden rows out: calibration tells
+_NOT_HERE = frozenset(("LET", "LAMBDA", "TABLE", "UNION", "SHARED", ":", "OFFSET", "INDIRECT", "SINGLE", "ANCHORARRAY"))
+_ROUND = "it is worked out in a circle, or from cells that are"
+_STUMBLES = (_Unknown, Unsupported, RecursionError, TypeError, IndexError, KeyError, ValueError, OverflowError)
 _FAST = {"+": operator.add, "-": operator.sub, "*": operator.mul}
+
+
+def _functions(tree) -> frozenset:
+    return frozenset(n[1] for n in walk(tree) if n[0] == "f")
+
+
+def _still(v, old) -> bool:
+    """The figure has not changed: no more than the last digits of a computer's sum."""
+    if isinstance(v, XlError) or isinstance(old, XlError):
+        return isinstance(v, XlError) and isinstance(old, XlError) and v.code == old.code
+    if type(v) is float and type(old) is float:
+        return math.isclose(v, old, rel_tol=1e-12)
+    return type(v) is type(old) and v == old
+
+
+def _reason(e: Exception, x: Cell) -> str:
+    """Why a formula could not be worked out, in words for a person."""
+    said = str(e)
+    if x.tree is None:
+        return f"the formula in {x.where} can't be read here"
+    if isinstance(e, Unsupported) and said == "range":
+        return f"{x.where} reads a range that is too long to work out here"
+    if isinstance(e, Unsupported) and said == _ELSEWHERE:
+        return f"{x.where} reads another file"
+    if isinstance(e, Unsupported) and said in _functions(x.tree) and said[:1].isalpha() and said not in ("UNION", "SHARED", "SINGLE", "ANCHORARRAY"):
+        return f"{x.where} uses {said}, which can't be worked out here"
+    return f"{x.where} can't be worked out here"
 
 
 def _vector(fn, a, c):
@@ -363,10 +621,14 @@ class Shake(Logic):
         if self.m.why:
             self.note = f"the inputs were not moved to see how the model answers: {self.m.why}"
             return []
+        late = ""
         for fn in (self.checks, self.verdicts):
             n = len(self.out)
             try:
                 fn()
+            except TimeoutError:                                       # what was found so far stands, and the rest is said
+                late = "the time for this test ran out before every check was tried with other inputs"
+                break
             except Exception as e:  # noqa: BLE001 - one test that stumbles never hides the others
                 from meshpool_harness.core.swallowed import swallowed
                 swallowed(e, f"sheets.shake.{fn.__name__}")
@@ -374,6 +636,7 @@ class Shake(Logic):
         n = len(self.m.lost)
         if n:
             self.note = f"{n} of {len(self.b.formulas)} formulas could not be worked out here ({', '.join(sorted(self.m.odd)[:3])}), so nothing was moved through them"
+        self.note = "; ".join(t for t in (self.note, late) if t)
         return self.out
 
     # ---- can a check fail?
@@ -393,6 +656,7 @@ class Shake(Logic):
         self._found = cells
         copies = []
         for x, named in cells:
+            m.in_time()
             says = _says(x, x.v)
             reads = [y for y in b.reads(x)]
             if x.f is None or not any(n[0] == "r" for n in walk(x.tree)):
@@ -503,6 +767,7 @@ class Shake(Logic):
         for x in b.formulas:
             if x.tree is None or x.key in m.lost or not is_check(x) or f"{x.where}" in self.known:
                 continue
+            m.in_time()
             reads = [y for y in b.reads(x) if y.num]
             lim = [y for y in reads if W.limit(b.name(y)) or b.header(*y.key) is not None and W.limit(b.header(*y.key).text)]
             meas = [y for y in reads if b.kind(y) in ("dscr", "icr", "leverage", "ltv") and y not in lim]
@@ -565,29 +830,72 @@ def questions(b: Book) -> list:
 
 def check(path: str) -> tuple:
     """(findings, what could not be tested) for a workbook file: its structure (logic.py), then its inputs moved. A workbook without a model
-    in it (a list, a data extract, a few sums) has nothing to test: ([], "")."""
+    in it (a list, a data extract, a few sums) has nothing to test: ([], ""). What is proved wrong and what is a question both come back; each
+    says what its repair does to the main results (effect.py), or why that isn't known."""
+    seen = examine(path)
+    return seen.found, seen.note
+
+
+class Seen:
+    """What one look at a workbook file gave: the findings of check(), and what they rest on, for a reader that says more (audit.py)."""
+
+    def __init__(self, path: str):
+        self.path, self.found, self.note = str(path), [], ""
+        self.formulas = self.cells = 0
+        self.wb = self.vals = None             # the workbook with its formulas, and with its figures
+        self.why = ""                          # why the figures are not freshly worked out
+        self.recalc = True                     # False: the caller asked for the file as it is
+        self.book: Book | None = None          # None: the findings of the logic were not looked for
+        self.machine: Machine | None = None
+
+
+NOT_ASKED = "it was not asked for"
+
+
+def examine(path: str, recalc: bool = True) -> Seen:
     from openpyxl import load_workbook
 
-    from engines.sheets import logic, qa
-    wb = load_workbook(path)
-    n = 0
+    from engines.sheets import effect, qa
+    out = Seen(path)
+    out.recalc = recalc
+    out.wb = wb = load_workbook(path)
     for ws in wb.worksheets:
-        n += sum(1 for c in getattr(ws, "_cells", {}).values() if c.data_type == "f")
-    if n < MIN_FORMULAS:
-        return [], ""
-    vals, why = qa.values_or_why(path)
+        held = getattr(ws, "_cells", {}).values()
+        out.cells += len(held)
+        out.formulas += sum(1 for c in held if c.data_type == "f")
+    if out.formulas < MIN_FORMULAS:
+        return out
+    vals, why = qa.values_or_why(path) if recalc else (None, NOT_ASKED)
+    out.vals, out.why = vals, why
     if vals is None:
-        vals = load_workbook(path, data_only=True)             # what the file itself remembers; without it nothing can be said
+        out.vals = vals = load_workbook(path, data_only=True)  # what the file itself remembers; without it nothing can be said
         first = next((c for ws in wb.worksheets for c in getattr(ws, "_cells", {}).values() if c.data_type == "f"), None)
         if first is None or vals[first.parent.title][first.coordinate].value is None:
-            return [], f"the logic of the model was not tested: {why}"
+            out.note = f"the logic of the model was not tested: {why}"
+            return out
     b = Book(wb, vals)
+    b.file = str(path)
     if b.too_big:
-        return [], "the logic of the model was not tested: the workbook holds too many cells"
-    out = logic.findings(wb, vals, b)
-    more, note = findings(b, out)
-    return out + more, note
+        out.note = "the logic of the model was not tested: the workbook holds too many cells"
+        return out
+    out.book = b
+    one = Logic(b)
+    one.run()
+    two = Shake(b, one.out)
+    two.run()
+    out.machine = two.m
+    asked = one.asked + two.asked
+    out.found = found = list({id(f): f for f in one.out + two.out + asked}.values())
+    for f in asked:                                            # never read as a fault by somebody who takes the list as it is
+        f["level"] = "question"
+    for f in found:
+        f.setdefault("level", "fault")
+    effect.attach(b, found, two.m, f"the figures could not be recalculated: {why}" if why else "")
+    late = sum(f["effect_why"] == effect.LATE for f in found)
+    left = f"for {late} of {len(found)} findings the change in the main results was not worked out, because the time for it ran out" if late else ""
+    out.note = "; ".join(t for t in (two.note, left) if t)
+    return out
 
 
 MIN_FORMULAS = 6
-__all__ = ["Machine", "Shake", "digits", "findings"]
+__all__ = ["Machine", "Seen", "Shake", "digits", "examine", "findings"]

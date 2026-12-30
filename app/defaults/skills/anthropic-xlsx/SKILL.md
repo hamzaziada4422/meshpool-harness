@@ -65,12 +65,14 @@ sheet XML, delete each changed formula's `<v>`: a mistake that keeps its value i
 
 ## Choosing formulas that survive verification
 
-LibreOffice implements fewer functions than Excel, and a formula it cannot evaluate has no value
-until Excel opens the file.
+LibreOffice may know fewer functions than the user's Excel, and a formula it cannot evaluate has no
+value until Excel opens the file. Which ones depends on the version this computer has: try it, never
+go by a list.
 
 - **Prefer Excel-2007-era functions** — `SUMIFS`, `INDEX`, `MATCH`, `IFERROR`, `SUMPRODUCT` — which need no prefix.
-- **Six post-2007 functions work, but only with an `_xlfn.` prefix**, because openpyxl writes your formula into the XML verbatim and Excel stores post-2007 names prefixed (its UI hides the prefix): `_xlfn.TEXTJOIN`, `_xlfn.CONCAT`, `_xlfn.IFS`, `_xlfn.SWITCH`, `_xlfn.MAXIFS`, `_xlfn.MINIFS`. Written bare, each yields `#NAME?`.
-- **Never use `XLOOKUP`, `XMATCH`, `SORT`, `FILTER`, `UNIQUE`, or `SEQUENCE`.** The runtime's LibreOffice cannot evaluate them, and one that can fills only the top-left cell of their result, since an openpyxl-written file has no spill metadata. Use `INDEX`/`MATCH` for lookups, and sort, filter, and de-duplicate in Python before writing the cells.
+- **Use a newer function when this computer calculates it and the user's Excel is new enough.** Put it in one cell and recalculate: named as "Not calculated here" (or under `not_computed`), its figure cannot be checked on this computer. `TEXTJOIN`, `CONCAT`, `IFS`, `SWITCH`, `MAXIFS`, `MINIFS` need Excel 2019; `XLOOKUP`, `XMATCH`, `LET`, `FILTER`, `SORT`, `UNIQUE`, `SEQUENCE` 2021; `LAMBDA`, `TAKE`, `VSTACK` 2024; Microsoft 365 has them all. For a file meant for older Excel, or when you do not know, use the older functions (`INDEX`/`MATCH` for lookups), and sort, filter and de-duplicate in Python before writing the cells.
+- **A newer function needs its prefix**, because openpyxl writes your formula into the XML verbatim and Excel stores post-2007 names prefixed (its UI hides the prefix): `_xlfn.TEXTJOIN(`, `_xlfn.XLOOKUP(`, but `_xlfn._xlws.FILTER(` and `_xlfn._xlws.SORT(`, and `_xlpm.` before each name inside `LET` and `LAMBDA`. Written bare, each yields `#NAME?`.
+- **A result that spills over several cells needs an array reference over all of them**: `ws["E2"] = ArrayFormula("E2:E9", "=_xlfn._xlws.SORT(A2:A9)")`, from `openpyxl.worksheet.formula`. Written as a plain formula it fills one cell. The block keeps its size when the data grows, and its cells after the first read back empty until Excel opens the file.
 - A missing `)` is reported as `unbalanced brackets`. Too few arguments (`=ROUND(A1)`) is not: LibreOffice returns a value, and Excel may offer to repair the file.
 
 ## openpyxl gotchas

@@ -113,7 +113,7 @@ def _scale(bk) -> float:
 
 
 def _bridge_ties(bk):
-    bad, ok = [], []
+    bad, ok, at = [], [], ""
     scale = _scale(bk)
     for label, inp_rx, hist_rx in (("debt", r"^debt \(", r"total borrowings|total debt|^debt"),
                                    ("cash", r"^cash \(", r"^cash( and cash equivalents)?$")):
@@ -127,8 +127,9 @@ def _bridge_ties(bk):
             ok.append(f"{label} (replaced, sourced)")
         else:
             bad.append(f"{label} {a[0]:,.0f} in the bridge against {h_m:,.0f} in the statements, with no source ({a[3]})")
+            at = at or a[3]
     if bad:
-        return _item("bridge_ties", "fail", "; ".join(bad) + ": tie it to the balance sheet or source the difference")
+        return _item("bridge_ties", "fail", "; ".join(bad) + ": tie it to the balance sheet or source the difference", at)
     return _item("bridge_ties", "pass", "debt and cash tie to the statements" if ok else "no balance-sheet lines to tie")
 
 
@@ -191,7 +192,7 @@ def _terminal_reconcile(bk):
     if gap > 0.5:
         return _item("terminal_reconcile", "fail", f"Gordon implies {imp:.1f}x against a {em:.1f}x exit multiple "
                      f"({gap:.0%} apart): reconcile them, or write on the exit multiple's row that it is a cross-check the "
-                     "value does not rest on, and why")
+                     "value does not rest on, and why", e_[3] if e_ else "")
     return _item("terminal_reconcile", "pass", f"Gordon implies {imp:.1f}x against {em:.1f}x ({gap:.0%} apart)")
 
 
@@ -281,7 +282,7 @@ def _own_gates(bk):
 
 
 def _history_tie(bk):
-    out = []
+    out, at = [], ""
     da, dh = _inp(bk, r"^depreciation and amortisation / revenue$"), _inp(bk, r"^depreciation and amortisation / revenue, last")
     # the reason for a fade can sit on either row: the Juhayna model said why D&A rises on the last-year row ("as the
     # new assets are commissioned") and was failed for an unexplained fade (0.0.36 client gate)
@@ -290,6 +291,7 @@ def _history_tie(bk):
             r"step.?down|because|as the|rolls? off|commission|asset base", why_da, re.I):
         out.append(f"D&A {da[0]:.1%} of revenue in the first forecast year against {dh[0]:.1%} in the last, "
                    f"unexplained ({da[3]})")
+        at = da[3]
     ce, dd = _inp(bk, r"^capital expenditure / revenue, last forecast"), _inp(bk, r"^depreciation and amortisation / revenue$")
     ch = _inp(bk, r"^capital expenditure / revenue, last hist")
     split = _inp(bk, r"^terminal capex, growth part")
@@ -299,8 +301,9 @@ def _history_tie(bk):
         out.append(f"terminal capex {ce[0]:.1%} of revenue is {ce[0] / dd[0]:.1f}x D&A ({dd[0]:.1%})"
                    + (f" and {ce[0] / ch[0]:.0f}x the last actual {ch[0]:.1%}" if ch and ch[0] else "")
                    + f", set by a solve: show maintenance plus growth capex and why history does not carry ({ce[3]})")
+        at = at or ce[3]
     if out:
-        return _item("history_tie", "fail", "; ".join(out) + ": show maintenance plus growth capex and tie D&A to the base")
+        return _item("history_tie", "fail", "; ".join(out) + ": show maintenance plus growth capex and tie D&A to the base", at)
     return _item("history_tie", "pass", "D&A and capex tie to the historical base")
 
 
@@ -321,7 +324,8 @@ def _gap_explained(bk):
         return _item("gap_explained", "pass", "the gap to the market has a written, quantified reason")
     return _item("gap_explained", "fail", "the value is more than 25% from the market price with no written, quantified "
                  "reason: answer reason_market with the drivers in numbers (how much is growth, margin, WACC, share "
-                 "count, net debt) and the evidence, or fix the inputs until the gap closes")
+                 "count, net debt) and the evidence, or fix the inputs until the gap closes",
+                 "{}!{}".format(*bk.names["mc_gap_worst"]) if "mc_gap_worst" in bk.names else "")
 
 
 def _spread_filled(bk):
@@ -452,14 +456,14 @@ def _one_date(bk):
 def _stale_data(bk):
     """The valuation date is today; the last actual year must be recent, and no year already past may be labelled E.
     Dec 2026: an Edita model showed 2025E because its sources stopped at FY2024."""
-    vd = None
+    vd, at = None, ""
     for ws in bk.v.worksheets:
         if ws.title.lower() != "cover":
             continue
-        for row in ws.iter_rows(max_row=30, max_col=4, values_only=True):
-            cells = [c for c in row if c not in (None, "")]
-            if len(cells) >= 2 and isinstance(cells[0], str) and cells[0].strip().lower() in ("date", "valuation date"):
-                vd = _date_of(cells[1]) or vd
+        for row in ws.iter_rows(max_row=30, max_col=4):
+            cells = [c for c in row if c.value not in (None, "")]
+            if len(cells) >= 2 and isinstance(cells[0].value, str) and cells[0].value.strip().lower() in ("date", "valuation date") and _date_of(cells[1].value):
+                vd, at = _date_of(cells[1].value), f"{ws.title}!{cells[1].coordinate}"
     last = None
     for ws in bk.v.worksheets:
         if not re.match(r"^(historicals?|spread)$", ws.title, re.I):
@@ -480,7 +484,7 @@ def _stale_data(bk):
     if months > 15 or past_e:
         return _item("stale_data", "fail", f"the last actual year is FY{last} and the valuation date is {vd}: "
                      + (f"{', '.join(past_e)} is already past but labelled as an estimate. " if past_e else "")
-                     + "research the latest annual results and the latest interim or LTM results before building")
+                     + "research the latest annual results and the latest interim or LTM results before building", at)
     return _item("stale_data", "pass", f"last actual FY{last}, valuation date {vd}")
 
 
@@ -560,7 +564,7 @@ def _wacc_build(bk):
                 for c in range(lc + 1, lc + 5):
                     v = _num(ws.cell(r, c).value)
                     if v is not None:
-                        got[k] = (v / 100 if abs(v) > 1.5 else v, f"{ws.title}!{get_column_letter(lc)}{r}")
+                        got[k] = (v / 100 if abs(v) > 1.5 else v, f"{ws.title}!{get_column_letter(c)}{r}")
                         break
     g = {k: v[0] for k, v in got.items()}
     bad = []

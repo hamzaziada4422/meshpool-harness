@@ -74,6 +74,12 @@ def test_a_fault_that_is_left_is_in_the_answer_with_its_cell_and_its_effect(tmp_
     assert _names(note, "Model!D2") and "model.xlsx" in note and "Net 2027" in note and re.search(r"\b21\b", note), note
 
 
+def test_what_the_figures_of_an_effect_do_not_show_is_said_with_them(tmp_path, monkeypatch):
+    found = {**_finding(), "effect_why": "Covenant (Summary!B3) says Breach today and Pass with the repair"}
+    sent, note = _turn(tmp_path, monkeypatch, [[found]])
+    assert "Breach today" in sent[0] and "instead of 21. Covenant" in note, note
+
+
 def test_a_fault_that_is_left_is_not_said_again_when_the_reply_says_it(tmp_path, monkeypatch):
     _, note = _turn(tmp_path, monkeypatch, [[_finding()]], reply="The model is in model.xlsx. Model!D2 still grows from 2025; with the right year Net 2027 is 23.475 and not 21.")
     assert not _names(note, "Model!D2"), note
@@ -195,3 +201,127 @@ def test_an_edit_of_a_right_file_gets_no_word(name, tmp_path):
     wb = make()
     wb.worksheets[0]["H1"] = "Checked by the finance team"
     assert _real(tmp_path / "w", wb, "Add 'Checked by the finance team' in H1", was=make()) == ([], "")
+
+
+# ------------------------------------------------------------------------------------------------ the same ways to stay silent, with other inputs
+LINK = ("Model", "C4", "='[Old plan.xlsx]Costs'!$C$4")
+TYPED_RESULT = ("Summary", "B1", 23.475)
+FRENCH, ARABIC = "Construis-moi un modèle financier sur trois ans dans Excel", "ابن لي نموذجا ماليا لثلاث سنوات في إكسل"
+
+
+def _loop(says=True, on=True):
+    wb = A.loop_on_purpose()
+    if not says:
+        wb["Inputs"]["A4"] = None
+    wb.calculation.iterate = on
+    return wb
+
+
+@needs_office
+@pytest.mark.parametrize("request_", [BUILD, FRENCH, ARABIC], ids=["en", "fr", "ar"])
+@pytest.mark.parametrize("make, cell", [(lambda: A.plant(A.small(), LINK), "Model!C4"), (lambda: A.plant(A.small(), TYPED_RESULT), "Summary!B1"), (lambda: _loop(says=False), "Cash!B4")],
+                         ids=["link to another file", "typed result", "circle nobody explains"])
+def test_what_only_the_workbook_rules_see_is_asked(make, cell, request_, tmp_path):
+    sent, note = _real(tmp_path / "w", make(), request_)
+    assert _names(note, cell), note
+    assert len(re.findall(rf"{cell}(?!\d)", note)) == 1, note
+    assert not [m for m in sent if "are not right yet" in m and "refers back" in m], sent
+
+
+@needs_office
+def test_an_edit_that_types_over_a_formula_or_closes_a_circle_is_not_kept_quiet(tmp_path):
+    _, note = _real(tmp_path / "a", A.plant(A.small(), A.SLIPS["typed over a formula"]), "Tidy model.xlsx", was=A.small())
+    assert _names(note, "Model!C3"), note
+    sent, note = _real(tmp_path / "b", A.plant(A.small(), ("Model", "B2", "=B7+50")), "Tidy model.xlsx", was=A.small())
+    assert "Circular reference" in sent[0] and "are not right yet" in sent[0] and "refers back to itself" in note, (sent, note)
+
+
+@needs_office
+@pytest.mark.parametrize("slip", [A.SLIPS["typed over a formula"], LINK, TYPED_RESULT], ids=["typed over", "link", "typed result"])
+def test_a_question_older_than_the_edit_is_asked_and_the_cell_left_alone(slip, tmp_path):
+    sent, note = _real(tmp_path / "w", A.plant(A.small(), slip, ("Inputs", "B2", 0.12)), "Set growth to 12% in model.xlsx", was=A.plant(A.small(), slip))
+    assert _names(note, f"{slip[0]}!{slip[1]}"), note
+    assert len(sent) == 1 and "Leave it as it is in the file" in sent[0], sent
+
+
+@needs_office
+def test_a_figure_the_person_asked_for_goes_in_and_what_it_replaces_is_said_without_a_round(tmp_path):
+    sent, note = _real(tmp_path / "w", A.plant(A.small(), A.SLIPS["typed over a formula"]), "Set EBITDA 2026 to 33 in model.xlsx", was=A.small())
+    assert sent == [] and _names(note, "Model!C3") and "Is that meant?" not in note, (sent, note)
+
+
+@needs_office
+@pytest.mark.parametrize("name", list(A.SOUND))
+def test_a_right_workbook_gets_no_word_new_or_edited(name, tmp_path):
+    before = A.SOUND[name]()
+    after = A.SOUND[name]()
+    after.worksheets[0]["H1"] = "Checked by the finance team"
+    assert _real(tmp_path / "edit", after, "Add 'Checked by the finance team' in H1", was=before)[1] == ""
+    sent, note = _real(tmp_path / "new", A.SOUND[name](), BUILD)
+    assert "!" not in note and not [m for m in sent if "refers back" in m or "is unusual" in m], (sent, note)
+
+
+def test_a_file_nobody_can_compare_is_told_and_not_mended(tmp_path, monkeypatch):
+    monkeypatch.setattr(shake, "check", lambda *a, **k: ([_finding()], ""))
+    A.small().save(tmp_path / "model.xlsx")
+    g = OF.Gate(tmp_path, time.time() - 5, tmp_path / "s", request="Tidy it", before={"model.xlsx"}, was=lambda q: None)
+    msg = g.step("Done.")
+    assert "are not right yet" not in msg and "Model!D2" in msg
+    assert g.step("Done.") == "" and _names(g.note, "Model!D2") and "before this change" not in g.note, g.note
+
+
+def test_a_question_is_asked_once_in_a_chat_and_a_fault_until_it_is_right(tmp_path, monkeypatch):
+    found = [_finding("Model!C3", "question", "typed"), _finding()]
+    first, second = (_turn(tmp_path, monkeypatch, [found])[1] for _ in range(2))
+    assert _names(first, "Model!C3") and _names(first, "Model!D2"), first
+    assert not _names(second, "Model!C3") and _names(second, "Model!D2"), second
+
+
+@pytest.mark.parametrize("mended", [False, True])
+def test_a_turn_that_ends_in_the_middle_of_a_repair_says_what_is_still_wrong_then(mended, tmp_path, monkeypatch):
+    A.small().save(tmp_path / "model.xlsx")
+    left = [_finding()]
+    monkeypatch.setattr(shake, "check", lambda *a, **k: ([dict(f) for f in left], ""))
+    g = OF.Gate(tmp_path, time.time() - 5, tmp_path / "s", request=BUILD, before=set())
+    assert "are not right yet" in g.step("The model is in model.xlsx.")
+    if mended:
+        left.clear()
+        A.plant(A.small(), ("Inputs", "D1", "mended")).save(tmp_path / "model.xlsx")
+    assert bool(_names(g.note, "Model!D2")) is not mended, g.note
+    assert json.loads((tmp_path / "s" / "qa.json").read_text(encoding="utf-8"))["office_gate"]["rounds"] == 1
+
+
+@pytest.mark.parametrize("final, there", [("The model is in model.xlsx.", True), ("The model is in model.xlsx. Is the 33 typed in Model!C3 meant? The row has a formula there.", False)])
+def test_an_outside_harness_gives_the_same_note_and_not_twice(final, there, tmp_path, monkeypatch):
+    A.small().save(tmp_path / "model.xlsx")
+    monkeypatch.setattr(shake, "check", lambda *a, **k: ([_finding("Model!C3", "question", "typed")], ""))
+    since = time.time() - 5
+    note = OF.run(tmp_path, since, lambda m: None, tmp_path / "s", request=BUILD, before=set())
+    assert _names(note, "Model!C3"), note
+    out = OF.closing(final, [], tmp_path, since, BUILD, note)
+    assert ("Net 2027" in out) is there and len(re.findall(r"C3", out)) == 1, out
+
+
+@pytest.mark.parametrize("reply, told", [
+    ("The answer is in Model!C3: 33.", False), ("EBITDA 2026 stands in C3.", False), ("Inputs!C3 is typed by hand.", False), ("The model has 21 lines and 23 notes.", False),
+    ("The 33 in Model!C3 is typed over the formula.", True), ("In **`Model!$C$3`** a number is typed. Is that meant?", True), ("I typed 33 in Model!B3:D3, is that right?", True),
+    ("Net 2027 would be 23.475 instead of 21.", True), ("Le résultat Net 2027 serait de 23,475 au lieu de 21.", True), ("الخلية Model!C3 فيها رقم مكتوب، هل هذا مقصود؟", True)])
+def test_a_cell_named_for_another_reason_is_not_the_question_asked(reply, told):
+    from meshpool_harness import filereply
+    assert filereply.told(_finding("Model!C3", "question", "typed"), reply) is told
+
+
+@pytest.mark.parametrize("said, lang", [
+    (FRENCH, "fr"), ("Ajoute une colonne au classeur", "fr"), ("corrige la marge dans model.xlsx pour 2027", "fr"), (ARABIC, "ar"), (BUILD, "en"), ("Build a DCF for Les Mills in Excel", "en"),
+    ("Haz un modelo de ventas para los tres años", "en"), ("Crea il modello con le vendite per anno", "en"), ("Erstelle ein Modell für die nächsten drei Jahre", "en"),
+    ("Faça um modelo de vendas para três anos ou mais", "en"), ("", "en")])
+def test_the_language_of_the_answer_is_the_persons(said, lang):
+    from meshpool_harness import filereply
+    assert filereply.language(said) == lang
+
+
+def test_every_kind_has_its_words_in_three_languages():
+    from meshpool_harness import filereply
+    for kind, words in filereply._SAY.items():
+        assert len(words) == 3 and all("{f}" in w and "—" not in w for w in words), kind
+    assert all(len(w) == 3 for _, w in filereply._ODD) and all(len(w) == 3 for w in filereply._POINT_SAY.values())
