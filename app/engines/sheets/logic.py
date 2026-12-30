@@ -1367,19 +1367,43 @@ class Logic(Parts):
                         break
 
     def text_numbers(self) -> None:
-        """Numbers stored as text, which a sum passes over in silence."""
+        """Numbers stored as text: a sum passes over them in silence, and a calculation may stop at them."""
         b = self.b
         for x in list(b.cells.values()):
             if x.f or not isinstance(x.v, str) or len(x.v) > 24 or not any(ch.isdigit() for ch in x.v):
                 continue
-            t = x.v.strip().replace(",", "").replace("\u00a0", "").replace(" ", "").strip("$%()-")
+            t = x.v.translate(_ARABIC_MARKS).replace(",", "").replace("\u00a0", "").replace("\u202f", "").replace(" ", "").strip("$€£%()+-")
             if not t.replace(".", "", 1).isdigit() or W.period(x.v) or x.c == min(b.by_sheet[x.sheet][x.r]):
                 continue
-            use = next((y for y in b.readers(x.key) if y.tree is not None and any(n[0] == "f" and n[1] in ("SUM", "AVERAGE", "SUMPRODUCT", "NPV", "IRR") for n in walk(y.tree))), None)
+            readers = [y for y in b.readers(x.key) if y.tree is not None]
+            use = next((y for y in readers if any(n[0] == "f" and n[1] in ("SUM", "AVERAGE", "SUMPRODUCT", "NPV", "IRR") for n in walk(y.tree))), None)
             near = [y for y in (b.cells.get((x.sheet, x.r, x.c + d)) for d in (-1, 1)) if y is not None and y.num] + [
                 y for y in (b.cells.get((x.sheet, x.r + d, x.c)) for d in (-1, 1)) if y is not None and y.num]
             if use is not None and near:
                 self.say("text_number", x, f"'{x.v[:20]}' is text, not a number", f"{use.where} passes over it", "Type it as a number", fix=_as_number(x.v, near))
+            elif not re.fullmatch(r"0\d+", x.v.strip()) and len(t) < 12:  # 0410 is a code
+                use = next((y for y in readers if self._works_with(y, x)), None)
+                if use is not None:
+                    self.say("text_number", x, f"'{x.v[:20]}' is text, not a number", f"{use.where} works with it: a sum passes over text, and a calculation can stop at it with #VALUE!",
+                             "Type it as a number", fix=_as_number(x.v, near))
+
+    def _works_with(self, y: Cell, x: Cell, far: int = 3) -> bool:
+        """The formula y takes the cell x for a number: it adds, multiplies or compares it with one. A key to look up, a word to join and a switch do not count."""
+        def it(n) -> bool:
+            return n[0] == "r" and not n[7] and n[1:4] == x.key
+        def number(n) -> bool:
+            z = self.b.cells.get(n[1:4]) if n[0] == "r" and not n[7] else None
+            return n[0] == "n" or z is not None and z.num
+        if it(y.tree):
+            return far > 0 and any(self._works_with(z, y, far - 1) for z in self.b.readers(y.key) if z.tree is not None)
+        for n in walk(y.tree):
+            if n[0] == "u" and it(n[2]) or n[0] == "o" and n[1] in "+-*/^" and (it(n[2]) or it(n[3])):
+                return True
+            if n[0] == "o" and n[1] in ("=", "<>", "<", ">", "<=", ">=") and (it(n[2]) and number(n[3]) or it(n[3]) and number(n[2])):
+                return True
+            if n[0] == "f" and n[1] in _OF_NUMBERS and any(it(a) for a in n[2]):
+                return True
+        return False
 
     def variances(self) -> None:
         """Actual against budget: one row the other way round, or measured on the actual."""
@@ -1611,15 +1635,30 @@ def _year_of(day: int) -> int | None:
 
 
 def _as_number(text: str, near: list) -> float | None:
-    """The number that a text holds. None when its comma can be read in two ways: 1,234 is a thousand only among such figures."""
-    t = re.sub(r"[\s\u00a0\u202f$€£]", "", text)
+    """The number that a text holds. None when its comma can be read in two ways: 1,234 is a thousand only among such figures. A comma that can't
+    part thousands is the decimal comma of a French or German keyboard: 0,3 and 12,50 and 1.234,5."""
+    t = re.sub(r"[\s\u00a0\u202f$€£]", "", text.translate(_ARABIC_MARKS))
+    if re.fullmatch(r"\(?[+-]?(?:\d{1,3}(?:\.\d{3})+|\d+),\d+%?\)?", t) and not re.fullmatch(r"\(?[+-]?[1-9]\d{0,2},\d{3}%?\)?", t):
+        t = t.replace(".", "").replace(",", ".")
     m = re.fullmatch(r"(\()?([+-]?)(\d{1,3}(?:,\d{3})+|\d+)(\.\d+)?(%)?(\))?", t)
     if m is None or bool(m[1]) != bool(m[6]):
         return None
     v = float(m[3].replace(",", "") + (m[4] or "")) * (-1 if m[1] or m[2] == "-" else 1)
-    if text.count(",") == 1 and not m[4] and not any(abs(v) / 30 <= abs(y.v) <= abs(v) * 30 for y in near):
+    if t.count(",") == 1 and not m[4] and not any(abs(v) / 30 <= abs(y.v) <= abs(v) * 30 for y in near):
         return None
     return float(f"{v / 100:.12g}") if m[5] else v
+
+
+# the digits and marks of an Arabic keyboard
+_ARABIC_MARKS = str.maketrans("٠١٢٣٤٥٦٧٨٩٫٬٪", "0123456789.,%")
+_OF_NUMBERS = frozenset("SUM AVERAGE MIN MAX MEDIAN ROUND ROUNDUP ROUNDDOWN INT ABS SIGN MOD POWER SQRT EXP LN PRODUCT SUMPRODUCT NPV IRR PMT IPMT PPMT PV FV RATE NPER SLN DB DDB EDATE EOMONTH DATE".split())
+
+
+def _figures(tree) -> list:
+    """The numbers typed in a formula, each with its part of the tree: 5% is 0.05."""
+    whole = [(n, n[2][1] / 100) for n in walk(tree) if n[0] == "u" and n[1] != "-" and n[2][0] == "n"]
+    of = {id(n[2]) for n, _ in whole}
+    return [(n, float(f"{v:.12g}")) for n, v in whole + [(n, n[1]) for n in walk(tree) if n[0] == "n" and id(n) not in of]]
 
 
 def _grows_by(y: Cell, z: Cell) -> bool:
