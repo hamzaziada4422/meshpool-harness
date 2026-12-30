@@ -39,7 +39,7 @@ MAX_SCAN = 12                                                  # pages of a scan
 QUALIFIES = 3                                                  # figures found by name before a file that merely lies there may accuse
 _OLD_KIND = "is of a kind that can't be read here"             # deck.py's words for a file it has no reader for
 _PICTURED = re.compile(r"no text|without text")                # and for a PDF that is a scan, in whole or in part
-_NAMED_FILES = re.compile(r"(?m)^[ \t]*(?:\[(?:The user|meshpool)\b[^\n]*|\bAttached files \(in [^)\n]*\):[^\n]*)$|\[The user (?:attached|sent)[^\n\]]*\]", re.I)
+_NOT_THEIRS = re.compile(r"\[(?:The user|meshpool)\b[^\n\]]*\]?", re.I)          # what the app wrote into a message for the model
 
 _LOCK = threading.Lock()
 _LIB: types.ModuleType | None = None
@@ -187,8 +187,9 @@ def _lying(root: Path, beside: Path, unread: list) -> list[Path]:
 
 def said_by_the_person(words: str) -> str:
     """The person's own words: without what only the model sees, and without the lines that name their files."""
+    from meshpool_harness.ui.message_files import without_note
     parts = [t.split("\u200b")[0] for t in re.split(r"\n\n(?=Latest message:|Earlier messages:)", str(words or ""))]
-    return _NAMED_FILES.sub("", "\n\n".join(parts)).strip()
+    return _NOT_THEIRS.sub("", without_note("\n\n".join(parts))).strip()
 
 
 def pages_read(messages) -> list[tuple[str, str]]:

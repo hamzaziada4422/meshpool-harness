@@ -304,6 +304,18 @@ def test_what_the_person_wrote_is_a_source_and_beats_the_file(home, ask):
     assert not _wrongs(report) and told == "" and "All 9 figures traced. Two sources differ on slide 1: the chat was used, not accounts.csv." in line, line
 
 
+def test_the_name_of_a_file_is_not_the_persons_word(home):
+    """The coast's 37% stands only in the name of an attachment, and in what the app wrote for the model."""
+    from meshpool_harness import deck_trace as DT
+    words = "Make the deck.\n\nAttached files (in /tmp/x): the coast took 37% of all loads.txt\n\n\u200b[The user attached the coast took 37% of all loads]"
+    assert DT.said_by_the_person(words) == "Make the deck."
+    work = home / "work"
+    _csv(work)
+    _hand(work / "Year.pptx", words=LINE)
+    _, told, line = _turn(work, "w1c", words=words)
+    assert "37%" in told and "8 of 9 figures traced" in line
+
+
 @pytest.mark.parametrize("ask", ["The 8.8 on slide 1 is odd", "EBITDA for 2026 is 8.8", "Use 8.8 for Revenue in 2025"])
 def test_another_figure_in_the_chat_does_not_excuse_a_wrong_one(home, ask):
     work = home / "work"
