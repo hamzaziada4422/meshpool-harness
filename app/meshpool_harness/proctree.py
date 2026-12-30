@@ -11,6 +11,7 @@ signalled even when the leader is gone already.
 """
 from __future__ import annotations
 
+import contextvars
 import os
 import signal
 import subprocess
@@ -22,6 +23,40 @@ try:                      # imported here, once, on the real platform: a first i
     import psutil as _psutil          # while a test pretends to be another system, and poison the module for good
 except Exception:  # noqa: BLE001
     _psutil = None
+
+
+# What says that the turn this code runs for was stopped (a function), or None outside a turn. Set around each step of a
+# chat (agent/core.py) and each call of a tool server (agent/mcp_stdio.py); a run below then ends with its turn.
+STOP: contextvars.ContextVar = contextvars.ContextVar("meshpool_stop", default=None)
+
+
+class Stopped(subprocess.TimeoutExpired):
+    """The turn this program ran for was stopped. A kind of time limit, so whoever ends the program then ends it now."""
+
+    def __str__(self):
+        return f"Command '{self.cmd}' was stopped"
+
+
+def stopped() -> bool:
+    fn = STOP.get()
+    return bool(fn is not None and fn())
+
+
+def communicate(p, input=None, timeout: float | None = None) -> tuple:
+    """p.communicate(input, timeout) that raises Stopped as soon as the turn it runs for is stopped."""
+    if STOP.get() is None:
+        return p.communicate(input, timeout=timeout)
+    end = None if timeout is None else time.monotonic() + timeout
+    while True:
+        left = 0.2 if end is None else min(0.2, max(0.0, end - time.monotonic()))
+        try:
+            return p.communicate(input, timeout=left)
+        except subprocess.TimeoutExpired as e:
+            input = None                       # it has it, or gets the rest: given once
+            if stopped():
+                raise Stopped(p.args, timeout or 0) from None
+            if end is not None and time.monotonic() >= end:
+                raise subprocess.TimeoutExpired(p.args, timeout, output=e.output, stderr=e.stderr) from None
 
 
 def group_kw() -> dict:
@@ -230,14 +265,14 @@ def run(cmd, timeout: float | None = None, *, input=None, capture_output: bool =
         except Exception:  # noqa: BLE001, S110 - best effort: cleanup or a log that must never raise
             pass
     try:
-        out, err = p.communicate(input, timeout=timeout)
-    except subprocess.TimeoutExpired:
+        out, err = communicate(p, input, timeout)
+    except subprocess.TimeoutExpired as e:
         kill_tree(p)
         try:
             out, err = p.communicate(timeout=5)
         except Exception:  # noqa: BLE001 - a stray holding the pipe open: give up on the rest of the output
             out = err = None
-        raise subprocess.TimeoutExpired(cmd, timeout, output=out, stderr=err) from None
+        raise type(e)(cmd, timeout, output=out, stderr=err) from None
     except BaseException:
         kill_tree(p)
         raise

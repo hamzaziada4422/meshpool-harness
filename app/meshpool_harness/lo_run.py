@@ -663,6 +663,9 @@ def profile_in(cmdline) -> str:
 
 
 def _run_once(cmd: list, timeout: float) -> subprocess.CompletedProcess:
+    from meshpool_harness import proctree
+    if proctree.stopped():                         # the turn it is for was stopped: nothing starts, also no second try
+        raise proctree.Stopped(cmd, timeout)
     pr = start([str(c) for c in cmd], one_off=True, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                stderr=subprocess.PIPE, text=True, errors="replace", env=soffice_env(), **_group_kw())
     t0 = time.time()
@@ -670,7 +673,7 @@ def _run_once(cmd: list, timeout: float) -> subprocess.CompletedProcess:
     try:
         trace("oneoff", [str(c) for c in cmd], pr.pid)
         peak = _Peak(pr.pid) if os.environ.get("MH_LO_TRACE") else None
-        out, err = pr.communicate(timeout=timeout)
+        out, err = proctree.communicate(pr, None, timeout)      # ends with its turn, not when the file is done
     except BaseException as e:
         kill_tree(pr)
         try:
@@ -1031,12 +1034,15 @@ def _made_since(paths: list[Path], t0: float) -> bool:
 
 def _run_soffice(cmd: list, timeout: float) -> subprocess.CompletedProcess:
     from meshpool_harness import incidents as IN
+    from meshpool_harness.proctree import Stopped
     exe = str(cmd[0])
     cold = not is_warm(exe)
     trusted = exe in _OK                           # it made a file before here: macOS lets this LibreOffice run
     t0 = time.time()
     try:
         r = _run_once(cmd, float(timeout))
+    except Stopped:                                # Stop was pressed: no fault of this LibreOffice, and not run again
+        raise
     except subprocess.TimeoutExpired as e:
         if not cold:
             IN.record("libreoffice", "hang", "convert", e, msg=f"no answer in {int(float(timeout))} s",
@@ -1044,6 +1050,8 @@ def _run_soffice(cmd: list, timeout: float) -> subprocess.CompletedProcess:
             raise
         try:
             r = _run_once(cmd, float(timeout))         # LibreOffice is checked by now: the second start is quick
+        except Stopped:
+            raise
         except subprocess.TimeoutExpired as e2:
             mark_warm(exe)                             # it hung twice: not a cold start, so later runs get no retry
             IN.record("libreoffice", "hang", "cold-start", e2, msg=f"no answer in {int(float(timeout))} s, twice",
@@ -1077,6 +1085,8 @@ def _run_soffice(cmd: list, timeout: float) -> subprocess.CompletedProcess:
             again = with_profile(cmd, fresh)
             try:
                 r = _run_once(again, float(timeout))
+            except Stopped:
+                raise
             except subprocess.TimeoutExpired as e:
                 IN.record("libreoffice", "crash", "convert", e, msg=crash_lines(first),
                           recovered=False, action="ran it again in a new profile; that run did not answer")
@@ -1230,7 +1240,8 @@ def gate(timeout: float):
         held = False
         said = 0.0
         try:
-            while not held:
+            from meshpool_harness.proctree import stopped
+            while not held and not stopped():
                 for n in names:
                     if stack.enter_context(lo_shared._lock(n, 0)):
                         held = True

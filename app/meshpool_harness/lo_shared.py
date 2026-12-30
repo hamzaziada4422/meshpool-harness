@@ -242,13 +242,25 @@ def _connect(d: Path, timeout: float = 5.0):
         return None
 
 
+def _ends_with_turn() -> None:
+    from meshpool_harness import proctree
+    if proctree.stopped():
+        raise proctree.Stopped("soffice", 0)
+
+
 def _until_nul(conn, timeout: float) -> bytes:
     buf, end = b"", time.time() + timeout
     while b"\0" not in buf:
         left = end - time.time()
         if left <= 0:
             raise TimeoutError("no answer")
-        chunk = conn.recv(left)
+        _ends_with_turn()
+        try:
+            chunk = conn.recv(left if os.name == "nt" else min(left, 0.25))      # (a Windows pipe is read whole)
+        except TimeoutError:
+            if left > 0.25 and os.name != "nt":
+                continue
+            raise
         if not chunk:
             raise ConnectionError("LibreOffice closed the pipe")
         buf += chunk
@@ -432,16 +444,22 @@ def _owner_cmd(exe: str, d: Path) -> list[str]:
     return [py, *(["-P"] if sys.version_info >= (3, 11) else []), "-c", boot, exe, str(d)]
 
 
+def _no_sockets(d: Path) -> None:
+    """A LibreOffice that was killed leaves its sockets behind, and for a moment they still take a connection: the next
+    file went to the one that was dying."""
+    if os.name != "nt":
+        for name in (pipe_name(d), ready_name(d)):
+            with contextlib.suppress(OSError):
+                os.unlink(_socket_path(d, name))
+
+
 def _start(exe: str, d: Path) -> None:
     from engines.forge.common import _profile_fonts
     prof = d / "profile"
     if not (prof / "user").is_dir():
         _profile_fonts(prof)                           # meshpool's fonts and always-recalculate, once per profile
     (d / "state.json").unlink(missing_ok=True)
-    if os.name != "nt":                                # a LibreOffice that was killed leaves its sockets behind
-        for name in (pipe_name(d), ready_name(d)):
-            with contextlib.suppress(OSError):
-                os.unlink(_socket_path(d, name))
+    _no_sockets(d)
     pr = subprocess.Popen(_owner_cmd(exe, d), stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                           stderr=subprocess.DEVNULL, cwd=str(d), **_group_kw())
     from meshpool_harness import lo_run
@@ -463,6 +481,7 @@ def _kill(d: Path) -> None:
     st = _state(d)
     (d / "state.json").unlink(missing_ok=True)
     _kill_pids([st.get("owner")] + list(st.get("pids") or []), st)
+    _no_sockets(d)
 
 
 def _broken(d: Path) -> bool:
@@ -479,6 +498,7 @@ _STARTED: set = set()      # programs this process saw start once (a later start
 def _wait_connect(d: Path, wait: float):
     t0, ready_at = time.time(), None
     while time.time() - t0 < wait:
+        _ends_with_turn()                              # it goes on starting, for the next file
         ready = _ready(d)
         conn = _connect(d) if ready else None
         if conn is not None:
@@ -497,6 +517,8 @@ def _send(exe: str, d: Path, cwd: str, args: list[str], timeout: float) -> bool:
     """Hand one command to the shared LibreOffice, starting it when none runs. True when LibreOffice says it is
     done. Called with the lock held."""
     from meshpool_harness import incidents as IN
+    from meshpool_harness.proctree import Stopped
+    _ends_with_turn()
     conn = _connect(d)
     if conn is None:
         st = _state(d)
@@ -521,6 +543,9 @@ def _send(exe: str, d: Path, cwd: str, args: list[str], timeout: float) -> bool:
                 IN.record("libreoffice", "shared-lost", "convert", lost, recovered=True,
                           action="connected again and handed the job over")
             return True
+        except Stopped:                                # Stop: this file is the only one it works on (the lock is
+            _kill(d)                                   # held), and the next conversion of any chat starts it again
+            raise
         except TimeoutError as e:
             _kill(d)                                   # stuck on this file: the next conversion starts afresh
             IN.record("libreoffice", "shared-stuck", "convert", e, recovered=False,

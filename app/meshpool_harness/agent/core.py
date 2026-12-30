@@ -32,6 +32,7 @@ from pathlib import Path
 
 from meshpool_harness import chat_titles as CT
 from meshpool_harness import pace as PACE
+from meshpool_harness import proctree
 from meshpool_harness import session_store as SS
 from meshpool_harness.agent.history_repair import repair_tool_pairs
 from meshpool_harness.agent import after_build as AB
@@ -5293,6 +5294,7 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
         from meshpool_harness.core import runtrace as RT
         if RT.is_log_command(text):
             return self._log_command(text)
+        mine = proctree.STOP.set(lambda: self._stop)      # hooks and LibreOffice runs end with the turn
         RT.run_start(self, text, images, self.__dict__.pop("_trace_files", None))
         text = RT.log_note(self, text)          # "all the logs of this chat": the app's own log, not a rebuild by hand
         reply, exc = "", None
@@ -5303,6 +5305,7 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
             exc = e
             raise
         finally:
+            proctree.STOP.reset(mine)
             RT.run_end(self, reply, exc)        # the turn's stop reason and totals, and log.md brought up to date
 
     def _log_command(self, text: str) -> str:
@@ -10492,11 +10495,14 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
         except ValueError:
             a = {"raw": str(f.get("arguments"))[:500]}
         pre = _generic_office_before(self, f.get("name", ""), f.get("arguments"))
+        mine = proctree.STOP.set(lambda: self._stop)      # this step may run on a thread of its own
         try:
             out = self._run_tool_raw(c, cut)
         except BaseException as e:
             RT.tool(self, f.get("name", ""), a, "", t0, e)
             raise
+        finally:
+            proctree.STOP.reset(mine)
         if pre is not None and isinstance(out, str):
             out += _rename_generic_outputs(self, t0, pre)
         RT.tool(self, f.get("name", ""), a, out, t0)

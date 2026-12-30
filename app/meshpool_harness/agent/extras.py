@@ -321,7 +321,8 @@ def _run_hook(cmd, shell=False, cwd=None, input=None, timeout=None, env=None, **
     with subprocess.Popen(cmd, shell=shell, cwd=cwd, env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                           stderr=subprocess.PIPE, text=True, encoding="utf-8", errors="replace", **extra) as p:
         try:
-            out, err = p.communicate(input, timeout=timeout)
+            from meshpool_harness import proctree
+            out, err = proctree.communicate(p, input, timeout)     # Stop ends it too
         except subprocess.TimeoutExpired:
             from meshpool_harness.core.tools import _kill_tree
             _kill_tree(p)

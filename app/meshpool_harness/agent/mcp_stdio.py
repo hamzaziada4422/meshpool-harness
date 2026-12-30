@@ -260,6 +260,8 @@ def serve(name: str, tools: dict[str, Tool], serial: bool = False, instructions:
                 args = {k: v for k, v in args.items() if k not in extra}   # a made-up argument costs a turn
                 args, misfit = fit_arguments(p.get("name") or "", args, t.schema)
                 _CALL.cancel = running[rid] = threading.Event()
+                from meshpool_harness import proctree
+                proctree.STOP.set(stop_check())             # a LibreOffice this call runs ends when the call is stopped
                 try:
                     if misfit:                              # an argument of the wrong type: said by name, never run
                         raise ToolFailed(misfit)
