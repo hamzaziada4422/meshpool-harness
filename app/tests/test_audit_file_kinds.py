@@ -426,3 +426,12 @@ def test_a_link_to_a_file_beside_this_one_is_a_question_and_a_named_source_is_no
     assert "not beside" not in f["message"]
     wb["Terms"]["A9"] = "The price comes from the seller's file, Offer v3"
     assert [f for f in _found(tmp_path, wb) if f["rule"] == "other_file"] == []
+
+
+@pytest.mark.parametrize("label", ["Actual net rent", "Contracted rent", "Net rent"])
+def test_the_name_of_a_line_of_formulas_is_no_note_on_one_typed_figure(label, tmp_path):
+    """'Actual contribution' over a column of formulas made a month typed over a question (30 Dec 2026)."""
+    found = _found(tmp_path, A.plant(_fund(), ("Flows", "A2", label), ("Flows", "D2", 9.9)))
+    assert [x for x in found if x["where"] == "Flows!D2" and x["level"] == "fault"], found
+    found = _found(tmp_path, _with(_fund(), ("Flows", "A2", label), ("Flows", "D2", 9.9), ("Flows", "G2", "2028: contract signed")))
+    assert not [x for x in found if x["where"] == "Flows!D2" and x["level"] == "fault"], found

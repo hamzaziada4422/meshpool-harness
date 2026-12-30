@@ -252,7 +252,10 @@ class Rows:
             return f"'{' '.join(str(cell.comment.text).split())[:80]}'"
         name, head = W.tokens(self.b.name(x)), self.b.named(x)[2]
         period = head.period if head is not None else None
+        worked = any(2 * sum(z.tree is not None for z in ln.cells.values()) > len(ln.cells) - 1 for _, ln, _ in self.b.place.get(x.key, ()))
         for y, said, at in self._notes:
+            if worked and self.b.name(x) == y.v.strip() and x.at not in at and not W.years(y.v):
+                continue                                           # 'Actual contribution' names a line of formulas, it doesn't explain one typed figure in it
             years = {("Y", v) for v in W.years(y.v)}
             here = y.sheet == x.sheet and (y.r == x.r or y.c == x.c and self.b.name(x) == y.v.strip())
             if x.at in at or here and (not years or period in years or period is None or period[0] != "Y") or period in years and name and name <= W.tokens(y.v):
