@@ -61,7 +61,7 @@ _CACHE_MAX = 300                         # files kept in the cache folder
 _NOT_CACHED = ("Could not read", "meshpool cannot read", "[meshpool] ", "[Meshpool] ")
 # Bumped whenever a reader changes what it returns: the cache outlives upgrades, and a file read by an older reader
 # kept its old text until the file itself changed (review, 0.0.18: tracked changes, footnotes, RTF, CSV encodings).
-READER_VERSION = 24
+READER_VERSION = 25
 
 
 def _cache_dir() -> Path:
@@ -450,10 +450,33 @@ def _cut_sheets(out: str, max_chars: int) -> str:
                   + (f" Not shown at all: {named}." if rest else "") + " Ask for the rest with sheet= and a range.]")
 
 
+def _arabic_in_order(p: Path, idx: list, texts: list) -> tuple[list, str]:
+    """The pages with Arabic read again by where their words stand (pdf_arabic), and a sentence for the ones whose letters are wrong."""
+    from meshpool_harness import pdf_arabic, pdfium_lock as PL
+    here = [k for k, t in enumerate(texts) if pdf_arabic.ARABIC.search(t)]
+    if here:
+        try:
+            with PL.document(p) as doc:
+                for k in here:
+                    page = doc[idx[k]]
+                    try:
+                        texts[k] = pdf_arabic.page_text(page) or texts[k]
+                    finally:
+                        page.close()
+        except Exception as e:  # noqa: BLE001 - PDFium can't open it: the text as it was
+            swallowed(e, "docread._arabic_in_order")
+    bad = [idx[k] + 1 for k, t in enumerate(texts) if pdf_arabic.doubt(t)]
+    if not bad:
+        return texts, ""
+    where = f"page{'s' if len(bad) > 1 else ''} {', '.join(map(str, bad[:12]))}" + (" and more" if len(bad) > 12 else "")
+    return texts, (f"The Arabic text stored in {where} can't be trusted: the letters in the file are not the ones a person sees. Do not quote it. Look at the "
+                   "page as a picture, and tell the user if the words can't be read that way.")
+
+
 def _pdf_plain(p: Path, pages: str | None) -> str:
     """The text of a PDF that pypdf can't open and PDFium can (browsers use it, so the person sees a good file); ""
     when there is none."""
-    from meshpool_harness import pdfium_lock as PL
+    from meshpool_harness import pdf_arabic, pdfium_lock as PL
     try:
         with PL.document(p) as doc:
             n = len(doc)
@@ -464,8 +487,9 @@ def _pdf_plain(p: Path, pages: str | None) -> str:
                 page = doc[i]
                 try:
                     tp = page.get_textpage()
-                    texts.append((i, (tp.get_text_range() or "").replace("\r\n", "\n").strip()))
+                    t = (tp.get_text_range() or "").replace("\r\n", "\n").strip()
                     tp.close()
+                    texts.append((i, pdf_arabic.page_text(page) or t if pdf_arabic.ARABIC.search(t) else t))
                 finally:
                     page.close()
     except Exception as e:  # noqa: BLE001 - nobody here opens it
@@ -519,6 +543,9 @@ def _pdf_read(r, p: Path, pages: str | None, lang: str, ocr_mode: str) -> str:
             except Exception:  # noqa: BLE001
                 miner = False
         texts.append(t.strip())
+    texts, wrong = _arabic_in_order(p, idx, texts)
+    if wrong:
+        head += "\n" + wrong + "\n"
     # The text layer is always kept. "auto" OCRs only pages with no or almost no text (scans, perhaps with a stamped
     # page number); "always" OCRs every page as well and adds what it reads next to the text layer.
     done_scan = set(scan.doc.pages) | set(scan.doc.picture_pages) if scan is not None else set()
