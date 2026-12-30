@@ -1317,23 +1317,36 @@ def _measured_line(kind: str, st: dict) -> str:
     before, after = _phrases({**first, "findings": [f for f in first.get("findings") or [] if f.get("file") not in gone]}), _phrases(last)
     fixed = [x for x in before if x not in after]
     bits = []
-
-    def told(xs: list) -> str:           # with file names the number is said: checks.footer counts by "," "and" and "."
-        names = [str(f["in"]) for r in (first, last) for f in r.get("findings") or [] if f.get("in")]
-        say = names and (len(xs) > 1 or any(re.search(r"[,;]|\.\s|\sand\s", n) for n in names))
-        return (f"{len(xs)} thing{'s' if len(xs) > 1 else ''}: " if say else "") + _join(xs)
     if fixed:
-        bits.append("fixed " + told(fixed))
+        bits.append("fixed " + _told(fixed, first, last))
     elif st.get("rounds") and st.get("changed"):
         bits.append("changed it after comparing it with your request" if not after else "changed it after the review")
     if after:
-        bits.append("still open: " + told(after))
+        bits.append("still open: " + _told(after, first, last))
     if not bits:
         bits.append("no problems found")
     left, rest = list(last.get("undrawn") or []), last.get("left") or []
     if rest:
         left.append(f"{_join(rest)} {'was' if len(rest) == 1 else 'were'} not looked at")
     return f"Checked: {where}; " + "; ".join(bits) + "." + (f" Not checked: {'; '.join(left)}." if left else "")
+
+
+def _undone_line(target: dict, back: list, was: dict, res: dict) -> str:
+    """The version before the correction is there again, and so is what was wrong with it."""
+    old = {str(p) for p in back}
+    is_old = lambda f: not f.get("file") or str(Path(f["file"]).resolve()) in old  # noqa: E731
+    now = {"findings": [f for f in was.get("findings") or [] if is_old(f)] + [
+        f for f in res.get("findings") or [] if f.get("file") and not is_old(f)]}
+    of = " of " + _join([p.name for p in back]) if len(target.get("docs") or []) > 1 else ""
+    open_ = _phrases(now)
+    return f"Checked: the last correction{of} did not help and was undone" + (f"; still open: {_told(open_, now)}." if open_ else ".")
+
+
+def _told(xs: list, *results) -> str:
+    """The phrases as one list. With file names in them the number is said: checks.footer counts by ",", "and" and "."."""
+    names = [str(f["in"]) for r in results for f in r.get("findings") or [] if f.get("in")]
+    say = names and (len(xs) > 1 or any(re.search(r"[,;]|\.\s|\sand\s", n) for n in names))
+    return (f"{len(xs)} thing{'s' if len(xs) > 1 else ''}: " if say else "") + _join(xs)
 
 
 def _join(xs: list, cap: int = 3) -> str:
@@ -1814,7 +1827,7 @@ def _gate(agent, g: dict, final: str, *, render_web_fn=None, render_doc_fn=None,
         if (st.get("first") or {}).get("error"):          # the first try could not look: this one is the first look
             st.pop("first")
         st.setdefault("first", res)
-        st["last"] = res
+        was, st["last"] = st.get("last") or {}, res
         st.setdefault("shots", []).append([str(f) for _, f in res.get("shots") or []])
         try:
             agent._trace_note("look", f"{kind} round {st['rounds'] + 1}: {len(res.get('findings') or [])} findings")
@@ -1836,8 +1849,7 @@ def _gate(agent, g: dict, final: str, *, render_web_fn=None, render_doc_fn=None,
             back = _settle(g, st, _found_in(res))
             if back:                                       # the reply tells of a correction that is not there: the one before it
                 st["done"] = g["look_undone"] = True       # is the true one (review_loop._review_closing)
-                of = " of " + _join([p.name for p in back]) if len(target.get("docs") or []) > 1 else ""
-                return False, _close(agent, final, f"Checked: the last correction{of} did not help and was undone.")
+                return False, _close(agent, final, _undone_line(target, back, was, res))
         verdict = None
         if asking and not res.get("error"):
             from meshpool_harness.agent import lookreview as LR

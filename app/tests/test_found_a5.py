@@ -295,7 +295,18 @@ def test_a_repair_that_makes_the_other_file_worse_is_undone_there_only(proj, tmp
     import docx
     assert docx.Document(proj / "Report.docx").paragraphs[0].text == "October was a good month."
     assert not any("over" in x for x in _layout(proj / "Board.pptx")), "the repaired slides stay"
-    assert "Report.docx" in line and "Board.pptx" not in line and "undone" in line
+    assert line == "Checked: the last correction of Report.docx did not help and was undone."
+
+
+@pytest.mark.parametrize("names, of, where", [(("Board.pptx",), "", ""), (("Board.pptx", "Report.docx"), " of Board.pptx", " in Board.pptx")])
+def test_a_correction_that_was_undone_leaves_the_fault_open(proj, tmp_path, names, of, where):  # noqa: F811
+    """The first version is back with its fault, and the footer said "all good"."""
+    line, _, _ = repaired(proj, tmp_path, {}, lambda draw: (proj / "Board.pptx").write_bytes(b"not a deck"), names=names,
+                          broken_after=("Board.pptx",))
+    assert any("overlaps other text" in x for x in _layout(proj / "Board.pptx")), "the first version is back"
+    assert line == (f"Checked: the last correction{of} did not help and was undone; still open: text over other text or past its "
+                    f"shape{where}."), line
+    assert CK.footer(line)[0].startswith("Checked · 1 to look at"), CK.footer(line)
 
 
 def _layout(path):
