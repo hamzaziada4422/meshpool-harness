@@ -1731,6 +1731,7 @@
  "read.is.power_bi_report": "a Power BI report",
  "read.is.rtf_document": "an RTF document",
  "read.is.web_page": "a web page",
+ "read.is.web_page_saved_as_one_file": "a web page saved as one file",
  "read.is.plain_text_file": "a plain text file",
  "read.is.zip_archive": "a zip archive",
  "read.is.picture": "a picture",

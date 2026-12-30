@@ -443,6 +443,14 @@ def _picture_word(p: Path) -> None:
     d.save(str(p))
 
 
+# what a wiki's "Export to Word" saves: a web page with its pictures in one file, as mail does it
+WIKI_DOC = (b"Date: Mon, 1 Mar 2027 09:00:00 +0000\r\nSubject: Exported From Wiki\r\nMIME-Version: 1.0\r\nContent-Type: multipart/related;\r\n\tboundary=\"X1\"\r\n"
+            b"\r\n--X1\r\nContent-Type: text/html; charset=UTF-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\n<html xmlns:o=3D'urn:x'><body><h1>Pl=\r\nan"
+            b"</h1><p>The office moves on Friday.</p></body></html>\r\n--X1--\r\n")
+WORD_2003_XML = (b'<?xml version="1.0"?>\n<?mso-application progid="Word.Document"?>\n<w:wordDocument xmlns:w="http://schemas.microsoft.com/office/word/2003/wordml">'
+                 b"<w:body><w:p><w:r><w:t>Plan</w:t></w:r></w:p></w:body></w:wordDocument>")
+
+
 # (file name, maker, its real kind as it is said, words that must be read, if any)
 MORE_MISNAMED = {
     "word named zip": ("letter.zip", _put(lambda: _bytes_of(word)), "Word", "pack your desk"),
@@ -461,6 +469,7 @@ MORE_MISNAMED = {
     "web page named csv": ("export.csv", _put(b"<html><table><tr><td>Cairo</td><td>1250</td></tr></table></html>"), "web page", "| Cairo | 1250 |"),
     "an error named docx": ("offer.docx", _put(b'{"error": "This link has expired"}'), "plain text", "link has expired"),
     "rtf named doc": ("notice.doc", _put(rb"{\rtf1\ansi The office moves on Friday.}"), "RTF", "moves on Friday"),
+    "wiki page exported as doc": ("Plan.doc", _put(WIKI_DOC), "web page", "moves on Friday"),
     "zip named docx": ("bundle.docx", lambda p: _plain_zip(p), "zip archive", "notes.txt")}
 
 
@@ -514,8 +523,30 @@ def more_right(folder) -> dict[str, Path]:
         z.writestr("a.xhtml", "<html><body><p>Chapter one</p></body></html>")
     deck(folder / "80 pages.pdf", 80)
     _picture_word(folder / "photo.docx")
+    _form(folder / "form.pdf")
+    _mostly_blank(folder / "backs.pdf")
     _photo_deck(folder / "photos.pdf")
     return {x.name: x for x in sorted(folder.iterdir())}
+
+
+def _form(p: Path) -> None:
+    """A form whose words are all in its fields: its pages are not empty."""
+    from reportlab.pdfgen import canvas
+    c = canvas.Canvas(str(p), pagesize=(595, 842))
+    c.acroForm.textfield(name="tenant", x=60, y=700, width=300, height=20, value="Nile Foods S.A.E.")
+    c.showPage()
+    c.save()
+
+
+def _mostly_blank(p: Path) -> None:
+    """45 sheets scanned back and front as text, with only page 3 written on: a look at some pages meets none of it."""
+    from reportlab.pdfgen import canvas
+    c = canvas.Canvas(str(p), pagesize=(595, 842))
+    for i in range(45):
+        if i == 2:
+            c.drawString(60, 700, "The office moves on Friday 19 March 2027.")
+        c.showPage()
+    c.save()
 
 
 def _photo_deck(p: Path) -> None:
