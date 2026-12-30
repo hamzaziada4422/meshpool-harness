@@ -5135,6 +5135,11 @@ def _may_accuse(x, f, theirs, page, times, deck_words, known):
         return False                                             # "fees per lawyer" are not the fees
     if not f.period and (x.period or _periods_in(_level(x.label))) and f.shown and f.shown in f.label and not _periods_in(_level(f.quote)):
         return False                                             # "41 lawyers in 2023": the report says 46 and no time
+    if not f.period and f.shown and not _periods_in(_level(f.quote)) and _GOES_TO.search(_level(x.label).partition(_level(x.shown))[0]):
+        return False                                             # "the fee rises to GBP 39": the list says 35, and that is the fee of today
+    part_of = re.search(re.escape(x.shown) + r"\s*(?:of|von|de)\s+(?:the |our |all )?([a-zß-ÿ]+)", x.label)
+    if part_of and x.unit != "%" and _words_in(_level(part_of[1])) - _FILL - theirs - _words_in(_level(f"{f.label} {f.quote}")):
+        return False                                             # "2,100 hectares of wheat", where the source has 3,900 hectares under a heading about wheat
     if _when(x.period, f.period) < 2 or x.period and not f.period and len(times.get((x.words, x.unit), ())) > 1:
         return False                                             # the slide has it for several years, and the source does not say which it means
     if f.period and not x.period:
@@ -5151,7 +5156,7 @@ def _may_accuse(x, f, theirs, page, times, deck_words, known):
     if _NOT_NOW.search(mine) and not _NOT_NOW.search(their_text) or _NOT_NOW.search(their_text) and not _NOT_NOW.search(f"{mine} {x.said} {page.title}"):
         return False
     places = (x.words | x.more) & _PLACES or page.words & _PLACES - page.places.get(x.group.rpartition("/")[0], set())          # "The North leads" over a table of all regions says nothing of the row "Centre"
-    if places - their_words or their_words & _PLACES - deck_words:
+    if places - their_words or their_words & _PLACES - deck_words - (known.shared - theirs):          # what stands over all that was given is no part of it: "Rail line North"
         return False
     if f.shown and f.shown in f.label and any(g is not f and g.quote == f.quote and g.file == f.file and g.place == f.place and g.raw == x.raw and g.unit == x.unit and g.words <= x.words | x.more | f.words
                                               and _when(x.period, g.period) >= _when(x.period, f.period) for w in f.words for g, *_ in known.by_word.get(w, ())[:3000]):
@@ -5162,6 +5167,7 @@ def _may_accuse(x, f, theirs, page, times, deck_words, known):
     return not part - deck_words or (f.file, part) in known.proven          # it stands under a heading that the deck never speaks of
 
 
+_GOES_TO = re.compile(r"(?i)(?<!\w)(?:rises|goes(?: up| down)?|grows|increases|climbs|falls|drops|declines|decreases|moves|steigt|sinkt|passe|monte|baisse|ترتفع|يرتفع|تنخفض|ينخفض)\s+(?:to|auf|à|إلى)\s*(?:about |around |rund |environ |نحو )?(?:[A-Z]{3}|[€$£])?\s*$")
 _PER_WORD = re.compile(r"(?i)(?<!\w)(?:per|pro|par|je)\s+(?!cent\b|annum\b|an\b|jahr\b)([^\W\d_]{3,})")
 _PER_HEAD = re.compile(r"(?i)(?<!\w)per\s+(?!cent\b|annum\b)([^\W\d_]{3,})")          # over a chart "par pays" and "je Werk" say what the bars are
 
