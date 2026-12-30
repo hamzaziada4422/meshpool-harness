@@ -273,6 +273,19 @@ def test_code_suggests_what_it_did(monkeypatch, proj):  # noqa: F811
                         "find where errors are logged", "write tests for <filepath>"}
 
 
+def test_the_hints_follow_the_chat_when_its_mode_is_switched():
+    t, out, _ = S.make_terminal()
+    t.agent = SimpleNamespace(profile="code")
+    assert 'Try "fix the failing test' in S.idle(t, out).text()
+    t.agent = SimpleNamespace(profile="work")               # /mode work, or /resume into a Work chat
+    shot = S.idle(t, out).text()
+    assert not re.search(CODING, re.findall(r'Try "([^"\n]+)"', shot)[-1])
+
+
+def test_every_hint_fits_a_small_window():
+    assert all(R.vlen(f'Try "{h}"') <= 76 for h in T.PLACEHOLDERS + T.WORK_PLACEHOLDERS)
+
+
 def header(cwd, width=100):
     out = S.FakeTTY()
     t = T.Terminal(out=out, width=width, depth=0, interactive=True, clock=lambda: 0.0)

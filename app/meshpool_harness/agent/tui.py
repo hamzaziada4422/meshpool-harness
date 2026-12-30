@@ -103,6 +103,9 @@ MODES = ["ask", "edits", "auto"]
 SL_REFRESH_S = 10           # the status line command runs again this often while typing when its input is unchanged
 PLACEHOLDERS = ["fix the failing test in tests/", "explain how this project is organised",
                 "add a --verbose flag to the CLI", "find where errors are logged", "write tests for <filepath>"]
+WORK_PLACEHOLDERS = ["make a five-slide deck from the files in this folder", "put these figures in an Excel workbook with a chart",
+                     "summarize the PDF in this folder on one page", "compare the two spreadsheets and list what changed",
+                     "write a one-page memo from my notes"]
 
 HELP_TIPS = ["End a line with \\ (or press Alt+Enter) for a new line. Esc stops the agent while it works.",
              "Shift+Tab cycles access: ask, accept edits, full access.",
@@ -1127,7 +1130,8 @@ class Terminal:
         if not pre and getattr(self, "stash", "") and getattr(self, "stash_used", False):
             pre, self.stash, self.stash_used = self.stash, "", False   # the stashed prompt comes back after a send
         b = Buffer(document=Document(pre, len(pre)))
-        s = {"b": b, "sel": 0, "note": "", "hint": PLACEHOLDERS[len(self.history) % len(PLACEHOLDERS)], "search": None}
+        hints = WORK_PLACEHOLDERS if getattr(self.agent, "profile", "") == "work" else PLACEHOLDERS
+        s = {"b": b, "sel": 0, "note": "", "hint": hints[len(self.history) % len(hints)], "search": None}
         h = len(self.history)
         draft = ""
         last_c = 0.0
