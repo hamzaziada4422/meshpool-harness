@@ -3228,7 +3228,11 @@ class Session:
                             data_rule=outside or not own_text and bool(getattr(self.agent, "_style", lambda: False)()),
                             # Pi: the office rules ride on the message that asks for a file (capabilities.note),
                             # not on every chat's first message
-                            office=tools == "all" or (bool(getattr(self.agent, "office_on", False)) and not caps))
+                            # A Code chat of meshpool's own agent gets them with a message about an office file
+                            # (core.send, a moment from now): no tool is named before it is there.
+                            office=tools == "all" and (outside or self.agent.profile != "code" or bool(caps) or bool(
+                                re.search(r"\.(?:docx?|xlsx?|pptx?|pdf)\b", asked_for, re.I)))
+                            or bool(getattr(self.agent, "office_on", False)) and not caps)
 
                         def spend_ctx(pid=pid, ex=ex):
                             self.ctx_pending = False

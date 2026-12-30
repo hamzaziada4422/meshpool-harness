@@ -239,3 +239,20 @@ def test_a_code_chat_is_told_of_no_office_tool_it_does_not_have(proj, monkeypatc
 def test_a_wish_for_a_report_gets_the_office_tools_in_any_language(proj, monkeypatch, text, kind):  # noqa: F811
     listed, _ = sent(proj, monkeypatch, text, kind)
     assert "edit_office_file" in listed or "make_document" in listed, listed
+
+
+def test_the_tools_and_their_notes_come_with_the_message_that_wants_a_file(proj, monkeypatch):  # noqa: F811
+    """A Code chat that began with code is told of the office tools when it gets them: with a later wish, and at once
+    when the first message names an office file."""
+    m = Model(monkeypatch, [])
+    s = chat(proj, KINDS[1])
+    s.agent.mcp = OfficeMCP(proj, s.id)
+    office = {f"mcp__meshpool_office__{k}" for k in ("edit_office_file", "make_deck")}
+    assert "edit_office_file" not in ask(s, m, "fix the failing test in cart.py")
+    said = ask(s, m, "Rédige un rapport Word sur les ventes")
+    assert "make_document" in said and office <= {t["function"]["name"] for t in m.bodies[-1]["tools"]}
+    m2 = Model(monkeypatch, [])
+    s2 = chat(proj, KINDS[1])
+    s2.agent.mcp = OfficeMCP(proj, s2.id)
+    assert "edit_office_file" in ask(s2, m2, "what is the total in sales.xlsx")
+    assert office <= {t["function"]["name"] for t in m2.bodies[0]["tools"]}
