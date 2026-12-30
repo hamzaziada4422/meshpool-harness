@@ -5,6 +5,8 @@ from __future__ import annotations
 import json
 import os
 import re
+import shutil
+import subprocess
 import sys
 import threading
 import time
@@ -53,13 +55,13 @@ def _hand(path, rows=ROWS, words="", head=HEAD):
     return path
 
 
-def _turn(work, run, sent=("accounts.csv",), session=None, scope=""):
+def _turn(work, run, sent=("accounts.csv",), session=None, scope="", **more):
     """look, tell and close as the gate calls them: (report, the told text, the line under the reply)."""
     from meshpool_harness import deck_trace as DT
     CK.begin(run)
     since = time.time() - 60
     report = OF.review(work, since, render=False, sent=[str(work / n) for n in sent])
-    DT.look(report, work, since, sent=[str(work / n) for n in sent], scope=scope)
+    DT.look(report, work, since, sent=[str(work / n) for n in sent], scope=scope, **more)
     told = DT.tell(report)
     DT.close(report, session or work.parent / f"session-{run}")
     return report, told, CK.summary(run)["line"]
@@ -239,12 +241,19 @@ def test_swapped_rows_are_four_wrong_figures(home):
 
 
 def _said_in_arabic(line):
-    """What the page does with the line (chkSay in ui/app.js)."""
-    d = APP / "meshpool_harness" / "ui" / "strings"
-    en, ar = (json.loads((d / f"{x}.json").read_text(encoding="utf-8")) for x in ("en", "ar"))
-    for k in sorted((k for k in en if k.startswith("chk.")), key=lambda k: -len(en[k])):
-        line = line.replace(en[k], ar[k])
-    return line
+    """What the page does with the line: chkSay of ui/app.js itself, run in node with the real strings."""
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("no node")
+    ui = APP / "meshpool_harness" / "ui"
+    en, ar = (json.loads((ui / "strings" / f"{x}.json").read_text(encoding="utf-8")) for x in ("en", "ar"))
+    page = (ui / "app.js").read_text(encoding="utf-8")
+    code = "\n".join(re.search(rf"^const {n} = .*$", page, re.M)[0] for n in ("CHK_KEYS", "chkPart", "chkSay"))
+    prog = (f"globalThis.window = globalThis; globalThis.document = {{documentElement: {{}}}}; window.MP_STRINGS = {json.dumps({'lang': 'ar', 'en': en, 'cur': ar})};\n" + (ui / "i18n.js").read_text(encoding="utf-8")
+            + f"\n{code}\nprocess.stdout.write(chkSay({json.dumps(line)}));")
+    out = subprocess.run([node, "-"], input=prog, capture_output=True, text=True, timeout=30, encoding="utf-8")
+    assert out.returncode == 0, out.stderr[-800:]
+    return out.stdout
 
 
 def test_the_line_is_said_in_arabic_too(home):
@@ -275,3 +284,313 @@ def test_look_never_raises(home):
     DT.look({"files": [{"file": "Year.pptx", "fails": [], "unchecked": [], "error": ""}]}, home / "work", 0)
     DT.look({"files": [{"file": "gone.pptx", "fails": [], "unchecked": [], "error": ""}]}, home / "work", 0)
     DT.look({}, home / "work", 0)
+
+
+# ------------------------------------------------------------------------------- whose word counts
+LINE = "The coast took 37% of all loads"
+
+
+def _figures(report, name="Year.pptx"):
+    return next(f["figures"] for f in report["files"] if f["file"] == name)
+
+
+@pytest.mark.parametrize("ask", ["Use EUR 8.8m for Revenue in 2026, the file is old.", "please take 8.8 as revenue for 2026", "Revenue 2026 is EUR 8.8m"])
+def test_what_the_person_wrote_is_a_source_and_beats_the_file(home, ask):
+    """37% stands only in the chat; and "use EUR 8.8m" is the person's own word against the file's 8.94. The line names both."""
+    work = home / "work"
+    _csv(work)
+    _hand(work / "Year.pptx", BAD, words=LINE)
+    report, told, line = _turn(work, "w1", words=f"Make the deck. The coast took 37% of all loads. {ask}")
+    assert not _wrongs(report) and told == "" and "All 9 figures traced. Two sources differ on slide 1: the chat was used, not accounts.csv." in line, line
+
+
+@pytest.mark.parametrize("ask", ["The 8.8 on slide 1 is odd", "EBITDA for 2026 is 8.8", "Use 8.8 for Revenue in 2025"])
+def test_another_figure_in_the_chat_does_not_excuse_a_wrong_one(home, ask):
+    work = home / "work"
+    _csv(work)
+    _hand(work / "Year.pptx", BAD)
+    report, _, _ = _turn(work, "w1b", words=ask)
+    assert len(_wrongs(report)) == 1
+
+
+def test_the_chat_alone_never_says_that_a_figure_is_wrong(home):
+    work = home / "work"
+    _hand(work / "Year.pptx", BAD)
+    report, _, line = _turn(work, "w2", sent=(), words="Revenue 2026 was EUR 8.94m. EBITDA 2026 was EUR 1.6m. Net debt 2026 was EUR 2.8m.")
+    assert not _wrongs(report) and "Look at slide 1" in line, line
+
+
+def test_a_web_page_is_a_source_but_never_accuses(home):
+    work = home / "work"
+    _hand(work / "Year.pptx", BAD, words=LINE)
+    report, told, _ = _turn(work, "w3", sent=(), heard=[("https://example.com/loads", "The coast took 37% of all loads.\nRevenue 2026: 8.94")])
+    assert not _wrongs(report) and "37%" not in told and "8.8" in told
+    row = next(r for r in _figures(report)["rows"] if r["shown"] == "37%")
+    assert row["state"] == "traced" and row["source"] == "https://example.com/loads"
+
+
+def test_a_note_the_agent_wrote_itself_proves_nothing(home):
+    """The model writes 37% into notes.md and the same 37% on the slide: it stands twice and comes from nowhere."""
+    work = home / "work"
+    _csv(work)
+    _hand(work / "Year.pptx", words=LINE)
+    (work / "notes.md").write_text(LINE + "\n", encoding="utf-8")
+    _, told, line = _turn(work, "w4")
+    assert "8 of 9 figures traced. Look at slide 2." in line and "37%" in told
+
+
+def test_a_workbook_made_in_this_turn_may_accuse(home):
+    work = home / "work"
+    book(work / "model.xlsx", [HEAD, ["Revenue", 7.62, 8.94], ["EBITDA", 1.21, 1.63], ["Net debt", 3.08, 2.79], ["Capital spending", 0.41, 0.68]])
+    _hand(work / "Year.pptx", BAD)
+    report, _, _ = _turn(work, "w5", sent=())
+    assert len(_wrongs(report)) == 1 and "model.xlsx" in _wrongs(report)[0]
+
+
+def test_a_file_of_the_folder_accuses_only_when_the_deck_comes_from_it(home):
+    work = home / "work"
+    _csv(work)
+    _hand(work / "Year.pptx", BAD)
+    report, _, _ = _turn(work, "w6", sent=())
+    assert len(_wrongs(report)) == 1                                     # seven other figures stand in it under their names
+    (work / "accounts.csv").unlink()
+    _csv(work, "EUR m,2025,2026\nRevenue,3.10,3.30\nEBITDA,0.45,0.50\n", "other shop.csv")
+    report, _, line = _turn(work, "w7", sent=())
+    assert not _wrongs(report) and "All" not in line
+
+
+def test_the_newer_copy_of_a_file_is_the_one_that_counts(home):
+    """The person sends model.xlsx, the turn corrects it in the folder, and the deck follows the corrected one."""
+    work, sent = home / "work", home / "sent"
+    sent.mkdir()
+    was = [HEAD, ["Revenue", 7.62, 8.10], ["EBITDA", 1.21, 1.63], ["Net debt", 3.08, 2.79], ["Capital spending", 0.41, 0.68]]
+    _old(book(sent / "model.xlsx", was))
+    book(work / "model.xlsx", [was[0], ["Revenue", 7.62, 8.94], *was[2:]])
+    _hand(work / "Year.pptx")
+    report, _, line = _turn(work, "w8", sent=(str(sent / "model.xlsx"),))
+    assert not _wrongs(report) and "All 8 figures traced" in line and "differ" not in line, line
+
+
+def test_an_email_the_person_sent_is_read(home):
+    work = home / "work"
+    (work / "loads.eml").write_text("From: a@example.com\nTo: b@example.com\nSubject: Loads\nContent-Type: text/plain; charset=utf-8\n\n" + LINE + ".\n", encoding="utf-8")
+    _old(work / "loads.eml")
+    _csv(work)
+    _hand(work / "Year.pptx", words=LINE)
+    report, told, line = _turn(work, "w9", sent=("accounts.csv", "loads.eml"))
+    assert told == "" and "All 9 figures traced" in line, (line, _figures(report)["why_unread"])
+
+
+def test_a_picture_is_read_on_this_computer_and_never_accuses(home, monkeypatch):
+    """No picture reader is installed where the tests run, so its text is given here. The real one is not tested by this."""
+    from PIL import Image
+
+    from meshpool_harness import ocr
+    work = home / "work"
+    Image.new("RGB", (80, 40), "white").save(work / "board.png")
+    _old(work / "board.png")
+    _csv(work)
+    _hand(work / "Year.pptx", words=LINE)
+    _, told, line = _turn(work, "w10", sent=("accounts.csv", "board.png"))
+    assert "board.png could not be read" in line and "37%" in told
+    monkeypatch.setattr(ocr, "available", lambda: True)
+    monkeypatch.setattr(ocr, "describe", lambda *a, **k: LINE + "\nRevenue 2026: 9.94")
+    report, told, line = _turn(work, "w11", sent=("accounts.csv", "board.png"))
+    assert not _wrongs(report) and told == "" and "All 9 figures traced" in line and "could not be read" not in line, line
+    row = next(r for r in _figures(report)["rows"] if r["shown"] == "37%")
+    assert row["source"] == "board.png" and "picture" in row["place"]
+
+
+# ------------------------------------------------------------------------------- what was there before this turn
+def test_what_stood_in_the_persons_deck_is_counted_and_not_sent_back(home):
+    work = home / "work"
+    _csv(work)
+    before = _hand(home / "before.pptx", BAD, words=LINE).read_bytes()
+    _hand(work / "Year.pptx", BAD, words=LINE + " and the north 12%")
+    report, told, line = _turn(work, "b1", was=lambda p: before if Path(p).name == "Year.pptx" else None, there=("Year.pptx",))
+    assert not _wrongs(report), "8.8 was the person's own"
+    assert "12%" in told and "37%" not in told and "7 of 10 figures traced. Look at slides 1 and 2." in line, (told, line)
+
+
+def test_a_wrong_figure_put_into_the_persons_deck_is_sent_back(home):
+    work = home / "work"
+    _csv(work)
+    before = _hand(home / "before.pptx").read_bytes()
+    _hand(work / "Year.pptx", BAD)
+    report, _, _ = _turn(work, "b2", was=lambda p: before, there=("Year.pptx",))
+    assert len(_wrongs(report)) == 1
+
+
+def test_a_follow_up_does_not_ask_the_same_again(home):
+    work = home / "work"
+    _csv(work)
+    _hand(work / "Year.pptx", words=LINE)
+    _, first, _ = _turn(work, "b3", session=home / "session", kept=home / "session")
+    _hand(work / "Year.pptx", words=LINE + " and the north 12%")
+    _, second, line = _turn(work, "b4", session=home / "session", kept=home / "session")
+    assert "37%" in first and "37%" not in second and "12%" in second and "8 of 10 figures traced" in line
+
+
+# ------------------------------------------------------------------------------- the line, further
+def test_two_sources_that_differ_are_named(home):
+    work = home / "work"
+    _csv(work)
+    _csv(work, CSV.replace("8.94", "9.40"), "board.csv")
+    _hand(work / "Year.pptx")
+    report, _, line = _turn(work, "l1", sent=("accounts.csv", "board.csv"))
+    assert not _wrongs(report) and "Two sources differ on slide 1: accounts.csv was used, not board.csv." in line, line
+    assert "all good" not in CK.footer("", CK.summary("l1"))[0]
+
+
+def test_a_deck_without_figures_has_no_line(home):
+    work = home / "work"
+    _csv(work)
+    prs = Presentation()
+    prs.slides.add_slide(prs.slide_layouts[5]).shapes.title.text = "What comes next"
+    prs.save(str(work / "Year.pptx"))
+    _, told, line = _turn(work, "l2")
+    assert told == "" and "traced" not in line and "source" not in line
+
+
+def test_a_look_that_breaks_is_said_and_claims_nothing(home, monkeypatch):
+    from meshpool_harness import deck_trace as DT
+    work = home / "work"
+    _csv(work)
+    _hand(work / "Year.pptx", words="A page only this test has 41%")
+
+    def broken(*a, **k):
+        raise RuntimeError("broken on purpose")
+    monkeypatch.setattr(DT.lib(), "_trace", broken)
+    _, _, line = _turn(work, "l3")
+    assert "Not checked" in line and "where the figures come from" in line and "figures traced" not in line
+    assert "all good" not in CK.footer("", CK.summary("l3"))[0]
+
+
+def test_stop_goes_through(home, monkeypatch):
+    from meshpool_harness import deck_trace as DT
+    from meshpool_harness.agent.core import Interrupted
+    work = home / "work"
+    _csv(work)
+    _hand(work / "Year.pptx", words="Another page only this test has 42%")
+
+    def stopped(*a, **k):
+        raise Interrupted()
+    monkeypatch.setattr(DT.lib(), "_trace", stopped)
+    with pytest.raises(Interrupted):
+        _turn(work, "l4")
+
+
+def test_the_last_count_of_a_deck_is_the_one_that_stands(home):
+    CK.begin("l5")
+    CK.traced("Year.pptx", 9, 8, [2], [2], lines=["Slide 2: the figure 37% was not found in a source"])
+    CK.traced("Year.pptx", 9, 9)
+    sm = CK.summary("l5")
+    assert "All 9 figures traced." in sm["line"] and "8 of 9" not in sm["line"] and not sm["details"]
+
+
+LINES = [(dict(total=43, done=43), "All 43 figures traced.", True),
+         (dict(total=43, done=41, slides=[4, 7], open_slides=[4, 7]), "41 of 43 figures traced. Look at slides 4 and 7.", False),
+         (dict(total=43, done=30, slides=[2, 3, 4, 5, 9, 12], open_slides=[2]), "30 of 43 figures traced. Look at slides 2-5, 9 and 12.", False),
+         (dict(total=1, done=1), "1 of 1 figures traced.", True),
+         (dict(total=43, done=0, slides=[4], open_slides=[4]), "0 of 43 figures traced. Look at slide 4.", False),
+         (dict(total=43, done=0, source=False), "The figures were not traced: there was no source to compare them with.", False),
+         (dict(total=43, done=0, source=False, unread=["a.xlsx"]), "The figures were not traced. a.xlsx could not be read.", False),
+         (dict(total=43, done=43, unread=[f"{k}.xlsx" for k in "abcdef"]), "a.xlsx could not be read. b.xlsx could not be read. c.xlsx could not be read. 3 more files could not be read.", False),
+         (dict(total=43, done=43, partly=["a.pdf"]), "All 43 figures traced. a.pdf could only be read in part.", False),
+         (dict(total=43, done=43, differ=[([2], "a.md", "b.md")]), "Two sources differ on slide 2: a.md was used, not b.md.", False)]
+
+
+@pytest.mark.parametrize("look", ["", "Checked as someone opening this file: found nothing to fix."])
+@pytest.mark.parametrize("n", range(len(LINES)))
+def test_the_line_and_the_footer_in_both_languages(home, n, look):
+    had, said, clean = LINES[n]
+    CK.begin(f"m{n}")
+    CK.passed("office_structure", "Year.pptx opens cleanly", 1, "Year.pptx")
+    CK.traced("Year.pptx", **had)
+    short, full = CK.footer(look, CK.summary(f"m{n}"))
+    assert said in full and full.count("traced") == 1, full
+    assert ("all good" in short) == clean and (clean or "nothing to fix" not in full), (short, full)
+    for text in (short, full):
+        arabic = _said_in_arabic(text)
+        assert not re.search(r"[A-Za-z]{3,}|[{}]", re.sub(r"\b[a-f]\.\w+|Year\.pptx|PowerPoint", "", arabic)), arabic
+
+
+# ------------------------------------------------------------------------------- the record, further
+def test_words_that_look_like_a_formula_stay_words_in_the_record(home):
+    import openpyxl
+    work = home / "work"
+    _csv(work, CSV + '"=HYPERLINK(""http://example.com"",""x"")",0.5,0.9\n')
+    _hand(work / "Year.pptx", [*ROWS, ['=HYPERLINK("http://example.com","x")', "0.5", "0.9"]])
+    _turn(work, "k1", session=home / "session")
+    ws = openpyxl.load_workbook(home / "session" / "figures" / "Year.xlsx").active
+    cells = [c for r in ws.iter_rows() for c in r]
+    assert any("HYPERLINK" in str(c.value) for c in cells) and not any(c.data_type == "f" for c in cells)
+
+
+def test_two_decks_of_one_name_keep_two_records(home):
+    work = home / "work"
+    _csv(work)
+    for d in ("north", "south"):
+        (work / d).mkdir()
+        _hand(work / d / "Year.pptx", BAD if d == "south" else ROWS)
+    _, _, line = _turn(work, "k2", session=home / "session")
+    assert sorted(x.name for x in (home / "session" / "figures").glob("*.json")) == ["north - Year.json", "south - Year.json"]
+    assert "north/Year.pptx: All 8 figures traced." in line and "south/Year.pptx: 7 of 8 figures traced." in line, line
+
+
+def test_an_arabic_deck_has_an_arabic_record(home):
+    import openpyxl
+    work = home / "work"
+    _csv(work, "مليون يورو,2025,2026\nالإيرادات,7.62,8.94\nصافي الدين,3.08,2.79\n")
+    _hand(work / "Year.pptx", [["الإيرادات", "7.6", "8.9"], ["صافي الدين", "3.1", "2.8"]], head=["مليون يورو", "2025", "2026"])
+    _, _, line = _turn(work, "k3", session=home / "session")
+    ws = openpyxl.load_workbook(home / "session" / "figures" / "Year.xlsx").active
+    assert ws.sheet_view.rightToLeft and ws["A1"].value == "الشريحة" and "All 4 figures traced" in line, line
+
+
+def test_the_deck_that_was_to_be_changed_does_not_accuse(home):
+    """Last year's deck is sent to be brought up to date: its old figures are what was to change."""
+    work, sent = home / "work", home / "sent"
+    sent.mkdir()
+    _old(_hand(sent / "Year.pptx", [["Revenue", "6.9", "7.7"], ["EBITDA", "1.0", "1.1"], ["Net debt", "3.4", "3.3"], ["Capital spending", "0.3", "0.5"]]))
+    _csv(work)
+    _hand(work / "Year.pptx")
+    report, _, line = _turn(work, "d1", sent=("accounts.csv", str(sent / "Year.pptx")))
+    assert not _wrongs(report) and "All 8 figures traced" in line, (_wrongs(report), line)
+
+
+OTHER_PLACES = {"years swapped": [["Revenue", "8,940", "7,620"], ["EBITDA", "1,630", "1,210"], ["Net debt", "2,790", "3,080"]],
+                "one name on another row": [["EBITDA", "7,620", "8,940"], ["Net debt", "3,080", "2,790"]],
+                "one figure copied down": [["Revenue", "7,620", "8,940"], ["EBITDA", "1,210", "8,940"], ["Net debt", "3,080", "2,790"]]}
+
+
+@pytest.mark.parametrize("name", OTHER_PLACES)
+def test_figures_in_other_places_are_no_match_and_are_wrong(home, name):
+    work = home / "work"
+    book(work / "model.xlsx", THOUSANDS)
+    _hand(work / "Year.pptx", OTHER_PLACES[name], head=THOUSANDS[0])
+    CK.begin("p1")
+    FM.record([work / "model.xlsx"], [work / "Year.pptx"])
+    assert "match the workbook" not in CK.summary("p1")["line"]
+    report, _, line = _turn(work, "p2", sent=("model.xlsx",))
+    assert _wrongs(report) and "All" not in line
+
+
+def test_a_right_deck_and_a_right_memo_are_both_said(home):
+    """The memo keeps the check it had; the deck has its count."""
+    work = home / "work"
+    book(work / "model.xlsx", THOUSANDS)
+    (work / "memo.md").write_text("Revenue rose from 7,620 to 8,940.\n", encoding="utf-8")
+    _hand(work / "Year.pptx", [["Revenue", "7,620", "8,940"], ["EBITDA", "1,210", "1,630"]], head=THOUSANDS[0])
+    CK.begin("p3")
+    FM.record([work / "model.xlsx"], [work / "memo.md", work / "Year.pptx"])
+    assert "match the workbook" in CK.summary("p3")["line"]
+    report, _, line = _turn(work, "p4", sent=("model.xlsx",))
+    assert not _wrongs(report) and "All 4 figures traced" in line
+
+
+@pytest.mark.parametrize("slides, en, ar", [([3], "(slide 3)", "(الشريحة 3)"), ([4, 2, 2], "(slides 2 and 4)", "(الشرائح 2 و4)"), ([1, 12, 5], "(slides 1, 5 and 12)", "(الشرائح 1، 5 و12)")])
+def test_the_note_names_every_slide_once(home, slides, en, ar):
+    fails = [{"rule": "figure:wrong", "message": f"Slide {n}: Revenue, 2026: the slide says 8.8, a.csv says 8.94", "scope": "content", "n": 1} for n in slides]
+    report = {"files": [{"file": "Year.pptx", "tool": "check_deck", "fails": fails, "unchecked": [], "error": ""}]}
+    assert en in OF.answer_note(report, "en") and ar in OF.answer_note(report, "ar")
