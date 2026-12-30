@@ -35,7 +35,7 @@ def outputs(b: Book, m=None) -> list:
     checks = {s for s in b.sheets if W._has(s, W.CHECK)}
     heads = {h.cell.key for side in (b.head_rows, b.head_cols) for hs in side.values() for g in hs.values() for h in g.values() if h.cell is not None and h.period}
     high, read, front = _heights(b, m), _read(b, m, checks), _front(b, checks)
-    top, named = max(high.values(), default=0) or 1, _named(b)
+    top, named = max(high.values(), default=0) or 1, b.names.cells()
     lines: dict = defaultdict(list)
     some = [x for x in b.formulas if x.sheet not in checks and x.key not in heads and high.get(x.key) and (x.num or _failed(x))]
     last = _last(b)
@@ -112,19 +112,6 @@ def _front(b: Book, checks: set) -> set:
     return takes - gives
 
 
-def _named(b: Book) -> set:
-    """The cells the workbook has given a name."""
-    out = set()
-    for dest in b.names.values():
-        try:
-            n = ref(dest, "")
-        except (ValueError, IndexError, TypeError):
-            continue
-        if n[2:4] == n[4:6]:
-            out.add(n[1:4])
-    return out
-
-
 def _failed(x: Cell) -> bool:
     return isinstance(x.v, str) and x.v.startswith("#")
 
@@ -198,7 +185,7 @@ def _new_cell(b: Book, fix: dict) -> tuple:
         return None, "the repair is not a formula or a value"
     if x.f:
         try:
-            x.tree = _Parser(x.f[1:], x.sheet, b.names).whole()
+            x.tree = _Parser(x.f[1:], x.sheet, b.names, (x.r, x.c)).whole()
         except (Unsupported, RecursionError, ValueError, IndexError):
             return None, f"the repair of {x.where} can't be worked out here"
         x.refs = tuple(b._clip(n) for n in walk(x.tree) if n[0] == "r")

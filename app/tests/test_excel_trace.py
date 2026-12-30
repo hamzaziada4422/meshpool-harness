@@ -6,7 +6,7 @@ import re
 import pytest
 from openpyxl.chart import LineChart, Reference
 from openpyxl.workbook.defined_name import DefinedName
-from openpyxl.worksheet.formula import ArrayFormula
+from openpyxl.worksheet.formula import ArrayFormula, DataTableFormula
 from openpyxl.worksheet.table import Table
 
 import audit_books as A
@@ -96,7 +96,7 @@ def test_no_formula_is_called_a_typed_input(name, tmp_path):
     text = _trace(tmp_path, make(), cell, depth=6)
     wb = load_workbook(tmp_path / "m.xlsx")
     for line in text.splitlines():
-        m = re.match(r"\s*(.+?)!([A-Z]{1,3}\d+)\b.*\(typed input\)", line)
+        m = re.match(r"\s*(.+?)!([A-Z]{1,3}\d+)\b.*\(typed (?:input|text)\)", line)
         if m:
             assert wb[m[1].strip("'").replace("''", "'")][m[2]].data_type != "f", line
 
@@ -151,3 +151,159 @@ def test_a_workbook_with_a_chart_opens_in_every_tool(tmp_path):
     ch.add_data(Reference(wb["Model"], min_col=1, max_col=4, min_row=7), from_rows=True)
     wb["Model"].add_chart(ch, "F2")
     assert _names(_trace(tmp_path, wb, "Summary!B1"), "Model!D7")
+
+
+# ------------------------------------------------------------------------------------------------ other files with the same kinds of reference
+def _name(owner, name, text):
+    owner.defined_names[name] = DefinedName(name, attr_text=text)
+
+
+def _sales():
+    """French: a table with a totals row, read by its headings, and a rate that is only a name."""
+    wb = A.book(Ventes=[("Article", "Quantité", "Prix HT", "Montant HT", "TVA")],
+                Synthèse=[("Total HT", "=SUM(tVentes[Montant HT])"), ("TVA", "=SUM(tVentes[TVA])"), ("Total TTC", "=B1+B2"),
+                          ("Part du pain", '=SUMIFS(tVentes[Montant HT],tVentes[Article],"Pain")/B1')])
+    ws = wb["Ventes"]
+    for a, q, p in (("Pain", 120, 1.2), ("Croissant", 80, 1.4), ("Tarte", 12, 18), ("Café", 200, 2.1)):
+        ws.append([a, q, p, "=tVentes[[#This Row],[Quantité]]*tVentes[[#This Row],[Prix HT]]", "=tVentes[[#This Row],[Montant HT]]*taux_tva"])
+    ws.append(["Total", None, None, "=SUBTOTAL(109,tVentes[Montant HT])", "=SUBTOTAL(109,tVentes[TVA])"])
+    ws.add_table(Table(displayName="tVentes", ref="A1:E6", totalsRowCount=1))
+    _name(wb, "taux_tva", "0.055")
+    return wb
+
+
+def _arabic_sales():
+    wb = A.book(**{"المبيعات": [("الصنف", "الكمية", "السعر", "القيمة")],
+                   "الملخص": [("إجمالي القيمة", "=SUM(جدول[القيمة])"), ("متوسط السعر", "=B1/SUM(جدول[الكمية])")]})
+    ws = wb["المبيعات"]
+    for a, q, p in (("خبز", 120, 1.2), ("كعك", 80, 1.4), ("قهوة", 12, 18), ("شاي", 200, 2.1)):
+        ws.append([a, q, p, "=جدول[[#This Row],[الكمية]]*جدول[[#This Row],[السعر]]"])
+    ws.add_table(Table(displayName="جدول", ref="A1:D5"))
+    return wb
+
+
+def _case_row(formula):
+    def make():
+        wb = A.small()
+        i = wb["Inputs"]
+        for r in (["Cases", "Low", "Base", "High"], ["Growth by case", .05, .1, .15], ["Case number", 2]):
+            i.append(r)
+        i["B2"] = formula
+        return wb
+    return make
+
+
+def _data_table():
+    """Net against growth, as Excel keeps a data table: the formula in the first cell, plain figures in the others."""
+    wb = A.small()
+    i = wb["Inputs"]
+    i["D1"], i["E1"], i["E2"] = "Growth", "Net 2027", "=Summary!B1"
+    for k, (g, v) in enumerate(((.05, 21.0), (.1, 23.475), (.15, 26.0))):
+        i.cell(3 + k, 4, g)
+        i.cell(3 + k, 5, v)
+    i["E3"] = DataTableFormula(ref="E3:E5", dt2D=False, dtr=False, r1="B2")
+    return wb
+
+
+def _spread():
+    """One array formula over three years: only its first cell holds a formula in the file."""
+    wb = A.small()
+    m = wb["Model"]
+    m["B3"], m["C3"], m["D3"] = ArrayFormula("B3:D3", "=B2:D2*Inputs!$B$3"), 33, 36.3
+    return wb
+
+
+def _units(formula="=SUM('Unit 1:Unit 3'!G4)"):
+    def make():
+        wb = A.big(3, 6, 4)
+        wb["Summary"]["A3"], wb["Summary"]["B3"] = "Revenue 2025, all units", formula
+        return wb
+    return make
+
+
+def _own_names():
+    """The same name on three sheets, each with a cell of its own."""
+    wb = A.big(3, 6, 4)
+    for u in (1, 2, 3):
+        ws = wb[f"Unit {u}"]
+        _name(ws, "cost", f"'Unit {u}'!$J$1")
+        ws["I1"], ws["J1"] = "Cost a unit", .01 * u
+        for row in ws.iter_rows(min_row=5, max_row=8, min_col=2, max_col=7):
+            for c in row:
+                c.value = c.value.replace("Inputs!$B$5", "cost")
+    wb["Inputs"]["A5"] = wb["Inputs"]["B5"] = None
+    return wb
+
+
+def _sheet_like_a_cell(name):
+    return lambda: _renamed(A.small(), name)
+
+
+# name: (workbook, the cell to trace, what the tree must name, what it must not name)
+OTHERS = {
+    "a French table with a totals row": (_sales, "Synthèse!B4", ("Ventes!D2:D5", "Ventes!A5", "Ventes!B2", "Ventes!C5"), ("Ventes!D6",)),
+    "the totals row of a table": (_sales, "Ventes!D6", ("Ventes!D2", "Ventes!D5"), ()),
+    "a name that holds a rate": (_sales, "Ventes!E3", ("taux_tva is 0.055", "Ventes!D3"), ()),
+    "an Arabic table": (_arabic_sales, "الملخص!B2", ("المبيعات!D2", "المبيعات!B5", "المبيعات!C3"), ()),
+    "several columns of a table": (_table("=SUM(tab[[Qty]:[Price]])"), "Summary!B3", ("T!B2:C5", "T!B2", "T!C5"), ("T!D2",)),
+    "a sheet named like a year": (_sheet_like_a_cell("2027"), "Summary!B1", ("2027!D7", "2027!D3", "Inputs!B3"), ()),
+    "a sheet named like a cell": (_sheet_like_a_cell("AB12"), "Summary!B1", ("AB12!D7", "AB12!D3", "Inputs!B3"), ()),
+    "a sheet with brackets and an ampersand": (_sheet_like_a_cell("P&L (USD m)"), "Summary!B1", ("P&L (USD m)!D7", "P&L (USD m)!D3"), ()),
+    "several whole rows": (_with("=SUM(Model!$5:$6)"), "Summary!B3", ("Model!B5", "Model!D6"), ("Model!B7",)),
+    "a name for a whole column": (_with("=SUM(rates)", rates="Inputs!$B:$B"), "Summary!B3", ("Inputs!B2", "Inputs!B4"), ()),
+    "a name with a formula in it": (_with("=net_sum/3", net_sum="SUM(Model!$B$7:$D$7)"), "Summary!B3", ("Model!B7", "Model!D7"), ()),
+    "a name each sheet has for itself": (_own_names, "'Unit 2'!C6", ("Unit 2!J1", "Unit 2!C4"), ("Unit 1!J1", "Unit 3!J1")),
+    "a sum through several sheets": (_units(), "Summary!B3", ("Unit 1!G4", "Unit 2!G4", "Unit 3!G4"), ()),
+    "a cell inside an array formula": (_spread, "Model!C3", ("array formula in Model!B3:D3", "Model!B2", "Inputs!B3"), ()),
+    "a cell inside a data table": (_data_table, "Inputs!E4", ("data table in Inputs!E3:E5", "Inputs!B2", "Summary!B1", "Model!D7"), ()),
+    "steps that LET names": (_with("=_xlfn.LET(_xlpm.r,Model!D2,_xlpm.n,Model!D7,_xlpm.n/_xlpm.r)"), "Summary!B3", ("Model!D2", "Model!D7"), ()),
+    "OFFSET, with the cell it takes today": (_case_row("=OFFSET($A$7,0,$B$8)"), "Inputs!B2", ("Inputs!B8", "today it takes Inputs!C7", "OFFSET picks its cells"), ()),
+    "INDIRECT, with the cell it takes today": (_case_row('=INDIRECT("Inputs!"&"B"&(B8+5))'), "Inputs!B2", ("Inputs!B8", "today it takes Inputs!B7"), ()),
+    "INDIRECT by row and column, which is only named": (_case_row('=INDIRECT("Inputs!R7C"&(B8+1),FALSE)'), "Inputs!B2", ("Inputs!B8", "INDIRECT picks its cells"), ()),
+}
+
+
+def _plain(text):
+    return text.replace("''", "\0").replace("'", "").replace("\0", "'")
+
+
+@pytest.mark.parametrize("name", OTHERS)
+def test_the_audit_says_nothing_about_right_files_with_them(name, tmp_path):
+    from engines.sheets import shake
+    OTHERS[name][0]().save(tmp_path / "m.xlsx")
+    found, note = shake.check(str(tmp_path / "m.xlsx"))
+    assert A.told(found) == []
+    assert "syntax" not in note, note
+
+
+# formulas written in ways a program or a person can leave in a file: (what stands in Summary!B3, the references it reads)
+WAYS = [
+    ("= SUM( Model!B2 : D2 )", ["Model!B2:D2"]),
+    ("=SUM(MODEL!b2:$D$2)", ["Model!B2:D2"]),
+    ("=SUM(Model!B2:Model!D2)", ["Model!B2:D2"]),
+    ("=Model!B2:Model!B4 Model!A3:D3", ["Model!B3"]),
+    ("=SUM((Model!B2:D2,Model!B3:D3))", ["Model!B2:D2", "Model!B3:D3"]),
+    ("=Model!$B$2:INDEX(Model!$B:$B,4)", ["Model!B2", "Model!B1:B7"]),
+    ("=SUM(Model:Summary!B2)", ["Model!B2", "Summary!B2"]),
+    ("=VLOOKUP(A1,Model!A:D,4,0)", ["Summary!A1", "Model!A1:D7"]),
+    ("=SUM(LARGE(Model!B7:D7,{1,2}))", ["Model!B7:D7"]),
+    ("=SUM(tab)", ["T!A2:D5"]),
+    ("=SUM(tab[#All])", ["T!A1:D5"]),
+    ("=tab[[#Headers],[Qty]]", ["T!B1"]),
+    ("=moves*2", ["Model!C5"]),                                    # a name without $ counts from the cell that uses it
+    ("=stays*2", ["Model!B2"]),
+    ('=IF(word="Base",Model!B2,Model!B3)', ["Model!B2", "Model!B3"]),
+]
+
+
+@pytest.mark.parametrize("formula, reads", WAYS, ids=[f for f, _ in WAYS])
+def test_the_graph_reads_every_way_to_write_a_reference(formula, reads):
+    from engines.sheets.graph import Book, letters
+    wb = _table()()
+    for n, t in (("moves", "Model!B3"), ("stays", "Model!$B$2"), ("word", '"Base"')):
+        _name(wb, n, t)
+    wb["Summary"]["B3"] = formula
+    b = Book(wb)
+    x = b.cells["Summary", 3, 2]
+    got = [f"{n[1]}!{letters(n[3])}{n[2]}" + (f":{letters(n[5])}{n[4]}" if n[2:4] != n[4:6] else "") for n in x.refs]
+    assert x.tree is not None and got == reads and b.unread == 0
