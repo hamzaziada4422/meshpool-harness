@@ -271,6 +271,7 @@ def check_file(root, rel: str, render: bool | None = None, light: bool = False, 
             if ext in (".xlsx", ".xlsm") and not any(x["rule"] in ("opens", "zip", "xml_syntax") for x in out["fails"]):
                 old = _before(p, sent, was, there)
                 _logic(p, out, sent, light=True, old=old, request=request)
+                _cells_of_an_edit(p, out, old, request)
         elif ext == ".pptx":
             from engines.forge.own_layout import leave_out, not_engine_made
             from engines.forge.tools import _sidecar
@@ -565,6 +566,37 @@ def _cell_rules(p: Path, out: dict) -> None:
     out["fails"] = [x for x in left if not (x["rule"] == "X13" and (linked or of("another file", "other file", "link to")) and str(x.get("check")).startswith("external"))]
     out["tell"] += [x for x in asks if x.get("where")]
     out["fails"] += [x for x in asks if not x.get("where")]
+
+
+def _cells_of_an_edit(p: Path, out: dict, old: bytes | None, request: str) -> None:
+    """The workbook rules that speak of single cells, on an edit too. How the person lays out a workbook is theirs: only a slip in a cell counts here."""
+    import tempfile
+
+    from engines.forge.own_layout import raw_cells
+    from engines.forge.validate_xlsx import validate
+    seen = {**out, "fails": [], "tell": list(out["tell"])}
+    _forge({"failures": [f for f in validate(str(p)).get("failures") or [] if f.get("rule") in _CELL_RULES]}, seen)
+    seen["fails"] += [x for x in out["fails"] if x["rule"].startswith("logic:")]
+    _cell_rules(p, seen)
+    new = [x for x in seen["tell"] if x not in out["tell"]] + [
+        _question("X6", "circular reference", x["cells"], message=x["message"], level="fault") for x in seen["fails"] if x["rule"] == "X6" and x.get("cells") and x.get("check") == "circular_reference"]
+    if not new:
+        return
+    had, now = {}, raw_cells(p)
+    if old:
+        with tempfile.TemporaryDirectory(prefix="meshpool-was-") as d:
+            q = Path(d) / p.name
+            q.write_bytes(old)
+            had = raw_cells(q)
+    for x in new:
+        k = _cell(x["where"])
+        if old is None:
+            x["keep"] = True
+        elif all(had.get(c) == now.get(c) for c in map(_cell, x["cells"])):
+            x["keep"] = x["before"] = True
+        elif _asked(now.get(k), x, request):
+            x["keep"] = x["asked"] = True
+        (out["fails"] if x["level"] == "fault" and not x.get("keep") else out["tell"]).append(x)
 
 
 def _dcf_substance(p: Path, out: dict) -> None:

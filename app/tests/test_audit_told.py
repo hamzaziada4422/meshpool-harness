@@ -212,7 +212,7 @@ def _loop(says=True, on=True):
 
 
 @needs_office
-@pytest.mark.parametrize("request_", [BUILD], ids=["en"])
+@pytest.mark.parametrize("request_", [BUILD, FRENCH, ARABIC], ids=["en", "fr", "ar"])
 @pytest.mark.parametrize("make, cell", [(lambda: A.plant(A.small(), LINK), "Model!C4"), (lambda: A.plant(A.small(), TYPED_RESULT), "Summary!B1"), (lambda: _loop(says=False), "Cash!B4")],
                          ids=["link to another file", "typed result", "circle nobody explains"])
 def test_what_only_the_workbook_rules_see_is_asked(make, cell, request_, tmp_path):
@@ -220,6 +220,28 @@ def test_what_only_the_workbook_rules_see_is_asked(make, cell, request_, tmp_pat
     assert _names(note, cell), note
     assert len(re.findall(rf"{cell}(?!\d)", note)) == 1, note
     assert not [m for m in sent if "are not right yet" in m and "refers back" in m], sent
+
+
+@needs_office
+def test_an_edit_that_types_over_a_formula_or_closes_a_circle_is_not_kept_quiet(tmp_path):
+    _, note = _real(tmp_path / "a", A.plant(A.small(), A.SLIPS["typed over a formula"]), "Tidy model.xlsx", was=A.small())
+    assert _names(note, "Model!C3"), note
+    sent, note = _real(tmp_path / "b", A.plant(A.small(), ("Model", "B2", "=B7+50")), "Tidy model.xlsx", was=A.small())
+    assert "Circular reference" in sent[0] and "are not right yet" in sent[0] and "refers back to itself" in note, (sent, note)
+
+
+@needs_office
+@pytest.mark.parametrize("slip", [A.SLIPS["typed over a formula"], LINK, TYPED_RESULT], ids=["typed over", "link", "typed result"])
+def test_a_question_older_than_the_edit_is_asked_and_the_cell_left_alone(slip, tmp_path):
+    sent, note = _real(tmp_path / "w", A.plant(A.small(), slip, ("Inputs", "B2", 0.12)), "Set growth to 12% in model.xlsx", was=A.plant(A.small(), slip))
+    assert _names(note, f"{slip[0]}!{slip[1]}"), note
+    assert len(sent) == 1 and "Leave it as it is in the file" in sent[0], sent
+
+
+@needs_office
+def test_a_figure_the_person_asked_for_goes_in_and_what_it_replaces_is_said_without_a_round(tmp_path):
+    sent, note = _real(tmp_path / "w", A.plant(A.small(), A.SLIPS["typed over a formula"]), "Set EBITDA 2026 to 33 in model.xlsx", was=A.small())
+    assert sent == [] and _names(note, "Model!C3") and "Is that meant?" not in note, (sent, note)
 
 
 @needs_office
