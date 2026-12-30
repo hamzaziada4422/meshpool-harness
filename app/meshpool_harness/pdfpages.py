@@ -57,9 +57,21 @@ def file_hash(path: str | Path) -> str:
     return h.hexdigest()
 
 
+_LEADER = re.compile(r"(?:[.·•…_=*‐-―-]\s*){4,}")             # the dots of a table of contents, the line of a form
+
+
+def _words_in(text: str) -> int:
+    """Words and figures in a text layer. A run of letters without spaces (Chinese, Thai, a layer that lost its spaces)
+    counts as one word for each ten."""
+    letters = re.findall(r"[^\W\d_]{2,}", text)
+    return sum(-(-len(w) // 10) for w in letters) + len(re.findall(r"(?<!\w)\(?\d[\d.,]*\d%?\)?(?!\w)", text))
+
+
 def layer_problem(text: str) -> str:
-    """Why a text layer cannot be trusted ("" when it looks like real text)."""
-    t = re.sub(r"\s", "", text or "")
+    """Why a text layer cannot be trusted ("" when it looks like real text). The words are counted with the spaces between
+    them: counted without, a page of ordinary sentences was a few long runs, "almost no words", and was read as a scan."""
+    text = _LEADER.sub(" ", text or "")
+    t = re.sub(r"\s", "", text)
     if len(t) < 30:
         return ""
     if t.count("�") / len(t) > 0.03:
@@ -70,8 +82,7 @@ def layer_problem(text: str) -> str:
     ar = len(_AR.findall(t))
     if ar > 20 and len(_AR_PRES.findall(t)) / ar > 0.3:
         return "the Arabic text layer is in a form that reads backwards"
-    words = re.findall(r"[^\W\d_]{2,}", t)
-    if len(t) > 400 and len(words) < len(t) / 40:
+    if len(t) > 400 and _words_in(text) < len(t) / 40:
         return "the text layer has almost no words"
     return ""
 
