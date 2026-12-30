@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import datetime as _dt
 import math
+from bisect import bisect_left, bisect_right
 from collections import defaultdict
 from dataclasses import dataclass, field
 from functools import cached_property
@@ -166,12 +167,13 @@ def terms(node, sign: int = 1) -> list:
 
 # ------------------------------------------------------------------------------------------------ cells, lines and tables
 class Cell:
-    __slots__ = ("sheet", "r", "c", "raw", "f", "tree", "v", "fmt", "refs")
+    __slots__ = ("sheet", "r", "c", "raw", "f", "tree", "v", "fmt", "refs", "_name", "_named", "_unit", "_money")      # the last four: what Book worked out about it
 
     def __init__(self, sheet, r, c, raw, v, fmt):
         self.sheet, self.r, self.c, self.raw, self.v, self.fmt = sheet, r, c, raw, v, fmt
         self.f = raw if isinstance(raw, str) and raw.startswith("=") and len(raw) > 1 else None
         self.tree, self.refs = None, ()
+        self._name = self._named = self._unit = self._money = None
 
     @property
     def key(self):
@@ -233,6 +235,39 @@ class Table:
         return sorted(self.heads)
 
 
+class _Blocks:
+    """The ranges that formulas read on one sheet, so that those around a cell are found without looking at them all. Each range is laid out in
+    blocks of 1, 2, 4, 8 ... rows by 1, 2, 4, 8 ... columns; a cell stands in one block of each size."""
+
+    def __init__(self, ranges: dict):
+        self.readers = list(ranges.values())                       # by the number of the range, in the order they were first read
+        self.held: dict = defaultdict(list)                        # block -> the numbers of the ranges that hold all of it
+        for k, (r1, c1, r2, c2) in enumerate(ranges):
+            wide = _halves(c1, c2)
+            for i, r in _halves(r1, r2):
+                for j, c in wide:
+                    self.held[i, j, r, c].append(k)
+        self.sizes = sorted({at[:2] for at in self.held})
+
+    def around(self, r: int, c: int) -> list:
+        """The blocks a cell stands in, of those that some range holds."""
+        return [at for i, j in self.sizes if (at := (i, j, r >> i, c >> j)) in self.held]
+
+
+def _halves(a: int, b: int) -> list:
+    """The lines a to b as few blocks of a power of two: [(the power, the number of the block)]."""
+    out, k, b = [], 0, b + 1
+    while a < b:
+        if a & 1:
+            out.append((k, a))
+            a += 1
+        if b & 1:
+            b -= 1
+            out.append((k, b))
+        a, b, k = a >> 1, b >> 1, k + 1
+    return out
+
+
 class Book:
     def __init__(self, wb_f, wb_v=None):
         self.wb, self.names = wb_f, _names(wb_f)
@@ -276,8 +311,9 @@ class Book:
                     x.tree = None
                     self.unread += 1
                     x.refs = self._loose(x)
-        self._labels: dict = {}
+        self._labels, self._lines, self._titles = {}, {}, {}
         self._notes = {s: self._note(s) for s in self.sheets}
+        self._down, self._held, self._rows_of, self._room = {}, {}, {}, 3_000_000      # ranges looked at before; no more than so many cells of them are kept
         self._read_by()
         self._find_heads()
         self.tables = self._tables()
@@ -316,13 +352,89 @@ class Book:
                 else:
                     self.many[n[1]][n[2:6]].append(x)
 
+    @cached_property
+    def _blocks(self) -> dict:
+        """{sheet: _Blocks} of the ranges that formulas read."""
+        return {sh: _Blocks(ranges) for sh, ranges in self.many.items()}
+
     def readers(self, key) -> list:
-        sh, r, c = key
         out = list(self.one.get(key, ()))
-        for (r1, c1, r2, c2), xs in self.many.get(sh, {}).items():
-            if r1 <= r <= r2 and c1 <= c <= c2:
-                out += xs
+        blocks = self._blocks.get(key[0])
+        if blocks is not None:
+            for k in sorted(k for at in blocks.around(key[1], key[2]) for k in blocks.held[at]):
+                out += blocks.readers[k]
         return out
+
+    def is_read(self, key) -> bool:
+        blocks = self._blocks.get(key[0])
+        return key in self.one or blocks is not None and bool(blocks.around(key[1], key[2]))
+
+    @cached_property
+    def _nth(self) -> dict:
+        return {x.key: k for k, x in enumerate(self.formulas)}
+
+    def users(self, key) -> list:
+        """The formulas that read a cell, each once and in the order of the workbook."""
+        got = {y.key: y for y in self.readers(key)}
+        return sorted(got.values(), key=lambda y: self._nth[y.key]) if len(got) > 1 else list(got.values())
+
+    def after(self, keys) -> list:
+        """The formulas that depend on these cells, however far, in no order. Every range is passed once, whoever leads to it."""
+        seen, todo, out, passed = set(keys), list(keys), [], set()
+        while todo:
+            key = todo.pop()
+            found, blocks = [self.one.get(key, ())], self._blocks.get(key[0])
+            for at in blocks.around(key[1], key[2]) if blocks is not None else ():
+                if (key[0], at) not in passed:
+                    passed.add((key[0], at))
+                    for k in blocks.held[at]:
+                        if (key[0], k) not in passed:
+                            passed.add((key[0], k))
+                            found.append(blocks.readers[k])
+            for y in (y for ys in found for y in ys):
+                if y.key not in seen:
+                    seen.add(y.key)
+                    out.append(y)
+                    todo.append(y.key)
+        return out
+
+    def unsettled(self) -> dict:
+        """{key: formula} of the formulas that can't be worked out one after the other: those in a circle and those behind one."""
+        left = {x.key: x for x in self.formulas}
+        need, by_block, by_range = dict.fromkeys(left, 0), defaultdict(int), defaultdict(int)
+        around = {}
+        for key in left:
+            for y in {y.key for y in self.one.get(key, ())}:
+                need[y] += 1
+            blocks = self._blocks.get(key[0])
+            around[key] = [(key[0], at) for at in blocks.around(key[1], key[2])] if blocks is not None else ()
+            for at in around[key]:
+                by_block[at] += 1
+        for sh, at in by_block:                                    # a range waits for its blocks, and a formula for its ranges
+            for k in self._blocks[sh].held[at]:
+                by_range[sh, k] += 1
+        for sh, k in by_range:
+            for y in {y.key for y in self._blocks[sh].readers[k]}:
+                need[y] += 1
+        ready = [key for key, n in need.items() if not n]
+
+        def done(keys) -> None:
+            for y in keys:
+                need[y] -= 1
+                if not need[y]:
+                    ready.append(y)
+
+        while ready:
+            key = ready.pop()
+            del left[key]
+            done({y.key for y in self.one.get(key, ())})
+            for sh, at in around[key]:
+                by_block[sh, at] -= 1
+                for k in self._blocks[sh].held[at] if not by_block[sh, at] else ():
+                    by_range[sh, k] -= 1
+                    if not by_range[sh, k]:
+                        done({y.key for y in self._blocks[sh].readers[k]})
+        return left
 
     def inside(self, n) -> list:
         """The cells that hold something in a reference."""
@@ -330,9 +442,46 @@ class Book:
         if r1 == r2 and c1 == c2:
             x = self.cells.get((sh, r1, c1))
             return [x] if x else []
+        if c1 == c2:                                               # a column of a list, or a total that runs down it: a slice
+            at, column = self._column(sh, c1)
+            return column[bisect_left(at, r1):bisect_right(at, r2)]
+        got = self._held.get(n[1:6])
+        if got is None:
+            got = self._look_inside(sh, r1, c1, r2, c2)
+            if self._room > 0:                                     # many formulas look something up in the same table
+                self._held[n[1:6]] = got
+                self._room -= len(got) + 20
+        return list(got)
+
+    def _look_inside(self, sh, r1, c1, r2, c2) -> list:
         rows = self.by_sheet.get(sh, {})
-        rs = range(r1, r2 + 1) if r2 - r1 < 4 * len(rows) + 50 else [r for r in rows if r1 <= r <= r2]
-        return [x for r in rs if r in rows for c, x in sorted(rows[r].items()) if c1 <= c <= c2 and x.r == r and x.c == c]
+        at = self._rows_of.get(sh)
+        if at is None:
+            at = self._rows_of[sh] = sorted(rows)
+        out = []
+        for r in at[bisect_left(at, r1):bisect_right(at, r2)]:
+            row = rows[r]
+            if c2 - c1 < 2 * len(row):
+                out += [x for c in range(c1, c2 + 1) if (x := row.get(c)) is not None and x.r == r and x.c == c]
+            else:
+                out += [x for c, x in sorted(row.items()) if c1 <= c <= c2 and x.r == r and x.c == c]
+        return out
+
+    def _column(self, sh, c) -> tuple:
+        """(the rows, the cells) of a column from the top, without the headings that are only merged over it."""
+        columns = self._down.get(sh)
+        if columns is None:
+            columns = self._down[sh] = defaultdict(lambda: ([], []))
+            for r, row in self.by_sheet.get(sh, {}).items():
+                for k, x in row.items():
+                    if x.r == r and x.c == k:
+                        columns[k][0].append(r)
+                        columns[k][1].append(x)
+        return columns.get(c, ((), []))
+
+    def down(self, sh, c) -> list:
+        """The cells of a column, from the top."""
+        return list(self._column(sh, c)[1])
 
     def reads(self, x: Cell) -> list:
         return [y for n in x.refs for y in self.inside(n)]
@@ -426,13 +575,19 @@ class Book:
 
     def header(self, sh: str, r: int, c: int) -> Head | None:
         """The heading above a cell."""
-        best = None
-        for hr, hs in self.head_rows.get(sh, {}).items():
-            if hr >= r:
-                break
-            if c in hs:
-                best = hs[c]
-        return best
+        at = self._heads_over.get((sh, c), ())
+        k = bisect_left(at, r)
+        return self.head_rows[sh][at[k - 1]][c] if k else None
+
+    @cached_property
+    def _heads_over(self) -> dict:
+        """{(sheet, column): its heading rows, from the top}"""
+        out = defaultdict(list)
+        for sh, heads in self.head_rows.items():
+            for r, hs in heads.items():
+                for c in hs:
+                    out[sh, c].append(r)
+        return dict(out)
 
     def label(self, x: Cell) -> str:
         """The name of a cell's row: the nearest words to its left that are not a unit."""
@@ -440,40 +595,47 @@ class Book:
 
     def name(self, x: Cell) -> str:
         """The name of the line a cell stands in, whichever way its table lies."""
-        return next((ln.label for t, ln, _ in self.place.get(x.key, ()) if t.down), None) or self.label(x)
+        if x._name is None:
+            x._name = next((ln.label for t, ln, _ in self.place.get(x.key, ()) if t.down), None) or self.label(x)
+        return x._name
 
     def row_name(self, sh, r, c) -> tuple:
         """(name, unit cell, other words) of the row left of a column."""
-        key = (sh, r, c)
+        words, first = self._line(sh, r)
+        k = bisect_left(words, (c,))
+        after = k + (k < len(words) and words[k][0] == c)
+        key = (sh, r, k, after, first < c)                         # the cells between the same words have one name
         if key in self._labels:
             return self._labels[key]
-        row = self.by_sheet.get(sh, {}).get(r, {})
-        left = [(cc, y) for cc, y in row.items() if cc < c and y.c == cc]
         name = unit_ = ""
         rest = []
-        for _, y in sorted(left, key=lambda t: t[0], reverse=True):
-            t = self._text(y)
-            if not t:
-                continue
+        for _, t in reversed(words[:k]):
             if W.unit(t):
                 unit_ = unit_ or t
             elif not name:
                 name = t
             else:
                 rest.append(t)
-        for _, y in sorted((t for t in row.items() if t[0] > c and t[1].c == t[0])):
-            t = self._text(y)
-            if t and not unit_ and W.unit(t):
+        for _, t in words[after:]:
+            if not unit_ and W.unit(t):
                 unit_ = t
-            elif t and not left:                               # a sheet written from right to left
+            elif not first < c:                                    # a sheet written from right to left
                 name = t if not name else name
         self._labels[key] = (name, unit_, " ".join(rest))
         return self._labels[key]
 
+    def _line(self, sh, r) -> tuple:
+        """([(column, words)] of a row from left to right, its first column that holds anything)."""
+        got = self._lines.get((sh, r))
+        if got is None:
+            row = [(c, y) for c, y in self.by_sheet.get(sh, {}).get(r, {}).items() if y.c == c]
+            got = self._lines[sh, r] = sorted((c, t) for c, y in row if (t := self._text(y))), min((c for c, _ in row), default=10 ** 9)
+        return got
+
     def beside(self, x: Cell) -> str:
         """The words to the right of a figure: its type, source or note."""
-        row = self.by_sheet.get(x.sheet, {}).get(x.r, {})
-        return " | ".join(self._text(y) for c, y in sorted(row.items()) if c > x.c and y.c == c and self._text(y))
+        words = self._line(x.sheet, x.r)[0]
+        return " | ".join(t for _, t in words[bisect_right(words, x.c, key=lambda w: w[0]):])
 
     def _note(self, sh) -> str:
         """The words at the top of a sheet, where its unit is given."""
@@ -487,13 +649,20 @@ class Book:
 
     def section(self, sh, r, c) -> str:
         """The heading over a block of rows: the nearest row above that holds words alone."""
-        rows = self.by_sheet.get(sh, {})
-        for q in range(r - 1, max(0, r - 40), -1):
-            row = rows.get(q)
-            if row and not any(x.num for x in row.values()) and q not in self.head_rows.get(sh, {}):
-                t = [self._text(x) for cc, x in row.items() if cc <= c and self._text(x)]
-                if len(row) <= 2 and t:
-                    return t[0]
+        got = self._titles.get(sh)
+        if got is None:                                            # {row: [(column, words)]} of the rows that can be such a heading
+            heads = self.head_rows.get(sh, {})
+            said = {q: [(c_, self._text(x)) for c_, x in row.items() if self._text(x)] for q, row in self.by_sheet.get(sh, {}).items()
+                    if 0 < len(row) <= 2 and q not in heads and not any(x.num for x in row.values())}
+            got = {q: ts for q, ts in said.items() if ts}
+            got = self._titles[sh] = got, sorted(got)
+        titles, at = got
+        for k in range(bisect_left(at, r) - 1, -1, -1):
+            if at[k] <= max(0, r - 40):
+                break
+            for c_, t in titles[at[k]]:
+                if c_ <= c:
+                    return t
         return ""
 
     # ---- tables
@@ -501,8 +670,11 @@ class Book:
         out = []
         for sh in self.sheets:
             rows, heads = self.by_sheet[sh], self.head_rows[sh]
-            sideways = {(q, cc) for (_, c), hs in self.head_cols[sh].items() for q in hs for cc in range(c, c + 200)}
-            hr = sorted(heads)
+            beside = defaultdict(list)                             # {row: the columns of periods that run down through it}: what stands right of one is its own table's
+            for (_, c), hs in self.head_cols[sh].items():
+                for q in hs:
+                    beside[q].append(c)
+            hr, order = sorted(heads), list(rows)
             for k, r in enumerate(hr):
                 nxt = next((q for q in hr[k + 1:] if set(heads[q]) & set(heads[r])), None)
                 hs = heads[r]
@@ -511,10 +683,11 @@ class Book:
                 if hs[first].period and not any(h.period is None for h in hs.values()) and first == min(rows[r]):
                     heads_ = dict(hs)
                 lines = []
-                for q, row in rows.items():
-                    if q <= r or (nxt and q >= nxt) or q in heads:
+                for q in order[bisect_right(order, r):bisect_left(order, nxt) if nxt else None]:
+                    if q in heads:
                         continue
-                    cells = {c: row[c] for c in heads_ if c in row and row[c].num and (q, c) not in sideways}
+                    row, own = rows[q], beside.get(q, ())
+                    cells = {c: row[c] for c in heads_ if c in row and row[c].num and not any(k <= c < k + 200 for k in own)}
                     if cells:
                         lab, _, _ = self.row_name(sh, q, min(cells))
                         lines.append(Line(q, lab, W.kind(lab), cells, self.section(sh, q, min(cells))))
@@ -562,6 +735,11 @@ class Book:
     # ---- names and units
     def named(self, x: Cell) -> tuple:
         """(measure in words, its kind, heading) of a cell, whichever way its table lies."""
+        if x._named is None:
+            x._named = self._name_of(x)
+        return x._named
+
+    def _name_of(self, x: Cell) -> tuple:
         for t, ln, i in self.place.get(x.key, ()):
             if t.down:
                 return ln.label, ln.kind, t.heads[i]
@@ -583,19 +761,11 @@ class Book:
     def kind(self, x: Cell) -> str:
         return self.named(x)[1]
 
-    @cached_property
-    def _units(self) -> dict:
-        return {}
-
-    @cached_property
-    def _monies(self) -> dict:
-        return {}
-
     def unit(self, x: Cell) -> tuple:
         """(what it is: money, pct, x, days, count, bps or '', the currency and scale it states or None)."""
-        if x.key not in self._units:
-            self._units[x.key] = self._unit_of(x)
-        return self._units[x.key]
+        if x._unit is None:
+            x._unit = self._unit_of(x)
+        return x._unit
 
     def _unit_of(self, x: Cell) -> tuple:
         name, unit_, _ = self.row_name(x.sheet, x.r, x.c)
@@ -625,9 +795,9 @@ class Book:
         """((currency, scale), who says so) of an amount: "cell" (its row, its column or its unit), "format" (the currency its number format
         shows) or "sheet" (the head of its table or sheet). A format that hides thousands changes what the words mean: 5,000,000 shown as 5
         under "USD m" is held in dollars."""
-        if x.key not in self._monies:
-            self._monies[x.key] = self._money_of(x)
-        return self._monies[x.key]
+        if x._money is None:
+            x._money = self._money_of(x) or ()
+        return x._money or None
 
     def _money_of(self, x: Cell) -> tuple | None:
         own, cur = self.unit(x)
@@ -660,19 +830,27 @@ class Book:
 
     def _corner_of(self, x: Cell) -> str:
         """The words before the first heading of the table a cell stands in."""
-        top = max((r for r, hs in self.head_rows.get(x.sheet, {}).items() if r < x.r and x.c in hs), default=None)
-        if top is None:
+        at = self._heads_over.get((x.sheet, x.c), ())
+        k = bisect_left(at, x.r)
+        if not k:
             return ""
-        row = self.by_sheet[x.sheet][top]
-        first = min((c for c, h in self.head_rows[x.sheet][top].items() if h.period), default=0)
-        return next((self._text(y) for c, y in sorted(row.items()) if c < first and self._text(y)), "")
+        top = x.sheet, at[k - 1]
+        if top not in self._corners:
+            row = self.by_sheet[top[0]][top[1]]
+            first = min((c for c, h in self.head_rows[top[0]][top[1]].items() if h.period), default=0)
+            self._corners[top] = next((self._text(y) for c, y in sorted(row.items()) if c < first and self._text(y)), "")
+        return self._corners[top]
+
+    @cached_property
+    def _corners(self) -> dict:
+        return {}
 
     # ---- the typed figures
     def assumed(self) -> frozenset:
         """The typed figures that belong where they stand, whatever the sheet is called: a formula reads them and they are no gap in a row or
         column of formulas (a balance that a row starts from, a column of data, a list of assumptions), or they are the nothing of a period."""
         if not hasattr(self, "_assumed"):
-            self._assumed = self.headings() | frozenset(x.key for x in self.cells.values() if x.typed and not self._gap(x) and (x.v == 0 or self.readers(x.key) and not self._result(x)))
+            self._assumed = self.headings() | frozenset(x.key for x in self.cells.values() if x.typed and not self._gap(x) and (x.v == 0 or self.is_read(x.key) and not self._result(x)))
         return self._assumed
 
     def headings(self) -> frozenset:
@@ -729,8 +907,14 @@ class Book:
     def _data(self, x: Cell) -> bool:
         """The column of a figure holds typed figures as a rule: the year before the forecast, a list."""
         head = self.header(x.sheet, x.r, x.c)
-        col = [y for y in (row.get(x.c) for row in self.by_sheet[x.sheet].values()) if y is not None and y.num]
-        return head is not None and W.actual(head.text) or sum(y.typed for y in col) >= 0.4 * len(col) and len(col) >= 3
+        if (x.sheet, x.c) not in self._columns:
+            col = [y for y in (row.get(x.c) for row in self.by_sheet[x.sheet].values()) if y is not None and y.num]
+            self._columns[x.sheet, x.c] = sum(y.typed for y in col) >= 0.4 * len(col) and len(col) >= 3
+        return head is not None and W.actual(head.text) or self._columns[x.sheet, x.c]
+
+    @cached_property
+    def _columns(self) -> dict:
+        return {}
 
     def _result(self, x: Cell) -> bool:
         """A figure named as a total or a result, on its own among formulas."""
