@@ -212,7 +212,7 @@ def loan():
 def one_offs():
     """Rows that change their formula for a reason that stands in the file."""
     return A.book(Shops=[["", 2025, 2026, 2027], ["Shop A", 100, 105, 110], ["Shop B", 50, 52, 55], ["Shop C (opens 2027)", 0, 0, 30], ["Sales", "=B2+B3", "=C2+C3", "=D2+D3+D4"], ["Cash received (one year later)", 90, "=B5*0.95", "=C5*0.95"]],
-                  Debt=[["", 2026, 2027, 2028], ["Net debt", 50, 10, -20], ["Interest", "=-B2*0.05", "=-C2*0.05", "=-D2*0.02"]])
+                  Debt=[["", 2026, 2027, 2028], ["Net debt", 50, 10, -20], ["Interest", "=-B2*0.05", "=-C2*0.05", "=-D2*0.02"], ["EBITDA", 40, 41, 42], ["Closure costs in the above", 6, 2, 1], _rows("Adjusted EBITDA", "={c}4+{c}5", "BCD")])
 
 
 def grid():

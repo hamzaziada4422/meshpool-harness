@@ -28,7 +28,7 @@ DRIVEN = {**{k: ((k,), ("revenue",), ("gross_profit", "ebitda", "cfads", "cash_f
           "multiple": (("multiple", "exit_multiple"), ("ev",)), "exit_multiple": (("multiple", "exit_multiple"), ("ev",)), "ebitda": (("ebitda",),),
           "recovery": (("recovery",),), "fx": (("fx",),)}
 _EVENT = W._phrases("default|insolvency|loss of|lost|lose|termination|terminated|failure|breach|defaut|perte|resiliation|تعثر|فقدان|خسارة|انهاء")
-_MEMO = W._phrases("gap|v|versus|of which|dont|memo|check|control|difference|variance|per share|منها|للعلم")
+_MEMO = W._phrases("gap|v|versus|of which|in the above|included above|dont|memo|check|control|difference|variance|per share|منها|للعلم")
 _ROLL_UP = {"debt": ("drawdown",), "asset": ("capex", "invested"), "cash": ("drawdown", "revenue", "cash_flow", "fcf", "inflow"), "equity": ("net_income",)}
 _ROLL_DOWN = {"debt": ("repayment",), "asset": ("da",), "cash": ("repayment", "capex", "tax", "interest", "cost", "rent", "outflow"), "equity": ()}
 
@@ -1006,6 +1006,8 @@ class Logic(Parts):
                         continue
                     parts = self._parts(x)
                     n += bool(parts)
+                    if W._has(ln.label, _ADJUSTED) and any(s > 0 and b.kind(y) == ln.kind for s, y in parts):
+                        continue                                   # adjusted EBITDA: one-off costs are added back to EBITDA
                     for s, y in parts:
                         yk = b.kind(y)
                         w = want.get(yk, 0)
@@ -1522,6 +1524,7 @@ _CHANGE = W._phrases("change|variance|difference|growth|increase|decrease|moveme
 _SHARES = ("rate", "base_rate", "growth", "margin", "tax_rate", "discount", "probability", "vacancy", "haircut", "churn", "lgd", "recovery", "yield", "occupancy")
 _SPAN = W.tokens("length duration number count durée nombre مدة عدد")
 _TIMES = frozenset(("growth", "irr", "moic", "multiple", "exit_multiple", "entry_multiple", "pe", "leverage", "dscr", "icr", "elasticity", "fx", "price", "cost_price", "volume", "shares", "yield"))
+_ADJUSTED = W._phrases("adjusted|normalised|normalized|underlying|recurring|before one off|before exceptional|excluding|ajuste|ajustee|retraite|retraitee|normatif|hors exceptionnel|المعدل|المعدلة|معدل|معدلة")
 _MINUS = W._phrases("negative|minu|shown as negative|negatif|negative|سالب|بالسالب")
 _DECREASE = W._phrases("decrease|diminution|release|انخفاض")
 _CREDIT = W._phrases("credit|saving|income|recovered|synergy|synergies|benefit|gain|tax shield|add back|addback|produit|economie|وفر")

@@ -42,7 +42,7 @@ def _phrases(text: str) -> tuple:
 _KINDS = [(k, _phrases(p)) for k, p in (
     ("time", "year to exit|year to sale|year to the|month to exit|month to sale|month to the|time to|runway|tenor|holding period|hold period|duree|مدة"),
     ("tax", "tax on|taxe on|cash taxe|impot sur les societe|impot sur le resultat|ضريبة على"),
-    ("interest_income", "interest income|interest on cash|interest received|income on deposit|produit financier|produit d'interet|دخل الفوائد|فوائد دائنة"),
+    ("interest_income", "interest income|interest on cash|interest on average cash|interest on the cash|interest on deposit|interest earned|interest received|interet sur la tresorerie|income on deposit|produit financier|produit d'interet|دخل الفوائد|فوائد دائنة"),
     ("probability_default", "probability of default|default probability|probabilite de defaut|احتمال التعثر"),
     ("probability", "probability|probabilities|prob|likelihood|probabilite|احتمال|احتمالية|الاحتمالية|احتمالات"),
     ("lgd", "loss given default|lgd|perte en cas de defaut|الخسارة عند التعثر"),
@@ -75,7 +75,7 @@ _KINDS = [(k, _phrases(p)) for k, p in (
     ("days", "receivable day|payable day|inventory day|debtor day|creditor day|stock day|dso|dpo|dio|days sales outstanding|delai client|delai fournisseur|"
              "ايام الذمم|ايام المخزون|day"),
     ("delay", "delay|slippage|month late|week late|retard|decalage|تاخير|التاخير"),
-    ("cost", "loan loss|loan losses|credit loss|credit losses|expected credit loss|expected credit losses|impairment|provision|royalty|royalties|management fee|closure cost|"
+    ("cost", "sales and marketing|selling and marketing|marketing and sales|sales and distribution|sales commission|sales commissions|sales staff|sales team|frais commerciaux|loan loss|loan losses|credit loss|credit losses|expected credit loss|expected credit losses|impairment|provision|royalty|royalties|management fee|closure cost|"
              "vacancy loss|void loss|vacancy allowance|credit loss allowance|perte de vacance|خسارة الشغور"),
     ("vacancy", "vacancy|void rate|void|vacance|taux de vacance|الشغور|نسبة الشغور"),
     ("occupancy", "occupancy|utilisation|utilization|load factor|taux d'occupation|taux de remplissage|الاشغال|نسبة الاشغال"),
