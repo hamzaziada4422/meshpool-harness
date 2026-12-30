@@ -23,7 +23,9 @@ from pathlib import Path
 from meshpool_harness.core.deliver import OFFICE_PART_RX
 
 DELIVERABLE_EXT = (".pptx", ".xlsx", ".xlsm", ".docx")
-SOURCE_EXT = (".pdf", ".docx", ".xlsx", ".xlsm", ".csv", ".txt", ".md", ".pptx", ".png", ".jpg", ".jpeg")
+SOURCE_EXT = (".pdf", ".docx", ".docm", ".doc", ".odt", ".rtf", ".pages", ".xlsx", ".xlsm", ".xls", ".xlsb", ".ods", ".numbers",
+              ".csv", ".tsv", ".txt", ".md", ".pptx", ".ppt", ".odp", ".eml", ".msg", ".html", ".htm",
+              ".png", ".jpg", ".jpeg", ".webp", ".heic", ".tif", ".tiff")
 _SKIP_DIRS = {".git", ".meshpool", ".run", "node_modules", "__pycache__", ".venv", "venv"}
 MAX_FIGURES = 60
 MAX_SOURCE_CHARS = 90000
@@ -52,6 +54,7 @@ _NOT_READ = re.compile(r"(?:# [^\n]*\nImage, [^\n]*\n\n)?\[(?:No text read from 
 _PART_NOT_READ = re.compile(r"(?m)^\[(?:No text read from |OCR of [^\n]* failed: )|^## Page \d+ \(scanned, (?:could not be|not) read|"
                             r"^meshpool cannot read these pages here: |^Scanned pages could not be read \(|"
                             r"^\d+ scanned pages were not read because |^\d+ of \d+ pages have no text layer [^\n]* OCR did not run")
+_IN_THE_MAIL = re.compile(r"(?mi)^Attachments: [^\n]*\.(?:pdf|docx?|xls[xmb]?|csv|pptx?|od[st]|zip)\b")     # docread gives the names only
 _NO_TEXT = re.compile(r"# [^\n]*\nImage, [^\n]*\n\n\[No text found in [^\n]*\]\s*")       # a logo, a photo of a place: read, no words
 
 
@@ -93,7 +96,9 @@ def _read(path: Path, ext: str, cap: int) -> tuple[str, bool]:
     own, pictures, _ = text.partition("\n\n[Figures] ")
     if pictures and not any(_material(n) for n in _numbers(own)) and (ext == ".pdf" or _photos(path)):
         return text, False                                   # photos of the pages pasted into a file: its own words hold no figure
-    return text, ext not in ARCHIVE and not _PART_NOT_READ.search(text)          # of an archive only the list is read
+    if ext in ARCHIVE or ext in (".eml", ".msg") and _IN_THE_MAIL.search(text):          # only the list of what is in it is read
+        return text, False
+    return text, not _PART_NOT_READ.search(text)
 
 
 def read_text(path: Path, cap: int = 60000) -> str:
@@ -218,6 +223,22 @@ def attached(messages: list) -> list[Path]:
     return [p for p in out if p.is_absolute() and p.is_file()]
 
 
+def _unsaved_pictures(messages: list) -> int:
+    """How many pictures the person sent with a message that were saved nowhere (`--attach` in a terminal): the model saw them,
+    and nothing here can read them again. Pictures a tool returned, and pages of a file (each under its own label), don't count."""
+    n = 0
+    for m in messages or []:
+        c = m.get("content")
+        parts = [x for x in c if isinstance(x, dict)] if isinstance(c, list) else [{"type": "text", "text": str(c or "")}]
+        said = str(parts[0].get("text") or "") if parts else ""
+        if m.get("role") != "user" or said.startswith(("Image returned by", "[meshpool]", "[Meshpool]")):
+            continue
+        kinds = [x.get("type") for x in parts[1:]]
+        own = (kinds.index("text") if "text" in kinds else len(kinds)) or said.endswith("[screenshot removed to save space]")
+        n += max(0, own - len(re.findall(r"\[The user attached an image[^\n]*? saved at: ", said)))
+    return n
+
+
 def source_texts(root: Path, skip: list[Path], messages: list, sent: list[Path] | None = None,
                  missed: list | None = None) -> list[tuple[str, str]]:
     """The user's files (not the deliverables), those they sent with a message first, and what the agent read from the
@@ -226,7 +247,8 @@ def source_texts(root: Path, skip: list[Path], messages: list, sent: list[Path] 
     skip_names = {p.name for p in skip}
     sent = list(sent or [])
     have = {p.name for p in sent}
-    cand = (sent + [p for p in _candidates(Path(root)) if p.name not in skip_names | have])[:24]
+    found = [p for p in _candidates(Path(root)) if p.name not in skip_names | have]
+    cand = (sent + sorted(found, key=lambda p: p.suffix.lower() in (".html", ".htm")))[:24]       # a site's many pages come last
     for p in cand:
         t, whole = read_source(p, 40000)
         if not whole and missed is not None:
@@ -234,6 +256,8 @@ def source_texts(root: Path, skip: list[Path], messages: list, sent: list[Path] 
         if t.strip() and used < MAX_SOURCE_CHARS:
             out.append((p.name, t))
             used += len(t)
+    if missed is not None and _unsaved_pictures(messages):
+        missed.append("a picture sent with the message")
     for name, args, text in _calls(messages):
         if re.search(r"fetch_url|web_research|web_search", name) and text.strip() and used < MAX_SOURCE_CHARS:
             out.append(("a web page the agent fetched", text[:15000]))
@@ -388,7 +412,8 @@ def verify_turn(root: Path, files, messages: list, final: str, chat=None, lang: 
     figs = figures(ds)
     wrote = [("what the person wrote", said[:20000])] if any(_material(n) for n in _numbers(said)) else []      # the 3 of "a 3-slide deck" is no source
     missed: list = []
-    res = blind_verify(figs, source_texts(root, ds, messages, sent, missed) + _as_it_was(ds, before, missed) + wrote, chat, missed)
+    work = ds + [Path(f) for f in files or [] if str(f).lower().endswith((".html", ".htm"))]       # a page made on the way is no source
+    res = blind_verify(figs, source_texts(root, work, messages, sent, missed) + _as_it_was(ds, before, missed) + wrote, chat, missed)
     return {"line": compare_reply(res, final, ds[0].name, lang), "result": res, "figures": len(figs)}
 
 

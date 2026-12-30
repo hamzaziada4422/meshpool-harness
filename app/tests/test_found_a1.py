@@ -344,6 +344,79 @@ def test_and_an_invented_one_beside_it_is_named(tmp_path, name):
     assert "is not in your files" in line and "43,210,000" in line
 
 
+def test_reems_mail_reaches_the_check(tmp_path):
+    """The mail says "5 ملايين", the bank's form gets 5,000,000: the checking model has to see the mail to know."""
+    from email.message import EmailMessage
+    m = EmailMessage()
+    m["Subject"] = "طلب تسهيلات"
+    m.set_content("نرغب في تسهيل دوار بمبلغ 5 ملايين ريال لمدة سنة. الضمان: مستحقات عقد بقيمة 7 ملايين.")
+    (tmp_path / "طلب تسهيلات السدرة.eml").write_bytes(bytes(m))
+    form = memo(tmp_path / "نموذج.docx", ["المبلغ المطلوب 5,000,000 ريال", "الضمانات 7,000,000 ريال"])
+    asked = []
+
+    def reader(system, user):
+        asked.append(user)
+        ok = "بمبلغ 5 ملايين ريال" in user and "بقيمة 7 ملايين" in user
+        return json.dumps({"items": [{"id": i, "status": "sourced" if ok else "unsupported"} for i in (1, 2)]})
+    H.new_turn()
+    assert H.verify_turn(tmp_path, [str(form)], [], "تم.", chat=reader, lang="ar")["line"] == "" and len(asked) == 1
+
+
+@pytest.mark.parametrize("name,named", [("offer.pdf", False), ("logo.png", True)])
+def test_a_mail_whose_attachment_was_not_read(tmp_path, name, named):
+    """The figures may stand in the attachment, of which docread gives the name only. A logo in a signature hides none."""
+    from email.message import EmailMessage
+    m = EmailMessage()
+    m.set_content("See the attached offer. Deposit 1,200,000.")
+    m.add_attachment(b"%PDF-1.4", maintype="application", subtype="octet-stream", filename=name)
+    (tmp_path / "offer.eml").write_bytes(bytes(m))
+    assert accused(check(tmp_path, memo(tmp_path / "a.docx", ["Deposit 1,200,000", "Price 43,210,000"]))) is named
+
+
+def test_a_page_made_in_the_same_turn_is_no_source(tmp_path):
+    (tmp_path / "book.txt").write_text("\n".join(BOOK), encoding="utf-8")
+    (tmp_path / "preview.html").write_text("<p>Raffle £777.35</p>", encoding="utf-8")
+    made = memo(tmp_path / "a.docx", [*BOOK, "Raffle £777.35"])
+    H.new_turn()
+    line = H.verify_turn(tmp_path, [str(made), "preview.html"], [], "Done.", chat=honest)["line"]
+    assert "777.35" in line
+
+
+def test_the_pages_of_a_site_do_not_push_the_workbook_out(tmp_path):
+    for i in range(40):
+        (tmp_path / f"a{i:02}.html").write_text("<p>hello</p>", encoding="utf-8")
+    (tmp_path / "book.txt").write_text(BOOK[0], encoding="utf-8")
+    H.new_turn()
+    got = [n for n, _ in H.source_texts(tmp_path, [], [])]
+    assert got[0] == "book.txt" and len(got) == 24
+
+
+def _turn(tmp_path, content):
+    """A whole turn whose message holds content; the finished file has a figure that is not in the folder's one file."""
+    (tmp_path / "book.txt").write_text(BOOK[0], encoding="utf-8")
+    made = memo(tmp_path / "a.docx", BOOK)
+    H.new_turn()
+    return H.verify_turn(tmp_path, [str(made)], [{"role": "user", "content": content}], "Done.", chat=honest)["line"]
+
+
+PIC = {"type": "image_url", "image_url": {"url": "data:image/png;base64,AAAA"}}
+
+
+@pytest.mark.parametrize("content", [
+    [{"type": "text", "text": "accounts please"}, PIC], [{"type": "text", "text": "accounts please"}, PIC, PIC, {"type": "text", "text": "\u200bToday"}],
+    "accounts please [screenshot removed to save space]",
+    [{"type": "text", "text": "[Added by the user while you were working] and this"}, PIC]])
+def test_a_picture_sent_from_the_terminal_accuses_nobody(tmp_path, content):
+    assert not accused(_turn(tmp_path, content))
+
+
+@pytest.mark.parametrize("content", [
+    "accounts please", [{"type": "text", "text": "Image returned by view_output:"}, PIC], "Image returned by view_output: [screenshot removed to save space]",
+    [{"type": "text", "text": "a sheet with a chart"}, {"type": "text", "text": "page 3 of report.pdf"}, PIC]])
+def test_a_picture_the_person_did_not_send_changes_nothing(tmp_path, content):
+    assert accused(_turn(tmp_path, content))
+
+
 def test_a_pages_document_nobody_can_open_accuses_nobody(tmp_path):
     (tmp_path / "terms.pages").write_bytes(b"PK\x03\x04" + bytes(range(256)) * 8)
     (tmp_path / "register.txt").write_text("Paid-up capital 1,200,000", encoding="utf-8")
