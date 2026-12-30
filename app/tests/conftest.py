@@ -121,7 +121,8 @@ _TURN_MODULES = ("meshpool_harness.ui.agent_api", "meshpool_harness.agent.core",
 def _stop_live_chats(threads_before: set, wait_s: float = 3.0):
     """A chat a test left running keeps working after the test: its turn thread writes to the data folder and the
     collectors the NEXT test set up (both read from os.environ), and its MCP servers and terminals live on. Close every
-    live chat, then give the turn threads this test started a moment to wind down."""
+    live chat, then give the turn threads this test started a moment to wind down. `threads_before` holds the thread
+    objects, not their idents: the system gives an ended thread's ident to the next one, which was then not waited for."""
     api = sys.modules.get("meshpool_harness.ui.agent_api")
     if api is None:
         return
@@ -130,16 +131,16 @@ def _stop_live_chats(threads_before: set, wait_s: float = 3.0):
     for s in live:
         with contextlib.suppress(Exception):    # a chat half set up by a test that failed early
             s.close()
-    end, seen = time.monotonic() + wait_s, set(threads_before) | {threading.get_ident()}
+    end, seen = time.monotonic() + wait_s, set(threads_before) | {threading.current_thread()}
     while True:                                 # again after each round: a turn that ends starts the chat's summary
-        late = [t for t in threading.enumerate() if t.ident not in seen
+        late = [t for t in threading.enumerate() if t not in seen
                 and getattr(getattr(t, "_target", None), "__module__", "") in _TURN_MODULES]
         if not late:
             return
         for t in late:
             while t.ident is None and time.monotonic() < end:      # listed, but not running yet: it cannot be joined
                 time.sleep(0.01)
-            seen.add(t.ident)
+            seen.add(t)
             if t.ident is not None:
                 t.join(max(0.0, end - time.monotonic()))
 
@@ -270,7 +271,7 @@ def _offline_gateway(monkeypatch, tmp_path):
     monkeypatch.setenv("MH_LO_SHARED_DIR", str(tmp_path / "lo-shared"))
     monkeypatch.setenv("MH_REVIEW_CALIBRATION", "0")    # reviewer tests grade raw; the calibration has its own test
     monkeypatch.setattr(Agent, "_probe", lambda self, base, key, model: "HTTP 0: offline in tests")
-    threads_before = {t.ident for t in threading.enumerate()}
+    threads_before = set(threading.enumerate())     # the objects: an ended thread's ident is used again
     yield
     _stop_live_chats(threads_before)
     shutil.rmtree(iso, ignore_errors=True)     # up to 8 MB a test, 25 GB for the whole suite: pytest does not know this folder

@@ -21,7 +21,7 @@ def test_a_summary_started_as_a_turn_ends_is_waited_for(monkeypatch):
         time.sleep(0.2)
         SU.on_idle_async("c1")
     turn_ends.__module__ = A.__name__
-    before = {t.ident for t in threading.enumerate()}
+    before = set(threading.enumerate())
     threading.Thread(target=turn_ends, daemon=True).start()
     sys.modules["conftest"]._stop_live_chats(before)      # the copy this run loaded: a second one would move the data folder
     assert done == ["c1"]
