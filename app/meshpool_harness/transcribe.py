@@ -294,16 +294,17 @@ def _count(model, base, key, reply, held, *, failed=""):
     from meshpool_harness.core.swallowed import swallowed
     task, res = held
     try:
-        if failed:
-            usage.record_failed(model, base=base, source="audio", task=task, reservation=res, why=failed)
-            return
         reply = reply if isinstance(reply, dict) else {}
         raw = reply.get("usage")
         raw = raw if isinstance(raw, dict) else {}
-        total = raw.get("total_tokens")
-        read = usage.normalize(raw)
-        if isinstance(total, int) and total > read["in"] + read["out"]:      # what no other figure covers is the sound
-            raw = {**raw, "prompt_tokens": total - read["out"], "completion_tokens": read["out"]}
+        total, read = usage._n(raw.get("total_tokens")), usage.normalize(raw)
+        if total > read["in"] + read["out"]:                                 # what no other figure covers is the sound
+            raw = {**raw, "prompt_tokens": total - read["out"], "completion_tokens": read["out"],
+                   "prompt_tokens_details": {"cached_tokens": read["cached"], "cache_write_tokens": read["cache_write"]},
+                   "completion_tokens_details": {"reasoning_tokens": read["reasoning"]}}
+        if failed and not usage.normalize(raw)["reported"]:                  # with figures it was paid for all the same
+            usage.record_failed(model, base=base, source="audio", task=task, reservation=res, why=failed)
+            return
         extra = {}
         for value in (raw.get("seconds"), raw.get("duration"), reply.get("seconds"), reply.get("duration")):
             try:
@@ -400,7 +401,8 @@ def _send(req, model, base, key, mp3, prompt="", *, raw: bool = False):
                     break
             else:
                 error = isinstance(reply, dict) and reply.get("error") and not (reply.get("choices") or reply.get("text"))
-                _count(model, base, key, reply, held, failed="service error" if error else "")
+                empty = isinstance(reply, dict) and not reply.get("choices") and not isinstance(reply.get("text"), str)
+                _count(model, base, key, reply, held, failed="service error" if error else "no transcript" if empty else "")
                 if error:
                     raise RuntimeError("the model's answer had no transcript")
                 return data if raw and not isinstance(reply, dict) else reply
@@ -632,10 +634,16 @@ def write_transcript(path, out: Path | None = None, language: str = "") -> Path:
     dest = Path(out) if out else p.with_name(p.stem + ".transcript.md")
     if text.startswith(LIMIT_MARK + "\n"):
         part, n = dest.with_name(dest.stem + ".incomplete" + dest.suffix), 1      # never in the place of a finished one
-        while part.exists() and part.read_text(encoding="utf-8", errors="replace") != text + "\n":
-            n += 1                                                                # nor of any other file
+        while True:
+            try:
+                with open(part, "x", encoding="utf-8") as f:                      # nor of any other file
+                    f.write(text + "\n")
+                break
+            except FileExistsError:
+                if part.read_text(encoding="utf-8", errors="replace") == text + "\n":
+                    break
+            n += 1
             part = dest.with_name(f"{dest.stem}.incomplete ({n}){dest.suffix}")
-        part.write_text(text + "\n", encoding="utf-8")
         raise RuntimeError(f"The spending limit was reached before the end. What was read is in {part.name}.")
     dest.write_text(text + "\n", encoding="utf-8")
     return dest

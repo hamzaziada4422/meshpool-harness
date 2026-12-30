@@ -313,7 +313,8 @@ def test_a_part_never_replaces_another_file_of_that_name(monkeypatch, tmp_path):
 
 
 @pytest.mark.parametrize("figures, counted", [
-    ({"total_tokens": 60_000}, (60_000, 0)), ({"total_tokens": 60_000, "completion_tokens": 1000}, (59_000, 1000)),
+    ({"total_tokens": 60_000}, (60_000, 0)), ({"total_tokens": 60_000.0}, (60_000, 0)),
+    ({"total_tokens": 60_000, "completion_tokens": 1000}, (59_000, 1000)),
     ({"total_tokens": 60_000, "prompt_tokens": 60_000, "completion_tokens": 0}, (60_000, 0))])
 def test_a_total_counts_toward_the_limit(monkeypatch, tmp_path, figures, counted):
     path = _sound(monkeypatch, tmp_path, count=3)
@@ -323,6 +324,13 @@ def test_a_total_counts_toward_the_limit(monkeypatch, tmp_path, figures, counted
     with usage.bind(usage.start_task("board-chat", budget_usd=0.05)):
         assert "2 of 3 parts could not be transcribed" in TX.transcribe(path)
     assert len(calls) == 1 and [(r["in"], r["out"]) for r in _records()] == [counted]
+
+
+def test_a_total_leaves_the_cached_part_at_its_price(monkeypatch):
+    TX.set_transport(chat=lambda body: _reply("Words.", input_tokens=50, output_tokens=10, total_tokens=100,
+                     input_tokens_details={"cached_tokens": 40}, output_tokens_details={"reasoning_tokens": 4}))
+    TX._post_chat("test-chat", b"sound")
+    assert [(r["in"], r["cached"], r["out"], r["reasoning"]) for r in _records()] == [(90, 40, 10, 4)]
 
 
 def test_a_request_is_counted_for_the_task_that_sent_it_at_the_price_of_the_model_that_answered(monkeypatch):
@@ -541,6 +549,46 @@ def test_the_command_reports_an_incomplete_transcript_as_a_failure(monkeypatch, 
     assert "Saved the transcript" not in out.out
     assert "spending limit" in out.out + out.err
     assert not path.with_suffix(".transcript.md").exists()
+
+
+def test_an_error_that_comes_with_figures_is_counted_with_them(monkeypatch):
+    answer = json.dumps({"error": {"message": "Stopped"}, "usage": {"prompt_tokens": 45_000, "completion_tokens": 3}}).encode()
+    monkeypatch.setattr(endpoint, "urlopen", lambda req, timeout: BytesIO(answer))
+    with pytest.raises(RuntimeError, match="had no transcript"):
+        TX._post_chat("test-chat", b"sound")
+    record, = _records()
+    assert (record["in"], record["out"]) == (45_000, 3) and record["cost"] > 0
+
+
+def test_an_answer_without_a_transcript_or_figures_is_a_failed_call(monkeypatch):
+    monkeypatch.setattr(endpoint, "urlopen", lambda req, timeout: BytesIO(b'{"choices":[]}'))
+    with pytest.raises(RuntimeError, match="had no transcript"):
+        TX._post_chat("test-chat", b"sound")
+    record, = _records()
+    assert record["failed"] and record["in"] == 0
+
+
+def test_two_unfinished_texts_saved_at_once_are_both_kept(monkeypatch, tmp_path):
+    ready, words = threading.Barrier(2), threading.local()
+
+    def read(path, language=""):
+        ready.wait(timeout=5)
+        return TX.LIMIT_MARK + "\n" + words.said
+
+    def save(said, path):
+        words.said = said
+        with pytest.raises(RuntimeError, match="What was read is in"):
+            TX.write_transcript(path)
+
+    monkeypatch.setattr(TX, "transcribe", read)
+    for i in range(40):
+        runs = [threading.Thread(target=save, args=(said, tmp_path / f"{i}.mp3")) for said in ("One.", "Two.")]
+        for run in runs:
+            run.start()
+        for run in runs:
+            run.join(timeout=10)
+        kept = sorted(p.read_text(encoding="utf-8").split("\n")[1] for p in tmp_path.glob(f"{i}.*incomplete*"))
+        assert kept == ["One.", "Two."]
 
 
 @pytest.mark.parametrize("post", [TX._post_chat, TX._post_stt])
