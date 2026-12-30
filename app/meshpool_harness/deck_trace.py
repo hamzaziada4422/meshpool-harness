@@ -16,6 +16,7 @@ figures that were not found. close() keeps the record with the chat's own files,
 sentence under the reply (checks.traced). No model is called and nothing leaves the computer."""
 from __future__ import annotations
 
+import contextvars
 import hashlib
 import json
 import os
@@ -41,10 +42,14 @@ _OLD_KIND = "is of a kind that can't be read here"             # deck.py's words
 _PICTURED = re.compile(r"no text|without text")                # and for a PDF that is a scan, in whole or in part
 _NOT_THEIRS = re.compile(r"\[(?:The user|meshpool)\b[^\n\]]*\]?", re.I)          # what the app wrote into a message for the model
 
+_FROM_THE_APP = ("[meshpool]", "[Earlier steps", "Image returned by", "[Session start hook]")     # messages in the person's place that they did not write
+_ADDED = re.compile(r"^\[Added by the user[^\]]*\]\s*")
+
 _LOCK = threading.Lock()
 _LIB: types.ModuleType | None = None
 _MEMO = threading.local()                                      # the files read in this look, so that a second pass reads none again
 _DONE: OrderedDict = OrderedDict()                             # what was found for a deck and its sources as they are: a turn looks up to four times
+_FOUND_THEN: OrderedDict = OrderedDict()                        # (session, deck, turn) -> the record before that turn
 
 
 def swallowed(exc, where):
@@ -74,10 +79,66 @@ def lib() -> types.ModuleType:
         return _LIB
 
 
+class _Halt(BaseException):
+    """Stop, inside the look. No reader's "except Exception" may take it for a damaged file."""
+
+
+def _go_on() -> None:
+    halt = getattr(_MEMO, "halt", None)
+    if halt is not None and halt.is_set():
+        raise _Halt()
+
+
+def _unless_stopped(work, stopped):
+    """work()'s result. The work has a thread of its own, so that Stop is felt at once, whatever is being read. It then ends at
+    the next source or row, and nothing it found is used."""
+    if stopped is None:
+        return work()
+    from meshpool_harness.agent.core import Interrupted
+    if stopped():
+        raise Interrupted()
+    halt, box, here = threading.Event(), {}, contextvars.copy_context()
+
+    def run():
+        _MEMO.halt = halt
+        try:
+            box["got"] = work()
+        except BaseException as e:  # noqa: BLE001 - raised again below, in the turn's own thread
+            box["error"] = e
+    t = threading.Thread(target=here.run, args=(run,), name="deck-trace", daemon=True)
+    t.start()
+    while t.is_alive():
+        t.join(0.1)
+        if stopped():
+            halt.set()
+            raise Interrupted()
+    if "error" in box:
+        raise box["error"]
+    return box["got"]
+
+
+def a_moment(seconds: float = 2.0):
+    """stopped() for the last look of a turn that was stopped: small files are still read, a large one is not waited for. The time
+    runs from the first question."""
+    first = []
+
+    def over() -> bool:
+        first.append(time.monotonic()) if not first else None
+        return time.monotonic() - first[0] > seconds
+    return over
+
+
 def _keep_what_was_read(mod) -> None:
-    read = mod._facts
+    read, let_go = mod._facts, getattr(mod, "_let_go", None)
+
+    def each_row(el):
+        _go_on()
+        return let_go(el)
+    if let_go is not None:
+        mod._let_go = each_row
 
     def facts(source, need=None):
+        _go_on()
         kept = getattr(_MEMO, "read", None)
         if kept is None:
             return read(source, need)
@@ -190,6 +251,24 @@ def said_by_the_person(words: str) -> str:
     from meshpool_harness.ui.message_files import without_note
     parts = [t.split("\u200b")[0] for t in re.split(r"\n\n(?=Latest message:|Earlier messages:)", str(words or ""))]
     return _NOT_THEIRS.sub("", without_note("\n\n".join(parts))).strip()
+
+
+def said_in(messages, latest=()) -> str:
+    """The person's messages, in full and the latest first, as said_by_the_person() reads them. latest: those of this session as they were
+    typed (core's _user_said, eight at most, gone after a restart); the older ones are read from the chat, where what meshpool wrote to the
+    model stands among them and is left out."""
+    said = [t.strip() for t in (str(x or "").split("\u200b")[0] for x in latest or ()) if t.strip()]
+    older = []
+    for m in messages or []:
+        c = m.get("content") if m.get("role") == "user" else ""
+        t = c if isinstance(c, str) else " ".join(str(p.get("text") or "") for p in c or [] if isinstance(p, dict) and p.get("type") == "text")
+        if t.lstrip("\u200b\n ").startswith(_FROM_THE_APP):
+            continue
+        t = _ADDED.sub("", t).split("\u200b")[0].strip()
+        if t and not any(t.startswith(x) for x in said):
+            older.append(t)
+    every = [*older, *said]
+    return ("Latest message:\n" + every[-1] + ("\n\nEarlier messages:\n" + "\n\n".join(reversed(every[:-1])) if every[1:] else ""))[:400_000] if every else ""
 
 
 def pages_read(messages) -> list[tuple[str, str]]:
@@ -361,11 +440,9 @@ def _run(mod, prs, srcs: list, claims: list):
     return tr
 
 
-def _trace_deck(mod, deck: Path, got: _Found):
+def _trace_deck(mod, prs, got: _Found):
     """(the trace, the sources it used, [(name, why, named)] not read). First the files somebody chose. Only when a figure is not
     found in them, or stands there with another value, the rest of the folder, other kinds of files and pictures are read too."""
-    from pptx import Presentation
-    prs = Presentation(str(deck))
     _MEMO.read = {}
     try:
         srcs = got.files
@@ -380,6 +457,7 @@ def _trace_deck(mod, deck: Path, got: _Found):
                 s = next((s for s in srcs if s.name == name), None)
                 if s is None or s.path is None or not (why == _OLD_KIND or _PICTURED.search(why)) or s.how == "folder" and why != _OLD_KIND:
                     continue
+                _go_on()
                 try:
                     made, why_not = _read_elsewhere(s, why)
                 except Exception as e:  # noqa: BLE001 - it stays among the files that could not be read
@@ -413,38 +491,132 @@ def _key(item) -> tuple:
     return item.label, item.shown, item.period
 
 
-def _stood_there(mod, was, deck: Path) -> tuple[Counter | None, bool]:
-    """(the figures the file held before this chat wrote it, whether that is known)."""
+@dataclass
+class _Before:
+    """The deck as this turn found it. Two ways to tell what is this turn's work: in the person's own deck figure by figure, in a deck
+    of this chat slide by slide."""
+    figures: Counter = field(default_factory=Counter)
+    slides: Counter = field(default_factory=Counter)
+    known: bool = False
+    chats: bool = False                                        # this chat made the deck
+    told: Counter = field(default_factory=Counter)             # what an earlier turn's record has as not traced
+    earlier: dict = field(default_factory=dict)                # and what it found in the chat or on a page that may be out of reach now
+
+    def stood(self, item, slide: str) -> bool:
+        if self.chats and self.slides:
+            return self.slides[slide] > 0
+        k = _key(item)
+        self.figures[k] -= (had := self.figures[k] > 0)
+        return had
+
+
+def _pages(mod, prs, items) -> dict[int, str]:
+    """{slide: a mark of what a reader sees on it}, the same wherever the slide stands: its words and its figures, not its number."""
+    by: dict = {}
+    for x in items:
+        by.setdefault(x.slide, []).append((x.where, *_key(x)))
+    out = {}
+    for n, slide in enumerate(prs.slides, 1):
+        words = [t for sh in mod._slide_shapes(slide.shapes) for t in _texts(sh) if not t.strip().isdigit()]
+        out[n] = hashlib.sha256(repr((words, sorted(by.get(n, [])))).encode("utf-8", "replace")).hexdigest()[:20]
+    return out
+
+
+def _texts(shape) -> list[str]:
+    el = getattr(shape[0] if isinstance(shape, tuple) else shape, "_element", None)
+    return [] if el is None else [t.text or "" for t in el.iter("{http://schemas.openxmlformats.org/drawingml/2006/main}t")]
+
+
+def _asked(fn, deck: Path) -> bytes | None:
     try:
-        old = was(deck) if was is not None else None
+        return fn(deck) if fn is not None else None
     except Exception as e:  # noqa: BLE001 - not known
         _stop(e)
-        old = None
-    if old is None:
-        return None, False
-    if not old:
-        return Counter(), True
-    import io
+        return None
 
+
+def _before(mod, deck: Path, turn, was, there: bool, record: dict) -> _Before:
+    """What the deck held when this turn began: the copy Undo keeps, else what the record of the turn before says, else the copy from
+    before this chat. Nothing of the three for a file that was there: every figure may be the person's, and none is sent back."""
     from pptx import Presentation
+    first, began = _asked(was, deck), _asked(turn, deck)
+    out = _Before(chats=first == b"" or first is None and bool(record.get("ours")))
+    rows = [x for x in record.get("figures") or [] if isinstance(x, dict)]
+    key = lambda x: (x.get("figure"), x.get("shown"), x.get("period"))  # noqa: E731
+    out.told = Counter(key(x) for x in rows if x.get("state") == "untraced")
+    out.earlier = {key(x): x for x in rows if x.get("state") == "traced" and x.get("kind") in ("chat", "web")}
+    if began is None and not record:
+        began = first
+    if began:
+        import io
+        try:
+            prs = Presentation(io.BytesIO(began))
+            items = mod._slide_items(prs)
+            out.figures, out.slides, out.known = Counter(map(_key, items)), Counter(_pages(mod, prs, items).values()), True
+            return out
+        except Exception as e:  # noqa: BLE001 - what was there does not open: the record may still say
+            swallowed(e, "deck_trace.before")
+    if began == b"":
+        out.known = True
+    elif record:
+        out.figures, out.slides, out.known = Counter(map(key, rows)), Counter(record.get("pages") or []), True
+    elif there:
+        out.known = False
+    else:
+        out.known = True
+    return out
+
+
+def turn_began(cp):
+    """was(path) for this turn alone: what a file held when the turn began, from the chat's checkpoints. Checkpoints.was says what it
+    held before the chat first wrote it, which in a second turn is not the same. b"": it was not there. None: not known."""
+    from meshpool_harness.checkpoints import _rel_in_root, _sha, _val
+
+    def held(path) -> bytes | None:
+        rel, t = _rel_in_root(cp.root, path), cp._open_turn()
+        if not rel or t is None:
+            return None
+        pre = cp._begin_manifest(t) if t.get("mode") == "scan" else t.get("pre")
+        if not isinstance(pre, dict) or t.get("mode") != "scan" and rel not in pre:
+            return None
+        v = _val(pre, rel) if t.get("mode") == "scan" else pre[rel]
+        return b"" if v is None else cp._get(_sha(v)) if _sha(v) else None
+    return held
+
+
+def _outside(session_dir, root: Path):
+    """(was, turn) for the turn of an outside agent, which hands neither to the gate: the app keeps its checkpoints beside its record."""
     try:
-        return Counter(_key(x) for x in mod._slide_items(Presentation(io.BytesIO(old)))), True
-    except Exception as e:  # noqa: BLE001 - what was there does not open: nothing can be said of it
-        swallowed(e, "deck_trace.before")
-        return None, False
+        store = Path(session_dir or "") / "checkpoints"
+        if not session_dir or not (store / "turns.json").is_file():
+            return None, None
+        from meshpool_harness.checkpoints import Checkpoints
+        cp = Checkpoints(str(root), store)
+        turn = turn_began(cp)
+
+        def was(path):
+            cp._begin = cp._begin if cp._begin is not None else cp._begin_manifest(cp._open_turn() or {"n": None})
+            return cp.was(path)
+        return was, turn
+    except Exception as e:  # noqa: BLE001 - not known
+        swallowed(e, "deck_trace.outside")
+        return None, None
 
 
-def _figures(mod, deck: Path, rel: str, got: _Found, since: float, was, there: bool, told_before: Counter) -> dict:
-    tr, srcs, unread = _trace_deck(mod, deck, got)
+def _figures(mod, deck: Path, rel: str, got: _Found, since: float, before: _Before) -> dict:
+    from pptx import Presentation
+    prs = Presentation(str(deck))
+    tr, srcs, unread = _trace_deck(mod, prs, got)
     by = {s.name: s for s in srcs}
-    old, known = _stood_there(mod, was, deck)
-    theirs = there and not known                               # the person's own file and nothing to tell their figures from this turn's
-    left = Counter(old or ())
+    pages = _pages(mod, prs, [x.item for x in tr.found])
+    told_before = before.told
     rows, wrong, tell, lines, differ = [], [], [], [], {}
     for x in tr.found:
         k = _key(x.item)
-        stood = left[k] > 0
-        left[k] -= stood
+        stood = before.stood(x.item, pages.get(x.item.slide, ""))
+        said_then = before.earlier.get(k) if x.state == "untraced" else None
+        if said_then:                                          # the person's word or a page of an earlier turn, no longer at hand
+            x.state, x.why = "traced", ""
         f, s = x.fact, by.get(x.fact.file) if x.fact else None
         others = [o for o in x.others if o.file in by and not by[o.file].old]
         for o in others:
@@ -453,11 +625,13 @@ def _figures(mod, deck: Path, rel: str, got: _Found, since: float, was, there: b
         rows.append({"slide": x.item.slide, "where": x.item.where, "figure": x.item.label, "shown": x.item.shown, "value": float(f"{x.item.value:.12g}"),
                      "unit": x.item.unit or x.item.cur, "period": x.item.period, "state": x.state, "by": x.by, "source": (s.path.name if s and s.path else f.file) if f else "",
                      "path": str(s.path) if s and s.path else "", "place": _place(s, f), "quote": f.quote if f else "", "why": x.why or x.should if x.state != "wrong" else x.should,
-                     "others": [f"{o.file}: {o.quote} ({o.place})" for o in others][:4]})
+                     "others": [f"{o.file}: {o.quote} ({o.place})" for o in others][:4], "kind": s.how if s else ""})
+        if said_then:
+            rows[-1].update({n: said_then.get(n, "") for n in ("by", "source", "path", "place", "quote", "kind")})
         if x.state == "wrong":
             said = f"Slide {x.item.slide}: {mod._wrong_said(x)}"
             newly = s is not None and s.path is not None and (s.how == "made" or _mtime(s.path) >= since - 1)
-            if (stood or theirs) and not newly:                # it stood there when this turn began, and its source is as it was
+            if (stood or not before.known) and not newly:                # it stood there when this turn began, and its source is as it was
                 lines.append(f"{said}. This figure was there before this turn")
             else:
                 wrong.append({"message": said[:600], "slide": x.item.slide})
@@ -465,7 +639,7 @@ def _figures(mod, deck: Path, rel: str, got: _Found, since: float, was, there: b
             lines.append(f"Slide {x.item.slide}: the figure {x.item.shown} ({_short(x.item.label or x.item.where)}) was not found in a source")
             known_one = told_before[k] > 0
             told_before[k] -= known_one
-            if not (stood or theirs or known_one):
+            if before.known and not (stood or known_one):
                 tell.append({"slide": x.item.slide, "shown": x.item.shown, "label": _short(x.item.label or x.item.where)})
     used = {x.fact.file for x in tr.found if x.fact}
     quiet = {n for n, _, _ in unread}
@@ -479,7 +653,7 @@ def _figures(mod, deck: Path, rel: str, got: _Found, since: float, was, there: b
     return {"total": tr.total, "traced": len(tr.traced), "wrong": len(tr.wrong), "untraced": len(tr.untraced), "slides": list(tr.slides),
             "open_slides": sorted({x.item.slide for x in tr.untraced}), "source": has_facts, "unread": [n for n in say if n not in some],
             "partly": [n for n in say if n in some], "why_unread": [[n, w] for n, w, _ in unread], "differ": [[sorted(set(v)), a, b] for (a, b), v in differ.items()],
-            "rows": rows, "fails": wrong, "tell": tell, "lines": lines, "rel": rel,
+            "pages": [pages[n] for n in sorted(pages)], "ours": before.chats, "rows": rows, "fails": wrong, "tell": tell, "lines": lines, "rel": rel,
             "sources": [{"name": s.name, "path": str(s.path or ""), "kind": s.how, "may_accuse": s.accuse} for s in srcs]}
 
 
@@ -497,54 +671,72 @@ def _short(text: str, n: int = 70) -> str:
 
 
 # ---------- what the end of a turn calls -----------------------------------------------------------------------------------
-def look(report: dict, root, since: float, sent=(), words: str = "", heard=(), scope: str = "", was=None, there=(), kept=None, temp: str = "") -> None:
+def look(report: dict, root, since: float, sent=(), words: str = "", heard=(), scope: str = "", was=None, there=(), kept=None, temp: str = "",
+         turn=None, stopped=None) -> None:
     """Traces every deck of the report. Adds a "figure:wrong" finding for each figure that is proved wrong, and the count in
     f["figures"]. Never raises, but Stop goes through.
 
-    sent: the files the person sent. words: their messages. heard: pages_read() of this turn. was(path): what a file held before this
-    chat wrote it. there: the files that were in the folder before the turn. kept: the session folder, for what was told in an earlier
-    turn. temp: the temp folder the chat's commands ran with, when it is known."""
+    sent: the files the person sent. words: their messages. heard: pages_read(). was(path): what a file held before this
+    chat wrote it, turn(path): before this turn (turn_began). there: the files that were in the folder before the turn. kept: the session
+    folder, for the record of an earlier turn. temp: the temp folder the chat's commands ran with, when it is known. stopped(): whether
+    the person pressed Stop: core.Interrupted, and the report is as it was, so that no figure passes for right. False: no look."""
     decks = [f for f in (report or {}).get("files") or [] if str(f.get("file") or "").lower().endswith((".pptx", ".pptm"))]
-    if not decks:
+    if not decks or stopped is False:
         return
+    found = _unless_stopped(lambda: _look(decks, Path(root), float(since or 0), sent, str(words or ""), heard, scope, was, there, kept, temp, turn), stopped)
+    for f, res in zip(decks, found):
+        f["figures"] = res
+        f.setdefault("fails", []).extend({"rule": RULE, "message": x["message"], "scope": "content", "n": 1} for x in res.get("fails") or [])
+
+
+def _look(decks: list, root: Path, since: float, sent, words: str, heard, scope: str, was, there, kept, temp: str, turn) -> list[dict]:
     try:
-        mod, root = lib(), Path(root).resolve()
+        mod, root = lib(), root.resolve()
         if not words and scope:
             from meshpool_harness.office_finish import _words
             words = _words(scope, "")
+        if not sent and words:                                 # an outside agent's turn: the files its messages name
+            from engines.forge.own_layout import named_in
+            sent = [p for p in named_in(words) if p.is_file()]
         ours = {_real(root / f["file"]) for f in decks}
+        if was is None and turn is None:
+            was, turn = _outside(kept, root)
     except Exception as e:  # noqa: BLE001 - said under the reply as not checked
         _stop(e)
         swallowed(e, "deck_trace.look")
-        for f in decks:
-            f["figures"] = {"error": type(e).__name__}
-        return
-    before = {str(x).replace("\\", "/") for x in there or ()}
+        return [{"error": type(e).__name__} for _ in decks]
+    before, out = {str(x).replace("\\", "/") for x in there or ()}, []
     for f in decks:
         deck = root / f["file"]
+        _go_on()
         try:
-            got = _collect(mod, root, deck, ours, float(since or 0), sent, str(words or ""), heard, was, temp)
-            is_there = str(f["file"]).replace("\\", "/") in before
-            known = _told_before(kept, f["file"])
-            sign = _signature(deck, got, is_there, known, was)
+            got = _collect(mod, root, deck, ours, since, sent, words, heard, was, temp)
+            record = _before_this_turn(kept, f["file"], since)
+            then = _before(mod, deck, turn, was, str(f["file"]).replace("\\", "/") in before, record)
+            sign = _signature(deck, got, then)
             with _LOCK:
                 res = _DONE.get(sign)
             if res is None:
-                res = _figures(mod, deck, f["file"], got, float(since or 0), was, is_there, known)
+                res = _figures(mod, deck, f["file"], got, since, then)
+                res["sha"] = _sha256(deck)
                 if not res["unread"]:                          # what could not be read may be readable at the next look
                     with _LOCK:
                         _DONE[sign] = res
                         while len(_DONE) > 8:
                             _DONE.popitem(last=False)
-            f["figures"] = dict(res)
-            f.setdefault("fails", []).extend({"rule": RULE, "message": x["message"], "scope": "content", "n": 1} for x in res["fails"])
+            out.append(dict(res))
         except Exception as e:  # noqa: BLE001 - said under the reply as not checked
             _stop(e)
             swallowed(e, "deck_trace.look")
-            f["figures"] = {"error": type(e).__name__}
+            out.append({"error": type(e).__name__})
+    return out
 
 
-def _signature(deck: Path, got: _Found, there: bool, known: Counter, was) -> str:
+def _sha256(p: Path) -> str:
+    return hashlib.sha256(p.read_bytes()).hexdigest()
+
+
+def _signature(deck: Path, got: _Found, then: _Before) -> str:
     """The deck and its sources as they are now: the same again, and nothing has to be read twice."""
     h = hashlib.sha256(deck.read_bytes())
     for s in [*got.files, *got.lying]:
@@ -553,12 +745,35 @@ def _signature(deck: Path, got: _Found, there: bool, known: Counter, was) -> str
         except OSError:
             st = None
         h.update(repr((s.name, str(s.path), s.how, s.accuse, s.old, s.text, st and (st.st_mtime_ns, st.st_size))).encode("utf-8", "replace"))
-    try:
-        before = was(deck) if was is not None else None
-    except Exception:  # noqa: BLE001 - not known, as in _stood_there
-        before = None
-    h.update(repr((str(deck), got.claims, got.unread, there, sorted(known.items()), None if before is None else hashlib.sha256(before).hexdigest())).encode("utf-8", "replace"))
+    h.update(repr((str(deck), got.claims, got.unread, then.known, then.chats, then.earlier,
+                   *(sorted(c.items(), key=repr) for c in (then.figures, then.slides, then.told)))).encode("utf-8", "replace"))
     return h.hexdigest()
+
+
+def recheck(report: dict | None, root, look_again, session_dir) -> bool:
+    """A deck that was written again after its count was booked (the look at its pages asked for a change) is counted again, so that the
+    line never speaks of figures nobody looked at. look_again(report): look() with what the turn knows. True when there was one."""
+    from meshpool_harness import checks as CK
+    files = []
+    for f in (report or {}).get("files") or []:
+        g = f.get("figures") or {}
+        try:
+            if g.get("sha") and _sha256(Path(root) / f["file"]) != g["sha"]:
+                files.append(f)
+        except OSError:                                        # gone or open elsewhere: what was said was said of the file as it was
+            continue
+    for f in files:
+        f.pop("figures")
+        f["fails"] = [x for x in f["fails"] if x["rule"] != RULE]
+    if files:
+        try:
+            look_again({"files": files})
+        finally:
+            for f in files:
+                if not f.get("figures"):                       # Stop: the count that stands is of another version of the file
+                    CK.not_checked("figures_traced", "where the figures come from", "", Path(f["file"]).name)
+        close({"files": files}, session_dir)
+    return bool(files)
 
 
 def tell(report: dict) -> str:
@@ -595,13 +810,24 @@ def record_name(rel: str) -> str:
     return cut_name(" - ".join([*p.parts[:-1], p.stem]), 180)
 
 
-def _told_before(session_dir, rel: str) -> Counter:
-    """The figures of this deck that an earlier turn's record already has as not traced."""
+def _record_of(session_dir, rel: str) -> dict:
+    """What an earlier turn of this chat wrote down of the deck, {} for nothing."""
     try:
         data = json.loads((Path(session_dir) / "figures" / f"{record_name(rel)}.json").read_text(encoding="utf-8")) if session_dir else {}
-        return Counter((x["figure"], x["shown"], x["period"]) for x in data.get("figures") or [] if x["state"] == "untraced")
-    except (OSError, ValueError, KeyError, TypeError, AttributeError):
-        return Counter()
+    except (OSError, ValueError):
+        return {}
+    return data if isinstance(data, dict) and isinstance(data.get("figures"), list) else {}
+
+
+def _before_this_turn(session_dir, rel: str, since: float) -> dict:
+    """The record as the turn that began at `since` found it. The turn writes its own over it, and may look again after that."""
+    key = (str(session_dir), rel, since)
+    with _LOCK:
+        if key not in _FOUND_THEN:
+            _FOUND_THEN[key] = _record_of(session_dir, rel)
+            while len(_FOUND_THEN) > 32:
+                _FOUND_THEN.popitem(last=False)
+        return _FOUND_THEN[key]
 
 
 def _write_record(folder: Path, rel: str, deck: str, g: dict) -> None:
@@ -614,9 +840,11 @@ def _write_record(folder: Path, rel: str, deck: str, g: dict) -> None:
     from meshpool_harness import fsio
     from meshpool_harness.filereply import language
     folder.mkdir(parents=True, exist_ok=True)
-    data = {"deck": deck, "at": time.strftime("%Y-%m-%d %H:%M:%S"), **{k: g[k] for k in ("total", "traced", "wrong", "untraced", "slides")},
-            "figures": g["rows"], "sources": g["sources"], "not_read": [{"file": n, "why": w} for n, w in g["why_unread"]]}
-    fsio.atomic_write_text(folder / f"{record_name(rel)}.json", json.dumps(data, ensure_ascii=False, indent=1))
+    data = {"deck": deck, "at": time.strftime("%Y-%m-%d %H:%M:%S"), **{k: g[k] for k in ("total", "traced", "wrong", "untraced", "slides", "sha", "ours", "pages")},
+            "sources": g["sources"], "not_read": [{"file": n, "why": w} for n, w in g["why_unread"]]}
+    # one figure to a line: whoever looks up "14.7" gets the whole of it with that line
+    rows = ",\n".join(json.dumps(r, ensure_ascii=False) for r in g["rows"])
+    fsio.atomic_write_text(folder / f"{record_name(rel)}.json", json.dumps(data, ensure_ascii=False, indent=1)[:-2] + f',\n "figures": [\n{rows}\n]}}\n')
     lang = language(" ".join(r["figure"] for r in g["rows"]))
     wb = openpyxl.Workbook()
     ws = wb.active
@@ -639,6 +867,17 @@ def _write_record(folder: Path, rel: str, deck: str, g: dict) -> None:
     buf = io.BytesIO()
     wb.save(buf)
     fsio.atomic_write_bytes(folder / f"{record_name(rel)}.xlsx", buf.getvalue())
+
+
+def record_path(session_dir, deck, root=None) -> Path | None:
+    """The record of a deck, when an earlier turn of this chat left one."""
+    p = Path(str(deck))
+    try:
+        rel = str(p.resolve().relative_to(Path(root).resolve())) if root and p.is_absolute() else str(p)
+        f = Path(session_dir) / "figures" / f"{record_name(rel)}.json"
+        return f if f.is_file() else None
+    except (OSError, ValueError, TypeError):
+        return None
 
 
 def close(report: dict, session_dir) -> None:
