@@ -1597,7 +1597,11 @@ class Session(SharedCommands, GitCommands):
                 extra, images = self.pending_attach
                 self.pending_attach = None
                 text = (text + "\n\n" + extra) if extra else text
-            return self.front.send(text, images)
+            try:
+                return self.front.send(text, images)
+            finally:
+                if self.agent is not self.s.agent:         # Stop left a step that did not end, and the agent in it
+                    self._rebind()
         if self.ctx:
             self.ctx = False
             block = _context(self.agent)

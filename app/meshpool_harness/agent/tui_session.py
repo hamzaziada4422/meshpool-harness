@@ -234,6 +234,11 @@ class TermFrontend:
         end = time.time() + 4
         while s.state in ("working", "waiting") and time.time() < end:
             time.sleep(0.1)
+        if s.state in ("working", "waiting"):                # a step that does not end: the prompt is back, so it must
+            s.stop(now=True)
+            end = time.time() + 8
+            while s.state in ("working", "waiting") and time.time() < end:
+                time.sleep(0.1)
 
     # -- the result of a headless run
     def reply(self) -> str:

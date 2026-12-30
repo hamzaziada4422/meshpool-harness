@@ -31,6 +31,7 @@ from meshpool_harness.ui import carry_on as CARRY
 from meshpool_harness.ui import figure_api as FIG
 from meshpool_harness.ui import job_api as JOB
 from meshpool_harness.ui import message_files as MF
+from meshpool_harness.ui import stop_now as SN
 from meshpool_harness.ui import waiting as WAIT
 
 
@@ -883,6 +884,9 @@ class Session:
     _after_stop = None         # messages sent once Stop was pressed: they run as their own turn (list, made lazily)
     _retry_open = False        # a retry notice is showing: the next good model event resolves it
     _undo_token = None         # the turn an Undo / Rewind holds: a message sent meanwhile waits in the queue
+    _left, _leaving = frozenset(), None        # the turns Stop now went on without, and the one it is ending (stop_now.py)
+    _stop_at = (None, 0.0)     # the turn Stop was pressed for, and when
+    _at, new_agent, _folder_hangs = {}, None, False      # where the current turn began; the next agent after such a turn
     _open_deltas = ()          # positions in self.events of the text_delta events of the reply still streaming
     _open_thoughts = ()        # positions in self.events of the streamed reasoning pieces not folded yet (FL-R6a)
     gs = None                  # goal mode: the goal's state (agent/goal.py, sessions/<id>/goal.json), None without one
@@ -1287,6 +1291,8 @@ class Session:
                    "partial": True, **({"whole": True} if first else {})})
 
     def emit(self, ev: dict):
+        if SN.gone(self):
+            return
         self._question_state(ev)
         t = ev.get("type")
         if t == "turn_end":
@@ -1478,6 +1484,8 @@ class Session:
         """Before a turn ends: check on disk every file this turn's tools said they made. Those that pass are sent
         as one "files" event (the page draws a card for each, in Chat and in Work); a file the reply names as made
         that is nowhere on disk is sent as `missing`, so the page says so under the reply. Never raises."""
+        if getattr(self, "_folder_hangs", False):
+            return
         try:
             from meshpool_harness.core import deliver as DL
             with self.lock:
@@ -1864,6 +1872,8 @@ class Session:
             swallowed(_e, "ui.agent_api.Session._bind_always")
 
     def approve(self, kind, title, detail, options=None, scope="", save=True):
+        if SN.gone(self):
+            return "no", ""
         sid = getattr(self, "id", None)
         gone = bool(getattr(self, "deleted", False) or getattr(getattr(self, "agent", None), "deleted", False) or (sid and sid in DELETED))
         if not gone:                          # Bypass permissions: no card in any case, an unattended run too
@@ -2549,6 +2559,8 @@ class Session:
                 swallowed(_e, "ui.agent_api.Session.handoff")
         self._bind_always(a)                         # "Allow in this chat" goes with the chat, not the agent
         a.no_internet = self.no_internet
+        if SN.gone(self):
+            raise ValueError("this turn was stopped")
         self.agent, self.harness = a, new
         # the chat's chosen effort travels with it; Off does not go to an outside agent, which sends it as a level
         if self.effort and not (self.effort == "off" and new["type"] in ("acp", "pi")):
@@ -3046,8 +3058,18 @@ class Session:
                 o._turn_shared = True
             _ACTIVE[root].add(self)
         self._turn_n = None
+        self._at = at = {"text": text if text not in (RESUME_NEXT, GOAL_NEXT) else "", "root": root, "ev0": ev0, "cp": False}
+
+        body = ""
+
+        def run():                                   # the agent first: after Stop now the chat has another one
+            agent = self.agent
+            if not SN.gone(self):
+                agent.send(body, **({"images": images} if images else {}))
 
         def stopped_before_start():                  # Stop pressed before the agent started: never start it
+            if SN.gone(self):
+                return True
             if not self._stop_req:
                 return False
             if text in (RESUME_NEXT, GOAL_NEXT):         # meshpool's own words to go on: the person never wrote them
@@ -3059,9 +3081,11 @@ class Session:
             return True
 
         def go():
-            nonlocal text
+            nonlocal text, body
             synthetic, cp_begun, nxt = False, False, None
+            SN.here(self, token)
             try:
+                SN.next_agent(self, token)
                 try:
                     C.load_into_env(override=True)      # newest settings (model, key) for this turn
                 except Exception as _e:  # noqa: BLE001
@@ -3086,7 +3110,7 @@ class Session:
                         self.agent.apply_mode()      # an agent with its own modes (Codex): the mode the turn runs in
                 idx = len(self.agent.messages) if self.harness["type"] not in ("acp", "pi") else None
                 if self.cp:
-                    cp_begun = True
+                    cp_begun = at["cp"] = True
                     try:
                         t = self.cp.begin_turn(text.strip().splitlines()[0] if text.strip() else "Images", idx,
                                                event_index=ev0)
@@ -3104,6 +3128,9 @@ class Session:
                 except Exception as _e:  # noqa: BLE001
                     swallowed(_e, "ui.agent_api.Session._start_turn.go")
                 body = self._body(text, images) + asked
+                if stopped_before_start():              # while an attached file was read
+                    synthetic = True
+                    return
                 from meshpool_harness.ui import bundle_api as BA
                 body += BA.note(self, text)             # "zip these": hidden, the app makes the zip
                 body += self._deck_followup(text)       # the chat's deck as it is now, and its tools
@@ -3255,16 +3282,12 @@ class Session:
                     self.agent._expect_gen = gen0     # a Stop since the message was taken ends this turn at once
                 elif self.harness.get("type") in ("acp", "pi"):
                     threading.Thread(target=self._watch_outside, args=(token,), daemon=True).start()
-                if images:
-                    self.agent.send(body, images=images)
-                else:
-                    self.agent.send(body)
+                run()
+                if SN.gone(self):
+                    return
                 if self._engine_fallback(text, ev0):   # the engine Auto picked failed before any work: run it here
                     self._fallback_prepare(caps, token)
-                    if images:
-                        self.agent.send(body, images=images)
-                    else:
-                        self.agent.send(body)
+                    run()
                 try:
                     from meshpool_harness.hrouter import outcomes as OUT
                     OUT.log_turn(self, getattr(self, "_turn_route", None), u0, ev0=ev0,
@@ -3288,7 +3311,7 @@ class Session:
                     swallowed(_e, "ui.agent_api.Session._start_turn.go")
             finally:
                 try:
-                    nxt = self._turn_epilogue(root, ev0, cp_begun)
+                    nxt = None if SN.gone(self) else self._turn_epilogue(root, ev0, cp_begun)
                 except Exception:  # noqa: BLE001
                     nxt = None
                 self._end_turn(token, synthetic, nxt)
@@ -3299,7 +3322,7 @@ class Session:
         file) never skips the rest. Returns the goal or auto-resume follow-up (message, images), or None."""
         def guard(fn, *a):
             try:
-                return fn(*a)
+                return None if SN.gone(self) else fn(*a)
             except Exception:  # noqa: BLE001
                 return None
         again = guard(self._dcf_net, ev0) or None    # a DCF asked for and no workbook written: meshpool builds it,
@@ -3309,6 +3332,8 @@ class Session:
             guard(self._job_failed, ev0)             # a deck or workbook build that ended without its file says so
         guard(self._finish_values)                   # before the checkpoint closes: the write is booked to this turn
         guard(self._turn_finish)
+        if SN.gone(self):
+            return None                              # Stop now has tidied up, and the next message may be running
         with _ACTIVE_LOCK:
             _ACTIVE.get(root, set()).discard(self)
             if not _ACTIVE.get(root):
@@ -4786,8 +4811,9 @@ class Session:
         from meshpool_harness import chat_rewind as CR
         return CR.fork(self.id, CR.message_for_event(self, int(event_index)), session=self)
 
-    def stop(self, going_on=None):
-        """Stop the turn. going_on: the turn Try again stops to carry on from it (ui/carry_on.py)."""
+    def stop(self, going_on=None, now: bool = False):
+        """Stop the turn. going_on: the turn Try again stops to carry on from it (ui/carry_on.py). now: do not wait for
+        the step it is in; the chat is ready in seconds (ui/stop_now.py)."""
         self._going_on = going_on
         gs = self.gs
         if gs and gs.get("auto") and gs.get("status") in ("drafting", "review") and not gs.get("turns"):
@@ -4795,6 +4821,8 @@ class Session:
         with self.lock:
             self._stop_req = True                    # checked before the agent starts: its own flag resets then
             if getattr(self, "state", "idle") in _BUSY:
+                if self._stop_at[0] != self._turn_id:
+                    self._stop_at = (self._turn_id, time.time())
                 self._was_stopped = True             # a request really was cut short
             had = bool(self.queue)
             self.queue = []
@@ -4810,6 +4838,8 @@ class Session:
             OJ.stop_scope(self.id)                   # a build taken up when the chat was opened runs in this process
         for p in pend:
             p["ev"].set()
+        if now:
+            SN.press(self)
 
     def set_mode(self, mode: str, save: bool = True):
         """Change the access mode. save=False is for this run only: the chat's stored mode stays as it was."""
@@ -4845,6 +4875,9 @@ class Session:
         return {"id": self.id, "workdir": self.workdir, "state": self.state, "mode": C.effective_mode(a.mode),
                 "open": {"approvals": open_ids, "question": oq, "office_ops": ops},
                 "turn_started": getattr(self, "t_turn", None) if self.state in ("working", "waiting") else None,
+                # seconds since Stop was pressed for the running turn: after 10 the page offers Stop now (stop_now.py)
+                "stopping": round(time.time() - self._stop_at[1], 1) if self._stop_req and self.state in _BUSY
+                and self._stop_at[0] == self._turn_id else None,
                 # True while a model request is made or waited on, False when none is; None when the harness cannot say
                 "model_inflight": (getattr(a, "model_req_at", None) is not None) if hasattr(a, "model_req_at") else None,
                 # the model is busy: seconds to the next try and until it gives up; None once it answered (retry_ok)
@@ -5478,7 +5511,7 @@ def session_action(sid: str, act: str, b: dict) -> dict:
         from meshpool_harness.core import gateway as GW
         return dict(s.view(since), probed=GW.probe_now())
     if act == "stop":
-        s.stop()
+        s.stop(now=bool(b.get("now")))
     elif act == "grade":
         s.grade(float(b.get("ask") or 0))
     elif act == "answer":

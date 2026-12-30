@@ -1,0 +1,195 @@
+"""Stop now: the chat is ready again in seconds, also when a step does not end.
+
+Stop asks the turn to end and waits for the step it is in. A file on a network drive that hangs, or a command that keeps
+its children, never got there, and the chat said "Stopping" for as long. Stop now ends the open request, the programs of
+this turn and the builds of this chat (agent/leave.py), and gives the turn a moment. Then the chat goes on without it:
+the turn's token is taken away, so nothing it does later counts, and the chat gets a new agent from what was said."""
+from __future__ import annotations
+
+import threading
+import time
+
+from meshpool_harness.agent import leave as LV
+from meshpool_harness.core.swallowed import swallowed
+
+GRACE_S = 1.5              # how long a turn may take to end by itself once its programs are gone
+OUTSIDE_S = 3.5            # an outside agent answers a cancel itself, and its programs end with it
+SENT = "Stopped. Send a message to continue."
+_HERE = threading.local()  # the turn this thread runs: (session, token)
+
+
+def here(s, token: int) -> None:
+    _HERE.turn = (s, token)
+
+
+def gone(s) -> bool:
+    """This thread works for a turn of the chat that was left: what it still does no longer counts."""
+    t = getattr(_HERE, "turn", None)
+    return t is not None and t[0] is s and t[1] in s._left
+
+
+def press(s) -> None:
+    """The person pressed Stop now (Session.stop has asked the turn to end already)."""
+    with s.lock:
+        tok = s._turn_id
+        if s.state not in ("working", "waiting") or s._undo_token == tok or s._leaving == tok:
+            return
+        s._leaving = tok
+        agent, since = s.agent, s.t_turn
+    threading.Thread(target=_end, args=(s, tok, agent, since), daemon=True, name=f"stop-now-{s.id}").start()
+
+
+def _end(s, tok: int, agent, since: float) -> None:
+    outside = s.harness.get("type") in ("acp", "pi")
+    if not _over(s, tok, agent, since, OUTSIDE_S if outside else GRACE_S) and outside:
+        try:
+            (getattr(agent, "_hard_restart", None) or agent.close)()       # the next message starts it again
+        except Exception as e:  # noqa: BLE001
+            swallowed(e, "ui.stop_now._end")
+        _over(s, tok, agent, since, GRACE_S)
+    try:
+        until = _leave(s, tok, agent, since, outside)
+    except Exception as e:  # noqa: BLE001 - whatever happens, the chat does not stay on "Stopping"
+        swallowed(e, "ui.stop_now._leave")
+        until = time.time()
+        agent.left = True                                    # never shared with the next turn, whatever failed
+        s._end_turn(s._leaving, True)
+    if not outside:
+        for wait in (0, 1.0):                                # and what was just starting when it was ended
+            time.sleep(wait)
+            LV.end_programs(agent, since, until)
+
+
+def _over(s, tok: int, agent, since: float, secs: float) -> bool:
+    """End the turn's programs until the turn has ended by itself. False: it has not, after secs."""
+    end = time.time() + secs
+    while time.time() < end:
+        with s.lock:
+            until = None if s._turn_id == tok and s.state in ("working", "waiting") else \
+                s.t_turn if s._turn_id != tok else time.time()
+        if until is not None:
+            return True
+        LV.end_programs(agent, since)
+        time.sleep(0.1)
+    return False
+
+
+def _leave(s, tok: int, agent, since: float, outside: bool) -> float:
+    """Go on without the turn, unless it has ended meanwhile. Returns when the next turn could begin."""
+    with s.lock:
+        if s._turn_id != tok:
+            return s.t_turn
+        if s.state not in ("working", "waiting"):
+            return time.time()
+        s._left = s._left | {tok}
+        s._turn_id += 1
+        mine = s._leaving = s._turn_id
+        s._stop_req, s._stop_at = True, (mine, s._stop_at[1])
+        if s._interrupting == tok:
+            s._interrupting = mine
+        for p in s.pendings.values():
+            if p.get("token") == tok:
+                p["token"] = mine
+                p["ev"].set()
+        at = dict(s._at)
+    first = not getattr(agent, "left", False)                # (else: left before, and its successor is on its way)
+    was = LV.mark(agent) if first and not outside else {}
+    if outside:
+        agent.left, agent._emit, agent.approve = True, lambda ev: None, lambda *a, **k: ("no", "")
+    s.new_agent = threading.Event() if first else s.new_agent
+    if first:
+        threading.Thread(target=_succeed, args=(s, agent, was, since, outside), daemon=True).start()
+    _say(s, was, at)
+    tail = threading.Thread(target=_tidy, args=(s, mine, at), daemon=True)
+    tail.start()
+    tail.join(GRACE_S)
+    if tail.is_alive():                                      # the folder itself does not answer: nothing more is read there
+        s._left = s._left | {mine}
+        s._folder_hangs = True
+    s.new_agent.wait(GRACE_S)                                # (a message sent before it is there waits for it: next_agent)
+    until = time.time()
+    try:
+        s._end_turn(mine)
+    finally:
+        s._folder_hangs = False
+    return until
+
+
+def _say(s, was: dict, at: dict) -> None:
+    """What the chat shows of the turn that was left: the same as after a Stop that worked."""
+    if not getattr(s, "_turn_open", False) and at.get("text"):
+        s.emit({"type": "user", "text": at["text"].split("\u200b")[0].strip(), "images": []})
+        s.emit({"type": "interrupted", "text": "Stopped before it started. Your message is kept above; send it again to "
+                                               "run it."})
+        return
+    for cid, name in was.get("open", {}).items():
+        s.emit({"type": "tool_end", "id": cid, "name": name, "ok": False, "denied": False,
+                "output": "Not finished: the turn ended."})
+    if was.get("added"):
+        s.emit({"type": "steer_read", "n": len(was["added"])})
+    s.emit({"type": "interrupted", "text": "Stopped. What you added wasn't answered yet; it goes along with your next "
+                                           "message." if was.get("added") else SENT})
+
+
+def _tidy(s, mine: int, at: dict) -> None:
+    here(s, mine)
+    s._turn_epilogue(at.get("root", ""), at.get("ev0", len(s.events)), at.get("cp", False))
+
+
+def _succeed(s, old, was: dict, since: float, outside: bool) -> None:
+    """The chat's next agent, in place of the one that was left."""
+    try:
+        if outside:
+            new = type(old)(s.harness, s.workdir, session_id=s.id, emit=s.emit, approve=s.approve, mode=old.mode)
+            for k in ("title", "created", "events", "usage", "model"):
+                if hasattr(old, k):
+                    setattr(new, k, getattr(old, k))
+            if s.harness.get("type") == "pi":
+                new.resume, new._had_session = True, getattr(old, "_had_session", True)
+            else:
+                new.loaded_from = getattr(old, "loaded_from", None) or getattr(old, "acp_session", None)
+        else:
+            new = LV.successor(old, was, since, s.emit, s.approve)
+            new.interactive = lambda: not s.scheduled and not getattr(s, "deleted", False)
+        s._bind_always(new)
+        new.no_internet = s.no_internet
+        lock = old.__dict__.get("_save_lock")
+        held = lock.acquire(timeout=1) if lock else False    # a save of the old one that is under way comes first
+        try:
+            with s.lock:
+                if s.agent is not old:                       # the chat moved to another agent meanwhile
+                    return
+                new.mode, new.deleted = old.mode, getattr(old, "deleted", False)
+                if not outside:
+                    new.checkpoint, new.mcp = s.cp, s.mcp
+                s.agent = new
+            if s.effort:
+                s._apply_effort()
+            new.save(**({} if outside else {"full": True}))
+            s._mark_saved()
+        finally:
+            if held:
+                lock.release()
+    except Exception as e:  # noqa: BLE001
+        swallowed(e, "ui.stop_now._succeed")
+    finally:
+        s.new_agent.set()
+
+
+def next_agent(s, token: int) -> None:
+    """A turn begins: the agent of the one before was left, and the new one may still be on its way."""
+    for more in (True, False):
+        if s.new_agent is None:
+            return
+        while not s.new_agent.wait(0.1):
+            if s._stop_req or s._turn_id != token:
+                return
+        if not getattr(s.agent, "left", False):
+            break
+        if not more:
+            raise RuntimeError("the chat's folder does not answer. Check that its drive is connected and send it again.")
+        s.new_agent = threading.Event()                      # it could not be made then: once more
+        threading.Thread(target=_succeed, args=(s, s.agent, {}, time.time(), s.harness.get("type") in ("acp", "pi")),
+                         daemon=True).start()
+    if hasattr(s.agent, "usage_task"):
+        s.agent.usage_task = s._usage_task

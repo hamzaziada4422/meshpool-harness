@@ -1,7 +1,6 @@
 """Stop ends what a step waits for inside the app too: a LibreOffice run and a hook had no word of it, ran to their time
 limit, and LibreOffice was then started a second time. Real programs; only those these tests started are looked at (each
 carries MH_TEST_MARK)."""
-import json
 import os
 import shutil
 import sys
@@ -47,11 +46,22 @@ def _left(m):
     return out
 
 
+def _lines(m):
+    """Their command lines."""
+    out = []
+    for p in _left(m):
+        try:
+            out.append(p.cmdline())
+        except psutil.Error:                                       # it ended just now
+            continue
+    return out
+
+
 def _nothing_left(m, secs=3.0):
     end = time.time() + secs
     while _left(m) and time.time() < end:
         time.sleep(0.1)
-    return [p.cmdline() for p in _left(m)]
+    return _lines(m)
 
 
 def _answers(s):

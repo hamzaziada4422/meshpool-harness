@@ -4940,6 +4940,17 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
         return POL.enforce_model(os.environ.get("MH_MODEL") or DEFAULT_MODEL, substitute=True)
 
     # ---------- public -----------------------------------------------------------------------------------------
+    left = False                     # the chat went on with another agent (Stop now, agent/leave.py)
+
+    @property
+    def _stop(self) -> bool:
+        """Stop was pressed. The next turn takes it off; for an agent that was left it is never off again."""
+        return self.left or self.__dict__.get("_stop", False)
+
+    @_stop.setter
+    def _stop(self, on: bool) -> None:
+        self.__dict__["_stop"] = on
+
     def stop(self):
         self._gen = getattr(self, "_gen", 0) + 1         # anything still running from this turn sees it is stale
         self._stop = True
@@ -5128,6 +5139,8 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
         second instead of when the call returns. A call that is abandoned finishes in the background, unseen;
         on_abandon() tells it so just before Stop or a time limit is raised. It runs in a copy of this thread's
         context, so its model calls are recorded in the turn's usage task."""
+        if self.left:
+            raise Interrupted()                           # nothing is sent, not even for the first moment
         box: dict = {}
         cid = getattr(T._LIVE, "cid", "")                 # the step a command's live output belongs to
         aux = getattr(_AUX, "on", False)                  # a /btw call stays a side call in the worker thread
@@ -5306,7 +5319,8 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
             raise
         finally:
             proctree.STOP.reset(mine)
-            RT.run_end(self, reply, exc)        # the turn's stop reason and totals, and log.md brought up to date
+            if not self.left:                   # (leave.py wrote the end of a turn that was left)
+                RT.run_end(self, reply, exc)    # the turn's stop reason and totals, and log.md brought up to date
 
     def _log_command(self, text: str) -> str:
         """/log: the full readable log of this chat (core/runtrace.render_log), saved in the project folder. No model
@@ -5603,6 +5617,8 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
         raw = fn or (lambda ev: None)
 
         def tracked(ev, _raw=raw):
+            if self.left:
+                return None                          # the chat is with its next message
             self._last_ev_at = time.time()           # the stall watchdog's clock: any event is activity
             _RT_OBSERVE(self, ev)                    # the run trace: message -> step ids, checks, stop reasons
             return _raw(ev)
@@ -11140,7 +11156,7 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
     def save(self, full: bool = False):
         """Persist the chat. A full snapshot when the saved prefix changed (or ``full``); otherwise only the new
         messages are appended to the journal, so a save during a long turn writes a few kB, not the whole chat."""
-        if getattr(self, "deleted", False) or not getattr(self, "persist", True):   # deleted, or not to be kept
+        if self.left or getattr(self, "deleted", False) or not getattr(self, "persist", True):   # not to be kept
             return
         lock = self.__dict__.setdefault("_save_lock", threading.Lock())
         try:

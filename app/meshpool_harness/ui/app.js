@@ -924,8 +924,15 @@ async function stopNow() {
   $$(".dacts").forEach(a => a.hidden = true);   // a stopped turn has nothing to retry: no live "Retry now" / "Stop" left on the outage line
   $$(".dn").forEach(d => { d.textContent = String(d.textContent || "").replace(/\s*Trying again in \d+ s\.?/, "").replace(/\s*Checking now\.?/, ""); });
   clearTimeout(cur.pollT); poll();
-  const wait = () => { if (S.cur !== cur || !["working", "waiting"].includes(cur.view?.state) || Date.now() - t0 > 20000) { S.stopping = false; renderBar(); if (Date.now() - t0 > 20000 && ["working", "waiting"].includes(cur.view?.state)) toast("Stopping… finishing the current step."); return; } setTimeout(wait, 300); };
+  const wait = () => { if (S.cur !== cur || !["working", "waiting"].includes(cur.view?.state) || Date.now() - t0 > 20000) { S.stopping = false; renderBar(); return; } setTimeout(wait, 300); };
   wait();
+}
+// A step that has not ended 10 s after Stop: a line in the chat says so and offers this (workTick, ui/stop_now.py).
+async function stopHard() {
+  const cur = S.cur; if (!cur) return;
+  cur.hardAt = Date.now(); workTick(cur);
+  try { await post(`/api/agent/${cur.id}/stop`, {now: true}); } catch (e) { cur.hardAt = 0; toast(e.message); }
+  if (S.cur === cur) { clearTimeout(cur.pollT); poll(); }
 }
 async function sendNow(interrupt) {
   if (!S.booted) { S.sendEarly = true; return; }          // still starting: sent as soon as that is over
@@ -1812,6 +1819,7 @@ function ingest(cur, v) {
   const lt = S.threads.find(x => x.id === cur.id)?.title || "";     // the list calls a second "Plan" "Plan (2)": keep that one name
   if (v.title && lt.startsWith(v.title) && /^ \(\d+\)$/.test(lt.slice(v.title.length))) v.title = lt;
   cur.view = Object.assign(cur.view || {}, v); delete cur.view.prefill;
+  if ("stopping" in v) { cur.stopAt = v.stopping == null ? 0 : Date.now() - v.stopping * 1000; if (!cur.stopAt) cur.hardAt = 0; }      // Stop was pressed and the turn still runs
   if (v.rate_wait) cur.rateAt = Date.now();                   // its seconds count from this moment
   const inpEl = $("#input"); if (inpEl) { inpEl.disabled = !!v.readonly; if (v.readonly) inpEl.placeholder = "This chat's folder is gone, so it can't continue. Start a new chat."; }
   const got = takeEvents(cur, evs);
@@ -2090,7 +2098,9 @@ function workTick(cur) {
   // the turn is stuck, not slow: say so and offer Try again. A request with nothing back offers it after 90 s.
   const stuck = quiet >= 60 && cur.view?.model_inflight === false && !cur.gateEl && !cur.down;
   if (cur.working) busyTick(cur);
-  if (cur.live && still >= 30 && !cur.retrying) waitNote(still, false, true, T("wait.dry", {time: fmtDur(still - still % 10)}));      // it began to answer and went silent
+  const stop = cur.stopAt && cur.view?.state !== "idle" && !cur.retrying ? Math.round((Date.now() - cur.stopAt) / 1000) : 0;
+  if (stop) waitNote(stop >= 10 ? stop : 0, false, false, T(cur.hardAt ? "stop.ending" : "stop.slow"), true);
+  else if (cur.live && still >= 30 && !cur.retrying) waitNote(still, false, true, T("wait.dry", {time: fmtDur(still - still % 10)}));      // it began to answer and went silent
   else if (!cur.stalled) waitNote(quiet >= 20 && !cur.down && !cur.view?.rate_wait && !cur.retrying && !(cur.deckBuilding && !stuck) ? quiet : 0, stuck, quiet >= 90);   // a deck build has its own progress card; the service-down line already says what it waits for
 }
 // The model service answers "too many requests" to every try: what is happening, when the next try is and when meshpool
@@ -2138,7 +2148,7 @@ async function retryLast() {
   cur.since = Date.now(); cur.lastEvAt = 0; if (cur.view) cur.view.state = "working";
   renderBar(); clearTimeout(cur.pollT); poll();
 }
-function waitNote(secs, stuck, again, text) {
+function waitNote(secs, stuck, again, text, hard) {
   let n = $("#waitNote");
   if (!secs) { n?.remove(); return; }
   const t = fmtDur(secs < 60 ? secs : secs - secs % 60);   // whole minutes once past one: the line changes once a minute
@@ -2146,7 +2156,7 @@ function waitNote(secs, stuck, again, text) {
     const col = $("#col"); if (!col) return;
     n = document.createElement("div"); n.id = "waitNote"; n.className = "note waitnote"; n.setAttribute("role", "status");
     n.innerHTML = `<span class="dot run"></span><span class="wn"></span><button class="linkbtn" data-retry type="button" hidden>${T("chat.try_again")}</button><button class="linkbtn" data-stop type="button">${T("composer.stop")}</button>`;
-    $("[data-stop]", n).onclick = () => stopNow();
+    $("[data-stop]", n).onclick = e => e.currentTarget.dataset.hard ? stopHard() : stopNow();
     $("[data-retry]", n).onclick = () => retryLast();
     col.appendChild(n); scrollConv(S.cur);
   }
@@ -2156,6 +2166,8 @@ function waitNote(secs, stuck, again, text) {
   const said = String(S.cur?.lastStep || "").trim().replace(/\.$/, ""), ls = /\.[a-z][a-z0-9]{1,5}\b/i.test(said) ? "" : said, lw = ls ? T("wait.last", {step: MP_LANG === "en" ? ls.charAt(0).toLowerCase() + ls.slice(1) : ls}) + " " : "";
   setTxt($(".wn", n), text ? text : stuck ? lw + T("wait.stuck") : lw ? lw + T("wait.next", {time: t}) : T("wait.still", {time: t}));
   const rb = $("[data-retry]", n); if (rb) rb.hidden = !(stuck || again);
+  const sb = $("[data-stop]", n), ending = hard && Date.now() - (S.cur?.hardAt || 0) < 15000;
+  sb.dataset.hard = hard ? "1" : ""; sb.hidden = ending; setTxt(sb, T(hard ? "stop.now" : "composer.stop"));
 }
 // ---- scrolling: follow the end while the reader is at the end; never pull them back once they scroll up
 // How far the chat can scroll. A move up that comes with another length, or right after the column was changed

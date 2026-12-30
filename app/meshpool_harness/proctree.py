@@ -224,6 +224,56 @@ def group_members(pgid: int) -> list[int]:
     return out
 
 
+def _began(p) -> float:
+    """When a process started, on this computer's clock. Linux: from its age, since the start time psutil works out there
+    is up to a second off (the start of the computer is kept in whole seconds)."""
+    try:
+        with open(f"/proc/{p.pid}/stat", "rb") as f:
+            ticks = int(f.read().rsplit(b")", 1)[1].split()[19])
+        return time.time() - time.clock_gettime(time.CLOCK_BOOTTIME) + ticks / os.sysconf("SC_CLK_TCK")
+    except (OSError, ValueError, IndexError, AttributeError):
+        return p.create_time()
+
+
+def kill_started_in(folder: str, since: float, until: float | None = None) -> list[int]:
+    """End every program whose own temporary folder is `folder` and that started between since and until, wherever it is
+    now: one that left its command's group (setsid, nohup, a daemon) has no parent link to find it by. A program that
+    started earlier goes on, and so does what it starts. Returns the ids it ended."""
+    if _psutil is None or not folder:
+        return []
+    old, new = set(), []
+    for p in _psutil.process_iter():
+        try:
+            if p.pid == os.getpid() or "TMPDIR" not in (env := p.environ()) or env["TMPDIR"] != folder:
+                continue
+            at = _began(p)
+            if at < since - 0.03:
+                old.add(p.pid)
+            elif until is None or at < until:
+                new.append(p)
+        except (_psutil.Error, OSError):
+            continue
+
+    def group(pid) -> int:
+        try:
+            return os.getpgid(pid) if os.name != "nt" else 0
+        except OSError:
+            return 0
+    groups = {group(i) for i in old} - {0}
+    ended = []
+    for p in new:
+        try:
+            up = {x.pid for x in p.parents()}
+            if up & old or group(p.pid) in groups:
+                continue
+            for k in [*p.children(recursive=True), p]:
+                k.kill()
+                ended.append(k.pid)
+        except (_psutil.Error, OSError):
+            continue
+    return ended
+
+
 def kill_group(pid: int, grace: float = 0.5) -> None:
     """End a process group and what its leader started, by the leader's pid alone (no Popen object: another meshpool
     process started it). POSIX only: SIGTERM, then SIGKILL after `grace` seconds."""

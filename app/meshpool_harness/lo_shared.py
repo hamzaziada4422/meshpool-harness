@@ -477,6 +477,17 @@ def stop(exe: str | None = None) -> None:
                 _kill_pids([st.get("owner")] + list(st.get("pids") or []), st)
 
 
+def end_for(tmp: str, since: float, until: float | None = None) -> None:
+    """A chat's command was killed while LibreOffice converted a file for it (soffice in its shell). The LibreOffice an
+    earlier command left waiting goes on: nobody waits for that file, and it would still be written. tmp: the temporary
+    folder the chat's commands have, where that LibreOffice lives (_root)."""
+    for f in Path(tmp).glob("meshpool-lo-*/*/client") if tmp else ():
+        with contextlib.suppress(OSError, ValueError):
+            if since <= float(f.read_text(encoding="ascii")) < (until or time.time() + 1):
+                f.unlink(missing_ok=True)
+                _kill(f.parent)
+
+
 def _kill(d: Path) -> None:
     st = _state(d)
     (d / "state.json").unlink(missing_ok=True)
@@ -611,8 +622,10 @@ def run(exe: str, args: list[str], cwd: str, timeout: float = 240) -> bool | Non
             if not held:
                 return None
             try:
+                (d / "client").write_text(str(time.time()), encoding="ascii")      # end_for reads it
                 return _send(exe, d, cwd, args, float(timeout))
             finally:
+                (d / "client").unlink(missing_ok=True)
                 (d / "used").touch()
     except Exception:  # noqa: BLE001 - the one-off run is the fallback
         return None

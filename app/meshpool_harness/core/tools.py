@@ -1618,6 +1618,14 @@ class Workspace:
         self._n = 0
 
     # -- helpers
+    left = False              # the turn that worked here was left (Stop now, agent/leave.py)
+
+    def _still_on(self) -> None:
+        """Before a tool changes or starts anything: not once its turn was left. A read of a drive that hangs can come
+        back minutes later, in the middle of the next message."""
+        if self.left:
+            raise ToolError("Not done: the user stopped this turn.")
+
     def _path(self, p: str, write=False) -> Path:
         if self.container and self.mounted and self.cdir and os.path.isabs(p) and (p == self.cdir or p.startswith(self.cdir.rstrip("/") + "/")):
             p = str(self.root / os.path.relpath(p, self.cdir))     # container path -> host copy
@@ -2279,6 +2287,7 @@ class Workspace:
                                     f"{pth} is unchanged. Fix `new` at the marked place and retry.\n{bad}")
             plans.append((pth, key, p, text, after, notes, len(items), fmt))
         # write, restoring what was written if one write fails
+        self._still_on()
         done, read_as, saved = [], {}, {}
         try:
             for pth, key, p, before, after, _n, _c, fmt in plans:
@@ -2386,6 +2395,7 @@ class Workspace:
             raw = p.read_bytes() if same else b""
             if str(p) not in self.original:
                 self.original[str(p)] = self._hash(text)
+        self._still_on()
         kept = doc_hints.keep_original(p, self.run_dir)
         p.parent.mkdir(parents=True, exist_ok=True)
         if append and p.exists():
@@ -2416,6 +2426,7 @@ class Workspace:
         detach (a dict about the call): at the timeout the command is not killed but handed back, still running, in a
         _Detached (exec_command's sessions). stdin_pipe: stdin is a pipe write_stdin can type into, not /dev/null."""
         import signal
+        self._still_on()
         kw = {"creationflags": 0x00000200 | 0x08000000 | _held()} if os.name == "nt" else {"start_new_session": True}
         p = subprocess.Popen(args, shell=shell, cwd=cwd or self.root, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                              stdin=subprocess.DEVNULL if not stdin_pipe else subprocess.PIPE, text=True, errors="replace",
@@ -2580,7 +2591,7 @@ class Workspace:
             except OSError:
                 return env
             import weakref                              # removed with the workspace, or at exit at the latest
-            weakref.finalize(self, shutil.rmtree, d, True)
+            self.__dict__["_scratch_fin"] = weakref.finalize(self, shutil.rmtree, d, True)
         env["TMPDIR"] = env["TMP"] = env["TEMP"] = d
         return env
 
@@ -2754,6 +2765,7 @@ class Workspace:
             args, shell = command, True
         # Git Bash and PowerShell (with its OutputEncoding set) write UTF-8 on Windows, as in _run: the locale's code
         # page (cp1252) turned every non-ASCII character of a dev server's output into mojibake
+        self._still_on()
         p = subprocess.Popen(args, shell=shell, cwd=self.root, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                              stdin=subprocess.DEVNULL, text=True, errors="replace",
                              encoding="utf-8" if os.name == "nt" else None, **kw)
@@ -3276,6 +3288,7 @@ class Workspace:
                 return _encode_as(text, *encs[key], key, changed.get(key, files[key][1]), key in changed or text == files[key][1])
             return (("\ufeff" if key in boms else "") + text).encode("utf-8", "surrogateescape")
 
+        self._still_on()
         kept = [doc_hints.keep_original(files[k][0], self.run_dir) for k in order if files[k][2] not in (None, files[k][1])]
         done: list = []                               # write, restoring everything if one write fails
         try:
