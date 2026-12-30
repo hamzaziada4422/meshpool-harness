@@ -120,23 +120,28 @@ def _seen(at: tuple, before: list) -> bool:
     return any((s := min(at[1], b) - max(at[0], a) + 1) * 3 > 2 * n or n < 10 and 2 * s >= n for a, b in before)
 
 
-def note_run(st: dict, key: str, state, out: str) -> None:
+def note_run(st: dict, key: str, state, out: str, looks: bool = False, part: bool = False) -> None:
     """Remember a command that ran: how often this one ran since a file last changed, how often the same command with
-    other numbers gave the same kind of answer, and how often any command gave the very same answer."""
+    other numbers gave the same kind of answer, and how often any command gave the very same answer. An answer that is full of new
+    figures, or that brings one out of a file (looks) or is about rows, a page or a sheet not asked about before (part), counts for a
+    tenth: page 61 of a list of statements is not the 61st time."""
     if st.get("state") != state:
         st.clear()
         st["state"] = state
     st.setdefault("keys", {})[key] = st.get("keys", {}).get(key, 0) + 1
     clean = _WRAP.sub("", str(out))
     kind = (re.sub(r"\d+", "#", key), hashlib.md5(re.sub(r"\d+", "#", clean).encode("utf-8", "replace")).hexdigest())
-    st["kind_n"] = st.get("kind_n", 0) + 1 if st.get("kind") == kind else 1
-    st["kind"] = kind
+    if st.get("kind") != kind:
+        st["kind"], st["kind_n"], st["figures"] = kind, 0, set()
+    new = set(_FIGURE.findall(clean)) - st["figures"] - set(_FIGURE.findall(key))
+    st["figures"] |= new
+    st["kind_n"] += 0.1 if len(new) >= FULL or looks and new or part else 1
     look, at = _lines(key)
     if at:
         was = st.setdefault("lines", {}).setdefault(look, [])
         was[:] = [*was, at] if _seen(at, was) else [at]
     same = same_but_for_time(clean) if says_something(clean) else ""
-    st["same_n"] = st.get("same_n", 0) + 1 if same and st.get("same") == same else 1
+    st["same_n"] = st.get("same_n", 0) + (0.1 if part else 1) if same and st.get("same") == same else 1
     st["same"] = same
 
 

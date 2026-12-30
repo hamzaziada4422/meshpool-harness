@@ -91,6 +91,14 @@ class GuardsMixin:
             _waiting(c, o) for c, o in zip(calls, outs))   # polling a long build is not circling
         made.update(keys)
         g["np_x"] = 0 if fresh else g.get("np_x", 0) + 1
+        for c, o in zip(calls, outs):
+            # a clause that is not in the contract, two lists that differ: an answer with exit code 1, counted as a failure by
+            # core.py. Every 8th word that isn't there still counts, so that a search for nothing in particular ends too
+            f = c.get("function", {})
+            words = FL.said(f.get("name", ""), f.get("arguments", ""))[0]
+            if g.get("fseq") and FL.answered(f.get("name", ""), words, o):
+                g["found_none"] = none = g.get("found_none", 0) + FL.nothing_found(f.get("name", ""), words, o)
+                g["fseq"] -= not (none and none % 8 == 0)
         seen = g.setdefault("b_seen", set())
         new = [c for c in self.ws.commands if c.get("code") == 0 and c["cmd"] not in seen and not _c.T.read_only(c["cmd"])]
         g["b_seen"].update(c["cmd"] for c in self.ws.commands)
@@ -542,12 +550,17 @@ class GuardsMixin:
         if sh:
             post = self.__dict__.pop("_sig_post", None)
             sig2 = post[1] if post and post[0] == id(c) and post[1] is not None else self._tree_sig()
+            words = FL.said(nm, f.get("arguments", ""))[0]
+            looks = RP.looks_at_file(self.root, words)
+            # rows 1 to 2,000, then 2,001 to 4,000: the same answer about other rows is not the same answer again
+            part = looks and FL.new_part(g.setdefault("long_parts", {}), words)
             sq = g.get("sseq") or {}
-            sq = {"sig": sig2, "h": h, "n": sq["n"] + 1} if sq and sq.get("sig") == sig2 and sq.get("h") == h and sig2 is not None \
+            sq = {"sig": sig2, "h": h, "n": sq["n"] + (not part)} if sq and sq.get("sig") == sig2 and sq.get("h") == h and sig2 is not None \
                 else {"sig": sig2, "h": h, "n": 1}
             g["sseq"] = sq
-            RP.note_run(g.setdefault("long", {}), key, (self.ws.edits, self._tree_own), out)
-            if sq["n"] in (6, 12, 24) and RP.says_something(out):     # a note only: ten files converted all say "Done"
+            RP.note_run(g.setdefault("long", {}), key, (self.ws.edits, self._tree_own), out, looks, part)
+            # a note only: ten files converted all say "Done". Not for a word that isn't in the file: "0" is the answer each time
+            if sq["n"] in (6, 12, 24) and not part and RP.says_something(out) and not FL.answered(nm, words, out):
                 wnote += ("\n[meshpool] Your last " + str(sq["n"]) + " commands gave the same result. If they are checks, they "
                           "keep giving the same result: change approach or answer. If each did its own part of the work, go on.")
             sig = sig2
@@ -640,10 +653,11 @@ class GuardsMixin:
             wrap = int(os.environ.get("MH_SHAPE_WRAP", "20") or 0)
         except ValueError:
             nudge, wrap = 4, 20
-        if not RP.is_timing(out):                      # page 9 of a report, or the figures of 2019: each run is new work
+        # page 9 of a report, or the figures of 2019: each run is new work. So is a line of a file that speaks of seconds
+        if not RP.is_timing(out) or RP.looks_at_file(self.root, FL.said(f.get("name", ""), f.get("arguments", ""))[0]):
             g.pop("shape_key", None)
             return ""
-        shape = re.sub(r"\d+", "#", str(f.get("arguments", ""))[:2000])
+        shape = re.sub(r"\d+", "#", RP.call_key("", f.get("arguments", "")))
         key = (shape, getattr(self.ws, "edits", 0))
         if g.get("shape_key") == key:
             fp = self._tree_fingerprint()              # a command that writes files (touch f1, f2 ...) is progress
