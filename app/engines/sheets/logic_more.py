@@ -243,7 +243,7 @@ class More:
             ring = sorted(rings[0], key=lambda x: (b.sheets.index(x.sheet), x.r, x.c))
             way = _round(ring[0], {x.key for x in ring}, self._users())
             x = way[0]
-            shown = " to ".join([y.where if y.sheet != x.sheet or y is x else y.at for y in way[:5]]) + (f" and on, back to {x.at}" if len(way) > 5 else f" to {x.at}")
+            shown = " to ".join([y.where if y.sheet != x.sheet else y.at for y in way[:5]]) + (f" and on, back to {x.at}" if len(way) > 5 else f" to {x.at}")
             more = f", and {len(rings) - 1} more like it" if len(rings) > 1 else ""
             fix = self._without_itself(x) if len(ring) == 1 else None
             if on:
@@ -446,6 +446,19 @@ class More:
         self.say("output_unfed", x, f"{x.f[:60]} takes {what}, which is empty", "Nothing in the model feeds this result, so it shows 0" + (f", while {at} holds {_exact(y.v, y)} under that name" if want else ""),
                  f"Write {want}" if want else "Link it to the figure it is named after", level=level, fix=want)
 
+    def _by_name(self) -> tuple:
+        """({name: [(table, line)] along time}, {name: [figures worked out in no table]}), read once."""
+        if not hasattr(self, "_names"):
+            b, lines, alone = self.b, defaultdict(list), defaultdict(list)
+            for t in b.tables:
+                for ln in t.lines if t.of == "period" else ():
+                    lines[_name(ln.label)].append((t, ln))
+            for y in b.formulas:
+                if y.num and y.link is None and not b.place.get(y.key):
+                    alone[_name(b.row_name(*y.key)[0])].append(y)
+            self._names = lines, alone
+        return self._names
+
     def _named_in_model(self, label: str, here: str, first: set) -> tuple:
         """(formula, where it is, cell) of the one figure of the model that a label names: its line and its year, the sum of a line, or a single figure."""
         b, ys = self.b, W.years(label)
@@ -454,18 +467,16 @@ class More:
         if not said or len(ys) > 1:
             return None, "", None
         hits, sums, single = [], [], []
-        for t in b.tables:
-            if t.of != "period":
+        lines, alone = self._by_name()
+        for t, ln in lines.get(said, ()):
+            if t.sheet == here and len(ln.cells) < 2 or W.kind(ln.label) != W.kind(label) and W.kind(label) and W.kind(ln.label) and not of:
                 continue
-            for ln in t.lines:
-                if t.sheet == here and len(ln.cells) < 2 or _name(ln.label) != said or W.kind(ln.label) != W.kind(label) and W.kind(label) and W.kind(ln.label) and not of:
-                    continue
-                if ys:
-                    hits += [y for i, y in ln.cells.items() if t.heads[i].period == ("Y", ys[0])]
-                elif of and (of != "SUM" or not W.opening(ln.label) and not W.closing(ln.label) and W.kind(ln.label) not in ("debt", "cash", "net_debt")) and all(t.heads[i].period for i in ln.cells) and len({t.heads[i].period[0] for i in ln.cells}) == 1:
-                    sums.append(ln)
+            if ys:
+                hits += [y for i, y in ln.cells.items() if t.heads[i].period == ("Y", ys[0])]
+            elif of and (of != "SUM" or not W.opening(ln.label) and not W.closing(ln.label) and W.kind(ln.label) not in ("debt", "cash", "net_debt")) and all(t.heads[i].period for i in ln.cells) and len({t.heads[i].period[0] for i in ln.cells}) == 1:
+                sums.append(ln)
         if not ys and not sums:
-            single = [y for y in b.formulas if y.sheet != here and y.num and y.link is None and not b.place.get(y.key) and _name(b.row_name(*y.key)[0]) == _name(label) and W.total(label) == W.total(b.row_name(*y.key)[0])]
+            single = [y for y in alone.get(_name(label), ()) if y.sheet != here and W.total(label) == W.total(b.row_name(*y.key)[0])]
         for found in (hits, single):
             found = [y for y in found if y.sheet in first] or found
             made = [y for y in found if y.link is None] or found    # the figure itself before its copies
