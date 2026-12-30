@@ -382,3 +382,16 @@ def test_a_change_is_written_with_the_sheet_as_a_formula_names_it(tmp_path):
     wb.save(tmp_path / "m.xlsx")
     text, bad = KT.excel_whatif(str(tmp_path / "m.xlsx"), ["'Q1''s P&L'!B2=200"], output=str(tmp_path / "w.xlsx"))
     assert not bad and re.search(r"Summary!B1 .*->\s+50\.7", text), text
+
+
+def test_an_error_value_names_no_cell_and_heads_no_table():
+    """30 Dec 2026: with one input that was text, every figure below was called '#VALUE!, 2029'."""
+    from engines.sheets.graph import Book
+    wb, vals = A.lender_case(), A.lender_case()
+    for r in range(7, 11):
+        for c in "BCDEFG":
+            vals["Model"][f"{c}{r}"] = "#VALUE!"
+    b = Book(wb, vals)
+    for at in ("D8", "F10", "G15"):
+        x = next(x for x in b.cells.values() if x.where == f"Model!{at}")
+        assert "#" not in b.called(x) and "20" in b.called(x), (at, b.called(x))

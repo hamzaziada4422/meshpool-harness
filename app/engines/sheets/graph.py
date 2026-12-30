@@ -15,6 +15,7 @@ from urllib.parse import unquote
 from openpyxl.worksheet.formula import ArrayFormula, DataTableFormula
 
 from engines.sheets import words as W
+from meshpool_harness.xl_cells import is_error
 from meshpool_harness.xl_eval import Unsupported, _names
 
 MAX_CELLS = 400_000                       # a data dump, not a model
@@ -815,7 +816,7 @@ class Book:
 
     # ---- what a cell is called
     def _text(self, x) -> str:
-        return x.v.strip() if x is not None and isinstance(x.v, str) and (x.f is None or len(x.v) < 60) else ""
+        return x.v.strip() if x is not None and isinstance(x.v, str) and (x.f is None or len(x.v) < 60) and not is_error(x.v) else ""       # "#VALUE!" names nothing
 
     def _find_heads(self) -> None:
         """The heading rows of each sheet: {row: {column: Head}}, and the heading columns of tables that lie on their side."""
@@ -837,7 +838,7 @@ class Book:
 
     def _head_row(self, sh, rows, order, k, got) -> dict | None:
         cells = {c: x for c, x in rows[order[k]].items() if x.v is not None and x.v != ""}
-        if len(cells) < 2:
+        if len(cells) < 2 or any(is_error(x.v) for x in cells.values()):
             return None
         ps = {c: W.period(x.v) for c, x in cells.items()}
         runs = [(c, p) for c, p in sorted(ps.items()) if p]
