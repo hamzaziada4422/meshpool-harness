@@ -365,6 +365,29 @@ def test_paid_goes_through_the_door_with_a_tag_and_stops_at_the_cap(MC, played, 
     assert "1 of 2 are not played yet" in (tmp_path / "out" / "report.md").read_text()
 
 
+@pytest.mark.parametrize("said,counts", [("live_run: this call could cost up to 0.0300 USD. 0.0900 of 0.10 USD is spent.", False), ("HTTP 500 internal server error", True),
+                                         ("live_run: 3 calls in a row failed, so nothing more is sent.", True)])
+def test_a_piece_the_budget_ended_is_no_failure_of_the_model(MC, monkeypatch, local, tmp_path, capsys, said, counts):
+    door, _ = local(status={"cap": 10, "spent": 1.0, "fails": 0, "tag": ""})
+    n = []
+
+    def play(job, name, url, box, minutes, tag="", door=""):
+        (box / "all").mkdir()
+        (box / "all" / "events.json").write_text(json.dumps([{"text": said}] if not n else []))
+        r = row(name, job, "done" if n else "failed", why="" if n else "it stopped", paid=0.25)
+        n.append(job)
+        MC._write(box / "row.json", r)
+        return r
+    monkeypatch.setattr(MC, "play", play)
+    monkeypatch.setattr(MC.signal, "signal", lambda *a: None)
+    args = ["--paid", "--door", str(door.server_port), "--model", "deepseek-v4.1-flash=https://llm.meshpool.ai/v1", "--out", str(tmp_path / "out"), "--only", "deck-a"]
+    assert MC.main(args) == (0 if counts else 2)
+    text = (tmp_path / "out" / "report.md").read_text()
+    assert ("1 failed" in text, "1 not played" in text, "0.25 USD that is in no table" in text) == (counts, not counts, not counts)
+    assert MC.main(args) == 0 and len(n) == (1 if counts else 2)
+    assert counts or "1 done" in (tmp_path / "out" / "report.md").read_text() and "0.25 USD that is in no table" in (tmp_path / "out" / "report.md").read_text()
+
+
 @pytest.mark.parametrize("cap,quality", [(None, 6.8), (5, 5.0)])                             # (4*8 + 2*6 + 2*7 + 2*5) / 10
 def test_the_judge_sees_the_work_and_not_the_name(MC, played, local, tmp_path, cap, quality):
     seen = local(lambda b: json.dumps({"Right": 8, "Does the job": 6, "Reads well": 7, "Looks right": 5, "at most": cap, "hard fails": ["an assumption is told as a fact"], "say": "fine"}))

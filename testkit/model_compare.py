@@ -54,6 +54,7 @@ CASES = HERE / "finance_cases"
 FINANCE = ("credit-trade-line", "equity-lbo-software", "equity-merger-packaging", "budget-actual-dairy-egypt",
            "month-end-rec-payments", "deal-teaser-buyers", "credit-arabic-spread", "check-model-mistakes")
 MAX_PAGES = 40                           # pictures of one piece that the judge sees; the text says when there are more
+SHUT = "live_run: this call could cost"    # what live_run.py answers when a call doesn't fit in its budget
 FAKE = {"Authorization": "Bearer test-key-1234"}
 
 
@@ -664,17 +665,19 @@ def report(out: Path, plan: dict) -> str:
             rows.append({**r, **({"quality": m["quality"], "say": m.get("say", ""), "suspect": m.get("suspect") or []} if "quality" in m else {}),
                          "hard": [*(r.get("hard") or []), *(m.get("hard") or [])], "letter": letter, "not judged": m.get("why", "")})
     left = sum(r["state"] == "not played" for r in rows)
+    cut = [_read(p, {}) for p in sorted((out / "run").glob("*/*/cut_off.json"))]
     j = plan["judge"]
     head = ["# Models on finance work", "",
             ("Paid models through testkit/live_run.py." if plan["paid"] else "Every model was a program on this computer. **Nothing here is a live result.**") +
             f" App at commit {plan['commit']}. {len(plan['letters'])} pieces for each of {len(plan['models'])} models, in shuffled order (seed {plan['seed']}), "
             f"at most {plan['minutes']:g} minutes a turn.", ""]
     head += [f"**{left} of {len(rows)} are not played yet.** The same command carries on.", ""] if left else []
+    head += [f"The budget of live_run.py ended {len(cut)} piece{'s' * (len(cut) != 1)} halfway, for {_money(sum(c.get('paid') or 0 for c in cut))} USD that is in no table below.", ""] if cut else []
     if not j:
         head += ["No judge was named (--judge), so quality is not in here.", ""]
     else:
         head += [f"Judge: {j[0]}. It saw no names." + (" **It is one of the models compared, so its marks can favour itself. Don't rely on them.**" if j[0] in plan["models"] else ""), ""]
-    text = "\n".join(head) + table(rows) + "\n\n" + "\n".join([
+    text = "\n".join([*head, ""]) + table(rows) + "\n\n" + "\n".join([
         ("Quality counts a failed or unfinished piece as 0. A wrong number is the figure's own name with another number beside it, and no right one anywhere. "
         "\"To check\" is the figure's name and another number in one sentence: it can be right, look at it. In Arabic text only the common words are known, "
         "so a wrong number under another Arabic name counts as missing. The deck briefs have no key: the reviewers' suspect numbers stand below."),
@@ -939,6 +942,10 @@ def main(argv=None) -> int:
                 break
             row = play(job, name, url, box, plan["minutes"], f"{job}/{letter}-{plan['stamp']}", way)
             played += 1
+            if way and row["state"] != "done" and (e := box / "all" / "events.json").exists() and SHUT in e.read_text(encoding="utf-8", errors="replace"):
+                (box / "row.json").rename(box / "cut_off.json")          # the budget ended it, not the model: it is no failure, and is played again
+                stopped = f"The budget of live_run.py ended {job}. It doesn't count as a failure; the same command plays it again once there is room."
+                break
             print(f"{n} of {len(plan['order'])}: {job} {letter}: {row['state']}, {_time(row['seconds'])}, {row['calls']['calls']} calls" + (f" ({row['why'][:120]})" if row["why"] else ""), flush=True)
         if judge_at:
             url, way = at(judge_at[1])
