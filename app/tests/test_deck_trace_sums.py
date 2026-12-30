@@ -289,6 +289,9 @@ YEAR2, KPI = ["EUR m", "2025", "2026"], "Key figures, EUR m"
     ([["Revenue", "7.6", "8.9"], ["Growth, %", "", "17%"], ["EBITDA", "1.2", "1.6"], ["EBITDA margin", "16%", "18%"]], YEAR2, ACC, None, ""),
     ([["Revenue", "7.6", "8.9"], ["Growth, %", "", "27%"], ["EBITDA", "1.2", "1.6"], ["EBITDA margin", "16%", "18%"]], YEAR2, ACC, 1, "17%"),
     ([["Revenue", "7.6", "8.9"], ["Growth, %", "", "17%"], ["EBITDA", "1.2", "1.6"], ["EBITDA margin", "16%", "28%"]], YEAR2, ACC, 1, "18%"),
+    ([["Online", "1,200", "1,350", "1,500", "11.8%"], ["Shops", "2,300", "2,250", "2,100", "-4.4%"]], ["EUR k", "2024", "2025", "2026", "CAGR 2024-26"], {}, 0, ""),
+    ([["Online", "1,200", "1,350", "1,500", "7.7%"], ["Shops", "2,300", "2,250", "2,100", "-4.4%"]], ["EUR k", "2024", "2025", "2026", "CAGR 2024-26"], {}, 1, "11.8% a year over 2 years"),
+    ([["Revenue", "8", "9", "17%"], ["EBITDA", "1.2", "1.6", "35%"]], [*YEAR2, "Change"], {}, 0, ""),          # 7.6 and 8.9, shown without a decimal
     ([["Revenue", "10.0", "8.9", "-21%"]], ["EUR m", "Plan", "Actual", "Variance"], {}, 1, "11%"),
     ([["Revenue", "10.0", "8.9", "-11%"]], ["EUR m", "Plan", "Actual", "Variance"], {}, 0, ""),
     ([["Revenue", "10.0", "8.9", "12%"]], ["EUR m", "Plan", "Actual", "Variance"], {}, 0, ""),                 # against the other base
@@ -311,6 +314,8 @@ N3, HS, BY = [["North", "4.0"], ["South", "4.9"], ["West", "1.1"]], ["Region", "
     ([["Germany", "4.0", "2.0", "6.0"], ["Spain", "1.0", "2.0", "5.0"]], ["Country", "Online", "Resale", "Total"], "Sales, EUR m", {}, 1, "3.0"),
     ([["Fixed assets", "5.0"], ["Current assets", "3.0"], ["Total assets", "9.0"], ["Equity", "4.5"], ["Debt", "4.5"], ["Total liabilities", "9.0"]], ["EUR m", "2026"], "Balance sheet, EUR m", {}, 1, "8.0"),
     ([["Dairy", "33%"], ["Snacks", "33%"], ["Frozen", "23%"], ["Total", "100%"]], ["Category", "Share"], "Share of sales", {}, 1, "89%"),
+    ([["Online", "2.8", "42%"], ["Shops", "3.9", "68%"], ["Total", "6.7", "100%"]], ["Channel", "Sales, EUR m", "Share"], "Sales by channel", {}, 1, "58%"),
+    ([["Online", "2.8", "42%"], ["Shops", "3.9", "58%"], ["Total", "6.7", "100%"]], ["Channel", "Sales, EUR m", "Share"], "Sales by channel", {}, 0, ""),
     ([["North", "4.0", "40%"], ["South", "4.9", "59%"], ["West", "1.1", "11%"]], ["Region", "Sales, EUR m", "Share of total"], "Sales by region", {}, 1, "49%"),
     ([["A", "4.0%"], ["B", "6.0%"], ["Average", "6.8%"]], ["Plant", "Scrap"], "Scrap, %", {}, 1, "5.0%"),
     # right: rounding, subtotals nobody marked, parts of rows, a chosen few, a product, people counted twice, a weighted average, other shares
@@ -427,6 +432,18 @@ def _over_time(vals, plan, names=SHARE, source="", words="", years=None):
 ])
 def test_a_rule_is_followed_however_it_is_stated(here, vals, plan, more, right):
     _judge(_over_time(vals, plan, **more), 1, f"gives {right}")
+
+
+def test_two_rules_in_one_line_belong_to_their_own_lines(here):
+    from pptx.enum.chart import XL_CHART_TYPE as T
+    from pptx.util import Inches
+
+    def deck(online):
+        prs = _chart(T.LINE, ["2026", "2027", "2028", "2029", "2030"], {"Online": online, "Shops": [3.9, 3.8, 3.7, 3.6, 3.5]}, "Sales by channel, EUR m")
+        prs.slides[0].shapes.add_textbox(Inches(0.5), Inches(6.6), Inches(8), Inches(0.4)).text_frame.text = "Source: plan of the board; online grows 20% a year, shops lose 3% a year"
+        return _traced(prs, {})
+    _judge(deck([2.8, 3.4, 4.0, 4.8, 5.8]), 0)
+    _judge(deck([2.8, 3.4, 4.0, 5.4, 5.8]), 1, "Online", "gives 4.8")
 
 
 def test_every_point_at_another_rate_than_the_one_stated_is_wrong(here):
@@ -603,6 +620,16 @@ def test_rows_set_in_under_their_group_are_not_added_twice(here):
 PLAN = {"accounts.csv": "EUR m,2023,2024,2025,2026\nRevenue,6.90,7.20,7.62,8.94\nRevenue Germany,3.10,3.30,3.40,4.40\nRevenue export,3.80,3.90,4.22,4.54\nCost of goods,4.20,4.35,4.60,5.30\n"
                         "Gross profit,2.70,2.85,3.02,3.64\nEBITDA,1.02,1.05,1.21,1.63\nHeadcount,40,41,44,52\n",
         "plan.md": "The plan adds EUR 0.5m of revenue a year from 2026. Prices rise 3% a year. Target margin: 20% by 2028.\nUSD 1 = EUR 0.92\n"}
+
+
+def test_changes_of_rows_of_a_source_in_a_chart(here):
+    from pptx.enum.chart import XL_CHART_TYPE as T
+    files = {"sales.csv": "Region,Channel,2024 EUR k,2025 EUR k,2026 EUR k\nNorth,Online,1200,1350,1500\nNorth,Shops,2300,2250,2100\nSouth,Online,800,950,1300\nSouth,Shops,1900,1850,1800\nTotal,,6200,6400,6700\n"}
+
+    def chart(first):
+        return _chart(T.BAR_CLUSTERED, ["North online", "North shops", "South online", "South shops"], {"Change 2025 to 2026, %": [first, -6.7, 36.8, -2.7]}, "Change of sales 2025 to 2026, %")
+    _judge(_traced(chart(11.1), files), None)
+    _judge(_traced(chart(21.1), files), 1, "from 1350 in 2025 to 1500 in 2026 is 11.1")
 
 
 @pytest.mark.parametrize("right,wrong", [

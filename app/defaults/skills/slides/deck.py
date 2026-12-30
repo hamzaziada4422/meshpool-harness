@@ -4709,6 +4709,7 @@ _GENERAL = frozenset(map(_stem, """key figure figures financial financials numbe
  cash flow operating operations development trend trends evolution comparison detail details information material appendix introduction background context margin margins ratio ratios sale sales cost costs revenue growth share
  people staff customer customers finance finances economics money plant review update status current brief memo paper document discussion page section chapter part total chiffre chiffres clé clés cles résultats résumé rapport données
  kennzahlen zahlen ergebnisse überblick bericht wichtige الأرقام أرقام الرئيسية النتائج ملخص تقرير بيانات المؤشرات""".split()))
+_COLUMN_NAMES = frozenset(map(_stem, "region channel category segment country product line division unit item type name brand site plant shop store land kanal kategorie produkt région canal catégorie produit pays المنطقة القناة الفئة المنتج الدولة".split()))          # over a column of names: they name none of them
 _NOT_NOW = re.compile(r"(?i)(?<!\w)(?:target\w*|plan(?:ned|s)?|budget\w*|forecast\w*|outlook|goal|ambition|aim\w*|scenario\w*|option\w*|case|proposal|proposed|potential|benchmark\w*|peers?|competitors?|rivals?|industry|"
                       r"best|pro ?forma|simulat\w*|sensitivity|after|before|objectif\w*|prévision\w*|ziel\w*|prognose|هدف|المستهدف|خطة|موازنة|توقعات|سيناريو)(?!\w)")
 _PLACES = frozenset(map(_stem, """Germany German France French Italy Italian Spain Spanish Portugal Netherlands Dutch Belgium Austria Switzerland Swiss Poland Polish Sweden Swedish Norway Denmark Finland Ireland Britain British
@@ -4848,7 +4849,7 @@ class _Known:
 
     def part(self, f):
         """The words over a fact that name a part of its file: "France", and not "Key figures"."""
-        return frozenset(w for w in f.more - self.common.get(f.file, frozenset()) - _GENERAL if not w.isdigit())
+        return frozenset(w for w in f.more - self.common.get(f.file, frozenset()) - _GENERAL - _COLUMN_NAMES if not w.isdigit())
 
     def about(self, words, more, unit):
         """[(fact, its words, its value)] with a name that leaves no word over on either side."""
@@ -5417,8 +5418,14 @@ def _tables_fit(tables, known, pages):
         heads = {c: head(c) for c in cols}
         names = {r: next((x for k, x in enumerate(grid[r]) if x.strip() and (r, k) not in cells), "") for r in rows}
         title = f"{over} {grid[0][0]}"
+        fine = {}
+        kind = lambda x: (x.unit, x.cur, f"{x.value / x.raw:.3g}", "." in f"{x.raw:.10g}") if x.raw else None
+        for t in cells.values():
+            fine[kind(t.item)] = min(t.item.step, fine.get(kind(t.item), math.inf))
+        part = lambda t: replace(_part_of(t), half=0.5 * fine[kind(t.item)]) if t.item.raw and t.item.step > abs(t.item.value / t.item.raw) else _part_of(t)          # 1,200 beside 1,350 is no rounded 1,200
         # ---- totals under a column and at the end of a row
         totals = [r for r in rows if _TOTAL_NAME.match(_level(names[r]))]
+        _share_columns(cells, rows, cols, heads, totals, f"{title} {page.remarks}", part)
         for r in totals:
             above = [q for q in rows if q < r and not _OF_WHICH.match(_level(names[q]))]
             last = max((q for q in totals if q < r), default=-1)
@@ -5438,7 +5445,9 @@ def _tables_fit(tables, known, pages):
                 share = [cells[q, c] for q in above if q > last and (q, c) in cells]
                 if total and total.item.unit == "%" and abs(total.item.raw - 100) < 1e-9 and len(share) > 1 and all(t.item.unit == "%" for t in share) and _SHARE_HEAD.search(f"{heads[c]} "):
                     got = sum(t.item.raw for t in share)
-                    if abs(got - 100) > _slack(share) and not _reaches([(t.item.raw, False) for t in share], 100, _slack(share)) and not any(t.state == "wrong" for t in share) \
+                    if any(t.state == "wrong" for t in share):
+                        continue
+                    if abs(got - 100) > _slack(share) and not _reaches([(t.item.raw, False) for t in share], 100, _slack(share)) \
                             and not _NOT_ALL.search(f"{title} {heads[c]} {page.remarks} {' '.join(names.values())}"):
                         _refute(total, "sum", f"the rows above it add up to {got:.6g}%", f"{got:.6g}%")
                     elif abs(got - 100) <= _slack(share):
@@ -5466,12 +5475,11 @@ def _tables_fit(tables, known, pages):
                         _prove(mean, "sum", "the average of the rows above it")
                 elif not min(vals) - mean.item.step <= mean.item.value <= max(vals) + mean.item.step and not any(t.state == "wrong" for t in parts):      # it may be weighted, but never outside of them
                     _refute(mean, "sum", f"the rows above it lie between {_num(min(vals), mean.item)} and {_num(max(vals), mean.item)}, on average {_num(got, mean.item)}", _num(got, mean.item))
-        _change_columns(cells, rows, cols, heads, names, title)
-        _share_columns(cells, rows, cols, heads, names, totals, f"{title} {page.remarks}")
-        _rows_under(cells, rows, cols, heads, names)
+        _change_columns(cells, rows, cols, heads, title, part)
+        _rows_under(cells, rows, cols, heads, names, part)
 
 
-def _change_columns(cells, rows, cols, heads, names, title):
+def _change_columns(cells, rows, cols, heads, title, part):
     plain = [c for c in cols if not _CHANGE_HEAD.match(_level(heads[c])) and not _SHARE_HEAD.match(_level(heads[c])) and not _TOTAL_NAME.match(_level(heads[c]))]
     when = {c: _heading(heads[c]).period for c in plain}
     for c in cols:
@@ -5480,7 +5488,7 @@ def _change_columns(cells, rows, cols, heads, names, title):
             continue
         named = {p[2] for p in _periods_in(head)}
         against = _words_in(re.sub(r"(?i)^.*?\bvs\.?\s", "", head)) if re.search(r"(?i)\bvs\.?\s", head) else frozenset()
-        if _words_in(head) - _CHANGE_WORDS - _words_in(_level(title)) - against:
+        if {w for w in _words_in(head) if not w.isdigit()} - _CHANGE_WORDS - _words_in(_level(title)) - against:
             continue                                             # "Volume growth" beside sales in euros
         per_year = bool(_PER_TIME.search(head))
         times = sorted((k for k in plain if _at(when[k])), key=lambda k: _at(when[k]))
@@ -5518,7 +5526,7 @@ def _change_columns(cells, rows, cols, heads, names, title):
                 for work, unit in works:
                     if unit == "%" and x.unit != "%" and "%" not in head:
                         continue
-                    for m, k in ((_part_of(p), _part_of(q)), *(((_part_fact(p), _part_fact(q)),) if p.firm and q.firm and p.fact and q.fact else ())):
+                    for m, k in ((part(p), part(q)), *(((_part_fact(p), _part_fact(q)),) if p.firm and q.firm and p.fact and q.fact else ())):
                         got = _reach(work, m, k)
                         if got:
                             v, turned = (x.raw if unit == "%" or x.unit in ("%", "pp") else x.value), got if got[0] >= 0 else (-got[0], -got[2], -got[1])
@@ -5544,7 +5552,7 @@ def _part_fact(t):
     return _Part(_sense(f.words, f.value)[1], 0.5 * f.step, f.shown, f"{f.file}, {f.place}", True)
 
 
-def _share_columns(cells, rows, cols, heads, names, totals, title):
+def _share_columns(cells, rows, cols, heads, totals, title, part):
     """"% of total" beside the amounts. Whether the column means the total of this table is told by most of its rows."""
     for c in cols:
         head = _level(heads[c])
@@ -5555,19 +5563,20 @@ def _share_columns(cells, rows, cols, heads, names, totals, title):
         best = None
         for k in sorted(money, key=lambda k: abs(k - c)):
             amounts = [cells[r, k] for r in body if (r, k) in cells]
-            if len(amounts) < 3 or len(amounts) != len(body) or not _alike_kind(amounts) or amounts[0].item.unit in ("%", "pp", "x"):
+            whole = totals and (totals[-1], k) in cells and (totals[-1], c) in cells and abs(cells[totals[-1], c].item.raw - 100) < 1e-9          # "Total | 6.7 | 100%"
+            if len(amounts) < (2 if whole else 3) or len(amounts) != len(body) or not _alike_kind(amounts) or amounts[0].item.unit in ("%", "pp", "x"):
                 continue
-            base = _part_of(cells[totals[-1], k]) if totals and (totals[-1], k) in cells else _Part(sum(t.item.value for t in amounts), _slack(amounts), "", "", all(t.state == "traced" for t in amounts))
-            got = {r: _reach(lambda a, b: 100 * a / b, _part_of(cells[r, k]), base) for r in body}
+            base = part(cells[totals[-1], k]) if totals and (totals[-1], k) in cells else _Part(sum(t.item.value for t in amounts), _slack(amounts), "", "", all(t.state == "traced" for t in amounts))
+            got = {r: _reach(lambda a, b: 100 * a / b, part(cells[r, k]), base) for r in body}
             if all(got.values()):
                 said = {r: _weigh(cells[r, c].item.raw, cells[r, c].item.step, got[r]) for r in body}
                 if best is None or list(said.values()).count("yes") > list(best[0].values()).count("yes"):
-                    best = said, got, k, base
+                    best = said, got, k, base, whole
         if best is None:
             continue
-        said, got, k, base = best
+        said, got, k, base, whole = best
         fits, off = [r for r in body if said[r] == "yes"], [r for r in body if said[r] == "no"]
-        if len(fits) < 2 or len(fits) <= len(off):
+        if len(fits) < (1 if whole else 2) or len(fits) < len(off) + (not whole):
             continue
         for r in body:
             t = cells[r, c]
@@ -5577,7 +5586,7 @@ def _share_columns(cells, rows, cols, heads, names, totals, title):
                 _refute(t, "sum", f"{cells[r, k].item.shown} of the total is {_num(got[r][0], t.item)}", _num(got[r][0], t.item))
 
 
-def _rows_under(cells, rows, cols, heads, names):
+def _rows_under(cells, rows, cols, heads, names, part):
     """A row that only says "Growth, %" belongs to the row over it, from one period to the next."""
     when = {c: _at(_heading(heads[c]).period) for c in cols}
     times = sorted((c for c in cols if when[c]), key=lambda c: when[c])
@@ -5592,7 +5601,7 @@ def _rows_under(cells, rows, cols, heads, names):
             t, p, q = cells.get((r, b)), cells.get((up, a)), cells.get((up, b))
             if None in (t, p, q) or not _open(t) or t.item.unit != "%" or not _alike_kind([p, q]) or abs(when[b][0] - when[a][0] - 1 / when[b][1]) > 1e-6 or p.item.unit == "%":
                 continue
-            ways = [g for m, k in ((_part_of(p), _part_of(q)), *(((_part_fact(p), _part_fact(q)),) if p.firm and q.firm and p.fact and q.fact else ())) if (g := _reach(_grew, m, k))]
+            ways = [g for m, k in ((part(p), part(q)), *(((_part_fact(p), _part_fact(q)),) if p.firm and q.firm and p.fact and q.fact else ())) if (g := _reach(_grew, m, k))]
             said = {_weigh(t.item.raw, t.item.step, g) for g in ways}
             if "yes" in said and p.state == q.state == "traced":
                 _prove(t, "sum", f"worked out from {p.item.shown} and {q.item.shown}")
@@ -5943,8 +5952,11 @@ _RULE_FILL = _GENERAL | _FILL | _MOVES | frozenset(map(_stem, "add adds plan pla
 
 
 def _rules_in(text, place, fact=None, slide=0):
-    out = []
-    for s in _SENTENCE.split(_level(text)):
+    out, parts = [], []
+    for s in _SENTENCE.split(_level(text)):                      # "online grows 20% a year, shops lose 3% a year" are two rules
+        two = [p for p in re.split(r",\s+|;\s+|\s+(?:and|while|und|et|و)\s+", s) if p]
+        parts += [(p, s) for p in two] if len(two) > 1 and all(_PER_TIME.search(p) and re.search(r"\d", p) for p in two) else [(s, s)]
+    for s, whole in parts:
         if not (_PER_TIME.search(s) and re.search(r"\d", s)):
             continue
         periods = _periods_in(s)
@@ -5971,7 +5983,7 @@ def _rules_in(text, place, fact=None, slide=0):
             many = _PER_WHAT.get((m["p"] or "").lower(), 1.0)
             span = next((e for p in periods if (e := _ends_of(p[2]))), None)
             by = abs(a.raw) * (a.scale or 1.0) * (-1 if down else 1)
-            out.append(_Rule(by, a.step * (a.scale or 1.0), a.unit, a.cur, many, _words_in(_blank(plain, [(k.start, k.end) for k in found])), bool(_AHEAD.search(s)) and not (span and not _AHEAD.search(clause)),
+            out.append(_Rule(by, a.step * (a.scale or 1.0), a.unit, a.cur, many, _words_in(_blank(plain, [(k.start, k.end) for k in found])), bool(_AHEAD.search(whole)) and not (span and not _AHEAD.search(clause)),
                              span, " ".join(text.split())[:200], place, fact, slide))
     return out
 
