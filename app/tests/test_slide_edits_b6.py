@@ -429,6 +429,16 @@ def test_the_model_is_told_what_it_can_do_to_a_slide():
         assert op in d, op
 
 
+def test_a_copy_can_be_changed_in_the_same_call(board):
+    """The copy's shapes were read from a tree that was no longer in the file: the steps after "duplicate" said that they
+    were done, and nothing of them was saved."""
+    b = F.slide_bytes(board)
+    edit(board, {"op": "duplicate_slide", "slide": 3}, {"op": "set_title", "slide": 4, "text": "Costs, the same way"})
+    one, two = slides(board)[2:4]
+    assert two.shapes.title.text == "Costs, the same way" != one.shapes.title.text
+    same(b, board, changed=[4], order=[1, 2, 3, None, 4, 5, 6, 7])
+
+
 def test_the_approval_card_says_which_slide(board):
     title, lines = core.office_card("edit_office_file", {"path": "Board.pptx", "operations": [
         {"op": "set_title", "slide": 3, "text": "Revenue beat plan"}, {"op": "delete_slide", "slide": 2}]}, board.parent)
