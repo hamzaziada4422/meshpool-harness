@@ -1,6 +1,7 @@
 """Routine effort with recorded tool results and fake model replies."""
 import io
 import json
+from pathlib import Path
 from urllib.error import HTTPError
 
 import pytest
@@ -123,59 +124,36 @@ def test_large_edit_with_short_check_uses_low(monkeypatch, agent):
     assert sent == [(BASE, "low")]
 
 
-@pytest.fixture
-def summary_client(monkeypatch):
+def test_a_summary_is_asked_for_the_same_way_with_the_switch_on_and_off(monkeypatch, agent):
     from meshpool_harness import profiles
     monkeypatch.setattr(profiles, "for_model", lambda *_: {"family": "deepseek"})
-    return client.LiveClient("compact")
+    sent = []
+    summaries = client.LiveClient("compact")
+    monkeypatch.setattr(summaries.ledger, "chat", lambda **request: sent.append(json.dumps(request, sort_keys=True)) or DONE)
+    for switch in ("0", "1"):
+        monkeypatch.setenv("MH_STEP_EFFORT", switch)
+        assert compaction.summarize(agent.messages, ASK["content"], summaries, MODEL) == "Done."
+    assert len(sent) == 2 and sent[0] == sent[1]
 
 
-def test_summary_skips_automatic_level_refused_by_step(monkeypatch, agent, summary_client):
-    agent.messages = [ASK, *call("write_file", WRITE, "wrote note.txt (3000 chars)")]
-
-    def reject():
-        raise RuntimeError("HTTP 400: Unsupported parameter: 'reasoning_effort'.")
-
-    sent = capture(monkeypatch, agent, reject)
-    agent._chat_call(TURN.copy())
-    assert sent == [(BASE, "low"), (BASE, None)]
-    summary = []
-
-    def chat(*, extra, **kwargs):
-        summary.append(extra.get("reasoning_effort"))
-        return DONE
-
-    monkeypatch.setattr(summary_client.ledger, "chat", chat)
-    assert compaction.summarize(agent.messages, ASK["content"], summary_client, MODEL) == "Done."
-    assert summary == [None]
-
-
-def test_summary_retries_before_recording_a_chosen_level_refusal(monkeypatch, agent, summary_client):
-    summary = []
-
-    def chat(*, extra, **kwargs):
-        summary.append(extra.get("reasoning_effort"))
-        if summary[-1] == "low":
-            raise RuntimeError("HTTP 400: Unsupported parameter: 'reasoning_effort'.")
-        return DONE
-
-    monkeypatch.setattr(summary_client.ledger, "chat", chat)
-    assert compaction.summarize(agent.messages, ASK["content"], summary_client, MODEL) == "Done."
-    assert summary == ["low", None]
-    assert MC.resolve(BASE, MODEL).step_effort_refused
-    assert "reasoning_effort" not in MC.refused(BASE, MODEL)
-    agent.effort = "high"
+def test_a_large_write_that_does_not_parse_keeps_the_default(monkeypatch, agent):
+    path = Path(agent.ws.root) / "broken.py"
+    args = {"path": str(path), "content": "def f(:\n" + "# line\n" * 400}
+    receipt = agent.ws.write_file(args["path"], args["content"])
+    assert receipt.startswith("wrote ") and "does not parse" in receipt
+    agent.messages = [ASK, *call("write_file", args, receipt)]
     sent = capture(monkeypatch, agent)
     agent._chat_call(TURN.copy())
-    assert sent == [(BASE, "max")]
+    assert sent == [(BASE, None)]
 
 
 @pytest.mark.parametrize("error, dropped, kept", [
     ("HTTP 402: insufficient credits", False, False), ("HTTP 429: too many requests", False, False),
     ("HTTP 401: Invalid API key", False, False), ("HTTP 400: the request is over the context window", True, False),
+    ("HTTP 400: Temperature is too low.", True, False), ("HTTP 400: 'low' is not a valid value", True, True),
     ("HTTP 400: reasoning_effort is not supported", True, True)])
 def test_only_an_answer_about_the_level_is_remembered(error, dropped, kept):
     base, body = "https://llm.example.test/v1", {"reasoning_effort": MC.StepEffort("low")}
-    assert MC.drop_step_effort(body, error, base, f"m-{error[5:8]}-{kept}") is dropped
+    assert MC.drop_step_effort(body, error, base, "m-" + str(abs(hash(error)))) is dropped
     assert ("reasoning_effort" not in body) is dropped
-    assert bool(MC.resolve(base, f"m-{error[5:8]}-{kept}", {}).step_effort_refused) is kept
+    assert bool(MC.resolve(base, "m-" + str(abs(hash(error))), {}).step_effort_refused) is kept

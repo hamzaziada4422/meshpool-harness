@@ -12,11 +12,13 @@ import sys
 import time
 import urllib.request
 from pathlib import Path
+from types import SimpleNamespace
 from urllib.error import HTTPError
 from urllib.parse import urlsplit
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "app"))
 
+from meshpool_harness.agent.compaction import _least_effort  # noqa: E402
 from meshpool_harness.core import http, modelcaps as MC  # noqa: E402
 
 
@@ -57,7 +59,7 @@ def main(argv=None) -> int:
     common = {"model": model, "stream": False}
     if record.get("tools"):
         common["tools"] = record["tools"]
-    low = MC.least_effort(model, base)
+    low = "low" if _least_effort(SimpleNamespace(base_url=base), model) else ""
     for enabled in (False, True):
         mode = "on" if enabled else "off"
         for step, end in enumerate(steps, 1):

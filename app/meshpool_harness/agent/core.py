@@ -7953,6 +7953,8 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
         return reply, flag
 
     def _add_step_effort(self, body: dict, base: str) -> None:
+        from types import SimpleNamespace
+        from meshpool_harness.agent.compaction import _least_effort
         from meshpool_harness.core import modelcaps as MC
         from meshpool_harness.profiles import for_model
         if isinstance(body.get("reasoning_effort"), MC.StepEffort):
@@ -7961,10 +7963,11 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
                 or os.environ.get("MH_REASONING_EFFORT", "").strip() or not MC.step_effort(self.messages, "low")):
             return
         prof = for_model(self._body_model, os.environ.get("MH_PROFILE"))
-        if not str(prof.get("reasoning_effort") or "").strip():
-            low = MC.least_effort(body["model"], base, profile=prof, automatic=True)
-            if low:
-                body["reasoning_effort"] = MC.StepEffort(low)
+        if (str(prof.get("reasoning_effort") or "").strip() or MC.resolve(base, body["model"], prof).step_effort_refused
+                or "reasoning_effort" in MC.refused(base, body["model"])):
+            return
+        if _least_effort(SimpleNamespace(base_url=base), body["model"]):
+            body["reasoning_effort"] = MC.StepEffort("low")
 
     def _chat_call_raw(self, turn: dict) -> tuple[dict, bool]:
         body = self._body()
@@ -8011,7 +8014,6 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
                 body, prov, base, key, wire, stream = self._switch_call()   # waited: the next request goes to it,
                 attempt, ctx_shrinks, rl_waited, fixed, cut_resent = 0, 0, 0.0, set(), False   # fresh limits
                 self._ctx_tighten, self._n429 = 1.0, 0
-            effort_base = base
             res = None
             t_try = time.time()
             sent = False                                   # a request went out and has no usage recorded yet
@@ -8038,16 +8040,11 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
                     resp = hid.reply(resp)
                 elif wire == "responses":
                     from meshpool_harness.core.wire import SimpleLedger
-                    ledger = SimpleLedger("agent")
-                    if step_effort:
-                        effort_base = ledger.base_url
-                        if ("step_effort", effort_base, body["model"]) not in fixed:
-                            self._add_step_effort(body, effort_base)
                     extra = {k: v for k, v in body.items()
                              if k not in ("model", "messages", "max_tokens", "max_completion_tokens", "temperature")}
                     if "reasoning_effort" in extra:      # the Responses API names it reasoning.effort
                         extra["reasoning"] = {"effort": extra.pop("reasoning_effort")}
-                    resp = self._wait(ledger.chat, model=body["model"], messages=body["messages"],
+                    resp = self._wait(SimpleLedger("agent").chat, model=body["model"], messages=body["messages"],
                                       max_tokens=body.get("max_tokens") or body.get("max_completion_tokens") or 8192,
                                       temperature=body.get("temperature"), extra=extra, retries=0)
                 else:
@@ -8092,8 +8089,8 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
                                         why=msg[:120])
                 if step_effort:
                     from meshpool_harness.core import modelcaps as MC
-                    if MC.drop_step_effort(body, msg, effort_base, body["model"]):
-                        fixed.add(("step_effort", effort_base, body["model"]))
+                    if MC.drop_step_effort(body, msg, base, body["model"]):
+                        fixed.add(("step_effort", base, body["model"]))
                         attempt -= 1
                         continue
                 if isinstance(e, _EndpointDown):           # it already waited the whole recovery time

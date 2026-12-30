@@ -100,28 +100,10 @@ class StepEffort(str):
     """An automatic level, sent as a string and identified separately when refused."""
 
 
-def least_effort(model: str, base: str | None = None, *, profile: dict | None = None, automatic: bool = False) -> str:
-    """Low effort where the meshpool service defaults to high and the model also takes max."""
-    from meshpool_harness import providers as PV
-    prov, bare = PV.split(model)
-    if prov == "chatgpt":                         # asking for its address starts the relay
-        return ""
-    base = PV.key_base() if base is None else base
-    if not ("." + _host(base)).endswith(".meshpool.ai"):
-        return ""
-    if profile is None:
-        from meshpool_harness.profiles import for_model
-        profile = for_model(bare, os.environ.get("MH_PROFILE"))
-    caps = resolve(base, bare, profile)
-    if automatic and (caps.step_effort_refused or "reasoning_effort" in refused(base, bare)):
-        return ""
-    return "low" if caps.reasoning == "effort" and {"low", "max"} <= set(caps.efforts) else ""
-
-
 def drop_step_effort(body: dict, error: str, base: str, model: str) -> bool:
     """Drop an automatic level from a request that was refused as invalid; remembered when the answer names the level."""
     if isinstance(body.get("reasoning_effort"), StepEffort) and re.match(r"(?:meshpool )?HTTP 4(?:00|22)\b", error):
-        if re.search(r"effort|reasoning|\blow\b", error, re.I):
+        if re.search(r"effort|reasoning|['\"`]low['\"`]", error, re.I):
             learn(base, model, step_effort_refused=True)
         body.pop("reasoning_effort")
         return True
@@ -132,7 +114,7 @@ _WRITES = {"write_file": "wrote ", "edit_file": "edited ", "edit": "edited ", "a
 _STEP_TOOLS = {*_WRITES, "bash", "bash_start", "bash_output", "exec_command", "write_stdin"}
 _INCOMPLETE = re.compile(r"^\[bg\d+ exited with code -?[1-9]\d*\]|^bg\d+: exited -?[1-9]\d*  |"
                          r"\[timed out after \d+s\]|\[exit -[1-9]\d*\]|\bchars (?:truncated|cut|elided)\b|"
-                         r"more results truncated|the line above repeated|\[cut from|\[elided at compaction\]|\[image attached\]", re.M)
+                         r"more results truncated|^It does not parse yet|the line above repeated|\[cut from|\[elided at compaction\]|\[image attached\]", re.M)
 
 
 def _large_write(name: str, arguments, text: str) -> bool:
