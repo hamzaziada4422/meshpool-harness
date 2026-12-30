@@ -3,23 +3,28 @@ what stands under the reply, a follow-up, Stop, and the question where a figure 
 nothing in this file is a live result. No network."""
 from __future__ import annotations
 
+import importlib.util
+import json
 import os
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 from pathlib import Path
 
 import pytest
 from pptx import Presentation
 from pptx.util import Inches
-from trace_fixture import APP, BUILD, CSV, FACTS, HEAD, ROWS, SLIDES
+from trace_fixture import APP, AR, AR_ROWS, BUILD, CSV, FACTS, HEAD, ROWS, SLIDES
 
 sys.path.insert(0, str(APP))
 
 from meshpool_harness import checks as CK  # noqa: E402
+from meshpool_harness import deck_trace as DT  # noqa: E402
 from meshpool_harness import office_finish as OF  # noqa: E402
 from meshpool_harness.agent import core  # noqa: E402
+from meshpool_harness.checkpoints import Checkpoints  # noqa: E402
 
 
 @pytest.fixture(autouse=True)
@@ -174,6 +179,199 @@ def test_an_unchanged_slide_of_this_chats_deck_is_not_sent_back_but_counted(home
     assert "8 of 9 figures traced. Look at slide 2." in CK.summary("t8")["line"]
 
 
+def test_a_new_version_of_the_source_puts_the_old_slide_back_on_the_list(home):
+    """The slide is as it was, its source is not: the person sent the accounts again and asked for the deck to follow."""
+    work, sent = home / "work", [_csv(home / "work")]
+    deck, cp = work / "Year.pptx", _cp(home)
+    _turn(home, cp, "v1", lambda: _hand(deck), sent)
+
+    def follow():
+        (work / "accounts.csv").write_text(CSV.replace("8.94", "9.31"), encoding="utf-8")
+        _title(deck, "What we do next", 1)
+    msg, _ = _turn(home, cp, "v2", follow, sent)
+    assert "9.31" in msg and "8.9" in msg, msg
+
+
+def test_a_follow_up_that_swaps_two_rows_is_wrong_and_the_rest_stays_quiet(home, monkeypatch):
+    """And the notes the script left in the temp folder are gone."""
+    work, sent = home / "work", [_csv(home / "work")]
+    deck, cp = work / "Year.pptx", _cp(home)
+    _turn(home, cp, "x1", lambda: _hand(deck, words=OTHERS), sent)
+    (home / "empty").mkdir()
+    monkeypatch.setattr(tempfile, "tempdir", str(home / "empty"))
+    swapped = [ROWS[0], ["EBITDA", "1.2", "2.8"], ["Net debt", "3.1", "1.6"], ROWS[3]]
+    msg, _ = _turn(home, cp, "x2", lambda: _hand(deck, swapped, OTHERS), sent)
+    assert msg.count("the slide says") == 2 and "1.63" in msg and "2.79" in msg and "37%" not in msg, msg
+    assert "6 of 9 figures traced. Look at slides 1 and 2." in CK.summary("x2")["line"], CK.summary("x2")["line"]
+
+
+def test_a_vague_follow_up_on_an_arabic_deck_says_nothing(home):
+    work = home / "work"
+    _old(work / "accounts.csv") if (work / "accounts.csv").write_text(AR, encoding="utf-8") else None
+    deck, cp = work / "Year.pptx", _cp(home)
+
+    def make():
+        prs = Presentation()
+        _slide(prs, "تحسنت النتائج مقارنة بالخطة", AR_ROWS, head=["مليون يورو", "٢٠٢٥", "٢٠٢٦"])
+        _slide(prs, "الخطوات التالية", words="نعمل على الخطة")
+        prs.save(str(deck))
+    msg, _ = _turn(home, cp, "r1", make, [str(work / "accounts.csv")])
+    assert msg == "" and "All 8 figures traced" in CK.summary("r1")["line"], (msg, CK.summary("r1")["line"])
+    msg, _ = _turn(home, cp, "r2", lambda: _title(deck, "ما نفعله بعد ذلك", 1), [str(work / "accounts.csv")])
+    assert msg == "" and "All 8 figures traced" in CK.summary("r2")["line"]
+
+
+def test_a_second_deck_like_the_last_one_is_traced_on_its_own(home):
+    """'The same again for the coast': a new file beside the first. Its figures are this turn's."""
+    work, sent = home / "work", [_csv(home / "work")]
+    cp = _cp(home)
+    _turn(home, cp, "y1", lambda: _hand(work / "Year.pptx", [["Revenue", "7.6", "8.8"], *ROWS[1:]]), sent)
+    cp.begin_turn("y2")
+    with cp.own_write([work / "Coast.pptx"]):
+        _hand(work / "Coast.pptx", [["Revenue", "7.6", "8.7"], *ROWS[1:]])
+    msg = _gate(home, sent, "y2", was=cp.was, turn=DT.turn_began(cp), before={"Year.pptx"}).step("Done.")
+    assert "8.7" in msg and "Coast.pptx" in msg and "8.8" not in msg, msg
+
+
+OTHERS = "The coast took 37% of all loads"
+
+
+def _turn(home, cp, run, write, sent=(), **kw):
+    """One turn of a chat as the app runs it: the checkpoint opens, the file is written, the gate looks. (what goes back, the gate)."""
+    cp.begin_turn(run)
+    if write is not None:
+        with cp.own_write([home / "work" / "Year.pptx"]):
+            write()
+    g = _gate(home, list(sent), run, was=cp.was, turn=DT.turn_began(cp), **kw)
+    msg = g.step("Done.")
+    if msg:
+        assert g.step("Done.") == ""                      # the model leaves it as it is
+    cp.end_turn()
+    return msg, g
+
+
+def _title(deck, words, slide=0):
+    prs = Presentation(str(deck))
+    prs.slides[slide].shapes.title.text = words
+    prs.save(str(deck))
+
+
+def _cp(home, mode="journal"):
+    return Checkpoints(str(home / "work"), home / "session" / "checkpoints", mode=mode, shared=home / "shared")
+
+
+def test_a_later_turn_does_not_send_back_the_slides_it_left_alone(home):
+    """The chat made the deck itself, so what it held before the chat (Checkpoints.was) is nothing, and every figure looked new in every
+    turn: the wrong one the person was told of went back again when they asked for another title."""
+    work, sent, wrong = home / "work", [_csv(home / "work")], [["Revenue", "7.6", "8.8"], *ROWS[1:]]
+    deck, cp = work / "Year.pptx", _cp(home)
+    msg, g = _turn(home, cp, "u1", lambda: _hand(deck, wrong, OTHERS), sent)
+    assert "8.8" in msg and "37%" in msg and "Year.pptx" in g.note
+    msg, g = _turn(home, cp, "u2", lambda: _title(deck, "What we do next", 1), sent)
+    assert msg == "" and g.note == "", msg
+    line = CK.summary("u2")["line"]
+    assert "7 of 9 figures traced. Look at slides 1 and 2." in line, line           # counted all the same
+    msg, _ = _turn(home, cp, "u3", lambda: _title(deck, "The year held up well"), sent)
+    assert "8.8" in msg and "37%" not in msg, msg              # its own slide is changed now, and the figure still differs
+
+
+def test_a_moved_slide_is_not_a_changed_one(home):
+    work, sent = home / "work", [_csv(home / "work")]
+    deck, cp = work / "Year.pptx", _cp(home)
+    _turn(home, cp, "u1", lambda: _hand(deck, [["Revenue", "7.6", "8.8"], *ROWS[1:]], OTHERS), sent)
+
+    def swap():
+        prs = Presentation(str(deck))
+        ids = prs.slides._sldIdLst
+        ids.append(ids[0])
+        prs.save(str(deck))
+    msg, _ = _turn(home, cp, "u2", swap, sent)
+    assert msg == "" and "7 of 9 figures traced" in CK.summary("u2")["line"], msg
+
+
+@pytest.mark.parametrize("mode", ["journal", "scan"])
+def test_a_figure_the_person_typed_between_two_turns_is_theirs(home, mode):
+    """They put 9.1 into the table by hand and then asked for another title. The model must not be told to take their figure out."""
+    work, sent = home / "work", [_csv(home / "work")]
+    deck, cp = work / "Year.pptx", _cp(home, mode)
+    _turn(home, cp, "u1", lambda: _hand(deck), sent)
+    _hand(deck, [["Revenue", "7.6", "9.1"], *ROWS[1:]])
+    msg, _ = _turn(home, cp, "u2", lambda: _title(deck, "What we do next", 1), sent)
+    assert msg == "" and "7 of 8 figures traced. Look at slide 1." in CK.summary("u2")["line"], msg
+
+
+def test_without_checkpoints_the_record_says_what_stood_there(home):
+    """Undo is off for the folder, or its copies are gone."""
+    work, sent = home / "work", [_csv(home / "work")]
+    deck = work / "Year.pptx"
+    _hand(deck, [["Revenue", "7.6", "8.8"], *ROWS[1:]], OTHERS)
+    g = _gate(home, sent, "u1")
+    assert "8.8" in g.step("Done.") and g.step("Done.") == ""
+    _title(deck, "What we do next", 1)
+    g = _gate(home, sent, "u2", before={"Year.pptx"})
+    assert g.step("Done.") == "" and "7 of 9 figures traced" in CK.summary("u2")["line"]
+    _hand(deck, [["Revenue", "7.6", "8.8"], ["EBITDA", "1.2", "1.9"], *ROWS[2:]], OTHERS)
+    msg = _gate(home, sent, "u3", before={"Year.pptx"}).step("Done.")
+    assert "1.9" in msg and "8.8" not in msg, msg
+
+
+def test_in_an_outside_agents_turn_the_apps_own_checkpoints_say_what_was_there(home):
+    """run() gets neither the files before nor the chat's words. The deck is the person's: only slide 2 is this turn's."""
+    work = home / "work"
+    _csv(work)
+    deck, cp = work / "Year.pptx", _cp(home, "scan")
+    wrong = [["Revenue", "7.6", "8.8"], *ROWS[1:]]
+    _old(deck) if _hand(deck, wrong) else None
+    cp = Checkpoints(str(work), home / "session" / "checkpoints", mode="scan")
+    cp.begin_turn("u1")
+    _hand(deck, wrong, "Revenue reached EUR 9.8m in 2026")
+    CK.begin("u1")
+    asked = []
+    OF.run(work, time.time() - 60, asked.append, home / "session", render=False, request="Add the revenue to slide 2")
+    cp.end_turn()
+    assert len(asked) == 1 and "9.8" in asked[0] and "8.8" not in asked[0].replace("9.8", ""), asked
+
+
+def test_a_deck_changed_after_its_count_is_counted_again(home):
+    """The look at the pages asks for a change after the gate was done. "All 8 figures traced" then stood under a deck nobody had traced."""
+    work, sent = home / "work", [_csv(home / "work")]
+    deck = work / "Year.pptx"
+    _hand(deck)
+    g = _gate(home, sent, "u1")
+    assert g.step("Done.") == "" and "All 8 figures traced" in CK.summary("u1")["line"]
+    _hand(deck, [["Revenue", "7.6", "8.8"], *ROWS[1:]])
+    assert g.step("Done.") == "" and "Year.pptx" in g.note
+    assert "7 of 8 figures traced. Look at slide 1." in CK.summary("u1")["line"]
+    assert json.loads((home / "session" / "figures" / "Year.json").read_text(encoding="utf-8"))["traced"] == 7
+    _hand(deck)
+    assert g.step("Done.") == "" and g.note == "" and "All 8 figures traced" in CK.summary("u1")["line"]
+
+
+def test_a_deck_put_back_after_its_count_is_counted_as_it_is(home):
+    """The look had a page repaired after the gate was done, found it no better and put the version before it back (look._settle)."""
+    work, sent = home / "work", [_csv(home / "work")]
+    deck = work / "Year.pptx"
+    _hand(deck, [["Revenue", "7.6", "8.8"], *ROWS[1:]])
+    before = deck.read_bytes()
+    g = _gate(home, sent, "u1")
+    assert "8.8" in g.step("Done.") and g.step("Done.") == ""
+    _hand(deck)
+    assert g.step("Done.") == "" and "All 8 figures traced" in CK.summary("u1")["line"]
+    deck.write_bytes(before)
+    g.settle()
+    assert "7 of 8 figures traced. Look at slide 1." in CK.summary("u1")["line"]
+    assert [x["rule"] for x in g.report["files"][0]["fails"]].count("figure:wrong") == 1         # and still a fault of this turn
+
+
+def test_a_deck_the_slides_engine_drew_is_counted_and_told_and_not_sent_back(home, monkeypatch):
+    work, sent = home / "work", [_csv(home / "work")]
+    _hand(work / "Year.pptx", [["Revenue", "7.6", "8.8"], *ROWS[1:]], OTHERS)
+    monkeypatch.setattr(OF, "_engine_built", lambda *a: True)
+    g = _gate(home, sent, "u1")
+    assert g.step("Done.") == "" and g.rounds == 0 and "Year.pptx" in g.note and "slide 1" in g.note
+    assert "7 of 9 figures traced. Look at slides 1 and 2." in CK.summary("u1")["line"]
+
+
 def test_after_a_restart_the_record_is_there_and_a_lost_handover_is_no_fault(home, monkeypatch):
     work = home / "work"
     _owner(work)
@@ -199,6 +397,97 @@ def test_stop_in_the_middle_ends_at_once_and_claims_nothing(home, monkeypatch):
     with pytest.raises(core.Interrupted):
         g.step("Done.")
     assert "traced" not in CK.summary("t10")["line"]
+
+
+def _big(work, rows=60_000):
+    """A workbook that takes a while to read, and the deck of it."""
+    import openpyxl
+    wb = openpyxl.Workbook(write_only=True)
+    ws = wb.create_sheet("Year")
+    for r in [HEAD, *([a, float(b), float(c)] for a, b, c in ROWS)]:
+        ws.append(r)
+    ws = wb.create_sheet("Postings")
+    ws.append(["EUR m", "2025", "2026"])
+    for i in range(rows):
+        ws.append([f"Revenue {i} net debt", i / 7, i / 9])
+    wb.save(str(work / "books.xlsx"))
+    _hand(work / "Year.pptx")
+    return str(_old(work / "books.xlsx"))
+
+
+def test_stop_is_felt_while_a_large_workbook_is_read(home):
+    work = home / "work"
+    sent, pressed = _big(work), []
+    t0 = time.monotonic()
+    report = {"files": [{"file": "Year.pptx", "fails": []}]}
+    DT.look(report, work, time.time() - 60, sent=[sent])
+    whole = time.monotonic() - t0
+    assert report["files"][0]["figures"]["traced"] == 8 and whole > 0.8, whole       # long enough to be stopped in the middle
+    DT._DONE.clear()
+    CK.begin("s1")
+
+    def stopped():
+        pressed.append(time.monotonic())
+        return pressed[-1] - pressed[0] > 0.25
+    g = _gate(home, [sent], "s1", stopped=stopped)
+    with pytest.raises(core.Interrupted):
+        g.step("Done.")
+    assert pressed[-1] - pressed[0] < 0.25 + whole / 2 and "traced" not in CK.summary("s1")["line"]
+    assert not (home / "session" / "figures").exists() and g.report is None
+    end = time.monotonic() + 2                                # and the reading itself ends, not only the waiting for it
+    while any(t.name == "deck-trace" for t in threading.enumerate()):
+        assert time.monotonic() < end
+        time.sleep(0.02)
+
+
+def test_stop_in_the_trace_of_an_outside_agents_turn(home):
+    work = home / "work"
+    _big(work)
+    CK.begin("s2")
+    asked, pressed = [], []
+
+    def stopped():
+        pressed.append(time.monotonic())
+        return pressed[-1] - pressed[0] > 0.2
+    note = OF.run(work, time.time() - 60, asked.append, home / "session", render=False, request="Make a deck on the year", stopped=stopped)
+    assert note == "" and asked == [] and "traced" not in CK.summary("s2")["line"] and not (home / "session" / "figures").exists()
+
+
+def test_stop_while_a_repair_is_looked_at_keeps_the_file_from_before_it(home, monkeypatch):
+    """Too much to read for one who pressed Stop. Whether the repair is better is not known, so it does not stay, and nothing is claimed."""
+    work = home / "work"
+    _big(work)
+    deck, asked, pressed = work / "Year.pptx", [], []
+    wrong = [["Revenue", "7.6", "8.8"], *ROWS[1:]]
+    _hand(deck, wrong)
+    was = deck.read_bytes()
+
+    def ask(msg):
+        asked.append(msg)
+        _hand(deck, [["Revenue", "7.7", "8.8"], *ROWS[1:]])
+        os.utime(work / "books.xlsx", (time.time() - 1800, time.time() - 1800))      # it has to be read again
+        monkeypatch.setattr(DT, "a_moment", lambda moment=DT.a_moment: moment(0.15))
+        pressed.append(time.monotonic())
+    CK.begin("s4")
+    OF.run(work, time.time() - 60, ask, home / "session", render=False, request="Make a deck on the year",
+           stopped=lambda: bool(pressed) and time.monotonic() - pressed[0] > 0.1)
+    assert len(asked) == 1 and deck.read_bytes() == was
+    assert "figures traced" not in CK.summary("s4")["line"] and not (home / "session" / "figures").exists()
+
+
+def test_stop_during_the_repair_puts_a_half_made_one_back_and_counts_what_is_there(home):
+    work = home / "work"
+    _csv(work)
+    deck, stop = work / "Year.pptx", []
+    _hand(deck, [["Revenue", "7.6", "8.8"], *ROWS[1:]])
+    was = deck.read_bytes()
+
+    def ask(msg):
+        _hand(deck, [["Revenue", "7.7", "8.8"], *ROWS[1:]])       # worse than before
+        stop.append(1)
+    CK.begin("s3")
+    note = OF.run(work, time.time() - 60, ask, home / "session", render=False, request="Make a deck on the year", stopped=lambda: bool(stop))
+    assert deck.read_bytes() == was and "Year.pptx" in note and "7 of 8 figures traced" in CK.summary("s3")["line"]
 
 
 # ------------------------------------------------------------------------------- the chat
@@ -257,3 +546,153 @@ def test_where_does_a_figure_come_from_is_answered_from_the_record(home, monkeyp
     record = Path(a.dir) / "figures" / "Year.json"
     assert "Year.pptx" in note and record.is_file() and str(record) in note, note[-1500:]
     assert sorted(x.name for x in work.iterdir() if not x.name.startswith(".")) == ["Year.pptx", "accounts.csv"]
+
+
+def test_the_model_reads_the_record_without_being_asked_for_leave_and_no_other_chats(home, monkeypatch):
+    a, _ = _agent(home, monkeypatch, [])
+    a.mode = "ask"
+    mine, other = Path(a.dir) / "figures" / "Year.json", Path(a.dir).parent / "20260101-000000-aaaa" / "figures" / "Year.json"
+    for f in (mine, other):
+        f.parent.mkdir(parents=True)
+        f.write_text("{}", encoding="utf-8")
+    assert a._outside("read_file", {"path": str(mine)}) == "" and a._outside("grep", {"path": str(mine), "pattern": "8.9"}) == ""
+    assert "outside the project" in a._outside("read_file", {"path": str(other)})
+
+
+def test_a_figure_at_the_end_of_a_long_brief_and_one_from_before_a_restart_are_the_persons(home, monkeypatch):
+    work = home / "work"
+    _csv(work)
+
+    def make():
+        _hand(work / "Year.pptx", words="The company runs 45 shops and pays 37% tax")
+        return "Done: Year.pptx."
+    a, _ = _agent(home, monkeypatch, [make])
+    CK.begin("c1")
+    a.send("Make a deck from the accounts. " + "The board meets in the north and reads every page. " * 200 + "We run 45 shops and pay 37% tax.")
+    assert "All 10 figures traced" in CK.summary("c1")["line"], CK.summary("c1")["line"]
+    a.save()
+
+    def again():
+        _hand(work / "Year.pptx", words="We run 45 shops today, and the company pays 37% tax")
+        return "Done."
+    b, seen = _agent(home, monkeypatch, [again])
+    b = core.Agent.resume(str(work), a.id, mode="auto")
+    monkeypatch.setattr(b, "_chat_touched", lambda: {str(work / "Year.pptx")})
+    CK.begin("c2")
+    b.send("Say it in fewer words on slide 2")
+    assert len(seen) == 1 and "All 10 figures traced" in CK.summary("c2")["line"], (len(seen), CK.summary("c2")["line"])
+
+
+def test_what_meshpool_wrote_to_the_model_is_not_the_persons_word():
+    talk = [{"role": "user", "content": "Make a deck\n\n\u200b[meshpool] The deck has 12% in it"}, {"role": "assistant", "content": "We pay 99% tax"},
+            {"role": "user", "content": "[meshpool] Before you finish: the slide says 12%"}, {"role": "user", "content": "Image returned by view: 13%"},
+            {"role": "user", "content": "[Added by the user while you were working] use 9% instead"},
+            {"role": "user", "content": [{"type": "text", "text": "And 45 shops"}, {"type": "image_url", "image_url": {"url": "data:"}}]}]
+    said = DT.said_in(talk, ["And 45 shops"])
+    assert "Make a deck" in said and "use 9% instead" in said and said.startswith("Latest message:\nAnd 45 shops") and said.count("45 shops") == 1
+    assert not any(x in said for x in ("12%", "13%", "99%")) and DT.said_in([], None) == ""
+
+
+def test_a_page_read_in_the_chat_is_a_source_also_in_the_turn_after(home, monkeypatch):
+    work = home / "work"
+    _csv(work)
+    page = [{"role": "assistant", "content": None, "tool_calls": [{"id": "w1", "type": "function", "function": {"name": "fetch_url", "arguments": '{"url": "https://ports.example/2026"}'}}]},
+            {"role": "tool", "tool_call_id": "w1", "content": "Port report 2026\nThe coast took 37% of all loads."}]
+    turns = [lambda: _hand(work / "Year.pptx", words=OTHERS) or "Done.", lambda: _title(work / "Year.pptx", "The year held up well") or "Done."]
+    a, seen = _agent(home, monkeypatch, turns)
+    make = turns[0]
+    turns[0] = lambda: a.messages.extend(page) or make()
+    CK.begin("w1")
+    a.send("Make a deck from the accounts and the port report")
+    assert len(seen) == 1 and "All 9 figures traced" in CK.summary("w1")["line"], (len(seen), CK.summary("w1")["line"])
+    a.messages = [m for m in a.messages if m not in page]        # an old chat is shortened: the page is gone, the record is not
+    CK.begin("w2")
+    a.send("A better title for slide 1")
+    assert len(seen) == 2 and "All 9 figures traced" in CK.summary("w2")["line"], (len(seen), CK.summary("w2")["line"])
+
+
+# ------------------------------------------------------------- the whole agent, with testkit/agent_model.py as the model
+def _kit():
+    kit = APP.parent / "testkit"
+    sys.path.insert(0, str(kit))
+    try:
+        spec = importlib.util.spec_from_file_location("agent_model_for_the_trace", kit / "agent_model.py")
+        m = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(m)
+        return m
+    finally:
+        sys.path.remove(str(kit))
+
+
+def _played(home, monkeypatch, run, steps, asked):
+    """One message to the real agent over HTTP. steps: per answer a command for the shell, or the words of the reply. Returns the reply,
+    and the last message of each request of the chat. The one who answers is a script: no live result."""
+    AM = _kit()
+    srv = AM.Server(0, home / "model")
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    monkeypatch.setenv("MESHPOOL_BASE_URL", f"http://127.0.0.1:{srv.server_address[1]}/v1")
+    stop, seen, left = threading.Event(), [], list(steps)
+
+    def model():
+        while not stop.is_set():
+            for s in AM.waiting(home / "model"):
+                req = AM.read(home / "model" / f"{s['n']:04d}" / "request.json")
+                if s["purpose"] != "chat" or str(req["messages"][0].get("content")).startswith(READER):
+                    AM.answer(home / "model", s["n"], '{"pairs":[]}', as_is=True)
+                    continue
+                seen.append(AM._text(req["messages"][-1].get("content")))
+                step = left.pop(0) if left else "Done."
+                if isinstance(step, list):
+                    AM.answer(home / "model", s["n"], calls={"name": "shell", "arguments": {"command": step}})
+                else:
+                    AM.answer(home / "model", s["n"], step)
+            time.sleep(0.05)
+    t = threading.Thread(target=model, daemon=True)
+    t.start()
+    try:
+        a = core.Agent(str(home / "work"), mode="auto", profile="work")
+        CK.begin(run)
+        return a.send(asked), seen, a
+    finally:
+        stop.set()
+        t.join(5)
+        srv.shutdown()
+
+
+def _build(work, *args, then=""):
+    """The command that makes the owner's deck in the folder, as a model writes it."""
+    (work / "facts.md").write_text(FACTS, encoding="utf-8")
+    _old(work / "facts.md")
+    (work.parent / "build.py").write_text(BUILD, encoding="utf-8")
+    return ["bash", "-c", " ".join([f"PYTHONPATH='{SLIDES}'", f"'{sys.executable}'", f"'{work.parent / 'build.py'}'", *args]) + then]
+
+
+def test_played_through_the_agent_the_wrong_deck_goes_back_once_and_ends_right(home, monkeypatch):
+    work = home / "work"
+    bad = _build(work, "bad")
+    good = _build(work, then=" && mv good.pptx bad.pptx")
+    _, seen, _ = _played(home, monkeypatch, "p1", [bad, "Here is the deck: bad.pptx.", good, "Here is the deck: bad.pptx."],
+                         "Make a deck for the CEO from facts.md")
+    back = [x for x in seen if "Before you finish" in x]
+    assert len(back) == 1 and back[0].count("\n- ") == 3 and all(x in back[0] for x in ("12%", "24", "28.5", "facts.md")), back
+    line = CK.summary("p1")["line"]
+    assert "All" in line and "figures traced" in line, line
+
+
+def test_played_through_the_agent_the_right_deck_gets_no_message(home, monkeypatch):
+    work = home / "work"
+    _, seen, _ = _played(home, monkeypatch, "p2", [_build(work), "Here is the deck: good.pptx."], "Make a deck for the CEO from facts.md")
+    assert not [x for x in seen if "Before you finish" in x], seen[-1]
+    assert "All" in CK.summary("p2")["line"] and "figures traced" in CK.summary("p2")["line"]
+
+
+def test_played_through_the_agent_a_model_that_ignores_not_traced_is_told_once(home, monkeypatch):
+    work = home / "work"
+    _csv(work)
+    _hand(home / "made.pptx", words=OTHERS)
+    make = ["bash", "-c", f"cp '{home / 'made.pptx'}' Year.pptx"]
+    reply, seen, a = _played(home, monkeypatch, "p3", [make, "Done: Year.pptx.", "Done: Year.pptx."], "Make a deck from accounts.csv")
+    back = [x for x in seen if "stand in none of the sources" in x]
+    assert len(back) == 1 and "37%" in back[0] and "slide 2" in back[0], back
+    assert "8 of 9 figures traced. Look at slide 2." in CK.summary("p3")["line"]
+    assert (Path(a.dir) / "figures" / "Year.json").is_file() and sorted(p.name for p in work.iterdir()) == ["Year.pptx", "accounts.csv"]
