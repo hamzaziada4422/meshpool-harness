@@ -150,3 +150,84 @@ def test_a_name_that_ends_in_its_unit_of_time(here, ours, theirs):
 def test_sick_days_are_still_a_name(here):
     t = _trace({"s.csv": "Measure,2024,2025\nSick days,9.1,8.4\nWorking days,251,250\n"}, ("table", "People", [["", "2024", "2025"], ["Sick days", "9.1", "8.4"], ["Working days", "251", "250"]]))
     assert len(t.traced) == 4
+
+
+# ------------------------------------------------------------------------------- right figures that were called wrong
+YEARS = {"p.csv": "EUR m,2023,2024,2025\nRevenue,212.4,231.0,247.7\nEBITDA,33.9,41.2,44.6\nStaff,2102,2210,2287\n"}
+RATES = {"w.csv": "Metric,2024,2025\nConversion rate,2.0%,2.4%\nOccupancy,70.0%,77.0%\n"}
+MONTHS = {"m.csv": "EUR k,Jan 2025,Feb 2025,Mar 2025,Apr 2025,May 2025,Jun 2025\nSales,310,290,330,340,360,370\nStaff,41,42,42,44,45,47\n"}
+FRENCH = {"m.csv": "k€;Janvier 2025;Février 2025;Mars 2025\nVentes;310;290;330\n"}
+PARTS = {"r.csv": "Region,Sales 2024 (EUR m),Sales 2025 (EUR m)\nNorth,120,132\nSouth,80,84\nWest,50,59\nTotal,250,275\n"}
+
+
+@pytest.mark.parametrize("files,say,many", [
+    (YEARS, "Revenue rose EUR 16.7m in 2025, EBITDA EUR 3.4m.", 2), (YEARS, "Revenue rose by EUR 16.7m to EUR 247.7m in 2025, EBITDA by EUR 3.4m to EUR 44.6m.", 4), (YEARS, "EBITDA was EUR 3.4m higher in 2025.", 1),
+    (YEARS, "Staff grew by 77 in 2025.", 1), (MONTHS, "Sales up to June 2025 were EUR 2.0m.", 1), (MONTHS, "Sales to March 2025: EUR 930k.", 1), (MONTHS, "Staff rose to 47 by June 2025.", 1), (FRENCH, "Ventes à fin mars 2025 : 930 k€", 1),
+    (RATES, "The conversion rate is up 20% on 2024.", 1), (RATES, "Occupancy is up 10% on 2024.", 1), (RATES, "Occupancy rose 7 points in 2025.", 1), (PARTS, "The North gave 48% of the growth.", 1), (PARTS, "The West made 36% of the growth of 2025.", 1),
+])
+def test_a_figure_worked_out_from_its_own_row_is_traced(here, files, say, many):
+    t = _trace(files, ("words", [say]))
+    assert len(t.traced) == t.total == many, [(x.item.shown, x.state, x.why) for x in t.found]
+
+
+@pytest.mark.parametrize("files,say,shown,right", [
+    (YEARS, "Revenue rose to EUR 247.7m, EBITDA to EUR 46.4m in 2025.", "EUR 46.4m", "44.6"), (YEARS, "Revenue grew by EUR 16.7m in 2025, EBITDA by EUR 4.3m.", "EUR 4.3m", "3.4"),
+    (MONTHS, "Sales in June 2025 were EUR 730k.", "EUR 730k", "370"), (RATES, "Occupancy was 71% in 2025.", "71%", "77.0%"),
+])
+def test_a_wrong_figure_of_the_same_kind_is_still_named(here, files, say, shown, right):
+    t = _trace(files, ("words", [say]))
+    assert [x.item.shown for x in t.wrong] == [shown] and right in _wrong(t)[0], [(x.item.shown, x.state, x.why) for x in t.found]
+
+
+def test_a_wrong_sum_up_to_a_month_is_not_traced(here):
+    t = _trace(MONTHS, ("words", ["Sales up to June 2025 were EUR 2.4m."]))
+    assert not t.traced and not t.wrong and "sum up to 2025-06" in t.untraced[0].why
+
+
+QUARTERS = {"q.csv": "EUR m,Q1 2025,Q2 2025,Q3 2025,Q4 2025\nNurses,2.3,2.4,2.6,2.8\nDoctors,1.8,1.9,1.9,2.0\n"}
+
+
+@pytest.mark.parametrize("year,wrong", [("10.1", []), ("11.0", ["11.0"])])
+def test_half_years_and_the_year_from_four_quarters(here, year, wrong):
+    t = _trace(QUARTERS, ("table", "Pay, EUR m", [["EUR m", "H1 2025", "H2 2025", "2025"], ["Nurses", "4.7", "5.4", year], ["Doctors", "3.7", "3.9", "7.6"]]))
+    assert [x.item.shown for x in t.wrong] == wrong and len(t.traced) == 6 - len(wrong), [(x.item.shown, x.state, x.why) for x in t.found]
+    assert not wrong or "10.1" in _wrong(t)[0]
+
+
+def test_a_running_total_needs_three_figures(here):
+    """1.2 and 1.6 add up to 2.8, which is what the row under it holds: two figures in each other's place, no running total."""
+    t = _trace({"a.csv": "EUR m,2025,2026\nRevenue,8.0,8.9\nEBITDA,1.2,1.6\nNet debt,3.08,2.79\n"},
+               ("table", "Key figures, EUR m", [["EUR m", "2025", "2026"], ["Revenue", "8.0", "8.9"], ["EBITDA", "1.2", "2.8"], ["Net debt", "3.1", "1.6"]]))
+    assert sorted(x.item.shown for x in t.wrong) == ["1.6", "2.8"]
+
+
+@pytest.mark.parametrize("head", ["Savings, EUR m", "What we have put by, EUR m", "Savings since the start, EUR m"])
+def test_one_wrong_point_of_a_running_total_is_not_traced(here, head):
+    files = {"s.csv": "EUR m,2024,2025,2026\nSavings,2.0,3.1,4.2\n"}
+    assert len(_trace(files, ("bars", head, ["2024", "2025", "2026"], {"Savings": [2.0, 5.1, 9.3]})).traced) == 3
+    t = _trace(files, ("bars", head, ["2024", "2025", "2026"], {"Savings": [2.0, 5.1, 3.9]}))
+    assert not any(x.item.shown == "3.9" for x in t.traced)
+
+
+def test_a_figure_that_stands_in_the_year_of_its_heading(here):
+    """"20" is part of "2026": Plant B was read as a sentence and counted for nothing."""
+    t = _trace({"plants.csv": "Plant,Output 2026\nPlant A,30\nPlant B,20\n"}, ("table", "", [["Plant", "Output 2026"], ["Plant A", "20"], ["Plant B", "20"]]))
+    assert [x.state for x in t.found] == ["wrong", "traced"]
+
+
+def test_a_workbook_cell_shown_in_thousands(here):
+    import openpyxl
+    from pptx import Presentation
+    wb = openpyxl.Workbook()
+    for row in (["EUR", "2024", "2025"], ["Revenue", 212400, 231000], ["Costs", 150200, 161900]):
+        wb.active.append(row)
+    for row in wb.active["B2:C3"]:
+        for c in row:
+            c.number_format = "#,##0,"
+    wb.save("b.xlsx")
+    for head, rows, wrong in (("EUR k", [["Revenue", "212", "231"], ["Costs", "150", "162"]], 0), ("EUR k", [["Revenue", "212", "231"], ["Costs", "150", "126"]], 1)):
+        p = K.make(K.Case("x", "", "", {}, [("The year", [("table", f"Key figures, {head}", [[head, "2024", "2025"], *rows])])], made="plain"), here)
+        t = D._trace(Presentation(str(p)), [D._Source("b.xlsx", "b.xlsx")], ())
+        assert len(t.wrong) == wrong and len(t.traced) == 4 - wrong
+        facts = D._facts(D._Source("b.xlsx", "b.xlsx"))[0]
+        assert facts[1].value == 231000
