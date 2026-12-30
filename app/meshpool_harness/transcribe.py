@@ -297,7 +297,8 @@ def _count(model, base, key, reply, held, *, failed=""):
     try:
         reply = reply if isinstance(reply, dict) else {}
         error = reply.get("error")                                           # some services put the figures of a refusal in it
-        raw = next((at["usage"] for at in (reply, error) if isinstance(at, dict) and isinstance(at.get("usage"), dict)), {})
+        both = [at["usage"] for at in (reply, error) if isinstance(at, dict) and isinstance(at.get("usage"), dict)]
+        raw = next((u for u in both if any(map(usage._n, u.values()))), both[0] if both else {})
         total, read = usage._n(raw.get("total_tokens")), usage.normalize(raw)
         if total and not read["reported"]:                                   # a total alone, or with the cached part of it
             raw = {"prompt_tokens": 0, "prompt_tokens_details": raw.get("input_tokens_details"), **raw}
@@ -335,7 +336,8 @@ def _count(model, base, key, reply, held, *, failed=""):
 def _said(reply, chat):
     """The words of a chat answer or of a speech answer, None when it holds none."""
     try:
-        return reply["choices"][0]["message"]["content"] if chat else reply["text"]
+        text = reply["choices"][0]["message"]["content"] if chat else reply["text"]
+        return text if chat or isinstance(text, str) else None
     except (KeyError, IndexError, TypeError):
         return None
 
@@ -420,7 +422,9 @@ def _send(req, model, base, key, mp3, prompt="", *, raw: bool = False):
                 except ValueError:
                     if not raw:
                         raise
-                    reply = data
+                    reply = None
+                if raw and not isinstance(reply, dict):
+                    reply = data             # the words themselves, also when they read like JSON ("2026")
             except Exception as e:  # noqa: BLE001
                 last = e
                 if answered or isinstance(e, (urllib.error.HTTPError, http.client.RemoteDisconnected, TimeoutError)):
@@ -437,7 +441,7 @@ def _send(req, model, base, key, mp3, prompt="", *, raw: bool = False):
                 _count(model, base, key, reply, held, failed="service error" if error else "no transcript" if empty else "")
                 if error:
                     raise RuntimeError("the model's answer had no transcript")
-                return data if raw and not isinstance(reply, dict) else reply
+                return reply
         time.sleep(2 + attempt * 4)
     code = getattr(last, "code", "")
     raise RuntimeError(f"the model service did not transcribe the audio ({type(last).__name__}{f' {code}' if code else ''})")

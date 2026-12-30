@@ -837,3 +837,49 @@ def test_a_damaged_file_is_not_taken_for_the_same_text(monkeypatch, tmp_path):
     with pytest.raises(RuntimeError, match=r"incomplete \(2\)\.md"):
         TX.write_transcript(tmp_path / "call.mp3")
     assert (tmp_path / "call.transcript.incomplete.md").read_bytes() == damaged
+
+
+@pytest.mark.parametrize("beside", [{}, {"prompt_tokens": 0}, {"total_tokens": None}])
+def test_empty_figures_do_not_hide_those_inside_an_error(monkeypatch, tmp_path, beside):
+    """Otherwise the next part is sent although the limit is used up."""
+    path, sent = _sound(monkeypatch, tmp_path, count=3), []
+    monkeypatch.setattr(TX, "WORKERS", 1)
+    answer = json.dumps({"usage": beside, "error": {"message": "x", "usage": {"input_tokens": 60_000}}}).encode()
+
+    def refuse(req, *a, **k):
+        sent.append(req)
+        raise urllib.error.HTTPError(req.full_url, 400, "", {}, BytesIO(answer))
+
+    monkeypatch.setattr(endpoint, "urlopen", refuse)
+    monkeypatch.setattr(TX, "route", lambda: ("chat", "test-chat"))
+    with usage.bind(usage.start_task("room", budget_usd=0.05)), pytest.raises(RuntimeError):
+        TX.transcribe(path)
+    assert len(sent) == 1 and [r["in"] for r in _records()] == [60_000]
+
+
+def test_a_transcript_whose_copy_could_not_be_saved_is_read_again(monkeypatch, tmp_path):
+    from meshpool_harness.agent import office_mcp_server as OM
+
+    path = _sound(monkeypatch, tmp_path)
+    monkeypatch.setenv("MH_DOC_CACHE", "1")
+    monkeypatch.setattr(OM, "_MEMO", {})
+    TX.set_transport(chat=lambda body: _reply("Part words. " * 40, prompt_tokens=40))
+
+    def full(*a):
+        raise PermissionError(13, "Permission denied")
+
+    with monkeypatch.context() as m:
+        m.setattr(TX, "saved_copy", full)
+        first = docread.extract(path, max_chars=400)
+    key = OM._memo_key("read_document", path)
+    OM._memo_put(key, (first, False))
+    assert "could not be saved" in first and OM._memo_get(key) is None
+    assert "is saved at" in docread.extract(path, max_chars=400)
+
+
+@pytest.mark.parametrize("answer, text, failed", [
+    (b"2026", "2026", False), (b'"Good words."', '"Good words."', False), (b"null", "null", False), (b'{"text": false}', "", True)])
+def test_a_speech_answer_is_listed_as_what_it_was_given_as(monkeypatch, answer, text, failed):
+    monkeypatch.setattr(endpoint, "urlopen", lambda *a, **k: BytesIO(answer))
+    assert TX._post_stt("test-stt", b"sound") == text
+    assert [bool(r.get("failed")) for r in _records()] == [failed]

@@ -213,6 +213,8 @@ def _read(p: Path, max_chars: int, sheet, pages, lang: str, ocr: str) -> str:
                 where = f"is saved at {TX.saved_copy(p, text)}; read it there in parts."
             except OSError as e:                   # a full disk does not take what was read and paid for
                 where = f"could not be saved ({type(e).__name__})."
+                if not partial:                    # words by which no cache keeps this answer: the next read tries again
+                    text = "[meshpool] The whole transcript could not be saved, so this is only its beginning.\n" + text
             text = type(text)(text[:max_chars] + f"\n\n[... cut at {max_chars} characters of {len(text):,}. {label} {where}]")
         return text
     if ext in IMAGE_EXT:
