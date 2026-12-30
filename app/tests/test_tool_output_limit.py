@@ -228,7 +228,7 @@ def test_saved_output_is_private_and_does_not_replace_an_existing_file(tmp_path,
     def opened(path, flags, mode=0o777, **kwargs):
         fd = real_open(path, flags, mode, **kwargs)
         if flags & os.O_CREAT and Path(path).parent == agent.ws.run_dir:
-            creations.append(os.fstat(fd).st_mode & 0o777)
+            creations.append(mode)
         return fd
 
     def chmod(path, mode, **kwargs):
@@ -247,7 +247,8 @@ def test_saved_output_is_private_and_does_not_replace_an_existing_file(tmp_path,
         os.umask(previous)
     saved = _saved(_results(agent)[0])[1]
     assert path.read_text() == "keep this" and saved != path
-    assert saved.stat().st_mode & 0o777 == 0o600
+    if os.name != "nt":                       # Windows keeps no such rights in the mode
+        assert saved.stat().st_mode & 0o777 == 0o600
     assert creations == [0o600] and chmods == []
     assert saved.read_text() == _text(20_000)
 
