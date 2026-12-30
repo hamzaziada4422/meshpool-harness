@@ -888,27 +888,170 @@ window.mhDropPaths = paths => {
   S.dropPaths ||= {};
   for (const p of paths || []) { const n = String(p).split(/[\\/]/).pop(); S.dropPaths[n] = p; const a = (S.attachments || []).find(x => x.name === n && !x.orig); if (a) a.orig = p; }
 };
+/* ---------- files on their way to meshpool ----------
+   A file goes to /api/upload as it is the moment it is attached, three at a time, and the message names it by the reference
+   that comes back. Read into the page and sent as text inside the message, two files of 100 MB were refused and the page
+   stood still. On S.attachments: busy (on its way), again (meshpool did not take it; Send tries again), upload (the
+   reference). A file that can't be read is named and left out, and the others go on. A picture of ordinary size is still read
+   into the page: it is shown, cut and sent from there. */
+const UP = {now: 0, line: [], of: new WeakMap(), bad: {}};      // of: attachment -> {file, off, stop, done}
+const UP_MAX = 150 * 1048576, UP_PIC = 8 * 1048576;
+const upErr = (why, text) => Object.assign(new Error(text || why), {why, text});
+// Calls late() after UPLOAD_STALL_MS without a beat. It counts its own steps, so the hours a laptop slept are not a wait.
+function upWatch(late) {
+  const all = window.UPLOAD_STALL_MS || 60000, step = all / 30; let left = all;
+  const t = setInterval(() => { left -= step; if (left <= 0) { clearInterval(t); late(); } }, step);
+  return {beat: () => { left = all; }, end: () => clearInterval(t)};
+}
+// A file as base64, for the places that send it inside the request.
+function readB64(f) {
+  return new Promise((ok, no) => {
+    const r = new FileReader(), w = upWatch(() => { no(upErr("late")); r.abort(); }); r.onerror = r.onabort = () => { w.end(); no(upErr("unread")); };
+    r.onprogress = w.beat; r.onload = () => { w.end(); ok(String(r.result).split(",")[1] || ""); };
+    r.readAsDataURL(f);
+  });
+}
+async function upCanRead(f) {
+  if (!f.size) return true;
+  const wait = Math.min(5000, window.UPLOAD_STALL_MS || 5000);
+  return Promise.race([f.slice(0, 1).arrayBuffer().then(() => true, () => false), new Promise(r => setTimeout(r, wait, false))]);
+}
+function upOnce(f, u, moved) {
+  return new Promise((ok, no) => {
+    const x = new XMLHttpRequest(), end = (fn, v) => { w.end(); fn(v); }, w = upWatch(() => { no(upErr("late")); x.abort(); });
+    u.stop = () => { end(no, upErr("off")); x.abort(); };
+    x.open("POST", `/api/upload?for=chat&name=${encodeURIComponent(f.name)}`);
+    x.setRequestHeader("X-Meshpool-Token", MP.token); x.setRequestHeader("Content-Type", "application/octet-stream");
+    x.upload.onprogress = e => { w.beat(); moved?.(e.loaded / (e.total || 1)); };
+    x.onerror = x.onabort = () => end(no, upErr("cut"));
+    x.onload = () => {
+      let j = null; try { j = SAID(JSON.parse(x.responseText)); } catch (e) { /* not JSON */ }
+      if (x.status === 200 && j?.path) return end(ok, j.path);
+      end(no, x.status === 403 ? upErr("key") : upErr("said", j?.error || T("net.failed", {status: x.status})));
+    };
+    x.send(f);
+  });
+}
+// The file in meshpool's uploads: its reference, or an error whose why is unread, late, down (meshpool does not answer), said
+// (its own sentence) or off (taken back). A connection that was cut is tried once more, a new key is asked for once.
+async function upSend(f, u = {}, moved) {
+  if (UP.now >= 3) await new Promise(r => UP.line.push(r)); else UP.now++;
+  try {
+    for (let n = 0; ; n++) {
+      if (u.off) throw upErr("off");
+      try {
+        const was = f.slice(0, f.size), path = await upOnce(f, u, moved);      // a slice can be read only while its file is the one it was cut from
+        if (await upCanRead(was)) return path;
+        upDrop({upload: path}); throw upErr("cut");             // saved again on its way: this is half of each
+      }
+      catch (e) {
+        if (u.off) throw upErr("off");
+        if (e.why === "key" && !n && await newKey()) continue;
+        if (e.why === "key") throw upErr("said", T("net.lost"));
+        if (e.why !== "cut") throw e;
+        if (!await upCanRead(f)) throw upErr("unread");
+        try { await post("/api/ping"); } catch (e2) { throw upErr("down"); }
+        if (n) throw upErr("unread");             // it starts well and breaks off again: the rest of it can't be read
+      }
+    }
+  } finally { const next = UP.line.shift(); if (next) next(); else UP.now--; }
+}
+// What went wrong, once for all the files it went wrong with at about the same time. Ends when it was said.
+function upSay(why, name, text) {
+  if (why === "said") return toast(text, 12000);
+  const b = UP.bad[why] ||= {names: [], told: new Promise(r => setTimeout(r, 250)).then(() => { delete UP.bad[why]; toast(upWords(why, b.names), 12000); })};
+  b.names.push(name); return b.told;
+}
+const upWords = (why, names) => T(`attach.${why}${names.length === 1 ? "_one" : ""}`, {names: nameList(names)});
+function upStart(a, f) {
+  const u = {file: f}; UP.of.set(a, u); a.busy = true; delete a.again;
+  u.done = (async () => {
+    try {
+      if (a.small) { a.data = await readB64(f); a.image = true; }
+      else a.upload = await upSend(f, u, k => { a.pct = Math.round(k * 100); upBar(a); });
+      if (u.off && a.upload) upDrop(a);
+    } catch (e) {
+      if (!u.off) await upSay(e.why, a.name, e.text);          // until it is said the file is not settled, and Send still waits
+      if (["down", "said"].includes(e.why)) a.again = true; else a.failed = true;      // a good file meshpool could not take stays
+    }
+    delete a.busy; delete a.pct; delete a.small;
+    renderAttach();
+  })();
+  return u.done;
+}
+const upDrop = a => post(`/api/upload?drop=${encodeURIComponent(a.upload)}`).catch(() => {});      // it was never sent: no copy stays
+function upOff(a) { const u = UP.of.get(a); if (u) u.off = true; if (a.busy) u?.stop?.(); else if (a.upload) upDrop(a); if (a.url) URL.revokeObjectURL(a.url); }
+function upBar(a) {
+  const el = $$("#attachRow .att-up")[S.attachments.filter(x => x.busy).indexOf(a)]; if (!el) return;
+  el.style.width = `${a.pct}%`; el.setAttribute("aria-valuenow", a.pct);
+}
+// Send was pressed before the files were in: the message stays in the box and goes by itself, once, when they are. "Don't
+// send yet" takes that back. A file that can't be read by then is left out; one meshpool did not take keeps the message here.
+async function sendWhenUp(interrupt) {
+  if (S.upWait) return upHint();
+  const me = S.upWait = {}, key = draftKey(), inp = $("#input"), mine = new Set();
+  try { sessionStorage.setItem(key, inp.value); } catch (e) {}
+  for (const a of S.attachments.filter(x => x.again)) upStart(a, UP.of.get(a).file);
+  renderAttach();
+  for (let l; S.upWait === me && (l = S.attachments.filter(a => a.busy)).length;) { l.forEach(a => mine.add(a)); await Promise.all(l.map(a => UP.of.get(a).done)); }
+  if (S.upWait !== me) return;
+  S.upWait = null; renderAttach();
+  const good = [...mine].filter(a => !a.failed && !UP.of.get(a)?.off);
+  if (draftKey() !== key || good.some(a => !S.attachments.includes(a))) return toast(T("attach.wait_left"), 9000);
+  if (S.attachments.length && !S.attachments.some(a => a.again)) return sendNow(interrupt);
+}
+// How a file goes with the message: by its reference, or (a picture as a file of its own) by its bytes.
+const upPart = a => ({name: a.name, ...(a.upload ? {upload: a.upload} : {data: a.data}), ...(a.orig ? {orig: a.orig} : {})});
+// The lines that name files already with the chat, as ui/message_files.py note_lines writes them: a name that would read as
+// one with the next ("Makefile, b.pdf") gets a line of its own.
+function attLines(refs) {
+  const by = new Map();
+  for (const a of refs) {
+    const w = a.where || "in this chat's folder", l = by.get(w) || by.set(w, []).get(w), row = [...(l.at(-1) || []), a.path];
+    if (l.length && attNames(row.join(", ")).join("\n") === row.join("\n")) l[l.length - 1] = row; else l.push([a.path]);
+  }
+  return [...by].flatMap(([w, l]) => l.map(row => `\n\nAttached files (${w}): ${row.join(", ")}`)).join("");
+}
+// A message that did not go comes back whole, before what was typed or attached since.
+function sendBack(typed, atts) {
+  const inp = $("#input"), now = inp.value.trim();
+  if (now !== typed) { inp.value = [typed, now].filter(Boolean).join("\n\n"); inp.dispatchEvent(new Event("input")); }
+  S.attachments = [...atts, ...S.attachments.filter(a => !atts.includes(a))]; renderAttach();
+  return {text: inp.value, atts: S.attachments};
+}
 async function addAttachments(files) {
+  const all = []; let pics = S.attachments.reduce((n, a) => n + (a.image || a.small ? a.size || 0 : 0), 0);
   for (const f of files) {
-    if (f.size > 150 * 1024 * 1024) { toast(T("attach.too_big", {name: ltr(f.name)})); continue; }
-    const data = await new Promise(res => { const r = new FileReader(); r.onload = () => res(String(r.result).split(",")[1] || ""); r.readAsDataURL(f); });
+    if (f.size > UP_MAX) { toast(T("attach.too_big", {name: ltr(f.name)})); continue; }
     // Any file goes (the Hermes way, see attach_notes.py): pictures as pictures, everything else saved for the agent
     // with a note saying what it is; a video shows its first frame here.
-    const video = /^video\//.test(f.type) || /\.(mp4|mov|m4v|webm|mkv|avi)$/i.test(f.name), audio = /^audio\//.test(f.type);
-    S.attachments.push({name: f.name, orig: (S.dropPaths || {})[f.name] || "", mime: f.type || "application/octet-stream", data, size: f.size, video, audio,
-      url: video ? URL.createObjectURL(f) : "", image: /^image\/(png|jpe?g|gif|webp)$/.test(f.type)});
+    const video = /^video\//.test(f.type) || /\.(mp4|mov|m4v|webm|mkv|avi)$/i.test(f.name), audio = /^audio\//.test(f.type), pic = /^image\/(png|jpe?g|gif|webp)$/.test(f.type);
+    const small = pic && f.size <= UP_PIC && (pics += f.size) <= 8 * UP_PIC;       // the others go as files, and the model is shown them all the same
+    const a = {name: f.name, orig: (S.dropPaths || {})[f.name] || "", mime: f.type || "application/octet-stream", size: f.size, video, audio, image: false,
+      url: video || pic && !small ? URL.createObjectURL(f) : "", ...(small ? {small} : pic ? {pic} : {})};
+    S.attachments.push(a); all.push(upStart(a, f));
   }
   renderAttach();
   $("#input")?.focus({preventScroll: true});      // typing goes on in the message box, not nowhere
+  await Promise.all(all);
 }
 function renderAttach() {
-  if (S.attachments.length) clearFileHint();
-  $("#attachRow").innerHTML = S.attachments.map((a, i) => `<span class="att-chip"${a.pasted ? ` title="${esc(a.text.slice(0, 600))}" data-paste="${i}"` : ""}>${a.image ? `<img src="data:${esc(a.mime)};base64,${esc(a.data)}" alt="">` : a.video && a.url ? `<video src="${esc(a.url)}#t=0.1" muted preload="metadata" aria-hidden="true"></video>` : a.audio ? ICON.audio : a.video ? ICON.film : ICON.file}<span title="${esc(a.name)}${a.size ? ` (${a.size >= 1048576 ? (a.size / 1048576).toFixed(1) + " MB" : Math.max(1, Math.round(a.size / 1024)) + " KB"})` : ""}">${esc(a.name)}</span><button data-i="${i}" aria-label="${esc(T("attach.remove", {name: ltr(a.name)}))}">×</button></span>`).join("");
+  const lost = S.attachments.filter(a => (a.busy || a.again) && !UP.of.has(a)); lost.forEach(a => { a.failed = true; upSay("cutoff", a.name); });      // the page was loaded again meanwhile
+  if (S.attachments.some(a => a.failed)) S.attachments = S.attachments.filter(a => !a.failed);
+  if (S.upWait) upHint(); else if (S.attachments.length || $("#attachHint")?.dataset.up) clearFileHint();
+  $("#attachRow").innerHTML = S.attachments.map((a, i) => `<span class="att-chip"${a.pasted ? ` title="${esc(a.text.slice(0, 600))}" data-paste="${i}"` : ""}>${a.image ? `<img src="data:${esc(a.mime)};base64,${esc(a.data)}" alt="">` : a.pic && a.url ? `<img src="${esc(a.url)}" alt="">` : a.video && a.url ? `<video src="${esc(a.url)}#t=0.1" muted preload="metadata" aria-hidden="true"></video>` : a.audio ? ICON.audio : a.video ? ICON.film : ICON.file}<span title="${esc(a.name)}${a.size ? ` (${a.size >= 1048576 ? (a.size / 1048576).toFixed(1) + " MB" : Math.max(1, Math.round(a.size / 1024)) + " KB"})` : ""}">${esc(a.name)}</span>${a.again ? `<button class="linkbtn" data-up="${i}">${T("attach.try_again")}</button>` : ""}<button data-i="${i}" aria-label="${esc(T("attach.remove", {name: ltr(a.name)}))}">×</button>${a.busy ? `<i class="att-up" role="progressbar" aria-label="${esc(T("attach.adding", {name: ltr(a.name)}))}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${a.pct || 0}" style="width:${a.pct || 0}%"></i>` : ""}</span>`).join("");
+  $$("#attachRow [data-up]").forEach(b => b.onclick = () => { const a = S.attachments[+b.dataset.up]; upStart(a, UP.of.get(a).file); renderAttach(); });
   $$("#attachRow [data-paste] > span").forEach(x => x.onclick = () => {     // put a pasted block back in the box
     const i = +x.parentElement.dataset.paste, a = S.attachments[i], inp = $("#input");
     S.attachments.splice(i, 1); inp.value += (inp.value ? "\n" : "") + a.text; inp.dispatchEvent(new Event("input")); renderAttach();
   });
-  $$("#attachRow button").forEach(b => b.onclick = () => { const [a] = S.attachments.splice(+b.dataset.i, 1); if (a?.url) URL.revokeObjectURL(a.url); renderAttach(); });
+  $$("#attachRow button[data-i]").forEach(b => b.onclick = () => { const [a] = S.attachments.splice(+b.dataset.i, 1); if (a) upOff(a); renderAttach(); });
+}
+function upHint() {
+  let h = $("#attachHint"); if (h?.dataset.up) return;
+  clearFileHint(); h = document.createElement("div"); h.id = "attachHint"; h.className = "attach-hint"; h.dataset.up = "1"; h.setAttribute("role", "status"); $("#attachRow").before(h);
+  h.innerHTML = `<span>${esc(T("attach.wait"))}</span> <button class="linkbtn">${esc(T("attach.wait_stop"))}</button>`;
+  $("button", h).onclick = () => { S.upWait = null; clearFileHint(); $("#input").focus(); };
 }
 // The files now kept with this chat. One that was already in the folder needs no word: it is on the message like the others.
 function attachNote(list) {
@@ -943,6 +1086,7 @@ async function sendNow(interrupt) {
     return;
   }
   if (!S.settings?.ready) { S.pendingGoal = null; showOnboarding(); return; }
+  if (S.attachments.some(a => a.busy || a.again)) return sendWhenUp(interrupt);
   const atts = S.attachments; S.attachments = []; renderAttach();
   clearTimeout(S.suggT); if ($("#sugg")) $("#sugg").hidden = true;
   // A long message leaves the box as tall as it was until the next key: the box shrinking by 27 px at the press of Send
@@ -964,9 +1108,8 @@ async function sendNow(interrupt) {
     const cur = S.cur;                              // before any wait: the user may open another chat meanwhile
     for (const a of atts.filter(a => a.pasted)) text += `\n\n[${a.name}]\n\`\`\`\n${a.text}\n\`\`\``;   // a long paste
     const refs = atts.filter(a => a.ref);         // files already in the folder (a message put back by Undo): named as before
-    for (const w of [...new Set(refs.map(a => a.where || "in this chat's folder"))])     // one line per place, as sent
-      text = (text ? text + "\n\n" : "") + `Attached files (${w}): ${refs.filter(a => (a.where || "in this chat's folder") === w).map(a => a.path).join(", ")}`;
-    const files = atts.filter(a => !a.image && !a.pasted && !a.ref).map(a => ({name: a.name, data: a.data, ...(a.orig ? {orig: a.orig} : {})}));   // saved by the server, in the chat's own folder
+    if (refs.length) text = text ? text + attLines(refs) : attLines(refs).slice(2);
+    const files = atts.filter(a => !a.image && !a.pasted && !a.ref).map(upPart);   // saved by the server, in the chat's own folder
     const images = atts.filter(a => a.image).map(a => ({name: a.name, mime: a.mime, data: a.data}));
     const wasStopping = S.stopping;               // Stop is still finishing: stopNow's wait loop owns the flag
     if (interrupt) { S.stopping = true; renderBar(); }
@@ -990,14 +1133,13 @@ async function sendNow(interrupt) {
   } catch (e) {
     S.pendingGoal = null;
     if (interrupt) S.stopping = false; S.sendHold = 0; setWorking(null); renderBar();
-    if (!inp.value.trim()) { inp.value = typed; inp.dispatchEvent(new Event("input")); }
-    if (!S.attachments.length) { S.attachments = atts; renderAttach(); }
+    const back = sendBack(typed, atts);
     if (created) {                                  // a brand-new chat whose first message failed: no empty chat is left behind
       try { await post(`/api/threads/${created.id}`, {action: "discard"}); } catch (e2) { /* it may already be gone */ }
       if (S.cur?.id === created.id) newThread();
       S.draft.project = draft0.project; S.draft.pid = draft0.pid;
-      const i2 = $("#input"); if (i2) { i2.value = typed; i2.dispatchEvent(new Event("input")); }
-      S.attachments = atts; renderAttach(); loadThreads();
+      const i2 = $("#input"); if (i2) { i2.value = back.text; i2.dispatchEvent(new Event("input")); }
+      S.attachments = back.atts; renderAttach(); loadThreads();
     }
     // meshpool's own service is gone: the message stays up longer, with Reload, so it is not missed (UI audit, Dec 2026)
     toast(e.message, e.down ? 15000 : Math.max(4000, e.message.length * 70), e.down ? {label: "Reload", fn: () => location.reload()} : undefined);

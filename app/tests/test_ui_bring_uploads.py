@@ -22,7 +22,7 @@ from ui_rig import rig_fixture  # noqa: E402
 rig = rig_fixture("bringup")
 MB = 1024 * 1024
 SEEN = """() => { window.__toasts = []; new MutationObserver(ms => ms.forEach(m => m.addedNodes.forEach(n => {
-    if (String(n.className || '').includes('toast')) window.__toasts.push(n.innerText); }))).observe(document.body, {childList: true, subtree: true}); }"""
+    if (n.classList?.contains('toast')) window.__toasts.push(n.innerText); }))).observe(document.body, {childList: true, subtree: true}); }"""
 
 
 @pytest.fixture()
@@ -171,3 +171,304 @@ def test_every_place_that_reads_a_file_says_what_happens_when_it_cannot():
     bare = [f"{f.name}:{n}" for f in sorted(ui.glob("*.js")) for n, line in enumerate(f.read_text(encoding="utf-8").splitlines(), 1)
             if "new FileReader" in line and "onerror" not in line]
     assert not bare, bare
+
+
+# ---------------------------------------------------------------- more files that can't be read, and right ones that must raise nothing
+def _uploads(rig) -> list[str]:
+    """What waits in the uploads folder outside the chats: nothing, once a message went or a file was taken off again."""
+    d = rig.mh / "runs" / "_uploads"
+    return sorted(p.name for p in d.iterdir() if not p.name.startswith("chat-")) if d.is_dir() else []
+
+
+def _slow(pg, bytes_a_second):
+    """The real page and the real app, over a slow line: an upload can be met in the middle. 0: as fast as it is."""
+    pg.__dict__.setdefault("cdp", pg.context.new_cdp_session(pg)).send("Network.emulateNetworkConditions", {
+        "offline": False, "latency": 0, "downloadThroughput": -1, "uploadThroughput": bytes_a_second or -1})
+
+
+def _users(pg):
+    return pg.evaluate("() => (S.cur?.log || []).filter(e => e.type === 'user').map(e => e.text)")
+
+
+def _until(what, secs=15):
+    end = time.time() + secs
+    while time.time() < end:
+        if what():
+            return True
+        time.sleep(0.1)
+    return False
+
+
+BUSY = "() => S.attachments.some(a => a.busy)"
+IDLE_UP = "() => !S.attachments.some(a => a.busy)"
+
+
+def test_two_missing_files_are_named_together_and_a_folder_too(rig, page, tmp_path):
+    for n in ("renamed.csv", "missing.pdf", "right.txt"):
+        (tmp_path / n).write_text(n)
+    _pick(page, [tmp_path / n for n in ("renamed.csv", "missing.pdf", "right.txt")])
+    (tmp_path / "renamed.csv").rename(tmp_path / "other.csv")
+    (tmp_path / "missing.pdf").unlink()
+    _attach(page)
+    page.wait_for_function("() => window.__done", timeout=15000)
+    assert _chips(page) == ["right.txt"]
+    told = [t for t in page.evaluate("window.__toasts") if "can't be read" in t]
+    assert len(told) == 1 and "renamed.csv" in told[0] and "missing.pdf" in told[0] and "right.txt" not in told[0]
+    # a folder dropped on the box is a File too, and no reading of it ever succeeds
+    page.evaluate("""() => { const f = new File(['x'.repeat(4096)], 'Data room'); f.slice = () => ({arrayBuffer: () => Promise.reject(new DOMException('', 'NotFoundError'))});
+        const send = XMLHttpRequest.prototype.send; XMLHttpRequest.prototype.send = function (b) { b === f ? setTimeout(() => this.onerror()) : send.call(this, b); };
+        window.__done = false; addAttachments([f]).finally(() => { window.__done = true; }); }""")
+    page.wait_for_function("() => window.__done", timeout=15000)
+    assert _chips(page) == ["right.txt"] and "Data room can't be read" in _said(page)
+
+
+@pytest.mark.parametrize("when", ["before it is attached", "while it is sent"])
+def test_a_file_saved_again_arrives_whole_never_half_of_each(rig, page, tmp_path, when):
+    """Either the new one arrives whole, or it is named and left out: never the start of the old one with the end of the new one."""
+    f = tmp_path / "ledger.csv"
+    f.write_bytes(b"old," * MB)
+    page.wait_for_timeout(1100)                              # the browser tells two versions apart by the second
+    _pick(page, [f])
+    if when == "while it is sent":
+        _slow(page, 1 * MB)
+        _attach(page)
+        page.wait_for_function("() => S.attachments[0]?.pct > 45", timeout=10000)
+        f.write_bytes(b"new;" * (MB + 9))
+        _slow(page, 0)
+    else:
+        f.write_bytes(b"new;" * (MB + 9))
+        _attach(page)
+    page.wait_for_function("() => window.__done", timeout=30000)
+    got = page.evaluate("() => S.attachments.map(a => a.upload || '')")
+    if got:
+        assert Path(got[0]).read_bytes() in (b"old," * MB, b"new;" * (MB + 9))
+    else:
+        assert "ledger.csv can't be read" in _said(page) and _until(lambda: not list((rig.mh / "runs" / "_uploads").glob("*/ledger.csv")))
+
+
+def test_right_files_go_as_they_are_and_nothing_is_said(rig, page, tmp_path):
+    """Arabic, emoji, a comma, 200 letters, a percent sign, nothing inside, a picture: each whole, under its own name."""
+    before = _uploads(rig)
+    names = ["ميزانية الفرع 2025.csv", "\U0001f680 launch.txt", "report v1.2, final.txt", "ن" * 90 + ".txt", "50%25 off & more #1.txt", "Makefile", "empty.txt"]
+    for n in names:
+        (tmp_path / n).write_text("" if n == "empty.txt" else f"inside {n}")
+    from PIL import Image
+    Image.new("RGB", (40, 30), "red").save(tmp_path / "till.png")
+    _pick(page, [tmp_path / n for n in [*names, "till.png"]])
+    _attach(page)
+    page.wait_for_function("() => window.__done", timeout=20000)
+    assert _chips(page) == [*names, "till.png"] and page.evaluate("window.__toasts") == []
+    _sent(rig, page, "Here they are")
+    kept = _kept(rig, page)
+    assert sorted(kept) == sorted([*names, "till.png"]) and all((tmp_path / n).read_bytes() == p.read_bytes() for n, p in kept.items())
+    assert _until(lambda: _uploads(rig) == before) and page.errors == []
+
+
+# ---------------------------------------------------------------- Send before the files are in
+def test_send_waits_for_the_files_and_goes_once(rig, page, tmp_path):
+    (tmp_path / "slow.bin").write_bytes(b"s" * 3 * MB)
+    _pick(page, [tmp_path / "slow.bin"])
+    _slow(page, 1.5 * MB)
+    _attach(page)
+    page.wait_for_function(BUSY)
+    page.fill("#input", "Send me when ready")
+    for _ in range(3):
+        page.press("#input", "Enter")
+    assert page.input_value("#input") == "Send me when ready" and "as soon as the files are in" in page.inner_text("#attachHint")
+    page.wait_for_function("() => +document.querySelector('.att-up')?.getAttribute('aria-valuenow') > 10", timeout=10000)
+    page.wait_for_function("() => (S.cur?.log || []).some(e => e.type === 'user')", timeout=30000)
+    _slow(page, 0)
+    page.wait_for_timeout(1500)
+    assert len([t for t in _users(page) if "Send me when ready" in t]) == 1 and page.input_value("#input") == ""
+    assert _kept(rig, page)["slow.bin"].read_bytes() == b"s" * 3 * MB and page.locator("#attachHint").count() == 0
+
+
+def test_a_waiting_message_can_be_taken_back(rig, page, tmp_path):
+    (tmp_path / "slow.bin").write_bytes(b"s" * 2 * MB)
+    _pick(page, [tmp_path / "slow.bin"])
+    _slow(page, 1 * MB)
+    _attach(page)
+    page.fill("#input", "Not yet")
+    page.press("#input", "Enter")
+    page.click("#attachHint button")
+    page.wait_for_function(IDLE_UP, timeout=20000)
+    page.wait_for_timeout(700)
+    assert page.input_value("#input") == "Not yet" and _chips(page) == ["slow.bin"] and page.evaluate("() => !S.cur")
+    assert page.locator("#attachHint").count() == 0
+
+
+def test_a_file_that_fails_after_send_was_pressed_is_left_out_and_the_message_goes(rig, page, tmp_path):
+    for n in ("good.txt", "cloud only.txt"):
+        (tmp_path / n).write_text(n)
+    page.evaluate("""() => { window.UPLOAD_STALL_MS = 2500; const open = XMLHttpRequest.prototype.open, send = XMLHttpRequest.prototype.send;
+        XMLHttpRequest.prototype.open = function (m, u, ...r) { this.__u = u; return open.call(this, m, u, ...r); };
+        XMLHttpRequest.prototype.send = function (b) { if (!/cloud%20only/.test(this.__u)) send.call(this, b); }; }""")
+    _pick(page, [tmp_path / "good.txt", tmp_path / "cloud only.txt"])
+    _attach(page)
+    page.wait_for_function("() => S.attachments.some(a => a.upload)")
+    page.fill("#input", "Go with what works")
+    page.press("#input", "Enter")
+    page.wait_for_function("() => (S.cur?.log || []).some(e => e.type === 'user')", timeout=20000)
+    assert sorted(_kept(rig, page)) == ["good.txt"] and "cloud only.txt took too long to read" in _said(page)
+
+
+def test_when_no_file_could_be_read_the_message_stays(rig, page, tmp_path):
+    (tmp_path / "gone.pdf").write_text("x")
+    _pick(page, [tmp_path / "gone.pdf"])
+    (tmp_path / "gone.pdf").unlink()
+    page.fill("#input", "What does it say?")
+    _attach(page)
+    page.press("#input", "Enter")
+    page.wait_for_function("() => window.__toasts.some(t => t.includes('gone.pdf'))", timeout=15000)
+    page.wait_for_timeout(700)
+    assert page.input_value("#input") == "What does it say?" and page.evaluate("() => !S.cur") and page.locator("#attachHint").count() == 0
+
+
+def test_a_message_that_waits_never_goes_to_another_chat(rig, page, tmp_path):
+    (tmp_path / "slow.bin").write_bytes(b"s" * 2 * MB)
+    rig.say(page, "First chat")
+    first = page.evaluate("() => S.cur.id")
+    page.evaluate("() => newThread()")
+    _pick(page, [tmp_path / "slow.bin"])
+    _slow(page, 1 * MB)
+    _attach(page)
+    page.fill("#input", "Only for the new chat")
+    page.press("#input", "Enter")
+    page.wait_for_selector("#attachHint")
+    page.evaluate("id => openThread(id)", first)
+    page.wait_for_function("() => window.__done", timeout=20000)
+    page.wait_for_timeout(700)
+    assert page.evaluate("() => S.cur.id") == first and not any("Only for the new chat" in t for t in _users(page))
+    assert "was not sent" in _said(page)
+
+
+# ---------------------------------------------------------------- taken off, cut off, refused
+def test_a_file_taken_off_leaves_no_copy(rig, page, tmp_path):
+    for n in ("slow.bin", "done.txt"):
+        (tmp_path / n).write_bytes(b"s" * (4 * MB if n == "slow.bin" else 9))
+    before = _uploads(rig)
+    _pick(page, [tmp_path / "done.txt"])
+    _attach(page)
+    page.wait_for_function("() => S.attachments[0]?.upload")
+    page.click("#attachRow .att-chip button[data-i]")
+    assert _until(lambda: _uploads(rig) == before), "taken off after it was in"
+    _pick(page, [tmp_path / "slow.bin"], "pick2")
+    _slow(page, 1 * MB)
+    _attach(page, "pick2")
+    assert _until(lambda: len(_uploads(rig)) > len(before)), "the upload began"
+    page.click("#attachRow .att-chip button[data-i]")
+    page.wait_for_function("() => window.__done", timeout=5000)
+    assert _until(lambda: _uploads(rig) == before), "taken off on its way"
+    assert _chips(page) == [] and page.evaluate("window.__toasts") == [] and page.errors == []
+
+
+def test_a_line_that_drops_once_is_tried_again(rig, page, tmp_path):
+    (tmp_path / "a.txt").write_text("whole")
+    cut = []
+    page.route("**/api/upload?*", lambda r: r.continue_() if cut else (cut.append(1), r.abort("connectionreset")))
+    _pick(page, [tmp_path / "a.txt"])
+    _attach(page)
+    page.wait_for_function("() => window.__done", timeout=15000)
+    assert cut and page.evaluate("() => !!S.attachments[0]?.upload") and page.evaluate("window.__toasts") == []
+
+
+def test_when_the_app_goes_away_the_message_and_the_files_wait_for_it(rig, page, tmp_path):
+    import signal
+    (tmp_path / "in already.txt").write_text("first")
+    (tmp_path / "on its way.bin").write_bytes(b"w" * 6 * MB)
+    _pick(page, [tmp_path / "in already.txt"])
+    _attach(page)
+    page.wait_for_function("() => S.attachments[0]?.upload")
+    _pick(page, [tmp_path / "on its way.bin"], "pick2")
+    _slow(page, 1 * MB)
+    _attach(page, "pick2")
+    page.fill("#input", "Both, please")
+    page.press("#input", "Enter")
+    page.wait_for_function("() => S.attachments[1]?.pct > 5", timeout=10000)
+    rig.proc.send_signal(signal.SIGKILL)
+    rig.proc.wait(20)
+    page.wait_for_function("() => window.__toasts.some(t => t.includes('stopped answering'))", timeout=30000)
+    assert page.input_value("#input") == "Both, please" and _chips(page) == ["in already.txt", "on its way.bin"]
+    assert "Try again" in page.inner_text("#attachRow")
+    _slow(page, 0)
+    rig.start()
+    page.press("#input", "Enter")
+    page.wait_for_function("() => (S.cur?.log || []).some(e => e.type === 'user')", timeout=40000)
+    kept = _kept(rig, page)
+    assert sorted(kept) == ["in already.txt", "on its way.bin"] and kept["on its way.bin"].read_bytes() == b"w" * 6 * MB
+    assert len(_users(page)) == 1
+
+
+@pytest.mark.skipif(sys.platform != "linux", reason="the limit on a running program is Linux")
+def test_a_disk_that_takes_no_more_is_said_and_the_file_can_go_later(rig, page, tmp_path):
+    import resource
+    (tmp_path / "big.bin").write_bytes(b"b" * 5 * MB)
+    page.fill("#input", "Keep these words")
+    was = resource.prlimit(rig.proc.pid, resource.RLIMIT_FSIZE, (2 * MB, resource.RLIM_INFINITY))
+    before = _uploads(rig)
+    try:
+        _pick(page, [tmp_path / "big.bin"])
+        _attach(page)
+        page.wait_for_function("() => window.__done", timeout=15000)
+        assert "Couldn't save big.bin" in _said(page) and _chips(page) == ["big.bin"] and _uploads(rig) == before
+    finally:
+        resource.prlimit(rig.proc.pid, resource.RLIMIT_FSIZE, was)
+    page.click("#attachRow [data-up]")
+    page.wait_for_function("() => S.attachments[0]?.upload", timeout=10000)
+    assert page.input_value("#input") == "Keep these words"
+
+
+def test_a_message_that_did_not_go_comes_back_before_what_was_typed_since(rig, page, tmp_path):
+    for n in ("a.txt", "b.txt"):
+        (tmp_path / n).write_text(n)
+    _pick(page, [tmp_path / "a.txt"])
+    _attach(page)
+    page.wait_for_function("() => window.__done")
+    _pick(page, [tmp_path / "b.txt"], "pick2")
+    held = []
+    page.route("**/send", lambda r: held.append(r))
+    page.fill("#input", "First message")
+    page.press("#input", "Enter")
+    assert _until(lambda: page.wait_for_timeout(100) or bool(held))
+    page.fill("#input", "typed meanwhile")
+    _attach(page, "pick2")
+    page.wait_for_function("() => window.__done")
+    held[0].abort()
+    page.wait_for_function("() => S.attachments.length === 2", timeout=10000)
+    assert page.input_value("#input") == "First message\n\ntyped meanwhile" and _chips(page) == ["a.txt", "b.txt"]
+    page.unroute("**/send")
+    page.press("#input", "Enter")
+    page.wait_for_function("() => (S.cur?.log || []).some(e => e.type === 'user')", timeout=20000)
+    assert sorted(_kept(rig, page)) == ["a.txt", "b.txt"]
+
+
+def test_a_large_picture_goes_as_a_file(rig, page, tmp_path):
+    import os as _os
+    from PIL import Image
+    Image.frombytes("RGB", (1800, 1800), _os.urandom(1800 * 1800 * 3)).save(tmp_path / "wall plan.png")
+    assert (tmp_path / "wall plan.png").stat().st_size > 8 * MB
+    _pick(page, [tmp_path / "wall plan.png"])
+    _attach(page)
+    page.wait_for_selector("#attachRow img[src^='blob:']")
+    page.wait_for_function("() => window.__done", timeout=20000)
+    assert page.evaluate("() => !!S.attachments[0].upload && !S.attachments[0].data")
+    _sent(rig, page, "What is on the plan")
+    assert list(_kept(rig, page)) == ["wall plan.png"]
+
+
+def test_a_window_loaded_again_says_which_file_was_not_in(rig, page):
+    """The small window keeps what is attached over a reload; a file still on its way can't come back."""
+    page.evaluate("() => { S.attachments = [{name: 'half.pdf', busy: true, pct: 40}, {name: 'in.pdf', upload: '/x/in.pdf', size: 9}]; renderAttach(); }")
+    page.wait_for_function("() => window.__toasts.length > 0")
+    assert _chips(page) == ["in.pdf"] and "half.pdf was not in yet" in _said(page)
+
+
+# ---------------------------------------------------------------- files put back by Undo or Edit
+def test_the_page_writes_the_line_that_names_files_as_python_does(page):
+    from meshpool_harness.ui import message_files as MF
+    where = "the project folder"
+    for names in (["a.csv"], ["Makefile", "b.pdf"], ["b.pdf", "Makefile", "c.csv"], ["report v1.2, final.pdf", "x.txt"], ["LICENSE", "Makefile"],
+                  ["دفتر", "ميزانية.xlsx"]):
+        got = page.evaluate("([l, w]) => attLines(l.map(p => ({path: p, where: w})))", [names, "in " + where])
+        assert got == MF.note_lines(names, [], where), names
+        assert page.evaluate("t => splitAtt(t).files", "Read" + got) == names

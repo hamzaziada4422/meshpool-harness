@@ -310,6 +310,8 @@ button.chip:hover{background:var(--hover);color:var(--ink)}
 .att-chip > svg{width:16px;height:16px;margin:4px 8px;flex:none;color:var(--ink-3)}
 .att-chip span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .att-chip button{flex:none;width:24px;height:24px;border:0;border-radius:4px;background:none;color:var(--ink-3);padding:0;font-size:var(--fs-l);line-height:1}
+.att-chip{position:relative}.att-up{position:absolute;inset-inline-start:0;bottom:-1px;height:2px;border-radius:2px;background:var(--pool);transition:width var(--t-hover) linear}
+.att-chip:has([data-up]){max-width:320px}.att-chip [data-up]{width:auto;color:var(--pool-text);font-size:var(--fs-xs)}
 .cbar{display:flex;align-items:center;gap:2px;padding:4px 8px 8px;flex-wrap:nowrap;min-width:0}
 .cbar .pill{flex:0 1 auto;min-width:0}
 .cbar .sp{flex:1}
