@@ -4,7 +4,7 @@ The repair is made in the evaluator of shake.py (half a second for 50,000 formul
 figures, so a result that can't be worked out here is never given a figure: the finding then says that its effect is not known, and why.
 
     outputs(book) -> [Cell]                      the main results of any workbook, at most 8
-    attach(book, findings, machine)              adds "effect", "effect_why" and "weight" to each finding
+    attach(book, findings, machine)              adds "effect", "effect_why" and "weight" to each finding; several faults are weighed against each other
     together(book, findings) -> [effect] | None  every repair at once; combined() also says why, and which findings are not in it"""
 from __future__ import annotations
 
@@ -287,6 +287,42 @@ def attach(b: Book, found: list, m, why: str = "", seconds: float = SECONDS) -> 
             had[at] = _safe(lambda fix=fix: _one(b, m, fix, scene), lambda no: (None, no, 0.0))
         effect, no, weight = had[at]
         f.update(effect=[dict(e) for e in effect] if effect is not None else None, effect_why=no, weight=weight)
+    if not scene["why"]:
+        _safe(lambda: _among(b, m, found, scene), lambda no: None)
+
+
+MANY = 40                                         # faults that are weighed against each other
+
+
+def _among(b: Book, m, found: list, scene: dict) -> None:
+    """Several faults in one workbook hide each other: 10 typed for 10% moves nothing while the year after it is typed over, or skipped by its
+    total. So each is weighed by how wrong the results would be if it alone were left, and one that is hidden today says what it does then."""
+    new, of = {}, defaultdict(list)
+    for f in found:
+        x = _new_cell(b, f["fix"])[0] if f.get("level", "fault") == "fault" and f.get("fix") and f["effect"] is not None else None
+        if x is not None and new.setdefault(x.key, x) is not None:
+            of[x.key].append(f)
+    if not 2 <= len(new) <= MANY:
+        return
+    wanted, got = [y.key for x, ys in scene["lines"] for y in (x, *ys)], {}
+    try:
+        right = m.repair(new, wanted)[0]
+        for k in new:
+            got[k] = m.repair({q: x for q, x in new.items() if q != k}, wanted)[0]
+    except TimeoutError:
+        return                                                        # all of them by one measure, or none
+
+    def off(x, left) -> tuple:
+        a, c = _figure(left.get(x.key)), _figure(right.get(x.key))
+        return (0.0 if a is None or c is None or math.isclose(a, c, rel_tol=1e-9, abs_tol=1e-9) else min(abs(a - c) / abs(c), 1e12) if c else 1.0), x, a, c
+    for k, left in got.items():
+        most = [one if one[0] else max((off(y, left) for y in ys), key=lambda t: t[0], default=one) for x, ys in scene["lines"] for one in [off(x, left)]]
+        weight, x, a, c = max(most, key=lambda t: t[0], default=(0.0, None, None, None))
+        for f in of[k]:
+            if weight and not f["weight"]:
+                more = f"another slip hides it today: once the others are repaired, this one alone still puts {_label(b, x)} ({x.where}) at {show(a)} instead of {show(c)}"
+                f["effect_why"] = "; ".join(t for t in (more, f["effect_why"]) if t)
+            f["weight"] = weight
 
 
 def combined(b: Book, found: list, m=None, why: str = "") -> dict:
