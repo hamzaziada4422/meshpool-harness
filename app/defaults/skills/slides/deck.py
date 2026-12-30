@@ -823,10 +823,20 @@ def _looked_up(text):
     return any(_extract_refs(t) for t in _readings(masked))
 
 
+_READS_ONE_WAY = re.compile(r"(?:[A-Za-z_]+\d*|\d+(?:\.\d+)?|[-:;()\"])?(?:[ \t]+(?:[A-Za-z_]+\d*|\d+(?:\.\d+)?|[-:;()\"])?)*")
+_MAY_BELONG = re.compile(r"\d(?:\.|[ \t]+)\d{3}(?!\d)|\d[ \t]+[A-Za-z]")               # 1 234, 70.621 and 5 lakh
+
+
 def _blob_nums(blob):
     """Every number of the material without its sign, each once and in order, so that one is found without a walk over all."""
-    out = set()
-    for t in dict.fromkeys([str(blob), _clean_scan(blob), _joined(blob), _scaled(str(blob)), *(_readings(blob))]):
+    out, odd = set(), []
+    for line in str(blob).split("\n"):                       # most rows of a large sheet hold plain numbers, which read one way only
+        if _MAY_BELONG.search(line) or not _READS_ONE_WAY.fullmatch(line):
+            odd.append(line)
+        else:
+            out |= {float(x) for x in re.findall(r"\d+(?:\.\d+)?", line)}
+    blob = "\n".join(odd)
+    for t in dict.fromkeys([blob, _clean_scan(blob), *_readings(blob)]):
         for val, mant, mult, is_pct, *_ in _extract_refs(t):
             out |= {abs(val), abs(mant), *([abs(mant) / 100] if is_pct else [])}
         out |= {float(x) for x in re.findall(r"\d+(?:\.\d+)?", _clean_scan(t))}
@@ -848,6 +858,21 @@ def _found_in(text, nums):
     return False
 
 
+def _cell_text(value, kind, date, base):
+    """A cell of a workbook as text, as Python writes it: 7.6200000000000001 is 7.62, a day is 2026-03-31 00:00:00."""
+    if kind == "b":
+        return str(value == "1")
+    if kind != "n":
+        return value
+    try:
+        v = float(value)
+        if date:
+            return str(dt.datetime.combine(base, dt.time()) + dt.timedelta(seconds=round(v * 86400)))
+        return str(v) if re.search(r"[.eE]", value) else str(int(value))
+    except (ValueError, OverflowError):
+        return value
+
+
 def _read_one(path):
     """(text or None, reason the file cannot be checked in full)."""
     from pathlib import Path
@@ -862,55 +887,29 @@ def _read_one(path):
             with p.open(encoding="utf-8", errors="replace") as f:
                 text = f.read(_FILE_MAX + 1)
         elif suf == ".xlsx":
-            from contextlib import closing
-            import openpyxl
-
-            def rows(data_only):
-                wb = openpyxl.load_workbook(p, data_only=data_only, read_only=True)
-                try:
-                    left = 1_500_000
-                    for ws in wb.worksheets:
-                        ws.reset_dimensions()                   # count the area reached by actual rows
-                        width, cells = 1, 0
-                        for n, row in enumerate(ws.iter_rows(), 1):
-                            width = max(width, len(row))
-                            cells = n * width
-                            if cells > left:
-                                yield None
-                                return
-                            yield row
-                        left -= cells
-                finally:
-                    wb.close()
-
-            lines, size, blanks = [], 0, bytearray()
-            with closing(rows(True)) as stream:
-                for row in stream:
-                    if row is None:
-                        return None, "large"
-                    size += bool(lines) + max(0, len(row) - 1)
-                    if size > _FILE_MAX:
-                        return None, "large"
-                    cells = []
-                    for c in row:
-                        blanks.append(c.value is None and c.data_type == "n")       # an empty text is a stored result
-                        s = "" if c.value is None else str(c.value)
-                        size += len(s)
+            z, sheets, strings, styles, base = _open_book(p)
+            forms, lines, size, left, missing = [_format(c) for c in styles], [], 0, 1_500_000, False
+            with z:
+                for _, part, _ in sheets:
+                    width, last = 1, 0
+                    for no, row in _sheet_rows(z, part, strings):
+                        width = max(width, row[-1][0] + 1 if row else 0)
+                        if no * width > left:                    # the area reached by actual rows, whatever the sheet claims
+                            return None, "large"
+                        cells = [""] * (row[-1][0] + 1 if row else 0)
+                        for col, t, value, style, formula in row:
+                            missing = missing or formula and t != "str" and not value       # an empty text is a stored result
+                            if value:
+                                cells[col] = _cell_text(value, t, forms[style].date if style < len(forms) else "", base)
+                        size += no - last - 1 + bool(lines) + max(0, len(cells) - 1) + sum(map(len, cells))
                         if size > _FILE_MAX:
                             return None, "large"
-                        cells.append(s)
-                    lines.append(" ".join(cells))
+                        lines += [""] * (no - last - 1) + [" ".join(cells)]
+                        last = no
+                    left -= last * width
             text = "\n".join(lines)
-            if 1 in blanks:
-                at = 0
-                with closing(rows(False)) as stream:
-                    for row in stream:
-                        if row is None:
-                            return None, "large"
-                        end = at + len(row)
-                        if any(was_blank and c.data_type == "f" for c, was_blank in zip(row, blanks[at:end])):
-                            return text, "formulas"
-                        at = end
+            if missing:
+                return text, "formulas"
         elif suf == ".docx":
             from docx import Document
             doc = Document(str(p))
