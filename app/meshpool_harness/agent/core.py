@@ -43,6 +43,7 @@ from meshpool_harness.agent import outside as OUT
 from meshpool_harness.agent import private as PRIV
 from meshpool_harness.agent import room as RO
 from meshpool_harness import config as C
+from meshpool_harness.core import build_model as BM
 from meshpool_harness.core import gateway as GW
 from meshpool_harness.core import nocure as NC
 from meshpool_harness.core import http as _mhttp
@@ -4927,10 +4928,32 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
         drop = self._dropped()
         return [n for n in names if n not in drop] if drop else names
 
+    def _build_model(self) -> str:
+        """The model chosen for decks and financial models while this turn makes one, else "" (core/build_model.py). It is
+        never self.model: the chat keeps its own. Another model picked meanwhile wins."""
+        model, was = getattr(self, "turn_model", None) or ("", None)
+        return model if model and was == self.model else ""
+
+    def _leave_build_model(self, sent: str) -> bool:
+        """The endpoint refused the model chosen for decks: this turn goes on with the chat's own, and says so."""
+        from meshpool_harness import providers as PV
+        model = self._build_model()
+        if not model or getattr(self, "_stuck_model", "") or PV.split(model)[1] != sent:
+            return False
+        self.turn_model = None
+        if PV.split(self.current_model())[1] == sent:
+            return False                                # the chat's own model is the same one
+        self.emit({"type": "status", "text": f"{_model_label(sent)}, your model for decks and financial models, is not "
+                                             f"available, so this one is made with {_model_label(self.current_model())}. "
+                                             "You can choose another in Settings."})
+        return True
+
     def current_model(self) -> str:
         from meshpool_harness import policy as POL     # allowed_models: a model the policy forbids is never called
         if getattr(self, "_stuck_model", ""):
             return POL.enforce_model(self._stuck_model, substitute=True)   # same failure three times this turn (agent/stuck.py)
+        if self._build_model():
+            return self._build_model()                 # it was checked when the turn began
         if self.model:
             return POL.enforce_model(self.model, substitute=True)
         fast = os.environ.get("MH_MODEL_FAST", "").strip()
@@ -5386,6 +5409,12 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
         asked = self._ask_behind(text)                    # what the user asked, before hook notes and @file contents
         self._asked_text = asked
         self._user_said = (list(getattr(self, "_user_said", None) or []) + [text])[-8:]   # the reply-language check
+        self.turn_model = None                            # the model chosen for decks, for a turn that makes one
+        # a model named on the command line stays, and so does a sub-agent's: its own setting, or the model of this turn
+        if not (getattr(self, "model_named", False) or getattr(self, "_is_grader", False) or str(self.id).startswith("sub-")):
+            model, makes = BM.chosen(), self.__dict__.pop("_turn_makes", None)      # what the app found, else by the words
+            if model and (BM.builds(asked, self.messages) if makes is None else makes):
+                self.turn_model = (model, self.model)
         if isinstance(text, str) and not getattr(self, "_ol_guided", False):
             from meshpool_harness.agent import office_live as OL
             host = OL.host_of(text)
@@ -5641,6 +5670,8 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
         finally:
             done.set()
             self._stuck_model = ""                   # an escalated model lasts for one turn only
+            if not self.has_steers():                # what was added just now belongs to the same work
+                self.turn_model = None
 
     def _status(self, text: str) -> None:
         """A plain status line for the chat's working line ("Researching: ..."), so the first minutes of a turn say what
@@ -8156,6 +8187,9 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
                     # fine: continue on a model this account has, once per call, and say so; a model named with
                     # --model is not swapped.
                     denied.add(body["model"])
+                    if self._leave_build_model(body["model"]):
+                        body, prov, base, key, wire, stream = self._switch_call(say=False)
+                        continue
                     alt = "" if getattr(self, "model_named", False) else _enabled_model(prov, denied)
                     if alt and len(denied) <= 3:
                         old_model = body["model"]
@@ -8179,6 +8213,9 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
                         # OM-04: a model the user named on the command line (--model) is not swapped for another one
                         # without a word: the run stops and says which names the endpoint does serve.
                         raise RuntimeError(_unknown_model_text(body["model"], prov, msg, key))
+                    if self._leave_build_model(body["model"]):
+                        body, prov, base, key, wire, stream = self._switch_call(say=False)
+                        continue
                     # A chat from weeks ago on a model the endpoint has dropped: continue on today's default for
                     # its provider, once per call. Otherwise say so at once; retrying the same model cannot help.
                     C.load_into_env(override=True)
@@ -8803,7 +8840,7 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
         sent = getattr(self, "_body_model", None)
         return bool(sent) and self.current_model() != sent
 
-    def _switch_call(self):
+    def _switch_call(self, say: bool = True):
         """The request prepared again for the newly picked model: (body, prov, base, key, wire, stream)."""
         from meshpool_harness import providers as PV
         old = getattr(self, "_body_model", "") or ""
@@ -8813,9 +8850,10 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
         wire = "chatgpt" if prov == "chatgpt" else (
             "responses" if self._caps(self.current_model()).wire == "responses" else "chat")
         stream = wire == "chat" and os.environ.get("MH_STREAM", "1") != "0"
-        self.emit({"type": "status", "text": f"Switched from {PV.split(old)[1] or 'the previous model'} to "
-                                             f"{body['model']}: this step is sent to {body['model']} now, with its "
-                                             "own limits."})
+        if say:
+            self.emit({"type": "status", "text": f"Switched from {PV.split(old)[1] or 'the previous model'} to "
+                                                 f"{body['model']}: this step is sent to {body['model']} now, with its "
+                                                 "own limits."})
         return body, prov, base, key, wire, stream
 
     def _sleep_unless_switched(self, s: float):
@@ -11041,7 +11079,8 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
         task = self._ensure_task()                # the engine's calls go to a child task: this chat's usage and limit
         child = usage.start_task(chat=self.id, parent=task, label="office:" + engine)
         jid, reused = OJ.start(engine, args["request"], paths, self.root, scope=self.id,
-                               model=self.model or None,   # the user's pick; else the engine resolves MH_MODEL / settings
+                               # the user's pick; else the engine resolves MH_MODEL / settings
+                               model=BM.for_job(engine, args["request"], self.model or None),
                                env_extra=self._engine_env(child, engine),   # one request, one engine run
                                work=Path(self.dir) / "office-jobs")   # the job's files stay in meshpool's own data
         if reused == "refused":

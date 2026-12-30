@@ -600,8 +600,8 @@ class PiAgent:
                 extra = {"reported_cost": cost}
             text = "".join(str(c.get("text") or "") for c in msg.get("content") or [] if isinstance(c, dict))
             from meshpool_harness import providers as PV
-            USAGE.record(str(msg.get("model") or self.model or "pi"), u or None, source="external:pi",
-                         base=PV.price_base(self.manifest, self.model),
+            USAGE.record(str(msg.get("model") or self.turn_model or self.model or "pi"), u or None, source="external:pi",
+                         base=PV.price_base(self.manifest, self.turn_model or self.model),
                          task=self.usage_task or None, reply_chars=len(text), extra=extra)
             if self.usage_task and USAGE.over_budget(self.usage_task) is not None and not self._stop:
                 self.budget_stopped = True               # the call that crossed the limit is kept; nothing more runs
@@ -821,8 +821,18 @@ class PiAgent:
             self._emit({"type": "assistant", "text": txt, "streamed": True, "has_tools": has_tools})
 
     # ---------- model ------------------------------------------------------------------------------------------
+    turn_model = ""
+
+    def use_for_turn(self, model: str):
+        """The model of the next turn alone, "" for the chat's own (ACPAgent.use_for_turn)."""
+        if model == self.turn_model:
+            return
+        self.turn_model = model
+        if self._p and self._p.poll() is None and self._alive:
+            self._apply_model()
+
     def _apply_model(self, initial: str | None = None):
-        prov, want = _pi_model(self.model or os.environ.get("MH_MODEL"))
+        prov, want = _pi_model(self.turn_model or self.model or os.environ.get("MH_MODEL"))
         if want == initial:
             return
         try:

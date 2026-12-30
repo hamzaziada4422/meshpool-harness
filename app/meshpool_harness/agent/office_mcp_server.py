@@ -35,6 +35,7 @@ import time
 from pathlib import Path
 
 from meshpool_harness.agent import office_jobs as OJ
+from meshpool_harness.core import build_model as BM
 
 
 def swallowed(exc, where):                 # one debug-log line for an error carried on after (core/swallowed.py);
@@ -389,7 +390,7 @@ def _engine(engine: str, request: str, files: list | None, save_as: str | None =
         except Exception:  # noqa: BLE001, S110
             pass
     jid, reused = OJ.start(engine, request, paths, _project(), scope=_scope(),
-                           model=getattr(_CALL, "model", None) or None)   # the chat's model, as office_task passes it
+                           model=BM.for_job(engine, request, getattr(_CALL, "model", None) or None))   # as office_task passes it
     if reused == "refused":
         return OJ.refusal_text(jid), False
     if asked and jid in OJ.JOBS:
@@ -435,7 +436,7 @@ def _finish_draft(deck: str = "", only_when_asked: bool = False):
         rec = OJ.draft_build(_scope(), asked, _resolve(deck) if deck else None)
         if rec is None:
             return None
-        jid = OJ.go_on(rec, model=getattr(_CALL, "model", None) or None)
+        jid = OJ.go_on(rec, model=BM.for_job("slides", "", getattr(_CALL, "model", None) or None))
     except Exception as e:  # noqa: BLE001 - the call goes its usual way
         swallowed(e, "office_mcp_server.finish_draft")
         return None
@@ -867,7 +868,7 @@ def _peers_gate(request: str, files: list | None, tool: str) -> str | None:
         if not (RD.applies(request) or RD.applies_comps(request)):
             return None
         return RD.peers_needed(request, tool, propose=lambda t: RD.propose_peers(
-            t, model=getattr(_CALL, "model", None) or None))
+            t, model=BM.chosen() or getattr(_CALL, "model", None) or None))
     except Exception:  # noqa: BLE001  the proposal is a courtesy: never the reason nothing is built
         return None
 

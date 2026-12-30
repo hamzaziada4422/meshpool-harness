@@ -660,17 +660,17 @@ class ACPAgent:
         extra = {}                             # this chat's own provider settings: never a file another chat rewrites
         if m.get("prepare") == "hermes":
             from meshpool_harness.harnesses import prepare_hermes
-            extra = prepare_hermes(self.model) or {}
+            extra = prepare_hermes(self._model_wanted()) or {}
         elif m.get("prepare") == "codex":
             from meshpool_harness.harnesses import prepare_codex
-            extra = prepare_codex(self.model, self.id) or {}
+            extra = prepare_codex(self._model_wanted(), self.id) or {}
         elif m.get("prepare") == "opencode":
             from meshpool_harness.harnesses import prepare_opencode
-            extra = prepare_opencode(self.model, self.id) or {}
+            extra = prepare_opencode(self._model_wanted(), self.id) or {}
         elif m.get("prepare") == "openhands":
             from meshpool_harness.harnesses import prepare_openhands
-            extra = prepare_openhands(self.model, self.id, getattr(self, "effort", "")) or {}
-            self._prepared_for = (self.model, getattr(self, "effort", ""))
+            extra = prepare_openhands(self._model_wanted(), self.id, getattr(self, "effort", "")) or {}
+            self._prepared_for = (self._model_wanted(), getattr(self, "effort", ""))
         cmd = m.get("command", "")
         if m.get("builtin"):
             from meshpool_harness.harnesses import runner   # the packaged app: its own npx and uvx, never the system's
@@ -1333,7 +1333,7 @@ class ACPAgent:
 
     def _ensure_session(self):
         if self.manifest.get("model_in_config") and self._p and self._p.poll() is None and \
-                getattr(self, "_prepared_for", None) not in (None, (self.model, getattr(self, "effort", ""))):
+                getattr(self, "_prepared_for", None) not in (None, (self._model_wanted(), getattr(self, "effort", ""))):
             self.close()                       # the chat's model or effort changed: start again on the new settings,
                                                # reopening the same session (below)
         if self.acp_session and self.office_on and self._session_office != self._office_kind() \
@@ -1462,9 +1462,28 @@ class ACPAgent:
         if self.acp_session and self._p and self._p.poll() is None and getattr(self, "modes_seen", None):
             self._ask_mode({"availableModes": [{"id": i} for i in self.modes_seen], "currentModeId": self.mode_now})
 
+    turn_model = ""
+
+    def _model_wanted(self) -> str | None:
+        """The model of this turn (the one chosen for decks, core/build_model.py), else the chat's. A chat that never picked one
+        goes back to the default by name: the agent itself stays on the last model it was told."""
+        if self.turn_model or self.model or not self.__dict__.get("_had_turn_model"):
+            return self.turn_model or self.model
+        from meshpool_harness import providers as PV
+        return PV.configured_model()
+
+    def use_for_turn(self, model: str):
+        """The model of the next turn alone, "" for the chat's own. self.model stays: it is what the chat keeps."""
+        if model == self.turn_model:
+            return
+        self.turn_model, self._had_turn_model = model, True
+        if self.acp_session and self._p and self._p.poll() is None:
+            self._apply_model()
+
     def _apply_model(self):
         from meshpool_harness import providers as PV
-        bare = PV.split(self.model)[1] if self.model else ""
+        model = self._model_wanted()
+        bare = PV.split(model)[1] if model else ""
         if self.manifest.get("model_in_config"):
             # OpenHands reads the model from the settings file meshpool wrote for this start (prepare_openhands);
             # a new model or effort restarts it on the next message (_ensure_session)
@@ -1552,10 +1571,10 @@ class ACPAgent:
                 extra = {"reported_cost": round(self._cost_now - self._cost_seen, 6)}
                 self._cost_seen = self._cost_now
             from meshpool_harness import providers as PV
-            base = PV.price_base(self.manifest, self.model)
+            base = PV.price_base(self.manifest, self._model_wanted())
             # Codex's own ids carry the effort: "deepseek-v4.1-flash[medium]" is priced as deepseek-v4.1-flash
             model = re.sub(r"\[(?:none|minimal|low|medium|high|xhigh|max)\]$", "", str(
-                getattr(self, "model_now", None) or self.model or (PV.configured_model() if base else hid)))
+                getattr(self, "model_now", None) or self._model_wanted() or (PV.configured_model() if base else hid)))
             USAGE.record(model, (r.get("usage") if isinstance(r, dict) else None) or None, base=base,
                          source=f"external:{hid}", task=self.usage_task or None, extra=extra,
                          request_chars=len(prompt_text), reply_chars=len(final_text))

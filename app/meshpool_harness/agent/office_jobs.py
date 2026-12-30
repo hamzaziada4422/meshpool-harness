@@ -1054,10 +1054,13 @@ def start(engine: str, request: str, paths: list[str], root: Path, scope: str = 
             swallowed(_e, "agent.office_jobs.start")
     inputs = _inputs(paths)
     key = (scope, engine, _norm(request), inputs)
+    from meshpool_harness.core import build_model as BM
+    picked = model if model and model == BM.chosen() else ""      # "Model for decks and financial models" is set
     now = time.time()
     with _LOCK:
         mine = [(i, j) for i, j in JOBS.items() if j.get("scope", "") == scope and j["engine"] == engine
-                and now - j["started"] < REBUILD_WINDOW_S and "request" in j]
+                and now - j["started"] < REBUILD_WINDOW_S and "request" in j
+                and not (picked and j.get("done") and picked not in (j.get("cmd") or []))]   # a deck of the model before it is made again
         for i, j in reversed(mine):
             if (scope, engine, _norm(j["request"]), j["paths"]) != key:
                 continue
