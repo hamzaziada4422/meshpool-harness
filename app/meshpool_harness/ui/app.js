@@ -2470,7 +2470,8 @@ document.addEventListener("click", async e => {              // Take back: a mes
     const r = await post(`/api/agent/${S.cur.id}/take_back`, {since: 1e9});
     const t = r.taken?.text;
     if (t == null) { toast("The agent has already read it."); b.remove(); return; }
-    const inp = $("#input"); inp.value = t + (inp.value ? "\n" + inp.value : ""); inp.dispatchEvent(new Event("input")); inp.focus();
+    const m = splitAtt(t);                      // its files as chips again, not as a line with their paths
+    sendBack(m.text, m.files.map((f, i) => ({name: baseName(f), path: f, ref: true, where: m.wheres[i]}))); $("#input").focus();
     clearTimeout(S.cur.pollT); poll();
   } catch (err) { toast(err.message); b.disabled = false; }
 });

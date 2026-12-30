@@ -130,3 +130,11 @@ def test_a_remark_that_fails_never_stops_the_message(home, proj, monkeypatch):  
     s.send("Read it", files=[_file(BF.make(home / "from", "locked")["locked"])])
     _idle(s)
     assert _users(s)[-1]["text"].startswith("Read it")
+
+
+def test_a_waiting_message_comes_back_without_the_notes_for_the_agent(home, proj, monkeypatch):  # noqa: F811
+    s = _chat(proj, monkeypatch)
+    text = s._save_files("And this one", [_file(BF.make(home / "from", "locked")["locked"])])
+    s.queue.append((s._say_about_files(text), None))
+    back = s.take_back()["text"]
+    assert back.startswith("And this one") and "Attached files (in" in back and "The chat shows" not in back and "\u200b" not in back

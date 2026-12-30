@@ -2210,7 +2210,7 @@ class Session:
                 text, _ = self.queue.pop()
                 self._box().drop("queue", last=True)
                 self.emit({"type": "queued", "text": self.queue[-1][0] if self.queue else "", "n": len(self.queue)})
-                return {"text": text}
+                return {"text": text.split("\n\n\u200b")[0]}          # not the notes for the agent
         if hasattr(self.agent, "take_back"):
             return {"text": self.agent.take_back()}
         return {"text": None}

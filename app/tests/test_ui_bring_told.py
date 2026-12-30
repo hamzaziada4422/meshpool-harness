@@ -143,6 +143,27 @@ def test_a_file_added_while_it_works_gets_its_sentence_and_no_path(rig, tmp_path
         pg.context.browser.close()
 
 
+def test_a_message_taken_back_has_its_file_as_a_chip(rig, tmp_path):
+    f = BF.make(tmp_path, "locked")["locked"]
+    with sync_api.sync_playwright() as pw:
+        pg = rig.page(pw)
+        rig.new(pg)
+        rig.send(pg, rig.tools([rig.sh("sleep 12")]))
+        pg.wait_for_function("() => S.cur?.view?.state === 'working'")
+        _attach(pg, f)
+        rig.send(pg, "Use this one too")
+        pg.wait_for_selector(".msg-user.steer [data-said]")
+        pg.fill("#input", "and be quick")
+        pg.click("[data-takeback]")
+        pg.wait_for_function("() => S.attachments.length === 1")
+        assert pg.input_value("#input") == "Use this one too\n\nand be quick"
+        pg.wait_for_function("() => !['working', 'starting', 'waiting'].includes(S.cur.view.state)", timeout=60000)
+        rig.say(pg, pg.input_value("#input"))                  # and it goes again with its file, which is said again
+        assert pg.evaluate("() => [...document.querySelectorAll('.msg-user')].at(-1).querySelectorAll('[data-said]').length") == 1
+        assert not any("Attached files (in" in x for x in pg.locator(".msg-user").all_inner_texts()) and pg.errors == []
+        pg.context.browser.close()
+
+
 def test_a_message_sent_again_after_undo_says_it_once(rig, tmp_path):
     f = BF.make(tmp_path, "locked")["locked"]
     with sync_api.sync_playwright() as pw:
