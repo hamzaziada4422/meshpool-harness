@@ -233,6 +233,8 @@ class Table:
 
 
 class Book:
+    file: str | None = None                # the workbook as saved, for what openpyxl doesn't tell (stored values, hidden rows)
+
     def __init__(self, wb_f, wb_v=None):
         self.wb, self.names = wb_f, _names(wb_f)
         self.cells: dict = {}
