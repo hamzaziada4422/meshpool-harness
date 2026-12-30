@@ -8,6 +8,7 @@ import datetime as dt
 import math
 import re
 from collections import defaultdict
+from functools import cached_property
 from pathlib import Path
 from urllib.parse import unquote
 
@@ -18,8 +19,6 @@ from openpyxl.utils.datetime import to_excel
 from engines.sheets import words as W
 from engines.sheets.graph import Cell, is_check, letters, terms, walk
 from engines.sheets.logic_parts import _COLOUR, _sheet, address, swapped
-
-MAX_READS = 4_000_000                     # cells read through ranges, all formulas together
 
 
 class More:
@@ -177,7 +176,7 @@ class More:
             if there and stem and self._texts((f" {stem} ",)):
                 continue                                           # it is beside this one, and a note names it as the source
             behind = self._behind_all(xs)
-            ends = [y for y in behind if not self.b.readers(y.key)] or behind
+            ends = [y for y in behind if not self.b.is_read(y.key)] or behind
             many = f"{len(behind)} other cell{'s depend' if len(behind) != 1 else ' depends'} on it, {ends[-1].where} among them" if len(behind) > 1 else f"{behind[0].where} depends on it" if behind else "no other cell depends on it"
             where = "The file stands beside this one, but the link breaks when only one of them is sent" if there else "It could not be looked for from here" if there is None else "That file is not beside this one, so the figure can't be checked or brought up to date"
             old = self._stored().get(xs[0].key)
@@ -188,41 +187,17 @@ class More:
 
     def _behind_all(self, xs: list) -> list:
         """The formulas that depend on these cells, however far."""
-        users = self._users()
-        seen, todo, out = {x.key for x in xs}, list(xs), []
-        while todo and users is not None:
-            for y in users.get(todo.pop().key, ()):
-                if y.key not in seen:
-                    seen.add(y.key)
-                    out.append(y)
-                    todo.append(y)
-        return sorted(out, key=lambda y: (self.b.sheets.index(y.sheet), y.r, y.c))
+        return sorted(self.b.after({x.key for x in xs}), key=lambda y: (self._sheet_nth[y.sheet], y.r, y.c))
 
-    def _users(self) -> dict | None:
-        """{cell: the formulas that read it}; None when the ranges of the workbook hold too many cells for this."""
-        if not hasattr(self, "_read_by"):
-            out, held, n = defaultdict(list), {}, 0
-            for x in self.b.formulas:
-                keys: dict = {}
-                for r in x.refs:
-                    if r[1:6] not in held:
-                        held[r[1:6]] = [y.key for y in self.b.inside(r)]
-                    n += len(held[r[1:6]])
-                    keys.update(dict.fromkeys(held[r[1:6]]))
-                if n > MAX_READS:
-                    out = None
-                    break
-                for k in keys:
-                    out[k].append(x)
-            self._read_by = out
-        return self._read_by
+    @cached_property
+    def _sheet_nth(self) -> dict:
+        return {sh: k for k, sh in enumerate(self.b.sheets)}
 
     # ---------------------------------------------------------------------------------------------- circles
     def _circles(self) -> list:
         """The groups of formulas that read each other round in a circle."""
         if not hasattr(self, "_rounds"):
-            users = self._users()
-            self._rounds = [g for g in _rings(self.b.formulas, users) if all(x.tree is not None for x in g)] if users is not None else []
+            self._rounds = [g for g in _rings(self.b) if all(x.tree is not None for x in g)]
         return self._rounds
 
     def circles(self) -> None:
@@ -241,7 +216,7 @@ class More:
             return
         for rings in groups.values():
             ring = sorted(rings[0], key=lambda x: (b.sheets.index(x.sheet), x.r, x.c))
-            way = _round(ring[0], {x.key for x in ring}, self._users())
+            way = _round(ring[0], {x.key for x in ring}, b)
             x = way[0]
             shown = " to ".join([y.where if y.sheet != x.sheet else y.at for y in way[:5]]) + (f" and on, back to {x.at}" if len(way) > 5 else f" to {x.at}")
             more = f", and {len(rings) - 1} more like it" if len(rings) > 1 else ""
@@ -279,18 +254,24 @@ class More:
             at = getattr(self.b, "file", None)
             if at:
                 from openpyxl import load_workbook
-                wb = load_workbook(str(at), data_only=True)
+                wb = load_workbook(str(at), data_only=True, read_only=True)      # row by row, and only the sheets with formulas: a large list isn't held a third time
+                on = defaultdict(set)
                 for x in self.b.formulas:
-                    cell = getattr(wb[x.sheet], "_cells", {}).get((x.r, x.c)) if x.sheet in wb.sheetnames else None
-                    if cell is not None and cell.value is not None:
-                        self._kept[x.key] = cell.value
+                    on[x.sheet].add((x.r, x.c))
+                found = {}
+                for ws in wb.worksheets:
+                    if ws.title in on:
+                        ws.reset_dimensions()                      # a file can name a smaller area than it fills
+                        found.update({(ws.title, *at_): c.value for row in ws.iter_rows() for c in row if c.value is not None and (at_ := (c.row, c.column)) in on[ws.title]})
+                wb.close()
+                self._kept = {x.key: found[x.key] for x in self.b.formulas if x.key in found}
         return self._kept
 
     def stale(self) -> None:
         """The figure that the file shows is not the one its formula gives now. What another program may work out in its own way is left out: today's
         date, a random number, a function that isn't known here, another file, a circle, and all that depends on them."""
         b = self.b
-        if getattr(b.wb.calculation, "fullPrecision", None) is False or self._users() is None:
+        if getattr(b.wb.calculation, "fullPrecision", None) is False:
             return                                                 # "precision as displayed": Excel rounds on the way
         kept = self._stored()
         if not kept:
@@ -312,8 +293,7 @@ class More:
                 behind = [y for y in self._behind_all([x]) if y.key in old]
                 self._stale_hit(x, kept[x.key], why, level, behind)
             return
-        users = self._users()
-        last = max(old.values(), key=lambda x: (not users.get(x.key), x.num and bool(x.v) and isinstance(kept[x.key], (int, float)) and abs(kept[x.key] / x.v - 1), -b.sheets.index(x.sheet)))
+        last = max(old.values(), key=lambda x: (not b.is_read(x.key), x.num and bool(x.v) and isinstance(kept[x.key], (int, float)) and abs(kept[x.key] / x.v - 1), -b.sheets.index(x.sheet)))
         self._stale_hit(last, kept[last.key], why, level, [x for x in old.values() if x is not last])
 
     def _stale_hit(self, x: Cell, was, why: str, level, others: list) -> None:
@@ -363,9 +343,19 @@ class More:
         place = self.b.place.get((sh, r, c), ())
         if any(t.of != "text" and (t.down or len(ln.cells) != 1 or len(t.heads) < 3) for t, ln, _ in place):
             return False
-        head, rows = self.b.header(sh, r, c), self.b.by_sheet[sh]
-        below = head is not None and head.cell is not None and any(k not in rows for k in range(head.cell.r + 1, r))     # an empty row ends the table above
+        head = self.b.header(sh, r, c)
+        below = head is not None and head.cell is not None and self._block_top(sh)[r] > head.cell.r + 1      # an empty row ends the table above
         return bool(self.b.row_name(sh, r, c)[0]) and (below or head is None or not head.period and not head.case) and (below or all(t.of == "text" for t, _, _ in place))
+
+    def _block_top(self, sh: str) -> dict:
+        """{row: the first row of the block it stands in}; an empty row ends a block."""
+        if not hasattr(self, "_block_of"):
+            self._block_of: dict = {}
+        if sh not in self._block_of:
+            at = self._block_of[sh] = {}
+            for r in sorted(self.b.by_sheet[sh]):
+                at[r] = at.get(r - 1, r)
+        return self._block_of[sh]
 
     def _result_column(self, sh: str, c: int, xs: list) -> None:
         b = self.b
@@ -385,7 +375,6 @@ class More:
                     r += step
         alone = not xs                                             # nothing on this sheet of results comes from the model
         block = set(rows) if alone else block
-        users = self._users() or {}
         for r in sorted(block):
             x = rows[r].get(c)
             if x is not None and (x.f or not x.num or x.r != r or x.c != c) or x is None and any(y.num or y.f for y in rows[r].values()) or not self._stands_alone(sh, r, c) or r in b.head_rows[sh]:
@@ -402,7 +391,7 @@ class More:
                 elif ({r - 1, r + 1} <= {z.r for z in xs} and (W.kind(lab) or W.total(lab)) or {r - 1, r + 1} & {z.r for z in xs} and W.kind(lab) in _MEASURES) and self._label_of(sh, r, c) in [self._label_of(sh, q, c) for q in (r - 1, r + 1) if q in near]:
                     self.say("output_empty", Cell(sh, r, c, None, None, "General"), "the result has a name and no figure", "The results beside it have one", "Link it to the model, or take the line out", level="question")
                 continue
-            if users.get(x.key):
+            if b.is_read(x.key):
                 continue
             if want is not None:
                 note = self._noted(x)
@@ -545,26 +534,14 @@ def _exact(v, cell: Cell) -> str:
     return f"{v:,.0f}" if abs(v) >= 10_000 else f"{v:.6g}"
 
 
-def _rings(formulas: list, users: dict) -> list:
+def _rings(b) -> list:
     """The strongly connected groups of the graph {cell: its readers} that hold a circle (Tarjan, without recursion)."""
-    left = {x.key: x for x in formulas}
-    need = dict.fromkeys(left, 0)
-    for k in left:
-        for y in users.get(k, ()):
-            need[y.key] += 1
-    ready = [k for k, n in need.items() if not n]
-    while ready:                                                   # whatever can be worked out in order is in no circle
-        k = ready.pop()
-        del left[k]
-        for y in users.get(k, ()):
-            need[y.key] -= 1
-            if not need[y.key]:
-                ready.append(y.key)
+    left = b.unsettled()                                           # whatever can be worked out in order is in no circle
     index, low, on, stack, out = {}, {}, set(), [], []
     for start in left:
         if start in index:
             continue
-        work = [(start, iter(users.get(start, ())))]
+        work = [(start, iter(b.users(start)))]
         index[start] = low[start] = len(index)
         stack.append(start)
         on.add(start)
@@ -578,7 +555,7 @@ def _rings(formulas: list, users: dict) -> list:
                     index[q] = low[q] = len(index)
                     stack.append(q)
                     on.add(q)
-                    work.append((q, iter(users.get(q, ()))))
+                    work.append((q, iter(b.users(q))))
                     break
                 if q in on:
                     low[k] = min(low[k], index[q])
@@ -594,16 +571,16 @@ def _rings(formulas: list, users: dict) -> list:
                         ring.append(left[q])
                         if q == k:
                             break
-                    if len(ring) > 1 or any(y.key == k for y in users.get(k, ())):
+                    if len(ring) > 1 or any(y.key == k for y in b.readers(k)):
                         out.append(ring)
     return out
 
 
-def _round(x: Cell, ring: set, users: dict) -> list:
+def _round(x: Cell, ring: set, b) -> list:
     """The shortest way from a cell of a circle back to itself."""
     came, todo = {x.key: None}, [x]
     for y in todo:
-        for z in users.get(y.key, ()):
+        for z in b.users(y.key):
             if z.key == x.key:
                 way = [y]
                 while came[way[-1].key] is not None:
