@@ -372,3 +372,25 @@ def test_a_small_chart_that_went_is_named_in_the_reply(tmp_path):
     p = make("rich", tmp_path)
     msg = EB.edit(p, {"op": "delete_columns", "sheet": "Model", "column": "B", "count": 3})
     assert "small chart" in msg and "sparkline>" not in parts(p)[sheet_part(p, "Model")].decode()
+
+
+# ---------------------------------------------------------------- a row added at the end of a list, and filters of custom views
+def test_a_new_row_of_a_list_is_taken_in_by_what_openpyxl_never_reads(tmp_path):
+    p = full(tmp_path)
+    msg = EB.edit(p, {"op": "add_row", "sheet": "Data", "values": ["Item 10", 100, 10]})
+    assert msg.startswith(f"Changed {p}"), msg
+    now = places(p)
+    assert now["protected"] == ["B2:B10", "B5:C5"] and now["ignored"] == ["B2:D10"] and now["rule"][0][1] == "A2:D10" and now["list"][0][1] == "B2:B4 B6:B10" and now["newer chart"] == ["Data!$A$2:$A$10", "Data!$D$2:$D$10"]
+    assert now["view"][4] == "A1:D10" and not [t for t in PK.children(parts(p)[sheet_part(p, "Data")].decode()) if t.name == "autoFilter"]      # the filter of the view, no new one on the sheet
+    assert now["spark"] == START["spark"] and now["query"] == START["query"] and now["goes to"] == START["goes to"]
+
+
+def test_the_filter_of_the_sheet_and_the_one_of_a_view_both_move(tmp_path):
+    p, out = full(tmp_path), tmp_path / "out.xlsx"
+    x = parts(p)
+    n = sheet_part(p, "Data")
+    x[n] = x[n].replace(b"<dataConsolidate>", b'<autoFilter ref="A1:B9"/><dataConsolidate>', 1)
+    EB.write(p, x)
+    carried(p, out, ("Data", "row", 1, 2))
+    s = parts(out)[sheet_part(out, "Data")].decode()
+    assert re.findall(r'<autoFilter ref="(.*?)"', s) == ["A3:B11", "A3:D11"]

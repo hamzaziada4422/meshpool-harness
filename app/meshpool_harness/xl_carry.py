@@ -561,6 +561,19 @@ def _children(xml: str, a: list, b: list, p: str, order: dict, merge=None) -> st
     return xml
 
 
+def _in_a_view(xml: str, name: str, x, y, p: str) -> str:
+    """openpyxl takes the filter, the margins and the breaks of a custom view for the sheet's own, the last one it meets. What changed there is changed there; "" when
+    no view has such an element."""
+    views = next((t for t in PK.children(xml) if t.name == "customSheetViews"), None)
+    found = [(v.start + t.start, v.start + t.end) for block in [xml[views.start:views.end]] for v in PK.children(block) for t in PK.children(block[v.start:v.end]) if t.name == name] if views else []
+    if not found:
+        return ""
+    if not (x and y) or any(t.name == name for t in PK.children(xml)):
+        raise NotCarried(f"the {name} of the sheet and that of a custom view")
+    a, b = (views.start + i for i in found[-1])
+    return xml[:a] + _merge(xml[a:b], x, y, p) + xml[b:]
+
+
 def _put(xml: str, name: str, new: str, order: dict) -> str:
     """`new` put among the children of the outermost element where the format wants an element of this name."""
     after = next((t for t in PK.children(xml) if order.get(t.name, 10_000) > order.get(name, 9_999)), None)
@@ -945,7 +958,7 @@ class _Edit:
                     xml = self._merges(xml, y, p)
                     continue
                 there = any(t.name == name for t in PK.children(xml))
-                xml = _children(xml, [x] if x and there else [], [y] if y else [], p, _ORDER)
+                xml = _in_a_view(xml, name, x, y, p) or _children(xml, [x] if x and there else [], [y] if y else [], p, _ORDER)
         if "columns" in rest:
             xml = self._cols(xml, a["columns"], b["columns"], p)
         if "colours" in rest:

@@ -608,6 +608,7 @@ class _Sheet:
         head, cells, tail = PK.split_cells(xml)
         self.p = PK.prefix(head)
         around, mark = head + tail, len(head)
+        self.views = any(t.name == "customSheetViews" for t in PK.children(around))
         out, pos = [], 0
         for t in PK.children(around):
             if t.name == "sheetData":
@@ -672,6 +673,8 @@ class _Sheet:
             return _each(xml, "inputCells", "r", area)
         if name == "customSheetViews":
             return self._views(xml)
+        if self.views:                                               # openpyxl sees the filter and the breaks of a view in their place, so nobody else would move these
+            return self._filters(xml) if name == "autoFilter" else self._breaks(xml) if name in ("rowBreaks", "colBreaks") else xml
         return xml
 
     def _source(self, m) -> str:
@@ -694,7 +697,7 @@ class _Sheet:
 
     def _views(self, xml: str) -> str:
         """The views people saved for themselves: what is selected, frozen, filtered and broken into pages in each."""
-        area, one = self.place.area, self.place.one
+        one = self.place.one
 
         def pane(m):
             tag, a = m[0], PK.attrs(m[0])
@@ -710,8 +713,18 @@ class _Sheet:
         xml = re.sub(r"<(?:[\w.-]+:)?pane\s[^<>]*>", pane, xml)
         xml = re.sub(r"<(?:[\w.-]+:)?customSheetView\s[^<>]*>", lambda m: PK.with_attr(m[0], "topLeftCell", self._corner(c)) if (c := PK.attrs(m[0]).get("topLeftCell")) else m[0], xml)
         xml = re.sub(r"<(?:[\w.-]+:)?selection\s[^<>]*>", lambda m: self._selection(m[0]), xml)
+        return self._filters(self._breaks(xml))
+
+    def _breaks(self, xml: str) -> str:
+        """Where the pages end."""
+        one = self.place.one
         for name, axis in (("rowBreaks", "row"), ("colBreaks", "col")):
             xml = re.sub(rf"<((?:[\w.-]+:)?){name}(?=[\s>])[^<>]*>.*?</\1{name}>", lambda m, axis=axis: _each(m[0], "brk", "id", lambda i: str(x) if (x := one(axis, int(i))) else None), xml, flags=re.S)
+        return xml
+
+    def _filters(self, xml: str) -> str:
+        """The area of a filter, which of its columns it looks at, and by what it is sorted."""
+        area, one = self.place.area, self.place.one
 
         def filtered(m):
             tag = m[0][:m[0].index(">") + 1]
@@ -721,7 +734,7 @@ class _Sheet:
                 return ""
             first, to = XR._box(was)[0], XR._box(ref)[0]
             inside = _each(m[0][len(tag):], "filterColumn", "colId", lambda i: str(x - to) if (x := one("col", first + int(i))) else None)
-            return PK.with_attr(tag, "ref", ref) + _each(inside, "sortState", "ref", area)
+            return PK.with_attr(tag, "ref", ref) + _each(_each(inside, "sortCondition", "ref", area), "sortState", "ref", area)
         return re.sub(r"<((?:[\w.-]+:)?)autoFilter(?=[\s/>])[^<>]*?(?:/>|>.*?</\1autoFilter>)", filtered, xml, flags=re.S)
 
     def _corner(self, ref: str) -> str:
