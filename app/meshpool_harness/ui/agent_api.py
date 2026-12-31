@@ -339,7 +339,34 @@ def undo_note(r: dict, replies: int = 1, files: bool = True) -> str:
         out.append(f"These files are gone and could not be brought back: {gone}.")
     if not (restored or deleted or kept or gone):
         out.append("No files were changed back.")
-    return " ".join(out)
+    return " ".join(out) + _old_scripts(r)
+
+
+def _old_scripts(r: dict) -> str:
+    """Undo and Try again put a file back, not the script that made it: the model ran it once more for another change, and the
+    table the person had thrown out was in the deck again."""
+    if not any(str(p).lower().endswith((".pptx", ".xlsx", ".xlsm", ".docx", ".pdf")) for p in r.get("restored") or []):
+        return ""
+    return (" Scripts you wrote in $TMPDIR were not put back and can still hold what was undone: change the restored file itself, "
+            "or bring the script in line with it before you run it again.")
+
+
+def rewound_note(r: dict) -> str:
+    """The note after Try again, Edit or Rewind, for an office file that went back; "" for none."""
+    more = _old_scripts(r)
+    return undo_note({k: v for k, v in r.items() if k == "restored"}).replace(
+        "The user undid your previous reply.", "The user went back to before an earlier reply of yours, which is no longer in this chat.") if more else ""
+
+
+def add_undo_note(sid: str, note: str) -> None:
+    """Keep a note about what was undone for the chat's next message, after one that still waits."""
+    if not note:
+        return
+    try:
+        old = str(read_meta(sid).get("undo_note") or "")
+        write_meta(sid, undo_note=(old + " " + note).strip() if old else note)
+    except Exception as _e:  # noqa: BLE001 - a note never breaks Undo
+        swallowed(_e, "ui.agent_api.add_undo_note")
 
 
 def _undo_reasons(r: dict) -> dict:
@@ -4795,13 +4822,7 @@ class Session:
         """What Undo did, for the model: it rides, hidden, on the next message (see _start_turn), as the other notes
         do. Without it the conversation was rewound with no trace, and "did my prices go back?" got a confused answer
         (Maya). The undone messages stay gone."""
-        if not note:
-            return
-        try:
-            old = str(read_meta(self.id).get("undo_note") or "")
-            write_meta(self.id, undo_note=(old + " " + note).strip() if old else note)
-        except Exception as _e:  # noqa: BLE001 - a note never breaks Undo
-            swallowed(_e, "ui.agent_api.Session.note_undo")
+        add_undo_note(self.id, note)
 
     def rewind(self, event_index: int, files: bool = True) -> dict:
         """Go back to just before one of the user's messages (the event at `event_index`): the conversation, the

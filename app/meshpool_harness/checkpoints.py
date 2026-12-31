@@ -1338,6 +1338,16 @@ class Checkpoints:
             return bool(rel) and any(c["path"] == rel and c.get("status") != "deleted" and not c.get("ambiguous")
                                      for t in self._load()["turns"] if self._done(t) for c in t.get("changed") or [])
 
+    def was_put_back(self, path) -> bool:
+        """The file at this path is as Undo or Try again left it: nobody has changed it since."""
+        rel = _rel_in_root(self.root, path)
+        with self._lk:
+            left = (self._load().get("put_back") or {}).get(rel) if rel else None
+            try:
+                return bool(left) and _hashed(self._value_of(rel, _ignore_rules(self.root), store=False)) == left
+            except (OSError, ValueError):
+                return False
+
     def turn_removed(self) -> list[str]:
         """The files (relative paths) that a step of the newest turn deleted or moved away and that are not there: one from
         before the turn, or one it had made. Not one it tried to write and never did. [] when no record can tell."""
@@ -1785,6 +1795,8 @@ class Checkpoints:
             # refused again: one file must not hold up the rest or the older turns. It is listed as not undone, an older
             # turn's Undo tries it once more, and its earlier version is put with the copies Undo keeps
             idx.pop("back", None)
+            put = {**(idx.get("put_back") or {}), **{p: h for p in restored if (h := _hashed(target.get(p)))}}
+            idx["put_back"] = dict(list(put.items())[-200:])
             idx["unfinished"] = [x for x in idx.get("unfinished") or [] if x["n"] < turn]
             if failed:
                 failed = [p for p in dict.fromkeys(failed) if p in agent_left]

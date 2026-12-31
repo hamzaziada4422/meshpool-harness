@@ -235,3 +235,78 @@ def test_a_workbook_the_person_brought_and_never_asked_to_change_still_is(folder
 
 def test_a_turn_that_was_undone_does_not_make_the_file_the_chats_own(folder, tmp_path):
     assert "make no more changes" in _asked_now(folder, tmp_path, undo=True)
+
+
+# 4.1-h3: what was undone on a slide lives on in the script that drew it
+
+SCRIPT = "script that made it"
+
+
+def test_the_model_hears_that_scripts_still_hold_what_was_undone():
+    said = API.undo_note({"restored": ["Board.pptx"], "deleted": ["x.csv"]})
+    assert "$TMPDIR" in said and "restored file itself" in said
+    assert "$TMPDIR" in API.undo_note({"restored": ["Model.xlsx"]})
+    for r in ({"restored": ["app.py"]}, {"deleted": ["Board.pptx"]}, {"kept": ["Board.pptx"]}, {}):
+        assert "$TMPDIR" not in API.undo_note(r) and API.rewound_note(r) == ""
+
+
+def _saved_chat(folder, name):
+    """A chat on disk: the first message made the file, the second changed it."""
+    sid = "c1"
+    d = API.SESSIONS / sid
+    d.mkdir(parents=True)
+    cp = Checkpoints(str(folder), d / "checkpoints", mode="journal")
+    msgs, evs = [], []
+    for k, text in enumerate(("make it", "put the date on the cover")):
+        mi = len(msgs) + 1
+        msgs.append({"role": "user", "content": text})
+        evs.append({"type": "user", "text": text, "mi": mi})
+        cp.begin_turn(text, mi, len(evs) - 1)
+        with cp.tool("exec_command", {"cmd": "python deck.py"}):
+            (folder / name).write_text(f"try {k}")
+        cp.end_turn()
+        msgs.append({"role": "assistant", "content": "Done."})
+        evs += [{"type": "assistant", "text": "Done."}, {"type": "turn_end"}, {"type": "checkpoint", "turns": cp.turns()[-1:]}]
+    SS.write_snapshot(d, {"id": sid, "workdir": str(folder), "title": "t", "created": 1, "updated": 2, "harness": "meshpool-code",
+                          "kind": "code", "model": "m", "messages": msgs})
+    SS.TranscriptLog(d).rewrite(evs, False)
+    API.write_meta(sid, title="t", kind="code", turn_seq=cp.seq)
+    return sid
+
+
+@pytest.mark.parametrize(("name", "told"), [("Board.pptx", True), ("Model.xlsx", True), ("app.py", False)])
+def test_try_again_tells_the_model_too(folder, tmp_path, monkeypatch, name, told):
+    monkeypatch.setattr(API, "SESSIONS", tmp_path / "sessions")
+    monkeypatch.setattr(API, "LIVE", {})
+    sid = _saved_chat(folder, name)
+    CR.rewind(sid, 3, files=True)
+    note = str(API.read_meta(sid).get("undo_note") or "")
+    assert (folder / name).read_text() == "try 0"
+    assert ("$TMPDIR" in note and name in note and "no longer in this chat" in note) if told else note == ""
+
+
+def test_the_deck_note_names_no_script_after_an_undo(folder, tmp_path, monkeypatch):
+    m = Model(monkeypatch, ["Done."] * 9)
+    a, _ = agent(folder)
+    a.checkpoint = cp = Checkpoints(str(folder), tmp_path / "store", mode="journal", shared=tmp_path / "shared")
+    deck = folder / "Board.pptx"
+
+    def turn(n, *titles):
+        cp.begin_turn(f"turn {n}", n, n)
+        with cp.tool("exec_command", {"cmd": "python deck.py"}):
+            make_deck(deck, list(titles))
+        cp.end_turn()
+
+    def told():
+        a.send("on the last slide add a row for tax")
+        return [text_of(x) for x in m.bodies[-1]["messages"] if x.get("role") == "user"][-1]
+    turn(1, "Plan", "Staff")
+    turn(2, "Plan", "The plan pays for itself")
+    assert SCRIPT in told()
+    cp.revert_to_before(2)
+    now = told()
+    assert "2. Staff" in now and SCRIPT not in now and "- edit_office_file (many steps in one call)" in now
+    assert SCRIPT not in told()                                  # the message after it too, while the file stands so
+    turn(3, "Plan", "Staff and tax")
+    assert SCRIPT in told()
+    assert DS.MADE.count(DS.SCRIPT) == 1                         # note() takes this line out of MADE

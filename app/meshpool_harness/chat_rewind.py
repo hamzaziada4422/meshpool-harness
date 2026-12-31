@@ -368,6 +368,7 @@ def _rewind(sid: str, message_index: int, files: bool, session, pos=None) -> dic
         new = _fork_state(st, mi, before=True, pos=pos)
         return {"forked": new, "text": text, "undo": undo}
     _cut(st, mi, pos, session)
+    _api().add_undo_note(sid, _api().rewound_note(undo or {}))
     if session is None:
         _api().write_meta(sid, unread=False)
     return {"text": text, "undo": undo}
