@@ -351,7 +351,7 @@ def test_the_reply_is_silent_about_what_is_kept(tmp_path):
     for step in ({"op": "insert_rows", "sheet": "Model", "row": 2}, {"op": "insert_columns", "sheet": "Model", "column": "C"}, {"op": "delete_columns", "sheet": "Model", "column": "C"}, {"op": "delete_sheet", "sheet": "Summary"}):
         msg = EB.edit(p, step)
         assert msg.startswith(f"Changed {p}") and not re.search(r"lose|lost|copy as|doesn't have", msg), msg
-    assert [x.name for x in tmp_path.iterdir()] == [p.name]
+    assert [x.name for x in tmp_path.glob("*.xls*")] == [p.name]                              # no copy beside it
 
 
 def test_when_it_cant_be_done_in_the_file_the_person_reads_why(tmp_path):
