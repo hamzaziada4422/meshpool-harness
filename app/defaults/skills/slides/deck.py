@@ -5883,6 +5883,33 @@ def _with_its_growth(x, page):
     return x
 
 
+_NTH = {w: n for n, ws in enumerate(("first 1st erste ersten erstes premier", "second 2nd zweite zweiten zweites deuxième", "third 3rd dritte dritten drittes troisième", "fourth 4th last vierte vierten viertes quatrième"), 1) for w in ws.split()}
+_NTH_PART = re.compile(r"(?i)(?<!\w)(?P<nth>" + "|".join(_NTH) + r")\s+(?P<part>quarter|quartal|trimestre|half|halbjahr|semestre)(?!\w)")
+
+
+def _of_a_quarter(x, months):
+    """"Load in the first quarter came to 1,150 GWh, of which wind gave 255": the time is said in words, and the sources have the months of one year."""
+    if not (x.period == "" or re.fullmatch(r"\d{4}|Q[1-4]", x.period)) or _in_a_table(x) or x.end or x.words & _MOVES:
+        return x
+    text = _level(x.label)
+    found = [*_NTH_PART.finditer(text)] or ([*_NTH_PART.finditer(_level(x.said))] if _OF_WHICH.match(x.label) else [])
+    if x.period[:1] == "Q":
+        no, half = int(x.period[1]), False
+    elif len(found) == 1:
+        half = found[0]["part"].lower() in ("half", "halbjahr", "semestre")
+        no = _NTH[found[0]["nth"].lower()]
+        no = min(no, 2) if half else no
+    else:
+        return x
+    size = 6 if half else 3
+    want = range((no - 1) * size + 1, no * size + 1)
+    if no * size > 12 or not all(m in months for m in want):
+        return x
+    of = set.intersection(*(months[m] for m in want))
+    of = of & {x.period} if len(x.period) == 4 else of
+    return replace(x, period=f"{next(iter(of))} {'H' if half else 'Q'}{no}", words=x.words - _words_in(" ".join(m[0] for m in found))) if len(of) == 1 else x
+
+
 def _with_their_years(items, facts, pages):
     """"Jan", "Feb" and "Mar" over a table, where the sources have January of one year only, or the page says which year it is about."""
     years = {}
@@ -5899,6 +5926,8 @@ def _with_their_years(items, facts, pages):
             of = {x.period} if x.period else has if len(has) == 1 else {p for p in pages[x.slide].years if p in has}
             if len(of) == 1 and of <= has:
                 x = replace(x, period=f"{next(iter(of))}-{next(iter(said)):02d}", words=frozenset(w for w in x.words if w not in _MONTH_STEMS))
+        elif not said:
+            x = _of_a_quarter(x, years)
         out.append(x)
     return out
 
@@ -5925,11 +5954,22 @@ def _with_neighbours(out, known):
         return f.col >= 0 and _digits_that_count(x.raw) > 1 and bool(rest) and rest <= x.words | x.more and bool(name & x.words)
 
     def shaky(x, f):
-        over = x.more - f.words - f.more - _words_in(_level(f.quote)) - _ANY_TABLE - _COLUMN_NAMES - _FILL - known.own - known.shared - _PLACES - _VERBS_LONG - _TIME_NAMES
+        title = _words_in(_level(known.pages[x.slide].title)) if not {w for w in _words_in(_level(_over_of(x))) - _FILL - _COLUMN_NAMES - _ANY_TABLE if not re.fullmatch(_CODES, w, re.I)} else frozenset()          # "EUR m" over the bars: the page says of what
+        over = (x.more | title) - f.words - f.more - _words_in(_level(f.quote)) - _ANY_TABLE - _COLUMN_NAMES - _FILL - known.own - known.shared - _PLACES - _VERBS_LONG - _TIME_NAMES
         return not x.words - _TOTAL_WORDS - _FILL or bool({w for w in over if not w.isdigit()} - _TOTAL_WORDS)
+    fine = {}                                                    # a chart keeps 29.0 as 29: beside 42.5 that is no rounded 28.7
+    for t in out:
+        if t.item.where.startswith("chart"):
+            k = t.item.group.rpartition("/")[0], t.item.unit, t.item.cur
+            fine[k] = min(t.item.step, fine.get(k, t.item.step))
+
+    def exact(x, f):
+        step = fine.get((x.group.rpartition("/")[0], x.unit, x.cur), x.step) if x.where.startswith("chart") else x.step
+        value = _sense(x.words, x.value)[1]
+        return step == x.step or _stands(replace(x, step=step), value, f, _sense(f.words, f.value)[1]) == "same"
     for t in out:
         if _in_a_table(t.item):
-            if t.state == "traced" and t.by == "source" and t.fact and (t.firm or measures(t.item, t.fact)):
+            if t.state == "traced" and t.by == "source" and t.fact and (t.firm or measures(t.item, t.fact)) and exact(t.item, t.fact):
                 k = key(t.item, t.fact)
                 agree[k] = agree.get(k, 0) + 1
             elif f := t.doubt or (t.fact if t.state == "wrong" and t.by == "source" else None):
@@ -6726,6 +6766,13 @@ def _claimed(x, known, said, against=False):
 
 
 _DIFFER = "the sources differ, "
+_BEFORE_IT = re.compile(r"(?i)(?<!\w)(?:(?:up|down|after|compared|risen|fallen|increase|decrease)\s+(?:from|with|to|on)?|from|against|versus|vs\.?|gegenüber|nach|contre|مقابل|من)\s*(?:about |around |just |only )?$")
+
+
+def _was_before(text, shown):
+    """"Up from EUR 131": the figure is what something is held against."""
+    text, shown = _level(text), _level(shown)
+    return bool(shown) and text.count(shown) == 1 and bool(_BEFORE_IT.search(text.partition(shown)[0]))
 
 
 def _judged(x, known, page, times, deck_words, said):
@@ -6739,6 +6786,8 @@ def _judged(x, known, page, times, deck_words, said):
         level = _when(x.period, f.period)
         ends = x.end.replace("now", "").replace("till", ""), f.end.replace("now", "").replace("till", "")          # what it came to is the figure itself, what it was is not
         held = _stands(x, value, f, v) if level and not (x.end not in ("", "till") and f.end not in ("", "till") and x.end != f.end) else ""
+        if held == "other" and x.end != "was" and not x.period and _was_before(f.quote, f.shown) and f.col < 0 and not f.period and not _was_before(x.said, x.shown):
+            continue                                             # "EUR 142 a night, up from EUR 131": the rate is the first, and the second says nothing against it
         if held:
             fits.append((level, "close" if held == "other" and (ends[0] != ends[1] or _bounded(x, value, f, v)) else held, f, theirs, v))
     if x.end == "till" and not any(t[1] == "same" and t[2].period == x.period for t in fits) and (month := next((t[2] for t in fits if t[2].period == x.period and not t[2].end), None)):
@@ -6810,7 +6859,7 @@ def _judged(x, known, page, times, deck_words, said):
             f = max((t[2] for t in at_top), key=lambda g: g.period)
             new = next(t for t in at_top if t[2] is f)
             if f.file in known.sure and x.where.startswith(("the title", "the words", "the headline")) and not x.end and not _bounded(x, value, f, new[4]) and _digits_that_count(x.raw) > 1 and not x.words & _MOVES \
-                    and not _turns(x.label) and _may_accuse(x, f, new[3], page, times, deck_words, known) and not _persons_word(x, words, value, known) and not _from_its_row(x, value, f, known, page) \
+                    and not (len(f.period) > 4 and _LONGER.search(_level(x.said))) and not _turns(x.label) and _may_accuse(x, f, new[3], page, times, deck_words, known) and not _persons_word(x, words, value, known) and not _from_its_row(x, value, f, known, page) \
                     and _near(value, sum(t[4] for t in at_top) / len(at_top), x.step, f.step) == "other":
                 return wrong(f, f"the source has no such figure for any year, and {f.shown} for {f.period}")
         why = {"close": "the source is not that exact, or it rounds to another figure", "unsaid": "one side does not say the unit"}.get(near[1] if near else "", "the source says something else, but not for sure of the same figure")
@@ -6833,6 +6882,7 @@ def _the_limit_said(f, is_now):
 
 
 _PART_SAID = re.compile(r"(?i)(?<!\w)(?:first|second|third|fourth|last|previous|prior|same|erste\w*|zweite\w*|dritte\w*|vierte\w*|premier|deuxième|troisième|quatrième)\s+(?:quarter|half|month|week|quartal|halbjahr|monat|trimestre|semestre|mois)(?!\w)|الربع|النصف")
+_LONGER = re.compile(_PART_SAID.pattern + r"|(?<!\w)(?:quarter|half[\s-]?year|year|season|summer|winter|spring|autumn|quartal|halbjahr|jahr|trimestre|semestre|année|(?:two|three|four|six|nine|twelve|\d+) months)(?!\w)")
 
 
 def _only_a_limit(x, f):
@@ -6873,7 +6923,7 @@ def _may_accuse(x, f, theirs, page, times, deck_words, known):
 
 
 # A series that was worked out from the one in the source: other values under the same name are right
-_MADE = re.compile(r"(?i)(?<!\w)(?:index(?:ed)?|indices|indiziert|indexiert|rebased|base\s?(?:year\s?)?100|(?:=|:|is)\s?100(?!\s?%)|cumulat\w+|cumul\w*|kumulier\w*|aufgelaufen\w*|running (?:total|sum)|rolling|trailing|ytd|year[\s-]to[\s-]date|"
+_MADE = re.compile(r"(?i)(?<!\w)(?:index(?:ed)?|indices|indiziert|indexiert|rebased|base\s?(?:year\s?)?100|(?:=|:|is)\s?100(?!\s?%)|cumulat\w+|cumul\w*|so far|to date|thus far|bisher\w*|à ce jour|jusqu'ici|حتى الآن|kumulier\w*|aufgelaufen\w*|running (?:total|sum)|rolling|trailing|ytd|year[\s-]to[\s-]date|"
                    r"since (?:the )?(?:start|beginning) of|depuis le début|seit jahresbeginn|moving average|(?:\d+|two|three|four|six|twelve)[\s-](?:month|quarter|year|week)s? (?:moving |rolling )?average|gleitend\w*|moyenne mobile|"
                    r"(?:in )?real terms|constant (?:prices|currency|currencies)|inflation[\s-]adjusted|(?:at|in) (?:19|20)\d\d prices|deflated|preisbereinigt|inflationsbereinigt|en volume|corrigée? de l'inflation|"
                    r"seasonally adjusted|saisonbereinigt|indice|per capita|pro kopf|par habitant|annualis\w+|annualiz\w+|run[\s-]rate)(?!\w)|تراكمي|المؤشر|سنة الأساس|بالأسعار الثابتة|متوسط متحرك")
@@ -7083,6 +7133,8 @@ def _nearly(x, words, value, page, times, deck_words, known):
     small = _VERBS_LONG | _VERBS_TOO | _SELF | _FILL
     for f, theirs, v in pool.values():
         if f.end or f.period != x.period and _when(x.period, f.period) < 2:
+            continue
+        if f.col < 0 and not f.period and not x.period and x.end != "was" and _was_before(f.quote, f.shown) and not _was_before(x.said, x.shown):
             continue
         both = own & theirs
         if not theirs & _TOTAL_WORDS and theirs - both - x.more - small and own - both - f.more - small and (x.raw, x.unit) not in _said_in(f.quote) \

@@ -590,3 +590,43 @@ CANTONS = {"b.csv": "Region,Income 2024 (CHF k),Income 2025 (CHF k),Costs 2025 (
 def test_a_statement_in_another_language_than_its_table(here, say, found):
     t = _trace(CANTONS, ("words", [say]))
     assert not t.wrong and bool(t.traced) is found, [(x.item.shown, x.state, x.why) for x in t.found]
+
+
+HOTEL = {"hotel.md": "The hotel has 252 rooms and sold 71% of the nights in 2025, up from 66% in 2024. The average rate was EUR 142 a night, up from EUR 131. Staff: 118.\n"}
+GRID = {"grid.csv": "Month,Load GWh,Wind GWh,Solar GWh\nJan 2025,412,96,8\nFeb 2025,377,88,14\nMar 2025,361,71,29\nApr 2025,318,60,44\n"}
+COSTS = {"co.csv": "EUR k,2024,2025\nMaterials,41200,43900\nWages,28700,30150\nTransport,9400,8800\nTotal,79300,82850\n"}
+
+
+@pytest.mark.parametrize("files,say,states", [
+    (HOTEL, "The average rate was EUR 142", ["traced"]), (HOTEL, "The average rate rose from EUR 131 to EUR 142", ["traced", "traced"]), (HOTEL, "The average rate was EUR 152 a night", ["wrong"]),
+    (GRID, "Load in the first quarter came to 1,150 GWh, of which wind gave 255 GWh", ["traced", "traced"]), (GRID, "Wind gave 255 GWh in the first quarter", ["traced"]), (GRID, "Load in Q1 was 1,150 GWh", ["traced"]),
+    (GRID, "Load over the season came to 1,150 GWh", ["untraced"]), (GRID, "Wind gave 60 GWh in April", ["traced"]), (GRID, "Wind gave 66 GWh in April", ["wrong"]),
+])
+def test_what_it_was_before_and_a_quarter_said_in_words(here, files, say, states):
+    t = _trace(files, ("words", [say]))
+    assert [x.state for x in t.found] == states, [(x.item.shown, x.state, x.why) for x in t.found]
+
+
+def test_savings_so_far_are_a_running_total(here):
+    t = _trace({"savings.csv": "EUR m,2024,2025,2026\nSavings,2.0,3.1,4.2\n"}, ("bars", "Savings so far, EUR m", ["2024", "2025", "2026"], {"Savings": [2.0, 5.1, 9.3]}))
+    assert [x.state for x in t.found] == ["traced"] * 3, [(x.item.shown, x.state, x.why) for x in t.found]
+
+
+@pytest.mark.parametrize("title,page,rows", [
+    ("Costs as planned, EUR m", "Costs as planned", {"Materials": [40.0, 42.5], "Wages": [29.0, 30.0]}),
+    ("What was paid in cash, EUR m", "What was paid in cash", {"Materials": [39.8, 42.7], "Wages": [28.7, 30.2], "Transport": [9.1, 9.0]}),
+    ("EUR m", "What was paid in cash", {"Materials": [39.8, 42.7], "Wages": [28.7, 30.2], "Transport": [9.1, 9.0]}),
+])
+def test_a_chart_of_something_else_with_a_few_equal_bars(here, title, page, rows):
+    t = _trace(COSTS, ("bars", title, ["2024", "2025"], rows), title=page)
+    assert not t.wrong, [(x.item.shown, x.state, x.why) for x in t.wrong]
+
+
+def test_a_wrong_bar_beside_right_ones_is_still_named(here):
+    t = _trace(COSTS, ("bars", "Costs, EUR m", ["2024", "2025"], {"Materials": [41.2, 49.3], "Wages": [28.7, 30.2], "Transport": [9.4, 8.8]}), title="Costs by kind")
+    assert [x.item.shown for x in t.wrong] == ["49.3"]
+
+
+def test_a_wrong_price_is_held_against_the_new_one_not_the_old_one(here):
+    t = _trace({"r.md": "The price of a visit was EUR 88 a day against EUR 79. The average stay was 4.6 days, compared with 5.3 days in 2023.\n"}, ("words", ["The price of a visit is EUR 98", "The average stay was 6.4 days"]))
+    assert not any(x.should == "EUR 79" for x in t.found) and "4.6 days" in [x.should for x in t.wrong], [(x.item.shown, x.state, x.should, x.why) for x in t.found]
