@@ -225,6 +225,34 @@ def _typed_cells(line: str) -> str:
 _AXIS = re.compile(r"\((?:axis starts at|المحور يبدأ من)\s[^()\n]*\)")
 
 
+_POINTS_ON = re.compile(r"=[+-]?(?:(?:'[^']+'|[\w.]+)!)?\$?[A-Za-z]{1,3}\$?\d+")
+_FORMULA = re.compile(r"\s*\[(=.*)\]\s*$")
+
+
+def _computed(path: Path) -> str:
+    """What a workbook works out by formula, as text: its rows with the names and the results, without what was typed, or is only pointed
+    to (=Inputs!B5) or typed as a formula (=8.6*1000). A row of years stays: it says which column is which."""
+    out, some = [], False
+    for line in read_text(path).splitlines():
+        if line.startswith("## "):
+            out.append(line)
+        if not line.startswith("|"):
+            continue
+        cells, worked = [], False
+        for c in line.strip().strip("|").split(" | "):
+            f = _FORMULA.search(c)
+            if f and re.search(r"[A-Za-z]", f[1]) and not _POINTS_ON.fullmatch(f[1]):
+                worked, keep = True, True
+                c = c[:f.start()]
+            else:
+                keep = not f and not re.search(r"\d", re.sub(r"\b(?:19|20)\d\d\b", "", c))
+            cells.append(c.strip() if keep else "")
+        some = some or worked
+        if worked or any(re.search(r"\d", c) for c in cells):
+            out.append("| " + " | ".join(cells) + " |")
+    return "\n".join(out) if some else ""
+
+
 def figures(paths: list[Path], limit: int = MAX_FIGURES) -> list[dict]:
     """Lines of the deliverables that hold a material figure: {id, file, where, line, nums}."""
     out: list[dict] = []
@@ -491,6 +519,16 @@ _SOURCING = re.compile(r"(?i)\b(all|every|each)\b[^.\n]{0,40}\b(figures?|numbers
                        r"\b(tie|tied|ties|sourced|traced|match(?:es|ed)?|verified|from your|come from|reconcile[sd]?)\b")
 
 
+def _example(line: str) -> str:
+    """One figure of the line, for the person: of a table row its name and its first figure ("Net debt, 9.2"), not the row with its bars."""
+    line = " ".join(str(line).split())
+    if line.startswith("|"):
+        cells = [c for x in line.split("|") if (c := re.sub(r"\s*\[=.*", "", x).strip())]
+        first = next((c for c in cells[1:] if re.search(r"\d", c)), "")
+        line = ", ".join(x for x in (cells[0] if cells else "", first) if x)
+    return line if len(line) <= 110 else line[:107].rsplit(" ", 1)[0].rstrip(" ,;:(") + "..."
+
+
 def compare_reply(res: dict, final: str, deliverable: str = "", lang: str = "en") -> str:
     """Pass 2. One plain sentence, in the person's language, when a figure is not in their files (and what the reply said
     about it), else "". That the look at them could not run is for the log: it said "look at them before you use them" under
@@ -499,8 +537,7 @@ def compare_reply(res: dict, final: str, deliverable: str = "", lang: str = "en"
     bad = res.get("unsupported") or []
     if not bad:
         return ""
-    line = " ".join(str(bad[0]["line"]).split())
-    ex = line if len(line) <= 110 else line[:107].rsplit(" ", 1)[0].rstrip(" ,;:(") + "..."
+    ex = _example(bad[0]["line"])
     said = _SOURCING.search(final or "")
     if res.get("status") == "not_compared":
         return _not_compared(bad, list(res.get("missed") or []), ex, bool(said), ar)
@@ -547,6 +584,21 @@ def _as_it_was(ds: list[Path], before, missed: list) -> list[tuple[str, str]]:
     return out
 
 
+def _beside_the_book(figs: list[dict], ds: list[Path], sources: list, chat, missed: list) -> dict:
+    """blind_verify when a workbook changed in the same turn as slides or a memo. What it works out by formula is a source for the other
+    files, and never for itself: a figure typed into it is looked up as always. It only acquits: without files of theirs nothing starts."""
+    books = {p.name: t for p in ds if p.suffix.lower() in (".xlsx", ".xlsm") and (t := _computed(p))}
+    others = [f for f in figs if f["file"] not in books]
+    if not books or not others or not (sources or missed):
+        return blind_verify(figs, sources, chat, missed)
+    beside = [(f"{name}, as it stands now", t) for name, t in books.items()]
+    got = [blind_verify(others, [*sources, *beside], chat, missed),
+           blind_verify([f for f in figs if f["file"] in books], sources, chat, missed)]
+    bad = [f for r in got for f in r["unsupported"]]
+    first = max(got, key=lambda r: (r["status"] == "not_compared", bool(r["unsupported"]), r["status"] == "not_verified"))
+    return dict(first, unsupported=bad, checked=len(figs))
+
+
 def verify_turn(root: Path, files, messages: list, final: str, chat=None, lang: str = "en", before=None,
                 sent=None, said: str = "", there=None) -> dict:
     """Everything above for one turn: {"line": sentence or "", "result": pass-1 result, "figures": n}. `before(path)` gives a
@@ -568,7 +620,7 @@ def verify_turn(root: Path, files, messages: list, final: str, chat=None, lang: 
     sources = source_texts(root, work, messages, sent, missed, drawn) + _as_it_was(ds, before, missed) + wrote
     if all(n == _PICTURE or n.lower().endswith(MORE_EXT) and n not in here for n in [n for n, _ in sources] + missed):
         sources = missed = []                                # a mail or a page alone starts no check
-    res = blind_verify(figs, sources, chat, missed)
+    res = _beside_the_book(figs, ds, sources, chat, missed)
     return {"line": compare_reply(res, final, ds[0].name, lang), "result": res, "figures": len(figs)}
 
 

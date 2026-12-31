@@ -2,6 +2,7 @@
 companies, no network."""
 import json
 import time
+from pathlib import Path
 
 import pytest
 
@@ -125,3 +126,78 @@ def test_the_notes_stay_out_of_the_bubble_and_of_what_undo_gives_back(tmp_path, 
     finally:
         s.close()
         A.LIVE.clear()
+
+
+# ---------- the workbook of the turn is a source for its slides and memo ----------------------------------------------------------------
+def _book(path, staff, typed=None):
+    """A small model as it stands after a recalculation: what is worked out is stored beside its formula."""
+    import re
+    import zipfile
+
+    from openpyxl import Workbook
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "Model"
+    for r in (["Line", 2025, 2030], ["Staff growth", None, staff], ["Staff", 14890, "=B3*(1+C2)^5"], ["EBITDA", 9340, "=B4-(C3-B3)"],
+              ["Shown", None, "=B4"], *([["Written in", None, "=7777.5*1"], ["Guess", None, typed]] if typed else [])):
+        ws.append(r)
+    wb.save(path)
+    pay = 14890 * (1 + staff) ** 5
+    done = {"C3": pay, "C4": 9340 - (pay - 14890), "C5": 9340, "C6": 7777.5}
+    parts = {i.filename: zipfile.ZipFile(path).read(i) for i in zipfile.ZipFile(path).infolist()}
+    sheet = parts["xl/worksheets/sheet1.xml"].decode()
+    for at, v in done.items():
+        sheet = re.sub(rf'(<c r="{at}"[^>]*><f>[^<]*</f>)<v\s*/?>(?:</v>)?', rf"\g<1><v>{v}</v>", sheet)
+    parts["xl/worksheets/sheet1.xml"] = sheet.encode()
+    with zipfile.ZipFile(path, "w") as z:
+        for n, b in parts.items():
+            z.writestr(n, b)
+    return done
+
+
+def _turn(tmp_path, memo, typed=None):
+    """(what the checking model was asked, the line for the person) after a turn that changed the workbook and the memo."""
+    from docx import Document
+    _book(tmp_path / "Model.xlsx", 0.04)
+    old = {"Model.xlsx": (tmp_path / "Model.xlsx").read_bytes()}
+    _book(tmp_path / "Model.xlsx", 0.06, typed)
+    d = Document()
+    d.add_paragraph(memo)
+    d.save(tmp_path / "Memo.docx")
+    asked = []
+
+    def chat(system, user, *a, **k):
+        asked.append(user)
+        return json.dumps({"items": [{"id": i, "status": "unsupported", "source": ""} for i in range(1, 60)]})
+    H.new_turn()
+    r = H.verify_turn(tmp_path, [tmp_path / "Model.xlsx", tmp_path / "Memo.docx"], [], "Done.", chat=chat, before=lambda p: old.get(Path(p).name),
+                      said="staff has to be 0.06 a year")
+    return asked, r["line"]
+
+
+def test_what_the_new_workbook_works_out_is_a_source_for_the_memo(tmp_path):
+    ebitda = 9340 - 14890 * (1.06 ** 5 - 1)
+    assert _turn(tmp_path, f"EBITDA is {ebitda:,.1f} in 2030.") == ([], "")
+    asked, _ = _turn(tmp_path, f"EBITDA is EUR {ebitda / 1000:.1f}m in 2030.")                  # in millions: the checking model sees the row
+    assert len(asked) == 1 and "Model.xlsx, as it stands now" in asked[0] and str(ebitda)[:7] in asked[0].split("as it stands now")[1]
+
+
+def test_the_new_workbook_does_not_vouch_for_what_was_typed(tmp_path):
+    for figure in ("8,123.4", "7,777.5"):                                        # a typed figure, and one typed as a formula
+        asked, line = _turn(tmp_path, f"The guess is {figure} in 2030.", typed=8123.4)
+        now = [a.split("as it stands now")[1] for a in asked if "as it stands now" in a]
+        assert "Memo.docx" in line and now and not any("8123" in a or "7777" in a for a in now), asked
+        own = [a for a in asked if "Guess" in a.split("Source documents")[0]]
+        assert len(own) == 1 and "as it stands now" not in own[0]                # its own typed figure is looked up without it
+
+
+def test_the_new_workbook_alone_starts_no_check(tmp_path):
+    _book(tmp_path / "Model.xlsx", 0.06)
+    figs = [{"id": 1, "file": "Memo.docx", "where": "", "line": "5,555.5", "nums": H._numbers("5,555.5")}]
+    assert H._beside_the_book(figs, [tmp_path / "Model.xlsx"], [], lambda *a: pytest.fail("asked"), [])["status"] == "no_sources"
+
+
+def test_the_example_is_a_name_and_a_figure_not_a_row_with_bars():
+    bad = [{"file": "Board deck.pptx", "line": "| Net debt | 9.2 | 6.3 | 3.5 |"}]
+    assert 'for example "Net debt, 9.2".' in H.compare_reply({"unsupported": bad}, "Done.")
+    assert "«Net debt, 9.2»" in H.compare_reply({"unsupported": bad}, "Done.", lang="ar")
