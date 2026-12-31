@@ -729,3 +729,56 @@ def test_a_target_that_comes_back_is_no_answer_and_a_count_of_years_needs_no_sou
     assert "- The answer: Model!B7, Equity IRR" in text, text[:900]
     said = " ".join(f["said"] for f in expert.questions(path, "", None) if f["asks"] == "source")
     assert "Target DSCR" in said and "Years of construction" not in said, said
+
+
+# --------------------------------------------------------------------------- diff: a line is compared with itself, wherever it stands now
+def _lines(names, values, total=False):
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "Plan"
+    for r, (n, v) in enumerate(zip(names, values), 1):
+        ws.append([n, v, f"=B{r}*2"])
+    if total:
+        ws.append(["Total", None, f"=SUM(C1:C{len(names)})"])
+    return wb
+
+
+EIGHT = [f"Line {k}" for k in range(1, 9)]
+TENS = [10 * k for k in range(1, 9)]
+
+
+@pytest.mark.parametrize("names, values", [
+    (EIGHT[:3] + ["New"] + EIGHT[3:], TENS[:3] + [7] + TENS[3:]),
+    (EIGHT[:1] + ["New"] + EIGHT[1:5] + ["Newer"] + EIGHT[5:], TENS[:1] + [7] + TENS[1:5] + [9] + TENS[5:]),
+    (EIGHT[:2] + EIGHT[3:], TENS[:2] + TENS[3:]),
+    (EIGHT[:2] + ["New"] + EIGHT[2:6] + EIGHT[7:], TENS[:2] + [7] + TENS[2:6] + TENS[7:]),          # one in, one out: the sheet is as long as before
+    (EIGHT[::-1], TENS[::-1])])
+def test_a_line_that_only_moved_has_no_move_of_its_result(names, values, tmp_path):
+    text = _diff(tmp_path, _lines(EIGHT, TENS), _lines(names, values))
+    moved = text.split("Main results")[1]
+    assert "moved after recalculation: 0" in moved and "%" not in moved, moved
+
+
+def test_a_real_move_beside_a_new_row_is_told_with_its_own_figures(tmp_path):
+    values = TENS[:3] + [7] + TENS[3:]
+    values[5] = 55
+    text = _diff(tmp_path, _lines(EIGHT, TENS, total=True), _lines(EIGHT[:3] + ["New"] + EIGHT[3:], values, total=True))
+    assert re.search(r"Plan!C6\s+Line 5\s+100 -> 110", text) and re.search(r"Plan!C10\s+Total\s+720 -> 744", text) and "moved after recalculation: 2" in text, text
+    assert "Not compared: 1 result in rows or columns that only one of the two files has" in text, text
+
+
+def test_a_column_put_in_leaves_the_others_as_they_were(tmp_path):
+    def make(months):
+        wb = Workbook()
+        ws = wb.active
+        ws.append(["Line", *months])
+        ws.append(["Sales", *[100 * len(m) + ord(m[0]) for m in months]])
+        ws.append(["Twice", *[f"={chr(66 + k)}2*2" for k in range(len(months))]])
+        return wb
+    text = _diff(tmp_path, make(["Jan", "March", "April"]), make(["Jan", "February", "March", "April"]))
+    assert "moved after recalculation: 0" in text, text
+
+
+def test_a_line_with_a_new_name_is_still_compared(tmp_path):
+    text = _diff(tmp_path, _lines(EIGHT, TENS), _lines(EIGHT[:3] + ["Another name"] + EIGHT[4:], TENS[:3] + [45] + TENS[4:]))
+    assert re.search(r"Plan!C4\s+Another name\s+80 -> 90", text) and "moved after recalculation: 1" in text and "Not compared: 1" not in text, text

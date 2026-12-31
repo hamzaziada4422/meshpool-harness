@@ -36,6 +36,7 @@ Values come from a LibreOffice recalculation: the app's own (engines.sheets.qa),
 import argparse, atexit, datetime as dt, gc, json, math, os, pickle, re, shutil, subprocess, sys, tempfile, zipfile
 from collections import Counter, defaultdict
 from concurrent.futures import ThreadPoolExecutor
+from difflib import SequenceMatcher
 import kitenv
 kitenv.need("openpyxl")
 kitenv.use_soffice()
@@ -1199,6 +1200,32 @@ def shifted(old, new):
     return (top + 1, n) if end >= 2 and top + end >= min(len(a), len(b)) and top < min(len(a), len(b)) else None
 
 
+def paired(old, new, last):
+    """{the line of the new sheet: the same line of the old one} up to the line `last`, by the texts that stand in them, or None where every line kept
+    its place. A line whose texts were only changed stays the line between its neighbours, one that went elsewhere is known by texts that no other
+    line has, and one without a fellow in the other file is left out."""
+    a, b = ([tuple(d.get(i, ())) for i in range(1, max(d, default=0) + 1)] for d in (old, new))
+    if a == b:
+        return None
+    top = next((i for i, (x, y) in enumerate(zip(a, b)) if x != y), min(len(a), len(b)))
+    end = next((i for i, (x, y) in enumerate(zip(reversed(a[top:]), reversed(b[top:]))) if x != y), min(len(a), len(b)) - top)
+    p, q = a[top:len(a) - end], b[top:len(b) - end]
+    if len(p) * len(q) > 25_000_000:                                   # too long to search: by their place, as before
+        return None
+    out, left, came = {i: i for i in range(1, top + 1)} | {k: k - len(b) + len(a) for k in range(len(b) - end + 1, last + 1)}, {}, {}
+    for word, i, i2, j, j2 in SequenceMatcher(None, p, q, autojunk=False).get_opcodes():
+        if word == "equal" or i2 - i == j2 - j:
+            out |= {top + j + k + 1: top + i + k + 1 for k in range(i2 - i)}
+        else:
+            for d, lines, at in ((left, p, range(i, i2)), (came, q, range(j, j2))):
+                for k in at:
+                    d.setdefault(lines[k], []).append(top + k + 1)
+    for t, js in came.items():
+        if t and len(js) == len(left.get(t, ())) == 1:
+            out[js[0]] = left[t][0]
+    return out
+
+
 def cmd_diff(a):
     X, Y = opened(a.old), opened(a.new)
     sa, sb = [ws.title for ws in X.worksheets], [ws.title for ws in Y.worksheets]
@@ -1218,7 +1245,7 @@ def cmd_diff(a):
     for s in sa:
         if s in sb and X[s].sheet_state != Y[s].sheet_state:
             print(f"Sheet {s} is now {'shown' if Y[s].sheet_state == 'visible' else 'hidden'}")
-    damage, cleared, fchg, ichg, written, moves = [], [], [], [], 0, []
+    damage, cleared, fchg, ichg, written, moves, pairs = [], [], [], [], 0, [], {}
     for sh in [s for s in sa if s in sb]:
         ca, cb = X[sh]._cells, Y[sh]._cells
         for r, c in sorted(ca.keys() | cb.keys()):
@@ -1244,10 +1271,11 @@ def cmd_diff(a):
                 for k, v in sorted(cells.items()):
                     if isinstance(v, str) and not v.startswith(("=", "{=")):
                         t[k[i]].append(v)
+            pairs[sh, i] = paired(*texts, max((k[i] for k in cb), default=0))
             got = shifted(*texts)
             if got:
                 at = letters(got[0]) if i else got[0]
-                moves.append(f"{count(abs(got[1]), word)} {'put into' if got[1] > 0 else 'taken out of'} {sh} at {word} {at}: what stands after it only moved, and is listed below cell by cell all the same")
+                moves.append(f"{count(abs(got[1]), word)} {'put into' if got[1] > 0 else 'taken out of'} {sh} at {word} {at}: what stands after it only moved, and is listed below cell by cell all the same" + (". The results are compared line by line" if a.values else ""))
     if moves:
         print("It looks as if " + "; ".join(moves) + ".")
     names = named_things(X, Y)
@@ -1264,7 +1292,7 @@ def cmd_diff(a):
     if written:
         print(f"{count(written, 'formula')} {'is' if written == 1 else 'are'} only written differently (spaces, capitals).")
     if a.values:
-        compare_values(a, X, Y, renamed, out, came)
+        compare_values(a, X, Y, renamed, out, came, pairs)
     print("\nNot compared: formats, column widths, charts, comments, validation lists and conditional formatting.")
 
 
@@ -1282,8 +1310,9 @@ def named_things(X, Y):
     return out
 
 
-def compare_values(a, X, Y, renamed, out, came):
-    """The results of both files, recalculated here. renamed: {the sheet's old name: its new one}; what stands on a sheet of one file only is said."""
+def compare_values(a, X, Y, renamed, out, came, pairs):
+    """The results of both files, recalculated here. renamed: {the sheet's old name: its new one}; pairs: {(sheet, 0 for rows or 1 for columns): the
+    lines that paired() found}. What stands on a sheet or in a line of one file only is said."""
     script = recalc_script(a.recalc)
     got = []
     for path, wb in ((a.old, X), (a.new, Y)):
@@ -1295,10 +1324,15 @@ def compare_values(a, X, Y, renamed, out, came):
     p, q = got
     mp, mq = Machine(p, work=False), Machine(q, work=False)
     luck = by_chance(p, mp) | by_chance(q, mq)
-    now = {x.key: (renamed.get(x.sheet, x.sheet), x.r, x.c) for x in p.cells.values()}      # the cell in the new file, by its place in the old one
+    back = {k: {i: j for j, i in got.items()} for k, got in pairs.items() if got is not None}
+    now = {}                                                           # the cell in the new file, by its place in the old one
+    for x in p.cells.values():
+        r, c = (back[x.sheet, i].get(j) if (x.sheet, i) in back else j for i, j in ((0, x.r), (1, x.c)))
+        if r and c:
+            now[x.key] = (renamed.get(x.sheet, x.sheet), r, c)
     was = {k: p.cells[o] for o, k in now.items()}
     luck |= {now[k] for k in luck if k in now}
-    both = [now[x.key] for x in p.formulas if now[x.key] in q.cells and q.cells[now[x.key]].f is not None]
+    both = [k for x in p.formulas if (k := now.get(x.key)) in q.cells and q.cells[k].f is not None]
     off = [k for k in both if not alike(was[k].v, q.cells[k].v)]
     moved = [k for k in off if k not in luck]
     name = Tracer(q).name
@@ -1317,6 +1351,9 @@ def compare_values(a, X, Y, renamed, out, came):
     dim = {k: w for k, w in blamed(q, mq).items() if w and k in was}
     if dim:
         print(f"Not compared: {not_known(q, dim)}.")
+    own = [n for n in (sum(x.key not in now and x.sheet not in out for x in p.formulas), sum(x.key not in was and x.sheet not in came and any((x.sheet, i) in back for i in (0, 1)) for x in q.formulas)) if n]
+    if own:
+        print(f"Not compared: {count(sum(own), 'result')} in rows or columns that only one of the two files has.")
     alone = [s for s, g in [*((s, p) for s in out), *((s, q) for s in came)] if any(x.sheet == s for x in g.formulas)]
     if alone:
         print(f"Not compared: the results on {some(alone, 6)}, which only one of the two files has.")
