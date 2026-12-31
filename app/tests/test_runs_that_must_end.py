@@ -174,3 +174,79 @@ def test_a_model_that_never_answers_in_words_is_answered_for(room):
     final = a.send("اجعل الشريحة الثالثة أخف")
     assert next(n) <= 40 and re.search("[\u0600-\u06ff]{3}", final), final
     assert any(e.get("type") == "error" and e.get("loop") for e in seen)
+
+
+# ---- polish: the file changes with every save, and nothing gets further
+NEW_DECK = ("from pptx import Presentation\nfrom pptx.util import Pt, Inches\nfrom pptx.dml.color import RGBColor\n"
+            "p = Presentation()\ns = p.slides.add_slide(p.slide_layouts[5])\n")
+WAYS = ["growing", "rising", "climbing", "moving up", "going up", "up", "higher", "stronger"]
+
+
+def _nudge(i):
+    return H.py(NEW_DECK + f"s.shapes.title.text = 'Revenue rose 12% to 4.2 million'\nb = s.shapes.add_textbox(Pt({72 + i}), Pt(150), Inches(6), Inches(2))\n"
+                "b.text_frame.text = 'From 3.75 million in the second quarter'\np.save('Q3 revenue.pptx')\nprint('saved')")
+
+
+def _reword(i):
+    return H.py(NEW_DECK + f"s.shapes.title.text = 'Revenue is {WAYS[i % 8]}{' and ' + WAYS[i // 8 % 8] if i > 7 else ''}: 12% to 4.2 million'\np.save('Q3 revenue.pptx')\nprint('saved')")
+
+
+def _look(i):
+    return H.sh("python3 -c \"from pptx import Presentation;print([x.text_frame.text for x in Presentation('Q3 revenue.pptx').slides[0].shapes])\"")
+
+
+def _in_place(i, more=""):
+    return H.py("from pptx import Presentation\np = Presentation('deck.pptx')\np.slides[2].shapes[0].text_frame.text = "
+                f"'Q3: {WAYS[i % 8]} and {WAYS[i // 8 % 8]}{more}'\np.save('deck.pptx')\nprint('saved')")
+
+
+POLISH = {"moved by a point": [_nudge(i) for i in range(70)], "other words": [_reword(i) for i in range(60)],
+          "moved and looked at": [f(i) for i in range(60) for f in (_nudge, _look)], "one title of an open deck": [_in_place(i) for i in range(60)],
+          "one title, another figure each time": [_in_place(i, f" by {i + 3}%") for i in range(60)]}
+
+
+@pytest.mark.parametrize("loop", H.LOOPS)
+@pytest.mark.parametrize("name", POLISH)
+def test_one_slide_saved_again_and_again_ends(room, name, loop, monkeypatch):
+    """The same slide saved 70 times, each time a little different, and nobody was told. Before (3ed64b6c) it ended after 6 saves."""
+    r = _go(room, POLISH[name], "Make one slide on Q3 revenue. It went from 3.75 to 4.2 million.", "Here is your slide.", loop, monkeypatch)
+    saves = sum(1 for k in range(r.ran) if name != "moved and looked at" or k % 2 == 0)
+    assert 8 <= saves <= (30 if "figure" in name else 20), f"{saves} saves"                          # some rounds of polish, not seventy
+    assert r.final.strip()
+
+
+def _edit(name, code):
+    return H.py(f"from pptx import Presentation\nfrom pptx.util import Pt\nfrom pptx.dml.color import RGBColor\np = Presentation('{name}')\n{code}\np.save('{name}')\nprint('saved')")
+
+
+@pytest.mark.parametrize("name", ["slide after slide", "words, then sizes, then colours", "a cell after a cell", "a paragraph after a paragraph", "a table filled cell by cell", "a line after a line in one box", "one script that grows"])
+def test_work_saved_piece_by_piece_is_not_polish(room, name):
+    from docx import Document
+    from openpyxl import Workbook
+    from pptx import Presentation
+    p = Presentation()
+    for i in range(30):
+        s = p.slides.add_slide(p.slide_layouts[1])
+        s.shapes.title.text, s.placeholders[1].text = f"Store {i}", "To be written"
+    p.save(room / "stores.pptx")
+    b = Workbook()
+    b.active.append(["Store", "Rent", "Sales"])
+    b.save(room / "rents.xlsx")
+    Document().save(room / "memo.docx")
+    at = lambda i: f"p.slides[{i}].shapes"  # noqa: E731
+    steps = {
+        "slide after slide": [_edit("stores.pptx", f"{at(i)}[1].text_frame.text = 'Store {i} sold more in spring'") for i in range(30)],
+        "words, then sizes, then colours": [x for i in range(12) for x in (
+            _edit("stores.pptx", f"{at(i)}[1].text_frame.text = 'Store {i} sold more in spring'"),
+            _edit("stores.pptx", f"{at(i)}[1].text_frame.paragraphs[0].runs[0].font.size = Pt({14 + i % 3})"),
+            _edit("stores.pptx", f"{at(i)}[0].text_frame.paragraphs[0].runs[0].font.color.rgb = RGBColor(0, 40, 90)"))],
+        "a cell after a cell": [H.py(f"from openpyxl import load_workbook\nb = load_workbook('rents.xlsx')\nb.active['{'ABC'[i % 3]}{i // 3 + 2}'] = {i * 7}\nb.save('rents.xlsx')\nprint('saved')") for i in range(36)],
+        "a paragraph after a paragraph": [H.py(f"from docx import Document\nd = Document('memo.docx')\nd.add_paragraph('Point {i}: the rent of store {i} rises in May.')\nd.save('memo.docx')\nprint('saved')") for i in range(30)],
+        "a table filled cell by cell": [_edit("stores.pptx", "s = p.slides[0].shapes\nt = next((x for x in s if x.has_table), None) or s.add_table(8, 3, Pt(40), Pt(150), Pt(600), Pt(300))\n"
+                                              f"t.table.cell({i // 3}, {i % 3}).text = 'cell {'abcdefgh'[i // 3]}{'xyz'[i % 3]}'") for i in range(24)],
+        "a line after a line in one box": [_edit("stores.pptx", f"t = p.slides[0].shapes[1].text_frame\nt.add_paragraph().text = 'The {w} store sold more'")
+                                           for w in ("first second third fourth fifth sixth seventh eighth ninth tenth eleventh twelfth north south east west upper lower old new").split()],
+        "one script that grows": [H.py(NEW_DECK + "".join(f"s = p.slides.add_slide(p.slide_layouts[5])\ns.shapes.title.text = 'Store {k} sold more'\n" for k in range(i + 1)) + "p.save('all.pptx')\nprint('saved')") for i in range(24)],
+    }[name]
+    r = _go(room, steps, "Write these out one by one", "All are written.")
+    assert r.ran == len(steps) and not r.told, (r.ran, r.told[:2])
