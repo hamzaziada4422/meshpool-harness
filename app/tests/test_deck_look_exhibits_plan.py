@@ -6,7 +6,7 @@ import pytest
 from pptx.enum.shapes import MSO_SHAPE, MSO_SHAPE_TYPE
 from pptx.oxml.ns import qn
 
-from deck_look import (IDS, SIDES, Colours, cells, drawn_right, faint, items, named, off_the_page, opened, right, save, shapes, tables,
+from deck_look import (IDS, SIDES, Colours, cells, drawn_right, faint, items, named, off_the_page, opened, right, save, saying, shapes, tables,
                        words_over_words)
 import deck as D
 from deck import Deck
@@ -100,11 +100,11 @@ def test_the_bars_lie_in_the_row_of_their_task_and_over_its_months(tmp_path):
     assert len(_bars(slide)) == 6 and off_the_page(_prs(slide)) == [] and faint(_prs(slide)) == []
 
 
-def test_what_comes_after_the_last_gate_is_grey(tmp_path):
-    slide, _, _ = _plan(tmp_path, gates=[("Apr", "Board decides on the hall")])
-    got = {task: _bar(slide, task)[1] for tasks in STREAMS.values() for task, *_ in tasks}
-    main, muted = D.COLORS["main"], D.COLORS["muted"]
-    assert got["Move the stock to Hull"] == main == got["Agree the new shifts"] and got["Train the drivers"] == muted == got["Close the old one"]
+@pytest.mark.parametrize("gate", ["Board decides on the hall", "Hall opens", "Contract signed"])
+def test_all_bars_have_one_colour_whatever_the_gate_is(tmp_path, gate):
+    """Work after the last gate was grey, and the page said "not decided yet": after an opening or a signature that is untrue, and nobody had written it."""
+    slide, _, _ = _plan(tmp_path, gates=[("Apr", gate)])
+    assert {c for _, c in _bars(slide)} == {D.COLORS["main"]} and saying(slide, "decided yet") == []
 
 
 def test_a_gate_is_a_dark_diamond_with_a_dashed_line_and_its_words(tmp_path):

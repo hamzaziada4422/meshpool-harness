@@ -121,9 +121,16 @@ def test_twelve_arabic_months_are_written_out_and_whole(tmp_path):
         assert D._wide(run.text, run.font.size.pt) <= column.width / 914400
 
 
-def test_the_heads_are_in_the_language_of_the_dates(tmp_path):
-    german, _, _ = _plan(tmp_path, {"Standorte": [("Lager verlegen", "Januar", "März", "Ute"), ("Fahrer schulen", "Februar", "Mai", "Ute"), ("Halle räumen", "Juni", "Oktober", "Ute")]}, ())
-    assert _months(german)[2] == "Mär" and _months(german)[9] == "Okt"
+def test_the_heads_are_in_the_language_of_the_deck(tmp_path):
+    """The months followed the letters of the dates, so "Jan" gave an Arabic plan English headings; now they follow the page, and the dates only in doubt."""
+    streams = {"Standorte": [("Lager verlegen", "Januar", "März", "Ute"), ("Fahrer schulen", "Februar", "Mai", "Ute"), ("Halle räumen", "Juni", "Oktober", "Ute")]}
+    for title in ("Die Halle wird im Mai an den Käufer und die Bank übergeben", "Standort Leeds"):
+        d = D.Deck()
+        p = d.page(title, source="Projektbüro")
+        p.plan(p.body, streams)
+        assert save(d, tmp_path / "g.pptx")[0] == []
+        german = opened(tmp_path / "g.pptx").slides[0]
+        assert _months(german)[2] == "Mär" and _months(german)[9] == "Okt" and cells(tables(german)[0])[0][0] == D._PLAN_HEADS["de"][0]
     arabic, _, _ = _plan(tmp_path, {"المواقع": [("نقل المخزون", "٤ مايو", "١٥ مايو", "سارة"), ("تدريب السائقين", "١١ مايو", "٥ يونيو", "سارة"), ("تسليم القاعة", "١ يونيو", "٢٦ يونيو", "سارة")]}, (), {"rtl": True})
     assert cells(tables(arabic)[0])[0][-4] == "٤ مايو"
 
@@ -163,20 +170,6 @@ def test_a_gate_that_moved_says_when_it_was(tmp_path):
     assert faults == [] and len(saying(slide, "(was May)")) == 1 and len(named(slide, "Gate before")) == 1
     slide, faults, _ = _plan(tmp_path, gates=[("Jul", "Hull runs alone", "July")])                                # it did not move
     assert faults == [] and saying(slide, "was") == [] and named(slide, "Gate before") == []
-
-
-def test_when_all_of_it_comes_after_the_last_gate_nothing_is_grey(tmp_path):
-    slide, faults, _ = _plan(tmp_path, _dated([("Mar", "May"), ("Apr", "Jul"), ("Jul", "Aug")]), [("Feb", "Board decides")])
-    assert faults == [] and {c for _, c in _bars(slide)} == {D.COLORS["main"]}
-
-
-def test_the_plan_says_what_its_grey_means_and_nothing_else_is_tinted(tmp_path):
-    slide, faults, _ = _plan(tmp_path)
-    grey = {c for _, c in _bars(slide)} - {D.COLORS["main"]}
-    assert faults == [] and bool(grey) == (len(saying(slide, "grey: not decided yet")) + len(saying(slide, "Grey: not decided yet")) == 1)
-    assert grey and named(slide, "Between the gates") == []
-    slide, _, _ = _plan(tmp_path, _dated([("Mar", "May"), ("Apr", "Jul"), ("Jul", "Aug")]), [("Feb", "Board decides")])
-    assert saying(slide, "not decided yet") == []
 
 
 def test_a_gate_has_its_name_on_one_line_while_there_is_room(tmp_path):

@@ -2494,19 +2494,18 @@ class Page:
             self._remark(_MIRRORED)
 
     def _step_rows(self, box, rows):
-        """Steps as a real table. Its headings are ours and only say what is sure: "Date" stands over dates and not over "Phase 1", and the old
-        order ("By 12 May", "Board", "Decide") has no owner at the end."""
+        """Steps as a real table. Its headings are ours and stand there only when all three are sure: "Date" stands over dates and not over
+        "Phase 1", and the old order ("By 12 May", "Board", "Decide") has no owner at the end. Without them there is no heavy line either."""
         sizes, gap = [TABLE, TABLE_MID, TABLE_MIN], [0.0, GAP, GAP]
         title, words = self.deck._story_title(self), " ".join(t for r in rows for t in r)
         tongue, arabic = _kit_tongue(self.deck, title, words), bool(_ARABIC.search(words))
         if self.deck.rtl and arabic and not re.search(r"[پچژگکیےٹڈڑ]", words):
             tongue = "ar"
-        dated = all(_A_DATE.search(r[0]) for r in rows) and (tongue == "ar" if self.deck.rtl else not arabic or bool(_page_tongue(title, words)))
-        when, what, who = _STEP_HEADS[tongue] if dated else ("", "", "")
-        third = [_plain(r[2]) for r in rows]
+        dated = all(_dated(r[0]) for r in rows) and (tongue == "ar" if self.deck.rtl else not arabic or bool(_page_tongue(title, words)))
+        third = [re.sub(r"(?i)^(?:the|le|la|l['’]|les|der|die|das|el|los|las)(?:(?<=['’])|\s+)", "", re.sub(r"^([^\W\d_a-z]\S+(?: [^\W\d_a-z]\S+)+), .*", r"\1", _plain(r[2]))) for r in rows]      # "The CFO", "Anna Berg, head of finance"
         owned = (sum(map(len, third)) <= 0.8 * sum(len(_plain(r[1])) for r in rows)
                  and not any(len(t.split()) > 4 or t.endswith(".") or re.search(r"(?i)\d|\b(?:an?|the|eine?n?|une?|una?)\b", t) for t in third))
-        head = [when, *((what, who) if owned else ("", ""))]
+        head = list(_STEP_HEADS[tongue]) if dated and owned else ["", "", ""]                         # all three or none: a lone "Date" says that something is missing
         first = rows[0][0]
         led = any(head)
         rows = [head, *rows] if led else rows
@@ -2522,17 +2521,17 @@ class Page:
             return [max(_lines(t, sizes[step], cols[step][c] - gap[c], not c or led and not i) for c, t in enumerate(r)) * _high(sizes[step])
                     + sizes[step] * (0.005 if led and not i else 0.011) for i, r in enumerate(rows)]
         gf = self.slide.shapes.add_table(len(rows), 3, Inches(box.x), Inches(box.y), Inches(box.w), Inches(sum(heights(0))))
-        gf.name, t = "Table" if led else "Steps", gf.table                          # by that name the check of the figures knows that its first row is no heading
+        t = gf.table                                                                # by its name the check of the figures knows that the first row is no heading, or the first column the last
+        gf.name = _STEPS_TURNED if self.deck.rtl else "Table" if led else "Steps"
         pr = t._tbl.tblPr
         pr.set("firstRow", str(int(led)))
         pr.set("bandRow", "0")
-        if self.deck.rtl:
-            self._mirrored(pr)
         pr.find(qn("a:tableStyleId")).text = "{2D5ABB26-0587-4C30-8999-92F81FD0307C}"
+        column = (lambda c: 2 - c) if self.deck.rtl else lambda c: c                # the date on the right: a table that only says so is drawn the other way round in LibreOffice and its PDF
         for i, r in enumerate(rows):
             top = led and not i
             for c, text in enumerate(r):
-                cell = t.cell(i, c)
+                cell = t.cell(i, column(c))
                 cell.margin_left, cell.margin_right = Inches(0 if self.deck.rtl else gap[c]), Inches(gap[c] if self.deck.rtl else 0)
                 cell.margin_top = cell.margin_bottom = Inches(0.03)
                 cell.vertical_anchor = MSO_ANCHOR.BOTTOM if top else MSO_ANCHOR.MIDDLE
@@ -2540,8 +2539,6 @@ class Page:
                 if text:
                     _fill(par, text, sizes[0], INK if c or top else self.deck._reads(MAIN), top or not c)
                 self._side(par)
-                if not i and not led:
-                    _rule(cell, "a:lnT", 12700, "tx1")
                 _rule(cell, "a:lnB", 12700 if top else 6350, "tx1" if top else "accent3")
 
         def high(step, table_step=None):
@@ -2554,7 +2551,7 @@ class Page:
             more = max(1.0, min(TALL, (h - still) / (sum(hs) - still)))
             hs = [x if led and not i else more * x for i, x in enumerate(hs)]
             for c in range(3):
-                t.columns[c].width = Inches(cols[step][c])
+                t.columns[column(c)].width = Inches(cols[step][c])
             for i, x in enumerate(hs):
                 t.rows[i].height = Inches(x)
                 for c in range(3):
@@ -4451,8 +4448,7 @@ class Page:
         """Who does what from when to when: {"Sites": [("Move the stock", "Jan", "Mar", "Ada"), ..], "People": [..]}, a task with its start, its
         end and its owner, 14 tasks at most. Dates as people write them: "12 May", "March 2027", "Q3", "end of June", "2028", or counted from the
         start: "Week 5". An end counts to its last day. Days are drawn in weeks; long plans in months, quarters or years.
-        gates: dates on which somebody decides, [("Apr", "Board decides on the hall")]. What starts after the last gate is grey: it is not
-        decided yet. A third item is the date the gate had before, ("Jul", "Hull runs alone", "May"): its old place is drawn hollow
+        gates: dates on which somebody decides or something opens, [("Apr", "Board decides on the hall")]. A third item is the date the gate had before, ("Jul", "Hull runs alone", "May"): its old place is drawn hollow
         and its name says when that was."""
         if not isinstance(box, Box):
             raise TypeError("the first thing to give is the box to draw in: p.body, or one from p.body.cols(3, 2) or p.body.rows(1, 2)")
@@ -4511,10 +4507,13 @@ class Page:
         and the table is not told so, since programs differ in what they turn themselves."""
         streams = [(k, len(list(g))) for k, g in itertools.groupby(it[0] for it in items)]
         page_title = self.slide.shapes.title.text_frame.text if self.slide.shapes.title is not None else ""
-        tongue = _kit_tongue(self.deck, page_title or title, " ".join(x for it in items for x in it[:2]))
+        said = " ".join(x for it in items for x in it[:2])
+        sure = _kit_tongue(self.deck, page_title or title, said, doubt="")
+        if self.deck.rtl and _ARABIC.search(said) and not re.search(r"[پچژگکیےٹڈڑ]", said):
+            sure = "ar"                                          # its words are Arabic, whatever a short title or its months are
         dates = [x for it in items for x in it[2:4]]
         letters = {w for x in dates for w in re.findall(r"[^\W\d_]{3,}", x.casefold())} & set(_plan_months())
-        tongue = next((t for t in (tongue, *_PLAN_MONTHS) if all(any(m.startswith(w) for m in _PLAN_MONTHS[t].split()) for w in letters)), tongue)       # the months as the writer wrote them
+        tongue = sure or next((t for t in _PLAN_MONTHS if all(any(m.startswith(w) for m in _PLAN_MONTHS[t].split()) for w in letters)), "en")       # of the deck, however its months were typed; in doubt they tell it
         heads, owned = _PLAN_HEADS[tongue], any(it[4] for it in items)
         own_digits = any(re.search(r"[٠-٩]", x) for x in dates)
         pad, rtl, n = 0.5 * GAP, box.rtl, len(items)
@@ -4596,12 +4595,6 @@ class Page:
             held[1] += [old[1]] if moved else []
         gates = [((", " if tongue != "ar" else "، ").join(words), day, olds) for day, (words, olds) in gates.items()]
         stone = 1.3 * LABEL / 72
-        last = max((day for _, day, _ in gates), default=None)
-        later = [last is not None and t is not None and t[0] >= last for t in times]
-        if all(z for z, t in zip(later, times) if t):            # grey tells one thing from another, and here there is only one
-            later = [False] * n
-        if any(later):                                           # and it is said what it tells
-            title = f"{title} ({_PLAN_LATER[tongue]})" if title else _PLAN_LATER[tongue][:1].upper() + _PLAN_LATER[tongue][1:]
         for f in {id(f): f for f in ways}.values():
             f.wide = (box.w - f.left) / count
             f.heads = [_high(type_) + 0.06] * bool(over) + [max(_high(LABEL), deep * _high(type_)) + 0.06]
@@ -4700,7 +4693,7 @@ class Page:
             self._paint(sh, color)
             return sh
         tasks = group("Bars") if any(times) else None
-        bars = [(i, solid(tasks.shapes, MSO_SHAPE.RECTANGLE, f"Bar, {_one_line(items[i][1])}"[:80], MUTED if later[i] else MAIN)) for i, span in enumerate(times) if span]
+        bars = [(i, solid(tasks.shapes, MSO_SHAPE.RECTANGLE, f"Bar, {_one_line(items[i][1])}"[:80], MAIN)) for i, span in enumerate(times) if span]
         signs = []
         if gates:
             above = group("Gates")
@@ -4911,6 +4904,7 @@ def _flat(items):
     return [str(x) for it in items for x in (it if isinstance(it, (list, tuple)) else [it])]
 
 
+_STEPS_TURNED = "Steps from the right"
 _STEP_HEADS = {"en": ("Date", "Step", "Owner"), "fr": ("Date", "Étape", "Responsable"), "de": ("Termin", "Schritt", "Zuständig"), "es": ("Fecha", "Paso", "Responsable"),
                "ar": ("الموعد", "الخطوة", "المسؤول")}
 _SMALL_WORDS = {"en": "the and of to for by with from", "fr": "les des et du une au aux pour dans est sur", "de": "der die das und den dem ein eine mit für ist im zum zur",
@@ -4933,13 +4927,13 @@ _CASE_HEADS = {"en": ("Situation", "Approach", "Result"), "fr": ("Situation", "D
                "es": ("Situación", "Enfoque", "Resultado"), "ar": ("الوضع", "النهج", "النتيجة")}
 
 
-def _kit_tongue(deck, title, *texts):
+def _kit_tongue(deck, title, *texts, doubt="en"):
     """The language of a word that the kit has to add: that of the title with the first of these texts that shows it, else with the titles of the
-    deck, and English when in doubt. A few letters tell Hebrew, Persian and Urdu, for which the kit has no words."""
+    deck, and English or what doubt= says when nothing shows it. A few letters tell Hebrew, Persian and Urdu, for which the kit has no words."""
     texts = [*texts, " ".join([texts[-1], *(deck._story_title(p) for p in deck.pages)])]
     if deck.rtl and re.search(r"[\u0600-\u06ff]", title):
-        return "en" if re.search(r"[پچژگکیےٹڈڑ]", f"{title} {texts[0]}") else "ar"
-    return next(filter(None, (_page_tongue(title, t) for t in texts)), "en")
+        return doubt if re.search(r"[پچژگکیےٹڈڑ]", f"{title} {texts[0]}") else "ar"
+    return next(filter(None, (_page_tongue(title, t) for t in texts)), doubt)
 
 
 def _page_word(rtl, text):
@@ -5535,7 +5529,6 @@ _PLAN_MONTHS = {"en": "january february march april may june july august septemb
 _PLAN_FRENCH = "janv. févr. mars avr. mai juin juil. août sept. oct. nov. déc."
 _PLAN_HEADS = {"en": ("Workstream", "Task", "Owner"), "fr": ("Chantier", "Action", "Responsable"), "de": ("Bereich", "Aufgabe", "Zuständig"),
                "es": ("Frente", "Tarea", "Responsable"), "ar": ("المسار", "العمل", "المسؤول")}
-_PLAN_LATER = {"en": "grey: not decided yet", "fr": "en gris : pas encore décidé", "de": "grau: noch nicht entschieden", "es": "en gris: aún sin decidir", "ar": "بالرمادي: لم يُحسم بعد"}
 _PLAN_WAS = {"en": "was", "fr": "avant :", "de": "vorher:", "es": "antes:", "ar": "سابقاً:"}          # the date of a gate that moved
 # A plan may count its time from its own start: "Week 5", "Month 3". The words for it, and what stands before the number over a column.
 _PLAN_COUNTS = {"day": (r"days?|d|jours?|j|tag|d[ií]a|يوم", {"en": "D", "fr": "J", "de": "T", "es": "D", "ar": "اليوم "}),
@@ -7094,7 +7087,21 @@ _ROOM_LEFT = {"reasons": "say under each claim what proves it, in a sentence or 
               "table": "say beside the table what follows from it, or join it with another page"}
 
 
-_A_DATE = re.compile(rf"(?<!\w)(?:{_MONTH})(?!\w)|\bQ[1-4]\b|\b20\d\d\b|\b\d{{1,2}}[./]\d{{1,2}}\b|(?i:\bweek\b|\bwoche\b|\bsemaine\b|\bsemana\b)|أسبوع")
+_A_DATE = re.compile(rf"(?<!\w)(?:{_MONTH})(?!\w)|\bQ[1-4]\b|\b20\d\d\b|"
+                     r"(?i:\b(?:now|today|tonight|tomorrow|immediately|at once|asap|(?:mon|tues|wednes|thurs|fri|satur|sun)days?|(?:days?|weeks?|months?|quarters?|years?)(?![-\u2010\u2011])|"
+                     r"maintenant|aujourd['’]hui|demain|(?:lun|mar|mercre|jeu|vendre|same)di|dimanche|jours?|semaines?|mois|trimestre|ann[ée]e|"
+                     r"jetzt|sofort|heute|morgen|(?:mon|diens|donners|frei|sams|sonn)tag|mittwoch|tag(?:e|en)?|wochen?|monat(?:e|en|s)?|quartal|jahr(?:e|en|es)?|"
+                     r"ahora|hoy|mañana|lunes|martes|mi[ée]rcoles|jueves|viernes|s[áa]bado|domingo|d[ií]as?|semanas?|mes(?:es)?|año)\b)|"
+                     r"(?<!\w)(?:و|ب|قبل )?(?:ال)?(?:يوم|[أا]يام|غد[اً]*|[آأا]ن|[أا]سبوع|[أا]سابيع|شهر|[أا]شهر|ربع|سنة|عام|فور[اً]*|[أا]حد|[إا]ثنين|ثلاثاء|[أا]ربعاء|خميس|جمعة|سبت)(?!\w)")
+# A day and a month in figures: 12.05, 3.5. and 12/5. "1.1" may count steps, and in "Version 1.12" a word says what the figures are.
+_A_DAY = re.compile(r"(?i)(?:(?:by|on|until|till|from|to|before|after|le|du|au|avant|d[èe]s|am|bis|ab|vom|zum|vor|el|hasta|antes del|قبل|حتى|في)\s+)?"
+                    r"(?:(?:0?[1-9]|[12]\d|3[01])\.(?:0?[1-9]|1[0-2])\.|(?:[012]\d|3[01])\.(?:0[1-9]|1[0-2])|(?=\d*/?\d\d)(?:(?:0?[1-9]|[12]\d|3[01])/(?:0?[1-9]|1[0-2])|(?:0?[1-9]|1[0-2])/(?:[12]\d|3[01])))(?![\d./])")
+
+
+def _dated(text):
+    """Whether a text says when: a date, a day of the week, "within two weeks", "now"."""
+    s = " ".join(_level(text).split())
+    return bool(_A_DATE.search(s) or _A_DAY.match(s))
 
 
 def _closes(page):
@@ -7105,7 +7112,7 @@ def _closes(page):
     kind, _, given = page.made[0]
     if kind == "table":                                      # one column of dates, and no figures
         cells = [[str(c).strip() for c in row] for row in given["rows"][1:]]
-        dated = [c for c in range(min(map(len, cells), default=0)) if all(_A_DATE.search(row[c]) for row in cells)]
+        dated = [c for c in range(min(map(len, cells), default=0)) if all(_dated(row[c]) for row in cells)]
         return bool(dated) and not any(re.search(r"\d", t) for row in cells for c, t in enumerate(row) if c not in dated)
     return kind in ("steps", "timeline", "plan")
 
@@ -8771,8 +8778,11 @@ def _seen_on(slide, shapes, page_title, comma, foot):
             for r, row in enumerate(s.table.rows):
                 rows.append((r, {c: _cell_of(_words_of(x), comma) for c, x in enumerate(row.cells) if not x.is_spanned}))
                 joined.update({(r, c): joined.get((r - 1, c), r - 1) for c, x in enumerate(row.cells) if r and x._tc.vMerge and not x._tc.hMerge})
+            if s.name == _STEPS_TURNED and len(s.table.columns) == 3:                      # the kit turned the columns itself
+                rows = [(r, {2 - c: x for c, x in reversed(row.items())}) for r, row in rows]
+                joined = {}
             _without_marks(rows)
-            if s.name == "Steps" and len(s.table.columns) == 3 and s.table._tbl.tblPr.get("firstRow") == "0":           # steps of the kit without headings
+            if s.name in ("Steps", _STEPS_TURNED) and len(s.table.columns) == 3 and s.table._tbl.tblPr.get("firstRow") == "0":           # steps of the kit without headings
                 rows.insert(0, (-1, {c: _cell_of(t, comma) for c, t in enumerate(_STEP_HEADS["en"])}))
             for x in _grid(_joined_down(rows, joined), head, comma):
                 yield "table", no, f'table "{head}"' if head else "the table", x
