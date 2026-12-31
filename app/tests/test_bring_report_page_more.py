@@ -255,8 +255,10 @@ def test_a_slide_for_a_report_or_an_unclear_file_is_sent_to_a_page(proj, monkeyp
 
 ASKS = ["add a page about pricing", "insert after page 2 a page on prices", "put in a new clause on late payment", "ad a paeg about prices", "add appendix B with the rates",
         "can you add one more page with the payment terms?", "a page on delivery times, please", "أضف صفحة عن الأسعار", "محتاج ملحق بالأسعار", "أضف بعد الصفحة الثالثة صفحة عن الأسعار",
-        "ajoute une page sur les prix"]
-NOT = ["add page numbers", "add a page break before clause 3", "add a table to page 3", "don't add a page, just tell me what clause 4 means", "how do I add a page to a pdf?",
+        "ajoute une page sur les prix", "add a page 5 about prices", "is it possible to add a page on prices?", "there should be a page on prices", "add a one-page summary to the front",
+        "give me an extra page at the end for signatures", "make me a page of notes at the end of the contract"]
+NOT = ["give me a page by page summary", "give me a one page summary of this", "make me a new page of notes on this", "give me some sections I should worry about",
+       "I want a page reference for each clause", "I need three pages deleted", "write me a one page memo about this", "can we have two clauses merged?","add page numbers", "add a page break before clause 3", "add a table to page 3", "don't add a page, just tell me what clause 4 means", "how do I add a page to a pdf?",
        "summarize page 2", "add a line after the first page", "add Paige to the list", "أضف أرقام الصفحات", "لا تضف صفحة", "كم صفحة في العقد؟", "make the page landscape"]
 
 

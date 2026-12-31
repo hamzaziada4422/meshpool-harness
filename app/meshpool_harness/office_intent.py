@@ -451,15 +451,25 @@ _REVISE_THING = re.compile(
 # New slides for the deck ("add a slide on pricing", "add two slides about hiring") are add_slides, not a revision. What makes
 # a slide new is the little word before it ("a", "another", "one more", "new") or, in Arabic, that it has no "the": "add a
 # slide", "I need another slide", "put in a pricing slide". "The slide on pricing", "slide 3" and "each slide" are there already.
-_SLIDE_END = r"(?![\w'])(?![\s#-]*[\d٠-٩])(?!\s+(?:numbers?|deck|pack|show|master|transitions?|titles?|notes?|layouts?|size)\b)(?!-\w)"
+# "two slides merged into one", "a slide deleted": slides that are there. "Two slides made" and "added" are new ones.
+_DONE_TO = (r"(?!\s+(?:(?:on|about|with) \w+ )?(?:(?:to )?(?:be|get|being) |all |both )?(?:deleted|removed|dropped|merged|combined|joined|swapped|switched|reordered|re-?arranged|moved|cut|"
+            r"hidden|split|shortened|simplified|translated|fixed|corrected|cleaned|changed|updated|edited|revised|reworked|redone|redesigned|resized|renamed|restyled|exported|printed|checked|gone|out|off|shorter|longer|lighter|darker|bigger|smaller|simpler|clearer)\b|\s+by slide\b)")
+_SLIDE_END = _DONE_TO + r"(?![\w'])(?![\s#-]*[\d٠-٩])(?!\s+(?:numbers?|deck|pack|show|master|transitions?|titles?|notes?|layouts?|size)\b)(?!-\w)"
 _NEXT = r"(?!(?:to|on|onto|in|into|of|for|from|with|at|under|each|every|all|both|this|that|these|those|slides?)\b)[\w&'%-]+"
 _NEW = r"(?:an?|one|two|three|some|a (?:few|couple of)|another|(?:one |two |three |a few |some )?(?:more|extra|additional|new|further)|an? (?:extra|additional|new|further|second))"
 _PUT = r"(?:in|also|me|us|please|just|quickly|maybe|back|there)"
 _ADD_WORD = r"(?:add(?:ing)?|insert(?:ing)?|append(?:ing)?|includ(?:e|ing))"
 _ADD_EN = re.compile(
-    rf"\b{_ADD_WORD}(?:\W+{_PUT})*(?:\W+(?!no\b){_NEXT}){{0,5}}?\W+(?<!\w-)slides?{_SLIDE_END}|"                              # add (two pricing) slides
+    rf"\b{_ADD_WORD}(?:\W+{_PUT})*(?!\W+(?:the|my|our|your|these|those|all|his|her|their)\W+slides\b)(?:\W+(?!no\b){_NEXT}){{0,5}}?\W+(?<!\w-)slides?{_SLIDE_END}|"                              # add (two pricing) slides
+    rf"\b{_ADD_WORD}(?:\W+{_PUT})*\W+(?:an?|another|(?:an? )?new)\W+slide[\s#-]*\d+(?!\w)(?!\s+(?:titles?|notes?|numbers?|layouts?)\b)|"             # "a slide 4": its place
+    rf"\bas (?:an?|another|one) (?:new|extra|additional|separate|second|further|more) slide{_SLIDE_END}|"
+    rf"\b(?:extend|expand|complete|finish|end|close|open|start|begin|round off|top off)(?:ing)? (?:the|this|that|my|our|it)(?: [\w-]+)?(?: off)? with\W+{_NEW}(?:\W+{_NEXT}){{0,3}}?\W+(?<!\w-)slides?{_SLIDE_END}|"
+    rf"\bfollow(?:ed)? (?:\w+ ){{0,3}}?(?:slide \d+ |slide |it |that |this )(?:up )?(?:with|by)\W+{_NEW}(?:\W+{_NEXT}){{0,3}}?\W+(?<!\w-)slides?{_SLIDE_END}|"
+    rf"\b(?:way|possible) to (?:get|have)\W+{_NEW}(?:\W+{_NEXT}){{0,3}}?\W+(?<!\w-)slides?{_SLIDE_END}|"
+    rf"\bslides (?:as (?:they are|is)|unchanged|untouched|alone|the same)\b[^.!?\n]{{0,25}}?\b{_ADD_WORD}(?:\W+{_PUT})*\W+(?:(?:one|another)(?: more| new)?|a new one|another one) (?:about|on|for|with|showing)\b|"
     rf"\b(?:put|throw|slip|drop|squeeze|fit|stick|work)(?:ting|ing)?(?:\W+{_PUT})*\W+{_NEW}(?:\W+{_NEXT}){{0,3}}?\W+(?<!\w-)slides?{_SLIDE_END}|"
-    rf"\b(?:needs?|wants?|would like|'d like|give|(?:can|could|may|let'?s|should) (?:i|we|you)? ?(?:have|get|do|use)|(?:is|are) missing|misses|lacks|want to see)"
+    rf"\b(?:needs?|wants?|would like|'d like|give|(?:can|could|may|let'?s|should) (?:i|we|you)? ?(?:have|get|do|use)|(?:is|are) missing|misses|lacks|want to see|"
+    rf"there (?:should|must|ought to|has to|needs to|could) be|(?:should|must|ought to|has to|needs to|could) (?:have|include|contain))"
     rf"(?:\W+(?:{_PUT}|to (?:add|have|see|make)|it to have))*\W+(?!one\W+(?!more|extra|additional|new|further)){_NEW}(?:\W+{_NEXT}){{0,3}}?\W+(?<!\w-)slides?{_SLIDE_END}|"
     # "make a slide" alone may be a deck of one: it is this deck's when it says "another", or names the deck
     rf"\b(?:make|create|do|build|write|draft|prepare|design)(?:\W+{_PUT})*\W+(?:another|(?:an? |one |two |three |some |a few )?(?:more|extra|additional|new|further))"
@@ -469,13 +479,15 @@ _ADD_EN = re.compile(
     # no verb at all: "new slide: pricing", "one more slide on pricing, please"
     rf"(?:^|[.!?\n:;,])\W*(?:(?:hi|hey|hello|ok|okay|and|also|please|pls|then|so|maybe|plus|how about|what about|why not)\W+)*"
     rf"(?:another|(?:one |two |three |a few |an? )?(?:more|extra|additional|new|further))(?:\W+{_NEXT}){{0,2}}?\W+slides?{_SLIDE_END}|"
-    rf"^\W*(?:(?:hi|hey|hello|ok|okay|also|please|pls|then|maybe|plus|how about|what about)\W+)*an?\W+(?:{_NEXT}\W+)?slide{_SLIDE_END}\W+(?:about|on|for|with|showing|that|comparing)\b", re.I)
+    rf"^\W*(?:(?:hi|hey|hello|ok|okay|also|please|pls|then|maybe|plus|how about|what about)\W+)*an?\W+(?:{_NEXT}\W+)?slide{_SLIDE_END}\W+(?:about|on|for|with|showing|that|comparing)\b|"
+    r"^\W*slides? (?:about|on|for|showing|comparing) (?:(?!(?:is|are|was|has|have|needs?|should|must|can|looks?|to|and|but)\b)[\w&'%-]+\W+){1,6}(?:please|pls|plz)\W*$", re.I)
 _FR_NEW = r"(?:une?|deux|trois|encore une?|une? autre|une? nouvelle|(?:une? )?(?:nouvelle|deuxi[eè]me)|quelques|des)"
 _FR_SLIDE = r"(?:diapos?(?:itives?)?|slides?|planches?|transparents?)(?!\w)(?![\s#-]*\d)"
 _ADD_FR = re.compile(
     rf"\b(?:r?ajout\w{{1,4}}|ins[eéè]r\w{{1,3}}|int[eéè]gr\w{{1,3}}|mets|mett\w{{2,3}}|glisse[rz]?|faudrait|faut|besoin d(?:'|e )|veux|voudrais|voulons|aimerais|manque)"
     rf"(?:[ -](?:moi|nous|y|aussi|donc|juste))*\W*\b{_FR_NEW} (?:(?!(?:titre|note|image|ligne|logo)\b)[\w'-]+ ){{0,2}}?{_FR_SLIDE}|"
-    rf"(?:^|[.!?\n;,])\W*(?:(?:et|aussi|svp|bonjour|alors)\W+)*(?:encore une|(?:une )?nouvelle|une autre) {_FR_SLIDE}", re.I)
+    rf"(?:^|[.!?\n;,])\W*(?:(?:et|aussi|svp|bonjour|alors)\W+)*(?:encore une|(?:une )?nouvelle|une autre) {_FR_SLIDE}|"
+    rf"\b(?:r?ajout\w{{1,4}}|ins[eéè]r\w{{1,3}}) (?:moi |nous )?une (?:nouvelle )?(?:diapo(?:sitive)?|slide|planche) \d+ (?:sur|avec|pour)\b", re.I)
 # After _letters(): one form for the letters people write in several ways. "شريحة" without "the" is a new one.
 _AR_SLIDE = r"(?:شريحه|شريحتين|شرائح|شرايح|سلايد(?:ات|ين|ز)?|slides?)" + _SLIDE_END + r"(?!\s*رقم)"
 _AR_MORE = r"(?:زياده|زياد|جديد(?:ه|تين)?|اضافي(?:ه|تين)?|اخري|تاني(?:ه)?|ثاني(?:ه)?|كمان|ايضا|برضو|بعد)"
@@ -485,11 +497,12 @@ _ADD_AR = re.compile(
     rf"(?<!\w)[وف]?(?:حط|تحط|ضع|تضع|خلي|محتاج(?:ه|ين)?|احتاج|نحتاج|بحتاج|عايز(?:ه|ين)?|عاوز(?:ه|ين)?|ابغي?|نبغي?|ابي|نبي|اريد|نريد|بدي|بدنا|ودي|ناقص(?:ه|نا)?|لازم|ممكن|اعطني|اعطيني|هات)(?:ي|لي|لنا)?"
     rf"(?:\s+{_AR_STEP}){{0,2}}?\s+{_AR_SLIDE}(?!\s+ال\w)|"
     rf"(?<!\w)[وف]?(?:ا?عمل|تعمل|نعمل|سوي?|تسوي|انشئ|انشيء|ا?كتب|جهز|صمم|حضر)(?:ي|لي|لنا)?(?:\s+{_AR_STEP}){{0,2}}?\s+{_AR_SLIDE}\s+(?:\w+\s+)?{_AR_MORE}(?!\w)|"
-    rf"(?:^|[.!؟?\n:;،,])\W*(?:و\s*)?(?:{_AR_MORE}\s+)?{_AR_SLIDE}\s+{_AR_MORE}(?!\w)|(?:^|[.!؟?\n:;،,])\W*(?:و\s*)?{_AR_MORE}\s+{_AR_SLIDE}", re.I)
+    rf"(?:^|[.!؟?\n:;،,])\W*(?:و\s*)?(?:{_AR_MORE}\s+)?{_AR_SLIDE}\s+{_AR_MORE}(?!\w)|(?:^|[.!؟?\n:;،,])\W*(?:و\s*)?{_AR_MORE}\s+{_AR_SLIDE}|"
+    rf"(?<!\w)[وف]?(?:ا?ضيف|ا?ضف|تضيف|نضيف|اضافه|زو?د|زيد|تزود|نزود|ادرج|تدرج|ادخل)(?:ي|لي|لنا)?\s+(?:شريحه|سلايد|slide)\s*(?:رقم\s*)?[\d٠-٩]+\s+(?:عن|حول|بخصوص|فيها|فيه|تشرح|توضح)(?!\w)", re.I)
 # "Don't add a slide, just shorten slide 3", "how do I add a slide?", "should we add another slide?"
 _ADD_NOT = re.compile(r"(?<!why )\b(?:do(?:n'?t| not)|never|without|no need (?:to|for)|instead of|rather than|not|no|(?:ne|n')\s*\w+ pas|sans)\b(?!\W+(?:only|just)\b)[^.!?;,\n]{0,40}?"
                       r"\b(?:slides?|diapos?(?:itives?)?)\b|(?<!\w)(?:لا|ما|بدون|بلا|من غير|مش|مو)\s+(?:\w+\s+){0,3}?(?:شريحه|شرائح|سلايد\w*)", re.I)
-_ADD_ASKS = re.compile(r"^\W*(?:(?:hi|hey|hello|ok|okay|so|and|please)\W+)*(?:what(?! about\b)|why(?! (?:not|don'?t)\b)|how(?! about\b)|where|when|who|which|is|are|was|does|do (?:i|we|you think)|did|has|have|"
+_ADD_ASKS = re.compile(r"^\W*(?:(?:hi|hey|hello|ok|okay|so|and|please)\W+)*(?!(?:is|was) (?:it (?:\w+ )?(?:possible|ok|okay|fine|feasible)|there (?:a|any) way)\b[^?]*? to\b|are you able to\b)(?:what(?! about\b)|why(?! (?:not|don'?t)\b)|how(?! about\b)|where|when|who|which|is|are|was|does|do (?:i|we|you think)|did|has|have|"
                        r"should|explain|comment|pourquoi|combien|est-ce qu'il y a|كيف|ازاي|هل (?:يوجد|هناك|في|فيه)|ليش|ليه|لماذا|كم|ما هي|ماذا|ايش|وين|اين|فين)(?!\w)[^.!?؟\n]*[?؟]?\s*$", re.I)
 _ALMOST = {"slide": ("slide", "slides"), "page": ("page", "pages"), "add": ("add",), "insert": ("insert",), "another": ("another",)}
 _REAL = {"side", "sides", "slice", "slices", "slicer", "slime", "glide", "glides", "slider", "sliders", "sliced", "bride", "pride", "guide", "slit", "slip", "sled", "solid", "ideas",
@@ -569,7 +582,7 @@ def adds_slides(text: str, deck="") -> bool:
 
 # A page for a PDF that is there: the same ways to ask, with a page (or what fills one: an appendix, a clause) for the slide. "Add
 # page numbers", "add a page break" and "add a table to page 3" are something else.
-_PAGE_END = (r"(?![\w'])(?!\s+(?:numbers?|numbering|breaks?|borders?|headers?|footers?|titles?|margins?|colou?rs?|size|count|layouts?|setup|orientation|order|ranges?)\b)(?!-\w)")
+_PAGE_END = _DONE_TO + (r"(?![\w'])(?!\s+by\s+page)(?!\s+(?:i|we) (?:should|must|need to|have to|ought to)\b)(?!\s+(?:references?|refs?|summar(?:y|ies)|overview|memo|numbers?|numbering|breaks?|borders?|headers?|footers?|titles?|margins?|colou?rs?|size|count|layouts?|setup|orientation|order|ranges?)\b)(?!-\w)")
 _PAGE = (rf"(?:(?:one[- ]page )?(?:pages?(?![\s#-]*[\d٠-٩]){_PAGE_END}|(?<=new )page(?= \d)|summary(?= (?:to|in|into|for|at|on)\b))|cover (?:sheet|letter)s?(?!\w)|"
          rf"(?:appendix|appendices|annex(?:es|ures?)?|addend(?:um|a)|schedules?|clauses?|sections?){_PAGE_END})")
 _FR_PAGE = r"(?:pages?(?! de garde num)|annexes?|clauses?|sections?)(?!\w)(?![\s#-]*\d)"
@@ -588,7 +601,11 @@ def _of_pages(rx: re.Pattern, noun: str, page: str) -> re.Pattern:
 
 
 _PAGES = (_of_pages(_ADD_EN, "slides?" + _SLIDE_END, _PAGE), _of_pages(_ADD_FR, _FR_SLIDE, _FR_PAGE), _of_pages(_ADD_AR, _AR_SLIDE, _AR_PAGE))
-_PAGES = (re.compile(_PAGES[0].pattern.replace("slide" + _SLIDE_END, _PAGE), _PAGES[0].flags), *_PAGES[1:])
+_PAGES = (re.compile(_PAGES[0].pattern.replace("slide" + _SLIDE_END, _PAGE), _PAGES[0].flags), *_PAGES[1:],
+          re.compile(rf"\b{_ADD_WORD}(?:\W+{_PUT})*\W+(?:an?|another|(?:an? )?new)\W+page \d+ (?:about|on|with|for|showing)\b", re.I))
+# "Give me a one page summary", "make me a page of notes on this": something to read, not a page of the document
+_TO_READ = re.compile(r"\b(?:give|get|show|send|tell|write|make|do|create|prepare) (?:me|us)\W+(?:an?|one|two|some|a few)\W+(?!(?:new |extra |additional |further )(?:page|section|clause|appendix|annex|schedule)s?(?! of notes| of key| of highlights))"
+                      r"(?![^.!?\n]*\b(?:at the (?:end|front|start|back)|in front|(?:after|before|behind) (?:page|clause|section|the)|(?:to|into|in) (?:the|this|my|our) (?:pdf|contract|agreement|document|file|lease|report)))[^.!?\n]*")
 _NO_PAGES = re.compile(_ADD_NOT.pattern.replace(r"\b(?:slides?|diapos?(?:itives?)?)\b", r"\b(?:pages?|annex\w*|appendi\w+|clauses?|sections?)\b")
                        .replace("(?:شريحه|شرائح|سلايد\\w*)", "(?:صفح\\w+|ملحق|بند|قسم|غلاف)"), _ADD_NOT.flags)
 _OTHER_FILE = re.compile(r"\.(?:docx?|xls[xmb]?|csv|pptx?|pptm|odt|rtf|md|txt|html?)(?!\w)", re.I)
@@ -598,7 +615,7 @@ def new_pages(text: str) -> bool:
     """The words ask for a page that is not there yet, whatever file it is for: "add a page about pricing", "insert an appendix after
     page 4", "أضف صفحة عن الأسعار", "ajoute une page". Not a question, page numbers, a change to a page, or "don't add a page"."""
     t = _spelled(_FILE.sub(" ", _letters(MF.without_note(str(text or "").split(SEP)[0])[:6000])))
-    t = _BESIDE_PAGE.sub(" , ", _NOT_A_PAGE.sub(" . ", _NO_PAGES.sub(" ", t)))
+    t = _BESIDE_PAGE.sub(" , ", _NOT_A_PAGE.sub(" . ", _TO_READ.sub(" . ", _NO_PAGES.sub(" ", t))))
     return any(not _ADD_ASKS.match(part) and any(rx.search(part) for rx in _PAGES) for part in re.split(r"(?<=[.!?؟\n])\s+|\n", t))
 
 
