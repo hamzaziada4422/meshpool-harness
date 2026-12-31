@@ -240,7 +240,12 @@ def members_closing_first():
     return members((3, 0, 1, 2))
 
 
-@pytest.mark.parametrize("make", [loss_levels, numbered, falling_due, members, members_closing_first], ids=lambda f: f.__name__)
+def equity():
+    """The money multiple divides by the first year, so its sum starts in the second."""
+    return book(Cash=[["USD k", *range(2025, 2031)], ["Equity cash flow", -21000, 1200, 1400, 1500, 1700, 34000]], Returns=[["IRR", "=IRR(Cash!B2:G2)"], ["Equity multiple", "=SUM(Cash!C2:G2)/-Cash!B2"], ["Profit", "=SUM(Cash!B2:G2)"]])
+
+
+@pytest.mark.parametrize("make", [equity, loss_levels, numbered, falling_due, members, members_closing_first], ids=lambda f: f.__name__)
 def test_no_needless_question(tmp_path, make):
     assert A.told(check(tmp_path, make())) == []
 
@@ -258,3 +263,29 @@ def test_a_circle_under_iferror_is_told_and_one_a_switch_keeps_open_is_not(tmp_p
         return book(Loan=[["USD", "Year"], ["Switch", 0], ["Debt", 100], ["Interest", interest], ["Cash", "=IFERROR(B3-B4,0)"], ["Average", "=IFERROR((B3+B5)/2,0)"], ["Twice", "=B6*2"]])
     assert rules(loan("=IFERROR(B6*0.05,0)")) == (True, ["Loan!B4"])
     assert rules(loan("=IF(B2=1,B6,B3)*0.05")) == (False, [])
+
+
+def test_a_result_with_its_year_and_no_figure_is_asked_about_and_a_title_is_not(tmp_path):
+    def summary(first):
+        return book(Model=[["USD", 2026, 2027], ["Sales", 100, "=B2*1.1"], ["Net", "=B2*0.2", "=C2*0.2"]], Summary=[[first, None], ["Sales 2027", "=Model!C2"], ["Net 2026", "=Model!B3"]])
+    assert [(f["where"], f["level"]) for f in check(tmp_path, summary("Net 2027"))] == [("Summary!B1", "question")]
+    assert [check(tmp_path, summary(t)) for t in ("Net over two years", "Sold at the end of 2027, on the sales of the year after")] == [[], []]
+
+
+def test_an_input_with_its_source_or_a_limit_is_there_to_be_read(tmp_path):
+    def inputs(last, source):
+        return book(Inputs=[["Item", "Value", "Unit", "Source"], ["Sales", 100, "USD k", "Accounts"], ["Growth", .05, "a year", "Order book"], ["Margin", .3, "of sales", "Accounts"], [last, .04, "of sales", source]],
+                    Model=[["USD k", 2026, 2027, 2028], ["Sales", "=Inputs!B2", "=B2*(1+Inputs!$B$3)", "=C2*(1+Inputs!$B$3)"], ["Profit", *[f"={c}2*Inputs!$B$4" for c in "BCD"]]])
+    where = [[f["where"] for f in check(tmp_path, inputs(*a))] for a in (("Risk-free rate", "Treasury"), ("Minimum margin", None), ("Stock lost", None))]
+    assert where == [[], [], ["Inputs!B5"]]
+
+
+def test_a_line_that_every_total_leaves_out_and_nothing_reads_is_asked_about(tmp_path):
+    def plan(name, *more):
+        c = "BCDE"
+        return book(Plan=[["USD k", 2026, 2027, 2028, 2029], ["Operating profit", 50, 60, 70, 80], ["Tax", *[f"=-{k}2*0.25" for k in c]], ["Sale of the site", 0, 0, 0, 300], [name, *[f"=SUM({k}2:{k}3)" for k in c]], *more])
+    assert [(f["where"], f["level"], f["fix"]["formula"]) for f in check(tmp_path, plan("Cash flow"))] == [("Plan!E5", "question", "=SUM(E2:E4)")]
+    assert check(tmp_path, plan("Cash flow excluding the sale of the site")) == []
+    fees = book(Assets=[["USD m", 2024, 2025, 2026], ["Bonds", 50, 60, 70], ["Shares", 80, 85, 95], ["Money market, no fee", 9, 8, 11], ["Assets that earn a fee", *[f"=SUM({k}2:{k}3)" for k in "BCD"]], ["Fee", *[f"={k}5*0.01" for k in "BCD"]]])
+    assert check(tmp_path, fees) == []
+    assert check(tmp_path, plan("Cash flow", ["Cash with the sale", *[f"={k}5+{k}4" for k in "BCDE"]])) == []

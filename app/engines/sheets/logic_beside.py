@@ -156,7 +156,7 @@ class Beside:
     def _among_shares(self, x: Cell) -> str:
         b = self.b
         for down in (False, True):
-            line = [y for y in self._line(x, not down).values() if y.typed and abs((y.c if not down else y.r) - (x.c if not down else x.r)) <= 12]
+            line = [y for k in range(-12, 13) if k and (y := b.cells.get((x.sheet, x.r + k, x.c) if down else (x.sheet, x.r, x.c + k))) is not None and y.typed]
             if len(line) < 2 or not all(0 <= y.v <= 1 for y in line) or not any(0 < y.v < 1 for y in line) or len({y.v for y in line}) < 2 and len(line) < 3:
                 continue
             least, most = min(y.v for y in line if y.v), max(y.v for y in line)
@@ -216,18 +216,18 @@ class Beside:
         b = self.b
         told = {f["where"] for f in self.out}
         for x in b.cells.values():
-            if not x.typed or not x.v or x.where in told or W.period(x.v) or self._noted(x) not in ("", _COLOUR) or x.r in b.head_rows[x.sheet] or not self._uses(x):
+            if not x.typed or not x.v or x.where in told or W.period(x.v) or self._noted(x) not in ("", _COLOUR) or x.r in b.head_rows[x.sheet]:
                 continue
             for down in (True, False):
                 line = [y for y in self._run_of(x, down) if y.typed and y.v]
                 vs = sorted(abs(y.v) for y in line)
                 if len(vs) < (3 if not down else 2) or len({y.v > 0 for y in (x, *line)}) != 1 or vs[-1] > (1.6 if len(vs) >= 3 else 1.2) * vs[0]:
                     continue
-                if down and not all(b.header(y.sheet, y.r, y.c) is not None and b.header(y.sheet, y.r, y.c).period for y in (x, *line)) or not {self._made(q) for q, _ in self._uses(x)} & {self._made(q) for y in line for q, _ in self._uses(y)}:
+                if down and not all(b.header(y.sheet, y.r, y.c) is not None and b.header(y.sheet, y.r, y.c).period for y in (x, *line)):
                     continue                                       # across, only a row of periods is one kind of figure
                 r = abs(x.v) / vs[len(vs) // 2]
                 k = next((k for k in (10, 100, 1000) if vs[0] / 1.1 <= (abs(x.v) / k if r > 1 else abs(x.v) * k) <= vs[-1] * 1.1), 0)
-                if k:
+                if k and {self._made(q) for q, _ in self._uses(x)} & {self._made(q) for y in line for q, _ in self._uses(y)}:
                     near = sorted(line, key=lambda y: abs(y.r - x.r) + abs(y.c - x.c))[:2]
                     self.say("scale", x, f"{self.show(x.v)} stands beside {self.show(near[0].v)} and {self.show(near[1].v)}", f"That is about {k:,} times {'as much' if r > 1 else 'less'}, and the others lie between {self.show(vs[0])} and {self.show(vs[-1])}",
                              "Check the figure against its source", level="question")
@@ -308,6 +308,8 @@ class Beside:
         at = [k for k in range(a, z + 1) if not lo <= k <= hi]
         cells = [b.cells.get((n[1], n[2], k) if across else (n[1], k, n[3])) for k in at]
         mine = {q.key for q in b.inside(n)}
+        if {(n[1], n[2], k) if across else (n[1], k, n[3]) for k in at} & {m[1:4] for m in x.refs if not m[7]}:
+            return False                                           # =SUM(C9:G9)/-B9: what the range leaves out stands in the formula by itself
         left = [q for q in cells if q is not None and q.num and q.v]
         if len(left) != len(cells) or len(left) > max(2, (hi - lo + 1) // 2) or any(W.total(b.name(q)) and not W.total(b.name(x)) or q.key == x.key or {k.key for k in b.reads(q)} & mine for q in left):
             return False
@@ -389,6 +391,8 @@ class Beside:
             if mine == theirs and self._no_numbers(x.tree) == self._no_numbers(tree):
                 return "number" if n >= 3 and both_sides and not dated else ""
             took = {z.key for m in x.refs for z in b.inside(m)}
+        if x.tree is None and not (n >= 3 and both_sides) and (self._works(y) != ["SUM"] or self._lines_alike(x, y, down) < 2):
+            return ""                                              # asked first: in a long list a range holds thousands of cells
         want = [z for m in walk(tree) if m[0] == "r" for z in b.inside(m)]
         if any(z.key == x.key for z in want) or not self._can_stand(tree, y):
             return ""
@@ -434,9 +438,9 @@ class Beside:
 
     def _lines_alike(self, x: Cell, y: Cell, down: bool) -> int:
         """How many other cells of the two lines are worked out in the same way; 0 when more than a quarter of them are not."""
-        mine, his = self._line(x, down), self._line(y, down)
-        at = x.c if down else x.r
-        both = [k for k, z in mine.items() if abs(k - at) <= 12 and z.tree is not None and z.refs and k in his and his[k].tree is not None and his[k].refs]
+        cells, at = self.b.cells, x.c if down else x.r
+        mine, his = ({k: q for k in range(at - 12, at + 13) if k != at and (q := cells.get((z.sheet, z.r, k) if down else (z.sheet, k, z.c))) is not None and q.key == ((z.sheet, z.r, k) if down else (z.sheet, k, z.c))} for z in (x, y))
+        both = [k for k, z in mine.items() if z.tree is not None and z.refs and k in his and his[k].tree is not None and his[k].refs]
         alike = sum(self._made(mine[k]) == self._made(his[k]) for k in both)
         return alike if alike >= 0.75 * len(both) else 0
 

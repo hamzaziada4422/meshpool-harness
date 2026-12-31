@@ -536,3 +536,42 @@ def test_the_faults_of_the_persons_own_file_are_not_booked_as_ours(tmp_path, mon
     with CK.off_record():
         assert CK.current() == ""
     assert CK.current() == "r1"
+
+
+def _plan(path: Path, rate=0.05) -> Path:
+    from openpyxl import Workbook
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "Plan"
+    for row in (["Growth", rate], ["Year", 2026, 2027, 2028], ["Revenue, USD m", 100, "=B3*(1+$B$1)", "=C3*(1+$B$1)"], ["Costs, USD m", 60, "=B4*(1+$B$1)", "=C4*(1+$B$1)"],
+                ["Profit, USD m", "=B3-B4", "=C3-C4", "=D3-D4"]):
+        ws.append(row)
+    wb.save(path)
+    return path
+
+
+@pytest.mark.parametrize("there", [False, True], ids=["new", "edit"])
+def test_a_workbook_is_worked_through_once_for_each_version_of_it(tmp_path, monkeypatch, there):
+    """142,000 formulas took the gate four minutes, and a question to the person had them all worked through again (31 Dec 2026)."""
+    from engines.forge import validate_xlsx as VX
+    from engines.sheets import audit
+    from meshpool_harness import checks
+    runs, said = [], []
+    for o, n in ((VX, "validate"), (audit, "points")):
+        monkeypatch.setattr(o, n, lambda *a, _f=getattr(o, n), _n=n, **k: runs.append(_n) or _f(*a, **k))
+    monkeypatch.setattr(checks, "stage", lambda t: said.append(t))
+    p = _plan(tmp_path / "Plan.xlsx")
+    g = OF.Gate(tmp_path, 0, before={"Plan.xlsx"} if there else set())
+    first = g._look()["files"][0]
+    if first["unchecked"]:
+        pytest.skip("LibreOffice not installed")
+    assert first["light"] is there and runs == ["validate", "points"] and said == ["Checking Plan.xlsx"]
+    first["fails"].append("what the turn adds to its report stays there")
+    again = g._look()["files"][0]
+    assert again["fails"] == first["fails"][:-1] and len(runs) == 2 and len(said) == 1
+    _plan(p, 0.06)
+    g._look()
+    assert runs == ["validate", "points"] * 2 and len(said) == 2
+    Path(f"{p}.provenance.json").write_text("{}", encoding="utf-8")
+    g._look()
+    assert len(runs) == 6                                  # what our engines keep beside it counts too

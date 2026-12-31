@@ -625,7 +625,10 @@ class Logic(Parts, More, Meaning, Sense, Beside, Sets):
                 others = sum(1 for z in b.readers(y.key) if z.sheet == sh and z.c == c and z.r > x.r and x.key in {q.key for q in b.reads(z)})
                 like, unlike = self._totals_beside(x, n, 4, y.r)
                 named = {w for w in W.tokens(b.name(x)) if not W.total(w)}
-                if not others and y.v and (W.total(b.name(x)) or pure) and not self._said_apart(x, y) and (like or not (unlike and named)):
+                # a sale or a closure with a figure in one period and noughts in the others, which stand there to be added up, and no formula reads the line
+                line = [z for z in rows[y.r].values() if z.r == y.r and z.num]
+                lost = unlike and named and not like and pure and sum(z.v == 0 for z in line) >= 2 and sum(z.v != 0 for z in line) == 1 and not any(b.is_read(z.key) for z in line)
+                if not others and y.v and (W.total(b.name(x)) or pure) and not self._said_apart(x, y) and (like or lost or not (unlike and named)):
                     # the totals beside it take the line, or it is the plain total of one list; else the name may say why the line stays out
                     sure = not b.beside(x) and (like > unlike or not like and not unlike and not named and not {z.key for z in b.reads(y)} & keys)
                     self.say("sum_row", x, f"{x.f[:60]} stops above {b.called(y)} in {y.at}", f"The totals beside it take it, and {show(y.v, y)} is missing here" if like > unlike else f"{show(y.v, y)} is left out of the total",
