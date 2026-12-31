@@ -2418,6 +2418,7 @@
  "newslide.lines": "It also has the lines that stand on the other slides: {lines}.",
  "newslide.lines_more": "They also have the lines that stand on the other slides: {lines}.",
  "newslide.not_whole": "No slide was added, because the new slides did not all come out. The deck is as it was.",
+ "newslide.hidden": "Hidden in the deck, but pages of the PDF like the others: {pages}.",
  "newslide.stuck": "Some later pages are pictures, so the page numbers printed on them did not change.",
  "newpage.xfa": "No page was put in: {name} is a form that its own program draws, so a page put into it would not be shown. Print it to a new PDF first and send that one.",
  "newpage.sealed": "No page was put in: whoever made {name} has protected it against changes. Ask them for a copy that can be changed, or have the new page as a PDF of its own.",

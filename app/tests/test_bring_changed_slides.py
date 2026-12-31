@@ -200,3 +200,207 @@ def test_a_slide_without_notes_is_made_again_without_a_question_about_them(proj)
     _add({**A, "after": 2}, name="deck.pdf")
     said = _add({"slide": 3, **A, "title": "FX moved little"})
     assert "speaker" not in said and "Rebuilt slide 3" in said and not any(_notes(proj))
+
+
+# ---------------------------------------------------------------- what somebody tied to a slide made here
+P = 'xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main"'
+P188 = 'xmlns:p188="http://schemas.microsoft.com/office/powerpoint/2018/8/main" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"'
+MS = "http://schemas.microsoft.com/office/2018/10/relationships/"
+OOX = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/"
+F = {**A, "title": "FX moved little"}
+
+
+def _part(at, name, kind, rel, xml):
+    from pptx.opc.package import Part
+    from pptx.opc.packuri import PackURI
+    at.relate_to(Part(PackURI(name), kind, at.package, ('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' + xml).encode()), rel)
+
+
+def _old_comment(prs, s):
+    kind = "application/vnd.openxmlformats-officedocument.presentationml."
+    _part(prs.part, "/ppt/commentAuthors.xml", kind + "commentAuthors+xml", OOX + "commentAuthors",
+          f'<p:cmAuthorLst {P}><p:cmAuthor id="0" name="Reviewer" initials="R" lastIdx="1" clrIdx="0"/></p:cmAuthorLst>')
+    _part(s.part, "/ppt/comments/comment1.xml", kind + "comments+xml", OOX + "comments", f'<p:cmLst {P}><p:cm authorId="0" dt="2026-12-30T10:00:00.000" idx="1">'
+          '<p:pos x="10" y="10"/><p:text>Check this first</p:text></p:cm></p:cmLst>')
+
+
+def _new_comment(prs, s, more=""):
+    """As [MS-PPTX] 2.6 describes it: authors.xml and modernComment_*.xml, an answer inside the comment."""
+    who = "{11111111-2222-4333-8444-555555555555}"
+    _part(prs.part, "/ppt/authors.xml", "application/vnd.ms-powerpoint.authors+xml", MS + "authors",
+          f'<p188:authorLst {P188}><p188:author id="{who}" name="Reviewer" initials="R" userId="reviewer" providerId="None"/></p188:authorLst>')
+    said = '<p188:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r><a:rPr lang="en-US"/><a:t>Check this first</a:t></a:r></a:p></p188:txBody>'
+    one = (f'<p188:cm id="{{%s}}" authorId="{who}" created="2026-12-30T10:00:00.000"><p188:pos x="10" y="10"/><p188:replyLst><p188:reply id="{{%s}}" authorId="{who}" '
+           f'created="2026-12-30T11:00:00.000">{said}</p188:reply></p188:replyLst>{said}</p188:cm>')
+    ids = [("A1111111-2222-4333-8444-555555555555", "B1111111-2222-4333-8444-555555555555"), ("C1111111-2222-4333-8444-555555555555", "D1111111-2222-4333-8444-555555555555")]
+    _part(s.part, "/ppt/comments/modernComment_101_0.xml", "application/vnd.ms-powerpoint.comments+xml", MS + "comments",
+          f'<p188:cmLst {P188}>{"".join(one % i for i in ids[:2 if more else 1])}</p188:cmLst>')
+
+
+def _xml(s, xml):
+    from lxml import etree
+    s._element.append(etree.fromstring(xml))
+
+
+def _word_link(prs, s):
+    next(r for x in s.shapes if x.has_text_frame for p in x.text_frame.paragraphs for r in p.runs if "48 to 50" in r.text).hyperlink.address = "https://example.com/rates"
+
+
+def _shape_link(prs, s):
+    next(x for x in s.shapes if x.name == "Title").click_action.hyperlink.address = "https://example.com/rates"
+
+
+def _slide_link(prs, s):
+    next(x for x in s.shapes if x.name == "Title").click_action.target_slide = prs.slides[0]
+
+
+def _transition(prs, s):
+    """As PowerPoint writes one with a length: inside a choice, with a plain one for older programs."""
+    _xml(s, f'<mc:AlternateContent xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" {P}><mc:Choice xmlns:p14="http://schemas.microsoft.com/office/powerpoint/'
+            '2010/main" Requires="p14"><p:transition spd="slow" p14:dur="2000"><p:fade/></p:transition></mc:Choice><mc:Fallback><p:transition spd="slow"><p:fade/></p:transition>'
+            '</mc:Fallback></mc:AlternateContent>')
+
+
+ROOT = f'<p:timing {P}><p:tnLst><p:par><p:cTn id="1" dur="indefinite" restart="never" nodeType="tmRoot">%s</p:cTn></p:par></p:tnLst></p:timing>'
+
+
+def _animation(prs, s):
+    _xml(s, ROOT % f'<p:childTnLst><p:set><p:cBhvr><p:cTn id="2" dur="1" fill="hold"/><p:tgtEl><p:spTgt spid="{s.shapes[-1].shape_id}"/></p:tgtEl><p:attrNameLst>'
+                   '<p:attrName>style.visibility</p:attrName></p:attrNameLst></p:cBhvr><p:to><p:strVal val="visible"/></p:to></p:set></p:childTnLst>')
+
+
+def _unknown(prs, s):
+    _part(s.part, "/ppt/other/other1.xml", "application/xml", "http://example.com/relationships/poll", "<poll/>")
+
+
+TIED = {"old comment": (_old_comment, "1 comment"), "new comment": (_new_comment, "1 comment"), "two comments": (lambda p, s: _new_comment(p, s, "two"), "2 comments"),
+        "link on words": (_word_link, "a link to https://example.com/rates"), "link on a shape": (_shape_link, "a link to https://example.com/rates"),
+        "link to a slide": (_slide_link, "a link to another slide"), "transition": (_transition, "a transition"), "animation": (_animation, "an animation"),
+        "unknown": (_unknown, "something tied to it by another program (poll)")}
+
+
+def _tie(proj, n, *what):
+    prs = Presentation(str(proj / "deck.pptx"))
+    for w in what:
+        w(prs, prs.slides[n - 1])
+    prs.save(str(proj / "deck.pptx"))
+
+
+def _tied(proj, n) -> list:
+    return list(DA._brought(Presentation(str(proj / "deck.pptx")).slides[n - 1]))
+
+
+@pytest.mark.parametrize("kind", TIED)
+def test_what_is_tied_to_a_slide_is_named_before_it_goes(proj, kind):
+    """A comment, a link or a transition on a slide that was made again was gone, and the answer said 'has the new content'."""
+    put, name = TIED[kind]
+    _add({**A, "after": 2}, name="deck.pdf")
+    _tie(proj, 3, put)
+    before = (proj / "deck.pptx").read_bytes()
+    said = _add({**F, "slide": 3}, fails=True)
+    assert f"not in what you sent: {name}. " in said and '"drop": true' in said, said
+    assert (proj / "deck.pptx").read_bytes() == before
+    _add({**B, "after": 0})                              # another slide comes in front, and this one has another page number
+    said = _add({"slide": 4, "after": 5})                # moved only
+    assert _tied(proj, 5) == [name] and "Gone from" not in said, said
+    assert f"not in what you sent: {name}. " in _add({**F, "slide": 5, "body": ["Something else"]}, fails=True), "the words are as add_slides made them"
+    said = _add({**F, "slide": 5, "drop": True})
+    assert f"Gone from slide 5, so name it to the user: {name}." in said and not _tied(proj, 5), said
+    assert "Gone from" not in _add({**A, "slide": 5}), "nothing is left to ask about"
+
+
+def test_a_comment_with_notes_and_words_of_the_person(proj):
+    _add({**A, "after": 2}, name="deck.pdf")
+    _tie(proj, 3, _old_comment, lambda p, s: setattr(s.notes_slide.notes_text_frame, "text", NOTE))
+    assert "not in what you sent: 1 comment. " in _add({**F, "slide": 3}, fails=True)
+    assert _notes(proj)[2] == NOTE and _tied(proj, 3) == ["1 comment"]
+    _box(proj, 3, "My own words")
+    said = _add({**F, "slide": 3}, fails=True)
+    assert '"My own words"' in said and "1 comment" in said, said
+    said = _add({**F, "slide": 3, "body": ["48 to 50", "My own words"], "drop": True})
+    assert "name it to the user: 1 comment." in said and _notes(proj)[2] == NOTE, said
+
+
+def test_a_hidden_slide_stays_hidden(proj):
+    _add({**A, "after": 2}, name="deck.pdf")
+    _tie(proj, 3, lambda p, s: s._element.set("show", "0"))
+    for title in ("FX moved little", "FX hardly moved"):
+        said = _add({**A, "title": title, "slide": 3})
+        assert "Gone from" not in said and [s._element.get("show") for s in Presentation(str(proj / "deck.pptx")).slides] == [None, None, "0", None, None, None], said
+        pages = _pdf(proj / "deck (updated).pdf")
+        assert len(pages) == 6 and title in pages[2] and "drawn again" not in said and "pages of the PDF like the others: 3." in said, "LibreOffice leaves it out: " + said
+
+
+def test_a_hidden_page_does_not_move_the_pages_behind_it(proj):
+    """The new slide was looked at on the wrong page, and all pages of the person's PDF were drawn again without a word."""
+    assert not O.convert_document("deck.pdf", "pptx")[1]
+    _tie(proj, 2, lambda p, s: s._element.set("show", "0"))
+    for new, at, many in (({**A, "after": 3}, 3, 6), ({**B, "after": 5}, 5, 7)):
+        said = _add(new)
+        pages = _pdf(proj / "deck (updated).pdf")
+        assert len(pages) == many and new["title"] in pages[at] and FULL[0] in pages[1] and "drawn again" not in said and "The slide is finished" in said, said
+
+
+def test_a_new_slide_takes_nothing_from_the_slide_beside_it(proj):
+    """It is a copy of an ordinary slide: the comment, the transition and the hidden state of that one came along."""
+    assert not O.convert_document("deck.pdf", "pptx")[1]
+    for n in range(1, 6):
+        _tie(proj, n, _transition, lambda p, s: s._element.set("show", "0"), *([_old_comment] if n == 2 else []))
+    _add({**A, "after": 2})
+    slide = Presentation(str(proj / "deck.pptx")).slides[2]
+    assert not DA._brought(slide) and slide._element.get("show") is None
+    assert _tied(proj, 2) == ["1 comment", "a transition"]
+
+
+def _made_before(prs):
+    """The mark as the first versions of add_slides wrote it: without what is tied to the slide."""
+    for s in prs.slides:
+        mark, own, printed = DA._name(s)
+        if mark.startswith(DA.MARK):
+            s._element.cSld.set("name", f"{mark}|{'.'.join(own.split('.')[:2])}|{printed}")
+
+
+@pytest.mark.parametrize("before", [False, True])
+def test_an_untouched_slide_is_made_again_without_a_question(proj, before):
+    """Also with a link in the deck's frame, after another program saved an empty transition and an empty timing, and in a deck made before."""
+    assert not O.convert_document("deck.pdf", "pptx")[1]
+    prs = Presentation(str(proj / "deck.pptx"))
+    for s in prs.slides:                                 # a line at the foot of every page that leads to the website
+        s.shapes.add_textbox(Pt(50), Pt(505), Pt(120), Pt(16)).text_frame.text = "example.com"
+        s.shapes[-1].text_frame.paragraphs[0].runs[0].font.size = Pt(10)
+        s.shapes[-1].text_frame.paragraphs[0].runs[0].hyperlink.address = "https://example.com"
+    prs.save(str(proj / "deck.pptx"))
+    _add({**A, "after": 2})
+    assert _tied(proj, 3) == ["a link to https://example.com"]
+    prs = Presentation(str(proj / "deck.pptx"))
+    if before:
+        _made_before(prs)
+    _xml(prs.slides[2], f'<p:transition {P} spd="slow"/>')
+    _xml(prs.slides[2], ROOT % "")
+    prs.save(str(proj / "deck.pptx"))
+    _add({**B, "after": 0})
+    said = _add({**F, "slide": 4, "body": ["Something else"]})
+    assert "Gone from" not in said and _tied(proj, 4) == ["a link to https://example.com"], said
+    _tie(proj, 4, _old_comment)
+    assert "not in what you sent: 1 comment. " in _add({**A, "slide": 4}, fails=True)
+
+
+def test_a_comment_in_a_deck_made_before_is_not_taken_for_ours(proj):
+    _add({**A, "after": 2}, name="deck.pdf")
+    _tie(proj, 3, lambda p, s: _made_before(p), _old_comment)
+    _add({**B, "after": 0})                              # the marks are written again
+    assert "not in what you sent: 1 comment. " in _add({**F, "slide": 4}, fails=True)
+
+
+def test_a_link_to_a_slide_leads_to_the_one_made_again(proj):
+    """It led to the old slide, which stayed in the file outside the deck."""
+    import zipfile
+    _add({**A, "after": 2}, name="deck.pdf")
+    prs = Presentation(str(proj / "deck.pptx"))
+    prs.slides[0].shapes[0].click_action.target_slide = prs.slides[2]
+    prs.save(str(proj / "deck.pptx"))
+    _add({**F, "slide": 3})
+    prs = Presentation(str(proj / "deck.pptx"))
+    assert prs.slides[0].shapes[0].click_action.target_slide.slide_id == prs.slides[2].slide_id
+    with zipfile.ZipFile(proj / "deck.pptx") as z:
+        assert sum(n.startswith("ppt/slides/slide") for n in z.namelist()) == 6

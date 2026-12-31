@@ -4503,6 +4503,8 @@ def _build_into(src: Path, deck: Path | None, sha: str, is_pdf: bool, items: lis
                     say("newslide.lines_more", f"They also have the lines that stand on the other slides: {shown}.", lines=shown))
     if printed:
         tell.append(say("newslide.stuck", "Some later pages are pictures, so the page numbers printed on them did not change."))
+    if page_out and got.hidden:
+        tell.append(say("newslide.hidden", f"Hidden in the deck, but pages of the PDF like the others: {PD._pages(got.hidden)}.", pages=PD._pages(got.hidden)))
     if page_out and (again := [n for n in got.redrawn if n not in got.ours]):
         tell.append(say("newslide.redrawn", f"In the PDF these pages were drawn again from the deck, so small details may look different: {PD._pages(again)}.",
                         pages=PD._pages(again)))

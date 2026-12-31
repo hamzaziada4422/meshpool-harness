@@ -719,7 +719,7 @@ def _counts_pages(sign: str, after: str, sure: bool = True) -> bool:
 
 
 def _beside(u: Thing, page: list, total: int, side: str) -> Thing | None:
-    """The box that says only `total`, on this side of the page number, with a sign or a short word in between: "2", " / ", "5"."""
+    """The box that says only `total`, on this side of the page number, with a sign or a word for "of" in between: "2", " / ", "5"."""
     by = -1 if side == LEFT else 1
     row = [t for t in page if t is not u and t.kind == "text" and t.text.strip() and abs(t.box[1] + t.box[3] - u.box[1] - u.box[3]) < u.tall
            and by * (t.box[0] + t.box[2] - u.box[0] - u.box[2]) > 0]
@@ -1033,6 +1033,7 @@ class Added:
     lines: dict = field(default_factory=dict)         # new slide, from 1: the lines of the other slides that it has too
     models: dict = field(default_factory=dict)        # new slide, from 1: the slides, from 0, that it should look like
     grounds: set = field(default_factory=set)         # SHAPES, PICTURE, BARE: what the new slides stand on
+    hidden: list = field(default_factory=list)        # slides, from 1, that are hidden in the deck; the PDF has a page for each of them
     off: list = field(default_factory=list)           # new slides, from 1, that don't look like the others or can't be read (check)
 
 
@@ -1074,7 +1075,7 @@ def put(deck: Path, items: list, loose: bytes = b"", ground: str = SHAPES, sourc
         else:
             todo.append((it, None if it.slide is None else it.slide - 1))
     ids = list(prs.slides._sldIdLst)
-    whole = {id(x) for x, s in zip(ids, prs.slides) if _same(s)}
+    whole = {id(x) for x, s in zip(ids, prs.slides) if _as_written(s)}
     changed = _unprinted(prs.slides, None if source[1] else page_no) if source else set()
     old = {id(x): i for i, x in enumerate(ids)}       # where each slide stood
     page_of = {id(x): p for x, p in zip(ids, page_no) if p is not None}
@@ -1101,11 +1102,13 @@ def put(deck: Path, items: list, loose: bytes = b"", ground: str = SHAPES, sourc
         if same is not None and (lost := _lost(prs.slides[same], slide, it, look, same)):
             if not it.drop:
                 raise Unclear(f"Slide {same + 1} was changed after add_slides made it, and this stands on it but not in what you sent: {'; '.join(lost)}. Send the slide "
-                              'again with the words that the user wants to keep, or with "drop": true if all of that may go. To change only some words, use '
+                              'again with the words that the user wants to keep, or with "drop": true if the rest may go: only words can be kept this way. To change only some words, use '
                               "edit_office_file with replace_text: it leaves everything else on the slide.")
             dropped[id(new_id)] = lost
         if same is not None:
             _keep_notes(prs.slides[same], slide)
+            if (shown := prs.slides[same]._element.get("show")) is not None:      # hidden stays hidden
+                slide._element.set("show", shown)
         made.append((new_id, slide, it, _fill(slide, it, dress), same is not None, dress, how))
         model_of[id(new_id)] = model
         fresh[id(it)] = new_id
@@ -1134,6 +1137,9 @@ def put(deck: Path, items: list, loose: bytes = b"", ground: str = SHAPES, sourc
         lst.remove(x)
     for x in order:
         lst.append(x)
+    for x, slide, *_ in made:
+        if id(x) in was_at:
+            _lead_to(prs, prs.part.related_part(ids[was_at[id(x)]].rId), slide.part)
     for x in gone:
         prs.part.drop_rel(x.rId)
     places = {id(x): i for i, x in enumerate(order)}
@@ -1170,6 +1176,7 @@ def put(deck: Path, items: list, loose: bytes = b"", ground: str = SHAPES, sourc
     got.like = {places[id(x)] + 1: kept[rest] for x, _, it, _, again, *_ in made if not again and (rest := it.mark.rsplit(":", 1)[-1]) in kept}
     got.changed = {at + 1 for at, x in enumerate(order) if old.get(id(x)) in changed}
     got.dropped = {places[id(x)] + 1: dropped[id(x)] for x, *_ in made if id(x) in dropped}
+    got.hidden = [i for i, s in enumerate(slides, 1) if _hidden(s)]
     got.lists = _lists(look, order, old, places)
     got.ours = [i for i, s in enumerate(slides, 1) if (s._element.cSld.get("name") or "").startswith(MARK)]
     got.frozen = all(m or i in look.borrowed or not any(t.text.strip() for t in look.pages[i]) for i, m in enumerate(was_made))
@@ -1196,7 +1203,7 @@ def recount(before, deck) -> int:
         return 0
     done, whole = 0, set()
     for i, (x, slide) in enumerate(zip(prs.slides._sldIdLst, prs.slides)):
-        things, own = _things(slide), _same(slide)
+        things, own = _things(slide), _as_written(slide)
         # a copy has a number of its own and shows the one of the slide it was made from
         at = next((k for k in ([stood[x.get("id")]] if x.get("id") in stood else range(n)) if _number_things(things, k, look.shift, look.size[1])), None)
         if at is not None and _count_on(things, at, i, new_n - n, look):
@@ -1336,14 +1343,14 @@ def _blank(prs, look: Look, model: int | None, SO, how: str = SHAPES, ground: tu
     for k, t in enumerate(_things(slide)):
         if k not in keep:
             t.el.getparent().remove(t.el)
-    for tag in ("p:timing", "p:transition"):
-        for el in slide._element.findall(qn(tag)):
-            slide._element.remove(el)
+    slide._element.attrib.pop("show", None)           # the other slide is hidden, not the new one
+    for el in [el for el in slide._element if el.tag in (qn("p:timing"), qn("p:transition"), f"{{{_MC}}}AlternateContent")]:
+        slide._element.remove(el)
     if slide.has_notes_slide and slide.notes_slide.notes_text_frame is not None:
         slide.notes_slide.notes_text_frame.text = ""
-    used = {v for e in slide._element.iter() for v in e.attrib.values() if v.startswith("rId")}
-    for rid, rel in list(slide.part.rels.items()):    # nothing of the other slide's content stays in the file
-        if rid not in used and rel.reltype.rsplit("/", 1)[-1] in ("image", "chart", "media", "video", "audio", "hyperlink"):
+    used = {v for e in slide._element.iter() for v in e.attrib.values()}
+    for rid, rel in list(slide.part.rels.items()):    # nothing of the other slide's content stays in the file, a comment on it neither
+        if rid not in used and rel.reltype not in (RT.SLIDE_LAYOUT, RT.NOTES_SLIDE):
             slide.part.rels.pop(rid)
     return slide
 
@@ -1774,14 +1781,66 @@ def _drawn_things(slide) -> int:
                for el in slide._element.cSld.spTree.iter(qn("p:sp"), qn("p:pic"), qn("p:cxnSp"), qn("p:graphicFrame")))
 
 
+def _brought(slide) -> Counter:
+    """What a slide carries beside its words, shapes and notes, in plain words: its links, whatever else the file ties to it, how it comes and
+    moves. add_slides puts none of it there, only a link of the deck's frame can come along. One rule for all kinds: what has no name here counts too."""
+    out: Counter = Counter()
+    rels, linked = slide.part.rels, set()
+    for el in slide._element.iter(qn("a:hlinkClick"), qn("a:hlinkHover"), qn("a:hlinkMouseOver")):
+        rid, action = el.get(qn("r:id")) or "", el.get("action") or ""
+        linked.add(rid)
+        if rid in rels and rels[rid].is_external:
+            out[f"a link to {rels[rid].target_ref.rstrip('/')}"] += 1
+        elif rid in rels or action and not action.endswith("//media"):      # that one is on every video
+            out["a link to another slide" if rid in rels or "hlinkshowjump" in action else "a link"] += 1
+    kinds: Counter = Counter()
+    for rid, rel in rels.items():
+        kind = rel.reltype.rsplit("/", 1)[-1]
+        if rid in linked or kind in _PLAIN:
+            continue
+        if kind == "comments" and not rel.is_external:      # the older and the newer format: one element for each comment
+            from lxml import etree
+            try:
+                kinds["comment"] += sum(etree.QName(c).localname == "cm" for c in etree.fromstring(rel.target_part.blob).iterchildren("*"))
+            except etree.XMLSyntaxError:
+                kinds["comment"] += 1
+        else:
+            kinds[next((name for start, name in _TIED if kind.lower().startswith(start)), f"something tied to it by another program ({kind})")] = 1
+    out.update({f"{n} comment{'s' if n > 1 else ''}" if kind == "comment" else kind: 1 for kind, n in kinds.items() if n})
+    # other programs write an empty one of both when they save
+    if any(el.get("advTm") or el.get("advClick") in ("0", "false") or any(c.tag != qn("p:extLst") for c in el.iterchildren("*")) for el in slide._element.iter(qn("p:transition"))):
+        out["a transition"] = 1
+    if any(el.getparent().tag != qn("p:cMediaNode") for t in slide._element.iter(qn("p:timing")) for el in t.iter(qn("p:tgtEl"))):
+        out["an animation"] = 1
+    return out
+
+
+_MC = "http://schemas.openxmlformats.org/markup-compatibility/2006"
+# Not told: what add_slides makes itself, what is left over from a link, and the tags that some programs write on each slide they save
+_PLAIN = ("slideLayout", "chart", "image", "notesSlide", "hyperlink", "slide", "tags")
+_TIED = (("video", "a video or sound"), ("audio", "a video or sound"), ("media", "a video or sound"), ("diagram", "a diagram"), ("oleobject", "an embedded file"),
+         ("package", "an embedded file"), ("vmldrawing", "an embedded file"), ("chart", "a chart"), ("customxml", "something drawn by hand"))
+
+
 def _own(slide) -> str:
     return f"{_short(*_texts(slide))}.{_drawn_things(slide)}"
 
 
-def _same(slide) -> bool:
-    """Whether a slide is as it was made: a page of the PDF as the PDF had it, a slide of add_slides with what add_slides put on it."""
+def _ties(slide) -> str:
+    return _short(*sorted(_brought(slide).elements()))
+
+
+def _as_written(slide) -> bool:
+    """Whether the words and shapes of a slide are as they were made."""
     mark, own, _ = _name(slide)
-    return own == _own(slide) if mark.startswith(MARK) else mark == _stands(slide)
+    return ".".join(own.split(".")[:2]) == _own(slide) if mark.startswith(MARK) else mark == _stands(slide)
+
+
+def _same(slide) -> bool:
+    """Whether a slide is as it was made: a page of the PDF as the PDF had it, a slide of add_slides with what add_slides put on it, and nothing
+    tied to it since. A slide made before that was written down has no third part: there _lost asks the new slide."""
+    mark, own, _ = _name(slide)
+    return _as_written(slide) and not (mark.startswith(MARK) and own.count(".") == 2 and own.split(".")[2] != _ties(slide))
 
 
 def _unprinted(slides, pages: list | None) -> set:
@@ -1793,9 +1852,14 @@ def _unprinted(slides, pages: list | None) -> set:
 
 def _lost(was, now, it: Item, look: Look, at: int) -> list:
     """What a slide made here would lose when it is made again: nothing when it is as it was made, else all that is not in the new content."""
-    made = _made(_name(was)[0])
-    if _same(was) or made is None:
+    mark, own, _ = _name(was)
+    made, own = _made(mark), own.split(".")
+    if made is None:
         return []
+    # what is tied to the new one too came with the frame
+    ties = [] if len(own) > 2 and own[2] == _ties(was) else [*(_brought(was) - _brought(now))]
+    if _as_written(was):
+        return ties
 
     def num(x: str):
         try:
@@ -1812,8 +1876,8 @@ def _lost(was, now, it: Item, look: Look, at: int) -> list:
         whole = re.compile(rf"(?<!\w){re.escape(x.lower())}(?!\w)")
         if x not in numbers and num(x) not in figures and _sha(_plain(x) or x) != made.title and not any(whole.search(n) for n in new):
             out.append(f'"{x}"')
-    more = _drawn_things(was) - int(_name(was)[1].partition(".")[2] or _drawn_things(was))
-    return out + ([f"{more} picture{'s' if more > 1 else ''} or shape{'s' if more > 1 else ''} without words"] if more > 0 else [])
+    more = _drawn_things(was) - int((own[1:] or [""])[0] or _drawn_things(was))
+    return out + ([f"{more} picture{'s' if more > 1 else ''} or shape{'s' if more > 1 else ''} without words"] if more > 0 else []) + ties
 
 
 def _keep_notes(was, now) -> None:
@@ -1828,13 +1892,21 @@ def _keep_notes(was, now) -> None:
                 back._target = now.part
 
 
+def _lead_to(prs, was, now) -> None:
+    """A link on another slide that leads to the old one leads to the new one: else it goes nowhere, and the old one stays in the file by it."""
+    for s in prs.slides:
+        for rel in s.part.rels.values():
+            if not rel.is_external and rel.target_part is was:
+                rel._target = now
+
+
 def stamp(prs, only=None) -> None:
     """Write on each slide what stands on it now, so a later look can tell what was made here, and the person's pages, from what was changed."""
     for i, s in enumerate(prs.slides):
         if only is None or i in only:
             mark, own, printed = _name(s)
             if mark.startswith(MARK):
-                own = _own(s)
+                own = ".".join([_own(s), *(own.split(".")[2:] if own else [_ties(s)])])      # what somebody tied to it is not taken for ours
             else:
                 mark = _stands(s)
                 own = _short(i, *_texts(s)) if only is None else own      # its words in the person's PDF
@@ -1894,7 +1966,7 @@ def remember(deck: Path, pdf_sha: str, made_sha: str = "", chat: str = "") -> No
     prs = Presentation(str(deck))
     for i, s in enumerate(prs.slides):                    # what this PDF shows, and what a new slide has on it
         mark, own, printed = _name(s)
-        s._element.cSld.set("name", f"{mark}|{own or (_own(s) if mark.startswith(MARK) else '')}|{_short(i, *_texts(s)) if made_sha else printed}")
+        s._element.cSld.set("name", f"{mark}|{own or (f'{_own(s)}.{_ties(s)}' if mark.startswith(MARK) else '')}|{_short(i, *_texts(s)) if made_sha else printed}")
     prs.save(str(deck))
     name, tag = "docProps/core.xml", "{http://purl.org/dc/elements/1.1/}identifier"
     data = Path(deck).read_bytes()
@@ -1917,7 +1989,24 @@ def draw(deck, folder, ends=None, exe=None) -> Path:
     from engines.forge.drawn_copy import drawn
     from meshpool_harness import pdf_deck as PD
     (to := Path(folder) / "copy").mkdir(exist_ok=True)
-    return PD._office(drawn(deck, to), "pdf", "", ends, exe)
+    return PD._office(drawn(_all_shown(deck, Path(folder) / "shown"), to), "pdf", "", ends, exe)
+
+
+def _hidden(slide) -> bool:
+    return slide._element.get("show") in ("0", "false")
+
+
+def _all_shown(deck, folder: Path) -> Path:
+    """The deck, or a copy of it in which no slide is hidden: LibreOffice leaves a hidden slide out of the PDF, and every page behind it was taken for the one before."""
+    from pptx import Presentation
+    prs = Presentation(str(deck))
+    if not (hidden := [s for s in prs.slides if _hidden(s)]):
+        return Path(deck)
+    for s in hidden:
+        s._element.attrib.pop("show")
+    folder.mkdir(exist_ok=True)
+    prs.save(str(folder / Path(deck).name))
+    return folder / Path(deck).name
 
 
 def reordered(pdf, order: list, out: Path) -> Path:
