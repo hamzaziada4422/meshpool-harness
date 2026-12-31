@@ -4184,29 +4184,47 @@ def _unknown_figures(items: list, known: str) -> list:
         num = re.sub(r"[^\d.]", "", tok).strip(".")
         return float(num) if num.count(".") < 2 and num else 0.0
     scale = {"bn": 9, "b": 9, "billion": 9, "m": 6, "mn": 6, "million": 6, "k": 3}
+    arabic = {"مليار": "billion", "مليارات": "billion", "مليون": "million", "ملايين": "million", "ألف": "k", "آلاف": "k"}
+
+    def latin(text: str) -> str:
+        return re.sub(r"\b(?:بال|ال)?(مليارات|مليار|مليون|ملايين|ألف|آلاف)\b", lambda m: arabic[m[1]], text.translate(_DIGITS).replace("٫", ".").replace("٬", ","))
+    known = latin(known)
 
     def amounts(text: str, only: str = "") -> set:
         """What each figure comes to in full: 2.6bn, and 2,600 where the text counts in millions, are one amount."""
-        text = text.translate(_DIGITS)
+        text = latin(text)
         units = {scale[u.lower().rstrip("s")] for u in re.findall(r"(?<![\w.])(?:[A-Z]{3}|[$€£])\s?(bn|mn|m|k)\b|\b(billions?|millions?)\b", text) for u in u if u}
         got = set()
-        for m in _FIG.finditer(only.translate(_DIGITS) or text):
+        for m in _FIG.finditer(latin(only) or text):
             word = re.search(r"[a-z]+\s*$", m[0].lower())
             if value(m[0]) and not m[0].rstrip().endswith("%") and (word is None or word[0].strip() in scale):
                 got |= {(round(value(m[0]) * 10 ** p), word is None) for p in ([scale[word[0].strip()]] if word else units)}
         return got
-    have = {re.sub(r"[^\d.]", "", m[0]).rstrip(".") for m in _FIG.finditer(known.translate(_DIGITS))}
+    have = {re.sub(r"[^\d.]", "", m[0]).rstrip(".") for m in _FIG.finditer(known)}
     full = amounts(known)
+    plain = {value(m[0]) for m in _FIG.finditer(known) if re.search(r"[\d.,]\s*$", m[0])}      # 40,000 as it is written
+    shares = {value(m[0]) for m in _FIG.finditer(known) if m[0].rstrip().endswith("%")}
+
+    def rounded(tok: str) -> bool:
+        """40k for 40,000, 2.6bn for 2,612 millions, 24% for 24.3%: a figure that says its scale is right to its last digit only."""
+        num, word = re.sub(r"[^\d.]", "", tok).strip("."), re.search(r"[a-z%]+\s*$", tok.lower())
+        if word is None or not num or word[0].strip() not in (*scale, "%"):
+            return False
+        near = 0.5 * 10 ** -len(num.partition(".")[2])
+        if word[0].strip() == "%":
+            return any(abs(x - value(tok)) <= near * 1.000001 for x in shares)
+        by = 10 ** scale[word[0].strip()]
+        return any(abs(x - value(tok) * by) <= near * by * 1.000001 for x in [a for a, _ in full] + list(plain))
     out = []
     for it in items:
         shown = [str(c) for row in it.table or [] for c in row] + it.body + [it.title]
         shown += [f"{v:,.10g}" for vs in (it.chart or {}).get("series", {}).values() for v in vs if v is not None]
         whole = "\n".join([it.words, it.source, *shown])
-        for m in _FIG.finditer("\n".join(shown).translate(_DIGITS)):
-            if _material(m[0]) and re.sub(r"[^\d.]", "", m[0]).rstrip(".") not in have and m[0].strip() not in out and not any(
+        for m in _FIG.finditer(latin("\n".join(shown))):
+            if _material(m[0]) and re.sub(r"[^\d.]", "", m[0]).rstrip(".") not in have and m[0].strip() not in out and not rounded(m[0]) and not any(
                     a == b and not (bare and also) for a, bare in amounts(whole, m[0]) for b, also in full):      # one of the two says its scale itself
                 out.append(m[0].strip().rstrip(","))
-    here = {value(m[0]) for it in items for m in _FIG.finditer(it.words.translate(_DIGITS)) if m[0].strip() not in out}
+    here = {value(m[0]) for it in items for m in _FIG.finditer(latin(it.words)) if m[0].strip() not in out}
     here |= {v for it in items for vs in (it.chart or {}).get("series", {}).values() for v in vs if v is not None and f"{v:,.10g}" not in out}
     here = sorted(here)[:60]                         # a difference, a sum, a share or a growth of known figures on the slide is known too
     worked = {round(x, 1) for a in here for b in here if a and b for x in (a + b, abs(a - b), 100 * a / b, 100 * abs(a - b) / b)}

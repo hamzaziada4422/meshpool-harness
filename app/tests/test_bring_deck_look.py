@@ -259,7 +259,14 @@ def test_pages_drawn_again_from_the_deck_are_named(proj, monkeypatch):
 @pytest.mark.parametrize("known, sent, strange", [
     ("The deal is worth EGP 2.6bn", "Value of 2,600, EGP m", []), ("Sales in EGP m: 2,600 and 1,450", "Sales of EGP 2.6bn", []), ("2.6bn", "2,600m", []),
     ("The deal is worth EGP 2.6bn", "2,600 staff", ["2,600"]), ("Margin of 2.6%", "Value of 2,600, EGP m", ["2,600"]), ("The deal is worth EGP 2.6bn", "Value of 2,650, EGP m", ["2,650"]),
-    ("See page 5. Sales in EGP m", "Sales of 5,000, EGP m", ["5,000"])])
+    ("See page 5. Sales in EGP m", "Sales of 5,000, EGP m", ["5,000"]),
+    # rounded as far as it is written (review round 3), and no further
+    ("The fee is EGP 40,000", "The fee is 40k", []), ("The fee is EGP 40,400", "The fee is 40k", []), ("The fee is EGP 41,000", "The fee is 40k", ["40k"]),
+    ("Price of EGP m 2,612", "A price of 2.6bn", []), ("Price of EGP m 2,612", "A price of 2.7bn", ["2.7bn"]), ("Price of EGP m 2,612", "A price of 2.61bn", []),
+    ("Price of EGP m 2,612", "A price of 2.62bn", ["2.62bn"]), ("A price of 2.6bn", "A price of 2.612bn", ["2.612bn"]), ("It cost 1,234,567", "It cost 1.2m", []),
+    ("Margin of 24.3%", "A margin of 24%", []), ("Margin of 24.3%", "A margin of 25%", ["25%"]), ("Margin of 24.3", "A margin of 24%", ["24%"]),
+    ("الرسم ٤٠٬٠٠٠ جنيه", "The fee is 40k", []), ("الرسم ٤١٬٠٠٠ جنيه", "The fee is 40k", ["40k"]), ("قيمة الصفقة ٢٦٠٠ مليون جنيه", "A price of EGP 2.6bn", []), ("قيمة الصفقة ٢٦٠٠ مليون جنيه", "A price of EGP 2.7bn", ["2.7bn"]),
+    ("قيمة الصفقة ٢٫٦ مليار جنيه", "Value of 2,600, EGP m", [])])
 def test_one_amount_in_two_scales_is_known(known, sent, strange):
     assert O._unknown_figures([DA.Item("What it comes to", body=[sent])], known) == strange
 
