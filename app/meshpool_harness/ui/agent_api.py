@@ -1082,6 +1082,8 @@ class Session:
                               seq_floor=int(read_meta(self.id).get("turn_seq") or 0))
         if not outside:
             self.agent.checkpoint = self.cp          # the agent books what its own tools wrote (core._run_tool)
+            if resume_id:
+                self._close_cut_off_turn()
         if self.harness["type"] in ("acp", "pi"):
             self._set_state("idle", expect=("starting",))
         else:
@@ -3705,6 +3707,19 @@ class Session:
             for text in kept:
                 self.emit({"type": "status", "text": text})
         return n
+
+    def _close_cut_off_turn(self):
+        """A chat reopened after the app closed in the middle of a turn: the files that turn changed get their card and their
+        Undo, as at the end of any turn. Once: the turn is closed then."""
+        try:
+            left = self.cp.close_cut_off()
+            from meshpool_harness.ui import workbench as W
+            turns = W.own_changes([left], self.cp.root) if left else []
+            if turns and turns[0].get("changed"):
+                self.emit({"type": "checkpoint", "turns": turns, "cut_off": True})
+                self._persist(running=False)
+        except Exception as _e:  # noqa: BLE001 - never blocks reopening a chat
+            swallowed(_e, "ui.agent_api.Session._close_cut_off_turn")
 
     def _end_cp_turn(self):
         """Close the open checkpoint turn, remember the turn counter, and tell the page which turn it was."""

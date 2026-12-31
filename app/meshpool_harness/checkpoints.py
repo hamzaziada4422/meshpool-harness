@@ -1132,6 +1132,19 @@ class Checkpoints:
         self._save_cache(True)
         self.gc()
 
+    def close_cut_off(self) -> dict | None:
+        """The app closed in the middle of the last turn: it is closed as it stands, as begin_turn would do at the next message,
+        so the chat can offer its Undo now. Returns the turn when it changed files. Scan mode leaves it to begin_turn: what
+        the turn wrote was never booked there, and a scan now would book what the person has done since."""
+        with self._lk:
+            t = self._open_turn()
+            if t is None or self.mode != "journal":
+                return None
+            t["done"], t["incomplete"] = True, True
+            self._dirty = True
+            self._flush()
+        return self.turns()[-1] if t.get("changed") else None
+
     def to_journal(self, message_index: int | None = None) -> None:
         """The chat moved mid-turn from an outside agent (booked by scanning the folder) to meshpool's own (whose tools
         book their writes): what the scan window saw so far is booked, the window closes, and the open turn goes on

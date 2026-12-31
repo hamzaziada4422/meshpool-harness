@@ -9,7 +9,9 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from test_side_call_limit import _agent, env, serve  # noqa: E402,F401 - fixtures
+from test_one_answer_0052 import _live, _reopened  # noqa: E402
 from test_ui_bugs018 import _fake_chat, app, page  # noqa: E402,F401 - fixtures
+from test_ws09_turns import A, mk  # noqa: E402,F401
 
 
 # ---------- a model on the person's own computer, without a key ----------------------------------------------------------
@@ -224,3 +226,79 @@ def test_a_run_of_something_else_proves_nothing(first, then, said, later):
 
 def test_a_fix_whose_test_was_never_seen_failing_is_still_sent_back():
     assert _sent_back("pytest", "pytest", "3 passed in 0.1s", codes=(0, 0))
+
+
+# ---------- meshpool closed in the middle of a turn ------------------------------------------------------------------------
+def _cut_off(A, write):  # noqa: F811
+    """A chat whose turn was running when meshpool closed, with what `write` had done by then; its id."""
+    from meshpool_harness import session_store as SS
+    s = mk(A)
+    s.cp.begin_turn("rename it", 1, 0)
+    with s.cp.tool("exec_command", {"cmd": "python make.py"}):
+        write(Path(s.workdir))
+    s.close()
+    SS.TranscriptLog(A.SESSIONS / s.id).rewrite([{"type": "user", "text": "rename it", "mi": 1}], True)
+    return s.id
+
+
+def _till(d):
+    (d / "till.py").write_text("print(1)\n")
+
+
+def _cards(s):
+    return [e for e in s.events if e["type"] == "checkpoint"]
+
+
+def test_the_part_done_before_meshpool_closed_can_be_undone(A):  # noqa: F811
+    sid = _cut_off(A, _till)
+    s1 = A.Session(resume_id=sid, no_mcp=True)
+    assert [[(c["path"], c["status"]) for c in e["turns"][0]["changed"]] for e in _cards(s1)] == [[("till.py", "added")]]
+    n = len(s1.events)
+    s1.close()
+    s2 = A.Session(resume_id=sid, no_mcp=True)                       # opened again: nothing more to say
+    assert len(s2.events) == n and len(_cards(s2)) == 1
+    mine = Path(s2.workdir) / "mine.txt"
+    mine.write_text("mine")
+    s2.revert(_cards(s2)[0]["turns"][0]["n"])
+    assert not (Path(s2.workdir) / "till.py").exists() and mine.read_text() == "mine"
+
+
+def test_a_cut_off_turn_that_wrote_nothing_gets_no_card(A):  # noqa: F811
+    s = A.Session(resume_id=_cut_off(A, lambda d: None), no_mcp=True)
+    assert _cards(s) == [] and s.cp.turns()[-1]["done"]
+
+
+def test_what_was_done_while_meshpool_was_closed_is_not_the_turns(A):  # noqa: F811
+    sid = _cut_off(A, _till)
+    f = Path(A.PROJ) / "mine.txt"
+    f.write_text("mine")
+    s = A.Session(resume_id=sid, no_mcp=True)
+    assert [c["path"] for c in _cards(s)[0]["turns"][0]["changed"]] == ["till.py"]
+
+
+def test_an_outside_agents_cut_off_turn_is_left_to_its_next_one(tmp_path):
+    from meshpool_harness.checkpoints import Checkpoints
+    d = tmp_path / "work"
+    d.mkdir()
+    Checkpoints(str(d), tmp_path / "s", mode="scan").begin_turn("one", None, 0)
+    cp = Checkpoints(str(d), tmp_path / "s", mode="scan")
+    (d / "mine.txt").write_text("mine")
+    assert cp.close_cut_off() is None
+    cp.begin_turn("two", None, 5)
+    _till(d)
+    cp.end_turn()
+    assert [[c["path"] for c in t["changed"]] for t in cp.turns()] == [[], ["till.py"]] and all(t["done"] for t in cp.turns())
+
+
+def test_the_page_puts_the_cut_off_part_under_its_own_request(page):  # noqa: F811
+    def card(n, name, **kw):
+        return {"type": "checkpoint", "turns": [{"n": n, "done": True, "changed": [{"path": name, "status": "added"}]}], **kw}
+    cut = {"type": "interrupted", "restarted": True, "resend": "x", "text": "meshpool closed while this was running, so it stopped."}
+    evs = [{"type": "user", "text": "one"}, {"type": "assistant", "text": "Done."}, {"type": "turn_end"}, card(1, "a.py"),
+           {"type": "user", "text": "two"}, cut, card(2, "till.py", cut_off=True),
+           {"type": "user", "text": "Continue where you left off."}, {"type": "assistant", "text": "All done."}, {"type": "turn_end"},
+           card(3, "b.py")]
+    for play in (_live, _reopened):
+        play(page, evs)
+        assert page.evaluate("$$('#col > .turnfoot').map(f => $$('[data-undo]', f).map(b => b.dataset.undo).join())") == ["1", "2", "3"]
+    assert page.errors == []
