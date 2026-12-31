@@ -2792,16 +2792,19 @@ def _carry_into(original: bytes, wb, part, same_kind: bool = True, settled: bool
 
 
 def _work_out(out: Path, carried, original: bytes, notes: list) -> None:
-    """The results the saver took out are worked out again; those still missing then are worked out when the file is opened."""
+    """The results that rest on the change are worked out again. Those that can't be are left out and worked out when the file is opened: `notes` gets the sentence."""
     from meshpool_harness import xl_carry
+    from meshpool_harness import xl_cells as XC
     try:
-        xl_carry.work_out(out, carried, original, notes)
-    except Exception as e:  # noqa: BLE001 - the turn's end fills them again; the edit itself stands
+        left, why = xl_carry.work_out(out, carried, original, notes)
+    except Exception as e:  # noqa: BLE001 - the turn's end fills them; the edit itself stands
         swallowed(e, "office.work_out")
-    try:
-        xl_carry.finish(out, carried)
-    except Exception as e:  # noqa: BLE001 - the edit itself stands
-        swallowed(e, "office.work_out.finish")
+        return
+    if left:
+        n = len(left)
+        where = f" ({XC.cells_text(left)})" if n <= 200 else ""
+        notes.append(f"{n:,} formula result{'' if n == 1 else 's'} in {out.name}{where} {'is' if n == 1 else 'are'} left out, because {why}: "
+                     f"Excel works {'it' if n == 1 else 'them'} out when the file is opened.")
 
 
 def _open_in(p: Path) -> tuple[str, str]:
@@ -3443,11 +3446,7 @@ def _edit_office_file(path: str, operations: list, output: str | None, in_place:
         # openpyxl saves formulas without their results: read back mid-turn, every formula looked blank (live Apple
         # DCF run, Dec 2026: the model read "Value per share [=dcf_per_share]" with no value and kept editing)
         try:
-            if carried is not None and carried.ok:
-                _work_out(out, carried, original, kept)
-            else:
-                from meshpool_harness import xl_values
-                xl_values.fill(out, before=original, notes=kept)
+            _work_out(out, carried, original, kept)
         except Exception as _e:  # noqa: BLE001 - the turn's end fills them again; the edit itself stands
             swallowed(_e, "edit_office_file.fill")
         scan = _workbook_scan(out)                  # that was a recalculation: every error cell and broken formula
@@ -4247,11 +4246,12 @@ def _edit_alone(path: str, exts: tuple, fn, create: bool):
         if not isinstance(e, Exception):
             raise
         return _err(e, "change_file", f"{'Did' if isinstance(e, (ValueError, KeyError, TypeError)) else 'Could'} not change {p.name}: "), True
-    if carried is not None and carried.ok:
-        _work_out(out, carried, original, [])
+    kept: list = []
+    if carried is not None:
+        _work_out(out, carried, original, kept)
     head = (f"Did not change {p.name} in place: {why}. Saved a copy as {out}; the original is unchanged."
             if out != p else f"Changed {out}. Undo in meshpool takes this change back.")
-    return head, res
+    return "\n".join([head, *(f"{x} Tell the user that in one sentence; there is nothing to fix." for x in kept)]), res
 
 
 def fit_text(text: str, width_in: float, height_in: float, font: str = "Calibri", bold: bool = False,

@@ -9,7 +9,7 @@ and each difference goes into the original's own parts:
     got.changed                         {(sheet, cell)} whose content is another one now
     got.blank                           {(sheet, cell)} whose stored result could rest on the change and was taken out
     got.said                            what the person should hear of things only this file knows: a small chart that went with its figures
-    finish(out, got)                    after the results were worked out: what is still blank is worked out when the file is opened
+    work_out(out, got, before, notes)   works out the results that were taken out (xl_cut); what is still blank then is worked out when the file is opened
 
 Rows and columns that moved are moved in the original's XML first (xl_replay), with everything that names them, so what is left to write are the few real differences.
 What was written is read back and compared with the workbook in memory. If anything differs, or something changed that isn't known here, nothing is saved: a
@@ -44,7 +44,7 @@ class NotCarried(Exception):
     """Something changed that can't be put into the original's own XML; str(e) says what."""
 
 
-class Carried(NamedTuple):
+class _Carried(NamedTuple):
     ok: bool
     why: str = ""
     changed: frozenset | set = frozenset()
@@ -53,20 +53,29 @@ class Carried(NamedTuple):
     said: tuple | list = ()
 
 
+class Carried(_Carried):
+    base: bytes = b""                                       # the workbook as it was, with what the steps moved at its new place; empty when that isn't known
+    steps = None                                            # what moved (xl_replay.Steps)
+
+    def on(self, base: bytes, steps=None) -> "Carried":
+        self.base, self.steps = base, steps
+        return self
+
+
 def save(before: bytes, wb, out, settled: bool = False) -> Carried:
     """See above. settled: wb was itself saved and opened again by openpyxl, so the original is looked at the same way."""
     try:
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")
-            k, changed, blank, said = _carry(before, wb, settled)
+            k, changed, blank, said, base, steps = _carry(before, wb, settled)
         data = k.bytes()
     except (NotCarried, RP.CantMove) as e:
-        return Carried(False, str(e))
+        return Carried(False, str(e)).on(b"" if XR.moves(wb) else before)
     except Exception as e:  # noqa: BLE001 - a file it can't work with is saved the way it was before there was a saver
         swallowed(e, "xl_carry.save")
-        return Carried(False, "the file is written in a way meshpool doesn't know")
+        return Carried(False, "the file is written in a way meshpool doesn't know").on(b"" if XR.moves(wb) else before)
     Path(out).write_bytes(data)
-    return Carried(True, "", changed, k.changed(), blank, said)
+    return Carried(True, "", changed, k.changed(), blank, said).on(base, steps)
 
 
 def _carry(before: bytes, wb, settled: bool):
@@ -74,7 +83,8 @@ def _carry(before: bytes, wb, settled: bool):
     steps = _history(k, wb)
     did = RP.replay(k, steps)
     grown = _new_sheets(k, wb)
-    a = _open(k.bytes() if k.changed() else before)
+    base = k.bytes() if k.changed() else before
+    a = _open(base)
     if [s.title for s in a._sheets] != [s.title for s in wb._sheets]:
         raise NotCarried("a sheet is gone, or the sheets stand in another order")
     if a.epoch != wb.epoch:
@@ -84,7 +94,7 @@ def _carry(before: bytes, wb, settled: bool):
     did.said.extend(_grown(k, a, wb, ed))
     _check(k, wb, ed, settled)
     changed = {(t, _ref(*c)) for t, cells in ed.changed.items() for c in cells}
-    return k, changed, {(t, _ref(*c)) for t, cells in ed.blank.items() for c in cells}, list(dict.fromkeys(did.said))
+    return k, changed, {(t, _ref(*c)) for t, cells in ed.blank.items() for c in cells}, list(dict.fromkeys(did.said)), base, steps
 
 
 def _open(data: bytes):
@@ -1384,12 +1394,14 @@ def _with_box(vml: str, row: int, col: int, comment) -> str:
 
 # ------------------------------------------------------------------------------------------------ results that could rest on the change
 _ANYWHERE = re.compile(r"(?<![\w.])(?:INDIRECT|OFFSET)\s*\(|\)\s*:|:\s*[^\W\d][\w.]*\s*\(|(?:'[^'\[\]]*:[^']*'|[^\W\d][\w.]*:[^\W\d][\w.]*)!", re.I)
+_EACH_TIME = re.compile(r"(?<![\w.])(?:NOW|TODAY|RAND|RANDBETWEEN|RANDARRAY|CELL|INFO)\s*\(", re.I)          # another result at every calculation, whatever changed
 _BY_SIZE = re.compile(r"(?<![\w.])(?:SUMIF|AVERAGEIF)\s*\(", re.I)
 _WORD = re.compile(r"(?<![\w.\\'\[@#])[^\W\d][\w.\\]*(?![\w.\\(!'])")
 
 
 class _Reads:
-    """What a formula reads: areas (sheet, first row, first column, last row, last column), the names and tables it uses, and whether it may read any cell."""
+    """What a formula reads: areas (sheet, first row, first column, last row, last column), the names and tables it uses ("" for a function that gives another
+    result each time), and whether it may read any cell."""
 
     def __init__(self, wb):
         from openpyxl.utils.cell import range_boundaries
@@ -1409,6 +1421,8 @@ class _Reads:
         from openpyxl.utils import column_index_from_string as N
         bare = re.sub(r'"(?:[^"]|"")*"', '""', text)                # not what stands in quotes
         areas, used, any_cell = [], set(), bool(_ANYWHERE.search(bare))
+        if _EACH_TIME.search(bare):
+            used.add("")
         for m in XR._REFS.finditer(text):
             if m["skip"]:
                 continue
@@ -1474,7 +1488,7 @@ def rests_on(wb, changed: dict, names: set, other: bool = False) -> dict:
                 continue
             i = len(cells)
             cells.append(out)
-            if anywhere or used & names or at in changed.get(ws.title, ()):
+            if anywhere or "" in used or used & names or at in changed.get(ws.title, ()):
                 hit.append(i)
             for t, r0, c0, r1, c1 in areas:
                 if (r1 - r0 + 1) * (c1 - c0 + 1) <= 40:
@@ -1516,142 +1530,8 @@ def rests_on(wb, changed: dict, names: set, other: bool = False) -> dict:
     return out
 
 
-# ------------------------------------------------------------------------------------------------ after the results were worked out
-def work_out(out, got: Carried, before: bytes, notes: list) -> None:
-    """The results that were taken out, worked out again (xl_values.fill). A formula LibreOffice doesn't know (an add-in's, a company's own) that has nothing to do with
-    the change kept its result; what is worked out here reads that result, not LibreOffice's #NAME?. Formulas that never had one, as a script leaves them, get theirs too."""
-    import shutil
-    import tempfile
-
-    from meshpool_harness import fsio
-    from meshpool_harness import xl_values as XV
-    k, held = PK.Package(Path(out).read_bytes()), {}
-    for sheet in k.sheets():
-        if sheet["kind"] == "worksheet":
-            xml = k.text(sheet["part"])
-            now, cells = _held(xml, {ref for t, ref in got.blank if t == sheet["name"]})
-            if cells:
-                held[sheet["part"]] = cells
-                k.write(sheet["part"], now)
-    if not held:
-        XV.fill(out, before=before, notes=notes)
-        return
-    tmp = Path(tempfile.mkdtemp(prefix="meshpool-held-"))
-    try:
-        copy = tmp / Path(out).name
-        k.save(copy)
-        if not XV.fill(copy, before=before, notes=notes):
-            return
-        done = PK.Package(copy.read_bytes())
-        for part, cells in held.items():
-            p = re.escape(PK.prefix(done.text(part)))
-            done.write(part, re.sub(_ONE.format(p=p), lambda m, cells=cells: cells.get(PK.attrs(m[2] or "").get("r"), m[0]), done.text(part), flags=re.S))
-        fsio.atomic_write_bytes(Path(out), done.bytes())
-    finally:
-        shutil.rmtree(tmp, ignore_errors=True)
-
-
-def _held(xml: str, blank: set) -> tuple[str, dict]:
-    """(the sheet with the formulas LibreOffice doesn't know as plain results, {cell: its XML as it was}), without those in `blank`."""
-    from html import unescape
-
-    from meshpool_harness import xl_cells as XC
-    p, cells, groups, needed = re.escape(PK.prefix(xml)), {}, set(), set()
-    formula = re.compile(rf"<{p}f(\s[^<>]*)?(?:/>|>([^<]*)</{p}f>)")
-    for m in re.finditer(_ONE.format(p=p), xml, re.S):              # formulas filled down share the text of the first
-        if (f := formula.search(m[3] or "")) and (a := PK.attrs(f[1] or "")).get("t") == "shared":
-            if f[2] and XC.unknown_functions("=" + unescape(f[2])):
-                groups.add(a.get("si"))
-            if PK.attrs(m[2] or "").get("r") in blank:
-                needed.add(a.get("si"))
-
-    def sub(m):
-        f, ref = formula.search(m[3] or ""), PK.attrs(m[2] or "").get("r")
-        if not f or not ref or ref in blank or not re.search(rf"<{p}v(?:\s[^<>]*)?>[^<]", m[3]):
-            return m[0]
-        a = PK.attrs(f[1] or "")
-        if a.get("t") == "shared" and (a.get("si") not in groups or f[2] and a.get("si") in needed) or a.get("t") != "shared" and not (f[2] and XC.unknown_functions("=" + unescape(f[2]))):
-            return m[0]
-        cells[ref] = m[0]
-        return m[0].replace(f[0], "", 1)
-    return re.sub(_ONE.format(p=p), sub, xml, flags=re.S), cells
-
-
-def finish(out, got: Carried) -> int:
-    """How many results taken out by the save are still missing. Those of an array's or a data table's cells are read from a calculated copy; if any is left,
-    the file says that its results are to be worked out when it is opened, so that nobody sees a blank or an old one."""
-    if not got.blank:
-        return 0
-    k = PK.Package(Path(out).read_bytes())
-    left = {(t, at): f for t, at, f in _unfilled(k, got.blank)}
-    named = {t for t, _ in left if PK.prefix(k.text(k.sheet_part(t)))}         # xl_values fills no sheet whose elements have a prefix
-    ends = {x for x, f in left.items() if f != "f" or x[0] in named}
-    if ends and (vals := _calculated(out, ends)):
-        by_sheet: dict = {}
-        for (t, ref), v in vals.items():
-            by_sheet.setdefault(t, {})[ref] = v
-        for t, cells in by_sheet.items():
-            part = k.sheet_part(t)
-            k.write(part, _with_results(k.text(part), cells))
-        left = {x: f for x, f in left.items() if x not in vals}
-    if left:
-        xml = k.text(k.book)
-        p = PK.prefix(xml)
-        t = next((t for t in PK.children(xml) if t.name == "calcPr"), None)
-        k.write(k.book, xml[:t.start] + PK.with_attr(xml[t.start:t.end], "fullCalcOnLoad", 1) + xml[t.end:] if t else _put(xml, "calcPr", f'<{p}calcPr fullCalcOnLoad="1"/>', _BOOK_ORDER))
-    if k.changed():
-        from meshpool_harness import fsio
-        fsio.atomic_write_bytes(Path(out), k.bytes())
-    return len(left)
-
-
-_ONE = r'<({p})c(\s[^<>]*?)?(?:/>|>(.*?)</\1c>)'
-
-
-def _unfilled(k: PK.Package, blank):
-    """(sheet, cell, "f", "table" or "" for a cell without a formula of its own) of the cells that show nothing."""
-    by_sheet: dict = {}
-    for t, ref in blank:
-        by_sheet.setdefault(t, set()).add(ref)
-    for t, refs in by_sheet.items():
-        xml = k.text(k.sheet_part(t))
-        p = re.escape(PK.prefix(xml))
-        for m in re.finditer(_ONE.format(p=p), xml, re.S):
-            a = PK.attrs(m[2] or "")
-            if a.get("r") in refs and not re.search(rf"<{p}v(?:\s[^<>]*)?>[^<]", m[3] or "") and a.get("t") != "str" and f"<{m[1]}is" not in (m[3] or ""):
-                f = re.search(rf"<{p}f\b([^<>]*)>", m[3] or "")
-                yield t, a["r"], "" if not f else "table" if 't="dataTable"' in f[1] else "f"
-
-
-def _calculated(path, ends: set) -> dict:
-    """{(sheet, cell): figure} of these cells in a copy LibreOffice calculated; only true results, never a cell left as it was."""
-    import shutil
-
-    from meshpool_harness import xl_cells as XC
-    from meshpool_harness import xl_values as XV
-    got = XV._recalculated(path, 25)
-    if got is None:
-        return {}
-    wb, tmp = got
-    try:
-        vals = {(t, ref): wb[t][ref].value for t, ref in ends if t in wb.sheetnames}
-        return {x: v for x, v in vals.items() if v is not None and not XC.is_error(v)}
-    finally:
-        wb.close()
-        shutil.rmtree(tmp, ignore_errors=True)
-
-
-def _with_results(xml: str, cells: dict) -> str:
-    p = re.escape(PK.prefix(xml))
-
-    def sub(m):
-        a = PK.attrs(m[2] or "")
-        if a.get("r") not in cells:
-            return m[0]
-        v, q = cells[a["r"]], m[1]
-        kind, text = ("b", str(int(v))) if isinstance(v, bool) else (None, _figure(v)) if isinstance(v, (int, float)) else ("str", escape(str(v)))
-        if not isinstance(v, (bool, int, float, str)):
-            return m[0]
-        inner = re.sub(rf"<{p}v(?:\s[^<>]*)?(?:/>|>\s*</{p}v>)", "", m[3] or "")
-        return f"{PK.with_attr(f'<{q}c{m[2]}>', 't', kind)}{inner}<{q}v>{text}</{q}v></{q}c>"
-    return re.sub(_ONE.format(p=p), sub, xml, flags=re.S)
+# ------------------------------------------------------------------------------------------------ after the save
+def work_out(out, got: Carried, before: bytes, notes: list) -> tuple[set, str]:
+    """The results that were taken out, worked out again, and those of formulas that never had one, as a script leaves them: ({(sheet, "B2")} still missing, why)."""
+    from meshpool_harness import xl_cut
+    return xl_cut.work_out(out, before, notes, base=got.base, steps=got.steps)

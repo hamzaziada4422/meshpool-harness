@@ -43,7 +43,20 @@ def _done(key) -> None:
 
 
 _EMPTY: dict = {}                      # (path, mtime_ns, size) of versions filled: the cells whose result is an empty text
+_KNOWN: dict = {}                      # (path, mtime_ns, size) of versions an edit worked out: why some results are missing, "" when none is
 _TOO_MANY: dict = {}                   # (path, mtime_ns, size) of versions with more than MAX_FORMULAS to calculate
+
+
+def known(path, why: str) -> None:
+    """An edit worked out the results of this version of the file (xl_cut): none is missing, or some are and this is why. The turn's end asks no more."""
+    k = _key(path)
+    if k is None:
+        return
+    _done(k)
+    with _LOCK:
+        if len(_KNOWN) > 64:
+            _KNOWN.pop(next(iter(_KNOWN)))
+        _KNOWN[k] = why
 
 
 def _blank_formulas(src, left: int) -> dict:
@@ -194,6 +207,8 @@ def blank_reason(path) -> str:
     """Why fill() left a workbook's formula results blank, in plain words."""
     if _open_elsewhere(Path(path)):
         return "the file is open in another app, so meshpool did not change it"
+    if _KNOWN.get(_key(path)):
+        return _KNOWN[_key(path)]
     big = skipped_reason(path)
     if big:
         return big
@@ -206,6 +221,8 @@ def missing_after_fill(path) -> bool:
     was too big for meshpool to calculate at all (skipped_reason): its results were not checked either way. An
     empty text that fill() stored, the result of =IF(A1="","",A1*2), is a result, though the file shows none there."""
     try:
+        if (k := _key(path)) in _KNOWN:
+            return bool(_KNOWN[k])
         return bool(_size_reason(path)) or bool(set(_uncached(path) or ()) - _EMPTY.get(_key(path), set())) or bool(_count_reason(path))
     except Exception:  # noqa: BLE001
         return False
@@ -224,10 +241,9 @@ def _recalc_profile(prof: Path) -> None:
         swallowed(_e, "xl_values._recalc_profile")
 
 
-def _recalculated(path, timeout: float):
-    """An openpyxl data_only workbook of a LibreOffice-recalculated copy of path, and its temp folder; or None."""
+def calculated_file(path, timeout: float):
+    """(a copy of path that LibreOffice calculated, its temp folder); None when it could not. The caller takes the folder away."""
     try:
-        import openpyxl
         from meshpool_harness import lo_run, lo_session, office_runtime
         exe = office_runtime.find_soffice()
         if not exe:
@@ -248,8 +264,21 @@ def _recalculated(path, timeout: float):
         if not made or not Path(made).is_file():
             shutil.rmtree(tmp, ignore_errors=True)
             return None
-        return openpyxl.load_workbook(made, data_only=True), tmp
+        return Path(made), tmp
     except Exception:  # noqa: BLE001
+        return None
+
+
+def _recalculated(path, timeout: float):
+    """An openpyxl data_only workbook of a LibreOffice-recalculated copy of path, and its temp folder; or None."""
+    got = calculated_file(path, timeout)
+    if got is None:
+        return None
+    try:
+        import openpyxl
+        return openpyxl.load_workbook(got[0], data_only=True), got[1]
+    except Exception:  # noqa: BLE001
+        shutil.rmtree(got[1], ignore_errors=True)
         return None
 
 
