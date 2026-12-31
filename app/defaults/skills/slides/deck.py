@@ -2090,14 +2090,17 @@ class Page:
         speaks, the others are grey. A series that never changes is a limit (a covenant, a minimum) and is drawn as a dashed line.
         stacked: True, or "100%" for the share each part has in its column, worked out here from the amounts.
         mark: up to five names to bring out: "2025", a series, or ("2025", "Rent") for one bar of a group or one part of a stack.
+        split=True: a small chart for each series, up to twelve, all on one scale. Returns the list of them.
         With a panel on the page they get numbers, and the panel's points the same ones."""
         title, names = self._said(title), self._said(list(names))
         series = self._plotted("bars", names, series, title, fmt)
-        if split:
-            raise ValueError("split=True cannot be drawn yet: give one chart a series")
         old = highlight is not None                          # the name of mark= in the scripts of before: it takes no number
         mark = self._said(highlight if old else mark)
         self.made.append(("bars", box, {"title": title, "names": list(names), "series": dict(series), "mark": mark, "stacked": stacked, "split": split}))
+        if split and len(series) > 1:
+            if stacked:
+                raise ValueError("p.bars(): split=True gives each series a chart of its own, and a stack holds them in one: give one of the two")
+            return self._small_charts(box, "bars", names, series, title, fmt, mark, across=across)
         whole = str(stacked).strip() in ("100%", "100") and len(series) > 1
         if whole:
             series, fmt = self._as_shares(names, series, title, fmt)
@@ -2201,13 +2204,14 @@ class Page:
     def line(self, box, names, series, title="", fmt="", low=None, mark=(), split=False):
         """Lines over time; the last series is the one that speaks and the last point of each is labelled. A series that never
         changes is a limit, drawn dashed. low: where the axis starts, when it should not be worked out from the figures.
-        mark: up to five names to bring out: a line, "2024", or ("2024", "Leeds") for one point of one line."""
+        mark: up to five names to bring out: a line, "2024", or ("2024", "Leeds") for one point of one line.
+        split=True: a small chart for each line, up to twelve, all on one scale. Returns the list of them."""
         title, names = self._said(title), self._said(list(names))
         series = self._plotted("line", names, series, title, fmt)
-        if split:
-            raise ValueError("split=True cannot be drawn yet: give one chart a series")
         mark = self._said(mark)
         self.made.append(("line", box, {"title": title, "names": list(names), "series": dict(series), "mark": mark, "split": split}))
+        if split and len(series) > 1:
+            return self._small_charts(box, "line", names, series, title, fmt, mark, low=low)
         limits, fmt = _limits(series), fmt or _fits_all(series)
         asked = limits + [n for n in series if n not in limits]
         series = {**{_limit(n, fmt, series[n][0]): series[n] for n in limits}, **{n: v for n, v in series.items() if n not in limits}}
@@ -2257,6 +2261,139 @@ class Page:
             self._mark([" ".join(str(x) for x in (*(names[j:j + 1] if j is not None else ()), *(asked[i:i + 1] if i is not None else ()))) for j, i in marks],
                        lambda numbers: self._numbers_near(ch, names, lines, numbers, marks, len(limits), boxes, lambda v: _say(fmt, v)))
         return ch
+
+    def _small_charts(self, box, what, names, series, title, fmt, mark, across=False, low=None):
+        """A chart for each series under its own name, side by side and one under the other, all from one scale. What is measured stands
+        once over them and, for who reads the file by machine, as the title of each hidden axis."""
+        _as_long(names, series)
+        lying, lines, n, fmt = across and what == "bars", what == "line", len(series), fmt or _fits_all(series)
+        said, every, gap = [str(x) for x in series], list(series.values()), 0.75 * GAP
+        heads, top, head_at = self._head(box, title, "Chart title")
+        if not title:
+            self.fault('nobody can tell what the charts show: give them title="EBITDA by site, € million"')
+        if n > 12:
+            self.fault(f"{n} small charts are more than one page can show: take the twelve that matter, or two pages")
+
+        def shape(c):                                        # how far charts of this many columns are from the best proportions
+            rows = math.ceil(n / c)
+            w, h = (box.w - gap * (c - 1)) / c, (box.h - top(0) - gap * (rows - 1)) / rows - 0.35
+            return abs(math.log(max(0.05, w / max(0.05, h)) / 1.5)) + (rows * c - n) / n + 5 * (w < 1.7)
+        per = min(range(1, min(4, n) + 1), key=shape)
+        rows = math.ceil(n / per)
+        cells = [b for _ in range(rows) for b in box.cols(*[1] * per, gap=gap)][:n]
+        cw, size = cells[0].w, LABEL + 2
+        if cw < 1.7:
+            self.fault("the small charts are too narrow to read: give them a wider box")
+        small, frames, kind = [], [], XL_CHART_TYPE.LINE if lines else XL_CHART_TYPE.BAR_CLUSTERED if lying else XL_CHART_TYPE.COLUMN_CLUSTERED
+        tall = max(_lines(x, size, cw - 0.35, True) for x in said) * _high(size)
+        for b, x, vs in zip(cells, said, every):
+            small.append(self._text(Box(b.x, box.y, cw, tall, box.rtl), [x], size, INK, True, name="Heading"))
+            frames.append(self._new_chart(Box(b.x, box.y, cw, 1), kind, names, {x: vs}, f"{x}: {title}"))
+        made = [f.chart for f in frames]
+        least = lambda step: top(step) + rows * (tall + (0.24 * len(names) if lying else 0.95)) + gap * (rows - 1)        # noqa: E731
+        most = lambda step: top(step) + rows * (tall + max(1.6, 0.9 * cw)) + gap * (rows - 1)                            # noqa: E731
+        self._add(f"the charts {str(title)[:40]!r}", box, [*heads, *small, *frames], least, lambda *_: 0.0, most, flex=True)
+        part = self.parts[-1]
+        marks = self._marked(mark, names, list(series), every)
+        whole, points = {i for j, i in marks if j is None}, {(j, i) for j, i in marks if j is not None}
+        flat = [v for vs in every for v in vs if v is not None]
+        wide = [_wide(_say(_finer(fmt, v), v), LABEL) for v in flat]
+        start = _axis(min(flat), max(flat), fmt, low)[0] if lines and flat else 0
+        for i, (ch, vs) in enumerate(zip(made, every)):
+            s, va = ch.plots[0].series[0], ch.value_axis
+            _unseen_title(va, title)
+            va.visible = False
+            if lying or self.deck.rtl and not all(TIME.search(str(x)) for x in names):
+                ch.category_axis.reverse_order = True
+            hue = self.deck._hue(said[i])
+            loud = MAIN if hue is None else hue
+            own = {j for j in range(len(names)) if (j, i) in points or (j, None) in points}
+            color = loud if hue is not None or i in whole or not marks or lines and own else MUTED
+            if lines:
+                s.smooth = False
+                s.format.line.width = Pt(2.25)
+                self._tone(s.format.line, color if not self._swallowed(color) else INK)
+                for j in own:
+                    if vs[j] is not None:
+                        dot = s.points[j].marker
+                        dot.style, dot.size = XL_MARKER_STYLE.CIRCLE, 8
+                        dot.format.fill.solid()
+                        self._tone(dot.format.fill, color)
+                        dot.format.line.fill.background()
+            else:
+                s.invert_if_negative, ch.plots[0].gap_width = False, 45
+                self._paint(s.format, color)
+                for j in own:
+                    self._paint(s.points[j].format, loud)
+                _labels(s, fmt, XL_LABEL_POSITION.OUTSIDE_END, INK)
+        dots = []                                            # (circle, the chart it stands over, how many stand there before it)
+
+        def show(numbers):
+            group = self.slide.shapes.add_group_shape()
+            group.name = "Marks"
+            part.shapes.append(group)
+            for x, (_, i) in zip(numbers, marks):
+                dots.append((_number_dot(group.shapes, x, self.deck._on(DARK)), i or 0, sum(1 for _, at, _ in dots if at == (i or 0))))
+
+        def write(ch, vs, room):
+            """The figures: at all bars where they fit, else at the first and the last and at what is marked, as at a line."""
+            s, there = ch.plots[0].series[0], [j for j, v in enumerate(vs) if v is not None]
+            i = made.index(ch)
+            chosen = {*there[:1], *there[-1:], *(j for j, at in points if at in (None, i))} if lines or not lying and max(wide, default=0) + 0.04 > room else set(there)
+            for j in there:
+                if j not in chosen:
+                    if not lines:
+                        _no_label(s, j)
+                    continue
+                if lines:
+                    lab, near = s.points[j].data_label, [vs[x] for x in there if abs(there.index(x) - there.index(j)) == 1]
+                    lab.position = (XL_LABEL_POSITION.RIGHT if j == there[-1] else XL_LABEL_POSITION.LEFT if j == there[0]             # clear of the line itself
+                                    else XL_LABEL_POSITION.BELOW if near and sum(near) / len(near) > vs[j] else XL_LABEL_POSITION.ABOVE)
+                    _own_label(lab, _finer(fmt, vs[j]), j == there[-1])
+                else:
+                    _finer_label(s, j, fmt, XL_LABEL_POSITION.OUTSIDE_END, INK)
+        for ch, vs in zip(made, every):
+            write(ch, vs, 0.95 * cw / max(1, len(names)))
+
+        def put(step, y, h):
+            head_at(step, y)
+            h = max(h, least(step))
+            row = (h - top(step) - gap * (rows - 1)) / rows
+            for i, (b, text, frame) in enumerate(zip(cells, small, frames)):
+                at = y + top(step) + i // per * (row + gap)
+                _down([text], at, tall)
+                _down([frame], at + tall, row - tall)
+            high = row - tall
+            if lying:
+                left = min(0.45 * cw, max((_wide(bit, LABEL) for x in names for bit in str(x).split("\n")), default=0) + 0.12)
+                spot, long, room = (left, 0.02, cw - left - 0.02, high - 0.04), cw - left - 0.02, max(wide, default=0) + 0.1
+            else:
+                under, _ = _names_under(names, (cw - 0.1) / max(1, len(names)))
+                side = max(0.03, 1.1 * max(wide, default=0) + 0.1 - cw / max(1, len(names)) / 2) if lines else 0.02
+                spot = side, 0.03, cw - 2 * side, high - (under or 2) * _high(LABEL) - 0.12
+                long, room = spot[3], _high(LABEL) + 0.08 if not lines or any(0 < j < len(names) - 1 for j, _ in points) else 0.55 * _high(LABEL)
+            floor = [(v, room, -1) for v in flat if v < 0 or lines]
+            scale = _hold([(v, room, 1) for v in flat if v >= 0 or lines] + floor, long, None if lines else 0.0, start if lines else None) if flat else (0.0, 1.0)
+            for ch in made:
+                _pin(ch, spot[0] / cw, spot[1] / high, spot[2] / cw, spot[3] / high)
+                ch.value_axis.minimum_scale, ch.value_axis.maximum_scale = scale
+                if lines and flat and min(flat) >= 0:
+                    ch.value_axis.crosses = XL_AXIS_CROSSES.MINIMUM
+                if not lying:
+                    _write_under(ch, names, spot[2])
+            for dot, i, before in dots:
+                ring = 0.95 * _ring() / 72
+                along = min(_wide(said[i], size, True), cw - ring - 0.06) + 0.08 + before * 1.15 * ring
+                x = cells[i].x + (cw - along - ring if box.rtl else along)
+                _place(dot, Box(x, small[i].top / 914400 + (_high(size) - ring) / 2, ring, ring))
+            if dots:
+                part.shapes[-1]._element.recalculate_extents()
+            return h
+        part.put = put
+        put(0, box.y, box.h)
+        if marks:
+            self._mark([" ".join(str(x) for x in (*(names[j:j + 1] if j is not None else ()), *(said[i:i + 1] if i is not None else ()))) for j, i in marks], show)
+        return made
 
     def _line_ends(self, ch, names, lines, limits, fmt, inks, loud, quiet):
         """Each line says its name and its last figure where it ends, in place of a legend. loud: the lines that speak, in bold. quiet: when
@@ -2831,24 +2968,11 @@ class Page:
         heads, top, head_at = self._head(box, title, "Chart title")
         if not title:
             self.fault('nobody can tell what the chart shows: give it title="EBITDA by site, € million"')
-        cd = _chart_data(names, series.items())
-        gf = self.slide.shapes.add_chart(kind, Inches(box.x), Inches(box.y + top(0)), Inches(box.w), Inches(max(1, box.h - top(0))), cd)
-        gf.name, ch = "Chart", gf.chart
-        gf._element.nvGraphicFramePr.cNvPr.set("descr", f"{title or 'Chart'}. " + "; ".join(     # read out to people who can't see it
-            f"{s}: " + ", ".join(f"{n} {round(v, 2):g}" for n, v in zip(names, vs) if v is not None)
-            for s, vs in series.items() if s not in ("Below", "Label"))[:900])
-        ch.font.size = Pt(LABEL)
-        ch.font.color.theme_color = INK
-        ch.has_title = False
+        gf = self._new_chart(Box(box.x, box.y + top(0), box.w, max(1, box.h - top(0))), kind, names, series, title)
+        ch = gf.chart
         ch.has_legend = False
         if legend and len(series) > 1:
             self._legend(ch, series, box.w)
-        ca = ch.category_axis
-        ca.has_major_gridlines = ch.value_axis.has_major_gridlines = False
-        ca.format.line.color.theme_color = MUTED
-        ca.tick_label_position, ca.major_tick_mark = XL_TICK_LABEL_POSITION.LOW, XL_TICK_MARK.NONE
-        if kind not in (XL_CHART_TYPE.BAR_CLUSTERED, XL_CHART_TYPE.BAR_STACKED):
-            _write_under(ch, names, box.w - (0.4 if kind == XL_CHART_TYPE.LINE else 0))
         least, most = (1.7, max(3.5, 0.8 * box.w)) if W > H else (1.5, max(2.6, 0.62 * box.w))
         if box.w < 2.8:
             self.fault("a chart is too narrow to read: give it a wider box")
@@ -2860,6 +2984,24 @@ class Page:
         self._add(f"the chart {str(title)[:40]!r}", box, [*heads, gf], lambda step: top(step) + least, put, lambda step: top(step) + most, flex=True)
         self.parts[-1].data = [str(n) for n in names], [(str(n), list(v)) for n, v in series.items()]          # for the numbers of the marks
         return ch
+
+    def _new_chart(self, b, kind, names, series, title):
+        gf = self.slide.shapes.add_chart(kind, Inches(b.x), Inches(b.y), Inches(b.w), Inches(b.h), _chart_data(names, series.items()))
+        gf.name, ch = "Chart", gf.chart
+        gf._element.nvGraphicFramePr.cNvPr.set("descr", f"{title or 'Chart'}. " + "; ".join(     # read out to people who can't see it
+            f"{s}: " + ", ".join(f"{n} {round(v, 2):g}" for n, v in zip(names, vs) if v is not None)
+            for s, vs in series.items() if s not in ("Below", "Label"))[:900])
+        ch.font.size = Pt(LABEL)
+        ch.font.color.theme_color = INK
+        ch.has_title = False
+        ch.has_legend = False
+        ca = ch.category_axis
+        ca.has_major_gridlines = ch.value_axis.has_major_gridlines = False
+        ca.format.line.color.theme_color = MUTED
+        ca.tick_label_position, ca.major_tick_mark = XL_TICK_LABEL_POSITION.LOW, XL_TICK_MARK.NONE
+        if kind not in (XL_CHART_TYPE.BAR_CLUSTERED, XL_CHART_TYPE.BAR_STACKED):
+            _write_under(ch, names, b.w - (0.4 if kind == XL_CHART_TYPE.LINE else 0))
+        return gf
 
     def _legend(self, ch, series, wide):
         """The names of the series over the chart, where they cannot stand beside what they name."""
@@ -3068,6 +3210,27 @@ def _own_label(lab, fmt, bold=False):
     dl.insert(1 + (dl.find(qn("c:layout")) is not None), num)
 
 
+def _unseen_title(axis, words):
+    """Says what a small chart measures to whatever reads the file. A reader has it once, over all of them, and does not see this one."""
+    axis.has_title = True
+    title = axis.axis_title
+    title.text_frame.text = str(words)
+    run = title.text_frame.paragraphs[0].runs[0]
+    run.font.size, run.font.bold, run.font.color.theme_color = Pt(1), False, PAPER
+    lay = title._element.find(qn("c:layout"))
+    if lay is None:
+        lay = etree.Element(qn("c:layout"))
+        title._element.find(qn("c:tx")).addnext(lay)
+    man = etree.SubElement(lay, qn("c:manualLayout"))
+    for k, v in (("xMode", "edge"), ("yMode", "edge"), ("x", "0"), ("y", "0")):
+        etree.SubElement(man, qn("c:" + k)).set("val", v)
+    over = title._element.find(qn("c:overlay"))
+    if over is None:
+        over = etree.Element(qn("c:overlay"))
+        lay.addnext(over)
+    over.set("val", "1")
+
+
 def _name_label(lab, figure, down, name=True):
     """The label of a point says the name of its series too, and stands so far lower (a share of the chart) than its place."""
     dl = lab._get_or_add_dLbl()
@@ -3211,10 +3374,12 @@ def _ring():
     return 17 if W > H else 14
 
 
-def _hold(held, long):
-    """(low, high) of an axis this many inches long, with zero on it, that holds every (value, inches needed beyond it, side 1 or -1)."""
-    low, high = min(0.0, *(v for v, *_ in held)), max(0.0, *(v for v, *_ in held))
-    high = high if high > low else 1.0
+def _hold(held, long, zero=0.0, start=None):
+    """(low, high) of an axis this many inches long, with zero on it, that holds every (value, inches needed beyond it, side 1 or -1).
+    zero=None: an axis that need not start there. start: a place it holds, if there is one."""
+    ends = [v for v, *_ in held] + [x for x in (zero, start) if x is not None]
+    low, high = float(min(ends)), float(max(ends))
+    high = high if high > low else low + (abs(low) or 1.0)
     for _ in range(80):
         per = (high - low) / long
         low, high = (min([low, *(v - min(d, 0.4 * long) * per for v, d, s in held if s < 0)]), max([high, *(v + min(d, 0.4 * long) * per for v, d, s in held if s > 0)]))

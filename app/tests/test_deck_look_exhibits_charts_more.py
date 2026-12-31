@@ -9,7 +9,7 @@ from deck_look import (IDS, SIDES, Colours, charts, crossing, drawn_right, faint
                        real_series, save, series_name, series_xml, shapes, val, words_over_words, workbook)
 import deck as D
 from deck import Deck, _slide_items
-from test_deck_look_exhibits_charts import MIX, YEARS, _exhibit, _many, _prs
+from test_deck_look_exhibits_charts import MIX, YEARS, _exhibit, _full, _many, _prs
 
 
 # ------------------------------------------------------------------------------------------------------------- small figures
@@ -204,3 +204,74 @@ def test_names_under_a_chart_stand_level_where_all_fit(tmp_path, part, names, sk
     ax = charts(slide)[0]._chartSpace.find(".//" + qn("c:catAx"))
     step = val(ax, "c:tickLblSkip")
     assert faults == [] and (int(step) > 1 if skip else step is None) and ax.find(qn("c:txPr") + "/" + qn("a:bodyPr")).get("rot") == level
+
+
+# ------------------------------------------------------------------------------------------------------------ small multiples
+def _scales(slide):
+    return {(c.value_axis.minimum_scale, c.value_axis.maximum_scale) for c in charts(slide)}
+
+
+@pytest.mark.parametrize("part,names,series,more", [
+    ("bars", YEARS, {"Leeds": [-3, -2, 1, 4], "Hull": [2, 2, 2, 2], "York": [None, 5, 6, None]}, {}),
+    ("line", YEARS, {"Leeds": [-3, -2, 1, 4], "Hull": [2, 2, 2, 2], "York": [None, 5, 6, None]}, {}),
+    ("bars", ["Rent and power", "Repairs"], {"Leeds": [9, 20], "Hull": [10, -4], "York": [11, 14]}, {"across": True}),
+    ("line", MONTHS, {s: [i + j / 9 for j in range(24)] for i, s in enumerate(["Leeds", "Hull", "York", "Genk"])}, {}),
+    ("bars", MONTHS, {s: [1000 * i + j for j in range(24)] for i, s in enumerate(["Leeds", "Hull", "York", "Genk"])}, {}),
+    ("bars", YEARS, {"Leeds and the four sites that joined it in the spring": [1, 2, 3, 4], "Hull": [2, 3, 4, 5]}, {}),
+    ("bars", YEARS, {"Leeds": [0.1, 5, 9e9, 1], "Hull": [2, 3, 4, 5]}, {"fmt": "#,##0"})],
+    ids=["bars below zero", "lines below zero", "lying", "months", "many columns", "a long name", "billions"])
+@pytest.mark.parametrize("look", SIDES, ids=IDS)
+def test_small_charts_of_every_kind_hold_their_figures(tmp_path, part, names, series, more, look):
+    slide, faults, _ = _exhibit(tmp_path, part, names, series, title="Result, EUR m", wide=True, split=True, **more, **look)
+    given = [v for vs in series.values() for v in vs if v is not None]
+    (low, high), = _scales(slide)
+    assert _full(faults) == [] and len(charts(slide)) == len(series) and low <= min(given) and high >= max(given)
+    assert off_the_page(_prs(slide)) == [] and words_over_words(slide) == []
+    shown = [i for i in _slide_items(_prs(slide)) if i.where.startswith('chart "')]
+    assert sorted(round(i.value / 1e6, 6) for i in shown) == sorted(round(float(v), 6) for v in given) and {i.cur for i in shown} == {"EUR"}
+
+
+def test_the_measure_of_a_small_chart_is_there_and_not_seen(tmp_path):
+    slide, _, _ = _exhibit(tmp_path, "bars", YEARS, _many(6), title="Result, EUR m", wide=True, split=True)
+    colours = Colours(_prs(slide))
+    for chart in charts(slide):
+        title = chart.value_axis.axis_title._element
+        run = title.find(".//" + qn("a:rPr"))
+        assert not chart.value_axis.visible and "".join(t.text for t in title.iter(qn("a:t"))) == "Result, EUR m"
+        assert run.get("sz") == "100" and colours.hex(run.find(qn("a:solidFill"))) == colours.page(slide) and val(title, "c:overlay") == "1"
+    drawn_right(tmp_path, "x.pptx")
+
+
+@pytest.mark.parametrize("rtl", [False, True])
+def test_what_is_marked_in_small_charts_speaks_and_has_a_number_beside_the_name(tmp_path, rtl):
+    from deck_look import circles
+    for part in ("bars", "line"):
+        d = Deck(rtl=rtl)
+        p = d.page("Costs rise at most of the sites, and Leeds is the exception", source="Accounts 2025")
+        a, b = p.body.cols(3, 1)
+        getattr(p, part)(a, YEARS, _many(4), title="Cost, EUR m", split=True, mark=["Leeds", ("2025", "Hull")])
+        p.bullets(b, "Leeds gave up two of its halls", "Hull took over their work in 2025", "York and Genk pay more for power", "The new contract runs until 2029", head="Why")
+        p.numbered = True
+        faults, _ = save(d, tmp_path / "x.pptx")
+        slide = opened(tmp_path / "x.pptx").slides[0]
+        heads = {s.text: s for s in named(slide, "Heading") if s.text in _many(4)}
+        dots = {n: [c for c in at if c.name == "Mark"] for n, at in circles(slide).items()}
+        assert faults == [] and all(len(dots[n]) == 1 for n in (1, 2))
+        for n, name in ((1, "Leeds"), (2, "Hull")):
+            dot, head = dots[n][0], heads[name]
+            wide = D._wide(name, 14, True)
+            edge = head.r - wide if rtl else head.x + wide
+            assert abs(dot.my - head.my) < 0.1 and (0 <= edge - dot.r < 0.2 if rtl else 0 <= dot.x - edge < 0.2), (n, dot.x, edge)
+        if part == "bars":
+            colours, at = Colours(slide.part.package.presentation_part.presentation), charts(slide)
+            loud = point_fill(colours, series_xml(at[0])[0], 0)
+            assert point_fill(colours, series_xml(at[1])[0], 3) == loud != point_fill(colours, series_xml(at[1])[0], 0) == point_fill(colours, series_xml(at[2])[0], 3)
+
+
+def test_thirteen_small_charts_and_a_stack_of_them_are_told(tmp_path):
+    _, faults, _ = _exhibit(tmp_path, "bars", YEARS, {f"Site {c}": [1, 2, 3, 4] for c in "ABCDEFGHIJKLM"}, wide=True, split=True)
+    assert any("13 small charts" in f for f in faults)
+    with pytest.raises(ValueError, match="split=True.*stack"):
+        _exhibit(tmp_path, "bars", YEARS, MIX, stacked=True, split=True)
+    slide, faults, _ = _exhibit(tmp_path, "bars", YEARS, {"Cost": [1, 2, 3, 4]}, split=True)                                  # one series is one chart
+    assert faults == [] and len(charts(slide)) == 1
