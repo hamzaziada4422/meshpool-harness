@@ -469,9 +469,9 @@ def test_the_writer_is_told_where_a_figure_stands_under_another_name():
     from meshpool_harness import deck_trace as DT
     figure = {"slide": 2, "shown": "EUR 2.9m", "label": "Research cost", "told": False}
     said = lambda **more: DT.tell({"files": [{"file": "d.pptx", "figures": {"tell": [{**figure, **more}], "sources": [{"kind": "file", "name": "f.md"}], "why_unread": []}}]})
-    assert "none of the sources (f.md), and" in said() and "under the name that they have on the slide" not in said()
+    assert "not found under the name they have on the slide (looked at: f.md), and" in said() and "none of the sources" not in said()
     told = said(near='EUR 2.9m is in f.md for another one: line 1, "Marketing cost EUR 2.9m."')
-    assert "Marketing cost EUR 2.9m." in told and "none of the sources (f.md) under the name that they have on the slide" in told
+    assert "Marketing cost EUR 2.9m." in told and "not found under the name they have on the slide (looked at: f.md)" in told
 
 
 def test_an_assumption_beside_another_value_in_a_source_is_said_in_the_line():

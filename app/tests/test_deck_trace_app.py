@@ -528,6 +528,9 @@ LINES = [(dict(total=43, done=43), "43 figures traced.", True),
          (dict(total=43, done=0, source=False), "The figures were not traced: there was no source to compare them with.", False),
          (dict(total=43, done=0, source=False, unread=["a.xlsx"]), "The figures were not traced. a.xlsx could not be read.", False),
          (dict(total=43, done=43, unread=[f"{k}.xlsx" for k in "abcdef"]), "a.xlsx could not be read. b.xlsx could not be read. c.xlsx could not be read. 3 more files could not be read.", False),
+         (dict(total=43, done=41, slides=[4], open_slides=[4], left_out=["a.xlsx"]), "41 of 43 figures traced. Look at slide 4. a.xlsx was left out, because it takes too long.", False),
+         (dict(total=43, done=43, unread=["a.xlsx"], left_out=[f"{k}.xlsx" for k in "bcdef"]), "a.xlsx could not be read. b.xlsx was left out, because it takes too long. c.xlsx was left out, because it takes too long. d.xlsx was left out, because it takes too long. 2 more files were left out, because it takes too long.", False),
+         (dict(total=43, done=0, source=False, left_out=["a.xlsx"]), "The figures were not traced. a.xlsx was left out, because it takes too long.", False),
          (dict(total=43, done=43, partly=["a.pdf"]), "43 figures traced. a.pdf could only be read in part.", False),
          (dict(total=43, done=43, differ=[([2], "a.md", "b.md")]), "Two sources differ on slide 2: a.md was used, not b.md.", False)]
 

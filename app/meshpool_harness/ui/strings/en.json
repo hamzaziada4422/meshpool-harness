@@ -1997,6 +1997,8 @@
  "chk.unread": "could not be read",
  "chk.unread_part": "could only be read in part",
  "chk.unread_more": "{n} more files could not be read",
+ "chk.left_out": "was left out, because it takes too long",
+ "chk.left_more": "{n} more files were left out, because it takes too long",
  "chk.part_more": "{n} more files could only be read in part",
  "chk.differ_slides": "Two sources differ on slides",
  "chk.differ_slide": "Two sources differ on slide",

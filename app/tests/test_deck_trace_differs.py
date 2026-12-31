@@ -120,7 +120,7 @@ def test_a_figure_that_a_second_file_gives_is_not_in_none_of_the_sources(home):
     sent = [str(_csv(work)), str(_csv(work, "After the audit revenue for 2026 comes out at EUR 8.8m.\n", "audit.md"))]
     _hand(work / "Year.pptx", BAD)
     msg = _gate(home, sent, "n2").step("Done.")
-    assert "audit.md" in msg and "8.94" in msg and "none of the sources" not in msg, msg
+    assert "audit.md" in msg and "8.94" in msg and "were not found" not in msg, msg
 
 
 # ------------------------------------------------------------------------------- where the match is open
@@ -208,3 +208,23 @@ def test_the_same_deck_gets_the_same_answer_in_every_start_of_python(here):
         assert r.returncode == 0, r.stderr
         got.add(r.stdout)
     assert len(got) == 1 and "32.4" in next(iter(got)), got
+
+
+# ------------------------------------------------------------------------------- what the writer reads of the sources
+def _reads(why_unread=(), sources=(("file", "hr.xlsx"),), partly=()):
+    figure = {"slide": 2, "shown": "385", "label": "عدد الموظفين", "told": False}
+    return DT.tell({"files": [{"file": "d.pptx", "figures": {"tell": [figure], "sources": [{"kind": k, "name": n} for k, n in sources], "why_unread": [list(x) for x in why_unread], "partly": list(partly)}}]})
+
+
+def test_a_figure_that_was_not_found_is_not_said_to_be_in_no_source():
+    """Nine headcounts of an Arabic deck stood in the English workbook, and the writer read that they stand in none of the sources."""
+    said = _reads()
+    assert "were not found under the name they have on the slide (looked at: hr.xlsx)" in said and "none of the sources" not in said and "Not looked at" not in said
+
+
+def test_files_left_out_for_time_are_listed_apart():
+    said = _reads([("big1.xlsx", DT._TOO_SLOW), ("big2.xlsx", DT._TOO_SLOW), ("old.xlsx", "is locked with a password")], [("file", "hr.xlsx"), ("folder", "big1.xlsx"), ("folder", "big2.xlsx"), ("folder", "old.xlsx")])
+    assert "(looked at: hr.xlsx)" in said and "Not looked at: big1.xlsx, big2.xlsx. Left out, because it takes too long" in said and "old.xlsx is locked with a password." in said
+    alone = _reads([("big1.xlsx", DT._TOO_SLOW)], [("folder", "big1.xlsx")])
+    assert "have no source: no file could be looked at" in alone and "Not looked at: big1.xlsx." in alone
+    assert "have no source: no file was given for them" in _reads((), ())

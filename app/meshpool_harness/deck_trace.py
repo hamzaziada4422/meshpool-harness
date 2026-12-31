@@ -37,7 +37,8 @@ LYING = (*BOOKS, ".csv", ".tsv", ".docx", ".md", ".txt", ".pdf", ".html", ".htm"
 EXACT = (".eml", ".msg", ".odt", ".rtf")                       # read in full by docread; an old workbook is cut after some rows
 MAX_LYING, MAX_LYING_MB, MAX_ALL_MB, MAX_DIRS = 20, 20, 60, 400
 LYING_S = 5.0                                                  # seconds of one look for the files that merely lie in the folder: a turn has two, as a rule
-_TOO_SLOW = "was left out: it takes too long to be read at the end of a turn"
+_LEFT_OUT = "was left out, because "                            # not begun or not finished, to save time: the file itself may be sound
+_TOO_SLOW = _LEFT_OUT + "it takes too long to be read at the end of a turn"
 MAX_SCAN = 12                                                  # pages of a scan read here: the end of a turn must end
 QUALIFIES = 3                                                  # figures found by name before a file that merely lies there may accuse
 _OLD_KIND = "is of a kind that can't be read here"             # deck.py's words for a file it has no reader for
@@ -281,7 +282,7 @@ def _lying(root: Path, beside: Path, unread: list) -> list[Path]:
         except OSError:
             continue
         if size > MAX_LYING_MB * 1_000_000 or size > room or len(out) >= MAX_LYING:
-            unread.append((p.name, "is too large to be read at the end of a turn" if size > MAX_LYING_MB * 1_000_000 else "was left out: there are many files in the folder", False))
+            unread.append((p.name, _LEFT_OUT + ("it is too large to be read at the end of a turn" if size > MAX_LYING_MB * 1_000_000 else "there are many files in the folder"), False))
             continue
         room -= size
         out.append(p)
@@ -447,7 +448,7 @@ def _read_picture(p: Path, ext: str, src: _Src) -> tuple[list, str]:
         from meshpool_harness import pdfium_lock as PL
         n = PL.page_count(p)
         if n > MAX_SCAN:
-            return [], f"is a scan of {n} pages, too long to be read at the end of a turn"
+            return [], f"{_LEFT_OUT}a scan of {n} pages takes too long to be read at the end of a turn"
         pages = [(i + 1, _no_head(ocr.describe(img, f"page {i + 1}"))) for i, img in ocr.pdf_page_images(p, list(range(n)))]
     out = [_Src(p, "ocr", False, t, f"{src.name}, page {n}" if n else f"{src.name}, the picture", place=f"page {n}" if n else "the picture")
            for n, t in pages if re.search(r"\d", t)]
@@ -700,10 +701,11 @@ def _figures(mod, deck: Path, rel: str, got: _Found, since: float, before: _Befo
     unread = list(dict.fromkeys(unread))
     say = [n for n, _, named in unread if named or not all_found and not any(s.named for s in usable)]
     say = [n for n in say if "proves nothing" not in next(w for m, w, _ in unread if m == n)]
+    left_out = [n for n in say if n not in some and any(m == n and w.startswith(_LEFT_OUT) for m, w, _ in unread)]
     has_facts = bool(tr.traced or tr.differs) or any(s.how != "chat" for s in usable)
     return {"total": tr.total, "traced": len(tr.traced), "differs": len(tr.differs), "untraced": len(tr.untraced), "passed": tr.passed, "slides": list(tr.slides),
-            "open_slides": sorted({x.item.slide for x in tr.untraced}), "source": has_facts, "unread": [n for n in say if n not in some],
-            "partly": [n for n in say if n in some], "why_unread": [[n, w] for n, w, _ in unread], "differ": [[sorted(set(v)), a, b] for (a, b), v in differ.items()],
+            "open_slides": sorted({x.item.slide for x in tr.untraced}), "source": has_facts, "unread": [n for n in say if n not in some and n not in left_out],
+            "left_out": left_out, "partly": [n for n in say if n in some], "why_unread": [[n, w] for n, w, _ in unread], "differ": [[sorted(set(v)), a, b] for (a, b), v in differ.items()],
             "pages": [pages[n] for n in sorted(pages)], "ours": before.chats, "rows": rows, "fails": differs, "tell": tell, "lines": lines, "rel": rel,
             "sources": [{"name": s.name, "path": str(s.path or ""), "kind": s.how, "may_accuse": s.accuse} for s in srcs]}
 
@@ -781,8 +783,7 @@ def _look(decks: list, root: Path, since: float, sent, words: str, heard, scope:
             if res is None:
                 res = _figures(mod, deck, f["file"], got, since, then)
                 res["sha"] = _sha256(deck)
-                late = {n for n, why in res["why_unread"] if why == _TOO_SLOW}
-                if not set(res["unread"]) - late:              # what could not be read may be readable at the next look
+                if not res["unread"]:                          # what could not be read may be readable at the next look
                     with _LOCK:
                         _DONE[sign] = res
                         while len(_DONE) > 8:
@@ -856,7 +857,7 @@ def recheck(report: dict | None, root, look_again, session_dir) -> bool:
 def tell(report: dict) -> str:
     """What the writer is told, once, of the figures that were not found ("" for none). What stood in the deck before this turn, what an
     earlier turn was told, and what the slides engine drew are left out."""
-    lines, more, unread, names, theirs, stand, chat, near, more_there = [], 0, [], [], [], [], False, False, 0
+    lines, more, unread, left, names, theirs, stand, chat, more_there = [], 0, [], [], [], [], [], False, 0
     for f in (report or {}).get("files") or []:
         g = f.get("figures") or {}
         if f.get("engine_built") or not g.get("tell"):
@@ -867,12 +868,13 @@ def tell(report: dict) -> str:
         stand += [f"- {f['file']}, slide {x['slide']}: {x['shown']} ({x['label']}): {x['near']}" for x in there[:12]]
         more_there += max(0, len(there) - 12)
         lines += [f"- {f['file']}, slide {x['slide']}: {x['shown']} ({x['label']})" + (f": {x['near']}" if x.get("near") else "") for x in rest[:12]]
-        near = near or any(x.get("near") for x in rest[:12])
         theirs += [f"- {f['file']}, slide {x['slide']}: {x['shown']} ({x['label']})" for x in said[:12]]
         more += max(0, len(rest) - 12)
         chat = chat or any(s["kind"] == "chat" for s in g["sources"])
-        unread += [f"{n} {w}." for n, w in g["why_unread"] if f"{n} {w}." not in unread]
-        names += [s["name"] for s in g["sources"] if s["kind"] != "chat" and s["name"] not in names]
+        away = [(n, w) for n, w in g["why_unread"] if n not in g["partly"]]
+        left += [n for n, w in away if w.startswith(_LEFT_OUT) and n not in left]
+        unread += [f"{n} {w}." for n, w in g["why_unread"] if (n, w) not in away or not w.startswith(_LEFT_OUT) if f"{n} {w}." not in unread]
+        names += [s["name"] for s in g["sources"] if s["kind"] != "chat" and s["name"] not in names and s["name"] not in dict(away)]
     own = ["The numbers of these figures are in the person's message, so keep them. Only check that each stands beside the right name and unit, and name the person as the source:",
            *theirs] if theirs else []
     if stand:
@@ -881,10 +883,10 @@ def tell(report: dict) -> str:
     if not lines:
         return "\n".join(own)
     looked = [*names[:6], *(["others"] if len(names) > 6 else []), *(["the person's message"] if chat else [])]
-    where = f"in none of the sources ({', '.join(looked)})" if names or chat else "in no source: no file was given for them"
-    if near and (names or chat):
-        where += " under the name that they have on the slide"
-    return "\n".join([f"These figures on the slides stand {where}, and no sum or assumption is stated for them:", *lines, *([f"- and {more} more"] if more else []), *unread[:4],
+    where = f"were not found under the name they have on the slide ({'looked at: ' + ', '.join(looked)})" if looked else "have no source: no file could be looked at" if left or unread else "have no source: no file was given for them"
+    if left:
+        unread.insert(0, f"Not looked at: {', '.join(left[:6])}{f' and {len(left) - 6} more' if len(left) > 6 else ''}. Left out, because it takes too long to read at the end of a turn.")
+    return "\n".join([f"These figures on the slides {where}, and no sum or assumption is stated for them:", *lines, *([f"- and {more} more"] if more else []), *unread[:5],
                       "Look each one up. If you mistyped it, correct it. If you worked it out, write how on the slide or in the source line. If it is an assumption or an "
                       "estimate, say so there. If it comes from somewhere else, name that. If you know none of this, ask the person where it comes from, or say on the slide that it is an assumption. Never make up a source.", *own])
 
@@ -991,4 +993,4 @@ def close(report: dict, session_dir) -> None:
                 _stop(e)
                 swallowed(e, "deck_trace.record")
         if g["total"]:
-            CK.traced(name, g["total"], g["traced"], g["slides"] if g["source"] else [], g["open_slides"], g["source"], g["unread"], g["partly"], g["differ"], g["lines"], g.get("passed", False))
+            CK.traced(name, g["total"], g["traced"], g["slides"] if g["source"] else [], g["open_slides"], g["source"], g["unread"], g["partly"], g["differ"], g["lines"], g.get("passed", False), g.get("left_out", ()))

@@ -475,7 +475,7 @@ def test_files_that_merely_lie_there_do_not_hold_up_the_end_of_a_turn(home, monk
     DT._DONE.clear()
     DT.look(report, work, since, sent=[])
     got = report["files"][0]["figures"]
-    assert got["traced"] == 0 and len(got["unread"]) == 4                       # nothing else to hold it against: the person reads which were not read
+    assert got["traced"] == 0 and len(got["left_out"]) == 4 and got["unread"] == []          # nothing else to hold it against: the person reads which were left out, and not that they cannot be read
     DT.look(report, work, since, sent=[str(work / "books.xlsx")])
     assert report["files"][0]["figures"]["traced"] == 8                         # a file that somebody named is read to its end
 
@@ -773,7 +773,7 @@ def test_played_through_the_agent_a_model_that_ignores_not_traced_is_told_once(h
     _hand(home / "made.pptx", words=OTHERS)
     make = ["bash", "-c", f"cp '{home / 'made.pptx'}' Year.pptx"]
     reply, seen, a = _played(home, monkeypatch, "p3", [make, "Done: Year.pptx.", "Done: Year.pptx."], "Make a deck from accounts.csv")
-    back = [x for x in seen if "stand in none of the sources" in x]
+    back = [x for x in seen if "were not found under the name they have on the slide" in x]
     assert len(back) == 1 and "37%" in back[0] and "slide 2" in back[0], back
     assert "8 of 9 figures traced. Look at slide 2." in CK.summary("p3")["line"]
     assert (Path(a.dir) / "figures" / "Year.json").is_file() and sorted(p.name for p in work.iterdir()) == ["Year.pptx", "accounts.csv"]
