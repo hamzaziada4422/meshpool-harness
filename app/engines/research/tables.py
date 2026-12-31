@@ -121,10 +121,23 @@ def _chars(page) -> list[tuple]:
             if raw.FPDFText_GetMatrix(tp.raw, i, m):              # the size it is printed in: the boxes of some fonts are twice as high
                 h = 1.2 * raw.FPDFText_GetFontSize(tp.raw, i) * math.hypot(m.c, m.d) or h
             last = ways.setdefault(way, [])
-            last += [(x0, x1, base, k, abs(h), False) for k in unicodedata.normalize("NFKC", c)]
+            last += [(x0, x1, base, k, abs(h), False) for k in (c if unicodedata.category(c) == "No" else unicodedata.normalize("NFKC", c))]          # 3½ is not 31⁄2
     finally:
         tp.close()
-    return max(ways.values(), key=len, default=[])
+    return _apart(max(ways.values(), key=len, default=[]))
+
+
+def _apart(chars: list) -> list:
+    """Latin letters drawn as one shape (ti, ff) have one place between them: each gets its share of it. Arabic ones are sorted in page_lines."""
+    out, a = [], 0
+    while a < len(chars):
+        b = a + 1
+        while b < len(chars) and chars[b][:3] == chars[a][:3] and chars[b - 1][3].isalpha() and chars[b][3].isalpha() and not _AR.search(chars[b][3] + chars[a][3]):
+            b += 1
+        x0, wide = chars[a][0], (chars[a][1] - chars[a][0]) / (b - a)
+        out += [(x0 + k * wide, x0 + (k + 1) * wide, *c[2:]) for k, c in enumerate(chars[a:b])] if b - a > 1 else chars[a:b]
+        a = b
+    return out
 
 
 def _read(chars: list) -> str:
@@ -140,6 +153,15 @@ def _read(chars: list) -> str:
 def _brackets(s: str) -> str:
     """Brackets are mirrored where a line runs from the right: ")750(" is (750)."""
     return s.translate({40: ")", 41: "("}) if 0 <= s.find(")") < s.find("(") else s
+
+
+def _phrases(words: list[str]) -> str:
+    """The words of a line that runs from the right, with the brackets round several of them turned as well: ")after the discount("."""
+    single = [bool(re.search(r"\([^()]*\)", w)) for w in words]
+    rest = "".join(re.sub(r"[^()]", "", w) for w, done in zip(words, single) if not done)
+    if rest.startswith(")") and rest.endswith("("):
+        words = [w if done else w.translate({40: ")", 41: "("}) for w, done in zip(words, single)]
+    return " ".join(words)
 
 
 def _signs(line: list) -> list:
@@ -172,7 +194,7 @@ def in_order(words: list[Word]) -> str:
         run = []
         if t is not None:
             out.append(t)
-    return " ".join(out)
+    return _phrases(out)
 
 
 def page_text(page) -> str:
@@ -182,9 +204,23 @@ def page_text(page) -> str:
 _PAGE = re.compile(r"(?m)^(## Page (\d+))$\n")
 
 
+def _ordered(body: str, new: str) -> bool:
+    """Whether this text of a page is in the order it is read in, going by the same page read from the places of its letters: the same figures, the same
+    words, and words that follow each other the same way."""
+    a, b = (unicodedata.normalize("NFKC", x) for x in (body, new))
+    figure = re.compile(rf"(?:{_EAST.pattern}|\d)(?:[-/.,:\u066b\u066c]?(?:{_EAST.pattern}|\d))*")
+    if sorted(figure.findall(a)) != sorted(figure.findall(b)):
+        return False
+    here, there = (["".join(re.findall(r"\w", w)) for w in x.split()] for x in (a, b))
+    words, pairs, ours = set(here), set(zip(here, here[1:])), [w for w in there if len(w) > 1 and _AR.search(w)]
+    if sum(w in words for w in ours) < 0.9 * len(ours):
+        return False
+    return sum((x, y) in pairs for x, y in zip(there, there[1:]) if x != y) >= sum((y, x) in pairs for x, y in zip(there, there[1:]) if x != y)
+
+
 def in_reading_order(path, text: str) -> str:
-    """docread's text of a PDF, with every page of Arabic text or digits read again from where its letters stand. A page is changed only when both
-    readings hold the same digits. A scanned page (its heading says so) stays."""
+    """docread's text of a PDF, with every page of Arabic text or digits read again from where its letters stand. A page that is in order stays
+    as it is, letter for letter, and one is changed only when both readings hold the same digits. A scanned page (its heading says so) stays."""
     from meshpool_harness import pdfium_lock as PL
     bits = _PAGE.split(text)
     todo = [k for k in range(1, len(bits), 3) if _AR.search(bits[k + 2]) or _EAST.search(bits[k + 2])]
@@ -198,7 +234,7 @@ def in_reading_order(path, text: str) -> str:
                 new = page_text(page)
             finally:
                 page.close()
-            if sorted(re.findall(r"\d", new)) == sorted(re.findall(r"\d", body)) and len(re.sub(r"\W", "", new)) >= 0.9 * len(re.sub(r"\W", "", body)):
+            if not _ordered(body, new) and sorted(re.findall(r"\d", new)) == sorted(re.findall(r"\d", body)) and len(re.sub(r"\W", "", new)) >= 0.9 * len(re.sub(r"\W", "", body)):
                 bits[k + 2] = new + ("" if sep else "\n") + sep + rest
     return bits[0] + "".join(f"{bits[k]}\n{bits[k + 2]}" for k in range(1, len(bits), 3))
 
