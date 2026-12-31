@@ -170,6 +170,8 @@ class _Sources:
             y = next(iter(row.values()), None)
             if len(row) == 1 and isinstance(y.v, str) and W.names_source(y.v.partition(":")[0]) and ":" in y.v:
                 return Source(" ".join(y.v.partition(":")[2].split()), y.where, date=_day(y.v), **_place([y.v]))
+            if (gap or len(row) > 1) and row and not any(z.num or z.f for z in row.values()) or r in self.b.head_rows.get(x.sheet, {}):
+                break                                          # the title or the headings of the next table
             gap = gap + 1 if not row else 0
             if gap > 1:
                 break
