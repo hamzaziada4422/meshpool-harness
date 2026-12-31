@@ -175,8 +175,9 @@ def test_an_input_that_nothing_uses_is_still_asked_about(tmp_path):
     assert [(r, w, level) for r, w, level, _ in told(tmp_path, with_tolerance("0.01", [("Clubs", 14, "Club list")]))] == [("dead_input", "Inputs!B7", "question")]
 
 
-# ---------------------------------------------------------------- error values
+# ---------------------------------------------------------------- error values, and what this LibreOffice doesn't know
 SALES = rows(1, ("Region", "Sales"), ("North", 10), ("South", 20), ("North", 35), ("East", 5))
+LOOK = '=_xlfn.XLOOKUP("South",Data!A2:A5,Data!B2:B5)'
 
 
 def at_the_end(tmp_path, *lines):
@@ -193,3 +194,24 @@ def test_a_circle_hides_no_other_error(tmp_path):
     found, gate, _ = at_the_end(tmp_path, ("Total", "=SUM(Data!B2:B5)"), ("Loop", "=B4+1"), ("Loop back", "=B3*2"), ("Lost", "=#REF!*2"), ("After the loop", "=B4+B2"), ("Average", "=B2/Data!C9"))
     assert sorted(w for w, _ in found) == ["Model!B5", "Model!B7"], found
     assert len(gate) == 2 and any("Model!B5" in m and "#REF!" in m for m in gate) and any("Model!B7" in m and "#DIV/0!" in m for m in gate), gate
+
+
+@pytest.mark.parametrize("bare, right", [
+    ('=MAXIFS(Data!B2:B5,Data!A2:A5,"North")', '=_xlfn.MAXIFS(Data!B2:B5,Data!A2:A5,"North")'), ('=XLOOKUP("South",Data!A2:A5,Data!B2:B5)', LOOK),
+    ("=SUM(FILTER(Data!B2:B5,Data!B2:B5>9))", "=SUM(_xlfn._xlws.FILTER(Data!B2:B5,Data!B2:B5>9))"), ("=LET(x,2,x+1)", "_xlfn.LET(...)")])
+def test_a_function_without_its_prefix_is_an_error(bare, right, tmp_path):
+    found, gate, no = at_the_end(tmp_path, ("Total", "=SUM(Data!B2:B5)"), ("Measured", bare), ("Share", "=B3/B2"), ("Rest", "=B2-B3"))
+    assert [w for w, _ in found] == ["Model!B3"] and right in found[0][1] and "doesn't know" not in no, (found, no)
+    assert len(gate) == 1 and right in gate[0], gate
+
+
+def test_a_function_that_only_this_libreoffice_lacks_is_no_fault(tmp_path):
+    found, gate, no = at_the_end(tmp_path, ("Total", "=SUM(Data!B2:B5)"), ("Look up", LOOK), ("Share", "=B3/B2"), ("Rest", "=B2-B3"))
+    if "XLOOKUP" in no:                                            # a LibreOffice from 24.8 on works it out
+        assert "doesn't know XLOOKUP" in no
+    assert found == [] and gate == [], (found, gate)
+
+
+def test_a_function_that_excel_does_not_have_is_told_in_a_new_workbook(tmp_path):
+    _, gate, _ = at_the_end(tmp_path, ("Total", "=SUM(Data!B2:B5)"), ("Price", '=BDP("x")'), ("Share", "=B3/B2"), ("Rest", "=B2-B3"))
+    assert len(gate) == 1 and "#NAME?" in gate[0], gate

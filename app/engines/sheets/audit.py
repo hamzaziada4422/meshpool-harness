@@ -19,6 +19,7 @@ from engines.sheets import words as W
 from engines.sheets.graph import Book, Cell, _far, is_check, once, verdict, walk
 from engines.sheets.logic import show
 from meshpool_harness import xl_cells as XC
+from meshpool_harness import xl_functions
 from meshpool_harness.core.swallowed import swallowed
 
 MOVED = ("check that can never fail", "limit compared the wrong way round")      # the kinds that need the model worked out again
@@ -66,7 +67,8 @@ _OF_THE_GATE = frozenset(("error_value", "package", "balance", "limit_missed", "
 def points(path, rules: list | None = None, seconds: float | None = None, errors: dict | None = None) -> tuple:
     """(findings, what could not be tested, what follows from them) for the finish gate (office_finish): the same list as report() gives, but for what the
     rules of the gate say of a file themselves. `rules`: what validate_xlsx found in this very file, for a caller that has run it. `seconds`: what the look may take (shake.examine).
-    `errors` is filled with the error values, for a gate whose own rules tell too much of them: "told" (the findings)."""
+    `errors` is filled with the error values, for a gate whose own rules tell too much of them: "told" (the findings), "unknown" (functions that this LibreOffice
+    doesn't have, though the file is right) and "bare" (one lacks its prefix)."""
     seen = shake.examine(str(path), seconds=seconds)
     if not seen.formulas or seen.wb is None:
         return seen.found, seen.note, []
@@ -74,7 +76,7 @@ def points(path, rules: list | None = None, seconds: float | None = None, errors
     one = _Audit(Path(path), seen, out, rules)
     one.look()
     if errors is not None and one.b is not None and not one.none:
-        errors.update(told=[f for f in one.found if f["rule"] == "error_value"])
+        errors.update(told=[f for f in one.found if f["rule"] == "error_value"], unknown=out.get("unknown") or [], bare=bool(out.get("bare")))
     return [f for f in one.found if f["rule"] not in _OF_THE_GATE], seen.note, out["follows"]
 
 
@@ -246,20 +248,29 @@ class _Audit:
             elif x.where in named or x.f and re.search(r"(?i)\bNA\(\s*\)", x.f) and str(x.v) == "#N/A" or x.key in {y.key for y in b.reads(x)}:
                 continue                                             # said already; meant so; a circle, which has a finding of its own
             elif str(x.v) == "#NAME?" and x.f and (fs := XC.unknown_functions(x.f)):
+                bare = [f for f in XC.own_functions(x.f) if xl_functions.prefix(f)]
                 own = [f for f in XC.own_functions(x.f) if _meant(f)]
-                if own:
+                if bare:
+                    groups[x.sheet, "bare", bare[0], _shape(x)].append(x)
+                elif own:
                     groups[x.sheet, "misspelled", own[0], _shape(x)].append(x)
                 else:
                     unknown[", ".join(fs[:3])].append(x)
             else:
                 groups[x.sheet, str(x.v), "", _shape(x)].append(x)
         for (_, code, fn, _), xs in groups.items():
-            x = xs[0]
-            if fn:
+            x, fix = xs[0], ""
+            if code == "bare":
+                pre, fix = xl_functions.prefix(fn), xl_functions.prefixed(x.f)
+                said, why = f"{x.f[:80]} shows {x.v}", f"{fn} stands in the file without the {pre} that Excel keeps before it, so Excel shows {x.v} too"
+                should = f"Write it to the file as {fix}" if fix else f"Write it to the file as {pre}{fn}(...), with _xlpm. before each name that it defines"
+            elif fn:
                 said, why, should = f"{x.f[:80]} shows {x.v}", f"Excel has no function {fn}", f"Write {_meant(fn)}"
             else:
                 said, why, should = f"{x.f[:80]} shows {x.v}" if x.f else f"{x.v} is typed here", *self._cause(x)
             self.say("error_value", "error value", [y.key for y in xs], said, why, should, hit=self._hit([y.key for y in xs]))
+            self.out["bare"] = self.out.get("bare") or code == "bare"
+        self.out["unknown"] = [fs for fs, xs in unknown.items() if not all(XC.own_functions(x.f) for x in xs)]      # an add-in's function may be a made-up one: the gate asks
         for fs, xs in unknown.items():
             self.left(f"{_n(len(xs), 'formula')} with {fs}", f"the program that recalculates here doesn't know {fs}, so {XC.cells_text([(x.sheet, x.at) for x in xs])} and what rests on "
                       f"{'it' if len(xs) == 1 else 'them'} have no figure here. That is no fault of the workbook")

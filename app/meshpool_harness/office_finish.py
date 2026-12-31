@@ -555,17 +555,18 @@ def audited(root, changed_files) -> list[dict]:
 
 def _one_cause(found: list, follows: list, out: dict, broken: list = (), errors: dict | None = None) -> list:
     """A slip is one point: an error value or a balance that is off because of it, by the rules of the workbook, is not a second one. follows: what is
-    gone once the known repairs are made (audit.follow). The rules tell every cell that shows an error. Where a circle or a repair
-    accounts for some of them, the audit's own list takes their place (errors, returned), and it holds all the others."""
+    gone once the known repairs are made (audit.follow). The rules tell every cell that shows an error. Where a circle, a repair or a function that is
+    missing here accounts for some of them, the audit's own list takes their place (errors, returned), and it holds all the others."""
     rules, gone, errors, told = {f["rule"] for f in found if f["level"] == "fault"}, " ".join(follows), errors or {}, []
     if "balance that" in gone or "totals that have to be equal" in gone or "not_equal" in rules:
         out["fails"] = [x for x in out["fails"] if x["rule"] != "X3"]
-    if "told" in errors and ("error value" in gone or rules & {"circular", "circle"}) and any(x["rule"] == "X5" for x in out["fails"]):
+    if "told" in errors and ("error value" in gone or rules & {"circular", "circle"} or errors["unknown"] or errors["bare"]) and any(x["rule"] == "X5" for x in out["fails"]):
         at = [(f.get("check"), {(f.get("sheet"), c) for c in f.get("cells") or [f.get("cell")]}, " ".join(str(f.get("message")).split())[:300]) for f in broken if f.get("rule") == "X5"]
         shows = {c for check, cells, _ in at if check == "error_value" for c in cells}
         said = {text for _, cells, text in at if cells <= shows}
         out["fails"] = [x for x in out["fails"] if not (x["rule"] == "X5" and x["message"] in said) and x["rule"] != "sheets:formula_error"]
         told = [{**f, "level": "fault"} for f in errors["told"]]
+        out["unchecked"] += [f"formula values: the LibreOffice on this computer doesn't know {fs}" for fs in errors["unknown"]]
     if any(f["rule"] == "check_fails" for f in found) or "check that fails" in gone:
         out["fails"] = [x for x in out["fails"] if not (x["rule"] == "X12" and x.get("check") == "checks_failing") and x["rule"] != "sheets:check_not_tying"]
     hollow = {c for f in found if f["rule"].startswith("check_") for c in f.get("cells") or [f["where"]]}
