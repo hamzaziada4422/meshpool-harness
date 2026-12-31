@@ -260,7 +260,7 @@ def spread(fins, into, out, map: dict | None = None) -> dict:
     else:
         for x in off:
             notes.append(f"{x['line']} {x['year']} is {x['theirs']:,.10g} here and {x['printed']:,.10g} in the print ({x['where']}), a difference of {x['difference']:,.10g}. What is missing?")
-    lone = [ln.label for ln in lines if ln.total and not ln.made_of and not W.names_check(ln.label)]
+    lone = [ln.label for ln in lines if ln.total and not ln.made_of and not W.names_check(ln.label) and (left or ln.label not in without)]
     if lone:
         notes.append(f"No total with this name is printed, so there was nothing to compare: {_list(lone)}.")
     missing = sorted(y for y in years if not any(y in r.fin.years for r in reports)) or []
