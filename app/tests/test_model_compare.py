@@ -427,6 +427,12 @@ def test_the_files_break_a_limit_or_are_missing(MC):
     assert MC._faults(key, [{"file": "a.docx", "pages": 3}]) == ["the document has 3 pages, the limit is 2", "no workbook was made"]
 
 
+def test_an_estimate_without_a_price_is_not_nought():
+    r = cli("--estimate", "--model", "tin-unknown", "--judge", "oak-unknown")
+    assert r.returncode == 0 and "0.00 USD" not in r.stdout.splitlines()[-1]
+    assert "No total: no price here for tin-unknown, oak-unknown." in r.stdout
+
+
 def test_the_estimate_calls_nothing_and_says_how_it_was_reckoned(MC):
     r = cli("--estimate", "--model", next(iter(json.loads((KIT.parent / "app" / "defaults" / "prices.json").read_text(encoding="utf-8"))["models"])))
     assert r.returncode == 0 and "Counted in live runs" in r.stdout and "about" in r.stdout and "USD" in r.stdout

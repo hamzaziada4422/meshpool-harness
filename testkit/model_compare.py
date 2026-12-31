@@ -738,7 +738,7 @@ def estimate(names: list[str], judge_name: str, only: list[str], pages: int = 10
     lines.append(f"One model, {len(only)} pieces: about {ci[0]:.0f} calls, {ci[1] / 1e6:.1f} m tokens in, {ci[2] / 1e6:.2f} m out; with the longest run of each kind {top[0]} calls.")
     seen = [r for r in _read(R / "docs" / "plan" / "look" / "live" / "before" / "results.json", []) if r.get("cost_as_reported")]
     lines.append(f"In {len(seen)} of those runs the service's own count came to {sum(r['cost_as_reported'] for r in seen) / sum(r['cost'] for r in seen):.0%} of the cost reckoned this way, so the bill is likely lower. The cap uses the higher one.")
-    total = 0.0
+    total, unknown = 0.0, [n for n in [*names, *([judge_name] if judge_name else [])] if not LR.prices(n)]
     for n in names:
         rows = LR.prices(n)
         if not rows:
@@ -756,7 +756,8 @@ def estimate(names: list[str], judge_name: str, only: list[str], pages: int = 10
         lines.append(f"  the judge {judge_name}, for each model: {calls} calls with {pics} pictures ({pages} pages a piece is a guess)" +
                      (f", about {each:.2f} USD" if each is not None else ": no price in the list"))
         total += (each or 0) * len(names)
-    lines.append(f"Together about {total:.2f} USD. live_run.py lets at most {LR.MAX_BUDGET - LR.MARGIN:.2f} USD through on its one ledger, and {LR.Ledger(LR.main_ledger()).spent():.2f} of it is spent.")
+    gap = f"no price here for {', '.join(unknown)}"
+    lines.append((f"Together about {total:.2f} USD" + (f" ({gap})" if unknown else "") if total else f"No total: {gap}") + f". live_run.py lets at most {LR.MAX_BUDGET - LR.MARGIN:.2f} USD through on its one ledger, and {LR.Ledger(LR.main_ledger()).spent():.2f} of it is spent.")
     return "\n".join(lines)
 
 
