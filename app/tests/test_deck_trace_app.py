@@ -268,6 +268,17 @@ def test_the_line_is_said_in_arabic_too(home):
         assert not re.search(r"[A-Za-z]{3,}", re.sub(r"\S+\.pptx|PowerPoint", "", _said_in_arabic(line))), _said_in_arabic(line)
 
 
+def test_every_sentence_on_the_count_is_said_in_arabic_too():
+    """"model.xlsx has another figure than slides 2 and 3, where it is worked out or assumed" had no string, and came out half in English."""
+    from meshpool_harness import checks
+    base = {"source": True, "total": 7, "done": 7, "slides": [], "differ": [], "unread": []}
+    for more in ({}, {"done": 5, "slides": [4]}, {"done": 4, "slides": [2, 3, 7]}, {"total": 1, "done": 1}, {"total": 1, "done": 0, "slides": [2]}, {"source": False}, {"source": False, "unread": [("a.pdf", "x")]},
+                 {"differ": [([2], "", "b.xlsx")]}, {"differ": [([2, 3], "", "b.xlsx")]}, {"differ": [([2], "a.csv", "b.csv")]}, {"differ": [([2, 3, 4], "a.csv", "b.csv"), ([5], "", "b.csv")]}):
+        line = checks._traced_said({**base, **more})
+        said = _said_in_arabic(line)
+        assert not re.search(r"[A-Za-z]{3,}", re.sub(r"\b[ab]\.(?:xlsx|csv)", "", said)), (line, said)
+
+
 @pytest.mark.parametrize("lang", ["en", "ar"])
 def test_the_person_is_told_which_slides_hold_a_wrong_figure(home, lang):
     work = home / "work"
