@@ -283,6 +283,7 @@ def _other_words(old: Counter, new: Counter) -> bool:
 def _text_fault(a, b, off, groups: list) -> str:
     """What is wrong with the words of the new page: gone, other, size, place, colour, crowded; "" when nothing is.
     off: how unlike each pixel is, for the whole page, so that what stands beside the words has its room too."""
+    import numpy as np
     width = a.shape[1]
     pairs = []
     for was, now in groups:
@@ -318,12 +319,24 @@ def _text_fault(a, b, off, groups: list) -> str:
                 return "place"
         where = _around(was + now, a.shape)
         far = float((off[where] > 60).mean()) if off[where].size else 0.0
+        if big := [x for x in was if x.tall > 60]:    # a word across the page: how much ink there is where no other words stand
+            free = np.zeros(a.shape[:2], bool)
+            free[_around(big, a.shape)] = True
+            for x in was + now:
+                if x.tall <= 60:
+                    free[_around([x], a.shape)] = False
+            if free.any():
+                i, j = (float(np.abs(q[free].astype(np.int16) - np.median(q[free], axis=0)).max(1).mean()) for q in (a, b))
+                if abs(i - j) > 8 and max(i, j) > 2.2 * min(i, j):
+                    return "colour"
         if far > 0.08 and len(same) == len(was) and all(abs(p - q) <= ROOM for x, y in same for p, q in zip(x.box, y.box)):
             return "colour"                           # the same words in the same place must look the same
         if far > 0.02:                                # a wider font leaves some ink over, a covered line much of it
             i, j = _ink(a, was), _ink(b, now)
             if i and j and i[2] and (j[2] < 0.35 * i[2] or abs(i[0] - j[0]).max() > 60 or abs(i[1] - j[1]).max() > 110):
                 return "colour"
+            if i and j and not i[2] and j[2] and abs(j[0] - j[1]).max() > 60:
+                return "colour"                       # pale words behind the text that came back dark
     return "crowded" if _crowded(pairs) else ""
 
 
@@ -366,6 +379,129 @@ def compare(old: Drawn, new: Drawn) -> str:
     if strong.max(initial=0) >= 60 or (off > 40).sum() > 0.008 * off.size:
         return "look"                                 # a hole, a black box, a corner that was round, seams across the page
     return "look" if ((tiles > 8).sum((1, 3)) > k * k / 2).sum() >= 3 else ""      # a pale panel that is gone
+
+
+# ---------------------------------------------------------------- see-through things
+def _sheer_of(doc, page, fit: Fit) -> list:
+    """[(kind, box on the slide in points from its lower left, how much of the fill shows, of the line, colour, letters)] of what is
+    see-through on a page: by itself, or by the group it stands in."""
+    import ctypes
+
+    import numpy as np
+    import pypdfium2.raw as raw
+
+    from meshpool_harness import pdfium_lock as PL
+    from meshpool_harness.deck_add import _said
+
+    def shows(o, line=False) -> tuple:
+        c = [ctypes.c_uint() for _ in range(4)]
+        ok = (raw.FPDFPageObj_GetStrokeColor if line else raw.FPDFPageObj_GetFillColor)(o.raw, *c)
+        return (c[3].value / 255, "".join(f"{x.value:02X}" for x in c[:3])) if ok else (1.0, "")
+
+    def picture(o) -> float:
+        """PDFium doesn't tell this for a picture: drawn as it is, against drawn in full. The change stays in this one reading of the page."""
+        def top() -> int:
+            made = raw.FPDFImageObj_GetRenderedBitmap(doc.raw, page.raw, o.raw)
+            if not made:
+                return 0
+            try:                                      # not by pypdfium2's PdfBitmap: that frees it once more, whenever Python tidies up
+                if raw.FPDFBitmap_GetFormat(made) != raw.FPDFBitmap_BGRA:
+                    return 255
+                size = raw.FPDFBitmap_GetStride(made) * raw.FPDFBitmap_GetHeight(made)
+                data = ctypes.cast(raw.FPDFBitmap_GetBuffer(made), ctypes.POINTER(ctypes.c_uint8))
+                return int(np.ctypeslib.as_array(data, (size,))[3::4].max(initial=0))
+            finally:
+                raw.FPDFBitmap_Destroy(made)
+        now = top()
+        raw.FPDFPageObj_SetFillColor(o.raw, 0, 0, 0, 255)
+        full = top()
+        return now / full if full else 1.0
+    kinds = {raw.FPDF_PAGEOBJ_PATH: "path", raw.FPDF_PAGEOBJ_IMAGE: "pic", raw.FPDF_PAGEOBJ_TEXT: "text"}
+    out, groups, tp = [], {}, None
+    try:
+        for at, o in enumerate(page.get_objects(max_depth=6)):
+            if at > 5000:
+                break
+            up = getattr(o, "container", None)
+            group = groups.get(ctypes.cast(up.raw, ctypes.c_void_p).value, 1.0) if up is not None else 1.0
+            own = bool(raw.FPDFPageObj_HasTransparency(o.raw))
+            if o.type == raw.FPDF_PAGEOBJ_FORM:
+                groups[ctypes.cast(o.raw, ctypes.c_void_p).value] = group * (shows(o)[0] if own else 1.0)
+            elif o.type in kinds and (own or group < 1):
+                fill, colour = shows(o) if o.type != raw.FPDF_PAGEOBJ_IMAGE else (picture(o) if own else 1.0, "")
+                line = shows(o, True)[0] if o.type == raw.FPDF_PAGEOBJ_PATH else 1.0
+                if abs(fill - group) > 0.01:          # else it only has what it stands in: a form that is no group hands its own down
+                    fill, line = fill * group, line * group
+                if min(fill, line) < 0.995:
+                    if o.type == raw.FPDF_PAGEOBJ_TEXT and tp is None:
+                        tp = page.get_textpage()
+                    out.append((kinds[o.type], fit.put(PL.obj_bounds(o)), fill, line, colour, _letters(_said(o, tp)) if o.type == raw.FPDF_PAGEOBJ_TEXT else ""))
+    finally:
+        if tp is not None:
+            tp.close()
+    return out
+
+
+def _sheer(slide, things: list, high: float) -> bool:
+    """LibreOffice draws a see-through picture, word or group in full: a pale mark behind the text comes back as a solid one, a soft
+    shadow as a black bar. Say on the shape how much of it shows, as the PDF does. Whether it was the right shape is seen when the
+    pages are compared."""
+    from lxml import etree
+    from pptx.oxml.ns import qn
+
+    def say_it(fill, share: float) -> None:
+        for c in fill.iter(qn("a:srgbClr")) if fill is not None else ():
+            for old in c.findall(qn("a:alpha")):
+                c.remove(old)
+            etree.SubElement(c, qn("a:alpha")).set("val", str(round(share * 100_000)))
+    left, done = [], False
+    for sh in slide.shapes:
+        el = sh._element
+        if None in (sh.left, sh.top, sh.width, sh.height):
+            continue
+        a, b, c, d = (v / 12700 for v in (sh.left, sh.top, sh.left + sh.width, sh.top + sh.height))
+        kind = "pic" if el.tag == qn("p:pic") else "text" if sh.has_text_frame and sh.text_frame.text.strip() else "path"
+        left.append((el, kind, (a, high - d, c, high - b)))
+    for kind, box, fill, line, colour, letters in things:
+        if kind == "text":
+            continue
+        fits = []
+        for k, (el, what, at) in enumerate(left):
+            far = max(abs(p - q) for p, q in zip(at, box))
+            pr = el.find(qn("p:spPr"))
+            own = pr.find(f"{qn('a:solidFill')}/{qn('a:srgbClr')}") if pr is not None else None
+            if what == kind and far <= 4 and (kind == "pic" or own is None or not colour or own.get("val", "").upper() == colour):
+                fits.append((far, k))
+        if not fits:
+            continue
+        el = left.pop(min(fits)[1])[0]
+        done = True
+        if kind == "pic":
+            blip = el.find(f"{qn('p:blipFill')}/{qn('a:blip')}")
+            for old in blip.findall(qn("a:alphaModFix")):
+                blip.remove(old)
+            blip.insert(0, blip.makeelement(qn("a:alphaModFix"), {"amt": str(round(fill * 100_000))}))
+            continue
+        pr = el.find(qn("p:spPr"))
+        for tag in ("a:solidFill", "a:gradFill"):
+            say_it(pr.find(qn(tag)), fill)
+        say_it(pr.find(qn("a:ln")), line)
+    words: dict = {}
+    for kind, box, fill, _, colour, letters in things:
+        if kind == "text" and letters:
+            words.setdefault((colour, round(fill, 3)), []).append((box, letters))
+    for (colour, fill), said in words.items():
+        whole = "".join(x for _, x in said)
+        for el, what, at in left:
+            if what != "text" or not any(at[0] < b[2] and b[0] < at[2] and at[1] < b[3] and b[1] < at[3] for b, _ in said):
+                continue
+            for r in el.iter(qn("a:r")):
+                mine, pr = _letters(r.find(qn("a:t")).text or ""), r.find(qn("a:rPr"))
+                own = pr.find(f"{qn('a:solidFill')}/{qn('a:srgbClr')}") if pr is not None else None
+                if mine and mine in whole and own is not None and own.get("val", "").upper() == colour:
+                    say_it(pr.find(qn("a:solidFill")), fill)
+                    done = True
+    return done
 
 
 # ---------------------------------------------------------------- letters nobody can name
@@ -481,6 +617,7 @@ class Made:
     unsure: list                                      # pages nobody compared: no time left, or the new deck could not be drawn
     said: Said
     faults: dict = field(default_factory=dict)        # page -> why, for the log and the tests
+    loose: bytes = b""                                # when some slides are pictures: the deck before, its pages still in pieces (deck_add.put)
 
 
 def _pages(numbers: list) -> str:
@@ -655,6 +792,21 @@ def _make(pdf: Path, tmp: Path, exe, ends: float, go_on) -> Made:
         n = len(shown)
         if len(prs.slides) != n:
             raise DeckError(say("convert.failed", "The PDF was not turned into slides: LibreOffice could not read its pages."), again=True)
+        see = False
+        for i, slide in enumerate(prs.slides):
+            go_on()
+            try:
+                with PL.LOCK:
+                    page = doc[i]
+                    try:
+                        things = _sheer_of(doc, page, fits[i])
+                    finally:
+                        page.close()
+                see = things and _sheer(slide, things, size[1]) or see
+            except Exception as e:  # noqa: BLE001 - then the page is compared as it came
+                _note(e, "pdf_deck._sheer")
+        if see:
+            prs.save(str(deck))
         drawn = None
         try:
             drawn = _waiting(lambda: _drawn(deck, ends, exe), go_on)
@@ -662,7 +814,10 @@ def _make(pdf: Path, tmp: Path, exe, ends: float, go_on) -> Made:
             if e.said_key == "convert.stopped":
                 raise
             _note(e, "pdf_deck.draw")
-        faults, scans, wordless, unsure = _look(src, doc, drawn, fits, size, ends, go_on)
+        faults, scans, wordless, unsure = _look(src, doc, drawn, fits, size, ends, go_on, list(prs.slides))
+        loose = io.BytesIO()
+        if faults:
+            prs.save(loose)
         for i, slide in enumerate(prs.slides):
             if i + 1 in faults:
                 go_on()
@@ -677,7 +832,7 @@ def _make(pdf: Path, tmp: Path, exe, ends: float, go_on) -> Made:
         from meshpool_harness.deck_add import tidy
         tidy(deck)                                       # nothing past the edge, one number for each shape: else the end of the turn finds faults in it
         bad = sorted(faults)
-        return Made(deck, n, bad, scans, wordless, unsure, _words(n, bad, scans, wordless, unsure), faults)
+        return Made(deck, n, bad, scans, wordless, unsure, _words(n, bad, scans, wordless, unsure), faults, loose.getvalue())
     finally:
         PL.checkin(doc)
         for x in tmp.glob("**/*.pdf"):
@@ -695,7 +850,29 @@ def _sealed(pdf: Path) -> bool:
         return False
 
 
-def _look(src: Path, doc, drawn: Path | None, fits: list, size, ends: float, go_on) -> tuple:
+UNREAD = "letters"                                    # p:cSld name of a slide whose words nobody can read
+
+
+def _only_good(slide, old: Drawn, now: Drawn) -> None:
+    """Take off a slide that came out badly the pictures and shapes that don't look as on the page. A new slide takes the rest for its look."""
+    import numpy as np
+    a, b = np.asarray(old.image), np.asarray(now.image)
+    if a.shape != b.shape:
+        b = np.asarray(now.image.resize(old.image.size))
+    off = np.maximum(_unlike(a, b), _unlike(b, a)) > 24
+    words = np.zeros(off.shape, bool)
+    for x in [*old.lines, *now.lines]:
+        words[_around([x], off.shape)] = True
+    k = off.shape[1] / slide.part.package.presentation_part.presentation.slide_width
+    for sh in list(slide.shapes):
+        if sh.has_text_frame and sh.text_frame.text.strip() or None in (sh.left, sh.top, sh.width, sh.height):
+            continue
+        at = (slice(max(0, int(sh.top * k) - 1), int((sh.top + sh.height) * k) + 2), slice(max(0, int(sh.left * k) - 1), int((sh.left + sh.width) * k) + 2))
+        if (free := ~words[at]).any() and off[at][free].mean() > 0.1:
+            sh._element.getparent().remove(sh._element)
+
+
+def _look(src: Path, doc, drawn: Path | None, fits: list, size, ends: float, go_on, slides=()) -> tuple:
     """({page: why it is bad}, [pages that are only a picture], [pages without text], [pages not compared])."""
     from meshpool_harness import pdfium_lock as PL
     n = len(fits)
@@ -736,6 +913,10 @@ def _look(src: Path, doc, drawn: Path | None, fits: list, size, ends: float, go_
                 wordless.append(i + 1)
             if why := "letters" if i + 1 in blind else compare(old, now):
                 faults[i + 1] = why
+                if i < len(slides):
+                    if why == "letters":
+                        slides[i]._element.cSld.set("name", UNREAD)
+                    _only_good(slides[i], old, now)
     finally:
         if new is not None:
             PL.checkin(new)
