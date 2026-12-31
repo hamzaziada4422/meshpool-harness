@@ -178,12 +178,37 @@ def test_when_it_cannot_be_known_what_stays_the_missing_series_are_named(folder)
     drawn(folder, "bars", {"Budget": [400, 1200, 60], "Actual": [512.6, 1248, 74.4]})
     raw = (folder / "d.pptx").read_bytes()
     for series, names in (({"Actual": [1, 2, 3, 4]}, ["Freight", "Staff", "Rent", "Other"]), ({"Actual": [1, 2, 3]}, ["Staff", "Freight", "Other"]),
-                          ({"Forecast": [1, 2, 3]}, None), ({"Actual": [1, 2, 3], "Forecast": [1, 2, 3]}, None)):
+                          ({"Forecast": [1, 2, 3]}, None), ({"Actual": [1, 2, 3], "Forecast": [1, 2, 3], "Plan": [1, 2, 3]}, None)):
         assert "Budget" in give(series, names, fails=True)
         assert (folder / "d.pptx").read_bytes() == raw
     give({"Budget": [1, 2], "Actual": [3, 4]}, ["Freight", "Staff"])              # all of them: as always
     assert "in place of Budget, Actual" in give({"2025": [1, 2], "2026": [3, 4]})
     assert figures(folder) == {"2025": [1, 2], "2026": [3, 4]}
+
+
+def looks(folder) -> dict:
+    return {s.name: str(s.format.fill.fore_color.rgb) for s in frame(folder).chart.series}
+
+
+@pytest.mark.parametrize("series", [{"Actual 2026": [12, 6], "Budget": [9, 7]}, {"Budget": [9, 7], "Actual 2026": [12, 6]},
+                                    {"Actual 2025": None, "Actual 2026": [12, 6], "Budget": [9, 7]}, {"Actual 2025": None, "Actual 2026": [12, 6]}])
+def test_a_new_name_takes_the_place_and_the_look_of_the_one_it_replaces(folder, series):
+    data = CategoryChartData()
+    data.categories = ["Q1", "Q2"]
+    data.add_series("Actual 2025", (10, 6), "#,##0")
+    data.add_series("Budget", (9, 7), "0.0")
+    plain(folder, XL_CHART_TYPE.COLUMN_CLUSTERED, data)
+    prs = Presentation(folder / "d.pptx")
+    for s, c in zip(prs.slides[0].shapes[0].chart.series, ("112233", "DDAA00")):
+        s.format.fill.solid()
+        s.format.fill.fore_color.rgb = RGBColor.from_string(c)
+    prs.save(folder / "d.pptx")
+    if "Budget" not in series:                                               # Budget is nowhere: it is asked for
+        assert "Budget" in give(series, fails=True)
+        return
+    assert "Actual 2026 in place of Actual 2025" in give(series)
+    assert list(figures(folder).items()) == [("Actual 2026", [12, 6]), ("Budget", [9, 7])]
+    assert looks(folder) == {"Actual 2026": "112233", "Budget": "DDAA00"} and "0.0" in frame(folder).chart.series[1]._element.xml
 
 
 def test_a_total_over_the_stack_does_not_keep_an_old_sum(folder):
@@ -237,10 +262,13 @@ def test_the_text_for_people_who_cannot_see_the_chart_has_the_new_figures(folder
 
 @pytest.mark.parametrize("about, after", [
     ("Sales by shop", "Sales by shop"), ("Shops sold 5.1 million in 2026", "Sales, EUR. Sales: 2025 4.5, 2026 5.3"),
-    ("Sales of 2025 and 2026. They rose by 9%.", "Sales of 2025 and 2026. Sales: 2025 4.5, 2026 5.3")])
+    ("Sales of 2025 and 2026. They rose from 4.5 to 5.1. Source: page 5.", "Sales of 2025 and 2026. Source: page 5. Sales: 2025 4.5, 2026 5.3"),
+    ("Sales for the 14 shops in Leeds. Source: Board pack, page 7. Q2 has Easter.",
+     "Sales for the 14 shops in Leeds. Source: Board pack, page 7. Q2 has Easter."),
+    ("Sales, EUR. Sales: 2025 4.5, 2026 5.1", "Sales, EUR. Sales: 2025 4.5, 2026 5.3")])
 def test_a_text_somebody_wrote_keeps_its_words_and_no_old_figure(folder, about, after):
     labelled(folder, {}, about)
-    give({"Sales": [4.5, 5.3]})
+    assert ("description" in give({"Sales": [4.5, 5.3]})) is (about != after)
     assert told(folder) == after
 
 
@@ -270,6 +298,34 @@ def test_a_label_written_by_hand_shows_the_new_figure(folder, hidden):
     first, second = (frame(folder).chart.series[-1].points[i].data_label._dLbl for i in (0, 1))
     assert "New shop" in first.xml and "c:tx>" in first.xml               # no figure in it: it stays
     assert "5.1" not in second.xml and 'c:showVal val="1"' in second.xml and 'defRPr b="1"' in second.xml and "5.1" in said
+
+
+def words(folder) -> dict:
+    return {int(lab.xpath("c:idx/@val")[0]): "".join(t.text for t in lab.iter("{http://schemas.openxmlformats.org/drawingml/2006/main}t"))
+            for s in frame(folder).chart.series for lab in s._element.xpath(".//c:dLbl")}
+
+
+@pytest.mark.parametrize("text, after", [
+    ("COVID-19", "COVID-19"), ("Shop 5 opens", "Shop 5 opens"), ("5.1 (62%)", "5.1 (62%)"), ("5.1", ""), ("EUR 5.1m", "EUR 5.3m"), ("€5,1", "€5,3"),
+    ("Shops: 5.1", "Shops: 5.1")])
+def test_only_a_label_that_shows_the_old_figure_of_its_point_is_changed(folder, text, after):
+    labelled(folder, {1: text})
+    said = give({"Sales": [4.5, 5.3]})
+    assert words(folder) == {1: after} and text in said and ("left as they are" in said) is (text == after), said
+
+
+def test_the_words_on_a_series_that_does_not_change_stay_and_are_not_named(folder):
+    data = CategoryChartData()
+    data.categories = ["2020", "2021"]
+    for name in ("Sales", "Costs"):
+        data.add_series(name, (10, 6))
+    plain(folder, XL_CHART_TYPE.LINE_MARKERS, data)
+    prs = Presentation(folder / "d.pptx")
+    for i, text in enumerate(("COVID-19", "6")):
+        prs.slides[0].shapes[0].chart.series[0].points[i].data_label.text_frame.text = text
+    prs.save(folder / "d.pptx")
+    said = give({"Sales": [10, 6], "Costs": [8, 7]})
+    assert words(folder) == {0: "COVID-19", 1: "6"} and "label" not in said, said
 
 
 def test_a_label_that_is_not_the_figure_of_its_bar_stops_the_change_only_on_a_hidden_bar(folder):
