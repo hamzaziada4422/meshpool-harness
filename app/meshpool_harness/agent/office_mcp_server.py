@@ -4969,8 +4969,8 @@ PAPER = {"type": "string", "enum": ["A4", "Letter"], "description": "Only when t
 # Descriptions stay short: they ride in every request. Option lists (themes, icon sets, edit operations) are in the
 # BRIEF NEEDED answer, in an error message or in find_icon list_sets, which the model reaches only when it needs them.
 TOOLS = {
-    "add_slides": (add_slides, "New slides only (to change, move, number or remove the slides there: edit_office_file). Add slides to an existing .pptx or a deck in PDF, in its own look, saved into it (Undo keeps the "
-                   "earlier version). 'save as a copy' in the request writes '<name> (updated).pptx'. Never "
+    "add_slides": (add_slides, "Add new slides (to change the old ones: edit_office_file) to a .pptx or a deck in PDF, in its own look, saved into it (Undo "
+                   "keeps the earlier version). 'save as a copy' in the request writes '<name> (updated).pptx'. Never "
                    "hand-write slides with python-pptx. A PDF: call it without `new` for the pages and the shape of `new`, then with it; "
                    "gives a .pptx and a PDF in seconds. A .pptx: 5-10 min.",
                    {"deck": S, "request": S, "slides": {"type": "integer", "description": "1-12"},

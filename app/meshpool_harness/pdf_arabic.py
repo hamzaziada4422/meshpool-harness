@@ -11,6 +11,8 @@ import re
 import unicodedata
 from dataclasses import dataclass
 
+from meshpool_harness.numnorm import _DASHES
+
 ARABIC = re.compile("[؀-ۿݐ-ݿࢠ-ࣿﭐ-﷿ﹰ-﻿]")
 _LETTER = re.compile("[ؠ-يٮ-ۓۺ-ۿݐ-ݿࢠ-ࣇﭐ-﷿ﹰ-ﻼ]")
 _OPEN, _CLOSE = "([{«‹", ")]}»›"
@@ -228,9 +230,6 @@ def _line(row: list, spaces: list, arabic: bool) -> str:
     return _logical(glyphs, gaps, _from_the_right(glyphs, arabic))
 
 
-_DASH = "-‐‑‒–—−"
-
-
 def _ranges(glyphs: list, kind: list) -> set:
     """The signs between two figures joined by a dash in Arabic text. "30-45 يوم" is printed with the 30 on the right, as every other word:
     only a point, a comma, a colon and a slash keep two figures together. A percent sign stays with its own figure, on whichever side it is."""
@@ -242,7 +241,7 @@ def _ranges(glyphs: list, kind: list) -> set:
         if k == "R":
             last = None
         elif k == "N":
-            if last is not None and any(glyphs[j] in _DASH for j in range(last + 1, i)):
+            if last is not None and any(glyphs[j] in _DASHES for j in range(last + 1, i)):
                 behind = glyphs[-1] in "%٪"           # 12.5%-14%, and not %14-%12.5
                 out |= {j for j in range(last + 1, i) if not (behind and j == last + 1 and glyphs[j] in "%٪")}
             last = i

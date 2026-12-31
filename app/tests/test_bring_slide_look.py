@@ -214,7 +214,7 @@ def test_a_slide_that_does_not_look_like_the_others_is_not_called_finished_in_th
     """Whatever goes wrong with the ground on the way: the slide is looked at beside the old ones, and the next way is taken."""
     ground, look = GROUNDS["slanting"]
     deck(proj / "deck.pdf", ground, **look)
-    monkeypatch.setattr(DA, "_what_is_the_same", lambda *a: None)
+    monkeypatch.setattr("meshpool_harness.deck_ground.what_is_the_same", lambda *a: None)
     said = _add({"title": LONG, "after": 3})
     assert "so the new slide is plain" in said and "in a plain look" in said and "own look" not in said
     new = _pictures(proj / "deck (updated).pdf")[3]
