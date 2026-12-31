@@ -360,7 +360,7 @@ COUNTS = {
     "offset, a row in": ("=OFFSET(A1,2,2)", row(2), "=OFFSET(A1,3,2)"),
 }
 # figures of GRID the small calculator can't give before the step; afterwards LibreOffice has stored them. 24.2 doesn't know CHOOSECOLS yet
-KNOWN = {"vlookup on whole columns": (50,), "offset": (50,), "offset, a row in": (50,), "choosecols": (300, "#NAME?")}
+KNOWN = {"vlookup on whole columns": (50,), "offset": (50,), "offset, a row in": (50,), "choosecols": (300, None)}             # None: LibreOffice before 24.8 doesn't know it, so the result is left to Excel and that is said; #NAME? would be a wrong one
 # the count lies before the change, is worked out, or the range doesn't grow inside: the formula stays as it is but for its range
 STAY = {
     "before the new column": ('=VLOOKUP("y",A1:D4,2,FALSE)', ins("C"), '=VLOOKUP("y",A1:E4,2,FALSE)'),

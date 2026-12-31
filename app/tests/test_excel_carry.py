@@ -131,7 +131,7 @@ THERE = {"spark": [("Model!B2:D2", "E2")], "bars": ["B3:D3"], "old bars": ["B3:D
 
 def in_place(p, *steps):
     msg = edit(p, *steps)
-    assert sorted(x.name for x in p.parent.iterdir()) == [p.name], "a copy was made"
+    assert sorted(x.name for x in p.parent.iterdir() if x.name != "lo-shared") == [p.name], "a copy was made"             # conftest.py has the first LibreOffice of a run start in there
     assert not re.search(r"drop|lacks|cannot keep", msg), msg
     return msg
 

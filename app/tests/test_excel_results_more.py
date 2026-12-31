@@ -130,3 +130,12 @@ def test_every_result_is_right_after_each_kind_of_step_and_nothing_is_called_mis
         msg = edit(p, step)
         assert not SAID.search(msg) and {k for k, v in stored(p).items() if v is None} <= had, msg
         assert whole(p, folder) == [], step
+
+
+@pytest.mark.parametrize("units", [1, 10])
+def test_formulas_that_were_never_calculated_get_their_results(tmp_path, units):
+    p = tmp_path / "script.xlsx"
+    AB.big(units=units).save(p)                                          # as a script leaves it: formulas, no results
+    assert set(stored(p).values()) == {None}
+    assert not SAID.search(edit(p, {"op": "set_cell", "sheet": "Unit 1", "cell": "B4", "value": 500}))
+    assert None not in stored(p).values() and (units > 1 or whole(p, tmp_path) == [])
