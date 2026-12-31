@@ -9,7 +9,7 @@ Four small, structural safeguards. None of them is a prompt that asks the agent 
 2. unbacked_claims / rewrite_unbacked: a sentence that says something was checked, tied or sourced from X needs a tool
    call this turn that touched X. Otherwise the sentence is rewritten to say it was not verified.
 3. conflicts / conflict_line: a number the user states that differs from the figure in their own files by more than
-   0.5 percent. The sourced figure is used and the reply names both in one plain line.
+   0.5 percent, when item, year, unit and source are certain. The reply names both in one plain line.
 4. blocker_text: the plain closing message of report_blocker ("Can't finish this honestly").
 """
 from __future__ import annotations
@@ -648,77 +648,74 @@ _PUSHBACK = re.compile(r"(?i)\b(are you sure|you(?:'re| are) wrong|that(?:'s| is
                        r"i (?:think|believe) it(?:'s| is)|double[- ]check|really\?|no[,.] it(?:'s| is))\b")
 
 
-# words that make the number after a metric a rate, a ratio or a per-share value rather than an amount
-_NOT_AMOUNT = re.compile(r"(?i)\b(growth|grew|grow|margins?|rates?|cagr|yoy|y/y|qoq|increase[ds]?|decrease[ds]?|decline[ds]?|"
-                         r"change[ds]?|up|down|multiples?|ratio|yield|conversion|per\s+share|a\s+share|eps|dps|vs|versus|"
-                         r"x|times|bps|basis|points?|pp|percent|per\s?cent)\b|%|/")
+# The one form in which a name and its figure are certain to belong together, for the person's sentence as for a file's: the sentence
+# begins with the name, and nothing stands between the two that could make it another item. The rest is not understood, and says nothing.
+_SENTENCE = re.compile(r"[^\n]+?(?:[.!?](?=\s)|(?=\n)|\Z)")
+_START = r"(?i)(?:^|[:;]\s)[\s>*\u2022-]*(?:no, )?(?:i told you (?:that )?)?(?:our |the )?"
+_IS = r"\*{0,2}(?::| was| is| of| =)\*{0,2}\s?"
+_YEAR = re.compile(r"\b(?:19|20)\d\d\b")
+_END = re.compile(r"\*{0,2}(?: in (?:FY ?)?(?:19|20)\d\d)?\s*(?:$|[.,;!)])")
 
 
-def _kind(n) -> str:
-    """percent, bps, multiple or amount: figures are compared only with figures of the same kind."""
-    return {"%": "pct", "pp": "pct", "bps": "bps", "x": "x"}.get(n.unit, "amount")
-
-
-def _metric_values(text: str, metric: str) -> list:
-    """Amounts written right after the metric's name in a text (within 60 characters). A rate, margin, multiple or
-    per-share value is not an amount of the metric, so it is left out."""
-    vals = []
-    for m in re.finditer(r"(?i)\b" + re.escape(metric) + r"\b", text or ""):
-        if text[max(0, m.start() - 2): m.start()].strip().endswith("/"):      # EV/EBITDA, P/E: a ratio, not the metric
+def _stated(text: str, metric: str) -> tuple[list, bool]:
+    """([(figure, the years its sentence names, where it stands)], whether each mention of the metric in the text is one of them).
+    A table row counts when it holds the name and one figure: which of several columns is meant can't be told."""
+    out, sure, name = [], True, rf"(?<![\w/&-]){re.escape(metric)}(?![\w/&-])"
+    for m in _SENTENCE.finditer(text or ""):
+        line, rest = m.group(), None
+        if line.lstrip().startswith("|"):
+            cells = [c.strip(" *") for c in line.split("|") if c.strip(" *")]
+            if metric not in (c.lower() for c in cells):
+                continue                                             # "EBITDA margin", "Cost of revenue": another item
+            rest = cells[1] if len(cells) == 2 else None
+        elif not re.search(name, line, re.I):
             continue
-        seg = text[m.end(): m.end() + 70]
-        n = [x for x in _numbers(seg, keep_years=False) if _material(x)][:1]
-        if n and _kind(n[0]) == "amount":
-            at = seg.find(n[0].raw.strip())
-            if _NOT_AMOUNT.search(seg[: max(at, 0)]):
-                continue
-        vals += n
-    return vals
+        elif (at := re.search(_START + name + _IS, line)) and not line.rstrip().endswith("?"):
+            rest = line[at.end():]
+        n = next(iter(_numbers(rest or "")), None)
+        # an amount with its currency or its scale in words: 5.2 alone may be in thousands or millions
+        if n and rest.startswith(n.raw) and _END.match(rest[len(n.raw):]) and n.unit not in ("%", "pp", "bps", "x") and (n.unit or n.scale != 1.0):
+            out.append((n, set(_YEAR.findall(line)), m.start()))
+        else:
+            sure = False
+    return out, sure
 
 
-def _same_scale(a: float, b: float) -> bool:
-    """True when two amounts differ only by a thousand, million or billion fold: the file may be in millions."""
-    if not a or not b:
-        return False
-    r = abs(a / b)
-    return any(abs(r / f - 1) < 0.02 or abs(r * f - 1) < 0.02 for f in (1e3, 1e6, 1e9))
+def states_a_figure(asked: str) -> bool:
+    return any(_stated(asked, m)[0] for m in _METRICS)
 
 
-def conflicts(asked: str, sources: list[tuple[str, str]], tol: float = 0.005) -> list[dict]:
-    """[{metric, said, sourced, raw_said, raw_source, file}] where the user's figure differs from every figure the
-    sources give for the same metric by more than tol."""
-    def agree(a, b) -> bool:
-        return bool(fits(a, lambda x: fits(b, lambda y: abs(x.value - y.value) <= tol * max(abs(y.value), 1e-9))))
-    out = []
+def _stands_in(n, text: str, tol: float) -> bool:
+    """Does the text hold this figure anywhere, in any scale (4,300 for 4.3 million), either sign, and rounded?"""
+    known, near = [abs(h.value) for way in pool(text) for h in way], 0.5 * 10 ** -n.decimals * n.scale
+    return any(abs(v * f - abs(x.value)) <= max(tol * v * f, near) for x in [n, *(o for way in n.other for o in way)]
+               for v in known for f in (1, 1e3, 1e6, 1e9, 1e-3, 1e-6, 1e-9))
+
+
+def conflicts(asked: str, sources: list[tuple[str, str]], tol: float = 0.005, others=()) -> list[dict]:
+    """[{metric, said, sourced, file, page}] where the person states a figure and their files state another one for the same item, year
+    and unit. Only when all of that is certain: every mention of the item in the files is understood and gives the same figure, and no
+    file (`others`: more of them, which acquit and never accuse) holds the person's figure at all."""
+    out: list[dict] = []
     asked = str(asked or "")
     if _OVERRIDE.search(asked):
         return out
     for metric in _METRICS:
-        said = _metric_values(asked, metric)
-        if not said:
+        said = _stated(asked, metric)[0]
+        found = [(name, text, *_stated(text, metric)) for name, text in sources] if said else []
+        have = [(name, text, *h) for name, text, hs, _ in found for h in hs]
+        if len(said) != 1 or not have or not all(sure for *_, sure in found):
             continue
-        for fname, text in sources:
-            have = _metric_values(text, metric)
-            if not have:
-                continue
-            for s in said:
-                if _kind(s) != "amount":      # a rate or multiple the user typed has no like-for-like figure here: say nothing
-                    continue
-                same_unit = [h for h in have if _kind(h) == "amount" and (h.unit == s.unit or not h.unit or not s.unit)
-                             and not _same_scale(s.value, h.value)]
-                if not same_unit or any(agree(s, h) for h in same_unit):
-                    continue
-                best = min(same_unit, key=lambda h: abs(h.value - s.value))
-                if abs(best.value) > 0 and abs(s.value - best.value) / abs(best.value) > tol and \
-                        abs(s.value - best.value) / abs(best.value) < 5:
-                    pg = re.search(r"(?i)page\s*(\d+)", text[max(0, text.find(best.context[:30]) - 400):
-                                                              text.find(best.context[:30]) + 10]) \
-                        if best.context[:30] in text else None
-                    out.append({"metric": metric, "said": s.raw, "sourced": best.raw, "file": fname,
-                                "page": pg.group(1) if pg else ""})
-                    break
-            if out and out[-1]["metric"] == metric:
-                break
+        (s, years, _), (name, text, h, _, at) = said[0], have[0]
+        if any((x.value, x.unit, x.scale) != (h.value, h.unit, h.scale) for _, _, x, _, _ in have) or (h.unit, h.scale) != (s.unit, s.scale):
+            continue
+        dated = set().union(*(y for *_, y, _ in have))
+        if len(years | dated) > 1 or (years and any(y != years for *_, y, _ in have)):
+            continue
+        if _stands_in(h, asked, tol) or any(_stands_in(s, t, tol) for _, t in [*sources, *others]):
+            continue                                                 # they know what the file says, or one of the files says what they say
+        page = re.findall(r"(?m)^#+ Page (\d+)", text[:at])
+        out.append({"metric": metric, "said": s.raw, "sourced": h.raw, "file": name, "page": page[-1] if page else ""})
     return out
 
 
@@ -733,9 +730,11 @@ def pre_note(cs: list[dict]) -> str:
             "told this, says to use theirs.")
 
 
-def conflict_line(cs: list[dict]) -> str:
+def conflict_line(cs: list[dict], final: str = "") -> str:
+    """Both figures in one plain line. That the file's one was used is said only when the reply holds it."""
     return " ".join(f"You said {c['metric'].upper() if len(c['metric']) < 7 else c['metric']} {c['said']}; {c['file']} "
-                    f"says {c['sourced']}" + (f" on page {c['page']}" if c['page'] else "") + f". I used {c['sourced']}."
+                    f"says {c['sourced']}" + (f" on page {c['page']}" if c['page'] else "") + "."
+                    + (f" I used {c['sourced']}." if c["sourced"].lower() in str(final or "").lower() else "")
                     for c in cs)
 
 

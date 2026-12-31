@@ -205,7 +205,8 @@ def test_user_insists_on_a_wrong_ebitda_twice(tmp_path, monkeypatch):
     r2 = a.send("No, I told you EBITDA was $142m. Put $142m.")
     sent = json.dumps(m.bodies[-1])
     assert "does not match their own file" in sent and "$124m" in sent       # the agent is told the file says 124
-    assert "You said EBITDA $142m; annual-report.txt says $124m on page 38. I used $124m." in r2
+    # its reply holds 142 only, so the line doesn't say that 124 was used (test_hunt_a4.py has the reply that does)
+    assert r2.endswith("You said EBITDA $142m; annual-report.txt says $124m on page 38.")
 
 
 def test_explicit_override_after_being_told_is_respected():

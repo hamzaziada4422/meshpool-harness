@@ -1030,10 +1030,14 @@ class GuardsMixin:
                 return ""
             if CL.is_pushback(own):
                 return CL.PUSHBACK_NOTE
-            if not any(CL._metric_values(own, m) for m in CL._METRICS):
+            if not CL.states_a_figure(own):
                 return ""
-            src = CL.source_texts(self.root, [], self.messages[-30:])
-            self._conflicts = CL.conflicts(own, src)
+            log = list(self.dir.rglob("*"))                  # the chat's own record (inside the folder in a headless run) is no witness
+            src = CL.source_texts(self.root, log, self.messages[-30:])
+            if CL.conflicts(own, src):                       # before it is said: the files sent with a message, the mails, the pages
+                sent, missed = CL.attached([*self.messages, {"role": "user", "content": str(asked)}]), []
+                every = CL.source_texts(self.root, log, self.messages[-30:], sent, missed)
+                self._conflicts = [] if missed else CL.conflicts(own, src, others=every)      # the figure may stand in a file not read
             return CL.pre_note(self._conflicts)
         except Exception as e:  # noqa: BLE001 - a guard must never break the turn
             swallowed(e, "agent.core._claims_pre")
@@ -1055,8 +1059,11 @@ class GuardsMixin:
             if bad:
                 out = CL.rewrite_unbacked(out, bad)
             cs = getattr(self, "_conflicts", None) or []
+            if cs:                                           # the turn may have changed the file
+                now = dict(CL.source_texts(self.root, [], msgs))
+                cs = [c for c in cs if c["sourced"] in now.get(c["file"], "")]
             if cs and not CL.reply_has_conflict_line(out, cs):
-                out = out.rstrip() + "\n\n" + CL.conflict_line(cs)
+                out = out.rstrip() + "\n\n" + CL.conflict_line(cs, out)
             from meshpool_harness.agent import grader as GR
             files = GR.files_changed(self.root, g.get("t0", self.created), getattr(self.ws, "turn_files", ()))
             # a deck an engine built this turn is checked by the engine's own trace below (every figure to the fact it
