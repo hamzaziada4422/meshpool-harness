@@ -105,6 +105,7 @@ FOREIGN_KEEP = 5000
 FOREIGN_AGE = 24 * 3600
 AMBIGUOUS_NOTE = "another chat was working in this folder at the same time, so it was left as is"
 CHANGED_AFTER = "it changed after the agent's edit (by you or another app), so it was left as is"
+GONE_AFTER = "it was deleted after the agent's edit (by you or another app), so it was not put back"
 
 
 class MissingObject(OSError):
@@ -320,15 +321,18 @@ def _why_untracked(v) -> str:
     return "Undo could not read it, so it was left as is"
 
 
-def _why_unsaved(v) -> str:
-    """Why Undo has no earlier version of a file to put back, in plain words."""
+def _why_unsaved(v, gone: bool = False) -> str:
+    """Why Undo has no earlier version of a file to put back, in plain words. gone: the turn deleted it, so nothing was
+    "left as is"."""
     if _hashed(v) or (isinstance(v, str) and v.startswith("!big")):
-        return "Undo can't put back its earlier version: the file is too large to keep a copy of, so it was left as is"
-    if v == "!ignored":
-        return "your .gitignore left it out, so Undo kept no earlier version and left it as is"
-    if v == "!link":
-        return "it was a link before, so Undo left it as is"
-    return "its earlier version wasn't saved, so it was left as is"
+        why = "Undo can't put back its earlier version: the file is too large to keep a copy of"
+    elif v == "!ignored":
+        return "your .gitignore left it out, so Undo kept no earlier version" + ("" if gone else " and left it as is")
+    elif v == "!link":
+        return "it was a link, and Undo keeps no copy of links" if gone else "it was a link before, so Undo left it as is"
+    else:
+        why = "its earlier version wasn't saved"
+    return why if gone else why + ", so it was left as is"
 
 
 def _unknown(path: str, manifest: dict) -> bool:
@@ -1564,9 +1568,9 @@ class Checkpoints:
                 elif _same(cur, tgt):                           # back already: an Undo that a locked file cut short
                     continue
                 elif not _same(cur, left) and not (path in back and _same(cur, back[path])):   # changed after the agent: not ours to undo
-                    keep(path, CHANGED_AFTER)
+                    keep(path, CHANGED_AFTER if cur is not None else GONE_AFTER)
                 elif tgt is not None and not _stored(tgt):      # its earlier state was never stored
-                    keep(path, _why_unsaved(tgt))
+                    keep(path, _why_unsaved(tgt, cur is None))
                 elif tgt is not None:
                     if not _same(cur, tgt):
                         writes.append(path)
@@ -1580,10 +1584,11 @@ class Checkpoints:
                         writes.remove(path)
                         keep(path, f"{other} now takes its name on this disk (names ignore case here), so it was left as is")
 
+            gone = [p for p in kept if now.get(p, "") is None]      # kept, and no longer there: "stays as it is" is not true of it
             if dry:
                 # QA report: the dialog before Undo listed every file as one that would change, then Undo kept the
                 # ones edited since. The same decisions, made without touching anything, for the dialog to show.
-                return {"restore": sorted(writes), "delete": sorted(unlinks), "kept": list(kept), "notes": list(notes),
+                return {"restore": sorted(writes), "delete": sorted(unlinks), "kept": list(kept), "gone": gone, "notes": list(notes),
                         "outside": list(outside)}
             # Windows: a file open in Word or Excel can be neither replaced nor deleted. Said before anything is touched:
             # Undo used to put the others back, drop the turn from its list and leave this one for good, with no second try
@@ -1741,7 +1746,8 @@ class Checkpoints:
             idx["turns"] = [x for x in turns if x["n"] < turn]
             # the person's version of a file those turns wrote stays, and no turn in the list tells of it any more
             why = set(notes)
-            mine = {p: {"n": turn, "left": agent_left[p]} for p in kept if f"{p}: {CHANGED_AFTER}" in why and _hashed(agent_left.get(p))}
+            mine = {p: {"n": turn, "left": agent_left[p]} for p in kept
+                    if why & {f"{p}: {CHANGED_AFTER}", f"{p}: {GONE_AFTER}"} and _hashed(agent_left.get(p))}
             if mine or idx.get("theirs"):
                 idx["theirs"] = {**(idx.get("theirs") or {}), **mine}
             self._legacy.clear()
@@ -1752,6 +1758,8 @@ class Checkpoints:
             self._trim_backups()
         self.gc()
         out = {"restored": restored, "deleted": deleted, "kept": kept, "message_index": t.get("message_index")}
+        if gone := [p for p in kept if now.get(p, "") is None]:
+            out["gone"] = gone
         if outside:
             out["outside"] = outside
         if removed_dirs:

@@ -328,17 +328,36 @@ def undo_note(r: dict, replies: int = 1, files: bool = True) -> str:
     if not files:
         out.append(f"The files {it} changed were kept as they are now.")
         return " ".join(out)
-    restored, deleted, kept = names(r.get("restored")), names(r.get("deleted")), names(
-        list(r.get("kept") or []) + list(r.get("outside") or []))
+    lost = list(r.get("gone") or [])
+    restored, deleted, gone, kept = names(r.get("restored")), names(r.get("deleted")), names(lost), names(
+        [p for p in r.get("kept") or [] if p not in lost] + list(r.get("outside") or []))
     if restored:
         out.append(f"These files were restored to how they were before {it}: {restored}.")
     if deleted:
         out.append(f"These files {it} made were removed: {deleted}.")
     if kept:
         out.append(f"These files were not put back and are as they are now: {kept}.")
-    if not (restored or deleted or kept):
+    if gone:
+        out.append(f"These files are gone and could not be brought back: {gone}.")
+    if not (restored or deleted or kept or gone):
         out.append("No files were changed back.")
     return " ".join(out)
+
+
+def undo_words(r: dict) -> dict:
+    """{path: the words of the Undo dialog (undo.<this> in ui/strings)} for the files Undo leaves, from the reasons it gives
+    (checkpoints.revert_to_before): "stays" for one changed after the reply, and only for that; "lost_..." for one that is
+    not there and does not come back."""
+    from meshpool_harness import checkpoints as CP
+    codes = {CP.CHANGED_AFTER: "", CP.GONE_AFTER: "after", CP.AMBIGUOUS_NOTE: "shared"}
+    for mark, code in (("!ignored", "ignored"), ("!link", "link"), ("!big:", "big")):
+        codes.update({x: code for x in (CP._why_untracked(mark), CP._why_unsaved(mark), CP._why_unsaved(mark, True))})
+    notes, gone, out = [str(n) for n in r.get("notes") or []], set(r.get("gone") or []), {}
+    for p in r.get("kept") or []:
+        why = next((n[len(p) + 2:] for n in notes if n.startswith(f"{p}: ")), CP.CHANGED_AFTER)
+        code = codes.get(why, "other")
+        out[p] = ("lost" if p in gone else "stays") + (f"_{code}" if code else "")
+    return out
 
 
 def undo_message(r: dict) -> tuple[str, str]:
@@ -387,9 +406,15 @@ def undo_message(r: dict) -> tuple[str, str]:
         msg = "Undone. No files were put back."
     else:
         msg = "Undone. No files in this chat's folder had changed."
+    lost = [p for p in kept if p in set(once(r.get("gone") or []))]      # not there any more: "kept as it is" is not true of them
+    kept = [p for p in kept if p not in lost]
+    if lost:
+        same = {why[p].split(", so ")[0] for p in lost}
+        msg += f" Not brought back: {names(lost)}" + (f", because {same.pop()}." if len(same) == 1 and "" not in same
+                                                      else " (see details for why).")
     if kept:
         one = len(kept) == 1
-        if all(not w or w == CHANGED_AFTER for w in why.values()):
+        if all(not why[p] or why[p] == CHANGED_AFTER for p in kept):
             msg += (f" Kept as {'it is' if one else 'they are'}: {names(kept)}, because {'it' if one else 'they'} "
                     "changed after the agent's edit.")
         else:
@@ -5632,7 +5657,8 @@ def session_action(sid: str, act: str, b: dict) -> dict:
     elif act == "undo_plan":                         # what Undo would do, touching nothing (the dialog before it)
         if not s.cp:
             raise ValueError("No checkpoints for this chat.")
-        return s.cp.revert_to_before(int(b.get("turn", 0)), dry=True)
+        plan = s.cp.revert_to_before(int(b.get("turn", 0)), dry=True)
+        return {**plan, "words": undo_words(plan)}
     elif act == "revert":
         turn, undone = int(b.get("turn", 0)), None
         if str(b.get("what") or "both") == "chat":   # the conversation only: the files stay as they are
