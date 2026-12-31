@@ -236,10 +236,9 @@ def as_text(got: dict) -> str:
         else:
             runs.append((same, [(c, p)]))
     for (sh, r, label, unit, fmt, blank, choices), cells in runs:
-        a, z = cells[0][0], cells[-1][0]
-        heads = [str(p.get("period") or p.get("heading") or "") for _, p in cells]
-        out.append(f"{sh}!{letters(a)}{r}{f':{letters(z)}{r}' if z != a else ''}  {label}" + (f" | {', '.join(heads)}" if any(heads) else "") + (f" | {unit}" if unit else "") + (f" | {fmt}" if fmt != "General" else "")
-                   + (f" | one of: {', '.join(choices[:12])}" if choices else "") + (" | empty" if blank else f" | now {', '.join(str(p['value']) for _, p in cells)}"))
+        said = [label, ", ".join(f"{head} {p['cell']}".strip() + ("" if blank else f" = {p['value']}") for _, p in cells for head in [str(p.get("period") or p.get("heading") or "")]),
+                unit, fmt if fmt != "General" else "", f"one of: {', '.join(choices[:12])}" if choices else "", "empty" if blank else ""]
+        out.append(" | ".join(x for x in said if x))
     n, empty = len(got["fill"]), sum("blank" in p for p in got["fill"])
     return (f"{got['file']}: {empty} empty cell{'s' * (empty != 1)} to fill and {n - empty} that hold{'s' * (n - empty == 1)} an input already.\n" + "\n".join(out)) if n else f"{got['file']} has no cell that waits for a figure."
 
