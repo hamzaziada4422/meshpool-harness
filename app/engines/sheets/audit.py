@@ -523,6 +523,14 @@ def _name(b: Book, x: Cell) -> str:
     return f"{lab} ({x.where})" if lab != x.where else lab
 
 
+_VALUE = W._phrases("value|price|worth|valeur|prix|cours|قيمة|سعر")
+_MOVE = W._phrases("change|difference|variance|upside|downside|gain|loss|dilution|accretion|impact|effect|variation|ecart|perte|فرق|تغير|خسارة|أثر")      # these can be below nought
+
+
+def _worth(o: dict) -> str:
+    return f"{o['label']} ({o['cell']}), {o['value']:,.4g}," if o["label"] != o["cell"] else f"{o['cell']}, {o['value']:,.4g},"
+
+
 def _n(n: int, word: str) -> str:
     return f"{n:,} {word}{'' if n == 1 else 's'}"
 
@@ -644,7 +652,9 @@ def words(got: dict) -> str:
     if faults:
         out = [f"{name}: {counts} found." + (" The one that leaves the main results furthest off, once the others are repaired, comes first." if len(faults) > 1 else "")]
     elif whole:
-        out = [f"Nothing wrong found in {name}." + (f" {counts} to settle." if asked else "")]
+        low = next((o for o in got.get("outputs") or [] if isinstance(o["value"], (int, float)) and o["value"] < 0 and W.kind(o["label"]) == "per_share" and W._has(o["label"], _VALUE) and not W._has(o["label"], _MOVE)), None)
+        out = [(f"No slip was proved in {name}, but {_worth(low)} is below nought. A share can't be worth less than nothing, so look at what it is worked out from." if low else f"Nothing wrong found in {name}.")
+               + (f" {counts} to settle." if asked else "")]
     else:
         out = [f"{name} has no formulas, so there is nothing to work out or to check."] if not got.get("formulas") else [f"No fault found in the parts of {name} that could be checked; what was left out is named below." + (f" {counts} to settle." if asked else "")]
     k = 0

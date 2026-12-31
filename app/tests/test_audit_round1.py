@@ -1,5 +1,7 @@
 """Review round 1 of the audit, by kind of slip: each case is a right workbook, in which nothing may be said, and the same one with one slip, which has to be
 told at its cell with its repair. LibreOffice 24.2.7. All companies are invented."""
+import re
+
 import pytest
 
 import audit_books as A
@@ -389,3 +391,13 @@ def test_a_total_on_another_sheet_that_leaves_out_one_line_of_the_list_is_asked_
     assert [f for f in got["findings"] if f["level"] != "style"] == [], text
     got, text = _report(tmp_path, A.plant(orders(), ("Sum", "B3", "=SUM(Orders!D2:D8)")))
     assert [(f["where"], f["fix"]["formula"]) for f in got["findings"]] == [("Sum!B3", "=SUM(Orders!D2:D9)")], text
+
+
+def test_a_share_worth_less_than_nothing_is_never_called_nothing_wrong(tmp_path):
+    from engines.sheets import audit
+    got, text = _report(tmp_path, valuation())
+    assert text.startswith("Nothing wrong found"), text
+    got, text = _report(tmp_path, A.plant(valuation(), ("Inputs", "B7", 9000)))
+    assert "Nothing wrong found" not in text and "Value per share" in text.splitlines()[0] and re.search(r"\), -[\d.,]+, is below nought", text.splitlines()[0]), text
+    got["outputs"] = [{"cell": "S!B2", "label": "Change in price per share", "value": -1.2}, {"cell": "S!B3", "label": "Net income", "value": -4.0}]
+    assert "below nought" not in audit.words(got)
