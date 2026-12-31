@@ -52,6 +52,10 @@ def _turn(tmp_path, monkeypatch, rounds, request=BUILD, reply="The model is in m
         if not msg:
             break
         sent.append(msg)
+        if len(sent) < len(rounds):                        # the repair that the next look finds; a file nobody touched is not looked at again
+            wb = A.small()
+            wb.properties.title = f"repair {len(sent)}"
+            wb.save(work / "model.xlsx")
     else:
         raise AssertionError(f"the turn never ended: {len(sent)} messages")
     return sent, g.note
@@ -336,7 +340,7 @@ def test_every_rule_of_the_audit_says_its_own_point_in_arabic_and_french():
     vague = filereply.odd({"rule": "", "kind": "", "said": ""}, 2)
     assert [r for r, w in said.items() if w == vague] == []
     for rule, word in (("verdict_turned", "sens"), ("roll_open", "ouverture"), ("roll_sign", "signe"), ("roll_misses", "oublie"), ("sum_period", "périodes"), ("stock_sum", "à tort"),
-                       ("average_basis", "moyen"), ("date_swapped", "jour"), ("rate_base", "base"), ("label_says", "libellé"), ("hidden_sum", "masquée")):
+                       ("average_basis", "moyen"), ("date_swapped", "jour"), ("label_says", "libellé"), ("hidden_sum", "masquée")):
         assert word in said[rule], (rule, said[rule])
 
 

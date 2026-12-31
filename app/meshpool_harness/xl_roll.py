@@ -20,6 +20,8 @@ import datetime as _dt
 import re
 from dataclasses import dataclass, field
 
+from openpyxl.workbook.defined_name import DefinedName
+
 from engines.sheets import words as W
 from engines.sheets.graph import Book, is_check, is_error, ties, verdict
 from meshpool_harness import xl_periods as P
@@ -82,8 +84,18 @@ def text_of(ps) -> str:
 _TOKENS = re.compile(r'("(?:[^"]|"")*"|\[[^\[\]]*\]|(?<![\w.$])\d+(?:\.\d+)?(?![\w.]))')
 
 
+# A name with a number in it, growth_2027: a workbook that names its inputs has one for each year. Not a function (LOG10) and not a cell.
+_NAME = re.compile(r"(?<![\w.\\$!])[^\W\d][\w.]*\d[\w.]*(?![\w.(!])")
+
+
 def _fixed(s: str) -> str:
-    return _TOKENS.sub("#", s)
+    return "#".join(_NAME.sub(lambda m: re.sub(r"\d+", "0", m[0]), x) for x in _TOKENS.split(s)[::2])
+
+
+def _pair_of_names(was: str, now: str) -> list:
+    """[(where it stands, the name before, the name now)] of names in two texts built the same way that aren't the same name."""
+    x, y = (list(_NAME.finditer(re.sub(r'"[^"]*"', lambda m: '"' + " " * (len(m[0]) - 2) + '"', t))) for t in (was, now))
+    return [(b.span(), a[0], b[0]) for a, b in zip(x, y) if a[0].casefold() != b[0].casefold()] if len(x) == len(y) else []
 
 
 def paired(p: list | None, s: list) -> bool:
@@ -719,11 +731,19 @@ class _Sheet:
 class _Values:
     """The results of a workbook in memory, in the shape graph.Book reads them."""
 
-    def __init__(self, got: dict, titles):
+    def __init__(self, got: dict, wb):
+        from openpyxl.styles.numbers import is_date_format
+        from openpyxl.utils.datetime import from_excel
+        titles = wb.sheetnames
         self._by = {t: _Sheet() for t in titles}
         self.sheetnames = list(titles)
         self.worksheets = list(self._by.values())
         for (t, r, c), v in got.items():
+            if type(v) in (int, float) and v >= 1 and is_date_format(wb[t]._cells[r, c].number_format):      # =EOMONTH(B1,1) shows a date
+                try:
+                    v = from_excel(v, wb.epoch)
+                except (ValueError, OverflowError):
+                    pass
             self._by[t]._cells[r, c] = _Value(v)
 
     def __getitem__(self, title):
@@ -733,6 +753,9 @@ class _Values:
 @dataclass
 class _Value:
     value: object
+
+
+_BY_COUNT = re.compile(r"\b(?:OFFSET|INDIRECT)\s*\(", re.I)
 
 
 def worked_out(wb) -> tuple[dict, list]:
@@ -810,6 +833,7 @@ class Roll:
         self.wb = wb
         self.carried, self.reads, self.stays, self.ranges, self.told = {}, {}, {}, {}, []
         self.names: dict = {}
+        self.grown: set = set()                       # the powers the last period had, 1.1^3, which are one more in the new one
         self.rows: list = []                          # the rows put in because each period has one
         self.values, self.unknown = worked_out(wb)
         self.before = {id(ws._cells[r, c]): v for ws in wb.worksheets for (t, r, c), v in self.values.items() if t == ws.title and (r, c) in ws._cells}
@@ -818,7 +842,7 @@ class Roll:
         self.book()
 
     def book(self) -> Book:
-        self.b = Book(self.wb, _Values(self.values, self.wb.sheetnames))
+        self.b = Book(self.wb, _Values(self.values, self.wb))
         if self.b.too_big:
             raise Refused("the workbook has more cells than can be followed one by one, so it can't be told what reads the last period")
         return self.b
@@ -962,6 +986,7 @@ class Roll:
         """Every timeline of the group up to `goal`, one step further than it was."""
         for ln in group:
             _plan(self.b, ln, goal)
+        self.grown = set()
         active = [ln for ln in group if ln.plan]
         if not active:
             return False
@@ -992,6 +1017,7 @@ class Roll:
         for ln in active:
             self._over(ln, olds[id(ln)][0])
         self._charts(charts, active)
+        self._lists(active)
         for ln in active:
             for col in sorted(ln.plan.values(), key=lambda c: c.pos):
                 self._fill(ln, col, labels)
@@ -1107,7 +1133,121 @@ class Roll:
                         done = True
                 if done:
                     _put(c, text_of(ps))
-        self.rows.append(f"{ws.title}!{'row ' if o == 'row' else 'column '}{R.name_of(o, line + 1)} ({next(iter(texts.values()))})")
+        self.rows.append((ln.make(line + 1, cells[0][0]), o, next(iter(texts.values()))))
+
+    def _lists(self, active: list) -> None:
+        """Assumptions listed one under the other, a row for each year (Growth 2026, Growth 2027), that a row of the model reads one after the other: the list gets
+        the new period, its typed figure carried."""
+        seen, named = {}, {}
+        for ln in active:
+            for new in ln.plan.values():
+                same = ln.of(new.key)
+                k = same.index(new)
+                if k < 2 or same[k - 1] in ln.plan.values():
+                    continue
+                for line, kind in ln.kinds.items():
+                    if kind != "tied" or line in ln.heads:
+                        continue
+                    for d in ln.offs:
+                        f, g = (_raw(getattr(ln.cell(line, c.pos + d), "value", None)) for c in (same[k - 2], same[k - 1]))
+                        if not R._is_formula(f) or not R._is_formula(g) or f == g:
+                            continue
+                        a, z = pieces(f, ln.title), pieces(g, ln.title)
+                        if not paired(a, z):
+                            continue
+                        for u, v in zip(a[::2], z[::2]):
+                            for _, m, n in _pair_of_names(u, v):
+                                to, x, y = _next_name(m, n), self._named_cell(m), self._named_cell(n)
+                                if to and x and y and not self._named_cell(to) and x[0] == y[0]:
+                                    for axis, i in (("row", 1), ("col", 2)):
+                                        if y[i] - x[i] == 1 and x[3 - i] == y[3 - i] and not any(t.axis == axis and t.title == y[0] and t.hit(y[i]) for t in active):
+                                            seen.setdefault((y[0].casefold(), axis, y[i]), self.label(ln.cell(line, same[k - 1].pos + d)))
+                                            named.setdefault((y[0].casefold(), axis, y[i]), {})[to] = n
+                        for u, v in zip(a[1::2], z[1::2]):
+                            for axis in ("col", "row"):
+                                x, y = u.ends(axis), v.ends(axis)
+                                if len(x) == len(y) == 1 and y[0][1] - x[0][1] == 1 and u.sheet.casefold() == v.sheet.casefold() and [e[1] for e in u.ends(_OTHER[axis])] == [e[1] for e in v.ends(_OTHER[axis])]:
+                                    if not any(t.axis == axis and t.title.casefold() == v.sheet.casefold() and t.hit(y[0][1]) for t in active):
+                                        seen.setdefault((v.sheet.casefold(), axis, y[0][1]), self.label(ln.cell(line, same[k - 1].pos + d)))
+        for (sheet, axis, at), reader_name in sorted(seen.items(), reverse=True):
+            ws = next((w for w in self.wb.worksheets if w.title.casefold() == sheet), None)
+            name = _next_name(_named(ws, axis, at - 1), _named(ws, axis, at)) if ws is not None else None
+            if name and (_named(ws, axis, at + 1) == name or self._list_line(ws, axis, at, name, reader_name)):
+                for to, like in named.get((sheet, axis, at), {}).items():
+                    ps = pieces(next(d.attr_text for k, d in self.wb.defined_names.items() if k.casefold() == like.casefold()), None)
+                    ps[1].ends(axis)[0][1] = at + 1
+                    self.wb.defined_names[to] = DefinedName(to, attr_text=text_of(ps))
+                    self.names[to] = f"{to} (new, {text_of(ps)})"
+
+    def _named_cell(self, name: str) -> tuple | None:
+        """(sheet, row, column) of a name of the workbook that stands for one cell."""
+        d = next((d for k, d in self.wb.defined_names.items() if k.casefold() == name.casefold()), None)
+        ps = pieces(d.attr_text, None) if d is not None and isinstance(d.attr_text, str) else []
+        if len(ps) != 3 or ps[0].strip("=") or ps[2] or len(ps[1].r) != 1 or len(ps[1].c) != 1:
+            return None
+        ws = next((w for w in self.wb.worksheets if w.title.casefold() == ps[1].sheet.casefold()), None)
+        return (ws.title, ps[1].r[0][1], ps[1].c[0][1]) if ws is not None else None
+
+    def _list_line(self, ws, axis: str, at: int, name: str, reader_name: str) -> bool:
+        def cell(line, p):
+            return ws._cells.get((line, p) if axis == "row" else (p, line))
+        spots = sorted({c.column if axis == "row" else c.row for c in ws._cells.values() if (c.row if axis == "row" else c.column) == at and c.value is not None})
+        try:
+            _, said = R.shift(self.wb, ws, axis, at + 1, 1)
+        except Refused as e:
+            self.told.append(f"{ws.title} lists a figure for each period up to {_named(ws, axis, at)}, and none could be put in for {name}: {e}")
+            return False
+        R.look_like_before(ws, axis, at + 1, 1)
+        self.told += [t for t in said if t not in self.told]
+        for other in self.lines:
+            if other.ws is ws:
+                other.moved(axis, at + 1, 1)
+                h = other.hit(at) if other.axis == axis else None
+                if h and other.on(at) is None and other.steps.get(h[0].key):              # Year 1, Year 2: a timeline of its own that ends here
+                    by = other.steps[h[0].key]
+                    other.cols.append(Col(at + 1, h[0].at._replace(end=h[0].at.end + by), h[0].end + by))
+        first = True
+        for p in spots:
+            c, before = cell(at, p), cell(at - 1, p)
+            to = ws.cell(at + 1, p) if axis == "row" else ws.cell(p, at + 1)
+            R.copy_style(c, to)
+            v = _raw(c.value)
+            if isinstance(v, str) and not R._is_formula(v):
+                to.value = name if first else v if v == getattr(before, "value", None) else None      # a source for one year is none for the next
+                first = False
+                continue
+            if R._is_formula(v):
+                ps = pieces(v, ws.title)
+                for r in ps[1::2]:
+                    if r.sheet.casefold() == ws.title.casefold():
+                        for e in r.ends(axis):
+                            e[1] += e[1] == at or e[1] == at - 1 and not e[0]
+                to.value = text_of(ps)
+            else:
+                to.value = v
+                self.carried[ws.title, axis, at + 1, p] = (name, v, [to])
+            self.twin[id(to)] = c
+            self.held.append(to)
+        self._longer(ws, axis, at)
+        self.rows.append((next(iter(c for c in ws._cells.values() if (c.row if axis == "row" else c.column) == at + 1)), axis, f"{name}, read by {reader_name}" if reader_name else name))
+        return True
+
+    def _longer(self, ws, axis: str, at: int) -> None:
+        """Ranges that ran over the lines of a list to its last one take in the new one."""
+        for w in self.wb.worksheets:
+            for c in list(w._cells.values()):
+                f = _raw(getattr(c, "value", None))
+                if not R._is_formula(f):
+                    continue
+                ps, done = pieces(f, w.title), False
+                for r in ps[1::2]:
+                    ends = r.ends(axis)
+                    if r.sheet.casefold() == ws.title.casefold() and len(ends) == 2 and ends[1][1] == at and ends[0][1] < at and _alike(_named(ws, axis, ends[0][1]), _named(ws, axis, at)):
+                        ends[1][1] += 1
+                        done = True
+                if done:
+                    _put(c, text_of(ps))
+                    self.ranges[id(c)] = (c, self.label(c))
 
     def _counted(self, text: str, n: int) -> str:
         """=SUM(B7:D7)/3 divides by the number of periods it adds up."""
@@ -1418,7 +1558,15 @@ class Roll:
         for i, ref in enumerate(out):
             was = ws_[i] if ws_ is not None else None
             if isinstance(ref, str):
-                out[i] = _counts_on(was, ref, s, new) if was is not None else ref
+                if was is not None:
+                    names, text = {str(k).casefold() for w in (self.wb, *self.wb.worksheets) for k in w.defined_names} if _pair_of_names(was, ref) else (), ref
+                    for (x, y), a, b in reversed(_pair_of_names(was, ref)):
+                        to = _next_name(a, b)
+                        if to and to.casefold() in names:
+                            text = text[:x] + to + text[y:]
+                        elif src is not None:
+                            self.told.append(f"{b} is the last there is for {self.say(src, self.label(src))}, so the new period reads it, too")
+                    out[i] = _counts_on(was, text, s, new, self.grown if src is not None else None)
                 continue
             for axis in ("col", "row"):
                 for n, e in enumerate(ref.ends(axis)):
@@ -1460,6 +1608,12 @@ class Roll:
             to = at + new.pos - s.pos
         ws = next((w for w in self.wb.worksheets if w.title.casefold() == ref.sheet.casefold()), None)
         over = ref.ends(o)
+        if ws is not None and old is not None and to > 0:
+            want = _next_name(_named(ws, axis, old), _named(ws, axis, at))
+            if want is None and _named(ws, axis, at) and _named(ws, axis, to) or want and _named(ws, axis, to) != want:
+                if src is not None:
+                    self.told.append(f"{ref.sheet}!{str(ref).rpartition('!')[2].replace('$', '')} is the last there is for {self.say(src, self.label(src))}, so the new period reads it, too")
+                return at
         if ws is not None and over and src is not None and ref.sheet.casefold() != ln.title.casefold():
             k = over[0][1]
             there = ws._cells.get((k, to) if axis == "col" else (to, k))
@@ -1467,6 +1621,44 @@ class Roll:
                 self.told.append(f"{ref.sheet}!{str(ref).rpartition('!')[2].replace('$', '')} is the last there is for {self.say(src, self.label(src))}, so the new period reads it, too")
                 return at
         return max(1, to)
+
+
+_OTHER = {"col": "row", "row": "col"}
+
+
+def _named(ws, axis: str, line: int) -> str:
+    """What the first cell with words calls a row (column) of a list."""
+    if line < 1:
+        return ""
+    got = sorted((c.column if axis == "row" else c.row, c.value) for c in ws._cells.values()
+                 if (c.row if axis == "row" else c.column) == line and isinstance(c.value, str) and not R._is_formula(c.value) and c.value.strip())
+    return got[0][1].strip() if got else ""
+
+
+def _alike(a: str, z: str) -> bool:
+    """Two names that differ only in their numbers."""
+    return bool(a and z) and re.sub(r"\d+", "0", a) == re.sub(r"\d+", "0", z)
+
+
+def _next_name(a, z) -> str | None:
+    """What comes after two names in a list: Growth 2026, Growth 2027, then Growth 2028. None where they aren't one after the other."""
+    if not isinstance(a, str) or not isinstance(z, str) or a == z:
+        return None
+    x, y = P.named_in(a), P.named_in(z)
+    if len(x) == len(y) == 1 and x[0].kind == y[0].kind == "cal" and x[0].span == y[0].span == y[0].end - x[0].end:
+        new = P.text_on(z, y[0], y[0]._replace(end=2 * y[0].end - x[0].end), [a])
+        if new and P.text_on(a, x[0], y[0], [z]) == z:
+            return new
+    if not _alike(a, z):
+        return None
+    m, n = list(re.finditer(r"\d+", a)), list(re.finditer(r"\d+", z))
+    out, at = [], 0
+    for i, k in zip(m, n):
+        if int(k[0]) - int(i[0]) not in (0, 1):
+            return None
+        out += [z[at:k.start()], P._digits(2 * int(k[0]) - int(i[0]), k[0])]
+        at = k.end()
+    return "".join(out) + z[at:]
 
 
 def _put(cell, text: str) -> None:
@@ -1482,7 +1674,7 @@ def _inside(less: str, more: str) -> bool:
     return bool(re.search(rf"(?<![\w$!.:]){re.escape(a)}(?![\w$:(.])", more))
 
 
-def _counts_on(was: str, now: str, s: Col, new: Col) -> str:
+def _counts_on(was: str, now: str, s: Col, new: Col, grown: set | None = None) -> str:
     """Numbers and texts between the references: ^1, ^2 goes on to ^3, and "2026", "2027" to "2028"; anything else stays."""
     a, z = _TOKENS.split(was), _TOKENS.split(now)
     for i in range(1, len(z), 2):
@@ -1492,6 +1684,8 @@ def _counts_on(was: str, now: str, s: Col, new: Col) -> str:
         if re.fullmatch(r"\d+(\.\d+)?", x) and re.fullmatch(r"\d+(\.\d+)?", y) and z[i][0] not in '"[':
             if float(y) - float(x) == 1:
                 z[i] = f"{float(y) + 1:g}"
+                if grown is not None and z[i - 1].rstrip(" (-").endswith("^") and y.isdigit():
+                    grown.add(int(y))
         elif (w := P.read(y)) is not None and w.kind == s.at.kind and w.end == s.at.end and (got := P.text_on(y, w, w._replace(end=w.end + new.at.end - s.at.end))):
             z[i] = z[i].replace(y, got)
     return "".join(z)
@@ -1518,6 +1712,9 @@ def _verdicts(b: Book, values: dict) -> dict:
     return out
 
 
+_POWER = re.compile(r"(\^\s*\(?\s*-?\s*)(\d+)(?=\s*(?:[-+*/),;&<>=]|$))")
+
+
 def _raise_counts(text: str, counts: set, only_power: bool) -> str:
     """The formula with a typed number of periods raised by one: ^(1/5), )/5 or, where only_power is off, any number that stands alone."""
     if only_power:
@@ -1533,10 +1730,16 @@ class _More:
     """The parts of a Roll that come after the new periods are in."""
 
     def powers(self, n: int) -> bool:
-        """A yearly growth over all the periods, =(B9/B10)^(1/5)-1, is over one more now that what it reads has moved to the end."""
+        """A yearly growth over all the periods, =(B9/B10)^(1/5)-1, is over one more now that what it reads has moved to the end; and a terminal value brought
+        back by 1.1^5 is brought back by one more, where the periods count to 5 the same way or 5 of them are forecast."""
         from openpyxl.worksheet.formula import ArrayFormula
         seen, todo, done = set(), [self._key(c) for c, _ in self.reads.values()], False
         after = {*todo, *self.b.after([k for k in todo if k in self.b.cells])} if todo else set()
+        far = set(self.grown)
+        for ln in self.group:
+            same = ln.of(ln.last.key)[:-1]
+            plan = [c for c in same if not W.actual(self._marks(ln, c))]
+            far |= {k for k in ({len(plan)} if len(plan) < len(same) else {n, n - 1}) if k >= 3 and k * ln.last.at.span != 12}        # not (1+r)^12, a year of months
         for key in after:
             key = getattr(key, "key", key)
             cell = self.wb[key[0]]._cells.get(key[1:])
@@ -1544,7 +1747,7 @@ class _More:
             if id(cell) in seen or not R._is_formula(text) or "^" not in text:
                 continue
             seen.add(id(cell))
-            new = _raise_counts(text, {n, n - 1} - {1, 0}, True)
+            new = _POWER.sub(lambda m: m[1] + str(int(m[2]) + (int(m[2]) in far)), _raise_counts(text, {n, n - 1} - {1, 0}, True))
             if new != text and not (self.home(self.b.cells[key], self.group) if key in self.b.cells else None):
                 if isinstance(cell.value, ArrayFormula):
                     cell.value.text = new
@@ -1577,7 +1780,8 @@ class _More:
                     break
                 cell.value = text
                 self.values, self.unknown, self.b = was_so
-        broken = [k for k, was in held.items() if was and _verdicts(self.b, self.values).get(k) is False]
+        now = _verdicts(self.b, self.values)
+        broken = [k for k, was in held.items() if was and now.get(k) is False]
         for cell, by in self._typed_counts(n):        # "Forecast years: 5", an input the periods read
             if not broken:
                 self.told.append(f"{self.say(cell, self.label(cell))} is typed as {cell.value}, the number of periods before this one, and {self.say(by)} reads it with the number of its own period: "
@@ -1802,6 +2006,12 @@ class _More:
 
     def _one(self, ln, line, col, last, d, x, y, got, real, typed, compare, left) -> None:
         xv, yv = _raw(getattr(x, "value", None)), _raw(getattr(y, "value", None))
+        if self._link(yv) is not None and text_of(self._forward(ln, None, pieces(yv, ln.title), None, last, col)) == text_of(pieces(yv, ln.title)):
+            if got is None and R._is_formula(xv) and not self._adds_up(pieces(xv, ln.title), ln, col):
+                left.append(x)                        # =Inputs!$B$5, the figure the plan starts from: it is of that period alone
+            if got is None:
+                return
+            y = yv = None
         if got is not None:
             cell, v, src = got
             if self._link(yv) is not None:
@@ -1923,9 +2133,13 @@ class _More:
             said.append(f"{len(self.ranges)} formula{'s that end' if len(self.ranges) > 1 else ' that ends'} on the last period now end{'' if len(self.ranges) > 1 else 's'} on the new one: "
                         + self._pairs(self.ranges, 6))
         if self.rows:
-            said.append("each period has a row of its own here, so the new one has, too, and the total reads it: " + ", ".join(self.rows))
+            said.append("each period has a row of its own here, so the new one has, too, and what adds them up reads it: "
+                        + ", ".join(f"{c.parent.title}!{'row' if o == 'row' else 'column'} {R.name_of(o, c.row if o == 'row' else c.column)} ({name})" for c, o, name in self.rows))
+        mixed = self._mixed()
+        if mixed:
+            said.append("rest on the new end and on the period before it at once, through the cells above, so change what is named after the old period or point it on: " + self._pairs(mixed, 8))
         if self.names:
-            said.append("names that read the last period: " + ", ".join(self.names.values()))
+            said.append("names that read the last period or are new: " + ", ".join(self.names.values()))
         if self.counts:
             said.append("a typed number of periods was raised with them in " + self._pairs({k: (c, self.label(c)) for k, c in self.counts.items()}))
         moved = [(c, self.label(c)) for k, c in self.cells.items() if k in self.first and k in self.old and self._changed(k, c)]
@@ -1934,10 +2148,34 @@ class _More:
                         + (" and more" if len(_spans(moved)) > 12 else ""))
         if out:
             said.append("not rolled: " + ", ".join(out))
+        far = [(c, self.label(c)) for k, c in self.cells.items() for v in [_raw(c.value)] if R._is_formula(v) and _BY_COUNT.search(v) and self._reads_group(c) and self.origin(c) not in self.old]
+        if far:
+            said.append("count their way to a cell with OFFSET or INDIRECT, which a roll can't follow, so check that they read what they should: " + self._pairs({id(c): (c, n) for c, n in far}, 6))
         if self.unknown:
             said.append(f"{len(self.unknown)} formula{'s' if len(self.unknown) > 1 else ''} could not be worked out here, so look at them in Excel: "
                         + ", ".join(f"{t}!{R.name_of('col', c)}{r}" for t, r, c in self.unknown[:6]))
         return said + list(dict.fromkeys(self.told))
+
+    def _mixed(self) -> dict:
+        """The first formulas that bring together what moved on to the new end and what stayed: a terminal value of 2030 with the discount factor of 2031."""
+        def onward(cells):
+            keys = [k for c in cells for k in [self._key(c)] if k in self.b.cells]
+            return {*keys, *(getattr(y, "key", y) for y in self.b.after(keys))}
+        old = [c for c, _ in self.stays.values() if self._key(c) in self.b.cells and not self.home(self.b.cells[self._key(c)], self.group)]
+        if not old or not self.reads:
+            return {}
+        a, z, out = onward(old), onward([c for c, _ in (*self.reads.values(), *self.ranges.values())]), {}
+        for key in a & z:
+            x = self.b.cells[key]
+            reads = {y.key for y in self.b.reads(x)}
+            if reads & (a - z) and reads & (z - a) and not is_check(x):
+                cell = self.wb[x.sheet]._cells[x.r, x.c]
+                out[id(cell)] = (cell, self.label(cell))
+        return out
+
+    def _reads_group(self, cell) -> bool:
+        ps = pieces(_raw(cell.value), cell.parent.title)
+        return any(ln.title.casefold() == (ps[i].sheet or "").casefold() for i in range(1, len(ps), 2) for ln in self.group) or bool(re.search(r"\bINDIRECT\s*\(", _raw(cell.value), re.I))
 
     def _pairs(self, xs: dict, most: int = 20) -> str:
         """Returns!B4 (Exit EBITDA), Returns!C22:G26: cells next to each other as one."""
@@ -2023,7 +2261,8 @@ def roll(wb, step: dict) -> list[str]:
         raise Refused("`periods` is 0 and no actuals are given, so there is nothing to do")
     run = _Run(wb)
     left = run.look(None, step)
-    out = [f"{ln.title} ({_says(ln).partition(' goes ')[2]})" for ln in left if ln.title not in {g.title for g in run.group} and _heavy(run.b, ln)]
+    out = [ln.title + (f", {'row' if ln.axis == 'col' else 'column'} {R.name_of(_OTHER[ln.axis], ln.heads[0])}" if any(g.title == ln.title for g in run.group) else "") + f" ({_says(ln).partition(' goes ')[2]})"
+           for ln in left if _heavy(run.b, ln)]
     goal = _target(run.group, None if periods == 0 and to else periods, to)
     run.old = {id(x) for ln in run.group for k, v in ln.kinds.items() if v == "tied" for c in ln.cols for d in ln.offs for x in [ln.cell(k, c.pos + d)] if x is not None}
     period, given = run.asked(step, run.group) if wants else (None, [])

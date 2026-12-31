@@ -241,6 +241,24 @@ def test_a_row_for_each_period_gets_the_new_one(tmp_path, heads, labels):
     assert near(shown(p, "M", "E7"), 135) and near(shown(p, "M", "E8"), 135)
 
 
+@pytest.mark.parametrize("first,f,last", [(dt.datetime(2026, 1, 31), "=EOMONTH({}1,1)", dt.datetime(2026, 5, 31)), (dt.datetime(2026, 3, 1), "=EDATE({}1,3)", dt.datetime(2027, 3, 1)),
+                                          (dt.datetime(2026, 12, 31), "=DATE(YEAR({}1)+1,12,31)", dt.datetime(2030, 12, 31))])
+def test_headings_worked_out_as_dates_go_on(tmp_path, first, f, last):
+    wb = small([("Sum", "=SUM(M!B2:D2)")], 3, [first, f.format("B"), f.format("C")])
+    for c in wb["M"][1][1:]:
+        c.number_format = "mmm-yy"
+    p = saved(tmp_path, wb)
+    edit(p, {**ROLL, "periods": 2})
+    assert formulas(p)["M", "F1"] == f.format("E") and shown(p, "M", "F1") == last and formulas(p)["S", "B1"] == "=SUM(M!B2:F2)"
+
+
+@pytest.mark.parametrize("f,far", [("=OFFSET(M!A2,0,3)", True), ('=INDIRECT("M!D2")', True), ("=SUM(OFFSET(M!B2,0,0,1,3))", True), ("=INDEX(M!B2:D2,3)", False), ("=HLOOKUP(MAX(M!B1:D1),M!B1:D3,2,FALSE)", False)])
+def test_a_formula_that_counts_its_way_to_a_cell_is_named(tmp_path, f, far):
+    p = saved(tmp_path, small([("At the end", f)]))
+    msg = edit(p, ROLL)
+    assert ("OFFSET or INDIRECT" in msg) == far and (not far or names_cell(msg, "S", "B1"))
+
+
 def test_a_dividend_every_fourth_quarter_comes_every_fourth_quarter(tmp_path):
     q = [f"Q{k % 4 + 1} {2025 + k // 4}" for k in range(8)]
     c = [L(k + 2) for k in range(8)]
@@ -370,6 +388,35 @@ def test_a_link_with_no_figure_given_stays_a_forecast(tmp_path):
     assert f["Model", "C2"] == "=B2*1.1" and names_cell(msg, "Model", "C2") and f["Model", "C3"] == "=Actuals!C3" and f["Model", "C1"] == "2026A"         # the costs are there already
 
 
+@pytest.mark.parametrize("link", ["=Start!$B$1", "=Start!B$1", "=Start!$B1"])
+def test_the_figure_the_plan_starts_from_is_not_the_next_actual(tmp_path, link):
+    def book():
+        return AB.book(Start=[("Sales, 2025", 100), ("Costs, 2025", -60)], M=[["", "2025A", "2026E", "2027E"], ["Sales", link, "=B2*1.1", "=C2*1.1"], ["Costs", link.replace("1", "2"), "=-C2*0.6", "=-D2*0.6"], ["Net", "=B2+B3", "=C2+C3", "=D2+D3"]])
+    if link == "=Start!B$1":                          # this one moves with the periods: nothing stands in C1 yet, so nothing is linked to it
+        p = saved(tmp_path, book())
+        edit(p, {**ROLL, "periods": 0, "actual": "2026E"})
+        assert formulas(p)["M", "C2"] == "=B2*1.1"
+        return
+    p = saved(tmp_path, book())
+    msg = edit(p, {**ROLL, "periods": 0, "actual": "2026E"})
+    f = formulas(p)
+    assert f["M", "C2"] == "=B2*1.1" and f["M", "C3"] == "=-C2*0.6" and names_cell(msg, "M", "C2") and f["Start", "B1"] == 100
+    p = saved(tmp_path, book())
+    edit(p, {**ROLL, "periods": 0, "actual": "2026E", "actuals": [{"sheet": "M", "cell": "C2", "value": 104}]})
+    f = formulas(p)
+    assert f["M", "C2"] == 104 and f["Start", "B1"] == 100 and f["M", "D2"] == "=C2*1.1" and f["M", "C1"] == "2026A" and f["M", "C4"] == "=C2+C3"
+
+
+def test_an_actual_year_of_the_buyout_leaves_the_year_it_started_from(tmp_path):
+    p = tmp_path / "lbo.xlsx"
+    p.write_bytes((APP / "engines/office_kits/excel/examples/Example_LBO.xlsx").read_bytes())
+    was = formulas(p)
+    edit(p, {**ROLL, "actual": "2026E", "actuals": [{"sheet": "Operating", "cell": "D6", "value": 131}, {"sheet": "Operating", "cell": "D8", "value": 28.5}]})
+    f = formulas(p)
+    assert f["Operating", "D6"] == 131 and f["Operating", "D8"] == 28.5 and f["Operating", "D18"] == was["Operating", "D18"] and f["Operating", "C6"] == "=Inputs!$B$5"
+    assert [f["Inputs", f"B{r}"] for r in range(5, 14)] == [was["Inputs", f"B{r}"] for r in range(5, 14)] and near(shown(p, "Operating", "E6"), 131 * 1.09)
+
+
 def test_actual_and_forecast_over_the_years_move_by_one(tmp_path):
     wb = AB.book(M=[["", "Actual", None, "Forecast", None], ["EUR m", 2024, 2025, 2026, 2027], ["Sales", 90, 100, "=C3*1.05", "=D3*1.05"]])
     wb["M"].merge_cells("B1:C1")
@@ -437,3 +484,89 @@ def test_steps_after_the_roll_name_cells_where_they_are_then(tmp_path):
     p = make("appendix", tmp_path)
     edit(p, ROLL, {"op": "set_cell", "sheet": "Model", "cell": "E4", "value": -6})
     assert formulas(p)["Model", "E4"] == -6 and near(shown(p, "Model", "E5"), 133.1 * .3 - 6) and EB.names_cell("Model!E4", "Model", "E4")
+
+
+# ---------------------------------------------------------------- assumptions listed one under the other
+def listed(names=("Growth 2026", "Growth 2027", "Growth 2028"), after="Tax rate", ref=lambda k: f"In!$B${k}", named=False):
+    """Assumptions in a list, one row for each year, that a model across reads one after the other."""
+    from openpyxl.workbook.defined_name import DefinedName
+    rows = [["Assumption", "Value", "Source"], *[[n, v, f"Board paper {2025 + k}"] for k, (n, v) in enumerate(zip(names, (.08, .07, .06)))], [after, .25, "Law"], ["Mean growth", "=AVERAGE(B2:B4)", None]]
+    c = "BCDE"
+    m = [["USD m", "2025A", "2026E", "2027E", "2028E"], ["Sales", 100, *[f"={c[k]}2*(1+{ref(k + 2)})" for k in range(3)]], ["Tax", *[f"=-{x}2*0.2*In!$B$5" for x in c]]]
+    wb = AB.book(In=rows, M=m)
+    for k in range(3) if named else ():
+        wb.defined_names[f"growth_{2026 + k}"] = DefinedName(f"growth_{2026 + k}", attr_text=f"In!$B${k + 2}")
+    return wb
+
+
+@pytest.mark.parametrize("names,new", [(("Growth 2026", "Growth 2027", "Growth 2028"), "Growth 2029"), (("g_fy2026", "g_fy2027", "g_fy2028"), "g_fy2029"), (("Year 1", "Year 2", "Year 3"), "Year 4"),
+                                       (("نمو ٢٠٢٦", "نمو ٢٠٢٧", "نمو ٢٠٢٨"), "نمو ٢٠٢٩"), (("Croissance FY26E", "Croissance FY27E", "Croissance FY28E"), "Croissance FY29E")])
+def test_a_list_with_a_row_for_each_year_gets_the_new_year(tmp_path, names, new):
+    p = saved(tmp_path, listed(names))
+    msg = edit(p, ROLL)
+    f = formulas(p)
+    assert f["In", "A5"] == new and f["In", "B5"] == .06 and ("In", "C5") not in f and f["In", "A6"] == "Tax rate" and f["In", "B7"] == "=AVERAGE(B2:B5)"
+    assert f["M", "F2"] == "=E2*(1+In!$B$5)" and f["M", "F3"] == "=-F2*0.2*In!$B$6" and f["M", "B3"] == "=-B2*0.2*In!$B$6"
+    assert near(shown(p, "M", "F2"), 100 * 1.08 * 1.07 * 1.06 * 1.06) and names_cell(msg, "In", "B5")
+    edit(p, ROLL)
+    assert formulas(p)["M", "G2"] == "=F2*(1+In!$B$6)" and formulas(p)["In", "A7"] == "Tax rate"
+
+
+def test_a_name_for_each_year_gets_the_new_year(tmp_path):
+    p = saved(tmp_path, listed(ref=lambda k: f"growth_{2024 + k}", named=True))
+    msg = edit(p, {**ROLL, "periods": 2})
+    f = formulas(p)
+    assert f["M", "F2"] == "=E2*(1+growth_2029)" and f["M", "G2"] == "=F2*(1+growth_2030)" and snapshot(p)["names"]["growth_2030"].replace("$", "") == "In!B6" and "growth_2030" in msg
+    assert near(shown(p, "M", "G2"), 100 * 1.08 * 1.07 * 1.06 ** 3)
+
+
+def test_a_list_that_goes_further_than_the_model_is_read_on(tmp_path):
+    p = saved(tmp_path, listed(after="Growth 2029"))
+    msg = edit(p, ROLL)
+    f = formulas(p)
+    assert f["M", "F2"] == "=E2*(1+In!$B$5)" and f["In", "A5"] == "Growth 2029" and f["In", "B5"] == .25 and f["In", "A6"] == "Mean growth" and "row of its own" not in msg
+
+
+@pytest.mark.parametrize("names", [("Growth, first year", "Growth, next year", "Growth, then"), ("Shops", "Web", "Wholesale")])
+def test_the_new_period_never_reads_the_next_thing_in_a_list(tmp_path, names):
+    p = saved(tmp_path, listed(names))
+    msg = edit(p, ROLL)
+    f = formulas(p)
+    assert f["M", "F2"] == "=E2*(1+In!$B$4)" and f["In", "A5"] == "Tax rate" and "the last there is" in msg
+
+
+# ---------------------------------------------------------------- a terminal value and its typed power
+@pytest.mark.parametrize("power,new", [("^3", "^4"), ("^(3)", "^(4)"), ("^(3-0.5)", "^(4-0.5)")])
+def test_a_terminal_value_is_brought_back_from_the_new_end(tmp_path, power, new):
+    c = "BCD"
+    m = [["", 2026, 2027, 2028, "Terminal"], ["Cash flow", 10, "=B2*1.1", "=C2*1.1", "=D2*1.02"], ["Value", *[f"={x}2/1.08{power.replace('3', str(k))}" for k, x in enumerate(c, 1)], f"=E2/(0.08-0.02)/1.08{power}"]]
+    p = saved(tmp_path, AB.book(M=m, S=[("Terminal value today", f"=M!D2*1.02/(0.08-0.02)/1.08{power}"), ("Cube", "=2^3"), ("Value", "=SUM(M!B3:E3)")]))
+    msg = edit(p, ROLL)
+    f = formulas(p)
+    assert f["M", "E3"] == f"=E2/1.08{new}" and f["M", "F3"] == f"=F2/(0.08-0.02)/1.08{new}" and f["S", "B1"] == f"=M!E2*1.02/(0.08-0.02)/1.08{new}" and f["S", "B2"] == "=2^3" and names_cell(msg, "M", "F3")
+    back = eval(new.replace("^", ""))  # noqa: S307 - the power as typed above
+    flows = [10 * 1.1 ** k for k in range(4)]
+    whole = sum(v / 1.08 ** (back - 3 + k) for k, v in enumerate(flows)) + flows[-1] * 1.02 / .06 / 1.08 ** back
+    assert near(shown(p, "S", "B3"), whole)
+    edit(p, ROLL)
+    assert formulas(p)["S", "B1"].endswith(power.replace("3", "5")) and formulas(p)["M", "G3"].endswith(power.replace("3", "5"))
+
+
+@pytest.mark.parametrize("n,heads,f", [(12, MONTHS, "=(1+M!M2/M!L2-1)^12-1"), (4, QUARTERS, "=(M!E2/M!D2)^4-1"), (5, YEARS, "=M!F2^2")])
+def test_a_power_that_isnt_a_count_of_the_periods_stays(tmp_path, n, heads, f):
+    wb = small([("A year at this pace", f)], n, heads[:n])
+    for c in wb["M"][1][1:]:
+        c.number_format = "mmm-yy"
+    p = saved(tmp_path, wb)
+    edit(p, ROLL)
+    assert formulas(p)["S", "B1"].partition("^")[2] == f.partition("^")[2] and L(n + 2) + "2" in formulas(p)["S", "B1"]
+
+
+def test_a_value_that_mixes_the_old_end_with_the_new_one_is_named(tmp_path):
+    s = [("Cash flow 2027", "=M!D2"), ("Factor at the end", "=1/1.08^COUNT(M!B2:D2)"), ("Closing debt", "=M!D3"), ("Value", "=B1*B2/0.06"), ("Equity", "=B4-B3")]
+    p = saved(tmp_path, small(s))
+    msg = edit(p, ROLL)
+    part = msg.partition("rest on the new end and on the period before it at once")[2].partition(";")[0]
+    assert names_cell(part, "S", "B4") and not names_cell(part, "S", "B5")                                    # where they first meet, not all that follows
+    p = saved(tmp_path, small([("Cash flow 2027", "=M!D2"), ("Closing debt", "=M!D3"), ("Twice", "=B1*2"), ("Net", "=-B2")]))
+    assert "at once" not in edit(p, ROLL)                                                                    # each stands for itself

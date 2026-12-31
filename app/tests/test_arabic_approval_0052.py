@@ -79,7 +79,10 @@ def test_office_titles_and_lines_have_an_arabic_sentence(tmp_path):
              ("edit_office_file", {"path": "B.xlsx", "operations": [{"op": "insert_rows", "row": 4}]}),
              ("edit_office_file", {"path": "B.xlsx", "operations": [{"op": "insert_rows", "row": 4, "count": 2}]}),
              ("edit_office_file", {"path": "B.xlsx", "operations": [{"op": "rename_sheet", "sheet": "S1", "name": "S2"}]}),
-             ("edit_office_file", {"path": "B.xlsx", "operations": [{"op": "set_format", "range": "B2:B9", "format": "pct"}]})]
+             ("edit_office_file", {"path": "B.xlsx", "operations": [{"op": "set_format", "range": "B2:B9", "format": "pct"}]}),
+             ("edit_office_file", {"path": "B.xlsx", "operations": [{"op": "roll_forward"}]}),
+             ("edit_office_file", {"path": "B.xlsx", "operations": [{"op": "roll_forward", "periods": 3, "sheet": "S1"}]}),
+             ("edit_office_file", {"path": "B.xlsx", "operations": [{"op": "roll_forward", "to": "Q3 2026", "actual": "2026"}, {"op": "freeze_panes"}]})]
     titles, lines = [], []
     for tool, args in calls:
         t, ls = K.office_card("mcp__meshpool_office__" + tool, args, tmp_path)
@@ -87,6 +90,15 @@ def test_office_titles_and_lines_have_an_arabic_sentence(tmp_path):
         lines += ls
     for t, a in zip(titles + lines, _ar(titles + lines), strict=True):
         assert a and not _english_left(a), (t, a)
+
+
+def test_what_follows_the_last_period_of_a_roll_is_in_arabic_too():
+    """The period's own name is kept as it is written, and must not take the rest of the sentence with it."""
+    rest = "roll the model forward to Q3 2026; put in the actual figures of FY 2026; freeze the top rows"
+    for t in (f"Change B.xlsx: {rest}?", f"Change B.xlsx: {rest}; 1 cell in column C (C4 to 5)?"):
+        a = _ar([t])[0]
+        kept = re.findall("\u2066([^\u2069]*)\u2069", a)
+        assert kept[:3] == ["B.xlsx", "Q3 2026", "FY 2026"] and not any(w in a for w in ("roll", "figures", "freeze")), a
 
 
 def test_the_questions_skip_permissions_still_asks_have_an_arabic_sentence():

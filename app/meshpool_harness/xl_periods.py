@@ -87,14 +87,14 @@ def read(v) -> When | None:
 
 def named_in(text: str) -> list[When]:
     """Every period that words name: "Net 2025-2027", "Cash at the end of Q4 2026"."""
-    text = str(text).replace("_", " ")
+    text = re.sub(r"\b([^\W\d_]{2}\d{2})[AEFBPaefbp]\b", r"\1", str(text).replace("_", " "))         # FY27E as FY27
     ws, out = W.norm(text).split(), []
     for n in (3, 2, 1):
         for k in range(len(ws) - n + 1):
             got = when(W.period(" ".join(ws[k:k + n])), " ".join(ws[k:k + n])) if any(c.isdigit() for w in ws[k:k + n] for c in w) or n == 1 else None
             if got and got not in out:
                 out.append(got)
-    years = () if W.year_named(text)[1] == "other" else W.years(text)
+    years = W.years(text)
     finer = {w.year for w in out if w.kind == "cal" and w.span < 12}
     out = [w for w in out if not (w.kind == "cal" and w.span == 12) or w.year in years and w.year not in finer]
     if any(w.year for w in out if w.kind == "cal"):                # "Q4" of "Q4 2026", and "may" in a sentence
