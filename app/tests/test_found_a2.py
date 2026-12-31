@@ -334,6 +334,8 @@ def test_in_the_page_the_pictures_are_back_in_the_box_and_arrive_when_sent_again
         pg.press("#input", "Enter")
         pg.wait_for_selector("[data-takeback]")
         assert pg.evaluate("() => S.attachments.length") == 0
+        said = pg.inner_text(".msg-user.steer .b")
+        assert "Use these two" in said and "shop.png, till.png" in said and "Attached files" not in said, "as in any other message"
         if draft:
             pg.fill("#input", draft)
         pg.click("[data-takeback]")
@@ -381,6 +383,7 @@ def test_two_messages_taken_back_one_after_the_other_are_both_in_the_box(rig):
             pg.fill("#input", words)
             pg.press("#input", "Enter")
             pg.wait_for_function("t => [...document.querySelectorAll('.msg-user.steer')].some(b => b.innerText.includes(t))", arg=words)
+        assert pg.locator(".msg-user.steer button[data-open$='takings.csv']").count() == 1 and "Attached files" not in pg.inner_text(".msg-user.steer >> nth=1")
         for left in (1, 0):
             pg.locator("[data-takeback]").last.click()
             pg.wait_for_function("n => document.querySelectorAll('.msg-user.steer [data-takeback]').length === n", arg=left)
