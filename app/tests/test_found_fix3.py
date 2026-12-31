@@ -185,6 +185,17 @@ def test_months_in_a_row_shares_and_several_files_are_added_up(tmp_path):
     assert "47,350.18" in turn(tmp_path, lines=["Online orders added 47,350.18"])["line"]
 
 
+@pytest.mark.parametrize("shops", [3, 5, 8, 12])
+@pytest.mark.parametrize("n", [60, 300, 6000])
+def test_a_right_share_is_never_called_missing(tmp_path, shops, n):
+    """Among many shops of one size a share can't be told from a wrong one near it: then it is doubted at most."""
+    r = random.Random(7)
+    rows = [(f"2026-{r.randint(1, 12):02}-{r.randint(1, 28):02}", f"Shop {'ABCDEFGHIJKL'[r.randrange(shops)]}", round(r.uniform(50, 900), 2)) for _ in range(n)]
+    (tmp_path / "s.csv").write_text("date,shop,amount\n" + "\n".join(",".join(map(str, x)) for x in rows), encoding="utf-8")
+    share = sum(x[2] for x in rows if x[1] == "Shop B") / sum(x[2] for x in rows) * 100
+    assert MISSING not in turn(tmp_path, lines=[f"Shop B made up {share:.1f}% of sales"])["line"]
+
+
 @pytest.mark.parametrize("rows", [250, 1000, 3500])
 def test_a_workbook_of_a_middle_size_is_added_up_too(tmp_path, rows):
     import openpyxl
