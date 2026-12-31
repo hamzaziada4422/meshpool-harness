@@ -3781,7 +3781,8 @@ def _xlsx_changes(path, ops: list) -> tuple[list, list]:
               "clear_range": "clear_cell", "create_sheet": "add_sheet", "remove_sheet": "delete_sheet", "insert_row": "insert_rows",
               "number_format": "set_format", "set_number_format": "set_format", "format_cells": "set_format",
               **{k: "insert_columns" for k in ("insert_column", "add_column", "add_columns", "insert_cols", "insert_col")},
-              **{k: "delete_columns" for k in ("delete_column", "remove_column", "remove_columns", "delete_cols", "delete_col")}}.get(op, op)
+              **{k: "delete_columns" for k in ("delete_column", "remove_column", "remove_columns", "delete_cols", "delete_col")},
+              **{k: "roll_forward" for k in ("roll", "roll_model", "add_period", "add_periods")}}.get(op, op)
         sheet = o.get("sheet")
         try:
             if op == "set_cell":
@@ -3810,6 +3811,17 @@ def _xlsx_changes(path, ops: list) -> tuple[list, list]:
                 c, last = get_column_letter(at), get_column_letter(min(at + n - 1, 16384))
                 parts.append((f"insert a column before column {c}" if n == 1 else f"insert {n} columns before column {c}") if op == "insert_columns"
                              else f"delete column {c}" if n == 1 else f"delete columns {c} to {last}")
+            elif op == "roll_forward":
+                n = next((int(o[k]) for k in ("periods", "count", "amount") if o.get(k) is not None), 1)
+                if o.get("to"):
+                    parts.append(f"roll the model forward to {str(o['to'])[:30]}")
+                elif n:
+                    parts.append("roll the model forward by one period" if n == 1 else f"roll the model forward by {n} periods")
+                if o.get("actual") or o.get("actuals"):
+                    parts.append(f"put in the actual figures of {str(o['actual'])[:30]}" if o.get("actual") else "put in actual figures")
+                for it in o.get("actuals") or []:
+                    if isinstance(it, dict) and it.get("cell"):
+                        cells.append((it.get("sheet") or sheet, str(it["cell"]), it.get("value")))
             elif op == "rename_sheet":
                 parts.append(f"rename the sheet {_q(sheet or 'the first one', 30)} to "
                              f"{_q(o.get('name') or o.get('title') or o.get('new_sheet'), 30)}")

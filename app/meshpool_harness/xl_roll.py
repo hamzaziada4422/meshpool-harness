@@ -1,0 +1,1982 @@
+"""A model goes on by a month, a quarter or a year: the step roll_forward of edit_office_file.
+
+    roll(wb, step, cells)  -> [sentences]        Refused, before anything is saved, when it can't be done right
+
+The timeline is read from the workbook's own headings, across or down, and every sheet that has it gets the new period in the same place. One period is
+added at a time, so two at once are as right as one after the other. For each period:
+
+1. `_reader` decides, for every formula outside the periods and every name, what a reference to the last period means: a range that ended there ends on the
+   new one; a single cell moves on when it stands for the end (terminal value, closing cash), and stays when its label names the period (Net 2027).
+2. the new column (or row) goes in after the last period, by `xl_refs.shift`.
+3. `_carry` writes the last period's formulas one period on. What two periods in a row show is followed: a reference that didn't move stays. A typed figure
+   is carried and named, never extrapolated.
+
+Then the workbook is worked out before and after: a new error, or a check that held and holds no more, refuses the whole roll. `_actuals` puts real figures
+in the place of a forecast period, each where this workbook types it."""
+from __future__ import annotations
+
+import copy
+import datetime as _dt
+import re
+from dataclasses import dataclass, field
+
+from engines.sheets import words as W
+from engines.sheets.graph import Book, is_check, is_error, ties, verdict
+from meshpool_harness import xl_periods as P
+from meshpool_harness import xl_refs as R
+from meshpool_harness.xl_refs import Refused
+
+MOST = 120                                            # periods one step may add
+_WORDS = {1: ("month", "months"), 3: ("quarter", "quarters"), 6: ("half year", "half years"), 12: ("year", "years")}
+
+
+# ------------------------------------------------------------------------------------------------ formulas in pieces
+class Ref:
+    """One reference of a formula: a cell, a range, whole columns or whole rows."""
+    __slots__ = ("c", "pre", "r", "sheet")
+
+    def __init__(self, m, host):
+        self.pre, self.sheet = m.group("sheet") or "", R._sheet_of(m) or host or ""
+        self.c, self.r = [], []                       # [[$ or "", number], ...]: one for a cell, two for a range, none for whole rows (columns)
+        if m.group("cols"):
+            self.c = [["$" * ("$" in x), R._number(x)] for x in m.group("cols").split(":")]
+        elif m.group("w1"):
+            self.r = [[m.group("b1"), int(m.group("w1"))], [m.group("b2"), int(m.group("w2"))]]
+        else:
+            for c, a, r in (("c1", "a1", "r1"), ("c2", "a2", "r2")):
+                if m.group(r):
+                    self.c.append(["$" * m.group(c).startswith("$"), R._number(m.group(c))])
+                    self.r.append([m.group(a), int(m.group(r))])
+
+    def ends(self, axis: str) -> list:
+        return self.c if axis == "col" else self.r
+
+    def copy(self) -> Ref:
+        new = object.__new__(Ref)
+        new.pre, new.sheet, new.c, new.r = self.pre, self.sheet, [list(x) for x in self.c], [list(x) for x in self.r]
+        return new
+
+    def __str__(self) -> str:
+        n = max(len(self.c), len(self.r))
+        return self.pre + ":".join((f"{self.c[k][0]}{R.name_of('col', self.c[k][1])}" if self.c else "") + (f"{self.r[k][0]}{self.r[k][1]}" if self.r else "") for k in range(n))
+
+
+def pieces(text: str, host) -> list:
+    """The formula as texts and Refs, in order."""
+    out, at = [], 0
+    for m in R._REFS.finditer(text):
+        if m.group("skip"):
+            continue
+        ref = Ref(m, host)
+        if any(c > R.LAST["col"] for _, c in ref.c) or any(r > R.LAST["row"] for _, r in ref.r):
+            continue
+        out += [text[at:m.start()], ref]
+        at = m.end()
+    return [*out, text[at:]]
+
+
+def text_of(ps) -> str:
+    return "".join(map(str, ps))
+
+
+_TOKENS = re.compile(r'("(?:[^"]|"")*"|\[[^\[\]]*\]|(?<![\w.$])\d+(?:\.\d+)?(?![\w.]))')
+
+
+def _fixed(s: str) -> str:
+    return _TOKENS.sub("#", s)
+
+
+def paired(p: list | None, s: list) -> bool:
+    """Two formulas are built the same way: only places, numbers and texts in quotes may differ."""
+    return p is not None and len(p) == len(s) and all(
+        isinstance(a, Ref) and isinstance(b, Ref) and a.sheet.casefold() == b.sheet.casefold() and (len(a.c), len(a.r)) == (len(b.c), len(b.r))
+        if isinstance(a, Ref) or isinstance(b, Ref) else _fixed(a) == _fixed(b) for a, b in zip(p, s))
+
+
+# ------------------------------------------------------------------------------------------------ timelines
+@dataclass
+class Col:
+    """One period: where it stands, what its heading reads, and the month (or number) it ends with on this timeline."""
+    pos: int
+    at: P.When
+    end: int
+    cell: object = None                               # its heading, a graph.Cell; None for one that was added
+
+    @property
+    def key(self):
+        return self.at.kind, self.at.span
+
+
+@dataclass
+class Line:
+    """The periods of one block of a sheet. axis "col": they go across, and `lines` are rows; "row": down, and `lines` are columns."""
+    ws: object
+    axis: str
+    heads: list                                       # the rows (columns) with its headings, the main one first
+    cols: list
+    offs: range = range(1)                            # the columns of one period, counted from its heading: 0, 0..1 or -1..0
+    lines: list = field(default_factory=list)         # the rows (columns) that belong to it
+    kinds: dict = field(default_factory=dict)         # row -> "tied", "last", "loose"
+    steps: dict = field(default_factory=dict)
+    plan: dict = field(default_factory=dict)          # unit -> the Col that comes next
+    here: bool = False                                # the new period is written into free cells, nothing moves
+    yearless: bool = False
+
+    @property
+    def title(self) -> str:
+        return self.ws.title
+
+    @property
+    def kind(self) -> str:
+        return self.cols[0].at.kind
+
+    @property
+    def end(self) -> int:
+        return max(c.end for c in self.cols)
+
+    @property
+    def last(self) -> Col:
+        return max(self.cols, key=lambda c: c.pos)
+
+    def of(self, key) -> list:
+        return [c for c in self.cols if c.key == key]
+
+    def hit(self, pos: int):
+        """(the period a column belongs to, how far from its heading), or None."""
+        return next(((c, pos - c.pos) for c in self.cols if pos - c.pos in self.offs), None)
+
+    def find(self, key, end: int) -> Col | None:
+        return next((c for c in self.cols if c.key == key and c.end == end), None)
+
+    def on(self, pos: int, d: int = 1) -> int | None:
+        """The same column d periods on."""
+        got = self.hit(pos)
+        if got is None:
+            return None
+        same = self.of(got[0].key)
+        k = same.index(got[0]) + d
+        return same[k].pos + got[1] if 0 <= k < len(same) else None
+
+    def is_last(self, pos: int) -> bool:
+        """The column belongs to the last period of its kind, and one more of that kind comes."""
+        got = self.hit(pos)
+        return got is not None and got[0].key in self.plan and got[0] is self.of(got[0].key)[-1]
+
+    def at_end(self, pos: int) -> bool:
+        return pos in (self.last.pos, self.last.pos + self.offs[-1])
+
+    def cell(self, line: int, pos: int):
+        return self.ws._cells.get((line, pos) if self.axis == "col" else (pos, line))
+
+    def make(self, line: int, pos: int):
+        return self.ws.cell(line, pos) if self.axis == "col" else self.ws.cell(pos, line)
+
+    def where(self, line: int, pos: int) -> str:
+        return f"{R.name_of('col', pos)}{line}" if self.axis == "col" else f"{R.name_of('col', line)}{pos}"
+
+    def moved(self, axis: str, at: int, n: int) -> None:
+        """n columns (rows) went in before `at` on this sheet."""
+        def to(k):
+            return k + n if k >= at else k
+        if axis == self.axis:
+            for c in self.cols:
+                c.pos = to(c.pos)
+        else:
+            self.heads, self.lines, self.kinds = [to(k) for k in self.heads], [to(k) for k in self.lines], {to(k): v for k, v in self.kinds.items()}
+
+    def shown(self, col: Col) -> str:
+        c = self.cell(self.heads[0], col.pos)
+        return _shown(col, getattr(c, "value", None))
+
+
+def _shown(col: Col, v=None) -> str:
+    """A period in words, for a sentence."""
+    if isinstance(v, str) and not v.startswith("="):
+        return v.strip()
+    w = col.at
+    if w.kind == "day":
+        return _dt.date.fromordinal(w.end).isoformat()
+    if w.kind != "cal":
+        return str(v) if v is not None and not R._is_formula(v) else f"period {w.end}"
+    y = str(w.year) if w.year else ""
+    return {12: y, 6: f"H{2 - w.month // 7 % 2 if w.month < 7 else 2} {y}", 3: f"Q{(w.month + 2) // 3} {y}"}.get(w.span) or f"{_dt.date(2000, w.month, 1):%b} {y}".strip()
+
+
+def _raw(v):
+    """The formula or the value of a cell, an array formula as its text."""
+    return getattr(v, "text", v)
+
+
+def _across(b: Book, sh: str, axis: str) -> dict:
+    """{row: {column: Cell}} of a sheet, or the same with rows and columns changed over; a merged heading only where it is written."""
+    out: dict = {}
+    for r, xs in b.by_sheet.get(sh, {}).items():
+        for c, x in xs.items():
+            if (x.r, x.c) == (r, c):
+                out.setdefault(r if axis == "col" else c, {})[c if axis == "col" else r] = x
+    return out
+
+
+def _year_over(rows: dict, line: int, pos: int) -> int:
+    """The year that stands over a heading without one: the nearest to its left in the rows above."""
+    for up in range(line - 1, max(0, line - 4), -1):
+        for c in sorted((c for c in rows.get(up, {}) if c <= pos), reverse=True):
+            w = P.read(rows[up][c].v)
+            if w and w.span == 12 and w.kind == "cal":
+                return w.year
+    return 0
+
+
+def _runs(items: list) -> list:
+    """[(position, When, Cell)] cut where a period of the same kind doesn't come after the one before it."""
+    out, last = [[]], {}
+    for pos, w, x in items:
+        key = w.kind, w.span
+        if out[-1] and (w.kind != out[-1][-1][1].kind or w.end <= last.get(key, -1)):
+            out.append([])
+            last = {}
+        out[-1].append((pos, w, x))
+        last[key] = w.end
+    return [r for r in out if len(r) >= 2]
+
+
+def timelines(b: Book) -> list[Line]:
+    """Every row or column of period headings in the workbook, those of one block of a sheet as one."""
+    out: list[Line] = []
+    for sh in b.sheets:
+        for axis, groups in (("col", list(b.head_rows.get(sh, {}).items())), ("row", [(c, hs) for (_, c), hs in b.head_cols.get(sh, {}).items()])):
+            rows = _across(b, sh, axis) if groups else {}
+            for line, hs in groups:
+                items, bare = [], False
+                for pos, h in sorted(hs.items()):
+                    x = h.cell
+                    if x is None or (x.r, x.c) != ((line, pos) if axis == "col" else (pos, line)):
+                        continue
+                    w = P.when(h.period, h.text, not isinstance(x.v, (str, int, float)))
+                    if w is not None and w.kind == "cal" and w.end <= 12:
+                        year = _year_over(rows, line, pos)
+                        bare |= not year
+                        w = w._replace(end=w.end + 12 * year)
+                    if w is not None:
+                        items.append((pos, w, x))
+                if bare and items:                                 # Jan ... Dec, Jan ...: the year goes up where the months start again
+                    year, seen, new = 0, 0, []
+                    for pos, w, x in items:
+                        year += w.end <= seen
+                        seen = w.end
+                        new.append((pos, w._replace(end=w.end + 12 * year), x))
+                    items = new
+                for run in _runs(items):
+                    cols = [Col(pos, w, w.end, x) for pos, w, x in run]
+                    _aligned(cols)
+                    _join(out, Line(b.wb[sh], axis, [line], cols, yearless=bare and run[-1][1].end <= 12))
+    for ln in out:
+        ln.steps = _steps(ln)
+        ln.offs = _block(b, ln)
+    return out
+
+
+def _aligned(cols: list) -> None:
+    """A business year that ends in June: FY26 behind the months to June 2026 ends with them."""
+    if cols[0].at.kind != "cal":
+        return
+    for span in {c.at.span for c in cols} - {min(c.at.span for c in cols)}:
+        off = {p.end - c.end for p, c in zip(cols, cols[1:]) if c.at.span == span and p.at.span < span}
+        if len(off) == 1 and 0 < -min(off) < 12:
+            for c in cols:
+                c.end += min(off) if c.at.span == span else 0
+
+
+def _join(out: list, new: Line) -> None:
+    """The same headings again further down the sheet belong to the same timeline."""
+    for k, ln in enumerate(out):
+        if ln.ws is new.ws and ln.axis == new.axis and ln.last.pos == new.last.pos:
+            a, z = {c.pos: c.end for c in ln.cols}, {c.pos: c.end for c in new.cols}
+            if len(a.keys() & z.keys()) >= 2 and all(a[p] == z[p] for p in a.keys() & z.keys()):
+                big, small = (ln, new) if len(a) >= len(z) else (new, ln)
+                big.heads += small.heads
+                out[k] = big
+                return
+    out.append(new)
+
+
+def _steps(ln: Line) -> dict:
+    """{unit: how far apart its periods are}, 0 where they aren't evenly spaced."""
+    out = {}
+    for key in {c.key for c in ln.cols}:
+        at = [c.end for c in ln.of(key)]
+        gaps = {y - x for x, y in zip(at, at[1:])}
+        out[key] = (gaps.pop() if len(gaps) == 1 else 0) if gaps else key[1]
+    return out
+
+
+def _block(b: Book, ln: Line) -> range:
+    """The columns that one period takes: its own, or with a second one (the share of sales, a narrow empty one) before or after it."""
+    at = sorted(c.pos for c in ln.cols)
+    w = at[1] - at[0]
+    if w == 1 or w > 6 or len(at) < 2 or any(y - x != w for x, y in zip(at, at[1:])):
+        return range(1)
+    rows = _across(b, ln.title, ln.axis)
+    head = rows.get(ln.heads[0], {})
+
+    def filled(pos):
+        return {r for r, xs in rows.items() if r > ln.heads[0] and pos in xs}
+    after, before = [filled(p) for p in range(at[-1] + 1, at[-1] + w)], [filled(p) for p in range(at[-2] + 1, at[-1])]
+    if any(before) and any(after) and not any(p in head for p in range(at[-1] + 1, at[-1] + w)):
+        return range(w)
+    return range(1 - w, 1)
+
+
+# ------------------------------------------------------------------------------------------------ which rows belong to it
+def _own(b: Book, ln: Line) -> None:
+    """The rows that go on with the periods, and how: "tied" (a figure for each), "last" (only the last one has it), "loose" (results that stand there)."""
+    rows, spots = _across(b, ln.title, ln.axis), [c.pos for c in ln.cols]
+    first, order = min(ln.heads), sorted(_across(b, ln.title, ln.axis))
+    ln.lines, ln.kinds = [], {}
+
+    def at(line):
+        return {p: x for p, x in rows.get(line, {}).items() if p in spots}
+    up = first - 1
+    while up in rows and at(up) and not any(x.f and not is_error(x.v) and x.num for x in at(up).values()):              # the year over the quarters, Actual and Plan
+        ln.lines.insert(0, up)
+        up -= 1
+    foreign = False
+    blocks: list = []
+    for line in (k for k in order if k >= first):
+        if not blocks or line != blocks[-1][-1] + 1:
+            blocks.append([])
+        blocks[-1].append(line)
+    near = {h + d for h in ln.heads for d in (-2, -1, 0, 1, 2)}
+    other = {r for r, hs in b.head_rows.get(ln.title, {}).items()} if ln.axis == "col" else set()
+    for block in blocks:
+        foreign = foreign and not set(block) & set(ln.heads)
+        grid = _grid(rows, block, ln)
+        for line in block:
+            if line in ln.heads:
+                foreign = False
+            xs = at(line)
+            texts = [x.v for x in xs.values() if isinstance(x.v, str) and not x.f]
+            if line not in near and len(texts) >= 2 and len(texts) == len(xs) and len(set(texts)) == len(texts) and not any(P.read(t) for t in texts):
+                foreign = True                        # the headings of another table
+            elif line in other and line not in ln.heads and line not in near and any(P.read(x.v) for x in xs.values()):
+                foreign = True
+            elif foreign and any(_reads_own(b, x, ln) for x in xs.values() if x.f):
+                foreign = False
+            if not foreign and line not in grid and xs:
+                ln.lines.append(line)
+    for line in ln.lines:
+        ln.kinds[line] = "tied" if line in ln.heads or line < first else _kind(b, ln, at(line), spots)
+
+
+def _reads_own(b, x, ln: Line) -> bool:
+    return any(n[1] == ln.title and (n[2] if ln.axis == "col" else n[3]) in ln.lines for n in x.refs)
+
+
+def _grid(rows: dict, block: list, ln: Line) -> set:
+    """The rows of what-if grids under the periods: three or more with figures down their side and no word in them, and the figures over them."""
+    out, run, first = set(), [], min(c.pos for c in ln.cols)
+
+    def bare(k):
+        return k not in ln.heads and not any(isinstance(x.v, str) and not x.f for x in rows[k].values())
+    for k in [*block, None]:
+        p, x = min(rows[k].items(), key=lambda i: i[0]) if k is not None else (0, None)
+        if k is not None and bare(k) and p < ln.last.pos and p != first and x.num and not P.read(x.v) and len(rows[k]) >= 3:
+            run.append(k)
+            continue
+        if len(run) >= 3:
+            over = run[0] - 1                             # the figures over it, with or without a word in the corner
+            if over in block and over not in ln.heads and set(rows[over]) >= set(rows[run[0]]) - {min(rows[run[0]])} and sum(1 for x in rows[over].values() if isinstance(x.v, str) and not x.f) <= 1:
+                out.add(over)
+            out |= set(run)
+        run = []
+    return out
+
+
+def _kind(b: Book, ln: Line, xs: dict, spots: list) -> str:
+    full = [p for p in spots if p in xs]
+    if not full:
+        return "tied" if xs else ""
+    last = xs.get(ln.last.pos)
+    zero = [p for p in full if not xs[p].f and xs[p].v == 0]
+    if len(ln.cols) >= 3 and last is not None and full[-1] == ln.last.pos and (len(full) == 1 or last.f and len(zero) == len(full) - 1):
+        return "last"
+    if len(full) * 2 > len(spots) or len(ln.cols) == 2 and len(full) > 1:
+        return "tied"
+    fs = [(p, pieces(xs[p].f, ln.title)) for p in full if xs[p].f]
+    alike = any(paired(a, z) and text_of(a) != text_of(z) or text_of(a) == text_of(z) for (_, a), (_, z) in zip(fs, fs[1:]))
+    typed = sum(1 for p in full if not xs[p].f and xs[p].num)
+    return "tied" if alike or typed >= 2 else "loose"
+
+
+# ------------------------------------------------------------------------------------------------ choosing the timeline and the periods to add
+def _heavy(b: Book, ln: Line) -> int:
+    spots = {c.pos for c in ln.cols}
+    k = 1 if ln.axis == "col" else 0
+    return sum((10 if x.f else 1) for (sh, r, c), x in b.cells.items() if sh == ln.title and (r, c)[k] in spots and (r, c)[1 - k] in ln.kinds and x.num)
+
+
+def _says(ln: Line) -> str:
+    cols = sorted(ln.cols, key=lambda c: c.pos)
+    return f"{ln.title} goes from {ln.shown(cols[0])} to {ln.shown(cols[-1])}"
+
+
+def _gap(ln: Line) -> str:
+    """The first place where the periods jump, in words."""
+    for key in ln.steps:
+        at = ln.of(key)
+        gaps = [y.end - x.end for x, y in zip(at, at[1:])]
+        if len(set(gaps)) > 1:
+            k = next((k for k, g in enumerate(gaps) if g != min(gaps)), 0)
+            return f"{ln.shown(at[k])} is followed by {ln.shown(at[k + 1])}"
+    return ""
+
+
+def choose(b: Book, lines: list, sheet: str | None, to) -> tuple[list, list]:
+    """(the timelines that go on together, the others)."""
+    if not lines:
+        raise Refused("no row or column of month, quarter or year headings was found that goes on from one to the next, so there is no timeline to roll forward")
+    for ln in lines:
+        _own(b, ln)
+    pool = [ln for ln in lines if ln.title == sheet] if sheet else lines
+    if not pool:
+        raise Refused(f"{sheet} has no month, quarter or year headings that go on from one to the next. They are on {', '.join(sorted({ln.title for ln in lines}))}")
+    want = P.read(to) if to not in (None, "") else None
+    fits = [ln for ln in pool if want is None or want.kind == ln.kind and want.span >= min(c.at.span for c in ln.cols)] or pool
+    main = max(fits, key=lambda ln: (_heavy(b, ln), len(ln.cols)))
+    if _heavy(b, main) == 0:
+        raise Refused(f"there are no figures under the headings of {main.title}, so there is nothing to roll forward")
+    if _gap(main):
+        raise Refused(f"the periods on {main.title} have a gap: {_gap(main)}. Put in what is missing first")
+    group = [ln for ln in lines if ln.kind == main.kind and ln.end == main.end and (not sheet or ln.title == sheet) and not _gap(ln)]
+    return group, [ln for ln in lines if ln not in group]
+
+
+def _unit(group: list) -> int:
+    """How far one step of this timeline goes: the finest period that stands at its end."""
+    return min(s for ln in group for key, s in ln.steps.items() if ln.of(key)[-1].end + s > ln.end)
+
+
+def _target(group: list, periods, to) -> int:
+    ln, step = group[0], _unit(group)
+    end = ln.end
+    if to in (None, ""):
+        n = 1 if periods is None else periods
+        if n > MOST:
+            raise Refused(f"{n} periods at once is more than the {MOST} one step adds")
+        return end + n * step
+    want = P.read(to)
+    each = _WORDS.get(step, ("period", "periods"))[1] if ln.kind == "cal" else "periods"
+    if want is not None and want.kind == "cal" and ln.kind == "day":
+        want = want._replace(kind="day", end=_dt.date(want.year + want.month // 12, want.month % 12 + 1, 1).toordinal() - 1)
+        goal = end + (want.end - end) // step * step
+    elif want is None or want.kind != ln.kind:
+        raise Refused(f"`to` is {str(to)[:40]!r}, and {_says(ln)}: give the last period to add as the headings write it")
+    else:
+        goal = want.end
+        if want.kind == "cal":
+            if want.end <= 12:                        # "Q3": the next one
+                goal = end + (want.end - end - 1) % 12 + 1
+            same = [c for x in group for c in x.cols if c.at.span == want.span]
+            goal += same[-1].end - same[-1].at.end if same and want.end > 12 else 0
+            if want.span < step:
+                raise Refused(f"the periods of {ln.title} are {each}, so it can't be rolled forward to {to}. {_says(ln)}")
+    if goal <= end:
+        raise Refused(f"{to} is not after the last period: {_says(ln)}")
+    if (goal - end) % step:
+        raise Refused(f"{to} is not one of the {each} that come next: {_says(ln)}")
+    if (goal - end) // step > MOST:
+        raise Refused(f"{to} is {(goal - end) // step} periods away, more than the {MOST} one step adds")
+    return goal
+
+
+def _plan(b: Book, ln: Line, goal: int) -> None:
+    """What this timeline gets when everything up to `goal` is there: the next month, and the quarter it closes."""
+    ln.plan, ln.here = {}, False
+    for key, step in ln.steps.items():
+        old = ln.of(key)[-1]
+        if step and old.end + step > ln.end and old.end + step <= goal:
+            ln.plan[key] = Col(0, old.at._replace(end=old.at.end + step), old.end + step)
+    if ln.plan and ln.yearless and any(c.at.end > 12 for c in ln.plan.values()):
+        raise Refused(f"the headings on {ln.title} don't say which year they are in, so what comes after {ln.shown(ln.last)} can't be written. Put the year in them first")
+
+
+# ------------------------------------------------------------------------------------------------ what reads the last period
+def _names_it(texts: list, ln: Line, col: Col) -> bool:
+    """Words that name this period, or a longer one that ends with it: "Net 2027", "Sales 2025-2027"."""
+    nxt = ln.plan[col.key].end if col.key in ln.plan else col.end + 1
+    off = col.end - col.at.end
+    for t in texts:
+        for w in P.named_in(t):
+            if w.kind != col.at.kind:
+                continue
+            if w.kind == "cal" and w.end <= 12:       # "Q4 net"
+                if w.span == col.at.span and w.month == col.at.month:
+                    return True
+            elif w.end - w.span < col.at.end <= w.end and nxt - off > w.end:
+                return True
+    return False
+
+
+def _context(b: Book, x, home: Line | None, group: list) -> list[str]:
+    """The words that say what a cell is: its row's name, the heading over it. Not those that are worked out from a heading that moves on."""
+    out = []
+    rows = b.by_sheet.get(x.sheet, {})
+    name, h = b.name(x), None if home is not None else b.header(x.sheet, x.r, x.c)
+    side = [y for c, y in rows.get(x.r, {}).items() if c < x.c and y.r == x.r] if home is None or home.axis == "col" else []
+    top = [h.cell] if h is not None and h.cell is not None else []
+    if top and any(ln.title == x.sheet and (x.r if ln.axis == "col" else x.c) not in ln.kinds and (top[0].r if ln.axis == "col" else top[0].c) in ln.heads for ln in group):
+        top = []                                      # another table that happens to stand under the periods
+    for y in [*side, *top]:
+        if y.f and any(_heading_of(n, group) for n in y.refs) or y.f and y.num and not P.read(y.v):
+            continue
+        t = y.v if isinstance(y.v, str) else str(int(y.v)) if y.num and P.read(y.v) else f"{y.v:%b %Y}" if isinstance(y.v, _dt.date) else ""
+        if t and not is_error(t):
+            out.append(t)
+    if name and not any(name == y.v for y in [*side, *top]):
+        out.append(name)
+    return out
+
+
+def _heading_of(n, group: list) -> bool:
+    for ln in group:
+        if n[1] == ln.title:
+            line, pos = (n[2], n[3]) if ln.axis == "col" else (n[3], n[2])
+            if line in ln.heads and ln.is_last(pos):
+                return True
+    return False
+
+
+def _finds(ref: Ref, group: list) -> Line | None:
+    """The timeline whose periods a reference reads."""
+    for ln in group:
+        if ref.sheet.casefold() != ln.title.casefold():
+            continue
+        along, over = ref.ends(ln.axis), ref.ends("row" if ln.axis == "col" else "col")
+        if not along or over and not any(over[0][1] <= k <= over[-1][1] for k in (*ln.lines, *ln.heads)):
+            continue
+        a, z = along[0][1], along[-1][1]
+        if any(a <= c.pos + d <= z for c in ln.cols for d in ln.offs):
+            return ln
+    return None
+
+
+def _chains(ps: list, ln_of: dict) -> list:
+    """Runs of single cells of one row, one period after the other, with the same sign between them: =B7+C7+D7, SUM(B7,C7,D7)."""
+    out, run = [], []
+
+    def fits(i, k):
+        a, z, ln = ps[i], ps[k], ln_of.get(k)
+        if ln is None or ln_of.get(i) is not ln or ps[i + 1].strip() not in ("+", ",", ";"):
+            return False
+        x, y = a.ends(ln.axis), z.ends(ln.axis)
+        o = "row" if ln.axis == "col" else "col"
+        return len(x) == len(y) == 1 and [v for _, v in a.ends(o)] == [v for _, v in z.ends(o)] and ln.on(x[0][1]) == y[0][1]
+    for k in range(1, len(ps), 2):
+        if run and k == run[-1] + 2 and fits(run[-1], k) and (len(run) < 2 or ps[run[-1] + 1].strip() == ps[run[-2] + 1].strip()):
+            run.append(k)
+        else:
+            if len(run) >= 2:
+                out.append(run)
+            run = [k]
+    return [*out, run] if len(run) >= 2 else out
+
+
+def _window(ln: Line, a: int, z: int) -> bool:
+    """A range that ends on the last period and goes along with it: the last twelve months, or the last two periods for an average."""
+    x, y = ln.hit(a), ln.hit(z)
+    if x is None or y is None or x[0].key != y[0].key or x[0].pos == z:
+        return False
+    same = ln.of(x[0].key)
+    k, n = same.index(x[0]), same.index(y[0]) - same.index(x[0]) + 1
+    if k == 0:
+        return False
+    if ln.kind == "cal" and x[0].at.span < 12 and n * x[0].at.span == 12:
+        return True
+    new = W.actual(ln.shown(same[k - 1])) and not W.actual(ln.shown(same[k]))                # the first forecast: the range is all of them
+    return n == 2 and k > 1 and not new
+
+
+def reader(ps: list, texts: list, group: list) -> tuple[dict, bool, int]:
+    """What becomes of a formula outside the periods: ({piece: what it does}, whether a reference stays because a label names the period, how many periods a
+    range over them had). "end": the range ends one period later. "next": the same for one that ends a
+    period before the last. "on": it reads the next period. "add": the next period is added behind it."""
+    do, stays, n = {}, False, 0
+    ln_of = {i: ln for i in range(1, len(ps), 2) for ln in [_finds(ps[i], group)] if ln is not None and ln.plan}
+    in_chain = {}
+    for run in _chains(ps, ln_of):
+        ln = ln_of[run[0]]
+        a, z = (ps[k].ends(ln.axis)[0][1] for k in (run[0], run[-1]))
+        if ln.is_last(z) and (ln.hit(a)[0] is ln.of(ln.hit(a)[0].key)[0] or len(run) > 2):
+            in_chain.update(dict.fromkeys(run, ""))
+            in_chain[run[-1]] = "on" if _window(ln, a, z) else "add"
+            if in_chain[run[-1]] == "on":
+                in_chain.update(dict.fromkeys(run, "on"))
+            n = len(run)
+    moved = set()
+    for i, ln in ln_of.items():
+        along = ps[i].ends(ln.axis)
+        a, z = along[0][1], along[-1][1]
+        if i in in_chain:
+            act = in_chain[i]
+        elif a == z:
+            act = "on" if ln.is_last(a) else ""
+        else:
+            act = "" if not ln.at_end(z) else "on" if _window(ln, a, z) else "end"
+            if act == "end" and ln.hit(a):
+                n = ln.of(ln.hit(z)[0].key).index(ln.hit(z)[0]) + 1 - (ln.of(ln.hit(a)[0].key).index(ln.hit(a)[0])) if ln.hit(z)[0].key == ln.hit(a)[0].key else 0
+        if act and _names_it(texts, ln, ln.hit(z)[0]):
+            act, stays = "", True
+        if act:
+            do[i] = act
+            if act == "on":
+                moved.add(id(ln))
+    for i, ln in ln_of.items():                       # =D7/C7-1 is still the last one against the one before it
+        along = ps[i].ends(ln.axis)
+        a, z = along[0][1], along[-1][1]
+        if i in do or id(ln) not in moved or i in in_chain or ln.on(z) is None or not ln.is_last(ln.on(z)):
+            continue
+        if ln.on(z, -1) is None:                      # the first period stays the first
+            continue
+        do[i] = "on" if a == z or ln.on(a, -1) is not None else "next"
+    long = {ps[k].ends(ln_of[k].axis)[1][1] - ps[k].ends(ln_of[k].axis)[0][1] for k, act in do.items() if act == "end" and k not in in_chain}
+    for i, ln in ln_of.items():                       # D6:H6-C6:G6: each period less the one before it, as many of both
+        along = ps[i].ends(ln.axis)
+        if i not in do and len(along) == 2 and along[1][1] - along[0][1] in long and ln.on(along[1][1]) is not None and ln.at_end(ln.on(along[1][1])):
+            do[i] = "next"
+    return do, stays, n
+
+
+def act_on(ps: list, do: dict, group: list) -> list:
+    """The pieces with what `reader` decided done, now that the new period is there."""
+    out = [p.copy() if isinstance(p, Ref) else p for p in ps]
+    extra = {}
+    for i, what in do.items():
+        ref = out[i]
+        ln = next(x for x in group if x.title.casefold() == ref.sheet.casefold() and any(x.hit(e[1]) or x.at_end(e[1]) for e in ref.ends(x.axis)) and x.plan)
+        ends = ref.ends(ln.axis)
+        if what == "add":
+            new = ref.copy()
+            for e in new.ends(ln.axis):
+                e[1] = ln.on(e[1])
+            extra[i] = [out[i - 1], new]
+            continue
+        for k, e in enumerate(ends):
+            if what == "on" or k == len(ends) - 1:
+                e[1] = ln.on(e[1]) if what in ("on", "next") else ln.last.pos + (e[1] - (ln.hit(e[1]) or [Col(e[1], None, 0)])[0].pos)
+    for i in sorted(extra, reverse=True):
+        out[i + 1:i + 1] = extra[i]
+    return out
+
+
+# ------------------------------------------------------------------------------------------------ results
+class _Sheet:
+    def __init__(self):
+        self._cells = {}
+
+
+class _Values:
+    """The results of a workbook in memory, in the shape graph.Book reads them."""
+
+    def __init__(self, got: dict, titles):
+        self._by = {t: _Sheet() for t in titles}
+        self.sheetnames = list(titles)
+        self.worksheets = list(self._by.values())
+        for (t, r, c), v in got.items():
+            self._by[t]._cells[r, c] = _Value(v)
+
+    def __getitem__(self, title):
+        return self._by[title]
+
+
+@dataclass
+class _Value:
+    value: object
+
+
+def worked_out(wb) -> tuple[dict, list]:
+    """({(sheet, row, column): result} of every formula, the cells that can't be worked out here). By the small calculator; what it doesn't know, by LibreOffice."""
+    from meshpool_harness import xl_eval
+    need, had = [], {ws.title: set(ws._cells) for ws in wb.worksheets}
+    for ws in wb.worksheets:
+        need += [(ws.title, r, c) for (r, c), x in ws._cells.items() if R._is_formula(_raw(getattr(x, "value", None)))]
+
+    def run():
+        got, left, calc = {}, [], xl_eval.Calc(wb, wb, fresh=True)
+        for t, r, c in need:
+            try:
+                v = calc.cell(t, f"{R.name_of('col', c)}{r}")
+            except xl_eval.XlError as e:
+                v = e
+            except Exception:  # noqa: BLE001 - a formula this calculator doesn't know
+                left.append((t, r, c))
+                continue
+            got[t, r, c] = v.code if isinstance(v, xl_eval.XlError) else v
+        return got, left
+    got, left = xl_eval.deep(run)
+    for ws in wb.worksheets:                          # cells that were only looked at
+        for key in [k for k in ws._cells if k not in had[ws.title]]:
+            if getattr(ws._cells[key], "value", None) is None:
+                del ws._cells[key]
+    if left:
+        more = _by_office(wb)
+        for key in left:
+            if key in more:
+                got[key] = more[key]
+        left = [k for k in left if k not in more]
+    return got, left
+
+
+def _by_office(wb) -> dict:
+    """{(sheet, row, column): value} of the workbook as LibreOffice works it out, {} without one. Pictures and macros stay out of the copy: writing them
+    once closes them."""
+    import shutil
+    import tempfile
+    from pathlib import Path
+
+    from meshpool_harness import office_runtime, xl_values
+    if not office_runtime.find_soffice():
+        return {}
+    keep = [(ws, ws._images, ws._charts, getattr(ws, "_pivots", []), ws.legacy_drawing) for ws in wb.worksheets]
+    vba, folder = wb.vba_archive, tempfile.mkdtemp(prefix="meshpool-roll-")
+    try:
+        for ws, *_ in keep:
+            ws._images, ws._charts, ws._pivots, ws.legacy_drawing = [], [], [], None
+        wb.vba_archive = None
+        path = Path(folder) / "roll.xlsx"
+        wb.save(path)
+        got = xl_values._recalculated(path, 60)
+        if got is None:
+            return {}
+        done, tmp = got
+        try:
+            return {(ws.title, r, c): x.value for ws, home in zip(done.worksheets, wb.worksheets) if ws.title == home.title for (r, c), x in ws._cells.items() if x.value is not None}
+        finally:
+            done.close()
+            shutil.rmtree(tmp, ignore_errors=True)
+    except Exception:  # noqa: BLE001 - no second opinion then; the cells are named as not worked out
+        return {}
+    finally:
+        for ws, images, charts, pivots, legacy in keep:
+            ws._images, ws._charts, ws._pivots, ws.legacy_drawing = images, charts, pivots, legacy
+        wb.vba_archive = vba
+        shutil.rmtree(folder, ignore_errors=True)
+
+
+# ------------------------------------------------------------------------------------------------ one roll
+class Roll:
+    def __init__(self, wb):
+        self.wb = wb
+        self.carried, self.reads, self.stays, self.ranges, self.told = {}, {}, {}, {}, []
+        self.names: dict = {}
+        self.rows: list = []                          # the rows put in because each period has one
+        self.values, self.unknown = worked_out(wb)
+        self.before = {id(ws._cells[r, c]): v for ws in wb.worksheets for (t, r, c), v in self.values.items() if t == ws.title and (r, c) in ws._cells}
+        self.twin: dict = {}                          # id of a new cell -> the cell it goes on from
+        self.held: list = []                          # keeps what `before` and `twin` name alive
+        self.book()
+
+    def book(self) -> Book:
+        self.b = Book(self.wb, _Values(self.values, self.wb.sheetnames))
+        if self.b.too_big:
+            raise Refused("the workbook has more cells than can be followed one by one, so it can't be told what reads the last period")
+        return self.b
+
+    def refresh(self) -> None:
+        self.values, self.unknown = worked_out(self.wb)
+        self.book()
+
+    def label(self, cell) -> str:
+        """The name of a cell's row (or column), as the book read it."""
+        x = self.b.cells.get((cell.parent.title, cell.row, cell.column))
+        return self.b.name(x)[:60] if x is not None else ""
+
+    def say(self, cell, name: str = "") -> str:
+        return f"{cell.parent.title}!{cell.coordinate}" + (f" ({name})" if name else "")
+
+    # ---------------------------------------------------------------- what reads the last period
+    def home(self, x, group):
+        """(timeline, row, period) of a cell that stands under a period, or None."""
+        for ln in group:
+            if ln.title == x.sheet:
+                line, pos = (x.r, x.c) if ln.axis == "col" else (x.c, x.r)
+                got = ln.hit(pos) if line in ln.kinds else None
+                if got and ln.kinds[line] != "loose":
+                    return ln, line, got[0], pos
+        return None
+
+    def decide(self, group: list) -> list:
+        """[(cell, what its references do, stays, periods in a range, label, tied)] of every formula that reads the last period and has to be looked at."""
+        out, b = [], self.b
+        titles = {ln.title.casefold() for ln in group}
+        for x in b.formulas:
+            if x.sheet.casefold() not in titles and not any(t in x.f.casefold() for t in titles) and not any(n[1].casefold() in titles for n in x.refs):
+                continue
+            cell = b.wb[x.sheet]._cells.get((x.r, x.c))
+            if cell is None or not R._is_formula(_raw(cell.value)):
+                continue
+            ps = pieces(x.f, x.sheet)
+            home = self.home(x, group)
+            if home and home[0].kinds[home[1]] == "tied":
+                do, stays = self.tied(x, ps, home, group)
+                n = 0
+            else:
+                do, stays, n = reader(ps, _context(b, x, home[0] if home else None, group), group)
+            if do or stays:
+                out.append((cell, do, stays, n, b.name(x), bool(home and home[0].kinds[home[1]] == "tied")))
+        return out
+
+    def beside(self, ln: Line, line: int, col: Col, pos: int, d: int):
+        """The cell of the same row d periods away."""
+        at = ln.on(pos, d)
+        return ln.cell(line, at) if at is not None else None
+
+    def tied(self, x, ps, home, group) -> tuple[dict, bool]:
+        """A figure of one period stays with its period. What it reads in the same place as its neighbours do, and that is the last period, is the end of them
+        all: a range goes on, a heading (is this the last year?) moves on; any other single cell stays and is named."""
+        ln, line, col, pos = home
+        if self._row_of(ln, line, col, d=pos - col.pos):
+            return {}, False
+        near = next((pieces(_raw(c.value), x.sheet) for d in (-1, 1) for c in [self.beside(ln, line, col, pos, d)]
+                     if c is not None and R._is_formula(_raw(c.value)) and paired(pieces(_raw(c.value), x.sheet), ps)), None)
+        do, stays = {}, False
+        for i in range(1, len(ps), 2):
+            to = _finds(ps[i], group)
+            if to is None or not to.plan:
+                continue
+            ends, other = ps[i].ends(to.axis), near[i].ends(to.axis) if near else None
+
+            def same(k, ends=ends, other=other):
+                return other[k][1] == ends[k][1] if other else bool(ends[k][0])
+            a, z = ends[0][1], ends[-1][1]
+            if a != z:
+                if to.at_end(z) and same(-1):
+                    do[i] = "end"
+            elif to.is_last(a) and same(0) and (len(ends) == 1 or same(-1)):
+                over = ps[i].ends("row" if to.axis == "col" else "col")
+                if over and all(over[k][1] in to.heads for k in (0, -1)):
+                    do[i] = "on"
+                elif not _names_it([self.b.name(x)], to, to.hit(a)[0]) and over and not self._called(to, over[0][1], a):
+                    stays = True
+        return do, stays
+
+    def _called(self, ln: Line, line: int, pos: int) -> bool:
+        """A row that is named after this period: "Depreciation of 2030E additions"."""
+        c = ln.cell(line, pos)
+        x = self.b.cells.get((ln.title, c.row, c.column)) if c is not None else None
+        return x is not None and _names_it([self.b.name(x)], ln, ln.hit(pos)[0])
+
+    # ---------------------------------------------------------------- the new column
+    def place(self, ln: Line, lines: list) -> None:
+        """Room for the new periods after the last one: columns that go in, or the free cells there when a column would cut another table in two."""
+        rows, at, k = _across(self.b, ln.title, ln.axis), ln.last.pos + ln.offs[-1] + 1, len(ln.plan) * len(ln.offs)
+        ws, what = ln.ws, "column" if ln.axis == "col" else "row"
+        rows = {}
+        for (r, c), x in ws._cells.items():
+            if _raw(getattr(x, "value", None)) not in (None, ""):
+                rows.setdefault(r if ln.axis == "col" else c, set()).add(c if ln.axis == "col" else r)
+        cut = [r for r, ps in rows.items() if r not in ln.kinds and at - 1 in ps and at in ps]
+        for other in lines:
+            if other is not ln and other.ws is ws and other.axis == ln.axis and min(c.pos for c in other.cols) < at <= max(c.pos for c in other.cols):
+                cut += other.heads
+        free = not any(p in rows.get(r, ()) for r in ln.kinds for p in range(at, at + k)) and not any(
+            lo <= p <= hi and any(x <= r <= y for r in ln.kinds) for m in ws.merged_cells.ranges
+            for (lo, hi), (x, y) in [((m.min_col, m.max_col), (m.min_row, m.max_row)) if ln.axis == "col" else ((m.min_row, m.max_row), (m.min_col, m.max_col))] for p in range(at, at + k))
+        refused = None
+        if not cut:
+            try:
+                changed, said = R.shift(self.wb, ws, ln.axis, at, k)
+                R.look_like_before(ws, ln.axis, at, k)
+                self.told += [s for s in said if s not in self.told]
+                for other in lines:
+                    if other.ws is ws:
+                        other.moved(ln.axis, at, k)
+            except Refused as e:
+                refused = str(e)
+        if cut or refused:
+            if not free:
+                span = f"{'row' if ln.axis == 'col' else 'column'} {R.name_of('row' if ln.axis == 'col' else 'col', min(cut))}" if cut else ""
+                raise Refused(refused or f"the new period on {ln.title} would go in as {what} {R.name_of(ln.axis, at)}, and that would cut the other table there ({span}) in two. "
+                              "Move that table to a place of its own first")
+            ln.here = True
+        new = sorted(ln.plan.values(), key=lambda c: (c.end, c.at.span))
+        for i, col in enumerate(new):
+            col.pos = at + i * len(ln.offs) - ln.offs[0]
+            if ln.here:
+                self._widths(ln, col)
+        ln.cols += new
+
+    def _widths(self, ln: Line, col: Col) -> None:
+        if ln.axis != "col":
+            return
+        was = ln.of(col.key)[-1].pos
+        for d in ln.offs:
+            dims = R._columns(ln.ws)
+            old = next((x for a, z, x in dims if a <= was + d <= z), None)
+            if old is not None and not any(a <= col.pos + d <= z for a, z, _ in dims):
+                R._set_columns(ln.ws, [*dims, (col.pos + d, col.pos + d, R._column_like(ln.ws, old, col.pos + d, col.pos + d, hidden=False, collapsed=False))])
+
+    # ---------------------------------------------------------------- one period more
+    def on(self, group: list, goal: int) -> bool:
+        """Every timeline of the group up to `goal`, one step further than it was."""
+        for ln in group:
+            _plan(self.b, ln, goal)
+        active = [ln for ln in group if ln.plan]
+        if not active:
+            return False
+        olds = {id(ln): (ln.last.pos + ln.offs[-1], ln.last) for ln in active}
+        found = self.decide(active)
+        labels = {id(c): name for c, _, _, _, name, _ in found}
+        named = [(d, k, reader(pieces(d.attr_text, None), [k], active)) for w in (self.wb, *self.wb.worksheets) for k, d in w.defined_names.items() if isinstance(d.attr_text, str)]
+        charts = self._chart_plans(active)
+        for ln in active:
+            self.place(ln, self.lines)
+        for ln in active:
+            olds[id(ln)] = (max(c.pos for c in ln.cols if c not in ln.plan.values()) + ln.offs[-1], olds[id(ln)][1])
+        for cell, do, stays, n, name, tied in found:
+            text = _raw(cell.value)
+            new = text_of(act_on(pieces(text, cell.parent.title), do, active)) if do else text
+            if n and "end" in do.values() or "add" in do.values():
+                new = self._counted(new, n)
+            if new != text:
+                _put(cell, new)
+            if not tied:
+                if any(v == "on" for v in do.values()):
+                    self.reads[id(cell)] = (cell, name)
+                elif do:
+                    self.ranges[id(cell)] = (cell, name)
+            if stays:
+                self.stays.setdefault(id(cell) if not tied else (cell.parent.title, cell.row if active[0].axis == "col" else cell.column), (cell, name))
+        self._names(named, active)
+        for ln in active:
+            self._over(ln, olds[id(ln)][0])
+        self._charts(charts, active)
+        for ln in active:
+            for col in sorted(ln.plan.values(), key=lambda c: c.pos):
+                self._fill(ln, col, labels)
+            self._tables(ln, olds[id(ln)][0])
+        for ln in active:
+            for line in sorted((k for k, v in ln.kinds.items() if v == "tied" and k not in ln.heads), reverse=True):
+                self._one_more_row(ln, line)
+        for ln in active:
+            ln.plan = {}
+        return True
+
+    # ---------------------------------------------------------------- a row for each period
+    def _row_of(self, ln: Line, line: int, col: Col, d: int = 0) -> list | None:
+        """The row belongs to the last period, as the one above it does to the period before: depreciation of the 2030 additions under that of the 2029 ones.
+        [(piece, axis, which end, how far it moved)] from the row above to this one."""
+        last = [c for c in ln.of(col.key) if c not in ln.plan.values()]
+        if len(last) < 3:
+            return None
+        s, p = last[-1], last[-2]
+        x, y = (ln.cell(k, s.pos + d) for k in (line, line - 1))
+        f, g = (_raw(getattr(c, "value", None)) for c in (x, y))
+        if line - 1 not in ln.kinds or not R._is_formula(f) or not R._is_formula(g) or f == g:
+            return None
+        a, z, out, own = pieces(g, ln.title), pieces(f, ln.title), [], False
+        if not paired(a, z) or any(m != n for m, n in zip(a[::2], z[::2])):
+            return None
+        for i in range(1, len(z), 2):
+            home = next((o for o in self.lines if o.title.casefold() == z[i].sheet.casefold() and o.axis == ln.axis), None)
+            for axis in ("col", "row"):
+                for n, (u, v) in enumerate(zip(a[i].ends(axis), z[i].ends(axis))):
+                    if u[1] == v[1]:
+                        continue
+                    if axis == ln.axis and home is not None and home.hit(u[1]) and home.hit(v[1]):
+                        if (home.hit(u[1])[0].end, home.hit(v[1])[0].end) != (p.end, s.end):
+                            return None
+                        own = True
+                        out.append((i, axis, n, None))
+                    elif v[1] - u[1] == 1:
+                        out.append((i, axis, n, 1))
+                    else:
+                        return None
+        return out if own else None
+
+    def _one_more_row(self, ln: Line, line: int) -> None:
+        """Where each period has a row of its own, the new one gets one, too, and the total takes it in."""
+        new = max(ln.plan.values(), key=lambda c: c.end, default=None)
+        moves = self._row_of(ln, line, ln.of(new.key)[-2]) if new else None
+        if not moves:
+            return
+        o, ws = "row" if ln.axis == "col" else "col", ln.ws
+        cells = [(p, c) for p in range(1, max(c.pos for c in ln.cols) + ln.offs[-1] + 1) for c in [ln.cell(line, p)] if getattr(c, "value", None) is not None]
+        first = min((p for p, _ in cells if ln.hit(p)), default=0)
+        up = min((c.pos for c in ln.cols if getattr(ln.cell(line - 1, c.pos), "value", None) is not None), default=first)
+        s = ln.of(new.key)[-2]
+        texts = {}
+        for p, c in cells:
+            if p < min(k.pos for k in ln.cols) and isinstance(c.value, str) and not R._is_formula(c.value) and _names_it([c.value], ln, s):
+                texts[p] = P.text_on(c.value, s.at, new.at)
+        label = self.label(ln.cell(line, s.pos))
+        if not any(texts.values()):
+            self.told.append(f"{ws.title}!{ln.where(line, s.pos)} ({label}) and the ones before it have a {'row' if o == 'row' else 'column'} for each period: check whether {_shown(new)} needs one")
+            return
+        try:
+            _, said = R.shift(self.wb, ws, o, line + 1, 1)
+        except Refused as e:
+            self.told.append(f"{ws.title} has a line for each period up to {label}, and none could be put in for {_shown(new)}: {e}")
+            return
+        R.look_like_before(ws, o, line + 1, 1)
+        self.told += [t for t in said if t not in self.told]
+        for other in self.lines:
+            if other.ws is ws:
+                other.moved(o, line + 1, 1)
+        ln.kinds[line + 1] = "tied"
+        for p, c in cells:
+            if first > up and first <= p <= first and ln.hit(p):
+                continue                              # a staircase: each row begins a period later
+            to = ln.make(line + 1, p)
+            R.copy_style(c, to)
+            text = _raw(c.value)
+            if p in texts:
+                to.value = texts[p] or c.value
+            elif not R._is_formula(text):
+                to.value = c.value
+            elif isinstance(c.value, str):
+                ps = pieces(text, ln.title)
+                mv = moves if ln.hit(p) else []
+                for i, axis, n, by in mv:
+                    e = ps[i].ends(axis)[n]
+                    home = next((x for x in self.lines if x.title.casefold() == ps[i].sheet.casefold() and x.axis == ln.axis), None)
+                    e[1] = e[1] + by if by else (home.on(e[1]) if home else None) or e[1]
+                to.value = text_of(ps)
+            self.twin[id(to)] = c
+            self.held.append(to)
+        for w in self.wb.worksheets:                  # the total: SUM(C48:C52), C48+C49+...+C52
+            for c in list(w._cells.values()):
+                f = _raw(getattr(c, "value", None))
+                if not R._is_formula(f) or id(c) in self.twin and w is ws and (c.row if o == "row" else c.column) == line + 1:
+                    continue
+                ps, done = pieces(f, w.title), False
+                for i in range(len(ps) - 2, 0, -2):
+                    r = ps[i]
+                    if r.sheet.casefold() != ws.title.casefold():
+                        continue
+                    ends = r.ends(o)
+                    if len(ends) == 2 and ends[1][1] == line and ends[0][1] < line:
+                        ends[1][1] += 1
+                        done = True
+                    elif len(ends) == 1 and ends[0][1] == line and i >= 3 and ps[i - 1].strip() in ("+", ",") and ps[i - 2].sheet.casefold() == r.sheet.casefold() and \
+                            [v for _, v in ps[i - 2].ends(o)] == [line - 1] and [v for _, v in ps[i - 2].ends(ln.axis)] == [v for _, v in r.ends(ln.axis)]:
+                        more = r.copy()
+                        more.ends(o)[0][1] += 1
+                        ps[i + 1:i + 1] = [ps[i - 1], more]
+                        done = True
+                if done:
+                    _put(c, text_of(ps))
+        self.rows.append(f"{ws.title}!{'row ' if o == 'row' else 'column '}{R.name_of(o, line + 1)} ({next(iter(texts.values()))})")
+
+    def _counted(self, text: str, n: int) -> str:
+        """=SUM(B7:D7)/3 divides by the number of periods it adds up."""
+        new = re.sub(rf"(?<=\))(\s*/\s*){n}(?![\d.])", rf"\g<1>{n + 1}", text)
+        if new != text:
+            self.told.append(f"a sum over the periods was divided by {n}, typed, and is divided by {n + 1} now")
+        return new
+
+    def _names(self, named: list, active: list) -> None:
+        for d, k, (do, stays, _) in named:
+            if do:
+                d.attr_text = text_of(act_on(pieces(d.attr_text, None), do, active))
+                self.names[k] = f"{k} ({d.attr_text})"
+            elif stays:
+                self.names[k] = f"{k} still means {d.attr_text}, because its name says the period"
+
+    def _chart_plans(self, active: list) -> list:
+        """[(reference of a chart, what it does)]: its series and headings go on with the periods, or show the last twelve months still."""
+        out = []
+        for _ws, _ch, part in R._all_charts(self.wb):
+            for ref in R._chart_refs(part):
+                ps, do = pieces(ref.f, None), {}
+                for i in range(1, len(ps), 2):
+                    ln = _finds(ps[i], active)
+                    along = ps[i].ends(ln.axis) if ln is not None else []
+                    if len(along) == 2 and along[0][1] < along[1][1] and ln.at_end(along[1][1]):
+                        do[i] = "on" if _window(ln, along[0][1], along[1][1]) and len(ln.cols) > 3 and ln.kind == "cal" and ln.last.at.span < 12 else "end"
+                if do:
+                    out.append((ref, do))
+        return out
+
+    def _charts(self, plans: list, active: list) -> None:
+        for ref, do in plans:
+            ref.f = text_of(act_on(pieces(ref.f, None), do, active))
+
+    def _over(self, ln: Line, old: int) -> None:
+        """Colour rules, drop-downs, the filter, the print area and merged headings that ended on the last period end on the new one."""
+        from openpyxl.cell.cell import MergedCell
+        from openpyxl.worksheet.cell_range import MultiCellRange
+        ws, to = ln.ws, ln.last.pos + ln.offs[-1]
+        o = "row" if ln.axis == "col" else "col"
+
+        def longer(ref, anywhere=False):
+            out = []
+            for piece in str(ref).replace("$", "").split():
+                box = list(R._box(piece))
+                a, z = R._side(piece, ln.axis)
+                x, y = R._side(piece, o)
+                if z == old and (anywhere or any(x <= k <= y for k in ln.kinds)):
+                    box[2 if ln.axis == "col" else 3] = to
+                    piece = f"{R.name_of('col', box[0])}{box[1]}:{R.name_of('col', box[2])}{box[3]}"
+                out.append(piece)
+            return " ".join(out)
+
+        def fixed(text, host):
+            """A range with a $ on both ends that ends there."""
+            ps = pieces(text, host)
+            do = {}
+            for i in range(1, len(ps), 2):
+                if _finds(ps[i], [ln]) is not None:
+                    ends = ps[i].ends(ln.axis)
+                    if len(ends) == 2 and ends[0][0] and ends[1][0] and ends[1][1] == old and ends[0][1] < old:
+                        ends[1][1] = to
+                        do[i] = 1
+            return text_of(ps) if do else text
+        for w in self.wb.worksheets:
+            for cf in w.conditional_formatting:
+                for rule in cf.rules:
+                    rule.formula = [fixed(f, w.title) if isinstance(f, str) else f for f in rule.formula or []]
+            for dv in w.data_validations.dataValidation:
+                for k in ("formula1", "formula2"):
+                    if isinstance(getattr(dv, k), str) and "!" in getattr(dv, k) + ("" if w is not ws else "!"):
+                        setattr(dv, k, fixed(getattr(dv, k), w.title))
+        R._set_colours(ws, [(longer(cf.sqref), r) for cf in ws.conditional_formatting for r in cf.rules])
+        for dv in ws.data_validations.dataValidation:
+            dv.sqref = MultiCellRange(longer(dv.sqref))
+        if ws.auto_filter.ref:
+            ws.auto_filter.ref = longer(ws.auto_filter.ref)
+        if ws.print_area:
+            parts = [p.rpartition("!")[2] for p in re.split(r",(?=(?:[^']*'[^']*')*[^']*$)", str(ws.print_area))]
+            ws.print_area = [longer(p, True) for p in parts]
+        for m in list(ws.merged_cells.ranges):
+            lo, hi, x = (m.min_col, m.max_col, m.min_row) if ln.axis == "col" else (m.min_row, m.max_row, m.min_col)
+            if hi != old or lo == hi or x > max(ln.kinds):
+                continue
+            head = P.read(getattr(ws._cells.get((m.min_row, m.min_col)), "value", None))
+            if head is not None and x < min(ln.heads) and any(c.at.end > head.end for c in ln.plan.values()):
+                continue                              # 2026 over its quarters: the first one of 2027 is not under it
+            if any(getattr(ln.cell(k, p), "value", None) is not None for k in range(x, (m.max_row if ln.axis == "col" else m.max_col) + 1) for p in range(old + 1, to + 1)):
+                continue
+            ws.merged_cells.ranges.discard(m)             # a set that knows its ranges by their corners
+            if ln.axis == "col":
+                m.max_col = to
+            else:
+                m.max_row = to
+            ws.merged_cells.ranges.add(m)
+            for r in range(m.min_row, m.max_row + 1):
+                for c in range(m.min_col, m.max_col + 1):
+                    if (r, c) != (m.min_row, m.min_col) and type(ws._cells.get((r, c))).__name__ != "MergedCell":
+                        ws._cells[r, c] = MergedCell(ws, r, c)
+
+    def _tables(self, ln: Line, old: int) -> None:
+        """An Excel table that ended with the last period takes the new one in."""
+        from openpyxl.worksheet.table import TableColumn
+        to = ln.last.pos + ln.offs[-1]
+        for tab in ln.ws.tables.values():
+            c0, r0, c1, r1 = R._box(tab.ref)
+            if (c1 if ln.axis == "col" else r1) != old or not any((r0 <= k <= r1) if ln.axis == "col" else (c0 <= k <= c1) for k in ln.kinds):
+                continue
+            if ln.axis == "col":
+                for c in range(old + 1, to + 1):
+                    head = ln.ws.cell(r0, c)
+                    if tab.headerRowCount != 0 and not isinstance(head.value, str):
+                        head.value = str(head.value) if head.value is not None else f"Column{c - c0 + 1}"
+                    tab.tableColumns.append(TableColumn(id=max(x.id for x in tab.tableColumns) + 1, name=str(head.value)))
+                c1 = to
+            elif not tab.totalsRowCount:
+                r1 = to
+            tab.ref = f"{R.name_of('col', c0)}{r0}:{R.name_of('col', c1)}{r1}"
+            if tab.autoFilter is not None:
+                tab.autoFilter.ref = tab.ref
+
+    # ---------------------------------------------------------------- the figures of the new period
+    def _fill(self, ln: Line, new: Col, labels: dict) -> None:
+        same = ln.of(new.key)
+        s = same[-2]
+        for line, kind in list(ln.kinds.items()):
+            for d in ln.offs:
+                src = ln.cell(line, s.pos + d)
+                if src is None or type(src).__name__ == "MergedCell" and line not in ln.heads:
+                    if line < min(ln.heads):
+                        self._banner(ln, line, s, new, d)
+                    continue
+                to = ln.make(line, new.pos + d)
+                if type(to).__name__ == "MergedCell":
+                    continue
+                R.copy_style(src, to)
+                self.held.append(to)
+                self.twin[id(to)] = src
+                if line in ln.heads and d == 0:
+                    to.value = self._heading(ln, line, s, new, src)
+                elif line < min(ln.heads):
+                    self._banner(ln, line, s, new, d)
+                elif kind == "last":
+                    self._last_only(ln, line, s, new, d, src, to)
+                elif kind == "tied":
+                    self._figure(ln, line, same, new, d, to)
+
+    def _heading(self, ln: Line, line: int, s: Col, new: Col, src):
+        v, step = src.value, new.at.end - s.at.end
+        if R._is_formula(_raw(v)):
+            return self.carry(ln, line, ln.of(new.key), new, 0)
+        if isinstance(v, (_dt.date, _dt.datetime)):
+            return P.date_on(v, days=step) if new.at.kind == "day" else P.date_on(v, months=step)
+        if isinstance(v, (int, float)):
+            return v + (step // 12 if new.at.kind == "cal" else step)
+        around = [x.value for c in ln.cols if (x := ln.cell(line, c.pos)) is not None and isinstance(x.value, str)]
+        got = P.text_on(v, s.at, new.at, around) if isinstance(v, str) else None
+        if got is None and isinstance(v, str) and new.at.kind == "cal" and new.at.year == s.at.year + 1 and s.at.end == 12:
+            got = P.text_on(v, s.at._replace(end=12), new.at._replace(end=new.at.month), around)
+        if got is None:
+            raise Refused(f"it isn't clear how the heading {str(v)[:40]!r} in {src.coordinate} on {ln.title} goes on")
+        return got
+
+    def _banner(self, ln: Line, line: int, s: Col, new: Col, d: int) -> None:
+        """A row over the headings: the year over its quarters, Actual and Forecast."""
+        if d or ln.cell(line, new.pos) is not None and type(ln.cell(line, new.pos)).__name__ == "MergedCell":
+            return
+        src = next((c for p in range(s.pos, min(c.pos for c in ln.cols) - 1, -1) for c in [ln.cell(line, p)] if c is not None and getattr(c, "value", None) is not None), None)
+        if src is None:
+            return
+        v, w = src.value, P.read(src.value)
+        each = ln.on(s.pos, -1) is not None and getattr(ln.cell(line, ln.on(s.pos, -1)), "value", None) == getattr(ln.cell(line, s.pos), "value", None) == v
+        goes = w is not None and w.kind == new.at.kind == "cal" and new.at.end > w.end and new.at.end - w.end <= w.span
+        if goes:
+            nxt = w._replace(end=w.end + w.span)
+            v = v + w.span // 12 if isinstance(v, int) else P.date_on(v, months=w.span) if isinstance(v, _dt.date) else P.text_on(v, w, nxt)
+        if (goes or each) and v is not None:
+            to = ln.make(line, new.pos)
+            R.copy_style(src, to)
+            to.value = v
+
+    def _last_only(self, ln: Line, line: int, s: Col, new: Col, d: int, src, to) -> None:
+        """A figure only the last period has: a terminal value goes along with the end; a typed one stays and is named."""
+        name = self.label(src) or ""
+        v = _raw(src.value)
+        year_end = ln.kind == "cal" and new.at.span < 12 and s.at.month == 12
+        if not R._is_formula(v) or id(src) in self.stays or year_end:
+            if v is not None and d == 0:
+                self.stays.setdefault(id(src), (src, name))
+            return
+        before = self.beside(ln, line, s, s.pos + d, -1)
+        to.value = src.value
+        if not isinstance(to.value, str):
+            to.value.ref = to.coordinate
+        src.value = 0 if before is not None and before.value == 0 else None
+        self.reads.pop(id(src), None)
+        self.reads[id(to)] = (to, name or "the end")
+        self.before[id(to)] = self.before.get(id(src))
+
+    def _signs(self, ln: Line, line: int, cols: list, d: int) -> list:
+        """What each period of a row holds, so far as its pattern goes: "" for nothing, "typed", or its formula counted from where it stands."""
+        out = []
+        for c in cols:
+            cell = ln.cell(line, c.pos + d)
+            v = _raw(getattr(cell, "value", None))
+            if v is None:
+                out.append("")
+            elif not R._is_formula(v):
+                out.append("typed")
+            else:
+                ps = pieces(v, ln.title)
+                for p in ps[1::2]:
+                    for axis, here in (("col", cell.column), ("row", cell.row)):
+                        for e in p.ends(axis):
+                            e[1] = e[1] if e[0] else 500 + e[1] - here
+                out.append(repr([p if isinstance(p, str) else (p.sheet, p.c, p.r) for p in ps]))
+        return out
+
+    def _lag(self, ln: Line, line: int, same: list, d: int) -> int:
+        """How many periods back the new one takes after: 1, or the length of a season the row shows twice (a dividend every fourth quarter)."""
+        if ln.kind != "cal" or same[0].at.span >= 12 or len({c.key for c in ln.cols}) > 1:
+            return 1
+        old = self._signs(ln, line, same[:-1], d)
+        n = len(old)
+        if n < 4 or len(set(old[1:])) == 1:
+            return 1
+        for lag in (2, 3, 4, 6, 12):
+            if n >= 2 * lag - (lag > 6) and n - lag >= 2 and all(old[k] == old[k - lag] for k in range(lag + 1, n)) and len(set(old[-lag:])) > 1 and (old[lag] == old[0] or lag + 1 < n - 1):
+                return lag
+        return 1
+
+    def _figure(self, ln: Line, line: int, same: list, new: Col, d: int, to) -> None:
+        lag = self._lag(ln, line, same, d)
+        s, p = same[-1 - lag], same[-1 - 2 * lag] if len(same) > 2 * lag else None
+        src, prev = ln.cell(line, s.pos + d), ln.cell(line, p.pos + d) if p is not None else None
+        v, was = _raw(getattr(src, "value", None)), _raw(getattr(prev, "value", None))
+        if v is None:
+            return
+        if R._is_formula(v):
+            to.value = self.carry(ln, line, same, new, d, lag)
+            return
+        if isinstance(v, bool):
+            to.value = v
+        elif isinstance(v, (_dt.date, _dt.datetime)):
+            months = (v.year - was.year) * 12 + v.month - was.month if isinstance(was, _dt.date) else 0
+            step = new.at.end - s.at.end if ln.kind == "cal" else 0
+            to.value = P.date_on(v, months=months) if months and months == step else v
+        elif isinstance(v, str):
+            w = P.read(v)
+            if w is not None and w.kind == s.at.kind and w.end == s.at.end and w.span == s.at.span:
+                to.value = P.text_on(v, s.at, new.at)
+            elif v == was or len(same) == 2:
+                to.value = v
+        else:
+            seen = [_raw(getattr(ln.cell(line, c.pos + d), "value", None)) for c in same[:-1]]
+            nums = [x for x in seen if isinstance(x, (int, float)) and not isinstance(x, bool)]
+            counts = len(nums) >= 3 and all(z - a == 1 for a, z in zip(nums, nums[1:])) and (nums[0] in (0, .5, 1) or s.at.kind == "cal" and v == s.at.year)
+            to.value = v + 1 if counts else v
+            if not counts:
+                self.carried.setdefault((ln.title, ln.axis, line, d), (self.label(src), v, []))[2].append(to)
+                self.carried[ln.title, ln.axis, line, d] = (self.label(src) or self.carried[ln.title, ln.axis, line, d][0], v, self.carried[ln.title, ln.axis, line, d][2])
+
+    # ---------------------------------------------------------------- a formula one period on
+    def carry(self, ln: Line, line: int, same: list, new: Col, d: int, lag: int = 1):
+        k = same.index(new)
+        s, p = same[k - lag], same[k - 2 * lag] if k >= 2 * lag else None
+        src, prev = ln.cell(line, s.pos + d), ln.cell(line, p.pos + d) if p is not None else None
+        v = src.value
+        text, was = _raw(v), _raw(getattr(prev, "value", None))
+        ps = pieces(text, ln.title)
+        ws_ = pieces(was, ln.title) if R._is_formula(was) else None
+        good = paired(ws_, ps)
+        if ws_ is not None and lag == 1:
+            o = same[k - 3] if k >= 3 else None
+            first = _raw(getattr(ln.cell(line, o.pos + d), "value", None)) if o is not None else None
+            before = pieces(first, ln.title) if R._is_formula(first) else None
+            if before is None or paired(before, ws_):
+                went = self._forward(ln, before, ws_, o, p, s)
+                there = text_of(went)
+                if there != text and (self._ahead(went, new) or not good and before is not None and len(text) > len(there) and _inside(there, text)):
+                    _put(src, there)                  # the last one was written as the end: the pattern goes on, and the end moves
+                    self.reads[id(ln.make(line, new.pos + d))] = (ln.make(line, new.pos + d), self.label(src))
+                    ws_, good = None, False
+                elif not good and before is not None:
+                    self.told.append(f"{self.say(src, self.label(src))} isn't built like the periods before it, and the new one goes on from it: check that it should")
+        new_text = text_of(self._forward(ln, ws_ if good else None, ps, p, s, new, src))
+        if isinstance(v, str):
+            return new_text
+        w = copy.copy(v)
+        w.text, w.ref = new_text, f"{R.name_of('col', new.pos + d)}{line}" if ln.axis == "col" else f"{R.name_of('col', line)}{new.pos + d}"
+        return w
+
+    def _ahead(self, ps: list, new: Col) -> bool:
+        return any(any(new.pos == e[1] and x.title.casefold() == r.sheet.casefold() for x in self.group for e in r.ends(x.axis) if x.last.end == new.end and x.hit(e[1])) for r in ps[1::2])
+
+    def _forward(self, ln: Line, ws_: list | None, ps: list, p: Col | None, s: Col, new: Col, src=None) -> list:
+        """The pieces of the formula of period s for period `new`. ws_: those of period p, built the same way: what didn't move between the two stays."""
+        out = [x.copy() if isinstance(x, Ref) else x for x in ps]
+        step = ln.of(s.key).index(new) - ln.of(s.key).index(s)
+        for i, ref in enumerate(out):
+            was = ws_[i] if ws_ is not None else None
+            if isinstance(ref, str):
+                out[i] = _counts_on(was, ref, s, new) if was is not None else ref
+                continue
+            for axis in ("col", "row"):
+                for n, e in enumerate(ref.ends(axis)):
+                    old = was.ends(axis)[n][1] if was is not None else None
+                    if old == e[1] or old is None and (e[0] or axis != ln.axis):
+                        continue
+                    e[1] = self._place(ln, ref, axis, e[1], old, s, new, step, src)
+        return out
+
+    def _place(self, ln: Line, ref: Ref, axis: str, at: int, old: int | None, s: Col, new: Col, step: int, src) -> int:
+        """Where one end of a reference points one period on."""
+        o = "row" if axis == "col" else "col"
+        for x in self.lines:
+            if x.axis != axis or x.title.casefold() != ref.sheet.casefold() or not x.hit(at):
+                continue
+            over = ref.ends(o)
+            if over and not any(over[0][1] <= k <= over[-1][1] for k in x.kinds):
+                continue
+            col, d = x.hit(at)
+            was = x.hit(old) if old is not None else None
+            if x.kind == ln.kind:
+                go = col.end - was[0].end if was and was[0].key == col.key else new.end - s.end
+                to = x.find(col.key, col.end + go)
+                if to is not None:
+                    return to.pos + d
+            else:
+                go = x.of(col.key).index(col) - x.of(col.key).index(was[0]) if was and was[0].key == col.key else step
+                to = x.on(at, go)
+                if to is not None:
+                    return to
+            if src is not None:
+                self.told.append(f"{ref.sheet}!{str(ref).rpartition('!')[2].replace('$', '')} is the last there is for {self.say(src, self.label(src))}, so the new period reads it, too")
+            return at
+        if old is not None:
+            to = at + at - old
+        elif ref.sheet.casefold() == ln.title.casefold() and at < min(c.pos for c in ln.cols):
+            return at
+        else:
+            to = at + new.pos - s.pos
+        ws = next((w for w in self.wb.worksheets if w.title.casefold() == ref.sheet.casefold()), None)
+        over = ref.ends(o)
+        if ws is not None and over and src is not None and ref.sheet.casefold() != ln.title.casefold():
+            k = over[0][1]
+            there = ws._cells.get((k, to) if axis == "col" else (to, k))
+            if getattr(there, "value", None) is None and to > 0:
+                self.told.append(f"{ref.sheet}!{str(ref).rpartition('!')[2].replace('$', '')} is the last there is for {self.say(src, self.label(src))}, so the new period reads it, too")
+                return at
+        return max(1, to)
+
+
+def _put(cell, text: str) -> None:
+    if isinstance(cell.value, str):
+        cell.value = text
+    else:
+        cell.value.text = text
+
+
+def _inside(less: str, more: str) -> bool:
+    """The usual formula, with something more for the end: =E20 in =E20+Returns!B5."""
+    a = less.lstrip("=")
+    return bool(re.search(rf"(?<![\w$!.:]){re.escape(a)}(?![\w$:(.])", more))
+
+
+def _counts_on(was: str, now: str, s: Col, new: Col) -> str:
+    """Numbers and texts between the references: ^1, ^2 goes on to ^3, and "2026", "2027" to "2028"; anything else stays."""
+    a, z = _TOKENS.split(was), _TOKENS.split(now)
+    for i in range(1, len(z), 2):
+        if a[i] == z[i]:
+            continue
+        x, y = a[i].strip('"[]'), z[i].strip('"[]')
+        if re.fullmatch(r"\d+(\.\d+)?", x) and re.fullmatch(r"\d+(\.\d+)?", y) and z[i][0] not in '"[':
+            if float(y) - float(x) == 1:
+                z[i] = f"{float(y) + 1:g}"
+        elif (w := P.read(y)) is not None and w.kind == s.at.kind and w.end == s.at.end and (got := P.text_on(y, w, w._replace(end=w.end + new.at.end - s.at.end))):
+            z[i] = z[i].replace(y, got)
+    return "".join(z)
+
+
+# ------------------------------------------------------------------------------------------------ checks, and numbers that count the periods
+def _verdicts(b: Book, values: dict) -> dict:
+    """{id of the cell: whether the check holds} of every check that asks whether two figures tie."""
+    from engines.sheets import shake
+    out = {}
+    for x in b.formulas:
+        cell = b.wb[x.sheet]._cells.get((x.r, x.c))
+        if cell is None or x.key not in values:
+            continue
+        v = values[x.key]
+        if is_error(v):
+            continue
+        if shake.is_gap(b, x):
+            out[id(cell)] = isinstance(v, (int, float)) and abs(v) < max(.005, 1e-7 * max((abs(y.v) for y in b.reads(x) if y.num), default=0))
+        elif is_check(x) or shake._one_zero(x):
+            says = verdict(v) if not isinstance(v, (int, float)) or isinstance(v, bool) else bool(v)
+            if says is not None and (ties(b.wb, x.f, x.sheet) or W._has(b.name(x), W.CHECK) or W._has(x.sheet, W.CHECK)):
+                out[id(cell)] = says
+    return out
+
+
+def _raise_counts(text: str, counts: set, only_power: bool) -> str:
+    """The formula with a typed number of periods raised by one: ^(1/5), )/5 or, where only_power is off, any number that stands alone."""
+    if only_power:
+        return re.sub(r"(\^\s*\(\s*1\s*/\s*)(\d+)(?=\s*\))", lambda m: m[1] + str(int(m[2]) + (int(m[2]) in counts)), text)
+    parts = _TOKENS.split(text)
+    for i in range(1, len(parts), 2):
+        if parts[i].isdigit() and int(parts[i]) in counts:
+            parts[i] = str(int(parts[i]) + 1)
+    return "".join(parts)
+
+
+class _More:
+    """The parts of a Roll that come after the new periods are in."""
+
+    def powers(self, n: int) -> None:
+        """A yearly growth over all the periods, =(B9/B10)^(1/5)-1, is over one more now that what it reads has moved to the end."""
+        from openpyxl.worksheet.formula import ArrayFormula
+        seen, todo = set(), [self._key(c) for c, _ in self.reads.values()]
+        after = {*todo, *self.b.after([k for k in todo if k in self.b.cells])} if todo else set()
+        for key in after:
+            key = getattr(key, "key", key)
+            cell = self.wb[key[0]]._cells.get(key[1:])
+            text = _raw(getattr(cell, "value", None))
+            if id(cell) in seen or not R._is_formula(text) or "^" not in text:
+                continue
+            seen.add(id(cell))
+            new = _raise_counts(text, {n, n - 1} - {1, 0}, True)
+            if new != text and not (self.home(self.b.cells[key], self.group) if key in self.b.cells else None):
+                if isinstance(cell.value, ArrayFormula):
+                    cell.value.text = new
+                else:
+                    cell.value = new
+                self.counts[id(cell)] = cell
+
+    @staticmethod
+    def _key(cell):
+        return cell.parent.title, cell.row, cell.column
+
+    def mend(self, held: dict, n: int) -> None:
+        """A check that held and breaks because it counts the periods by hand (6*repayment) counts one more, if it holds then."""
+        now = _verdicts(self.b, self.values)
+        for key, was in held.items():
+            if not was or now.get(key) is not False:
+                continue
+            cell = self.cells[key]
+            text = _raw(cell.value)
+            for only in ({n}, {n - 1}):
+                new = _raise_counts(text, only - {1, 0}, False)
+                if new == text or isinstance(cell.value, str) is False:
+                    continue
+                cell.value = new
+                self.refresh()
+                if _verdicts(self.b, self.values).get(key):
+                    self.counts[key] = cell
+                    break
+                cell.value = text
+                self.refresh()
+
+    def origin(self, cell):
+        while id(cell) not in self.first and id(cell) in self.twin:
+            cell = self.twin[id(cell)]
+        return id(cell)
+
+    def gate(self, held: dict) -> None:
+        """Refuse a roll that brings an error or breaks a check."""
+        bad = []
+        for (t, r, c), v in self.values.items():
+            if is_error(v):
+                cell = self.wb[t]._cells[r, c]
+                if not is_error(self.first.get(self.origin(cell))):
+                    bad.append((cell, v))
+        if bad:
+            cell, v = min(bad, key=lambda x: (len(self.b.reads(self.b.cells[self._key(x[0])])) if self._key(x[0]) in self.b.cells else 0, x[0].coordinate))
+            raise Refused(f"rolled forward, {self.say(cell, self.label(cell))} would show {v}" + (f", and {len(bad) - 1} more cells with it" if len(bad) > 1 else "")
+                          + f". Its formula there is {str(_raw(cell.value))[:120]}")
+        now = _verdicts(self.b, self.values)
+        for key, was in held.items():
+            if was and now.get(key) is False:
+                cell = self.cells[key]
+                raise Refused(f"the check {self.say(cell, self.label(cell))} holds now and wouldn't after the roll. Its formula is {str(_raw(cell.value))[:120]}: "
+                              "see whether it counts the periods with a typed number, or a typed figure has to change with them")
+        for key, ok in now.items():                   # the check of the new period itself
+            if ok is False and key not in held:
+                cell = next((c for ws in self.wb.worksheets for c in ws._cells.values() if id(c) == key), None)
+                if cell is not None and held.get(self.origin(cell)):
+                    raise Refused(f"the check {self.say(cell, self.label(cell))} wouldn't hold in the new period, and it holds in the one before. "
+                                  "A typed figure of that period probably has to change with it")
+
+    # ---------------------------------------------------------------- figures that are now known
+    def asked(self, step: dict, group: list):
+        """(the period that becomes an actual, [(cell, value, source)]) by what the step says, before anything moves."""
+        given, col = [], None
+        name, items = step.get("actual"), step.get("actuals") or []
+        pool = [ln for ln in self.lines if ln.kind == group[0].kind]
+        if name not in (None, ""):
+            want = P.read(name)
+            for ln in [*group, *pool]:
+                col = next((c for c in ln.cols if ln.shown(c).casefold() == str(name).strip().casefold()), None) or next((c for c in ln.cols if want is not None and c.at == want), None)
+                if col:
+                    break
+            if col is None:
+                raise Refused(f"there is no period {str(name)[:40]!r} to put actuals in: {_says(group[0])}")
+        for k, it in enumerate(items, 1):
+            if not isinstance(it, dict) or not it.get("cell"):
+                raise Refused(f"actuals[{k}] needs `cell` and `value`, e.g. {{\"sheet\":\"{group[0].title}\",\"cell\":\"C2\",\"value\":43}}")
+            sheet, _, ref = str(it["cell"]).rpartition("!")
+            sheet = sheet.strip("'").replace("''", "'") or it.get("sheet") or step.get("sheet") or group[0].title
+            ws = next((w for w in self.wb.worksheets if w.title.casefold() == str(sheet).casefold()), None)
+            ref = ref.replace("$", "").upper().strip()
+            if ws is None or not re.fullmatch(r"[A-Z]{1,3}[1-9]\d*", ref):
+                raise Refused(f"actuals[{k}] names {str(it['cell'])[:40]!r} on {str(sheet)[:40]!r}, and there is no such cell")
+            v = _number(it.get("value"))
+            if v is None:
+                raise Refused(f"the actual for {ws.title}!{ref} is {str(it.get('value'))[:40]!r}, not a number")
+            letters = re.match(r"[A-Z]+", ref)[0]
+            r, c = int(ref[len(letters):]), R._number(letters)
+            hit = next((h for ln in pool if ln.ws is ws for line, pos in [(r, c) if ln.axis == "col" else (c, r)] if line in ln.kinds and line not in ln.heads
+                        for h in [ln.hit(pos)] if h), None)
+            if hit is None:
+                raise Refused(f"{ws.title}!{ref} is not a figure of a period, so no actual can go there")
+            if col is None:
+                col = hit[0]
+            if (hit[0].key, hit[0].end) != (col.key, col.end):
+                raise Refused(f"{ws.title}!{ref} is in the period {_shown(hit[0])}, and the actuals are for {name or _shown(col)}. Give the cells of that period")
+            given.append((ws.cell(r, c), v, str(it.get("source") or "").strip()))
+        return (col.key, col.end) if col else None, given
+
+    def actuals(self, period, given: list) -> tuple[list, list]:
+        """The figures go where this workbook types those of its last actual period. ([sentences], [(cell, figure given for a result)])."""
+        key, end = period
+        said, compare, left, typed = [], [], [], []
+        lines = [ln for ln in self.lines if ln.kind == key[0] and ln.find(key, end)]
+        by = {id(c): (c, v, src) for c, v, src in given}
+        for ln in lines:
+            col, same = ln.find(key, end), ln.of(key)
+            before = same[:same.index(col)]
+            real = next((c for c in reversed(before) if W.actual(self._marks(ln, c))), None)
+            last = real or (before[-1] if before else None)
+            if last is not None:
+                self._mark(ln, last, col)
+            for line, kind in ln.kinds.items():
+                if line in ln.heads or line < min(ln.heads) or kind != "tied":
+                    continue
+                for d in ln.offs:
+                    x, y = ln.cell(line, col.pos + d), ln.cell(line, last.pos + d) if last else None
+                    got = by.pop(id(x), None) if x is not None else None
+                    self._one(ln, line, col, last, d, x, y, got, real is not None, typed, compare, left)
+        for cell, v, src in by.values():
+            self._type(cell, v, src, None, typed)
+        name = next((ln.shown(ln.find(key, end)) for ln in lines), "")
+        if typed:
+            said.append(f"actuals for {name}: " + ", ".join(typed))
+        if left:
+            said.append(f"no figure was given for these rows of {name}, so they still hold the forecast: {self._list(left)}")
+        return said, compare
+
+    def _marks(self, ln: Line, col: Col) -> str:
+        """The heading of a period with what stands right over and under it: 2025, Actual."""
+        first = min(ln.heads)
+        out = []
+        for line in sorted(k for k in ln.kinds if k <= first + 1):
+            c = ln.cell(line, col.pos)
+            v = getattr(c, "value", None)
+            if type(c).__name__ == "MergedCell":
+                m = next((m for m in ln.ws.merged_cells.ranges if c.coordinate in m), None)
+                v = ln.ws._cells[m.min_row, m.min_col].value if m else None
+            if isinstance(v, str) and not v.startswith("="):
+                out.append(v)
+        return " ".join(out)
+
+    def _mark(self, ln: Line, last: Col, col: Col) -> None:
+        """The heading of the period says what those of the actual ones say: 2026E becomes 2026A."""
+        first = min(ln.heads)
+        for line in [k for k in ln.kinds if k <= first + 1]:
+            y, x = ln.cell(line, last.pos), ln.cell(line, col.pos)
+            if line in ln.heads:
+                if x is None or not isinstance(x.value, str) or not isinstance(getattr(y, "value", None), str) or x.value.startswith("=") or y.value.startswith("="):
+                    if x is not None and y is not None and W.actual(self._marks(ln, last)):
+                        R.copy_style(y, x)
+                    continue
+                new = P.text_on(y.value, last.at, col.at, [getattr(ln.cell(line, c.pos), "value", None) for c in ln.cols])
+                if new and new != x.value:
+                    x.value = new
+                    R.copy_style(y, x)
+            elif isinstance(getattr(y, "value", None), str) and not R._is_formula(y.value) and W.actual(y.value) and isinstance(getattr(x, "value", None), str) and not R._is_formula(x.value) and x.value != y.value and P.read(x.value) is None:
+                if not any(x.coordinate in m for m in ln.ws.merged_cells.ranges):
+                    x.value = y.value
+                    R.copy_style(y, x)
+            if line < first and ln.axis == "col":
+                self._border(ln, line, last, col)
+
+    def _border(self, ln: Line, line: int, last: Col, col: Col) -> None:
+        """Actual over the first periods and Forecast over the others, each merged: the line between them moves by one period."""
+        ws, w = ln.ws, len(ln.offs)
+        a = next((m for m in ws.merged_cells.ranges if m.min_row == m.max_row == line and m.min_col <= last.pos <= m.max_col), None)
+        z = next((m for m in ws.merged_cells.ranges if m.min_row == m.max_row == line and m.min_col <= col.pos <= m.max_col), None)
+        if a is None or z is None or a is z or a.max_col + 1 != z.min_col or not W.actual(str(ws.cell(line, a.min_col).value)):
+            return
+        head, look = ws.cell(line, z.min_col).value, ws.cell(line, z.min_col)
+        lo, mid, hi = a.min_col, a.max_col + w, z.max_col
+        ws.unmerge_cells(str(z))
+        ws.unmerge_cells(str(a))
+        if mid < hi:
+            to = ws.cell(line, mid + 1)
+            R.copy_style(look, to)
+            to.value = head
+            if hi > mid + 1:
+                ws.merge_cells(start_row=line, end_row=line, start_column=mid + 1, end_column=hi)
+        ws.cell(line, a.max_col + 1).value = None
+        ws.merge_cells(start_row=line, end_row=line, start_column=lo, end_column=mid)
+
+    def _link(self, text):
+        """The one cell a formula takes its figure from, as a Ref, or None."""
+        if not R._is_formula(text):
+            return None
+        ps = pieces(text, "")
+        return ps[1] if len(ps) == 3 and ps[0] == "=" and not ps[2] and len(ps[1].c) == len(ps[1].r) == 1 else None
+
+    def _target(self, cell, text):
+        """Where the workbook types what a cell only links to."""
+        for _ in range(4):
+            ref = self._link(text)
+            if ref is None:
+                return cell if not R._is_formula(text) else None
+            ws = next((w for w in self.wb.worksheets if w.title.casefold() == (ref.sheet or cell.parent.title).casefold()), None)
+            if ws is None:
+                return None
+            cell = ws.cell(ref.r[0][1], ref.c[0][1])
+            text = _raw(cell.value)
+        return None
+
+    def _type(self, cell, v, src: str, like, typed: list) -> None:
+        from openpyxl.comments import Comment
+        was = cell.value
+        cell.value = v
+        if like is not None:
+            R.copy_style(like, cell)
+        if src:
+            cell.comment = Comment(f"{cell.comment.text}\n{src}" if cell.comment else f"Source: {src}", "meshpool")
+        typed.append(f"{self.say(cell, self.label(cell))} {_plainly(v)}" + (f" instead of {_plainly(self.values.get(self._key(cell), was))}" if was is not None else ""))
+        old = getattr(like, "value", None) if like is not None else None
+        old = self.values.get(self._key(like), old) if like is not None else None
+        if isinstance(old, (int, float)) and old and v and (old * v < 0 or not 1 / 300 < abs(v / old) < 300):
+            self.told.append(f"{self.say(cell, self.label(cell))} is {_plainly(v)}, and the last actual is {_plainly(old)}: check the sign and the unit of the figure given")
+
+    def _one(self, ln, line, col, last, d, x, y, got, real, typed, compare, left) -> None:
+        xv, yv = _raw(getattr(x, "value", None)), _raw(getattr(y, "value", None))
+        if got is not None:
+            cell, v, src = got
+            if self._link(yv) is not None:
+                text = text_of(self._forward(ln, None, pieces(yv, ln.title), None, last, col))
+                at = self._target(cell, text)
+                if at is None:
+                    compare.append((cell, v))
+                    return
+                if at is not cell:
+                    _put(cell, text) if R._is_formula(xv) else setattr(cell, "value", text)
+                    R.copy_style(y, cell)
+                    self._type(at, v, src, self._target(y, yv), typed)
+                    return
+            if R._is_formula(yv) and (real or self._adds_up(pieces(xv, ln.title) if R._is_formula(xv) else [], ln, col)) or R._is_formula(xv) and self._adds_up(pieces(xv, ln.title), ln, col):
+                if not R._is_formula(xv):
+                    new = text_of(self._forward(ln, None, pieces(yv, ln.title), None, last, col))
+                    if not self._circle(cell, new):
+                        cell.value = new
+                        R.copy_style(y, cell)
+                compare.append((cell, v))
+                return
+            self._type(cell, v, src, y if y is not None and not R._is_formula(yv) and yv is not None else None, typed)
+            return
+        if x is None or xv is None or last is None or isinstance(xv, str) and not R._is_formula(xv):
+            return
+        if R._is_formula(yv):
+            new = text_of(self._forward(ln, None, pieces(yv, ln.title), None, last, col))
+            if new == xv:
+                return
+            if real and self._link(yv) is not None:
+                at = self._target(x, new)
+                if at is not None and at is not x and isinstance(at.value, (int, float)):       # the figure is there already
+                    x.value = new
+                    R.copy_style(y, x)
+                    typed.append(f"{self.say(x, self.label(x))} reads {self.say(at)}")
+                else:
+                    left.append(x)
+                return
+            if not real:
+                return
+            if self._adds_up(pieces(yv, ln.title), ln, last) or not R._is_formula(xv):
+                if not self._circle(x, new):
+                    x.value = new
+                    R.copy_style(y, x)
+                    return
+            if R._is_formula(xv) and self._adds_up(pieces(xv, ln.title), ln, col):
+                return
+            left.append(x)
+        elif isinstance(yv, (int, float)) and not (R._is_formula(xv) and self._adds_up(pieces(xv, ln.title), ln, col)):
+            left.append(x)
+
+    def _adds_up(self, ps: list, ln: Line, col: Col) -> bool:
+        """A sum of other figures of the period: =C2+C3, =SUM(C2:C5), =B9+C8."""
+        refs = ps[1::2]
+        if not refs or re.sub(r"SUM|[\s()+\-,;=0]", "", "".join(ps[::2]).upper()):
+            return False
+        same = 0
+        for r in refs:
+            home = _finds(r, self.lines)
+            if home is None:
+                return False
+            hit = home.hit(r.ends(home.axis)[-1][1])
+            same += hit is not None and hit[0].end == col.end
+        return same >= 1 and (len(refs) > 1 or any(len(r.c) > 1 for r in refs))
+
+    def _circle(self, cell, text: str) -> bool:
+        """The formula would read, by way of others, the cell it stands in."""
+        start, seen, todo = self._key(cell), set(), [(cell.parent.title, text)]
+        while todo and len(seen) < 20000:
+            sheet, f = todo.pop()
+            for r in pieces(f, sheet)[1::2]:
+                ws = next((w for w in self.wb.worksheets if w.title.casefold() == r.sheet.casefold()), None)
+                if ws is None:
+                    continue
+                a = (r.r[0][1], r.r[-1][1]) if r.r else (1, ws.max_row)
+                c = (r.c[0][1], r.c[-1][1]) if r.c else (1, ws.max_column)
+                if (a[1] - a[0] + 1) * (c[1] - c[0] + 1) > 5000:
+                    a = a[0], min(a[1], a[0] + 5000 // (c[1] - c[0] + 1))
+                for i in range(a[0], a[1] + 1):
+                    for j in range(c[0], c[1] + 1):
+                        k = ws.title, i, j
+                        if k == start:
+                            return True
+                        if k not in seen:
+                            seen.add(k)
+                            t = _raw(getattr(ws._cells.get((i, j)), "value", None))
+                            if R._is_formula(t):
+                                todo.append((ws.title, t))
+        return False
+
+    # ---------------------------------------------------------------- words
+    def _list(self, cells: list, most: int = 12) -> str:
+        """Model!E4, F4 (Depreciation) -5; Model!E9 (Tax) 3."""
+        out = []
+        for c in cells[:most]:
+            v = self.values.get(self._key(c), _raw(c.value))
+            out.append(self.say(c, self.label(c)) + (f" {_plainly(v)}" if isinstance(v, (int, float)) else ""))
+        return ", ".join(out) + (f" and {len(cells) - most} more" if len(cells) > most else "")
+
+    def _changed(self, key: int, cell) -> bool:
+        a, z = self.first[key], self.values.get(self._key(cell))
+        if isinstance(a, (int, float)) and isinstance(z, (int, float)):
+            return abs(a - z) > 1e-7 * max(1, abs(a), abs(z))
+        return a is not None and z is not None and a != z
+
+    def tell(self, rolled: dict, out: list) -> list[str]:
+        """What was done, in sentences."""
+        said = []
+        if rolled:
+            said.append("rolled the model forward: " + ", ".join(f"{t} now ends with {name}" for t, name in rolled.items()))
+        if self.carried:
+            rows = [f"{t}!{', '.join(c.coordinate for c in cells)}" + (f" ({name})" if name else "") + f" {_plainly(v)}" for (t, *_), (name, v, cells) in self.carried.items()]
+            said.append("typed figures carried over from the last period, not worked out, so check them: " + "; ".join(rows[:40]) + (f" and {len(rows) - 40} more rows" if len(rows) > 40 else ""))
+        if self.reads:
+            said.append("moved on to the new end, because they stand for the end of the model: " + self._pairs(self.reads))
+        if self.stays:
+            said.append("still read the period they read before, because they are named after it or are set by hand: " + self._pairs(self.stays))
+        if self.ranges:
+            said.append(f"{len(self.ranges)} formula{'s that end' if len(self.ranges) > 1 else ' that ends'} on the last period now end{'' if len(self.ranges) > 1 else 's'} on the new one: "
+                        + self._pairs(self.ranges, 6))
+        if self.rows:
+            said.append("each period has a row of its own here, so the new one has, too, and the total reads it: " + ", ".join(self.rows))
+        if self.names:
+            said.append("names that read the last period: " + ", ".join(self.names.values()))
+        if self.counts:
+            said.append("a typed number of periods was raised with them in " + self._pairs({k: (c, self.label(c)) for k, c in self.counts.items()}))
+        moved = [(c, self.label(c)) for k, c in self.cells.items() if k in self.first and k in self.old and self._changed(k, c)]
+        if moved:
+            said.append("figures of periods that were there before changed, because their formulas count or read the last period: " + ", ".join(_spans(moved)[:12])
+                        + (" and more" if len(_spans(moved)) > 12 else ""))
+        if out:
+            said.append("not rolled: " + ", ".join(out))
+        if self.unknown:
+            said.append(f"{len(self.unknown)} formula{'s' if len(self.unknown) > 1 else ''} could not be worked out here, so look at them in Excel: "
+                        + ", ".join(f"{t}!{R.name_of('col', c)}{r}" for t, r, c in self.unknown[:6]))
+        return said + list(dict.fromkeys(self.told))
+
+    def _pairs(self, xs: dict, most: int = 20) -> str:
+        """Returns!B4 (Exit EBITDA), Returns!C22:G26: cells next to each other as one."""
+        ps = _spans([(c, name) for c, name in xs.values()])
+        return ", ".join(ps[:most]) + (f" and {len(ps) - most} more" if len(ps) > most else "")
+
+
+def _spans(cells: list) -> list[str]:
+    """[(cell, name)] as "Sheet!B4 (name)"; cells side by side or one under the other that have the same name, as a range."""
+    left: dict = {}
+    for c, name in cells:
+        left.setdefault((c.parent.title, name), set()).add((c.row, c.column))
+    out = []
+    for (title, name), at in left.items():
+        todo = set(at)
+        for r, c in sorted(at):
+            if (r, c) not in todo:
+                continue
+            right, down = c, r
+            while (r, right + 1) in todo:
+                right += 1
+            while all((down + 1, k) in todo for k in range(c, right + 1)):
+                down += 1
+            todo -= {(i, k) for i in range(r, down + 1) for k in range(c, right + 1)}
+            a, z = f"{R.name_of('col', c)}{r}", f"{R.name_of('col', right)}{down}"
+            out.append(f"{title}!{a}" + (f":{z}" if a != z else "") + (f" ({name})" if name else ""))
+    return out
+
+
+def _plainly(v) -> str:
+    return f"{v:.10g}" if isinstance(v, (int, float)) and not isinstance(v, bool) else str(v)
+
+
+def _number(v):
+    """43, "43", "1,250.5", "(65)" as a number, None when it is none."""
+    if isinstance(v, bool) or v is None:
+        return None
+    if isinstance(v, (int, float)):
+        return v if v == v and abs(v) != float("inf") else None
+    t = str(v).strip().replace("\u2212", "-").replace(" ", "").replace("\u00a0", "")
+    neg = t.startswith("(") and t.endswith(")")
+    t = t.strip("()")
+    if not re.fullmatch(r"[-+]?(\d{1,3}(,\d{3})+|\d+)(\.\d+)?%?", t):
+        return None
+    n = float(t.rstrip("%").replace(",", "")) / (100 if t.endswith("%") else 1)
+    n = -n if neg else n
+    return int(n) if n == int(n) and "." not in t and not t.endswith("%") else n
+
+
+class _Run(_More, Roll):
+    def __init__(self, wb):
+        self.counts, self.group, self.lines, self.old = {}, [], [], set()
+        super().__init__(wb)
+        self.cells = {id(c): c for ws in wb.worksheets for c in ws._cells.values()}
+        self.first = {**dict.fromkeys(self.cells, None), **self.before}
+
+    def look(self, keys: set | None, step: dict) -> list:
+        """The timelines as they stand now; the group is the one the first look chose."""
+        self.lines = timelines(self.b)
+        if keys is None:
+            self.group, out = choose(self.b, self.lines, step.get("sheet"), step.get("to"))
+            return out
+        for ln in self.lines:
+            _own(self.b, ln)
+        self.group = [ln for ln in self.lines if self._sign(ln) & keys]
+        return []
+
+    def _sign(self, ln: Line) -> set:
+        return {id(ln.cell(h, c.pos)) for h in ln.heads for c in ln.cols[:2]}
+
+
+def roll(wb, step: dict) -> list[str]:
+    """Roll the workbook (as openpyxl holds it) forward and put in the actuals given. Sentences that say what was done; Refused when it can't be."""
+    periods, to = step.get("periods"), step.get("to")
+    if periods is not None and (isinstance(periods, bool) or not isinstance(periods, int) or periods < 0):
+        raise Refused(f"`periods` is how many to add, 1 or more, but it was {str(periods)[:20]!r}")
+    if step.get("actuals") is not None and not isinstance(step["actuals"], list):
+        raise Refused("`actuals` is a list of {sheet, cell, value}")
+    wants = step.get("actual") not in (None, "") or step.get("actuals")
+    if periods == 0 and to in (None, "") and not wants:
+        raise Refused("`periods` is 0 and no actuals are given, so there is nothing to do")
+    run = _Run(wb)
+    left = run.look(None, step)
+    out = [f"{ln.title} ({_says(ln).partition(' goes ')[2]})" for ln in left if ln.title not in {g.title for g in run.group} and _heavy(run.b, ln)]
+    goal = _target(run.group, None if periods == 0 and to else periods, to)
+    run.old = {id(x) for ln in run.group for k, v in ln.kinds.items() if v == "tied" for c in ln.cols for d in ln.offs for x in [ln.cell(k, c.pos + d)] if x is not None}
+    period, given = run.asked(step, run.group) if wants else (None, [])
+    held = _verdicts(run.b, run.values)
+    keys = {k for ln in run.group for k in run._sign(ln)}
+    end, unit = run.group[0].end, _unit(run.group)
+    main = run.group[0]
+    while end < goal:
+        end += unit
+        n = max(len(ln.of(min(ln.steps, key=lambda k: ln.steps[k] or 99))) for ln in run.group)
+        run.on(run.group, end)
+        run.refresh()
+        run.look(keys, step)
+        main = max(run.group, key=lambda ln: len(ln.cols), default=main)
+        if not run.group or max(ln.end for ln in run.group) != end:
+            raise Refused(f"the headings of {main.title} don't read as one timeline any more with the new period in it, so nothing was changed")
+        run.powers(n)
+        run.refresh()
+        run.mend(held, n)
+    run.gate(held)
+    rolled = {ln.title: ln.shown(ln.last) for ln in run.group if any(id(ln.cell(ln.heads[0], c.pos)) in run.twin for c in ln.cols)}
+    said = run.tell(rolled, out if rolled else [])
+    if period:
+        said_before = len(run.told)
+        run.look(keys, step)
+        more, compare = run.actuals(period, given)
+        run.refresh()
+        now = _verdicts(run.b, run.values)
+        run.look(keys, step)
+        for (t, r, c), v in run.values.items():
+            cell = wb[t]._cells[r, c]
+            if is_error(v) and not is_error(run.first.get(run.origin(cell))):
+                raise Refused(f"with these actuals {run.say(cell, run.label(cell))} would show {v}")
+        for cell, v in compare:
+            got = run.values.get(run._key(cell), _raw(cell.value))
+            digits = len(repr(v).partition(".")[2]) if isinstance(v, float) else 0
+            if isinstance(got, (int, float)) and abs(got - v) > max(.5 * 10 ** -digits, 1e-9 * abs(v)) + 1e-9:
+                more.append(f"{run.say(cell, run.label(cell))} works out to {_plainly(got)} and the figure given for it is {_plainly(v)}, {_plainly(abs(got - v))} apart: its formula was kept, "
+                            "so one of the figures it reads is missing or different")
+        for key, was in held.items():
+            if was and now.get(key) is False:
+                more.append(f"the check {run.say(run.cells[key], run.label(run.cells[key]))} held with the forecast and doesn't with these actuals")
+        said += more + [s for s in dict.fromkeys(run.told[said_before:])]
+    return said

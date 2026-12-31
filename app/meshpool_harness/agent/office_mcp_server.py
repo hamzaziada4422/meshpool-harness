@@ -2688,7 +2688,7 @@ def research_pack(company: str, ticker: str = "", country: str = "", currency: s
 
 
 XLSX_OPS = ("add_sensitivity, set_cell, add_row, add_comment, clear_cell, set_range, set_format, insert_rows, delete_rows, "
-            "insert_columns, delete_columns, add_sheet, rename_sheet, delete_sheet, freeze_panes, set_column_width, set_row_height")
+            "insert_columns, delete_columns, roll_forward, add_sheet, rename_sheet, delete_sheet, freeze_panes, set_column_width, set_row_height")
 # names models reach for (seen in office1-3 transcripts: set_formula 58x, delete_rows 34x, set_value 30x, clear_cell 28x)
 _XLSX_ALIASES = {"set_formula": "set_cell", "set_value": "set_cell", "write_cell": "set_cell", "delete_row": "delete_rows",
                  "remove_rows": "delete_rows", "clear": "clear_cell", "clear_range": "clear_cell", "remove_sheet": "delete_sheet",
@@ -2698,10 +2698,11 @@ _XLSX_ALIASES = {"set_formula": "set_cell", "set_value": "set_cell", "write_cell
                  "row_height": "set_row_height", "format_text": "set_format", "set_style": "set_format",
                  "insert_column": "insert_columns", "add_column": "insert_columns", "add_columns": "insert_columns", "insert_cols": "insert_columns",
                  "insert_col": "insert_columns", "delete_column": "delete_columns", "remove_column": "delete_columns",
-                 "remove_columns": "delete_columns", "delete_cols": "delete_columns", "delete_col": "delete_columns"}
+                 "remove_columns": "delete_columns", "delete_cols": "delete_columns", "delete_col": "delete_columns",
+                 "roll": "roll_forward", "roll_model": "roll_forward", "add_period": "roll_forward", "add_periods": "roll_forward"}
 # Steps after which every cell has another address: one that can't be done stops the whole call, since the steps after it
 # name cells as if it had been done.
-_XLSX_MOVES = ("insert_rows", "delete_rows", "insert_columns", "delete_columns")
+_XLSX_MOVES = ("insert_rows", "delete_rows", "insert_columns", "delete_columns", "roll_forward")
 
 
 # Sheet extensions (extLst ext uri) openpyxl drops on save, by what the user sees.
@@ -2825,6 +2826,7 @@ _STEP = {**{k: _T for k in ("op find replace text author style sheet cell range 
                             "source reason basis fcf_sheet wacc growth shares per_share ev equity path color font align").split()},
          "start": _V, "value": _V, "after": _I, "to": _I, "left_in": _N, "top_in": _N, "width_in": _N, "height_in": _N, "height": _N, "row": _I, "count": _I, "amount": _I, "idx": _I, "slide": _I, "width": _N,
          "wacc_step": _N, "g_step": _N, "table": _V, "size": _N, **{k: _V for k in ("bold", "italic", "underline", "strike", "highlight", "checked")},
+         "periods": _I, "actual": _V, "actuals": {"type": "array"},
          "fields": {"type": "object"}, "cells": {"type": "array", "items": _T}, "values": {"type": "array"}}
 _CELL = {"ref": _T, "value": _V, "role": _T, "format": _T}          # one of write_cells' cells
 def _in_sheet(ref: str) -> tuple:
@@ -2846,6 +2848,8 @@ def _fit_steps(steps: list, fields: dict, ext: str = "") -> tuple[list, list]:
     One bad step never costs the others, and never stops the tool half-way."""
     from meshpool_harness.core.toolargs import Misfit, fit_object, fit_value
     good, bad = [], []
+    if ext == ".xlsx":
+        fields = {**fields, "to": _V}                          # roll_forward's last period: 2029, "Q3 2028"
     for i, o in enumerate(steps, 1):
         if not isinstance(o, dict):
             bad.append(f"step {i} is not an object with an op, so it was left out")
@@ -2920,6 +2924,12 @@ def _step_misses(op: str, o: dict) -> str:
         for k in ("col", "columns", "cell", "range", "start", "idx", "amount"):
             o.pop(k, None)
         o.update(column=XR.name_of("col", first), count=n, **({"sheet": sheet} if sheet else {}))
+    if op == "roll_forward":
+        n = next((o.pop(k) for k in ("count", "amount") if o.get(k) is not None), None)
+        if n is not None and o.get("periods") is None:
+            o["periods"] = n
+        if o.get("periods") is not None and o["periods"] < 0:
+            return "`periods` is how many to add, 1 or more"
     if op == "add_row" and any(isinstance(c, list) for c in o.get("values") or []):
         if len(o["values"]) != 1:
             return "`values` must be one row's cells; use set_range for several rows"
@@ -3059,7 +3069,9 @@ def _edit_office_file(path: str, operations: list, output: str | None, in_place:
                 "add_row{values} (goes into the list, above its total; name cells as you read them, also in later steps), "
                 "add_comment{sheet,cell,text}, clear_cell{sheet,cell or range}, set_range{sheet,start,values[[...]]}, "
                 "insert_rows{sheet,row,count}, delete_rows{sheet,row,count}, insert_columns{sheet,column,count} (before that column; it "
-                "looks like the one on its left), delete_columns{sheet,column,count}, set_format{sheet,range,format?,font?,size?,bold?,color?,fill?,align?,vertical?,wrap?}, add_sheet{name}, "
+                "looks like the one on its left), delete_columns{sheet,column,count}, roll_forward{periods or to:\"Q3 2028\",sheet?,actual?,"
+                "actuals?:[{sheet,cell,value,source?}]} (a model goes on by a month, quarter or year on every sheet with that timeline; "
+                "actuals put real figures into the period `actual`, periods:0 only does that), set_format{sheet,range,format?,font?,size?,bold?,color?,fill?,align?,vertical?,wrap?}, add_sheet{name}, "
                 "rename_sheet{sheet,name}, delete_sheet{sheet}, freeze_panes{sheet,cell}, "
                 "set_column_width{sheet,column,width}, set_row_height{sheet,row,height}. " + SLIDE_STEPS), operations != []
     operations, misfits = _fit_steps(operations, _STEP, ".xlsx" if ext == ".xlsm" else ext)
@@ -3236,6 +3248,14 @@ def _edit_office_file(path: str, operations: list, output: str | None, in_place:
                     which = f"column {o['column']}" if n == 1 else f"columns {o['column']} to {XR.name_of('col', min(at + n - 1, 16384))}"
                     done.append("; ".join([f"inserted {n} empty column{'' if n == 1 else 's'} before column {o['column']} on {ws.title}" if new else
                                            f"deleted {which} on {ws.title}"] + ([f"{moved} formula(s) re-pointed"] if moved else []) + said))
+                elif op == "roll_forward":
+                    from meshpool_harness import xl_roll
+                    done += XE.rename_columns(wb, heads)
+                    XE.full_names(wb)
+                    done += xl_roll.roll(wb, o)
+                    heads = XE.table_heads(wb)
+                    for w in wb.worksheets:
+                        new_rows.rows_moved(w)
                 elif op == "add_sheet":
                     name = o.get("name") or o.get("title") or o.get("new_sheet")
                     if not name or name in wb.sheetnames:
@@ -4554,7 +4574,8 @@ TOOLS = {
                          "Word: replace_text, insert_after, append_paragraph, delete_paragraph, format_text, "
                          "set_table_cell, add_row, check_box, fill_form, add_comment, tracked_replace. "
                          "Excel: set_cell{sheet,cell,value}, set_range, clear_cell, add_row (above the total; "
-                         "name cells as read), insert_rows, delete_rows, insert_columns{sheet,column,count}, delete_columns, set_format.",
+                         "name cells as read), insert_rows, delete_rows, insert_columns{sheet,column,count}, delete_columns, set_format, "
+                         "roll_forward{periods or to, actual?, actuals?} (a model goes on by a month, quarter or year).",
                          {"path": S, "operations": {"type": "array", "items": {"type": "object"}, "description": SLIDE_STEPS},
                           "output": S, "in_place": {"type": "boolean"}}, ["path", "operations"]),
     "make_pdf": (make_pdf, "Save a new text, written in Markdown, as a PDF (`filename`), never one from a file that is there already. A fenced ```chart block with JSON {\"type\": bar|line|pie, \"title\", \"labels\", \"values\" or \"series\"} draws a chart; ![caption](file.png) embeds an image.",
