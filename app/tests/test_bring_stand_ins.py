@@ -1,0 +1,179 @@
+"""Files that are not what a person thinks they attached, and old or odd ones that can be read after all: a sign-in page saved as a PDF,
+a download that did not finish, a link to a Google file, Office's own helper file, .doc and .ppt, a Word file whose text is a page put into it."""
+import shutil
+import zipfile
+
+import pytest
+
+from meshpool_harness import docread, office_runtime
+from meshpool_harness import docread_more as M
+from tests import bring_files as BF
+
+needs_office = pytest.mark.skipif(not office_runtime.find_soffice(), reason="needs LibreOffice")
+R = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
+
+
+@pytest.fixture(autouse=True)
+def _no_cache(monkeypatch):
+    monkeypatch.setenv("MH_DOC_CACHE", "0")
+
+
+def both(p):
+    """What the person hears, and what the model reads."""
+    return " ".join(map(str, M.for_person(p))), str(docread.extract(p))
+
+
+# ---------------------------------------------------------------- not the file, but something in its place
+SIGN_IN = "<!DOCTYPE html><html><head><title>Sign in to your account</title></head><body><form>Sign in to SharePoint</form></body></html>"
+
+
+@pytest.mark.parametrize("name, body, wanted", [
+    ("Q3 pack.pdf", SIGN_IN, "sign-in page"),
+    ("Budget.xlsx", '<html><body><form action="/x"><input name="u"><input type="password"></form></body></html>', "sign-in page"),
+    ("Deck.pptx", "<html><head><title>Example Corp - Log in</title></head><body>Please wait</body></html>", "sign-in page"),
+    ("Deck.pptx.crdownload", "PK\x03\x04 half of it", "did not finish"),
+    ("Report.pdf.part", "%PDF-1.7 half", "did not finish"),
+    ("model.gsheet", '{"url":"https://docs.google.com/open?id=1abc","doc_id":"1abc"}', "download it as Excel"),
+    ("notes.gdoc", '{"doc_id":"1abc"}', "download it as Word"),
+    ("pack.gslides", '{"doc_id":"1abc"}', "download it as PowerPoint"),
+    ("~$budget 2026.xlsx", "\x04Mona" + " " * 160, "Attach the document itself"),
+])
+def test_a_file_in_the_place_of_another_is_said_with_what_to_do(tmp_path, name, body, wanted):
+    p = tmp_path / name
+    p.write_bytes(body.encode("latin-1"))
+    person, model = both(p)
+    assert wanted in person and wanted in model and name in person
+    assert "damaged" not in person and "web page" not in person
+
+
+@pytest.mark.parametrize("name, body", [
+    ("How to sign in.pdf", "<html><head><title>How to sign in</title></head><body>" + "<p>First open the portal and wait for the code.</p>" * 90 + "</body></html>"),
+    ("export.xls", "<html><head><title>Log in times</title></head><body><table>" + "<tr><td>Mona</td><td>08:10</td></tr>" * 9 + "</table></body></html>"),
+    ("notes.html", SIGN_IN),
+    ("~notes.txt", "a note of mine"),
+])
+def test_a_real_page_or_note_is_not_taken_for_one(tmp_path, name, body):
+    p = tmp_path / name
+    p.write_text(body)
+    person, model = both(p)
+    for word in ("sign-in page", "helper file", "did not finish"):
+        assert word not in person and word not in model
+
+
+def test_the_new_sentences_are_in_both_languages():
+    import json
+    from pathlib import Path
+    there = Path(docread.__file__).parent / "ui" / "strings"
+    en, ar = (json.loads((there / f"{x}.json").read_text(encoding="utf-8")) for x in ("en", "ar"))
+    for k in ("unfinished", "google_link", "helper", "signin"):
+        assert "{name}" in en["read." + k] and "{name}" in ar["read." + k] and "\u2014" not in en["read." + k]
+
+
+# ---------------------------------------------------------------- tags in the first cell are no web page
+def test_a_table_about_tags_is_a_table(tmp_path):
+    p = tmp_path / "html first.csv"
+    p.write_text("<html>,page\n<b>,bold\n")
+    person, model = both(p)
+    assert not person and "2 rows x 2 columns" in model and "<b> | bold" in model
+    q = tmp_path / "export.csv"
+    q.write_text("<html><body><table><tr><td>Item</td><td>Amount</td></tr><tr><td>Rent</td><td>500</td></tr></table></body></html>")
+    assert "web page" in both(q)[0]
+
+
+# ---------------------------------------------------------------- an .xls that is text
+def test_a_text_xls_says_how_it_writes_figures(tmp_path):
+    p = tmp_path / "SAP export.xls"
+    p.write_text("G/L\tDate\tText\tAmount\n400100\t03.04.2026\tRent\t125.000,00\n400100\t05.04.2026\tRefund\t12.500,00-\n", encoding="utf-16")
+    model = both(p)[1]
+    assert "decimals with a comma" in model and '"12.500,00-" is -12500' in model
+    q = tmp_path / "plain.xls"
+    q.write_text("Item\tFrom\tAmount\nRent\t2024-\t1,250.00\nPower\t2025-\t980.50\n")
+    assert "decimals with a comma" not in both(q)[1]
+
+
+# ---------------------------------------------------------------- old Word and PowerPoint files
+@needs_office
+def test_an_old_word_or_powerpoint_file_is_read(tmp_path):
+    from meshpool_harness import pdf_deck
+    import docx
+    from pptx import Presentation
+    prs = Presentation()
+    s = prs.slides.add_slide(prs.slide_layouts[1])
+    s.shapes.title.text, s.placeholders[1].text = "Output rose 6% in the year", "The second kiln started in May"
+    prs.save(tmp_path / "new.pptx")
+    d = docx.Document()
+    d.add_paragraph("The Buyer pays within 45 days.")
+    d.save(tmp_path / "new.docx")
+    for new, old in (("new.pptx", "plant review.ppt"), ("new.docx", "agreement.doc")):
+        p = tmp_path / old
+        shutil.copyfile(pdf_deck._office(tmp_path / new, p.suffix[1:]), p)
+        person, model = both(p)
+        assert not person and model.startswith(f"# {old}\n") and "soffice" not in model and "Nothing in this file was read" not in model
+        assert ("Output rose 6% in the year" if new.endswith("pptx") else "The Buyer pays within 45 days.") in model
+
+
+def test_an_old_file_without_libreoffice_gets_one_sentence_and_no_command(tmp_path, monkeypatch):
+    monkeypatch.setattr(office_runtime, "find_soffice", lambda *a, **k: None)
+    p = tmp_path / "a.ppt"
+    p.write_bytes(BF.ole("PowerPoint Document", data=b"\x0f\x00\xe8\x03" + b"slides" * 9))
+    person, model = both(p)
+    assert "save it as .pptx" in person and "PowerPoint" in person and "soffice" not in person + model and "LibreOffice" not in person
+
+
+# ---------------------------------------------------------------- a Word file whose text is another file put into it
+def _with_chunk(p, name, blob, external=False):
+    import docx
+    base = p.with_name("base.docx")
+    docx.Document().save(base)
+    with zipfile.ZipFile(base) as a, zipfile.ZipFile(p, "w") as b:
+        for n in a.namelist():
+            d = a.read(n)
+            if n == "word/document.xml":
+                d = d.replace(b"<w:body>", f'<w:body><w:altChunk xmlns:r="{R}" r:id="rId99"/>'.encode())
+            if n == "word/_rels/document.xml.rels":
+                mode = ' TargetMode="External"' if external else ""
+                d = d.replace(b"</Relationships>", f'<Relationship Id="rId99" Type="{R}/aFChunk" Target="{name}"{mode}/></Relationships>'.encode())
+            if n == "[Content_Types].xml" and not external:
+                ext = name.rsplit(".", 1)[-1]
+                d = d.replace(b"</Types>", f'<Override PartName="/word/{name}" ContentType="application/x-{ext}"/></Types>'.encode())
+            b.writestr(n, d)
+        if not external:
+            b.writestr("word/" + name, blob)
+    return p
+
+
+def _inner_docx(tmp_path):
+    import docx
+    d = docx.Document()
+    d.add_paragraph("The fee is EGP 40,000 a month.")
+    d.save(tmp_path / "inner.docx")
+    return (tmp_path / "inner.docx").read_bytes()
+
+
+PAGE = "<html><body><h1>Supply agreement</h1><p>The fee is EGP 40,000 a month.</p></body></html>"
+MHT = ("MIME-Version: 1.0\r\nContent-Type: multipart/related; boundary=\"B\"\r\n\r\n--B\r\nContent-Type: text/html; charset=\"utf-8\"\r\n\r\n"
+       + PAGE + "\r\n--B--\r\n")
+
+
+@pytest.mark.parametrize("name, blob", [
+    ("afchunk.htm", PAGE.encode()), ("afchunk.dat", PAGE.encode()), ("afchunk.mht", MHT.encode()),
+    ("afchunk.rtf", rb"{\rtf1\ansi The fee is EGP 40,000 a month.}"), ("afchunk.txt", b"The fee is EGP 40,000 a month."), ("afchunk.docx", None)])
+def test_the_text_of_a_document_put_into_a_word_file_is_read(tmp_path, name, blob):
+    p = _with_chunk(tmp_path / "contract.docx", name, blob or _inner_docx(tmp_path))
+    person, model = both(p)
+    assert not person and "The fee is EGP 40,000 a month." in model and "no text in it" not in model
+
+
+def test_a_put_in_part_that_cannot_be_read_is_named_and_never_called_empty(tmp_path):
+    p = _with_chunk(tmp_path / "a.docx", "afchunk.docx", b"PK\x03\x04 broken")
+    q = _with_chunk(tmp_path / "b.docx", "terms.htm", b"", external=True)
+    for f, name in ((p, "afchunk.docx"), (q, "terms.htm")):
+        person, model = both(f)
+        assert not person and "no text in it" not in model and name in model and "A part of this document" in model
+
+
+def test_an_empty_word_file_is_still_called_empty(tmp_path):
+    import docx
+    docx.Document().save(tmp_path / "blank.docx")
+    person, model = both(tmp_path / "blank.docx")
+    assert "no text in it" in person and "no text in it" in model

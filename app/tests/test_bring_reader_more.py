@@ -52,10 +52,12 @@ def test_the_person_hears_nothing_about_odd_files_that_are_right(tmp_path):
         assert MORE.misnamed(p) == "" and MORE.for_person(p, True) == [] and MORE.for_person(p, False) == [], n
 
 
-def test_an_old_kind_of_word_file_is_not_called_plain_text(tmp_path):
+def test_an_old_kind_of_word_file_is_not_called_plain_text(tmp_path, monkeypatch):
+    from meshpool_harness import office_runtime
+    monkeypatch.setattr(office_runtime, "find_soffice", lambda *a, **k: None)      # with LibreOffice such a file is read
     (tmp_path / "plan.doc").write_bytes(BF.WORD_2003_XML)
     out = docread.extract(tmp_path / "plan.doc")
-    assert "Save it as .docx" in out and "plain text" not in out and "w:body" not in out
+    assert "save it as .docx" in out and "plain text" not in out and "w:body" not in out
     said = MORE.for_person(tmp_path / "plan.doc")
     assert len(said) == 1 and "plain text" not in said[0]
 

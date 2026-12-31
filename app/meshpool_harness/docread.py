@@ -61,7 +61,7 @@ _CACHE_MAX = 300                         # files kept in the cache folder
 _NOT_CACHED = ("Could not read", "meshpool cannot read", "[meshpool] ", "[Meshpool] ")
 # Bumped whenever a reader changes what it returns: the cache outlives upgrades, and a file read by an older reader
 # kept its old text until the file itself changed (review, 0.0.18: tracked changes, footnotes, RTF, CSV encodings).
-READER_VERSION = 27
+READER_VERSION = 28
 
 
 def _cache_dir() -> Path:
@@ -178,8 +178,28 @@ def _protected(p: Path) -> str | None:
 
 
 def old_office(p: Path, ext: str) -> Unread:
-    return Unread(say("read.office_old", f"{p.name} is an old binary Office file ({ext}). Save it as {ext}x in Word or PowerPoint, or convert "
-                      f"it with LibreOffice (soffice --headless --convert-to {ext[1:]}x), then read that.", name=p.name, ext=ext, new=ext + "x"))
+    return Unread(say("read.office_old", f"{p.name} is an old Office file ({ext}), and it could not be read here. Open it in {'Word' if ext == '.doc' else 'PowerPoint'}, "
+                      f"save it as {ext}x, and attach that file.", name=p.name, ext=ext, new=ext + "x"))
+
+
+def _old_office(p: Path, ext: str, max_chars: int, sheet, pages, lang: str, ocr: str) -> str:
+    """An old Word or PowerPoint file, read from the copy LibreOffice makes of it. The files view shows such a file, and its text was
+    said to be out of reach."""
+    if (why := MORE.old_trouble(p, ext)) is not None:
+        return why
+    import time
+
+    from meshpool_harness import pdf_deck
+    try:
+        with MORE.under(p, ext) as q:
+            made = pdf_deck._office(q, ext[1:] + "x", ends=time.monotonic() + 150)
+            out = _read(made, max_chars, sheet, pages, lang, ocr)
+    except (pdf_deck.DeckError, OSError) as e:
+        swallowed(e, "docread._old_office")
+        return old_office(p, ext)
+    if isinstance(out, Unread):
+        return MORE.for_name(out, made.name, p.name)
+    return f"# {p.name}\n" + out.removeprefix(f"# {made.name}").lstrip("\n")
 
 
 def _extract(p: Path, max_chars: int, sheet, pages, lang: str, ocr: str) -> str:
@@ -212,6 +232,8 @@ class _Other(Exception):
 
 def _read(p: Path, max_chars: int, sheet, pages, lang: str, ocr: str) -> str:
     ext = p.suffix.lower()
+    if (instead := MORE.stand_in(p)) is not None:
+        return instead
     late = ext in MORE.TEXT and ext not in (".csv", ".tsv")      # a log or a page can be huge: looked at in what is read of it below
     real = "" if late else MORE.misnamed(p)
     if real:
@@ -225,7 +247,7 @@ def _read(p: Path, max_chars: int, sheet, pages, lang: str, ocr: str) -> str:
           ".html": _html, ".htm": _html, ".epub": _epub, ".msg": _msg,
           ".dotx": _docx, ".ppsx": _pptx, ".potx": _pptx, ".xltx": _xlsx}.get(ext)
     if ext in (".doc", ".ppt"):
-        return old_office(p, ext)
+        return _old_office(p, ext, max_chars, sheet, pages, lang, ocr)
     from meshpool_harness import transcribe as TX
     if TX.is_media(p):                           # 0.0.39: speech to text is back, through the model service (transcribe.py)
         try:
@@ -743,6 +765,35 @@ def _docx_blocks(parent, d, out: list, numbers=None) -> None:
             content = child.find(_W + "sdtContent") if tag == _W + "sdt" else child
             if content is not None:
                 _docx_blocks(content, d, out, numbers)
+        elif tag == _W + "altChunk":
+            out.append(_chunk(child, d))
+
+
+def _chunk(el, d) -> str:
+    """A whole document put into this one as it was (a web page, a mail, a Word or RTF file): a contract tool writes its text that way,
+    and the body around it is empty. Word turns it into paragraphs when it saves."""
+    import tempfile
+    name = "a part"
+    try:
+        rel = d.part.rels[el.get("{http://schemas.openxmlformats.org/officeDocument/2006/relationships}id")]
+        name = Path(rel.target_ref).name
+        if rel.is_external:
+            return f"[A part of this document is kept in another file, {name}, and is not here.]"
+        blob = rel.target_part.blob
+        with tempfile.TemporaryDirectory(prefix="meshpool-chunk-", ignore_cleanup_errors=True) as tmp:
+            q = Path(tmp) / ("chunk" + (Path(name).suffix.lower() or ".htm"))
+            q.write_bytes(blob)
+            real = MORE.content(q)
+            if real and real != ".txt" and real != MORE._same(q.suffix):
+                q = q.rename(q.with_suffix(real))
+            if q.suffix == ".mht" or q.suffix == ".mhtml":
+                q = q.rename(q.with_suffix(".eml"))             # packed as a mail is
+            text = _read(q, MAX, None, None, "auto", "never")
+        if not isinstance(text, Unread) and (text := text.removeprefix(f"# {q.name}").strip()):
+            return text
+    except Exception as e:  # noqa: BLE001 - the rest of the document stands, and the hole in it is said
+        swallowed(e, "docread._chunk")
+    return f"[A part of this document, {name}, could not be read here. In Word, save the document again as .docx to get its text.]"
 
 
 def _docx_notes(p: Path) -> list[str]:

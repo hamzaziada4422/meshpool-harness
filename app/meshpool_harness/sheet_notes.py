@@ -1185,6 +1185,9 @@ MACROS = NOTE + "this workbook has macros. They were not run, and what they do i
 _OPEN = re.compile(r"\d{1,3}[.,]\d{3}")               # what can be read two ways
 
 
+_AFTER = re.compile(r"\d[\d.,' \u00a0\u202f]*[-\u2212]")                # "12.500,00-", as SAP writes a credit
+
+
 def table_lines(rows: list[list[str]], sep: str) -> list[str]:
     """The notes of a table that is all text: how it writes decimals, figures and dates that can be read two ways."""
     if not rows:
@@ -1220,6 +1223,8 @@ def table_lines(rows: list[list[str]], sep: str) -> list[str]:
         out.append(f"{NOTE}this file writes decimals with a comma: \"{comma.text}\" is {_n(comma.reads[0])}]")
     elif comma:
         out.append(f"{NOTE}this file writes decimals in two ways: \"{comma.text}\" is {_n(comma.reads[0])} and \"{point.text}\" is {_n(point.reads[0])}]")
+    if after := next((f for c, col in columns.items() if c not in codes and len(col) > 1 for f in col if _AFTER.fullmatch(f.text)), None):
+        out.append(f"{NOTE}a minus after a figure makes it negative: \"{after.text}\" is {_n(after.reads[0])}]")
     if arabic := next((f for col in columns.values() for f in sorted(col, key=lambda x: x.plain) if f.arabic), None):
         out.append(f"{NOTE}figures in Arabic digits: \"{arabic.text}\" is {_n(arabic.reads[0])}]")
     for c, col in sorted(columns.items()):

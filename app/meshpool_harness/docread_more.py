@@ -97,6 +97,35 @@ def for_model(text: str) -> str:
     return Unread(f"{text}\nNothing in this file was read. {unpack} the user what this says, and do not guess what is in the file.")
 
 
+# A file that stands where another one should be: a download that did not finish, a link, Office's own helper file, a sign-in page.
+_UNFINISHED = {".crdownload", ".part", ".partial", ".download", ".opdownload"}
+_GOOGLE = {".gsheet": ("a Google Sheet", "Excel"), ".gdoc": ("a Google Doc", "Word"), ".gslides": ("a Google Slides file", "PowerPoint")}
+_SIGN_IN = re.compile(r"(?i)<input[^>]*type=[\"']?password|<title[^>]*>[^<]*(?:\bsign[- ]?in\b|\blog[- ]?in\b|single sign|authentication|connexion|anmeld|تسجيل الدخول)|"
+                      r"<form\b(?:(?!</form).){0,3000}?(?:\bsign[- ]?in\b|\blog[- ]?in\b|se connecter|تسجيل الدخول)", re.S)
+
+
+def stand_in(p: Path) -> Unread | None:
+    """The sentence for such a file: what it is, and how to get the real one. None for any other, by its name and its first bytes."""
+    ext = p.suffix.lower()
+    if ext in _UNFINISHED and not is_part(p):
+        return Unread(say("read.unfinished", f"{p.name} is a download that did not finish, so the file is not all there. Download it again, and attach "
+                          "the finished file.", name=p.name))
+    if ext in _GOOGLE and p.stat().st_size < 10_000:
+        what, app = _GOOGLE[ext]
+        return Unread(say("read.google_link", f"{p.name} is only a link to {what}, not the file itself. Open it in your browser, download it as {app} "
+                          "from the File menu, and attach that file.", name=p.name, what=_what(what), app=app))
+    if p.name.startswith("~$") and _same(ext) in _SEALED and p.stat().st_size < 2000:
+        return Unread(say("read.helper", f"{p.name} is a small helper file that Office keeps while a document is open. Attach the document itself: its name "
+                          "is the same without the ~$ at the start.", name=p.name))
+    if _same(ext) in _SEALED - _PICTURE and p.stat().st_size < 1_000_000 and content(p) == ".html":
+        from meshpool_harness.docread import _strip_html, decode_text
+        page = decode_text(p.read_bytes())
+        if _SIGN_IN.search(page) and page.lower().count("<tr") < 5 and len(_strip_html(page)) < 3000:     # an article about signing in is longer
+            return Unread(say("read.signin", f"{p.name} is not the file you wanted: the download saved the website's sign-in page instead. Sign in to that "
+                              "website, download the file again, and attach that one.", name=p.name))
+    return None
+
+
 def for_name(said: Unread, old: str, name: str) -> Unread:
     """A sentence made for a file under another name (under()), said of the name the person knows."""
     bits = [(t.replace(old, name), k, {a: name if v == old else v for a, v in (vals or {}).items()} if k else vals) for t, k, vals in said.bits]
@@ -259,7 +288,7 @@ def is_document(p: Path) -> bool:
         return IW.is_iwork(p)
     if ext in SQLITE:
         return is_binary(head_of(p), p.name)
-    if is_part(p):
+    if is_part(p) or p.is_file() and stand_in(p) is not None:
         return True
     return ext in READS or (ext in SAY and ext != ".psd" and is_binary(head_of(p), p.name))
 
@@ -786,7 +815,8 @@ IS = {".pdf": "a PDF", ".docx": "a Word document", ".pptx": "a PowerPoint file",
 _MARKS = ((b"\x89PNG", ".png"), (b"\xff\xd8\xff", ".png"), (b"GIF87a", ".png"), (b"GIF89a", ".png"), (b"II*\0", ".png"), (b"MM\0*", ".png"),
           (b"8BPS\0", ".png"), (b"SQLite format 3\0", ".sqlite"), (b"PAR1", ".parquet"), (b"7z\xbc\xaf", ".7z"), (b"Rar!\x1a", ".rar"),
           (b"\x1f\x8b", ".gz"), (b"OggS\0", ".mp4"), (b"ID3", ".mp4"))
-_PAGE = re.compile(r"(?s)(?:<\?xml[^>]*>\s*|<!--.*?-->\s*)*(?:<!doctype html|<html[\s>]|<table[\s>].*<tr)", re.I)
+# "<html>,page" is the first line of a table about tags: after the tag of a page comes another tag or its text, not a separator
+_PAGE = re.compile(r"(?s)(?:<\?xml[^>]*>\s*|<!--.*?-->\s*)*(?:<!doctype html|<html(?=[\s>])[^>]*>(?!\t| *[,;|])|<table[\s>].*<tr)", re.I)
 
 
 def _same(ext: str) -> str:
@@ -943,6 +973,8 @@ def _for_person(p: Path, sees: bool) -> list[str]:
     from meshpool_harness import docread, odd_sheets
     if not p.is_file():
         return []
+    if (instead := stand_in(p)) is not None:
+        return [instead]
     if not p.stat().st_size:
         return [nothing(p)]
     real, ext = misnamed(p), p.suffix.lower()
@@ -953,7 +985,8 @@ def _for_person(p: Path, sees: bool) -> list[str]:
     if kind in SAY and kind not in _PICTURE and (real or is_document(p)):
         return [for_name(cannot(as_kind), as_kind.name, p.name)]
     if kind in (".doc", ".ppt"):
-        return [docread.old_office(p, kind)]
+        if (why := old_trouble(p, kind)) is not None:
+            return [why]
     wrong = (None if real else docread._protected(p)) or bomb(p, kind) or _trouble(p, kind)
     if wrong:
         return [wrong]
@@ -966,6 +999,31 @@ def _for_person(p: Path, sees: bool) -> list[str]:
             out.append(say("read.really", f"{p.name} is really {what}, although its name ends in {ext}. meshpool reads it as what it is; to open it "
                            f"in other apps, rename it to end in {end}.", name=p.name, what=what, ext=ext, end=end))
     return out + (_pdf_notes(p, sees) if _same(kind) == ".pdf" else [])
+
+
+def old_trouble(p: Path, ext: str) -> Unread | None:
+    """Why an old Word or PowerPoint file (.doc, .ppt) can't be read here; None when LibreOffice can be asked."""
+    from meshpool_harness import docread, office_runtime
+    head = head_of(p)
+    if not head.startswith(b"\xd0\xcf\x11\xe0"):                 # Word 2003 wrote .doc as XML too, which LibreOffice opens
+        if b"<w:wordDocument" in head or b'progid="Word.Document"' in head:
+            return None if office_runtime.find_soffice() else docread.old_office(p, ext)
+        return damaged(p)
+    if (real := _ole_kind(p)) != ext:
+        return with_password(p) if real == ".locked" else damaged(p)
+    try:
+        import olefile
+        with olefile.OleFileIO(str(p)) as ole:
+            start = ole.openstream("WordDocument" if ext == ".doc" else "PowerPoint Document").read(12)
+            if len(start) < 12 or not any(start):
+                return damaged(p)                                # only the shell of such a file
+            if ext == ".doc":                                    # the first block of a Word file has a flag for a password
+                locked = bool(start[11] & 1)
+            else:
+                locked = ole.exists("EncryptedSummary") or ole.exists("Current User") and ole.openstream("Current User").read(16)[12:16] == b"\xdf\xc4\xd1\xf3"
+    except Exception:  # noqa: BLE001 - no olefile, or a damaged part: LibreOffice says whether it opens
+        locked = False
+    return with_password(p) if locked else None if office_runtime.find_soffice() else docread.old_office(p, ext)
 
 
 def _trouble(p: Path, ext: str) -> Unread | None:
@@ -1005,7 +1063,7 @@ def _no_words(z: zipfile.ZipFile, parts: dict) -> bool:
         return False
     for n in text:
         raw = z.read(n)
-        if re.search(rb"<(?:\w+:)?(?:t|v|f|delText)(?:\s[^>]*)?>[^<]*[^<\s]", raw) or b"<w:drawing" in raw or b"<p:pic" in raw:
+        if re.search(rb"<(?:\w+:)?(?:t|v|f|delText)(?:\s[^>]*)?>[^<]*[^<\s]", raw) or b"<w:drawing" in raw or b"<p:pic" in raw or b"altChunk" in raw:
             return False
         ElementTree.fromstring(raw)                              # no words because its XML is cut off: damaged, not empty
     return True
