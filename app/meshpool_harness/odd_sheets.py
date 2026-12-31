@@ -118,7 +118,7 @@ def read(p: Path, what: str, rows: int = 200) -> str:
     out = [f"# {p.name}\n[This {p.suffix} file is really {WORDS[what]}; it was read as that.]"]
     if what != "xml":                                        # texts, as in a CSV: "125.000,00" is said, not left to a guess
         from meshpool_harness.docread import _table_lines
-        out += dict.fromkeys(line for _, table in sheets for line in _table_lines(table, sep if what == "text" else ""))
+        out += dict.fromkeys(line for _, table in sheets for line in _table_lines(table))
     for name, table in sheets:
         out.append(f"\n## {name} ({len(table)} rows x {max(map(len, table), default=0)} columns)\n"
                    + (_md_table(table[:rows]) or "(empty)"))

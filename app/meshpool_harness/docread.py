@@ -1509,10 +1509,10 @@ def sniff_delimiter(text: str, default: str = ",") -> str:
     return csv_shape.separator(text)[0] if text.strip() else default
 
 
-def _table_lines(data: list, delim: str) -> list[str]:
+def _table_lines(data: list) -> list[str]:
     from meshpool_harness import sheet_notes as SN
     try:
-        return SN.table_lines(data, delim)
+        return SN.table_lines(data)
     except Exception as e:  # noqa: BLE001 - the rows stand without what is said about them
         swallowed(e, "docread._table_lines")
         return []
@@ -1529,7 +1529,7 @@ def _csv(p: Path, rows: int = 300) -> str:
     csv.field_size_limit(min(sys.maxsize, 2**31 - 1))     # a huge cell must not fail the whole file
     data, said = csv_shape.table(csv_shape.without_sep_line(raw), delim)
     cut = p.stat().st_size > 5_000_000
-    said += _table_lines(data, delim)
+    said += _table_lines(data)
     out = (f"# {p.name}\n{'at least ' if cut else ''}{len(data)} rows x {max((len(r) for r in data), default=0)} columns\n"
            + "".join(x + "\n" for x in said) + "\n" + _md_table(data[:rows]))
     if len(data) > rows:
@@ -1743,6 +1743,7 @@ def _ods(p: Path, sheet: str | None = None, rows: int = 200) -> str:
             continue
         marks = book._marks[g.name]
         out.append(f"\n## Sheet: {g.name} ({g.n} rows x {g.width} columns)" + (" [hidden sheet: not shown in Excel]" if g.name in said else ""))
+        g.whole = g.n <= rows
         out += _sheet_lines(g, book)
         out.append(_md_table(g.table, {r - 1: SN.row_end(marks, r) for r in marks.rows}) or "(empty)")
         if g.n > rows:

@@ -75,13 +75,6 @@ def test_a_title_line_does_not_silence_the_dates_below_it(proj, title):
     assert "day or the month first" in str(docread.extract(proj / "t.xlsx"))
 
 
-@pytest.mark.parametrize("last, value", [("=-SUM(B2:B4)", -1030), ("=IFERROR(-1*SUM(B2:B4),0)", -1030)])
-def test_a_total_of_costs_written_as_a_negative_still_has_the_hidden_row_in_it(proj, last, value):
-    BF._save(proj / "t.xlsx", {"S": [*ROWS, ["Total costs", last]]}, lambda wb: wb["S"].row_dimensions.__getitem__(3).__setattr__("hidden", True))
-    BF.calculated(proj / "t.xlsx", {(1, "B5"): value})
-    assert any(x.startswith("[Note: the total") and "B5" in x for x in str(docread.extract(proj / "t.xlsx")).splitlines())
-
-
 def test_a_closed_quote_that_holds_a_pasted_table_is_one_cell(proj):
     (proj / "t.csv").write_text('id,note,state\n1,"' + "\n".join(f"{i},{i * 2},{i * 3}" for i in range(700)) + '",open\n2,short,closed\n')
     text = str(docread.extract(proj / "t.csv"))

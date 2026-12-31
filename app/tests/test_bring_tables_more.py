@@ -34,7 +34,7 @@ def test_a_filter_hides_rows_and_only_the_total_that_counts_them_is_named(tmp_pa
 
 
 @pytest.mark.parametrize("formula, value, named", [
-    ("=B2+B3+B4", 1030, True), ("=AVERAGE(B2:B4)", 343.33, True), ("=SUBTOTAL(109,B2:B4)", 31, False), ("=SUM(B2:B4)-B3", 31, False),
+    ("=SUM(B2:B4)", 1030, True), ("=SUBTOTAL(9,B2:B4)", 1030, True), ("=B2+B3+B4", 1030, False), ("=AVERAGE(B2:B4)", 343.33, False), ("=SUBTOTAL(109,B2:B4)", 31, False), ("=SUM(B2:B4)-B3", 31, False),
     ("=B2+B4", 31, False), ("=MAX(D2:D4)", 0, False)])
 def test_a_total_is_named_only_when_a_hidden_row_counts_in_it(tmp_path, formula, value, named):
     p = tmp_path / "t.xlsx"
@@ -56,7 +56,7 @@ def test_a_total_over_a_hidden_column_and_over_a_hidden_row_of_another_sheet(tmp
     BF.calculated(p, {(1, "D2"): 87, (2, "B1"): 15})
     notes = _notes(docread.extract(p))
     assert any("D2" in x and "column C" in x and "77" in x for x in notes), notes
-    assert any("B1" in x and "row 3" in x and "5" in x for x in notes), notes
+    assert any("the total in B1 includes hidden row 3 of the sheet S]" in x for x in notes), notes      # no amount: a subtotal there could hold it too
 
 
 def test_a_range_carries_the_same_marks(tmp_path):
@@ -100,19 +100,34 @@ def test_a_cell_merged_down_counts_for_its_rows(tmp_path):
 def test_one_column_written_four_ways(tmp_path):
     notes = " ".join(_notes(_read(BF.one_column_four_ways, tmp_path)))
     assert '"1 200" = 1200' in notes and '"1.200,00" = 1200' in notes and '"(50)" = -50' in notes
-    assert '"1,200" in B2 can be read as 1200 or as 1.2' in notes
+    assert '"1,200" in B2 can be read as 1200 or as 1.2' in notes and '"1,200" =' not in notes
 
 
-def test_a_text_thousands_that_nothing_contradicts_is_one_number(tmp_path):
+def test_a_figure_with_two_readings_is_listed_without_a_value(tmp_path):
     text = _read(lambda p: BF._save(p, {"S": [["Item", "Sales"], ["Cairo", "1,200"], ["Giza", "1,350.50"], ["Tanta", 900]]}), tmp_path)
-    assert "can be read" not in text and '"1,200" = 1200' in text
+    assert "can be read" not in text and '"1,200";' in text and '"1,350.50" = 1350.5' in text, text
 
 
-@pytest.mark.parametrize("others, open_", [(["5.01%", "0.98"], False), (["5,01%", "0,98"], False), (["1.250.000", "0,98"], False),
-                                           (["1.350"], True), ([900], True)])
-def test_a_point_before_three_digits_is_open_only_where_points_are_not_the_decimals(tmp_path, others, open_):
-    text = _read(lambda p: BF._save(p, {"S": [["Item", "Sales"], ["Cairo", "2.375"], *(["Giza", x] for x in others)]}), tmp_path)
-    assert ("can be read as" in text) is open_, text
+@pytest.mark.parametrize("others, open_", [
+    (["5.01%", "0.98"], False), (["5,01%", "0,98"], False), (["1.250.000", "0,98"], False), (["1.350"], False), ([900], False), (["1,200,000.00", "12.5"], False),
+    (["1,250.50", "1.250,50"], True), (["1 200", "1,250.50"], True), (["12.5", "12,5"], True)])
+def test_a_figure_is_open_only_where_its_own_column_is_written_in_more_than_one_way(tmp_path, others, open_):
+    rows = [["Item", "Sales"], ["Cairo", "2.375"], *(["Giza", x] for x in others)]
+    text = _read(lambda p: BF._save(p, {"S": rows}), tmp_path)
+    assert ("can be read as" in text) is open_ and '"2.375" =' not in text, text
+    if all(isinstance(x, str) for x in others):
+        (tmp_path / "t.tsv").write_text("\n".join("\t".join(row) for row in rows) + "\n")
+        text = docread.extract(tmp_path / "t.tsv")
+        assert ("can be read as" in text) is open_ and '"2.375" is' not in text, text
+
+
+@pytest.mark.parametrize("head", ["Cost centre", "GL", "Kostenstelle", "Drawing", "Nr.", "Uhrzeit"])
+@pytest.mark.parametrize("codes", [["10.100", "10.200", "10.300"], ["1.1", "1.2", "2.1"], ["14.30", "15.45", "16.00"]])
+@pytest.mark.parametrize("amounts", [["1.250", "3.400", "7.900"], ["1,250", "3,400", "7,900"], [1250, 3400, 7900]])
+def test_codes_items_and_times_settle_nothing_and_are_not_called_open(tmp_path, head, codes, amounts):
+    """1.1 in the first column was taken as proof that 1.250 in the last is 1.25, and 10.100 was called open."""
+    notes = " ".join(_notes(_read(lambda p: BF._save(p, {"S": [[head, "Betrag"], *map(list, zip(codes, amounts))]}), tmp_path)))
+    assert "can be read as" not in notes and "=" not in notes and codes[0] not in notes, notes
 
 
 def test_version_numbers_are_not_figures(tmp_path):
@@ -191,36 +206,18 @@ def test_a_check_or_a_sum_that_is_taken_away_is_not_a_total_with_the_hidden_row(
     assert len(said) == 1 and "B5" in said[0] and "B7" not in said[0], said
 
 
-@pytest.mark.parametrize("last, value, says", [
-    ("=SUM(B2:B4)-SUM(C2:C4)", 1030, "B5 includes hidden row 3"), ("=SUM(B2:B4)+SUM(B3:B3)-B3", 1030, "B5 includes hidden row 3"),
-    ("=SUM(B2:B4)/1000", 1.03, "B5 includes hidden row 3, which adds 0.999]"), ("=2*(SUM(B2:B4)-SUM(B3))", 62, ""), ("=SUM(B2:B4)-Old", 31, ""), ("=SUM(-B2,B4)-SUM(B2:B4)", 9, "")])
-def test_only_what_is_left_of_the_hidden_row_counts(tmp_path, last, value, says):
-    from openpyxl.workbook.defined_name import DefinedName
-    said = _hidden3(tmp_path, {"S": [*_ROWS, ["Total", last]]}, {(1, "B5"): value},
-                    lambda wb: wb.defined_names.__setitem__("Old", DefinedName("Old", attr_text="S!$B$3")))
-    assert (len(said) == 1 and says in said[0]) if says else not said, said
-
-
-@pytest.mark.parametrize("formula, value, named", [
-    ('=SUMIF(A2:A4,"Old",B2:B4)', 999, True), ('=SUMIF(A2:A4,"o*",B2:B4)', 999, True), ('=SUMIFS(B2:B4,B2:B4,">0",A2:A4,"<>Rent")', 1019, True),
-    ('=SUMIF(B2:B4,">"&B4)', 999, True), ("=SUMIF(A2:A4,A3,B2:B4)", 999, True), ('=AVERAGEIF(A2:A4,"Old",B2:B4)', 999, True),
-    ('=SUMIF(A2:A4,"Rent",B2:B4)', 11, False), ('=SUMIFS(B2:B4,B2:B4,"<100")', 31, False), ("=SUMIF(A2:A4,A4,B2:B4)", 20, False),
-    ('=AVERAGEIFS(B2:B4,A2:A4,"<>Old")', 15.5, False), ("=SUMIF(A2:A4,LEFT(A3,3),B2:B4)", 999, False), ("=SUMIF(A2:A4,LEFT(A2,4),B2:B4)", 11, False),
-    ("=SUMIF(A2:A4,PHONETIC(A3),B2:B4)", 999, False)])
-def test_a_sum_with_a_criterion_is_named_only_when_the_hidden_row_meets_it(tmp_path, formula, value, named):
-    said = _hidden3(tmp_path, {"S": [*_ROWS, ["Total", formula]]}, {(1, "B5"): value})
-    assert bool(said) is named and (not named or "row 3" in said[0]), said
-
-
-def test_a_sum_by_key_over_another_sheet_looks_at_the_key_there(tmp_path):
-    data = {"Data": _ROWS, "Front": [["Rent", "=SUMIF(Data!A:A,A1,Data!B:B)"], ["Old", "=SUMIF(Data!A:A,A2,Data!B:B)"]]}
-    said = _hidden3(tmp_path, data, {(2, "B1"): 11, (2, "B2"): 999})
-    assert len(said) == 1 and "the total in B2 includes hidden row 3 of the sheet Data, which adds 999" in said[0], said
+@pytest.mark.parametrize("last, value", [
+    ("=B2+B3", 1010), ("=B2-B3", -988), ("=B2+B4-B3", -968), ("=SUM(B2:B4)-SUM(C2:C4)", 1030), ("=SUM(B2:B4)/1000", 1.03), ("=SUM(B2:B4)*1.14", 1174.2),
+    ("=ROUND(SUM(B2:B4),0)", 1030), ("=AVERAGE(B2:B4)", 343.33), ('=SUMIF(A2:A4,"Old",B2:B4)', 999), ("=SUM(B2:B3,B4)", 1030), ("=-SUM(B2:B4)", -1030),
+    ("=5000-SUM(B2:B4)", 3970), ("=AGGREGATE(9,6,B2:B4)", 1030), ("=SUM(B3)", 999), ("=B2/SUM(B2:B4)", 0.01)])
+def test_only_a_sum_over_one_range_is_called_a_total(tmp_path, last, value):
+    """A due date, a variance and twelve months rolled on were called totals. Now any other formula gets no sentence, also one that is a total."""
+    assert not _hidden3(tmp_path, {"S": [*_ROWS, ["Result", last]]}, {(1, "B5"): value})
 
 
 @pytest.mark.parametrize("formula, value, says", [
-    ("=Old!B2", 7, "the figure in B5 comes from the hidden sheet Old"), ("=SUM(B2,B4)+Old!B1", 36, "the total in B5 includes cells of the hidden sheet Old"),
-    ("=B2+Old!B1", 16, "the total in B5 includes cells of the hidden sheet Old"), ("=B2*Old!B1", 55, ""), ("=VLOOKUP(A2,Old!A1:B2,2,0)", 5, ""),
+    ("=Old!B2", 7, "the figure in B5 comes from the hidden sheet Old"), ("=SUM(Old!B1:B2)", 12, "the total in B5 includes cells of the hidden sheet Old"), ("=SUM(B2,B4)+Old!B1", 36, ""),
+    ("=B2+Old!B1", 16, ""), ("=B2*Old!B1", 55, ""), ("=VLOOKUP(A2,Old!A1:B2,2,0)", 5, ""),
     ("=IF(Old!B1>3,B2,B4)", 11, ""), ("=Old!A1", "x", "")])
 def test_a_figure_from_a_hidden_sheet_is_said_and_a_rate_or_a_list_there_is_not(tmp_path, formula, value, says):
     p = tmp_path / "t.xlsx"
@@ -245,17 +242,10 @@ def test_numbering_rates_and_three_decimals_are_not_open(tmp_path, rows):
         assert "stored as text" not in text, text
 
 
-@pytest.mark.parametrize("rows, open_", [
-    ([["Item", "Sales"], ["Cairo", "1,200"], ["Giza", "1.350"]], True), ([["Line total", "Sales"], ["1.200", 5], ["1.350", 6]], True),
-    ([["Shop", "KWD thousands"], ["Salmiya", "1.250"], ["Hawalli", "2.375"]], True)])
-def test_what_stays_open_is_still_said(tmp_path, rows, open_):
-    assert ("can be read as" in _read(lambda p: BF._save(p, {"S": rows}), tmp_path)) is open_
-
-
 @pytest.mark.parametrize("text, note", [
-    ("site;lat;lon\nCairo;30.044;31.235\nTanta;30.788;31.000\n", ""), ("site;lat\nCairo;30,044\nTanta;30,788\n", "decimals with a comma"),
+    ("site;lat;lon\nCairo;30.044;31.235\nTanta;30.788;31.000\n", ""), ("site;lat\nCairo;30,044\nTanta;30,788\n", ""),
     ("shop;KWD\nA;1.250\nB;2.375\n", ""), ("Item;Text\n1.100;Dig\n1.200;Fill\n", ""), ("m,score\nA,3-1-20\nB,2-2-20\n", ""),
-    ("shop;sales\nA;1.250\nB;2.375\n", "can be read as"), ("d,x\n03/04/2026,1\n04/05/2026,2\n", "day or the month first"),
+    ("shop;sales\nA;1.250\nB;2.375\n", ""), ("shop;sales\nA;1.250\nB;2.375,50\nC;2,375.50\n", "can be read as"), ("d,x\n03/04/2026,1\n04/05/2026,2\n", "day or the month first"),
     ("Paid,x\n3-1-20,1\n2-2-20,2\n", "day or the month first")])
 def test_the_heading_of_a_csv_settles_its_figures_and_dates(tmp_path, text, note):
     (tmp_path / "t.csv").write_text(text)
@@ -279,32 +269,32 @@ _KEYS = [["Item", "Cost", "Key", "Weight", "Flag"], ["Rent", 10, "x", 0.5, 1], [
     ("=SUMPRODUCT(D2:D4,B2:B4)", 112.9, ""), ("=IF(D5=2,SUM(B2:B4),SUM(D2:D4))", 1029, ""), ("=IF(SUM(B2:B4)>500,SUM(B2:B4),0)", 1029, ""),
     ("=MAX(SUM(B2:B4),0)", 1029, ""), ("=SUM(B2:B4)*D5", 2058, ""), ('="Total "&SUM(B2:B4)', "Total 1029", ""),
     # it is in the sum, with the amount it is there with
-    ("=-SUM(B2:B4)", -1029, "the total in B6 includes hidden row 3, which takes 999 away]"), ("=IFERROR(-1*SUM(B2:B4),0)", -1029, "which takes 999 away]"),
-    ("=B2-SUM(B3:B4)", -1009, "which takes 999 away]"), ("=5000-SUM(B2:B4)", 3971, "which takes 999 away]"), ("=AGGREGATE(9,6,B2:B4)", 1029, "which adds 999]")])
+    ("=SUM(B2:B4)", 1029, "the total in B6 includes hidden row 3, which adds 999]"), ("= sum( $B$2:$B$4 ) ", 1029, "which adds 999]")])
 def test_a_total_is_named_by_what_the_hidden_row_does_to_its_result(tmp_path, formula, value, says):
     said = _hidden3(tmp_path, {"S": [*_KEYS, ["Total", formula]]}, {(1, "B6"): value})
     assert (len(said) == 1 and said[0].endswith(says)) if says else not said, said
 
 
-def test_only_the_hidden_rows_that_count_are_listed(tmp_path):
+def test_a_subtotal_of_what_is_seen_names_only_the_rows_it_counts(tmp_path):
+    """SUBTOTAL(9) leaves out what a filter hides and counts what was hidden by hand; a column total beside it names both."""
     def look(wb):
-        for r in (3, 4):
-            wb["S"].row_dimensions[r].hidden = True
-    said = _hidden3(tmp_path, {"S": [*_KEYS, ["Total", '=SUMIF(C2:C4,"y",B2:B4)'], ["Both", "=B2+B3+B4"]]}, {(1, "B6"): 999, (1, "B7"): 1029}, look)
-    assert any("B6 includes hidden row 3, which adds 999]" in x for x in said) and any("B7 includes hidden rows 3, 4, which add 1019]" in x or
-                                                                                    "B7 includes hidden rows 3 and 4, which add 1019]" in x for x in said), said
+        wb["S"].auto_filter.ref = "A1:B4"
+        wb["S"].auto_filter.add_filter_column(0, ["Rent"])
+        wb["S"].row_dimensions[5].hidden = True
+    said = _hidden3(tmp_path, {"S": [*_ROWS, ["Late", 7], ["Seen", "=SUBTOTAL(9,B2:B5)"], ["All", "=SUM(B2:B5)"]]}, {(1, "B6"): 38, (1, "B7"): 1037}, look)
+    assert len(said) == 2 and "B6 includes hidden row 5, which adds 7]" in said[0] and "B7 includes hidden rows 3 and 5, which add 1006]" in said[1], said
 
 
 def test_a_total_that_was_never_calculated_is_named_too(tmp_path):
     p = tmp_path / "t.xlsx"
-    BF._save(p, {"S": [*_KEYS, ["Total", "=SUM(B2:B4)+B3"], ["Kept", "=IF(D5=1,SUM(B2:B4),B2)"]]}, lambda wb: setattr(wb["S"].row_dimensions[3], "hidden", True))
+    BF._save(p, {"S": [*_KEYS, ["Total", "=SUM(B2:B4)"], ["Kept", "=IF(D5=1,SUM(B2:B4),B2)"]]}, lambda wb: setattr(wb["S"].row_dimensions[3], "hidden", True))
     said = [x for x in _notes(docread.extract(p)) if "include" in x]
-    assert len(said) == 1 and "B6 includes hidden row 3, which adds 1998]" in said[0], said
+    assert len(said) == 1 and "B6 includes hidden row 3, which adds 999]" in said[0], said
 
 
 @pytest.mark.parametrize("formula, value, says", [
     ("=CHOOSE(2,SUM(Old!B1:B2),B2)", 11, ""), ("=IFERROR(B2,Old!B1)", 11, ""), ("=SUM(Old!B1:B2)", 12, "cells of the hidden sheet Old"),
-    ("=B2-SUM(Old!B1:B2)", -1, "cells of the hidden sheet Old")])
+    ("=B2-SUM(Old!B1:B2)", -1, "")])
 def test_a_hidden_sheet_is_named_only_when_the_result_needs_it(tmp_path, formula, value, says):
     said = _hidden3(tmp_path, {"S": [*_ROWS, ["Total", formula]], "Old": [["x", 5], ["y", 7]]}, {(1, "B5"): value},
                     lambda wb: setattr(wb["Old"], "sheet_state", "hidden"))
@@ -324,8 +314,8 @@ def test_long_formulas_take_time_by_their_length(tmp_path):
 
 
 @pytest.mark.parametrize("rows, open_", [
-    ([["Client", "Montant", "Taux"], ["A", "1.250", "1,085"], ["B", "3.400", "1,120"]], True),
-    ([["Client", "Betrag", "Menge"], ["A", "1.250", "1,085"], ["B", "3.400", "2,120"]], True),
+    ([["Client", "Montant", "Taux"], ["A", "1.250", "1,085"], ["B", "3.400", "1,120"]], False),
+    ([["Client", "Betrag", "Menge"], ["A", "1.250", "1,085"], ["B", "3.400", "2,120"]], False), ([["Client", "Sales"], ["A", "1,200"], ["B", "3.400,50"], ["C", "3,400.50"]], True),
     ([["Client", "Rate", "Sales"], ["A", "1.250", "1,200,000"], ["B", "1.120", "3,400"]], False),
     ([["Client", "Rate", "Sales"], ["A", "1.250", "1,200.50"], ["B", "1.120", "3,400"]], False),
     ([["Client", "Sales"], ["A", "1,200"], ["B", "3,400"]], False)])
@@ -383,8 +373,8 @@ def test_a_filtered_bank_statement_says_only_what_is_hidden(tmp_path):
 
 
 @pytest.mark.parametrize("formula, says", [
-    ("=SUM(B2:B5)-B2", "which adds 999]"), ("=ROUND((B2+B3+B4)/1000,1)", "which adds 0.999]"), ("=AGGREGATE(9,6,B2:B5)", "which adds 999]"),
-    ("=SUM(B2:B3,B5)", "which adds 999]"), ("=B2-(B3+B4)", "which takes 999 away]"), ("=SUBTOTAL(109,B2:B5)", "")])
+    ("=SUM(B2:B5)", "which adds 999]"), ("=SUM($B$2:$B$5)", "which adds 999]"), ("=SUBTOTAL(9,B2:B5)", "which adds 999]"),
+    ("=SUM(2:5)", "which adds 999]"), ("=SUBTOTAL(109,B2:B5)", "")])
 def test_plain_sums_with_a_hidden_row_are_still_named(tmp_path, formula, says):
     p = tmp_path / "t.xlsx"
     BF._save(p, {"S": [["Item", "2025"], *_IN, ["Total", formula]]}, lambda wb: setattr(wb["S"].row_dimensions[3], "hidden", True))
@@ -400,24 +390,26 @@ def test_a_grand_total_counts_the_hidden_row_as_often_as_its_subtotals_do(tmp_pa
     assert said == ["[Note: the totals in B6:B7 include hidden row 3]"], said              # 999 in one, 1998 in the other: no amount
 
 
-def test_the_look_at_totals_has_an_end_and_says_so(tmp_path, monkeypatch):
-    from meshpool_harness import sheet_notes as SN
-    monkeypatch.setattr(SN, "WORK", 40)
-    p = tmp_path / "t.xlsx"
-    BF._save(p, {s: [["Item", "2025"], *_IN, *(["Total", "=SUM(B2:B5)"] for _ in range(30))] for s in ("Jan", "Feb")},
-             lambda wb: [setattr(ws.row_dimensions[3], "hidden", True) for ws in wb])
-    assert len([x for x in _notes(docread.extract(p)) if "other totals can hold hidden rows" in x]) == 1
+def test_many_totals_over_a_long_list_with_hidden_rows_are_read_in_time(tmp_path):
+    """There is no limit on the work any more, so its size is held here: 4,000 rows, half of them hidden, and 8,000 sums."""
+    import time
+    rows = [["Item", "Cost", "So far", "All"], *([f"i{r}", r, f"=SUM(B$2:B{r})", "=SUM(B$2:B$4001)" if r % 2 else f"=SUM(B2:B{r})"] for r in range(2, 4002))]
+    BF._save(tmp_path / "t.xlsx", {"S": rows}, lambda wb: [setattr(wb["S"].row_dimensions[r], "hidden", True) for r in range(3, 4001, 2)])
+    t = time.process_time()
+    docread.extract(tmp_path / "t.xlsx", sheet="S")
+    assert time.process_time() - t < 12
 
 
-@pytest.mark.parametrize("rows, not_said, said", [
-    # proof in the file goes before the heading, and a space between thousands is proof against a comma there
-    ([["A", "125.000,00", "1.250"], ["B", "98.500,00", "3.400"]], "= 1.25;", '"1.250" = 1250'), ([["A", "1 250 000", "1,085"], ["B", "790 000", "1,045"]], "= 1085", "1.085"),
-    ([["A", "1 250 000", "2,375"], ["B", "790 000", "12,5"]], "= 2375", '"2,375" = 2.375'), ([["A", "1,250,000", "2.375"], ["B", "790,000", "1.125"]], "= 2375", '"2.375" = 2.375'),
-    ([["A", "1 350", "1,200"], ["B", "1.450,00", "3,400"]], "= 1200", "can be read as 1200 or as 1.2")])
-def test_a_figure_gets_a_value_only_by_proof(tmp_path, rows, not_said, said):
+@pytest.mark.parametrize("rows, open_", [
+    ([["A", "125.000,00", "1.250"], ["B", "98.500,00", "3.400"]], False), ([["A", "1 250 000", "1,085"], ["B", "790 000", "1,045"]], False),
+    ([["A", "1 250 000", "2,375"], ["B", "790 000", "12,5"]], False), ([["A", "1,250,000", "2.375"], ["B", "790,000", "1.125"]], False),
+    ([["A", "1 350", "1,200"], ["B", "1.450,00", "3,400"]], False), ([["A", "1 350", "1,200"], ["B", "7", "1 350"], ["C", "8", "1.450,00"]], True)])
+def test_no_value_is_stated_for_a_figure_with_two_readings(tmp_path, rows, open_):
+    """Neither the heading nor the other columns settle it: each rule that let them do so stated a wrong amount in some right file."""
+    two = [v for row in rows for v in row if re.fullmatch(r"\d[.,]\d{3}", v)]
     for head in ("Coupon", "Amount"):
         text = " ".join(_notes(_read(lambda p, h=head: BF._save(p, {"S": [["Bond", "Nominal", h], *rows]}), tmp_path, f"{head}.xlsx")))
-        assert not_said not in text and said in text, text
+        assert not [v for v in two if f'"{v}" =' in text] and ("can be read as" in text) is open_, text
 
 
 @pytest.mark.parametrize("rows", [

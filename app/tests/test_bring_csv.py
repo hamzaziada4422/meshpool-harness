@@ -63,7 +63,7 @@ def test_tabs_semicolons_and_arabic_windows_files(tmp_path, name, data, cells):
 
 
 @pytest.mark.parametrize("body, open_", [
-    ("Branch;Sales\nCairo;1,200\nGiza;1,350\n", True), ('Branch,Sales\nCairo,"1,200"\nGiza,"1,350.50"\n', False),
+    ("Branch;Sales\nCairo;1,200\nGiza;1,350\n", False), ("Branch;Sales\nCairo;1,200\nGiza;1.350,50\nTanta;1,350.50\n", True), ('Branch,Sales\nCairo,"1,200"\nGiza,"1,350.50"\n', False),
     ("Branch;Sales\nCairo;1,200\nGiza;1,350,000\n", False)])
 def test_a_figure_with_two_readings_is_said(tmp_path, body, open_):
     assert ("can be read as" in _read(lambda p: p.write_text(body), tmp_path, "n.csv")) is open_
@@ -73,7 +73,7 @@ def test_a_big_table_cut_in_a_quote_is_not_called_broken_and_what_settles_a_figu
     p = tmp_path / "big.csv"
     p.write_text("Name,Sales\n" + '"Nile Foods, Cairo branch","1,200"\n' * 160_000)
     assert "quote mark" not in docread.extract(p)
-    p.write_text("Name;Sales\n" + "Nile;1,200\n" * 5000)
+    p.write_text("Name;Sales\n" + "Nile;1,200\n" * 5000 + "Delta;1.350,50\nOasis;1,350.50\n")
     assert "can be read as" in docread.extract(p)
     p.write_text("Name;Sales\n" + "Nile;1,200\n" * 5000 + "Delta;1,350,000\n")
     assert "can be read as" not in docread.extract(p)
