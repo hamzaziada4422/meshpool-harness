@@ -218,3 +218,116 @@ def test_a_date_in_a_narrow_column_of_a_table_may_take_two_lines():
     p.text(p.body, "The letter goes out by 28 November")
     table = next(s.shape.table for s in shapes(p.slide) if s.name == "Table")
     assert table.cell(1, 1).text == "by 28 November" and "28\u00a0November" in named(p.slide, "Text")[0].shape.text_frame.text
+
+
+# -------------------------------------------------------------------------------------------------------- headline figures
+_KEPT = [["Site", "Cost, EUR m"], ["Leeds", "3.1"], ["Hull", "4.2"], ["York", "5.3"], ["Total", "12.6"]]
+
+
+def _strip(*what, split=(1, 3), **look):
+    """What a strip draws, over a table. A figure is a text, or (figure, label, basis)."""
+    d = Deck(**look)
+    p = d.page("The offer leaves enough for both of the owners", source="Letter of 4 November")
+    top, low = p.body.rows(*split)
+    p.numbers(top, *[w if isinstance(w, tuple) or w in D._SIGNS else (w, f"Item {i}") for i, w in enumerate(what)])
+    if look.get("paper"):
+        low, foot = low.rows(1, 2)
+        p.bars(foot, ["2023", "2024", "2025", "2026"], {"Net debt": [66, 58, 49, 41]}, title="Net debt, EUR m")
+    p.table(low, _KEPT, total=True)
+    return d, p
+
+
+SOUND = {
+    "the result first": ("EUR 135m", "=", "EUR 176m", "-", "EUR 41m"),
+    "two sums that are equal": ("2", "+", "3", "=", "1", "+", "4"),
+    "months times money a year": (("18", "months"), "x", ("EUR 2m", "a year"), "=", "EUR 3m"),
+    "the unit is in the label": (("176", "Offer, EUR m"), "-", ("41", "Debt, EUR m"), "=", ("135", "Left, EUR m")),
+    "each its own unit in the label": (("1.2", "Offer, EUR bn"), "-", ("300", "Debt, EUR m"), "=", ("0.9", "Left, EUR bn")),
+    "tonnes and kilos": (("5", "tonnes"), "-", ("300", "kg"), "=", ("4.7", "tonnes")),
+    "a loss in brackets": ("EUR 10m", "-", "(EUR 4m)", "=", "EUR 6m"),
+    "less a share of it": ("EUR 50m", "-", "10%", "=", "EUR 45m"),
+    "a rate between two currencies": ("USD 100m", "x", "0.92", "=", "EUR 92m"),
+    "a share of two amounts": ("EUR 6m", "/", "EUR 50m", "=", "12%"),
+    "a share without its sign": ("EUR 6m", "/", "EUR 50m", "=", "12"),
+    "one more digit than the result": ("EUR 8.94m", "-", "EUR 1.58m", "=", "EUR 7.4m"),
+    "rounded one by one": ("EUR 176m", "-", "EUR 41m", "=", "EUR 134m"),
+    "money and a scale without money": ("EUR 176m", "-", "41m", "=", "EUR 135m"),
+    "a bare number beside money": ("EUR 176m", "-", "41", "=", "EUR 120m"),
+    "about": ("~EUR 5m", "+", "EUR 3m", "=", "EUR 9m"),
+    "divided by nothing": ("EUR 3m", "/", "0", "=", "EUR 1m"),
+    "basis points": ("25 bps", "+", "50 bps", "=", "75 bps"),
+    "a complement": ("100%", "-", "12%", "-", "8%", "=", "80%"),
+    "decimal commas, rounded": ("8,9 M\u20ac", "-", "1,6 M\u20ac", "=", "7,4 M\u20ac"),
+    "a space for the thousands": ("1 250 \u20ac", "+", "750 \u20ac", "=", "2 000 \u20ac"),
+    "lakhs in full": ("INR 1,20,000", "+", "INR 80,000", "=", "INR 2,00,000"),
+}
+
+
+@pytest.mark.parametrize("bits", SOUND.values(), ids=SOUND)
+def test_more_sums_that_are_right_or_cannot_be_read_raise_nothing(tmp_path, bits):
+    d, _ = _strip(*bits)
+    right(d, tmp_path / "ok.pptx")
+
+
+UNSOUND = {
+    "the result first": (("EUR 132m", "=", "EUR 176m", "-", "EUR 41m"), "is EUR 135m, the page says EUR 132m"),
+    "tens": (("EUR 100m", "-", "EUR 40m", "=", "EUR 63m"), "is EUR 60m, the page says EUR 63m"),
+    "decimal commas": (("8,9 M\u20ac", "-", "1,6 M\u20ac", "=", "6,3 M\u20ac"), "is 7,3 M\u20ac, the page says 6,3 M\u20ac"),
+    "points and commas": (("1.250,50 \u20ac", "+", "750,25 \u20ac", "=", "2.100,75 \u20ac"), "is 2.000,75 \u20ac, the page says 2.100,75 \u20ac"),
+    "Arabic digits": (("\u0663\u066b\u0665 مليون", "-", "\u0661\u066b\u0665 مليون", "=", "\u0664\u066b\u0660 مليون"), "is \u0662\u066b\u0660 مليون, the page says \u0664\u066b\u0660 مليون"),
+    "points of a share": (("40%", "-", "15%", "=", "35 pp"), "is 25 pp, the page says 35 pp"),
+    "every digit": (("EUR 1,234,567", "-", "EUR 234,567", "=", "EUR 1,100,000"), "is EUR 1,000,000, the page says EUR 1,100,000"),
+    "the unit is in the label": ((("176", "Offer, EUR m"), "-", ("41", "Debt, EUR m"), "=", ("132", "Left, EUR m")), "is 135, the page says 132"),
+    "a loss": (("EUR -4.0m", "+", "EUR 2.0m", "=", "EUR -5.0m"), "is EUR -2.0m, the page says EUR -5.0m"),
+    "multiples": (("8.0x", "-", "1.5x", "=", "7.5x"), "is 6.5x, the page says 7.5x"),
+    "a share": (("EUR 6m", "/", "EUR 50m", "=", "18%"), "is 12%, the page says 18%"),
+    "four steps": (("EUR 176m", "-", "EUR 41m", "-", "EUR 3m", "=", "EUR 123m"), "is EUR 132m, the page says EUR 123m"),
+}
+
+
+@pytest.mark.parametrize("bits,says", UNSOUND.values(), ids=UNSOUND)
+def test_more_sums_that_are_wrong_are_told_with_both_values(tmp_path, bits, says):
+    d, _ = _strip(*bits)
+    faults, _ = save(d, tmp_path / "bad.pptx")
+    assert len(faults) == 1 and says in plain(faults[0]).replace("\u00a0", " "), faults
+
+
+@pytest.mark.parametrize("bits", [("-", "EUR 4m", "=", "EUR 4m"), ("EUR 4m", "-", "=", "EUR 4m"), ("EUR 4m", "-", "EUR 1m", "=")])
+def test_a_sign_beside_no_figure_is_told(tmp_path, bits):
+    d, _ = _strip(*bits)
+    faults, _ = save(d, tmp_path / "sign.pptx")
+    assert len(faults) == 1 and "sign" in faults[0], faults
+
+
+def test_numbers_without_a_box_or_a_figure_say_what_is_missing():
+    p = Deck().page("The offer is right")
+    with pytest.raises(TypeError, match="p.body"):
+        p.numbers(("EUR 4m", "Debt"))
+    for nothing in ((), ("-",)):
+        with pytest.raises(ValueError, match="no figure"):
+            p.numbers(p.body, *nothing)
+
+
+@pytest.mark.parametrize("look", SIDES, ids=IDS)
+def test_every_figure_of_a_long_strip_is_read_once_with_its_label(tmp_path, look):
+    bits = [("EUR 9.0m", "Gross sales", "2026"), "-", ("EUR 1.5m", "Returns", ""), "-", ("EUR 2.0m", "Rebates", "to chains"), "=", ("EUR 5.5m", "Net sales", "")]
+    d, p = _strip(*bits, **look)
+    right(d, tmp_path / "long.pptx")
+    got = [(k, f) for k, f in items(opened(tmp_path / "long.pptx")) if "EUR" in f]
+    assert sorted(f for _, f in got) == ["EUR 1.5m", "EUR 2.0m", "EUR 5.5m", "EUR 9.0m"]
+    assert all(k.startswith({"EUR 9.0m": "Gross", "EUR 1.5m": "Returns", "EUR 2.0m": "Rebates", "EUR 5.5m": "Net"}[f]) for k, f in got), got
+
+
+@pytest.mark.parametrize("above", ["bars", "table"])
+def test_a_sum_at_the_foot_is_told_and_plain_figures_or_a_column_are_not(tmp_path, above):
+    def page(what, way):
+        d = Deck()
+        p = d.page("The offer leaves enough for both of the owners", source="Letter of 4 November")
+        a, b = p.body.rows(3, 1) if way == "foot" else p.body.cols(2, 1)
+        p.table(a, _KEPT, total=True) if above == "table" else p.bars(a, ["Leeds", "Hull", "York"], {"Cost": [3.1, 4.2, 5.3]}, title="Cost by site, EUR m")
+        p.numbers(b, *what)
+        return save(d, tmp_path / f"{way}.pptx")[0]
+
+    offer = (("EUR 176m", "Offer"), "-", ("EUR 41m", "Net debt"), "=", ("EUR 135m", "Left"))
+    assert any("summary" in f for f in page(offer, "foot"))
+    assert page(offer, "side") == [] and page(offer[::2], "foot") == []

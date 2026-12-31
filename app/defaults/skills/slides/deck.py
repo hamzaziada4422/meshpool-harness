@@ -39,7 +39,7 @@ from pptx.oxml.ns import qn
 from pptx.util import Emu, Inches, Pt
 
 W, H, EDGE, GAP = 13.333, 7.5, 0.6, 0.35
-TITLE, HEAD, HEAD_LOW, BODY, MID, MIN, TABLE, TABLE_MID, TABLE_MIN, LABEL, SOURCE, FIGURE, COVER = 24, 18, 16, 18, 16, 14, 16, 14, 12, 12, 10, 34, 40
+TITLE, HEAD, HEAD_LOW, BODY, MID, MIN, TABLE, TABLE_MID, TABLE_MIN, LABEL, SOURCE, FIGURE, COVER = 24, 18, 16, 18, 16, 14, 16, 14, 12, 12, 10, 28, 40
 AIR, TALL = 24, 1.8           # points between paragraphs at most, and how far the rows of a table may spread, when the page has room
 ASKED = 1                     # the step of the type sizes a script's boxes are read at: 16 points for words
 # A screen, and a sheet that is printed and read in the hand: a teaser, a fact sheet, a tear sheet.
@@ -55,7 +55,7 @@ _SLOT = {"ink": "dk1", "dark": "dk2", "tint": "lt2", "main": "accent1", "mark": 
 _SCHEME = {INK: "tx1", PAPER: "bg1", DARK: "tx2", TC.ACCENT_6: "accent6"}
 # Widths of Calibri's letters in thousandths of the type size: text is measured here, on any computer, fonts or not.
 _WIDTH = {c: w for w, cs in {
-    220: " 'il", 240: ",j’‘", 260: ".:;I", 300: "()-[]`f", 320: "!J{}", 340: "rt", 380: "/\\", 400: "\"sz", 420: "Lc“”", 440: "x",
+    220: " 'il\u00a0\u202f", 240: ",j’‘", 260: ".:;I", 300: "()-[]`f", 320: "!J{}", 340: "rt", 380: "/\\", 400: "\"sz", 420: "Lc“”", 440: "x",
     460: "?FSZkvy|", 480: "ETYag", 500: "#$*+0123456789<=>^_e~–•−€£", 520: "KPXbdhnopqu", 540: "BCR", 560: "V", 580: "A", 620: "DH",
     640: "GNU", 660: "O", 680: "&Q", 720: "%w", 800: "m", 860: "M", 880: "W", 900: "@—"}.items() for c in cs}
 # Other fonts against Calibri, and how much wider their bold is.
@@ -1480,7 +1480,7 @@ class Part:
     def __init__(self, what, slot, shapes, high, put, most=None, flex=False):
         self.what, self.slot, self.shapes, self.high, self.put, self.most, self.flex = what, slot, shapes, high, put, most or high, flex
         self.y, self.h = slot.y, slot.h if flex else high(0)
-        self.table = False
+        self.table = self.sum = False                        # sum: headline figures with "=" between them
 
     def table_args(self, table_step):
         return (table_step,) if self.table and table_step is not None else ()
@@ -1718,6 +1718,10 @@ class Page:
                 a, b = p.drawn(), q.drawn()
                 if min(a.x + a.w, b.x + b.w) - max(a.x, b.x) > 0.03 and min(a.y + a.h, b.y + b.h) - max(a.y, b.y) > 0.03:
                     self.fault(f"{p.what} and {q.what} overlap: give each a box of its own, from .cols() or .rows()")
+        for p in self.parts:
+            if p.sum and p.slot.w > 0.85 * room.w and any(q.slot.y < p.slot.y - 0.05 and q.what.startswith(("the chart", "the table", "the comparison", "the timeline", "the picture"))
+                                                          for q in self.parts):
+                self.fault("the calculation stands under the rest of the page as a summary: put it at the top, over the chart or table, or in a column beside it")
         if slots:
             for p in self.parts:
                 p.stay(step, slots[p.flex])
@@ -1756,7 +1760,8 @@ class Page:
             if not short:
                 break
         self.empty = 1 - used / room.h
-        if not whole and used < (0.5 if W > H else 0.72) * room.h:
+        proofs = sum(p.what.startswith(("the chart", "the table")) for p in self.parts)              # a sheet with both lacks none, and ends where it ends
+        if not whole and used < (0.5 if W > H or proofs > 1 else 0.72) * room.h:
             self.fault(bare)
         for k, part in short:
             self.fault(f"{k.parts[0].what} fills only {part:.0%} of the height beside it: say what caused the figures and what follows, "
@@ -2008,33 +2013,78 @@ class Page:
         self._add(what, box, [s for sh, heads, _, _, body, _, _ in drawn for s in (sh, *heads, *([] if body is None else [body]))], high, put)
 
     def numbers(self, box, *items):
-        """Two to four headline figures side by side, or one under the other in a narrow box: ("9.1 million", "EBITDA in November", "budget 10.5")."""
-        items = self._said(items)
-        self.made.append(("numbers", box, {"items": [[str(x) for x in it] for it in items]}))
-        parts = [1] * len(items)
-        under = len(items) > 1 and box.cols(*parts)[0].w < 1.3
-        boxes = [box] * len(items) if under or len(items) == 1 else box.cols(*parts)
-        size = next((s for s in range(FIGURE, MID, -1) if all(_wide(str(it[0]), s, True) <= b.w for b, it in zip(boxes, items))), MID)
-        if size == MID:
+        """Two to four headline figures on panels: ("9.1 million", "EBITDA in November", "budget 10.5"). With "+", "-", "x", "/" and "="
+        between them a sum, worked out again here: ("EUR 176m", "Offer", "letter of 4 May"), "-", ("EUR 41m", "Net debt", ""), "=", ("EUR 135m", "Left", "")."""
+        if not isinstance(box, Box):
+            raise TypeError("the first thing to give is the box to draw in: p.body, or one from p.body.cols(3, 2) or p.body.rows(1, 2)")
+        cells = [[str(x) for x in (it if isinstance(it, (list, tuple)) else [it])] for it in self._said(items)]
+        self.made.append(("numbers", box, {"items": cells}))
+        signs, figs, before = [_SIGNS.get(c[0].strip()) if len(c) == 1 else None for c in cells], [], {}
+        for c, sign in zip(cells, signs):
+            if sign is None:
+                figs.append(c)
+            else:
+                before.setdefault(len(figs), []).append(sign)
+        if not figs:
+            raise ValueError('there is no figure to show: give them after the box, such as p.numbers(top, ("EUR 8.9m", "EBITDA", "2026"))')
+        if any(len(v) > 1 or k in (0, len(figs)) for k, v in before.items()):
+            self.fault("a sign in the headline figures stands beside no figure: one figure, one sign, the next figure")
+        if len(figs) > 5:
+            self.fault(f"{len(figs)} headline figures are too many to read at a glance: show the last step or the three that matter, and the rest in a table")
+        for what in _strip_faults(cells, signs):
+            self.fault(what)
+        n, step = len(figs), 0.42 if W > H else 0.34                               # step: the place of a sign
+        wide = [step if k in before else GAP for k in range(1, n)]                 # between two figures
+        w = (box.w - sum(wide)) / n
+        under = n > 1 and w < ((1.9 if W > H else 1.5) if before else 1.3)
+        side = step if under and before else 0.0                                   # upright, a sign stands before its line
+        w = box.w - side if under else w
+        xs = [box.x + (0.0 if box.rtl else side)] * n if under else [box.x + sum(wide[:k]) + k * w for k in range(n)]
+        if box.rtl and not under:
+            xs = [2 * box.x + box.w - x - w for x in xs]
+        pad, over = max(0.08, min(0.5 * GAP, 0.06 * w)), 0.35 * GAP                 # beside the words, and over and under them
+        inner = w - 2 * pad
+        size = next((s for s in range(FIGURE, MIN - 1, -1) if all(_wide(_plain(c[0]), s, True) <= inner for c in figs)), None)
+        if size is None:
+            size = MIN
             self.fault("a headline figure is too long for its place: only the number and its unit, the rest goes under it")
-        first, rows = size * 1.2 / 72 + 0.03, []
-        for b, it in zip(boxes, items):
-            big, *more = [str(x) for x in it]
-            shape = self._text(Box(b.x, b.y, b.w, first, b.rtl), [big], size, MAIN, True, name="Figure")
-            label = self._text(Box(b.x, b.y + first, b.w, 0.3, b.rtl), more, MIN, name="Figure label", space=1) if more else None
-            rows.append((shape, label, first + (_tall(more, MIN, b.w, 1) if more else 0)))
+        results = _results(signs)
+        first, rows, marks = _high(size) + 0.03, [], []
+        for k, (x, (big, *more)) in enumerate(zip(xs, figs)):
+            fill, more = DARK if k in results else TINT, [t for t in more if t.strip()]
+            on = self.deck._on(fill)
+            back = self._plain_shape(MSO_SHAPE.RECTANGLE, Box(x, box.y, w, 1.0), fill, "Panel")
+            shape = self._text(Box(x + pad, box.y, inner, first, box.rtl), [big], size, on if k in results else self.deck._reads(MAIN, fill), True, name="Figure")
+            label = self._text(Box(x + pad, box.y + first, inner, 0.3, box.rtl), more, MIN, on, name="Figure label", space=1) if more else None
+            tall = [_lines(t, MIN, inner, not i) * _high(MIN) for i, t in enumerate(more)]
+            for i, par in enumerate(label.text_frame.paragraphs if more else []):
+                for run in par.runs:                                               # what it is in bold, and softer what it rests on
+                    run.font.bold = not i or run.font.bold
+                    if i:
+                        run.font.color.theme_color = on if k in results else self.deck._reads(TC.ACCENT_6, fill)
+            rows.append((back, shape, label, 2 * over + first + sum(tall) + max(0, len(more) - 1) / 72))
+        for k, (sign, *_) in before.items():
+            if 0 < k < n:
+                at = (box.x + box.w - step if box.rtl else box.x) if under else xs[k] + w if box.rtl else xs[k] - step
+                marks.append((k, self._text(Box(at, box.y, step, _high(TITLE), box.rtl), [sign], TITLE, self.deck._reads(TC.ACCENT_6), align=PP_ALIGN.CENTER,
+                                            anchor=MSO_ANCHOR.MIDDLE, name="Figure sign")))
+        most = max(r[3] for r in rows)
+        highs, air = [r[3] if under else most for r in rows], 0.5 * GAP
 
         def high(step):
-            return sum(r[2] for r in rows) + 0.2 * (len(rows) - 1) if under else max(r[2] for r in rows)
+            return sum(highs) + air * (n - 1) if under else most
 
         def put(step, y, h):
-            at = y
-            for big, label, e in rows:
-                _down([big], at)
-                _down([label] if label is not None else [], at + first, e - first)
-                at += e + 0.2 if under else 0
+            ys = [y + sum(highs[:k]) + air * k if under else y for k in range(n)]
+            for (back, big, label, _), at, tall in zip(rows, ys, highs):
+                _down([back], at, tall)
+                _down([big], at + over, first)
+                _down([label] if label is not None else [], at + over + first, tall - 2 * over - first)
+            for k, sign in marks:
+                _down([sign], ys[k] + (highs[k] - _high(TITLE)) / 2, _high(TITLE))
             return high(step)
-        self._add("the headline figures", box, [s for r in rows for s in r[:2] if s is not None], high, put)
+        self._add("the headline figures", box, [x for r in rows for x in r[:3] if x is not None] + [x for _, x in marks], high, put)
+        self.parts[-1].sum = "=" in signs
 
     # --------------------------------------------------------------------------------------------------- tables
     def table(self, box, rows, widths=None, total=False, mark=(), size=None, title=""):
@@ -2669,6 +2719,160 @@ def _rule(cell, tag, width, color):
     order = ["lnL", "lnR", "lnT", "lnB"]
     at = sum(1 for el in pr if etree.QName(el).localname in order and order.index(etree.QName(el).localname) < order.index(tag[2:]))
     pr.insert(at, ln)
+
+
+# ------------------------------------------------------------------------------- the sum between headline figures
+_SIGNS = {"+": "+", "-": "\u2212", "\u2212": "\u2212", "\u2013": "\u2212", "x": "\u00d7", "X": "\u00d7", "\u00d7": "\u00d7", "*": "\u00d7", "/": "\u00f7", "\u00f7": "\u00f7", ":": "\u00f7", "=": "="}
+
+
+def _results(signs):
+    """The places of the results among the figures: what follows "=", or the first figure of "135 = 176 - 41"."""
+    if signs.count("=") == 1 and signs[:2] == [None, "="] and len([s for s in signs if s is None]) > 2:
+        return {0}
+    return {sum(x is None for x in signs[:i]) for i, s in enumerate(signs) if s == "="}
+
+
+@dataclass
+class _Term:
+    """A figure of a sum as a range, since what is printed is rounded. kind: "%", "x", "" or a unit such as tonne."""
+    low: float
+    high: float
+    mid: float
+    kind: str
+    cur: str
+    big: bool                   # it says millions or the like
+
+    def __post_init__(self):
+        self.low, self.high = sorted((self.low, self.high))
+
+
+def _strip_faults(cells, signs):
+    """What a reader who works out the sum between the headline figures would find wrong, with both values. Only what is certain: every
+    figure is read in one way, all are in one unit, and no rounding of what is printed explains the difference. Else nothing."""
+    texts = [c[0] for c in cells]
+    figs = [c for c, s in zip(cells, signs) if s is None]
+    if "=" not in signs or any((s is None) == bool(i % 2) for i, s in enumerate(signs)) or signs[-1] is not None:
+        return []
+    comma = _comma_locale("\n".join(c[0] for c in figs))
+    said = _level(" ".join(t for c in figs for t in c))
+    spans = {k for k, pat in {**_SPANS, **_MEASURES}.items() if re.search(rf"(?i)(?<![\w]){'(?:' + pat + ')'}(?!\w)", said)}
+    if comma == 3 or len(spans) > 1 or any(re.search(r"[~<>\u2248\u2264\u2265]", c[0]) or comma and re.search(r"(?<!\d)\d{1,3},\d{3}(?!\d)", _level(c[0])) for c in figs):
+        return []                                                # "18 months" times "EUR 2m a year"
+    read = [_cell_of(t, comma) if s is None else None for t, s in zip(texts, signs)]
+    if any(s is None and (c is None or c.kind != "n" or c.period or not comma and len(_amounts_read(t)) > 1) for t, s, c in zip(texts, signs, read)):
+        return []
+    heads = [[_heading(t) for t in c[1:]] for c in figs]                           # the unit can stand in the words under the figure
+    scales = {next((h.scale for h in hs if h.scale), 0.0) for c, hs in zip([c for c in read if c], heads) if not c.scale and c.unit != "%"}
+    curs = {_cur_code(x) for c, hs in zip([c for c in read if c], heads) for x in ([c.cur] if c.cur else [h.cur for h in hs]) if x}
+    if len(scales) > 1 or any(not _curs_agree(a, b) for a in curs for b in curs):
+        return []
+    sides, start = [], 0
+    for i in [i for i, s in enumerate(signs) if s == "="] + [len(signs)]:
+        sides.append((start, i))
+        start = i + 1
+    out = []
+    for (a, b), (c, d) in zip(sides, sides[1:]):
+        turned = b - a == 1 and d - c > 1                        # 135 = 176 - 41
+        (a, b), (c, d) = ((c, d), (a, b)) if turned else ((a, b), (c, d))
+        if b - a == 1 or scales - {0.0} and {"\u00d7", "\u00f7"} & set(signs[a:b]):
+            continue
+        got, page = _worked_out(read[a:b], signs[a:b]), _term(read[c])
+        if got is None or not _one_unit(got, page) or _meet(got, page):
+            continue
+        if d - c > 1 and ((whole := _worked_out(read[c:d], signs[c:d])) is None or _meet(got, whole)):
+            continue                                             # both sides are sums
+        if not (page.cur or page.big or page.kind) and any(_meet(got, page, by) for by in (100, 0.01, 1e3, 1e-3, 1e6, 1e-6)):
+            continue                                             # its unit may stand elsewhere
+        shown = "".join(f" {x} " if x else _plain(t) for t, x in zip(texts[a:b], signs[a:b]))
+        out.append(f"{shown} is {_as_shown(got.mid, texts[c], read[c], comma)}, the page says {_plain(texts[c])}: correct what is wrong, or show one more decimal where it is rounded")
+    return out
+
+
+def _term(c, step=None):
+    """step: what the last digit is worth, 0 for a count or a figure that is taken as it stands."""
+    by = 0.01 if c.unit in ("%", "pp") else c.scale or 1.0
+    half = (c.step if step is None else step) / 2
+    return _Term((c.raw - half) * by, (c.raw + half) * by, c.raw * by, "%" if c.unit == "pp" else c.unit, c.cur, c.scale > 1)
+
+
+def _worked_out(cells, signs):
+    """The sum from left to right, times and divided by first, as a _Term. None when it can't be worked out for certain."""
+    only_sums = not {"\u00d7", "\u00f7"} & set(signs)
+    whole = [c for c in cells if c is not None and c.raw == int(c.raw) and c.step >= 1]
+    terms = []
+    for c in cells:
+        if c is None:
+            continue
+        step = c.step
+        if c in whole:
+            bare = not (c.unit or c.cur or c.scale)
+            if only_sums:                                        # 100 less 40 is not 63: the figure beside it says how exact they are. Nobody rounds 3 and 4 to get 8
+                step = 0 if abs(c.raw) < 10 else min(x.step for x in whole if x.scale == c.scale)
+            elif bare and abs(c.raw) < 100:
+                step = 0
+        terms.append(_term(c, step))
+    ops = [s for s in signs if s]
+    i = 0
+    while i < len(ops):
+        if ops[i] in "\u00d7\u00f7":
+            joined = (_times if ops[i] == "\u00d7" else _divided)(terms[i], terms[i + 1])
+            if joined is None:
+                return None
+            terms[i:i + 2] = [joined]
+            ops.pop(i)
+        else:
+            i += 1
+    total = terms[0]
+    for op, t in zip(ops, terms[1:]):
+        if total.kind != t.kind or not _one_unit(total, t) or op == "\u2212" and t.high < 0:          # less (41): the brackets may say the same as the sign
+            return None
+        low, high, mid = (total.low + t.low, total.high + t.high, total.mid + t.mid) if op == "+" else (total.low - t.high, total.high - t.low, total.mid - t.mid)
+        total = _Term(low, high, mid, total.kind, total.cur or t.cur, total.big or t.big)
+    return total
+
+
+def _times(a, b):
+    if a.cur and b.cur or {a.kind, b.kind} - {"", "%", "x"}:
+        return None
+    ends = [x * y for x in (a.low, a.high) for y in (b.low, b.high)]
+    return _Term(min(ends), max(ends), a.mid * b.mid, "", a.cur or b.cur, a.big or b.big)
+
+
+def _divided(a, b):
+    if b.cur and not a.cur or not _curs_agree(a.cur, b.cur) or {a.kind, b.kind} - {"", "%", "x"} or b.low <= 0 <= b.high:
+        return None
+    ends = [x / y for x in (a.low, a.high) for y in (b.low, b.high)]
+    return _Term(min(ends), max(ends), a.mid / b.mid, "", "" if b.cur else a.cur, a.big and not b.big)
+
+
+def _one_unit(a, b):
+    """Whether two figures can be compared: 41m beside EUR 176m is money too, 41 beside it may be anything."""
+    if a.cur and b.cur:
+        return _curs_agree(a.cur, b.cur)
+    if (a.kind or b.kind) and (a.cur or b.cur or a.kind != b.kind and {a.kind, b.kind} - {"", "%", "x"}):
+        return False
+    return not (a.cur or b.cur) or a.big == b.big
+
+
+def _meet(a, b, by=1.0):
+    slack = 1e-9 * max(1.0, abs(a.mid), abs(b.mid * by))
+    return a.low <= b.high * by + slack and b.low * by <= a.high + slack
+
+
+def _as_shown(value, text, cell, comma):
+    """The value as this text would write it: 135e6 like "EUR 132m" is "EUR 135m"."""
+    value /= 0.01 if cell.unit in ("%", "pp") else cell.scale or 1.0
+    s = _plain(text)
+    if not (found := re.search(r"([(+\-\u2212]*)(" + _NUMBER + r")\)?", _level(s))):
+        return f"{value:g}"
+    was = found[2]
+    places = len(m[1]) if cell.step < 1 and (m := re.search(r"[.,\u066b](\d+)$", was)) else 0
+    point, group = (",", next((c for c in was[:-places or None] if c in ".' "), " ")) if comma else (".", ",")
+    number = f"{abs(value):,.{places}f}".translate({ord(","): group, ord("."): point})
+    less = "\u2212" if value < 0 and re.search("[1-9]", number) else ""
+    if re.search("[\u0660-\u0669]", s):
+        number = number.translate({ord(str(i)): chr(0x660 + i) for i in range(10)} | {ord("."): "\u066b", ord(","): "\u066c"})
+    return re.sub(r"[()]", "", s[:found.start()] + less + number + s[found.end():]).strip()
 
 
 # --------------------------------------------------------------------------------------------------- figure checks
