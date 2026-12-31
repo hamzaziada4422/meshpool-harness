@@ -79,7 +79,7 @@ def test_one_short_line_beside_a_tall_chart_is_still_called_thin(tmp_path):
     faults, _ = save(d, tmp_path / "s.pptx")
     assert len(faults) == 1 and "fills only about" in faults[0]
     (_, foot), (_, low) = _edges(p.slide, "Chart"), _edges(p.slide, "Panel")
-    assert low < foot - 2                                                          # and no tint without words down to its foot
+    assert abs(low - foot) < 0.03                                                  # a panel that ended halfway down looked forgotten
 
 
 ABOVE = {"a strip over a chart and its panel": False, "a chart over a table and its panel": False, "two panels beside a chart": False, "a table over the panel, a chart beside both": True,

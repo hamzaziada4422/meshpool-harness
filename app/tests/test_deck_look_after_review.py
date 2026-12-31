@@ -117,3 +117,18 @@ def test_the_pieces_of_an_arabic_heading_are_one_text_and_two_texts_are_two(tmp_
     box.text_frame.text = "التكلفة ارتفعت في كل عام"
     prs.save(str(tmp_path / "b.pptx"))
     assert over("b.pptx")
+
+
+# ------------------------------------------------------------------------------------------------------------- pages
+def test_the_last_page_of_next_steps_is_not_called_empty_and_an_early_one_is(tmp_path):
+    def told(last):
+        d = Deck()
+        for i in range(3):
+            p = d.page(f"Leeds costs more than it earns in part {i + 1}", source="June accounts")
+            if i == (2 if last else 1):
+                p.steps(p.body, ("12 May", "Call the bank", "CFO"), ("20 May", "Sign the lease", "COO"), ("1 June", "Move the stock", "Head of stores"))
+            else:
+                p.bars(p.body, YEARS, {"Loss": [2.1, 3.4, 5.2, 9.1]}, title="Loss, EUR m")
+        faults, remarks = save(d, tmp_path / "e.pptx")
+        return [x for x in faults + remarks if "empty" in x]
+    assert told(True) == [] and len(told(False)) == 1

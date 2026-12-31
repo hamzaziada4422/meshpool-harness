@@ -772,10 +772,11 @@ class Deck:
         self._limits = parsed
 
     def _reader_advice(self):
-        """What a reader of a screen deck would stumble on. Silent on a sheet, a hidden slide, and when in doubt."""
-        if W < H:
-            return []
+        """What a reader of a screen deck would stumble on, and what the parts themselves found on every paper. Silent on a hidden slide, and
+        when in doubt."""
         pages = [p for p in self.pages if not p.cover and p.slide._element.get("show") not in ("0", "false")]
+        if W < H:                                            # a sheet is read in the hand: how much a page says or leaves white is its own affair
+            return [(p.n, what) for p in pages for what in dict.fromkeys(p.remarks)]
         out, kinds = [], set()
 
         def say(n, kind, what):
@@ -804,9 +805,8 @@ class Deck:
             losers = _more_than_the_only_loser(p)
             if losers:
                 say(p.n, "only", f"the title says one alone loses, and the page shows a loss for {' and '.join(losers)}")
-            if p.empty > 0.38:
-                cure = next((_ROOM_LEFT[kind] for kind, _, _ in p.made if kind in _ROOM_LEFT), "a table or chart in place of the panels, or join it with another page; more words are no cure")
-                say(p.n, "empty", f"the lower {p.empty:.0%} of the page is empty: {cure}")
+            if p.empty > 0.38 and not _closes(p):
+                say(p.n, "empty", f"the lower {p.empty:.0%} of the page is empty: {_room_left(p)}")
             for what in p.remarks:
                 say(p.n, what, what)
         for n, what in _same_shape_remarks(pages, [p.n for p in self.pages if p.cover]):
@@ -1838,7 +1838,7 @@ class Part:
         self.what, self.slot, self.shapes, self.high, self.put, self.most, self.flex = what, slot, shapes, high, put, most or high, flex
         self.y, self.h = slot.y, slot.h if flex else high(0)
         self.table = self.sum = self.pane = False            # sum: headline figures with "=" between them; pane: a tinted panel, which reaches as far down as what stands beside it
-        self.again = None
+        self.again, self.linked = None, False                # linked: a panel whose points explain the exhibit beside it
 
     def table_args(self, table_step):
         return (table_step,) if self.table and table_step is not None else ()
@@ -1948,9 +1948,8 @@ class Tree:
         if self.way == "side":
             led, panes = self._led()
             low = max(k.put(step, y, h, table_step) for k in led)
-            for k in panes:                                                     # down to the foot of its neighbour, unless most of it would be bare
-                own, most = k.high(step, table_step), k.most(step, table_step)
-                k.put(step, y, max(own, low if most >= 0.5 * low else most), table_step)
+            for k in panes:                                                     # down to the foot of its neighbour on every page: one that ends sooner here and later there looks like a slip
+                k.put(step, y, max(k.high(step, table_step), low), table_step)
             return max(p.y + p.h for p in self.parts) - y
         each, most = [k.high(step, table_step) for k in self.kids], [k.most(step, table_step) for k in self.kids]
         for takes in ([k.flex() for k in self.kids], [True] * len(self.kids)):          # charts first, then rows and lines get air
@@ -2100,6 +2099,8 @@ class Page:
         if self.cover:
             return
         bare = "the lower part of the page is empty: add the chart or table that proves the title, or join this page with another; more words are no cure"
+        if [kind for kind, _, _ in self.made] == ["table"]:
+            bare = f"the lower part of the page is empty: {_ROOM_LEFT['table']}"
         if not self.parts:
             if not slots:
                 self.fault("there is nothing under the title")
@@ -2107,7 +2108,7 @@ class Page:
                 self.empty = 1 - held
                 self.fault(bare)
             return
-        whole = {"timeline", "compare", "reasons", "case"} & {k for k, _, _ in self.made} or any(p.what.startswith("the steps") for p in self.parts)      # three dates or one choice can be all there is to show
+        whole = {"timeline", "compare", "reasons", "case", "plan"} & {k for k, _, _ in self.made} or any(p.what.startswith("the steps") for p in self.parts) or _closes(self)      # three dates or one choice can be all there is to show
         if not self.source and (any(p.what.startswith(("the chart", "the table", "the headline")) for p in self.parts)
                                 or any(re.search(r"\d", c[0]) for kind, _, given in self.made if kind == "case" for c in given["results"])):
             self.fault('the page has figures and no source: d.page("...", source="Management accounts, November 2026")')
@@ -2171,7 +2172,9 @@ class Page:
     def _sums_up(self, p):
         """Whether this panel stands under the page as a summary: something other than panels is above it. What is also above the chart
         or table at its side, as a strip of figures is, belongs to both. Reasons or a case may stand under figures or a line of words, which
-        lead up to them, and not under an exhibit."""
+        lead up to them, and not under an exhibit. An upright sheet has no room beside a chart, so its points and its reasons stand under it."""
+        if W < H and (not p.pane or p.linked):
+            return False
         def over(q, r):
             return q.slot.y < r.slot.y - 0.05 and min(q.slot.x + q.slot.w, r.slot.x + r.slot.w) - max(q.slot.x, r.slot.x) > 0.05
 
@@ -2276,7 +2279,7 @@ class Page:
         shapes, wide, side = [back, *heads, *said], *((0.25 * UNIT, 0.38 * UNIT) if W > H else (0.2, 0.3))         # wide: of a circle; side: from its edge to the words
 
         def tall(step):
-            return [_lines(t, sizes[step], inner.w - side * (k in dots)) * _high(sizes[step]) for k, t in enumerate(points)]
+            return [_lines(t, sizes[step], inner.w - side * bool(dots)) * _high(sizes[step]) for t in points]
 
         def number(k, at):
             dot = dots[k] = self._plain_shape(MSO_SHAPE.OVAL, Box(inner.x + inner.w - wide if box.rtl else inner.x, inner.y, wide, wide), DARK, "Number")
@@ -2286,7 +2289,8 @@ class Page:
             _fill(frame.paragraphs[0], str(at), LABEL, self.deck._on(DARK), True)
             frame.paragraphs[0].alignment = PP_ALIGN.CENTER
             said[k]._element.addprevious(dot._element)                              # read out before its point
-            _place(said[k], Box(inner.x + (0.0 if box.rtl else side), inner.y, inner.w - side, 0.3))
+            for shape in said:                                                      # a point without a number starts on the same line
+                _place(shape, Box(inner.x + (0.0 if box.rtl else side), inner.y, inner.w - side, 0.3))
             shapes.append(dot)
 
         def lead(gap):
@@ -2316,7 +2320,7 @@ class Page:
             _down([back], y, h)
             return h
         self._add(f"the panel {_plain(head or points[0])[:40]!r}", box, shapes, high, put, lambda step: high(step, apart))
-        self.parts[-1].pane = True
+        self.parts[-1].pane, self.parts[-1].linked = True, numbered
         self.points += [functools.partial(number, k) for k in range(n)] if numbered else []
 
     def reasons(self, box, *items):
@@ -6875,7 +6879,38 @@ def _chart_amount_shown(v, title, refs):
 
 
 _ROOM_LEFT = {"reasons": "say under each claim what proves it, in a sentence or two, and beside the reasons what the reader has to decide",
-              "case": "a further result with its figure, or a chart of what changed beside the case"}
+              "case": "a further result with its figure, or a chart of what changed beside the case",
+              "plan": "join it with another page, or show beside the plan what it rests on",
+              "compare": "join it with another page, or say beside the table what decides the choice",
+              "steps": "join it with another page",
+              "timeline": "join it with another page",
+              "table": "say beside the table what follows from it, or join it with another page"}
+
+
+_A_DATE = re.compile(rf"(?<!\w)(?:{_MONTH})(?!\w)|\bQ[1-4]\b|\b20\d\d\b|\b\d{{1,2}}[./]\d{{1,2}}\b|(?i:\bweek\b|\bwoche\b|\bsemaine\b|\bsemana\b)|أسبوع")
+
+
+def _closes(page):
+    """Whether this is the last page and holds only the next steps, as a table or as steps: three of them are enough to end on."""
+    shown = [p for p in page.deck.pages if p.slide._element.get("show") not in ("0", "false")]
+    if len(shown) < 3 or shown[-1] is not page or len(page.made) != 1:
+        return False
+    kind, _, given = page.made[0]
+    if kind == "table":                                      # one column of dates, and no figures
+        cells = [[str(c).strip() for c in row] for row in given["rows"][1:]]
+        dated = [c for c in range(min(map(len, cells), default=0)) if all(_A_DATE.search(row[c]) for row in cells)]
+        return bool(dated) and not any(re.search(r"\d", t) for row in cells for c, t in enumerate(row) if c not in dated)
+    return kind in ("steps", "timeline", "plan")
+
+
+def _room_left(page):
+    """What would fill the lower part of this page, by what stands on it."""
+    kinds = [kind for kind, _, _ in page.made]
+    if "panel" in kinds and any(_ALIKE.get(kind) == "chart or table" for kind in kinds):
+        return "join it with another page; more words are no cure"
+    return next((_ROOM_LEFT[kind] for kind in kinds if kind in _ROOM_LEFT), "a table or chart in place of the panels, or join it with another page; more words are no cure")
+
+
 _WORDED = ("text", "bullets", "panel", "reasons", "case", "steps", "timeline")      # the parts that are words to read
 
 
@@ -7027,7 +7062,7 @@ def _same_shape_remarks(pages, breaks=()):
         if again:
             again.sort(key=lambda p: p.n)
             remarks.append((again[0].n, f"slides {', '.join(str(p.n) for p in hold)} have the same shape: rebuild {' and '.join(str(p.n) for p in again)} as the "
-                                        "message asks and unlike the pages beside it: a wide chart over its reasons in a row, words left and chart right, two charts side by side"))
+                                        "message asks and unlike the pages beside it: words left and chart right, one chart over the whole width, two charts side by side"))
     return remarks
 
 
