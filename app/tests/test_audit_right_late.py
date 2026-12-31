@@ -163,3 +163,13 @@ def test_a_tolerance_has_nothing_to_do_with_a_price_of_the_same_size(tmp_path):
 
 def test_a_tolerance_kept_as_an_input_makes_nothing_fit(tmp_path):
     assert told(tmp_path, with_tolerance("Inputs!$B$7", [("Tolerance of the checks", .01, "Rounding")])) == []
+
+
+# ---------------------------------------------------------------- an input that says it is there to be read
+@pytest.mark.parametrize("note", ["Club list (for information)", "Liste des clubs (pour information)"])
+def test_an_input_for_information_is_not_asked_about(note, tmp_path):
+    assert told(tmp_path, with_tolerance("0.01", [("Clubs", 14, note)])) == []
+
+
+def test_an_input_that_nothing_uses_is_still_asked_about(tmp_path):
+    assert [(r, w, level) for r, w, level, _ in told(tmp_path, with_tolerance("0.01", [("Clubs", 14, "Club list")]))] == [("dead_input", "Inputs!B7", "question")]

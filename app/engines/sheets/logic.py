@@ -2085,7 +2085,7 @@ _GROUP = W._phrases("group|consolidated|consolidation|combined|elimination|group
 _MOVES = W._phrases("addition|disposal|dividend|repayment|drawdown|depreciation|receipt|payment|new loan|write off|distribution|acquisition|cession|encaissement|decaissement|اضافات|استبعادات|توزيعات")
 _MEASURED = W._phrases("reported|average|audited|statement|annual report|calculated|derived|actual|historical|market|bloomberg|weighted|contract|agreement|invoice|bank|moyenne|contrat|calcule|"
                        "متوسط|فعلي|عقد|محسوب|user|request|client|brief|solved|goal seek|implied|break even|breakeven")
-_REFER = W._phrases("reference|for information|memo|peer|comparable|not used|market data|benchmark|context|pour memoire|للعلم|مرجع|sensitivity|tornado|inflation|market growth|industry growth")
+_REFER = W._phrases("reference|for information|memo|peer|comparable|not used|market data|benchmark|context|pour memoire|pour information|للعلم|مرجع|sensitivity|tornado|inflation|market growth|industry growth")
 _MEET = ((W._phrases("total source|source total|total des ressource|total ressource|اجمالي المصادر|مصادر التمويل"), W._phrases("total use|use total|total des emploi|total emploi|اجمالي الاستخدامات"), "Sources and uses"),
          (W._phrases("total asset|total actif|total de l'actif|اجمالي الاصول|مجموع الاصول"),
           W._phrases("total liabilities and equity|total equity and liabilities|total liability and equity|total equity and liability|total passif|total du passif|اجمالي الخصوم وحقوق الملكية|مجموع الخصوم وحقوق الملكية"),
