@@ -2135,6 +2135,9 @@ class _More:
         if self.rows:
             said.append("each period has a row of its own here, so the new one has, too, and what adds them up reads it: "
                         + ", ".join(f"{c.parent.title}!{'row' if o == 'row' else 'column'} {R.name_of(o, c.row if o == 'row' else c.column)} ({name})" for c, o, name in self.rows))
+        mixed = self._mixed()
+        if mixed:
+            said.append("rest on the new end and on the period before it at once, through the cells above, so change what is named after the old period or point it on: " + self._pairs(mixed, 8))
         if self.names:
             said.append("names that read the last period or are new: " + ", ".join(self.names.values()))
         if self.counts:
@@ -2152,6 +2155,23 @@ class _More:
             said.append(f"{len(self.unknown)} formula{'s' if len(self.unknown) > 1 else ''} could not be worked out here, so look at them in Excel: "
                         + ", ".join(f"{t}!{R.name_of('col', c)}{r}" for t, r, c in self.unknown[:6]))
         return said + list(dict.fromkeys(self.told))
+
+    def _mixed(self) -> dict:
+        """The first formulas that bring together what moved on to the new end and what stayed: a terminal value of 2030 with the discount factor of 2031."""
+        def onward(cells):
+            keys = [k for c in cells for k in [self._key(c)] if k in self.b.cells]
+            return {*keys, *(getattr(y, "key", y) for y in self.b.after(keys))}
+        old = [c for c, _ in self.stays.values() if self._key(c) in self.b.cells and not self.home(self.b.cells[self._key(c)], self.group)]
+        if not old or not self.reads:
+            return {}
+        a, z, out = onward(old), onward([c for c, _ in (*self.reads.values(), *self.ranges.values())]), {}
+        for key in a & z:
+            x = self.b.cells[key]
+            reads = {y.key for y in self.b.reads(x)}
+            if reads & (a - z) and reads & (z - a) and not is_check(x):
+                cell = self.wb[x.sheet]._cells[x.r, x.c]
+                out[id(cell)] = (cell, self.label(cell))
+        return out
 
     def _reads_group(self, cell) -> bool:
         ps = pieces(_raw(cell.value), cell.parent.title)
