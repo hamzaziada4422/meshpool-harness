@@ -7265,7 +7265,7 @@ def _nearest_by_name(out, known):
             top = max(best, key=lambda b: b[:4])
             if len({b[4].place for b in best if b[:2] == top[:2]}) == 1:
                 f = top[4]
-                t.should, t.why = f.shown, f'{_file_said(f.file)} has {_worth_said(f)} under that name: {f.place}, "{f.quote[:120]}"'
+                t.doubt, t.why = f, f'it may be the figure of {_file_said(f.file)}, {f.place}, "{f.quote[:120]}"'
                 if _near(abs(x.value), abs(f.value), x.step, f.step) in ("same", "close"):          # the figure is right, and only its name is short
                     t.why = f'{_file_said(f.file)} has this figure, but does not say in full what it is: {f.place}, "{f.quote[:120]}". Name it as the source does'
 

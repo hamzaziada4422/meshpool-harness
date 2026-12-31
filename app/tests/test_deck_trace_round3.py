@@ -455,3 +455,9 @@ def test_the_sum_of_the_writer_and_the_rows_of_one_table_need_no_source(here):
     rows = [["Site", "2025"], ["Lyon", "88.4"], ["Metz", "43.9"], ["Total", "152.3"]]
     t = _trace({}, ("table", "Sales, EUR m", rows))
     assert [x.item.shown for x in t.wrong] == ["152.3"], [(x.item.shown, x.state, x.why) for x in t.found]
+
+
+def test_a_line_under_the_same_name_is_a_place_to_look_and_no_value_to_put_in(here):
+    t = _trace({"n.md": "The members of the Surat and Thane branches are 49% of all.\n"}, ("words", ["Surat and Thane have 67% of the members"]))
+    assert not t.wrong and [x.item.shown for x in t.untraced] == ["67%"]
+    assert t.found[0].why.startswith("it may be the figure of n.md, line 1") and not t.found[0].should, t.found[0].why
