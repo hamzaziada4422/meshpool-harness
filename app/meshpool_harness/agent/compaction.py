@@ -58,19 +58,28 @@ def rolling(has_previous: bool = False) -> bool:
         return v == "1"
     return bool(has_previous)
 
-USER_MARK = "[What the user said after the task, word for word (newest last). These still apply:]"
+USER_MARK = "[What the user said after the task"         # how the heading starts, in the notes of older versions too
 USER_END = "[End of the user's words]"
+USER_CUT = " [... the middle of this message is left out ...] "
+
+
+def _words_before(previous: str) -> tuple[list, int]:
+    """(the user's messages an earlier note kept, how many there were by then)."""
+    m = re.search(r"^" + re.escape(USER_MARK) + r"(.*)\n", previous, re.M)
+    if not m:
+        return [], 0
+    kept = [x for x in ("\n" + previous[m.end():].split(USER_END, 1)[0].strip("\n")).split("\n- ") if x.strip()]
+    n = re.search(r"(\d+) of (\d+) messages", m.group(1))
+    return kept, max(len(kept), int(n.group(2)) if n else 0)
 
 
 def user_words(middle: list, previous: str = "", budget: int = 8000) -> str:
     """The user's own messages from the steps being summarized (corrections, added requirements, "use revision R2"),
-    word for word, with those an earlier note kept. The newest are kept first when they do not all fit; one that alone
-    is too long keeps its head and tail. Meshpool's own notes are not the user's words (MP-03)."""
-    old = []
-    if previous and USER_MARK in previous:
-        blk = previous.split(USER_MARK, 1)[1].split(USER_END, 1)[0]
-        old = [x for x in ("\n" + blk.strip("\n")).split("\n- ") if x.strip()]
-    said = []
+    word for word, with those an earlier note kept. When they do not all fit, the long ones are cut to their beginning
+    and end first, so that a pasted list never takes the room of the short ones; after that the newest are kept, and the
+    heading says how many of how many are there. Meshpool's own notes are not the user's words (MP-03)."""
+    said, before = _words_before(previous)
+    total = before
     for m in middle:
         if m.get("role") != "user":
             continue
@@ -78,17 +87,37 @@ def user_words(middle: list, previous: str = "", budget: int = 8000) -> str:
         if not t or t.lstrip("\u200b").startswith(("[meshpool]", MARK)) or re.match(r"\[\d+ earlier messages", t):
             continue
         said.append(t.split("\n\n\u200b")[0].replace("\n", " "))
-    items, left = [], budget
-    for t in reversed(old + said):
-        if left <= 200:
-            break
-        if len(t) > left:
-            t = t[:left // 2 - 10] + " ... " + t[-(left // 2 - 10):]
-        items.append(t)
-        left -= len(t) + 3
-    if not items:
+        total += 1
+    if not said:
         return ""
-    return USER_MARK + "\n" + "\n".join("- " + t for t in reversed(items)) + "\n" + USER_END
+    share = max(200, budget // 8)                              # what a message that is cut may take
+    size = [min(len(t), share) for t in said]
+    room = budget - sum(n + 3 for n in size)
+    for i in sorted(range(len(said)), key=lambda i: len(said[i])):       # whole where there is room, the shortest first
+        if len(said[i]) - size[i] <= room:
+            room -= len(said[i]) - size[i]
+            size[i] = len(said[i])
+    keep = set(range(len(said)))
+    if room < 0:                                               # still too much: the newest, the cut ones in a quarter
+        cut = [i for i in keep if size[i] < len(said[i])]
+        left = budget - min(budget // 4, sum(size[i] + 3 for i in cut))
+        whole, keep = keep - set(cut), set()
+        for some in (whole, cut):
+            for i in sorted(some, reverse=True):
+                if size[i] + 3 <= left:
+                    keep.add(i)
+                    left -= size[i] + 3
+            left = budget - sum(size[i] + 3 for i in keep)
+    items, half = [], (share - len(USER_CUT)) // 2
+    for i in sorted(keep):
+        t = said[i]
+        items.append(t if size[i] == len(t) else t[:half] + USER_CUT + t[-half:])
+    if len(items) == total:
+        head = (", newest last. Long ones are cut where it says so" if any(USER_CUT in t for t in items)
+                else ", word for word (newest last)")
+    else:
+        head = f", newest last: {len(items)} of {total} messages, the others did not fit"
+    return USER_MARK + head + ". These still apply:]\n" + "\n".join("- " + t for t in items) + "\n" + USER_END
 
 
 _FACT_HEADS = ("Files changed: ", "Commands run: ", "Commands that failed: ", "Plan at that point: ", "Figures and sources: ")
