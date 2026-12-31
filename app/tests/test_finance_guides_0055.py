@@ -98,6 +98,27 @@ def test_every_input_shows_where_it_comes_from_and_the_parts_named_for_it_are_th
     assert red and all(c.endswith("B3261E") for c in red)                                      # one that fails is red, as the page says
 
 
+def test_the_reply_can_be_passed_on_and_asks_what_matters_most():
+    """Readers who opened finished work cold (31 Dec 2026): the figures were right, but the open point that mattered most was mentioned in
+    passing without its size, no table could be pasted, the harsher basis of the workbook was left out, a recommendation had no
+    terms, and totals stood only as their parts. Said once, in the order it is written, for every finance job and not only for a workbook."""
+    text = _body("finance-work")
+    assert re.findall(r"^## (.+)$", text, re.M)[-1] == "The reply"
+    reply = text.split("\n## The reply\n", 1)[1]
+    steps = re.findall(r"^\d\. (.+)$", reply, re.M)
+    assert len(steps) <= 4 and len(reply) < 1100, (len(steps), len(reply))                      # an order to follow, not a list of warnings
+    for step, words in zip(steps, (("answer", "amount", "how long", "price", "conditions"), ("three", "table", "totals", "net"),
+                                   ("low and high", "depends on most", "turns", "harsher"), ("open question", "becomes", "ask"))):
+        assert all(w in step for w in words), (step, words)
+
+
+def test_a_case_does_not_take_a_cost_twice_and_a_ratio_is_not_an_amount():
+    text = _body("finance-work")
+    cases = text.split("2. `excel_cases`", 1)[1].split("\n## ", 1)[0]
+    assert "base" in cases and "already" in cases
+    assert re.search(r"^- .*[Rr]atios? .*amounts?", text.split("## Then make the files", 1)[1].split("\n## ", 1)[0], re.M)
+
+
 def test_a_command_shows_every_page_whole(tmp_path):
     """A command's output is shown up to a limit, with the middle cut out: of excel-model a chat saw the first section and the last
     two, without a word on inputs or formulas (stand-in, 31 Dec 2026). A longer page lies there in parts, each naming the next."""
