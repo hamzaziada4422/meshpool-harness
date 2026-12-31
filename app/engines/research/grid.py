@@ -162,7 +162,12 @@ def _answer(client, model, question: str, corpus: Corpus, allowed: set, k: int, 
         refused = refused or (cell if cell.state == "failed" else None)
     if refused:
         return refused
-    left = [f"{corpus.sources[s].title}, {u}" for s in allowed if s in corpus.sources for u in corpus.sources[s].unread]
+    return _absent(corpus, allowed, cell)
+
+
+def _absent(corpus: Corpus, sources, cell: Cell) -> Cell:
+    """No answer in what was read: "not found" only when no part of these documents is unread."""
+    left = [f"{corpus.sources[s].title}, {u}" for s in sources if s in corpus.sources for u in corpus.sources[s].unread]
     return Cell(UNREAD, [], False, "not read: " + "; ".join(left), "unread") if left else cell
 
 
@@ -253,7 +258,7 @@ class Kept:
 
     def _at(self, sources: list[str], question: str) -> Path:
         texts = [(self.corpus.sources[s].sha, self.corpus.sources[s].unread) for s in sources]
-        return self.folder / (sha1(repr((1, texts, question)).encode("utf-8")).hexdigest() + ".json")
+        return self.folder / (sha1(repr((2, texts, question)).encode("utf-8")).hexdigest() + ".json")
 
     def get(self, sources: list[str], question: str) -> Cell | None:
         from meshpool_harness import fsio
@@ -577,7 +582,7 @@ def _taken(a, g: Grid, c: Corpus, rows: dict, at: dict, kept: Kept, root: Path) 
             return [f"{who}: not taken, [{g.questions[b].split(':')[0]}] has to be answered first"]
         asked += f"\n\n[{g.questions[b].split(':')[0]}] was answered before from the same documents: {base.answer}"
     if not answer:
-        cell = Cell(NOT_FOUND, [], False, "the agent read the file and found no answer")
+        cell = _absent(c, [sid], Cell(NOT_FOUND, [], False, "the agent read the file and found no answer"))
     else:
         mine = [p for p in c.passages.values() if p.source_id == sid]
         pairs = [([p.id], p.text) for p in mine] + [([p.id, n.id], p.text + " " + n.text) for p, n in zip(mine, mine[1:])]
@@ -609,6 +614,8 @@ def as_text(t: Table, values: dict | None = None) -> str:
                                               str((values or {}).get((i, j), "worked out in the workbook"))) or "open").replace("|", "/"))
         lines.append(f"| {lab} | " + " | ".join(said) + " |")
     why = [f"- {g.rows[i]}, {g.questions[j]}: {x.note}" for (i, j), x in sorted(g.cells.items()) if x.state in ("failed", "unread") and x.note]
+    told = "\n".join(why)
+    why += [f"- {u}, not read" for s in t.sources for u in (f"{c.sources[s].title}, {u}" for u in c.sources[s].unread) if u not in told]
     lines += ["", "Say these to the person, nothing of it is in the table:", *why, *(f"- {x}" for x in t.left)] if why or t.left else []
     return "\n".join(lines)
 
