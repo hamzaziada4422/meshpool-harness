@@ -19,6 +19,7 @@ from pptx.oxml.ns import qn
 from pptx.util import Inches
 
 from engines.forge import edits
+from meshpool_harness import convert_notes as CN
 from meshpool_harness.agent import office_mcp_server as S
 
 sys.path.insert(0, str(Path(S.__file__).parents[2] / "defaults" / "skills" / "slides"))
@@ -287,3 +288,43 @@ def test_a_chart_that_reads_a_file_elsewhere_and_a_diagram_are_named_not_half_ch
     assert list(chart_of(folder / "costs.pptx").plots[0].categories) == ["Rent", "Wages", "Transport"]
     stuck = said.partition("can't be changed here, so left as they were: ")[2]
     assert all(x in stuck for x in ("Rent", "Wages", "Costs, EUR", "Sign the lease")) and "no translation" not in said
+
+
+# ------------------------------------------------------------------------------------------------ a workbook as a PDF
+
+def pdf(path, *lines):
+    from reportlab.pdfgen.canvas import Canvas
+    c = Canvas(str(path))
+    for page in lines:
+        for i, line in enumerate(page):
+            c.drawString(72, 700 - 20 * i, line)
+        c.showPage()
+    c.save()
+    return path
+
+
+def test_figures_drawn_as_hashes_in_a_pdf_are_told(folder):
+    book(folder, "North", 1204500.5, '"EUR" #,###.00')
+    said = CN.too_narrow(folder / "plan.xlsx", pdf(folder / "plan.pdf", ["North ###", "South ###"], ["Total 5"], ["East ###"]))
+    assert said.startswith("3 figures in it can't be read") and "pages 1, 3," in said and "Widen the columns" in said
+    assert CN.too_narrow(folder / "plan.xlsx", pdf(folder / "plan.pdf", ["North 1,204,500.50"])) == ""
+    assert CN.too_narrow(folder / "note.docx", pdf(folder / "note.pdf", ["### a heading"])) == ""
+
+
+@pytest.mark.parametrize("own, fmt", [("###", "General"), ("Section ### 4", "General"), ('=REPT("#",5)', "General"),
+                                      (4, '0" ###"')])
+def test_a_workbook_that_shows_hashes_by_itself_raises_nothing(folder, own, fmt):
+    book(folder, "Mark", own, fmt)
+    assert CN.too_narrow(folder / "plan.xlsx", pdf(folder / "plan.pdf", ["Mark ###"])) == ""
+
+
+def test_a_real_conversion_of_narrow_columns_says_it_and_leaves_the_workbook_alone(folder):
+    if not S._soffice():
+        pytest.skip("no LibreOffice here")
+    book(folder, "North", 1204500.5, '"EUR" #,##0.00')
+    was = (folder / "plan.xlsx").read_bytes()
+    said, failed = S.convert_document("plan.xlsx")
+    assert not failed and "Saved: " in said and "1 figure in it can't be read: it stands as ### on page 1" in said
+    assert (folder / "plan.xlsx").read_bytes() == was
+    edit("plan.xlsx", {"op": "set_column_width", "sheet": "Plan", "column": "B", "width": 30})
+    assert "###" not in S.convert_document("plan.xlsx")[0]

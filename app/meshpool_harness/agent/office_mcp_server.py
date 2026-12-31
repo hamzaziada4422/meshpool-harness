@@ -3962,7 +3962,7 @@ def convert_document(path: str, to: str = "pdf", output: str | None = None):
         scan = _csv_scan(src, Path(dst))
         if scan:
             return _capped(f"Saved: {dst}\n{scan}", src, "convert"), False
-    lost = convert_notes.left_out(src, to)
+    lost = " ".join(x for x in (convert_notes.left_out(src, to), convert_notes.too_narrow(src, Path(dst))) if x)
     return f"Saved: {dst}" + (f"\nTell the user: {lost}" if lost else ""), False
 
 
