@@ -201,15 +201,31 @@ def _move(text: str, host: str | None, sheet: str, rows: Map, tops=None) -> str:
     return _REFS.sub(sub, text)
 
 
-def _resheet(text: str, old: str, new: str | None) -> str:
-    """`text` with references to sheet `old` renamed, or broken when new is None."""
+def _resheet(text: str, old: str, new: str | None, order=()) -> str:
+    """`text` with references to sheet `old` renamed, or broken when new is None. order: the sheets with `old` still
+    among them; one that ended a range of sheets (Q1:Q4!B2) hands over to the next one inside it, as in Excel."""
+    order = [str(t) for t in order]
+
+    def through(pre, ref):
+        ends = [x.replace("''", "'") for x in (pre[1:-1] if pre.startswith("'") else pre).split(":")]
+        if len(ends) != 2 or not any(_same(e, old) for e in ends):
+            return pre + "!" + ref
+        if new is None:
+            at = [next((i for i, t in enumerate(order) if _same(t, e)), None) for e in ends]
+            if None in at or at[0] == at[1]:
+                return BROKEN
+            k = 0 if _same(ends[0], old) else 1
+            ends[k] = order[at[k] + (1 if at[1 - k] > at[k] else -1)]
+        else:
+            ends = [new if _same(e, old) else e for e in ends]
+        if _same(*ends):
+            return quoted(ends[0]) + "!" + ref
+        plain = not pre.startswith("'") and all(re.fullmatch(r"[^\W\d][\w.]*", e) for e in ends)
+        return (":".join(ends) if plain else quoted(":".join(ends))) + "!" + ref
+
     def sub(m):
         if m.group("through"):                                                       # Q1:Q4!B2 follows a new name of either end
-            pre = m.group("through")[:-1]
-            ends = [x.replace("''", "'") for x in (pre[1:-1] if pre.startswith("'") else pre).split(":")]
-            if len(ends) != 2 or not any(_same(e, old) for e in ends):
-                return m.group(0)
-            return BROKEN if new is None else quoted(":".join(new if _same(e, old) else e for e in ends)) + "!" + m.group(0)[len(pre) + 1:]
+            return through(m.group("through")[:-1], m.group(0)[len(m.group("through")):])
         if m.group("skip") or not m.group("sheet") or not _same(_sheet_of(m), old):
             return m.group(0)
         return BROKEN if new is None else quoted(new) + "!" + m.group(0)[len(m.group("sheet")):]
@@ -1016,14 +1032,14 @@ def rename_sheet(wb, ws, new: str) -> int:
 def remove_sheet(wb, ws) -> tuple[int, list[str]]:
     """Take a sheet out as Excel does: formulas that read it show #REF!, never a sheet that is not there."""
     title, tables = ws.title, [t.displayName for t in ws.tables.values()]
-    active = wb.active
+    active, order = wb.active, list(wb.sheetnames)
     wb.remove(ws)
     wb.active = wb.worksheets.index(active) if active in wb.worksheets else next(
         (i for i, w in enumerate(wb.worksheets) if w.sheet_state == "visible"), 0)
     rx = re.compile(_NAMED.format("|".join(map(re.escape, tables))), re.I) if tables else None
 
     def fn(text, host, cell, _sqref):
-        text = _resheet(text, title, None)
+        text = _resheet(text, title, None, order)
         if rx is not None and (cell is not None or host is None):
             parts = re.split(r'("(?:[^"]|"")*")', text)
             text = "".join(x if i % 2 else rx.sub(BROKEN, x) for i, x in enumerate(parts))

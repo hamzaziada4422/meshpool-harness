@@ -64,6 +64,20 @@ def test_a_cell_read_through_other_sheets_is_not_talked_about(tmp_path):
     assert "several sheets" not in edit(p, ins("C", "Q3")) and at(p, "B1") == "=SUM(Q1:Q2!C2)"
 
 
+@pytest.mark.parametrize("f, step, want", [
+    ("=SUM(Q1:Q3!C2)", {"op": "rename_sheet", "sheet": "Q3", "name": "Third"}, "=SUM(Q1:Third!C2)"),
+    ("=SUM(Q1:Q3!C2)", {"op": "rename_sheet", "sheet": "Q3", "name": "Q 3's"}, "=SUM('Q1:Q 3''s'!C2)"),
+    ("=SUM('Q1:Q3'!C2)", {"op": "rename_sheet", "sheet": "Q2", "name": "Mid"}, "=SUM('Q1:Q3'!C2)"),
+    ("=SUM(Q1:Q3!C2)", {"op": "delete_sheet", "sheet": "Q3"}, "=SUM(Q1:Q2!C2)"),               # the range of sheets ends at the next one
+    ("=SUM('Q1:Q3'!C2)", {"op": "delete_sheet", "sheet": "Q1"}, "=SUM('Q2:Q3'!C2)"),
+    ("=SUM(Q2:Q3!C2)", {"op": "delete_sheet", "sheet": "Q2"}, "=SUM('Q3'!C2)"),
+])
+def test_a_range_of_sheets_follows_its_ends(tmp_path, f, step, want):
+    p = book(tmp_path, [[f]], Q1=LINES, Q2=LINES, Q3=LINES)
+    edit(p, step)
+    assert at(p, "A1") == want
+
+
 # ---------------------------------------------------------------- tables
 def orders(wb, ws):
     ws.add_table(Table(displayName="Orders", ref="A1:D3"))
