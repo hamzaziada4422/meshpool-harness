@@ -102,9 +102,11 @@ def _lines(text, size, width, bold=False):
 
 
 def _held(text):
-    """A minus stays with its figure and a figure with its unit or currency, wherever the line breaks: "-4.3%", "EUR 16.2 m"."""
+    """A minus stays with its figure, a figure with its unit or currency and a day with its month, wherever the line breaks:
+    "-4.3%", "EUR 16.2 m", "28 November", "November 28"."""
     text = re.sub(r"(?<![\w.,)\-\u2212])-(?=(?:[A-Z]{0,3}[$€£])?\d)", "\u2212", str(text))
     text = re.sub(r"\b([A-Z]{3}) (?=[\u2212(]?\d)", "\\1\u00a0", text)
+    text = _DAY_FIRST.sub("\\1\u00a0", _DAY_LAST.sub("\\1\u00a0", text)) if " " in text else text
     return re.sub(r"(?<=\d) (?=(?:m|bn|k|x|bps|million|billion)\b|%)|(?<=\d)(?<!\d{4}) (?=\d{3}(?!\d))", "\u00a0", text)
 
 
@@ -116,6 +118,14 @@ WORDS = {"PASS": "passes", "FAIL": "fails", "TRUE": "yes", "FALSE": "no", "True"
 
 TIME = re.compile(r"\d|^(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)|^(?:ال)?(?:يناير|فبراير|مارس|[أا]بريل|مايو|يونيو|يوليو|[أا]غسطس|سبتمبر|"
                   r"[أا]كتوبر|نوفمبر|ديسمبر|ربع)", re.I)
+
+# A day and its month in English, French, German and Arabic. Two of the Arabic names used from Iraq to Lebanon have two words.
+_MONTH = (r"(?i:jan(?:uary|uar|vier)?|f[eé]b(?:ruary|ruar)?|f[eé]v(?:rier)?|mar(?:ch|s)?|m[aä]rz|apr(?:il)?|avr(?:il)?|may|mai|june?|juni|juin|jul(?:y|i)?|juil(?:let)?|"
+          r"aug(?:ust)?|ao[uû]t|sep(?:t(?:ember|embre)?)?|o[ck]t(?:ober|obre)?|nov(?:ember|embre)?|d[eé][cz](?:ember|embre)?)|يناير|فبراير|مارس|[أا]بريل|مايو|يونيو|يوليو|"
+          r"[أا]غسطس|سبتمبر|[أا]كتوبر|نوفمبر|ديسمبر|كانون(?=\s(?:الأول|الثاني))|شباط|[آأا]ذار|نيسان|[أا]يار|حزيران|تموز|[آأا]ب|[أا]يلول|تشرين(?=\s(?:الأول|الثاني))")
+_DAY = r"(?:0?[1-9]|[12]\d|3[01]|[1-9١-٩]|[١٢][٠-٩]|٣[٠١])"
+_DAY_FIRST = re.compile(r"(?<![\w.,/])(" + _DAY + r"(?:st|nd|rd|th|er|\.)?) (?=(?:" + _MONTH + r")(?!\w))")
+_DAY_LAST = re.compile(r"(?<!\w)((?:" + _MONTH + r")\.?) (?=" + _DAY + r"(?:st|nd|rd|th)?(?![\w%]|[.,/:]\d| (?:million|billion|bn|m|k)\b))")
 
 
 @dataclass(frozen=True)
