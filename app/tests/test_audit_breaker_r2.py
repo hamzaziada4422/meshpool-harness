@@ -147,7 +147,7 @@ RIGHT = {
 @pytest.mark.parametrize("name", RIGHT)
 def test_a_right_workbook_is_not_called_wrong(tmp_path, name):
     """A question may be right to ask in some of them. A fault goes back to be repaired, and here the repair does the damage."""
-    assert not [f for f in A.told(A.check(tmp_path, RIGHT[name]())) if f["level"] == "fault"]
+    assert not A.told([f for f in A.check(tmp_path, RIGHT[name]()) if f["level"] == "fault"])
 
 
 # ------------------------------------------------------------------------------------------------ slips

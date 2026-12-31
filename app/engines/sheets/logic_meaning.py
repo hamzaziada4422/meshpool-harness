@@ -387,14 +387,9 @@ class Meaning:
             want = says.pop()
             if {f[1], want} == {"MIN", "MAX"} and W._has(text, _LIMITS):
                 continue
-            sure = True
-            if {f[1], want} == {"MIN", "MAX"}:                     # the smallest team that covers every shift is the highest need of them
-                over = [y for y in b.inside(f[2][0]) if y.num][0]
-                sure = bool(W.tokens(b.name(x)) & W.tokens(b.name(over)) or b.kind(x) and b.kind(x) == b.kind(over)) and not W._has(text, _COVERS)
-                if not sure and W._has(text, _COVERS):
-                    continue
-            self.say("label_says", x, f"{x.f[:60]} takes the {_TOOK[f[1]]} of the {'column' if f[2][0][2] != f[2][0][4] else 'row'}", f"Its name says the {_TOOK[want]}", f"Take the {_TOOK[want]}, or correct the name",
-                     level="fault" if sure else "question", fix=f"={want}({x.f.partition('(')[2]}")
+            if {f[1], want} == {"MIN", "MAX"} and W._has(text, _COVERS):      # the smallest team that covers every shift is the highest need of them
+                continue
+            self.say("label_says", x, f"{x.f[:60]} takes the {_TOOK[f[1]]} of the {'column' if f[2][0][2] != f[2][0][4] else 'row'}", f"Its name says the {_TOOK[want]}", "Say which of the two is meant", level="question")
         for x in b.formulas:                                       # "Median" that links the cell named "Mean"
             y = b.cells.get((x.link[1], x.link[2], x.link[3])) if x.link else None
             says, has = ({fn for fn, words in _TAKES.items() if W._has(self._full_name(z), words)} if z is not None else set() for z in (x, y))
@@ -431,7 +426,7 @@ _SAYS = {"average": W._phrases("average balance|average debt|average loan|averag
 _INTEREST = tuple(p for k, ps in W._KINDS if k in ("interest", "interest_income") for p in ps if p != " charge ")
 _NOT = W._phrases("not|no longer|instead of|rather than|unlike|changed from|ne pas|pas|non|au lieu|et non|ليس|بدلا|لا")
 _TAKES = {"MIN": W._phrases("minimum|min|lowest|smallest|trough|minimal|minimale|plus bas|plus faible|الادنى|ادنى|الحد الادنى|اقل"),
-          "MAX": W._phrases("maximum|max|highest|largest|peak|maximal|maximale|plus haut|plus eleve|الاقصى|اقصى|الحد الاقصى|اعلى|ذروة"),
+          "MAX": W._phrases("maximum|max|highest|largest|maximal|maximale|plus haut|plus eleve|الاقصى|اقصى|الحد الاقصى|اعلى|ذروة"),
           "AVERAGE": W._phrases("average|avg|mean|moyen|moyenne|متوسط|المتوسط"), "MEDIAN": W._phrases("median|mediane|الوسيط")}
 _COVERS = W._phrases("cover|covers|covering|enough|size|facility|team|crew|staff|staffing|headcount|stock|inventory|capacity|fleet|to hold|to order|to charge|needed|required|break even|breakeven|effectif|equipe|taille|couvre|couvrir|capacite|"
                      "حجم|فريق|يغطي|تغطي|مخزون|طاقة")

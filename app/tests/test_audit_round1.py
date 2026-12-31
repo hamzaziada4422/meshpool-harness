@@ -164,31 +164,14 @@ def runs():
 
 
 SLIPS = {  # name: (the right file, [the slip], where it is told, the repair, "fault" or "question")
-    "rate on another base than its unit names": (farm, [("Plan", c + "6", f"=({c}4+{c}5)*Inputs!$B$4") for c in M12[:6]], "Plan!B6", None, "fault"),
-    "a month named, another one taken": (farm, [("Summary", "B4", "=Plan!E2")], "Summary!B4", "=Plan!D2", "fault"),
-    "a quarter named, another one added up": (farm, [("Summary", "B5", "=SUM(Plan!B8:D8)")], "Summary!B5", None, "fault"),
     "a limit typed in the test": (farm, [("Summary", "B3", '=IF(B2>0.2,"Yes","No")')], "Summary!B3", '=IF(B2>Inputs!$B$6,"Yes","No")', "fault"),
     "an input that nothing reads": (farm, [("Inputs", "A7", "Share of stock lost"), ("Inputs", "B7", .04)], "Inputs!B7", None, "question"),
-    "costs taken off twice": (farm, [("Plan", c + "8", f"={c}2-{c}3+{c}7") for c in M12[:6]], "Plan!B8", "=B2+B3+B7", "question"),
-    "one line not in thousands": (ferry, [("Plan", c + "4", f"=Inputs!$B$2*{c}2*Inputs!$B$5") for c in COLS], "Plan!B4", None, "fault"),
-    "terminal value not discounted": (valuation, [("DCF", "B15", "=B14")], "DCF!B15", "=B14*F10", "fault"),
-    "a share of the enterprise value": (valuation, [("DCF", "B19", "=B16/Inputs!B8")], "DCF!B19", "=B18/Inputs!B8", "fault"),
     "capital expenditure left out": (valuation, [("DCF", c + "8", f"={c}3+{c}6") for c in COLS], "DCF!F8", None, "question"),
-    "shares typed in thousands": (valuation, [("Inputs", "B8", 40000)], "Inputs!B8", 40.0, "question"),
-    "debt of the year before the exit": (buyout, [("Returns", "B3", "=LBO!E5")], "Returns!B3", "=LBO!F5", "fault"),
     "uses skip the fees": (buyout, [("Uses", "B5", "=B2+B4")], "Uses!B5", None, "fault"),
-    "cases in another order": (cases, [("Cases", "D7", "=CHOOSE($B$1,D5,D4,D6)")], "Cases!D7", "=CHOOSE($B$1,D4,D5,D6)", "fault"),
-    "one case read twice": (cases, [("Cases", "D7", "=CHOOSE($B$1,D4,D5,D5)")], "Cases!D7", None, "fault"),
-    "rent of two years before": (rent, [("Model", "F2", "=D2")], "Model!F2", "=E2", "fault"),
-    "a limit compared the other way round": (covenants, [("Loan", "D6", '=IF(D4>=D5,"Yes","No")')], "Loan!D6", '=IF(D4<=D5,"Yes","No")', "fault"),
+    "one case read twice": (cases, [("Cases", "D7", "=CHOOSE($B$1,D4,D5,D5)")], "Cases!D7", None, "question"),
     "a total and its lines in the year column": (depots, [("Depots", "F8", "=SUM(F2:F5)+F6+F7")], "Depots!F8", None, "fault"),
-    "one line of a summary turned round": (depots, [("Summary", c + "3", f"=-Depots!{c}6") for c in "BCDE"], "Summary!B3", "=Depots!B6", "fault"),
-    "an average of three quarters": (clinic, [("Quarters", "F5", "=AVERAGE(B5:D5)")], "Quarters!F5", "=AVERAGE(B5:E5)", "fault"),
-    "a balance averaged": (clinic, [("Summary", "B2", "=AVERAGE(Quarters!D7:E7)")], "Summary!B2", "=Quarters!E7", "fault"),
-    "last twelve months add the old half year": (twelve, [("Model", "E2", "=C2+D2+B2")], "Model!E2", "=C2+D2-B2", "fault"),
     "an instalment opens one line too early": (loan_down, [("Loan", "B14", "=F12")], "Loan!B14", "=F13", "fault"),
     "a hidden line in the median": (schools, [("Schools", c, f"={fn}(D2:D7)") for c, fn in (("D8", "MEDIAN"), ("D9", "AVERAGE"), ("D10", "MIN"))], "Schools!D8", None, "question"),
-    "income and costs under the name of income": (flows, [("Result", "B1", "=SUM(Flow!C3:F4)")], "Result!B1", "=SUM(Flow!C3:F3)", "fault"),
     "churn of 300%": (subscribers, [("Inputs", "B3", 3)], "Inputs!B3", .03, "fault"),
     "price rise of 400%": (subscribers, [("Inputs", "B5", 4)], "Inputs!B5", .04, "fault"),
     "last year's figure typed": (two_years, [("Model", "C3", -60)], "Model!C3", "=-C2*Inputs!$B$3", "question"),
@@ -198,13 +181,35 @@ SLIPS = {  # name: (the right file, [the slip], where it is told, the repair, "f
     "three years with the sign turned": (plan, [("Model", c + "5", f"={c}4*Inputs!$B$4") for c in "EFG"], "Model!E5", "=-E4*Inputs!$B$4", "question"),
     "a factor typed into one year": (plan, [("Model", "E2", "=D2*(1+Inputs!$B$2)*1.02")], "Model!E2", "=D2*(1+Inputs!$B$2)", "fault"),
     "three years typed": (plan, [("Model", c + "3", -130 - k) for k, c in enumerate("EFG")], "Model!E3", "=-E2*Inputs!$B$3", "question"),
-    "one line after tax without the tax": (merger, [("Deal", "B9", "=-B3")], "Deal!B9", None, None),
     "no line takes the tax off": (merger, [("Deal", "B8", "=-B2"), ("Deal", "B9", "=-B3"), ("Deal", "B10", "=B4")], "Deal!B5", None, "fault"),
+}
+
+# These rest on what a label or a unit says and on nothing else in the file. Review round 2 found right workbooks with the same words for each of them, so
+# none is stated as proved any more. The audit may ask, and it may miss them.
+ONLY_A_LABEL_SAYS_SO = {
+    "rate on another base than its unit names": (farm, [("Plan", c + "6", f"=({c}4+{c}5)*Inputs!$B$4") for c in M12[:6]], "Plan!B6", None, "fault"),
+    "a month named, another one taken": (farm, [("Summary", "B4", "=Plan!E2")], "Summary!B4", "=Plan!D2", "fault"),
+    "a quarter named, another one added up": (farm, [("Summary", "B5", "=SUM(Plan!B8:D8)")], "Summary!B5", None, "fault"),
+    "costs taken off twice": (farm, [("Plan", c + "8", f"={c}2-{c}3+{c}7") for c in M12[:6]], "Plan!B8", "=B2+B3+B7", "question"),
+    "one line not in thousands": (ferry, [("Plan", c + "4", f"=Inputs!$B$2*{c}2*Inputs!$B$5") for c in COLS], "Plan!B4", None, "fault"),
+    "terminal value not discounted": (valuation, [("DCF", "B15", "=B14")], "DCF!B15", "=B14*F10", "fault"),
+    "a share of the enterprise value": (valuation, [("DCF", "B19", "=B16/Inputs!B8")], "DCF!B19", "=B18/Inputs!B8", "fault"),
+    "shares typed in thousands": (valuation, [("Inputs", "B8", 40000)], "Inputs!B8", 40.0, "question"),
+    "debt of the year before the exit": (buyout, [("Returns", "B3", "=LBO!E5")], "Returns!B3", "=LBO!F5", "fault"),
+    "cases in another order": (cases, [("Cases", "D7", "=CHOOSE($B$1,D5,D4,D6)")], "Cases!D7", "=CHOOSE($B$1,D4,D5,D6)", "fault"),
+    "rent of two years before": (rent, [("Model", "F2", "=D2")], "Model!F2", "=E2", "fault"),
+    "a limit compared the other way round": (covenants, [("Loan", "D6", '=IF(D4>=D5,"Yes","No")')], "Loan!D6", '=IF(D4<=D5,"Yes","No")', "fault"),
+    "one line of a summary turned round": (depots, [("Summary", c + "3", f"=-Depots!{c}6") for c in "BCDE"], "Summary!B3", "=Depots!B6", "fault"),
+    "an average of three quarters": (clinic, [("Quarters", "F5", "=AVERAGE(B5:D5)")], "Quarters!F5", "=AVERAGE(B5:E5)", "fault"),
+    "a balance averaged": (clinic, [("Summary", "B2", "=AVERAGE(Quarters!D7:E7)")], "Summary!B2", "=Quarters!E7", "fault"),
+    "last twelve months add the old half year": (twelve, [("Model", "E2", "=C2+D2+B2")], "Model!E2", "=C2+D2-B2", "fault"),
+    "income and costs under the name of income": (flows, [("Result", "B1", "=SUM(Flow!C3:F4)")], "Result!B1", "=SUM(Flow!C3:F3)", "fault"),
+    "one line after tax without the tax": (merger, [("Deal", "B9", "=-B3")], "Deal!B9", None, None),
     "the year end out of November": (subscribers_year, [("Summary", "B1", "=Monthly!L4*12")], "Summary!B1", "=Monthly!M4*12", "fault"),
 }
 
 
-@pytest.mark.parametrize("make", list(dict.fromkeys(make for make, *_ in SLIPS.values())) + [debts, runs], ids=lambda f: f.__name__)
+@pytest.mark.parametrize("make", list(dict.fromkeys(make for make, *_ in [*SLIPS.values(), *ONLY_A_LABEL_SAYS_SO.values()])) + [debts, runs], ids=lambda f: f.__name__)
 def test_the_right_file_raises_nothing(make, tmp_path):
     assert A.told(A.check(tmp_path, make())) == []
 
@@ -218,6 +223,12 @@ def test_the_slip_is_told_at_its_cell(name, tmp_path):
     if fix is not None:
         got = hits[0].get("fix") or {}
         assert (got.get("formula") or got.get("value")) == fix, got
+
+
+@pytest.mark.parametrize("name", ONLY_A_LABEL_SAYS_SO)
+def test_what_only_a_label_says_is_never_stated_as_proved(name, tmp_path):
+    make, slips, where, *_ = ONLY_A_LABEL_SAYS_SO[name]
+    assert A.told([f for f in A.check(tmp_path, A.plant(make(), *slips)) if f["where"] == where and f["level"] == "fault"]) == []
 
 
 # ------------------------------------------------------------------------------------------------ what the audit says around a finding
@@ -276,7 +287,7 @@ def test_the_gate_and_the_audit_say_the_same_of_a_file(tmp_path):
     """Two lists for one file, with other levels and other cells."""
     from engines.sheets import audit
     from meshpool_harness import office_finish as OF
-    for k, (make, slips, *_) in enumerate(SLIPS[n] for n in ("a check typed in one year", "three years typed", "costs taken off twice")):
+    for k, (make, slips, *_) in enumerate(SLIPS[n] for n in ("a check typed in one year", "three years typed", "a factor typed into one year")):
         p = tmp_path / f"m{k}.xlsx"
         A.plant(make(), *slips).save(p)
         got = OF.check_file(tmp_path, p.name)
@@ -333,7 +344,7 @@ def test_a_finding_calls_the_cell_and_the_slip_by_their_name(tmp_path, make, sli
     text = audit.words(audit.report(str(p))).split("\nChecked")[0]
     assert all(w in text for w in words) and not any(w in text for w in never), text
     out = OF.check_file(tmp_path, p.name)
-    points = [x["rule"] for x in out["fails"]]
+    points = [x["rule"] for x in [*out["fails"], *out["tell"]] if x["scope"] == "content"]      # a limit read the other way round is a question since round 2
     assert len(points) == 1 and points[0].startswith("logic:"), points
 
 

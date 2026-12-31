@@ -115,10 +115,22 @@ class Rows:
                         continue
                     line = [(i, x) for k, (i, x) in enumerate(line) if not self._of_its_own(x, down) or any(y.tree is not None and _far(y) == _far(x) for _, y in line[max(0, k - 1):k] + line[k + 1:k + 2])]
                     for run in _touching(line, 2):
-                        for h in self._in_between(run, down, "line" if down else "column") + self._at_the_end(run, down):
+                        for h in self._doubtful(self._in_between(run, down, "line" if down else "column")) + self._at_the_end(run, down):
                             if h["x"].key not in along:
                                 self.say("typed" if h["of"] == "typed" else "odd_one", h["x"], h["said"], h["why"], h["should"], h["level"], h["fix"], h["kind"])
         self._ways = {}
+
+    def _doubtful(self, hits: list) -> list:
+        """Two cells next to each other, each of them odd beside the other: C8-B8 between B7-C7 and B9-C9, and B9-C9 between C8-B8 and C10-B10. One of
+        the two is the slip, and the list doesn't say which."""
+        out: list = []
+        for h in hits:
+            if out and h["of"] == "formula" == out[-1]["of"] and h["i"] == out[-1]["i"] + 1 and out[-1]["x"].tree is not None:
+                x, y = out.pop()["x"], h["x"]
+                h = h | {"said": f"{y.f[:60]} and {x.f[:60]} in {x.at} beside it are not worked out alike", "why": "Each of them differs from the cells on both sides of it", "fix": None, "level": "question",
+                         "should": f"Say which way each of the two counts: one of {x.at} and {y.at} looks turned round"}
+            out.append(h)
+        return out
 
     def _of_its_own(self, x: Cell, down: bool) -> bool:
         """The formula is the one of its neighbours in the other direction: a subtotal that runs across a list."""
@@ -189,9 +201,11 @@ class Rows:
             return {"x": x, "i": i, "of": "typed", "said": f"{self.show(x.v, x)} is typed between formulas that are alike, {sides}{more}", "fix": fix, "kind": None,
                     "why": f"{'A note says' if note != _COLOUR else 'It has'} {note}. {why}" if note else why, "should": "Say whether it is meant to stay" if note else f"Put the formula back: {fix[:80]}",
                     "level": "question" if note or others or like < 4 and what != "period" else "fault"}
+        if others and what != "period":
+            return None                                            # two lines next to each other that are worked out alike are a group of their own: costs under sales
         flips = unsigned(x.tree) == unsigned(a[1].tree) and [s for s, _ in signed(x.tree)] != [s for s, _ in signed(a[1].tree)]
         same = self._form_of(x) == self._form_of(a[1])
-        kind = "wrong sign" if flips else "wrong period" if back and what == "period" else None if same else "typed over a formula" if _plugged(x, a[1]) else "formula unlike the rest of its row"
+        kind = "wrong sign" if flips else "wrong period" if back and what == "period" else None if same else "figure typed into the formula" if _plugged(x, a[1]) else "formula unlike the rest of its row"
         sure = (back or flips or same) and like >= 3 * len(odd) and not self._noted(x)
         return {"x": x, "i": i, "of": "formula", "said": f"{x.f[:70]} is not worked out like {sides} on both sides of it{more}", "why": f"{a[1].at} is {a[1].f[:60]}" + (", so the reference slipped" if same and not flips else ""),
                 "should": f"Write {fix[:80]}" + (f", and the same in {others[0].at}" if others else "") + ("" if sure else ", or say why it differs"), "fix": fix, "level": None if sure else "question", "kind": kind}
@@ -243,7 +257,7 @@ class Rows:
             elif abs(step) == 1:
                 same = self._form_of(x) == self._form_of(a[1])
                 out.append({"x": x, "i": i, "of": "formula", "said": f"{x.f[:70]} is not worked out like {a[1].at} beside it", "why": f"{a[1].at} is {a[1].f[:60]}, and the rest of this line is worked out like that one",
-                            "should": f"Write {fix[:80]}, or say why it differs", "fix": fix, "level": "question", "kind": None if same else "typed over a formula" if _plugged(x, a[1]) else "formula unlike the rest of its row"})
+                            "should": f"Write {fix[:80]}, or say why it differs", "fix": fix, "level": "question", "kind": None if same else "figure typed into the formula" if _plugged(x, a[1]) else "formula unlike the rest of its row"})
         return out
 
     def _parsed(self, f: str | None, x: Cell):
@@ -252,6 +266,15 @@ class Rows:
             return _Parser(f[1:], x.sheet, self.b.names).whole() if f else None
         except (Unsupported, RecursionError, ValueError, IndexError):
             return None
+
+    def _cells_of(self, f: str | None, x: Cell) -> list:
+        """The cells that a formula would read in the place of x, filled or not."""
+        tree = self._parsed(f, x)
+        out = []
+        for n in walk(tree) if tree is not None else ():
+            if n[0] == "r" and (n[4] - n[2] + 1) * (n[5] - n[3] + 1) <= 2000:
+                out += [(n[1], r, c) for r in range(n[2], n[4] + 1) for c in range(n[3], n[5] + 1)]
+        return out
 
     def _drives(self, x: Cell, f: str | None) -> bool:
         """A typed 16% under margins that are worked out, and the profit beside it is sales times that 16%: the figure is an assumption, and
@@ -488,8 +511,14 @@ class Parts(Rows):
                     continue                                       # one of the two is told already, and nothing is copied from a cell that is wrong
                 if one is None or two is None or one.v == two.v or W.shock(t.heads[j].text) or W.shock(t.heads[i].text):
                     continue
+                others = [z for z in b.by_sheet[x.sheet][x.r].values() if z.r == x.r and z.key not in (x.key, y.key) and z.tree is not None]
+                like_x, like_y = (sum(_far(z) == _far(q) for z in others) for q in (x, y))
+                if like_y > like_x:
+                    x, y, one, two = y, x, two, one                # the columns beside them show which of the two is the odd one
+                sure = like_x != like_y
                 self.say("odd_row", y, f"{y.f[:60]} reads {b.called(two)} ({two.where}), and {x.at} beside it reads {b.called(one)} ({one.where})",
-                         "Every other row of the two columns is worked out in the same way", "Use the same formula in both", fix=copied(y, x))
+                         "Every other row of the two columns is worked out in the same way", "Use the same formula in both" + ("" if sure else f". Nothing here says which of {x.at} and {y.at} is right"),
+                         level="fault" if sure else "question", fix=copied(y, x) if sure else None)
 
     def ranges(self) -> None:
         """Two ranges multiplied or matched row by row that don't start or end on the same row."""

@@ -89,6 +89,8 @@ class Machine:
         self.direct: dict = defaultdict(set)                           # typed cell -> the formulas that read it
         self.users: dict = defaultdict(list)                           # formula -> the formulas that read it
         self.loops: list = []                                          # in a circle, or behind one
+        self.idle: dict = {}                                           # formula -> what it names and, by its switch, doesn't read now
+        self.switches: set = set()                                     # what the conditions of these formulas read
         self._order(MAX_FORMULAS if work else 10 * MAX_FORMULAS)
         if work and not self.why:
             self._calibrate()
@@ -133,7 +135,57 @@ class Machine:
                     ready.append(u)
         got = set(order)
         self.loops = [x.key for x in b.formulas if x.key not in got]
-        self.at = {k: i for i, k in enumerate(order + self.loops)}
+        self.opened: list = []                                         # what a switch keeps out of a circle as things stand
+        if self.loops:
+            self._follow_switches()
+        self.at = {k: i for i, k in enumerate(order + self.opened + self.loops)}
+
+    def _follow_switches(self) -> None:
+        """=IF(switch=1,average,opening): with the switch at 0 the average isn't read, so nothing goes round in a circle."""
+        left = set(self.loops)
+        for k in self.loops:
+            now = self._read_now(self.b.cells[k])
+            if now is not None:
+                self.idle[k] = set(self.behind[k]) - {q for n in now for q in self.columns.read(n)[0]}
+        need = {k: sum(q in left and q not in self.idle.get(k, ()) for q in self.behind[k]) for k in self.loops}
+        ready = [k for k in self.loops if not need[k]]
+        while ready:
+            k = ready.pop()
+            self.opened.append(k)
+            left.discard(k)
+            for u in self.users[k]:
+                if u in left and k not in self.idle.get(u, ()):
+                    need[u] -= 1
+                    if not need[u]:
+                        ready.append(u)
+        self.loops = [k for k in self.loops if k in left]
+
+    def _read_now(self, x: Cell) -> list | None:
+        """The references of a formula without those of the branch that its IF or CHOOSE leaves alone; None when it has none of these."""
+        if x.tree is None or not any(n[0] == "f" and n[1] in ("IF", "CHOOSE") for n in walk(x.tree)):
+            return None
+        out, todo = [], [x.tree]
+        while todo:
+            n = todo.pop()
+            if n[0] == "f" and n[1] in ("IF", "CHOOSE") and len(n[2]) > 1:
+                asks = [m for m in walk(n[2][0]) if m[0] == "r"]
+                try:
+                    v = self._one(self._ev(n[2][0], x))
+                    k = int(_num(v)) if n[1] == "CHOOSE" else 1 if (v if isinstance(v, bool) else _num(v)) else 2
+                except (XlError, *_STUMBLES):
+                    k = None
+                out += asks
+                self.switches.update(q for m in asks for part in self.columns.read(m) for q in part)
+                todo += n[2][1:] if k is None else n[2][k:k + 1]
+            elif n[0] == "r":
+                out.append(n)
+            else:
+                todo += [m for part in n[1:] for m in (part if isinstance(part, (list, tuple)) and part and isinstance(part[0], tuple) else [part]) if isinstance(m, tuple) and m and isinstance(m[0], str)]
+        return out
+
+    def _turning(self, ks) -> bool:
+        """A switch that keeps a circle open is among these cells."""
+        return bool(self.opened) and not self.switches.isdisjoint(ks)
 
     # ---- one formula
     def _get(self, k):
@@ -330,7 +382,7 @@ class Machine:
         out = {}
         try:
             self.v.update(changes)
-            circle = set(self.loops)
+            circle = set(self.loops) | (set(self.opened) if self._turning([*ks, *changes]) else set())
             for rounds in range(60 if circle.intersection(ks) else 1):
                 far = 0.0
                 for n, k in enumerate(ks):
@@ -368,6 +420,7 @@ class Machine:
 
         lead = self._lead(frozenset(wanted)) | set(new)
         lead |= self._lead(frozenset(k for ks in reads.values() for k in ks if k not in lead))
+        idle = {} if self._turning(lead) and self._turning(new) else self.idle
         joins = defaultdict(list)                                      # {cell: the new formulas that read it}
         for u, ks in reads.items():
             for k in ks:
@@ -375,7 +428,7 @@ class Machine:
         then, todo, left = {}, list(new), dict.fromkeys(new, 0)        # then: {cell: the cells that follow from it}
         while todo:
             k = todo.pop()
-            then[k] = us = [u for u in fresh.get(k) or self.users.get(k) or self.direct.get(k, ()) if u in lead and u not in new] + joins.get(k, [])
+            then[k] = us = [u for u in fresh.get(k) or self.users.get(k) or self.direct.get(k, ()) if u in lead and u not in new and k not in idle.get(u, ())] + joins.get(k, [])
             for u in us:
                 if u in left:
                     left[u] += 1
@@ -598,6 +651,17 @@ def _agree(a, c) -> bool:
 
 
 # ------------------------------------------------------------------------------------------------ the checks of the model
+def met(b: Book, x: Cell) -> bool:
+    """=ROUND(B9-B15,2) under two balances that were worked out apart, read by nobody and with no other like it: the last line of a reconciliation."""
+    t = x.tree
+    if t is None or not x.num or t[0] != "f" or t[1] != "ROUND" or t[2][0][0] != "o" or t[2][0][1] != "-" or any(n[0] != "r" or n[7] for n in t[2][0][2:4]) or b.is_read(x.key):
+        return False
+    ys = [b.cells.get(n[1:4]) for n in t[2][0][2:4]]
+    if any(y is None or y.tree is None or not y.num or not y.v or y.link is not None for y in ys) or not 0.5 < ys[0].v / ys[1].v < 2:
+        return False
+    return not any(y.key != x.key and y.sheet == x.sheet and y.tree is not None and y.tree[0] == "f" and y.tree[1] == "ROUND" and len(y.refs) == 2 for y in b.formulas)
+
+
 def is_gap(b: Book, x: Cell) -> bool:
     """A check that shows the difference: =ROUND(C23-C30,3) under "Check", where 0 is what it hopes for."""
     if x.tree is None or not x.num or not (W._has(b.name(x), W.CHECK) or W._has(x.sheet, W.CHECK) or b.named(x)[2] is not None and W._has(b.named(x)[2].text, W.CHECK)):
@@ -670,7 +734,7 @@ class Shake(Logic):
         for x in b.cells.values():
             v = x.v
             word = isinstance(v, str) and verdict(v) and len(v.split()) <= 2 and x.c > min(b.by_sheet[x.sheet][x.r])      # "Balance sheet balances" is the name of a check
-            if x.f or not (isinstance(v, (int, float)) and v == 0 or word) or not (W._has(b.name(x), W.CHECK) or W._has(x.sheet, W.CHECK)):
+            if x.f or x.r in b.head_rows[x.sheet] or not (isinstance(v, (int, float)) and v == 0 or word) or not (W._has(b.name(x), W.CHECK) or W._has(x.sheet, W.CHECK)):
                 continue
             for line, own in ((b.by_sheet[x.sheet][x.r], x.c), ({y.r: y for r in b.by_sheet[x.sheet].values() for y in [r.get(x.c)] if y is not None}, x.r)):
                 near = [line.get(own - 1), line.get(own + 1)]
@@ -978,14 +1042,17 @@ def examine(path: str, recalc: bool = True) -> Seen:
         f["level"] = "question"
     for f in found:
         f.setdefault("level", "fault")
+    two.m.end = time.monotonic() + 10
+    out.found = found = effect._safe(lambda: effect.veto(b, found, two.m), lambda no: found)
     effect.attach(b, found, two.m, f"the figures could not be recalculated: {why}" if why else "")
     for f in [f for f in found if f["rule"] == "circular" and f["fix"] and not why][:2]:
         effect.of_a_circle(b, f, two.m)
     late = sum(f["effect_why"] == effect.LATE for f in found)
     left = f"for {late} of {len(found)} findings the change in the main results was not worked out, because the time for it ran out" if late else ""
-    out.note = "; ".join(t for t in (two.note, left) if t)
+    slow = f"{one.left} of the comparisons were not made, because the workbook is so large that the time for them ran out" if one.left else ""
+    out.note = "; ".join(t for t in (two.note, slow, left) if t)
     return out
 
 
-MIN_FORMULAS = 6
+MIN_FORMULAS = 3
 __all__ = ["Machine", "Seen", "Shake", "digits", "examine", "findings"]

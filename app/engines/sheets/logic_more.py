@@ -448,6 +448,8 @@ class More:
             lab = b.row_name(sh, r, c)[0]
             if W.limit(lab) or W.actual(lab) or W.budget(lab) or W._has(lab, _SET):
                 continue
+            if x is None and r == min(rows):
+                continue                                           # the first line of a sheet, and no figure: its title
             want, at, y = self._named_in_model(lab, sh, {n[1] for z in across for n in z.refs})
             if x is None:
                 if any(sum(y.num or y.f is not None for y in rows.get(q, {}).values()) > 1 or q in near and self._label_of(sh, q, c)[:1] != self._label_of(sh, r, c)[:1] for q in (r - 1, r + 1)):
