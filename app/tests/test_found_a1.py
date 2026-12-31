@@ -195,7 +195,7 @@ def test_the_whole_turn_accuses_nobody_over_a_photo_nobody_could_read(tmp_path, 
     monkeypatch.setattr(H, "_chat", lambda system, user, model="": honest(system, user))
     said = a._claims_gate({"msg0": 0, "t0": 0}, "The accounts are on one sheet.")
     assert not accused(said) and said.startswith("The accounts are on one sheet.\n\nI could not compare some figures in Club accounts 2026.docx "
-                                                 "with your files, because the automatic comparison can't read cash book page.jpg")
+                                                 "with your files, because the automatic comparison could not read all of cash book page.jpg")
 
 
 def _pasted(d, tmp, size=(1600, 900), rows=200):
@@ -238,11 +238,11 @@ def test_an_attached_archive_is_only_listed_so_it_accuses_nobody(tmp_path):
     assert not accused(line), line
 
 
-def test_no_model_is_asked_when_its_answer_could_accuse_nobody(tmp_path):
+def test_no_model_is_asked_when_there_is_nothing_to_show_it(tmp_path):
     pic = photo(tmp_path / "cash book page.jpg")
     H.new_turn()
     res = H.verify_turn(tmp_path, [str(memo(tmp_path / "a.docx", BOOK))], [], "Done.", chat=lambda s, u: 1 / 0, sent=[pic])["result"]
-    assert res["status"] == "not_compared" and "cash book page.jpg" in res["why"] and res["todo"] == 3
+    assert res["status"] == "not_compared" and res["missed"] == ["cash book page.jpg"] and len(res["unsupported"]) == 3
 
 
 def test_a_sentence_about_an_unread_file_is_no_text_of_it(tmp_path):
@@ -341,8 +341,12 @@ def test_figures_from_this_kind_of_file_are_in_their_files(tmp_path, name):
 
 @pytest.mark.parametrize("name", KINDS)
 def test_and_an_invented_one_beside_it_is_named(tmp_path, name):
+    """Beside a table or a document of theirs. A mail or a page alone in the folder starts no check, as on main."""
     KINDS[name](tmp_path / name)
-    line = check(tmp_path, memo(tmp_path / "form.docx", ["Limit SAR 5,000,000", "Turnover SAR 43,210,000"]))
+    form = memo(tmp_path / "form.docx", ["Limit SAR 5,000,000", "Turnover SAR 43,210,000"])
+    assert check(tmp_path, form) == ""
+    (tmp_path / "register.txt").write_text("Paid-up capital 1,200,000", encoding="utf-8")
+    line = check(tmp_path, form)
     assert "is not in your files" in line and "43,210,000" in line
 
 
@@ -354,6 +358,7 @@ def test_reems_mail_reaches_the_check(tmp_path):
     m.set_content("نرغب في تسهيل دوار بمبلغ 5 ملايين ريال لمدة سنة. الضمان: مستحقات عقد بقيمة 7 ملايين.")
     (tmp_path / "طلب تسهيلات السدرة.eml").write_bytes(bytes(m))
     form = memo(tmp_path / "نموذج.docx", ["المبلغ المطلوب 5,000,000 ريال", "الضمانات 7,000,000 ريال"])
+    (tmp_path / "ملاحظات.txt").write_text("الاجتماع يوم الأحد", encoding="utf-8")
     asked = []
 
     def reader(system, user):
@@ -372,6 +377,7 @@ def test_a_mail_whose_attachment_was_not_read(tmp_path, name, named):
     m.set_content("See the attached offer. Deposit 1,200,000.")
     m.add_attachment(b"%PDF-1.4", maintype="application", subtype="octet-stream", filename=name)
     (tmp_path / "offer.eml").write_bytes(bytes(m))
+    (tmp_path / "register.txt").write_text("Paid-up capital 1,200,000", encoding="utf-8")
     assert accused(check(tmp_path, memo(tmp_path / "a.docx", ["Deposit 1,200,000", "Price 43,210,000"]))) is named
 
 
@@ -389,7 +395,7 @@ def test_the_pages_of_a_site_do_not_push_the_workbook_out(tmp_path):
         (tmp_path / f"a{i:02}.html").write_text("<p>hello</p>", encoding="utf-8")
     (tmp_path / "book.txt").write_text(BOOK[0], encoding="utf-8")
     H.new_turn()
-    got = [n for n, _ in H.source_texts(tmp_path, [], [])]
+    got = [n for n, _ in H.source_texts(tmp_path, [], [], missed=[])]
     assert got[0] == "book.txt" and len(got) == 24
 
 
@@ -438,8 +444,8 @@ def test_the_folder_is_still_looked_at_within_its_limits(tmp_path):
     for i in range(H.MAX_CANDIDATES + 40):
         (tmp_path / f"m{i:03}.eml").write_text("Subject: x\n\nhello", encoding="utf-8")
     H.new_turn()
-    assert len(H._candidates(tmp_path)) <= H.MAX_CANDIDATES
-    assert len(H.source_texts(tmp_path, [], [])) <= 24
+    assert len(H._candidates(tmp_path, H.MORE_EXT)) == H.MAX_CANDIDATES
+    assert len(H.source_texts(tmp_path, [], [], missed=[])) == 24 and H.source_texts(tmp_path, [], []) == []
 
 
 # ---------- a file that was read only in part ------------------------------------------------------------------------------
