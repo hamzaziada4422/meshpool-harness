@@ -29,7 +29,7 @@ M["H17"] = "=H13*H16"; M["H17"].font = Font(name="Arial", color="0000FF"); M["I2
 wb.save("broken.xlsx")
 EOF
 OUT="$(python3 "$T/modelaudit.py" broken.xlsx --recalc "$R" || true)"
-for k in "Model!F13.*years around it" "1.02 typed inside" "Model!G15.*typed" "Model!I26.*leaves out" "Model!H17.*colour" "Gone with these repairs.*Checks!C8"; do
+for k in "Model!F13.*years around it" "1.02 typed inside" "Model!G15.*typed" "Model!I26.*leaves out" "Model!H17.*colour" "Checks!C8.*check that fails" "Gone with these repairs.*Checks!C9"; do
   echo "$OUT" | grep "$k" >/dev/null || { echo "FAIL: auditor missed planted fault ($k)"; exit 1; }
 done
 echo "ok   auditor catches all planted faults"
