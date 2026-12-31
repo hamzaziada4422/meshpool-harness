@@ -166,3 +166,13 @@ def test_saving_says_how_many_pages_and_which_small_sheets_could_be_one(tmp_path
     b.sheet("Inputs", "Inputs").table(["Line", "2027"], [["Home", 1]])
     b.save(tmp_path / "b.xlsx")
     assert "one sheet" not in capsys.readouterr().out
+
+
+# ------------------------------------------------------------------------------------------------------ what the guide says
+def test_the_guide_names_the_easy_ways_and_each_is_there():
+    guide = (FILE.parent / "SKILL.md").read_text(encoding="utf-8")
+    for said, there in (("s.sources()", K.Sheet.sources), ("s.grid(...)", K.Sheet.grid), ('bad="breach"', K.Sheet.table), ("b.words(...)", K.Book.words), ("b.periods([...], units=True)", K.Book.periods)):
+        assert said in guide and callable(there), said
+    assert "on one page" in guide or "prints on one page" in guide
+    head = "\n".join(FILE.read_text(encoding="utf-8").splitlines()[:30])
+    assert all(x in head for x in ("s.sources()", "s.grid(", "bad=", "b.words(", "save() prints")) and len(head) < 7500      # a chat reads the first 30 lines

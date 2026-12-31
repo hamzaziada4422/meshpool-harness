@@ -14,17 +14,16 @@ number formats, printing). The workbook is ordinary openpyxl: s.ws is the sheet,
     b.sheet("Checks", "Checks").checks([("Total ties to the ledger", "=" + t.at("2026", "Total"), 505)])
     b.save("Budget 2027.xlsx")
 
-- One row for each thing: a list of buyers or risks is a table, not lines of text in one cell. "=[Name]*2" is the cell of that column in
-  the same row. t.at("2027") is the column for a formula on any sheet, t.at("2027", "Export") one cell. total="Total" adds a row of sums.
-- formats: by column, as Excel writes them ("0.0%", "0.0x", "#,##0"). mark=["Export"] brings out rows by their first cell.
-- Where a figure comes from, in inputs() or any cell of a table: b.source("Lease", file="lease.pdf", page=7, quote="...", date=...), for the web
-  url= and read= (the day), and other=(210, "Website", "why the first is used") when a second one disagrees. A figure you chose: b.assumption("why").
-  save() writes the sheet Sources with the links. inputs(..., info=["Shops"]): shown to be read, no formula needs it.
-- A model by period: b.periods([2026, 2027, 2028]) gives each its column on every tab. s.lines([("Units", [10, 11, 12]), ("Price", [5, "=[Price -1]*1.02"]),
-  ("Sales", "=[Units]*[Price]", "#,##0")]): [Units] is that line in this period, [Units -1] the period before, [Debt!Loan, closing] on another tab.
-  s.roll("Loan", "=" + x["Loan"], [("Repaid", [-3, -3, -3]), ("Interest", "=[Opening]*" + x["Rate"])]): opening, moves, closing and its own check.
-- A layout of its own: ws = b.wb.create_sheet("Model") and plain openpyxl; b.cite(ws["H5"], source); b.column(2027) is a period's column. Without
-  Book: from sheet import finish, and finish(wb) just before wb.save("Model.xlsx"); finish(ws) for one new sheet in a file the person gave.
+- One row for each thing: a list of buyers or risks is a table, not lines of text in one cell. "=[Name]*2" is the cell of that column in the same row. t.at("2027") is the column for a formula on any sheet, t.at("2027", "Export") one cell. total="Total" adds a row of sums.
+- Few sheets: tables stand under each other on one, each with its title=, a column of words last. The front sheet is made first and filled last: a = b.sheet("Answer", "the answer in a sentence"), then a.table(...) of the few results and the word of checks(). s.sources() after s.checks([...]) puts
+  the sources on that sheet too.
+- formats: by column, as Excel writes them ("0.0%", "0.0x", "#,##0"). mark=["Export"] brings out rows by their first cell. bad="breach": the word of a check of your own that shows red. b.words(text): words out of a document that are no formula, also when they start with "=".
+- Where a figure comes from, in inputs() or any cell of a table: b.source("Lease", file="lease.pdf", page=7, quote="...", date=...), cell="Costs!B4" in a workbook, for the web url= and read= (the day), and other=(210, "Website", "why the first is used") when a second one disagrees. A figure you
+  chose: b.assumption("why"). save() compares each figure with the cell of the file that you named. inputs(..., info=["Shops"]): there to be read, no formula needs it.
+- A model by period: b.periods([2026, 2027, 2028], units=True) gives each its column on every sheet, after one for the unit. s.lines([("Units", [10, 11, 12]), ("Price", [5, "=[Price -1]*1.02"]), ("Sales", "=[Units]*[Price]", "#,##0", "EGP k")]): [Units -1] is the period before, [Debt!Loan, closing]
+  another sheet. s.roll("Loan", "=" + x["Loan"], [("Repaid", [-3, -3, -3]), ("Interest", "=[Opening]*" + x["Rate"])]): opening, moves, closing and its own check.
+- Outcomes over two inputs: s.grid("Value", "=" + cash + "/([Rate]-[Growth])", down=("Rate", x["Rate"], 0.01), across=("Growth", x["Growth"], 0.005), result=cell).
+- A layout of its own: ws = b.wb.create_sheet("Model") and plain openpyxl; b.cite(ws["H5"], source); b.column(2027) is a period's column. Without Book: from sheet import finish, and finish(wb) just before wb.save("Model.xlsx"); finish(ws) for one new sheet in a file the person gave.
 - save() prints what a reader would trip over. Fix that in the script and run it again.
 """
 import csv
@@ -233,12 +232,11 @@ class Book:
             return
         at = [(t.sheet.ws.title.casefold(), t.first, t.last) for t in self.tests]
         for ws in self.wb.worksheets:
-            for row in ws.iter_rows():
-                for c in row:
-                    if c.data_type == "f" and isinstance(c.value, str) and re.search('"(?:ok|check)"', c.value) and any(
-                            (a[0].casefold(), 5) == (s, a[2]) and a[1] <= z and a[3] >= y for a in _areas(c.value, ws.title) for s, y, z in at):
-                        c.value = re.sub(r'(?i)(<>|=)(\s*)"(ok|check)"|(COUNTIF\([^()]*,\s*)"(ok|check)"(?=\s*\))|"(ok|check)"(?=\s*(?:=|<>))',
-                                         lambda m: (m[1] or "") + (m[2] or "") + (m[4] or "") + f'"{self._t((m[3] or m[5] or m[6]).lower())}"', c.value)
+            for c in list(ws._cells.values()):
+                if c.data_type == "f" and isinstance(c.value, str) and re.search('"(?:ok|check)"', c.value) and any(
+                        (a[0].casefold(), 5) == (s, a[2]) and a[1] <= z and a[3] >= y for a in _areas(c.value, ws.title) for s, y, z in at):
+                    c.value = re.sub(r'(?i)(<>|=)(\s*)"(ok|check)"|(COUNTIF\([^()]*,\s*)"(ok|check)"(?=\s*\))|"(ok|check)"(?=\s*(?:=|<>))',
+                                     lambda m: (m[1] or "") + (m[2] or "") + (m[4] or "") + f'"{self._t((m[3] or m[5] or m[6]).lower())}"', c.value)
 
     def _aligned(self):
         """The same periods in one column on every sheet, and the formulas that named the cells of a table before it made room for the unit."""
@@ -288,15 +286,14 @@ class Book:
                             if words:
                                 said[at] = new[c] = words
         for ws in self.wb.worksheets if said else ():
-            for row in ws.iter_rows():
-                for c in row:
-                    to, steps = c, 20
-                    while steps and to is not None and to.data_type == "f" and isinstance(to.value, str) and re.fullmatch(_PLAIN, to.value):
-                        sh, r, k, *_ = next(_areas(to.value, to.parent.title))
-                        if words := said.get((sh.casefold(), r, k)):
-                            new[c] = words
-                            break
-                        to, steps = self.wb[sh]._cells.get((r, k)) if sh in self.wb.sheetnames else None, steps - 1
+            for c in list(ws._cells.values()):
+                to, steps = c, 20
+                while steps and to is not None and to.data_type == "f" and isinstance(to.value, str) and re.fullmatch(_PLAIN, to.value):
+                    sh, r, k, *_ = next(_areas(to.value, to.parent.title))
+                    if words := said.get((sh.casefold(), r, k)):
+                        new[c] = words
+                        break
+                    to, steps = self.wb[sh]._cells.get((r, k)) if sh in self.wb.sheetnames else None, steps - 1
         runs = []                                                              # one rule for cells that stand under each other
         for c, words in sorted(new.items(), key=lambda t: (t[0].parent.title, t[0].column, t[0].row)):
             if (c.parent.title.casefold(), c.row, c.column) in done or (c.parent.title, c.coordinate) in self.reds:
