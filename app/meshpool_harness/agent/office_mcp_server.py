@@ -2689,7 +2689,7 @@ def research_pack(company: str, ticker: str = "", country: str = "", currency: s
 
 
 XLSX_OPS = ("add_sensitivity, set_cell, add_row, add_comment, clear_cell, set_range, set_format, insert_rows, delete_rows, "
-            "insert_columns, delete_columns, roll_forward, add_sheet, rename_sheet, delete_sheet, freeze_panes, set_column_width, set_row_height")
+            "insert_columns, delete_columns, roll_forward, add_like, add_sheet, rename_sheet, delete_sheet, freeze_panes, set_column_width, set_row_height")
 # names models reach for (seen in office1-3 transcripts: set_formula 58x, delete_rows 34x, set_value 30x, clear_cell 28x)
 _XLSX_ALIASES = {"set_formula": "set_cell", "set_value": "set_cell", "write_cell": "set_cell", "delete_row": "delete_rows",
                  "remove_rows": "delete_rows", "clear": "clear_cell", "clear_range": "clear_cell", "remove_sheet": "delete_sheet",
@@ -2700,10 +2700,11 @@ _XLSX_ALIASES = {"set_formula": "set_cell", "set_value": "set_cell", "write_cell
                  "insert_column": "insert_columns", "add_column": "insert_columns", "add_columns": "insert_columns", "insert_cols": "insert_columns",
                  "insert_col": "insert_columns", "delete_column": "delete_columns", "remove_column": "delete_columns",
                  "remove_columns": "delete_columns", "delete_cols": "delete_columns", "delete_col": "delete_columns",
-                 "roll": "roll_forward", "roll_model": "roll_forward", "add_period": "roll_forward", "add_periods": "roll_forward"}
+                 "roll": "roll_forward", "roll_model": "roll_forward", "add_period": "roll_forward", "add_periods": "roll_forward",
+                 **{k: "add_like" for k in ("add_another", "add_scenario", "add_case", "add_segment", "add_facility", "add_product", "add_product_line")}}
 # Steps after which every cell has another address: one that can't be done stops the whole call, since the steps after it
 # name cells as if it had been done.
-_XLSX_MOVES = ("insert_rows", "delete_rows", "insert_columns", "delete_columns", "roll_forward")
+_XLSX_MOVES = ("insert_rows", "delete_rows", "insert_columns", "delete_columns", "roll_forward", "add_like")
 
 
 # Sheet extensions (extLst ext uri) openpyxl drops on save, by what the user sees.
@@ -2873,10 +2874,10 @@ _T, _I, _N, _V = {"type": "string"}, {"type": "integer"}, {"type": "number"}, {"
 # The fields of one edit_office_file step, by type. A step is a plain object in the tool's schema (every op's fields
 # spelled out there cost each request tokens), so its fields are checked here, all of them before the first step runs.
 _STEP = {**{k: _T for k in ("op find replace text author style sheet cell range name title new_sheet column col formula "
-                            "source reason basis fcf_sheet wacc growth shares per_share ev equity path color font align").split()},
+                            "source reason basis like fcf_sheet wacc growth shares per_share ev equity path color font align").split()},
          "start": _V, "value": _V, "after": _I, "to": _I, "left_in": _N, "top_in": _N, "width_in": _N, "height_in": _N, "height": _N, "row": _I, "count": _I, "amount": _I, "idx": _I, "slide": _I, "width": _N,
          "wacc_step": _N, "g_step": _N, "table": _V, "size": _N, **{k: _V for k in ("bold", "italic", "underline", "strike", "highlight", "checked")},
-         "periods": _I, "actual": _V, "actuals": {"type": "array"},
+         "periods": _I, "actual": _V, "actuals": {"type": "array"}, "inputs": {"type": "array"},
          "fields": {"type": "object"}, "cells": {"type": "array", "items": _T}, "values": {"type": "array"}}
 _CELL = {"ref": _T, "value": _V, "role": _T, "format": _T}          # one of write_cells' cells
 def _in_sheet(ref: str) -> tuple:
@@ -2980,6 +2981,11 @@ def _step_misses(op: str, o: dict) -> str:
             o["periods"] = n
         if o.get("periods") is not None and o["periods"] < 0:
             return "`periods` is how many to add, 1 or more"
+    if op == "add_like":
+        if not str(o.get("like") or "").strip():
+            return "it needs `like`, the one that is there already and that the new one is built like, as the workbook writes it"
+        if not str(o.get("name") or "").strip():
+            return "it needs `name`, what the new one is called"
     if op == "add_row" and any(isinstance(c, list) for c in o.get("values") or []):
         if len(o["values"]) != 1:
             return "`values` must be one row's cells; use set_range for several rows"
@@ -3130,7 +3136,7 @@ def _edit_office_file(path: str, operations: list, output: str | None, in_place:
                 "insert_rows{sheet,row,count}, delete_rows{sheet,row,count}, insert_columns{sheet,column,count} (before that column; it "
                 "looks like the one on its left), delete_columns{sheet,column,count}, roll_forward{periods or to:\"Q3 2028\",sheet?,actual?,"
                 "actuals?:[{sheet,cell,value,source?}]} (a model goes on by a month, quarter or year on every sheet with that timeline; "
-                "actuals put real figures into the period `actual`, periods:0 only does that), set_format{sheet,range,format?,font?,size?,bold?,color?,fill?,align?,vertical?,wrap?}, add_sheet{name}, "
+                "actuals put real figures into the period `actual`, periods:0 only does that), add_like{like:\"Segment B\",name:\"Segment C\",inputs?:[{sheet?,cell,value,source?}]} (one more scenario, segment, facility or product line everywhere the named one is: its rows, columns or sheet, totals, switches, drop-downs, charts; `inputs` gives its figures by the cells where the named one has them, the others stay empty and are listed), set_format{sheet,range,format?,font?,size?,bold?,color?,fill?,align?,vertical?,wrap?}, add_sheet{name}, "
                 "rename_sheet{sheet,name}, delete_sheet{sheet}, freeze_panes{sheet,cell}, "
                 "set_column_width{sheet,column,width}, set_row_height{sheet,row,height}. " + SLIDE_STEPS), operations != []
     operations, misfits = _fit_steps(operations, _STEP, ".xlsx" if ext == ".xlsm" else ext)
@@ -3315,6 +3321,14 @@ def _edit_office_file(path: str, operations: list, output: str | None, in_place:
                     done += XE.rename_columns(wb, heads)
                     XE.full_names(wb)
                     done += xl_roll.roll(wb, o)
+                    heads = XE.table_heads(wb)
+                    for w in wb.worksheets:
+                        new_rows.rows_moved(w)
+                elif op == "add_like":
+                    from meshpool_harness import xl_like
+                    done += XE.rename_columns(wb, heads)
+                    XE.full_names(wb)
+                    done += xl_like.add(wb, o)
                     heads = XE.table_heads(wb)
                     for w in wb.worksheets:
                         new_rows.rows_moved(w)
@@ -4660,7 +4674,8 @@ TOOLS = {
                          "set_table_cell, add_row, check_box, fill_form, add_comment, tracked_replace. "
                          "Excel: set_cell{sheet,cell,value}, set_range, clear_cell, add_row (above the total; "
                          "name cells as read), insert_rows, delete_rows, insert_columns{sheet,column,count}, delete_columns, set_format, "
-                         "roll_forward{periods or to, actual?, actuals?} (a model goes on by a month, quarter or year).",
+                         "roll_forward{periods or to, actual?, actuals?} (a model goes on by a month, quarter or year), "
+                         "add_like{like, name, inputs?} (one more scenario, segment, facility or product everywhere the named one is).",
                          {"path": S, "operations": {"type": "array", "items": {"type": "object"}, "description": SLIDE_STEPS},
                           "output": S, "in_place": {"type": "boolean"}}, ["path", "operations"]),
     "make_pdf": (make_pdf, "Save a new text, written in Markdown, as a PDF (`filename`), never one from a file that is there already. A fenced ```chart block with JSON {\"type\": bar|line|pie, \"title\", \"labels\", \"values\" or \"series\"} draws a chart; ![caption](file.png) embeds an image.",

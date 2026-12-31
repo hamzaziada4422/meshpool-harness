@@ -92,9 +92,9 @@ def test_the_book_without_the_slip_gets_no_word(tmp_path, make):
 
 SLIPS = [  # the book, the slip, the cells at which it may be told, the level, the repair
     (regions, ("Sales", "F6", "=SUM(F2:F4)"), ("Sales!F6",), "fault", "=SUM(F2:F5)"),
-    (returns, ("Return", "D6", "=D3+D4+D5"), ("Return!D6",), "question", "=D3+D4"),
+    (returns, ("Return", "D6", "=D3+D4+D5"), ("Return!D6",), "question", None),
     (loans, ("Advance", "C3", 5), ("Advance!C3",), None, None),
-    (marks, ("Marks", "G5", "=(SUM(B5:F5)-MIN(B5:F5))/5"), ("Marks!G5",), "fault", "=(SUM(B5:F5)-MIN(B5:F5))/4"),
+    (marks, ("Marks", "G5", "=(SUM(B5:F5)-MIN(B5:F5))/5"), ("Marks!G5",), "question", None),
     (rec, ("Rec", "B6", -1390), ("Rec!B8",), "question", None),
     (months, ("Summary", "B2", "=Plan!C2"), ("Summary!B2",), "question", None),
     (months, ("Summary", "B3", "=Plan!E2"), ("Summary!B3",), "question", None),
@@ -113,6 +113,7 @@ def test_the_slip_is_told(tmp_path, make, slip, where, level, fix):
     found = check(tmp_path, A.plant(make(), slip))
     hits = [f for f in found if f["where"] in where]
     assert hits, found
+    assert level != "question" or not hits[0]["fix"], hits             # a question brings no repair
     assert level is None or hits[0]["level"] == level, hits
     assert fix is None or A.same_formula((hits[0]["fix"] or {}).get("formula"), fix), hits
 
@@ -291,7 +292,7 @@ def test_a_line_that_every_total_leaves_out_and_nothing_reads_is_asked_about(tmp
     def plan(name, *more):
         c = "BCDE"
         return book(Plan=[["USD k", 2026, 2027, 2028, 2029], ["Operating profit", 50, 60, 70, 80], ["Tax", *[f"=-{k}2*0.25" for k in c]], ["Sale of the site", 0, 0, 0, 300], [name, *[f"=SUM({k}2:{k}3)" for k in c]], *more])
-    assert [(f["where"], f["level"], f["fix"]["formula"]) for f in check(tmp_path, plan("Cash flow"))] == [("Plan!E5", "question", "=SUM(E2:E4)")]
+    assert [(f["where"], f["level"], f["fix"]) for f in check(tmp_path, plan("Cash flow"))] == [("Plan!E5", "question", None)]
     assert check(tmp_path, plan("Cash flow excluding the sale of the site")) == []
     fees = book(Assets=[["USD m", 2024, 2025, 2026], ["Bonds", 50, 60, 70], ["Shares", 80, 85, 95], ["Money market, no fee", 9, 8, 11], ["Assets that earn a fee", *[f"=SUM({k}2:{k}3)" for k in "BCD"]], ["Fee", *[f"={k}5*0.01" for k in "BCD"]]])
     assert check(tmp_path, fees) == []

@@ -670,14 +670,52 @@ def is_gap(b: Book, x: Cell) -> bool:
     while t[0] == "f" and t[1] in ("ROUND", "ABS", "INT", "TRUNC", "ROUNDDOWN", "ROUNDUP") and t[2]:
         t = t[2][0]
     ts = [s for s, n in terms(t) if any(m[0] == "r" for m in walk(n))]      # =B2/B3-1 is a growth rate, on a checks tab too
-    return any(s > 0 for s in ts) and any(s < 0 for s in ts)
+    return any(s > 0 for s in ts) and any(s < 0 for s in ts) and not a_side(b, x)
+
+
+def a_side(b: Book, x: Cell) -> bool:
+    """One of the two figures that a check beside it holds against each other: Found =Ledger!B4-Ledger!B2, before Difference =B3-C3 or Result =IF(B3=C3,"ok","look").
+    It is a figure like any other, and no difference that has to be 0 (31 Dec 2026: most workbooks with a table of checks were told of a check that fails)."""
+    for y in b.readers(x.key):
+        if y.key == x.key or y.sheet != x.sheet or y.r != x.r and y.c != x.c or y.tree is None:
+            continue
+        for n in walk(y.tree):
+            if n[0] == "o" and n[1] in ("-", "=", "<>"):
+                one, other = ({m[1:6] for m in walk(side) if m[0] == "r"} for side in n[2:4])
+                at = (*x.key, *x.key[1:])
+                if at in one and other - {at} or at in other and one - {at}:
+                    return True
+    return False
+
+
+def passes(b: Book, x: Cell) -> bool:
+    """Another cell of the row says that its check holds: a result that is ok, TRUE or its number for it, or a difference of 0. The same check for another
+    period is no result of this one."""
+    shape = _bare_shape(x)
+    for y in b.by_sheet[x.sheet][x.r].values():
+        if y.key == x.key or y.f is None or y.tree is None or _bare_shape(y) == shape:
+            continue
+        if b.source(y).f and (verdict(y.v) is True or _flag(y, y.v) is True) or y.num and abs(y.v) <= 0.011 and is_gap(b, y):
+            return True
+    return False
+
+
+def _flag(x: Cell, v) -> bool | None:
+    """What a 1 or a 0 of =IF(ABS(D2)<0.01,1,0) says: 1 holds there, and 0 holds in =IF(D2=0,0,1), which counts faults. None when the formula doesn't tell."""
+    if not _one_zero(x) or v not in (0, 1):
+        return None
+    test, yes, _ = x.tree[2]
+    if test[0] != "o" or test[1] not in ("=", "<", "<=", "<>") and not (test[1] in (">", ">=") and test[3][0] == "n" and abs(test[3][1]) < 1 and test[2][:2] == ("f", "ABS")):
+        return None
+    return (v == yes[1]) == (test[1] in ("=", "<", "<="))
 
 
 def _says(x: Cell, v) -> bool | None:
     """What a check cell answers with a value: 1 and 0 count where the formula ends in them."""
     got = verdict(v) if not isinstance(v, float) else None
     if got is None and isinstance(v, (int, float)) and v in (0, 1) and _one_zero(x):
-        return bool(v)
+        told = _flag(x, v)
+        return bool(v) if told is None else told
     return got
 
 
@@ -739,6 +777,8 @@ class Shake(Logic):
             for line, own in ((b.by_sheet[x.sheet][x.r], x.c), ({y.r: y for r in b.by_sheet[x.sheet].values() for y in [r.get(x.c)] if y is not None}, x.r)):
                 near = [line.get(own - 1), line.get(own + 1)]
                 near = [y for y in near if y is not None and y.tree is not None and any(n[0] == "r" for n in walk(y.tree)) and (is_gap(b, y) or is_check(y) or _one_zero(y))]
+                if a_side(b, x) and not (len(near) == 2 and _bare_shape(near[0]) == _bare_shape(near[1])):      # what a figure should be is typed, and may be 0
+                    continue
                 if near and (len(near) == 2 or sum(1 for y in line.values() if y.tree is not None and _bare_shape(y) == _bare_shape(near[0])) >= 2) and x.where not in {f["where"] for f in self.out}:
                     y = near[0]
                     self.say("check_fixed", x, f"{show(v, x) if not isinstance(v, str) else v.upper()} is typed, so this check can never fail", f"{y.at} beside it is worked out: {(y.f or '')[:60]}", "Put the formula of the cells beside it here",

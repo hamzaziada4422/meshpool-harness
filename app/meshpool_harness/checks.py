@@ -296,6 +296,25 @@ def fact(name: str, value: bool, subject: str = "") -> bool:
     return record("fact", name, None, bool(value), subject)
 
 
+def unusual(subject: str, lines: list) -> None:
+    """What a file holds that is unusual and may be meant, for the line under the reply. No check failed: never counted, and never called a thing to look at.
+    The last word on a file counts, so a call without lines takes the earlier ones back."""
+    if lines or any(r.get("label") == "unusual" for r in _rows(current()) if r.get("kind") == "fact"):
+        record("fact", "unusual", None, True, json.dumps({"subject": subject, "lines": lines}, ensure_ascii=False))
+
+
+def _unusual(run_id: str) -> list[str]:
+    last: dict = {}
+    for r in _rows(run_id):
+        if r.get("kind") == "fact" and r.get("label") == "unusual":
+            try:
+                got = json.loads(r.get("subject") or "{}")
+            except ValueError:
+                continue
+            last[got.get("subject")] = got.get("lines") or []
+    return [f"{name}: {x}" for name, xs in last.items() for x in xs]
+
+
 def _detail(kind: str, subject: str, lines: list) -> None:
     """The names of what did not pass, for the "details" line. Not a check: never counted."""
     record("detail", kind, None, True, json.dumps({"kind": kind, "subject": subject, "lines": lines}))
@@ -518,13 +537,17 @@ def summary(run_id: str) -> dict:
         sents.insert(0, "Checked " + (what[0] if len(what) == 1 else ", ".join(what[:-1]) + ", and " + what[-1]))
     if probs:
         sents.append(("One thing to look at: " if len(probs) == 1 else "Things to look at: ") + "; ".join(probs))
+    asks = _unusual(run_id)
+    if asks:
+        few = [re.split(r"(?<=[a-z0-9!)])\. (?=[A-Z])", x)[0].strip().rstrip(".").replace("; ", ", ")[:200] for x in asks[:3]]
+        sents.append("Unusual, and it may be meant: " + "; ".join(few + ([f"{len(asks) - 3} more"] if len(asks) > 3 else [])))
     skipped = unchecked(run_id)
     if skipped:
         sents.append("Not checked: " + "; ".join(skipped))
     line = " ".join(x.rstrip(".") + "." for x in sents)
     items = [{"kind": r["kind"], "label": _row_text(r), "ok": r["ok"], "subject": r.get("subject", "")} for r in rows]
     items += [{"kind": "not_checked", "label": "Not checked: " + x, "ok": False, "not_checked": True} for x in skipped]
-    details = _details(run_id) if nbad else []
+    details = (_details(run_id) if nbad else []) + ([f"Unusual, and it may be meant: {x}" for x in asks] if len(asks) > 3 else [])
     raw = unchecked_raw(run_id)
     if raw and raw != skipped:
         details = details + ["Technical detail: " + x for x in raw]

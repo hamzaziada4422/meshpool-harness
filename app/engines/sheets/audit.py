@@ -144,6 +144,10 @@ class _Audit:
                     swallowed(e, f"sheets.audit.{part.__name__}")
                     self.found = n
                     self.left(_PARTS[part.__name__], "the check stopped with an error")
+        for f in self.found:
+            _uncut(self.b, f)
+            if f["level"] != "fault":
+                _only_asks(f)
 
     # ---- what there is to read
     def values(self) -> None:
@@ -398,10 +402,10 @@ class _Audit:
         off = self._gaps(judged)
         keys.update(dict.fromkeys(off))
         flag = _kit()._master_flag(wb, self.vals)              # a master check in the kit's own way: a sum of 1 and 0, or of differences
-        if not keys and flag and _kit()._master_passes(flag[1], flag[2]) is False and effect._key(b, flag[0]) in b.cells:
+        if not keys and flag and _kit()._master_passes(flag[1], flag[2]) is False and effect._key(b, flag[0]) in b.cells and not self._counts(effect._key(b, flag[0])):
             self.flag = effect._key(b, flag[0])
             keys[self.flag] = None
-        keys = [k for k in keys if k[1] not in judged.get(k[0], ()) and self._at(k) not in named and not XC.is_error(b.cells[k].v)]
+        keys = [k for k in keys if k[1] not in judged.get(k[0], ()) and self._at(k) not in named and not XC.is_error(b.cells[k].v) and not shake.passes(b, b.cells[k])]
         bad = set(keys)
         for k in keys:
             x = b.cells[k]
@@ -418,6 +422,13 @@ class _Audit:
                          unknown="which figure is off isn't known, so the effect isn't known either")
             else:
                 self.say("limit_missed", "limit that is missed", [k], said, "The figures miss a limit or a target of the workbook. That is a result and no slip", "Does the reader know?", "question", unknown="nothing is wrong with the figure")
+
+    def _counts(self, k: tuple) -> bool:
+        """How many checks fail, or how many pass: =COUNTIF(E2:E9,"look") is 0 when all is well, and a sum of eight 1s is 8."""
+        x = self.b.source(self.b.cells[k])
+        if x.tree is None:
+            return isinstance(x.v, (int, float)) and not isinstance(x.v, bool)
+        return any(n[0] == "f" and str(n[1]).startswith("COUNT") for n in walk(x.tree)) or any(shake._one_zero(y) for y in self.b.reads(x)) and any(n[0] == "f" and n[1] in ("SUM", "SUMPRODUCT") for n in walk(x.tree))
 
     def _gaps(self, judged: dict) -> dict:
         """{a check that shows a difference which is not 0: whether it is sure to be meant as 0}, but for one under "headroom" or "above the minimum"."""
@@ -514,6 +525,42 @@ class _Audit:
                 if lab and re.search(B[f"{key}_regex"], lab):
                     rows[key] = r
         return [k, *[(k[0], rows[q], k[2]) for q in (["liab_equity"] if "liab_equity" in rows else ["liabilities", "equity"] if len(rows) == 2 else [])]]
+
+
+def _only_asks(f: dict) -> None:
+    """A question names the cell and what is unusual about it: no repair, and no figure that "would be" right, because nothing proves one (31 Dec 2026: "Write
+    =E3+E4" about the eliminations of a right consolidation, which would have turned a profit of 4,200 into a loss)."""
+    if not f["should"].endswith("?"):
+        head, f["should"] = _head(f), "Is that meant?"
+        f["message"] = f"{head}: {f['said']}. {f['why']}."
+    f.update(fix=None, effect=None, effect_why="")
+
+
+def _uncut(b, f: dict) -> None:
+    """A rule quotes the first 60 signs or so of a formula. A longer one is quoted up to the end of a part, with "..." after it, not to the middle of a sheet name."""
+    if b is None or "=" not in f["message"]:
+        return
+    for at in dict.fromkeys([f["where"], *re.findall(r"(?:'(?:[^']|'')+'!|[^\W\d][\w.]*!)?\$?[A-Z]{1,3}\$?\d+", f["message"])]):
+        sheet = f["where"].rpartition("!")[0]
+        x = b.cells.get(effect._key(b, at if "!" in at else f"{sheet}!{at}"))
+        if x is None or not x.f or len(x.f) <= 40 or x.f in f["message"]:
+            continue
+        for q in ("said", "why", "message"):
+            i = f[q].find(x.f[:40])
+            if i < 0:
+                continue
+            n = next((k for k, (u, v) in enumerate(zip(f[q][i:], x.f)) if u != v), min(len(f[q]) - i, len(x.f)))
+            f[q] = f[q][:i] + _neat(x.f, n) + f[q][i + n:]
+
+
+def _neat(text: str, n: int) -> str:
+    """The first n signs of a formula, back to the last sign between two of its parts."""
+    end, quote = 0, ""
+    for k, ch in enumerate(text[:n]):
+        quote = ("" if ch == quote else quote) if quote else ch if ch in "'\"" else ""
+        if not quote and ch in "+-*/,;(<>=&" and k:
+            end = k + (ch == "(")
+    return text[:end or n].rstrip() + "..."
 
 
 _PARTS = {"errors": "error values", "rules": "circles, balances and checks", "plugs": "lines typed to make a total fit", "whole_shares": "percentages behind an error", "follow": "what follows from what"}
@@ -664,11 +711,11 @@ def _full(k: int, fs: list, alone: bool = False) -> list:
         fixes = [t for t in map(_repair, fs) if t]
         same = f"; the same in {', '.join(c.rpartition('!')[2] for c in more[3:11])}{' and more' if len(more) > 11 else ''}" if len(fixes) > 4 else ""
         out.append(f"   Fix: {'; '.join(fixes[:4])}{same}." if fixes else f"   Fix: {f['should'][:1].lower()}{f['should'][1:]}.")
-    else:
-        out.append(f"   To settle: {f['should']}{'' if f['should'].endswith('?') else '.'}" + (f" If it is a slip: {_repair(f)}." if f.get("fix") else ""))
     if more and not (f["level"] == "fault" and sum(bool(x.get("fix")) for x in fs) > 1):
         out.append(f"   {'All its cells: ' + fs[0]['where'] + ', ' if f['rule'] == 'circle' else 'The same in '}{', '.join(more[:8])}{f' and {len(more) - 8} more' if len(more) > 8 else ''}.")
     out.append(f"   Why: {f['why']}.")
+    if f["level"] != "fault":
+        return out + ([f"   To settle: {f['should']}"] if f["should"].endswith("?") and f["should"] != "Is that meant?" else [])
     moves = _moves(f["effect"])
     says = moves or ("the main results stay the same today" if f["effect"] is not None else "")
     out.append(f"   Effect{' of this repair alone' if alone and moves else ''}: {'; '.join(t for t in (says, f['effect_why']) if t)}.")

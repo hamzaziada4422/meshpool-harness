@@ -245,7 +245,7 @@ def _blue(wb):
 
 
 _COSTS = "=-D2*(1-Inputs!$B$2)"
-MORE = {  # name: (workbook, [(sheet, cell, typed)], repair of the first of them or None, level, what else is done to it)
+MORE = {  # name: (workbook, [(sheet, cell, typed)], the formula that belongs in the first of them or None, level, what else is done to it)
     "shop: first forecast year typed": (shop, [("Model", "E6", -70)], "=-E5*Inputs!$B$3", "question"),
     "shop: last forecast year typed": (shop, [("Model", "F6", -70)], "=-F5*Inputs!$B$3", "question"),
     "shop: sign turned": (shop, [("Model", "F6", "=F5*Inputs!$B$3")], "=-F5*Inputs!$B$3"),
@@ -315,9 +315,10 @@ def checked(tmp_path_factory):
 @pytest.mark.parametrize("name", MORE)
 def test_a_slip_is_found_where_the_row_alone_does_not_show_it(name, checked):
     _, ((sheet, cell, _), *_), repair, *more = MORE[name]
-    here = [f for f in A.at(checked[name], sheet, cell) if A.same_formula(A.repaired(f), repair)]
+    level = more[0] if more else "fault"
+    here = [f for f in A.at(checked[name], sheet, cell) if A.same_formula(A.repaired(f), repair if level == "fault" else None)]      # a question brings no repair
     assert here, A.told(checked[name])
-    assert {f["level"] for f in here} == {more[0] if more else "fault"}, here
+    assert {f["level"] for f in here} == {level}, here
 
 
 @pytest.mark.parametrize("name", RIGHT)
@@ -353,7 +354,7 @@ def test_a_flipped_sign_is_told_once(tmp_path, trade, k):
     assert len(found) == 1 and found[0]["fix"]["formula"] == back, A.told(found)
 
 
-@pytest.mark.parametrize("cells", [("H26",), ("H26", "I26"), ("P15",)])
+@pytest.mark.parametrize("cells", [("H26",), ("P15",)])
 def test_a_figure_typed_over_a_formula_gets_its_formula_back_whatever_its_size(tmp_path, cells):
     wb = A.big(2, 24, 20)
     want = {}
@@ -362,6 +363,13 @@ def test_a_figure_typed_over_a_formula_gets_its_formula_back_whatever_its_size(t
         wb["Unit 2"][c] = 12345 + n
     found = A.at(A.check(tmp_path, wb), "Unit 2", *cells)
     assert {f["fix"]["cell"].rpartition("!")[2]: f["fix"].get("formula") for f in found} == want and len(found) == len(cells), A.told(found)
+
+
+def test_two_months_typed_side_by_side_are_asked_about_without_a_repair(tmp_path):
+    wb = A.big(2, 24, 20)
+    wb["Unit 2"]["H26"], wb["Unit 2"]["I26"] = 12345, 12346
+    found = A.at(A.check(tmp_path, wb), "Unit 2", "H26", "I26")
+    assert [(f["level"], f["fix"]) for f in found] and {(f["level"], f["fix"]) for f in found} == {("question", None)}, A.told(found)
 
 
 def _months(first=(2026, 1), n=12, down=False, per_year=12, miss=False) -> Workbook:

@@ -110,16 +110,29 @@ class Logic(Parts, More, Meaning, Beside):
         """Note a finding. `fix`: the formula ("=...") or the value that belongs in the cell x, or a whole fix for another cell."""
         where = x.where if isinstance(x, Cell) else str(x)
         if rule in ("odd_one", "odd_row") and any(n[1] == x.sheet and n[2] <= x.r <= n[4] and n[3] <= x.c <= n[5] for n in x.refs):
-            rule, kind, said = "circular", None, f"Circular reference, {x.f[:60]} reads its own cell"      # a total that takes itself in is no slip of one cell to the reader
+            rule, kind, level, said = "circular", None, "fault" if fix is not None and not getattr(self.b.wb.calculation, "iterate", False) else level, f"Circular reference, {x.f[:60]} reads its own cell"      # a total that takes itself in, and the totals beside it don't
         if (rule, where) in self._seen:
             return
         self._seen.add((rule, where))
+        if rule in _UNLIKE and isinstance(x, Cell) and self._a_case(x, rule):
+            level = "question"                                     # a low, a base and a high case are there to differ: what stands beside a case proves nothing of it
         name = self.b.called(x) if isinstance(x, Cell) else ""
         head = f"{where}, {name}" if name and name != where else where
         if fix is not None and not isinstance(fix, dict):
             fix = {"cell": where, "formula" if isinstance(fix, str) else "value": fix}
         self.out.append({"rule": rule, "kind": kind or KINDS.get(rule, ""), "level": level or LEVELS.get(rule, "fault"), "where": where, "said": said, "should": should, "why": why,
                          "message": f"{head}: {said}. {why}. {should}.", "fix": fix})
+
+    def _a_case(self, x: Cell, rule: str) -> bool:
+        """The cell belongs to a case by the heading of its column or the name of its line. Within the years of one case a slip shows all the same."""
+        if any(t.of == "case" for t, _, _ in self.b.place.get(x.key, ())):
+            return True
+        if rule != "odd_row" and self.b_period(x):
+            return False
+        b, heads = self.b, next((hs for r, hs in sorted(self.b.head_rows[x.sheet].items(), reverse=True) if r < x.r and x.c in hs), {})
+        across = {c for c, h in heads.items() if W.case(h.text)}
+        down = {r for r in range(x.r - 4, x.r + 5) if W.case(b.row_name(x.sheet, r, x.c)[0])}
+        return x.c in across and len(across) > 1 or x.r in down and len(down) > 1      # "Base pay" alone is no case
 
     def run(self) -> list:
         began, self.left = time.monotonic(), 0
@@ -162,6 +175,14 @@ class Logic(Parts, More, Meaning, Beside):
                     fed |= {self.b.cells[k].where for k in self._cells_of(new, x) if k in self.b.cells}
         wrong = {f["where"] for f in self.out if f["level"] != "question"}      # a cell that is proved wrong is not asked about as well
         self.out[:] = [f for f in self.out if id(f) in keep and not (f["rule"] == "dead_input" and f["where"] in fed) and not (f["level"] == "question" and f["where"] in wrong)]
+        asked: set = set()
+        for f in list(self.out):
+            if f["level"] != "question":
+                continue
+            _only_ask(f)
+            if f["rule"] in _UNLIKE and f["where"] in asked:       # one cell, one question about how it is worked out
+                self.out.remove(f)
+            asked |= {f["where"]} if f["rule"] in _UNLIKE else set()
 
     # ---------------------------------------------------------------------------------------------- rows along time
     def _tables(self, *of) -> list:
@@ -302,20 +323,19 @@ class Logic(Parts, More, Meaning, Beside):
         out = []
         if len(odd) == 1 and n >= 2:
             i, x = odd[0]
+            if self._noted_step(x) or self._runs_out(fs, x, down):
+                return out
             a, b = near[i]
             before = ln.cells.get(a)
             if self._adds(x, before) or before is not None and before.tree is not None and not before.refs:
                 return out                                         # the sale at the end, or the one inspection of 2029 in a row of =0
             if a in shapes and shapes[a] == top and ((b in shapes and shapes[b] == top) or (b is None and (n >= 3 or {m[1] for m in walk(x.tree) if m[0] == "f"} != {m[1] for m in walk(ln.cells[a].tree) if m[0] == "f"}))):
                 y = ln.cells[a]
-                plug = _plugged(x, y)
+                if self._carries(y) and y.key in {z.key for z in self.b.reads(x)}:
+                    return out                                     # =F2 month after month, and =G2*1.05 in July: a figure that is carried on is raised this way
                 per = self._per_name(x)
-                hit = _hit(x, i, y, f"Use the same formula in every {per}, or show the one-off on a line of its own", copied(x, y, _third(fs, x, y, shapes)), "figure typed into the formula" if plug else "formula unlike the rest of its row", per=per)
-                if b is None and n == 2:
-                    hit["level"] = "question"                      # two years are few to say what the row does
-                if b is None and x.v == 0 and y.v and ln.kind in ("nwc", "debt", "asset", "") and any(m == ("n", 0.0) for m in walk(x.tree)):
-                    hit |= {"level": "question", "kind": "formula unlike the rest of its row", "should": f"Say that it is let go in the last {per}, or use the same formula as before"}
-                out.append(hit)
+                # a price rise, a pay deal, a final dividend: a step in one period is as often meant as not, and nothing in the row can tell
+                out.append(_hit(x, i, y, f"Say what happens in this {per}", None, "figure typed into the formula" if _plugged(x, y) else "formula unlike the rest of its row", per=per) | {"level": "question"})
             return out
         if odd or n < 3:
             return out
@@ -339,6 +359,19 @@ class Logic(Parts, More, Meaning, Beside):
                 out.append(_hit(x, i, y, f"Copy the formula of the {per} {'after it back' if first else 'before across'}", copied(x, y, _third(fs, x, y, shapes)), kind, ", so the reference slipped", per))
                 break
         return out
+
+    def _noted_step(self, x: Cell) -> bool:
+        """The row says in words why one of its figures differs: "5% rise from July, agreed with customers"."""
+        return self._noted(x) not in ("", _COLOUR) or any(len(t.split()) >= 3 for t in self.b.beside(x).split(" | "))
+
+    def _runs_out(self, fs: list, x: Cell, down: bool) -> bool:
+        """The last column of a table of cohorts: the ranges get one cell shorter each period, and the last one is a single cell."""
+        k = 3 if down else 2
+        def size(y):
+            return max((n[k + 2] - n[k] + 1 for n in y.refs if n[7] and n[k] != n[k + 2]), default=1)
+        at = next(q for q, (_, y) in enumerate(fs) if y is x)
+        sizes = [size(y) for _, y in fs]
+        return at == len(fs) - 1 and len(fs) >= 3 and sizes[-1] == 1 and all(p - q == 1 for p, q in zip(sizes, sizes[1:]))
 
     def _longer(self, x: Cell, y: Cell, down: bool) -> bool:
         """The first cell of the row adds up the range of the next one and more lines above or below it."""
@@ -1129,18 +1162,19 @@ class Logic(Parts, More, Meaning, Beside):
             step = next((s for s in (1e6, 1e3) if abs(top.v) >= (200 if scale else 1e5) * nxt and abs(top.v) / s <= 20 * nxt and abs(top.v) / s >= 0.001 * nxt), None)
             if step:
                 unit = "in " + _SCALES.get(scale, f"units of {scale:,.0f}") if scale else "like the other amounts"
-                self.say("scale", top, f"{show(top.v)} stands in a model kept {unit}", f"The next largest amount is {show(nxt)}, so this one is in another unit",
-                         f"Write {top.v / step:,.6g}", level="question" if self._noted(top) else None, fix=float(f"{top.v / step:.12g}"))
+                # 150,000,000 where the label says millions and nothing else is above 200: the unit is written there. 310,000 beside 640 may be right
+                proved = scale and abs(top.v) >= 1e5 * nxt and not self._noted(top)
+                self.say("scale", top, f"{show(top.v)} stands in a model kept {unit}", f"The next largest amount is {show(nxt)}", f"Write {top.v / step:,.6g}" if proved else "Say whether both are in one unit",
+                         level="fault" if proved else "question", fix=float(f"{top.v / step:.12g}") if proved else None)
         for t in self._tables("period"):
             for ln in t.lines:
-                cs = [ln.cells[i] for i in t.order() if i in ln.cells and ln.cells[i].v]
-                for a, x, c in zip(cs, cs[1:], cs[2:] + [None]):
-                    if x.typed and a.v and (c is None or 0.2 < abs(c.v / a.v) < 5):
+                cs = [ln.cells[i] for i in t.order() if t.heads[i].period and i in ln.cells and ln.cells[i].v]      # a floor and a start year stand before the first year
+                for a, x, c in zip(cs, cs[1:], cs[2:]):
+                    if x.typed and 0.2 < abs(c.v / a.v) < 5 and not self._noted_step(x):
                         r = abs(x.v / a.v)
                         k = next((k for k, w in ((100, 1.5), (1e3, 3), (1e6, 3)) if k / w < r < k * w or k / w < 1 / r < k * w), None)
-                        if c is not None and k:
-                            self.say("scale", x, f"{show(x.v)} stands between {show(a.v)} and {show(c.v)}", "One period is in another scale than the rest of its row",
-                                     "Put the whole row in one unit", level="question" if self._noted(x) else None, fix=float(f"{x.v / k if r > 1 else x.v * k:.12g}"))
+                        if k:                                      # a large repair and a small refund look the same as a figure in another unit
+                            self.say("scale", x, f"{show(x.v)} stands between {show(a.v)} and {show(c.v)}", f"That is about {k:,.0f} times {'as much' if r > 1 else 'less'}", "Say whether it is in the unit of its row", level="question")
         for x in b.cells.values():
             if x.typed:
                 self._percent(x)
@@ -1249,7 +1283,7 @@ class Logic(Parts, More, Meaning, Beside):
         if any(p in f"{said} " for p in W.CONVERTED):
             return None
         if y.tree is not None:
-            if any(b.kind(z) == "fx" for z in b.reads(y)[:40]):
+            if any(b.kind(z) == "fx" or W.exchange(b.name(z)) or W.exchange(getattr(b.header(*z.key), "text", "") or "") for z in b.reads(y)[:40]):
                 return None
             for n in walk(y.tree) if own[0][0] else ():
                 if n[0] == "o" and n[1] == "*" and all(self._names(side, own[0][0]) for side in n[2:4]):
@@ -1323,14 +1357,23 @@ class Logic(Parts, More, Meaning, Beside):
                         "why": "The two are not in the same unit" + (f", and the total says {_unit(mine)}" if named else ""), "should": "Convert one of them",
                         "level": "fault" if sure else "question"}
             if s0[0] and s[0] and s0[0] != s[0]:
+                if not (self._an_amount(x0, by0) and self._an_amount(y, by)):
+                    continue
                 named = mine and mine[0] in (s0[0], s[0])
                 return {"rule": "currency", "y": y, "said": f"{x.f[:60]} adds up {b.called(x0)} in {s0[0]} ({x0.where}) and {b.called(y)} in {s[0]} ({y.where})",
-                        "why": "Nothing converts the one into the other" + (f", and the total says {mine[0]}" if named else ""), "should": "Convert at a named exchange rate first",
-                        "level": "fault" if sure and named else "question"}
-        if mine and mine[0] and all(m[0][0] and m[0][0] != mine[0] and m[1] == "cell" for _, m in pair) and len({m[0][0] for _, m in pair}) == 1 and len(pair) == len(set(ys)):
-            return {"rule": "currency", "y": x0, "said": f"{x.f[:60]} adds up amounts in {s0[0]} ({x0.where})", "why": f"Its own name says {mine[0]}, and nothing converts them", "should": "Convert at a named exchange rate first, or correct the name",
+                        "why": "No rate is in the formula" + (f", and the total says {mine[0]}" if named else ""), "should": "Say whether the two are converted already", "level": "question"}
+        if mine and mine[0] and all(m[0][0] and m[0][0] != mine[0] and m[1] == "cell" for _, m in pair) and len({m[0][0] for _, m in pair}) == 1 and len(pair) == len(set(ys)) and self._an_amount(x0, by0):
+            return {"rule": "currency", "y": x0, "said": f"{x.f[:60]} adds up amounts in {s0[0]} ({x0.where})", "why": f"Its own name says {mine[0]}, and no rate is in the formula", "should": "Say whether they are converted already",
                     "level": "question", "kind": _LABEL}
         return None
+
+    def _an_amount(self, y: Cell, by: str) -> bool:
+        """The currency is the unit of the figure: "Sales in EUR", "Germany (EUR m)", a column "GBP k". Invoices in EUR and customers with a USD account are counted."""
+        if by == "format" or self.b.kind(y) in W.MONEY:
+            return True
+        name, unit_, _ = self.b.row_name(*y.key)
+        head = getattr(self.b.header(*y.key), "text", "") or ""
+        return any(W.unit(t) == "money" for t in (unit_, head, *re.findall(r"\(([^()]*)\)", f"{name} {head}"), name.rpartition(",")[2] if "," in name else "") if t)
 
     def _each(self, n) -> list:
         """The cells a part of a sum takes in: of a long range the first ones, which name its unit as well as all of them do."""
@@ -1348,7 +1391,9 @@ class Logic(Parts, More, Meaning, Beside):
         (own, by), (s, by_y) = a, m
         said, level = f"{x.f[:60]} takes over {self.b.called(y)} in {_unit(s)} ({y.where})", "fault" if by == by_y == "cell" else "question"
         if own[0] and s[0] and own[0] != s[0]:
-            return {"rule": "currency", "y": y, "said": said, "why": f"It stands under {own[0]}, and nothing converts the one into the other", "should": "Convert at a named exchange rate first, or correct the name", "level": level, "kind": _LABEL}
+            if not (self._an_amount(x, by) and self._an_amount(y, by_y)):
+                return None
+            return {"rule": "currency", "y": y, "said": said, "why": f"It stands under {own[0]}, and no rate is in the formula", "should": "Say whether it is converted already", "level": "question", "kind": _LABEL}
         if own[1] == s[1] or not self._apart(x, own, y, s) or {self.b.kind(x), self.b.kind(y)} & {"price", "cost_price", "per_share", "eps", "share_price", "fx"}:
             return None                                            # "Revenue (USD)" on a sheet in thousands names its currency alone; a price for a kilo and for a tonne are both in dollars
         return {"rule": "scale", "y": y, "said": said, "why": f"It stands under {_unit(own)}", "should": "Convert it", "level": level, "kind": _LABEL}
@@ -1735,11 +1780,16 @@ class Logic(Parts, More, Meaning, Beside):
                 a = [x for x in on[sh] if said(b.name(x), u) and not said(b.name(x), v)] if z else []
                 for x in a:
                     y = next((y for y in z if (y.c == x.c or y.r == x.r) and not b.is_ratio(y)), None) or (z[0] if len(z) == len(a) == 1 else None)
-                    if y is not None and not b.is_ratio(x) and abs(x.v - y.v) > max(0.01, 1e-3 * abs(x.v)):
+                    if y is not None and not b.is_ratio(x) and abs(x.v - y.v) > max(0.01, 1e-3 * abs(x.v)) and not self._numbering(x, y):
                         self.say("not_equal", y, f"it is {show(y.v, y)} while {b.called(x)} ({x.at}) is {show(x.v, x)}", f"{what} have to be equal ({show(abs(x.v - y.v))} apart)", "Find the line that is missing or wrong")
                         if self.out and self.out[-1]["rule"] == "not_equal" and self.out[-1]["where"] == y.where:
                             self.out[-1]["pair"] = (y.key, x.key)
                         break
+
+    def _numbering(self, x: Cell, y: Cell) -> bool:
+        """The page or the number of a note, not the amount: two small whole numbers, typed, in a column that names no period."""
+        head = self.b.header(*x.key)
+        return x.typed and y.typed and x.c == y.c and not (head is not None and head.period) and all(z.v == int(z.v) and 0 < z.v < 1000 for z in (x, y))
 
     def text_numbers(self) -> None:
         """Numbers stored as text: a sum passes over them in silence, and a calculation may stop at them."""
@@ -1807,7 +1857,7 @@ class Logic(Parts, More, Meaning, Beside):
                     y = xs[k - 1][1]
                     if not W.total(ln.label) and not W._has(ln.label, _MEMO) and _shape(x.tree, None) != "N" and len(_steps(x)) == len(_steps(y)) and not self._of_another_kind(x, y):   # with one more figure in it, a row can be meant so
                         turned = unsigned(x.tree) == unsigned(y.tree)
-                        self.say("odd_row", x, f"{x.f[:60]} is not worked out like the rows around it", f"{y.at} is {y.f[:60]}", "Use the same formula in every row" + (", or say that this row counts the other way" if turned else ""), level="question" if turned else None,
+                        self.say("odd_row", x, f"{x.f[:60]} is not worked out like the rows around it", f"{y.at} is {y.f[:60]}", "Use the same formula in every row" + (", or say that this row counts the other way" if turned else ""), level="question" if turned or _shape(x.tree) != _shape(y.tree) else None,
                                  fix=copied(x, y, next((z for _, z in xs if z is not y and shapes[z.key] == top), None)))
 
     def _slips(self) -> None:
@@ -2048,6 +2098,12 @@ def _shape(tree, at: Cell | None = None) -> str:
     return " ".join(out)
 
 
+def _only_ask(f: dict) -> None:
+    """A question names the cell and what is unusual about it. It brings no repair and no figure: what would be right isn't known."""
+    ask = f["should"] if f["should"].startswith(("Say ", "Check ")) or f["should"].endswith("?") else "Say whether it is meant"
+    f |= {"fix": None, "should": ask, "message": f["message"].removesuffix(f"{f['should']}.") + ask + ("" if ask.endswith("?") else ".")}
+
+
 def _hit(x: Cell, i: int, y: Cell, should: str, fix, kind, so: str = "", per: str = "year") -> dict:
     return {"x": x, "i": i, "of": "formula", "said": f"{x.f[:70]} is not worked out like the {per}s around it", "why": f"{y.at} is {y.f[:60]}{so}", "should": should, "fix": fix, "level": None, "kind": kind}
 
@@ -2121,6 +2177,8 @@ def _by_factor(tree) -> bool:
     return any(n[0] == "o" and n[1] in "*/" for n in walk(tree))
 
 
+# rules that hold a cell against the cells beside it
+_UNLIKE = frozenset(("odd_one", "odd_row", "adds_more", "typed"))
 _LABEL = "label says one thing and the cell holds another"
 _SCALES = {1.0: "", 1e3: "thousands", 1e5: "lakh", 1e6: "millions", 1e7: "crore", 1e9: "billions"}
 

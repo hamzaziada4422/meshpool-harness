@@ -3782,7 +3782,8 @@ def _xlsx_changes(path, ops: list) -> tuple[list, list]:
               "number_format": "set_format", "set_number_format": "set_format", "format_cells": "set_format",
               **{k: "insert_columns" for k in ("insert_column", "add_column", "add_columns", "insert_cols", "insert_col")},
               **{k: "delete_columns" for k in ("delete_column", "remove_column", "remove_columns", "delete_cols", "delete_col")},
-              **{k: "roll_forward" for k in ("roll", "roll_model", "add_period", "add_periods")}}.get(op, op)
+              **{k: "roll_forward" for k in ("roll", "roll_model", "add_period", "add_periods")},
+              **{k: "add_like" for k in ("add_another", "add_scenario", "add_case", "add_segment", "add_facility", "add_product", "add_product_line")}}.get(op, op)
         sheet = o.get("sheet")
         try:
             if op == "set_cell":
@@ -3822,6 +3823,10 @@ def _xlsx_changes(path, ops: list) -> tuple[list, list]:
                 for it in o.get("actuals") or []:
                     if isinstance(it, dict) and it.get("cell"):
                         cells.append((it.get("sheet") or sheet, str(it["cell"]), it.get("value")))
+            elif op == "add_like":
+                given = [_cell_text(it.get("value")) for it in o.get("inputs") or [] if isinstance(it, dict)]
+                parts.append(f"add {_q(o.get('name'))} like {_q(o.get('like'))} everywhere it belongs"
+                             + (f", with the figures {', '.join(given[:6])}{' and more' if len(given) > 6 else ''}" if given else ""))
             elif op == "rename_sheet":
                 parts.append(f"rename the sheet {_q(sheet or 'the first one', 30)} to "
                              f"{_q(o.get('name') or o.get('title') or o.get('new_sheet'), 30)}")

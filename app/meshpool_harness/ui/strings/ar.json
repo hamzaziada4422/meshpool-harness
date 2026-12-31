@@ -622,6 +622,8 @@
  "ap.x_actuals_of_and": "إدخال الأرقام الفعلية للفترة {name}، {may}",
  "ap.x_actuals_of": "إدخال الأرقام الفعلية للفترة {name}",
  "ap.x_actuals": "إدخال أرقام فعلية",
+ "ap.x_like_figures": "إضافة {new} على غرار {old} في كل موضع يخصه، بالأرقام {what}",
+ "ap.x_like": "إضافة {new} على غرار {old} في كل موضع يخصه",
  "ap.x_rename_sheet": "تغيير اسم الورقة {old} إلى {new}",
  "ap.x_format": "تغيير طريقة عرض {cells}",
  "ap.x_clear": "مسح {cells}",

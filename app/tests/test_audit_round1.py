@@ -175,9 +175,9 @@ SLIPS = {  # name: (the right file, [the slip], where it is told, the repair, "f
     "a check typed in one year": (plan, [("Model", "E9", 0)], "Model!E9", "=ROUND(E7-E8,2)", "fault"),
     "a check that lets everything pass": (plan, [("Model", c + "9", f'=IF(ABS({c}7-{c}8)<100000,"OK","ERROR")') for c in M12[:8]], "Model!B9", None, None),
     "a check that reads one cell twice": (plan, [("Model", c + "9", f"=ROUND({c}7-{c}7,2)") for c in M12[:8]], "Model!B9", None, None),
-    "three years with the sign turned": (plan, [("Model", c + "5", f"={c}4*Inputs!$B$4") for c in "EFG"], "Model!E5", "=-E4*Inputs!$B$4", "question"),
-    "a factor typed into one year": (plan, [("Model", "E2", "=D2*(1+Inputs!$B$2)*1.02")], "Model!E2", "=D2*(1+Inputs!$B$2)", "fault"),
-    "three years typed": (plan, [("Model", c + "3", -130 - k) for k, c in enumerate("EFG")], "Model!E3", "=-E2*Inputs!$B$3", "question"),
+    "three years with the sign turned": (plan, [("Model", c + "5", f"={c}4*Inputs!$B$4") for c in "EFG"], "Model!E5", None, "question"),
+    "a factor typed into one year": (plan, [("Model", "E2", "=D2*(1+Inputs!$B$2)*1.02")], "Model!E2", None, "question"),
+    "three years typed": (plan, [("Model", c + "3", -130 - k) for k, c in enumerate("EFG")], "Model!E3", None, "question"),
     "no line takes the tax off": (merger, [("Deal", "B8", "=-B2"), ("Deal", "B9", "=-B3"), ("Deal", "B10", "=B4")], "Deal!B5", None, "fault"),
 }
 
@@ -223,6 +223,8 @@ def test_the_slip_is_told_at_its_cell(name, tmp_path):
     if fix is not None:
         got = hits[0].get("fix") or {}
         assert (got.get("formula") or got.get("value")) == fix, got
+    if level == "question":                                        # it names the cell and what is unusual, and nothing to write there
+        assert not hits[0].get("fix") and "Write " not in hits[0]["message"] and "Put the formula back" not in hits[0]["message"], hits[0]
 
 
 @pytest.mark.parametrize("name", ONLY_A_LABEL_SAYS_SO)
