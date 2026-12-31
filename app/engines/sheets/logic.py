@@ -496,8 +496,8 @@ class Logic(Parts, More, Meaning, Sense):
             if any(ch.isdigit() for ch in label) or any(p in W.norm(label) for p in _SOME):
                 return
             apart = {y.key for m in x.refs if m != n for y in b.inside(m)[:60]}
-            if any(ln.cells[i].key in apart for i in left) or fn == "AVERAGE" and W.closing(label):
-                return                                             # =B7+NPV(r,C7:L7): the first one is taken by itself
+            if any(ln.cells[i].key in apart for i in left) or fn == "AVERAGE" and (W.closing(label) or W.closing(ln.label)):
+                return                                             # =B7+NPV(r,C7:L7): the first one is taken by itself; an average of balances is balance_averaged's to say
             for u, l2, _ in b.place.get(x.key, ()):                # a running total: the range grows from cell to cell
                 if u.of == "period" and sum(1 for c in l2.cells.values() if c.tree is not None and _shape(c.tree) == _shape(x.tree)) >= 2:
                     return

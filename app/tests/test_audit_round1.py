@@ -89,7 +89,8 @@ def clinic():
     qs = "BCDEF"
     return book(Quarters=[["USD k", "Q1 2026", "Q2 2026", "Q3 2026", "Q4 2026", "FY 2026"], ["Sales", 10, 12, 11, 15, "=SUM(B2:E2)"], ["Costs", -7, -8, -8, -10, "=SUM(B3:E3)"], [*row("Profit", "={c}2+{c}3", cols=qs)],
                           ["Headcount (average)", 20, 21, 23, 24, "=AVERAGE(B5:E5)"], ["Cash, opening", 5, "=B7", "=C7", "=D7", "=B6"], ["Cash, closing", *[f"={c}6+{c}4" for c in qs]]],
-                Summary=[["Position at 31 December 2026"], ["Cash still held", "=Quarters!E7"], ["Average closing cash", "=AVERAGE(Quarters!B7:E7)"]])
+                Summary=[["Position at 31 December 2026"], ["Cash still held", "=Quarters!E7"], ["Average closing cash", "=AVERAGE(Quarters!B7:E7)"],
+                         ["Costs in all", "=SUM(Quarters!B3:E3)"], ["Lowest cash", "=MIN(Quarters!B7:E7)"], ["Average cash, last two quarters", "=AVERAGE(Quarters!D7:E7)"]])
 
 
 def twelve():
