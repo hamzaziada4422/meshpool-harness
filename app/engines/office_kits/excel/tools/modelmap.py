@@ -869,12 +869,9 @@ FULL = b' fullCalcOnLoad="1"'
 
 
 def straight(path, sets, out):
-    """Writes the changed copy into the parts of the file, without opening the workbook: the cells that are set hold their new value, every formula
-    loses the figure it shows, and all else stays byte for byte. ({cell: its value}, whether the figures of the file can be believed when they prove
-    right), or None when it takes more than that: a formula written in or typed over, a date, an empty cell, an array formula, another kind of file."""
-    from xml.sax.saxutils import escape
-    from meshpool_harness.xl_values import _sheet_parts
-    new, sure = {}, True
+    """The changed copy by patch(): ({cell: its value}, what patch() says), or None when it takes more than new values: a formula written in or
+    typed over, a date, an empty cell."""
+    new = {}
     try:
         wb = load_workbook(path, read_only=True)
         try:
@@ -891,6 +888,20 @@ def straight(path, sets, out):
                 new[got[0], r, c] = v
         finally:
             wb.close()
+    except (KeyError, ValueError, OSError, zipfile.BadZipFile, SystemExit):      # SystemExit: a value that can't be read; the usual way says so
+        return None
+    sure = patch(path, new, out)
+    return None if sure is None else (new, sure)
+
+
+def patch(path, new, out):
+    """Writes a copy with these values ({cell: a number, a text, yes or no}) into the parts of the file, without opening the workbook: every formula
+    loses the figure it shows, and all else stays byte for byte. Whether the figures of the file can be believed when they prove right; None when
+    the file can't be written this way (an array formula, another kind of file), and then there is no copy."""
+    from xml.sax.saxutils import escape
+    from meshpool_harness.xl_values import _sheet_parts
+    sure = True
+    try:
         with zipfile.ZipFile(path) as z, zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED, compresslevel=1) as to:
             part = {name: sheet for sheet, name in _sheet_parts(z).items()}
             if {k[0] for k in new} - set(part.values()) or any(n.startswith("xl/worksheets/") and n.endswith(".xml") and n not in part for n in z.namelist()):
@@ -915,9 +926,9 @@ def straight(path, sets, out):
                     data = re.sub(rb'\sfullCalcOnLoad="[^"]*"', b"", data)
                     data = re.sub(rb"<calcPr\b", b"<calcPr" + FULL, data) if b"<calcPr" in data else data
                 to.writestr(info, data, zipfile.ZIP_DEFLATED)
-    except (KeyError, ValueError, OSError, zipfile.BadZipFile, SystemExit):      # SystemExit: a value that can't be read; the usual way says so
+    except (KeyError, ValueError, OSError, zipfile.BadZipFile):
         return None
-    return new, sure
+    return sure
 
 
 def proved(b, m, touched, now):
@@ -1085,13 +1096,12 @@ def cmd_cases(a):
 
     def full(changes, at):
         """The result with these inputs in a copy that is recalculated whole."""
-        was = {x: wb[x.sheet].cell(x.r, x.c).value for x in changes}
-        try:
+        p = os.path.join(_scratch("ca-"), "case.xlsm" if macros else "case.xlsx")
+        if any(isinstance(v, dt.date) for v in changes.values()) or patch(path, {x.key: v for x, v in changes.items()}, p) is None:
+            was = {x: wb[x.sheet].cell(x.r, x.c).value for x in changes}
             for x, v in changes.items():
                 wb[x.sheet].cell(x.r, x.c).value = v
-            p = os.path.join(_scratch("ca-"), "case.xlsm" if macros else "case.xlsx")
             wb.save(p)
-        finally:
             for x, v in was.items():
                 wb[x.sheet].cell(x.r, x.c).value = v
         made, _ = recalculated_copy(p, script)

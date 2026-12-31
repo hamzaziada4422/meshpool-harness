@@ -148,9 +148,10 @@ def study(b: Book, m, given: list, result: str = "", limit: float = 0.0, full=No
         s.notes.append("Not followed: " + "; ".join(f"{label} ({place(*c.key)}): {why}" for label, c, why in D.unknown[:6]) + ".")
     if D.left:
         s.notes.append(f"The time ran out for {D.left} more inputs, so one of them may move the result as much.")
-    m.end = time.monotonic() + SECONDS
     alone = [d.cells[0] for d in s.movers if len(d.cells) == 1 and d.cells[0].num]
-    for y in dict.fromkeys([c.x for c in cases if c.x.num] + alone[:ALONE]):
+    asked, end = list(dict.fromkeys([c.x for c in cases if c.x.num] + alone[:ALONE])), time.monotonic() + SECONDS
+    for k, y in enumerate(asked):
+        m.end = time.monotonic() + max(0.0, end - time.monotonic()) / (len(asked) - k)      # one that never gets there leaves time for the others
         value_, why = _turn(lambda v, y=y: f({y: v}), float(y.v), s.base, s.limit, "%" in str(y.fmt or ""), lambda v, y=y: figure(v, y.fmt))
         s.turns.append(Turn(y, effect._label(b, y), value_, why))
     _against(s, f)
@@ -195,6 +196,21 @@ def _turn(f, now: float, base: float, limit: float, share: bool, said) -> tuple:
         ways = [sorted({min(v, 1.0) for v in ways[0]}), [v for v in ways[1] if v >= 0]]
     ends, jumps, dark, gap = [now], [], "", ""
     prev = [(now, base), (now, base)]
+    try:
+        a, fa, v = now, base - limit, now + 0.01 * size * (1 if now >= 0 else -1)
+        for _ in range(6):                                                     # most results move in a line with one input: along it first
+            fv = f(v) - limit
+            if abs(fv) <= near:
+                return v, ""
+            if fv == fa:
+                break
+            a, fa, v = v, fv, v - fv * (v - a) / (fv - fa)
+            if not min(0.0, 10 * now) <= v <= (1.0 if share and 0 <= now <= 1 else max(0.0, 10 * now) or 9 * size):
+                break
+    except _Dark:
+        pass                                                                   # step by step then, from today's value outwards
+    except TimeoutError:
+        return None, "the time ran out before a value was found"
     try:
         for k in range(max(map(len, ways))):
             hits = []
