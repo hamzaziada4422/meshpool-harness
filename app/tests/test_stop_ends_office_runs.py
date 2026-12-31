@@ -158,7 +158,8 @@ def test_the_shared_libreoffice_is_freed_by_stop_and_then_works_again(tmp_path, 
     th = threading.Thread(target=run, daemon=True)
     th.start()
     try:
-        wait_for(lambda: list(Path(os.environ["MH_LO_SHARED_DIR"]).glob("*/state.json")), 60, "LibreOffice")
+        root = Path(os.environ["MH_LO_SHARED_DIR"])              # (one that is still starting has no file yet, and goes on for the next)
+        wait_for(lambda: any(lo_shared._ready(p.parent) for p in root.glob("*/state.json")), 60, "LibreOffice")
         time.sleep(1.0)
         assert th.is_alive(), f"it was done before it could be stopped: {got}"
         stop.set()

@@ -234,7 +234,8 @@ def test_stop_in_one_chat_leaves_another_chats_libreoffice_alone(chat, monkeypat
         wait_for(lambda s=s: runs(s), 60, "LibreOffice")
         chats.append(s)
     one, two = chats
-    assert one.state == two.state == "working" and runs(one) and runs(two)
+    wait_for(lambda: runs(one) and runs(two), 20, "both LibreOffices")       # (in a new profile it starts itself once more)
+    assert one.state == two.state == "working"
     warm = [list(Path(s.agent.ws.__dict__["_scratch_dir"]).glob("meshpool-lo-*/*/client")) for s in chats]
     assert all(warm), "the LibreOffice that is kept warm was not used: this tests nothing"
     one.stop(now=now)
