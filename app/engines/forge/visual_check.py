@@ -278,6 +278,26 @@ def _grid_gaps(sl, texts) -> list[str]:
     return out
 
 
+_FIGURE = re.compile(r"[^\w]*\d[\d.,\s\u066b\u066c]*[^\w]*\w{0,3}[^\w]*")        # "-20", "€4.2m", "35%", "12 d"
+
+
+def _total_row(tb, rows: int, cols: int) -> str:
+    """The table's last row has no word after its name, as a total, which has no owner: "sum" when a figure in it is the sum
+    of those above (it has no price for one piece either), "place" when it has a figure in every column of figures, else ""."""
+    col = [[tb.cell(ri, ci).text.strip() for ri in range(1, rows)] for ci in range(1, cols)]
+    figures = [ts for ts in col if any(ts) and all(len(t) < 40 and _FIGURE.fullmatch(t) for t in ts if t)]
+    if any(ts[-1] for ts in col if ts not in figures):
+        return ""
+    for ts in figures:
+        try:
+            *parts, last = [float(re.sub(r"[^\d.-]", "", t.replace("\u2212", "-"))) for t in ts if t and ts[-1]]
+        except ValueError:                                # an empty last cell, or figures not written like this
+            continue
+        if len(parts) > 1 and last and abs(sum(parts) - last) <= 0.01 * abs(last):
+            return "sum"
+    return "place" if figures and all(ts[-1] for ts in figures) else ""
+
+
 def _p24(n, sl, out):
     texts = [(sh, _rect(sh)) for sh in _shapes(sl) if sh.has_text_frame and sh.text_frame.text.strip() and _rect(sh)]
     empty = []
@@ -296,6 +316,7 @@ def _p24(n, sl, out):
             rows = list(tb.rows)
             if len(rows) < 2:
                 continue
+            total = _total_row(tb, len(rows), len(tb.columns))
             for ci in range(len(tb.columns)):
                 head = tb.cell(0, ci).text.strip()
                 body = [ri for ri in range(1, len(rows)) if tb.cell(ri, 0).text.strip() or ci == 0]
@@ -305,6 +326,10 @@ def _p24(n, sl, out):
                 elif head and ci and len(full) * 2 >= len(body) and len(full) < len(body):   # a column filled in
                     # most rows, with holes (an actual-year column blank under its forecast rows is by design)
                     gone = [str(ri) for ri in body if ri not in full]
+                    if gone[-1] == str(len(rows) - 1) and (total == "sum" or total and len(gone) == 1):
+                        gone.pop()                        # by its place alone it is a total only when no other cell is missing
+                    if not gone:
+                        continue
                     empty.append(f"the table column '{head[:30]}' has empty cells in row"
                                  f"{'s' if len(gone) > 1 else ''} {', '.join(gone)}")
     for sh in sl.placeholders:                            # an empty placeholder ("Click to add text")

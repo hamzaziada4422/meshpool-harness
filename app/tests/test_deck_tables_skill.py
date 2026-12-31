@@ -532,3 +532,25 @@ def test_grounding_that_takes_out_a_total_row_takes_its_total_mark_too():
     s2["table"]["highlight_rows"] = [2]
     assert scrub([s2], 1, ["406.6"])                      # South goes: East is now row 1
     assert s2["table"]["highlight_rows"] == [1] and s2["table"]["total_row"] is True
+
+
+# ---- a total has no owner --------------------------------------------------------------------------------------------
+_ASKS = [["Step", "Days", "What we ask", "Owner"], ["Desk", "-5", "Two more desks", "Ward A"], ["Lab", "-8", "Night shift", "Lab lead"],
+         ["Nurse", "-7", "Call list", "Matron"]]
+
+
+@pytest.mark.parametrize("rows, named", [
+    (_ASKS + [["Total", "-20", "", ""]], ""),
+    ([["البند", "المبلغ", "المسؤول"], ["إيجار", "٥٠٠", "ليلى"], ["كهرباء", "٢٠٠", "عمر"], ["الإجمالي", "٧٠٠", ""]], ""),
+    ([["Item", "Pieces", "Price", "Sum"], ["Towel", "10", "€4", "€40"], ["Sheet", "5", "€8", "€40"], ["Total", "15", "", "€80"]], ""),
+    ([["Region", "Share", "Lead"], ["North", "55%", "Ana"], ["South", "35%", "Ben"], ["All", "45%", ""]], ""),      # an average
+    (_ASKS[:2] + [["Lab", "-8", "Night shift", ""]] + _ASKS[3:] + [["Total", "-20", "", ""]], "'Owner' has empty cells in row 2."),
+    (_ASKS[:3] + [["Nurse", "-7", "", "Matron"]], "'What we ask' has empty cells in row 3"),             # a row like the others
+    (_ASKS[:2] + [["Lab", "", "Night shift", "Lab lead"]] + _ASKS[3:], "'Days' has empty cells in row 2"),
+])
+def test_p24_says_nothing_about_the_empty_cells_of_a_total_and_still_names_a_hole(tmp_path, rows, named):
+    from engines.forge import visual_check as V
+    out = []
+    V._p24(1, Presentation(str(_hand_table(tmp_path / "t.pptx", rows))).slides[0], out)
+    said = " ".join(f["message"] for f in out if f["check"] == "empty_box" and "table column" in f["message"])
+    assert (named in said) if named else not said, said
