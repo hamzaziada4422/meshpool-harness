@@ -180,22 +180,26 @@ def edit_config(fn, path: Path | None = None, create: bool = True, whole: bool =
         return out
 
 
-def _shipped() -> dict:
-    """The built-in servers meshpool ships (defaults/mcp.json) that run its own code: no remote (url) ones."""
+def _shipped(root="") -> dict:
+    """The built-in servers meshpool ships (defaults/mcp.json) that run its own code: no remote (url) ones. The office
+    server is in no file: the app adds it for each chat, so its definition is made here the way the app makes it."""
+    from meshpool_harness.harnesses.acp import office_extra
+    ours = office_extra(str(root or os.getcwd()))
     try:
         got = json.loads((C.APP / "defaults" / "mcp.json").read_text(encoding="utf-8"))["mcpServers"]
     except (OSError, ValueError, KeyError):
-        return {}
-    return {k: v for k, v in got.items() if isinstance(v, dict) and not v.get("url")}
+        return ours
+    return {**{k: v for k, v in got.items() if isinstance(v, dict) and not v.get("url")}, **ours}
 
 
-def builtin_only(servers: dict) -> dict:
+def builtin_only(servers: dict, root="") -> dict:
     """While a policy turns connectors off (or is invalid: fail closed), only the built-in servers, each run from
-    meshpool's own definition (a hand-edited command or url under a built-in name is not used). Its on/off is kept."""
+    meshpool's own definition (a command, url or environment that somebody else gave under a built-in name is not
+    used, wherever it was given). Its on/off is kept. root: the chat's folder."""
     from meshpool_harness import policy as POL
     if POL.connectors_allowed():
         return servers
-    ship = _shipped()
+    ship = _shipped(root)
     out = {}
     for name, spec in (servers or {}).items():
         if name in ship and isinstance(spec, dict):
@@ -1922,7 +1926,7 @@ class Manager:
         cfg = {**project_servers(self.roots[0]), **cfg, **self.extra}
         if os.environ.get("MH_STRICT_MCP") == "1":      # --strict-mcp-config: this run's servers and meshpool's own
             cfg = dict(self.extra)
-        cfg = builtin_only(cfg)                         # policy: connectors off means built-in servers only
+        cfg = builtin_only(cfg, self.roots[0])          # policy: connectors off means built-in servers only
         log_dir = C.runs_dir() / "mcp-logs"
         raise_file_limit()
         os.environ["MESHPOOL_PROJECT"] = str(Path(self.roots[0]).resolve())   # usable as ${MESHPOOL_PROJECT}
@@ -2012,7 +2016,7 @@ class Manager:
 
     def add(self, name: str, spec: dict, timeout: float = 60) -> "Server":
         """Start one more server in a running session (after /connect) and make its tools available at once."""
-        allowed = builtin_only({name: spec})
+        allowed = builtin_only({name: spec}, self.roots[0])
         if name not in allowed:
             raise ValueError("Your organization does not allow new connectors on this computer.")
         if allowed[name] is not spec:                   # policy: the shipped definition, not a hand-edited one
