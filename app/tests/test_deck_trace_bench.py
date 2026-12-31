@@ -735,8 +735,8 @@ def test_nothing_is_wrong_in_a_right_deck(here, name):
 
 
 def test_the_planted_numbers_are_told_with_the_value_of_the_source(tmp_path, monkeypatch):
-    """The aim is 95 of 100 with a readable label, and it is NOT met: 92 of 141. The bar was 0.19 while "wrong" needed a proof that nothing around the
-    figure says why it differs. Now both values are told and nothing is judged. The others are "not traced", most of them with the line of the source
+    """The aim is 95 of 100 with a readable label, and it is NOT met: 67 of 141. It was 92 while a title that may name a month, a place or a group was
+    passed by, and then 38 of 99 right slides were told as differing. The others are "not traced", most of them with the line of the source
     beside them, because a word on one side is not on the other. None is passed as traced. testkit/deck_trace_bench.py lists every one."""
     states, alarms = [], []
     for c in K.CASES:
@@ -748,7 +748,7 @@ def test_the_planted_numbers_are_told_with_the_value_of_the_source(tmp_path, mon
             states += [j.state for j in got if j.plant.clear]
             alarms += [(c.name, a) for a in beside]
     assert not alarms
-    assert states.count("differs") >= 0.65 * len(states) and set(states) <= {"differs", "untraced"}, {s: states.count(s) for s in set(states)}
+    assert states.count("differs") >= 0.47 * len(states) and set(states) <= {"differs", "untraced"}, {s: states.count(s) for s in set(states)}
 
 
 def test_a_name_that_is_a_number_picks_its_row_of_a_large_ledger(here):
