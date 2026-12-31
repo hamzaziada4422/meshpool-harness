@@ -117,3 +117,72 @@ def test_allowed_fails_closed_when_the_check_breaks(tmp_path, monkeypatch):
     monkeypatch.setattr(W, "projects", boom)
     assert FR._allowed(str(d)) is None
     assert FR._allowed(str(d), picked=True) is None
+
+
+# ---- "Only tell me when something changed" ----------------------------------------------------------------------------
+_ROW = "- INV-{0} supplier {0}: {1} EUR, due in 3 weeks"
+_OPEN = "The open invoices:\n" + "\n".join(_ROW.format(2600 + i, i * 113 + 17) for i in range(1, 31))
+_LONG = "All is quiet in the folder. " * 200                            # 5,600 characters: more than what used to be kept
+DAY1, DAY2 = (time.mktime((2026, 12, d, 17, 41, 0, 0, 0, -1)) for d in (30, 31))
+
+
+def _told(monkeypatch, first, second, ts=(DAY1, DAY2), twice=False):
+    """Two runs of one task with these reports: is the person told about the second?"""
+    t = A.add_task("Watch", "Look", "daily", only_on_change=True)
+    away._save({"seen": 1.0, "results": away._state().get("results", {})})
+    for sid, text, ran in (("d1", first, ts[0]), ("d2", second, ts[1])):
+        rows = A.tasks()
+        for r in rows:
+            r["last_thread"], r["last_run"] = sid, ran
+        A._save_tasks(rows)
+        monkeypatch.setattr(away, "last_reply", lambda _sid, text=text: text)
+        got = away.report(with_cards=False)
+        if twice:
+            got = away.report(with_cards=False)
+    A.delete_task(t["id"])
+    return bool(got["runs"])
+
+
+@pytest.mark.parametrize("first, second", [
+    ("The balance is 41,919.22 EUR. No payment is overdue. Berrow Foods owes 3,700 EUR, Aldgate Linen owes 1,100 EUR.",
+     "The balance is 1,919.22 EUR. No payment is overdue. Berrow Foods owes 3,700 EUR, Aldgate Linen owes 1,100 EUR."),
+    (_OPEN, _OPEN + "\n" + _ROW.format(2631, 900) + ", OVERDUE"),
+    ("رصيد الحساب ٤١٩١٩ جنيه ولا توجد فواتير متأخرة", "رصيد الحساب ١٩١٩ جنيه وفاتورة النيل متأخرة"),
+    ("Остаток на счёте 41 919 евро, просроченных счетов нет", "Остаток на счёте 1 919 евро, один счёт просрочен"),
+    (_LONG + "Nothing is overdue.", _LONG + "INV-2631 is overdue."),
+    ("| Invoice | Paid | Open |\n|---|---|---|\n| 2601 | 300 | |", "| Invoice | Paid | Open |\n|---|---|---|\n| 2601 | | 300 |"),
+    ("The next train leaves at 08:05.", "The next train leaves at 08:15."),
+    ("The rent is due on 5 January 2027.", "The rent is due on 6 January 2027."),
+    ("There are 30 open invoices, 1:0 for us.", "There are 31 open invoices, 1:0 for us."),
+    ("In December 30 invoices came.", "In December 31 invoices came."),
+])
+def test_any_other_figure_name_date_or_line_is_a_change(monkeypatch, first, second):
+    assert _told(monkeypatch, first, second)
+    assert not _told(monkeypatch, second, second)
+
+
+@pytest.mark.parametrize("first, second", [
+    ("I looked at 17:41. The folder holds 54 invoices.", "I looked at 17:43. The folder holds 54 invoices."),
+    ("## Prices, Wednesday, 30 December 2026\n**4.20 EUR**", "Prices, Thursday, 31 December 2026\n4.20 EUR"),
+    ("Checked 2026-12-30T17:42:10: no news.", "Checked 2026-12-31T17:41:55: no news."),
+    ("Stand 30.12.2026, 5:44 PM: 54 Rechnungen", "Stand 31.12.2026, 5:41 pm: 54 Rechnungen"),
+    ("الأربعاء ٣٠ ديسمبر ٢٠٢٦ الساعة ٥:٤٢ م: لا جديد", "الخميس ٣١ ديسمبر ٢٠٢٦ الساعة ٥:٤٣ م: لا جديد"),
+])
+def test_the_time_and_date_of_the_run_itself_are_no_change(monkeypatch, first, second):
+    assert not _told(monkeypatch, first, second)
+
+
+def test_looking_twice_gives_the_same_answer(monkeypatch):
+    assert not _told(monkeypatch, "54 invoices, none overdue.", "54 invoices, none overdue.", twice=True)
+    assert _told(monkeypatch, "54 invoices, none overdue.", "54 invoices, one overdue.", twice=True)
+
+
+def test_a_result_an_older_version_saved_is_still_compared(monkeypatch):
+    t = A.add_task("Watch", "Look", "daily", only_on_change=True)
+    rows = A.tasks()
+    rows[0]["last_thread"], rows[0]["last_run"] = "d2", DAY2
+    A._save_tasks(rows)
+    for old, new, told in (("54 invoices, none overdue.",) * 2 + (False,), (_LONG[:4000], _LONG + "One is overdue.", True)):
+        away._save({"seen": 1.0, "results": {t["id"]: {"sid": "d1", "text": old, "ts": DAY1}}})
+        monkeypatch.setattr(away, "last_reply", lambda _sid, new=new: new)
+        assert bool(away.report(with_cards=False)["runs"]) is told

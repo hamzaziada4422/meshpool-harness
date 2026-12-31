@@ -1,14 +1,17 @@
 """While you were away: what finished since the user last looked, and nothing else.
 
 Finished scheduled runs get one line each, and so does a goal that was met, stopped or paused. A task with "Only tell me when something changed" is reported only when
-its result differs from the previous run's. Insight cards (within budget) follow. Everything is read from data Meshpool
+its result says anything else than the previous run's (`gist`). Insight cards (within budget) follow. Everything is read from data Meshpool
 already keeps; no model call. The last time the user looked is kept in <Meshpool data folder>/insights/away.json.
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 import time
+import unicodedata
+from datetime import datetime
 from pathlib import Path
 
 from meshpool_harness import config as C
@@ -23,7 +26,7 @@ def swallowed(exc, where):                 # one debug-log line for an error car
 
 
 MAX_RUNS = 6
-SAME = 0.9                      # result similarity at or above which a run "did not change"
+RUN_S = 900                     # a clock time in a report this soon after its run began is the time of the run
 
 
 def _file() -> Path:
@@ -42,13 +45,56 @@ def _save(d: dict) -> None:
     A._write(_file(), json.dumps(d))
 
 
-def _words(t: str) -> set:
-    return set(re.findall(r"[a-z0-9]+", (t or "").lower()))
+_CLOCK = re.compile(r"(?<![\d:.,])(\d{1,2}):(\d\d)(?::\d\d)?(?!:?\d)(?:\s*(?:([ap])\.?m\b\.?|([صم])(?!\w)))?", re.I)
+_NUMERIC = re.compile(r"(?<![\d/.-])(\d{1,4})([/.-])(\d{1,2})\2(\d{2,4})(?![\d/-]|\.\d)")
 
 
-def similarity(a: str, b: str) -> float:
-    x, y = _words(a), _words(b)
-    return len(x & y) / len(x | y) if x | y else 1.0
+def gist(text: str, ran: float = 0) -> str:
+    """What a report says, as a short mark: two runs told the same when their marks are equal. Every word, sign, figure
+    and line counts, in any script. Only the time and the date of the run itself (`ran`) are left out, wherever the
+    report states them, and how the text is set (bold, headings, spaces)."""
+    from engines.review import asked_for as AF
+    began, ended = datetime.fromtimestamp(ran), datetime.fromtimestamp(ran + RUN_S)
+    days = {(d.year, d.month, d.day) for d in (began, ended)}
+    minute = began.hour * 60 + began.minute
+
+    def clock(m):
+        h, noon = int(m.group(1)), (m.group(3) or m.group(4) or "").lower()
+        if noon:
+            h = h % 12 + (12 if noon in ("p", "م") else 0)
+        after = (h * 60 + int(m.group(2)) - minute) % 1440
+        return "[time]" if h < 24 and (after <= RUN_S // 60 or after == 1439) else m.group(0)
+
+    def named(m):
+        g = m.groupdict()
+        mon = g["m3"] or (g["m1"] or g["m2"]).lower()
+        mon, day, year = int(mon) if g["m3"] else AF._MONTHS[mon], int(g["d1"] or g["d2"] or g["d3"]), g["y1"] or g["y2"] or g["y3"]
+        w = (g["w"] or "").lower()
+        w = AF._AR_DAYS.get(w, AF._DAYS.index(w) if w in AF._DAYS else None)
+        ours = any(day == d and mon == mo and int(year or y) == y and w in (None, datetime(y, mo, d).weekday()) for y, mo, d in days)
+        if g["m2"] and not year and re.match(r"\s+[^\W\d_]", m.string[m.end():m.end() + 9]):
+            ours = False                                    # "in December 31 invoices came" is a count
+        return "[date]" if ours else m.group(0)
+
+    def numeric(m):
+        x, y, z = int(m.group(1)), int(m.group(3)), int(m.group(4))
+        ours = any(t in days for t in ((x, y, z), (z, y, x), (z, x, y), (2000 + z, y, x), (2000 + z, x, y)))
+        return "[date]" if ours else m.group(0)
+    t = "".join(str(unicodedata.digit(c)) if c.isdecimal() and not c.isascii() else c for c in unicodedata.normalize("NFC", text or ""))
+    if ran:
+        t = _CLOCK.sub(clock, _NUMERIC.sub(numeric, AF._DATE.sub(named, t)))
+    t = " ".join(re.sub(r"\*\*|`|^\s*#+ ", "", t, flags=re.M).split())
+    return hashlib.sha256(t.encode("utf-8", "surrogatepass")).hexdigest()
+
+
+def _before(prev: dict | None, sid: str) -> str:
+    """The mark of the run before the one in chat `sid`; "" when it is not known, and then the run is told."""
+    if not prev:
+        return ""
+    if prev.get("sid") == sid:                              # looked at before, perhaps while it was still writing
+        return prev.get("before", "")
+    old = str(prev.get("text") or "")                       # an older version kept the first 4,000 characters instead
+    return prev.get("mark") or (gist(old, prev.get("ts") or 0) if 0 < len(old) < 4000 else "")
 
 
 def one_line(text: str, n: int = 160) -> str:
@@ -121,11 +167,9 @@ def report(now: float | None = None, with_cards: bool = True) -> dict:
         text = last_reply(sid)
         if not text:
             continue
-        prev = results.get(t["id"])
-        changed = True
-        if t.get("only_on_change") and prev and prev.get("sid") != sid:
-            changed = similarity(prev.get("text", ""), text) < SAME
-        results[t["id"]] = {"sid": sid, "text": text[:4000], "ts": ran}
+        before, mark = _before(results.get(t["id"]), sid), gist(text, ran)
+        changed = not t.get("only_on_change") or before != mark
+        results[t["id"]] = {"sid": sid, "mark": mark, "before": before, "ts": ran}
         if changed:
             runs.append({"task_id": t["id"], "name": t.get("name", ""), "ts": ran, "line": one_line(text),
                          "chat_id": sid, "changed": True})
