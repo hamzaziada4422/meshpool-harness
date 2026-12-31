@@ -1972,37 +1972,40 @@ class Page:
     def table(self, box, rows, widths=None, total=False, mark=(), size=None, title=""):
         """rows[0] is the header. Columns of figures are set right by themselves. title: what it shows and its unit, when the
         header's first cell does not say it. total=True: the last row is the total. mark: numbers of the rows (header 0) to
-        bring out, or their first words. widths: shares, such as [3, 1, 1]."""
-        title, rows = self._said(title), [self._said(list(r)) for r in rows]
-        self.made.append(("table", box, {"title": title, "rows": rows}))
+        bring out, or their first words, five at most; with a panel on the page they get numbers, and the panel's points the same
+        ones. widths: shares, such as [3, 1, 1]."""
+        title, rows, mark = self._said(title), [self._said(list(r)) for r in rows], self._said(mark)
+        self.made.append(("table", box, {"title": title, "rows": rows, "mark": mark}))
         rows = [[("" if c is None else c if isinstance(c, _Name) else WORDS.get(str(c).strip(), str(c))) for c in r] for r in rows]
         nc = max(map(len, rows))
         rows = [r + [""] * (nc - len(r)) for r in rows]
-        mark = [mark] if isinstance(mark, (int, str)) else list(mark or ())
-        mark = [next((i for i, r in enumerate(rows) if r[0] == m), None) if isinstance(m, str) else m for m in mark]
+        what = "the table" + f" {(title or rows[0][0])[:40]!r}" * bool(title or rows[0][0])
+        mark = [j for j, _ in self._marked(mark, [r[0] for r in rows], what=what)]
         figs = [c > 0 and _figures([r[c] for r in rows[1:]]) for c in range(nc)]             # the first column names the rows, also when it holds prices or years
         rows = rows[:1] + [[re.sub(r"^(\*\*)?-(?=[\d€$£])", lambda m: (m[1] or "") + "\u2212", v) if figs[c] else v for c, v in enumerate(r)] for r in rows[1:]]
         strong = {0, *mark, *([len(rows) - 1] if total else [])}
         gap = [0.0 if not c else GAP if figs[c - 1] and not figs[c] else 0.5 * GAP for c in range(nc)]     # words after a column of figures
-        given = widths
+        given, lead, end = widths, 0.0, 0.08 if mark else 0.0       # lead: the column of the numbers; end: the tint of a row reaches past its words
+        gap[0] = end
 
         def shares(size):
+            room = box.w - lead
             if given:
-                return [box.w * w / sum(given) for w in given]
-            widths = [max(0.5, min(4.5, max(_wide(_plain(r[c]), size, i in strong) for i, r in enumerate(rows)) + 0.08)) + gap[c] for c in range(nc)]
+                return [room * w / sum(given) for w in given]
+            widths = [max(0.5, min(4.5, max(_wide(_plain(r[c]), size, i in strong) for i, r in enumerate(rows)) + 0.08)) + gap[c] + end * (c == nc - 1) for c in range(nc)]
             widest = max((w for w, f in zip(widths, figs) if f), default=0)
             if widest < 0.5 * sum(widths):
                 widths = [max(w, 0.8 * widest) if f else w for w, f in zip(widths, figs)]       # figures stand in even columns
-            while sum(widths) > box.w and max(widths) > 1.2:                         # the longest words wrap, dates and names do not
+            while sum(widths) > room and max(widths) > 1.2:                         # the longest words wrap, dates and names do not
                 widths[widths.index(max(widths))] -= 0.05
-            return [box.w * w / sum(widths) for w in widths]
+            return [room * w / sum(widths) for w in widths]
         heads, top, head_at = self._head(box, title)
         sizes = [TABLE, TABLE_MID, TABLE_MIN]
         cols = [shares(s) for s in (TABLE, TABLE_MID, TABLE_MID)]                   # columns fit the size the words have
 
         def heights(step):
             s, cw = sizes[step], cols[step]
-            return [max(_lines(r[c], s, cw[c] - gap[c], i in strong) for c in range(nc)) * s * 1.2 / 72 + s * (0.011 if i else 0.005) for i, r in enumerate(rows)]
+            return [max(_lines(r[c], s, cw[c] - gap[c] - end * (c == nc - 1), i in strong) for c in range(nc)) * s * 1.2 / 72 + s * (0.011 if i else 0.005) for i, r in enumerate(rows)]
         gf = self.slide.shapes.add_table(len(rows), nc, Inches(box.x), Inches(box.y + top(0)), Inches(box.w), Inches(sum(heights(0))))
         gf.name, t = "Table", gf.table
         pr = t._tbl.tblPr
@@ -2019,11 +2022,14 @@ class Page:
             last = total and i == len(rows) - 1
             for c, val in enumerate(r):
                 cell = t.cell(i, c)
-                cell.margin_left, cell.margin_right = Inches(0 if self.deck.rtl else gap[c]), Inches(gap[c] if self.deck.rtl else 0)
+                sides = gap[c], end * (c == nc - 1)
+                cell.margin_left, cell.margin_right = map(Inches, sides[::-1] if self.deck.rtl else sides)
                 cell.margin_top = cell.margin_bottom = Inches(0.03)
                 cell.vertical_anchor = MSO_ANCHOR.BOTTOM if not i else MSO_ANCHOR.MIDDLE
                 par = cell.text_frame.paragraphs[0]
-                _fill(par, val, sizes[0], MAIN if i in mark else INK, i in strong)
+                _fill(par, val, sizes[0], self.deck._reads(MAIN, TINT) if i in mark else INK, i in strong)
+                if i in mark:
+                    _solid(cell.fill, TINT)
                 self._side(par, PP_ALIGN.RIGHT if figs[c] else None)
                 _rule(cell, "a:lnB", 12700 if not i else 6350, "tx1" if not i else "accent3") if not last else None
                 _rule(cell, "a:lnT", 12700, "tx1") if last else None
@@ -2036,11 +2042,11 @@ class Page:
             hs = heights(table_step)
             more = max(1.0, min(TALL, (h - top(step) - hs[0]) / max(0.1, sum(hs[1:]))))
             hs = [x * (more if i else 1) for i, x in enumerate(hs)]
-            for c in range(nc):
-                t.columns[c].width = Inches(cols[table_step][c])
+            for c, w in enumerate([lead] * bool(lead) + cols[table_step]):
+                t.columns[c].width = Inches(w)
             for i, x in enumerate(hs):
                 t.rows[i].height = Inches(x)
-                for c in range(nc):
+                for c in range(nc + bool(lead)):
                     par = t.cell(i, c).text_frame.paragraphs[0]
                     for run in par.runs:
                         run.font.size = Pt(sizes[table_step])
@@ -2056,8 +2062,27 @@ class Page:
         def most(step, table_step=None):
             hs = heights(step if table_step is None else table_step)
             return top(step) + TALL * sum(hs) - (TALL - 1) * hs[0]
-        self._add("the table" + f" {(title or rows[0][0])[:40]!r}" * bool(title or rows[0][0]), box, [*heads, gf], high, put, most)
+        self._add(what, box, [*heads, gf], high, put, most)
         self.parts[-1].table = True
+
+        def number(numbers):
+            """A narrow first column with the numbers of the marked rows. Circles over the table would stay behind when a row grows."""
+            nonlocal cols, lead
+            lead = 0.4 if W > H else 0.3
+            cols = [shares(s) for s in (TABLE, TABLE_MID, TABLE_MID)]
+            grid, first = t._tbl.tblGrid, dict(zip(mark, numbers))
+            grid.insert(0, copy.deepcopy(grid[0]))
+            for ext in grid[0].findall(qn("a:extLst")):
+                grid[0].remove(ext)                              # the id of the column it was copied from
+            for i, tr in enumerate(t._tbl.tr_lst):
+                tr.insert(0, copy.deepcopy(tr.tc_lst[0]))
+                cell = t.cell(i, 0)
+                cell.margin_left = cell.margin_right = 0
+                for run in cell.text_frame.paragraphs[0].runs:
+                    run.text = str(first.get(i, ""))
+                cell.text_frame.paragraphs[0].alignment = PP_ALIGN.CENTER
+        if mark:
+            self._mark([_plain(rows[i][0]) for i in mark], number)
 
     # --------------------------------------------------------------------------------------------------- charts
     def bars(self, box, names, series, title="", fmt="", mark=(), stacked=False, across=False, split=False, highlight=None):
@@ -2206,7 +2231,7 @@ class Page:
         return ch
 
     # ------------------------------------------------------------------------------------------- marks on an exhibit
-    def _marked(self, mark, names, series=(), values=(), most=5):
+    def _marked(self, mark, names, series=(), values=(), most=5, what=""):
         """What mark= means here, in the order asked for: [(place among the names or None, place among the series or None)]. What is
         not there is a fault with the names there are, and so is a gap: a page that brings out nothing must not pass in silence."""
         def like(t):
@@ -2230,7 +2255,7 @@ class Page:
                         return at(a, names), at(b, series)
             return None
 
-        names, series, what = list(names), list(series), self.parts[-1].what
+        names, series, what = list(names), list(series), what or self.parts[-1].what
         if mark is None or isinstance(mark, (str, int, float)) or isinstance(mark, tuple) and pair(mark):
             mark = [] if mark is None else [mark]
         out, lost, gaps = [], [], []
