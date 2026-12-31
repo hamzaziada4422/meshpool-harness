@@ -443,7 +443,7 @@ def test_an_empty_page_of_reasons_or_a_case_is_not_told_to_replace_its_panels(tm
     p = _page(d, "A northern dairy tripled its own brand in three years")
     p.case(p.body, "It had no say over the price.", ["Closed two halls"], RESULT[0])
     empty = [r for r in save(d, tmp_path / "x.pptx")[1] if "is empty" in r]
-    assert len(empty) == 2 and "under each claim" in empty[0] and "second result" in empty[1] and not any("panels" in r for r in empty)
+    assert len(empty) == 2 and "under each claim" in empty[0] and "further result" in empty[1] and not any("panels" in r for r in empty)
 
 
 def test_a_deck_of_one_page_raises_nothing(tmp_path):

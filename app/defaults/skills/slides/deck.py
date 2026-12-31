@@ -3840,8 +3840,8 @@ def _chart_amount_shown(v, title, refs):
     return False
 
 
-_ROOM_LEFT = {"reasons": "say under each claim what proves it, or put what the reader has to decide beside the reasons, with p.panel()",
-              "case": "a second result, or a chart of what changed beside the case"}
+_ROOM_LEFT = {"reasons": "say under each claim what proves it, in a sentence or two, and beside the reasons what the reader has to decide",
+              "case": "a further result with its figure, or a chart of what changed beside the case"}
 _WORDED = ("text", "bullets", "panel", "reasons", "case", "steps", "timeline")      # the parts that are words to read
 
 
