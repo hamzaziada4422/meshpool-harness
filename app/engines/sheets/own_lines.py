@@ -18,6 +18,7 @@ from urllib.parse import quote
 
 from openpyxl import Workbook, load_workbook
 from openpyxl.styles import Alignment, PatternFill
+from openpyxl.worksheet.hyperlink import Hyperlink
 from openpyxl.worksheet.properties import PageSetupProperties
 
 from engines.sheets import builder as B, fill_in as F, scanned as SN, statement_checks as SC, words as W
@@ -158,6 +159,15 @@ def unit_of(text: str) -> tuple:
     return cur or SN._currency(text), scale if cur or scale > 1 else None
 
 
+def stated(t: F.Template, units: list, reports: list) -> tuple:
+    """((currency, scale) that their file states, or None; the question when a report is in another currency). units: [(a unit, its sheet)]."""
+    said = next((u for text, _ in units if (u := unit_of(text))[1]), None) or next((u for _, sh in units if (u := unit_of(t.b._notes[sh]))[1]), None)
+    for r in reports:
+        if said and said[0] and r.fin.currency and said[0] != r.fin.currency.upper():
+            return said, f"Nothing was written: {r.name} is in {r.fin.currency} and {Path(t.path).name} in {said[0]}. At which rate should it be turned over?"
+    return said, ""
+
+
 def _sign(t: F.Template, k: tuple, x: Printed, totals: dict) -> int:
     """1 or -1: how a printed figure enters their cell k. The proof is a total of theirs that the report prints too: what the line does to it in the
     print, it does in their file. The highest such total counts, for "Total expenses" is shown with or without brackets. Without one it goes in as
@@ -193,12 +203,10 @@ def spread(fins, into, out, map: dict | None = None) -> dict:
     lines, years, held = own(t, max(reports[0].fin.years))
     if not lines:
         raise ValueError(f"{Path(into).name} has no empty cells between line items and years to fill" + (f"; {len(held)} already hold a figure." if held else "."))
-    said = next((u for ln in lines if (u := unit_of(ln.unit))[1]), None) or next((u for ln in lines if (u := unit_of(t.b._notes[next(iter(ln.cells.values()))[0]]))[1]), None)
+    said, ask = stated(t, [(ln.unit, next(iter(ln.cells.values()))[0]) for ln in lines], reports)
+    if ask:
+        return {"xlsx": "", "made": [], "ask": {}, "totals": [], "left_out": [], "twice": [], "notes": [ask]}
     notes = []
-    for r in reports:
-        if said and said[0] and r.fin.currency and said[0] != r.fin.currency.upper():
-            return {"xlsx": "", "made": [], "ask": {}, "totals": [], "left_out": [], "twice": [],
-                    "notes": [f"Nothing was written: {r.name} is in {r.fin.currency} and {Path(into).name} in {said[0]}. At which rate should it be turned over?"]}
     factor = {id(r): r.scale / said[1] if said else 1.0 for r in reports}
     if not said:
         notes.append(f"{Path(into).name} names no unit; the figures stand in {reports[0].fin.currency} {reports[0].fin.unit_words or 'units'}, as printed.".replace("in  ", "in "))
@@ -418,7 +426,7 @@ def rebuilds(path) -> bool:
     plain = re.compile(r"xl/(calcchain\.xml|sharedstrings\.xml|printersettings/|worksheets/_rels/|metadata\.xml)|docprops/|.*/$")
     with zipfile.ZipFile(path) as z:
         before = {family(n) for n in z.namelist()}
-        if any(n.startswith(("xl/charts/", "xl/drawings/")) and not n.startswith(("xl/drawings/vmldrawing", "xl/drawings/_rels")) for n in before):
+        if any(n.startswith(("xl/charts/", "xl/drawings/")) and not n.endswith((".vml", ".rels")) for n in before):         # .vml: the notes on cells
             return False
         if any(b"extLst" in z.read(n) for n in z.namelist() if re.match(r"xl/worksheets/[^/]+\.xml$", n)):
             return False
@@ -426,8 +434,7 @@ def rebuilds(path) -> bool:
     load_workbook(path, keep_vba=str(path).lower().endswith("m")).save(held)
     with zipfile.ZipFile(held) as z:
         after = {family(n) for n in z.namelist()}
-    vml = lambda s: {n for n in s if "vmldrawing" not in n and "comment" not in n and not plain.match(n)}
-    return not vml(before) - vml(after)
+    return not {n for n in before - after if not n.endswith(".vml") and "/comments" not in n and not plain.match(n)}
 
 
 def turned(ws) -> None:

@@ -266,3 +266,12 @@ def test_a_source_goes_into_the_templates_own_column_or_comes_back(tmp_path):
     assert load_workbook(tmp_path / "a.xlsx")["Report"]["C2"].value == "Offer of 4 December, page 2" and got["sources"] == {}
     got = F.write(template(tmp_path / "p.xlsx"), {"Plan!C4": 5000}, str(tmp_path / "b.xlsx"), sources={"Plan!C4": "Till report"})
     assert got["sources"] == {"Plan!C4": "Till report"}
+
+
+def test_a_first_line_that_rises_is_a_line_and_no_heading(tmp_path):
+    """100, 110, 121 over a formula look like the axis of a table; they are the sales."""
+    from engines.sheets import fill_in as F
+    src = _saved(tmp_path / "t.xlsx", [["EGP m", 2026, 2027, 2028], ["Sales", 100, 110, 121], ["Costs", "=B2*0.6", "=C2*0.6", "=D2*0.6"]])
+    assert [x["cell"] for x in F.read(src)["fill"]] == ["Report!B2", "Report!C2", "Report!D2"]
+    F.write(src, {"Report!C2": 115}, str(tmp_path / "out.xlsx"))
+    assert load_workbook(tmp_path / "out.xlsx")["Report"]["C2"].value == 115

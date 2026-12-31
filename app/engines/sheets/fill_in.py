@@ -44,7 +44,7 @@ class Template:
         except Exception as e:  # noqa: BLE001 - one sentence, not openpyxl's words
             raise ValueError(f"{Path(path).name} can't be opened as an Excel workbook ({type(e).__name__}). It may be damaged or locked with a password.") from None
         self.places: dict = {}                                 # (sheet, row, column) -> what stands there
-        self.heads = self.b.headings()
+        self.heads = {h.cell.key for side in (self.b.head_rows, self.b.head_cols) for hs in side.values() for g in hs.values() for h in g.values() if h.period}
         read = self._read_blanks()
         for sh in self.b.sheets:
             self._sheet(sh, read.get(sh, set()))

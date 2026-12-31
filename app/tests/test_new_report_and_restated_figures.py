@@ -162,3 +162,63 @@ def test_another_currency_is_a_question_and_nothing_is_changed(tmp_path):
     assert "?" in said and "USD" in said and "EGP" in said, said
     ws = load_workbook(out if out.exists() else src)["Results"]
     assert ws["C4"].value == 11300 and ws["D4"].value is None
+
+
+# ------------------------------------------------------------------------------------------------- as people have it
+def _with(tmp_path, change):
+    src = _model(tmp_path / "m.xlsx")
+    wb = load_workbook(src)
+    change(wb)
+    wb.save(src)
+    return src
+
+
+def test_a_figure_in_the_year_of_the_report_is_asked_about_and_a_budget_is_left_alone(tmp_path):
+    """12,000 for 2025 can't be restated by the report of 2025: it is a forecast or a first count. A budget of 2024 is no restated 2024."""
+    from engines.sheets import new_report as N
+
+    def change(wb):
+        wb["Results"]["D4"] = 12000
+        b = wb.create_sheet("Budget")
+        for r in (["EGP thousand", 2023, 2024], ["Net sales", 10000, 11000]):
+            b.append(r)
+    got = N.compare(_with(tmp_path, change), _new())
+    assert [x["cell"] for x in got["ask"]] == ["Results!D4"] and "?" in " ".join(got["notes"])
+    assert {x["cell"] for x in got["changes"]} == {"Results!C4", "Results!C5"} and {x["cell"] for x in got["fill"]} == {"Results!D5"}
+
+
+def test_a_figure_that_was_hard_to_read_replaces_nothing(tmp_path):
+    from engines.sheets import new_report as N
+    fin = _new()
+    fin.pages[0].rows[0].cells[1].status = "unsure"
+    got = N.compare(_model(tmp_path / "m.xlsx"), fin)
+    assert [x["cell"] for x in got["changes"]] == ["Results!C5"] and got["ask"][0]["cell"] == "Results!C4" and "hard to read" in got["ask"][0]["why"]
+
+
+@needs_office
+def test_a_file_with_a_chart_keeps_it_and_the_changes_stand_beside_it(tmp_path):
+    import zipfile
+    from openpyxl.chart import BarChart, Reference
+    from engines.sheets import new_report as N
+
+    def change(wb):
+        c = BarChart()
+        c.add_data(Reference(wb["Results"], min_col=2, max_col=4, min_row=6), from_rows=True)
+        wb["Results"].add_chart(c, "F3")
+    src = _with(tmp_path, change)
+    got = N.update(src, _new(), str(tmp_path / "new.xlsx"))
+    with zipfile.ZipFile(src) as a, zipfile.ZipFile(tmp_path / "new.xlsx") as b:
+        assert all(b.read(n) == a.read(n) for n in a.namelist() if n.startswith(("xl/charts/", "xl/drawings/")))
+    assert load_workbook(tmp_path / "new.xlsx")["Results"]["C4"].value == 11500
+    assert got["beside"].endswith("new, changes.xlsx") and "new, changes.xlsx" in D.said(got["notes"]) and "Changes" in load_workbook(got["beside"]).sheetnames
+
+
+@needs_office
+def test_the_audit_finds_nothing_wrong_and_the_trace_leads_to_the_page(tmp_path):
+    from engines.office_kits import tools as KT
+    from engines.sheets import new_report as N
+    N.update(_model(tmp_path / "m.xlsx"), _new(), str(tmp_path / "new.xlsx"))
+    text, bad = KT.excel_audit(str(tmp_path / "new.xlsx"))
+    assert not bad and "Nothing wrong found" in text, text
+    line = next(x for x in KT.excel_trace(str(tmp_path / "new.xlsx"), "Results!C6")[0].splitlines() if "AR 2025.pdf" in x)
+    assert "page 14" in line and "11,300" in line, line
