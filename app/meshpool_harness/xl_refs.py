@@ -85,7 +85,7 @@ def columns_of(step: dict) -> tuple[str, int, int]:
     if not found or found[0] < 1 or found[-1] > LAST["col"]:
         raise Refused("it needs `column`: a letter like C, a number like 3, or C:D" + (f", and {str(asked)[:40]!r} is no column of a sheet" if key else ""))
     if found[-1] - found[0] + 1 != len(found):
-        raise Refused(f"the columns {str(asked)[:40]!r} do not stand next to each other: give one step for each, the last one first")
+        raise Refused(f"the columns {', '.join(name_of('col', x) for x in found[:8])} do not stand next to each other: give one step for each, the last one first")
     n = step.get("count") or step.get("amount") or 1
     if isinstance(n, bool) or not str(n).strip().isdigit() or not 1 <= int(n) <= LAST["col"]:
         raise Refused(f"`count` must be how many columns, and it was {str(n)[:20]!r}")
@@ -541,7 +541,14 @@ def _move_cells(ws, rows: Map) -> list[str]:
             cell.hyperlink.ref = cell.coordinate
         arr = getattr(cell, "value", None)
         if arr is not None and not isinstance(arr, str) and isinstance(getattr(arr, "ref", None), str):
+            lo, hi = _side(arr.ref, rows.axis)
             arr.ref = _area(arr.ref, rows) or arr.ref
+            # the file says only which cells a data table fills: its values and its formula are those of the line before
+            if isinstance(arr, DataTableFormula) and (rows.n > 0 and rows.at == lo or rows.n < 0 and rows.last + 1 == lo):
+                what = NAMED[rows.axis]
+                said.append(f"the what-if data table {arr.ref} on {ws.title} reads its values from the {what} right before it, and "
+                            + (f"that is a new, empty {what} now: put them there, or take the {what} out again" if rows.n > 0 else
+                               f"that {what} went: its figures are wrong until the values stand there again"))
         if isinstance(arr, DataTableFormula):                                        # the cells it puts its values into
             for k, off in (("r1", "del1"), ("r2", "del2")):
                 if getattr(arr, k) and not getattr(arr, off):
@@ -776,7 +783,7 @@ class _Columns:
             fixed = "" if re.match(r"\s*(@|\[#This Row\])", inner, re.I) else "$"
             one, two = (f"${get_column_letter(x)}{fixed}{y}" for x, y in ((a, b), (c, d)))
             return pre + (one if one == two else f"{one}:{two}")
-        spots = [k for k in _TOKEN.finditer(inner) if not k.group(1).startswith("#")] if "[" in inner else []
+        spots = [k for k in _TOKEN.finditer(inner) if not k.group(1).startswith("#")] if _nested(inner) else []
         found = [_plain(k.group(1)) for k in spots] or ([_plain(inner.lstrip("@"))] if inner.strip("@ ") and not inner.startswith("#") else [])
         at = [next((i for i, n in enumerate(names) if _same(n, f)), None) for f in found]
         if not at or None in at:
@@ -790,6 +797,11 @@ class _Columns:
         for k, n in reversed(list(zip(spots, new, strict=False))):
             inner = inner[:k.start(1)] + _spelled(n) + inner[k.end(1):]
         return f"{m.group('t')}[{inner}]"
+
+
+def _nested(inner: str) -> bool:
+    """[[#All],[Units]] holds brackets of its own; [Price '[USD']] is one name with brackets in it."""
+    return "[" in re.sub(r"'.", "", inner)
 
 
 def _plain(name: str) -> str:
@@ -808,7 +820,7 @@ def structured(tab, inner: str, row: int = 0):
     head, foot = int(1 if tab.headerRowCount is None else tab.headerRowCount), int(tab.totalsRowCount or 0)
     inner = inner.strip()
     here = inner.startswith("@")
-    tokens = [k.group(1) for k in _TOKEN.finditer(inner)] if "[" in inner else [inner.lstrip("@")] if inner.strip("@") else []
+    tokens = [k.group(1) for k in _TOKEN.finditer(inner)] if _nested(inner) else [inner.lstrip("@")] if inner.strip("@") else []
     items, found = {t.casefold() for t in tokens if t.startswith("#")}, [_plain(t) for t in tokens if not t.startswith("#")]
     at = [next((i for i, n in enumerate(names) if _same(n, f)), None) for f in found]
     if None in at or len(at) > 2:

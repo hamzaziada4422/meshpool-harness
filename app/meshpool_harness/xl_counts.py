@@ -43,7 +43,7 @@ class Counts:
     """One change (rows: xl_refs.Map) to the sheet ws. fix() is called with each formula before its references move."""
 
     def __init__(self, wb, ws, rows):
-        self.wb, self.ws, self.rows, self.raised, self.left = wb, ws, rows, [], []
+        self.wb, self.ws, self.rows, self.raised, self.left, self.through = wb, ws, rows, [], [], []
         k = 0 if rows.axis == "row" else 1
         self.live = any(key[k] >= rows.at and getattr(c, "value", None) is not None for key, c in ws._cells.items())
         self.names = {n.casefold(): str(d.attr_text) for w in (*wb.worksheets, wb) for n, d in w.defined_names.items()}
@@ -109,7 +109,11 @@ class Counts:
 
     # ------------------------------------------------------------------ one formula
     def fix(self, text: str, host, cell) -> str:
-        if not self.live or not _CALL.search(text):
+        if not self.live:
+            return text
+        if cell is not None and ":" in text and "!" in text and self._through(text):
+            self.through.append((host, cell))
+        if not _CALL.search(text):
             return text
         bare = _TEXT.sub(lambda m: '"' + "_" * (len(m[0]) - 2) + '"', text)
         new, doubt = {}, False
@@ -128,6 +132,19 @@ class Counts:
         for (a, b), v in sorted(new.items(), reverse=True):
             text = text[:a] + v + text[b:]
         return text
+
+    def _through(self, text: str) -> bool:
+        """It adds up a cell of several sheets (Q1:Q4!B2), this one among them, and that cell moves on this one alone."""
+        order = [t.casefold() for t in self.wb.sheetnames]
+        for m in R._REFS.finditer(text):
+            if m.group("through"):
+                pre = m.group("through")[:-1]
+                ends = [e.replace("''", "'").casefold() for e in (pre[1:-1] if pre.startswith("'") else pre).split(":")]
+                if len(ends) == 2 and set(ends) <= set(order):
+                    a, b = sorted(order.index(e) for e in ends)
+                    if a <= order.index(self.ws.title.casefold()) <= b and self._text_moves(m.group(0)[len(pre) + 1:], self.ws.title):
+                        return True
+        return False
 
     def _call(self, name: str, args: list, spans: list, new: dict, host, cell, before: str) -> bool:
         """Puts the counts to change in `new`; returns whether something in it can't be told."""
@@ -261,6 +278,10 @@ class Counts:
             out.append(f"{some(left)} find{'s' if len(left) == 1 else ''} {'its' if len(left) == 1 else 'their'} {what} by text or by a number from "
                        f"elsewhere, which does not follow a move. {'It was' if len(left) == 1 else 'They were'} left as {'it is' if len(left) == 1 else 'they are'}: "
                        "check what is read there now")
+        through = [self._spot(h, w) for h, w in self.through if self._there(w)]
+        if through:
+            out.append(f"{some(through)} read{'s' if len(through) == 1 else ''} one place on several sheets, and on {self.ws.title} something else stands "
+                       "there now: make the same change on the other sheets, or check it")
         return out
 
     def _there(self, where) -> bool:
