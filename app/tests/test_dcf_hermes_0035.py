@@ -25,6 +25,9 @@ def test_wants_excel_and_word_work(monkeypatch):
     assert not DCFA.wants("what is the capital of Peru", [])
     n = DCFA.excel_note("make me a budget")
     assert "recalc_and_read" in n and "excel-model" in n and "\u2014" not in n
+    named = {"document_grid", "excel_template", "excel_cases", "excel_audit", "fetch_financials"}         # the building tools (31 Dec 2026)
+    from meshpool_harness.agent import office_mcp_server as O
+    assert all(x in n for x in named) and named <= set(O.tools()) and "`into`" in n
     w = DCFA.hidden_note("write a memo on the merger", ["document"])
     assert "word-document" in w and "check_document" in w and "\u2014" not in w
     d = DCFA.hidden_note("make a deck about water", ["presentation"])
