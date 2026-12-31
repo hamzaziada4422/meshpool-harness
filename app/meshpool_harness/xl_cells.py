@@ -252,8 +252,9 @@ def lint_formula(formula: str, sheets=None) -> list[dict]:
     def sheet_ref(name, pos):
         if known is None or not name or "[" in name or "\\" in name or "/" in name:
             return
-        if name.strip().lower() not in known:
-            add("missing_sheet", pos, f"refers to sheet {quote_sheet(name)}, which this workbook does not have")
+        for one in name.split(":"):                       # 'Q1:Q3'!B1 reads the sheets from Q1 to Q3; no sheet's name holds a colon
+            if one.strip().lower() not in known:
+                add("missing_sheet", pos, f"refers to sheet {quote_sheet(one)}, which this workbook does not have")
     while i < n:
         ch = f[i]
         if ch == '"':
@@ -404,7 +405,8 @@ def text_refs(wb) -> list[tuple[str, str, str, str]]:
                 continue
             for c in row:
                 f = text_ref(c.value, names)
-                if f:
+                link = getattr(c, "hyperlink", None) if f else None
+                if f and not (link and c.value in (link.location, link.target)):      # openpyxl shows an empty cell's link as its text
                     out.append((ws.title, c.coordinate, c.value.strip(), f))
     return out
 

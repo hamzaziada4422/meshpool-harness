@@ -710,8 +710,12 @@ class Calc:
             j = int(_num(s(a[2]))) if n > 2 else 1
             if n == 2 and rows == 1:                               # INDEX(row range, k): the k-th column
                 i, j = 1, i
-            if not (1 <= i <= rows and 1 <= j <= cols):
+            if not (0 <= i <= rows and 0 <= j <= cols):
                 raise XlError("#REF!")
+            if not i or not j:                                      # 0: the whole column, the whole row, or all of it
+                part = _Rng(rng[(r - 1) * cols + c - 1] for r in ([i] if i else range(1, rows + 1)) for c in ([j] if j else range(1, cols + 1)))
+                part.shape = (1 if i else rows, 1 if j else cols)
+                return part
             v = rng[(i - 1) * cols + (j - 1)]
             if isinstance(v, XlError):
                 raise v
