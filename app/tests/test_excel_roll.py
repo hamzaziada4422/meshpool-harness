@@ -149,7 +149,7 @@ def test_months_and_quarters_and_a_half_year_on_one_tab(tmp_path):
     was = p.read_bytes()
     msg, err = OM.edit_office_file(str(p), [{**ROLL, "to": "Q3 2026"}], in_place=True)
     if err:                                                                                                       # a sentence is as good, half a roll isn't
-        assert p.read_bytes() == was and "unknown op" not in msg
+        assert p.read_bytes() == was and "unknown op" not in msg and "whole number" not in msg
         return
     f, m = formulas(p), openpyxl.load_workbook(p)["Months"]
     heads = [c.value for c in m[1]][1:]
