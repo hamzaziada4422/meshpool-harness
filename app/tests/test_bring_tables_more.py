@@ -161,7 +161,8 @@ def test_links_macros_and_pivots_are_said_once(tmp_path):
 def test_ordinary_workbooks_get_no_new_sentence(tmp_path):
     for name, p in BF.ordinary_books(tmp_path / "ok").items():
         text = docread.extract(p)
-        assert not _notes(text) and "hidden" not in text, (name, text)
+        gap = ["[Note: row 3 is empty and not shown]"] if name == "layout" else []       # the one with an empty row under its title
+        assert _notes(text) == gap and "hidden" not in text, (name, text)
 
 
 def test_real_dates_that_were_swapped_are_pointed_out(tmp_path):
