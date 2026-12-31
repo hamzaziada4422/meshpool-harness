@@ -300,7 +300,8 @@ class Table:
     unsure: list[str] = field(default_factory=list)         # cells a scan did not show clearly
     edges: list[float] = field(default_factory=list)        # where its columns stand, to know it again on the next page
     notes: dict[tuple[int, int], str] = field(default_factory=dict)          # the note mark printed beside a figure, by its place in rows
-    merged: list[str] = field(default_factory=list)         # amounts that stand in one cell over several columns
+    marks: str = ""                             # how the file's tables write thousands: "us", "eu", or "" when they do not show it
+    merged: list[tuple[str, str, list[str]]] = field(default_factory=list)          # (row, amount, columns) of an amount that stands in one cell over several columns
     first: bool = False                         # nothing but a running head stands above it on its page
     open: bool = False                          # nothing stands below it on its page
 
@@ -579,11 +580,15 @@ def _heads(rows: list[list[str]]) -> int:
     return n
 
 
-_MONEY = re.compile(r"\b(?:egp|sar|aed|usd|eur|gbp|kwd|qar|omr|bhd|jod|chf|jpy|cny|inr|try|aud|cad|nzd|sgd|hkd|zar|sek|nok|dkk|pln|brl|mxn)\b|[$\u20ac\u00a3\u00a5]|\u062c\u0646\u064a\u0647|\u0631\u064a\u0627\u0644|\u062f\u0631\u0647\u0645|\u062f\u064a\u0646\u0627\u0631", re.I)
+_CODES = "egp|sar|aed|usd|eur|gbp|kwd|qar|omr|bhd|jod|chf|jpy|cny|inr|try|aud|cad|nzd|sgd|hkd|zar|sek|nok|dkk|pln|brl|mxn"
+_MONEY = re.compile(rf"\b(?:{_CODES.upper()})\b|[$\u20ac\u00a3\u00a5]|\u062c\u0646\u064a\u0647|\u0631\u064a\u0627\u0644|\u062f\u0631\u0647\u0645|\u062f\u064a\u0646\u0627\u0631")
+_SCALE = r"(?i:'?000s?|millions?|thousands?|billions?|mn|bn|m|k)"
+_IN_WORDS = re.compile(rf"(?i:\b(?:{_CODES})\s?{_SCALE})(?!\w)")                 # a code in small letters is one beside a scale: "egp m", and not "to try"
 
 
 def _told(t: Table, above: list[str]) -> Table:
     """Title, and the unit in the words of the page: "EGP thousand"."""
+    from engines.sheets import words as W
     from engines.sheets.statement_checks import detect_units
     t.said = "\n".join(above)
     for r, row in enumerate(t.rows):
@@ -591,12 +596,17 @@ def _told(t: Table, above: list[str]) -> Table:
             text, mark = _noted(x)
             if mark and (_is_figure(text) or N.year_of(text)):
                 row[c], t.notes[r, c] = text, mark
-    t.title = re.sub(r"\s+", " ", above[0] if above else "").strip(" :")
+    t.title = re.sub(r"\s+", " ", next((x for x in above if not x.rstrip().endswith(".")), "")).strip(" :")           # a sentence of the text is no title
     for text in [*t.head[:1], *reversed(above), *t.head[1:]]:
-        said = [x for x in re.findall(r"\(([^()]*)\)", text) if len(x) <= 45 and (_MONEY.search(x) or detect_units(x)[1]) and not re.search(r"\d{2}(?!0?')", x)]
-        near = re.search(rf"(?i)(?:{_MONEY.pattern})(?!\s?\d)\s?(?:'?000s?|millions?|thousands?|billions?|mn|bn|m|k)?(?!\w)", text)
+        said = [x for x in re.findall(r"\(([^()]*)\)", text) if len(x) <= 45 and (_MONEY.search(x) or _IN_WORDS.search(x) or re.fullmatch(rf"(?i){_CODES}", x) or detect_units(x)[1]) and
+                not re.search(r"\d{2}(?!0?')", x)]
+        near = re.search(rf"(?:{_MONEY.pattern})(?!\s?\d)\s?{_SCALE}?(?!\w)", text) or _IN_WORDS.search(text)
         if said or near:
             t.unit = (said or [near[0]])[0].strip()
+            return t
+    for text in reversed(above):                                 # a line that is nothing but the unit: "Dollars in thousands"
+        if len(text.split()) <= 5 and not re.search(r"\d", text) and (u := W.money_unit(text)) and (u[1] != 1 or detect_units(text)[1]):
+            t.unit = text.strip(" :.")
             return t
     return t
 
@@ -635,7 +645,9 @@ def _pdf(path: Path, left: list[str]) -> list[Table]:
                 left.append(f"{path.name}, page {n}: a scan, and it could not be read here")
             for p in got:
                 if p.rows and len(p.rows) > 1:
-                    t = Table(path, "", [["", *p.columns], *([r.label, *(c.pick for c in r.cells)] for r in p.rows)], 1, page=n, last=n)
+                    noted = any(r.note for r in p.rows)
+                    name = "إيضاح" if sum(bool(_AR.search(r.label)) for r in p.rows) * 2 > len(p.rows) else "Note"
+                    t = Table(path, "", [["", *[name] * noted, *p.columns], *([r.label, *[r.note] * noted, *(c.pick for c in r.cells)] for r in p.rows)], 1, page=n, last=n)
                     t.unsure = [f"{r.label or 'a row without a name'}: {c.pick or 'blank'}" for r in p.rows for c in r.cells if c.status in ("unsure", "single")]
                     _told(t, [x for x in (p.title, p.units) if x])
                     out.append(t)
@@ -743,7 +755,7 @@ def _add(out: list, path: Path, rows: list[list[tuple[str, int]]], above: list[s
             for x, n in r:
                 if n > 1 and _is_figure(x):
                     over = [t.head[c] if t.heads and t.head[c] else f"column {c + 1}" for c in range(at, at + n)]
-                    t.merged.append(f"{grid[k][0] if at else 'a row without a name'}: {x} stands in one cell over {' and '.join(over)}. Is it for all of them together, or for one?")
+                    t.merged.append((grid[k][0] if at else "", x, over))
                 at += n
         out.append(t)
 
@@ -761,43 +773,79 @@ def extract(files: list) -> Found:
             found.left.append(f"{f.name}: {why}")
             continue
         try:
-            found.tables += read(f)
+            new = read(f)
+            way = marks([x for t in new for r in t.rows[t.heads:] for x in r], cells=True)
+            for t in new:
+                t.marks = way
+            found.tables += new
         except Exception as e:                                   # noqa: BLE001 - one damaged file does not stop the others
             found.left.append(f"{f.name}: it could not be read ({e})")
     for t in found.tables:
-        found.asked += [f"{t.file.name}, {_place(t)}, {x}" for x in t.merged] + _sums(t)
+        found.asked += [f"{t.file.name}, {_place(t)}, {x}" for x in _asks(t)]
     return found
 
 
-def _place(t: Table) -> str:
-    return f"pages {t.page} to {t.last}" if t.page and t.last != t.page else f"page {t.page}" if t.page else t.place
+def _place(t: Table, ar: bool = False) -> str:
+    said = f"pages {t.page} to {t.last}" if t.page and t.last != t.page else f"page {t.page}" if t.page else t.place
+    return re.sub(r"[a-z]+", lambda m: _arabic().get(m[0], m[0]), said) if ar else said
 
 
-def _sums(t: Table) -> list[str]:
-    """A question for each printed total that is not the sum of the lines above it, when the same line adds up in another column or there is only one:
-    that proves it is a sum. An average or a rate is none, so a difference of the size of the sum itself is not asked about."""
-    from engines.sheets import statement_checks as SC
+def _arabic() -> dict[str, str]:
+    from engines.research.grid import _ARABIC
+    return _ARABIC
+
+
+def _styles(t: Table) -> list[str]:
+    """What a point means in each column, from the whole table, else the column, else the other tables of the file. "" when nothing shows it."""
     body = t.rows[t.heads:]
-    cols = [c for c in range(1, len(t.rows[0])) if sum(_is_figure(r[c]) for r in body) > 1 and not any("%" in N.digits(r[c]).replace("\u066a", "%") for r in body)]
-    style = {c: N.column_style([r[c] for r in body]) for c in cols}
-    cell = {(i, c): n for c in cols for i, r in enumerate(body) if (n := N.parse(r[c], style[c])) and n.clean}
+    whole = marks([x for r in body for x in r], cells=True)
+    return [whole or marks([r[c] for r in body], cells=True) or t.marks for c in range(len(t.rows[0]))]
+
+
+def _asks(t: Table, ar: bool = False) -> list[str]:
+    """What a person has to look at in this table: amounts over several columns, figures that can be read two ways, sums that do not add up."""
+    said = [f"{name or ('صف بلا اسم' if ar else 'a row without a name')}: " + (f"{x} في خلية واحدة تغطي {' و'.join(over)}. هل المبلغ لها مجتمعة أم لواحد منها؟" if ar else
+            f"{x} stands in one cell over {' and '.join(over)}. Is it for all of them together, or for one?") for name, x, over in t.merged]
+    styles = _styles(t)
+    if both := [x for r in t.rows[t.heads:] for x, s in zip(r, styles) if not s and either(x)]:
+        x = re.search(r"\d+\.\d+", N.digits(both[0]))[0]
+        ways = x.replace(".", ""), x.rstrip("0")
+        said.append(f"قد يعني {both[0]} {ways[0]} أو {ways[1]}، ولا شيء في الملف يوضح معنى النقطة ({len(both)} أرقام بقيت كما طبعت)" if ar else
+                    f"{both[0]} can be {ways[0]} or {ways[1]}, and nothing in the file shows what the point means. Figures left as printed for this: {len(both)}")
+    return said + _sums(t, ar)
+
+
+def _sums(t: Table, ar: bool = False) -> list[str]:
+    """A question for each printed total that is not the sum of the lines above it, when the same line adds up in another column or there is only one:
+    that proves it is a sum. An average or a rate is none, so a difference of the size of the sum itself is not asked about, and neither is a figure that
+    the lines below it add up with ("Profit for the year" in a statement of changes in equity)."""
+    from engines.sheets import statement_checks as SC
+    body, style = t.rows[t.heads:], _styles(t)
+    cols = [c for c in range(1, len(t.rows[0])) if sum(_is_figure(r[c]) for r in body) > 1 and not any("%" in N.digits(r[c]).replace("\u066a", "%") or not style[c] and either(r[c]) for r in body)]
+    cell = {(i, c): n for c in cols for i, r in enumerate(body) if (n := N.parse(r[c], style[c] or "us")) and n.clean}
     deep = max((len(str(n.value).split(".")[1]) for n in cell.values() if "." in str(n.value)), default=0)
-    rows = [SC.Row(r[0], [None] * len(cols), vals=[round(cell[(i, c)].value * 10 ** deep) if (i, c) in cell else None for c in cols]) for i, r in enumerate(body)]
+    rows = [SC.Row(re.sub(_MARKS, "", r[0]), [None] * len(cols), vals=[round(cell[(i, c)].value * 10 ** deep) if (i, c) in cell else None for c in cols]) for i, r in enumerate(body)]
+
+    def made_of(i: int, k: int) -> list:
+        """The lines above that give this figure: two or more, to the rounding of each."""
+        js = [j for j in SC.foot_members(rows, i, k) or () if rows[j].vals[k]] if rows[i].vals[k] else []
+        return js if len(js) > 1 and abs(sum(rows[j].vals[k] for j in js) - rows[i].vals[k]) <= (len(js) + 1) / 2 else []
     out = []
     for i, r in enumerate(rows):
         if SC.row_kind(r) != "total":
             continue
         have = [k for k in range(len(cols)) if r.vals[k] is not None and sum(x.vals[k] is not None for x in rows[:i]) > 1]
         by = {k: SC.foots(rows, i, k) for k in have}
-        good = [k for k in have if by[k][0]]
+        good = [k for k in have if by[k][0] and made_of(i, k)]
         for k in have:
-            if by[k][0] or not good and len(have) > 1:
+            if by[k][0] or not good and len(have) > 1 or any(i in made_of(j, k) for j in range(i + 1, min(len(rows), i + 61))):
                 continue
-            members = SC.foot_members(rows, i, good[0]) if good else [j for j in by[k][1] if SC.row_kind(rows[j]) != "total"] or by[k][1]
+            members = made_of(i, good[0]) if good else [j for j in by[k][1] if SC.row_kind(rows[j]) != "total"] or by[k][1]
             total = sum(rows[j].vals[k] or 0 for j in members or ())
             if total and abs(total - r.vals[k]) < 0.4 * abs(total):
-                name = t.head[cols[k]] if t.heads else f"column {cols[k] + 1}"
-                out.append(f"{t.file.name}, {_place(t)}, {r.label}, {name}: {body[i][cols[k]]} is printed, and the lines above it add up to {total / 10 ** deep:,.{deep}f}. Is a line missing, or is a figure wrong?")
+                name, add = t.head[cols[k]] if t.heads else f"{'العمود' if ar else 'column'} {cols[k] + 1}", f"{total / 10 ** deep:,.{deep}f}"
+                out.append(f"{r.label}، {name}: المطبوع {body[i][cols[k]]} ومجموع السطور فوقه {add}. هل سقط سطر أم أن رقما خطأ؟" if ar else
+                           f"{r.label}, {name}: {body[i][cols[k]]} is printed, and the lines above it add up to {add}. Is a line missing, or is a figure wrong?")
     return out
 
 
@@ -824,11 +872,16 @@ def to_excel(found: Found, path: str) -> str:
     from engines.research.grid import link_to
     from engines.sheets import builder as B
     from engines.sheets.look import fit_widths
+    from engines.sheets.look import is_arabic
+    ar = sum(sum(map(is_arabic, x)) * 2 > len(x) for t in found.tables if (x := [c for r in t.rows for c in r if re.search(r"[^\W\d_]", c)])) * 2 > len(found.tables)
+
+    def say(text: str) -> str:
+        return _arabic().get(text, text) if ar else text
     wb = B.table_workbook("Contents")
     wb.properties.category = "meshpool document tables"
     C, link = wb.active, Font(name=B.FONT, color="0563C1", underline="single")
     plain, wrap = Font(name=B.FONT), Alignment(wrap_text=True, vertical="top")
-    B.header(C, 1, ["Table", "File", "Page", "Unit", "Periods", "Rows", "To check"])
+    B.header(C, 1, [say(x) for x in ("Table", "File", "Page", "Unit", "Periods", "Rows", "To check")])
     C.cell(1, 7).alignment = Alignment(horizontal="left", indent=1)
     B.freeze(C, "A2")
 
@@ -843,15 +896,16 @@ def to_excel(found: Found, path: str) -> str:
         name = re.sub(r"[\[\]:*?/\\']", " ", f"{k} {t.title or t.file.stem}")
         ws = wb.create_sheet(re.sub(r"\s+", " ", name)[:31].strip())
         put(ws, 1, 1, t.title or t.file.stem, B.TITLE_FONT)
-        src = put(ws, 2, 1, ", ".join(x for x in (t.file.name, _place(t), t.unit) if x), link)
+        src = put(ws, 2, 1, ", ".join(x for x in (t.file.name, _place(t, ar), t.unit) if x), link)
         src.hyperlink = Hyperlink(ref=src.coordinate, target=link_to(str(t.file), path))
-        put(ws, 3, 1, "Back to contents", link).hyperlink = Hyperlink(ref="A3", location="Contents!A1")
-        B.header(ws, 5, [_year(x) for x in t.head] if t.heads == 1 else t.rows[0] if t.heads else [f"Column {c + 1}" for c in range(len(t.rows[0]))])
+        put(ws, 3, 1, say("Back to contents"), link).hyperlink = Hyperlink(ref="A3", location="Contents!A1")
+        B.header(ws, 5, [_year(x) for x in t.head] if t.heads == 1 else t.rows[0] if t.heads else [f"{say('Column')} {c + 1}" for c in range(len(t.rows[0]))])
         for h in range(1, t.heads):
             B.header(ws, 5 + h, [_year(x) for x in t.rows[h]])
         top = 5 + max(1, t.heads)
+        styles = _styles(t)
         for c in range(len(t.rows[0])):
-            style = N.column_style([r[c] for r in t.rows[t.heads:]])
+            style = styles[c]
             for i, r in enumerate(t.rows[t.heads:]):
                 v, fmt = _value(r[c], style)
                 x = put(ws, top + i, c + 1, v)
@@ -864,20 +918,19 @@ def to_excel(found: Found, path: str) -> str:
         B.freeze(ws, f"B{top}")
         for col, w in fit_widths(ws).items():
             ws.column_dimensions[col].width = w if col != "A" else max(16, min(60, max(len(r[0]) for r in t.rows) + 2))
-        here = f"{t.file.name}, {_place(t)}, "
-        check = t.merged + [q[len(here):] for q in _sums(t)]
-        check += [f"Not clear on the scan: {'; '.join(t.unsure[:10])}"] if t.unsure else []
-        check += [f"Belongs to no column: {', '.join(t.stray)}"] if t.stray else []
-        for c, v in enumerate([t.title or f"Table {k}", t.file.name, _place(t), t.unit or "not stated", ", ".join(map(N.digits, t.periods)), len(t.rows) - t.heads, "\n".join(check)], start=1):
+        check = _asks(t, ar)
+        check += [f"{say('Not clear on the scan')}: {'; '.join(t.unsure[:10])}"] if t.unsure else []
+        check += [f"{say('Belongs to no column')}: {', '.join(t.stray)}"] if t.stray else []
+        for c, v in enumerate([t.title or f"{say('Table')} {k}", t.file.name, _place(t, ar), t.unit or say("not stated"), ", ".join(map(N.digits, t.periods)), len(t.rows) - t.heads, "\n".join(check)], start=1):
             put(C, k + 1, c, v).alignment = wrap if c < 7 else Alignment(wrap_text=True, vertical="top", indent=1)
         C.cell(k + 1, 1).font = C.cell(k + 1, 2).font = link
         C.cell(k + 1, 1).hyperlink = Hyperlink(ref=f"A{k + 1}", location=f"'{ws.title}'!A1")
         C.cell(k + 1, 2).hyperlink = Hyperlink(ref=f"B{k + 1}", target=link_to(str(t.file), path))
-        lost += [(t.file.name, _place(t), f"{f} is printed in the table and belongs to no column") for f in t.stray]
+        lost += [(t.file.name, _place(t, ar), f"{say('Belongs to no column')}: {f}") for f in t.stray]
     lost += [("", "", x) for x in found.left]
     if lost:
         ws = wb.create_sheet("Not on a sheet")
-        B.header(ws, 1, ["File", "Page", "What"])
+        B.header(ws, 1, [say(x) for x in ("File", "Page", "What")])
         for r, line in enumerate(lost, start=2):
             for c, v in enumerate(line, start=1):
                 put(ws, r, c, v).alignment = wrap
@@ -898,10 +951,14 @@ def _year(t: str):
 
 
 def _value(t: str, style: str) -> tuple:
-    """(the figure, its number format) of a printed cell, or (the text as printed, "")."""
+    """(the figure, its number format) of a printed cell, or (the text as printed, ""). Without a style 1.250 stays text."""
+    if not style and either(t):
+        return t, ""
+    style = style or "us"
     s = N.digits(t).replace("\u066a", "%").strip()
     n = N.parse(t, style) if re.search(r"\d", s) else None
-    if n is None or not n.clean or re.match(r"[(+-]?0\d", s) or len(re.sub(r"\D", "", s)) > 15:
+    if n is None or not n.clean or re.match(r"[(+-]?0\d", s) or len(re.sub(r"\D", "", s)) > 15 or \
+            re.search(r"\d\s\d", s) and not re.search(r"(?<!\d)\d{1,3}(?:\s\d{3})+(?!\d)", s):          # 4000 1200 is an account, no figure
         return t, ""
     point = "," if style == "eu" else "."
     tail = re.search(re.escape(point) + r"(\d+)\D*$", s)

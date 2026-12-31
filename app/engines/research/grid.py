@@ -894,7 +894,10 @@ def to_excel(g: Grid, corpus: Corpus, path: str, left: list[str] | tuple = ()) -
 
 _ARABIC = {"Document": "المستند", "No.": "م", "File or page": "الملف أو الصفحة", "Place": "الموضع", "Words quoted": "النص المقتبس", "In the text": "في سياقه", "Answers": "الإجابة",
            "Read on": "تاريخ القراءة", "Question": "السؤال", "What is open": "ما لم يحسم", "Why": "السبب", "Open": "مفتوح", "Not read": "لم يقرأ", NOT_FOUND: "غير موجود في المستندات",
-           UNREAD: "غير موجود في الجزء الذي أمكنت قراءته", REFUSED: "بلا إجابة: الإجابة المقدمة لا يسندها النص", FAILED: "بلا إجابة", "page": "صفحة", "sheet": "ورقة", "slide": "شريحة"}
+           UNREAD: "غير موجود في الجزء الذي أمكنت قراءته", REFUSED: "بلا إجابة: الإجابة المقدمة لا يسندها النص", FAILED: "بلا إجابة", "page": "صفحة", "sheet": "ورقة", "slide": "شريحة",
+           "Table": "الجدول", "File": "الملف", "Page": "الموضع", "Unit": "الوحدة", "Periods": "الفترات", "Rows": "الصفوف", "To check": "للمراجعة", "What": "ما لم يصل إلى ورقة", "Column": "العمود",
+           "Back to contents": "العودة إلى المحتويات", "not stated": "غير مذكورة", "Not clear on the scan": "غير واضح في الصورة", "Belongs to no column": "لا يخص أي عمود",
+           "table": "جدول", "pages": "الصفحات", "to": "إلى"}
 OURS = "meshpool document grid"            # in the properties of the workbooks made here: a folder's own table is no document of it
 _WIDE = (6, 34, 20, 44, 70, 40, 12)        # the columns of Sources
 
@@ -1046,7 +1049,7 @@ def as_text(t: Table, values: dict | None = None) -> str:
     why = [f"- {g.rows[i]}, {g.questions[j]}: {x.note}" for (i, j), x in sorted(g.cells.items()) if x.state in ("failed", "unread") and x.note]
     why += [f"- {g.rows[i]}, {g.questions[j]}: {x}" for (i, j), x in _doubts(g, _read(g, c)).items()]
     told = "\n".join(why)
-    why += [f"- {u}, not read" for s in t.sources for u in (f"{c.sources[s].title}, {u}" for u in c.sources[s].unread) if u not in told]
+    why += [f"- Not read: {u}" for s in t.sources for u in (f"{c.sources[s].title}, {u}" for u in c.sources[s].unread) if u not in told]
     lines += ["", "Say these to the person, nothing of it is in the table:", *why, *(f"- {x}" for x in t.left)] if why or t.left else []
     return "\n".join(lines)
 
