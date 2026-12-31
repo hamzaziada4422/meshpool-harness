@@ -498,6 +498,10 @@ def office(h: Health):
     h.mcp(S, "convert_document", converts)
     # scanned statements (English or Arabic): health.pdf has text and no statement pages, so both readers must answer
     # (no statements found, or what they read), never crash on a missing OCR runtime, module or file
+    # the same questions to two files, and the tables printed in one: health.docx holds a table of two rows
+    h.mcp(S, "document_grid", lambda: expect(m(S, "document_grid", {"files": ["health.docx", "health.pdf"], "questions": ["Revenue"]}, want_ok=False), "health.docx", "health.pdf"))
+    h.mcp(S, "document_tables", lambda: (expect(m(S, "document_tables", {"files": ["health.docx"], "save_as": "health_tables.xlsx"}), "1 table"),
+                                         made(P / "health_tables.xlsx", b"PK"))[1])
     h.mcp(S, "read_financials", lambda: expect_no_crash(m(S, "read_financials", {"path": "health.pdf"}, want_ok=False)))
     h.mcp(S, "fetch_financials", lambda: expect_no_crash(m(S, "fetch_financials", {"path": "health.pdf",
                                                                                   "filename": "health_spread.xlsx"},

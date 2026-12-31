@@ -642,7 +642,7 @@ def as_text(found: Found) -> str:
     lines = [f"{len(found.tables)} table{'s' * (len(found.tables) != 1)}:"]
     for t in found.tables:
         lines.append("- " + ", ".join(x for x in (t.title or "a table without a title", t.file.name, _place(t), t.unit, " to ".join(dict.fromkeys(N.digits(p) for p in (t.periods[:1] + t.periods[-1:]))),
-                                                  f"{len(t.rows) - t.heads} rows") if x))
+                                                  f"{len(t.rows) - t.heads} row{'s' * (len(t.rows) - t.heads != 1)}") if x))
     points = [*found.asked, *(f"{t.file.name}, {_place(t)}: {f} is printed in the table and belongs to no column" for t in found.tables for f in t.stray),
               *(f"{t.file.name}, {_place(t)}: {len(t.unsure)} figures are not clear on the scan" for t in found.tables if t.unsure), *found.left]
     return "\n".join(lines + (["", "Say these to the person:", *(f"- {x}" for x in points)] if points else []))
