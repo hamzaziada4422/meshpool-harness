@@ -16,6 +16,7 @@ from pathlib import Path
 import pytest
 from pptx import Presentation
 from pptx.util import Inches
+from test_deck_trace_app import CLEAN
 from trace_fixture import APP, AR, AR_ROWS, BUILD, CSV, FACTS, HEAD, ROWS, SLIDES
 
 sys.path.insert(0, str(APP))
@@ -26,6 +27,8 @@ from meshpool_harness import deck_trace as DT  # noqa: E402
 from meshpool_harness import office_finish as OF  # noqa: E402
 from meshpool_harness.agent import core  # noqa: E402
 from meshpool_harness.checkpoints import Checkpoints  # noqa: E402
+
+CHARTS = CLEAN.replace("and that", "that every chart series has values, and that")
 
 
 @pytest.fixture(autouse=True)
@@ -98,7 +101,7 @@ def test_the_owners_wrong_deck_goes_back_once_with_three_points_and_ends_right(h
     _owner(work)                                          # the repair: the right deck, under the same name
     (work / "good.pptx").replace(work / "bad.pptx")
     assert g.step("Here is the deck.") == "" and g.rounds == 1 and g.note == ""
-    assert "25 figures traced" in CK.summary("t1")["line"]
+    assert CK.summary("t1")["line"] == CLEAN + "25 figures traced."
 
 
 def test_the_owners_right_deck_goes_through_without_a_word_on_its_figures(home):
@@ -107,7 +110,7 @@ def test_the_owners_right_deck_goes_through_without_a_word_on_its_figures(home):
     g = _gate(home, [str(work / "facts.md")], "t2")
     assert g.step("Here is the deck.") == "" and g.note == "" and g.rounds == 0
     line = CK.summary("t2")["line"]
-    assert "25 figures traced" in line
+    assert line == CLEAN + "25 figures traced."
 
 
 def test_a_wrong_figure_that_stays_is_told_to_the_person(home):
@@ -138,7 +141,7 @@ def test_a_right_deck_made_by_hand_goes_through(home):
     sent = _csv(work)
     _hand(work / "Year.pptx")
     g = _gate(home, [sent], "t5")
-    assert g.step("Done.") == "" and g.rounds == 0 and "8 figures traced" in CK.summary("t5")["line"]
+    assert g.step("Done.") == "" and g.rounds == 0 and CK.summary("t5")["line"] == CLEAN + "8 figures traced."
 
 
 def test_another_agents_turn_is_traced_through_run(home):
@@ -149,7 +152,7 @@ def test_another_agents_turn_is_traced_through_run(home):
     CK.begin("t6")
     asked = []
     note = OF.run(work, time.time() - 60, asked.append, home / "session", render=False, request="Make a deck on the year")
-    assert asked == [] and note == "" and "8 figures traced" in CK.summary("t6")["line"]
+    assert asked == [] and note == "" and CK.summary("t6")["line"] == CLEAN + "8 figures traced."
 
 
 @pytest.mark.parametrize("asked, back", [("Make a deck. The coast took 37% of all loads.", 0), ("Make a deck on the year", 1)])
@@ -227,9 +230,9 @@ def test_a_vague_follow_up_on_an_arabic_deck_says_nothing(home):
         _slide(prs, "الخطوات التالية", words="نعمل على الخطة")
         prs.save(str(deck))
     msg, _ = _turn(home, cp, "r1", make, [str(work / "accounts.csv")])
-    assert msg == "" and "8 figures traced" in CK.summary("r1")["line"], (msg, CK.summary("r1")["line"])
+    assert msg == "" and CK.summary("r1")["line"] == CLEAN + "8 figures traced.", (msg, CK.summary("r1")["line"])
     msg, _ = _turn(home, cp, "r2", lambda: _title(deck, "ما نفعله بعد ذلك", 1), [str(work / "accounts.csv")])
-    assert msg == "" and "8 figures traced" in CK.summary("r2")["line"]
+    assert msg == "" and CK.summary("r2")["line"] == CLEAN + "8 figures traced."
 
 
 def test_a_second_deck_like_the_last_one_is_traced_on_its_own(home):
@@ -349,13 +352,13 @@ def test_a_deck_changed_after_its_count_is_counted_again(home):
     deck = work / "Year.pptx"
     _hand(deck)
     g = _gate(home, sent, "u1")
-    assert g.step("Done.") == "" and "8 figures traced" in CK.summary("u1")["line"]
+    assert g.step("Done.") == "" and CK.summary("u1")["line"] == CLEAN + "8 figures traced."
     _hand(deck, [["Revenue", "7.6", "8.8"], *ROWS[1:]])
     assert g.step("Done.") == "" and "Year.pptx" in g.note
     assert "7 of 8 figures traced. Look at slide 1." in CK.summary("u1")["line"]
     assert json.loads((home / "session" / "figures" / "Year.json").read_text(encoding="utf-8"))["traced"] == 7
     _hand(deck)
-    assert g.step("Done.") == "" and g.note == "" and "8 figures traced" in CK.summary("u1")["line"]
+    assert g.step("Done.") == "" and g.note == "" and CK.summary("u1")["line"] == CLEAN + "8 figures traced."
 
 
 def test_a_deck_put_back_after_its_count_is_counted_as_it_is(home):
@@ -367,7 +370,7 @@ def test_a_deck_put_back_after_its_count_is_counted_as_it_is(home):
     g = _gate(home, sent, "u1")
     assert "8.8" in g.step("Done.") and g.step("Done.") == ""
     _hand(deck)
-    assert g.step("Done.") == "" and "8 figures traced" in CK.summary("u1")["line"]
+    assert g.step("Done.") == "" and CK.summary("u1")["line"] == CLEAN + "8 figures traced."
     deck.write_bytes(before)
     g.settle()
     assert "7 of 8 figures traced. Look at slide 1." in CK.summary("u1")["line"]
@@ -592,7 +595,7 @@ def test_a_figure_the_person_gave_in_the_chat_is_traced(home, monkeypatch):
     CK.begin("t11")
     a.send("Make a deck from the accounts. We run 45 shops and pay 37% tax.")
     line = CK.summary("t11")["line"]
-    assert len(seen) == 1 and "10 figures traced" in line, (len(seen), line)
+    assert len(seen) == 1 and line == CLEAN + "10 figures traced.", (len(seen), line)
 
 
 def test_where_does_a_figure_come_from_is_answered_from_the_record(home, monkeypatch):
@@ -650,7 +653,7 @@ def test_a_figure_at_the_end_of_a_long_brief_and_one_from_before_a_restart_are_t
     a, _ = _agent(home, monkeypatch, [make])
     CK.begin("c1")
     a.send("Make a deck from the accounts. " + "The board meets in the north and reads every page. " * 200 + "We run 45 shops and pay 37% tax.")
-    assert "10 figures traced" in CK.summary("c1")["line"], CK.summary("c1")["line"]
+    assert CK.summary("c1")["line"] == CLEAN + "10 figures traced.", CK.summary("c1")["line"]
     a.save()
 
     def again():
@@ -661,7 +664,7 @@ def test_a_figure_at_the_end_of_a_long_brief_and_one_from_before_a_restart_are_t
     monkeypatch.setattr(b, "_chat_touched", lambda: {str(work / "Year.pptx")})
     CK.begin("c2")
     b.send("Say it in fewer words on slide 2")
-    assert len(seen) == 1 and "10 figures traced" in CK.summary("c2")["line"], (len(seen), CK.summary("c2")["line"])
+    assert len(seen) == 1 and CK.summary("c2")["line"] == CLEAN + "10 figures traced.", (len(seen), CK.summary("c2")["line"])
 
 
 def test_what_meshpool_wrote_to_the_model_is_not_the_persons_word():
@@ -685,11 +688,11 @@ def test_a_page_read_in_the_chat_is_a_source_also_in_the_turn_after(home, monkey
     turns[0] = lambda: a.messages.extend(page) or make()
     CK.begin("w1")
     a.send("Make a deck from the accounts and the port report")
-    assert len(seen) == 1 and "9 figures traced" in CK.summary("w1")["line"], (len(seen), CK.summary("w1")["line"])
+    assert len(seen) == 1 and CK.summary("w1")["line"] == CLEAN + "9 figures traced.", (len(seen), CK.summary("w1")["line"])
     a.messages = [m for m in a.messages if m not in page]        # an old chat is shortened: the page is gone, the record is not
     CK.begin("w2")
     a.send("A better title for slide 1")
-    assert len(seen) == 2 and "9 figures traced" in CK.summary("w2")["line"], (len(seen), CK.summary("w2")["line"])
+    assert len(seen) == 2 and CK.summary("w2")["line"] == CLEAN + "9 figures traced.", (len(seen), CK.summary("w2")["line"])
 
 
 # ------------------------------------------------------------- the whole agent, with testkit/agent_model.py as the model
@@ -757,14 +760,14 @@ def test_played_through_the_agent_the_wrong_deck_goes_back_once_and_ends_right(h
     back = [x for x in seen if "Before you finish" in x]
     assert len(back) == 1 and back[0].count("\n- ") == 3 and all(x in back[0] for x in ("12%", "24", "28.5", "facts.md")), back
     line = CK.summary("p1")["line"]
-    assert "25 figures traced" in line, line
+    assert line == CHARTS + "25 figures traced.", line
 
 
 def test_played_through_the_agent_the_right_deck_gets_no_message(home, monkeypatch):
     work = home / "work"
     _, seen, _ = _played(home, monkeypatch, "p2", [_build(work), "Here is the deck: good.pptx."], "Make a deck for the CEO from facts.md")
     assert not [x for x in seen if "Before you finish" in x], seen[-1]
-    assert "25 figures traced" in CK.summary("p2")["line"]
+    assert CK.summary("p2")["line"] == CHARTS + "25 figures traced."
 
 
 def test_played_through_the_agent_a_model_that_ignores_not_traced_is_told_once(home, monkeypatch):

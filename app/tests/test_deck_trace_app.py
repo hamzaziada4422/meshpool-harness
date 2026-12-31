@@ -24,6 +24,7 @@ from meshpool_harness import figures_match as FM  # noqa: E402
 from meshpool_harness import office_finish as OF  # noqa: E402
 
 BAD = [["Revenue", "7.6", "8.8"], *ROWS[1:]]
+CLEAN = "Checked the slide layout and text, and that the file opens cleanly. "          # what the line says before it counts the figures
 
 
 @pytest.fixture(autouse=True)
@@ -99,7 +100,7 @@ def test_a_right_hand_made_deck_raises_nothing(home):
     _csv(work)
     _hand(work / "Year.pptx")
     report, told, line = _turn(work, "r2")
-    assert not _wrongs(report) and told == "" and "8 figures traced" in line
+    assert not _wrongs(report) and told == "" and line == CLEAN + "8 figures traced."
 
 
 def test_a_deck_of_the_script_is_judged_the_same(home, monkeypatch):
@@ -144,7 +145,7 @@ def test_two_decks_are_counted_apart(home):
     _hand(work / "Year.pptx")
     _hand(work / "Next.pptx", words="The coast took 37% of all loads")
     _, _, line = _turn(work, "r7")
-    assert "Year.pptx" in line and "Next.pptx" in line and "8 of 9 figures traced" in line and "8 figures traced" in line
+    assert line == CLEAN + "Next.pptx: 8 of 9 figures traced. Look at slide 2. Year.pptx: 8 figures traced.", line
 
 
 def test_two_chats_at_once_do_not_mix(home):
@@ -164,7 +165,7 @@ def test_two_chats_at_once_do_not_mix(home):
     [t.start() for t in ts]
     [t.join() for t in ts]
     assert not broke, broke
-    assert all("8 figures traced" in line and not wrong and n == 1 for line, wrong, n in lines.values()), lines
+    assert all(line == CLEAN + "8 figures traced." and not wrong and n == 1 for line, wrong, n in lines.values()), lines
 
 
 # ------------------------------------------------------------------------------- who may accuse
@@ -175,7 +176,7 @@ def test_a_file_that_only_lies_in_the_folder_does_not_accuse(home):
     _csv(work, "EUR m,2025,2026\nRevenue,3.10,3.30\nEBITDA,0.40,0.50\nNet debt,1.00,0.90\nCapital spending,0.10,0.20\n", "other shop.csv")
     _hand(work / "Year.pptx")
     report, told, line = _turn(work, "r8")
-    assert not _wrongs(report) and "8 figures traced" in line
+    assert not _wrongs(report) and line == CLEAN + "8 figures traced."
 
 
 def test_a_lock_file_beside_the_workbook_is_no_source(home):
@@ -184,7 +185,7 @@ def test_a_lock_file_beside_the_workbook_is_no_source(home):
     (work / "~$accounts.xlsx").write_bytes(b"\x05Owner")
     _hand(work / "Year.pptx")
     _, _, line = _turn(work, "r9")
-    assert "8 figures traced" in line and "~$" not in line
+    assert line == CLEAN + "8 figures traced." and "~$" not in line
 
 
 # ------------------------------------------------------------------------------- the record
@@ -399,7 +400,7 @@ def test_the_newer_copy_of_a_file_is_the_one_that_counts(home):
     book(work / "model.xlsx", [was[0], ["Revenue", 7.62, 8.94], *was[2:]])
     _hand(work / "Year.pptx")
     report, _, line = _turn(work, "w8", sent=(str(sent / "model.xlsx"),))
-    assert not _wrongs(report) and "8 figures traced" in line and "differ" not in line, line
+    assert not _wrongs(report) and line == CLEAN + "8 figures traced." and "differ" not in line, line
 
 
 def test_an_email_the_person_sent_is_read(home):
@@ -409,7 +410,7 @@ def test_an_email_the_person_sent_is_read(home):
     _csv(work)
     _hand(work / "Year.pptx", words=LINE)
     report, told, line = _turn(work, "w9", sent=("accounts.csv", "loads.eml"))
-    assert told == "" and "9 figures traced" in line, (line, _figures(report)["why_unread"])
+    assert told == "" and line == CLEAN + "9 figures traced.", (line, _figures(report)["why_unread"])
 
 
 def test_a_picture_is_read_on_this_computer_and_never_accuses(home, monkeypatch):
@@ -427,7 +428,7 @@ def test_a_picture_is_read_on_this_computer_and_never_accuses(home, monkeypatch)
     monkeypatch.setattr(ocr, "available", lambda: True)
     monkeypatch.setattr(ocr, "describe", lambda *a, **k: LINE + "\nRevenue 2026: 9.94")
     report, told, line = _turn(work, "w11", sent=("accounts.csv", "board.png"))
-    assert not _wrongs(report) and told == "" and "9 figures traced" in line and "could not be read" not in line, line
+    assert not _wrongs(report) and told == "" and line == CLEAN + "9 figures traced." and "could not be read" not in line, line
     row = next(r for r in _figures(report)["rows"] if r["shown"] == "37%")
     assert row["source"] == "board.png" and "picture" in row["place"]
 
@@ -516,7 +517,7 @@ def test_the_last_count_of_a_deck_is_the_one_that_stands(home):
     CK.traced("Year.pptx", 9, 8, [2], [2], lines=["Slide 2: the figure 37% was not found in a source"])
     CK.traced("Year.pptx", 9, 9)
     sm = CK.summary("l5")
-    assert "9 figures traced." in sm["line"] and "8 of 9" not in sm["line"] and not sm["details"]
+    assert sm["line"] == "9 figures traced." and "8 of 9" not in sm["line"] and not sm["details"]
 
 
 LINES = [(dict(total=43, done=43), "43 figures traced.", True),
@@ -580,7 +581,7 @@ def test_an_arabic_deck_has_an_arabic_record(home):
     _hand(work / "Year.pptx", [["الإيرادات", "7.6", "8.9"], ["صافي الدين", "3.1", "2.8"]], head=["مليون يورو", "2025", "2026"])
     _, _, line = _turn(work, "k3", session=home / "session")
     ws = openpyxl.load_workbook(home / "session" / "figures" / "Year.xlsx").active
-    assert ws.sheet_view.rightToLeft and ws["A1"].value == "الشريحة" and "4 figures traced" in line, line
+    assert ws.sheet_view.rightToLeft and ws["A1"].value == "الشريحة" and line == CLEAN + "4 figures traced.", line
 
 
 def test_the_deck_that_was_to_be_changed_does_not_accuse(home):
@@ -591,7 +592,7 @@ def test_the_deck_that_was_to_be_changed_does_not_accuse(home):
     _csv(work)
     _hand(work / "Year.pptx")
     report, _, line = _turn(work, "d1", sent=("accounts.csv", str(sent / "Year.pptx")))
-    assert not _wrongs(report) and "8 figures traced" in line, (_wrongs(report), line)
+    assert not _wrongs(report) and line == CLEAN + "8 figures traced.", (_wrongs(report), line)
 
 
 OTHER_PLACES = {"years swapped": [["Revenue", "8,940", "7,620"], ["EBITDA", "1,630", "1,210"], ["Net debt", "2,790", "3,080"]],
@@ -621,7 +622,7 @@ def test_a_right_deck_and_a_right_memo_are_both_said(home):
     FM.record([work / "model.xlsx"], [work / "memo.md", work / "Year.pptx"])
     assert "match the workbook" in CK.summary("p3")["line"]
     report, _, line = _turn(work, "p4", sent=("model.xlsx",))
-    assert not _wrongs(report) and "4 figures traced" in line
+    assert not _wrongs(report) and line == CLEAN + "4 figures traced."
 
 
 def _report(*values):

@@ -363,7 +363,7 @@ def test_given_adds_to_what_was_given_before(here):
     p = d.page("How the year went", source="Books")
     p.table(p.body, [["EUR m", "2024", "2025"], ["Sales", "88", "100"], ["Costs", "61", "64"]], title="Sales and costs, EUR m")
     faults, said = saved(d, "two.pptx")
-    assert not [w for _, w in faults if "the slide says" in w] and "4 figures traced" in said, (faults, said)
+    assert not [w for _, w in faults if "the slide says" in w] and said.splitlines()[-1] == "4 figures traced.", (faults, said)
 
 
 def test_one_figure_is_said_as_one(here):
