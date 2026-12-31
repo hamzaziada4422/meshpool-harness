@@ -2008,12 +2008,28 @@ class Session:
             if self.harness.get("type") not in ("acp", "pi"):
                 self.agent.chat_deck = deck            # core reads it for its route and its note
                 return ""
+            edited = self._changed_outside()
             if not deck:
-                return ""
+                return edited
             self._office_ready()                       # every one of them, as in the turn that built the deck
             from meshpool_harness import deck_state as DS
-            return DS.note(deck, self.workdir, text)
+            return DS.note(deck, self.workdir, text) + edited
         except Exception:  # noqa: BLE001 - a note never blocks a message
+            return ""
+
+    def _changed_outside(self) -> str:
+        """For an outside agent: the files its turns wrote which somebody changed since (core.Agent._changed_outside tells
+        meshpool's own). A file that may be another chat's counts only when this chat speaks of it."""
+        try:
+            from meshpool_harness import deck_state as DS
+            got = self.cp.changed_since(DS.FILES) if self.cp else []
+            if not all(sure for _, sure in got):
+                with self.lock:
+                    said = "\n".join(json.dumps(e, ensure_ascii=False, default=str) for e in self.events if e.get("type") in ("assistant", "tool_start"))
+                got = [(p, sure) for p, sure in got if sure or Path(p).name in said]
+            return DS.changed([p for p, _ in got], code=self.kind == "code")
+        except Exception as e:  # noqa: BLE001 - a note never blocks a message
+            swallowed(e, "ui.agent_api.Session._changed_outside")
             return ""
 
     def _brief_note(self, text: str) -> str:

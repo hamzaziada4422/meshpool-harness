@@ -87,3 +87,71 @@ def test_an_invented_figure_about_a_file_that_was_read_still_goes_back(tmp_path)
     (root / "fees.csv").write_text("item,fee\nVisit,130\nPaint,90\n", encoding="utf-8")
     a.send("What is the total on fees.csv? I paid 1,250.00 before.")
     assert "412.75" in " ".join(_nudges(a))
+
+
+# ---------- an outside agent hears of a file that was changed by hand ----------------------------------------------------------
+WRITER = textwrap.dedent('''
+    import json, os, sys
+    def send(o): sys.stdout.write(json.dumps(o) + "\\n"); sys.stdout.flush()
+    for line in sys.stdin:
+        m = json.loads(line)
+        if "method" not in m: continue
+        meth, mid = m["method"], m.get("id")
+        if meth == "initialize":
+            send({"jsonrpc": "2.0", "id": mid, "result": {"protocolVersion": 1, "agentInfo": {"name": "fake"}, "agentCapabilities": {}}})
+        elif meth == "session/new":
+            send({"jsonrpc": "2.0", "id": mid, "result": {"sessionId": "s1"}})
+        elif meth == "session/prompt":
+            with open(os.environ["FAKE_LOG"], "a", encoding="utf-8") as f:
+                f.write(json.dumps([p.get("text", "") for p in m["params"]["prompt"]]) + "\\n")
+            if not os.path.exists("sales.csv"):
+                open("sales.csv", "w", encoding="utf-8").write("branch,sales\\nMaadi,1250\\n")
+            send({"jsonrpc": "2.0", "method": "session/update", "params": {"sessionId": "s1", "update": {
+                "sessionUpdate": "agent_message_chunk", "content": {"type": "text", "text": "Made sales.csv."}}}})
+            send({"jsonrpc": "2.0", "id": mid, "result": {"stopReason": "end_turn"}})
+        elif mid is not None:
+            send({"jsonrpc": "2.0", "id": mid, "result": {}})
+''')
+
+
+@pytest.fixture()
+def outside(proj, tmp_path, monkeypatch):  # noqa: F811
+    """A chat on an outside agent that writes sales.csv, and what each message was when it reached that agent."""
+    script, log = tmp_path / "writer.py", tmp_path / "prompts.jsonl"
+    script.write_text(WRITER, encoding="utf-8")
+    monkeypatch.setenv("FAKE_LOG", str(log))
+    monkeypatch.setenv("MESHPOOL_API_KEY", "k")
+    real = HR.get
+    man = {"id": "fakecodex", "name": "Codex", "mode": "cowork", "type": "acp", "command": sys.executable, "args": [str(script)],
+           "available": True, "ready": True, "provider": "key", "office": True}
+    monkeypatch.setattr(HR, "get", lambda hid, model=None: dict(man) if hid == "fakecodex" else real(hid, model))
+    s = chat(proj, ("fakecodex", "cowork"))
+    monkeypatch.setattr(s, "_office_ready", lambda edit_only=False: None)
+
+    def said(text):
+        n = sum(e.get("type") == "turn_end" for e in s.events)
+        done = threading.Event()
+        s.send(text)
+        for _ in range(1500):
+            if s.state == "idle" and sum(e.get("type") == "turn_end" for e in s.events) > n:
+                break
+            done.wait(0.02)
+        assert log.exists(), [e for e in s.events if e.get("type") == "error"]
+        return "\n".join(json.loads(log.read_text(encoding="utf-8").splitlines()[-1]))
+    yield s, said
+    s.close()
+
+
+def test_an_outside_agent_is_told_of_a_file_changed_by_hand(outside, proj, monkeypatch):  # noqa: F811
+    s, said = outside
+    assert "changed outside this chat" not in said("Make a table of our sales")
+    assert (proj / "sales.csv").is_file()
+    assert "changed outside this chat" not in said("Thanks, one more line about it please"), "nobody changed it"
+    (proj / "sales.csv").write_text("branch,sales\nMaadi and Degla,1250\n", encoding="utf-8")
+    got = said("Now a one-page memo from it")
+    assert got.count("changed outside this chat") == 1 and '"sales.csv"' in got
+    from meshpool_harness.agent import office_jobs as OJ
+    monkeypatch.setattr(OJ, "chat_deck", lambda scope: str(make_deck(proj / "Tea.pptx")))
+    got = said("and shorter")
+    assert "changed outside this chat" in got and "Tea.pptx" in got, "beside the note on the deck, not in its place"
+    assert "changed outside" not in " ".join(str(e.get("text")) for e in s.events if e.get("type") == "user")
