@@ -2137,6 +2137,10 @@ class Page:
                 _wide(say(vs[i]), LABEL) + _wide(say(ws[i]), LABEL) > 2.2 * box.w / (len(names) * (k + 0.6)) and abs(vs[i] - ws[i]) < 0.08 * peak
                 for vs, ws in zip(list(series.values())[:k], list(series.values())[1:k]) for i in range(len(names)) if None not in (vs[i], ws[i])):
             self.fault("figures over the columns run into each other: give the chart a wider box, fewer groups, or lay it down with across=True")
+        if k == 1 and not across and any(
+                _wide(say(v), LABEL) + _wide(say(w), LABEL) > 2 * box.w / len(names) and abs(v - w) < 0.08 * peak
+                for vs in list(series.values())[:1] for v, w in zip(vs, vs[1:]) if None not in (v, w)):
+            self.fault("figures over the columns run into each other: write them shorter, such as EUR bn in the title and 9.0, give the chart a wider box, or lay it down with across=True")
         ch.value_axis.visible = False
         if across or self.deck.rtl and not all(TIME.search(str(n)) for n in names):       # read from the right; time keeps its way
             ch.category_axis.reverse_order = True

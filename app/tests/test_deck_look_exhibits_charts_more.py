@@ -389,3 +389,14 @@ def test_bars_in_the_place_of_bars_in_a_table_may_hold_marks_and_a_longer_second
         slide, faults, remarks = _exhibit(tmp_path, "bars", names, {"Share now": [38, 21, 35]}, title="Share done without a person, %", across=True, mark=["Triage", "Letters"],
                                           headline="Triage gained most, from 12% to 38% in one year", **look)
         assert (_full(faults), _full(remarks)) == ([], []) and [r[0] for r in workbook(charts(slide)[0])[1:]] == names
+
+
+# --------------------------------------------------------------------------------------------- figures wider than their columns
+@pytest.mark.parametrize("values,names,told", [([9_000_000_000 + i for i in range(12)], [f"Site {c}" for c in "ABCDEFGHIJKL"], True), ([1_250_000 + i for i in range(24)], MONTHS, True),
+                                               ([9.0] * 11 + [9.1], [f"Site {c}" for c in "ABCDEFGHIJKL"], False), ([31 + i % 7 for i in range(24)], MONTHS, False),
+                                               ([9_000_000_000, 100, 9_000_000_000, 200], YEARS, False)], ids=["billions", "months", "short", "short months", "far apart"])
+def test_figures_that_would_run_into_each_other_are_told(tmp_path, values, names, told):
+    slide, faults, _ = _exhibit(tmp_path, "bars", names, {"Value": values}, title="Value, EUR")
+    assert any("run into each other" in f for f in faults) == told, faults
+    slide, faults, _ = _exhibit(tmp_path, "bars", names, {"Value": values}, title="Value, EUR", across=True, wide=True)
+    assert not any("run into each other" in f for f in faults)
