@@ -1,7 +1,7 @@
 """More of the panel, the marks, the timeline and the steps: other inputs that would break the same way, and right pages that must stay silent."""
 import pytest
 
-from deck_look import IDS, SIDES, Colours, circles, faint, named, opened, right, save, saying, shapes, tables
+from deck_look import (IDS, SIDES, circles, drawn_right, faint, items, named, opened, plain, right, save, shapes, tables)
 import deck as D
 from deck import Deck
 
@@ -248,3 +248,125 @@ def test_three_short_points_beside_a_chart_are_a_good_page(tmp_path):
     _chart(p, a)
     p.panel(b, "The rent doubled", "Two customers left", "Night shifts stay")
     right(d, tmp_path / "t.pptx")
+
+
+# ------------------------------------------------------------------------------------------------------------- next steps
+def _steps(d, *steps, box=None):
+    p = d.page("The work is shared out and ends in the middle of July", source="Plan of 5 May")
+    p.steps(box(p) if box else p.body, *steps)
+    return p
+
+
+PAID = [("12 May", "Pay EUR 3m to the bank", "CFO"), ("20 May", "Sign for EUR 40k of rent", "COO"), ("1 June", "Sell 1,200 pallets", "Head of stores"), ("July", "Close the books", "CFO")]
+
+
+@pytest.mark.parametrize("look", SIDES, ids=IDS)
+def test_figures_in_steps_are_read_once_and_named_by_their_own_row(tmp_path, look):
+    d = Deck(**look)
+    _steps(d, *PAID)
+    save(d, tmp_path / "f.pptx")
+    got = items(opened(tmp_path / "f.pptx"))
+    assert sorted(f for _, f in got) == ["1,200", "EUR 3m", "EUR 40k"], got
+    for label, figure in got:
+        others = [a for _, a, _ in PAID if figure not in a]
+        assert not any(a in label for a in others), (label, figure)
+
+
+def test_figures_by_name_and_minus_signs_in_steps(tmp_path):
+    d = Deck()
+    d.figures({"rent": "EUR 3m"})
+    p = _steps(d, ("12 May", "Pay {rent}", "CFO"), ("20 May", "Tell the staff", "{rent} team"))
+    save(d, tmp_path / "n.pptx")
+    assert [[plain(c.text) for c in r.cells] for r in tables(p.slide)[0].rows][1] == ["12 May", "Pay EUR 3m", "CFO"]
+
+
+@pytest.mark.parametrize("steps,table", [
+    ([("12 May", "Call the bank", "CFO"), ("20 May", "Sign", "")], True),
+    ([("12 May", "Call the bank", "CFO"), ("20 May", "Sign")], True),
+    ([("12 May", "Call the bank", None), ("20 May", "Sign", "COO")], True),
+    ([["12 May", "Call the bank", "CFO"], ["20 May", "Sign", "COO"]], True),
+    ([("12 May", "Call the bank", ""), ("20 May", "Sign", "")], False),
+    ([("12 May", "Call the bank"), ("20 May", "Sign")], False),
+    ([("12 May", "Call the bank", "CFO")], False),
+    ([("Buy", "Dear", "Ours", "Stays"), ("Lease", "Cheap", "Theirs", "Ends")], False),
+    ([("Buy", "The hall is ours for good, and so is each repair of the roof, the floor and the doors that comes with a hall of its age", "Bank"), ("Lease", "Cheap", "Us")], False)])
+def test_when_steps_are_a_table_and_that_nothing_is_lost(tmp_path, steps, table):
+    d = Deck()
+    p = _steps(d, *steps)
+    save(d, tmp_path / "w.pptx")
+    assert bool(tables(p.slide)) == table and [k for k, _, _ in p.made] == ["steps"]
+    said = " ".join(plain(c.text) for t in tables(p.slide) for r in t.rows for c in r.cells) + " ".join(s.text for s in shapes(p.slide))
+    assert all(t in said for it in steps for t in it if t) and "None" not in said
+
+
+@pytest.mark.parametrize("title,steps,heads", [
+    ("The work is shared out and ends in July", [("12 May", "Call the bank", "CFO"), ("By June", "Sign the lease", "COO")], ["Date", "Step", "Owner"]),
+    ("Le magasin ferme en juillet et les clés sont rendues", [("12 mai", "Appeler la banque", "DAF"), ("juin", "Rendre les clés du site", "Gérant")], ["Date", "Étape", "Responsable"]),
+    ("يُغلق المتجر في يوليو وتُعاد المفاتيح", [("12 مايو", "الاتصال بالبنك وطلب الشروط", "المدير المالي"), ("يونيو", "إعادة المفاتيح إلى المالك", "المدير")], ["الموعد", "الخطوة", "المسؤول"]),
+    ("The board decides and the mill closes", [("14 January", "Board", "Decide on the mill."), ("June", "Operations", "Close the mill.")], ["Date", "", ""]),       # who comes before what
+    ("The board decides and the mill closes", [("By 12 May", "Board", "Decide"), ("By June", "Ops", "Close")], ["Date", "", ""]),
+    ("The board decides and the mill closes", [("As soon as we can", "Call the bank", "CFO"), ("Then", "Sign the lease", "COO")], ["", "Step", "Owner"]),
+    ("The lease costs less and the bank agrees to it", [("Buy", "Dear", "Ours"), ("Lease", "Cheap", "Theirs")], None),
+    ("Sklep zamyka się w lipcu", [("12 maja", "Zadzwonić do banku", "CFO"), ("20 lipca", "Oddać klucze", "COO")], None)])                 # no word in a language we do not have
+def test_the_headings_of_steps_say_only_what_is_sure(tmp_path, title, steps, heads):
+    d = Deck(rtl="المت" in title)
+    p = d.page(title)
+    p.steps(p.body, *steps)
+    assert save(d, tmp_path / "h.pptx")[0] == []
+    rows = [[plain(c.text) for c in r.cells] for r in tables(p.slide)[0].rows]
+    assert rows[len(rows) - len(steps):] == [list(s) for s in steps] and rows[:-len(steps)] == ([heads] if heads else [])
+
+
+@pytest.mark.parametrize("n", [3, 7, 12])
+@pytest.mark.parametrize("rtl", [False, True])
+def test_a_page_of_next_steps_raises_nothing(tmp_path, n, rtl):
+    d = Deck(rtl=rtl)
+    p = _steps(d, *[(f"{i + 1} يونيو", "نقل المخزون إلى القاعة الجديدة", "مدير المخازن") if rtl else (f"{i + 1} June", "Move the stock", "COO") for i in range(n)])
+    faults, remarks = save(d, tmp_path / "s.pptx")
+    assert faults == [] and not [r for r in remarks if "empty" not in r]
+    shown, = tables(p.slide)
+    heights = {round(r.height / 914400, 2) for r in shown.rows}
+    assert len(heights) == 2 and faint(opened(tmp_path / "s.pptx")) == []
+
+
+def test_steps_in_a_narrow_column_wrap_their_words_and_break_no_date(tmp_path):
+    d = Deck()
+    p = d.page("Leeds closes in July", source="Plan of 5 May")
+    a, b = p.body.cols(2, 1)
+    _chart(p, a)
+    p.steps(b, *[(f"{i} September", "Agree the new price list with the three largest customers", "Head of sales") for i in (12, 20, 28)])
+    assert save(d, tmp_path / "n.pptx")[0] == []
+    shown, = tables(p.slide)
+    size = shown.cell(0, 0).text_frame.paragraphs[0].runs[0].font.size.pt
+    assert D._lines("28 September", size, shown.columns[0].width / 914400, True) == 1
+
+
+@pytest.mark.parametrize("part", ["steps", "timeline"])
+@pytest.mark.parametrize("entries", [(), ("12 May", "June"), (("12 May", "Call"), "June"), ((),)])
+def test_dates_without_their_brackets_are_an_error_with_an_example(part, entries):
+    p = _page(Deck())
+    with pytest.raises(ValueError, match=rf"{part} needs a date .* p\.{part}\(box, \("):
+        getattr(p, part)(p.body, *entries)
+
+
+# -------------------------------------------------------------------------------------- a pitch, a workshop, the drawn pages
+@pytest.mark.parametrize("look", SIDES[:2], ids=IDS[:2])
+def test_a_pitch_and_a_workshop_deck_draw_as_they_should(tmp_path, look):
+    d = Deck(**look)
+    d.cover("Cold stores that fill themselves", "Pitch to investors, May 2026")
+    p = _page(d, "Every store we opened paid for itself in two years")
+    a, b = p.body.cols(2, 1)
+    p.bars(a, YEARS, {"Result": [-1.2, 0.4, 2.3, 3.9]}, title="Result of a new store, EUR m")
+    p.panel(b, "**Rent** is paid from the second year on", "**Staff** come from stores nearby", "**The next three** need the same start", head="Why it works")
+    p._mark(["2024", "2026"], lambda numbers: None)
+    p = _page(d, "We know the market and still lack people in the north")
+    for i, row in enumerate(p.body.rows(1, 1)):
+        for j, b in enumerate(row.cols(1, 1)):
+            p.panel(b, "The team has sold here for nine years and knows every buyer", "Stores lie close to the port, so goods arrive in one night", head=("Strong", "Weak", "Chances", "Risks")[2 * i + j])
+    p = d.page("The first store opens in autumn, and the bank decides before")
+    top, low = p.body.rows(1, 1)
+    p.timeline(top, ("12 May", "Bank decides", "", "key"), ("June", "Lease signed"), ("October", "Doors open"))
+    p.steps(low, ("5 May", "Send the plan", "CFO"), ("20 May", "Choose the site", "COO"), ("1 June", "Hire the manager", "Head of staff"))
+    right(d, tmp_path / "pitch.pptx")
+    assert faint(opened(tmp_path / "pitch.pptx")) == []
+    drawn_right(tmp_path, "pitch.pptx")

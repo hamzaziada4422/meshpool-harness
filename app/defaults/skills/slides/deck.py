@@ -1758,7 +1758,7 @@ class Page:
                 self.empty = 1 - held
                 self.fault(bare)
             return
-        whole = {"timeline", "compare"} & {k for k, _, _ in self.made}                 # three dates or one choice can be all there is to show
+        whole = {"timeline", "compare"} & {k for k, _, _ in self.made} or any(p.what.startswith("the steps") for p in self.parts)      # three dates or one choice can be all there is to show
         if any(p.what.startswith(("the chart", "the table", "the headline")) for p in self.parts) and not self.source:
             self.fault('the page has figures and no source: d.page("...", source="Management accounts, November 2026")')
         for i, p in enumerate(self.parts):
@@ -1967,11 +1967,90 @@ class Page:
         self.points += [functools.partial(number, k) for k in range(n)] if numbered else []
 
     def steps(self, box, *items):
-        """Dated steps, options or parts side by side on panels: ("By 15 December", "Freight", "Rebook the two invoices")."""
-        items = self._said(items)
-        self.made.append(("steps", box, {"items": [[str(x) for x in it] for it in items]}))
+        """Next steps: ("12 May", "Call the bank", "CFO"), date, action and owner, one line of a table for each. Dated steps, options or parts
+        with two things each, or with whole sentences, stand side by side on panels: ("By 15 December", "Rebook the two invoices")."""
+        items = _entries(self._said(items), box, 'p.steps(box, ("12 May", "Call the bank", "CFO"), ("20 May", "Sign the lease", "COO"))')
+        self.made.append(("steps", box, {"items": items}))
+        if len(items) > 1 and any(len(it) == 3 and it[2] for it in items) and all(
+                2 <= len(it) <= 3 and all(len(_plain(t)) <= most for t, most in zip(it, (40, 90, 60))) for it in items):
+            self._step_rows(box, [[*it, ""][:3] for it in items])
+            return
         self._panels(box, box.cols(*[1] * len(items), gap=0.6 * GAP) if len(items) > 1 else [box],
-                     [(str(it[0]), [str(x) for x in it[1:]]) for it in items], f"the panels {str(items[0][0])[:40]!r}")
+                     [(it[0], it[1:]) for it in items], f"the panels {items[0][0][:40]!r}")
+
+    def _step_rows(self, box, rows):
+        """Steps as a real table. Its headings are ours and only say what is sure: the old order ("By 12 May", "Board", "Decide") has no owner at the end."""
+        sizes, gap = [TABLE, TABLE_MID, TABLE_MIN], [0.0, GAP, GAP]
+        when, what, who = _STEP_HEADS.get(_tongue(" ".join([self.slide.shapes.title.text_frame.text, *(t for r in rows for t in r)])), ("", "", ""))
+        third = [_plain(r[2]) for r in rows]
+        owned = (sum(map(len, third)) <= 0.8 * sum(len(_plain(r[1])) for r in rows)
+                 and not any(len(t.split()) > 4 or t.endswith(".") or re.search(r"\d", t) for t in third))
+        head = [when if all(re.search(r"\d|\b(?:" + _MONTH + r")\b", r[0]) for r in rows) else "", *((what, who) if owned else ("", ""))]
+        first = rows[0][0]
+        led = any(head)                                                             # also read by the check of the figures: it takes a first row for headings
+        rows = [head, *rows] if led else rows
+
+        def shares(size):
+            wide = [max(0.5, *(_wide(_plain(r[c]), size, not c or led and not i) + 0.08 for i, r in enumerate(rows))) + gap[c] for c in range(3)]
+            while sum(wide) > box.w and max(wide) > 1.2:                            # the longest words wrap, dates and names do not
+                wide[wide.index(max(wide))] -= 0.05
+            return [box.w * w / sum(wide) for w in wide]
+        cols = [shares(s) for s in sizes]
+
+        def heights(step):
+            return [max(_lines(t, sizes[step], cols[step][c] - gap[c], not c or led and not i) for c, t in enumerate(r)) * _high(sizes[step])
+                    + sizes[step] * (0.005 if led and not i else 0.011) for i, r in enumerate(rows)]
+        gf = self.slide.shapes.add_table(len(rows), 3, Inches(box.x), Inches(box.y), Inches(box.w), Inches(sum(heights(0))))
+        gf.name, t = "Table", gf.table
+        pr = t._tbl.tblPr
+        pr.set("firstRow", str(int(led)))
+        pr.set("bandRow", "0")
+        if self.deck.rtl:
+            pr.set("rtl", "1")
+        pr.find(qn("a:tableStyleId")).text = "{2D5ABB26-0587-4C30-8999-92F81FD0307C}"
+        for i, r in enumerate(rows):
+            top = led and not i
+            for c, text in enumerate(r):
+                cell = t.cell(i, c)
+                cell.margin_left, cell.margin_right = Inches(0 if self.deck.rtl else gap[c]), Inches(gap[c] if self.deck.rtl else 0)
+                cell.margin_top = cell.margin_bottom = Inches(0.03)
+                cell.vertical_anchor = MSO_ANCHOR.BOTTOM if top else MSO_ANCHOR.MIDDLE
+                par = cell.text_frame.paragraphs[0]
+                if text:
+                    _fill(par, text, sizes[0], INK if c or top else self.deck._reads(MAIN), top or not c)
+                self._side(par)
+                if not i and not led:
+                    _rule(cell, "a:lnT", 12700, "tx1")
+                _rule(cell, "a:lnB", 12700 if top else 6350, "tx1" if top else "accent3")
+
+        def high(step, table_step=None):
+            return sum(heights(step if table_step is None else table_step))
+
+        def put(step, y, h, table_step=None):
+            step = step if table_step is None else table_step
+            hs = heights(step)
+            still = hs[0] if led else 0.0                                           # the headings stay as low as they are
+            more = max(1.0, min(TALL, (h - still) / (sum(hs) - still)))
+            hs = [x if led and not i else more * x for i, x in enumerate(hs)]
+            for c in range(3):
+                t.columns[c].width = Inches(cols[step][c])
+            for i, x in enumerate(hs):
+                t.rows[i].height = Inches(x)
+                for c in range(3):
+                    par = t.cell(i, c).text_frame.paragraphs[0]
+                    for run in par.runs:
+                        run.font.size = Pt(sizes[step])
+                    for end in par._p.findall(qn("a:endParaRPr")):                  # an empty cell is as high as its size of type
+                        par._p.remove(end)
+                    etree.SubElement(par._p, qn("a:endParaRPr")).set("sz", str(sizes[step] * 100))
+            _down([gf], y, sum(hs))
+            return sum(hs)
+
+        def most(step, table_step=None):
+            hs = heights(step if table_step is None else table_step)
+            return TALL * sum(hs) - (TALL - 1) * hs[0] * led
+        self._add(f"the steps {first[:40]!r}", box, [gf], high, put, most)
+        self.parts[-1].table = True
 
     def compare(self, box, options, rows, title="", pick=None):
         """Options set side by side, for a decision: two to four option names, and rows of (criterion, answer, ...).
@@ -2017,17 +2096,12 @@ class Page:
     def timeline(self, box, *items):
         """Dated points on one horizontal line: ("June 2027", "Lease ends", "Notice by March"). Add "key" at the end of the one that
         matters: it takes the accent and the others turn grey. Without one all have the accent."""
-        if not isinstance(box, Box):
-            raise TypeError("the first thing to give is the box to draw in: p.body, or one from p.body.cols(3, 2) or p.body.rows(1, 2)")
-        if not items:
-            raise ValueError('timeline needs dated points, such as p.timeline(box, ("June 2027", "Lease ends", "Notice by March"), ...)')
-        items = self._said(items)
-        self.made.append(("timeline", box, {"items": [[str(x) for x in it] for it in items]}))
+        items = _entries(self._said(items), box, 'p.timeline(box, ("June 2027", "Lease ends", "Notice by March"), ("July 2027", "Keys go back"))')
+        self.made.append(("timeline", box, {"items": items}))
         if len(items) > 7:
             self.fault("a timeline holds at most seven points: group the smaller milestones or split them across two slides")
         parsed = []
-        for it in items:
-            raw = [str(x) for x in it]
+        for raw in items:
             key = len(raw) >= 3 and raw[-1].strip().lower() == "key"
             core = raw[:-1] if key else raw
             parsed.append((core[0] if core else "", core[1] if len(core) > 1 else "", [w for w in core[2:] if w], key))
@@ -2604,6 +2678,30 @@ class Page:
 # ------------------------------------------------------------------------------------------------------- small parts
 def _flat(items):
     return [str(x) for it in items for x in (it if isinstance(it, (list, tuple)) else [it])]
+
+
+_STEP_HEADS = {"en": ("Date", "Step", "Owner"), "fr": ("Date", "Étape", "Responsable"), "de": ("Termin", "Schritt", "Zuständig"), "es": ("Fecha", "Paso", "Responsable"),
+               "ar": ("الموعد", "الخطوة", "المسؤول")}
+_SMALL_WORDS = {"en": "the and of to for by with from", "fr": "les des et du une au aux pour dans est sur", "de": "der die das und den dem ein eine mit für ist im zum zur",
+                "es": "el los las del una para con por se"}
+
+
+def _tongue(text):
+    """The language of these words where the kit adds one of its own: "en", "fr", "de", "es" or "ar", and "" when in doubt."""
+    words = re.findall(r"[^\W\d_]+", _plain(text).casefold())
+    if _ARABIC.search(text):
+        return "ar" if sum(w.startswith("ال") or w in ("في", "من", "على", "إلى") for w in words) > 1 else ""
+    found = sorted(((sum(w in small.split() for w in words), name) for name, small in _SMALL_WORDS.items()), reverse=True)
+    return found[0][1] if found[0][0] > 1 and found[0][0] > found[1][0] else ""
+
+
+def _entries(items, box, example):
+    """The entries of a timeline or of steps as lists of texts. A lone text would be drawn letter by letter."""
+    if not isinstance(box, Box):
+        raise TypeError("the first thing to give is the box to draw in: p.body, or one from p.body.cols(3, 2) or p.body.rows(1, 2)")
+    if not items or any(not isinstance(it, (list, tuple)) or not it for it in items):
+        raise ValueError(f"{example[2:example.index('(')]} needs a date and what happens for each entry, in brackets, such as {example}")
+    return [["" if x is None else str(x) for x in it] for it in items]
 
 
 def _indent():
