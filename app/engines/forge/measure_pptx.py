@@ -401,7 +401,8 @@ def _measure(path: str, rules: dict, file_sha: str) -> dict:
             srec = {"id": sh.shape_id, "name": shname, "kind": kind, "depth": depth, "order": tree_order,
                     "ph_type": ptype, "ph_idx": pidx, "x": x, "y": y, "w": w, "h": h, "descr": descr,
                     "text": "", "paras": [], "role": None, "filled": False,
-                    "own_xfrm": el.find(".//" + qn("a:xfrm")) is not None}
+                    "own_xfrm": el.find(".//" + qn("a:xfrm")) is not None,
+                    "edged": el.find(qn("p:style")) is not None or el.find("p:spPr/a:ln/a:solidFill", NS) is not None}
             lk = _locks(el)
             if lk:
                 rec["locks"].append({"shape": shname, "locks": lk})
@@ -499,6 +500,7 @@ def _measure(path: str, rules: dict, file_sha: str) -> dict:
                     lpts = _first_attr([ppr] + chain, "a:lnSpc/a:spcPts", "val")
                     paras.append({"text": txt, "size": size, "face": face, "bold": bool(bold), "level": lvl,
                                   "bullet": _bullet([ppr] + chain) if ptype is not None or ppr is not None else False,
+                                  "algn": _first_attr([ppr] + chain, None, "algn") or ("r" if _first_attr([ppr] + chain, None, "rtl") == "1" else "l"),
                                   "marL_in": _in(marl), "space_before_pt": int(sb) / 100 if sb else 0.0,
                                   "space_after_pt": int(sa) / 100 if sa else 0.0,
                                   "line_spacing": int(ls) / 100000 if ls else 1.0,

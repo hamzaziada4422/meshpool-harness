@@ -13,8 +13,10 @@ import pytest
 from docx import Document
 from pptx import Presentation
 from pptx.chart.data import BubbleChartData, CategoryChartData, XyChartData
+from pptx.dml.color import RGBColor
 from pptx.enum.chart import XL_CHART_TYPE
-from pptx.util import Inches
+from pptx.enum.shapes import MSO_SHAPE
+from pptx.util import Inches, Pt
 
 from engines.forge import validate_pptx as V
 from engines.forge.common import soffice_convert
@@ -446,3 +448,38 @@ def test_the_space_at_the_end_of_a_broken_line_is_no_text_past_the_box(folder):
         wide = words.get_rect(0)
     [(_w, spans)] = V._pdf_spans(str(folder / "rtl.pdf"))
     assert spans[0][0] == "Close Leeds and move its" and wide[2] - spans[0][1][2] > 5              # only the space went
+
+
+def note(width, wrap=False, beside=None, left=1.0, size=18):
+    """A slide with one line in a box that is `width` inches wide, and perhaps something beside it."""
+    prs = Presentation()
+    slide = prs.slides.add_slide(prs.slide_layouts[5])
+    slide.shapes.title.text = "Costs of the roof"
+    box = slide.shapes.add_textbox(Inches(left), Inches(3), Inches(width), Inches(0.5))
+    box.text_frame.word_wrap = wrap
+    box.text_frame.text = "Warehouse B roof: EGP 5m, ends 15 December"
+    box.text_frame.paragraphs[0].runs[0].font.size = Pt(size)
+    if beside == "text":
+        slide.shapes.add_textbox(Inches(left + width + 0.1), Inches(3), Inches(2), Inches(0.5)).text_frame.text = "Hull is ready in May"
+    elif beside:
+        slide.shapes.add_shape(MSO_SHAPE.RECTANGLE, *[Inches(x) for x in beside])
+        if beside[0] < left:                                       # a card behind it
+            slide.shapes._spTree.insert(2, slide.shapes[-1]._element)
+    return prs
+
+
+@needs_office
+def test_a_line_without_wrapping_may_be_longer_than_its_box(folder):
+    for width in (4.0, 3.6, 3.2):
+        assert boxes_said(note(width), folder) == []
+    assert boxes_said(note(3.6, beside=(0.2, 2.8, 8, 1)), folder) == []           # on a card that holds all of it
+
+
+@needs_office
+def test_a_line_that_runs_into_something_or_off_the_slide_is_still_named(folder):
+    for prs in (note(3.6, beside="text"), note(3.6, beside=(5.4, 2.8, 2, 1)), note(3.6, beside=(0.2, 2.8, 5.2, 1)),
+                note(3.6, left=5.8), note(2.0, wrap=True)):
+        assert boxes_said(prs, folder)
+    prs = note(3.6)
+    prs.slides[0].shapes[-1].line.color.rgb = RGBColor(0, 0, 0)                   # the edge of its box goes through the words
+    assert boxes_said(prs, folder)

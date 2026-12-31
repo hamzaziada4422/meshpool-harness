@@ -664,6 +664,33 @@ def _within(q: dict, p: dict, share: float) -> bool:
     return ix > 0 and iy > 0 and ix * iy >= share * area
 
 
+def _meet(a: tuple, b: tuple, gap: float = 0.03) -> bool:
+    """Two frames (x0, y0, x1, y1) in inches touch, or nearly."""
+    return min(a[2], b[2]) - max(a[0], b[0]) > -gap and min(a[3], b[3]) - max(a[1], b[1]) > 0
+
+
+def _where_powerpoint_puts(own: dict, at: tuple) -> tuple:
+    """LibreOffice draws a line that is longer than its box without wrapping over both sides of it. PowerPoint starts it at the box's
+    own side."""
+    side, ins, wide = own["paras"][0]["algn"], own["insets"], at[2] - at[0]
+    x = own["x"] + own["w"] - ins["rIns"] / 914400 - wide if side == "r" else at[0] if side == "ctr" else own["x"] + ins["lIns"] / 914400
+    return x, at[1], x + wide, at[3]
+
+
+def _stands_free(own: dict, at: tuple, shapes: list, width: float) -> bool:
+    """A line of a box without word wrap, which has no fill or edge that shows, may be longer than the box: that is no fault while the
+    line is on the slide and meets no other shape. What lies behind the whole line is its ground."""
+    if own.get("wrap") != "none" or own["filled"] or own["edged"] or at[0] < 0 or at[2] > width:
+        return False
+    for g in shapes:
+        if g is own or g["x"] is None or g["kind"] == "grpSp" or (g["ph_type"] is not None and not g["text"] and g["kind"] == "sp"):
+            continue
+        box = (g["x"], g["y"], g["x"] + g["w"], g["y"] + g["h"])
+        if _meet(at, box) and not (box[0] <= at[0] and box[1] <= at[1] and box[2] >= at[2] and box[3] >= at[3]):
+            return False
+    return True
+
+
 def _unavailable(e: BaseException) -> bool:
     """No LibreOffice to run (not installed, or a system copy Meshpool does not use): the rule did not run."""
     from meshpool_harness.office_runtime import is_unavailable
@@ -752,7 +779,7 @@ def _render_check(path: str, m: dict, R: dict, failures: list, stats: dict):
             texts = [sh for sh in s["shapes"] if sh["x"] is not None and sh["text"]]
             frames = [sh for sh in s["shapes"] if sh["x"] is not None and sh["role"] in ("chart", "table")]
             norm = lambda t: re.sub(r"\s+", "", t)
-            outside, collide, off = [], [], []
+            outside, collide, off, loose = [], [], [], []
             boxes, tspans = [], []
             for text, (x0, y0, x1, y1) in spans:
                 bx0, by0, bx1, by1 = x0 * k, y0 * k, x1 * k, y1 * k
@@ -792,8 +819,16 @@ def _render_check(path: str, m: dict, R: dict, failures: list, stats: dict):
                 own = min(owners, key=lambda sh: abs(sh["x"] - bx0) + abs(sh["y"] - by0))
                 if not inside_own and (by1 > own["y"] + own["h"] + tol or by0 < own["y"] - tol or
                                        bx1 > own["x"] + own["w"] + tol):
-                    outside.append(f"{text[:30]} ({own['name']})")
+                    label = f"{text[:30]} ({own['name']})"
+                    at = (bx0, by0, bx1, by1)
+                    places = [at, _where_powerpoint_puts(own, at)]
+                    if by0 >= own["y"] - tol and by1 <= own["y"] + own["h"] + tol and all(_stands_free(own, p, s["shapes"], W) for p in places):
+                        loose.append((label, places))
+                    else:
+                        outside.append(label)
                 boxes.append((bx0, by0, bx1, by1, text))
+            drawn = [(x0 * k, y0 * k, x1 * k, y1 * k) for _text, (x0, y0, x1, y1) in spans]
+            outside += [label for label, places in loose if any(_meet(at, b) for at in places for b in drawn if b != places[0])]
             for f in frames:                          # a table must render inside its own frame
                 if f["role"] != "table":
                     continue
