@@ -155,6 +155,15 @@ def _told(monkeypatch, first, second, ts=(DAY1, DAY2), twice=False):
     ("The rent is due on 5 January 2027.", "The rent is due on 6 January 2027."),
     ("There are 30 open invoices, 1:0 for us.", "There are 31 open invoices, 1:0 for us."),
     ("In December 30 invoices came.", "In December 31 invoices came."),
+    # the day or the time of the run, and the news itself
+    ("The last payment from Berrow Foods came in on 30 December 2026.", "The last payment from Berrow Foods came in on 31 December 2026."),
+    ("The newest file in the folder is from 2026-12-30.", "The newest file in the folder is from 2026-12-31."),
+    ("Latest filing of Alder plc: annual report, 30/12/2026.", "Latest filing of Alder plc: annual report, 31/12/2026."),
+    ("آخر دفعة وصلت يوم ٣٠ ديسمبر ٢٠٢٦", "آخر دفعة وصلت يوم ٣١ ديسمبر ٢٠٢٦"),
+    ("Next train strike:\n30.12.2026", "Next train strike:\n31.12.2026"), ("30.12.2026", "31.12.2026"),
+    ("## Next strike: 30.12.2026\nBuses run.", "## Next strike: 31.12.2026\nBuses run."),
+    ("Your slot at the visa office is on Wednesday, 30 December at 17:50.", "Your slot at the visa office is on Thursday, 31 December at 17:45."),
+    ("The next train leaves at 17:42.", "The next train leaves at 17:52."),
 ])
 def test_any_other_figure_name_date_or_line_is_a_change(monkeypatch, first, second):
     assert _told(monkeypatch, first, second)
@@ -162,13 +171,12 @@ def test_any_other_figure_name_date_or_line_is_a_change(monkeypatch, first, seco
 
 
 @pytest.mark.parametrize("first, second", [
-    ("I looked at 17:41. The folder holds 54 invoices.", "I looked at 17:43. The folder holds 54 invoices."),
-    ("## Prices, Wednesday, 30 December 2026\n**4.20 EUR**", "Prices, Thursday, 31 December 2026\n4.20 EUR"),
-    ("Checked 2026-12-30T17:42:10: no news.", "Checked 2026-12-31T17:41:55: no news."),
-    ("Stand 30.12.2026, 5:44 PM: 54 Rechnungen", "Stand 31.12.2026, 5:41 pm: 54 Rechnungen"),
-    ("الأربعاء ٣٠ ديسمبر ٢٠٢٦ الساعة ٥:٤٢ م: لا جديد", "الخميس ٣١ ديسمبر ٢٠٢٦ الساعة ٥:٤٣ م: لا جديد"),
+    ("## Wednesday, 30 December 2026\n**4.20 EUR**", "Thursday, 31 December 2026\n4.20 EUR"),
+    ("2026-12-30T17:42:10\n\nNo news.", "2026-12-31T17:41:55\n\nNo news."),
+    ("**30.12.2026, 5:44 PM**\n54 Rechnungen", "**31.12.2026, 5:41 pm**\n54 Rechnungen"),
+    ("الأربعاء ٣٠ ديسمبر ٢٠٢٦، ٥:٤٢ م\nلا جديد", "الخميس ٣١ ديسمبر ٢٠٢٦، ٥:٤٣ م\nلا جديد"),
 ])
-def test_the_time_and_date_of_the_run_itself_are_no_change(monkeypatch, first, second):
+def test_a_first_line_with_only_the_time_and_date_of_the_run_is_no_change(monkeypatch, first, second):
     assert not _told(monkeypatch, first, second)
 
 

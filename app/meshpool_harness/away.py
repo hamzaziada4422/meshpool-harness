@@ -51,8 +51,9 @@ _NUMERIC = re.compile(r"(?<![\d/.-])(\d{1,4})([/.-])(\d{1,2})\2(\d{2,4})(?![\d/-
 
 def gist(text: str, ran: float = 0) -> str:
     """What a report says, as a short mark: two runs told the same when their marks are equal. Every word, sign, figure
-    and line counts, in any script. Only the time and the date of the run itself (`ran`) are left out, wherever the
-    report states them, and how the text is set (bold, headings, spaces)."""
+    and line counts, in any script. Left out is how the text is set (bold, headings, spaces), and a first line with nothing
+    but the date or time of the run itself (`ran`). Inside a sentence they may be the news: "The last payment came in on
+    31 December 2026"."""
     from engines.review import asked_for as AF
     began, ended = datetime.fromtimestamp(ran), datetime.fromtimestamp(ran + RUN_S)
     days = {(d.year, d.month, d.day) for d in (began, ended)}
@@ -63,7 +64,7 @@ def gist(text: str, ran: float = 0) -> str:
         if noon:
             h = h % 12 + (12 if noon in ("p", "م") else 0)
         after = (h * 60 + int(m.group(2)) - minute) % 1440
-        return "[time]" if h < 24 and (after <= RUN_S // 60 or after == 1439) else m.group(0)
+        return " " if h < 24 and (after <= RUN_S // 60 or after == 1439) else m.group(0)
 
     def named(m):
         g = m.groupdict()
@@ -72,17 +73,16 @@ def gist(text: str, ran: float = 0) -> str:
         w = (g["w"] or "").lower()
         w = AF._AR_DAYS.get(w, AF._DAYS.index(w) if w in AF._DAYS else None)
         ours = any(day == d and mon == mo and int(year or y) == y and w in (None, datetime(y, mo, d).weekday()) for y, mo, d in days)
-        if g["m2"] and not year and re.match(r"\s+[^\W\d_]", m.string[m.end():m.end() + 9]):
-            ours = False                                    # "in December 31 invoices came" is a count
-        return "[date]" if ours else m.group(0)
+        return " " if ours else m.group(0)
 
     def numeric(m):
         x, y, z = int(m.group(1)), int(m.group(3)), int(m.group(4))
         ours = any(t in days for t in ((x, y, z), (z, y, x), (z, x, y), (2000 + z, y, x), (2000 + z, x, y)))
-        return "[date]" if ours else m.group(0)
+        return " " if ours else m.group(0)
     t = "".join(str(unicodedata.digit(c)) if c.isdecimal() and not c.isascii() else c for c in unicodedata.normalize("NFC", text or ""))
-    if ran:
-        t = _CLOCK.sub(clock, _NUMERIC.sub(numeric, AF._DATE.sub(named, t)))
+    first, _, rest = t.strip().partition("\n")
+    if ran and rest.strip() and not re.search(r"\w", _CLOCK.sub(clock, _NUMERIC.sub(numeric, AF._DATE.sub(named, re.sub(r"(?<=\d)T(?=\d)", " ", first))))):
+        t = rest
     t = " ".join(re.sub(r"\*\*|`|^\s*#+ ", "", t, flags=re.M).split())
     return hashlib.sha256(t.encode("utf-8", "surrogatepass")).hexdigest()
 
