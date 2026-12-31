@@ -751,6 +751,9 @@ class Deck:
             told = _figure_told_thrice(p)
             if told:
                 say(p.n, "figure", f"{told} is told three times or more on this page: say it once")
+            for point in _read_aloud(p):
+                short = _plain(point)[:40].rstrip() + ".." * (len(_plain(point)) > 40)
+                say(p.n, point, f'"{short}" on the panel reads the chart aloud: say why, or what follows')
             src = p.source or ""
             english = not _ARABIC.search(src + (p.slide.shapes.title.text_frame.text if p.slide.shapes.title else ""))
             if english and _CAVEAT.search(src):
@@ -1800,8 +1803,8 @@ class Page:
             for _, spread in self.even:                                              # and so do those on its panels
                 spread(min(gap for gap, _ in self.even))
             short = []
-            for side in tree.sides():                                               # a panel is as long as its words: the tint under them says nothing
-                ends = [max(p.y + (p.high(step) if p.pane and not side.panes() else p.h) for p in k.parts) - min(p.y for p in k.parts) for k in side.kids]
+            for side in tree.sides():                                               # a panel counts as far as its points reach: the tint under them says nothing
+                ends = [max(p.y + (min(p.h, p.most(step)) if p.pane and not side.panes() else p.h) for p in k.parts) - min(p.y for p in k.parts) for k in side.kids]
                 short += [(k, e / max(ends)) for k, e in zip(side.kids, ends) if max(ends) > 2.6 and e < 0.3 * max(ends)]          # three short points beside a chart are a good page
             if not short:
                 break
@@ -3470,6 +3473,48 @@ def _told(page, *kinds):
         if kind in kinds:
             out += [given["head"] or "", *given["words"]] if "words" in given else [x for it in given.get("items") or [] for x in it]
     return [str(t) for t in out if t]
+
+
+# The words that a sentence needs to read figures out, in the languages of most decks. Any other word may be a reason, so the point is left alone.
+_READING = frozenset(("a an the it its this is was are were be been had has have in on at of by to from for and then with after against versus vs than between over under "
+                      "went goes rose rises risen fell falls fallen grew grows grown reached reaches stood stands came comes moved increased increases decreased decreases dropped "
+                      "drops climbed climbs up down more less higher lower year years while each both respectively compared "
+                      "le la les l un une des de du d en à au aux et est était sont puis passe passé atteint contre par ans "
+                      "der die das den dem ein eine im von vom zu zum auf und ist war waren stieg steigt fiel fällt dann nach bei lag liegt gegen jahr "
+                      "في من إلى الى و ب على كان كانت بلغ بلغت ثم ارتفع ارتفعت انخفض انخفضت مقابل عام سنة "
+                      "m bn k x million millions billion billions thousand mio mrd مليون مليار ألف euro euros dollar dollars pound pounds percent").split())
+
+
+def _read_aloud(page):
+    """The points of the panels that only say again what the chart or table on the page shows: two or more figures, all of them there, and no word
+    beside them but the names in the exhibit and what a sentence needs to read them out."""
+    shown, names = set(), set()
+
+    def look(x):
+        if isinstance(x, (int, float)) and not isinstance(x, bool):
+            shown.update((round(abs(x), 6), round(abs(100 * x), 6)))
+        elif isinstance(x, str):
+            words, figures = split(x)
+            names.update(words, figures)
+            shown.update(figures)
+        elif isinstance(x, (list, tuple, dict)):
+            for y in [*x, *(x.values() if isinstance(x, dict) else ())]:
+                look(y)
+
+    def split(text):
+        text = _joined(_clean_scan(_plain(text)))
+        return [w.casefold() for w in re.findall(r"[^\W\d_]+", text)], [round(float(n.replace(",", "")), 6) for n in re.findall(r"\d[\d,]*(?:\.\d+)?", text)]
+
+    for kind, _, given in page.made:
+        if kind in ("bars", "line", "bridge", "scatter", "table", "compare"):
+            look({k: v for k, v in given.items() if k in ("title", "names", "series", "steps", "points", "rows", "options")})
+    out = []
+    for point in _told(page, "panel"):
+        words, figures = split(point)
+        figures = [n for n in figures if not (n in names and 1900 <= n <= 2100)]                     # the year of a column is its name
+        if len(figures) > 1 and all(n in shown for n in figures) and all(w in _READING or w in names or re.fullmatch(_CUR_CODES, w.upper()) for w in words):
+            out.append(point)
+    return out
 
 
 def _page_words(page):

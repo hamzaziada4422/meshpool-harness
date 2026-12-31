@@ -200,3 +200,51 @@ def test_a_number_stands_inside_the_panel_before_its_point_and_can_be_read(tmp_p
         assert everything[[id(s.shape._element) for s in everything].index(id(dot.shape._element)) + 1].text.startswith(("Rent", "Two customers")[n - 1])
     assert faint(opened(tmp_path / "n.pptx")) == []
     assert not p._own()                                                            # our own circles are no drawing of the writer
+
+
+# --------------------------------------------------------------------------------------------- a point that reads the chart
+def _said_beside(d, point, exhibit="bars", arabic=False):
+    p = _page(d)
+    a, b = p.body.cols(2, 1)
+    if exhibit == "table":
+        p.table(a, ROWS)
+    elif exhibit == "bridge":
+        p.bridge(a, [("Budget", 10.5), ("Price", -1.6), ("Actual", 8.9)], title="Result, EUR m")
+    elif exhibit == "shares":
+        p.bars(a, ["Leeds", "Hull"], {"Share of rent": [0.38, 0.62], "Share of sales": [0.2, 0.8]}, title="Share of rent and sales", fmt="0%")
+    elif exhibit == "arabic":
+        p.bars(a, YEARS, {"الخسارة": [2.1, 3.4, 5.2, 9.1]}, title="الخسارة، مليون يورو")
+    else:
+        _chart(p, a)
+    p.panel(b, point, *SAY[1:])
+    return p
+
+
+@pytest.mark.parametrize("exhibit,point", [("bars", "Loss: 2.1, 3.4, 5.2, 9.1"), ("bars", "**Leeds** fell from EUR 2.1 million in 2023 to EUR 9.1 million in 2026"),
+                                           ("table", "Leeds had a rent of EUR 2.1m and a loss of EUR 9.1m"), ("bridge", "The result went from EUR 10.5m to EUR 8.9m"),
+                                           ("shares", "Hull has 62% of rent and 80% of sales"), ("arabic", "بلغت الخسارة 2.1 مليون يورو في 2023 و9.1 مليون يورو في 2026")])
+def test_a_point_without_a_word_of_its_own_is_told_in_every_exhibit(tmp_path, exhibit, point):
+    d = Deck(rtl=exhibit == "arabic")
+    _said_beside(d, point, exhibit)
+    faults, remarks = save(d, tmp_path / "a.pptx")
+    assert faults == [] and len([r for r in remarks if "aloud" in r]) == 1, (faults, remarks)
+
+
+@pytest.mark.parametrize("exhibit,point", [("bars", "The loss rose to EUR 9.1m from EUR 5.2m when the lease was renewed"), ("bars", "From EUR 5.2m to EUR 9.1m: the rent"),
+                                           ("bars", "A loss of EUR 9.1m is more than the EUR 5.2m the bank allows"), ("bars", "The loss of EUR 9.1m"), ("bars", "2025 and 2026 were the years of the port"),
+                                           ("bars", "The loss went from EUR 2.1m to EUR 9.4m"), ("table", "Leeds loses EUR 9.1m on a rent of EUR 2.1m, so it closes first"),
+                                           ("bridge", "Price took EUR 1.6m of the EUR 10.5m, mostly in Hull"), ("bars", "9.1 gegen 5.2, weil die Miete stieg"), ("bars", "De 2,1 à 9,1 à cause du loyer"),
+                                           ("arabic", "ارتفعت الخسارة من 2.1 إلى 9.1 بسبب الإيجار"), ("bars", "Потери выросли с 2,1 до 9,1 из-за аренды")])
+def test_a_point_with_a_word_of_its_own_is_left_alone(tmp_path, exhibit, point):
+    d = Deck(rtl=exhibit == "arabic")
+    _said_beside(d, point, exhibit)
+    assert not any("aloud" in r for r in save(d, tmp_path / "b.pptx")[1])
+
+
+def test_three_short_points_beside_a_chart_are_a_good_page(tmp_path):
+    d = Deck()
+    p = _page(d)
+    a, b = p.body.cols(2, 1)
+    _chart(p, a)
+    p.panel(b, "The rent doubled", "Two customers left", "Night shifts stay")
+    right(d, tmp_path / "t.pptx")
