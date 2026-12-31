@@ -2135,7 +2135,7 @@ class Page:
                 va.tick_labels.number_format = _minus(re.sub(r"0\.0+", "0", fmt))          # 8x beside the line, not 8.0x
             va.crosses = XL_AXIS_CROSSES.MINIMUM if va.minimum_scale > 0 else va.crosses
         k = len(series) - len(limits)
-        order = [MARK] * len(limits) + [MUTED, TC.ACCENT_6, DARK, GOOD][:k - 1] + [MAIN]
+        order = [INK] * len(limits) + [MUTED, TC.ACCENT_6, DARK, GOOD][:k - 1] + [MAIN]
         ends = sorted((next((v for v in reversed(vs) if v is not None), 0), n) for n, vs in list(series.items())[len(limits):])
         near = {n for (a, m), (b, o) in zip(ends, ends[1:]) if b - a < 0.12 * (va.maximum_scale - va.minimum_scale) for n in (m, o)} if flat else set()
         for i, s in enumerate(ch.plots[0].series):
@@ -2495,7 +2495,7 @@ def _from_zero(ch, series):
 def _dashed(s):
     s.smooth = False
     s.format.line.width, s.format.line.dash_style = Pt(1.75), MSO_LINE.DASH
-    s.format.line.color.theme_color = MARK
+    s.format.line.color.theme_color = INK
 
 
 def _no_label(s, j):
