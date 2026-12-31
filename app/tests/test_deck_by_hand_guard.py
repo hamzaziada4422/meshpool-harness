@@ -556,7 +556,7 @@ def test_a_bridge_shows_the_places_its_reader_needs_and_adds_up_as_rounded(steps
     assert any("add up" in w for _, w in d.faults) is fault
 
 
-@pytest.mark.parametrize("name,v,fmt,shown", [("Hurdle 20%", 20.0, "0.0", "Hurdle 20%"), ("Hurdle 20%", 0.2, "0%", "Hurdle 20%"), ("Limit", 6.5, '0.0"x"', "Limit 6.5x"), ("Limit 2027", 6.5, "0.0", "Limit 2027 6.5")])
+@pytest.mark.parametrize("name,v,fmt,shown", [("Hurdle 20%", 20.0, "0.0", "Hurdle 20%"), ("Hurdle 20%", 0.2, "0%", "Hurdle 20%"), ("Limit", 6.5, '0.0"x"', "Limit 6.5x"), ("Limit 2027", 6.5, "0.0", "Limit 2027: 6.5")])
 def test_the_name_of_a_limit_says_its_figure_once(name, v, fmt, shown):
     d = Deck()
     p = d.page("Under the hurdle", source="Model")
