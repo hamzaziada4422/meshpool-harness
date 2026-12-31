@@ -894,6 +894,7 @@ class GuardsMixin:
         it found, and much later tools go off and it answers. Other looks that bring nothing new, one after the other, get a word
         of advice and no more (file_looks.py). outputs: what each call showed."""
         looked: dict = {}                                       # file -> what this step was: 2 new text, 1 a few words or shown once, 0 nothing new, -1 the same look
+        text = set()                                            # the files of which this step showed new text, more than a few words
         try:
             files = None
             for i, c in enumerate(calls):
@@ -922,17 +923,19 @@ class GuardsMixin:
                 new = FL.news(g.setdefault("look_seen", {}).setdefault(n, {}), raw, out or "")
                 what = 2 if new == 2 else -1 if times and not gone else 1 if new or FL.short(out or "") else 0
                 looked[n] = max(looked.get(n, -1), what)
+                if new == 2 and not FL.short(out or ""):
+                    text.add(n)
         except Exception as e:  # noqa: BLE001 - it reads whatever a model wrote: a command it can't read must not end the turn
             swallowed(e, "agent.agent_guards._same_file_looks")
             return ""
         if not looked:
             return ""
         looks, row, told = g.setdefault("looks", {}), g.setdefault("look_row", {}), g.setdefault("look_told", {})
-        every = g.setdefault("look_all", {})                    # every look that brought no new text, for the person (agent/check_in.py)
+        every = g.setdefault("look_all", {})                    # every look that brought at most a few new words, for the person (agent/check_in.py)
         for n, d in looked.items():
             looks[n] = max(0, looks.get(n, 0) + (1 if d == -1 else -1 if d == 2 else 0))
             row[n] = 0 if d == 2 else row.get(n, 0) + (d == 0)
-            every[n] = 0 if d == 2 else every.get(n, 0) + 1
+            every[n] = 0 if n in text else every.get(n, 0) + 1
             self.check_in.looked_at(n, every[n])
             if not looks[n]:
                 told.pop(n, None)
