@@ -2525,9 +2525,7 @@ class Session:
                     self._office_ready()
                     return ["edit"]
                 self._office_ready(edit_only=True)
-                # "Is the total correct?" with a workbook attached is a question: only a file named in the words
-                # themselves is one to change. The tools are there either way.
-                return ["edit"] if CAP.edits(re.sub(r"(?m)^Attached files \(in .*\): .*$", " ", text)) else []
+                return ["edit"]
             return []
         try:
             from meshpool_harness import harness_router as HRT
