@@ -426,9 +426,22 @@ class Logic(Parts, More, Meaning, Beside):
                         first = first or (x if shift[-1] else None)
                 if len(shift) >= 2 and len(set(shift)) == 1 and shift[0] and first is not None and (first.link or ln.kind in FLOWS - {"interest"}):
                     src = self.b.reads(first)[0]
+                    if shift[0] < 0 and self._opens(t, ln):
+                        continue
                     self.say("wrong_period", first, f"it reads {src.where}, the figure of {self.b.named(src)[2].text if self.b.named(src)[2] else 'another period'}",
                              f"Every figure of this row is {abs(shift[0])} period(s) {'late' if shift[0] < 0 else 'early'} against its heading",
-                             "Link each column to the same period")
+                             "Link each column to the same period", "question" if shift[0] < 0 else None)      # what is paid a year later is taken from the year before, too
+
+    def _opens(self, t: Table, ln: Line) -> bool:
+        """The figure of the row's own period rests on the row itself, as cash at the end does on cash at the start: it can only take the one before."""
+        b = self.b
+        for i, x in ln.cells.items():
+            y = b.cells.get(x.link[1:4]) if x.link is not None else None
+            for u, line, _ in b.place.get(y.key, ()) if y is not None else ():
+                own = next((z for j, z in line.cells.items() if u.heads[j].period == t.heads[i].period), None)
+                if own is not None and own.key in {z.key for z in b.after([x.key])}:
+                    return True
+        return False
 
     # ---------------------------------------------------------------------------------------------- sums
     def _spans(self, x: Cell) -> list:

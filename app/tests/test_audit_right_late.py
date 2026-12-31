@@ -270,3 +270,27 @@ def loans(*lines, total="=#2+#3", at=5):
 def test_a_line_that_a_total_leaves_out_is_no_fault(wb, tmp_path):
     got = told(tmp_path, wb)
     assert faults(got) == [] and all(fix is None for *_, fix in got), got
+
+
+def cash(label="Cash at the start of the year", end="Cash at the end of the year", first=100):
+    return book(Balance=rows(1, ("EUR thousand", *YEARS), ("Sales", 900, 950, 990, 1000), ("Cash", *across("=Flow!#5"))),
+                Flow=rows(1, ("EUR thousand", *YEARS), ("Sales", *across("=Balance!#2")), ("Costs", -720, -760, -792, -800), (label, first, *across("=Balance!#3", "BCD")), (end, *across("=SUM(#2:#4)"))))
+
+
+def paid_later(label, source):
+    return book(Income=rows(1, ("EUR thousand", *YEARS), (source, 50, 55, 60, 66), ("Interest", 5, 5, 4, 4)),
+                Flow=rows(1, ("EUR thousand", *YEARS), ("Receipts", 300, 320, 340, 360), (label, 40, *across("=Income!#2", "BCD")), ("Left", *across("=#2-#3"))))
+
+
+@pytest.mark.parametrize("wb", [cash(), cash("Bank and cash carried in", "Bank and cash carried out"), paid_later("Tax paid", "Tax charge"), paid_later("Dividends", "Net income")],
+                         ids=["cash at the start", "carried in", "tax paid a year later", "dividends of the year before"])
+def test_a_figure_of_the_year_before_is_no_wrong_period_where_it_has_to_be_that_one(wb, tmp_path):
+    assert faults(told(tmp_path, wb)) == []
+
+
+def test_a_row_that_takes_the_year_after_is_still_found(tmp_path):
+    wb = paid_later("Tax", "Tax charge")
+    for c, d in zip("BCD", "CDE"):
+        wb["Flow"][f"{c}3"] = f"=Income!{d}2"
+    wb["Flow"]["E3"] = 66
+    assert ("wrong_period", "Flow!B3") in faults(told(tmp_path, wb))
