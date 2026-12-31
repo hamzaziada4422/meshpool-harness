@@ -5,6 +5,7 @@ import openpyxl
 import pytest
 from openpyxl.styles import Font, PatternFill
 
+from meshpool_harness.agent import office_mcp_server as OM
 from tests import audit_books as AB
 from tests.edit_books import BLUE, edit, formulas, make, names_cell
 
@@ -271,3 +272,96 @@ def test_a_rate_given_for_a_new_segment(tmp_path):
     p = saved(wb, tmp_path)
     msg = said(p, {"op": "add_like", "like": "Segment B", "name": "Segment C", "inputs": [{"sheet": "Inputs", "cell": "B3", "value": 15}, {"sheet": "Model", "cell": "B3", "value": 30}]})
     assert formulas(p)["Inputs", "B4"] == .15 and formulas(p)["Model", "B4"] == 30 and "15%" in msg
+
+
+# ---------------------------------------------------------------- figures with a decimal comma, written in one go
+def prices(tmp_path, values, head="Preis"):
+    wb = openpyxl.Workbook()
+    wb.active.title = "P"
+    wb.active.append(["Ware", head])
+    p = tmp_path / "p.xlsx"
+    wb.save(p)
+    msg, err = OM.edit_office_file(str(p), [{"op": "set_range", "sheet": "P", "start": "B2", "values": [[v] for v in values]}], in_place=True)
+    assert not err, msg
+    ws = openpyxl.load_workbook(p)["P"]
+    return [ws.cell(r, 2).value for r in range(2, 2 + len(values))], msg
+
+
+@pytest.mark.parametrize(("values", "want"), [
+    (["1.234,50", "3,50", "0,5", "-12,40"], [1234.5, 3.5, .5, -12.4]),
+    (["-12,40", "3,50", "2.450,00"], [-12.4, 3.5, 2450]),                          # the one that decides comes last
+    (["3,50 €", "0,5", "1.250.000"], [3.5, .5, 1250000]),
+    (["1 234,50 €", "17,90"], [1234.5, 17.9]),                                     # French, with its narrow space
+    (["1.234,50", "1.250"], [1234.5, 1250]),
+    (["(1.234,50)", "3,50"], [-1234.5, 3.5]),
+    (["١٬٢٥٠٫٥", "300"], [1250.5, 300]),
+])
+def test_one_figure_with_a_decimal_comma_decides_for_those_beside_it(tmp_path, values, want):
+    assert prices(tmp_path, values)[0] == want
+
+
+@pytest.mark.parametrize(("values", "want"), [
+    (["1,234.50", "3.50", "1,250"], [1234.5, 3.5, 1250]),
+    (["1,234.50", "3,50"], [1234.5, 3.5]),                                         # under a figure 3,50 can only be one
+    (["3,50", "1,234.50"], ["3,50", 1234.5]),                                      # both ways in one column: nothing is guessed, and it is named
+    (["1,250", "12,500"], [1250, 12500]),
+    (["Kap. 3,50", "siehe 1.234,50"], ["Kap. 3,50", "siehe 1.234,50"]),
+    (["1,2", "see note 3"], ["1,2", "see note 3"]),
+    (["31.12.2026"], None),
+])
+def test_other_ways_of_writing_stay_as_they_were(tmp_path, values, want):
+    got, _ = prices(tmp_path, values)
+    assert want is None or got == want
+
+
+def test_what_nothing_decides_is_named_and_words_are_not(tmp_path):
+    got, msg = prices(tmp_path, ["3,50", "0,75", 12])
+    assert got == ["3,50", "0,75", 12] and "P!B2 and 1 more holds the text 3,50" in msg and "no total counts it" in msg
+    assert "holds the text" not in prices(tmp_path, ["1,2", "see note 3", "3,4"], "Kapitel")[1]
+    assert "holds the text" not in prices(tmp_path, ["1.234,50", "3,50"])[1]
+
+
+def test_a_new_line_is_read_in_one_way(tmp_path):
+    wb = openpyxl.Workbook()
+    wb.active.title = "P"
+    wb.active.append(["Ware", "Preis", "Rabatt"])
+    p = tmp_path / "p.xlsx"
+    wb.save(p)
+    OM.edit_office_file(str(p), [{"op": "add_row", "sheet": "P", "values": ["Brot", "1.234,50", "3,50"]}, {"op": "set_cell", "sheet": "P", "cell": "D2", "value": "3,50 €"}], in_place=True)
+    assert [c.value for c in openpyxl.load_workbook(p)["P"][2]] == ["Brot", 1234.5, 3.5, 3.5]
+
+
+# ---------------------------------------------------------------- a price under a rate
+def under_a_rate(tmp_path, *steps, above=(("Growth", .1),), fmt="0%"):
+    wb = AB.book(P=[("Input", "Value"), *above])
+    for r in range(2, 2 + len(above)):
+        wb["P"][f"B{r}"].number_format = fmt
+    p = saved(wb, tmp_path)
+    msg = said(p, *steps)
+    return [(c.value, c.number_format) for c in openpyxl.load_workbook(p)["P"]["B"]][1 + len(above):], msg
+
+
+@pytest.mark.parametrize("value", [1250, "1250", "1,250", "1.250,00 ", 300, 40, "(500)"])
+@pytest.mark.parametrize("op", ["add_row", "set_cell", "set_range"])
+def test_a_figure_under_a_rate_is_no_rate(tmp_path, op, value):
+    step = {"add_row": {"op": "add_row", "sheet": "P", "values": ["Price", value]}, "set_cell": put("P", "B3", value),
+            "set_range": {"op": "set_range", "sheet": "P", "start": "A3", "values": [["Price", value]]}}[op]
+    [(got, fmt)], msg = under_a_rate(tmp_path, step)
+    assert got == {300: 300, 40: 40, "(500)": -500}.get(value, 1250) and "%" not in fmt and "%" not in msg
+
+
+def test_below_two_rates_of_an_input_list_40_is_40(tmp_path):
+    got, _ = under_a_rate(tmp_path, {"op": "add_row", "sheet": "P", "values": ["Customers", 40]}, above=(("Growth", .1), ("Margin", .3)))
+    assert got == [(40, "General")]
+
+
+@pytest.mark.parametrize(("value", "want"), [(.14, .14), ("0.14", .14), ("9%", .09), (1, 1), (0, 0)])
+def test_what_can_be_a_rate_keeps_the_format_of_the_rate_above(tmp_path, value, want):
+    got, _ = under_a_rate(tmp_path, {"op": "add_row", "sheet": "P", "values": ["South", value]}, fmt="0.0%")
+    assert got == [(want, "0.0%")] or value == 1 and got[0][1] == "0.0%"
+
+
+@pytest.mark.parametrize("op", ["add_row", "set_cell", "set_range"])
+def test_a_rate_under_an_amount_is_shown_as_a_rate(tmp_path, op):
+    step = {"add_row": {"op": "add_row", "sheet": "P", "values": ["Growth", "10%"]}, "set_cell": put("P", "B3", "10%"), "set_range": {"op": "set_range", "sheet": "P", "start": "B3", "values": [["10%"]]}}[op]
+    assert under_a_rate(tmp_path, step, above=(("Price", 1250),), fmt="#,##0")[0] == [(.1, "0%")]

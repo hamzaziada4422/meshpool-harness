@@ -3196,8 +3196,8 @@ def _edit_office_file(path: str, operations: list, output: str | None, in_place:
                     start = openpyxl.utils.cell.coordinate_from_string(str(
                         o.get("start") or o.get("cell") or o.get("range") or "A1").split(":")[0].replace("$", "").upper())
                     c0, r0 = openpyxl.utils.column_index_from_string(start[0]), start[1]
-                    kept, under, notes = [], [], []
-                    for i, vals in enumerate(o.get("values") or []):
+                    kept, under, notes, wrote = [], [], [], []
+                    for i, vals in enumerate(XH.block(o.get("values") or [])):
                         for j, v in enumerate(vals if isinstance(vals, list) else [vals]):
                             cell = ws.cell(row=places.view(ws).row(r0 + i), column=c0 + j)
                             if type(cell).__name__ == "MergedCell":
@@ -3208,6 +3208,8 @@ def _edit_office_file(path: str, operations: list, output: str | None, in_place:
                                 kept.append(cell.coordinate)
                                 continue
                             notes += XE.put(ws, cell, v)
+                            wrote.append(cell)
+                    notes += XH.left_as_text(ws, wrote)
                     if under:
                         errors.append(f"{ws.title}: {', '.join(under[:6])} not written: a merged cell covers it. Its text "
                                       "belongs in the merged cell's first cell")

@@ -995,6 +995,7 @@ def _write(ws, area, at: int, values: list, src, old_end: int, moved=None) -> li
 
     from meshpool_harness import xl_habits
     said, notes = [], []
+    values = xl_habits.block([values])[0]
     for j in range(max(len(values), area.c1 - area.c0 + 1)):
         c = area.c0 + j
         v = values[j] if j < len(values) else None

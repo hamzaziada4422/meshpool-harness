@@ -228,6 +228,32 @@ def _as_rate(v, others: list):
     return _tidy(v / 100)
 
 
+def _no_rate(ws, v, up) -> bool:
+    """A figure above 1 without a percent sign, under a rate: a price or a number of units, unless the column holds nothing but rates in a table with other
+    figures beside them, where 12 is 12%. One of more than 100 is no rate there either."""
+    from meshpool_harness import xl_edit as XE
+    if up is None or "%" not in str(up.number_format) or isinstance(v, str) and "%" in _plain(v):
+        return False
+    n = v if _num(v) else (XE._as_number(_plain(v), "", True) or [None])[0] if isinstance(v, str) else None
+    if n is None or abs(n) <= 1:
+        return False
+    two = [ws._cells.get((up.row - k, up.column)) for k in (0, 1)]
+    rates = all(x is not None and _figure(x.value) and "%" in str(x.number_format) for x in two) and len([x for x in _line(ws, up.row, up.column) if _figure(x.value)]) > 0
+    return abs(n) > 100 or not rates
+
+
+def _only_rate(ws, cell, v, up) -> bool:
+    """10% under 1,250: in the format of the amount it would be shown as 0."""
+    from meshpool_harness import xl_edit as XE
+    return up is not None and "%" in _plain(v) and _num(up.value) and "%" not in str(up.number_format) and XE.reads_as_figure(v) and not in_hundreds(ws, cell, up)
+
+
+def _bracketed(v):
+    """(500) as -500: where nothing beside it is a number, the brackets alone would leave it text."""
+    from meshpool_harness import xl_edit as XE
+    return XE._as_number(_plain(v), "", True)[0] if isinstance(v, str) and _plain(v).startswith("(") else v
+
+
 def _tidy(v: float):
     v = float(f"{v:.12g}")
     return int(v) if v == int(v) and abs(v) < 1e15 else v
@@ -335,6 +361,61 @@ def _dots(t: str, sure: bool) -> str:
     if len(d) == 3 and " " not in m["n"] and n != "0" and len(n) <= 3:
         return t                                                    # 1,250 is a thousand and more
     return f"{m['a']}{n}.{d}{m['z']}"
+
+
+# a number the way much of Europe writes it: 1.234,50 or 1 234,50 €
+_COMMA = re.compile(r"(?P<a>[(\-−+\s]*(?:(?:[€$£¥₹]|[A-Z]{3})\s?)?[\-−+]?)(?P<n>\d{1,3}(?:(?P<by>[. '’])\d{3})(?:(?P=by)\d{3})*|\d+)(?:,(?P<d>\d+))?(?P<z>\s*(?:[€$£¥₹]|[A-Z]{3}|%)?\s*\)?)")
+_POINT = re.compile(r"\d{1,3}(?:,\d{3})+\.\d+|\d{1,3}(?:,\d{3}){2,}|\d+\.(?:\d{1,2}|\d{4,})")
+
+
+def _plain(v) -> str:
+    from meshpool_harness import xl_edit as XE
+    return re.sub(r"[\u200e\u200f\u061c\u00a0\u202f]", " ", v).strip().translate(XE._DIGITS) if isinstance(v, str) else ""
+
+
+def _comma(t: str) -> str:
+    """"sure" when the comma can only be a decimal one (1.234,50, 3,50 €), "may" when it most likely is (3,50), "" otherwise."""
+    m = _COMMA.fullmatch(t)
+    if not m or not m["d"] or len(m["d"]) == 3 and not m["by"]:
+        return ""
+    return "sure" if m["by"] or re.search(r"[^\s()\-−+]", m["a"] + m["z"]) else "may"
+
+
+def _pointed(t: str) -> str:
+    m = _COMMA.fullmatch(t)
+    return f"{m['a']}{re.sub(r'[^0-9]', '', m['n'])}{'.' + m['d'] if m['d'] else ''}{m['z']}" if m else t
+
+
+def block(rows: list) -> list:
+    """Values written in one go, read alike: when one of them can only be a number with a decimal comma (1.234,50) and none has a decimal point,
+    3,50 and 1.250 beside it are numbers of that kind as well. Left as they are, they would be text, which a total passes over."""
+    texts = [t for r in rows for v in (r if isinstance(r, list) else [r]) if (t := _plain(v))]
+    if not any(_comma(t) == "sure" for t in texts) or any(_POINT.fullmatch(re.sub(r"^[^\d]*|[^\d]*$", "", t)) for t in texts):
+        return rows
+    from meshpool_harness import xl_edit as XE
+
+    def one(v):
+        t = _plain(v)
+        m = _COMMA.fullmatch(t)
+        if not m or not (m["d"] or m["by"]):
+            return v
+        new = _pointed(t)
+        return new if XE._as_number(new, "", True) else v
+    return [[one(v) for v in r] if isinstance(r, list) else one(r) for r in rows]
+
+
+def left_as_text(ws, cells: list) -> list:
+    """[Note] on 3,50 written into a column of numbers where nothing says what its comma is: it stays text, and a total passes over it."""
+    columns: dict = {}
+    for c in cells:
+        columns.setdefault(c.column, []).append(c)
+    out = []
+    for some in columns.values():
+        doubt = [c for c in some if _comma(_plain(c.value)) == "may" and c.number_format != "@"]
+        if doubt and all(_figure(c.value) for c in some[1:] if c not in doubt and c.value not in (None, "")):       # the first may be the heading
+            out.append(Note("look", f"{ws.title}!{doubt[0].coordinate}" + (f" and {len(doubt) - 1} more" if doubt[1:] else ""), f"holds the text {doubt[0].value}",
+                            "no total counts it. Write it with a point if it is a number"))
+    return out
 
 
 # ------------------------------------------------------------------------------------------------ headings
@@ -573,7 +654,7 @@ def read(ws, cell, value, like=None, same: bool = False) -> tuple:
                 return got[0], None, [got[1]]
         t = re.sub(r"[\u200e\u200f\u061c\u00a0\u202f]", " ", value).strip().translate(XE._DIGITS)
         sure = t.rstrip(" )").endswith("%") or t.startswith("%")
-        plain = _dots(t, figure and not XE._is_code(cell.value))
+        plain = _pointed(t) if _comma(t) == "sure" and "%" not in t else _dots(t, figure and not XE._is_code(cell.value))
         if sure and plain.rstrip(" )").endswith("%") and in_hundreds(ws, cell, like):
             n = XE._as_number(plain.replace("%", ""), "", True)
             if n:
@@ -590,6 +671,10 @@ def read(ws, cell, value, like=None, same: bool = False) -> tuple:
 def into_list(ws, cell, value, up) -> list:
     """A value in a new line of a list, whose cell has the look of the line above it already (`up`). [Note]"""
     from meshpool_harness import xl_edit as XE
+    if _no_rate(ws, value, up) and cell.number_format == up.number_format:
+        cell.number_format, up, value = "General", None, _bracketed(value)                    # its format is only that of the line above
+    elif cell.number_format == "General" and _only_rate(ws, cell, value, up):
+        up = None
     try:
         cell.value, fmt, notes = read(ws, cell, value, up)
     except Unclear as e:
@@ -608,6 +693,11 @@ def put(ws, cell, value) -> list:
     old, was = cell.value, _role(cell.value, ws.title)
     beside = _model(ws, cell) if old is None and value not in (None, "") else []
     up = XE.above(ws, cell)
+    if old is None and not beside and cell.number_format == "General" and up is not None:
+        if _no_rate(ws, value, up):
+            up, value = None, _bracketed(value)
+        elif _only_rate(ws, cell, value, up):
+            up = None
     try:
         v, fmt, notes = read(ws, cell, value, beside[0] if beside else up, bool(beside))
     except Unclear as e:
