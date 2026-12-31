@@ -320,8 +320,19 @@ def test_the_last_figures_of_two_near_lines_do_not_cover_each_other():
     d = Deck()
     p = d.page("Spreads narrow")
     ch = p.line(p.body, Q, {"Large": [5.6, 5.3, 5.1, 4.9], "Middle": [6.1, 5.7, 5.4, 5.1], "Small": [6.9, 6.7, 6.4, 6.2]})
+    # since each line says its name at its end, both stand to the right of it: what counts is how far apart they are drawn
+    y, h = (float(ch._chartSpace.find(".//" + qn("c:plotArea") + "/" + qn("c:layout") + "/" + qn("c:manualLayout") + "/" + qn(k)).get("val")) for k in ("c:y", "c:h"))
+    high, low, at = ch.value_axis.maximum_scale, ch.value_axis.minimum_scale, []
+    for s in ch.plots[0].series:
+        lab = next(x for x in s._element.iter(qn("c:dLbl")) if x.find(qn("c:idx")).get("val") == "3")
+        moved = lab.find(qn("c:layout") + "/" + qn("c:manualLayout") + "/" + qn("c:y"))
+        assert s.points[3].data_label.position == P.RIGHT and lab.find(qn("c:showSerName")).get("val") == "1"
+        at.append((y + h * (high - s.values[3]) / (high - low) + (0 if moved is None else float(moved.get("val")))) * p.body.h)
+    assert at[0] - at[1] >= 12 * 1.2 / 72 and at[1] - at[2] >= 12 * 1.2 / 72, at
+    # with names too long for that there is a legend, and the lower of the two figures stands under its line as before
+    ch = d.page("Spreads narrow again").line(p.body, Q, {f"{n} loans to clients of the bank in all of the regions": v for n, v in {"Large": [5.6, 5.3, 5.1, 4.9], "Middle": [6.1, 5.7, 5.4, 5.1], "Small": [6.9, 6.7, 6.4, 6.2]}.items()})
     at = [s.points[3].data_label.position for s in ch.plots[0].series]
-    assert at[0] == P.BELOW and at[1] != P.BELOW, at
+    assert ch.has_legend and at[0] == P.BELOW and at[1] != P.BELOW, at
 
 
 def test_what_stands_under_a_short_panel_moves_up_and_its_chart_grows(tmp_path):
@@ -633,11 +644,13 @@ def test_a_legend_of_two_lines_is_not_pinned_onto_the_axis_and_crowded_figures_a
         d = Deck()
         p = d.page("Offer 0.38 shares and not 0.42", source="Model")
         getattr(p, kind)(p.body.cols(3, 2)[1], names, series, title="Premium against savings")
-        pinned = p.slide.shapes[-1].chart.legend._element.find(".//" + qn("c:manualLayout")) is not None
+        chart = p.slide.shapes[-1].chart
+        pinned = chart.has_legend and chart.legend._element.find(".//" + qn("c:manualLayout")) is not None
         d.save(os.devnull)
-        return pinned, any("run into each other" in w for _, w in d.faults)
+        return pinned if chart.has_legend else None, any("run into each other" in w for _, w in d.faults)
     assert drawn("line", {"Value of savings": [281.4] * 5, "Premium over undisturbed value": premium}) == (False, False)
-    assert drawn("line", {"Savings": [281, 280, 282, 281, 280], "Premium": premium}) == (True, False)
+    assert drawn("line", {"Value of all savings": [281, 280, 282, 281, 280], "Premium in all": premium}) == (True, False)
+    assert drawn("line", {"Savings": [281, 280, 282, 281, 280], "Premium": premium}) == (None, False)          # short names stand at the ends of their lines
     assert drawn("bars", {"Savings": [281, 280, None, 281, 280], "Premium": premium}) == (True, False)
     four = {"A": [281, 280, 282, 281, 280], "B": premium, "C": [100, 120, 130, 140, 150], "D": [50, 50, 50, 50, 60]}
     assert drawn("bars", four) == (True, True)
