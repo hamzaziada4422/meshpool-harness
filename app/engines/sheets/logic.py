@@ -116,12 +116,25 @@ class Logic(Parts, More, Meaning, Beside):
         self._seen.add((rule, where))
         if rule in _UNLIKE and isinstance(x, Cell) and self._a_case(x, rule):
             level = "question"                                     # a low, a base and a high case are there to differ: what stands beside a case proves nothing of it
+        if rule in _UNLIKE and isinstance(fix, str) and self._elsewhere(x, fix):
+            level, kind, why = "question", "formula unlike the lines beside it", why.removesuffix(", so the reference slipped")
         name = self.b.called(x) if isinstance(x, Cell) else ""
         head = f"{where}, {name}" if name and name != where else where
         if fix is not None and not isinstance(fix, dict):
             fix = {"cell": where, "formula" if isinstance(fix, str) else "value": fix}
         self.out.append({"rule": rule, "kind": kind or KINDS.get(rule, ""), "level": level or LEVELS.get(rule, "fault"), "where": where, "said": said, "should": should, "why": why,
                          "message": f"{head}: {said}. {why}. {should}.", "fix": fix})
+
+    def _elsewhere(self, x: Cell, fix: str) -> bool:
+        """The formula reads another sheet than the ones beside it, or, in a list, a column that isn't next to theirs: it takes something else, and nothing
+        slipped by a cell ("Amount valued" is =B7 for the parts valued on EBITDA and =Inputs!B8 for the one valued on its revenue)."""
+        want = self._parsed(fix, x)
+        mine, theirs = ([n for n in walk(t) if n[0] == "r"] if t is not None else [] for t in (x.tree, want))
+        if not mine or not theirs:
+            return False
+        if {n[1] for n in mine} - {n[1] for n in theirs}:
+            return True
+        return len(mine) == len(theirs) and any(p[1] != q[1] or abs(p[3] - q[3]) > 1 and abs(p[5] - q[5]) > 1 and not self.b_period(x) for p, q in zip(mine, theirs))
 
     def _a_case(self, x: Cell, rule: str) -> bool:
         """The cell belongs to a case by the heading of its column or the name of its line. Within the years of one case a slip shows all the same."""
