@@ -798,8 +798,9 @@ class Deck:
         return max((PAPER, INK), key=lambda c: _contrast(self._hex(c), behind))
 
     def _reads(self, color, behind=PAPER):
-        """This colour for words when it reads well enough on what is behind them, else DARK, else INK: a yellow fills bars and writes no heading."""
-        return next((c for c in (color, DARK) if _contrast(self._hex(c), self._hex(behind)) >= 4.5), INK)
+        """This colour for words when it reads well enough on what is behind them, else DARK, else INK, or PAPER on a dark panel: a yellow
+        fills bars and writes no heading."""
+        return next((c for c in (color, DARK) if _contrast(self._hex(c), self._hex(behind)) >= 4.5), self._on(behind))
 
     # ------------------------------------------------------------------------------------------------ the frame
     def _theme(self):

@@ -84,7 +84,7 @@ def test_words_can_be_read_on_every_fill_of_their_own(tmp_path, colors):
     p.steps(top, ("Call the bank", "The CFO asks for the terms in writing"), ("Sign the letter", "Both owners sign on one day"))
     p.bullets(low, "**The bank** agrees", "The debt is paid on the day", "No fee is due", head="What it rests on")
     save(d, tmp_path / "c.pptx")
-    assert faint(opened(tmp_path / "c.pptx"), 4.5 if "middle" not in str(colors) else 4) == []
+    assert faint(opened(tmp_path / "c.pptx")) == []
 
 
 def test_the_usual_look_takes_the_usual_colours(tmp_path):
