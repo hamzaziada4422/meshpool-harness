@@ -71,3 +71,79 @@ def test_undo_keeps_what_somebody_else_changed_while_the_turn_ran(tmp_path, name
     cp.end_turn()
     cp.revert_to_before(1)
     assert words(f) == ("The person's own" if theirs else "Before")
+
+
+# ---------- a chat is deleted whose private folder a fork works in ------------------------------------------------------
+def _fork(A, s):  # noqa: F811
+    from test_fork_files_0054 import _at
+    return s.fork(_at(s, "now a list"))
+
+
+@pytest.fixture
+def home_chat(A):  # noqa: F811
+    """A chat that works in its own private folder, with two answers, a file in that folder and an attached file."""
+    from test_fork_files_0054 import _two
+
+    from meshpool_harness import project_store as PS
+    s = _two(A, folder=PS.new_scratch())
+    A.write_meta(s.id, scratch=True)
+    s.attachments_dir().mkdir(parents=True, exist_ok=True)
+    (s.attachments_dir() / "brief.txt").write_text("Bread and cakes")
+    assert PS.is_scratch(s.workdir)
+    return s
+
+
+def _delete(A, sid):  # noqa: F811
+    A.write_meta(sid, deleted=True, deleted_at=0.0)
+    A._purge(sid)
+
+
+@pytest.mark.parametrize("fork_open", [True, False])
+def test_a_fork_keeps_the_folder_of_the_chat_it_came_from(A, home_chat, fork_open):  # noqa: F811
+    s, wd, up = home_chat, Path(home_chat.workdir), home_chat.attachments_dir()
+    assert A.thread_action(s.id, {"action": "files"})["own"] is True
+    f = _fork(A, s)
+    if fork_open:
+        A.get(f)
+    asked = A.thread_action(s.id, {"action": "files"})
+    assert asked["own"] is False and asked["names"] == []            # nothing is said to be deleted with it
+    _delete(A, s.id)
+    assert (wd / "list.csv").is_file() and (up / "brief.txt").is_file()
+    assert A.get(f).workdir == str(wd)
+    asked = A.thread_action(f, {"action": "files"})                  # now they are the fork's own, and go with it
+    assert asked["own"] is True and "list.csv" in asked["names"]
+    _delete(A, f)
+    assert not wd.exists() and not up.exists()
+
+
+def test_the_folder_goes_with_the_last_of_three_chats(A, home_chat):  # noqa: F811
+    s, wd, up = home_chat, Path(home_chat.workdir), home_chat.attachments_dir()
+    f = _fork(A, s)
+    g = _fork(A, A.get(f))                                           # a fork of the fork, whose parent goes first
+    _delete(A, f)
+    assert wd.is_dir() and up.is_dir() and A.read_meta(s.id)["scratch"]
+    _delete(A, s.id)
+    assert wd.is_dir() and up.is_dir()
+    _delete(A, g)
+    assert not wd.exists() and not up.exists()
+
+
+def test_a_fork_that_waits_to_be_deleted_can_still_be_brought_back(A, home_chat, monkeypatch):  # noqa: F811
+    monkeypatch.setenv("MH_DELETE_GRACE_S", "600")
+    s, wd = home_chat, Path(home_chat.workdir)
+    f = _fork(A, s)
+    A.thread_action(f, {"action": "delete"})
+    assert A.thread_action(s.id, {"action": "files"})["own"] is True      # both go: the files are named again
+    _delete(A, s.id)
+    A.thread_action(f, {"action": "undelete"})
+    assert (wd / "list.csv").is_file()
+    _delete(A, f)
+    assert not wd.exists()
+
+
+def test_a_folder_the_person_chose_is_left_alone(A, tmp_path):  # noqa: F811
+    from test_fork_files_0054 import _two
+    s = _two(A)
+    f = _fork(A, s)
+    _delete(A, s.id)
+    assert not A.read_meta(f).get("scratch") and (Path(s.workdir) / "list.csv").is_file()

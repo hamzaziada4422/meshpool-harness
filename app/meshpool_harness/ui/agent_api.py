@@ -5848,6 +5848,49 @@ def _has_user_message(sid: str) -> bool:
     return any(m.get("role") == "user" for m in (_saved(sid) or {}).get("messages") or [] if isinstance(m, dict))
 
 
+def _chats() -> set:
+    """The ids of the chats there are, open or only saved, without the ones that are really deleted."""
+    with LOCK:
+        ids = set(LIVE)
+    if SESSIONS.exists():
+        ids |= {p.name for p in SESSIONS.iterdir() if p.is_dir() and _plain_id(p.name) and not p.name.startswith("sub-")}
+    return ids - DELETED
+
+
+def _also_in(sid: str, folder: str) -> list:
+    """The other chats that work in this private folder, as a fork does. Those waiting to be deleted, which Undo can
+    still bring back, come last."""
+    from meshpool_harness import project_store as PS
+    if not folder or not PS.is_scratch(folder):
+        return []
+    out, here = [], Path(folder).resolve()
+    _disk_rows()                                      # the saved chats are read once, for the list
+    for o in sorted(_chats() - {sid}):
+        with LOCK:
+            s = LIVE.get(o)
+        try:
+            row = _ROWS.get(str(SESSIONS / o / "session.json"))
+            wd = s.workdir if s is not None else (row[2] if row else SS.read(SESSIONS / o) or {}).get("workdir")
+            if wd and Path(wd if s is not None else PS.moved_home(wd)).resolve() == here:
+                out.append(o)
+        except (OSError, ValueError):
+            continue
+    return sorted(out, key=lambda o: bool(read_meta(o).get("deleted")))
+
+
+def _uploads_of(sid: str) -> set:
+    """The chats whose attached files this chat's messages name: itself, the chat it was forked from, and the ones a
+    deleted chat in between handed on."""
+    m = read_meta(sid)
+    came = m.get("forked_from") if isinstance(m.get("forked_from"), dict) else {}
+    return {x for x in [sid, came.get("sid"), *(m.get("uploads_of") or [])] if _plain_id(x)}
+
+
+def uploads_in_use() -> set:
+    """The chats, deleted ones too, whose attached files a chat still names."""
+    return set().union(*(_uploads_of(o) for o in _chats()))
+
+
 def _purge(sid: str, force: bool = False) -> None:
     """Really remove a deleted chat (stop it, its folder, checks records, private folder). Idempotent; a chat that was
     undeleted meanwhile is left alone."""
@@ -5869,10 +5912,18 @@ def _purge(sid: str, force: bool = False) -> None:
         scratch_dir = ""
         if m.get("scratch"):
             scratch_dir = (_saved(sid) or {}).get("workdir") or (LIVE[sid].workdir if sid in LIVE else "")
+            for heir in _also_in(sid, scratch_dir)[:1]:   # a fork still works in it: the folder is its own now, and goes with it
+                write_meta(heir, scratch=True)
+                scratch_dir = ""
+        uploads = _uploads_of(sid)
+        for o in _chats() - {sid}:
+            if sid in (has := _uploads_of(o)):
+                write_meta(o, uploads_of=sorted((has | uploads) - {o}))
         with LOCK:
             DELETED.add(sid)
             list_dirty()
             s = LIVE.pop(sid, None)
+        uploads -= uploads_in_use()
         import sys as _sys                                # the Office panel's token no longer reaches it
         _sv = _sys.modules.get("meshpool_harness.ui.server")
         if _sv is not None and hasattr(_sv, "OFFICE_CHATS"):
@@ -5887,9 +5938,8 @@ def _purge(sid: str, force: bool = False) -> None:
     d = SESSIONS / sid
     if d.is_dir() and d.parent == SESSIONS:
         shutil.rmtree(d, ignore_errors=True)
-    att = C.runs_dir() / "_uploads" / f"chat-{sid}"   # the files dropped into it go with it
-    if att.is_dir() and "/" not in sid and "\\" not in sid and sid not in ("", ".", ".."):
-        shutil.rmtree(att, ignore_errors=True)
+    for x in uploads:                                 # the files dropped into it go with it, once no fork names them
+        shutil.rmtree(C.runs_dir() / "_uploads" / f"chat-{x}", ignore_errors=True)
     list_dirty()
     try:                                              # the look's pictures of its pages go with it
         from meshpool_harness.agent import look as LK
@@ -5936,7 +5986,8 @@ def purge_due() -> list:
 
 def _files_of(sid: str) -> dict:
     """The files a chat made or changed that are still there, for the question before it is deleted. own: they are in the
-    chat's private folder, so they go with it (_purge); else they stay in the folder it works in."""
+    chat's private folder, so they go with it (_purge); else they stay in the folder it works in. None are named when
+    another chat works in that private folder too: they stay with that one."""
     from meshpool_harness import project_store as PS
     from meshpool_harness.checkpoints import Checkpoints
     from meshpool_harness.ui import workbench as W
@@ -5945,10 +5996,17 @@ def _files_of(sid: str) -> dict:
         s = LIVE.get(sid)
     root = s.workdir if s else (_saved(sid) or {}).get("workdir") or ""
     out = {"own": bool(m.get("scratch")) and PS.is_scratch(root), "folder": Path(root).name if root else "", "names": []}
+    if any(not read_meta(o).get("deleted") for o in _also_in(sid, root)):
+        return dict(out, own=False)
     if root and Path(root).is_dir():
         with s.lock if s else contextlib.nullcontext():
             evs = list(s.events) if s else (_transcript(sid) or {}).get("events") or []
         turns = s.cp.turns() if s and s.cp else Checkpoints(root, SESSIONS / sid / "checkpoints").turns()
+        for e in evs:                                 # a fork has no record of its own for what the first chat made
+            if e.get("type") == "checkpoint":
+                turns = turns + (e.get("turns") or [])
+            elif e.get("type") == "files":
+                turns = turns + [{"changed": [f for f in e.get("files") or [] if f.get("path") and f.get("inside") and f.get("new", True)]}]
         out["names"] = [Path(o["path"]).name for o in W.outputs_from(evs, turns, Path(root).resolve())]
     return out
 
