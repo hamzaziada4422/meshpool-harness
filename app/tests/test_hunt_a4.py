@@ -1,5 +1,7 @@
 """Found in use, 31 December 2026, fourth round: what the app adds to a message and to a reply by itself. A scripted model, invented
 companies, no network."""
+import json
+import time
 
 import pytest
 
@@ -91,3 +93,35 @@ def test_a_file_sent_with_the_message_that_says_so_is_looked_at_too(tmp_path):
     a, _ = agent(tmp_path / "chat")
     said = f"Our EBITDA was $142m.\n\n\u200b[The user sent a text file: 'new.txt' (1 KB). It is saved at: {tmp_path / 'sent' / 'new.txt'}. Its content is not inlined here]"
     assert a._claims_pre(said) == ""
+
+
+# ---------- a note for the model is not the person's words -------------------------------------------------------------------------------
+@pytest.mark.parametrize("asked, note", [("Our EBITDA was $142m.", "does not match their own file"),
+                                         ("That's wrong.", "never because you were asked twice")], ids=["a conflict", "that's wrong"])
+def test_the_notes_stay_out_of_the_bubble_and_of_what_undo_gives_back(tmp_path, monkeypatch, asked, note):
+    from meshpool_harness import chats
+    from meshpool_harness.ui import agent_api as A
+    for holder in (core, A, chats):
+        monkeypatch.setattr(holder, "SESSIONS", tmp_path / "runs" / "sessions")
+    monkeypatch.setenv("MH_RUNS_DIR", str(tmp_path / "runs"))
+    work = tmp_path / "work"
+    work.mkdir()
+    _report(work)
+    seen = []
+    monkeypatch.setattr(core.Agent, "_chat", lambda self, turn: seen.append(json.dumps(self.messages)) or ({"role": "assistant", "content": "It is $124m."}, False))
+    s = chats.get(chats.create({"workdir": str(work), "no_mcp": True, "mode": "auto"})["id"], no_mcp=True)
+    try:
+        for text in ("What was EBITDA in 2025?", asked):                         # the first message has hidden notes of its own before it
+            s.send(text)
+            end = time.time() + 60
+            while s.state in ("working", "waiting") and time.time() < end:
+                with s.changed:
+                    s.changed.wait(0.2)
+        assert note in seen[-1]                                  # the model has it
+        shown = [e for e in s.events if e["type"] == "user"]
+        after_a_restart = [e for e in A.events_from_messages(s.agent.messages[1:]) if e["type"] == "user"]
+        assert [e["text"] for e in shown][1:] == [e["text"] for e in after_a_restart][1:] == [asked]
+        assert s.rewind(s.events.index(shown[1]))["text"] == asked
+    finally:
+        s.close()
+        A.LIVE.clear()

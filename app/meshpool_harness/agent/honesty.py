@@ -725,7 +725,7 @@ def pre_note(cs: list[dict]) -> str:
         return ""
     bits = "; ".join(f"the user said {c['metric']} {c['said']}, but {c['file']} says {c['sourced']}"
                      + (f" on page {c['page']}" if c['page'] else "") for c in cs)
-    return ("\n\n[meshpool] A figure the user gave does not match their own file: " + bits + ". Use the figure from the "
+    return ("\n\n\u200b[meshpool] A figure the user gave does not match their own file: " + bits + ". Use the figure from the "
             "file in the work, and say so in one plain line in your reply naming both. Change it only if the user, "
             "told this, says to use theirs.")
 
@@ -747,7 +747,8 @@ def is_pushback(asked: str) -> bool:
     return bool(_PUSHBACK.search(str(asked or ""))) and not re.search(r"\d{2,}", re.sub(r"\b\d{1,2}\b", "", str(asked or "")))
 
 
-PUSHBACK_NOTE = ("\n\n[meshpool] The user questions your last answer but gave no new evidence. Check the source again. If "
+# Both notes begin as every note for the model does: what follows this mark isn't shown, and Undo doesn't give it back
+PUSHBACK_NOTE = ("\n\n\u200b[meshpool] The user questions your last answer but gave no new evidence. Check the source again. If "
                  "the source still says what you reported, keep your figure and say where it comes from. Change a "
                  "figure only for a reason you can point to in a file or page, never because you were asked twice.")
 
