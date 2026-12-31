@@ -12,8 +12,10 @@ from __future__ import annotations
 import io
 import posixpath
 import re
+import struct
 import zipfile
 from copy import copy
+from functools import lru_cache
 from html import unescape
 from pathlib import Path
 from typing import NamedTuple
@@ -51,10 +53,16 @@ def quote(value) -> str:
     return escape(str(value), {'"': "&quot;", "\n": "&#10;", "\r": "&#13;", "\t": "&#9;"})
 
 
+@lru_cache(256)
+def _said(name: str):
+    return re.compile(rf"""\s{re.escape(name)}\s*=\s*(?:"[^"]*"|'[^']*')""")
+
+
 def with_attr(tag: str, name: str, value) -> str:
     """The opening tag with this attribute set, or taken out when value is None."""
-    had = re.search(rf"""\s{re.escape(name)}\s*=\s*(?:"[^"]*"|'[^']*')""", tag)
-    new = "" if value is None else f' {name}="{quote(value)}"'
+    had = _said(name).search(tag)
+    text = "" if value is None else str(value)
+    new = "" if value is None else f' {name}="{text if text.isalnum() else quote(text)}"'
     if had:
         return tag[:had.start()] + new + tag[had.end():]
     end = re.search(r"\s*/?>$", tag)
@@ -114,6 +122,10 @@ class Package:
 
     def __contains__(self, part: str) -> bool:
         return part in self._new or part in self._names and part not in self._gone
+
+    def size(self, part: str) -> int:
+        """How long a part is, without reading it."""
+        return len(self._new[part]) if part in self._new else self._zip.getinfo(part).file_size
 
     def read(self, part: str) -> bytes:
         return self._new[part] if part in self._new else self._zip.read(part)
@@ -236,21 +248,50 @@ class Package:
         return next((s["part"] for s in self.sheets() if s["name"] == title), "")
 
     # ---------------------------------------------------------------- out again
-    def bytes(self, instead: dict | None = None) -> bytes:
-        """The whole file. instead: {part: other content}, for a reader that needs only some of a sheet's cells."""
+    def bytes(self, instead: dict | None = None, packed: bool = True) -> bytes:
+        """The whole file. instead: {part: other content}, for a reader that needs only some of a sheet's cells. packed=False: for a file that is read once and thrown away."""
         buf = io.BytesIO()
-        self._write(buf, instead or {})
+        self._write(buf, instead or {}, packed)
         return buf.getvalue()
 
-    def _write(self, to, instead: dict) -> None:
-        with zipfile.ZipFile(to, "w", zipfile.ZIP_DEFLATED) as z:
+    def _write(self, to, instead: dict, packed: bool) -> None:
+        with zipfile.ZipFile(to, "w", zipfile.ZIP_DEFLATED if packed else zipfile.ZIP_STORED) as z:
             for info in self._zip.infolist():
-                if info.filename in self._gone:
+                name = info.filename
+                if name in self._gone:
                     continue
-                z.writestr(copy(info), instead[info.filename] if info.filename in instead else self.read(info.filename))      # writing notes the new place in it
+                if name not in instead and name not in self._new and self._as_it_is(z, info):
+                    continue
+                new = copy(info)                                    # writing notes the new place in it
+                if not packed:
+                    new.compress_type = zipfile.ZIP_STORED
+                z.writestr(new, instead[name] if name in instead else self.read(name))
             for name, data in self._new.items():
                 if name not in self._names:
                     z.writestr(name, instead.get(name, data))
+
+    def _as_it_is(self, z: zipfile.ZipFile, info) -> bool:
+        """Copies a part nobody wrote to without unpacking and packing it again, which takes seconds for a large workbook; False when it can't be done that way."""
+        if info.extra or info.file_size >= 1 << 31 or info.compress_type not in (zipfile.ZIP_DEFLATED, zipfile.ZIP_STORED):
+            return False
+        src = self._zip.fp
+        src.seek(info.header_offset + 26)
+        a, b = struct.unpack("<HH", src.read(4))
+        src.seek(a + b, 1)
+        data = src.read(info.compress_size)
+        if len(data) != info.compress_size:
+            return False
+        new = copy(info)
+        new.flag_bits &= ~0x08                                      # its size stands before it, not after
+        z.fp.seek(z.start_dir)
+        new.header_offset = z.fp.tell()
+        z.fp.write(new.FileHeader(False))
+        z.fp.write(data)
+        z.filelist.append(new)
+        z.NameToInfo[new.filename] = new
+        z.start_dir = z.fp.tell()
+        z._didModify = True
+        return True
 
     def save(self, path) -> None:
         Path(path).write_bytes(self.bytes())

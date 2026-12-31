@@ -40,6 +40,9 @@ _BOOK_ORDER = {n: i for i, n in enumerate("fileVersion fileSharing workbookPr Al
 _STYLES_ORDER = {n: i for i, n in enumerate("numFmts fonts fills borders cellStyleXfs cellXfs cellStyles dxfs tableStyles colors extLst".split())}
 
 
+MANY = 1_000_000                                            # characters of a sheet's cells from which on only the stretch that differs is read back
+
+
 class NotCarried(Exception):
     """Something changed that can't be put into the original's own XML; str(e) says what."""
 
@@ -83,8 +86,13 @@ def _carry(before: bytes, wb, settled: bool):
     steps = _history(k, wb)
     did = RP.replay(k, steps)
     grown = _new_sheets(k, wb)
+    light = getattr(wb, "_light", None)
+    if light is not None:
+        from meshpool_harness import xl_light
+        xl_light.dress(k, light, steps)
+        light = xl_light.after(light, steps)
     base = k.bytes() if k.changed() else before
-    a = _open(base)
+    a = _open(base, light=light)
     if [s.title for s in a._sheets] != [s.title for s in wb._sheets]:
         raise NotCarried("a sheet is gone, or the sheets stand in another order")
     if a.epoch != wb.epoch:
@@ -97,9 +105,9 @@ def _carry(before: bytes, wb, settled: bool):
     return k, changed, {(t, _ref(*c)) for t, cells in ed.blank.items() for c in cells}, list(dict.fromkeys(did.said)), base, steps
 
 
-def _open(data: bytes):
-    import openpyxl
-    return openpyxl.load_workbook(io.BytesIO(data), rich_text=True)
+def _open(data: bytes, light=None):
+    from meshpool_harness import xl_light
+    return xl_light.load(data, light)
 
 
 def _face_of(wb, light: bytes, settled: bool) -> dict:
@@ -126,10 +134,8 @@ def remember(wb) -> None:
         for (r, c), cell in ws._cells.items():
             if isinstance(cell, MergedCell):                # gone when the cells are parted, which moves nothing
                 continue
-            if r not in rows:
-                rows[r] = cell
-            if c not in cols:
-                cols[c] = cell
+            rows.setdefault(r, (cell, c))
+            cols.setdefault(c, cell)
         seen.append((ws, ws.title, rows, cols))
     wb._as_opened = seen
 
@@ -147,7 +153,7 @@ def _history(k: PK.Package, wb) -> RP.Steps:
         if place.title != ws.title:
             renamed.append((place.title, ws.title))
         there = {r for r, _ in ws._cells}
-        if any(c.row != to or to not in there for r, c in rows.items() if (to := place.one("row", r))) or any(c.column != to for n, c in cols.items() if (to := place.one("col", n))):
+        if any(cell.row != to or to not in there and place.one("col", c) for r, (cell, c) in rows.items() if (to := place.one("row", r))) or any(c.column != to for n, c in cols.items() if (to := place.one("col", n))):
             raise NotCarried("rows or columns moved in a way that wasn't noted")
     if {n.casefold() for _, n in renamed} & {o.casefold() for o, _ in renamed}:
         raise NotCarried("sheets took each other's names")
@@ -392,17 +398,21 @@ def _check(k: PK.Package, wb, ed, settled: bool) -> None:
     a big sheet in which one figure changed would take as long as opening it once more."""
     from openpyxl.cell.cell import MergedCell
     parts = {s["name"]: s["part"] for s in k.sheets() if s["kind"] == "worksheet"}
-    instead, seen = {}, {}
+    instead, seen, unopened = {}, {}, {}
+    light = getattr(getattr(wb, "_light", None), "extra", {})
     for title, part in parts.items():
         head, new, tail = PK.split_cells(k.text(part))
         if part in k.changed():
             _well_built(title, PK.children(head + tail), PK.children("".join(PK.split_cells(ed.was[part])[::2])) if part in ed.was else ())
         old = PK.split_cells(ed.was[part])[1] if part in ed.was else new
         few, seen[title] = _other_rows(old, new, PK.prefix(head), {r for r, _ in ed.todo[title]} | {r for r, _ in ed.blank.get(title, ())})
+        if title in light and seen[title]:                          # a sheet of which only the formulas were opened: its other cells have to be the very text they were
+            few, unopened[title] = _untouched(old, few, PK.prefix(head), seen[title],
+                                              ed.a[title]._cells.keys() | {at for at, x in wb[title]._cells.items() if getattr(x, "value", None) is not None or x.has_style}, title)
         instead[part] = (head + few + tail).encode()
-    light = k.bytes(instead)
-    c = _open(light)
-    now = _face_of(c, light, settled)
+    few = k.bytes(instead, packed=False)
+    c = _open(few)
+    now = _face_of(c, few, settled)
     for title, rows in seen.items():                                # the heights of the rows that weren't read are the original's
         mine = now["sheet", title]["rows"]
         now["sheet", title]["rows"] = {**{r: x for r, x in ed.face["sheet", title]["rows"].items() if r not in rows}, **{r: x for r, x in mine.items() if r in rows}}
@@ -413,7 +423,7 @@ def _check(k: PK.Package, wb, ed, settled: bool) -> None:
         if not rows:
             continue
         got, want, blank = c[title]._cells, wb[title]._cells, ed.blank.get(title, set())
-        for at in {at for cells in (got, want) for at in cells if at[0] in rows}:
+        for at in {at for cells in (got, want) for at in cells if at[0] in rows} - unopened.get(title, set()):
             x, y = got.get(at), want.get(at)
             p, q = _content(x, c.epoch), _content(y, wb.epoch)
             if at in blank and (q is None or q[0] not in ("f", "array", "table")):
@@ -433,7 +443,7 @@ def _well_built(title: str, now, was) -> None:
         raise NotCarried(f"read back, what stands beside the cells of {title} was out of order")
 
 
-def _other_rows(old: str, new: str, p: str, worked_on: set) -> tuple[str, set]:
+def _other_rows(old: str, new: str, p: str, worked_on: set, all_of_it: bool = False) -> tuple[str, set]:
     """(the rows of `new` whose text isn't the one in `old` or that were worked on, and those that hold a formula others lean on; the numbers of the first, rows
     that are gone too)."""
     def rows(data):
@@ -447,9 +457,81 @@ def _other_rows(old: str, new: str, p: str, worked_on: set) -> tuple[str, set]:
         return out
     if old == new and not worked_on:
         return "", set()
+    if len(new) > MANY and not all_of_it and (cut := _same_ends(old, new, p, worked_on)):              # one row of a hundred thousand: those above and below it are the same text
+        first, a_end, b_end, leaned = cut
+        few, other = _other_rows(old[first:a_end], new[first:b_end], p, worked_on, True)
+        return leaned(0, first) + few + leaned(b_end, len(new)), other
     a, b = rows(old), rows(new)
     other = {r for r in a.keys() | b.keys() if a.get(r) != b.get(r)} | worked_on
     return "".join(x if re.search(r"""^[^>]*\sr=["']""", x) else x.replace("row", f'row r="{r}"', 1) for r, x in b.items() if r in other or " ref=" in x), other
+
+
+def _same_ends(old: str, new: str, p: str, worked_on: set):
+    """(where the rows start that may differ, where they end in `old` and in `new`, a function: the rows of a stretch of `new` that hold a formula others lean on).
+    None when a row has no number or the numbers don't rise."""
+    from bisect import bisect_left, bisect_right
+    found = [(int(m[1]), m.start()) for m in re.finditer(rf'<{p}row r="(\d+)"', new)]
+    numbers, starts = [n for n, _ in found], [at for _, at in found]
+    if not found or len(found) != new.count(f"<{p}row") or any(a >= b for a, b in zip(numbers, numbers[1:])):
+        return None
+
+    def alike(x: str, y: str, most: int, piece) -> int:
+        n, step = 0, 1 << 20
+        while n < most and piece(x, n, min(step, most - n)) == piece(y, n, min(step, most - n)):
+            n += min(step, most - n)
+        lo, hi = n, min(n + step, most)
+        while lo < hi:
+            mid = (lo + hi + 1) // 2
+            lo, hi = (mid, hi) if piece(x, n, mid - n) == piece(y, n, mid - n) else (lo, mid - 1)
+        return lo
+    head = alike(old, new, min(len(old), len(new)), lambda x, n, size: x[n:n + size])
+    tail = alike(old, new, min(len(old), len(new)) - head, lambda x, n, size: x[len(x) - n - size:len(x) - n])
+    i, j = max(0, bisect_right(starts, head) - 1), bisect_left(starts, len(new) - tail)
+    if worked_on:
+        i, j = min(i, bisect_left(numbers, min(worked_on))), max(j, bisect_right(numbers, max(worked_on)))
+    first, last = starts[i] if i < len(starts) else len(new), starts[j] if j < len(starts) else len(new)
+
+    def leaned(a: int, b: int) -> str:
+        out, at = [], new.find(" ref=", a, b)
+        while at >= 0:
+            k = bisect_right(starts, at)
+            end = starts[k] if k < len(starts) else len(new)
+            out.append(new[starts[k - 1]:end])
+            at = new.find(" ref=", end, b)
+        return "".join(out)
+    return first, len(old) - (len(new) - last), last, leaned
+
+
+def _untouched(old: str, few: str, p: str, rows: set, opened, title: str) -> tuple[str, set]:
+    """(the rows `few` with the cells alone that were opened, {(row, column)} of the others), after making sure that the text of those others is the original's."""
+    row, cell = re.compile(rf"(<{p}row(?:\s[^<>]*?)?)(?:/>|>(.*?)</{p}row>)", re.S), re.compile(rf"<{p}c\s[^<>]*?(?:/>|>.*?</{p}c>)", re.S)
+    number, place = re.compile(r"""\sr=["'](\d+)"""), re.compile(r"""\sr=["']([A-Z]+)(\d+)["']""")
+    columns: dict = {}
+
+    def cells(data, kept=None):
+        out = {}
+        for m in row.finditer(data):
+            said, mine = number.search(m[1]), []
+            if m[2] and (kept is not None or not said or int(said[1]) in rows):
+                for c in cell.findall(m[2]):
+                    a = place.search(c)
+                    if a is None:
+                        raise NotCarried("cells without an address")
+                    if a[1] not in columns:
+                        columns[a[1]] = XR._number(a[1])
+                    at = int(a[2]), columns[a[1]]
+                    if at in opened:
+                        mine.append(c)
+                    elif at[0] in rows:
+                        out[at] = c
+            if kept is not None:
+                kept.append(f"{m[1]}>{''.join(mine)}</{p}row>")
+        return out
+    kept: list = []
+    b = cells(few, kept)
+    if cells(old) != b:
+        raise NotCarried(f"read back, a cell of {title} that wasn't opened was another one")
+    return "".join(kept), set(b)
 
 
 def _first_difference(a, b, at: str = "") -> str:
@@ -702,7 +784,7 @@ class _Edit:
     def __init__(self, k: PK.Package, a, b, grown: bool = False, settled: bool = False, did=None, steps=None):
         self.k, self.a, self.b, self.did, self.steps = k, a, b, did or RP.Did({}, set(), []), steps
         self.was = {s["part"]: k.text(s["part"]) for s in k.sheets() if s["kind"] == "worksheet"}
-        self.face = _face_of(a, k.bytes({n: "".join(PK.split_cells(x)[::2]).encode() for n, x in self.was.items()}) if settled else b"", settled)
+        self.face = _face_of(a, k.bytes({n: "".join(PK.split_cells(x)[::2]).encode() for n, x in self.was.items()}, packed=False) if settled else b"", settled)
         self.want = _face(b)                                # what the new file has to read like
         if grown:                                           # openpyxl counts the open sheet by its place; the one that was open stays open
             self.want["active"] = a._active_sheet_index
@@ -819,7 +901,7 @@ class _Edit:
             head = self._row_head(f'<{p}row r="{r}">', rows.get(r))
             return f"{head}{cells}</{p}row>" if cells else f"{head[:-1]}/>" if head != f'<{p}row r="{r}">' else ""
         for m in row_rx.finditer(data):
-            said = PK.attrs(m[1] or "").get("r")
+            said = _said(m[1] or "")
             r = int(said) if said else last + 1
             if r <= last:
                 raise NotCarried("the rows stand out of order")
@@ -839,14 +921,14 @@ class _Edit:
 
     def _row(self, p: str, r: int, m, cells: dict, dims, cell) -> str:
         head = f"<{p}row{m[1] or ''}>"
-        if not PK.attrs(head).get("r"):
+        if not _said(m[1] or ""):
             head = PK.with_attr(head, "r", r)
         head = self._row_head(head, dims)
         inside, out, pos, last = m[2] or "", [], 0, 0
         waiting, i = sorted(cells), 0
         for c in re.finditer(rf"<{p}c(\s[^<>]*?)?(?:/>|>(.*?)</{p}c>)", inside, re.S):
-            said = PK.attrs(c[1] or "").get("r")
-            col = _place(said)[1] if said else last + 1
+            said = _said(c[1] or "")
+            col = (_COLUMNS.get(said.rstrip("0123456789")) or _place(said)[1]) if said else last + 1
             if col <= last:
                 raise NotCarried("the cells of a row stand out of order")
             last = col
@@ -886,7 +968,7 @@ class _Edit:
     def _cell(self, p: str, at, attrs: str, inner, want, blank: bool, split: bool, was, now) -> str:
         """The XML of one cell. want: its new content, None for none, _LOOK_ONLY, or 0 when only its result or the way its formula is written changes."""
         tag = f"<{p}c{attrs or ''}>"
-        if not PK.attrs(tag).get("r"):
+        if not _said(attrs or ""):
             tag = PK.with_attr(tag, "r", _ref(*at))
         look = self.lb.key(getattr(now, "_style", None))
         if want != 0 and look != self.la.key(getattr(was, "_style", None)):
@@ -1352,6 +1434,16 @@ def _unread_charts(k: PK.Package) -> list[str]:
     return out
 
 
+_ADDRESS = re.compile(r"""^\s*r=["']([A-Z]*\d+)["']""")
+_COLUMNS = {XR.name_of("col", i): i for i in range(1, 703)}
+
+
+def _said(attrs: str) -> str | None:
+    """The address in the attributes of a row or a cell. It stands first in nearly every file, and a large one has a million of them."""
+    m = _ADDRESS.match(attrs)
+    return m[1] if m else PK.attrs(attrs).get("r")
+
+
 def _place(ref: str) -> tuple[int, int]:
     from openpyxl.utils.cell import coordinate_to_tuple
     return coordinate_to_tuple(ref)
@@ -1396,6 +1488,7 @@ def _with_box(vml: str, row: int, col: int, comment) -> str:
 _ANYWHERE = re.compile(r"(?<![\w.])(?:INDIRECT|OFFSET)\s*\(|\)\s*:|:\s*[^\W\d][\w.]*\s*\(|(?:'[^'\[\]]*:[^']*'|[^\W\d][\w.]*:[^\W\d][\w.]*)!", re.I)
 _EACH_TIME = re.compile(r"(?<![\w.])(?:NOW|TODAY|RAND|RANDBETWEEN|RANDARRAY|CELL|INFO)\s*\(", re.I)          # another result at every calculation, whatever changed
 _BY_SIZE = re.compile(r"(?<![\w.])(?:SUMIF|AVERAGEIF)\s*\(", re.I)
+_ROW = re.compile(r"((?<![\w.\\'])\$?[A-Za-z]{1,3}\$?)\d+(?![\w.\\(!'])")
 _WORD = re.compile(r"(?<![\w.\\'\[@#])[^\W\d][\w.\\]*(?![\w.\\(!'])")
 
 
@@ -1416,13 +1509,22 @@ class _Reads:
                 self.tables[t.displayName.casefold()] = box = (ws.title.casefold(), r0, c0, r1, c1)
                 self.boxes.setdefault(ws.title.casefold(), []).append(box)
         self.words = {n for _, n in self.names} | self.tables.keys()
+        self.kinds: dict = {}
+
+    def _kind(self, bare: str) -> tuple:
+        """(may read any cell, gives another result each time, takes its size from another range, the names in it) of a formula. The same all the way down a column."""
+        shape = _ROW.sub(r"\1", bare)
+        got = self.kinds.get(shape)
+        if got is None:
+            got = self.kinds[shape] = (bool(_ANYWHERE.search(bare)), bool(_EACH_TIME.search(bare)), bool(_BY_SIZE.search(bare)),
+                                       {x.casefold() for x in _WORD.findall(bare)} & self.words if self.words else set())
+        return got
 
     def of(self, text: str, home: str, at=None, deep: int = 0) -> tuple[list, set, bool]:
         from openpyxl.utils import column_index_from_string as N
-        bare = re.sub(r'"(?:[^"]|"")*"', '""', text)                # not what stands in quotes
-        areas, used, any_cell = [], set(), bool(_ANYWHERE.search(bare))
-        if _EACH_TIME.search(bare):
-            used.add("")
+        bare = re.sub(r'"(?:[^"]|"")*"', '""', text) if '"' in text else text                # not what stands in quotes
+        any_cell, each_time, by_size, words = self._kind(bare)
+        areas, used = [], {""} if each_time else set()
         for m in XR._REFS.finditer(text):
             if m["skip"]:
                 continue
@@ -1439,7 +1541,7 @@ class _Reads:
                 r, r2 = 1, 1048576
             areas.append((sheet, min(r, r2), min(c, c2), max(r, r2), max(c, c2)))
         if self.words:
-            for w in {x.casefold() for x in _WORD.findall(bare)} & self.words:
+            for w in words:
                 used.add(w)
                 if w in self.tables:
                     areas.append(self.tables[w])
@@ -1451,7 +1553,7 @@ class _Reads:
                         any_cell = True
             if "[" in bare and at:                                  # [@Units] in the table itself
                 areas += [b for b in self.boxes.get(home.casefold(), ()) if b[1] <= at[0] <= b[3] and b[2] <= at[1] <= b[4]]
-        if _BY_SIZE.search(bare) and areas:                         # SUMIF adds as many cells as it looks at, whatever its last range says
+        if by_size and areas:                         # SUMIF adds as many cells as it looks at, whatever its last range says
             h, w = max(a[3] - a[1] for a in areas), max(a[4] - a[2] for a in areas)
             areas = [(s, r, c, max(r2, r + h), max(c2, c + w)) for s, r, c, r2, c2 in areas]
         return areas, used, any_cell

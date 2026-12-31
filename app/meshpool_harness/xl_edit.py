@@ -266,13 +266,19 @@ def one_cell(ws, ref: str):
 
 
 # ------------------------------------------------------------------------------------------------ bold words in a cell
-def open_book(path, **kw):
+def open_book(path, light=None, **kw):
     """(workbook, keep): cells with words in several styles are read as plain text, so the edit sees ordinary values;
-    keep() puts the styled words back into those the edit did not change. Without it any edit made them all plain."""
+    keep() puts the styled words back into those the edit did not change. Without it any edit made them all plain.
+    light: what of a large workbook is left out of memory (xl_light.plan)."""
     from openpyxl import load_workbook
     from openpyxl.cell.rich_text import CellRichText
     kw.setdefault("keep_vba", str(path).lower().endswith(".xlsm"))                   # its macros stay
-    wb = load_workbook(str(path), rich_text=True, **kw)
+    if light is not None:
+        from meshpool_harness import xl_light
+        with open(path, "rb") as f:
+            wb = xl_light.load(f.read(), light, **kw)
+    else:
+        wb = load_workbook(str(path), rich_text=True, **kw)
     if not kw.get("read_only"):
         from meshpool_harness import xl_carry
         xl_carry.remember(wb)                             # the saver sees by it which sheets got a new name

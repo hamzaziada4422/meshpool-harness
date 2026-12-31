@@ -32,6 +32,7 @@ import subprocess
 import sys
 import threading
 import time
+from copy import deepcopy
 from pathlib import Path
 
 from meshpool_harness.agent import office_jobs as OJ
@@ -3090,14 +3091,23 @@ def edit_office_file(path: str, operations: list, output: str | None = None, in_
     was."""
     from meshpool_harness.xl_refs import Refused
     with _edit_lock(path):
+        again = deepcopy(operations)                          # the steps note in themselves where their cells went
         try:
-            return _edit_office_file(path, operations, output, in_place)
+            try:
+                return _edit_office_file(path, operations, output, in_place)
+            except _OpenWhole as e:                           # a large workbook of which only a part was opened, and that wasn't enough
+                swallowed(e.__cause__ or e, "edit_office_file.light")
+                return _edit_office_file(path, again, output, in_place, whole=True)
         except Refused as e:                                 # a step that moves cells: all of them or none
             return (f"Did not change {_resolve(path).name}: {e}."
                     + (" None of the steps was done, because those after it name cells by where it puts them." if len(operations) > 1 else "")), True
 
 
-def _edit_office_file(path: str, operations: list, output: str | None, in_place: bool | None):
+class _OpenWhole(Exception):
+    """The workbook has to be opened as a whole for these steps; nothing was written."""
+
+
+def _edit_office_file(path: str, operations: list, output: str | None, in_place: bool | None, whole: bool = False):
     import shutil
     from meshpool_harness.agent import word_edit as WE
     p = _resolve(path)
@@ -3142,7 +3152,7 @@ def _edit_office_file(path: str, operations: list, output: str | None, in_place:
     done, errors, broken = [], list(misfits), []
     kept: list = []                                          # results LibreOffice cannot calculate (xl_keep)
     original = p.read_bytes() if ext in (".xlsx", ".xlsm") else None
-    carried = None                                           # what the saver changed (xl_carry)
+    carried = light = None                                   # what the saver changed (xl_carry); what of a large workbook isn't opened (xl_light)
     changes_ = []                                            # key assumptions set with their basis (assumption_log)
     words0 = _docx_words(p) if ext == ".docx" else None
     try:
@@ -3160,9 +3170,11 @@ def _edit_office_file(path: str, operations: list, output: str | None, in_place:
 
             from engines.sheets import assumption_log as _AL
             from meshpool_harness import xl_edit as XE
+            from meshpool_harness import xl_light
             from meshpool_harness import xl_refs as XR
             from meshpool_harness.xl_order import Rows
-            wb, keep_rich = XE.open_book(p)              # bold words inside a cell stay bold
+            light = None if whole else xl_light.plan(original, operations, lambda s: _XLSX_ALIASES.get(s.get("op"), s.get("op")))
+            wb, keep_rich = XE.open_book(p, light)       # bold words inside a cell stay bold
             heads, fresh = XE.table_heads(wb), []        # fresh: sheets made here, whose columns fit what is written
             new_rows = Rows(wb, operations, lambda s: _XLSX_ALIASES.get(s.get("op"), s.get("op")))
             places, locked = new_rows.places, []
@@ -3398,6 +3410,8 @@ def _edit_office_file(path: str, operations: list, output: str | None, in_place:
                 wb.vba_archive = None
                 done.append(f"{out.name} is a plain workbook, so it has no macros ({p.name} keeps them)")
             carried = _carry_into(original, wb, part, out.suffix.lower() == ext)
+            if light is not None and not carried.ok:
+                raise _OpenWhole(carried.why)                  # what was left out of memory would be gone
             done += [x for x in carried.said if not any(x in d for d in done)]
             if not carried.ok:
                 lost = _xlsx_lost_parts(p)
@@ -3438,8 +3452,10 @@ def _edit_office_file(path: str, operations: list, output: str | None, in_place:
         with contextlib.suppress(OSError):
             part.unlink()
         from meshpool_harness.xl_refs import Refused
-        if isinstance(e, Refused) or not isinstance(e, Exception):
+        if isinstance(e, (Refused, _OpenWhole)) or not isinstance(e, Exception):
             raise
+        if light is not None:
+            raise _OpenWhole("a step") from e
         return _err(e, "edit_office_file", f"Could not edit {p.name}: "), True
     scan = ""
     if ext in (".xlsx", ".xlsm") and done:
@@ -3449,7 +3465,9 @@ def _edit_office_file(path: str, operations: list, output: str | None, in_place:
             _work_out(out, carried, original, kept)
         except Exception as _e:  # noqa: BLE001 - the turn's end fills them again; the edit itself stands
             swallowed(_e, "edit_office_file.fill")
-        scan = _workbook_scan(out)                  # that was a recalculation: every error cell and broken formula
+        # that was a recalculation: every error cell and broken formula. A large workbook isn't opened twice more for it
+        scan = xl_light.scan(out, wb)
+        scan = _workbook_scan(out) if scan is None else scan
     what = ", ".join(lost)
     if busy:
         msg = (f"Did not change {busy_name}: it is open in {busy} (its lock file {lock} is next to it). Saved a copy "
@@ -3668,14 +3686,15 @@ def _broken_formulas(wb) -> list[str]:
     """Cells whose formula shows #REF! or reads its own cell."""
     bad = []
     for ws in wb.worksheets:
-        for row in ws.iter_rows():
-            for c in row:
-                v = c.value
-                if not _is_formula(v):
-                    continue
-                own = re.search(rf"(?<![A-Za-z0-9_!$]){re.escape(c.column_letter)}\$?{c.row}(?![0-9A-Za-z_(])", v.replace("$", ""))
-                if "#REF!" in v or (own and "!" not in v):
-                    bad.append(f"{ws.title}!{c.coordinate}")
+        for at in sorted(ws._cells):                             # not iter_rows, which makes a cell of every empty place
+            c = ws._cells[at]
+            v = c.value
+            if not _is_formula(v):
+                continue
+            own = "!" not in v and c.coordinate in v.replace("$", "") and re.search(
+                rf"(?<![A-Za-z0-9_!$]){re.escape(c.column_letter)}\$?{c.row}(?![0-9A-Za-z_(])", v.replace("$", ""))
+            if "#REF!" in v or own:
+                bad.append(f"{ws.title}!{c.coordinate}")
     return bad
 
 

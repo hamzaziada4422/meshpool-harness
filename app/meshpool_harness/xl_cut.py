@@ -52,6 +52,17 @@ def _at(ref: str) -> tuple[int, int]:
     return int(m[2]), XR._number(m[1])
 
 
+class _Letters(dict):
+    """The number of a column by its letters, worked out once."""
+
+    def __missing__(self, letters: str) -> int:
+        n = self[letters] = XR._number(letters)
+        return n
+
+
+_COLUMN = _Letters()
+
+
 class Sheet:
     """One sheet's cells as they stand in the file."""
 
@@ -100,11 +111,26 @@ class Sheet:
         for m in self.cell.finditer(self.xml):
             yield PK.attrs(m[1] or ""), m[2] or ""
 
+    def few(self, refs) -> dict | None:
+        """{address: (start, end) of its cell in the XML} without reading the others; None where that isn't sure: a cell that is written in another way, or not there."""
+        out = {}
+        for ref in refs:
+            at = self.xml.find(f'<{self.p}c r="{ref}"')
+            m = self.cell.match(self.xml, at) if at >= 0 else None
+            if not m or self.xml.find(f'<{self.p}c r="{ref}"', m.end()) >= 0:
+                return None
+            out[ref] = m.span()
+        return out
+
     def shown(self, want: set) -> dict:
         """{(row, column): (kind, text) of the result stored there} of these cells."""
         out, refs = {}, {XR.name_of("col", c) + str(r) for r, c in want}
+        if len(refs) <= 50 and (few := self.few(refs)) is not None:
+            data = "".join(self.xml[a:b] for a, b in few.values())
+        else:
+            data = self.xml
         value = re.compile(rf"<{re.escape(self.p)}v(?:\s[^<>]*)?(?:/>|>([^<]*)</)")
-        for m in self.cell.finditer(self.xml) if refs else ():
+        for m in self.cell.finditer(data) if refs else ():
             r = _REF.search(m[1] or "")
             if r and r[1] in refs and (v := value.search(m[2] or "")):
                 out[_at(r[1])] = PK.attrs(m[1]).get("t", "n"), v[1] or ""
@@ -171,6 +197,8 @@ def _cut(sheet: Sheet, need: dict, beside: set, areas: _Areas, live: bool, resul
     for (r, c), x in need.items():
         here.setdefault(r, {})[c] = x
     skip = {(r, c) for r, c in beside}
+    first = sheet.xml.count(f"<{p}c ") == sheet.xml.count(f'<{p}c r="')         # each cell says its address first: the columns that are needed can be picked out
+    picks: dict = {}
     out = []
     before, after = _aside(sheet)
     last = 0
@@ -182,11 +210,20 @@ def _cut(sheet: Sheet, need: dict, beside: set, areas: _Areas, live: bool, resul
         if not (cols or mine or spans) or not m[2]:
             continue
         cells = []
-        for x in sheet.cell.finditer(m[2]):
+        if whole and not mine and not skip and f"<{p}f" not in m[2]:
+            out.append(m[0])
+            continue
+        pick = sheet.cell
+        if first and not whole and sum(b - a + 1 for a, b in spans) + len(cols) + len(mine) <= 40:
+            letters = frozenset({*cols, *mine, *(c for a, b in spans for c in range(a, b + 1))})
+            if letters not in picks:
+                picks[letters] = re.compile(rf"""<{re.escape(p)}c(?=\sr="(?:{'|'.join(XR.name_of('col', c) for c in letters)})\d)(\s[^<>]*?)(?:/>|>(.*?)</{re.escape(p)}c>)""", re.S)
+            pick = picks[letters]
+        for x in pick.finditer(m[2]):
             ref = _REF.search(x[1] or "")
             if not ref:
                 raise ValueError("cells without an address")
-            c = _at(ref[1])[1] if not whole or mine or skip else 0
+            c = _COLUMN[ref[1].rstrip("0123456789")] if not whole or mine or skip else 0
             if c in mine:
                 cells.append(_formula_cell(p, mine[c], x, results))
                 continue
@@ -194,7 +231,7 @@ def _cut(sheet: Sheet, need: dict, beside: set, areas: _Areas, live: bool, resul
                 continue
             inner = x[2] or ""
             f = f_rx.search(inner) if f"<{p}f" in inner else None
-            if f and not (live and not (f[1] and XC.unknown_functions("=" + unescape(f[1])))):
+            if f and not (live and not (f[1] and _strange("=" + unescape(f[1])))):
                 rest = inner.replace(f[0], "", 1)
                 if not re.search(rf"<{re.escape(p)}v(?:\s[^<>]*)?>[^<]", rest) and PK.attrs(x[1]).get("t") == "str":
                     cells.append(f'<{p}c{PK.with_attr("<c" + x[1] + ">", "t", None)[2:-1]}><{p}f>""</{p}f></{p}c>')        # an empty text is no empty cell
@@ -337,7 +374,7 @@ def _calculate(path: Path, k: PK.Package, sheets: dict, need: dict, beside: dict
         texts = {(t, c.ref): c.text for t, cells in need.items() for c in cells.values() if c.text}
         vals = {(t, need[t][at].ref): XV.own_error(need[t][at].text, v) for t, cells in got.items() for at, v in cells.items() if at in need.get(t, ())}
         kept: dict = {}
-        if before and any(XC.is_error(vals.get(x)) or xl_keep._CATCH.search(f) or XC.unknown_functions(f) for x, f in texts.items()):
+        if before and any(XC.is_error(vals.get(x)) or xl_keep._CATCH.search(f) or _strange(f) for x, f in texts.items()):
             old, at = _before(before, base, steps, need, live, tmp / "before.xlsx") if base else (before, None)
             new, said = xl_keep.keep(cut, texts, vals, old, timeout, at)
             kept = {x: v for x, v in new.items() if x not in vals or v is not vals[x]}
@@ -351,10 +388,26 @@ def _calculate(path: Path, k: PK.Package, sheets: dict, need: dict, beside: dict
             lost |= more                                            # what rests on a result nobody here knows isn't known either
         for (t, ref), v in vals.items():
             got[t][_at(ref)] = v
-        unknown = list(dict.fromkeys(fn for t, at in sorted(first) for fn in XC.unknown_functions(need[t][at].text)))
+        unknown = list(dict.fromkeys(fn for t, at in sorted(first) for fn in _strange(need[t][at].text)))
         return {t: {at: v for at, v in cells.items() if (t, at) not in lost and v is not None} for t, cells in got.items()}, unknown
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
+
+
+_ASKED: dict = {}                                                   # a column of formulas asks the same question a hundred thousand times
+
+
+def _strange(formula: str) -> list:
+    """The functions of a formula that LibreOffice doesn't know."""
+    from meshpool_harness import xl_cells as XC
+    from meshpool_harness.xl_carry import _ROW
+    shape = _ROW.sub(r"\1", formula)
+    got = _ASKED.get(shape)
+    if got is None:
+        if len(_ASKED) > 5000:
+            _ASKED.clear()
+        got = _ASKED[shape] = XC.unknown_functions(formula)
+    return got
 
 
 def _unknown(formula: str, value) -> bool:
@@ -466,6 +519,12 @@ def _written(sheet: Sheet, vals: dict, old: dict) -> str:
         if at in old and same(old[at], kind, text):
             text = old[at][1]
         return f"{PK.with_attr(f'<{p}c{m[1]}>', 't', kind)}{value.sub('', m[2] or '')}<{p}v>{text}</{p}v></{p}c>"
+    if len(refs) <= 50 and (few := sheet.few(refs)) is not None:
+        out, end = [], 0
+        for a, b in sorted(few.values()):
+            out += [sheet.xml[end:a], sub(sheet.cell.match(sheet.xml, a))]
+            end = b
+        return "".join(out) + sheet.xml[end:]
     head, data, tail = PK.split_cells(sheet.xml)
     data = sheet.cell.sub(sub, data)
     new: dict = {}
