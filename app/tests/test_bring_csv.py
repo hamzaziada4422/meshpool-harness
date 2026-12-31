@@ -104,3 +104,20 @@ def test_many_broken_quotes_in_a_long_table_take_no_time(tmp_path):
     t = time.monotonic()
     text = docread.extract(p)
     assert "80001 rows" in text and time.monotonic() - t < 20
+
+
+@pytest.mark.parametrize("n", [3, 40, 700])
+@pytest.mark.parametrize("inner", ["{0},{1},{2}", "Street {0},Cairo,Egypt", "{0},{1}", "{0},{1},{2},{0}"])
+@pytest.mark.parametrize("row", ['1,{},open', '{},1,open', '1,open,{}'])
+def test_a_table_pasted_into_a_closed_cell_is_one_cell(tmp_path, n, inner, row):
+    cell = '"' + "\n".join(inner.format(i, i * 2, i * 3) for i in range(n)) + '"'
+    (tmp_path / "t.csv").write_text("id,note,state\n" + row.format(cell) + "\n2,short,closed\n3,other,closed\n")
+    text = docread.extract(tmp_path / "t.csv")
+    assert "4 rows x 3 columns" in text and "never closed" not in text, text[:300]
+
+
+@pytest.mark.parametrize("n", [3, 700])
+def test_a_quote_never_closed_that_meets_an_inch_mark_loses_no_row(tmp_path, n):
+    (tmp_path / "t.csv").write_text('id,note,state\n1,"never closed,open\n' + "".join(f"{i},pipe,open\n" for i in range(2, n)) + f'{n},pipe 5",open\n')
+    text = docread.extract(tmp_path / "t.csv")
+    assert f"{n + 1} rows x 3 columns" in text and "line 2 has a quote mark that is never closed" in text, text[:300]

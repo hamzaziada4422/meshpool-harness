@@ -123,8 +123,10 @@ def _with_broken_quotes(text: str, sep: str) -> tuple[list[list[str]], list[int]
             except csv.Error:
                 pass
             if got and usual > 2 and k > i + 1:
-                like = sum(len(_as_it_stands(x, sep)) == usual and not prose(x) for x in lines[i:k + 1]) / (k + 1 - i)
-                if like == 1 or (k - i > LONG and like > 0.8):    # its lines are rows of the table
+                rows_like = [len(_as_it_stands(x, sep)) == usual and not prose(x) for x in lines[i:k + 1]]
+                # its lines are rows of the table, the first and the last too: around a table pasted into a cell those two have
+                # the row's other cells as well
+                if rows_like[0] and rows_like[-1] and sum(rows_like) / len(rows_like) > (0.8 if k - i > LONG else 0.999):
                     got = None
             if got and len(got[0]) != usual and len(_as_it_stands(lines[i], sep)) == usual:
                 got = None
