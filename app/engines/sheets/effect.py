@@ -132,11 +132,11 @@ def _heights(b: Book, m) -> dict:
 
 
 def _read(b: Book, m, checks: set) -> set:
-    """The formulas that another formula works with. A check that looks at a result, and a link that shows it, leave it a result."""
+    """The formulas that another formula works with. A check that looks at a result, a link that shows it and a sentence that tells it leave it a result."""
     out, lines = set(), set()
     for k, qs in m.behind.items():
         x = b.cells[k]
-        if x.sheet in checks or is_check(x):
+        if x.sheet in checks or is_check(x) or _tells(b, x):
             continue
         out.update(qs)
         for q in qs:
@@ -151,11 +151,16 @@ def _front(b: Book, checks: set) -> set:
     """The sheets that take figures from the others and give none back."""
     takes, gives = set(), set()
     for x in b.formulas:
-        for n in x.refs:
+        for n in () if _tells(b, x) else x.refs:
             if n[1] != x.sheet and x.sheet not in checks:
                 takes.add(x.sheet)
                 gives.add(n[1])
     return takes - gives
+
+
+def _tells(b: Book, x: Cell) -> bool:
+    """A formula that gives words and that nothing works with: "Profit is 1,200", "These figures fit the workbook"."""
+    return isinstance(x.v, str) and x.link is None and not _failed(x) and not b.is_read(x.key)
 
 
 def _failed(x: Cell) -> bool:

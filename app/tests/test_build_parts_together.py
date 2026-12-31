@@ -87,3 +87,30 @@ def test_the_audit_finds_nothing_in_a_grid_with_figures(tmp_path):
     got = audit.report(path)
     assert got["opened"] and not [f for f in got["findings"] if f.get("where")], got["findings"]
     assert [c for c in D.cells(load_workbook(path)) if c.data_type == "f"]
+
+
+# ------------------------------------------------------------------------------- one part's sheet under another part's hands
+def _club(folder):
+    """A small book as a chat writes it with sheet.py: a rent from a lease, a result on a sheet of its own."""
+    spec = importlib.util.spec_from_file_location("sheet", FILE)
+    K = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(K)
+    D.word(folder / "lease.docx", "A monthly rent of EGP 1,200.")
+    b = K.Book()
+    x = b.sheet("Inputs", "Inputs of the plan").inputs([("Members", 40, "#,##0", b.assumption("as last year")), ("Fee", 90, "#,##0", b.assumption("as last year")),
+                                                        ("Rent", 1200, "#,##0", b.source("Lease of Maadi", file=folder / "lease.docx", page=7, quote="a monthly rent of EGP 1,200"))])
+    t = b.sheet("Plan", "A year of the club").table(["Line", "2027"], [["Sales", f"={x['Members']}*{x['Fee']}*12"], ["Rent", f"=-{x['Rent']}*12"]], total="Profit")
+    s = b.sheet("Summary", "What the club brings").table(["Line", "2027"], [["Sales", "=" + t.at("2027", "Sales")], ["Profit", "=" + t.at("2027", "Profit")]])
+    b.save(folder / "Club.xlsx")
+    return x["Rent"].replace("$", "").replace("'", ""), s.at("2027", "Profit").replace("$", "").replace("'", "")
+
+
+def test_the_answer_of_a_workbook_stays_the_answer_with_a_sheet_of_cases(tmp_path):
+    """The sheet Cases reads the result to say whether it still fits; with it the map called Sales the answer (31 Dec 2026)."""
+    rent, profit = _club(tmp_path)
+    D.office("excel_cases", tmp_path, path="Club.xlsx", result=profit, cases=[{"input": rent, "low": 1000, "high": 1500, "reason": "the two offers"}], output="Cases.xlsx")
+    for name in ("Club.xlsx", "Cases.xlsx"):
+        text, bad = D.office("excel_map", tmp_path, path=name)
+        assert not bad and f"The answer: {profit}" in text, text
+    text, bad = D.office("excel_whatif", tmp_path, path="Cases.xlsx", sets=[f"{rent}=1300"])
+    assert not bad and profit in text.partition("cells changed")[0], text
