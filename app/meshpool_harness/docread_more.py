@@ -137,8 +137,8 @@ _INSTEAD = {".html": "a short web page", ".txt": "a short answer from a website"
 
 def web_page(p: Path) -> tuple | None:
     """(the sentence for the person, what the page says) when a website's short page stands where a PDF or an Office file should be: a sign-in
-    page, a refusal, an expired link. Which of them it is can't be told from its words in every language, so the sentence names all three
-    and what the page says is always passed on. None for a page with a table or some length: that is an export, and it is read as one."""
+    page, a refusal, an expired link, or a memo that is all there. Which of them it is can't be told from its words in every language, so the
+    sentence says only what is true of them all, and what the page says is always passed on. None for a page with a table or some length: that is an export, and it is read as one."""
     ext = p.suffix.lower()
     if ext not in _SEALED - _PICTURE - {".rtf", ".msg"} or p.stat().st_size > 1_000_000 or (kind := content(p)) not in (".html", ".txt"):
         return None
@@ -160,8 +160,8 @@ def web_page(p: Path) -> tuple | None:
         return None                                               # Word and Excel have saved such files as pages: a short one can be right
     import html
     what = _what(_INSTEAD[kind])
-    said = say("read.web_page", f"{p.name} is only {what}, not the file itself: the website may have asked you to sign in or refused the download, or the "
-               "link may have expired. Open the link again, download the file, and attach that.", name=p.name, what=what)
+    said = say("read.web_page", f"{p.name} is really {what}, not a {ext} file. All the words in it were read. If you expected more, download it again and "
+               "attach the new copy.", name=p.name, what=what, ext=ext)
     text = page if kind == ".txt" and page.startswith("{") else html.unescape("\n".join(x for x in (_words_of(title[1]) if title else "", _words_of(page)) if x))
     return Unread(said), text
 

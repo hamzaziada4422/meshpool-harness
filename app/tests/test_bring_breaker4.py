@@ -155,5 +155,5 @@ def test_a_short_export_is_not_called_a_failed_download(proj, name, page):
     """Main read all three as a table; now the person is told to download the file again."""
     p = proj / name
     p.write_text(f"<html><body>{page}</body></html>")
-    assert "not the file itself" not in " ".join(str(x) for x in M.for_person(p, True))
+    assert "All the words in it were read" not in " ".join(str(x) for x in M.for_person(p, True))
     assert "| Cairo |" in str(docread.extract(p)) or "| Mona | Head |" in str(docread.extract(p))

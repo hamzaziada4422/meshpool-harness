@@ -64,7 +64,7 @@ def test_a_real_page_or_note_is_not_taken_for_one(tmp_path, name, body):
     p = tmp_path / name
     p.write_text(body)
     person, model = both(p)
-    for word in ("not the file itself", "helper file", "did not finish"):
+    for word in ("not the file itself", "All the words in it were read", "helper file", "did not finish"):
         assert word not in person and word not in model
 
 
@@ -86,17 +86,20 @@ def _page(title, body):
                        "Click Submit to continue.</p><input type=submit value=Submit></noscript></form>"), "Click Submit to continue"),
     ("expired.pdf", "<?xml version='1.0'?><Error><Code>AccessDenied</Code><Message>Request has expired</Message></Error>", "Request has expired"),
     ("json.pptx", '{"error":"link expired","code":410}', "link expired"),
+    ("memo.docx", _page("Memo", "<p>The rent of the Tanta shop is EGP 48,000 a month from 1 May 2027.</p>"), "EGP 48,000 a month"),
     ("arabic.docx", _page("تسجيل الدخول", "<p>انتهت الجلسة</p>"), "انتهت الجلسة"),
     ("portal.xls", _page("Payroll portal", '<form action="/login"><input type=text name=u><input type=password name=p><button>Go</button></form><p>Session ended</p>'), "Session ended"),
 ])
 def test_a_short_page_in_the_place_of_a_file_is_said_and_what_it_says_is_passed_on(tmp_path, name, body, says):
     """No words are looked for: refusals and expired links got the advice to rename them to .html, and a page about a guest network was not read
-    because of its title. One sentence is true of them all."""
+    because of its title. One sentence is true of them all, also of a memo that is all there: it was called a refused download."""
     p = tmp_path / name
     p.write_text(body, encoding="utf-8")
     person, model = both(p)
-    assert person.count("not the file itself") == 1 and "Open the link again" in person and "rename" not in person and "damaged" not in person
-    assert says in model and "not the file itself" in model and "Nothing in this file was read" not in model
+    what = "a short web page" if "<html" in body.lower() else "a short answer from a website"
+    assert person == (f"{name} is really {what}, not a {p.suffix} file. All the words in it were read. If you expected more, download it again and "
+                      "attach the new copy.")
+    assert says in model and person in model and "Nothing in this file was read" not in M.for_model(docread.extract(p))
     assert "var a" not in model
 
 
@@ -117,7 +120,7 @@ def test_a_right_export_or_note_is_read_and_not_called_a_page_in_its_place(tmp_p
     p = tmp_path / name
     p.write_text(body)
     person, model = both(p)
-    assert holds in model and "not the file itself" not in person + model
+    assert holds in model and "All the words in it were read" not in person + model
 
 
 def test_a_finished_file_that_kept_the_name_of_a_download_is_read(tmp_path):

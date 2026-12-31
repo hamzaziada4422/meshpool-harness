@@ -237,7 +237,7 @@ def _read(p: Path, max_chars: int, sheet, pages, lang: str, ocr: str) -> str:
         return instead
     if (page := MORE.web_page(p)) is not None:
         said = page[1][:max_chars]
-        return f"# {p.name}\n[{page[0]}]\nWhat it says: {said}" if said else page[0]
+        return f"# {p.name}\n[{page[0]}]\n" + (f"What it says: {said}" if said else "It has no words.")
     late = ext in MORE.TEXT and ext not in (".csv", ".tsv")      # a log or a page can be huge: looked at in what is read of it below
     real = "" if late else MORE.misnamed(p)
     if real:

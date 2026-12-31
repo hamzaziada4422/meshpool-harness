@@ -1723,7 +1723,7 @@
  "read.is.google_doc": "a Google Doc",
  "read.is.google_slides_file": "a Google Slides file",
  "read.helper": "{name} is a small helper file that Office keeps while a document is open. Attach the document itself: its name is the same without the ~$ at the start.",
- "read.web_page": "{name} is only {what}, not the file itself: the website may have asked you to sign in or refused the download, or the link may have expired. Open the link again, download the file, and attach that.",
+ "read.web_page": "{name} is really {what}, not a {ext} file. All the words in it were read. If you expected more, download it again and attach the new copy.",
  "read.is.short_web_page": "a short web page",
  "read.is.short_answer_from_a_website": "a short answer from a website",
  "read.really": "{name} is really {what}, although its name ends in {ext}. meshpool reads it as what it is; to open it in other apps, rename it to end in {end}.",
