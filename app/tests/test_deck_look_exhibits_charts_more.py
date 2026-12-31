@@ -73,7 +73,8 @@ def test_twelve_parts_and_a_wrong_length_and_one_part(tmp_path):
     assert faults == [] and real_series(charts(slide)[0]) == [("Share", [25, 45, 30])]                                   # the bars are the parts
 
 
-def test_shares_of_a_table_with_a_total_are_traced_to_it(tmp_path):
+def test_shares_worked_out_from_a_table_are_not_traced_and_never_called_wrong(tmp_path):
+    """The check works out no shares of its own any more (closing phase of the figure check), so it can't say where they come from."""
     from openpyxl import Workbook
     book = Workbook()
     for row in (["Cost by kind, EUR m", 2022, 2023, 2024], ["Rent", 3, 4, 5], ["Power", 9, 7, 6], ["Total", 12, 11, 11]):
@@ -85,7 +86,7 @@ def test_shares_of_a_table_with_a_total_are_traced_to_it(tmp_path):
         p = d.page("Rent takes a larger share of the cost in each year", source="Accounts 2024")
         p.bars(p.body, [2022, 2023, 2024], {"Rent": [3, 4, 5], "Power": [9, 7, 6 + 2 * wrong]}, title="Share of cost, %", stacked="100%")
         save(d, tmp_path / "x.pptx")
-        assert len(d._trace.traced) == (4 if wrong else 6), d._trace.untraced
+        assert d._trace.wrong == [] and len(d._trace.untraced) == 6, d._trace.found
 
 
 def test_a_part_of_a_stack_that_never_changes_is_no_limit(tmp_path):
