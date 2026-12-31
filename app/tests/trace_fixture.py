@@ -170,8 +170,9 @@ def write_files(folder, files):
             (Path(folder) / name).write_text(body, encoding="utf-8")
 
 
-def deck_of(name, folder, wrong=False):
-    """The deck of a case, not saved yet; its sources are written into the folder, which must be the current one."""
+def deck_of(name, folder, wrong=False, words=None):
+    """The deck of a case, not saved yet; its sources are written into the folder, which must be the current one. The wrong one has no
+    bullets unless words=True: free words beside a figure may say why it differs, and then it is "not traced"."""
     case = {**CASES[name], **(CASES[name].get("bad", {}) if wrong else {})}
     write_files(folder, case["files"])
     d = Deck(rtl=case.get("rtl", False))
@@ -184,7 +185,8 @@ def deck_of(name, folder, wrong=False):
             getattr(p, kind)(a, names, series, title=title)
     if "rows" in case:
         p.table(a, [case.get("head", HEAD), *case["rows"]], title=case.get("title", "Key figures, EUR m"))
-    p.bullets(b, *case.get("say", WORDS), head="" if case.get("rtl") else "What moved")
+    if words or not wrong:
+        p.bullets(b, *case.get("say", WORDS), head="" if case.get("rtl") else "What moved")
     return d
 
 

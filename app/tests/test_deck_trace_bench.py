@@ -18,7 +18,7 @@ def here(tmp_path, monkeypatch):
 def _trace(files, say=(), title="How the year went", tables=(), sheets=None):
     """The trace of one slide by hand: its title, lines of words, and tables as (what stands over it, rows)."""
     parts = [("table", head, rows) for head, rows in tables] + ([("words", list(say))] if say else [])
-    c = K.Case("one", "", "", {}, [(title, parts)], made="plain", source="Files of the person")
+    c = K.Case("one", "", "", {}, [(title, parts)], made="plain", source="Company figures")
     K.write_files(os.getcwd(), files)
     path = K.make(c, os.getcwd())
     from pptx import Presentation
@@ -735,9 +735,10 @@ def test_nothing_is_wrong_in_a_right_deck(here, name):
 
 
 def test_the_planted_numbers_are_caught(tmp_path, monkeypatch):
-    """The aim is 95 of 100 with a readable label, and it is NOT met: 62 of 141, since only a complete proof may call a figure wrong. The bar was
-    0.73 before the fourth review, which showed that rules behind many of those catches call right figures wrong in other decks. None of
-    the 141 is passed as traced: the others are "not traced", with the line of the source beside them. testkit/deck_trace_bench.py measures against the aim and lists every miss."""
+    """The aim is 95 of 100 with a readable label, and it is NOT met: 28 of 141. The bar was 0.43 before the last review, which showed right
+    figures called wrong because the slide, its notes, its source line, the message or another file said why they differ. Since then anything
+    beside a figure that is not understood takes the accusation back. None of the 141 is passed as traced: the others are "not traced", most of
+    them with the line of the source beside them. testkit/deck_trace_bench.py measures against the aim and lists every miss."""
     states, alarms = [], []
     for c in K.CASES:
         if c.plants:
@@ -748,7 +749,7 @@ def test_the_planted_numbers_are_caught(tmp_path, monkeypatch):
             states += [j.state for j in got if j.plant.clear]
             alarms += [(c.name, a) for a in beside]
     assert not alarms
-    assert states.count("wrong") >= 0.43 * len(states) and set(states) <= {"wrong", "untraced"}, {s: states.count(s) for s in set(states)}
+    assert states.count("wrong") >= 0.19 * len(states) and set(states) <= {"wrong", "untraced"}, {s: states.count(s) for s in set(states)}
 
 
 def test_a_name_that_is_a_number_picks_its_row_of_a_large_ledger(here):

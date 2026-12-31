@@ -129,7 +129,7 @@ def test_a_word_of_the_person_is_never_called_wrong(here, chat, say):
 
     from pptx import Presentation
     K.write_files(os.getcwd(), ACCOUNTS)
-    path = K.make(K.Case("one", "", "", {}, [("How the year went", [("words", [say])])], made="plain", source="Files of the person"), os.getcwd())
+    path = K.make(K.Case("one", "", "", {}, [("How the year went", [("words", [say])])], made="plain", source="Company figures"), os.getcwd())
     with D._books_open():
         t = D._trace(Presentation(str(path)), [D._Source("accounts.csv", "accounts.csv"), D._Source("the chat", text=chat, accuse=False, kind="chat")], ())
     _none(t, "wrong")

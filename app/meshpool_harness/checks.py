@@ -296,14 +296,14 @@ def fact(name: str, value: bool, subject: str = "") -> bool:
     return record("fact", name, None, bool(value), subject)
 
 
-def traced(subject: str, total: int, done: int, slides=(), open_slides=(), source: bool = True, unread=(), partly=(), differ=(), lines=()) -> bool:
+def traced(subject: str, total: int, done: int, slides=(), open_slides=(), source: bool = True, unread=(), partly=(), differ=(), lines=(), passed: bool = False) -> bool:
     """How many figures of a deck were found in its sources (deck_trace.py). slides: those with a figure that was not, open_slides:
     those of them where it is only not found, not wrong. source False: there was nothing to hold the figures against. unread and
     partly: files that could not be read, or not all of them. differ: [(slides, the file used, or "" for a sum or an assumption, the file that has another value)].
-    lines: the figures not found, for the details. A count and no pass: the line says it as it is. A later record of the same deck
+    lines: the figures not found, for the details. passed: the slides hold lengths of time or small counts that are not among the figures. A count and no pass: the line says it as it is. A later record of the same deck
     takes its place. Never raises."""
     d = {"subject": subject, "total": int(total), "done": int(done), "slides": sorted(set(slides)), "open": sorted(set(open_slides)), "source": bool(source),
-         "unread": list(unread), "partly": list(partly), "differ": [[sorted(set(n)), a, b] for n, a, b in differ], "lines": [str(x)[:300] for x in lines][:8]}
+         "unread": list(unread), "partly": list(partly), "differ": [[sorted(set(n)), a, b] for n, a, b in differ], "lines": [str(x)[:300] for x in lines][:8], "passed": bool(passed)}
     return record("traced", _traced_said(d), int(total), source and done == total, json.dumps(d, ensure_ascii=False))
 
 
@@ -325,11 +325,13 @@ def _traced_said(d: dict) -> str:
     if not d["source"]:
         return "The figures were not traced" + ("" if d["unread"] else ": there was no source to compare them with") + "."
     if d["done"] == d["total"] > 1:
-        out = f"All {d['total']} figures traced."
+        out = f"{d['total']} figures traced." if d.get("passed") else f"All {d['total']} figures traced."
     elif d["total"] == 1:
         out = "The one figure is traced." if d["done"] else "The one figure is not traced."
     else:
         out = f"{d['done']} of {d['total']} figures traced."
+    if d.get("passed") and d["done"] == d["total"]:              # never "all" over a number that was passed by
+        out += " Lengths of time and small counts were not compared."
     if d["slides"]:
         out += f" Look at {_slide_list(d['slides'])}."
     for slides, used, other in d["differ"][:2]:

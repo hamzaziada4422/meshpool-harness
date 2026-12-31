@@ -330,7 +330,8 @@ def test_a_table_in_the_wrong_unit_is_never_traced(here, unit):
     rows = [["", "Sales 2025", "EBITDA 2025"], ["Lyon", "88.4", "9.7"], ["Metz", "43.9", "4.1"]]
     t = _trace(SITES, ("table", f"Sales and EBITDA, {unit}", rows))
     # another scale of the same money is proven, and other money is not: it may have been changed
-    assert {x.state for x in t.found} == {"wrong" if "EUR" in unit else "untraced"}, [(x.item.shown, x.state, x.why) for x in t.found]
+    # (9.7 and 4.1 have too few digits to be a slip of the scale for sure)
+    assert not t.traced and [x.item.shown for x in t.wrong] == (["88.4", "43.9"] if "EUR" in unit else []), [(x.item.shown, x.state, x.why) for x in t.found]
     _all_traced(_trace(SITES, ("table", "Sales and EBITDA, EUR m", rows)))
     _all_traced(_trace(SITES, ("table", "Sales and EBITDA, EUR k", [rows[0], ["Lyon", "88,400", "9,700"], ["Metz", "43,900", "4,100"]])))
 

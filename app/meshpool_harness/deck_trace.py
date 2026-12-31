@@ -166,7 +166,7 @@ class _Src:
         return self.how in ("given", "sent", "made")
 
     def said(self, mod):
-        kind = {"chat": "chat", "web": "web", "ocr": "ocr", "made": "made"}.get(self.how, "file")
+        kind = {"chat": "chat", "web": "web", "ocr": "ocr", "made": "made", "folder": "folder"}.get(self.how, "file")
         return mod._Source(self.name, "" if self.text is not None else str(self.path), self.text, self.accuse, kind)
 
 
@@ -469,6 +469,10 @@ def _trace_deck(mod, prs, got: _Found):
             tr.unread = [u for u in tr.unread if u[0] not in gone]
         by = {s.name: s for s in srcs}
         unread += [(n, why, bool(by.get(n) and by[n].named)) for n, why in tr.unread]
+        if any(named and "proves nothing" not in why for _, why, named in unread):
+            for x in tr.wrong:                                 # what a file that nobody here could read says of it is not known
+                if x.by in ("source", "rule"):
+                    mod._take_back(x, x.fact)
         return tr, srcs, unread
     finally:
         _MEMO.read = None
@@ -650,7 +654,7 @@ def _figures(mod, deck: Path, rel: str, got: _Found, since: float, before: _Befo
     say = [n for n, _, named in unread if named or not all_found and not any(s.named for s in usable)]
     say = [n for n in say if "proves nothing" not in next(w for m, w, _ in unread if m == n)]
     has_facts = bool(tr.traced or tr.wrong) or any(s.how != "chat" for s in usable)
-    return {"total": tr.total, "traced": len(tr.traced), "wrong": len(tr.wrong), "untraced": len(tr.untraced), "slides": list(tr.slides),
+    return {"total": tr.total, "traced": len(tr.traced), "wrong": len(tr.wrong), "untraced": len(tr.untraced), "passed": tr.passed, "slides": list(tr.slides),
             "open_slides": sorted({x.item.slide for x in tr.untraced}), "source": has_facts, "unread": [n for n in say if n not in some],
             "partly": [n for n in say if n in some], "why_unread": [[n, w] for n, w, _ in unread], "differ": [[sorted(set(v)), a, b] for (a, b), v in differ.items()],
             "pages": [pages[n] for n in sorted(pages)], "ours": before.chats, "rows": rows, "fails": wrong, "tell": tell, "lines": lines, "rel": rel,
@@ -929,4 +933,4 @@ def close(report: dict, session_dir) -> None:
                 _stop(e)
                 swallowed(e, "deck_trace.record")
         if g["total"]:
-            CK.traced(name, g["total"], g["traced"], g["slides"] if g["source"] else [], g["open_slides"], g["source"], g["unread"], g["partly"], g["differ"], g["lines"])
+            CK.traced(name, g["total"], g["traced"], g["slides"] if g["source"] else [], g["open_slides"], g["source"], g["unread"], g["partly"], g["differ"], g["lines"], g.get("passed", False))
