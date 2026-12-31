@@ -118,6 +118,28 @@ def test_a_long_formula_is_never_cut_inside_a_sheet_name():
     assert audit._neat(f, 60) == "=SUM('Operating costs of the region'!B2:B9)+SUM(..."
 
 
+@pytest.mark.parametrize("slip, level", [("+'Western region costs'!{c}{r}", "fault"), ("+'Western region costs'!{c}{r}+'Central services costs'!{c}{r}+250", "question")])
+def test_a_long_formula_is_quoted_by_whole_parts_and_its_repair_in_full(slip, level, tmp_path):
+    from openpyxl import Workbook
+    wb, names = Workbook(), ("Northern region costs", "Southern region costs", "Western region costs", "Central services costs")
+    g = wb.active
+    g.title = "Group"
+    for k, n in enumerate(names):
+        w = wb.create_sheet(n)
+        for row in (["EUR", 2027, 2028, 2029, 2030], ["Staff", *[100 + 9 * k + 4 * c for c in range(4)]], ["Rent", *[40 + 3 * k + 2 * c for c in range(4)]]):
+            w.append(row)
+    g.append(["EUR", 2027, 2028, 2029, 2030])
+    for r, n in ((2, "Staff, all"), (3, "Rent, all")):
+        g.append([n, *["=" + "+".join(f"'{s}'!{c}{r}" for s in names) for c in "BCDE"]])
+    right, g["D2"] = g["D2"].value, f"='{names[0]}'!D2+'{names[1]}'!D2" + slip.format(c="D", r=2)
+    wb.save(tmp_path / "long.xlsx")
+    f, = [f for f in audit.report(tmp_path / "long.xlsx")["findings"] if f["where"] == "Group!D2"]
+    assert f["level"] == level and f["said"].startswith("='Northern region costs'!D2+'Southern region costs'!D2... "), f
+    assert g["D2"].value not in f["message"].replace(right, "") and (level == "question" or f["fix"]["formula"] == right and f"Write {right}" in f["message"]), f
+    x = OF.entry("odd_one", f, f["message"])
+    assert "`='Northern region costs'!D2+'Southern region costs'!D2...` " in FR.points([("long.xlsx", [x])])[0], FR.points([("long.xlsx", [x])])[0]
+
+
 def test_a_proven_fault_of_unknown_age_is_not_called_only_unusual():
     fault = dict(OF.entry("odd_one", dict(_ASK, level="fault"), _ASK["message"]), keep=True, unsure=True)
     text = OF.tell_message({"files": [{"file": "b.xlsx", "tool": "", "fails": [], "tell": [fault], "unchecked": [], "error": ""}]}, "It is done.")

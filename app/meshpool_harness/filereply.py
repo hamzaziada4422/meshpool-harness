@@ -871,10 +871,13 @@ def _code(s: str) -> str:
             if depth < 0:                              # the bracket around the formula, not one of its own
                 depth = 0
                 break
+            if not quote and s.startswith("...", j):   # a long one is quoted up to here
+                break
             j += 1
-        if depth or quote:                             # cut off by the finding: up to the next space
+        cut = s.startswith("...", j) and not quote
+        if (depth or quote) and not cut:               # cut off by the finding: up to the next space
             j = m.start() + len(re.match(r"\S+", s[m.start():]).group())
-        end = m.start() + len(s[m.start():j].rstrip(",;:."))
+        end = j + 3 if cut else m.start() + len(s[m.start():j].rstrip(",;:."))
         out, i = out + s[i:m.start()] + "`" + s[m.start():end] + "`", end
     return out + s[i:]
 

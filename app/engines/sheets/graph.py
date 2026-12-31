@@ -1520,6 +1520,20 @@ class Book:
         return bool(cur) or own == "money" or self.kind(x) in W.MONEY
 
 
+def _neat(text: str, n: int = 60) -> str:
+    """A formula as a finding quotes it: whole when it is short, else its first parts and "...", never cut inside a sheet name."""
+    if len(text) <= n + 10:
+        return text
+    end, quote = 0, ""
+    for k, ch in enumerate(text):
+        if k >= n and end:
+            break
+        quote = ("" if ch == quote else quote) if quote else ch if ch in "'\"" else ""
+        if not quote and ch in "+-*/,;(<>=&" and k:
+            end = k + (ch == "(")
+    return f"{text[:end].rstrip()}..." if end else text
+
+
 def _far(x: Cell) -> str:
     """A formula by the distance of the cells it reads: the same for a formula and its copy."""
     out = []

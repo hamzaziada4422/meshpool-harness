@@ -9,7 +9,7 @@ from openpyxl.formula.tokenizer import Token, Tokenizer, TokenizerError
 from openpyxl.formula.translate import Translator, TranslatorError
 
 from engines.sheets import words as W
-from engines.sheets.graph import Cell, Line, Table, _far, _Parser, is_check, letters, ref, terms, walk
+from engines.sheets.graph import Cell, Line, Table, _far, _neat, _Parser, is_check, letters, ref, terms, walk
 from meshpool_harness.xl_eval import Unsupported
 
 
@@ -75,8 +75,8 @@ class Rows:
             vs = [w.v for w in others if w is not None and w.num and w.v]
             if z is not None and z.num and z.v and z.key not in self._wrong and vs and all(v * z.v < 0 for v in vs):
                 level = "question"
-        why = f"{y.at} is {y.f[:60]}" + ("" if level == "fault" else ", and the figure behind it changes its sign in this period as well")
-        return [{"x": x, "i": i, "of": "sign", "said": f"{x.f[:70]} has the opposite sign of the other periods", "why": why, "should": "Use the same sign in every period",
+        why = f"{y.at} is {_neat(y.f)}" + ("" if level == "fault" else ", and the figure behind it changes its sign in this period as well")
+        return [{"x": x, "i": i, "of": "sign", "said": f"{_neat(x.f)} has the opposite sign of the other periods", "why": why, "should": "Use the same sign in every period",
                  "fix": copied(x, y, rest[1][1] if len(rest) > 1 else None), "level": level, "kind": "wrong sign"}]
 
     def _dropped(self, x: Cell, i: int, rest: list) -> list:
@@ -93,8 +93,8 @@ class Rows:
             return []
         sure = len(rest) >= 2
         z = left[0]
-        return [{"x": x, "i": i, "of": "line", "said": f"{x.f[:70]} leaves out {self.b.called(z)} in {z.at}", "why": f"{y.at} is {y.f[:60]} and takes that line, so {self.show(z.v, z)} is missing here",
-                 "should": f"Write {want[:80]}", "fix": want, "level": "fault" if sure else "question", "kind": "total that skips a line"}]
+        return [{"x": x, "i": i, "of": "line", "said": f"{_neat(x.f)} leaves out {self.b.called(z)} in {z.at}", "why": f"{y.at} is {_neat(y.f)} and takes that line, so {self.show(z.v, z)} is missing here",
+                 "should": f"Write {want}", "fix": want, "level": "fault" if sure else "question", "kind": "total that skips a line"}]
 
     # ---------------------------------------------------------------------------------------------- like formulas next to each other
     def lists(self) -> None:
@@ -127,7 +127,7 @@ class Rows:
         for h in hits:
             if out and h["of"] == "formula" == out[-1]["of"] and h["i"] == out[-1]["i"] + 1 and out[-1]["x"].tree is not None:
                 x, y = out.pop()["x"], h["x"]
-                h = h | {"said": f"{y.f[:60]} and {x.f[:60]} in {x.at} beside it are not worked out alike", "why": "Each of them differs from the cells on both sides of it", "fix": None, "level": "question",
+                h = h | {"said": f"{_neat(y.f)} and {_neat(x.f)} in {x.at} beside it are not worked out alike", "why": "Each of them differs from the cells on both sides of it", "fix": None, "level": "question",
                          "should": f"Say which way each of the two counts: one of {x.at} and {y.at} looks turned round"}
             out.append(h)
         return out
@@ -197,9 +197,9 @@ class Rows:
         sides = f"{a[1].at} and {c[1].at}"
         if x.tree is None:
             note = self._noted(x)
-            why = f"{a[1].at} is {a[1].f[:60]}, so this {what} no longer follows its own figures"
+            why = f"{a[1].at} is {_neat(a[1].f)}, so this {what} no longer follows its own figures"
             return {"x": x, "i": i, "of": "typed", "said": f"{self.show(x.v, x)} is typed between formulas that are alike, {sides}{more}", "fix": fix, "kind": None,
-                    "why": f"{'A note says' if note != _COLOUR else 'It has'} {note}. {why}" if note else why, "should": "Say whether it is meant to stay" if note else f"Put the formula back: {fix[:80]}",
+                    "why": f"{'A note says' if note != _COLOUR else 'It has'} {note}. {why}" if note else why, "should": "Say whether it is meant to stay" if note else f"Put the formula back: {fix}",
                     "level": "question" if note or others or like < 4 and what != "period" or self._carries(a[1]) else "fault"}
         if others and what != "period":
             return None                                            # two lines next to each other that are worked out alike are a group of their own: costs under sales
@@ -207,8 +207,8 @@ class Rows:
         same = self._form_of(x) == self._form_of(a[1])
         kind = "wrong sign" if flips else "wrong period" if back and what == "period" else None if same else "figure typed into the formula" if _plugged(x, a[1]) else "formula unlike the rest of its row"
         sure = (back or flips or same) and like >= 3 * len(odd) and not self._noted(x)
-        return {"x": x, "i": i, "of": "formula", "said": f"{x.f[:70]} is not worked out like {sides} on both sides of it{more}", "why": f"{a[1].at} is {a[1].f[:60]}" + (", so the reference slipped" if same and not flips else ""),
-                "should": f"Write {fix[:80]}" + (f", and the same in {others[0].at}" if others else "") + ("" if sure else ", or say why it differs"), "fix": fix, "level": None if sure else "question", "kind": kind}
+        return {"x": x, "i": i, "of": "formula", "said": f"{_neat(x.f)} is not worked out like {sides} on both sides of it{more}", "why": f"{a[1].at} is {_neat(a[1].f)}" + (", so the reference slipped" if same and not flips else ""),
+                "should": f"Write {fix}" + (f", and the same in {others[0].at}" if others else "") + ("" if sure else ", or say why it differs"), "fix": fix, "level": None if sure else "question", "kind": kind}
 
     def _same_grid(self, x: tuple, a: tuple, down: bool) -> bool:
         """Two lines of one list: their other columns are worked out alike, or both hold the figures that the formula takes from its own line.
@@ -258,12 +258,12 @@ class Rows:
             if not kept or not fed or not all(z.num for z in fed) or x.tree is None and self._drives(x, fix) or self._stock_at_end(x, tree):
                 continue
             if x.tree is None:
-                out.append({"x": x, "i": i, "of": "typed", "said": f"{self.show(x.v, x)} is typed where the lines beside it have a formula", "why": f"{a[1].at} is {a[1].f[:60]}, and the rest of this line is worked out like that one",
-                            "should": f"Put the formula back: {fix[:80]}", "fix": fix, "level": "question" if len(run) < 5 else "fault", "kind": None})
+                out.append({"x": x, "i": i, "of": "typed", "said": f"{self.show(x.v, x)} is typed where the lines beside it have a formula", "why": f"{a[1].at} is {_neat(a[1].f)}, and the rest of this line is worked out like that one",
+                            "should": f"Put the formula back: {fix}", "fix": fix, "level": "question" if len(run) < 5 else "fault", "kind": None})
             elif abs(step) == 1:
                 same = self._form_of(x) == self._form_of(a[1])
-                out.append({"x": x, "i": i, "of": "formula", "said": f"{x.f[:70]} is not worked out like {a[1].at} beside it", "why": f"{a[1].at} is {a[1].f[:60]}, and the rest of this line is worked out like that one",
-                            "should": f"Write {fix[:80]}, or say why it differs", "fix": fix, "level": "question", "kind": None if same else "figure typed into the formula" if _plugged(x, a[1]) else "formula unlike the rest of its row"})
+                out.append({"x": x, "i": i, "of": "formula", "said": f"{_neat(x.f)} is not worked out like {a[1].at} beside it", "why": f"{a[1].at} is {_neat(a[1].f)}, and the rest of this line is worked out like that one",
+                            "should": f"Write {fix}, or say why it differs", "fix": fix, "level": "question", "kind": None if same else "figure typed into the formula" if _plugged(x, a[1]) else "formula unlike the rest of its row"})
         return out
 
     def _parsed(self, f: str | None, x: Cell):
@@ -311,7 +311,7 @@ class Rows:
             side = 1 if vs and all(v > 0 for v in vs) else -1 if vs and all(v < 0 for v in vs) else 0
             if side and x.num and y.num and x.v * y.v < 0 and hit["level"] == "fault":
                 return turned if y.v * side < 0 else self._turned(x, i, [(j, y)], t.down)
-            return [{**hit, "level": "question", "why": f"{x.at} is {x.f[:60]}, so one of the two is wrong"}]
+            return [{**hit, "level": "question", "why": f"{x.at} is {_neat(x.f)}, so one of the two is wrong"}]
         dropped = self._dropped(y, j, [(i, x)]) or self._dropped(x, i, [(j, y)])
         if dropped or self._form_of(x) != self._form_of(y) or x.link or y.link:
             return dropped
@@ -329,7 +329,7 @@ class Rows:
             return []
         lag1, lag2 = at[i] - at[p1[0]], at[j] - at[p2[0]]
         def hit(z, q, other, level):
-            return [{"x": z, "i": q, "of": "period", "said": f"{z.f[:70]} takes the figure of another period than {other.at}", "why": f"{other.at} is {other.f[:60]}",
+            return [{"x": z, "i": q, "of": "period", "said": f"{_neat(z.f)} takes the figure of another period than {other.at}", "why": f"{other.at} is {_neat(other.f)}",
                      "should": "Take the figure of the period that the rest of the row takes" if level == "fault" else "Work both out in the same way", "fix": copied(z, other), "level": level, "kind": "wrong period"}]
         if cross1[0] == ln.i:                                      # a row that builds on itself builds on the period before
             if lag1 == 1 and lag2 != 1 and lag2 != 0:
@@ -418,10 +418,10 @@ class Rows:
     def _typed_hit(self, x: Cell, i: int, a: Cell, c: Cell, place: str, level: str) -> dict:
         note = self._noted(x)
         fix = copied(x, a, c)
-        why = f"{a.at} is {a.f[:60]}, so this period no longer follows the inputs"
+        why = f"{a.at} is {_neat(a.f)}, so this period no longer follows the inputs"
         if note:
             why = f"{'A note says' if note != _COLOUR else 'It has'} {note}. {why}"
-        return {"x": x, "i": i, "of": "typed", "said": f"{self.show(x.v, x)} is typed {place}", "why": why, "should": "Say whether it is meant to stay" if note else "Put the formula back" + (f": {fix[:80]}" if fix else ""),
+        return {"x": x, "i": i, "of": "typed", "said": f"{self.show(x.v, x)} is typed {place}", "why": why, "should": "Say whether it is meant to stay" if note else "Put the formula back" + (f": {fix}" if fix else ""),
                 "fix": fix, "level": "question" if note else level, "kind": None}
 
     def _noted(self, x: Cell) -> str:
@@ -530,7 +530,7 @@ class Parts(Rows):
                 if like_y > like_x:
                     x, y, one, two = y, x, two, one                # the columns beside them show which of the two is the odd one
                 sure = like_x != like_y and not (t.heads[i].case or t.heads[j].case)
-                self.say("odd_row", y, f"{y.f[:60]} reads {b.called(two)} ({two.where}), and {x.at} beside it reads {b.called(one)} ({one.where})",
+                self.say("odd_row", y, f"{_neat(y.f)} reads {b.called(two)} ({two.where}), and {x.at} beside it reads {b.called(one)} ({one.where})",
                          "Every other row of the two columns is worked out in the same way", "Use the same formula in both" + ("" if sure else f". Nothing here says which of {x.at} and {y.at} is right"),
                          level="fault" if sure else "question", fix=copied(y, x) if sure else None)
 
@@ -551,7 +551,7 @@ class Parts(Rows):
                         continue
                     a, c = ((p[2], p[4]), (q[2], q[4])) if tall else ((p[3], p[5]), (q[3], q[5]))
                     if a != c and max(a[0], c[0]) <= min(a[1], c[1]) and max(a[1], c[1]) < 1_000_000:
-                        self.say("ranges", x, f"{x.f[:70]} pairs rows {a[0]} to {a[1]} with rows {c[0]} to {c[1]}" if tall else f"{x.f[:70]} pairs two ranges that start or end in different columns",
+                        self.say("ranges", x, f"{_neat(x.f)} pairs rows {a[0]} to {a[1]} with rows {c[0]} to {c[1]}" if tall else f"{_neat(x.f)} pairs two ranges that start or end in different columns",
                                  "Each figure is matched with the one of another line", "Give both ranges the same first and last cell")
                         break
 
@@ -572,7 +572,7 @@ class Parts(Rows):
                         y = b.cells.get((x.sheet, x.r + dr, x.c + dc))
                         z = b.cells.get((m[1], m[2] + dr, m[3] + dc)) if y is not None and y.tree is not None and _far(y) == _far(x) else None
                         if z is not None and z.num and z.v and self._outside(m, dr, dc):
-                            self.say("empty_input", x, f"{x.f[:60]} reads {m[1]}!{_at(m)}, which is empty", f"{y.at} reads {z.where} ({b.called(z)}), so the reference moved when the formula was copied",
+                            self.say("empty_input", x, f"{_neat(x.f)} reads {m[1]}!{_at(m)}, which is empty", f"{y.at} reads {z.where} ({b.called(z)}), so the reference moved when the formula was copied",
                                      "Fix the reference with $ signs", fix=swapped(x, m, z.r, z.c, z.r, z.c))
                             return
 
@@ -604,7 +604,7 @@ class Parts(Rows):
                 p, q = self.b_period(a), self.b_period(c)
                 if line is None or not p or not q or p[0] != q[0] or p[0] not in "YN" or p[1] - q[1] <= 0 or p[1] - q[1] == num:
                     continue
-                self.say("years", x, f"{x.f[:60]} spreads the change over {num:g} years", f"{b.called(c)} to {b.called(a)} is {p[1] - q[1]} years", f"Use {p[1] - q[1]}",
+                self.say("years", x, f"{_neat(x.f)} spreads the change over {num:g} years", f"{b.called(c)} to {b.called(a)} is {p[1] - q[1]} years", f"Use {p[1] - q[1]}",
                          fix=x.f.replace(f"1/{num:g}", f"1/{p[1] - q[1]}") if e[3][0] == "n" and len(re.findall(rf"1/{num:g}(?![\d.])", x.f)) == 1 else None)
 
     def headings(self) -> None:

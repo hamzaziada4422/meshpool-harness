@@ -524,7 +524,7 @@ def grouped(fs: list) -> dict:
 
 
 def entry(rule: str, f: dict, message: str, n: int = 1) -> dict:
-    return {**_fail(f"logic:{rule}", f["message"], n=n), **{q: f[q] for q in _POINT if q in f}, "message": " ".join(message.split())[:600]}
+    return {**_fail(f"logic:{rule}", f["message"], n=n), **{q: f[q] for q in _POINT if q in f}, "message": " ".join(message.split())[:600 + len(str((f.get("fix") or {}).get("formula") or ""))]}
 
 
 def audited(root, changed_files) -> list[dict]:

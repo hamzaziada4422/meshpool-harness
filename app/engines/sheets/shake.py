@@ -14,7 +14,7 @@ from bisect import bisect_left, bisect_right
 from collections import defaultdict
 
 from engines.sheets import words as W
-from engines.sheets.graph import MAX_CELLS, Book, Cell, is_check, terms, verdict, walk
+from engines.sheets.graph import MAX_CELLS, Book, Cell, _neat, is_check, terms, verdict, walk
 from engines.sheets.logic import Logic, copied, digits, in_a_list, show
 from meshpool_harness.xl_eval import _AGG, Calc, Unsupported, XlError, _arith, _cmp, _each, _num, _Rng, _txt
 
@@ -801,7 +801,7 @@ class Shake(Logic):
                     continue
                 if near and (len(near) == 2 or sum(1 for y in line.values() if y.tree is not None and _bare_shape(y) == _bare_shape(near[0])) >= 2) and x.where not in {f["where"] for f in self.out}:
                     y = near[0]
-                    self.say("check_fixed", x, f"{show(v, x) if not isinstance(v, str) else v.upper()} is typed, so this check can never fail", f"{y.at} beside it is worked out: {(y.f or '')[:60]}", "Put the formula of the cells beside it here",
+                    self.say("check_fixed", x, f"{show(v, x) if not isinstance(v, str) else v.upper()} is typed, so this check can never fail", f"{y.at} beside it is worked out: {_neat(y.f or '')}", "Put the formula of the cells beside it here",
                              fix=copied(x, y, None))
                     break
 
@@ -825,7 +825,6 @@ class Shake(Logic):
         self.out[before:] = keep
 
     def checks(self) -> None:
-        b, m = self.b, self.m
         cells = self._check_cells()
         self._found = cells
         self._where = {x.where: x for x, _ in cells}
@@ -853,7 +852,7 @@ class Shake(Logic):
                 continue
             twin = self._same_figure(x)
             if twin:
-                self.say("check_itself", x, f"{x.f[:70]} compares {twin.where} with itself, so this check can never fail", "Both sides come from the same cell",
+                self.say("check_itself", x, f"{_neat(x.f)} compares {twin.where} with itself, so this check can never fail", "Both sides come from the same cell",
                          "Compare two figures that are worked out in different ways")
                 continue
             if gap:
@@ -864,12 +863,12 @@ class Shake(Logic):
                     copies.append((x, None))
                 continue
             if (named or isinstance(x.v, str)) and not self._can_fail(x, reads):
-                self.say("check_fixed", x, f"{x.f[:70]} says {str(x.v).upper()} whatever its figures are, so this check can never fail", "Every figure it reads was changed and the answer stayed",
+                self.say("check_fixed", x, f"{_neat(x.f)} says {str(x.v).upper()} whatever its figures are, so this check can never fail", "Every figure it reads was changed and the answer stayed",
                          "Compare two figures, with a small tolerance, and let the answer depend on it")
                 continue
             loose = self._tolerance(x) if not W._has(b.name(x), _WITHIN) else None
             if loose:
-                self.say("check_loose", x, f"{x.f[:70]} lets a difference of {show(loose[0])} pass", f"The figure it guards is {show(loose[1])}", "Allow a rounding difference and no more")
+                self.say("check_loose", x, f"{_neat(x.f)} lets a difference of {show(loose[0])} pass", f"The figure it guards is {show(loose[1])}", "Allow a rounding difference and no more")
             if named:
                 copies.append((x, self._restates(x)))
         told = set()
@@ -878,7 +877,7 @@ class Shake(Logic):
             if y is None or told and (alone or (x.sheet, x.r) in told):
                 continue
             told.add((x.sheet, x.r))
-            self.say("check_copy", x, f"{x.f[:70]} works out {y.where} again with the formula of that cell", "It repeats the formula, so a wrong formula passes it" + (", and so does every check here" if alone else ""),
+            self.say("check_copy", x, f"{_neat(x.f)} works out {y.where} again with the formula of that cell", "It repeats the formula, so a wrong formula passes it" + (", and so does every check here" if alone else ""),
                      "Check it from the other side: the balance, the sum of the parts, the total of the statement", level=None if alone else "question")
         self._master(cells)
 
@@ -960,7 +959,7 @@ class Shake(Logic):
                 rows = [k[1] for k in mine]
                 left = [y for y in left if min(rows) - 1 <= y.r <= max(rows) + 1 or len(left) == 1 and y.r < x.r]
                 if left and len(left) < len(mine):
-                    self.say("check_missed", x, f"{(x.f or '')[:70]} does not read {b.called(left[0])} ({left[0].at})", "The overall answer stays good when that check fails", "Take every check into it")
+                    self.say("check_missed", x, f"{_neat(x.f or '')} does not read {b.called(left[0])} ({left[0].at})", "The overall answer stays good when that check fails", "Take every check into it")
 
     # ---- a verdict on a limit, the wrong way round
     def verdicts(self) -> None:
@@ -986,7 +985,7 @@ class Shake(Logic):
             if a is None or c is None or a == c:
                 continue
             if a != (good > 0):
-                self.say("verdict_turned", x, f"{x.f[:70]} says '{hi if good > 0 else lo}' for a {'high' if good > 0 else 'low'} {b.name(y)[:30]}",
+                self.say("verdict_turned", x, f"{_neat(x.f)} says '{hi if good > 0 else lo}' for a {'high' if good > 0 else 'low'} {b.name(y)[:30]}",
                          f"{b.name(y)[:30]} has to be {'at least' if good > 0 else 'at most'} {show(at)}", "Turn the comparison around")
 
     # ---- move an input, look at the results
