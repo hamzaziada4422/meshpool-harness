@@ -98,7 +98,7 @@ CASES = {
         ("change an input", [put("Orders", "B3", 11)], {"cells": {"Orders!B3": 11}}),
         ("clear a cell", [step("clear_cell", "Orders", cell="C4")], {"cells": {"Orders!C4": None}})],
     "arrays": [
-        ("change an input", [put("S", "B2", 600)], {"cells": {"S!B2": 600}}),
+        ("change an input", [put("S", "B2", 600)], {"cells": {"S!B2": 600}, "results": {"S!B9": 30, "S!B10": 60, "S!B11": 90}, "note": "B9:B11 is a what-if table: 5%, 10% and 15% of the loan"}),
         ("insert a column", [step("insert_columns", "S", column="E")], {"moves": [["S", "col", 5, 1]]}),
         ("must be refused", [step("delete_rows", "S", row=3)], {"refused": True})],
     "pivot": [

@@ -142,3 +142,37 @@ def test_what_a_workbook_holds_moves_with_it(tmp_path):
     assert was["file is whole"] == [] and now["name net"] == "Model!$B$7:$E$7" and now["print area of Model"] == "Model!$A$1:$E$7" and now["panes of Model"] == "B2"
     assert now["colour rules of Model"][0]["on"] == "B7:E7" and now["look Model!C4"] == was["look Model!B4"] and now["Model!E5"] == "=SUM(E3:E4)"
     assert X.compare(was, was, False, set()) == [] and X.compare(now, was, True, set())
+
+
+def test_what_a_pivot_table_reads_moves_with_the_sheet_it_names(tmp_path):
+    p = EB.make("pivot", tmp_path)
+    was, k = X.facts(p), "addresses in xl/pivotCache/pivotCacheDefinition1.xml"
+    assert was[k] == [["source", "Sales!A1:C5"]]
+    for move, want in ((["Sales", "row", 3, 1], "Sales!A1:C6"), (["Sales", "col", 1, 1], "Sales!B1:D5"), (["Summary", "row", 1, 1], "Sales!A1:C5"), (["Sales", "rename", "All sales"], "'All sales'!A1:C5")):
+        assert X.expected(was, {"id": "1", "moves": [move]}, X.File(p).owner)[k] == [["source", want]]
+
+
+def test_figures_an_array_formula_fills_are_results_and_no_inputs(tmp_path):
+    was = X.facts(EB.make("arrays", tmp_path))
+    assert was["S!F2"].startswith("array F2:F4") and "S!F3" not in was and was["result S!F3"] == 18 and "S!B10" not in was and was["result S!B10"] == 50
+
+
+def test_the_text_of_a_merged_cell_may_stay_when_its_first_column_goes(tmp_path):
+    p = EB.make("merged", tmp_path)
+    now = X.expected(X.facts(p), {"id": "1", "moves": [["Plan", "col", 1, -1]]}, X.File(p).owner)
+    assert X.same(now["Plan!A1"], "Hotel plan") and X.same(now["Plan!A1"], None) and not X.same(now["Plan!A1"], "Hotel")
+
+
+@no_office
+def test_the_folder_of_the_cases_stays_as_it_is_and_one_file_can_serve_many_cases(tmp_path, monkeypatch):
+    from meshpool_harness.agent import office_mcp_server as OM
+    monkeypatch.setattr(OM, "edit_office_file", lambda p, steps, in_place=True: ("nothing", False))
+    p = EB.make("appendix", tmp_path)
+    opened = []
+    theirs = X.by_libreoffice
+    monkeypatch.setattr(X, "by_libreoffice", lambda jobs, folder: (opened.extend(str(a) for a, _, _ in jobs), theirs(jobs, folder)))
+    case = {"file": p.name, "kind": "a column", "operations": [{"op": "insert_columns"}], "moves": [["Model", "col", 3, 1]]}
+    (tmp_path / "cases.json").write_text(json.dumps([case, case]))
+    got = X.run(tmp_path)
+    assert got["right"] == 0 and not [w for c in got["cases"] for w in c["wrong"] if "could not make" in w]
+    assert opened and not [x for x in opened if Path(x).parent == tmp_path] and sorted(x.name for x in tmp_path.iterdir()) == ["appendix.xlsx", "cases.json"]

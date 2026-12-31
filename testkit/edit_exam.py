@@ -244,25 +244,31 @@ _CACHES = ("numCache", "strCache", "multiLvlStrCache", "numLit")
 
 def addresses(root, rels: dict | None = None) -> tuple:
     """(the part as text without its addresses, [(what, address)]). Stored figures of a chart are left out: they follow the cells."""
-    found = []
+    found, stays = [], {}
     for el in root.iter():
         name = tag(el)
+        if name in ("twoCellAnchor", "anchor"):                         # what moves with its cells and keeps its size, and what does neither
+            how = el.get("editAs", "twoCell") if name == "twoCellAnchor" else "twoCell" if el.get("sizeWithCells") == "1" else "oneCell" if el.get("moveWithCells") == "1" else "absolute"
+            stays.update({id(k): {"twoCell": "", "oneCell": " with its size", "absolute": " fixed"}[how] for k in el})
         if name in _REF_TEXT and el.text and el.text.strip():
             found.append((name, el.text.strip()))
             el.text = "@"
         for k, v in list(el.attrib.items()):
             if k in _REF_ATTR and v:
-                found.append((k, v))
+                src = el.get("sheet") if name == "worksheetSource" else None        # what a pivot table reads, on the sheet it names
+                found.append(("source", f"{quoted(src)}!{v}") if src else (k, v))
                 el.set(k, "@")
+                if src:
+                    el.set("sheet", "@")
         if name in ("from", "to"):
             at = {tag(k): k for k in el}
             if "col" in at and "row" in at:
-                found.append((name, f"{letters(int(at['col'].text) + 1)}{int(at['row'].text) + 1}"))
+                found.append((name + stays.get(id(el), ""), f"{letters(int(at['col'].text) + 1)}{int(at['row'].text) + 1}"))
                 at["col"].text = at["row"].text = "@"
         if name == "Anchor" and el.text:                                # of an old control: column, offset, row, offset, twice
             v = [int(x) for x in re.findall(r"-?\d+", el.text)]
             if len(v) == 8:
-                found += [("from", f"{letters(v[0] + 1)}{v[2] + 1}"), ("to", f"{letters(v[4] + 1)}{v[6] + 1}")]
+                found += [("from", f"{letters(v[0] + 1)}{v[2] + 1}"), ("to of a control", f"{letters(v[4] + 1)}{v[6] + 1}")]
                 el.text = f"@ {v[1]} {v[3]} {v[5]} {v[7]}"
         if name in ("Row", "Column") and (el.text or "").strip().isdigit():
             found.append((name, el.text.strip()))
@@ -348,6 +354,21 @@ def _value(v):
     return v
 
 
+def _within(area: str) -> set:
+    """The addresses of an area, but for its first cell."""
+    a, b = _first(area), _first(area.rpartition(":")[2])
+    return {f"{letters(c)}{r}" for r in range(a[1], b[1] + 1) for c in range(a[0], b[0] + 1)} - {f"{letters(a[0])}{a[1]}"}
+
+
+def _pivots(f: File) -> dict:
+    """{sheet: [the area each of its pivot tables stands in]}: what it shows is worked out again by the program that opens it."""
+    out: dict = {}
+    for n, t in f.owner.items():
+        if re.fullmatch(r"xl/pivotTables/[^/]+\.xml", n):
+            out.setdefault(t, []).extend(el.get("ref") for el in f.root(n) if tag(el) == "location" and el.get("ref"))
+    return out
+
+
 def facts(p) -> dict:
     """Everything the exam compares in a workbook, by name. "result Model!D2" are the stored results, "rest of ..." what has no name of its own."""
     import openpyxl
@@ -366,9 +387,12 @@ def facts(p) -> dict:
             blank = openpyxl.cell.Cell(ws, row=1, column=1)
             plain = _look(blank)
             out["look of an empty cell"] = plain
+        filled = {a for x in ws._cells.values() if type(x.value).__name__ in ("ArrayFormula", "DataTableFormula") for a in _within(x.value.ref)}
         for (r, c), cell in sorted(ws._cells.items()):
             at = f"{t}!{letters(c)}{r}"
-            if cell.value is not None:
+            if f"{letters(c)}{r}" in filled:                            # filled by a formula in another cell: a result, no figure of its own
+                out[f"result {at}"] = _value(cell.value)
+            elif cell.value is not None:
                 out[at] = _value(cell.value)
                 if cell.data_type == "f" and results[t]._cells.get((r, c)) is not None:
                     out[f"result {at}"] = _value(results[t]._cells[r, c].value)
@@ -603,6 +627,10 @@ def whole(f: File) -> list:
 _CELL = re.compile(r"(?P<kind>look |result |note |link |row |column )?(?P<sheet>.*)!(?P<at>[A-Z]{1,3}\d+(?::[A-Z]{1,3}\d+)?|\d+|[A-Z]{1,3}(?::[A-Z]{1,3})?)", re.DOTALL)
 
 
+class Either(list):
+    """Any one of these is right."""
+
+
 def _key(k: str, m: Move, titles: list):
     """The name of a fact after the move, None when what it tells of is gone."""
     c = _CELL.fullmatch(k)
@@ -636,6 +664,8 @@ def _first(area: str):
 
 def _moved(k: str, v, m: Move, titles: list, owner: dict):
     """The fact's value after the move, None when nothing is left of it."""
+    if isinstance(v, Either):
+        return Either(None if x is None else _moved(k, x, m, titles, owner) for x in v)
     sheet = next((t for t in titles if k.endswith(f" of {t}") or k.startswith((f"extra of {t},", f"places in {t},"))), "")
     c = _CELL.fullmatch(k)
     if c and c["sheet"] in titles:
@@ -663,14 +693,24 @@ def _moved(k: str, v, m: Move, titles: list, owner: dict):
         return {**v, "on": f"{quoted(m.home(t))}!{area}", "formulas": {a: m.formula(b, t) for a, b in v["formulas"].items()}}
     if k.startswith(("addresses in ", "extra of ", "places in ")):
         home = owner.get(k.removeprefix("addresses in "), "") if k.startswith("addresses") else sheet
-        out = []
+        out, off = [], (0, 0)                                           # off: how far the last corner went
         for what, ref in v:
-            if what in ("sqref", "ref", "from", "to"):
+            if what in ("to with its size", "to of a control"):         # Excel keeps the size of a button, or lets it grow with the cells
+                ways = []
+                for one in ref if isinstance(ref, Either) else [ref]:
+                    c, r = _first(one)
+                    ways += [f"{letters(c + off[0])}{r + off[1]}", (m.area(one) if _on(m, home) else one) or one]
+                out.append([what, ways[0] if what == "to with its size" else Either(dict.fromkeys(ways))])
+            elif what.endswith(" fixed"):
+                out.append([what, ref])
+            elif what in ("sqref", "ref", "from", "to", "from with its size"):
                 gone = m.area(ref) if _on(m, home) and " " not in ref else m.areas(ref) if _on(m, home) else ref
-                if not gone and what in ("from", "to"):                 # a chart whose corner goes out stands on the line that takes its place
+                if not gone and what[:4] in ("from", "to"):                 # a chart whose corner goes out stands on the line that takes its place
                     a = _first(ref)
                     gone = f"{letters(m.at)}{a[1]}" if m.what == "col" else f"{letters(a[0])}{m.at}"
                 out.append([what, gone or ""])
+                if what.startswith("from"):
+                    off = tuple(b - a for a, b in zip(_first(ref), _first(gone), strict=True))
             elif what in ("Row", "Column"):
                 line = m.line(int(ref) + 1) if _on(m, home) and m.what == ("row" if what == "Row" else "col") else int(ref) + 1
                 out.append([what, str(line - 1) if line else ""])
@@ -694,14 +734,13 @@ def _moved(k: str, v, m: Move, titles: list, owner: dict):
         c, r = _first(v)
         k2 = (c if m.what == "col" else r) - 1                          # the last line that stands still
         gone = sum(m.line(x) is None for x in range(1, k2 + 1)) if m.n < 0 else 0
+        if gone and gone == k2:                                         # all of them went out: nothing stands still any more, or what came in their place
+            free = f"A{r}" if m.what == "col" else f"{letters(c)}1"
+            return Either([v, None if free == "A1" else free])
         k2 = k2 - gone if m.n < 0 else k2 + m.n if m.at <= k2 else k2
         c, r = (k2 + 1, r) if m.what == "col" else (c, k2 + 1)
         return f"{letters(c)}{r}" if (c, r) != (1, 1) else None
     return v
-
-
-class Either(list):
-    """Any one of these is right."""
 
 
 def expected(was: dict, case: dict, owner: dict) -> dict:
@@ -726,6 +765,15 @@ def expected(was: dict, case: dict, owner: dict) -> dict:
                 for i in range(m.n):
                     at = f"{letters(m.at + i)}{row}" if m.what == "col" else f"{col}{m.at + i}"
                     new[f"{c['kind']}{c['sheet']}!{at}"] = v if c["kind"] == "look " else Either([v, None])
+        if m.what in LAST and m.n < 0:                                  # the first line of a merged cell went out: its text goes to the next, or with it
+            for t in titles:
+                for area in now.get(f"merged cells of {t}") or [] if _on(m, t) else []:
+                    was_at, left = area.partition(":")[0], m.area(area)
+                    head = left and left.partition(":")[0]
+                    if left and not m.area(was_at):
+                        for kind in ("", "look "):
+                            if f"{kind}{t}!{was_at}" in now:
+                                new[f"{kind}{t}!{head}"] = Either([now[f"{kind}{t}!{was_at}"], new.get(f"{kind}{t}!{head}")])
         if m.what == "rename":
             owner = {n: m.new if t.casefold() == m.sheet.casefold() else t for n, t in owner.items()}
         now = new
@@ -772,6 +820,8 @@ def _pairs(at: str, v):
 
 
 def same(a, b) -> bool:
+    if isinstance(a, Either):
+        return any(same(x, b) for x in a)
     if isinstance(a, bool) or isinstance(b, bool):
         return type(a) is type(b) and a == b
     if isinstance(a, (int, float)) and isinstance(b, (int, float)):
@@ -804,10 +854,12 @@ def _apart(a, b) -> tuple:
 def compare(want: dict, got: dict, moved: bool, fresh: set, noted: bool = False) -> list:
     """[what is wrong] of the facts a workbook should have and has. fresh: sheets that are new, of which only listed facts are judged.
     noted: the case adds or takes away a note, so the boxes notes are drawn in change with it."""
+    covered = {f"{k.removeprefix('merged cells of ')}!{letters(c)}{r}" for f in (want, got) for k, v in f.items() if k.startswith("merged cells of ") for a in v or []
+               for (c1, r1), (c2, r2) in [(_first(a), _first(a.partition(":")[2]))] for r in range(r1, r2 + 1) for c in range(c1, c2 + 1) if (c, r) != (c1, r1)}
     out, plain = [], (want.get("look of an empty cell"), got.get("look of an empty cell"))
     for k in dict.fromkeys([*want, *got]):
         a, b = want.get(k), got.get(k)
-        if k.startswith("result ") or a == ANY or k == "file is whole":
+        if k.startswith("result ") or a == ANY or k == "file is whole" or k.startswith("look ") and k[5:] in covered:       # under a merged cell nobody sees a look
             continue
         if k.startswith("bytes "):
             if not moved and a and b and a != b and not k.startswith("bytes xl/charts/") and not (noted and "drawings/" in k):
@@ -821,6 +873,11 @@ def compare(want: dict, got: dict, moved: bool, fresh: set, noted: bool = False)
             a = a[0]
         if same(a, b):
             continue
+        n = k.partition(" xl/charts/")[2]
+        if n and any("#REF!" in x[1] for x in want.get(f"addresses in xl/charts/{n}") or []):       # a name or a line of a chart that went out may be gone from it, too
+            left = [x for x in want[f"addresses in xl/charts/{n}"] if "#REF!" not in x[1]]
+            if k.startswith("part ") and b or same(left, b):
+                continue
         c = _CELL.fullmatch(k)
         if k not in want and (c and c["sheet"] in fresh and c["kind"] or not c and any(k.endswith(f" of {t}") or f" of {t}, " in k for t in fresh)):
             continue
@@ -911,11 +968,15 @@ def _sheets_of(p, values: bool = False) -> dict:
     return {(ws.title, f"{letters(c)}{r}"): _value(x.value) for ws in wb.worksheets for (r, c), x in ws._cells.items() if x.value is not None}
 
 
-def against_libreoffice(ref: Path, again: Path, case: dict) -> list:
-    """The cells of LibreOffice's own insertion and of the tool's file as LibreOffice reads it. Those the case lists itself are left out."""
+def against_libreoffice(ref: Path, again: Path, case: dict, free: set) -> list:
+    """The cells of LibreOffice's own insertion and of the tool's file as LibreOffice reads it. Those the case lists itself are left out, and those in
+    `free`: where more than one thing is right. What a pivot table shows is left out as well: LibreOffice works it out anew when it saves."""
     if not ref.exists():
-        return ["LibreOffice could not make the change itself, so there is nothing to compare with"]
+        return ["LibreOffice could not make the change itself, so there is nothing to compare with; set \"libreoffice\": false in the list if it never can"]
     a, b, own = _sheets_of(ref), _sheets_of(again), {_cell_name(k) for k in case.get("cells") or {}}
+    own |= free
+    for p in (ref, again):
+        own |= {f"{t}!{x}" for t, areas in _pivots(File(p)).items() for area in areas for x in {area.partition(":")[0]} | _within(area)}
     out = []
     for k in dict.fromkeys([*a, *b]):
         x, y = a.get(k), b.get(k)
@@ -933,8 +994,9 @@ def results(got: dict, was: dict, again: Path) -> list:
     if not again.exists():
         return ["LibreOffice can't open the changed file"]
     now, out, lost = _sheets_of(again, True), [], []
-    for k, v in got.items():
-        if isinstance(v, str) and v.startswith("=") and _CELL.fullmatch(k):
+    filled = {k.removeprefix("result "): "=" for k in got if k.startswith("result ") and k.removeprefix("result ") not in got}
+    for k, v in [*got.items(), *filled.items()]:
+        if isinstance(v, str) and v.startswith(("=", "array ", "what-if table ")) and _CELL.fullmatch(k):
             has = got.get(f"result {k}")
             sheet, _, at = k.rpartition("!")
             right = now.get((sheet, at))
@@ -1054,7 +1116,7 @@ def judge(before: Path, p: Path, case: dict, was: dict, ref: Path | None, again:
             if not (same(is_, v) or isinstance(is_, (int, float)) and isinstance(v, (int, float)) and math.isclose(is_, v, rel_tol=1e-6, abs_tol=1e-6)):
                 out.append(f"{at}: should come to {told(v)}, comes to {told(is_)}")
     if ref is not None and again.exists():
-        out += against_libreoffice(ref, again, case)
+        out += against_libreoffice(ref, again, case, {k for k, v in want.items() if isinstance(v, Either)})
     return out
 
 
@@ -1086,7 +1148,8 @@ def run(folder, only: str = "", part: tuple = (1, 1), keep=None, after=None, say
             if done:
                 jobs.append((p, here / "again.xlsx", []))
                 if [m for m in c.get("moves") or [] if m[1] != "add"] and c.get("libreoffice", True):
-                    jobs.append((before, here / "ref.xlsx", c["moves"]))
+                    shutil.copyfile(before, here / f"before{before.suffix}")         # LibreOffice locks what it opens: never the file of the case itself
+                    jobs.append((here / f"before{before.suffix}", here / "ref.xlsx", c["moves"]))
             say(f"{i + 1}/{len(cases)} {c['file']}, {c['kind']}")
         by_libreoffice(jobs, tmp)
         wanted = {str(b) for _, b, _ in jobs}
