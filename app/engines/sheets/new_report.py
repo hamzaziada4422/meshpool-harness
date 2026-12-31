@@ -138,6 +138,7 @@ def update(workbook, fin, out, map: dict | None = None) -> dict:
     from_ = lambda x: f"{x['file']}, page {x['page']}: {x['printed']}"
     if clean:
         wb = load_workbook(workbook, keep_vba=str(workbook).lower().endswith("m"))
+        wb.template = "template" in F.KINDS.get(out.suffix.lower(), "")
         for x in put:
             sh, _, at = x["cell"].rpartition("!")
             c, look = wb[sh][at], F._beside(b, sh, wb[sh][at].row, wb[sh][at].column)
@@ -161,7 +162,7 @@ def update(workbook, fin, out, map: dict | None = None) -> dict:
         got["notes"].append(f"What the main results do could not be worked out here: {why or why2}")
     ws = wb.create_sheet(O.free(wb.sheetnames, CHANGES))
     _changes(ws, got, results, r, clean, Path(out).parent, Path(workbook).name)
-    home = out if clean else out.with_name(f"{out.stem}, changes.xlsx")
+    home = out if clean else O.beside(out, "changes")
     fsio.save_office(wb, home)
     if not clean:
         beside = str(home)

@@ -458,21 +458,27 @@ def free(names, name: str) -> str:
     return out
 
 
+def beside(out: Path, what: str) -> Path:
+    """The second file of a result, "plan, changes.xlsx": never one that stands there already."""
+    names = {p.stem for p in out.parent.glob("*.xlsx")} if out.parent.is_dir() else ()
+    return out.with_name(f"{free(names, f'{out.stem}, {what}')}.xlsx")
+
+
 def _write(t: F.Template, into, out, put: dict, sources: dict, checks: list, book: _Sheets) -> dict:
     """Writes the workbook, looks at what it works out to, and sets the totals beside the print."""
     from engines.sheets.qa import values_or_why
-    out, clean, notes, beside = Path(out), rebuilds(into), [], ""
+    out, clean, notes, second = Path(out), rebuilds(into), [], ""
     if clean:
         wb = load_workbook(into, keep_vba=str(into).lower().endswith("m"))
-        wb.template = False
+        wb.template = "template" in F.KINDS.get(out.suffix.lower(), "")
         ws, home = wb.create_sheet(free(wb.sheetnames, PRINTED)), out
     else:
         got = F.write(into, {f"{k[0]}!{letters(k[2])}{k[1]}": book.value(ps, y) for k, (y, ps) in put.items()}, out,
                       sources={f"{k[0]}!{letters(k[2])}{k[1]}": v for k, v in sources.items()})
         notes += [f"{x['cell']} was not filled: {x['why']}." for x in got["not_placed"]]
-        wb, home = Workbook(), out.with_name(f"{out.stem}, as printed.xlsx")
+        wb, home = Workbook(), beside(out, "as printed")
         ws, ws.title = wb.active, PRINTED
-        beside = str(home)
+        second = str(home)
         notes.append(f"{Path(into).name} holds charts or other parts that would be damaged if formulas and sheets were added, so it got the figures as values, and the pages stand in {home.name}.")
     book.printed(ws, home.parent)
     if any(t.b.wb[k[0]].sheet_view.rightToLeft for k in put):
@@ -514,4 +520,4 @@ def _write(t: F.Template, into, out, put: dict, sources: dict, checks: list, boo
         fsio.save_office(wb, home)
     if errors:
         notes.append(f"After recalculation {len(errors)} formula{'s' * (len(errors) != 1)} of the template end{'s' * (len(errors) == 1)} in an error: {_list(errors[:8])}.")
-    return {"xlsx": str(out), "beside": beside, "totals": totals, "errors": errors, "notes": notes}
+    return {"xlsx": str(out), "beside": second, "totals": totals, "errors": errors, "notes": notes}

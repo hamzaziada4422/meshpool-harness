@@ -232,3 +232,40 @@ def test_an_empty_file_is_spread_and_one_with_figures_is_brought_up_to_date(tmp_
     assert "As printed" in load_workbook(tmp_path / "a.xlsx").sheetnames and got["made"]
     got = N.bring_in([_new()], _model(tmp_path / "m.xlsx"), str(tmp_path / "b.xlsx"))
     assert "Changes" in load_workbook(tmp_path / "b.xlsx").sheetnames and got["changes"]
+
+
+@needs_office
+def test_a_file_of_the_persons_with_the_name_of_the_second_file_stays(tmp_path):
+    """31 Dec 2026: "new, changes.xlsx" was written over whatever stood there."""
+    from openpyxl.chart import BarChart, Reference
+    import test_statements_to_their_own_lines as T
+    from engines.sheets import new_report as N, own_lines as O
+
+    def chart(path, sheet):
+        wb, c = load_workbook(path), BarChart()
+        c.add_data(Reference(wb[sheet], min_col=2, max_col=3, min_row=6), from_rows=True)
+        wb[sheet].add_chart(c, "F3")
+        wb.save(path)
+        return str(path)
+    mine = Workbook()
+    mine.active["A1"] = "my own"
+    for name in ("new, changes.xlsx", "lines, as printed.xlsx"):
+        mine.save(tmp_path / name)
+    got = N.update(chart(_model(tmp_path / "m.xlsx"), "Results"), _new(), str(tmp_path / "new.xlsx"))
+    also = O.spread(P.report(bs=None), chart(T.theirs(tmp_path / "t.xlsx"), "Our view"), str(tmp_path / "lines.xlsx"), T.MAP)
+    for x, name, sheet in ((got, "new, changes", "Changes"), (also, "lines, as printed", "As printed")):
+        assert load_workbook(tmp_path / f"{name}.xlsx").active["A1"].value == "my own"
+        assert x["beside"].endswith(f"{name} (2).xlsx") and f"{name} (2).xlsx" in D.said(x["notes"]) and sheet in load_workbook(x["beside"]).sheetnames
+
+
+@needs_office
+def test_a_template_file_becomes_a_workbook_when_it_is_brought_up_to_date(tmp_path):
+    """Excel refuses an .xlsx that calls itself a template inside."""
+    import zipfile
+    from engines.sheets import new_report as N
+    wb = load_workbook(_model(tmp_path / "m.xlsx"))
+    wb.template = True
+    wb.save(tmp_path / "m.xltx")
+    for out, kind in (("new.xlsx", "sheet"), ("new.xltx", "template")):
+        N.update(str(tmp_path / "m.xltx"), _new(), str(tmp_path / out))
+        assert f"spreadsheetml.{kind}.main+xml" in zipfile.ZipFile(tmp_path / out).read("[Content_Types].xml").decode(), out
