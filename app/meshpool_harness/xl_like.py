@@ -852,9 +852,14 @@ class _Find:
                     for h in hosts:
                         ties[h].add(index[id(p)])
                         ties[index[id(p)]].add(h)
-        firm = {i for i, s in enumerate(spots) if (s in self.new_sheets or s.sibs) and (self.sheet is None or (s if s in self.new_sheets else s.ws).title == self.sheet or self.kin)}
+        firm = {i for i, s in enumerate(spots) if (s in self.new_sheets or s.sibs) and (self.sheet is None or R._same((s if s in self.new_sheets else s.ws).title, self.sheet))}
         if not firm and spots:
-            firm = {0}
+            at = [i for i, s in enumerate(spots) if self.sheet is None or R._same((s if s in self.new_sheets else s.ws).title, self.sheet)]
+            if not at:
+                raise Refused(f"{self.like} heads no row, column or block on the sheet {self.sheet!r}")
+            firm = {at[0]}
+        names = {t for i in firm if isinstance(spots[i], Place) for t in spots[i].sibs.values()}
+        firm |= {i for i, s in enumerate(spots) if isinstance(s, Place) and names & set(s.sibs.values())}           # beside the same others as the one on `sheet`
         todo = list(firm)
         while todo:
             for k in ties[todo.pop()] - firm:
@@ -864,12 +869,12 @@ class _Find:
             if i in firm:
                 continue
             g = self.lines[p.ws.title, p.axis]
-            if not any(_filled(v) or R._is_formula(_raw(c.value)) for k in range(p.a, p.b + 1) for q, (c, v) in g.by.get(k, {}).items() if p.lo <= q <= p.hi):
+            if self.sheet is not None or not any(_filled(v) or R._is_formula(_raw(c.value)) for k in range(p.a, p.b + 1) for q, (c, v) in g.by.get(k, {}).items() if p.lo <= q <= p.hi):
                 self.mentions.append((p.ws, p.cell))
                 continue
             first = next(s for j, s in enumerate(spots) if j in firm)
             raise Refused(f"{self.like} at {p.where} seems to be something else than {self.like} at {first.where if isinstance(first, Place) else 'its own sheet'}: nothing "
-                          "ties the two together and no other of its kind stands beside it. Give one of them another name first, or say which cells the new one needs")
+                          "ties the two together and no other of its kind stands beside it. Name the sheet of the one that is meant in `sheet`, or give one of them another name first")
         self.places = [p for i, p in enumerate(self.places) if i in firm]
 
 
@@ -976,6 +981,7 @@ class _Put(_Find):
         self.alias: dict = {}
         self.new_cells: dict = {}                     # id of a new cell -> the cell it is like
         self.fresh_names, self.merge_later, self.through, self.running, self.cuts = [], [], False, set(), []
+        self.onward: dict = {}                        # {name of the one before: the named one's formulas that read it, and so do the new one's}
         self.stepped: list = []                       # switches that OFFSET goes on by
         self.empty, self.words, self.copied, self.typed_in = [], [], [], []
         self.numbers: dict = {}                       # {(sheet, row, column): the numbers a switch cell picks the others and the named one by}
@@ -1208,8 +1214,7 @@ class _Put(_Find):
                 twin = g.by.get(u + d, {}).get(q)
                 if not self._goes_on(_raw(c.value), _raw(twin[0].value) if twin is not None else None, p, v, any(a[0] == d and a[2] == q for a in links[0][d, q])):
                     if v == p.a:
-                        self.told.append(f"{p.ws.title}!{c.coordinate}{self._called(c)} reads {self.kin[p.sibs[u]]}, and so does the same cell of {self.name}: "
-                                         "change it if it should go on from the one before it")
+                        self.onward.setdefault(p.sibs[u], []).append(c)
                     continue
             self.chain[id(p), d, q] = (c, v, u)
             self.last = True
@@ -2175,12 +2180,22 @@ class _Like(_Terms):
 
     def names_of(self, cells: list) -> str:
         """The new one's cells with the name of the line each stands in."""
-        def called(c):
+        def called(c, over: bool):
             src = self.new_cells.get(id(c))
-            t = self.label(src) if src is not None else self.label(c)
+            t = self.over(src or c) if over else self.label(src or c)
             return self.renamed(t) if src is not None else t
-        ps = _spans([(c, called(c)) for c in cells])
+        at = {(c.parent.title, c.row, c.column): c for c in cells}
+        def tall(c):                                                                 # noqa: E306 - one under the other, each on a line of its own name: the column's name says it
+            near = [at.get((c.parent.title, c.row + d, c.column)) for d in (-1, 1)]
+            return any(x is not None and called(x, False) != called(c, False) for x in near) and bool(self.over(self.new_cells.get(id(c)) or c))
+        ps = _spans([(c, called(c, tall(c))) for c in cells])
         return ", ".join(ps[:14]) + (f" and {len(ps) - 14} more" if len(ps) > 14 else "")
+
+    def over(self, cell) -> str:
+        """The heading over a cell, as it stood before the step."""
+        t, r, c = self.was.get(id(cell), ("", 0, 0))
+        g = self.lines.get((t, "col"))
+        return next((g.text(c, k).strip()[:60] for k in range(r - 1, 0, -1) if g.text(c, k)), "") if g is not None else ""
 
     def results(self) -> list:
         """The cells a reader opens the workbook for, as they stand before the step."""
@@ -2211,14 +2226,20 @@ class _Like(_Terms):
         if not filled:
             for cell, was, v in self.off:
                 if any(cell is m for m in main):
-                    raise Refused(f"{cell.parent.title}!{cell.coordinate}{self._called(cell)} would go from {_plainly(was)} to {_plainly(v)} before {self.name} has a figure, "
-                                  "so something counts or averages it already. Change that formula first, or add the lines one by one")
+                    full = next((c for c in self.new_lines() if isinstance(now.get(id(c)), (int, float)) and now[id(c)]), None)
+                    raise Refused(f"{cell.parent.title}!{cell.coordinate}{self._called(cell)} would go from {_plainly(was)} to {_plainly(v)} before {self.name} has a figure, " + (
+                        f"since {self.like} is worked out from figures that are not its own, and a copy of it would count them twice. Give {self.name} a line with a formula of its own" if full is not None else
+                        f"since something counts or averages the lines. Give the figures in `inputs`, each with the cell where {self.like} has that figure, or change that formula first"))
         b = Book(self.wb, _Values(values, self.wb))
         for i, ok in _verdicts(b, values).items():
             if held.get(i) and not ok:
                 cell = self.first[i]
                 raise Refused(f"the check {cell.parent.title}!{cell.coordinate}{self._called(cell)} would fail" + (" with the figures given" if filled else ""))
         self.blind = blind
+
+    def new_lines(self) -> list:
+        """The new one's cells that are worked out."""
+        return [self.first[i] for i, src in self.new_cells.items() if self.what[id(src)][0] == "formula"]
 
     def _ours(self, cell) -> bool:
         return id(cell) in self.new_cells
@@ -2257,6 +2278,8 @@ class _Like(_Terms):
         errs = [self.first[i] for i in self.new_cells if is_error(self.now.get(i))]
         if errs:
             out.append(f"{self.names_of(errs)} can't be worked out until the figures are there")
+        for t, cells in self.onward.items():
+            out.append(f"{self.names_of(cells)} read{'s' if len(cells) == 1 else ''} {self.kin.get(t, t)}, and {self.name} does so in the same place: change that if it should read {self.like} instead")
         if self.alone:
             out.append(f"left as they are, since they read {self.like} alone: {self.names_of(self.alone)}")
         if self.mentions:

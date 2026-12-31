@@ -289,6 +289,33 @@ def test_refused_in_one_sentence(tmp_path, why):
     assert says in refused(saved(tmp_path, make()), step)
 
 
+def test_a_line_without_a_figure_of_its_own_is_refused_and_why(tmp_path):
+    """Costs are a share of the sales: a copy of them would count the same costs twice."""
+    p = EB.make("french", tmp_path)
+    msg = refused(p, like("Charges", "Loyers"))
+    assert names_cell(msg, "Synthèse", "B1") and "twice" in msg
+
+
+def test_the_sheet_says_which_one_is_meant(tmp_path):
+    p = saved(tmp_path, _two_lists())
+    msg = edit(p, {**like(B, C), "sheet": "Model"})
+    f = formulas(p)
+    assert f["Model", "B5"] == "=B2+B3+B4" and ("Office", "A4") not in f and names_cell(msg, "Office", "A3")
+    assert "Notes" in refused(saved(tmp_path, _two_lists()), {**like(B, C), "sheet": "Notes"})
+
+
+@pytest.mark.parametrize(("book", "old", "new", "says"), [("hidden", "Asia", "Africa", {("Model", "A4"): "Revenue: Africa", ("Model", "D6"): "=SUM(D2:D5)", ("Model", "E14"): "=E12+E13"}),
+                                                          ("tracker", "Fuel", "Parking", {("By type", "A4"): "Parking", ("By type", "C4"): "=B4/$B$6", ("By type", "B6"): "=SUM(B2:B5)"}),
+                                                          ("linked", "Costs", "Rent", {("Model", "A4"): "Rent", ("Model", "C5"): "=C2+C3+C4"}),
+                                                          ("down", "Capex", "Leases", {("Plan", "E1"): "Leases", ("Plan", "F3"): "=C3+D3+E3", ("Summary", "B2"): "=Plan!F5"}),
+                                                          ("names", "Tax", "Levy", {("Inputs", "A5"): "Levy", ("Model", "C7"): "=-C5*Inputs!$B$5", ("Model", "C8"): "=C5+C6+C7"})])
+def test_in_workbooks_of_other_tests(tmp_path, book, old, new, says):
+    p = EB.make(book, tmp_path)
+    edit(p, like(old, new))
+    f = formulas(p)
+    assert {k: f.get(k) for k in says} == says
+
+
 def test_the_figures_can_be_what_keeps_an_average_whole(tmp_path):
     p = saved(tmp_path, REFUSED["an average that would move"][0]())
     edit(p, like(B, C, ("Model", "B3", 30)))
