@@ -7091,6 +7091,9 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
             exts, names = TD.asked(getattr(self, "_user_said", None) or [])
             if kind in {self._OFFICE_KIND.get(e) for e in exts} or os.path.basename(path).lower() in names:
                 return ""                                   # "raise the price there": the workbook was named before
+            cp = getattr(self, "checkpoint", None)
+            if cp is not None and cp.wrote_before(path):
+                return ""                                   # "in the model, the slides and the memo": this chat's own workbook
             return (f"\n[meshpool] The user asked for a {' and a '.join(sorted(wanted))}; this changed "
                     f"{os.path.basename(path)}. If they asked for that change too, go on. If not, make no more changes "
                     f"to it, build the {' and the '.join(sorted(wanted))}, and say in your reply what you changed in "

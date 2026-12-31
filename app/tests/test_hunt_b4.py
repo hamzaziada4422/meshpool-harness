@@ -195,3 +195,43 @@ def test_a_failed_unittest_is_not_told_as_passed_because_git_diff_ended_well():
     assert A._check_line(cmd, cmd, 0, long_diff[-600:], ids, set(ids)).endswith("(1 failure was there before this change)")
     assert A._check_line(cmd, cmd, 0, "Ran 3 tests in 0.001s\n\nOK\ndiff --git a/x b/x\n") == "Verified: unittest, 3 passed"
     assert A._check_line(f"{cmd} | tail", cmd, 0, "Ran 3 tests in 0.1s\n\nOK\n") == "Verified: unittest, 3 passed"
+
+
+# 4.1-h1: "change it in the model, the slides and the memo", and the model is a workbook this chat made
+
+EVERYWHERE = "boss says staff has to be +6% a year, like 2025. change it in the model, the slides and the memo"
+
+
+def _asked_now(folder, tmp_path, name="Corvane model.xlsx", undo=False):
+    """The note under a change of the workbook in the second turn; the first turn wrote `name`."""
+    for n in ("Corvane model.xlsx", "Bank accounts.xlsx"):
+        if n != name:
+            (folder / n).write_text("brought")
+    a = A.Agent(str(folder), profile="work", emit=lambda e: None)
+    a.checkpoint = cp = Checkpoints(str(folder), tmp_path / "store", mode="journal", shared=tmp_path / "shared")
+    cp.begin_turn("build me a 5 year model", 0, 0)
+    with cp.tool("exec_command", {"cmd": "python model.py"}):
+        (folder / name).write_text("made")
+    cp.end_turn()
+    if undo:
+        cp.revert_to_before(1)
+        (folder / name).write_text("the person's own")
+    cp.begin_turn(EVERYWHERE, 2, 2)
+    a._asked_text, a._user_said = EVERYWHERE, ["build me a 5 year model for corvane", EVERYWHERE]
+    a.messages.append({"role": "user", "content": EVERYWHERE})
+    path = str(folder / "Corvane model.xlsx")
+    with cp.tool("mcp__meshpool-office__edit_office_file", {"path": path}):
+        (folder / "Corvane model.xlsx").write_text("6%")
+    return a._scope_note("edit_office_file", {"function": {"arguments": json.dumps({"path": path, "operations": []})}})
+
+
+def test_the_workbook_this_chat_made_is_no_side_job(folder, tmp_path):
+    assert _asked_now(folder, tmp_path) == ""
+
+
+def test_a_workbook_the_person_brought_and_never_asked_to_change_still_is(folder, tmp_path):
+    assert "make no more changes" in _asked_now(folder, tmp_path, name="Plan.xlsx")       # changed in this turn only
+
+
+def test_a_turn_that_was_undone_does_not_make_the_file_the_chats_own(folder, tmp_path):
+    assert "make no more changes" in _asked_now(folder, tmp_path, undo=True)

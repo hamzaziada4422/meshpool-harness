@@ -1329,6 +1329,15 @@ class Checkpoints:
                 for p in self.turn_written() or []:
                     out.setdefault(p, "modified")
         return sorted(out.items())
+
+    def wrote_before(self, path) -> bool:
+        """An earlier turn of this chat made or changed the file at this path. Not what another chat may have done, and not a
+        turn that was undone (its record is gone)."""
+        rel = _rel_in_root(self.root, path)
+        with self._lk:
+            return bool(rel) and any(c["path"] == rel and c.get("status") != "deleted" and not c.get("ambiguous")
+                                     for t in self._load()["turns"] if self._done(t) for c in t.get("changed") or [])
+
     def turn_removed(self) -> list[str]:
         """The files (relative paths) that a step of the newest turn deleted or moved away and that are not there: one from
         before the turn, or one it had made. Not one it tried to write and never did. [] when no record can tell."""
