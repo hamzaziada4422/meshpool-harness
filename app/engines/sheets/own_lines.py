@@ -584,7 +584,7 @@ class _Sheets:
             for scale in self.scales:
                 if (f := self.factor(r, scale)) != 1:
                     at += 1
-                    ws.cell(at, 4, "One unit of this report in the unit of the template" + (f", where that is {called(r.fin.currency, scale)}" if len(self.scales) > 1 else ""))
+                    ws.cell(at, 4, "One unit of this report in " + (called(r.fin.currency, scale) if len(self.scales) > 1 else "the unit of the template"))
                     B.input_cell(ws, f"E{at}", f, "General")
                     self.unit_at[id(r), scale] = f"$E${at}"
             for x in r.lines:
