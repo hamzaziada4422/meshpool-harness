@@ -2960,8 +2960,9 @@ _CUR_NAMED = re.compile(r"[$€£¥]|\b(?!(?:" + _CUR_WORDS + r")\b)(?:" + _CUR_
 
 def _chart_says_nothing_new(page):
     """A bars chart of one or two bars, or whose every value already stands in a table or the headline figures."""
-    charts = [given for kind, _, given in page.made if kind == "bars"]
-    if not charts:
+    charts = [given for kind, _, given in page.made if kind == "bars"
+              and not any(isinstance(v, (list, tuple)) for vs in (given.get("series") or {}).values() for v in vs)]          # ranges are the comparison
+    if not charts or any(kind == "panel" for kind, *_ in page.made):         # a panel says why: that is not in the figures
         return False
     rank = re.compile(r"(?:#|rank(?:ing)?|position|place)\.?", re.I)
     rank_series = {name for chart in charts for name in chart.get("series") or {} if rank.fullmatch(_plain(name).strip())}
