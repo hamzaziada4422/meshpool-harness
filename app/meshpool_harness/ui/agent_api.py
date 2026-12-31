@@ -888,6 +888,8 @@ class Session:
     _after_stop = None         # messages sent once Stop was pressed: they run as their own turn (list, made lazily)
     _retry_open = False        # a retry notice is showing: the next good model event resolves it
     _undo_token = None         # the turn an Undo / Rewind holds: a message sent meanwhile waits in the queue
+    _offered = frozenset()                     # the stopped builds whose finished part was offered (stop_now.offer)
+    _sweeping = None                           # the turn whose programs a Stop ends once it is over (stop_now.after)
     _left, _leaving = frozenset(), None        # the turns Stop now went on without, and the one it is ending (stop_now.py)
     _stop_at = (None, 0.0)     # the turn Stop was pressed for, and when
     _at, new_agent, _folder_hangs = {}, None, False      # where the current turn began; the next agent after such a turn
@@ -2205,7 +2207,7 @@ class Session:
                     # ACP agents (Hermes, the subscriptions) can merge the cancelled message into the new one and
                     # carry on with the old task. Say plainly that it was stopped; hidden in the chat (after \u200b).
                     text = text + self._STOPPED_NOTE
-                self.stop()
+                self.stop(programs=False)
                 with self.lock:
                     same = self._turn_id == tok and getattr(self, "state", "idle") in _BUSY
                     if same:
@@ -4893,9 +4895,10 @@ class Session:
         from meshpool_harness import chat_rewind as CR
         return CR.fork(self.id, CR.message_for_event(self, int(event_index)), session=self)
 
-    def stop(self, going_on=None, now: bool = False):
+    def stop(self, going_on=None, now: bool = False, programs: bool = True):
         """Stop the turn. going_on: the turn Try again stops to carry on from it (ui/carry_on.py). now: do not wait for
-        the step it is in; the chat is ready in seconds (ui/stop_now.py)."""
+        the step it is in; the chat is ready in seconds (ui/stop_now.py). programs=False: what it left running in the
+        background goes on (the person added a message and the work continues)."""
         self._going_on = going_on
         gs = self.gs
         if gs and gs.get("auto") and gs.get("status") in ("drafting", "review") and not gs.get("turns"):
@@ -4925,6 +4928,8 @@ class Session:
             p["ev"].set()
         if now:
             SN.press(self)
+        elif programs and going_on is None and not getattr(self.agent, "keep_builds", False):
+            SN.after(self)
 
     def set_mode(self, mode: str, save: bool = True):
         """Change the access mode. save=False is for this run only: the chat's stored mode stays as it was."""

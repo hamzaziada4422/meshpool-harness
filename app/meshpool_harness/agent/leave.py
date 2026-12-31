@@ -37,6 +37,18 @@ def _helpers(agent) -> list:
             for c in list(d.children.values()) if c.get("agent") is not None]
 
 
+def still_running(agent, since: float, until: float | None = None) -> list[str]:
+    """The names of the programs of this turn that could not be ended (one that runs as another user, one that hangs on a drive)."""
+    from meshpool_harness import proctree
+    out = []
+    for a in [*_helpers(agent), agent]:
+        try:
+            out += [f"{p.name()} ({p.pid})" for p in proctree.started_in(a.ws.__dict__.get("_scratch_dir") or "", since, until)]
+        except Exception as e:  # noqa: BLE001 - it has just ended, or it can't be read
+            swallowed(e, "agent.leave.still_running")
+    return out
+
+
 def end_programs(agent, since: float, until: float | None = None) -> None:
     """End every program this agent started between since and until, with everything those started: a command, one it
     moved to the background, one that left its command's group, and a LibreOffice. What an earlier turn started (the
@@ -50,7 +62,7 @@ def end_programs(agent, since: float, until: float | None = None) -> None:
                 runs = e["p"].poll() is None or ("th" not in e and "end" not in e)       # (or only what it started runs)
                 if runs and since <= e["t0"] < (until or e["t0"] + 1):
                     proctree.kill_tree(e["p"])
-            own = ws.__dict__.get("_scratch_dir")        # every command has it as its temporary folder
+            own = ws.__dict__.get("_scratch_dir")        # every command has it as its temporary folder, and holds a file in it open
             if own:
                 proctree.kill_started_in(own, since, until)
                 lo_shared.end_for(own, since, until)

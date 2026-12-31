@@ -251,6 +251,9 @@ class TermFrontend:
             end = time.time() + 8
             while s.state in ("working", "waiting") and time.time() < end:
                 time.sleep(0.1)
+        for th in threading.enumerate():                     # what it left running ends too, before this process may
+            if th.name == f"stop-programs-{getattr(s, 'id', '')}":
+                th.join(4.0)
 
     # -- the result of a headless run
     def reply(self) -> str:

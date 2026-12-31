@@ -236,16 +236,61 @@ def _began(p) -> float:
         return p.create_time()
 
 
-def kill_started_in(folder: str, since: float, until: float | None = None) -> list[int]:
-    """End every program whose own temporary folder is `folder` and that started between since and until, wherever it is
-    now: one that left its command's group (setsid, nohup, a daemon) has no parent link to find it by. A program that
-    started earlier goes on, and so does what it starts. Returns the ids it ended."""
+MARK = ".meshpool-run"       # a file every command of a chat holds open, in the chat's temporary folder
+
+
+def mark_kw(folder) -> dict:
+    """Popen keyword arguments that let the program hold the chat's mark open (POSIX). What it starts holds it too, also with an
+    emptied environment, a temporary folder of its own or a session of its own. Close "pass_fds" with unmark after the start."""
+    if os.name == "nt" or not folder:                        # Windows: the command's job has everything it ever started
+        return {}
+    try:
+        return {"pass_fds": (os.open(os.path.join(folder, MARK), os.O_RDONLY | os.O_CREAT | os.O_CLOEXEC, 0o600),)}
+    except OSError:
+        return {}
+
+
+def unmark(kw: dict) -> None:
+    for fd in kw.get("pass_fds", ()):
+        os.close(fd)
+
+
+def _of(p, folder: str) -> bool:
+    """This program was started by a command whose temporary folder is `folder`: it has that folder in its environment, or holds
+    the mark in it open."""
+    try:
+        if p.environ().get("TMPDIR") == folder:
+            return True
+    except (_psutil.Error, OSError):
+        pass
+    if os.name == "nt":
+        return False
+    mark = os.path.join(folder, MARK)
+    try:
+        fds = f"/proc/{p.pid}/fd"
+        if os.path.isdir("/proc/self/fd"):
+            for n in os.listdir(fds):
+                try:
+                    if os.readlink(f"{fds}/{n}").removesuffix(" (deleted)") == mark:
+                        return True
+                except OSError:                              # closed meanwhile
+                    continue
+            return False
+        return any(os.path.realpath(f.path) == os.path.realpath(mark) for f in p.open_files())
+    except (_psutil.Error, OSError):
+        return False
+
+
+def started_in(folder: str, since: float, until: float | None = None) -> list:
+    """The programs (psutil) that commands with the temporary folder `folder` started between since and until, wherever they are
+    now: one that left its command's group (setsid, nohup, a daemon) has no parent link to find it by. Not a program
+    that started earlier, nor what that one starts."""
     if _psutil is None or not folder:
         return []
     old, new = set(), []
     for p in _psutil.process_iter():
         try:
-            if p.pid == os.getpid() or "TMPDIR" not in (env := p.environ()) or env["TMPDIR"] != folder:
+            if p.pid == os.getpid() or not _of(p, folder) or p.status() == _psutil.STATUS_ZOMBIE:
                 continue
             at = _began(p)
             if at < since - 0.03:
@@ -261,12 +306,21 @@ def kill_started_in(folder: str, since: float, until: float | None = None) -> li
         except OSError:
             return 0
     groups = {group(i) for i in old} - {0}
-    ended = []
+    out = []
     for p in new:
         try:
-            up = {x.pid for x in p.parents()}
-            if up & old or group(p.pid) in groups:
-                continue
+            if not ({x.pid for x in p.parents()} & old or group(p.pid) in groups):
+                out.append(p)
+        except (_psutil.Error, OSError):
+            continue
+    return out
+
+
+def kill_started_in(folder: str, since: float, until: float | None = None) -> list[int]:
+    """End every program of started_in, with what it started. Returns the ids it ended."""
+    ended = []
+    for p in started_in(folder, since, until):
+        try:
             for k in [*p.children(recursive=True), p]:
                 k.kill()
                 ended.append(k.pid)

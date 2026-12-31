@@ -6,7 +6,7 @@ import signal
 import pytest
 
 from test_stop_hangs_up import serve  # noqa: F401
-from test_stop_now import READY, _call, _gone, _pids, _running, chat, posix  # noqa: F401
+from test_stop_now import READY, _call, _gone, _pids, _running, _said, chat, posix  # noqa: F401
 from test_ws09_turns import A, idle, mk, wait_for  # noqa: F401
 
 pytestmark = posix
@@ -86,3 +86,45 @@ def test_nothing_writes_to_a_file_of_the_person_after_stop(chat, tmp_path, now):
         for p in pids:
             if _running(p):
                 os.kill(p, signal.SIGKILL)
+
+
+def test_a_program_of_an_earlier_turn_goes_on_after_stop(chat, tmp_path):  # noqa: F811
+    """The preview server the person asked for an hour ago is not part of the turn they stop now."""
+    f, g = tmp_path / "server", tmp_path / "script"
+    run = "sh -c 'echo $$ >> \"{f}\"; exec sleep 300' >/dev/null 2>&1 & echo started"
+    s = chat(("bash", {"command": run.format(f=f)}), ("bash", {"command": run.format(f=g) + "; sleep 30"}))
+    s.send("Start the server")
+    wait_for(lambda: _said(s, "turn_end") and s.state == "idle", 20, "the first turn")
+    server = _pids(f, 1)
+    s.send("Start the script")
+    mine = _pids(g, 1)
+    s.stop()
+    try:
+        idle(s, READY)
+        assert _gone(mine) == [] and all(map(_running, server))
+    finally:
+        for p in [*server, *mine]:
+            if _running(p):
+                os.kill(p, signal.SIGKILL)
+
+
+def test_a_program_that_cannot_be_ended_is_named(chat, tmp_path, monkeypatch):  # noqa: F811
+    from meshpool_harness.agent import leave
+    monkeypatch.setattr(leave, "end_programs", lambda *a, **k: None)       # as for one that runs as another user
+    s, pids = _start(chat, tmp_path, "an emptied environment")
+    s.stop()
+    try:
+        idle(s, READY)
+        wait_for(lambda: any(str(pids[0]) in str(e.get("text")) for e in s.events), 15, "the line that names it")
+    finally:
+        os.kill(pids[0], signal.SIGKILL)
+
+
+def test_a_message_sent_into_the_work_ends_no_program(chat, tmp_path):  # noqa: F811
+    s, pids = _start(chat, tmp_path, "plain setsid")
+    s.stop(programs=False)                                     # what sending a message into a running turn does
+    try:
+        idle(s, READY)
+        assert _gone(pids, 3) == pids
+    finally:
+        os.kill(pids[0], signal.SIGKILL)

@@ -5,6 +5,9 @@ its children, never got there, and the chat said "Stopping" for as long. Stop no
 this turn and the builds of this chat (agent/leave.py), and gives the turn a moment. Then the chat goes on without it:
 the turn's token is taken away, so nothing it does later counts, and the chat gets a new agent from what was said.
 
+After any Stop, no program that the turn started runs on: a server or a script left in the background went on writing to the
+person's files while the page said "Stopped". One that can't be ended is named in the chat.
+
 After any Stop, a build that had finished a part says so in the chat, and offers it as a draft. Nothing is put in the
 person's folder before they press that."""
 from __future__ import annotations
@@ -60,9 +63,39 @@ def _end(s, tok: int, agent, since: float) -> None:
         agent.left = True                                    # never shared with the next turn, whatever failed
         s._end_turn(s._leaving, True)
     if not outside:
-        for wait in (0, 1.0):                                # and what was just starting when it was ended
-            time.sleep(wait)
-            LV.end_programs(agent, since, until)
+        _sweep(s, agent, since, until)
+
+
+def after(s) -> None:
+    """The person pressed Stop: once the turn is over, what its commands left running ends too."""
+    with s.lock:
+        tok = s._turn_id
+        if s.state not in ("working", "waiting") or s._sweeping == tok or s.harness.get("type") in ("acp", "pi"):
+            return
+        s._sweeping = tok
+        agent, since = s.agent, s.t_turn
+
+    def wait():
+        while True:
+            with s.changed:
+                if s._leaving is not None and s._leaving >= tok:
+                    return                                   # Stop now took over
+                if s._turn_id != tok or s.state not in ("working", "waiting"):
+                    until = s.t_turn if s._turn_id != tok else time.time()
+                    break
+                s.changed.wait(0.25)
+        _sweep(s, agent, since, until)
+    threading.Thread(target=wait, daemon=True, name=f"stop-programs-{s.id}").start()
+
+
+def _sweep(s, agent, since: float, until: float) -> None:
+    for wait in (0, 1.0):                                    # and what was just starting when it was ended
+        time.sleep(wait)
+        LV.end_programs(agent, since, until)
+    time.sleep(0.2)
+    left = LV.still_running(agent, since, until)
+    if left:
+        s.emit({"type": "status", "text": _words("stop.runs_on", names=", ".join(left[:5]))})
 
 
 def _over(s, tok: int, agent, since: float, secs: float) -> bool:
@@ -212,8 +245,11 @@ def builds(s) -> list[dict]:
 
 
 def offer(s, were: list[dict]) -> None:
-    """Say what each stopped build has to show, once it has stopped."""
+    """Say what each stopped build has to show, once it has stopped, and once only: Stop and then Stop now is one Stop."""
     from meshpool_harness.agent import office_jobs as OJ
+    with s.lock:
+        were = [r for r in were if r["id"] not in s._offered]
+        s._offered = s._offered | {r["id"] for r in were}
 
     def look():
         left, end = {r["id"] for r in were}, time.time() + 30
@@ -230,6 +266,10 @@ def offer(s, were: list[dict]) -> None:
         threading.Thread(target=look, daemon=True, name="meshpool-stopped-part").start()
 
 
+def _names(good: list[dict]) -> list[dict]:
+    return [{"path": g["path"], "name": g["name"]} for g in good]
+
+
 def keep(s, jid: str) -> None:
     """Keep it as a draft: the stopped build's part goes into the person's folder, and gets its card."""
     from meshpool_harness import job_notices as JN
@@ -243,7 +283,7 @@ def keep(s, jid: str) -> None:
         if not good:
             raise ValueError(_words("stop.keep_none"))
         s.emit({"type": "files", "files": [dict(g, new=True) for g in good], "broken": [], "missing": []})
-        s.emit({"type": "stopped_part", "job": jid, "kept": True})
+        s.emit({"type": "stopped_part", "job": jid, "kept": True, "files": _names(good)})
         return
     rec = next((r for r in OJ._records(s.id) if r.get("id") == jid), None)
     if rec is None or jid not in OJ.JOBS and not OJ.revive(rec) or not OJ._as_is(jid):
@@ -254,7 +294,7 @@ def keep(s, jid: str) -> None:
     if not good:
         raise ValueError(why or _words("stop.keep_none"))
     s.emit({"type": "files", "files": [dict(g, new=True) for g in good], "broken": [], "missing": []})
-    s.emit({"type": "stopped_part", "job": jid, "kept": True})
+    s.emit({"type": "stopped_part", "job": jid, "kept": True, "files": _names(good)})
     AA._NOTICED.add(jid)                                     # no "Your deck is ready": they just pressed it
     JN.post(s.id, jid, rec.get("engine", ""), True, "the user kept its finished part as a draft",      # for the agent's next turn
             [g["abs"] for g in good])

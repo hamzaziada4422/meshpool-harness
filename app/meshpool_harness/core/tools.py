@@ -2428,9 +2428,13 @@ class Workspace:
         import signal
         self._still_on()
         kw = {"creationflags": 0x00000200 | 0x08000000 | _held()} if os.name == "nt" else {"start_new_session": True}
-        p = subprocess.Popen(args, shell=shell, cwd=cwd or self.root, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                             stdin=subprocess.DEVNULL if not stdin_pipe else subprocess.PIPE, text=True, errors="replace",
-                             encoding=encoding, **kw)
+        kw.update(held := _proctree.mark_kw(self.__dict__.get("_scratch_dir")))
+        try:
+            p = subprocess.Popen(args, shell=shell, cwd=cwd or self.root, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                                 stdin=subprocess.DEVNULL if not stdin_pipe else subprocess.PIPE, text=True, errors="replace",
+                                 encoding=encoding, **kw)
+        finally:
+            _proctree.unmark(held)
         _BG_ALL.add(p)                                   # killed at exit too if this process ends mid-command
         _confine(p)                                      # Windows: a memory ceiling for this command and its children
         box: dict = {}
@@ -2766,9 +2770,13 @@ class Workspace:
         # Git Bash and PowerShell (with its OutputEncoding set) write UTF-8 on Windows, as in _run: the locale's code
         # page (cp1252) turned every non-ASCII character of a dev server's output into mojibake
         self._still_on()
-        p = subprocess.Popen(args, shell=shell, cwd=self.root, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                             stdin=subprocess.DEVNULL, text=True, errors="replace",
-                             encoding="utf-8" if os.name == "nt" else None, **kw)
+        kw.update(mark := _proctree.mark_kw(self.__dict__.get("_scratch_dir")))
+        try:
+            p = subprocess.Popen(args, shell=shell, cwd=self.root, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                                 stdin=subprocess.DEVNULL, text=True, errors="replace",
+                                 encoding="utf-8" if os.name == "nt" else None, **kw)
+        finally:
+            _proctree.unmark(mark)
         _BG_ALL.add(p)
         _confine(p)
         n = self.__dict__["_bg_n"] = self.__dict__.get("_bg_n", 0) + 1

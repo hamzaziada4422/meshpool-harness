@@ -330,6 +330,22 @@ def test_finished_slides_are_offered_and_nothing_is_put_in_the_folder(chat, hung
     assert len(list((tmp_path / "proj").rglob("*.pptx"))) == 1
 
 
+@pytest.mark.parametrize("gap", [0.0, 0.7])
+def test_stop_and_then_stop_now_offer_the_part_once(chat, hung, build, gap):
+    s = chat(("read_file", {"path": "network/ledger.csv"}))
+    build(s.id, SLIDES)
+    s.send("Read the ledger")
+    assert hung.inside.wait(20)
+    s.stop()
+    time.sleep(gap)
+    s.stop(now=True)
+    s.stop(now=True)
+    idle(s, READY)
+    wait_for(lambda: _said(s, "stopped_part"), 15, "the offer")
+    time.sleep(1.5)
+    assert len(_said(s, "stopped_part")) == 1
+
+
 @pytest.mark.parametrize("slides,request_", [((), "A deck on the water cycle"),
                                              (SLIDES, "[revise deck: plan.pptx] A shorter title on slide 3")],
                          ids=["no slide yet", "a deck being changed"])
