@@ -2091,8 +2091,12 @@ class Page:
         stacked: True, or "100%" for the share each part has in its column, worked out here from the amounts.
         mark: up to five names to bring out: "2025", a series, or ("2025", "Rent") for one bar of a group or one part of a stack.
         split=True: a small chart for each series, up to twelve, all on one scale. Returns the list of them.
+        A range is a pair: {"Value": [(167, 211), (178, 222)], "Offer": [176, 176]}. It lies from the one to the other, and a series
+        that never changes is a dashed line across all of them.
         With a panel on the page they get numbers, and the panel's points the same ones."""
         title, names = self._said(title), self._said(list(names))
+        if any(isinstance(v, (tuple, list)) for vs in dict(series).values() for v in vs):
+            return self._ranges(box, names, dict(series), title, fmt, mark if highlight is None else highlight)
         series = self._plotted("bars", names, series, title, fmt)
         old = highlight is not None                          # the name of mark= in the scripts of before: it takes no number
         mark = self._said(highlight if old else mark)
@@ -2178,6 +2182,142 @@ class Page:
             ends = [self._bar_end(bars, k, stacked, j, i, say, over) for j, i in marks]
             self._mark([" ".join(str(x) for x in (*(names[j:j + 1] if j is not None else ()), *(asked[i:i + 1] if i is not None else ()))) for j, i in marks],
                        lambda numbers: self._numbers_beside(ch, names, bars[:k], numbers, ends, plot.gap_width, say, stacked) if across else self._numbers_over(ch, names, bars, k, numbers, ends, stacked))
+        return ch
+
+    def _ranges(self, box, names, series, title, fmt, mark):
+        """Lying bars from one figure to another. Both ends are real series over each other, the low one on top in the colour of the page,
+        so that each end is what the workbook says and "Edit data" moves the bar. The dashed lines are laid over the chart, as a line
+        that stands upright is none of the kinds a chart of lying bars can hold."""
+        own = [n for n, vs in series.items() if any(isinstance(v, (tuple, list)) for v in vs)]
+        if len(own) > 1:
+            raise ValueError(f'p.bars(): "{own[0]}" and "{own[1]}" both hold ranges, and a row has room for one: give each a chart of its own')
+        (what,), rows, flat = own, len(names), [n for n in series if n not in own]
+        _as_long(names, {what: series[what]})
+        for name, v in zip(names, series[what]):
+            if v is not None and (not isinstance(v, (tuple, list)) or len(v) != 2 or None in v):
+                raise ValueError(f'p.bars(), "{what}" for "{" ".join(str(name).split())}": a range is two figures, (167, 211), or None for a gap')
+        drawn = {n: self._plotted("bars", names, {n: [v for v in series[n] if v is not None]}, title, fmt) for n in flat}
+        limits = {n: vs for got in drawn.values() for n, vs in got.items()}
+        for n, vs in limits.items():
+            if not vs or len(set(vs)) > 1:
+                raise ValueError(f'p.bars(): "{n}" stands beside ranges, so it is a line across all of them: give it one figure, [176] * {rows}')
+        (what, ends), = self._plotted("bars", [n for n in names for _ in (0, 1)], {what: [x for v in series[what] for x in (v or (None, None))]}, title, fmt).items()
+        pairs = [None if a is None else (a, b) for a, b in zip(ends[::2], ends[1::2])]
+        mark = self._said(mark)
+        self.made.append(("bars", box, {"title": title, "names": list(names), "series": {what: pairs, **limits}, "mark": mark, "stacked": False, "split": False}))
+        lows, highs = ([None if v is None else end(v) for v in pairs] for end in (min, max))
+        for name, v in zip(names, pairs):
+            if v and v[0] == v[1]:
+                self.fault(f'the range of "{" ".join(str(name).split())}" starts and ends at {v[0]:g}: give both of its ends')
+        limits = {n: float(vs[0]) for n, vs in limits.items()}
+        fmt = fmt or _fits_all({"": [v for v in [*lows, *highs, *limits.values()] if v is not None]})
+        say = fmt.format if "{" in fmt else lambda v: _say(_finer(fmt, v), v)
+        arab = bool(re.search(r"[\u0600-\u06ff]", str(what)))
+        said = [f"{what}{'، ' if arab else ', '}{x}" for x in (("الأعلى", "الأدنى") if arab else ("high", "low"))]
+        ch = self._chart(box, XL_CHART_TYPE.BAR_CLUSTERED, names, {said[0]: highs, said[1]: lows}, title, fmt, legend=False)
+        part, plot, va = self._part_of(ch), ch.plots[0], ch.value_axis
+        frame = next(x for x in part.shapes if x.name == "Chart")
+        if limits:
+            told = frame._element.nvGraphicFramePr.cNvPr
+            told.set("descr", (told.get("descr") + "; " + "; ".join(f"{n}: {v:g}" for n, v in limits.items()))[:900])
+        marks = self._marked(mark, names, [what, *limits], [highs])
+        plot.gap_width, plot.overlap = 70, 100
+        va.visible, va.crosses = False, XL_AXIS_CROSSES.MINIMUM
+        ch.category_axis.reverse_order = True
+        ch.category_axis.format.line.fill.background()
+        loud, high, low = {j for j, _ in marks if j is not None}, *plot.series
+        inks = [next(c for c in ((MUTED if loud and j not in loud else MAIN), DARK, INK) if not self._swallowed(c)) for j in range(rows)]
+        for s, where in ((high, XL_LABEL_POSITION.OUTSIDE_END), (low, XL_LABEL_POSITION.INSIDE_END)):
+            s.invert_if_negative = False
+            s.format.fill.solid()
+            s.format.fill.fore_color.theme_color = PAPER if s is low else inks[0]
+            _labels(s, fmt, where, INK)
+        for j, color in enumerate(inks):
+            _solid(high.points[j].format.fill, color)
+        lines, dots = {}, []                                 # the group of each limit, and the circles
+
+        def show(numbers):
+            group = self.slide.shapes.add_group_shape()
+            group.name = "Marks"
+            part.shapes.append(group)
+            dots.extend((_number_dot(group.shapes, n, self.deck._on(DARK)), j, i) for n, (j, i) in zip(numbers, marks))
+
+        def place(b):
+            for group in lines.values():
+                part.shapes.remove(group)
+                group._element.getparent().remove(group._element)
+            lines.clear()
+            ring, gap = _ring() / 72, 0.1
+            words = {n: f"{n} {say(v)}" for n, v in limits.items()}
+            more = {n: 1.15 * ring * sum(1 for _, j, i in dots if j is None and i == 1 + k) for k, n in enumerate(limits)}
+            size = {n: _wide(w, LABEL, True) + 0.05 + more[n] for n, w in words.items()}
+            over = max(_high(LABEL), ring if any(more.values()) else 0) + 0.06 if limits else 0.05
+            left = min(0.4 * b.w, max((_wide(bit, LABEL) for n in names for bit in str(n).split("\n")), default=0) + 0.15)
+            wide, tall = b.w - left - 0.05, b.h - over - 0.05
+            at_row = {j: sum(1 for _, x, i in dots if (0 if x is None else x) == j and (x is not None or i == 0)) for j in range(rows)}
+            wordy = [(None if v is None else _wide(say(v), LABEL) + gap) for v in highs], [(None if v is None else _wide(say(v), LABEL) + gap) for v in lows]
+            held = [(v, w + 1.2 * ring * at_row[j], 1) for j, (v, w) in enumerate(zip(highs, wordy[0])) if v is not None]
+            held += [(v, w, -1) for v, w in zip(lows, wordy[1]) if v is not None] + [(v, 0.05, s) for v in limits.values() for s in (1, -1)]
+            start, stop = _hold(held, wide, None)
+            va.minimum_scale, va.maximum_scale = start, stop
+            _pin(ch, left / b.w, over / b.h, wide / b.w, tall / b.h)
+
+            def x(v):
+                return (v - start) / (stop - start) * wide
+            cuts = [x(v) for v in limits.values()]
+            broken = set()                                   # (row, limit): the dashed line leaves a gap for a figure
+            tops = {}
+            for j, (lo, hi) in enumerate(zip(lows, highs)):
+                if hi is None:
+                    continue
+                room = {}
+                for s, v, w, out in ((high, hi, wordy[0][j], 1), (low, lo, wordy[1][j], -1)):
+                    beside, inside = sorted((x(v), x(v) + out * w)), sorted((x(v), x(v) - out * w))
+                    cut = [k for k, c in enumerate(cuts) if beside[0] - 0.03 < c < beside[1] + 0.03]
+                    free = w + sum(room.values()) <= x(hi) - x(lo) and not any(inside[0] - 0.03 < c < inside[1] + 0.03 for c in cuts)
+                    inner = bool(cut) and free
+                    if inner:
+                        room[out] = w
+                    elif cut:
+                        broken.update((j, k) for k in cut)
+                    lab = s.points[j].data_label
+                    lab.position = (XL_LABEL_POSITION.INSIDE_END if out > 0 else XL_LABEL_POSITION.OUTSIDE_END) if inner else XL_LABEL_POSITION.OUTSIDE_END if out > 0 else XL_LABEL_POSITION.INSIDE_END
+                    _own_label(lab, _finer(fmt, v))
+                    lab.font.color.theme_color = self.deck._on(inks[j]) if inner else INK
+                tops[j] = x(hi) + (0.04 if 1 in room else wordy[0][j])
+            spots = sorted((x(v), n) for n, v in limits.items())
+            if sum(size.values()) > b.w:
+                self.fault(f"the names of the lines ({', '.join(limits)}) don't fit side by side over the chart: shorten them or draw fewer")
+            for (c, n), to in zip(spots, _side_by_side([(c, size[n]) for c, n in spots], -left, wide + 0.05)):
+                group = lines[n] = self.slide.shapes.add_group_shape()
+                group.name = f"{n} line"
+                part.shapes.append(group)
+                k, row, foot = list(limits).index(n), tall / rows, 0.0
+                for j in [*(j for j in range(rows) if (j, k) in broken), rows]:                          # from gap to gap
+                    end = tall if j == rows else (j + 0.5) * row - 0.6 * _high(LABEL)
+                    if end - foot > 0.02:
+                        _hairline(group.shapes, b.x + left + c, b.y + over + foot, b.x + left + c, b.y + over + end, True)
+                    foot = (j + 0.5) * row + 0.6 * _high(LABEL)
+                own_wide = size[n] - more[n]
+                near = b.x + left + to - size[n] / 2
+                self._tag(group.shapes, Box(near, b.y, own_wide, _high(LABEL)), words[n], True)
+                for q, (dot, *_) in enumerate(d for d in dots if d[1] is None and d[2] == 1 + k):
+                    _place(dot, Box(near + own_wide + 1.15 * ring * q, b.y + (_high(LABEL) - ring) / 2, ring, ring))
+                group._element.recalculate_extents()
+            for dot, j, i in dots:
+                if j is None and i:
+                    continue
+                j = 0 if j is None else j
+                at = tops[j] + 0.03
+                while any(at - 0.04 < c < at + ring + 0.04 for c in cuts):                            # past the line, not on it
+                    at = min(c for c in cuts if at - 0.04 < c < at + ring + 0.04) + 0.05
+                _place(dot, Box(b.x + left + at, b.y + over + (j + 0.5) * tall / rows - ring / 2, ring, ring))
+                tops[j] = at + ring
+            if dots:
+                next(x for x in part.shapes if x.name == "Marks")._element.recalculate_extents()
+        self._after(part, place)
+        if marks:
+            self._mark([" ".join(str(x) for x in (*(names[j:j + 1] if j is not None else ()), *([what, *limits][i:i + 1] if i is not None else ()))) for j, i in marks], show)
         return ch
 
     def _as_shares(self, names, series, title, fmt):
@@ -3981,7 +4121,7 @@ def _more_than_the_only_loser(page):
         if kind == "bars":
             for name, vals in (given.get("series") or {}).items():
                 if _RESULT.search(f"{given.get('title') or ''} {name}") and _same_year(title, name):
-                    pairs.append([(str(n), v is not None and v < 0) for n, v in zip(given["names"], vals)])
+                    pairs.append([(str(n), v is not None and (max(v) if isinstance(v, tuple) else v) < 0) for n, v in zip(given["names"], vals)])          # of a range both ends
         elif kind == "table" and given.get("rows"):
             head, *rows = [[str(c) for c in r] for r in given["rows"]]
             pairs = [[(r[0], bool(_BELOW.match(r[i]))) for r in rows if i < len(r)] for i, h in enumerate(head) if i and _RESULT.search(h) and _same_year(title, h)]

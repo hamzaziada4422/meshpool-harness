@@ -275,3 +275,117 @@ def test_thirteen_small_charts_and_a_stack_of_them_are_told(tmp_path):
         _exhibit(tmp_path, "bars", YEARS, MIX, stacked=True, split=True)
     slide, faults, _ = _exhibit(tmp_path, "bars", YEARS, {"Cost": [1, 2, 3, 4]}, split=True)                                  # one series is one chart
     assert faults == [] and len(charts(slide)) == 1
+
+
+# ------------------------------------------------------------------------------------------------------------------ ranges
+PAIRS = {"Value": [(167, 211), (178, 222), (172, 214)], "Offer": [176] * 3}
+ROWS = ["Listed peers", "Past deals", "Cash flow"]
+
+
+
+def _lines(slide):
+    """{name of the group: (its connectors, its words)}"""
+    return {sh.name: ([x for x in sh.shapes if x._element.tag == qn("p:cxnSp")], " ".join(x.text_frame.text for x in sh.shapes if x.has_text_frame))
+            for sh in slide.shapes if sh.shape_type == 6 and sh.name.endswith(" line")}
+
+
+def _dark(**look):
+    """A deck on a dark ground, as a template of the person's gives it: ink is light, paper is dark."""
+    from lxml import etree
+    from pptx.opc.constants import RELATIONSHIP_TYPE as RT
+    d = Deck(colors={"ink": "F1F4F5", "dark": "CFE3E0", "tint": "26323A", "main": "59B8AE", "muted": "7D8A90", "soft": "9FB0B6"}, **look)
+    d._paper = "141B22"
+    part = d.prs.slide_master.part.part_related_by(RT.THEME)
+    root = etree.fromstring(part.blob)
+    light = root.find(".//" + qn("a:lt1"))
+    light.clear()
+    etree.SubElement(light, qn("a:srgbClr")).set("val", d._paper)
+    part._blob = etree.tostring(root, xml_declaration=True, encoding="UTF-8", standalone=True)
+    return d
+
+
+@pytest.mark.parametrize("pairs,limits", [
+    ([(0.4, 0.9), (0.2, 1.3), (0.7, 0.8)], {"Offer": [0.75] * 3}), ([(1.2e9, 9e9), (0.1, 4e9), (3e9, 3.1e9)], {}), ([(0, 5), (0, 9), (0, 3)], {"Offer": [4] * 3}),
+    ([(167, 211), (167, 222), (167, 214)], {"Offer": [167] * 3}), ([(-9, -2), (-5, -4), (-8, -1)], {"Plan": [-3] * 3}), ([(167, 211), None, None], {"Offer": [176]}),
+    ([(174, 178), (175, 177), (160, 230)], {"First offer": [176] * 3, "Second offer": [179] * 3})],
+    ids=["shares", "billions", "from nothing", "one foot", "all below zero", "gaps", "narrow and two lines"])
+@pytest.mark.parametrize("look", SIDES, ids=IDS)
+def test_ranges_of_every_kind_say_both_ends(tmp_path, pairs, limits, look):
+    slide, faults, remarks = _exhibit(tmp_path, "bars", ROWS, {"Value": pairs, **limits}, title="Value of the company, EUR m", **look)
+    chart = charts(slide)[0]
+    assert (_full(faults), _full(remarks)) == ([], [])
+    assert [r[1:] for r in workbook(chart)[1:]] == [[p and max(p), p and min(p)] for p in pairs]
+    got = [round(i.value / 1e6, 6) for i in _slide_items(_prs(slide)) if i.where.startswith('chart "')]
+    ends = [round(float(x), 6) for p in pairs if p for x in p]
+    assert set(got) == set(ends) and (len(got) == len(ends) or len({p[0] for p in pairs}) == 1)          # one low end for all is read once
+    assert {n[:-5] for n in _lines(slide)} == set(limits) and off_the_page(_prs(slide)) == [] and words_over_words(slide) == []
+    x, _, w, _ = pinned(chart)
+    frame, axis = named(slide, "Chart")[0], chart.value_axis
+    for name, vs in limits.items():
+        lines, words = _lines(slide)[f"{name} line"]
+        want = frame.x + frame.w * (x + w * (vs[0] - axis.minimum_scale) / (axis.maximum_scale - axis.minimum_scale))
+        assert lines and all(one.begin_x / 914400 == pytest.approx(want, abs=0.02) == one.end_x / 914400 for one in lines) and name in words
+
+
+def test_a_line_through_a_figure_that_has_no_room_in_its_bar_leaves_a_gap(tmp_path):
+    slide, faults, _ = _exhibit(tmp_path, "bars", ["Peers", "Book", "Cash"], {"Value": [(100, 230), (173, 175), (150, 210)], "Offer": [176] * 3}, title="Value, EUR m")
+    lines, _ = _lines(slide)["Offer line"]
+    frame, chart = named(slide, "Chart")[0], charts(slide)[0]
+    _, y, _, h = pinned(chart)
+    middle = frame.y + frame.h * (y + h / 2)
+    assert faults == [] and len(lines) == 2 and not any(one.begin_y / 914400 < middle + 0.09 and one.end_y / 914400 > middle - 0.09 for one in lines)
+
+
+@pytest.mark.parametrize("series,said", [
+    ({"Value": [(1, 2), (2, 3)], "Price": [(1, 2), (2, 3)]}, "Value.*Price"), ({"Value": [(1, 2), 3]}, "Hull"), ({"Value": [(1, None), (2, 3)]}, "Leeds"),
+    ({"Value": [(1, 2), (2, 3)], "Offer": [1, 2]}, "Offer"), ({"Value": [(1, 2), (2, 3)], "Offer": []}, "Offer"), ({"Value": [(1, 2)]}, "1 values for 2 names")],
+    ids=["two ranges", "a figure among them", "half of one", "a line that moves", "a line of nothing", "too few"])
+def test_what_is_no_range_is_an_error_in_one_sentence(tmp_path, series, said):
+    with pytest.raises(ValueError, match=said) as e:
+        _exhibit(tmp_path, "bars", ["Leeds", "Hull"], series, title="Value, EUR m")
+    assert "\n" not in str(e.value)
+
+
+def test_a_range_without_a_width_is_told(tmp_path):
+    _, faults, _ = _exhibit(tmp_path, "bars", ["Leeds", "Hull"], {"Value": [(5, 5), (2, 3)]}, title="Value, EUR m")
+    assert any("Leeds" in f and "both" in f for f in faults)
+
+
+@pytest.mark.parametrize("make", [Deck, _dark, lambda: Deck(rtl=True), lambda: Deck(colors={"main": "F2C300"})], ids=["light", "dark", "right to left", "yellow"])
+def test_a_marked_range_and_a_marked_line_have_their_numbers(tmp_path, make):
+    from deck_look import circles
+    d = make()
+    p = d.page("The offer lies within two of the three ranges", source="Valuation, June 2026")
+    a, b = p.body.cols(2, 1)
+    p.bars(a, ROWS, PAIRS, title="Value of the company, EUR m", mark=["Past deals", "Offer"])
+    p.bullets(b, "Past deals start above the offer", "It leaves room up to what listed peers cost", "Cash flow alone would allow more", "The board meets in July", head="Why")
+    p.numbered = True
+    faults, _ = save(d, tmp_path / "x.pptx")
+    prs = opened(tmp_path / "x.pptx")
+    slide, colours = prs.slides[0], Colours(prs)
+    chart, dots = charts(slide)[0], {n: [c for c in at if c.name == "Mark"] for n, at in circles(slide).items()}
+    high, low = (next(s for s in series_xml(chart) if series_name(s).endswith(e)) for e in ("high", "low"))
+    page = colours.page(slide)
+    assert faults == [] and {n: len(dots[n]) for n in (1, 2)} == {1: 1, 2: 1}
+    assert point_fill(colours, low, 0) == page and point_fill(colours, high, 1) not in (page, point_fill(colours, high, 0)) and point_fill(colours, high, 0) == point_fill(colours, high, 2) != page
+    frame = named(slide, "Chart")[0]
+    _, y, _, h = pinned(chart)
+    label = next(s for s in shapes(slide) if s.text.startswith("Offer"))
+    assert dots[1][0].my == pytest.approx(frame.y + frame.h * (y + h / 2), abs=0.03) and dots[2][0].my == pytest.approx(label.my, abs=0.05) and dots[2][0].x >= label.x + 0.5
+    if page == "FFFFFF" and "F2C300" not in d.colors.values():
+        drawn_right(tmp_path, "x.pptx")
+
+
+def test_an_arabic_range_has_arabic_names_and_a_title_of_one_loser_bears_ranges(tmp_path):
+    slide, faults, _ = _exhibit(tmp_path, "bars", ["نظراء", "صفقات"], {"القيمة": [(167, 211), (178, 222)], "العرض": [176, 176]}, title="قيمة الشركة، مليون يورو", rtl=True)
+    assert faults == [] and [n for n, _ in real_series(charts(slide)[0])] == ["القيمة، الأعلى", "القيمة، الأدنى"]
+    slide, faults, _ = _exhibit(tmp_path, "bars", ["Leeds", "Hull"], {"Result": [(-4, -1), (-3, 2)]}, title="Result, EUR m", headline="Leeds is the only site that loses money")
+    assert faults == []
+
+
+def test_bars_in_the_place_of_bars_in_a_table_may_hold_marks_and_a_longer_second_line(tmp_path):
+    names = ["Triage\n12% last year, by hand in part", "Billing\n9% last year", "Letters\n31% last year"]
+    for look in SIDES:
+        slide, faults, remarks = _exhibit(tmp_path, "bars", names, {"Share now": [38, 21, 35]}, title="Share done without a person, %", across=True, mark=["Triage", "Letters"],
+                                          headline="Triage gained most, from 12% to 38% in one year", **look)
+        assert (_full(faults), _full(remarks)) == ([], []) and [r[0] for r in workbook(charts(slide)[0])[1:]] == names
