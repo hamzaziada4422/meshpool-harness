@@ -4136,7 +4136,7 @@ def _sentence(whole, s, comma, heads, lead, near, over):
                 own = own | {kinds[period]}
             change = next((w for w in (last, *([out[-1].words] if out else [])) if w & _MOVES), frozenset()) & _MOVES if i else frozenset()
             if change and not own & _MOVES and x.unit not in ("%", "pp") and not level and not against and not _VERB.search(bare[lo:hi]) and (
-                    _BY_HOW_MUCH.search(s[max(lo, x.start - 24):x.start]) or _UP_BY.match(s, x.end) or (out[-1].unit, out[-1].cur) == (unit, cur) and out[-1].words & change):
+                    _BY_HOW_MUCH.search(s[max(lo, x.start - 24):x.start]) or _UP_BY.match(s, x.end) or (out[-1].unit, out[-1].cur) == (x.unit, x.cur) and out[-1].words & change):
                 own = own | change                               # "Revenue grew by EUR 16.7m, EBITDA by EUR 3.4m": the verb holds for both
             till = [p for p in periods if (p is after or p is ahead or len(periods) == 1) and re.fullmatch(r"\d{4}(?:-\d\d| Q\d)", p[2]) and x.unit not in ("%", "pp", "x") and _UP_TO.search(s[max(0, p[0] - 24):p[0]]) and not _FROM_TO.search(s[max(0, p[0] - 60):p[1]])]
             if till:
@@ -7189,6 +7189,7 @@ def _whose(x, words):
     if _in_a_table(x) or x.where.startswith("the headline"):
         return words
     text, subject = _level(x.label).partition(_level(x.shown))[0], set()
+    text = re.sub(r"(?i)^\s*[a-z]+\s+(?=(?:the|a|an|our|its|their|all)\s)", "", text)          # "Close the store to cut losses of ..": what to do is no name
     if verb := _VERB.search(text):
         text = text[:verb.start()]
     for word in _WORD_IN.findall(text):
@@ -7272,6 +7273,10 @@ def _alike(x, words, value, page, known):
             there |= _STAFF
         if _LIMIT_SAID.search(_level(f.label)):
             there |= _LIMIT_WORDS
+        if f.col >= 0 and f.words - {f.period} <= _CHANGE_WORDS:          # a row that is only called "Growth" is that of the rows over it
+            over = [g for g, *_ in known.in_sheet(_sheet_of(f)) if g.row < f.row]
+            last = max((g.row for g in over if g.words - {g.period} <= _CHANGE_WORDS), default=-1)
+            there = there.union(*(g.words for g in over if g.row > last))
         whose = {w for w in _whose(x, words) - there - _FILL - _VERBS_LONG - _RATE_WORDS - _ANY_TABLE - _SELF - _ANY_CASE - {"growth", "fall", "share", "target"} if not _kin(w, there) and not w.isdigit() or w.isdigit() and len(w) < 4}
         if whose:                                                # "Energy costs EUR 24.3m", where the source has that for logistics
             return _Found(x, "untraced", like=(f, frozenset(whose)), why=f'no source has this figure for "{" ".join(sorted(whose))}"; {f.shown} is in {_file_said(f.file)} for another one: {f.place}, "{f.quote[:120]}"')

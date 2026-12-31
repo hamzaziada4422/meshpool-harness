@@ -146,3 +146,31 @@ def test_a_figure_that_rounds_to_the_source_is_traced(here):
     with D._books_open():
         t = D._trace(Presentation(str(path)), [D._Source("a.csv", "a.csv")], ())
     assert len(t.traced) == t.total == 2
+
+
+# ------------------------------------------------------------------------------- one figure in the person's words and in the writer's
+def _states(sources, words, title="Close the store"):
+    from pptx import Presentation
+    path = K.make(K.Case("one", "", "", {}, [(title, [("words", [words])])], made="plain", source="Company figures"), os.getcwd())
+    with D._books_open():
+        t = D._trace(Presentation(str(path)), sources, ())
+    return [(x.item.shown, x.state) for x in t.found]
+
+
+@pytest.mark.parametrize("chat, slide", [
+    ("The store loses EUR 1.4 m per year.", "Close the store by 31 March to cut losses of EUR 1.4 m per year."), ("The store loses EUR 1.4 m.", "Close the store to cut losses of EUR 1.4 m"),
+    ("The store made a loss of EUR 1.4 m per year.", "Close the store to cut losses of EUR 1.4 m per year."),
+])
+def test_what_to_do_about_a_loss_is_no_name_of_it(here, chat, slide):
+    assert _states([D._Source("the chat", text=chat, accuse=False, kind="chat")], slide) == [("EUR 1.4 m", "traced")]
+
+
+def test_a_row_called_growth_is_that_of_the_row_over_it(here):
+    K.write_files(os.getcwd(), {"m.csv": "EUR,2025\nRevenue,4200000\nGrowth,12.5%\nDiscount rate,8%\n"})
+    assert _states([D._Source("m.csv", "m.csv")], "Revenue grew 12.5% to EUR 4,200,000 in 2025", "The year") == [("12.5%", "traced"), ("EUR 4,200,000", "traced")]
+    assert _states([D._Source("m.csv", "m.csv")], "Staff grew 12.5% in 2025", "The year") == [("12.5%", "untraced")]
+
+
+def test_a_sentence_whose_first_clause_has_no_figure_of_its_own_is_read(here):
+    chat = "Revenue grew by EUR 16.7m in 2025, EBITDA by EUR 3.4m."
+    assert _states([D._Source("the chat", text=chat, accuse=False, kind="chat")], chat, "The year") == [("EUR 16.7m", "traced"), ("EUR 3.4m", "traced")]
