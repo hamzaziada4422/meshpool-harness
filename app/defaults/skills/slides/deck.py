@@ -13,6 +13,7 @@ import copy
 import datetime as dt
 import decimal
 import difflib
+import functools
 import hashlib
 import itertools
 import json
@@ -5562,6 +5563,11 @@ _MONEY_STEMS = frozenset(map(_stem, "sales revenue turnover cost costs profit lo
 _NOTHING_COUNTED = re.compile(r"(?i)\s*(?:$|[,.;:()]|(?:as|for|in|and|not|is|was|instead|of|als|für|im|pour|en|comme)(?!\w)|ل|في)")          # "take 8.8 as revenue": no 8.8 things
 
 
+@functools.lru_cache(maxsize=65536)
+def _speaks_of_money(text, more=()):
+    return bool(_MONEY_SAID.search(_level(f"{text} {' '.join(more)}")))
+
+
 def _stands(x, a, f, b):
     """How the value on the slide stands to the one in the source: same, close, unsaid (the unit of one side is not said, so nothing is proven),
     other, or "" for two kinds of figure, such as points and per cent or EUR and USD. a and b: the values, as _sense() gave them."""
@@ -5570,8 +5576,8 @@ def _stands(x, a, f, b):
     (kind, by), (other, over) = _WORTH.get(x.unit, (x.unit, 1.0)), _WORTH.get(f.unit, (f.unit, 1.0))
     if a * b < 0 and not _SIGNED.search(f"{x.label} {f.label}"):
         a, b = abs(a), abs(b)                                    # costs stand as minus in one book and as plus in the next
-    if kind == other == "" and x.cur and not f.cur and f.value == f.raw and not _MONEY_SAID.search(_level(f"{f.label} {' '.join(f.more)}")) and not f.more & _MONEY_STEMS \
-            and not (f.col < 0 and _MONEY_SAID.search(q := _level(f.quote)) and _NOTHING_COUNTED.match(q.partition(_level(f.shown))[2])):
+    if kind == other == "" and x.cur and not f.cur and f.value == f.raw and not f.more & _MONEY_STEMS and not _speaks_of_money(f.label, f.more) \
+            and not (f.col < 0 and _speaks_of_money(f.quote) and _NOTHING_COUNTED.match(_level(f.quote).partition(_level(f.shown))[2])):
         return ""                                                # "320 employees made EUR 48m": the 320 are people, and no other word on the 48m
     if kind != other:
         bare, share = (x, f) if other == "%" else (f, x)
@@ -5935,12 +5941,12 @@ def _with_neighbours(out, known):
         return any(g is not f and _stands(x, x.value, g, g.value) == "same" == _stands(y, y.value, f, f.value) for y, g in facts.get(key(x, f), ())) or not doubted and len(digits(f.value)) > 2 and digits(f.value) != digits(x.value) and sorted(digits(f.value)) == sorted(digits(x.value))
     for t in out:
         f = t.doubt or t.fact
-        if not f or not _in_a_table(t.item):
+        if not f or not _in_a_table(t.item) or not (t.state == "untraced" and t.doubt or t.state == "wrong" and t.by == "source"):
             continue
         yes, no = agree.get(key(t.item, f), 0), against.get(key(t.item, f), 0)
         if t.item.words - _TOTAL_WORDS and told_by_itself(t.item, f, t.doubt):
             yes += no
-        elif t.item.words - _TOTAL_WORDS and _digits_that_count(t.item.raw) > 2 and any(g.col == f.col and g.row != f.row and g.unit == f.unit and _stands(t.item, t.item.value, g, v) == "same" for g, _, v in known.by_part(f)):
+        elif t.item.words - _TOTAL_WORDS and _digits_that_count(t.item.raw) > 2 and any(g.file == f.file and g.more == f.more and g.col == f.col and g.row != f.row and g.unit == f.unit for g, _, _ in known.worth(t.item, t.item.value)):
             yes += no
         if t.state == "untraced" and t.doubt and yes >= max(2, no):
             t.state, t.by, t.fact, t.should, t.why = "wrong", "source", f, f.shown, "the same figure has another value in the source"
@@ -6789,7 +6795,13 @@ def _swapped_in_line(x, f, theirs):
 
 def _unless_swapped(x, f, words):
     """The words without those of the source's sentence, when the figure on the slide stands in that sentence for something else."""
-    return words - _words_in(_level(f.quote)) if words and any(a.raw == x.raw and a.unit == x.unit for a in _amounts_in(_level(f.quote))) else words
+    return words - _words_in(_level(f.quote)) if words and (x.raw, x.unit) in _said_in(f.quote) else words
+
+
+@functools.lru_cache(maxsize=16384)
+def _said_in(quote):
+    """The amounts of one line of a source, worked out once: a deck asks the same line for each of its figures."""
+    return frozenset((a.raw, a.unit) for a in _amounts_in(_level(quote)))
 
 
 def _signs_in_a_row(out):
@@ -6856,17 +6868,23 @@ def _nearly(x, words, value, page, times, deck_words, known):
             pool[id(one)] = one
     if len(known.totals) < 3000:
         pool.update((id(one), one) for one in known.totals)
+    small = _VERBS_LONG | _VERBS_TOO | _SELF | _FILL
     for f, theirs, v in pool.values():
-        level = _when(x.period, f.period)
-        if level < 2 or f.end or _stands(x, value, f, v) != "other":
+        if f.end or f.period != x.period and _when(x.period, f.period) < 2:
             continue
         both = own & theirs
+        if not theirs & _TOTAL_WORDS and theirs - both - x.more - small and own - both - f.more - small and (x.raw, x.unit) not in _said_in(f.quote) \
+                and _over(theirs - both - x.more - small, own, theirs) - _spare(f, own) and own - both - f.more - small - _name_of(f.file):
+            continue                                             # words left over on both sides: no rule below takes it, and a long list has thousands of them
+        level = _when(x.period, f.period)
+        if _stands(x, value, f, v) != "other":
+            continue
         less, more = own - theirs - f.more, _over(theirs - own - x.more - _FILL, own, theirs)
         firm = both - _COMMON_WORDS - _VERBS_LONG
         if more:
             spare = _spare(f, own)
             more, theirs = more - spare, theirs - spare
-        name = _words_in(_level(re.sub(r"\.\w+$", "", re.split(r"[\\/]", f.file)[-1]).replace("_", " ")))
+        name = _name_of(f.file)
         less = less - name                                       # "The hotel has 252 rooms" out of hotel.xlsx
         less = _unless_swapped(x, f, less)
         if len(firm) > 2 and not more - _VERBS_LONG:              # a long name that is there in full, and one word more that the file knows too
@@ -6897,6 +6915,12 @@ def _nearly(x, words, value, page, times, deck_words, known):
     if not first or max(worth) - min(worth) > max(t[1].step * _WORTH.get(t[1].unit, ("", 1.0))[1] for t in found) * 0.5000001 or not all(_may_accuse(t[5], t[1], t[2], page, times, deck_words, known) for t in found):
         return None
     return first[1], first[4]
+
+
+@functools.lru_cache(maxsize=1024)
+def _name_of(file):
+    """The words of a file's name."""
+    return _words_in(_level(re.sub(r"\.\w+$", "", re.split(r"[\\/]", file)[-1]).replace("_", " ")))
 
 
 def _is_total(x, own, scope, counted, f, theirs, here, known):

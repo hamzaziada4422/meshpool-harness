@@ -496,3 +496,15 @@ def test_neighbours_count_whatever_stands_over_the_table(here, title, lead):
 def test_another_measure_beside_right_rows_is_still_not_accused(here):
     t = _trace(TIDY, ("table", "Shops", [["Shop", "Sales 2025, EUR k", "Savings"], ["Leeds", "5,722", "310"], ["Dover", "4,310", "120"], ["Truro", "3,050", "95"]]))
     assert not t.wrong
+
+
+def test_worked_out_figures_beside_a_long_list_are_read_in_time(here):
+    """40 slides with 640 worked-out figures beside 2,000 rows took 47 s: each looked at every row of the list again. A quarter of that here."""
+    import time
+    n = lambda i, y, k: (1000 + (i * 7919 + y * 6151) % 8000, 800 + (i * 5501 + y * 977) % 7000, 3 + (i * 31 + y) % 57)[k]
+    text = "Shop,Region,Year,Sales EUR k,Cost EUR k,Staff\n" + "".join(f"Shop {i + 1},{('North', 'South', 'East', 'West')[i % 4]},{2024 + y},{n(i, y, 0)},{n(i, y, 1)},{n(i, y, 2)}\n" for i in range(1000) for y in (0, 1))
+    pages = [("Sales by shop", [("table", "", [["Shop", "Sales 2025, EUR k", "Profit 2025, EUR k", "Sales per head 2025, EUR k"],
+                                               *[[f"Shop {i + 1}", f"{n(i, 1, 0):,}", f"{n(i, 1, 0) - n(i, 1, 1):,}", f"{n(i, 1, 0) / n(i, 1, 2):.1f}"] for i in range(s * 8, s * 8 + 8)]])]) for s in range(10)]
+    start = time.process_time()
+    t = _pages({"shops.csv": text}, pages)
+    assert not t.wrong and len(t.traced) >= 80 and time.process_time() - start < 5, f"{time.process_time() - start:.1f} s for {t.total} figures"

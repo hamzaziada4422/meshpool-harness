@@ -3,7 +3,7 @@
     python testkit/deck_trace_bench.py            all of it, about two minutes
     python testkit/deck_trace_bench.py right      right decks: a figure called wrong is the worst fault there is, it must be 0
     python testkit/deck_trace_bench.py planted    wrong numbers in 12 decks: caught, only "not traced", missed
-    python testkit/deck_trace_bench.py large      40 slides beside a workbook of 100,000 rows: seconds and memory
+    python testkit/deck_trace_bench.py large      40 slides beside a workbook of 100,000 rows, a list whose figures are worked out, and a long report: seconds and memory
     -v: every fault as the person reads it. -k NAME: only the cases with NAME in their name.
 
 The decks and their files are app/tests/deck_trace_cases.py, all invented. No model and no network is used, so nothing here is
@@ -112,7 +112,7 @@ start, cpu = time.perf_counter(), time.process_time()
 base = peak()
 prs = Presentation("large.pptx")
 with D._books_open():
-    t = D._trace(prs, [D._Source("ledger.xlsx", "ledger.xlsx")], ())
+    t = D._trace(prs, [D._Source({source!r}, {source!r})], ())
 print(len(t.traced), t.total, len(t.wrong), round(time.perf_counter() - start, 1), round(time.process_time() - cpu, 1), base, peak())
 '''
 
@@ -152,16 +152,61 @@ def large(rows=100_000, slides=40, spoil=0):
             ch.has_title = True
             ch.chart_title.text_frame.text = "2023, EUR k"
         prs.save(str(folder / "large.pptx"))
-        r = subprocess.run([sys.executable, "-c", LARGE.format(skills=str(K.SLIDES))], check=False, cwd=folder, capture_output=True, text=True)
-        if r.returncode:
-            sys.exit(r.stderr)
+        r = _measured(folder, "ledger.xlsx")
         size = (folder / "ledger.xlsx").stat().st_size / 1e6
-    traced, total, wrong, secs, cpu, base, peak = r.stdout.split()
-    print(f"LARGE{', every fifth figure wrong' if spoil else ''}: {slides} slides, {total} figures, a workbook of {rows:,} rows ({size:.1f} MB)")
+    print(f"LARGE{', every fifth figure wrong' if spoil else ''}: {slides} slides, a workbook of {rows:,} rows ({size:.1f} MB)")
+    return _told(r)
+
+
+def worked_out(shops=1000, slides=40):
+    """Right decks whose figures are mostly worked out: profit and sales per head of a shop, from a list with a row for each shop and year."""
+    figure = lambda i, y, k: (1000 + (i * 7919 + y * 6151) % 8000, 800 + (i * 5501 + y * 977) % 7000, 3 + (i * 31 + y) % 57)[k]
+    with tempfile.TemporaryDirectory() as folder:
+        folder = Path(folder)
+        (folder / "shops.csv").write_text("Shop,Region,Year,Sales EUR k,Cost EUR k,Staff\n" + "".join(
+            f"Shop {i + 1},{('North', 'South', 'East', 'West')[i % 4]},{2024 + y},{figure(i, y, 0)},{figure(i, y, 1)},{figure(i, y, 2)}\n" for i in range(shops) for y in (0, 1)))
+        pages = []
+        for s in range(slides):
+            rows = [(i + 1, *(figure(i, 1, k) for k in range(3))) for i in ((s * 239 + k * 37) % shops for k in range(8))]
+            pages.append(("Sales by shop", [("table", "", [["Shop", "Sales 2025, EUR k", "Profit 2025, EUR k", "Sales per head 2025, EUR k"],
+                                                         *[[f"Shop {n}", f"{a:,}", f"{a - b:,}", f"{a / c:.1f}"] for n, a, b, c in rows]])]))
+        K.make(K.Case("large", "", "", {}, pages, made="plain", source="Shop list"), folder, name="large.pptx")
+        r = _measured(folder, "shops.csv")
+    print(f"WORKED OUT: {slides} slides beside a list of {2 * shops:,} rows")
+    return _told(r)
+
+
+def long_report(places=120, years=10, slides=40):
+    """A right deck beside a report of 2,400 paragraphs with an amount and two counts each."""
+    worth = lambda i, y, k: 100 + (i * 7919 + y * 3137 + k * 977) % 9900
+    names = [f"{a} {b}" for a in ("Alder", "Birch", "Cedar", "Dorn", "Elm", "Fir", "Gale", "Holt", "Iver", "Juno", "Kite", "Lark") for b in ("Works", "Mill", "Yard", "Dock", "Farm", "Lodge", "House", "Park", "Quay", "Hall")][:places]
+    with tempfile.TemporaryDirectory() as folder:
+        folder = Path(folder)
+        (folder / "report.md").write_text("\n\n".join(
+            f"In {2025 - y} {('sales', 'costs')[k]} of {n} came to EUR {worth(i, y, k):,}k, and the team there planned for another year of steady work with {3 + (i * 7 + y) % 90} people in {2 + i % 8} rooms."
+            for y in range(years) for i, n in enumerate(names) for k in (0, 1)))
+        pages = [(f"{names[s]} kept its pace", [("table", "Sales and costs, EUR k", [["EUR k", "2024", "2025"], *[
+            [f"{('Sales', 'Costs')[k]} of {names[s + j]}", f"{worth(s + j, 1, k):,}", f"{worth(s + j, 0, k):,}"] for j in range(3) for k in (0, 1)]])]) for s in range(slides)]
+        K.make(K.Case("large", "", "", {}, pages, made="plain", source="Report"), folder, name="large.pptx")
+        r = _measured(folder, "report.md")
+    print(f"LONG REPORT: {slides} slides beside {places * years * 2:,} paragraphs")
+    return _told(r)
+
+
+def _measured(folder, source):
+    """The check of large.pptx against one file, in a process of its own."""
+    r = subprocess.run([sys.executable, "-c", LARGE.format(skills=str(K.SLIDES), source=source)], check=False, cwd=folder, capture_output=True, text=True)
+    if r.returncode:
+        sys.exit(r.stderr)
+    return r.stdout.split()
+
+
+def _told(numbers):
+    traced, total, wrong, secs, cpu, base, peak = numbers
     print(f"  {traced} of {total} traced, {wrong} called wrong")
     print(f"  {secs} s by the clock, {cpu} s of work (bar: under {BAR_S:.0f} s){'' if float(secs) < BAR_S else '  NOT MET'}; machine load {os.getloadavg()[0]:.1f} on {os.cpu_count()} cores")
     print(f"  peak memory {peak} MB, of which {base} MB before the check started")
-    return float(secs), int(peak)
+    return float(secs), int(peak), int(wrong)
 
 
 def main():
@@ -179,7 +224,8 @@ def main():
             others, share = planted(cases, a.loud)
             bad |= others > 0 or share < AIM
         else:
-            bad |= max(large()[0], large(spoil=5)[0]) >= BAR_S
+            got = [large(), large(spoil=5), worked_out(), long_report()]
+            bad |= max(secs for secs, *_ in got) >= BAR_S or any(wrong for i, (*_, wrong) in enumerate(got) if i != 1)
         print(f"  ({part}: {time.perf_counter() - start:.0f} s)\n")
     return int(bad)
 
