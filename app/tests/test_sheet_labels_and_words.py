@@ -121,3 +121,21 @@ def test_the_columns_of_ours_are_found_by_either_name(tmp_path):
     b, _, _ = _arabic()
     checks = b.sheets[-1].tables[0]
     assert checks.at("Result", 0) == checks.at(checks.header[-1], 0) and checks.header[-1] != "Result"
+
+
+# ------------------------------------------------------------------------------------------------- typed figures are blue
+def test_typed_figures_of_a_table_are_blue_and_worked_out_ones_are_not(tmp_path):
+    b = K.Book()
+    b.sheet("Plan", "Plan").table(["Line", "2026", "2027", "Said"], [["Home", 410, "=[2026]*2", "as it was"], [3, 95.5, "=[2026]*2", None]], total="Total", mark=["Home"])
+    b.save(tmp_path / "a.xlsx")
+    ws = load_workbook(tmp_path / "a.xlsx")["Plan"]
+    color = lambda at: ws[at].font.color.rgb[-6:]
+    assert color("B4") == color("B5") == "0000FF" and "0000FF" not in {color(x) for x in ("A4", "C4", "D4", "A5", "C5", "B6", "C6")}
+
+
+def test_page_numbers_and_the_figures_of_the_cases_are_no_inputs(tmp_path):
+    b = K.Book()
+    x = b.sheet("Inputs", "Inputs").inputs([("Rent", 1200, "#,##0", b.source("Lease", page=7, other=(1300, "Letter", "the lease is signed")))])
+    b.save(tmp_path / "a.xlsx")
+    ws = load_workbook(tmp_path / "a.xlsx")["Sources"]
+    assert not [c.coordinate for row in ws.iter_rows() for c in row if c.value is not None and c.font.color and c.font.color.rgb and str(c.font.color.rgb)[-6:] == "0000FF"], x

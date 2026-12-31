@@ -185,7 +185,7 @@ class Book:
         if rows:
             page = next((s for s in self.sheets if s.ws.title.casefold() == self._t("Sources").casefold()), None) or self.sheet(
                 self._t("Sources"), self._t("Where the figures come from"), self._t(BESIDE if near else STAYS) if "File" in have else "")
-            t = page.table([self._t(k) for k in have], [[_said(v.name if isinstance(v := s.on[k], Path) else v) for k in have] for s in rows.values()])
+            t = page.table([self._t(k) for k in have], [[_said(v.name if isinstance(v := s.on[k], Path) else v) for k in have] for s in rows.values()], typed=False)
             page.firm = [have.index(k) for k in ("File", "Link") if k in have]
         at = {k: t.first + i for i, k in enumerate(rows)}
         for cell, s, _ in self.cites:
@@ -202,7 +202,7 @@ class Book:
         both = [(s, of) for _, s, of in self.cites if s.on["other"]]
         if both:
             heads = [self._t(k) for k in ("Figure", "Used", "Source", "Other figure", "Other source", "Why the first is used")]
-            t = page.table(heads, [[*(of or ("", ""))[:2], _said(s.on["Source"]), s.on["other"][0], *map(_said, s.on["other"][1:])] for s, of in both], title=self._t("Where two sources disagree"))
+            t = page.table(heads, [[*(of or ("", ""))[:2], _said(s.on["Source"]), s.on["other"][0], *map(_said, s.on["other"][1:])] for s, of in both], title=self._t("Where two sources disagree"), typed=False)
             for i, (s, of) in enumerate(both):
                 for c in (2, 4):
                     page.ws.cell(t.first + i, c).number_format = _whole(s.on["other"][0], of[2]) if of else "General"
@@ -508,9 +508,9 @@ class Sheet:
         self.book.tests.append(t)
         return t.at("Result", 0)
 
-    def table(self, header, rows, title="", total="", formats=None, mark=()):
+    def table(self, header, rows, title="", total="", formats=None, mark=(), typed=True):
         """header: the column names. rows: values and formulas. total: the name of a last row of sums, such as "Total": amounts are added, and dates,
-        words, shares and multiples are not."""
+        words, shares and multiples are not. typed: its figures are typed in, so they are blue; False for page numbers and what a program worked out."""
         ws, header = self.ws, [str(h) for h in header]
         rows = [[WORDS.get(v, v) if isinstance(v, str) and not isinstance(v, Source) else v for v in r] + [None] * (len(header) - len(r)) for r in rows]
         rows = [[_label(r[0], header, self.book.wb), *r[1:]] for r in rows]
@@ -553,7 +553,8 @@ class Sheet:
                     x.value = v
                 if getattr(v, "on", None):
                     self.book.cites.append((x, v, None))
-                x.font = self._font(bold=last or str(r[0]) in mark, color=self.book.main if str(r[0]) in mark else "222222")
+                blue = typed and c and type(v) in (int, float)
+                x.font = self._font(bold=last or str(r[0]) in mark, color="0000FF" if blue else self.book.main if str(r[0]) in mark else "222222")
                 x.alignment = Alignment(horizontal=self._way(kinds[c]), vertical="top", wrap_text=kinds[c] == "words", indent=self._in(kinds, c),
                                         readingOrder=2 if self.book.rtl else 0)
                 x.border = Border(top=strong if last else None, bottom=None if last else line)
