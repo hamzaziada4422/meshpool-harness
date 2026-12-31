@@ -297,3 +297,80 @@ def test_the_sheet_of_sources_promises_only_what_holds(tmp_path):
     beside, moved = K.BESIDE, K.STAYS
     assert beside in said[0] and moved not in said[0] and moved in said[1] and beside not in said[1]
     assert K.AR[beside] in said[2] and K.AR[moved] in said[3]
+
+
+# ----------------------------------------------------------------------------- a source for a cell that holds something already
+def _by_hand(small, *rows, **kw):
+    b = K.Book(small=small, **kw)
+    ws = b.wb.create_sheet("Model")
+    for row in rows:
+        ws.append(row)
+    return b, ws
+
+
+@pytest.mark.parametrize("small", [True, False], ids=["small", "large"])
+@pytest.mark.parametrize("held", [100, 0, 0.05, "=60+40", dt.date(2027, 1, 31), True, "Yes"], ids=str)
+def test_what_stands_in_a_cell_stays_when_it_gets_a_source(held, small, tmp_path):
+    """The words of the source replaced the figure, and every formula that read it gave #VALUE! (31 Dec 2026)."""
+    b, ws = _by_hand(small, ["Sales", held], ["Costs", 60], ["Profit", "=B1-B2"])
+    b.cite(ws["B1"], b.source("Sales list", page=2, url="list.example/sales", read=dt.date(2026, 12, 1)))
+    assert b.save(tmp_path / "a.xlsx") == []
+    ws = load_workbook(tmp_path / "a.xlsx")["Model"]
+    got = ws["B1"].value
+    assert (got.date() if isinstance(got, dt.datetime) else got) == held and ws["B3"].value == "=B1-B2"
+    assert "Sales list, page 2" in ws["C1"].value and D.leads_to(ws["C1"]) == ("https://list.example/sales" if small else "Sources!A4") and not ws["B1"].hyperlink
+
+
+@pytest.mark.parametrize("small", [True, False], ids=["small", "large"])
+@pytest.mark.parametrize("rows, more", [([["Sales", 100, 110], ["Costs", 60, 70]], ""), ([["Sales", 100, None, 120], ["Costs", 60, 70, 80]], ""), ([["Sales", 100, None], ["Both", None, None, "=B1+C1"]], ""),
+                                        ([["Sales", 100]], "B1:C1")], ids=["a figure is there", "a gap among figures", "a formula reads it", "joined cells"])
+def test_a_source_goes_into_a_comment_when_the_next_cell_is_taken(rows, more, small, tmp_path):
+    b, ws = _by_hand(small, *rows)
+    if more:
+        ws.merge_cells(more)
+    ws["B1"].font = K.Font(color="0000FF")
+    b.cite(ws["B1"], b.source("Sales list", page=2, other=(90, "Bank", "the list is newer")))
+    assert b.save(tmp_path / "a.xlsx") == []
+    wb = load_workbook(tmp_path / "a.xlsx")
+    ws = wb["Model"]
+    assert [[c.value for c in r][:len(q)] for r, q in zip(ws.iter_rows(), rows)] == rows and "Sales list, page 2" in ws["B1"].comment.text
+    assert ws["B1"].font.color.rgb[-6:] == "0000FF" and ("the list is newer" in ws["B1"].comment.text) == small
+    if not small:
+        assert D.leads_to(ws["B1"]) == "Sources!A4" and ["Sales", "='Model'!$B$1"] in [[c.value for c in r[:2]] for r in wb["Sources"].iter_rows()]
+
+
+def test_a_row_of_figures_filled_and_cited_cell_by_cell_keeps_them_all(tmp_path):
+    b, ws = _by_hand(True)
+    src = b.source("Sales list", page=2)
+    for c, v in enumerate((10, 20, 30), 2):
+        b.cite(ws.cell(1, c), src) if c == 3 else None                         # one of them before its figure is there
+        ws.cell(1, c, v)
+        b.cite(ws.cell(1, c), src)
+    b.save(tmp_path / "a.xlsx")
+    b.save(tmp_path / "b.xlsx")
+    ws = load_workbook(tmp_path / "b.xlsx")["Model"]
+    assert [ws.cell(1, c).value for c in range(2, 6)] == [10, 20, 30, "Sales list, page 2"] and "page 2" in ws["B1"].comment.text and ws["C1"].comment.text.count("page 2") == 1
+
+
+def test_a_figure_with_a_source_of_its_own_is_compared_with_the_file(tmp_path):
+    from openpyxl import Workbook
+    w = Workbook()
+    w.active.append(["Sales", 100, 200])
+    w.save(tmp_path / "Books.xlsx")
+    for typed, wrong in ((200, False), (210, True)):
+        b, ws = _by_hand(True, ["Sales", 100, typed])
+        b.cite(ws["C1"], b.source("Books", file=tmp_path / "Books.xlsx", cell="C1"))
+        assert bool([f for f in b.save(tmp_path / "a.xlsx") if "210" in f]) == wrong
+
+
+def test_a_source_for_a_figure_of_a_table_stands_in_its_empty_source_column(tmp_path):
+    b = K.Book(small=True)
+    s = b.sheet("Plan", "Plan")
+    t = s.table(["Line", "2027", "Source"], [["Rent", 1200, None], ["Wages", 900, None]])
+    u = s.table(["Line", "2027"], [["Tax", 5]])
+    for r in (t.first, u.first):
+        b.cite(s.ws.cell(r, 2), b.source("Lease", page=7))
+    assert b.save(tmp_path / "a.xlsx") == []
+    ws = load_workbook(tmp_path / "a.xlsx")["Plan"]
+    assert [ws.cell(t.first, c).value for c in (2, 3)] == [1200, "Lease, page 7"]
+    assert ws.cell(u.first, 2).value == 5 and ws.cell(u.first, 3).value is None and ws.cell(u.first, 2).comment.text == "Lease, page 7"
