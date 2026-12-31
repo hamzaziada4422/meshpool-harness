@@ -26,9 +26,10 @@ CHANGES = "Changes"
 _OURS = re.compile(r"([^\n]+, page \d+: [^\n]+)(?:\nBefore: .*)?")       # the note that update() writes on a figure
 
 
-def _own(t: F.Template, rep: O.Report) -> tuple:
+def _own(t: F.Template, rep: O.Report, prints: dict | None = None) -> tuple:
     """([(label, year, cell, what stands there)] of the actuals in the workbook, {sheet: the years of its columns}, {(sheet, row): its table},
-    questions about columns of another period)."""
+    questions about columns of another period). prints: the sheets As printed that the file holds. What stands there is a print: nothing is filled in, and a
+    figure that has been replaced since is none of the workbook's."""
     b, out, years, tables, asked = t.b, [], {}, {}, []
     for sh in b.sheets:
         if W.budget(sh):
@@ -40,12 +41,17 @@ def _own(t: F.Template, rep: O.Report) -> tuple:
             end = min((r for r in rows if r > r0), default=10 ** 9)
             down = range(r0 + 1, min(end, max(b.by_sheet[sh], default=0) + 1))
             asked += O.left_columns(b, sh, heads, down, ycol, other, rep)
+            gone = O.replaced(b, sh, prints[sh]) if prints and sh in prints else None
             for r in down:
+                if gone is not None and r not in prints[sh]:
+                    continue
                 row = {c: b.cells.get((sh, r, c)) for c in ycol}
                 known = any(x is not None and x.typed for x in row.values())
                 tables[sh, r] = sh, r0
                 for c, y in ycol.items():
                     x, k = row[c], (sh, r, c)
+                    if gone is not None and (x is None or (r, c) in gone):
+                        continue
                     label = b.row_name(sh, r, c)[0]
                     if label and (x is not None and (x.num or x.f) and not b.is_ratio(x) or x is None and (known or k in t.places) and not isinstance(b.wb[sh]._cells.get((r, c)), F.MergedCell)):
                         out.append((label, y, k, x))
@@ -171,15 +177,18 @@ def _compare(t: F.Template, fin, given: dict, older: tuple = ()) -> tuple:
         raise ValueError(f"No statement with years was read in {Path(fin.path).name}, so there is nothing to compare.")
     r, name = O.Report(fin), Path(t.path).name
     last = max(fin.years)
-    cells, years, tables, columns = _own(t, r)
+    prints = O.print_sheets(t.b)
+    cells, years, tables, columns = _own(t, r, prints)
+    found = []                                                 # the restated ones on a sheet As printed
     got = {"changes": [], "fill": [], "ask": [], "unmatched": [], "missing_years": [], "notes": []}
     if r.part:
         got["notes"].append(f"{r.name} covers a part of a year ({r.part}), and the columns of {name} are whole years, so nothing was changed. In which column do its figures belong?")
-        return got, None, None
+        return got, None, None, None
     units = O.stated(t, [(label, t._what(x or F.Cell(*k, None, None, "General"))["unit"], k[0]) for label, _, k, x in cells])
+    units = [prints[k[0]][k[1]].money if k[0] in prints else u for (_, _, k, _), u in zip(cells, units)]
     if ask := O.other_money(t, units, r):
         got["notes"].append(ask)
-        return got, None, None
+        return got, None, None, None
     units = {k: u for (_, _, k, _), u in zip(cells, units)}
     got["notes"] += columns
     if foreign := {k[0]: units[k][0] for _, _, k, _ in cells if units[k] and units[k][0] and r.fin.currency and units[k][0] != r.fin.currency.upper()}:
@@ -239,6 +248,8 @@ def _compare(t: F.Template, fin, given: dict, older: tuple = ()) -> tuple:
                 got["ask"].append({**row, "why": "it is the printed figure in another unit"})
             else:
                 got["changes"].append(row)
+                if k[0] in prints:
+                    found.append((k, y, xs, turned))
     moved = [x for x in got["changes"] + got["ask"] if "before" in x]
     paged = {x["cell"]: bool(re.search(r"\.\w+\b.*\bpage \d", x["before_from"], re.I)) for x in moved}
     for x in moved:                                            # the same figure of the same printed line, on a sheet that does name the file and the page
@@ -270,7 +281,7 @@ def _compare(t: F.Template, fin, given: dict, older: tuple = ()) -> tuple:
             got["notes"].insert(0, f"{r.name} prints the same figures as {name} for the years that both have.")
         elif not got["notes"]:
             got["notes"].append(f"{name} and {r.name} have no line and year in common, so nothing was compared.")
-    return got, r, later
+    return got, r, later, O.Restated(t, r, found, prints) if found else None
 
 
 def _by_figures(cells: list, lines: dict, r: O.Report, units: dict) -> None:
@@ -288,9 +299,18 @@ def update(workbook, fin, out, map: dict | None = None, older: tuple = ()) -> di
     "results" to what compare gives: the main results before and now."""
     from engines.sheets.qa import values_or_why
     t = F.Template(workbook)
-    got, r, later = _compare(t, fin, map or {}, older)
+    got, r, later, below = _compare(t, fin, map or {}, older)
     put = got["changes"] + got["fill"]
-    if not put:
+    if below:                                                  # the old print stays under its own report, the new one stands below it
+        for x in got["changes"]:
+            if (k := next((k for k in below.now if x["cell"] == f"{k[0]}!{letters(k[2])}{k[1]}"), None)) is not None:
+                x["at"] = "{0}!{2}{1}".format(*below.now[k][:2], letters(below.now[k][2]))
+                x["reads"] = below.tokens[k]
+        put = [x for x in put if "at" not in x]
+        got["notes"] += below.told
+        if below.unread:
+            got["notes"].append(f"{', '.join(below.unread[:8])} still read{'s' * (len(below.unread) == 1)} the old figures, through a range or a name. Should they read the new ones?")
+    if not put and not below:
         return {"xlsx": "", **got, "results": []}
     b, out, beside = t.b, Path(out), ""
     was, why = values_or_why(str(workbook))
@@ -307,17 +327,27 @@ def update(workbook, fin, out, map: dict | None = None, older: tuple = ()) -> di
             c.value = int(x["now"]) if float(x["now"]).is_integer() else x["now"]
             if c.comment is None:
                 c.comment = Comment(from_(x) + (f"\nBefore: {x['before']:,.10g}" if "before" in x else ""), "meshpool")
+        there = {(sh, *F.coordinate_to_tuple(at)): x for x in put for sh, _, at in [x["cell"].rpartition("!")]}
+        for (sh, *at), words in F._beside_them(t, {k: x["now"] for k, x in there.items()}, {x["cell"]: from_(x) for x in put})[0].items():
+            c = O.words_in(wb[sh], *at, words)                 # the words beside a figure say where it is from
+            if c.hyperlink and not words.startswith(str(b.cells[(sh, *at)].v)):
+                c.hyperlink = None
+        if below:
+            below.write(wb, out.parent)
         wb.calculation.fullCalcOnLoad = True
         fsio.save_office(wb, out)
     else:
-        done = F.write(workbook, {x["cell"]: x["now"] for x in put}, out, sources={x["cell"]: from_(x) for x in put})
-        got["notes"] += [f"{x['cell']} was not filled: {x['why']}." for x in done["not_placed"]]
+        if put:
+            done = F.write(workbook, {x["cell"]: x["now"] for x in put}, out, sources={x["cell"]: from_(x) for x in put})
+            got["notes"] += [f"{x['cell']} was not filled: {x['why']}." for x in done["not_placed"]]
+        if below:
+            F._put(out if put else workbook, below.put, out, b, below.like)
         wb = Workbook()
         wb.remove(wb.active)
     if got["fill"]:
         got["notes"] = [n.replace(" a printed figure in the report.", " been filled from the report.") for n in got["notes"]]
     now, why2 = values_or_why(str(out))
-    results = _results(b, was, now, {x["cell"] for x in put}, {x["year"] for x in got["fill"]}) if was is not None and now is not None else []
+    results = _results(b, was, now, {x["cell"] for x in got["changes"] + got["fill"]}, {x["year"] for x in got["fill"]}) if was is not None and now is not None else []
     if was is None or now is None:
         got["notes"].append(f"What the main results do could not be worked out here: {why or why2}")
     ws = wb.create_sheet(O.free(wb.sheetnames, CHANGES))
@@ -368,14 +398,14 @@ def _changes(ws, got: dict, results: list, r: O.Report, clean: bool, folder: Pat
         B.header(ws, at + 1, heads)
         at += 2
         for x in rows:
-            sh, _, cell = x["cell"].rpartition("!")
+            sh, _, cell = x.get("at", x["cell"]).rpartition("!")
             O.words_in(ws, at, 1, x["line"])
             ws.cell(at, 2, f"FY{x['year']}" if "year" in x else "")
             fmt = x.get("fmt") if x.get("fmt") not in (None, "General") else "#,##0;(#,##0)" if all(float(x.get(k, 0)).is_integer() for k in ("before", "now")) else "#,##0.00;(#,##0.00)"
             if "before" in x:
                 B.input_cell(ws, f"C{at}", x["before"], fmt).fill = PatternFill()
             if clean and "why" not in x:
-                B._f(ws, f"D{at}", f"={B._q(sh)}!{cell}", fmt)
+                B._f(ws, f"D{at}", f"={x.get('reads') or f'{B._q(sh)}!{cell}'}", fmt)
             else:
                 B.input_cell(ws, f"D{at}", x["now"], fmt).fill = PatternFill()
             if "before" in x:
