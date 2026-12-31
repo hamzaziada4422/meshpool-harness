@@ -318,7 +318,7 @@ def test_key_never_in_logs(stub, app_server, caplog, capsys):
 
 
 def test_a_refused_key_never_appears_in_the_error(stub, monkeypatch):
-    def bad_onboard(body):
+    def bad_onboard(body, *_):
         return {"ok": False, "detail": f"Refused {body['key']} here."}
     monkeypatch.setattr(S, "onboard", bad_onboard)
     stub.device_script = ["ok"]

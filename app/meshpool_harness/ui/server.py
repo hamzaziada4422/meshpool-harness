@@ -32,12 +32,12 @@ from meshpool_harness.ui import workbench as W
 from meshpool_harness.ui import pty_term as PT
 
 
-def swallowed(exc, where):                 # one debug-log line for an error carried on after (core/swallowed.py);
+def swallowed(exc, where, *, key=""):      # one debug-log line for an error carried on after (core/swallowed.py);
     try:                                   # imported here, when used, so importing this module stays as it was
         from meshpool_harness.core.swallowed import swallowed as _note
     except ImportError:                    # run on its own, outside the app: no debug log to write to
         return
-    _note(exc, where)
+    _note(exc, where, key=key)
 
 
 APP = C.APP
@@ -282,6 +282,8 @@ def get_settings() -> dict:
             "ready": HR.ready(), "provider": HR.provider(), "providers": HR.PROVIDER_NAMES,
             "signed_in": {p: HR.signed_in(w) for p, w in HR.LOGINS.items()},
             "signins": PV.signins_on(), "chatgpt_shown": PV.chatgpt_shown(), "storage_notice": _storage_notice(),
+            "mode_notice": _mode_notice(),
+            "every_chat": C.effective_mode("ask") if C.skip_all_permissions() else "",      # it counts over a chat's own mode
             "pricing_note": _pricing_note(), "policy": _policy_view(), "meshpool_signin": _signin_on(), **_signin_server(),
             "profile": PROD.view()}
 
@@ -373,9 +375,30 @@ def _storage_notice():
         return None
 
 
+def _mode_notice():
+    try:
+        n = C.mode_change_notice()
+        if not n or n["new"] != C.permission_mode():           # this run has a mode of its own: the notice waits for the next
+            return None
+        lang = ui_lang()
+        en = _strings("en")
+        cur = en if lang == "en" else _strings(lang)
+
+        def label(m: str) -> str:
+            return cur.get(f"access.{m}") or en.get(f"access.{m}") or C.MODE_INFO.get(m, (m,))[0]
+
+        tmpl = cur.get("set.mode_changed_notice") or en["set.mode_changed_notice"]
+        return {"old": n["old"], "new": n["new"], "text": tmpl.format(new=label(n["new"]), old=label(n["old"]))}
+    except Exception as _e:  # noqa: BLE001 - a notice must never break the settings
+        swallowed(_e, "ui.server._mode_notice")
+        return None
+
+
 def save_settings(body: dict) -> dict:
     from meshpool_harness import settings_api as SA
     SA.save_settings(body)
+    if isinstance(body, dict) and body.get("dismiss_mode_notice"):
+        C.mode_change_notice(dismiss=True)
     return get_settings()
 
 
@@ -442,10 +465,19 @@ def test_connection(values: dict | None = None, fresh: bool = False) -> dict:
     st, data, err = PS.probe_chat(base, key, model, wire, hdr, sch, ver, kind)
     secs = round(time.time() - t0, 1)
     if err or st not in (200, 429) or (st == 200 and not PS._is_reply(wire, data)):
+        raw = json.dumps(data, ensure_ascii=False) if isinstance(data, (dict, list)) else str(data or "")
+        missing = not err and EP.missing_model(st, data, model)
+        said = [data, data.get("error")] if isinstance(data, dict) else []
+        off = st == 401 and any(isinstance(x, dict) and x.get("code") == "model_not_enabled" for x in said)      # not the key
+        if isinstance(data, (dict, list)):
+            # Redact decoded strings before the error formatter shortens them.
+            data = json.loads(re.sub(r'"(?:[^"\\]|\\.)*"', lambda m: json.dumps(EP.redact_key(json.loads(m[0]), key)), raw))
+        elif isinstance(data, str):
+            data = EP.redact_key(data, key)
         why = (PS._net_error(err, base) if err else _not_reply(PV.host(base), PS._not_reply_msg(data)) if st == 200
                else PS.explain(st, data, base=base, model=model, version=ver))
         return {"ok": False, "detail": why[:400], "model": model, "seconds": secs, "endpoint": base,
-                "status": 0 if err else st, "missing_model": bool(not err and EP.missing_model(st, data, model))}
+                "status": 0 if err else st, "missing_model": bool(missing), "model_off": off}
     if st == 429:
         from meshpool_harness.core import errtext as _ET
         if _no_credit({"detail": _ET.said(data)}):       # the key works, the account has nothing left to spend
@@ -458,6 +490,7 @@ def test_connection(values: dict | None = None, fresh: bool = False) -> dict:
             txt = (data.get("choices") or [{}])[0].get("message", {}).get("content") or ""
         except (AttributeError, IndexError, TypeError):
             txt = ""
+    txt = EP.redact_key(txt, key)
     return {"ok": True, "detail": ("model replied: " + repr(txt.strip()[:40])) if txt.strip() else
             ("connected" + (" (rate limited right now)" if st == 429 else "")), "model": model, "seconds": secs,
             "endpoint": base, "wire": wire, "api_version": ver, "kind": kind}
@@ -492,20 +525,52 @@ def meshpool_gateway() -> str:
 _PREFERRED = ("meshpool-balanced", "meshpool-fast", "deepseek-v4.1-flash-economy")
 
 
-def _served_default(base: str, key: str) -> str:
-    """A model a meshpool gateway lists, for when it does not serve the app's default: meshpool's own aliases first."""
+def _signin_models(base: str, key: str) -> list[str]:
+    """The models the address lists for this key. A list says what can be tried, never that the key is good."""
     import urllib.request
+    from meshpool_harness import provider_setup as PS
+    from meshpool_harness.core import endpoint as EP
     try:
-        req = urllib.request.Request(base.rstrip("/") + "/models", headers={"Authorization": "Bearer " + key})
-        with urllib.request.urlopen(req, timeout=20) as r:
-            ids = [str(m.get("id") or "") for m in json.loads(r.read() or b"{}").get("data") or []]
+        req = urllib.request.Request(base.rstrip("/") + "/models", headers={"User-Agent": "Meshpool", **PS._headers("openai", key, base)})
+        with EP.urlopen(req, 20, refuse_redirects=False) as got:             # follows on the same host only
+            return [m for m in (str(m.get("id") or "") for m in json.loads(got.read() or b"{}").get("data") or []) if m]
     except Exception as e:  # noqa: BLE001 - no list: the first check's answer stands
-        swallowed(e, "ui.server._served_default")
-        return ""
-    return next((m for m in _PREFERRED if m in ids), next((m for m in ids if m), ""))
+        swallowed(e, "ui.server._signin_models", key=key)
+        return []
 
 
-def onboard(body: dict) -> dict:
+def _signin_other_model(r: dict, base: str, key: str, chosen: str, stopped) -> tuple[dict, str]:
+    """The test message to the default model was refused or failed, which can be about the model and not the key: (the
+    result that counts, the model to save, "" to leave it). Only a reply from another listed model proves the key; no
+    wording is interpreted."""
+    from meshpool_harness import providers as PV
+    ids = _signin_models(base, key)
+    provider, mine = PV.split(chosen)
+    theirs = bool(chosen) and provider == "key"
+    refused = mine == PV.DEFAULT_MODEL and r.get("status", 0) < 500        # the choice is the model that was just refused
+    keep = chosen if theirs and mine in ids and not refused else ""        # a listed choice stays, whichever model replied
+    stays = not keep and r.get("status", 0) >= 500 and PV.DEFAULT_MODEL in ids       # it fails now and not for good
+    if not r.get("missing_model"):
+        ids = [m for m in ids if m != PV.DEFAULT_MODEL]            # it was refused, so it is not asked again
+    if stopped():
+        return r, ""
+    best = [m for m in _PREFERRED if m in ids]
+    began = time.monotonic()
+    for name in list(dict.fromkeys([*(best or ids)[:1], *([mine] if keep and mine != PV.DEFAULT_MODEL else []), *best]))[:3]:
+        name = name if PV.split(name)[1] == name else "key:" + name             # "anthropic:x" is this list's own name here
+        got = test_connection({"MESHPOOL_API_KEY": key, "MESHPOOL_BASE_URL": base, "MH_MODEL": name}, fresh=True)
+        if got.get("ok"):
+            return got, keep or ((PV.DEFAULT_MODEL if theirs else "") if stays else name)
+        if got.get("status") in (401, 402) and not got.get("model_off"):       # about the key or the account itself
+            return got, ""
+        if PV.split(name)[1] == mine and 0 < got.get("status", 0) < 500:      # refused itself: the one that replies is saved
+            keep = ""
+        if stopped() or time.monotonic() - began > 20:
+            break
+    return r, ""
+
+
+def onboard(body: dict, stopped=lambda: False) -> dict:
     """First-run key setup in one step: check the key (the typed address normalised, the /v1 variant tried when the
     first answers 404), and only when it works write the key, the address, the model and the provider in ONE write."""
     from meshpool_harness import provider_setup as PS
@@ -542,12 +607,11 @@ def onboard(body: dict) -> dict:
         spend = PS.seen_spend()                  # U4: what the check's reply said the key has spent, and its limit
         if r.get("ok") or r.get("status") != 404 or r.get("missing_model"):
             break                         # a 404 that names a missing model came from the right address
-    if not r.get("ok") and r.get("missing_model") and which == "meshpool" and not model:
-        alt = _served_default(used, key)                 # a meshpool gateway without the default model (staging)
-        if alt:
-            r2 = test_connection({"MESHPOOL_API_KEY": key, "MESHPOOL_BASE_URL": used, "MH_MODEL": alt}, fresh=True)
-            if r2.get("ok"):
-                r, model = r2, alt
+    if not r.get("ok") and which == "meshpool" and not model and not stopped() and (
+            r.get("missing_model") or r.get("model_off") or r.get("status", 0) in (400, 403) or r.get("status", 0) >= 500):
+        r, model = _signin_other_model(r, used, key, (C.read().get("MH_MODEL") or "") if was_meshpool else "", stopped)
+    if stopped():                                        # the person ended the sign-in meanwhile: nothing is saved
+        return {"ok": False, "detail": "Sign-in was cancelled. Nothing was changed."}
     if not r.get("ok"):
         detail = _key_refused(which, used, key) if r.get("status") == 401 else ""
         if which == "meshpool" and r.get("status") == 0 and not detail:

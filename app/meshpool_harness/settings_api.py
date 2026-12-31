@@ -91,6 +91,6 @@ def save_settings(body: dict) -> None:
                 os.environ[k] = v
             else:
                 os.environ.pop(k, None)
-    return None
+        C._refresh_saved_mode(vals, C.config_path())      # again: a cleared mode was still in this process at the write
 
 

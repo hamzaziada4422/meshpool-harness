@@ -10,6 +10,7 @@ from PIL import Image
 from pptx import Presentation
 from pptx.util import Inches, Pt
 
+from meshpool_harness import ocr
 from meshpool_harness import view as V
 from meshpool_harness.agent import after_build as AB
 from meshpool_harness.office_runtime import Unavailable
@@ -72,7 +73,7 @@ def _png(path: Path) -> Path:
 
 # ---------- 1. all pages of a longer deck ------------------------------------------------------------------------------
 @needs_office
-def test_a_long_deck_is_drawn_as_sheets_of_four(tmp_path):
+def test_a_long_deck_is_drawn_as_sheets_of_four(tmp_path, monkeypatch):
     p = _deck(tmp_path / "long.pptx", 12)
     r = V.render(str(p), out_dir=tmp_path / "out")
     labels = [lb for lb, _ in r["shots"]]
@@ -85,6 +86,7 @@ def test_a_long_deck_is_drawn_as_sheets_of_four(tmp_path):
     assert "Slide 1 of 12" in V.texts[r["shots"][0][1]]
     assert "Slide 4 of 12" in V.texts[r["shots"][0][1]]
     assert "Slide 12 of 12" in V.texts[r["shots"][2][1]]
+    monkeypatch.setattr(ocr, "available", lambda: False)
     seen = V.reading(r["shots"])
     assert "Slide 1 of 12" in seen and "Slide 12 of 12" in seen
 
@@ -130,6 +132,7 @@ def test_a_whole_deck_look_counts_the_pages_it_showed(tmp_path):
 # ---------- 2. what to look for ----------------------------------------------------------------------------------------
 def test_view_output_asks_the_reader_questions_once_before_the_page_text(tmp_path, monkeypatch):
     from meshpool_harness.agent import browser_mcp_server as BM
+    monkeypatch.setattr(ocr, "available", lambda: False)
     shot = _png(tmp_path / "p.png")
     V.texts[shot] = "Quarter sales"
 
@@ -153,6 +156,23 @@ def test_view_output_asks_the_reader_questions_once_before_the_page_text(tmp_pat
     monkeypatch.setattr(V, "render", fake_pdf)
     other = BM.view_output(str(pdf))
     assert ASK_LOOK not in other[0]["text"]
+
+
+def test_view_output_asks_the_reader_questions_once_before_ocr_text(tmp_path, monkeypatch):
+    from meshpool_harness.agent import browser_mcp_server as BM
+    monkeypatch.setattr(ocr, "available", lambda: True)
+    monkeypatch.setattr(ocr, "read_image", lambda img, lang: {"text": "WORDS READ", "script": "multi", "confidence": 1.0})
+    shot = _png(tmp_path / "p.png")
+    p = tmp_path / "q.pptx"
+    p.write_bytes(b"PK")
+
+    def fake_render(path, pages=None, out_dir=None, launch=None, width=1280):
+        return {"kind": "office", "shots": [("page 1 of 1", shot)], "notes": ["1 page in all."], "file": path}
+
+    monkeypatch.setattr(V, "render", fake_render)
+    body = BM.view_output(str(p))[0]["text"]
+    assert body.count(ASK_LOOK) == 1
+    assert body.index(ASK_LOOK) < body.index("WORDS READ")
 
 
 def test_the_look_questions_are_a_constant_in_view():
