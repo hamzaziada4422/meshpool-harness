@@ -189,8 +189,9 @@ def _backdrop(page, obj, at) -> bool:
             if l < (x0 + x1) / 2 < r and b < (y0 + y1) / 2 < t and raw.FPDFTextObj_GetTextRenderMode(o.raw) != 3:
                 lines.add(round((y0 + y1) / 8))
         return bool(lines) and (len(lines) > 3 or not _printed(a))
-    except Exception:  # noqa: BLE001 - a picture nobody can look into here is read as before
-        pass
+    except Exception as e:  # noqa: BLE001 - a picture nobody can look into here is read as before
+        from meshpool_harness.docread import swallowed
+        swallowed(e, "pdfpages")
     return False
 
 
