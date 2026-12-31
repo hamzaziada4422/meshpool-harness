@@ -48,7 +48,7 @@ def test_b4_an_empty_jpg_is_binary_and_read_only(proj):
 
 
 def test_b6_a_corrupt_word_file_says_so_plainly(proj):
-    (proj / "bad.docx").write_bytes(b"this is not a zip " * 20)
+    (proj / "bad.docx").write_bytes(b"PK\x03\x04" + b"\x14\x00\x06\x00\xf3\x9d" * 60)          # the start of a Word file and nothing of the rest
     with pytest.raises(ValueError) as e:
         P.meta(str(proj), "bad.docx")
     msg = str(e.value)
@@ -56,6 +56,14 @@ def test_b6_a_corrupt_word_file_says_so_plainly(proj):
     with pytest.raises(ValueError) as e2:
         W.read_file(str(proj), "bad.docx")
     assert str(proj) not in str(e2.value) and "damaged" in str(e2.value)
+
+
+def test_b6_a_text_file_called_docx_is_shown_as_the_text_it_is(proj):
+    """It was called damaged; the reader goes by what is in a file now, and the preview says the same."""
+    (proj / "notes.docx").write_bytes(b"this is not a zip " * 20)
+    got = P.meta(str(proj), "notes.docx")
+    assert got["kind"] == "text" and got["text"].startswith("this is not a zip")
+    assert "this is not a zip" in W.read_file(str(proj), "notes.docx")["text"]
 
 
 def test_b6_a_converter_failure_has_no_paths_or_tool_output():
