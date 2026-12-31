@@ -40,3 +40,19 @@ def test_never_all_good_under_a_check_that_was_not_made():
 @pytest.mark.parametrize("reply", ["The report is ready.", "Everything in it comes from your files.", "الملف جاهز، وكل الأرقام من ملفاتك."])
 def test_a_plain_answer_keeps_its_all_good(reply):
     assert CK.footer("Checked: looked at report.docx; no problems found.", {}, reply=reply)[0] == "Checked · all good"
+
+
+@pytest.mark.parametrize("name", ["Fixed assets.xlsx", "Fixed income.pptx", "Plan and fixed costs.docx", "fixed.xlsx"])
+def test_a_file_called_fixed_is_no_repair(name):
+    assert CK.footer(f"Checked: looked at {name}; no problems found.", {})[0] == "Checked · all good"
+    assert CK.footer(f"Checked: looked at Budget.xlsx and {name}; no problems found.", {})[0] == "Checked · all good"
+    assert CK.footer(f"Checked: looked at {name}; fixed text over other text.", {})[0] == "Checked · fixed 1 thing"
+
+
+@pytest.mark.parametrize("line, short", [
+    ("Checked: fixed low contrast on 'See prices' and a console error.", "Checked · fixed 2 things"),
+    ("Checked as a guest: fixed 2 things: the order form error and low contrast.", "Checked · fixed 2 things"),
+    ("Checked as a guest. Fixed the total.", "Checked · fixed 1 thing"),
+    ("Checked as a guest: fixed nothing.", "Checked · all good")])
+def test_a_repair_is_still_counted(line, short):
+    assert CK.footer(line, {})[0] == short

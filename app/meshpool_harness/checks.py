@@ -639,7 +639,7 @@ def footer(look: str, checks: dict | None = None, reply="") -> tuple[str, str]:
     fixed = still = 0
     named: list = []                                   # what is still open, by name (Maya, round 4: "1 to look at" said
     low = look.lower()                                 # not what)
-    m = re.search(r"\bfixed\s+(.+?)(?:\.\s|$|;\s*still open)", look, re.I | re.S)
+    m = re.search(r"[:;.]\s+fixed\s+(.+?)(?:\.\s|$|;\s*still open)", look, re.I | re.S)   # not the one in "Fixed assets.xlsx"
     if m and not re.match(r"\s*nothing\b", m.group(1), re.I):
         fixed = _count(m.group(1).split(": ", 1)[0] if re.match(r"\s*\d+\s+things?\s*:", m.group(1)) else m.group(1))
     m = re.search(r"\bstill open:\s*(.+?)(?:\.\s|\.$|$)", look, re.I | re.S)
