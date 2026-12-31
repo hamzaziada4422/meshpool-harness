@@ -4464,10 +4464,12 @@ def _recalculated(p: Path, tmp: str) -> tuple[str | None, str]:
     """(path of the recalculated copy in tmp, "") or (None, why it could not be made). One recalculation path for
     every office tool: engines.sheets.qa.recalc (the kept LibreOffice, its content cache, one deadline)."""
     from engines.sheets.qa import recalc
-    from meshpool_harness import office_runtime
+    from meshpool_harness import office_runtime, xl_tables
     from meshpool_harness.lo_run import RunFailed
     try:
-        return recalc(str(p), tmp), ""
+        made = recalc(str(p), tmp)
+        xl_tables.right(p, made)
+        return made, ""
     except (RunFailed, subprocess.TimeoutExpired) as e:
         return None, f"LibreOffice could not recalculate the workbook: {e}"
     except RuntimeError as e:
@@ -4547,13 +4549,30 @@ def recalc_and_read(path: str, cells: list | str | None = None, sheet: str | Non
     return text, bad
 
 
+def _store_results(p: Path, made: str, forms) -> str:
+    """The results of `made`, the recalculated copy, stored in the workbook itself, and the sentence that says so."""
+    from meshpool_harness import xl_cut, xl_values
+    if xl_values._open_elsewhere(p):
+        return f"The values were not stored in {p.name}: it is open in another app."
+    try:
+        n, left = xl_cut.bring_up(p, made, forms)
+    except Exception as e:  # noqa: BLE001 - the values were read; only storing them failed, and the file is as it was
+        return _err(e, "recalc_and_read", f"The values were not stored in {p.name}: ")
+    said = (f"{n} computed value(s) are now stored in {p.name}; its formulas and styles are unchanged."
+            if n else f"Nothing had to be stored in {p.name}: its formulas already carry their values.")
+    if left:
+        said += (f" {len(left)} formula(s) keep what the file held, which may be old, because they rest on something meshpool cannot calculate "
+                 f"({', '.join(left[:6])}{', ...' if len(left) > 6 else ''}). Say so when you use them.")
+    return said
+
+
 def _recalc_and_read(path: str, cells: list | str | None = None, sheet: str | None = None, save: bool = False):
     """Recalculate a workbook in LibreOffice (a copy in a temporary folder: the user's file is not changed) and
     read back computed values: `cells` ("'Sheet'!B4", ranges, defined names), or a whole `sheet`, or with neither
     the defined names and the labelled key outputs. Every recalculation also lists every error cell and every
     formula the lint finds wrong (Edita run: about 40 steps went to soffice --convert-to csv because no tool did
-    this). save=True stores the results in the file's formula cells that have none (xl_values.fill: formulas and
-    styles unchanged, as meshpool does at the end of a turn)."""
+    this). save=True stores the results in the file, where a formula has none or an old one (xl_cut.bring_up:
+    formulas and styles unchanged)."""
     import tempfile
     from openpyxl import load_workbook
     from meshpool_harness import docread
@@ -4573,6 +4592,7 @@ def _recalc_and_read(path: str, cells: list | str | None = None, sheet: str | No
             return (f"Values not checked: {why.rstrip('.')}; the formulas were not recalculated, so their values were "
                     "not checked." + (f"\n{note}" if note else "")), False
         vals = load_workbook(made, data_only=True)
+        stored = _store_results(p, made, forms) if save else ""
     lines = [f"Recalculated by LibreOffice{'' if save else ' (the file itself is unchanged)'}: {p.name}",
              XC.error_report(XC.error_cells(vals), forms=forms)]   # first: an error cell makes every value it feeds wrong
     note = XC.lint_report(lint)
@@ -4636,14 +4656,7 @@ def _recalc_and_read(path: str, cells: list | str | None = None, sheet: str | No
             lines.append("No defined names or labelled key outputs: ask for cells, e.g. cells=[\"'Sheet'!B4:F12\"].")
     vals.close()
     if save:
-        try:
-            from meshpool_harness import xl_values
-            n = xl_values.fill(p, timeout=180)
-            lines.append(f"{n} computed value(s) are now stored in {p.name}; its formulas and styles are unchanged."
-                         if n else f"Nothing had to be stored in {p.name}: its formulas already carry their values, "
-                         "or it is open in another app.")
-        except Exception as e:  # noqa: BLE001 - the values were read; only storing them failed
-            lines.append(_err(e, "recalc_and_read", f"The values were not stored in {p.name}: "))
+        lines.append(stored)
     return _capped("\n".join(lines), p, "recalc"), False
 
 

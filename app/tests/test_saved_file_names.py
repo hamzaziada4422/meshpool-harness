@@ -36,9 +36,9 @@ def test_what_recalculating_says_is_never_a_file(tmp_path, monkeypatch, name):
     monkeypatch.chdir(tmp_path)
     monkeypatch.setattr(O, "_recalculated", lambda p, tmp: (p, ""))          # LibreOffice's part is not what is tried here
     _book(tmp_path / name)
-    from meshpool_harness import xl_values
+    from meshpool_harness import xl_cut
     for n in (0, 3):
-        monkeypatch.setattr(xl_values, "fill", lambda p, n=n, **k: n)
+        monkeypatch.setattr(xl_cut, "bring_up", lambda p, made, wb, n=n: (n, []))
         text, failed = O.recalc_and_read(name, save=True)
         assert not failed and name in text.splitlines()[-1], text
         assert not re.search(r"\bSaved\b", text), text

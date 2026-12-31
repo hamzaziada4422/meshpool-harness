@@ -244,7 +244,7 @@ def _recalc_profile(prof: Path) -> None:
 def calculated_file(path, timeout: float):
     """(a copy of path that LibreOffice calculated, its temp folder); None when it could not. The caller takes the folder away."""
     try:
-        from meshpool_harness import lo_run, lo_session, office_runtime
+        from meshpool_harness import lo_run, lo_session, office_runtime, xl_tables
         exe = office_runtime.find_soffice()
         if not exe:
             return None
@@ -264,6 +264,7 @@ def calculated_file(path, timeout: float):
         if not made or not Path(made).is_file():
             shutil.rmtree(tmp, ignore_errors=True)
             return None
+        xl_tables.right(path, made)
         return Path(made), tmp
     except Exception:  # noqa: BLE001
         return None

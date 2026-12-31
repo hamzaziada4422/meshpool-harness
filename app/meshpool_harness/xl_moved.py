@@ -474,7 +474,7 @@ def _results(e: _Edit, b: Book) -> list[str]:
     m = Machine(b, work=False)
     luck = {x.key for x in b.formulas if CHANCE.search(re.sub(r'"[^"]*"', '""', x.f))}
     grids = {(t, ref): {(t, r, c) for r in range(r0, r1 + 1) for c in range(c0, c1 + 1)} for t, ref, r0, c0, r1, c1 in e.new.grids()}
-    luck |= {k for ks in grids.values() for k in ks}                # LibreOffice gives every cell of a what-if table the same figure when it only opens the file
+    luck |= {k for ks in grids.values() for k in ks}                # told as a table, below
     luck |= (strange := {x.key for x in b.formulas if _not_worked_out(x.f, now(x.key))})
     unsure = strange | {x.key for x in b.after(strange)}
     luck |= {x.key for x in b.after(luck)}
@@ -493,8 +493,10 @@ def _results(e: _Edit, b: Book) -> list[str]:
         out += [f"Moved with it: {'; '.join(_line(b, x, was[x.key], now(x.key)).strip() for x in ends)}"] if ends else []
         per = Counter(sorted((k[0] for k in others - {x.key for x in ends}), key=list(b.sheets).index))
         out += [f"Other figures that moved: {', '.join(f'{n:,} on {s}' for s, n in per.most_common(5))}{f' and {len(per) - 5} more sheets' if len(per) > 5 else ''}"] if per else []
-    if about := [f"{place(t, *_at(ref.partition(':')[0]))}:{ref.partition(':')[2]}" for (t, ref), ks in grids.items() if ks & rest]:
-        out.append(f"Not compared: the what-if table {', '.join(about[:3])}, which Excel works out")
+    for (t, ref), ks in grids.items():
+        both = [k for k in ks if was.get(k) is not None and now(k) is not None]
+        if n := sum(not alike(was[k], now(k)) for k in both):
+            out.append(f"What-if table {place(t, *_at(ref.partition(':')[0]))}:{ref.partition(':')[2]}: {n} of its {len(ks)} figures moved")
     out += _still(e, b, m, [x for x in main if known(x.key) and x.key not in moved and was[x.key] is not None], moved, was, now)
     out += _nothing_reads(e, b, m, was, now)
     out += _fails_now(e, b, was, lambda k: known(k) and k not in unsure)

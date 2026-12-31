@@ -461,23 +461,87 @@ def _by_libreoffice(path: Path, want: dict, timeout: float) -> dict:
         return {}
     file, tmp = made
     try:
-        k, out = PK.Package(Path(file).read_bytes()), {}
-        texts = None
-        for s in k.sheets():
-            if not want.get(s["name"]):
-                continue
-            cells = out[s["name"]] = {}
-            for at, (kind, text) in Sheet(s["name"], s["part"], k.text(s["part"])).shown(want[s["name"]]).items():
-                if kind == "s":
-                    texts = XV._shared_strings(k._zip) if texts is None else texts
-                    cells[at] = texts[int(text)]
-                elif kind in ("str", "e", "inlineStr"):
-                    cells[at] = unescape(text)
-                elif text:
-                    cells[at] = text.strip() == "1" if kind == "b" else float(text)
-        return out
+        return _results(PK.Package(Path(file).read_bytes()), want)
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
+
+
+def _results(k: PK.Package, want: dict) -> dict:
+    """{sheet: {(row, column): result}} stored in the workbook for these cells; "" is an empty text."""
+    from meshpool_harness import xl_values as XV
+    texts, out = None, {}
+    for s in k.sheets():
+        if not want.get(s["name"]):
+            continue
+        cells = out[s["name"]] = {}
+        for at, (kind, text) in Sheet(s["name"], s["part"], k.text(s["part"])).shown(want[s["name"]]).items():
+            if kind == "s":
+                texts = XV._shared_strings(k._zip) if texts is None else texts
+                cells[at] = texts[int(text)]
+            elif kind in ("str", "e", "inlineStr"):
+                cells[at] = unescape(text)
+            elif text:
+                cells[at] = text.strip() == "1" if kind == "b" else float(text)
+    return out
+
+
+class _Any:
+    """Every place of a sheet."""
+
+    def __contains__(self, at) -> bool:
+        return True
+
+
+def bring_up(path, made, wb) -> tuple[int, list]:
+    """The results stored in the workbook at `path` that aren't what its formulas come to, and those that are missing, taken from `made`, a copy that LibreOffice
+    calculated. wb: the workbook's formulas (openpyxl). Returns (how many were stored, ["Sheet!B2"] of the formulas whose result can't be known here: a function
+    LibreOffice doesn't know, another file, and what rests on them. They keep what they show)."""
+    from meshpool_harness import fsio, xl_carry
+    from meshpool_harness import xl_cells as XC
+    from meshpool_harness import xl_values as XV
+    path = Path(path)
+    k = PK.Package(path.read_bytes())
+    sheets, cells, want, first = {}, {}, {}, {}
+    for s in k.sheets():
+        if s["kind"] == "worksheet":
+            x = sheets[s["name"]] = Sheet(s["name"], s["part"], k.text(s["part"]))
+            if found := x.formulas(_Any()):
+                cells[x.title] = found
+                want[x.title] = set(found) | {(r, c) for f in found.values() if f.area for c0, r0, c1, r1 in [_box(f.area)] for r in range(r0, r1 + 1) for c in range(c0, c1 + 1)}
+    had, now = _results(k, want), _results(PK.Package(Path(made).read_bytes()), want)
+    for title, found in cells.items():
+        for at, c in found.items():
+            v = now.get(title, {}).get(at)
+            if XC.is_error(v):
+                v = XV.own_error(c.text, v)
+                now[title][at] = v
+            if XC.is_error(v) and "[" in c.text and not XC.is_error(had[title].get(at)) or c.text and _strange(c.text):
+                first.setdefault(title, set()).add(at)
+    unsure = xl_carry.rests_on(wb, first, set()) if first else {}
+    new, left = {}, []
+    for title, them in want.items():
+        for at in them:
+            if at in unsure.get(title, ()):
+                left += [f"{title}!{XR.name_of('col', at[1])}{at[0]}"] if at in cells[title] else []
+                continue
+            if at not in now.get(title, {}):                        # no result: a what-if table that can't be worked out here (xl_tables), or an empty cell beside an array
+                left += [f"{title}!{XR.name_of('col', at[1])}{at[0]}"] if at in cells[title] and at in had[title] else []
+                continue
+            v = now[title][at]
+            if at not in had[title] or not _alike(had[title][at], v):
+                new.setdefault(title, {})[at] = v
+    for title, them in new.items():
+        k.write(sheets[title].part, _written(sheets[title], them, {}))
+    if k.changed():
+        fsio.atomic_write_bytes(path, k.bytes())
+        XV.known(path, "")
+    return sum(map(len, new.values())), left
+
+
+def _alike(a, b) -> bool:
+    if isinstance(a, bool) or isinstance(b, bool) or not (isinstance(a, float) and isinstance(b, float)):
+        return a == b
+    return abs(a - b) <= 1e-9 * max(1.0, abs(a), abs(b))
 
 
 def _written(sheet: Sheet, vals: dict, old: dict) -> str:
