@@ -24,6 +24,7 @@ from openpyxl.workbook.defined_name import DefinedName
 
 from engines.sheets import words as W
 from engines.sheets.graph import Book, is_check, is_error, ties, verdict
+from meshpool_harness import xl_habits
 from meshpool_harness import xl_periods as P
 from meshpool_harness import xl_refs as R
 from meshpool_harness.xl_refs import Refused
@@ -1870,7 +1871,7 @@ class _More:
             ref = ref.replace("$", "").upper().strip()
             if ws is None or not re.fullmatch(r"[A-Z]{1,3}[1-9]\d*", ref):
                 raise Refused(f"actuals[{k}] names {str(it['cell'])[:40]!r} on {str(sheet)[:40]!r}, and there is no such cell")
-            v = _number(it.get("value"))
+            v, notes = self.given(ws, ref, it.get("value"))
             if v is None:
                 raise Refused(f"the actual for {ws.title}!{ref} is {str(it.get('value'))[:40]!r}, not a number")
             letters = re.match(r"[A-Z]+", ref)[0]
@@ -1883,8 +1884,18 @@ class _More:
                 col = hit[0]
             if (hit[0].key, hit[0].end) != (col.key, col.end):
                 raise Refused(f"{ws.title}!{ref} is in the period {_shown(hit[0])}, and the actuals are for {name or _shown(col)}. Give the cells of that period")
+            self.told += xl_habits.sentences(notes)
             given.append((ws.cell(r, c), v, str(it.get("source") or "").strip()))
         return (col.key, col.end) if col else None, given
+
+    def given(self, ws, ref: str, value) -> tuple:
+        """(the figure as this place keeps it, what to say of it): 8 in a row of percentages is 8%, 1.5m on a sheet in thousands is 1,500. (None, []) when it is no figure."""
+        n, cell = _number(value), ws[ref]
+        try:
+            v, _, notes = xl_habits.read(ws, cell, value if n is None else n if not str(value).strip().endswith("%") else str(value), None)
+        except xl_habits.Unclear as e:
+            raise Refused(f"the actual for {ws.title}!{ref}: {e}") from None
+        return (v, notes) if isinstance(v, (int, float)) and not isinstance(v, bool) else (n, [])
 
     def actuals(self, period, given: list) -> tuple[list, list]:
         """The figures go where this workbook types those of its last actual period. ([sentences], [(cell, figure given for a result)])."""
@@ -1996,6 +2007,8 @@ class _More:
         cell.value = v
         if like is not None:
             R.copy_style(like, cell)
+        elif R._is_formula(was):
+            xl_habits.recolour(cell.parent, cell, "link" if "!" in was else "formula", "input")
         if src:
             cell.comment = Comment(f"{cell.comment.text}\n{src}" if cell.comment else f"Source: {src}", "meshpool")
         typed.append(f"{self.say(cell, self.label(cell))} {_plainly(v)}" + (f" instead of {_plainly(self.values.get(self._key(cell), was))}" if was is not None else ""))

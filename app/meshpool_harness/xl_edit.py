@@ -236,12 +236,10 @@ def above(ws, cell):
     return ws._cells.get((cell.row - 1, cell.column)) if cell.row > 1 else None
 
 
-def put(ws, cell, value) -> None:
-    v, fmt = typed(value, cell, above(ws, cell))
-    cell.value = v
-    if fmt:
-        cell.number_format = fmt
-    make_room(ws, cell)
+def put(ws, cell, value) -> list:
+    """The value typed into the cell, read and shown the way this workbook is kept (xl_habits). What is to be said of it, as xl_habits.Note."""
+    from meshpool_harness import xl_habits
+    return xl_habits.put(ws, cell, value)
 
 
 # ------------------------------------------------------------------------------------------------ merged cells
@@ -792,11 +790,10 @@ def place_row(wb, ws, values: list, under: bool = False, moved=None, coming=()) 
         return f"note added to {ws.title} in row {at}", at, None
     area, tab = list_for(ws, filled, values)
     if area is None:
+        from meshpool_harness.xl_habits import sentences
         at = max(filled, default=0) + 1
-        for j, v in enumerate(values):
-            if v is not None:
-                put(ws, ws.cell(at, 1 + j), v)
-        return f"row {at} added to {ws.title}", at, None
+        notes = [n for j, v in enumerate(values) if v is not None for n in put(ws, ws.cell(at, 1 + j), v)]
+        return "; ".join([f"row {at} added to {ws.title}", *sentences(notes)]), at, None
     from meshpool_harness.xl_below import sums_table
     from meshpool_harness.xl_ends import leave_out
     from meshpool_harness.xl_latest import show_latest
@@ -995,7 +992,9 @@ def _goes_down(ws, area, src: int, c: int) -> bool:
 def _write(ws, area, at: int, values: list, src, old_end: int, moved=None) -> list[str]:
     """Write the values and fill the worked-out columns down. Returns what to say of one that was left empty."""
     from openpyxl.formula.translate import Translator
-    said = []
+
+    from meshpool_harness import xl_habits
+    said, notes = [], []
     for j in range(max(len(values), area.c1 - area.c0 + 1)):
         c = area.c0 + j
         v = values[j] if j < len(values) else None
@@ -1022,14 +1021,11 @@ def _write(ws, area, at: int, values: list, src, old_end: int, moved=None) -> li
                 v = re.sub(rf"(?<![\w.!'\"$])(\$?[A-Za-z]{{1,3}}){old_end}(?![\w(.!])", rf"\g<1>{at}", v)   # the row it was thought to land in
             cell.value = v
             continue
-        if isinstance(v, str) and v.strip().endswith(("%", "٪")) and "%" not in cell.number_format and reads_as_figure(v):
+        rate = isinstance(v, str) and v.strip().endswith(("%", "٪")) and "%" not in cell.number_format and reads_as_figure(v)
+        if rate and not xl_habits.in_hundreds(ws, cell, up):
             cell.number_format = "General"                # a rate among amounts is not $0.14
-        new, fmt = typed(v, cell, up)
-        cell.value = new
-        if fmt:
-            cell.number_format = fmt
-        make_room(ws, cell)
-    return said
+        notes += xl_habits.into_list(ws, cell, v, up)
+    return said + xl_habits.sentences(notes)
 
 
 # ------------------------------------------------------------------------------------------------ column widths

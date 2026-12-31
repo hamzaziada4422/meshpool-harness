@@ -116,13 +116,13 @@ def test_a_colour_of_the_persons_own_stays(tmp_path):
 # ---------------------------------------------------------------- signs
 def test_a_cost_against_the_sign_of_its_row_is_written_and_named(tmp_path):
     p = make("appendix", tmp_path)
-    msg = edit(p, put("Model", "D4", 6))                                # the row holds -5, -5, -5
+    msg = edit(p, put("Model", "D4", 6)).replace(str(p), "")             # the row holds -5, -5, -5
     assert formulas(p)["Model", "D4"] == 6 and names_cell(msg, "Model", "D4") and "sign" in msg.lower()
     p = make("appendix", tmp_path)
-    assert "sign" not in edit(p, put("Model", "D4", -6)).lower()
+    assert "sign" not in edit(p, put("Model", "D4", -6)).replace(str(p), "").lower()
     p = make("merged", tmp_path)                                        # a row with both signs has no habit
     edit(p, put("Plan", "C5", -3))
-    assert "sign" not in edit(p, put("Plan", "D5", -4)).lower()
+    assert "sign" not in edit(p, put("Plan", "D5", -4)).replace(str(p), "").lower()
 
 
 # ---------------------------------------------------------------- the edit exam (measure 3)

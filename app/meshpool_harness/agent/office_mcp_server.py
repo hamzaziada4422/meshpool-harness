@@ -3116,6 +3116,7 @@ def _edit_office_file(path: str, operations: list, output: str | None, in_place:
 
             from engines.sheets import assumption_log as _AL
             from meshpool_harness import xl_edit as XE
+            from meshpool_harness import xl_habits as XH
             from meshpool_harness import xl_refs as XR
             from meshpool_harness.xl_order import Rows
             wb, keep_rich = XE.open_book(p)              # bold words inside a cell stay bold
@@ -3147,7 +3148,10 @@ def _edit_office_file(path: str, operations: list, output: str | None, in_place:
                                       "typed value: that would freeze the model. Put a formula there, or pass "
                                       "replace_formula=true if the user wants the formula gone")
                         continue
-                    XE.put(ws, cell, v)
+                    notes = XE.put(ws, cell, v)
+                    if any(n.kind == "left" for n in notes):
+                        errors += XH.sentences(notes)
+                        continue
                     v = cell.value                           # "75%" is .75 now, "2026-03-05" a date
                     key_ = _AL.key_at(p, ws.title, asked if before else str(o["cell"])) if old != v else None
                     if key_:                                 # a key assumption of a built DCF: its basis goes with it
@@ -3169,6 +3173,9 @@ def _edit_office_file(path: str, operations: list, output: str | None, in_place:
                         gone = (f" (it said \"{old.strip()[:60]}\" before)" if isinstance(old, str) and re.search(r"[^\W\d_]{3}", old)
                                 and not _is_formula(old) and old != v else "")
                         done.append(f"{ws.title}!{o['cell']} set{where}{gone}")
+                    if notes:
+                        done[-1], before = done[-1] + before, ""
+                        done += XH.sentences(notes)
                 elif op == "clear_cell":
                     refs = [r for r in (o.get("cells") or [o.get("cell") or o.get("range")]) if r]
                     if not refs:
@@ -3189,7 +3196,7 @@ def _edit_office_file(path: str, operations: list, output: str | None, in_place:
                     start = openpyxl.utils.cell.coordinate_from_string(str(
                         o.get("start") or o.get("cell") or o.get("range") or "A1").split(":")[0].replace("$", "").upper())
                     c0, r0 = openpyxl.utils.column_index_from_string(start[0]), start[1]
-                    kept, under = [], []
+                    kept, under, notes = [], [], []
                     for i, vals in enumerate(o.get("values") or []):
                         for j, v in enumerate(vals if isinstance(vals, list) else [vals]):
                             cell = ws.cell(row=places.view(ws).row(r0 + i), column=c0 + j)
@@ -3200,14 +3207,18 @@ def _edit_office_file(path: str, operations: list, output: str | None, in_place:
                             if _is_formula(cell.value) and not _is_formula(v) and not o.get("replace_formula"):
                                 kept.append(cell.coordinate)
                                 continue
-                            XE.put(ws, cell, v)
+                            notes += XE.put(ws, cell, v)
                     if under:
                         errors.append(f"{ws.title}: {', '.join(under[:6])} not written: a merged cell covers it. Its text "
                                       "belongs in the merged cell's first cell")
                     if kept:
                         errors.append(f"{ws.title}: {', '.join(kept[:6])} hold formulas and were left as they were; "
                                       "pass replace_formula=true if the user wants them gone")
+                    errors += XH.sentences([n for n in notes if n.kind == "left"])
                     done.append(f"{ws.title}: {len(o.get('values') or [])} row(s) written from {start[0]}{start[1]}")
+                    if notes:
+                        done[-1], before = done[-1] + before, ""
+                        done += XH.sentences([n for n in notes if n.kind != "left"])
                 elif op == "delete_rows":
                     first = int(o.get("row") or o.get("start") or o.get("idx") or 0)
                     n = int(o.get("count") or o.get("amount") or 1)
