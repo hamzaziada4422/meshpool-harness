@@ -20,7 +20,7 @@ number formats, printing). The workbook is ordinary openpyxl: s.ws is the sheet,
 - Their data is a workbook: b = Book(small=True, file="Sales 2026.xlsx") puts your sheets before theirs, which stay as they are. Read them by formula ("=SUMIFS('Sales'!C2:C90,'Sales'!A2:A90,[Site])"), never typed again. Save under another name or in another folder: theirs is not written over.
 - formats: by column, as Excel writes them ("0.0%", "0.0x", "#,##0"). mark=["Export"] brings out rows by their first cell. bad="breach": the word of a check of your own that shows red. b.words(text): words out of a document that are no formula, also when they start with "=".
 - Where a figure comes from, in inputs() or any cell of a table: b.source("Lease", file="lease.pdf", page=7, quote="...", date=...), cell="Costs!B4" in a workbook, for the web url= and read= (the day), and other=(210, "Website", "why the first is used") when a second one disagrees. A figure you
-  chose: b.assumption("why"). save() compares each figure with the cell of the file that you named. inputs(..., info=["Shops"]): there to be read, no formula needs it.
+  chose: b.assumption("why"). save() compares each figure with the cell of the file that you named, and a row of figures with a range of as many cells. inputs(..., info=["Shops"]): there to be read, no formula needs it.
 - A model by period: b.periods([2026, 2027, 2028], units=True) gives each its column on every sheet, after one for the unit. s.lines([("Units", [10, 11, 12]), ("Price", [5, "=[Price -1]*1.02"]), ("Sales", "=[Units]*[Price]", "#,##0", "EGP k")]): [Units -1] is the period before, [Debt!Loan, closing]
   another sheet. s.roll("Loan", "=" + x["Loan"], [("Repaid", [-3, -3, -3]), ("Interest", "=[Opening]*" + x["Rate"])]): opening, moves, closing and its own check.
 - Outcomes over two inputs: s.grid("Value", "=" + cash + "/([Rate]-[Growth])", down=("Rate", x["Rate"], 0.01), across=("Growth", x["Growth"], 0.005), result=cell).
@@ -338,7 +338,8 @@ class Book:
 
     def _match(self):
         """Figures that the cell or line named in their source does not hold. In a table only a row with one typed figure can be told, and only
-        when that figure stands near the cell that was named: a rank beside a name is not what the source is for."""
+        when that figure stands near the cell that was named: a rank beside a name is not what the source is for. A source that names as many cells
+        as its row has typed figures, or its column when its row has none, stands for all of them in order."""
         asked = [(c, f'{c.parent.title}: "{n}"', c.value, s, True) for c, n, s, _ in self.typed if getattr(s, "on", None)]
         for cell, s, _ in self.cites:
             if not any(cell.parent is c.parent and cell.row == c.row for c, *_ in asked):
@@ -346,10 +347,16 @@ class Book:
                 if len(row) == 1:
                     label = next((x.value for x in cell.parent[cell.row] if isinstance(x.value, str) and x is not cell), row[0].coordinate)
                     asked.append((row[0], f'{cell.parent.title}: "{label}"', row[0].value, s, False))
+                elif n := _cells_named(s.on["Cell"]):
+                    line = row or [x for (x,) in cell.parent.iter_rows(min_col=cell.column, max_col=cell.column) if type(x.value) in (int, float)]
+                    if len(line) == n:
+                        near = cell.parent[cell.row] if row else [x for (x,) in cell.parent.iter_rows(min_col=cell.column, max_col=cell.column, max_row=line[0].row)]
+                        label = next((x.value for x in near if isinstance(x.value, str) and x is not cell), line[0].coordinate)
+                        asked.append((line[0], f'{cell.parent.title}: "{label}"', tuple(x.value for x in line), s, False))
         files = {}
         for _, name, v, s, sure in asked:
             if s.on["File"] and s.on["File"].suffix.lower() in (".xlsx", ".xlsm", ".csv") and s.on["File"].is_file() and s.on["Cell"] not in (None, "") \
-                    and (type(v) in (int, float) or isinstance(v, dt.date)):
+                    and (type(v) in (int, float, tuple) or isinstance(v, dt.date)):
                 files.setdefault(s.on["File"], []).append((name, v, s.on["Cell"], s.on["Page"], sure))
         for file, items in files.items():
             theirs = None
@@ -1141,7 +1148,8 @@ class _Theirs:
         return None
 
     def compare(self, items):
-        """What to say of each (name, figure, cell, page, whether the source is surely for this figure) that its cell doesn't hold."""
+        """What to say of each (name, figure, cell, page, whether the source is surely for this figure) that its cell doesn't hold. Several figures are
+        those of as many cells, in order."""
         out, asked, need = {}, [], {}
         for k, (name, v, cell, page, sure) in enumerate(items):
             at = self.place(cell, page)
@@ -1153,10 +1161,19 @@ class _Theirs:
                     need.setdefault(n, set()).update(range(at[1], min(at[3], at[1] + 5000) + 1))
         seen = {(n, r): row for n, rs in need.items() for r, row in self.rows(n, last=max(rs)) if r in rs}
         self.bare(need, seen)
-        lost = {}
+        lost, off, right = {}, {}, set()
         for k, (tabs, r1, c1, r2, c2) in asked:
             v = items[k][1]
             got = []
+            if isinstance(v, tuple):
+                cells = [row[c - 1] if c <= len(row) else None for r in range(r1, r2 + 1) for row in [seen.get((tabs[0], r), ())] for c in range(c1, c2 + 1)]
+                told = [True if y == 0 and isinstance(x, str) and not _amounts(x) else _holds(y, x) for y, x in zip(v, cells)]        # a dash stands for nought
+                nums = [x for x in cells if type(x) in (int, float)]
+                if all(told):
+                    right.add((items[k][0], v))
+                elif len(tabs) == 1 and None not in told and not (nums and any(_holds(y, sum(nums)) for y in v)):       # their sum among other figures
+                    off[k] = tabs[0], r1, c1, r2, cells, told
+                continue
             for n in tabs:
                 if not c1:                                                     # a whole line
                     row = [*seen.get((n, r1), ()), *(self.own.get(r1, ()) if self.csv else ())]
@@ -1182,7 +1199,47 @@ class _Theirs:
             there = home and (f"{home[0]}!" if home[0] else "") + f"{letter(home[2])}{home[1]}"
             out[k] = (f"{name} is {_told(v)}, but {cell} in {self.file.name} {holds}" + (f"; {_told(v)} stands in {there}" if there else
                       ": take the cell by its own row number in the file, or, when the figure was worked out of that cell, type it as a formula such as =1250*12"))
+        off = {k: o for k, o in off.items() if items[k][:2] not in right}      # a second source beside the one they were read in
+        homes = self.lines_of({k: (o[0], items[k][1]) for k, o in off.items()})
+        for k, (tab, r1, c1, r2, cells, told) in off.items():
+            name, v, cell, *_ = items[k]
+            one, n = homes[k][0] if len(homes[k]) == 1 else None, len(v)
+            words = any(t is not False and t == 0 for t in told)               # headings: only what stands in line with them can be meant
+            aside = one and sorted((abs(one[0] - r1), abs(one[1] - c1)))
+            if one and (aside == [0, 1] if len(set(v)) == 1 else n > 2 and not words or not aside[0]):         # one figure all along may stand in any other line
+                r, c, down = one
+                to = f"{letter(c)}{r}:{letter(c + (n - 1) * (not down))}{r + (n - 1) * down}"
+                out[k] = f"{name} is {_told(v)}, but {cell} in {self.file.name} holds {_told(cells)}; they stand in {f'{tab}!' if tab else ''}{to}"
+            elif len(homes[k]) > 1 and len(set(v)) > 2 and not words:
+                out[k] = f"{name} is {_told(v)}, but {cell} in {self.file.name} holds {_told(cells)}: take the cells by their own row number in the file"
+            elif not homes[k] and n > 2 and any(2 * sum(bool(y and x is not None and _holds(y, x, (s,))) for y, x in zip(v, cells)) > n for s in SCALES):
+                odd = [(y, x, letter(c1 + i * (r1 == r2)) + str(r1 + i * (r1 != r2))) for i, (y, x, t) in enumerate(zip(v, cells, told)) if not t]
+                out[k] = f"{name}: " + ", ".join(f"{_told(y)} is typed and {at} in {self.file.name} {'is empty' if x is None else f'holds {_told(x)}'}" for y, x, at in odd)
         return [out[k] for k in sorted(out)]
+
+    def lines_of(self, off):
+        """{number: [(row, column, whether it runs down)]}: where all its figures stand on that sheet side by side, in order and in one scale."""
+        out = {k: [] for k in off}
+        for tab in {t for t, _ in off.values()}:
+            grid, lead = [row for _, row in self.rows(tab)], {}
+            for k, (t, v) in off.items():
+                if t == tab and any(v):
+                    a = max(range(len(v)), key=lambda i: (bool(v[i]), len(f"{abs(v[i]):.9f}".replace(".", "").strip("0"))))       # the one with the most figures is looked for first
+                    for d in _leads(v[a]):
+                        lead.setdefault(d, []).append((k, a))
+            for r, row in enumerate(grid):
+                for c, x in enumerate(row):
+                    for d in {_lead(y) for y in _amounts(x) if y and not isinstance(y, dt.date)} if x is not None else ():
+                        for k, a in lead.get(d, ()):
+                            v = off[k][1]
+                            for down in (0, 1):
+                                r0, c0 = r - a * down, c - a * (not down)
+                                if min(r0, c0) < 0 or not _holds(v[a], x):
+                                    continue
+                                those = [grid[i][j] if i < len(grid) and j < len(grid[i]) else None for n in range(len(v)) for i, j in [(r0 + n * down, c0 + n * (not down))]]
+                                if any(all(_amounts(z) and _holds(y, z, (s,)) for y, z in zip(v, those)) for s in SCALES):
+                                    out[k].append((r0 + 1, c0 + 1, down))
+        return {k: list(dict.fromkeys(h)) for k, h in out.items()}
 
     def bare(self, need, seen):
         """Empty cells that are not: one joined with its neighbours shows what the first of them holds, and a formula may never have been calculated."""
@@ -1238,6 +1295,28 @@ def _decoded(raw, code):
         return None
 
 
+def _cells_named(cell):
+    """How many cells "Costs!B4:F4" names, 0 for one cell, for several rows and columns, and for a place in words."""
+    m = re.fullmatch(r"\$?([A-Z]{1,3})\$?(\d+):\$?([A-Z]{1,3})\$?(\d+)", str(cell or "").rpartition("!")[2].strip(), re.I)
+    if not m:
+        return 0
+    down, wide = abs(int(m[4]) - int(m[2])) + 1, abs(column_index_from_string(m[3].upper()) - column_index_from_string(m[1].upper())) + 1
+    return down * wide if min(down, wide) == 1 < max(down, wide) else 0
+
+
+def _lead(v):
+    """The first two figures of an amount, the same in thousands, in millions and as a percentage."""
+    return f"{abs(v):.1e}"[:3]
+
+
+def _leads(v):
+    """Those that an amount may have that was rounded to v."""
+    text = f"{abs(v):.9f}".rstrip("0")
+    whole, places = text.split(".")
+    half = 0.5 / 10 ** len(places) if places else 0.5 * 10 ** (len(whole) - len(whole.rstrip("0")))
+    return {_lead(abs(v) + half * i / 50) for i in range(-50, 51)} | {_lead(v)}
+
+
 def _box(area):
     a, _, z = area.partition(":")
     (c1, r1), (c2, r2) = (re.fullmatch(r"\$?([A-Z]+)\$?(\d+)", x).groups() for x in (a, z or a))
@@ -1270,20 +1349,20 @@ def _inside(text):
     return out
 
 
-def _same(v, x):
+def _same(v, x, scales=SCALES):
     """Whether two figures are one amount: rounded as v was typed, in thousands or millions, as a percentage, with the other sign."""
     if isinstance(v, dt.date) or isinstance(x, dt.date):
         return v.isoformat()[:10] == x.isoformat()[:10] if isinstance(v, dt.date) and isinstance(x, dt.date) else None
     v, x = abs(v), abs(x)
     places = len(f"{v:.9f}".rstrip("0").split(".")[1])
     first = len(f"{v:.9f}".replace(".", "").strip("0"))                       # its figures without the zeros around them
-    for s in SCALES if v and x else (1,):
+    for s in scales if v and x else (1,):
         if math.isclose(x * s, v, rel_tol=1e-9) or abs(x * s - v) <= 0.5 / 10 ** places * (1 + 1e-9) or first > 1 and not places and float(f"{x * s:.{first}g}") == v:
             return True
     return False
 
 
-def _holds(v, x):
+def _holds(v, x, scales=SCALES):
     """True or False for a cell with a figure or with nothing, 0 for one with words that name no such figure, None when it can't be told."""
     if x is _LATER or isinstance(x, bool):
         return None
@@ -1292,15 +1371,17 @@ def _holds(v, x):
     if isinstance(x, str):
         if isinstance(v, dt.date):
             return None
-        if any(_same(v, y) for y in _inside(x)):
+        if any(_same(v, y, scales) for y in _inside(x)):
             return True
         return False if _amounts(x) else 0
     if isinstance(x, dt.date) and not isinstance(v, dt.date):
         return True if v in (x.year, x.month, x.day) else None
-    return _same(v, x)
+    return _same(v, x, scales)
 
 
 def _told(v):
+    if isinstance(v, (tuple, list)):
+        return ", ".join("nothing" if x is None else _told(x) for x in v[:3]) + (" …" if len(v) > 3 else "")
     if isinstance(v, dt.date):
         return f"{v.day} {v:%b %Y}"
     return f"{v:,.6f}".rstrip("0").rstrip(".") if isinstance(v, (int, float)) else f'"{v if len(str(v)) <= 40 else str(v)[:39] + "…"}"'

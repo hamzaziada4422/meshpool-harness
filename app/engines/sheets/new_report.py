@@ -5,9 +5,12 @@
 
 fin: what scanned.read_financials gives. Their labels find the printed ones (own_lines.py); `map` says it where the names differ. A difference within
 the rounding of the print, another unit or a cost without brackets is none. A figure that already stands in the year of the report itself is a forecast
-or a first count: it is asked about, never replaced. No column is added: that is rolling a model forward, and it is said."""
+or a first count: it is asked about, never replaced. Beside each old figure
+stands where it was printed, as the workbook or an older report says it. No column is added: that is rolling a model forward, and it is said."""
 from __future__ import annotations
 
+import math
+import re
 from pathlib import Path
 
 from openpyxl import Workbook, load_workbook
@@ -20,6 +23,7 @@ from engines.sheets.trace import place
 from meshpool_harness import fsio
 
 CHANGES = "Changes"
+_OURS = re.compile(r"([^\n]+, page \d+: [^\n]+)(?:\nBefore: .*)?")       # the note that update() writes on a figure
 
 
 def _own(t: F.Template, rep: O.Report) -> tuple:
@@ -48,10 +52,36 @@ def _own(t: F.Template, rep: O.Report) -> tuple:
     return out, years, tables, asked
 
 
-def compare(workbook, fin, map: dict | None = None) -> dict:
+def compare(workbook, fin, map: dict | None = None, older: tuple = ()) -> dict:
     """{"changes": figures that the report prints otherwise, "fill": empty cells that it fills, "ask": figures that are left as they are and asked
-    about, "unmatched": their lines without a printed one, "notes": sentences for the person}."""
-    return _compare(F.Template(workbook), fin, map or {})[0]
+    about, "unmatched": their lines without a printed one, "notes": sentences for the person}. older: reports of earlier years, for the page of an old figure."""
+    return _compare(F.Template(workbook), fin, map or {}, older)[0]
+
+
+def _said_there(b, x) -> str:
+    """What the workbook says of where a figure comes from."""
+    note = getattr(b.wb[x.sheet]._cells.get((x.r, x.c)), "comment", None)
+    if note is not None and (ours := _OURS.fullmatch(str(note.text).strip())):      # the row may still name the report before that one
+        return ours[1]
+    s = S.source_of(b, x)
+    if s is None:
+        return ""
+    bits = [s.said, *(f"{h} {v}".strip() if re.fullmatch(r"[\d\s.,-]+", v) else v for h, v in s.parts if h != "opens")]
+    if s.file and not any(Path(s.file).name in t for t in bits):
+        bits.append(Path(s.file).name)
+    return ", ".join(t if len(t) <= 120 else t[:119] + "…" for t in {t.casefold(): t for t in bits}.values())
+
+
+def _printed_before(older: list, r: O.Report, names: list, y: int, v: float, f: float, whole: bool) -> str:
+    """The file and page of the older report that prints this very figure for the line and year. f: what a figure of the newest report is multiplied by
+    here; whole: it is a count or an amount for each share, which has no unit."""
+    for o in older:
+        k = f if whole else f * o.scale / r.scale
+        for ns in (names, names[-1:]):
+            _, xs = O._of_year([o], ns, y)
+            if xs and SN.same_print(v, sum(x.line.values[y] for x in xs) * k, (o.step * k * len(xs) + SN._step([v])) / 2, False):
+                return f"{o.name}, page {xs[0].line.page}: {' + '.join(x.name for x in xs)}"
+    return ""
 
 
 def _figure(b, x) -> float | None:
@@ -136,7 +166,7 @@ def _turned(theirs: dict, xs: list, k: float, step: float) -> bool | None:
     return bool(said and said[0])
 
 
-def _compare(t: F.Template, fin, given: dict) -> tuple:
+def _compare(t: F.Template, fin, given: dict, older: tuple = ()) -> tuple:
     if not fin.years:
         raise ValueError(f"No statement with years was read in {Path(fin.path).name}, so there is nothing to compare.")
     r, name = O.Report(fin), Path(t.path).name
@@ -168,6 +198,7 @@ def _compare(t: F.Template, fin, given: dict) -> tuple:
     for _, y, k, x in cells:
         if x is not None and x.typed:
             mine.setdefault(k[:2], {})[y] = x.v
+    older = [o for f in older if f.years and f.currency == fin.currency and not (o := O.Report(f)).part]
     later, met = [], 0                                         # formulas of theirs with a printed line: looked at after the update
     for label, y, k, x in cells:
         names = lines[label].made_of
@@ -194,8 +225,10 @@ def _compare(t: F.Template, fin, given: dict) -> tuple:
         elif x.f:
             later.append((k, row, room))
         elif not SN.same_print(x.v, now, room, any(p.line.total for p in xs)):
-            before = S.source_of(t.b, x)
-            row = {**row, "before": x.v, "before_from": before.said if before else ""}
+            said, there = _said_there(t.b, x), _printed_before(older, r, [*names, label], y, x.v, f, whole)
+            if there and not re.search(re.escape(there.partition(": ")[0]) + r"\b", said):
+                said = f"{there}; {said}" if said else there
+            row = {**row, "before": x.v, "before_from": said}
             if unsure:
                 got["ask"].append({**row, "why": "the print is hard to read"})
             elif turned is None:
@@ -206,12 +239,21 @@ def _compare(t: F.Template, fin, given: dict) -> tuple:
                 got["ask"].append({**row, "why": "it is the printed figure in another unit"})
             else:
                 got["changes"].append(row)
-    show = lambda x: f"{x['line']} {x['year']}: {format(x['before'], ',.10g') + ' here' if 'before' in x else 'empty here'}, {x['now']:,.10g} in {x['file']}, page {x['page']} ({x['cell']})"
+    moved = [x for x in got["changes"] + got["ask"] if "before" in x]
+    paged = {x["cell"]: bool(re.search(r"\.\w+\b.*\bpage \d", x["before_from"], re.I)) for x in moved}
+    for x in moved:                                            # the same figure of the same printed line, on a sheet that does name the file and the page
+        if not paged[x["cell"]] and (z := next((z for z in moved if paged[z["cell"]] and (z["printed"], z["year"]) == (x["printed"], x["year"])
+                                                 and math.isclose(z["before"] * x["now"], x["before"] * z["now"], rel_tol=1e-9)), None)):
+            x["before_from"] = "; ".join(w for w in (z["before_from"], x["before_from"]) if w)
+    here = lambda x: format(x["before"], ",.10g") + " here" + (f" ({x['before_from']})" if x["before_from"] else "")
+    show = lambda x: f"{x['line']} {x['year']}: {here(x) if 'before' in x else 'empty here'}, {x['now']:,.10g} in {x['file']}, page {x['page']} ({x['cell']})"
     n = len(got["changes"])
     if n:
         got["notes"].append(f"{n} figure{'s are' if n != 1 else ' is'} restated: {'; '.join(show(x) for x in got['changes'][:12])}{f'; and {n - 12} more' if n > 12 else ''}.")
     if got["ask"]:
         got["notes"].append("Left as they are: " + "; ".join(f"{show(x)}, {x['why']}" for x in got["ask"][:12]) + ". Should the printed figure replace them?")
+    if bare := [f"{x['line']} {x['year']}" for x in moved if not x["before_from"]]:
+        got["notes"].append(f"{name} names no source for the figure that it had, so its page is not known: {', '.join(dict.fromkeys(bare))}.")
     if n := len(got["fill"]):
         got["notes"].append(f"{n} empty cell{'s' * (n != 1)} of {', '.join(str(y) for y in sorted({x['year'] for x in got['fill']}))} {'have' if n != 1 else 'has'} a printed figure in the report.")
         if hard := [x for x in got["fill"] if x["unsure"]]:
@@ -241,12 +283,12 @@ def _by_figures(cells: list, lines: dict, r: O.Report, units: dict) -> None:
                 ln.made_of = ln.near
 
 
-def update(workbook, fin, out, map: dict | None = None) -> dict:
+def update(workbook, fin, out, map: dict | None = None, older: tuple = ()) -> dict:
     """A copy of the workbook with the restated figures and the new year filled in, a note on each of these cells, and a sheet "Changes". Adds
     "results" to what compare gives: the main results before and now."""
     from engines.sheets.qa import values_or_why
     t = F.Template(workbook)
-    got, r, later = _compare(t, fin, map or {})
+    got, r, later = _compare(t, fin, map or {}, older)
     put = got["changes"] + got["fill"]
     if not put:
         return {"xlsx": "", **got, "results": []}
@@ -345,7 +387,7 @@ def _changes(ws, got: dict, results: list, r: O.Report, clean: bool, folder: Pat
                 c.font = B.LINK_FONT
             if "file" in x:
                 O.words_in(ws, at, 7, f"{x['file']}, page {x['page']}: {x['printed']}").hyperlink = O._relative(r.fin.path, folder) if Path(r.fin.path).exists() else None
-                O.words_in(ws, at, 8, x.get("why") or x.get("before_from") or "")
+                O.words_in(ws, at, 8, "; ".join(w for w in (x.get("why"), x.get("before_from") or "before" in x and f"{name} names no source") if w))
             at += 1
         at += 1
     table("Restated: the report prints another figure for a year that the workbook had", got["changes"], ("Line", "Year", "Before", "Now", "Change", "Cell", "Printed in", "Source before"))
@@ -367,5 +409,5 @@ def bring_in(fins: list, workbook, out, map: dict | None = None) -> dict:
     given = {O.same_name(k) for k in map or {}}
     cells, _, _, columns = _own(t, r)
     if columns and not cells or any(x is not None and x.typed and (r.find(label) or r.near(label) or O.same_name(label) in given) for label, _, _, x in cells):
-        return update(workbook, fins[0], out, map)
+        return update(workbook, fins[0], out, map, fins[1:])
     return O.spread(fins, workbook, out, map)

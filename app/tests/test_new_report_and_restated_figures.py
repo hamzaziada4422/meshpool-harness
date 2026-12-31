@@ -477,3 +477,109 @@ def test_a_part_of_a_year_is_known_in_each_language(text):
 def test_a_whole_year_is_no_part_of_one(text):
     from engines.sheets.own_lines import short
     assert not short(text)
+
+
+# --------------------------------------------------------------------- the page of the old figure beside the page of the new one
+def _brought(tmp_path, fins, src, name="new.xlsx"):
+    """(the rows of the sheet Changes as {(line, year): [cells]}, what the tool says, the file)."""
+    from engines.sheets import new_report as N
+    got = N.bring_in(fins, str(src), str(tmp_path / name))
+    wb = load_workbook(tmp_path / name)
+    rows = [[c.value for c in row] for row in wb[[s for s in wb.sheetnames if s.startswith("Changes")][-1]].iter_rows()]
+    return {(r[0], r[1]): r for r in rows if r[1] and str(r[1]).startswith("FY")}, " ".join(got["notes"]), tmp_path / name
+
+
+def _unfilled(path):
+    src = _model(path)
+    wb = load_workbook(src)
+    for at in ("B4", "C4", "B5", "C5"):
+        wb["Results"][at] = None
+    wb.save(src)
+    return src
+
+
+def _both_places(rows, said):
+    for line in ("Net sales", "Cost of sales"):
+        r = rows[line, "FY2024"]
+        assert "AR 2025.pdf, page 14" in r[6] and re.search(r"AR 2024\.pdf, page 21\b", r[7]), r
+        assert re.search(rf"{line} 2024: -?[\d,]+ here \(AR 2024\.pdf, page 21\b[^)]*\), -?[\d,]+ in AR 2025\.pdf, page 14\b", said), said
+
+
+def test_a_workbook_that_the_first_report_filled_names_both_pages(tmp_path):
+    from engines.sheets import new_report as N
+    new, old = _two()
+    N.bring_in([old], _unfilled(tmp_path / "m.xlsx"), str(tmp_path / "first.xlsx"))
+    _both_places(*_brought(tmp_path, [new], tmp_path / "first.xlsx")[:2])
+
+
+def test_the_older_report_that_came_along_gives_the_page_of_the_old_figure(tmp_path):
+    new, old = _two()
+    _both_places(*_brought(tmp_path, [old, new], _model(tmp_path / "m.xlsx"))[:2])
+
+
+def test_a_source_that_names_only_a_note_is_joined_by_the_page_that_the_workbook_has_elsewhere(tmp_path):
+    from engines.sheets import new_report as N
+    new, old = _two()
+    N.bring_in([old], _unfilled(tmp_path / "m.xlsx"), str(tmp_path / "first.xlsx"))
+    wb = load_workbook(tmp_path / "first.xlsx")
+    ws = wb["Results"]
+    ws["E3"] = "Source"
+    for r, note in ((4, "note 3"), (5, "note 4")):
+        ws.cell(r, 2, OLD[r - 4][2])
+        ws.cell(r, 3, OLD[r - 4][1])
+        ws.cell(r, 5, note)
+    wb.save(tmp_path / "first.xlsx")
+    got = [x for x in N.compare(str(tmp_path / "first.xlsx"), new)["changes"] if x["cell"].startswith("Results!")]
+    assert len(got) == 2 and all("AR 2024.pdf, page 21" in x["before_from"] and "note" in x["before_from"] for x in got), got
+
+
+def test_a_source_that_names_the_file_alone_gets_its_page(tmp_path):
+    new, old = _two()
+    src = _model(tmp_path / "m.xlsx")
+    wb = load_workbook(src)
+    wb["Results"]["E3"] = "Source"
+    for r in (4, 5):
+        wb["Results"].cell(r, 5, "AR 2024.pdf")
+    wb.save(src)
+    _both_places(*_brought(tmp_path, [new, old], src)[:2])
+
+
+def test_a_figure_that_a_report_replaced_before_is_of_that_report(tmp_path):
+    """The row still names the first report: the note that was written with the figure says where it is from."""
+    from engines.sheets import new_report as N
+    new, old = _two()
+    N.bring_in([old], _unfilled(tmp_path / "m.xlsx"), str(tmp_path / "first.xlsx"))
+    N.bring_in([new], str(tmp_path / "first.xlsx"), str(tmp_path / "second.xlsx"))
+    third = P.report("AR 2026.pdf", (2026, 2024), P.change(NEW, **{"Net sales": (14000, 11700)}), None, first=30)
+    rows, _, _ = _brought(tmp_path, [third], tmp_path / "second.xlsx", "third.xlsx")
+    r = rows["Net sales", "FY2024"]
+    assert "AR 2026.pdf, page 31" in r[6] and "AR 2025.pdf, page 14" in r[7] and "AR 2024.pdf" not in r[7], r
+
+
+def test_no_page_is_named_that_nothing_proves(tmp_path):
+    """Their figure is neither printed in the older report nor has it a source: that is said, and no page is made up."""
+    new, old = _two()
+    src = _model(tmp_path / "m.xlsx")
+    wb = load_workbook(src)
+    wb["Results"]["C4"], wb["Results"]["C6"] = 11250, 4400
+    wb.save(src)
+    rows, said, _ = _brought(tmp_path, [new, old], src)
+    assert "AR 2024.pdf" not in rows["Net sales", "FY2024"][7] and "no source" in rows["Net sales", "FY2024"][7], rows
+    assert "AR 2024.pdf, page 21" in rows["Cost of sales", "FY2024"][7] and re.search(r"no source[^.]*Net sales 2024", said) and not re.search(r"no source[^.]*Cost of sales", said), said
+
+
+def test_the_old_page_is_found_across_units_and_not_in_another_currency(tmp_path):
+    new, _ = _two()
+    in_full = P.report("AR 2024.pdf", (2024, 2023), [(lab, a * 1000, b * 1000) for lab, a, b in OLD], None, units="(EGP)", first=20)
+    _both_places(*_brought(tmp_path, [new, in_full], _model(tmp_path / "m.xlsx"))[:2])
+    dollars = P.report("AR 2024.pdf", (2024, 2023), OLD, None, units="(USD thousand)", first=20)
+    rows, _, _ = _brought(tmp_path, [new, dollars], _model(tmp_path / "m2.xlsx"), "new2.xlsx")
+    assert "AR 2024.pdf" not in rows["Net sales", "FY2024"][7], rows
+
+
+def test_a_figure_that_is_asked_about_names_its_old_page_too(tmp_path):
+    new, old = _two()
+    new.pages[0].rows[0].cells[1].status = "unsure"
+    rows, said, _ = _brought(tmp_path, [new, old], _model(tmp_path / "m.xlsx"))
+    assert "hard to read" in rows["Net sales", "FY2024"][7] and "AR 2024.pdf, page 21" in rows["Net sales", "FY2024"][7], rows
+    assert "AR 2024.pdf, page 21" in said.partition("Left as they are")[2], said
