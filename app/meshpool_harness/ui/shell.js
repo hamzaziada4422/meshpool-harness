@@ -522,7 +522,7 @@ function goPage(name) {
   clearColHandlers(); window.navPush?.("page:" + name);
   leaveChat(S.cur); S.cur = null; setWorking(null);
   S.view = "page"; S.page = name; S.pjId = "";
-  S.attachments = []; renderAttach?.();
+  attachLeft("left_page"); S.attachments = []; renderAttach?.();
   $("#app").classList.remove("sideopen");
   panelAway();
   renderTop(); renderBar(); renderSide(); renderPanel();

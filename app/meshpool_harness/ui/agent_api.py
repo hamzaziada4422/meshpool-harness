@@ -5567,6 +5567,7 @@ def session_action(sid: str, act: str, b: dict) -> dict:
         s._attached = []
         r = s.send(b.get("text", ""), images=b.get("images") or None, interrupt=bool(b.get("interrupt")),
                    files=b.get("files") or None)
+        s._got = True                                # _has_user_message: its first event comes a moment later
         for f in b.get("files") or []:               # only now: after a send that failed the page sends the same ones again
             if isinstance(f, dict) and f.get("upload"):
                 from meshpool_harness.ui import workbench as W
@@ -5873,7 +5874,7 @@ def _has_user_message(sid: str) -> bool:
         s = LIVE.get(sid)
     if s is not None:
         with s.lock:
-            if any(e.get("type") == "user" for e in s.events):
+            if getattr(s, "_got", False) or any(e.get("type") == "user" for e in s.events):
                 return True
     tr = _transcript(sid) or {}
     if any(e.get("type") == "user" for e in tr.get("events") or []):

@@ -54,7 +54,7 @@
     if (!pjOf(pid)) { await loadPj(); if (!pjOf(pid)) return toast("That project is gone."); }
     clearColHandlers(); window.navPush?.("project:" + pid); leaveChat(S.cur); S.cur = null; setWorking(null);
     S.view = "project"; S.pjId = pid; S.draft.pid = pid; S.draft.project = "";
-    S.attachments = []; renderAttach();
+    attachLeft("left_page"); S.attachments = []; renderAttach();
     $("#app").classList.remove("sideopen"); panelAway();
     renderTop(); renderBar(); renderSide(); renderPanel();
     $("#col").classList.remove("loading");

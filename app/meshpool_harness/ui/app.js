@@ -981,11 +981,11 @@ function upStart(a, f) {
 }
 const upDrop = a => post(`/api/upload?drop=${encodeURIComponent(a.upload)}`).catch(() => {});      // it was never sent: no copy stays
 function upOff(a) { const u = UP.of.get(a); if (u) u.off = true; if (a.busy) u?.stop?.(); else if (a.upload) upDrop(a); if (a.url) URL.revokeObjectURL(a.url); }
-// A new chat was opened with files still in the box: they stop on their way, no copy of them stays, and it is said.
-function attachLeft() {
+// A new chat, a page or a project was opened with files still in the box: they stop on their way, no copy stays, and it is said.
+function attachLeft(how = "left") {
   const left = S.attachments.filter(a => !a.ref && !a.pasted); left.forEach(upOff);
   if (S.upWait) { S.upWait = null; toast(T("attach.wait_left"), 9000); }
-  else if (left.length) toast(T(`attach.left${left.length === 1 ? "_one" : ""}`, {names: nameList(left.map(a => a.name))}), 9000);
+  else if (left.length) toast(T(`attach.${how}${left.length === 1 ? "_one" : ""}`, {names: nameList(left.map(a => a.name))}), 9000);
 }
 function upBar(a) {
   const el = $$("#attachRow .att-up")[S.attachments.filter(x => x.busy).indexOf(a)]; if (!el) return;
@@ -1078,6 +1078,7 @@ async function stopNow() {
 }
 async function sendNow(interrupt) {
   if (!S.booted) { S.sendEarly = true; return; }          // still starting: sent as soon as that is over
+  if (S.unsent) await S.unsent;                           // did the last one go after all? Else it would go twice
   try { sessionStorage.removeItem(draftKey()); } catch (e) {}
   const inp = $("#input"); let text = inp.value.trim(); const typed = text;
   if (!text && !S.attachments.length) return;
@@ -1146,7 +1147,17 @@ async function sendNow(interrupt) {
       S.draft.project = draft0.project; S.draft.pid = draft0.pid;
       const i2 = $("#input"); if (i2) { i2.value = back.text; i2.dispatchEvent(new Event("input")); }
       S.attachments = back.atts; renderAttach();
-      post(`/api/threads/${created.id}`, {action: "discard"}).catch(() => { /* it may already be gone */ }).then(() => loadThreads());
+      const home = S.cur, asked = post(`/api/threads/${created.id}`, {action: "discard"}).then(() => 0, x => x.status).then(async kept => {
+        await loadThreads();
+        // The chat stays when it has the message: only the answer to the page was lost. It is shown, and not sent again.
+        if (!kept || S.cur !== home || S.view !== "chat" || !S.threads.some(t => t.id === created.id)) return;
+        const i3 = $("#input"), more = i3.value === back.text ? "" : i3.value;
+        S.attachments = S.attachments.filter(a => !atts.includes(a)); renderAttach();
+        const put = v => { i3.value = v; i3.dispatchEvent(new Event("input")); };
+        put(""); try { sessionStorage.removeItem("mp_draft_" + created.id); } catch (e) {}      // kept there while it came back to the box
+        if (!home) openThread(created.id); if (more) put(more); toast(T("attach.went"), 9000);
+      }).catch(() => {});
+      S.unsent = Promise.race([asked, new Promise(r => setTimeout(r, 8000))]).then(() => { S.unsent = null; });
     }
     // meshpool's own service is gone: the message stays up longer, with Reload, so it is not missed (UI audit, Dec 2026)
     toast(e.message, e.down ? 15000 : Math.max(4000, e.message.length * 70), e.down ? {label: "Reload", fn: () => location.reload()} : undefined);
