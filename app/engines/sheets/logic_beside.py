@@ -87,7 +87,8 @@ class Beside:
         both = len({f.replace("$", "") for _, f, _ in ideas}) == 1 and len(ideas) == 2
         y, n = g["peers"][0], len(g["peers"])
         said = self._noted(x) or self._said_apart(x, x)
-        sure = not said and x.tree is not None and (both or why == "less" and n >= 3 and g["all"])
+        same = x.tree is not None and self._form_of(x) == self._form_of(y)      # a formula of another shape is as often meant as not
+        sure = not said and x.tree is not None and (both and same or why == "less" and n >= 3 and g["all"])
         names = " and ".join(p.at for p in g["peers"][:2])
         kind = "typed over a formula" if x.tree is None else "formula unlike the rest of its row" if not g["down"] else "formula unlike the lines beside it"
         self.say("odd_row", x, f"{x.f[:70]} is not worked out like {names} beside it" if x.tree is not None else f"{self.show(x.v, x)} is typed, and {names} beside it {'is' if n == 1 else 'are'} worked out",
@@ -95,14 +96,13 @@ class Beside:
 
     # ---------------------------------------------------------------------------------------------- a share above one
     def shares_too_large(self) -> None:
-        """45 typed for 45%, whatever the figure is called: it takes more off an amount than there is, or it stands among shares in its row and is worked
-        with like them. The figure that belongs there is for the person to say."""
+        """45 typed for 45%, whatever the figure is called: it stands among shares in its row and is worked with like them. The figure that belongs there is for the person to say."""
         b = self.b
         told = {f["where"] for f in self.out} | {(f["fix"] or {}).get("cell") for f in self.out}
         for x in b.cells.values():
             if not x.typed or x.where in told or not 1 < abs(x.v) <= 100 or W.period(x.v) or b.unit(x)[0] in ("x", "days", "money", "bps") or b.unit(x)[1]:
                 continue
-            why = next(filter(None, (self._among_shares(z) for z in (x, *[q for q in b.readers(x.key) if q.link is not None][:3]))), "") or self._more_than_all(x)
+            why = next(filter(None, (self._among_shares(z) for z in (x, *[q for q in b.readers(x.key) if q.link is not None][:3]))), "")
             if why:
                 self.say("percent", x, f"{self.show(x.v)} is used as a share, {x.v * 100:,.6g}%", why, "Say which share is meant", level="question")
 
@@ -121,42 +121,6 @@ class Beside:
             if any(all(alike(y, q) for y in line) for q in readers):
                 near = sorted(line, key=lambda y: abs(y.r - x.r) + abs(y.c - x.c))[:2]
                 return f"{near[0].at} and {near[1].at} beside it are {self.show(near[0].v)} and {self.show(near[1].v)}, and the same formula works with all of them"
-        return ""
-
-    def _more_than_all(self, x: Cell) -> str:
-        """Net income less dividends, where the dividends are net income times the figure: more goes out than there is."""
-        b = self.b
-        for y, z in self._uses(x)[:12]:
-            if not y.num or z.v != x.v or not self._raw(y, z):
-                continue
-            n = y.tree
-            while n[0] == "u" and n[1] == "-":
-                n = n[2]
-            if n[0] != "o" or n[1] != "*":
-                continue
-            sides = []
-            for m in n[2:4]:
-                while m[0] == "u" and m[1] == "-":
-                    m = m[2]
-                sides.append(m)
-            if any(m[0] != "r" or m[7] for m in sides) or z.key not in (sides[0][1:4], sides[1][1:4]):
-                continue
-            base = b.cells.get(sides[1][1:4] if sides[0][1:4] == z.key else sides[0][1:4])
-            if base is None or not base.num or not base.v or not y.v or base.tree is None and b.unit(base)[0] == "count":
-                continue
-            of = {base.key: 1}                                     # what the base is made of counts for the base: the gain is what the assets are above the mark
-            if base.tree is not None:
-                of |= {q[1:4]: s for s, q in terms(base.tree if base.tree[0] != "f" or base.tree[1] != "MAX" else base.tree[2][-1]) if q[0] == "r" and not q[7]}
-            for q in b.readers(y.key):
-                if q.tree is None:
-                    continue
-                parts = {}
-                for s, m in terms(q.tree):                         # B2*(1+B3) holds B2 as well
-                    for k in ([m] if m[0] == "r" else [k for k in m[2:4] if k[0] == "r" and not k[7]] if m[0] == "o" and m[1] == "*" else []):
-                        parts |= {c.key: s for c in b.inside(k)}
-                goes = parts.get(y.key, 0) * y.v
-                if goes and any(k in parts and parts[k] * s * b.cells[k].v > 0 > goes * (1 if base.v > 0 else 0) for k, s in of.items() if k in b.cells and b.cells[k].num):
-                    return f"{b.called(y)} in {y.at} takes {self.show(abs(y.v), y)} off {self.show(base.v, base)}"
         return ""
 
     # ---------------------------------------------------------------------------------------------- a point in the wrong place
@@ -327,9 +291,12 @@ class Beside:
             has = t.heads[i].period[1]
             want = (has - 1) // 12 * 12 + month if kind == "M" else years[0]
             right = next((ln.cells[j] for j, h in t.heads.items() if h.period == (kind, want) and j in ln.cells), None)
-            if has == want or right is None or right.v == z.v:
+            if has == want or right is None or right.v == z.v or set(W.years(ln.label)) & set(years):      # a bond of 2028 is called so in every year
                 continue
-            sure = not month and [w for w in W.norm(label).split() if not W.years(w)] == W.norm(ln.label).split()      # "Net income 2027" is the line and the year, and nothing else
+            if any(q.link is not None and q.key != x.key and q.link[1:4] in {c.key for c in ln.cells.values()} for q in b.by_sheet[x.sheet][x.r].values()):
+                continue                                           # its row shows the line in several periods, each under a heading of its own
+            head = b.header(*x.key)
+            sure = not month and not (head is not None and (W.lagged(head.text) or W.years(head.text) or W.actual(head.text) or W.budget(head.text))) and [w for w in W.norm(label).split() if not W.years(w)] == W.norm(ln.label).split()      # "Net income 2027" is the line and the year, and nothing else
             self.say("wrong_link", x, f"{x.f[:60]} takes {t.heads[i].text} ({b.called(z)}, {z.where})", f"Its name says {_MONTH[month - 1] if month else want}, which stands in {right.where}",
                      f"Link it to {right.where}" if sure else "Say which of the two is meant", level="fault" if sure else "question", fix=f"={address(right, x.sheet)}" if sure else None)
 

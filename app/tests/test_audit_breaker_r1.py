@@ -111,9 +111,14 @@ def test_the_same_slip_in_two_neighbouring_years_is_told(tmp_path, slip):
     assert A.at(A.check(tmp_path, wb), "Model", *TWICE[slip])
 
 
-@pytest.mark.parametrize("name", ["Cost of sales, share of sales", "Cost ratio", "Payout ratio", "Part des coûts", "نسبة التكلفة", "Cost of sales, % of sales"])
-def test_a_share_typed_as_a_whole_number_is_told_whatever_its_name(tmp_path, name):
-    assert A.at(A.check(tmp_path, plan(name, 55)), "Inputs", "B3")
+def test_a_share_typed_as_a_whole_number_is_told_where_its_name_says_percent(tmp_path):
+    assert A.at(A.check(tmp_path, plan("Cost of sales, % of sales", 55)), "Inputs", "B3")
+
+
+@pytest.mark.parametrize("name", ["Cost of sales, share of sales", "Cost ratio", "Payout ratio", "Part des coûts", "نسبة التكلفة"])
+def test_a_figure_above_one_is_not_taken_for_a_share_by_what_it_takes_off(tmp_path, name):
+    """More goes out than comes in with a cost of 12 a unit and with debt of 4 times EBITDA too: 12 right workbooks were asked about it on 31 December 2026. So 55 for 55% is missed here."""
+    assert A.told(A.at(A.check(tmp_path, plan(name, 55)), "Inputs", "B3")) == []
 
 
 @pytest.mark.parametrize("total", ["=SUM(B2:B6)", "=SUM(B3:B7)", "=B2+B3+B4+B6+B7"])
