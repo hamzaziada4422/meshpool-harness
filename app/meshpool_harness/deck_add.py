@@ -707,9 +707,15 @@ AFTER, BEFORE, LEFT, RIGHT = "after", "before", "left", "right"      # TOTALS: i
 _BOTH = re.compile(r"\W*(\d+)\D{1,8}(\d+)\W*")
 
 
-def _counts_pages(sign: str, after: str) -> bool:
-    """Whether the figure between these two, behind a page number, says how many pages there are: "2 / 5", "2 of 5", "2 | 5", not "2 | 5 March 2026"."""
-    return "/" in sign or "".join(sign.split()).isalpha() or not re.search(r"[^\W\d_]", sign) and not re.match(r"[\s.]*[^\W\d_]|\s*[./,-]\s*\d", after)
+# "of" between a page number and the number of pages, in the languages people bring decks in. "2 Part 5" stands on every page too, so another word tells nothing.
+_OF = frozenset("of outof from من منأصل مناصل از sur de von di da do van av af från fra z ze od из із з din από מתוך dari trên の".split())
+
+
+def _counts_pages(sign: str, after: str, sure: bool = True) -> bool:
+    """Whether the figure between these two, behind a page number, says how many pages there are: "2 / 5", "2 of 5", "2 | 5", not "2 | 5 March 2026"
+    and not "2 Part 5". sure=False: with any word between them it may be so."""
+    word = "".join(sign.split())
+    return "/" in sign or (word.casefold() in _OF if sure else word.isalpha()) or not re.search(r"[^\W\d_]", sign) and not re.match(r"[\s.]*[^\W\d_]|\s*[./,-]\s*\d", after)
 
 
 def _beside(u: Thing, page: list, total: int, side: str) -> Thing | None:
@@ -724,7 +730,8 @@ def _beside(u: Thing, page: list, total: int, side: str) -> Thing | None:
         said = re.fullmatch(r"\W*(\d+)\W*", t.text.translate(_DIGITS))
         between += re.sub(r"\d", "", t.text)
         if said:
-            return t if int(said[1]) == total and between.strip() and len(re.sub(r"\W", "", between)) <= 5 else None
+            word = re.sub(r"\W", "", between)
+            return t if int(said[1]) == total and between.strip() and (not word or word.casefold() in _OF) else None
         if _INT.search(t.text):
             return None
         at = t
@@ -2153,7 +2160,7 @@ def totals_off(pdf, got: Added) -> list:
                 bits = re.split(r"(\d+)", " ".join(text.translate(_DIGITS).split()))      # words, figure, words, figure, words
                 for k in range(1, len(bits) - 2, 2):
                     a, sign, b, after = *bits[k:k + 3], "".join(bits[k + 3:])
-                    if len(re.sub(r"\W", "", sign)) <= 5 and (sign.strip() and _counts_pages(sign, after) or re.match(r"\s*/", after) or re.search(r"/\s*$", bits[k - 1])):
+                    if len(re.sub(r"\W", "", sign)) <= 5 and (sign.strip() and _counts_pages(sign, after, sure=False) or re.match(r"\s*/", after) or re.search(r"/\s*$", bits[k - 1])):
                         pairs |= {(int(a), int(b)), (int(b), int(a))}
             said.append(pairs)
     now = len(said)
