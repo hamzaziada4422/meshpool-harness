@@ -1999,9 +1999,33 @@ class Page:
             while sum(widths) > room and max(widths) > 1.2:                         # the longest words wrap, dates and names do not
                 widths[widths.index(max(widths))] -= 0.05
             return [room * w / sum(widths) for w in widths]
+
+        def fitted(widths, size):
+            """(the widths, the word that no column width holds in one piece or ""). A column too narrow for its longest word gets room from the
+            others: programs break a figure in the middle, "1,234" over "567"."""
+            least, longest = [], ""
+            for c in range(nc):
+                words = [(_wide(w, size, i in strong), w) for i, r in enumerate(rows) for w in _pieces(r[c])]
+                wide, word = max(words, default=(0, ""))
+                least.append(wide + 0.02 + gap[c] + end * (c == nc - 1))
+                if least[c] > widths[c] + 0.03 and len(word) > len(longest):
+                    longest = word
+            if not longest:
+                return widths, ""
+            free = box.w - lead - sum(least)
+            if given or free < 0:
+                return widths, longest
+            more = [max(0.0, w - m) for w, m in zip(widths, least)]
+            return [m + free * (x / sum(more) if sum(more) else 1 / nc) for m, x in zip(least, more)], ""
+
+        def fits():
+            """The three sizes of type with the widths of their columns, without those at which a word breaks, and the word that breaks at the smallest."""
+            ways = [(s, *fitted(shares(like), s)) for s, like in ((TABLE, TABLE), (TABLE_MID, TABLE_MID), (TABLE_MIN, TABLE_MID))]
+            good = [w for w in ways if not w[2]] or ways[-1:]
+            ways = [w if not w[2] else next(g for g in good if g[0] <= w[0]) if good[-1][0] <= w[0] else good[-1] for w in ways]
+            return [w[0] for w in ways], [w[1] for w in ways], ways[-1][2]
         heads, top, head_at = self._head(box, title)
-        sizes = [TABLE, TABLE_MID, TABLE_MIN]
-        cols = [shares(s) for s in (TABLE, TABLE_MID, TABLE_MID)]                   # columns fit the size the words have
+        sizes, cols, broken = fits()                                                # columns fit the size the words have
 
         def heights(step):
             s, cw = sizes[step], cols[step]
@@ -2039,6 +2063,9 @@ class Page:
 
         def put(step, y, h, table_step=None):
             table_step = step if table_step is None else table_step
+            if broken:
+                self.fault(f'{what}: "{_one_line(broken)}" does not fit into its column of {nc} at {TABLE_MIN} points and breaks in the middle: '
+                           + ("leave out widths=, " if given else "") + "put the unit in the title, round the figures, or make two tables of it")
             hs = heights(table_step)
             more = max(1.0, min(TALL, (h - top(step) - hs[0]) / max(0.1, sum(hs[1:]))))
             hs = [x * (more if i else 1) for i, x in enumerate(hs)]
@@ -2067,9 +2094,9 @@ class Page:
 
         def number(numbers):
             """A narrow first column with the numbers of the marked rows. Circles over the table would stay behind when a row grows."""
-            nonlocal cols, lead
+            nonlocal cols, lead, sizes, broken
             lead = 0.4 if W > H else 0.3
-            cols = [shares(s) for s in (TABLE, TABLE_MID, TABLE_MID)]
+            sizes, cols, broken = fits()
             grid, first = t._tbl.tblGrid, dict(zip(mark, numbers))
             grid.insert(0, copy.deepcopy(grid[0]))
             for ext in grid[0].findall(qn("a:extLst")):
@@ -3254,6 +3281,15 @@ def _fill(par, text, size, color, bold):
                 run.font.color.theme_color = color
 
 
+def _one_line(text):
+    return " ".join(str(text).split())
+
+
+def _some(names):
+    """A few names for a sentence: "Hull, York and 3 more"."""
+    return ", ".join(names[:3]) + (f" and {len(names) - 3} more" if len(names) > 3 else "")
+
+
 _TOP_OR_FOOT = re.compile(r"(?i)\b(?:most|least|max|min|up to|capacity|highest|lowest|kapazität)\b|حد|سقف|هدف|ميزانية|موازنة|طاقة")
 _SHARE_SAID = re.compile(r"(?i)\b(?:shares?|per ?cent|percentage|proportions?|part|parts|anteile?|quote|quotas?|mix|split)\b|حصة|حصص|نسبة|نسب|توزيع|مئة|مائة")
 
@@ -3687,6 +3723,11 @@ def _labels(series, fmt, where, color):
     d.show_value, d.number_format, d.number_format_is_linked, d.position = True, _minus(fmt), False, where
     d.font.size, d.font.bold = Pt(LABEL), False
     d.font.color.theme_color = color
+
+
+def _pieces(text):
+    """The words of a cell that a program keeps on one line while there is room. An address breaks where it must."""
+    return [w for word in re.split(r"[ \t\n]+", _plain(text)) if word and "://" not in word and "@" not in word for w in re.split(r"(?<=[-\u2013\u2014/])(?=[^\W\d])", word) if w]
 
 
 def _figures(cells):
