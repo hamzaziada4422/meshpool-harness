@@ -94,7 +94,6 @@ def _lines(page, more: int = 0) -> list[Line]:
     tp = page.get_textpage()
     out, cur, last = [], [], None
     m, x, y = raw.FS_MATRIX(), ctypes.c_double(), ctypes.c_double()
-    box = [ctypes.c_double() for _ in range(4)]
     flags, rgba = ctypes.c_int(), [ctypes.c_uint() for _ in range(4)]
 
     def close():
