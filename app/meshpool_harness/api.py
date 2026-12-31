@@ -123,7 +123,15 @@ def _run_agent_in(task: str, workdir: str, profile: str, max_steps: int, model: 
         a.set_route(route, task)
         a.lane = "chat" if route.lane == "chat" and PACE.classify(task) == "quick" else \
             (route.lane if route.lane != "chat" else "task")
-    answer = a.send(task)
+    from meshpool_harness import checks as CK
+    run, own = CK.current(), f"{a.id}:{int(t_start)}"
+    if not run:                                    # started from no chat whose record it would end
+        CK.begin(own)
+    try:
+        answer = a.send(task)
+    finally:
+        CK.end(own)
+    asks = CK.confirm(run or own)                         # what is only unusual in a workbook and not in the answer: there is no line of checks here
     errors = [e.get("text", "") for e in events if e.get("type") == "error"]
     steps = sum(1 for e in events if e.get("type") == "assistant")
     capped = any("Stopped after" in x for x in errors)
@@ -133,7 +141,7 @@ def _run_agent_in(task: str, workdir: str, profile: str, max_steps: int, model: 
            "usage": usage, "route": route.spec if route else None,
            "route_keys": _keys(route) if route else [], "profile": route.profile if route else None, "model": a.current_model(),
            "receipt": getattr(a, "last_receipt", ""), "trace": getattr(a, "trace", [])[-120:],
-           "plan": a.plan_state()}
+           "plan": a.plan_state(), **({"confirm": asks} if asks else {})}
     if errors and not capped:
         out["error"] = errors[-1][:500]
     if route is not None and getattr(route, "decision_id", ""):      # observability: the routed run's outcome

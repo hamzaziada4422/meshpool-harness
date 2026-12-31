@@ -484,7 +484,7 @@ class ReviewLoopMixin:
         """The model answered the note of the finish check with nothing, again and again. The answer it had given then ends the turn, with what is
         still wrong or open in the file under it: an error alone left that in the log. "" when there is nothing of the kind to tell."""
         gate, drafts = g.get("office_gate"), g.get("drafts")
-        if not drafts or not str(getattr(gate, "note", "") or ""):
+        if not drafts or not (str(getattr(gate, "note", "") or "") or getattr(gate, "asks", None)):
             return ""
         text = drafts[-1][0]
         self.messages.append({"role": "assistant", "content": text})
@@ -526,6 +526,9 @@ class ReviewLoopMixin:
             out = FR.settle(out, g.get("drafts") or (), files, str(self.root), asks, code, now, undone)
             settled = out != alone                              # the words of an earlier round stand
             note = str(getattr(g.get("office_gate"), "note", "") or "")
+            if (rep := getattr(g.get("office_gate"), "report", None)) and rep.get("files"):         # its questions, held against the words the person gets
+                from meshpool_harness.office_finish import to_confirm
+                to_confirm(rep, FR.language(asks), out)
             if note:
                 from meshpool_harness.office_finish import answer_note
                 note = answer_note(g["office_gate"].report or {}, FR.language(asks), out)

@@ -1039,6 +1039,7 @@ def validate(path: str, rules: dict | None = None, recompute: dict | None = None
         from meshpool_harness import checks
         from .findings import proven
         told, names_ = proven(failures, rules_status)
+        checks.fact("at", True, os.path.abspath(str(path)))      # a working file that is gone at the end is told of by nobody (checks.gone)
         checks.rules_ran("workbook_rules", "workbook rules", told, subject=os.path.basename(str(path)), names=names_,
                          unchecked=unchecked_list(failures))
         has_total = has_formula = False                  # what the closing line may say it checked ("totals" needs one)

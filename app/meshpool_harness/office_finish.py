@@ -13,10 +13,11 @@ harnesses and Pi in harnesses/).
 Every finding has a level (level() below). A fault, what is proved wrong, goes back to the agent once, all of it in one
 message in review order: substance, integrity, hygiene, presentation (agent/review_loop.stage_of); a page or a cell that is
 still broken, once more. When the repair does not make a file better, the version before it is put back (one_review.Kept). A
-question, a cell of a workbook that is unusual and not proved wrong, is given to the agent to ask the person, with what it
-does to the results; so is what was wrong in the person's own cells before the turn, which nobody mends unasked. What the
-answer then doesn't say, a fault that is left or a question, the app adds to it in the person's language (filereply.points):
-neither is ever in the log only. Style, such as how a model is best laid out, is sent to nobody: it stands in the session's
+question, a cell of a workbook that is unusual and not proved wrong, is given to the agent, which settles it from the material
+or puts it to the person in its own words. What was wrong in the person's own cells before the turn is given to it too; nobody
+mends that unasked. A fault that is left and that the answer doesn't say, the app adds to it in the person's language
+(filereply.points). A question that is left stands in the line of checks under the answer, as a short count that opens to the
+sentence (filereply.questions), and no word of the app's own is in the answer for it. Neither is ever in the log only. Style, such as how a model is best laid out, is sent to nobody: it stands in the session's
 qa.json. No second model reads the file. What is left is in qa.json too and stands under "Checked" in the footer.
 
 MH_OFFICE_FINISH_GATE=0 turns it off (the test suite does, as for the grader; tests/test_office_finish_gate.py covers
@@ -539,6 +540,8 @@ def audited(root, changed_files) -> list[dict]:
     out = []
     for path, found in last.items():
         p, name = Path(path), Path(path).name
+        if not p.is_file():
+            continue                                       # a working file that is gone
         try:
             name = str(p.resolve().relative_to(Path(root).resolve()))
         except ValueError:
@@ -547,9 +550,8 @@ def audited(root, changed_files) -> list[dict]:
             continue
         tell = [entry(rule, f, f["message"]) for rule, fs in grouped(found).items() for f in fs]
         if tell:
-            if p.is_file():
-                _percents(p, tell)
-            out.append({"file": name, "tool": "excel_audit", "fails": [], "tell": tell, "unchecked": [], "error": "", "light": False})
+            _percents(p, tell)
+            out.append({"file": name, "at": str(p), "tool": "excel_audit", "fails": [], "tell": tell, "unchecked": [], "error": "", "light": False})
     return out
 
 
@@ -941,13 +943,13 @@ def _line(x: dict) -> str:
 def tell_message(report: dict, reply: str | None) -> str:
     """The cells the person has to hear of and the reply doesn't speak of yet, the costliest three: questions, and what stands wrong in their own
     cells. A bank compares its copy cell by cell, so nothing there is changed unasked (26 Dec 2026). reply None: not known, nothing is asked;
-    answer_note says it in every case, and alone what follows from something they asked for."""
+    answer_note (a fault) and the line of checks (a question) say it in every case, and alone what follows from something they asked for."""
     from meshpool_harness.filereply import IN_FULL, first, told
     tell = sorted((x for f in report.get("files") or [] for x in f.get("tell") or [] if not x.get("heard") and not x.get("asked")), key=first)[:IN_FULL]
     left = [] if reply is None else [x for x in tell if not told(x, reply)]
     theirs = [x for x in left if x.get("level") != "question" and x.get("keep") and not x.get("unsure")]      # unsure: whether it stood there before this turn isn't known
-    odd = [x for x in left if x.get("level") == "question" and not x.get("asks")]
-    ask = [x for x in left if x not in theirs and x not in odd]              # a proven fault of an unknown age, a figure without its source
+    odd = [x for x in left if x.get("level") == "question"]
+    ask = [x for x in left if x not in theirs and x not in odd]              # a proven fault of an unknown age
     out = ""
     if theirs:
         out += ("\nThis stands in the person's own file, and your answer doesn't name it. Leave it as it is in the file. If it is a mistake, say so in your "
@@ -956,8 +958,10 @@ def tell_message(report: dict, reply: str | None) -> str:
         out += ("\nYour answer doesn't name this. If it is a slip of yours, put it right. If not, leave it and ask the person in your answer: the cell, what is odd, "
                 "and what it changes in the result.\n" + "\n".join(f"- {_line(x)}" for x in ask))
     if odd:
-        out += ("\nThis is only unusual in the file, and it may well be right. Leave it as it is in the file, unless you wrote it yourself and see that it is a slip; never "
-                "change it to make this note go away. Name it in your answer only if the person would wonder about it.\n" + "\n".join(f"- {_line(x)}" for x in odd))
+        out += ("\nThis is only unusual in the file, and it may well be right. Settle each point yourself from the material: what the person wrote, the files they sent, the "
+                "notes in the workbook. Leave it as it is in the file, unless you wrote it yourself and see that it is a slip; never change it to make this note go away. "
+                "What the material doesn't settle and matters to the person, put to them in your answer: one short sentence in your own words, with the cell or its "
+                "row. Leave out what doesn't matter to them.\n" + "\n".join(f"- {_line(x)}" for x in odd))
     return out
 
 
@@ -994,13 +998,31 @@ def points_of(f: dict) -> list[dict]:
     return [x for x in f["fails"] if x["rule"].startswith("logic:") and x.get("where") and ours(f, x)] + [x for x in f.get("tell") or [] if not x.get("heard")]
 
 
+def _there(report: dict) -> list[dict]:
+    """The files that exist when the answer goes out: a working file that was checked and is gone by then is nobody's concern (31 Dec 2026: its
+    fault stood under an answer about another file)."""
+    root = report.get("root")
+    return [f for f in report.get("files") or [] if not root or Path(f.get("at") or Path(root) / f["file"]).is_file()]
+
+
+def to_confirm(report: dict, lang: str = "en", said: str = "") -> tuple[list, list]:
+    """The questions the answer `said` leaves out go to the line of checks under it, in the person's language (checks.unusual). Returns
+    filereply.questions: what stands there, and what the person has then heard. The last call counts."""
+    from meshpool_harness import checks as CK
+    from meshpool_harness.filereply import questions
+    CK.gone({Path(f["file"]).name for f in _there(report)})
+    got = questions([(f["file"], points_of(f)) for f in _there(report)], lang, said)
+    CK.unusual(got[0])
+    return got
+
+
 def answer_note(report: dict, lang: str = "en", said: str = "") -> str:
     """What the person is told at the end of the answer: a real problem left in a file, or figures that could not be
-    recalculated, the cells of a workbook that are still wrong or that they are asked about, in one plain sentence each and in their
-    language ("" for none). Small points, and every detail, are under "Checked" in the turn's footer (to_footer). said: the reply, so
-    nothing is said twice."""
+    recalculated, the cells of a workbook that are still wrong, in one plain sentence each and in their language ("" for none).
+    Small points, and every detail, are under "Checked" in the turn's footer (to_footer), and so are questions (to_confirm).
+    said: the reply, so nothing is said twice."""
     from meshpool_harness.filereply import problems
-    return problems({"files": [dict(f, points=points_of(f), fails=[dict(x, scope="content") for x in [x for x in f["fails"] if ours(f, x)] + [o for o in f.get("opinions") or [] if o["rule"] in ONLY_TOLD]]) for f in report.get("files") or []]},
+    return problems({"files": [dict(f, points=points_of(f), fails=[dict(x, scope="content") for x in [x for x in f["fails"] if ours(f, x)] + [o for o in f.get("opinions") or [] if o["rule"] in ONLY_TOLD]]) for f in _there(report)]},
                     lang, said)
 
 
@@ -1008,14 +1030,13 @@ def to_footer(report: dict) -> None:
     """What is left, by its words, under "Checked" in the footer. The deck and workbook rules book their own results when they
     run (checks.rules_ran); this adds the points only this gate finds: the document's, the sources, the valuation's, a file
     that does not open (the light look at an edit books nothing: "all good" stood under a broken deck). A point the answer above
-    has in full is counted and not said again. A fault of an earlier turn that is still there is named. A question is no point that failed: it stands apart."""
+    has in full is counted and not said again. A fault of an earlier turn that is still there is named. A question is no point that failed: it
+    stands apart (to_confirm)."""
     from meshpool_harness import checks as CK
-    for f in report.get("files") or []:
+    for f in _there(report):
         left = [plain(x["message"], x["rule"]) for x in f["fails"] if not (x["rule"][0] in "XP" and x["rule"][1:].isdigit()) and x not in points_of(f)]
         open_ = [x for x in points_of(f) + [x for x in f.get("tell") or [] if x.get("heard")] if x.get("level") != "question"]
         left += [_line(x) for x in sorted(open_, key=lambda x: -(x.get("weight") or 0)) if not x.get("in_answer")]
-        asks = [x for x in points_of(f) if x.get("level") == "question" and not x.get("in_answer")]
-        CK.unusual(Path(f["file"]).name, [_line(x) for x in sorted(asks, key=lambda x: -(x.get("weight") or 0))[:40]])      # no point that failed
         if left or open_:
             name = Path(f["file"]).name
             CK.failed("file_points", "points in the file", max(len(left), len(open_)), name)
@@ -1093,6 +1114,7 @@ class Gate:
         self.keep = None         # the files before the repair that is being made (one_review.Kept)
         self.done = False
         self._note = ""
+        self.asks: list = []     # the questions the answer leaves out, for the line of checks (to_confirm)
 
     @property
     def note(self) -> str:
@@ -1146,17 +1168,19 @@ class Gate:
         """The turn ends: what is added to the answer, and the record. reply: the last answer; the person may get the words of an earlier one with
         it (filereply.settle), so the note is held against what they get."""
         report = self.report if self.report is not None else {}
+        report["root"] = str(self.root)
         try:
             report["files"] = [*(report.get("files") or []), *audited(self.root, {f["file"] for f in report.get("files") or []})]
         except Exception as e:  # noqa: BLE001 - the files that were changed are told of all the same
             from meshpool_harness.core.swallowed import swallowed
             swallowed(e, "office_finish.audited")
         said = reply or ""
-        if said and self.replies and any(points_of(f) for f in report.get("files") or []):
+        if said and self.replies and any(points_of(f) for f in report["files"]):
             said = closing(said, self.replies, self.root, self.since, self.request, undone=report.get("kept") or ())
         self._note = answer_note(report, self.lang, said)
         from meshpool_harness.filereply import points
-        heard = [id(x) for x in points([(f["file"], points_of(f)) for f in report.get("files") or []], self.lang, said)[1]]
+        self.asks, asked = to_confirm(report, self.lang, said)
+        heard = [id(x) for x in points([(f["file"], points_of(f)) for f in _there(report)], self.lang, said)[1] + asked]
         for f in report.get("files") or []:
             for x in points_of(f):
                 x["in_answer"] = id(x) in heard
@@ -1174,9 +1198,18 @@ class Gate:
         self.keep = Kept(now, lambda p: score(now[str(p)]), [self.root / m for m in must if not m.lower().endswith((".xlsx", ".xlsm"))], self.own,
                          said=lambda p: said(now[str(p)]), asked=asked, request=self.request)
 
-    def settle(self) -> list:
+    def _working(self, was: dict, reply: str | None) -> list:
+        """The files of `was` that the turn made and took away again, beside one that is there, and that no answer names: working files, not put back."""
+        said = " ".join([reply or "", *(text for text, _ in self.replies)])
+        if not reply or self.before is None or not any(p.is_file() for p in was):
+            return []
+        return [p for p in was if not p.is_file() and p.relative_to(self.root).as_posix() not in self.before and p.name not in said]
+
+    def settle(self, reply: str | None = None) -> list:
         """After a repair: check again, and put back each file it did not make better. Returns the files put back."""
         keep, self.keep = self.keep, None
+        for p in self._working(keep.was, reply) if keep else []:
+            del keep.was[p]
         old = {f["file"] for f in (self.report or {}).get("files") or []}
         same = {str(p) for p, was in (keep.was if keep else {}).items() if p.is_file() and p.read_bytes() == was[0]}
         kept = list((self.report or {}).get("kept") or [])
@@ -1202,7 +1235,7 @@ class Gate:
     def _step(self, reply: str | None) -> str:
         if self.done:
             return ""
-        self.settle()
+        self.settle(reply)
         if not self.report["files"]:
             self.done = True
             self.close(reply)
@@ -1292,7 +1325,8 @@ def closing(final: str, drafts: list, root, since: float, request: str, note: st
     try:
         files = changed(root, since) if enabled() else []
         out = settle(final, drafts, files, str(root), request, now=file_facts(root, files) if drafts else None, undone=bool(undone))
-        if note and isinstance(note, Note):
+        if isinstance(note, Note):
+            to_confirm(note.report, note.lang, out)
             note = answer_note(note.report, note.lang, out)
         return (out.rstrip() + "\n\n" + note).strip() if note and note not in out else out
     except Exception as e:  # noqa: BLE001 - the answer stands as written

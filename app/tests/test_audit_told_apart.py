@@ -82,20 +82,24 @@ def test_a_question_holds_no_repair_and_no_other_figure_for_anybody():
     x = OF.entry("odd_one", f, f["message"])
     report = {"files": [{"file": "consol.xlsx", "tool": "", "fails": [], "tell": [x], "unchecked": [], "error": ""}]}
     whole = audit.words({"file": "consol.xlsx", "findings": [f], "checked": [], "not_checked": [], "style": [], "formulas": 9})
-    for text in (OF._line(x), OF.tell_message(report, "It is done."), OF.answer_note(report, "en", "It is done."), whole.partition("\nChecked")[0]):
+    assert OF.answer_note(report, "en", "It is done.") == ""
+    under = "\n".join(FR.spelled(OF.to_confirm(report, "en", "It is done.")[0]))
+    for text in (OF._line(x), OF.tell_message(report, "It is done."), under, whole.partition("\nChecked")[0]):
         assert "Group!E5" in text and "is not worked out like" in text
         assert not [w for w in NOT_IN_A_QUESTION if w in text], text
 
 
 @pytest.mark.parametrize("lang, word", [("en", "Unusual in b.xlsx, and it may be meant"), ("ar", "غير معتاد"), ("fr", "Inhabituel dans b.xlsx")])
-def test_questions_stand_apart_from_the_faults_in_one_line(lang, word):
+def test_questions_stand_apart_from_the_faults_and_not_in_the_answer(lang, word):
     ask, two = dict(_ASK), dict(_ASK, where="Group!E7", message=_ASK["message"].replace("E5", "E7"))
     for f in (ask, two):
         audit._only_asks(f)
     fault = dict(_ASK, level="fault", where="Group!B9", message=_ASK["message"].replace("E5", "B9"))
-    first, second = FR.points([("b.xlsx", [fault, ask, two])], lang)[0].split("\n\n")
-    assert "Group!B9" in first and "Group!E" not in first.replace("=E", "") and second.count("\n") == 0
-    assert word in second and "Group!E5" in second and "Group!E7" in second and "Group!B9" not in second
+    first = FR.points([("b.xlsx", [fault, ask, two])], lang)[0]
+    (group,), heard = FR.questions([("b.xlsx", [fault, ask, two])], lang)
+    second = "\n".join(FR.spelled([group]))
+    assert "Group!B9" in first and "Group!E" not in first.replace("=E", "") and group["n"] == 2 and heard == [ask, two]
+    assert word in group["lead"] and "Group!E5" in second and "Group!E7" in second and "Group!B9" not in second
 
 
 def test_a_question_is_no_point_that_failed_under_the_answer(tmp_path):
@@ -106,11 +110,15 @@ def test_a_question_is_no_point_that_failed_under_the_answer(tmp_path):
     CK.begin(run)
     try:
         CK.passed("workbook_rules", "workbook rules", 9, "b.xlsx")
-        OF.to_footer({"files": [{"file": "b.xlsx", "tool": "", "fails": [], "tell": asks, "unchecked": [], "error": ""}]})
+        report = {"files": [{"file": "b.xlsx", "tool": "", "fails": [], "tell": asks, "unchecked": [], "error": ""}]}
+        OF.to_footer(report)
+        OF.to_confirm(report)
         got = CK.summary(run)
     finally:
         CK.end(run)
-    assert got["failed"] == 0 and "to look at" not in got["line"] and "Unusual, and it may be meant: b.xlsx: Group!E5" in got["line"] and "2 more" in got["line"]
+    assert got["failed"] == 0 and "to look at" not in got["line"] and "nusual" not in got["line"] + str(got["details"])
+    assert CK.with_confirm("Checked", got) == "Checked · 5 things to confirm in b.xlsx" and "Group!E9" in FR.spelled(got["confirm"])[5]
+    assert "all good" not in " ".join(CK.footer("", got)) + " ".join(CK.footer("Checked: looked at b.xlsx; no problems found.", got))
 
 
 def test_a_long_formula_is_never_cut_inside_a_sheet_name():
@@ -137,7 +145,8 @@ def test_a_long_formula_is_quoted_by_whole_parts_and_its_repair_in_full(slip, le
     assert f["level"] == level and f["said"].startswith("='Northern region costs'!D2+'Southern region costs'!D2... "), f
     assert g["D2"].value not in f["message"].replace(right, "") and (level == "question" or f["fix"]["formula"] == right and f"Write {right}" in f["message"]), f
     x = OF.entry("odd_one", f, f["message"])
-    assert "`='Northern region costs'!D2+'Southern region costs'!D2...` " in FR.points([("long.xlsx", [x])])[0], FR.points([("long.xlsx", [x])])[0]
+    told = FR.points([("long.xlsx", [x])])[0] if level == "fault" else FR.questions([("long.xlsx", [x])])[0][0]["lines"][0]
+    assert "`='Northern region costs'!D2+'Southern region costs'!D2...` " in told, told
 
 
 def test_a_proven_fault_of_unknown_age_is_not_called_only_unusual():
