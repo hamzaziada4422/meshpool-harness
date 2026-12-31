@@ -2404,6 +2404,7 @@
  "newslide.more": "Slides {pages} are new.",
  "newslide.shifted": "Slide {page} now stands in its new place.",
  "newslide.shifted_more": "Slides {pages} now stand in their new places.",
+ "newslide.totals": "The number of slides printed beside the page number is not right on these slides, so correct it there: {pages}.",
  "newslide.numbers": "On the other slides only the page numbers changed.",
  "newslide.others": "The other slides are as they were.",
  "newslide.differ": "The words on these other slides are not all as they were, so look at them: {pages}.",

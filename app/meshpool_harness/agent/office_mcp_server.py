@@ -4370,7 +4370,7 @@ def _build_into(src: Path, deck: Path | None, sha: str, is_pdf: bool, items: lis
                 loose = _deck_of(own, sha, tmp / "again.pptx", exe, ends, stopped).loose      # the look of pages that are pictures here
             before_it, page = part.read_bytes(), tmp / "deck.pdf"
             grounds = [DA.SHAPES, DA.PICTURE, DA.BARE]           # the first on which the new slides look like the others and can be read
-            differ = None                                            # which of the other slides say something else now; None: nobody compared
+            differ, off = None, []                                   # which of the other slides say something else now (None: nobody compared); which a wrong total
             for ground in grounds:
                 part.write_bytes(before_it)
                 drawn, faults, then = None, {}, pdf
@@ -4400,6 +4400,7 @@ def _build_into(src: Path, deck: Path | None, sha: str, is_pdf: bool, items: lis
                     if not kept:
                         shutil.copyfile(drawn, page)
                     differ = DA.others_differ(before_it, part, then if kept else None, page, got, plan)
+                    off = DA.totals_off(page, got) if differ is not None else []
                 except PD.DeckError as e:
                     if e.said_key == "newslide.stopped":
                         raise
@@ -4474,7 +4475,9 @@ def _build_into(src: Path, deck: Path | None, sha: str, is_pdf: bool, items: lis
             tell.append(say(key, text.format(**has), **has))
     if differ:
         tell.append(say("newslide.differ", f"The words on these other slides are not all as they were, so look at them: {PD._pages(differ)}.", pages=PD._pages(differ)))
-    elif differ == [] and got.moved:
+    if off:
+        tell.append(say("newslide.totals", f"The number of slides printed beside the page number is not right on these slides, so correct it there: {PD._pages(off)}.", pages=PD._pages(off)))
+    elif differ == [] and (got.moved or any(at + 1 not in got.places for at in got.numbers)):
         tell.append(say("newslide.numbers", "On the other slides only the page numbers changed."))
     elif differ == []:
         tell.append(say("newslide.others", "The other slides are as they were."))

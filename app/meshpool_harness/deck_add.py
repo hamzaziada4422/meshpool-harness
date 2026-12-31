@@ -328,6 +328,7 @@ class Look:
     bodies: dict                                      # their text, where they have some
     under: Thing | None                               # the line most slides have under the title: "EGP m", "Indicative timetable"
     borrowed: dict                                    # {slide that is a picture: the same page in pieces}
+    total: tuple | None                               # (how many pages the pages say there are, where that stands: TOTALS); None: they don't say
     plain_font: str                                   # of figures and Latin letters, which an Arabic deck has in a font of their own
 
 
@@ -518,6 +519,10 @@ def _look(prs, loose=None) -> Look:
         for i in range(len(pages)):
             for t in _number_things(pages[i], i, shift, H):
                 t.keep = True
+    total = _total(pages, ordinary, shift, H, rtl) if shift is not None else None
+    for i in range(len(pages)) if total is not None else []:
+        for t in _total_things(pages[i], _number_things(pages[i], i, shift, H), total):
+            t.keep = True
     heads_ = {id(x) for t in titles.values() for x in t.parts}
     content = [t for i in ordinary for t in pages[i] if not t.keep and id(t) not in heads_ and t.box[1] > title_end - 2 and (t.text.strip() or t.kind != "text")]
     under = _under(pages, ordinary, titles, {id(t) for t in content}, title_end, W, H, side)
@@ -575,7 +580,7 @@ def _look(prs, loose=None) -> Look:
     return Look((W, H), pages, ordinary, rtl, side, title, title_top, body, statistics.median(feet) if feet else 9.0, (L, T, R, B), (a, b, low),
                 ground, _hues(content, frame, title, ground), marks.most_common(1)[0][0] if marks and sum(marks.values()) >= 3 else "", shift, {i: titles[i] for i in ordinary},
                 {i: b for i, x in texts.items() if (b := _body([x], rtl, H, strict=True)) is not None and not (body is not None and b.pt < 0.8 * body.pt)},
-                next(iter(under.values()), None), borrowed, _plain_font(content))
+                next(iter(under.values()), None), borrowed, total, _plain_font(content))
 
 
 def _unread(slide) -> bool:
@@ -696,6 +701,73 @@ def _numbers(pages: list, ordinary: list, H: float) -> tuple | None:
 def _number_things(page: list, i: int, shift: tuple, H: float) -> list:
     return [t for t in page if _at_edge(t, H) and abs(t.box[1] - shift[1]) <= 0.02 * H and str(i + 1 + shift[0]) in _INT.findall(t.text.translate(_DIGITS))[:2]
             and len(re.sub(r"[\W\d]", "", t.text)) <= 24]
+
+
+AFTER, BEFORE, LEFT, RIGHT = "after", "before", "left", "right"      # TOTALS: in the box of the page number, or in one of its own beside it
+_BOTH = re.compile(r"\W*(\d+)\D{1,8}(\d+)\W*")
+
+
+def _beside(u: Thing, page: list, total: int, side: str) -> Thing | None:
+    """The box that says only `total`, on this side of the page number, with a sign or a short word in between: "2", " / ", "5"."""
+    by = -1 if side == LEFT else 1
+    row = [t for t in page if t is not u and t.kind == "text" and t.text.strip() and abs(t.box[1] + t.box[3] - u.box[1] - u.box[3]) < u.tall
+           and by * (t.box[0] + t.box[2] - u.box[0] - u.box[2]) > 0]
+    at, between = u, re.sub(r"\w", "", u.text)
+    for t in sorted(row, key=lambda t: by * (t.box[0] + t.box[2])):
+        if (t.box[0] - at.box[2] if by > 0 else at.box[0] - t.box[2]) > u.tall:
+            return None
+        said = re.fullmatch(r"\W*(\d+)\W*", t.text.translate(_DIGITS))
+        between += re.sub(r"\d", "", t.text)
+        if said:
+            return t if int(said[1]) == total and between.strip() and len(re.sub(r"\W", "", between)) <= 5 else None
+        if _INT.search(t.text):
+            return None
+        at = t
+    return None
+
+
+def _total(pages: list, ordinary: list, shift: tuple, H: float, rtl: bool) -> tuple | None:
+    """What the pages say after "of", and where it stands. Read on those whose own number is another one; most of them must have it."""
+    for total in dict.fromkeys((len(pages), len(pages) + shift[0])):
+        votes: Counter = Counter()
+        which = [i for i in ordinary if i + 1 + shift[0] != total]
+        for i in which:
+            for u in _number_things(pages[i], i, shift, H)[:1]:
+                text = u.text.translate(_DIGITS)
+                found, both = [int(m) for m in _INT.findall(text)], _BOTH.fullmatch(text)
+                if found[:2] == [i + 1 + shift[0], total]:
+                    votes[AFTER] += 1
+                elif rtl and both and found == [total, i + 1 + shift[0]]:
+                    votes[BEFORE] += 1            # "5 / 2", as a line that is read from the right is stored
+                elif len(found) == 1:
+                    votes.update(side for side in (LEFT, RIGHT) if _beside(u, pages[i], total, side))
+        if votes and votes.most_common(1)[0][1] >= max(1, 0.5 * len(which)):
+            return total, votes.most_common(1)[0][0]
+    return None
+
+
+def _total_things(page: list, numbers: list, total: tuple | None) -> list:
+    """The boxes that hold only the total. On the last page number and total are the same figure: the side tells them apart."""
+    if total is None or total[1] not in (LEFT, RIGHT):
+        return []
+    return [t for u in numbers if (t := _beside(u, page, *total)) is not None]
+
+
+def _count_things(page: list, i: int, look: Look) -> list:
+    """Everything on a page that says which page of how many it is."""
+    if look.shift is None:
+        return []
+    numbers = _number_things(page, i, look.shift, look.size[1])
+    return numbers + [t for t in _total_things(page, numbers, look.total) if not any(t is u for u in numbers)]
+
+
+def _count_on(page: list, i: int, now: int, grown: int, look: Look) -> list:
+    """The page number of place i, from 0, becomes that of place `now`, and the total goes up by `grown`. [(box, text before, text now)]"""
+    numbers, by = _number_things(page, i, look.shift, look.size[1]), look.shift[0]
+    totals = _total_things(page, numbers, look.total)
+    n = look.total[0] if look.total else len(look.pages)
+    return _renumber([t for t in numbers if not any(t is u for u in totals)], i + 1 + by, now + 1 + by, n, n + grown, look.total is not None and look.total[1] == BEFORE) + (
+        _renumber(totals, n, n + grown, -1, -1) if grown else [])
 
 
 def _body(slides: list, rtl: bool, H: float, strict: bool = False) -> Thing | None:
@@ -1061,13 +1133,12 @@ def put(deck: Path, items: list, loose: bytes = b"", ground: str = SHAPES, sourc
         if id(x) in new_ids:
             plan.append(("new", 0))
             if look.shift is not None and model_of[id(x)] is not None:
-                first = model_of[id(x)] + 1 + look.shift[0]
-                changes[i] = _renumber(_number_things(_things(slides[i]), model_of[id(x)], look.shift, look.size[1]), first, i + 1 + look.shift[0], n, len(order))
+                changes[i] = _count_on(_things(slides[i]), model_of[id(x)], i, grown, look)
             continue
         page = page_of.get(id(x))
         hit: list = []
         if look.shift is not None and (was != i or grown):
-            hit = [] if was in look.borrowed else _renumber(_number_things(look.pages[was], was, look.shift, look.size[1]), was + 1 + look.shift[0], i + 1 + look.shift[0], n, len(order))
+            hit = [] if was in look.borrowed else _count_on(look.pages[was], was, i, grown, look)
             moved += bool(hit and was != i)
         if page is not None and was != i and (was in look.borrowed or not any(t.text.strip() for t in look.pages[was])):
             stuck.append((page, was, page + 1 + (look.shift[0] if look.shift else 0)))
@@ -1111,12 +1182,12 @@ def recount(before, deck) -> int:
     look = _look(was)
     if look.shift is None or [x.get("id") for x in prs.slides._sldIdLst] == list(stood):
         return 0
-    by, done, whole = look.shift[0], 0, set()
+    done, whole = 0, set()
     for i, (x, slide) in enumerate(zip(prs.slides._sldIdLst, prs.slides)):
         things, own = _things(slide), _same(slide)
         # a copy has a number of its own and shows the one of the slide it was made from
         at = next((k for k in ([stood[x.get("id")]] if x.get("id") in stood else range(n)) if _number_things(things, k, look.shift, look.size[1])), None)
-        if at is not None and _renumber(_number_things(things, at, look.shift, look.size[1]), at + 1 + by, i + 1 + by, n, new_n):
+        if at is not None and _count_on(things, at, i, new_n - n, look):
             done += 1
             whole |= {i} if own else set()
     if done:
@@ -1165,7 +1236,7 @@ def _said_everywhere(slide, look: Look, model: int | None, it: Item) -> list:
         return []
     off = {_plain(w) or w.strip() for w in it.without}
     things = _things(slide)
-    numbers = {id(t) for t in _number_things(things, model, look.shift, look.size[1])} if look.shift is not None else set()
+    numbers = {id(t) for t in _count_things(things, model, look)}
     out = []
     for t in things:
         said = " ".join(t.text.split())
@@ -1178,8 +1249,8 @@ def _said_everywhere(slide, look: Look, model: int | None, it: Item) -> list:
     return out
 
 
-def _renumber(things: list, was: int, now: int, total: int, new_total: int) -> list:
-    """Put the page number `now` where `was` stands, and the new total after it. [(box, text before, text now)]"""
+def _renumber(things: list, was: int, now: int, total: int, new_total: int, before: bool = False) -> list:
+    """Put the page number `now` where `was` stands, and the new total after it (before: in front of it). [(box, text before, text now)]"""
     hits = []
     for t in things:
         text = t.text
@@ -1187,7 +1258,9 @@ def _renumber(things: list, was: int, now: int, total: int, new_total: int) -> l
         if not found or t.el.find(".//" + qn("a:fld")) is not None:
             continue
         swaps = {}
-        for k, m in enumerate(found[:2]):
+        if turned := before and _BOTH.fullmatch(text.translate(_DIGITS)) and [int(m[0]) for m in found] == [total, was]:
+            swaps = {found[0].span(): new_total, found[1].span(): now}
+        for k, m in enumerate(found[:2] if not turned else []):
             if int(m[0]) == total and k == len(found[:2]) - 1 and len(found) > 1:
                 swaps[m.span()] = new_total
             elif int(m[0]) == was and now not in swaps.values():
@@ -1234,7 +1307,7 @@ def _blank(prs, look: Look, model: int | None, SO, how: str = SHAPES, ground: tu
         slide = prs.slides.add_slide(prs.slides[0].slide_layout if len(prs.slides) else prs.slide_layouts[0])
         for s in list(slide.shapes):
             s._element.getparent().remove(s._element)
-        for t in _number_things(look.pages[model], model, look.shift, look.size[1]) if model is not None and look.shift is not None else []:
+        for t in _count_things(look.pages[model], model, look) if model is not None else []:
             if t.ink and contrast(t.ink, "FFFFFF") >= 3 and t.el.find(".//*[@" + qn("r:id") + "]") is None:
                 slide.shapes._spTree.append(copy.deepcopy(t.el))
         return slide
@@ -1721,7 +1794,7 @@ def _lost(was, now, it: Item, look: Look, at: int) -> list:
     new = [" ".join(str(x).split()).lower() for x in [*_texts(now), it.title, it.under, it.source, *it.body, *(c for r in it.table or [] for c in r), *it.without,
                                                       *chart.get("categories", ()), *chart.get("series", ())]]
     figures = {v for vs in chart.get("series", {}).values() for v in vs if v is not None}
-    numbers = {" ".join(t.text.split()) for t in _number_things(_things(was), at, look.shift, look.size[1])} if look.shift is not None else set()
+    numbers = {" ".join(t.text.split()) for t in _count_things(_things(was), at, look)}
     out = []
     for x in dict.fromkeys(_texts(was)):
         whole = re.compile(rf"(?<!\w){re.escape(x.lower())}(?!\w)")
@@ -2028,7 +2101,7 @@ def others_differ(was: bytes, deck, pdf, page, got: Added, plan: list) -> list |
     from meshpool_harness import pdfium_lock as PL
 
     def words(text: str) -> Counter:
-        return Counter(text.split())
+        return Counter(re.sub(r"(?<!\S)/|/(?!\S)", " / ", text).split())      # "2 6/" is how PDFium reads a page number in pieces
 
     def same(a: Counter, b: Counter, at: int) -> bool:
         numbers = [(words(x), words(y)) for _, x, y in got.numbers.get(at, [])]
@@ -2053,6 +2126,49 @@ def others_differ(was: bytes, deck, pdf, page, got: Added, plan: list) -> list |
         from meshpool_harness.docread import swallowed
         swallowed(e, "deck_add.others_differ")
         return None
+
+
+def totals_off(pdf, got: Added) -> list:
+    """The slides, from 1, that say how many there are and don't say how many there are now, and the new ones that don't say it where the others do.
+    Read from the finished PDF, where a page that is a picture in the deck has its words too."""
+    from meshpool_harness import pdfium_lock as PL
+    said = []
+    with PL.document(pdf) as doc:
+        for i in range(len(doc)):
+            page = doc[i]
+            tp = page.get_textpage()
+            try:
+                w, h = page.get_size()
+                edges = [tp.get_text_bounded(0, 0, w, 0.16 * h), tp.get_text_bounded(0, 0.88 * h, w, h)]
+            finally:
+                tp.close()
+                page.close()
+            pairs = set()
+            for text in edges:
+                bits = re.split(r"(\d+)", " ".join(text.translate(_DIGITS).split()))      # words, figure, words, figure, words
+                for k in range(1, len(bits) - 2, 2):
+                    a, sign, b, after = bits[k:k + 4]
+                    if len(re.sub(r"\W", "", sign)) <= 5 and (sign.strip() or re.match(r"\s*/", after) or re.search(r"/\s*$", bits[k - 1])):
+                        pairs |= {(int(a), int(b)), (int(b), int(a))}
+            said.append(pairs)
+    now = len(said)
+    before = sum(x is not None for x in got.order)
+    if now != len(got.order) or now == before:
+        return []
+    best: dict = {}
+    for by in (0, -1, -2):                            # the cover, and what is before it, may not be counted
+        for total in {before, before + by}:
+            hits = {}                                 # slide from 0: whether it says how many there are now
+            for at, was in enumerate(got.order):
+                own = {k + 1 + by for k in (at, was) if k is not None}      # a number that didn't go up is still a page number
+                says = {b for a, b in said[at] if a in own and b in (total, total + now - before)}
+                if says:
+                    hits[at] = total + now - before in says
+            if len(hits) > len(best) and len(hits) >= max(2, 0.5 * now):
+                best = hits
+    if best:
+        best = {**{n - 1: False for n in got.places if n not in got.again}, **best}
+    return [at + 1 for at in sorted(best) if not best[at]]
 
 
 def plan_on_last(got: Added) -> list:
