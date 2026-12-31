@@ -47,6 +47,25 @@ def test_the_spread_shows_what_was_restated(tmp_path):
     assert hit and "2024" in hit[0], rows
 
 
+def test_a_line_that_is_no_standard_line_is_compared_too_and_a_doubtful_reading_is_told():
+    new, old = _two()
+    for f, v in ((new, (90, 75)), (old, (60, 55))):
+        f.pages[0].rows += P.page(0, "pl", [("Impairment of goodwill", *v)], (0, 0), "", "").rows
+    new.pages[0].rows[-1].cells[1].status = "unsure"
+    m = SN.merge_financials(new, [old])
+    x = next(x for x in m.restated if x["line"] == "Impairment of goodwill")
+    assert (x["year"], x["before"], x["now"], x["sure"]) == (2024, 60, 75, False)
+
+
+@needs_office
+def test_each_line_of_two_reports_says_which_file_its_page_is_of(tmp_path):
+    new, old = _two()
+    ws = load_workbook(SN.build_spread(SN.merge_financials(new, [old]), tmp_path / "s.xlsx")["path"])["Historicals"]
+    said = [c.value for row in ws.iter_rows() for c in row if isinstance(c.value, str) and "page 14" in c.value and "page 21" in c.value]
+    assert said and all("AR 2025.pdf page 14" in t and "AR 2024.pdf page 21" in t for t in said if t.startswith("AR")), said
+    assert not [c.coordinate for row in ws.iter_rows() for c in row if "$" in c.number_format]        # the reports are in EGP
+
+
 @pytest.mark.parametrize("why", ["the same figures", "another unit", "rounded in the print", "signs turned"])
 def test_figures_that_say_the_same_are_not_called_restated(why, tmp_path):
     same = P.change(P.PL, **{lab: (0, vals[0]) for lab, *vals in OLD})

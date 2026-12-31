@@ -41,6 +41,12 @@ def test_the_same_words_under_current_liabilities_are_short_term():
     assert (fin.value("long_debt", 2025), fin.value("short_debt", 2025)) == (1600, 400)
 
 
+def test_a_line_counts_in_every_year_when_one_year_proves_it():
+    """A misread digit in one column must not leave 900 beside 1,500."""
+    fin = P.report(pl=P.change(P.PL, **{"Operating profit": (2100, 2900)}), bs=None)
+    assert (fin.value("sga", 2025), fin.value("sga", 2024)) == (-1600, -1500)
+
+
 # ---------------------------------------------------------------------------------------- right files, and what the print doesn't prove
 def test_a_line_that_no_total_proves_is_not_added_and_is_told_at_the_line(tmp_path):
     """"of which" lines: the total adds up without the second one."""
