@@ -406,13 +406,32 @@ def test_the_corrected_copy_of_an_attachment_is_read_beside_it(tmp_path, newer):
     (chat / "Notes.txt").write_text("Freight is in thousands.")
     HO._SCAN.clear()
     got = HO.source_texts(chat, [], [], [up / "Costs.csv"])
-    labels, first = [name for name, _ in got], ("481.2", "512.6") if newer == "chat" else ("512.6", "481.2")
-    assert all(figure in text for figure, (_, text) in zip((*first, "44.4"), got)), got
-    assert len(set(labels)) == 4 and labels[-1] == "Notes.txt" and "the newest" in labels[0] and "older" in labels[1], labels
-    assert ("chat's folder" in labels[0]) is (newer == "chat")
+    labels = [name for name, _ in got]                          # the sent one, the newest copy, the rest, the older copies
+    assert all(figure in text for figure, (_, text) in zip(("512.6", "481.2", "thousands", "44.4"), got)), got
+    sent, copy, notes, old = labels
+    assert notes == "Notes.txt" and "as sent" in sent and "chat's folder" in copy and "2024" in old and "older" in old, labels
+    assert ("the newest" in sent, "the newest" in copy) == (newer == "sent", newer == "chat")
     HO._SCAN.clear()
     assert [n for n, _ in HO.source_texts(chat, [chat / "Costs.csv", chat / "2024" / "Costs.csv"], [], [up / "Costs.csv"])] == [
         "Costs.csv", "Notes.txt"]                                             # a file this turn made is no source
+
+
+def test_copies_with_the_name_of_one_attachment_push_no_other_attachment_out(tmp_path):
+    chat, up = tmp_path / "chat", tmp_path / "up"
+    up.mkdir()
+    for i in range(30):
+        (chat / f"{1990 + i}").mkdir(parents=True)
+        (chat / f"{1990 + i}" / "Annual report.txt").write_text(f"Report {i}. " + "The shops did well this year. " * 1300)
+    (up / "Annual report.txt").write_text("Sales in Hull were 512.6 and in Leeds 733.4.")
+    (up / "Budget.txt").write_text("Freight 1,481.2, staff 2,248.7")
+    (chat / "Rent.txt").write_text("Rent 3,975.3")
+    HO._SCAN.clear()
+    got = HO.source_texts(chat, [], [], [up / "Annual report.txt", up / "Budget.txt"], [])
+    assert ["512.6" in got[0][1], "1,481.2" in got[1][1], "3,975.3" in got[3][1]] == [True] * 3, [n for n, _ in got]
+    memo(chat / "Memo.docx", [], "Sales in Hull were 512.6.", "The budget has 1,481.2 for freight and 2,248.7 for staff.")
+    HO._SCAN.clear()
+    assert not HO.verify_turn(chat, ["Memo.docx"], [], "The memo is ready.", lambda *a, **k: pytest.fail("a call"),
+                              sent=[up / "Annual report.txt", up / "Budget.txt"])["line"]
 
 
 def test_an_attachment_and_its_exact_copy_are_read_once(tmp_path):

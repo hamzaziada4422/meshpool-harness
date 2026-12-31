@@ -256,22 +256,25 @@ def _unsaved_pictures(messages: list) -> int:
 
 
 def _by_path(root: Path, sent: list[Path], found: list[Path]) -> list[tuple[Path, str]]:
-    """The sent files, then the others, each with its label. A file in the folder with the name of a sent one is another file, often the
-    corrected copy: it comes beside it, the newer one first, and the labels tell them apart. The same bytes are read once."""
-    out, names = [], list(dict.fromkeys(p.name for p in sent))
-    for name in names:
-        group: dict[bytes, Path] = {}
-        same = list({os.path.realpath(p): p for p in sent + found if p.name == name}.values())
+    """Every sent file, then the others, each with its label. A file in the folder with the name of a sent one is another file, often the
+    corrected copy: the labels say which is which and which is the newest. The newest such copy comes right after the sent files, older
+    ones (last year's report in its own folder) after everything else, so they take no sent file's place. The same bytes are read once."""
+    first, copies, last = [], [], []
+    for name in dict.fromkeys(p.name for p in sent):
+        same = list({os.path.realpath(p): p for p in sent + found if p.name == name}.values())      # the sent ones first
         try:
-            for p in sorted(same, key=lambda p: -p.stat().st_mtime) if len(same) > 1 else []:
-                group.setdefault(p.read_bytes(), p)
+            when = {p: p.stat().st_mtime for p in same}
+            files = list({p.read_bytes(): p for p in reversed(same)}.values()) if len(same) > 1 else same
         except OSError:                                          # one can't be opened: each is tried and named as always
-            group = {}
-        files = list(group.values()) or same
-        for i, p in enumerate(files):
-            told = (name, "as sent") if p in sent else (os.path.relpath(p, root), "in the chat's folder")
-            out.append((p, name if len(files) == 1 else f"{told[0]} ({told[1]}{', older' if i else ', the newest'})"))
-    return out + [(p, p.name) for p in found if p.name not in names]
+            when, files = {}, same
+        files = sorted(files, key=lambda p: (p not in sent, -when.get(p, 0)))
+        newest, other = max(files, key=lambda p: when.get(p, 0)), [p for p in files if p not in sent]
+        for p in files:
+            old = "" if not when else ", the newest" if p == newest else ", older"
+            label = name if len(files) == 1 else f"{name} (as sent{old})" if p in sent else f"{os.path.relpath(p, root)} (in the chat's folder{old})"
+            (first if p in sent else copies if p == other[0] else last).append((p, label))
+    names = {p.name for p in sent}
+    return first + copies + [(p, p.name) for p in found if p.name not in names] + last
 
 
 def source_texts(root: Path, skip: list[Path], messages: list, sent: list[Path] | None = None,
