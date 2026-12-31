@@ -1,8 +1,10 @@
 """PR 6, breaker, round 6: what the turn only moved, renamed, turned or copied is still the person's own file. Its figures count, or
-it is named as one that could not be read, and it is no work of the turn that was left unchecked. And a file nobody looked at does not
-hide what meshpool's own check found in it. Scripted model, stand-in drawing, no OCR. Invented companies."""
+it is named as one that could not be read, and it is no work of the turn that was left unchecked. And a look does not hide what
+meshpool's own check found. Scripted model, stand-in drawing, no OCR. Invented companies."""
+import os
 import shutil
 import time
+from pathlib import Path
 
 import pytest
 
@@ -28,51 +30,71 @@ def club(tmp_path, monkeypatch):
     return d
 
 
-def _renamed(d):
-    photo(d / "IMG_0412.jpg", SLIP)
-    return (d / "IMG_0412.jpg").rename(d / "2026-01 bank slip.jpg")
-
-
-def _sorted(d):
-    (d / "Hall").mkdir()
-    photo(d / "IMG_0412.jpg", SLIP)
-    return (d / "IMG_0412.jpg").rename(d / "Hall" / "IMG_0412.jpg")
-
-
-def _backed_up(d):
-    (d / "backup").mkdir()
-    return shutil.copy(photo(d / "IMG_0412.jpg", SLIP), d / "backup" / "IMG_0412.jpg")
-
-
 def _turned(d):
     from PIL import Image
-    p = photo(d / "IMG_0412.jpg", SLIP)
-    Image.open(p).rotate(90, expand=True).save(p)
-    return p
+    Image.open(d / "IMG_0412.jpg").rotate(90, expand=True).save(d / "IMG_0412.jpg")
+    return d / "IMG_0412.jpg"
 
 
-@pytest.mark.parametrize("what", [_renamed, _sorted, _backed_up, _turned])
-def test_the_figures_of_a_photo_the_turn_put_in_order_are_not_called_missing(club, what):
-    touched = what(club)
-    line = check(club, [touched, memo(club / "Club accounts.docx", SLIP)])
-    assert not accused(line), line
+def put(d, frm, to, keep=False):
+    (d / to).parent.mkdir(exist_ok=True)
+    return Path(shutil.copy(d / frm, d / to)) if keep else (d / frm).rename(d / to)
 
 
-def test_an_invented_figure_beside_the_turns_own_chart_is_still_named(club):
+def in_a_turn(d, tmp_path, do, scan=False):
+    """What the reply says after a turn whose command did this and whose memo has the figures of SLIP. The chat's own Undo record tells
+    what was there before, as in the app: the names of the changed files alone cannot."""
+    from meshpool_harness.checkpoints import Checkpoints
+    cp = Checkpoints(str(d), tmp_path / "cp", mode="scan" if scan else "journal", shared=tmp_path / "shared")
+    cp.begin_turn("the accounts")
+    with cp.tool("bash", {"command": "sort them"}):
+        touched = do(d)
+        doc = memo(d / "Club accounts.docx", SLIP)
+    line = check(d, [touched, doc], there=cp.was_there)
+    cp.end_turn()
+    return line
+
+
+MOVES = {"renamed": lambda d: put(d, "IMG_0412.jpg", "2026-01 bank slip.jpg"), "sorted": lambda d: put(d, "IMG_0412.jpg", "Hall/IMG_0412.jpg"),
+         "backed up": lambda d: put(d, "IMG_0412.jpg", "backup/IMG_0412.jpg", True), "turned": _turned}
+
+
+@pytest.mark.parametrize("scan", [False, True], ids=["journal", "scan"])
+@pytest.mark.parametrize("what", MOVES)
+def test_the_figures_of_a_photo_the_turn_put_in_order_are_not_called_missing(club, tmp_path, what, scan):
+    photo(club / "IMG_0412.jpg", SLIP)
+    line = in_a_turn(club, tmp_path, MOVES[what], scan)
+    assert "could not compare" in line and not accused(line), line
+
+
+@pytest.mark.parametrize("draw", [lambda d: photo(d / "chart.png", ["Costs by month"]), lambda d: put(photo(d / "c.png", ["Costs"]).parent, "c.png", "out/chart.png"),
+                                  lambda d: photo(d / "IMG_0412.png", ["Costs by month"])], ids=["drawn", "drawn and moved", "a name like a photo"])
+def test_an_invented_figure_beside_the_turns_own_chart_is_still_named(club, tmp_path, draw):
     """The other side of it: a picture the turn drew itself excuses nothing."""
-    chart = photo(club / "chart.png", ["Costs by month"])
-    assert accused(check(club, [chart, memo(club / "Club accounts.docx", SLIP)]))
+    assert accused(in_a_turn(club, tmp_path, draw))
 
 
 @pytest.mark.parametrize("name,text", [("bank.tsv", TSV), ("bank.eml", MAIL)], ids=["table", "mail"])
-@pytest.mark.parametrize("keep", [False, True], ids=["moved", "backed up"])
-def test_a_table_or_a_mail_the_turn_moved_is_still_a_source(club, name, text, keep):
-    (club / "in").mkdir()
-    (club / "in" / name).write_text(text, encoding="utf-8")
-    if keep:
-        (club / name).write_text(text, encoding="utf-8")
-    line = check(club, [club / "in" / name, memo(club / "Club accounts.docx", SLIP)])
+@pytest.mark.parametrize("to, keep", [("in/{}", False), ("in/{}", True), ("2026 {}", False), ("2026 {}", True)],
+                         ids=["moved", "backed up", "renamed", "copied under another name"])
+def test_a_table_or_a_mail_the_turn_moved_is_still_a_source(club, tmp_path, name, text, to, keep):
+    (club / name).write_text(text, encoding="utf-8")
+    line = in_a_turn(club, tmp_path, lambda d: put(d, name, to.format(name), keep))
     assert not line, line
+
+
+def test_a_mail_the_turn_wrote_itself_is_no_source(club, tmp_path):
+    def write(d):
+        (d / "out.eml").write_text(MAIL, encoding="utf-8")
+        return d / "out.eml"
+    assert accused(in_a_turn(club, tmp_path, write))
+
+
+def test_last_years_file_of_the_same_name_in_another_folder_is_a_source(club):
+    (club / "2025").mkdir()
+    memo(club / "2025" / "Club accounts.docx", SLIP)
+    assert not check(club, memo(club / "Club accounts.docx", SLIP))
+    assert accused(check(club, memo(club / "Club accounts.docx", [*SLIP, "Raffle £777.35"]))), "what it does not have is still named"
 
 
 def test_invoices_put_in_a_folder_are_not_work_left_unchecked(proj, away, tmp_path, monkeypatch):  # noqa: F811
@@ -91,20 +113,23 @@ def test_the_copy_kept_of_the_old_memo_is_not_work_left_unchecked(proj, away, tm
     assert "not looked at" not in line, line
 
 
-def test_a_file_nobody_looked_at_keeps_the_fault_the_check_found_in_it(proj, tmp_path):  # noqa: F811
-    """A coding chat's receipt. The agent looked at its report; the workbook beside it divides by zero."""
+@pytest.mark.parametrize("viewed", [True, False], ids=["the agent viewed its report", "the app drew the workbook"])
+def test_a_look_does_not_take_the_place_of_a_fault_the_check_found(proj, tmp_path, viewed):  # noqa: F811
+    """A coding chat's receipt, nothing run after the last change. The workbook divides by zero."""
     import openpyxl
     a, _ = agent(proj, profile="code")
     journal(a, proj)
+    word(proj / "Rent report 2026.docx")
     wb = openpyxl.Workbook()
     for row in (["Line", "EGP"], ["Rent", "=1/0"], ["Total", "=B2"]):
         wb.active.append(row)
     wb.save(proj / "Rent model 2026.xlsx")
-    word(proj / "Rent report 2026.docx")
+    os.utime(proj / "Rent report 2026.docx", (time.time() - 9,) * 2)
     a.ws.turn_files = {str(proj / n) for n in ("Rent model 2026.xlsx", "Rent report 2026.docx")}
     a.ws.turn_new = set(a.ws.turn_files)
-    a.trace = [{"tool": "bash", "ok": True}, {"tool": "mcp__meshpool_browser__view_output", "ok": True, "path": "Rent report 2026.docx"}]
+    a.trace = [{"tool": "bash", "ok": True}, {"tool": "mcp__meshpool_browser__view_output", "ok": True}][:1 + viewed]
     L.gate(a, {"t0": time.time() - 300, "cmd0": 0, "trace0": 0, "req": "Build the rent model and a report"}, "Both are ready.",
            render_doc_fn=Drawn(tmp_path))
     rec = a.receipt()
-    assert "found problems: Rent model 2026.xlsx" in rec, rec
+    assert "Not verified: meshpool's own check found problems: Rent model 2026.xlsx" in rec, rec
+    assert ("looked at Rent model 2026.xlsx" in rec) is not viewed, rec

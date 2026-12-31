@@ -1309,6 +1309,21 @@ class Checkpoints:
             return left is now
         return _hashed(left) == _hashed(now) if _hashed(left) and _hashed(now) else None
 
+    def was_there(self, path) -> bool:
+        """What stands at this path was in the folder before the open turn: under this name (the turn may have changed it, a photo
+        turned upright), or with the same content under another (moved, renamed). False also when no record can tell."""
+        rel = _rel_in_root(self.root, path)
+        with self._lk:
+            t = self._open_turn()
+            if t is None or not rel:
+                return False
+            try:
+                pre = self._pre_post(t, live=True)[0]
+                now = _hashed(self._value_of(rel, _ignore_rules(self.root), store=False))
+            except (OSError, ValueError):
+                return False
+        return pre.get(rel) is not None or bool(now) and now in {_hashed(v) for v in pre.values()}
+
     @contextlib.contextmanager
     def own_write(self, paths):
         """Wrap a write Meshpool itself makes to files in the folder during a turn, outside any tool call: the

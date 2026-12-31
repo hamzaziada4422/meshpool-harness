@@ -256,20 +256,20 @@ def _unsaved_pictures(messages: list) -> int:
 
 
 def source_texts(root: Path, skip: list[Path], messages: list, sent: list[Path] | None = None,
-                 missed: list | None = None) -> list[tuple[str, str]]:
+                 missed: list | None = None, drawn=()) -> list[tuple[str, str]]:
     """The user's files (not the deliverables), those they sent with a message first, and what the agent read from the
     web this turn. With `missed` (the check of a finished file) the kinds of MORE_EXT come after them, and the names of files that
-    were not read, or not all of them, are added to it."""
+    were not read, or not all of them, are added to it, but not those of the pictures in `drawn`, which the turn made itself."""
     out, used = [], 0
-    skip_names = {p.name for p in skip}
+    skip, drawn = {os.path.realpath(p) for p in skip}, {os.path.realpath(p) for p in drawn}      # by path: last year's Accounts.xlsx is another file
     sent = list(sent or [])
     have = {p.name for p in sent}
-    found = [p for p in _candidates(Path(root)) if p.name not in skip_names | have]
+    found = [p for p in _candidates(Path(root)) if p.name not in have and os.path.realpath(p) not in skip]
     if missed is not None:                                   # a site's many pages come last
-        more = [p for p in _candidates(Path(root), MORE_EXT) if p.name not in skip_names | have]
+        more = [p for p in _candidates(Path(root), MORE_EXT) if p.name not in have and os.path.realpath(p) not in skip]
         found += sorted(more, key=lambda p: p.suffix.lower() in (".html", ".htm"))
     cand = sent + found
-    left = [p.name for p in cand[MAX_SOURCES:]]
+    left = [p.name for p in cand[MAX_SOURCES:] if os.path.realpath(p) not in drawn]
     for p in cand[:MAX_SOURCES]:
         t, whole = read_source(p, 40000)
         if t.strip() and used < MAX_SOURCE_CHARS:
@@ -277,7 +277,7 @@ def source_texts(root: Path, skip: list[Path], messages: list, sent: list[Path] 
             used += len(t)
         elif t.strip():
             whole = False
-        left += [] if whole else [p.name]
+        left += [] if whole or os.path.realpath(p) in drawn else [p.name]
     if _unsaved_pictures(messages):
         left.append(_PICTURE)
     if missed is not None:
@@ -445,21 +445,24 @@ def _as_it_was(ds: list[Path], before, missed: list) -> list[tuple[str, str]]:
 
 
 def verify_turn(root: Path, files, messages: list, final: str, chat=None, lang: str = "en", before=None,
-                sent=None, said: str = "") -> dict:
+                sent=None, said: str = "", there=None) -> dict:
     """Everything above for one turn: {"line": sentence or "", "result": pass-1 result, "figures": n}. `before(path)` gives a
-    file's bytes from before the turn, or None. `sent` are the files and `said` the words the person sent in this chat."""
-    ds = deliverables([f if Path(f).is_absolute() else Path(root) / f for f in files or []])
+    file's bytes from before the turn, or None. `sent` are the files and `said` the words the person sent in this chat.
+    `there(path)`: the file was in the folder before this turn, also under another name (checkpoints.was_there)."""
+    files = [Path(f) if Path(f).is_absolute() else Path(root) / f for f in files or []]
+    ds = deliverables(files)
     if not ds:
         return {"line": "", "result": {"status": "ok"}, "figures": 0}
     figs = figures(ds)
     wrote = [("what the person wrote", said[:20000])] if any(_material(n) for n in _numbers(said)) else []      # the 3 of "a 3-slide deck" is no source
     missed: list = []
-    work = ds + [Path(f) for f in files or [] if str(f).lower().endswith(MORE_EXT)]       # a page made on the way is no source
-    sources = source_texts(root, work, messages, sent, missed) + _as_it_was(ds, before, missed) + wrote
     here = {Path(f).name for f in sent or []}
+    pictures = (".png", ".jpg", ".jpeg")
+    made = [f for f in files if str(f).lower().endswith(MORE_EXT + pictures) and not (there and there(f))]      # not what it only moved or turned
+    work = ds + [f for f in made if not str(f).lower().endswith(pictures)]                # a page made on the way is no source
     # a chart the turn drew is no file of theirs that could not be read; its words, where they were read, count as before
-    drawn = {Path(f).name for f in files or [] if str(f).lower().endswith((".png", ".jpg", ".jpeg"))} - here
-    missed = [n for n in missed if n not in drawn]
+    drawn = [f for f in made if str(f).lower().endswith(pictures) and f.name not in here]
+    sources = source_texts(root, work, messages, sent, missed, drawn) + _as_it_was(ds, before, missed) + wrote
     if all(n == _PICTURE or n.lower().endswith(MORE_EXT) and n not in here for n in [n for n, _ in sources] + missed):
         sources = missed = []                                # a mail or a page alone starts no check
     res = blind_verify(figs, sources, chat, missed)
