@@ -350,14 +350,16 @@ class Editor:
 
     def _numbered(self, find: str, new: str, tracked: bool = False) -> tuple[str, str, list]:
         """(find, new, the paragraphs to look in) of a step quoted with a number Word draws itself. The number is left out
-        when it stays as it was. A new one is typed where no other number changes by it, else the step says it can't."""
-        ps = self.paragraphs()
+        when it stays as it was ("2)" for "2." too) or the new words have none: Word draws it on. A new one is typed where no
+        other number changes by it, else the step says it can't."""
+        ps, self._stays = self.paragraphs(), ""
         bare, rest, had, wants = WT.without_lead(find, new, [WT.text_of(p._p) for p in ps])
         if not had:
             return bare, rest, ps
         marks = self._marks(ps)
         here = [p for p, m in zip(ps, marks) if m == had and WT.Finder(bare, [WT.text_of(p._p)])]
-        if had == wants:
+        if not wants or had.strip("().") == wants.strip("()."):
+            self._stays = f"; the number {had!r} before it is Word's own and stays" if rest.strip() and not wants else ""
             return bare, rest, here or ps
         nums = [(self._list(p) or (0,))[0] for p in ps]
         if len(here) == 1 and not tracked and nums.count(self._list(here[0])[0]) == 1:
@@ -367,9 +369,9 @@ class Editor:
             if all(a == b or q is p for q, a, b in zip(ps, marks, self._marks(ps))):
                 if re.match("List ", p.style.name or "") and (like := self._body_like(p)) is not None:
                     p.style = like.style                   # a line of text like the others
-                return bare, f"{wants} {rest}" if wants else rest, here
+                return bare, f"{wants} {rest}", here
             p._p.replace(p._p.pPr, old)
-        raise NotDone(f"nothing was changed: Word counts the number {had!r} itself, so {wants or 'no number'!r} can't be put in "
+        raise NotDone(f"nothing was changed: Word counts the number {had!r} itself, so {wants!r} can't be put in "
                       "its place. To change only the words, give find and replace without the number")
 
     def _op_replace_text(self, o: dict) -> str:
@@ -393,7 +395,7 @@ class Editor:
                     self._remove(p._p)                     # no empty bullet or line where the text was
         near = WT.Finder(WT.even(find)[0], [WT.even(t)[0] for t in texts]) if hunt.way == "exact" else None
         more = sum(len(near.all(WT.even(t)[0])) for t in texts) - sum(len(hunt.all(t)) for t in texts) if near else 0
-        return (f"replace_text {find[:30]!r}: {n} place(s)" + left_alone(cut) + (f" (what stood beside the text was kept: {_count(kept)})" if kept else "") +
+        return (f"replace_text {find[:30]!r}: {n} place(s)" + self._stays + left_alone(cut) + (f" (what stood beside the text was kept: {_count(kept)})" if kept else "") +
                 (f" ({more} more with other quote marks, dashes or spaces were left as they are)" if more > 0 else ""))
 
     def _tracked(self, o: dict, op: str) -> str:

@@ -75,6 +75,16 @@ def test_a_number_word_counts_is_not_changed_without_a_word(folder, op):
     assert "2. Notice period" in text and "3. Deposit" in text, (msg, text)
 
 
+@pytest.mark.parametrize("op", ["replace_text", "tracked_replace"])
+@pytest.mark.parametrize("old, new, line", [("2. Notice", "Notice of 90 days", "2. Notice of 90 days"), ("2. Notice", "2) Notice period", "2. Notice period"),
+                                            ("3. Deposit", "No deposit is asked.", "3. No deposit is asked.")])
+def test_new_words_without_a_number_or_with_the_same_one_keep_the_number_word_draws(folder, op, old, new, line):
+    msg, text = written(LIST, (old, new), op=op)
+    lines = text.splitlines()
+    assert msg.startswith("Changed") and line in lines and "1. Rent" in lines and any(ln.startswith("3. ") for ln in lines), (msg, text)
+    assert op == "tracked_replace" or ("is Word's own and stays" in msg) == (new[0] != "2"), msg
+
+
 def test_a_bullet_is_no_number(folder):
     _, text = written("- Smith\n- Jones", ("- Smith", "J. Smith"))
     assert "- J. Smith" in text
