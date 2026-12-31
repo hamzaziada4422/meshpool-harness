@@ -40,6 +40,8 @@ from meshpool_harness.numnorm import digits
 
 NOT_FOUND = "Not found in the documents"
 FAILED, UNREAD = "Not answered", "Not found in the part that could be read"
+SO_FAR = "Not found in the part read so far"
+AT_ONCE = 6_000                            # characters of a file that one reading shows whole (read_document gives 7,000)
 REFUSED = f"{FAILED}: the answer given does not hold"
 PART = 48_000                              # characters of a document in one call: a short lease goes whole, a long report in parts
 ASK = ("Answer the question using ONLY the passages below, each tagged with its id. Reply with JSON: "
@@ -351,7 +353,7 @@ def grid(corpus: Corpus, rows: dict[str, list[str]] | list[str], questions: list
             first += [corpus.passage(c) for c in base.citations]
         cell = kept.get(mine, q) if kept else None
         if cell is None and not ask:
-            cell = Cell("", [], False, state="open")
+            cell = kept.open(mine, questions[j]) if kept else Cell("", [], False, state="open")
         elif cell is None:
             cell = _answer(client, model, q, corpus, set(mine), k, first)
             if kept:
@@ -389,12 +391,67 @@ class Kept:
             return None
         return cell if all(map(self.corpus.passage, cell.citations)) else None
 
+    # ---- how far an agent that reads for itself has come: a file longer than one call comes in parts
+    def _far(self, sources: list[str], question: str) -> Path:
+        return self._at(sources, question).with_suffix(".read")
+
+    def far(self, sources: list[str], question: str) -> tuple[set, set]:
+        """(the passages handed out last for this question, those in which it was not found)."""
+        from meshpool_harness import fsio
+        try:
+            d = fsio.read_json(self._far(sources, question), None) or {}
+            return set(d.get("given", ())), set(d.get("read", ()))
+        except (fsio.CorruptFile, OSError, ValueError, TypeError, AttributeError):
+            return set(), set()
+
+    def went(self, sources: list[str], question: str, given: set, read: set) -> None:
+        from meshpool_harness import fsio
+        self.folder.mkdir(parents=True, exist_ok=True)
+        fsio.atomic_write_json(self._far(sources, question), {"given": sorted(given), "read": sorted(read)}, indent=None)
+
+    def open(self, sources: list[str], question: str) -> Cell:
+        """A cell without an answer, with what is still to be read when a part of its files did not hold one."""
+        read = self.far(sources, question)[1]
+        left = [p for p in self.corpus.passages.values() if p.source_id in sources and _nth(p.id, sources) not in read]
+        return Cell(SO_FAR, [], False, "not read yet: " + _stretch(left, sum(p.source_id in sources for p in self.corpus.passages.values())), "open") if read and left else Cell("", [], False, state="open")
+
+    def nothing(self, sources: list[str], question: str) -> bool:
+        """An agent found no answer in what it was given. True when that was the last of the file: only then is it "not found". A file that was never
+        handed out counts as read when one reading shows it whole."""
+        mine = [p for p in self.corpus.passages.values() if p.source_id in sources]
+        every = {_nth(p.id, sources) for p in mine}
+        given, read = self.far(sources, question)
+        if not given and not read and sum(len(p.text) for p in mine) < AT_ONCE:
+            return True
+        self.went(sources, question, set(), (read | given) & every)
+        return every <= read | given
+
     def put(self, sources: list[str], question: str, cell: Cell) -> None:
         from meshpool_harness import fsio
         if cell.state in ("found", "not_found", "unread"):
             self.folder.mkdir(parents=True, exist_ok=True)
             cites = [[sources.index(c.split(".")[0]), c.split(".")[1]] for c in cell.citations]
             fsio.atomic_write_json(self._at(sources, question), {**asdict(cell), "citations": cites})
+
+
+def _nth(passage: str, sources: list[str]) -> str:
+    """A passage as the next call knows it: the number of a source can change, its place in the row's list and the passage's own number don't."""
+    s, _, n = passage.partition(".")
+    return f"{sources.index(s)}.{n}"
+
+
+def _stretch(left: list, of: int) -> str:
+    """Where these passages stand: "page 4, pages 9 to 40", or how much of the text they are."""
+    pages = sorted({p.page for p in left if p.page})
+    if not pages or not all(p.page for p in left):
+        return f"about {max(1, round(100 * len(left) / max(1, of)))}% of its text"
+    runs: list = []
+    for n in pages:
+        if runs and n == runs[-1][1] + 1:
+            runs[-1][1] = n
+        else:
+            runs.append([n, n])
+    return ", ".join(f"page {a}" if a == b else f"pages {a} to {b}" for a, b in runs[:8]) + (f" and {len(runs) - 8} more stretches" if len(runs) > 8 else "")
 
 
 # --------------------------------------------------------------------------------------------------------- the workbook
@@ -894,7 +951,7 @@ def to_excel(g: Grid, corpus: Corpus, path: str, left: list[str] | tuple = ()) -
 
 _ARABIC = {"Document": "المستند", "No.": "م", "File or page": "الملف أو الصفحة", "Place": "الموضع", "Words quoted": "النص المقتبس", "In the text": "في سياقه", "Answers": "الإجابة",
            "Read on": "تاريخ القراءة", "Question": "السؤال", "What is open": "ما لم يحسم", "Why": "السبب", "Open": "مفتوح", "Not read": "لم يقرأ", NOT_FOUND: "غير موجود في المستندات",
-           UNREAD: "غير موجود في الجزء الذي أمكنت قراءته", REFUSED: "بلا إجابة: الإجابة المقدمة لا يسندها النص", FAILED: "بلا إجابة", "page": "صفحة", "sheet": "ورقة", "slide": "شريحة",
+           UNREAD: "غير موجود في الجزء الذي أمكنت قراءته", SO_FAR: "غير موجود في الجزء الذي قرئ حتى الآن", REFUSED: "بلا إجابة: الإجابة المقدمة لا يسندها النص", FAILED: "بلا إجابة", "page": "صفحة", "sheet": "ورقة", "slide": "شريحة",
            "Table": "الجدول", "File": "الملف", "Page": "الموضع", "Unit": "الوحدة", "Periods": "الفترات", "Rows": "الصفوف", "To check": "للمراجعة", "What": "ما لم يصل إلى ورقة", "Column": "العمود",
            "Back to contents": "العودة إلى المحتويات", "not stated": "غير مذكورة", "Not clear on the scan": "غير واضح في الصورة", "Belongs to no column": "لا يخص أي عمود",
            "table": "جدول", "pages": "الصفحات", "to": "إلى"}
@@ -966,6 +1023,7 @@ class Table:
     corpus: Corpus
     sources: list[str]                      # the source of each row
     left: list[str]                         # files and answers that were left out, and why
+    kept: Kept | None = None                # answers from before, and how far each file was handed out
 
 
 def table(files: list[Path], questions: list[str], home: Path, root: Path, model=None, answers: list | None = None, left: list | None = None) -> Table:
@@ -989,7 +1047,7 @@ def table(files: list[Path], questions: list[str], home: Path, root: Path, model
     for a in answers or []:
         left += _taken(a, g, c, rows, at, kept, root)
     g = grid(c, rows, questions, model=model, kept=kept, ask=bool(model) and any(x.state == "open" for x in g.cells.values()))
-    return Table(g, c, [r[0] for r in rows.values()], left)
+    return Table(g, c, [r[0] for r in rows.values()], left, kept)
 
 
 def _taken(a, g: Grid, c: Corpus, rows: dict, at: dict, kept: Kept, root: Path) -> list[str]:
@@ -1009,6 +1067,8 @@ def _taken(a, g: Grid, c: Corpus, rows: dict, at: dict, kept: Kept, root: Path) 
             return [f"{who}: not taken, [{g.questions[b].split(':')[0]}] has to be answered first"]
         asked += f"\n\n[{g.questions[b].split(':')[0]}] was answered before from the same documents: {base.answer}"
     if not answer:
+        if not kept.nothing([sid], g.questions[j]):
+            return [] if kept.far([sid], g.questions[j])[1] else [f"{who}: no answer yet, for this table has not handed out the text of the file. It is too long for one reading, so read it in the parts that come here"]
         cell = _absent(c, [sid], Cell(NOT_FOUND, [], False, "the agent read the file and found no answer"))
     else:
         mine = [p for p in c.passages.values() if p.source_id == sid]
@@ -1046,7 +1106,7 @@ def as_text(t: Table, values: dict | None = None) -> str:
             said.append(re.sub(r"\s+", " ", (x.answer[:160] + ("..." if len(x.answer) > 160 else "") + (f" ({where})" if where else "") if x.state != "formula" else
                                               str((values or {}).get((i, j), "worked out in the workbook"))) or "open").replace("|", "/"))
         lines.append(f"| {lab} | " + " | ".join(said) + " |")
-    why = [f"- {g.rows[i]}, {g.questions[j]}: {x.note}" for (i, j), x in sorted(g.cells.items()) if x.state in ("failed", "unread") and x.note]
+    why = [f"- {g.rows[i]}, {g.questions[j]}: {x.note}" for (i, j), x in sorted(g.cells.items()) if x.state in ("failed", "unread", "open") and x.note]
     why += [f"- {g.rows[i]}, {g.questions[j]}: {x}" for (i, j), x in _doubts(g, _read(g, c)).items()]
     told = "\n".join(why)
     why += [f"- Not read: {u}" for s in t.sources for u in (f"{c.sources[s].title}, {u}" for u in c.sources[s].unread) if u not in told]
@@ -1075,27 +1135,43 @@ def worked(g: Grid, path) -> dict[tuple[int, int], str]:
 
 
 def open_text(t: Table, room: int) -> str:
-    """What an agent needs to answer the open cells itself: each file's text, or of a long file the passages that fit its open questions best."""
+    """What an agent needs to answer the open cells itself: each file's text, or of a long file the passages that fit its open questions best and that
+    did not come before. What was handed out is written down, for an empty answer speaks of that alone."""
     g, c, out, more = t.grid, t.corpus, [], 0
     for i, lab in enumerate(g.rows):
+        sid = [t.sources[i]]
         qs = [g.questions[j] for j in range(len(g.questions)) if g.get(i, j).state == "open"]
         if not qs:
             continue
-        mine = [p for p in c.passages.values() if p.source_id == t.sources[i]]
+        all_ = [p for p in c.passages.values() if p.source_id == t.sources[i]]
+        read = {q: t.kept.far(sid, q)[1] if t.kept else set() for q in qs}
+        mine = [p for p in all_ if any(_nth(p.id, sid) not in done for done in read.values())]
+        rest = len(mine) < len(all_)
         whole = sum(len(p.text) for p in mine) < room
         if not whole:
-            each = max(1, room // 700 // len(qs))
-            near = {p.id: p for q in qs for p in c.find(q, k=each, per_source=each, include_duplicates=True, source_ids={t.sources[i]})}
+            each, left = max(1, room // 700 // len(qs)), {p.id for p in mine}
+            near = {p.id: p for q in qs for p in [p for p in c.find(q, k=each + len(read[q]), per_source=each + len(read[q]), include_duplicates=True, source_ids=set(sid)) if p.id in left and _nth(p.id, sid) not in read[q]][:each]}
             size = sum(len(p.text) + 20 for p in near.values())
             for p in mine:                                       # what is left of the room: the file from its start (a question in another language is near to nothing)
                 if p.id not in near and (size := size + len(p.text) + 20) < room:
                     near[p.id] = p
             mine = [p for p in mine if p.id in near]
-        text = f"## {lab}\nOpen: {'; '.join(qs)}\n" + "\n".join(f"[{place(p, c.sources[p.source_id].path or '') or 'text'}] {p.text}" for p in mine) + \
-            ("" if whole else "\n(Not the whole file: the passages nearest to the questions, and its beginning. Before you say that it does not answer, read the rest: read_document, with pages.)")
+        text, held = f"## {lab}\nOpen: {'; '.join(qs)}", []
+        for p in mine:
+            line = f"\n[{place(p, c.sources[p.source_id].path or '') or 'text'}] {p.text}"
+            if held and len(text) + len(line) > room + 400:      # a passage cut in two was not read
+                whole = False
+                break
+            text += line
+            held.append(p)
+        text += (("" if not rest else "\n(The rest of the file; the other parts came before.)") if whole else
+                 "\n(Not the whole file: the passages nearest to the questions, and its beginning" + (", without those that came before" if rest else "") +
+                 ". An empty answer is taken for these passages alone, and the next call then brings the next ones. A page as a whole: read_document, with pages.)")
         if out and len(text) > room:
             more += 1
             continue
-        out.append(text[:room + 400])
+        for q in qs if t.kept else ():
+            t.kept.went(sid, q, {_nth(p.id, sid) for p in held}, read[q])
+        out.append(text)
         room -= len(text)
     return "\n\n".join(out) + (f"\n\n{more} more document{'s' * (more != 1)} with open questions: they come when you call again with these answered." if more else "")

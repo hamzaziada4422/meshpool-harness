@@ -4,9 +4,10 @@ of 120, an Arabic contract asked about in English, and a call that failed were a
 Doors: Corpus.add_file(path, whole=True, own=True), Source.path and Source.unread, grid.grid(...), Cell.state (found, not_found, failed,
 unread) and Cell.quote, library.parse_numbers. The model is a stand-in (build_desk.Reader)."""
 import json
+import re
 
 import pytest
-from openpyxl import Workbook
+from openpyxl import Workbook, load_workbook
 
 import build_desk as D
 from engines.research import grid as G
@@ -211,3 +212,64 @@ def test_without_own_the_same_text_is_still_one_source(tmp_path):
     for n in ("a.txt", "b.txt"):
         (tmp_path / n).write_text(text, encoding="utf-8")
     assert c.add_file(tmp_path / "a.txt").id == c.add_file(tmp_path / "b.txt").id
+
+
+# ------------------------------------------------------------------------- an agent that reads for itself: "not found" only of what it was given
+ASK = "What are the capital commitments?"
+FAR = "Orders placed and not yet delivered came to 61.3 at the year end."
+
+
+def _long(path, at=None, n=400):
+    """A long text; the answer stands far down, in words that are not those of the question."""
+    paras = [f"Paragraph {k} speaks of matters of the ordinary course of trade and of nothing else that anyone could want to know about it here." for k in range(n)]
+    if at is not None:
+        paras[at] = FAR
+    path.write_text("\n\n".join(paras), encoding="utf-8")
+
+
+def _empty(folder, name, **kw):
+    text, bad = D.office("document_grid", folder, model=None, files=[name], questions=[ASK], answers=[{"file": name, "question": ASK, "answer": "", "quote": ""}], **kw)
+    assert not bad, text
+    return text
+
+
+def test_an_empty_answer_is_not_not_found_while_a_part_was_never_handed_out(tmp_path):
+    _long(tmp_path / "long.txt", at=333)
+    text, bad = D.office("document_grid", tmp_path, model=None, files=["long.txt"], questions=[ASK])
+    assert not bad and FAR not in text, "the answer must stand in a part that does not come at once"
+    seen, n = {text.split("Open:")[1]}, 0
+    while FAR not in text:
+        text, n = _empty(tmp_path, "long.txt", save_as="o.xlsx"), n + 1
+        assert G.NOT_FOUND not in text and "not found in the documents" not in text and G.SO_FAR in text and re.search(r"not read yet: about \d+% of its text", text), text[:900]
+        assert text.split("Open:")[1] not in seen and n < 20, "the same part came again"
+        seen.add(text.split("Open:")[1])
+    ws = load_workbook(tmp_path / "o.xlsx")["Grid"]
+    assert ws["B2"].value == G.SO_FAR and "not read yet" in ws["B2"].comment.text
+    text, bad = D.office("document_grid", tmp_path, model=None, files=["long.txt"], questions=[ASK], answers=[{"file": "long.txt", "question": ASK, "answer": "61.3", "quote": FAR}])
+    assert not bad and "1 answered" in text, text
+
+
+def test_a_long_file_that_was_handed_out_to_its_end_is_not_found(tmp_path):
+    _long(tmp_path / "long.txt", n=150)
+    text = D.office("document_grid", tmp_path, model=None, files=["long.txt"], questions=[ASK])[0]
+    given = text
+    for _ in range(10):
+        text = _empty(tmp_path, "long.txt")
+        if G.NOT_FOUND in text:
+            break
+        given += text
+    assert G.NOT_FOUND in text and "not read yet" not in text, text[:600]
+    assert all(f"Paragraph {k} speaks" in given for k in range(150)), "it was called read, and a part never came"
+
+
+def test_an_empty_answer_for_a_long_file_that_never_came_is_not_taken(tmp_path):
+    _long(tmp_path / "long.txt", at=333)
+    text = _empty(tmp_path, "long.txt")
+    assert G.NOT_FOUND not in text and "has not handed out the text of the file" in text and "Paragraph 0 speaks" in text, text[:900]
+
+
+def test_the_pages_that_were_not_read_are_named(tmp_path):
+    D.pdf(tmp_path / "L.pdf", [f"Part {k} of the lease. " + " ".join(f"Clause {k}.{n} is about the upkeep of the stairs of house {n} and says nothing else." for n in range(12)) for k in range(1, 21)])
+    D.office("document_grid", tmp_path, model=None, files=["L.pdf"], questions=[ASK])
+    text = _empty(tmp_path, "L.pdf")
+    assert re.search(r"not read yet: pages? \d+(?: to 20)?", text) and G.NOT_FOUND not in text, text[:900]
