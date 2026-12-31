@@ -49,8 +49,8 @@ def test_a_page_that_came_out_badly_is_its_picture_and_is_named(proj, monkeypatc
     BF.deck(proj / "deck.pdf", 3)
     real = pdf_deck._import
 
-    def bad(pdf, out):
-        got = real(pdf, out)
+    def bad(pdf, out, *how):
+        got = real(pdf, out, *how)
         prs = Presentation(str(got))
         for sh in list(prs.slides[1].shapes):
             sh._element.getparent().remove(sh._element)

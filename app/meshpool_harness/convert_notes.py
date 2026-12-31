@@ -6,6 +6,8 @@ import re
 import zipfile
 from pathlib import Path
 
+from meshpool_harness.said import Said, join, say
+
 _PAGES = {"pdf", "png", "jpg", "jpeg", "svg"}
 _PICTURES = _PAGES - {"pdf"}
 _WITH_MACROS = {"docm", "dotm", "xlsm", "xltm", "xlsb", "pptm", "ppsm", "potm", "doc", "xls", "ppt", "odt", "ods", "odp"}
@@ -41,8 +43,35 @@ def _n(n: int, one: str) -> str:
     return f"{n} {one}{'' if n == 1 else 's'}"
 
 
+def _pdf_parts(p: Path) -> tuple[bool, bool]:
+    """(signed, has fields to fill in)."""
+    from meshpool_harness import pdfium_lock as PL
+    try:
+        with PL.reader(p) as r:
+            form = r.trailer["/Root"].get_object().get("/AcroForm")
+            waiting, seen, signed, asks = [form.get_object()] if form else [], 0, False, False
+            while waiting and seen < 5000:
+                f, seen = waiting.pop(), seen + 1
+                kind = f.get("/FT")
+                signed = signed or (kind == "/Sig" and "/V" in f)
+                asks = asks or kind in ("/Tx", "/Btn", "/Ch")
+                waiting += [k.get_object() for k in (f.get("/Fields") or f.get("/Kids") or [])]
+            return signed, asks
+    except Exception:  # noqa: BLE001 - a damaged PDF: the conversion says so
+        return False, False
+
+
+def _left_out_of_pdf(p: Path) -> Said:
+    signed, asks = _pdf_parts(p)
+    return join(" ", [say(k, t) for on, k, t in (
+        (signed, "convert.pdf_signed", "The PDF is signed; the signature does not cover the new file, and the PDF itself is unchanged."),
+        (asks, "convert.pdf_form", "The PDF's form fields can't be filled in on the slides.")) if on])
+
+
 def left_out(p: Path, to: str) -> str:
     """One sentence for each thing of p that is not in the converted file, or is in it and should perhaps not be."""
+    if to == "pptx" and p.suffix.lower() not in (".odp", ".ppt", ".pptx"):
+        return _left_out_of_pdf(p)
     out: list = []
     try:
         with zipfile.ZipFile(p) as z:

@@ -84,7 +84,8 @@ def layer_problem(text: str) -> str:
         return "the Arabic text layer is in a form that reads backwards"
     if len(t) > 400 and _words_in(text) < len(t) / 40:
         return "the text layer has almost no words"
-    return ""
+    from meshpool_harness.pdf_arabic import doubt
+    return doubt(text)
 
 
 def _page_info(doc, i: int) -> PageInfo:
@@ -105,6 +106,9 @@ def _page_info_of(page, i: int) -> PageInfo:
             pi.text = (tp.get_text_range() or "").strip()
         finally:
             tp.close()
+        if _AR.search(pi.text):                   # Arabic by where its words stand: a file's own order can be backwards
+            from meshpool_harness import pdf_arabic
+            pi.text = pdf_arabic.page_text(page) or pi.text
         pi.chars = len(re.sub(r"\s", "", pi.text))
     except Exception:  # noqa: BLE001
         w, h, pi.text, pi.chars = 612.0, 792.0, "", 0

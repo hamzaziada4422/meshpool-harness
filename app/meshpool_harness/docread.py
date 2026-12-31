@@ -61,7 +61,7 @@ _CACHE_MAX = 300                         # files kept in the cache folder
 _NOT_CACHED = ("Could not read", "meshpool cannot read", "[meshpool] ", "[Meshpool] ")
 # Bumped whenever a reader changes what it returns: the cache outlives upgrades, and a file read by an older reader
 # kept its old text until the file itself changed (review, 0.0.18: tracked changes, footnotes, RTF, CSV encodings).
-READER_VERSION = 23
+READER_VERSION = 25
 
 
 def _cache_dir() -> Path:
@@ -316,6 +316,8 @@ def _read(p: Path, max_chars: int, sheet, pages, lang: str, ocr: str) -> str:
             return MORE.no_text(p, n)
     if len(out) > max_chars and fn is _pdf:
         out = _cut_pages(out, max_chars)
+    elif len(out) > max_chars and fn in (_xlsx, _xls):
+        out = _cut_sheets(out, max_chars)
     elif len(out) > max_chars:
         out = out[:max_chars] + f"\n\n[... cut at {max_chars} characters of {len(out)}. Ask for specific pages or sheets.]"
     if ext in (".pdf", ".docx", ".pptx"):
@@ -330,7 +332,7 @@ def _read(p: Path, max_chars: int, sheet, pages, lang: str, ocr: str) -> str:
 
 
 # what the readers write around a document's own words
-_FRAME = re.compile(r"(?m)^(?:# .*|\d+ slides.*|## Slide \d+: \(no title\).*|Sheets: .*|## Sheet: .*|\(empty\))$")
+_FRAME = re.compile(r"(?m)^(?:# .*|\d+ slides.*|## Slide \d+: \(no title\).*|Sheets: .*|## Sheet: .*|\[Note: .*|\(empty\))$")
 
 
 def _pictures_in(p: Path) -> int:
@@ -431,10 +433,50 @@ def _cut_pages(out: str, max_chars: int) -> str:
                   f"Ask for the rest with pages=\"{seen[-1]}-{min(n, last + PDF_PAGES)}\".]")
 
 
+def _cut_sheets(out: str, max_chars: int) -> str:
+    """A workbook's text cut at max_chars, with the sheets that are not in it named at the top and at the end: of 30 tabs
+    the first six came, and "ask for specific sheets" did not say which were missing."""
+    heads = [(m.start(), m[1]) for m in re.finditer(r"(?m)^## Sheet: (.*?)(?: \(\d+ rows x \d+ columns\))?(?: \[[a-z ]+ sheet: .*)?$", out)]
+    cut = out[:max_chars]
+    here = [n for at, n in heads if at < max_chars]
+    rest = [n for at, n in heads if at >= max_chars]
+    if not here:
+        return cut + f"\n\n[... cut at {max_chars} characters of {len(out)}. Ask for specific pages or sheets.]"
+    named = ", ".join(rest[:60]) + (f" and {len(rest) - 60} more" if len(rest) > 60 else "")
+    if rest:
+        top, _, below = cut.partition("\n\n## Sheet: ")
+        cut = f"{top}\n[Note: too long for one read. Not read yet: {named}. Ask for them one at a time with sheet=\"{rest[0]}\" and so on]\n\n## Sheet: {below}"
+    return cut + (f"\n\n[... cut at {max_chars} characters of {len(out)}, in sheet {here[-1]}."
+                  + (f" Not shown at all: {named}." if rest else "") + " Ask for the rest with sheet= and a range.]")
+
+
+def _arabic_in_order(p: Path, idx: list, texts: list) -> tuple[list, str]:
+    """The pages with Arabic read again by where their words stand (pdf_arabic), and a sentence for the ones whose letters are wrong."""
+    from meshpool_harness import pdf_arabic, pdfium_lock as PL
+    here = [k for k, t in enumerate(texts) if pdf_arabic.ARABIC.search(t)]
+    if here:
+        try:
+            with PL.document(p) as doc:
+                for k in here:
+                    page = doc[idx[k]]
+                    try:
+                        texts[k] = pdf_arabic.page_text(page) or texts[k]
+                    finally:
+                        page.close()
+        except Exception as e:  # noqa: BLE001 - PDFium can't open it: the text as it was
+            swallowed(e, "docread._arabic_in_order")
+    bad = [idx[k] + 1 for k, t in enumerate(texts) if pdf_arabic.doubt(t)]
+    if not bad:
+        return texts, ""
+    where = f"page{'s' if len(bad) > 1 else ''} {', '.join(map(str, bad[:12]))}" + (" and more" if len(bad) > 12 else "")
+    return texts, (f"The Arabic text stored in {where} can't be trusted: the letters in the file are not the ones a person sees. Do not quote it. Look at the "
+                   "page as a picture, and tell the user if the words can't be read that way.")
+
+
 def _pdf_plain(p: Path, pages: str | None) -> str:
     """The text of a PDF that pypdf can't open and PDFium can (browsers use it, so the person sees a good file); ""
     when there is none."""
-    from meshpool_harness import pdfium_lock as PL
+    from meshpool_harness import pdf_arabic, pdfium_lock as PL
     try:
         with PL.document(p) as doc:
             n = len(doc)
@@ -445,8 +487,9 @@ def _pdf_plain(p: Path, pages: str | None) -> str:
                 page = doc[i]
                 try:
                     tp = page.get_textpage()
-                    texts.append((i, (tp.get_text_range() or "").replace("\r\n", "\n").strip()))
+                    t = (tp.get_text_range() or "").replace("\r\n", "\n").strip()
                     tp.close()
+                    texts.append((i, pdf_arabic.page_text(page) or t if pdf_arabic.ARABIC.search(t) else t))
                 finally:
                     page.close()
     except Exception as e:  # noqa: BLE001 - nobody here opens it
@@ -500,6 +543,9 @@ def _pdf_read(r, p: Path, pages: str | None, lang: str, ocr_mode: str) -> str:
             except Exception:  # noqa: BLE001
                 miner = False
         texts.append(t.strip())
+    texts, wrong = _arabic_in_order(p, idx, texts)
+    if wrong:
+        head += "\n" + wrong + "\n"
     # The text layer is always kept. "auto" OCRs only pages with no or almost no text (scans, perhaps with a stamped
     # page number); "always" OCRs every page as well and adds what it reads next to the text layer.
     done_scan = set(scan.doc.pages) | set(scan.doc.picture_pages) if scan is not None else set()
@@ -711,6 +757,92 @@ def _main(p: Path):
     return out
 
 
+CHANGES = 200                              # tracked changes and comments listed
+
+
+def _docx_changes(d) -> list[str]:
+    """Each tracked change: who, when, what and in which sentence. The text itself reads as if all were accepted, so a word
+    somebody struck out ("30 days") was nowhere to be seen."""
+    said = {"ins": "added", "del": "deleted", "moveFrom": "moved away"}
+    rows: list = []
+    parts = [d.element.body] + [x._element for s in d.sections for x in (s.header, s.footer) if not x.is_linked_to_previous]
+    for root in parts:
+        before = None
+        for e in root.iter(*(_W + k for k in said)):
+            if e.getparent().tag in (_W + "rPr", _W + "trPr"):
+                continue                               # the mark of a paragraph or a table row; its words have marks of their own
+            kind = e.tag[len(_W):]
+            text = _w_text(e) if kind == "ins" else "".join(t.text or "" for t in e.iter(_W + "t", _W + "delText"))
+            if not text.strip():
+                continue
+            who = (kind, e.get(_W + "author") or "", (e.get(_W + "date") or "")[:10])
+            para = next(e.iterancestors(_W + "p"), None)
+            if rows and before is not None and before is e.getprevious() and rows[-1][0] == who:
+                rows[-1][1] += text                    # one change cut into pieces by its formats
+            else:
+                rows.append([who, text, "" if para is None else " ".join(_w_text(para).split())])
+            before = e
+    if not rows:
+        return []
+    out = []
+    for (kind, name, day), text, line in rows[:CHANGES]:
+        text = " ".join(text.split())
+        near = "" if not line or line == text else f", in \"{_near(line, text if kind == 'ins' else '')}\""
+        out.append(f"- {name or 'Somebody'}{f' ({day})' if day else ''} {said[kind]} \"{text[:300]}{'...' if len(text) > 300 else ''}\"{near}")
+    if len(rows) > CHANGES:
+        out.append(f"- ... and {len(rows) - CHANGES} more")
+    return ["\n## Tracked changes\n" + "\n".join(out)]
+
+
+def _near(line: str, text: str, room: int = 140) -> str:
+    """The part of a paragraph around these words."""
+    if len(line) <= room:
+        return line
+    at = max(0, line.find(text)) if text else 0
+    a = max(0, at - room // 3)
+    return ("..." if a else "") + line[a:a + room].strip() + ("..." if a + room < len(line) else "")
+
+
+def _docx_comments(d) -> list[str]:
+    """Each comment with its author and the words it stands beside; a reply and a resolved one are named as that."""
+    found = list(d.comments) if hasattr(d, "comments") else []
+    if not found:
+        return []
+    beside: dict = {}
+    on: set = set()
+    for e in d.element.body.iter():
+        if e.tag == _W + "commentRangeStart":
+            on.add(e.get(_W + "id"))
+            beside.setdefault(e.get(_W + "id"), [])
+        elif e.tag == _W + "commentRangeEnd":
+            on.discard(e.get(_W + "id"))
+        elif e.tag == _W + "t" and on:
+            for i in on:
+                beside[i].append(e.text or "")
+        elif e.tag == _W + "p" and on:
+            for i in on:
+                beside[i].append(" ")
+    state: dict = {}
+    for r in d.part.rels.values():
+        if r.reltype.endswith("/commentsExtended") and not r.is_external:
+            from lxml import etree
+            for x in etree.fromstring(r.target_part.blob, etree.XMLParser(resolve_entities=False, no_network=True)):
+                a = {k.rpartition("}")[2]: v for k, v in x.attrib.items()}
+                state[a.get("paraId")] = (a.get("done") in ("1", "true"), bool(a.get("paraIdParent")))
+    out = []
+    for c in found[:CHANGES]:
+        ids = [next((v for k, v in p.attrib.items() if k.endswith("}paraId")), None) for p in c._comment_elm.iter(_W + "p")]
+        done, reply = next((state[i] for i in reversed(ids) if i in state), (False, False))
+        words = " ".join("".join(beside.get(str(c.comment_id), [])).split())
+        head = (c.author or "") + (" (resolved)" if done else "")
+        where = "" if not words else f"on \"{_near(words, '', 100)}\""
+        lead = ", ".join(x for x in (head.strip() + (" replied" if reply and c.author else ""), where) if x)
+        out.append(f"- {lead}: {c.text}" if lead else f"- {c.text}")
+    if len(found) > CHANGES:
+        out.append(f"- ... and {len(found) - CHANGES} more")
+    return ["\n## Comments\n" + "\n".join(out)]
+
+
 def _docx(p: Path, ocr_mode: str = "auto") -> str:
     import docx
     d = docx.Document(_main(p))
@@ -732,13 +864,15 @@ def _docx(p: Path, ocr_mode: str = "auto") -> str:
     if revs[0] or revs[1]:
         out.append(f"[tracked changes: {revs[0]} insertion(s) and {revs[1]} deletion(s) not yet accepted; the text "
                    "above reads as if they were accepted]")
+    try:
+        out += _docx_changes(d)
+    except Exception as _e:  # noqa: BLE001 - the text and the count stand without them
+        swallowed(_e, "docread._docx_changes")
     blobs = [(Path(r.target_ref).name, r.target_part.blob) for r in d.part.rels.values()
              if "image" in r.reltype and not r.is_external]
     out += _picture_text(blobs, ocr_mode)
     try:
-        comments = [c.text for c in d.comments] if hasattr(d, "comments") else []
-        if comments:
-            out.append("\n## Comments\n" + "\n".join(f"- {c}" for c in comments))
+        out += _docx_comments(d)
     except Exception as _e:  # noqa: BLE001
         swallowed(_e, "docread._docx")
     return "\n\n".join(out)
@@ -752,13 +886,16 @@ def _num(v) -> str:
     return "" if v is None else str(v)
 
 
-def _md_table(rows: list[list[str]]) -> str:
+def _md_table(rows: list[list[str]], ends: dict[int, str] | None = None) -> str:
+    """ends: {index of a row: what is said after it}, past its last cell, so that every cell keeps its column."""
+    said = [(ends or {}).get(i, "") for i, r in enumerate(rows) if any(str(c).strip() for c in r)]
     rows = [[str(c).replace("|", "\\|").replace("\n", " ") for c in r] for r in rows if any(str(c).strip() for c in r)]
     if not rows:
         return ""
     w = max(len(r) for r in rows)
     rows = [r + [""] * (w - len(r)) for r in rows]
-    return "\n".join(["| " + " | ".join(rows[0]) + " |", "|" + "---|" * w] + ["| " + " | ".join(r) + " |" for r in rows[1:]])
+    return "\n".join(["| " + " | ".join(rows[0]) + " |" + said[0], "|" + "---|" * w]
+                     + ["| " + " | ".join(r) + " |" + e for r, e in zip(rows[1:], said[1:])])
 
 
 # ---------- PowerPoint ----------------------------------------------------------------------------------------------
@@ -884,8 +1021,10 @@ def _sheet_state(ws) -> str:
 
 
 def _xlsx_text(p: Path, vals, forms, sheet: str | None, rows: int) -> str:
-    from meshpool_harness import xl_notes
+    from meshpool_harness import sheet_notes as SN, xl_notes
     notes = _comments(p)
+    book = _book(p, vals)
+    said = rows <= SHEET_ROWS                           # more rows are asked for by the search index only: it wants the words
     names = vals.sheetnames
     listed = [n + (f" ({_sheet_state(vals[n])})" if _sheet_state(vals[n]) else "") for n in names]
     out = [f"# {p.name}\nSheets: " + ", ".join(listed)]
@@ -894,6 +1033,7 @@ def _xlsx_text(p: Path, vals, forms, sheet: str | None, rows: int) -> str:
         if not match:
             return f"{p.name} has no sheet named {sheet!r}. Sheets: {', '.join(listed)}"
         sheet = match[0]
+    unvalued, parts = 0, []
     for name in ([sheet] if sheet else names):
         ws = vals[name]
         if not hasattr(ws, "iter_rows"):            # a chart sheet: a chart on its own tab, no cells (it failed the read)
@@ -909,6 +1049,7 @@ def _xlsx_text(p: Path, vals, forms, sheet: str | None, rows: int) -> str:
         out.append(f"\n## Sheet: {name}{size}" + (f" [{state} sheet: not shown in Excel]" if state else ""))
         table, nform, more, seen = [], 0, False, xl_notes.Shown()
         frows = fws.iter_rows(max_row=rows) if fws is not None else None
+        grid = SN.Grid(name)
         for r_i, row in enumerate(ws.iter_rows()):
             if r_i >= rows:
                 more = True
@@ -917,24 +1058,65 @@ def _xlsx_text(p: Path, vals, forms, sheet: str | None, rows: int) -> str:
             cells = []
             for c_i, c in enumerate(row):
                 f = frow[c_i].value if frow is not None and c_i < len(frow) else None
+                f = getattr(f, "text", f)                       # a formula over several cells ({=SUM(...)})
+                f = f if isinstance(f, str) and f.startswith("=") else None
+                if said and (c.value is not None or f):
+                    grid.put(r_i + 1, c_i + 1, c.value, f, getattr(c, "number_format", None))
                 s = _num(c.value)
                 if s:
                     s = seen.text(c, s)
-                if isinstance(f, str) and f.startswith("="):
+                if f:
                     nform += 1
                     s = f"{s} [{f}]" if s else f"[{f}]"
                 cells.append(s)
             table.append(cells)
         while table and not any(table[-1]):
             table.pop()
-        out.append(_md_table(table) if table else "(empty)")
+        marks = _marks(book, name) if said else SN.Marks()
+        unvalued += marks.unvalued
+        if not state and (marks.rows or SN.hidden_line(marks, grid)):
+            parts.append(name)
+        out += _sheet_lines(grid, book) if said else []
+        out.append(_md_table(table, {r - 1: SN.row_end(marks, r) for r in marks.rows if r <= len(table)}) if table else "(empty)")
         if more:
             total = f" of {ws.max_row}" if ws.max_row else ""
             out.append(f"[first {rows}{total} rows; ask for a sheet or use analyze_data for the rest]")
         if nform:
             out.append(f"[{nform} formulas shown in brackets after their values]")
         out += [x for x in (seen.line(), xl_notes.comment_lines(notes.get(name, []))) if x]
+    out[1:1] = [x for x in (
+        SN.never_calculated(unvalued) if unvalued else "", SN.MACROS if book.macros else "",
+        # a long workbook is cut below: what is hidden far down is said here
+        f"[Note: some rows or columns are hidden in {', '.join(parts[:20])}. Each sheet says which]"
+        if parts and len(names) > 1 and sum(map(len, out)) > 6000 else "") if x]
     return "\n".join(out)
+
+
+def _book(p: Path, vals, forms=None):
+    from meshpool_harness import sheet_notes as SN
+    try:
+        return SN.Book(p, vals, forms)
+    except Exception as e:  # noqa: BLE001 - the cells stand without what is said about them
+        swallowed(e, "docread._book")
+        return SN.Book(None, vals, forms)
+
+
+def _marks(book, name: str):
+    from meshpool_harness import sheet_notes as SN
+    try:
+        return book.marks(name)
+    except Exception as e:  # noqa: BLE001
+        swallowed(e, "docread._marks")
+        return SN.Marks()
+
+
+def _sheet_lines(grid, book, within: tuple | None = None) -> list[str]:
+    from meshpool_harness import sheet_notes as SN
+    try:
+        return SN.lines(grid, book, within)
+    except Exception as e:  # noqa: BLE001
+        swallowed(e, "docread._sheet_lines")
+        return []
 
 
 def _comments(p: Path) -> dict:
@@ -968,6 +1150,7 @@ def xlsx_range(p: Path, ref: str, sheet: str | None = None) -> str:
     try:
         from meshpool_harness import xl_notes
         notes = _comments(p)
+        book = _book(p, vals, forms)
         out = [f"# {p.name}"]
         uncached = 0
         for one in split_refs(ref):
@@ -991,6 +1174,7 @@ def xlsx_range(p: Path, ref: str, sheet: str | None = None) -> str:
                         uncached += 1
             label = f"{XC.quote_sheet(name)}!{XC.col_letter(c0)}{r0}:{XC.col_letter(c1)}{r1}"
             out.append(f"\n## {label} ({r1 - r0 + 1} rows x {c1 - c0 + 1} columns), values as saved in the file")
+            out += _sheet_lines(_part_grid(name, fws, vws, r0, r1), book, (c0, r0, c1, r1))
             out.append(XC.range_text(fws, vws, rng))
             seen = xl_notes.Shown()
             for row in vws.iter_rows(min_row=r0, max_row=r1, min_col=c0, max_col=c1):
@@ -1008,6 +1192,21 @@ def xlsx_range(p: Path, ref: str, sheet: str | None = None) -> str:
                 wb.close()
             except Exception as _e:  # noqa: BLE001
                 swallowed(_e, "docread.xlsx_range")
+
+
+def _part_grid(name: str, fws, vws, r0: int, r1: int):
+    """The rows of a range with the first ones of its sheet, where the title, the unit and the headings are."""
+    from meshpool_harness import sheet_notes as SN
+    grid = SN.Grid(name)
+    for a, b in ((1, min(40, r0 - 1)), (r0, r1)):
+        for row in fws.iter_rows(min_row=a, max_row=b) if b >= a else ():
+            for c in row:
+                if c.value is None:
+                    continue
+                f = getattr(c.value, "text", c.value)
+                f = f if isinstance(f, str) and f.startswith("=") and c.data_type == "f" else None
+                grid.put(c.row, c.column, vws.cell(c.row, c.column).value, f, c.number_format)
+    return grid
 
 
 def xlsx_sheet_ranges(p: Path, sheet: str) -> tuple[str, str]:
@@ -1056,7 +1255,14 @@ def _xls(p: Path, sheet: str | None = None, rows: int = 200) -> str:
     if what:
         return odd_sheets.read(p, what, rows)
     import xlrd
-    wb = xlrd.open_workbook(str(p))
+    from meshpool_harness import sheet_notes as SN
+    try:
+        wb = xlrd.open_workbook(str(p), formatting_info=True)        # which rows and columns are hidden, what is merged
+    except Exception as e:  # noqa: BLE001 - an odd style table: the values are read without it
+        swallowed(e, "docread._xls")
+        wb = xlrd.open_workbook(str(p))
+    book = SN.Book()
+    book.names, book.hidden = wb.sheet_names(), {s.name for s in wb.sheets() if s.visibility}
     hidden = {s.name: {1: "hidden", 2: "very hidden"}.get(s.visibility, "") for s in wb.sheets()}
     listed = [n + (f" ({hidden[n]})" if hidden.get(n) else "") for n in wb.sheet_names()]
     out = [f"# {p.name}\nSheets: " + ", ".join(listed)]
@@ -1066,8 +1272,45 @@ def _xls(p: Path, sheet: str | None = None, rows: int = 200) -> str:
         sh = wb.sheet_by_name(name)
         out.append(f"\n## Sheet: {name} ({sh.nrows} rows x {sh.ncols} columns)"
                    + (f" [{hidden[name]} sheet: not shown in Excel]" if hidden.get(name) else ""))
-        out.append(_md_table([[str(c) for c in sh.row_values(r)] for r in range(min(rows, sh.nrows))]) or "(empty)")
+        try:
+            marks = book._marks[name] = SN.from_xls(sh)
+        except Exception as e:  # noqa: BLE001
+            swallowed(e, "docread._xls")
+            marks = book._marks[name] = SN.Marks()
+        grid, table = SN.Grid(name), []
+        for r in range(min(rows, sh.nrows)):
+            table.append([])
+            for c in range(sh.row_len(r)):
+                v = _xls_value(sh, r, c, wb.datemode)
+                grid.put(r + 1, c + 1, v, None, _xls_format(wb, sh, r, c))
+                table[-1].append(str(v))
+        out += _sheet_lines(grid, book)
+        out.append(_md_table(table, {r - 1: SN.row_end(marks, r) for r in marks.rows}) or "(empty)")
+        if sh.nrows > rows:
+            out.append(f"[first {rows} of {sh.nrows} rows; ask for a sheet or use analyze_data for the rest]")
     return "\n".join(out)
+
+
+def _xls_value(sh, r: int, c: int, datemode: int):
+    """A cell of an old workbook: a date was read as the days since 1900 (46027.0), an error as its number."""
+    import xlrd
+    v, kind = sh.cell_value(r, c), sh.cell_type(r, c)
+    if kind == xlrd.XL_CELL_DATE:
+        try:
+            when = xlrd.xldate_as_datetime(v, datemode)
+            return when.time() if v < 1 else when
+        except (ValueError, OverflowError, xlrd.XLDateError):
+            return v
+    if kind == xlrd.XL_CELL_ERROR:
+        return xlrd.error_text_from_code.get(v, "#ERROR")
+    return bool(v) if kind == xlrd.XL_CELL_BOOLEAN else v
+
+
+def _xls_format(wb, sh, r: int, c: int) -> str:
+    try:
+        return wb.format_map[wb.xf_list[sh.cell_xf_index(r, c)].format_key].format_str
+    except Exception:  # noqa: BLE001 - opened without its formats
+        return ""
 
 
 _BOMS = ((b"\xef\xbb\xbf", "utf-8"), (b"\xff\xfe\x00\x00", "utf-32-le"), (b"\x00\x00\xfe\xff", "utf-32-be"),
@@ -1155,16 +1398,29 @@ def sniff_delimiter(text: str, default: str = ",") -> str:
     return csv_shape.separator(text)[0] if text.strip() else default
 
 
+def _table_lines(data: list, delim: str) -> list[str]:
+    from meshpool_harness import sheet_notes as SN
+    try:
+        return SN.table_lines(data, delim)
+    except Exception as e:  # noqa: BLE001 - the rows stand without what is said about them
+        swallowed(e, "docread._table_lines")
+        return []
+
+
 def _csv(p: Path, rows: int = 300) -> str:
     from meshpool_harness import csv_shape
     size = p.stat().st_size
     with open(p, "rb") as fh:                      # only the start of a big file, never all of it
         raw = decode_text(fh.read(5_000_000), cut=size > 5_000_000)
-    delim = "\t" if p.suffix.lower() == ".tsv" else sniff_delimiter(raw)
+    if size > 5_000_000 and "\n" in raw:
+        raw = raw[:raw.rfind("\n") + 1]             # the last line is cut in the middle, a quote in it with it
+    delim = "\t" if p.suffix.lower() == ".tsv" and "\t" in raw else sniff_delimiter(raw)
     csv.field_size_limit(min(sys.maxsize, 2**31 - 1))     # a huge cell must not fail the whole file
-    data = list(csv.reader(io.StringIO(csv_shape.without_sep_line(raw)), delimiter=delim))
+    data, said = csv_shape.table(csv_shape.without_sep_line(raw), delim)
     cut = p.stat().st_size > 5_000_000
-    out = f"# {p.name}\n{'at least ' if cut else ''}{len(data)} rows x {max((len(r) for r in data), default=0)} columns\n\n" + _md_table(data[:rows])
+    said += _table_lines(data, delim)
+    out = (f"# {p.name}\n{'at least ' if cut else ''}{len(data)} rows x {max((len(r) for r in data), default=0)} columns\n"
+           + "".join(x + "\n" for x in said) + "\n" + _md_table(data[:rows]))
     if len(data) > rows:
         out += f"\n[first {rows} of {len(data)} rows; use analyze_data for the full file]"
     if p.stat().st_size > 5_000_000:
@@ -1398,11 +1654,41 @@ def _eml(p: Path) -> str:
     m = email.message_from_bytes(p.read_bytes(), policy=policy.default)
     head = "\n".join(f"{k}: {m[k]}" for k in ("From", "To", "Cc", "Date", "Subject") if m[k])
     body = m.get_body(preferencelist=("plain", "html"))
-    text = body.get_content() if body else ""
-    if body is not None and body.get_content_type() == "text/html":
-        text = _strip_html(text)
-    atts = [a.get_filename() for a in m.iter_attachments()]
-    return f"# {p.name}\n{head}\n\n{text}" + (f"\n\nAttachments: {', '.join(filter(None, atts))}" if atts else "")
+    text = _mail_text(body) if body is not None else ""
+    atts = []
+    for a in m.iter_attachments():
+        name, kind = a.get_filename(), a.get_content_type()
+        if kind == "message/rfc822":                       # a mail forwarded as it was
+            inner = a.get_payload()
+            inner = inner[0] if isinstance(inner, list) and inner else a
+            atts.append((name or f"{inner['Subject'] or 'no subject'} (an email)", len(inner.as_bytes())))
+        elif not name and kind.startswith("text/") and a.get_content_disposition() != "attachment":
+            text += "\n\n" + _mail_text(a)                 # more text of the mail itself, below a picture or a footer
+        elif a.is_multipart():
+            atts.append((name or kind, 0))
+        else:
+            atts.append((name or f"no name ({kind})", len(a.get_payload(decode=True) or b"")))
+    return f"# {p.name}\n{head}\n\n{text}" + _attachments(atts, "in Python: email.message_from_bytes(data, policy=email.policy.default), then iter_attachments()")
+
+
+def _mail_text(part) -> str:
+    raw = part.get_payload(decode=True) or b""
+    try:
+        text = part.get_content()
+    except (LookupError, UnicodeError, KeyError):          # an encoding nobody knows, "unknown-8bit"
+        text = "\ufffd"
+    if "\ufffd" in text:                                  # it says one encoding, or none, and is written in another
+        text = decode_text(raw).replace("\r\n", "\n")
+    return _strip_html(text) if part.get_content_type() == "text/html" else text
+
+
+def _attachments(atts: list[tuple[str, int]], how: str) -> str:
+    """The files in a mail, and how to get at them: they were named, and nothing said that their text is not here."""
+    if not atts:
+        return ""
+    named = ", ".join(f"{' '.join(n.split())}" + (f" ({MORE._bytes(size)})" if size else "") for n, size in atts)
+    return (f"\n\nAttachments: {named}\n[Note: what is in the attachments is not read here. To read one, save it out of the mail first ({how}), "
+            "or ask the user to attach it on its own]")
 
 
 def _strip_html(s: str) -> str:
@@ -1444,10 +1730,12 @@ def _msg(p: Path) -> str:
     ole = olefile.OleFileIO(str(p))
 
     def prop(code: str, base: str = "") -> str:
-        for suffix, enc in (("001F", "utf-16-le"), ("001E", "latin-1")):
+        for suffix in ("001F", "001E"):
             name = f"{base}__substg1.0_{code}{suffix}"
             if ole.exists(name):
-                return ole.openstream(name).read().decode(enc, errors="replace").rstrip("\x00")
+                raw = ole.openstream(name).read()
+                text = raw.decode("utf-16-le", errors="replace") if suffix == "001F" else decode_text(raw)
+                return text.rstrip("\x00")
         return ""
     head = [f"From: {prop('0C1A')} <{prop('5D01') or prop('0C1F')}>", f"To: {prop('0E04')}", f"Cc: {prop('0E03')}",
             f"Subject: {prop('0037')}"]
@@ -1455,14 +1743,15 @@ def _msg(p: Path) -> str:
     if not body:
         html = ""
         if ole.exists("__substg1.0_10130102"):
-            html = ole.openstream("__substg1.0_10130102").read().decode("utf-8", errors="replace")
+            html = decode_text(ole.openstream("__substg1.0_10130102").read())
         body = _strip_html(html) if html else ""
     atts = []
     for entry in ole.listdir(streams=False, storages=True):
         if entry and entry[0].startswith("__attach_version1.0_") and len(entry) == 1:
-            n = prop("3707", entry[0] + "/") or prop("3704", entry[0] + "/")
-            if n:
-                atts.append(n)
+            n = prop("3707", entry[0] + "/") or prop("3704", entry[0] + "/") or prop("3001", entry[0] + "/")
+            data = entry[0] + "/__substg1.0_37010102"
+            if n or ole.exists(data):
+                atts.append((n or "no name", ole.get_size(data) if ole.exists(data) else 0))
     ole.close()
     return f"# {p.name}\n" + "\n".join(h for h in head if not h.endswith(": ") and h != "From:  <>") + \
-        f"\n\n{body.strip()}" + (f"\n\nAttachments: {', '.join(atts)}" if atts else "")
+        f"\n\n{body.strip()}" + _attachments(atts, "in Python with olefile: the stream __substg1.0_37010102 of each __attach_version1.0_ storage")

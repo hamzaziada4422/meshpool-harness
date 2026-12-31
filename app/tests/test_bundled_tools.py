@@ -416,8 +416,8 @@ def test_convert_document_opens_a_pdf_as_text_for_word_and_refuses_what_cannot_w
     msg, err = O.convert_document(str(tmp_path / "a.pdf"), "png")
     assert not err and not any(a.startswith("--infilter") for a in calls[-1])
     n = len(calls)
-    msg, err = O.convert_document(str(tmp_path / "a.pdf"), "pptx")
-    assert err and "not to pptx" in msg and len(calls) == n                          # never reaches LibreOffice
+    msg, err = O.convert_document(str(tmp_path / "a.pdf"), "xlsx")               # to pptx it works now: test_bring_pdf_deck.py
+    assert err and "not to xlsx" in msg and len(calls) == n                          # never reaches LibreOffice
     (tmp_path / "b.docx").write_bytes(b"x")
     msg, err = O.convert_document(str(tmp_path / "b.docx"), "pdf")
     assert not err and not any(a.startswith("--infilter") for a in calls[-1])

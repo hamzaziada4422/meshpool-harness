@@ -6,6 +6,8 @@ and nothing committed but this script.
 from __future__ import annotations
 
 import io
+import shutil
+import tempfile
 import zipfile
 from pathlib import Path
 
@@ -563,3 +565,695 @@ def _photo_deck(p: Path) -> None:
             c.drawString(40, 400, SLIDES[k][0])
         c.showPage()
     c.save()
+
+
+# ---------------------------------------------------------------- workbooks, tables, Word, zip and email (package B2)
+def _save(p: Path, sheets: dict, look=None) -> None:
+    """sheets: {name: rows}; look(wb) for what is not a value."""
+    import openpyxl
+    wb = openpyxl.Workbook()
+    wb.remove(wb.active)
+    for name, rows in sheets.items():
+        ws = wb.create_sheet(name)
+        for r in rows:
+            ws.append(list(r))
+    if look:
+        look(wb)
+    wb.save(p)
+
+
+def reviewed_word(p: Path) -> None:
+    """A contract with a deletion, an insertion, a comment on two words and nothing accepted yet."""
+    import docx
+    from docx.oxml import parse_xml
+    ns = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"'
+    who = 'w:author="Sara Adel" w:date="2026-01-05T10:00:00Z"'
+    d = docx.Document()
+    d.add_paragraph("Supply agreement between Nile Foods and Delta Packing.")
+    a = d.add_paragraph("Payment is due within ")
+    a._p.append(parse_xml(f'<w:del {ns} w:id="901" {who}><w:r><w:delText>30 days</w:delText></w:r></w:del>'))
+    a._p.append(parse_xml(f'<w:ins {ns} w:id="902" {who}><w:r><w:t>45 days</w:t></w:r></w:ins>'))
+    a.add_run(" of the invoice.")
+    b = d.add_paragraph("The price is fixed for ")
+    run = b.add_run("two years")
+    b.add_run(".")
+    d.add_comment(run, text="Finance wants one year.", author="Omar Fathy", initials="OF")
+    d.save(str(p))
+
+
+def calculated(p: Path, values: dict) -> None:
+    """The results Excel saves beside its formulas: {(sheet number, cell): value}; openpyxl writes none."""
+    import re
+    parts = dict(_parts(p))
+    for (n, cell), v in values.items():
+        name = f"xl/worksheets/sheet{n}.xml"
+        kind = b' t="str"' if isinstance(v, str) else b""
+        parts[name], k = re.subn(rb'<c r="' + cell.encode() + rb'"([^>]*)>(<f\b.*?(?:</f>|/>))<v\s*(?:/>|></v>)', lambda m: b'<c r="' + cell.encode() + b'"' + m[1]
+                                 + kind + b">" + m[2] + b"<v>" + str(v).encode() + b"</v>", parts[name], flags=re.S)
+        assert k == 1, (cell, k)
+    _put_parts(p, parts)
+
+
+def _parts(p: Path) -> list:
+    with zipfile.ZipFile(p) as z:
+        return [(n, z.read(n)) for n in z.namelist()]
+
+
+def _put_parts(p: Path, parts: dict) -> None:
+    with zipfile.ZipFile(p, "w", zipfile.ZIP_DEFLATED) as z:
+        for n, b in parts.items():
+            z.writestr(n, b)
+
+
+def one_column_four_ways(p: Path) -> None:
+    _save(p, {"Sales": [["Branch", "Sales"], ["Cairo", "1,200"], ["Giza", "1 200"], ["Tanta", "1.200,00"], ["Returns", "(50)"]]})
+
+
+def three_line_headings(p: Path) -> None:
+    def look(wb):
+        for ref in ("B1:E1", "B2:C2", "D2:E2", "F1:G1", "F2:G2", "A1:A3"):
+            wb["P&L"].merge_cells(ref)
+    _save(p, {"P&L": [["Branch", "2025", None, None, None, "2024", None], [None, "H1", None, "H2", None, "H1", None],
+                      [None, "Actual", "Budget", "Actual", "Budget", "Actual", "Budget"], ["Cairo", 1, 2, 3, 4, 5, 6], ["Giza", 7, 8, 9, 10, 11, 12]]}, look)
+
+
+def merged_down(p: Path) -> None:
+    def look(wb):
+        wb["Shops"].merge_cells("A2:A4")
+        wb["Shops"].merge_cells("A5:A6")
+    _save(p, {"Shops": [["City", "Shop", "Sales"], ["Cairo", "Maadi", 10], [None, "Zamalek", 20], [None, "Nasr City", 30], ["Giza", "Dokki", 40],
+                        [None, "Haram", 50]]}, look)
+
+
+def filtered_ledger(p: Path) -> None:
+    """A filter on "Cairo": B8 leaves the filtered rows out by itself, B9 does not."""
+    from openpyxl.worksheet.filters import FilterColumn, Filters
+
+    def look(wb):
+        ws = wb["Ledger"]
+        ws.auto_filter.ref = "A1:B6"
+        ws.auto_filter.filterColumn.append(FilterColumn(colId=0, filters=Filters(filter=["Cairo"])))
+        for r in (3, 5, 6):
+            ws.row_dimensions[r].hidden = True
+    _save(p, {"Ledger": [["Branch", "Sales"], ["Cairo", 100], ["Giza", 7], ["Cairo", 200], ["Tanta", 9], ["Tanta", 11], [],
+                         ["Filtered", "=SUBTOTAL(9,B2:B6)"], ["All", "=SUM(B2:B6)"]]}, look)
+    calculated(p, {(1, "B8"): 300, (1, "B9"): 327})
+
+
+def linked(p: Path) -> None:
+    """Prices from a workbook that did not come along; their last values are saved."""
+    from openpyxl.packaging.relationship import Relationship
+    from openpyxl.workbook.external_link.external import ExternalBook, ExternalLink
+
+    def look(wb):
+        link = ExternalLink(externalBook=ExternalBook())
+        link.file_link = Relationship(type="externalLinkPath", Target="file:///C:/Users/mona/Old/prices%202024.xlsx", TargetMode="External")
+        wb._external_links.append(link)
+    _save(p, {"Orders": [["Item", "Price"], ["Bolt", "=[1]List!$B$2"], ["Nut", "='[1]List'!$B$3"], ["Both", "=B2+B3"]]}, look)
+    calculated(p, {(1, "B2"): 4.5, (1, "B3"): 2, (1, "B4"): 6.5})
+
+
+def macro_book(p: Path) -> None:
+    plain_book(p)
+    parts = dict(_parts(p))
+    parts["xl/vbaProject.bin"] = b"\xd0\xcf\x11\xe0 not a real project"
+    parts["[Content_Types].xml"] = parts["[Content_Types].xml"].replace(
+        b"openxmlformats-officedocument.spreadsheetml.sheet.main", b"ms-excel.sheet.macroEnabled.main").replace(
+        b"<Default ", b'<Default Extension="bin" ContentType="application/vnd.ms-office.vbaProject"/><Default ', 1)
+    _put_parts(p, parts)
+
+
+def pivot(p: Path) -> None:
+    """A pivot table as Excel saves it: its figures are ordinary cells, its source stands in two parts of their own."""
+    _save(p, {"Summary": [["Row labels", "Sum of Sales"], ["Cairo", 300], ["Giza", 7], ["Grand Total", 307]],
+              "Data": [["Branch", "Sales"], ["Cairo", 100], ["Giza", 7], ["Cairo", 200]]})
+    parts, ns = dict(_parts(p)), b'xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"'
+    rel = b"http://schemas.openxmlformats.org/officeDocument/2006/relationships/"
+
+    def rels(kind: bytes, target: bytes) -> bytes:
+        return (b'<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="' + rel + kind
+                + b'" Target="' + target + b'"/></Relationships>')
+    parts["xl/worksheets/_rels/sheet1.xml.rels"] = rels(b"pivotTable", b"../pivotTables/pivotTable1.xml")
+    parts["xl/pivotTables/pivotTable1.xml"] = b"<pivotTableDefinition " + ns + b' name="PivotTable1" cacheId="1"><location ref="A1:B4" firstHeaderRow="1"/></pivotTableDefinition>'
+    parts["xl/pivotTables/_rels/pivotTable1.xml.rels"] = rels(b"pivotCacheDefinition", b"../pivotCache/pivotCacheDefinition1.xml")
+    parts["xl/pivotCache/pivotCacheDefinition1.xml"] = (b"<pivotCacheDefinition " + ns + b' refreshedDate="46027.5"><cacheSource type="worksheet"><worksheetSource ref="A1:B4" '
+                                                        b'sheet="Data"/></cacheSource></pivotCacheDefinition>')
+    _put_parts(p, parts)
+
+
+def thirty_tabs(p: Path, rows: int = 5) -> None:
+    _save(p, {f"Branch {i:02d}": [["Item", "Amount"], *([f"Line {k} of branch {i}", 100 * i + k] for k in range(rows))] for i in range(1, 31)})
+
+
+def text_dates(p: Path, dates=("03/04/2026", "05/06/2026", "11/12/2026"), sep: str = ",") -> None:
+    p.write_text("\n".join([sep.join(["Date", "Amount"]), *(sep.join([d, "5"]) for d in dates)]) + "\n", encoding="utf-8")
+
+
+def swapped_dates(p: Path) -> None:
+    """Day-first dates opened by an Excel set to month first: 3 April became 4 March, and the 15th stayed a text."""
+    import datetime
+    _save(p, {"Log": [["Date", "Amount"], [datetime.datetime(2026, 3, 4), 1], ["15/04/2026", 2], [datetime.datetime(2026, 6, 5), 3], ["28/06/2026", 4]]})
+
+
+def arabic_figures(p: Path) -> None:
+    _save(p, {"المبيعات": [["قائمة الدخل، بالألف جنيه مصري"], ["البند", "٢٠٢٥"], ["المبيعات", "١٬٢٠٠"], ["المصروفات", "(٥٠)"], ["النسبة", "١٢٫٥"], ["الربح", 1150]]})
+
+
+def lakhs(p: Path) -> None:
+    _save(p, {"P&L": [["Asha Mills Ltd"], ["Profit and loss (Rs in lakhs)"], ["Item", "FY25"], ["Sales", "1,20,000"], ["Costs", 90000], ["Profit", 30000]]})
+
+
+def shown_in_thousands(p: Path) -> None:
+    """The person sees 1,235 under "EGP 000s"; the file holds 1234567."""
+    def look(wb):
+        for r in (3, 4):
+            wb["P&L"][f"B{r}"].number_format = "#,##0,"
+    _save(p, {"P&L": [["Results, EGP 000s"], ["Item", "2025"], ["Sales", 1234567], ["Costs", 900000]]}, look)
+
+
+def closed_groups(p: Path) -> None:
+    """An outline as models have it: the lines of each subtotal folded away. Nothing is hidden from anyone."""
+    def look(wb):
+        for r in (2, 3, 5, 6):
+            wb["Costs"].row_dimensions[r].hidden = True
+            wb["Costs"].row_dimensions[r].outlineLevel = 1
+    _save(p, {"Costs": [["Item", "2025"], ["Rent", 10], ["Power", 20], ["Premises", "=SUM(B2:B3)"], ["Pay", 30], ["Bonus", 40], ["People", "=SUM(B5:B6)"],
+                        ["Total", "=B4+B7"]]}, look)
+    calculated(p, {(1, "B4"): 30, (1, "B7"): 70, (1, "B8"): 100})
+
+
+def ordinary_books(folder) -> dict[str, Path]:
+    """Workbooks as people have them, with nothing to point out: read as before, with no new sentence."""
+    import datetime
+    folder = Path(folder)
+    folder.mkdir(parents=True, exist_ok=True)
+    f = {k: folder / f"{k}.xlsx" for k in ("budget", "staff", "model", "stock", "layout", "empty results")}
+
+    def widths(wb):                                              # the unused columns and rows hidden, a frozen title, a merged title, a filter not in use
+        ws = wb["Report"]
+        ws.merge_cells("A1:C1")
+        ws.merge_cells("A2:C2")
+        ws.freeze_panes = "A5"
+        ws.auto_filter.ref = "A4:C7"
+        ws.column_dimensions.group("F", "XFD", hidden=True)
+        for r in (9, 10):
+            ws.row_dimensions[r].hidden = True
+        ws.row_dimensions[12].height = 30
+    _save(f["budget"], {"2025": [["Item", "Jan", "Feb", "Total"], ["Rent", 100, 110, "=SUM(B2:C2)"], ["Power", 50.5, 60, "=SUM(B3:C3)"],
+                                 ["Total", "=SUM(B2:B3)", "=SUM(C2:C3)", "=SUM(D2:D3)"]]})
+    calculated(f["budget"], {(1, "D2"): 210, (1, "D3"): 110.5, (1, "B4"): 150.5, (1, "C4"): 170, (1, "D4"): 320.5})
+    _save(f["staff"], {"Staff": [["Code", "Name", "Phone", "Started", "Version", "Year", "Note"],
+                                 ["00123", "Mona", "+20 100 123 4567", datetime.date(2026, 5, 3), "1.1", "2024", "(1)"],
+                                 ["00124", "Omar", "010 1234 5678", datetime.date(2026, 5, 28), "1.2", "2025", "(2)"]]})
+    _save(f["model"], {"Inputs": [["Growth", 0.05], ["Price", 12.5]], "Model": [["Year", 2025, 2026], ["Sales", 100, "=B2*(1+Inputs!B1)"]]})
+    calculated(f["model"], {(2, "C2"): 105})
+    _save(f["stock"], {"Stock": [["Item", "Sizes", "Qty", "When"], ["Pipe 5 x 10", "10-20", 5, "03.04.2026"], ["Bolt, 1,200 per box", "20-30", 7, "05.04.2026"]]})
+    _save(f["layout"], {"Report": [["Nile Foods S.A.E."], ["Sales by branch, 2025"], [], ["Branch", "Plan", "Sales"], ["Cairo", 1, 2], ["Giza", 3, 4], ["Tanta", 5, 6]]}, widths)
+    _save(f["empty results"], {"List": [["Item", "Flag"], ["Rent", '=IF(1=1,"","x")'], ["Power", '=IF(1=2,"","late")']]})
+    calculated(f["empty results"], {(1, "B2"): "", (1, "B3"): "late"})
+    return f
+
+
+def zip_in_zip(p: Path) -> None:
+    import io
+    deep = io.BytesIO()
+    with zipfile.ZipFile(deep, "w") as z:
+        z.writestr("2024/ledger.csv", "Branch,Sales\nCairo,1\n")
+    inner = io.BytesIO()
+    with zipfile.ZipFile(inner, "w") as z:
+        z.writestr("accounts/march.xlsx", b"not really a workbook")
+        z.writestr("older.zip", deep.getvalue())
+    with zipfile.ZipFile(p, "w") as z:
+        z.writestr("read me.txt", "hello")
+        z.writestr("months.zip", inner.getvalue())
+
+
+def mail_with_files(p: Path) -> None:
+    from email.message import EmailMessage
+    m, fwd = EmailMessage(), EmailMessage()
+    m["From"], m["To"], m["Subject"], m["Date"] = "mona@nile-foods.example", "omar@delta.example", "Offer for March", "Mon, 05 Jan 2026 10:00:00 +0200"
+    m.set_content("Dear Omar,\nThe offer is attached.\nMona")
+    m.add_attachment(b"%PDF-1.4 " + b"x" * 2000, maintype="application", subtype="pdf", filename="offer.pdf")
+    m.add_attachment("السعر,1200\n".encode(), maintype="text", subtype="csv", filename="الأسعار.csv")
+    fwd["From"], fwd["Subject"] = "sara@nile-foods.example", "Old terms"
+    fwd.set_content("30 days")
+    m.add_attachment(fwd)
+    p.write_bytes(m.as_bytes())
+
+
+def reviewed_table_and_header(p: Path) -> None:
+    """Changes where they are easily missed: a price in a table, a word in the page header, one word in two formats, a whole
+    sentence moved, a deleted empty paragraph, and a comment that was answered and resolved."""
+    import docx
+    from docx.opc.constants import CONTENT_TYPE as CT
+    from docx.opc.packuri import PackURI
+    from docx.opc.part import Part
+    from docx.oxml import parse_xml
+    w = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
+    who = f'xmlns:w="{w}" w:author="Sara Adel" w:date="2026-01-05T10:00:00Z"'
+
+    def change(kind: str, text: str, n: int, bold: bool = False):
+        tag = "delText" if kind in ("del", "moveFrom") else "t"
+        look = "<w:rPr><w:b/></w:rPr>" if bold else ""
+        return parse_xml(f'<w:{kind} {who} w:id="{n}"><w:r>{look}<w:{tag} xml:space="preserve">{text}</w:{tag}></w:r></w:{kind}>')
+    d = docx.Document()
+    cells = d.add_table(rows=1, cols=2).rows[0].cells
+    cells[0].text = "Price per ton"
+    cells[1].paragraphs[0]._p.append(change("del", "900", 11))
+    cells[1].paragraphs[0]._p.append(change("ins", "950", 12))
+    head = d.sections[0].header.paragraphs[0]
+    head._p.append(change("ins", "Draft", 13))
+    two = d.add_paragraph("Delivery is ")
+    two._p.append(change("ins", "always ", 14))
+    two._p.append(change("ins", "free", 15, bold=True))
+    d.add_paragraph()._p.append(change("moveFrom", "Cairo law applies.", 16))
+    d.add_paragraph()._p.get_or_add_pPr().append(parse_xml(f'<w:rPr xmlns:w="{w}"><w:del {who} w:id="17"/></w:rPr>'))
+    run = d.add_paragraph("Notice: ").add_run("ten days")
+    first = d.add_comment(run, text="Too short?", author="Omar Fathy", initials="OF")
+    second = d.add_comment(run, text="Agreed with legal.", author="Sara Adel", initials="SA")
+    w14, w15 = "http://schemas.microsoft.com/office/word/2010/wordml", "http://schemas.microsoft.com/office/word/2012/wordml"
+    for c, i in ((first, "00000A01"), (second, "00000A02")):
+        c._comment_elm.findall(f"{{{w}}}p")[-1].set(f"{{{w14}}}paraId", i)
+    xml = (f'<w15:commentsEx xmlns:w15="{w15}"><w15:commentEx w15:paraId="00000A01" w15:done="1"/>'
+           '<w15:commentEx w15:paraId="00000A02" w15:paraIdParent="00000A01" w15:done="1"/></w15:commentsEx>').encode()
+    d.part.relate_to(Part(PackURI("/word/commentsExtended.xml"), CT.WML_COMMENTS.replace("comments+", "commentsExtended+"), xml, d.part.package),
+                     "http://schemas.microsoft.com/office/2011/relationships/commentsExtended")
+    d.save(str(p))
+
+
+# ---------------------------------------------------------------- slides in PDF that become a deck (package B3)
+def _photo(w: int = 640, h: int = 400):
+    """A picture with something on every part of it, the same each time."""
+    from PIL import Image
+    im = Image.new("RGB", (w, h))
+    im.putdata([((x + y) % 255, (x * 2 + y) % 200, 255 - y * 255 // h) for y in range(h) for x in range(w)])
+    return im
+
+
+def _page(c, ground: str, ink: str, title: str, lines=(), font: str = "Helvetica") -> None:
+    c.setFillColor(ground)
+    c.rect(0, 0, W, H, stroke=0, fill=1)
+    c.setFillColor(ink)
+    c.setFont(f"{font}-Bold" if font in ("Helvetica", "Courier") else "Times-Bold", 26)
+    c.drawString(40, 480, title)
+    c.setFont(font, 16)
+    for i, t in enumerate(lines):
+        c.drawString(60, 400 - 34 * i, t)
+
+
+def _canvas(p, size=(W, H)):
+    from reportlab.pdfgen import canvas
+    return canvas.Canvas(p if hasattr(p, "write") else str(p), pagesize=size)
+
+
+def dark_deck(p) -> None:
+    """White on dark blue: a chart, a list and a table."""
+    c = _canvas(p)
+    _page(c, "#0B1F33", "white", "Revenue grew 18% in 2025")
+    _chart(c, W, H, 1)
+    c.showPage()
+    _page(c, "#0B1F33", "white", "Three branches bring 61% of sales", ("Cairo EGP 148m", "Giza EGP 71m", "Alexandria EGP 33m"))
+    c.showPage()
+    _page(c, "#0B1F33", "#E9C46A", "Next steps", ("Open Luxor in May 2026", "Renew the bank line by 30 June"), "Times-Roman")
+    c.setStrokeColor("white")
+    c.line(40, 460, 920, 460)
+    c.showPage()
+    c.save()
+
+
+def pictures_deck(p) -> None:
+    """Every page is one picture, as a scan or an export "as images" gives it."""
+    from PIL import ImageDraw
+    from reportlab.lib.utils import ImageReader
+    c = _canvas(p)
+    for k in range(3):
+        im = _photo(1280, 720)
+        ImageDraw.Draw(im).text((90, 90), SLIDES[k][0], fill="white", font=_font(52))
+        c.drawImage(ImageReader(im), 0, 0, W, H)
+        c.showPage()
+    c.save()
+
+
+def mixed_deck(p) -> None:
+    """Pages of four sizes, one upright: LibreOffice alone gives all of them the first page's size."""
+    from pypdf import PdfReader, PdfWriter
+    w = PdfWriter()
+    for k, size in enumerate(((960, 540), (720, 540), (960, 540), (540, 720), (1920, 1080))):
+        b = io.BytesIO()
+        deck(b, 1, size)
+        w.append(PdfReader(b))
+    w.write(p if hasattr(p, "write") else str(p))
+
+
+def turned_deck(p) -> None:
+    """A page turned to each side, one cut to a crop box, one that starts away from 0."""
+    from pypdf import PdfReader, PdfWriter
+    from pypdf.generic import RectangleObject
+    b = io.BytesIO()
+    deck(b, 6)
+    w = PdfWriter(clone_from=PdfReader(b))
+    for k, turn in enumerate((90, 180, 270)):
+        w.pages[k].rotate(turn)
+    w.pages[4].cropbox = RectangleObject((100, 50, 900, 500))
+    w.pages[5].mediabox = w.pages[5].cropbox = RectangleObject((-40, -20, 920, 520))
+    w.write(p if hasattr(p, "write") else str(p))
+
+
+def far_fonts_deck(p) -> None:
+    """Fonts named in the PDF but not in it, nor on this computer."""
+    from pypdf import PdfReader, PdfWriter
+    from pypdf.generic import DictionaryObject, NameObject
+    b = io.BytesIO()
+    deck(b, 4)
+    w = PdfWriter(clone_from=PdfReader(b))
+    for o in list(w._objects):
+        if isinstance(o, DictionaryObject) and o.get("/Type") == "/Font":
+            n = NameObject("/Montserrat-Bold" if "Bold" in o["/BaseFont"] else "/Montserrat-Regular")
+            o[NameObject("/BaseFont")], o[NameObject("/Subtype")] = n, NameObject("/TrueType")
+            o[NameObject("/FontDescriptor")] = w._add_object(DictionaryObject({NameObject("/Type"): NameObject("/FontDescriptor"), NameObject("/FontName"): n}))
+    w.write(p if hasattr(p, "write") else str(p))
+
+
+def busy_deck(p) -> None:
+    """What decks are full of, and all of it comes out well: a pale panel, a shade over a photo, turned words, signs, a pie, dashes,
+    small print."""
+    from reportlab.lib.colors import Color
+    from reportlab.lib.utils import ImageReader
+    c = _canvas(p)
+    _page(c, "white", NAVY, "Cash covers 14 months")
+    c.setFillColor("#F2F4F7")
+    c.rect(40, 80, 420, 360, stroke=0, fill=1)
+    c.drawImage(ImageReader(_photo()), 500, 80, 420, 360)
+    c.setFillColor(Color(0, 0, 0, alpha=.5))
+    c.rect(500, 80, 420, 90, stroke=0, fill=1)
+    c.setFillColor("white")
+    c.setFont("Helvetica", 18)
+    c.drawString(520, 120, "Cairo warehouse, March 2025")
+    c.saveState()
+    c.translate(940, 200)
+    c.rotate(90)
+    c.setFillColor(GREY)
+    c.setFont("Helvetica", 12)
+    c.drawString(0, 0, "Nile Foods S.A.E. 2025")
+    c.restoreState()
+    c.showPage()
+    _page(c, "white", "black", "Next steps", ("Open Luxor in May", "Renew the bank line", "Hire 4 drivers"))
+    c.setFont("ZapfDingbats", 14)
+    for i in range(3):
+        c.drawString(40, 400 - 34 * i, "4")
+    for i, color in enumerate((NAVY, TEAL, "#E9C46A", "#E76F51", GREY)):
+        c.setFillColor(color)
+        c.wedge(520, 100, 820, 400, i * 72, 72, stroke=0, fill=1)
+    c.setDash(6, 4)
+    c.line(40, 460, 920, 460)
+    c.showPage()
+    _page(c, "white", "black", "Risks")
+    c.setFont("Helvetica", 11)
+    for k in range(2):
+        for i in range(24):
+            c.drawString(40 + k * 460, 440 - i * 15, (CLAUSE * 4)[i * 70:i * 70 + 72])
+    c.showPage()
+    c.save()
+
+
+def hard_deck(p) -> None:
+    """Pages LibreOffice gets wrong by itself: 2 a photo cut to a circle (it comes back square), 3 words drawn so that
+    nobody sees them (they come back in black), 4 a photo cut to a triangle. Page 1 is fine."""
+    from reportlab.lib.utils import ImageReader
+    c = _canvas(p)
+    _page(c, "white", NAVY, "The team", ("Four people run the depot",))
+    c.showPage()
+    for shape in ("circle", "", "triangle"):
+        if not shape:
+            t = c.beginText(60, 400)
+            t.setFont("Helvetica", 30)
+            t.setTextRenderMode(3)
+            t.textLine("Hidden words")
+            c.drawText(t)
+            c.showPage()
+            continue
+        _page(c, "white", NAVY, "The team")
+        c.saveState()
+        path = c.beginPath()
+        if shape == "circle":
+            path.circle(300, 250, 120)
+        else:
+            path.moveTo(150, 120)
+            path.lineTo(450, 120)
+            path.lineTo(300, 380)
+            path.close()
+        c.clipPath(path, stroke=0)
+        c.drawImage(ImageReader(_photo()), 150, 120, 300, 260)
+        c.restoreState()
+        c.showPage()
+    c.save()
+
+
+def office_deck(p, arabic: bool = False) -> None:
+    """A deck as PowerPoint makes it, with a real chart and a real table: to be exported to PDF."""
+    from pptx import Presentation
+    from pptx.chart.data import CategoryChartData
+    from pptx.enum.chart import XL_CHART_TYPE
+    from pptx.util import Inches, Pt
+    prs = Presentation()
+    prs.slide_width, prs.slide_height = Inches(13.333), Inches(7.5)
+    title = "نمت الإيرادات 18% إلى 412 مليون جنيه" if arabic else SLIDES[0][0]
+    body = ("افتتحنا ثلاثة فروع جديدة في القاهرة والجيزة", "ارتفع هامش الربح إلى 42%", "السيولة تكفي 14 شهرا") if arabic else (
+        "Three branches opened in Cairo and Giza", "Gross margin held at 42%", "Cash covers 14 months of costs")
+    for k in range(3):
+        s = prs.slides.add_slide(prs.slide_layouts[6])
+
+        def words(x, y, w, h, lines, size, bold=False):
+            f = s.shapes.add_textbox(Inches(x), Inches(y), Inches(w), Inches(h)).text_frame
+            f.word_wrap = True
+            for i, line in enumerate(lines):
+                par = f.paragraphs[0] if i == 0 else f.add_paragraph()
+                r = par.add_run()
+                r.text, r.font.size, r.font.bold, r.font.name = line, Pt(size), bold, "DejaVu Sans"
+                if arabic:
+                    par._p.get_or_add_pPr().set("rtl", "1")
+                    par._p.get_or_add_pPr().set("algn", "r")
+        words(.6, .4, 12, .9, (title,), 28, True)
+        words(8, 1.7, 4.8, 4, body, 18)
+        if k == 1:
+            t = s.shapes.add_table(6, 5, Inches(.6), Inches(1.6), Inches(7), Inches(4)).table
+            for r in range(6):
+                for j in range(5):
+                    t.cell(r, j).text = str(r * 13 + j * 7) if r and j else ("فرع" if arabic else "Branch")
+        else:
+            cd = CategoryChartData()
+            cd.categories = ["2021", "2022", "2023", "2024", "2025"]
+            cd.add_series("Revenue", (210, 250, 301, 349, 412))
+            cd.add_series("Costs", (150, 170, 190, 220, 251))
+            kind = XL_CHART_TYPE.LINE_MARKERS if k else XL_CHART_TYPE.COLUMN_CLUSTERED
+            s.shapes.add_chart(kind, Inches(.6), Inches(1.6), Inches(7), Inches(5), cd).chart.has_legend = True
+        words(12, 6.9, 1, .4, (str(k + 1),), 10)
+    prs.save(str(p))
+
+
+def numbered_letters(p) -> None:
+    """A font in the file whose letters are only numbers, with no table that says which letter each is: copied out of a reader the
+    page is nonsense."""
+    from pypdf import PdfReader, PdfWriter
+    from pypdf.generic import DictionaryObject
+    from reportlab.pdfbase import pdfmetrics
+    from reportlab.pdfbase.ttfonts import TTFont
+    pdfmetrics.registerFont(TTFont("BringLetters", _font(20).path))
+    b = io.BytesIO()
+    c = _canvas(b)
+    for t in ("Revenue grew 18%", "Cash covers 14 months"):
+        c.setFont("BringLetters", 30)
+        c.drawString(60, 400, t)
+        c.showPage()
+    c.save()
+    w = PdfWriter(clone_from=PdfReader(b))
+    for o in w._objects:
+        if isinstance(o, DictionaryObject) and o.get("/Type") == "/Font" and "/ToUnicode" in o:
+            del o["/ToUnicode"]
+    w.write(p if hasattr(p, "write") else str(p))
+
+
+def signed(p: Path) -> None:
+    """Slides with a signature on them (only its place in the file; nobody checks it here)."""
+    from pypdf import PdfReader, PdfWriter
+    from pypdf.generic import ArrayObject, DictionaryObject, NameObject, TextStringObject
+    b = io.BytesIO()
+    deck(b, 2)
+    w = PdfWriter(clone_from=PdfReader(b))
+    seal = w._add_object(DictionaryObject({NameObject("/Type"): NameObject("/Sig"), NameObject("/Filter"): NameObject("/Adobe.PPKLite"),
+                                           NameObject("/Name"): TextStringObject("Nile Foods S.A.E.")}))
+    field = w._add_object(DictionaryObject({NameObject("/FT"): NameObject("/Sig"), NameObject("/T"): TextStringObject("Signature1"), NameObject("/V"): seal}))
+    w._root_object[NameObject("/AcroForm")] = DictionaryObject({NameObject("/Fields"): ArrayObject([field])})
+    w.write(str(p))
+
+
+def curves_deck(p) -> None:
+    """As a design tool exports: 1 words drawn as curves, so there is no text to find, 2 a photo with words on it, 3 a photo cut to a
+    circle beside words drawn as curves."""
+    from fontTools.pens.recordingPen import DecomposingRecordingPen
+    from fontTools.pens.qu2cuPen import Qu2CuPen
+    from fontTools.ttLib import TTFont
+    from reportlab.lib.utils import ImageReader
+    font = TTFont(_font(20).path)
+    glyphs, names, em = font.getGlyphSet(), font.getBestCmap(), font["head"].unitsPerEm
+    c = _canvas(p)
+
+    def curves(x, y, size, text, color):
+        k, path = size / em, c.beginPath()
+        for ch in text:
+            pen = DecomposingRecordingPen(glyphs)
+            glyphs[names[ord(ch)]].draw(Qu2CuPen(pen, 1.0, all_cubic=True))
+            for what, pts in pen.value:
+                q = [v for a, b in pts for v in (x + a * k, y + b * k)]
+                {"moveTo": path.moveTo, "lineTo": path.lineTo, "curveTo": path.curveTo, "closePath": path.close, "endPath": lambda: None}[what](*q)
+            x += glyphs[names[ord(ch)]].width * k
+        c.setFillColor(color)
+        c.drawPath(path, stroke=0, fill=1)
+    curves(60, 420, 44, "Summer menu 2026", NAVY)
+    curves(60, 340, 20, "Twelve new dishes, from EGP 85", GREY)
+    c.setFillColor(TEAL)
+    c.roundRect(60, 80, 380, 180, 30, stroke=0, fill=1)
+    c.showPage()
+    c.drawImage(ImageReader(_photo()), 0, 0, W, H)
+    c.setFillColor("white")
+    c.setFont("Helvetica-Bold", 40)
+    c.drawString(60, 60, "Open until midnight")
+    c.showPage()
+    curves(480, 300, 36, "Our chef", NAVY)
+    c.saveState()
+    path = c.beginPath()
+    path.circle(250, 270, 150)
+    c.clipPath(path, stroke=0)
+    c.drawImage(ImageReader(_photo()), 100, 120, 300, 300)
+    c.restoreState()
+    c.showPage()
+    c.save()
+
+
+# ---------------------------------------------------------------- decks of different looks that get a new slide (package B4)
+LOOKS = {
+    "light": dict(ground="#FFFFFF", ink="#12355B", text="#2B2B2B", hues=("#12355B", "#2A9D8F"), font="DejaVu Sans", foot="Nile Foods S.A.E.", side="l", band="", rule="#2A9D8F"),
+    "dark": dict(ground="#0B1F33", ink="#E9C46A", text="#F2F4F7", hues=("#E9C46A", "#4FB3BF"), font="DejaVu Serif", foot="Delta Dairy, board pack", side="ctr", band="", rule=""),
+    "arabic": dict(ground="#FFFFFF", ink="#FFFFFF", text="#22333B", hues=("#7A1F3D", "#C9A227"), font="DejaVu Sans", foot="شركة النيل للأغذية", side="r", band="#7A1F3D", rule=""),
+}
+_WORDS = {
+    "": ("Results 2025", "Board of directors, January 2026", "Thank you", "Revenue, EGP m",
+         ("Revenue grew 18% to EGP 412m", "Costs grew slower than revenue", "Cairo brings a third of sales", "Two plans cover most delivery customers"),
+         ("Three branches opened in Cairo and Giza", "Gross margin held at 42%", "Cash covers 14 months of costs"),
+         (("Branch", "2024", "2025"), ("Cairo", "118", "148"), ("Giza", "64", "71"), ("Alexandria", "29", "33")),
+         ("Basic costs EGP 900 a month and Pro EGP 2,400", "Basic is for one branch", "Pro adds stock and reports", "Prices hold until June 2027")),
+    "arabic": ("نتائج 2025", "مجلس الإدارة، يناير 2026", "شكرا لكم", "الإيرادات بالمليون جنيه",
+               ("نمت الإيرادات 18% إلى 412 مليون جنيه", "التكاليف نمت أبطأ من الإيرادات", "القاهرة تحقق ثلث المبيعات", "خطتان تغطيان أغلب عملاء التوصيل"),
+               ("افتتحنا ثلاثة فروع جديدة في القاهرة والجيزة", "ثبت هامش الربح عند 42%", "السيولة تكفي 14 شهرا"),
+               (("الفرع", "2024", "2025"), ("القاهرة", "118", "148"), ("الجيزة", "64", "71"), ("الإسكندرية", "29", "33")),
+               ("الأساسية 900 جنيه في الشهر والمتقدمة 2,400 جنيه", "الأساسية لفرع واحد", "المتقدمة تضيف المخزون والتقارير", "الأسعار ثابتة حتى يونيو 2027")),
+}
+
+
+def look_deck(p, look: str = "light", size=(13.333, 7.5)) -> None:
+    """A deck as an office makes it: a cover, two charts, a table, a list with the prices, a closing page; a logo, a footer and
+    page numbers on every page between them. To be exported to PDF (look_pdf)."""
+    from PIL import Image, ImageDraw
+    from pptx import Presentation
+    from pptx.chart.data import CategoryChartData
+    from pptx.dml.color import RGBColor
+    from pptx.enum.chart import XL_CHART_TYPE, XL_LEGEND_POSITION
+    from pptx.util import Inches, Pt
+    L, rtl = LOOKS[look], look == "arabic"
+    cover, under, bye, unit, titles, points, rows, prices = _WORDS.get(look, _WORDS[""])
+    prs = Presentation()
+    prs.slide_width, prs.slide_height = Inches(size[0]), Inches(size[1])
+    W_, H_ = size
+    logo = io.BytesIO()
+    im = Image.new("RGB", (220, 80), L["hues"][0])
+    ImageDraw.Draw(im).ellipse((14, 14, 66, 66), fill=L["hues"][1])
+    ImageDraw.Draw(im).text((84, 24), "NILE", fill="white", font=_font(30))
+    im.save(logo, "PNG")
+
+    def color(x):
+        return RGBColor.from_string(x.strip("#"))
+
+    def block(s, x, y, w, h, fill):
+        b = s.shapes.add_shape(1, Inches(x), Inches(y), Inches(w), Inches(h))
+        b.fill.solid()
+        b.fill.fore_color.rgb = color(fill)
+        b.line.fill.background()
+
+    def words(s, x, y, w, h, lines, pt, ink, bold=False, side=""):
+        f = s.shapes.add_textbox(Inches(x), Inches(y), Inches(w), Inches(h)).text_frame
+        f.word_wrap = True
+        for i, line in enumerate(lines):
+            par = f.paragraphs[0] if i == 0 else f.add_paragraph()
+            par.space_after = Pt(8)
+            r = par.add_run()
+            r.text, r.font.size, r.font.bold, r.font.name, r.font.color.rgb = line, Pt(pt), bold, L["font"], color(ink)
+            ppr = par._p.get_or_add_pPr()
+            ppr.set("algn", side or ("r" if rtl else "l"))
+            if rtl:
+                ppr.set("rtl", "1")
+
+    def tinted(ch, size=12):
+        ch.font.size, ch.font.name, ch.font.color.rgb = Pt(size), L["font"], color(L["text"])
+    for k in range(6):
+        s = prs.slides.add_slide(prs.slide_layouts[6])
+        block(s, 0, 0, W_, H_, L["ground"])
+        if k in (0, 5):
+            block(s, 0, H_ * .62, W_, .12, L["hues"][1])
+            words(s, .6, H_ * .36, W_ - 1.2, 1.2, (cover if k == 0 else bye,), 44, L["hues"][0], True, L["side"])
+            if k == 0:
+                words(s, .6, H_ * .5, W_ - 1.2, .6, (under,), 18, L["text"], False, L["side"])
+            continue
+        if L["band"]:
+            block(s, 0, 0, W_, 1.15, L["band"])
+        gap = .6 if L["side"] == "ctr" else 2.6
+        words(s, gap if rtl or L["side"] == "ctr" else .6, .32, W_ - .6 - gap, .7, (titles[k - 1],), 26, L["ink"], True, L["side"])
+        if L["rule"]:
+            block(s, .6, 1.12, W_ - 1.2, .03, L["rule"])
+        logo.seek(0)
+        s.shapes.add_picture(logo, Inches(.5 if rtl else W_ - 1.8), Inches(.3 if L["side"] != "ctr" else H_ - .75), Inches(1.3))
+        words(s, W_ / 2 if rtl else .6, H_ - .5, W_ / 2 - .6, .35, (L["foot"],), 10, L["text"])
+        words(s, .6 if rtl else W_ / 2 - .4, H_ - .5, .8, .35, (str(k + 1),), 10, L["text"], False, "l" if rtl else "ctr")
+        x, wide = (5.4 if rtl else .6), W_ - 6.0
+        if k == 3:
+            frame = s.shapes.add_table(len(rows), 3, Inches(.6), Inches(1.7), Inches(W_ - 1.2), Inches(2.6))
+            frame._element.find(".//{*}tblPr").set("rtl", "1" if rtl else "0")
+            for i, row in enumerate(rows):
+                for j, c in enumerate(row):
+                    cell = frame.table.cell(i, j)
+                    cell.text = c
+                    cell.fill.solid()
+                    cell.fill.fore_color.rgb = color(L["hues"][0] if i == 0 else L["ground"])
+                    for r in cell.text_frame.paragraphs[0].runs:
+                        r.font.size, r.font.name, r.font.color.rgb = Pt(14), L["font"], color(L["ground"] if i == 0 else L["text"])
+                    cell.text_frame.paragraphs[0]._p.get_or_add_pPr().set("algn", "r" if rtl or j else "l")
+        elif k == 4:
+            words(s, .6, 1.7, W_ - 1.2, 4, prices, 18, L["text"])
+        else:
+            cd = CategoryChartData()
+            cd.categories = ["2021", "2022", "2023", "2024", "2025"]
+            cd.add_series(unit, (210, 250, 301, 349, 412))
+            if k == 2:
+                cd.add_series("التكاليف" if rtl else "Costs, EGP m", (150, 170, 190, 220, 251))
+            ch = s.shapes.add_chart(XL_CHART_TYPE.LINE if k == 2 else XL_CHART_TYPE.COLUMN_CLUSTERED, Inches(x), Inches(1.6), Inches(wide), Inches(H_ - 2.5), cd).chart
+            ch.has_legend, ch.has_title = k == 2, False
+            if k == 2:
+                ch.legend.position, ch.legend.include_in_layout = XL_LEGEND_POSITION.BOTTOM, False
+            tinted(ch)
+            ch.value_axis.has_major_gridlines = False
+            for i, ser in enumerate(ch.plots[0].series):
+                if k == 2:
+                    ser.format.line.color.rgb, ser.smooth = color(L["hues"][i]), False
+                else:
+                    ser.format.fill.solid()
+                    ser.format.fill.fore_color.rgb = color(L["hues"][0])
+            words(s, .6 if rtl else W_ - 5.0, 1.8, 4.4, 3, points, 16, L["text"])
+    prs.save(p if hasattr(p, "write") else str(p))
+
+
+def look_pdf(p: Path, look: str = "light", size=(13.333, 7.5)) -> Path:
+    """That deck exported to PDF. LibreOffice stands in for PowerPoint."""
+    from meshpool_harness import pdf_deck
+    with tempfile.TemporaryDirectory() as tmp:
+        look_deck(src := Path(tmp) / "slides.pptx", look, size)
+        shutil.move(str(pdf_deck._office(src, "pdf")), str(p))
+    return Path(p)

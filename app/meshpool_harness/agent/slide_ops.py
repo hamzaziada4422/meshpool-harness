@@ -434,6 +434,8 @@ def _duplicate_slide(prs, o, ctx):
         new._element.set(k, v)
     for c in src._element:
         new._element.append(copy.deepcopy(c))
+    for k in ("shapes", "placeholders", "background"):         # read before from the empty slide this was: the next step looks again
+        new.__dict__.pop(k, None)
     rels, base = part.rels._rels, part.rels._base_uri
     rels.clear()
     own, copied = [], {}
