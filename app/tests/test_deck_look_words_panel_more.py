@@ -307,6 +307,9 @@ def test_when_steps_are_a_table_and_that_nothing_is_lost(tmp_path, steps, table)
     ("The board decides and the mill closes", [("By 12 May", "Board", "Decide"), ("By June", "Ops", "Close")], ["Date", "", ""]),
     ("The board decides and the mill closes", [("As soon as we can", "Call the bank", "CFO"), ("Then", "Sign the lease", "COO")], ["", "Step", "Owner"]),
     ("The lease costs less and the bank agrees to it", [("Buy", "Dear", "Ours"), ("Lease", "Cheap", "Theirs")], None),
+    ("The lease ends and the stock moves to the port", [("12 May", "الاتصال بالبنك وطلب الشروط", "المدير المالي"), ("June", "إعادة المفاتيح إلى المالك", "المدير")], ["Date", "Step", "Owner"]),
+    ("يُغلق المتجر في Leeds وتُعاد المفاتيح إلى المالك", [("12 May", "Call the bank and ask for the terms", "CFO"), ("June", "Hand the keys to the owner of the hall", "COO")], ["الموعد", "الخطوة", "المسؤول"]),
+    ("Leeds", [("12 مايو", "الاتصال بالبنك", "المدير المالي"), ("يونيو", "إعادة المفاتيح إلى المالك", "المدير")], None),                     # a name tells no language
     ("Sklep zamyka się w lipcu", [("12 maja", "Zadzwonić do banku", "CFO"), ("20 lipca", "Oddać klucze", "COO")], None)])                 # no word in a language we do not have
 def test_the_headings_of_steps_say_only_what_is_sure(tmp_path, title, steps, heads):
     d = Deck(rtl="المت" in title)
@@ -387,7 +390,7 @@ def test_english_and_arabic_on_one_page_keep_the_side_of_the_deck(tmp_path, rtl)
     box, dots = named(prs.slides[0], "Panel")[0], circles(prs.slides[0])
     assert all((dot.mx > box.mx) == rtl for (dot,) in dots.values()) and sorted(dots) == [1, 2]
     shown, = tables(prs.slides[1])
-    assert (shown._tbl.tblPr.get("rtl") == "1") == rtl
+    assert (shown._tbl.tblPr.get("rtl") == "1") == rtl and plain(shown.cell(0, 0).text) == ("الموعد" if rtl else "Date")
     assert {par.get("rtl", "0") for par in shown._tbl.iter("{http://schemas.openxmlformats.org/drawingml/2006/main}pPr")} == {"1" if rtl else "0"}
     assert "EUR 40k" in [f for _, f in items(prs)]
     drawn_right(tmp_path, "m.pptx")

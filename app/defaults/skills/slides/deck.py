@@ -1981,7 +1981,7 @@ class Page:
     def _step_rows(self, box, rows):
         """Steps as a real table. Its headings are ours and only say what is sure: the old order ("By 12 May", "Board", "Decide") has no owner at the end."""
         sizes, gap = [TABLE, TABLE_MID, TABLE_MIN], [0.0, GAP, GAP]
-        when, what, who = _STEP_HEADS.get(_tongue(" ".join([self.slide.shapes.title.text_frame.text, *(t for r in rows for t in r)])), ("", "", ""))
+        when, what, who = _STEP_HEADS.get(_tongue(self.slide.shapes.title.text_frame.text, " ".join(t for r in rows for t in r)), ("", "", ""))
         third = [_plain(r[2]) for r in rows]
         owned = (sum(map(len, third)) <= 0.8 * sum(len(_plain(r[1])) for r in rows)
                  and not any(len(t.split()) > 4 or t.endswith(".") or re.search(r"\d", t) for t in third))
@@ -2686,10 +2686,13 @@ _SMALL_WORDS = {"en": "the and of to for by with from", "fr": "les des et du une
                 "es": "el los las del una para con por se"}
 
 
-def _tongue(text):
-    """The language of these words where the kit adds one of its own: "en", "fr", "de", "es" or "ar", and "" when in doubt."""
-    words = re.findall(r"[^\W\d_]+", _plain(text).casefold())
-    if _ARABIC.search(text):
+def _tongue(title, text):
+    """The language of a page where the kit adds a word of its own: "en", "fr", "de", "es" or "ar", and "" when in doubt. The title says whether
+    it is Arabic: an English page may quote Arabic, and the other way round."""
+    def arabic(t):
+        return sum(1 if _ARABIC.search(w) else -1 for w in re.findall(r"[^\W\d_]+", _plain(t))) > 0
+    words = re.findall(r"[^\W\d_]+", _plain(f"{title} {text}").casefold())
+    if arabic(title):
         return "ar" if sum(w.startswith("ال") or w in ("في", "من", "على", "إلى") for w in words) > 1 else ""
     found = sorted(((sum(w in small.split() for w in words), name) for name, small in _SMALL_WORDS.items()), reverse=True)
     return found[0][1] if found[0][0] > 1 and found[0][0] > found[1][0] else ""
