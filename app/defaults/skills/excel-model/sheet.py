@@ -25,7 +25,7 @@ number formats, printing). The workbook is ordinary openpyxl: s.ws is the sheet,
   another sheet, also in the column 2027 of a table. s.roll("Loan", "=" + x["Loan"], [("Repaid", [-3, -3, -3]), ("Interest", "=[Opening]*" + x["Rate"])]): opening, moves, closing and its own check.
 - Outcomes over two inputs: s.grid("Value", "=" + cash + "/([Rate]-[Growth])", down=("Rate", x["Rate"], 0.01), across=("Growth", x["Growth"], 0.005), result=cell).
 - A layout of its own: ws = b.wb.create_sheet("Model") and plain openpyxl; b.cite(ws["H5"], source) writes a source into an empty cell, or beside the figure that stands there; b.column(2027) is a period's column. Without Book: from sheet import finish, and finish(wb) just before wb.save("Model.xlsx"); finish(ws) for one new sheet in a file the person gave.
-- save() prints what a reader would trip over. Fix that in the script and run it again.
+- save() prints what a reader would trip over. Fix that in the script and run it again. A newer function (=XLOOKUP) gets the prefix that the file needs from save() and finish().
 """
 import csv
 import datetime as dt
@@ -108,7 +108,7 @@ def _label(v, names=(), wb=None):
         return Source(v)
     calls = [p.value.rstrip("(").upper() for p in parts if p.type == "FUNC" and p.subtype == "OPEN"]
     reads = [p.value for p in parts if p.type == "OPERAND" and p.subtype == "RANGE"]
-    meant = (calls or reads) and all(c in FORMULAE or c.startswith("_XL") for c in calls) and all(_CELLS.fullmatch(r) and "|" not in r or r.casefold() in given for r in reads)
+    meant = (calls or reads) and all(c in FORMULAE or c in NEWER or c.startswith("_XL") for c in calls) and all(_CELLS.fullmatch(r) and "|" not in r or r.casefold() in given for r in reads)
     out = calls and any(re.search(r"://|\\\\|mailto:", p.value, re.I) for p in parts if p.subtype == "TEXT")
     return v if meant and not out else Source(v)
 
@@ -478,6 +478,9 @@ class Book:
         for ws in self.wb.worksheets:
             if ws not in [s.ws for s in self.sheets] and ws not in self.theirs:
                 pages += _by_hand(ws, self.rtl) or 0
+        for ws in self.wb.worksheets:
+            if ws not in self.theirs:
+                _prefixed(ws)
         _unsigned(self.wb)
         self.wb.properties.identifier = MADE
         if self.theirs:                                                        # it opens on the answer; two selected sheets would be changed together
@@ -1130,6 +1133,7 @@ def finish(made):
     _unsigned(made if hasattr(made, "worksheets") else made.parent)
     for ws in getattr(made, "worksheets", None) or [made]:
         _by_hand(ws)
+        _prefixed(ws)
 
 
 def _unsigned(wb):
@@ -1152,7 +1156,7 @@ def _by_hand(ws, rtl=False):
     if rtl:
         ws.sheet_view.rightToLeft = True
     side = "right" if ws.sheet_view.rightToLeft else "left"
-    says = re.compile(r'^=\s*IF(?:S|ERROR)?\(.*"[^"]*[^\W\d_][^"]*"\s*\)+$')                  # =IF(A1>0,"ok","check") gives a word, a SUMIF for "Milk" doesn't
+    says = re.compile(r'^=\s*(?:_xlfn\.)?IF(?:S|ERROR)?\(.*"[^"]*[^\W\d_][^"]*"\s*\)+$')                  # =IF(A1>0,"ok","check") gives a word, a SUMIF for "Milk" doesn't
     words = lambda c: isinstance(c.value, str) and (not c.value.startswith("=") or bool(says.match(c.value)))
     figure = lambda c: c.value not in (None, "") and not words(c) and _kind([c.value]) == "number"
     before = 0
@@ -1230,6 +1234,57 @@ def _by_hand(ws, rtl=False):
         head = next(r for r, n in full.items() if n >= max(full.values()) - 1)
         ws.print_title_rows = f"{head}:{head}"
     return pages
+
+
+# ------------------------------------------------------------------------------------------------ functions newer than the file format
+# The file holds a function that came after Excel 2007 with a prefix that Excel's own window hides, and one without it is an unknown name. NETWORKDAYS.INTL,
+# WORKDAY.INTL, ISO.CEILING and ECMA.CEILING have none.
+NEWER = frozenset("""ACOT ACOTH AGGREGATE ARABIC ARRAYTOTEXT BASE BETA.DIST BETA.INV BINOM.DIST BINOM.DIST.RANGE BINOM.INV BITAND BITLSHIFT BITOR BITRSHIFT BITXOR BYCOL BYROW
+    CEILING.MATH CEILING.PRECISE CHISQ.DIST CHISQ.DIST.RT CHISQ.INV CHISQ.INV.RT CHISQ.TEST CHOOSECOLS CHOOSEROWS COMBINA CONCAT CONFIDENCE.NORM CONFIDENCE.T COT COTH
+    COVARIANCE.P COVARIANCE.S CSC CSCH DAYS DECIMAL DROP ENCODEURL ERF.PRECISE ERFC.PRECISE EXPAND EXPON.DIST F.DIST F.DIST.RT F.INV F.INV.RT F.TEST FIELDVALUE FILTER FILTERXML
+    FLOOR.MATH FLOOR.PRECISE FORECAST.ETS FORECAST.ETS.CONFINT FORECAST.ETS.SEASONALITY FORECAST.ETS.STAT FORECAST.LINEAR FORMULATEXT GAMMA GAMMA.DIST GAMMA.INV GAMMALN.PRECISE
+    GAUSS GROUPBY HSTACK HYPGEOM.DIST IFNA IFS IMAGE IMCOSH IMCOT IMCSC IMCSCH IMSEC IMSECH IMSINH IMTAN ISFORMULA ISOMITTED ISOWEEKNUM LAMBDA LET LOGNORM.DIST LOGNORM.INV
+    MAKEARRAY MAP MAXIFS MINIFS MODE.MULT MODE.SNGL MUNIT NEGBINOM.DIST NORM.DIST NORM.INV NORM.S.DIST NORM.S.INV NUMBERVALUE PDURATION PERCENTILE.EXC PERCENTILE.INC PERCENTOF
+    PERCENTRANK.EXC PERCENTRANK.INC PERMUTATIONA PHI PIVOTBY POISSON.DIST QUARTILE.EXC QUARTILE.INC RANDARRAY RANK.AVG RANK.EQ REDUCE REGEXEXTRACT REGEXREPLACE REGEXTEST RRI SCAN
+    SEC SECH SEQUENCE SHEET SHEETS SKEW.P SORT SORTBY STDEV.P STDEV.S SWITCH T.DIST T.DIST.2T T.DIST.RT T.INV T.INV.2T T.TEST TAKE TEXTAFTER TEXTBEFORE TEXTJOIN TEXTSPLIT TOCOL
+    TOROW TRIMRANGE UNICHAR UNICODE UNIQUE VALUETOTEXT VAR.P VAR.S VSTACK WEBSERVICE WEIBULL.DIST WRAPCOLS WRAPROWS XLOOKUP XMATCH XOR Z.TEST""".split())
+_CALLS = re.compile(r"""("(?:[^"]|"")*"|'(?:[^']|'')*'|\[[^\[\]]*\])|(?<![\w.!])([^\W\d_][\w.]*)(?=\()""")
+
+
+def _stored(text, own=()):
+    """A formula as the file has to hold it: =XLOOKUP( as =_xlfn.XLOOKUP(. Words in quotes stay, a prefix that is there, and a name of the person's own."""
+    text = _CALLS.sub(lambda m: m[0] if m[1] or m[2].upper() not in NEWER or m[2].casefold() in own else
+                      ("_xlfn._xlws." if m[2].upper() in ("FILTER", "SORT") else "_xlfn.") + m[2].upper(), text)
+    for m in reversed([*re.finditer(r"_xlfn\.(LET|LAMBDA)\(", re.sub(r'"[^"]*"', lambda q: "_" * len(q[0]), text), re.I)]):      # the names that a formula gives itself
+        deep, end = 1, m.end()
+        blank = re.sub(r"\"[^\"]*\"|'[^']*'", lambda q: "_" * len(q[0]), text)
+        while deep and end < len(text):
+            deep, end = deep + (blank[end] == "(") - (blank[end] == ")"), end + 1
+        inner = text[m.end():end - 1]
+        args = _parts(inner, ",")[::2]
+        for n in args[:-1:2] if m[1].upper() == "LET" else args[:-1]:
+            if re.fullmatch(r"(?!_xlpm\.)[^\W\d][\w.]*", n):
+                inner = re.sub(rf"""("(?:[^"]|"")*"|'(?:[^']|'')*'|\[[^\[\]]*\])|(?<![\w.!$])({re.escape(n)})(?![\w.!])""", lambda q: q[1] or "_xlpm." + q[2], inner, flags=re.I)
+        text = text[:m.end()] + inner + text[end - 1:]
+    return text
+
+
+def _prefixed(ws):
+    """Every formula of a sheet as the file has to hold it: in cells, over several cells, in the conditions of a format and in lists of choices."""
+    own = {n.casefold() for where in (ws.parent, ws) for n in where.defined_names}
+    for c in ws._cells.values():
+        if c.data_type != "f":
+            continue
+        if isinstance(c.value, str):
+            if (new := _stored(c.value, own)) != c.value:
+                c.value = new
+        elif getattr(c.value, "text", None):
+            c.value.text = _stored(c.value.text, own)
+    for area in ws.conditional_formatting:
+        for rule in area.rules:
+            rule.formula = [_stored(f, own) for f in rule.formula]
+    for d in ws.data_validations.dataValidation:
+        d.formula1, d.formula2 = (_stored(f, own) if isinstance(f, str) else f for f in (d.formula1, d.formula2))
 
 
 # ------------------------------------------------------------------------------------------------------- small parts
@@ -1747,7 +1802,7 @@ def _gives(wb, sheet, v, steps=20):
             days = sum((1 if k == 0 or cut[k - 1] == "+" else -1) for k in range(0, len(cut), 2) if one(cut[k])[0] == "date")
             return "date" if days == 1 else "number", ""
         return "number", ""
-    return one(v[1:])
+    return one(re.sub(r"_xlfn\.(?:_xlws\.)?", "", v[1:]))
 
 
 def _hangs(wb, area, goal):

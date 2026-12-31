@@ -139,3 +139,68 @@ def test_page_numbers_and_the_figures_of_the_cases_are_no_inputs(tmp_path):
     b.save(tmp_path / "a.xlsx")
     ws = load_workbook(tmp_path / "a.xlsx")["Sources"]
     assert not [c.coordinate for row in ws.iter_rows() for c in row if c.value is not None and c.font.color and c.font.color.rgb and str(c.font.color.rgb)[-6:] == "0000FF"], x
+
+
+# ----------------------------------------------------------------------------------------- functions newer than the file format
+def _bare(f):
+    import re
+    return re.sub(r"_xlfn\.|_xlws\.|_xlpm\.", "", f)
+
+
+def test_every_newer_function_is_written_as_the_file_needs_it():
+    """The table of functions that the app tries holds each formula as a file does: written the way a person types it, the same comes back."""
+    from meshpool_harness.xl_functions import TRIED, newer
+    for name, (_, right, _) in TRIED.items():
+        for typed in (right, _bare(right)):
+            assert K._stored("=" + typed) == "=" + right, name
+        assert all((n in K.NEWER) != n.endswith(".INTL") for n in newer("=" + right)), name
+
+
+@pytest.mark.parametrize("formula", ['=IF(A1="XLOOKUP(x)",1,2)', "=SUM('IFS(a)'!A1:A3)", "=NETWORKDAYS.INTL(A1,A2)+WORKDAY.INTL(A1,5)+ISO.CEILING(A1)", "=SUM(A1:A3)+SORT!A1", "=Deals[SORT(x)]", "=MYSORT(A1)+MY.SORT(A1)",
+                                     "=_xlfn.XLOOKUP(1,A1:A3,B1:B3)", "=_xlfn.LET(_xlpm.x,2,_xlpm.x+1)", "=CONCATENATE(A1,A2)+SUMIFS(A1:A3,B1:B3,1)+DAYS360(A1,A2)+IFERROR(A1,0)"])
+def test_what_needs_no_prefix_stays(formula):
+    assert K._stored(formula) == formula
+
+
+@pytest.mark.parametrize("typed, stored", [
+    ('=let(rate,A1,"rate"&rate*2)', '=_xlfn.LET(_xlpm.rate,A1,"rate"&_xlpm.rate*2)'),
+    ("=IFNA(_xlfn.XLOOKUP(1,A1:A3,B1:B3),SWITCH(A1,1,2))", "=_xlfn.IFNA(_xlfn.XLOOKUP(1,A1:A3,B1:B3),_xlfn.SWITCH(A1,1,2))"),
+    ("=LET(a,1,b,LET(c,a+1,c*a),a+b)", "=_xlfn.LET(_xlpm.a,1,_xlpm.b,_xlfn.LET(_xlpm.c,_xlpm.a+1,_xlpm.c*_xlpm.a),_xlpm.a+_xlpm.b)"),
+    ('=LET(a,"it\'s (one",a)&TEXTJOIN(",",TRUE,A1:A3)', '=_xlfn.LET(_xlpm.a,"it\'s (one",_xlpm.a)&_xlfn.TEXTJOIN(",",TRUE,A1:A3)'),
+    ("=SUM(a,LET(a,'a'!A1,a))+a", "=SUM(a,_xlfn.LET(_xlpm.a,'a'!A1,_xlpm.a))+a")])
+def test_the_names_inside_a_formula_get_theirs(typed, stored):
+    assert K._stored(typed) == stored and K._stored(stored) == stored
+
+
+def test_a_name_of_the_persons_own_is_no_function_of_excel():
+    from openpyxl import Workbook
+    from openpyxl.workbook.defined_name import DefinedName
+    wb = Workbook()
+    wb.defined_names["Take"] = DefinedName("Take", attr_text="_xlfn.LAMBDA(_xlpm.x,_xlpm.x*2)")
+    wb.active["A1"], wb.active["A2"] = "=TAKE(5)", "=DROP(B1:B9,1)"
+    K.finish(wb)
+    assert [wb.active[c].value for c in ("A1", "A2")] == ["=TAKE(5)", "=_xlfn.DROP(B1:B9,1)"]
+
+
+@needs_office
+def test_newer_functions_are_worked_out_wherever_they_stand(tmp_path):
+    """QUARTILE.INC and TEXTJOIN gave #NAME?, and save() said nothing (31 Dec 2026)."""
+    from openpyxl.formatting.rule import FormulaRule
+    from openpyxl.worksheet.formula import ArrayFormula
+    b = K.Book(small=True)
+    b.periods([2026, 2027])
+    s = b.sheet("List", "List")
+    t = s.table(["Name", "Figure"], [["a", 1], ["b", 2], ["c", 4]])
+    s.lines([("Best", "=MAXIFS(" + t.at("Figure") + "," + t.at("Name") + ',"b")')])
+    s.table(["Name", "Now"], [["Quartile", "=QUARTILE.INC(" + t.at("Figure") + ",1)"], ['=CONCAT("al","l")', '=TEXTJOIN(",",TRUE,' + t.at("Name") + ")"], ["None", "=IFNA(NA(),7)"]])
+    ws = b.wb.create_sheet("Hand")
+    ws["A1"], ws["A2"] = "=IFS(1>2,1,TRUE,5)", ArrayFormula("A2", "=STDEV.S(List!B4:B6)")
+    ws.conditional_formatting.add("A1", FormulaRule(formula=["XOR(TRUE,FALSE)"], font=K.Font(bold=True)))
+    assert b.save(tmp_path / "a.xlsx") == []
+    b.save(tmp_path / "b.xlsx")
+    one, two = (load_workbook(tmp_path / n) for n in ("a.xlsx", "b.xlsx"))
+    assert [[c.value for c in r] for r in one["List"]] == [[c.value for c in r] for r in two["List"]] and one["List"].column_dimensions["B"].width == two["List"].column_dimensions["B"].width
+    assert [r.formula for a in one["Hand"].conditional_formatting for r in a.rules] == [["_xlfn.XOR(TRUE,FALSE)"]]
+    wb = D.worked(tmp_path / "a.xlsx")
+    got = {row[0].value: row[1].value for row in wb["List"].iter_rows(max_col=2)}
+    assert (got["Quartile"], got["all"], got["None"], got["Best"]) == (1.5, "a,b,c", 7, 2) and wb["Hand"]["A1"].value == 5 and round(wb["Hand"]["A2"].value, 4) == 1.5275
