@@ -108,6 +108,11 @@ def test_a_raised_note_mark_on_a_slide_is_no_part_of_the_figure(tmp_path):
     assert T.extract([tmp_path / "a.pptx"]).tables[0].rows == ROWS
 
 
+def test_only_the_mark_goes_and_a_power_of_ten_stays():
+    assert [T._noted(x) for x in ("10,602\u00b9\u00b2", "\u00b3450", "10\u00b3", "(75)\u00b2", "450 m\u00b2", "2025")] == [
+        ("10,602", "12"), ("450", "3"), ("10\u00b3", ""), ("(75)", "2"), ("450 m\u00b2", ""), ("2025", "")]
+
+
 def test_a_raised_two_of_square_metres_stays_with_its_letter(tmp_path):
     D.word(tmp_path / "a.docx", "Areas", [["Shop", "Area", "Rent"], ["Maadi", "450 m²", "10³"], ["Giza", "380 m²", "20"], ["Tanta¹", "90 m²", "30"]])
     rows = _sheet(tmp_path, T.extract([tmp_path / "a.docx"]))[0]

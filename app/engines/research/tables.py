@@ -75,7 +75,7 @@ _MARKS = rf"(?:[{''.join(sorted(set(_UP.values())))}][,\u060c]?\s?)+"
 def _noted(t: str) -> tuple[str, str]:
     """(a printed cell without the note mark beside its figure, the mark): "450\u00b9" is ("450", "1"). 10\u00b3 is a power and stays."""
     m = re.search(rf"(?<=[\d)%\u066a])\s?({_MARKS})$", t) or re.match(rf"({_MARKS})(?=[(\d$\u20ac\u00a3-])", t)
-    if not m or re.match(r"10\D", t):
+    if not m or re.fullmatch(rf"10{_MARKS}", t):
         return t, ""
     return (t[:m.start()] + t[m.end():]).strip(), unicodedata.normalize("NFKC", m[1]).strip(" ,()")
 
