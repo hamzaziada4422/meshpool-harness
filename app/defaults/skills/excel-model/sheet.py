@@ -40,9 +40,10 @@ from urllib.parse import quote as escaped
 
 from openpyxl import Workbook, load_workbook
 from openpyxl.formatting.rule import CellIsRule
+from openpyxl.formula import Tokenizer
 from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 from openpyxl.styles.numbers import is_date_format
-from openpyxl.utils import column_index_from_string
+from openpyxl.utils import FORMULAE, column_index_from_string
 from openpyxl.utils import get_column_letter as letter
 from openpyxl.worksheet.hyperlink import Hyperlink
 
@@ -86,6 +87,24 @@ class Source(str):
 def _said(v):
     """Words out of a document: they stay words, also when they start with "="."""
     return Source(v) if isinstance(v, str) and v.startswith("=") else v
+
+
+def _label(v, names=(), wb=None):
+    """A row's name or a heading. It stays words, also when it starts with "=", unless it can only be meant as a formula: it reads a cell or a named
+    column, or calls a function, and leads nowhere outside the workbook."""
+    if not _live(v):
+        return v
+    text = re.sub(r"\[([^\[\]]+)\]", lambda m: "A1" if m[1] in names else m[0], v)
+    given = {n.casefold() for n in wb.defined_names} if wb else set()
+    try:
+        parts = Tokenizer(text).items
+    except Exception:                                                          # a text that isn't built like a formula
+        return Source(v)
+    calls = [p.value.rstrip("(").upper() for p in parts if p.type == "FUNC" and p.subtype == "OPEN"]
+    reads = [p.value for p in parts if p.type == "OPERAND" and p.subtype == "RANGE"]
+    meant = (calls or reads) and all(c in FORMULAE or c.startswith("_XL") for c in calls) and all(_CELLS.fullmatch(r) and "|" not in r or r.casefold() in given for r in reads)
+    out = calls and any(re.search(r"://|\\\\|mailto:", p.value, re.I) for p in parts if p.subtype == "TEXT")
+    return v if meant and not out else Source(v)
 
 
 def _live(v):
@@ -144,6 +163,10 @@ class Book:
         s = Source(f"{self._t('Assumption')}: {str(why or '').strip()}")
         s.bare = not str(why or "").strip()
         return s
+
+    def words(self, text):
+        """Words out of a document for any cell of a table: never a formula, also when they start with "="."""
+        return Source(text)
 
     def cite(self, cell, source):
         """Writes a source into a cell of a sheet made by hand, with its link."""
@@ -348,7 +371,7 @@ class Sheet:
             for k, x in enumerate(v):
                 if isinstance(x, str) and x.startswith("="):
                     v[k] = re.sub(r"\[([^\[\]]+)\]", lambda m: self._named(m[1], lead + k + 1, own, it[0]), x)
-            rows.append([it[0]] + ([it[3] if len(it) > 3 else ""] if self.book.units else []) + v)
+            rows.append([_label(it[0])] + ([it[3] if len(it) > 3 else ""] if self.book.units else []) + v)
         t = self.table([self.book._t("Line")] + [self.book._t("Unit") if any(len(it) > 3 and it[3] for it in items) else ""] * self.book.units + when, rows, title=title, mark=mark, formats=dict.fromkeys(when, "#,##0"))
         t.over = True
         for i, (it, row) in enumerate(zip(items, rows)):
@@ -370,9 +393,9 @@ class Sheet:
         return t
 
     def _named(self, name, col, own, line):
-        if "!" in name:
-            return self.book._line(name, col) or f"[{name}]"             # a tab that comes later: save() fills it in
         got = self._cell(name, col, own=own)
+        if not got and "!" in name:
+            return self.book._line(name, col) or f"[{name}]"             # a tab that comes later: save() fills it in
         if not got and name not in self.book.when and not re.search(r"^\d+$|\.xl\w+$", name):
             raise KeyError(f"{line}: there is no line {name!r} on {self.ws.title}; there are {[*own, *self.named][:20]}")
         return got or f"[{name}]"
@@ -427,7 +450,7 @@ class Sheet:
         if set(info) - {it[0] for it in items}:
             raise KeyError(f"info names {sorted(set(info) - {it[0] for it in items})}, the inputs are {[it[0] for it in items]}")
         n = len(self.book.faults)
-        self.table(["Input", "Value", "Source"], [[it[0], it[1], (it[3] if len(it) > 3 else "") or ""] for it in items], title=title)
+        self.table(["Input", "Value", "Source"], [[_label(it[0]), it[1], (it[3] if len(it) > 3 else "") or ""] for it in items], title=title)
         for i, it in enumerate(items):
             if it[0] in info:                                                  # said beside the figure, for whoever wonders what it moves
                 c = self.ws.cell(self.tables[-1].first + i, 3)
@@ -454,7 +477,7 @@ class Sheet:
         for it in items[:own]:
             if (why := _dead(self.book.wb, it[1], it[2] if len(it) > 2 else 0)):
                 self.book.faults.append(f'{self.ws.title}: "{it[0]}" can\'t fail, {why}: compare it with a figure that comes from elsewhere')
-        rows = [["All checks", None, None, None, None]] + [[it[0], it[1], it[2] if len(it) > 2 else 0, "=[Found]-[Should be]", None] for it in items]
+        rows = [["All checks", None, None, None, None]] + [[_label(it[0]), it[1], it[2] if len(it) > 2 else 0, "=[Found]-[Should be]", None] for it in items]
         t = self.table(["Check", "Found", "Should be", "Difference", "Result"], rows, title=title, mark=["All checks"],
                        formats=dict.fromkeys(("Found", "Should be", "Difference"), '#,##0.00;-#,##0.00;"-"'))
         for r, it in zip(range(t.first + 1, t.last + 1), items):
@@ -473,6 +496,7 @@ class Sheet:
         words, shares and multiples are not."""
         ws, header = self.ws, [str(h) for h in header]
         rows = [[WORDS.get(v, v) if isinstance(v, str) and not isinstance(v, Source) else v for v in r] + [None] * (len(header) - len(r)) for r in rows]
+        rows = [[_label(r[0], header, self.book.wb), *r[1:]] for r in rows]
         if any(len(r) > len(header) for r in rows):
             raise ValueError(f"a row has {max(map(len, rows))} cells for {len(header)} columns: {header}")
         formats = {str(k): _excel(v) for k, v in (formats or {}).items()}
@@ -488,11 +512,15 @@ class Sheet:
         for c, name in enumerate(header):
             if total and c and kinds[c] == "words" and (odd := [r[c] for r in rows if isinstance(r[c], str) and r[c]]) and sum(type(r[c]) in (int, float) for r in rows) >= len(odd):
                 self.book.faults.append(f'{ws.title}: "{name}" has words among its figures ({_list([repr(str(w)) for w in odd], 3)}), so it gets no total: take them out of the column, or write the total yourself')
-            x = ws.cell(top, c + 1, name)
+            x = ws.cell(top, c + 1)
+            if isinstance(_label(name, header, self.book.wb), Source):
+                _words(x, name)
+            else:
+                x.value = name
             x.font, x.fill = self._font(bold=True, color=self.book.main), PatternFill("solid", fgColor=self.book.tint)
             x.alignment = Alignment(horizontal=self._way(kinds[c]), vertical="center", wrap_text=True, indent=self._in(kinds, c))
             x.border = Border(bottom=strong)
-        body = rows + ([[total] + [None] * (len(header) - 1)] if total else [])
+        body = rows + ([[_label(total)] + [None] * (len(header) - 1)] if total else [])
         for i, r in enumerate(body):
             at, last = first + i, bool(total) and i == len(body) - 1
             for c, v in enumerate(r):
