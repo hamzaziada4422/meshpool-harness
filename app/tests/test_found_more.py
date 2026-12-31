@@ -341,3 +341,12 @@ def test_the_run_record_hides_the_addresses_it_hid():
     for _ in range(20000):
         s = "".join(r.choice(["a", "b1", ".", "@", "-", "_", " ", "com", "x@y.co", "é", "+", "ن"]) for _ in range(r.randint(1, 12)))
         assert R._EMAIL.sub(lambda m: "[email]" if m[1] else m[0], s) == old.sub("[email]", s), s
+
+
+def test_the_deck_guide_for_other_agents_imports_what_it_tells_them_to_call(monkeypatch):
+    """"help(Page.table) answers for one", and only Deck was imported: Claude Code or Codex got a NameError."""
+    from meshpool_harness import chat_text as CHAT
+    monkeypatch.setattr(CHAT, "company_look", lambda: "")
+    way = CHAT.deck_way()
+    line = re.search(r"from deck import ([\w, ]+?)\s*(?:#|$)", way, re.M)
+    assert line and set(re.findall(r"help\((\w+)", way)) <= set(line[1].split(", ")), line
