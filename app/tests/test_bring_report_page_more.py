@@ -338,7 +338,7 @@ def test_the_sentences_are_there_in_both_languages():
     en, ar = (json.loads((strings / f"{x}.json").read_text(encoding="utf-8")) for x in ("en", "ar"))
     import re
     keys = set(re.findall(r'say\("(newpage\.\w+)"', Path(PP.__file__).read_text(encoding="utf-8")))
-    assert len(keys) == 10
+    assert len(keys) == 11
     for k in keys:
         assert set(re.findall(r"\{(\w+)\}", en[k])) == set(re.findall(r"\{(\w+)\}", ar[k])) and "—" not in en[k] + ar[k], k
     said = PP.words(PP.Put(Path("a (updated).pdf"), [3], signed=True), "a.pdf", "", True)
@@ -407,3 +407,61 @@ def test_a_wish_for_the_slides_there_are_is_no_new_slide(text):
 def test_a_slide_wished_for_is_a_new_one(text):
     from meshpool_harness import office_intent as OI
     assert OI.new_slides(text)
+
+
+# ---------------------------------------------------------------- what stands at the edge of every page (review round 3)
+def _with_edge(p, draw, n=5, size=(612, 792)):
+    from reportlab.pdfgen import canvas
+    c = canvas.Canvas(str(p), pagesize=size)
+    for i in range(n):
+        c.saveState()
+        draw(c, i)
+        c.restoreState()
+        c.setFont("Helvetica", 10)
+        for k in range(12):
+            c.drawString(54, size[1] - 80 - 14 * k, f"The group met covenant {i}{k} in the quarter and drew EGP 120m of the new line")
+        c.setFont("Helvetica", 8)
+        c.drawString(54, 30, "Delta Holding | Confidential")
+        c.drawRightString(size[0] - 54, 30, f"{i + 1} of {n}")
+        c.showPage()
+    c.save()
+    return p
+
+
+def _band(c, i):
+    c.setFillColorRGB(0.48, 0.12, 0.24)
+    c.rect(0, 770, 612, 22, stroke=0, fill=1)
+    c.setLineWidth(1.5)
+    c.setStrokeColorRGB(0.48, 0.12, 0.24)
+    c.line(54, 44, 558, 44)
+
+
+def _logo(c, i):
+    c.setFillColorRGB(0.1, 0.4, 0.5)
+    c.circle(560, 765, 14, stroke=0, fill=1)
+
+
+@pytest.mark.parametrize("draw, there, said_so", [
+    (_band, True, False), (_logo, False, True), (lambda c, i: None, True, False),
+    (lambda c, i: i % 2 and _band(c, i), True, False)], ids=["a band", "a logo", "nothing", "on some pages only"])
+def test_a_band_on_every_page_is_on_the_new_one_and_a_logo_is_said_to_be_missing(proj, draw, there, said_so):
+    _with_edge(proj / "a.pdf", draw)
+    said = _put(proj, "a.pdf", 3)[2]
+    assert ("logo or strip at the edge" in said) is said_so, said
+    with PL.document(proj / "a (updated).pdf") as doc:
+        old, new = (PL.page_array(doc[i], scale=0.5).copy().astype(int) for i in (2, 3))
+    if draw is _band:
+        assert abs(old[4, 100] - new[4, 100]).max() < 6 and new[4, 100].min() < 100, "the band at the top"
+        assert abs(old[368:378, 100] - new[368:378, 100]).max() < 60 and new[368:378, 100].min() < 160, "the rule over the foot"
+    else:
+        assert new[4, 100].min() > 250
+
+
+def test_a_band_on_a_turned_page_is_said_to_be_missing(proj):
+    from pypdf import PdfReader, PdfWriter
+    _with_edge(proj / "flat.pdf", _band, size=(612, 792))
+    w = PdfWriter(clone_from=PdfReader(str(proj / "flat.pdf")))
+    for p in w.pages:
+        p.rotate(90)
+    w.write(str(proj / "t.pdf"))
+    assert "logo or strip at the edge" in _put(proj, "t.pdf", 2)[2]

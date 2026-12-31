@@ -2424,6 +2424,7 @@
  "newpage.signed": "{name} is signed: the signature no longer holds in the copy, so the copy has to be signed again. The original keeps its signature.",
  "newpage.unclear": "It isn't clear whether {name} is slides or a report, so a page was put in and nothing else was touched. {why}",
  "newpage.numbers": "The page numbers printed on the other pages did not change, so the new page has none.",
+ "newpage.without": "The logo or strip at the edge of the other pages is not on the new page.",
  "convert.stopped": "Stopped, so no deck was made from the PDF.",
  "convert.no_room": "The deck was not saved: {name} could not be written. Check that the disk is not full, that the folder can be written to and that the file is not open in another program.",
  "convert.unreadable": "{name} could not be read. Check that it is still there and that you are allowed to open it.",

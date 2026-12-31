@@ -3950,7 +3950,7 @@ def _page_into(markdown: str, filename: str | None, title: str | None, into: str
             return _err(e, "make_pdf", "No page was put in: ") + f". {src.name} is as it was.", True
     if not again:
         mine.append((str(src), head, out, own))
-    lines = [f"Saved the PDF: {out}{said.split(str(page), 1)[-1]}", f"Tell the user: {PP.words(got, own, kind.why if kind.kind == 'unclear' else '', look.numbered)}"]
+    lines = [f"Saved the PDF: {out}{said.split(str(page), 1)[-1]}", f"Tell the user: {PP.words(got, own, kind.why if kind.kind == 'unclear' else '', look.numbered, PP.lacks(src, out, got.pages[0]))}"]
     if after in (None, "") and n > 1:
         lines.append(f"`after` was not given, so it went to the end, behind page {n}. If it belongs elsewhere (a contract ends with its signatures), call make_pdf again "
                      "with the same text and after.")

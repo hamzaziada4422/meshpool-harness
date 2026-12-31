@@ -56,10 +56,21 @@ class Look:
     running: list = field(default_factory=list)       # lines that stand on every page: a name at the top, "Confidential" below
     numbered: bool = False                            # page numbers are printed on the pages
     unit: float = 1.0                                 # /UserUnit of the page beside it
+    bands: list = field(default_factory=list)         # (left, bottom, right, top, "#7A1F3D", a drawn line or not): plain strips and rules that stand at the edge of every page
 
     def draw_running(self, canv, font: str) -> None:
         from reportlab.lib.colors import HexColor
         from meshpool_harness.agent.doc_pdf import _draws
+        for a, b, c, d, ink, drawn in self.bands:
+            canv.saveState()
+            if drawn:                                 # as a line again: a filled box of its size looks a little thicker on a screen
+                canv.setStrokeColor(HexColor(ink))
+                canv.setLineWidth(min(c - a, d - b))
+                canv.line(*((a, (b + d) / 2, c, (b + d) / 2) if c - a > d - b else ((a + c) / 2, b, (a + c) / 2, d)))
+            else:
+                canv.setFillColor(HexColor(ink))
+                canv.rect(a, b, c - a, d - b, stroke=0, fill=1)
+            canv.restoreState()
         for x in self.running:
             use = (font + "-Bold" if x.bold and font == "Helvetica" else "Times-Bold" if x.bold and font == "Times-Roman" else font)
             if not all(_draws(use, ch) for ch in x.text):
@@ -167,7 +178,7 @@ def look_at(pdf, after: int) -> Look:
         n = len(doc)
         beside = min(max(after - 1, 0), n - 1)
         near = sorted(range(n), key=lambda i: (abs(i - beside), i))[:12]
-        pages, size, aside = {}, (595.0, 842.0), (0, [])
+        pages, size, aside, strips = {}, (595.0, 842.0), (0, []), {}
         for i in near:
             page = doc[i]
             try:
@@ -179,6 +190,7 @@ def look_at(pdf, after: int) -> Look:
                 lines = _lines(page)
                 if lines or i == beside:
                     pages[i] = lines
+                    strips[i] = _strips(page)
                 if i == beside and not lines:         # its text lies on its side: the type is taken from it all the same
                     for more in (90, 180, 270):
                         if len(found := _lines(page, more)) > len(aside[1]):
@@ -196,12 +208,88 @@ def look_at(pdf, after: int) -> Look:
     except Exception as e:  # noqa: BLE001 - a page can still go in, in the usual type
         _note(e, "pdf_page.look_at")
         got = Look(size)
+    got.bands = [x for x in strips.get(beside, []) if len(strips) > 1 and sum(any(_one(x, y) for y in o) for o in strips.values()) >= max(2, 0.6 * len(strips))][:12]
     w, h = size
     left, top, right, bottom = got.margins
     left, right = (min(max(x, 18.0), w * 0.24) for x in (left, right))
     top, bottom = (min(max(x, 18.0), h * 0.24) for x in (top, bottom))
     got.margins = (left, top, right, bottom)
     return got
+
+
+def _strips(page) -> list:
+    """The plain one-coloured rectangles at the edges of an upright page, clear of its text: a band at the top, a rule over the foot."""
+    import ctypes
+
+    import pypdfium2.raw as raw
+
+    from meshpool_harness import pdfium_lock as PL
+    if page.get_rotation():
+        return []
+    cl, cb, cr, ct = page.get_cropbox()
+    w, h, out = cr - cl, ct - cb, []
+    for at, o in enumerate(page.get_objects(filter=[raw.FPDF_PAGEOBJ_PATH], max_depth=1)):
+        if at > 2000 or len(out) > 40:
+            break
+        fill, stroke, rgba = ctypes.c_int(), ctypes.c_int(), [ctypes.c_uint() for _ in range(4)]
+        n = raw.FPDFPath_CountSegments(o.raw)
+        if not raw.FPDFPath_GetDrawMode(o.raw, fill, stroke) or not 2 <= n <= 6 or any(
+                raw.FPDFPathSegment_GetType(raw.FPDFPath_GetPathSegment(o.raw, k)) == raw.FPDF_SEGMENT_BEZIERTO for k in range(n)):
+            continue
+        a, b, c, d = PL.obj_bounds(o)
+        if not fill.value:                            # the box of a drawn line is its width wider on every side
+            if raw.FPDFPageObj_GetDashCount(o.raw) > 0:
+                continue
+            half = min(c - a, d - b) / 2
+            a, b, c, d = (a + half, b + half / 2, c - half, d - half / 2) if c - a > d - b else (a + half / 2, b + half, c - half / 2, d - half)
+        a, b, c, d = max(a - cl, 0), max(b - cb, 0), min(c - cl, w), min(d - cb, h)
+        thin = min(c - a, d - b)
+        if not (raw.FPDFPageObj_GetFillColor if fill.value else raw.FPDFPageObj_GetStrokeColor)(o.raw, *rgba) or rgba[3].value < 250 or not fill.value and (not stroke.value or thin > 6):
+            continue
+        if n < 4 and thin > 6 or thin <= 0 or not (b > 0.86 * h or d < 0.14 * h or c < 0.08 * w or a > 0.92 * w):       # a triangle, or something among the text
+            continue
+        out.append((a, b, c, d, "#%02X%02X%02X" % tuple(v.value for v in rgba[:3]), not fill.value))
+    return out
+
+
+def _one(x: tuple, y: tuple) -> bool:
+    return x[4:] == y[4:] and all(abs(p - q) < 1.5 for p, q in zip(x[:4], y[:4]))
+
+
+def lacks(pdf, out, page: int) -> bool:
+    """Whether something stands at the edge of all the old pages near it that the new page (its number, from 1) has not: a logo, a drawn
+    band. Lines of text are compared by look_at."""
+    import numpy as np
+
+    from meshpool_harness import pdfium_lock as PL
+    try:
+        with PL.document(out) as doc:
+            size = doc[page - 1].get_size()
+            new = PL.page_array(doc[page - 1], scale=0.5).copy()
+        old, words = [], np.zeros(new.shape[:2], bool)
+        with PL.document(pdf) as doc:
+            for i in sorted(range(len(doc)), key=lambda i: (abs(i - page + 1.5), i))[:12]:
+                p = doc[i]
+                if len(old) < 4 and all(abs(a - b) < 2 for a, b in zip(p.get_size(), size)):
+                    old.append(PL.page_array(p, scale=0.5).copy())
+                    for x in _lines(p):
+                        words[max(0, int((size[1] - x.base - 1.1 * x.size) / 2) - 1):int((size[1] - x.base + 0.4 * x.size) / 2) + 2, max(0, int(x.left / 2) - 1):int(x.right / 2) + 2] = True
+                p.close()
+        if len(old) < 2 or any(o.shape != new.shape for o in old):
+            return False
+        old = [o.reshape(*o.shape[:2], -1).astype("int16") for o in old]
+        new = new.reshape(*new.shape[:2], -1).astype("int16")
+        same = np.all([np.abs(o - old[0]).max(axis=2) < 8 for o in old[1:]], axis=0) & ~words
+        ground = np.median(old[0].reshape(-1, old[0].shape[2]), axis=0)
+        same &= np.abs(old[0] - ground).max(axis=2) > 24                                   # where the old pages are bare, the new one may have its text
+        gone = np.where(same, np.abs(new - old[0]).max(axis=2), 0)
+        h, w = gone.shape
+        gone[int(0.14 * h):int(0.86 * h), int(0.08 * w):int(0.92 * w)] = 0                 # its own text stands there
+        h, w = h // 4 * 4, w // 4 * 4
+        return int((gone[:h, :w].reshape(h // 4, 4, w // 4, 4).mean(axis=(1, 3)) > 24).sum()) >= 3
+    except Exception as e:  # noqa: BLE001 - only a remark
+        _note(e, "pdf_page.lacks")
+        return False
 
 
 def _edges(lines: list, h: float) -> tuple[list, list]:
@@ -509,7 +597,7 @@ def _labels(w, r, after: int, k: int, n: int) -> None:
 
 
 # ---------------------------------------------------------------- what the person hears
-def words(got: Put, src: str, unclear: str = "", numbered: bool = False) -> Said:
+def words(got: Put, src: str, unclear: str = "", numbered: bool = False, without: bool = False) -> Said:
     """What was done and what no longer holds, in plain sentences."""
     first = got.pages[0]
     out = [say("newpage.one", f"The new page is page {first} of {got.path.name}. All other pages are as they were, and {src} itself was not changed.",
@@ -524,4 +612,6 @@ def words(got: Put, src: str, unclear: str = "", numbered: bool = False) -> Said
                        name=src, why=unclear))
     if numbered:
         out.append(say("newpage.numbers", "The page numbers printed on the other pages did not change, so the new page has none."))
+    if without:
+        out.append(say("newpage.without", "The logo or strip at the edge of the other pages is not on the new page."))
     return join(" ", out)
