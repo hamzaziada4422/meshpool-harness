@@ -1668,7 +1668,8 @@ def _shrink_args(messages: list, keep: int = 200) -> None:
 
 def _shrink_context(messages: list, limit: int, hard: bool = False, keep_images: int = 0) -> None:
     """Make the conversation fit: elide older tool outputs, keeping fewer recent ones verbatim until it is under
-    `limit`, then shorten long tool-call arguments. hard (the endpoint said the request is over the model's context):
+    `limit`, then shorten long tool-call arguments. The results of the step just run stay whole (_compact): the model
+    has not read them. hard (the endpoint said the request is over the model's context):
     all of that at once, whatever the size, keeping only the outputs of the latest step."""
     if hard:
         last = max((i for i, m in enumerate(messages) if m.get("role") == "assistant"), default=-1)

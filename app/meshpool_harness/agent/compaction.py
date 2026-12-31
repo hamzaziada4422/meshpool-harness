@@ -24,7 +24,7 @@ import os
 import re
 from pathlib import Path
 
-from meshpool_harness.core.loop import fact_lines
+from meshpool_harness.core.loop import fact_lines, unread_from
 
 KEEP_RECENT = 10                 # messages kept word for word at the end
 MAX_LOG = 60_000                 # characters of older steps shown to the summariser
@@ -127,7 +127,8 @@ _FACT_HEADS = ("Files changed: ", "Commands run: ", "Commands that failed: ", "P
 
 def split(messages: list, keep_recent: int = KEEP_RECENT, min_middle: int = 5):
     """(head, middle, tail) or None when there is nothing worth summarising. The tail never starts on a tool result,
-    so every tool result in it still has the assistant call that asked for it."""
+    so every tool result in it still has the assistant call that asked for it. Results the model has not read yet stay
+    in the tail with their call, also when a note of meshpool's follows a step of many calls."""
     n = len(messages)
     if n < keep_recent + min_middle + 1:
         return None
@@ -135,6 +136,9 @@ def split(messages: list, keep_recent: int = KEEP_RECENT, min_middle: int = 5):
     cands = [i for i in range(head_len, n) if messages[i].get("role") in ("user", "assistant")]
     ahead = [i for i in cands if i >= n - keep_recent]
     start = min(ahead) if ahead else (max(cands) if cands else None)
+    unread = unread_from(messages)
+    if unread < n and start is not None:
+        start = min(start, max((i for i in cands if i < unread), default=start))
     if start is None or start - head_len < min_middle:
         return None
     return messages[:head_len], messages[head_len:start], messages[start:]
