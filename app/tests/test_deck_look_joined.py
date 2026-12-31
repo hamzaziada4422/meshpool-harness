@@ -97,7 +97,7 @@ def test_the_numbers_of_the_reasons_are_no_figures(tmp_path):
 
 # ------------------------------------------------------------------------------------------------------ what the two halves say together
 @pytest.mark.parametrize("order", ["steps", "table and steps", "steps and table"])
-def test_that_steps_may_be_shown_mirrored_is_said_once_too(tmp_path, order):
+def test_a_table_that_may_be_shown_mirrored_is_said_once_and_steps_never_are(tmp_path, order):
     d = Deck(rtl=True)
     for what in order.split(" and "):
         p = d.page("ثلاث خطوات قبل الإغلاق في يونيو", source="تقرير الإدارة")
@@ -105,7 +105,11 @@ def test_that_steps_may_be_shown_mirrored_is_said_once_too(tmp_path, order):
             p.steps(p.body, ("12 مايو", "الاتصال بالبنك", "المدير المالي"), ("20 مايو", "إبلاغ الموظفين", "المدير العام"), ("10 يونيو", "نقل المخزون", "مدير العمليات"))
         else:
             p.table(p.body, [["البند", "2025", "2026"], ["الإيجار", "5.0", "6.0"], ["الخسارة", "5.2", "9.1"]], title="ليدز، مليون يورو")
-    assert sum("mirrored" in r for r in save(d, tmp_path / "a.pptx", every=True)[1]) == 1
+    remarks = save(d, tmp_path / "a.pptx", every=True)[1]
+    assert sum("mirrored" in r for r in remarks) == (order != "steps")
+    at = order.split(" and ").index("steps")                 # the kit turns the columns of the steps itself: the first stands on the right in every picture
+    row = [c.text_frame.text for c in list(tables(opened(tmp_path / "a.pptx").slides[at])[0].rows)[-3].cells]
+    assert row == ["المدير المالي", "الاتصال بالبنك", "12 مايو"]
 
 
 def test_a_scatter_whose_axes_say_what_they_measure_needs_no_title(tmp_path):
