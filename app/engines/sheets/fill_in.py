@@ -8,7 +8,9 @@ opening. Every other part (charts, macros, dropdowns, custom parts) stays byte f
 date, so that a preview doesn't show the old ones. A formula, a label or a stray cell is never written over: it is named with the reason."""
 from __future__ import annotations
 
+import contextlib
 import datetime as _dt
+import gc
 import os
 import re
 import zipfile
@@ -28,6 +30,18 @@ from meshpool_harness import numnorm as N, xl_values as XV
 
 KINDS = {".xlsx": "sheet", ".xlsm": "sheet.macroEnabled", ".xltx": "template", ".xltm": "template.macroEnabled"}
 WIDE = 4000                               # a range of more cells than this names no blank cell to fill
+
+
+@contextlib.contextmanager
+def _steady():
+    """Without looking for garbage among a million cells that are all still needed: that took a third of the time."""
+    on = gc.isenabled()
+    gc.disable()
+    try:
+        yield
+    finally:
+        if on:
+            gc.enable()
 
 
 # ------------------------------------------------------------------------------------------------ what there is to fill
@@ -217,6 +231,7 @@ class Template:
         return k, value, ""
 
 
+@_steady()
 def read(path) -> dict:
     """The cells of a template that are there to be filled, with what each of them is."""
     t = Template(path)
@@ -263,6 +278,7 @@ def told(got: dict) -> str:
 
 
 # --------------------------------------------------------------------------------------------------------- filling it
+@_steady()
 def write(path, values: dict, out, labels: dict | None = None, sources: dict | None = None, check: bool = True) -> dict:
     """The template with the values written in and nothing else touched. labels: {cell: new words} for titles, names and typed years. sources:
     {cell: words}: they go into the template's own source column, or come back under "sources" to be told. check=False: without the recalculation;

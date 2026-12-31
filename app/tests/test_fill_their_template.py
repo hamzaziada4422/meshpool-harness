@@ -278,3 +278,17 @@ def test_a_first_line_that_rises_is_a_line_and_no_heading(tmp_path):
     assert [x["cell"] for x in F.read(src)["fill"]] == ["Report!B2", "Report!C2", "Report!D2"]
     F.write(src, {"Report!C2": 115}, str(tmp_path / "out.xlsx"))
     assert load_workbook(tmp_path / "out.xlsx")["Report"]["C2"].value == 115
+
+
+def test_the_search_for_garbage_is_on_again_afterwards(tmp_path, monkeypatch):
+    """It is off while a workbook is held, which took a third of the time with a million cells."""
+    import gc
+    from engines.sheets import fill_in as F
+    seen, real = [], F.Template
+    monkeypatch.setattr(F, "Template", lambda p: seen.append(gc.isenabled()) or real(p))
+    F.write(template(tmp_path / "t.xlsx"), {"Plan!C4": 5000}, str(tmp_path / "out.xlsx"), check=False)
+    assert gc.isenabled()
+    with pytest.raises(ValueError):
+        F.read(tmp_path / "t.txt")
+    assert gc.isenabled()
+    assert seen == [False, False]
