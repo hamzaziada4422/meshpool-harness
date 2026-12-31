@@ -38,3 +38,51 @@ def test_a_true_nothing_stays_a_nothing(tmp_path):
     slide, faults, _ = _exhibit(tmp_path, "bars", YEARS, {"Value": [0, 21, 24, 27]})
     assert faults == [] and [f for _, f in items(_prs(slide))] == ["0", "21", "24", "27"]
 
+
+# -------------------------------------------------------------------------------------------------------- shares of a whole
+def test_shares_that_were_given_as_shares_stay_as_they_are_with_their_rounding(tmp_path):
+    given = {"Rent": [30.1, 33.3, 25], "Staff": [50, 33.3, 25], "Energy": [20, 33.3, 50]}                                  # 100.1, 99.9 and 100
+    slide, faults, remarks = _exhibit(tmp_path, "bars", YEARS[:3], given, title="Mix of cost", stacked="100%")
+    assert (faults, remarks) == ([], []) and dict(real_series(charts(slide)[0])) == given
+    assert sorted(f for _, f in items(_prs(slide))) == sorted(f"{v:.1f}%" for vs in given.values() for v in vs)          # and no total of 100.1%
+    slide, faults, _ = _exhibit(tmp_path, "bars", YEARS[:2], {"Rent": [0.29, 0.4], "Staff": [0.71, 0.6]}, title="Share of cost, %", stacked="100%", fmt="0%")
+    assert faults == [] and dict(real_series(charts(slide)[0])) == {"Rent": [0.29, 0.4], "Staff": [0.71, 0.6]} and [f for _, f in items(_prs(slide))] == ["29%", "40%", "71%", "60%"]
+
+
+def test_a_part_that_never_changes_is_a_part_of_the_whole_and_no_limit(tmp_path):
+    slide, faults, _ = _exhibit(tmp_path, "bars", YEARS, {"Rent": [30, 30, 30, 30], "Staff": [50, 48, 45, 41], "Energy": [20, 22, 25, 29]}, title="Share of cost, %", stacked="100%")
+    chart = charts(slide)[0]
+    assert faults == [] and len(chart._chartSpace.findall(".//" + qn("c:barChart") + "/" + qn("c:ser"))) == 3 and chart._chartSpace.find(".//" + qn("c:lineChart")) is None
+
+
+@pytest.mark.parametrize("fmt", ["", "0", "0.0", "0%", '0"%"', "EUR 0.0m", "#,##0"])
+def test_shares_are_never_written_as_money(tmp_path, fmt):
+    slide, faults, _ = _exhibit(tmp_path, "bars", ["2022", "2023"], {"Rent": ["EUR 3m", "EUR 4m"], "Staff": ["EUR 9m", "EUR 4m"]}, title="Share of cost, %", stacked="100%", fmt=fmt)
+    got = [plain(i.shown) for i in _slide_items(_prs(slide))]
+    assert faults == [] and [re.sub(r"\.0|%", "", g) for g in got] == ["25", "50", "75", "50"], got
+    assert {i.unit for i in _slide_items(_prs(slide))} == {"%"}
+
+
+def test_twelve_parts_and_a_wrong_length_and_one_part(tmp_path):
+    many = {f"Part {c}": [i + 1.0, 14.0 - i, 6.0] for i, c in enumerate("ABCDEFGHIJKL")}
+    slide, _, _ = _exhibit(tmp_path, "bars", YEARS[:3], many, title="Share of cost, %", stacked="100%")
+    assert all(sum(c) == pytest.approx(100, abs=1e-6) for c in zip(*dict(real_series(charts(slide)[0])).values()))
+    with pytest.raises(ValueError, match="Rent.*4 values for 3 names"):
+        _exhibit(tmp_path, "bars", YEARS[:3], {"Rent": [1, 2, 3, 4], "Staff": [1, 2, 3]}, title="Share of cost, %", stacked="100%")
+    slide, faults, _ = _exhibit(tmp_path, "bars", ["Rent", "Staff", "Energy"], {"Share": [25, 45, 30]}, title="Share of cost, %", stacked="100%")
+    assert faults == [] and real_series(charts(slide)[0]) == [("Share", [25, 45, 30])]                                   # the bars are the parts
+
+
+def test_shares_of_a_table_with_a_total_are_traced_to_it(tmp_path):
+    from openpyxl import Workbook
+    book = Workbook()
+    for row in (["Cost by kind, EUR m", 2022, 2023, 2024], ["Rent", 3, 4, 5], ["Power", 9, 7, 6], ["Total", 12, 11, 11]):
+        book.active.append(row)
+    book.save(tmp_path / "cost.xlsx")
+    for wrong in (False, True):
+        d = Deck()
+        d.given(str(tmp_path / "cost.xlsx"))
+        p = d.page("Rent takes a larger share of the cost in each year", source="Accounts 2024")
+        p.bars(p.body, [2022, 2023, 2024], {"Rent": [3, 4, 5], "Power": [9, 7, 6 + 2 * wrong]}, title="Share of cost, %", stacked="100%")
+        save(d, tmp_path / "x.pptx")
+        assert len(d._trace.traced) == (4 if wrong else 6), d._trace.untraced

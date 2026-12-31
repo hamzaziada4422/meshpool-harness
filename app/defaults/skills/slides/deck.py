@@ -2088,6 +2088,7 @@ class Page:
     def bars(self, box, names, series, title="", fmt="", mark=(), stacked=False, across=False, split=False, highlight=None):
         """Columns, or bars lying down with across=True. series: {"Budget": [..], "Actual": [..]}; the last one is the one that
         speaks, the others are grey. A series that never changes is a limit (a covenant, a minimum) and is drawn as a dashed line.
+        stacked: True, or "100%" for the share each part has in its column, worked out here from the amounts.
         mark: up to five names to bring out: "2025", a series, or ("2025", "Rent") for one bar of a group or one part of a stack.
         With a panel on the page they get numbers, and the panel's points the same ones."""
         title, names = self._said(title), self._said(list(names))
@@ -2097,16 +2098,19 @@ class Page:
         old = highlight is not None                          # the name of mark= in the scripts of before: it takes no number
         mark = self._said(highlight if old else mark)
         self.made.append(("bars", box, {"title": title, "names": list(names), "series": dict(series), "mark": mark, "stacked": stacked, "split": split}))
+        whole = str(stacked).strip() in ("100%", "100") and len(series) > 1
+        if whole:
+            series, fmt = self._as_shares(names, series, title, fmt)
         T, fmt = XL_CHART_TYPE, fmt or _fits_all(series)
         say = fmt.format if "{" in fmt else lambda v: _say(fmt, v)
-        limits = [] if across else _limits(series)
+        limits = [] if across or whole else _limits(series)            # a part that never changes is still a part of the whole
         stacked = stacked and len(series) - len(limits) > 1           # one part is no stack: its figure stands over the bar
         kind = (T.BAR_STACKED if stacked else T.BAR_CLUSTERED) if across else (T.COLUMN_STACKED if stacked else T.COLUMN_CLUSTERED)
         asked = [n for n in series if n not in limits] + limits
         series = {**{n: v for n, v in series.items() if n not in limits}, **{_limit(n, fmt, series[n][0]): series[n] for n in limits}}
         k = len(series) - len(limits)
         heights = [sum(v or 0 for v in c) for c in zip(*list(series.values())[:k])]
-        over = stacked and not across and k > 1 and len({round(h, 6) for h in heights}) > 1 and all((v or 0) >= 0 for vs in series.values() for v in vs)
+        over = stacked and not across and not whole and k > 1 and len({round(h, 6) for h in heights}) > 1 and all((v or 0) >= 0 for vs in series.values() for v in vs)
         if over:                                         # the height of the whole stack, as a figure over it
             series["Total"] = heights
         ch = self._chart(box, kind, names, series, title, fmt)
@@ -2115,6 +2119,8 @@ class Page:
         if limits or over:
             _as_lines(ch, len(limits) + over, fmt if over else "")
         _from_zero(ch, series)
+        if whole:
+            ch.value_axis.maximum_scale = max([100 / _times_100(fmt), *heights])                    # 101 where the parts were rounded
         plot.gap_width, plot.overlap = (45 if k == 1 or stacked else 60), (100 if stacked else -5)
         peak = max((abs(v) for vs in list(series.values())[:k] for v in vs if v is not None), default=0)
         if k > 1 and not stacked and not across and any(
@@ -2163,6 +2169,27 @@ class Page:
             self._mark([" ".join(str(x) for x in (*(names[j:j + 1] if j is not None else ()), *(asked[i:i + 1] if i is not None else ()))) for j, i in marks],
                        lambda numbers: self._numbers_beside(ch, names, bars[:k], numbers, ends, plot.gap_width, say, stacked) if across else self._numbers_over(ch, names, bars, k, numbers, ends, stacked))
         return ch
+
+    def _as_shares(self, names, series, title, fmt):
+        """(the share of each part in its column, their number format). Amounts are divided by their sum; columns that add up to 100
+        (or 1) already hold shares, and those are left as they are given, with their rounding."""
+        _as_long(names, series)
+        for n, vs in series.items():
+            under = [" ".join(str(names[j]).split()) for j, v in enumerate(vs) if v is not None and v < 0][:3]
+            if under:
+                raise ValueError(f'p.bars(), "{n}" is below zero for {", ".join(under)}, and parts below zero make no whole: use stacked=True, which draws them under the line')
+        sums = [sum(v or 0 for v in c) for c in zip(*series.values())]
+        held = next((to for to in (100, 1) if any(sums) and all(abs(s - to) <= 0.011 * to for s in sums if s)), None)
+        fmt = fmt if re.fullmatch(r"#?,?#*0(?:\.0+)?(?:%|\"%\")?", fmt) else ""                  # "EUR 0.0m" is how the amounts are written
+        to = 100 / _times_100(fmt)
+        series = {n: [None if v is None or not s else float(f"{v * to / (held or s):.12g}") for v, s in zip(vs, sums)] for n, vs in series.items()}
+        said = "%" in title or "٪" in title
+        if not (held or said or _SHARE_SAID.search(" ".join([title, *map(str, series)]))):
+            self._remark(f'the chart shows the share of each part, and its title "{title[:60]}" says nothing of shares: write one such as "Share of cost, %"')
+        empty = [" ".join(str(n).split()) for n, s in zip(names, sums) if not s]
+        if empty:
+            self._remark(f"{', '.join(empty[:4])} has no amounts, so its column stays empty: leave it out, or say why")
+        return series, fmt or (_fits_all(series) if held else "0") + ("" if said else '"%"')
 
     def line(self, box, names, series, title="", fmt="", low=None, mark=(), split=False):
         """Lines over time; the last series is the one that speaks and the last point of each is labelled. A series that never
@@ -2743,6 +2770,9 @@ def _fill(par, text, size, color, bold):
                 run.font.color.rgb = color
             else:
                 run.font.color.theme_color = color
+
+
+_SHARE_SAID = re.compile(r"(?i)\b(?:shares?|per ?cent|percentage|proportions?|part|parts|anteile?|quote|quotas?|mix|split)\b|حصة|حصص|نسبة|نسب|توزيع|مئة|مائة")
 
 
 def _as_long(names, series):
