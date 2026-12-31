@@ -719,11 +719,19 @@ class _Sheet:
 class _Values:
     """The results of a workbook in memory, in the shape graph.Book reads them."""
 
-    def __init__(self, got: dict, titles):
+    def __init__(self, got: dict, wb):
+        from openpyxl.styles.numbers import is_date_format
+        from openpyxl.utils.datetime import from_excel
+        titles = wb.sheetnames
         self._by = {t: _Sheet() for t in titles}
         self.sheetnames = list(titles)
         self.worksheets = list(self._by.values())
         for (t, r, c), v in got.items():
+            if type(v) in (int, float) and v >= 1 and is_date_format(wb[t]._cells[r, c].number_format):      # =EOMONTH(B1,1) shows a date
+                try:
+                    v = from_excel(v, wb.epoch)
+                except (ValueError, OverflowError):
+                    pass
             self._by[t]._cells[r, c] = _Value(v)
 
     def __getitem__(self, title):
@@ -733,6 +741,9 @@ class _Values:
 @dataclass
 class _Value:
     value: object
+
+
+_BY_COUNT = re.compile(r"\b(?:OFFSET|INDIRECT)\s*\(", re.I)
 
 
 def worked_out(wb) -> tuple[dict, list]:
@@ -818,7 +829,7 @@ class Roll:
         self.book()
 
     def book(self) -> Book:
-        self.b = Book(self.wb, _Values(self.values, self.wb.sheetnames))
+        self.b = Book(self.wb, _Values(self.values, self.wb))
         if self.b.too_big:
             raise Refused("the workbook has more cells than can be followed one by one, so it can't be told what reads the last period")
         return self.b
@@ -1577,7 +1588,8 @@ class _More:
                     break
                 cell.value = text
                 self.values, self.unknown, self.b = was_so
-        broken = [k for k, was in held.items() if was and _verdicts(self.b, self.values).get(k) is False]
+        now = _verdicts(self.b, self.values)
+        broken = [k for k, was in held.items() if was and now.get(k) is False]
         for cell, by in self._typed_counts(n):        # "Forecast years: 5", an input the periods read
             if not broken:
                 self.told.append(f"{self.say(cell, self.label(cell))} is typed as {cell.value}, the number of periods before this one, and {self.say(by)} reads it with the number of its own period: "
@@ -1940,10 +1952,17 @@ class _More:
                         + (" and more" if len(_spans(moved)) > 12 else ""))
         if out:
             said.append("not rolled: " + ", ".join(out))
+        far = [(c, self.label(c)) for k, c in self.cells.items() for v in [_raw(c.value)] if R._is_formula(v) and _BY_COUNT.search(v) and self._reads_group(c) and self.origin(c) not in self.old]
+        if far:
+            said.append("count their way to a cell with OFFSET or INDIRECT, which a roll can't follow, so check that they read what they should: " + self._pairs({id(c): (c, n) for c, n in far}, 6))
         if self.unknown:
             said.append(f"{len(self.unknown)} formula{'s' if len(self.unknown) > 1 else ''} could not be worked out here, so look at them in Excel: "
                         + ", ".join(f"{t}!{R.name_of('col', c)}{r}" for t, r, c in self.unknown[:6]))
         return said + list(dict.fromkeys(self.told))
+
+    def _reads_group(self, cell) -> bool:
+        ps = pieces(_raw(cell.value), cell.parent.title)
+        return any(ln.title.casefold() == (ps[i].sheet or "").casefold() for i in range(1, len(ps), 2) for ln in self.group) or bool(re.search(r"\bINDIRECT\s*\(", _raw(cell.value), re.I))
 
     def _pairs(self, xs: dict, most: int = 20) -> str:
         """Returns!B4 (Exit EBITDA), Returns!C22:G26: cells next to each other as one."""

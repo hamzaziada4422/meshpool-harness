@@ -241,6 +241,24 @@ def test_a_row_for_each_period_gets_the_new_one(tmp_path, heads, labels):
     assert near(shown(p, "M", "E7"), 135) and near(shown(p, "M", "E8"), 135)
 
 
+@pytest.mark.parametrize("first,f,last", [(dt.datetime(2026, 1, 31), "=EOMONTH({}1,1)", dt.datetime(2026, 5, 31)), (dt.datetime(2026, 3, 1), "=EDATE({}1,3)", dt.datetime(2027, 3, 1)),
+                                          (dt.datetime(2026, 12, 31), "=DATE(YEAR({}1)+1,12,31)", dt.datetime(2030, 12, 31))])
+def test_headings_worked_out_as_dates_go_on(tmp_path, first, f, last):
+    wb = small([("Sum", "=SUM(M!B2:D2)")], 3, [first, f.format("B"), f.format("C")])
+    for c in wb["M"][1][1:]:
+        c.number_format = "mmm-yy"
+    p = saved(tmp_path, wb)
+    edit(p, {**ROLL, "periods": 2})
+    assert formulas(p)["M", "F1"] == f.format("E") and shown(p, "M", "F1") == last and formulas(p)["S", "B1"] == "=SUM(M!B2:F2)"
+
+
+@pytest.mark.parametrize("f,far", [("=OFFSET(M!A2,0,3)", True), ('=INDIRECT("M!D2")', True), ("=SUM(OFFSET(M!B2,0,0,1,3))", True), ("=INDEX(M!B2:D2,3)", False), ("=HLOOKUP(MAX(M!B1:D1),M!B1:D3,2,FALSE)", False)])
+def test_a_formula_that_counts_its_way_to_a_cell_is_named(tmp_path, f, far):
+    p = saved(tmp_path, small([("At the end", f)]))
+    msg = edit(p, ROLL)
+    assert ("OFFSET or INDIRECT" in msg) == far and (not far or names_cell(msg, "S", "B1"))
+
+
 def test_a_dividend_every_fourth_quarter_comes_every_fourth_quarter(tmp_path):
     q = [f"Q{k % 4 + 1} {2025 + k // 4}" for k in range(8)]
     c = [L(k + 2) for k in range(8)]
