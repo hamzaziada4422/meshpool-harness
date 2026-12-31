@@ -7322,6 +7322,8 @@ def _odd_one_out(out, known):
 def _told_by_quarters(out, known):
     """"Revenue was USD 87.9m in 2025", which is what the fourth quarter brought: what is earned or spent in a year is the sum of its parts, and
     the last part is no year. Heads, prices or debt at the end of a year are those of its last month, and stay as they are."""
+    if not any(len(f.period) > 4 for f, *_ in known.all):        # no quarter and no month in any source
+        return
     for t in out:
         x = t.item
         if len(x.period) != 4 or x.unit or x.end not in ("", "now", "was") or not x.raw or t.state == "wrong" or t.why.startswith(_DIFFER) or t.state == "traced" and (t.by != "source" or not t.fact or len(t.fact.period) < 5):
