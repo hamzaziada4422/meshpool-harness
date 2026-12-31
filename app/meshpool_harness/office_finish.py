@@ -442,23 +442,6 @@ def _logic(p: Path, out: dict, sent=(), light: bool = False, old: bytes | None =
             if _cell(f["where"]) in kept:              # in their own cells: told, not mended behind their back
                 f["keep"] = f["before"] = True
 
-    def row(f):                                            # (sheet, row) of a cell
-        sheet, _, at = f["where"].rpartition("!")
-        return sheet, re.sub(r"\D", "", at) if at.isalnum() else at
-
-    def grouped(fs) -> dict:
-        kinds, rows = {}, {}
-        for f in fs:
-            rows.setdefault((f["rule"], *row(f), f["said"], f["why"], f["level"], bool(f.get("before"))), []).append(f)
-        for (rule, *_), same in rows.items():
-            same.sort(key=lambda f: -(f.get("weight") or 0))
-            also = [x["where"].rpartition("!")[2] for x in same[1:9]]
-            words = ", ".join(also) + (" and more" if len(same) > 9 else "")
-            kinds.setdefault(rule, []).append({**same[0], "cells": [x["where"] for x in same], **({"also": also, "message": f"{same[0]['message']} The same in {words}."} if also else {})})
-        return kinds
-
-    def entry(rule, f, message, n=1) -> dict:
-        return {**_fail(f"logic:{rule}", f["message"], n=n), **{q: f[q] for q in _POINT if q in f}, "message": " ".join(message.split())[:600]}
     new = []
     for rule, fs in grouped([f for f in found if f["level"] == "fault" and not f.get("keep")]).items():
         fs.sort(key=lambda f: -(f.get("weight") or 0))
@@ -468,6 +451,50 @@ def _logic(p: Path, out: dict, sent=(), light: bool = False, old: bytes | None =
     out["fails"] += new
     out["tell"] += [entry(rule, f, f["message"]) for rule, fs in grouped([f for f in found if f["level"] != "fault" or f.get("keep")]).items() for f in fs]
     _percents(p, new + out["tell"])
+
+
+def grouped(fs: list) -> dict:
+    """{rule: its findings}, the same thing said about several cells of one row as one."""
+    kinds, rows = {}, {}
+    for f in fs:
+        sheet, _, at = f["where"].rpartition("!")
+        rows.setdefault((f["rule"], sheet, re.sub(r"\D", "", at) if at.isalnum() else at, f["said"], f["why"], f["level"], bool(f.get("before"))), []).append(f)
+    for (rule, *_), same in rows.items():
+        same.sort(key=lambda f: -(f.get("weight") or 0))
+        also = [x["where"].rpartition("!")[2] for x in same[1:9]]
+        words = ", ".join(also) + (" and more" if len(same) > 9 else "")
+        kinds.setdefault(rule, []).append({**same[0], "cells": [x["where"] for x in same], **({"also": also, "message": f"{same[0]['message']} The same in {words}."} if also else {})})
+    return kinds
+
+
+def entry(rule: str, f: dict, message: str, n: int = 1) -> dict:
+    return {**_fail(f"logic:{rule}", f["message"], n=n), **{q: f[q] for q in _POINT if q in f}, "message": " ".join(message.split())[:600]}
+
+
+def audited(root, changed_files) -> list[dict]:
+    """The workbooks excel_audit read in this turn that nobody changed, with what it found: a reply to "what is wrong with this?" that names two faults of
+    three left the third untold, because only files that were changed were looked at when the turn ended."""
+    from meshpool_harness import checks as CK
+    last = {}
+    for r in CK._rows(CK.current()):
+        if r.get("kind") == "fact" and r.get("label") == "audited":
+            got = json.loads(r.get("subject") or "{}")
+            last[got.get("path")] = got.get("findings") or []
+    out = []
+    for path, found in last.items():
+        p, name = Path(path), Path(path).name
+        try:
+            name = str(p.resolve().relative_to(Path(root).resolve()))
+        except ValueError:
+            pass                                           # a file outside the working folder
+        if name in changed_files:
+            continue
+        tell = [entry(rule, f, f["message"]) for rule, fs in grouped(found).items() for f in fs]
+        if tell:
+            if p.is_file():
+                _percents(p, tell)
+            out.append({"file": name, "tool": "excel_audit", "fails": [], "tell": tell, "unchecked": [], "error": "", "light": False})
+    return out
 
 
 def _one_cause(found: list, follows: list, out: dict) -> None:
@@ -622,7 +649,7 @@ def _expert(p: Path, out: dict, own: Path | None, words: str, edit: bool = False
     from engines.sheets import expert, qa
     try:
         built = Path(str(p) + ".provenance.json").is_file()
-        before = qa.unsourced(load_workbook(str(own)), any_colour=True) if own and not (edit or built) else None
+        before = qa.unsourced(load_workbook(str(own)), any_colour=True, inputs=expert._INPUTS) if own and not (edit or built) else None
         found = expert.questions(str(p), str(words or "").split("\u200b")[0], before, edit=edit or built, was=load_workbook(io.BytesIO(old)) if old else None)
     except Exception as e:  # noqa: BLE001 - a question that can't be worked out is not asked; the other checks stand
         from meshpool_harness.core.swallowed import swallowed
@@ -920,15 +947,18 @@ def answer_note(report: dict, lang: str = "en", said: str = "") -> str:
 def to_footer(report: dict) -> None:
     """What is left, by its words, under "Checked" in the footer. The deck and workbook rules book their own results when they
     run (checks.rules_ran); this adds the points only this gate finds: the document's, the sources, the valuation's, a file
-    that does not open (the light look at an edit books nothing: "all good" stood under a broken deck)."""
+    that does not open (the light look at an edit books nothing: "all good" stood under a broken deck). A point the answer above
+    has in full is counted and not said again; so is a question of an earlier turn. A fault of an earlier turn that is still there is named."""
     from meshpool_harness import checks as CK
     for f in report.get("files") or []:
         left = [plain(x["message"], x["rule"]) for x in f["fails"] if not (x["rule"][0] in "XP" and x["rule"][1:].isdigit()) and x not in points_of(f)]
-        left += [_line(x) for x in sorted(points_of(f), key=lambda x: -(x.get("weight") or 0))]
-        if left:
+        open_ = points_of(f) + [x for x in f.get("tell") or [] if x.get("heard")]
+        left += [_line(x) for x in sorted(open_, key=lambda x: -(x.get("weight") or 0)) if not x.get("in_answer") and not (x.get("heard") and x.get("level") != "fault")]
+        if left or open_:
             name = Path(f["file"]).name
-            CK.failed("file_points", "points in the file", len(left), name)
-            CK._detail("file_points", name, [f"{name}: {x}" for x in left[:40]])
+            CK.failed("file_points", "points in the file", max(len(left), len(open_)), name)
+            if left:
+                CK._detail("file_points", name, [f"{name}: {x}" for x in left[:40]])
         if f.get("error") or any(str(u).startswith(_AGREE) for u in f.get("unchecked") or []):
             CK.not_checked("file_points", "some points", "", Path(f["file"]).name)     # what went wrong in the check is in qa.json
 
@@ -1052,13 +1082,21 @@ class Gate:
     def close(self, reply: str | None = None) -> None:
         """The turn ends: what is added to the answer, and the record. reply: the last answer; the person may get the words of an earlier one with
         it (filereply.settle), so the note is held against what they get."""
-        report = self.report or {}
+        report = self.report if self.report is not None else {}
+        try:
+            report["files"] = [*(report.get("files") or []), *audited(self.root, {f["file"] for f in report.get("files") or []})]
+        except Exception as e:  # noqa: BLE001 - the files that were changed are told of all the same
+            from meshpool_harness.core.swallowed import swallowed
+            swallowed(e, "office_finish.audited")
         said = reply or ""
         if said and self.replies and any(points_of(f) for f in report.get("files") or []):
             said = closing(said, self.replies, self.root, self.since, self.request, undone=report.get("kept") or ())
         self._note = answer_note(report, self.lang, said)
         from meshpool_harness.filereply import points
         heard = [id(x) for x in points([(f["file"], points_of(f)) for f in report.get("files") or []], self.lang, said)[1]]
+        for f in report.get("files") or []:
+            for x in points_of(f):
+                x["in_answer"] = id(x) in heard
         report["told"] = [k for f in report.get("files") or [] for x in f.get("tell") or [] if id(x) in heard for k in _told_keys(f["file"], x)]
         if self.session_dir and self.report:
             record(self.session_dir, self.report, self.rounds)
@@ -1102,6 +1140,8 @@ class Gate:
         self.settle()
         if not self.report["files"]:
             self.done = True
+            self.close(reply)
+            to_footer(self.report)
             return ""
         if not self.checked:
             self.checked = True

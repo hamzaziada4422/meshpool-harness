@@ -546,6 +546,14 @@ def excel_restyle(path: str, style: str, output: str | None = None) -> tuple[str
                    if rc == 0 else t, rc)
 
 
+def _keep_for_the_end(path: str, got: dict) -> None:
+    """What the audit found goes into the turn's record, so that a finding the reply leaves out is told under it (office_finish.audited)."""
+    from meshpool_harness import checks as CK
+    keep = ("rule", "message", "where", "said", "should", "why", "kind", "level", "fix", "effect", "effect_why", "weight", "amount")
+    found = [{k: f[k] for k in keep if k in f} for f in got["findings"] if f.get("where") and "said" in f and "message" in f][:60]
+    CK.fact("audited", True, json.dumps({"path": str(Path(path).resolve()), "findings": found}, ensure_ascii=False, default=str))
+
+
 def excel_audit(path: str, style: str | None = None, strict: bool = True) -> tuple[str, bool]:
     """The app's one audit (engines/sheets/audit.py): the findings of the check at the end of a turn, the largest effect first, each with its repair;
     then what is asked, what was checked and what was not, and last how the file looks. With `style` (from excel_style) the looks are measured by
@@ -569,6 +577,7 @@ def excel_audit(path: str, style: str | None = None, strict: bool = True) -> tup
         try:
             got = audit.report(c.files[0], **colors)
             text = audit.words(got)
+            _keep_for_the_end(path, got)
         except Exception as e:  # noqa: BLE001 - one sentence, never a stack trace
             swallowed(e, "office_kits.excel_audit")
             return f"The audit of {Path(path).name} stopped with an error of its own ({type(e).__name__}), so nothing was checked.", True

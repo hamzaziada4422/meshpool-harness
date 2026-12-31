@@ -629,6 +629,10 @@ def footer(look: str, checks: dict | None = None, reply="") -> tuple[str, str]:
     cline = str(sm.get("line") or "").strip()
     if not look and not cline:
         return "", ""
+    if int(sm.get("failed") or 0) > 0:                 # a look without a remark says nothing about what the checks found in the same file
+        look = re.sub(r"[;:,]?\s*\b(?:no problems found|found nothing to fix)\b", "", look, flags=re.I)
+        look = re.sub(r"^Checked\s*\.?$", "Checked it.", look)
+        look = re.sub(r"^Checked as ([^:.]+)\.$", r"Checked it as \1.", look)
     full = (merge_line(look, cline, reply=reply) if look and cline else "") or " ".join(x for x in (look, cline) if x)
     fixed = still = 0
     named: list = []                                   # what is still open, by name (Maya, round 4: "1 to look at" said

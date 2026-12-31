@@ -4,6 +4,7 @@ and a flipped sign were only written to qa.json, and an edit of the person's own
 
 The findings here are planted ones, in the shape audit.points returns; the last part runs the real checks."""
 import json
+import os
 import re
 import time
 
@@ -420,3 +421,70 @@ def test_formulas_with_a_name_for_each_year_are_one_formula(tmp_path):
 
 def test_a_name_of_the_wrong_year_is_still_unlike_its_row(tmp_path):
     assert _x8(tmp_path, _ratios(odd=True)) == [["F2"]]
+
+
+# ------------------------------------------------------------------------------------------------ a turn that only looks
+@pytest.fixture
+def turn(tmp_path, monkeypatch):
+    """turn(reply) after excel_audit read model.xlsx, which holds two slips: (what is added to the answer, the line under it)."""
+    from engines.office_kits.tools import excel_audit
+    from meshpool_harness import checks as CK
+    monkeypatch.setenv("MESHPOOL_HOME", str(tmp_path / "home"))
+    work = tmp_path / "work"
+    work.mkdir()
+    A.plant(A.small(), LEFT, A.SLIPS["total skips a line"]).save(work / "model.xlsx")
+    os.utime(work / "model.xlsx", (time.time() - 900,) * 2)
+
+    def play(reply, look="", request="What is wrong with model.xlsx?", audit=True):
+        CK.begin("t1")
+        try:
+            since = time.time() - 2
+            if audit:
+                excel_audit(str(work / "model.xlsx"))
+            g = OF.Gate(work, since, tmp_path / "s", request=request)
+            assert g.step(reply) == ""
+            return g.note, CK.footer(look, CK.summary("t1"), reply=reply + g.note)
+        finally:
+            CK.end("t1")
+    return play
+
+
+LEFT = A.SLIPS["growth from the wrong year"]
+
+
+@needs_office
+def test_what_the_audit_found_and_the_reply_leaves_out_is_told_under_it(turn):
+    """"What's wrong with this?" got a reply that named one fault of two, and nobody heard of the other: only changed files were looked at."""
+    where = {name: f"{s}!{c}" for name, (s, c, *_) in A.SLIPS.items()}
+    other, left = where["total skips a line"], f"{LEFT[0]}!{LEFT[1]}"
+    note, _ = turn(f"{other} leaves out a line, so the total is too low.")
+    assert _names(note, left) and not _names(note, other), note
+    note, _ = turn(f"{other} leaves out a line, which is not right, and {left} takes the wrong year.")
+    assert note == "", note
+    assert turn("It has three sheets.", audit=False)[0] == ""
+
+
+@needs_office
+def test_no_claim_of_no_problems_over_open_points_and_each_is_said_once(turn):
+    look = "Checked: looked at model.xlsx; no problems found."
+    note, (short, full) = turn("I looked at it.", look)
+    assert "Model!" in note and "no problems found" not in full and "all good" not in short + full, (short, full)
+    assert not [c for c in re.findall(r"Model![A-Z]+\d+", note) if c in full], (note, full)
+    _, (short, full) = turn("It has three sheets.", look, audit=False)
+    assert "no problems found" in full
+
+
+@needs_office
+def test_a_question_the_audit_put_to_the_person_is_not_asked_again_after_a_small_change(turn, tmp_path):
+    turn("I looked at it.")
+    p = tmp_path / "work" / "model.xlsx"
+    was = p.read_bytes()
+    from openpyxl import load_workbook
+    wb = load_workbook(p)
+    wb["Inputs"]["B2"] = 0.12
+    wb.save(p)
+    g = OF.Gate(tmp_path / "work", time.time() - 5, tmp_path / "s", request="Set growth to 12%, nothing else", before={"model.xlsx"}, was=lambda q: was)
+    for _ in range(3):
+        if not g.step("Growth is 12% now."):
+            break
+    assert "Model!" not in g.note, g.note
