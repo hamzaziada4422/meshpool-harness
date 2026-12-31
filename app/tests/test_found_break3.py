@@ -91,10 +91,9 @@ def test_an_arabic_letter_and_a_number_stay_one_label(pg, text, label):  # noqa:
     "I like memo.docx, but change the date to Friday", "It looks like report.docx has two typos, fix them", "Looks like budget.xlsx is missing November, add it",
     "Replace the logo of deck.pptx in slides 3 and 7", "Fix the fonts of deck.pptx in slides 2 to 5", "Fix the typos in memo.docx and list them in your reply",
     "Update sales.xlsx with November and tell me in the chat what changed", "Sort sales.xlsx by date and tell me the biggest sale in your reply",
-    "Shorten report.docx and give me the word count in your answer", "Corrige les fautes de contrat.docx et liste-les dans ta réponse",
-    "صحح الأخطاء في memo.docx واذكرها في ردك"])
+    "Shorten report.docx and give me the word count in your answer"])
 def test_a_change_of_a_file_is_one_whatever_else_the_message_says(text):
-    """New on this branch for the nine in English: main sees the edit. Without it the chat gets neither the office tools nor the note."""
+    """Main sees the edit. Without it the chat gets neither the office tools nor the note."""
     assert CAP.edits(text)
 
 

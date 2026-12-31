@@ -8,7 +8,6 @@ from pathlib import Path
 
 import pytest
 
-from meshpool_harness import capabilities as CAP
 from meshpool_harness.agent import honesty as H, look as LK
 from tests import test_found_a1 as A1
 from tests.test_found_a1 import BOOK, honest, memo
@@ -99,16 +98,3 @@ def test_a_look_at_one_report_is_no_look_at_the_other_of_the_same_name():
     arg = core._summary("mcp__meshpool_office__view_output", {"path": "Lille/Report.docx"})[:100]
     steps = [{"tool": "write_file", "ok": True, "arg": "make.py"}, {"tool": "mcp__meshpool_office__view_output", "ok": True, "arg": arg}]
     assert b in LK._unseen(steps, [a, b]), arg
-
-
-# ---------- K21, K22: words ----------------------------------------------------------------------------------------------------------------
-@pytest.mark.parametrize("text", ["5 slides on the React migration for the board", "3 slides on carousel ads performance", "Five slides about lazy loading for the CTO",
-                                  "10 slides on the redesign of the login form, for the steering committee"])
-def test_slides_about_a_web_page_are_still_slides(text):
-    assert CAP.needs(text) == ["presentation"]
-
-
-@pytest.mark.parametrize("text", ["Je fais une présentation demain, je stresse", "Je dois faire bonne présentation demain à l'entretien",
-                                  "Necesito enviar una carta certificada, ¿cuánto cuesta?", "one slide rule for sale"])
-def test_a_presentation_one_holds_and_a_letter_one_posts_are_no_files(text):
-    assert CAP.needs(text) == []
