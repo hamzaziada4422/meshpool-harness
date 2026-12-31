@@ -1,13 +1,12 @@
 """Stop now: the chat is ready again in seconds, also when a step does not end.
 
 Stop asks the turn to end and waits for the step it is in. A file on a network drive that hangs, or a command that keeps
-its children, never got there, and the chat said "Stopping" for as long. Stop now ends the open request, the programs of
-this turn and the builds of this chat (agent/leave.py), and gives the turn a moment. Then the chat goes on without it:
+its children, never got there, and the chat said "Stopping" for as long. Stop now ends the open request, the command the turn
+waits for and the builds of this chat (agent/leave.py), and gives the turn a moment. Then the chat goes on without it:
 the turn's token is taken away, so nothing it does later counts, and the chat gets a new agent from what was said.
 
-After any Stop, no program that the turn started runs on: a server or a script left in the background went on writing to the
-person's files while the page said "Stopped". One that can't be ended is named in the chat, and so is one in the background that has
-a window on the screen: it stays open, because the person may be typing in it.
+After any Stop, a program that a command left in the background goes on, and the chat names it: it may be an editor or a server the
+person is using, which nobody can tell from outside.
 
 After any Stop, a build that had finished a part says so in the chat, and offers it as a draft. Nothing is put in the
 person's folder before they press that."""
@@ -68,7 +67,7 @@ def _end(s, tok: int, agent, since: float) -> None:
 
 
 def after(s) -> None:
-    """The person pressed Stop: once the turn is over, what its commands left running ends too."""
+    """The person pressed Stop: once the turn is over, its LibreOffice ends, and the chat names what still runs."""
     with s.lock:
         tok = s._turn_id
         if s.state not in ("working", "waiting") or s._sweeping == tok or s.harness.get("type") in ("acp", "pi"):
@@ -90,15 +89,22 @@ def after(s) -> None:
 
 
 def _sweep(s, agent, since: float, until: float) -> None:
-    LV.end_all(agent, since, until)                          # and what was just starting when it was ended
-    on, open_ = LV.still_running(agent, since, until)
-    for key, names in (("stop.runs_on", on), ("stop.left_open", open_)):
+    LV.end_all(agent, since, until)
+    if getattr(agent, "left", False) and s.new_agent is not None:
+        s.new_agent.wait(60)                                 # it takes over what is in the background
+
+    def on() -> dict:
+        return LV.background({id(a): a for a in (agent, s.agent)}.values(), since, until)
+    was = on()
+    if was:
+        time.sleep(0.5)                                      # one that is just ending is no news
+        names = [f"{name} ({pid})" for pid, name in on().items() if pid in was]
         if names:
-            s.emit({"type": "status", "text": _words(key, names=", ".join(names[:5]))})
+            s.emit({"type": "status", "text": _words("stop.runs_on", names=", ".join(names[:5]) + (" ..." if names[5:] else ""))})
 
 
 def _over(s, tok: int, agent, since: float, secs: float) -> bool:
-    """End the turn's programs until the turn has ended by itself. False: it has not, after secs."""
+    """Close the turn's request, and end its LibreOffice until the turn has ended by itself. False: it has not, after secs."""
     with s.lock:                                             # under the lock no other turn begins: a later one's request is never closed
         if s._turn_id == tok and s.state in ("working", "waiting"):
             LV.close_requests(agent)
@@ -109,7 +115,7 @@ def _over(s, tok: int, agent, since: float, secs: float) -> bool:
                 s.t_turn if s._turn_id != tok else time.time()
         if until is not None:
             return True
-        LV.end_programs(agent, since)
+        LV.end_office(agent, since)
         time.sleep(0.1)
     return False
 
@@ -138,7 +144,7 @@ def _leave(s, tok: int, agent, since: float, outside: bool) -> float:
         agent.left, agent._emit, agent.approve = True, lambda ev: None, lambda *a, **k: ("no", "")
     s.new_agent = threading.Event() if first else s.new_agent
     if first:
-        threading.Thread(target=_succeed, args=(s, agent, was, since, outside), daemon=True).start()
+        threading.Thread(target=_succeed, args=(s, agent, was, outside), daemon=True).start()
     _say(s, was, at)
     tail = threading.Thread(target=_tidy, args=(s, mine, at), daemon=True)
     tail.start()
@@ -176,7 +182,7 @@ def _tidy(s, mine: int, at: dict) -> None:
     s._turn_epilogue(at.get("root", ""), at.get("ev0", len(s.events)), at.get("cp", False))
 
 
-def _succeed(s, old, was: dict, since: float, outside: bool) -> None:
+def _succeed(s, old, was: dict, outside: bool) -> None:
     """The chat's next agent, in place of the one that was left."""
     try:
         if outside:
@@ -189,7 +195,7 @@ def _succeed(s, old, was: dict, since: float, outside: bool) -> None:
             else:
                 new.loaded_from = getattr(old, "loaded_from", None) or getattr(old, "acp_session", None)
         else:
-            new = LV.successor(old, was, since, s.emit, s.approve)
+            new = LV.successor(old, was, s.emit, s.approve)
             new.interactive = lambda: not s.scheduled and not getattr(s, "deleted", False)
         s._bind_always(new)
         new.no_internet = s.no_internet
@@ -229,7 +235,7 @@ def next_agent(s, token: int) -> None:
         if not more:
             raise RuntimeError("the chat's folder does not answer. Check that its drive is connected and send it again.")
         s.new_agent = threading.Event()                      # it could not be made then: once more
-        threading.Thread(target=_succeed, args=(s, s.agent, {}, time.time(), s.harness.get("type") in ("acp", "pi")),
+        threading.Thread(target=_succeed, args=(s, s.agent, {}, s.harness.get("type") in ("acp", "pi")),
                          daemon=True).start()
     if hasattr(s.agent, "usage_task"):
         s.agent.usage_task = s._usage_task

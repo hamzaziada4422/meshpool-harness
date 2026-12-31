@@ -1,5 +1,4 @@
-"""Stop on a computer with a screen, and a command that starts something as another user. A program that can draw is not a window the
-person types in: ImageMagick is linked with the same library, and went on writing its picture into the folder after "Stopped". Real
+"""Stop while a command makes a picture on a computer with a screen, and a command that starts something as another user. Real
 sessions and real processes; only programs these tests started are ended."""
 import os
 import shutil
@@ -24,12 +23,11 @@ NOW = pytest.mark.parametrize("now", [True, False], ids=["Stop now", "Stop"])
 @linux
 @pytest.mark.skipif(not shutil.which("convert"), reason="needs ImageMagick")
 @NOW
-@pytest.mark.parametrize("tool", ["bash", "bash_start"])
-def test_a_long_picture_job_ends_with_stop_on_a_computer_with_a_screen(chat, tmp_path, ended, tool, now):  # noqa: F811
+def test_a_long_picture_job_ends_with_stop_on_a_computer_with_a_screen(chat, tmp_path, ended, now):  # noqa: F811
     f, out = tmp_path / "pids", tmp_path / "poster.png"
     ended(f)
     s = chat()
-    _one_command(s, tool, f"export DISPLAY=:77; sh -c 'echo $$ > \"{f}\"; exec convert -size 2600x2600 plasma:fractal -blur 0x60 -blur 0x60 \"{out}\"'; echo done")
+    _one_command(s, "bash", f"export DISPLAY=:77; sh -c 'echo $$ > \"{f}\"; exec convert -size 2600x2600 plasma:fractal -blur 0x60 -blur 0x60 \"{out}\"'; echo done")
     s.send("Make the poster")
     pids = _pids(f, 1)
     time.sleep(1)

@@ -213,8 +213,9 @@ def _family(tmp_path, name="family"):
 
 @posix
 @pytest.mark.parametrize("tool", ["bash", "bash_start", "exec_command"])
-def test_no_program_of_this_turn_is_left(chat, tmp_path, tool, monkeypatch):
-    """A command that runs on in the background, and then a model that says nothing: Stop ended the request only."""
+def test_the_command_a_step_waits_for_ends_and_one_in_the_background_is_named(chat, tmp_path, tool, monkeypatch):
+    """A command, and one that runs on in the background while the model says nothing. Nobody can tell from outside whether the
+    person uses that one: it goes on, the chat names it, and the chat's new agent still has it."""
     if tool == "exec_command":
         monkeypatch.setattr("meshpool_harness.agent.core.Agent.hsettings", lambda self: PROF.settings("c171"))
         monkeypatch.setenv("MH_EXEC_MIN_S", "1")
@@ -229,7 +230,12 @@ def test_no_program_of_this_turn_is_left(chat, tmp_path, tool, monkeypatch):
     s.stop(now=True)
     try:
         idle(s, READY)
-        assert _gone(pids) == []
+        if tool == "bash":
+            assert _gone(pids) == [] and not [e for e in _said(s, "status") if "Still running" in e["text"]]
+        else:
+            wait_for(lambda: any(all(str(p) in str(e.get("text")) for p in pids) for e in _said(s, "status")), 10, "the line that names it")
+            assert all(map(_running, pids))
+            assert [e for m in ("_bg", "_xs_map") for e in (s.agent.ws.__dict__.get(m) or {}).values() if e["p"].poll() is None]
     finally:
         for p in _gone(pids, 0):
             os.kill(p, signal.SIGKILL)

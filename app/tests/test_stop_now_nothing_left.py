@@ -5,6 +5,7 @@ import io
 import json
 import os
 import random
+import re
 import shutil
 import sys
 import threading
@@ -56,15 +57,16 @@ def test_a_turn_that_hangs_before_its_first_step(chat, monkeypatch, mark):  # no
 @pytest.mark.parametrize("cmd", ["sleep 301 & echo started", "setsid nohup sleep 302 >/dev/null 2>&1 & echo started",
                                  "(sleep 303 &) ; echo started"], ids=["server &", "setsid nohup", "a daemon"])
 def test_a_program_that_left_its_command(chat, mark, cmd):  # noqa: F811
-    """The command is over, its program runs on, and no list of the agent has it."""
+    """The command is over, its program runs on, and no list of the agent has it: the chat names it."""
     s = chat()
     s.srv.script = lambda n, h: (h.headers_out(), _call(h, "bash", {"command": cmd}) if n == 0 else None)[-1]
     s.send("Start it")
     wait_for(lambda: len(s.srv.asked) == 2, 30, "the command to return")
-    assert _left(mark), "the program was not there to begin with"
+    assert (there := _left(mark)), "the program was not there to begin with"
     s.stop(now=True)
     idle(s, READY)
-    assert _nothing_left(mark) == []
+    wait_for(lambda: any(str(there[-1].pid) in str(e.get("text")) for e in _said(s, "status")), 10, "the line that names it")
+    assert [p.pid for p in _left(mark)] == [p.pid for p in there]
 
 
 def test_the_same_program_of_an_earlier_turn_runs_on(chat, hung, mark):  # noqa: F811
@@ -318,7 +320,8 @@ def test_twice_in_a_row(chat, hung, mark):  # noqa: F811
 
 @pytest.mark.parametrize("seed", range(20))
 def test_at_a_random_moment(chat, hung, mark, seed):  # noqa: F811
-    """Commands with children, one that runs on, one in the background and a drive that hangs, in one turn."""
+    """Commands with children, one that runs on, one in the background and a drive that hangs, in one turn. Only the two that
+    were put in the background go on."""
     steps = [("bash", {"command": "sleep 0.3 & sleep 0.2; echo one"}),
              ("bash_start", {"command": f"{sys.executable} -c 'import subprocess; subprocess.run([\"sleep\", \"308\"])'"}),
              ("bash", {"command": "setsid nohup sleep 309 >/dev/null 2>&1 & echo two"}),
@@ -337,11 +340,13 @@ def test_at_a_random_moment(chat, hung, mark, seed):  # noqa: F811
     time.sleep(random.Random(seed * 7 + 1).uniform(0, 3))
     s.stop(now=True)
     idle(s, READY)
-    assert _nothing_left(mark) == []
+    def others():
+        return [x for x in _lines(mark) if not {"308", "309"} & set(re.findall(r"\d+", " ".join(x)))]
+    wait_for(lambda: not others(), 5, "the other commands to end")
     hung.free()
     _answers(s)
     time.sleep(0.3)
-    assert _left(mark) == []
+    assert others() == []
 
 
 # ---- nothing to say, nothing to end --------------------------------------------------------------------------------------------

@@ -93,7 +93,9 @@ def test_the_other_chat_in_the_same_folder_keeps_its_program(chat, tmp_path, end
     a.stop(now=now)
     try:
         idle(a, READY)
-        assert _gone(mine) == [] and all(map(_running, other)) and b.state == "working"
+        wait_for(lambda: any(str(mine[0]) in str(e.get("text")) for e in _said(a, "status")), 10, "the line that names it")
+        assert all(map(_running, [*mine, *other])) and b.state == "working"
+        assert str(other[0]) not in " ".join(str(e.get("text")) for e in _said(a, "status")), "the other chat's program is named here"
     finally:
         b.stop(now=True)
         idle(b, 10)

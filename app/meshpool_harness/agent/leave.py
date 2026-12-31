@@ -6,9 +6,13 @@ message: two turns in one chat, with one memory. So a turn that is left never sh
 agent stays stopped for good: it says nothing, saves nothing, changes no file and starts no program, whenever its step
 comes back. The chat goes on with a new agent, which has everything that was said and done.
 
-    end_programs(agent, since)      # its commands, in the background too, and what they started; not those of earlier turns
+    end_office(agent, since)        # the LibreOffice that works for its command
     was = mark(agent)               # this agent is done
-    new = successor(agent, was, since, emit=..., approve=...)
+    new = successor(agent, was, emit=..., approve=...)
+
+The command a step waits for ends with the step (core/tools.py, _proc). A program that a command left in the background goes on:
+nobody can tell a script from an editor or a server the person is using, and what they typed in it would be gone. background()
+names them, so the person knows.
 """
 from __future__ import annotations
 
@@ -41,59 +45,47 @@ def _runs(e: dict) -> bool:
     return e["p"].poll() is None or ("th" not in e and "end" not in e)       # (or only what it started runs)
 
 
-def _programs(a, since: float, until: float | None) -> tuple[list, list]:
-    """(the programs of this agent's commands of the turn, those that may belong to an earlier one): proctree.started_in, and what a
-    command it moved to the background has under it."""
+def background(agents, since: float, until: float | None = None) -> dict:
+    """{number: name} of the programs that run on and that commands of these agents started between since and until
+    (proctree.started_in), or that a command in the background has under it. Never raises."""
     from meshpool_harness import proctree
-    ws = a.ws
-    mine, unsure = proctree.started_in(ws.__dict__.get("_scratch_dir") or "", since, until)
-    have = {p.pid for p in mine}
-    for e in [*list((ws.__dict__.get("_bg") or {}).values()), *list((ws.__dict__.get("_xs_map") or {}).values())]:
-        if _runs(e) and since <= e["t0"] < (until or e["t0"] + 1):
-            mine += [p for p in proctree.members(e["p"]) if p.pid not in have]
-    return mine, unsure
-
-
-def still_running(agent, since: float, until: float | None = None) -> tuple[list[str], list[str]]:
-    """(the names of the programs of this turn that go on, the names of those left open: they have a window on the screen). The
-    first are one that runs as another user, one that hangs on a drive, one that may belong to an earlier turn."""
-    from meshpool_harness import proctree
-    on, open_ = [], []
-    for a in [*_helpers(agent), agent]:
+    out = {}
+    for a in [x for agent in agents for x in [*_helpers(agent), agent]]:
         try:
-            mine, unsure = _programs(a, since, until)
-            shown = {p.pid: p for p in proctree.windows(mine)}
-            open_ += [f"{p.name()} ({p.pid})" for p in shown.values() if p.ppid() not in shown]
-            on += [f"{p.name()} ({p.pid})" for p in [*mine, *unsure] if p.pid not in shown]
-        except Exception as e:  # noqa: BLE001 - it has just ended, or it can't be read
-            swallowed(e, "agent.leave.still_running")
-    return list(dict.fromkeys(on)), list(dict.fromkeys(open_))
+            ws = a.ws
+            mine, unsure = proctree.started_in(ws.__dict__.get("_scratch_dir") or "", since, until)
+            for e in [*list((ws.__dict__.get("_bg") or {}).values()), *list((ws.__dict__.get("_xs_map") or {}).values())]:
+                if _runs(e) and since <= e["t0"] < (until or e["t0"] + 1):
+                    mine += proctree.members(e["p"])
+        except Exception as e:  # noqa: BLE001 - Stop never fails
+            swallowed(e, "agent.leave.background")
+            continue
+        for p in [*mine, *unsure]:
+            try:
+                if p.status() != "zombie":
+                    out[p.pid] = p.name()
+            except Exception as e:  # noqa: BLE001 - it has just ended
+                swallowed(e, "agent.leave.background")
+    return out
 
 
-def end_programs(agent, since: float, until: float | None = None) -> int:
-    """One pass at ending every program this agent started between since and until, with everything those started: a command, one
-    it moved to the background, one that left its command's group, and a LibreOffice. Each is asked first and ended a second
-    later; returns how many still ran. Two go on: a program in the background with a window on the screen, where the person may be
-    typing, and what an earlier turn started (the preview server the person asked for). Never raises."""
-    from meshpool_harness import lo_shared, proctree
+def end_office(agent, since: float, until: float | None = None) -> int:
+    """End the LibreOffice that works for a command of this turn (never one with a window). Returns how many. Never raises."""
+    from meshpool_harness import lo_shared
     n = 0
     for a in [*_helpers(agent), agent]:
         try:
-            mine = _programs(a, since, until)[0]
-            n += proctree.end(mine, but=proctree.windows(mine))
-            own = a.ws.__dict__.get("_scratch_dir")
-            if own:
-                lo_shared.end_for(own, since, until)
+            n += lo_shared.end_for(a.ws.__dict__.get("_scratch_dir") or "", since, until)
         except Exception as e:  # noqa: BLE001 - Stop never fails
-            swallowed(e, "agent.leave.end_programs")
+            swallowed(e, "agent.leave.end_office")
     return n
 
 
 def end_all(agent, since: float, until: float | None = None, secs: float = 5.0) -> None:
-    """end_programs until a pass finds nothing twice in a row (a program that keeps starting more), for so many seconds at most."""
+    """end_office until a pass finds nothing twice in a row (one that was just starting), for so many seconds at most."""
     end, none = time.monotonic() + secs, 0
     while none < 2 and time.monotonic() < end:
-        none = 0 if end_programs(agent, since, until) else none + 1
+        none = 0 if end_office(agent, since, until) else none + 1
         time.sleep(0.1)
 
 
@@ -140,7 +132,7 @@ def _end_trace(agent) -> None:
     RT.run_end(agent, "", Interrupted())
 
 
-def successor(old, was: dict, since: float, emit, approve):
+def successor(old, was: dict, emit, approve):
     """A new agent for the chat of `old`, as old would be after a Stop that worked. It reads the chat's folder, so on a
     drive that hangs it hangs too: call it on a thread of its own."""
     from meshpool_harness.agent.core import Agent
@@ -154,7 +146,7 @@ def successor(old, was: dict, since: float, emit, approve):
     new.interactive = getattr(old, "interactive", None)
     new.mcp = old.mcp
     new.messages = was["messages"]
-    _hand_over(old.ws, new.ws, since)
+    _hand_over(old.ws, new.ws)
     n0 = len(new.messages)
     new._repair()
     new._begun.clear()
@@ -167,7 +159,7 @@ def successor(old, was: dict, since: float, emit, approve):
     return new
 
 
-def _hand_over(old, new, since: float) -> None:
+def _hand_over(old, new) -> None:
     """The workspace of the left agent for the new one: what it read and ran, its temporary folder (a script the next
     message goes on with), and the programs that go on."""
     for k in _KEEP_WS:
@@ -184,7 +176,7 @@ def _hand_over(old, new, since: float) -> None:
         new.__dict__["_scratch_fin"] = weakref.finalize(new, shutil.rmtree, d, True)
     for name, count in (("_bg", "_bg_n"), ("_xs_map", "_xs_n")):
         mine = old.__dict__.get(name) or {}
-        keep = {k: e for k, e in list(mine.items()) if e["t0"] < since}
+        keep = dict(list(mine.items()))
         for k in keep:                                   # out of the old one: it ends what it still holds when it goes
             mine.pop(k, None)
         if keep:

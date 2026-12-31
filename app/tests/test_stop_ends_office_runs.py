@@ -1,6 +1,7 @@
 """Stop ends what a step waits for inside the app too: a LibreOffice run and a hook had no word of it, ran to their time
 limit, and LibreOffice was then started a second time. Real programs; only those these tests started are looked at (each
 carries MH_TEST_MARK)."""
+import contextlib
 import os
 import shutil
 import sys
@@ -29,7 +30,8 @@ def mark(monkeypatch):
     monkeypatch.setenv("MH_TEST_MARK", m)
     yield m
     for p in _left(m):
-        p.kill()
+        with contextlib.suppress(psutil.Error):                    # it ended just now
+            p.kill()
 
 
 def _left(m):

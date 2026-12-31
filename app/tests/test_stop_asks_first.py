@@ -1,7 +1,6 @@
-"""How Stop ends a program: it asks first, so a program that saves its work when it is asked to end does that; a program in the
-background that has a window on the screen stays open, and the chat names it; one that keeps starting more is ended all the same; and the next message, sent at
-once, keeps its own request to the model. Real sessions and real processes; only programs these tests started are ended."""
-import ctypes.util
+"""How Stop ends the command a step waits for: it asks first, so a program that saves its work when it is asked to end does that;
+one that keeps starting more is ended all the same; an editor that the turn opened in the background stays open whole, and the chat
+names it; and the next message, sent at once, keeps its own request to the model. Real sessions and real processes; only programs these tests started are ended."""
 import os
 import shutil
 import signal
@@ -20,30 +19,17 @@ pytestmark = posix
 NOW = pytest.mark.parametrize("now", [True, False], ids=["Stop now", "Stop"])
 SAVES = ("import os, signal, sys, time\nsignal.signal(signal.SIGTERM, lambda *a: (time.sleep(0.3), open({saved!r}, 'w').write('unsaved work'), sys.exit(0)))\n"
          "open({f!r}, 'w').write(str(os.getpid()))\ntime.sleep(300)\n")
-DRAWS = "import ctypes, ctypes.util, os, time\nx = ctypes.CDLL(ctypes.util.find_library('X11'))\n{more}\nopen({f!r}, 'w').write(str(os.getpid()))\ntime.sleep(300)\n"
-needs_x = pytest.mark.skipif(not sys.platform.startswith("linux") or not ctypes.util.find_library("X11") or not all(map(shutil.which, ("Xvfb", "xterm", "nano"))),
-                             reason="needs Linux with libX11, Xvfb, xterm and nano")
+needs_x = pytest.mark.skipif(not sys.platform.startswith("linux") or not all(map(shutil.which, ("Xvfb", "xterm", "nano"))),
+                             reason="needs Linux with Xvfb, xterm and nano")
 
 
-def _screen(*auth):
-    """(its name, the server): a screen of this test's own, one for each worker."""
+@pytest.fixture
+def screen(monkeypatch):
+    """A screen of this test's own, one for each worker: DISPLAY in the environment."""
     name = f":{os.getpid() % 900 + 100}"
-    x = subprocess.Popen(["Xvfb", name, "-screen", "0", "800x600x24", "-noreset", *auth], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    x = subprocess.Popen(["Xvfb", name, "-screen", "0", "800x600x24", "-noreset"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     wait_for(lambda: os.path.exists(f"/tmp/.X11-unix/X{name[1:]}") or x.poll() is not None, 20, "the screen")
     assert x.poll() is None, f"screen {name} is taken"
-    return name, x
-
-
-@pytest.fixture(params=["open", "with a cookie"])
-def screen(tmp_path, monkeypatch, request):
-    """The person's screen: DISPLAY in the environment. The second lets in only who has its cookie."""
-    auth = []
-    if request.param != "open":
-        at = tmp_path / "the key"
-        at.write_bytes(b"\xff\xff\0\0\0\0\0\x12MIT-MAGIC-COOKIE-1\0\x10" + os.urandom(16))
-        monkeypatch.setenv("XAUTHORITY", str(at))
-        auth = ["-auth", str(at)]
-    name, x = _screen(*auth)
     monkeypatch.setenv("DISPLAY", name)
     yield name
     x.terminate()                                              # (it takes its files in /tmp along)
@@ -55,15 +41,12 @@ def _said_of(s, *kinds):
 
 
 @NOW
-@pytest.mark.parametrize("how", ["left behind", "in the background", "while it runs"])
-def test_a_program_is_asked_first_and_can_save(chat, tmp_path, ended, how, now):  # noqa: F811
+def test_a_program_is_asked_first_and_can_save(chat, tmp_path, ended, now):  # noqa: F811
     f, saved, code = tmp_path / "pids", tmp_path / "saved", tmp_path / "plan.py"
     ended(f)
     code.write_text(SAVES.format(saved=str(saved), f=str(f)))
     s = chat()
-    run = f"'{sys.executable}' '{code}'"
-    _one_command(s, "bash_start" if how == "in the background" else "bash",
-                 f"setsid nohup {run} >/dev/null 2>&1 & echo opened" if how == "left behind" else run)
+    _one_command(s, "bash", f"'{sys.executable}' '{code}'")
     s.send("Open the plan for me and then write the summary")
     pids = _pids(f, 1)
     time.sleep(0.3)
@@ -80,23 +63,51 @@ EDITOR = "xterm -e sh -c 'echo $PPID $$ > \"{f}\"; nano notes.txt; true'"
 @pytest.mark.parametrize("how", ["left behind", "in the background"])
 def test_an_editor_the_turn_opened_stays_open_whole(chat, tmp_path, ended, screen, how, now):  # noqa: F811
     """"Open it for me": the turn opens notes.txt, the person types in it, then presses Stop. What they typed was gone."""
-    f, g = tmp_path / "window", tmp_path / "script"
-    ended(f), ended(g)
+    f = tmp_path / "window"
+    ended(f)
     s = chat()
-    run, other = EDITOR.format(f=f), f"setsid sh -c 'echo $$ > \"{g}\"; exec sleep 300' >/dev/null 2>&1 & "
-    _one_command(s, "bash_start" if how == "in the background" else "bash",
-                 other + (f"nohup {run} >/dev/null 2>&1 & echo opened" if how == "left behind" else run))
+    run = EDITOR.format(f=f)
+    _one_command(s, "bash_start" if how == "in the background" else "bash", f"nohup {run} >/dev/null 2>&1 & echo opened" if how == "left behind" else run)
     s.send("Open notes.txt for me, then check it")
-    window, script = _pids(f, 2), _pids(g, 1)
+    window = _pids(f, 2)
     time.sleep(1)
     s.stop(now=now)
     idle(s, READY)
-    assert _gone(script) == [], "a script it left behind runs on"
     wait_for(lambda: any(str(window[0]) in t for t in _said_of(s)), 10, "the line that names the window")
     time.sleep(1.5)
     assert all(map(_running, window)), "the terminal window or the editor in it was ended"
     line, = [t for t in _said_of(s) if str(window[0]) in t]
-    assert line.startswith("Left open, because you may be working in it: ") and str(script[0]) not in line
+    assert line.startswith("Still running in the background: ")
+
+
+@pytest.mark.skipif(not (sys.platform.startswith("linux") and shutil.which("soffice") and shutil.which("Xvfb")), reason="needs LibreOffice and Xvfb on Linux")
+@NOW
+@pytest.mark.parametrize("session", ["", "setsid "], ids=["nohup", "a session of its own"])
+def test_a_libreoffice_the_turn_opened_stays_open_whole(chat, tmp_path, ended, screen, monkeypatch, session, now):  # noqa: F811
+    """It is several programs: the one that starts it owns no window, and when that one ended the window went with it. The second:
+    the command that opened it still runs."""
+    import psutil
+    f, doc = tmp_path / "pids", tmp_path / "Board notes.txt"
+    ended(f)
+    doc.write_text("Notes for the board\n")
+    s = chat()
+    _one_command(s, "bash", f"{session}nohup soffice '-env:UserInstallation=file://{tmp_path}/profile' --norestore --writer '{doc}' >/dev/null 2>&1 & "
+                            f"echo opened{'; sleep 60' if session else ''}")
+    s.send("Open the board notes for me, then check the figures in it")
+
+    def office():
+        runs = {p.info["pid"]: p.info["cmdline"][0] for p in psutil.process_iter(["pid", "cmdline"]) if f"{tmp_path}/profile" in " ".join(p.info["cmdline"] or [])}
+        out = [p for p, name in runs.items() if not name.endswith("bash")]
+        f.write_text(" ".join(map(str, out)))
+        return out if any("soffice.bin" in name for name in runs.values()) else []
+    still = lambda: (a := office()) and (time.sleep(3), office())[1] == a      # noqa: E731 - in a new profile it starts itself once more
+    wait_for(still, 60, "LibreOffice to be there for good")
+    there = office()
+    s.stop(now=now)
+    idle(s, READY)
+    wait_for(lambda: any(all(str(p) in t for p in there) for t in _said_of(s)), 10, "the line that names it")
+    time.sleep(2)
+    assert there and all(map(_running, there)), "LibreOffice went with Stop"
 
 
 @needs_x
@@ -114,74 +125,12 @@ def test_the_command_a_step_waits_for_ends_also_with_a_window(chat, tmp_path, en
     assert _gone(pids) == []
 
 
-@needs_x
-@NOW
-@pytest.mark.parametrize("more", ["", "d = x.XOpenDisplay(None)", "x.XOpenDisplay.restype = ctypes.c_void_p; d = ctypes.c_void_p(x.XOpenDisplay(None)); "
-                                  "x.XCreateSimpleWindow(d, x.XDefaultRootWindow(d), 0, 0, 9, 9, 0, 0, 0); x.XSync(d, 0)"],
-                         ids=["can draw", "knows the screen", "a window it never shows"])
-def test_a_program_that_shows_no_window_is_ended(chat, tmp_path, ended, screen, more, now):  # noqa: F811
-    """ImageMagick, cairo and many others have the library of the screen loaded and show nothing."""
-    f, code = tmp_path / "pids", tmp_path / "draw.py"
-    ended(f)
-    code.write_text(DRAWS.format(f=str(f), more=more))
-    s = chat()
-    _one_command(s, "bash", f"nohup '{sys.executable}' '{code}' >/dev/null 2>&1 & echo started")
-    s.send("Draw the page")
-    pids = _pids(f, 1)
-    s.stop(now=now)
-    idle(s, READY)
-    assert _gone(pids) == [] and not any("Left open" in t for t in _said_of(s))
-
-
-@needs_x
-def test_a_minimized_window_is_one(screen):
-    """A desktop takes a minimized window off the screen and keeps it in its list. (The list is written here: there is no desktop.)"""
-    import psutil
-
-    from meshpool_harness import proctree as P
-    p = subprocess.Popen(["xterm", "-e", "sleep", "60"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    hide = ("import ctypes as c, ctypes.util as u, sys\nx = c.CDLL(u.find_library('X11')); x.XOpenDisplay.restype = c.c_void_p\n"
-            "d = c.c_void_p(x.XOpenDisplay(None)); L = c.c_ulong; root = x.XDefaultRootWindow(d); a, b, k, n = L(), L(), c.POINTER(L)(), c.c_uint()\n"
-            "x.XQueryTree(d, L(root), c.byref(a), c.byref(b), c.byref(k), c.byref(n)); w = (L * n.value)(*k[:n.value])\n"
-            "[x.XUnmapWindow(d, L(i)) for i in w]\n"
-            "sys.argv[1:] and x.XChangeProperty(d, L(root), L(x.XInternAtom(d, b'_NET_CLIENT_LIST', 0)), L(33), 32, 0, w, n.value)\nx.XSync(d, 0)\n")
-    try:
-        me = [psutil.Process(p.pid)]
-        wait_for(lambda: p.pid in {k.pid for k in P.windows(me)}, 15, "its window")
-        subprocess.run([sys.executable, "-c", hide], check=True, timeout=30)
-        assert P.windows(me) == []
-        subprocess.run([sys.executable, "-c", hide, "list"], check=True, timeout=30)
-        assert p.pid in {k.pid for k in P.windows(me)}
-    finally:
-        p.kill()
-        p.wait()
-
-
-@needs_x
-def test_a_window_on_a_screen_the_work_made_is_none_of_the_persons(monkeypatch):
-    """A script that draws its pages in a browser on a hidden screen (xvfb-run)."""
-    import psutil
-
-    from meshpool_harness import proctree as P
-    name, x = _screen()
-    monkeypatch.setenv("DISPLAY", name)
-    p = subprocess.Popen(["xterm", "-e", "sleep", "60"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    try:
-        wait_for(lambda: P.windows([psutil.Process(p.pid)]), 15, "its window")
-        assert P.windows([psutil.Process(p.pid), psutil.Process(x.pid)]) == []
-    finally:
-        for k in (p, x):
-            k.terminate()
-            k.wait()
-
-
 @NOW
 def test_a_program_that_keeps_starting_more(chat, tmp_path, ended, now):  # noqa: F811
     f = tmp_path / "pids"
     ended(f)
     s = chat()
-    _one_command(s, "bash", f"setsid nohup sh -c 'echo $$ >> \"{f}\"; for i in $(seq 1 150); do setsid sh -c \"echo \\$\\$ >> \\\"{f}\\\"; "
-                            "exec sleep 300\" & sleep 0.05; done; sleep 300' >/dev/null 2>&1 & echo started")
+    _one_command(s, "bash", f"trap '' TERM; echo $$ >> \"{f}\"; for i in $(seq 1 150); do sh -c 'echo $$ >> \"{f}\"; exec sleep 300' & sleep 0.05; done; sleep 300")
     s.send("Start it")
     _pids(f, 20)
     s.stop(now=now)
@@ -196,7 +145,7 @@ def test_one_that_does_not_end_when_asked_is_ended(chat, tmp_path, ended, now): 
     f = tmp_path / "pids"
     ended(f)
     s = chat()
-    _one_command(s, "bash", f"nohup sh -c 'trap \"\" TERM; echo $$ > \"{f}\"; while :; do sleep 0.2; done' >/dev/null 2>&1 & echo started")
+    _one_command(s, "bash", f"sh -c 'trap \"\" TERM; echo $$ > \"{f}\"; while :; do sleep 0.2; done'; true")
     s.send("Start it")
     pids = _pids(f, 1)
     s.stop(now=now)

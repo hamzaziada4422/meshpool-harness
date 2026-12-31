@@ -477,15 +477,24 @@ def stop(exe: str | None = None) -> None:
                 _kill_pids([st.get("owner")] + list(st.get("pids") or []), st)
 
 
-def end_for(tmp: str, since: float, until: float | None = None) -> None:
-    """A chat's command was killed while LibreOffice converted a file for it (soffice in its shell). The LibreOffice an
-    earlier command left waiting goes on: nobody waits for that file, and it would still be written. tmp: the temporary
-    folder the chat's commands have, where that LibreOffice lives (_root)."""
-    for f in Path(tmp).glob("meshpool-lo-*/*/client") if tmp else ():
-        with contextlib.suppress(OSError, ValueError):
-            if since <= float(f.read_text(encoding="ascii")) < (until or time.time() + 1):
-                f.unlink(missing_ok=True)
-                _kill(f.parent)
+def end_for(tmp: str, since: float, until: float | None = None) -> int:
+    """Stop: end the LibreOffice that converts a file for a command of the turn that ran from since to until (soffice in its shell),
+    and one that the turn started and nobody uses. The one that works for an earlier command goes on. tmp: the temporary folder the
+    chat's commands have, where that LibreOffice lives (_root). Returns how many it ended or saw starting."""
+    n, until = 0, until or time.time() + 1
+    for d in Path(tmp).glob("meshpool-lo-*/*") if tmp else ():
+        st = _state(d)
+        try:
+            at = float((d / "client").read_text(encoding="ascii"))
+        except (OSError, ValueError):
+            at = float(st.get("started") or 0)
+        if not since <= at < until:
+            continue
+        n += 1
+        if st:                                         # (else: it is just starting, look again)
+            (d / "client").unlink(missing_ok=True)
+            _kill(d)
+    return n
 
 
 def _kill(d: Path) -> None:
