@@ -146,7 +146,7 @@ def _succeed(s, old, was: dict, since: float, outside: bool) -> None:
     try:
         if outside:
             new = type(old)(s.harness, s.workdir, session_id=s.id, emit=s.emit, approve=s.approve, mode=old.mode)
-            for k in ("title", "created", "events", "usage", "model"):
+            for k in ("title", "created", "events", "usage", "model", "_had_turn_model"):
                 if hasattr(old, k):
                     setattr(new, k, getattr(old, k))
             if s.harness.get("type") == "pi":

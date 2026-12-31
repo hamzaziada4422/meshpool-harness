@@ -1469,13 +1469,16 @@ class Session:
         alone. The notice to show under the message when none is chosen and the chat's is an economy model."""
         try:
             with self.lock:
+                if SN.gone(self):
+                    return None
+                agent = self.agent                       # after Stop now the chat has another one: that is the next message's
                 before = [{"role": e["type"], "content": e.get("text")} for e in self.events[-400:]
                           if e.get("type") in ("user", "assistant") and not e.get("gone")]
             makes = BM.builds(self._ask_behind(text), before)
             if self.harness.get("type") not in ("acp", "pi"):
-                self.agent._turn_makes = makes           # Agent._send takes it from there
-            elif hasattr(self.agent, "use_for_turn"):
-                self.agent.use_for_turn(self._runs_here(BM.chosen()) if makes else "")
+                agent._turn_makes = makes                # Agent._send takes it from there
+            elif hasattr(agent, "use_for_turn"):
+                agent.use_for_turn(self._runs_here(BM.chosen()) if makes else "")
             return self._stronger_model() if makes else None
         except Exception as e:  # noqa: BLE001 - the work goes on, on the chat's model
             swallowed(e, "ui.agent_api.Session._build_turn")
@@ -3354,7 +3357,10 @@ class Session:
                     self.agent._expect_gen = gen0     # a Stop since the message was taken ends this turn at once
                 elif self.harness.get("type") in ("acp", "pi"):
                     threading.Thread(target=self._watch_outside, args=(token,), daemon=True).start()
-                told = self._after_user = self._build_turn(text)
+                told = self._build_turn(text)
+                with self.lock:
+                    if not SN.gone(self):            # (left meanwhile: the next message has its own)
+                        self._after_user = told
                 run()
                 if SN.gone(self):
                     return

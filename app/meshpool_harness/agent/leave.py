@@ -26,7 +26,7 @@ _KEEP = ("usage", "title", "created", "model", "effort", "lane", "route", "_rout
          "office_on", "office_on_all", "office_edit", "office_c171", "chat_deck", "chat_rules", "chat_mode",
          "no_internet", "capability_on", "_origin_led", "_private_words", "_begun", "_partial_text", "_stream_parts",
          "_stream_calls", "_c171_env_text", "unfinished", "ask", "headless", "recover_min", "model_named", "max_steps",
-         "_own_prompt")
+         "_own_prompt", "_rest_told")
 _KEEP_WS = ("seen", "original", "commands", "edits", "written", "created", "_n", "extra_roots", "error_context", "anywhere",
             "max_tool_chars")
 
