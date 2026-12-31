@@ -458,3 +458,41 @@ def test_an_assumption_beside_another_value_in_a_source_is_said_in_the_line():
     from meshpool_harness import checks as CK
     line = CK._traced_said({"source": True, "done": 4, "total": 4, "slides": [], "unread": [], "differ": [[[2], "", "facts.md"]]})
     assert "facts.md has another figure than slide 2" in line
+
+
+# ------------------------------------------------------------------------------- the column, the title and the rows beside it say what is measured
+BANK = {"branches.csv": "Region,Income 2024 (CHF k),Income 2025 (CHF k),Cost/income 2025\nZurich,148200,151900,0.626\nBern,88100,86700,0.725\nVaud,79400,83200,0.669\nTicino,31200,29800,0.950\n",
+        "notes.md": "The board wants a cost/income ratio of 60% by 2028.\n"}
+
+
+@pytest.mark.parametrize("head", ["Income, CHF m", "Income 2025, CHF m", "Income"])
+@pytest.mark.parametrize("cells,wrong", [((151.9, 86.7, 83.2, 29.8), {}), ((151.9, 68.7, 83.2, 29.8), {"68.7": "86,700"}), ((151.9, 86.7, 38.2, 29.8), {"38.2": "83,200"}), ((86.7, 151.9, 83.2, 29.8), {"86.7": "151,900", "151.9": "86,700"})])
+def test_the_rest_of_a_column_says_its_year(here, head, cells, wrong):
+    t = _trace(BANK, ("table", "By region" if "CHF" in head else "By region, CHF m", [["Region", head], *[[r, str(c)] for r, c in zip(("Zurich", "Bern", "Vaud", "Ticino"), cells)]]))
+    assert {x.item.shown: x.should.replace("151900", "151,900").replace("86700", "86,700").replace("83200", "83,200").split(" ")[0] for x in t.wrong} == wrong, [(x.item.shown, x.state, x.why) for x in t.found]
+    assert len(t.traced) == t.total - len(wrong)
+
+
+@pytest.mark.parametrize("title", ["Cost/income ratio by region against the goal, %", "Cost/income ratio by region vs target, %", "Cost/income ratio by region and the 60% target, %", "Cost/income ratio by region, %"])
+def test_a_title_that_names_the_goal_makes_no_goal_of_the_other_series(here, title):
+    chart = lambda vaud: ("bars", title, ["Zurich", "Bern", "Vaud", "Ticino"], {"2025": [62.6, 72.5, vaud, 95.0], "Goal": [60, 60, 60, 60]})
+    assert [x.item.shown for x in _trace(BANK, chart(69.6)).wrong] == ["69.6"]
+    t = _trace(BANK, chart(66.9))
+    assert len(t.traced) == t.total == 5, [(x.item.shown, x.state, x.why) for x in t.found]
+
+
+TIDY = {"s.csv": "Shop,Region,Year,Sales EUR k,Staff\nLeeds,North,2024,5100,14\nLeeds,North,2025,5722,17\nDover,South,2024,4100,33\nDover,South,2025,4310,35\nTruro,West,2024,2920,21\nTruro,West,2025,3050,22\n"}
+
+
+@pytest.mark.parametrize("title,lead", [("Sales by shop", ""), ("Good places pay", ""), ("", "Shops in good places do better"), ("Where the money comes from", "Leeds did well")])
+def test_neighbours_count_whatever_stands_over_the_table(here, title, lead):
+    rows = lambda *v: ("table", title, [["Shop", "Sales 2024, EUR k", "Sales 2025, EUR k", "Staff 2025"], ["Leeds", "5,100", v[0], "17"], ["Dover", "4,100", v[1], "35"], ["Truro", "2,920", v[2], "22"]])
+    text = [("words", [lead])] if lead else []
+    assert [x.item.shown for x in _pages(TIDY, [("Shops", [*text, rows("5,759", "4,347", "3,087")])]).wrong] == ["5,759", "4,347", "3,087"]
+    t = _pages(TIDY, [("Shops", [*text, rows("5,722", "4,310", "3,050")])])
+    assert len(t.traced) == t.total == 9, [(x.item.shown, x.state, x.why) for x in t.found]
+
+
+def test_another_measure_beside_right_rows_is_still_not_accused(here):
+    t = _trace(TIDY, ("table", "Shops", [["Shop", "Sales 2025, EUR k", "Savings"], ["Leeds", "5,722", "310"], ["Dover", "4,310", "120"], ["Truro", "3,050", "95"]]))
+    assert not t.wrong

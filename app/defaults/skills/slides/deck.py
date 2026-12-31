@@ -5825,9 +5825,11 @@ def _trace(prs, sources, claims=()):
     known.proven = {k for k, got in shown.items() if k[1] and len(got) > max(2, len(known.against.get(k, set()) & open_ones))}
     if known.proven:                                             # no slide says "Harbour & Finch, trading results", and ten figures come from under it
         out = [_judged(t.item, known, pages[t.item.slide], times, deck_words, said) if t.state == "untraced" else t for t in out]
-    _one_subject(out)
+    known.times, known.deck_words, known.said = times, deck_words, said
+    _one_subject(out, known)
     _same_measure(out)
     _laid_over(out, known)
+    _of_one_column(out, known)
     _worked_out_again(out, known)
     _times_added(out, known)
     _come_from_their_rows(out, known)
@@ -5906,12 +5908,17 @@ def _with_neighbours(out, known):
     def key(x, f):
         return x.group.rpartition("/")[0], f.file, f.more if f.col >= 0 else f.place          # in a text, one line
 
+    def measures(x, f):                                          # "Leeds, Sales 2024" beside "Leeds, North, 2024, 5100": the column and the row are said, only not the region
+        name = f.names[0] if f.names else f.words
+        rest = f.words.difference(*f.names) if f.names else frozenset()
+        return f.col >= 0 and _digits_that_count(x.raw) > 1 and bool(rest) and rest <= x.words | x.more and bool(name & x.words)
+
     def shaky(x, f):
         over = x.more - f.words - f.more - _words_in(_level(f.quote)) - _ANY_TABLE - _COLUMN_NAMES - _FILL - known.own - known.shared - _PLACES - _VERBS_LONG - _TIME_NAMES
         return not x.words - _TOTAL_WORDS - _FILL or bool({w for w in over if not w.isdigit()} - _TOTAL_WORDS)
     for t in out:
         if _in_a_table(t.item):
-            if t.state == "traced" and t.by == "source" and t.firm and t.fact:
+            if t.state == "traced" and t.by == "source" and t.fact and (t.firm or measures(t.item, t.fact)):
                 k = key(t.item, t.fact)
                 agree[k] = agree.get(k, 0) + 1
             elif f := t.doubt or (t.fact if t.state == "wrong" and t.by == "source" else None):
@@ -5941,7 +5948,33 @@ def _with_neighbours(out, known):
             t.state, t.by, t.fact, t.why = "untraced", "", None, f'{_file_said(f.file)} has {f.shown} under this name, but nothing shows that it measures the same: {f.place}, "{f.quote[:120]}"'
 
 
-def _one_subject(out):
+def _of_one_column(out, known):
+    """"Income, CHF m" without a year: when the other figures of the column come from one column of the source, the odd one is held against that column."""
+    groups = {}
+    for t in out:
+        if _in_a_table(t.item):
+            groups.setdefault(t.item.group, []).append(t)
+    for some in groups.values():
+        good = [t for t in some if t.state == "traced" and t.by == "source" and t.firm and t.fact and t.fact.col >= 0]
+        if len(good) < 2 or len({(_sheet_of(t.fact), t.fact.col) for t in good}) != 1 or 2 * len(good) < len(some) or len({t.fact.row for t in good}) != len(good):
+            continue
+        sheet, col = _sheet_of(good[0].fact), good[0].fact.col
+        for t in some:
+            x = t.item
+            if t.state != "untraced" or t.doubt or t.by or x.end:
+                continue
+            words, value = _sense(x.words, x.value)
+            got = [(g, theirs, v) for g, theirs, v in known.about(words, x.more, x.unit) if g.col == col and _sheet_of(g) == sheet and _when(x.period, g.period)]
+            if any(g.file != got[0][0].file and _when(x.period, g.period) > 1 and _stands(x, value, g, v) == "other" for g, _, v in known.about(words, x.more, x.unit)) if got else True:
+                continue                                         # two sources that do not agree themselves
+            if len(got) != 1 or _stands(x, value, got[0][0], got[0][2]) != "other" or got[0][0].file not in known.sure or _bounded(x, value, got[0][0], got[0][2]):
+                continue
+            f, theirs, _ = got[0]
+            if _held_back(x, f, theirs, known.pages[x.slide], known.times, known.deck_words, known) != "hard" and not _claimed(x, known, known.said, True):
+                t.state, t.by, t.fact, t.should, t.why = "wrong", "source", f, f.shown, "the figures over and under it come from this column of the source"
+
+
+def _one_subject(out, known):
     """"Rival Aldra serves 300,000 clients with 1,856 staff": who does it stands once, and holds for every figure of the sentence."""
     told = {}
     for t in out:
@@ -5953,6 +5986,9 @@ def _one_subject(out):
         before = label.partition(_level(x.shown))[0]
         if t.like and t.like[1] & _words_in(before):
             told.setdefault(key, t.like[1])
+        elif key not in told and t.state != "traced" and _ACTS.search(before) and (odd := _whose(x, x.words) - known.by_word.keys() - known.own - known.told - _FILL - _SELF - _ANY_CASE - _ANY_TABLE - _VERBS_LONG - _RATE_WORDS - _STAFF - _MOVES) \
+                and not any(w.isdigit() or _kin(w, known.by_word) for w in odd):
+            told[key] = frozenset(odd)                           # nobody in the sources is called that
         elif key not in told and (m := _RIVAL.search(before)) and not _RIVAL.search(_level(f"{t.fact.quote} {t.fact.label}" if t.fact else "")):
             told[key] = frozenset((_stem(m[0].split()[-1]),))
         if key in told and not t.like and t.state == "traced" and t.by in ("source", "chat") and not _VERB.search(before) and not told[key] & (t.fact.words | t.fact.more | _words_in(_level(t.fact.quote)) if t.fact else frozenset()):
@@ -5961,6 +5997,7 @@ def _one_subject(out):
             t.why = f'no source has this figure for "{" ".join(sorted(told[key]))}"; {f.shown} is in {_file_said(f.file)} for another one: {f.place}, "{f.quote[:120]}"'
 
 
+_ACTS = re.compile(_VERB.pattern.replace("(?:is|", "(?:manages?|managed|serves?|served|employs?|employed|operates?|operated|handles?|treats?|treated|produces?|produced|owns?|counts?|houses?|beschäftigt|emploie|is|", 1))
 _RIVAL = re.compile(r"(?i)(?:^|[.:;,]|\s[-–]|(?<!\w)(?:and|but|while|und|et))\s*(?:(?:our |the |a |its |one )?(?:best |nearest |largest |main |closest |biggest )?(?:rivals?|competitors?|peers?)|wettbewerber\w*|konkurrent\w*|concurrents?|منافس\w*|المنافس\w*)(?!\w)")
 
 
@@ -6074,6 +6111,15 @@ def _settle_lines(best, cands, known):
         names.setdefault(mine(f), []).append(words)
     names = {k: frozenset.intersection(*ws) for k, ws in names.items()}
     common = frozenset.intersection(*names.values()) if len(names) > 1 else frozenset()
+    over = {}
+    for f, words, _ in everything:
+        over.setdefault(other(f), []).append(words)
+    over = {k: frozenset.intersection(*ws) for k, ws in over.items()}
+    shared = frozenset.intersection(*over.values()) if len(over) > 1 else frozenset()
+
+    def of_another(x, f):                                        # "Zurich 86.7": the 86.7 stands in the right column, and in the row Bern
+        mine_too = x.words - shared - _FILL
+        return not mine_too & over[other(f)] and any(mine_too & (w - over[other(f)]) for k, w in over.items() if k != other(f))
     taken = collections.Counter(v for v in where.values() if v is not None)
     for i, ts in lines.items():
         at = where.get(i, "")
@@ -6087,7 +6133,7 @@ def _settle_lines(best, cands, known):
             continue
         if at == "" or taken[at] > 1 or not own & names[at] and any(own & (w - names[at]) for k, w in names.items() if k != at):
             continue                                             # the name on the slide is that of another line of the source
-        hit = {id(t): next((f for f in cands[id(t)] if _sheet_of(f) == sheet and mine(f) == at and other(f) == cross.get(across_of(t), other(f))), None) for t in ts}
+        hit = {id(t): next((f for f in cands[id(t)] if _sheet_of(f) == sheet and mine(f) == at and other(f) == cross.get(across_of(t), other(f)) and not of_another(t.item, f)), None) for t in ts}
         good = sum(f is not None for f in hit.values())
         for t in ts:
             f, x = hit[id(t)], t.item
@@ -6099,7 +6145,8 @@ def _settle_lines(best, cands, known):
                 t.firm = True
                 continue
             j = across_of(t)
-            g = next((one for one in everything if mine(one[0]) == at and (other(one[0]) == cross[j] if j in cross else bool(x.period) and one[0].period == x.period)), None)
+            g = [one for one in everything if mine(one[0]) == at and (other(one[0]) == cross[j] if j in cross else bool(x.period) and one[0].period == x.period)]
+            g = g[0] if len(g) == 1 else None
             if g is None or own & names[at] or _stands(x, _sense(x.words, x.value)[1], g[0], g[2]) != "other":
                 continue
             if good >= 2 and good > len(ts) - good and g[0].file in known.sure and not _NOT_NOW.search(_level(f"{x.label} {_over_of(x)}")) and not _MADE.search(_level(f"{x.label} {_over_of(x)}")):
@@ -6650,6 +6697,9 @@ def _held_back(x, f, theirs, page, times, deck_words, known):
     return "soft" if _in_a_table(x) and made.string == _level(page.title) else "hard"          # "Rolling out the new tills lifted sales": the figures beside it say whether the table is made of sums
 
 
+_AGAINST_GOAL = re.compile(r"(?i)(?<!\w)(?:vs\.?|versus|against|compared (?:with|to)|and|with|gegen|gegenüber|und|contre|par rapport à|et|مقابل|مقارنة ب)\s*(?:the |our |its |a |dem |das |der |le |la |l'|les )?(?:\d+%? )?(?:goals?|targets?|limits?|plans?|budgets?|ziele?s?|zielwert\w*|objectifs?|المستهدف|الهدف|هدف)(?!\w)")
+
+
 def _surely_other(x, f, theirs, page, times, deck_words, known):
     which = [{m.lower() for m in _WHICH_ONE.findall(t)} for t in (x.said if not _in_a_table(x) else x.label, f.quote)]
     if all(which) and not which[0] & which[1]:
@@ -6676,7 +6726,8 @@ def _surely_other(x, f, theirs, page, times, deck_words, known):
         told = [p[2] for p in _periods_in(_level(x.said))] or [p[2] for p in _periods_in(_level(x.where))] or page.years
         if told and not any(_when(p, f.period) for p in told):
             return "hard"
-    over, their_words, their_text = _over_of(x), theirs | f.more, f"{f.label} {f.quote} {' '.join(sorted(f.more))}"
+    over = _over_of(x) if _NOT_NOW.search(_level(x.label)) else _AGAINST_GOAL.sub(" ", _over_of(x))          # "Ratio by region against the goal": the regions are no goals
+    their_words, their_text = theirs | f.more, f"{f.label} {f.quote} {' '.join(sorted(f.more))}"
     if theirs - _sense(x.words, 0)[0] - _FILL and _VERSUS.search(over):
         return "hard"                                             # "Private label vs the total": the title does not say which of them a row is
     if x.cur and x.value == x.raw and abs(f.value) >= 1e6 * abs(f.raw or 1) * 0.999 and abs(f.value) > 100 * abs(x.value):
