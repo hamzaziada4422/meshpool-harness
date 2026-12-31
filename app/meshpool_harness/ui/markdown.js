@@ -401,12 +401,15 @@ function mdRefs(state) {
 }
 const MD_RTL_RX = /[\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufefc]/, MD_RTL_ALL_RX = /[\u05d0-\u05f2\u0620-\u064a\u066e-\u06d3\u0750-\u077f\u08a0-\u08c9\ufb1d-\ufdff\ufe70-\ufefc]/g;
 // A figure with a sign, a currency or a percent. Between Arabic words the browser puts that on its other side: "-450" is drawn "450-".
-// A date, a span ("5-10"), a phone, a code ("TRF-55") and Arabic digits are none.
-// ar: "and" or "by" written onto it, or any word when it has a percent or currency.
+// A date, a span ("5-10"), a phone and a code ("TRF-55") are none, and nor are Arabic digits: their sign stands on the right (Unicode's own form).
+// ar: written onto an Arabic word it is a sign only when it is an amount ("by-450 dirhams"): "B-12" is a flat. After "and" another signed
+// figure before it will do, and after "by" or "for" one right before it (mdSigns).
+const MD_AND_RX = /(?<![\p{L}\p{M}\p{N}_])[\u0648\u0641\u0628\u0644\u0643\u0623]{1,3}$/u, MD_MONEY = "(?:\u062c\u0646\u064a\u0647|\u062f\u0631\u0647\u0645|\u0631\u064a\u0627\u0644|\u062f\u064a\u0646\u0627\u0631|\u062f\u0648\u0644\u0627\u0631|\u064a\u0648\u0631\u0648|\u0644\u064a\u0631\u0629|\u062c\\.\u0645|[\u0623\u0627]\u0644\u0641|\u0645\u0644\u064a\u0648\u0646|\u0645\u0644\u064a\u0627\u0631)";
+const MD_MONEY_RX = new RegExp(`^[ \u00a0\u202f]?${MD_MONEY}`, "u");
 const MD_SIGNED_RX = (() => {
   const cur = "[$\u00a3\u20ac\u00a5\u20b9\u20ba\u20aa]", sp = "[ \\u00a0\\u202f]?", num = "(?:\\d{1,3}(?:[\\u00a0\\u202f]\\d{3})+(?:[.,]\\d+)?|\\d{1,3}(?: \\d{3}){2,}(?:[.,]\\d+)?|\\d+(?:[.,'\u2019]\\d+)*|\\.\\d+)";
   const share = "[%\u066a\u2030]", unit = `(?:${sp}(?:${share}|${cur}|\u00d7|(?:x|bps?|bn?|[BMmKk]|million|billion|thousand)(?![\\p{L}\\p{N}_]))|\u00b0[CF]?|[A-Za-z]{1,4}(?![\\p{L}\\p{N}_]))?`;
-  const sign = "[-\u2212\u2013+\u00b1]", ar = `(?<=(?<![\\p{L}\\p{M}\\p{N}_])[\u0648\u0641\u0628\u0644\u0643\u0623]{1,3})|(?<=[\u0621-\u0652])(?=${sign}(?:${cur}|${num}${sp}(?:${share}|${cur})))`;
+  const sign = "[-\u2212\u2013+\u00b1]", ar = `(?<=(?<![\\p{L}\\p{M}\\p{N}_])[\u0648\u0641\u0628\u0644\u0643\u0623]{1,3})|(?<=\\d[%\u066a]?\\/)|(?<=[\u0621-\u0652])(?=${sign}(?:${cur}|${num}${sp}(?:${share}|${cur}|${MD_MONEY})))`;
   return new RegExp(`(?:(?:(?<=^|[\\s([{"'\u00ab\u201c\u2018:\u060c\u061b;=~\u2248<>|\u0640])|${ar})${cur}?${sign}(?:[A-Z]{1,3}(?![A-Za-z])${sp})?(?:${cur}${sp})?${num}${unit}`
     + `|(?<![A-Za-z\\p{N}_.,'\u2019\\\\@#])(?:${cur}\u00a0?${num}${unit}|${num}${sp}(?:${share}|${cur})))(?![A-Za-z\\p{N}_]|\\.[A-Za-z]|(?<=\\d)[.,:'\u2019\\/\\\\\u2013-]\\d)`, "gmu");
 })();
@@ -449,9 +452,12 @@ function mdSigns(state, t, dir) {
     k.meta = {...k.meta, size: w.length}; s += w; own += deep ? w.replace(/[^\n]/g, "\ufffc") : w; if (k.nesting > 0) deep++;
   }
   const all = [...s.matchAll(MD_SIGNED_RX)], near = mdAfter(s, all, dir), alone = mdAfter(own, all, dir), figs = [], path = /[\\/\n<"'`)]/g, next = /[\p{L}\u200e\u200f\n]/gu;
-  let slash = false, stop = null, ahead = null;                                       // slash: a path may have begun before this figure
+  let slash = false, stop = null, ahead = null, last = 0;                       // slash: a path may have begun before this figure
   all.forEach((m, i) => {
-    const a = m.index, b = a + m[0].length, phone = MD_PHONE_RX.exec(s.slice(a, a + 40));
+    const a = m.index, b = a + m[0].length, by = MD_AND_RX.exec(s.slice(Math.max(0, a - 4), a))?.[0];
+    if (by && /^[\d\s.,'\u2019+\u2212\u2013\u00b1-]+$/.test(m[0]) && !MD_MONEY_RX.test(s.slice(b, b + 8)) && !(last && (/^[\u0648\u0641]$/.test(by) || !s.slice(last, a - by.length).trim()))) return;
+    if (/^\D*[-\u2212\u2013+\u00b1]/.test(m[0])) last = b;
+    const phone = MD_PHONE_RX.exec(s.slice(a, a + 40));
     for (;;) { if (!stop) stop = path.exec(s) || {index: s.length}; if (stop.index >= a) break; slash = /[\\/]/.test(stop[0]); stop = null; }
     if (phone && phone[0].replace(/\D/g, "").length > 8 && (phone[0].length > m[0].length || !/[.,]/.test(m[0]))) return;
     if (!/[RL]/.test(near[i]) && (!ahead || ahead.index < b)) { next.lastIndex = b; ahead = next.exec(s) || {index: s.length, 0: "\n"}; }
@@ -480,6 +486,12 @@ function mdSigns(state, t, dir) {
     if (out[i]) t.children.push(out[i]);
   }
 }
+// The person's own words, as text: the same for each of their lines.
+const mdSignText = text => text.split("\n").map(line => {
+  const t = {children: [{type: "text", content: line, nesting: 0}], content: line};
+  mdSigns({Token: function (type, tag, nesting) { Object.assign(this, {type, nesting, content: "", attrSet() {}}); }}, t, "");
+  return t.children.map(k => k.type === "text" ? esc(k.content) : k.nesting > 0 ? '<span dir="ltr">' : "</span>").join("");
+}).join("\n");
 function mdFinish(state) {
   mdRefs(state);
   const T0 = state.tokens, open = [];
