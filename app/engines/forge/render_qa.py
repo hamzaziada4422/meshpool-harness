@@ -97,6 +97,23 @@ def unreadable(text: str) -> bool:
     return any(ord(c) < 32 and c not in "\t\n\r" for c in text or "")
 
 
+def _one_text(a, b, texts) -> bool:
+    """Whether two overlapping pieces are parts of one text of the chart. LibreOffice draws an Arabic text with a comma, a unit or a year in it
+    piece by piece, and the boxes PDFium gives for the pieces reach over each other. They stand on one line, and one of the chart's texts, which
+    is there only once, has the words of both. Two labels on each other are two texts, or stand on two lines. a and b: (text, box)."""
+    import re
+    (ta, ba), (tb, bb) = a, b
+    if min(ba[3], bb[3]) - max(ba[1], bb[1]) < 0.6 * min(ba[3] - ba[1], bb[3] - bb[1]):
+        return False
+    parts = {w for t in (ta, tb) for w in re.findall(r"\w+", t)}
+
+    def holds(text):                                            # letters can come back in another order, and a word can be cut
+        words = re.findall(r"\w+", text)
+        return all(any(w in x or sorted(w) == sorted(x) for x in words) for w in parts)
+    held = [t for t in texts if holds(t)]
+    return len(held) == 1 and re.search(r"[\u0590-\u08ff]", held[0]) is not None
+
+
 _PAGES_KEEP = 64
 _PAGES: dict = collections.OrderedDict()
 PAGES_ANALYSED = [0]                # how many pages were really measured in this process (the tests count it)
@@ -130,8 +147,8 @@ def _spans(page, h_pt):
 
 def analyse(pdf_path: str, frames: list | None = None, slide_w_in: float | None = None,
             skip_text: str = "", masked_labels: set | None = None) -> list[dict]:
-    """Findings for every page of the PDF. `frames`: per page, [(x, y, w, h, role)] in inches (chart and table
-    frames); `skip_text`: the master's own words (no whitespace), never reported."""
+    """Findings for every page of the PDF. `frames`: per page, [(x, y, w, h, role, texts)] in inches (chart and table
+    frames; the texts a chart holds, which may be left out); `skip_text`: the master's own words (no whitespace), never reported."""
     import numpy as np
     import pypdfium2 as pdfium
     import pypdfium2.raw as raw
@@ -288,12 +305,13 @@ def analyse(pdf_path: str, frames: list | None = None, slide_w_in: float | None 
             ch = [(t, (a * k_in, b * k_in, c * k_in, d * k_in)) for t, (a, b, c, d) in spans
                   if any(f[0] <= (a + c) / 2 * k_in <= f[0] + f[2] and f[1] <= (b + d) / 2 * k_in <= f[1] + f[3]
                          for f in fr if len(f) > 4 and f[4] == "chart")]
+            said = [t for f in fr if len(f) > 5 and f[4] == "chart" for t in f[5]]
             ch = [(t, b) for t, b in ch if any(c.isalnum() for c in t)]     # the "/" of an Arabic unit comes back as a piece of its own
             for i, (ta, a) in enumerate(ch):
                 for tb, b in ch[i + 1:]:
                     ix = min(a[2], b[2]) - max(a[0], b[0])
                     iy = min(a[3], b[3]) - max(a[1], b[1])
-                    if ix > 0.03 and iy > 0.04:
+                    if ix > 0.03 and iy > 0.04 and not _one_text((ta, a), (tb, b), said):
                         coll.append(f"'{ta[:20]}' x '{tb[:20]}'")
                         boxes_in.append(a)
             for check, items, msg in (

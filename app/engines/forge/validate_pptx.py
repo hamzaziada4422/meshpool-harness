@@ -861,7 +861,7 @@ def _drawn_page(pdf: str, m: dict, master_text: str, failures: list, stats: dict
     so it covers the chart text and the declared overlays the box checks skip. Never breaks validation."""
     from . import render_qa
     try:
-        frames = [[(sh["x"], sh["y"], sh["w"], sh["h"], sh["role"]) for sh in s["shapes"]
+        frames = [[(sh["x"], sh["y"], sh["w"], sh["h"], sh["role"], tuple(sh.get("chart_texts") or ())) for sh in s["shapes"]
                    if sh["x"] is not None and sh["role"] in ("chart", "table")] for s in m["slides"]]
         pills = {render_qa.label_key(sh["text"]) for s in m["slides"] for sh in s["shapes"]
                  if sh["text"] and sh["name"].startswith(_PILL)} | {""}
