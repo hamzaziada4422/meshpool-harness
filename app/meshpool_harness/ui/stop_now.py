@@ -6,8 +6,8 @@ this turn and the builds of this chat (agent/leave.py), and gives the turn a mom
 the turn's token is taken away, so nothing it does later counts, and the chat gets a new agent from what was said.
 
 After any Stop, no program that the turn started runs on: a server or a script left in the background went on writing to the
-person's files while the page said "Stopped". One that can't be ended is named in the chat, and so is a window that stays open
-because the person may be typing in it.
+person's files while the page said "Stopped". One that can't be ended is named in the chat, and so is one in the background that has
+a window on the screen: it stays open, because the person may be typing in it.
 
 After any Stop, a build that had finished a part says so in the chat, and offers it as a draft. Nothing is put in the
 person's folder before they press that."""

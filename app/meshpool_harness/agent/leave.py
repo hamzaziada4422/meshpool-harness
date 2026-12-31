@@ -55,7 +55,7 @@ def _programs(a, since: float, until: float | None) -> tuple[list, list]:
 
 
 def still_running(agent, since: float, until: float | None = None) -> tuple[list[str], list[str]]:
-    """(the names of the programs of this turn that go on, the names of those left open because the person may be typing in them). The
+    """(the names of the programs of this turn that go on, the names of those left open: they have a window on the screen). The
     first are one that runs as another user, one that hangs on a drive, one that may belong to an earlier turn."""
     from meshpool_harness import proctree
     on, open_ = [], []
@@ -73,13 +73,14 @@ def still_running(agent, since: float, until: float | None = None) -> tuple[list
 def end_programs(agent, since: float, until: float | None = None) -> int:
     """One pass at ending every program this agent started between since and until, with everything those started: a command, one
     it moved to the background, one that left its command's group, and a LibreOffice. Each is asked first and ended a second
-    later; returns how many still ran. A window the person may be typing in stays open, and what an earlier turn started (the
-    preview server the person asked for) goes on. Never raises."""
+    later; returns how many still ran. Two go on: a program in the background with a window on the screen, where the person may be
+    typing, and what an earlier turn started (the preview server the person asked for). Never raises."""
     from meshpool_harness import lo_shared, proctree
     n = 0
     for a in [*_helpers(agent), agent]:
         try:
-            n += proctree.end(_programs(a, since, until)[0])
+            mine = _programs(a, since, until)[0]
+            n += proctree.end(mine, but=proctree.windows(mine))
             own = a.ws.__dict__.get("_scratch_dir")
             if own:
                 lo_shared.end_for(own, since, until)

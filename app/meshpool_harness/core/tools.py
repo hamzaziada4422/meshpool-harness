@@ -2529,9 +2529,9 @@ class Workspace:
                                      "watch": watch})
             if why:
                 try:
-                    if why == "stopped":         # asked first, and never a window the person may be typing in
+                    if why == "stopped":         # asked first, ended a second later
                         _proctree.end_command(p)
-                        if p.poll() is None:     # the command is that window: it goes on, the turn does not
+                        if p.poll() is None:     # it runs as another user (sudo): the turn does not wait for it
                             break
                     elif os.name == "nt":
                         from meshpool_harness import winjob

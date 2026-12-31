@@ -14,6 +14,7 @@ from __future__ import annotations
 import contextvars
 import os
 import signal
+import struct
 import subprocess
 import time
 
@@ -265,22 +266,31 @@ def unmark(kw: dict) -> None:
         os.close(fd)
 
 
+NUMBER_S = 0.01               # how long giving a new command its number may take in all
+
+
 def number(p, kw: dict) -> None:
     """Linux: a command that has just started gets its number as a limit too, which everything it ever starts has: a program that
     Python starts closes the mark and may get an emptied environment. The limit is about real-time programs, far too high to mean
-    anything (some hundred thousand years)."""
+    anything (some hundred thousand years). Tried once for each program and for NUMBER_S in all, so a command never waits for it:
+    the system refuses it for a program of another user (sudo). Then the mark has to do."""
     n = next((_HELD.get(fd) for fd in kw.get("pass_fds", ())), None)
+    if not n:
+        return
     try:
         import resource
-        new, clean = [p.pid] if n else [], 0 if n else 2
+        until, tried, new, clean = time.monotonic() + NUMBER_S, set(), [p.pid], 0
         while clean < 2:                                       # and what its shell has started in the meantime, or was just starting
             for pid in new:
+                tried.add(pid)
                 try:
                     resource.prlimit(pid, resource.RLIMIT_RTTIME, (n, resource.RLIM_INFINITY))
-                except OSError:                                # it has ended
+                except OSError:                                # it has ended, or it runs as another user
                     continue
+            if time.monotonic() >= until:
+                return
             time.sleep(0.001)
-            new = [k for k in _under(p.pid) if _number(k) not in (n, 0)]
+            new = [k for k in _under(p.pid) if k not in tried and _number(k) not in (n, 0)]
             clean = 0 if new else clean + 1
     except (ImportError, AttributeError, ValueError):           # another system: the mark is enough
         pass
@@ -386,25 +396,56 @@ def started_in(folder: str, since: float, until: float | None = None) -> tuple[l
 
 
 # ---- a window the person may be typing in --------------------------------------------------------------------------------------
-_DRAWS = ("/libX11.so", "/libxcb.so", "/libwayland-client.so", "/libgtk-", "/libQt")
-
-
-def _window(p, screens: set) -> bool:
-    """This program shows a window on the person's screen (an editor, a file they asked to have opened), or in doubt may."""
+def _x11_windows(env: dict) -> set:
+    """The programs that show a window on the X screen of this environment, minimized ones too. The screen itself is asked, in its
+    own protocol: which windows are there, and which program each belongs to. Raises OSError or struct.error when it doesn't say."""
+    import socket
+    pack, unpack_from = struct.pack, struct.unpack_from
+    screen = env.get("DISPLAY", "").split(".")[0].removeprefix("unix").removeprefix(":")
+    if not screen.isdecimal():                                 # none, or one on another computer
+        return set()
+    cookie = b""                                               # what lets a program of this user in
     try:
-        if os.name == "nt":
-            return p.pid in _windows_on_screen()
-        if os.path.isdir("/proc/self"):
-            env = p.environ()
-            on = env.get("WAYLAND_DISPLAY") or env.get("DISPLAY")
-            if not on or on.split(".")[0] in screens or "headless" in " ".join(p.cmdline()):
-                return False
-            with open(f"/proc/{p.pid}/maps", encoding="utf-8", errors="replace") as f:
-                return any(x in line for line in f for x in _DRAWS)
-        exe = p.exe()                                          # a Mac: a program with windows is an app
-        return ".app/Contents/MacOS/" in exe and "/Python.app/" not in exe and "headless" not in " ".join(p.cmdline())
-    except (_psutil.Error, OSError):
-        return False
+        with open(env.get("XAUTHORITY") or os.path.join(env.get("HOME", ""), ".Xauthority"), "rb") as f:
+            while (family := f.read(2)) and not cookie:
+                _host, number_, name, data = [f.read(int.from_bytes(f.read(2), "big")) for _ in range(4)]
+                if family in (b"\x01\x00", b"\xff\xff") and number_ in (b"", screen.encode()) and name == b"MIT-MAGIC-COOKIE-1":
+                    cookie = data
+    except OSError:
+        pass
+
+    def pad(b: bytes) -> bytes:
+        return b + bytes(-len(b) % 4)
+    with socket.socket(socket.AF_UNIX) as s:
+        s.settimeout(2)                                        # it answers in a millisecond; a loaded computer in more
+        s.connect(f"/tmp/.X11-unix/X{screen}")                 # noqa: S108 - where X has it
+        f, name = s.makefile("rb"), b"MIT-MAGIC-COOKIE-1" if cookie else b""
+        s.sendall(pack("<BxHHHHxx", ord("l"), 11, 0, len(name), len(cookie)) + pad(name) + pad(cookie))
+        ok, units = unpack_from("<B5xH", f.read(8))
+        setup = f.read(4 * units)
+        if ok != 1:
+            return set()
+        root, = unpack_from("<I", setup, 32 + (unpack_from("<H", setup, 16)[0] + 3) // 4 * 4 + 8 * setup[21])
+
+        def ask(op: int, detail: int, data: bytes) -> bytes:
+            s.sendall(pack("<BBH", op, detail, 1 + len(pad(data)) // 4) + pad(data))
+            while True:
+                r = f.read(32)
+                if len(r) < 32 or r[0] == 0:                   # it is gone, or an error: that window has just closed
+                    return bytes(32)
+                if r[0] == 1:                                  # (else: news about something else)
+                    return r + f.read(4 * unpack_from("<I", r, 4)[0])
+
+        def ids(r: bytes, n: int) -> tuple:
+            return unpack_from(f"<{n}I", r, 32)
+        tree = ask(15, 0, pack("<I", root))                    # the windows on the screen itself, those that show
+        shown = {w for w in ids(tree, unpack_from("<H", tree, 16)[0]) if ask(3, 0, pack("<I", w))[26]}
+        atom = ask(16, 1, pack("<Hxx", 16) + b"_NET_CLIENT_LIST")[8:12]        # and those a desktop has in a frame of its own
+        listed = ask(20, 0, pack("<I", root) + atom + pack("<III", 0, 0, 4096))
+        shown |= set(ids(listed, unpack_from("<I", listed, 16)[0]))
+        there, res = unpack_from("<BB", ask(98, 0, pack("<Hxx", 10) + b"X-Resource"), 8)
+        whose = [ask(res, 4, pack("<III", 1, w, 2)) for w in shown] if there else []
+        return {unpack_from("<I", r, 44)[0] for r in whose if len(r) >= 48}
 
 
 def _windows_on_screen() -> set:
@@ -431,19 +472,24 @@ def _windows_on_screen() -> set:
 
 
 def windows(procs) -> list:
-    """Those of procs that show a window, and what runs in them (the editor in a terminal window): never to be ended by Stop."""
-    screens = set()                                            # one that the work itself made: nobody types there
-    for p in procs:
+    """Those of procs that own a window on the person's screen, by what the screen says (Windows, X), and what runs in them (the
+    editor in a terminal window). A program that only can draw has none. A Mac and Wayland tell nobody: there are none there."""
+    made, on = set(), _windows_on_screen() if os.name == "nt" else set()
+    envs = {}
+    for p in procs if os.name != "nt" else ():
         try:
-            if p.name().lower() in ("xvfb", "xvnc", "xephyr"):
-                screens |= {a for a in p.cmdline()[1:] if a.startswith(":")}
+            if p.name().lower() in ("xvfb", "xvnc", "xephyr"):  # a screen that the work itself made: nobody types there
+                made |= {a for a in p.cmdline()[1:] if a.startswith(":")}
+            env = p.environ()
+            envs.setdefault(env.get("DISPLAY", "").split(".")[0], env)
         except (_psutil.Error, OSError):
             continue
-    out = {}
-    for p in procs:
-        if p.pid not in out and _window(p, screens):
-            out.update({k.pid: k for k in [p, *_descendants(p.pid)]})
-    return list(out.values())
+    for screen in envs.keys() - made - {""}:
+        try:
+            on |= _x11_windows(envs[screen])
+        except (OSError, ValueError, IndexError, struct.error):  # it doesn't answer
+            continue
+    return list({k.pid: k for p in procs if p.pid in on for k in [p, *_descendants(p.pid)]}.values())
 
 
 # ---- ask first, then end -------------------------------------------------------------------------------------------------------
@@ -465,13 +511,13 @@ def members(p) -> list:
     return [k for k in out.values() if k.pid != os.getpid()]
 
 
-def end(procs) -> int:
-    """One pass: ask each program to end, and end one that was asked ASK_S ago and still runs. A window the person may be typing in
-    is left alone. Returns how many there were to end; call it again until that is 0. Never raises."""
+def end(procs, but=()) -> int:
+    """One pass: ask each program to end, and end one that was asked ASK_S ago and still runs. Those in `but` are left alone.
+    Returns how many there were to end; call it again until that is 0. Never raises."""
     now, n = time.monotonic(), 0
     for k in [k for k, at in list(_ASKED.items()) if now - at > 600]:
         _ASKED.pop(k, None)
-    keep = {p.pid for p in windows(procs)}
+    keep = {p.pid for p in but}
     for p in procs:
         try:
             if p.pid in keep or p.status() == _psutil.STATUS_ZOMBIE:
@@ -489,8 +535,8 @@ def end(procs) -> int:
 
 
 def end_command(p, secs: float = ASK_S + 0.5) -> None:
-    """End a command that runs, with everything it started: asked first, and never a window the person may be typing in."""
-    if os.name == "nt" and not windows(members(p)):
+    """End the command a step waits for, with everything it started, a window too: asked first, ended a second later."""
+    if os.name == "nt":
         kill_tree(p)                                          # with its job, which has everything it ever started
         return
     until = time.monotonic() + secs
