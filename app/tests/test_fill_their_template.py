@@ -264,6 +264,9 @@ def test_a_source_goes_into_the_templates_own_column_or_comes_back(tmp_path):
     src = _saved(tmp_path / "t.xlsx", [["Input", "Value", "Source"], ["Rent", 1200, None], ["Wages", 900, None], ["Result", "=B2+B3"]])
     got = F.write(src, {"Report!B2": 1300}, str(tmp_path / "a.xlsx"), sources={"Report!B2": "Offer of 4 December, page 2"})
     assert load_workbook(tmp_path / "a.xlsx")["Report"]["C2"].value == "Offer of 4 December, page 2" and got["sources"] == {}
+    src = _saved(tmp_path / "y.xlsx", [["Input", "2026", "2027", "Source"], ["Rent", 1200, 1250, "Lease, page 7"], ["Result", "=B2", "=C2"]])
+    got = F.write(src, {"Report!C2": 1300}, str(tmp_path / "c.xlsx"), sources={"Report!C2": "Addendum"})         # 2026 still comes from the lease
+    assert load_workbook(tmp_path / "c.xlsx")["Report"]["D2"].value == "Lease, page 7; C2: Addendum" and got["sources"] == {}
     got = F.write(template(tmp_path / "p.xlsx"), {"Plan!C4": 5000}, str(tmp_path / "b.xlsx"), sources={"Plan!C4": "Till report"})
     assert got["sources"] == {"Plan!C4": "Till report"}
 

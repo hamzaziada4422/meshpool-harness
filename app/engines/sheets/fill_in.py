@@ -255,7 +255,10 @@ def told(got: dict) -> str:
     if got["checks"]:
         out.append("These checks of the file fail now: " + ", ".join(got["checks"][:20]) + ".")
     if got["sources"]:
-        out.append("The template has no column for sources; say them in your answer: " + "; ".join(f"{k}: {v}" for k, v in got["sources"].items()) + ".")
+        out.append("The template has no free cell for these sources; say them in your answer: " + "; ".join(f"{k}: {v}" for k, v in got["sources"].items()) + ".")
+    if got["old_sources"]:
+        out.append("The source beside these cells is that of the figure before: " + "; ".join(f"{k} ({v})" for k, v in list(got["old_sources"].items())[:20])
+                   + ". Fill them again with `sources`, or tell the person.")
     return "\n".join([*out, *([got["why"]] if got["why"] else [])])
 
 
@@ -281,18 +284,36 @@ def write(path, values: dict, out, labels: dict | None = None, sources: dict | N
             continue
         put[x.key] = int(v) if x.num and isinstance(v, str) and v.strip().isdigit() else v
         named.append(x.where)
-    said = {}
+    said, moved = {}, {k for k in put if (x := t.b.cells.get(k)) is not None and x.v is not None and _stored(x.v) != _stored(put[k])}
+    olds = {k: y for k in moved if (y := _old_source(t.b, k)) is not None}        # what stands beside a figure is where the old one came from
     for key, words in (sources or {}).items():
         k = t.at(key)[0]
-        at = _source_cell(t.b, k) if k else None
+        y = olds.pop(k, None)
+        at = _source_cell(t.b, k) if k and y is None else y.key if y is not None and _open(t.b, y.key) else None
         if at is None:
             said[str(key)] = words
+        elif y is not None and at not in put and (rest := [z for c, z in t.b.by_sheet[k[0]][k[1]].items() if z.c == c and z.num and z.f is None and z.key not in moved and _old_source(t.b, z.key) is y]):
+            put[at] = f"{' '.join(y.v.split())}; {letters(k[2])}{k[1]}: {words}"  # it still holds for the other figures of the row
         else:
             put[at] = "; ".join(dict.fromkeys([*str(put[at]).split("; "), str(words)])) if at in put else str(words)
     _put(path, put, out, t.b)
     blank = [p["cell"] for k, p in t.places.items() if p.get("blank") and k not in put]
     return {"xlsx": str(out), "placed": placed, "labels": named, "not_placed": refused, "blank": blank, "sources": said,
+            "old_sources": {f"{k[0]}!{letters(k[2])}{k[1]}": " ".join(y.v.split()) for k, y in olds.items()},
             **_after(t.b, out, [k for k, p in t.places.items() if p.get("blank") and k not in put], check)}
+
+
+def _old_source(b: Book, k: tuple) -> Cell | None:
+    """The words in the source column beside a figure."""
+    from engines.sheets.sourced import _of
+    y = _of(b)._column(b.cells[k]) if b.cells[k].num else None
+    return y if y is not None and isinstance(y.v, str) and y.f is None else None
+
+
+def _open(b: Book, at: tuple) -> bool:
+    """Whether a cell can be written: no hidden part of a merged one, not locked on a protected sheet."""
+    c, ws = b.wb[at[0]]._cells.get(at[1:]), b.wb[at[0]]
+    return not isinstance(c, MergedCell) and not (ws.protection.sheet and (c is None or c.protection.locked))
 
 
 def _source_cell(b: Book, k: tuple) -> tuple | None:
@@ -303,9 +324,7 @@ def _source_cell(b: Book, k: tuple) -> tuple | None:
     if h is None or any(h.r < r < k[1] and k[2] in hs for r, hs in b.head_rows.get(k[0], {}).items()):
         return None
     at = k[0], k[1], h.c
-    ws = b.wb[k[0]]
-    c = ws._cells.get(at[1:])
-    return at if at not in b.cells and not isinstance(c, MergedCell) and not (ws.protection.sheet and (c is None or c.protection.locked)) else None
+    return at if at not in b.cells and _open(b, at) else None
 
 
 # ------------------------------------------------------------------------------------------------- the file as it is
@@ -358,6 +377,13 @@ class _Xml:
             after = next((m.start() for m in self.cell.finditer(inner) if (at := re.search(r'\br="([A-Z]+)\d+"', m[1])) and _col(at[1]) > c), len(inner))
             inner = inner[:after] + made + inner[after:]
         return inner
+
+    def unlink(self, cells: list) -> None:
+        """Takes the links off these cells, and the list of links with its last one."""
+        p = self.p
+        for at in cells:
+            self.xml = re.sub(rf'<{p}hyperlink\b(?=[^>]*\bref="{at}")[^>]*?(?:/>|>\s*</{p}hyperlink>)', "", self.xml)
+        self.xml = re.sub(rf"<{p}hyperlinks\b[^>]*?(?:/>|>\s*</{p}hyperlinks>)", "", self.xml)
 
     def _column_style(self, c: int) -> str:
         for m in re.finditer(rf"<{self.p}col\b([^>]*)>", self.xml):
@@ -439,7 +465,9 @@ def _put(path, put: dict, out, b: Book) -> None:
         new = {}
         for sh, cells in by_sheet.items():
             x = _Xml(z.read(parts[sh]).decode("utf-8-sig"))
-            x.put(cells, {at: a for at, (kind_, _) in cells.items() if kind_ == "n" and (a := _beside(b, sh, *at))})
+            links = {at: a for at, (kind_, _) in cells.items() if kind_ == "s" and (a := _unlinked(b, sh, *at)) is not None}
+            x.put(cells, {**{at: a for at, (kind_, _) in cells.items() if kind_ == "n" and (a := _beside(b, sh, *at))}, **{at: a for at, a in links.items() if a}})
+            x.unlink([f"{letters(c)}{r}" for r, c in links])
             new[parts[sh]] = x.xml
         new["xl/workbook.xml"] = _recalculates(z.read("xl/workbook.xml").decode("utf-8-sig"))
         if kind != was:                                        # a template saved as a workbook
@@ -454,6 +482,17 @@ def _beside(b: Book, sh: str, r: int, c: int) -> str:
         return ""
     y = next((y for k in range(c - 1, 0, -1) if (y := b.by_sheet[sh].get(r, {}).get(k)) is not None and (y.num or y.f)), None)
     return y.at if y is not None and re.search("[0#]", str(y.fmt)) and "%" not in y.fmt else ""
+
+
+def _unlinked(b: Book, sh: str, r: int, c: int) -> str | None:
+    """New words in a cell with a link: the link led to what the old words named. Gives the cell of words in the same column whose look they take
+    ("" for none), and None for a cell without a link."""
+    own = b.wb[sh]._cells
+    if getattr(own.get((r, c)), "hyperlink", None) is None:
+        return None
+    near = sorted((abs(q - r), q) for q in b.by_sheet[sh] if q != r and (y := own.get((q, c))) is not None and isinstance(y.value, str) and y.hyperlink is None and (sh, q, c) in b.cells
+                  and any(z.num and z.f is None for z in b.by_sheet[sh][q].values()))
+    return f"{letters(c)}{near[0][1]}" if near else ""
 
 
 def _parts(z) -> dict:

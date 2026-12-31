@@ -114,3 +114,16 @@ def test_the_answer_of_a_workbook_stays_the_answer_with_a_sheet_of_cases(tmp_pat
         assert not bad and f"The answer: {profit}" in text, text
     text, bad = D.office("excel_whatif", tmp_path, path="Cases.xlsx", sets=[f"{rent}=1300"])
     assert not bad and profit in text.partition("cells changed")[0], text
+
+
+def test_a_new_figure_does_not_keep_the_source_of_the_old_one(tmp_path):
+    """The rent of 1,300 was filled in and the trace went on quoting "a monthly rent of EGP 1,200" (31 Dec 2026)."""
+    rent, _ = _club(tmp_path)
+    text, bad = D.office("excel_template", tmp_path, path="Club.xlsx", values={rent: 1300}, sources={rent: "Addendum of 3 March, page 2"}, output="new.xlsx")
+    assert not bad and "no column for sources" not in text, text
+    text, bad = D.office("excel_trace", tmp_path, path="new.xlsx", cell=rent)
+    assert not bad and "Addendum of 3 March, page 2" in text and "EGP 1,200" not in text, text
+    text, bad = D.office("excel_template", tmp_path, path="Club.xlsx", values={rent: 1300}, output="bare.xlsx")
+    assert not bad and "Lease of Maadi" in text and rent in text, text                       # no source given: the old one is named
+    text, bad = D.office("excel_template", tmp_path, path="Club.xlsx", values={rent: 1200}, output="same.xlsx")
+    assert not bad and "Lease of Maadi" not in text, text                                    # the same figure: its source still holds
