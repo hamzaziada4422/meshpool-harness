@@ -76,7 +76,7 @@ def test_columns_of_unlike_things_are_no_growth(here, rows):
 def test_a_growth_column_over_two_years_is_still_worked_out(here):
     rows = [["EUR m", "2024", "2025", "Change"], ["Revenue", "231.0", "247.7", "7.2%"], ["EBITDA", "41.2", "44.6", "18.3%"]]
     t = _trace(PL, ("table", "Key figures, EUR m", rows))
-    assert [x.item.shown for x in t.wrong] == ["18.3%"], _wrong(t)
+    assert not t.wrong and [x.item.shown for x in t.untraced] == ["18.3%"] and "8.3%" in t.untraced[0].why, _states(t)          # worked out, so it is asked about and not called wrong
 
 
 NOW = {"kpi.csv": "Measure,2025\nCost ratio (%),58.1\nOccupancy (%),70.1\n"}
@@ -98,9 +98,9 @@ def test_margins_and_shares_of_each_row_are_worked_out_from_that_row(here):
     _all_traced(_trace(SHOPS, ("table", "Staff cost, % of sales", [["", "2025"], ["Gent", "30%"], ["Bruges", "30%"], ["Leuven", "40%"]])))
     _all_traced(_trace(SHOPS, ("table", "Share of sales", [["", "Share of sales"], ["Gent", "50%"], ["Bruges", "37.5%"], ["Leuven", "12.5%"]])))
     t = _trace(SHOPS, ("table", "Profit margin by shop", [["", "Profit margin"], ["Gent", "25%"], ["Bruges", "51%"], ["Leuven", "30%"]]))
-    assert [x.item.shown for x in t.wrong] == ["51%"], _wrong(t)
+    assert not t.wrong and [x.item.shown for x in t.untraced] == ["51%"], _states(t)
     t = _trace(SHOPS, ("table", "Share of sales", [["", "Share of sales"], ["Gent", "50%"], ["Bruges", "73.5%"], ["Leuven", "12.5%"]]))
-    assert [x.item.shown for x in t.wrong] == ["73.5%"] and "800" in t.wrong[0].why, _wrong(t)
+    assert not t.wrong and [x.item.shown for x in t.untraced] == ["73.5%"] and "800" in t.untraced[0].why, _states(t)
 
 
 @pytest.mark.parametrize("title", ["Gent drags the group down", "If Gent closes, the group earns less", "Sales by shop"])
@@ -234,7 +234,7 @@ def test_a_rate_under_a_title_or_a_sheet_name_keeps_its_worth(here, title, sheet
     t = _trace(book, ("table", "Repeat customers", [["", "2024", "2025"], ["Net repeat rate", "110.4%", "111.7%"]]))
     _all_traced(t)
     t = _trace(book, ("table", "Repeat customers", [["", "2024", "2025"], ["Net repeat rate", "110.4%", "117.1%"]]))
-    assert [x.item.shown for x in t.untraced] == ["117.1%"], _states(t)          # 1.117 has no percent sign beside it: it proves nothing wrong
+    assert [x.item.shown for x in (t.wrong if title.startswith("Customer") else t.untraced)] == ["117.1%"], _states(t)          # 1.104 is 110.4% beside it, so 1.117 is 111.7%
 
 
 @pytest.mark.parametrize("sheet", ["Budget", "Plan", "Money"])
@@ -326,12 +326,12 @@ SITES = {"mix.csv": "EUR m,Sales 2024,Sales 2025,EBITDA 2025\nLyon,81.0,88.4,9.7
 @pytest.mark.parametrize("unit", ["EUR k", "EUR bn", "CHF m"])
 def test_a_table_in_the_wrong_unit_is_told_once(here, unit):
     rows = [["", "Sales 2025", "EBITDA 2025"], ["Lyon", "88.4", "9.7"], ["Metz", "43.9", "4.1"]]
-    t = _trace(SITES, ("table", f"Sites, {unit}", rows))
+    t = _trace(SITES, ("table", f"Sales and EBITDA, {unit}", rows))
     first = t.found[0]                                           # another scale of the same money is proven, and other money is not: it may have been changed
     assert first.state == ("wrong" if "EUR" in unit else "untraced") and len(t.wrong) < 2 and not t.traced, [(x.item.shown, x.state, x.why) for x in t.found]
     assert "all 4 figures" in (first.whole or first.why) and "EUR m" in (first.whole or first.why), first
-    _all_traced(_trace(SITES, ("table", "Sites, EUR m", rows)))
-    _all_traced(_trace(SITES, ("table", "Sites, EUR k", [rows[0], ["Lyon", "88,400", "9,700"], ["Metz", "43,900", "4,100"]])))
+    _all_traced(_trace(SITES, ("table", "Sales and EBITDA, EUR m", rows)))
+    _all_traced(_trace(SITES, ("table", "Sales and EBITDA, EUR k", [rows[0], ["Lyon", "88,400", "9,700"], ["Metz", "43,900", "4,100"]])))
 
 
 def test_the_same_digits_in_other_money_are_not_passed(here):
@@ -433,7 +433,7 @@ SURE = {"a.csv": "EUR m,2024,2025\nRevenue,231.0,247.7\nEBITDA,41.2,44.6\n"}
 
 @pytest.mark.parametrize("source,say,state", [
     (SURE, "Revenue was EUR 274.7m in 2025", "wrong"),                                                # name, time, unit and money on both sides, and nothing else
-    (SURE, "Revenue was EUR 274.7m", "untraced"),                                                     # which of the two years?
+    (SURE, "Revenue was EUR 274.7m", "wrong"),                                                        # whichever of the two years is meant
     (SURE, "Revenue reached a record EUR 274.7m in 2025", "untraced"),                                # the source says nothing of a record
     (SURE, "Revenue was EUR 274.7m in 2025, before the sale of the harbour site", "untraced"),
     (SURE, "Revenue in the north was EUR 274.7m in 2025", "untraced"),
@@ -450,11 +450,11 @@ def test_only_a_complete_proof_calls_a_figure_wrong(here, source, say, state):
     assert state == "wrong" or "247.7" not in t.found[0].why or "not for sure" in t.found[0].why, t.found[0].why
 
 
-def test_the_sum_of_the_writer_and_the_rows_of_one_table_need_no_source(here):
+def test_the_rows_of_one_table_that_do_not_make_its_total_are_told_without_a_source(here):
     """Both stand on the slide itself, so nothing about them is a guess."""
     rows = [["Site", "2025"], ["Lyon", "88.4"], ["Metz", "43.9"], ["Total", "152.3"]]
     t = _trace({}, ("table", "Sales, EUR m", rows))
-    assert [x.item.shown for x in t.wrong] == ["152.3"], [(x.item.shown, x.state, x.why) for x in t.found]
+    assert not t.wrong and "add up to 132.3" in t.found[-1].why and t.found[-1].remark, [(x.item.shown, x.state, x.why) for x in t.found]
 
 
 def test_a_line_under_the_same_name_is_a_place_to_look_and_no_value_to_put_in(here):

@@ -150,8 +150,8 @@ def test_a_total_of_a_table_is_added_up(here):
     write_files(here, {"regions.csv": "Region,Sales (EUR m)\nNorth,4.0\nSouth,4.9\nWest,1.1\n"})
     faults, said = saved(_deck(files=("regions.csv",), rows=rows, head=head, title="Sales by region, EUR m"), "total.pptx")
     assert faults == [] and all_traced(said), said
-    faults, _ = saved(_deck(files=("regions.csv",), rows=[*rows[:3], ["Total", "11.0"]], head=head, title="Sales by region, EUR m"), "total2.pptx")
-    assert points_at(faults, "11.0", "10"), faults
+    faults, said = saved(_deck(files=("regions.csv",), rows=[*rows[:3], ["Total", "11.0"]], head=head, title="Sales by region, EUR m"), "total2.pptx")
+    assert faults == [] and "11.0" in said.partition("Not traced")[2] and "add up to 10.0" in said, (faults, said)
 
 
 # ------------------------------------------------------------------------------- a finished file, whoever made it
@@ -174,30 +174,34 @@ def _chart(kind, names, series, title, fmt="General", change=None):
     return prs
 
 
-def _wrong(prs):
+def _told(prs):
+    """What the writer is told of figures that do not fit with those beside them. It calls none of them wrong: a net debt, a basket
+    or a merger are written like sums that fail, and only a source says which figure is off."""
     import deck
-    return [deck._wrong_said(x) for x in deck._trace(prs, []).wrong]
+    got = deck._trace(prs, [])
+    assert not got.wrong, [deck._wrong_said(x) for x in got.wrong]
+    return [f"{x.item.where}, {x.item.label}, {x.item.period}: {x.item.shown}, but {x.why}" for x in got.found if x.remark]
 
 
 def test_a_pie_that_does_not_reach_100(here):
     from pptx.enum.chart import XL_CHART_TYPE as T
     names = ["Dairy", "Snacks", "Frozen"]
-    said = _wrong(_chart(T.PIE, names, {"Share": [50, 25, 15]}, "Share of sales, %"))
+    said = _told(_chart(T.PIE, names, {"Share": [50, 25, 15]}, "Share of sales, %"))
     assert len(said) == 1 and "90" in said[0], said
     for right in ([33.3, 33.3, 33.3], [33.4, 33.4, 33.3], [50, 25, 25], [0.5, 0.25, 0.25]):
-        assert _wrong(_chart(T.PIE, names, {"Share": right}, "Share of sales, %")) == [], right
-    assert _wrong(_chart(T.PIE, names, {"Sales": [12, 7, 4]}, "Sales, EUR m")) == []          # amounts need no 100
+        assert _told(_chart(T.PIE, names, {"Share": right}, "Share of sales, %")) == [], right
+    assert _told(_chart(T.PIE, names, {"Sales": [12, 7, 4]}, "Sales, EUR m")) == []          # amounts need no 100
 
 
 def test_a_stack_that_does_not_reach_its_total(here):
     from pptx.enum.chart import XL_CHART_TYPE as T
     parts = {"North": [3.0, 4.0], "South": [4.0, 5.0]}
     # shown with one decimal: whole numbers 4 and 5 may be 4.4 and 5.3 and then make 10
-    said = _wrong(_chart(T.COLUMN_STACKED, ["2025", "2026"], {**parts, "Total": [7.0, 10.0]}, "Sales, EUR m", "0.0"))
+    said = _told(_chart(T.COLUMN_STACKED, ["2025", "2026"], {**parts, "Total": [7.0, 10.0]}, "Sales, EUR m", "0.0"))
     assert len(said) == 1 and "2026" in said[0] and "10" in said[0] and "9" in said[0], said
     for total in ([7.0, 9.0], [7.0, 9.1]):                     # parts that were rounded before they were added
-        assert _wrong(_chart(T.COLUMN_STACKED, ["2025", "2026"], {**parts, "Total": total}, "Sales, EUR m", "0.0")) == [], total
-    assert _wrong(_chart(T.COLUMN_STACKED, ["2025", "2026"], {**parts, "Total": [7.0, 10.0]}, "Sales, EUR m")) == []
+        assert _told(_chart(T.COLUMN_STACKED, ["2025", "2026"], {**parts, "Total": total}, "Sales, EUR m", "0.0")) == [], total
+    assert _told(_chart(T.COLUMN_STACKED, ["2025", "2026"], {**parts, "Total": [7.0, 10.0]}, "Sales, EUR m")) == []
 
 
 @pytest.mark.parametrize("last,off", [(9.7, True), (8.9, False)])
@@ -208,7 +212,7 @@ def test_a_bridge_that_does_not_close_in_a_finished_file(here, last, off):
     p = d.page("Lower prices took the result down", source="Management accounts")
     p.bridge(p.body, [("Budget", 10.5), ("Price", -1.6), ("Actual", last)], title="EBITDA, EUR m")
     saved(d, "bridge.pptx")
-    said = _wrong(Presentation("bridge.pptx"))
+    said = _told(Presentation("bridge.pptx"))
     assert bool(said) == off and (not off or "9.7" in said[0] and "8.9" in said[0]), said
 
 
@@ -227,7 +231,7 @@ def _traced(prs, files):
     return [deck._wrong_said(t) for t in got.wrong], [(t.item.shown, t.why) for t in got.untraced]
 
 
-def _slide(say="", rows=None, head=None, title="Key figures, EUR m", page="The year held up against the plan"):
+def _slide(say="", rows=None, head=None, title="Key figures, EUR m", page="The year held up"):
     from pptx import Presentation
     from pptx.util import Inches
     prs = Presentation()
@@ -245,10 +249,13 @@ def _slide(say="", rows=None, head=None, title="Key figures, EUR m", page="The y
 
 
 def _judge(got, want, *words):
-    """want: None when all is traced, else how many are wrong. 0 is a figure that no source has: not wrong, and never passed."""
+    """want: None when all is traced, else how many are wrong. 0 is a figure that no source has: not wrong, and never passed.
+    "told": the figures beside it give another one. The writer is told which, and it is not called wrong."""
     wrong, open_ones = got
     if want is None:
         assert (wrong, open_ones) == ([], [])
+    elif want == "told":
+        assert not wrong and any(w in why for w in words for _, why in open_ones), got
     else:
         assert len(wrong) == want, got
         assert not want or all(any(w in x for x in wrong) for w in words), wrong
@@ -295,18 +302,18 @@ YEAR2, KPI = ["EUR m", "2025", "2026"], "Key figures, EUR m"
 
 @pytest.mark.parametrize("rows,head,files,want,right", [
     ([["Revenue", "7.6", "8.9", "17%"], ["EBITDA", "1.2", "1.6", "35%"]], [*YEAR2, "Change"], ACC, None, ""),
-    ([["Revenue", "7.6", "8.9", "27%"], ["EBITDA", "1.2", "1.6", "35%"]], [*YEAR2, "Change"], ACC, 1, "17%"),
+    ([["Revenue", "7.6", "8.9", "27%"], ["EBITDA", "1.2", "1.6", "35%"]], [*YEAR2, "Change"], ACC, "told", "17%"),
     ([["Revenue", "7.6", "8.9", "+1.3"], ["Net debt", "3.1", "2.8", "-0.3"]], [*YEAR2, "Change"], ACC, None, ""),
-    ([["Revenue", "7.6", "8.9", "+1.3"], ["Net debt", "3.1", "2.8", "-1.3"]], [*YEAR2, "Change"], ACC, 1, "0.3"),
+    ([["Revenue", "7.6", "8.9", "+1.3"], ["Net debt", "3.1", "2.8", "-1.3"]], [*YEAR2, "Change"], ACC, "told", "0.3"),
     ([["Revenue", "7.1", "8.9", "5.9%"], ["EBITDA", "1.0", "1.6", "12.4%"]], ["EUR m", "2022", "2026", "CAGR 2022-26"], LONG, None, ""),
-    ([["Revenue", "7.1", "8.9", "8.0%"], ["EBITDA", "1.0", "1.6", "12.4%"]], ["EUR m", "2022", "2026", "CAGR"], LONG, 1, "4 years"),
+    ([["Revenue", "7.1", "8.9", "8.0%"], ["EBITDA", "1.0", "1.6", "12.4%"]], ["EUR m", "2022", "2026", "CAGR"], LONG, "told", "4 years"),
     ([["Revenue", "7.6", "8.9"], ["Growth, %", "", "17%"], ["EBITDA", "1.2", "1.6"], ["EBITDA margin", "16%", "18%"]], YEAR2, ACC, None, ""),
-    ([["Revenue", "7.6", "8.9"], ["Growth, %", "", "27%"], ["EBITDA", "1.2", "1.6"], ["EBITDA margin", "16%", "18%"]], YEAR2, ACC, 1, "17%"),
-    ([["Revenue", "7.6", "8.9"], ["Growth, %", "", "17%"], ["EBITDA", "1.2", "1.6"], ["EBITDA margin", "16%", "28%"]], YEAR2, ACC, 1, "18%"),
+    ([["Revenue", "7.6", "8.9"], ["Growth, %", "", "27%"], ["EBITDA", "1.2", "1.6"], ["EBITDA margin", "16%", "18%"]], YEAR2, ACC, "told", "17%"),
+    ([["Revenue", "7.6", "8.9"], ["Growth, %", "", "17%"], ["EBITDA", "1.2", "1.6"], ["EBITDA margin", "16%", "28%"]], YEAR2, ACC, "told", "18%"),
     ([["Online", "1,200", "1,350", "1,500", "11.8%"], ["Shops", "2,300", "2,250", "2,100", "-4.4%"]], ["EUR k", "2024", "2025", "2026", "CAGR 2024-26"], {}, 0, ""),
-    ([["Online", "1,200", "1,350", "1,500", "7.7%"], ["Shops", "2,300", "2,250", "2,100", "-4.4%"]], ["EUR k", "2024", "2025", "2026", "CAGR 2024-26"], {}, 1, "11.8% a year over 2 years"),
+    ([["Online", "1,200", "1,350", "1,500", "7.7%"], ["Shops", "2,300", "2,250", "2,100", "-4.4%"]], ["EUR k", "2024", "2025", "2026", "CAGR 2024-26"], {}, "told", "11.8% a year over 2 years"),
     ([["Revenue", "8", "9", "17%"], ["EBITDA", "1.2", "1.6", "35%"]], [*YEAR2, "Change"], {}, 0, ""),          # 7.6 and 8.9, shown without a decimal
-    ([["Revenue", "10.0", "8.9", "-21%"]], ["EUR m", "Plan", "Actual", "Variance"], {}, 1, "11%"),
+    ([["Revenue", "10.0", "8.9", "-21%"]], ["EUR m", "Plan", "Actual", "Variance"], {}, "told", "11%"),
     ([["Revenue", "10.0", "8.9", "-11%"]], ["EUR m", "Plan", "Actual", "Variance"], {}, 0, ""),
     ([["Revenue", "10.0", "8.9", "12%"]], ["EUR m", "Plan", "Actual", "Variance"], {}, 0, ""),                 # against the other base
     ([["Revenue", "7.6", "8.9", "4%"], ["EBITDA", "1.2", "1.6", "6%"]], [*YEAR2, "Growth to 2030"], ACC, 0, ""),
@@ -322,16 +329,16 @@ N3, HS, BY = [["North", "4.0"], ["South", "4.9"], ["West", "1.1"]], ["Region", "
 
 @pytest.mark.parametrize("rows,head,title,files,want,right", [
     ([*N3, ["Total", "10.0"]], HS, BY, REGIONS, None, ""),
-    ([*N3, ["Total", "11.0"]], HS, BY, REGIONS, 1, "10.0"),
-    ([*N3, ["Total sales", "9.0"]], HS, BY, {}, 1, "10.0"),
-    ([["North", "1,204"], ["South", "2,310"], ["Total", "3,541"]], ["Region", "Tonnes"], "Volumes, t", {}, 1, "3,514"),
-    ([["Germany", "4.0", "2.0", "6.0"], ["Spain", "1.0", "2.0", "5.0"]], ["Country", "Online", "Resale", "Total"], "Sales, EUR m", {}, 1, "3.0"),
-    ([["Fixed assets", "5.0"], ["Current assets", "3.0"], ["Total assets", "9.0"], ["Equity", "4.5"], ["Debt", "4.5"], ["Total liabilities", "9.0"]], ["EUR m", "2026"], "Balance sheet, EUR m", {}, 1, "8.0"),
-    ([["Dairy", "33%"], ["Snacks", "33%"], ["Frozen", "23%"], ["Total", "100%"]], ["Category", "Share"], "Share of sales", {}, 1, "89%"),
-    ([["Online", "2.8", "42%"], ["Shops", "3.9", "68%"], ["Total", "6.7", "100%"]], ["Channel", "Sales, EUR m", "Share"], "Sales by channel", {}, 1, "58%"),
+    ([*N3, ["Total", "11.0"]], HS, BY, REGIONS, "told", "10.0"),
+    ([*N3, ["Total sales", "9.0"]], HS, BY, {}, "told", "10.0"),
+    ([["North", "1,204"], ["South", "2,310"], ["Total", "3,541"]], ["Region", "Tonnes"], "Volumes, t", {}, "told", "3,514"),
+    ([["Germany", "4.0", "2.0", "6.0"], ["Spain", "1.0", "2.0", "5.0"]], ["Country", "Online", "Resale", "Total"], "Sales, EUR m", {}, "told", "3.0"),
+    ([["Fixed assets", "5.0"], ["Current assets", "3.0"], ["Total assets", "9.0"], ["Equity", "4.5"], ["Debt", "4.5"], ["Total liabilities", "9.0"]], ["EUR m", "2026"], "Balance sheet, EUR m", {}, "told", "8.0"),
+    ([["Dairy", "33%"], ["Snacks", "33%"], ["Frozen", "23%"], ["Total", "100%"]], ["Category", "Share"], "Share of sales", {}, "told", "89%"),
+    ([["Online", "2.8", "42%"], ["Shops", "3.9", "68%"], ["Total", "6.7", "100%"]], ["Channel", "Sales, EUR m", "Share"], "Sales by channel", {}, "told", "58%"),
     ([["Online", "2.8", "42%"], ["Shops", "3.9", "58%"], ["Total", "6.7", "100%"]], ["Channel", "Sales, EUR m", "Share"], "Sales by channel", {}, 0, ""),
-    ([["North", "4.0", "40%"], ["South", "4.9", "59%"], ["West", "1.1", "11%"]], ["Region", "Sales, EUR m", "Share of total"], "Sales by region", {}, 1, "49%"),
-    ([["A", "4.0%"], ["B", "6.0%"], ["Average", "6.8%"]], ["Plant", "Scrap"], "Scrap, %", {}, 1, "5.0%"),
+    ([["North", "4.0", "40%"], ["South", "4.9", "59%"], ["West", "1.1", "11%"]], ["Region", "Sales, EUR m", "Share of total"], "Sales by region", {}, "told", "49%"),
+    ([["A", "4.0%"], ["B", "6.0%"], ["Average", "6.8%"]], ["Plant", "Scrap"], "Scrap, %", {}, "told", "5.0%"),
     # right: rounding, subtotals nobody marked, parts of rows, a chosen few, a product, people counted twice, a weighted average, other shares
     ([*N3, ["Total", "10.1"]], HS, BY, {}, 0, ""),
     ([*N3, ["Total", "12.0"]], HS, BY, {"regions.csv": REGIONS["regions.csv"] + "East,2.0\n"}, None, ""),
@@ -341,14 +348,14 @@ N3, HS, BY = [["North", "4.0"], ["South", "4.9"], ["West", "1.1"]], ["Region", "
     ([["North", "10.0"], ["of which online", "6.0"], ["South", "5.0"], ["Total", "15.0"]], HS, BY, {}, 0, ""),
     ([["North", "4.0"], ["South", "5.0"], ["Of it new", "0.8"], ["Of it export", "1.1"], ["Total", "9.0"]], HS, BY, {}, 0, ""),
     ([["North", "4.0"], ["  Oslo", "1.8"], ["South", "5.0"], ["  Rome", "3.1"], ["Total", "9.0"]], HS, BY, {}, 0, ""),
-    ([["North", "4.0"], ["  Oslo", "1.8"], ["South", "5.0"], ["  Rome", "3.1"], ["Total", "9.6"]], HS, BY, {}, 1, "add up"),
+    ([["North", "4.0"], ["  Oslo", "1.8"], ["South", "5.0"], ["  Rome", "3.1"], ["Total", "9.6"]], HS, BY, {}, "told", "add up"),
     ([["Revenue", "8.9"], ["EBITDA", "1.6"], ["Total debt", "2.8"]], ["EUR m", "2026"], KPI, {}, 0, ""),
     ([["Gross sales", "10.0"], ["Less returns", "1.0"], ["Total", "9.0"]], ["", "EUR m"], "Sales, EUR m", {}, 0, ""),
     ([["Shop A", "4,100"], ["Shop B", "3,050"], ["Total", "5,900"]], ["Shop", "Customers"], "Customers by shop", {}, 0, ""),
     ([["North", "5.0"], ["South", "4.5"], ["Eliminations", "0.6"], ["Total", "8.9"]], HS, BY, {}, 0, ""),
-    ([["North", "5.0"], ["South", "4.5"], ["Eliminations", "0.6"], ["Total", "9.6"]], HS, BY, {}, 1, "add up"),
+    ([["North", "5.0"], ["South", "4.5"], ["Eliminations", "0.6"], ["Total", "9.6"]], HS, BY, {}, "told", "add up"),
     ([["Site visit", "2"], ["Design", "6"], ["Build", "12"], ["Total", "16"]], ["Phase", "Weeks"], "Time plan", {}, 0, ""),          # design and build overlap
-    ([["Site visit", "2"], ["Design", "6"], ["Build", "12"], ["Total", "23"]], ["Phase", "Weeks"], "Time plan", {}, 1, "20"),          # 26 would leave room for a phase that is not on the slide
+    ([["Site visit", "2"], ["Design", "6"], ["Build", "12"], ["Total", "23"]], ["Phase", "Weeks"], "Time plan", {}, "told", "20"),          # 26 would leave room for a phase that is not on the slide
     ([["Chairs", "3", "40", "120"], ["Desks", "2", "100", "200"]], ["Item", "Pieces", "Price, EUR", "Total, EUR"], "The order", {}, 0, ""),
     ([["North", "33.3", "4%"], ["South", "33.3", "5%"], ["West", "33.3", "9%"], ["Total", "100.0", "6%"]], ["Region", "Sales, EUR m", "Growth"], "Sales by region", {}, 0, ""),
     ([["Dairy", "33%"], ["Snacks", "33%"], ["Frozen", "33%"], ["Total", "100%"]], ["Category", "Share"], "Share of sales", {}, 0, ""),
@@ -395,15 +402,15 @@ def _steps(last):
 ])
 def test_pies_stacks_and_bridges_of_any_maker(here, kind, names, series, title, fmt, change, want, right):
     from pptx.enum.chart import XL_CHART_TYPE as T
-    wrong = _wrong(_chart(getattr(T, kind), names, series, title, fmt, change))
-    assert len(wrong) == want and (not right or right in wrong[0]), wrong
+    told = _told(_chart(getattr(T, kind), names, series, title, fmt, change))
+    assert len(told) == want and (not right or right in told[0]), told
 
 
 @pytest.mark.parametrize("title,want", [("Answers, %", 1), ("Answers, % (rest: no answer)", 0), ("Answers, %, without \"don't know\"", 0)])
 def test_one_bar_below_100_among_bars_that_reach_it(here, title, want):
     from pptx.enum.chart import XL_CHART_TYPE as T
-    wrong = _wrong(_chart(T.COLUMN_STACKED, ["2024", "2025", "2026"], {"Yes": [60, 55, 50], "No": [40, 45, 40]}, title))
-    assert len(wrong) == want and (not want or "90%" in wrong[0]), wrong
+    told = _told(_chart(T.COLUMN_STACKED, ["2024", "2025", "2026"], {"Yes": [60, 55, 50], "No": [40, 45, 40]}, title))
+    assert len(told) == want and (not want or "90%" in told[0]), told
 
 
 @pytest.mark.parametrize("steps,want,right", [
@@ -421,8 +428,8 @@ def test_bridges_with_a_subtotal_or_under_zero(here, steps, want, right):
     p.bridge(p.body, steps, title="EBITDA, EUR m")
     faults, _ = saved(d, "bridge.pptx")
     assert sum("add up" in w or "steps before" in w for _, w in faults) == want, faults          # save() says it once
-    wrong = _wrong(Presentation("bridge.pptx"))
-    assert len(wrong) == want and (not right or right in wrong[0]), wrong
+    told = _told(Presentation("bridge.pptx"))
+    assert len(told) == want and (not right or right in told[0]), told
 
 
 # ------------------------------------------------------------------------------- stated rules, in the ways people state them
@@ -551,7 +558,7 @@ def test_counts_that_overlap_are_not_added_up(here):
     """25 orders are worked on by both teams; the same table in EUR has to add up."""
     rows = [["Field sales", "120"], ["Inside sales", "50"], ["Total", "145"]]
     _judge(_traced(_slide("", rows, ["Sales team", "Open orders"], "Orders by team"), {}), 0)
-    _judge(_traced(_slide("", rows, ["Sales team", "Sales"], "Sales by team, EUR m"), {}), 1, "170")
+    _judge(_traced(_slide("", rows, ["Sales team", "Sales"], "Sales by team, EUR m"), {}), "told", "170")
 
 
 def test_hundreds_of_rules_and_long_lines_are_held_in_little_time(here):
@@ -615,23 +622,23 @@ def test_steps_whose_direction_is_only_drawn(here, names, vals, want):
         else:
             after = vals[i + 1]
             base, total, step, level = [*base, min(level, after)], [*total, None], [*step, v], after
-    wrong = _wrong(_chart(T.COLUMN_STACKED, names, {"Base": base, "Total": total, "Steps": step}, "How it adds up", "General", _no_fill(0)))
-    assert len(wrong) == want, wrong
+    told = _told(_chart(T.COLUMN_STACKED, names, {"Base": base, "Total": total, "Steps": step}, "How it adds up", "General", _no_fill(0)))
+    assert len(told) == want, told
 
 
 @pytest.mark.parametrize("fmt,vals,want", [('#,##0"%"', [59, 23, 18], None), ('0.0"%";-0.0"%"', [59.4, 22.4, 18.2], None), ("0\\%", [59, 23, 8], "90%"), ("0%", [0.59, 0.23, 0.18], None)])
 def test_a_percent_sign_in_quotes_does_not_multiply(here, fmt, vals, want):
     """think-cell and many people write 59 with a sign behind it: read as 5,900% the pie was "10000%"."""
     from pptx.enum.chart import XL_CHART_TYPE as T
-    wrong = _wrong(_chart(T.PIE, ["A", "B", "C"], {"Share": vals}, "Share of sales", fmt))
-    assert len(wrong) == bool(want) and (not want or want in wrong[0]), wrong
+    told = _told(_chart(T.PIE, ["A", "B", "C"], {"Share": vals}, "Share of sales", fmt))
+    assert len(told) == bool(want) and (not want or want in told[0]), told
 
 
 def test_a_chart_without_any_name_does_not_stop_the_check(here):
     from pptx.enum.chart import XL_CHART_TYPE as T
     prs = _chart(T.COLUMN_CLUSTERED, ["", ""], {"": [0.4, 0.6]}, "", "0%")
     prs.slides[0].shapes[-1].chart.has_title = False
-    assert _wrong(prs) == []
+    assert _told(prs) == []
 
 
 def test_rows_set_in_under_their_group_are_not_added_twice(here):
@@ -654,7 +661,7 @@ def test_changes_of_rows_of_a_source_in_a_chart(here):
     def chart(first):
         return _chart(T.BAR_CLUSTERED, ["North online", "North shops", "South online", "South shops"], {"Change 2025 to 2026, %": [first, -6.7, 36.8, -2.7]}, "Change of sales 2025 to 2026, %")
     _judge(_traced(chart(11.1), files), None)
-    _judge(_traced(chart(21.1), files), 1, "from 1350 in 2025 to 1500 in 2026 is 11.1")
+    _judge(_traced(chart(21.1), files), "told", "from 1350 in 2025 to 1500 in 2026 is 11.1")
 
 
 @pytest.mark.parametrize("right,wrong", [
@@ -725,5 +732,5 @@ def test_the_waterfall_of_powerpoint_itself(here, vals, totals, want):
     s.shapes._spTree.append(etree.fromstring(
         f'<mc:AlternateContent xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"><mc:Choice Requires="cx1" xmlns:cx1="http://schemas.microsoft.com/office/drawing/2015/9/8/chartex"><cx:chart xmlns:cx="{cx}" '
         f'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" r:id="{rid}"/></mc:Choice></mc:AlternateContent>'))
-    wrong = _wrong(prs)
-    assert len(wrong) == want and (not want or "9.7" in wrong[0]), wrong
+    told = _told(prs)
+    assert len(told) == want and (not want or "9.7" in told[0]), told

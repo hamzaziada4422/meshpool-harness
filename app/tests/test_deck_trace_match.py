@@ -10,7 +10,7 @@ from trace_fixture import BUILD, CASES, CSV, FACTS, HEAD, ROWS, SLIDES, WORDS, W
 
 
 def _page(d, rows=ROWS, say=WORDS, head=HEAD, title="Key figures, EUR m"):
-    p = d.page("The year held up against the plan", source="Management accounts")
+    p = d.page("The year held up", source="Management accounts")
     a, b = p.body.cols(1, 1)
     p.table(a, [head, *rows], title=title)
     p.bullets(b, *say, head="What moved")
@@ -179,12 +179,21 @@ def _lines(*say, report=REPORT, title="The year held up"):
 
 
 @pytest.mark.parametrize("text", [
-    "Revenue reached EUR 48.2m in 2026, against EUR 44.1m in 2025", "Revenue is EUR 48m", "EBITDA margin rose to 16.8% from 14.2%", "312 people work in 14 branches",
+    "Revenue reached EUR 48.2m in 2026, against EUR 44.1m in 2025", "Revenue is EUR 48m", "EBITDA margin rose to 16.8% from 14.2%", "We employ 312 people in 14 branches",
     "Net promoter score of 47", "The average order is worth EUR 83", "Online sales are up 23%, store sales are down 4%", "France (27%) and Italy (12%) follow Germany (41%)", "Transport costs EUR 3.9m",
-    "Churn is down to 6.4%", "Transport takes 8% of revenue", "Payback takes 1.5 years", "More than 300 people work here", "Over 40% of revenue comes from Germany"])
+    "Churn is down to 6.4%", "Payback takes 1.5 years"])
 def test_a_right_figure_in_other_words_is_traced(text):
     got = _lines(text)
     assert got.total and not got.untraced and not got.wrong, [(x.state, x.item.shown, x.why) for x in got.found]
+
+
+@pytest.mark.parametrize("text,value", [
+    ("312 people work in 14 branches", "312"), ("Transport takes 8% of revenue", "8%"),           # a verb that the sentence of the source does not have may turn it round
+    ("More than 300 people work here", "312"), ("Over 40% of revenue comes from Germany", "41%"),          # a limit of the slide's own: it may be true, and no source says it
+])
+def test_a_figure_said_with_more_than_the_source_says_is_asked_about(text, value):
+    got = _lines(text)
+    assert got.total and not got.traced and not got.wrong and all(x.remark for x in got.found) and value in got.found[0].why, [(x.state, x.item.shown, x.why) for x in got.found]
 
 
 @pytest.mark.parametrize("text,should", [
@@ -236,19 +245,19 @@ def _sheets(folder):
     ("Key figures, EUR m", [["Revenue", "44.1", "46.2"], ["Employees", "209", "312"]], [("46.2", "48,200", "Group!C2"), ("209", "290", "Group!B3")]),
     ("Germany, EUR m", [["Revenue", "18.5", "18.9"], ["Employees", "117", "121"]], [("18.9", "19,762", "Germany!C2")])])
 def test_each_sheet_is_held_against_the_table_that_is_about_it(here, title, rows, wrong):
-    """Two sheets have a row of this name, and only their titles tell them apart: a wrong figure is not traced, and which sheet is meant stays open."""
+    """Two sheets have a row of this name. The figures beside a wrong one are all from one of them, and that tells which sheet is meant."""
     d = _sheets(here)
     _page(d, rows=rows, say=["**Demand:** the north grew first, and the coast followed in the second half", "**Costs:** fuel took the rest of the gain, as the price rose in spring"], head=["", "2025", "2026"], title=title)
     faults, said = saved(d, "sheets.pptx")
     faults = _of_figures(faults)
-    assert not faults and all(w[0] in said.partition("Not traced")[2] for w in wrong), (faults, said)
+    assert len(faults) == len(wrong) and all(points_at(faults, shown, should, "model.xlsx", place) for shown, should, place in wrong), (faults, said)
     assert wrong or all_traced(said), said
 
 
 def test_a_second_save_does_not_say_a_fault_twice_and_forgets_a_mended_one(here):
     d = _sheets(here)
     p = _page(d, rows=[["Revenue", "44.1", "46.2"]], say=["**Demand:** the north grew first, and the coast followed in the second half", "**Costs:** fuel took the rest of the gain"], head=["", "2025", "2026"])
-    assert all(saved(d, name)[1].count("Revenue: 46.2") == 1 for name in ("one.pptx", "two.pptx"))
+    assert all(saved(d, name)[1].count("the slide says 46.2") == 1 for name in ("one.pptx", "two.pptx"))
     table = next(s for s in p.slide.shapes if s.has_table).table
     cell = next(c for c in table.iter_cells() if c.text == "46.2")
     cell.text_frame.paragraphs[0].runs[0].text = "48.2"
