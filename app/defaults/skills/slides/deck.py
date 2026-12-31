@@ -49,6 +49,7 @@ INK, PAPER, DARK, TINT, MAIN, MARK, MUTED, GOOD, BAD = (TC.TEXT_1, TC.BACKGROUND
                                                        TC.ACCENT_2, TC.ACCENT_3, TC.ACCENT_4, TC.ACCENT_5)
 COLORS = {"ink": "22282B", "dark": "183A37", "tint": "EEF2F1", "main": "1F6F68", "mark": "C8553D", "muted": "A3ADB0",
           "good": "4C8C5A", "bad": "B5473C", "soft": "566166"}
+_THEMED = {"ink": INK, "dark": DARK, "tint": TINT, "main": MAIN, "mark": MARK, "muted": MUTED, "good": GOOD, "bad": BAD, "soft": TC.ACCENT_6}
 _SLOT = {"ink": "dk1", "dark": "dk2", "tint": "lt2", "main": "accent1", "mark": "accent2", "muted": "accent3",
          "good": "accent4", "bad": "accent5", "soft": "accent6"}
 # Widths of Calibri's letters in thousandths of the type size: text is measured here, on any computer, fonts or not.
@@ -68,6 +69,22 @@ def _wide(text, size, bold=False):
     n = sum(_WIDTH.get(c) or (1000 if ord(c) > 0x2e7f and not _ARABIC.match(c) else 600 if c.isupper() else 510) for c in text)
     wider, thick = _font["wider"]
     return n * size * wider * (thick if bold else 1) * 1.03 / 72000
+
+
+def _high(size, title=False):
+    """The height of one line of words in inches."""
+    return size * 1.2 / 72
+
+
+def _lum(color):
+    parts = [int(color[i:i + 2], 16) / 255 for i in (0, 2, 4)]
+    return sum(k * (v / 12.92 if v <= 0.03928 else ((v + 0.055) / 1.055) ** 2.4) for k, v in zip((0.2126, 0.7152, 0.0722), parts))
+
+
+def _contrast(a, b):
+    """How well one colour (RRGGBB) reads on the other: 1 is not at all, 21 is black on white. Words need 4.5."""
+    low, high = sorted((_lum(a), _lum(b)))
+    return (high + 0.05) / (low + 0.05)
 
 
 def _lines(text, size, width, bold=False):
@@ -423,6 +440,7 @@ class Deck:
         self._figs, self._fig_norms, self._given, self._figures_called = _Figures(), {}, [], False
         self.story, self.hues, self.material = None, {}, []       # outline(), options(), given()
         self.colors = {**COLORS, **{k: str(v).lstrip("#").upper() for k, v in (colors or {}).items() if k in COLORS}}
+        self._paper = "FFFFFF"
         self.prs.slide_width, self.prs.slide_height = Inches(W), Inches(H)
         _font["wider"] = _WIDER.get(font.lower(), (1.0, 1.03))
         self._theme()
@@ -726,6 +744,8 @@ class Deck:
                 say(p.n, "only", f"the title says one alone loses, and the page shows a loss for {' and '.join(losers)}")
             if p.empty > 0.38:
                 say(p.n, "empty", f"the lower {p.empty:.0%} of the page is empty: a table or chart in place of the panels, or join it with another page; more words are no cure")
+            for what in p.remarks:
+                say(p.n, what, what)
         for n, what in _same_shape_remarks(pages, [p.n for p in self.pages if p.cover]):
             say(n, "shape", what)
         late = _answer_comes_late(self, pages)
@@ -754,6 +774,21 @@ class Deck:
             if re.search(r"(?<!\w)" + re.escape(opt) + r"(?!\w)", text, re.I):
                 hits.append(col)
         return hits[0] if len(hits) == 1 else None
+
+    def _hex(self, color, share=1.0):
+        """RRGGBB of a theme colour in this deck. share: mixed so far with the page, as a pale fill is."""
+        name = next((n for n, c in _THEMED.items() if c == color), None)
+        code = str(color) if isinstance(color, RGBColor) else self._paper if name is None else self.colors[name]
+        return "".join(f"{round(share * int(code[i:i + 2], 16) + (1 - share) * int(self._paper[i:i + 2], 16)):02X}" for i in (0, 2, 4))
+
+    def _on(self, fill, share=1.0):
+        """PAPER or INK, whichever reads better on this fill. Every word on a coloured shape or bar takes its colour from here."""
+        behind = self._hex(fill, share)
+        return max((PAPER, INK), key=lambda c: _contrast(self._hex(c), behind))
+
+    def _reads(self, color, behind=PAPER):
+        """This colour for words when it reads well enough on what is behind them, else DARK, else INK: a yellow fills bars and writes no heading."""
+        return next((c for c in (color, DARK) if _contrast(self._hex(c), self._hex(behind)) >= 4.5), INK)
 
     # ------------------------------------------------------------------------------------------------ the frame
     def _theme(self):
@@ -905,6 +940,8 @@ class Deck:
         """Lays out every page, writes the file and prints the faults page by page. Fix those in the script, then look at the
         pages. All pages start at one height and use one size of type: when one of them needs the smaller size, all take it."""
         pages = [p for p in self.pages if not p.cover]
+        for p in pages:
+            p._number_marks()
         room = self._room(max((p.lines for p in pages), default=1))
         pages = [(p, p._slots()) for p in pages]
         small = any(not p._fits(0, room, slots) for p, slots in pages)
@@ -1547,12 +1584,31 @@ class Page:
         self.made = []                                       # (part, box, what it was given), in the order of the script
         self.deck, self.slide, self.cover, self.body, self.parts, self.source, self.lines = deck, slide, cover, None, [], "", 1
         self.air = {}
+        self.remarks, self.marks, self.numbered = [], [], False   # said by save() as no fault; what mark= brought out; whether a panel gives it numbers
         deck.pages.append(self)
         self.n = len(deck.pages)
 
     def fault(self, what):
         if (self.n, what) not in self.deck.faults:
             self.deck.faults.append((self.n, what))
+
+    def _remark(self, what):
+        """A judgement, which save() tells once and never as a fault."""
+        if what not in self.remarks:
+            self.remarks.append(what)
+
+    def _mark(self, names, show):
+        """A part tells what its mark= brought out, in that order. show([1, 2]) draws their numbers: save() calls it once, before the
+        layout, and only when a panel on the page explains them."""
+        self.marks.append((list(names), show))
+
+    def _number_marks(self):
+        if self.numbered:
+            n = 1
+            for names, show in self.marks:
+                show(list(range(n, n + len(names))))
+                n += len(names)
+            self.numbered = False                            # a deck saved twice gets its circles once
 
     def _add(self, what, slot, shapes, high, put, most=None, flex=False):
         if slot.x < -0.01 or slot.y < -0.01 or slot.x + slot.w > W + 0.01 or slot.y + slot.h > H - 0.55:
