@@ -76,6 +76,22 @@ class Source(str):
     bare = False
 
 
+def _said(v):
+    """Words out of a document: they stay words, also when they start with "="."""
+    return Source(v) if isinstance(v, str) and v.startswith("=") else v
+
+
+def _live(v):
+    return isinstance(v, str) and not isinstance(v, Source) and v.startswith("=")
+
+
+def _words(cell, text):
+    """Writes words that are never a formula, now or when someone goes over the cell in Excel."""
+    cell.value = str(text)
+    if cell.data_type == "f":
+        cell.data_type, cell.quotePrefix = "s", True
+
+
 class Book:
     def __init__(self, colors=None, font="Calibri", rtl=False):
         self.when, self.units, self.cites, self.typed, self.later, self.rolls, self.tests, self.files = [], False, [], [], [], [], [], []
@@ -117,7 +133,7 @@ class Book:
 
     def cite(self, cell, source):
         """Writes a source into a cell of a sheet made by hand, with its link."""
-        cell.value = str(source)
+        _words(cell, source)
         if getattr(source, "on", None):
             self.cites.append((cell, source, None))
 
@@ -130,7 +146,7 @@ class Book:
         if rows:
             page = next((s for s in self.sheets if s.ws.title.casefold() == self._t("Sources").casefold()), None) or self.sheet(
                 self._t("Sources"), self._t("Where the figures come from"), self._t("A file opens with a click while it stays in the same place beside this workbook.") if "File" in have else "")
-            t = page.table([self._t(k) for k in have], [[v.name if isinstance(v := s.on[k], Path) else v for k in have] for s in rows.values()])
+            t = page.table([self._t(k) for k in have], [[_said(v.name if isinstance(v := s.on[k], Path) else v) for k in have] for s in rows.values()])
             page.firm = [have.index(k) for k in ("File", "Link") if k in have]
         at = {k: t.first + i for i, k in enumerate(rows)}
         for cell, s, _ in self.cites:
@@ -147,7 +163,7 @@ class Book:
         both = [(s, of) for _, s, of in self.cites if s.on["other"]]
         if both:
             heads = [self._t(k) for k in ("Figure", "Used", "Source", "Other figure", "Other source", "Why the first is used")]
-            t = page.table(heads, [[*(of or ("", ""))[:2], str(s.on["Source"]), *s.on["other"]] for s, of in both], title=self._t("Where two sources disagree"))
+            t = page.table(heads, [[*(of or ("", ""))[:2], _said(s.on["Source"]), s.on["other"][0], *map(_said, s.on["other"][1:])] for s, of in both], title=self._t("Where two sources disagree"))
             for i, (s, of) in enumerate(both):
                 for c in (2, 4):
                     page.ws.cell(t.first + i, c).number_format = _whole(s.on["other"][0], of[2]) if of else "General"
@@ -346,9 +362,9 @@ class Sheet:
         return Alignment(horizontal="right" if right or self.book.rtl else "left", vertical="top", readingOrder=2 if self.book.rtl else 0, **more)
 
     def _say(self, text, size=11, bold=False):
-        c = self.ws.cell(self.row, 1, str(text))
+        c = self.ws.cell(self.row, 1)
+        _words(c, text)
         c.font, c.alignment = self._font(size, bold), self._side()
-        c.data_type = "s"
         self.long = getattr(self, "long", []) + [c]
         self.row += 1
 
@@ -371,7 +387,7 @@ class Sheet:
         for i, it in enumerate(items):
             if it[0] in info:                                                  # said beside the figure, for whoever wonders what it moves
                 c = self.ws.cell(self.tables[-1].first + i, 3)
-                c.value = f"{c.value or ''} ({self.book._t('for information')})".strip()
+                _words(c, f"{c.value or ''} ({self.book._t('for information')})".strip())
                 self.wide[2] = max(self.wide[2], len(c.value) + 2.5)
         if all(len(it) > 2 and it[2] for it in items if isinstance(it[1], float)):
             del self.book.faults[n:]                                           # each has its own format, so no column of bare shares
@@ -432,16 +448,20 @@ class Sheet:
                 fmt = formats.get(header[c]) or _format([q[c] for q in rows], kinds[c])
                 if last and c and kinds[c] == "number" and "%" not in fmt and '"x"' not in fmt and rows:
                     v = f"=SUM({letter(c + 1)}{first}:{letter(c + 1)}{at - 1})"
-                if isinstance(v, str) and v.startswith("="):
+                if _live(v):
                     v = re.sub(r"\[([^\[\]]+)\]", lambda m: f"{letter(header.index(m[1]) + 1)}{at}" if m[1] in header else m[0], v)
-                x = ws.cell(at, c + 1, str(v) if isinstance(v, Source) else v)
+                x = ws.cell(at, c + 1)
+                if isinstance(v, Source):
+                    _words(x, v)
+                else:
+                    x.value = v
                 if getattr(v, "on", None):
                     self.book.cites.append((x, v, None))
                 x.font = self._font(bold=last or str(r[0]) in mark, color=self.book.main if str(r[0]) in mark else "222222")
                 x.alignment = Alignment(horizontal=self._way(kinds[c]), vertical="top", wrap_text=kinds[c] == "words", indent=self._in(kinds, c),
                                         readingOrder=2 if self.book.rtl else 0)
                 x.border = Border(top=strong if last else None, bottom=None if last else line)
-                if fmt and not isinstance(v, str) or isinstance(v, str) and v.startswith("="):
+                if fmt and not isinstance(v, str) or _live(v):
                     x.number_format = fmt or "General"
         for c, name in enumerate(header):
             fmt = formats.get(name) or _format([q[c] for q in rows], kinds[c])
@@ -488,7 +508,7 @@ class Sheet:
                 ws.row_dimensions[c.row].height = n * (19 if c.font.size > 11 else 15) + 1
         for t in self.tables:
             for r in range(t.first - 1, t.last + 1 + bool(t.total)):
-                n = max(1 if str(ws.cell(r, c + 1).value).startswith("=") else _rows(_shown(ws.cell(r, c + 1).value, ws.cell(r, c + 1).number_format), wide.get(c, 10) - 1 - (ws.cell(r, c + 1).alignment.indent or 0))
+                n = max(1 if ws.cell(r, c + 1).data_type == "f" else _rows(_shown(_said(ws.cell(r, c + 1).value), ws.cell(r, c + 1).number_format), wide.get(c, 10) - 1 - (ws.cell(r, c + 1).alignment.indent or 0))
                         if ws.cell(r, c + 1).alignment.wrap_text else 1 for c in range(len(t.header)))
                 ws.row_dimensions[r].height = 15 * n + 3
         ws.sheet_view.showGridLines = False
@@ -682,7 +702,7 @@ def _formulas(wb):
         for row in ws.iter_rows():
             for c in row:
                 v = c.value
-                if isinstance(v, str) and v.startswith("="):
+                if _live(v) and c.data_type == "f":
                     yield ws.title, c.coordinate, v
                 elif v is not None and not isinstance(v, (str, int, float)) and (t := getattr(v, "text", None) or " ".join(filter(None, (getattr(v, "r1", ""), getattr(v, "r2", ""))))):
                     yield ws.title, c.coordinate, t
@@ -734,7 +754,7 @@ def _bold(font):
 
 def _kind(cells):
     full = [v for v in cells if v not in (None, "")]
-    if full and all(isinstance(v, (int, float, dt.date)) or isinstance(v, str) and (v.startswith("=") or re.fullmatch(r"[-\u2212+(]?[\d.,\s]+(?:%|x)?\)?", v)) for v in full):
+    if full and all(isinstance(v, (int, float, dt.date)) or isinstance(v, str) and (_live(v) or re.fullmatch(r"[-\u2212+(]?[\d.,\s]+(?:%|x)?\)?", v)) for v in full):
         return "number"
     return "words"
 
@@ -756,7 +776,7 @@ def _shown(v, fmt):
     if isinstance(v, dt.date):
         return "30 Sep 2027"
     if not isinstance(v, (int, float)):                                        # words, or a formula, one over several cells too
-        return v if isinstance(v, str) and not v.startswith("=") else "0,000,000"
+        return v if isinstance(v, str) and not _live(v) else "0,000,000"
     n = len(m[1]) if (m := re.search(r"0\.(0+)", fmt or "")) else 0
     return f"{v * 100:.{n}f}%" if "%" in (fmt or "") else f"{v:,.{n}f}"
 

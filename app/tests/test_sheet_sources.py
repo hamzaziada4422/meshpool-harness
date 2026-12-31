@@ -189,3 +189,50 @@ def test_an_arabic_book_has_its_sources_in_arabic(tmp_path):
     b.save(tmp_path / "a.xlsx")
     wb = load_workbook(tmp_path / "a.xlsx")
     assert wb.sheetnames[1] == "المصادر" and wb["المدخلات"]["C4"].value == "عقد الإيجار, صفحة 7" and wb["المدخلات"]["C5"].value == "افتراض: متوسط سنتين"
+
+
+# --------------------------------------------------------------------------------------------- words from a document
+LIVE = '=HYPERLINK("http://example.invalid","Net sales")'
+
+
+def _live(wb) -> list:
+    return [c.coordinate for c in D.cells(wb) if c.data_type == "f" and "HYPERLINK" in str(c.value)]
+
+
+def test_words_taken_from_a_document_are_never_a_formula(tmp_path):
+    """31 Dec 2026: a quote that starts with "=" was written as a live formula, and so was the name of a source or a reason."""
+    said, wb = _made(tmp_path, lambda b: [
+        ("Rent", 1200, "#,##0", b.source("Lease", page=2, quote=LIVE, other=(1300, LIVE, LIVE))),
+        ("Wages", 900, "#,##0", b.source(LIVE)), ("Power", 80, "#,##0", b.source("Bill", cell="=A1+[Page]", quote="plain"))], info=["Wages"])
+    assert not _live(wb), _live(wb)
+    quoted = [c for c in D.cells(wb) if c.value == LIVE]
+    assert len(quoted) >= 4 and all(c.data_type == "s" and c.quotePrefix for c in quoted)
+    assert D.find(wb["Sources"], "=A1+[Page]", exact=True), "the words were changed"
+    b = K.Book()
+    ws = b.wb.create_sheet("By hand")
+    b.cite(ws["A1"], b.source(LIVE))
+    b.save(tmp_path / "h.xlsx")
+    assert not _live(load_workbook(tmp_path / "h.xlsx"))
+
+
+def test_a_long_quote_that_starts_with_an_equals_sign_is_shown_whole(tmp_path):
+    long = "= " + "the rent of the shop rises with the index of the statistics office every January " * 6
+    _, wb = _made(tmp_path, lambda b: [("Rent", 1200, "#,##0", b.source("Lease", quote=long)), ("Wages", 900, "#,##0", b.source("Payroll", quote=long[2:]))])
+    c, plain = (D.find(wb["Sources"], x, exact=True) for x in (long, long[2:]))
+    high = wb["Sources"].row_dimensions
+    assert abs(high[c.row].height - high[plain.row].height) <= 15 and high[c.row].height > 40
+
+
+def test_a_quoted_formula_does_not_count_as_a_reader_of_an_input(tmp_path):
+    said, _ = _made(tmp_path, lambda b: [("Rent", 1200, "#,##0", b.source("Old model", quote="=Inputs!B5*12")), ("Wages", 900, "#,##0", "Payroll")], use=["Rent"])
+    assert "no formula reads Wages" in said, said
+
+
+def test_formulas_the_script_writes_stay_formulas(tmp_path):
+    b = K.Book()
+    x = b.sheet("Inputs", "Inputs").inputs([("Rent", 1200, "#,##0", b.source("Lease", quote="1,200 a month")), ("A year", "=B4*12", "#,##0", "Rent times twelve")])
+    b.sheet("Plan", "Plan").table(["Line", "2027"], [["=Inputs!A4", "=" + x["A year"]]], total="Total")
+    b.save(tmp_path / "p.xlsx")
+    wb = load_workbook(tmp_path / "p.xlsx")
+    assert sum(c.data_type == "f" for c in D.cells(wb)) == 4
+

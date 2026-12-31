@@ -316,7 +316,7 @@ def write(wb, s: Study) -> str:
 
     def rows(head, body, title, mark=()):
         """body: [(the row, {column: format})]"""
-        tb = sh.table([t(h) for h in head], [[r[0], f"{r[1].sheet}, {r[1].at}", *r[2:]] for r, _ in body], title=title, mark=mark)
+        tb = sh.table([t(h) for h in head], [[K._said(v) for v in (r[0], f"{r[1].sheet}, {r[1].at}", *r[2:])] for r, _ in body], title=title, mark=mark)
         for i, (r, fmts) in enumerate(body):
             K._link(ws.cell(tb.first + i, 2), book, location=place(*r[1].key))                 # one click to the cell
             for c, fmt in fmts.items():

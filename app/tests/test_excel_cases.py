@@ -198,3 +198,15 @@ def test_a_sheet_that_reads_from_the_right_gets_its_words_in_arabic(tmp_path):
     _run_one(tmp_path, wb, [_case("B1", 400, 600, "أضعف سنة وأقواها")])
     ws = load_workbook(tmp_path / "c.xlsx")["الحالات"]
     assert ws.sheet_view.rightToLeft and "أكثر ما تعتمد عليه" in D.words_of(ws) and "What it depends" not in D.words_of(ws)
+
+
+def test_a_reason_from_a_document_is_never_a_formula(tmp_path):
+    """31 Dec 2026: a reason that starts with "=" stood on the sheet as a live formula."""
+    live = '=HYPERLINK("http://example.invalid","the two offers")'
+    text, bad, out, name = _run(tmp_path, cases=[{**CASES[0], "reason": live}, CASES[1]])
+    assert not bad and name, text
+    ws = load_workbook(out)[name]
+    formulas = [c for row in ws.iter_rows() for c in row if c.data_type == "f"]
+    assert len(formulas) == 1 and "These figures fit" in formulas[0].value, [c.value for c in formulas]
+    reason = D.find(ws, live, exact=True)
+    assert reason is not None and reason.quotePrefix, _rows(ws)
