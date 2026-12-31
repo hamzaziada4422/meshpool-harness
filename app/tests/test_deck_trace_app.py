@@ -655,3 +655,18 @@ def test_a_number_of_the_persons_message_is_never_to_be_taken_out(home):
     assert "accounts.csv, the person's message" in gone, told
     from meshpool_harness import deck_trace as DT
     assert DT._stands_in("EUR 4,350", "we had 4350 of them") and not DT._stands_in("4,350", "14350 or 4350.5") and not DT._stands_in("some", "4350")
+
+
+def test_the_older_question_leaves_out_what_the_trace_found(home):
+    """A share worked out in the deck from the person's own file was put to them as "not in your files" under a deck that traced it."""
+    from meshpool_harness.agent import honesty as H
+    work = home / "work"
+    _csv(work, "EUR m,2024,2025\nRevenue,200.0,248.0\nProfit,30.0,37.2\n")
+    deck = _hand(work / "Year.pptx", rows=[["Revenue", "200.0", "248.0"], ["Profit", "30.0", "37.2"], ["Profit margin", "15.0%", "15.0%"]], head=["EUR m", "2024", "2025"])
+
+    def nothing_is_there(system, user):
+        ids = re.findall(r"^\[(\d+)\]", user, re.M)
+        return json.dumps({"items": [{"id": int(i), "status": "unsupported"} for i in ids]})
+    assert "not in your files" in H.verify_turn(work, [deck], [], "Done.", nothing_is_there)["line"]
+    _turn(work, "r41")
+    assert H.verify_turn(work, [deck], [], "Done.", nothing_is_there)["line"] == ""

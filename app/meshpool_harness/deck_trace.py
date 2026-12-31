@@ -739,6 +739,20 @@ def _look(decks: list, root: Path, since: float, sent, words: str, heard, scope:
     return out
 
 
+def traced_figures(deck) -> list[str]:
+    """The figures of a deck that this turn's trace found, as they stand on its slides, or [] when it was not looked at. The older check of
+    a turn's figures (agent/honesty.py) takes them for told: it asked about a first half that the person had given in the chat."""
+    try:
+        sha = _sha256(Path(deck))
+    except OSError:
+        return []
+    with _LOCK:
+        res = next((r for r in reversed(_DONE.values()) if r.get("sha") == sha), None)
+    rows = (res or {}).get("rows") or []
+    open_ones = {r["shown"] for r in rows if r["state"] != "traced"}
+    return list(dict.fromkeys(r["shown"] for r in rows if r["state"] == "traced" and r["shown"] not in open_ones))
+
+
 def _sha256(p: Path) -> str:
     return hashlib.sha256(p.read_bytes()).hexdigest()
 
