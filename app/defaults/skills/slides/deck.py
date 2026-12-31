@@ -60,7 +60,7 @@ _WIDTH = {c: w for w, cs in {
 # Other fonts against Calibri, and how much wider their bold is.
 _WIDER = {"arial": (1.12, 1.09), "helvetica": (1.12, 1.09), "segoe ui": (1.1, 1.09), "tahoma": (1.1, 1.15), "aptos": (1.08, 1.06), "georgia": (1.12, 1.13),
           "trebuchet ms": (1.08, 1.07), "verdana": (1.29, 1.14), "century gothic": (1.2, 1.05), "cambria": (1.02, 1.07), "times new roman": (1.02, 1.06)}
-_font = {"wider": (1.0, 1.03)}
+_font = {"wider": (1.0, 1.03), "high": (1.2, 1.2)}      # of the deck that is being made. high: a line of words and a line of a title, in sizes of type
 _ARABIC = re.compile(r"[\u0590-\u08ff\ufb1d-\ufefc]")
 
 
@@ -72,8 +72,8 @@ def _wide(text, size, bold=False):
 
 
 def _high(size, title=False):
-    """The height of one line of words in inches."""
-    return size * 1.2 / 72
+    """The height of one line of words in inches. Arabic takes more: its vowel marks touched the line above."""
+    return size * _font["high"][bool(title)] / 72
 
 
 def _lum(color):
@@ -452,7 +452,7 @@ class Deck:
         self.colors = {**COLORS, **{k: str(v).lstrip("#").upper() for k, v in (colors or {}).items() if k in COLORS}}
         self._paper = "FFFFFF"
         self.prs.slide_width, self.prs.slide_height = Inches(W), Inches(H)
-        _font["wider"] = _WIDER.get(font.lower(), (1.0, 1.03))
+        _font.update(wider=_WIDER.get(font.lower(), (1.0, 1.03)), high=(1.3, 1.45) if rtl else (1.2, 1.2))
         self._theme()
         self._layouts()
 
@@ -826,7 +826,7 @@ class Deck:
         for ph in master.placeholders:
             kind = ph.placeholder_format.type
             if "TITLE" in str(kind):
-                _place(ph, Box(EDGE, 0.45, W - 2 * EDGE, 2 * TITLE * 1.2 / 72))
+                _place(ph, Box(EDGE, 0.45, W - 2 * EDGE, 2 * _high(TITLE, True)))
                 body = ph._element.txBody.find(qn("a:bodyPr"))
                 for k, v in {"anchor": "t", "lIns": "0", "rIns": "0", "tIns": "0", "bIns": "0"}.items():
                     body.set(k, v)
@@ -836,6 +836,7 @@ class Deck:
         level = styles.find(qn("p:titleStyle")).find(qn("a:lvl1pPr"))
         level.set("algn", side)
         level.set("rtl", "1" if self.rtl else "0")
+        _spaced(level, True)
         run = level.find(qn("a:defRPr"))
         run.set("sz", str(TITLE * 100))
         run.set("b", "1")
@@ -852,7 +853,7 @@ class Deck:
                     if xfrm is not None:
                         ph._element.spPr.remove(xfrm)
                 elif "TITLE" in kind and "SUBTITLE" not in kind:
-                    _place(ph, Box(EDGE + 0.3, H * 0.31, W - 2 * EDGE - 1.2, 1.5))
+                    _place(ph, self._cover_box())
                     _style(ph, COVER, "bg1", side, "b")
                 else:
                     _place(ph, Box(EDGE + 0.3, H * 0.31 + 1.65, W - 2 * EDGE - 1.2, 0.9))
@@ -883,8 +884,13 @@ class Deck:
         if n > 2:
             page.fault("the title takes more than two lines")
         elif n == 2:
-            self._even(sl.shapes.title, title, COVER, Box(EDGE + 0.3, H * 0.31, W - 2 * EDGE - 1.2, 1.5))
+            self._even(sl.shapes.title, title, COVER, self._cover_box())
         return page
+
+    def _cover_box(self):
+        """The place of a title of two lines. It ends where the line under it begins, however high the lines are."""
+        high = max(1.5, 2 * _high(COVER, True))
+        return Box(EDGE + 0.3, H * 0.31 + 1.5 - high, W - 2 * EDGE - 1.2, high)
 
     def _even(self, shape, title, size, box):
         """Two lines of about the same length, not one long line and a stray word."""
@@ -911,7 +917,7 @@ class Deck:
         if page.lines > 2:
             page.fault("the title takes more than two lines: shorten it")
         elif page.lines == 2:
-            self._even(sl.shapes.title, title, TITLE, Box(EDGE, 0.45, W - 2 * EDGE, 2 * TITLE * 1.2 / 72))
+            self._even(sl.shapes.title, title, TITLE, Box(EDGE, 0.45, W - 2 * EDGE, 2 * _high(TITLE, True)))
         page.body = self._room(page.lines)
         if source:
             page._text(Box(EDGE + (0.8 if self.rtl else 0), H - 0.55, W - 2 * EDGE - 0.8, 0.34, self.rtl), [str(source)], SOURCE,
@@ -921,7 +927,7 @@ class Deck:
         return page
 
     def _room(self, lines):
-        top = 0.45 + min(2, lines) * TITLE * 1.2 / 72 + 0.7 * GAP
+        top = 0.45 + min(2, lines) * _high(TITLE, True) + 0.7 * GAP
         return Box(EDGE, top, W - 2 * EDGE, H - 0.75 - top, self.rtl)
 
     def profile(self, title, figures, about, reasons, chart=None, table=None, more=None, steps=(), source=""):
@@ -1678,7 +1684,7 @@ class Page:
         over = tree.high(step) - room.h
         if over > 0.04:
             longest = max(self.parts, key=lambda p: 0 if p.flex else p.high(step))
-            self.fault(f"the page holds {over:.1f} inches more than fits: shorten {longest.what} by about {math.ceil(over / (MIN * 1.2 / 72))} lines, "
+            self.fault(f"the page holds {over:.1f} inches more than fits: shorten {longest.what} by about {math.ceil(over / _high(MIN))} lines, "
                        "or move a part to a page of its own")
         table_step = None
         if step and over <= 0 and any(p.table for p in self.parts):
@@ -1735,7 +1741,7 @@ class Page:
         if not text:
             return [], lambda step: 0.0, lambda step, y: None
         sizes = [HEAD, HEAD_LOW, HEAD_LOW]
-        tall = [_lines(text, s, box.w, True) * s * 1.2 / 72 for s in sizes]
+        tall = [_lines(text, s, box.w, True) * _high(s) for s in sizes]
         shape = self._text(Box(box.x, box.y, box.w, tall[0], box.rtl), [str(text)], HEAD, MAIN, True, name=name)
 
         def set_at(step, y):
@@ -1880,12 +1886,12 @@ class Page:
         def _below_h(head, words, s):
             if not head and not words:
                 return 0.0
-            hh = _lines(head, s, col_w, True) * s * 1.2 / 72 if head else 0.0
+            hh = _lines(head, s, col_w, True) * _high(s) if head else 0.0
             wh = _tall(words, s, col_w, 4) if words else 0.0
             return hh + (4 / 72 if head and words else 0.0) + wh
 
         def _date_h(s):
-            return max((_lines(d, s, col_w, True) for d, _, _, _ in parsed), default=1) * s * 1.2 / 72
+            return max((_lines(d, s, col_w, True) for d, _, _, _ in parsed), default=1) * _high(s)
 
         def high(step):
             s = sizes[step]
@@ -2380,7 +2386,7 @@ def _indent():
 
 def _tall(paras, size, width, space):
     """The height of paragraphs with this space (points) between them."""
-    return (sum(_lines(p, size, width) for p in paras) * size * 1.2 + space * (len(paras) - 1)) / 72
+    return sum(_lines(p, size, width) for p in paras) * _high(size) + space * (len(paras) - 1) / 72
 
 
 def _type(shape, size, space=None):
@@ -2416,6 +2422,7 @@ def _style(ph, size, color, side, anchor):
     lvl = etree.SubElement(lst, qn("a:lvl1pPr"))
     for k, v in {"marL": "0", "indent": "0", "algn": side, "rtl": "1" if side == "r" else "0"}.items():
         lvl.set(k, v)
+    _spaced(lvl, size > 20)
     etree.SubElement(lvl, qn("a:buNone"))
     run = etree.SubElement(lvl, qn("a:defRPr"))
     run.set("sz", str(size * 100))
@@ -2430,7 +2437,19 @@ def _style(ph, size, color, side, anchor):
         etree.SubElement(own, qn("a:latin")).set("typeface", "+mn-lt")
 
 
+def _spaced(ppr, title=False):
+    """The line spacing that _high() counts with, as a share of the font's own line, so it holds when somebody changes the size of type."""
+    if _font["high"][bool(title)] > 1.2:
+        for old in ppr.findall(qn("a:lnSpc")):
+            ppr.remove(old)
+        own = etree.Element(qn("a:lnSpc"))
+        etree.SubElement(own, qn("a:spcPct")).set("val", str(round(_font["high"][bool(title)] / 1.2 * 100000)))
+        ppr.insert(0, own)
+
+
 def _fill(par, text, size, color, bold):
+    if _font["high"][0] > 1.2:
+        _spaced(par._p.get_or_add_pPr())
     for i, bit in enumerate(re.split(r"\*\*(.+?)\*\*", _held(text))):
         if bit or not i:
             run = par.add_run()
