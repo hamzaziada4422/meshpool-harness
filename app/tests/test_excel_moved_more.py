@@ -247,3 +247,22 @@ def test_the_reply_stands_when_the_report_fails(tmp_path, monkeypatch):
 def test_a_new_heading_is_not_named_after_another(tmp_path):
     msg = edit(make("appendix", tmp_path), {"op": "insert_columns", "sheet": "Model", "column": "E"}, put("Model", "E1", "Notes"), put("Model", "A2", "Sales"))
     assert 'Model!E1: empty -> "Notes"' in msg and 'Model!A2: "Revenue" -> "Sales"' in msg
+
+
+@pytest.mark.parametrize("name, step", [("monthly", {"op": "roll_forward"}), ("quarterly", {"op": "add_row", "sheet": "Inputs", "values": ["Tax", "25%"]}),
+                                        ("tracker", {"op": "add_row", "sheet": "Invoices", "values": ["INV-031", "2026-05-10", "Rent", 340, "No"]}),
+                                        ("monthly", {"op": "set_cell", "sheet": "Months", "cell": "B1", "value": "2025-12-31"})])
+def test_something_new_and_a_heading_are_no_input_that_nothing_reads(tmp_path, name, step):
+    assert not NOTHING.search(edit(make(name, tmp_path), step))
+
+
+def test_a_new_line_is_told_in_one_line(tmp_path):
+    msg = edit(make("tracker", tmp_path), {"op": "add_row", "sheet": "Invoices", "values": ["INV-031", "2026-05-10", "Rent", 340, "No"]})
+    assert 'Invoices!A32:E32: empty -> "INV-031", 2026-05-10, "Rent", 340, "No"' in msg, msg
+    assert re.search(r"Invoices!D33 \[Total.*\]: =SUM\(D2:D31\), which gave 6855 -> =SUM\(D2:D32\), which gives 7195", msg), msg
+
+
+def test_a_what_if_table_is_not_compared(tmp_path):
+    """LibreOffice gives each of its cells the same figure when it converts a file: 60, 60, 60 for 5, 10 and 15% of 600."""
+    msg = edit(make("arrays", tmp_path), put("S", "B2", 600))
+    assert "what-if table S!B9:B11" in msg and "60" not in msg.split("stood there:")[1].split("\n", 2)[2] and not STILL.search(msg), msg

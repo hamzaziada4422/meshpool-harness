@@ -103,6 +103,15 @@ class _File:
         cells, formulas = (sum(s.xml.count(f"<{s.p}{tag}") for s in self.sheets.values()) for tag in ("c ", "f"))
         return f"{cells:,} cells" if cells > LARGE else f"{formulas:,} formulas" if formulas > MANY else ""
 
+    def grids(self) -> list:
+        """(sheet, range, first row, first column, last row, last column) of the what-if tables."""
+        out = []
+        for t, s in self.sheets.items():
+            for m in re.finditer(rf"<{re.escape(s.p)}f\s[^<>]*dataTable[^<>]*>", s.xml) if "dataTable" in s.xml else ():
+                if ":" in (ref := PK.attrs(m[0]).get("ref", "")):
+                    out.append((t, ref, *_at(ref.partition(":")[0]), *_at(ref.partition(":")[2])))
+        return out
+
     def cells(self, title: str, want: set | None = None) -> dict:
         """{(row, column): (is it a formula, what it holds or shows)} of a sheet, or of these cells of it."""
         s, out = self.sheets[title], {}
@@ -238,7 +247,7 @@ class _Edit:
         name = lambda k: [] if tell is None or k not in b.cells or k in heads or isinstance(b.cells[k].v, str) and not number(self.was.get(k, (0, None))[1]) else tell(b.cells[k]).split(" / ")     # a heading has no name but itself
         runs = self._runs(keys, nth, self._shape)
         if len(runs) > LINES:                                          # too many for that: what lies together, whatever it holds
-            wide = self._blocks([k for k in keys if k not in nth])
+            wide = self._blocks([k for k in keys if k not in nth], lambda k: tuple(side.get(k, (False, None))[0] or side.get(k, (0, None))[1] is not None and 2 for side in (self.was, self.now)))
             runs = [run for run in runs if run[0] in nth] + wide
         out = []
         for run in runs[:LINES]:
@@ -272,7 +281,7 @@ class _Edit:
     def _shape(self, k) -> tuple:
         def one(side, texts):
             held, v = side.get(k, (False, None))
-            return _relative(texts.get(k, ""), k[1], k[2]) if held else "" if v is None else "text" if isinstance(v, str) else "figure"
+            return _relative(texts.get(k, ""), k[1], k[2]) if held else "" if v is None else "typed"
         return one(self.was, self.f_was), one(self.now, self.f_now)
 
     def _runs(self, keys: list, nth: dict, kind) -> list[list]:
@@ -294,27 +303,25 @@ class _Edit:
         return out
 
     @staticmethod
-    def _blocks(keys: list) -> list[list]:
-        """Columns of cells that lie together, and side by side with others of the same height."""
+    def _blocks(keys: list, kind) -> list[list]:
+        """Columns of cells that lie together, and side by side with others of the same height: formulas, typed cells and empty ones apart."""
         left, tall = set(keys), []
         for k in keys:
             if k not in left:
                 continue
             run = [k]
-            while (n := (k[0], run[-1][1] + 1, k[2])) in left:
+            while (n := (k[0], run[-1][1] + 1, k[2])) in left and kind(n) == kind(k):
                 run.append(n)
             left.difference_update(run)
             tall.append(run)
-        by = {(r[0], len(r)): r for r in tall}
+        by = {(r[0], len(r), kind(r[0])): r for r in tall}
         out = []
         for r in tall:
-            if (r[0], len(r)) not in by:
-                continue
-            block = []
-            while (r := by.pop((r[0], len(r)), None)) is not None:
+            block, how = [], kind(r[0])
+            while (r := by.pop((r[0], len(r), how), None)) is not None:
                 block += r
                 r = [(k[0], k[1], k[2] + 1) for k in r]
-            out.append(block)
+            out += [block] if block else []
         return out
 
     def _told(self, run: list, b: Book | None) -> str:
@@ -331,12 +338,11 @@ class _Edit:
             if len(fs) == len(run) and len({self._shape(k)[side is self.now] for k in run}) == 1:
                 out.append(f"{_cut(texts.get(run[0], ''), 160)} and so on")
             elif fs:
-                n = sum(1 for f, v in held if not f and v is not None)
-                out.append(f"{len(fs):,} formula{'s' * (len(fs) != 1)}" + (f" and {n:,} typed" if n else ""))
+                out.append(f"{len(fs):,} formulas, the first {_cut(texts.get(fs[0], ''), 160)}")
             elif all(v is None for _, v in held):
                 out.append("empty")
             else:
-                vs = [_exact(v, fmt(k)) for k, (_, v) in zip(run, held)]
+                vs = [_exact(_dated(v, fmt(k), self.epoch), fmt(k)) for k, (_, v) in zip(run, held)]
                 out.append(", ".join(vs[:12]) + (f" and {len(vs) - 12:,} more" if len(vs) > 12 else ""))
         return " -> ".join(out)
 
@@ -462,6 +468,8 @@ def _results(e: _Edit, b: Book) -> list[str]:
         return []
     m = Machine(b, work=False)
     luck = {x.key for x in b.formulas if CHANCE.search(re.sub(r'"[^"]*"', '""', x.f))}
+    grids = {(t, ref): {(t, r, c) for r in range(r0, r1 + 1) for c in range(c0, c1 + 1)} for t, ref, r0, c0, r1, c1 in e.new.grids()}
+    luck |= {k for ks in grids.values() for k in ks}                # LibreOffice gives every cell of a what-if table the same figure when it only opens the file
     luck |= {x.key for x in b.after(luck)}
     _never_calculated(e, b, was, rest)
     known = lambda k: k in was and (was[k] is not None or not e.was[k][0])
@@ -478,6 +486,8 @@ def _results(e: _Edit, b: Book) -> list[str]:
         out += [f"Moved with it: {'; '.join(_line(b, x, was[x.key], now(x.key)).strip() for x in ends)}"] if ends else []
         per = Counter(sorted((k[0] for k in others - {x.key for x in ends}), key=list(b.sheets).index))
         out += [f"Other figures that moved: {', '.join(f'{n:,} on {s}' for s, n in per.most_common(5))}{f' and {len(per) - 5} more sheets' if len(per) > 5 else ''}"] if per else []
+    if about := [f"{place(t, *_at(ref.partition(':')[0]))}:{ref.partition(':')[2]}" for (t, ref), ks in grids.items() if ks & rest]:
+        out.append(f"Not compared: the what-if table {', '.join(about[:3])}, which Excel works out")
     out += _still(e, b, m, [x for x in main if known(x.key) and x.key not in moved and was[x.key] is not None], moved, was, now)
     out += _nothing_reads(e, b, m, was, now)
     out += _fails_now(e, b, was, known)
@@ -612,12 +622,13 @@ def _typed(e: _Edit, b: Book, moved: set) -> dict:
 
 
 def _nothing_reads(e: _Edit, b: Book, m, was: dict, now) -> list[str]:
-    """Changed inputs that no formula, chart, rule or list reads. Only where another figure of the same column or row is read: a column of data that nothing adds up
+    """Changed inputs that no formula, chart, rule or list reads; a cell that was empty is something new, and no heading is an input. Only where another figure of the same column or row is read: a column of data that nothing adds up
     is no input, and a formula that finds its cells by text, or a macro, could read any."""
-    ks = [k for k in sorted(e.changed, key=e._order) if number(now(k)) and not e.now[k][0] and not alike(was.get(k), now(k)) and not b.is_read(k)]
+    ks = [k for k in sorted(e.changed, key=e._order) if number(now(k)) and number(was.get(k)) and not e.now[k][0] and not e.was[k][0] and not alike(was[k], now(k)) and not b.is_read(k)]
     if not ks or any("vbaProject" in n for n in e.new.k.names()) or any(_BY_TEXT.search(x.f) for x in b.formulas) or b.unread:
         return []
-    heads, seen = b.headings(), _named_elsewhere(b.wb, e.new.k)
+    heads = b.headings() | {h.cell.key for side in (b.head_rows, b.head_cols) for hs in side.values() for of in hs.values() for h in of.values() if h.period}
+    seen = _named_elsewhere(b.wb, e.new.k)
     out = []
     for k in ks:
         if k in heads or any(s == k[0] and r1 <= k[1] <= r2 and c1 <= k[2] <= c2 for s, r1, c1, r2, c2 in seen):
