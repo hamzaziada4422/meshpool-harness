@@ -142,6 +142,14 @@ def test_opened_and_saved_with_the_same_content_is_no_change(made, proj):  # noq
     assert told(s, m) == ""
 
 
+def test_the_line_allows_for_a_program_the_chat_left_running(made, proj):  # noqa: F811
+    """A job started in the background writes its rows after the reply: "changed outside this chat" was not true of them."""
+    s, m = made("sales.csv")
+    with open(proj / "sales.csv", "a", encoding="utf-8") as f:
+        f.write("Giza,5\n")
+    assert "outside this chat after you last wrote it, or by a program this chat left running." in told(s, m)
+
+
 def test_an_office_lock_file_beside_it_is_no_change(made, proj):  # noqa: F811
     s, m = made("November.xlsx")
     (proj / "~$November.xlsx").write_bytes(b"\x05Tomas" + b" " * 159)
