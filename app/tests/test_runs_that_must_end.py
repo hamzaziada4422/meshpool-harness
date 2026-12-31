@@ -87,9 +87,10 @@ NAMES = {
 @pytest.mark.parametrize("name", NAMES)
 def test_looking_at_the_same_thing_again_and_again_ends_with_an_answer(room, name):
     r = _go(room, [NAMES[name](i) for i in range(120)])
-    assert r.ran <= 26, f"{r.ran} looks"
+    # a script run with another number each time may ask about another customer each time: that ends after a row of equal answers
+    assert r.ran <= (68 if name == "a script that reads it" else 26), f"{r.ran} looks"
     assert r.final.strip() == SAID                                     # the model's own answer, one plain sentence or two
-    assert any("changed nothing" in t or "Not run" in t or "all failed" in t for _, t in r.told), "it was not told before its tools went off"
+    assert any("changed nothing" in t or "Not run" in t or "all failed" in t or "already had" in t for _, t in r.told), "it was not told before its tools went off"
 
 
 @pytest.mark.parametrize("loop", H.LOOPS)
@@ -217,20 +218,49 @@ POLISH = {"moved by a point": [_nudge(i) for i in range(70)], "other words": [_r
 
 @pytest.mark.parametrize("loop", H.LOOPS)
 @pytest.mark.parametrize("name", POLISH)
-def test_one_slide_saved_again_and_again_ends(room, name, loop, monkeypatch):
-    """The same slide saved 70 times, each time a little different, and nobody was told. Before (3ed64b6c) it ended after 6 saves."""
+def test_one_slide_saved_again_and_again_is_put_to_the_person(room, name, loop, monkeypatch):
+    """The same slide saved 70 times, each time a little different. Before (3ed64b6c) building went off after 6 saves, and then after
+    12 that went over the same pieces; both counts also ended a form filled in row by row and 24 bars coloured one a step. Now the
+    person is told, and decides; the model hears nothing and building stays on."""
     r = _go(room, POLISH[name], "Make one slide on Q3 revenue. It went from 3.75 to 4.2 million.", "Here is your slide.", loop, monkeypatch)
-    saves = sum(1 for k in range(r.ran) if name != "moved and looked at" or k % 2 == 0)
-    assert 8 <= saves <= (30 if "figure" in name else 20), f"{saves} saves"                          # some rounds of polish, not seventy
+    said = [e for e in r.events if "saved 30 times" in str(e.get("text")) or e.get("type") == "checkin" and e.get("saves") == 30]
+    assert len(said) == 1 and r.ran == r.asked and not r.told, (said, r.ran, r.told[:2])
     assert r.final.strip()
+
+
+CHART = "from pptx.enum.chart import XL_LABEL_POSITION\nch = [x for x in p.slides[0].shapes if x.has_chart][0].chart\npl = ch.plots[0]\n"
+SETTINGS = ["ch.has_legend = False", "pl.gap_width = 60", "pl.has_data_labels = True", "pl.data_labels.number_format = '#,##0.0'\npl.data_labels.number_format_is_linked = False",
+            "pl.data_labels.font.size = Pt(14)", "ch.value_axis.visible = False", "ch.value_axis.has_major_gridlines = False", "ch.category_axis.tick_labels.font.size = Pt(12)",
+            "pl.series[0].format.fill.solid()\npl.series[0].format.fill.fore_color.rgb = RGBColor(0, 51, 102)",
+            "pt = pl.series[0].points[3]\npt.format.fill.solid()\npt.format.fill.fore_color.rgb = RGBColor(230, 120, 0)", "ch.has_title = True\nch.chart_title.text_frame.text = 'Revenue, EGP billion'",
+            "ch.category_axis.format.line.color.rgb = RGBColor(150, 150, 150)", "pl.data_labels.position = XL_LABEL_POSITION.OUTSIDE_END", "ch.font.name = 'Calibri'",
+            "ch.value_axis.minimum_scale = 0", "ch.category_axis.has_major_gridlines = False"]
+
+
+def _chart(at):
+    from pptx import Presentation
+    from pptx.chart.data import CategoryChartData
+    from pptx.enum.chart import XL_CHART_TYPE
+    from pptx.util import Pt
+    p, d = Presentation(), CategoryChartData()
+    d.categories = [f"M{i}" for i in range(24)]
+    d.add_series("Revenue", [3 + i / 10 for i in range(24)])
+    s = p.slides.add_slide(p.slide_layouts[5])
+    s.shapes.title.text = "Revenue"
+    s.shapes.add_chart(XL_CHART_TYPE.COLUMN_CLUSTERED, Pt(60), Pt(140), Pt(600), Pt(320), d)
+    p.save(at)
 
 
 def _edit(name, code):
     return H.py(f"from pptx import Presentation\nfrom pptx.util import Pt\nfrom pptx.dml.color import RGBColor\np = Presentation('{name}')\n{code}\np.save('{name}')\nprint('saved')")
 
 
-@pytest.mark.parametrize("name", ["slide after slide", "words, then sizes, then colours", "a cell after a cell", "a paragraph after a paragraph", "a table filled cell by cell", "a line after a line in one box", "one script that grows"])
-def test_work_saved_piece_by_piece_is_not_polish(room, name):
+@pytest.mark.parametrize("name", ["slide after slide", "words, then sizes, then colours", "a cell after a cell", "a paragraph after a paragraph", "a table filled cell by cell", "a line after a line in one box", "one script that grows",
+                                  "24 bars of one chart", "16 settings of one chart", "16 settings, each looked at"])
+@pytest.mark.parametrize("loop", H.LOOPS)
+def test_work_saved_piece_by_piece_is_not_polish(room, name, loop, monkeypatch):
+    if loop == "full" and "chart" not in name and "settings" not in name:
+        pytest.skip("the count of saves is the same in both loops: two cases go through both")
     from docx import Document
     from openpyxl import Workbook
     from pptx import Presentation
@@ -243,6 +273,7 @@ def test_work_saved_piece_by_piece_is_not_polish(room, name):
     b.active.append(["Store", "Rent", "Sales"])
     b.save(room / "rents.xlsx")
     Document().save(room / "memo.docx")
+    _chart(room / "Q3.pptx")
     at = lambda i: f"p.slides[{i}].shapes"  # noqa: E731
     steps = {
         "slide after slide": [_edit("stores.pptx", f"{at(i)}[1].text_frame.text = 'Store {i} sold more in spring'") for i in range(30)],
@@ -257,6 +288,9 @@ def test_work_saved_piece_by_piece_is_not_polish(room, name):
         "a line after a line in one box": [_edit("stores.pptx", f"t = p.slides[0].shapes[1].text_frame\nt.add_paragraph().text = 'The {w} store sold more'")
                                            for w in ("first second third fourth fifth sixth seventh eighth ninth tenth eleventh twelfth north south east west upper lower old new").split()],
         "one script that grows": [H.py(NEW_DECK + "".join(f"s = p.slides.add_slide(p.slide_layouts[5])\ns.shapes.title.text = 'Store {k} sold more'\n" for k in range(i + 1)) + "p.save('all.pptx')\nprint('saved')") for i in range(24)],
+        "24 bars of one chart": [_edit("Q3.pptx", CHART + f"pt = pl.series[0].points[{i}]\npt.format.fill.solid()\npt.format.fill.fore_color.rgb = RGBColor({i * 10}, 80, 120)") for i in range(24)],
+        "16 settings of one chart": [_edit("Q3.pptx", CHART + x) for x in SETTINGS],
+        "16 settings, each looked at": [y for x in SETTINGS for y in (_edit("Q3.pptx", CHART + x), H.sh("python3 -c \"from pptx import Presentation;print(len(Presentation('Q3.pptx').slides))\""))],
     }[name]
-    r = _go(room, steps, "Write these out one by one", "All are written.")
+    r = _go(room, steps, "Write these out one by one", "All are written.", loop, monkeypatch)
     assert r.ran == len(steps) and not r.told, (r.ran, r.told[:2])

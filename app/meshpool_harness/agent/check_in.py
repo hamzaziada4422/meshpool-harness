@@ -6,7 +6,10 @@ here ends anything because of the clock.
 
 One Watch per turn. Agent._stall_watch, the thread every turn has, calls look() on it; what it says comes from the steps the
 turn has shown (seen) and from the folder, never from a model. Whether a message is a small change is the app's own reading
-(capabilities.edits, toolset). In doubt there is no card."""
+(capabilities.edits, toolset). In doubt there is no card.
+
+The same card, whatever the job: one file has been saved thirty times (saved). That is a form filled in row by row, or one
+slide that never gets better; no count can tell which, and the person can."""
 from __future__ import annotations
 
 import hashlib
@@ -26,7 +29,10 @@ AGAIN_S = 1200             # and after "Keep going", before it says so once more
 ANSWER_S = 120             # "Give me what you have": how long the model has for its one answer
 GAP_S = 20                 # more than this between two looks is a computer that slept
 DISK_S = 10                # and the folder, for one look at it
+SEARCH_S = 3600            # new searches of the web put the card off for so long at most
+SAVES = 30                 # saves of one file before the chat says so; after "Keep going" twice as many more
 SLOW_S = 60                # a step, or an answer of the model, that takes longer than this is what is in the way
+PICTURES = (".png", ".jpg", ".jpeg", ".svg", ".html")
 FILES = (".xlsx", ".xlsm", ".xls", ".docx", ".doc", ".pptx", ".ppt", ".pdf", ".csv", ".odt", ".ods", ".odp")
 _SHELL = {"bash", "bash_many", "bash_start", "shell", "exec_command", "write_stdin", "run_code", "terminal"}
 _EDITS = {"edit", "write_file", "apply_patch", "notebook_edit", "multi_edit"}
@@ -38,7 +44,8 @@ _NOT = re.compile(r"(?:\b(?:don['\u2019]?t|do not|never|without|ne)\b|(?<!\w)(?:
 # The size of a job stands in its words. Hours of honest work also begin with "update budget.xlsx" ...
 _LARGE = re.compile(
     r"\b(?:every|each|entire|whole|throughout|all|research|investigate|look up|find out|reconcil\w+|consolidat\w+|scenarios?|actuals|"
-    r"benchmark\w*|duplicates|from scratch|rebuild|overhaul|restructure|lbo|dcf|three[- ]statement|full model|"
+    r"benchmark\w*|comps|peers?|comparisons?|competit(?:ors?|ive)|(?:three|3|financial) statements|ledgers?|go through|what(?:['\u2019]s| is) wrong|"
+    r"so (?:that )?(?:it|they|the [^\n.;]{1,40}?) (?:balances?|ties?|adds? up|reconciles?)|duplicates|from scratch|rebuild|overhaul|restructure|lbo|dcf|three[- ]statement|full model|"
     r"(?:from|on|in) the (?:web|internet)|online|(?:latest|current|today's|live) (?:\w+ )?(?:prices?|rates?|numbers|figures|data)|"
     r"tou(?:t|te|s|tes)|chaque|recherche\w*|entier\w*|alle[nrs]?|jede[nrs]?|gesamte\w*|recherchier\w*|tod[oa]s|cada)\b|"
     r"\b(?:match|check|compare)\b.{1,40}\b(?:to|with|against)\b|"
@@ -78,6 +85,8 @@ _POLITE = re.compile(r"\b(?:(?:tu )?(?:peux|pourrais)(?:[- ]tu)?|(?:vous )?(?:po
                      r"puedes|podr[ií]as?|pode(?:ria)?)\b|(?<!\w)(?:هل )?(?:يمكنك|بامكانك|بوسعك|تستطيع|تقدر|بتقدر|ممكن|فيك)(?: ان)?(?!\w)", re.I)
 _AR_CHANGE = re.compile(r"(?<!\w)(?:ال)?(?:تغيير|تغير|تعديل|تعدل|تصحيح|تصحح|تصلح|حذف|تحذف|اضافه|تضيف|تحديث|تحدث|استبدال|تستبدل|تبدل|نقل|تنقل|تكبير|تصغير|تجعل)(?!\w)")
 _ANY_FILE = re.compile(r"[\w)-]\.(?!(?:xlsx?|xlsm|docx?|pptx?|csv|od[tsp]|pdf)\b)[a-z][a-z0-9]{0,5}\b(?!\w)", re.I)
+_BACK = re.compile(r"\b(?:put|set|change|bring|turn)\b[^\n.;]{1,60}?\bback\b|\b(?:restore|revert|undo)\b", re.I)
+_VALUE = re.compile(r"(?<!\w)(?:to|by|at|à|de|auf|um|a|الي)\s+[-+$€£]?(?!(?:19|20)\d\d(?![\d.,]))\d", re.I)        # "to 12.4", not "to 2026"
 _QUOTED = re.compile(r"(?<!\w)(?:'[^'\n]{1,160}'|\"[^\"\n]{1,160}\"|[\u2018\u201c\u00ab][^\n\u2019\u201d\u00bb]{1,160}[\u2019\u201d\u00bb])(?!\w)")
 NOTE = ("[meshpool] The user looked at how far this is and asked for what there is now. Tools are off. Answer once, in the language "
         "of the user's request, in a few plain sentences: what was found out, what was tried, what stood in the way, and what the "
@@ -143,8 +152,9 @@ def small_change(text: str, have=()) -> str:
             return "maybe"
     if CAP.needs(full) or OI.code_first(own) or TS.question(own) or PACE.report_only(own):
         return ""
-    if CAP.edits(full):
-        return "yes" if CR.asks_for_change(_NOT.sub(" ", own)) else "maybe"         # "Summarise the update in plan.xlsx"
+    if CAP.edits(full):                                  # "Update budget.xlsx" and "Summarise the update in plan.xlsx" may be anything
+        said = _QUOTED.search(own) or _VALUE.search(t) or _BACK.search(t) or any(rx.search(t) for rx in _PLACES.values())
+        return "yes" if said and CR.asks_for_change(_NOT.sub(" ", own)) else "maybe"
     t = TS._plain(_NOT.sub(" ", own))
     asks = [m for m in TS._AR_EDIT.finditer(t) if not re.fullmatch(r"[وف]?غير", m.group(0)) or "\u064a\u0651" in own
             or not t[:m.start()].strip()]                # without its mark this word is also "not" and "other"
@@ -154,6 +164,24 @@ def small_change(text: str, have=()) -> str:
         return "yes"
     jobs = TS.kinds(full)
     return "maybe" if jobs and all(j.endswith(" edit") for j in jobs) and not own.rstrip().endswith(("?", "؟")) else ""
+
+
+_ONE_NEW = re.compile(
+    r"\b(?:make|create|build|write|draft|prepare|produce|generate|design|draw|plot|give|need|want|put together|do|turn .{1,60}? into)\s+(?:me\s+|us\s+)?"
+    r"(?:(?:an?|one|1|single|just one)\s+)+(?:(?!to |in |on |with )[\w-]+\s+){0,3}?(?:slide|chart|graph|page|one[- ]pager|table|diagram|plot)\b(?!\s+deck)|"
+    r"\b(?:one|single|1)[- ]page(?:r)?\b|"
+    r"\b(?:fais|faites|cr[ée]e[rz]?|pr[ée]pare[rz]?|mach|macht?en|erstellen?|erstell)(?:[- ](?:moi|nous|mir|uns))?\s+(?:une?|eine?n?)\s+(?:seule?\s+|einzige?\s+)?"
+    r"(?:diapo(?:sitive)?|graphique|tableau|page|folie|diagramm|grafik|tabelle|seite)\b|"
+    r"(?<!\w)(?:اعمل|سو|سوي|انشئ|جهز|صمم|اكتب|حضر|ارسم|اريد|ابي|بدي)\s+(?:لي\s+|لنا\s+)?(?:شريحه|رسم|رسما|مخطط|مخططا|جدول|جدولا|صفحه)(?!\w)", re.I)
+
+
+def small_new(text: str) -> bool:
+    """One slide, chart, page or table asked for as a new file: as small a job as a change to one."""
+    from meshpool_harness import capabilities as CAP
+    from meshpool_harness.agent import toolset as TS
+    own = TS._said(str(text or "").split(CAP.SEP)[0])
+    return bool(own and len(own) <= 400 and own.count("\n") <= 4 and len(names(text)) <= 2 and not large(text) and not _ANY_FILE.search(own)
+                and not re.search(r"\b(?:web|landing|home|html|website|app)\b", own, re.I) and _ONE_NEW.search(_bare(text)))
 
 
 def the_file(text: str, have) -> str:
@@ -227,10 +255,10 @@ def _is_file_of_theirs(name: str) -> bool:
     return name.lower().endswith(FILES) and not name.startswith(("~$", ".~", "."))
 
 
-def _files(root, also=()) -> dict[str, tuple[int, int]]:
+def _files(root, also=(), more=()) -> dict[str, tuple[int, int]]:
     """{path: (size, when it was written)} of the office files, PDFs and tables in the folder, and of those at the paths in `also`."""
     out = {}
-    for p in [*[x for x, n in _walk(root) if _is_file_of_theirs(n)], *map(str, also)]:
+    for p in [*[x for x, n in _walk(root) if _is_file_of_theirs(n) or more and n.lower().endswith(more)], *map(str, also)]:
         try:
             st = os.stat(p)
             out[p] = (st.st_size, st.st_mtime_ns)
@@ -239,11 +267,11 @@ def _files(root, also=()) -> dict[str, tuple[int, int]]:
     return out
 
 
-def changed(root, since: float, also=(), were: dict | None = None) -> list[str]:
+def changed(root, since: float, also=(), were: dict | None = None, more=()) -> list[str]:
     """The files written since then in the folder, or at the paths in `also`; with `were` (_files() at the start) also one
     that is another now under an old date: last week's version put back with cp -p."""
     old = set(were.values()) if were is not None else ()
-    return [p for p, st in _files(root, also).items() if st[1] >= since * 1e9
+    return [p for p, st in _files(root, also, more).items() if st[1] >= since * 1e9
             or were is not None and (were[p] != st if p in were else st not in old)]        # (a file with a new name is no change)
 
 
@@ -277,12 +305,19 @@ def _only_in_the_cloud(p: Path) -> bool:
 
 
 # ---- one turn --------------------------------------------------------------------------------------------------------------
+_VERSION = re.compile(r"(?:[\s_.-]*(?:\(\d+\)|\b(?:v|ver|version|rev|draft|try|take|final|new|copy|نسخة|مسودة)[\s_.-]*\d*|(?<=[\s_-])v\d+))+$", re.I)
+
+
 class Watch:
     def __init__(self, agent):
         self.agent, self.lock = agent, threading.RLock()
         self.t0 = self.last = time.time()
         self.total, self.next = 0.0, None                # awake seconds worked; when the card is due (None: AFTER_S)
         self.sure = None                                 # small_change() of this turn's request
+        self.new = False                                 # it asks for one new slide, chart, page or table
+        self.count: dict[str, int] = {}                  # how often each file was saved, "Q3 v2.pptx" and "Q3 v3.pptx" as one
+        self.saves = SAVES                               # when the person is told
+        self.searched: dict[str, float] = {}             # the searches and pages of the web, each when first
         self.were: dict | None = None                    # the files as they were when it began (_remember)
         self.about = ""                                  # the file that a message without a name means
         self.read: dict[str, float] = {}                 # the files its steps have opened, by name, and when first
@@ -306,7 +341,10 @@ class Watch:
         t = ev.get("type")
         if t == "tool_start":
             self.steps.append([self._kind(ev), None, time.time(), ev.get("id")])
-            self._names(str(ev.get("summary") or "")[:20000], self.steps[-1][0])
+            said = str(ev.get("summary") or "")[:20000]
+            self._names(said, self.steps[-1][0])
+            if self.steps[-1][0] == "web":
+                self.searched.setdefault(" ".join(said.casefold().split()), time.time())
         elif t == "tool_end":
             for s in reversed(self.steps):
                 if s[3] == ev.get("id") and s[1] is None:
@@ -347,6 +385,8 @@ class Watch:
                 have = files_of(self.agent)
                 self.sure = small_change(self.ask, have)
                 self.about = the_file(self.ask, have) if self.sure else ""
+            if not self.sure and small_new(self.ask):
+                self.sure, self.new = "yes", True
             if self.sure:
                 self._remember(wait)
         except Exception as e:  # noqa: BLE001 - a check-in never stops a turn
@@ -379,7 +419,9 @@ class Watch:
             return
         if now - self._opened() < AFTER_S / 2:           # it still reads files that it had not opened before
             return
-        if _within(lambda: self._done(changed(a.root, self.t0, [*self._paths(), *self.wrote], self.were))):
+        if self.total < SEARCH_S and now - max(self.searched.values(), default=0.0) < AFTER_S / 2:
+            return                                       # column F filled in from the web, one company after another
+        if _within(lambda: self._done(changed(a.root, self.t0, [*self._paths(), *self.wrote], self.were, PICTURES if self.new else ()))):
             self.off = True
             return
         self._say()
@@ -405,7 +447,7 @@ class Watch:
         """Those of the changed files that can be the change: the file that was named, or another of its kind that is not
         just a copy of it. A preview as a PDF or a backup beside it is not."""
         name, at = self._target()
-        if at is None or not got:
+        if at is None or not got or self.new:
             return got
         ends = next((e for e in _KIND.values() if at.suffix.lower() in e), ())
         if not ends:
@@ -414,18 +456,40 @@ class Watch:
         mine = {n.lower() for n in names(self.ask)}      # with two names either may be the one to change
         return [p for p in got if Path(p) == at or os.path.basename(p).lower() in mine or p.lower().endswith((*ends, *also)) and not _same_bytes(p, at)]
 
-    def _say(self) -> None:
+    def saved(self, name: str) -> None:
+        """A step saved this Office file. After many saves of one file the person is told, and decides: the model is not, and
+        nothing is switched off."""
+        try:
+            stem, dot, end = name.rpartition(".")
+            one = (_VERSION.sub("", stem) or stem).casefold() + dot + end.lower()
+            n = self.count[one] = self.count.get(one, 0) + 1
+            a = self.agent
+            if n < self.saves or self.open or self.over or self.have or a._stop:
+                return
+            self.saves = n + 2 * SAVES
+            if _nobody_or_other_work(a):                 # nobody can press anything: it stands in the record of the run
+                a.emit({"type": "status", "text": _words("head_saves", n=n, name=name)})
+            else:
+                self._say(name, n)
+        except Exception as e:  # noqa: BLE001 - a check-in never stops a turn
+            swallowed(e, "agent.check_in.saved")
+
+    def _say(self, name: str = "", saves: int = 0) -> None:
         a = self.agent
         ev = {"type": "checkin", "id": "ci-" + uuid.uuid4().hex[:8], "mins": max(1, round(self.total / 60)), "tried": self.tried(),
-              "blocked": self.blocked()}
-        name = self._name()
+              "blocked": "" if saves else self.blocked()}
+        if saves:
+            ev["saves"] = saves
+        name = name or self._name()
         if name:
             ev["file"] = name                            # what was looked at: the card says no more than that
         with self.lock:
             if self.over or a._stop:
                 return
-            self.open, self.next = ev["id"], None
-            self.cards += 1
+            self.open = ev["id"]
+            if not saves:
+                self.next = None
+                self.cards += 1
         quiet = getattr(a, "_last_ev_at", 0)
         a.emit(ev)
         a._last_ev_at = quiet                            # nothing moved: the stall line keeps its own count
@@ -461,7 +525,7 @@ class Watch:
 
     def _name(self) -> str:
         """The file the change is for, by name; "" when the request names two."""
-        if len(names(self.ask)) > 1:
+        if len(names(self.ask)) > 1 or self.new:         # (the file it names is what the new one is made from)
             return ""
         got = _within(self._target)
         return got[0] if got else (names(self.ask) or [self.about])[0]
@@ -470,6 +534,8 @@ class Watch:
         """The sentence about the file itself, "" when nothing is wrong with it."""
         from meshpool_harness.core import permrules as PR
         name, at = self._target()
+        if self.new:
+            return ""
         shown = f"\u2068{name}\u2069" if re.search(r"[\u0600-\u06ff]", _words("stop")) else name
         if at is not None:
             if _only_in_the_cloud(at):
@@ -498,6 +564,8 @@ class Watch:
         bad = next((i for i, ok in enumerate(reversed(ended)) if ok), len(ended))
         if bad >= 2:
             return _words("failing", n=bad)
+        if self.new:
+            return _words("not_made")
         name = self._name()
         shown = f"\u2068{name}\u2069" if re.search(r"[\u0600-\u06ff]", _words("stop")) else name
         return _words("not_tried" if not any(s[0] == "change" for s in self.steps) else "not_in_file" if name else "not_saved", name=shown)
@@ -511,7 +579,7 @@ class Watch:
             if self.over or not card or card != self.open:
                 raise ValueError(_words("over"))
             self.open = ""
-            if choice == "keep":
+            if choice == "keep" and self.cards:
                 self.next = self.total + AGAIN_S
             self.agent.emit({"type": "checkin_done", "id": card, "choice": choice})
             if choice == "have":
@@ -550,7 +618,7 @@ class Watch:
         from meshpool_harness.agent.core import Interrupted
         from meshpool_harness.core import textcalls as TC
         a = self.agent
-        LV.end_programs(a, self.t0)                      # nothing it left running changes a file after this answer
+        LV.end_all(a, self.t0, secs=2.0)                 # nothing it left running changes a file after this answer
         with self.lock:
             a._stop = False
             if a._gen != self.gen:
@@ -639,6 +707,9 @@ class _None:
     open, have = "", 0
 
     def seen(self, ev):
+        pass
+
+    def saved(self, name):
         pass
 
     def asked(self):

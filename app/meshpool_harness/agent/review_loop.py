@@ -356,124 +356,18 @@ def version(path) -> str:
         return ""
 
 
-_CELL = re.compile(rb"<c ([^>]*?)(?:/>|>(.*?)</c>)", re.S)
-_REF = re.compile(rb'\br="([A-Z]+\d+)"')
-_STR = re.compile(rb'\bt="s"')
-_NUM = re.compile(rb"<v>(\d+)</v>")
-_BIG = 30_000_000                                # bytes of one part that are read
-
-
-def pieces(path) -> dict:
-    """{what: a mark of how it is now} for the things in an Office file a person would point at: a box on a slide, a line in it, a
-    cell, a paragraph, a picture. {} when it can't be read."""
-    import zipfile
-    from lxml import etree
-    out: dict = {}
-
-    def mark(b):
-        return hashlib.md5(b).hexdigest()
-    try:
-        with zipfile.ZipFile(str(path)) as z:
-            size = {i.filename: i.file_size for i in z.infolist()}
-            texts: list = []
-            if 0 < size.get("xl/sharedStrings.xml", 0) < _BIG:
-                texts = [mark(etree.tostring(x)) for x in etree.fromstring(z.read("xl/sharedStrings.xml"))]
-            for i in z.infolist():
-                n = i.filename
-                if re.fullmatch(r"ppt/(?:slides|notesSlides)/\w+\.xml", n) and size[n] < _BIG:
-                    for k, x in enumerate(etree.fromstring(z.read(n)).iterfind(".//{*}spTree/*")):
-                        who = next((e for e in x.iter("{*}cNvPr")), None)
-                        at = (n, who.get("id") if who is not None else k)
-                        for j, par in enumerate(list(x.iter("{*}p"))):           # each line and each cell of a table by itself, then the box
-                            out[(*at, j)] = mark(etree.tostring(par))
-                            par.getparent().remove(par)
-                        out[at] = mark(etree.tostring(x))
-                elif re.fullmatch(r"xl/worksheets/\w+\.xml", n) and size[n] < _BIG:
-                    for m in _CELL.finditer(z.read(n)):
-                        ref, v = _REF.search(m[1]), m[2] or b""
-                        if ref:
-                            t = _NUM.search(v) if _STR.search(m[1]) else None
-                            out[(n, ref[1])] = (texts[int(t[1])] + mark(m[1]) if t and int(t[1]) < len(texts) else mark(m[1] + v))
-                elif n == "word/document.xml" and size[n] < _BIG:
-                    for k, x in enumerate(etree.fromstring(z.read(n)).iterfind("./{*}body/*")):
-                        out[(n, k)] = mark(etree.tostring(x))
-                elif re.match(r"(?:ppt|word|xl)/(?:charts|media|diagrams|drawings|header|footer|footnotes)", n):
-                    out[(n, "")] = f"{i.CRC}"
-    except Exception as e:  # noqa: BLE001 - a file that can't be read has no pieces
-        swallowed(e, "agent.review_loop.pieces")
-        return {}
-    return out
-
-
-def _same_paragraphs(old: dict, new: dict, names: dict) -> dict:
-    """A paragraph put in moves those below it down: each keeps the name it had. names: {place: name} of the old file; returns
-    that of the new one."""
-    import difflib
-    a, b = ([d[k] for k in sorted(d)] for d in (old, new))
-    ka, kb, out = sorted(old), sorted(new), {}
-    if len(a) * len(b) > 4_000_000:
-        return {k: names.get(k, k) for k in kb}
-    top = max([n for n in names.values() if isinstance(n, int)], default=-1)
-    for op, i1, i2, j1, j2 in difflib.SequenceMatcher(None, a, b, autojunk=False).get_opcodes():
-        for d, j in enumerate(range(j1, j2)):
-            if op in ("equal", "replace") and i1 + d < i2:
-                out[kb[j]] = names[ka[i1 + d]]
-            else:
-                top += 1
-                out[kb[j]] = top
-    return out
-
-
-RECENT, ROUNDS = 3, 4
-
-
-def goes_over_it(st: dict, now: dict) -> bool:
-    """This save changed only things that one of the last saves had just changed, or that were changed again and again before:
-    the same box moved by a point, the same line in other words. Slide after slide given its words, and all of them their
-    colours after that, is not. st remembers the saves of one file."""
-    was = st.get("now")
-    doc = lambda d: {k[1]: v for k, v in d.items() if k[0] == "word/document.xml"}  # noqa: E731
-    if was is not None and doc(now):
-        old = doc(was)
-        names = st.get("names") or {k: k for k in old}
-        st["names"] = _same_paragraphs(old, doc(now), names)
-        named = lambda d, names: {(k[0], names.get(k[1], k[1]) if k[0] == "word/document.xml" else k[1]): v for k, v in d.items()}  # noqa: E731
-        a, b = named(was, names), named(now, st["names"])
-    else:
-        a, b = was, now
-    st["now"] = now
-    if was is None:
-        return False
-    moved = {k for k in {*a, *b} if a.get(k) != b.get(k)}
-    if not moved:
-        return False                                      # the same file again: note_rebuild counts that
-    n, last = st.setdefault("n", {}), st.setdefault("last", [])
-    again = all(any(k in x for x in last[-RECENT:]) or n.get(k, 0) >= ROUNDS for k in moved)
-    last[:] = [*last, moved][-RECENT:]
-    for k in moved:
-        n[k] = n.get(k, 0) + 1
-    return again
-
-
-def note_rebuild(state: dict, file: str, fp, passes, mark: str = "", checked: bool = True, now: dict | None = None) -> int:
+def note_rebuild(state: dict, file: str, fp, passes, mark: str = "", checked: bool = True) -> int:
     """Book one rebuild of `file`; the count of rebuilds in a row that changed neither its main results (fp) nor how much
     the checker found. A rebuild with neither known counts as a change: no evidence is not proof of no progress. A version the
     file never had before (mark) counts only when a checker looked at it and found as much as before: slide after slide
-    given its new words, or its colours, moves no figure and is work all the same. now: its pieces(). Saves that go over the same
-    few pieces again and again count half, so a slide gets some rounds of polish and not seventy."""
+    given its new words, or its colours, moves no figure and is work all the same. Whether such saves get anywhere, no
+    count can say: the person is asked (check_in.Watch.saved)."""
     prev = state.get(file)
     known = fp is not None or passes is not None
-    same = over = 0
     marks = prev["marks"] if prev else set()
-    saves = prev["saves"] if prev else {}
-    again = goes_over_it(saves, now) if now else False
-    if prev is not None and prev["fp"] == fp and prev["passes"] == passes:
-        same = prev["same"] + (not mark or mark in marks or checked) if known else 0
-        over = prev["over"] + 1 if again else prev["over"] if mark and mark in marks else 0
-    elif prev is not None and prev["passes"] == passes and again and not file.lower().endswith((".xlsx", ".xlsm")):
-        over = prev["over"] + 0.5                             # one line with another figure each time; in a workbook that is a case tried out
-    state[file] = {"fp": fp, "passes": passes, "same": same, "marks": marks | {mark}, "saves": saves, "over": over}
-    return max(same, int(over // 2))
+    same = prev["same"] + (not mark or mark in marks or checked) if prev and known and prev["fp"] == fp and prev["passes"] == passes else 0
+    state[file] = {"fp": fp, "passes": passes, "same": same, "marks": marks | {mark}}
+    return same
 
 
 STALL_NOTE = ("[meshpool] The last {n} rebuilds of {file} changed none of its main results{values}, and what is wrong with it "
@@ -778,7 +672,7 @@ class ReviewLoopMixin:
         findings; past MH_REBUILD_STALL rebuilds in a row with neither changed, building stops (tools off) and the
         model answers with what is blocked."""
         n = stall_after()
-        if not n or g.get("build_stalled") or getattr(self, "_delegate_depth", 0) or getattr(self, "_is_grader", False):
+        if g.get("build_stalled") or getattr(self, "_delegate_depth", 0) or getattr(self, "_is_grader", False):
             return
         names = {str((c.get("function") or {}).get("name") or "").rsplit("__", 1)[-1] for c in calls}
         if not names & _WRITERS:
@@ -787,13 +681,14 @@ class ReviewLoopMixin:
             state = g.setdefault("rebuilds", {})
             last = g.get("checker_last") or {}
             for p in self._deliverables_changed(g):
+                self.check_in.saved(p.name)
+                if not n:
+                    continue
                 fp, shown = fingerprint(p)
-                same = note_rebuild(state, str(p), fp, last.get("failed"), version(p), bool(last) and last is not g.get("rb_checked"),
-                                    pieces(p))
+                same = note_rebuild(state, str(p), fp, last.get("failed"), version(p), bool(last) and last is not g.get("rb_checked"))
                 g["rb_checked"] = last
                 if same < n:
                     continue
-                same = max(state[str(p)]["same"], int(state[str(p)]["over"]))
                 vals = ", ".join(f"{k} {v:,.4g}" if isinstance(v, float) else f"{k} {v}" for k, v in shown.items())
                 g["build_stalled"] = {"file": p.name, "rebuilds": same}
                 g["hard_wrap"] = True

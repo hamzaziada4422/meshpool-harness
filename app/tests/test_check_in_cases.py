@@ -188,6 +188,7 @@ def test_a_file_that_a_command_saved_on_the_desktop_counts(turn, tmp_path):
 def test_no_card_while_it_still_opens_the_persons_files(turn):
     """The request says nothing of their number; the steps do."""
     w = turn("Add the missing amounts to plan.xlsx")
+    w.step("bash", "python3 -c \"wb.save('plan.xlsx')\"", ok=False)       # (words that may mean a long job: a try to change the file settles it)
     for n in range(20):
         (w.folder / f"statement {n}.pdf").write_bytes(b"%PDF-")
         os.utime(w.folder / f"statement {n}.pdf", (1e9, 1e9))
@@ -339,9 +340,82 @@ def test_a_follow_up_gets_its_card_and_names_the_file(turn):
     ("Update model.xlsx with the latest prices from the web for all 200 companies", ""), ("Translate board.pptx to French", ""),
     ("Update every slide in board.pptx to the October numbers", ""), ("Fill in template.xlsx from the 12 PDFs", ""),
     ("حدّث plan.xlsx بأسعار كل الشركات", ""), ("Mets à jour plan.xlsx avec les prix de toutes les sociétés", ""),
-    ("Make a deck from numbers.xlsx, the title should be Falcon", "")])
+    ("Make a deck from numbers.xlsx, the title should be Falcon", ""),
+    ("Fix model.xlsx so the balance sheet balances", ""), ("Add the three statements to model.xlsx", ""), ("Replace the comps in model.xlsx with Gulf peers", ""),
+    ("Go through model.xlsx and fix what is wrong with the debt schedule", ""), ("Add a tab with a peer comparison to model.xlsx", ""),
+    ("Add a competitor analysis section to report.docx", ""), ("Add monthly columns for 2026 to budget.xlsx and fill them from the ledger", ""),
+    ("Update budget.xlsx", "maybe"), ("Rename the sheet 'Peer comparison' in plan.xlsx", "yes")])
 def test_the_size_of_a_job_stands_in_its_words(ask, sure):
     assert CI.small_change(ask) == sure
+
+
+# ---- one new slide, chart, page or table --------------------------------------------------------------------------------------
+ONE = ["Make one slide on Q3 revenue from plan.xlsx", "Make a chart of revenue by quarter from plan.xlsx", "Give me a one-page summary of the lease",
+       "Build a small table of the main terms", "Fais-moi une diapo sur le chiffre d'affaires", "Erstelle eine Folie zum Umsatz", "اعمل لي شريحة عن إيرادات الربع الثالث"]
+
+
+@pytest.mark.parametrize("ask", ONE)
+def test_one_new_slide_is_as_small_a_job_as_a_change(turn, ask):
+    w = turn(ask)
+    w.step()
+    w.work(9.5)
+    assert not w.cards_said()
+    w.work(1)
+    card, = w.cards_said()
+    assert "file" not in card and card["blocked"] == "Nothing failed, but no file has been saved yet."      # not plan.xlsx: that is where it is from
+
+
+@pytest.mark.parametrize("made", ["Q3.pptx", "chart.png", "terms.docx"])
+def test_and_no_card_once_it_is_there(turn, made):
+    w = turn(ONE[0])
+    w.step()
+    w.work(5)
+    (w.folder / made).write_bytes(b"x")
+    os.utime(w.folder / made, (w.clock.now, w.clock.now))
+    w.work(60)
+    assert not w.cards_said()
+
+
+@pytest.mark.parametrize("ask", ["Build a deck on Q3 revenue", "Make a slide deck about our fund", "Make 12 slides on the market", "Create a full model with a chart",
+                                 "Research the market and make a slide", "Make a landing page for my shop", "Make a chart comparing 12 peers", "Write a page for index.html",
+                                 "Make a report with a chart on every page", "What does the chart on page 3 say?", "Fais une présentation sur le marché"])
+def test_a_longer_build_is_no_small_job(turn, ask):
+    w = turn(ask)
+    w.step()
+    w.work(60)
+    assert not w.cards_said()
+
+
+# ---- one file saved again and again ---------------------------------------------------------------------------------------------
+def test_the_person_is_told_of_many_saves_and_decides(turn):
+    w = turn("Build a deck on Q3 revenue")
+    for n in range(1, 30):
+        w.saved(f"Q3 revenue v{n}.pptx")
+    assert not w.cards_said()
+    w.saved("Q3 revenue (30).pptx")
+    card, = w.cards_said()
+    assert card["saves"] == 30 and card["file"] == "Q3 revenue (30).pptx" and not card["blocked"]
+    for _ in range(59):
+        w.saved("Q3 revenue.pptx")
+    w.choose(card["id"], "keep")
+    assert len(w.cards_said()) == 1
+    w.saved("Q3 revenue.pptx")
+    assert w.cards_said()[1]["saves"] == 90 and not w.agent._stop
+
+
+def test_seventy_letters_are_seventy_files(turn):
+    w = turn("Write a letter to each of the 70 suppliers")
+    for n in range(70):
+        w.saved(f"Letter {n}.docx")
+    assert not w.cards_said()
+
+
+def test_where_nobody_can_press_it_stands_in_the_record(turn):
+    w = turn("Build a deck on Q3 revenue", headless=True)
+    for _ in range(40):
+        w.saved("Q3 revenue.pptx")
+    assert not w.cards_said()
+    assert [e["text"] for e in w.evs if e.get("type") == "status"] == ["Q3 revenue.pptx has been saved 30 times so far. The work goes on."]
 
 
 def test_what_was_tried_is_counted_from_the_steps(turn):
