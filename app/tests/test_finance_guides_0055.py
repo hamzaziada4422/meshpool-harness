@@ -211,3 +211,9 @@ def test_the_parts_of_a_buyouts_gain_in_the_guide_add_up():
     e0, e1, m0, m1, nd0, nd1, fees = 40, 61, 11.0, 10.5, 200, 120, 12
     gain = (e1 * m1 - nd1) - (e0 * m0 + fees - nd0)
     assert abs((e1 - e0) * m0 + (m1 - m0) * e1 + (nd0 - nd1) - fees - gain) < 1e-9
+
+
+def test_weekly_cash_asks_for_days_when_banks_are_open():
+    """Payments due on a weekend moved the lowest week by one, and nothing said so (blind reading, 31 Dec 2026)."""
+    row = next(x for x in (SKILLS / "excel-model" / "SKILL.md").read_text(encoding="utf-8").splitlines() if "(weekly cash)" in x)
+    assert "banks are open" in row and "name the weeks" in row

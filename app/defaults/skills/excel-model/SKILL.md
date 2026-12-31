@@ -19,7 +19,7 @@ Not from a favourite template. Say what is asked in one line, then take the row 
 | What do others trade or sell at (peers, past deals) | one definition and one date for all, middle and range, outliers named | each multiple against its filing |
 | Can a buyer pay this (buyout, merger) | sources and uses, debt by layer, exit or shares issued, returns or profit per share | sources equal uses; debt closes at what is left |
 | Can they pay it back (credit, debt schedule) | each loan opening, drawn, repaid, closing, interest, cover, headroom to each limit | closing against the bank's letter |
-| Do we run out of money (weekly cash) | receipts and payments in the week they fall, the lowest week, the line of credit | opening against the bank statement |
+| Do we run out of money (weekly cash) | receipts and payments in the week they fall, one due on a weekend or holiday moved to a day when banks are open (name the weeks it changes), the lowest week, the line of credit | opening against the bank statement |
 | Does a customer pay (unit economics, subscriptions, pricing) | customers opening, joined, left, closing; margin after all it takes to serve; months to earn back | customers times price against billed sales |
 | Is the building or project worth it (property, projects) | units, area, build cost by month, sales or rent, loan, tax | cost against the quote; cash never below what is lent |
 | What did investors get (fund returns) | dated calls and payouts, value left, fees, the split between partners | payouts of all partners add up to the fund's |
