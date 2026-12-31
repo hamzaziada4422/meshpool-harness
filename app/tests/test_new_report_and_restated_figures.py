@@ -281,3 +281,187 @@ def test_a_line_that_differs_in_its_brackets_is_the_printed_one_only_when_its_fi
     assert {x["cell"] for x in got["fill"]} == {"Results!D4", "Results!D5"} and "?" not in D.said(got["notes"]), got["notes"]
     got = N.compare(_with(tmp_path, name("Cost of sales (exports)")), _new())
     assert {x["cell"] for x in got["changes"]} == {"Results!C4"} and "Cost of sales (exports)" in next(n for n in got["notes"] if "?" in n)
+
+
+# ------------------------------------------------------------------- the same unit, period, company and sign, or a question
+def _asks(tmp_path, src, fin=None, **kw):
+    """The notes, after looking that nothing was written."""
+    from engines.sheets import new_report as N
+    got = N.bring_in([fin or _new()], src, str(tmp_path / "out.xlsx"), **kw)
+    assert not got["xlsx"] and not (tmp_path / "out.xlsx").exists() and not got["changes"] and not got["fill"], got["notes"]
+    said = " ".join(got["notes"])
+    assert "?" in said and "prints the same figures" not in said, said
+    return said
+
+
+def _scaled(path, f, unit=None):
+    src = _model(path, unit=unit)
+    wb = load_workbook(src)
+    for r in (4, 5):
+        for c in "BC":
+            wb["Results"][f"{c}{r}"] = round(wb["Results"][f"{c}{r}"].value * f, 6)
+    wb.save(src)
+    return src
+
+
+@pytest.mark.parametrize("f, unit, seems", [(1000, None, "in EGP ("), (0.001, None, "in EGP million"), (1000, "EGP thousand", "in EGP ("), (1000, "EGP", "")])
+def test_a_workbook_in_another_unit_than_it_says_is_a_question(f, unit, seems, tmp_path):
+    """31 Dec 2026: a model in full pounds without a unit got 11,500 over 11,300,000, and that was called a restated figure."""
+    from engines.sheets import new_report as N
+    new = P.report("AR 2025.pdf", (2025, 2024), P.change(NEW, **{"Net sales": (12900, 11500), "Cost of sales": (-7900, -6900), "Gross profit": (5000, 4600)}), None)
+    if seems:
+        assert seems in _asks(tmp_path, _scaled(tmp_path / "m.xlsx", f, unit), new) and "11,300,000" in _asks(tmp_path, _scaled(tmp_path / "m.xlsx", 1000, unit), new)
+    else:                                                      # the unit is there: thousands go into full pounds
+        got = N.compare(_scaled(tmp_path / "m.xlsx", f, unit), new)
+        assert [x["now"] for x in got["changes"]] == [11500000] and [x["now"] for x in got["fill"]] == [12900000, -7900000] and "?" not in " ".join(got["notes"]), got["notes"]
+
+
+def test_a_workbook_without_a_unit_whose_figures_are_the_printed_ones_needs_no_question(tmp_path):
+    from engines.sheets import new_report as N
+    got = N.compare(_model(tmp_path / "m.xlsx", unit=None), _new())
+    assert [x["now"] for x in got["changes"]] == [11500, -7100] and len(got["fill"]) == 2 and "?" not in " ".join(got["notes"]), got["notes"]
+
+
+def test_no_unit_and_no_year_in_common_is_a_question(tmp_path):
+    src = _model(tmp_path / "m.xlsx", unit=None)
+    wb = load_workbook(src)
+    wb["Results"]["C4"] = wb["Results"]["C5"] = None
+    wb.save(src)
+    assert "names no unit" in _asks(tmp_path, src)
+
+
+def _columns(tmp_path, *heads, half=True):
+    src = _model(tmp_path / "m.xlsx")
+    wb = load_workbook(src)
+    ws = wb["Results"]
+    for c, h in zip("BCD", heads):
+        ws[f"{c}3"] = h
+        for r in (4, 5) if c != "D" and half else ():
+            ws[f"{c}{r}"] = round(ws[f"{c}{r}"].value / 2)
+    wb.save(src)
+    return src
+
+
+@pytest.mark.parametrize("heads", [("H1 2023", "H1 2024", "H1 2025"), ("1H23", "1H24", "1H25"), ("30 Jun 2023", "30 Jun 2024", "30 Jun 2025"), ("Mar 2023", "Mar 2024", "Mar 2025"), ("Q1 2023", "Q1 2024", "Q1 2025"),
+                                   ("30/06/2023", "30/06/2024", "30/06/2025"), ("Jun 2024", "Dec 2024", "Jun 2025")])
+def test_a_half_year_column_is_no_year(heads, tmp_path):
+    """31 Dec 2026: the full year stood in H1 2025, and H1 2024 was overwritten as restated."""
+    said = _asks(tmp_path, _columns(tmp_path, *heads))
+    assert heads[0] in said and heads[2] in said, said
+
+
+def _closing(day, first="for the year ended "):
+    """The report with the day its years end on over its columns, or only in its title."""
+    fin = _new()
+    for p in fin.pages:
+        p.columns = [f"{day} {y}" for y in (2025, 2024)] if day else p.columns
+    return fin
+
+
+@pytest.mark.parametrize("day, heads", [("30 June", ("30 Jun 2023", "30 Jun 2024", "30 Jun 2025")), ("31 December", ("31 Dec 2023", "31 Dec 2024", "31 Dec 2025")), ("30 June", ("FY23", "FY24", "FY25")),
+                                        ("31 March", ("2022/23", "2023/24", "2024/25")), ("Year ended 30 June", ("Jun-23", "Jun-24", "Jun-25")), ("", ("Dec 2023", "Dec 2024", "Dec 2025")),
+                                        ("Twelve months ended 31 December", ("2023A", "2024A", "2025A"))])
+def test_a_column_of_the_year_end_of_the_report_is_its_year(day, heads, tmp_path):
+    from engines.sheets import new_report as N
+    got = N.compare(_columns(tmp_path, *heads, half=False), _closing(day))
+    assert [x["cell"] for x in got["changes"]] == ["Results!C4", "Results!C5"] and len(got["fill"]) == 2 and "?" not in " ".join(got["notes"]), got["notes"]
+
+
+def test_dates_as_headings_are_read_by_their_day_and_their_look(tmp_path):
+    import datetime as dt
+    from engines.sheets import new_report as N
+    for month, day, look, right in ((12, 31, "d mmm yyyy", True), (1, 1, "yyyy", True), (6, 30, "d mmm yyyy", False)):
+        src = _columns(tmp_path, *(dt.date(y, month, day) for y in (2023, 2024, 2025)), half=not right)
+        wb = load_workbook(src)
+        for c in "BCD":
+            wb["Results"][f"{c}3"].number_format = look
+        wb.save(src)
+        if right:
+            assert len(N.compare(src, _closing("31 December"))["fill"]) == 2, look
+        else:
+            _asks(tmp_path, src, _closing("31 December"))
+
+
+@pytest.mark.parametrize("heads, title", [(("Six months ended 30 June 2025", "Six months ended 30 June 2024"), ""), (("30 June 2025", "30 June 2024"), "Statement of profit or loss for the six months ended 30 June 2025"),
+                                          (("2025", "2024"), "قائمة الدخل عن الستة أشهر المنتهية في 30 يونيو 2025")])
+def test_a_half_year_report_changes_no_years(heads, title, tmp_path):
+    fin = _new()
+    fin.pages[0].columns, fin.pages[0].title = list(heads), title
+    assert "part of a year" in _asks(tmp_path, _model(tmp_path / "m.xlsx"), fin)
+
+
+def test_the_balance_sheet_of_a_half_year_report_changes_no_years(tmp_path):
+    fin = P.report("H1 2025.pdf", (2025, 2024), None)
+    fin.pages[0].columns = ["30 June 2025", "31 December 2024"]
+    src = _model(tmp_path / "m.xlsx")
+    wb = load_workbook(src)
+    for r, (lab, *v) in enumerate((("Inventories", 1300, 1400), ("Trade receivables", 1650, 1700)), 4):
+        for c, x in zip((1, 2, 3), (lab, *v)):
+            wb["Results"].cell(r, c, x)
+    wb.save(src)
+    assert "30 June 2025" in _asks(tmp_path, src, fin)
+
+
+def test_the_plan_beside_the_actuals_is_no_actual(tmp_path):
+    from engines.sheets import new_report as N
+    said = _asks(tmp_path, _columns(tmp_path, "2023B", "2024B", "2025B"))
+    assert "2024B" in said and "plan" in said, said
+    got = N.compare(_columns(tmp_path, "2023A", "2024A", "2025E", half=False), _new())
+    assert [x["cell"] for x in got["changes"]] == ["Results!C4", "Results!C5"] and not got["fill"] and any("2025E" in n and "?" in n for n in got["notes"]), got["notes"]
+
+
+def _two_companies(tmp_path, **other):
+    src = _model(tmp_path / "m.xlsx")
+    wb = load_workbook(src)
+    ws = wb.copy_worksheet(wb["Results"])
+    ws.title = "Beta"
+    for at, v in other.items():
+        ws[at] = v
+    wb.save(src)
+    return src
+
+
+def test_the_figures_of_another_company_are_not_restated(tmp_path):
+    """A sheet for each company, the same lines on both: the report of one says nothing of the other."""
+    from engines.sheets import new_report as N
+    src = _two_companies(tmp_path, B4=52000, C4=57000, B5=-30000, C5=-33000)
+    got = N.compare(src, _new())
+    assert {x["cell"].split("!")[0] for x in got["changes"] + got["fill"]} == {"Results"} and any("Beta" in n and "same company" in n and "?" in n for n in got["notes"]), got["notes"]
+    got = N.compare(src, _new(), {"Net sales": ["Net sales"]})                                                       # the person says that it is
+    assert {x["cell"].split("!")[0] for x in got["changes"] + got["fill"]} == {"Results", "Beta"}
+
+
+def test_each_sheet_has_its_own_unit_and_currency(tmp_path):
+    from engines.sheets import new_report as N
+    got = N.compare(_two_companies(tmp_path, A2="EGP", B4=10100000, C4=11300000, B5=-6100000, C5=-6900000), _new())
+    assert {x["cell"]: x["now"] for x in got["fill"]} == {"Results!D4": 12900, "Results!D5": -7900, "Beta!D4": 12900000, "Beta!D5": -7900000} and "?" not in " ".join(got["notes"]), got["notes"]
+    got = N.compare(_two_companies(tmp_path, A2="USD thousand", B4=330, C4=230, B5=-200, C5=-140), _new())
+    assert {x["cell"].split("!")[0] for x in got["changes"] + got["fill"]} == {"Results"} and any("Beta" in n and "USD" in n and "?" in n for n in got["notes"]), got["notes"]
+
+
+def test_one_figure_in_another_unit_or_with_another_sign_is_asked_about(tmp_path):
+    from engines.sheets import new_report as N
+    same = P.report("AR 2025.pdf", (2025, 2024), P.change(NEW, **{"Net sales": (12900, 11300), "Cost of sales": (-7900, -6900)}), None)
+
+    def put(**cells):
+        def change(wb):
+            for at, v in cells.items():
+                wb["Results"][at] = v
+        return change
+    got = N.compare(_with(tmp_path, put(C5=-6900000)), same)
+    assert not got["changes"] and got["ask"][0]["cell"] == "Results!C5" and "another unit" in got["ask"][0]["why"], got
+    src = _with(tmp_path, put(A7="Operating profit", B7=2600, C7=2900))
+    loss = P.report("AR 2025.pdf", (2025, 2024), P.change(NEW, **{"Net sales": (12900, 11300), "Cost of sales": (-7900, -6900), "Operating profit": (2700, -2900)}), None)
+    got = N.compare(src, loss)                                 # a profit of 2,900 or a loss of 2,900
+    assert not got["changes"] and {x["cell"] for x in got["ask"]} == {"Results!C7", "Results!D7"} and "sign" in got["ask"][0]["why"], got
+
+
+@needs_office
+def test_what_could_not_be_compared_is_not_called_the_same(tmp_path):
+    from engines.sheets import new_report as N
+    src = _model(tmp_path / "m.xlsx")
+    wb = load_workbook(src)
+    wb["Results"]["A4"], wb["Results"]["A5"], wb["Results"]["A6"] = "Tickets", "Trains", "Buses"
+    wb.save(src)
+    said = " ".join(N.compare(src, _new())["notes"])
+    assert "prints the same figures" not in said and "Tickets" in said, said

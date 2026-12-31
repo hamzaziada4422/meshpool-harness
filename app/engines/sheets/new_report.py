@@ -22,26 +22,30 @@ from meshpool_harness import fsio
 CHANGES = "Changes"
 
 
-def _own(t: F.Template, last: int) -> tuple:
-    """([(label, year, cell, what stands there)], {sheet: the years of its columns}) of the actuals in the workbook."""
-    b, out, years = t.b, [], {}
+def _own(t: F.Template, rep: O.Report) -> tuple:
+    """([(label, year, cell, what stands there)] of the actuals in the workbook, {sheet: the years of its columns}, {(sheet, row): its table},
+    questions about columns of another period)."""
+    b, out, years, tables, asked = t.b, [], {}, {}, []
     for sh in b.sheets:
         if W.budget(sh):
             continue
         rows = O._headings(b, sh)
         for r0, heads in rows.items():
-            ycol = {c: y for c, y in O._years(heads, last).items() if not heads[c].case}
+            ycol, other = O._years(heads, rep)
             years.setdefault(sh, set()).update(ycol.values())
             end = min((r for r in rows if r > r0), default=10 ** 9)
-            for r in range(r0 + 1, min(end, max(b.by_sheet[sh], default=0) + 1)):
+            down = range(r0 + 1, min(end, max(b.by_sheet[sh], default=0) + 1))
+            asked += O.left_columns(b, sh, heads, down, ycol, other, rep)
+            for r in down:
                 row = {c: b.cells.get((sh, r, c)) for c in ycol}
                 known = any(x is not None and x.typed for x in row.values())
+                tables[sh, r] = sh, r0
                 for c, y in ycol.items():
                     x, k = row[c], (sh, r, c)
                     label = b.row_name(sh, r, c)[0]
-                    if label and (x is not None and x.num and not b.is_ratio(x) or x is None and (known or k in t.places) and not isinstance(b.wb[sh]._cells.get((r, c)), F.MergedCell)):
+                    if label and (x is not None and (x.num or x.f) and not b.is_ratio(x) or x is None and (known or k in t.places) and not isinstance(b.wb[sh]._cells.get((r, c)), F.MergedCell)):
                         out.append((label, y, k, x))
-    return out, years
+    return out, years, tables, asked
 
 
 def compare(workbook, fin, map: dict | None = None) -> dict:
@@ -50,47 +54,142 @@ def compare(workbook, fin, map: dict | None = None) -> dict:
     return _compare(F.Template(workbook), fin, map or {})[0]
 
 
+def _figure(b, x) -> float | None:
+    """What stands in a cell of theirs: the figure, the stored result of a formula, or what the sum comes to where the file holds no results."""
+    if x is None:
+        return None
+    if x.num:
+        return x.v
+    got = O.leaves(b, x.key, {}) if x.f else None
+    return sum(s * v for s, _, v in got) if got else None
+
+
+def _same_kind(t: F.Template, cells: list, lines: dict, r: O.Report, units: dict, tables: dict, sure: set) -> tuple:
+    """({table: what a figure of the report is multiplied by there}, questions about the other tables). The figures of an earlier year that both have are
+    the proof that a table holds the same company, period and unit as the report. One restated line moves another, and their total stays: so where fewer
+    than a third agree, the table is something else until the person says so."""
+    pairs, unit, seen = {}, {}, {}
+    for label, y, k, x in cells:
+        at = tables[k[:2]]
+        rep, xs = O._of_year([r], lines[label].made_of, y)
+        if rep is None:
+            continue
+        seen.setdefault(at, xs[0].line.page)
+        unit.setdefault(at, units[k])
+        v, p = _figure(t.b, x), sum(q.line.values[y] for q in xs)
+        if v and p and not any(q.key in ("eps", "shares") for q in xs):
+            pairs.setdefault(at, []).append((v, p, xs, y, label, r.scale / units[k][1] / (r.scale / unit[at][1]) if units[k] and unit[at] else 1.0, x.f is not None))
+
+    def agree(ps: list, f: float) -> bool | None:
+        """Whether enough figures are the printed ones times f. One of the report's own year may be a forecast, and a sum moves with its parts: these two
+        count only when they agree."""
+        n, yes = 0, 0
+        for v, p, xs, y, _, own, worked in ps:
+            now, room = p * f * own, (r.step * f * own * len(xs) + SN._step([v])) / 2
+            if max(abs(now), abs(v)) <= 10 * room:             # too small to tell
+                continue
+            same = SN.same_print(v, now, room, False)
+            n, yes = n + (same or not worked and y != max(r.fin.years)), yes + same
+        return None if not n else 3 * yes >= n
+    out, asked, name = {}, [], Path(t.path).name
+    stated = O.called(r.fin.currency, r.scale)
+    for at in seen:
+        ps, u = pairs.get(at, []), unit[at]
+        f = r.scale / u[1] if u else 1.0
+        got = agree(ps, f)
+        if got or got is None and u:
+            out[at] = f
+            continue
+        if got is None:
+            asked.append((at, None))
+            continue
+        shown = next((x for x in ps if x[3] != max(r.fin.years) and not x[6]), ps[0])
+        says = f"{shown[4]} {shown[3]}: {shown[0]:,.10g} here, {shown[1]:,.10g} printed in {stated}, page {shown[2][0].line.page}"
+        other = next((g for e in (3, 6, 9, 5, 7) for g in (f * 10.0 ** e, f / 10.0 ** e) if agree(ps, g)), None)
+        if other:
+            asked.append((at, f"{at[0]} {'says ' + O.called(*u) if u else 'names no unit'}, and its figures are the printed ones only when it is in {O.called(r.fin.currency, r.scale / other)} ({says}), so nothing was "
+                              "changed there. Which unit is right? Write it under the title of the sheet and give the report again."))
+        elif not u:
+            asked.append((at, f"{at[0]} names no unit, and its figures don't tell it ({says}), so nothing was changed there. In which unit is it, and is it the same company and period as {r.name}? Write the unit under the title "
+                              "of the sheet and give the report again."))
+        elif any(O.same_name(x[4]) in sure for x in ps):
+            out[at] = f
+        else:
+            asked.append((at, f"Hardly any figure that {at[0]} and {r.name} both have agrees ({says}), so nothing was changed there. Is it the same company, the same period and the same kind of accounts? If it is, give the report again "
+                              f"with a map of {shown[4]} to {shown[2][0].name}."))
+    if any(q is None for _, q in asked):
+        if any(unit[at] is None for at in out):                # another table of the file is in the unit of the print
+            out.update({at: 1.0 for at, q in asked if q is None})
+        else:
+            asked.append((None, f"{name} names no unit, and it has no figure for a year of {r.name} that would tell it, so nothing was changed. In which unit is it? Write it under the title of the sheet and give the report again."))
+    return out, [q for _, q in asked if q]
+
+
+def _turned(theirs: dict, xs: list, k: float, step: float) -> bool | None:
+    """Whether a line of theirs stands with the other sign than in the print. The same amount in one year proves it; for a total, which may be a loss, two
+    years do. None when the years say different things."""
+    votes = {q: ((v < 0) != (p < 0), abs(abs(v) - abs(p)) <= (step * k * len(xs) + SN._step([v])) / 2 * 1.001)
+             for q, v in theirs.items() if v and (p := sum(x.line.values.get(q, 0) for x in xs) * k)}
+    said = [w for w, same in votes.values() if same] or [w for w, _ in votes.values()]
+    if len(set(said)) > 1 or any(x.line.total for x in xs) and True in said and len(said) < 2:
+        return None
+    return bool(said and said[0])
+
+
 def _compare(t: F.Template, fin, given: dict) -> tuple:
-    r, name = O.Report(fin), Path(t.path).name
     if not fin.years:
-        raise ValueError(f"No statement with years was read in {r.name}, so there is nothing to compare.")
+        raise ValueError(f"No statement with years was read in {Path(fin.path).name}, so there is nothing to compare.")
+    r, name = O.Report(fin), Path(t.path).name
     last = max(fin.years)
-    cells, years = _own(t, last)
+    cells, years, tables, columns = _own(t, r)
     got = {"changes": [], "fill": [], "ask": [], "unmatched": [], "missing_years": [], "notes": []}
-    units = [(t._what(x or F.Cell(*k, None, None, "General"))["unit"], k[0]) for _, _, k, x in cells]
-    said, ask = O.stated(t, units, [r])
-    if ask:
+    if r.part:
+        got["notes"].append(f"{r.name} covers a part of a year ({r.part}), and the columns of {name} are whole years, so nothing was changed. In which column do its figures belong?")
+        return got, None, None
+    units = O.stated(t, [(label, t._what(x or F.Cell(*k, None, None, "General"))["unit"], k[0]) for label, _, k, x in cells])
+    if ask := O.other_money(t, units, r):
         got["notes"].append(ask)
         return got, None, None
-    k_ = r.scale / said[1] if said else 1.0
+    units = {k: u for (_, _, k, _), u in zip(cells, units)}
+    got["notes"] += columns
+    if foreign := {k[0]: units[k][0] for _, _, k, _ in cells if units[k] and units[k][0] and r.fin.currency and units[k][0] != r.fin.currency.upper()}:
+        got["notes"].append("; ".join(f"{sh} is in {c}" for sh, c in foreign.items()) + f", and {r.name} in {r.fin.currency}, so those figures were left as they are. At which rate should it be turned over?")
+        cells = [x for x in cells if not (units[x[2]] and units[x[2]][0] and units[x[2]][0] != r.fin.currency.upper())]
     lines = {label: O.Own(label, {}, False) for label, *_ in cells}
     unknown = O._match(list(lines.values()), [r], given)
     if unknown:
         got["notes"].append("Not found, so not used: " + "; ".join(unknown) + ".")
-    _by_figures(cells, lines, r, k_)
+    _by_figures(cells, lines, r, units)
     got["notes"] += O.brackets(list(lines.values()))
+    sure = {O.same_name(a) for a, b in given.items() if [O.same_name(x) for x in ([b] if isinstance(b, str) else b)] == [O.same_name(a)]}
+    factor, asked = _same_kind(t, cells, lines, r, units, tables, sure)
+    got["notes"] += asked
     mine: dict = {}                                            # (sheet, row) -> {year: figure}: the sign and the last place that they use
     for _, y, k, x in cells:
         if x is not None and x.typed:
             mine.setdefault(k[:2], {})[y] = x.v
-    later = []                                                 # formulas of theirs with a printed line: looked at after the update
+    later, met = [], 0                                         # formulas of theirs with a printed line: looked at after the update
     for label, y, k, x in cells:
         names = lines[label].made_of
         rep, xs = O._of_year([r], names, y)
         if not names and x is not None and x.typed and label not in got["unmatched"] and y in fin.years:
             got["unmatched"].append(label)
-        if rep is None:
+        if rep is None or tables[k[:2]] not in factor:
             continue
+        met += x is not None
         whole = any(p.key in ("eps", "shares") for p in xs)
-        now = round(sum(p.line.values[y] for p in xs) * (1.0 if whole else k_), 9)
-        room = (r.step * (1.0 if whole else k_) * len(xs) + SN._step(mine.get(k[:2], {}).values() or [0])) / 2
-        others = [(v, sum(p.line.values.get(q, 0) for p in xs)) for q, v in mine.get(k[:2], {}).items()]
-        turned = any(a and b and (a < 0) != (b < 0) for a, b in others) and not any(p.line.total for p in xs)
+        f = 1.0 if whole else r.scale / units[k][1] if units[k] else factor[tables[k[:2]]]
+        now = round(sum(p.line.values[y] for p in xs) * f, 9)
+        theirs = mine.get(k[:2], {})
+        room = (r.step * f * len(xs) + SN._step(theirs.values() or [0])) / 2
+        turned = _turned(theirs, xs, f, r.step)
         now = -now if turned else now
         row = {"cell": f"{k[0]}!{letters(k[2])}{k[1]}", "line": label, "year": y, "now": now, "file": r.name, "page": xs[0].line.page, "printed": " + ".join(p.name for p in xs)}
         unsure = any(y in p.line.unsure for p in xs)
-        if x is None:
-            sign = 1 if others else O._sign(t, k, xs[0], {})
+        if x is None and turned is None:
+            got["ask"].append({**row, "why": "its sign in the other years is not the one of the print"})
+        elif x is None:
+            sign = 1 if any(v and any(p.line.values.get(q) for p in xs) for q, v in theirs.items()) else O._sign(t, k, xs[0], {})
             got["fill"].append({**row, "now": now * sign, "unsure": unsure})
         elif x.f:
             later.append((k, row, room))
@@ -99,11 +198,15 @@ def _compare(t: F.Template, fin, given: dict) -> tuple:
             row = {**row, "before": x.v, "before_from": before.said if before else ""}
             if unsure:
                 got["ask"].append({**row, "why": "the print is hard to read"})
+            elif turned is None:
+                got["ask"].append({**row, "why": "the sign is another one than in the print"})
             elif y == last:
                 got["ask"].append({**row, "why": "it stands in the year of the report itself, so it may be a forecast or a first count"})
+            elif any(SN.same_print(x.v, now * g, room * max(1.0, g), False) for e in (2, 3, 6, 9) for g in (10.0 ** e, 10.0 ** -e)) and abs(x.v) > 10 * room and abs(now) > 10 * room:
+                got["ask"].append({**row, "why": "it is the printed figure in another unit"})
             else:
                 got["changes"].append(row)
-    show = lambda x: f"{x['line']} {x['year']}: {x['before']:,.10g} here, {x['now']:,.10g} in {x['file']}, page {x['page']} ({x['cell']})"
+    show = lambda x: f"{x['line']} {x['year']}: {format(x['before'], ',.10g') + ' here' if 'before' in x else 'empty here'}, {x['now']:,.10g} in {x['file']}, page {x['page']} ({x['cell']})"
     n = len(got["changes"])
     if n:
         got["notes"].append(f"{n} figure{'s are' if n != 1 else ' is'} restated: {'; '.join(show(x) for x in got['changes'][:12])}{f'; and {n - 12} more' if n > 12 else ''}.")
@@ -115,23 +218,26 @@ def _compare(t: F.Template, fin, given: dict) -> tuple:
             got["notes"].append("Hard to read, so to be checked against the page: " + "; ".join(f"{x['line']} {x['year']}, page {x['page']} ({x['cell']})" for x in hard) + ".")
     for sh, ys in years.items():
         gone = [y for y in fin.years if ys and y > max(ys)]
-        if gone and any(k[0] == sh and lines[label].made_of for label, _, k, _ in cells):
+        if gone and any(k[0] == sh and lines[label].made_of and tables[k[:2]] in factor for label, _, k, _ in cells) and not any(c.startswith(f"{sh}, ") for c in columns):
             got["missing_years"] += [y for y in gone if y not in got["missing_years"]]
             got["notes"].append(f"{sh} has no column for {', '.join(str(y) for y in gone)}, so nothing of {'that year' if len(gone) == 1 else 'those years'} was filled. Roll the model forward by a column first, then give the report again.")
-    if got["unmatched"]:
-        got["notes"].append(f"No printed line has the name of: {'; '.join(got['unmatched'][:20])}. They stay as they are; a map of their names to the printed ones brings them in.")
+    if rest := [x for x in got["unmatched"] if not lines[x].near]:
+        got["notes"].append(f"No printed line has the name of: {'; '.join(rest[:20])}. They stay as they are; a map of their names to the printed ones brings them in.")
     if not (got["changes"] or got["fill"] or got["ask"]):
-        got["notes"].insert(0, f"{r.name} prints the same figures as {name} for the years that both have.")
+        if met:
+            got["notes"].insert(0, f"{r.name} prints the same figures as {name} for the years that both have.")
+        elif not got["notes"]:
+            got["notes"].append(f"{name} and {r.name} have no line and year in common, so nothing was compared.")
     return got, r, later
 
 
-def _by_figures(cells: list, lines: dict, r: O.Report, k: float) -> None:
+def _by_figures(cells: list, lines: dict, r: O.Report, units: dict) -> None:
     """A line that has a printed one's name but for its brackets is that line when it holds the printed figure already."""
-    for label, y, _, x in cells:
+    for label, y, k, x in cells:
         ln = lines[label]
         if not ln.made_of and len(ln.near) == 1 and x is not None and x.num:
-            p = next((p for p in r.find(ln.near[0]) if y in p.line.values), None)
-            if p is not None and x.v and SN.same_print(x.v, p.line.values[y] * k, (r.step * k + SN._step([x.v])) / 2, p.line.total):
+            p, f = next((p for p in r.find(ln.near[0]) if y in p.line.values), None), r.scale / units[k][1] if units[k] else 1.0
+            if p is not None and x.v and SN.same_print(x.v, p.line.values[y] * f, (r.step * f + SN._step([x.v])) / 2, p.line.total):
                 ln.made_of = ln.near
 
 
@@ -258,7 +364,8 @@ def bring_in(fins: list, workbook, out, map: dict | None = None) -> dict:
         raise ValueError("No statement with years was read, so there is nothing to bring in" + SN._why_no_years(fins[0]))
     fins = [f for f in fins if f.years]
     r = O.Report(fins[0])
-    given = {O.SC.fold(k) for k in map or {}}
-    if any(x is not None and x.typed and (r.find(label) or O.SC.fold(label) in given) for label, _, _, x in _own(t, max(fins[0].years))[0]):
+    given = {O.same_name(k) for k in map or {}}
+    cells, _, _, columns = _own(t, r)
+    if columns and not cells or any(x is not None and x.typed and (r.find(label) or r.near(label) or O.same_name(label) in given) for label, _, _, x in cells):
         return update(workbook, fins[0], out, map)
     return O.spread(fins, workbook, out, map)

@@ -259,3 +259,50 @@ def test_a_map_names_one_of_two_lines_that_differ_in_brackets(tmp_path):
     _, out = _spread(tmp_path, P.report(pl=None, bs=[("Trade receivables", 5, 4), ("Loans due in a year", 400, 300), ("Loans due later", 1600, 1700)]), lines, {"Borrowings (current)": ["Loans due in a year"]})
     wb = load_workbook(out)
     assert _row(D.worked(out), "Borrowings (current)") == [300, 400] and _row(wb, "Borrowings (non-current)") == [None, None]
+
+
+# ----------------------------------------------------------------------------------------------- unit, currency and period
+def _two_sheets(path, unit2):
+    wb = load_workbook(theirs(path, LINES[:3]))
+    ws = wb.create_sheet("Balance")
+    for row in (["Balance sheet"], [unit2], ["Line", 2024, 2025], ["Trade receivables", None, None], ["Inventories", None, None], ["Sum", "=B4+B5", "=C4+C5"]):
+        ws.append(row)
+    wb.save(path)
+    return str(path)
+
+
+def test_each_sheet_of_the_template_gets_its_own_unit(tmp_path):
+    """31 Dec 2026: the unit of the first sheet was used for all, so a sheet in millions got thousands."""
+    from engines.sheets import own_lines as O
+    got = O.spread(P.report(), _two_sheets(tmp_path / "t.xlsx", "EGP million"), str(tmp_path / "o.xlsx"))
+    wb = D.worked(tmp_path / "o.xlsx")
+    assert _row(wb, "Net sales") == [11300, 11500] and [wb["Balance"][c].value for c in ("B4", "C4", "C6")] == pytest.approx([1.7, 1.8, 3.3]), got["notes"]
+
+
+def test_a_sheet_in_another_currency_stays_empty_and_is_asked_about(tmp_path):
+    from engines.sheets import own_lines as O
+    got = O.spread(P.report(), _two_sheets(tmp_path / "t.xlsx", "USD thousand"), str(tmp_path / "o.xlsx"))
+    wb = load_workbook(tmp_path / "o.xlsx")
+    assert wb["Balance"]["B4"].value is None and _row(wb, "Net sales")[0] and any("Balance is in USD" in n and "?" in n for n in got["notes"]), got["notes"]
+
+
+def test_two_reports_in_two_units_stand_in_one(tmp_path):
+    """No unit in the template: the older report, in full pounds, comes into the thousands of the newer one."""
+    from engines.sheets import own_lines as O
+    old = P.report("AR 2023.pdf", (2023, 2022), [("Net sales", 10100000, 9000000), ("Cost of sales", -6100000, -5500000)], None, units="(EGP)")
+    src = theirs(tmp_path / "t.xlsx", LINES[:3], unit=None, years=(2023, 2024))
+    O.spread([P.report(bs=None), old], src, str(tmp_path / "o.xlsx"))
+    assert _row(D.worked(tmp_path / "o.xlsx"), "Net sales") == [10100, 11300]
+    old.currency = "USD"
+    got = O.spread([P.report(bs=None), old], src, str(tmp_path / "p.xlsx"))
+    assert not got["xlsx"] and not (tmp_path / "p.xlsx").exists() and "USD" in got["notes"][0] and "?" in got["notes"][0]
+
+
+def test_half_years_in_a_template_or_a_report_are_asked_about(tmp_path):
+    from engines.sheets import own_lines as O
+    with pytest.raises(ValueError, match="H1 2024, H1 2025.*part of a year.*\\?"):
+        O.spread(P.report(bs=None), theirs(tmp_path / "t.xlsx", LINES[:3], years=("H1 2024", "H1 2025")), str(tmp_path / "o.xlsx"))
+    fin = P.report("H1.pdf", bs=None)
+    fin.pages[0].title = "Statement of profit or loss for the six months ended 30 June 2025"
+    said, _ = _spread(tmp_path, fin, LINES[:3], None)
+    assert "covers a part of a year" in said and "Is that meant?" in said, said
