@@ -273,3 +273,9 @@ def test_the_pages_that_were_not_read_are_named(tmp_path):
     D.office("document_grid", tmp_path, model=None, files=["L.pdf"], questions=[ASK])
     text = _empty(tmp_path, "L.pdf")
     assert re.search(r"not read yet: pages? \d+(?: to 20)?", text) and G.NOT_FOUND not in text, text[:900]
+
+
+def test_the_words_with_the_text_do_not_say_that_a_part_is_the_whole_file(tmp_path):
+    _long(tmp_path / "long.txt", at=333)
+    text = D.office("document_grid", tmp_path, model=None, files=["long.txt"], questions=[ASK])[0]
+    assert "the text below does not say it" in text and "you read the whole file" not in text, text[:900]

@@ -2289,7 +2289,7 @@ def _document_grid_now(_path: str, files, questions, answers=None, save_as=None)
     if not model and any(c.state == "open" for c in t.grid.cells.values()):
         room = max(3000, READ_CHARS - len(text) - 900)
         text += ("\n\nAnswer the open cells from the text below and call document_grid again with the same files and questions and with answers: a list of {file, question, answer, quote, page}. "
-                 "quote is the words of the file, letter for letter; an answer that they do not show is refused. An empty answer means that you read the whole file and it does not say.\n\n"
+                 "quote is the words of the file, letter for letter; an answer that they do not show is refused. An empty answer means that the text below does not say it; the next part of a long file then comes.\n\n"
                  + G.open_text(t, room))
     return _capped(text, found[0], "document grid") + note, False
 
