@@ -24,7 +24,7 @@ from openpyxl.worksheet.properties import PageSetupProperties
 
 from engines.sheets import builder as B, fill_in as F, scanned as SN, statement_checks as SC, words as W
 from engines.sheets.graph import is_check, letters, terms
-from meshpool_harness import fsio, scanread as SR
+from meshpool_harness import fsio, numnorm as N, scanread as SR
 
 PRINTED, AGAINST = "As printed", "Against the print"
 KIND = {"pl": "income statement", "bs": "balance sheet", "cf": "cash flow statement"}
@@ -76,14 +76,31 @@ class Report:
                 m = next((m for c in range(len(st.rows[x.line.row].vals)) if (m := SC.foot_members(st.rows, x.line.row, c))), ())
                 x.members = [by_page[x.line.page, j] for j in m if (x.line.page, j) in by_page]
 
-    def find(self, label: str) -> list:
-        """The lines with this label, or with it but for what stands in brackets."""
-        for text in (lambda t: SC.fold(t), lambda t: SC.fold(W._bare(t, 0))):
+    def find(self, label: str, text=None) -> list:
+        """The lines with this label. The number of a note and the unit in brackets make no other line, all else that stands in them does."""
+        for text in (text,) if text else (SC.fold, same_name):
             want = text(label)
             got = [x for x in self.lines if want and want in (text(x.name), text(x.line.label))]
             if got:
                 return got
         return []
+
+    def near(self, label: str) -> list:
+        """The lines that have this label but for what stands in brackets: "Trade payables (related parties)" may be a part of the trade payables."""
+        return self.find(label, _bare)
+
+
+_IN_BRACKETS = re.compile(r"\(([^()]*)\)")
+_NOTE = re.compile(r"(?:notes?|ايضاح|ايضاحات)?[\s\d]+[a-z]?(?:(?:and|و)?[\s\d]+[a-z]?)*")
+
+
+def same_name(label: str) -> str:
+    """A label without the brackets that hold the number of a note or a unit of money."""
+    return SC.fold(_IN_BRACKETS.sub(lambda m: " " if W.unit(m[1]) == "money" or _NOTE.fullmatch(SC.fold(N.digits(m[1]))) else m[0], str(label)))
+
+
+def _bare(label: str) -> str:
+    return SC.fold(W._bare(str(label), 0))
 
 
 # ------------------------------------------------------------------------------------------------- their own lines
@@ -94,6 +111,7 @@ class Own:
     total: bool                           # worked out by their own formula
     unit: str = ""
     made_of: list = field(default_factory=list)          # names of printed lines
+    near: list = field(default_factory=list)             # the same but for what stands in brackets: to be proved
 
 
 _BACK = re.compile(r"([^\W\d_]{1,4})(?:\s?[-\u2212]\s?(\d))?")          # FY, FY-1, N-2
@@ -216,6 +234,7 @@ def spread(fins, into, out, map: dict | None = None) -> dict:
         notes.append("Not found, so not used: " + "; ".join(unknown) + ". Is it written otherwise?")
 
     book = _Sheets(reports, factor, years)
+    _prove(t, lines, reports, book)
     totals = {next(iter(ln.cells.values()))[:2]: [x for r in reports for n in ln.made_of for x in r.find(n)] for ln in lines if ln.total and ln.made_of}
     put, sources, made, short, none = {}, {}, {}, {}, {}
     for ln in lines:
@@ -243,6 +262,7 @@ def spread(fins, into, out, map: dict | None = None) -> dict:
     asked = [ln.label for ln in empty]
     without = {(x.sheet, x.r) for x in t.b.after([k for ln in empty for k in ln.cells.values()])} - {k[:2] for (label, y, k, _), x in zip(checks, res["totals"]) if x["ok"]}
     without = [ln.label for ln in lines if ln.total and not W.names_check(ln.label) and next(iter(ln.cells.values()))[:2] in without]
+    notes += brackets(lines)
     if asked and left:
         notes.append(f"No printed line has the name of: {_list(asked)}. Printed and not used yet: {_list(left)}. Which belong together?")
     elif asked:
@@ -282,25 +302,98 @@ def _list(names) -> str:
 
 def _match(lines: list, reports: list, given: dict) -> list:
     """Sets what each of their lines is made of: what the map says, else the printed line of the same name. Returns the names nobody has."""
-    unknown, fold = [], lambda s: SC.fold(W._bare(s, 0)) or SC.fold(s)
-    names = {fold(k): v for k, v in given.items()}
-    unknown += [k for k in given if fold(k) not in {fold(ln.label) for ln in lines}]
+    unknown, names = [], {}
+    for k, v in given.items():
+        for text in (SC.fold, same_name, _bare):
+            hit = {same_name(ln.label) for ln in lines if text(ln.label) == text(k)}
+            if hit:
+                break
+        if len(hit) == 1:
+            names[hit.pop()] = v
+        else:
+            unknown.append(k)
     for ln in lines:
-        parts = names.get(fold(ln.label))
+        parts = names.get(same_name(ln.label))
         if parts is not None:
             parts = [parts] if isinstance(parts, str) else parts
             ln.made_of = [p for p in parts if any(r.find(p) for r in reports)]
             unknown += [p for p in parts if p not in ln.made_of]
             continue
-        hits = [x for r in reports for x in r.find(ln.label)]
-        first = {x.name for x in hits}
-        if len(first) > 1:                                     # the cash of the balance sheet and of the cash flow: one figure, or a question
-            a = hits[0].line.values
-            if any(abs(x.line.values[y] - a[y]) > 1e-9 for x in hits for y in a if y in x.line.values):
-                continue
-        if hits:
-            ln.made_of = [hits[0].name]
+        ln.made_of = _one([x for r in reports for x in r.find(ln.label)])
+        ln.near = [] if any(r.find(ln.label) for r in reports) else list(dict.fromkeys(x.name for r in reports for x in r.near(ln.label)))
     return list(dict.fromkeys(unknown))
+
+
+def _one(hits: list) -> list:
+    """The name of the printed line that these are; none when they are lines with different figures: the cash of the balance sheet and of the cash
+    flow is one figure, or a question."""
+    if len({x.name for x in hits}) > 1:
+        a = hits[0].line.values
+        if any(abs(x.line.values[y] - a[y]) > 1e-9 for x in hits for y in a if y in x.line.values):
+            return []
+    return [hits[0].name] if hits else []
+
+
+def leaves(b, k: tuple, held: dict, seen: tuple = ()) -> list | None:
+    """[(sign, cell, figure)] of the figures that their cell adds up, those in `held` for cells that are still empty. None when it is no sum."""
+    if k in held:
+        return [(1, k, held[k])]
+    x = b.cells.get(k)
+    if x is None or x.f is None:
+        return [(1, k, x.v)] if x is not None and x.num else []
+    if k in seen or x.tree is None:
+        return None
+    out = []
+    for sign, n in terms(x.tree):
+        if n[0] == "n":
+            out.append((sign, None, n[1]))
+            continue
+        if n[0] != "r" or n[1] not in b.by_sheet or (n[4] - n[2] + 1) * (n[5] - n[3] + 1) > F.WIDE:
+            return None
+        for r in range(n[2], n[4] + 1):
+            for c in range(n[3], n[5] + 1):
+                got = leaves(b, (n[1], r, c), held, (*seen, k))
+                if got is None:
+                    return None
+                out += [(sign * s, at, v) for s, at, v in got]
+    return out
+
+
+def _prove(t: F.Template, lines: list, reports: list, book: _Sheets) -> None:
+    """A line that has a printed one's name but for its brackets is that line when a total of theirs comes to the printed total with its figure in it, and
+    not without it. Without such a total it is asked about."""
+    open_ = [ln for ln in lines if len(ln.near) == 1 and not ln.total]
+    if not open_:
+        return
+    for ln in open_:
+        ln.made_of = ln.near
+    totals = {next(iter(ln.cells.values()))[:2]: [x for r in reports for n in ln.made_of for x in r.find(n)] for ln in lines if ln.total and ln.made_of}
+    held, whose = {}, {}
+    for ln in lines:
+        for y, k in ln.cells.items() if not ln.total else ():
+            r, xs = _of_year(reports, ln.made_of, y)
+            if r is not None:
+                held[k], whose[k] = book.value([(r, x, _sign(t, k, x, totals)) for x in xs], y), ln
+    proved = set()
+    for ln in lines:
+        for y, k in ln.cells.items() if ln.total and ln.made_of else ():
+            r, xs = _of_year(reports, ln.made_of, y)
+            got = leaves(t.b, k, held) if r is not None else None
+            if not got:
+                continue
+            printed, here = book.value([(r, x, 1) for x in xs], y), sum(s * v for s, _, v in got)
+            room = max(1.0, len(got) / 2) * r.step * book.factor[id(r)]
+            if abs(abs(here) - abs(printed)) <= room:
+                proved |= {id(whose[at]) for _, at, v in got if at in whose and abs(v) > room}
+    for ln in open_:
+        if id(ln) not in proved:
+            ln.made_of = []
+
+
+def brackets(lines: list) -> list:
+    """The question about lines that only their brackets tell from a printed one."""
+    said = {ln.label: ln.near for ln in lines if ln.near and not ln.made_of}
+    return [f"The same words but for what stands in brackets, so not taken as one line: {'; '.join(f'{a}, printed: {_list(b)}' for a, b in list(said.items())[:12])}. Which are the same? A map says it."] if said else []
 
 
 def _of_year(reports: list, names: list, y: int) -> tuple:

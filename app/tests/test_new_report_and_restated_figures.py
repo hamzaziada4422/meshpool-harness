@@ -269,3 +269,15 @@ def test_a_template_file_becomes_a_workbook_when_it_is_brought_up_to_date(tmp_pa
     for out, kind in (("new.xlsx", "sheet"), ("new.xltx", "template")):
         N.update(str(tmp_path / "m.xltx"), _new(), str(tmp_path / out))
         assert f"spreadsheetml.{kind}.main+xml" in zipfile.ZipFile(tmp_path / out).read("[Content_Types].xml").decode(), out
+
+
+def test_a_line_that_differs_in_its_brackets_is_the_printed_one_only_when_its_figures_say_so(tmp_path):
+    from engines.sheets import new_report as N
+
+    def name(words):
+        return lambda wb: wb["Results"].cell(5, 1, words) and None
+    new = P.report("AR 2025.pdf", (2025, 2024), P.change(NEW, **{"Cost of sales": (-7900, -6900)}), None)
+    got = N.compare(_with(tmp_path, name("Cost of sales (minus)")), new)
+    assert {x["cell"] for x in got["fill"]} == {"Results!D4", "Results!D5"} and "?" not in D.said(got["notes"]), got["notes"]
+    got = N.compare(_with(tmp_path, name("Cost of sales (exports)")), _new())
+    assert {x["cell"] for x in got["changes"]} == {"Results!C4"} and "Cost of sales (exports)" in next(n for n in got["notes"] if "?" in n)

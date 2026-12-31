@@ -67,6 +67,8 @@ def _compare(t: F.Template, fin, given: dict) -> tuple:
     unknown = O._match(list(lines.values()), [r], given)
     if unknown:
         got["notes"].append("Not found, so not used: " + "; ".join(unknown) + ".")
+    _by_figures(cells, lines, r, k_)
+    got["notes"] += O.brackets(list(lines.values()))
     mine: dict = {}                                            # (sheet, row) -> {year: figure}: the sign and the last place that they use
     for _, y, k, x in cells:
         if x is not None and x.typed:
@@ -121,6 +123,16 @@ def _compare(t: F.Template, fin, given: dict) -> tuple:
     if not (got["changes"] or got["fill"] or got["ask"]):
         got["notes"].insert(0, f"{r.name} prints the same figures as {name} for the years that both have.")
     return got, r, later
+
+
+def _by_figures(cells: list, lines: dict, r: O.Report, k: float) -> None:
+    """A line that has a printed one's name but for its brackets is that line when it holds the printed figure already."""
+    for label, y, _, x in cells:
+        ln = lines[label]
+        if not ln.made_of and len(ln.near) == 1 and x is not None and x.num:
+            p = next((p for p in r.find(ln.near[0]) if y in p.line.values), None)
+            if p is not None and x.v and SN.same_print(x.v, p.line.values[y] * k, (r.step * k + SN._step([x.v])) / 2, p.line.total):
+                ln.made_of = ln.near
 
 
 def update(workbook, fin, out, map: dict | None = None) -> dict:

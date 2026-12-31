@@ -225,3 +225,37 @@ def test_what_a_page_prints_is_never_a_formula(words, tmp_path):
 def test_the_name_of_a_file_is_never_a_formula(tmp_path):
     _, out = _spread(tmp_path, P.report("=1+1.pdf", bs=None))
     assert not [c.coordinate for ws in load_workbook(out) for row in ws.iter_rows() for c in row if c.data_type == "f" and "pdf" in str(c.value)]
+
+
+# ------------------------------------------------------------------------------------------------- what stands in brackets
+DEBT = [("Trade receivables", 1800, 1700), ("Borrowings (non-current)", 1600, 1700), ("Trade payables", 900, 800)]
+
+
+@pytest.mark.parametrize("label", ["Borrowings (current)", "Trade payables (related parties)", "Trade receivables (Egypt)", "Trade payables (Level 3)", "Borrowings"])
+def test_a_line_whose_brackets_say_something_else_is_asked_about(label, tmp_path):
+    """31 Dec 2026: "Borrowings (current)" got the non-current ones, and "Trade payables (related parties)" all payables, without a word."""
+    printed = [x for x in DEBT if x[0].split(" (")[0] == label.split(" (")[0]]
+    said, out = _spread(tmp_path, P.report(pl=None, bs=DEBT), [("Cash", None), (label, None), ("Sum", "={c}4+{c}5")], None)
+    assert _row(load_workbook(out), label) == [None, None] and label in said and printed[0][0] in said and "?" in said, said
+
+
+@pytest.mark.parametrize("theirs_, printed", [("Trade payables (note 12)", "Trade payables"), ("Trade payables", "Trade payables (12)"), ("Trade payables (EGP thousand)", "Trade payables"),
+                                              ("Trade payables (Notes 3, 12)", "Trade payables (note 14)"), ("الموردون (إيضاح 12)", "الموردون"), ("Trade payables (related parties)", "Trade payables (related parties)")])
+def test_a_note_or_a_unit_in_brackets_is_the_same_line(theirs_, printed, tmp_path):
+    said, out = _spread(tmp_path, P.report(pl=None, bs=[(printed, 900, 800)]), [(theirs_, None)], None)
+    assert _row(D.worked(out), theirs_) == [800, 900] and "?" not in said, said
+
+
+def test_brackets_that_a_printed_total_proves_are_the_same_line(tmp_path):
+    """Their total comes to the printed one only with this figure in it, so "Trade payables (suppliers)" is what the print calls trade payables."""
+    bs = [("Trade payables", 900, 800), ("Accrued expenses", 300, 250), ("Total current liabilities", 1200, 1050)]
+    lines = [("Trade payables (suppliers)", None), ("Accrued expenses", None), ("Total current liabilities", "={c}4+{c}5")]
+    said, out = _spread(tmp_path, P.report(pl=None, bs=bs), lines, None)
+    assert _row(D.worked(out), "Trade payables (suppliers)") == [800, 900] and "?" not in said, said
+
+
+def test_a_map_names_one_of_two_lines_that_differ_in_brackets(tmp_path):
+    lines = [("Borrowings (current)", None), ("Borrowings (non-current)", None)]
+    _, out = _spread(tmp_path, P.report(pl=None, bs=[("Trade receivables", 5, 4), ("Loans due in a year", 400, 300), ("Loans due later", 1600, 1700)]), lines, {"Borrowings (current)": ["Loans due in a year"]})
+    wb = load_workbook(out)
+    assert _row(D.worked(out), "Borrowings (current)") == [300, 400] and _row(wb, "Borrowings (non-current)") == [None, None]
