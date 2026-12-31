@@ -4,6 +4,7 @@ from __future__ import annotations
 import io
 import json
 import os
+import shutil
 import sys
 from pathlib import Path
 
@@ -15,7 +16,10 @@ from pptx.chart.data import BubbleChartData, CategoryChartData, XyChartData
 from pptx.enum.chart import XL_CHART_TYPE
 from pptx.util import Inches
 
+from engines.forge import validate_pptx as V
+from engines.forge.common import soffice_convert
 from meshpool_harness import config as C
+from meshpool_harness import pdfium_lock as PL
 from meshpool_harness import policy as POL
 from meshpool_harness.agent import honesty as HO
 from meshpool_harness.agent import left_behind as LB
@@ -415,3 +419,30 @@ def test_an_attachment_and_its_exact_copy_are_read_once(tmp_path):
         (tmp_path / folder / "Costs.csv").write_text("Line,Q3\nFreight,512.6\n")
     HO._SCAN.clear()
     assert [n for n, _ in HO.source_texts(tmp_path / "chat", [], [], [tmp_path / "up" / "Costs.csv"])] == ["Costs.csv"]
+
+
+# ------------------------------------------------------------------------------------------- "runs past its box"
+
+needs_office = pytest.mark.skipif(not (shutil.which("soffice") or shutil.which("libreoffice")), reason="LibreOffice is not installed")
+
+
+def boxes_said(prs, folder) -> list:
+    """What the check of the drawn slides says of text and its box. LibreOffice draws them."""
+    prs.save(folder / "d.pptx")
+    found = V.validate(str(folder / "d.pptx"), render=True)["failures"]
+    assert not [f for f in found if f["check"] == "render"], found                      # it was drawn
+    return [f["message"] for f in found if f["check"] in ("render_outside_box", "render_off_slide", "render_collision")]
+
+
+@needs_office
+def test_the_space_at_the_end_of_a_broken_line_is_no_text_past_the_box(folder):
+    d = Deck(rtl=True)
+    d.cover("Close Leeds and move its work to Hull by June 2027")
+    d.save(str(folder / "rtl.pptx"))
+    assert boxes_said(Presentation(folder / "rtl.pptx"), folder) == []
+    with PL.document(str(soffice_convert(str(folder / "rtl.pptx"), "pdf", str(folder)))) as doc:
+        words = doc[0].get_textpage()
+        words.count_rects()
+        wide = words.get_rect(0)
+    [(_w, spans)] = V._pdf_spans(str(folder / "rtl.pdf"))
+    assert spans[0][0] == "Close Leeds and move its" and wide[2] - spans[0][1][2] > 5              # only the space went

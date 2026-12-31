@@ -636,10 +636,16 @@ def _pdf_spans(pdf: str) -> list[tuple[float, list[tuple[str, tuple]]]]:
         for page in doc:
             w, h = page.get_size()
             tp = page.get_textpage()
-            spans = []
+            spans, signs = [], None
             for i in range(tp.count_rects()):
                 l, b, r, t = tp.get_rect(i)
-                txt = tp.get_text_bounded(l, b, r, t).strip()
+                said = tp.get_text_bounded(l, b, r, t)
+                txt = said.strip()
+                if txt and txt != said.strip("\r\n"):    # the space at the end of a broken line hangs out of the box, and no letter does
+                    if signs is None:
+                        signs = [tp.get_charbox(j) for j in range(tp.count_chars()) if not tp.get_text_range(j, 1).isspace()]
+                    mine = [c for c in signs if l <= (c[0] + c[2]) / 2 <= r and b <= (c[1] + c[3]) / 2 <= t]
+                    l, r = (min(c[0] for c in mine), max(c[2] for c in mine)) if mine else (l, r)
                 if txt:
                     spans.append((txt, (l, h - t, r, h - b)))
             tp.close()
