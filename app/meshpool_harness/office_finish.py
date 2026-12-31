@@ -148,8 +148,14 @@ def _before(p: Path, sent=(), was=None, there: bool | None = None) -> bytes | No
     return b"" if old == b"" or there is False else None
 
 
-def _light(p: Path, ext: str, out: dict) -> None:
-    """Breakage only: the file opens without a repair prompt; a workbook recalculates without error values."""
+# An edit of a workbook with more formulas than this is not looked at for its logic: the check took 33 s instead of 2 after one changed input in a workbook of
+# 24,000 formulas, and 5 minutes in one of 142,000, while the person waited for a file that was finished (31 Dec 2026). It is said in the answer.
+EDIT_FORMULAS = 5_000
+LARGE = "the logic of every formula: the workbook is large"
+
+
+def _light(p: Path, ext: str, out: dict) -> int:
+    """Breakage only: the file opens without a repair prompt; a workbook recalculates without error values. Returns its number of formulas."""
     from engines.forge.ooxml_check import check
     from engines.forge.tools import _problem_words
     r = check(str(p))
@@ -164,6 +170,8 @@ def _light(p: Path, ext: str, out: dict) -> None:
             elif i.get("check") in _LIGHT_XLSX:
                 where = f" ({i['cell']})" if i.get("cell") else ""
                 out["fails"].append(_fail(f"sheets:{i.get('check')}", f"{i.get('detail')}{where}"))
+        return int((res.get("stats") or {}).get("formulas") or 0)
+    return 0
 
 
 def _asked_for(p: Path, request: str, light: bool, out: dict) -> None:
@@ -278,7 +286,7 @@ def check_file(root, rel: str, render: bool | None = None, light: bool = False, 
         stage(f"Checking {p.name}")                         # the chat's working line: the file is there to open meanwhile
         with once():
             out = _check_file(p, rel, render, light, request, new, sent, was, there, read, words, looked)
-        if state is None or out["error"] or out["unchecked"]:   # what could not be checked is tried again
+        if state is None or out["error"] or set(out["unchecked"]) - {LARGE}:   # what could not be checked is tried again
             return out
         looked[rel] = state, out
     return copy.deepcopy(looked[rel][1])
@@ -291,10 +299,12 @@ def _check_file(p: Path, rel: str, render, light: bool, request: str, new: bool,
         render = os.environ.get("MH_OFFICE_GATE_RENDER", "1") != "0"
     try:
         if light:
-            _light(p, ext, out)
+            formulas = _light(p, ext, out)
             if ext == ".pptx" and not out["fails"]:
                 _broken_pages(p, out, bool(render), sent, was, bool(there))
-            if ext in (".xlsx", ".xlsm") and not any(x["rule"] in ("opens", "zip", "xml_syntax") for x in out["fails"]):
+            if formulas > EDIT_FORMULAS and _before(p, sent, was, there) != b"":
+                out["unchecked"].append(LARGE)
+            elif ext in (".xlsx", ".xlsm") and not any(x["rule"] in ("opens", "zip", "xml_syntax") for x in out["fails"]):
                 from engines.forge.validate_xlsx import validate
                 old, broken = _before(p, sent, was, there), validate(str(p)).get("failures") or []
                 _logic(p, out, broken, sent, light=True, old=old, request=request, looked=looked)
@@ -899,6 +909,8 @@ def _line(x: dict) -> str:
         moves = effect(x)
         one = f"With {x['then']:g} instead of {x['now']:g} in {x['where']}, {moves}" if moves and x.get("then") is not None else ""
         return f"{out.rstrip('.')}." + (f" {one}." if one else "")
+    if x.get("level") == "question":                # the cell and what is unusual: no repair and no other figure, nothing proves one
+        return out
     put, moves = fix.get("formula") or fix.get("value"), effect(x)
     if put is not None:
         put = int(put) if isinstance(put, float) and put.is_integer() and abs(put) < 1e15 else put
@@ -920,15 +932,19 @@ def tell_message(report: dict, reply: str | None) -> str:
     from meshpool_harness.filereply import IN_FULL, first, told
     tell = sorted((x for f in report.get("files") or [] for x in f.get("tell") or [] if not x.get("heard") and not x.get("asked")), key=first)[:IN_FULL]
     left = [] if reply is None else [x for x in tell if not told(x, reply)]
-    theirs = [x for x in left if x.get("keep") and not x.get("unsure")]      # unsure: whether it stood there before this turn isn't known
-    ask = [x for x in left if x not in theirs]
+    theirs = [x for x in left if x.get("level") != "question" and x.get("keep") and not x.get("unsure")]      # unsure: whether it stood there before this turn isn't known
+    odd = [x for x in left if x.get("level") == "question" and not x.get("asks")]
+    ask = [x for x in left if x not in theirs and x not in odd]              # a proven fault of an unknown age, a figure without its source
     out = ""
     if theirs:
         out += ("\nThis stands in the person's own file, and your answer doesn't name it. Leave it as it is in the file. If it is a mistake, say so in your "
                 "answer: the cell, what it should be, and what that changes in the result.\n" + "\n".join(f"- {_line(x)}" for x in theirs))
     if ask:
-        out += ("\nThis is unusual in the file and not proved wrong, and your answer doesn't name it. If it is a slip of yours, put it right. If not, leave it and ask "
-                "the person in your answer: the cell, what is odd, and what it changes in the result.\n" + "\n".join(f"- {_line(x)}" for x in ask))
+        out += ("\nYour answer doesn't name this. If it is a slip of yours, put it right. If not, leave it and ask the person in your answer: the cell, what is odd, "
+                "and what it changes in the result.\n" + "\n".join(f"- {_line(x)}" for x in ask))
+    if odd:
+        out += ("\nThis is only unusual in the file, and it may well be right. Leave it as it is in the file, unless you wrote it yourself and see that it is a slip; never "
+                "change it to make this note go away. Name it in your answer only if the person would wonder about it.\n" + "\n".join(f"- {_line(x)}" for x in odd))
     return out
 
 
@@ -979,12 +995,14 @@ def to_footer(report: dict) -> None:
     """What is left, by its words, under "Checked" in the footer. The deck and workbook rules book their own results when they
     run (checks.rules_ran); this adds the points only this gate finds: the document's, the sources, the valuation's, a file
     that does not open (the light look at an edit books nothing: "all good" stood under a broken deck). A point the answer above
-    has in full is counted and not said again; so is a question of an earlier turn. A fault of an earlier turn that is still there is named."""
+    has in full is counted and not said again. A fault of an earlier turn that is still there is named. A question is no point that failed: it stands apart."""
     from meshpool_harness import checks as CK
     for f in report.get("files") or []:
         left = [plain(x["message"], x["rule"]) for x in f["fails"] if not (x["rule"][0] in "XP" and x["rule"][1:].isdigit()) and x not in points_of(f)]
-        open_ = points_of(f) + [x for x in f.get("tell") or [] if x.get("heard")]
-        left += [_line(x) for x in sorted(open_, key=lambda x: -(x.get("weight") or 0)) if not x.get("in_answer") and not (x.get("heard") and x.get("level") != "fault")]
+        open_ = [x for x in points_of(f) + [x for x in f.get("tell") or [] if x.get("heard")] if x.get("level") != "question"]
+        left += [_line(x) for x in sorted(open_, key=lambda x: -(x.get("weight") or 0)) if not x.get("in_answer")]
+        asks = [x for x in points_of(f) if x.get("level") == "question" and not x.get("in_answer")]
+        CK.unusual(Path(f["file"]).name, [_line(x) for x in sorted(asks, key=lambda x: -(x.get("weight") or 0))[:40]])      # no point that failed
         if left or open_:
             name = Path(f["file"]).name
             CK.failed("file_points", "points in the file", max(len(left), len(open_)), name)
@@ -1138,7 +1156,9 @@ class Gate:
         of `must`."""
         from meshpool_harness.one_review import Kept
         now = {str(self.root / f["file"]): f for f in self.report["files"]}
-        self.keep = Kept(now, lambda p: score(now[str(p)]), [self.root / m for m in must], self.own,
+        # A workbook only must not get worse: with a finding the writer rightly leaves alone, the number stays the same, and a real repair beside it was
+        # thrown away with the answer that spoke of it (31 Dec 2026).
+        self.keep = Kept(now, lambda p: score(now[str(p)]), [self.root / m for m in must if not m.lower().endswith((".xlsx", ".xlsm"))], self.own,
                          said=lambda p: said(now[str(p)]), asked=asked, request=self.request)
 
     def settle(self) -> list:
