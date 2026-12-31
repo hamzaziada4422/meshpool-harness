@@ -163,9 +163,21 @@ def test_a_plain_question_beside_many_files_has_no_grid(tmp_path):
     assert O + "document_grid" not in [n.replace("-", "_") for n in say(chat(tmp_path), "What is 12 times 9?")[0]]
 
 
+def test_a_chat_that_builds_a_workbook_lists_the_two_that_finish_it(tmp_path):
+    names = [n.replace("-", "_") for n in say(chat(tmp_path), "Build an Excel model of a hotel project with a loan")[0]]
+    assert {O + "excel_audit", O + "excel_cases"} <= set(names) and O + "fetch_financials" not in names, names
+
+
+@pytest.mark.parametrize("ask", ["Compare these companies in Excel from their annual reports", "Fill our template plan.xlsx with the figures of this report"])
+def test_a_report_beside_a_workbook_brings_the_reader_of_statements(ask, tmp_path):
+    _pdfs(tmp_path, 1 if "this report" in ask else 6)
+    names = {n.replace("-", "_") for n in say(chat(tmp_path), ask)[0]}
+    assert O + "fetch_financials" in names and (O + "document_grid" in names) == ("their" in ask), names
+
+
 def test_the_excel_panel_offers_it_and_keeps_out_the_tools_that_write_files():
     from meshpool_harness.agent import office_live as L
-    for name in ("document_grid", "document_tables", "read_document"):
+    for name in ("document_grid", "document_tables", "read_document", "read_financials"):
         assert not L.file_tool(O + name) and not L.file_tool(O.replace("_", "-") + name), name
     for name in ("make_document", "make_deck", "edit_office_file", "convert_document", "recalc_and_read"):
         assert L.file_tool(O + name), name

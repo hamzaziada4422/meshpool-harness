@@ -4953,7 +4953,7 @@ def _as_mcp(fn, props: dict):
 
 EDIT_TOOLS = ("edit_office_file", "read_document", "read_financials", "convert_document", "check_deck", "check_workbook", "check_document",
               "revise_slides", "fit_text", "place_on_grid", "add_chart", "add_table", "write_cells", "recalc_values",
-              "recalc_and_read", "document_grid", "document_tables", "excel_map", "excel_trace", "excel_audit", "excel_cases", "excel_template")
+              "recalc_and_read", "fetch_financials", "document_grid", "document_tables", "excel_map", "excel_trace", "excel_audit", "excel_cases", "excel_template")
 
 
 def tools() -> dict:

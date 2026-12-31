@@ -372,12 +372,12 @@ MAX_PDF = 12 * 1024 * 1024               # bytes of a Word document exported to 
 def file_tool(name: str) -> bool:
     """A tool that builds, converts, recalculates or renders an Office file on disk (office_task, the office server's
     tools, which use LibreOffice), left out of a panel chat: there the work is done in the open document. The reader
-    (read_document) stays, for a file the user attaches, and so do the two that read a set of documents: what they find
-    goes into the open workbook with set_cell_range."""
+    (read_document) stays, for a file the user attaches, and so do the one that reads a report's statements and the two
+    that read a set of documents: what they find goes into the open workbook with set_cell_range."""
     n = name.replace("-", "_")
     if n == "office_task":
         return True
-    return n.startswith("mcp__meshpool_office__") and not n.endswith(("__read_document", "__document_grid", "__document_tables"))
+    return n.startswith("mcp__meshpool_office__") and not n.endswith(("__read_document", "__read_financials", "__document_grid", "__document_tables"))
 
 
 def names(host: str) -> list[str]:

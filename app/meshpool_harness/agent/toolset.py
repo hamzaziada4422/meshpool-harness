@@ -43,7 +43,7 @@ JOBS = {
     "deck here": ("revise_slides", "add_slides", "edit_office_file", "convert_document", "check_deck"),   # the chat has a finished deck
     "deck sent": ("edit_office_file", *LOOK),     # the person's own deck: changed in place, never redrawn
     "template": ("house_template", "deck_profile", "deck_idmap", "deck_structure", "deck_fill", "deck_check"),
-    "workbook": ("edit_office_file", "recalc_and_read", "check_workbook", *LOOK),
+    "workbook": ("edit_office_file", "recalc_and_read", "check_workbook", "excel_audit", "excel_cases", *LOOK),   # what the skill excel-model ends with
     "workbook edit": ("edit_office_file", "recalc_and_read", "check_workbook", "excel_template", *LOOK),
     "study": ("excel_map", "excel_trace", "excel_whatif", "excel_diff", "excel_audit", "excel_cases"),
     "grid": ("document_grid", "document_tables"),           # several documents beside a file job (_papers)
@@ -350,16 +350,16 @@ def _in_folder(root) -> str:
 _PAPER = re.compile(r"\.(?:pdf|docx?|odt|rtf|txt|eml|msg|tiff?)$", re.I)
 
 
-def _papers(root, asked: str) -> bool:
-    """Two documents or more to read together: sent with the message, or in the chat's folder or a folder in it."""
+def _papers(root, asked: str, least: int = 2) -> bool:
+    """`least` documents or more to read (together): sent with the message, or in the chat's folder or a folder in it."""
     from itertools import chain, islice
     sent = " ".join(m[0] for m in _ATTACHED.finditer(str(asked or "").split(SEP)[0]))
-    if len(re.findall(r"\.(?:pdf|docx?|odt|rtf|txt|eml|msg|tiff?)(?![a-z0-9])", sent, re.I)) > 1:
+    if len(re.findall(r"\.(?:pdf|docx?|odt|rtf|txt|eml|msg|tiff?)(?![a-z0-9])", sent, re.I)) >= least:
         return True
     try:
         top = [p for p in islice(Path(root).iterdir(), 300) if not p.name.startswith((".", "~$"))]
         inner = chain.from_iterable(islice(d.iterdir(), 300) for d in [p for p in top if p.is_dir() and not p.is_symlink()][:20])
-        return len(list(islice((p for p in chain(top, inner) if _PAPER.search(p.name)), 2))) > 1
+        return len(list(islice((p for p in chain(top, inner) if _PAPER.search(p.name)), least))) == least
     except (OSError, TypeError):
         return False
 
@@ -415,6 +415,8 @@ def start(agent, asked: str, deck: str = "", how: str = "engine") -> None:
         want |= getattr(agent, "_tools_for", None) or set()
     if (office or want) and _papers(getattr(agent, "root", None), asked):
         want |= set(JOBS["grid"])
+    if any(j.startswith("workbook") for j in office) and _papers(getattr(agent, "root", None), asked, 1):
+        want.add("fetch_financials")               # a report beside a workbook: its statements, or `into` the person's own lines
     if office or deck:                             # the note beside the pack: what else is wanted often stands in a file of theirs
         want.add("make_document")
     if deck and (follows or any(j.startswith("deck") for j in jobs)):
