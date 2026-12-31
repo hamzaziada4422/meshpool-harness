@@ -150,7 +150,8 @@ def test_a_new_row_moves_them_all(tmp_path):
     p = make("rich", tmp_path)
     in_place(p, ins("row", 2, "Model"), ins("row", 2, "Inputs"), ins("row", 1, "Summary"))
     assert things(p) == {**THERE, "spark": [("Model!B3:D3", "E3")], "bars": ["B4:D4"], "old bars": ["B4:D4"], "list": [("Inputs!$A$3:$A$5", "D10")], "box": ["Model!$D$8"], "control": ["$D$11"], "control's drawing": ["$D$11"], "thread": ["B2"]}
-    assert [r.replace("'", "") for r in snapshot(p)["charts"]] == ["Model!$A$3", "Model!$B$1:$D$1", "Model!$B$3:$D$3"]
+    # the chart names its series by 'Model'!A2, without the $: it is the person's text, so it comes back as A3 and not as $A$3
+    assert [r.replace("'", "") for r in snapshot(p)["charts"]] == ["Model!$B$1:$D$1", "Model!$B$3:$D$3", "Model!A3"]
 
 
 def test_a_new_column_moves_them_all(tmp_path):

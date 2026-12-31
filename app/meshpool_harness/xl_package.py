@@ -173,11 +173,16 @@ class Package:
 
     def unrelate(self, part: str, to: str) -> None:
         """Takes out the relation of `part` to the part `to`."""
+        self.unlink(part, {i for i, r in self.related(part).items() if r.to == to and not r.external})
+
+    def unlink(self, part: str, ids: set) -> None:
+        """Takes out these relations of `part`, by their ids."""
         rels = self._rels_of(part)
-        gone = {i for i, r in self.related(part).items() if r.to == to and not r.external}
+        if not ids or rels not in self:
+            return
         xml = self.text(rels)
         for t in reversed(children(xml)):
-            if attrs(xml[t.start:t.end]).get("Id") in gone:
+            if attrs(xml[t.start:t.end]).get("Id") in ids:
                 xml = xml[:t.start] + xml[t.end:]
         self.write(rels, xml)
 

@@ -8,8 +8,10 @@ and each difference goes into the original's own parts:
     got.ok                              False: nothing was written, got.why says what stands in the way, and the caller saves as before (wb.save)
     got.changed                         {(sheet, cell)} whose content is another one now
     got.blank                           {(sheet, cell)} whose stored result could rest on the change and was taken out
+    got.said                            what the person should hear of things only this file knows: a small chart that went with its figures
     finish(out, got)                    after the results were worked out: what is still blank is worked out when the file is opened
 
+Rows and columns that moved are moved in the original's XML first (xl_replay), with everything that names them, so what is left to write are the few real differences.
 What was written is read back and compared with the workbook in memory. If anything differs, or something changed that isn't known here, nothing is saved: a
 file is never half this and half that."""
 from __future__ import annotations
@@ -25,6 +27,7 @@ from xml.sax.saxutils import escape
 
 from meshpool_harness import xl_package as PK
 from meshpool_harness import xl_refs as XR
+from meshpool_harness import xl_replay as RP
 from meshpool_harness.core.swallowed import swallowed
 
 # the elements of a sheet in the order the format fixes
@@ -47,6 +50,7 @@ class Carried(NamedTuple):
     changed: frozenset | set = frozenset()
     parts: tuple | list = ()
     blank: frozenset | set = frozenset()
+    said: tuple | list = ()
 
 
 def save(before: bytes, wb, out, settled: bool = False) -> Carried:
@@ -54,35 +58,35 @@ def save(before: bytes, wb, out, settled: bool = False) -> Carried:
     try:
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")
-            k, changed, blank = _carry(before, wb, settled)
+            k, changed, blank, said = _carry(before, wb, settled)
         data = k.bytes()
-    except NotCarried as e:
+    except (NotCarried, RP.CantMove) as e:
         return Carried(False, str(e))
     except Exception as e:  # noqa: BLE001 - a file it can't work with is saved the way it was before there was a saver
         swallowed(e, "xl_carry.save")
         return Carried(False, "the file is written in a way meshpool doesn't know")
     Path(out).write_bytes(data)
-    return Carried(True, "", changed, k.changed(), blank)
+    return Carried(True, "", changed, k.changed(), blank, said)
 
 
 def _carry(before: bytes, wb, settled: bool):
     k = PK.Package(before)
-    renamed, moved = _history(wb)
-    if moved:
-        raise NotCarried("rows or columns moved")
-    for old, new in renamed:
-        _rename(k, old, new)
+    steps = _history(k, wb)
+    if steps.gone:
+        raise NotCarried("a sheet was deleted")
+    did = RP.replay(k, steps)
     grown = _new_sheets(k, wb)
     a = _open(k.bytes() if k.changed() else before)
     if [s.title for s in a._sheets] != [s.title for s in wb._sheets]:
         raise NotCarried("a sheet is gone, or the sheets stand in another order")
     if a.epoch != wb.epoch:
         raise NotCarried("the dates count from another day")
-    ed = _Edit(k, a, wb, grown, settled)
+    ed = _Edit(k, a, wb, grown, settled, did, steps)
     ed.run()
+    did.said.extend(_grown(k, a, wb, ed))
     _check(k, wb, ed, settled)
     changed = {(t, _ref(*c)) for t, cells in ed.changed.items() for c in cells}
-    return k, changed, {(t, _ref(*c)) for t, cells in ed.blank.items() for c in cells}
+    return k, changed, {(t, _ref(*c)) for t, cells in ed.blank.items() for c in cells}, list(dict.fromkeys(did.said))
 
 
 def _open(data: bytes):
@@ -122,19 +126,24 @@ def remember(wb) -> None:
     wb._as_opened = seen
 
 
-def _history(wb) -> tuple[list, bool]:
-    """([(old name, new name)] of the sheets, whether rows or columns moved)."""
-    renamed, moved = [], False
-    for ws, title, rows, cols in getattr(wb, "_as_opened", None) or ():
-        if ws.parent is None or ws not in wb._sheets:
+def _history(k: PK.Package, wb) -> RP.Steps:
+    """What was moved and renamed, as xl_refs noted it, and held against where the cells are now: what moved without a note can't be done once more."""
+    noted, opened = list(XR.moves(wb)), getattr(wb, "_as_opened", None) or ()
+    titles = [s["name"] for s in k.sheets()]
+    steps = RP.Steps(noted, titles)
+    renamed = []
+    for ws, title, rows, cols in opened:
+        if ws.parent is None or ws not in wb._sheets or title not in steps.places or title in steps.gone:
             continue
-        if ws.title != title:
-            renamed.append((title, ws.title))
+        place = steps.places[title]
+        if place.title != ws.title:
+            renamed.append((place.title, ws.title))
         there = {r for r, _ in ws._cells}
-        moved = moved or any(c.row != r or r not in there for r, c in rows.items()) or any(c.column != n for n, c in cols.items())
+        if any(c.row != to or to not in there for r, c in rows.items() if (to := place.one("row", r))) or any(c.column != to for n, c in cols.items() if (to := place.one("col", n))):
+            raise NotCarried("rows or columns moved in a way that wasn't noted")
     if {n.casefold() for _, n in renamed} & {o.casefold() for o, _ in renamed}:
         raise NotCarried("sheets took each other's names")
-    return renamed, moved
+    return RP.Steps([*noted, *(("rename", *x) for x in renamed)], titles) if renamed else steps
 
 
 # ------------------------------------------------------------------------------------------------ canonical forms: what openpyxl knows of a thing, to compare
@@ -302,7 +311,15 @@ def _chart(ch) -> tuple:
     """Where a chart stands and what it shows. The figures a chart keeps of its cells are left out: whoever opens it reads the cells."""
     def bare(t):
         return (*t[:3], tuple(bare(x) for x in t[3] if x[0] not in ("numCache", "strCache", "multiLvlStrCache")))
-    return _anchor(ch), bare(_tree(ch._write()))
+    tree = bare(_tree(ch._write()))
+    # a series that went leaves a gap in the numbers of the others, which openpyxl closes and Excel keeps (its colour hangs on it): only which comes first counts
+    seen: dict = {"idx": set(), "order": set()}
+
+    def numbers(t, fn):
+        return (*t[:3], tuple(fn(x) if t[0] == "ser" and x[0] in seen else numbers(x, fn) for x in t[3]))
+    numbers(tree, lambda x: seen[x[0]].add(int(dict(x[1])["val"])) or x)
+    rank = {(k, v): i for k, them in seen.items() for i, v in enumerate(sorted(them))}
+    return _anchor(ch), numbers(tree, lambda x: (x[0], (("val", str(rank[x[0], int(dict(x[1])["val"])])),), *x[2:]))
 
 
 def _anchor(d):
@@ -394,7 +411,7 @@ def _check(k: PK.Package, wb, ed, settled: bool) -> None:
             if at in blank and (q is None or q[0] not in ("f", "array", "table")):
                 q = None                                            # a result of an array, taken out to be worked out again
             covered = isinstance(x, MergedCell)                     # openpyxl doesn't read the look of a cell under a merged one
-            if not _same(p, q) or not covered and lc.key(getattr(x, "_style", None)) != lw.key(getattr(y, "_style", None)):
+            if not ed.even(x, y, p, q) or not covered and lc.key(getattr(x, "_style", None)) != lw.key(getattr(y, "_style", None)):
                 raise NotCarried(f"read back, {title}!{_ref(*at)} was another one")
 
 
@@ -440,46 +457,7 @@ def _ref(r: int, c: int) -> str:
     return f"{get_column_letter(c)}{r}"
 
 
-# ------------------------------------------------------------------------------------------------ sheets: a new name, a new one
-_TEXTS = re.compile(r"<((?:[\w.-]+:)?(?:f|formula|formula1|formula2|definedName|calculatedColumnFormula|totalsRowFormula|FmlaLink|FmlaRange|FmlaPict|FmlaTxbx|FmlaGroup))(\s[^<>]*)?(?<!/)>([^<]+)</\1>")
-_HELD = re.compile(r"""(\s(?:textlink|fmlaLink|fmlaRange|fmlaPict|fmlaTxbx|fmlaGroup|listFillRange|linkedCell|location)=)("[^"<]*"|'[^'<]*')""")
-_POINTS = re.compile(r"xl/(?:workbook\.xml|(?:worksheets|chartsheets|charts|drawings|ctrlProps|tables)/[^/]+\.(?:xml|vml)|pivotCache/pivotCacheDefinition[^/]*\.xml)$", re.I)
-
-
-def each_text(k: PK.Package, fn) -> None:
-    """Every text of the file that can hold a reference goes through fn(text), also where openpyxl never looks: sparklines, lists and colour rules of
-    Excel 2010, the cell a text box or a check box is tied to. A part in which nothing changes keeps its bytes."""
-    from html import unescape
-    book = k.book
-
-    def new(text, quoted=False):
-        was = unescape(text)
-        now = fn(was)
-        return text if now == was else PK.quote(now) if quoted else escape(now)
-    for part in k.names():
-        if part != book and not _POINTS.match(part):
-            continue
-        xml = k.text(part)
-        now = _TEXTS.sub(lambda m: f"<{m[1]}{m[2] or ''}>{new(m[3])}</{m[1]}>", xml)
-        now = _HELD.sub(lambda m: f"{m[1]}{m[2][0]}{new(m[2][1:-1], True)}{m[2][0]}" if m[2][1:-1] else m[0], now)
-        now = re.sub(r'<(?:\w+:)?cfvo\b[^<>]*\btype="formula"[^<>]*>', lambda m: re.sub(r'(\sval=")([^"]*)', lambda v: v[1] + new(v[2], True), m[0]), now)
-        if now != xml:
-            k.write(part, now)
-
-
-def _rename(k: PK.Package, old: str, new: str) -> None:
-    each_text(k, lambda text: XR._resheet(text, old, new))
-    book = k.text(k.book)
-
-    def tag(m):
-        a = PK.attrs(m[0])
-        return PK.with_attr(m[0], "name", new) if a.get("name") == old and "sheetId" in a else m[0]
-    k.write(k.book, re.sub(r"<(?:\w+:)?sheet\s[^<>]*>", tag, book))
-    for part in k.names():
-        if re.match(r"xl/pivotCache/pivotCacheDefinition[^/]*\.xml$", part):
-            k.write(part, re.sub(r"<(?:\w+:)?(?:worksheetSource|rangeSet)\s[^<>]*>", lambda m: PK.with_attr(m[0], "sheet", new) if XR._same(PK.attrs(m[0]).get("sheet"), old) else m[0], k.text(part)))
-
-
+# ------------------------------------------------------------------------------------------------ new sheets
 def _new_sheets(k: PK.Package, wb) -> bool:
     """Puts an empty sheet into the file for each new one, at its place; whether there were any."""
     there = {s["name"] for s in k.sheets()}
@@ -700,8 +678,8 @@ _LOOK_ONLY = object()                                       # the cell shows the
 
 
 class _Edit:
-    def __init__(self, k: PK.Package, a, b, grown: bool = False, settled: bool = False):
-        self.k, self.a, self.b = k, a, b
+    def __init__(self, k: PK.Package, a, b, grown: bool = False, settled: bool = False, did=None, steps=None):
+        self.k, self.a, self.b, self.did, self.steps = k, a, b, did or RP.Did({}, set(), []), steps
         self.was = {s["part"]: k.text(s["part"]) for s in k.sheets() if s["kind"] == "worksheet"}
         self.face = _face_of(a, k.bytes({n: "".join(PK.split_cells(x)[::2]).encode() for n, x in self.was.items()}) if settled else b"", settled)
         self.want = _face(b)                                # what the new file has to read like
@@ -724,7 +702,8 @@ class _Edit:
             self._cells(self.a[ws.title], ws)
         names = {n for (_, n), v in b["names"].items() if v != a["names"].get((_, n))} | {n for _, n in a["names"].keys() - b["names"].keys()}
         tables = {n for ws in self.b.worksheets for n in [t.displayName for t in ws.tables.values()] if a["sheet", ws.title]["tables"].get(n) != b["sheet", ws.title]["tables"].get(n)}
-        self.blank = rests_on(self.b, self.changed, {n.casefold() for n in names | tables}, bool(self.k.changed()))
+        seeds = {t: self.changed.get(t, set()) | self.did.anew.get(t, set()) for t in self.changed.keys() | self.did.anew.keys()}
+        self.blank = rests_on(self.b, seeds, {n.casefold() for n in names | tables} | self.did.names, bool(self.k.changed()))
         self._array_ends()
         for ws in self.b._sheets:
             x, y = a["sheet", ws.title], b["sheet", ws.title]
@@ -749,7 +728,7 @@ class _Edit:
                 continue                                    # nearly every cell: the same figure or words in the same look
             p, q = _content(x, self.a.epoch), _content(y, self.b.epoch)
             rich = _rich(y)
-            if not _same(p, q) or rich is not None and rich != _rich(x):
+            if not self.even(x, y, p, q) or rich is not None and rich != _rich(x):
                 changed.add(at)
                 todo[at] = q if q is not None else None
             elif self.la.key(getattr(x, "_style", None)) != self.lb.key(getattr(y, "_style", None)):
@@ -757,6 +736,13 @@ class _Edit:
         if changed:
             self.changed[now.title] = changed
         self.todo[now.title] = todo
+
+    def even(self, x, y, p, q) -> bool:
+        """The same content. An empty cell with a link shows, for openpyxl, where the link goes; when that place moved, the cell is still an empty one."""
+        if _same(p, q):
+            return True
+        links = [getattr(c, "hyperlink", None) for c in (x, y)]
+        return bool(p and q and p[0] == q[0] == "s" and all(links) and self.steps and p[1] in (links[0].target, links[0].location) and self.steps.text(q[1]) == p[1])
 
     def _array_ends(self) -> None:
         """The cells an array or a data table filled hold results, no figures of their own: they go when their formula does."""
@@ -971,7 +957,7 @@ class _Edit:
         if "comments" in rest:
             xml = self._notes(ws, xml, a["comments"], b["comments"], p, part)
         if "tables" in rest:
-            self._tables(ws, a["tables"], b["tables"], part)
+            xml = self._tables(ws, xml, a["tables"], b["tables"], part)
         fresh = [at for at, x in self.todo[ws.title].items() if x is not None and x is not _LOOK_ONLY]
         size = next((t for t in PK.children(xml) if t.name == "dimension"), None)
         if size and fresh:                                          # the size of the sheet, when a cell lies outside of it
@@ -1130,14 +1116,36 @@ class _Edit:
         k.write(boxes, vml)
         return xml
 
-    def _tables(self, ws, was: dict, now: dict, part: str) -> None:
-        if was.keys() != now.keys():
-            raise NotCarried("a table was made or taken away")
-        parts = {PK.attrs(x[slice(*PK.root(x))]).get("displayName"): r.to for r in self.k.related(part).values() if r.kind == "table" for x in [self.k.text(r.to)]}
+    def _tables(self, ws, xml: str, was: dict, now: dict, part: str) -> str:
+        if now.keys() - was.keys():
+            raise NotCarried("a table was made")
+        parts = {PK.attrs(x[slice(*PK.root(x))]).get("displayName"): (rid, r.to, x) for rid, r in self.k.related(part).items() if r.kind == "table" for x in [self.k.text(r.to)]}
         for name in was:
-            if was[name] != now[name]:
-                xml = self.k.text(parts[name])
-                self.k.write(parts[name], _merge(xml, was[name], now[name], PK.prefix(xml)))
+            if was[name] == now.get(name):
+                continue
+            rid, to, old = parts[name]
+            columns = [{dict(c[1])["id"] for x in t[3] if x[0] == "tableColumns" for c in x[3]} if t else set() for t in (was[name], now.get(name))]
+            if columns[0] != columns[1]:
+                number = PK.attrs(old[slice(*PK.root(old))]).get("id")
+                for n in self.k.names():
+                    if n.lower().startswith("xl/slicercaches/"):
+                        for m in re.finditer(r"<(?:[\w.-]+:)?tableSlicerCache\s[^<>]*>", self.k.text(n)):
+                            x = PK.attrs(m[0])
+                            if x.get("tableId") == number and x.get("column") in columns[0] - columns[1]:
+                                raise NotCarried(f"a slicer filters the table {name} by a column that was deleted")
+                if self.k.one(to, "queryTable"):
+                    raise NotCarried(f"the table {name} is filled by a query, which has a list of its columns")
+            if name in now:
+                self.k.write(to, _merge(old, was[name], now[name], PK.prefix(old)))
+                continue
+            RP.remove(self.k, to)
+            self.k.unlink(part, {rid})
+            block = next(t for t in PK.children(xml) if t.name == "tableParts")
+            left = re.sub(rf"""<(?:[\w.-]+:)?tablePart\s[^<>]*:id=["']{re.escape(rid)}["'][^<>]*/>""", "", xml[block.start:block.end])
+            n = len(PK.children(left))
+            end = PK.root(left)[1]
+            xml = xml[:block.start] + (PK.with_attr(left[:end], "count", n) + left[end:] if n else "") + xml[block.end:]
+        return xml
 
     def _charts(self, ws, was: list, now: list) -> None:
         """A chart that reads other cells now. Anything else about a chart is not known here."""
@@ -1237,6 +1245,90 @@ def _pairs(x: tuple, y: tuple, out: dict) -> None:
         raise NotCarried("a chart whose ranges went different ways")
     for p, q in zip(x[3], y[3], strict=True):
         _pairs(p, q, out)
+
+
+# ------------------------------------------------------------------------------------------------ ranges that grew
+def _grown(k: PK.Package, a, wb, ed) -> list[str]:
+    """A chart over 2025 to 2027 shows 2028 as well after a roll. openpyxl's charts, names and rules were made longer in memory; a small chart, a colour rule or a
+    drop-down of a newer Excel over the same cells follows them. Taken over only where the lines it would take in were really filled."""
+    if not ed.changed:
+        return []
+    seen: dict = {}                                                 # (sheet, axis): {(first, last): {(first now, last now)}}
+
+    def spans(text, host):
+        return [((XR._sheet_of(m) or host or "").casefold(), XR._box(m[0].rpartition("!")[2])) for m in XR._REFS.finditer(str(text or "")) if not m["skip"] and m["r2"]]
+
+    def learn(x, y, host):
+        p, q = (spans(x, host), spans(y, host)) if x != y else ((), ())
+        for (s, was), (t, now) in zip(p, q, strict=False) if len(p) == len(q) else ():
+            for axis, i in (("col", 0), ("row", 1)):
+                if s == t and was[1 - i::2] == now[1 - i::2] and now[i + 2] > was[i + 2] > was[i]:
+                    seen.setdefault((s, axis), {}).setdefault((was[i], was[i + 2]), set()).add((now[i], now[i + 2]))
+    for title, cells in ed.changed.items():
+        for at in cells:
+            x, y = (_content(w[title]._cells.get(at), w.epoch) for w in (a, wb))
+            if x and y and x[0] == y[0] == "f":
+                learn(x[1], y[1], title)
+    for key, (text, _) in ed.want["names"].items():
+        learn(ed.face["names"].get(key, ("",))[0], text, None)
+    for (_, _, x), (_, _, y) in zip(XR._all_charts(a), XR._all_charts(wb), strict=False):
+        for f, g in zip(XR._chart_refs(x), XR._chart_refs(y), strict=False):
+            learn(f.f, g.f, None)
+    for ws in wb.worksheets:
+        x, y = (w[ws.title].conditional_formatting for w in (a, wb))
+        for f, g in zip(x, y, strict=False):
+            learn(str(f.sqref), str(g.sqref), ws.title)
+    if not seen:
+        return []
+
+    def longer(text, host):
+        def sub(m):
+            if m["skip"] or not m["r2"]:
+                return m[0]
+            title = (XR._sheet_of(m) or host or "").casefold()
+            box = list(XR._box(m[0].rpartition("!")[2]))
+            for axis, i in (("col", 0), ("row", 1)):
+                known = seen.get((title, axis), {})
+                same = known.get((box[i], box[i + 2])) or {(box[i], z) for (lo, hi), them in known.items() if hi == box[i + 2] for y, z in them if y == lo and box[i] < hi}
+                if len(same) != 1:
+                    continue
+                lo, hi = next(iter(same))
+                new = {(r, c) for t, cells in ed.changed.items() if t.casefold() == title for r, c in cells}
+                if {x[1 - i] for x in new if box[1 - i] <= x[i] <= box[3 - i]} >= set(range(box[i + 2] + 1, hi + 1)):
+                    box[i], box[i + 2] = lo, hi
+            marks = [("$" * m[c].startswith("$"), m[r]) for c, r in (("c1", "a1"), ("c2", "a2"))]
+            out = ":".join(f"{p}{_ref(1, c)[:-1]}{q}{r}" for (p, q), (c, r) in zip(marks, (box[:2], box[2:]), strict=True))
+            return (m["sheet"] or "") + out
+        return XR._REFS.sub(sub, text)
+    RP.widen(k, [(s["name"], s["part"]) for s in k.sheets() if s["kind"] == "worksheet"], longer, _unread_charts(k))
+    said = []                                                       # a box that shows the last period still does
+    ends = {(s, axis, hi) for (s, axis), them in seen.items() for _, hi in them}
+    for s in k.sheets():
+        for part in {k.one(s["part"], "drawing")} - {""} if s["part"] in k else ():
+            for link in re.findall(r'\stextlink="([^"]+)"', k.text(part)):
+                m = XR._REFS.fullmatch(link.replace("&apos;", "'").replace("&amp;", "&"))
+                if m and m["r1"] and not m["r2"]:
+                    t = (XR._sheet_of(m) or s["name"]).casefold()
+                    if (t, "col", XR._number(m["c1"])) in ends or (t, "row", int(m["r1"])) in ends:
+                        said.append(f"a text box on {s['name']} still shows {link.replace('$', '')}, which was the last one before")
+    return said
+
+
+def _unread_charts(k: PK.Package) -> list[str]:
+    """The charts openpyxl can't read: those of Excel 2016 and what it gives up on."""
+    from openpyxl.chart.reader import read_chart
+    from openpyxl.chart.chartspace import ChartSpace
+    from openpyxl.xml.functions import fromstring
+    out = []
+    for n in k.names():
+        if re.match(r"xl/charts/chartEx\d*\.xml$", n, re.I):
+            out.append(n)
+        elif re.match(r"xl/charts/chart\d*\.xml$", n, re.I):
+            try:
+                read_chart(ChartSpace.from_tree(fromstring(k.read(n))))
+            except Exception:  # noqa: BLE001 - whatever it stumbles over, the chart isn't in the workbook in memory
+                out.append(n)
+    return out
 
 
 def _place(ref: str) -> tuple[int, int]:
