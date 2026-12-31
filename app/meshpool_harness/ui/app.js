@@ -2732,7 +2732,7 @@ const ciHead = (k, ev) => T(`checkin.${k}${ev.saves ? "_saves" : ev.file ? "_fil
 function evCheckin(ev, cur, add) {
   const tried = (ev.tried || []).map(x => `<li dir="auto">${esc(x)}</li>`).join("");
   const btns = ["keep", "have", "stop"].map(c => `<button class="btn" type="button" data-ci="${c}">${esc(T("checkin." + c))}</button>`).join("");
-  const n = add(`<p class="ci-head">${esc(ciHead("head", ev))}</p>${ev.path ? `<p><button class="flink" data-open="${esc(ev.path)}" title="${esc(ev.path)}">${ICON.files}${esc(T("checkin.show"))}</button></p>` : ""}<b>${esc(T("checkin.tried"))}</b><ul>${tried}</ul>`
+  const n = add(`<p class="ci-head">${esc(ciHead("head", ev))}</p>${ev.path ? `<p><button class="flink" data-open="${esc(ev.path)}" title="${esc(ev.path)}">${ICON.files}${esc(T("checkin.show"))}</button></p>` : ""}${tried && `<b>${esc(T("checkin.tried"))}</b><ul>${tried}</ul>`}`
     + (ev.blocked ? `<b>${esc(T("checkin.blocked"))}</b><p dir="auto">${esc(ev.blocked)}</p>` : "") + `<div class="row">${btns}</div>`, "planbox checkin");
   n.dataset.card = ev.id; n._ci = ev; n.setAttribute("role", "status");
   $$("[data-ci]", n).forEach(b => b.onclick = async () => {

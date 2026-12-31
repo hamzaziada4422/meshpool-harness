@@ -113,9 +113,10 @@ def test_the_card_and_its_choices(running):
         pg.evaluate("""() => { applyEv({type: 'checkin', id: 'ci-0a1b2c3d', mins: 10, tried: [], blocked: '', file: 'Q3 rows.xlsx', path: 'Q3 rows.xlsx'});
             const c = document.querySelector('#conv'); if (c) c.scrollTop = c.scrollHeight; }""")
         card = pg.locator(CARD).last
+        assert said["checkin.tried"] not in card.inner_text()        # no head over an empty list
         assert "Q3 rows.xlsx" in card.inner_text() and card.locator(".flink").inner_text().strip() == said["checkin.show"]
         shot(pg, f"check-in-{lang}-5-saved")
         card.locator(".flink").click()
-        pg.wait_for_function("() => document.querySelector('#preview, .preview, #pv') && document.body.innerText.includes('Q3 rows.xlsx')", timeout=8000)
+        pg.wait_for_function("() => document.querySelector('#app.pvopen') && document.querySelector('#pvName').textContent === 'Q3 rows.xlsx'", timeout=8000)
         assert not pg.errors
         b.close()
