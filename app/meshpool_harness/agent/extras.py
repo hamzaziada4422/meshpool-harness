@@ -551,12 +551,36 @@ def expand_command(text: str, root: Path) -> str | None:
 _MENTION = re.compile(r"(?<![\w@./])@((?:\.{0,2}/)?[\w.\-/]+[\w])")
 
 
+def _mentioned(text: str, root: Path):
+    """The path after each @: up to where a file or folder of that name ends ("@sales 2026.csv please"), else its first word."""
+    for m in re.finditer(r"(?<![\w@./])@([^\n@]{1,300})", text):
+        words = m.group(1)
+        cuts = [len(words)] + [i for i in range(len(words) - 1, 0, -1) if words[i].isspace()]
+        for c in (words[:i].strip().rstrip(",;:!?") for i in cuts):
+            if not _MENTION.fullmatch("@" + c) and c and os.path.exists(os.path.join(root, c)):
+                yield c
+                break
+        else:
+            if first := _MENTION.match(text, m.start()):
+                yield first.group(1)
+
+
+def _text_of(data: bytes, cut: bool) -> str:
+    """The words of a text file, also of one saved in an old encoding (an Arabic or French export of a till); "" when they can't be told."""
+    text = data.decode("utf-8", errors="replace")
+    if text.count("\ufffd") <= max(3, len(text) // 200):       # a log with a few stray bytes stays as it is
+        return text
+    from meshpool_harness import docread
+    from meshpool_harness import text_guess as TG
+    text = docread.decode_text(data, cut=cut)
+    return text if "\ufffd" not in text and TG.reads_right(docread.encoding_of(data)[0], text.replace("\u00a3", "")) else ""
+
+
 def expand_mentions(text: str, root: Path, limit: int = 60000) -> str:
     """Each @path that names a file inside the project (or a folder) is attached after the message."""
     root = Path(root).resolve()
     seen, parts, used = set(), [], 0
-    for m in _MENTION.finditer(text):
-        rel = m.group(1)
+    for rel in _mentioned(text, root):
         p = (root / rel).resolve()
         try:
             p.relative_to(root)
@@ -578,7 +602,10 @@ def expand_mentions(text: str, root: Path, limit: int = 60000) -> str:
             if b"\0" in data[:2000]:
                 parts.append(f"[@{rel}] binary file, {size} bytes (use a tool to read it)")
                 continue
-            body = data.decode("utf-8", errors="replace")
+            body = _text_of(data, size > len(data))
+            if data and not body:
+                parts.append(f"[@{rel}] text in an encoding that is not known, {size} bytes (use a tool to read it)")
+                continue
             body = body[:max(0, min(20000, limit - used))]
             used += len(body)
             parts.append(f"[@{rel}]\n{body}")

@@ -263,3 +263,38 @@ def test_the_persons_hook_runs_when_the_terminal_ends(monkeypatch, proj, tmp_pat
     kw = {"prompt": "how are costs?", "output_last_message": str(tmp_path / "last.txt")} if last else {}
     start(monkeypatch, proj, **kw)
     assert [r for r in ran if r[1] == "SessionEnd"] == [(proj, "SessionEnd")], ran
+
+
+# ---------- @file ---------------------------------------------------------------------------------------------------------------
+@pytest.mark.parametrize("name", ["sales 2026.csv", "budget (2).csv", "مبيعات نوفمبر.csv", "reports/till a.csv", "sales.csv"])
+@pytest.mark.parametrize("said", ["Attached: @{}", "Look at @{} please, and @notes.md", "What is in @{}?", "@{}, thanks"])
+def test_the_text_of_a_named_file_goes_with_the_message(tmp_path, name, said):
+    """/attach takes such a name since c9: without its text the model got a name only, and for @sales.csv the whole table."""
+    from meshpool_harness.agent import extras as EX
+    (tmp_path / "reports").mkdir()
+    (tmp_path / name).write_text("branch,sales\nMaadi,1250\n", encoding="utf-8")
+    (tmp_path / "notes.md").write_text("EGP", encoding="utf-8")
+    text = said.format(name)
+    got = EX.expand_mentions(text, tmp_path)
+    assert got.startswith(text) and f"[@{name}]\nbranch,sales\nMaadi,1250" in got
+    assert ("[@notes.md]\nEGP" in got) is ("notes.md" in text)
+
+
+@pytest.mark.parametrize("text", ["Write to nour@example.com about sales", "@nobody is here", "Ask @Mona about sales 2026", "@../secret plan.txt",
+                                  "@", "a @ b"])
+def test_an_at_sign_that_names_no_file_adds_nothing(tmp_path, text):
+    from meshpool_harness.agent import extras as EX
+    (tmp_path / "in").mkdir()
+    (tmp_path / "secret plan.txt").write_text("private", encoding="utf-8")
+    assert EX.expand_mentions(text, tmp_path / "in") == text
+
+
+@pytest.mark.parametrize("enc, words, shown", [
+    ("cp1256", "التاريخ;الفرع;القيمة\n01/11/2026;مدينة نصر;596000\n", True), ("cp1252", "Libellé;Montant\nLoyer d'août;1 250,50\nCrédit reçu;80\n", True),
+    ("utf-8", "الفرع;القيمة\nمدينة نصر;596000\n", True), ("cp1251", "Отчёт о продажах;Сумма\nМосква;1250\nКазань и Пермь;800\n", False)])
+def test_a_named_file_in_an_old_encoding_comes_as_words_or_is_left_to_a_tool(tmp_path, enc, words, shown):
+    """The same fault as c4, on the way of @file."""
+    from meshpool_harness.agent import extras as EX
+    (tmp_path / "till.csv").write_bytes(words.encode(enc))
+    got = EX.expand_mentions("Sum up @till.csv", tmp_path)
+    assert "\ufffd" not in got and (words.splitlines()[1] in got) is shown and ("use a tool to read it" in got) is not shown
