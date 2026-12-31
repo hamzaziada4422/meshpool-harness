@@ -167,6 +167,7 @@ def check_workbook(path: str, sent=()) -> tuple[str, bool]:
     if not p.exists():
         return f"File not found: {path}", True
     res = validate(str(p), recompute=_sidecar(p, "recompute"))
+    broken = list(res.get("failures") or [])
     _untrusted_note(res, "X7", "recompute", p)
     theirs = leave_out(p, res, sent, validate)
     from meshpool_harness.office_finish import proved
@@ -178,26 +179,56 @@ def check_workbook(path: str, sent=()) -> tuple[str, bool]:
     # 0.0.36 DCF: check_workbook four times and three rebuilds of a tab, solving for a score (14 minutes)
     note = rounds_note(p)
     must = note if note and errs else must
-    text, more = _with_logic(p, report_text(res, 30))
+    text, more = _with_logic(p, report_text(res, 30), broken, sent)
     return _reply(text, theirs, _scope_note(res), _unchecked_note(res, "check_workbook"), must or more, _dcf_note(str(p)), _bare_note(res)), False
 
 
-def _with_logic(p: Path, text: str) -> tuple:
+def _with_logic(p: Path, text: str, broken: list | None = None, sent=()) -> tuple:
     """(the report with what the audit proved about the logic, what to do about it): the answer, the audit and this check read one list of findings
-    (engines/sheets/audit.points). Judge of round 2, 31 Dec 2026: "Nothing to put right" stood here over two proved faults."""
+    (engines/sheets/audit.points). Judge of round 2, 31 Dec 2026: "Nothing to put right" stood here over two proved faults. broken: what the workbook
+    rules found in this very file. sent: the files the person sent; what stands wrong in theirs already is theirs, told apart and never sent to be mended."""
     try:
         from engines.sheets import audit
-        found, untested, _ = audit.points(str(p))
+        found, untested, _ = audit.points(str(p), broken)
+        faults = [dict(f) for f in found if f.get("level", "fault") == "fault" and f["where"] not in text]
+        theirs, known = _of_the_person(p, faults, sent) if faults else ([], True)
     except Exception as e:  # noqa: BLE001 - the audit never stops the workbook check
         from meshpool_harness.core.swallowed import swallowed
         swallowed(e, "forge.tools.with_logic")
         return text + "\nThe logic of the formulas was not looked at here; excel_audit does that.", ""
-    faults = [f for f in found if f.get("level", "fault") == "fault" and f["where"] not in text]
     if not faults:
         return text + (f"\nNot tested: {untested}." if untested else ""), ""
-    head = f"{len(faults)} thing{'s' if len(faults) != 1 else ''} to put right in the formulas:"
-    lines = "\n".join([head, *(f"- {f['message']}" for f in faults[:12]), *([f"- and {len(faults) - 12} more; excel_audit lists them all"] if len(faults) > 12 else [])])
-    return (lines + ("\nNothing else to put right." if text.strip() == "Nothing to put right." else "\n" + text)), "\nRepair these in the formulas, then look again before you deliver."
+    from meshpool_harness.office_finish import _line
+    out, more = [], ""
+    if ours := [f for f in faults if f not in theirs]:
+        out += [f"{len(ours)} thing{'s' if len(ours) != 1 else ''} to put right in the formulas:", *_few([f"- {f['message']}" for f in ours])]
+        more = ("\nRepair these in the formulas, then look again before you deliver." if known else
+                "\nRepair those that you wrote or changed yourself. A cell that stood that way before is the person's: leave it as it is, and tell them the cell, the repair and "
+                "what it changes.")
+    if theirs:
+        out += ["These stand the same way in the person's own file. Leave the cells as they are, and tell the person in your answer: the cell, the repair and what it changes.",
+                *_few([f"- {_line(f)}" for f in theirs])]
+    if text.strip() != "Nothing to put right.":
+        out.append(text)
+    else:
+        out.append("Nothing else to put right." if ours else "Nothing of yours to put right.")
+    return "\n".join(out), more
+
+
+def _few(lines: list) -> list:
+    return lines[:12] + ([f"- and {len(lines) - 12} more; excel_audit lists them all"] if len(lines) > 12 else [])
+
+
+def _of_the_person(p: Path, faults: list, sent) -> tuple:
+    """(the faults that stand the same way in the workbook they sent, whether that file is known at all). The end of the turn parts them the same way."""
+    from meshpool_harness.office_finish import _not_ours
+
+    from .own_layout import base_of
+    old = base_of(p, sent) if sent else None
+    if old is None or old not in [Path(q) for q in sent]:
+        return [], False
+    _not_ours(p, faults, old.read_bytes(), "", {})
+    return [f for f in faults if f.get("keep")], True
 
 
 def _bare_note(res: dict) -> str:

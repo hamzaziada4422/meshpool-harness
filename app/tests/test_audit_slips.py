@@ -2,6 +2,7 @@
 repair (Appendix B of the brief for part (a) of the Excel work, 30 Dec 2026). On main four of the six were lost where a row holds two or three
 formulas, and a growth of 250% was called a mistake for 2.5%."""
 import subprocess
+from pathlib import Path
 
 import pytest
 from openpyxl import Workbook, load_workbook
@@ -244,7 +245,7 @@ def _blue(wb):
 
 
 _COSTS = "=-D2*(1-Inputs!$B$2)"
-MORE = {  # name: (workbook, [(sheet, cell, typed)], repair of the first of them or None, level, what else is done to it)
+MORE = {  # name: (workbook, [(sheet, cell, typed)], the formula that belongs in the first of them or None, level, what else is done to it)
     "shop: first forecast year typed": (shop, [("Model", "E6", -70)], "=-E5*Inputs!$B$3", "question"),
     "shop: last forecast year typed": (shop, [("Model", "F6", -70)], "=-F5*Inputs!$B$3", "question"),
     "shop: sign turned": (shop, [("Model", "F6", "=F5*Inputs!$B$3")], "=-F5*Inputs!$B$3"),
@@ -314,9 +315,10 @@ def checked(tmp_path_factory):
 @pytest.mark.parametrize("name", MORE)
 def test_a_slip_is_found_where_the_row_alone_does_not_show_it(name, checked):
     _, ((sheet, cell, _), *_), repair, *more = MORE[name]
-    here = [f for f in A.at(checked[name], sheet, cell) if A.same_formula(A.repaired(f), repair)]
+    level = more[0] if more else "fault"
+    here = [f for f in A.at(checked[name], sheet, cell) if A.same_formula(A.repaired(f), repair if level == "fault" else None)]      # a question brings no repair
     assert here, A.told(checked[name])
-    assert {f["level"] for f in here} == {more[0] if more else "fault"}, here
+    assert {f["level"] for f in here} == {level}, here
 
 
 @pytest.mark.parametrize("name", RIGHT)
@@ -352,7 +354,7 @@ def test_a_flipped_sign_is_told_once(tmp_path, trade, k):
     assert len(found) == 1 and found[0]["fix"]["formula"] == back, A.told(found)
 
 
-@pytest.mark.parametrize("cells", [("H26",), ("H26", "I26"), ("P15",)])
+@pytest.mark.parametrize("cells", [("H26",), ("P15",)])
 def test_a_figure_typed_over_a_formula_gets_its_formula_back_whatever_its_size(tmp_path, cells):
     wb = A.big(2, 24, 20)
     want = {}
@@ -361,6 +363,13 @@ def test_a_figure_typed_over_a_formula_gets_its_formula_back_whatever_its_size(t
         wb["Unit 2"][c] = 12345 + n
     found = A.at(A.check(tmp_path, wb), "Unit 2", *cells)
     assert {f["fix"]["cell"].rpartition("!")[2]: f["fix"].get("formula") for f in found} == want and len(found) == len(cells), A.told(found)
+
+
+def test_two_months_typed_side_by_side_are_asked_about_without_a_repair(tmp_path):
+    wb = A.big(2, 24, 20)
+    wb["Unit 2"]["H26"], wb["Unit 2"]["I26"] = 12345, 12346
+    found = A.at(A.check(tmp_path, wb), "Unit 2", "H26", "I26")
+    assert [(f["level"], f["fix"]) for f in found] and {(f["level"], f["fix"]) for f in found} == {("question", None)}, A.told(found)
 
 
 def _months(first=(2026, 1), n=12, down=False, per_year=12, miss=False) -> Workbook:
@@ -396,3 +405,22 @@ def test_months_as_real_dates_with_their_year_behind_them(tmp_path, first, n, do
     assert not A.check(tmp_path, _months(first, n, down)), "a sound plan"
     found = [f for f in A.check(tmp_path, _months(first, n, down, miss=True), "slip.xlsx") if f["level"] == "fault"]
     assert found and all("SUM(" in f["message"] for f in found), A.told(found)
+
+
+def test_no_rule_calls_a_method_that_is_gone():
+    """A rule that breaks is passed over without a word, so the books above don't show it."""
+    import ast
+
+    from engines.sheets.logic import Logic
+    here = Path(__file__).resolve().parents[1] / "engines" / "sheets"
+    nodes = [n for f in here.glob("logic*.py") for n in ast.walk(ast.parse(f.read_text(encoding="utf-8"))) if isinstance(n, ast.Attribute)]
+    own = [n for n in nodes if isinstance(n.value, ast.Name) and n.value.id == "self"]
+    kept = {n.attr for n in own if isinstance(n.ctx, ast.Store)}
+    assert {n.attr for n in own if n.attr not in kept and not hasattr(Logic, n.attr)} == set()
+
+
+def test_a_link_named_after_part_of_its_line_and_another_year_is_asked_about(tmp_path):
+    """"FY 2026E EPS" over the 2025 figure of "Diluted EPS (USD)": the name isn't the whole name of the line, so it is a question."""
+    wb = A.book(Model=[["USD m", "FY 2025A", "FY 2026E", "FY 2027E"], ["Net income", 40, 46, 53], ["Shares (m)", 20, 20, 20], ["Diluted EPS (USD)", "=B2/B3", "=C2/C3", "=D2/D3"]],
+                Valuation=[["FY 2026E EPS", "=Model!B4"], ["Multiple (x)", 20], ["Price (USD)", "=B1*B2"]])
+    assert [(f["where"], f["level"]) for f in A.check(tmp_path, wb) if f["where"] == "Valuation!B1"] == [("Valuation!B1", "question")]

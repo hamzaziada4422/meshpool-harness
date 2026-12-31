@@ -65,7 +65,7 @@ def outputs(b: Book, m=None) -> list:
             continue
         face = x.sheet in front
         end = x.key not in read or face and kind in _HEADLINE and own.get(x.key) == {x.sheet}      # the value above, the upside to the price below it
-        whole = _whole(b, x)
+        whole = (plain or face) and _whole(b, x)                       # beside a sheet of results, a check of the IRR on the working sheet does not lead
         step = not (end or face or whole or main and not front)
         score = 2.5 * face + (2.5 if x.key not in read or not plain else 1.0) * end + 2.0 * high[x.key] / top + 0.5 * (x.key in named) + 2.0 * (kind in _HEADLINE) + (kind in _RESULTS) + W.total(words) + 3.0 * whole + 1.5 * (plain and x.key not in read)
         score -= 3.0 * (x.num and kind in W.RATIOS and b.is_aim(x.v, kind))      # debt sized to a DSCR of 1.3x gives 1.3x back

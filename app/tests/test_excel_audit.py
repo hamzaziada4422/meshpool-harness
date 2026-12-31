@@ -255,7 +255,9 @@ def test_a_balance_that_is_off_is_told_once_and_one_that_ties_is_not(tmp_path):
 def test_a_check_that_fails_is_told_and_follows_from_the_slip_behind_it(tmp_path):
     got, text = _report(tmp_path, _with(("Checks", "B2", '=IF(ABS(Model!G13-(Inputs!B6-5*Inputs!B7))<0.01,"OK","ERROR")')))
     assert [(f["rule"], f["where"]) for f in got["findings"]] == [("check_fails", "Checks!B2")], text
-    got, text = _report(tmp_path, _with(("Model", "E12", "=-Inputs!$B$7*1.5")))                          # the slip that breaks the roll of the debt
+    got, text = _report(tmp_path, _with(("Model", "E12", "=-Inputs!$B$7*1.5")))                          # half as much again paid back in one year may be meant; the check is what fails
+    assert [(f["where"], f["level"], f["fix"]) for f in got["findings"]] == [("Checks!B2", "fault", None), ("Model!E12", "question", None)], text
+    got, text = _report(tmp_path, _with(("Model", "E12", -70)))                                          # typed over the formula, which breaks the roll of the debt
     assert [f["where"] for f in got["findings"]] == ["Model!E12"] and "Checks!B2" in text and "Gone with these repairs" in text, text
 
 

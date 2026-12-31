@@ -683,6 +683,9 @@ _SAY = {
     "apart": ("I could not compare the slides of {f} with each other. Read it through once before you send it.",
               "لم أتمكن من مقارنة شرائح «{f}» بعضها ببعض. اقرأ الملف مرة كاملة قبل إرساله.",
               "Je n'ai pas pu comparer les diapositives de {f} entre elles. Relisez-le une fois avant de l'envoyer."),
+    "large": ("{f} is a large workbook, so after this change I looked for errors in its results and not at the logic of each formula. Ask me to audit it if you want that too.",
+              "الملف «{f}» كبير، لذلك بحثت بعد هذا التعديل عن أخطاء في نتائجه ولم أراجع منطق كل معادلة. اطلب مني مراجعته كاملًا إن أردت ذلك أيضًا.",
+              "{f} est un grand classeur : après cette modification, j'ai cherché des erreurs dans ses résultats, sans revoir la logique de chaque formule. Demandez-moi un audit si vous le souhaitez aussi."),
     "seen": ("I could not look at how {f} turned out on this computer. Look through it before you send it.",
              "تعذّر عليّ رؤية شكل «{f}» على هذا الجهاز. ألقِ نظرة عليه قبل إرساله.",
              "Je n'ai pas pu voir le rendu de {f} sur cet ordinateur. Parcourez-le avant de l'envoyer."),
@@ -736,7 +739,7 @@ _ODD = [(re.compile(rx), said) for rx, *said in (
     (r"^roll_open", "what one period opens with is not what the one before it closed with", "رصيد أول المدة لا يساوي رصيد آخر المدة السابقة", "le solde d'ouverture n'est pas le solde de clôture de la période précédente"),
     (r"^roll_below_zero", "the balance goes below zero", "الرصيد يصبح سالبًا", "le solde devient négatif"),
     (r"^order$", "a worse case gives the better result", "الحالة الأسوأ تعطي نتيجة أفضل", "un cas moins favorable donne un meilleur résultat"),
-    (r"^terminal$|^discounting$|^not_discounted$", "the value is worked out in another way than expected", "طريقة حساب القيمة تختلف عن المتوقع", "la valeur est calculée autrement que prévu"),
+    (r"^terminal$|^discounting$", "the value is worked out in another way than expected", "طريقة حساب القيمة تختلف عن المتوقع", "la valeur est calculée autrement que prévu"),
     (r"^not_equal$", "two totals that should be equal are not", "مجموعان يجب أن يتساويا غير متساويين", "deux totaux qui devraient être égaux ne le sont pas"),
     (r"^solved$", "an input is set so that the answer comes out", "مدخل محدد بحيث تظهر النتيجة المطلوبة", "une donnée est réglée pour obtenir le résultat"),
     (r"^sum_period$", "the total takes in the wrong periods", "المجموع يشمل فترات غير صحيحة", "le total couvre les mauvaises périodes"),
@@ -745,7 +748,6 @@ _ODD = [(re.compile(rx), said) for rx, *said in (
     (r"output.*typed|typed.*output|output_typed", "a result is typed instead of worked out", "نتيجة مكتوبة باليد وليست محسوبة", "un résultat est saisi au lieu d'être calculé"),
     (r"output|nothing feeds", "nothing in the model feeds this result", "لا يصل أي شيء من النموذج إلى هذه النتيجة", "rien dans le modèle n'alimente ce résultat"),
     (r"dead_input|input nothing uses|unused", "no formula reads this input", "لا تقرأ أي معادلة هذا المدخل", "aucune formule ne lit cette donnée"),
-    (r"^rate_size", "a rate is far higher than such rates are", "معدل أعلى بكثير من المعتاد", "un taux bien plus élevé que la normale"),
     (r"percent", "a percentage looks typed as a whole number", "نسبة مئوية تبدو مكتوبة كرقم صحيح", "un pourcentage semble saisi comme un nombre entier"),
     (r"currenc", "amounts in different currencies meet here", "تلتقي هنا مبالغ بعملات مختلفة", "des montants en devises différentes se rejoignent ici"),
     (r"^scale|unit|scale", "the unit or the scale is another one here", "الوحدة أو المقياس مختلف هنا", "l'unité ou l'échelle est différente ici"),
@@ -765,8 +767,6 @@ _ODD = [(re.compile(rx), said) for rx, *said in (
     (r"^sum_|left_out|misses|group_part|skips|too (?:short|long)|range", "the total leaves out a line or takes in one too many", "المجموع يترك بندًا أو يضم بندًا زائدًا", "le total oublie une ligne ou en prend une de trop"),
     (r"base|ratio|yearly_rate|interest|growth_turned|weights|irr", "the rate is worked out on another base than expected", "النسبة محسوبة على أساس غير المتوقع", "le taux est calculé sur une autre base que prévu"),
     (r"label|wrong_link", "the label says one thing and the cell holds another", "الاسم يقول شيئًا والخلية تحمل شيئًا آخر", "le libellé dit une chose et la cellule en contient une autre"),
-    (r"^same_case$", "two of the cases take the same figure", "حالتان تأخذان الرقم نفسه", "deux scénarios prennent le même chiffre"),
-    (r"^corner$|counts twice", "the total counts a line twice or leaves one out", "المجموع يحسب بندًا مرتين أو يترك بندًا", "le total compte une ligne deux fois ou en oublie une"),
     (r"^case_", "the case doesn't do what its name says", "الحالة لا تفعل ما يقوله اسمها", "le scénario ne fait pas ce que dit son nom"),
     (r"odd|inconsistent|slipped|unlike", "the formula is not the one of the rest of its row", "المعادلة تختلف عن بقية صفها", "la formule n'est pas celle du reste de sa ligne"),
     (r"^$", "this cell does not fit the rest of the file", "هذه الخلية لا تتفق مع بقية الملف", "cette cellule ne s'accorde pas avec le reste du fichier"))]
@@ -786,6 +786,9 @@ _POINT_SAY = {
     "ask": (" Is that meant?", " هل هذا مقصود؟", " Est-ce voulu ?"),
     "before": (" It stood there before this change, and I left it as it is.", " كانت كذلك قبل هذا التعديل، وتركتها كما هي.", " C'était déjà ainsi avant cette modification, et je n'y ai pas touché."),
     "lead": ("Look at these before you use the file:", "راجع هذه النقاط قبل استخدام الملف:", "À regarder avant d'utiliser le fichier :"),
+    "unusual": ("Unusual in {f}, and it may be meant: {x}.", "غير معتاد في «{f}»، وقد يكون مقصودًا: {x}.", "Inhabituel dans {f}, et peut-être voulu : {x}."),
+    "also1": (' 1 more like it stands under "Checked" below.', " وتوجد ملاحظة أخرى مثلها تحت «تم فحص» أدناه (1).", " 1 autre remarque du même genre figure sous « Checked », ci-dessous."),
+    "also2": (' {n} more like it stand under "Checked" below.', " وعدد الملاحظات الأخرى المشابهة: {n}، وهي تحت «تم فحص» أدناه.", " {n} autres remarques du même genre figurent sous « Checked », ci-dessous."),
     "one": ('1 more point is listed under "Checked" below this answer.', "توجد نقطة أخرى تحت «تم فحص» أسفل هذه الإجابة (1).", "1 autre point figure sous « Checked », en dessous de cette réponse."),
     "more": ('{n} more points are listed under "Checked" below this answer.', "عدد النقاط الأخرى: {n}، وهي تحت «تم فحص» أسفل هذه الإجابة.", "{n} autres points figurent sous « Checked », en dessous de cette réponse."),
 }
@@ -862,6 +865,9 @@ def _code(s: str) -> str:
         while j < len(s) and not (s[j].isspace() and not depth and not quote):
             quote = ("" if s[j] == quote else quote) if quote else s[j] if s[j] in "'\"" else ""
             depth += 0 if quote else (s[j] == "(") - (s[j] == ")")
+            if depth < 0:                              # the bracket around the formula, not one of its own
+                depth = 0
+                break
             j += 1
         if depth or quote:                             # cut off by the finding: up to the next space
             j = m.start() + len(re.match(r"\S+", s[m.start():]).group())
@@ -910,15 +916,27 @@ def _expert_asks(x: dict, name: str, lang: str) -> str:
     return (say[many] + after + say[many + "?"]).format(**by)
 
 
+def _cell_words(x: dict, lang: str) -> str:
+    i, where, label = _IN.get(lang, 0), str(x["where"]), _named(x)
+    return where + (", ".join(["", *x["also"][:-1]]) + _POINT_SAY["also"][i] + x["also"][-1] if x.get("also") else "") + (f", {label}," if label and not i else " (" + re.sub(r"^'(.*)' \((.*)\)$", r"\1, \2", label).strip("'") + ")" if label else "")
+
+
+def _unusual(x: dict, lang: str) -> str:
+    """A question in the line that all of a file share: 'Group!E5, 'Cost of sales': =-E3 is not worked out like E4 and E6 beside it'."""
+    i = _IN.get(lang, 0)
+    more = _POINT_SAY["amount"][i].format(x=_number(x["amount"], lang)).replace(" ; ", ", ", 1).replace("; ", ", ", 1).replace("؛ ", "، ", 1) if x.get("amount") is not None else ""
+    return f"{_cell_words(x, lang).rstrip(',')}{' : ' if i == 2 else ': '}{odd(x, i)}{more}"
+
+
 def point(x: dict, name: str, lang: str = "en") -> str:
     """One finding on a cell for the person: the cell, what is odd in it, what that does to the results."""
     if x.get("asks"):
         return _expert_asks(x, name, lang)
     i = _IN.get(lang, 0)
     say = {k: v[i] for k, v in _POINT_SAY.items()}
-    where, label = str(x["where"]), _named(x)
-    w = where + (", ".join(["", *x["also"][:-1]]) + say["also"] + x["also"][-1] if x.get("also") else "") + (f", {label}," if label and not i else " (" + re.sub(r"^'(.*)' \((.*)\)$", r"\1, \2", label).strip("'") + ")" if label else "")
-    fault = x.get("level") == "fault"
+    w, fault = _cell_words(x, lang), x.get("level") == "fault"
+    if not fault:                                         # a question: the cell and what is unusual, no repair and no other figure
+        return say["unusual"].format(f=name, x=_unusual(x, lang))
     out = say["left" if fault and not x.get("keep") else "at"].format(w=w, f=name, odd=odd(x, i))
     fix = x.get("fix") or {}
     put = f"`{fix['formula']}`" if fix.get("formula") else _number(fix["value"], lang) if fix.get("value") is not None else ""
@@ -934,8 +952,8 @@ def point(x: dict, name: str, lang: str = "en") -> str:
         elif "effect" in x:                                   # worked out for this finding, and it could not be
             out += say["unknown"] + (f" ({_code(why)})" if why and not i else "")
     if x.get("before"):
-        return out + "." + (say["before"] if fault else say["ask"])
-    return out + "." + (say["ask"] if not x.get("asked") and (not fault or x.get("keep")) else "")
+        return out + "." + say["before"]
+    return out + "." + (say["ask"] if not x.get("asked") and x.get("keep") else "")
 
 
 def _cells_in(text: str) -> list[tuple[str, str, int]]:
@@ -1013,16 +1031,25 @@ def points(files: list, lang: str = "en", said: str = "") -> tuple[str, list]:
     [(name, its points)]. The costliest three in full, but for what the reply says itself; the others by their number."""
     say = {k: v[_IN.get(lang, 0)] for k, v in _POINT_SAY.items()}
     every = sorted(((name, x) for name, xs in files for x in xs), key=lambda t: first(t[1]))
-    top, rest = every[:IN_FULL], [t for t in every[IN_FULL:] if not told(t[1], said)]
+    faults, asks = [t for t in every if t[1].get("level") != "question"], [t for t in every if t[1].get("level") == "question"]
+    top, rest, heard = _parted(faults, said)
     lines = [point(x, name, lang) for name, x in top if not told(x, said)]
-    heard = [x for _, x in top] + [x for t in every[IN_FULL:] for x in [t[1]] if t not in rest]
     n = sum(x.get("n") or 1 for _, x in rest) + sum((x.get("n") or 1) - 1 for x in heard)
     if n:
         lines.append(say["one"] if n == 1 else say["more"].format(n=n))
-    if len(lines) > 1 and len(top) > 1:
-        return say["lead"] + "\n" + "\n".join(f"- {x}" for x in lines), heard
-    return " ".join(lines), heard
+    out = [say["lead"] + "\n" + "\n".join(f"- {x}" for x in lines) if len(lines) > 1 and len(top) > 1 else " ".join(lines)]
+    top, rest, more = _parted(asks, said)                    # apart from what is wrong, in one line for each file and never as something to put right
+    left = [t for t in top if not told(t[1], said)]
+    line = [_expert_asks(x, name, lang) for name, x in left if x.get("asks")]
+    line += [say["unusual"].format(f=name, x="; ".join(_unusual(x, lang) for m, x in left if m == name and not x.get("asks"))) for name in dict.fromkeys(m for m, x in left if not x.get("asks"))]
+    out.append(" ".join(line) + (say["also1"] if len(rest) == 1 else say["also2"].format(n=len(rest)) if rest else ""))
+    return "\n\n".join(t.strip() for t in out if t.strip()), heard + more
 
+
+def _parted(every: list, said: str) -> tuple:
+    """(the costliest, the others that the reply doesn't name, the points the person has heard)"""
+    top, rest = every[:IN_FULL], [t for t in every[IN_FULL:] if not told(t[1], said)]
+    return top, rest, [x for _, x in top] + [x for t in every[IN_FULL:] for x in [t[1]] if t not in rest]
 
 
 def problems(report: dict, lang: str = "en", said: str = "") -> str:
@@ -1040,7 +1067,7 @@ def problems(report: dict, lang: str = "en", said: str = "") -> str:
                 two = ("slides {} and {}", "الشريحتان {} و{}", "diapositives {} et {}") if m[2] else ("slide {}", "الشريحة {}", "diapositive {}")
                 where.setdefault(_BY_RULE[x["rule"]], []).append(two[i].format(*m.groups()))
         for u in f.get("unchecked") or []:                # a check of ours that broke (f["error"]) is in the log and the footer
-            kinds.append("apart" if re.search(r"slides agree with each other|one value on every slide", str(u))
+            kinds.append("large" if str(u).startswith("the logic of every formula") else "apart" if re.search(r"slides agree with each other|one value on every slide", str(u))
                          else "calc" if re.search(r"(?i)recalcul|formula|values", str(u)) else "seen")
         if "opens" in kinds:                              # nothing else can be said of a file that does not open
             kinds = ["opens"]

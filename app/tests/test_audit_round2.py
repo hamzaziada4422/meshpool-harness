@@ -92,16 +92,19 @@ def test_the_book_without_the_slip_gets_no_word(tmp_path, make):
 
 SLIPS = [  # the book, the slip, the cells at which it may be told, the level, the repair
     (regions, ("Sales", "F6", "=SUM(F2:F4)"), ("Sales!F6",), "fault", "=SUM(F2:F5)"),
-    (regions, ("Sales", "F6", "=SUM(B6:D6)"), ("Sales!F6",), "fault", None),
-    (returns, ("Return", "D6", "=D3+D4+D5"), ("Return!D6",), "question", "=D3+D4"),
-    (orders, ("Summary", "B3", "=SUM(Orders!C6:C11)"), ("Summary!B3", "Summary!B4"), "fault", None),
-    (orders, ("Summary", "B3", "=SUM(Orders!C8:C11)"), ("Summary!B3", "Summary!B4"), "question", None),
+    (returns, ("Return", "D6", "=D3+D4+D5"), ("Return!D6",), "question", None),
     (loans, ("Advance", "C3", 5), ("Advance!C3",), None, None),
-    (peers, ("Peers", "F7", "=MEDIAN(E2:E6)"), ("Peers!F7",), None, "=MEDIAN(F2:F6)"),
-    (marks, ("Marks", "G5", "=(SUM(B5:F5)-MIN(B5:F5))/5"), ("Marks!G5",), "fault", "=(SUM(B5:F5)-MIN(B5:F5))/4"),
+    (marks, ("Marks", "G5", "=(SUM(B5:F5)-MIN(B5:F5))/5"), ("Marks!G5",), "question", None),
     (rec, ("Rec", "B6", -1390), ("Rec!B8",), "question", None),
     (months, ("Summary", "B2", "=Plan!C2"), ("Summary!B2",), "question", None),
     (months, ("Summary", "B3", "=Plan!E2"), ("Summary!B3",), "question", None),
+]
+# one range against one or two others: the rules for these found one to five slips each in 586 files and are out
+TAKEN_OUT = [
+    (regions, ("Sales", "F6", "=SUM(B6:D6)"), ("Sales!F6",), "fault", None),
+    (orders, ("Summary", "B3", "=SUM(Orders!C6:C11)"), ("Summary!B3", "Summary!B4"), "fault", None),
+    (orders, ("Summary", "B3", "=SUM(Orders!C8:C11)"), ("Summary!B3", "Summary!B4"), "question", None),
+    (peers, ("Peers", "F7", "=MEDIAN(E2:E6)"), ("Peers!F7",), None, "=MEDIAN(F2:F6)"),
 ]
 
 
@@ -110,8 +113,14 @@ def test_the_slip_is_told(tmp_path, make, slip, where, level, fix):
     found = check(tmp_path, A.plant(make(), slip))
     hits = [f for f in found if f["where"] in where]
     assert hits, found
+    assert level != "question" or not hits[0]["fix"], hits             # a question brings no repair
     assert level is None or hits[0]["level"] == level, hits
     assert fix is None or A.same_formula((hits[0]["fix"] or {}).get("formula"), fix), hits
+
+
+@pytest.mark.parametrize("make, slip, where", [t[:3] for t in TAKEN_OUT], ids=[f"{m.__name__}-{s[1]}-{s[2]}" for m, s, *_ in TAKEN_OUT])
+def test_what_one_neighbour_shows_is_not_called_wrong(tmp_path, make, slip, where):
+    assert [f["message"] for f in check(tmp_path, A.plant(make(), slip)) if f["level"] == "fault"] == []
 
 
 def test_a_rate_of_another_size_gets_no_figure_from_us(tmp_path):
@@ -153,10 +162,10 @@ def test_a_row_of_a_list_goes_by_its_own_name(tmp_path):
 def test_the_effect_leads_with_the_result_that_moves(tmp_path):
     from engines.sheets import audit
     wb = book(Field=[["USD m", *Y5], ["Sales", 50, 60, 55, 40, 30], line("Costs", "=-{c}2*0.4"), line("Free cash flow", "={c}2+{c}3"), ["Discount factor"] + [f"=1/1.1^{k}" for k in range(1, 6)],
-                     line("Present value", "={c}4*{c}5"), ["Net asset value", "=SUM(B6:E6)"], ["Barrels (m)", 31], ["Value per barrel (USD)", "=B7/B8"]])
+                     line("Present value", "={c}4*{c}5"), ["Total net asset value", "=SUM(B6:E6)"], ["Barrels (m)", 31], ["Value per barrel (USD)", "=B7/B8"]])
     text = audit.words(audit.report(saved(tmp_path, wb)))
     lead = next(x for x in text.splitlines() if x.strip().startswith("Effect:"))
-    assert re.match(r"\s*Effect: (Value per barrel|Net asset value)", lead) and "stays" not in lead.split(";")[0], text
+    assert re.match(r"\s*Effect: (Value per barrel|Total net asset value)", lead) and "stays" not in lead.split(";")[0], text
 
 
 def test_the_workbook_check_and_the_audit_read_one_list(tmp_path):
@@ -240,7 +249,12 @@ def members_closing_first():
     return members((3, 0, 1, 2))
 
 
-@pytest.mark.parametrize("make", [loss_levels, numbered, falling_due, members, members_closing_first], ids=lambda f: f.__name__)
+def equity():
+    """The money multiple divides by the first year, so its sum starts in the second."""
+    return book(Cash=[["USD k", *range(2025, 2031)], ["Equity cash flow", -21000, 1200, 1400, 1500, 1700, 34000]], Returns=[["IRR", "=IRR(Cash!B2:G2)"], ["Equity multiple", "=SUM(Cash!C2:G2)/-Cash!B2"], ["Profit", "=SUM(Cash!B2:G2)"]])
+
+
+@pytest.mark.parametrize("make", [equity, loss_levels, numbered, falling_due, members, members_closing_first], ids=lambda f: f.__name__)
 def test_no_needless_question(tmp_path, make):
     assert A.told(check(tmp_path, make())) == []
 
@@ -258,3 +272,28 @@ def test_a_circle_under_iferror_is_told_and_one_a_switch_keeps_open_is_not(tmp_p
         return book(Loan=[["USD", "Year"], ["Switch", 0], ["Debt", 100], ["Interest", interest], ["Cash", "=IFERROR(B3-B4,0)"], ["Average", "=IFERROR((B3+B5)/2,0)"], ["Twice", "=B6*2"]])
     assert rules(loan("=IFERROR(B6*0.05,0)")) == (True, ["Loan!B4"])
     assert rules(loan("=IF(B2=1,B6,B3)*0.05")) == (False, [])
+
+
+def test_a_title_over_the_results_is_not_taken_for_one(tmp_path):
+    def summary(first):
+        return book(Model=[["USD", 2026, 2027], ["Sales", 100, "=B2*1.1"], ["Net", "=B2*0.2", "=C2*0.2"]], Summary=[[first, None], ["Sales 2027", "=Model!C2"], ["Net 2026", "=Model!B3"]])
+    assert [check(tmp_path, summary(t)) for t in ("Net 2027", "Net over two years", "Sold at the end of 2027, on the sales of the year after")] == [[], [], []]
+
+
+def test_an_input_with_its_source_or_a_limit_is_there_to_be_read(tmp_path):
+    def inputs(last, source):
+        return book(Inputs=[["Item", "Value", "Unit", "Source"], ["Sales", 100, "USD k", "Accounts"], ["Growth", .05, "a year", "Order book"], ["Margin", .3, "of sales", "Accounts"], [last, .04, "of sales", source]],
+                    Model=[["USD k", 2026, 2027, 2028], ["Sales", "=Inputs!B2", "=B2*(1+Inputs!$B$3)", "=C2*(1+Inputs!$B$3)"], ["Profit", *[f"={c}2*Inputs!$B$4" for c in "BCD"]]])
+    where = [[f["where"] for f in check(tmp_path, inputs(*a))] for a in (("Risk-free rate", "Treasury"), ("Minimum margin", None), ("Stock lost", None))]
+    assert where == [[], [], []]                                   # three figures that are read are too few to say that the fourth should be
+
+
+def test_a_line_that_every_total_leaves_out_and_nothing_reads_is_asked_about(tmp_path):
+    def plan(name, *more):
+        c = "BCDE"
+        return book(Plan=[["USD k", 2026, 2027, 2028, 2029], ["Operating profit", 50, 60, 70, 80], ["Tax", *[f"=-{k}2*0.25" for k in c]], ["Sale of the site", 0, 0, 0, 300], [name, *[f"=SUM({k}2:{k}3)" for k in c]], *more])
+    assert [(f["where"], f["level"], f["fix"]) for f in check(tmp_path, plan("Cash flow"))] == [("Plan!E5", "question", None)]
+    assert check(tmp_path, plan("Cash flow excluding the sale of the site")) == []
+    fees = book(Assets=[["USD m", 2024, 2025, 2026], ["Bonds", 50, 60, 70], ["Shares", 80, 85, 95], ["Money market, no fee", 9, 8, 11], ["Assets that earn a fee", *[f"=SUM({k}2:{k}3)" for k in "BCD"]], ["Fee", *[f"={k}5*0.01" for k in "BCD"]]])
+    assert check(tmp_path, fees) == []
+    assert check(tmp_path, plan("Cash flow", ["Cash with the sale", *[f"={k}5+{k}4" for k in "BCDE"]])) == []

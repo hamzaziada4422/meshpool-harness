@@ -10,6 +10,8 @@ import math
 import re
 from bisect import bisect_left, bisect_right
 from collections import defaultdict
+from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass, field
 from functools import cached_property, lru_cache
 from urllib.parse import unquote
@@ -136,6 +138,17 @@ class Names(dict):
 
     def definition(self, name: str, sheet: str) -> str | None:
         return self.local.get((sheet, name.upper()), self.get(name.upper()))
+
+    def said(self) -> tuple:
+        """Everything here that the reading of a formula rests on: where two workbooks say the same, the same formula in the same cell reads the same."""
+        def heads(ws, t) -> tuple:
+            try:
+                _, _, r, c1, _, c2 = ref(str(t.ref), "")[:6]
+            except ValueError:
+                return ()
+            return tuple(str(ws._cells[r, c].value) for c in range(c1, c2 + 1) if (r, c) in ws._cells)
+        tables = tuple((k, ws.title, str(t.ref), t.headerRowCount, t.totalsRowCount, tuple(c.name for c in getattr(t, "tableColumns", ())), heads(ws, t)) for k, (ws, t) in self.tables.items())
+        return tuple(self.sheets.values()), tuple(self.items()), tuple(self.local.items()), tuple(map(str, self.links)), tables
 
     def cells(self) -> set:
         """The cells that have a name of their own."""
@@ -679,6 +692,34 @@ def _halves(a: int, b: int) -> list:
     return out
 
 
+_ONCE: ContextVar = ContextVar("graph_once", default=None)
+
+
+@contextmanager
+def once():
+    """While one file is checked, several readers each open it and make a Book of it: the check of the workbook rules, the logic, the questions on
+    sources. In here a formula is taken apart once for all of them, and assumed() is worked out once (31 Dec 2026: 142,000 formulas were read five
+    times over in one check). Nothing is kept afterwards."""
+    if _ONCE.get() is not None:
+        yield
+        return
+    here = _ONCE.set({})
+    try:
+        yield
+    finally:
+        _ONCE.reset(here)
+
+
+def kept(key, make):
+    """make(), worked out once for a key while once() lasts."""
+    known = _ONCE.get()
+    if known is None:
+        return make()
+    if key not in known:
+        known[key] = make()
+    return known[key]
+
+
 class Book:
     file: str | None = None                # the workbook as saved, for what openpyxl doesn't tell (stored values, hidden rows)
 
@@ -731,12 +772,18 @@ class Book:
                         rows[m.min_row].setdefault(c, top)
             self.by_sheet[ws.title] = dict(sorted(rows.items()))
         self.formulas = []
+        read = kept(self.names.said(), dict)                    # cell -> (its formula, the tree, what it names)
         for x in self.cells.values():
             if x.f:
                 self.formulas.append(x)
+                got = read.get(x.key) if x.key not in self.areas else None
                 try:
-                    x.tree = self.read(x)[0]
-                    x.refs = tuple(self._clip(n) for n in walk(x.tree) if n[0] == "r")
+                    if got is None or got[0] != x.f:
+                        tree = self.read(x)[0]
+                        got = x.f, tree, tuple(n for n in walk(tree) if n[0] == "r")
+                        if x.key not in self.areas:
+                            read[x.key] = got
+                    x.tree, x.refs = got[1], tuple(map(self._clip, got[2]))
                 except _NO_FORMULA:
                     x.tree = None
                     self.unread += 1
@@ -1514,13 +1561,22 @@ def _build(x: Cell) -> str:
     return " ".join(n[1] or "." if n[0] == "r" else f"{n[1]}{len(n[2])}" if n[0] == "f" else f"{n[1]}" if n[0] in "nsbouekv" else "x" for n in walk(x.tree))
 
 
+def _content(wb) -> tuple:
+    """What a Book is made of, as a key: two readings of one file have the same."""
+    held = [(ws.title, str(ws.merged_cells), hash(tuple((k, x.data_type, str(x.value if not isinstance(x.value, (ArrayFormula, DataTableFormula)) else vars(x.value)), x.number_format)
+                                                        for k, x in ws._cells.items()))) for ws in wb.worksheets if hasattr(ws, "_cells")]
+    return ("content", *held, Names(wb).said())
+
+
 def assumed(wb, heads: bool = False) -> frozenset:
     """{(sheet, row, column)} of the typed figures of a workbook that belong where they stand (Book.assumed), or with `heads` of those that head
     a row or column (Book.headings); none when it can't be read."""
     if not hasattr(wb, "_mh_assumed"):
         try:
-            b = Book(wb)
-            wb._mh_assumed = (frozenset(), frozenset()) if b.too_big else (b.assumed(), b.headings())
+            def work() -> tuple:
+                b = Book(wb)
+                return (frozenset(), frozenset()) if b.too_big else (b.assumed(), b.headings())
+            wb._mh_assumed = kept(_content(wb), work) if _ONCE.get() is not None else work()
         except Exception as e:  # noqa: BLE001 - the rules that ask then judge as they did before
             from meshpool_harness.core.swallowed import swallowed
             swallowed(e, "sheets.graph.assumed")

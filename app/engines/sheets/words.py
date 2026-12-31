@@ -461,67 +461,7 @@ def years(text) -> tuple:
 
 
 _IN_MONTH = _phrases("in|for|of|en|de|du|au|im|in the|في|شهر")
-_PARTS = {frozenset(range(1, 7)): _phrases("first half|1st half|h1|first six months|premier semestre|1er semestre|primer semestre|primo semestre|erstes halbjahr|1. halbjahr|النصف الاول"),
-          frozenset(range(7, 13)): _phrases("second half|2nd half|h2|last six months|second semestre|2e semestre|2eme semestre|segundo semestre|secondo semestre|zweites halbjahr|2. halbjahr|النصف الثاني"),
-          **{frozenset(range(3 * q - 2, 3 * q + 1)): _phrases(f"q{q}|t{q}|{ws}") for q, ws in enumerate(("first quarter|1st quarter|premier trimestre|1er trimestre|الربع الاول", "second quarter|2nd quarter|deuxieme trimestre|2e trimestre|الربع الثاني",
-                                                                                              "third quarter|3rd quarter|troisieme trimestre|3e trimestre|الربع الثالث",
-                                                                                              "fourth quarter|4th quarter|quatrieme trimestre|4e trimestre|الربع الرابع"), 1)}}
-
-
-@lru_cache(maxsize=20000)
-def part_named(text) -> frozenset | None:
-    """The months that a label is about: "Sales in March" -> {3}, "Net profit, second half" -> {7..12}; None when it names none, or more than one part."""
-    n = norm(text)
-    ws = n.split()
-    out = {months for months, words in _PARTS.items() if _has(text, words)}
-    for k, w in enumerate(ws):
-        if w in _MONTHS and w not in _NO_MONTH and (k and f" {ws[k - 1]} " in _IN_MONTH and (len(w) > 3 or w == "may") or len(w) > 4 and k == len(ws) - 1 and k):
-            out.add(frozenset((_MONTHS[w],)))
-    return min(out) if len(out) == 1 and not _has(text, _MORE_THAN) else None
-
-
 _NO_MONTH = frozenset(("mar", "gen", "mag", "ago"))
-_MORE_THAN = _phrases("since|from|until|to|before|after|through|vs|versus|against|depuis|jusqu|avant|apres|contre|منذ|حتى|قبل|بعد|مقابل|week|semaine|end of|start of|at the end|closing|opening|fin|debut|نهاية|بداية")
-
-
-def year_named(text) -> tuple:
-    """(year, how) of a label that names one year. "own": the figure is of that year, "Cash 2028". "start": it stands where that year begins, so it is what
-    the year before closed with, "Cash on 1 January 2028". "other": the year says something else of the figure, "Sales since 2025", "plan approved
-    in 2025", "in 2025 prices". "": words that aren't known here stand before the year."""
-    ys = years(text)
-    if len(ys) != 1:
-        return None, ""
-    ws = norm(text).split()
-    k = next((k for k, w in enumerate(ws) if len(years(w)) == 1 or w[-2:] == str(ys[0])[-2:] and ws[k - 1:k] == ["fy"]), None)
-    if k is None:
-        return ys[0], ""
-    while k and ws[k - 1] in ("fy", "cy", "year", "exercice", "سنه", "عام", "العام", "لعام"):
-        k -= 1
-    before, after = " " + " ".join(ws[:k]) + " ", " " + " ".join(ws[k:][1:4]) + " "
-    if any(before.endswith(p) for p in _STARTS) or any(after.startswith(p) for p in _BEGINS):
-        return ys[0], "start"
-    if any(before.endswith(p) for p in _NOT_OF) or any(after.startswith(p) for p in _PRICES):
-        return ys[0], "other"
-    last = before.split()[-1:]
-    if last and last[0] in _IN:
-        verb = before.split()[-2:-1]
-        if verb and (verb[0] in _DECIDED or verb[0].endswith(("ed", "ee")) and verb[0] not in _EARNED):
-            return ys[0], "other" if verb[0] in _DECIDED else ""
-        return ys[0], "own"
-    return ys[0], "" if last and last[0] in _LEADS else "own"
-
-
-# what stands before a year without being the year of the figure
-_STARTS = _phrases("start of|start of the|start|beginning of|beginning|begin of|opening|opening of|before|ahead of|into|1 january|1 jan|january 1|jan 1|1st january|1st of january|1 january of|brought forward to|debut|debut de|debut d|ouverture|ouverture de|"
-                   "a l'ouverture de|avant|avant le debut de|1er janvier|1 janvier|بداية|اول|مطلع|قبل|افتتاح|1 يناير")
-_BEGINS = _phrases("start|begin|open|opening|commence|beginning|ouvre|debute|commence")
-_NOT_OF = _phrases("since|from|after|until|till|up to|versus|vs|against|compared with|compared to|than|over|on|as of the budget|based on|base|base year|depuis|a partir de|apres|jusqu en|jusqu a|par rapport a|contre|منذ|من|بعد|حتى|مقابل|مقارنة ب|مقارنة مع")
-_PRICES = _phrases("price|prices|term|terms|money|dollar|dollars|euro|euros|prix")
-_IN = frozenset("in en during of for at de pour في".split())
-_LEADS = frozenset("by to with under through between as per par vers sous الى ب".split())
-_DECIDED = frozenset(norm("approved|signed|agreed|set|made|dated|started|founded|opened|launched|built|bought|acquired|issued|adopted|decided|voted|written|prepared|drawn up|revised|updated|granted|registered|"
-                          "approuve|approuvee|signe|signee|arrete|arretee|vote|votee|adopte|adoptee|decide|decidee|lance|lancee|cree|creee|acquis|acquise|معتمد|معتمدة|موقع|موقعة").replace("|", " ").split())
-_EARNED = frozenset("earned received paid generated invested collected billed invoiced charged distributed repaid used needed produced expected planned budgeted recognised recognized realised realized raised spent accrued retained".split())
 SOURCE = _phrases("source|sources|المصدر|المصادر")
 ACTUAL = _phrases("actual|act|historical|reported|ltm|last twelve month|trailing|reel|realise|فعلي|فعلية|تاريخي")
 BUDGET = _phrases("budget|budgeted|plan|prevu|budgete|الموازنة|موازنة|المخطط")
@@ -591,6 +531,12 @@ def money_unit(text) -> tuple | None:
         if w in _SPELT:
             return "", _SPELT[w]
     return None
+
+
+def exchange(text) -> bool:
+    """"EUR per USD": the words hold two currencies, so the figure turns one into the other."""
+    t = str(text).translate(_DIGITS).lower().replace("us$", "$").replace("ريال سعودي", "ريال")
+    return len({_CUR[m.group("c1") or m.group("c2")] for m in _UNIT.finditer(t)}) > 1
 
 
 CONVERTED = _phrases("converted|translated|equivalent|constant currency|in group currency|at the average rate|at average rate|at the closing rate|at closing rate|at the budget rate|at budget rate|"

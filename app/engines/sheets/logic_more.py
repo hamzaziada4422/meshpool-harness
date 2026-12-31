@@ -18,7 +18,7 @@ from openpyxl.utils.datetime import to_excel
 
 from engines.sheets import words as W
 from engines.sheets.graph import Cell, _far, is_check, letters, terms, walk
-from engines.sheets.logic_parts import _COLOUR, _sheet, address, copied, swapped
+from engines.sheets.logic_parts import _sheet, copied, swapped
 
 
 _FIGURE = {"AVERAGE": "the average", "MEDIAN": "the median", "MIN": "the lowest", "MAX": "the highest"}
@@ -385,24 +385,26 @@ class More:
 
     # ---------------------------------------------------------------------------------------------- results
     def results(self) -> None:
-        """A result that is typed, empty, or takes a cell that nothing fills, on a sheet where the results are links to the model, or that is named after its results."""
+        """A result that takes its figure from a cell of another sheet, and that cell holds nothing."""
         b = self.b
-        for sh in b.sheets:
-            links = defaultdict(list)
-            for r, row in b.by_sheet[sh].items():
-                for c, x in row.items():
-                    if x.f and x.r == r and x.c == c and self._stands_alone(sh, r, c) and not is_check(x):
-                        links[c].append(x)
-            for c, xs in links.items():
-                xs = [x for x in xs if any(self._of_model(n, sh) for n in x.refs)]
-                if xs:
-                    self._result_column(sh, c, xs)
-            if b.tables and W._has(sh, _SHOWS) and not any(any(self._of_model(n, sh) for n in x.refs) for xs in links.values() for x in xs):
-                self._result_column(sh, min((c for row in b.by_sheet[sh].values() for c, y in row.items() if isinstance(y.v, str)), default=1) + 1, [])
-
-    def _of_model(self, n: tuple, sh: str) -> bool:
-        """A reference to another sheet, or on the same one to a table along time."""
-        return n[1] in self.b.by_sheet if n[1] != sh else any(t.of == "period" for y in self.b.inside(n)[:3] for t, _, _ in self.b.place.get(y.key, ()))
+        for x in b.formulas:
+            if x.tree is None or not x.refs or x.v not in (0, None, "") or any(n[1] == x.sheet or n[1] not in b.by_sheet or b.inside(n) for n in x.refs) or is_check(x) or not self._stands_alone(x.sheet, x.r, x.c) \
+                    or any(n[0] == "s" or n[0] == "f" and n[1] in ("IF", "ISBLANK", "COUNT", "COUNTA", "N", "IFERROR") for n in walk(x.tree)):
+                continue
+            made = [y for q in b.by_sheet[x.sheet].values() if (y := q.get(x.c)) is not None and y.f]
+            if sum(isinstance(y.v, str) for y in made) > sum(y.num for y in made if y.refs and any(b.inside(n) for n in y.refs)):
+                continue                                           # a column of notes and units
+            n = x.refs[0]
+            rows = b.by_sheet[n[1]]
+            if not any(z.num for q in rows.values() for z in q.values()):
+                continue                                           # the whole sheet is still empty
+            named = any(isinstance(y.v, str) and y.c < n[3] for r in range(n[2], min(n[4], n[2] + 200) + 1) for y in rows.get(r, {}).values())
+            column = sum(n[3] <= k <= n[5] and y.num for q in rows.values() for k, y in q.items())
+            blank = sum(any(isinstance(z.v, str) and z.c < n[3] for z in q.values()) and not any(n[3] <= k <= n[5] for k in q) for q in rows.values())
+            if named and column and blank > max(1, column // 4):
+                continue                                           # a form to be filled in
+            what = f"{_sheet(n[1])}!{letters(n[3])}{n[2]}" + (f":{letters(n[5])}{n[4]}" if n[7] else "")
+            self.say("output_unfed", x, f"{x.f[:60]} takes {what}, which is empty", "Nothing in the model feeds this result, so it shows 0", "Link it to the figure it is named after", level="question")
 
     def _stands_alone(self, sh: str, r: int, c: int) -> bool:
         """A figure with a name to its left, in no table of periods or cases."""
@@ -423,152 +425,15 @@ class More:
                 at[r] = at.get(r - 1, r)
         return self._block_of[sh]
 
-    def _result_column(self, sh: str, c: int, xs: list) -> None:
-        b = self.b
-        rows = b.by_sheet[sh]
-        across = xs
-        if sum(x.num for x in xs if self._reads_something(x)) >= sum(isinstance(x.v, str) for x in xs):      # a column of figures, not of notes and units
-            for x in across:
-                if any(n[1] != sh for n in x.refs):
-                    self._unfed(x)
-        near = {x.r for x in across if self._reads_something(x)} or {x.r for x in across}
-        block = set()                                              # the lines above and below the links, up to an empty row
-        for r0 in near:
-            for step in (-1, 1):
-                r = r0 + step
-                while r in rows and r not in block:
-                    block.add(r)
-                    r += step
-        alone = not xs                                             # nothing on this sheet of results comes from the model
-        block = set(rows) if alone else block
-        for r in sorted(block):
-            x = rows[r].get(c)
-            if x is not None and (x.f or not x.num or x.r != r or x.c != c) or x is None and any(y.num or y.f for y in rows[r].values()) or not self._stands_alone(sh, r, c) or r in b.head_rows[sh]:
-                continue
-            lab = b.row_name(sh, r, c)[0]
-            if W.limit(lab) or W.actual(lab) or W.budget(lab) or W._has(lab, _SET):
-                continue
-            if x is None and r == min(rows):
-                continue                                           # the first line of a sheet, and no figure: its title
-            want, at, y = self._named_in_model(lab, sh, {n[1] for z in across for n in z.refs})
-            if x is None:
-                if any(sum(y.num or y.f is not None for y in rows.get(q, {}).values()) > 1 or q in near and self._label_of(sh, q, c)[:1] != self._label_of(sh, r, c)[:1] for q in (r - 1, r + 1)):
-                    continue                                       # the heading of a table with several columns
-                if want is not None:
-                    self.say("output_empty", Cell(sh, r, c, None, None, "General"), "the result has a name and no figure", f"{'' if alone else 'The cells around it take theirs from the model, and '}{at[0].upper() + at[1:] if alone else at} holds it ({_exact(y.v, y)})", f"Write {want}", fix=want)
-                elif ({r - 1, r + 1} <= {z.r for z in xs} and (W.kind(lab) or W.total(lab)) or {r - 1, r + 1} & {z.r for z in xs} and W.kind(lab) in _MEASURES) and self._label_of(sh, r, c) in [self._label_of(sh, q, c) for q in (r - 1, r + 1) if q in near]:
-                    self.say("output_empty", Cell(sh, r, c, None, None, "General"), "the result has a name and no figure", "The results beside it have one", "Link it to the model, or take the line out", level="question")
-                continue
-            if b.is_read(x.key):
-                continue
-            if want is not None:
-                note = self._noted(x)
-                said = f"{'A note says' if note != _COLOUR else 'It has'} {note}. " if note else ""
-                self.say("output_typed", x, f"{_exact(x.v, x)} is typed {'on the sheet of results' if alone else 'where the other results are links'}", f"{said}{at[0].upper() + at[1:] if at.startswith('the ') else at} {'gives' if at.startswith('the ') else 'works it out as' if y.f else 'holds'} {_exact(y.v, y)}, and this cell doesn't follow", "Say whether it is meant to stay" if note else f"Write {want}",
-                         level="question" if note else None, fix=want)
-            elif not alone and (W.kind(lab) in _RESULTS or W.total(lab)) and {r - 1, r + 1} & {z.r for z in across} and len(across) >= 2 and not self._noted(x):
-                self.say("output_typed", x, f"{_exact(x.v, x)} is typed where the other results are links", "No cell of the model by this name was found, so it can't be checked and doesn't follow the inputs", "Link it to the model, or say where it comes from", level="question")
-
-    def _label_of(self, sh: str, r: int, c: int) -> tuple:
-        """Where the label of a row stands and how it is written: a heading over a block is bold, or stands further left."""
-        ws = self.b.wb[sh]
-        cell = next((ws.cell(r, k) for k in range(1, c) if isinstance(ws.cell(r, k).value, str)), None)
-        return (cell.column, bool(cell.font.b), cell.fill.fill_type, cell.alignment.indent) if cell is not None and cell.font is not None else ()
-
-    def _reads_something(self, x: Cell) -> bool:
-        return bool(x.refs) and any(self.b.inside(n) for n in x.refs)
-
-    def _unfed(self, x: Cell) -> None:
-        """A result whose formula reads cells that hold nothing."""
-        b = self.b
-        if x.tree is None or not x.refs or x.v not in (0, None, "") or self._reads_something(x) or any(n[1] not in b.by_sheet for n in x.refs) \
-                or any(n[0] == "s" or n[0] == "f" and n[1] in ("IF", "ISBLANK", "COUNT", "COUNTA", "N", "IFERROR") for n in walk(x.tree)):
-            return
-        n = x.refs[0]
-        rows = b.by_sheet[n[1]]
-        row = [y for r in range(n[2], min(n[4], n[2] + 200) + 1) for y in rows.get(r, {}).values()]
-        named = any(isinstance(y.v, str) and y.c < n[3] for y in row)
-        column = [y for r, q in rows.items() for k, y in q.items() if n[3] <= k <= n[5] and y.num]
-        what = f"{_sheet(n[1])}!{letters(n[3])}{n[2]}" + (f":{letters(n[5])}{n[4]}" if n[7] else "")
-        want, at, y = self._named_in_model(b.row_name(x.sheet, x.r, x.c)[0], x.sheet, set(b.by_sheet))
-        if named and column:                                       # a line that waits for its figure
-            blank = [r for r, q in rows.items() if any(isinstance(z.v, str) and z.c < n[3] for z in q.values()) and not any(n[3] <= k <= n[5] for k in q)]
-            if len(blank) > max(1, len(column) // 4):
-                return                                             # a form to be filled in
-            level = None if want else "question"
-        elif not rows or not any(z.num for q in rows.values() for z in q.values()):
-            return                                                 # the whole sheet is still empty
-        else:
-            level = None
-        self.say("output_unfed", x, f"{x.f[:60]} takes {what}, which is empty", "Nothing in the model feeds this result, so it shows 0" + (f", while {at} holds {_exact(y.v, y)} under that name" if want else ""),
-                 f"Write {want}" if want else "Link it to the figure it is named after", level=level, fix=want)
-
-    def _by_name(self) -> tuple:
-        """({name: [(table, line)] along time}, {name: [figures worked out in no table]}), read once."""
-        if not hasattr(self, "_named_once"):
-            b, lines, alone = self.b, defaultdict(list), defaultdict(list)
-            for t in b.tables:
-                for ln in t.lines if t.of == "period" else ():
-                    lines[_name(ln.label)].append((t, ln))
-            for y in b.formulas:
-                if y.num and y.link is None and not b.place.get(y.key):
-                    alone[_name(b.row_name(*y.key)[0])].append(y)
-            self._named_once = lines, alone
-        return self._named_once
-
-    def _named_in_model(self, label: str, here: str, first: set) -> tuple:
-        """(formula, where it is, cell) of the one figure of the model that a label names: its line and its year, the sum of a line, or a single figure."""
-        b, ys = self.b, W.years(label)
-        of = next((f for f, words in _TAKEN if W._has(label, words)), "SUM" if W.total(label) else "")
-        said = _name(label) - _TAKEN_WORDS if of else _name(label)
-        if not said or len(ys) > 1 or ys and W.year_named(label)[1] != "own":
-            return None, "", None
-        hits, sums, single = [], [], []
-        lines, alone = self._by_name()
-        for t, ln in lines.get(said, ()):
-            if t.sheet == here and len(ln.cells) < 2 or W.kind(ln.label) != W.kind(label) and W.kind(label) and W.kind(ln.label) and not of:
-                continue
-            if ys:
-                hits += [y for i, y in ln.cells.items() if t.heads[i].period == ("Y", ys[0])]
-            elif of and (of != "SUM" or not W.opening(ln.label) and not W.closing(ln.label) and W.kind(ln.label) not in ("debt", "cash", "net_debt")) and all(t.heads[i].period for i in ln.cells) and len({t.heads[i].period[0] for i in ln.cells}) == 1:
-                sums.append(ln)
-        if not ys and not sums:
-            single = [y for y in alone.get(_name(label), ()) if y.sheet != here and W.total(label) == W.total(b.row_name(*y.key)[0])]
-        for found in (hits, single):
-            found = [y for y in found if y.sheet in first] or found
-            made = [y for y in found if y.link is None] or found    # the figure itself before its copies
-            if len(made) == 1:
-                return f"={address(made[0], here)}", made[0].where, made[0]
-        sums = [ln for ln in sums if ln.list()[0].sheet in first] or sums
-        if len(sums) == 1 and len(sums[0].cells) >= 2 and (of != "SUM" or not b.is_ratio(sums[0].list()[0])):
-            row = sums[0].list()
-            vs = [y.v for y in row if y.num] or [0]
-            v = {"SUM": sum(vs), "MIN": min(vs), "MAX": max(vs), "AVERAGE": sum(vs) / len(vs)}[of]
-            return f"={of}({address(row[0], here)}:{row[-1].at})", f"the {dict(SUM='sum', MIN='lowest', MAX='highest', AVERAGE='average')[of]} of {row[0].where} to {row[-1].at}", Cell(*row[-1].key, None, v, row[-1].fmt)
-        return None, "", None
-
 
 # ------------------------------------------------------------------------------------------------ small parts
 _OUT = re.compile(r"=?(?P<folder>'?[^\[\]!]*)\[(?P<file>[^\[\]]+)\][^\[\]!]*!")
 _UNSEEN = W._phrases("hidden|hide|not shown|not visible|out of sight|masque|masquee|masques|masquees|cache|cachee|caches|cachees|مخفي|مخفية|المخفي|المخفية|مخفى|oculto|oculta|ausgeblendet")
 _CIRCLE = W._phrases("iterative|iteration|iterations|iterate|circular|circularity|circ|circularite|circulaire|iteratif|iterativement|تكرار|التكرار|تكراري|التكراري|دائري|دائرية|الدائرية|zirkel|circularidad")
-_SET = W._phrases("target|goal|objective|hurdle|minimum required|last year|prior year|previous year|consensus|guidance|objectif|cible|exercice precedent|المستهدف|مستهدف|الهدف|العام السابق|ziel|vorjahr")
-_RESULTS = frozenset(("ebitda", "ebit", "ebt", "gross_profit", "net_income", "ev", "equity_value", "irr", "moic", "npv", "per_share", "fcf", "cfads", "tv", "tv_pv", "dscr", "icr", "debt", "net_debt", "cash", "revenue", "multiple", "yield"))
-_MEASURES = frozenset(("irr", "moic", "npv", "per_share", "dscr", "icr", "ebitda", "net_income", "equity_value", "fcf", "multiple", "yield", "margin"))
-_SHOWS = W._phrases("summary|result|results|output|outputs|dashboard|key figure|key figures|returns|synthese|resultats|الملخص|ملخص|النتائج|zusammenfassung|ergebnis|resumen")
 # what a result says of a whole row
-_TAKEN = (("MIN", W._phrases("lowest|smallest|plus bas|plus basse|ادنى|اقل")), ("MAX", W._phrases("highest|peak|largest|plus haut|plus haute|اعلى")), ("AVERAGE", W._phrases("average|avg|mean|moyen|moyenne|متوسط")),
-          ("SUM", W._phrases("all years|all periods|all months|cumulative|cumule|cumulee|over the period|over the plan|over three years|over four years|over five years|over six years|over ten years|sum|whole period|sur la periode|مجموع")))
-_TAKEN_WORDS = W.tokens("lowest smallest plus bas basse highest peak largest haut haute average avg mean moyen moyenne all years periods months cumulative cumule cumulee over period plan two three four five six seven eight nine ten sum whole sur periode "
-                        "ادنى أدنى اقل أقل اعلى أعلى متوسط مجموع إجمالي اجمالي")
 # functions that every program works out alike, from the cells they read alone
 _PLAIN_WORK = frozenset("SUM SUMIF SUMIFS SUMPRODUCT AVERAGE AVERAGEIF AVERAGEIFS MIN MAX MEDIAN ROUND ROUNDUP ROUNDDOWN INT TRUNC ABS SIGN MOD POWER SQRT EXP LN LOG10 IF AND OR NOT IFERROR IFNA CHOOSE INDEX MATCH VLOOKUP HLOOKUP "
                         "LOOKUP COUNT COUNTA COUNTIF COUNTIFS COUNTBLANK NPV PMT PV FV IPMT PPMT SLN YEAR MONTH DAY DATE EDATE EOMONTH ISNUMBER ISBLANK ISERROR ISTEXT N PRODUCT LARGE SMALL SUBTOTAL".split())
-
-
-def _name(label: str) -> frozenset:
-    """The words of a label without its year and without 'all years'."""
-    return frozenset(w for w in W.tokens(label) if not re.fullmatch(r"(?:fy|cy)?\d{2,4}[a-z]?", w) and w not in ("all", "years", "year", "sum", "cumulative", "cumule", "مجموع", "إجمالي", "اجمالي"))
 
 
 def _one_by_one(lines: dict) -> frozenset:

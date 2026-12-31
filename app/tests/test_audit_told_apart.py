@@ -1,0 +1,158 @@
+"""What stands wrong in the person's own file, what is only unusual, and what a check after an edit may cost (31 Dec 2026)."""
+import os
+import time
+
+import openpyxl
+import pytest
+
+from engines.forge import tools
+from engines.forge.common import find_soffice
+from engines.sheets import audit
+from meshpool_harness import checks as CK
+from meshpool_harness import filereply as FR
+from meshpool_harness import office_finish as OF
+
+office = pytest.mark.skipif(not find_soffice(), reason="needs LibreOffice")
+
+
+@pytest.fixture(autouse=True)
+def _on(monkeypatch, tmp_path):
+    for k, v in {"MH_OFFICE_FINISH_GATE": "1", "MH_OFFICE_GATE_RENDER": "0", "MESHPOOL_HOME": str(tmp_path / "home"), "MH_CHECK_ROUNDS": "0"}.items():
+        monkeypatch.setenv(k, v)
+
+
+def assets(skip="D", note=None):
+    """Current assets of three years; one of them can leave out the inventory."""
+    wb = openpyxl.Workbook()
+    w = wb.active
+    w.title = "Model"
+    w.append(["", 2025, 2026, 2027, 2028])
+    for name, first in (("Cash", 40), ("Receivables", 60), ("Inventory", 30)):
+        w.append([name, first, *[f"={c}{w.max_row + 1}*1.05" for c in "BCD"]])
+    w.append(["Current assets", *[f"=SUM({c}2:{c}{3 if c == skip else 4})" for c in "BCDE"]])
+    w.append(["Fixed assets", 100, "=B6*1.02", "=C6*1.02", "=D6*1.02"])
+    w.append(["Total assets", *[f"={c}5+{c}6" for c in "BCDE"]])
+    if note:
+        w["A10"] = note
+    return wb
+
+
+# ---------- check_workbook and the person's own cells
+@office
+def test_check_workbook_gives_no_order_to_repair_what_stood_in_the_file_they_sent(tmp_path):
+    (tmp_path / "sent").mkdir()
+    own, mine = tmp_path / "sent" / "Model.xlsx", tmp_path / "Model.xlsx"
+    assets().save(own)
+    assets(note="Prepared for the board").save(mine)
+    text = tools.check_workbook(str(mine), sent=[str(own)])[0]
+    assert "Model!D5" in text and "the person's own file" in text and "Leave the cells as they are" in text and "=SUM(D2:D4)" in text
+    assert "to put right in the formulas" not in text and "Repair these" not in text and "look again before you deliver" not in text
+
+
+@office
+def test_check_workbook_parts_a_new_fault_from_theirs(tmp_path):
+    (tmp_path / "sent").mkdir()
+    own, mine = tmp_path / "sent" / "Model.xlsx", tmp_path / "Model.xlsx"
+    assets().save(own)
+    wb = assets()
+    wb["Model"]["C7"] = "=C5+B6"
+    wb.save(mine)
+    ours, _, theirs = tools.check_workbook(str(mine), sent=[str(own)])[0].partition("These stand the same way")
+    assert "Model!C7" in ours and "Repair these" in theirs and "Model!D5" in theirs.partition("Repair these")[0] and "Model!D5" not in ours
+
+
+@office
+def test_check_workbook_orders_no_repair_of_old_cells_when_it_knows_no_earlier_file(tmp_path):
+    assets().save(tmp_path / "Model.xlsx")
+    text = tools.check_workbook(str(tmp_path / "Model.xlsx"))[0]
+    assert "Model!D5" in text and "Repair those that you wrote or changed yourself" in text and "leave it as it is" in text
+
+
+# ---------- a question
+_ASK = {"rule": "odd_one", "kind": "formula unlike the rest of its row", "level": "question", "where": "Group!E5", "said": "=-E3 is not worked out like E4 and E6 beside it", "why": "E4 is =E2+E3",
+        "should": "Write =E3+E4, or say why this one differs", "message": "Group!E5, 'Cost of sales': =-E3 is not worked out like E4 and E6 beside it. E4 is =E2+E3. Write =E3+E4, or say why this one differs.",
+        "fix": {"cell": "Group!E5", "formula": "=E3+E4"}, "effect": [{"cell": "Group!F8", "label": "Operating profit", "now": 4200.0, "fixed": -300.0}], "effect_why": "", "weight": 1.0}
+NOT_IN_A_QUESTION = ("Write", "Repair", "would be", "expected", "instead of", "not right", "before you use", "E3+E4", "4,200")
+
+
+def test_a_question_holds_no_repair_and_no_other_figure_for_anybody():
+    f = dict(_ASK)
+    audit._only_asks(f)
+    assert f["fix"] is None and f["effect"] is None and f["message"].endswith("E4 is =E2+E3.")
+    x = OF.entry("odd_one", f, f["message"])
+    report = {"files": [{"file": "consol.xlsx", "tool": "", "fails": [], "tell": [x], "unchecked": [], "error": ""}]}
+    whole = audit.words({"file": "consol.xlsx", "findings": [f], "checked": [], "not_checked": [], "style": [], "formulas": 9})
+    for text in (OF._line(x), OF.tell_message(report, "It is done."), OF.answer_note(report, "en", "It is done."), whole.partition("\nChecked")[0]):
+        assert "Group!E5" in text and "is not worked out like" in text
+        assert not [w for w in NOT_IN_A_QUESTION if w in text], text
+
+
+@pytest.mark.parametrize("lang, word", [("en", "Unusual in b.xlsx, and it may be meant"), ("ar", "غير معتاد"), ("fr", "Inhabituel dans b.xlsx")])
+def test_questions_stand_apart_from_the_faults_in_one_line(lang, word):
+    ask, two = dict(_ASK), dict(_ASK, where="Group!E7", message=_ASK["message"].replace("E5", "E7"))
+    for f in (ask, two):
+        audit._only_asks(f)
+    fault = dict(_ASK, level="fault", where="Group!B9", message=_ASK["message"].replace("E5", "B9"))
+    first, second = FR.points([("b.xlsx", [fault, ask, two])], lang)[0].split("\n\n")
+    assert "Group!B9" in first and "Group!E" not in first.replace("=E", "") and second.count("\n") == 0
+    assert word in second and "Group!E5" in second and "Group!E7" in second and "Group!B9" not in second
+
+
+def test_a_question_is_no_point_that_failed_under_the_answer(tmp_path):
+    f = dict(_ASK)
+    audit._only_asks(f)
+    asks = [dict(OF.entry("odd_one", f, f["message"].replace("E5", f"E{n}")), where=f"Group!E{n}") for n in range(5, 10)]
+    run = "run-1"
+    CK.begin(run)
+    try:
+        CK.passed("workbook_rules", "workbook rules", 9, "b.xlsx")
+        OF.to_footer({"files": [{"file": "b.xlsx", "tool": "", "fails": [], "tell": asks, "unchecked": [], "error": ""}]})
+        got = CK.summary(run)
+    finally:
+        CK.end(run)
+    assert got["failed"] == 0 and "to look at" not in got["line"] and "Unusual, and it may be meant: b.xlsx: Group!E5" in got["line"] and "2 more" in got["line"]
+
+
+def test_a_long_formula_is_never_cut_inside_a_sheet_name():
+    f = "=SUM('Operating costs of the region'!B2:B9)+SUM('Operating costs of the group'!B2:B9)-Inputs!B4"
+    assert audit._neat(f, 60) == "=SUM('Operating costs of the region'!B2:B9)+SUM(..."
+
+
+def test_a_proven_fault_of_unknown_age_is_not_called_only_unusual():
+    fault = dict(OF.entry("odd_one", dict(_ASK, level="fault"), _ASK["message"]), keep=True, unsure=True)
+    text = OF.tell_message({"files": [{"file": "b.xlsx", "tool": "", "fails": [], "tell": [fault], "unchecked": [], "error": ""}]}, "It is done.")
+    assert "put it right" in text and "=E3+E4" in text and "may well be right" not in text
+
+
+# ---------- a repair beside a finding that stays
+def test_a_real_repair_is_kept_when_another_finding_stays(tmp_path, monkeypatch):
+    p, since = tmp_path / "Model.xlsx", time.time() - 2
+    assets().save(p)
+    stays = dict(_ASK, level="fault", where="Model!E5", message=_ASK["message"].replace("Group!E5", "Model!E5"))
+    monkeypatch.setattr(audit, "points", lambda path, *a, **k: ([dict(stays)], "", []))
+    g = OF.Gate(tmp_path, since, request="Build me a model of the assets in Excel", before=set())
+    assert "Model!E5" in g.step("Here is the model.")
+    assets(skip=None).save(p)
+    mended = p.read_bytes()
+    g.step("Here is the model, current assets take the inventory in every year.")
+    assert p.read_bytes() == mended and not g.report["kept"]
+
+
+# ---------- an edit of a large workbook
+def test_after_an_edit_of_a_large_workbook_nobody_waits_for_its_logic_and_it_is_said(tmp_path, monkeypatch):
+    from engines.sheets import qa
+    p = tmp_path / "Model.xlsx"
+    assets().save(p)
+    old = p.read_bytes()
+    os.utime(p, (1, 1))
+    since = time.time() - 1
+    assets(note="Prepared for the board").save(p)
+    asked = []
+    monkeypatch.setattr(audit, "points", lambda *a, **k: asked.append(1) or ([], "", []))
+    monkeypatch.setattr(qa, "check", lambda *a, **k: {"issues": [], "stats": {"formulas": OF.EDIT_FORMULAS + 1}})
+    g = OF.Gate(tmp_path, since, request="Add a line for the board", before={"Model.xlsx"}, was=lambda q: old)
+    assert g.step("The line is in.") == "" and not asked
+    assert "large workbook" in g.note and "not at the logic of each formula" in g.note
+    monkeypatch.setattr(qa, "check", lambda *a, **k: {"issues": [], "stats": {"formulas": 20}})
+    g = OF.Gate(tmp_path, since, request="Add a line for the board", before={"Model.xlsx"}, was=lambda q: old)
+    assert g.step("The line is in.") == "" and asked and "large" not in g.note

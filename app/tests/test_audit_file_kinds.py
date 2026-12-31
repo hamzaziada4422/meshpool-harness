@@ -96,16 +96,11 @@ def test_a_file_that_was_never_calculated_has_no_old_values(tmp_path):
 
 
 # ---------------------------------------------------------------------------------------------------- outputs and inputs
-@pytest.mark.parametrize("make, sheet, cell, value, repair", [
-    (A.lender_case, "Summary", "B1", 214.3, "=Model!G10"), (A.small, "Summary", "B1", 25.1, "=Model!D7"), (lambda: A.bakery().wb, "Synthèse", "B1", 290, "='Modèle'!D7")])
-def test_an_output_typed_in_place_of_its_formula_is_found_with_the_link(make, sheet, cell, value, repair, tmp_path):
-    f = _said(_found(tmp_path, A.plant(make(), (sheet, cell, value))), sheet, cell)
-    assert A.same_formula(A.repaired(f), repair), f
-
-
-@pytest.mark.parametrize("make, sheet, cell", [(A.lender_case, "Summary", "B3"), (A.small, "Summary", "B1"), (lambda: A.clinic().wb, "الملخص", "B1")])
-def test_an_output_that_is_empty_is_found(make, sheet, cell, tmp_path):
-    _said(_found(tmp_path, A.plant(make(), (sheet, cell, None))), sheet, cell)
+@pytest.mark.parametrize("make, sheet, cell, value", [(A.lender_case, "Summary", "B1", 214.3), (A.small, "Summary", "B1", 25.1), (lambda: A.bakery().wb, "Synthèse", "B1", 290),
+                                                      (A.lender_case, "Summary", "B3", None), (A.small, "Summary", "B1", None), (lambda: A.clinic().wb, "الملخص", "B1", None)])
+def test_a_result_that_is_typed_or_empty_is_never_a_fault(make, sheet, cell, value, tmp_path):
+    """Only its name says that a formula belongs there, and a title was taken for a result in round 2."""
+    assert [f["message"] for f in A.at(_found(tmp_path, A.plant(make(), (sheet, cell, value))), sheet, cell) if f["level"] == "fault"] == []
 
 
 @pytest.mark.parametrize("make, sheet, cell, formula", [(A.lender_case, "Summary", "B1", "=Model!K40"), (A.small, "Summary", "B1", "=Model!D19"), (lambda: A.subscriptions().wb, "Results", "B1", "=Plan!G30")])
@@ -131,10 +126,17 @@ def _unused_rate_fr():
     return p.wb, "Hypothèses", "B4"
 
 
-@pytest.mark.parametrize("make", [_unused_capex, _unused_growth, _unused_rate_fr])
-def test_an_input_that_nothing_uses_is_found(make, tmp_path):
-    wb, sheet, cell = make()
+def test_an_input_that_nothing_uses_is_found(tmp_path):
+    wb, sheet, cell = _unused_capex()
     _said(_found(tmp_path, wb), sheet, cell)
+
+
+@pytest.mark.parametrize("make", [_unused_growth, _unused_rate_fr])
+def test_an_unused_input_among_three_is_no_fault(make, tmp_path):
+    """A block of three figures is too small to say that the others drive the model and this one doesn't. Its figure stands typed in the formulas, which
+    is no longer looked for: it found nothing in 586 files with a slip."""
+    wb, sheet, cell = make()
+    assert [f["message"] for f in A.at(_found(tmp_path, wb), sheet, cell) if f["level"] == "fault"] == []
 
 
 @pytest.mark.parametrize("make, sheet, cell, text, value", [
@@ -240,12 +242,6 @@ def _named_link():
     return A.plant(wb, ("Rooms", "B6", "=-B5*GroupWages"))
 
 
-def _typed_rate(cell, formula, start=A.bakery):
-    p = start()
-    p.m[p.cell(*cell)] = formula
-    return p
-
-
 OTHERS = {
     "hidden: a cost in a column of its own": (lambda: _hide(_warehouse(), "Costs", "D"), "Costs", [f"F{k}" for k in range(2, 8)], "question", ("Power", "column D"), None),
     "hidden: a row too low to be seen": (lambda: _hide(_warehouse(), "Costs", 4, height=True), "Costs", [f"{c}7" for c in "BCDEF"], "question", ("row 4", "40"), None),
@@ -256,28 +252,31 @@ OTHERS = {
     "link: a path on another disk": (lambda: A.plant(_fund(), ("Terms", "B2", "='C:\\Deals\\[Offer v3.xlsx]Price'!$B$2")), "Terms", ["B2"], None, ("Offer v3.xlsx", "Returns!B4"), None),
     "link: inside a longer formula": (lambda: A.plant(_hotel(), ("Rooms", "D3", "=SUM('[Airport 2026.xlsx]Q3'!B2:B9)/1000")), "Rooms", ["D3"], None, ("Airport 2026.xlsx",), None),
     "link: behind a name": (_named_link, "Rooms", ["B6"], None, ("Group wages 2026.xlsx",), None),
-    "output: typed with its year": (lambda: A.plant(_fund(), ("Returns", "B3", 6.4)), "Returns", ["B3"], None, ("6.4",), "=Flows!E2"),
-    "output: typed, a sum": (lambda: A.plant(_fund(), ("Returns", "B4", 25)), "Returns", ["B4"], None, ("25",), "=SUM(Flows!B6:E6)"),
-    "output: typed, Arabic, a year in each row": (lambda: A.plant(A.clinic().wb, ("الملخص", "B1", 19)), "الملخص", ["B1"], None, ("19",), ""),
-    "output: typed under the table": (lambda: A.plant(_one_sheet(), ("Deal", "B13", 24.9)), "Deal", ["B13"], None, ("24.9",), "=E7"),
-    "output: a sum typed under the table": (lambda: A.plant(_one_sheet(), ("Deal", "B14", 70)), "Deal", ["B14"], None, ("70",), "=SUM(B9:E9)"),
-    "output: empty": (lambda: A.plant(_fund(), ("Returns", "B6", None)), "Returns", ["B6"], None, ("Flows!E5",), "=Flows!E5"),
     "output: takes the row below the last": (lambda: A.plant(_hotel(), ("Report", "B2", "=SUM(Rooms!B9:E9)")), "Report", ["B2"], None, ("Rooms!B9:E9",), None),
-    "output: takes the column beside the last": (lambda: A.plant(_fund(), ("Returns", "B2", "=Flows!F6")), "Returns", ["B2"], None, ("Flows!F6",), "=Flows!E6"),
-    "output: a sum over the years, by its words": (lambda: _with(_fund(), ("Returns", "A7", "Free cash flow, all years"), ("Returns", "B7", 25)), "Returns", ["B7"], None, ("25",), "=SUM(Flows!B6:E6)"),
-    "output: the lowest year is typed": (lambda: _with(_fund(), ("Returns", "A7", "Lowest free cash flow"), ("Returns", "B7", 3)), "Returns", ["B7"], None, ("lowest",), "=MIN(Flows!B6:E6)"),
-    "output: the only one, typed": (lambda: A.plant(A.small(), ("Summary", "B1", 33)), "Summary", ["B1"], None, ("33",), None),
-    "input: a figure no word leads to": (lambda: _with(_fund(), ("Terms", "A9", "Survey"), ("Terms", "B9", 0.0575), ("Flows", "C9", "=C6*0.0575")), "Terms", ["B9"], "question", ("0.0575",), None),
-    "input: the rate is typed in one formula": (lambda: _every_year(A.subscriptions(), "tax"), "Drivers", ["B4"], "fault", ("typed in it instead",), None),
-    "input: a growth is typed as 4%": (lambda: _every_year(A.clinic(), "revenue"), "المدخلات", ["B2"], "fault", (), None),
+    "output: takes the column beside the last": (lambda: A.plant(_fund(), ("Returns", "B2", "=Flows!F6")), "Returns", ["B2"], None, ("Flows!F6",), None),
     "text: a comma before the cents": (lambda: A.plant(_fund(), ("Terms", "B6", "60,00")), "Terms", ["B6"], "fault", ("60,00",), 60),
     "text: a German amount": (lambda: A.plant(_fund(), ("Terms", "B2", "1.100,5")), "Terms", ["B2"], "fault", ("1.100,5",), 1100.5),
     "text: handed on by an IF": (lambda: _with(_fund(), ("Terms", "B9", "=IF(B2>0,B6,0)"), ("Terms", "B6", "60 "), ("Flows", "B9", "=Terms!B9*2")), "Terms", ["B6"], "fault", ("60 ",), 60),
     "text: Arabic digits": (lambda: A.plant(A.clinic().wb, ("المدخلات", "B4", "٠٫٢")), "المدخلات", ["B4"], "fault", ("٠٫٢",), 0.2),
     "text: with its currency": (lambda: A.plant(_fund(), ("Terms", "B6", "€ 60")), "Terms", ["B6"], "fault", ("€ 60",), 60),
     "circle: two sheets": (lambda: _iterate(A.plant(_fund(), ("Terms", "B6", "=Returns!B3*8"), ("Flows", "B2", "=6+Terms!B6*0.001"))), "Terms", ["B6"], "question", ("Flows",), None),
-    "circle: a total that adds itself": (lambda: _iterate(A.plant(_warehouse(), ("Costs", "C7", "=SUM(C2:C7)"))), "Costs", ["C7"], "question", ("refers back to itself",), "=SUM(C2:C6)"),
+    "circle: a total that adds itself": (lambda: _iterate(A.plant(_warehouse(), ("Costs", "C7", "=SUM(C2:C7)"))), "Costs", ["C7"], "question", ("refers back to itself",), None),
     "circle: iteration is off": (lambda: A.plant(_warehouse(), ("Costs", "C7", "=SUM(C2:C7)")), "Costs", ["C7"], "fault", ("refers back to itself",), "=SUM(C2:C6)"),
+}
+# a typed or empty figure of which only the name, or its size, says what belongs there: rules taken out
+ONLY_A_NAME = {
+    "output: typed with its year": (lambda: A.plant(_fund(), ("Returns", "B3", 6.4)), "Returns", ["B3"]),
+    "output: typed, a sum": (lambda: A.plant(_fund(), ("Returns", "B4", 25)), "Returns", ["B4"]),
+    "output: typed, Arabic, a year in each row": (lambda: A.plant(A.clinic().wb, ("الملخص", "B1", 19)), "الملخص", ["B1"]),
+    "output: typed under the table": (lambda: A.plant(_one_sheet(), ("Deal", "B13", 24.9)), "Deal", ["B13"]),
+    "output: a sum typed under the table": (lambda: A.plant(_one_sheet(), ("Deal", "B14", 70)), "Deal", ["B14"]),
+    "output: empty": (lambda: A.plant(_fund(), ("Returns", "B6", None)), "Returns", ["B6"]),
+    "output: a sum over the years, by its words": (lambda: _with(_fund(), ("Returns", "A7", "Free cash flow, all years"), ("Returns", "B7", 25)), "Returns", ["B7"]),
+    "output: the lowest year is typed": (lambda: _with(_fund(), ("Returns", "A7", "Lowest free cash flow"), ("Returns", "B7", 3)), "Returns", ["B7"]),
+    "output: the only one, typed": (lambda: A.plant(A.small(), ("Summary", "B1", 33)), "Summary", ["B1"]),
+    "input: a figure no word leads to": (lambda: _with(_fund(), ("Terms", "A9", "Survey"), ("Terms", "B9", 0.0575), ("Flows", "C9", "=C6*0.0575")), "Terms", ["B9"]),
+    "input: the rate is typed in one formula": (lambda: _every_year(A.subscriptions(), "tax"), "Drivers", ["B4"]),
+    "input: a growth is typed as 4%": (lambda: _every_year(A.clinic(), "revenue"), "المدخلات", ["B2"]),
 }
 
 
@@ -298,6 +297,12 @@ def test_the_kinds_are_found_in_files_built_otherwise(name, tmp_path):
         assert A.same_formula(A.repaired(f), repair), f
 
 
+@pytest.mark.parametrize("name", ONLY_A_NAME)
+def test_what_only_a_name_or_a_size_shows_is_never_a_fault(name, tmp_path):
+    make, sheet, cells = ONLY_A_NAME[name]
+    assert [f["message"] for f in A.at(_found(tmp_path, make()), sheet, *cells) if f["level"] == "fault"] == []
+
+
 def test_a_hidden_row_is_asked_about_once(tmp_path):
     wb = _hide(_hotel(), "Rooms", 3)
     found = _found(tmp_path, wb)
@@ -308,15 +313,6 @@ def test_a_whole_row_of_numbers_stored_as_text_is_one_finding(tmp_path):
     wb = A.plant(_one_sheet(), *[("Deal", f"{c}10", v) for c, v in zip("BCDE", ("0.5", "1.5", "2.5", "3.5"))], ("Deal", "A10", "Years to the middle of the period"), *[("Deal", f"{c}11", f"={c}9/(1+$B$2)^{c}10") for c in "BCDE"], ("Deal", "A11", "Value today"))
     found = [f for f in _found(tmp_path, wb) if f["rule"] == "text_number"]
     assert [f["where"] for f in found] == ["Deal!B10"] and "up to E10" in found[0]["message"]
-
-
-def test_one_formula_with_the_figure_of_an_unused_input_gets_its_repair(tmp_path):
-    p = _typed_rate(("tax", 1), "", A.bakery)
-    q = p._q(p.w["inputs"])
-    for k in range(p.n):
-        p.m[p.cell("tax", k)] = f"=-{p.cell('total', k)}*0.25" if k == 0 else f"={p.cell('tax', 0)}*{p.cell('total', k)}/{p.cell('total', 0)}"
-    f = _said(_found(tmp_path, p.wb), "Hypothèses", "B4", level=("fault",))
-    assert f["fix"] == {"cell": f"Modèle!{p.cell('tax', 0)}", "formula": f"=-{p.cell('total', 0)}*{q}$B$4"}
 
 
 # ---------------------------------------------------------------------------------------------------- right files with something like it

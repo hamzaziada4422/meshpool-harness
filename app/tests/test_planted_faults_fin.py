@@ -74,16 +74,17 @@ def test_other_kinds_of_model_good_and_with_one_fault(group, tmp_path):
 
     from engines.sheets import shake
     from engines.sheets.graph import Book
-    out, asked = {}, {}
+    out, asked, told = {}, {}, {}
     for n, (m, f, _) in enumerate(jobs):
         p = tmp_path / "calc" / f"Model_{n:03d}.xlsx"
         r = O.check_file(p.parent, p.name, render=False, request="Build the model")
         assert not r["error"], (m, f, r["error"])
         out[m, f] = [x["message"] for x in r["fails"] if x["scope"] == "content"]
+        told[m, f] = [x["message"] for x in r["tell"] if x["scope"] == "content"]
         if not f or f in ASKED:
             asked[m, f] = [x["message"] for x in shake.questions(Book(load_workbook(p), load_workbook(p, data_only=True)))]
     assert {m: out[m, ""] + asked[m, ""] for m in mine if out[m, ""] or asked[m, ""]} == {}
-    missed = [f for m, f in out if f and f not in NOT_BY_CODE and not any(w in x for x in (asked if f in ASKED else out)[m, f] for w in F.FAULTS[f][2])]
+    missed = [f for m, f in out if f and f not in NOT_BY_CODE and not any(w in x for x in (told if f in BESIDE else asked if f in ASKED else out)[m, f] for w in F.FAULTS[f][2])]
     assert missed == []
 
 
@@ -98,6 +99,9 @@ ASKED = (
     "solar: a year's interest each half-year", "solar: cover ignores the repayment", "solar: limit compared the wrong way",
     "merger: interest raises the profit", "merger: synergies left out of the sum", "mine: royalty adds money", "fr cash: payments added",
 )
+# One cell beside it is worked out in another way, or every total leaves out a line that nothing reads, and that is all the file shows: told as a question
+# since round 2 of the reviews, where the same sign stood in right workbooks. So is a figure 100 or 1,000 times its neighbours, since the last check of 31 Dec 2026.
+BESIDE = ("dcf: net debt in thousands", "price: volume rises with the price", "mine: price in one year in cents", "merger: shares divided by the wrong price", "mine: closure never counted", "ar hotel: the return leaves out the sale")
 # what needs somebody who knows finance: the second reader finds it or nobody does
 NOT_BY_CODE = (
     "group: Europe at the closing rate", "dcf: tax on EBITDA", "bond: factor turned round", "cap: the round counted as cash",
