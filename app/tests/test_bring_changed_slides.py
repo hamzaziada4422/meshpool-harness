@@ -321,24 +321,119 @@ def test_a_comment_with_notes_and_words_of_the_person(proj):
     assert "name it to the user: 1 comment." in said and _notes(proj)[2] == NOTE, said
 
 
-def test_a_hidden_slide_stays_hidden(proj):
+def _hide(proj, *which, show="0"):
+    prs = Presentation(str(proj / "deck.pptx"))
+    for n in which:
+        prs.slides[n - 1]._element.set("show", show)
+    prs.save(str(proj / "deck.pptx"))
+
+
+def _all_text(pdf) -> str:
+    """Everything a PDF says, also in an object that no page uses: a hidden slide must not be found in the file."""
+    from pypdf import PdfReader
+    from pypdf.generic import StreamObject
+    r, out = PdfReader(str(pdf)), []
+    for n in {n for gen in r.xref.values() for n in gen} | set(r.xref_objStm):
+        x = r.get_object(n)
+        out.append(repr(x) + (x.get_data().decode("latin-1") if isinstance(x, StreamObject) and "/Length1" not in x and x.get("/Subtype") != "/Image" else ""))
+    return "".join(out)
+
+
+def _right_pages(proj, said, hidden):
+    """The PDF has a page for each slide that is shown, in their order, and says so; the deck still has the hidden ones."""
+    slides, pages = list(Presentation(str(proj / "deck.pptx")).slides), _pdf(proj / "deck (updated).pdf")
+    assert [i for i, s in enumerate(slides, 1) if s._element.get("show") == "0"] == hidden
+    shown = [s for i, s in enumerate(slides, 1) if i not in hidden]
+    assert len(pages) == len(shown), said
+    for s, page in zip(shown, pages):
+        assert all(w in page for w in DA._texts(s)), (DA._texts(s), page)
+    assert (f"hidden in the deck, so they are not in the PDF: {_numbers(hidden)}." in said) if hidden else "hidden in the deck" not in said, said
+    assert "is not right" not in said and "not all as they were" not in said and "not good yet" not in said, said
+
+
+def _numbers(which) -> str:
+    from meshpool_harness import pdf_deck as PD
+    return PD._pages(which)
+
+
+@pytest.mark.parametrize("hidden, then", [([1], [1]), ([3], [3]), ([7], [8]), ([2, 5], [2, 5]), ([1, 7], [1, 8])])
+def test_a_hidden_slide_is_not_in_the_pdf_and_the_others_keep_their_pages(proj, hidden, then):
+    """LibreOffice left it out of what was compared: the new slide was looked at on the wrong page and every page was drawn again. Slides 4 and 6 were added."""
+    _add({**A, "after": 3}, {**B, "after": 4}, name="deck.pdf")
+    _hide(proj, *hidden)
+    said = _add({"title": "Cash is enough", "body": ["Until the summer"], "after": 6})      # 7 of 8
+    _right_pages(proj, said, then)
+    assert "drawn again" not in said and "On the other slides only the page numbers changed." in said, said
+    said = _add({**F, "slide": 4})                                         # made again beside hidden ones, against the PDF without them
+    _right_pages(proj, said, then)
+    assert "drawn again" not in said and "The other slides are as they were." in said, said
+    n = next(n for n in (3, 5, 1) if n not in then)
+    was = next(r.text for x in Presentation(str(proj / "deck.pptx")).slides[n - 1].shapes if x.has_text_frame for p in x.text_frame.paragraphs for r in p.runs if len(r.text) > 8)
+    _edit(proj, n, was, was + "s")
+    said = _add({**A, "slide": 4})
+    _right_pages(proj, said, then)
+    assert f"look different: {n}" in said and f"look different: {n}," not in said, said
+
+
+def test_a_slide_shown_again_is_in_the_pdf_again(proj):
+    _add({**A, "after": 3}, name="deck.pdf")
+    _hide(proj, 2, 4)
+    _right_pages(proj, _add({**B, "after": 6}), [2, 4])
+    _hide(proj, 2, 4, show="1")
+    said = _add({**F, "slide": 4})
+    _right_pages(proj, said, [])
+    assert "look different: 2." in said, said
+
+
+def test_a_hidden_slide_stays_hidden_when_it_is_made_again(proj):
     _add({**A, "after": 2}, name="deck.pdf")
-    _tie(proj, 3, lambda p, s: s._element.set("show", "0"))
+    _hide(proj, 3)
     for title in ("FX moved little", "FX hardly moved"):
         said = _add({**A, "title": title, "slide": 3})
-        assert "Gone from" not in said and [s._element.get("show") for s in Presentation(str(proj / "deck.pptx")).slides] == [None, None, "0", None, None, None], said
-        pages = _pdf(proj / "deck (updated).pdf")
-        assert len(pages) == 6 and title in pages[2] and "drawn again" not in said and "pages of the PDF like the others: 3." in said, "LibreOffice leaves it out: " + said
+        _right_pages(proj, said, [3])
+        assert "Gone from" not in said and "drawn again" not in said and "The slide is finished" in said, said
+        said = _all_text(proj / "deck (updated).pdf")
+        assert title not in said and "48 to 50" not in said
 
 
-def test_a_hidden_page_does_not_move_the_pages_behind_it(proj):
-    """The new slide was looked at on the wrong page, and all pages of the person's PDF were drawn again without a word."""
-    assert not O.convert_document("deck.pdf", "pptx")[1]
-    _tie(proj, 2, lambda p, s: s._element.set("show", "0"))
-    for new, at, many in (({**A, "after": 3}, 3, 6), ({**B, "after": 5}, 5, 7)):
-        said = _add(new)
-        pages = _pdf(proj / "deck (updated).pdf")
-        assert len(pages) == many and new["title"] in pages[at] and FULL[0] in pages[1] and "drawn again" not in said and "The slide is finished" in said, said
+def test_the_pdf_made_by_convert_document_is_matched_too(proj):
+    _add({**A, "after": 2}, name="deck.pdf")
+    _hide(proj, 4)
+    assert not O.convert_document("deck.pptx", "pdf")[1]
+    assert len(_pdf(proj / "deck (updated).pdf")) == 5
+    said = _add({**F, "slide": 3})
+    _right_pages(proj, said, [4])
+    assert "drawn again" not in said, said
+
+
+def test_nothing_of_a_hidden_page_stays_in_the_file(tmp_path):
+    """Its words, its bookmark, its named place and its field; what belongs to the other pages stays."""
+    from pypdf import PdfReader, PdfWriter
+    from pypdf.generic import NameObject, TextStringObject
+    from reportlab.pdfgen import canvas
+    c = canvas.Canvas(str(tmp_path / "a.pdf"), pagesize=(960, 540), pageCompression=0)
+    for i, name in enumerate(("Opening", "Secret", "Closing"), 1):
+        c.drawString(50, 300, f"{name} words")
+        c.bookmarkPage(f"{name}Place")
+        c.addOutlineEntry(f"{name} mark", f"{name}Place", 0)
+        c.bookmarkPage(f"{name}Under")
+        c.addOutlineEntry(f"{name} more", f"{name}Under", 1)
+        c.acroForm.textfield(name=f"{name}Field", value=f"{name} value", x=50, y=100)
+        c.linkRect("", "SecretPlace" if i == 1 else "ClosingPlace", (50, 50, 90, 90))
+        c.showPage()
+    c.save()
+    w = PdfWriter(clone_from=PdfReader(str(tmp_path / "a.pdf")))
+    for i, name in enumerate(("Opening", "Secret", "Closing")):      # a place with a name, and a bookmark that leads there by it
+        w.add_named_destination(f"{name}Named", i)
+        w.add_outline_item(title=f"{name} by name", page_number=i).get_object()[NameObject("/Dest")] = TextStringObject(f"{name}Named")
+    w.write(str(tmp_path / "a.pdf"))
+    assert _all_text(tmp_path / "a.pdf").count("Secret") > 7
+    assert DA.only_seen(tmp_path / "a.pdf", [2])
+    said = _all_text(tmp_path / "a.pdf")
+    assert "Secret" not in said and all(f"{a}{b}" in said for a in ("Opening", "Closing") for b in (" words", " mark", " more", " value", " by name", "Named")), said
+    r = PdfReader(str(tmp_path / "a.pdf"))
+    assert len(r.pages) == 2 and [r.get_destination_page_number(x) for x in r.outline if not isinstance(x, list)] == [0, 1, 0, 1]
+    assert not DA.only_seen(tmp_path / "a.pdf", [1, 2]) and not (tmp_path / "a.pdf").exists()
 
 
 def test_a_new_slide_takes_nothing_from_the_slide_beside_it(proj):

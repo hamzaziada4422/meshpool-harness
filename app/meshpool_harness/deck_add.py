@@ -26,6 +26,7 @@ from pptx.oxml.ns import qn
 K = 12700                                             # EMU in a point
 MARK = "added:"                                       # p:cSld name of a slide made here: added:<content>:<title>:<what stands under the title>
 PAGE = "page:"                                        # p:cSld name of a slide that is a page of the PDF: page:<what stands on it>
+UNSEEN = "-"                                          # in place of its words in the last PDF: the slide was hidden, so that PDF has no page for it
 # Both go on with |<its words when it was made>|<its words when the last PDF was made>, so a change of one letter is seen (_same, _unprinted).
 FROM = "meshpool-pdf:"                                # the deck's identifier: which PDF it was made from
 MOST = 12                                             # slides in one call
@@ -711,11 +712,10 @@ _BOTH = re.compile(r"\W*(\d+)\D{1,8}(\d+)\W*")
 _OF = frozenset("of outof from من منأصل مناصل از sur de von di da do van av af från fra z ze od из із з din από מתוך dari trên の".split())
 
 
-def _counts_pages(sign: str, after: str, sure: bool = True) -> bool:
+def _counts_pages(sign: str, after: str) -> bool:
     """Whether the figure between these two, behind a page number, says how many pages there are: "2 / 5", "2 of 5", "2 | 5", not "2 | 5 March 2026"
-    and not "2 Part 5". sure=False: with any word between them it may be so."""
-    word = "".join(sign.split())
-    return "/" in sign or (word.casefold() in _OF if sure else word.isalpha()) or not re.search(r"[^\W\d_]", sign) and not re.match(r"[\s.]*[^\W\d_]|\s*[./,-]\s*\d", after)
+    and not "2 Part 5"."""
+    return "/" in sign or "".join(sign.split()).casefold() in _OF or not re.search(r"[^\W\d_]", sign) and not re.match(r"[\s.]*[^\W\d_]|\s*[./,-]\s*\d", after)
 
 
 def _beside(u: Thing, page: list, total: int, side: str) -> Thing | None:
@@ -996,13 +996,14 @@ def _closing(look: Look) -> int:
     return 1 if few and _BYE.search(words.strip()) or not words and n - 1 not in look.ordinary and n - 2 in look.ordinary else 0
 
 
-def _model(look: Look, at: int) -> int | None:
-    """The slide to copy: an ordinary one with the whole frame, the closest before the new one."""
+def _model(look: Look, at: int, unseen: set = frozenset()) -> int | None:
+    """The slide to copy: an ordinary one with the whole frame, the closest before the new one; one without a page in the PDF only when there is no other."""
     if not look.ordinary:
         return None
     kept = {i: sum(t.keep for t in look.pages[i]) for i in look.ordinary}
     usual = statistics.median(kept.values())
     good = [i for i in look.ordinary if kept[i] >= usual] or look.ordinary
+    good = [i for i in good if i not in unseen] or good
     return min(good, key=lambda i: (abs(i - (at - 1)), i > at - 1))
 
 
@@ -1033,7 +1034,7 @@ class Added:
     lines: dict = field(default_factory=dict)         # new slide, from 1: the lines of the other slides that it has too
     models: dict = field(default_factory=dict)        # new slide, from 1: the slides, from 0, that it should look like
     grounds: set = field(default_factory=set)         # SHAPES, PICTURE, BARE: what the new slides stand on
-    hidden: list = field(default_factory=list)        # slides, from 1, that are hidden in the deck; the PDF has a page for each of them
+    hidden: list = field(default_factory=list)        # slides, from 1, that are hidden in the deck: only_seen takes their pages off
     off: list = field(default_factory=list)           # new slides, from 1, that don't look like the others or can't be read (check)
 
 
@@ -1077,6 +1078,7 @@ def put(deck: Path, items: list, loose: bytes = b"", ground: str = SHAPES, sourc
     ids = list(prs.slides._sldIdLst)
     whole = {id(x) for x, s in zip(ids, prs.slides) if _as_written(s)}
     changed = _unprinted(prs.slides, None if source[1] else page_no) if source else set()
+    unseen = {i for i, s in enumerate(prs.slides) if _name(s)[2] == UNSEEN} if source and source[1] else set()      # an empty page stands for it (every_page)
     old = {id(x): i for i, x in enumerate(ids)}       # where each slide stood
     page_of = {id(x): p for x, p in zip(ids, page_no) if p is not None}
     made, model_of, was_at, was_said, lines, grounds, gone, fresh, dropped = [], {}, {}, {}, {}, {}, [], {}, {}
@@ -1086,11 +1088,11 @@ def put(deck: Path, items: list, loose: bytes = b"", ground: str = SHAPES, sourc
         if it.only_goes:
             continue
         at = (it.after if it.after is not None else n - _closing(look) if same is None else same) or 1
-        model = _model(look, at)
+        model = _model(look, at, unseen)
         dress = _like(look, model)
         how = PICTURE if ground == SHAPES and model in look.borrowed and source else ground
         if how == PICTURE:
-            dress = _pictured(prs, source, page_no, look, model, dress, grounds) if source and model is not None else None
+            dress = _pictured(prs, source, page_no, look, model, dress, grounds, unseen) if source and model is not None else None
             if dress is None:
                 how, dress = BARE, _like(look, model)
         if how == BARE:
@@ -1307,12 +1309,12 @@ def _bare(look: Look) -> Look:
                    area=(L, 0.24 * H, R, min(B, 0.92 * H)), hues=[c for c in look.hues if contrast(c, "FFFFFF") >= 2])
 
 
-def _pictured(prs, source: tuple, page_no: list, look: Look, model: int, dress: Look, kept: dict) -> Look | None:
+def _pictured(prs, source: tuple, page_no: list, look: Look, model: int, dress: Look, kept: dict, unseen: set) -> Look | None:
     """The look with the colour the picture has where the content goes; the picture itself is put into kept."""
     if model not in kept:
         pdf, last = source
         from meshpool_harness import deck_ground
-        kept[model] = deck_ground.what_is_the_same(pdf, {i: i if last else page_no[i] for i in look.ordinary if last or page_no[i] is not None}, look, model)
+        kept[model] = deck_ground.what_is_the_same(pdf, {i: i if last else page_no[i] for i in look.ordinary if (i not in unseen if last else page_no[i] is not None)}, look, model)
     if kept[model] is None:
         return None
     ground = kept[model][1]
@@ -1966,7 +1968,7 @@ def remember(deck: Path, pdf_sha: str, made_sha: str = "", chat: str = "") -> No
     prs = Presentation(str(deck))
     for i, s in enumerate(prs.slides):                    # what this PDF shows, and what a new slide has on it
         mark, own, printed = _name(s)
-        s._element.cSld.set("name", f"{mark}|{own or (f'{_own(s)}.{_ties(s)}' if mark.startswith(MARK) else '')}|{_short(i, *_texts(s)) if made_sha else printed}")
+        s._element.cSld.set("name", f"{mark}|{own or (f'{_own(s)}.{_ties(s)}' if mark.startswith(MARK) else '')}|{(UNSEEN if _hidden(s) else _short(i, *_texts(s))) if made_sha else printed}")
     prs.save(str(deck))
     name, tag = "docProps/core.xml", "{http://purl.org/dc/elements/1.1/}identifier"
     data = Path(deck).read_bytes()
@@ -2007,6 +2009,126 @@ def _all_shown(deck, folder: Path) -> Path:
     folder.mkdir(exist_ok=True)
     prs.save(str(folder / Path(deck).name))
     return folder / Path(deck).name
+
+
+def every_page(pdf, deck, out: Path) -> Path:
+    """The PDF made last time with an empty page for each slide that was hidden then, so page and slide have one number again. Such a page is always
+    drawn from the deck (_unprinted). When the pages don't add up it is left as it is, and write_pdf sees that."""
+    from pptx import Presentation
+    from pypdf import PdfReader, PdfWriter
+    slides = list(Presentation(str(deck)).slides)
+    unseen = [i for i, s in enumerate(slides) if _name(s)[2] == UNSEEN]
+    if not unseen:
+        return Path(pdf)
+    r = PdfReader(str(pdf))
+    if len(r.pages) + len(unseen) != len(slides) or not r.pages:
+        return Path(pdf)
+    w, size = PdfWriter(clone_from=r), r.pages[0].mediabox
+    for i in unseen:
+        w.insert_blank_page(size.width, size.height, i)
+    with open(out, "wb") as fh:
+        w.write(fh)
+    return Path(out)
+
+
+def only_seen(pdf, hidden: list) -> bool:
+    """Take the pages of the hidden slides, from 1, off the PDF, with all that tells of them: their words and pictures, their bookmarks, their fields, and
+    the tags for reading aloud (of the whole file: they go by page). False, and no file, when no page would be left."""
+    import io
+
+    from pypdf import PdfReader, PdfWriter
+    from pypdf.generic import ArrayObject, NameObject, NullObject
+    w = PdfWriter(clone_from=PdfReader(str(pdf)))
+    if len(hidden) >= len(w.pages):
+        Path(pdf).unlink()
+        return False
+    root = w._root_object
+    for key in ("/StructTreeRoot", "/MarkInfo"):
+        root.pop(NameObject(key), None)
+    off = [w.pages[n - 1] for n in hidden]
+    fields = {getattr(a, "idnum", 0) for p in off for a in (p["/Annots"].get_object() if "/Annots" in p else [])}
+    form = root["/AcroForm"].get_object() if "/AcroForm" in root else {}
+    if "/Fields" in form:
+        form[NameObject("/Fields")] = ArrayObject(f for f in form["/Fields"].get_object() if getattr(f, "idnum", 0) not in fields)
+    for n in sorted(hidden, reverse=True):
+        w.remove_page(n - 1)
+    for p in off:
+        w._objects[p.indirect_reference.idnum - 1] = NullObject()      # what led there leads nowhere
+    _forget_places(root)
+    got, clean = io.BytesIO(), io.BytesIO()
+    w.write(got)
+    PdfWriter(clone_from=PdfReader(got)).write(clean)     # copies only what can be reached: nothing of these pages stays in the file
+    Path(pdf).write_bytes(clean.getvalue())
+    return True
+
+
+def _forget_places(root) -> None:
+    """Take out the bookmarks and the named places of a PDF that lead to a page which is no longer there."""
+    from pypdf.generic import ArrayObject, NameObject, NullObject, NumberObject
+    named: dict = {}
+
+    def solid(x):
+        x = x.get_object() if x is not None else None
+        return None if isinstance(x, NullObject) else x
+
+    def nowhere(to) -> bool:
+        to = solid(to)
+        if isinstance(to, (str, bytes)):
+            return named.get(str(to), False)
+        if isinstance(to, dict):
+            to = solid(to.get("/D"))
+        return isinstance(to, list) and bool(to) and solid(to[0]) is None
+
+    def places(node, deep=0) -> None:                 # a tree of [name, place, name, place, ...]
+        if (node := solid(node)) is None or deep > 20:
+            return
+        if (pairs := solid(node.get("/Names"))) is not None:
+            left = ArrayObject()
+            for k in range(0, len(pairs) - 1, 2):
+                named[str(solid(pairs[k]))] = gone = nowhere(pairs[k + 1])
+                left += [] if gone else pairs[k:k + 2]
+            node[NameObject("/Names")] = left
+        for kid in solid(node.get("/Kids")) or []:
+            places(kid, deep + 1)
+
+    def marks(parent, seen: set) -> list:
+        """The bookmarks under this one that stay; those under one that goes take its place."""
+        out, at = [], parent.raw_get("/First") if "/First" in parent else None
+        while at is not None and at.idnum not in seen:
+            seen.add(at.idnum)
+            one = at.get_object()
+            under, after = marks(one, seen), one.raw_get("/Next") if "/Next" in one else None
+            to = one.get("/Dest") if "/Dest" in one else (solid(one.get("/A")) or {}).get("/D")
+            if to is not None and nowhere(to):
+                out += under
+            else:
+                hang(one, under)
+                out.append(at)
+            at = after
+        return out
+
+    def hang(parent, kids: list) -> None:
+        for key in ("/First", "/Last", "/Count"):
+            was = parent.pop(NameObject(key), None)
+        if kids:
+            parent[NameObject("/First")], parent[NameObject("/Last")] = kids[0], kids[-1]
+            parent[NameObject("/Count")] = NumberObject(-len(kids) if was is not None and was < 0 else len(kids))
+        for k, x in enumerate(kids):
+            one = x.get_object()
+            one[NameObject("/Parent")] = parent.indirect_reference
+            for key, other in (("/Prev", kids[k - 1] if k else None), ("/Next", kids[k + 1] if k + 1 < len(kids) else None)):
+                one.pop(NameObject(key), None)
+                if other is not None:
+                    one[NameObject(key)] = other
+    if (old := solid(root.get("/Dests"))) is not None:
+        for k in list(old):
+            named[str(k)] = nowhere(old.raw_get(k))
+            if named[str(k)]:
+                old.pop(NameObject(k))
+    if (names := solid(root.get("/Names"))) is not None:
+        places(names.get("/Dests"))
+    if (top := solid(root.get("/Outlines"))) is not None:
+        hang(top, marks(top, set()))
 
 
 def reordered(pdf, order: list, out: Path) -> Path:
@@ -2249,7 +2371,7 @@ def totals_off(pdf, got: Added) -> list:
                 bits = re.split(r"(\d+)", " ".join(text.translate(_DIGITS).split()))      # words, figure, words, figure, words
                 for k in range(1, len(bits) - 2, 2):
                     a, sign, b, after = *bits[k:k + 3], "".join(bits[k + 3:])
-                    if len(re.sub(r"\W", "", sign)) <= 5 and (sign.strip() and _counts_pages(sign, after, sure=False) or re.match(r"\s*/", after) or re.search(r"/\s*$", bits[k - 1])):
+                    if len(re.sub(r"\W", "", sign)) <= 5 and (sign.strip() and _counts_pages(sign, after) or re.match(r"\s*/", after) or re.search(r"/\s*$", bits[k - 1])):
                         pairs |= {(int(a), int(b)), (int(b), int(a))}
             said.append(pairs)
     now = len(said)
