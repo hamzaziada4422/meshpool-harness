@@ -936,7 +936,8 @@ class GuardsMixin:
             looks[n] = max(0, looks.get(n, 0) + (1 if d == -1 else -1 if d == 2 else 0))
             row[n] = 0 if d == 2 else row.get(n, 0) + (d == 0)
             every[n] = 0 if n in text else every.get(n, 0) + 1
-            self.check_in.looked_at(n, every[n])
+            if getattr(self, "check_in", None):
+                self.check_in.looked_at(n, every[n])
             if not looks[n]:
                 told.pop(n, None)
         if g.get("hard_wrap"):
