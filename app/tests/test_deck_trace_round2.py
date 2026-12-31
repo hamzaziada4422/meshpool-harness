@@ -555,3 +555,25 @@ def test_the_right_total_is_not_blamed_for_a_wrong_row(here, nurses, wrong):
 def test_to_make_up_is_no_rise(here, say, state):
     t = _trace({"t.md": "Electric cars make up 18% of the fleet at the end of 2025, against 11% at the end of 2024.\n"}, ("words", [say]))
     assert [x.state for x in t.found] == [state], [(x.item.shown, x.state, x.why) for x in t.found]
+
+
+VISITS = {"sites.csv": "Site,Area,Year,Visits,Staff\nAshby,North,2024,18420,41\nAshby,North,2025,19360,43\nDunmore,South,2024,22750,52\nDunmore,South,2025,24180,55\nDunmore,East,2024,900,5\nDunmore,East,2025,950,5\nCorwen,West,2024,12110,29\nCorwen,West,2025,11870,28\n"}
+
+
+@pytest.mark.parametrize("say,state", [("Visits in Ashby rose by 940.", "traced"), ("Visits in Ashby rose by 490.", "wrong"), ("Visits in Corwen fell by 240.", "traced"), ("Corwen's visits fell by 2%.", "traced"),
+                                       ("Visits in Corwen fell by 420.", "wrong"), ("Visits in Dunmore rose by 1,430.", "untraced"), ("Visits in Ashby could rise by 490.", "untraced")])
+def test_a_change_from_a_list_with_a_row_for_each_year(here, say, state):
+    t = _trace(VISITS, ("words", [say]))
+    assert [x.state for x in t.found] == [state], [(x.item.shown, x.state, x.why) for x in t.found]
+
+
+PLAN = {"plan.md": "# Works plan\n\nThe bank asks for a net debt below 3.5x EBITDA; we stand at 2.6x.\n\nOn-time delivery is 88%, and it has to reach 94% by 2027.\n", "m.csv": "EUR k,2024,2025\nMilk,4120,4390\n"}
+
+
+@pytest.mark.parametrize("say,states", [
+    ("Net debt stands at 2.6x EBITDA.", ["traced"]), ("Net debt stands at 2.9x EBITDA, and the bank asks for less than 3.5x.", ["wrong", "untraced"]),
+    ("On-time delivery has to rise from 88% to 94%.", ["traced", "traced"]), ("On-time delivery has to rise from 83% to 94%.", ["wrong", "traced"]), ("On-time delivery is 94%.", ["wrong"]),
+])
+def test_what_a_plan_says_of_today_counts(here, say, states):
+    t = _trace(PLAN, ("words", [say]))
+    assert [x.state for x in t.found] == states, [(x.item.shown, x.state, x.why) for x in t.found]

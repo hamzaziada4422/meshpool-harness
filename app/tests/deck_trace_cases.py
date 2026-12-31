@@ -546,6 +546,53 @@ case("age_bands", "wholesale", "en", {
         ("table", "Receivables by age, EUR m", [["Age", "EUR m"], ["Not due", "27.5"], ["1-30 days", "8.0"], ["31-60 days", "3.8"], ["Over 60 days", "3.0"], ["Total", "42.3"]])])],
     [*swap(1, 0, ("1-30 days", "EUR m"), ("31-60 days", "EUR m"), "8.0", "3.8"), P("value", 1, 0, ("Not due", "EUR m"), "27.5", "25.7")])
 
+# ------------------------------------------------------------------ the kinds of deck that the second review found, on other companies
+
+case("dairy_halves", "food", "en", {
+    "months.csv": "EUR k,Jan 2025,Feb 2025,Mar 2025,Apr 2025,May 2025,Jun 2025\nMilk,4120,3980,4310,4275,4460,4390\nCheese,2210,2185,2340,2405,2380,2450\nButter,905,930,960,945,980,1010\n",
+    "plan.md": "# Dairy plan\n\nWe assume that milk prices rise 3% in 2026.\n\nThe bank asks for a net debt below 3.5x EBITDA; we stand at 2.6x.\n\nOn-time delivery is 88%, and it has to reach 94% by 2027.\n"},
+    [("Milk brought in most of the first half", [
+        ("table", "First half of 2025, EUR k", [["EUR k", "Q1 2025", "Q2 2025", "H1 2025"], ["Milk", "12,410", "13,125", "25,535"], ["Cheese", "6,735", "7,235", "13,970"], ["Butter", "2,795", "2,935", "5,730"]])]),
+     ("The balance sheet leaves room", [
+         ("words", ["**Debt:** net debt stands at 2.6x EBITDA, and the bank asks for less than 3.5x", "**Delivery:** on-time delivery has to rise from 88% to 94%",
+                    "**Prices:** we assume that milk prices rise 3% in 2026"])]),
+     ("Cheese kept growing through the spring", [
+         ("line", "Cheese, EUR k", ["Jan 2025", "Feb 2025", "Mar 2025", "Apr 2025", "May 2025", "Jun 2025"], {"Cheese": [2210, 2185, 2340, 2405, 2380, 2450]})])],
+    [P("value", 1, 0, ("Cheese", "Q2 2025"), "7,235", "7,325"), P("value", 1, 0, ("Milk", "H1 2025"), "25,535", "23,535"),
+     P("value", 2, 0, (), "at 2.6x", "at 2.9x", "2.6x"), P("value", 2, 0, (), "88%", "83%"),
+     P("value", 3, 0, ("Cheese", "Mar 2025"), 2340, 2430)], made="plain")
+
+case("clinic_groups", "health", "en", {
+    "sites.xlsx": Book({"Sites": [["Site", "Area", "Year", "Visits", "Fees (GBP k)", "Staff"],
+                                  ["Ashby", "North", 2024, 18420, 2310, 41], ["Ashby", "North", 2025, 19360, 2495, 43], ["Corwen", "West", 2024, 12110, 1540, 29], ["Corwen", "West", 2025, 11870, 1498, 28],
+                                  ["Dunmore", "South", 2024, 22750, 2980, 52], ["Dunmore", "South", 2025, 24180, 3215, 55]]}),
+    "accounts.csv": "GBP k,Budget 2025,Actual 2025\nFees,7000,7208\nPay,4650,4815\nSurplus / (deficit),310,-145\n"},
+    [("Good places to be treated", [
+        ("words", ["Visitors came back where the waiting was short"]),
+        ("table", "Where people go", [["Site", "Visits 2024", "Visits 2025", "Fees 2025, GBP k"], ["Ashby", "18,420", "19,360", "2,495"], ["Corwen", "12,110", "11,870", "1,498"], ["Dunmore", "22,750", "24,180", "3,215"]])]),
+     ("The year closed below the budget", [
+         ("words", ["The group closed 2025 with a deficit of GBP 145k", "Fees beat the budget by GBP 208k", "Pay came to GBP 4,815k", "Visits in Dunmore rose by 1,430"])]),
+     ("Dunmore brings in the most fees", [
+         ("bars", "Fees, GBP k", ["Ashby", "Corwen", "Dunmore"], {"2025": [2495, 1498, 3215]})])],
+    [P("value", 1, 1, ("Ashby", "Visits 2025"), "19,360", "19,630"), P("value", 1, 1, ("Dunmore", "Fees 2025, GBP k"), "3,215", "3,512"),
+     P("value", 2, 0, (), "GBP 145k", "GBP 154k", "145"), P("value", 2, 0, (), "GBP 208k", "GBP 280k"), P("value", 2, 0, (), "GBP 4,815k", "GBP 4,518k", "4815"),
+     P("value", 2, 0, (), "1,430", "1,340"), P("value", 3, 0, ("2025", "Corwen"), 1498, 1948)], made="plain")
+
+case("kantone_de", "banking", "de", {
+    "regions.xlsx": Book({"Network": [["Region", "Income 2024 (CHF k)", "Income 2025 (CHF k)", "Costs 2025 (CHF k)", "Cost/income 2025"],
+                                      ["Geneva", 96300, 98750, 61200, pct(.620)], ["Lucerne", 54200, 53100, 40250, pct(.758)], ["Basel", 71800, 74650, 47900, pct(.642)], ["Total", 222300, 226500, 149350, pct(.659)]]}),
+    "notes.md": "The board wants a cost/income ratio of 60% by 2028.\n"},
+    [("Genf und Basel tragen das Ergebnis", [
+        ("table", "Mio. CHF", [["Region", "Ertrag 2024", "Ertrag 2025", "Kosten 2025"], ["Genf", "96,3", "98,8", "61,2"], ["Luzern", "54,2", "53,1", "40,3"], ["Basel", "71,8", "74,7", "47,9"]])]),
+     ("Kein Standort erreicht das Ziel", [
+         ("bars", "Cost/income ratio by region against the goal, %", ["Geneva", "Lucerne", "Basel"], {"2025": [62.0, 75.8, 64.2], "Goal": [60, 60, 60]})]),
+     ("Der Ertrag je Region", [
+         ("table", "By region", [["Region", "Income, CHF m"], ["Geneva", "98.8"], ["Lucerne", "53.1"], ["Basel", "74.7"]]),
+         ("bars", "Share of income, 2025, %", ["Geneva", "Lucerne", "Basel"], {"2025": [44, 23, 33]})])],
+    [*swap(1, 0, ("Genf", "Ertrag 2025"), ("Basel", "Ertrag 2025"), "98,8", "74,7"), P("value", 2, 0, ("2025", "Basel"), 64.2, 46.2), P("value", 3, 0, ("Lucerne", "Income, CHF m"), "53.1", "51.3"),
+     P("value", 3, 1, ("2025", "Basel"), 33, 38)], made="plain")
+
+
 # ------------------------------------------------------------------ the files
 
 def write_files(folder, files):
