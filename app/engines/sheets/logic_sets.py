@@ -83,6 +83,8 @@ class Sets:
                     or self._made(row[after[0]]) != self._made(row[n[5]]):
                 continue
             q = row[after[0]]
+            if sum(_alone(y) is not None and _alone(y)[1:4] == n[1:4] and _alone(y)[5] != n[5] for y in b.by_sheet[x.sheet][x.r].values() if y.tree is not None):
+                continue                                           # a running total: its row ends one period further in every cell
             others = [_alone(y) for y in b.formulas if y.sheet == x.sheet and y.key != x.key and _alone(y) is not None and _alone(y)[1] == sh and _alone(y)[3] == n[3]]
             if any(m[5] == n[5] for m in others):
                 continue                                           # the others on this sheet end there as well

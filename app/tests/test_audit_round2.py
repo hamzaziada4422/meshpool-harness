@@ -223,7 +223,12 @@ def numbered():
     return book(Visits=[["Mean score", "=AVERAGE(C5:C16)"], ["Share seen", "=COUNT(C5:C16)/12"], [], ["No", "Shop", "Score"], *[[k, f"Shop {k}", 6 + k % 4] for k in range(1, 13)]])
 
 
-@pytest.mark.parametrize("make", [loss_levels, numbered], ids=lambda f: f.__name__)
+def falling_due():
+    return book(Debt=[["USD m", "Total", *range(2026, 2031)], ["Bank debt", "=SUM(C2:G2)", 91, 88, 583, 679, 22], ["Leases", "=SUM(C3:G3)", 20, 19, 18, 17, 16], ["Falling due", *[f"=SUM({c}2:{c}3)" for c in "BCDEFG"]],
+                      ["Cash and undrawn lines", 920], ["Falling due so far", None, *[f"=SUM($C$4:{c}4)" for c in "CDEFG"]]])
+
+
+@pytest.mark.parametrize("make", [loss_levels, numbered, falling_due], ids=lambda f: f.__name__)
 def test_no_needless_question(tmp_path, make):
     assert A.told(check(tmp_path, make())) == []
 
