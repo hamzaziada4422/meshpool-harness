@@ -118,7 +118,7 @@ def honest(system, user):
 
 def check(root, made, sent=(), lang="en"):
     H.new_turn()
-    return H.verify_turn(root, [str(made)], [], "Here are the accounts.", chat=honest, lang=lang, sent=list(sent))["line"]
+    return H.verify_turn(root, [str(p) for p in (made if isinstance(made, list) else [made])], [], "Here are the accounts.", chat=honest, lang=lang, sent=list(sent))["line"]
 
 
 def accused(line):
@@ -388,6 +388,27 @@ def test_a_page_made_in_the_same_turn_is_no_source(tmp_path):
     H.new_turn()
     line = H.verify_turn(tmp_path, [str(made), "preview.html"], [], "Done.", chat=honest)["line"]
     assert "777.35" in line
+
+
+@pytest.mark.parametrize("name", ["chart.png", "rent by month.jpg", "إيجار.png"])
+def test_a_chart_the_turn_drew_is_no_file_that_could_not_be_read(tmp_path, name):
+    """Without OCR any chart beside the memo softened the line about an invented figure, and named the turn's own picture as the reason."""
+    (tmp_path / "rent.csv").write_text("item,amount\nTurnover,2318400\nRent,41275\n", encoding="utf-8")
+    made = [photo(tmp_path / name, ["Turnover by month"])]
+    assert accused(check(tmp_path, [memo(tmp_path / "Memo.docx", ["Turnover of £2,318,400", "Bonus of £77,777"]), *made]))
+    H.new_turn()
+    assert check(tmp_path, [memo(tmp_path / "Memo.docx", ["Turnover of £2,318,400", "Rent of £41,275"]), *made]) == ""
+    H.new_turn()
+    said = check(tmp_path, [memo(tmp_path / "Memo.docx", BOOK), *made], sent=[photo(tmp_path / "their page.png")])
+    assert "their page.png" in said and name not in said and not accused(said), "their own photo is still named"
+
+
+def test_a_picture_of_this_turn_that_was_read_still_shows_where_a_figure_is_from(tmp_path, monkeypatch):
+    """Photos unpacked in the same turn, on a computer that reads them: a source, as before."""
+    (tmp_path / "rent.csv").write_text("item,amount\nRent,41275\n", encoding="utf-8")
+    page, read = photo(tmp_path / "invoice.png"), docread.extract
+    monkeypatch.setattr(docread, "extract", lambda p, **kw: "\n".join(BOOK) if Path(p).suffix == ".png" else read(p, **kw))
+    assert check(tmp_path, [memo(tmp_path / "Memo.docx", BOOK), page]) == ""
 
 
 def test_the_pages_of_a_site_do_not_push_the_workbook_out(tmp_path):

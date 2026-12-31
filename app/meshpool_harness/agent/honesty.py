@@ -453,6 +453,9 @@ def verify_turn(root: Path, files, messages: list, final: str, chat=None, lang: 
     work = ds + [Path(f) for f in files or [] if str(f).lower().endswith(MORE_EXT)]       # a page made on the way is no source
     sources = source_texts(root, work, messages, sent, missed) + _as_it_was(ds, before, missed) + wrote
     here = {Path(f).name for f in sent or []}
+    # a chart the turn drew is no file of theirs that could not be read; its words, where they were read, count as before
+    drawn = {Path(f).name for f in files or [] if str(f).lower().endswith((".png", ".jpg", ".jpeg"))} - here
+    missed = [n for n in missed if n not in drawn]
     if all(n == _PICTURE or n.lower().endswith(MORE_EXT) and n not in here for n in [n for n, _ in sources] + missed):
         sources = missed = []                                # a mail or a page alone starts no check
     res = blind_verify(figs, sources, chat, missed)
