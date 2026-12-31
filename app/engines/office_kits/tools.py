@@ -651,31 +651,26 @@ I = {"type": "integer"}
 N = {"type": "number"}
 B = {"type": "boolean"}
 TOOLS = {
-    "deck_profile": (deck_profile, "Profile a .pptx template or structure deck: every slide's shapes with ids, boxes, "
-                     "font sizes and text capacity, written to a JSON next to it.",
+    "deck_profile": (deck_profile, "Profile a .pptx template or structure deck: every slide's shapes with ids, boxes, font sizes and text capacity, in "
+                                   "a JSON file.",
                      {"path": S, "output": S}, ["path"]),
-    "deck_idmap": (deck_idmap, "Render one slide with every text, chart and table box labelled by shape id (a PNG).",
+    "deck_idmap": (deck_idmap, "A PNG of one slide with every text, chart and table box labelled by shape id.",
                    {"path": S, "slide": I, "output": S}, ["path", "slide"]),
-    "deck_structure": (deck_structure, "Keep, reorder and repeat the slides of a deck or template before filling: `order` is "
-                       "source slide numbers (\"1,2,5,5,11\"; a number twice is duplicated, unlisted slides are dropped). "
-                       "Makes a new file.", {"path": S, "order": S, "output": S}, ["path", "order"]),
-    "deck_fill": (deck_fill, "Write text, tables and chart data into existing shapes of a template deck by shape id, "
-                  "from a JSON spec; makes a new file and never changes the original. In the app, a deck this chat made "
-                  "(the slides engine's, or one this tool filled) is updated in place when `output` is left out or "
-                  "names the same file: no second copy.",
+    "deck_structure": (deck_structure, "Keep, reorder and repeat the slides of a deck or template before filling. `order`: source slide numbers, "
+                                       "1,2,5,5,11 (repeat to duplicate, leave out to drop). Makes a new file.", {"path": S, "order": S, "output": S}, ["path", "order"]),
+    "deck_fill": (deck_fill, "Write text, tables and chart data into shapes of a template deck by shape id, from a JSON spec; makes a new file. In the "
+                             "app, a deck this chat made (with make_deck or this tool) is updated in place, unless `output` names another file.",
                   {"path": S, "spec": S, "output": S}, ["path", "spec"]),
-    "deck_check": (deck_check, "Every kit check on a filled deck: text fit, sample text left over, theme/masters/layouts "
-                   "unchanged, overlaps, numbers, OOXML validity. `template` is the file it was filled from; "
-                   "`baseline` the unfilled structure deck (defaults to the template).",
+    "deck_check": (deck_check, "Check a filled deck: text fit, sample text left over, theme/masters/layouts unchanged, overlaps, numbers, OOXML "
+                               "validity. `template`: the file it was filled from; `baseline`: the unfilled structure deck (default: the template).",
                    {"path": S, "template": S, "baseline": S, "slides": S, "requested": S}, ["path"]),
-    "deck_search": (deck_search, "Search the house slide library (297 consulting slide parts) by text, category "
-                    "(chart, hierarchy_org, kpi_metrics, pyramid_funnel...) and scope (full_slide, partial_slide, shape).",
+    "deck_search": (deck_search, "Search the library of consulting slide parts by text, category (chart, hierarchy_org, kpi_metrics, pyramid_funnel...)"
+                                 " and scope (full_slide, partial_slide, shape).",
                     {"text": S, "category": S, "scope": S, "limit": I, "kb": S}, []),
-    "deck_place": (deck_place, "Place a library component (.pptx) into a box on a slide of a deck (inches); makes a "
-                   "new file.", {"path": S, "component": S, "slide": I, "x": N, "y": N, "w": N, "h": N,
+    "deck_place": (deck_place, "Place a library component (.pptx) in a box on a slide (inches); makes a new file.", {"path": S, "component": S, "slide": I, "x": N, "y": N, "w": N, "h": N,
                                  "output": S, "center": B}, ["path", "component", "slide", "x", "y", "w", "h"]),
-    "house_template": (house_template, "No template supplied: build a clean house template from the bundled neutral one, "
-                       "keeping the slides in `slides` (\"1,4,7\"), recolouring to `rehue` (hex) and swapping in `logo`.",
+    "house_template": (house_template, "No template supplied: make one from the bundled neutral template, keeping its `slides` (1,4,7), recoloured to "
+                                       "`rehue` (hex), with `logo`.",
                        {"slides": S, "output": S, "rehue": S, "logo": S, "logo_part": S, "palette": S, "source": S},
                        ["slides", "output"]),
     "excel_map": (excel_map, "Understand any workbook before changing or checking it. First in a few lines: what it is, where the answer is and what moves it "
@@ -705,6 +700,5 @@ TOOLS = {
 
 from engines.office_kits.route import office_find  # noqa: E402  (route reads TOOLS lazily)
 
-TOOLS["office_find"] = (office_find, "Start here for deck and workbook work: describe the task in a few words and get the route "
-                        "(tools in order), the skill to follow, the checks that must pass and the mistakes to avoid. A lookup "
-                        "table over the recipes, the skills and the tools.", {"query": S, "limit": I}, ["query"])
+TOOLS["office_find"] = (office_find, "Start here for deck and workbook work: describe the task in a few words and get the tools in order, the skill, "
+                                     "the checks that must pass and the mistakes to avoid.", {"query": S, "limit": I}, ["query"])
