@@ -3281,9 +3281,9 @@ class Page:
             nonlocal group
             line, wide, tall = _high(LABEL), b.w - 1, b.h - 1
             for _ in range(2):                               # the name of each axis takes room from the other axis
-                words = [_in_lines(t, LABEL, room) for t, room in zip(axes, (wide, tall))]
+                words = [_in_lines(t, LABEL, min(room, 0.76 * side)) for t, room, side in zip(axes, (wide, tall), (b.w, b.h))]      # LibreOffice breaks a longer line itself
                 left = max(0.51, max(_wide(t, LABEL) for t in ticks[1]) + 0.12 + (len(words[1]) * line + 0.08 if words[1] else 0))
-                foot = line + 0.1 + (len(words[0]) * line + 0.04 if words[0] else 0)
+                foot = line + 0.1 + (len(words[0]) * line + 0.13 if words[0] else 0)
                 edge, over = max(0.12, _wide(ticks[0][-1], LABEL) / 2), max(0.1, line / 2)
                 wide, tall = b.w - left - edge, max(0.6, b.h - foot - over)
             _pin(ch, left / b.w, over / b.h, wide / b.w, tall / b.h)
@@ -3292,7 +3292,7 @@ class Page:
                     size = max(_wide(t, LABEL) for t in lines)
                     if len(lines) > 2 or size > room + 0.05:
                         self.fault(f'the name of an axis, "{_one_line(axes[k])[:60]}", is longer than the axis: shorten it')
-                    spot = (0.0, over + (tall - size) / 2) if k else (left + (wide - size) / 2, b.h - len(lines) * line)
+                    spot = (0.0, over + (tall - size) / 2) if k else (left + (wide - size) / 2, b.h - len(lines) * line - 0.12)          # over the edge by a hair, and LibreOffice squeezes the whole chart
                     _axis_name(ax, lines, k == 1, max(0.0, spot[0] / b.w), max(0.0, spot[1] / b.h), self.deck.rtl)
             spots = [tuple((p[k] - low) / (high - low) * room for k, ((low, high), room) in enumerate(zip(ends, (wide, tall)))) for p in at]
             largest = max(p[-1] for p in at)

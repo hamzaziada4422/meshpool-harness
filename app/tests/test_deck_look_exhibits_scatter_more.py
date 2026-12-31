@@ -2,7 +2,7 @@
 import pytest
 from pptx.oxml.ns import qn
 
-from deck_look import (NUMBER, charts, circles, drawn_right, faint, items, named, off_the_page, opened, right, save, series_name,
+from deck_look import (NUMBER, charts, circles, drawn_right, faint, items, named, off_the_page, opened, pinned, right, save, series_name,
                        series_xml, shapes, val, words_over_words, workbook)
 from test_deck_look_exhibits_scatter import CORNERS, SITES, _apart, _cloud, _full, _points, _prs, _scatter
 from deck import Deck
@@ -68,6 +68,28 @@ def test_points_of_any_size_stand_on_the_chart(tmp_path, points, corners):
     slide = opened(tmp_path / "z.pptx").slides[0]
     frame = named(slide, "Chart")[0]
     assert _full(faults) == [] and all(frame.x <= x <= frame.r and frame.y <= y <= frame.b for _, x, y, *_ in _points(slide)) and _apart(slide) == []
+
+
+@pytest.mark.parametrize("look", LOOKS[:3], ids=LOOK_IDS[:3])
+@pytest.mark.parametrize("x", ["Ease, 0 to 10", "How easily each site can be moved to the new building in the first half of next year, as seen by the people who work there, 0 to 10"], ids=["one line", "two lines"])
+def test_the_drawn_chart_keeps_the_height_of_its_plot(tmp_path, look, x):
+    """The name of the lower axis hung over the edge of the chart by 0.09 in. LibreOffice then drew the whole chart lower than it is, and the points stood off the lines behind it."""
+    import subprocess
+
+    from PIL import Image
+    d = Deck(**look)
+    p = d.page("Hull and York save most and are easy to move", source="Site visits, May 2026")
+    p.scatter(p.body.cols(1, 1)[0] if len(x) > 20 and not look.get("paper") else p.body, SITES, title="Saving by ease", x=x, y="Saving, EUR m", corners=CORNERS)
+    save(d, tmp_path / "h.pptx")
+    slide = opened(tmp_path / "h.pptx").slides[0]
+    subprocess.run(["soffice", f"-env:UserInstallation=file://{tmp_path}/lo", "--headless", "--convert-to", "pdf", "--outdir", str(tmp_path), str(tmp_path / "h.pptx")], check=True, capture_output=True, timeout=80)
+    subprocess.run(["pdftoppm", "-r", "200", "-png", "-singlefile", str(tmp_path / "h.pdf"), str(tmp_path / "h")], check=True, timeout=40)
+    im, frame = Image.open(tmp_path / "h.png").convert("L"), named(slide, "Chart")[0]
+    px, py, pw, ph = pinned(charts(slide)[0])
+    across = [int(200 * (frame.x + frame.w * (px + pw * at))) for at in (0.03, 0.47, 0.53, 0.97)]
+    drawn = [y / 200 for y in range(int(200 * frame.y), int(200 * frame.b)) if all(im.getpixel((c, y)) < 215 for c in across)]
+    want = frame.y + frame.h * (py + ph)
+    assert drawn and abs(max(drawn) - want) < 0.03, (max(drawn, default=0), want)
 
 
 def test_marked_points_at_one_place_show_both_numbers(tmp_path):
