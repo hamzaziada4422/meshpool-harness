@@ -166,7 +166,7 @@ class _Src:
         return self.how in ("given", "sent", "made")
 
     def said(self, mod):
-        kind = {"chat": "chat", "web": "web", "ocr": "ocr", "made": "made"}.get(self.how, "file")
+        kind = {"chat": "chat", "web": "web", "ocr": "ocr", "made": "made", "folder": "folder"}.get(self.how, "file")
         return mod._Source(self.name, "" if self.text is not None else str(self.path), self.text, self.accuse, kind)
 
 
@@ -469,6 +469,10 @@ def _trace_deck(mod, prs, got: _Found):
             tr.unread = [u for u in tr.unread if u[0] not in gone]
         by = {s.name: s for s in srcs}
         unread += [(n, why, bool(by.get(n) and by[n].named)) for n, why in tr.unread]
+        if any(named and "proves nothing" not in why for _, why, named in unread):
+            for x in tr.wrong:                                 # what a file that nobody here could read says of it is not known
+                if x.by in ("source", "rule"):
+                    mod._take_back(x, x.fact)
         return tr, srcs, unread
     finally:
         _MEMO.read = None

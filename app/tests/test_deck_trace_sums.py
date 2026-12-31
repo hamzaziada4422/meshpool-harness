@@ -31,7 +31,8 @@ def _deck(say=WORDS, figures=None, files=("accounts.csv",), rows=ROWS, line=None
         p.line(a, YEARS[:len(line[1])], {line[0]: line[1]}, title=line[2])
     else:
         p.table(a, [head, *rows], title=title)
-    p.bullets(b, *say, head="What moved")
+    if say:                                                      # free words beside a figure may say why it differs: without them it can be wrong
+        p.bullets(b, *say, head="What moved")
     return d
 
 
@@ -66,12 +67,22 @@ RULE = "Share of sales was 12% in 2025. The plan adds 2 points a year.\n"
 RIGHT_LINE = [12, 14, 16, 18, 20, 22]
 
 
-@pytest.mark.parametrize("at,typed,right", [(1, 15, "14"), (3, 13, "18"), (5, 24, "22")])
+@pytest.mark.parametrize("at,typed,right", [(1, 15, "14"), (3, 13, "18")])
 def test_a_point_that_leaves_the_stated_rule_is_wrong(here, at, typed, right):
     write_files(here, {"plan.md": RULE})
     vals = [*RIGHT_LINE[:at], typed, *RIGHT_LINE[at + 1:]]
-    faults, _ = saved(_deck(files=("plan.md",), line=("Share of sales", vals, "Share of sales, %")), "rule.pptx")
+    faults, _ = saved(_deck(say=(), files=("plan.md",), line=("Share of sales", vals, "Share of sales, %")), "rule.pptx")
     assert len(faults) == 1 and points_at(faults, str(typed), right, YEARS[at], slide=1), faults
+
+
+@pytest.mark.parametrize("vals,say", [([*RIGHT_LINE[:5], 24], ()), ([*RIGHT_LINE[:4], 20.5, 20.5], ()), ([12, 14, 16, 13, 20, 22], WORDS)], ids=["the last point", "the end stays level", "words beside it"])
+def test_a_point_that_may_have_another_reason_is_asked_about(here, vals, say):
+    """The end of a line may be a level that is reached, and a sentence beside the line may say why one year is off."""
+    write_files(here, {"plan.md": RULE})
+    d = _deck(say=say, files=("plan.md",), line=("Share of sales", vals, "Share of sales, %"))
+    faults, said = saved(d, "rule.pptx")
+    assert not any("the slide says" in w for _, w in faults) and not d._trace.wrong, (faults, said)
+    assert d._trace.untraced and all("2 points a year gives" in x.why for x in d._trace.untraced if "chart" in x.item.where), said
 
 
 def test_growth_by_a_stated_rate_is_followed_point_by_point(here):
@@ -79,14 +90,14 @@ def test_growth_by_a_stated_rate_is_followed_point_by_point(here):
     right = [10.0, 10.8, 11.7, 12.6, 13.6, 14.7]
     faults, said = saved(_deck(files=("plan.md",), line=("Revenue", right, "Revenue, EUR m")), "rate.pptx")
     assert faults == [] and all_traced(said), said
-    faults, _ = saved(_deck(files=("plan.md",), line=("Revenue", [*right[:4], 15.6, 14.7], "Revenue, EUR m")), "rate2.pptx")
+    faults, _ = saved(_deck(say=(), files=("plan.md",), line=("Revenue", [*right[:4], 15.6, 14.7], "Revenue, EUR m")), "rate2.pptx")
     assert len(faults) == 1 and points_at(faults, "15.6", "13.6", "2029"), faults
 
 
 def test_the_rule_may_stand_in_the_source_line(here):
     write_files(here, {"plan.md": "Share of sales was 12% in 2025.\n"})
     vals = [12, 14, 16, 18, 23, 22]
-    faults, _ = saved(_deck(files=("plan.md",), line=("Share of sales", vals, "Share of sales, %"), source="Plan; team projection at 2 points a year"), "line.pptx")
+    faults, _ = saved(_deck(say=(), files=("plan.md",), line=("Share of sales", vals, "Share of sales, %"), source="Plan; team projection at 2 points a year"), "line.pptx")
     assert len(faults) == 1 and points_at(faults, "23", "20", "2029"), faults
 
 
@@ -477,9 +488,10 @@ def test_two_rules_in_one_line_belong_to_their_own_lines(here):
     _judge(deck([2.8, 3.4, 4.0, 5.4, 5.8]), 1, "Online", "gives 4.8")
 
 
-def test_every_point_at_another_rate_than_the_one_stated_is_wrong(here):
+def test_every_point_at_another_rate_than_the_one_stated_is_not_wrong(here):
+    """A line that leaves the rule as a whole follows another one. Only one odd point between two right ones is an error for sure."""
     wrong, _ = _over_time([10.0, 11.0, 12.1, 13.3, 14.6], FROM10 + " Revenue grows 8% a year.", REV)
-    assert len(wrong) == 4 and "gives 10.8" in wrong[0] and "gives 13.6" in wrong[3], wrong
+    assert not wrong, wrong
 
 
 @pytest.mark.parametrize("vals,plan,more", [

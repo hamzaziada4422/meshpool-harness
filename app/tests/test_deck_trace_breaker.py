@@ -23,7 +23,7 @@ def _trace(files, part, title="How the year went"):
     """The trace of one slide by hand. part: ("words", [..]), ("table", title, rows) or ("line" | "bars", title, names, series)."""
     from pptx import Presentation
     K.write_files(os.getcwd(), files)
-    path = K.make(K.Case("one", "", "", {}, [(title, [part])], made="plain", source="Files of the person"), os.getcwd())
+    path = K.make(K.Case("one", "", "", {}, [(title, [part])], made="plain", source="Company figures"), os.getcwd())
     with D._books_open():
         return D._trace(Presentation(str(path)), [D._Source(n, n) for n in files], ())
 
@@ -142,7 +142,7 @@ def _pages(files, pages):
     """The trace of a whole deck by hand."""
     from pptx import Presentation
     K.write_files(os.getcwd(), files)
-    path = K.make(K.Case("many", "", "", {}, pages, made="plain", source="Files of the person"), os.getcwd())
+    path = K.make(K.Case("many", "", "", {}, pages, made="plain", source="Company figures"), os.getcwd())
     with D._books_open():
         return D._trace(Presentation(str(path)), [D._Source(n, n) for n in files], ())
 
@@ -354,7 +354,7 @@ def test_a_figure_by_name_with_its_sum_is_no_fault(here, files, sums, say):
     d = Deck()
     d.given(*files)
     d.figures(sums)
-    p = d.page("What the year brought", source="Files of the person")
+    p = d.page("What the year brought", source="Company figures")
     p.bullets(p.body, say)
     d.save("x.pptx")
     assert not [f for f in d.faults if "says" in str(f)]
@@ -473,7 +473,7 @@ def test_whose_figure_the_source_has_is_part_of_the_proof(here, files):
 def test_what_the_person_wrote_wins_in_any_language(here, said):
     from pptx import Presentation
     K.write_files(os.getcwd(), PL)
-    path = K.make(K.Case("one", "", "", {}, [("The year", [("words", ["Revenue was EUR 249.1m in 2025"])])], made="plain", source="Files of the person"), os.getcwd())
+    path = K.make(K.Case("one", "", "", {}, [("The year", [("words", ["Revenue was EUR 249.1m in 2025"])])], made="plain", source="Company figures"), os.getcwd())
     with D._books_open():
         t = D._trace(Presentation(str(path)), [D._Source("p.csv", "p.csv"), D._Source("the chat", text=said, accuse=False, kind="chat")], ())
     assert not t.wrong, _wrong(t)

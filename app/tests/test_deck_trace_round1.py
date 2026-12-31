@@ -19,7 +19,7 @@ def here(tmp_path, monkeypatch):
 def trace(files, pages, chat="", claims=()):
     """The trace of a finished deck in the current folder, as the end of a turn makes it."""
     from pptx import Presentation
-    path = K.make(K.Case("one", "", "", files, pages, made="plain", source="Files of the person"), os.getcwd())
+    path = K.make(K.Case("one", "", "", files, pages, made="plain", source="Company figures"), os.getcwd())
     sources = [D._Source(n, n) for n in files] + [D._Source("the chat", text=chat, accuse=False, kind="chat")] * bool(chat)
     with D._books_open():
         return D._trace(Presentation(str(path)), sources, claims)
@@ -135,7 +135,7 @@ for name, part in (
     ("employees who left", ("bars", "Employees who left", ["2024", "2025"], {"Logistics": [24, 31], "SG&A": [12, 17]}))):
     case("two measures", name, COST, [PAGE1, ("The other side of it", [part])], right=True)
 case("two measures", "the costs again, wrong", COST, [PAGE1, ("Two pools make most of it", [("table", "Costs by pool, EUR m", [["EUR m", "FY24A", "FY25A"], ["Logistics", "22.1", "24.3"], ["SG&A", "33.4", "31.6"]])])], wrong=["31.6"])
-case("two measures", "the total again, wrong", COST, [PAGE1, ("Two pools make most of it", [("table", "Costs, EUR m", [["EUR m", "FY24A", "FY25A"], ["Total", "199.6", "231.0"]])])], wrong=["231.0"])
+case("two measures", "the total again, without the rows it is made of", COST, [PAGE1, ("Two pools make most of it", [("table", "Costs, EUR m", [["EUR m", "FY24A", "FY25A"], ["Total", "199.6", "231.0"]])])], open_=["231.0"])
 
 # ---- a figure that is only near
 KPI = {"databook.xlsx": K.Book({
@@ -321,7 +321,7 @@ def _made(figures, rows, title="Sales index, 2023 = 100", files=("s.csv",)):
     d = Deck()
     d.given(*files)
     d.figures(figures)
-    p = d.page("How sales went", source="Sales book")
+    p = d.page("How sales went", source="Company figures")
     p.table(p.body, rows, title=title)
     return d
 

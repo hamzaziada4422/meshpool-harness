@@ -604,8 +604,8 @@ def test_figures_in_other_places_are_no_match_and_are_wrong(home, name):
     CK.begin("p1")
     FM.record([work / "model.xlsx"], [work / "Year.pptx"])
     assert "match the workbook" not in CK.summary("p1")["line"]
-    report, _, line = _turn(work, "p2", sent=("model.xlsx",))
-    assert _wrongs(report) and "All" not in line
+    report, told, line = _turn(work, "p2", sent=("model.xlsx",))
+    assert "All" not in line and (_wrongs(report) or "8,940" in told and name == "one name on another row"), (told, line)          # two figures of one year: asked about
 
 
 def test_a_right_deck_and_a_right_memo_are_both_said(home):

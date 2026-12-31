@@ -13,7 +13,8 @@ def _page(d, rows=ROWS, say=WORDS, head=HEAD, title="Key figures, EUR m"):
     p = d.page("The year held up", source="Management accounts")
     a, b = p.body.cols(1, 1)
     p.table(a, [head, *rows], title=title)
-    p.bullets(b, *say, head="What moved")
+    if say:                                                      # free words beside a figure may say why it differs: without them it can be wrong
+        p.bullets(b, *say, head="What moved")
     return p
 
 
@@ -53,7 +54,7 @@ IN_A_SENTENCE = ("millions_from_thousands", "about", "a_range", "one_number_two_
 
 @pytest.mark.parametrize("name", IN_A_SENTENCE)
 def test_a_wrong_figure_in_a_sentence_is_not_passed(name, here):
-    faults, said = saved(deck_of(name, here, wrong=True), "wrong.pptx")
+    faults, said = saved(deck_of(name, here, wrong=True, words=True), "wrong.pptx")
     assert not _of_figures(faults) and "Not traced" in said and CASES[name]["shown"] in said.partition("Not traced")[2], (faults, said)
 
 
@@ -68,6 +69,14 @@ def test_one_wrong_figure_is_named_with_its_source(name, here):
 def test_only_the_changed_figure_is_named(name, here):
     faults, _ = saved(deck_of(name, here, wrong=True), "wrong.pptx")
     assert len(faults) == (2 if name == "swapped_rows" else 1), faults       # swapped rows are two wrong figures
+
+
+@pytest.mark.parametrize("name", [n for n in WRONG if n not in IN_A_SENTENCE])
+def test_beside_free_words_the_same_figure_is_only_asked_about(name, here):
+    """"Orders came back in spring" cannot be told from "before the cost of closing the depot", so it may say why the figure differs."""
+    faults, said = saved(deck_of(name, here, wrong=True, words=True), "wrong.pptx")
+    line = [x for x in said.splitlines() if "the slide says" in x and CASES[name]["shown"] in x and str(CASES[name]["should"]) in x]
+    assert not _of_figures(faults) and line, (faults, said)
 
 
 def test_the_cell_of_a_workbook_is_named(here):
@@ -138,9 +147,10 @@ def test_a_file_that_cannot_be_read_is_named_and_the_rest_is_still_traced(here):
     (here / "broken.xlsx").write_bytes(b"PK\x03\x04 not a workbook")
     d = Deck()
     d.given("accounts.csv", "broken.xlsx")
-    _page(d, rows=[["Revenue", "7.6", "8.8"], *ROWS[1:]])
+    _page(d, rows=[["Revenue", "7.6", "8.8"], *ROWS[1:]], say=())
     faults, said = saved(d, "unread.pptx")
-    assert points_at(faults, "8.8", "8.94", "accounts.csv") and "broken.xlsx" in said, said
+    assert not _of_figures(faults) and "7 of 8 figures traced" in said and "broken.xlsx" in said, (faults, said)
+    assert any("8.8" in x and "8.94" in x and "accounts.csv" in x for x in said.splitlines()), said          # what the file nobody could read says of it is not known
 
 
 def test_a_check_that_breaks_never_stops_the_save(here, monkeypatch):
@@ -247,7 +257,7 @@ def _sheets(folder):
 def test_each_sheet_is_held_against_the_table_that_is_about_it(here, title, rows, wrong):
     """Two sheets have a row of this name. The figures beside a wrong one are all from one of them, and that tells which sheet is meant."""
     d = _sheets(here)
-    _page(d, rows=rows, say=["**Demand:** the north grew first, and the coast followed in the second half", "**Costs:** fuel took the rest of the gain, as the price rose in spring"], head=["", "2025", "2026"], title=title)
+    _page(d, rows=rows, say=() if wrong else ["**Demand:** the north grew first, and the coast followed in the second half", "**Costs:** fuel took the rest of the gain, as the price rose in spring"], head=["", "2025", "2026"], title=title)
     faults, said = saved(d, "sheets.pptx")
     faults = _of_figures(faults)
     assert len(faults) == len(wrong) and all(points_at(faults, shown, should, "model.xlsx", place) for shown, should, place in wrong), (faults, said)
@@ -256,7 +266,7 @@ def test_each_sheet_is_held_against_the_table_that_is_about_it(here, title, rows
 
 def test_a_second_save_does_not_say_a_fault_twice_and_forgets_a_mended_one(here):
     d = _sheets(here)
-    p = _page(d, rows=[["Revenue", "44.1", "46.2"]], say=["**Demand:** the north grew first, and the coast followed in the second half", "**Costs:** fuel took the rest of the gain"], head=["", "2025", "2026"])
+    p = _page(d, rows=[["Revenue", "44.1", "46.2"]], say=(), head=["", "2025", "2026"])
     assert all(saved(d, name)[1].count("the slide says 46.2") == 1 for name in ("one.pptx", "two.pptx"))
     table = next(s for s in p.slide.shapes if s.has_table).table
     cell = next(c for c in table.iter_cells() if c.text == "46.2")
@@ -342,7 +352,7 @@ def test_what_the_person_asked_for_is_not_called_wrong(here, chat, known):
     write_files(here, {"accounts.csv": CSV})
     d = Deck()
     d.given("accounts.csv", text=chat)
-    _page(d, rows=[["Revenue", "7.6", "8.8"], *ROWS[1:]])
+    _page(d, rows=[["Revenue", "7.6", "8.8"], *ROWS[1:]], say=())
     faults, said = saved(d, "chat.pptx")
     if known:
         assert faults == [] and all_traced(said) and any("8.8 is from the chat" in x and "accounts.csv says 8.94" in x for x in said.splitlines()), said

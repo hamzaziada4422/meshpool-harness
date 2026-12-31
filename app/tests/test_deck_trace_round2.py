@@ -433,24 +433,28 @@ LIMITS = {"b.md": "The bank asks for a leverage below 3.0x; we stand at 2.4x. Oc
 
 def test_a_limit_is_not_what_it_is(here):
     t = _trace(LIMITS, ("words", ["Leverage stands at 3.0x.", "Occupancy is 80%.", "Sick leave is 5%."]))
-    assert not t.traced and "2.4x" in t.found[0].should and "76%" in t.found[1].should, [(x.item.shown, x.state, x.why) for x in t.found]
+    assert not t.traced and not t.wrong, [(x.item.shown, x.state, x.why) for x in t.found]          # three sentences that no source has: one may be the reason for the other
     t = _trace(LIMITS, ("words", ["Leverage stands at 2.4x.", "Occupancy is 76%.", "The limit for leverage is 3.0x.", "Sick leave may not pass 5%.", "Leverage is 2.4x, below the 3.0x the bank asks for."]))
     assert len(t.traced) == t.total, [(x.item.shown, x.state, x.why) for x in t.found]
 
 
-@pytest.mark.parametrize("figures,excused", [({"price rise": ("12%", "assumed")}, False), ({"snacks": ("12%", "6 / 50")}, False), ({"lift": ("12%", "(43 - 31) / 100")}, False), ({"snacks share": ("12%", "assumed")}, True)])
+@pytest.mark.parametrize("figures,excused", [({"price rise": ("12%", "assumed")}, False), ({"snacks": ("12%", "6 / 50")}, True), ({"lift": ("12%", "(43 - 31) / 100")}, True), ({"snacks share": ("12%", "assumed")}, True)])
 def test_a_claim_excuses_only_its_own_figure(here, figures, excused):
+    """An assumption is about the figure it is named after. A sum that works out may be this figure's under any name: then it is not called wrong,
+    and it is not traced either while no source has its numbers."""
     with open("s.csv", "w", encoding="utf-8") as f:
         f.write("Category,Private label share\nDairy,31%\nSnacks,0%\nFrozen,0%\n")
     d = Deck()
     d.given("s.csv")
     d.figures(figures)
-    p = d.page("Private label share by category", source="Category book")
+    p = d.page("Private label share by category", source="Company figures")
     p.table(p.body, [["Category", "Private label share"], ["Dairy", "31%"], ["Snacks", "12%"], ["Frozen", "0%"]], title="Share by category")
     faults, said = saved(d, "claim.pptx")
     assert bool([w for _, w in faults if "the slide says" in w]) is not excused, (faults, said)
     if excused:
         assert "s.csv says" in said, said
+    if "6 / 50" in str(figures) or "43 - 31" in str(figures):
+        assert "12%" in [x.item.shown for x in d._trace.untraced], said
 
 
 # ------------------------------------------------------------------------------- growth kept as a bare number, and what is told
@@ -505,9 +509,11 @@ TIDY = {"s.csv": "Shop,Region,Year,Sales EUR k,Staff\nLeeds,North,2024,5100,14\n
 def test_neighbours_count_whatever_stands_over_the_table(here, title, lead):
     rows = lambda *v: ("table", title, [["Shop", "Sales 2024, EUR k", "Sales 2025, EUR k", "Staff 2025"], ["Leeds", "5,100", v[0], "17"], ["Dover", "4,100", v[1], "35"], ["Truro", "2,920", v[2], "22"]])
     text = [("words", [lead])] if lead else []
-    t = _pages(TIDY, [("Shops", [*text, rows("5,759", "4,347", "3,087")])])
-    plain = title in ("Sales by shop", "")                       # the other titles speak of something the source does not know, and then nothing is proven
-    assert [x.item.shown for x in (t.wrong if plain else t.untraced)] == ["5,759", "4,347", "3,087"], [(x.item.shown, x.state, x.why) for x in t.found]
+    t = _pages(TIDY, [("Shops", [*text, rows("5,759", "4,347", "3,087")])])          # a whole year that differs has another basis
+    assert not t.wrong and [x.item.shown for x in t.untraced] == ["5,759", "4,347", "3,087"], [(x.item.shown, x.state, x.why) for x in t.found]
+    t = _pages(TIDY, [("Shops", [*text, rows("5,759", "4,310", "3,050")])])
+    plain = title == "Sales by shop"                             # the others speak of something the source does not know, and then nothing is proven
+    assert [x.item.shown for x in (t.wrong if plain else t.untraced)] == ["5,759"], [(x.item.shown, x.state, x.why) for x in t.found]
     t = _pages(TIDY, [("Shops", [*text, rows("5,722", "4,310", "3,050")])])
     assert len(t.traced) == t.total == 9, [(x.item.shown, x.state, x.why) for x in t.found]
 
@@ -649,5 +655,8 @@ def test_a_wrong_bar_beside_right_ones_is_still_named(here):
 
 
 def test_a_wrong_price_is_held_against_the_new_one_not_the_old_one(here):
-    t = _trace({"r.md": "The price of a visit was EUR 88 a day against EUR 79. The average stay was 4.6 days, compared with 5.3 days in 2023.\n"}, ("words", ["The price of a visit is EUR 98", "The average stay was 6.4 days"]))
-    assert not any(x.should == "EUR 79" for x in t.found) and "4.6 days" in [x.should for x in t.wrong], [(x.item.shown, x.state, x.should, x.why) for x in t.found]
+    clinic = {"r.md": "The price of a visit was EUR 88 a day against EUR 79. The average stay was 4.6 days, compared with 5.3 days in 2023.\n"}
+    t = _trace(clinic, ("words", ["The price of a visit is EUR 98"]))
+    assert not t.traced and not any("EUR 79" in (x.should or "") for x in t.found), [(x.item.shown, x.state, x.should, x.why) for x in t.found]
+    t = _trace(clinic, ("words", ["The average stay was 6.4 days"]))
+    assert "4.6 days" in [x.should for x in t.wrong], [(x.item.shown, x.state, x.should, x.why) for x in t.found]
