@@ -190,14 +190,14 @@ def split_passages(text: str) -> list[tuple[str, int | None, str | None]]:
         nonlocal buf
         t = re.sub(r"[ \t]+", " ", buf).strip()
         while len(t) > PASSAGE_CHARS[1]:
-            cut = t.rfind(". ", PASSAGE_CHARS[0], PASSAGE_CHARS[1])
-            if cut > 0:
+            lo, hi = PASSAGE_CHARS[0], PASSAGE_CHARS[1]
+            cut = t.rfind("\n|", lo, hi)            # between two rows of a table, never in one
+            if cut <= 0 and (cut := t.rfind(". ", lo, hi)) > 0:
                 cut += 1
-            else:                                   # no sentence end: cut on a line break or space, never mid-word
-                lo, hi = PASSAGE_CHARS[0], PASSAGE_CHARS[1]
+            if cut <= 0:                            # no sentence end: cut on a line break or space, never mid-word
                 cut = max(t.rfind("\n", lo, hi), t.rfind(" ", lo, hi))
-                if cut <= 0:
-                    cut = hi
+            if cut <= 0:
+                cut = hi
             out.append((t[:cut].strip(), page, sect))
             t = t[cut:].strip()
         if t:
@@ -214,10 +214,11 @@ def split_passages(text: str) -> list[tuple[str, int | None, str | None]]:
             flush()
             page = int(m.group(1))
             continue
-        if re.match(r"^#{1,6}\s", para) and len(para) < 160:
+        head, _, rest = para.partition("\n")        # the lines under a heading are text: a short slide was read as its own title
+        if re.match(r"^#{1,6}\s", head) and len(head) < 160:
             flush()
-            sect = para.lstrip("#").strip()
-            continue
+            sect = head.lstrip("#").strip()
+            para = f"{sect}\n{rest}".strip()
         buf = (buf + "\n" + para) if buf else para
         if len(buf) >= PASSAGE_CHARS[0]:
             flush()

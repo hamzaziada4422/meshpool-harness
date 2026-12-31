@@ -158,3 +158,17 @@ def test_an_answer_leads_to_its_source_and_the_source_to_the_file(names, tmp_pat
         assert re.search(rf"(?<!\d){page}(?!\d)", said) and "EGP" in said, said
         behind = [D.file_behind(D.leads_to(c), path) for c in row]
         assert any(p and p.is_file() and p.name == name for p in behind), [D.leads_to(c) for c in row]
+
+
+def test_an_answer_from_a_workbook_leads_to_its_cell(tmp_path):
+    from openpyxl import Workbook
+    wb = Workbook()
+    wb.active.title = "Rent roll"
+    for row in [["Shop", "Rent"], ["Maadi", 12500], ["Giza", 9750.5]]:
+        wb.active.append(row)
+    wb.save(tmp_path / "rents.xlsx")
+    c = R.Corpus(str(tmp_path / ".store"), now="2026-12-31")
+    s = c.add_file(tmp_path / "rents.xlsx", whole=True, own=True)
+    g = G.grid(c, {"rents.xlsx": [s.id]}, ["Rent of Giza"], client=D.Reader({"Rent of Giza": ("9750.5", "9,750.5", "Giza | 9750.5")}), model="stand-in")
+    row = load_workbook(G.to_excel(g, c, str(tmp_path / "g.xlsx")))["Sources"][2]
+    assert row[2].value == "Rent roll!B3" and row[1].hyperlink.location == "'Rent roll'!B3" and row[1].hyperlink.target == "rents.xlsx"

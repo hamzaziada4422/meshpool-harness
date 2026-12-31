@@ -86,6 +86,20 @@ def test_not_found_is_said_after_every_passage_was_read(tmp_path):
     assert cell.state == "not_found", cell
 
 
+def test_the_words_of_a_short_slide_are_read(tmp_path):
+    """The lines right under a heading were taken for the heading: a slide of one sentence was in no passage (31 Dec 2026)."""
+    got = R.split_passages("# plan.pptx\n2 slides\n\n## Slide 1: Deposit\nEGP 5,000 for each kiosk\n\n## Slide 2: End\nThe term ends in 2031")
+    text = "\n".join(t for t, _, _ in got)
+    assert "EGP 5,000 for each kiosk" in text and "The term ends in 2031" in text and [s for t, _, s in got if "5,000" in t] == ["Slide 1: Deposit"], got
+
+
+def test_a_row_of_a_table_is_never_cut_in_two():
+    rows = [f"| Shop {n}. Main street | Cairo | {1000 + n}.5 |" for n in range(200)]
+    got = R.split_passages("# rents.xlsx\nSheets: Rents\n\n## Sheet: Rents (201 rows x 3 columns)\n" + "\n".join(rows))
+    assert [line for t, _, _ in got for line in t.split("\n") if line.startswith("|")] == rows
+    assert {s for t, _, s in got if "Shop" in t} == {"Sheet: Rents (201 rows x 3 columns)"}
+
+
 # --------------------------------------------------------------------------------------------- whose answer it is
 def test_two_files_with_the_same_text_are_two_sources(tmp_path):
     text = "The monthly rent is EGP 12,000 and is paid in advance on the first day of each month to the landlord's account. " * 2
