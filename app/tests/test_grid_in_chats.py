@@ -152,6 +152,14 @@ def test_looking_it_up_finds_it(ask, tmp_path):
     assert any(n.replace("-", "_") == O + "document_grid" for n in a._tools_found), a._tools_found
 
 
+@pytest.mark.parametrize("ask,tool", [("where does this figure come from", "excel_trace"), ("من أين جاء هذا الرقم", "excel_trace"), ("a low and a high case for the result", "excel_cases"),
+                                      ("الحالة المنخفضة والمرتفعة للنتيجة", "excel_cases"), ("fill in the bank's template", "excel_template"), ("تعبئة القالب", "excel_template")])
+def test_looking_up_what_a_workbook_needs_finds_its_tool(ask, tool, tmp_path):
+    a = chat(tmp_path)
+    say(a, "Hello there, what can you do for me today with my papers?", (FIND, {"query": ask}))
+    assert O + tool in [n.replace("-", "_") for n in a._tools_found], a._tools_found
+
+
 def test_a_chat_about_one_letter_has_no_grid(tmp_path):
     _pdfs(tmp_path, 1)
     names = [n.replace("-", "_") for n in say(chat(tmp_path), "Write a letter to my landlord about the broken lift")[0]]
