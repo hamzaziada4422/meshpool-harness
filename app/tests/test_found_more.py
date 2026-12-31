@@ -155,3 +155,44 @@ def test_an_outside_agent_is_told_of_a_file_changed_by_hand(outside, proj, monke
     got = said("and shorter")
     assert "changed outside this chat" in got and "Tea.pptx" in got, "beside the note on the deck, not in its place"
     assert "changed outside" not in " ".join(str(e.get("text")) for e in s.events if e.get("type") == "user")
+
+
+# ---------- a message that waits ------------------------------------------------------------------------------------------------
+def slow(proj, monkeypatch):  # noqa: F811
+    """A chat in the middle of a turn whose agent takes no message while it works, and the switch that lets it go on."""
+    s, go = chat(proj), threading.Event()
+    Model(monkeypatch, [lambda names: (go.wait(20), "Done.")[1]] + ["Done."] * 4)
+    monkeypatch.setattr(type(s.agent), "steer", property(lambda self: (_ for _ in ()).throw(AttributeError("steer"))))
+    s.send("Tell me about the budget")
+    return s, go
+
+
+def ends(s, n=1):
+    wait = threading.Event()
+    for _ in range(1500):
+        if s.state == "idle" and sum(e.get("type") == "turn_end" for e in s.events) >= n:
+            return
+        wait.wait(0.02)
+    raise AssertionError("the turn did not end")
+
+
+SHOT = [{"name": "shop.png", "mime": "image/png", "data": PNG}]
+
+
+@pytest.mark.parametrize("now", [False, True], ids=["when it is done", "send now"])
+def test_messages_sent_together_are_all_shown_and_all_read(proj, monkeypatch, now):  # noqa: F811
+    """The words after the first one's picture were nowhere in the chat, and the app read only "Use this one" as the request."""
+    s, go = slow(proj, monkeypatch)
+    s.send("Use this one", images=SHOT)
+    s.send("and make a one-page memo from it", images=SHOT, interrupt=now)
+    go.set()
+    ends(s, 2)
+    last = [e for e in s.events if e.get("type") == "user"][-1]
+    assert last["text"] == "Use this one\n\nand make a one-page memo from it" and last["images"] == ["shop.png"] * 2
+
+
+def test_the_notes_of_messages_sent_together_all_reach_the_agent():
+    from meshpool_harness.ui import message_files as MF
+    one, two = "a\n\nb\n\n\u200b[note 1]\n\n[note 2]", "c\n\n\u200b[note 3]"
+    assert MF.together([one, "", two]) == "a\n\nb\n\nc\n\n\u200b[note 1]\n\n[note 2]\n\n[note 3]"
+    assert MF.together([one]) == one and MF.together(["a", "b"]) == "a\n\nb" and MF.together(["\n\n\u200b[only a picture]"]) == "\n\n\u200b[only a picture]"

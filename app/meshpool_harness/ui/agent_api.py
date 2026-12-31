@@ -2125,7 +2125,7 @@ class Session:
                     queued = [q[0] if isinstance(q, (list, tuple)) else str(q) for q in self.queue]
                     qimgs = [im for q in self.queue if isinstance(q, (list, tuple)) for im in (q[1] or [])]
                     if queued:                       # messages waiting in the queue go with the new one, not lost
-                        text = "\n\n".join([*queued, text])
+                        text = MF.together([*queued, text])
                         images = [*qimgs, *(images or [])] or None
                     noted = True                     # one message now, the queued ones in it
                     self._box().add(text, images, "after")
@@ -3432,11 +3432,11 @@ class Session:
                     if self._after_stop:             # sent after Stop: always runs, as its own turn
                         self._box().move("after", "start")
                         items, self._after_stop = self._after_stop, []
-                        item = ("\n\n".join(t for t, _ in items), [im for _, ims in items for im in (ims or [])])
+                        item = (MF.together([t for t, _ in items]), [im for _, ims in items for im in (ims or [])])
                     elif getattr(self, "queue", None):   # Stop clears the queue: what is in it now was sent after Stop
                         self._box().move("queue", "start")
                         items, self.queue = self.queue, []
-                        item = ("\n\n".join(t for t, _ in items), [im for _, ims in items for im in (ims or [])])
+                        item = (MF.together([t for t, _ in items]), [im for _, ims in items for im in (ims or [])])
                         if stopped and self.harness.get("type") == "acp":
                             item = (item[0] + self._STOPPED_NOTE, item[1])
                     elif nxt and not stopped and not self._stop_req:
