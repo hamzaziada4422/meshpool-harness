@@ -219,6 +219,7 @@ def kinds(text: str) -> set:
         out.add("memory")
     adds = OI.new_slides(own) and OI.adds_slides(full)
     page = OI.adds_page(full)
+    may = OI.may_add_slides(full)                            # a deck is sent, and slides are spoken of: the model says whether one is new
     if question(own) and not adds and not page:
         return out
     if _FINANCE.search(t):
@@ -248,6 +249,8 @@ def kinds(text: str) -> set:
         out.add("document")
     if adds:
         out = out - {"deck"} | {"deck add", "deck edit"}
+    elif may:
+        out |= {"deck add", "deck edit"}
     if page:                                                # a page in a contract, a report or a form in PDF
         out.add("pdf")
         if OI.pdf_slides(full):
@@ -418,6 +421,8 @@ def start(agent, asked: str, deck: str = "", how: str = "engine") -> None:
             jobs = jobs - {"deck"} | {"deck add", "deck edit"}
         elif _in_folder(getattr(agent, "root", None), OI._SENT_DECK):
             jobs = jobs | {"deck add"}
+    elif "deck add" not in jobs and not question(own) and OI.may_add_slides(own, deck or deck_sent(said)):
+        jobs = jobs | {"deck add", "deck edit"}
     kind, then, used, waits = before(said)
     if "pdf" not in jobs and OI.adds_page(own, pdf_sent(said) or not kind and _in_folder(getattr(agent, "root", None), re.compile(r"\.pdf$", re.I))):
         jobs = jobs | {"pdf"}

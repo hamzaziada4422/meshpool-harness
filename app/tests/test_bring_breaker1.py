@@ -127,4 +127,5 @@ def test_more_ways_to_ask_for_a_new_slide(ask, file):
 @pytest.mark.parametrize("ask", ["I need three slides deleted", "I want two slides merged into one", "Can we have two slides swapped?",
                                  "Include the slides in the email"])
 def test_these_ask_for_no_new_slide(ask):
-    assert "deck add" not in TS.kinds(ask + LABEL + "deck.pdf")
+    from meshpool_harness import office_intent as OI
+    assert not OI.new_slides(ask) and "deck edit" in TS.kinds(ask + LABEL + "deck.pdf")

@@ -143,4 +143,5 @@ def test_what_the_new_slide_is_about_does_not_make_it_an_old_one(ask, file):
 @pytest.mark.parametrize("ask", ["The deck must have two slides at most", "there could be a slide missing", "the deck should have a clearer first slide",
                                  "open the deck with a different first slide"])
 def test_a_remark_on_the_slides_there_are_asks_for_no_new_one(ask):
-    assert "deck add" not in TS.kinds(ask + LABEL + "deck.pdf")
+    from meshpool_harness import office_intent as OI
+    assert not OI.new_slides(ask) and "deck edit" in TS.kinds(ask + LABEL + "deck.pdf")

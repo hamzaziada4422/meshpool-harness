@@ -2486,8 +2486,8 @@ class Session:
             return caps
         if not caps:
             if CAP.edits(text):                      # a file the user has: edit_office_file, no engine to build one
-                from meshpool_harness.office_intent import adds_slides
-                if adds_slides(text):                # new slides for the user's deck: add_slides, which keeps its look
+                from meshpool_harness.office_intent import may_add_slides
+                if may_add_slides(text):            # new slides for the user's deck: add_slides, which keeps its look
                     self._office_ready()
                     return ["edit"]
                 self._office_ready(edit_only=True)

@@ -116,8 +116,27 @@ def test_a_request_for_a_new_slide_is_known(ask):
 @pytest.mark.parametrize("ask", NO_NEW_SLIDE)
 def test_what_is_not_a_new_slide_stays_what_it_was(ask):
     assert not OI.new_slides(ask)
-    assert "deck add" not in TS.kinds(ask + SENT + "Results deck.pdf")
+    jobs = TS.kinds(ask + SENT + "Results deck.pdf")
+    assert "deck add" not in jobs or "deck edit" in jobs, "add_slides never comes without the tool that changes a slide: the model chooses"
     assert not OI.adds_slides(ask, "/home/ann/Results deck.pdf")
+
+
+@pytest.mark.parametrize("deck", ["Results deck.pdf", "Results deck.pptx"])
+@pytest.mark.parametrize("ask", [
+    "slot a pricing slide in after 3", "we are missing a pricing slide", "pricing slide after slide 4 please", "how about a slide on pricing", "one more slide: risks",
+    "squeeze in a slide for the CFO", "a slide on hiring would help", "the board asked for a slide on debt", "نحتاج شريحة عن الديون", "محتاجين سلايد للمخاطر",
+    "il manque une diapo sur les prix", "add a comment saying which slides moved", "can we have fewer slides", "add transitions between slides"])
+def test_with_a_deck_and_the_word_slide_the_model_has_both_tools(ask, deck):
+    assert {"deck add", "deck edit"} <= TS.kinds(ask + SENT + deck)
+    assert OI.may_add_slides(ask, "/home/ann/Results deck.pdf")
+
+
+@pytest.mark.parametrize("ask, file", [
+    ("make it shorter", "Results deck.pdf"), ("summarise this", "Results deck.pptx"), ("add a transparent logo", "Results deck.pdf"), ("add a row", "Results deck.pdf"),
+    ("how many slides are in it?", "Results deck.pdf"), ("add a slide on pricing", "ledger.xlsx"), ("we are missing a pricing slide", "Supply agreement.docx"),
+    ("add a slide-in animation to the sidebar component", "Results deck.pdf"), ("landslide risk, update the text", "Results deck.pdf")])
+def test_without_a_deck_or_the_word_slide_add_slides_is_not_there(ask, file):
+    assert "deck add" not in TS.kinds(ask + SENT + file)
 
 
 def test_a_new_slide_with_no_deck_anywhere_or_only_a_workbook_is_not_add_slides():

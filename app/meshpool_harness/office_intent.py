@@ -559,6 +559,20 @@ def new_slides(text: str) -> bool:
     return False
 
 
+_SLIDE_WORD = re.compile(r"\b(?:slides?|diapos?(?:itives?)?|planches?|(?:un|des|les?|ces?|du|aux?)\s+transparents?)\b|(?<!\w)\w{0,3}(?:شريحه|شريحتين|شرائح|شرايح|سلايد\w{0,3})(?!\w)")
+
+
+def may_add_slides(text: str, deck="") -> bool:
+    """A deck is there and the message speaks of slides: add_slides goes to the model beside the tools that change a slide, and the model says
+    which one the words ask for. new_slides() told them apart by lists of words, and each round of reviews found requests on both sides that
+    it got wrong ("pricing slide after slide 4 please"). It is only asked where a wrong answer costs nothing."""
+    full = str(text or "").split(SEP)[0]
+    own = MF.without_note(full)
+    if code_first(own) or not _SLIDE_WORD.search(_spelled(_FILE.sub(" ", _letters(own[:6000])))):
+        return False
+    return bool(deck) or bool(_SENT_DECK.search(own)) or any(sent_deck(names) and not _report(names, own) for names in MF.lists(full))
+
+
 def sent_deck(names: list) -> str:
     """The first of these files that can be a deck: PowerPoint, or a PDF; "" for none."""
     return next((n for n in names if _SENT_DECK.search(n[-6:])), "")

@@ -29,7 +29,8 @@ def test_the_tools_for_a_new_slide_are_offered(ask, file):
 @pytest.mark.parametrize("file", ["Results deck.pdf", "Results deck.pptx"])
 @pytest.mark.parametrize("ask", OTHER)
 def test_another_request_about_the_deck_is_not_a_new_slide(ask, file):
-    assert not OI.adds_slides(ask + LABEL + file) and "deck add" not in TS.kinds(ask + LABEL + file)
+    jobs = TS.kinds(ask + LABEL + file)
+    assert not OI.adds_slides(ask + LABEL + file) and ("deck add" not in jobs or "deck edit" in jobs)
 
 
 @pytest.mark.parametrize("ask", ["add a row for Tanta", "add a page about pricing", "أضف صفا جديدا"])
