@@ -347,10 +347,27 @@ def _page(index, kind, cols, title=""):
     return SR.PageData(index=index, kind=kind, columns=list(cols), title=title)
 
 
-def test_year_headings_a_year_off_are_set_to_the_year_in_the_page_title():
+def test_year_headings_a_year_off_are_set_to_the_year_the_page_title_and_another_statement_name():
     p = _page(3, "bs", ["٢٠١٠/١٢/٣١", "٢٠٠٩/١٢/٣١"], "الميزانية المجمعة في ٣١ ديسمبر ٢٠١١")
-    SR._reconcile_years([p])
-    assert [N.year_of(h) for h in p.columns] == [2011, 2010] and any("title" in h for h in p.how)
+    SR._reconcile_years([p, _page(4, "pl", ["2011", "2010"])])
+    assert [N.year_of(h) for h in p.columns] == [2011, 2010] and "title and another statement" in SR.markdown(p)
+
+
+@pytest.mark.parametrize("title", ["Income statement, approved by the board in March 2026", "Balance sheet (issued 15 February 2026)",
+                                   "Income statement 2025 and budget 2027", "قائمة الدخل، اعتمدها مجلس الإدارة في مارس ٢٠٢٦"])
+@pytest.mark.parametrize("pages", [1, 3])
+def test_a_title_alone_moves_no_year_heading(title, pages):
+    """The title's largest year was taken for the year of the statement, and right figures stood under the wrong year."""
+    ps = [_page(i, k, ["2025", "2024"], title) for i, k in enumerate(["pl", "bs", "cf"][:pages])]
+    SR._reconcile_years(ps)
+    assert all(p.columns == ["2025", "2024"] for p in ps)
+    assert all(bool(p.how) == ("2025" not in title) and ("kept as printed" in SR.markdown(p)) == bool(p.how) for p in ps)
+
+
+def test_a_page_whose_title_names_its_own_older_year_beside_a_later_one_is_left_alone():
+    ps = [_page(0, "bs", ["2025", "2024"]), _page(1, "pl", ["2025", "2024"]), _page(2, "cf", ["2024", "2023"], "Cash flow 2024, approved in March 2025")]
+    SR._reconcile_years(ps)
+    assert ps[2].columns == ["2024", "2023"] and not ps[2].how
 
 
 def test_year_headings_a_year_off_follow_the_other_statements():

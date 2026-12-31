@@ -950,6 +950,8 @@ def markdown(p: PageData) -> str:
                     cells.append(show_num(c.pick))
             fl = "; ".join(dict.fromkeys(flags))
             lines.append(f"| {r.label.replace('|', '/')} | " + " | ".join(cells) + f" | {fl} |")
+    if years := [h for h in p.how if h.startswith(("the years above", "the title names"))]:
+        lines += ["", "Years: " + "; ".join(years) + "."]
     if p.findings:
         lines.append("")
         lines.append("Checks: " + "; ".join(dict.fromkeys(p.findings)) + ".")
@@ -1321,9 +1323,8 @@ def _years_of(p: PageData) -> tuple:
     return tuple(y for y in (N.year_of(h) for h in p.columns) if y)
 
 
-def _title_year(p: PageData):
-    ys = [int(y) for y in re.findall(r"(?<!\d)(?:19|20)\d\d(?!\d)", N.digits(p.title or ""))]
-    return max(ys) if ys else None
+def _title_years(p: PageData) -> list:
+    return [int(y) for y in re.findall(r"(?<!\d)(?:19|20)\d\d(?!\d)", N.digits(p.title or ""))]
 
 
 def _shift_years(p: PageData, mine: tuple, to: tuple, why: str) -> None:
@@ -1337,9 +1338,10 @@ def _shift_years(p: PageData, mine: tuple, to: tuple, why: str) -> None:
 
 
 def _reconcile_years(ps: list) -> None:
-    """The year headings of a statement can be read a year (or two) off, in every column the same way. The page's own title
-    says which year the statement is for, and the statements of one report share their years; where they agree with each
-    other and not with the headings, the headings are set to the years they give, and the page says so."""
+    """The year headings of a statement can be read a year (or two) off, in every column the same way. The statements of one report
+    share their years; where they agree with each other and not with the headings, the headings are set to the years they give, and
+    the page says so. A title alone moves nothing: the year in it may be the one the accounts were approved, issued or planned in
+    ("approved by the board in March 2026" over 2025 and 2024). The page then keeps its headings and notes both."""
     from collections import Counter
     stm = [p for p in ps if p.kind in ("pl", "bs", "cf") and len(_years_of(p)) >= 1]
     if not stm:
@@ -1355,16 +1357,23 @@ def _reconcile_years(ps: list) -> None:
         mine = newest_first(p)
         if len(mine) < 1:
             continue
-        ty = _title_year(p)
-        if ty is not None and ty != mine[0] and 1 <= abs(ty - mine[0]) <= 3 and (not common or common[0] == ty):
+        named = _title_years(p)
+        if mine[0] in named:                                 # the title and the headings agree
+            continue
+        ty = max(named, default=None)
+        if ty is not None and abs(ty - mine[0]) <= 3 and (not common or common[0] == ty):
             want = tuple(ty - k for k in range(len(mine))) if all(mine[k] == mine[0] - k for k in range(len(mine))) else None
-            if want and (not common or want == common):
-                _shift_years(p, mine, want, "to match the year in the page title")
+            if want and (want == common or want in [newest_first(o) for o in stm if o is not p]):
+                _shift_years(p, mine, want, "to match the year in the page title and another statement")
                 continue
         if common and mine != common and len(mine) == len(common):
             delta = common[0] - mine[0]
-            if delta and abs(delta) <= 3 and all(b - a == delta for a, b in zip(mine, common)) and (ty is None or ty != mine[0]):
+            if delta and abs(delta) <= 3 and all(b - a == delta for a, b in zip(mine, common)):
                 _shift_years(p, mine, common, "to match the other statements")
+                continue
+        if ty is not None:
+            note = f"the title names {ty} and the columns " + " and ".join(map(str, mine)) + "; the columns are kept as printed"
+            p.how += [] if note in p.how else [note]
 
 
 def _align_headings(p: PageData) -> None:
