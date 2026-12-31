@@ -2807,19 +2807,18 @@ class Session:
                                  if e.get("type") == "assistant" and not e.get("look")
                                  and str(e.get("text") or "").strip()), "")
                 short, full = CK.footer(look, sm, reply=[said, str(ll["line"]) if look else ""])
+                asks = bool(sm.get("confirm"))               # what is only unusual in a workbook: never left out
                 if short and self._stopped_turn() and short.startswith("Checked"):
                     # QA report: a stopped check showed "stopped" beside "Checked". Stop ended the turn before the work
                     # and its checks were finished, so the footer says only that much.
                     short = "Stopped · checked only part of the work"
                     full = ("You stopped this turn, so the work and its checks did not finish. " + full).strip()
-                if short and not all_failed:
+                if short and (asks or not all_failed):
                     # Lina, Priya (round 3): "Checked as ...: found nothing to fix." read as noise in the answer. One
                     # short muted line in the turn's footer ("Checked · all good"), the sentence and items in its fold.
                     # Something still to look at, or a check that could not run, gets the warning mark (0.0.23).
                     warn = bool(re.search(r"\bto look at\b|\bnot checked\b|^Not checked|^Stopped", short, re.I))
-                    self.emit({"type": "checks_line", "text": short, "summary": full, "items": sm.get("items", []),
-                               "details": sm.get("details", []), **({"look": look} if look else {}),
-                               **({"warn": True} if warn else {})})
+                    self.emit(Session._checks_line(short, full, sm, look, warn))
                     self._ck_shown = (run, int(sm.get("failed") or 0), len(sm.get("not_checked") or []), look,
                                       said, warn)
                     secs = float(os.environ.get("MH_FOOTER_RECHECK_S", "8") or 0)
@@ -2839,6 +2838,16 @@ class Session:
                 MS.incognito_end(self.id)
             except Exception as _e:  # noqa: BLE001
                 swallowed(_e, "ui.agent_api.Session._turn_finish")
+
+    @staticmethod
+    def _checks_line(short: str, full: str, sm: dict, look: str, warn: bool) -> dict:
+        """The line of checks under the reply. "confirm": what is only unusual in a workbook (checks.confirm); its count ("count") ends the
+        line ("text"), "head" is the line without it, and the page opens it to the sentences."""
+        from meshpool_harness import checks as CK
+        from meshpool_harness.filereply import to_confirm
+        asks = sm.get("confirm") or []
+        return {"type": "checks_line", "text": CK.with_confirm(short, sm), "summary": full, "items": sm.get("items", []), "details": sm.get("details", []),
+                **({"head": short, "count": to_confirm(asks), "confirm": asks} if asks else {}), **({"look": look} if look else {}), **({"warn": True} if warn else {})}
 
     def _deck_preview(self, run: str = "") -> None:
         """When this turn made or changed a deck (a slides job of this chat finished during it), the reply area shows
@@ -2926,9 +2935,7 @@ class Session:
                 if not short:
                     return False
                 self._ck_shown = (run, int(sm.get("failed") or 0), len(sm.get("not_checked") or []), look, said, True)
-                self.emit({"type": "checks_line", "text": short, "summary": full, "items": sm.get("items", []),
-                           "details": sm.get("details", []), "update": True,
-                           **({"look": look} if look else {}), "warn": True})
+                self.emit({**Session._checks_line(short, full, sm, look, True), "update": True})
                 return True
             if time.time() >= end:
                 return False

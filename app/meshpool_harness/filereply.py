@@ -4,8 +4,9 @@ decide. meshpool's own checks are not part of it.
 23 December 2026, real runs: in 11 of 12 finished runs that made an Office file the reply talked about meshpool's checks
 ("Check result", "13 of 15 checks pass", "X12", "[W2] The opening still doesn't state the decision", "MD check"). The tool
 results and the notes to the model no longer carry such words (engines/forge/findings.py, office_finish.fix_message), and
-what the app adds is problems(): a real problem, in the person's words and language. What a weak model writes anyway goes
-here, once, on the finished reply:
+what the app adds is problems(): a real problem, in the person's words and language. What is only unusual in a workbook is no
+sentence of the reply: questions() gives it to the line of checks under it. What a weak model writes anyway goes here, once, on
+the finished reply:
 
 - clean(): whole sentences, lines and lists about our checks go, and a path to the file becomes its name. A real problem
   said in such a sentence is kept without the code and the label. Anything that may be the person's own subject (a bank
@@ -797,8 +798,10 @@ _POINT_SAY = {
     "before": (" It stood there before this change, and I left it as it is.", " كانت كذلك قبل هذا التعديل، وتركتها كما هي.", " C'était déjà ainsi avant cette modification, et je n'y ai pas touché."),
     "lead": ("Look at these before you use the file:", "راجع هذه النقاط قبل استخدام الملف:", "À regarder avant d'utiliser le fichier :"),
     "unusual": ("Unusual in {f}, and it may be meant: {x}.", "غير معتاد في «{f}»، وقد يكون مقصودًا: {x}.", "Inhabituel dans {f}, et peut-être voulu : {x}."),
-    "also1": (' 1 more like it stands under "Checked" below.', " وتوجد ملاحظة أخرى مثلها تحت «تم فحص» أدناه (1).", " 1 autre remarque du même genre figure sous « Checked », ci-dessous."),
-    "also2": (' {n} more like it stand under "Checked" below.', " وعدد الملاحظات الأخرى المشابهة: {n}، وهي تحت «تم فحص» أدناه.", " {n} autres remarques du même genre figurent sous « Checked », ci-dessous."),
+    "rest": ("{n} more are not listed here. Ask me to audit {f} to see them all.", "وعدد النقاط الأخرى غير المذكورة هنا: {n}. اطلب مني مراجعة «{f}» لعرضها كلها.", "{n} autres ne figurent pas ici. Demandez-moi un audit de {f} pour les voir toutes."),
+    "confirm1": ("1 thing to confirm in {f}", "نقطة للتأكيد في «{f}»", "1 point à confirmer dans {f}"),
+    "confirm": ("{n} things to confirm in {f}", "نقاط للتأكيد في «{f}»: {n}", "{n} points à confirmer dans {f}"),
+    "confirms": ("{n} things to confirm in {k} files", "نقاط للتأكيد في أكثر من ملف: {n}", "{n} points à confirmer dans {k} fichiers"),
     "one": ('1 more point is listed under "Checked" below this answer.', "توجد نقطة أخرى تحت «تم فحص» أسفل هذه الإجابة (1).", "1 autre point figure sous « Checked », en dessous de cette réponse."),
     "more": ('{n} more points are listed under "Checked" below this answer.', "عدد النقاط الأخرى: {n}، وهي تحت «تم فحص» أسفل هذه الإجابة.", "{n} autres points figurent sous « Checked », en dessous de cette réponse."),
 }
@@ -826,6 +829,7 @@ _ASKED_ALREADY = {"source": re.compile(r"(?i)sources?|sourced|assum|estimat|
                   "peers": re.compile(r"(?i)peers?|comparable|comps|soci[ée]t[ée]s|شركات|نظير|مقارن"),
                   "reason": re.compile(r"(?i)reasons?|because|rests? on|basis|source|from.*to|raison|parce que|repose|سبب|لأن|يستند|تستند")}
 IN_FULL = 3                      # points told in full in one answer; the others are counted
+LISTED = 40                      # questions listed for one file under the line of checks
 _DIGITS = str.maketrans("٠١٢٣٤٥٦٧٨٩٫", "0123456789.")
 _DOUBT = re.compile(r"(?i)\?|؟|\b(?:should|instead|typed|hard-?coded|overwrit\w+|overrid\w+|wrong|errors?|mistakes?|slips?|odd|unusual|meant|intended|on purpose|confirm|question|differs?|"
                     r"skips?|misses|missing|left out|leaves out|twice|does(?:n['’]t| not)|is(?:n['’]t| not)|devrait|au lieu|saisie?s?|tapée?s?|erreurs?|fausse?|voulue?s?|exprès|oublie|manque|"
@@ -1040,29 +1044,56 @@ def first(x: dict) -> tuple:
 
 
 def points(files: list, lang: str = "en", said: str = "") -> tuple[str, list]:
-    """(what is added to the answer about the cells that are wrong or asked about, the points the person has then heard in full). files:
-    [(name, its points)]. The costliest three in full, but for what the reply says itself; the others by their number."""
+    """(what is added to the answer about the cells that are wrong, the points the person has then heard in full). files:
+    [(name, its points)]. The costliest three in full, but for what the reply says itself; the others by their number. A question is not
+    among them (questions)."""
     say = {k: v[_IN.get(lang, 0)] for k, v in _POINT_SAY.items()}
-    every = sorted(((name, x) for name, xs in files for x in xs), key=lambda t: first(t[1]))
-    faults, asks = [t for t in every if t[1].get("level") != "question"], [t for t in every if t[1].get("level") == "question"]
-    top, rest, heard = _parted(faults, said)
+    every = sorted(((name, x) for name, xs in files for x in xs if x.get("level") != "question"), key=lambda t: first(t[1]))
+    top, rest = every[:IN_FULL], [t for t in every[IN_FULL:] if not told(t[1], said)]
+    heard = [x for _, x in top] + [x for t in every[IN_FULL:] for x in [t[1]] if t not in rest]
     lines = [point(x, name, lang) for name, x in top if not told(x, said)]
     n = sum(x.get("n") or 1 for _, x in rest) + sum((x.get("n") or 1) - 1 for x in heard)
     if n:
         lines.append(say["one"] if n == 1 else say["more"].format(n=n))
-    out = [say["lead"] + "\n" + "\n".join(f"- {x}" for x in lines) if len(lines) > 1 and len(top) > 1 else " ".join(lines)]
-    top, rest, more = _parted(asks, said)                    # apart from what is wrong, in one line for each file and never as something to put right
-    left = [t for t in top if not told(t[1], said)]
-    line = [_expert_asks(x, name, lang) for name, x in left if x.get("asks")]
-    line += [say["unusual"].format(f=name, x="; ".join(_unusual(x, lang) for m, x in left if m == name and not x.get("asks"))) for name in dict.fromkeys(m for m, x in left if not x.get("asks"))]
-    out.append(" ".join(line) + (say["also1"] if len(rest) == 1 else say["also2"].format(n=len(rest)) if rest else ""))
-    return "\n\n".join(t.strip() for t in out if t.strip()), heard + more
+    return (say["lead"] + "\n" + "\n".join(f"- {x}" for x in lines) if len(lines) > 1 and len(top) > 1 else " ".join(lines)).strip(), heard
 
 
-def _parted(every: list, said: str) -> tuple:
-    """(the costliest, the others that the reply doesn't name, the points the person has heard)"""
-    top, rest = every[:IN_FULL], [t for t in every[IN_FULL:] if not told(t[1], said)]
-    return top, rest, [x for _, x in top] + [x for t in every[IN_FULL:] for x in [t[1]] if t not in rest]
+def questions(files: list, lang: str = "en", said: str = "") -> tuple[list, list]:
+    """The questions about a workbook that the reply leaves out, for the line of checks under it (checks.unusual), and the ones the person has then
+    heard. files: [(its path, its points)]. One entry for each file: "n" questions, "lines", a full sentence each, and of several cells that are only
+    unusual one "lead" with its "points". In a blind comparison (31 Dec 2026) such a sentence under a right answer was "a stray machine line I would have
+    to delete before sending" to the judges."""
+    say = {k: v[_IN.get(lang, 0)] for k, v in _POINT_SAY.items()}
+    out, heard, names = [], [], [os.path.basename(str(f)) for f, _ in files]
+    for f, xs in files:
+        asks = sorted((x for x in xs if x.get("level") == "question"), key=first)
+        left = [x for x in asks if not told(x, said)]
+        show = left[:LISTED]
+        heard += [x for x in asks if not any(x is y for y in left[LISTED:])]
+        if not left:
+            continue
+        name = os.path.basename(str(f))
+        if names.count(name) > 1:                         # two of one name: which one
+            name = str(f)
+        odd_ones = [x for x in show if not x.get("asks")]
+        many = len(odd_ones) > 1
+        lines = [point(x, name, lang) for x in show if x.get("asks") or not many] + ([say["rest"].format(n=len(left) - LISTED, f=name)] if len(left) > LISTED else [])
+        out.append({"path": str(f), "file": name, "n": len(left), "lang": lang, "lines": lines, "lead": say["unusual"].format(f=name, x="\n").partition("\n")[0].rstrip() if many else "",
+                    "points": [_unusual(x, lang) for x in odd_ones] if many else []})
+    return out, heard
+
+
+def to_confirm(groups: list) -> str:
+    """"1 thing to confirm in plan.xlsx": the short line that opens to the sentences of questions(). "" for none."""
+    if not groups:
+        return ""
+    i, n = _IN.get(str(groups[0].get("lang")), 0), sum(int(g.get("n") or 0) for g in groups)
+    return _POINT_SAY["confirms" if len(groups) > 1 else "confirm1" if n == 1 else "confirm"][i].format(n=n, k=len(groups), f=groups[0].get("file"))
+
+
+def spelled(groups: list) -> list[str]:
+    """The same in full, line by line, for a place without marks of layout (the terminal)."""
+    return [re.sub("`", "", x) for g in groups for x in [*([g["lead"], *(f"- {p}" for p in g["points"])] if g.get("points") else []), *(g.get("lines") or [])]]
 
 
 _REST_OK = (" No fault was found in the rest.", " ولم يُعثر على خطأ في بقية ما فُحص.", " Aucune erreur n'a été trouvée dans le reste.")
@@ -1076,7 +1107,8 @@ def _in_part(unchecked: str) -> str:
 
 def problems(report: dict, lang: str = "en", said: str = "") -> str:
     """The real problems left in the files of a turn, one plain sentence each, in the person's language ("" for none).
-    said: the reply; what it says already is not said again. A file's "points" are the cells that are wrong or asked about."""
+    said: the reply; what it says already is not said again. A file's "points" are its cells that are wrong; a question among them is left to the
+    line of checks (questions)."""
     out, i, at_cells = [], _IN.get(lang, 0), []
     for f in (report or {}).get("files") or []:
         name = os.path.basename(str(f.get("file") or ""))
