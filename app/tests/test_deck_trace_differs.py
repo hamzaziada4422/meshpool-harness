@@ -174,3 +174,37 @@ def test_a_row_called_growth_is_that_of_the_row_over_it(here):
 def test_a_sentence_whose_first_clause_has_no_figure_of_its_own_is_read(here):
     chat = "Revenue grew by EUR 16.7m in 2025, EBITDA by EUR 3.4m."
     assert _states([D._Source("the chat", text=chat, accuse=False, kind="chat")], chat, "The year") == [("EUR 16.7m", "traced"), ("EUR 3.4m", "traced")]
+
+
+# ------------------------------------------------------------------------------- the same deck, the same answer
+AGAIN = '''
+import sys
+sys.path[:0] = [{slides!r}, {tests!r}]
+import deck as D
+import deck_trace_cases as K
+from pptx import Presentation
+ROWS = [["EUR m", "2024", "2025"], ["Revenue", "410.0", "440.0"], ["EBIT", "31.0", "32.4"], ["Staff cost", "82.0", "88.0"]]
+for source, words in (("north.csv", ""), ("north.csv", "Staff cost grew to EUR 84m in 2025"), ("Company figures", "Sales cost EUR 82.0m in the north and south"), ("north.csv, south.csv", "Turnover of the group and its shops rose 7.3%")):
+    for names in (["north.csv"], ["north.csv", "south.csv", "west.csv"]):
+        path = K.make(K.Case("one", "", "", {{}}, [("Revenue and EBIT", [("table", "Revenue and EBIT, EUR m", ROWS), *([("words", [words])] if words else [])])], made="plain", source=source), ".")
+        with D._books_open():
+            t = D._trace(Presentation(str(path)), [D._Source(n, n) for n in names], ())
+        for x in t.found:
+            print(x.item.shown, x.state, x.should, x.why, x.fact and (x.fact.file, x.fact.place), [(o.file, o.place) for o in x.others], sep="|")
+'''
+
+
+def test_the_same_deck_gets_the_same_answer_in_every_start_of_python(here):
+    """The words of a name are a set, and a set comes in another order in every start: the file name in the source line was read in two ways."""
+    import subprocess
+    import sys
+    from pathlib import Path
+    text = "EUR m,2024,2025\nRevenue,410.0,440.0\nEBIT,31.0,35.0\nStaff cost,82.0,84.0\n"
+    K.write_files(here, {"north.csv": text, "south.csv": text.replace("35.0", "36.0"), "west.csv": text.replace("410.0", "411.0")})
+    (here / "again.py").write_text(AGAIN.format(slides=str(Path(D.__file__).parent), tests=str(Path(K.__file__).parent)), encoding="utf-8")
+    got = set()
+    for seed in range(1, 7):
+        r = subprocess.run([sys.executable, "again.py"], capture_output=True, text=True, encoding="utf-8", env={**os.environ, "PYTHONHASHSEED": str(seed), "PYTHONIOENCODING": "utf-8"})
+        assert r.returncode == 0, r.stderr
+        got.add(r.stdout)
+    assert len(got) == 1 and "32.4" in next(iter(got)), got

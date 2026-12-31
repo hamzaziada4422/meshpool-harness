@@ -5894,7 +5894,7 @@ class _Known:
 
     def about(self, words, more, unit):
         """[(fact, its words, its value)] with a name that leaves no word over on either side."""
-        ways = [w for w in words if w in self.by_word and w not in _FILL]
+        ways = [w for w in sorted(words) if w in self.by_word and w not in _FILL]          # a set comes in another order in every start of Python
         pick = min([w for w in ways if w not in self.shared] or ways, key=lambda w: len(self.by_word[w]), default=None)
         fill = _FILL | _RATE_WORDS if unit == "%" else _FILL
         for one in self.by_word.get(pick, ()):
@@ -6167,7 +6167,7 @@ def _laid_over(out, known):
                 if len(got) > 60:
                     break
             cands[id(t)] = list(got.values())
-        sheets = collections.Counter(k for t in some for k in {_sheet_of(f) for f in cands[id(t)]})
+        sheets = collections.Counter(k for t in some for k in dict.fromkeys(_sheet_of(f) for f in cands[id(t)]))
         best = None
         for sheet, many in sheets.most_common(3):
             if many < 2:
@@ -6196,7 +6196,7 @@ def _lay(some, cands, sheet, by_pos, by_row):
         return None
     cross = {}
     for j, ts in columns.items():
-        votes = collections.Counter(k for t in ts for k in {other(f) for f in cands[id(t)] if _sheet_of(f) == sheet}).most_common(2)
+        votes = collections.Counter(k for t in ts for k in dict.fromkeys(other(f) for f in cands[id(t)] if _sheet_of(f) == sheet)).most_common(2)
         if votes and votes[0][1] > 1 and 2 * votes[0][1] > len(ts) and (len(votes) < 2 or votes[0][1] > votes[1][1]):
             cross[j] = votes[0][0]
     fits, where = 0, {}
@@ -6489,7 +6489,7 @@ def _with_a_true_reason(out, known):
             t.remark, t.doubt, t.stands = True, g, True
             t.why = f'{_file_said(g.file)} has {_worth_said(g)}, but {named}: {g.place}, "{g.quote[:120]}"'
         elif f and len(x.period) > 4 and len(f.period) < 5 and f.col >= 0:
-            pick = min(ours & f.words, key=lambda w: len(known.by_word[w]), default=None)
+            pick = min(sorted(ours & f.words), key=lambda w: len(known.by_word[w]), default=None)
             own = [g for g, *_ in known.by_word.get(pick, ()) if g.period and _when(x.period, g.period) > 1 and g.unit == x.unit and f.words & g.words - _FILL and (ours & f.words) - _FILL <= g.words | g.more]
             t.doubt = own[0] if len({(g.file, g.place) for g in own}) == 1 else None
             t.why = f'{_ELSE_SAID}, but not for sure of the same figure: {_file_said(own[0].file)}, {own[0].place}, "{own[0].quote[:120]}"' if t.doubt else f"no source says it for {x.period}"
@@ -7024,7 +7024,7 @@ def _judged(x, known, page, deck_words, said):
     if same:
         f = same[2]
         if x.period and not f.period and not x.end:              # "31% of sales in 2024", where the sentence goes on "against 26% in 2024"
-            for g, theirs, v in (t for w in words if len(got := known.by_word.get(w, ())) < 3000 for t in got):
+            for g, theirs, v in (t for w in sorted(words) if len(got := known.by_word.get(w, ())) < 3000 for t in got):
                 if (g.file, g.place, g.quote, g.period) == (f.file, f.place, f.quote, x.period) and g.shown in g.label and theirs <= f.words and len(theirs & words - _COMMON_WORDS) > 1 and _stands(x, value, g, v) == "other":
                     return _Found(x, "untraced", should=g.shown, why=f"the source has {g.shown} for {x.period}: {_file_said(g.file)}, {g.place}")
         old = _older(x, f, fits, known) if not x.period else None
@@ -7283,7 +7283,7 @@ def _alike(x, words, value, page, known):
         spoken = {w for w in words if w in known.by_word} - _FILL - ({"share"} if x.unit == "%" else set())
         if digits < 3 and spoken - both and (not both - _COMMON_WORDS or len(both) == 1 and len(words) > 2):
             return None                                          # "transport costs grew 9%" is not the 9% that sales grew
-        for w in spoken - both:                                  # a fact that fits the name better says something else
+        for w in sorted(spoken - both):                                  # a fact that fits the name better says something else
             for g, others, v in known.by_word[w][:2000]:
                 ahead = words & others
                 if ahead > both & others and _when(x.period, g.period) > 1 and (others - _spare(g, words) <= words | x.more | _FILL or digits < 3 and ahead > both) and _stands(x, value, g, v) == "other":
@@ -7593,7 +7593,7 @@ def _worked(x, held, kind):
             under = _sense(_words_in(under) - _FILL, 0)[0]
             tops, unders = list(dict.fromkeys((words - under, words - under - _VERBS_LONG - _TOTAL_WORDS))), [under, under | {"total"}, frozenset(("total",))]
             # "Alps keeps 38% of its sales" is what is left of them, "Alps brings 45% of all sales" is its share of the total
-            its_own = not _OF_ALL.search(clause) and any(under & theirs for top in tops for w in list(top)[:3] for f, theirs, _ in held.known.by_word.get(w, ())[:500] if top <= theirs)
+            its_own = not _OF_ALL.search(clause) and any(under & theirs for top in tops for w in sorted(top)[:3] for f, theirs, _ in held.known.by_word.get(w, ())[:500] if top <= theirs)
         elif words & _MARGIN and len(words) > 1 and x.unit == "%":
             name = words - _MARGIN
             if not name & _PROFIT:
@@ -7739,7 +7739,7 @@ def _rows_named(x, known, sales=False):
     sales: a row that is called "Revenue" counts as well."""
     words = _sense(x.words, 0)[0]
     rows = {}
-    for w in words - _COMMON_WORDS - _FILL - _MARGIN - _RATE_WORDS - _TOTAL_WORDS - (frozenset() if sales else _PROFIT) or words & _TOTAL_WORDS:
+    for w in sorted(words - _COMMON_WORDS - _FILL - _MARGIN - _RATE_WORDS - _TOTAL_WORDS - (frozenset() if sales else _PROFIT) or words & _TOTAL_WORDS):
         for f, *_ in known.by_word.get(w, ())[:2000]:
             if f.col >= 0 and (key := (_sheet_of(f), f.row)) not in rows:
                 name = _sense(_row_name(f, known), 0)[0]
@@ -7968,7 +7968,7 @@ def _follow(rule, line, known, pages, rules, shown_names):
     own = {id(t.fact) for *_, t in line}
     if any(f.quote != rule.quote and id(f) not in own and f.unit == x.unit and f.words <= about | _GENERAL and not f.words & (x.words - _GENERAL) for w in about & x.more - x.words for f, _, _ in known.by_word.get(w, ())[:200]):
         return None                                              # the chart is called "Capacity and demand", and the rule is about the other line
-    for w in about - ours:                                       # "North adds 2 points a year" says nothing about the line of the south
+    for w in sorted(about - ours):                                       # "North adds 2 points a year" says nothing about the line of the south
         if w in shown_names or any(f.quote != rule.quote and f.unit == x.unit and f.words & x.words and f.words - x.words <= about for f, _, _ in known.by_word.get(w, ())[:200]):
             return None
     if rule.span:
