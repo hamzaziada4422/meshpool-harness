@@ -1065,7 +1065,7 @@ def worked(g: Grid, path) -> dict[tuple[int, int], str]:
     for i, j in cells:
         c, unit = ws.cell(i + 2, j + 2), g.units.get((i, j), "")
         if isinstance(c.value, (int, float)) and "%" in c.number_format:
-            said[i, j] = f"{c.value * 100:,.10g}%"
+            said[i, j] = f"{c.value * 100:,.6g}%"
         elif isinstance(c.value, (int, float)):
             a, b = _sides(unit)
             said[i, j] = f"{a} {c.value:,.10g} {b}".strip()

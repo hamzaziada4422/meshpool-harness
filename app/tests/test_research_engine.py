@@ -297,11 +297,12 @@ def test_document_grid_answers_only_from_each_rows_passages(tmp_path):
             ids = re.findall(r"\[(S\d+\.p\d+)\]", user)
             q = user.split("\n", 1)[0]
             if "Capital" in q and "Beta" in user:
-                out = {"answer": "About $1.1 billion", "citations": ids[:1]}          # invented: not in Beta's text
+                out = {"answer": "About $1.1 billion", "citations": ids[:1], "quote": "about $1.1 billion next year"}          # invented: not in Beta's text
             elif "revenue" in q:
                 out = {"answer": "$12.4 billion" if "Alpha" in user else "$3.9 billion", "citations": ids[:1]}
+                out["quote"] = f"revenue for fiscal 2026 was {out['answer']}"         # a figure needs the words that show it
             elif "Capital" in q:
-                out = {"answer": "About $1.1 billion next year", "citations": ids[:1]}
+                out = {"answer": "About $1.1 billion next year", "citations": ids[:1], "quote": "about $1.1 billion next year"}
             else:
                 out = {"answer": "", "citations": []}
             return {"choices": [{"message": {"content": json.dumps(out)}}]}
