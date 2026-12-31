@@ -1980,8 +1980,8 @@ def ensure(wait: bool = False) -> bool:
             if here:
                 build()
             else:                                          # never slides read in a second thread: apart.py says why
+                register_paths()                           # first: a deck may ask as soon as the registry is written
                 apart.run("from engines.forge.assets import registry as RG\nRG.build()\n")
-                register_paths()
         except Exception as e:                          # noqa: BLE001 - the engine draws natively without it
             log.warning("asset registry could not be built: %s", e)
 

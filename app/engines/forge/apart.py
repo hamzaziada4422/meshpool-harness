@@ -20,7 +20,10 @@ def run(code: str, timeout: float = 900) -> None:
             "        time.sleep(1)\n"
             "    os._exit(0)\n"
             "if os.name != 'nt':\n"
-            "    threading.Thread(target=_watch, daemon=True).start()\n") % [x for x in sys.path if x] + code
+            "    threading.Thread(target=_watch, daemon=True).start()\n"
+            # libraries are downloaded by the app: a second download here would end half way, with this process
+            "from engines.forge import kb, library_online\n"
+            "kb._WARNED['shared'] = library_online._STARTED['run'] = True\n") % [x for x in sys.path if x] + code
     p = subprocess.Popen([sys.executable or "python3", "-c", code, str(os.getpid())], cwd=str(Path.home()),
                          stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
     try:

@@ -117,6 +117,15 @@ def _path(sig: str) -> Path:
     return kb.cache_dir() / f"library-index-{sig}.json"
 
 
+def _saved(sig: str) -> dict | None:
+    """The index in the cache file, or None when there is none that can be used."""
+    try:
+        got = json.loads(_path(sig).read_text())
+        return got if got.get("version") == VERSION else None
+    except (OSError, ValueError):
+        return None
+
+
 def index() -> dict:
     """The index for the libraries this setup has: from memory, else the cache file, else built (and cached)."""
     if not on():
@@ -126,15 +135,9 @@ def index() -> dict:
         got = _MEM.get(sig)
         if got is not None:
             return got
-        p = _path(sig)
-        try:
-            got = json.loads(p.read_text())
-            if got.get("version") != VERSION:
-                got = None
-        except (OSError, ValueError):
-            got = None
+        got = _saved(sig)
         if got is None:
-            got = build()
+            got, p = build(), _path(sig)
             try:
                 p.parent.mkdir(parents=True, exist_ok=True)
                 tmp = p.with_suffix(".tmp")
@@ -164,10 +167,13 @@ def warm() -> threading.Thread | None:
         from . import apart
         try:
             with _LOCK:                                    # a deck that asks meanwhile waits here for the same file
-                if not _path(_signature()).is_file():
+                got = _saved(_signature())
+                if got is None:
                     apart.run("from engines.forge import library_index as LI\nLI.index()\n")
-            if _path(_signature()).is_file():              # else the deck reads the slides itself, in its own thread
-                index()
+                    got = _saved(_signature())
+                if got is not None:                        # else the deck reads the slides itself, in its own thread
+                    _MEM.clear()
+                    _MEM[_signature()] = got
         except Exception as e:                             # noqa: BLE001
             kb.log.info("slide library index not read ahead: %s", e)
     t = threading.Thread(target=run, daemon=True, name="library-index")

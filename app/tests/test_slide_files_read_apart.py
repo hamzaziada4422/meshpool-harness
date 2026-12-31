@@ -4,14 +4,15 @@ ends the process (lxml, GH-594). It ended two builds on Windows: the library was
 finished deck was checked."""
 import subprocess
 import threading
+from http.server import BaseHTTPRequestHandler, HTTPServer
 
 import pytest
 from pptx import Presentation
 from pptx.util import Inches
 from test_slide_library_share import make_lib
 
+from engines.forge import apart, kb
 from engines.forge import component as CP
-from engines.forge import kb
 from engines.forge import library_index as LX
 from engines.forge.assets import registry as RG
 
@@ -60,7 +61,56 @@ def test_a_library_that_could_not_be_read_ahead_is_read_by_the_deck(library, mon
     assert set(library) == {threading.current_thread().name}
 
 
+def test_a_damaged_index_file_is_written_again_by_that_process(library):
+    p = LX._path(LX._signature())
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_text('{"version": ')
+    LX.warm().join(120)
+    assert library == []
+    assert LX.candidates("text", 3) and library == []
+
+
 def test_the_registry_is_built_in_a_process_of_its_own(library):
     assert not RG.ensure()                                       # the deck that asks is drawn without it
     RG._BG["thread"].join(120)
     assert library == [] and RG.ensure()
+
+
+def test_the_house_slides_can_be_opened_before_the_registry_is_there(library, monkeypatch):
+    """The process says the registry is ready the moment it has written it, and a deck may ask at that moment."""
+    known = []
+
+    def no_process(*a, **k):
+        known.extend(CP.PATHS)
+        raise OSError("no process can be started")
+    monkeypatch.setattr(CP, "PATHS", {})
+    monkeypatch.setattr(subprocess, "Popen", no_process)
+    RG.ensure()
+    RG._BG["thread"].join(120)
+    assert known and set(known) == {r["id"] for r in RG._house_rows() if (RG.HOUSE / r["file"]).is_file()}
+
+
+def test_that_process_downloads_nothing(tmp_path, monkeypatch):
+    """The app does it. A second download beside it ended with the process and left its unfinished folder behind."""
+    asked = []
+
+    class Site(BaseHTTPRequestHandler):
+        def do_GET(self):
+            asked.append(self.path)
+            self.send_error(404)
+
+        def log_message(self, *a):
+            pass
+    site = HTTPServer(("127.0.0.1", 0), Site)
+    threading.Thread(target=site.serve_forever, daemon=True).start()
+    try:
+        for name in ("MH_ONLINE_LIBRARY", "MH_SHARED_LIBRARY"):
+            monkeypatch.setenv(name, f"http://127.0.0.1:{site.server_port}/{name}.zip")
+        monkeypatch.delenv("MESHPOOL_KB", raising=False)
+        monkeypatch.setenv("MESHPOOL_HOME", str(tmp_path / "home"))
+        apart.run("import threading\nfrom engines.forge import kb\nkb.roots()\n"
+                  "[t.join(20) for t in threading.enumerate() if t.name == 'online-slide-library']\n")
+        assert asked == []
+    finally:
+        site.shutdown()
+        site.server_close()
