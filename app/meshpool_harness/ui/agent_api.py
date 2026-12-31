@@ -3214,8 +3214,9 @@ class Session:
                 if self.cp:
                     cp_begun = True
                     try:
+                        from meshpool_harness.ui import workbench as WB
                         t = self.cp.begin_turn(text.strip().splitlines()[0] if text.strip() else "Images", idx,
-                                               event_index=ev0)
+                                               event_index=ev0, named=WB.named_there(text, self.cp.root))
                         self._turn_n = (t or {}).get("n")
                         self._attach_to_turn(self._turn_n)
                         if t is None and self.cp.disabled and not getattr(self, "_cp_noted", False):

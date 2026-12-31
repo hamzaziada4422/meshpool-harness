@@ -24,6 +24,7 @@ from meshpool_harness.agent import honesty as HO
 from meshpool_harness.agent import office_mcp_server as S
 from meshpool_harness.agent import slide_ops as SO
 from meshpool_harness.agent import work_rule as WR
+from meshpool_harness.checkpoints import Checkpoints
 from meshpool_harness.ui import workbench as WB
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -243,6 +244,25 @@ def test_the_page_is_told_which_named_files_were_there(tmp_path):
             "changed": [{"path": "plan.xlsx", "status": "added"}]}
     assert WB.own_changes([turn], tmp_path)[0]["there"] == ["Preise.xlsx"]
     assert "there" not in WB.own_changes([dict(turn, title="Make me a workbook")], tmp_path)[0]
+
+
+@pytest.mark.parametrize("ask, there", [
+    ("Hello,\n\nmake a PDF of Preise.xlsx please.", ["Preise.xlsx"]),
+    ("We have the bank here tomorrow, and they would like to see our prices on paper, all of them, on one page if that is possible, so "
+     "please make a PDF of Preise.xlsx", ["Preise.xlsx"]),
+    ("Make a PDF of prices/May.xlsx", ["prices/May.xlsx"]), ("Make a PDF of Prices\\2026\\june.xlsx", ["prices/2026/June.xlsx"]),
+    ("Make a PDF of May.xlsx", []), ("Make me a workbook", [])])
+def test_a_file_named_anywhere_in_the_message_was_there(tmp_path, ask, there):
+    """The page got only the message's first line, cut at 120 characters, and only the names at the top of the folder."""
+    d = tmp_path / "work"
+    (d / "prices" / "2026").mkdir(parents=True)
+    for n in ("Preise.xlsx", "prices/May.xlsx", "prices/2026/June.xlsx"):
+        (d / n).write_bytes(b"x")
+    cp = Checkpoints(str(d), tmp_path / "cp", mode="scan")
+    cp.begin_turn(ask.splitlines()[0], None, 0, named=WB.named_there(ask, d))
+    (d / "Preise.pdf").write_bytes(b"%PDF-1.4")
+    cp.end_turn()
+    assert WB.own_changes(cp.turns(), d)[0].get("there", []) == there
 
 
 # ------------------------------------------------------------------------------------------- a name written on a Mac

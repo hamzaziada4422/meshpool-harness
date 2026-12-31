@@ -1069,7 +1069,8 @@ class Checkpoints:
         return out
 
     # ---------- turns ------------------------------------------------------------------------------------------------
-    def begin_turn(self, title: str, message_index: int | None = None, event_index: int | None = None) -> dict | None:
+    def begin_turn(self, title: str, message_index: int | None = None, event_index: int | None = None, named: list | None = None) -> dict | None:
+        """named: the files of the folder that the whole message names (the title is only its start)."""
         with self._lk:
             idx = self._load()
             if self.mode == "scan":
@@ -1087,7 +1088,8 @@ class Checkpoints:
             idx["seq"] = n
             idx.pop("refused", None)                   # a new message: the next Undo says again what it cannot do
             t = {"n": n, "title": (title or "")[:120], "time": time.time(), "message_index": message_index,
-                 "event_index": event_index, "pre": {}, "post": {}, "changed": [], "done": False, "mode": self.mode}
+                 "event_index": event_index, "pre": {}, "post": {}, "changed": [], "done": False, "mode": self.mode,
+                 **({} if named is None else {"named": named})}
             head = _git_head(self.root)
             if head:
                 t["git"] = head                        # where the repository's branch was: Undo takes back its commits
@@ -1212,7 +1214,7 @@ class Checkpoints:
     def turns(self) -> list:
         return [{"n": t.get("n"), "title": t.get("title"), "time": t.get("time"), "changed": t.get("changed"),
                  "done": self._done(t), "pruned": bool(t.get("pruned")), "message_index": t.get("message_index"),
-                 "event_index": t.get("event_index")} for t in self._load()["turns"]]
+                 "event_index": t.get("event_index"), **({"named": t["named"]} if "named" in t else {})} for t in self._load()["turns"]]
 
     # ---------- journal: tool calls ------------------------------------------------------------------------------------
     def _missing_parents(self, rel: str) -> list:

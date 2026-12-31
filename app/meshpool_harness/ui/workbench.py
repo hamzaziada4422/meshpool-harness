@@ -1853,23 +1853,33 @@ def own_changes(turns: list, root) -> list:
             keep.append(c)
         keep = _one_card_each(keep)
         out.append(dict(t, changed=keep) if len(keep) != len(ch) else t)
-        if there := _named_and_there(str(t.get("title") or ""), ch, root):
+        made = {_plain(str(c.get("path") or "")) for c in ch if c.get("status") == "added"}
+        named = t["named"] if "named" in t else named_there(str(t.get("title") or ""), root)        # a turn of an older version
+        if there := [n for n in named if _plain(n) not in made]:
             out[-1] = dict(out[-1], there=there)
     return out
 
 
-def _named_and_there(title: str, changed: list, root) -> list[str]:
-    """The files at the top of the folder that the request names and this turn did not make: names, not a kind of file the
-    person wants ("Make a PDF of Prices.xlsx" was followed by "No Excel file was made")."""
-    if root is None or "." not in title:
-        return []
-    made = {_plain(str(c.get("path") or "")) for c in changed if c.get("status") == "added"}
-    said = _plain(title)
-    try:
-        with os.scandir(root) as it:
-            return [e.name for e in it if "." in e.name[1:] and (n := _plain(e.name)) in said and n not in made and e.is_file()][:20]
-    except OSError:
-        return []
+def named_there(said: str, root) -> list[str]:
+    """The files of the folder that a message names, "Prices.xlsx" at the top or "prices/May.xlsx" with its folder: names, not a
+    kind of file the person wants ("Make a PDF of Prices.xlsx" was followed by "No Excel file was made")."""
+    said, found = _plain(said).replace("\\", "/"), []
+
+    def look(folder: str, rel: str) -> None:
+        with os.scandir(folder) as it:
+            for e in it:
+                name = rel + e.name
+                if e.is_dir(follow_symlinks=False):
+                    if _plain(name) + "/" in said:
+                        look(e.path, name + "/")
+                elif "." in e.name[1:] and _plain(name) in said:
+                    found.append(name)
+    if root is not None and "." in said:
+        try:
+            look(str(root), "")
+        except OSError:
+            pass
+    return found[:20]
 
 
 def _plain(name: str) -> str:
