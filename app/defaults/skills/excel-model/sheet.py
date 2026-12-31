@@ -61,7 +61,7 @@ AR = {"Source": "المصدر", "File": "الملف", "Page": "الصفحة", "C
       "Where two sources disagree": "حيث يختلف مصدران", "Figure": "الرقم", "Used": "المستخدم", "Other figure": "الرقم الآخر", "Other source": "المصدر الآخر", "Why the first is used": "لماذا استُخدم الأول",
       "Input": "المدخل", "Value": "القيمة", "Check": "الفحص", "Found": "الموجود", "Should be": "المطلوب", "Difference": "الفرق", "Result": "النتيجة", "All checks": "كل الفحوص", "ok": "مطابق", "check": "غير مطابق",
       "Place": "الموضع", "File or link": "الملف أو الرابط", "step": "الخطوة", "down": "رأسيًا", "across": "أفقيًا", "the middle is the result of today": "الوسط هو نتيجة اليوم",
-      "another source differs": "مصدر آخر يختلف", "Used instead of": "استُخدم بدلًا من", "for information": "للعلم", "closing is the first opening and every move": "الرصيد الأخير هو أول رصيد وكل الحركات"}
+      "another source differs": "مصدر آخر يختلف", "Used instead of": "استُخدم بدلًا من", "for information": "للعلم", "open": "فتح", "closing is the first opening and every move": "الرصيد الأخير هو أول رصيد وكل الحركات"}
 MONTHS = "يناير فبراير مارس أبريل مايو يونيو يوليو أغسطس سبتمبر أكتوبر نوفمبر ديسمبر".split()
 WIDEST, LONG = 60, 22          # a column of words is at most this wide and then wraps; from here on it can give way
 
@@ -131,6 +131,7 @@ class Book:
         self.when, self.units, self.cites, self.typed, self.later, self.rolls, self.tests, self.files = [], False, [], [], [], [], [], []
         self.reds, self.grids, self.home, self.rolled = set(), [], None, None
         self.beside, self.figured, self.added, self.empty, self.open = [], [], [], [], []
+        self.aside = {}
         self.small, self.file, self.theirs = small, file and Path(file), []
         self.wb, self.rtl, self.font, self.sheets, self.faults, self.sizes = Workbook() if not file else load_workbook(file, rich_text=True, keep_vba=self.file.suffix.lower() == ".xlsm"), rtl, font, [], [], {}
         if file:
@@ -477,7 +478,7 @@ class Book:
         pages = sum(s.pages for s in self.sheets)
         for ws in self.wb.worksheets:
             if ws not in [s.ws for s in self.sheets] and ws not in self.theirs:
-                pages += _by_hand(ws, self.rtl) or 0
+                pages += _by_hand(ws, self.rtl, self) or 0
         for ws in self.wb.worksheets:
             if ws not in self.theirs:
                 _prefixed(ws)
@@ -1022,6 +1023,7 @@ class Sheet:
             most = [f"{heads[c]} ({wide[c]:.0f})" for c in sorted(wide, key=wide.get, reverse=True)[:3]]
             self.book.faults.append(f"{ws.title} is {sum(wide.values()):.0f} characters wide and a page shows {1.35 * PAGE:.0f} that can be read; its widest columns are {_list(most)}: "
                                     "leave out what the reader does not need, put a column of words last, or split the table")
+        loose = self._clicks(wide)
         for c, w in wide.items():
             ws.column_dimensions[letter(c + 1)].width = round(w, 1)
         room = max(sum(wide.values()), 70)
@@ -1037,11 +1039,11 @@ class Sheet:
                 c = len(t.header) - 1
                 has = {**wide, c: sum(wide.get(k, 9) for k in range(c, t.span + 1))}
                 for r in range(t.first - 1, t.last + 1 + bool(t.total)):
-                    if not isinstance(ws.cell(r, t.span + 1), MergedCell):
+                    if r not in loose and not isinstance(ws.cell(r, t.span + 1), MergedCell):
                         ws.merge_cells(start_row=r, end_row=r, start_column=c + 1, end_column=t.span + 1)
             for r in range(t.first - 1, t.last + 1 + bool(t.total)):
                 n = max(_rows(_gives(self.book.wb, ws.title, ws.cell(r, c + 1).value)[1], has.get(c, 10) - 1 - (ws.cell(r, c + 1).alignment.indent or 0)) if ws.cell(r, c + 1).data_type == "f" else _rows(_shown(_said(ws.cell(r, c + 1).value), ws.cell(r, c + 1).number_format), has.get(c, 10) - 1 - (ws.cell(r, c + 1).alignment.indent or 0))
-                        if ws.cell(r, c + 1).alignment.wrap_text else 1 for c in range(len(t.header)))
+                        if ws.cell(r, c + 1).alignment.wrap_text and not ws.cell(r, c + 1).hyperlink else 1 for c in range(len(t.header)))
                 ws.row_dimensions[r].height = 15 * n + 3
         ws.sheet_view.showGridLines = False
         ws.sheet_view.rightToLeft = self.book.rtl
@@ -1058,6 +1060,32 @@ class Sheet:
             ws.page_setup.fitToWidth, ws.page_setup.fitToHeight = math.ceil(sum(wide.values()) / PAGE), 0
             ws.print_title_cols = f"A:{letter(1 + self.book.units)}"
             self.pages = ws.page_setup.fitToWidth
+
+    def _clicks(self, wide):
+        """LibreOffice, which draws the pages that the person sees in a chat, writes words with a link on one line and cuts what is over. So such words get
+        the width that they need, or run over the empty cells beside the table; where the page has no room for that, the link stands beside them. Gives the rows whose words run over."""
+        ws, loose, linked = self.ws, set(), [(t, x) for t in self.tables for row in self.ws.iter_rows(min_row=t.first, max_row=t.last, max_col=len(t.header)) for x in row
+                               if x.data_type == "s" and x.value and (x.hyperlink or (x.parent.title, x.coordinate) in self.book.aside)]
+        for c in {x.column - 1 for _, x in linked}:
+            if all(len(t.header) <= c + 1 and not t.span for t in self.tables):
+                needs = [n for t, x in linked if x.column == c + 1 and (n := _drawn(x) + 1.5 + (x.alignment.indent or 0)) > wide[c]]
+                wide[c] = max([wide[c], *(n for n in needs if sum(wide.values()) - wide[c] + n <= PAGE)])
+        for t, x in linked:
+            c, need = x.column - 1, _drawn(x) + 1 + (x.alignment.indent or 0)
+            last = c == len(t.header) - 1
+            if need <= (sum(wide.get(k, 9) for k in range(c, t.span + 1)) if last and t.span else wide[c]):
+                continue
+            all_ = sum(wide.values())
+            if last and x.hyperlink and not any(y.value not in (None, "") for y in ws[x.row] if y.column > x.column) and (
+                    sum(w for k, w in wide.items() if k < c) + need <= max(all_, PAGE if all_ > 95 else 95)):
+                a = copy(x.alignment)
+                a.wrap_text = False
+                x.alignment = a
+                loose.add(x.row)
+                continue
+            spot = _aside(x, max(t.span, len(t.header) - 1) + 2, self.book.aside, self.book._t("open"), self.book.main)
+            wide.setdefault(spot.column - 1, 8)
+        return loose
 
     def _paper(self, wide):
         """How the sheet lies on paper: the fewest pages at a size that can still be read, a title with its table, and a table that fits on a page not
@@ -1142,7 +1170,7 @@ def _unsigned(wb):
         wb.properties.creator = ""
 
 
-def _by_hand(ws, rtl=False):
+def _by_hand(ws, rtl=False, book=None):
     """Widths from the text, a header of figures over its figures, and printing. Values, formulas, formats and colours stay; only a
     unit that the figure beside it shows already ("28.2%" and then "%") goes."""
     rows = [r for r in ws.iter_rows() if any(c.value not in (None, "") for c in r)]
@@ -1221,6 +1249,17 @@ def _by_hand(ws, rtl=False):
                 ws.merge_cells(start_row=c.row, end_row=c.row, start_column=c.column, end_column=end)
             c.alignment = Alignment(horizontal=c.alignment.horizontal or side, vertical="top", wrap_text=True, indent=c.alignment.indent)
             ws.row_dimensions[c.row].height = max(ws.row_dimensions[c.row].height or 15, 15 * n + 1)
+    held = book.aside if book else {}
+    for row in rows:                                                           # LibreOffice draws words with a link on one line, see _clicks()
+        for c in row:
+            if c.data_type != "s" or not c.value or not (c.hyperlink or (ws.title, c.coordinate) in held):
+                continue
+            area = next((m for m in ws.merged_cells.ranges if c.coordinate in m), None)
+            end = area.max_col if area else c.column
+            if (c.alignment.wrap_text or area or end < last and ws.cell(c.row, end + 1).value not in (None, "")) and \
+                    _drawn(c) + 1 + (c.alignment.indent or 0) > sum(ws.column_dimensions[letter(k)].width for k in range(c.column, end + 1)):
+                spot = _aside(c, end + 1, held, AR["open"] if ws.sheet_view.rightToLeft else "open", book.main if book else "1F6F68")
+                total += ws.column_dimensions[letter(spot.column)].width if spot.column > last else 0
     for row in rows:                                                           # beside words on two lines a figure stands at the first
         if any(c.alignment.wrap_text and c.alignment.vertical == "top" for c in row):
             for c in row:
@@ -1650,6 +1689,32 @@ def _link(cell, book, target=None, location=None):
     f = copy(cell.font)
     f.u, f.color = "single", book.main
     cell.font = f
+
+
+def _drawn(cell):
+    """How wide the words of a cell are on one line, in characters of a column's width. A link is one line that doesn't wrap, so this errs on the wide side."""
+    size = lambda x: 0.6 if x in "fijlrtI .,:;'!|()[]-/" else 1.7 if x in "mwMW@%&" else 2.0 if ord(x) > 0x2E7F else 1.25 if x.isupper() else 1.05
+    return sum(map(size, str(cell.value))) * (1.06 if cell.font.b else 1)
+
+
+def _aside(cell, col, aside, word, color):
+    """The link of words that take several lines moves to a short word in the first free cell of the row from this column on. Gives that cell. aside:
+    where this was done before, so that a second save() finds it."""
+    ws, key = cell.parent, (cell.parent.title, cell.coordinate)
+    spot = aside.get(key)
+    while spot is None:
+        if (x := ws.cell(cell.row, col)).value in (None, "") and not isinstance(x, MergedCell):
+            spot = aside[key] = x
+        col += 1
+    link = cell.hyperlink
+    if link:
+        spot.value, spot.hyperlink = word, Hyperlink(ref=spot.coordinate, target=link.target, location=link.location)
+        spot.font = Font(name=cell.font.name, size=cell.font.size, u="single", color=color)
+        spot.alignment = Alignment(horizontal="right" if ws.sheet_view.rightToLeft else "left", vertical="top", indent=1)
+        cell.hyperlink, f = None, copy(cell.font)
+        f.u, f.color = None, "222222"
+        cell.font = f
+    return spot
 
 
 def _beside(file, folder):
