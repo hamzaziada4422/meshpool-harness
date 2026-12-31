@@ -281,7 +281,11 @@ class Book:
     def __init__(self, path=None, wb=None, forms=None):
         self.names, self.hidden, self.links, self.tables, self.pivots = [], set(), {}, {}, {}
         self.macros, self._marks, self._wb, self._forms = False, {}, wb, forms
+        self.defined, self._cells = {}, {}                        # {(sheet or "", name): what it stands for}
         if wb is not None:
+            for where, there in [("", wb), *((ws.title, ws) for ws in wb.worksheets)]:
+                for name, d in (getattr(there, "defined_names", None) or {}).items():
+                    self.defined[(where, name.lower())] = str(getattr(d, "attr_text", "") or "")
             self.names = list(wb.sheetnames)
             self.hidden = {ws.title for ws in wb.worksheets if getattr(ws, "sheet_state", "visible") != "visible"}
         if path is not None:
@@ -346,9 +350,24 @@ class Book:
             self._marks[name] = m
         return self._marks[name]
 
+    def in_hidden_rows(self, name: str) -> dict | None:
+        """{(row, column): value} of the hidden rows of another sheet; None when it can't be looked at, or is too long to."""
+        if name not in self._cells:
+            rows, ws, got = self.marks(name).rows, None, None
+            if self._wb is not None and name in self._wb.sheetnames:
+                ws = self._wb[name]
+            if rows and ws is not None and hasattr(ws, "iter_rows") and max(rows) <= 20_000:
+                got = {}
+                for r, row in enumerate(ws.iter_rows(max_row=max(rows), values_only=True), start=1):
+                    if r in rows:
+                        got.update({(r, c): v for c, v in enumerate(row, start=1) if v is not None})
+            self._cells[name] = got
+        return self._cells[name]
+
 
 # ------------------------------------------------------------------------------------------------ totals over hidden cells
-_CALL = re.compile(r"(?<![\w.])(SUM|AVERAGE|SUBTOTAL|AGGREGATE|SUMPRODUCT)\s*\(", re.I)
+_CALL = re.compile(r"(?<![\w.])(SUM|AVERAGE|SUBTOTAL|AGGREGATE|SUMPRODUCT|SUMIFS?|AVERAGEIFS?)\s*\(", re.I)
+_NAME = re.compile(r"(?<![\w.!'\"\]$:])([^\W\d][\w.]*)(?![\w.(!:\[$])")
 _SHEET = r"(?:'((?:[^']|'')+)'|([^\W\d][\w.]*(?::[^\W\d][\w.]*)?))!"
 _REF = re.compile(rf"(?:{_SHEET})?(\$?[A-Z]{{1,3}}\$?\d+(?::\$?[A-Z]{{1,3}}\$?\d+)?|\$?[A-Z]{{1,3}}:\$?[A-Z]{{1,3}}|\$?\d+:\$?\d+)")
 _TABLE = re.compile(r"([^\W\d]\w*)\[(?:\[#(?:Data|All)\],)?\[?([^\[\]#@]+)\]?\]")
@@ -376,8 +395,10 @@ def _args(f: str, at: int) -> tuple[list[str], int]:
     return [], len(f)
 
 
-def _place(arg: str, here: str, book: Book) -> list[tuple[str, int, int, int, int]]:
+def _place(arg: str, here: str, book: Book, deep: bool = False) -> list[tuple[str, int, int, int, int]]:
     """The ranges an argument names, [(sheet, first column, first row, last column, last row)]; [] for anything else."""
+    if _NAME.fullmatch(arg) and (stands := book.defined.get((here, arg.lower())) or book.defined.get(("", arg.lower()))) and not deep:
+        return [p for x in re.findall(r"(?:'(?:[^']|'')*'|[^,'])+", stands.lstrip("=")) for p in _place(x.strip(), here, book, True)]
     if t := _TABLE.fullmatch(arg):
         got = book.tables.get(t[1].lower())
         box = _box(got[1]) if got else None
@@ -436,14 +457,70 @@ def is_number(v) -> bool:
     return isinstance(v, (int, float)) and not isinstance(v, bool)
 
 
-def _sums(f: str, here: str, book: Book):
-    """(word, ranges, hidden rows left out: "", "filter" or "all", the rest of the formula) for each sum in a formula."""
+_THROUGH = ("", "ROUND", "ROUNDUP", "ROUNDDOWN", "IFERROR", "IFNA", "ABS", "N", "SUM")
+
+
+def _signs(f: str) -> list[tuple[int, bool]]:
+    """For each character of a formula: (1 where its value is added, -1 where it is taken away, 0 where it is only compared; whether
+    nothing but rounding and the like stands around it)."""
+    out = [(1, True)] * len(f)
+    stack = [[1, 1, 0, False, True]]                              # sign of the bracket, sign now, start of the part, compared, open to the outside
+    quote = ""
+
+    def shut(end: int) -> None:
+        if stack[-1][3]:
+            out[stack[-1][2]:end] = [(0, False)] * (end - stack[-1][2])
+        stack[-1][3] = False
+    for i, ch in enumerate(f):
+        top = stack[-1]
+        out[i] = (top[1], top[4])
+        if quote:
+            quote = "" if ch == quote else quote
+        elif ch in "\"'":
+            quote = ch
+        elif ch == "(":
+            fn = re.search(r"[\w.]*$", f[:i])[0].upper()
+            stack.append([top[1], top[1], i + 1, False, top[4] and fn in _THROUGH])
+        elif ch == ")" and len(stack) > 1:
+            shut(i)
+            stack.pop()
+        elif ch in ",;":
+            shut(i)
+            top[1], top[2] = top[0], i + 1
+        elif ch in "+-" and not re.search(r"\d[eE]$", f[:i]):
+            before = f[:i].rstrip()[-1:]
+            if before and before not in "(,;=+-*/^<>&":
+                top[1] = top[0]
+            if ch == "-":
+                top[1] = -top[1]
+        elif ch in "<>" or (ch == "=" and i):
+            top[3] = True
+    while stack:
+        shut(len(f))
+        stack.pop()
+    return out
+
+
+class Sum:
+    """One sum in a formula. places: its ranges, each with the function it stands in; skip: the hidden rows it leaves out ("",
+    "filter" or "all"); sign: as in _signs; only: [(range, criterion)] a row must meet to count; alone: nothing multiplies it."""
+
+    __slots__ = ("word", "places", "skip", "sign", "only", "alone")
+
+    def __init__(self, word, places, skip="", sign=1, only=(), alone=True):
+        self.word, self.places, self.skip, self.sign, self.only, self.alone = word, places, skip, sign, only, alone
+
+
+def _sums(f: str, here: str, book: Book) -> tuple[list[Sum], str]:
+    """(the sums of a formula, the formula with a blank in the place of each)"""
+    out, rest = [], f
+    signs = _signs(f)
     if _CHAIN.fullmatch(f):
-        yield "total", [p for x in _REF.finditer(f) if (f[:x.start()].rstrip()[-1:] or "+") != "-" for p in _place(x[0], here, book)], "", ""
-        return
+        return [Sum("total", [p for x in _REF.finditer(f) if signs[x.start()][0] > 0 for p in _place(x[0], here, book)])], f
     for m in _CALL.finditer(f):
         args, end = _args(f, m.end())
-        fn, word, skip = m[1].upper(), "total", ""
+        fn, word, skip, only = m[1].upper(), "total", "", []
+        rest = rest[:m.start()] + " " * (end - m.start()) + rest[end:]
         if fn in ("SUBTOTAL", "AGGREGATE"):
             code = args.pop(0) if args else ""
             if not code.isdigit() or int(code) % 100 not in (1, 9):
@@ -452,9 +529,87 @@ def _sums(f: str, here: str, book: Book):
             skip = "all" if int(code) > 100 else "filter"
             if fn == "AGGREGATE":
                 skip = "all" if args and args.pop(0) in ("1", "3", "5", "7") else "filter"
-        elif fn == "AVERAGE":
+        elif fn.startswith("AVERAGE"):
             word = "average"
-        yield word, [(*p, fn) for a in args for p in _place(a, here, book)], skip, f[:m.start()] + "0" + f[end:]
+        if fn.endswith(("IF", "IFS")):
+            if fn.endswith("IF"):
+                args = [args[2] if len(args) > 2 and args[2] else args[0], *args[:2]] if len(args) > 1 else []
+            only = [(_place(a, here, book), b) for a, b in zip(args[1::2], args[2::2])]
+            args = args[:1]
+            if not only or any(len(p) != 1 for p, _ in only):
+                continue
+        out.append(Sum(word, [(*p, fn) for a in args for p in _place(a, here, book)], skip, signs[m.start()][0], only))
+    alone = not re.search(r"[*/^&]", re.sub(r"'(?:[^']|'')*'|\"[^\"]*\"", "", rest))
+    for x in out:
+        x.alone = alone
+    return out, rest
+
+
+def _criterion(text: str, g: Grid):
+    """What a criterion of SUMIF asks for, as a value; None when it can't be told from the sheet."""
+    out = []
+    for part in re.findall(r'"(?:[^"]|"")*"|[^&"]+', text):
+        part = part.strip()
+        if part[:1] == '"':
+            out.append(part[1:-1].replace('""', '"'))
+        elif box := _box(part):
+            if (box[1], box[0]) not in g.values:
+                return None
+            out.append(g.values[(box[1], box[0])])
+        elif part:
+            try:
+                out.append(float(part))
+            except ValueError:
+                return None
+    return out[0] if len(out) == 1 else "".join(_n(x) if is_number(x) else str(x) for x in out) if out else None
+
+
+def _meets(v, want) -> bool | None:
+    """Whether SUMIF counts a row whose key is v; None when that can't be told."""
+    if isinstance(v, _dt.date) or isinstance(want, _dt.date):
+        return v == want if type(v) is type(want) else None
+    sign, text = re.match(r"(<>|<=|>=|=|<|>)?(.*)", str(want), re.S).groups() if isinstance(want, str) else ("", _n(want) if is_number(want) else str(want))
+    try:
+        n = float(text)
+    except ValueError:
+        n = None
+    if sign in ("<", ">", "<=", ">="):
+        if n is None or not is_number(v):
+            return False if n is not None else None
+        return {"<": v < n, ">": v > n, "<=": v <= n, ">=": v >= n}[sign]
+    if n is not None:
+        try:
+            same = v is not None and abs(float(v) - n) < 1e-9
+        except (TypeError, ValueError):
+            same = False
+    else:
+        rx = "".join(re.escape(x[1]) if len(x) == 2 else ".*" if x == "*" else "." if x == "?" else re.escape(x) for x in re.findall(r"~[*?~]|.", text, re.S))
+        same = isinstance(v, str) and bool(re.fullmatch(rx, v, re.I | re.S)) if text else v in (None, "")
+    return not same if sign == "<>" else same
+
+
+def _counted(one: Sum, place: tuple, hit: list, g: Grid, book: Book) -> list:
+    """The hidden cells of a range that meet the criteria of its SUMIF. What can't be told is left out."""
+    if not one.only:
+        return hit
+    rows, out = book.marks(place[0]).rows, []
+    for r, c, v in hit:
+        if r not in rows:                                         # a hidden column that is added up by a key is a helper column
+            continue
+        for ((sheet, c0, r0, _, _),), text in one.only:
+            at, want = (r0 + r - place[2], c0), _criterion(text, g)
+            if sheet == g.name and at[0] <= g.last:
+                key = g.values.get(at)
+            else:
+                cells = book.in_hidden_rows(sheet) if at[0] in book.marks(sheet).rows else None
+                if cells is None:
+                    break
+                key = cells.get(at)
+            if want is None or not _meets(key, want):
+                break
+        else:
+            out.append((r, c, v))
+    return out
 
 
 def _in(at: tuple[int, int], within: tuple | None) -> bool:
@@ -466,32 +621,46 @@ def _over_hidden(g: Grid, book: Book, within: tuple | None = None) -> list[str]:
     found: dict = {}
     amounts: dict = {}
 
-    def note(cell, word, sheet, hit) -> None:
+    def note(cell, word, sheet, hit, whole: bool = True) -> None:
         rows = {r for r, c, _ in hit if r in book.marks(sheet).rows}
         cols = {c for r, c, _ in hit if r not in rows}
         key = (word, sheet, tuple(sorted(rows)), tuple(sorted(cols)))
         found.setdefault(key, []).append(cell)
-        amounts[key] = None if any(v is None for *_, v in hit) else sum(v for *_, v in hit)
+        amounts[key] = None if not whole or any(v is None for *_, v in hit) else sum(v for *_, v in hit)
 
     for (r, c), f in g.forms.items():
         if here.hides(r, c) or not _in((r, c), within):
             continue
-        for word, places, skip, rest in _sums(f, g.name, book):
-            for sheet, c0, r0, c1, r1, *fn in places:
+        sums, rest = _sums(f, g.name, book)
+        value = g.values.get((r, c))
+        if "-" in f and is_number(value) and abs(value) < 1e-6:
+            continue                                              # a check row that comes to nothing
+        if g.name not in book.hidden and book.hidden and (value is None or (is_number(value) and value)):
+            for sheet in _from_hidden(f, rest, g.name, book):
+                found.setdefault(("total" if sums or "+" in f else "figure", sheet, None, None), []).append((r, c))
+        taken, added = _taken(f, sums, rest, g, book), [p for x in sums if x.sign > 0 for p in x.places]
+        for one in sums:
+            if one.sign <= 0:
+                continue
+            for place in one.places:
+                sheet, c0, r0, c1, r1, *fn = place
                 if sheet in book.hidden and g.name not in book.hidden:
-                    found.setdefault((word, sheet, None, None), []).append((r, c))
+                    if value or value is None or not one.only:
+                        found.setdefault((one.word, sheet, None, None), []).append((r, c))
                     continue
                 m = book.marks(sheet)
                 if not m.numbers:
                     continue
-                hit = [x for x in m.inside(c0, r0, c1, r1, skip == "filter", skip == "all") if sheet != g.name or x[:2] != (r, c)]
+                hit = [x for x in m.inside(c0, r0, c1, r1, one.skip == "filter", one.skip == "all") if sheet != g.name or x[:2] != (r, c)]
                 if fn == ["SUMPRODUCT"]:                          # a hidden column of weights or keys is what it is there for
                     hit = [x for x in hit if x[0] in m.rows]
-                if not hit or (rest and any(_touches(rest, g.name, sheet, x, book) for x in hit)):
-                    continue                                      # =SUM(B2:B5)-B4 takes the hidden cell out again
-                if _own_group(g, m, sheet, hit, (c0, r0, c1, r1)):
+                hit = _counted(one, place, hit, g, book)
+                if taken:
+                    hit = [x for x in hit if _times(added, sheet, x) > _times(taken, sheet, x)]
+                if not hit or _own_group(g, m, sheet, hit, (c0, r0, c1, r1)):
                     continue
-                note((r, c), word, sheet, hit)
+                less = any(_times(taken, t[0], x) > _times(added, t[0], x) for t in taken for x in book.marks(t[0]).inside(*t[1:5]))
+                note((r, c), one.word, sheet, hit, one.alone and not less)
     for cell, hit in _typed_totals(g, here):
         if _in(cell, within):
             note(cell, "total", g.name, hit)
@@ -500,6 +669,9 @@ def _over_hidden(g: Grid, book: Book, within: tuple | None = None) -> list[str]:
         at = _cells(cells)
         many = len(set(cells)) > 1
         where = "" if sheet == g.name else f" of the sheet {sheet}"
+        if word == "figure":
+            out.append(f"{NOTE}the figure{'s' if many else ''} in {at} come{'' if many else 's'} from the hidden sheet {sheet}]")
+            continue
         if rows is None:
             what = f"cells of the hidden sheet {sheet}"
         else:
@@ -510,10 +682,34 @@ def _over_hidden(g: Grid, book: Book, within: tuple | None = None) -> list[str]:
     return out
 
 
-def _touches(rest: str, here: str, sheet: str, cell, book: Book) -> bool:
-    """The rest of the formula takes this cell away again."""
-    return any(s == sheet and c0 <= cell[1] <= c1 and r0 <= cell[0] <= r1 for x in _REF.finditer(rest)
-               if re.search(r"(?i)-\s*(?:SUM\s*)?\(*\s*$", rest[:x.start()]) for s, c0, r0, c1, r1 in _place(x[0], here, book))
+def _times(places: list, sheet: str, cell) -> int:
+    return sum(p[0] == sheet and p[1] <= cell[1] <= p[3] and p[2] <= cell[0] <= p[4] for p in places)
+
+
+def _taken(f: str, sums: list[Sum], rest: str, g: Grid, book: Book, depth: int = 0) -> list[tuple]:
+    """The ranges a formula takes away: sums and cells behind a minus. A cell that is a sum itself takes its lines away."""
+    out = [p for x in sums if x.sign < 0 for p in x.places]
+    signs = _signs(f)
+    for m in [*_REF.finditer(rest), *(x for x in _NAME.finditer(rest) if not _REF.fullmatch(x[0]))]:
+        if signs[m.start()][0] >= 0:
+            continue
+        for p in _place(m[0], g.name, book):
+            out.append(p)
+            if p[0] == g.name and p[1:3] == p[3:5] and (inner := g.forms.get((p[2], p[1]))) and depth < 3:
+                out += [q for x in _sums(inner, g.name, book)[0] if x.sign > 0 for q in x.places]
+    return out
+
+
+def _from_hidden(f: str, rest: str, here: str, book: Book) -> set:
+    """The hidden sheets a formula takes a figure from as it is, alone or as a part of a sum: =Old!B2, =SUM(B2,B4)+Old!B1. A rate
+    or a list that is looked up or multiplied there is no such figure."""
+    out, signs = set(), _signs(f)
+    for m in _REF.finditer(rest):
+        sign, plain = signs[m.start()]
+        before, after = rest[:m.start()].rstrip()[-1:], rest[m.end():].lstrip()[:1]
+        if sign and plain and ":" not in m[3] and before in ("=", "+", "-", "(") and after in ("", "+", "-", ")", ","):
+            out |= {p[0] for p in _place(m[0], here, book) if p[0] in book.hidden}
+    return out
 
 
 def _own_group(g: Grid, m: Marks, sheet: str, hit, box) -> bool:
@@ -563,7 +759,14 @@ _GROUPS = re.compile(r"\d{1,3}(?:([ ,.\u2019'])\d{3})(?:\1\d{3})*")
 _LAKH = re.compile(r"\d{1,2}(?:,\d{2})+,\d{3}")
 _DATE = re.compile(r"\s*(\d{1,2})([/-])(\d{1,2})\2(\d{4}|\d{2})(?:[ T]\d{1,2}:\d{2}.*)?\s*")
 _CODE = re.compile(r"(?i)\b(?:codes?|ids?|no|nos|num|number|ref|reference|account|acct|a/c|phone|mobile|tel|fax|zip|post\w*|sku|serial|iban|vat|version|section|"
-                   r"clause|year)\b|رقم|كود|هاتف|موبايل|سنة|حساب|№|#")
+                   r"clause|year|release|revision|build|wbs|boq|outline|chapter|paragraph|para|article|section)\b|رقم|كود|هاتف|موبايل|سنة|حساب|بند|№|#")
+_LISTED = re.compile(r"(?i)\s*(?:(?:work|bill|cost|pay|line) )?(?:items?|tasks?|line|pos(?:ition)?|level|activity|step|s/?n|s[rl])\.?\s*")      # the whole heading
+_NUMBERED = re.compile(r"\s*\d{1,3}(?:\.\d{1,3}){2,}\.?\s*")                # 1.2.10 as a line of a contract or a bill of quantities
+# headings whose figures have decimals, often three: places on the map, rates of a bond, and the currencies with 1,000 parts
+_MAP = re.compile(r"(?i)\b(?:lat|latitude|lon|lng|long|longitude)\b|خط (?:ال)?(?:عرض|طول)")
+_THREE = re.compile(r"(?i)\b(?:coupon|yield|ytm|beta|fx|(?:exchange|interest|swap) rate|KWD|BHD|OMR|JOD|TND|IQD|LYD)\b")
+_BY_DAY = re.compile(r"(?i)date|\bday\b|\bdue\b|\bpaid\b|issued|period|تاريخ|يوم")
+_NO_DATE = re.compile(r"(?i)\b(?:scores?|results?|records?|ratios?|sizes?|dimensions?|scale|parts?|fractions?|grades?|mix|odds|w[-/]d[-/]l|w[-/]l[-/]d)\b|نتيجة|مقاس")
 
 
 class Figure:
@@ -619,6 +822,23 @@ def figure(text: str) -> Figure | None:
     return made([n], sign=d[2], groups="" if whole.isdigit() else "," if g.re is _LAKH else g[1], strong=not whole.isdigit(), places=len(d[3]))
 
 
+def _is_code(head: str, texts=()) -> bool:
+    """A column that numbers its rows: 1.100 is an item there and 4.2.10 a clause, not an amount."""
+    return bool(_CODE.search(head) or _LISTED.fullmatch(head) or any(_NUMBERED.fullmatch(t) and not _GROUPS.fullmatch(t.strip()) for t in texts))
+
+
+def _by_heading(head: str, column: list[Figure]) -> None:
+    """Settles 30.044 under "lat" and 1.250 under "KWD": what is written there has decimals, whatever the rest of the file does."""
+    where = _MAP.search(head)
+    if not where and (not _THREE.search(head) or re.search(rf"(?i){_BIG}", head)):
+        return
+    for s in ".," if where else ".":
+        if not any(f.groups == s for f in column):
+            for f in column:
+                if len(f.reads) == 2 and ("," if "," in f.text or "\u060c" in f.text else ".") == s:
+                    f.reads, f.sign = f.reads[1:], s
+
+
 def _two_ways(s: str, column: list[Figure], every: list[Figure], sep: str) -> tuple[int | None, Figure | None]:
     """How "1,200" (s: its sign) is meant in this column: 0 for 1200, 1 for 1.2, None when that stays open, with the neighbour
     that shows the other use. sep: the separator of a CSV file, "" for a workbook. A comma with nothing against it parts
@@ -627,6 +847,10 @@ def _two_ways(s: str, column: list[Figure], every: list[Figure], sep: str) -> tu
         return 1, None
     if s == "." and any(x.sign == "." for x in every) and not any(x.sign == "," or x.groups == "." for x in every):
         return 1, None                                            # 2.375 beside 5.01%: a point is the decimal point all over
+    if s == "." and sep != ";" and not any(x.sign == "," or x.groups == "." for x in every):
+        commas = [x for x in every if len(x.reads) == 2 and "," in x.text or x.groups == ","]
+        if commas and not any(x in column for x in commas):
+            return 1, None                                        # a rate of 1.250 beside sales of 1,200: commas part the thousands
     for near in (column, every):
         signs = [x for x in near if x.sign]
         same = [x for x in signs if x.sign == s]
@@ -676,8 +900,8 @@ def _as_text(g: Grid, book: Book, within: tuple | None = None) -> list[str]:
     summed: dict = {}
     for cell, f in g.forms.items():
         if _CALL.search(f):
-            for _, places, _, _ in _sums(f, g.name, book):
-                for sheet, c0, r0, c1, r1, *fn in places:
+            for one in _sums(f, g.name, book)[0]:
+                for sheet, c0, r0, c1, r1, *fn in one.places if not one.only else ():
                     if sheet == g.name and fn and fn != ["SUMPRODUCT"]:
                         for c in range(c0, min(c1, max(columns)) + 1):
                             for r, _ in columns.get(c, []):
@@ -689,11 +913,18 @@ def _as_text(g: Grid, book: Book, within: tuple | None = None) -> list[str]:
             numbers.setdefault(c, []).append(r)
     said: list = []
     open_: list = []
-    every = [f for col in columns.values() for _, f in col]
+    tops = {c: next((v for r in range(1, min(c_r for c_r, _ in col)) if isinstance(v := g.values.get((r, c)), str)), "") for c, col in columns.items()}
+    texts: dict = {}
+    for (_, c), v in g.values.items():
+        if c in columns and isinstance(v, str):
+            texts.setdefault(c, []).append(v)
+    codes = {c for c in columns if _is_code(tops[c], texts[c])}
+    for c, col in columns.items():
+        _by_heading(tops[c], [f for _, f in col])
+    every = [f for c, col in columns.items() if c not in codes for _, f in col]
     totals: set = set()
     for c, col in sorted(columns.items()):
-        top = next((v for r in range(1, min(c_r for c_r, _ in col)) if isinstance(v := g.values.get((r, c)), str)), "")
-        code = bool(_CODE.search(top))
+        top, code = tops[c], c in codes
         strong = any(f.strong for _, f in col) or (top and sum(len(f.reads) == 2 for _, f in col) > 1)      # "Sales" over 1.200 and 1.350
         keep = []
         for r, f in col:
@@ -728,6 +959,11 @@ def _open_line(cells: list, why: Figure | None) -> list[str]:
     reason = f"another figure there has {'a comma' if why.sign == ',' else 'a point'} for its decimals, \"{why.text}\"" if why else "nothing there settles it"
     return [f"{NOTE}\"{f.text}\" in {where} can be read as {_n(f.reads[0])} or as {_n(f.reads[1])}: {reason}"
             + (f". The same goes for {len(cells) - 1} more there" if len(cells) > 1 else "") + "]"]
+
+
+def _no_dates(head: str) -> bool:
+    """A heading over something that only looks like a date: a score of 3-1-20, a size of 10/12/25."""
+    return bool(_NO_DATE.search(head) or _CODE.search(head) or _LISTED.fullmatch(head)) and not _BY_DAY.search(head)
 
 
 def _dates(columns: dict[str, list[str]], real: dict | None = None) -> list[str]:
@@ -904,8 +1140,12 @@ def lines(g: Grid, book: Book, within: tuple | None = None) -> list[str]:
     out += _over_hidden(g, book, within) + heads + _merged_down(g, parts, last) + _as_text(g, book, within) + _scaled(seen)
     texts: dict = {}
     real: dict = {}
+    tops: dict = {}
+    for (r, c), v in sorted(g.values.items(), key=lambda x: x[0]):
+        if isinstance(v, str) and c not in tops and not _DATE.fullmatch(v):
+            tops[c] = v
     for (r, c), v in seen.values.items():
-        if isinstance(v, str) and len(v) < 30 and (r, c) not in g.forms:
+        if isinstance(v, str) and len(v) < 30 and (r, c) not in g.forms and not _no_dates(tops.get(c, "")):
             texts.setdefault(f"column {letter(c)}", []).append(v)
         elif isinstance(v, _dt.date):
             real.setdefault(f"column {letter(c)}", []).append(v)
@@ -949,7 +1189,9 @@ def table_lines(rows: list[list[str]], sep: str) -> list[str]:
     """The notes of a table that is all text: how it writes decimals, figures and dates that can be read two ways."""
     if not rows:
         return []
-    top = rows[0]
+    top = next((row for row in rows if len([v for v in row if v.strip()]) > 1), rows[0])      # below a title line
+    heads = {c: v for c, v in enumerate(top) if not figure(v)}
+    numbered: set = set()
     columns: dict = {}
     dates: dict = {}
     for k, row in enumerate(rows):
@@ -957,8 +1199,13 @@ def table_lines(rows: list[list[str]], sep: str) -> list[str]:
             if v[:1].isdigit() and len(v) <= 25 and ("/" in v or "-" in v):
                 if _DATE.fullmatch(v):
                     dates.setdefault(c, []).append(v)
-            elif k < 3000 and v and (f := figure(v)):
+            if k < 3000 and v and (f := figure(v)):
                 columns.setdefault(c, []).append(f)
+            elif k < 3000 and v[:1].isdigit() and _is_code("", (v,)):
+                numbered.add(c)
+    codes = {c for c in columns if c in numbered or _is_code(heads.get(c, ""))}
+    for c, col in columns.items():
+        _by_heading(heads.get(c, ""), col)
 
     def name(c) -> str:
         said = " ".join(top[c].split()) if c < len(top) else ""
@@ -966,7 +1213,7 @@ def table_lines(rows: list[list[str]], sep: str) -> list[str]:
 
     def telling(col) -> list[Figure]:
         return [f for f in col if f.sign or f.groups or len(f.reads) == 2]
-    every = [f for col in columns.values() for f in telling(col)]
+    every = [f for c, col in columns.items() if c not in codes for f in telling(col)]
     out = []
     comma, point = (next((f for f in every if f.sign == s), None) for s in ",.")
     if comma and not point:
@@ -976,7 +1223,7 @@ def table_lines(rows: list[list[str]], sep: str) -> list[str]:
     if arabic := next((f for col in columns.values() for f in sorted(col, key=lambda x: x.plain) if f.arabic), None):
         out.append(f"{NOTE}figures in Arabic digits: \"{arabic.text}\" is {_n(arabic.reads[0])}]")
     for c, col in sorted(columns.items()):
-        if len(out) >= CELLS or not any(len(f.reads) == 2 for f in col) or _CODE.search(top[c] if c < len(top) else ""):
+        if len(out) >= CELLS or not any(len(f.reads) == 2 for f in col) or c in codes:
             continue
         if len(rows) > 3000:                                      # what settles it can stand further down
             texts = {row[c] for row in rows[3000:] if c < len(row)}
@@ -987,4 +1234,4 @@ def table_lines(rows: list[list[str]], sep: str) -> list[str]:
             line = _open_line([(None, left[0])], why)[0].replace("in this file", f"in {name(c)}", 1)
             n = len({f.text for f in left}) - 1
             out.append(line[:-1] + (f". The same goes for {n:,} more there" if n else "") + "]")
-    return out + _dates({name(c): v for c, v in dates.items()})
+    return out + _dates({name(c): v for c, v in dates.items() if not _no_dates(heads.get(c, ""))})
