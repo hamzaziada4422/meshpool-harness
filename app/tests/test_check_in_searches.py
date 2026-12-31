@@ -1,4 +1,4 @@
-"""A list filled in from the web, asked for as an ordinary change to a file: "add column F with the website of the company in
+"""A list filled in from the web: "add column F with the website of the company in
 column A" is ninety searches, and each one is new. And the same words for a change that goes nowhere: that still gets its card."""
 import pytest
 

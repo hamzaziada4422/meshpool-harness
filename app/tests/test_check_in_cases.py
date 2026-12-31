@@ -1,4 +1,4 @@
-"""The check-in of a small change (agent/check_in.py), with a moved clock: when the card comes and when never, what it says is
+"""The check-in after ten minutes without an answer (agent/check_in.py), with a moved clock: when the card comes and when never, what it says is
 in the way, and what each choice does when the model or the step does not end."""
 import os
 import re
@@ -62,10 +62,10 @@ def turn(tmp_path, monkeypatch):
 
 # ---- when -------------------------------------------------------------------------------------------------------------------
 @pytest.mark.parametrize("ask", [
-    "In plan.xlsx change cell B4 to 120", "Fix the typo in plan.xlsx", "chnage B4 in plan.xlsx to 120",
-    "Dans plan.xlsx, change la cellule B4 à 120", "عدّل الخلية B4 في plan.xlsx إلى 120", "غيّر العنوان في plan.xlsx",
-    "صحح الخطأ الإملائي في plan.xlsx", "Change B4 in plan.xlsx to 120 and don't touch the other cells",
-    "عدّل الخلية B4 في plan.xlsx دون تغيير باقي الخلايا"])
+    "In plan.xlsx change cell B4 to 120", "chnage B4 in plan.xlsx to 120", "عدّل الخلية B4 في plan.xlsx إلى 120", "Ändere Zelle B4 in plan.xlsx auf 120",
+    LONG, "What does plan.xlsx say about 2026?", "Que dit plan.xlsx sur 2026 ?", "Make a deck from plan.xlsx", "أنشئ عرضا من plan.xlsx",
+    "Compare plan.xlsx with the budget in budget.xlsx and forecast.xlsx", "Fix the bug where the plan.xlsx export crashes", "Write a memo on the Q3 results",
+    "Make one slide on Q3 revenue", "Can you draft the letter to the bank?", "Build a landing page", "Continue", ""])
 def test_the_card_comes_once_at_ten_minutes(turn, ask):
     w = turn(ask)
     w.step()
@@ -73,35 +73,30 @@ def test_the_card_comes_once_at_ten_minutes(turn, ask):
     assert not w.cards_said()
     w.work(0.5)
     card, = w.cards_said()
-    assert card["mins"] == 10 and card["tried"] and card["blocked"]
+    assert card["mins"] == 10 and card["tried"] and "file" not in card
     w.work(300)                                          # nobody answers: the work goes on, and no second card comes
     assert len(w.cards_said()) == 1 and not w.agent._stop
 
 
-@pytest.mark.parametrize("ask", ["Corrige le titre dans plan.xlsx", "Modifie la cellule B4 de plan.xlsx",
-                                 "Ändere Zelle B4 in plan.xlsx auf 120"])
-def test_in_a_language_whose_verbs_it_does_not_know_a_try_to_change_the_file_settles_it(turn, ask):
-    w = turn(ask)
-    w.step()
-    w.work(12)
-    assert not w.cards_said()                            # it may be a question about the file: in doubt, no card
-    w.step("bash", "python3 -c \"wb.save('plan.xlsx')\"", ok=False)
-    w.work(1)
+def test_an_answer_or_more_to_do_begins_the_ten_minutes_again(turn):
+    w = turn("Write a memo on the Q3 results")
+    for ev in ({"type": "assistant", "text": "Here is the memo.", "has_tools": False}, {"type": "user", "steer": True, "text": "Shorter"}):
+        w.work(9)
+        w.agent.emit(ev)
+    w.work(9)
+    assert not w.cards_said()
+    w.work(1.5)
     assert len(w.cards_said()) == 1
 
 
-@pytest.mark.parametrize("ask", [
-    LONG, "In plan.xlsx change B4\n1. to 120\n2. and B5\n3. and B6\n4. and B7\n5. and B8", "What does plan.xlsx say about 2026?",
-    "ماذا يقول plan.xlsx عن 2026؟", "Que dit plan.xlsx sur 2026 ?", "Make a deck from plan.xlsx", "أنشئ عرضا من plan.xlsx",
-    "Fais une présentation à partir de plan.xlsx", "Compare plan.xlsx with the budget in budget.xlsx and forecast.xlsx",
-    "Fix the bug where the plan.xlsx export crashes", "Résume plan.xlsx", "Read plan.xlsx and tell me what changed since June",
-    "Summarise the update in plan.xlsx", "لخص plan.xlsx", "Review plan.xlsx", "Don't change plan.xlsx, just tell me what B4 is",
-    "لا تغيّر plan.xlsx، أخبرني فقط بقيمة B4", "Ne change pas plan.xlsx, dis-moi B4", "hello", "Continue", ""])
-def test_no_card_for_a_long_brief_a_question_or_other_work(turn, ask):
-    w = turn(ask)
-    w.step()
-    w.work(200)
-    assert not w.cards_said()
+def test_a_line_beside_a_step_is_no_answer(turn):
+    """"Let me check the cell once more" with every step: that is what the chat of 2 hours 44 minutes looked like."""
+    w = turn("In plan.xlsx change cell B4 to 120")
+    for _ in range(11):
+        w.agent.emit({"type": "assistant", "text": "Let me check the cell once more.", "has_tools": True})
+        w.step()
+        w.work(1)
+    assert len(w.cards_said()) == 1
 
 
 @pytest.mark.parametrize("state", [{"goal_active": True}, {"plan": True}, {"_delegate_depth": 1}, {"_is_grader": True}, {"headless": True},
@@ -148,29 +143,75 @@ def test_a_computer_that_slept_did_not_work(turn):
     assert len(w.cards_said()) == 1
 
 
-@pytest.mark.parametrize("name, ask", [("plan.xlsx", ""), ("plan v2.xlsx", ""), ("outputs/plan.pdf", " and save it as a PDF as well")])
-def test_no_card_once_a_file_has_changed(turn, name, ask):
-    w = turn("In plan.xlsx change cell B4 to 120" + ask)
+def _made(w, name, data=None):
+    """A file of this turn: a sound workbook, or these bytes."""
+    from openpyxl import Workbook
     p = w.folder / name
     p.parent.mkdir(exist_ok=True)
-    p.write_bytes(b"x")
+    if data is None:
+        b = Workbook()
+        b.active["A1"] = name
+        b.save(p)
+    else:
+        p.write_bytes(data)
     os.utime(p, (w.clock.now + 60, w.clock.now + 60))
-    w.work(200)
-    assert not w.cards_said()
+    return p
 
 
-@pytest.mark.parametrize("name", ["check.pdf", "outputs/plan.pdf", "plan backup.xlsx", "rows.docx"])
-def test_a_preview_or_a_backup_beside_the_file_is_not_the_change(turn, name):
-    """plan.pdf from a look at the pages stood in the folder, plan.xlsx was as before, and nothing was said for an hour."""
+@pytest.mark.parametrize("name, data", [("plan.xlsx", None), ("plan v2.xlsx", None), ("outputs/plan.pdf", b"%PDF-1.4"), ("chart.png", b"png")])
+def test_a_file_that_is_saved_is_named_and_can_be_opened(turn, name, data):
     w = turn("In plan.xlsx change cell B4 to 120")
     w.look()
-    p = w.folder / name
-    p.parent.mkdir(exist_ok=True)
-    shutil.copyfile(w.folder / "plan.xlsx", p) if name.endswith(".xlsx") else p.write_bytes(b"x")
-    os.utime(p, (w.clock.now + 60, w.clock.now + 60))
+    _made(w, name, data)
+    w.work(200)
+    card, = w.cards_said()
+    assert (card["file"], card["path"], card["blocked"]) == (Path(name).name, name, "") and not w.agent._stop
+
+
+def test_of_several_files_the_one_a_person_would_open_is_named(turn):
+    w = turn("Make a workbook of the rows in plan.xlsx")
+    w.look()
+    for name, data in (("Rows.xlsx", None), ("_recalc.xlsx", None), ("Rows.pdf", b"%PDF-1.4"), ("page 1.png", b"png")):
+        _made(w, name, data)
+    assert w._saved().endswith("Rows.xlsx")
+    _made(w, "plan.xlsx")
+    assert w._saved().endswith("plan.xlsx")              # the request names it
+
+
+@pytest.mark.parametrize("name", ["plan backup.xlsx", "rows.docx", "fix.py", "~$plan.xlsx", ".hidden.xlsx"])
+def test_a_copy_a_broken_file_or_a_script_is_not_said_to_be_there(turn, name):
+    w = turn("In plan.xlsx change cell B4 to 120")
+    w.look()
+    _made(w, name, (w.folder / "plan.xlsx").read_bytes() if "backup" in name else b"x")
     w.work(11)
     card, = w.cards_said()
-    assert card["file"] == "plan.xlsx"
+    assert "file" not in card
+
+
+def test_no_file_has_changed_is_said_only_when_it_is_so(turn):
+    w = turn("In plan.xlsx change cell B4 to 120")
+    w.look()
+    w.work(11)
+    assert w.cards_said()[-1]["none"]
+    p = turn("Change the title in index.html to Falcon")
+    p.look()
+    _made(p, "titles.json", b"{}")
+    p.step("bash", "sed -i s/a/b/ titles.json")
+    p.work(11)
+    assert "none" not in p.cards_said()[-1] and p.cards_said()[-1]["blocked"] == ""
+    q = turn("What is a covenant?")
+    q.work(11)
+    assert "none" not in q.cards_said()[-1] and q.cards_said()[-1]["blocked"] == ""      # an answer was asked for, not a file
+
+
+def test_an_old_picture_in_the_folder_is_not_of_this_turn(turn):
+    """The files at the start were noted without the pictures, so a logo of last year counted as the change."""
+    w = turn("In plan.xlsx change cell B4 to 120")
+    (w.folder / "logo.png").write_bytes(b"png")
+    os.utime(w.folder / "logo.png", (1e9, 1e9))
+    w.work(11)
+    card, = w.cards_said()
+    assert "file" not in card and card["none"]
 
 
 def test_a_file_that_a_command_saved_on_the_desktop_counts(turn, tmp_path):
@@ -179,65 +220,53 @@ def test_a_file_that_a_command_saved_on_the_desktop_counts(turn, tmp_path):
     desk.mkdir(parents=True)
     w.look()
     w.step("bash", f"python3 -c \"wb.save('{desk}/plan.xlsx')\"")
-    (desk / "plan.xlsx").write_bytes(b"x")
+    shutil.copyfile(w.folder / "plan.xlsx", desk / "plan.xlsx")
+    with open(desk / "plan.xlsx", "ab") as fh:
+        fh.write(b"x")
     os.utime(desk / "plan.xlsx", (w.clock.now + 60, w.clock.now + 60))
     w.work(60)
-    assert not w.cards_said()
+    card, = w.cards_said()
+    assert card["file"] == "plan.xlsx" and "path" not in card            # said, and no button that opens nothing
 
 
 def test_no_card_while_it_still_opens_the_persons_files(turn):
     """The request says nothing of their number; the steps do."""
     w = turn("Add the missing amounts to plan.xlsx")
-    w.step("bash", "python3 -c \"wb.save('plan.xlsx')\"", ok=False)       # (words that may mean a long job: a try to change the file settles it)
     for n in range(20):
         (w.folder / f"statement {n}.pdf").write_bytes(b"%PDF-")
         os.utime(w.folder / f"statement {n}.pdf", (1e9, 1e9))
     w.look()
-    for n in range(20):
+    for n in range(18):
         w.step("bash", f"pdftotext 'statement {n}.pdf' -")
         w.work(3)
-    assert not w.cards_said()
+    assert not w.cards_said()                            # 54 min; after an hour without a word it comes all the same
     for _ in range(9):                                   # and the same ones again is no new ground
         w.step("bash", "pdftotext 'statement 3.pdf' -")
         w.work(1)
     assert len(w.cards_said()) == 1
 
 
-def test_a_script_it_wrote_is_not_the_change(turn):
-    w = turn("In plan.xlsx change cell B4 to 120")
-    for name in ("fix.py", "~$plan.xlsx", ".hidden.xlsx"):
-        (w.folder / name).write_bytes(b"x")
-        os.utime(w.folder / name, (w.clock.now + 60, w.clock.now + 60))
-    w.work(11)
-    assert len(w.cards_said()) == 1
-
-
 def test_a_file_outside_the_folder_that_was_changed_counts(turn, tmp_path):
     other = tmp_path / "Desk" / "budget.xlsx"
     other.parent.mkdir()
-    other.write_bytes(b"x")
     w = turn(f"In {other} change cell B4 to 120")
+    shutil.copyfile(w.folder / "plan.xlsx", other)
+    w.look()
+    with open(other, "ab") as fh:
+        fh.write(b"x")
     os.utime(other, (w.clock.now + 60, w.clock.now + 60))
     w.work(30)
-    assert not w.cards_said()
+    assert [c["file"] for c in w.cards_said()] == ["budget.xlsx"]
 
 
-def test_asking_for_a_new_file_meanwhile_ends_it(turn):
-    w = turn("In plan.xlsx change cell B4 to 120")
-    w.agent.emit({"type": "user", "steer": True, "text": "Make a deck about it as well"})
-    w.work(60)
-    assert not w.cards_said()
-
-
-def test_the_folder_is_not_walked_before_the_ten_minutes_or_for_other_work(turn, monkeypatch):
+def test_the_folder_is_walked_only_when_the_card_is_due(turn, monkeypatch):
     walks = []
     monkeypatch.setattr(CI, "changed", lambda *a, **k: walks.append(a) or [])
-    turn("What does plan.xlsx say about 2026?").work(60)
     w = turn("In plan.xlsx change cell B4 to 120")
     w.work(9)
     assert not walks
     w.work(60)
-    assert len(walks) == 1
+    assert 1 <= len(walks) <= 2                          # an Office file, a PDF or a picture; and if none, any file
 
 
 # ---- what is in the way -----------------------------------------------------------------------------------------------------
@@ -274,7 +303,17 @@ def test_a_file_that_icloud_has_put_away(turn):
 
 @pytest.mark.parametrize("ask,name", [("In budget.xlsx change cell B4 to 120", "budget.xlsx"), ("عدّل الخلية B4 في budget.xlsx", "budget.xlsx")])
 def test_a_file_that_is_not_there(turn, ask, name):
-    assert f"no {name} in this chat's folder" in _card(turn(ask))["blocked"]
+    w = turn(ask)
+    w.step("read_file", name, ok=False)
+    assert f"no {name} in this chat's folder" in _card(w)["blocked"]
+
+
+def test_what_did_not_hinder_a_step_is_not_in_the_way(turn):
+    """The workbook a deck is made from is open in Excel, and the new deck isn't there yet: neither is in the way."""
+    w = turn("Make Q3.pptx from plan.xlsx")
+    (w.folder / "~$plan.xlsx").write_text("x")
+    w.step("read_file", "plan.xlsx")
+    assert _card(w)["blocked"] == ""
 
 
 @pytest.mark.parametrize("ask,name", [("In Plan.xlsx change cell B4 to 120", "plan.xlsx"), ("In Q3 plan.xlsx change cell B4", "Q3 plan.xlsx"),
@@ -307,106 +346,37 @@ def test_a_step_that_runs_and_a_model_that_does_not_answer(turn):
     assert re.search(r"model has not answered for 1[01] min", _card(q)["blocked"])
 
 
-HAVE = ["plan.xlsx", "board.pptx"]
-
-
-@pytest.mark.parametrize("ask, about", [
-    ("Good. Now make B5 130 too", "plan.xlsx"), ("now make B4 120", "plan.xlsx"), ("Change the title on slide 3 to 'Q4 results'", "board.pptx"),
-    ("Add a slide with the bridge", "board.pptx"), ("Edit the deck: change the title", "board.pptx"), ("الآن غيّر الخلية B5 إلى 130", "plan.xlsx")])
-def test_a_follow_up_without_a_name_is_about_the_file_the_chat_has(ask, about):
-    assert CI.small_change(ask, HAVE) and CI.the_file(ask, HAVE) == about
-    assert not CI.small_change(ask)                      # a chat that has no file
-
-
-@pytest.mark.parametrize("ask", ["What is B5?", "thanks", "Continue", "Make a deck about it", "Now write a memo on it", "Change the title in index.html",
-                                 "Now do the same for the other 12 files", "Research the peers and add a slide", "Fix the bug in the login page"])
-def test_nor_is_every_message_after_a_file_a_small_change(ask):
-    assert not CI.small_change(ask, HAVE)
-
-
-def test_a_follow_up_gets_its_card_and_names_the_file(turn):
+def test_a_follow_up_without_a_name_gets_its_card_and_its_file_is_named(turn):
     w = turn("Good. Now make B5 130 too")
-    w.agent.messages += [{"role": "user", "content": "In plan.xlsx change cell B4 to 120"}, {"role": "assistant", "content": "B4 in plan.xlsx is now 120."}]
+    w.look()
+    _made(w, "plan.xlsx")
     w.work(11)
-    card, = w.cards_said()
-    assert card["file"] == "plan.xlsx" and w._target()[1] == w.folder / "plan.xlsx"
-
-
-@pytest.mark.parametrize("ask, sure", [
-    ("make the header blue in report.docx", "yes"), ("make the title of deck.pptx bigger", "yes"), ("Make the header row bold in plan.xlsx", "yes"),
-    ("I need one more slide in deck.pptx about pricing", "maybe"), ("translate slide 4 of deck.pptx to Arabic", "maybe"),
-    ("Change the title of deck.pptx to 'Every market counts'", "yes"), ("Update the revenue for 2025 in model.xlsx to 12.4", "yes"),
-    ("Reformat all 60 slides of deck.pptx in our new brand", ""), ("Fix all the formulas in model.xlsx, there are 40 sheets", ""),
-    ("Update model.xlsx with the latest prices from the web for all 200 companies", ""), ("Translate board.pptx to French", ""),
-    ("Update every slide in board.pptx to the October numbers", ""), ("Fill in template.xlsx from the 12 PDFs", ""),
-    ("حدّث plan.xlsx بأسعار كل الشركات", ""), ("Mets à jour plan.xlsx avec les prix de toutes les sociétés", ""),
-    ("Make a deck from numbers.xlsx, the title should be Falcon", ""),
-    ("Fix model.xlsx so the balance sheet balances", ""), ("Add the three statements to model.xlsx", ""), ("Replace the comps in model.xlsx with Gulf peers", ""),
-    ("Go through model.xlsx and fix what is wrong with the debt schedule", ""), ("Add a tab with a peer comparison to model.xlsx", ""),
-    ("Add a competitor analysis section to report.docx", ""), ("Add monthly columns for 2026 to budget.xlsx and fill them from the ledger", ""),
-    ("Update budget.xlsx", "maybe"), ("Rename the sheet 'Peer comparison' in plan.xlsx", "yes")])
-def test_the_size_of_a_job_stands_in_its_words(ask, sure):
-    assert CI.small_change(ask) == sure
-
-
-# ---- one new slide, chart, page or table --------------------------------------------------------------------------------------
-ONE = ["Make one slide on Q3 revenue from plan.xlsx", "Make a chart of revenue by quarter from plan.xlsx", "Give me a one-page summary of the lease",
-       "Build a small table of the main terms", "Fais-moi une diapo sur le chiffre d'affaires", "Erstelle eine Folie zum Umsatz", "اعمل لي شريحة عن إيرادات الربع الثالث"]
-
-
-@pytest.mark.parametrize("ask", ONE)
-def test_one_new_slide_is_as_small_a_job_as_a_change(turn, ask):
-    w = turn(ask)
-    w.step()
-    w.work(9.5)
-    assert not w.cards_said()
-    w.work(1)
-    card, = w.cards_said()
-    assert "file" not in card and card["blocked"] == "Nothing failed, but no file has been saved yet."      # not plan.xlsx: that is where it is from
-
-
-@pytest.mark.parametrize("made", ["Q3.pptx", "chart.png", "terms.docx"])
-def test_and_no_card_once_it_is_there(turn, made):
-    w = turn(ONE[0])
-    w.step()
-    w.work(5)
-    (w.folder / made).write_bytes(b"x")
-    os.utime(w.folder / made, (w.clock.now, w.clock.now))
-    w.work(60)
-    assert not w.cards_said()
-
-
-@pytest.mark.parametrize("ask", ["Build a deck on Q3 revenue", "Make a slide deck about our fund", "Make 12 slides on the market", "Create a full model with a chart",
-                                 "Research the market and make a slide", "Make a landing page for my shop", "Make a chart comparing 12 peers", "Write a page for index.html",
-                                 "Make a report with a chart on every page", "What does the chart on page 3 say?", "Fais une présentation sur le marché"])
-def test_a_longer_build_is_no_small_job(turn, ask):
-    w = turn(ask)
-    w.step()
-    w.work(60)
-    assert not w.cards_said()
+    assert [c["file"] for c in w.cards_said()] == ["plan.xlsx"]
 
 
 # ---- one file saved again and again ---------------------------------------------------------------------------------------------
 def test_the_person_is_told_of_many_saves_and_decides(turn):
     w = turn("Build a deck on Q3 revenue")
-    for n in range(1, 30):
-        w.saved(f"Q3 revenue v{n}.pptx")
+    deck = w.folder / "outputs" / "Q3 revenue.pptx"
+    for _ in range(29):
+        w.saved(deck)
     assert not w.cards_said()
-    w.saved("Q3 revenue (30).pptx")
+    w.saved(deck)
     card, = w.cards_said()
-    assert card["saves"] == 30 and card["file"] == "Q3 revenue (30).pptx" and not card["blocked"]
+    assert (card["saves"], card["file"], card["path"], card["blocked"]) == (30, "Q3 revenue.pptx", "outputs/Q3 revenue.pptx", "")
     for _ in range(59):
-        w.saved("Q3 revenue.pptx")
+        w.saved(deck)
     w.choose(card["id"], "keep")
     assert len(w.cards_said()) == 1
-    w.saved("Q3 revenue.pptx")
+    w.saved(deck)
     assert w.cards_said()[1]["saves"] == 90 and not w.agent._stop
 
 
-def test_seventy_letters_are_seventy_files(turn):
+@pytest.mark.parametrize("name", ["Letter {}.docx", "Letter ({}).docx", "Letter v{}.docx", "{}/Letter.docx"])
+def test_seventy_letters_are_seventy_files(turn, name):
     w = turn("Write a letter to each of the 70 suppliers")
     for n in range(70):
-        w.saved(f"Letter {n}.docx")
+        w.saved(w.folder / name.format(n))
     assert not w.cards_said()
 
 
@@ -415,7 +385,8 @@ def test_where_nobody_can_press_it_stands_in_the_record(turn):
     for _ in range(40):
         w.saved("Q3 revenue.pptx")
     assert not w.cards_said()
-    assert [e["text"] for e in w.evs if e.get("type") == "status"] == ["Q3 revenue.pptx has been saved 30 times so far. The work goes on."]
+    assert [e["text"] for e in w.evs if e.get("type") == "status"] == [
+        "Q3 revenue.pptx is saved and can be opened. It has been saved 30 times so far, and the work goes on."]
 
 
 def test_what_was_tried_is_counted_from_the_steps(turn):
@@ -428,7 +399,7 @@ def test_what_was_tried_is_counted_from_the_steps(turn):
     card = _card(w)
     assert card["tried"] == ["Tries to change or save a file: 3 (failed: 2)", "Files opened, listed or searched: 2",
                              "Pages read or searched on the web: 1"]
-    assert card["blocked"] == "The change was tried, but it isn't in plan.xlsx yet."
+    assert card["blocked"] == "The change was tried, but nothing is saved in the folder yet."
     f = turn("In plan.xlsx change cell B4 to 120")
     for ok in (True, False, False, False):
         f.step("bash", "python3 fix.py", ok)
@@ -441,7 +412,7 @@ def test_in_arabic(turn, monkeypatch):
     monkeypatch.setenv("MH_TEST_UI_LANG", "ar")
     w = turn("عدّل الخلية B4 في plan.xlsx")
     (w.folder / "~$plan.xlsx").write_text("x")
-    w.step()
+    w.step(ok=False)
     card = _card(w)
     assert "\u2068plan.xlsx\u2069" in card["blocked"] and all(re.search("[\u0600-\u06ff]", x) for x in [*card["tried"], card["blocked"]])
 
@@ -635,9 +606,12 @@ def test_the_terminal_says_it_too():
     from meshpool_harness.agent import tui
     out = io.StringIO()
     t = tui.Terminal(out=out, width=80)
-    t.emit({"type": "checkin", "id": "ci-1", "mins": 10, "tried": ["Commands run: 4 (failed: 2)"],
+    t.emit({"type": "checkin", "id": "ci-1", "mins": 10, "none": True, "tried": ["Commands run: 4 (failed: 2)"],
             "blocked": "plan.xlsx is open in another program (for example Word or Excel). Close it there so that it can be changed."})
     t.emit({"type": "checkin_done", "id": "ci-1", "choice": "keep"})
     said = " ".join(re.sub(r"\x1b\[[0-9;]*m", "", out.getvalue()).split())
     assert "10 min of work, and no file has changed yet" in said and "press Ctrl+C to stop it" in said
     assert "Commands run: 4 (failed: 2)" in said and "Close it there" in said and "ci-1" not in said
+    out.seek(0), out.truncate()
+    t.emit({"type": "checkin", "id": "ci-2", "mins": 10, "file": "plan.xlsx", "path": "plan.xlsx", "tried": ["Commands run: 4"], "blocked": ""})
+    assert "plan.xlsx is saved and can be opened. 10 min so far. The work goes on" in " ".join(re.sub(r"\x1b\[[0-9;]*m", "", out.getvalue()).split())

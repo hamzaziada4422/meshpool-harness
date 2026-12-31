@@ -1,6 +1,6 @@
-"""A small change to a file, and after ten minutes no file has changed: a cell in a workbook took 2 hours 44 minutes, and the
-chat showed steps going by. The person is told what was tried and what stands in the way, and can keep going, have what
-there is, or stop. The work goes on meanwhile: nothing ends because of the clock.
+"""Ten minutes of work without an answer: a cell in a workbook took 2 hours 44 minutes, and the chat showed steps going by.
+The person is told what was tried and what stands in the way, or which file is saved already, and can keep going, have what
+there is, or stop. The work goes on meanwhile: nothing ends because of the clock. How the request is worded plays no part.
 
 Real sessions and the real agent; the model is a script on this computer. The ten minutes are three seconds here."""
 import json
@@ -11,18 +11,17 @@ from pathlib import Path
 
 import pytest
 
-from meshpool_harness import capabilities as CAP
 from meshpool_harness import config as C
 from test_stop_hangs_up import serve  # noqa: F401
 from test_stop_now import _call, _said  # noqa: F401
 from test_ws09_turns import A, idle, mk, wait_for  # noqa: F401
 
 UI = Path(__file__).resolve().parents[1] / "meshpool_harness" / "ui"
-SMALL = ["Fix the typo on slide 3 of board.pptx", "In plan.xlsx change cell B4 to 120", "Dans plan.xlsx, change la cellule B4 à 120",
-         "غير الخلية في plan.xlsx (change B4 to 120)"]
-NOT_SMALL = ["Make a deck on the water cycle", "Build a DCF for Falcon Foods in a new workbook", "What does plan.xlsx say about 2026?",
-             "Read the three reports in this folder and tell me which supplier is the cheapest", "أنشئ عرضا عن دورة المياه",
-             "Écris un rapport Word sur le marché du café"]
+ASKS = ["Fix the typo on slide 3 of board.pptx", "In plan.xlsx change cell B4 to 120", "Dans plan.xlsx, change la cellule B4 à 120",
+         "غير الخلية في plan.xlsx (change B4 to 120)",
+        "Make a deck on the water cycle", "Build a DCF for Falcon Foods in a new workbook", "What does plan.xlsx say about 2026?",
+        "Read the three reports in this folder and tell me which supplier is the cheapest", "أنشئ عرضا عن دورة المياه",
+        "Écris un rapport Word sur le marché du café"]
 
 
 def test_the_ten_minutes_are_ten_minutes():
@@ -74,14 +73,13 @@ def _over(s, t=40):
     wait_for(lambda: s.state == "idle" and _said(s, "turn_end"), t, "the turn")
 
 
-@pytest.mark.parametrize("ask", SMALL)
-def test_a_small_change_that_changes_nothing_is_said_once(chat, ask):
-    assert CAP.edits(ask)                                                  # the app's own reading of the request
+@pytest.mark.parametrize("ask", ASKS)
+def test_work_without_an_answer_is_said_once_whatever_was_asked(chat, ask):
     s = chat()
     s.send(ask)
     _over(s)
     card, = _said(s, "checkin")
-    assert card["id"] and isinstance(card["mins"], int) and card["blocked"].strip()
+    assert card["id"] and isinstance(card["mins"], int) and "file" not in card
     assert 1 <= len(card["tried"]) <= 3 and all(x.strip() and "\n" not in x and len(x) < 160 for x in card["tried"])
     words = " ".join([*card["tried"], card["blocked"]])
     assert not re.search(r"[—–]|MH_|tool_|Traceback|\{", words), words
@@ -89,23 +87,16 @@ def test_a_small_change_that_changes_nothing_is_said_once(chat, ask):
     assert len(s.srv.asked) >= 21
 
 
-@pytest.mark.parametrize("ask", NOT_SMALL)
-def test_other_work_is_never_asked_about(chat, ask):
-    assert not CAP.edits(ask)
-    s = chat()
-    s.send(ask)
-    _over(s)
-    assert not _said(s, "checkin")
-
-
-def test_nor_is_a_change_that_was_made(chat):
-    s = chat(26, act=lambda n: ("bash", {"command": "printf x >> plan.xlsx"}) if n == 0 else None, after=6.0)
+def test_a_change_that_was_made_is_named_and_the_work_goes_on(chat):
+    s = chat(26, act=lambda n: ("bash", {"command": "printf x >> plan.xlsx"}) if n == 0 else None)
     s.send("In plan.xlsx change cell B4 to 120")
     _over(s)
-    assert (s.proj / "plan.xlsx").read_bytes().endswith(b"x") and not _said(s, "checkin")
+    card, = _said(s, "checkin")
+    assert card["file"] == card["path"] == "plan.xlsx" and not card["blocked"] and "none" not in card
+    assert any(e["text"] == "Done." for e in _said(s, "assistant")) and len(s.srv.asked) >= 26
 
 
-def test_nor_a_quick_one(chat):
+def test_no_card_for_a_quick_one(chat):
     s = chat(1, after=15.0)
     s.send("In plan.xlsx change cell B4 to 120")
     _over(s)

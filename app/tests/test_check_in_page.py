@@ -1,4 +1,4 @@
-"""The check-in of a small change, in the page of the real app, in English and in Arabic: the card says what was tried and what is
+"""The check-in after ten minutes without an answer, in the page of the real app, in English and in Arabic: the card says what was tried and what is
 in the way, the work goes on under it, each choice does its part, and a page that is loaded again shows the same card."""
 from __future__ import annotations
 
@@ -36,7 +36,7 @@ def running(request, tmp_path_factory):
     proj.mkdir()
     (proj / "report.pdf").write_bytes(b"%PDF-1.4 /Type /Page ")
     Workbook().save(proj / "plan.xlsx")
-    (proj / "~$plan.xlsx").write_text("x")                       # the person has it open in Excel
+    (proj / "plan.xlsx").rename(proj / ".plan.xlsx.icloud")      # the name is there, the file is in the cloud
     app.api("/api/projects", {"action": "add", "path": str(proj)})
     yield app, proj, request.param
     app.stop()
@@ -48,6 +48,7 @@ def _open(pg, n):
 
 
 def test_the_card_and_its_choices(running):
+    from openpyxl import Workbook
     app, proj, lang = running
     said = json.loads((UI / "strings" / f"{lang}.json").read_text(encoding="utf-8"))
     with sync_api.sync_playwright() as pw:
@@ -60,10 +61,11 @@ def test_the_card_and_its_choices(running):
         _open(pg, 1)
         text = pg.inner_text(CARD)
         assert "plan.xlsx" in text and all(said[f"checkin.{k}"] in text for k in ("keep", "have", "stop"))
-        assert said["checkin.open"].split("{name}")[1].strip()[:20] in text
+        assert said["checkin.in_cloud"].split("{name}")[1].strip()[:20] in text
         assert pg.evaluate("() => S.cur.view.state") == "working"
         if lang == "ar":
             assert not _left([text.replace("plan.xlsx", "").replace("Word", "").replace("Excel", "")]), text
+        assert not pg.query_selector(f"{CARD} .flink")            # nothing is saved, so there is nothing to open
         assert not re.search(r"[—–]|checkin\.|undefined|\{", text), text
         shot(pg, f"check-in-{lang}-1-card")
         pg.set_viewport_size({"width": 390, "height": 844})
@@ -106,5 +108,14 @@ def test_the_card_and_its_choices(running):
         pg.wait_for_function("() => S.cur.view.state === 'idle'", timeout=8000)
         assert said["checkin.stopped"] in pg.inner_text("#col")
         shot(pg, f"check-in-{lang}-4-stopped")
+
+        Workbook().save(proj / "Q3 rows.xlsx")                   # a file is saved and work goes on: named, and it opens
+        pg.evaluate("""() => { applyEv({type: 'checkin', id: 'ci-0a1b2c3d', mins: 10, tried: [], blocked: '', file: 'Q3 rows.xlsx', path: 'Q3 rows.xlsx'});
+            const c = document.querySelector('#conv'); if (c) c.scrollTop = c.scrollHeight; }""")
+        card = pg.locator(CARD).last
+        assert "Q3 rows.xlsx" in card.inner_text() and card.locator(".flink").inner_text().strip() == said["checkin.show"]
+        shot(pg, f"check-in-{lang}-5-saved")
+        card.locator(".flink").click()
+        pg.wait_for_function("() => document.querySelector('#preview, .preview, #pv') && document.body.innerText.includes('Q3 rows.xlsx')", timeout=8000)
         assert not pg.errors
         b.close()

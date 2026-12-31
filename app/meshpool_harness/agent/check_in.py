@@ -1,15 +1,16 @@
-"""A check-in, not a cap: a small change to a file, and after ten minutes no file has changed.
+"""A check-in, not a cap: ten minutes of work without a word to the person.
 
 A cell in a workbook took 2 hours 44 minutes, and the chat showed steps going by. Now the chat says once what was tried and
-what is in the way, and offers: keep going, give me what you have, stop. The work goes on while the card stands, and nothing
-here ends anything because of the clock.
+what is in the way, or which file is saved already, and offers: keep going, give me what you have, stop. The work goes on
+while the card stands, and nothing here ends anything because of the clock.
 
 One Watch per turn. Agent._stall_watch, the thread every turn has, calls look() on it; what it says comes from the steps the
-turn has shown (seen) and from the folder, never from a model. Whether a message is a small change is the app's own reading
-(capabilities.edits, toolset). In doubt there is no card.
+turn has shown (seen) and from the folder, never from a model. When it speaks depends on what happened and never on how the
+request is worded: somebody is there, no build runs, and there was no answer to them for ten minutes. Three rounds read the size
+of a job from the words of the message, and each time it was wrong about the next ones.
 
-The same card, whatever the job: one file has been saved thirty times (saved). That is a form filled in row by row, or one
-slide that never gets better; no count can tell which, and the person can."""
+The same card when one file has been saved thirty times (saved). That is a form filled in row by row, or one slide that never
+gets better; no count can tell which, and the person can."""
 from __future__ import annotations
 
 import hashlib
@@ -24,12 +25,12 @@ from pathlib import Path
 
 from meshpool_harness.core.swallowed import swallowed
 
-AFTER_S = 600              # awake seconds of work without a changed file before the chat says so
+AFTER_S = 600              # awake seconds of work without an answer to the person before the chat says so
 AGAIN_S = 1200             # and after "Keep going", before it says so once more
 ANSWER_S = 120             # "Give me what you have": how long the model has for its one answer
 GAP_S = 20                 # more than this between two looks is a computer that slept
 DISK_S = 10                # and the folder, for one look at it
-SEARCH_S = 3600            # new searches of the web put the card off for so long at most
+SEARCH_S = 3600            # new searches of the web and files not opened before put the card off for so long at most
 SAVES = 30                 # saves of one file before the chat says so; after "Keep going" twice as many more
 SLOW_S = 60                # a step, or an answer of the model, that takes longer than this is what is in the way
 PICTURES = (".png", ".jpg", ".jpeg", ".svg", ".html")
@@ -39,55 +40,6 @@ _EDITS = {"edit", "write_file", "apply_patch", "notebook_edit", "multi_edit"}
 _LOOKS = {"read_file", "grep", "glob", "read_document", "view_output", "list_files", "recalc_and_read", "check_workbook",
           "check_deck", "check_document", "bash_output"}
 _WEB = {"web_search", "web_research", "web_fetch", "fetch_url"}
-# "Don't change plan.xlsx, just tell me what B4 is": what comes after a no is not asked for
-_NOT = re.compile(r"(?:\b(?:don['\u2019]?t|do not|never|without|ne)\b|(?<!\w)(?:لا|دون|بدون|بلا|عدم)(?!\w))[^,.;:!?\n،؛]*", re.I)
-# The size of a job stands in its words. Hours of honest work also begin with "update budget.xlsx" ...
-_LARGE = re.compile(
-    r"\b(?:every|each|entire|whole|throughout|all|research|investigate|look up|find out|reconcil\w+|consolidat\w+|scenarios?|actuals|"
-    r"benchmark\w*|comps|peers?|comparisons?|competit(?:ors?|ive)|(?:three|3|financial) statements|ledgers?|go through|what(?:['\u2019]s| is) wrong|"
-    r"so (?:that )?(?:it|they|the [^\n.;]{1,40}?) (?:balances?|ties?|adds? up|reconciles?)|duplicates|from scratch|rebuild|overhaul|restructure|lbo|dcf|three[- ]statement|full model|"
-    r"(?:from|on|in) the (?:web|internet)|online|(?:latest|current|today's|live) (?:\w+ )?(?:prices?|rates?|numbers|figures|data)|"
-    r"tou(?:t|te|s|tes)|chaque|recherche\w*|entier\w*|alle[nrs]?|jede[nrs]?|gesamte\w*|recherchier\w*|tod[oa]s|cada)\b|"
-    r"\b(?:match|check|compare)\b.{1,40}\b(?:to|with|against)\b|"
-    r"\b(?:from|with|using|out of) (?:(?:the|my|our|your|these|those|attached) )?(?:(?!in |on |of )\w+ ){0,2}"
-    r"(?:statements|invoices|pdfs|reports|filings|receipts|contracts|files|documents|sources|surveys|emails)\b|"
-    r"\b(?!(?:19|20)\d\d\b)(?:\d{2,}|[5-9]|six|seven|eight|nine|ten|twelve|fifteen|twenty|thirty|forty|fifty|dozens?(?: of)?|hundreds?(?: of)?|"
-    r"several|many|multiple)\s+(?:[^\W\d]+\s+){0,2}"
-    r"(?:files|pdfs|reports|statements|invoices|contracts|filings|sheets|tabs|slides|pages|companies|countries|customers|suppliers|products|"
-    r"formulas|sources|peers|names|years|fichiers|feuilles|soci[ée]t[ée]s|pays|seiten|folien|firmen)\b|"
-    r"(?<!\w)[وفبل]?(?:كل|كافه|جميع|كامل|ابحث|البحث|طابق|مطابقه|قارن|سيناريوهات|من الصفر|(?:ال)?ويب|(?:ال)?انترنت)(?!\w)|"
-    r"\d{2,} (?:ملفا?|شريحه|شركه|فاتوره|كشفا?|صفحه|ورقه|دوله|تقريرا?)", re.I)
-# ... and these are large unless one place is named: "translate report.docx", "translate slide 4"
-_BROAD = re.compile(r"\b(?:translate|proofread|reformat|restyle|rebrand|redo|rewrite|clean ?up|tidy|review|roll|update .{0,40}\bwith\b|fill in|"
-                    r"tradu\w+|übersetz\w*)\b|(?<!\w)(?:ترجم\w*|نسق|راجع|رتب)(?!\w)", re.I)
-_CELL = r"(?<![\w.])(?!(?:q[1-4]|h[12]|fy\d+)\b)\$?[a-z]{1,3}\$?\d{1,7}(?![\w.]*\w)"
-_PLACES = {
-    "sheet": re.compile(_CELL + r"|\b(?:cells?|rows?|columns?|formulas?|totals?|sheet|tab|cellules?|lignes?|colonnes?|zellen?|spalten?|zeilen?|celdas?|filas?)\b|"
-                        r"(?<!\w)(?:ال)?(?:خليه|خلايا|صف|عمود|ورقه|معادله|مجموع)(?!\w)", re.I),
-    "deck": re.compile(r"\b(?:slides?|bullets?|chart|speaker notes?|diapos?(?:itives?)?|folien?|diapositivas?)\b|(?<!\w)(?:ال)?(?:شريحه|شرائح)(?!\w)", re.I),
-    "document": re.compile(r"\b(?:paragraphs?|clauses?|sections?|footers?|footnotes?|page|paragraphe|absatz|párrafo)\b|(?<!\w)(?:ال)?(?:فقره|بند|قسم|صفحه)(?!\w)", re.I),
-    "": re.compile(r"\b(?:titles?|headings?|headers?|typos?|words?|logo|fonts?|dates?|names?|lines?|titres?|en-t[êe]tes?|titel|überschrift|t[ií]tulo)\b|"
-                   r"(?<!\w)(?:ال)?(?:عنوان|شعار|خط|تاريخ|كلمه)(?!\w)", re.I)}
-_KIND = {"sheet": (".xlsx", ".xlsm", ".xls", ".csv", ".ods"), "deck": (".pptx", ".ppt", ".odp"), "document": (".docx", ".doc", ".odt")}
-# "make the header blue", "make B5 130 too": not "make a deck", which is a new file
-_LOOK = (r"(?:\d[\d.,%]*|bold|italic|underlined|wider|narrower|taller|larger|bigger|smaller|shorter|longer|darker|lighter|simpler|clearer|"
-         r"red|blue|green|black|white|gr[ea]y|yellow|orange|purple|navy|cent(?:er|re)d|(?:left|right)[- ]aligned)")
-_MAKE_IT = re.compile(r"\b(?:make|turn|set|put)\b (?!me\b|us\b|an?\b|one\b|another\b|some\b|new\b|\d)[^\n.;]{1,80}?(?<![\w.])" + _LOOK + r"(?![\w.]*\w)|"
-                      r"\b(?:turn|set|change)\b [^\n;]{1,80}?\b(?:title|heading|header|name|label|text)\b[^\n;]{0,20}?\b(?:in)?to\b|"
-                      r"\bshould (?:be|say|read)\b", re.I)
-_NEW_FILE = re.compile(r"\b(?:make|create|build|write|draft|prepare|produce|generate|design|need|want|put together)\s+(?:me\s+|us\s+)?(?:an?|new|another|\d+)\s+"
-                       r"(?:[\w-]+\s+){0,4}?(?:deck|presentation|report|memo|document|workbook|spreadsheet|model|pdf|letter|pitch|slides)\b", re.I)
-_ONE_MORE = re.compile(r"\b(?:one more|another|an? (?:extra|additional|new)|one|an?)\s+(?:slide|row|column|tab|line|paragraph|bullet)\b.{0,60}?\b(?:in|to|for|into)\b", re.I)
-_CALLED = {"sheet": r"\b(?:workbook|spreadsheet|excel|model)\b", "deck": r"\b(?:deck|presentation|powerpoint)\b", "document": r"\b(?:memo|report|document|letter|word)\b"}
-_AGAIN = re.compile(r"\b(?:undo|revert|put (?:it|that) back|change|fix|edit|make (?:it|them|that)|move|delete|remove|add|replace|rename|shorten|swap)\b", re.I)
-# a request put as a question: "Peux-tu changer ...?", "هل يمكنك تغيير ...؟"
-_POLITE = re.compile(r"\b(?:(?:tu )?(?:peux|pourrais)(?:[- ]tu)?|(?:vous )?(?:pouvez|pourriez)(?:[- ]vous)?|kannst du|k[öo]nnte(?:st du|n sie)|k[öo]nnen sie|"
-                     r"puedes|podr[ií]as?|pode(?:ria)?)\b|(?<!\w)(?:هل )?(?:يمكنك|بامكانك|بوسعك|تستطيع|تقدر|بتقدر|ممكن|فيك)(?: ان)?(?!\w)", re.I)
-_AR_CHANGE = re.compile(r"(?<!\w)(?:ال)?(?:تغيير|تغير|تعديل|تعدل|تصحيح|تصحح|تصلح|حذف|تحذف|اضافه|تضيف|تحديث|تحدث|استبدال|تستبدل|تبدل|نقل|تنقل|تكبير|تصغير|تجعل)(?!\w)")
-_ANY_FILE = re.compile(r"[\w)-]\.(?!(?:xlsx?|xlsm|docx?|pptx?|csv|od[tsp]|pdf)\b)[a-z][a-z0-9]{0,5}\b(?!\w)", re.I)
-_BACK = re.compile(r"\b(?:put|set|change|bring|turn)\b[^\n.;]{1,60}?\bback\b|\b(?:restore|revert|undo)\b", re.I)
-_VALUE = re.compile(r"(?<!\w)(?:to|by|at|à|de|auf|um|a|الي)\s+[-+$€£]?(?!(?:19|20)\d\d(?![\d.,]))\d", re.I)        # "to 12.4", not "to 2026"
-_QUOTED = re.compile(r"(?<!\w)(?:'[^'\n]{1,160}'|\"[^\"\n]{1,160}\"|[\u2018\u201c\u00ab][^\n\u2019\u201d\u00bb]{1,160}[\u2019\u201d\u00bb])(?!\w)")
 NOTE = ("[meshpool] The user looked at how far this is and asked for what there is now. Tools are off. Answer once, in the language "
         "of the user's request, in a few plain sentences: what was found out, what was tried, what stood in the way, and what the "
         "user can do next. {files} Promise no more work.")
@@ -105,105 +57,6 @@ def names(text: str) -> list[str]:
     from meshpool_harness.office_intent import _FILE as ONE
     said = str(text or "").split(CAP.SEP)[0]
     return list(dict.fromkeys(m.group(0).strip(" .()-") for m in ONE.finditer(said) if m.group(0).lower().endswith(FILES)))
-
-
-def _bare(text: str) -> str:
-    """The person's words in plain letters, without what comes after a no, quoted text and the names of files."""
-    from meshpool_harness.agent import toolset as TS
-    from meshpool_harness.office_intent import _FILE as ONE
-    return TS._plain(ONE.sub(" ", _QUOTED.sub(" ", _NOT.sub(" ", TS._said(text)))))
-
-
-def large(text: str) -> bool:
-    """Its words name many sources, all of something, research, or a whole file to go through."""
-    t = _bare(text)
-    return bool(_LARGE.search(t) or _BROAD.search(t) and not any(rx.search(t) for rx in _PLACES.values()))
-
-
-def small_change(text: str, have=()) -> str:
-    """How sure the app is that a message asks for a small change to an office file that is there: "yes", "maybe" (it
-    names the file and asks for no other work, in a language whose verbs the app doesn't know: a step that tries to
-    change the file settles it), or "". `have`: the files this chat has, the last one first, for a message that names
-    none ("Now make B5 130 too")."""
-    from meshpool_harness import capabilities as CAP
-    from meshpool_harness import office_intent as OI
-    from meshpool_harness import pace as PACE
-    from meshpool_harness.agent import critic as CR
-    from meshpool_harness.agent import toolset as TS
-    full = str(text or "").split(CAP.SEP)[0]
-    own = TS._said(full)
-    if not own or len(own) > 400 or own.count("\n") > 4 or len(names(full)) > 2 or large(full):
-        return ""                                        # a long brief (pace.classify's measure), many files, a large job
-    t = _bare(full)
-    if not CAP._FILE.search(full):
-        name = the_file(full, have)
-        if not name or not (any(rx.search(t) for rx in _PLACES.values()) or _AGAIN.search(t)):
-            return ""
-        sure = small_change(f"{own.rstrip(' .!')} ({name})")
-        return sure if any(rx.search(t) for kind, rx in _PLACES.items() if kind) else sure and "maybe"      # "make it shorter"
-    if _MAKE_IT.search(t) and not _NEW_FILE.search(t) and not OI.code_first(own):
-        return "yes"
-    if _ONE_MORE.search(t) and not re.search(r"\bfrom\b", t):
-        return "yes" if CAP.edits(full) else "maybe"
-    if _POLITE.search(t):                                # "?" at its end is good manners: what it asks for decides
-        if _AR_CHANGE.search(t):
-            return "yes"
-        if not CAP.needs(full) and not PACE.report_only(own) and not re.search("[\u0600-\u06ff]", t):
-            return "maybe"
-    if CAP.needs(full) or OI.code_first(own) or TS.question(own) or PACE.report_only(own):
-        return ""
-    if CAP.edits(full):                                  # "Update budget.xlsx" and "Summarise the update in plan.xlsx" may be anything
-        said = _QUOTED.search(own) or _VALUE.search(t) or _BACK.search(t) or any(rx.search(t) for rx in _PLACES.values())
-        return "yes" if said and CR.asks_for_change(_NOT.sub(" ", own)) else "maybe"
-    t = TS._plain(_NOT.sub(" ", own))
-    asks = [m for m in TS._AR_EDIT.finditer(t) if not re.fullmatch(r"[وف]?غير", m.group(0)) or "\u064a\u0651" in own
-            or not t[:m.start()].strip()]                # without its mark this word is also "not" and "other"
-    if TS._AR_MAKE.search(t):
-        return ""
-    if asks or not re.search(r"[\u0600-\u06ff]", t) and TS._acts(t) == (False, True):       # "chnage B4" too
-        return "yes"
-    jobs = TS.kinds(full)
-    return "maybe" if jobs and all(j.endswith(" edit") for j in jobs) and not own.rstrip().endswith(("?", "؟")) else ""
-
-
-_ONE_NEW = re.compile(
-    r"\b(?:make|create|build|write|draft|prepare|produce|generate|design|draw|plot|give|need|want|put together|do|turn .{1,60}? into)\s+(?:me\s+|us\s+)?"
-    r"(?:(?:an?|one|1|single|just one)\s+)+(?:(?!to |in |on |with )[\w-]+\s+){0,3}?(?:slide|chart|graph|page|one[- ]pager|table|diagram|plot)\b(?!\s+deck)|"
-    r"\b(?:one|single|1)[- ]page(?:r)?\b|"
-    r"\b(?:fais|faites|cr[ée]e[rz]?|pr[ée]pare[rz]?|mach|macht?en|erstellen?|erstell)(?:[- ](?:moi|nous|mir|uns))?\s+(?:une?|eine?n?)\s+(?:seule?\s+|einzige?\s+)?"
-    r"(?:diapo(?:sitive)?|graphique|tableau|page|folie|diagramm|grafik|tabelle|seite)\b|"
-    r"(?<!\w)(?:اعمل|سو|سوي|انشئ|جهز|صمم|اكتب|حضر|ارسم|اريد|ابي|بدي)\s+(?:لي\s+|لنا\s+)?(?:شريحه|رسم|رسما|مخطط|مخططا|جدول|جدولا|صفحه)(?!\w)", re.I)
-
-
-def small_new(text: str) -> bool:
-    """One slide, chart, page or table asked for as a new file: as small a job as a change to one."""
-    from meshpool_harness import capabilities as CAP
-    from meshpool_harness.agent import toolset as TS
-    own = TS._said(str(text or "").split(CAP.SEP)[0])
-    return bool(own and len(own) <= 400 and own.count("\n") <= 4 and len(names(text)) <= 2 and not large(text) and not _ANY_FILE.search(own)
-                and not re.search(r"\b(?:web|landing|home|html|website|app)\b", own, re.I) and _ONE_NEW.search(_bare(text)))
-
-
-def the_file(text: str, have) -> str:
-    """The file of this chat that a message without a name is about: the last one of the kind whose parts it names."""
-    from meshpool_harness.agent import toolset as TS
-    if _ANY_FILE.search(TS._said(text)):
-        return ""                                        # "Change the title in index.html"
-    t = _bare(text)
-    want = [ends for kind, ends in _KIND.items() if _PLACES[kind].search(t) or re.search(_CALLED[kind], t)]
-    return next((n for n in have if not want or n.lower().endswith(want[0])), "")
-
-
-def files_of(agent) -> list[str]:
-    """The office files the chat has talked about, the last one first."""
-    out = []
-    for m in reversed([m for m in list(agent.messages) if m.get("role") in ("user", "assistant")][-80:]):
-        said = m.get("content")
-        if isinstance(said, list):
-            said = " ".join(str(x.get("text") or "") for x in said if isinstance(x, dict))
-        if not str(said or "").startswith("[meshpool]"):
-            out += [n for n in reversed(names(str(said or "")[:20000])) if n not in out and not n.lower().endswith(".pdf")]
-    return out
 
 
 def _nobody_or_other_work(agent) -> bool:
@@ -251,14 +104,14 @@ def _walk(root, cap: int = 20000):
             return
 
 
-def _is_file_of_theirs(name: str) -> bool:
-    return name.lower().endswith(FILES) and not name.startswith(("~$", ".~", "."))
+def _is_file_of_theirs(name: str, kinds=FILES + PICTURES) -> bool:
+    return name.lower().endswith(kinds) and not name.startswith(("~$", ".~", "."))
 
 
-def _files(root, also=(), more=()) -> dict[str, tuple[int, int]]:
-    """{path: (size, when it was written)} of the office files, PDFs and tables in the folder, and of those at the paths in `also`."""
+def _files(root, also=(), kinds=FILES + PICTURES) -> dict[str, tuple[int, int]]:
+    """{path: (size, when it was written)} of the files of these kinds in the folder, and of those at the paths in `also`."""
     out = {}
-    for p in [*[x for x, n in _walk(root) if _is_file_of_theirs(n) or more and n.lower().endswith(more)], *map(str, also)]:
+    for p in [*[x for x, n in _walk(root) if _is_file_of_theirs(n, kinds)], *map(str, also)]:
         try:
             st = os.stat(p)
             out[p] = (st.st_size, st.st_mtime_ns)
@@ -267,12 +120,13 @@ def _files(root, also=(), more=()) -> dict[str, tuple[int, int]]:
     return out
 
 
-def changed(root, since: float, also=(), were: dict | None = None, more=()) -> list[str]:
-    """The files written since then in the folder, or at the paths in `also`; with `were` (_files() at the start) also one
-    that is another now under an old date: last week's version put back with cp -p."""
+def changed(root, since: float, also=(), were: dict | None = None, kinds=FILES + PICTURES) -> list[str]:
+    """The files written since then in the folder, or at the paths in `also`, the newest first; with `were` (_files() at the start)
+    also one that is another now under an old date: last week's version put back with cp -p."""
     old = set(were.values()) if were is not None else ()
-    return [p for p, st in _files(root, also, more).items() if st[1] >= since * 1e9
-            or were is not None and (were[p] != st if p in were else st not in old)]        # (a file with a new name is no change)
+    got = {p: st for p, st in _files(root, also, kinds).items() if st[1] >= since * 1e9
+           or were is not None and (were[p] != st if p in were else st not in old)}        # (a file with a new name is no change)
+    return sorted(got, key=lambda p: -got[p][1])
 
 
 def _same_bytes(a, b) -> bool:
@@ -305,27 +159,21 @@ def _only_in_the_cloud(p: Path) -> bool:
 
 
 # ---- one turn --------------------------------------------------------------------------------------------------------------
-_VERSION = re.compile(r"(?:[\s_.-]*(?:\(\d+\)|\b(?:v|ver|version|rev|draft|try|take|final|new|copy|نسخة|مسودة)[\s_.-]*\d*|(?<=[\s_-])v\d+))+$", re.I)
-
-
 class Watch:
     def __init__(self, agent):
         self.agent, self.lock = agent, threading.RLock()
         self.t0 = self.last = time.time()
-        self.total, self.next = 0.0, None                # awake seconds worked; when the card is due (None: AFTER_S)
-        self.sure = None                                 # small_change() of this turn's request
-        self.new = False                                 # it asks for one new slide, chart, page or table
-        self.count: dict[str, int] = {}                  # how often each file was saved, "Q3 v2.pptx" and "Q3 v3.pptx" as one
+        self.total, self.due = 0.0, AFTER_S              # awake seconds worked; when the card is due
+        self.count: dict[str, int] = {}                  # how often each file was saved, by its path
         self.saves = SAVES                               # when the person is told
         self.searched: dict[str, float] = {}             # the searches and pages of the web, each when first
-        self.were: dict | None = None                    # the files as they were when it began (_remember)
-        self.about = ""                                  # the file that a message without a name means
+        self.were: dict | None = None                    # the files as they were at the first look
+        self.looked = False
         self.read: dict[str, float] = {}                 # the files its steps have opened, by name, and when first
         self.wrote: list[str] = []                       # files outside the folder that its commands name
-        self.steps: list[list] = []                      # [kind, it worked, when it began, call id]
-        self.ask, self.down, self.off = "", False, False
+        self.steps: list[list] = []                      # [kind, it worked, when it began, call id, the files it names]
+        self.ask, self.down = "", False
         self.open = ""                                   # the card that waits for a choice
-        self.cards = 0
         self.have = self.gen = 0                         # "Give me what you have": when, and the Stop it made
         self.answered = self.gave_up = self.over = False
         self.leave = None                                # what Stop now does, from the chat (answer)
@@ -340,8 +188,8 @@ class Watch:
     def _seen(self, ev: dict) -> None:
         t = ev.get("type")
         if t == "tool_start":
-            self.steps.append([self._kind(ev), None, time.time(), ev.get("id")])
             said = str(ev.get("summary") or "")[:20000]
+            self.steps.append([self._kind(ev), None, time.time(), ev.get("id"), {n.lower() for n in names(said)}])
             self._names(said, self.steps[-1][0])
             if self.steps[-1][0] == "web":
                 self.searched.setdefault(" ".join(said.casefold().split()), time.time())
@@ -352,10 +200,8 @@ class Watch:
                     break
         elif t == "status" and "down" in ev:
             self.down = bool(ev["down"])                 # the service is out: that has its own line, with Retry now
-        elif t == "user" and ev.get("steer"):
-            from meshpool_harness import capabilities as CAP
-            more = str(ev.get("text") or "")
-            self.off = self.off or bool(CAP.needs(more)) or large(more)      # "make it a new deck instead", "and all 30 others"
+        elif t == "user" and ev.get("steer") or t == "assistant" and not ev.get("has_tools") and str(ev.get("text") or "").strip():
+            self.due = max(self.due, self.total + AFTER_S)      # an answer, or more to do. A line beside a step ("Let me check") is neither
 
     def _names(self, said: str, kind: str) -> None:
         """The files a step names: one more of the person's that it opens, and those a command may write outside the folder."""
@@ -376,22 +222,8 @@ class Watch:
             return "look" if name.startswith("bash") and c.T.read_only(said) else "run"
         return "look" if name in _LOOKS else "web" if name in _WEB else "other"
 
-    def begin(self, wait: float = 0) -> None:
-        """Reads the request, and for a small change notes the files as they are before the first step."""
-        try:
-            self.ask = str(getattr(self.agent, "_asked_text", "") or "")
-            self.sure = small_change(self.ask)
-            if not self.sure and not names(self.ask):    # "Now make B5 130 too"
-                have = files_of(self.agent)
-                self.sure = small_change(self.ask, have)
-                self.about = the_file(self.ask, have) if self.sure else ""
-            if not self.sure and small_new(self.ask):
-                self.sure, self.new = "yes", True
-            if self.sure:
-                self._remember(wait)
-        except Exception as e:  # noqa: BLE001 - a check-in never stops a turn
-            swallowed(e, "agent.check_in.begin")
-            self.sure = self.sure or ""
+    def begin(self) -> None:
+        self.ask = str(getattr(self.agent, "_asked_text", "") or "")
 
     # -- the thread every turn has
     def look(self) -> None:
@@ -400,96 +232,81 @@ class Watch:
         a = self.agent
         if self.have:
             return self._no_answer(now)
-        if self.over or self.off or self.sure == "":
+        if self.over or self.open:
             return
-        if self.sure is None:
-            self.begin(1)
-            if not self.sure:
-                return
-        due = AFTER_S if self.next is None else self.next
-        if self.open:
-            return
+        if not self.looked:                              # here and not before the first step: most turns are over before this
+            self.looked, self.ask = True, self.ask or str(getattr(a, "_asked_text", "") or "")
+            self.were = _within(lambda: _files(a.root, self._paths()))
         if (getattr(a, "_awaiting_user", False) or getattr(a, "_question", None) or getattr(a, "_rate_at", None) or self.down
                 or a._stop or _nobody_or_other_work(a) or _builds(a)):
-            return                                       # that time is not work without a result
+            return                                       # that time is not work without a word
         self.total += dt
-        if self.total < due or self.cards and self.next is None:
+        if self.total < self.due:
             return
-        if self.sure == "maybe" and not any(s[0] == "change" for s in self.steps):
-            return
-        if now - self._opened() < AFTER_S / 2:           # it still reads files that it had not opened before
-            return
-        if self.total < SEARCH_S and now - max(self.searched.values(), default=0.0) < AFTER_S / 2:
-            return                                       # column F filled in from the web, one company after another
-        if _within(lambda: self._done(changed(a.root, self.t0, [*self._paths(), *self.wrote], self.were, PICTURES if self.new else ()))):
-            self.off = True
-            return
+        if self.total < SEARCH_S and now - max(self._opened(), *self.searched.values(), 0.0) < AFTER_S / 2:
+            return                                       # column F filled in from the web, twenty statements read one after another
         self._say()
 
     def _opened(self) -> float:
-        """When it last opened one more of the person's files, other than the one to change; 0.0: never."""
-        mine = {n.lower() for n in names(self.ask) or [self.about]}
+        """When it last opened one more of the person's files, other than those the request names; 0.0: never."""
+        mine = set(map(str.lower, names(self.ask)))
         theirs = {os.path.basename(p).lower() for p in self.were or ()}
         return max((t for n, t in self.read.items() if n not in mine and any(x == n or x.endswith(" " + n) for x in theirs)), default=0.0)
 
-    def _remember(self, wait: float) -> None:
-        """The files as they are now, looked at beside the work: a slow drive holds up nothing."""
-        def run():
-            try:
-                self.were = _files(self.agent.root, self._paths())
-            except Exception as e:  # noqa: BLE001 - their dates still tell
-                swallowed(e, "agent.check_in._remember")
-        t = threading.Thread(target=run, daemon=True, name="check-in-files")
-        t.start()
-        t.join(wait)
+    def _saved(self) -> str:
+        """The file of this turn that a person would open first, "" when there is none: one that the request names, then an Office
+        file before a PDF or a picture, the newest first. One that is broken, a mere copy of what was there, or a scratch file
+        (_recalc.xlsx) is not said to be there."""
+        from meshpool_harness.core import deliver as DL
+        were = self.were or {}
+        size = {}
+        for p, (n, _) in were.items():
+            size.setdefault(n, []).append(p)
+        got = changed(self.agent.root, self.t0, [*self._paths(), *self.wrote], self.were)
+        mine = set(map(str.lower, names(self.ask)))
+        for p in sorted(got, key=lambda p: (os.path.basename(p).lower() not in mine, p.lower().endswith(PICTURES), p.lower().endswith((".pdf", ".csv")))):
+            if not os.path.basename(p).startswith("_") and DL.check_file(p)["ok"] and (p in were or not any(_same_bytes(p, q) for q in size.get(os.path.getsize(p), ()))):
+                return p
+        return ""
 
-    def _done(self, got: list[str]) -> list[str]:
-        """Those of the changed files that can be the change: the file that was named, or another of its kind that is not
-        just a copy of it. A preview as a PDF or a backup beside it is not."""
-        name, at = self._target()
-        if at is None or not got or self.new:
-            return got
-        ends = next((e for e in _KIND.values() if at.suffix.lower() in e), ())
-        if not ends:
-            return got
-        also = tuple(f".{x}" for x in ("pdf", "csv", "docx", "pptx", "xlsx") if re.search(rf"\b{x}s?\b", re.sub(r"[\w)]\.\w+", " ", self.ask), re.I))
-        mine = {n.lower() for n in names(self.ask)}      # with two names either may be the one to change
-        return [p for p in got if Path(p) == at or os.path.basename(p).lower() in mine or p.lower().endswith((*ends, *also)) and not _same_bytes(p, at)]
-
-    def saved(self, name: str) -> None:
+    def saved(self, path) -> None:
         """A step saved this Office file. After many saves of one file the person is told, and decides: the model is not, and
         nothing is switched off."""
         try:
-            stem, dot, end = name.rpartition(".")
-            one = (_VERSION.sub("", stem) or stem).casefold() + dot + end.lower()
-            n = self.count[one] = self.count.get(one, 0) + 1
+            n = self.count[str(path)] = self.count.get(str(path), 0) + 1
             a = self.agent
             if n < self.saves or self.open or self.over or self.have or a._stop:
                 return
             self.saves = n + 2 * SAVES
             if _nobody_or_other_work(a):                 # nobody can press anything: it stands in the record of the run
-                a.emit({"type": "status", "text": _words("head_saves", n=n, name=name)})
+                a.emit({"type": "status", "text": _words("head_saves", n=n, name=os.path.basename(str(path)))})
             else:
-                self._say(name, n)
+                self._say(str(path), n)
         except Exception as e:  # noqa: BLE001 - a check-in never stops a turn
             swallowed(e, "agent.check_in.saved")
 
-    def _say(self, name: str = "", saves: int = 0) -> None:
+    def _say(self, path: str = "", saves: int = 0) -> None:
         a = self.agent
+        path = path or _within(self._saved) or ""
+        # no file of any kind has changed. Else the card says only how long it has worked
+        none = not path and (names(self.ask) or any(s[0] == "change" for s in self.steps)) and \
+            _within(lambda: changed(a.root, self.t0, self.wrote, kinds=("",))) == []
         ev = {"type": "checkin", "id": "ci-" + uuid.uuid4().hex[:8], "mins": max(1, round(self.total / 60)), "tried": self.tried(),
-              "blocked": "" if saves else self.blocked()}
+              "blocked": "" if saves else self.blocked(bool(path), none)}
         if saves:
             ev["saves"] = saves
-        name = name or self._name()
-        if name:
-            ev["file"] = name                            # what was looked at: the card says no more than that
+        if path:
+            ev["file"] = os.path.basename(path)
+            try:
+                ev["path"] = Path(path).relative_to(a.root).as_posix()       # what Open on the card opens
+            except ValueError:
+                pass                                     # on the Desktop
+        elif none:
+            ev["none"] = True
         with self.lock:
             if self.over or a._stop:
                 return
             self.open = ev["id"]
-            if not saves:
-                self.next = None
-                self.cards += 1
         quiet = getattr(a, "_last_ev_at", 0)
         a.emit(ev)
         a._last_ev_at = quiet                            # nothing moved: the stall line keeps its own count
@@ -511,7 +328,7 @@ class Watch:
 
     def _target(self) -> tuple[str, Path | None]:
         """(the name of the file to change, where it is or None)."""
-        want = names(self.ask) or [self.about] * bool(self.about)
+        want = names(self.ask)
         for p in self._paths():
             if p.exists() or p.with_name(f".{p.name}.icloud").exists():
                 return p.name, p
@@ -523,34 +340,27 @@ class Watch:
                 return real, Path(p).with_name(real)
         return (want[-1] if want else ""), None
 
-    def _name(self) -> str:
-        """The file the change is for, by name; "" when the request names two."""
-        if len(names(self.ask)) > 1 or self.new:         # (the file it names is what the new one is made from)
-            return ""
-        got = _within(self._target)
-        return got[0] if got else (names(self.ask) or [self.about])[0]
-
     def _in_the_file(self) -> str:
         """The sentence about the file itself, "" when nothing is wrong with it."""
         from meshpool_harness.core import permrules as PR
         name, at = self._target()
-        if self.new:
-            return ""
+        bad = [s for s in self.steps if s[1] is False]   # the file a deck is made from may well be open: it is in the way of a step that failed
         shown = f"\u2068{name}\u2069" if re.search(r"[\u0600-\u06ff]", _words("stop")) else name
         if at is not None:
             if _only_in_the_cloud(at):
                 return _words("in_cloud", name=shown)
-            if PR.office_lock(at):
+            if bad and PR.office_lock(at):
                 return _words("open", name=shown)
-            if at.exists() and not os.access(at, os.W_OK):
+            if bad and at.exists() and not os.access(at, os.W_OK):
                 return _words("locked", name=shown)
-        elif name and "Attached files (" not in self.ask:
+        elif any(name.lower() in s[4] for s in bad):        # (a new file that the request names isn't there either)
             return _words("not_found", name=shown)
         return ""
 
-    def blocked(self) -> str:
+    def blocked(self, there: bool = False, none: bool = False) -> str:
+        """What is in the way, "" when nothing is known to be. there: a file is saved already; none: no file at all has changed."""
         a, now = self.agent, time.time()
-        said = _within(self._in_the_file, _words("no_drive"))
+        said = "" if there else _within(self._in_the_file, _words("no_drive"))
         if said:
             return said
         run = [s for s in self.steps if s[1] is None]
@@ -564,11 +374,7 @@ class Watch:
         bad = next((i for i, ok in enumerate(reversed(ended)) if ok), len(ended))
         if bad >= 2:
             return _words("failing", n=bad)
-        if self.new:
-            return _words("not_made")
-        name = self._name()
-        shown = f"\u2068{name}\u2069" if re.search(r"[\u0600-\u06ff]", _words("stop")) else name
-        return _words("not_tried" if not any(s[0] == "change" for s in self.steps) else "not_in_file" if name else "not_saved", name=shown)
+        return _words("not_saved") if none and any(s[0] == "change" for s in self.steps) else ""
 
     # -- the choice
     def choose(self, card: str, choice: str) -> None:
@@ -579,8 +385,8 @@ class Watch:
             if self.over or not card or card != self.open:
                 raise ValueError(_words("over"))
             self.open = ""
-            if choice == "keep" and self.cards:
-                self.next = self.total + AGAIN_S
+            if choice == "keep":
+                self.due = self.total + AGAIN_S
             self.agent.emit({"type": "checkin_done", "id": card, "choice": choice})
             if choice == "have":
                 self.gen, self.have = getattr(self.agent, "_gen", 0) + 1, time.time()
@@ -660,7 +466,8 @@ class Watch:
         return text
 
     def _changed(self) -> list[str]:
-        got = _within(lambda: changed(self.agent.root, self.t0, [*self._paths(), *self.wrote], self.were))
+        got = _within(lambda: changed(self.agent.root, self.t0, [*self._paths(), *self.wrote], self.were)
+                      or changed(self.agent.root, self.t0, kinds=("",))[:10])          # a page, a script: any chat can have a card
         return list(dict.fromkeys(os.path.basename(p) for p in got or ()))
 
     def no_words(self) -> str:
@@ -690,16 +497,23 @@ class Watch:
             swallowed(e, "agent.check_in._offer")
 
     def _copy(self) -> Path | None:
+        """The newest sound copy, in the turn's own scratch folder, of a file that itself is as it was."""
         from meshpool_harness.core import deliver as DL
         name, at = self._target()
         own = self.agent.ws.__dict__.get("_scratch_dir")
-        if not own or at is None or not at.is_file() or self._done(changed(self.agent.root, self.t0, [*self._paths(), *self.wrote], self.were)):
+        if not own:
             return None
-        was = hashlib.sha256(at.read_bytes()).digest()
-        got = [Path(p) for p in changed(own, self.t0) if p.lower().endswith(at.suffix.lower())]
-        got = [p for p in got if DL.check_file(p)["ok"] and hashlib.sha256(p.read_bytes()).digest() != was]
-        same = [p for p in got if p.name.lower() == name.lower()]
-        return max(same or got, key=lambda p: p.stat().st_mtime) if same or len(got) == 1 else None
+        done = {p.lower().rpartition(".")[2] for p in changed(self.agent.root, self.t0, [*self._paths(), *self.wrote], self.were, FILES)}
+        got = [Path(p) for p in changed(own, self.t0, kinds=FILES) if DL.check_file(p)["ok"] and p.lower().rpartition(".")[2] not in done]
+        mine = {os.path.basename(p).lower(): Path(p) for p in self.were or {}} if at is None else {name.lower(): at}
+        if at is not None and not any(p.name.lower() == name.lower() for p in got):
+            got = [p for p in got if p.suffix.lower() == at.suffix.lower()]
+            mine = {got[0].name.lower(): at} if len(got) == 1 else {}
+        for p in got:
+            of = mine.get(p.name.lower())
+            if of is not None and of.is_file() and not _same_bytes(p, of):
+                return p
+        return None
 
 
 class _None:
@@ -709,7 +523,7 @@ class _None:
     def seen(self, ev):
         pass
 
-    def saved(self, name):
+    def saved(self, path):
         pass
 
     def asked(self):

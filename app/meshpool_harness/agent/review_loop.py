@@ -681,7 +681,7 @@ class ReviewLoopMixin:
             state = g.setdefault("rebuilds", {})
             last = g.get("checker_last") or {}
             for p in self._deliverables_changed(g):
-                self.check_in.saved(p.name)
+                self.check_in.saved(p)
                 if not n:
                     continue
                 fp, shown = fingerprint(p)
