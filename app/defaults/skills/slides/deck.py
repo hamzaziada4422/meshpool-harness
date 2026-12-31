@@ -2166,8 +2166,10 @@ class Page:
         if not whole and used < (0.5 if W > H or proofs > 1 else 0.72) * room.h:
             self.fault(bare)
         for k, part in short:
-            self.fault(f"{k.parts[0].what} fills only about {max(5, 5 * round(20 * part))}% of the height beside it: say what caused the figures and what follows, "
-                       "or give the chart the whole width")
+            chart, figures = any(p.what.startswith("the chart") for p in self.parts), k.parts[0].what.startswith("the headline figures")
+            self.fault(f"{k.parts[0].what} {'fill' if figures else 'fills'} only about {max(5, 5 * round(20 * part))}% of the height beside {'them' if figures else 'it'}: "
+                       + ("put them over the rest of the page, with t, b = p.body.rows(1, 3)" if figures else "say what caused the figures and what follows"
+                          + (", or give the chart the whole width" if chart else ", or give the rest of the page the whole width")))
 
     def _sums_up(self, p):
         """Whether this panel stands under the page as a summary: something other than panels is above it. What is also above the chart

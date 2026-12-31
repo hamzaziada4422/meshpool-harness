@@ -267,3 +267,18 @@ def test_the_circles_grow_with_the_type_of_a_wall(tmp_path):
 def test_a_mark_that_is_no_row_is_told_with_the_rows(tmp_path):
     faults, _ = _deck(tmp_path, lambda p, a, m: p.table(a, [["", "2025"], ["Leeds", "4.1"], ["Hull", "3.0"]], title="EBITDA, EUR m", mark=["York"]))
     assert any("no such row: it has Leeds, Hull" in f for f in faults), faults
+
+
+def test_small_figures_beside_a_long_part_are_told_with_a_cure_that_works(tmp_path):
+    """The advice was to give "the chart" the whole width, on a page without any chart."""
+    def page(p, a, b):
+        p.numbers(a, ("EUR 3.4m", "Loss in 2025", "two sites"), ("38", "People at both sites", ""))
+        p.reasons(b, ("The rent ends in June", "Both leases end on 30 June 2026 and need no notice."), ("The orders move to Leeds", "Leeds has room for the 1,200 orders a week."),
+                  ("The staff can follow", "26 of 38 have said that they would move."))
+    said = []
+    for way, how in (("cols", (1, 2)), ("rows", (1, 3))):
+        d = Deck()
+        p = d.page("Two sites carry the loss and both can be closed by June", source="Accounts, 2025")
+        page(p, *getattr(p.body, way)(*how))
+        said.append(d.save(tmp_path / f"{way}.pptx"))
+    assert len(said[0]) == 1 and "p.body.rows(1, 3)" in said[0][0][1] and "chart" not in said[0][0][1] and not said[1], said
