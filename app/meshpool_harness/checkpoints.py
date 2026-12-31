@@ -777,15 +777,27 @@ class Checkpoints:
     def changed_since(self, kinds: tuple) -> list:
         """The files of these kinds (".xlsx", ...) that hold something else now than this chat's last change to them left:
         [(path, sure)], the latest turn first. Nothing is written. sure is False when another chat worked in the folder at
-        the same time and the file may be that chat's. Not listed: a file that is gone, one whose content Undo does not
+        the same time and the file may be that chat's. A file that Undo or Try again kept because the person had changed it
+        counts too ("theirs", revert_to_before). Not listed: a file that is gone, one whose content Undo does not
         know, and one written around a turn that was cut off (its last write was never booked)."""
         with self._lk:
             idx = self._load()
             turns = [t for t in idx["turns"] if self._done(t)]
             undone = [x.get("post") or {} for x in idx.get("unfinished") or []] + [idx.get("back") or {}]
+            theirs = dict(idx.get("theirs") or {})
         surely = {c["path"] for t in turns for c in t.get("changed") or [] if not c.get("ambiguous")}
-        rules, seen, out = _ignore_rules(self.root), set(), []
+        rules, seen, out, cut = _ignore_rules(self.root), set(), [], 0
+
+        def look(path: str, left: str | None, sure: bool) -> None:
+            if path in seen or not path.lower().endswith(kinds) or any(x.startswith(("~$", ".")) for x in path.split("/")):
+                return
+            seen.add(path)
+            left, now = _hashed(left), _hashed(self._value_of(path, rules, store=False))
+            # what an Undo put back, or could not take back, is no change from outside
+            if left and now and now != left and now not in {_hashed(x.get(path)) for x in undone}:
+                out.append((path, sure))
         for t in reversed(turns):
+            cut = t["n"]
             if t.get("incomplete"):
                 break
             try:
@@ -793,13 +805,12 @@ class Checkpoints:
             except ValueError:                     # the record of an old turn is damaged: nothing can be said
                 break
             for path in (c["path"] for c in t.get("changed") or []):
-                if path in seen or not path.lower().endswith(kinds) or any(x.startswith(("~$", ".")) for x in path.split("/")):
-                    continue
-                seen.add(path)
-                left, now = _hashed(post.get(path)), _hashed(self._value_of(path, rules, store=False))
-                # what an Undo put back, or could not take back, is no change from outside
-                if left and now and now != left and now not in {_hashed(x.get(path)) for x in undone}:
-                    out.append((path, path in surely))
+                look(path, post.get(path), path in surely)
+        else:
+            cut = 0
+        for path, x in theirs.items():                 # of a turn that is gone; not from before one that was cut off
+            if x["n"] > cut:
+                look(path, x["left"], True)
         return out
 
     def _has(self, sha: str) -> bool:
@@ -1709,6 +1720,11 @@ class Checkpoints:
                 idx.pop("refused", None)
             commits = _undo_commits(self.root, [x for x in later if self._done(x)], kept)
             idx["turns"] = [x for x in turns if x["n"] < turn]
+            # the person's version of a file those turns wrote stays, and no turn in the list tells of it any more
+            why = set(notes)
+            mine = {p: {"n": turn, "left": agent_left[p]} for p in kept if f"{p}: {CHANGED_AFTER}" in why and _hashed(agent_left.get(p))}
+            if mine or idx.get("theirs"):
+                idx["theirs"] = {**(idx.get("theirs") or {}), **mine}
             self._legacy.clear()
             self._dirty = True
             self._prune()

@@ -416,6 +416,56 @@ def test_a_file_undo_does_not_track_is_not_named_nor_one_deleted_by_the_chat(tmp
     assert _named(cp) == []
 
 
+@pytest.mark.parametrize("name", FILES)
+def test_the_message_sent_again_names_the_file_the_page_said_it_kept(made, proj, name):  # noqa: F811
+    """Try again under a reply: back to before the message, then the same message again."""
+    s, m = made(name)
+    by_hand(proj / name)
+    theirs = (proj / name).read_bytes()
+    got = s.rewind(next(i for i, e in enumerate(s.events) if e.get("type") == "user"))
+    assert got["undo"]["kept"] == [name] and (proj / name).read_bytes() == theirs
+    line = told(s, m, "Please make what we talked about")
+    assert name in line and "as it is now" in line, line
+
+
+@pytest.mark.parametrize("then", ["Try again", "Undo to the first message"])
+def test_a_file_kept_by_undo_because_the_person_changed_it_is_named(tmp_path, then):
+    """The page says "Kept as it is: sales.csv, because it changed after the agent's edit". The next message went without a word of it and
+    the writer ran its script again over the person's figure."""
+    root, cp = _cp(tmp_path)
+    a, b = root / "first.csv", root / "sales.csv"
+    _turn(cp, lambda: a.write_text("1"))
+    _turn(cp, lambda: (b.write_text("Asyut,1500"), (root / "same.csv").write_text("1")))
+    b.write_text("Asyut,1400")
+    assert cp.revert_to_before(2 if then == "Try again" else 1)["kept"] == ["sales.csv"]
+    assert _named(cp) == [("sales.csv", True)]
+    _, again = _cp(tmp_path)
+    assert _named(again) == [("sales.csv", True)], "after a restart too"
+    _turn(again, lambda: b.write_text("Asyut,1400\nQena,900"))
+    assert _named(again) == [], "the chat has worked on it since: it is the chat's own again"
+    b.write_text("Asyut,1300")
+    assert _named(again) == [("sales.csv", True)]
+    again.revert_to_before(again.turns()[-1]["n"])
+    assert _named(again) == [("sales.csv", True)]
+
+
+def test_a_file_kept_by_undo_is_named_only_while_it_is_the_persons(tmp_path):
+    root, cp = _cp(tmp_path)
+    f = root / "sales.csv"
+    _turn(cp, lambda: f.write_text("1500"))
+    f.write_text("1400")
+    cp.revert_to_before(1)
+    f.write_text("1500")
+    assert _named(cp) == [], "what the chat had left"
+    f.unlink()
+    assert _named(cp) == []
+    _turn(cp, lambda: f.write_text("1600"), end=False)              # the app is killed while the script writes on
+    f.write_text("1600, and the rest")
+    _, again = _cp(tmp_path)
+    again.begin_turn("continue")
+    assert _named(again) == []
+
+
 def test_only_the_rights_of_a_file_changed(tmp_path):
     root, cp = _cp(tmp_path)
     f = root / "a.csv"
