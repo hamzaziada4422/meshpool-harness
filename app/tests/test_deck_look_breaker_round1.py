@@ -61,7 +61,7 @@ def test_a_name_that_ends_in_a_figure_does_not_run_into_its_value(tmp_path, name
     assert not [x for x in both if (x.findtext(D.qn("c:separator")) or " ").strip(" ") == ""]
 
 
-CLOSE = {"Leeds": [1, 2, 3, 4], "Hull": [1, 2.1, 3.1, 4.05], "York": [1, 2, 3, 3.95], "Limit": [4] * 4}
+CLOSE = {"Leeds": [1, 2, 3, 4], "Hull": [1, 2.1, 3.1, 4.02], "York": [1, 2, 3, 3.98], "Limit": [4] * 4}
 
 
 @pytest.mark.parametrize("paper", ["", "A4"], ids=["screen", "A4"])

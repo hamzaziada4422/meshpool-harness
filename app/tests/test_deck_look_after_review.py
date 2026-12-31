@@ -235,7 +235,7 @@ def test_steps_without_headings_keep_the_figure_of_the_first_one(tmp_path, look)
     p.steps(p.body, ("Phase 1", "Pay EUR 3m to the bank", "CFO"), ("Phase 2", "Sell 1,200 pallets", "Head of stores"))
     save(d, tmp_path / "f.pptx")
     prs = opened(tmp_path / "f.pptx")
-    assert [c.text for c in tables(prs.slides[0])[0].rows[0].cells][0] == "Phase 1"
+    assert [c.text for c in tables(prs.slides[0])[0].rows[0].cells][-1 if look else 0] == "Phase 1"          # from the right the kit turns the columns itself
     assert sorted(f for _, f in items(prs)) == ["1,200", "EUR 3m"]
 
 
@@ -279,7 +279,7 @@ def test_small_figures_beside_a_long_part_are_told_with_a_cure_that_works(tmp_pa
         p.reasons(b, ("The rent ends in June", "Both leases end on 30 June 2026 and need no notice."), ("The orders move to Leeds", "Leeds has room for the 1,200 orders a week."),
                   ("The staff can follow", "26 of 38 have said that they would move."))
     said = []
-    for way, how in (("cols", (1, 2)), ("rows", (1, 3))):
+    for way, how in (("cols", (2, 1)), ("rows", (1, 3))):              # in a narrow column they stand under each other and fill it
         d = Deck()
         p = d.page("Two sites carry the loss and both can be closed by June", source="Accounts, 2025")
         page(p, *getattr(p.body, way)(*how))

@@ -1038,6 +1038,26 @@ class Deck:
         for el in list(usual.iter()) if usual is not None else ():
             if isinstance(el.tag, str) and re.fullmatch(r"lnSpc|spcBef|spcAft|bu\w+", etree.QName(el).localname):
                 el.getparent().remove(el)
+        if usual is None:                                                              # it stands before the few things that may follow it
+            usual = etree.Element(qn("p:defaultTextStyle"))
+            after = self.prs.part._element.find(qn("p:notesSz"))
+            for name in ("custShowLst", "photoAlbum", "custDataLst", "kinsoku", "embeddedFontLst"):
+                after = found if (found := self.prs.part._element.find(qn(f"p:{name}"))) is not None else after
+            after.addnext(usual)
+        for n in range(1, 10):                                                         # and its font: that of the theme, as in the charts and tables, whatever the program would take
+            level = usual.find(qn(f"a:lvl{n}pPr"))
+            if level is None:
+                level = etree.Element(qn(f"a:lvl{n}pPr"))
+                usual.insert(sum(el.tag in {qn("a:defPPr"), *(qn(f"a:lvl{k}pPr") for k in range(1, n))} for el in usual), level)
+            run = level.find(qn("a:defRPr"))
+            if run is None:
+                run = etree.Element(qn("a:defRPr"))
+                level.insert(sum(el.tag != qn("a:extLst") for el in level), run)
+            for old in [el for el in run if el.tag in {qn(f"a:{k}") for k in ("latin", "ea", "cs", "sym")}]:
+                run.remove(old)
+            at = sum(etree.QName(el).localname not in ("hlinkClick", "hlinkMouseOver", "rtl", "extLst") for el in run)
+            for k, (name, short) in enumerate((("latin", "lt"), ("ea", "ea"), ("cs", "cs"))):
+                run.insert(at + k, etree.Element(qn(f"a:{name}"), typeface=f"+mn-{short}"))
 
     def _told_apart(self, look, color, behind):
         """None when words of this colour read well on what is behind them, or nobody can tell; else the one of the company's four plain colours that reads best."""
@@ -2763,7 +2783,7 @@ class Page:
         self._numbers(box, cells)
 
     def _numbers(self, box, cells, upright=False):
-        """upright: the results of a case, one under the other, the first of them dark. They grow a little to fill the height beside them."""
+        """upright: the results of a case, one under the other, the first of them dark. They grow a little to fill the height beside them, and more in a column of their own."""
         signs, figs, before = [_SIGNS.get(c[0].strip()) if len(c) == 1 else None for c in cells], [], {}
         for c, sign in zip(cells, signs):
             if sign is None:
@@ -2776,12 +2796,16 @@ class Page:
             self.fault("a sign in the headline figures stands beside no figure: one figure, one sign, the next figure")
         if len(figs) > 5:
             self.fault(f"{len(figs)} headline figures are too many to read at a glance: show the last step or the three that matter, and the rest in a table")
-        for what in _strip_faults(cells, signs):
+        turned = []
+        for what in _strip_faults(cells, signs, turned):
             self.fault(what)
+        for what in turned:
+            self._remark(what)
         n, step = len(figs), 0.42 * UNIT if W > H else 0.34                               # step: the place of a sign
         wide = [step if k in before else GAP for k in range(1, n)]                 # between two figures
         w = (box.w - sum(wide)) / n
-        under = upright or n > 1 and w < ((1.9 if W > H else 1.5) if before else 1.3)
+        column = not upright and not before and box.w <= 0.55 * W and box.h > max(0.75 * box.w, 1.25 * n)                 # a tall, narrow box: one under the other, over its height
+        under = upright or column or n > 1 and w < ((1.9 if W > H else 1.5) if before else 1.3)
         side = step if under and before else 0.0                                   # upright, a sign stands before its line
         w = box.w - side if under else w
         xs = [box.x + (0.0 if box.rtl else side)] * n if under else [box.x + sum(wide[:k]) + k * w for k in range(n)]
@@ -2814,13 +2838,13 @@ class Page:
                 marks.append((k, self._text(Box(at, box.y, step, _high(TITLE), box.rtl), [sign], TITLE, self.deck._reads(TC.ACCENT_6), align=PP_ALIGN.CENTER,
                                             anchor=MSO_ANCHOR.MIDDLE, name="Figure sign")))
         most = max(r[3] for r in rows)
-        highs, air = [r[3] if under else most for r in rows], 0.5 * GAP
+        highs, air, grow = [r[3] if under else most for r in rows], 0.5 * GAP, 2.2 if column else 1.4 if upright else 1.0
 
         def high(step, grown=1.0):
             return grown * sum(highs) + air * (n - 1) if under else most
 
         def put(step, y, h):
-            grown = max(1.0, min(1.4, (h - air * (n - 1)) / sum(highs))) if upright else 1.0
+            grown = max(1.0, min(grow, (h - air * (n - 1)) / sum(highs)))
             tall = [grown * x for x in highs]
             ys = [y + sum(tall[:k]) + air * k if under else y for k in range(n)]
             for (back, big, label, _), at, own, to in zip(rows, ys, highs, tall):
@@ -2832,7 +2856,7 @@ class Page:
                 _down([sign], ys[k] + (tall[k] - _high(TITLE)) / 2, _high(TITLE))
             return high(step, grown)
         self._add("the headline figures", box, [x for r in rows for x in r[:3] if x is not None] + [x for _, x in marks], high, put,
-                  (lambda step: high(step, 1.4)) if upright else None)
+                  (lambda step: high(step, grow)) if grow > 1 else None)
         self.parts[-1].sum = "=" in signs
 
     # --------------------------------------------------------------------------------------------------- tables
@@ -4842,7 +4866,7 @@ class Page:
         ch.has_legend = False
         if legend and len(series) > 1:
             self._legend(ch, series, box.w)
-        least, most = (1.7, max(3.5, 0.8 * box.w)) if W > H else (1.5, max(2.6, 0.62 * box.w))
+        least, most = (1.7, max(3.5, 0.8 * box.w)) if W > H else (1.5, max(2.6, 0.8 * box.w))
         if box.w < 2.8:
             self.fault("a chart is too narrow to read: give it a wider box")
 
@@ -4878,7 +4902,7 @@ class Page:
         ch.has_legend = True
         ch.legend.position, ch.legend.include_in_layout = XL_LEGEND_POSITION.TOP, False
         ch.legend.font.size = Pt(LABEL)
-        key = 0.75 if ch.chart_type == XL_CHART_TYPE.LINE else 0.35                    # the sign before each name, and the gap after it
+        key = (0.75 if ch.chart_type == XL_CHART_TYPE.LINE else 0.35) * max(1, LABEL / _SCREEN["LABEL"])          # the sign before each name, and the gap after it: larger on a wall
         if not self.deck.rtl and sum(key + _wide(str(n), LABEL) for n in series) < wide:
             # it starts where the heading and the page start; one of two lines is left where it falls, as only then is
             # room kept for it: it stood on the axis' top figure
@@ -6511,9 +6535,10 @@ class _Term:
 _SHARE_UNDER = re.compile(r"(?i)[%\u066a\u2030]|\b(?:bps?|basis points?|points?|pp|pts?|per ?cent\w*|prozent\w*|punkte?|pour cent|por ciento|puntos)\b|نقطة|نقاط|بالمئة|بالمائة")
 
 
-def _strip_faults(cells, signs):
+def _strip_faults(cells, signs, turned_round=None):
     """What a reader who works out the sum between the headline figures would find wrong, with both values. Only what is certain: every
-    figure is read in one way, all are in one unit, and no rounding of what is printed explains the difference. Else nothing."""
+    figure is read in one way, all are in one unit, and no rounding of what is printed explains the difference. Else nothing. "EUR 5m - EUR 8m = EUR 3m", "short", is right as it is read
+    and no fault: its sum goes to the list turned_round."""
     texts = [c[0] for c in cells]
     figs = [c for c, s in zip(cells, signs) if s is None]
     if "=" not in signs or any((s is None) == bool(i % 2) for i, s in enumerate(signs)) or signs[-1] is not None:
@@ -6558,6 +6583,10 @@ def _strip_faults(cells, signs):
         if not (page.cur or page.big or page.kind) and any(_meet(got, page, by) for by in (100, 0.01, 1e3, 1e-3, 1e6, 1e-6)):
             continue                                             # its unit may stand elsewhere
         shown = "".join(f" {x} " if x else _plain(t) for t, x in zip(texts[a:b], signs[a:b]))
+        if page.mid > 0 > got.mid and _meet(got, replace(page, low=-page.high, high=-page.low, mid=-page.mid)):
+            if turned_round is not None:
+                turned_round.append(f"{shown} is {_as_shown(got.mid, texts[c], read[c], comma)}, the page says {_plain(texts[c])} without a sign: its label has to say which way, such as short or over")
+            continue
         out.append(f"{shown} is {_as_shown(got.mid, texts[c], read[c], comma)}, the page says {_plain(texts[c])}: correct what is wrong, or show one more decimal where it is rounded")
     return out
 
@@ -6644,11 +6673,12 @@ def _as_shown(value, text, cell, comma):
     was = found[2]
     places = len(m[1]) if cell.step < 1 and (m := re.search(r"[.,\u066b](\d+)$", was)) else 0
     point, group = (",", next((c for c in was[:-places or None] if c in ".' "), " ")) if comma else (".", ",")
+    lead = re.sub("[-\u2212]", "", s[:found.start()])        # "-EUR 3m": the sign that stood there was that of the other figure
     number = f"{abs(value):,.{places}f}".translate({ord(","): group, ord("."): point})
     less = "\u2212" if value < 0 and re.search("[1-9]", number) else ""
     if re.search("[\u0660-\u0669]", s):
         number = number.translate({ord(str(i)): chr(0x660 + i) for i in range(10)} | {ord("."): "\u066b", ord(","): "\u066c"})
-    return re.sub(r"[()]", "", s[:found.start()] + less + number + s[found.end():]).strip()
+    return re.sub(r"[()]", "", less + lead + number + s[found.end():]).strip()
 
 
 # --------------------------------------------------------------------------------------------------- figure checks
