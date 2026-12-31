@@ -235,3 +235,20 @@ def test_the_notes_of_messages_sent_together_all_reach_the_agent():
     one, two = "a\n\nb\n\n\u200b[note 1]\n\n[note 2]", "c\n\n\u200b[note 3]"
     assert MF.together([one, "", two]) == "a\n\nb\n\nc\n\n\u200b[note 1]\n\n[note 2]\n\n[note 3]"
     assert MF.together([one]) == one and MF.together(["a", "b"]) == "a\n\nb" and MF.together(["\n\n\u200b[only a picture]"]) == "\n\n\u200b[only a picture]"
+
+
+# ---------- Try again ----------------------------------------------------------------------------------------------------------
+def test_try_again_never_sends_another_messages_picture(proj, monkeypatch):  # noqa: F811
+    """With an outside agent the app has no copy of what the model got: it took the pictures of the last message sent."""
+    s = chat(proj)
+    m = Model(monkeypatch, ["Read."] * 4)
+    other = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC"
+    ask(s, m, "Read this slip", images=[{"name": "image.png", "mime": "image/png", "data": PNG}])
+    ask(s, m, "And this other one", images=[{"name": "image.png", "mime": "image/png", "data": other}])
+    s.harness = dict(s.harness, type="acp")
+    s.agent.messages = []
+    at = [i for i, e in enumerate(s.events) if e.get("type") == "user"]
+    assert [im["data"] for im in s._retry_images(at[0])] == [PNG] and [im["data"] for im in s._retry_images(at[1])] == [other]
+    for f in Path(s.attachments_dir()).glob("*.png"):
+        f.unlink()
+    assert not s._retry_images(at[0]), "gone: no picture rather than another one"

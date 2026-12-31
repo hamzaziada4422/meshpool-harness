@@ -4814,7 +4814,7 @@ class Session:
 
     def _retry_images(self, pos: int) -> list | None:
         """The images the message at events[pos] was sent with, read back from the model's copy of it (the event only
-        keeps their names), else the ones the last send had."""
+        keeps their names), else from the chat's own files. Never the ones another message was sent with."""
         with self.lock:
             ev = dict(self.events[pos]) if 0 <= pos < len(self.events) else {}
         names = list(ev.get("images") or [])
@@ -4835,8 +4835,8 @@ class Session:
                                 "data": data})
         except Exception:  # noqa: BLE001
             out = []
-        if not out:
-            out = [dict(im) for im in (getattr(self, "_last_images", None) or [])]
+        if not out:                                  # an outside agent keeps no copy: the files kept with the chat, by their names
+            out = [im for im in MF.pictures(self, pos) if not im.get("gone")]
         return out[:len(names)] or None
 
     def _retry_from(self, pos: int) -> dict:
