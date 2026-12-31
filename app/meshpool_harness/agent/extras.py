@@ -552,16 +552,17 @@ _MENTION = re.compile(r"(?<![\w@./])@((?:\.{0,2}/)?[\w.\-/]+[\w])")
 
 
 def _mentioned(text: str, root: Path):
-    """The path after each @: up to where a file or folder of that name ends ("@sales 2026.csv please"), else its first word."""
-    for m in re.finditer(r"(?<![\w@./])@([^\n@]{1,300})", text):
+    """The path after each @: the longest name of a file or folder there is, whatever mark follows it ("@sales 2026.csv, please",
+    "(@sales 2026.csv)", "@sales 2026.csv؟"), else its first word."""
+    for m in re.finditer(r"(?<![\w@./])@[\"'“«]?([^\n@]{1,300})", text):
         words = m.group(1)
-        cuts = [len(words)] + [i for i in range(len(words) - 1, 0, -1) if words[i].isspace()]
-        for c in (words[:i].strip().rstrip(",;:!?") for i in cuts):
-            if not _MENTION.fullmatch("@" + c) and c and os.path.exists(os.path.join(root, c)):
+        cuts = [i for i in range(len(words), 0, -1) if not words[i - 1].isspace() and (i == len(words) or not re.match(r"\w", words[i]))]
+        for c in (words[:i] for i in cuts):
+            if re.search(r"\w", c) and not _MENTION.fullmatch("@" + c) and os.path.exists(os.path.join(root, c)):
                 yield c
                 break
         else:
-            if first := _MENTION.match(text, m.start()):
+            if first := _MENTION.match("@" + words):
                 yield first.group(1)
 
 
