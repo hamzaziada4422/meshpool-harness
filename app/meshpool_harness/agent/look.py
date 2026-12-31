@@ -376,14 +376,14 @@ def seen(agent, g: dict, files: list) -> bool:
 def _unseen(agent, g: dict, files: list) -> list:
     """Those of the documents the turn did not look at. A look whose path is one of them (step["path"]) counts for that one: the
     report viewed says nothing about the slides. Any other look (no path, pages drawn from a file) counts for all, as in _seen."""
-    real = {p.resolve() for p in files}
+    real, decks = {p.resolve() for p in files}, [p for p in files if p.suffix.lower() in _DECKS]
 
     def about(t: dict, p: Path) -> bool:
         tool = str(t.get("tool", "")).replace("-", "_")
         if not _LOOKED.search(tool):
             return True
-        if tool.endswith("make_deck"):                 # the engine looks at the deck it makes, not at the memo beside it
-            return p.suffix.lower() in _DECKS
+        if tool.endswith("make_deck") and decks:       # the engine looks at the deck it makes, not at the memo beside it
+            return p in decks
         at = (Path(agent.root) / str(t["path"])).resolve() if t.get("path") else None
         return at not in real or at == p.resolve()
     steps = list(getattr(agent, "trace", []))[g.get("trace0", 0):]
