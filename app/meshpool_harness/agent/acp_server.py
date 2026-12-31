@@ -125,7 +125,7 @@ class Server:
                 a = st["agent"]
                 try:
                     st["errored"] = False
-                    self._recorded(sid, lambda: a.send("\n\n".join(parts)))
+                    self._recorded(p["sessionId"], lambda: a.send("\n\n".join(parts)))
                     stopped = a._stop or st.get("cancelled", 0) >= seq
                     self.reply(rid, {"stopReason": "cancelled" if stopped else "refusal" if st.get("errored")
                                      else "end_turn"})

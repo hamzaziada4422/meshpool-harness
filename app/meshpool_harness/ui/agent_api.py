@@ -2818,7 +2818,7 @@ class Session:
                     # short muted line in the turn's footer ("Checked · all good"), the sentence and items in its fold.
                     # Something still to look at, or a check that could not run, gets the warning mark (0.0.23).
                     warn = bool(re.search(r"\bto look at\b|\bnot checked\b|^Not checked|^Stopped", short, re.I))
-                    self.emit(self._checks_line(short, full, sm, look, warn))
+                    self.emit(Session._checks_line(short, full, sm, look, warn))
                     self._ck_shown = (run, int(sm.get("failed") or 0), len(sm.get("not_checked") or []), look,
                                       said, warn)
                     secs = float(os.environ.get("MH_FOOTER_RECHECK_S", "8") or 0)
@@ -2935,7 +2935,7 @@ class Session:
                 if not short:
                     return False
                 self._ck_shown = (run, int(sm.get("failed") or 0), len(sm.get("not_checked") or []), look, said, True)
-                self.emit({**self._checks_line(short, full, sm, look, True), "update": True})
+                self.emit({**Session._checks_line(short, full, sm, look, True), "update": True})
                 return True
             if time.time() >= end:
                 return False
