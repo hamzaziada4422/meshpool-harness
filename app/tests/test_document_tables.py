@@ -236,3 +236,42 @@ def test_a_picture_in_a_page_of_text_is_named(tmp_path):
     c.save()
     got = _found(tmp_path / "a.pdf")
     assert got.tables == [] and "pictures on page 1" in got.left[0], got
+
+
+# ------------------------------------------------------------------------------------- note numbers in brackets are no figures
+INCOME = [["Sales", "(4)", "8,200", "7,900"], ["Cost of sales", "(5)", "(5,100)", "(4,800)"], ["Other income", "(8)", "120", "90"], ["Profit", "", "3,220", "3,190"]]
+
+
+def _sheet_of(tmp_path, head, rows):
+    from engines.research import tables as TB
+    t = TB.Table(tmp_path / "Report.pdf", "Statement", [head, *[list(r) for r in rows]], 1, page=1, last=1)
+    found = TB.Found([t], [], TB._asks(t))
+    TB.to_excel(found, str(tmp_path / "t.xlsx"))
+    ws = load_workbook(tmp_path / "t.xlsx").worksheets[1]
+    return found.asked, {ws.cell(r, 1).value: [ws.cell(r, c).value for c in range(2, len(head) + 1)] for r in range(6, ws.max_row + 1)}
+
+
+@pytest.mark.parametrize("head", ["Note", "", "\u0625\u064a\u0636\u0627\u062d"])
+def test_note_numbers_in_brackets_stay_as_printed(head, tmp_path):
+    asked, rows = _sheet_of(tmp_path, ["", head, "2025", "2024"], INCOME)
+    assert rows["Sales"] == ["(4)", 8200, 7900] and rows["Cost of sales"] == ["(5)", -5100, -4800] and not asked, (rows, asked)
+
+
+@pytest.mark.parametrize("head, rows", [
+    (["Region", "Change", "2025", "2024"], [["North", "(3)", "97", "100"], ["South", "(5)", "95", "100"], ["Total", "(8)", "192", "200"]]),        # it has its total
+    (["Region", "", "Sales"], [["North", "(4)", "100"], ["South", "", "200"], ["West", "(5)", "300"], ["Total", "(9)", "600"]]),                   # losses with a gap
+    (["Region", "", "Sales"], [["North", "(4)", "100"], ["South", "", "200"], ["West", "(5)", "350"]]),                                            # two alone prove nothing
+    (["USD m", "2023", "2024"], [["Gulf", "(4)", "12"], ["Nile", "(5)", "9"], ["Delta", "(8)", "30"], ["Result", "", "51"]]),                      # a year stands over it
+    (["Region", "Change", "Sales"], [["North", "(6)", "100"], ["South", "(2)", "200"], ["West", "(5)", "350"]]),
+    (["Region", "Change", "Sales"], [["North", "(2)", "100"], ["South", "4", "200"], ["West", "(5)", "350"], ["Total", "", "650"]]),
+])
+def test_a_real_negative_stays_a_figure_and_raises_nothing(head, rows, tmp_path):
+    asked, got = _sheet_of(tmp_path, head, rows)
+    assert got[rows[0][0]][0] == -int(rows[0][1].strip("()")) and not asked, (got, asked)
+
+
+def test_what_may_be_notes_or_losses_is_asked_and_left_as_printed(tmp_path):
+    asked, got = _sheet_of(tmp_path, ["", "", "2025"], [["Land", "(4)", "500"], ["Stock", "(5)", "910"], ["Cash", "(6)", "20"]])
+    assert got["Land"] == ["(4)", 500] and len(asked) == 1 and "(4) to (6)" in asked[0], (got, asked)
+    asked, got = _sheet_of(tmp_path, ["", "", "2025", "2024"], [[r[0], n, *r[2:]] for r, n in zip(INCOME, ("(12)", "(3)", "(7)", ""))])
+    assert got["Sales"] == ["(12)", 8200, 7900] and len(asked) == 1 and "(12) to (7)" in asked[0], (got, asked)

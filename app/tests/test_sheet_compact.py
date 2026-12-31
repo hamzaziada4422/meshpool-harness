@@ -4,6 +4,7 @@ sheet without spoiling each other's columns, the checks and the sources share on
 Doors: sheet.py of the skill excel-model, s.sources(), several tables on one sheet, and what save() prints."""
 import datetime as dt
 import importlib.util
+import re
 import subprocess
 from pathlib import Path
 
@@ -176,3 +177,97 @@ def test_the_guide_names_the_easy_ways_and_each_is_there():
     assert "on one page" in guide or "prints on one page" in guide
     head = "\n".join(FILE.read_text(encoding="utf-8").splitlines()[:30])
     assert all(x in head for x in ("s.sources()", "s.grid(", "bad=", "b.words(", "save() prints")) and len(head) < 7500      # a chat reads the first 30 lines
+
+
+# ----------------------------------------------------------------------------------------- words with a link on the page
+NAME, FILE_, QUOTE = "Price list of the main supplier for the northern warehouses", "Supplier price list autumn.xlsx", "Price for a pallet delivered to the northern warehouses, net of the autumn discount and of the levy on wood"
+
+
+def _shown_whole(path, sheet=0):
+    """Checks every cell with a link on a sheet: its words are on the page that LibreOffice prints, and they have the room that one line needs."""
+    wb, words = load_workbook(path), " ".join(_pages(path)).replace("!", " ").split()
+    ws, links = wb.worksheets[sheet], []
+    for c in (c for row in ws.iter_rows() for c in row if c.hyperlink):
+        links.append(c)
+        room = sum(ws.column_dimensions[K.letter(k)].width for k in range(c.column, next((m.max_col for m in ws.merged_cells.ranges if c.coordinate in m), c.column) + 1))
+        assert K._drawn(c) <= room or not c.alignment.wrap_text and all(x.value is None for x in ws[c.row] if x.column > c.column), (c.coordinate, c.value, room)
+    for x in (x for row in ws.iter_rows() for c in row if isinstance(c.value, str) and not c.value.startswith("=") for x in re.split(r"[\s!]+", c.value)):
+        assert x in words, x
+    return ws, links
+
+
+def _linked(tmp_path, small=True, name=NAME, quote=QUOTE, under=()):
+    from openpyxl import Workbook
+    w = Workbook()
+    w.active.title, w.active["B4"] = "Costs", 410
+    w.save(tmp_path / FILE_)
+    b = K.Book(small=small)
+    s = b.sheet("Inputs", "Inputs for 2027")
+    x = s.inputs([("Pallet price", 410, "#,##0", b.source(name, file=tmp_path / FILE_, cell="Costs!B4", date="14 October 2026", quote=quote)), ("Pallets", 12, "#,##0", b.assumption("one a month"))])
+    s.table(["Line", *under, "Year"], [["Pallets", *[1] * len(under), f"={x['Pallet price']}*{x['Pallets']}"]])
+    return b
+
+
+@needs_office
+@pytest.mark.parametrize("small", [True, False], ids=["small", "large"])
+@pytest.mark.parametrize("under", [(), ("Jan", "Feb", "Mar", "Apr", "May", "Jun"), ("January and what it was like",) * 4], ids=["alone", "over months", "over wide columns"])
+def test_the_words_of_a_source_are_whole_on_the_page(under, small, tmp_path):
+    """LibreOffice draws words with a link on one line: the source ended in the middle of its date, over an empty line, and save() said that all fits (31 Dec 2026)."""
+    b = _linked(tmp_path, small, under=under)
+    for n in ("a.xlsx", "b.xlsx"):                                             # saved twice it is the same
+        assert b.save(tmp_path / n) == []
+        ws, links = _shown_whole(tmp_path / n)
+        said = D.find(ws, NAME)
+        assert [c.row for c in links] == [said.row] and D.leads_to(links[0]).split("!")[0] == ("Supplier price list autumn.xlsx" if small else "Sources")
+        assert (links[0] is said) == (not small and not under) and (QUOTE in said.value) == small
+        if not small:
+            _shown_whole(tmp_path / n, 1)
+
+
+@needs_office
+def test_a_short_source_keeps_its_link_and_its_place(tmp_path):
+    b = _linked(tmp_path, name="Offer", quote="410", under=("Jan", "Feb"))
+    assert b.save(tmp_path / "a.xlsx") == []
+    ws, links = _shown_whole(tmp_path / "a.xlsx")
+    assert [c.value for c in links] == ['Offer (Supplier price list autumn.xlsx), Costs!B4, 14 October 2026: "410"'] and ws.max_column == 4
+
+
+@needs_office
+def test_a_long_address_and_a_source_between_other_columns(tmp_path):
+    b = K.Book(rtl=True)
+    url = "https://exchange.example/archives/data/1234567/000123456726000012/annual-report-for-the-year-2026.htm"
+    src = b.source("Annual report of the group for 2026", url=url, read=dt.date(2026, 12, 4), quote=LONG)
+    b.sheet("Deals", "Deals").table(["Deal", "Source", "Value", "Why it counts"], [["North", src, 410, LONG], ["South", src, 90, LONG]])
+    assert b.save(tmp_path / "a.xlsx") == []
+    for k in (0, 1):
+        ws = load_workbook(tmp_path / "a.xlsx").worksheets[k]
+        for c in (c for row in ws.iter_rows() for c in row if c.hyperlink):
+            assert K._drawn(c) <= ws.column_dimensions[c.column_letter].width or not c.alignment.wrap_text, (k, c.coordinate)
+    assert [c.value for row in ws.iter_rows() for c in row if D.leads_to(c) == url] in (["فتح"], [url]) and D.find(ws, url)
+
+
+@needs_office
+def test_a_linked_source_on_a_sheet_by_hand_is_whole_too(tmp_path):
+    b = _linked(tmp_path)
+    ws = b.wb.create_sheet("Model")
+    for r, row in enumerate((["Line", "Value", "Source", "Owner"], ["Pallets", 410, None, "Mona"], ["Boxes", 12, None, None]), 1):
+        for c, v in enumerate(row, 1):
+            ws.cell(r, c, v)
+    src = b.source(NAME, file=tmp_path / FILE_, cell="Costs!B4", quote=QUOTE)
+    b.cite(ws["C2"], src)
+    b.cite(ws["C3"], b.source("Offer"))
+    assert b.save(tmp_path / "a.xlsx") == []
+    ws, links = _shown_whole(tmp_path / "a.xlsx", 1)
+    assert [(c.coordinate, c.value) for c in links] == [("E2", "open")] and ws["C2"].value == str(src) and ws["C2"].font.u is None and ws["D2"].value == "Mona"
+
+
+@needs_office
+@pytest.mark.parametrize("small", [True, False], ids=["small", "large"])
+def test_the_trace_and_the_audit_read_a_source_whose_link_stands_beside_it(small, tmp_path):
+    from engines.sheets import audit
+    _linked(tmp_path, small, under=("Jan", "Feb", "Mar", "Apr", "May", "Jun")).save(tmp_path / "Plan.xlsx")
+    D.worked(tmp_path / "Plan.xlsx")
+    text, bad = D.office("excel_trace", tmp_path, path="Plan.xlsx", cell="Inputs!H8")
+    assert not bad and all(x in text for x in (NAME, FILE_, "Costs!B4", "14 October 2026")), text
+    got = audit.report(str(tmp_path / "Plan.xlsx"))
+    assert got["opened"] and not [f for f in got["findings"] if "I4" in str(f)], got["findings"]

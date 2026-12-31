@@ -27,6 +27,7 @@ from xml.sax.saxutils import escape
 from openpyxl import load_workbook
 from openpyxl.cell.cell import ILLEGAL_CHARACTERS_RE, MergedCell
 from openpyxl.utils.cell import coordinate_to_tuple
+from openpyxl.worksheet.formula import DataTableFormula
 
 from engines.sheets import words as W
 from engines.sheets.graph import Book, Cell, is_check, letters, ties, verdict, walk
@@ -105,7 +106,7 @@ class Template:
                 continue
             x = Cell(sh, *at, None, None, c.number_format if c is not None else "General")
             got = self._what(x)
-            if got["label"] and not W.period(got["label"]) and at[0] not in b.head_rows.get(sh, {}) and self._waits(x, at in read, guarded or at in choices):
+            if got["label"] and not W.period(got["label"]) and at[0] not in b.head_rows.get(sh, {}) and self._waits(x, at in read, guarded or at in choices, at in blanks):
                 self.places[x.key] = {**got, "blank": True, **({"choices": choices[at]} if at in choices else {})}
         if not guarded and any(p.get("blank") for k, p in self.places.items() if k[0] == sh):
             self._asked(sh)
@@ -131,13 +132,15 @@ class Template:
             x = Cell(sh, r, c, None, None, ws._cells[r, c].number_format if (r, c) in ws._cells else "General")
             self.places.setdefault(x.key, {**self._what(x), "label": self.b._text(y).rstrip(": "), "period": "", "heading": "", "blank": True})
 
-    def _waits(self, x: Cell, read: bool, sure: bool) -> bool:
+    def _waits(self, x: Cell, read: bool, sure: bool, mark: bool) -> bool:
         """Whether an empty cell waits for a figure. In a row that formulas fill, it does when one of them reads it: the first year of a growth rate is
-        empty for good. A mark alone (a fill, a blue font) counts in a row without any figure: beside "Tax rate | 25%" the marked cells stay empty."""
+        empty for good. A mark alone (a fill, a blue font) counts in a row without any figure: beside "Tax rate | 25%" the marked cells stay empty.
+        A mark counts in a row of formulas when a formula names this one cell: the opening balance of the first week. A range that only passes over it,
+        such as an average of growth rates, says nothing."""
         row = [y for y in self.b.by_sheet[x.sheet].get(x.r, {}).values() if y.r == x.r and (y.f or y.num)]
         typed = any(y.f is None for y in row)
         own = any(n[1] == x.sheet and n[2] <= x.r <= n[4] and n[3] <= x.c <= n[5] for y in row if y.f for n in y.refs)
-        return sure or not row or own or read and typed
+        return sure or not row or own or read and typed or mark and x.key in self.b.one
 
     def _grid(self, sh: str, read) -> set:
         """The empty cells between a row label and a period, in a table that nobody has filled yet. A label in bold is a heading of its own."""
@@ -225,6 +228,8 @@ class Template:
         if here is None:
             if x is None:
                 what = self._what(Cell(*k, None, None, "General"))
+                if self.b.is_read(k):
+                    return None, None, "the sheet is protected and the cell is locked" if not _open(self.b, k) else "formulas read it, but the sheet does not show it as an input: it has no label, or formulas work out its row and nothing marks this cell"
                 return None, None, f"no formula reads a figure there (its column is headed \"{what['heading']}\")" if what["heading"] else "an empty cell that no formula reads and no label and heading name"
             if self.b.wb[k[0]].protection.sheet and self.b.wb[k[0]]._cells[k[1:]].protection.locked:
                 return None, None, "the sheet is protected and the cell is locked"
@@ -694,16 +699,24 @@ def _recalculates(xml: str) -> str:
 
 
 # ------------------------------------------------------------------------------------------------ what it works out to
+_UNKNOWN = "Some formulas use functions that can't be worked out here; Excel works them out when it opens the file."
+
+
 def _after(t: Template, out, blank: list, check: bool, shown: dict | None = None) -> dict:
     """The errors and the failing checks of the filled workbook, recalculated. What only waits for a cell that is still blank is counted apart.
     shown: what its formulas show, when that is known already."""
     from engines.sheets.qa import values_or_why
-    b, formulas = t.b, [*t.b.formulas, *t.new.values()]
+    b, tables = t.b, {}
+    for x in t.b.formulas:                                     # LibreOffice doesn't work out Excel's data tables: all their figures stay as they are until Excel does
+        if isinstance(f := b.wb[x.sheet]._cells[x.r, x.c].value, DataTableFormula):
+            tables[x.key] = f"{x.sheet}!{f.ref}"
+    formulas = [x for x in (*b.formulas, *t.new.values()) if x.key not in tables]
+    why = f"The data table{'s' * (len(tables) > 1)} in {', '.join(tables.values())} show{'s' * (len(tables) == 1)} the figures from before until Excel opens the file and works them out." if tables else ""
     if not formulas:
-        return {"errors": [], "checks": [], "waiting": 0, "why": ""}
-    why = ""
+        return {"errors": [], "checks": [], "waiting": 0, "why": why}
     if shown is None and check:
-        wb, why = values_or_why(str(out))
+        wb, no = values_or_why(str(out))
+        why = " ".join(x for x in (no, why) if x)
         shown = {ws.title: {at: c.value for at, c in wb.worksheets[k]._cells.items()} for k, ws in enumerate(b.wb.worksheets) if k < len(wb.worksheets)} if wb is not None else None      # by position: LibreOffice cuts long names
     now: dict = {sh: {} for sh in b.sheets}
     for x in formulas:
@@ -716,7 +729,7 @@ def _after(t: Template, out, blank: list, check: bool, shown: dict | None = None
         bad = isinstance(v, str) and v.startswith("#") and v in XV._ERRORS
         if bad and v == "#NAME?" and v not in x.f:             # a function that LibreOffice doesn't know: Excel may
             now[x.sheet][x.r, x.c] = None
-            why = why or "Some formulas use functions that can't be worked out here; Excel works them out when it opens the file."
+            why += "" if _UNKNOWN in why else f"{' ' * bool(why)}{_UNKNOWN}"
         elif bad or is_check(x) and verdict(v) is False and ties(b.wb, x.f, x.sheet):
             waiting += x.key in waits
             if x.key not in waits:

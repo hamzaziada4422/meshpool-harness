@@ -26,3 +26,5 @@ Company template: `excel_style` on their workbook (check the JSON by eye), `exce
 Conditional formatting only where it carries a signal the number format cannot: check statuses (1 green, 0 red), sensitivity grids (three-colour scale), variance columns, thresholds held in an input cell. Not for negatives, banding or logic.
 
 Say when a pivot table will not refresh until Excel opens the file, or when a client workbook holds objects openpyxl drops (slicers, some shapes, EMF pictures): then edit values in a copy and tell the user.
+
+A script of your own with openpyxl drops, without a word, the charts it can't read (waterfall, treemap and the other newer kinds) and the first value of an Excel data table: change the inputs of such a file with `excel_template` and `values`, which leaves every other part as it is, and for any other change tell the person what would be lost before you make it.

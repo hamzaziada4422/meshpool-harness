@@ -90,3 +90,24 @@ def test_more_or_fewer_steps_and_an_arabic_book(tmp_path):
     said, mid, _ = _value(tmp_path / "a.xlsx", rtl=True, steps=1)
     ws = D.worked(tmp_path / "a.xlsx")["Value"]
     assert said == [] and ws[mid.partition("!")[2]].value == pytest.approx(1275) and "step" not in D.words_of(ws) and "down" not in D.words_of(ws)
+
+
+@needs_office
+@pytest.mark.parametrize("sign", ["", "="])
+def test_a_step_can_be_the_cell_of_an_input(sign, tmp_path):
+    """The step was written as the words 'Grid'!$B$7, so 24 of 25 outcomes were #VALUE! (31 Dec 2026)."""
+    b = K.Book(small=True)
+    s = b.sheet("Grid", "Grid")
+    x = s.inputs([("Cash", 100, "#,##0", "Plan"), ("Rate", 0.1, "0.0%", "Bank"), ("Growth", 0.02, "0.0%", "Plan"), ("Rate step", 0.01, "0.0%", "Plan"), ("Growth step", 0.005, "0.0%", "Plan")])
+    mid = s.grid("Value", "=" + x["Cash"] + "/([Rate]-[Growth])", down=("Rate", x["Rate"], sign + x["Rate step"]), across=("Growth", x["Growth"], sign + x["Growth step"]))
+    assert b.save(tmp_path / "a.xlsx") == []
+    for step in (0.01, 0.02):
+        wb = load_workbook(tmp_path / "a.xlsx")
+        wb["Grid"][x["Rate step"].rpartition("!")[2].replace("$", "")] = step
+        wb.save(tmp_path / "b.xlsx")
+        ws = D.worked(tmp_path / "b.xlsx")["Grid"]
+        at = ws[mid.rpartition("!")[2].replace("$", "")]
+        for i in range(-2, 3):
+            assert ws.cell(at.row + i, 1).value == pytest.approx(0.1 + i * step)
+            assert [ws.cell(at.row + i, at.column + k).value for k in range(-2, 3)] == pytest.approx([100 / (0.1 + i * step - 0.02 - k * 0.005) for k in range(-2, 3)])
+    assert ws.cell(D.find(ws, "Rate, step", exact=True).row, 2).number_format == "0.0%"

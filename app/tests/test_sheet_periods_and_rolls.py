@@ -206,3 +206,49 @@ def test_a_check_through_a_link_to_the_same_cell_is_named(tmp_path):
     b.sheet("Checks", "Checks").checks([("Summary ties", "=" + u.at("2027", "Costs"), "=" + t.at("2027", "Total")), ("Read today", "=TODAY()", 46000)])
     said = "\n".join(b.save(tmp_path / "a.xlsx"))
     assert "Summary ties" in said and "Read today" not in said, said
+
+
+# ----------------------------------------------------------------------------------- a line over the periods, named in an ordinary table
+def _answer(tmp_path, head, *rows, units=False, first=False):
+    """What save() says of a table on the sheet Answer beside a model with lines and a balance. first: "sheet" when it stands before the model, "table"
+    when it is written before the lines are there too."""
+    b = K.Book(small=True)
+    b.periods([2026, 2027, 2028], units=units)
+    s = b.sheet("Answer", "The answer") if first else None
+    s and first == "table" and s.table(head, list(rows))
+    m = b.sheet("Model", "The model")
+    m.lines([("Units", [10, 11, 12]), ("Price", [5, 6, 7]), ("Sales", "=[Units]*[Price]")])
+    m.roll("Loan", 100, [("Repaid", [-10, -10, -10])])
+    if first != "table":
+        (s or b.sheet("Answer", "The answer")).table(head, list(rows))
+    return b.save(tmp_path / "a.xlsx")
+
+
+@needs_office
+@pytest.mark.parametrize("units", [False, True], ids=["plain", "units"])
+@pytest.mark.parametrize("first", [False, "sheet", "table"], ids=["behind", "in front", "before the lines"])
+def test_a_line_of_another_sheet_can_be_named_in_a_table(first, units, tmp_path):
+    """It went into the file as it was, gave #NAME?, and save() was content (31 Dec 2026)."""
+    said = _answer(tmp_path, ["Line", "2026", "2027", "2028"], ["Sales", *["=[Model!Sales]"] * 3], ["Twice", "=[2027]*0+[Model!Loan, closing]*2", "=[Model!Sales]-[Model!Sales -1]", "=IF([2027]>0,[Model!Units],0)"], units=units, first=first)
+    assert said == []
+    ws = D.worked(tmp_path / "a.xlsx")["Answer"]
+    assert [c.value for c in _row(ws, "Sales")] == [50, 66, 84] and [c.value for c in _row(ws, "Twice")] == [180, 16, 12]
+
+
+@needs_office
+def test_the_heading_says_the_period_and_not_the_place_of_the_column(tmp_path):
+    said = _answer(tmp_path, ["Line", "2028", "2026"], ["Sales", "=[Model!Sales]", "=[Model!Sales]"])
+    assert [c.value for c in _row(D.worked(tmp_path / "a.xlsx")["Answer"], "Sales")] == [84, 50] and not [x for x in said if "found" in x]
+
+
+@pytest.mark.parametrize("head, formula, why", [("2027", "=[Model!Profit]", "no line 'Profit' on Model"), ("2027", "=[Mode!Sales]", "no sheet 'Mode'"), ("Now", "=[Model!Sales]", "is no period"),
+                                                ("2026", "=[Model!Sales -1]", "first period"), ("2027", "=[Sales]", "no line 'Sales' on Answer")])
+def test_a_name_that_leads_nowhere_is_said(head, formula, why, tmp_path):
+    said = _answer(tmp_path, ["Line", head], ["Sales", formula])
+    assert len(said) == 1 and "Answer!B4" in said[0] and why in said[0], said
+
+
+@pytest.mark.parametrize("formula", ["=SUM(Deals[Amount])", "=SUM(Deals[[#All],[Amount]])", "=[Rates.xlsx]Sheet1!A1", "=[1]Sheet1!A1", "='[Rates 2026.xlsx]Sheet 1'!A1", '=IF(A4="[Model!Nothing]",1,2)', "=SUM(Deals[[Paid]:[Amount]])"])
+def test_brackets_that_excel_knows_itself_stay(formula, tmp_path):
+    said = _answer(tmp_path, ["Line", "2027"], ["Sales", formula])
+    assert not [x for x in said if "found" in x] and load_workbook(tmp_path / "a.xlsx")["Answer"]["B4"].value == formula

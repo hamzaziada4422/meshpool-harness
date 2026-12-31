@@ -2,7 +2,7 @@
 result left alone).
 
 Door: the office tool excel_cases(path, cases, result=None, output=None, limit=0). cases: [{"input": "Inputs!B2", "low": 9, "high": 12,
-"reason": "..."}]: in the low case every input has its low value, in the high case its high one. limit: the value of the result that the turning
+"reason": "..."}]: the low case is the lowest result that these values give together, the high case the highest. limit: the value of the result that the turning
 points are for, nothing when it is left out. The answer is a copy with one sheet more; the person's own file is not touched."""
 import datetime as dt
 import re
@@ -173,11 +173,32 @@ def test_dates_and_shares_are_taken_as_a_person_writes_them(tmp_path):
     assert not bad and "128 in the low case and 288 in the high case" in text, text
 
 
-def test_an_input_that_works_against_the_others_is_told(tmp_path):
-    text, _ = _run_one(tmp_path, _one("=$B1-$B2", ["Income", 500], ["Rent", 300]), [_case("B1", 400, 600), _case("B2", 250, 330)])
-    assert re.search(r"Rent: the low value moves the result the other way", text), text
-    text, _ = _run_one(tmp_path, _one("=$B1-$B2", ["Income", 500], ["Rent", 300]), [_case("B1", 400, 600), _case("B2", 330, 250)])
-    assert "other way" not in text and "70 in the low case and 350 in the high case" in text, text
+@pytest.mark.parametrize("rent", [(250, 330), (330, 250)])
+def test_the_low_case_is_the_low_result_when_a_cost_and_a_price_move_together(rent, tmp_path):
+    """The low case had the low rent, which helps, and only a note at the foot said so."""
+    text, _ = _run_one(tmp_path, _one("=$B1-$B2", ["Income", 500], ["Rent", 300]), [_case("B1", 400, 600), _case("B2", *rent)])
+    assert "70 in the low case and 350 in the high case" in text, text
+    assert "Low case: Income 400, Rent 330." in text and "High case: Income 600, Rent 250." in text, text
+    assert "Rent works the other way: its higher value, 330, stands in the low case" in text and "Income works" not in text, text
+
+
+def test_costs_alone_do_not_turn_the_two_names_round(tmp_path):
+    text, _ = _run_one(tmp_path, _one("=1000-$B1-$B2", ["Wages", 500], ["Rent", 300]), [_case("B1", 400, 600), _case("B2", 250, 330)])
+    assert "is 200 today, 70 in the low case and 350 in the high case" in text, text
+
+
+def test_the_ends_are_found_where_inputs_work_on_each_other(tmp_path):
+    """Price less cost times units: with a loss on each unit more units make it worse, with a gain better."""
+    text, _ = _run_one(tmp_path, _one("=($B1-$B2)*$B3", ["Price", 10], ["Cost", 9], ["Units", 100]), [_case("B1", 8, 12), _case("B2", 9, 11), _case("B3", 90, 120)])
+    assert "-360 in the low case and 360 in the high case" in text, text
+    assert "Units has the value 120 in both cases" in text, text
+
+
+def test_many_inputs_find_their_ends_too(tmp_path):
+    rows = [[f"Line {k}", 10] for k in range(1, 9)]
+    f = "=" + "".join(f"{'+' if k % 2 else '-'}$B{k}" for k in range(1, 9))
+    text, _ = _run_one(tmp_path, _one(f, *rows), [_case(f"B{k}", 9, 12) for k in range(1, 9)])
+    assert "-12 in the low case and 12 in the high case" in text, text
 
 
 def test_a_second_run_takes_the_place_of_the_first(tmp_path):
@@ -197,7 +218,7 @@ def test_a_sheet_that_reads_from_the_right_gets_its_words_in_arabic(tmp_path):
     wb = _one("=$B1-$B2", ["المبيعات", 500], ["الإيجار", 300], rtl=True)
     _run_one(tmp_path, wb, [_case("B1", 400, 600, "أضعف سنة وأقواها")])
     ws = load_workbook(tmp_path / "c.xlsx")["الحالات"]
-    assert ws.sheet_view.rightToLeft and "أكثر ما تعتمد عليه" in D.words_of(ws) and "What it depends" not in D.words_of(ws)
+    assert ws.sheet_view.rightToLeft and "أكثر ما تعتمد عليه" in D.words_of(ws) and "What it depends" not in D.words_of(ws) and "Low case" not in D.words_of(ws) and "lowest" not in D.words_of(ws)
 
 
 def test_a_reason_from_a_document_is_never_a_formula(tmp_path):
@@ -280,3 +301,136 @@ def test_the_title_shows_the_result_as_the_workbook_does(tmp_path):
     _, _, out, name = _run(tmp_path / "next", wb, cases=[{**CASES[0], "low": 10, "high": 10.004}])
     said = load_workbook(out)[name]["A1"].value
     assert "0.01 today" in said and "0.41 in the high case" in said, said
+
+
+def test_inputs_of_one_name_are_told_apart(tmp_path):
+    """Three lines "Paid social, Share counted", and only the cell told which was which."""
+    wb = Workbook()
+    i = wb.active
+    i.title = "Inputs"
+    for r in (("Item", "Channel", "Amount", "Share counted"), ("Adverts", "Paid social", 200, 0.9), ("Creators", "Paid social", 90, 0.8), ("First box", "Paid social", 40, 0.7), ("Adverts", "Search", 60, 0.5)):
+        i.append(r)
+    a = wb.create_sheet("Summary")
+    a["A1"], a["B1"] = "Cost of a new customer", "=(Inputs!C2*Inputs!D2+Inputs!C3*Inputs!D3+Inputs!C4*Inputs!D4+Inputs!C5*Inputs!D5)/12"
+    text, bad, out, name = _run(tmp_path, wb, result="Summary!B1", cases=[{"input": "Inputs!C2", "low": 150, "high": 260, "reason": "last two years"}])
+    assert not bad, text
+    ws = load_workbook(out)[name]
+    by = {}
+    for row in ws.iter_rows(values_only=True):
+        if isinstance(row[1], str) and row[1].startswith("Inputs, "):
+            by.setdefault(row[1], set()).add(row[0])
+    assert len(by) == 8 and all(len(v) == 1 for v in by.values()), by
+    said = [next(iter(v)) for v in by.values()]
+    assert len(set(said)) == 8 and any("Creators" in t and "Share counted" in t for t in said), by
+
+
+def test_inputs_of_one_name_in_two_blocks_carry_the_name_of_the_block(tmp_path):
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "Plan"
+    for r in (["North"], ["Units", 100], ["Price", 5], ["South"], ["Units", 300], ["Price", 7], [], ["Sales", "=B2*B3+B5*B6"]):
+        ws.append(r)
+    text, bad, out, name = _run(tmp_path, wb, result="Plan!B8", cases=[{"input": "Plan!B2", "low": 90, "high": 110, "reason": "two years"}])
+    assert not bad and "South, Units" in text and "North, Units" in text and "Units, North" not in text, text
+    text, bad, *_ = _run(tmp_path, shop())
+    assert "- Price (Inputs!B2)" in text and "- Units (Inputs!B3)" in text, "a name that nothing else has stays as it is"
+
+
+# ------------------------------------------------------------------------------------ what an input can't do in the model is not said of it
+def _plant(more=(), rows=(), years=(2026, 2027, 2028, 2029), **inputs):
+    """A plant over four years with a sale at the end of one of them. Inputs by name, each on its row from B2."""
+    wb = Workbook()
+    i = wb.active
+    i.title = "Inputs"
+    i.append(["Input", "Value"])
+    have = {"Availability": (0.96, "0.0%"), "Output, MWh": (50000, "#,##0"), "Price per MWh": (60, "0.00"), "Sale date": (dt.date(2028, 12, 31), "d mmm yyyy"), "Sale price": (9000000, "#,##0"), **inputs}
+    for r, (k, (v, fmt)) in enumerate(have.items(), 2):
+        i.cell(r, 1, k)
+        i.cell(r, 2, v).number_format = fmt
+    m = wb.create_sheet("Model")
+    m.append(["Line", *years])
+    m.append(["Year end", *[dt.date(y, 12, 31) for y in years]])
+    m.append(["Sales", *["=Inputs!$B$2*Inputs!$B$3*Inputs!$B$4"] * 4])
+    m.append(["Sale", *[f"=IF({c}2=Inputs!$B$5,Inputs!$B$6,0)" for c in "BCDE"]])
+    m.append(["Cash flow", *[f"={c}3+{c}4" for c in "BCDE"]])
+    for r in rows:
+        m.append(r)
+    s = wb.create_sheet("Summary")
+    s["A1"], s["B1"] = "Cash of all years", "=SUM(Model!B5:E5)"
+    for at, v in more:
+        s[at] = v
+    return wb
+
+
+ONE = [{"input": "Inputs!B4", "low": 50, "high": 70, "reason": "offers"}]
+
+
+def _movers(tmp_path, wb, result="Summary!B1"):
+    """({cell: (now, moved to, moves by)} of the table of movers, the notes)."""
+    text, bad, out, name = _run(tmp_path, wb, cases=ONE, result=result)
+    assert not bad, text
+    rows = [list(r) for r in load_workbook(out)[name].iter_rows(values_only=True)]
+    top = next(k for k, r in enumerate(rows) if r[0] and str(r[0]).startswith("What it depends"))
+    got = {}
+    for r in rows[top + 2:]:
+        if not r[1]:
+            break
+        got[r[1]] = tuple(r[2:5])
+    return got, text
+
+
+@pytest.mark.parametrize("share", [0.96, 1.0, 1])
+def test_a_share_is_not_moved_past_the_whole(share, tmp_path):
+    got, text = _movers(tmp_path, _plant(Availability=(share, "0.0%")))
+    assert got["Inputs, B2"][1] == pytest.approx(share * 0.9) and got["Inputs, B2"][2] < 0, (got, text)
+    got, text = _movers(tmp_path, _plant(Availability=(0.5, "0.0%")))
+    assert got["Inputs, B2"][1] == pytest.approx(0.55), "a share that has room is moved up"
+
+
+def test_a_share_is_known_by_its_rest_and_a_price_under_one_is_none(tmp_path):
+    lost = ["Lost", *["=-(1-Inputs!$B$7)*1000"] * 4]
+    got, text = _movers(tmp_path, _plant([("B1", "=SUM(Model!B5:E6)")], [lost], Loading=(0.95, "General"), Rebate=(0.95, "General")))
+    assert got["Inputs, B7"][1] == pytest.approx(0.855), (got, text)
+    got, text = _movers(tmp_path, _plant(**{"Price per MWh": (0.96, "0.00")}))
+    assert got["Inputs, B4"][1] == pytest.approx(1.056), (got, text)
+
+
+def test_an_event_that_leaves_the_model_is_told_and_not_ranked(tmp_path):
+    got, text = _movers(tmp_path, _plant())
+    assert "Inputs, B5" not in got and "Inputs, B6" in got and re.search(r"falls in no period of the model: Sale date \(Inputs!B5\), 2028-12-31 to 2029-01-30", text), text
+    wb = _plant([("A2", "Sale found"), ("B2", "=INDEX(Model!B4:E4,MATCH(Inputs!B5,Model!B2:E2,0))+B1")])
+    got, text = _movers(tmp_path, wb, "Summary!B2")
+    assert "Inputs, B5" not in got and "no period of the model: Sale date" in text and "#N/A" not in str(got), text
+
+
+@pytest.mark.parametrize("ask", ["=IF({c}2>=Inputs!$B$5,Inputs!$B$6,0)", "=IF(YEAR({c}2)=YEAR(Inputs!$B$5+0),Inputs!$B$6,0)*{k}"])
+def test_a_date_that_stays_in_the_model_is_ranked(ask, tmp_path):
+    wb = _plant(**{"Sale date": (dt.date(2027, 12, 31), "d mmm yyyy")})
+    for k, c in enumerate("BCDE", 1):
+        wb["Model"][f"{c}4"] = ask.format(c=c, k=k)
+    got, text = _movers(tmp_path, wb)
+    assert "Inputs, B5" in got and "no period of the model" not in text, (got, text)
+
+
+def test_a_year_typed_as_a_number_moves_by_a_year(tmp_path):
+    wb = _plant(**{"First year of the levy": (2027, "0")}, rows=[["Levy", *[f"=IF({c}1>=Inputs!$B$7,-100000,0)" for c in "BCDE"]]], more=[("B1", "=SUM(Model!B5:E6)")])
+    got, text = _movers(tmp_path, wb)
+    assert got["Inputs, B7"][:2] == (2027, 2028) and next(iter(got)) != "Inputs, B7", (got, text)      # a year is a small step, and no thousandth
+    wb["Inputs"]["B7"] = 2029
+    got, text = _movers(tmp_path, wb)
+    assert "Inputs, B7" not in got and "First year of the levy (Inputs!B7), 2029 to 2030" in text.split("no period of the model")[1], text
+    got, text = _movers(tmp_path, _plant(**{"Output, MWh": (2000, "0")}))
+    assert got["Inputs, B3"][1] == 2200, "a count of 2,000 is no year"
+
+
+def test_what_the_model_only_divides_by_is_told_and_not_ranked(tmp_path):
+    more = [("A2", "Per share"), ("B2", "=B1/Inputs!B7/Inputs!B8")]
+    wb = _plant(more, **{"Ordinary shares, million": (140, "0"), "To million": (1000000, "#,##0")})
+    got, text = _movers(tmp_path, wb, "Summary!B2")
+    assert not {"Inputs, B7", "Inputs, B8"} & set(got) and re.search(r"only divides by it.*Ordinary shares, million \(Inputs!B7\), 140", text) and "To million (Inputs!B8)" in text, text
+    # the right ones: a thousand units with a price, and an output that also sells
+    got, text = _movers(tmp_path, _plant(**{"Output, MWh": (1000, "#,##0")}))
+    assert "Inputs, B3" in got and "only divides" not in text, text
+    wb = _plant([("A2", "Cash per MWh"), ("B2", "=(B1-Inputs!B7)/Inputs!B3")], **{"Fixed cost": (400000, "#,##0")})
+    got, text = _movers(tmp_path, wb, "Summary!B2")
+    assert "Inputs, B3" in got and "only divides" not in text, text

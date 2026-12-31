@@ -190,3 +190,43 @@ def test_a_deck_that_is_not_the_chats_is_neither_replaced_nor_taken_for_its_own(
     assert not bad, text
     text, bad = D.office("deck_structure", tmp_path, path="a.pptx", order="1,2", output="board (2).pptx", _chat="c3")
     assert not bad and not (tmp_path / "board (2) (2).pptx").exists(), "a deck this chat made goes into its own file again"
+
+
+CASES = {"result": "Plan!B3", "cases": [{"input": "Plan!B2", "low": 90, "high": 120, "reason": "two offers"}]}
+
+
+@needs_office
+def test_the_cases_of_a_chat_go_into_their_own_file_again_in_a_later_message(tmp_path):
+    """The second run went to "cases (2).xlsx", and the next step moved the first, old one over the model."""
+    def run(sales, asked, **kw):
+        wb = load_workbook(_plan(tmp_path / "T.xlsx"))
+        wb["Plan"]["B2"] = sales
+        wb.save(tmp_path / "T.xlsx")
+        text, bad = D.office("excel_cases", tmp_path, path="T.xlsx", _asked=asked, **{"_chat": "c21", "output": "cases.xlsx", **CASES, **kw})
+        assert not bad, text
+        return text
+    run(100, "make the model")
+    text = run(110, "your answer needs one more look")
+    assert load_workbook(tmp_path / "cases.xlsx")["Plan"]["B2"].value == 110 and not (tmp_path / "cases (2).xlsx").exists(), text
+    S._WROTE.clear()                                                           # a restarted server
+    text = run(115, "and now again")
+    assert load_workbook(tmp_path / "cases.xlsx")["Plan"]["B2"].value == 115 and not (tmp_path / "cases (2).xlsx").exists(), text
+    wb = load_workbook(tmp_path / "cases.xlsx")
+    wb["Plan"]["A9"] = "my own remark"
+    wb.save(tmp_path / "cases.xlsx")
+    text = run(120, "once more")
+    assert load_workbook(tmp_path / "cases.xlsx")["Plan"]["A9"].value == "my own remark", "a file the person worked in was replaced"
+    assert load_workbook(tmp_path / "cases (2).xlsx")["Plan"]["B2"].value == 120 and "the new file is cases (2).xlsx" in text, text
+    text = run(125, "and again")                                               # the second name is its own file now
+    assert load_workbook(tmp_path / "cases (2).xlsx")["Plan"]["B2"].value == 125 and not (tmp_path / "cases (3).xlsx").exists() and "cases (2).xlsx" in text, text
+    text = run(130, "make cases", _chat="c22")
+    assert load_workbook(tmp_path / "cases (2).xlsx")["Plan"]["B2"].value == 125 and "cases (3).xlsx" in text, "another chat's file was replaced"
+
+
+@needs_office
+def test_the_cases_of_another_workbook_do_not_replace_the_first(tmp_path):
+    for name in ("T.xlsx", "U.xlsx"):
+        _plan(tmp_path / name)
+        text, bad = D.office("excel_cases", tmp_path, path=name, output="cases.xlsx", _asked=f"cases of {name}", _chat="c23", **CASES)
+        assert not bad, text
+    assert (tmp_path / "cases (2).xlsx").exists() and "cases (2).xlsx" in text

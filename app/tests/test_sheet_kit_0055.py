@@ -10,6 +10,8 @@ from pathlib import Path
 import pytest
 from openpyxl import load_workbook
 
+from engines.forge.common import find_soffice
+
 FILE = Path(__file__).resolve().parents[1] / "defaults" / "skills" / "excel-model" / "sheet.py"
 spec = importlib.util.spec_from_file_location("sheet", FILE)
 K = importlib.util.module_from_spec(spec)
@@ -247,3 +249,77 @@ def test_a_large_sheet_by_hand_does_not_cost_more_for_each_cell(tmp_path):
         return (time.process_time() - t) / rows
     a, b = min(cost(50) for _ in range(3)), cost(1000)
     assert b < 3 * a, f"{1e6 * a:.0f} microseconds a row of the small sheet, {1e6 * b:.0f} of the large one"
+
+
+# ----------------------------------------------------------------------------------- the heading on every printed page
+def _under_each_other(*blocks, bold=True, rows=40):
+    """Tables under each other on a sheet by hand: (title, heading). Gives the workbook and the row of each heading."""
+    from openpyxl import Workbook
+    from openpyxl.styles import Font
+    wb, r, at = Workbook(), 1, []
+    ws = wb.active
+    for title, head in blocks:
+        if title:
+            ws.cell(r, 1, title)
+            r += 1
+        at.append(r)
+        for c, h in enumerate(head, 1):
+            ws.cell(r, c, h).font = Font(bold=bold)
+        for k in range(rows):
+            r += 1
+            for c in range(1, len(head) + 1):
+                ws.cell(r, c, f"{head[0]} {title or len(at)} {k}" if c == 1 else 1000 + k * c)
+        r += 2
+    K.finish(wb)
+    return wb, at
+
+
+@pytest.mark.parametrize("bold", [True, False], ids=["bold", "plain"])
+@pytest.mark.parametrize("blocks, which", [
+    ([("Sales", ["Line", "Q1"]), ("Budget", ["Line", "2026 actual", "Whole year", "Budget"]), ("Staff", ["Job", "People", "Pay", "Cost"])], 2),
+    ([("Sales", ["Line", 2026, 2027]), ("Costs", ["Line", 2026, 2027]), ("Tax", ["Line", 2026, 2027])], 0),
+    ([("Terms", ["Term", "Value"]), ("Sales", ["Line", 2026, 2027]), ("Costs", ["Line", 2026, 2027])], 1),
+    ([("", ["Line", "Q1", "Q2", "Q3"]), ("", ["Job", "People", "Pay"])], 1),
+    ([("", ["Line", "Q1", "Q2", "Q3"])], 0)], ids=["three tables", "the same years", "years from the second on", "no titles", "one table"])
+def test_the_heading_of_a_table_is_not_printed_over_another_one(blocks, which, bold):
+    """The row with the most filled cells was repeated on every page, so staff figures were headed "2026 actual, Whole year, Budget" (31 Dec 2026)."""
+    wb, at = _under_each_other(*blocks, bold=bold, rows=70)
+    assert wb.active.print_title_rows == f"${at[which]}:${at[which]}"
+
+
+def test_a_table_with_parts_keeps_its_one_heading():
+    """Empty rows, a title and a unit over each part, sums in bold and words among the figures start no new table."""
+    from openpyxl import Workbook
+    from openpyxl.styles import Font
+    wb = Workbook()
+    ws = wb.active
+    ws.append(["Plan of the shops"])
+    ws.append(["Line", "Owner", 2026, 2027])
+    for part in ("Sales", "Costs", "Tax"):
+        ws.append([])
+        ws.append([part, "EGP million"])
+        for c in ws[ws.max_row]:
+            c.font = Font(bold=True)
+        for k in range(30):
+            ws.append([f"{part} {k}", "Mona", 2000, 1950 + k])
+        ws.append([f"{part} in all", None, f"=SUM(C{ws.max_row - 29}:C{ws.max_row})", 5])
+        for c in ws[ws.max_row]:
+            c.font = Font(bold=True)
+    K.finish(wb)
+    assert ws.print_title_rows == "$2:$2"
+
+
+@pytest.mark.skipif(not find_soffice(), reason="LibreOffice not installed")
+def test_every_printed_page_has_the_heading_of_its_own_figures_or_none(tmp_path):
+    wb, _ = _under_each_other(("Sales", ["Line", "Q1"]), ("Budget", ["Line", "2026 actual", "Whole year", "Budget"]), ("Staff", ["Job", "People", "Pay", "Cost"]), rows=70)
+    wb.save(tmp_path / "a.xlsx")
+    subprocess.run([find_soffice(), "--headless", f"-env:UserInstallation=file://{tmp_path}/lo", "--convert-to", "pdf", "--outdir", str(tmp_path), str(tmp_path / "a.xlsx")], check=True, capture_output=True, timeout=180)
+    pages = subprocess.run(["pdftotext", "-layout", str(tmp_path / "a.pdf"), "-"], check=True, capture_output=True, text=True).stdout.split("\f")[:-1]
+    heads = {"Line Sales": "Line Q1", "Line Budget": "Line 2026 actual Whole year Budget", "Job Staff": "Job People Pay Cost"}
+    assert len(pages) > 4 and "Job People Pay Cost" in " ".join(pages[-1].split())
+    for page in pages:
+        above = ""
+        for line in (" ".join(x.split()) for x in page.splitlines()):
+            above = line if line in heads.values() else above
+            for row, head in heads.items():
+                assert not line.startswith(row) or above in ("", head), (above, line)

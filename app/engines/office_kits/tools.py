@@ -12,6 +12,7 @@ text being what the model can act on. Rules every wrapper keeps:
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 import os
@@ -136,13 +137,18 @@ def _out_path(src: str, output: str | None, suffix: str, ext: str = "") -> str:
     was made for the same ask under the name given goes into its file again (the rule of _dest in agent/office_mcp_server.py). ext: the ending it
     has to have."""
     s = Path(src)
-    o = Path(output) if output else s.with_name(f"{s.stem}_{suffix}{ext or s.suffix}")
-    if ext and o.suffix.lower() != ext.lower():
-        o = o.with_suffix(ext)
+    o = _named(src, output, suffix, ext)
     if o.resolve() == s.resolve():
         raise ValueError(f"{o.name} is the input file; pass a different name in `output`. The original is never changed.")
     o.parent.mkdir(parents=True, exist_ok=True)
     return str(_free(o, bool(output), s))
+
+
+def _named(src: str, output: str | None, suffix: str, ext: str = "") -> Path:
+    """The name asked for, or the kit's own, with the ending it has to have."""
+    s = Path(src)
+    o = Path(output) if output else s.with_name(f"{s.stem}_{suffix}{ext or s.suffix}")
+    return o.with_suffix(ext) if ext and o.suffix.lower() != ext.lower() else o
 
 
 _UNNAMED: dict = {}      # (chat, the turn's ask, source, default path) -> the path it got: a file made under a kit's own default name
@@ -173,12 +179,42 @@ def _free(o: Path, named: bool, src: Path) -> Path:
     return o
 
 
+def _cases_made() -> Path:
+    """The list of the workbooks excel_cases wrote for this chat, kept beside its other work, so that a restarted server knows them too."""
+    from meshpool_harness.agent import office_jobs as OJ, office_mcp_server as S
+    return OJ.scratch_root(S._scope()) / "cases-made.json"
+
+
+def _digest(p) -> str:
+    return hashlib.sha256(Path(p).read_bytes()).hexdigest()
+
+
+def _again(path: str, wanted: Path) -> str | None:
+    """The workbook that excel_cases wrote for this chat from the same source under the same name, when nobody has changed it since: a new run takes
+    its place. A copy under a second name was once moved over the model by the next step, which took the first name for the new file."""
+    from meshpool_harness import fsio as FS
+    try:
+        at, source, digest = FS.read_json(_cases_made(), {}).get(str(wanted.resolve())) or ("", "", "")
+        return at if at and source == str(Path(path).resolve()) and Path(at).is_file() and _digest(at) == digest else None
+    except (OSError, ValueError, AttributeError, FS.CorruptFile):
+        return None
+
+
+def _keep_made(path: str, wanted: Path, out: str) -> None:
+    from meshpool_harness import fsio as FS
+    try:
+        _cases_made().parent.mkdir(parents=True, exist_ok=True)
+        FS.update_json(_cases_made(), lambda had: dict([*((k, v) for k, v in had.items() if k != str(wanted.resolve())), (str(wanted.resolve()), [str(Path(out).resolve()), str(Path(path).resolve()), _digest(out)])][-200:]), {})
+    except (OSError, ValueError, FS.CorruptFile) as e:                         # the next run takes a free name then
+        swallowed(e, "kits.cases_made")
+
+
 def _stays(out: str) -> str:
     """Says that the name asked for was taken."""
     o = Path(out)
     m = re.fullmatch(r"(.+) \(\d+\)", o.stem)
     there = m and o.with_name(m[1] + o.suffix)
-    return f"\n{there.name} was there already and stays as it is." if there and there.exists() else ""
+    return f"\n{there.name} was there already and stays as it is: the new file is {o.name}." if there and there.exists() else ""
 
 
 class _Copy:
@@ -561,7 +597,8 @@ def excel_cases(path: str, cases: list, result: str | None = None, output: str |
     if (e := _exists(path)):
         return e, True
     try:
-        out = _out_path(path, output, "cases", Path(path).suffix)
+        wanted = _named(path, output, "cases", Path(path).suffix)
+        out = _again(path, wanted) or _out_path(path, output, "cases", Path(path).suffix)
     except ValueError as e:
         return str(e), True
     with _Copy(path) as c:
@@ -570,6 +607,7 @@ def excel_cases(path: str, cases: list, result: str | None = None, output: str |
         if rc == 0:
             said = _recalc(made)
             shutil.copy(made, out)
+            _keep_made(path, wanted, out)
             t += f"\nWritten to {out}. {Path(path).name} itself was not changed.{_stays(out)}" + ("" if not said.startswith("recalc failed") else f" The copy holds no figures until Excel opens it: {said}")
             t += _lost(path, out)
     return _result(t, rc)
