@@ -99,10 +99,9 @@ def note(name: str, path: str, data: bytes | Path, shown: bool = False) -> str:
                 "are allowed. If the transcript cannot be made, say exactly why and what would work (a transcript "
                 "file). Only ask what to do with it if their intent is genuinely unclear.]")
     if k == "document":
-        return (f"[The user sent a document: '{name}' ({size}). It is saved at: {path}. Its text is not inlined here (it is "
-                "a binary format such as PDF, Word, Excel or PowerPoint). Read it with read_document, which extracts the "
-                "text, tables and slides of these files, before answering, instead of asking the user to paste the "
-                "contents.]")
+        return (f"[The user sent a document: '{name}' ({size}). It is saved at: {path}. Its text may be in this "
+                "message already. When it is not, read it with read_document, which extracts the text, tables and slides of PDF, Word, Excel "
+                "and PowerPoint files, before answering, instead of asking the user to paste the contents.]")
     if k == "text":
         if whole <= INLINE_TEXT:
             body = _text(data, name).replace("```", "``​`")
@@ -131,8 +130,8 @@ _WITHOUT = (
      "Work on it with your tools, instead"),
     ("read it with read_document, which transcribes the speech with times and speakers, instead",
      "transcribe it with what this computer has (ffmpeg, a speech-to-text package), instead"),
-    ("Read it with read_document, which extracts the text, tables and slides of these files, before",
-     "Read it with a short Python script (openpyxl, python-docx, python-pptx, pypdf) before"),
+    ("read it with read_document, which extracts the text, tables and slides of PDF, Word, Excel and PowerPoint files, before",
+     "read it with a short Python script (openpyxl, python-docx, python-pptx, pypdf) before"),
     ("Read it with read_document first: it reads databases, Parquet files, archives and more, and for a kind it cannot read "
      "it says in one sentence what to save the file as. Or work on it with your other tools; do not tell the user the file "
      "type is unsupported: give them what you read, or that sentence.",

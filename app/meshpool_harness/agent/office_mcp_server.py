@@ -1580,6 +1580,8 @@ def read_document(path: str, sheet: str | None = None, pages: str | None = None,
     from meshpool_harness import docread
     p = _resolve(path)
     if not p.exists():
+        p = _sent_like(path, None)[0] or p                # the name alone of a file sent in this chat, or its long path mistyped
+    if not p.exists():
         return f"File not found: {p}", True
     if not _readable(p):
         return (f"{p} is outside the project. Ask the user to attach it (or open the folder it is in as the "
@@ -4128,9 +4130,9 @@ def _pdf_to_deck(src: Path, output: str | None):
     return f"Saved: {dst}\nTell the user: {lost}{other}", False
 
 
-def _sent_like(deck) -> tuple[Path | None, list]:
-    """(the file of this name that the person sent in this chat, the slides they sent): a model shortens or mistypes the long path of a
-    sent file, and was told in one sentence that a PDF can't be used and that it can."""
+def _sent_like(name, exts=(".pdf", ".pptx", ".potx", ".pptm")) -> tuple[Path | None, list]:
+    """(the file of this name that the person sent in this chat, the slides they sent; exts None: all their files): a model shortens or
+    mistypes the long path of a sent file, and was told in one sentence that a PDF can't be used and that it can."""
     from meshpool_harness import config as C
     chat = str(getattr(_CALL, "chat", None) or os.environ.get("MH_CHAT_ID") or "")
     here = [Path(str(f)) for f in getattr(_CALL, "sent", None) or []]
@@ -4138,8 +4140,8 @@ def _sent_like(deck) -> tuple[Path | None, list]:
         here += sorted((C.runs_dir() / "_uploads" / f"chat-{chat}").iterdir(), key=lambda f: f.stat().st_mtime) if re.fullmatch(r"[\w-]+", chat) else []
     except OSError:
         pass
-    here = [f for f in dict.fromkeys(here) if f.suffix.lower() in (".pdf", ".pptx", ".potx", ".pptm") and f.is_file()]
-    named = [f for f in here if f.name.casefold() == Path(str(deck or "").replace("\\", "/")).name.casefold()]
+    here = [f for f in dict.fromkeys(here) if (exts is None or f.suffix.lower() in exts) and f.is_file()]
+    named = [f for f in here if f.name.casefold() == Path(str(name or "").replace("\\", "/")).name.casefold()]
     return (named[-1] if named else None), here
 
 
