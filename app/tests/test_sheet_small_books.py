@@ -105,6 +105,23 @@ def test_the_trace_reads_a_source_that_stands_beside_its_input(tmp_path):
     assert not bad and "page 7" in text and "a deposit of EGP 1,200" in text and "nilebank.example" in text, text
 
 
+def test_a_front_table_that_is_filled_last_shows_its_figures(tmp_path):
+    """The result stands over the case it hangs on, so its cells are filled when the working is there: they came out as ### and on the left."""
+    b = K.Book(small=True)
+    a = b.sheet("Answer", "Profit")
+    t = a.table(["Site", "Rent", "Profit", "What to know"], [["Harbour", None, None, "Earns most"], ["Garden", None, None, ""]])
+    m = b.sheet("Model", "Model").table(["Site", "Rent"], [["Harbour", -127008], ["Garden", -53136]])
+    for r in range(2):
+        a.ws.cell(t.first + r, 2).value = "=" + m.at("Rent", r)
+        a.ws.cell(t.first + r, 3).value = 356400 if r else -356400
+        a.ws.cell(t.first + r, 2).number_format = a.ws.cell(t.first + r, 3).number_format = "#,##0"
+    assert b.save(tmp_path / "a.xlsx") == []
+    ws = load_workbook(tmp_path / "a.xlsx")["Answer"]
+    assert all(ws.column_dimensions[c].width >= 10 for c in "BC")
+    assert all(ws.cell(r, c).alignment.horizontal == "right" for r in range(t.first - 1, t.last + 1) for c in (2, 3))
+    assert all(ws.cell(r, 4).alignment.horizontal == "left" and ws.cell(r, 4).alignment.indent == 1 for r in range(t.first - 1, t.first + 1))   # air after a figure
+
+
 # ----------------------------------------------------------------------------------------------- beside the person's own sheets
 def _theirs(path, chart=False, sheets=("Sales", "Notes"), by=""):
     wb = Workbook()

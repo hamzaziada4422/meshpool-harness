@@ -464,7 +464,7 @@ class Book:
 
 
 class Table:
-    over, moved, span, bad = False, False, 0, ()      # rows over the periods; with a column more for the unit; the last column that its last one runs to; words that are red
+    over, moved, span, bad, blank = False, False, 0, (), ()      # rows over the periods; with a column more for the unit; the last column that its last one runs to; words that are red
 
     def __init__(self, sheet, header, first, last, total):
         self.sheet, self.header, self.first, self.last, self.total = sheet, header, first, last, total
@@ -766,7 +766,7 @@ class Sheet:
             if name not in formats and shares and max(map(abs, shares)) < 1 and len(shares) == sum(r[c] not in (None, "", 0) for r in rows):
                 self.book.faults.append(f'{ws.title}: "{name}" holds figures under 1 such as {shares[0]:g}: when they are shares, give formats={{"{name}": "0.0%"}}')
         t = Table(self, header, first, first + len(rows) - 1, total)
-        t.moved = moved
+        t.moved, t.blank = moved, [c for c in range(1, len(header)) if rows and all(r[c] is None for r in rows)]
         t.bad = [bad] if isinstance(bad, str) else [str(w) for w in bad]
         said = " ".join(str(v) for r in rows for v in r)
         if gone := [w for w in t.bad if w not in said]:
@@ -816,6 +816,15 @@ class Sheet:
 
     def _measure(self):
         for t in self.tables:
+            for c in t.blank:                                                  # left empty by the script and filled when the working was there
+                cells = [self.ws.cell(r, c + 1) for r in range(t.first - 1, t.last + 1 + bool(t.total))]
+                if any(x.value is not None for x in cells[1:]) and all(x.value is None or type(x.value) in (int, float) or _live(x.value) and _gives(self.book.wb, self.ws.title, x.value)[0] == "number" for x in cells[1:]):
+                    self.wide[c] = max(self.wide[c], 12)
+                    for x in cells:
+                        x.alignment = Alignment(horizontal="right", vertical=x.alignment.vertical, wrap_text=x is cells[0], readingOrder=x.alignment.readingOrder)
+                    for x in (self.ws.cell(r, c + 2) for r in range(t.first - 1, t.last + 1)) if c + 1 < len(t.header) and c + 1 not in t.blank else ():
+                        if x.alignment.horizontal == "left" and not x.alignment.indent:
+                            x.alignment = Alignment(horizontal="left", vertical=x.alignment.vertical, wrap_text=x.alignment.wrap_text, indent=1)
             for c in range(len(t.header)):
                 self.wide[c] = max(self.wide.get(c, 0), self._needs(t, c))
         self._join()
