@@ -194,7 +194,7 @@ def test_the_look_at_a_new_workbook_ends_in_time_and_says_what_it_did_not_look_a
     n = len(looks)
     while g.step("Here is the model."):
         assert g.rounds < 4
-    assert "checked in part: the logic of some formulas was not tested" in g.note and "the time for it ran out" in g.note and "after this change" not in g.note
+    assert "checked in part: the logic of its formulas was not fully tested" in g.note and "the time for it ran out" in g.note and "after this change" not in g.note
     assert len(looks) == n                                     # nobody touched it since: it is not waited for again
     monkeypatch.setattr(OF, "LOOK_SECONDS", 60.0)
     g = OF.Gate(tmp_path, since, request="Build me a model of the assets in Excel", before=set())
