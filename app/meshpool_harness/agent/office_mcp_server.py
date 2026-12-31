@@ -4575,8 +4575,8 @@ def _recalc_and_read(path: str, cells: list | str | None = None, sheet: str | No
 
 S = {"type": "string"}
 NUM, INT, BOOL = {"type": "number"}, {"type": "integer"}, {"type": "boolean"}
-FILES = {"type": "array", "items": S, "description": "Input files (project-relative or absolute)"}
-PAPER = {"type": "string", "enum": ["A4", "Letter"], "description": "Only when the user asks; else from their region"}
+FILES = {"type": "array", "items": S}
+PAPER = {"type": "string", "enum": ["A4", "Letter"], "description": "Only if the user asks"}
 # Descriptions stay short: they ride in every request. Option lists (themes, icon sets, edit operations) are in the
 # BRIEF NEEDED answer, in an error message or in find_icon list_sets, which the model reaches only when it needs them.
 TOOLS = {
