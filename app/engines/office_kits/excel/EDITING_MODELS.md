@@ -1,54 +1,51 @@
 # Editing an existing model without breaking it
 
-Most model work is editing: a client's file, a colleague's model, last quarter's version. The risk is never the change itself; it's what else the change touches. This is the procedure.
+Most model work is editing: a client's file, a colleague's model, last quarter's version. The risk is never the change itself; it's what else the change touches.
 
 ## The loop
 
 ```
-Map → Trace → Plan → Edit a copy → Recalculate → What changed → Audit → Log
+Map → Trace → Plan → Change in place → Read what moved → Audit → Tell the user
 ```
 
-1. **Map.** `python3 tools/modelmap.py map MODEL.xlsx -o map.md`. Read "In short" first: what the workbook is, where the answer is, what moves it most and what to look at. Then the problems, the key outputs, the inputs ranked by how far a tenth more moves the answer, the switches, the sheets and their flows, and the conventions. Never edit a workbook you haven't mapped.
-2. **Trace.** For each cell you'll touch: `modelmap trace MODEL.xlsx "Sheet!C10"` for what it's built from, and `--down` for what it feeds. If a typed number you want to change has dependents on five sheets, you now know where to look after.
-3. **Plan.** Write down the change, where it goes (input, formula or structure), which outputs should move and in which direction, and which shouldn't move at all.
-4. **Edit a copy.** Never the original. Keep the workbook's conventions: its input color, its number formats, its sign convention, its formula shape for the row.
-5. **Recalculate.** openpyxl writes formulas without values; run the recalc script before reading anything.
-6. **What changed.** For input changes: `modelmap whatif MODEL.xlsx --set "Inputs!C8=0.12" --watch "Summary!B6"`. For any edit: `modelmap diff OLD.xlsx NEW.xlsx --values`. The diff flags formulas replaced by typed values, the commonest silent damage.
-7. **Audit.** `python3 tools/modelaudit.py NEW.xlsx` with the workbook's own colors (`--input-color`, `--link-color`). A fault that you brought in: repair it as the audit says. One that was there before: leave it and tell the user.
-8. **Log.** Tell the user what changed, which outputs moved and by how much, and anything you noticed but didn't change.
+1. **Map.** `python3 tools/modelmap.py map MODEL.xlsx -o map.md`. Read "In short" first: what the workbook is, where the answer is, what moves it most and what to look at. Then the key outputs, the inputs ranked by how far a tenth more moves the answer, the switches, the sheets and their flows, the conventions.
+2. **Trace.** For each cell you'll touch: `modelmap trace MODEL.xlsx "Sheet!C10"` for what it's built from, and `--down` for what it feeds.
+3. **Plan.** The change, where it goes (input, formula or structure), which outputs should move and in which direction, and which shouldn't move at all.
+4. **Change in place** with `edit_office_file`. It changes the cells inside the file: every other part stays byte for byte, references follow, and results are worked out again. Undo in meshpool takes it back. To try a change without touching the file: `modelmap whatif MODEL.xlsx --set "Inputs!C8=0.12" --watch "Summary!B6"`.
+5. **Read what moved** at the end of the reply: what stood in each changed cell, the main results before and after, results that rest on the change and stand still with the reason, checks that held and fail now, new errors. Compare it with your plan. Two versions of a file: `modelmap diff OLD.xlsx NEW.xlsx --values`.
+6. **Audit** after a change of structure: `python3 tools/modelaudit.py MODEL.xlsx` with the workbook's own colors (`--input-color`, `--link-color`). A fault that you brought in: repair it. One that was there before: leave it and tell the user.
+7. **Tell the user** what changed, which outputs moved and by how much, and what you noticed but didn't change.
 
-## Kinds of edit, and where each goes
+## Kinds of edit, and the step for each
 
-| Edit | Where | How | Watch for |
-| --- | --- | --- | --- |
-| Change an assumption | The input cell only | Type the new value in the blue cell | Never overwrite a formula that happens to show the number; trace it to its input |
-| Fix a wrong formula | The whole row | Rewrite the first projection cell, then copy the same shape across | `modelaudit` finds the odd cell out |
-| Add a line item | A new row inside the block, above the total | Add it in the same formula shape as its neighbors; extend the total's range | A total whose range stops one row short; check the total moved by exactly the new line |
-| Add a forecast year | A new column after the last year, on every calculation sheet at once | Copy the last column's formulas; extend every SUM, NPV, SUMPRODUCT, sensitivity and chart range | Discount periods, terminal value reading the last column, checks that hardcode the last column |
-| Add a scenario | A new row under each driver on Inputs | Extend every CHOOSE and the selector's dropdown | A CHOOSE left with three options returns #VALUE! for the fourth |
-| Add a debt tranche | A new block in the debt schedule | Copy an existing tranche block; add it to sources, interest, repayments, net debt and the sweep order | Sources still equal uses; cash never below minimum |
-| Change discounting (end to mid-year) | The discount period row | Subtract 0.5 from each period; stub years carry their fraction | Terminal value discounted with the last explicit period, not a mid-year one |
-| Re-point a link | The formula | Replace the reference, keep the shape | `diff` shows exactly one formula changed per cell |
-| Rebuild a broken block | A copy of the sheet | Rebuild in the copy, compare outputs with `diff --values`, then swap | Charts and names that point at the old sheet |
+| Edit | Step | Watch for |
+| --- | --- | --- |
+| Change an assumption | `set_cell` on the input cell | Never overwrite a formula that happens to show the number; trace it to its input |
+| Fix a wrong formula | `set_cell`, or `set_range` for the row | `modelaudit` finds the odd cell out and gives the formula |
+| Add a line item | `add_row` in a list; `insert_rows` and `set_range` inside a block | The total moved by exactly the new line |
+| Add a month, quarter or year | `roll_forward` with `periods` or `to` | The reply names what still reads the old last period: typed counts, a terminal value, named years |
+| Put actuals over a forecast | `roll_forward` with `actual` and `actuals` | Balance sheet and cash still tie |
+| Add a scenario, segment, debt tranche or product | `add_like` with `like`, `name`, `inputs` | Inputs left empty; for debt, sources still equal uses |
+| Add or take out a column | `insert_columns`, `delete_columns` | #REF! in what read the column that went |
+| Change discounting (end to mid-year) | `set_range` on the discount period row | Terminal value discounted with the last explicit period, not a mid-year one |
+| Re-point a link | `set_cell` | Replace the reference, keep the shape |
 
-## Structural edits: inserting rows and columns
+A step that moves cells happens whole, or the call changes nothing and says why. Steps after it name cells where they are then.
 
-openpyxl's `insert_rows` and `insert_cols` move cells but do not update formulas that refer to them, so every reference below the insertion point goes wrong silently. Do one of these instead:
+## Taking one change back
 
-- Write into rows already left blank inside the block (good models leave room), or append below the block and extend the totals.
-- For a true insertion, do it in LibreOffice headless (it updates references the way Excel does), then reopen with openpyxl.
+The reply gives what stood in each cell. Write that back (the formula, not its figure) and leave the other changes. Delete an inserted row or column again.
 
-After any structural edit, `modelmap map` again: flows, outputs and problems must match what you planned.
-
-## Merged cells, charts, pictures and pivot tables
+## Merged cells, tables and pivot tables
 
 - Write to the top-left cell of a merged range only.
-- openpyxl keeps charts it can read but drops some objects (slicers, some shapes, EMF pictures). Before saving a client's workbook with openpyxl, list what it contains; if it has objects openpyxl drops, make value edits through a copy and tell the user, or edit in LibreOffice.
-- Pivot tables keep their cache; they don't refresh until Excel opens the file. Say so.
+- Array formulas, data tables and pivot tables can't be cut through: the step is refused with the range it would cut.
+- Pivot tables keep their last refresh until Excel refreshes them. Say so.
+- The few changes that can't be made inside the file (a deleted sheet with a slicer, a shared workbook with its history) go to a copy, and the reply says what the copy lacks.
+- A script of your own that saves with openpyxl loses slicers, shapes and form controls. Use it for new workbooks.
 
 ## When the model is not yours
 
 - Its conventions win: colors, signs, formats, sheet order.
-- Don't restructure what you weren't asked to restructure. Note problems in your reply instead.
-- If inputs are mixed into calculation sheets, edit them where they are; don't move them unless asked.
+- Don't restructure what you weren't asked to restructure. If inputs sit in calculation sheets, edit them where they are.
 - If something is wrong (a broken row, a hardcode, a check that fails), say so and fix it only if it's in scope or the user agrees.
