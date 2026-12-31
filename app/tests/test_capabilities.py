@@ -136,6 +136,22 @@ def test_a_chat_on_a_capable_agent_stays_and_gets_the_tools(chat, monkeypatch):
     assert s._capability_turn("fix the failing test") == []
 
 
+@pytest.mark.parametrize("place", ["meshpool's attachments for this chat", "/home/ana/Invoices (2026)"])
+def test_a_question_about_attached_files_is_no_change_of_them(chat, place):
+    """54 invoices attached and "Add up all these invoices": the hidden note said "This message changes a file that
+    exists. Change that file"."""
+    A, proj = chat
+    s = A.Session(workdir=str(proj), harness="meshpool-code", kind="code")
+    att = f"\n\nAttached files (in {place}): /h/chat-1/ALD-2601.docx, /h/chat-1/BER-2601.xlsx, /h/chat-1/deck.pptx"
+    for ask in ("Add up all these invoices by supplier, net and VAT, in a table. How many are there?", "Is the total correct?",
+                "Which of these offers would you set aside, and why?", "What does this say about the increase in rent?"):
+        assert s._capability_turn(ask + att) == [], ask
+        assert s.agent.office_on is True                                             # the office tools are there all the same
+    assert s._capability_turn("In BER-2601.xlsx add a Value column" + att) == ["edit"]          # the person names the file
+    assert s._capability_turn("Add a slide on pricing" + att) == ["edit"]                       # new slides for the attached deck
+    assert s._capability_turn("In BER-2601.xlsx add a Value column") == ["edit"]
+
+
 def test_when_no_agent_can_the_chat_says_so(chat, monkeypatch):
     A, proj = chat
     from meshpool_harness import harness_router as HRT
