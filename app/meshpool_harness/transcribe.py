@@ -74,7 +74,9 @@ LANGUAGES = {"en": "English", "ar": "Arabic", "fr": "French", "de": "German", "e
 
 
 MAX_TOKENS = 4000                            # the longest answer asked for one part
-LIMIT_MARK = "The recording is incomplete because the spending limit is reached."
+PART_MARK = "The recording is incomplete because "       # the first words of every text that lacks a part
+LIMIT_MARK = PART_MARK + "the spending limit is reached."
+ERROR_MARK = PART_MARK + "some parts could not be transcribed."
 
 
 class SpendingLimit(RuntimeError):
@@ -83,7 +85,7 @@ class SpendingLimit(RuntimeError):
 
 
 class PartialTranscript(str):
-    """A transcript cut short by the spending limit."""
+    """A transcript that lacks a part: the spending limit was reached, or the service did not read it."""
 
 
 def set_transport(chat=None, stt=None) -> None:
@@ -601,8 +603,8 @@ def transcribe(path, language: str = "", progress=None) -> str:
     via = {"stt": f"{model} (the service's speech-to-text route)", "chat": model,
            "local": "faster-whisper on this computer"}[how]
     head = [f"# {p.name}", f"{kind}, {stamp(secs)} long, transcribed with {via}."]
-    if limits:
-        head.insert(0, LIMIT_MARK)
+    if missed:
+        head.insert(0, LIMIT_MARK if limits else ERROR_MARK)
     if secs > MAX_SECONDS:
         head.append(f"Only the first {MAX_SECONDS // 3600} hours were transcribed.")
     if missed:
@@ -618,7 +620,7 @@ def transcribe(path, language: str = "", progress=None) -> str:
             cache.write_text(out, encoding="utf-8")
         except OSError:
             pass
-    return PartialTranscript(out) if limits else out
+    return PartialTranscript(out) if missed else out
 
 
 TALK_PROMPT = ("You are the ears of a message box: write down what the person says, word for word, in the language they "
@@ -693,7 +695,7 @@ def write_transcript(path, out: Path | None = None, language: str = "") -> Path:
     p = Path(str(path))
     text = transcribe(p, language)
     dest = Path(out) if out else p.with_name(p.stem + ".transcript.md")
-    if text.startswith(LIMIT_MARK + "\n"):
+    if text.startswith(PART_MARK):
         n = 1
         while True:
             kind = dest.suffix if len(dest.suffix) < 50 else ".md"
@@ -709,7 +711,8 @@ def write_transcript(path, out: Path | None = None, language: str = "") -> Path:
                     if part.is_file() and part.read_bytes() == (text + "\n").encode("utf-8"):
                         break
             n += 1
-        raise RuntimeError(f"The spending limit was reached before the end. What was read is in {part.name}.")
+        why = "The spending limit was reached before the end." if text.startswith(LIMIT_MARK) else "Some parts could not be transcribed."
+        raise RuntimeError(f"{why} What was read is in {part.name}.")
     dest.write_text(text + "\n", encoding="utf-8")
     return dest
 
@@ -738,7 +741,7 @@ def main(argv: list[str]) -> int:
             if a.print:
                 text = transcribe(p, a.language)
                 print(text, flush=True)      # the end of the command can wait for a usage file that is in use
-                return int(text.startswith(LIMIT_MARK + "\n"))
+                return int(text.startswith(PART_MARK))
             dest = write_transcript(p, Path(a.out).expanduser() if a.out else None, a.language)
     except RuntimeError as e:
         print(f"Could not transcribe {p.name}: {e}", file=sys.stderr)

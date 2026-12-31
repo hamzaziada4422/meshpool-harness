@@ -206,7 +206,7 @@ def _read(p: Path, max_chars: int, sheet, pages, lang: str, ocr: str) -> str:
             return Unread(f"{p.name} is an audio or video file ({p.stat().st_size // 1_000_000} MB). It could not be transcribed: {e}")
         partial = isinstance(text, TX.PartialTranscript)
         if partial:
-            max_chars = max(max_chars, len(TX.LIMIT_MARK))
+            max_chars = max(max_chars, len(text.partition("\n")[0]))
         if len(text) > max_chars:                  # the whole transcript is kept on disk: say where, never lose the rest
             label = "The rest of this read" if partial else "The whole transcript"
             try:

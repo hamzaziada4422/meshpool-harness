@@ -1020,3 +1020,51 @@ def test_an_answer_of_refusal_blocks_alone_is_a_failed_call(monkeypatch):
     monkeypatch.setattr(endpoint, "urlopen", lambda *a, **k: BytesIO(answer))
     assert TX._post_chat("test-chat", b"sound") == ""
     assert [bool(r.get("failed")) for r in _records()] == [True]
+
+
+def _second_part_fails(monkeypatch, tmp_path):
+    """A recording of three parts whose second the service refuses until `well` is set."""
+    path, state = _sound(monkeypatch, tmp_path, count=3), {"calls": 0, "well": False}
+    monkeypatch.setattr(TX, "WORKERS", 1)
+
+    def chat(body):
+        state["calls"] += 1
+        if state["calls"] == 2 and not state["well"]:
+            raise RuntimeError("the model service did not transcribe the audio (HTTPError 400)")
+        return _reply("Part words.", prompt_tokens=10)
+
+    TX.set_transport(chat=chat)
+    return path, state
+
+
+def test_a_text_with_a_failed_part_never_replaces_a_whole_one(monkeypatch, tmp_path):
+    path, state = _second_part_fails(monkeypatch, tmp_path)
+    dest = path.with_name("call.transcript.md")
+    dest.write_text("The whole text from before.\n", encoding="utf-8")
+    with pytest.raises(RuntimeError, match=r"Some parts could not be transcribed.*call\.transcript\.incomplete\.md"):
+        TX.write_transcript(path)
+    assert dest.read_text(encoding="utf-8") == "The whole text from before.\n"
+    part = path.with_name("call.transcript.incomplete.md").read_text(encoding="utf-8")
+    assert part.startswith(TX.ERROR_MARK + "\n") and part.count("Part words.") == 2 and "spending limit" not in part
+
+
+def test_a_read_with_a_failed_part_is_tried_again(monkeypatch, tmp_path):
+    from meshpool_harness.agent import office_mcp_server as OM
+    path, state = _second_part_fails(monkeypatch, tmp_path)
+    monkeypatch.setenv("MH_DOC_CACHE", "1")
+    monkeypatch.setattr(OM, "_MEMO", {})
+    key = OM._memo_key("read_document", path)
+    out = OM._read_document_now(str(path))
+    assert "1 of 3 parts could not be transcribed" in out[0]
+    OM._memo_put(key, out)
+    assert key is not None and OM._memo_get(key) is None
+    state["well"] = True
+    assert docread.extract(path).count("Part words.") == 3
+
+
+@pytest.mark.parametrize("argv", [[], ["--print"]])
+def test_the_command_reports_a_failed_part_as_a_failure(monkeypatch, tmp_path, capsys, argv):
+    path, _ = _second_part_fails(monkeypatch, tmp_path)
+    assert TX.main([str(path), *argv]) == 1
+    out = capsys.readouterr()
+    assert "Saved the transcript" not in out.out and "spending limit" not in out.out + out.err
