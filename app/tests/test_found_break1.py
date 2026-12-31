@@ -1,8 +1,5 @@
 """PR 6, breaker, round 1: cases the scenario table did not have (rows K01 to K10 of scenarios-pr6.md). What fails here is a finding of
 the review, not a broken test. Rules, stand-ins and a scripted checking model only; no network, no model."""
-import json
-import sqlite3
-import zipfile
 
 import pytest
 
@@ -11,7 +8,6 @@ from meshpool_harness import checks as CK
 from meshpool_harness import file_net as FN
 from meshpool_harness import replytext as RT
 from meshpool_harness.agent import core, extras as EX, honesty as H
-from tests import test_found_a1 as A1
 from tests import test_found_a5 as A5
 from tests.test_file_net import Stub
 from tests.test_look_review import _env as _look_env, proj  # noqa: F401
@@ -53,7 +49,7 @@ def test_a_numbered_file_called_fixed_is_no_repair(proj, tmp_path, name):  # noq
 
 def test_a_look_at_the_report_is_no_look_at_the_slides(proj, tmp_path):  # noqa: F811
     draw = A5.Drawn(tmp_path)
-    steps = [{"tool": "write_file", "ok": True, "arg": "make.py"}, {"tool": "view_output", "ok": True, "arg": "Report.docx"}]
+    steps = [{"tool": "write_file", "ok": True, "arg": "make.py"}, {"tool": "view_output", "ok": True, "path": "Report.docx"}]
     again, line, _ = A5.look(proj, A5.files(proj, "Board.pptx", "Report.docx", bad=("Board.pptx",)), draw, trace=steps)
     assert "Board.pptx" in draw.names and again, (draw.names, line)
 

@@ -628,12 +628,6 @@ _LOOK_NOT_RUN = re.compile(r"^Checked(?: as [^:]+)?:\s*(?:could not|couldn't|can
 _LOOKED_AT = re.compile(r"Checked: (?:measured only \([^)]*\); )?looked at .+?; (?=fixed |changed it |still open: |no problems found)", re.S)
 
 
-def _files_in(part: str) -> int:
-    """How many files "could not draw a.docx: the reason; b.pdf, c.pdf and 2 more were not looked at" names."""
-    more = re.search(r"\band (\d+) more were\b", part)
-    return max(1, len(re.findall(r"\.\w{2,5}(?=,|:| and | was | were )", part)) + (int(more.group(1)) if more else 0))
-
-
 def footer(look: str, checks: dict | None = None, reply="") -> tuple[str, str]:
     """(the short muted line for the turn's footer, the full sentence for its fold) from the look line and the
     checks summary: "Checked · all good", "Checked · fixed 2 things", "Checked · fixed 1 thing · 1 to look at",
@@ -663,7 +657,7 @@ def footer(look: str, checks: dict | None = None, reply="") -> tuple[str, str]:
         still = max(still, 1)
     # the look itself could not be made (the pages could not be drawn, the browser did not start, the page froze):
     # nothing was checked, and the footer says so instead of "all good" (LibreOffice failing on a Mac, 0.0.23)
-    skipped = (_files_in(unseen) if unseen else 0) if at else 1 if _LOOK_NOT_RUN.search(look) else 0
+    skipped = int((re.match(r"\d+(?= files? w)", unseen) or [1])[0]) if unseen else 1 if not at and _LOOK_NOT_RUN.search(look) else 0
     m = re.search(r"\b(?:One thing to look at|Things to look at):\s*(.+?)(?:\.\s|\.$|$)", cline, re.S)
     if m:
         still += len([x for x in m.group(1).split("; ") if x.strip()]) if m.group(0).startswith("Things") else 1

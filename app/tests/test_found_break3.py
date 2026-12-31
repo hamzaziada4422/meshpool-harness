@@ -2,7 +2,6 @@
 the review, not a broken test. Rules, stand-ins, a scripted checking model and Chromium only; no network, no model."""
 import json
 import os
-import random
 import time
 
 import pytest

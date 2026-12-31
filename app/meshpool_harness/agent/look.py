@@ -58,8 +58,6 @@ DESKTOP = (1280, 800)
 PHONE = (390, 844)
 SHOT_MAX_H = 2400            # a screenshot shows the page down to this height: a long page is not one huge image
 MAX_IMAGES = 4
-MAX_DOCS = 3                 # files of one turn that are drawn: decks first, then documents, the newest first
-DOCS_S = 240                 # after this no further file is begun: one drawing may take that long (soffice_convert)
 
 WEB_EXT = {".html", ".htm", ".css", ".scss", ".sass", ".less", ".js", ".mjs", ".cjs", ".jsx", ".ts", ".tsx", ".vue",
            ".svelte", ".astro"}
@@ -351,81 +349,71 @@ def stage(g: dict) -> str:
     return "substance" if any(p["severity"] in ("blocker", "major") for p in v.get("problems") or []) else "presentation"
 
 
-def _named(arg: str, files: list, path: str = "") -> list:
-    """Those of `files` a trace step is about: by the path it was given, or by a name in the line of its card ("Use the office tool
-    check deck on Board.pptx"). A line that names no file at all is about every one; a name that two folders have, with nothing to tell
-    which of them it was, is about neither, so both are still drawn."""
-    arg = str(arg or "")
-    pdf = {p: p.with_suffix(".pdf") for p in files}                   # a look at the pages exported from it is one at it
-    m = None if path else re.search(r'"path": "([^"]*)("?)', arg)
-    if m and not m.group(2):                                          # a long path, cut in the trace
-        return [p for p in files if m.group(1) in p.as_posix()]
-    if path or m:
-        at = (path or m.group(1).replace("\\\\", "/")).replace("\\", "/").removeprefix("./").lstrip("/")
-        hit = [p for p in files if at.rsplit("/", 1)[-1] in (p.name, pdf[p].name)]
-        full = [p for p in hit if any(q.as_posix().endswith("/" + at) for q in (p, pdf[p]))]
-        near = min((len(p.parts) for p in full), default=0)
-        hit = [p for p in full if len(p.parts) == near] or hit        # "Report.docx" is the one in the folder, not old/Report.docx
-    else:
-        hit = [p for p in files if any(re.search(rf"(?:^|[\s/\"']){re.escape(n)}(?!\w)", arg) for n in (p.name, pdf[p].name))]
-        hit = [p for p in hit if not any(q.name != p.name and q.name.endswith(p.name) for q in hit)]      # "Board.pptx" in "My Board.pptx"
-        if not hit:
-            return [] if re.search(r"\w\.[A-Za-z]\w{1,4}(?!\w)", arg) else list(files)
-    return [p for p in hit if not any(q.name == p.name and q != p for q in hit)]
-
-
-def _unseen(steps: list, files: list) -> list:
-    """The files the turn made and did not look at itself (view_output, read_document, an engine's check). A look counts for the
-    file it was at: the report read back says nothing about the slides. A small repair or a plain command after a look calls no
-    reader: the free checks still run on the finished file."""
+def _seen(steps: list, files: list) -> bool:
+    """The turn looked at what it made (view_output, read_document, an engine's check). A small repair or a plain command
+    after that look calls no reader: the free checks still run on the finished file."""
     # A picture the turn drew itself (PIL, matplotlib) is looked at even after the agent viewed it: its own view is
     # not a check (release report, Nov 2026: "no overlaps, no gray text" over 15 rounds of a PNG that had both).
     pics_only = all(p.suffix.lower() in IMG_EXT for p in files)
-    left, wrote = list(files), False              # reading their files before the first change is no look at the result
+    # Reading a deck's text says nothing about its layout: after an edit_office_file change and a read_document, the
+    # first live run of the fix still had a line running out of its card, and the reply said it was not re-rendered.
+    laid_out = any(p.suffix.lower() in IMG_EXT | {".pptx"} for p in files)
+    wrote = False                                 # reading their files before the first change is no look at the result
     for t in steps:
         n = str(t.get("tool", "")).replace("-", "_")
-        made = n.endswith("make_deck")            # it draws and checks the deck it makes; its line names what the deck is made from
-        if left and _LOOKED.search(n) and t.get("ok", True) and not (pics_only and _SELF_LOOK.search(n)) and (wrote or made):
-            at = [p for p in left if not t.get("arg") or p.suffix.lower() in _DECKS] if made else [
-                p for p in _named(t.get("arg"), files, t.get("path") or "") if p in left]
-            # Reading a deck's text says nothing about its layout: after an edit_office_file change and a read_document, the
-            # first live run of the fix still had a line running out of its card, and the reply said it was not re-rendered.
-            left = [p for p in left if p not in at or (_TEXT_LOOK.search(n) and p.suffix.lower() in IMG_EXT | {".pptx"})]
+        if _LOOKED.search(n) and t.get("ok", True) and not (pics_only and _SELF_LOOK.search(n)) \
+                and not (laid_out and _TEXT_LOOK.search(n)) and (wrote or n.endswith("make_deck")):
+            return True
         wrote = wrote or bool(_WROTE.match(n) or re.search(r"(^|__)(make_\w+|add_slides|revise_slides|office_task)$", n))
-    return left
-
-
-def _docs(files: list) -> list:
-    """The documents among these files, or else all of them; not the PDF exported from one that is there too."""
-    docs = [p for p in files if p.suffix.lower() in DOC_EXT] or files
-    saved = {(p.parent, p.stem) for p in docs if p.suffix.lower() in _DECKS | {".docx", ".doc", ".odt", ".rtf"}}
-    return [p for p in docs if p.suffix.lower() != ".pdf" or (p.parent, p.stem) not in saved]       # the same pages, exported
+    return False
 
 
 def seen(agent, g: dict, files: list) -> bool:
-    """The turn looked at each of these files it made, by path."""
-    return not _unseen(list(getattr(agent, "trace", []))[g.get("trace0", 0):], _docs([Path(f) for f in files]))
+    """_seen for files a turn made, by path."""
+    return _seen(list(getattr(agent, "trace", []))[g.get("trace0", 0):], [Path(f) for f in files])
+
+
+def _unseen(agent, g: dict, files: list) -> list:
+    """Those of the documents the turn did not look at. A look whose path is one of them (step["path"]) counts for that one: the
+    report viewed says nothing about the slides. Any other look (no path, pages drawn from a file) counts for all, as in _seen."""
+    real = {p.resolve() for p in files}
+
+    def about(t: dict, p: Path) -> bool:
+        tool = str(t.get("tool", "")).replace("-", "_")
+        if not _LOOKED.search(tool):
+            return True
+        if tool.endswith("make_deck"):                 # the engine looks at the deck it makes, not at the memo beside it
+            return p.suffix.lower() in _DECKS
+        at = (Path(agent.root) / str(t["path"])).resolve() if t.get("path") else None
+        return at not in real or at == p.resolve()
+    steps = list(getattr(agent, "trace", []))[g.get("trace0", 0):]
+    return [p for p in files if p.is_file() and not _seen([t for t in steps if about(t, p)], [p])]
+
+
+def _name(agent, p: Path) -> str:
+    return os.path.relpath(p, agent.root) if Path(agent.root) in p.parents else p.name
 
 
 def doc_target(agent, g: dict, changed: list[Path] | None = None) -> dict | None:
-    """The documents, decks, sheets, PDFs, or else the images and charts, the turn made, but not one the turn already looked at
-    (view_output, read_document) or an engine made and checked. "docs": each one to draw, decks first and then the newest (the
-    first MAX_DOCS are drawn); "files": all of them, with the pictures the documents were made with; "seen": those left out."""
+    """A document, deck, sheet, PDF, image or chart the turn made, unless the turn already looked at it (view_output,
+    read_document) or an engine made and checked it. One file is drawn, the newest deck or PDF before the newest
+    of the others: a Word file and a workbook have the office check too. "docs": all documents, "others": those nobody looked at."""
     changed = _changed(agent, g) if changed is None else changed
     files = [p for p in changed if p.suffix.lower() in DOC_EXT | IMG_EXT and p.is_file()
              and not p.name.startswith("~$") and not _NOT_UI.search(p.name)]
     if not files:
         return None
-    steps = list(getattr(agent, "trace", []))[g.get("trace0", 0):]
-    every = _docs(files)
-    docs = _unseen(steps, every)             # its author or the engine looked at it: no second model reads it too
-    if not docs:                             # (the owner, 26 Dec 2026: no more reviewers)
-        return None
-    looked = [str(p) for p in every if p not in docs]
-    docs.sort(key=lambda p: (p.suffix.lower() in _DECKS, p.stat().st_mtime), reverse=True)
-    docs = [{"file": str(p), "label": os.path.relpath(p, agent.root) if Path(agent.root) in p.parents else p.name}
-            for p in docs]
-    return {**docs[0], "docs": docs, "files": files, "seen": looked}
+    papers = {(p.parent, p.stem) for p in files if p.suffix.lower() in _DECKS | {".docx", ".doc", ".odt", ".rtf"}}
+    docs = [p for p in files if p.suffix.lower() in DOC_EXT                   # not the PDF saved beside its document: the same pages
+            and (p.suffix.lower() != ".pdf" or (p.parent, p.stem) not in papers)]
+    left = _unseen(agent, g, docs) if docs else [] if seen(agent, g, files) else files
+    if not left:                             # its author or the engine looked at it: no second model reads it too
+        return None                          # (the owner, 26 Dec 2026: no more reviewers)
+    left = [p for p in left if not _engine_built({"file": p}, getattr(agent, "_turn_started", 0))] or left
+    left.sort(key=lambda p: (p.suffix.lower() in _DECKS | {".pdf"}, p.stat().st_mtime, p.name), reverse=True)
+    main = left[0]
+    return {"file": str(main), "label": _name(agent, main), "files": files, "docs": docs,
+            "others": left[1:] if docs else []}
 
 
 # ---------- rendering a web page -----------------------------------------------------------------------------------------
@@ -1053,7 +1041,7 @@ def changed_pages(path, texts: list[str], request: str = "", limit: int = MAX_LO
             if q in t:
                 score[i] += 2
     best = sorted((i for i in range(n) if score[i] > 0), key=lambda i: (-score[i], i))[:limit]
-    return sorted(i + 1 for i in best) or list(range(1, min(n, 2, limit) + 1))
+    return sorted(i + 1 for i in best) or list(range(1, min(n, 2) + 1))
 
 
 def _pdf_texts(pdf: Path) -> list[str]:
@@ -1095,12 +1083,11 @@ def shown_pages(res: dict) -> str:
     return "its first pages"
 
 
-def render_doc(path: str, out_dir, tag: str = "r1", request: str = "", added: list[int] | None = None,
-               limit: int = MAX_LOOK_PAGES) -> dict:
+def render_doc(path: str, out_dir, tag: str = "r1", request: str = "", added: list[int] | None = None) -> dict:
     """Pages of a document, deck, sheet, PDF or image as pictures (view.render, through the kept LibreOffice for
     Office files), with what can be measured from their text. For a document or PDF, the pages the change touched
-    (changed_pages; added: the slides the turn added to a deck), up to `limit`; "pages" says which were shown out of
-    how many."""
+    (changed_pages; added: the slides the turn added to a deck), up to MAX_LOOK_PAGES; "pages" says which were shown
+    out of how many."""
     from meshpool_harness import view as V
     t = time.time()
     pages = None
@@ -1118,7 +1105,7 @@ def render_doc(path: str, out_dir, tag: str = "r1", request: str = "", added: li
                     from engines.forge.common import soffice_convert
                     pdf = Path(soffice_convert(str(path), "pdf", tmp))
                 texts = _pdf_texts(pdf)
-                pick = changed_pages(path, texts, request, limit, added)
+                pick = changed_pages(path, texts, request, added=added)
                 r = V.render(str(pdf), pages=",".join(map(str, pick)) or "1-2", out_dir=out)
                 pages = {"shown": pick, "total": len(texts)}
         else:
@@ -1137,8 +1124,8 @@ def render_doc(path: str, out_dir, tag: str = "r1", request: str = "", added: li
                              "sel": "", "views": []})
         if V.kind(path) in ("office", "pdf") and not txt.strip():
             findings.append({"rule": "empty", "msg": f"{label} has no text", "sel": "", "views": []})
-    return {"findings": findings, "shots": shots[:limit], "notes": r.get("notes") or [],
-            "text": "\n".join(texts)[:3000 if not pages else 1500 * limit], "secs": round(time.time() - t, 2),
+    return {"findings": findings, "shots": shots[:MAX_LOOK_PAGES], "notes": r.get("notes") or [],
+            "text": "\n".join(texts)[:3000 if not pages else 1500 * MAX_LOOK_PAGES], "secs": round(time.time() - t, 2),
             **({"pages": pages} if pages else {})}
 
 
@@ -1195,8 +1182,7 @@ def message(kind: str, target: dict, res: dict, request: str, blind: bool, verdi
                 f"({PHONE[0]}x{PHONE[1]})")
         rubric = RUBRIC_WEB
     else:
-        what = ", and ".join(f"{lbl} as pictures of {shown_pages(r)}" for lbl, r in
-                             res.get("each") or [(target["label"], res)])
+        what = f"{target['label']} as pictures of {shown_pages(res)}"
         rubric = RUBRIC_DOC
     lines = finding_lines(res)
     steps = [s for s in res.get("steps") or [] if isinstance(s, dict)]
@@ -1221,7 +1207,6 @@ def message(kind: str, target: dict, res: dict, request: str, blind: bool, verdi
         data += ["", "What happened when meshpool used it:"]
         data += [f"- {'ok' if s.get('ok', True) else 'FAILED'}: {str(s.get('action', ''))[:120]}"
                  + (f" ({str(s.get('note'))[:160]})" if s.get("note") else "") for s in steps[:12]]
-    data += [f"- {x}" for x in res.get("undrawn") or []]
     if kind != "web" and res.get("text"):
         data += ["", "The text on those pages:", res["text"]]
     if res.get("blocked"):
@@ -1316,8 +1301,7 @@ def _short_use(text: str) -> str:
 
 
 def _phrases(res: dict) -> list:
-    out = [_short(f) + (f" in {f['in']}" if f.get("in") else "") for f in res.get("findings") or []]
-    out += [_short_use(x) for x in res.get("interact") or []]
+    out = [_short(f) + (f" in {f['in']}" if f.get("in") else "") for f in res.get("findings") or []] + [_short_use(x) for x in res.get("interact") or []]
     return list(dict.fromkeys(p for p in out if p))
 
 
@@ -1345,40 +1329,27 @@ def _measured_line(kind: str, st: dict) -> str:
         return f"Checked: {last['error']}."
     where = "looked at the page at desktop and phone width" if kind == "web" else \
         f"looked at {st.get('label') or 'the file'}"
-    gone = set(last.get("failed") or []) | set(last.get("unseen") or [])      # nobody saw that these were repaired
-    before, after = _phrases({**first, "findings": [f for f in first.get("findings") or [] if f.get("file") not in gone]}), _phrases(last)
+    known = lambda f: not f.get("in") or f["in"] in (last.get("measured") or [])  # noqa: E731 - gone, or no longer readable: not "fixed"
+    before, after = _phrases({**first, "findings": [f for f in first.get("findings") or [] if known(f)]}), _phrases(last)
     fixed = [x for x in before if x not in after]
     bits = []
     if fixed:
-        bits.append("fixed " + _told(fixed, first, last))
+        bits.append("fixed " + _told(fixed, first))
     elif st.get("rounds") and st.get("changed"):
         bits.append("changed it after comparing it with your request" if not after else "changed it after the review")
     if after:
-        bits.append("still open: " + _told(after, first, last))
+        bits.append("still open: " + _told(after, last))
     if not bits:
         bits.append("no problems found")
-    left, rest = list(last.get("undrawn") or []), last.get("left") or []
-    if rest:
-        left.append(f"{_join(rest)} {'was' if len(rest) == 1 else 'were'} not looked at")
-    return f"Checked: {where}; " + "; ".join(bits) + "." + (f" Not checked: {'; '.join(left)}." if left else "")
+    rest = st.get("unseen") or []                             # made in the same turn, and nobody saw their pages
+    left = f" Not checked: {len(rest)} file{'s were' if len(rest) > 1 else ' was'} not looked at: {_join(rest)}." if rest else ""
+    return f"Checked: {where}; " + "; ".join(bits) + "." + left
 
 
-def _undone_line(target: dict, back: list, was: dict, res: dict) -> str:
-    """The version before the correction is there again, and so is what was wrong with it."""
-    old = {str(p) for p in back}
-    is_old = lambda f: not f.get("file") or str(Path(f["file"]).resolve()) in old  # noqa: E731
-    now = {"findings": [f for f in was.get("findings") or [] if is_old(f)] + [
-        f for f in res.get("findings") or [] if f.get("file") and not is_old(f)]}
-    of = " of " + _join([p.name for p in back]) if len(target.get("docs") or []) > 1 else ""
-    open_ = _phrases(now)
-    return f"Checked: the last correction{of} did not help and was undone" + (f"; still open: {_told(open_, now)}." if open_ else ".")
-
-
-def _told(xs: list, *results) -> str:
-    """The phrases as one list. With file names in them the number is said: checks.footer counts by ",", "and" and "."."""
-    names = [str(f["in"]) for r in results for f in r.get("findings") or [] if f.get("in")]
-    say = names and (len(xs) > 1 or any(re.search(r"[,;]|\.\s|\sand\s", n) for n in names))
-    return (f"{len(xs)} thing{'s' if len(xs) > 1 else ''}: " if say else "") + _join(xs)
+def _told(xs: list, res: dict) -> str:
+    """The phrases as one list. With a file's name in one of them the number is said: checks.footer counts by ",", "and" and "."."""
+    named = any(f.get("in") for f in res.get("findings") or [])
+    return (f"{len(xs)} thing{'s' if len(xs) > 1 else ''}: " if named else "") + _join(xs)
 
 
 def _join(xs: list, cap: int = 3) -> str:
@@ -1661,7 +1632,7 @@ def _measured_extra(agent, g: dict, target: dict, res: dict) -> None:
     rule = ". The user ruled out gray text for this chat: make it near-black or a strong colour."
     for f in files:
         ext, so_far = Path(f).suffix.lower(), len(found)
-        if f in (target.get("seen") or ()):
+        if not Path(f).is_file():
             continue
         if ext == ".pptx":                     # a deck built by hand: text over text, across a slanted edge, faint
             try:
@@ -1679,102 +1650,22 @@ def _measured_extra(agent, g: dict, target: dict, res: dict) -> None:
                                       "views": []})
             except Exception as _e:  # noqa: BLE001 - a deck the checks cannot read: the render still shows it
                 swallowed(_e, "agent.look._measured_extra")
+                continue
         elif no_gray and ext in IMG_EXT - {".svg", ".gif"}:
             from meshpool_harness import imgcheck as IC
             for line in IC.gray_text_lines(f):
                 found.append({"rule": "gray-text", "msg": line + rule, "sel": "", "views": []})
-        for x in found[so_far:]:
-            x["file"] = f
+        if f != str(target.get("file")):       # not the file that was drawn: the finding says whose it is
+            name = Path(f).name
+            res.setdefault("measured", []).append(name)
+            for x in found[so_far:]:
+                x.update({"in": name, "msg": x["msg"] if name in x["msg"] else f"{name}, {x['msg']}"})
     res["findings"] = found
 
 
-def _draw_docs(agent, g: dict, st: dict, target: dict, tag: str, req: str, fn) -> dict:
-    """The files of the turn drawn and measured, as one result: decks first, at most MAX_DOCS, together no more pictures
-    than one file gets (MAX_IMAGES). Each finding has its "file", and "in", its name, where more than one file could be
-    meant. "undrawn": what could not be drawn, with the reason; "left": files nobody drew. Only when none could be drawn
-    has the result an "error". Stop ends it at once: LibreOffice may take minutes, and finishes unseen."""
-    import inspect
-    from functools import partial
-    docs = target.get("docs") or [target]
-    wait = getattr(agent, "_wait", None) or (lambda f: f())
-    try:                                           # the request picks the pages (changed_pages), where it is taken
-        params = inspect.signature(fn).parameters
-    except (TypeError, ValueError):
-        params = {}
-    begun, pictures, again = time.monotonic(), MAX_IMAGES, not st["rounds"]
-    todo, each, failed, left = docs[:MAX_DOCS], [], [], docs[MAX_DOCS:]
-    for i, d in enumerate(todo):
-        if i and time.monotonic() - begun > DOCS_S:
-            left = docs[i:]
-            break
-        limit = pictures - (len(todo) - 1 - i)         # one is kept for every file still to come
-        kw = {"request": req} if "request" in params else {}
-        put = added_pages(agent, g, d["file"]) if "added" in params else []
-        if put:                                        # the slides add_slides put in the deck: those are looked at
-            kw["added"] = put
-        if "limit" in params:
-            kw["limit"] = limit
-        draw = partial(fn, d["file"], out_dir(agent), tag, **kw)
-        res = wait(draw)
-        if res.get("error") and again:                 # a cold LibreOffice often works the second time
-            again = False
-            agent._check_stop()
-            res = wait(draw)
-        agent._check_stop()
-        if res.get("error"):
-            failed.append((d, res))
-            continue
-        for x in res.get("findings") or []:
-            x["file"] = d["file"]
-        res["shots"] = (res.get("shots") or [])[:limit]
-        pictures -= len(res["shots"])
-        each.append((d["label"], res))
-    if len(docs) == 1:
-        res = (each or failed)[0][1]
-    else:
-        res = {"findings": [x for _, r in each for x in r.get("findings") or []], "each": each, "left": [d["label"] for d in left],
-               "shots": [(f"{n}, {lbl}", f) for n, r in each for lbl, f in r["shots"]], "undrawn": _undrawn(failed),
-               "text": "\n\n".join(f"{n}\n{r['text']}" for n, r in each if r.get("text"))}
-        if not each:
-            res["error"] = "; ".join(res["undrawn"])
-    res["failed"], res["unseen"] = [d["file"] for d, _ in failed], [d["file"] for d in left]
-    if each:
-        st["label"] = _join([n for n, _ in each])
-        try:
-            wait(partial(_measured_extra, agent, g, target, res))
-        except Exception as _e:  # noqa: BLE001 - a measurement that cannot run adds nothing
-            from meshpool_harness.agent.core import Interrupted
-            if isinstance(_e, Interrupted):
-                raise
-            swallowed(_e, "agent.look._draw_docs")
-    names = {str(d["file"]): d["label"] for d in docs}
-    for x in res.get("findings") or []:
-        f = str(x.get("file") or "")
-        if f and (len(docs) > 1 or f not in names):
-            x["in"] = names.get(f) or Path(f).name
-            if Path(f).name not in x["msg"]:
-                x["msg"] = f"{x['in']}, {x['msg']}"
-    return res
-
-
-def _undrawn(failed: list) -> list[str]:
-    """"could not draw Board.pptx and Report.docx: LibreOffice is not installed": one reason is said once."""
-    why: dict = {}
-    for d, res in failed:
-        name = Path(d["file"]).name
-        said = re.sub(r"^could not draw " + re.escape(name) + ": ", "", str(res["error"])).rstrip(". ")
-        why.setdefault(said.replace(name, "the file"), []).append(d["label"])
-    return [f"could not draw {_join(names)}: {said}" for said, names in why.items()]
-
-
-def _found_in(res: dict):
-    """How many findings a file has, for one_review.Kept: 99 for one that could not be drawn."""
-    failed = {str(Path(f).resolve()) for f in res.get("failed") or []}
-
-    def count(p) -> int:
-        here = [x for x in res.get("findings") or [] if not x.get("file") or Path(x["file"]).resolve() == Path(p)]
-        return 99 if str(p) in failed else len(here)
-    return count
+def _own(res: dict) -> list:
+    """The findings about the file that was drawn."""
+    return [f for f in res.get("findings") or [] if not f.get("in")]
 
 
 def _gate(agent, g: dict, final: str, *, render_web_fn=None, render_doc_fn=None, turn: dict | None = None,
@@ -1800,7 +1691,7 @@ def _gate(agent, g: dict, final: str, *, render_web_fn=None, render_doc_fn=None,
             st["done"] = True
             g["claims_done"] = True
             if st.get("keep") is not None:                # half a repair is kept only when it made nothing worse
-                _settle(g, st, _found_in(st.get("last") or {}))
+                _settle(g, st, len(_own(st.get("last") or {})))
             if st.get("rounds"):
                 line = summary_line(kind, st)
             elif target.get("files"):
@@ -1811,16 +1702,15 @@ def _gate(agent, g: dict, final: str, *, render_web_fn=None, render_doc_fn=None,
         if kind == "doc" and not st.get("rounds") and _conversion_only(target, request_of(agent, g)):
             st["done"] = True                          # a PDF or picture made from a file: it exists and opens, that is all
             return False, _close(agent, final, opens_line(target["files"]))
-        if kind == "doc" and not st.get("rounds"):     # the valuation engine's own gate and MD rubric judged its workbook
-            own = [d for d in target.get("docs") or [target] if not _engine_built(d, getattr(agent, "_turn_started", 0))]
-            if not own:
-                st["done"] = True
-                return False, _close(agent, final, opens_line(target["files"]))
-            target = st["target"] = {**target, **own[0], "docs": own}
+        if kind == "doc" and not st.get("rounds") and _engine_built(target, getattr(agent, "_turn_started", 0)):
+            st["done"] = True                          # the valuation engine's own gate and MD rubric judged it
+            return False, _close(agent, final, opens_line(target["files"]))
         if target.get("none"):
             st["done"] = True
             line = f"Checked: could not look at the page: {target['none']}."
             return False, _close(agent, final, line)
+        still = _unseen(agent, g, target.get("docs") or [])                 # the agent may have opened one while it repaired
+        st["unseen"] = [_name(agent, p) for p in target.get("others") or [] if p in still]
         watch = [target["page"]] if target.get("page") else []
         watch += [str(f) for f in target.get("files") or []] + ([target["file"]] if target.get("file") else [])
         sig = _sig(watch)
@@ -1856,7 +1746,27 @@ def _gate(agent, g: dict, final: str, *, render_web_fn=None, render_doc_fn=None,
                 for line in res["stopped"]:
                     agent.emit({"type": "status", "text": line})
         else:
-            res = _draw_docs(agent, g, st, target, tag, req, render_doc_fn or render_doc)
+            st["label"] = target["label"]
+            fn = render_doc_fn or render_doc
+            try:                                       # the request picks the pages (changed_pages), where it is taken
+                import inspect
+                params = inspect.signature(fn).parameters
+            except (TypeError, ValueError):
+                params = {}
+            kw = {"request": req} if "request" in params else {}
+            put = added_pages(agent, g, target["file"]) if "added" in params else []
+            if put:                                    # the slides add_slides put in the deck: those are looked at
+                kw["added"] = put
+            wait = getattr(agent, "_wait", None) or (lambda f, *a, **k: f(*a, **k))      # LibreOffice may take minutes: Stop ends it
+            res = wait(fn, target["file"], out_dir(agent), tag, **kw)
+            if res.get("error") and not st["rounds"]:   # a cold LibreOffice often works the second time
+                agent._check_stop()
+                res = wait(fn, target["file"], out_dir(agent), tag, **kw)
+            if not res.get("error"):
+                try:
+                    _measured_extra(agent, g, target, res)
+                except Exception as _e:  # noqa: BLE001 - a measurement that cannot run adds nothing
+                    swallowed(_e, "agent.look._gate")
         agent._check_stop()
         if (st.get("first") or {}).get("error"):          # the first try could not look: this one is the first look
             st.pop("first")
@@ -1880,10 +1790,13 @@ def _gate(agent, g: dict, final: str, *, render_web_fn=None, render_doc_fn=None,
             return False, _close(agent, final, f"Checked: {res['error']}.")
         found = finding_lines(res)
         if st.get("keep") is not None:                    # the repair is over: kept only when it made nothing worse
-            back = _settle(g, st, _found_in(res))
+            back = _settle(g, st, 99 if res.get("error") else len(_own(res)))
             if back:                                       # the reply tells of a correction that is not there: the one before it
                 st["done"] = g["look_undone"] = True       # is the true one (review_loop._review_closing)
-                return False, _close(agent, final, _undone_line(target, back, was, res))
+                now = {"findings": _own(was) + [f for f in res.get("findings") or [] if f.get("in")]}       # its faults are back too
+                open_ = _phrases(now)
+                return False, _close(agent, final, "Checked: the last correction did not help and was undone"
+                                     + (f"; still open: {_told(open_, now)}." if open_ else "."))
         verdict = None
         if asking and not res.get("error"):
             from meshpool_harness.agent import lookreview as LR
@@ -1913,8 +1826,8 @@ def _gate(agent, g: dict, final: str, *, render_web_fn=None, render_doc_fn=None,
             st["measured_after"] = True                    # looked again after the last fix, with no reviewer call
         if st["rounds"] < rounds and not res.get("error") and (
                 verdict is not None or (wanted and st["rounds"] == 0) or (found if kind == "web" else _plainly_wrong(res, target, req))):
-            if kind == "doc":
-                st["keep"] = _keep(agent, g, st, target, res, verdict, req)
+            if kind == "doc" and (verdict is not None or _plainly_wrong({"findings": _own(res)}, target, req)):
+                st["keep"] = _keep(agent, g, st, target, len(_own(res)), verdict, req)      # only the file it sends back is held
             msg = message(kind, target, res, req, _blind(agent), verdict)
             if st["rounds"]:                               # a later round: lead with what is still wrong
                 _lead_again(msg)
@@ -1949,14 +1862,13 @@ _MAGIC = {".pdf": (b"%PDF",), ".png": (b"\x89PNG",), ".jpg": (b"\xff\xd8",), ".j
           ".gif": (b"GIF8",), ".webp": (b"RIFF",), ".svg": (b"<", b"\xef\xbb\xbf<")}
 
 
-def _plainly_wrong(res: dict, target: dict, request: str) -> list:
+def _plainly_wrong(res: dict, target: dict, request: str) -> bool:
     """Measured faults of a file that need no reader to be sure of. A page with no words may be a chart, and "TBD" may be a
     status in a list: with no reader to judge them they are not sent back. A placeholder in an Office file is
     asked_for's, at the office check; a PDF has only this one."""
     from engines.review.asked_for import is_template
-    form = is_template(request)
-    return [f for f in res.get("findings") or [] if f.get("rule") in HARD or (
-        f.get("rule") == "placeholder" and not form and str(f.get("file") or target.get("file") or "").lower().endswith(".pdf"))]
+    pdf = str(target.get("file") or "").lower().endswith(".pdf") and not is_template(request)
+    return any(f.get("rule") in HARD or (pdf and f.get("rule") == "placeholder") for f in res.get("findings") or [])
 
 
 def _checks_of(g: dict) -> dict:
@@ -1968,28 +1880,25 @@ def _checks_of(g: dict) -> dict:
     return {str((Path(gate.root) / f["file"]).resolve()): score(f) for f in gate.report["files"]}
 
 
-def _keep(agent, g: dict, st: dict, target: dict, res: dict, verdict: dict | None, request: str):
-    """The files the look sends back, as they are before the repair (one_review.Kept): each must come back better. Another file
-    of the turn is not held: moved, deleted or rewritten meanwhile, it was so for a reason of its own."""
+def _keep(agent, g: dict, st: dict, target: dict, found: int, verdict: dict | None, request: str):
+    """The file as it is before the repair the look asks for (one_review.Kept)."""
     from meshpool_harness.one_review import Kept
-    now, found = _checks_of(g), _found_in(res)
-    wrong = {Path(f["file"]).resolve() for f in _plainly_wrong(res, target, request) if f.get("file")} or {Path(target["file"]).resolve()}
+    now, main = _checks_of(g), Path(target["file"]).resolve()
     st["had"] = set(now)
     asked = "\n".join(str(p.get("what", "")) for p in (verdict or {}).get("problems") or [])
     cp = getattr(agent, "checkpoint", None)
-    return Kept(wrong, lambda p: (*now.get(str(p), (0, 0, 0)), found(p)),
-                [] if st.get("evals") else wrong, getattr(cp, "own_write", None), asked=asked, request=request,
-                left_so=getattr(cp, "left_so", None))
+    return Kept([main], lambda p: (*now.get(str(p), (0, 0, 0)), found), [] if st.get("evals") else [main],
+                getattr(cp, "own_write", None), asked=asked, request=request, left_so=getattr(cp, "left_so", None))
 
 
-def _settle(g: dict, st: dict, found) -> list:
-    """After that repair: the office checks again, and the version before it back when it is worse (found: _found_in)."""
+def _settle(g: dict, st: dict, found: int) -> list:
+    """After that repair: the office checks again, and the version before it back when it is worse."""
     keep, gate = st.pop("keep"), g.get("office_gate")
     checked = gate is not None and getattr(gate, "report", None)
     if checked:
         gate.settle()
     now = _checks_of(g)
-    back = keep.settle(lambda p: (*now.get(str(p), (0, 0, 0)), found(p)), bool(set(now) - st["had"]))
+    back = keep.settle(lambda p: (*now.get(str(p), (0, 0, 0)), found), bool(set(now) - st["had"]))
     if back and checked:
         gate.settle()
     return back

@@ -4,7 +4,7 @@ import json
 import os
 import random
 import threading
-from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -92,9 +92,10 @@ def test_a_folder_of_scans_or_measurements_is_not_opened_file_by_file(tmp_path, 
 
 
 # ---------- K20: two files of one name --------------------------------------------------------------------------------------------------
-def test_a_look_at_one_report_is_no_look_at_the_other_of_the_same_name():
-    from meshpool_harness.agent import core
-    a, b = Path("/w/Lille/Report.docx"), Path("/w/Lyon/Report.docx")
-    arg = core._summary("mcp__meshpool_office__view_output", {"path": "Lille/Report.docx"})[:100]
-    steps = [{"tool": "write_file", "ok": True, "arg": "make.py"}, {"tool": "mcp__meshpool_office__view_output", "ok": True, "arg": arg}]
-    assert b in LK._unseen(steps, [a, b]), arg
+def test_a_look_at_one_report_is_no_look_at_the_other_of_the_same_name(tmp_path):
+    a, b = tmp_path / "Lille/Report.docx", tmp_path / "Lyon/Report.docx"
+    for p in (a, b):
+        p.parent.mkdir()
+        p.write_bytes(b"x")
+    trace = [{"tool": "write_file", "ok": True}, {"tool": "mcp__meshpool_office__view_output", "ok": True, "path": "Lille/Report.docx"}]
+    assert LK._unseen(SimpleNamespace(root=str(tmp_path), trace=trace), {"trace0": 0}, [a, b]) == [b]

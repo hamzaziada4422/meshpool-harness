@@ -1,6 +1,6 @@
-"""PR 6, A5: every file a turn hands over is looked at, and the closing line names the file it is about (found.md c16). It
-took one file, the newest: slides and a report made together had the report drawn, and "text over other text" from the
-slides stood under the report's name. The model is a script, the pictures are stand-ins except in the last test."""
+"""PR 6, A5: the closing line says what is true of each file a turn hands over (found.md c16). One file is drawn. Slides and a
+report made together had the report drawn, "text over other text" from the slides stood under the report's name, and the footer
+said "all good" over slides nobody had seen. The model is a script, the pictures are stand-ins except in the last test."""
 import contextlib
 import os
 import re
@@ -91,42 +91,48 @@ def look(proj, made, draw, ask=ASK, trace=()):  # noqa: F811
 TODO = [{"rule": "placeholder", "msg": 'page 1 of 1: placeholder or error text "TBD"', "sel": "", "views": []}]
 
 
-# ---------- every file ----------------------------------------------------------------------------------------------------------
-@pytest.mark.parametrize("names", [("Board.pptx", "Report.docx"), ("Report.docx", "Board.pptx"), ("Memo.docx", "Memo AR.docx"),
-                                   ("Memo AR.docx", "Memo.docx"), ("November.xlsx", "Memo.docx"), ("Memo.docx", "November.xlsx"),
-                                   ("Board.pptx", "November.xlsx", "Memo.docx"), ("Board.pptx", "Report.pdf")])
-def test_every_file_of_the_turn_is_drawn_and_named(proj, tmp_path, names):  # noqa: F811
+# ---------- one is drawn, the others are named ----------------------------------------------------------------------------------
+@pytest.mark.parametrize("names, drawn", [
+    (("Board.pptx", "Report.docx"), "Board.pptx"), (("Report.docx", "Board.pptx"), "Board.pptx"), (("Memo.docx", "Memo AR.docx"), "Memo AR.docx"),
+    (("Memo AR.docx", "Memo.docx"), "Memo.docx"), (("November.xlsx", "Memo.docx"), "Memo.docx"), (("Memo.docx", "November.xlsx"), "November.xlsx"),
+    (("Report.pdf", "Board.pptx"), "Board.pptx"), (("Board.pptx", "Report.pdf"), "Report.pdf"), (("November.xlsx", "November.pdf"), "November.pdf")])
+def test_one_file_is_drawn_and_the_other_is_said_not_to_be_looked_at(proj, tmp_path, names, drawn):  # noqa: F811
     draw = Drawn(tmp_path)
     again, line, _ = look(proj, files(proj, *names), draw)
-    assert not again and sorted(draw.names) == sorted(names)
-    assert line.startswith("Checked: looked at ") and all(n in line for n in names), line
-    assert CK.footer(line)[0] == "Checked · all good"
+    other = next(n for n in names if n != drawn)
+    assert not again and draw.names == [drawn]
+    assert line == f"Checked: looked at {drawn}; no problems found. Not checked: 1 file was not looked at: {other}."
+    assert CK.footer(line)[0] == "Checked · 1 not checked"
 
 
-def test_decks_first_and_three_at_most(proj, tmp_path):  # noqa: F811
+def test_of_many_files_the_number_and_the_first_names_are_said(proj, tmp_path):  # noqa: F811
     draw = Drawn(tmp_path)
-    names = ["Board.pptx", "Investors.pptx", "Memo.docx", "November.xlsx", "Report.docx"]
-    _, line, _ = look(proj, files(proj, *names), draw)
-    assert len(draw.names) == 3 and set(draw.names[:2]) == {"Board.pptx", "Investors.pptx"}, draw.names
-    left = [n for n in names if n not in draw.names]
-    assert not any(n in line for n in left) or "not" in line, "a file nobody looked at is not called looked at"
+    _, line, _ = look(proj, files(proj, "Board.pptx", "Investors.pptx", "Memo.docx", "November.xlsx", "Report.docx"), draw)
+    assert draw.names == ["Investors.pptx"]
+    assert re.search(r" Not checked: 4 files were not looked at: .*Board\.pptx.* and 1 more\.$", line), line
+    assert CK.footer(line)[0] == "Checked · 4 not checked"
 
 
-def test_pictures_and_scripts_the_files_were_made_with_are_not_drawn(proj, tmp_path):  # noqa: F811
+def test_pictures_and_scripts_the_files_were_made_with_are_not_named(proj, tmp_path):  # noqa: F811
     draw = Drawn(tmp_path)
     made = files(proj, "Board.pptx", "Report.docx", "chart.png", "page-1.png")
     (proj / "build.py").write_text("print(1)\n")
-    look(proj, [*made, proj / "build.py"], draw)
-    assert sorted(draw.names) == ["Board.pptx", "Report.docx"]
+    _, line, _ = look(proj, [*made, proj / "build.py"], draw)
+    assert draw.names == ["Board.pptx"] and line.endswith("1 file was not looked at: Report.docx."), line
 
 
-@pytest.mark.parametrize("order", [("Memo.docx", "Memo AR.docx"), ("Memo AR.docx", "Memo.docx")])
-def test_what_is_wrong_is_said_of_the_file_that_has_it(proj, tmp_path, order):  # noqa: F811
-    _, line, _ = look(proj, files(proj, *order), Drawn(tmp_path, {"Memo AR.docx": TODO}), "A memo and its Arabic translation")
-    m = re.search(r"still open: (.*)", line)
-    assert m and "placeholder text" in m.group(1) and "Memo AR.docx" in m.group(1), line
-    assert "Memo.docx" not in m.group(1), line
-    assert CK.footer(line)[0].startswith("Checked · 1 to look at"), CK.footer(line)
+def test_what_the_agent_looks_at_in_the_repair_is_not_called_unseen(proj, tmp_path):  # noqa: F811
+    """The slides go back; the agent repairs them and views the report as well."""
+    draw = Drawn(tmp_path)
+    a, _ = agent(proj)
+    a.ws.turn_files = {str(p) for p in files(proj, "Board.pptx", "Report.docx", bad=("Board.pptx",))}
+    a.trace = [{"tool": "bash", "ok": True}]
+    g = {"t0": time.time() - 300, "cmd0": 0, "trace0": 0, "req": ASK}
+    assert L.gate(a, g, "Made them.", render_doc_fn=draw)[0]
+    deck(proj / "Board.pptx")
+    a.trace.append({"tool": "mcp__meshpool_browser__view_output", "ok": True, "path": "Report.docx"})
+    L.gate(a, g, "Made them now.", render_doc_fn=draw)
+    assert a.last_look["line"] == "Checked: looked at Board.pptx; fixed text over other text or past its shape."
 
 
 def script(code, cid):
@@ -168,21 +174,19 @@ def test_bad_slides_beside_a_report_go_back_by_name_and_the_line_names_the_repai
     assert len(rv) == 1, "one message back, as before"
     said = text_of(rv[0])
     wrong = [x for x in said.splitlines() if "overlaps other text" in x]
-    assert wrong and all("Board.pptx" in x and "Report.docx" not in x for x in wrong), wrong
-    assert {"Board.pptx", "Report.docx"} <= set(draw.names)
-    assert "The words of Board.pptx" in said and "The words of Report.docx" in said
-    assert sum(p.get("type") == "image_url" for p in rv[0]["content"]) == 2 <= L.MAX_IMAGES
+    assert wrong and not any("Report.docx" in x for x in wrong), wrong
+    assert set(draw.names) == {"Board.pptx"} and "The words of Board.pptx" in said
     line = a.last_look["line"]
-    fixed = re.search(r"fixed ([^;]*)", line)
-    assert fixed and "Board.pptx" in fixed.group(1) and "Report.docx" not in fixed.group(1), line
-    assert CK.footer(line)[0] == "Checked · fixed 1 thing"
+    assert line == ("Checked: looked at Board.pptx; fixed text over other text or past its shape. Not checked: 1 file was not looked at: "
+                    "Report.docx."), line
+    assert CK.footer(line)[0] == "Checked · fixed 1 thing · 1 not checked"
 
 
-def test_a_model_that_cannot_see_pictures_gets_the_words_of_both(proj, monkeypatch, tmp_path):  # noqa: F811
+def test_a_model_that_cannot_see_pictures_gets_the_words(proj, monkeypatch, tmp_path):  # noqa: F811
     a, _, _ = turn(proj, monkeypatch, tmp_path, ("Board.pptx", "Report.docx"), blind=True)
     rv = reviews(a)
     assert len(rv) == 1 and isinstance(rv[0]["content"], str)
-    assert "The words of Board.pptx" in rv[0]["content"] and "The words of Report.docx" in rv[0]["content"]
+    assert "The words of Board.pptx" in rv[0]["content"]
 
 
 # ---------- one file: as before ---------------------------------------------------------------------------------------------------
@@ -215,30 +219,10 @@ def test_files_only_turned_into_a_pdf_are_not_judged(proj, tmp_path):  # noqa: F
 
 # ---------- it cannot be drawn, or Stop ---------------------------------------------------------------------------------------------
 def test_without_libreoffice_there_is_one_plain_sentence_and_no_all_good(proj, tmp_path):  # noqa: F811
-    again, line, _ = look(proj, files(proj, "Board.pptx", "Report.docx"), Drawn(tmp_path, broken="*"))
-    assert not again and line.startswith("Checked: could not draw "), line
-    assert "Board.pptx" in line and "Report.docx" in line and "no problems" not in line
-    assert line.count("LibreOffice is not installed") == 1 and len(re.findall(r"\.(?:\s|$)", line)) == 1, line
-    assert CK.footer(line)[0] == "Not checked"
-
-
-@pytest.mark.parametrize("broken", ["Board.pptx", "Report.docx"])
-def test_one_that_could_not_be_drawn_is_named_and_the_other_is_still_looked_at(proj, tmp_path, broken):  # noqa: F811
-    draw = Drawn(tmp_path, broken=(broken,))
-    _, line, _ = look(proj, files(proj, "Board.pptx", "Report.docx"), draw)
-    other = "Report.docx" if broken == "Board.pptx" else "Board.pptx"
-    assert other in draw.names and other in line
-    assert re.search(r"could not (?:draw|look at) " + re.escape(broken), line), line
-    assert "all good" not in CK.footer(line)[0], CK.footer(line)
-
-
-def test_stop_between_two_files_draws_no_more(proj, tmp_path):  # noqa: F811
-    a, _ = agent(proj)
-    draw = Drawn(tmp_path, then=lambda n: setattr(a, "_stop", True))
-    a.ws.turn_files = {str(p) for p in files(proj, "Board.pptx", "Report.docx")}
-    with pytest.raises(core.Interrupted):
-        L.gate(a, {"t0": time.time() - 300, "cmd0": 0, "trace0": 0, "req": ASK}, "Made them.", render_doc_fn=draw)
-    assert len(draw.names) == 1
+    draw = Drawn(tmp_path, broken="*")
+    again, line, _ = look(proj, files(proj, "Report.docx", "Board.pptx"), draw)
+    assert not again and line == "Checked: could not draw Board.pptx: LibreOffice is not installed."
+    assert CK.footer(line)[0] == "Not checked" and draw.names == ["Board.pptx"] * 2, "tried once more, as before"
 
 
 @pytest.mark.parametrize("names", [("Board.pptx",), ("Board.pptx", "Report.docx")])
@@ -278,13 +262,27 @@ def repaired(proj, tmp_path, found, change, names=("Board.pptx", "Report.docx"),
     return a.last_look["line"], reviews(a)[0], draw
 
 
-def test_a_repair_nobody_could_see_is_not_called_fixed(proj, tmp_path):  # noqa: F811
-    def change(draw):
-        deck(proj / "Board.pptx")
-        draw.found = {}
-    line, _, _ = repaired(proj, tmp_path, {"Report.docx": TODO}, change, broken_after=("Report.docx",))
-    assert "fixed text over other text or past its shape in Board.pptx." in line, line
-    assert "placeholder" not in line and "could not draw Report.docx" in line, line
+def test_two_bad_decks_go_back_and_each_fault_is_said_of_its_deck(proj, tmp_path):  # noqa: F811
+    names = ("Investors.pptx", "Board.pptx")
+    line, back, _ = repaired(proj, tmp_path, {}, lambda draw: deck(proj / "Investors.pptx"), names=names, bad=names)
+    assert "Investors.pptx, " in text_of(back)
+    assert line == ("Checked: looked at Board.pptx; fixed 1 thing: text over other text or past its shape in Investors.pptx; still open: text over "
+                    "other text or past its shape. Not checked: 1 file was not looked at: Investors.pptx."), line
+    assert CK.footer(line)[0] == "Checked · fixed 1 thing · 1 to look at: text over other text or past its shape · 1 not checked"
+
+
+@pytest.mark.parametrize("change", ["repaired", "worse", "deleted"])
+def test_a_deck_that_was_only_measured_is_never_put_back(proj, tmp_path, change):  # noqa: F811
+    """The older deck has the fault. Nobody holds the good one for it, and nothing is written over either."""
+    def repair(draw):
+        {"repaired": lambda: deck(proj / "Old.pptx"), "worse": lambda: (proj / "Old.pptx").write_bytes(b"no deck"),
+         "deleted": lambda: (proj / "Old.pptx").unlink()}[change]()
+        deck(proj / "Board.pptx", True)
+        state.extend((p, p.read_bytes()) for p in (proj / "Old.pptx", proj / "Board.pptx") if p.exists())
+    state = []
+    line, _, _ = repaired(proj, tmp_path, {}, repair, names=("Old.pptx", "Board.pptx"), bad=("Old.pptx",))
+    assert state and all(p.read_bytes() == was for p, was in state) and "undone" not in line, line
+    assert ("fixed" in line) is (change == "repaired") and ("Old.pptx" in line) is (change != "deleted"), line
 
 
 def test_a_repair_that_leaves_a_fault_in_the_other_file_says_so_and_puts_nothing_back(proj, tmp_path):  # noqa: F811
@@ -297,7 +295,7 @@ def test_a_repair_that_leaves_a_fault_in_the_other_file_says_so_and_puts_nothing
     import docx
     assert docx.Document(proj / "Report.docx").paragraphs[0].text == "TBD"
     assert not any("over" in x for x in _layout(proj / "Board.pptx")), "the repaired slides stay"
-    assert "did not help" not in line and "Report.docx" in line and not CK.footer(line)[0].endswith("all good"), line
+    assert line.endswith("Not checked: 1 file was not looked at: Report.docx.") and "did not help" not in line, line
 
 
 def _with_undo(proj, tmp_path, repair, names=("Memo.docx", "Board.pptx")):  # noqa: F811
@@ -371,14 +369,13 @@ def test_what_the_office_checks_hold_goes_back_only_over_the_agents_own_write(pr
     cp.end_turn()
 
 
-@pytest.mark.parametrize("names, of, where", [(("Board.pptx",), "", ""), (("Board.pptx", "Report.docx"), " of Board.pptx", " in Board.pptx")])
-def test_a_correction_that_was_undone_leaves_the_fault_open(proj, tmp_path, names, of, where):  # noqa: F811
+@pytest.mark.parametrize("names", [("Board.pptx",), ("Board.pptx", "Report.docx")])
+def test_a_correction_that_was_undone_leaves_the_fault_open(proj, tmp_path, names):  # noqa: F811
     """The first version is back with its fault, and the footer said "all good"."""
     line, _, _ = repaired(proj, tmp_path, {}, lambda draw: (proj / "Board.pptx").write_bytes(b"not a deck"), names=names,
                           broken_after=("Board.pptx",))
     assert any("overlaps other text" in x for x in _layout(proj / "Board.pptx")), "the first version is back"
-    assert line == (f"Checked: the last correction{of} did not help and was undone; still open: text over other text or past its "
-                    f"shape{where}."), line
+    assert line == "Checked: the last correction did not help and was undone; still open: text over other text or past its shape.", line
     assert CK.footer(line)[0].startswith("Checked · 1 to look at"), CK.footer(line)
 
 
@@ -387,15 +384,12 @@ def _layout(path):
     return VC.layout_findings(str(path))
 
 
-@pytest.mark.parametrize("deck_, memo", [("Profit and loss.pptx", "Costs, June.docx"), ("Dr. Hana board.pptx", "Memo v1. final.docx"),
-                                               ("عرض المجلس، نوفمبر.pptx", "تقرير نوفمبر.docx"), ("Q3; draft.pptx", "R&D and IT and HR.docx")])
-def test_a_name_with_and_or_a_comma_counts_as_one_thing(proj, tmp_path, deck_, memo):  # noqa: F811
-    draw = Drawn(tmp_path, {memo: TODO, deck_: TODO})
-    _, line, _ = look(proj, files(proj, memo, deck_), draw)
-    assert deck_ in line and memo in line
-    assert CK.footer(line)[0] == "Checked · 2 to look at", (line, CK.footer(line))
-    _, line, _ = look(proj, files(proj, memo, deck_), Drawn(tmp_path / memo[:3].strip(), {deck_: TODO}))
-    assert CK.footer(line)[0].startswith("Checked · 1 to look at") and deck_ in line, (line, CK.footer(line))
+@pytest.mark.parametrize("one, two", [("Profit and loss.pptx", "Costs, June.pptx"), ("Dr. Hana board.pptx", "Memo v1. final.pptx"),
+                                      ("عرض المجلس، نوفمبر.pptx", "تقرير نوفمبر.pptx"), ("Q3; draft.pptx", "R&D and IT and HR.pptx")])
+def test_a_name_with_and_or_a_comma_counts_as_one_thing(proj, tmp_path, one, two):  # noqa: F811
+    line, _, _ = repaired(proj, tmp_path, {}, lambda draw: None, names=(one, two), bad=(one, two))
+    assert one in line and two in line
+    assert CK.footer(line)[0] == "Checked · 2 to look at · 1 not checked", (line, CK.footer(line))
 
 
 def test_a_deck_and_the_pdf_saved_from_it_are_one_look(proj, tmp_path):  # noqa: F811
@@ -404,15 +398,9 @@ def test_a_deck_and_the_pdf_saved_from_it_are_one_look(proj, tmp_path):  # noqa:
     assert draw.names == ["Board.pptx"] and line == "Checked: looked at Board.pptx; no problems found."
 
 
-def test_a_workbook_and_a_pdf_of_the_same_name_are_two(proj, tmp_path):  # noqa: F811
-    draw = Drawn(tmp_path)
-    look(proj, files(proj, "November.xlsx", "November.pdf"), draw)
-    assert sorted(draw.names) == ["November.pdf", "November.xlsx"]
-
-
 def test_a_placeholder_in_a_pdf_is_sent_back_also_when_a_deck_stands_before_it(proj, tmp_path):  # noqa: F811
     again, _, a = look(proj, files(proj, "Board.pptx", "Lease.pdf"), Drawn(tmp_path, {"Lease.pdf": TODO}))
-    assert again and "Lease.pdf, page 1 of 1: placeholder" in text_of(reviews(a)[0])
+    assert again and "page 1 of 1: placeholder" in text_of(reviews(a)[0]) and "Lease.pdf" in text_of(reviews(a)[0])
 
 
 @pytest.mark.parametrize("name", ["Board.pptx", "Report.docx"])
@@ -421,29 +409,14 @@ def test_a_status_tbd_beside_a_good_pdf_is_not_sent_back(proj, tmp_path, name): 
     assert not again, "a word that may be a status is said, not sent back (as with one file)"
 
 
-def test_charts_alone_are_all_looked_at_and_the_gray_one_is_named(proj, tmp_path, monkeypatch):  # noqa: F811
+def test_of_two_charts_the_gray_one_is_named(proj, tmp_path, monkeypatch):  # noqa: F811
     from meshpool_harness import imgcheck as IC
     monkeypatch.setattr(IC, "gray_text_lines", lambda f, limit=4: ["May.png: text in gray at the top"] if str(f).endswith("May.png") else [])
     monkeypatch.setattr(core.Agent, "chat_rules", ["no_gray_text"], raising=False)
     draw = Drawn(tmp_path)
     again, _, a = look(proj, files(proj, "May.png", "June.png"), draw, "Two charts, please, no gray text")
-    assert sorted(draw.names) == ["June.png", "May.png"] and again
+    assert draw.names == ["June.png"] and again
     assert [f["in"] for f in a._look_st["last"]["findings"]] == ["May.png"]
-
-
-def test_when_the_time_is_up_the_rest_is_said_not_drawn(proj, tmp_path, monkeypatch):  # noqa: F811
-    monkeypatch.setattr(L, "DOCS_S", 0.05)
-    draw = Drawn(tmp_path, then=lambda n: time.sleep(0.1))
-    _, line, _ = look(proj, files(proj, "Report.docx", "Memo.docx", "Board.pptx"), draw)
-    assert draw.names == ["Board.pptx"]
-    assert line.endswith("no problems found. Not checked: Memo.docx and Report.docx were not looked at."), line
-    assert "all good" not in CK.footer(line)[0]
-
-
-def test_a_libreoffice_that_fails_is_tried_once_more_in_a_look_not_once_a_file(proj, tmp_path):  # noqa: F811
-    draw = Drawn(tmp_path, broken="*")
-    look(proj, files(proj, "Board.pptx", "Report.docx", "Memo.docx"), draw)
-    assert len(draw.names) == 4
 
 
 def test_a_workbook_the_engine_checked_is_left_alone_and_the_memo_beside_it_is_looked_at(proj, tmp_path):  # noqa: F811
@@ -454,47 +427,16 @@ def test_a_workbook_the_engine_checked_is_left_alone_and_the_memo_beside_it_is_l
     assert draw.names == ["Memo.docx"] and line == "Checked: looked at Memo.docx; no problems found."
 
 
-def test_no_more_pictures_than_for_one_file(proj, monkeypatch, tmp_path):  # noqa: F811
-    """Six slides, an eight-page report and a memo: four pictures in all, each file with at least one, slides first."""
-    asked = []
-
-    def draw(path, out_dir, tag="r1", limit=9, **kw):
-        n = Path(path).name
-        asked.append((n, limit))
-        return {"findings": [], "text": n, "pages": {"shown": list(range(1, limit + 1)), "total": 9},
-                "shots": [(f"page {i} of 9", str(shot)) for i in range(1, limit + 1)]}
-    shot = tmp_path / "x.png"
-    shot.write_bytes(PNG)
-    again, _, a = look(proj, files(proj, "Memo.docx", "Report.docx", "Board.pptx", bad=("Board.pptx",)), draw)
-    assert again and asked == [("Board.pptx", 2), ("Report.docx", 1), ("Memo.docx", 1)]
-    msg = reviews(a)[0]
-    assert sum(p.get("type") == "image_url" for p in msg["content"]) == 4 == L.MAX_IMAGES
-    assert "Pictures attached: Board.pptx, page 1 of 9, Board.pptx, page 2 of 9, Report.docx, page 1 of 9, Memo.docx, page 1 of 9." in text_of(msg)
-
-
 def test_two_files_of_one_name_in_two_folders_are_told_apart(proj, tmp_path):  # noqa: F811
     (proj / "en").mkdir()
     (proj / "ar").mkdir()
     draw = Drawn(tmp_path)
     _, line, _ = look(proj, files(proj, "en/Memo.docx", "ar/Memo.docx"), draw)
-    assert len(draw.names) == 2 and os.path.join("en", "Memo.docx") in line and os.path.join("ar", "Memo.docx") in line
-
-
-def test_a_real_page_limit_holds(proj, tmp_path):  # noqa: F811
-    import fitz
-    d = fitz.open()
-    for i in range(5):
-        d.new_page().insert_text((72, 72), f"Page {i + 1} of the lease")
-    d.save(proj / "Lease.pdf")
-    for limit, want in ((1, [1]), (2, [1, 2]), (4, [1, 2])):
-        r = L.render_doc(str(proj / "Lease.pdf"), tmp_path / f"o{limit}", limit=limit)
-        assert r["pages"] == {"shown": want, "total": 5} and len(r["shots"]) == len(want)
-    r = L.render_doc(str(proj / "Lease.pdf"), tmp_path / "o", request="change page 2, page 3, page 4 and page 5", limit=2)
-    assert r["pages"]["shown"] == [2, 3]
+    assert f"looked at {os.path.join('ar', 'Memo.docx')};" in line and line.endswith(f"not looked at: {os.path.join('en', 'Memo.docx')}."), line
 
 
 @pytest.mark.skipif(not (os.environ.get("MH_ALLOW_SYSTEM_SOFFICE") and shutil.which("soffice")), reason="LibreOffice not available")
-def test_real_slides_and_a_real_report_are_both_drawn(proj):  # noqa: F811
+def test_real_slides_beside_a_real_report_are_drawn(proj):  # noqa: F811
     from meshpool_harness import lo_session
     try:
         again, line, a = look(proj, files(proj, "Report.docx", "Board.pptx", bad=("Board.pptx",)), L.render_doc)
@@ -502,4 +444,4 @@ def test_real_slides_and_a_real_report_are_both_drawn(proj):  # noqa: F811
         lo_session.close_all()
     assert again
     said = text_of(reviews(a)[0])
-    assert "Costs rose by four percent" in said and "October was a good month" in said
+    assert "Costs rose by four percent" in said and "October was a good month" not in said
