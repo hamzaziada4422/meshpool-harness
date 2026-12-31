@@ -273,6 +273,9 @@ def open_book(path, **kw):
     from openpyxl.cell.rich_text import CellRichText
     kw.setdefault("keep_vba", str(path).lower().endswith(".xlsm"))                   # its macros stay
     wb = load_workbook(str(path), rich_text=True, **kw)
+    if not kw.get("read_only"):
+        from meshpool_harness import xl_carry
+        xl_carry.remember(wb)                             # the saver sees by it which sheets got a new name
     held = []
     for ws in wb.worksheets:
         for c in ws._cells.values():
