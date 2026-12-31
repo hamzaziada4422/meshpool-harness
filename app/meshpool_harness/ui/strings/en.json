@@ -1722,6 +1722,7 @@
  "read.helper": "{name} is a small helper file that Office keeps while a document is open. Attach the document itself: its name is the same without the ~$ at the start.",
  "read.signin": "{name} is not the file you wanted: the download saved the website's sign-in page instead. Sign in to that website, download the file again, and attach that one.",
  "read.really": "{name} is really {what}, although its name ends in {ext}. meshpool reads it as what it is; to open it in other apps, rename it to end in {end}.",
+ "read.really_as_is": "{name} is really {what}, although its name ends in {ext}. meshpool reads it as what it is.",
  "read.scan_all": "scanned pages",
  "read.scan_some": "some scanned pages",
  "read.scan_unsure": "{name} has {pages}, and this model can't look at pictures, so words and numbers on them may be read wrong. Check the figures you use against the pages, or choose a model that can look at pictures.",

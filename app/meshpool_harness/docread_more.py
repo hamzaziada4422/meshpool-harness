@@ -100,8 +100,28 @@ def for_model(text: str) -> str:
 # A file that stands where another one should be: a download that did not finish, a link, Office's own helper file, a sign-in page.
 _UNFINISHED = {".crdownload", ".part", ".partial", ".download", ".opdownload"}
 _GOOGLE = {".gsheet": ("a Google Sheet", "Excel"), ".gdoc": ("a Google Doc", "Word"), ".gslides": ("a Google Slides file", "PowerPoint")}
-_SIGN_IN = re.compile(r"(?i)<input[^>]*type=[\"']?password|<title[^>]*>[^<]*(?:\bsign[- ]?in\b|\blog[- ]?in\b|single sign|authentication|connexion|anmeld|تسجيل الدخول)|"
-                      r"<form\b(?:(?!</form).){0,3000}?(?:\bsign[- ]?in\b|\blog[- ]?in\b|se connecter|تسجيل الدخول)", re.S)
+_IN = r"(?:sign(?:ing)?[- ]?in|log(?:ging)?[- ]?(?:in|on)|se connecter|connexion|anmelden|anmeldung|تسجيل الدخول)"
+_IN_FORM = re.compile(rf"(?i)\b{_IN}\b")
+_IN_TITLE = re.compile(rf"(?i)(?:[^<]{{0,60}}[-|:\u2013\u2014] *)?{_IN}(?: (?:to|with|bei|à|إلى)\b[^<]{{0,60}}| *[-|:\u2013\u2014][^<]{{0,60}})?")
+
+
+def _sign_in_page(page: str) -> bool:
+    """A website's sign-in page, and not a page that speaks of signing in: a table with data or some text of its own is what the person
+    wanted. "Login history" with three rows in it was refused by its title."""
+    page = re.sub(r"(?is)<!--.*?-->|<(script|style|noscript)\b.*?</\1\s*>", " ", page)
+
+    def words(html: str) -> str:
+        return " ".join(re.sub(r"(?s)<[^>]*>|&nbsp;", " ", html).split())
+    rows = [r for r in re.split(r"(?i)<tr\b", page)[1:] if not re.search(r"(?i)<input\b", r)]
+    if sum(sum(bool(words("<" + c)) for c in re.split(r"(?i)<t[dh]\b", r)[1:]) > 1 for r in rows) > 1:
+        return False
+    title = re.search(r"(?is)<title[^>]*>(.*?)</title>", page)
+    forms = re.findall(r"(?is)<form\b.*?(?:</form>|$)", page)
+    rest = words(re.sub(r"(?is)<title[^>]*>.*?</title>|<form\b.*?(?:</form>|$)", " ", page))
+    if re.search(r"(?i)<input[^>]*type=[\"']?password", page):
+        return len(rest) < 600                                    # the small print around the form
+    return len(rest) < 60 and (any(_IN_FORM.search(words(f)) for f in forms) and sum(len(words(f)) for f in forms) < 600
+                               or bool(title and _IN_TITLE.fullmatch(words(title[1]))) and not re.search(r"\d", rest))
 
 
 def stand_in(p: Path) -> Unread | None:
@@ -118,9 +138,8 @@ def stand_in(p: Path) -> Unread | None:
         return Unread(say("read.helper", f"{p.name} is a small helper file that Office keeps while a document is open. Attach the document itself: its name "
                           "is the same without the ~$ at the start.", name=p.name))
     if _same(ext) in _SEALED - _PICTURE and p.stat().st_size < 1_000_000 and content(p) == ".html":
-        from meshpool_harness.docread import _strip_html, decode_text
-        page = decode_text(p.read_bytes())
-        if _SIGN_IN.search(page) and page.lower().count("<tr") < 5 and len(_strip_html(page)) < 3000:     # an article about signing in is longer
+        from meshpool_harness.docread import decode_text
+        if _sign_in_page(decode_text(p.read_bytes())):
             return Unread(say("read.signin", f"{p.name} is not the file you wanted: the download saved the website's sign-in page instead. Sign in to that "
                               "website, download the file again, and attach that one.", name=p.name))
     return None
@@ -951,6 +970,13 @@ def under(p: Path, ext: str):
 _ODD_KEY = {"html": "read.is.odd_html", "text": "read.is.odd_text", "xml": "read.is.odd_xml", "zip": "read.is.odd_zip"}
 
 
+def _by_commas(p: Path) -> bool:
+    from meshpool_harness import csv_shape
+    from meshpool_harness.docread import decode_text
+    head = head_of(p, 65536)
+    return csv_shape.separator(decode_text(head, cut=len(head) == 65536))[0] in ",;"
+
+
 def _name_of(real: str) -> Said:
     return _what(IS[real])
 
@@ -996,8 +1022,12 @@ def _for_person(p: Path, sees: bool) -> list[str]:
         end = real or {"html": ".html", "zip": ".xlsx", "text": ".csv", "xml": ".xml"}[odd]
         what = _name_of(real) if real else say(_ODD_KEY[odd], odd_sheets.WORDS[odd])
         if ext:
-            out.append(say("read.really", f"{p.name} is really {what}, although its name ends in {ext}. meshpool reads it as what it is; to open it "
-                           f"in other apps, rename it to end in {end}.", name=p.name, what=what, ext=ext, end=end))
+            if odd == "text" and not _by_commas(p):              # a .csv is cut at its commas: tabbed text named so falls apart in its figures
+                out.append(say("read.really_as_is", f"{p.name} is really {what}, although its name ends in {ext}. meshpool reads it as what it is.",
+                               name=p.name, what=what, ext=ext))
+            else:
+                out.append(say("read.really", f"{p.name} is really {what}, although its name ends in {ext}. meshpool reads it as what it is; to open it "
+                               f"in other apps, rename it to end in {end}.", name=p.name, what=what, ext=ext, end=end))
     return out + (_pdf_notes(p, sees) if _same(kind) == ".pdf" else [])
 
 
@@ -1152,13 +1182,14 @@ def scan_words(p: Path, whole: bool) -> Said:
 
 def _bare(page) -> str:
     """"" for a page with words on it; else "blank", "form", "picture" (one picture over most of it, as a scanner
-    makes) or "drawn"."""
+    makes) or "drawn". "few": a few words on such a picture, a stamp on a scan or the title of a slide."""
     import pypdfium2.raw as raw
     from meshpool_harness import pdfium_lock as PL
     tp = page.get_textpage()
     try:
-        if tp.count_chars() > 200 or len((tp.get_text_range() or "").strip()) >= 5:
+        if tp.count_chars() > 200:
             return ""
+        some = len((tp.get_text_range() or "").strip()) >= 5
     finally:
         tp.close()
     w, h = page.get_size()
@@ -1170,8 +1201,8 @@ def _bare(page) -> str:
         if o.type == raw.FPDF_PAGEOBJ_IMAGE:
             a, b, c, d = PL.obj_bounds(o)
             if (c - a) * (d - b) >= 0.6 * w * h:
-                return "picture"
-    return seen
+                return "few" if some else "picture"
+    return "" if some else seen
 
 
 def pdf_pages(p: Path) -> tuple[int, list[str], bool]:
@@ -1190,6 +1221,10 @@ def pdf_pages(p: Path) -> tuple[int, list[str], bool]:
                 out.append(_bare(page))
             finally:
                 page.close()
+    if "few" in out:                                              # told apart as they are for reading: by the words and where they stand
+        from meshpool_harness import pdfpages
+        scans = {i.index for i in pdfpages.classify(p, some) if i.kind == "scan"}
+        out = [("picture" if some[k] in scans else "") if x == "few" else x for k, x in enumerate(out)]
     return n, out, upright
 
 

@@ -826,13 +826,28 @@ _OTHER_MAIN = re.compile(rb"application/vnd\.(?:openxmlformats-officedocument\.(
                          rb"slideshow))|ms-word\.\w+\.macroEnabled\w*|ms-powerpoint\.(?:template|slideshow)\.macroEnabled\w*)\.main")
 
 
+def _inner_parts(z: zipfile.ZipFile) -> list[bytes]:
+    """The names of the parts that are whole documents put into this one."""
+    import posixpath
+    out = []
+    for n in z.namelist():
+        if re.fullmatch(r"word/_rels/[^/]+\.rels", n):
+            for tag in re.findall(rb"<(?:\w+:)?Relationship\b[^>]*/aFChunk[\"'][^>]*>", z.read(n)):
+                at = re.search(rb"\bTarget=[\"']([^\"']+)", tag)
+                if at and not re.search(rb"TargetMode=[\"']External", tag):
+                    out.append(posixpath.normpath(posixpath.join(b"/word", at[1])))
+    return list(dict.fromkeys(out))
+
+
 def _main(p: Path):
     """What python-docx and python-pptx open. They refuse a template (.dotx, .potx), a slide show (.ppsx) and a Word file
     with macros (.docm) by the type written inside, whatever the name, though the parts are the same: those are opened
-    from memory as the plain document. No macro runs here."""
+    from memory as the plain document. So is one with a whole Word file put into it (altChunk): that part has the type of a main
+    document, and python-docx took the zip for its XML and the file for a damaged one. No macro runs here."""
     with zipfile.ZipFile(p) as z:
         types = z.read("[Content_Types].xml") if "[Content_Types].xml" in z.namelist() else b""
-    if not _OTHER_MAIN.search(types):
+        inner = _inner_parts(z)
+    if not _OTHER_MAIN.search(types) and not inner:
         return str(p)
     out = io.BytesIO()
     with zipfile.ZipFile(p) as z, zipfile.ZipFile(out, "w", zipfile.ZIP_STORED) as new:
@@ -841,6 +856,9 @@ def _main(p: Path):
             if i.filename == "[Content_Types].xml":
                 data = _OTHER_MAIN.sub(lambda m: b"application/vnd.openxmlformats-officedocument." + (
                     b"wordprocessingml.document" if b"word" in m[0] else b"presentationml.presentation") + b".main", data)
+                for name in inner:                               # its bytes are read by _chunk, whatever type it is said to have
+                    data = re.sub(rb"<(?:\w+:)?Override\b[^>]*PartName=[\"']" + re.escape(name) + rb"[\"'][^>]*?(?:/>|>\s*</(?:\w+:)?Override>)", b"", data, flags=re.I)
+                    data = re.sub(rb"(</((?:\w+:)?)Types>)", lambda m, n=name: b"<" + m[2] + b'Override PartName="' + n + b'" ContentType="application/octet-stream"/>' + m[1], data)
             new.writestr(i.filename, data)
     out.seek(0)
     return out

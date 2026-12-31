@@ -31,6 +31,8 @@ SIGN_IN = "<!DOCTYPE html><html><head><title>Sign in to your account</title></he
     ("Q3 pack.pdf", SIGN_IN, "sign-in page"),
     ("Budget.xlsx", '<html><body><form action="/x"><input name="u"><input type="password"></form></body></html>', "sign-in page"),
     ("Deck.pptx", "<html><head><title>Example Corp - Log in</title></head><body>Please wait</body></html>", "sign-in page"),
+    ("Board.pptx", "<html><body><table><tr><td>User</td><td><input name=u></td></tr><tr><td>Password</td><td><input type=password></td></tr></table></body></html>", "sign-in page"),
+    ("Costs.xlsx", "<html><head><title>Sign in - Example</title><script>var a = '" + "x " * 900 + "'</script></head><body>You are being sent on</body></html>", "sign-in page"),
     ("Deck.pptx.crdownload", "PK\x03\x04 half of it", "did not finish"),
     ("Report.pdf.part", "%PDF-1.7 half", "did not finish"),
     ("model.gsheet", '{"url":"https://docs.google.com/open?id=1abc","doc_id":"1abc"}', "download it as Excel"),
@@ -51,6 +53,17 @@ def test_a_file_in_the_place_of_another_is_said_with_what_to_do(tmp_path, name, 
     ("export.xls", "<html><head><title>Log in times</title></head><body><table>" + "<tr><td>Mona</td><td>08:10</td></tr>" * 9 + "</table></body></html>"),
     ("notes.html", SIGN_IN),
     ("~notes.txt", "a note of mine"),
+    ("audit.xls", "<html><head><title>Sign-in log</title></head><body><table><tr><th>User</th><th>Time</th></tr><tr><td>Mona</td><td>09:12</td></tr>"
+                  "<tr><td>Ali</td><td>09:20</td></tr></table></body></html>"),
+    ("Weekly.xls", "<html><head><title>Login activity report</title></head><body><table><tr><td>User</td><td>Sign in</td></tr><tr><td>Mona</td><td>12</td>"
+                   "</tr></table></body></html>"),
+    ("one.xls", "<html><title>Authentication costs</title><table><tr><td>Month</td><td>EGP</td></tr><tr><td>May</td><td>1,200</td></tr></table></html>"),
+    ("ended.xls", "<html><body><form>Session ended. Log in again <input type='password'></form><table><tr><td>May</td><td>1,200</td></tr>"
+                  "<tr><td>June</td><td>980</td></tr></table></body></html>"),
+    ("Login policy.doc", "<html><head><title>Login</title></head><body><h1>Login</h1><p>The key costs EGP 400 a month, and each branch pays for its own "
+                         "keys from March on.</p></body></html>"),
+    ("wiki.doc", "<html><head><title>Fees</title></head><body><form><input type='password'></form>" + "<p>The fee of each branch is set once a year.</p>" * 20
+                 + "</body></html>"),
 ])
 def test_a_real_page_or_note_is_not_taken_for_one(tmp_path, name, body):
     p = tmp_path / name
@@ -121,7 +134,12 @@ def test_an_old_file_without_libreoffice_gets_one_sentence_and_no_command(tmp_pa
 
 
 # ---------------------------------------------------------------- a Word file whose text is another file put into it
-def _with_chunk(p, name, blob, external=False):
+# the types that the Open XML SDK gives such parts (AlternativeFormatImportPartType)
+TYPES = {"docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml", "htm": "text/html", "mht": "message/rfc822",
+         "rtf": "application/rtf", "txt": "text/plain", "dat": "application/xhtml+xml"}
+
+
+def _with_chunk(p, name, blob, external=False, default=False):
     import docx
     base = p.with_name("base.docx")
     docx.Document().save(base)
@@ -135,7 +153,9 @@ def _with_chunk(p, name, blob, external=False):
                 d = d.replace(b"</Relationships>", f'<Relationship Id="rId99" Type="{R}/aFChunk" Target="{name}"{mode}/></Relationships>'.encode())
             if n == "[Content_Types].xml" and not external:
                 ext = name.rsplit(".", 1)[-1]
-                d = d.replace(b"</Types>", f'<Override PartName="/word/{name}" ContentType="application/x-{ext}"/></Types>'.encode())
+                kind = TYPES[ext]
+                d = d.replace(b"</Types>", (f'<Default Extension="{ext}" ContentType="{kind}"/></Types>' if default else
+                                            f'<Override PartName="/word/{name}" ContentType="{kind}"/></Types>').encode())
             b.writestr(n, d)
         if not external:
             b.writestr("word/" + name, blob)
@@ -153,6 +173,12 @@ def _inner_docx(tmp_path):
 PAGE = "<html><body><h1>Supply agreement</h1><p>The fee is EGP 40,000 a month.</p></body></html>"
 MHT = ("MIME-Version: 1.0\r\nContent-Type: multipart/related; boundary=\"B\"\r\n\r\n--B\r\nContent-Type: text/html; charset=\"utf-8\"\r\n\r\n"
        + PAGE + "\r\n--B--\r\n")
+
+
+def test_the_type_of_the_inner_word_file_may_stand_for_its_ending(tmp_path):
+    p = _with_chunk(tmp_path / "a.docx", "afchunk.docx", _inner_docx(tmp_path), default=True)
+    person, model = both(p)
+    assert not person and "EGP 40,000" in model and "damaged" not in model
 
 
 @pytest.mark.parametrize("name, blob", [
@@ -177,3 +203,13 @@ def test_an_empty_word_file_is_still_called_empty(tmp_path):
     docx.Document().save(tmp_path / "blank.docx")
     person, model = both(tmp_path / "blank.docx")
     assert "no text in it" in person and "no text in it" in model
+
+
+@pytest.mark.parametrize("body, end", [
+    ("Item\tPlace\tAmount\n4001\tRent\t1,200.00\n4002\tPower, gas\t300.50\n", ""), ("Item|Amount\nRent|1,200\nPower|300\n", ""),
+    ("Item,Amount\nRent,1200\nPower,300\n", ".csv"), ("Item;Amount\nRent;1200\nPower;300\n", ".csv")])
+def test_only_text_that_is_cut_at_commas_is_to_be_renamed_csv(tmp_path, body, end):
+    """Tabbed text named .csv breaks inside its figures: "1,200.00" becomes two cells."""
+    (tmp_path / "export.xls").write_text(body)
+    person, _ = both(tmp_path / "export.xls")
+    assert "is really plain text" in person and ("rename it to end in .csv" in person if end else "rename" not in person), person
