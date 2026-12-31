@@ -24,6 +24,7 @@ from pptx.oxml.ns import qn
 
 K = 12700                                             # EMU in a point
 MARK = "added:"                                       # p:cSld name of a slide made here: added:<content>:<title>
+PAGE = "page:"                                        # p:cSld name of a slide that is a page of the PDF: page:<what stands on it>
 FROM = "meshpool-pdf:"                                # the deck's identifier: which PDF it was made from
 MOST = 12                                             # slides in one call
 KINDS = ("column", "bar", "stacked_column", "stacked_bar", "line", "area", "pie", "doughnut")
@@ -51,16 +52,17 @@ class Item:
     chart: dict | None = None                         # kind, categories, series {name: [numbers]}, format
     table: list | None = None                         # rows of texts, the first is the header
     source: str = ""
+    under: str = ""                                   # the line under the title, in a deck that has one
 
     @property
     def words(self) -> str:
-        return " ".join([self.title, *self.body, *(str(c) for r in self.table or [] for c in r),
+        return " ".join([self.title, *([self.under] if self.under else []), *self.body, *(str(c) for r in self.table or [] for c in r),
                          *map(str, (self.chart or {}).get("categories", ())), *map(str, (self.chart or {}).get("series", ()))])
 
     @property
     def mark(self) -> str:
         """The place is not part of it: the same slide sent twice is the same slide."""
-        whole = json.dumps([self.title, self.body, self.chart, self.table, self.source], ensure_ascii=False, sort_keys=True)
+        whole = json.dumps([self.title, self.body, self.chart, self.table, self.source, *([self.under] if self.under else [])], ensure_ascii=False, sort_keys=True)
         return f"{MARK}{_sha(whole)}:{_sha(_plain(self.title))}"
 
 
@@ -175,11 +177,12 @@ def read(new) -> list:
         except TypeError:
             after = None                              # "end"
         it = Item(title, after, [b for b in body if b], source=" ".join(str(x.get("source") or "").split()))
+        it.under = " ".join(str(_first(x, "subtitle", "subheading", "under") or "").split())
         it.chart = _chart(x["chart"]) if x.get("chart") else None
         it.table = _table(x["table"]) if x.get("table") else None
         if not title:
             raise Unclear("Each new slide needs a title that says its message in one line.")
-        left = [w for w in [title, it.source, *it.body, *(it.chart or {}).get("categories", []), *(it.chart or {}).get("series", {})] if re.fullmatch(r"<.*>", str(w))]
+        left = [w for w in [title, it.source, it.under, *it.body, *(it.chart or {}).get("categories", []), *(it.chart or {}).get("series", {})] if re.fullmatch(r"<.*>", str(w))]
         if left:
             raise Unclear(f"{left[0]} is only the example. Write what the slide really says.")
         if not (it.body or it.chart or it.table):
@@ -279,6 +282,7 @@ class Look:
     shift: tuple | None                               # (page number minus the slide's place, its height); None without static numbers
     titles: dict                                      # of the ordinary slides
     bodies: dict                                      # their text, where they have some
+    under: Thing | None                               # the line most slides have under the title: "EGP m", "Indicative timetable"
     plain_font: str                                   # of figures and Latin letters, which an Arabic deck has in a font of their own
 
 
@@ -402,8 +406,13 @@ def _look(prs) -> Look:
                 t.keep = True
     heads_ = {id(x) for t in titles.values() for x in t.parts}
     content = [t for i in ordinary for t in pages[i] if not t.keep and id(t) not in heads_ and t.box[1] > title_end - 2 and (t.text.strip() or t.kind != "text")]
+    under = _under(pages, ordinary, titles, {id(t) for t in content}, title_end, W, H, side)
+    subs = {id(t) for t in under.values()}
+    content = [t for t in content if id(t) not in subs]
     frame = [t for i in ordinary for t in pages[i] if t.keep and not (t.wide >= 0.9 * W and t.tall >= 0.9 * H)]
-    body = _body(content, rtl)
+    inside = {id(t) for t in content}
+    texts = {i: [t for t in pages[i] if id(t) in inside] for i in ordinary}
+    body = _body([x for i, x in texts.items() if not _LEGAL.search(titles[i].text)], rtl, H) or _body(list(texts.values()), rtl, H)
     ground = next((g for i in ordinary or every for g in [_ground_of(pages[i], W, H)] if g), "")
     ink = body.ink if body is not None and body.ink else title.ink if title is not None else ""
     ground = ground or ("FFFFFF" if not ink or _lum(ink) < 0.4 else "202020")
@@ -419,8 +428,8 @@ def _look(prs) -> Look:
     if R - L < 0.4 * W:
         L, R = 0.05 * W, 0.95 * W
     heads = [t for t in frame if t.box[3] <= title_end + 0.09 * H and t.wide >= 0.3 * W]
-    T = max([title_end, *(t.box[3] for t in heads), *(t.box[3] for t in frame if t.box[3] < 0.3 * H and t.tall < 0.25 * H)]) + 0.035 * H
-    inside = {id(t) for t in content}
+    T = max([title_end, *(t.box[3] for t in heads), *(t.box[3] for t in frame if t.box[3] < 0.3 * H and t.tall < 0.25 * H),
+             *(t.box[3] for t in under.values())]) + 0.035 * H
     tops = [min(y) for i in ordinary if (y := [t.box[1] for t in pages[i] if id(t) in inside])]
     if tops and T < statistics.median(tops) < T + 0.1 * H:
         T = statistics.median(tops)
@@ -433,7 +442,7 @@ def _look(prs) -> Look:
     if side == "ctr":
         half = min(W / 2 - a, b - W / 2)
         a, b = W / 2 - half, W / 2 + half
-    low = T - 0.02 * H
+    low = min([T - 0.02 * H, *(t.box[1] - 2 for t in under.values())])
     for t in heads:
         if t.tall < 0.03 * H and t.box[1] > title_end - 4:
             low = min(low, t.box[1] - 2)              # the rule under the titles
@@ -443,7 +452,32 @@ def _look(prs) -> Look:
     marks = Counter(t.text.strip()[:1] for t in content if t.kind == "text" and re.match(r"\s*[•●▪◦‣■]", t.text))
     return Look((W, H), pages, ordinary, rtl, side, title, title_top, body, statistics.median(feet) if feet else 9.0, (L, T, R, B), (a, b, low),
                 ground, _hues(content, frame, title, ground), marks.most_common(1)[0][0] if marks and sum(marks.values()) >= 3 else "", shift, {i: titles[i] for i in ordinary},
-                {i: b for i in ordinary if (b := _body([t for t in pages[i] if id(t) in inside], rtl)) is not None}, _plain_font(content))
+                {i: b for i, x in texts.items() if (b := _body([x], rtl, H, strict=True)) is not None and not (body is not None and b.pt < 0.8 * body.pt)},
+                next(iter(under.values()), None), _plain_font(content))
+
+
+_LEGAL = re.compile(r"\b(?:disclaimers?|important (?:notice|information)|legal (?:notice|information)|forward[- ]looking|avertissement|mentions l[eé]gales)\b|إخلاء|تنويه|إشعار", re.I)
+
+
+def _under(pages: list, ordinary: list, titles: dict, inside: set, title_end: float, W: float, H: float, side: str) -> dict:
+    """{slide: the line under its title}, where most slides have one: in one place and one style, smaller than the title, and not the
+    first line of the text itself."""
+    found = {}
+    for i in ordinary:
+        title = titles[i]
+        texts = [t for t in pages[i] if t.kind == "text" and id(t) in inside and t.text.strip()]
+        for t in texts:
+            at = {"l": t.box[0] - title.box[0], "r": t.box[2] - title.box[2]}.get(side, (t.box[0] + t.box[2] - title.box[0] - title.box[2]) / 2)
+            if not (title_end - 0.01 * H <= t.box[1] <= title_end + 0.09 * H and abs(at) <= 0.02 * W and t.pt < 0.85 * title.pt and len(t.text) <= 110):
+                continue
+            if not any(u is not t and (u.pt, u.font, u.ink) == (t.pt, t.font, t.ink) and t.box[1] < u.box[1] < t.box[1] + 2.4 * t.pt for u in texts):
+                found[i] = t
+            break
+    like = Counter((round(t.pt), t.font, t.ink) for t in found.values()).most_common(1)
+    found = {i: t for i, t in found.items() if like and (round(t.pt), t.font, t.ink) == like[0][0]}
+    top = statistics.median(t.box[1] for t in found.values()) if found else 0
+    found = {i: t for i, t in found.items() if abs(t.box[1] - top) <= 4}
+    return found if len(found) >= max(2, 0.6 * len(ordinary)) else {}
 
 
 def _frame(pages: list, ordinary: list, titles: dict, W: float, H: float, title_end: float) -> None:
@@ -516,15 +550,28 @@ def _number_things(page: list, i: int, shift: tuple, H: float) -> list:
             and len(re.sub(r"[\W\d]", "", t.text)) <= 24]
 
 
-def _body(content: list, rtl: bool) -> Thing | None:
-    """The deck's ordinary text: the size, font and colour most of its letters have."""
+def _body(slides: list, rtl: bool, H: float, strict: bool = False) -> Thing | None:
+    """The deck's ordinary text: the size, font and colour most of its lines have. One page full of small print says less about it than
+    the lists on three; cells of a table, names in a row and notes at the foot count only when there is nothing else (never when strict)."""
     votes: Counter = Counter()
     first: dict = {}
-    for t in content:
-        if t.kind == "text" and t.rpr is not None and t.pt >= 9 and " " in t.text.strip() and bool(_AR.search(t.text)) == rtl:
-            k = (round(t.pt), t.font, t.ink)
-            votes[k] += len(t.text)
-            first.setdefault(k, t)
+    for loose in (False, True)[:1 if strict else 2]:
+        for things in slides:
+            here: Counter = Counter()
+            texts = [t for t in things if t.kind == "text" and t.text.strip()]
+            for t in texts:
+                if not (t.rpr is not None and t.pt >= 9 and " " in t.text.strip() and bool(_AR.search(t.text)) == rtl):
+                    continue
+                if not loose and (t.box[1] > 0.8 * H or len(t.text.strip()) < 28 and sum(
+                        abs(u.box[1] + u.box[3] - t.box[1] - t.box[3]) < t.pt for u in texts) > 2):
+                    continue
+                k = (round(t.pt), t.font, t.ink)
+                here[k] += len(t.text)
+                first.setdefault(k, t)
+            for k, n in here.items():
+                votes[k] += min(n, 300)
+        if votes:
+            break
     return first[votes.most_common(1)[0][0]] if votes else None
 
 
@@ -717,6 +764,7 @@ class Added:
     plain: bool = False                               # the pages are pictures: there was no look to take over
     areas: dict = field(default_factory=dict)
     numbers: dict = field(default_factory=dict)       # slide from 0: [(box, text before, text now)] of its page number
+    under: str = ""                                   # what stands under the titles of this deck, when a new slide has nothing there
 
 
 def put(deck: Path, items: list) -> Added:
@@ -737,6 +785,7 @@ def put(deck: Path, items: list) -> Added:
             raise Unclear(f"after is {it.after}, but the deck has {n} slides. Use 0 for the front, up to {n} for the end, or leave it out.")
         todo.append((n - _closing(look) if it.after is None else it.after, it, same))
     ids = list(prs.slides._sldIdLst)
+    whole = {id(x) for x, s, m in zip(ids, prs.slides, marks) if m.startswith(PAGE) and m == _stands(s)}
     old = {id(x): i for i, x in enumerate(ids)}       # where each slide stood
     page_of, k = {}, 0
     for i, m in enumerate(marks):
@@ -786,6 +835,9 @@ def put(deck: Path, items: list) -> Added:
                 there, moved, plan, stuck, look.title is None, {places[id(x)] + 1: a for x, _, _, a, _ in made}, changes)
     if not made:
         return got
+    if look.under is not None and any(not it.under for _, _, it, *_ in made):
+        got.under = look.under.text.strip()
+    stamp(prs, {i for i, x in enumerate(order) if id(x) in whole})      # a page number that went up is no change to the page
     save(deck)
     _parts(deck, [(places[id(x)] + 1, it, area, _like(look, model_of[id(x)])) for x, _, it, area, _ in made])
     return got
@@ -884,6 +936,14 @@ def _fill(slide, it: Item, look: Look) -> dict:
     tall = got["height_in"] * 72
     top = min(look.title_top, max(4 * k, low - tall))
     _write(slide, (a, top, b, top + tall), [it.title], look, got["size_pt"], tink, tfont, tbold, look.side, name="Title")
+    body = it.body
+    if it.under and look.under is not None:
+        u = look.under
+        if not E.fit_text(it.under, (R - L) / 72, 1.3 * u.pt / 72, u.font or font, u.bold, u.pt, u.pt)["fits"]:
+            raise Unclear(f'The subtitle of "{it.title}" is longer than one line. Shorten it.')
+        _write(slide, (L, u.box[1], R, u.box[3]), [it.under], look, u.pt, u.ink, u.font or font, u.bold, look.side, like=u.rpr, name="Subtitle")
+    elif it.under:                                    # this deck has no line there: it goes where its text goes
+        body = [it.under, *it.body]
     if it.source:
         said = it.source if re.match(r"\s*(?:source|sources|المصدر|المصادر|مصدر)\b", it.source, re.I) else (
             {"ar": "المصدر: ", "fr": "Source : "}.get(lang, "Source: ") + it.source)
@@ -895,26 +955,26 @@ def _fill(slide, it: Item, look: Look) -> dict:
     wide, gap = R - L, 0.035 * look.size[0]
     main = [x for x in ("chart", "table") if getattr(it, x)]
     text = (L, T, R, B)
-    if len(main) == 2 or main and it.body:
+    if len(main) == 2 or main and body:
         cut = wide * (0.5 if len(main) == 2 else 0.6) - gap / 2
         first, second = ((R - cut, T, R, B), (L, T, R - cut - gap, B)) if look.rtl else ((L, T, L + cut, B), (L + cut + gap, T, R, B))
         out[main[0]] = first
         text = second
         if len(main) == 2:
-            split = T + (B - T) * (0.6 if it.body else 1)
-            out["table"], text = (second[0], T, second[2], split - (gap / 2 if it.body else 0)), (second[0], split + gap / 2, second[2], B)
+            split = T + (B - T) * (0.6 if body else 1)
+            out["table"], text = (second[0], T, second[2], split - (gap / 2 if body else 0)), (second[0], split + gap / 2, second[2], B)
     elif main:
         out[main[0]] = (L, T, R, B)
         if main[0] == "table" and len(it.table[0]) <= 2:
             out["table"] = (R - 0.62 * wide, T, R, B) if look.rtl else (L, T, L + 0.62 * wide, B)
-    if it.body:
+    if body:
         inset = pt * 1.1 if look.bullet else 0
-        size, h, fits = _fit(it.body, text[2] - text[0] - inset, text[3] - text[1], font, False, pt, min(pt, max(11 * k, 0.72 * pt)), 0.5)
+        size, h, fits = _fit(body, text[2] - text[0] - inset, text[3] - text[1], font, False, pt, min(pt, max(11 * k, 0.72 * pt)), 0.5)
         if not fits:
-            n = sum(map(len, it.body))
+            n = sum(map(len, body))
             raise Unclear(f'The text of the slide "{it.title}" is too long: about {n} letters, and there is room for about {int(n * (text[3] - text[1]) / h * 0.95)}'
                           f"{' beside the ' + main[-1] if main else ''}. Shorten it, or make two slides of it.")
-        _write(slide, (text[0], text[1], text[2], text[1] + h + 2), it.body, look, size, ink, font, bullet=look.bullet, gap=0.5 * size, name="Text")
+        _write(slide, (text[0], text[1], text[2], text[1] + h + 2), body, look, size, ink, font, bullet=look.bullet, gap=0.5 * size, name="Text")
     return out
 
 
@@ -1154,10 +1214,31 @@ def tidy(deck: Path) -> None:
             seen.add(e.get("id"))
             if not e.get("name"):
                 e.set("name", ("Picture " if e.getparent().tag == qn("p:nvPicPr") else "Shape ") + e.get("id"))
+    stamp(prs)
     prs.save(str(deck))
 
 
 # ---------------------------------------------------------------- which PDF a deck came from
+def _stands(slide) -> str:
+    from lxml import etree
+    return PAGE + hashlib.sha1(etree.tostring(slide._element.cSld.spTree, method="c14n", exclusive=True)).hexdigest()[:16]
+
+
+def stamp(prs, only=None) -> None:
+    """Write on each slide made from a page what stands on it now, so a later look can tell the person's pages from what was changed."""
+    for i, s in enumerate(prs.slides):
+        if only is None or i in only:
+            s._element.cSld.set("name", _stands(s))
+
+
+def as_in_the_pdf(deck) -> set:
+    """The numbers of the slides that are still the person's pages: what is wrong on them was so in their PDF. None in another deck."""
+    if not origin(deck)[0]:
+        return set()
+    from pptx import Presentation
+    return {i for i, s in enumerate(Presentation(str(deck)).slides, 1) if (s._element.cSld.get("name") or "") == _stands(s)}
+
+
 def sha_of(p) -> str:
     try:
         return hashlib.sha1(Path(p).read_bytes()).hexdigest()
@@ -1270,19 +1351,32 @@ def _said(o, tp) -> str:
     return buf.raw[:n].decode("utf-16-le", "replace").rstrip("\0")
 
 
-def _face(o) -> str:
+def _face(o, known: dict) -> tuple:
+    """(which font it is, whether the file holds it). By the font's own bytes: PDFium leaves the tag of a font that has only some letters
+    off its name ("LiberationSans" for "CAAAAA+LiberationSans"), and two pages can each have some letters of one font.
+    known: the fonts of this page that were asked for, by their place in memory."""
     import ctypes
 
     import pypdfium2.raw as raw
-    buf = ctypes.create_string_buffer(256)
-    raw.FPDFFont_GetBaseFontName(raw.FPDFTextObj_GetFont(o.raw), buf, 256)
-    return buf.value.decode("latin-1")
+    font = raw.FPDFTextObj_GetFont(o.raw)
+    at = ctypes.cast(font, ctypes.c_void_p).value
+    if at not in known:
+        size = ctypes.c_size_t()
+        if raw.FPDFFont_GetIsEmbedded(font) == 1 and raw.FPDFFont_GetFontData(font, None, 0, size) and size.value:
+            buf = (ctypes.c_uint8 * size.value)()
+            raw.FPDFFont_GetFontData(font, buf, size.value, size)
+            known[at] = hashlib.sha1(bytes(buf)).hexdigest(), True
+        else:
+            name = ctypes.create_string_buffer(256)
+            raw.FPDFFont_GetBaseFontName(font, name, 256)
+            known[at] = name.value.decode("latin-1"), raw.FPDFFont_GetIsEmbedded(font) != 0
+    return known[at]
 
 
 def _numbered(pdf, todo: dict, out: Path, go_on) -> tuple:
     """(pages done, the PDF with their numbers written again). The letters of a page are not drawn again, so it looks as it did,
-    also where this computer lacks its fonts. A font in a PDF often has only the letters that were used: a digit that is
-    nowhere in the file in that font can't be written, and the page isn't done here."""
+    also where this computer lacks its fonts. A font in a PDF often has only the letters that were used, and draws an empty box
+    for another: a digit that is nowhere in the file in that font isn't written, and the page isn't done here."""
     import ctypes
 
     import numpy as np
@@ -1297,10 +1391,10 @@ def _numbered(pdf, todo: dict, out: Path, go_on) -> tuple:
             seen: dict = defaultdict(set)
             for i in range(len(doc)):
                 go_on()
-                page = doc[i]
+                page, fonts = doc[i], {}
                 tp = page.get_textpage()
                 for o in page.get_objects(filter=[raw.FPDF_PAGEOBJ_TEXT], max_depth=1):
-                    seen[_face(o)] |= set(re.findall(r"[0-9٠-٩]", _said(o, tp)))
+                    seen[_face(o, fonts)] |= set(re.findall(r"[0-9٠-٩]", _said(o, tp)))
                 tp.close()
                 page.close()
             for i, changes in todo.items():
@@ -1308,12 +1402,12 @@ def _numbered(pdf, todo: dict, out: Path, go_on) -> tuple:
                 page = doc[i]
                 before = PL.page_array(page, scale=1).astype(int)
                 tp = page.get_textpage()
-                hits = []
+                hits, fonts = [], {}
                 for o in page.get_objects(filter=[raw.FPDF_PAGEOBJ_TEXT], max_depth=1):
                     t = _said(o, tp)
                     new = next((b for _, a, b in changes if a.strip() == t.strip()), None)
-                    face = _face(o)
-                    if new and ("+" not in face[:8] or set(re.findall(r"[0-9٠-٩]", new)) <= seen[face]):
+                    face = _face(o, fonts) if new else ("", False)
+                    if new and (not face[1] or set(re.findall(r"[0-9٠-٩]", new)) <= seen[face]):
                         hits.append((o, t.replace(t.strip(), new.strip()), PL.obj_bounds(o)))
                 tp.close()
                 high = page.get_height()

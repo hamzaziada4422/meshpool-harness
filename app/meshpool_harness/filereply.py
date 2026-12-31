@@ -623,6 +623,8 @@ _SAY = {
     "text": ("Some text on the slides of {f} runs past its box.", "بعض النصوص في شرائح «{f}» تتجاوز إطارها."),
     "over": ("On a slide of {f}, some words are printed over others. Move them apart before you send it.",
              "في إحدى شرائح «{f}» كلمات مطبوعة فوق كلمات أخرى. باعد بينها قبل إرسال الملف."),
+    "hard": ("Some words on a slide of {f} are hard to read. Look at its slides before you send it.",
+             "بعض الكلمات في إحدى شرائح «{f}» صعبة القراءة. راجع الشرائح قبل إرساله."),
     "chart": ("A chart in {f} and the text beside it do not agree.", "يوجد رسم بياني في «{f}» لا يتفق مع النص المجاور له."),
     "value": ("The valuation in {f} is not settled yet: an assumption behind it still needs your decision.",
               "التقييم في «{f}» غير نهائي بعد: ما زال أحد افتراضاته يحتاج إلى قرارك."),
@@ -659,6 +661,8 @@ def _kind(rule: str, message: str) -> str:
         return kind if kind != "total" or re.search(r"(?i)add up|adds up|sum|total", message) else "part"
     if rule == "P1" and re.search(r"overlaps other text|running through it", message):
         return "over"
+    if rule == "P1" and not re.match(r"Not checked|LibreOffice rendered \d", message):      # it was looked at, and this is what was seen
+        return "text" if re.search(r"cut off|off the slide|past the edge|outside|breaks inside", message) else "hard"
     if rule in _BY_RULE:
         return "" if rule == "X4" and re.search(r"(?i)unsourced|historical", message) else _BY_RULE[rule]
     if rule == "X12":

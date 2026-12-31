@@ -100,6 +100,20 @@ def wrong(f: dict) -> bool:
     return f.get("rule") in WRONG and (WRONG[f["rule"]] is None or f.get("check") in WRONG[f["rule"]])
 
 
+def without_their_pages(path, failures: list) -> list:
+    """Without what is said of slides that are pages of the person's PDF, unchanged (deck_add.stamp): a label on a line of their own
+    chart is no fault of this work, and they were told to move words apart that they had put there. Whether the file opens and whether
+    two slides agree is still said."""
+    if not any(f.get("status") == "fail" and f.get("slide") for f in failures):
+        return failures
+    try:
+        from meshpool_harness.deck_add import as_in_the_pdf
+        theirs = as_in_the_pdf(path)
+    except Exception:  # noqa: BLE001 - then every slide is looked at
+        return failures
+    return [f for f in failures if f.get("status") != "fail" or f.get("slide") not in theirs or f.get("rule") in ("P0", "P42", "P43")]
+
+
 def _sizes(m: dict) -> dict:
     """(slide, shape) -> its smallest text, in points."""
     return {(s["n"], sh["name"]): min(z) for s in m.get("slides") or [] for sh in s["shapes"]
