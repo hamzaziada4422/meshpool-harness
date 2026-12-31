@@ -1,5 +1,6 @@
 """One short guide for each finance job, chosen by the model after it has read the request and its attachments (0.0.55). The
 order of work before any page stands once, in finance-work, which the chat's instructions name."""
+import json
 import re
 from pathlib import Path
 
@@ -37,6 +38,34 @@ def test_a_chat_is_sent_to_a_guide_for_every_kind_of_model_and_finds_it(tmp_path
     for name in named:
         assert laid.count(f"{name}.md") == 1, name                                            # there, and its front matter is not
     assert "# Excel model" in laid
+
+
+def test_nothing_a_page_points_to_is_missing_in_a_chat(tmp_path):
+    """31 Dec 2026: pages sent a chat to excel-model-edit, finance-assumption-book, dcf-model and its kit, and to functions of a builder
+    that was taken out. None of it lay there. What a page names is laid beside it, also when only a page of a page names it."""
+    from meshpool_harness.core.tools import Workspace
+    laid = str(Workspace(tmp_path, tmp_path / "run").bash('ls "$TMPDIR"')).split()
+    skills = [d.name for d in SKILLS.iterdir() if "-" in d.name]
+    ours = "".join((SKILLS / f).read_text(encoding="utf-8") for f in ("excel-model/sheet.py", "slides/deck.py", "dcf-model/kit/dcf_kit.py"))
+    engines = {n for m in ("builder", "spreading") for n in re.findall(r"^def ([a-z]\w*_\w+)\(", (APP / "engines" / "sheets" / f"{m}.py").read_text(encoding="utf-8"), re.M)}
+    for name, f in CHAT.named_guides().items():
+        page = f.read_text(encoding="utf-8").split("\n---\n", 1)[1]
+        for other in skills:
+            if re.search(rf"(?<![\w-]){other}(?![\w-])", page):
+                assert f"{other}.md" in laid, (name, other)
+        calls = set(re.findall(r"\b[A-Z]\.([a-z]\w+)", page)) | set(re.findall(r"\b[a-z]\w*_\w+\b", page)) & engines
+        assert not [c for c in calls if f"def {c}(" not in ours], (name, calls)
+
+
+def test_a_chat_can_run_the_dcf_kit_it_is_told_to_use(tmp_path):
+    """A DCF written by hand is refused there with "run dcf_kit.py", and no chat had the file."""
+    from meshpool_harness.core.tools import Workspace
+    (tmp_path / "h.json").write_text(json.dumps({"company": "Harbour Tiles", "currency": "EUR", "unit": "m", "years": [2023, 2024, 2025], "history": {
+        "revenue": [100, 110, 120], "cogs": [60, 65, 70], "sga": [20, 21, 22], "da": [5, 5, 6], "capex": [6, 6, 7], "income_tax": [4, 4, 5]}}), encoding="utf-8")
+    ws = Workspace(tmp_path, tmp_path / "run")
+    out = str(ws.bash('python3 "$TMPDIR/kit/dcf_kit.py" init h.json inputs.json && python3 "$TMPDIR/kit/dcf_kit.py" build inputs.json "Harbour Tiles DCF.xlsx"'))
+    assert (tmp_path / "Harbour Tiles DCF.xlsx").is_file(), out
+    assert "$TMPDIR/dcf-model.md" in CHAT.file_note(["spreadsheet"], "Build a DCF of Harbour Tiles in Excel")
 
 
 def test_a_finance_chat_is_told_how_a_workbook_ends_and_a_list_is_not_sent_through_it():

@@ -50,9 +50,6 @@ Then:
 - Finish with a football field: every method's range, the weighted range, and the current price or offer as a
   marker. Compare the weighted value with the LBO floor in a sale.
 
-Kit: `B.select_methods(profile)` (the rules), `B.valuation_summary(ws, row, methods, profile, marker=...)` on a tab
-whose name contains "Inputs" (the factor scores and weights are inputs).
-
 ## Sources (methodology)
 
 - IFRS 13 Fair Value Measurement, paragraphs 61-66, and FASB ASC 820-10-35-24B: when several valuation techniques

@@ -31,8 +31,8 @@ Map it first (excel_map) and follow skill `excel-model-edit`: its conventions wi
 - Compute the history of the ratios you will forecast: growth, gross margin, opex % of revenue, DSO / DIO / DPO,
   capex and D&A % of revenue, effective tax rate, payout.
 
-Kit: `S.spread`, `S.history_metrics`, `S.write_spread` (a sourced Historicals tab with in-sheet checks),
-`S.link_opening_balances` (the model's opening balance sheet as live links to the filing).
+The history stands on a tab of its own, with its sources and checks; `fetch_financials`, when you have it, writes such a
+workbook. The model's opening balance sheet is live links to that tab.
 
 ## 2. Drive revenue and cost of revenue from operations
 
@@ -82,7 +82,7 @@ find the missing link; never add a balancing line.
 ## 5. Hand-off to valuation
 
 Unlevered free cash flow = EBITDA - tax on EBIT (unlevered, none on losses) - capex - increase in working capital,
-all read from the statements (`B.dcf_from_statements`). Net debt comes from the opening balance sheet. Then follow
+all read from the statements. Net debt comes from the opening balance sheet. Then follow
 `finance-dcf-valuation` and `finance-valuation-method-selection`.
 
 ## Sources (methodology)
