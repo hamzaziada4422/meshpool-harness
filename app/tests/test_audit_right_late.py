@@ -175,6 +175,26 @@ def test_an_input_that_nothing_uses_is_still_asked_about(tmp_path):
     assert [(r, w, level) for r, w, level, _ in told(tmp_path, with_tolerance("0.01", [("Clubs", 14, "Club list")]))] == [("dead_input", "Inputs!B7", "question")]
 
 
+# ---------------------------------------------------------------- a check that shows which formula is wrong
+def grown(factor="", check="=ABS(Model!F3-Model!B3*(1+Model!C2)*(1+Model!D2)*(1+Model!E2)*(1+Model!F2))<0.01"):
+    m = rows(1, ("EUR", 2026, 2027, 2028, 2029, 2030), ("Growth", None, .05, .05, .05, .05), ("Revenue", 1000, "=B3*(1+C2)", f"=C3*(1+D2){factor}", "=D3*(1+E2)", "=E3*(1+F2)"),
+             ("Costs", *[f"={c}3*0.6" for c in "BCDEF"]), ("Profit", *[f"={c}3-{c}4" for c in "BCDEF"]))
+    return book(Model=m, Checks=rows(1, ("Check", "Holds"), ("Revenue 2030 is that of 2026 with the growth of four years", check)))
+
+
+def test_a_check_that_holds_without_the_odd_formula_proves_it_wrong(tmp_path):
+    assert told(tmp_path, grown("*1.02")) == [("odd_one", "Model!D3", "fault", {"cell": "Model!D3", "formula": "=C3*(1+D2)"})]
+
+
+def test_an_odd_formula_that_does_not_explain_the_check_stays_a_question(tmp_path):
+    got = told(tmp_path, grown("*1.02", "=ABS(Model!F3-Model!B3*(1+Model!C2)*(1+Model!D2)*(1+Model!E2))<0.01"))
+    assert [(r, w, level, fix) for r, w, level, fix in got if r == "odd_one"] == [("odd_one", "Model!D3", "question", None)] and ("check_fails", "Checks!B2") in faults(got), got
+
+
+def test_an_odd_formula_that_no_check_speaks_against_stays_a_question(tmp_path):
+    assert [(r, w, level, fix) for r, w, level, fix in told(tmp_path, grown("*1.02", "=ABS(SUM(Model!B5:F5)-(SUM(Model!B3:F3)-SUM(Model!B4:F4)))<0.01"))] == [("odd_one", "Model!D3", "question", None)]
+
+
 # ---------------------------------------------------------------- error values, and what this LibreOffice doesn't know
 SALES = rows(1, ("Region", "Sales"), ("North", 10), ("South", 20), ("North", 35), ("East", 5))
 LOOK = '=_xlfn.XLOOKUP("South",Data!A2:A5,Data!B2:B5)'

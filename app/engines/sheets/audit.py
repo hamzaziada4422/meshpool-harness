@@ -141,7 +141,7 @@ class _Audit:
     def look(self) -> None:
         self.values()
         if self.b is not None:
-            for part in (self.errors, self.rules, self.plugs, self.whole_shares, self.follow):
+            for part in (self.errors, self.rules, self.plugs, self.whole_shares, self.proved, self.follow):
                 n = list(self.found)
                 try:
                     part()
@@ -511,6 +511,30 @@ class _Audit:
             f.update(level="fault", kind="percentage typed as a whole number", fix=fix, message=f["message"].replace(f["should"], should), should=should)
             effect.attach(self.b, [f], self.m)
 
+    def proved(self) -> None:
+        """A formula unlike its row is only asked about. A check that fails, and that holds as soon as this one formula is worked out like its row, proves it wrong."""
+        asked = [(f, x) for f in self.found if f["rule"] == "odd_one" and f["level"] == "question" and f["where"] in self.seen.undo
+                 for x in [effect._new_cell(self.b, {"cell": f["where"], "formula": self.seen.undo[f["where"]]})[0]] if x is not None]
+        fails = [(c, k) for c in self.found if c["rule"] == "check_fails" and c["level"] == "fault" for k in [effect._key(self.b, c["where"])] if k]
+        if not asked or not fails or self.m is None or self.m.why:
+            return
+        got = {id(f): self.m.repair({x.key: x}, [k for _, k in fails]) for f, x in asked}
+        for c, k in fails:
+            does = [(f, x) for f, x in asked if k not in got[id(f)][1] and self._holds(k, got[id(f)][0].get(k))]
+            if len(does) != 1 or does[0][0]["level"] == "fault":
+                continue
+            f, x = does[0]
+            f.update(level="fault", fix={"cell": f["where"], "formula": x.f}, should="Use the formula of its row", why=f"{f['why']}, and the check {c['where']} holds once this one is worked out the same way")
+            f["message"] = f"{_head(f)}: {f['said']}. {f['why']}. {f['should']}."
+            effect.attach(self.b, [f], self.m)
+
+    def _holds(self, k: tuple, v) -> bool:
+        """Does the check k hold when it shows v?"""
+        x = self.b.cells[k]
+        if shake.is_gap(self.b, x) or shake.met(self.b, x):
+            return isinstance(v, (int, float)) and abs(v) <= max(0.011, 1e-6 * max((abs(y.v) for y in self.b.reads(x) if y.num), default=0))
+        return shake._says(x, v) is True or verdict(v) is True
+
     def follow(self) -> None:
         """A check that fails, a balance that is off or an error that is gone once the known repairs are made follows from them, and is said with them."""
         mine = [f for f in self.found if f["rule"] in ("check_fails", "balance", "not_equal", "x4", "x12", "error_value", "circle", "circular") and f["level"] == "fault"]
@@ -535,8 +559,6 @@ class _Audit:
             if f["rule"] == "not_equal":
                 u, v = (got.get(k) for k in keys) if len(keys) == 2 else (None, None)
                 well = all(isinstance(q, (int, float)) for q in (u, v)) and abs(u - v) <= max(0.01, 1e-3 * abs(u))
-            elif f["rule"] == "check_fails" and (shake.is_gap(self.b, self.b.cells[keys[0]]) or shake.met(self.b, self.b.cells[keys[0]])):
-                well = all(isinstance(got.get(k), (int, float)) and abs(got[k]) <= max(0.011, 1e-6 * max((abs(y.v) for y in self.b.reads(self.b.cells[k]) if y.num), default=0)) for k in keys)
             elif f["rule"] in ("error_value", "circle", "circular"):
                 well = all(not XC.is_error(effect._text(got.get(k))) and got.get(k) is not None for k in keys)
             elif f["rule"] == "balance":
@@ -545,7 +567,7 @@ class _Audit:
             elif f["rule"] == "x4":
                 well = all(isinstance(got.get(k), (int, float)) and abs(got[k]) < 0.5 for k in keys)
             else:
-                well = all(shake._says(self.b.cells[k], got.get(k)) is True or verdict(got.get(k)) is True for k in keys)
+                well = all(self._holds(k, got.get(k)) for k in keys)
             if well:
                 gone.append(f)
         self.found = [f for f in self.found if f not in gone]
@@ -600,7 +622,7 @@ def _neat(text: str, n: int) -> str:
     return text[:end or n].rstrip() + "..."
 
 
-_PARTS = {"errors": "error values", "rules": "circles, balances and checks", "plugs": "lines typed to make a total fit", "whole_shares": "percentages behind an error", "follow": "what follows from what"}
+_PARTS = {"errors": "error values", "rules": "circles, balances and checks", "plugs": "lines typed to make a total fit", "whole_shares": "percentages behind an error", "proved": "what makes a check fail", "follow": "what follows from what"}
 
 
 _ROOM = W._phrases("headroom|cushion|surplus|above|below|over|under|margin|spare|left|marge|excedent|فائض|هامش")

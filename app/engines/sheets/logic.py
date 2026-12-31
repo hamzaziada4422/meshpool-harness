@@ -107,6 +107,8 @@ class Logic(Parts, More, Meaning, Beside):
         """The findings that are questions."""
         return [f for f in self.out if f["level"] == "question"]
 
+    undo: dict = {}                                                  # {a cell whose formula differs from its row, only asked about: the formula of its row}
+
     def say(self, rule: str, x, said: str, why: str, should: str, level: str | None = None, fix=None, kind: str | None = None) -> None:
         """Note a finding. `fix`: the formula ("=...") or the value that belongs in the cell x, or a whole fix for another cell."""
         where = x.where if isinstance(x, Cell) else str(x)
@@ -241,6 +243,7 @@ class Logic(Parts, More, Meaning, Beside):
         """One year of a row worked out in another way than the years around it, or typed over."""
         for t in self._tables("period"):
             self._ways: dict = {}
+            self.undo = dict(self.undo)
             steps = defaultdict(list)                              # four quarters and the year they add up to are two rows in one
             for i in t.order():
                 if t.heads[i].period:
@@ -263,6 +266,8 @@ class Logic(Parts, More, Meaning, Beside):
         for h in hits:
             if h["of"] == "typed" or where[h["i"], h["of"]] < max(3, len(t.lines) / 2):                # the whole table changes there: a new block, not a slip
                 self.say("typed" if h["of"] == "typed" else "odd_one", h["x"], h["said"], h["why"], h["should"], h["level"], h["fix"], h["kind"])
+                if h.get("undo"):
+                    self.undo[h["x"].where] = h["undo"]
 
     def _own_kind(self, t: Table, h: dict, order: list) -> bool:
         """False for a period that is worked out in its own way for a reason the sheet shows; a question where another line does the same in this period."""
@@ -351,7 +356,7 @@ class Logic(Parts, More, Meaning, Beside):
                     return out                                     # =F2 month after month, and =G2*1.05 in July: a figure that is carried on is raised this way
                 per = self._per_name(x)
                 # a price rise, a pay deal, a final dividend: a step in one period is as often meant as not, and nothing in the row can tell
-                out.append(_hit(x, i, y, f"Say what happens in this {per}", None, "figure typed into the formula" if _plugged(x, y) else "formula unlike the rest of its row", per=per) | {"level": "question"})
+                out.append(_hit(x, i, y, f"Say what happens in this {per}", None, "figure typed into the formula" if _plugged(x, y) else "formula unlike the rest of its row", per=per) | {"level": "question", "undo": copied(x, y, _third(fs, x, y, shapes))})
             return out
         if odd or n < 3:
             return out

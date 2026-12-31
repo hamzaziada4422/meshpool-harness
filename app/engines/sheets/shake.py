@@ -1049,6 +1049,7 @@ class Seen:
         self.path, self.found, self.note = str(path), [], ""
         self.formulas = self.cells = 0
         self.wb = self.vals = None             # the workbook with its formulas, and with its figures
+        self.undo: dict = {}                   # Logic.undo
         self.why = ""                          # why the figures are not freshly worked out
         self.recalc = True                     # False: the caller asked for the file as it is
         self.book: Book | None = None          # None: the findings of the logic were not looked for
@@ -1102,7 +1103,7 @@ def examine(path: str, recalc: bool = True, seconds: float | None = None) -> See
     one.run()
     two = Shake(b, one.out, left(SECONDS))
     two.run()
-    out.machine = two.m
+    out.machine, out.undo = two.m, one.undo
     asked = one.asked + two.asked
     out.found = found = list({id(f): f for f in one.out + two.out + asked}.values())
     for f in asked:                                            # never read as a fault by somebody who takes the list as it is
