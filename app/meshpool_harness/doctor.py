@@ -339,8 +339,8 @@ def _scans() -> tuple[str, str]:
     env = {**os.environ, "PYTHONPATH": os.pathsep.join(dict.fromkeys([str(C.APP), *(p for p in sys.path if p)])),
            "PYTHONIOENCODING": "utf-8"}
     try:
-        r = subprocess.run([sys.executable, "-c", _READ_ONE], capture_output=True, text=True, errors="replace", env=env,
-                           timeout=PROGRAM_S, stdin=subprocess.DEVNULL, creationflags=0x08000000 if os.name == "nt" else 0)
+        r = subprocess.run([sys.executable, "-c", _READ_ONE], capture_output=True, text=True, encoding="utf-8", errors="replace",
+                           env=env, timeout=PROGRAM_S, stdin=subprocess.DEVNULL, creationflags=0x08000000 if os.name == "nt" else 0)
     except subprocess.TimeoutExpired:
         return "info", SCANS_SLOW
     said = (r.stdout.strip().splitlines() or [""])[-1]
