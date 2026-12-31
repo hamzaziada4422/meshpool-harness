@@ -116,3 +116,157 @@ def test_a_large_file_is_read_once(folder):
     t = time.monotonic()
     said = _said(folder, [(r * 7 + 0.5, dict(file=folder / "Large.xlsx", cell=f"Data!B{r + r % 2}")) for r in range(100, 160)])
     assert len(said) == 30 and time.monotonic() - t < 20, len(said)
+
+
+# ----------------------------------------------------------------------- one source for a whole row or column of figures
+ROWS = {"Revenue": (12_400_000, 13_150_000, 14_020_000, 15_300_000, 16_810_000), "EBITDA": (2_310_000, 2_480_000, 2_755_000, 3_120_000, 3_490_000), "Depreciation": (-410_000, -432_000, -455_500, -470_000, -498_000),
+        "Interest": (-120_000, -95_000, 0, -60_000, -42_000), "Tax": (-356_000, -390_600, -460_000, -518_000, -590_000), "Net income": (1_424_000, 1_562_400, 1_839_500, 2_072_000, 2_360_000)}
+
+
+@pytest.fixture
+def plan(tmp_path):
+    """Plan.xlsx: a title, two empty rows, the years in row 4, six lines from row 5 on, a total by formula in row 11, shares in row 13, the years again as columns on another sheet."""
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "Projections"
+    ws["A1"] = "Projections of Alder Mills"
+    for c, y in enumerate(range(2026, 2031), 2):
+        ws.cell(4, c, y)
+        ws.cell(3, c, f"Year {c - 1}")
+        ws.cell(11, c, f"=SUM({'ABCDEF'[c - 1]}5:{'ABCDEF'[c - 1]}10)")
+        ws.cell(13, c, 0.05 + c / 1000)
+        ws.cell(14, c, f"{ROWS['Revenue'][c - 2] + 137_000:,}")
+        ws.cell(16, c, 5)
+    for r, (name, vals) in enumerate(ROWS.items(), 5):
+        for c, v in enumerate((name, *vals), 1):
+            ws.cell(r, c, v)
+    down = wb.create_sheet("Down")
+    for c, (name, vals) in enumerate(ROWS.items(), 2):
+        for r, v in enumerate((name, *vals), 4):
+            down.cell(r, c, v)
+    twice = wb.create_sheet("Twice")
+    for r in (3, 9):
+        for c, v in enumerate(ROWS["Revenue"], 2):
+            twice.cell(r, c, v)
+    wb.save(tmp_path / "Plan.xlsx")
+    (tmp_path / "Plan.csv").write_text("Line;2026;2027;2028\n\nRevenue;1.240,50;1.315;1.402\nCosts;-930;-960;-1.010\n", encoding="utf-8")
+    return tmp_path
+
+
+def _by_hand(folder, lines, file="Plan.xlsx"):
+    """What save() says of a sheet made by hand: rows of typed figures with their source beside them, [(name, figures, the cell that the source names)]."""
+    b = K.Book()
+    ws = b.wb.create_sheet("Inputs")
+    for r, (name, vals, at) in enumerate(lines, 5):
+        for c, v in enumerate((name, *vals), 1):
+            ws.cell(r, c, v)
+        b.cite(ws.cell(r, len(vals) + 3), b.source("Plan of the board", file=folder / file, cell=at))
+    return b.save(folder / "Out.xlsx")
+
+
+def _by_table(folder, lines, file="Plan.xlsx"):
+    b = K.Book()
+    b.sheet("Inputs", "Inputs").table(["Line", *(str(2026 + k) for k in range(len(lines[0][1]))), "Source"], [[n, *vals, b.source("Plan of the board", file=folder / file, cell=at)] for n, vals, at in lines])
+    return [f for f in b.save(folder / "Out.xlsx") if "under 1" not in f]
+
+
+@pytest.mark.parametrize("make", [_by_hand, _by_table])
+def test_rows_whose_ranges_are_a_row_too_high_are_named_one_by_one(make, plan):
+    said = make(plan, [(n, vals, f"Projections!B{r}:F{r}") for r, (n, vals) in enumerate(ROWS.items(), 4)])
+    assert len(said) == 6, said
+    for r, (text, name) in enumerate(zip(said, ROWS), 5):
+        assert name in text and "Plan.xlsx" in text and f"Projections!B{r - 1}:F{r - 1}" in text and f"stand in Projections!B{r}:F{r}" in text, text
+
+
+@pytest.mark.parametrize("vals, at, right", [
+    (ROWS["Revenue"], "Down!C5:C9", "Down!B5:B9"), (ROWS["Revenue"], "Projections!B3:F3", "Projections!B5:F5"), (ROWS["Revenue"], "Projections!C5:G5", "Projections!B5:F5"),
+    ([12.4, 13.15, 14.02, 15.3, 16.81], "Projections!B4:F4", "Projections!B5:F5"), ([12.4, 13.2, 14, 15.3, 16.8], "Projections!B4:F4", "Projections!B5:F5"),
+    ([410, 432, 455.5, 470, 498], "Projections!B8:F8", "Projections!B7:F7"), ([12_537_000, 13_287_000, 14_157_000, 15_437_000, 16_947_000], "Projections!B13:F13", "Projections!B14:F14"),
+    ([5] * 5, "Projections!B15:F15", "Projections!B16:F16"),
+], ids=["a column off", "words of the headings", "one column to the right", "in millions", "in millions, rounded", "without its sign", "figures written as text", "one figure all along"])
+def test_the_row_or_column_that_holds_them_all_is_named(vals, at, right, plan):
+    said = _by_hand(plan, [("Line", vals, at)])
+    assert len(said) == 1 and f"stand in {right}" in said[0], said
+
+
+def test_figures_that_stand_in_two_rows_get_no_place(plan):
+    said = _by_hand(plan, [("Revenue", ROWS["Revenue"], "Twice!B4:F4")])
+    assert len(said) == 1 and "stand in" not in said[0] and "Twice!B4:F4" in said[0], said
+
+
+def test_the_one_figure_that_differs_is_named_with_its_cell(plan):
+    said = _by_hand(plan, [("Revenue", (12_400_000, 13_150_000, 14_200_000, 15_300_000, 16_810_000), "Projections!B5:F5")])
+    assert len(said) == 1 and "14,200,000" in said[0] and "D5" in said[0] and "14,020,000" in said[0], said
+
+
+def test_a_column_of_figures_with_its_source_under_it_is_compared_too(plan):
+    b = K.Book()
+    ws = b.wb.create_sheet("Inputs")
+    for r, v in enumerate(ROWS["EBITDA"], 5):
+        ws.cell(r, 1, f"FY{2021 + r}")
+        ws.cell(r, 2, v)
+    ws["B4"] = "EBITDA"
+    b.cite(ws["B11"], b.source("Plan of the board", file=plan / "Plan.xlsx", cell="Projections!B5:F5"))
+    said = b.save(plan / "Out.xlsx")
+    assert len(said) == 1 and "EBITDA" in said[0] and "stand in Projections!B6:F6" in said[0], said
+
+
+def test_a_row_of_a_csv_and_a_sheet_that_is_not_there(plan):
+    said = _by_hand(plan, [("Revenue", (1240.5, 1315, 1402), "B4:D4")], "Plan.csv")
+    assert len(said) == 1 and "stand in B3:D3" in said[0], said
+    said = _by_hand(plan, [("Revenue", ROWS["Revenue"], "Projection!B5:F5")])
+    assert len(said) == 1 and "no sheet" in said[0], said
+
+
+@pytest.mark.parametrize("make", [_by_hand, _by_table])
+@pytest.mark.parametrize("vals, at", [
+    (ROWS["Revenue"], "Projections!B5:F5"), (ROWS["Revenue"], "'Projections'!$B$5:$F$5"), (ROWS["Interest"], "Projections!B8:F8"), (ROWS["Revenue"], "Down!B5:B9"), (ROWS["Revenue"], "Twice!B9:F9"),
+    ([12.4, 13.15, 14.02, 15.3, 16.81], "Projections!B5:F5"), ([12.4, 13.2, 14, 15.3, 16.8], "Projections!B5:F5"), ([410, 432, 455.5, 470, 498], "Projections!B7:F7"),
+    ([12_537_000, 13_287_000, 14_157_000, 15_437_000, 16_947_000], "Projections!B14:F14"), ([5.2, 5.3, 5.4, 5.5, 5.6], "Projections!B13:F13"),
+    (ROWS["Revenue"], "Projections!B11:F11"), (ROWS["Revenue"], "Projections!B4:E4"), (ROWS["Revenue"], "Projections!A4:F4"), (ROWS["Revenue"], "row 4"), (ROWS["Revenue"], "Projections!B4:F5"), (ROWS["Revenue"], "B4:F4"),
+    ([1.1, 1.2, 1.3, 1.4, 1.5], "Projections!B5:F5"), ([5, 5, 5, 5, 5], "Projections!B13:F13"), ([3, 71_680_000, 9, 8, 7], "Projections!B5:F5"),
+], ids=["the row", "with dollars", "with a nought", "a column of theirs", "one of two rows", "in millions", "rounded", "without the sign", "text", "as percent", "a sum never calculated", "fewer cells", "more cells",
+        "a line", "two rows", "no sheet named", "worked out of them", "a round figure for each year", "their sum among other figures"])
+def test_a_right_row_or_one_that_can_not_be_compared_raises_no_word(make, vals, at, plan):
+    assert make(plan, [("Line", vals, at)]) == []
+
+
+def test_two_sources_of_one_row_raise_no_word(plan):
+    """The second one is there for comparison: the figures are those of the first."""
+    b = K.Book()
+    ws = b.wb.create_sheet("Inputs")
+    for c, v in enumerate(("Revenue", *ROWS["Revenue"]), 1):
+        ws.cell(5, c, v)
+    for c, r in ((8, 5), (9, 6)):
+        b.cite(ws.cell(5, c), b.source("Plan of the board", file=plan / "Plan.xlsx", cell=f"Projections!B{r}:F{r}"))
+    assert b.save(plan / "Out.xlsx") == []
+
+
+def test_cells_joined_in_their_file_hold_what_the_first_one_shows(plan):
+    wb = Workbook()
+    ws = wb.active
+    ws["B4"], ws["D4"], ws["E4"] = 120, 150, 160
+    ws.merge_cells("B4:C4")
+    ws["B6"], ws["C6"], ws["D6"], ws["E6"] = 120, 120, 150, 160
+    wb.save(plan / "Joined.xlsx")
+    assert _by_hand(plan, [("Rent", (120, 120, 150, 160), "B4:E4")], "Joined.xlsx") == []
+
+
+@pytest.mark.parametrize("none", ["-", "n/a", "\u2013", None])
+def test_a_nought_is_what_a_dash_stands_for(none, plan):
+    wb = Workbook()
+    wb.active.append(["Grants", 120, none, 150, 160])
+    wb.save(plan / "Grants.xlsx")
+    assert _by_hand(plan, [("Grants", (120, 0, 150, 160), "B1:E1")], "Grants.xlsx") == []
+
+
+def test_rows_of_a_large_file_are_found_in_a_short_time(plan):
+    import time
+    wb = Workbook(write_only=True)
+    ws = wb.create_sheet("Data")
+    for r in range(1, 20001):
+        ws.append([r, r * 7 + 0.5, "x", r * 11 + 0.25, r * 3, r * 13 + 0.5])
+    wb.save(plan / "Large.xlsx")
+    t = time.monotonic()
+    said = _by_hand(plan, [(f"Line {r}", (r * 11 + 0.25, r * 3, r * 13 + 0.5), f"Data!D{r - 1}:F{r - 1}") for r in range(1001, 1061)], "Large.xlsx")
+    assert len(said) == 60 and all(f"stand in Data!D{r}:F{r}" in x for r, x in enumerate(said, 1001)) and time.monotonic() - t < 30, (time.monotonic() - t, said[:2])
