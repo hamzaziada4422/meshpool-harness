@@ -75,3 +75,27 @@ def test_a_formula_that_reads_the_unit_beside_it_is_in_the_unit_of_its_column(tm
 
 def test_the_figures_as_given_are_still_in_two_units(tmp_path):
     assert ("scale", "CAC!D11") in faults(told(tmp_path, costs("=SUM(B5:B10)")))
+
+
+# ---------------------------------------------------------------- a subtraction on a sheet called a check
+def targets(change="Change in EV", result=None):
+    w = rows(4, ("Target", "Currency", "As reported", "Database", "Synergies in the database figure"), ("Alder", "EUR", 34.2, 34.2, "=D5-C5"), ("Birch", "EUR", 18.6, 18.6, "=D6-C6"), ("Cedar", "USD", 21, 26.4, "=D7-C7"))
+    w |= rows(14, ("Target", "Multiple", "Price", "Implied EV used", "Implied EV on database", change, "Result" if result else None),
+              *[(n, m, 250, f"=C{q}*B{r}", f"=D{q}*B{r}-{less}" if less else f"=D{r}", f"=E{r}-D{r}", result and result.format(r=r)) for r, (n, q, m, less) in enumerate((("Alder", 5, 8.1, 1.38), ("Birch", 6, 7.4, 12.3), ("Cedar", 7, 7.9, 0)), 15)])
+    return book(EBITDA_check=w)
+
+
+def test_a_difference_is_no_check_because_the_sheet_is_called_one(tmp_path):
+    assert faults(told(tmp_path, targets())) == []
+
+
+@pytest.mark.parametrize("change, result", [("Check", None), ("Change in EV", '=IF(F{r}=0,"ok","look")'), ("Change in EV", '=IF(ABS(F{r})<0.01,"ok","look")')])
+def test_a_difference_that_the_sheet_wants_to_be_nil_is_a_check(change, result, tmp_path):
+    assert {("check_fails", "EBITDA check!F15"), ("check_fails", "EBITDA check!F16")} <= set(faults(told(tmp_path, targets(change, result))))
+
+
+def test_a_figure_inside_a_check_or_a_guard_is_no_check(tmp_path):
+    lines = [("Income", 100, 110, 121), ("Costs", 60, 62, 66), ("Free cash", "=B2-B3", "=C2-C3", "=D2-D3"), ("Share of income", "=IF(B4=0,0,B4/B2)", "=IF(C4=0,0,C4/C2)", "=IF(D4=0,0,D4/D2)")]
+    wb = book(Plan=rows(1, ("EUR", 2026, 2027, 2028), *lines), Checks=rows(1, ("Check", "Result"), ("Free cash adds up", "=ABS(SUM(Plan!B4:D4)-(SUM(Plan!B2:D2)-SUM(Plan!B3:D3)))<0.01"),
+              ("The last year", '=IF(ABS(Plan!D4-(Plan!D2-Plan!D3))<0.01,"ok","look")')))
+    assert faults(told(tmp_path, wb)) == []

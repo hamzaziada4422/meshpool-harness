@@ -663,14 +663,34 @@ def met(b: Book, x: Cell) -> bool:
 
 
 def is_gap(b: Book, x: Cell) -> bool:
-    """A check that shows the difference: =ROUND(C23-C30,3) under "Check", where 0 is what it hopes for."""
-    if x.tree is None or not x.num or not (W._has(b.name(x), W.CHECK) or W._has(x.sheet, W.CHECK) or b.named(x)[2] is not None and W._has(b.named(x)[2].text, W.CHECK)):
+    """A check that shows the difference: =ROUND(C23-C30,3) under "Check", where 0 is what it hopes for. The workbook says so at the figure itself; a sheet
+    called "EBITDA check" holds subtractions that are results (31 Dec 2026: synergies of 5.4 were told as a check that fails)."""
+    if x.tree is None or not x.num:
         return False
     t = x.tree
     while t[0] == "f" and t[1] in ("ROUND", "ABS", "INT", "TRUNC", "ROUNDDOWN", "ROUNDUP") and t[2]:
         t = t[2][0]
     ts = [s for s, n in terms(t) if any(m[0] == "r" for m in walk(n))]      # =B2/B3-1 is a growth rate, on a checks tab too
-    return any(s > 0 for s in ts) and any(s < 0 for s in ts) and not a_side(b, x)
+    if not (any(s > 0 for s in ts) and any(s < 0 for s in ts)) or a_side(b, x):
+        return False
+    return W._has(b.name(x), W.CHECK) or b.named(x)[2] is not None and W._has(b.named(x)[2].text, W.CHECK) or meant_nil(b, x)
+
+
+def meant_nil(b: Book, x: Cell) -> bool:
+    """The table is one of checks by the heading over the names of its rows, or a formula tests the cell itself, and nothing beside it, against 0 or a tolerance."""
+    if any(c < x.c and (h := b.header(x.sheet, x.r, c)) is not None and W._has(h.text, W.CHECK) for c, _ in b._line(x.sheet, x.r)[0]):
+        return True
+
+    def reads(tree) -> list:
+        return [m[1] == x.sheet and m[2] <= x.r <= m[4] and m[3] <= x.c <= m[5] for m in walk(tree) if m[0] == "r"]
+    for y in b.readers(x.key):
+        if y.key == x.key or y.tree is None:
+            continue
+        tests = [(n[1], one, other) for n in walk(y.tree) if n[0] == "o" and n[1] in ("=", "<>", "<", "<=", ">", ">=") for one, other in ((n[2], n[3]), (n[3], n[2])) if any(reads(one))]
+        if sum(reads(y.tree)) == len(tests) and any(                     # =IF(C5=0,0,B5/C5) keeps a division from failing, and tests nothing
+                all(reads(one)) and (other[0] == "n" and other[1] == 0 if how in ("=", "<>") else any(m[0] == "f" and m[1] == "ABS" for m in walk(one))) for how, one, other in tests):
+            return True
+    return False
 
 
 def a_side(b: Book, x: Cell) -> bool:

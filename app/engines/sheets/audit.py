@@ -440,7 +440,7 @@ class _Audit:
             if abs(x.v) <= max(0.011, 1e-6 * size):
                 continue
             line = [y for y in b.by_sheet[x.sheet][x.r].values() if y.key != x.key and y.num and shake.is_gap(b, y)]
-            out[x.key] = shake.is_gap(b, x) and bool(x.sheet in judged or W._has(b.name(x), _EVEN) or any(abs(y.v) <= 0.011 for y in line))
+            out[x.key] = shake.is_gap(b, x) and bool(x.sheet in judged or shake.meant_nil(b, x) or W._has(b.name(x), _EVEN) or any(abs(y.v) <= 0.011 for y in line))
         return out
 
     def plugs(self) -> None:
