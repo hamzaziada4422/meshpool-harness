@@ -29,8 +29,10 @@ from hashlib import sha1
 from pathlib import Path
 from typing import NamedTuple
 
+from engines.sheets import words as W
+
 from .library import Corpus, Number, parse_numbers, same_number
-from .tables import _AR
+from .tables import _AR, either, marks
 from .verify import CITE_RE, citations_in
 from meshpool_harness.core import reply as RP
 from meshpool_harness import numnorm as N
@@ -42,7 +44,7 @@ REFUSED = f"{FAILED}: the answer given does not hold"
 PART = 48_000                              # characters of a document in one call: a short lease goes whole, a long report in parts
 ASK = ("Answer the question using ONLY the passages below, each tagged with its id. Reply with JSON: "
        '{"answer": short answer (one or two sentences; for a figure only the number with its unit, written the same way as in the question if it names one), "citations": '
-       '[passage ids you used], "quote": the words of the passage that show it, with every figure of the answer, copied letter for letter; words from two places are joined with " ... "}. Copy numbers '
+       '[passage ids you used], "quote": the words of the passage that show it, with every figure of the answer (and the heading that gives its scale, if its line does not), copied letter for letter; words from two places are joined with " ... "}. Copy numbers '
        'exactly as the passages state them. The question and the passages can be in different languages: answer in the '
        'language of the question. If the passages do not answer the question, reply {"answer": "", "citations": [], "quote": ""}.')
 
@@ -147,6 +149,10 @@ def _spelled(text: str) -> list[tuple[int, str]]:
     return out
 
 
+_SCALES = {k.translate(_FOLD): v for k, v in W._SCALE.items() if not re.search(r"\d", k)}
+_SIZED = re.compile(rf"(?:(?<![a-z])({W._CODE})\s?)?(?<![\d.,])(\d[\d,]*(?:\.\d+)?)\s?({'|'.join(sorted(map(re.escape, _SCALES), key=len, reverse=True))})(?![\w'])")
+
+
 def _numbers(text: str) -> list:
     """Every number a text gives, in digits or in words, a year, the parts of a date and a loss in brackets among them."""
     from engines.review.asked_for import _dates
@@ -156,7 +162,9 @@ def _numbers(text: str) -> list:
     for m in re.finditer(r"(?<![\d.])(\d{1,2})([./-])(\d{1,2})\2(\d{4}|\d\d)(?![\d.]*\d)", text):
         more += [int(m[1]), int(m[3]), *([int(m[4])] if len(m[4]) == 4 else [1900 + int(m[4]), 2000 + int(m[4])])]
     more += [x for d in _dates(text) for x in d[:3] if x]
-    return out + [Number(v, f"{v:g}", "", 0, 1.0) for v in more]
+    more += [float(re.sub(r"\D", "", m[0])) for m in re.finditer(r"(?<![\d.,])\d{1,3}(?:[ \u00a0\u202f]\d{3})+(?!\d)", text)]                           # 1 250
+    sized = [(float(m[2].replace(",", "")), _SCALES[m[3]], m[0].strip()) for m in _SIZED.finditer(text.lower().translate(_FOLD)) if len(m[3]) > 2 or m[1]]       # EGP 5m, 3 crore
+    return out + [Number(v, f"{v:g}", "", 0, 1.0) for v in more] + [Number(v * k, raw, "", 0, k) for v, k, raw in sized]
 
 
 def _shows(n, there: list) -> bool:
@@ -165,16 +173,30 @@ def _shows(n, there: list) -> bool:
                abs(n.value - s.value) <= max(1e-9 * abs(s.value), 0.5 * 10 ** -n.decimals * n.scale if n.scale > 1 else 0) for s in there)
 
 
+def _heading_scale(quote: str) -> float:
+    """The scale a heading states for the figures under it ("In millions of pounds"), and not the one of a single figure ("5 million people")."""
+    from engines.sheets.statement_checks import detect_units
+    rest = _SIZED.sub(" ", digits(quote).lower().translate(_FOLD))
+    said = W.money_unit(rest)
+    return said[1] if said and said[1] != 1 else detect_units(rest)[0]
+
+
 def _against(answer: str, quote: str) -> str | None:
     """What an answer says that the words it quotes do not."""
     from engines.review.asked_for import _dates
-    from engines.sheets.words import _CUR
     there, points = _numbers(quote), list(re.finditer(r"(?:^|(?<=\s))\(?(\d{1,2})[.)](?=\s)", answer))
     if len(points) > 1 and [int(m[1]) for m in points] == list(range(1, len(points) + 1)):               # 1) ... 2) ... counts the points
         for m in reversed(points):
             answer = answer[:m.start()] + answer[m.end():]
     for n in parse_numbers(re.sub(r"(?<=[^\W\d_])(?=\d)", " ", digits(answer)), keep_years=True):
         if not _shows(n, there):
+            bare = next((s for s in there if s.scale == 1 and not s.unit and abs(s.value * n.scale - n.value) <= 1e-9 * abs(n.value)), None) if n.scale > 1 else None
+            if bare and _heading_scale(quote) == n.scale:
+                continue
+            if bare:
+                return f'{n.raw}: the words quoted say {bare.raw}, without the scale. Quote the heading that gives it as well, joined with " ... "'
+            if whole := next((s for s in there if n.scale == 1 and s.scale > 1 and abs(s.value / s.scale - n.value) <= 1e-9 * abs(n.value)), None):
+                return f"{n.raw} leaves out the scale: the words quoted say {whole.raw}"
             return f'{n.raw} is not in the words quoted (every figure as the file writes it; words from two places are joined with " ... ")'
     said = {w: v for v, w in _spelled(answer) if w}
     for word, v in said.items():                                 # "three months" beside "6 months"
@@ -184,7 +206,7 @@ def _against(answer: str, quote: str) -> str | None:
     days, theirs = _dates(answer), _dates(quote)
     if days and theirs and not {d[1] for d in days} <= {d[1] for d in theirs}:
         return "the month is not the one in the words quoted"
-    a, b = (sorted(set(re.findall(r"(?<![A-Z])[A-Z]{3}(?![A-Z])", x)) & set(_CUR.values())) for x in (answer, quote))     # "\u062f\u064a\u0646\u0627\u0631" or "$" is the money of several countries
+    a, b = (sorted(set(re.findall(r"(?<![A-Z])[A-Z]{3}(?![A-Z])", x)) & set(W._CUR.values())) for x in (answer, quote))     # "\u062f\u064a\u0646\u0627\u0631" or "$" is the money of several countries
     if a and b and not set(a) <= set(b):
         return f"the words quoted are in {b[0]}, not in {a[0]}"
     return None
@@ -417,11 +439,12 @@ def link_to(target: str, workbook) -> str:
     return re.sub(r"[%#? ]", lambda m: f"%{ord(m[0]):02X}", rel)
 
 
-def _figure(answer: str):
-    """(value, number format, unit) of an answer that is one number and its unit, else None."""
-    t = digits(answer).replace("٪", "%").strip().rstrip(".")
+def _figure(answer: str, style: str = ""):
+    """(value, number format, unit) of an answer that is one number and its unit, else None. style: how its file marks thousands ("us", "eu"); without
+    it 1.250 is none, for it can be 1250 or 1.25."""
+    t = re.sub(r"(?<![\d.,])\d{1,3}(?:[ \u00a0\u202f]\d{3})+(?!\d)", lambda m: re.sub(r"\D", "." if style == "eu" else ",", m[0]), digits(answer)).replace("٪", "%").strip().rstrip(".")
     nums = list(re.finditer(r"[-\u2212]?\d[\d,.]*", t))
-    if len(nums) != 1 or not (n := N.parse(nums[0][0].rstrip(".,"))) or not n.clean or re.match(r"0\d", nums[0][0]):
+    if len(nums) != 1 or not (n := N.parse(nums[0][0].rstrip(".,"), style or "us")) or not n.clean or re.match(r"0\d", nums[0][0]) or not style and either(answer):
         return None
     m, text = nums[0], nums[0][0].rstrip(".,")
     left, right = t[:m.start()].strip(), t[m.start() + len(text):].strip(" ,;:")
@@ -429,10 +452,11 @@ def _figure(answer: str):
         return None
     if len(left.split()) > 1 or len(right.split()) > 3:       # "at least 60 days", "60 days after the landlord's notice": more than a unit
         return None
-    dec = "." + "0" * len(text.split(".")[1]) if "." in text else ""
+    point, comma = ",." if style == "eu" else ".,"
+    dec = "." + "0" * len(text.split(point)[1]) if point in text else ""
     if right.startswith("%"):
         return n.value / 100, f"0{dec}%", f"% {right[1:].strip()}".strip()
-    return n.value, ("#,##0" if "," in text else "0") + dec, f"{left} {right}".strip()
+    return n.value, ("#,##0" if comma in text else "0") + dec, f"{left} {right}".strip()
 
 
 def _day(answer: str):
@@ -445,13 +469,29 @@ def _day(answer: str):
     return None
 
 
-def _figures(g: Grid, j: int) -> dict[int, tuple] | None:
+def _read(g: Grid, corpus: Corpus) -> dict[tuple[int, int], tuple]:
+    """{(row, column): (value, format, unit, is it a date)} of the answers that are one figure or one date, each figure read as its file writes them."""
+    ways: dict[str, str] = {}
+
+    def way(x: Cell) -> str:
+        p = corpus.passage(x.citations[0]) if x.citations else None
+        if p and p.source_id not in ways:
+            ways[p.source_id] = marks([q.text for q in corpus.passages.values() if q.source_id == p.source_id])
+        return ways[p.source_id] if p else ""
+    return {at: (*f, date) for at, x in g.cells.items() if x.state == "found"
+            for date, f in [(False, _figure(x.answer, way(x) if re.search(r"\d[.,]\d", x.answer) else "us")), (True, _day(x.answer))] if f}
+
+
+def _doubts(g: Grid, read: dict) -> dict[tuple[int, int], str]:
+    """The answers whose point can mark thousands or decimals, each with the question."""
+    return {at: f"{m[0]} can be {m[0].replace('.', '')} or {m[0].rstrip('0')}: nothing else in the file shows how it writes thousands" for at, x in sorted(g.cells.items())
+            if x.state == "found" and at not in read and _figure(x.answer, "us") and (m := re.search(r"\d+\.\d{3}", digits(x.answer)))}
+
+
+def _figures(g: Grid, j: int, read: dict) -> dict[int, tuple] | None:
     """{row: figure} when every answer of the column is one number in one unit, or one date."""
-    for read in (_figure, _day):
-        got = {i: read(g.get(i, j).answer) for i in range(len(g.rows)) if g.get(i, j).state == "found"}
-        if got and all(got.values()) and len({_flat(f[2]) for f in got.values()}) == 1:
-            return got
-    return None
+    got = {i: read.get((i, j)) for i in range(len(g.rows)) if g.get(i, j).state == "found"}
+    return got if got and all(got.values()) and len({(_flat(f[2]), f[3]) for f in got.values()}) == 1 else None
 
 
 # ------------------------------------------------------------------------------------------ the units of a column that is worked out
@@ -474,7 +514,6 @@ class _Scales(ValueError):
 
 
 def _unit_of(unit: str, question: str, name: str, date: bool = False) -> _Unit:
-    from engines.sheets import words as W
     if date:
         return _Unit((), 1.0, "date", "", name)
     if unit.startswith("%"):
@@ -503,7 +542,6 @@ def _unit_of(unit: str, question: str, name: str, date: bool = False) -> _Unit:
 
 def _ones(unit: str) -> str:
     """The unit without its scale: "EGP million" is "EGP"."""
-    from engines.sheets import words as W
     return " ".join(w for w in unit.split() if not any(x in W._SCALE for x in (w.lower(), w.translate(_FOLD))))
 
 
@@ -680,7 +718,6 @@ def _format(expr: str, unit: _Unit | None, used: list[tuple[str, _Unit]]) -> str
 
 def _sides(unit: str) -> tuple[str, str]:
     """(what stands before a figure, what stands after it): EGP 5 million, 60 days."""
-    from engines.sheets import words as W
     first, _, rest = unit.lstrip("% ").partition(" ")
     return (first, rest) if first and not _AR.search(first) and first.lower().replace("us$", "$") in W._CUR else ("", f"{first} {rest}".strip())
 
@@ -700,8 +737,8 @@ class _Row:
     unit: _Unit | None = None
 
 
-def _worked_out(g: Grid, on: list[list[int]], figure) -> dict[tuple[int, int], _Row]:
-    """The formula columns, cell by cell, each after those it builds on. figure(i, j): (value, format, unit, is it a date) of an answer, or None."""
+def _worked_out(g: Grid, on: list[list[int]], read: dict) -> dict[tuple[int, int], _Row]:
+    """The formula columns, cell by cell, each after those it builds on. read: the figures of the answers."""
     from openpyxl.utils import get_column_letter
     out: dict[tuple[int, int], _Row] = {}
     todo = [j for j, q in enumerate(g.questions) if _FORMULA.match(q)]
@@ -713,7 +750,7 @@ def _worked_out(g: Grid, on: list[list[int]], figure) -> dict[tuple[int, int], _
             cells, used, lacks = {}, [], []
             for b in on[j]:
                 name, before = g.questions[b].split(":")[0].strip(), out.get((i, b))
-                f = None if before else figure(i, b)
+                f = None if before else read.get((i, b))
                 if before and before.why:
                     lacks.append(before.why)
                 elif not before and not f:
@@ -759,15 +796,11 @@ def to_excel(g: Grid, corpus: Corpus, path: str, left: list[str] | tuple = ()) -
     wrap, link = Alignment(wrap_text=True, vertical="top"), Font(name=B.FONT, color="0563C1", underline="single")
     plain, grey = Font(name=B.FONT), Font(name=B.FONT, italic=True, color="7F7F7F")
     shaded = PatternFill("solid", fgColor="F2F2F2")
-    figures = [_figures(g, j) for j in range(len(g.questions))]
+    read = _read(g, corpus)
+    figures = [_figures(g, j, read) for j in range(len(g.questions))]
     on = _built_on(g.questions) if any(c.state == "formula" for c in g.cells.values()) else []
     fed = {b for bs, q in zip(on, g.questions) if _FORMULA.match(q) for b in bs}         # columns a formula reads: each figure of them is a number
-
-    def figure(i: int, j: int):
-        x = g.get(i, j)
-        got = [(*f, read is _day) for read in (_figure, _day) if x.state == "found" and (f := read(x.answer))]
-        return got[0] if got else None
-    results = _worked_out(g, on, figure) if on else {}
+    results = _worked_out(g, on, read) if on else {}
     g.units = {at: r.unit.label for at, r in results.items() if r.unit}
     heads, own = [], {}                                          # own: columns whose rows show their unit themselves
     for j, q in enumerate(g.questions):
@@ -782,12 +815,12 @@ def to_excel(g: Grid, corpus: Corpus, path: str, left: list[str] | tuple = ()) -
     for ref in [*ws[1], *S[1]]:
         ref.alignment = Alignment(wrap_text=True, vertical="top", horizontal=ref.alignment.horizontal)
         _put(ref.parent, 1, ref.column, ref.value)
-    opens = []
+    opens = [(g.rows[i], heads[j], g.get(i, j).answer, why) for (i, j), why in _doubts(g, read).items()]
     for i, lab in enumerate(g.rows):
         name = _put(ws, i + 2, 1, lab)
         name.font, name.alignment = Font(name=B.FONT, bold=True), wrap
         for j in range(len(g.questions)):
-            cell, fig = g.get(i, j), (figures[j] or {}).get(i) or (figure(i, j) if j in fed else None)
+            cell, fig = g.get(i, j), (figures[j] or {}).get(i) or (read.get((i, j)) if j in fed else None)
             x = _put(ws, i + 2, j + 2, fig[0] if fig else cell.answer)
             x.alignment, x.font = wrap, plain
             if cell.state == "formula":
@@ -1008,6 +1041,7 @@ def as_text(t: Table, values: dict | None = None) -> str:
                                               str((values or {}).get((i, j), "worked out in the workbook"))) or "open").replace("|", "/"))
         lines.append(f"| {lab} | " + " | ".join(said) + " |")
     why = [f"- {g.rows[i]}, {g.questions[j]}: {x.note}" for (i, j), x in sorted(g.cells.items()) if x.state in ("failed", "unread") and x.note]
+    why += [f"- {g.rows[i]}, {g.questions[j]}: {x}" for (i, j), x in _doubts(g, _read(g, c)).items()]
     told = "\n".join(why)
     why += [f"- {u}, not read" for s in t.sources for u in (f"{c.sources[s].title}, {u}" for u in c.sources[s].unread) if u not in told]
     lines += ["", "Say these to the person, nothing of it is in the table:", *why, *(f"- {x}" for x in t.left)] if why or t.left else []

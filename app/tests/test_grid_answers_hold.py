@@ -113,3 +113,38 @@ def test_a_page_without_the_words_is_said(tmp_path):
     D.pdf(tmp_path / "L.pdf", TWICE)
     text = _sent(tmp_path, "L.pdf", "Monthly rent", "EGP 12,000", "The monthly rent is EGP 12,000", 2)
     assert "EGP 12,000 (page 1)" in text and "page 1, not on page 2" in text, text
+
+
+# ------------------------------------------------------------------------------------------------- how a right figure can be written
+MILLIONS = {"S1.p1": "Income statement\nIn millions of pounds\n| Sales | 200 | 180 |\n| Profit | 1 250 | 20 |\nTotal output was ٣٫٢٥ مليون طن and the prize was USD 640 million or EGP 5m, ٣ آلاف."}
+
+
+@pytest.mark.parametrize("answer, quote", [("GBP 200 million", "In millions of pounds ... | Sales | 200 |"), ("1,250", "Profit | 1 250"), ("1 250", "Profit | 1 250"), ("3.25 million tonnes", "٣٫٢٥ مليون طن"),
+                                           ("EGP 5 million", "EGP 5m"), ("3 thousand", "٣ آلاف"), ("USD 640 million", "USD 640 million")])
+def test_a_right_figure_is_taken_however_it_is_written(answer, quote):
+    cell = G.judged(answer, ["S1.p1"], MILLIONS, quote)
+    assert cell.ok, cell
+
+
+@pytest.mark.parametrize("answer, quote, said", [("640", "the prize was USD 640 million", "leaves out"), ("GBP 200 million", "| Sales | 200 |", "heading"), ("GBP 200 thousand", "In millions of pounds ... | Sales | 200 |", "heading"),
+                                                 ("GBP 210 million", "In millions of pounds ... | Sales | 200 |", "210")])
+def test_a_figure_with_a_wrong_or_missing_scale_is_refused_and_told_why(answer, quote, said):
+    cell = G.judged(answer, ["S1.p1"], MILLIONS, quote)
+    assert cell.state == "failed" and said in cell.note, cell
+
+
+# -------------------------------------------------------------------------------------------------- a point that marks thousands, or not
+@pytest.mark.parametrize("more, value", [("Die Kaution ist EUR 1.250.000.", 1250), ("Die Miete steigt um 2,5 %.", 1250), ("The deposit is EUR 24,000.", 1.25), ("The rent grows by 2.5% a year.", 1.25), ("", None)])
+def test_one_point_and_three_digits_is_read_as_the_file_writes_its_figures(more, value, tmp_path):
+    D.word(tmp_path / "A.docx", OTHER, f"Die Miete ist EUR 1.250 im Monat. {more}", OTHER)
+    text = _sent(tmp_path, "A.docx", "Rent", "EUR 1.250", "Die Miete ist EUR 1.250", save_as="o.xlsx")
+    wb = load_workbook(tmp_path / "o.xlsx")
+    assert wb["Grid"]["B2"].value == (value or "EUR 1.250"), text
+    assert ("Open points" in wb.sheetnames and "1250" in D.words_of(wb["Open points"]) and "1250" in text) == (value is None), text
+
+
+@pytest.mark.parametrize("answer, value", [("EUR 1.250,50", 1250.5), ("12,5 %", 0.125), ("EUR 1.250.000", 1250000)])
+def test_a_figure_of_a_file_with_decimal_commas_is_a_figure(answer, value, tmp_path):
+    D.word(tmp_path / "A.docx", OTHER, f"Der Wert ist {answer} im Jahr, die Kaution EUR 2.400,00.", OTHER)
+    _sent(tmp_path, "A.docx", "Wert", answer, f"Der Wert ist {answer}", save_as="o.xlsx")
+    assert load_workbook(tmp_path / "o.xlsx")["Grid"]["B2"].value == value

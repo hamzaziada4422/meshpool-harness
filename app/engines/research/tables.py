@@ -18,6 +18,38 @@ _AR = re.compile("[\u0620-\u065f\u066e-\u06d3\u0750-\u077f\ufb50-\ufdff\ufe70-\u
 _EAST = re.compile("[\u0660-\u0669\u06f0-\u06f9]")
 
 
+# --------------------------------------------------------------------------- what a point and a comma mean in a file's figures
+_EITHER = re.compile(r"[1-9]\d{0,2}\.\d{3}")                      # 1.250: a thousand and more, or one and a quarter
+_EU = re.compile(r"\d{1,3}(?:\.\d{3}){2,}(?:,\d+)?|\d{1,3}\.\d{3},\d+")
+_US = re.compile(r"\d{1,3}(?:,\d{3})+(?:\.\d+)?")
+
+
+def either(t: str) -> bool:
+    """Whether a printed figure can be read both ways. The Arabic marks say which is meant."""
+    return bool(_EITHER.fullmatch(re.sub(r"[^\d.,\u066b\u066c]", "", t.translate(N._DIGITS)).strip(".,")))
+
+
+def marks(texts, cells: bool = False) -> str:
+    """"eu" (1.234,5) or "us" (1,234.5), as these texts write their figures; "" when nothing tells it. cells: they are the cells of a table, where
+    each number is a figure; in running text 4.2 can be a clause, so only thousands, percentages and amounts of two decimals count."""
+    votes = {"eu": 0, "us": 0}
+    for t in texts:
+        votes["us"] += len(re.findall(r"\d[\u066b\u066c]\d", t))
+        t = t.translate(N._DIGITS)
+        for m in re.finditer(r"(?<![\w.,\u066b\u066c])\d(?:[\d.,]*\d)?(?![\d\u066b\u066c]|[./]\d)", t):
+            x, after = m[0], t[m.end():m.end() + 2]
+            if _EU.fullmatch(x):
+                votes["eu"] += 1
+            elif _US.fullmatch(x):
+                votes["us"] += 1
+            elif d := re.fullmatch(r"\d+([.,])(\d+)", x):
+                sure = len(d[2]) != 3 or x[0] == "0" and d[1] == "." or len(x) > 7 and d[1] == "."
+                if sure and (cells or "%" in after or len(d[2]) == 2 and re.search(r"(?:[$\u20ac\u00a3]|\b[A-Z]{3}) ?$", t[max(0, m.start() - 5):m.start()])):
+                    votes["eu" if d[1] == "," else "us"] += 1
+    a, b = votes["eu"], votes["us"]
+    return "eu" if a > 3 * b else "us" if b > 3 * a else ""
+
+
 # ------------------------------------------------------------------------------------------- the words of a PDF page
 class Word:
     """One word or number of a page as it is read, with its box (points, y down from the top of the page)."""
