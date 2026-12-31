@@ -409,6 +409,10 @@ class _Audit:
         bad = set(keys)
         for k in keys:
             x = b.cells[k]
+            if why := self._owned(x):
+                shown = f"this check shows a difference of {show(abs(x.v))}" if k in off else f"this check says {str(x.v).upper()}"
+                self.say("check_fails", "check that fails", [k], shown, f"The workbook says why: {why}", "Does the reader know?", "question", unknown="the workbook reports it itself")
+                continue
             behind = [y.key for y in b.reads(x) if y.key != k]
             if any(q in bad for q in behind) or x.f is None and any(True for q in keys if q != k):
                 continue
@@ -422,6 +426,19 @@ class _Audit:
                          unknown="which figure is off isn't known, so the effect isn't known either")
             else:
                 self.say("limit_missed", "limit that is missed", [k], said, "The figures miss a limit or a target of the workbook. That is a result and no slip", "Does the reader know?", "question", unknown="nothing is wrong with the figure")
+
+    def _owned(self, x: Cell) -> str:
+        """What the workbook itself says of a check that fails: a comment on a cell of its row, or words typed to the right of it in a column that has none
+        beside a check that holds. A column with words in every row describes the checks and explains none of them."""
+        b, row = self.b, self.b.by_sheet[x.sheet][x.r]
+        ws = self.seen.wb[x.sheet]
+        note = next((" ".join(str(c.comment.text).split()) for y in row.values() if (c := ws.cell(y.r, y.c)).comment is not None and str(c.comment.text or "").strip()), "")
+        for c, y in sorted(row.items()) if not note else ():
+            if c > x.c and y.f is None and isinstance(y.v, str) and len(y.v.split()) >= 3 and any(
+                    c not in q and (z := q.get(x.c)) is not None and z.tree is not None and shake._bare_shape(z) == shake._bare_shape(x) for q in b.by_sheet[x.sheet].values()):
+                note = y.v.strip()
+                break
+        return f"'{note[:120]}'" if note else ""
 
     def _counts(self, k: tuple) -> bool:
         """How many checks fail, or how many pass: =COUNTIF(E2:E9,"look") is 0 when all is well, and a sum of eight 1s is 8."""

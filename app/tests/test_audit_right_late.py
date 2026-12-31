@@ -99,3 +99,27 @@ def test_a_figure_inside_a_check_or_a_guard_is_no_check(tmp_path):
     wb = book(Plan=rows(1, ("EUR", 2026, 2027, 2028), *lines), Checks=rows(1, ("Check", "Result"), ("Free cash adds up", "=ABS(SUM(Plan!B4:D4)-(SUM(Plan!B2:D2)-SUM(Plan!B3:D3)))<0.01"),
               ("The last year", '=IF(ABS(Plan!D4-(Plan!D2-Plan!D3))<0.01,"ok","look")')))
     assert faults(told(tmp_path, wb)) == []
+
+
+# ---------------------------------------------------------------- a check that fails and that the workbook speaks of
+def reconciliation(note=None, comment=False):
+    lines = [("Bank", 100, 100), ("Stock", 250, 262), ("Customers", 80, 80)]
+    w = rows(1, ("Check", "Ledger", "Count", "Difference", "Result"), *[(n, a, c, f"=B{r}-C{r}", f'=IF(ABS(D{r})<0.01,"ok","look")') for r, (n, a, c) in enumerate(lines, 2)])
+    wb = book(Checks=w | (note or {}))
+    if comment:
+        wb["Checks"]["D3"].comment = Comment("Twelve items were found on 3 January and are booked then.", "A. Clerk")
+    return wb
+
+
+@pytest.mark.parametrize("how", [{"note": {"F3": "Twelve items were found on 3 January"}}, {"comment": True}])
+def test_a_failing_check_that_the_file_explains_is_told_as_it_is(how, tmp_path):
+    p = tmp_path / "b.xlsx"
+    reconciliation(**how).save(p)
+    got = [f for f in audit.report(str(p))["findings"] if f["rule"] == "check_fails"]
+    assert [(f["where"], f["level"]) for f in got] == [("Checks!D3", "question")], got
+    assert "12" in got[0]["message"] and "Twelve items were found" in got[0]["message"] and "Find the figure" not in got[0]["message"], got
+
+
+@pytest.mark.parametrize("note", [{}, {f"F{r}": "What the ledger says against what was counted" for r in (2, 3, 4)}])
+def test_a_failing_check_that_nothing_explains_is_a_fault(note, tmp_path):
+    assert ("check_fails", "Checks!D3") in faults(told(tmp_path, reconciliation(note)))
