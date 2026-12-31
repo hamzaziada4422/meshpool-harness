@@ -9,6 +9,7 @@ date, so that a preview doesn't show the old ones. A formula, a label or a stray
 from __future__ import annotations
 
 import datetime as _dt
+import math
 import os
 import re
 import zipfile
@@ -17,7 +18,7 @@ from types import SimpleNamespace
 from xml.sax.saxutils import escape
 
 from openpyxl import load_workbook
-from openpyxl.cell.cell import MergedCell
+from openpyxl.cell.cell import ILLEGAL_CHARACTERS_RE, MergedCell
 from openpyxl.utils.cell import coordinate_to_tuple
 
 from engines.sheets import words as W
@@ -209,12 +210,23 @@ class Template:
         if offers:
             hit = next((o for o in offers if o.casefold() == str(value).strip().casefold()), None)
             return (k, N.parse(hit).value if N.looks_like_number(hit) and not isinstance(value, str) else hit, "") if hit is not None else (None, None, f"its dropdown offers only {', '.join(offers[:12])}")
-        if isinstance(value, str) and (here.get("period") or "value" in here and not isinstance(here["value"], str) or here.get("format", "General") not in ("General", "@")):
+        if isinstance(value, float) and not math.isfinite(value):
+            return None, None, f"{value} is no figure: give it as a plain number"
+        if isinstance(value, str) and (here.get("period") or "value" in here and not isinstance(here["value"], str) or here.get("format", "General") not in ("General", "@")
+                                       or here.get("blank") and here.get("format") != "@" and self.b.is_read(k) and N.looks_like_number(value) and not re.match(r"0\d", value.strip())):
             num = N.parse(value)
-            if num is None:
-                return None, None, f"a figure belongs there, not \"{value[:40]}\""
+            if num is None or num.dash:
+                return None, None, f"a figure belongs there, not \"{value[:40]}\"" + ("; if it is nil, give 0" if num is not None else "")
+            if two_ways(value):
+                return None, None, f"\"{value[:40]}\" can be read as more than one figure: give it as a plain number, without marks for thousands"
             value = num.value / 100 if num.percent else num.value
         return k, value, ""
+
+
+def two_ways(text: str) -> bool:
+    """Whether a figure written out has another value where a comma marks the decimals: 1.250,50 and 1.250. Thousands with commas are read as such."""
+    num, t = N.parse(text), re.sub(r"[^\d.,]", "", N.digits(text))
+    return num is not None and (not num.clean or "," in t and not re.fullmatch(r"\d{1,3}(,\d{3})+(\.\d+)?", t) or not num.percent and re.fullmatch(r"[1-9]\d{0,2}\.\d{3}", t) is not None)
 
 
 def read(path) -> dict:
@@ -446,7 +458,7 @@ def _stored(v, since_1904: bool = False) -> tuple:
         from openpyxl.utils.datetime import CALENDAR_MAC_1904, CALENDAR_WINDOWS_1900, to_excel
         s = to_excel(v, CALENDAR_MAC_1904 if since_1904 else CALENDAR_WINDOWS_1900)
         return "n", repr(int(s) if s == int(s) else float(s))
-    return "s", str(v)
+    return "s", ILLEGAL_CHARACTERS_RE.sub(" ", str(v))         # one page break in a cell, and Excel can't open the file
 
 
 def _put(path, put: dict, out, b: Book) -> None:

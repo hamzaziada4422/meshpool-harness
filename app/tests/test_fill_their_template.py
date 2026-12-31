@@ -278,3 +278,46 @@ def test_a_first_line_that_rises_is_a_line_and_no_heading(tmp_path):
     assert [x["cell"] for x in F.read(src)["fill"]] == ["Report!B2", "Report!C2", "Report!D2"]
     F.write(src, {"Report!C2": 115}, str(tmp_path / "out.xlsx"))
     assert load_workbook(tmp_path / "out.xlsx")["Report"]["C2"].value == 115
+
+
+# ------------------------------------------------------------------------------------------------ figures given as words
+@pytest.mark.parametrize("said", ["1.250,50", "1.250", "12,5", "1.234.567", "1,234,56.7", "-1.250", "n/a", "-", float("nan"), float("inf")])
+def test_a_figure_that_can_be_read_two_ways_is_asked_for_again(said, tmp_path):
+    """31 Dec 2026: "1.250,50" went into the plan as 1.2505 and was counted as placed; a NaN left a file that Excel can't open."""
+    from engines.sheets import fill_in as F
+    got = F.write(template(tmp_path / "t.xlsx"), {"Plan!C4": said, "Plan!D4": 5}, str(tmp_path / "out.xlsx"), check=False)
+    assert got["placed"] == ["Plan!D4"] and got["not_placed"][0]["cell"] == "Plan!C4" and re.search("plain number|figure belongs", got["not_placed"][0]["why"]), got
+    assert load_workbook(tmp_path / "out.xlsx")["Plan"]["C4"].value is None
+
+
+@pytest.mark.parametrize("said, value", [("1250.50", 1250.5), ("1,250", 1250), ("1,250.5", 1250.5), ("(1,250)", -1250), ("0.125", 0.125), ("12.5", 12.5), ("1,234,567", 1234567), ("22.125%", 0.22125), ("١٬٢٥٠٫٥", 1250.5), (1.25, 1.25)])
+def test_a_plain_figure_goes_in_as_it_is(said, value, tmp_path):
+    from engines.sheets import fill_in as F
+    got = F.write(template(tmp_path / "t.xlsx"), {"Plan!C4": said}, str(tmp_path / "out.xlsx"), check=False)
+    assert got["not_placed"] == [] and load_workbook(tmp_path / "out.xlsx")["Plan"]["C4"].value == value
+
+
+def test_words_with_a_page_break_leave_a_file_that_opens(tmp_path):
+    from engines.sheets import fill_in as F
+    src = _saved(tmp_path / "t.xlsx", [["Input", "Value", "Source"], ["Rent", 1200, None], ["Result", "=B2"]])
+    F.write(src, {"Report!B2": 1300}, str(tmp_path / "a.xlsx"), sources={"Report!B2": "Lease,\x0c page 2"}, check=False)
+    assert load_workbook(tmp_path / "a.xlsx")["Report"]["C2"].value.replace(" ", "") == "Lease,page2"
+
+
+@pytest.mark.parametrize("said, value", [("1.250,50", 100), ("12,5", 100), ("1,250", 1250), ("1,000 * 1.06", 1060), ("2400 * 1.060", 2544), ("12%", 0.12)])
+def test_a_plan_for_an_example_reads_figures_the_same_way(said, value, tmp_path):
+    from engines.sheets import follow as FO
+    src = _saved(tmp_path / "t.xlsx", [["Input", "Value"], ["Rent", 100], ["Result", "=B2"]])
+    got = FO.fill(src, {"inputs": {"Report!B2": said}}, str(tmp_path / "a.xlsx"))
+    assert load_workbook(tmp_path / "a.xlsx")["Report"]["B2"].value == value and bool(got["unknown"]) == (value == 100), got
+
+
+def test_a_figure_given_as_words_is_a_figure_where_a_formula_works_with_it(tmp_path):
+    from engines.sheets import fill_in as F
+    wb = load_workbook(_saved(tmp_path / "t.xlsx", [["Price", None], ["Units", 10], ["Sales", "=B1*B2"], ["Account number", None]]))
+    for at in ("B1", "B4"):
+        wb["Report"][at].fill = PatternFill("solid", fgColor="FFF9DB")
+    wb.save(tmp_path / "t.xlsx")
+    F.write(str(tmp_path / "t.xlsx"), {"Report!B1": "1,250", "Report!B4": "0012345"}, str(tmp_path / "a.xlsx"), check=False)
+    ws = load_workbook(tmp_path / "a.xlsx")["Report"]
+    assert ws["B1"].value == 1250 and ws["B4"].value == "0012345"
