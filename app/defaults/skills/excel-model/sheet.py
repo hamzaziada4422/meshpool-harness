@@ -428,8 +428,13 @@ class Table:
 
 
 class Sheet:
-    def __init__(self, book, ws, title, under):
-        self.book, self.ws, self.row, self.tables, self.wide, self.named, self.firm = book, ws, 1, [], {}, {}, ()
+    def __init__(self, book, ws, title="", under=""):
+        self.book, self.ws, self.row, self.tables, self.wide, self.named, self.firm, self.long = book, ws, 1, [], {}, {}, (), []
+        if title:
+            self.begin(title, under)
+
+    def begin(self, title, under=""):
+        """The message in large letters and, under it, what it is, the unit and the date."""
         self._say(title, 14, True)
         if under:
             self._say(under)
@@ -530,7 +535,7 @@ class Sheet:
         c = self.ws.cell(self.row, 1)
         _words(c, text)
         c.font, c.alignment = self._font(size, bold), self._side()
-        self.long = getattr(self, "long", []) + [c]
+        self.long.append(c)
         self.row += 1
 
     def note(self, *lines, head=""):
@@ -725,6 +730,8 @@ class Sheet:
         for t in self.tables:
             for row in self.ws.iter_rows(min_row=t.first, max_row=t.last + bool(t.total), max_col=len(t.header)):
                 for c, x in enumerate(row):
+                    if isinstance(x.value, str) and x.data_type != "f" and c == len(t.header) - 1 and not x.alignment.wrap_text and x.alignment.horizontal == ("right" if self.book.rtl else "left"):
+                        continue                                               # words that may run over the empty cells beside the table
                     if x.data_type != "f":
                         need = len(_shown(_said(x.value), x.number_format)) + 2.5
                     elif not isinstance(x.value, str) or "%" in x.number_format:
