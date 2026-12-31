@@ -8655,9 +8655,12 @@ def _seen_on(slide, shapes, page_title, comma, foot):
     lone = {i: int(_level(t)) for i, (_, _, t) in enumerate(texts) if re.fullmatch(r"\s*\d{1,2}\s*", _level(t))}
     marks = set(lone.values()) == set(range(1, len(set(lone.values())) + 1)) and len(set(lone.values())) > 1           # 1, 2, 3 beside three steps
     marks = {i for i in lone if marks or labels.get(i) is None or _level(texts[i][2]).strip().startswith("0") and len(_level(texts[i][2]).strip()) > 1}
-    count = {}
+    count, limits = {}, []                                       # the names of lines laid over lying bars: read with their chart
     for i, (s, b, t) in enumerate(texts):
         if i in marks:
+            continue
+        if s.name == "Limit" and any(hasattr(x, "has_chart") and x.has_chart for x, _ in parts):
+            limits.append((b, t))
             continue
         if not re.search(r"\d", t.translate(_LEVEL)):
             continue
@@ -8721,6 +8724,9 @@ def _seen_on(slide, shapes, page_title, comma, foot):
             head = " ".join((own or _title_over(b, texts, alone, page_title)).split())
             for kind, x in _chart_seen(space, head, comma):
                 yield kind, no, f'chart "{head}"' if head else "the chart", x
+            for k, (_, t) in enumerate((at, t) for at, t in limits if b.x - 0.1 <= at.x + at.w / 2 <= b.x + b.w + 0.1 and b.y - 0.1 <= at.y + at.h / 2 <= b.y + b.h + 0.1):
+                for x in _limit_seen(t, head, comma, k):
+                    yield "bars", no, f'chart "{head}"' if head else "the chart", x
         for par in data:
             no = count["words"] = count.get("words", 0) + 1
             for k, x in enumerate(_prose(par, comma)):
@@ -8863,6 +8869,18 @@ def _date_said(serial, date, base=dt.date(1899, 12, 30)):
     except (OverflowError, ValueError):
         return ""
     return str(d.year) if date == "y" else f"{d.year}-{d.month:02d}"
+
+
+def _limit_seen(text, title, comma, k):
+    """The figure of a limit whose dashed line is laid over a chart: "Offer 176", in the unit that the title of the chart says."""
+    level = _level(text)
+    said = _amounts_in(level, comma)
+    if not said:
+        return
+    a, over = said[-1], _heading(title)
+    name = _heading(" ".join(_blank(level, [(a.start, a.end)]).split()))
+    value, step, unit, cur = _priced(a.raw, a.step, a.unit, a.cur, a.scale, [name], [over], name.text)
+    yield _Seen(name.words, over.words - name.words, name.text or text, level[a.start:a.end].strip(), value, a.raw, step, unit, cur, name.period or over.period, 0, 1000 + k, name.text)
 
 
 def _chart_seen(space, title, comma):

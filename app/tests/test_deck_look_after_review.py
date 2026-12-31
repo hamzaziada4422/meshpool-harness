@@ -162,6 +162,16 @@ def test_the_line_of_a_limit_leaves_a_gap_for_a_figure(tmp_path):
     assert faults == [] and sum(x.tag == qn("p:cxnSp") for x in slide.shapes._spTree.iter()) == 2
 
 
+@pytest.mark.parametrize("series", [{"Value": [(167, 211), (178, 222), (150, 190)], "Offer": [186] * 3}, {"Low": [167, 178, 150], "Offer": [186] * 3}])
+def test_a_limit_laid_over_the_chart_is_a_figure_like_any_other(tmp_path, series):
+    """An offer of 186 where the workbook says 176 stood on the slide, and the check of the figures said "All 6 figures traced"."""
+    _deck(tmp_path, lambda p, a, m: p.bars(a, ["Peers", "Past deals", "Cash flow"], series, title="Value, EUR m", across=True, mark=m), ["Offer"])
+    prs = opened(tmp_path / "a.pptx")
+    seen = [x for x in D._slide_items(prs) if x.shown == "186"]
+    assert [(x.label, x.value, x.cur) for x in seen] == [("Offer", 186e6, "EUR")]
+    assert len(D._slide_items(prs)) == sum(2 if isinstance(v, tuple) else 1 for v in next(iter(series.values()))) + 1
+
+
 # ------------------------------------------------------------------------------------------------------------- thin parts
 def test_figures_that_a_stack_has_no_room_for_are_told(tmp_path):
     parts = {"Staff": [5.9, 7.1], "Buildings": [1.5, 1.6], "Food": [0.1, 0.1]}
