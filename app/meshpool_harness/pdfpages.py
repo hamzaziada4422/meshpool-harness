@@ -116,7 +116,7 @@ def _page_info_of(page, i: int) -> PageInfo:
     except Exception:  # noqa: BLE001
         w, h, pi.text, pi.chars = 612.0, 792.0, "", 0
     pi.width, pi.height = float(w), float(h)
-    best = 0.0
+    best, held = 0.0, []
     for obj in page.get_objects(filter=[raw.FPDF_PAGEOBJ_IMAGE], max_depth=3):
         try:
             l, b, r, t = PL.obj_bounds(obj)
@@ -131,6 +131,7 @@ def _page_info_of(page, i: int) -> PageInfo:
                     pi.back = _which(obj, px)
                 if px[0] >= 300 and px[1] >= 100:
                     pi.images.append((max(0.0, l / w), max(0.0, 1 - t / h), min(1.0, r / w), min(1.0, 1 - b / h)))
+                    held.append((obj, (l, b, r, t)))
         except Exception:  # noqa: BLE001
             continue
     invisible = visible = inside = 0
@@ -157,9 +158,37 @@ def _page_info_of(page, i: int) -> PageInfo:
         pi.kind, pi.reason = "badlayer", bad
     elif pi.chars < 5 and not pi.images:
         pi.kind = "blank"
+    elif pi.chars >= 5 and held:
+        pi.images = [box for box, (obj, at) in zip(pi.images, held) if not _backdrop(page, obj, at)]
     elif pi.chars < 5 and pi.images:
         pi.kind, pi.reason = "scan", "the page is a picture"
     return pi
+
+
+def _backdrop(page, obj, at) -> bool:
+    """A picture on a page of text with nothing in it to read: a band, a shadow or a shade of colour, or a photo behind words a person
+    sees. Each was sent to the model as "one scanned page". Print on paper has one tone over much of it; a photo has not."""
+    import numpy as np
+    import pypdfium2.raw as raw
+    try:
+        im = obj.get_bitmap(render=False).to_pil().convert("L")
+        im.thumbnail((900, 900))
+        a = np.asarray(im).astype(int)
+        if a.size < 100:
+            return True
+        steps = [(np.abs(np.diff(a, axis=k)) > 16).mean() for k in (0, 1)]
+        if max(steps) < 0.0002:                    # not one stroke of a letter
+            return True
+        if np.bincount(a.ravel() // 16, minlength=16).max() > 0.35 * a.size:
+            return False
+        l, b, r, t = at
+        for o in page.get_objects(filter=[raw.FPDF_PAGEOBJ_TEXT], max_depth=3):
+            x0, y0, x1, y1 = PL.obj_bounds(o)
+            if l < (x0 + x1) / 2 < r and b < (y0 + y1) / 2 < t and raw.FPDFTextObj_GetTextRenderMode(o.raw) != 3:
+                return True
+    except Exception:  # noqa: BLE001 - a picture nobody can look into here is read as before
+        pass
+    return False
 
 
 def _which(obj, px) -> tuple:

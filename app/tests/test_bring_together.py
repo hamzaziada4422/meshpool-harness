@@ -277,3 +277,42 @@ def test_a_scan_stays_a_scan_also_twice_in_one_file_or_beside_slides(tmp_path):
     assert [i.kind for i in PP.classify(_with_picture(tmp_path / "scan.pdf", [[], ["Page 2"]], same=False))] == ["scan", "scan"]
     one = PP.classify(_with_picture(tmp_path / "own.pdf", [SLIDE, SLIDE], same=False))
     assert all(i.has_pictures for i in one), "a picture of one page may hold a table: it is still looked at"
+
+
+def _pictures_on_text(p, *pages):
+    """Pages of text with one picture on each: (picture, x, y, width, height, words over it)."""
+    from reportlab.lib.utils import ImageReader
+    from reportlab.pdfgen import canvas
+    c = canvas.Canvas(str(p), pagesize=(960, 540))
+    for im, x, y, w, h, over in pages:
+        c.drawImage(ImageReader(im), x, y, w, h)
+        c.setFont("Helvetica", 20)
+        c.drawString(x + 30, y + h / 2, over)
+        for i in range(4):
+            c.drawString(60, 150 - 30 * i, "Output rose in every month of the year")
+        c.showPage()
+    c.save()
+
+
+def _table_picture():
+    from PIL import Image, ImageDraw
+    im = Image.new("RGB", (900, 400), "white")
+    d = ImageDraw.Draw(im)
+    for r in range(9):
+        d.text((40, 20 + 40 * r), f"Line {r}     {1200 + 17 * r}     {980 + 31 * r}", fill="black", font_size=24)
+    return im
+
+
+def test_a_band_a_shadow_or_a_photo_behind_words_is_no_scanned_page_and_a_table_is(tmp_path):
+    """Two slides with a shaded band behind the title were sent to the model as "one scanned page" each, for nothing."""
+    from PIL import Image
+
+    from meshpool_harness import pdfpages as PP
+    band = Image.new("RGB", (1500, 160), (83, 83, 83))
+    shade = Image.linear_gradient("L").resize((1200, 300)).convert("RGB")
+    _pictures_on_text(tmp_path / "deck.pdf", (band, 0, 440, 960, 90, "Plant review 2026"), (shade, 0, 300, 960, 200, "Energy cost"),
+                      (BF._photo(900, 500), 0, 300, 700, 230, "Our new site"))
+    assert [i.has_pictures for i in PP.classify(tmp_path / "deck.pdf")] == [False] * 3
+    table = _table_picture()
+    _pictures_on_text(tmp_path / "report.pdf", (table, 60, 200, 700, 310, ""), (table, 60, 200, 700, 310, "Table 4"), (BF._photo(900, 500), 60, 200, 700, 310, ""))
+    assert [i.has_pictures for i in PP.classify(tmp_path / "report.pdf")] == [True] * 3, "a table as a picture is still read"
