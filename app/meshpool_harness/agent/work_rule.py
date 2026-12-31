@@ -199,7 +199,10 @@ def not_there(agent, g: dict, final: str) -> list:
         return []
     texts = [_given(t) if m["role"] == "user" else t for m in agent.messages if m.get("role") in ("user", "tool")
              for t in [str(m.get("content") or "")] if not t.startswith("[meshpool]")]             # what the app sent back names the figure too
-    texts += [honesty.read_text(Path(agent.root) / n, 200000) for n in names[:5]]
+    read = [honesty.read_source(Path(agent.root) / n, 200000) for n in names[:5]]
+    if not all(whole for _, whole in read):                                                # a photo, a scan, a long file: the figure may well stand there
+        return []
+    texts += [text for text, _ in read]
     tables = []
     for text in texts:
         tables.append([])

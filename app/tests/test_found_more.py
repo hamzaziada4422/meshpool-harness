@@ -56,3 +56,34 @@ def test_a_file_called_fixed_is_no_repair(name):
     ("Checked as a guest: fixed nothing.", "Checked · all good")])
 def test_a_repair_is_still_counted(line, short):
     assert CK.footer(line, {})[0] == short
+
+
+# ---------- an answer about a file that can't be read here ------------------------------------------------------------------
+def look(name):
+    return {"role": "assistant", "content": None, "tool_calls": [_call(1, "read_file", {"path": name})]}
+
+
+@pytest.mark.parametrize("name", ["slip.jpg", "scan.pdf", "bad.xlsx", "long.csv"])
+def test_a_right_answer_about_a_file_that_was_not_read_whole_is_not_sent_back(tmp_path, monkeypatch, name):
+    monkeypatch.setenv("MH_OCR", "0")
+    from meshpool_harness import docread
+    monkeypatch.setattr(docread, "_ocr_images", lambda *a, **k: {}, raising=False)
+    a, seen, evs, root = _agent(tmp_path, [look(name), _say("The total is £412.75.")] + [_say("The total is £412.75.")] * 2)
+    if name == "slip.jpg":
+        photo(root / name)
+    elif name == "scan.pdf":
+        from PIL import Image
+        Image.new("RGB", (800, 1000), "white").save(root / name)
+    elif name == "bad.xlsx":
+        (root / name).write_bytes(b"PK\x03\x04 cut off")
+    else:
+        (root / name).write_text("day,sales\n" + "".join(f"{i},{i * 7}.5\n" for i in range(60000)), encoding="utf-8")
+    a.send(f"What is the total on {name}? I paid 1,250.00 before.")
+    assert not _nudges(a), _nudges(a)
+
+
+def test_an_invented_figure_about_a_file_that_was_read_still_goes_back(tmp_path):
+    a, seen, evs, root = _agent(tmp_path, [look("fees.csv"), _say("The total is £412.75.")] + [_say("The total is £412.75.")] * 2)
+    (root / "fees.csv").write_text("item,fee\nVisit,130\nPaint,90\n", encoding="utf-8")
+    a.send("What is the total on fees.csv? I paid 1,250.00 before.")
+    assert "412.75" in " ".join(_nudges(a))
