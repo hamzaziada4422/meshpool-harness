@@ -93,6 +93,36 @@ def test_where_a_signed_figure_stands(pg, name):
     assert reply(pg, text, 3) == html
 
 
+# A bracket with Arabic in it takes the side of the line, also after a Latin word, and so does what stands after a Latin word in brackets
+BRACKETS = {"الأدوات P-508 (-220.00، أي -3.7%) لأن الإيصال بلا رقم.": ["-220.00", "-3.7%"], "العميل Harlan Living (-4,800 درهم) دفع متأخرا.": ["-4,800"],
+            "هامش EBITDA (-2.5% عن الموازنة) انخفض.": ["-2.5%"], "المشروع Phase 2 (-15 يوما) متقدم.": ["-15"], "الإيراد $4.2bn (+8% سنويا) والهامش 31%.": ["$4.2bn", "+8%", "31%"],
+            "التدفق (EBITDA) -450 ألف جنيه.": ["-450"], "سعر WTI [-3.2% اليوم] تراجع.": ["-3.2%"], "انحراف P-508 (-220.00) فقط.": ["-220.00"],
+            "هامش (P-508) +12% -4,800 ثم (Q3) [-7%، -9%] المبيعات": ["+12%", "-4,800", "-7%", "-9%"], "بند Capex (**-3,200** ألف، (EBITDA) -5%) مؤجل": ["-3,200", "-5%"],
+            "فرع Lille -12,400 يورو، وفرع Lyon +3,100 يورو.": ["-12,400", "+3,100"]}
+
+
+@pytest.mark.parametrize("text", BRACKETS)
+@pytest.mark.parametrize("form", ["{}", "- {}\n- بند ثان", "البنود:\n\n| البند | حالة |\n|---|---|\n| {} | مفتوح |"], ids=["sentence", "list", "cell"])
+def test_a_signed_figure_in_brackets_after_a_latin_word(pg, text, form):
+    html = reply(pg, form.format(text))
+    assert drawn(pg, LAST, *BRACKETS[text]) == BRACKETS[text], html
+
+
+def test_a_cell_that_begins_in_latin_letters_keeps_the_sign_of_its_figure(pg):
+    """Such a cell is given the side of its Arabic words in this branch, so its sign moved: on main it stood right."""
+    reply(pg, "الفروق حسب البند:\n\n| البند | الفرق |\n|---|---:|\n| P-508 (-220.00 درهم) | -3.7% |\n| EBITDA (-2.5% عن الموازنة) | -450 |\n| Lille (+3,100 يورو) | +8% |\n")
+    want = ["-220.00", "-3.7%", "-2.5%", "-450", "+3,100", "+8%"]
+    assert drawn(pg, ".msg-ai table", *want) == want
+
+
+def test_a_long_answer_full_of_figures_is_drawn_quickly(pg):
+    """The time grew with the square of the figures of one paragraph: 2,000 took four seconds, 4,000 eighteen."""
+    took = lambda n: pg.evaluate("""n => { const t = 'المبيعات في الفرع -450 (-2.5%) مقابل '.repeat(n); let best = 1e9;
+        for (let i = 0; i < 3; i++) { const a = performance.now(); mdParse(t); best = Math.min(best, performance.now() - a); } return best; }""", n)  # noqa: E731
+    small, large = took(500), took(4000)
+    assert large < 25 * max(small, 5), (small, large)                       # eight times the figures: 64 times as long before
+
+
 ALONE = {"code": "شغل `x = -5` ثم أعد", "link": "انظر [التقرير](https://example.com/a-5%25-b) الآن", "address": "انظر https://example.com/q-3 الآن",
          "date": "التاريخ 2026-12-30 أو 30-12-2026", "phone": "اتصل على +20 100 123 4567 الآن", "a phone number with lines": "اتصل على 010-1234-5678 الآن",
          "span of numbers": "من 5-10 أيام", "name": "الطلب COVID-19 والرمز TRF-55 هنا", "arabic digits": "الفرق ٤٥٠ جنيه", "arabic digits with a sign": "الفرق -٤٥٠ جنيه أي ٤٫٥٪",

@@ -409,33 +409,74 @@ const MD_SIGNED_RX = (() => {
   return new RegExp(`(?:(?<=^|[\\s([{"'\u00ab\u201c\u2018:\u060c\u061b;=~\u2248<>|\u0640])${cur}?[-\u2212\u2013+\u00b1](?:[A-Z]{1,3}(?![A-Za-z])${sp})?(?:${cur}${sp})?${num}${unit}`
     + `|(?<![A-Za-z\\p{N}_.,'\u2019\\\\@#])(?:${cur}\u00a0?${num}${unit}|${num}${sp}(?:${share}|${cur})))(?![A-Za-z\\p{N}_]|\\.[A-Za-z]|(?<=\\d)[.,:'\u2019\\/\\\\\u2013-]\\d)`, "gmu");
 })();
-const MD_PHONE_RX = /^\+\d[\d ().\u00a0-]{7,}\d(?![\d.,]*[%\u066a])/, MD_LETTERS_RX = /[\p{L}\u200e\u200f]/gu, mdIsRtl = c => c === "\u200f" || MD_RTL_RX.test(c || "");
+const MD_PHONE_RX = /^\+\d[\d ().\u00a0-]{7,}\d(?![\d.,]*[%\u066a])/, mdIsRtl = c => c === "\u200f" || MD_RTL_RX.test(c || "");
+// For each figure (matches, in order): "R" when the browser reads it as part of the Arabic before it, "L" when not; "r" or "l", the side of the lines
+// above, when no letter of its line stands before it. The last letter decides, and a bracket after it: one with Arabic in it takes the side of
+// an Arabic line ("P-508 (-220.00 درهم)"), and so does a Latin word in brackets after an Arabic one ("(EBITDA) -450").
+function mdAfter(s, figs, dir) {
+  const marks = [...s.matchAll(/[\p{L}\p{N}\u200e\u200f()[\]{}\n]/gu)], pairs = new Map(), out = []; let open = [], before = "", rtl, letter, side, i = 0, done = 0;
+  const isLetter = c => !/[\p{N}()[\]{}\n]/u.test(c), of = c => mdIsRtl(c) || !isLetter(c) && letter !== "L" ? "R" : "L";      // a number goes with the letter before it
+  for (const {0: c, index} of marks) {
+    const k = "([{".indexOf(c);
+    if (c === "\n") { open = []; letter = ""; }
+    else if (k >= 0) { if (open.length < 60) open.push({index, end: ")]}"[k], in: new Set()}); }
+    else if (/[)\]}]/.test(c)) {
+      const n = open.findLastIndex(o => o.end === c), o = open[n]; if (!o) continue;
+      open = open.slice(0, n); pairs.set(o.index, o).set(index, o); for (const x of o.in) open[n - 1]?.in.add(x);
+    } else { const d = of(c); if (isLetter(c)) letter = d; open[open.length - 1]?.in.add(d); }
+  }
+  const line = () => { rtl = dir === "rtl"; letter = side = ""; }; line();
+  for (const {0: c, index} of [...marks, {0: "\n", index: s.length}]) {
+    for (; figs[i]?.index <= index; i++) { out.push(letter ? letter === "R" || rtl && side === "R" ? "R" : "L" : before === "R" ? "r" : "l"); if (out[i] === "R") done = figs[i].index + figs[i][0].length; }
+    if (index < done) continue;                                                       // it gets its span, so it says nothing of what follows
+    const o = pairs.get(index);
+    if (c === "\n") { before = letter || before; line(); }
+    else if (o) { if (o.in.size) side = o.side ||= o.in.has("R") || side !== "L" ? "R" : "L"; }
+    else if (!/[()[\]{}]/.test(c)) { side = of(c); if (isLetter(c)) { if (!dir && !letter) rtl = side === "R"; letter = side; } }
+  }
+  return out;
+}
 // Puts each such figure of the words `t` that the browser would turn round in a span that reads left to right; the text itself gets no hidden marks,
 // so a copy has none. dir: the side the line was given, "" when its own first letter decides. Code, formulas, addresses and files' names stay as they are.
 function mdSigns(state, t, dir) {
   if (!MD_RTL_RX.test(t.content)) return;
-  const kids = t.children = t.children.filter(k => k.type !== "text" || k.content), at = []; let s = "", own = "", deep = 0, shut = 0;       // s: all the words; own: the same without those in bold or a link, which an Arabic page reads by themselves
+  const kids = t.children.filter(k => k.type !== "text" || k.content); let s = "", own = "", deep = 0, shut = 0;       // s: all the words; own: the same without those in bold or a link, which an Arabic page reads by themselves
   for (const k of kids) {
     if (k.type === "file_open" || k.markup === "linkify" || k.markup === "autolink") shut += k.nesting; else if (k.type === "file_close") shut--;
     if (k.nesting < 0) deep--;
     const w = /break$/.test(k.type) ? "\n" : k.nesting ? "" : k.type === "text" && !shut ? k.content : "\ufffc".repeat(k.content.length || 1);
-    at.push(s.length); s += w; own += deep ? w.replace(/[^\n]/g, "\ufffc") : w; if (k.nesting > 0) deep++;
+    k.meta = {...k.meta, size: w.length}; s += w; own += deep ? w.replace(/[^\n]/g, "\ufffc") : w; if (k.nesting > 0) deep++;
   }
-  const last = x => x.match(MD_LETTERS_RX)?.pop();
-  const turned = (a, b) => {                                                        // the letter before a figure decides on which side its sign is drawn
-    const from = s.lastIndexOf("\n", a - 1) + 1, near = [last(s.slice(from, a)), last(own.slice(from, a))];
-    return near.some(mdIsRtl) || !near[0] && (dir === "rtl" || mdIsRtl(s.slice(b).split("\n")[0].match(MD_LETTERS_RX)?.[0] || last(s.slice(0, from))));
-  };
-  for (const m of [...s.matchAll(MD_SIGNED_RX)].reverse()) {
+  const all = [...s.matchAll(MD_SIGNED_RX)], near = mdAfter(s, all, dir), alone = mdAfter(own, all, dir), figs = [], path = /[\\/\n<"'`)]/g, next = /[\p{L}\u200e\u200f\n]/gu;
+  let slash = false, stop = null, ahead = null;                                       // slash: a path may have begun before this figure
+  all.forEach((m, i) => {
     const a = m.index, b = a + m[0].length, phone = MD_PHONE_RX.exec(s.slice(a, a + 40));
-    if (phone && phone[0].replace(/\D/g, "").length > 8 && (phone[0].length > m[0].length || !/[.,]/.test(m[0])) || !turned(a, b)) continue;
-    if (/[\\/][^\n<"'`)]*$/.test(s.slice(0, a)) && /^[^\n<"'`)\\/]*\.[a-z]{2,5}(?!\w)/i.test(s.slice(b))) continue;       // a part of a file's path
-    const has = n => at.findLastIndex(x => x <= n), cut = (i, n) => { const k = kids[i], r = new state.Token("text", "", 0); if (n <= 0 || n >= k.content.length) return n > 0; r.content = k.content.slice(n); k.content = k.content.slice(0, n); kids.splice(i + 1, 0, r); return true; };
-    let z = has(b - 1), i = has(a); cut(z, b - at[z]); z++; const n = kids.length; if (cut(i, a - at[i])) { i++; z += kids.length - n; }
-    for (;;) {                                                                      // "**12**%": the span goes round the bold, never half of it
-      const part = kids.slice(i, z).reduce((x, k) => x + k.nesting, 0);
-      if (part > 0 && kids[z]?.nesting < 0) z++; else if (part < 0 && kids[i - 1]?.nesting > 0) i--; else { if (!part) { const o = new state.Token("span_open", "span", 1); o.attrSet("dir", "ltr"); kids.splice(z, 0, new state.Token("span_close", "span", -1)); kids.splice(i, 0, o); } break; }
-    }
+    for (;;) { if (!stop) stop = path.exec(s) || {index: s.length}; if (stop.index >= a) break; slash = /[\\/]/.test(stop[0]); stop = null; }
+    if (phone && phone[0].replace(/\D/g, "").length > 8 && (phone[0].length > m[0].length || !/[.,]/.test(m[0]))) return;
+    if (!/[RL]/.test(near[i]) && (!ahead || ahead.index < b)) { next.lastIndex = b; ahead = next.exec(s) || {index: s.length, 0: "\n"}; }
+    if (near[i] !== "R" && alone[i] !== "R" && (near[i] === "L" || dir !== "rtl" && !(ahead[0] === "\n" ? near[i] === "r" : mdIsRtl(ahead[0])))) return;
+    if (!(slash && /^[^\n<"'`)\\/]{0,250}\.[a-z]{2,5}(?!\w)/i.test(s.slice(b, b + 260)))) figs.push([a, b]);       // not a part of a file's path
+  });
+  if (!figs.length) return;
+  const cuts = new Set(figs.flat()), out = [], from = new Map(), to = new Map(); let pos = 0;
+  for (const k of kids) {                                                             // the words, cut where a figure begins and ends
+    const {size} = k.meta; delete k.meta.size; let was = 0;
+    if (k.type === "text") for (let n = 1; n < size; n++) if (cuts.has(pos + n)) { const r = new state.Token("text", "", 0); r.content = k.content.slice(was, n); from.set(pos + was, out.length); out.push(r); to.set(pos + n, out.length); was = n; }
+    if (k.type === "text") { k.content = k.content.slice(was); from.set(pos + was, out.length); }
+    out.push(k); pos += size; if (k.type === "text") to.set(pos, out.length);
+  }
+  const opens = new Set(), closes = new Set();
+  for (const [a, b] of figs) {
+    let i = from.get(a), z = to.get(b), part = 0, low = 0; for (let k = i; k < z; k++) low = Math.min(low, part += out[k].nesting);
+    while (low < 0 && out[i - 1]?.nesting > 0) { i--; low++; part++; }                  // "**12**%": the span goes round the bold, never half of it
+    while (part > 0 && out[z]?.nesting < 0) { z++; part--; }
+    if (!part && !low) { opens.add(i); closes.add(z); }
+  }
+  t.children = [];
+  for (let i = 0; i <= out.length; i++) {
+    if (closes.has(i)) t.children.push(new state.Token("span_close", "span", -1));
+    if (opens.has(i)) { const o = new state.Token("span_open", "span", 1); o.attrSet("dir", "ltr"); t.children.push(o); }
+    if (out[i]) t.children.push(out[i]);
   }
 }
 function mdFinish(state) {
