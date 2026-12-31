@@ -95,3 +95,117 @@ def test_the_usual_look_takes_the_usual_colours(tmp_path):
     save(d, tmp_path / "u.pptx")
     assert all(x.shape.text_frame.paragraphs[0].runs[0].font.color.theme_color == D.MAIN for x in named(p.slide, "Heading"))
     assert {x.get("val") for lay in d.prs.slide_layouts if lay.name == "Cover" for x in lay._element.iter(qn("a:schemeClr"))} == {"bg1", "tx2"}
+
+
+# ----------------------------------------------------------------------------------------------------------- empty pages
+def _thin(d):
+    p = d.page("Four words are all that stands here", source="Accounts 2026")
+    for b, w in zip(p.body.cols(1, 1, 1, 1), ("Price", "Volume", "Mix", "Cost")):
+        p.text(b, w)
+    return p
+
+
+def _shape(p, x, y, w, h, kind=MSO_SHAPE.RECTANGLE, words=""):
+    sh = p.slide.shapes.add_shape(kind, Inches(x), Inches(y), Inches(w), Inches(h))
+    sh.text_frame.text = words
+    return sh
+
+
+def _said(p, x, y, w, h, words):
+    p.slide.shapes.add_textbox(Inches(x), Inches(y), Inches(w), Inches(h)).text_frame.text = words
+
+
+SMALL = {
+    "a logo at the foot": lambda p: _shape(p, 12.2, 6.2, 0.5, 0.5),
+    "a note at the foot": lambda p: _said(p, 0.6, 6.4, 12.1, 0.3, "Unaudited figures as of May 2026, before the audit of the northern stores and the sale of the fleet"),
+    "a note in the middle": lambda p: _said(p, 4, 4, 4, 0.4, "as of May, unaudited"),
+    "a ground behind the page": lambda p: _shape(p, 0.4, 1.0, 12.5, 5.8),
+    "a frame of lines": lambda p: [p.slide.shapes.add_connector(1, *map(Inches, at)) for at in ((0.5, 1, 12.8, 1), (0.5, 6.7, 12.8, 6.7), (0.5, 1, 0.5, 6.7), (12.8, 1, 12.8, 6.7))],
+    "a band at the side": lambda p: _shape(p, 0, 1.0, 1.1, 5.8),
+    "a large box with one word": lambda p: _said(p, 0.6, 2, 12, 4.5, "Draft"),
+    "a dot in each corner": lambda p: [_shape(p, x, y, 0.2, 0.2, MSO_SHAPE.OVAL) for x in (0.6, 12.5) for y in (1.2, 6.5)],
+}
+
+
+@pytest.mark.parametrize("own", SMALL.values(), ids=SMALL)
+def test_what_fills_no_page_does_not_hide_an_empty_one(tmp_path, own):
+    d = Deck()
+    own(_thin(d))
+    faults, remarks = save(d, tmp_path / "e.pptx")
+    assert any("the lower part of the page is empty" in f for f in faults), faults
+    assert any("of the page is empty" in r for r in remarks)
+
+
+def test_one_square_alone_is_an_empty_page(tmp_path):
+    d = Deck()
+    _shape(d.page("Six teams share the work of the north", source="Accounts 2026"), 0.6, 1.5, 0.3, 0.3)
+    faults, _ = save(d, tmp_path / "e.pptx")
+    assert any("is empty" in f for f in faults), faults
+
+
+def _net(p):
+    for i in range(5):
+        for j in range(3):
+            _shape(p, 1 + 2.4 * i, 2.3 + 1.6 * j, 0.7, 0.5, MSO_SHAPE.OVAL)
+
+
+def _own_line_of_dates(p):
+    p.slide.shapes.add_connector(1, Inches(0.6), Inches(3.9), Inches(12.7), Inches(3.9))
+    for i in range(5):
+        _shape(p, 1.2 + 2.4 * i, 3.8, 0.2, 0.2, MSO_SHAPE.OVAL)
+        _said(p, 0.6 + 2.4 * i, 3.3, 1.8, 0.4, f"{i + 1} May 2026")
+        _said(p, 0.6 + 2.4 * i, 4.2, 1.8, 0.9, "The bank and both owners sign the letter")
+
+
+def _own_bars(p):
+    for i, h in enumerate((1.2, 2.0, 2.6, 3.4)):
+        _shape(p, 1.5 + 2.8 * i, 6.3 - h, 0.9, h)
+        _said(p, 1.5 + 2.8 * i, 6.35, 1, 0.3, str(2023 + i))
+
+
+def _own_dots(p):
+    for i in range(12):
+        _shape(p, 1.5 + 0.9 * i, 6 - 0.31 * ((i * 5) % 12), 0.16, 0.16, MSO_SHAPE.OVAL)
+    p.slide.shapes.add_connector(1, Inches(1), Inches(6.4), Inches(12.5), Inches(6.4))
+    p.slide.shapes.add_connector(1, Inches(1), Inches(2), Inches(1), Inches(6.4))
+
+
+DRAWN = {"a net of nodes": _net, "a line of dates": _own_line_of_dates, "bars from boxes": _own_bars, "dots on two axes": _own_dots}
+
+
+@pytest.mark.parametrize("own", DRAWN.values(), ids=DRAWN)
+def test_a_drawing_of_small_shapes_fills_its_page(tmp_path, own):
+    d = Deck()
+    own(_thin(d))
+    own(d.page("Six teams share the work of the north", source="Accounts 2026"))
+    right(d, tmp_path / "f.pptx")
+
+
+def test_a_quote_alone_may_stand_in_white(tmp_path):
+    d = Deck()
+    _said(d.page("What the customers told us"), 1.5, 3, 10, 1.4, "")
+    p = d.pages[0]
+    par = p.slide.shapes[-1].text_frame.paragraphs[0]
+    run = par.add_run()
+    run.text, run.font.size = "They answer the phone at three in the morning, and that is why we stay with them year after year", D.Pt(32)
+    right(d, tmp_path / "q.pptx")
+
+
+def test_good_parts_beside_a_mark_of_their_own_raise_nothing(tmp_path):
+    d = Deck()
+    p = d.page("The offer leaves enough for both of the owners", source="Letter of 4 November")
+    a, b = p.body.cols(3, 2)
+    p.bars(a, ["2023", "2024", "2025", "2026"], {"Net debt": [66, 58, 49, 41]}, title="Net debt, EUR m")
+    p.bullets(b, "**Debt** falls each year", "**Stores** pay their own way", "**Rent** is fixed until 2031", head="Why it holds")
+    _shape(p, 12.4, 0.2, 0.3, 0.3)
+    right(d, tmp_path / "g.pptx")
+
+
+def test_a_caption_written_by_hand_under_a_text_leaves_a_remark(tmp_path):
+    """The script set this page by hand, so that it is empty below is told and not held against it."""
+    d = Deck()
+    p = d.page("Service teams are ready", source="Plan")
+    p.text(Box(p.body.x, p.body.y, 3.25, 1), "The help desk opens on Monday.")
+    _said(p, p.body.x, p.body.y + 0.32, 3.2, 0.3, "Signed on Friday")
+    faults, remarks = save(d, tmp_path / "e.pptx")
+    assert faults == [] and any("of the page is empty" in r for r in remarks)

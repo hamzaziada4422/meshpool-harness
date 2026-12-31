@@ -1636,12 +1636,53 @@ class Page:
         self.parts.append(Part(what, slot, shapes, high, put, most, flex))
 
     # ----------------------------------------------------------------------------------------------- the layout
+    def _own(self):
+        """The shapes that the script drew itself."""
+        ours = {x._element for p in self.parts for x in p.shapes}
+        return [x for x in self.slide.shapes if x._element not in ours and not x.is_placeholder and x.name != "Source"]
+
+    def _filled(self, room, own):
+        """How much of the room holds something, on a page with shapes of the script's own. A part, or a large thing to look at, takes
+        the whole width, as it does on a page without them. A small one speaks for the inch around it, so a square or a note fills
+        no page and the many nodes of a drawing do. Lines, and a plain ground behind everything, hold nothing. own: those shapes and
+        their boxes."""
+        full, near = [(p.y - GAP, p.y + p.h + GAP) for p in self.parts], []
+        for x, b in own:
+            looks = x._element.tag == qn("p:grpSp") or any(True for _ in x._element.iter(qn("a:blip"), qn("p:graphicFrame")))
+            words = x.text_frame.text.strip() if x.has_text_frame else ""
+            if x._element.tag == qn("p:cxnSp") or min(b.w, b.h) < 0.05:
+                continue
+            if words and x._element.find(qn("p:style")) is None and not any(True for _ in x._element.spPr.iterchildren(qn("a:solidFill"), qn("a:gradFill"), qn("a:pattFill"), qn("a:ln"))):
+                pars = [(q.text, max((r.font.size.pt for r in q.runs if r.font.size), default=18)) for q in x.text_frame.paragraphs if q.text.strip()]
+                b = Box(b.x, b.y, min(b.w, max(_wide(t, s) for t, s in pars)), sum(_lines(t, s, max(b.w, 0.3)) * _high(s) for t, s in pars))        # its words, not its box
+            elif not (words or looks) and b.w * b.h > 0.6 * room.w * room.h:
+                continue
+            if (words or looks) and min(b.w, b.h) >= 1:
+                full.append((b.y - GAP, b.y + b.h + GAP))
+            else:
+                near.append(b.inset(-1))
+        rows, held = 60, 0.0
+        for i in range(rows):
+            y = room.y + (i + 0.5) * room.h / rows
+            if any(lo <= y <= hi for lo, hi in full):
+                held += room.w
+                continue
+            at = room.x
+            for lo, hi in sorted((max(b.x, room.x), min(b.x + b.w, room.x + room.w)) for b in near if b.y <= y <= b.y + b.h):
+                held, at = held + max(0.0, hi - max(lo, at)), max(at, hi)
+        return held / (rows * room.w)
+
+    def _captioned(self, own):
+        """Whether the script wrote a line of its own right under a part, from the same edge: it set this page by hand down to there, so
+        that the rest is empty is a remark and no fault."""
+        return any(x.has_text_frame and x.text_frame.text.strip() and abs(b.x - p.slot.x) < 0.05 and -0.02 <= b.y - p.y - p.h < GAP
+                   for x, b in own for p in self.parts)
+
     def _slots(self):
         """None, or on a page where the script drew shapes of its own, where nothing is moved: where the parts and those shapes stand,
         by whether a chart asks. A chart gives way only to something to look at, words, a picture or a table, and not to a band of
         colour behind it. Words stop at every shape: they lose no size by it."""
-        ours = {x._element for p in self.parts for x in p.shapes}
-        own = [x for x in self.slide.shapes if x._element not in ours and not x.is_placeholder and x.name != "Source"]
+        own = self._own()
         if not own:
             return None
         near = list(_things(own))
@@ -1661,10 +1702,15 @@ class Page:
         is left. The shares given to rows() are only a first guess, so a script need not try them out."""
         if self.cover:
             return
+        bare = "the lower part of the page is empty: add the chart or table that proves the title, or join this page with another; more words are no cure"
         if not self.parts:
             if not slots:
                 self.fault("there is nothing under the title")
+            elif (held := self._filled(room, list(_things(self._own())))) < 0.25:            # a drawing alone may stand in white on purpose
+                self.empty = 1 - held
+                self.fault(bare)
             return
+        whole = {"timeline", "compare"} & {k for k, _, _ in self.made}                 # three dates or one choice can be all there is to show
         if any(p.what.startswith(("the chart", "the table", "the headline")) for p in self.parts) and not self.source:
             self.fault('the page has figures and no source: d.page("...", source="Management accounts, November 2026")')
         for i, p in enumerate(self.parts):
@@ -1677,6 +1723,12 @@ class Page:
                 p.stay(step, slots[p.flex])
                 if p.high(step) > p.slot.h + 0.04:
                     self.fault(f"{p.what} is too long for its box: shorten it or give it more room")
+            own = list(_things(self._own()))
+            held = self._filled(room, own)
+            if held < 0.5 and not whole:
+                self.empty = 1 - held                            # save() says it as a remark too
+                if not self._captioned(own):
+                    self.fault(bare)
             return
         for p in self.parts:
             if p.what.startswith("the panel ") and any(q.slot.y < p.slot.y - 0.05 and q.slot.x < p.slot.x + p.slot.w - 0.05
@@ -1704,9 +1756,8 @@ class Page:
             if not short:
                 break
         self.empty = 1 - used / room.h
-        whole = {"timeline", "compare"} & {k for k, _, _ in self.made}                 # three dates or one choice can be all there is to show
         if not whole and used < (0.5 if W > H else 0.72) * room.h:
-            self.fault("the lower part of the page is empty: add the chart or table that proves the title, or join this page with another; more words are no cure")
+            self.fault(bare)
         for k, part in short:
             self.fault(f"{k.parts[0].what} fills only {part:.0%} of the height beside it: say what caused the figures and what follows, "
                        "or give the chart the whole width")
