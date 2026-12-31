@@ -179,6 +179,18 @@ def ends(s, n=1):
 SHOT = [{"name": "shop.png", "mime": "image/png", "data": PNG}]
 
 
+def test_the_line_for_a_waiting_message_shows_what_the_person_wrote(proj, monkeypatch):  # noqa: F811
+    s, go = slow(proj, monkeypatch)
+    assert s.send("Use this one", images=SHOT) == {"queued": True}
+    line = [e for e in s.events if e.get("type") == "queued"][-1] if any(e.get("type") == "queued" for e in s.events) else None
+    seen = []
+    s.emit, emit = lambda ev: (seen.append(ev), emit(ev))[1], s.emit
+    s.send("and this", images=SHOT)
+    assert [e["text"] for e in seen if e["type"] == "queued"] == ["and this"], (line, seen)
+    go.set()
+    ends(s)
+
+
 def test_a_message_that_waits_for_a_stop_is_taken_back(proj, monkeypatch):  # noqa: F811
     s, go = slow(proj, monkeypatch)
     s.agent.stop = lambda *a, **k: None                          # the stop has not landed yet: a file is being drawn

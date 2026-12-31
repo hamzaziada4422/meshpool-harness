@@ -2147,7 +2147,7 @@ class Session:
                     elif self._interrupting == tok:
                         self._interrupting = None
                 if same:
-                    self.emit({"type": "queued", "text": text, "n": n, "after_stop": True})
+                    self.emit({"type": "queued", "text": MF.unhidden(text), "n": n, "after_stop": True})
                     return {"queued": True, "after_stop": True}
                 # the turn ended before the lock was taken: this message starts the next one, below
         q = self.agent.pending_question() if hasattr(self.agent, "pending_question") else None
@@ -2195,10 +2195,10 @@ class Session:
             self._persist()                          # on disk before the page hears that it was taken
             return {"queued": False, "added": True}
         if queued_as == "after":
-            self.emit({"type": "queued", "text": text, "n": n, "after_stop": True})
+            self.emit({"type": "queued", "text": MF.unhidden(text), "n": n, "after_stop": True})
             return {"queued": True, "after_stop": True}
         if queued_as:
-            self.emit({"type": "queued", "text": text, "n": n})
+            self.emit({"type": "queued", "text": MF.unhidden(text), "n": n})
             return {"queued": True}
         self._start_turn(text, images, token)
         return {"queued": False}
