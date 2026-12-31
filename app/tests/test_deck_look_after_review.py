@@ -282,3 +282,14 @@ def test_small_figures_beside_a_long_part_are_told_with_a_cure_that_works(tmp_pa
         page(p, *getattr(p.body, way)(*how))
         said.append(d.save(tmp_path / f"{way}.pptx"))
     assert len(said[0]) == 1 and "p.body.rows(1, 3)" in said[0][0][1] and "chart" not in said[0][0][1] and not said[1], said
+
+
+@pytest.mark.parametrize("last,heads", [(12, ["12 May"]), (13, ["12 May", "13 May"]), (14, ["12 May", "13 May", "14 May"]), (15, ["12 May", "13 May", "14 May", "15 May"])])
+def test_a_plan_of_a_few_days_has_a_head_for_each_day(tmp_path, last, heads):
+    """12 to 14 May had the one head "12 May", in the middle of a week."""
+    d = Deck()
+    p = d.page("The office moves in May", source="Plan of the move, 2026")
+    p.plan(p.body, {"Move": [("Pack the archive", "12 May 2026", "12 May 2026", "COO"), ("Load the vans", "12 May 2026", f"{last} May 2026", "COO"), ("Unpack in Leeds", f"{last} May 2026", f"{last} May 2026", "CFO")]})
+    d.save(tmp_path / "a.pptx")
+    table = next(s.table for s in d.prs.slides[0].shapes if s.has_table)
+    assert [c.text for row in list(table.rows)[:2] for c in row.cells if c.text.endswith(" May")] == heads

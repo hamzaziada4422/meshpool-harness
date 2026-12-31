@@ -4524,6 +4524,8 @@ class Page:
         pick = next((i for i in range(at, len(way)) if fine[i][3]), len(way) - 1)
         if len(fine[pick][1]) < 4:                               # few long columns say less than some short ones
             pick = next((i for i in range(pick - 1, -1, -1) if i in fine and len(fine[i][1]) >= 4 and fine[i][3]), pick)
+        if len(fine[pick][1]) == 1:                              # one head over a plan of three days says nothing
+            pick = max((i for i in range(pick) if i in fine and fine[i][3]), key=lambda i: len(fine[i][1]), default=pick)
         edges, names, over, fit = fine[pick]
         type_, deep = fit or (SOURCE, 1)
         names = [x.replace(" ", "\n") for x in names] if deep > 1 else names
