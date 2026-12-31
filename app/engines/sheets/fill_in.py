@@ -105,7 +105,7 @@ class Template:
                 continue
             x = Cell(sh, *at, None, None, c.number_format if c is not None else "General")
             got = self._what(x)
-            if got["label"] and not W.period(got["label"]) and at[0] not in b.head_rows.get(sh, {}) and self._waits(x, at in read, guarded or at in choices):
+            if got["label"] and not W.period(got["label"]) and at[0] not in b.head_rows.get(sh, {}) and self._waits(x, at in read, guarded or at in choices, at in blanks):
                 self.places[x.key] = {**got, "blank": True, **({"choices": choices[at]} if at in choices else {})}
         if not guarded and any(p.get("blank") for k, p in self.places.items() if k[0] == sh):
             self._asked(sh)
@@ -131,13 +131,15 @@ class Template:
             x = Cell(sh, r, c, None, None, ws._cells[r, c].number_format if (r, c) in ws._cells else "General")
             self.places.setdefault(x.key, {**self._what(x), "label": self.b._text(y).rstrip(": "), "period": "", "heading": "", "blank": True})
 
-    def _waits(self, x: Cell, read: bool, sure: bool) -> bool:
+    def _waits(self, x: Cell, read: bool, sure: bool, mark: bool) -> bool:
         """Whether an empty cell waits for a figure. In a row that formulas fill, it does when one of them reads it: the first year of a growth rate is
-        empty for good. A mark alone (a fill, a blue font) counts in a row without any figure: beside "Tax rate | 25%" the marked cells stay empty."""
+        empty for good. A mark alone (a fill, a blue font) counts in a row without any figure: beside "Tax rate | 25%" the marked cells stay empty.
+        A mark counts in a row of formulas when a formula names this one cell: the opening balance of the first week. A range that only passes over it,
+        such as an average of growth rates, says nothing."""
         row = [y for y in self.b.by_sheet[x.sheet].get(x.r, {}).values() if y.r == x.r and (y.f or y.num)]
         typed = any(y.f is None for y in row)
         own = any(n[1] == x.sheet and n[2] <= x.r <= n[4] and n[3] <= x.c <= n[5] for y in row if y.f for n in y.refs)
-        return sure or not row or own or read and typed
+        return sure or not row or own or read and typed or mark and x.key in self.b.one
 
     def _grid(self, sh: str, read) -> set:
         """The empty cells between a row label and a period, in a table that nobody has filled yet. A label in bold is a heading of its own."""
@@ -225,6 +227,8 @@ class Template:
         if here is None:
             if x is None:
                 what = self._what(Cell(*k, None, None, "General"))
+                if self.b.is_read(k):
+                    return None, None, "the sheet is protected and the cell is locked" if not _open(self.b, k) else "formulas read it, but the sheet does not show it as an input: it has no label, or formulas work out its row and nothing marks this cell"
                 return None, None, f"no formula reads a figure there (its column is headed \"{what['heading']}\")" if what["heading"] else "an empty cell that no formula reads and no label and heading name"
             if self.b.wb[k[0]].protection.sheet and self.b.wb[k[0]]._cells[k[1:]].protection.locked:
                 return None, None, "the sheet is protected and the cell is locked"

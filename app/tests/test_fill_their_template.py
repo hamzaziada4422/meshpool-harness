@@ -387,3 +387,46 @@ def test_the_search_for_garbage_is_on_again_afterwards(tmp_path, monkeypatch):
         F.read(tmp_path / "t.txt")
     assert gc.isenabled()
     assert seen == [False, False]
+
+
+def _weeks(path, tinted, over="", rows=()):
+    """Cash over three weeks: what one week closes with opens the next, and the first opening balance is empty."""
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "Cash"
+    for r in (["EGP thousand", "Week 1", "Week 2", "Week 3"], ["Opening cash", None, "=B5", "=C5"], ["Receipts"], ["Payments"], ["Closing cash", "=B2+B3-B4", "=C2+C3-C4", "=D2+D3-D4"], *rows):
+        ws.append(r)
+    for at in tinted:
+        ws[at].fill = PatternFill("solid", fgColor="FFF2CC")
+    wb.save(path)
+    return str(path)
+
+
+FLOWS = [f"{c}{r}" for r in (3, 4) for c in "BCD"]
+
+
+def test_an_opening_balance_that_formulas_read_is_listed_and_filled(tmp_path):
+    from engines.sheets import fill_in as F
+    src, out = _weeks(tmp_path / "t.xlsx", ["B2", *FLOWS]), tmp_path / "out.xlsx"
+    assert [p["cell"] for p in F.read(src)["fill"]] == ["Cash!B2", *(f"Cash!{at}" for at in FLOWS)]
+    flows = {f"Cash!{at}": 10 if at[1] == "3" else 4 for at in FLOWS}
+    assert F.write(src, flows, str(out), check=False)["blank"] == ["Cash!B2"]
+    got = F.write(src, {"Cash!B2": 100, **flows}, str(out), check=False)
+    assert not got["not_placed"] and not got["blank"] and load_workbook(out)["Cash"]["B2"].value == 100
+
+
+def test_an_empty_first_cell_that_no_input_mark_names_is_not_asked_for(tmp_path):
+    """The first year of a growth rate is empty for good: also with a tint, when only an average passes over it, and when its row has that tint."""
+    from engines.sheets import fill_in as F
+    growth = ["Growth", None, "=C3/B3-1", "=D3/C3-1"]
+    src = _weeks(tmp_path / "t.xlsx", ["B2", "B6", *FLOWS], rows=[growth, ["Average growth", "=AVERAGE(B6:D6)"]])
+    assert "Cash!B6" not in [p["cell"] for p in F.read(src)["fill"]]
+    src = _weeks(tmp_path / "u.xlsx", ["B6", "C6", "D6"], rows=[growth, ["Twice", "=B6*2", "=C6*2", "=D6*2"]])
+    assert "Cash!B6" not in [p["cell"] for p in F.read(src)["fill"]]
+
+
+def test_the_reason_for_an_empty_cell_that_formulas_read_is_true(tmp_path):
+    from engines.sheets import fill_in as F
+    src = _weeks(tmp_path / "t.xlsx", FLOWS)
+    why = F.write(src, {"Cash!B2": 100}, str(tmp_path / "out.xlsx"), check=False)["not_placed"][0]["why"]
+    assert why.startswith("formulas read it") and "no formula reads" not in why, why
