@@ -31,7 +31,7 @@ def told(tmp_path, wb):
     got = [(f["rule"], f["where"], f["level"], f["fix"]) for f in audit.report(str(p))["findings"]]
     gate = office_finish.check_file(tmp_path, p.name, request="a workbook")
     assert not gate["error"], gate["error"]
-    fails = {x["rule"] for x in gate["fails"] if x["rule"].startswith(("logic:", "X3"))}
+    fails = {x["rule"] for x in gate["fails"] if x["rule"].startswith(("logic:", "X3")) and x["rule"] != "logic:not_moved"}       # no finding: a formula that can't be worked out here
     assert fails <= {"X3"} | {f"logic:{r}" for r, _, level, _ in got if level == "fault"} and ("X3" not in fails or any(r in ("balance", "not_equal") for r, *_ in got)), gate["fails"]
     return got
 
@@ -176,10 +176,13 @@ def test_an_input_that_nothing_uses_is_still_asked_about(tmp_path):
 
 
 # ---------------------------------------------------------------- a check that shows which formula is wrong
-def grown(factor="", check="=ABS(Model!F3-Model!B3*(1+Model!C2)*(1+Model!D2)*(1+Model!E2)*(1+Model!F2))<0.01"):
+ROLLS = "=ABS(Model!D3-Model!C3*(1+Model!D2))<0.01"
+
+
+def grown(factor="", check=ROLLS):
     m = rows(1, ("EUR", 2026, 2027, 2028, 2029, 2030), ("Growth", None, .05, .05, .05, .05), ("Revenue", 1000, "=B3*(1+C2)", f"=C3*(1+D2){factor}", "=D3*(1+E2)", "=E3*(1+F2)"),
              ("Costs", *[f"={c}3*0.6" for c in "BCDEF"]), ("Profit", *[f"={c}3-{c}4" for c in "BCDEF"]))
-    return book(Model=m, Checks=rows(1, ("Check", "Holds"), ("Revenue 2030 is that of 2026 with the growth of four years", check)))
+    return book(Model=m, Checks=rows(1, ("Check", "Holds"), ("Revenue 2028 is that of 2027 with its growth", check)))
 
 
 def test_a_check_that_holds_without_the_odd_formula_proves_it_wrong(tmp_path):
@@ -187,8 +190,13 @@ def test_a_check_that_holds_without_the_odd_formula_proves_it_wrong(tmp_path):
 
 
 def test_an_odd_formula_that_does_not_explain_the_check_stays_a_question(tmp_path):
-    got = told(tmp_path, grown("*1.02", "=ABS(Model!F3-Model!B3*(1+Model!C2)*(1+Model!D2)*(1+Model!E2))<0.01"))
+    got = told(tmp_path, grown("*1.02", ROLLS.replace("D2", "D2+0.01")))
     assert [(r, w, level, fix) for r, w, level, fix in got if r == "odd_one"] == [("odd_one", "Model!D3", "question", None)] and ("check_fails", "Checks!B2") in faults(got), got
+
+
+def test_a_check_of_the_last_year_does_not_prove_that_a_step_before_it_was_not_meant(tmp_path):
+    got = told(tmp_path, grown("*1.02", "=ABS(Model!F3-Model!B3*(1+Model!C2)*(1+Model!D2)*(1+Model!E2)*(1+Model!F2))<0.01"))
+    assert ("check_fails", "Checks!B2") in faults(got) and ("odd_one", "Model!D3", "question", None) in got, got
 
 
 def test_an_odd_formula_that_no_check_speaks_against_stays_a_question(tmp_path):

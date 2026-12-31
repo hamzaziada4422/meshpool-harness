@@ -511,7 +511,8 @@ class _Audit:
             effect.attach(self.b, [f], self.m)
 
     def proved(self) -> None:
-        """A formula unlike its row is only asked about. A check that fails, and that holds as soon as this one formula is worked out like its row, proves it wrong."""
+        """A formula unlike its row is only asked about. A check that fails, and that holds as soon as this one formula is worked out like its row, proves it wrong. It has to
+        read that very cell: a check of what comes out at the end may only expect the same in every period, where one was meant to differ."""
         asked = [(f, x) for f in self.found if f["rule"] == "odd_one" and f["level"] == "question" and f["where"] in self.seen.undo
                  for x in [effect._new_cell(self.b, {"cell": f["where"], "formula": self.seen.undo[f["where"]]})[0]] if x is not None]
         fails = [(c, k) for c in self.found if c["rule"] == "check_fails" and c["level"] == "fault" for k in [effect._key(self.b, c["where"])] if k]
@@ -519,7 +520,7 @@ class _Audit:
             return
         got = {id(f): self.m.repair({x.key: x}, [k for _, k in fails]) for f, x in asked}
         for c, k in fails:
-            does = [(f, x) for f, x in asked if k not in got[id(f)][1] and self._holds(k, got[id(f)][0].get(k))]
+            does = [(f, x) for f, x in asked if x.key in self._checked(k) and k not in got[id(f)][1] and self._holds(k, got[id(f)][0].get(k))]
             if len(does) != 1 or does[0][0]["level"] == "fault":
                 continue
             f, x = does[0]
@@ -529,6 +530,11 @@ class _Audit:
 
     def _holds(self, k: tuple, v) -> bool:
         """Does the check k hold when it shows v?"""
+    def _checked(self, k: tuple) -> set:
+        """The cells that a check reads, by itself or through a line beside it on its sheet."""
+        near = self.b.reads(self.b.cells[k])
+        return {z.key for y in near for z in [y, *(self.b.reads(y) if y.sheet == k[0] else ())]}
+
         x = self.b.cells[k]
         if shake.is_gap(self.b, x) or shake.met(self.b, x):
             return isinstance(v, (int, float)) and abs(v) <= max(0.011, 1e-6 * max((abs(y.v) for y in self.b.reads(x) if y.num), default=0))
@@ -762,7 +768,10 @@ def words(got: dict) -> str:
     faults, asked = [g for g in groups if g[0]["level"] == "fault"], [g for g in groups if g[0]["level"] != "fault"]
     counts = " and ".join(t for t in (_n(len(faults), "fault") if faults else "", _n(len(asked), "question") if asked else "") if t)
     whole = got.get("tested", True) and not any(x["what"] == "the figures" for x in got["not_checked"])
-    if faults:
+    part = next((x for x in got["not_checked"] if "too many cells" in x["why"] or shake.SHORT in x["why"]), None)
+    if part:                                      # said first: what follows holds for the rest alone
+        out = [f"Checked in part: {part['what']} in {name} {'were' if ' and ' in part['what'] else 'was'} not tested, because {_too_large(part['why'])}. " + (f"{counts} found in the rest." if counts else "No fault found in the rest.")]
+    elif faults:
         out = [f"{name}: {counts} found." + (" The one that leaves the main results furthest off, once the others are repaired, comes first." if len(faults) > 1 else "")]
     elif whole:
         low = next((o for o in got.get("outputs") or [] if isinstance(o["value"], (int, float)) and o["value"] < 0 and W.kind(o["label"]) == "per_share" and W._has(o["label"], _VALUE) and not W._has(o["label"], _MOVE)), None)
