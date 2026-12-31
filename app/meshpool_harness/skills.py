@@ -785,21 +785,46 @@ def update(sid: str, text: str) -> dict:
     return get(sid)
 
 
-def _place(sid: str, files: dict) -> str:
-    """Puts these files ({path in the skill: bytes}) into a skill's folder and gives its id: a skill that is there and is another one stays as it is,
-    and the new one takes the next free name, in its own SKILL.md too."""
-    base, n = sid, 2
-    while (folder() / sid).exists() and not all((folder() / sid / rel).is_file() and (folder() / sid / rel).read_bytes() == d for rel, d in files.items()):
+def _uploads() -> dict:
+    """{skill id: {file: SHA-256}}: the skills that came in by an upload, with each file as it came."""
+    try:
+        d = json.loads((folder() / ".uploads.json").read_text(encoding="utf-8"))
+        return d if isinstance(d, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def _print(data) -> str:
+    """The SHA-256 of these bytes or of this file, "" for a file that is not there."""
+    import hashlib
+    if isinstance(data, Path):
+        data = data.read_bytes() if data.is_file() else None
+    return "" if data is None else hashlib.sha256(data).hexdigest()
+
+
+def _place(sid: str, files: dict, now=()) -> str:
+    """Puts these files ({path in the skill: bytes}) into a skill's folder and gives its id. A new version of a skill that was uploaded before takes
+    its place. A skill that the person wrote or changed since, a shipped one and one that came with this same upload (`now`) stay as they are, and
+    the new one takes the next free name, in its own SKILL.md too."""
+    base, n, came, d = sid, 2, _uploads(), folder() / sid
+    files = {rel: data for rel, data in files.items() if d.resolve() in (d / rel).resolve().parents}
+    while d.exists():
+        was = came.get(sid) or {}
+        new = [rel for rel, data in files.items() if _print(d / rel) != _print(data)]
+        if not new:
+            return sid
+        if was and sid not in now and all(_print(d / rel) == p for rel, p in was.items()) and not any(rel not in was and (d / rel).exists() for rel in new):
+            break
         sid, n = f"{base}-{n}", n + 1
+        d = folder() / sid
         text = re.sub(rb"(?s)\A(---\r?\n(?:(?!---)[^\n]*\n)*?)name:[^\r\n]*", rb"\1name: " + sid.encode(), files["SKILL.md"], count=1)
         files = {**files, "SKILL.md": text}
-    d = folder() / sid
+    old = came.get(sid) if d.exists() else {}         # a script that the new version came without stays
     for rel, data in files.items():
-        p = (d / rel).resolve()
-        if d.resolve() not in p.parents:
-            continue
+        p = d / rel
         p.parent.mkdir(parents=True, exist_ok=True)
         p.write_bytes(data)
+    fsio.atomic_write_json(folder() / ".uploads.json", {**came, sid: {**old, **{rel: _print(data) for rel, data in files.items()}}}, fsync=False)
     return sid
 
 
@@ -814,7 +839,7 @@ def add_files(files: list[tuple[str, bytes]]) -> list[dict]:
         if junk_path(name):                                  # ._SKILL.md, __MACOSX/...: Finder's metadata
             continue
         if name.lower().endswith((".zip", ".skill")):
-            added += _from_zip(data)
+            added += _from_zip(data, added)
         elif name.endswith("SKILL.md") and "/" not in name:
             text = data.decode("utf-8", "replace")
             meta, body = parse(text)
@@ -824,7 +849,7 @@ def add_files(files: list[tuple[str, bytes]]) -> list[dict]:
                 text = front_matter(name=slug(meta_name), description=first[:120]) + f"\n{body}"
                 meta = {"name": meta_name}
                 data = text.encode("utf-8")
-            added.append(_place(slug(meta.get("name") or "skill"), {"SKILL.md": data}))
+            added.append(_place(slug(meta.get("name") or "skill"), {"SKILL.md": data}, added))
         elif "/" in name:
             top, rest = name.split("/", 1)
             loose.setdefault(top, []).append((rest, data))
@@ -834,12 +859,12 @@ def add_files(files: list[tuple[str, bytes]]) -> list[dict]:
             text = data.decode("utf-8", "replace")
             if not meta.get("description"):
                 text = front_matter(name=sid, description=Path(name).stem.replace('-', ' ')) + f"\n{text}"
-            added.append(_place(sid, {"SKILL.md": text.encode("utf-8")}))
+            added.append(_place(sid, {"SKILL.md": text.encode("utf-8")}, added))
     for top, items in loose.items():
         if not any(r == "SKILL.md" for r, _ in items):
             continue
         meta, _ = parse(next(d for r, d in items if r == "SKILL.md").decode("utf-8", "replace"))
-        added.append(_place(slug(meta.get("name") or top), dict(items)))
+        added.append(_place(slug(meta.get("name") or top), dict(items), added))
     if not added:
         raise ValueError("No skill found. Add a folder or .zip that contains a SKILL.md, or a SKILL.md file.")
     out = []
@@ -851,7 +876,7 @@ def add_files(files: list[tuple[str, bytes]]) -> list[dict]:
     return out
 
 
-def _from_zip(data: bytes) -> list[str]:
+def _from_zip(data: bytes, now=()) -> list[str]:
     z = zipfile.ZipFile(io.BytesIO(data))
     names = [n for n in z.namelist() if not n.endswith("/") and not junk_path(n)]   # no __MACOSX, no ._x
     roots = sorted({n.rsplit("/SKILL.md", 1)[0] if "/" in n else "" for n in names if n.endswith("SKILL.md")})
@@ -859,7 +884,7 @@ def _from_zip(data: bytes) -> list[str]:
     for root in roots:
         prefix = (root + "/") if root else ""
         meta, _ = parse(z.read(prefix + "SKILL.md").decode("utf-8", "replace"))
-        out.append(_place(slug(meta.get("name") or (root.rsplit("/", 1)[-1] if root else "skill")), {n[len(prefix):]: z.read(n) for n in names if n.startswith(prefix)}))
+        out.append(_place(slug(meta.get("name") or (root.rsplit("/", 1)[-1] if root else "skill")), {n[len(prefix):]: z.read(n) for n in names if n.startswith(prefix)}, [*now, *out]))
     return out
 
 
