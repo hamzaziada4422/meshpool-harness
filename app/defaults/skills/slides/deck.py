@@ -6943,6 +6943,10 @@ def _judged(x, known, page, deck_words, said):
     same = max((t for t in fits if t[1] == "same" and (t[0] > 1 or top < 3)), key=lambda t: (t[0], t[2].file in known.sure, abs(abs(t[2].raw) - abs(x.raw)) < 1e-9 * abs(x.raw), -t[2].step), default=None)          # the cell with the 180, and not the plan of 175 that rounds to it
     if same:
         f = same[2]
+        if x.period and not f.period and not x.end:              # "31% of sales in 2024", where the sentence goes on "against 26% in 2024"
+            for g, theirs, v in (t for w in words if len(got := known.by_word.get(w, ())) < 3000 for t in got):
+                if (g.file, g.place, g.quote, g.period) == (f.file, f.place, f.quote, x.period) and g.shown in g.label and theirs <= f.words and len(theirs & words - _COMMON_WORDS) > 1 and _stands(x, value, g, v) == "other":
+                    return _Found(x, "untraced", should=g.shown, why=f"the source has {g.shown} for {x.period}: {_file_said(g.file)}, {g.place}")
         old = _older(x, f, fits, known) if not x.period else None
         if old:
             return _Found(x, "untraced", should=old.shown, why=_of_an_older(x, f, old))
