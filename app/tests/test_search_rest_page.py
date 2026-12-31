@@ -73,7 +73,7 @@ def page(request, tmp_path_factory):
 
 
 def _clock(page, until):
-    return datetime.fromtimestamp(until, ZoneInfo("Africa/Cairo")).strftime("%H:%M" if page.lang == "en" else "%-I:%M")
+    return datetime.fromtimestamp(until, ZoneInfo("Africa/Cairo")).strftime("%-H:%M" if page.lang == "en" else "%-I:%M")
 
 
 def test_the_real_chat_says_it_once_with_the_time_and_the_way_to_settings(page):
@@ -99,6 +99,9 @@ def test_another_day_a_time_that_is_over_and_a_key_that_did_not_help(page):
     now = time.time()
     far = page.evaluate(SHOW, {"names": ["Exa"], "until": now + 86400 * 2, "key": False})[0]
     assert datetime.fromtimestamp(now + 86400 * 2, ZoneInfo("Africa/Cairo")).strftime("%-d") in far and _clock(page, now + 86400 * 2) in far
+    for hour in (0, 3, 12, 21):                                            # whatever the time at which this runs
+        day = datetime.fromtimestamp(now + 86400 * 3, ZoneInfo("Africa/Cairo")).replace(hour=hour, minute=6).timestamp()
+        assert _clock(page, day) in page.evaluate(SHOW, {"names": ["Exa"], "until": day, "key": False})[0]
     old, buttons = page.evaluate(SHOW, {"names": ["Exa", "Bing"], "until": now - 600, "key": False})
     assert buttons == 0 and _clock(page, now - 600) in old
     keyed = page.evaluate(SHOW, {"names": list(W.ENGINES), "until": now + 60, "key": True})[0]
