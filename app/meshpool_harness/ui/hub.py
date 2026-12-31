@@ -120,7 +120,7 @@ def _task_row(t: dict, threads: dict, names: dict | None = None) -> dict:
             "enabled": bool(t.get("enabled")), "status": AS.status(t),
             "error": (t.get("last_error") or {}).get("text", ""), "invalid": t.get("invalid", ""),
             "skipped": (t.get("skipped") or {}).get("why", ""), "skip_if_missed_h": t.get("skip_if_missed_h"),
-            "running": bool(t.get("lease") and float((t["lease"] or {}).get("until") or 0) > __import__("time").time()),
+            "running": AS._leased(t, time.time()),
             "schedule": AS.describe(t), "when": t.get("when"), "time": t.get("time"), "day": t.get("day"),
             "minutes": t.get("minutes"), "at": t.get("at"), "only_on_change": bool(t.get("only_on_change")), "next_run": t.get("next_run"),
             "last_run": t.get("last_run"), "last_thread": t.get("last_thread"), "kind": t.get("kind", "cowork"),

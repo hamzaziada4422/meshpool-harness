@@ -61,6 +61,8 @@ import difflib
 import json
 import os
 import re
+import socket
+import sys
 import tempfile
 import threading
 import time
@@ -886,9 +888,43 @@ def delete_task(tid: str) -> bool:
 
 # ---- one run at a time per task: a lease in the store, taken under the cross-process lock (M18-02, M18-07) ----------
 
+def _here() -> str:
+    """This computer, and on Linux this container: the only place where a process number means anything."""
+    try:
+        return socket.gethostname() + (" " + os.readlink("/proc/self/ns/pid") if sys.platform.startswith("linux") else "")
+    except OSError:
+        return ""
+
+
+def _born(pid: int) -> float | None:
+    """When process `pid` started, which tells it from a later one that was given the same number. None: there is no
+    such process any more. 0: it cannot be told."""
+    try:
+        import psutil
+        p = psutil.Process(pid)
+        if p.status() == psutil.STATUS_ZOMBIE:
+            return None
+        if sys.platform.startswith("linux"):              # counted from the start of the computer: setting the clock changes nothing
+            return float(Path(f"/proc/{pid}/stat").read_bytes().rpartition(b")")[2].split()[19])
+        return p.create_time()
+    except Exception as e:  # noqa: BLE001 - no psutil, or no right to look
+        return None if type(e).__name__ in ("NoSuchProcess", "ZombieProcess") else 0
+
+
+def _lease(token: str, until: float) -> dict:
+    return {"token": token, "until": until, "pid": os.getpid(), "born": _born(os.getpid()) or 0, "host": _here()}
+
+
 def _leased(t: dict, now: float) -> bool:
+    """A run holds this task: its lease has not run out, and the process that took it still works. That is asked only
+    on the computer it was taken on; anywhere else, and where it cannot be told, the time alone decides."""
     ls = t.get("lease")
-    return bool(isinstance(ls, dict) and float(ls.get("until") or 0) > now)
+    if not isinstance(ls, dict) or float(ls.get("until") or 0) <= now:
+        return False
+    if not (isinstance(ls.get("pid"), int) and ls.get("born") and ls.get("host") and ls["host"] == _here()):
+        return True
+    born = _born(ls["pid"])
+    return born is not None and (not born or abs(born - ls["born"]) <= 2)
 
 
 def claim(tid: str, ttl: float = LEASE_S) -> str | None:
@@ -901,7 +937,7 @@ def claim(tid: str, ttl: float = LEASE_S) -> str | None:
             if isinstance(t, dict) and t.get("id") == tid:
                 if _leased(t, now):
                     return None
-                t["lease"] = {"token": token, "until": now + ttl, "pid": os.getpid()}
+                t["lease"] = _lease(token, now + ttl)
                 return token
         raise KeyError(tid)
     return _mutate(take)
@@ -1004,7 +1040,7 @@ def due() -> list[dict]:
                     t["prior_run"] = t.get("last_run")
                     t["last_run"] = now
                     t["next_run"] = next_run(t)
-                    t["lease"] = {"token": token, "until": now + LEASE_S, "pid": os.getpid()}
+                    t["lease"] = _lease(token, now + LEASE_S)
                     t.pop("invalid", None)
                     t.pop("skipped", None)
                     if t["when"] == "once":
