@@ -25,21 +25,25 @@ needs_x = pytest.mark.skipif(not sys.platform.startswith("linux") or not ctypes.
                              reason="needs Linux with libX11, Xvfb, xterm and nano")
 
 
+def _screen(*auth):
+    """(its name, the server): a screen of this test's own, one for each worker."""
+    name = f":{os.getpid() % 900 + 100}"
+    x = subprocess.Popen(["Xvfb", name, "-screen", "0", "800x600x24", "-noreset", *auth], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    wait_for(lambda: os.path.exists(f"/tmp/.X11-unix/X{name[1:]}") or x.poll() is not None, 20, "the screen")
+    assert x.poll() is None, f"screen {name} is taken"
+    return name, x
+
+
 @pytest.fixture(params=["open", "with a cookie"])
 def screen(tmp_path, monkeypatch, request):
-    """A screen of this test's own, as the person's: DISPLAY in the environment. The second lets in only who has its cookie."""
-    r, w = os.pipe()
+    """The person's screen: DISPLAY in the environment. The second lets in only who has its cookie."""
     auth = []
     if request.param != "open":
-        key, at = os.urandom(16), tmp_path / "the key"
-        at.write_bytes(b"\xff\xff\0\0\0\0\0\x12MIT-MAGIC-COOKIE-1\0\x10" + key)
+        at = tmp_path / "the key"
+        at.write_bytes(b"\xff\xff\0\0\0\0\0\x12MIT-MAGIC-COOKIE-1\0\x10" + os.urandom(16))
         monkeypatch.setenv("XAUTHORITY", str(at))
         auth = ["-auth", str(at)]
-    x = subprocess.Popen(["Xvfb", "-displayfd", str(w), "-screen", "0", "800x600x24", "-noreset", *auth], pass_fds=(w,), stdout=subprocess.DEVNULL,
-                         stderr=subprocess.DEVNULL)
-    os.close(w)
-    with os.fdopen(r) as said:
-        name = ":" + said.readline().strip()
+    name, x = _screen(*auth)
     monkeypatch.setenv("DISPLAY", name)
     yield name
     x.terminate()                                              # (it takes its files in /tmp along)
@@ -159,10 +163,8 @@ def test_a_window_on_a_screen_the_work_made_is_none_of_the_persons(monkeypatch):
     import psutil
 
     from meshpool_harness import proctree as P
-    name = f":{os.getpid() % 900 + 100}"
+    name, x = _screen()
     monkeypatch.setenv("DISPLAY", name)
-    x = subprocess.Popen(["Xvfb", name, "-screen", "0", "800x600x24", "-noreset"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    wait_for(lambda: os.path.exists(f"/tmp/.X11-unix/X{name[1:]}"), 15, "the hidden screen")
     p = subprocess.Popen(["xterm", "-e", "sleep", "60"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     try:
         wait_for(lambda: P.windows([psutil.Process(p.pid)]), 15, "its window")
