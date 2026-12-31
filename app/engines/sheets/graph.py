@@ -711,6 +711,23 @@ def kept(key, make):
     return known[key]
 
 
+def cells_in(path) -> int:
+    """The filled cells of a workbook, counted in the file itself: opening one of millions takes a minute and gigabytes. 0 for one that is far from MAX_CELLS."""
+    import zipfile
+    try:
+        with zipfile.ZipFile(path) as z:
+            parts = [i for i in z.infolist() if i.filename.startswith("xl/worksheets/") and i.filename.endswith(".xml")]
+            if sum(i.file_size for i in parts) < 12 * MAX_CELLS:       # <c r="A1"/> is the shortest there is
+                return 0
+            return sum(len(re.findall(rb"<(?:\w+:)?c[ >/]", z.read(i))) for i in parts)
+    except (OSError, zipfile.BadZipFile):
+        return 0                                                   # said by whoever opens it
+
+
+def too_many_cells(path) -> bool:
+    return cells_in(path) > MAX_CELLS
+
+
 class Book:
     file: str | None = None                # the workbook as saved, for what openpyxl doesn't tell (stored values, hidden rows)
 

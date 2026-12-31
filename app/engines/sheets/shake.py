@@ -14,7 +14,7 @@ from bisect import bisect_left, bisect_right
 from collections import defaultdict
 
 from engines.sheets import words as W
-from engines.sheets.graph import MAX_CELLS, Book, Cell, _neat, is_check, terms, verdict, walk
+from engines.sheets.graph import MAX_CELLS, Book, Cell, _neat, is_check, terms, too_many_cells, verdict, walk
 from engines.sheets.logic import Logic, copied, digits, in_a_list, show
 from meshpool_harness import xl_cells as XC
 from meshpool_harness.xl_eval import _AGG, Calc, Unsupported, XlError, _arith, _cmp, _each, _num, _Rng, _txt
@@ -1071,6 +1071,9 @@ def examine(path: str, recalc: bool = True, seconds: float | None = None) -> See
         return most if end is None else min(most, max(1.0, end - time.monotonic()))
     out = Seen(path)
     out.recalc = recalc
+    if too_many_cells(path):
+        out.note = "the logic of the model was not tested: the workbook holds too many cells"
+        return out
     out.wb = wb = load_workbook(path)
     for ws in wb.worksheets:
         held = getattr(ws, "_cells", {}).values()

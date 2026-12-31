@@ -152,9 +152,14 @@ def _before(p: Path, sent=(), was=None, there: bool | None = None) -> bytes | No
 # 24,000 formulas, and 5 minutes in one of 142,000, while the person waited for a file that was finished (31 Dec 2026). It is said in the answer.
 EDIT_FORMULAS = 5_000
 LARGE = "the logic of every formula: the workbook is large"
-# A workbook made in this turn is looked at whole, for so long at most: then the answer goes out and says what was not looked at.
-LOOK_SECONDS = 60.0
+# What the check of the workbooks may take in a turn, reading them and LibreOffice included: then the answer goes out and says what was not looked at. One of 2.4
+# million cells took 5 minutes, and as long again after a question to the person (31 Dec 2026). AGAIN_SECONDS: what a file changed by a repair gets at least.
+CHECK_SECONDS, AGAIN_SECONDS = 60.0, 15.0
+LOOK_SECONDS = 45.0                               # of it for the logic and what comes before, so that the rest has its turn as well
 LATE = "the logic of every formula: the time for it ran out"
+OVER = "the results and the logic of every formula: the time for them ran out"
+HUGE = "the results and the logic of every formula: too many cells"
+_IN_PART = (LARGE, LATE, OVER, HUGE)
 
 
 def _light(p: Path, ext: str, out: dict) -> int:
@@ -282,27 +287,96 @@ def check_file(root, rel: str, render: bool | None = None, light: bool = False, 
     p, looked = Path(root) / rel, {} if looked is None else looked
     if p.suffix.lower() not in (".xlsx", ".xlsm"):
         return _check_file(p, rel, render, light, request, new, sent, was, there, read, words, looked)
-    from engines.sheets.graph import once
     state = _state(p)
     if rel not in looked or looked[rel][0] != state:
         from meshpool_harness.checks import stage
         stage(f"Checking {p.name}")                         # the chat's working line: the file is there to open meanwhile
-        with once():
-            out = _check_file(p, rel, render, light, request, new, sent, was, there, read, words, looked)
-        if state is None or out["error"] or set(out["unchecked"]) - {LARGE, LATE}:   # what could not be checked is tried again
+        began, spent = time.monotonic(), looked.get("seconds", 0.0)
+        out = _in_time(lambda out: _check_file(p, rel, render, light, request, new, sent, was, there, read, words, looked, out), _blank(p, rel, light), max(CHECK_SECONDS - spent, AGAIN_SECONDS))
+        took = time.monotonic() - began
+        looked["seconds"] = spent + took
+        if state is None or (out["error"] or set(out["unchecked"]) - set(_IN_PART)) and took < AGAIN_SECONDS:   # what could not be checked is tried again
             return out
         looked[rel] = state, out
     return copy.deepcopy(looked[rel][1])
 
 
-def _check_file(p: Path, rel: str, render, light: bool, request: str, new: bool, sent, was, there, read, words: str, looked: dict) -> dict:
+class _TimeIsUp(BaseException):
+    """Ends the thread of a check that nobody waits for any more."""
+
+
+def _blank(p: Path, rel: str, light: bool) -> dict:
+    return {"file": rel, "tool": TOOL.get(p.suffix.lower(), ""), "fails": [], "tell": [], "unchecked": [], "error": "", "light": light}
+
+
+def _in_time(check, out: dict, seconds: float) -> dict:
+    """What check(out) wrote into `out` within `seconds`. It runs in a thread of its own: no part of it, a file read by openpyxl or LibreOffice, can then keep
+    the answer waiting. When the time is up, what was found so far counts, and the thread is stopped."""
+    import contextvars
+    import ctypes
+    import threading
+
+    from engines.sheets import qa
+    from engines.sheets.graph import once
+    failed: list = []
+
+    def run() -> None:
+        try:
+            qa.UNTIL.set(time.monotonic() + seconds)
+            with once():
+                check(out)
+        except _TimeIsUp:
+            pass
+        except BaseException as e:  # noqa: BLE001 - raised again below, where the caller waits
+            failed.append(e)
+    t = threading.Thread(target=contextvars.copy_context().run, args=(run,), daemon=True, name="end-check")
+    t.start()
+    t.join(seconds)
+    if not t.is_alive():
+        if failed:
+            raise failed[0]
+        return out
+    got = {k: list(v) if isinstance(v, list) else v for k, v in out.items() if k != "results"}
+    ctypes.pythonapi.PyThreadState_SetAsyncExc(ctypes.c_ulong(t.ident), ctypes.py_object(_TimeIsUp))
+    got["unchecked"] = [u for u in got["unchecked"] if u not in _IN_PART] + [LATE if out.get("results") else OVER]
+    return _levels(got)
+
+
+def _levels(out: dict) -> dict:
+    out.pop("results", None)
+    out["unchecked"] = list(dict.fromkeys(out["unchecked"]))
+    out["fails"], out["tell"] = ([{**{k: v for k, v in x.items() if k != "cells"}, "level": level(x)} for x in out[q]] for q in ("fails", "tell"))
+    return out
+
+
+def _huge(p: Path, out: dict) -> None:
+    """A workbook with too many cells to open here: whether Excel opens it, and the error values it was saved with."""
+    from engines.forge.ooxml_check import check
+    from engines.forge.tools import _problem_words
+    from meshpool_harness.xl_values import saved_errors
+    out["unchecked"].append(HUGE)
+    for x in check(str(p)).get("problems") or []:
+        out["fails"].append(_fail(x.get("check") or "opens", _problem_words(x)))
+    if out["fails"]:
+        return
+    for sheet, at, value, n in saved_errors(p):
+        out["fails"].append(_fail("sheets:formula_error", f"{sheet}!{at} shows {value}" + (f", and {n - 1} more cells of this sheet show an error" if n > 1 else ""), n=n))
+
+
+def _check_file(p: Path, rel: str, render, light: bool, request: str, new: bool, sent, was, there, read, words: str, looked: dict, out: dict | None = None) -> dict:
+    """`out`: where the result goes as it is found, for a caller who doesn't wait for the end (_in_time)."""
+    from engines.sheets.graph import too_many_cells
     ext, end = p.suffix.lower(), time.monotonic() + LOOK_SECONDS
-    out = {"file": rel, "tool": TOOL.get(ext, ""), "fails": [], "tell": [], "unchecked": [], "error": "", "light": light}
+    out = _blank(p, rel, light) if out is None else out
+    huge = ext in (".xlsx", ".xlsm") and too_many_cells(p)
     if render is None:
         render = os.environ.get("MH_OFFICE_GATE_RENDER", "1") != "0"
     try:
-        if light:
+        if huge:
+            _huge(p, out)
+        elif light:
             formulas = _light(p, ext, out)
+            out["results"] = True
             if ext == ".pptx" and not out["fails"]:
                 _broken_pages(p, out, bool(render), sent, was, bool(there))
             if formulas > EDIT_FORMULAS and _before(p, sent, was, there) != b"":
@@ -331,6 +405,7 @@ def _check_file(p: Path, rel: str, render, light: bool, request: str, new: bool,
             broken = list(res.get("failures") or [])
             leave_out(p, res, sent, validate)
             _forge(res, out)
+            out["results"] = True
             from openpyxl import load_workbook
             wb = load_workbook(str(p), read_only=True)
             try:
@@ -374,14 +449,14 @@ def _check_file(p: Path, rel: str, render, light: bool, request: str, new: bool,
                     out["fails"].append(_fail(f"md:{x['rule']}", f"{x['message']} {x['fix']}"))
                 if g.get("unchecked"):
                     out["unchecked"].append("the MD's document checks could not read the file")
-        if new and request:
+        if new and request and not huge:
             _asked_for(p, request, light, out)
     except Exception as e:  # noqa: BLE001 - a gate never breaks the turn; a check that could not run is said
         from meshpool_harness.agent.core import Interrupted
         if isinstance(e, Interrupted):
             raise
         out["error"] = f"the check could not run ({type(e).__name__}: {str(e)[:120]})"
-    if ext in (".xlsx", ".xlsm"):                     # an edit too: a key assumption moved with no basis
+    if ext in (".xlsx", ".xlsm") and not huge:        # an edit too: a key assumption moved with no basis
         try:
             from engines.forge.own_layout import slips, theirs
             kept = theirs(p, sent)[1] if sent else set()
@@ -398,11 +473,7 @@ def _check_file(p: Path, rel: str, render, light: bool, request: str, new: bool,
         why = office_runtime.unavailable_reason()
         if why:
             out["unchecked"].append(f"formula values: {why}, so they were not recalculated")
-    out["unchecked"] = list(dict.fromkeys(out["unchecked"]))
-    for x in out["fails"] + out["tell"]:
-        x.pop("cells", None)
-        x["level"] = level(x)
-    return out
+    return _levels(out)
 
 
 def _cell(where: str) -> tuple[str, str]:

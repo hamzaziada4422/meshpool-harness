@@ -174,7 +174,7 @@ def test_after_an_edit_of_a_large_workbook_nobody_waits_for_its_logic_and_it_is_
     monkeypatch.setattr(qa, "check", lambda *a, **k: {"issues": [], "stats": {"formulas": OF.EDIT_FORMULAS + 1}})
     g = OF.Gate(tmp_path, since, request="Add a line for the board", before={"Model.xlsx"}, was=lambda q: old)
     assert g.step("The line is in.") == "" and not asked
-    assert "large workbook" in g.note and "not at the logic of each formula" in g.note
+    assert "checked in part: the logic of each formula was not tested after this change, because it is a large workbook. No fault was found in the rest." in g.note
     monkeypatch.setattr(qa, "check", lambda *a, **k: {"issues": [], "stats": {"formulas": 20}})
     g = OF.Gate(tmp_path, since, request="Add a line for the board", before={"Model.xlsx"}, was=lambda q: old)
     assert g.step("The line is in.") == "" and asked and "large" not in g.note
@@ -194,8 +194,90 @@ def test_the_look_at_a_new_workbook_ends_in_time_and_says_what_it_did_not_look_a
     n = len(looks)
     while g.step("Here is the model."):
         assert g.rounds < 4
-    assert "the time for looking through it ran out" in g.note and "not at the logic of each formula" in g.note and "after this change" not in g.note
+    assert "checked in part: the logic of some formulas was not tested" in g.note and "the time for it ran out" in g.note and "after this change" not in g.note
     assert len(looks) == n                                     # nobody touched it since: it is not waited for again
     monkeypatch.setattr(OF, "LOOK_SECONDS", 60.0)
     g = OF.Gate(tmp_path, since, request="Build me a model of the assets in Excel", before=set())
     assert "Model!D5" in g.step("Here is the model.") and "ran out" not in g.note
+
+
+@office
+def test_no_part_of_the_check_keeps_the_answer_waiting_and_a_second_look_does_not_begin_anew(tmp_path, monkeypatch):
+    from engines.forge import validate_xlsx
+    p, since = tmp_path / "Model.xlsx", time.time() - 2
+    assets().save(p)
+    made, looks = p.read_bytes(), []
+    monkeypatch.setattr(validate_xlsx, "validate", lambda *a, **k: looks.append(1) or [time.sleep(0.1) for _ in range(300)])      # 30 seconds
+    monkeypatch.setattr(OF, "CHECK_SECONDS", 1.0)
+    monkeypatch.setattr(OF, "AGAIN_SECONDS", 1.0)
+    g, began = OF.Gate(tmp_path, since, request="Build me a model of the assets in Excel", before=set()), time.monotonic()
+    assert g.step("Here is the model.") == "" and time.monotonic() - began < 10 and p.read_bytes() == made
+    assert g.note.startswith("Model.xlsx was checked in part: its results and the logic of its formulas were not tested, because it is a large workbook and the time for it ran out.")
+    g._look()
+    assert len(looks) == 1
+    assert OF.answer_note(g.report, "ar").startswith("تم فحص الملف «Model.xlsx» جزئيًا: لم تُختبر نتائجه ولا منطق معادلاته")
+
+
+def test_a_recalculation_ends_with_the_check_that_waits_for_it(tmp_path, monkeypatch):
+    from engines.sheets import qa
+    from meshpool_harness import lo_session, office_runtime
+    got = []
+    monkeypatch.setattr(office_runtime, "find_soffice", lambda: "soffice")
+    monkeypatch.setattr(lo_session, "convert", lambda exe, src, to, out, timeout, **k: got.append(timeout) or p)
+    p = tmp_path / "Model.xlsx"
+    assets().save(p)
+    token = qa.UNTIL.set(time.monotonic() + 20)
+    try:
+        qa.recalc(str(p), str(tmp_path / "out"))
+    finally:
+        qa.UNTIL.reset(token)
+    assert 5 <= got[0] <= 20
+
+
+@pytest.mark.parametrize("edit", [False, True])
+def test_a_workbook_with_too_many_cells_is_not_opened_and_what_was_not_tested_stands_first(edit, tmp_path, monkeypatch):
+    from engines.forge import validate_xlsx
+    from engines.sheets import graph, qa
+    p = tmp_path / "Model.xlsx"
+    assets().save(p)
+    old, since = p.read_bytes(), time.time() - 2
+    for m, name in ((validate_xlsx, "validate"), (qa, "check"), (audit, "points")):
+        monkeypatch.setattr(m, name, lambda *a, **k: pytest.fail("opened"))
+    monkeypatch.setattr(graph, "MAX_CELLS", 10)
+    about = dict(request="Add a line", before={"Model.xlsx"}, was=lambda q: old) if edit else dict(request="Build me a model of the assets in Excel", before=set())
+    g = OF.Gate(tmp_path, since, **about)
+    assert g.step("Here is the model.") == "" and not g.report["files"][0]["error"]
+    assert g.note == "Model.xlsx was checked in part: its results and the logic of its formulas were not tested, because it has too many cells. No fault was found in the rest."
+    assert OF.answer_note(g.report, "ar") == "تم فحص الملف «Model.xlsx» جزئيًا: لم تُختبر نتائجه ولا منطق معادلاته لأن عدد خلاياه كبير جدًا. ولم يُعثر على خطأ في بقية ما فُحص."
+    wb = assets()
+    wb.active["Z9"] = "#REF!"
+    wb.save(p)
+    g = OF.Gate(tmp_path, since, **about)
+    assert "!Z9 shows #REF!" in g.step("Here is the model.")
+
+
+@office
+def test_the_audit_and_the_check_of_a_workbook_with_too_many_cells_say_first_what_they_left_out(tmp_path, monkeypatch):
+    from engines.sheets import graph
+    p = tmp_path / "Model.xlsx"
+    assets().save(p)
+    monkeypatch.setattr(graph, "MAX_CELLS", 10)
+    text = audit.words(audit.report(p))
+    assert text.startswith("Checked in part: the figures, the logic and the checks in Model.xlsx were not tested, because the workbook holds too many cells. No fault found in the rest."), text
+    text = tools.check_workbook(str(p))[0]
+    assert text.startswith("Checked in part: the figures, the logic and the checks in Model.xlsx were not tested, because the workbook holds too many cells. No fault found"), text
+
+
+def test_a_question_alone_sends_an_answer_back_once_at_most(tmp_path, monkeypatch):
+    p, since = tmp_path / "Model.xlsx", time.time() - 2
+    assets().save(p)
+    ask = dict(_ASK, where="Assets!B2", message=_ASK["message"].replace("Group!E5", "Assets!B2"))
+    monkeypatch.setattr(audit, "points", lambda *a, **k: ([dict(ask, cells=["Assets!B2"], fix=None)], "", []))
+    monkeypatch.setattr(OF, "_expert", lambda *a, **k: None)
+    monkeypatch.setattr(OF, "_forge", lambda *a, **k: None)
+    g = OF.Gate(tmp_path, since, request="Build me a model of the assets in Excel", before=set())
+    assert "Assets!B2" in g.step("Here is the model.")
+    wb = openpyxl.load_workbook(p)
+    wb.active["A40"] = "A note"
+    wb.save(p)
+    assert g.step("Here is the model.") == "" and g.rounds == 1 and "Assets!B2" in g.note

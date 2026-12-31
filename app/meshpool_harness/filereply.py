@@ -683,12 +683,19 @@ _SAY = {
     "apart": ("I could not compare the slides of {f} with each other. Read it through once before you send it.",
               "لم أتمكن من مقارنة شرائح «{f}» بعضها ببعض. اقرأ الملف مرة كاملة قبل إرساله.",
               "Je n'ai pas pu comparer les diapositives de {f} entre elles. Relisez-le une fois avant de l'envoyer."),
-    "large": ("{f} is a large workbook, so after this change I looked for errors in its results and not at the logic of each formula. Ask me to audit it if you want that too.",
-              "الملف «{f}» كبير، لذلك بحثت بعد هذا التعديل عن أخطاء في نتائجه ولم أراجع منطق كل معادلة. اطلب مني مراجعته كاملًا إن أردت ذلك أيضًا.",
-              "{f} est un grand classeur : après cette modification, j'ai cherché des erreurs dans ses résultats, sans revoir la logique de chaque formule. Demandez-moi un audit si vous le souhaitez aussi."),
-    "late": ("{f} is a large workbook, and the time for looking through it ran out: I looked for errors in its results and at a part of its logic, not at the logic of each formula. Ask me to audit it if you want that too.",
-             "الملف «{f}» كبير، وانتهى الوقت المخصص لمراجعته: بحثت عن أخطاء في نتائجه وراجعت جزءًا من منطقه، لا منطق كل معادلة. اطلب مني مراجعته كاملًا إن أردت ذلك أيضًا.",
-             "{f} est un grand classeur, et le temps prévu pour le relire est écoulé : j'ai cherché des erreurs dans ses résultats et revu une partie de sa logique, pas celle de chaque formule. Demandez-moi un audit si vous le souhaitez aussi."),
+    # a large workbook: what was not tested stands first (_IN_PART), then what was found
+    "large": ("{f} was checked in part: the logic of each formula was not tested after this change, because it is a large workbook.{ok} Ask me to audit it if you want that too.",
+              "تم فحص الملف «{f}» جزئيًا: لم يُختبر منطق كل معادلة بعد هذا التعديل لأن الملف كبير.{ok} اطلب مني مراجعته كاملًا إن أردت ذلك أيضًا.",
+              "{f} n'a été vérifié qu'en partie : la logique de chaque formule n'a pas été testée après cette modification, car le classeur est grand.{ok} Demandez-moi un audit si vous le souhaitez aussi."),
+    "late": ("{f} was checked in part: the logic of some formulas was not tested, because it is a large workbook and the time for it ran out.{ok} Ask me to audit it if you want that too.",
+             "تم فحص الملف «{f}» جزئيًا: لم يُختبر منطق بعض المعادلات لأن الملف كبير وانتهى الوقت المخصص لذلك.{ok} اطلب مني مراجعته كاملًا إن أردت ذلك أيضًا.",
+             "{f} n'a été vérifié qu'en partie : la logique de certaines formules n'a pas été testée, car le classeur est grand et le temps prévu est écoulé.{ok} Demandez-moi un audit si vous le souhaitez aussi."),
+    "late all": ("{f} was checked in part: its results and the logic of its formulas were not tested, because it is a large workbook and the time for it ran out.{ok} Ask me to audit it if you want that too.",
+             "تم فحص الملف «{f}» جزئيًا: لم تُختبر نتائجه ولا منطق معادلاته لأن الملف كبير وانتهى الوقت المخصص لذلك.{ok} اطلب مني مراجعته كاملًا إن أردت ذلك أيضًا.",
+             "{f} n'a été vérifié qu'en partie : ses résultats et la logique de ses formules n'ont pas été testés, car le classeur est grand et le temps prévu est écoulé.{ok} Demandez-moi un audit si vous le souhaitez aussi."),
+    "huge": ("{f} was checked in part: its results and the logic of its formulas were not tested, because it has too many cells.{ok}",
+             "تم فحص الملف «{f}» جزئيًا: لم تُختبر نتائجه ولا منطق معادلاته لأن عدد خلاياه كبير جدًا.{ok}",
+             "{f} n'a été vérifié qu'en partie : ses résultats et la logique de ses formules n'ont pas été testés, car il contient trop de cellules.{ok}"),
     "seen": ("I could not look at how {f} turned out on this computer. Look through it before you send it.",
              "تعذّر عليّ رؤية شكل «{f}» على هذا الجهاز. ألقِ نظرة عليه قبل إرساله.",
              "Je n'ai pas pu voir le rendu de {f} sur cet ordinateur. Parcourez-le avant de l'envoyer."),
@@ -1058,6 +1065,15 @@ def _parted(every: list, said: str) -> tuple:
     return top, rest, [x for _, x in top] + [x for t in every[IN_FULL:] for x in [t[1]] if t not in rest]
 
 
+_REST_OK = (" No fault was found in the rest.", " ولم يُعثر على خطأ في بقية ما فُحص.", " Aucune erreur n'a été trouvée dans le reste.")
+
+
+def _in_part(unchecked: str) -> str:
+    """The sentence for a workbook that was too large to be checked whole ("" for anything else): office_finish's LARGE, LATE, OVER and HUGE."""
+    from meshpool_harness import office_finish as OF
+    return {OF.LARGE: "large", OF.LATE: "late", OF.OVER: "late all", OF.HUGE: "huge"}.get(unchecked, "")
+
+
 def problems(report: dict, lang: str = "en", said: str = "") -> str:
     """The real problems left in the files of a turn, one plain sentence each, in the person's language ("" for none).
     said: the reply; what it says already is not said again. A file's "points" are the cells that are wrong or asked about."""
@@ -1073,7 +1089,10 @@ def problems(report: dict, lang: str = "en", said: str = "") -> str:
                 two = ("slides {} and {}", "الشريحتان {} و{}", "diapositives {} et {}") if m[2] else ("slide {}", "الشريحة {}", "diapositive {}")
                 where.setdefault(_BY_RULE[x["rule"]], []).append(two[i].format(*m.groups()))
         for u in f.get("unchecked") or []:                # a check of ours that broke (f["error"]) is in the log and the footer
-            kinds.append(("late" if "time" in str(u) else "large") if str(u).startswith("the logic of every formula") else "apart" if re.search(r"slides agree with each other|one value on every slide", str(u))
+            if part := _in_part(str(u)):
+                kinds.insert(0, part)
+                continue
+            kinds.append("apart" if re.search(r"slides agree with each other|one value on every slide", str(u))
                          else "calc" if re.search(r"(?i)recalcul|formula|values", str(u)) else "seen")
         if "opens" in kinds:                              # nothing else can be said of a file that does not open
             kinds = ["opens"]
@@ -1081,7 +1100,8 @@ def problems(report: dict, lang: str = "en", said: str = "") -> str:
         for k in dict.fromkeys(k for k in kinds if k):
             if k == "calc" and re.search(r"(?i)\bnot (?:be )?recalculat|n['’]t (?:be )?recalculat|تعذّ?ر[^.\n]{0,20}حساب|pas pu (?:être )?recalcul", said):
                 continue
-            line = _SAY[k][i].format(f=name, at="; ".join(dict.fromkeys(where.get(k, []))))
+            ok = "" if fails or any(x.get("level") != "question" for x in f.get("points") or []) else _REST_OK[i]
+            line = _SAY[k][i].format(f=name, at="; ".join(dict.fromkeys(where.get(k, []))), ok=ok)
             if line not in said:
                 out.append(line)
     return "\n\n".join(x for x in (" ".join(out[:4]), points(at_cells, lang, said)[0]) if x)

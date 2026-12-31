@@ -14,9 +14,9 @@ import zipfile
 from collections import defaultdict
 from pathlib import Path
 
-from engines.sheets import effect, logic, shake
+from engines.sheets import effect, graph, logic, shake
 from engines.sheets import words as W
-from engines.sheets.graph import Book, Cell, _far, _neat, is_check, once, verdict, walk
+from engines.sheets.graph import Book, Cell, _far, _neat, cells_in, is_check, once, verdict, walk
 from engines.sheets.logic import show
 from meshpool_harness import xl_cells as XC
 from meshpool_harness import xl_functions
@@ -45,6 +45,8 @@ def report(path, input_color: str | None = None, link_color: str | None = None, 
                  "sheets": [], "hidden": [], "formulas": 0, "cells": 0, "also": [], "together": None}
     no = _shut(p)
     seen = None
+    if not no and (n := cells_in(p)) > graph.MAX_CELLS:
+        return _huge(p, out, n)
     if not no:
         try:
             seen = shake.examine(str(p), recalc)
@@ -57,6 +59,18 @@ def report(path, input_color: str | None = None, link_color: str | None = None, 
         return out
     out.update(sheets=[ws.title for ws in seen.wb.worksheets], hidden=[ws.title for ws in seen.wb.worksheets if ws.sheet_state != "visible"], formulas=seen.formulas, cells=seen.cells)
     _Audit(p, seen, out).run(input_color, link_color)
+    return out
+
+
+def _huge(p: Path, out: dict, n: int) -> dict:
+    """The report on a workbook with too many cells to open here: the error values it was saved with, and that the rest was not tested."""
+    from meshpool_harness.xl_values import saved_errors
+    out.update(cells=n)
+    out["not_checked"].append({"what": "the figures, the logic and the checks", "why": f"the workbook holds too many cells to test ({n:,})"})
+    for sheet, at, value, k in saved_errors(p):
+        said, why = f"it shows {value}" + (f", and {k - 1} more cells of this sheet show an error" if k > 1 else ""), "The file was saved with it"
+        out["findings"].append({"rule": "error_value", "kind": "error value", "level": "fault", "where": f"{sheet}!{at}", "said": said, "why": why, "should": "Correct the formula or the figure behind it",
+                                "message": f"{sheet}!{at}: {said}. {why}. Correct the formula or the figure behind it.", "fix": None, "effect": None, "effect_why": "the workbook was not worked out", "weight": 0.0, "cells": [f"{sheet}!{at}"]})
     return out
 
 
@@ -530,13 +544,13 @@ class _Audit:
             f["message"] = f"{_head(f)}: {f['said']}. {f['why']}. {f['should']}."
             effect.attach(self.b, [f], self.m)
 
-    def _holds(self, k: tuple, v) -> bool:
-        """Does the check k hold when it shows v?"""
     def _checked(self, k: tuple) -> set:
         """The cells that a check reads, by itself or through a line beside it on its sheet."""
         near = self.b.reads(self.b.cells[k])
         return {z.key for y in near for z in [y, *(self.b.reads(y) if y.sheet == k[0] else ())]}
 
+    def _holds(self, k: tuple, v) -> bool:
+        """Does the check k hold when it shows v?"""
         x = self.b.cells[k]
         if shake.is_gap(self.b, x) or shake.met(self.b, x):
             return isinstance(v, (int, float)) and abs(v) <= max(0.011, 1e-6 * max((abs(y.v) for y in self.b.reads(x) if y.num), default=0))
@@ -761,6 +775,10 @@ def _full(k: int, fs: list, alone: bool = False) -> list:
     return out
 
 
+def _too_large(why: str) -> str:
+    return shake.SHORT if shake.SHORT in why else "the workbook holds too many cells"
+
+
 def words(got: dict) -> str:
     """The report as text: what is wrong first, then what is asked, what was checked, what was not, and last how the file looks."""
     name = got.get("file") or "the workbook"
@@ -804,7 +822,7 @@ def words(got: dict) -> str:
         out = keep + [f"... and {k - last} more, not listed here to keep this readable. Repair these first and run the audit again."]
     hidden = got.get("hidden") or []
     sheets = got.get("sheets") or []
-    out += ["", "Checked", f"- {_n(len(sheets), 'sheet')} ({', '.join(sheets[:12])}{' and more' if len(sheets) > 12 else ''}), {_n(got.get('formulas', 0), 'formula')} in {_n(got.get('cells', 0), 'filled cell')}"]
+    out += ["", "Checked", "- the error values that the file was saved with" if not sheets else f"- {_n(len(sheets), 'sheet')} ({', '.join(sheets[:12])}{' and more' if len(sheets) > 12 else ''}), {_n(got.get('formulas', 0), 'formula')} in {_n(got.get('cells', 0), 'filled cell')}"]
     if hidden:
         out.append(f"- hidden {'sheet' if len(hidden) == 1 else 'sheets'} read too: {', '.join(hidden[:12])}{' and more' if len(hidden) > 12 else ''}")
     done = [t for t, need in COMPARED if any(k in got["checked"] or k in got.get("also", []) for k in need)]

@@ -399,6 +399,19 @@ def _cell_text(attrs: str, inner: str | None, shared: list[str]):
     return None
 
 
+_ERROR_CELL = re.compile(rb"""<(?:\w+:)?c\s[^>]*?\br="([A-Z]+\d+)"[^>]*?\bt="e"[^>]*>(?:(?!</(?:\w+:)?c>).)*?<(?:\w+:)?v>([^<]+)<""", re.S)
+
+
+def saved_errors(path) -> list[tuple[str, str, str, int]]:
+    """[(sheet, its first cell with an error value, the value, how many there are)] as the file was saved, read without opening the workbook."""
+    out = []
+    with zipfile.ZipFile(path) as z:
+        for sheet, part in _sheet_parts(z).items():
+            if part.startswith("xl/worksheets/") and (got := _ERROR_CELL.findall(z.read(part))):
+                out.append((sheet, got[0][0].decode(), got[0][1].decode(), len(got)))
+    return out
+
+
 def link_text_refs(path) -> list[str]:
     """Turn every reference typed as text ('Valuation!$B$58' in a Cover answer cell, 0.0.35 live DCF) into the formula
     it should be, so the cell shows its number; fill() then stores the value. The rest of the file stays byte for byte.
