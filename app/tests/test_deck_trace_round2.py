@@ -459,7 +459,7 @@ def test_a_claim_excuses_only_its_own_figure(here, figures, excused):
 
 
 # ------------------------------------------------------------------------------- growth kept as a bare number, and what is told
-@pytest.mark.parametrize("say,state", [("Revenue grew 12.5% in 2025.", "untraced"), ("Revenue grew 12.5% to EUR 4,200,000 in 2025.", "untraced"), ("Revenue grew 21.5% in 2025.", "untraced"), ("Headcount grew 12.5% in 2025.", "untraced")])
+@pytest.mark.parametrize("say,state", [("Revenue grew 12.5% in 2025.", "traced"), ("Revenue grew 12.5% to EUR 4,200,000 in 2025.", "traced"), ("Revenue grew 21.5% in 2025.", "untraced"), ("Headcount grew 12.5% in 2025.", "untraced")])
 def test_a_row_called_growth_is_that_of_the_rows_over_it(here, say, state):
     t = _trace({"m.csv": "EUR,2025,2026\nRevenue,4200000,4725000\nCosts,3100000,3487500\nGrowth,0.125,\nDiscount rate,0.08,\n"}, ("words", [say]))
     assert t.found[0].state == state, [(x.item.shown, x.state, x.why) for x in t.found]

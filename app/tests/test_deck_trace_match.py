@@ -388,7 +388,7 @@ def test_a_rate_stored_as_a_decimal_under_a_heading_of_money(tmp_path, head, sho
 
 
 @pytest.mark.parametrize("told,said,state", [
-    ("The store loses EUR 1.4 m per year.", "Close the store by 31 March to cut losses of EUR 1.4 m per year.", "untraced"),
+    ("The store loses EUR 1.4 m per year.", "Close the store by 31 March to cut losses of EUR 1.4 m per year.", "traced"),
     ("The store has losses of EUR 1.4 m per year.", "The store loses EUR 1.4 m per year.", "traced"),
     ("The store loses EUR 1.4 m per year.", "Close the store by 31 March to cut losses of EUR 1.9 m per year.", "untraced"),
     ("The store loses EUR 1.4 m per year.", "Sales of the store fell by EUR 1.4 m.", "untraced"),
