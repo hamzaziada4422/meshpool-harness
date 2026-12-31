@@ -50,10 +50,7 @@ def test_every_call_in_the_note_works_as_written(tmp_path):
     """What the note shows the model is run as it stands, so the two cannot drift apart."""
     note = CHAT.file_note(["presentation"], ASK)
     lines = [x for x in note.splitlines() if x.startswith(("import os", "d = Deck", "f = ", "d.cover", "Boxes", "p.", "p.bridge"))]
-    there = {"mark": "mark" in inspect.signature(Page.bars).parameters, "scatter": hasattr(Page, "scatter"), "plan": hasattr(Page, "plan")}     # until both halves of the parts are joined
-    lines = [x for x in lines if all(ok or f"p.{part}(" not in x for part, ok in there.items())]
     code = "\n".join(lines[:-1]).replace("Boxes: ", "")
-    code = code if there["mark"] else re.sub(r'(p\.(?:bars|line)\(.*?), mark=\[[^]]*\]', r"\1", code)
     code = code.replace('"Price cost"), ..)', '"Price cost"), ("The lease ends", "No penalty is due"))')         # one reason is no list of reasons
     code = code.replace('"Budget": [..]', '"Budget": [3, 4]').replace('"Actual": [..]', '"Actual": [2, 5]').replace(', ".."', ', "Costs"')
     code = re.sub(r", \.\.([)\]}])", r"\1", code).replace("; p.picture(b, file, about=\"\")", "")
@@ -453,7 +450,7 @@ def test_a_sheet_to_print_is_upright_and_the_next_deck_is_wide_again(tmp_path):
 # ------------------------------------------------------------------ one look for every page (owner, 27 Dec 2026)
 def _boxes(p):
     return [(x.name, x.left / 914400, x.top / 914400, (x.left + x.width) / 914400, (x.top + x.height) / 914400)
-            for x in p.slide.shapes if not x.is_placeholder and x.name != "Source"]
+            for x in p.slide.shapes if not x.is_placeholder and x.name not in ("Source", "Panel")]     # a panel is drawn behind its words
 
 
 def _case(d):
