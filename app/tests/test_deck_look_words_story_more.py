@@ -1,9 +1,10 @@
 """More of the executive summary, the tracker and the case: other inputs that would break the same way, and right decks that must stay silent."""
+import re
 
 import pytest
 from pptx.util import Inches
 
-from deck_look import IDS, SIDES, faint, items, named, off_the_page, opened, save, saying, shapes, words_over_words
+from deck_look import IDS, SIDES, drawn_right, faint, items, named, off_the_page, opened, plain, save, saying, shapes, words_over_words
 import deck as D
 from deck import Deck
 
@@ -321,3 +322,157 @@ def test_three_cases_in_a_row_are_meant_to_look_alike(tmp_path):
         p = _page(d, f"A dairy in {town} tripled its own brand in three years", "Project files, 2025")
         p.case(p.body, f"The dairy in {town} sold milk under the names of others and had no say over the price that shops asked for it.", CASE[1], *RESULT[:2])
     assert save(d, tmp_path / "x.pptx") == ([], [])
+
+
+# ------------------------------------------------------------------------------------------------------------- what the remarks know
+def test_a_range_of_results_is_a_loss_when_all_of_it_is(tmp_path):
+    d = Deck()
+    p = _page(d, "Only Leeds loses money in every case")
+    p.bars(p.body, ["Leeds", "Hull", "York"], {"Result": [-4, -1, 3]}, title="Result by site, EUR m")
+    p.made[-1][2]["series"] = {"Result": [(-9, -2), (-1, 3), (2, 6)]}
+    assert not [r for r in save(d, tmp_path / "x.pptx")[1] if "alone" in r]
+    p.made[-1][2]["series"] = {"Result": [(-9, -2), (-3, -1), (2, 6)]}
+    assert [r for r in save(d, tmp_path / "x.pptx")[1] if "alone" in r]
+
+
+# ------------------------------------------------------------------------------------------------------------------ whole decks
+def _strategy(**look):
+    """Twelve pages in four parts that advise a choice, as a strategy team would hand them over."""
+    ar = look.get("rtl")
+
+    def w(en, arabic):
+        return arabic if ar else en
+    sites = [w("Leeds", "ليدز"), w("Hull", "هال"), w("York", "يورك"), w("Genk", "جنك"), w("Breda", "بريدا")]
+    src = w("Management accounts, June 2026", "حسابات الإدارة، يونيو 2026")
+    d = Deck(**look)
+    d.cover(w("Two sites instead of three", "موقعان بدلًا من ثلاثة"), w("For the board", "لمجلس الإدارة"))
+    t = [w("Leeds has lost money in each of the last four years", "خسر ليدز المال في كل من السنوات الأربع الماضية"), w("Hull stands half empty since the port has moved", "هال نصف فارغ منذ انتقال الميناء"),
+         w("Closing in June costs less than any later date", "الإغلاق في يونيو أقل كلفة من أي موعد آخر")]
+    d.section(w("Summary", "الملخص"))
+    p = d.page(w("Close Leeds in June and serve its customers from Hull", "إغلاق ليدز في يونيو وخدمة عملائه من هال"), source=src)
+    a, b = p.body.rows(3, 1) if look.get("paper") else p.body.cols(2, 1)
+    p.reasons(a, (t[0], w("The rent went up twice, and the two largest customers followed the port. Nothing in the plan of the site brings them back.", "ارتفع الإيجار مرتين، ورحل أكبر عميلين مع الميناء. ولا شيء في خطة الموقع يعيدهما."), t[0]),
+              (w("Hull can take all of the stock", "يتسع هال لكل المخزون"), w("The new hall was built for twice the volume, and its people know the goods.", "بُنيت القاعة الجديدة لضعف الحجم، والعاملون فيها يعرفون البضائع."), t[1]),
+              (w("June is the only cheap moment", "يونيو هو الوقت الوحيد غير المكلف"), w("The lease ends then without a penalty. The next chance comes five years later.", "ينتهي العقد عندها دون غرامة. والفرصة التالية بعد خمس سنوات."), t[2]))
+    if look.get("paper"):
+        p.steps(b, ("12 May", "Tell the staff", "Head of staff"), ("1 June", "Move the stock", "COO"), ("30 June", "Hand back the keys", "CFO"))
+    else:
+        p.panel(b, w("Close Leeds by the end of June", "إغلاق ليدز قبل نهاية يونيو"), w("Offer every driver a place in Hull", "عرض مكان في هال على كل سائق"), w("Look again at York in a year", "مراجعة يورك بعد سنة"), head=w("What the board decides", "ما يقرره المجلس"))
+    said = [w("The rent went up twice", "ارتفع الإيجار مرتين"), w("Two customers followed the port", "رحل عميلان مع الميناء"), w("Night shifts stayed as they were", "بقيت النوبات الليلية كما هي")]
+
+    def bars(title, vals, name, wide=(3, 2), names=YEARS):
+        p = d.page(title, source=src)
+        a, b = p.body.cols(*(wide if not look.get("paper") else (3, 2)))
+        p.bars(a, names, {name.split("،" if ar else ",")[0]: vals}, title=name)
+        p.panel(b, *said, head=w("Why it is so", "السبب"))
+
+    def line(title, vals, name):
+        p = d.page(title, source=src)
+        a, b = p.body.rows(3, 1)
+        p.line(a, YEARS, {name.split("،" if ar else ",")[0]: vals}, title=name)
+        p.bullets(b, *said, head=w("What changed", "ما الذي تغير"))
+
+    def table(title, rows, name):
+        p = d.page(title, source=src)
+        p.table(p.body, rows, title=name)
+    rows = [[w("Site", "الموقع"), w("Halls", "القاعات"), w("Staff", "الموظفون"), w("Rent, EUR m", "الإيجار، مليون يورو"), w("Result, EUR m", "النتيجة، مليون يورو")],
+            *[[s, str(h), str(st), r, e] for s, h, st, r, e in zip(sites, (4, 6, 3, 5, 5), (112, 140, 77, 121, 118), ("2.1", "1.4", "0.9", "1.7", "1.6"), ("-4.0", "1.8", "0.4", "2.2", "2.9"))]]
+    d.section(w("The loss", "الخسارة"))
+    bars(t[0], [2.1, 2.6, 3.3, 4.0], w("Loss of Leeds, EUR m", "خسارة ليدز، مليون يورو"))
+    line(w("Leeds sells less while its rent rises every year", "يبيع ليدز أقل بينما يرتفع إيجاره كل سنة"), [41, 38, 33, 29], w("Sales of Leeds, EUR m", "مبيعات ليدز، مليون يورو"))
+    table(w("No other site loses money", "لا يخسر أي موقع آخر"), rows, w("The five sites in 2026", "المواقع الخمسة في 2026"))
+    d.section(w("Room in Hull", "السعة في هال"))
+    bars(t[1], [88, 71, 60, 52], w("Halls in use at Hull, %", "القاعات المستخدمة في هال، %"), (2, 3))
+    line(w("Hull reaches nine in ten customers of Leeds within a day", "يصل هال إلى تسعة من كل عشرة من عملاء ليدز خلال يوم"), [80, 84, 88, 91], w("Customers reached in a day, %", "العملاء خلال يوم، %"))
+    p = d.page(w("A dairy in the north did the same in ten weeks", "فعل مصنع ألبان في الشمال الأمر نفسه في عشرة أسابيع"), source=w("Project files, 2025", "ملفات المشروع، 2025"))
+    p.case(p.body, w("Two of its sites did the work of one, and the smaller one had lost money for years. The owners feared that customers would leave.", "كان موقعان يؤديان عمل موقع واحد، وظل الأصغر يخسر لسنوات. وخشي الملاك أن يرحل العملاء."),
+           [w("Told customers in person", "أبلغ العملاء شخصيًا"), w("Offered every driver a place on the larger site", "عرض على كل سائق مكانًا في الموقع الأكبر"), w("Moved the stock at night, hall by hall", "نقل المخزون ليلًا، قاعة بعد قاعة")],
+           ("EUR 2.6m", w("saved a year", "وفر سنوي"), w("rent and power", "الإيجار والكهرباء")), ("98%", w("of customers stayed", "من العملاء بقوا"), w("a year later", "بعد سنة")))
+    d.section(w("The way there", "الطريق إلى ذلك"))
+    bars(t[2], [1.1, 3.0, 3.4, 3.9], w("Cost of closing, EUR m", "كلفة الإغلاق، مليون يورو"), (1, 1), [w("June", "يونيو"), w("July", "يوليو"), w("August", "أغسطس"), w("September", "سبتمبر")])
+    table(w("Every hall of Leeds has a place to go", "لكل قاعة في ليدز مكان تنتقل إليه"), [[w("Goods", "البضائع"), w("From", "من"), w("To", "إلى"), w("Nights", "الليالي")],
+          *[[g, sites[0], x, str(k)] for g, x, k in ((w("Milk", "الحليب"), sites[1], 4), (w("Cheese", "الجبن"), sites[1], 6), (w("Fruit", "الفاكهة"), sites[2], 3), (w("Fish", "السمك"), sites[3], 5))]], w("Moves by kind of goods", "النقل حسب نوع البضائع"))
+    line(w("Most drivers of Leeds live closer to Hull than to the port", "يسكن معظم سائقي ليدز أقرب إلى هال من الميناء"), [51, 58, 63, 70], w("Drivers who live closer, %", "السائقون الأقرب، %"))
+    p = d.page(w("The first steps fall in May, before the lease ends", "تقع الخطوات الأولى في مايو قبل انتهاء العقد"), source=src)
+    a, b = p.body.rows(1, 1)
+    p.timeline(a, (w("12 May", "12 مايو"), w("Staff told", "إبلاغ الموظفين")), (w("1 June", "1 يونيو"), w("Stock moves", "نقل المخزون"), "", "key"), (w("30 June", "30 يونيو"), w("Keys go back", "تسليم المفاتيح")))
+    p.steps(b, (w("12 May", "12 مايو"), w("Tell the staff and the two unions", "إبلاغ الموظفين والنقابتين"), w("Head of staff", "مدير الموظفين")), (w("1 June", "1 يونيو"), w("Move the first two halls", "نقل أول قاعتين"), w("COO", "مدير العمليات")),
+            (w("30 June", "30 يونيو"), w("Hand back the keys", "تسليم المفاتيح"), w("CFO", "المدير المالي")))
+    return d
+
+
+@pytest.mark.parametrize("look", SIDES, ids=IDS)
+def test_a_strategy_recommendation_with_its_tracker_raises_nothing(tmp_path, look):
+    d = _strategy(**look)
+    d.outline("Close Leeds in June.", [(plain(d._story_title(p)), next(k for k, _, _ in p.made)) for p in d.pages if not p.cover])
+    faults, remarks = save(d, tmp_path / "s.pptx")
+    if look.get("paper"):                                                              # one chart is little for a whole sheet
+        faults, remarks = ([x for x in found if "empty" not in x] for found in (faults, remarks))
+    assert (faults, remarks) == ([], [])
+    prs = opened(tmp_path / "s.pptx")
+    assert faint(prs) == [] and off_the_page(prs) == [] and all(words_over_words(s) == [] for s in prs.slides)
+    assert [int(re.search(r"\d+", s.text)[0]) for s in named(prs.slides[2], "Page reference")] == [5, 9, 13]
+    assert all(len(named(p.slide, "Tracker")) == (0 if p.cover else 4) for p in d.pages)
+    if not look.get("paper"):
+        drawn_right(tmp_path, "s.pptx")
+
+
+def test_a_deck_without_any_data_raises_nothing(tmp_path):
+    d = Deck()
+    d.cover("How we work after the move", "For the teams of Leeds and Hull")
+    p = d.page("Three rules hold from the first day in Hull")
+    a, b = p.body.cols(2, 1)
+    p.reasons(a, ("Nobody loses a place", "Every driver and every clerk of Leeds has an offer in writing before the first pallet leaves, and nobody has to answer within a week.", "Each move"),
+              ("Customers hear it from us", "The person they know calls them, says what changes for them and who picks up the phone from June on.", "A dairy"),
+              ("The night shift goes first", "It has the fewest customers at the door, so what goes wrong there can be put right by the morning."))
+    p.panel(b, "Say by Friday which of the shifts you want", "Tell us whom your customers trust", "Bring what you need for the first week", head="What we ask of you")
+    p = d.page("Each move has one person who answers for it")
+    a, b = p.body.rows(3, 2)
+    p.bullets(b, "Whoever has the name in the last column decides on the day and does not have to ask", "A date moves only when the four of them agree", head="What the names mean")
+    p.steps(a, ("12 May", "Write to all of the staff", "Head of staff"), ("20 May", "Call the first customers", "Head of sales"), ("1 June", "Move the night shift", "COO"), ("30 June", "Hand back the keys", "CFO"))
+    p = d.page("A dairy in the north kept its people the same way", source="Talk with its head of staff, May 2026")
+    p.case(p.body, "Two of its sites did the work of one. The owners feared that people would leave before the move was over, as they had done at another firm the year before.",
+           ["Told the staff before the papers knew", "Gave everybody a name to call", "Moved one hall at a time", "Kept the canteen open to the last day"], ("10", "weeks for the move", "one hall a week"), ("0", "drivers left", "in the year after"))
+    assert save(d, tmp_path / "x.pptx") == ([], [])
+
+
+def test_an_empty_page_of_reasons_or_a_case_is_not_told_to_replace_its_panels(tmp_path):
+    d = Deck()
+    p = _page(d, "We advise to close Leeds in June")
+    p.reasons(p.body, "Leeds loses money", "June is cheap")
+    p = _page(d, "A northern dairy tripled its own brand in three years")
+    p.case(p.body, "It had no say over the price.", ["Closed two halls"], RESULT[0])
+    empty = [r for r in save(d, tmp_path / "x.pptx")[1] if "is empty" in r]
+    assert len(empty) == 2 and "under each claim" in empty[0] and "second result" in empty[1] and not any("panels" in r for r in empty)
+
+
+def test_a_deck_of_one_page_raises_nothing(tmp_path):
+    d = Deck()
+    _proof(d, "Leeds lost more in each of the last four years")
+    assert save(d, tmp_path / "x.pptx") == ([], [])
+
+
+@pytest.mark.parametrize("first,n,told", [("line", 5, 1), ("table", 7, 1), ("line", 4, 0), ("line and words", 5, 0), ("reasons", 5, 0), ("numbers", 5, 0), ("compare", 5, 0), ("steps", 5, 0)])
+def test_a_deck_that_begins_with_an_exhibit_alone_is_told_what_comes_first(tmp_path, first, n, told):
+    d = Deck()
+    p = _page(d, "Leeds has lost more in each of the last four years")
+    if first == "reasons":
+        p.reasons(p.body, *TWO)
+    elif first == "numbers":
+        p.numbers(p.body.rows(1, 3)[0], ("EUR 9.1m", "lost in 2026", "accounts"), ("6", "years of losses", "2021 to 2026"))
+        p.line(p.body.rows(1, 3)[1], YEARS, {"Loss": [2.1, 3.4, 5.2, 9.1]}, title="Loss of Leeds, EUR m")
+    elif first == "compare":
+        p.compare(p.body, ["Close", "Keep"], [("Cost, EUR m", "1.1", "4.0"), ("Drivers", "move", "stay")], pick="Close")
+    elif first == "steps":
+        p.steps(p.body, ("12 May", "Tell the staff", "Head of staff"), ("1 June", "Move the stock", "COO"))
+    elif first == "table":
+        p.table(p.body, [["Site", "Result, EUR m"], ["Leeds", "-9.1"], ["Hull", "3.0"]], title="Result by site")
+    else:
+        a, b = p.body.cols(3, 2)
+        p.line(a if "words" in first else p.body, YEARS, {"Loss": [2.1, 3.4, 5.2, 9.1]}, title="Loss of Leeds, EUR m")
+        if "words" in first:
+            p.panel(b, "Close Leeds in June", head="What we advise")
+    for i in range(n - 1):
+        _proof(d, f"Reason {i + 1} shows that Leeds has no future")
+    remarks = save(d, tmp_path / "x.pptx")[1]
+    assert sum("begins with a single exhibit" in r for r in remarks) == told, remarks

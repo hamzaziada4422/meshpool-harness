@@ -764,11 +764,14 @@ class Deck:
             if losers:
                 say(p.n, "only", f"the title says one alone loses, and the page shows a loss for {' and '.join(losers)}")
             if p.empty > 0.38:
-                say(p.n, "empty", f"the lower {p.empty:.0%} of the page is empty: a table or chart in place of the panels, or join it with another page; more words are no cure")
+                cure = next((_ROOM_LEFT[kind] for kind, _, _ in p.made if kind in _ROOM_LEFT), "a table or chart in place of the panels, or join it with another page; more words are no cure")
+                say(p.n, "empty", f"the lower {p.empty:.0%} of the page is empty: {cure}")
             for what in p.remarks:
                 say(p.n, what, what)
         for n, what in _same_shape_remarks(pages, [p.n for p in self.pages if p.cover]):
             say(n, "shape", what)
+        if len(pages) >= 5 and pages[0].made and all(kind in ("bars", "line", "scatter", "bridge", "table", "picture", "plan") for kind, _, _ in pages[0].made):
+            say(pages[0].n, "first", "the deck begins with a single exhibit: put a page before it with the answer as its title and what proves it, with p.reasons()")
         if len(pages) >= 10 and not any(p.part for p in self.pages):
             say(pages[0].n, "section", "put d.section() before each part: in a deck this long every page then says where the reader is")
         late = _answer_comes_late(self, pages)
@@ -3793,7 +3796,7 @@ def _more_than_the_only_loser(page):
         if kind == "bars":
             for name, vals in (given.get("series") or {}).items():
                 if _RESULT.search(f"{given.get('title') or ''} {name}") and _same_year(title, name):
-                    pairs.append([(str(n), v is not None and v < 0) for n, v in zip(given["names"], vals)])
+                    pairs.append([(str(n), v is not None and (max(v) if isinstance(v, (tuple, list)) else v) < 0) for n, v in zip(given["names"], vals)])          # a range is below when all of it is
         elif kind == "table" and given.get("rows"):
             head, *rows = [[str(c) for c in r] for r in given["rows"]]
             pairs = [[(r[0], bool(_BELOW.match(r[i]))) for r in rows if i < len(r)] for i, h in enumerate(head) if i and _RESULT.search(h) and _same_year(title, h)]
@@ -3837,6 +3840,8 @@ def _chart_amount_shown(v, title, refs):
     return False
 
 
+_ROOM_LEFT = {"reasons": "say under each claim what proves it, or put what the reader has to decide beside the reasons, with p.panel()",
+              "case": "a second result, or a chart of what changed beside the case"}
 _WORDED = ("text", "bullets", "panel", "reasons", "case", "steps", "timeline")      # the parts that are words to read
 
 
