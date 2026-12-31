@@ -683,3 +683,20 @@ def test_figures_that_were_found_are_no_source_of_their_own(home, monkeypatch):
     asked = []
     got = H.verify_turn(work, [deck], [], "Done.", lambda *a: asked.append(a) or "{}")
     assert not asked and got["result"]["status"] == "no_sources" and got["line"] == "", (asked, got)
+
+
+def test_the_traced_figures_are_those_of_the_record_and_of_this_very_file(home):
+    """honesty.py takes them for figures that are known to have a source: the ones that were traced, and none once the deck is another one."""
+    from meshpool_harness import deck_trace as DT
+    work = home / "work"
+    (work / "accounts.csv").write_text(CSV, encoding="utf-8")
+    deck = _hand(work / "Year.pptx", BAD)
+    assert DT.traced_figures(deck) == []                          # nobody has looked yet
+    since = time.time() - 60
+    CK.begin("tf")
+    report = OF.review(work, since, render=False, sent=[str(work / "accounts.csv")])
+    DT.look(report, work, since, sent=[str(work / "accounts.csv")], scope="")
+    got = DT.traced_figures(deck)
+    assert got and "8.8" not in got and "7.6" in got, got         # the source has 8.94
+    _hand(deck, BAD, words="Revenue was 99.9 in 2025")
+    assert DT.traced_figures(deck) == []
