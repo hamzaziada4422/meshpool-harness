@@ -351,21 +351,27 @@ def stage(g: dict) -> str:
     return "substance" if any(p["severity"] in ("blocker", "major") for p in v.get("problems") or []) else "presentation"
 
 
-def _named(arg: str, files: list) -> list:
-    """Those of `files` a trace step's line is about: the path of its arguments, or a name in the line of its card ("Use the
-    office tool check deck on Board.pptx"). A line that names no file at all is about every one."""
+def _named(arg: str, files: list, path: str = "") -> list:
+    """Those of `files` a trace step is about: by the path it was given, or by a name in the line of its card ("Use the office tool
+    check deck on Board.pptx"). A line that names no file at all is about every one; a name that two folders have, with nothing to tell
+    which of them it was, is about neither, so both are still drawn."""
     arg = str(arg or "")
-    pdf = {p: p.with_suffix(".pdf").name for p in files}              # a look at the pages exported from it is one at it
-    m = re.search(r'"path": "([^"]*)("?)', arg)
+    pdf = {p: p.with_suffix(".pdf") for p in files}                   # a look at the pages exported from it is one at it
+    m = None if path else re.search(r'"path": "([^"]*)("?)', arg)
     if m and not m.group(2):                                          # a long path, cut in the trace
         return [p for p in files if m.group(1) in p.as_posix()]
-    if m:
-        at = m.group(1).replace("\\\\", "/").removeprefix("./")
-        hit = [p for p in files if at.rsplit("/", 1)[-1] in (p.name, pdf[p])]
-        return [p for p in hit if p.as_posix().endswith("/" + at.lstrip("/"))] or hit
-    hit = [p for p in files if any(re.search(rf"(?:^|[\s/\"']){re.escape(n)}(?!\w)", arg) for n in (p.name, pdf[p]))]
-    hit = [p for p in hit if not any(q.name != p.name and q.name.endswith(p.name) for q in hit)]      # "Board.pptx" in "My Board.pptx"
-    return hit or ([] if re.search(r"\w\.[A-Za-z]\w{1,4}(?!\w)", arg) else list(files))
+    if path or m:
+        at = (path or m.group(1).replace("\\\\", "/")).replace("\\", "/").removeprefix("./").lstrip("/")
+        hit = [p for p in files if at.rsplit("/", 1)[-1] in (p.name, pdf[p].name)]
+        full = [p for p in hit if any(q.as_posix().endswith("/" + at) for q in (p, pdf[p]))]
+        near = min((len(p.parts) for p in full), default=0)
+        hit = [p for p in full if len(p.parts) == near] or hit        # "Report.docx" is the one in the folder, not old/Report.docx
+    else:
+        hit = [p for p in files if any(re.search(rf"(?:^|[\s/\"']){re.escape(n)}(?!\w)", arg) for n in (p.name, pdf[p].name))]
+        hit = [p for p in hit if not any(q.name != p.name and q.name.endswith(p.name) for q in hit)]      # "Board.pptx" in "My Board.pptx"
+        if not hit:
+            return [] if re.search(r"\w\.[A-Za-z]\w{1,4}(?!\w)", arg) else list(files)
+    return [p for p in hit if not any(q.name == p.name and q != p for q in hit)]
 
 
 def _unseen(steps: list, files: list) -> list:
@@ -380,7 +386,8 @@ def _unseen(steps: list, files: list) -> list:
         n = str(t.get("tool", "")).replace("-", "_")
         made = n.endswith("make_deck")            # it draws and checks the deck it makes; its line names what the deck is made from
         if left and _LOOKED.search(n) and t.get("ok", True) and not (pics_only and _SELF_LOOK.search(n)) and (wrote or made):
-            at = [p for p in left if not t.get("arg") or p.suffix.lower() in _DECKS] if made else _named(t.get("arg"), left)
+            at = [p for p in left if not t.get("arg") or p.suffix.lower() in _DECKS] if made else [
+                p for p in _named(t.get("arg"), files, t.get("path") or "") if p in left]
             # Reading a deck's text says nothing about its layout: after an edit_office_file change and a read_document, the
             # first live run of the fix still had a line running out of its card, and the reply said it was not re-rendered.
             left = [p for p in left if p not in at or (_TEXT_LOOK.search(n) and p.suffix.lower() in IMG_EXT | {".pptx"})]
