@@ -112,6 +112,9 @@ def test_the_pieces_of_an_arabic_heading_are_one_text_and_two_texts_are_two(tmp_
         return [f["message"] for f in office_finish.check_file(str(tmp_path), name, render=True, request="")["fails"] if "overlaps other text" in f["message"]]
     assert over("a.pptx") == []
     prs = Presentation(str(tmp_path / "a.pptx"))
+    prs.slides[0].shapes.title.text_frame.text = "انخفض هامش الربح من الإيرادات"          # a title that has the words of the heading
+    prs.save(str(tmp_path / "c.pptx"))
+    assert over("c.pptx") == []
     head = next(s for s in prs.slides[0].shapes if s.has_text_frame and s.text_frame.text == title)
     box = prs.slides[0].shapes.add_textbox(head.left + head.width - Inches(3), head.top, Inches(3), head.height)
     box.text_frame.text = "التكلفة ارتفعت في كل عام"
