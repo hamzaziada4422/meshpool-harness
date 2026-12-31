@@ -21,6 +21,9 @@ from engines.sheets.graph import Cell, is_check, letters, terms, walk
 from engines.sheets.logic_parts import _COLOUR, _sheet, address, swapped
 
 
+_FIGURE = {"AVERAGE": "the average", "MEDIAN": "the median", "MIN": "the lowest", "MAX": "the highest"}
+
+
 class More:
     """The checks; the book, say() and the helpers come from logic.Logic."""
 
@@ -43,7 +46,7 @@ class More:
     def _adds_up(self, x: Cell) -> list:
         """The blocks of cells next to each other that a formula adds up, as references: its ranges, and =B2+B3+B4 as one."""
         ts = [n for s, n in terms(x.tree) if n[0] == "r" and s > 0]
-        out = [n for n in ts if n[7]] + [a for fn, a in self._spans(x) if fn == "SUM" and a not in ts]
+        out = [n for n in ts if n[7]] + [a for fn, a in self._spans(x) if fn in ("SUM", "AVERAGE", "MEDIAN", "MIN", "MAX") and a not in ts]
         one = [n for n in ts if not n[7]]
         if len(one) >= 3 and len({n[1] for n in one}) == 1:
             rs, cs = sorted({n[2] for n in one}), sorted({n[3] for n in one})
@@ -85,6 +88,11 @@ class More:
         which = f"the hidden {what} {names[0]}{f', {name[:40]!r}' if name else ''}" if len(lines) == 1 else f"{len(lines)} hidden {what}s ({', '.join(names[:4])}{' and more' if len(names) > 4 else ''})"
         there = "" if sh == x.sheet else f" of '{sh}'"
         rest = f" It is the same in {len(hits) - 1} more total{'s' if len(hits) > 2 else ''}, {hits[-1][0].where if hits[-1][0].sheet != x.sheet else hits[-1][0].at}{' among them' if len(hits) > 2 else ''}" if len(hits) > 1 else ""
+        took = next((fn for fn, a in self._spans(x) if fn in _FIGURE and any((a[2] <= y.r <= a[4]) and (a[3] <= y.c <= a[5]) and a[1] == y.sheet for y in out)), None)
+        if took:
+            seen = f"{len(out)} figure{'s' if len(out) > 1 else ''} nobody sees {'are' if len(out) > 1 else 'is'} in {_FIGURE[took]}, {_exact(out[0].v, out[0])}{' among them' if len(out) > 1 else ''}"
+            self.say("hidden_sum", x, f"{x.f[:60]} takes in {which}{there}", seen + ("." + rest if rest else ""), f"Show the {what}{'s' if len(lines) > 1 else ''}, or leave {'them' if len(lines) > 1 else 'it'} out of the range")
+            return
         why = f"{_exact(amount, x)} of the total comes from there" + (f": what shows adds up to {_exact(x.v - amount, x)}, not to {_exact(x.v, x)}" if x.num and x.tree[:2] == ("f", "SUM") and len(x.tree[2]) == 1 else "")
         n = len(self.out)
         self.say("hidden_sum", x, f"{x.f[:60]} takes in {which}{there}", why + ("." + rest if rest else ""), f"Show the {what}{'s, or say in the label that they are' if len(lines) > 1 else ', or say in the label that it is'} in the total")

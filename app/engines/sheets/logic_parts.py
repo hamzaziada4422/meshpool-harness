@@ -128,10 +128,18 @@ class Rows:
     def _in_between(self, run: list, down: bool, what: str) -> list:
         """The hits of a run of cells: one cell, or two next to each other, between formulas that are alike."""
         out, k = [], 1
+        way = {id(p): _far(p[1]) for p in run if p[1].tree is not None}
+        most, held = Counter(way.values()).most_common(1)[0] if way else ("", 0)
         while k < len(run) - 1:
             a, step = run[k - 1], 1
+            moves = down and held >= 4 and held >= 0.6 * len(run) and way.get(id(a)) == most       # C28 =G27, C29 =G28, C30 =G28: the same cell twice, where every line moves on
             unlike = lambda x: not self._alike_cells(x, a, down) or self._further_back(x, a, down)  # noqa: E731 - asked of each cell beside this one
-            if a[1].tree is None or not unlike(run[k]):
+            if moves and k + 1 < len(run) and way.get(id(run[k])) not in (None, most) and way.get(id(run[k + 1])) == most and self._form_of(run[k][1]) == self._form_of(a[1]) and not unlike(run[k]):
+                hit = self._between_hit(run[k:k + 1], a, run[k + 1], held, down, what, True)
+                out += [hit] if hit else []
+                k += 1
+                continue
+            if a[1].tree is None or not unlike(run[k]) or not down and run[k][1].tree is not None and a[1].key in {z.key for z in self.b.reads(run[k][1])[:20]}:       # a column worked out from the one beside it is a column of its own
                 k += 1
                 continue
             for n in (1, 2):

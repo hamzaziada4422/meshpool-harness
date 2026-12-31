@@ -36,6 +36,8 @@ DRIVEN = {**{k: ((k,), ("revenue",), ("gross_profit", "ebitda", "cfads", "cash_f
           "recovery": (("recovery",),), "fx": (("fx",),)}
 _PAID = W._phrases("balloon|bullet|repaid|repayment|instalment|installment|payment|remboursement|echeance|سداد|دفعة")
 _PERIODS = {"Y": "year", "Q": "quarter", "M": "month", "W": "week"}
+_RISES = W._phrases("rise|increase|growth|inflation|escalation|indexation|hausse|augmentation|croissance|زيادة|ارتفاع|نمو|تصاعد")
+_FEES = W._phrases("fee|fees|stamp duty|commission|transaction cost|closing cost|frais|honoraires|droits d'enregistrement|رسوم|اتعاب|عمولة")
 _PICKS = frozenset(("IF", "IFS", "SWITCH", "VLOOKUP", "XLOOKUP", "HLOOKUP", "LOOKUP", "INDEX", "SUMIF", "SUMIFS", "CHOOSE", "AVERAGEIF", "AVERAGEIFS"))
 _SO_FAR = W._phrases("before|pre|avant|قبل")
 _EVENT = W._phrases("default|insolvency|loss of|lost|lose|termination|terminated|failure|breach|defaut|perte|resiliation|تعثر|فقدان|خسارة|انهاء")
@@ -124,7 +126,7 @@ class Logic(Parts, More, Meaning, Sense):
                    self.twins, self.ranges, self.empty_reads, self.compound, self.headings,
                    self.bases, self.balance_basis, self.dates, self.named_functions, self.swapped_functions, self.same_choice, self.link_rows,
                    self.named_base, self.named_months, self.noted_dates, self.date_steps, self.undiscounted, self.missing_parts, self.favourable, self.turned_signs, self.outliers, self.missing_thousand,
-                   self.share_counts, self.empty_statistics,
+                   self.share_counts, self.empty_statistics, self.steps_back, self.total_columns, self.second_year_typed, self.turned_tests, self.turned_order, self.same_moment, self.two_ways_of_costs, self.last_twelve, self.one_row_named, self.balance_averaged,
                    self.hidden_sums, self.other_files, self.circles, self.stale, self.results):
             n = len(self.out)
             try:
@@ -262,11 +264,13 @@ class Logic(Parts, More, Meaning, Sense):
             before = ln.cells.get(a)
             if self._adds(x, before) or before is not None and before.tree is not None and not before.refs:
                 return out                                         # the sale at the end, or the one inspection of 2029 in a row of =0
-            if a in shapes and shapes[a] == top and ((b in shapes and shapes[b] == top) or (b is None and n >= 3)):
+            if a in shapes and shapes[a] == top and ((b in shapes and shapes[b] == top) or (b is None and (n >= 3 or {m[1] for m in walk(x.tree) if m[0] == "f"} != {m[1] for m in walk(ln.cells[a].tree) if m[0] == "f"}))):
                 y = ln.cells[a]
                 plug = _plugged(x, y)
                 per = self._per_name(x)
                 hit = _hit(x, i, y, f"Use the same formula in every {per}, or show the one-off on a line of its own", copied(x, y, _third(fs, x, y, shapes)), "typed over a formula" if plug else "formula unlike the rest of its row", per=per)
+                if b is None and n == 2:
+                    hit["level"] = "question"                      # two years are few to say what the row does
                 if b is None and x.v == 0 and y.v and ln.kind in ("nwc", "debt", "asset", "") and any(m == ("n", 0.0) for m in walk(x.tree)):
                     hit |= {"level": "question", "kind": "formula unlike the rest of its row", "should": f"Say that it is let go in the last {per}, or use the same formula as before"}
                 out.append(hit)
@@ -281,18 +285,27 @@ class Logic(Parts, More, Meaning, Sense):
                 if c and (best is None or c.most_common(1)[0][1] > best[1]):
                     best = (mode, c.most_common(1)[0][1], c.most_common(1)[0][0])
             off = [i for i in slots if slots[i][k][best[0]] != best[2]]
-            if len(off) == 1 and best[1] == len(fs) - 1 and off[0] != fs[0][0]:
-                i = off[0]
-                a = near[i][0]
-                if a not in slots:
+            if len(off) == 1 and best[1] == len(fs) - 1:
+                i, first = off[0], off[0] == fs[0][0]
+                a = near[i][1 if first else 0]
+                if a not in slots or first and not (len(fs) >= 4 and self._longer(ln.cells[i], ln.cells[a], down)):
                     continue
                 x, y = ln.cells[i], ln.cells[a]
                 p, q = slots[i][k][1], slots[a][k][1]
                 kind = "range too short or too long" if p[1][0] != p[1][1] or q[1][0] != q[1][1] or p[2][0] != p[2][1] or q[2][0] != q[2][1] else "wrong period" if p[:2] == q[:2] else None
                 per = self._per_name(x)
-                out.append(_hit(x, i, y, f"Copy the formula of the {per} before across", copied(x, y, _third(fs, x, y, shapes)), kind, ", so the reference slipped", per))
+                out.append(_hit(x, i, y, f"Copy the formula of the {per} {'after it back' if first else 'before across'}", copied(x, y, _third(fs, x, y, shapes)), kind, ", so the reference slipped", per))
                 break
         return out
+
+    def _longer(self, x: Cell, y: Cell, down: bool) -> bool:
+        """The first cell of the row adds up the range of the next one and more lines above or below it."""
+        p, q = ([n for _, n in self._spans(z)] for z in (x, y))
+        if len(p) != 1 or len(q) != 1 or p[0][1] != q[0][1]:
+            return False
+        k, off = (3, y.c - x.c) if not down else (2, y.r - x.r)    # along the periods both must move by one cell
+        a, c = (p[0][2], p[0][4]) if not down else (p[0][3], p[0][5]), (q[0][2], q[0][4]) if not down else (q[0][3], q[0][5])
+        return p[0][k] + off == q[0][k] and p[0][k + 2] + off == q[0][k + 2] and a != c and a[0] <= c[0] and a[1] >= c[1]
 
     def wrong_period(self) -> None:
         """A row whose figures come from another year than its own heading."""
@@ -520,6 +533,10 @@ class Logic(Parts, More, Meaning, Sense):
         k = self.b.kind(y)
         return y.num and not self.b.is_ratio(y) and k not in ("days", "volume", "shares", "fx") and not (k == "price" and W._has(self.b.name(y), _EACH)) and self.b.unit(y)[0] not in ("days", "count") and not any(p in W.norm(self.b.name(y)) for p in _MEMO)
 
+    def _fee(self, y: Cell) -> bool:
+        """A line that is a share of another one, that costs money by its name, and that nothing reads: "Fees" =C5*2% in a list of uses."""
+        return not self.b.is_read(y.key) and W._has(self.b.name(y), _FEES) and not W._has(self.b.name(y), _WITHOUT) and y.tree is not None and any(n[0] == "o" and n[1] == "*" for n in walk(y.tree))
+
     def _rows_missed(self, x: Cell, n: tuple) -> None:
         """A total whose range stops short of a row, or that counts a subtotal and its parts."""
         b, sh, c = self.b, x.sheet, x.c
@@ -529,10 +546,12 @@ class Logic(Parts, More, Meaning, Sense):
             return
         keys = {y.key for y in inside}
         pure = x.tree[0] == "f" and x.tree[1] == "SUM"
-        if pure:
+        if pure or all(s > 0 and (m[0] == "r" or m[0] == "f" and m[1] == "SUM") for s, m in terms(x.tree)):
             for y in inside:
                 if y.tree is not None and not any(m[0] == "f" and m[1] == "SUBTOTAL" for m in walk(y.tree)):
                     parts = [z for s, m in terms(y.tree) if s > 0 and m[0] == "r" for z in b.inside(m)]
+                    if not pure and parts and len({z.r for z in parts}) == 1 and parts[0].r == y.r and parts[0].tree is not None and W.total(b.name(y)):
+                        parts = [b.cells[z.sheet, z.r, c] for s, m in terms(parts[0].tree) if s > 0 and m[0] == "r" for z in b.inside(m) if (z.sheet, z.r, c) in b.cells]      # the year adds its months, and each month adds the lines
                     if len(parts) >= 2 and all(z.key in keys for z in parts) and any(z.num and z.v for z in parts):
                         self.say("sum_twice", x, f"{x.f[:60]} adds {b.called(y)} in {y.at} and also the rows that make it up", f"{show(y.v, y)} is counted twice",
                                  "Add either the parts or the subtotals")
@@ -540,12 +559,12 @@ class Logic(Parts, More, Meaning, Sense):
         read = {z.key for z in b.reads(x)}
         if x.r > n[4] and x.r - n[4] <= 4:
             gap = [rows[r][c] for r in range(n[4] + 1, x.r) if r in rows and c in rows[r] and rows[r][c].num]
-            if gap and gap[0].r == n[4] + 1 and all(self._plain(y) and y.key not in read and not ({z.key for z in b.reads(y)} & keys) for y in gap) \
+            if gap and gap[0].r == n[4] + 1 and all(self._plain(y) and y.key not in read and (not ({z.key for z in b.reads(y)} & keys) or self._fee(y)) for y in gap) \
                     and all(self._plain(y) for y in inside):
                 y = gap[0]
                 others = sum(1 for z in b.readers(y.key) if z.sheet == sh and z.c == c and z.r > x.r and x.key in {q.key for q in b.reads(z)})
                 if not others and y.v and (W.total(b.name(x)) or pure):
-                    self.say("sum_row", x, f"{x.f[:60]} stops above {b.called(y)} in {y.at}", f"{show(y.v, y)} is left out of the total", f"Take the range down to {gap[-1].at}",
+                    self.say("sum_row", x, f"{x.f[:60]} stops above {b.called(y)} in {y.at}", f"{show(y.v, y)} is left out of the total", f"Take the range down to {gap[-1].at}", level="question" if {z.key for z in b.reads(y)} & keys else None,
                              fix=swapped(x, n, n[2], c, gap[-1].r, c))
                     return
         y = rows.get(n[2] - 1, {}).get(c)
@@ -604,7 +623,7 @@ class Logic(Parts, More, Meaning, Sense):
                 of = self._belongs(y, x, [z for q in rows for z in [b.by_sheet[x.sheet].get(q, {}).get(x.c)] if z is not None]) if b.is_read(y.key) else "alone"
                 if not of:
                     continue
-                if not {z.key for z in b.reads(y)} & {(x.sheet, q, x.c) for q in rows} and sorted(rows + [r]) == list(range(min(rows), max(rows + [r]) + 1)) and x.r - max(rows + [r]) <= 1:
+                if (not {z.key for z in b.reads(y)} & {(x.sheet, q, x.c) for q in rows} or self._fee(y)) and sorted(rows + [r]) == list(range(min(rows), max(rows + [r]) + 1)) and x.r - max(rows + [r]) <= 1:
                     self.say("sum_row", x, f"{x.f[:60]} skips {b.called(y)} in {y.at}", f"{show(y.v, y)} is in no total", f"Add {y.at}, or say why it stays out", level="question" if of == "read" else None, fix=f"{x.f}{'+' if ts[0][0] > 0 else '-'}{y.at}")
                     break
 
@@ -1105,6 +1124,8 @@ class Logic(Parts, More, Meaning, Sense):
         uses = self._uses(x)
         if not uses or not all(self._raw(y, z) for y, z in uses):
             return
+        if (own == "pct" or not own and W._has(b.name(x), _RISES)) and k in ("price", "cost_price", "volume") and any(_grows_by(y, z) for y, z in uses):
+            k, own = "growth", "pct"                                          # "Price rise per year" is named after the price and works as a growth
         said = k in _SHARES or own == "pct" and k not in _TIMES
         of = "" if said or k in _TIMES else self._share_by_use(x, uses)
         if not said and not of:
@@ -1176,7 +1197,7 @@ class Logic(Parts, More, Meaning, Sense):
             if v >= 5 and again:
                 return "fault" if again >= 2 or v > 10 else "question"
             return "" if again < 2 else "fault" if v == int(v) else "question"
-        if k in ("rate", "base_rate", "tax_rate", "discount"):
+        if k in ("rate", "base_rate", "tax_rate", "discount") or k in _OF_A_WHOLE and own != "x":
             return "fault"
         small = sum(w < 1.5 for w, _ in near)
         return "fault" if len(near) >= 2 and small >= 0.7 * len(near) else ""
@@ -1776,6 +1797,8 @@ class Logic(Parts, More, Meaning, Sense):
         right = next(others((a, k)), None)
         if not yk and W.tokens(b.section(*y.key)) & a or right is not None and (right.sheet, right.r) == (x.sheet, x.r):
             return None                                            # "Result" under "Solver: the WACC that gives the market price"
+        if W.total(lab) and right is not None and y.tree is not None and right.key in {z.key for z in b.reads(y)} and any(z.r == y.r and z.c != y.c and z.sheet == y.sheet for z in b.reads(y)):
+            return None                                            # "Total sales from 2025" out of the running total of sales
         if not other and right is not None and any(z.tree is not None and z is not x and b.source(z) is b.source(right) for z in b.by_sheet[x.sheet][x.r].values()):
             return None                                            # the row holds the right figure too, beside another one: "Model" and "Market needs"
         free = right is not None and x.key not in self._behind(right, 4) and not _same(right.v, x.v)
@@ -2062,6 +2085,8 @@ class Logic(Parts, More, Meaning, Sense):
             if self._typed_instead(x, k):
                 continue
             if k not in _DRIVES or W.limit(lab) or not set(_DRIVES[k]) & made or (x.sheet, x.c) not in live or count[x.sheet, x.c] < 4 or count[x.sheet, x.c] < 0.6 * typed[x.sheet, x.c]:
+                if self._limit_typed(x, lab):
+                    continue
                 if not W.limit(lab):                               # a limit that nothing compares with is there to be read
                     idle.append(x)
                 continue
@@ -2070,6 +2095,19 @@ class Logic(Parts, More, Meaning, Sense):
                      "Link it to the figure it should drive, or take it out", level="question" if self._noted(x) not in ("", _COLOUR) else "fault")
 
         self._idle(idle)
+
+    def _limit_typed(self, x: Cell, lab: str) -> bool:
+        """"Least margin wanted" of 15% that nothing reads, and =IF(B4>0.2,"Yes","No") under "Margin is above the least wanted"."""
+        said = W.tokens(lab)
+        for y in self.b.formulas if len(said) >= 2 else ():
+            if y.tree is None or len(W.tokens(self.b.name(y)) & said) < 2 or not any(n[0] == "o" and n[1] in ("<", ">", "<=", ">=") for n in walk(y.tree)):
+                continue
+            node = [n for m in walk(y.tree) if m[0] == "o" and m[1] in ("<", ">", "<=", ">=") for n in m[2:4] if n[0] == "n" and n[1] not in (0, 1)]
+            if len(node) == 1:
+                ref = ("r", x.sheet, x.r, x.c, x.r, x.c, (True,) * 4, False)
+                self.say("dead_input", y, f"{y.f[:60]} compares with a typed {node[0][1]:g}", f"{lab} is {show(x.v, x)} in {x.where}, and nothing reads it", f"Compare with {x.where}", fix=rebuilt(y, node[0], ref))
+                return True
+        return False
 
     def _idle(self, xs: list) -> None:
         """Labelled figures of a block of inputs that no formula reads: what they were typed for is not in the model, or not any more."""
@@ -2116,13 +2154,20 @@ class Logic(Parts, More, Meaning, Sense):
         b = self.b
         if not hasattr(self, "_typed_in"):
             self._typed_in = defaultdict(list)                     # {figure: the formulas that hold it}
+            self._typed_checks = defaultdict(list)                 # {figure: the checks that hold it}
             self._typed_hits: dict = {}
             self._typed_by = defaultdict(lambda: defaultdict(list))      # {figure: {measure or word of the name: the numbers of those formulas in that list}}
             for y in b.formulas:                                   # a check compares with figures of its own
-                for v in {v for _, v in _figures(y.tree)} if y.tree is not None and not is_check(y) and not W.names_check(f"{y.sheet} {b.name(y)}") else ():
-                    for word in (("kind", b.kind(y)), *W.tokens(b.name(y))):
+                if y.tree is None:
+                    continue
+                checks = is_check(y) or W.names_check(f"{y.sheet} {b.name(y)}")
+                for v in {v for _, v in _figures(y.tree)}:
+                    if checks:
+                        self._typed_checks[v].append(y)
+                    for word in () if checks else (("kind", b.kind(y)), *W.tokens(b.name(y))):
                         self._typed_by[v][word].append(len(self._typed_in[v]))
-                    self._typed_in[v].append(y)
+                    if not checks:
+                        self._typed_in[v].append(y)
         ways = [("", x.v)] + ([("1+", 1 + x.v), ("1-", 1 - x.v)] if 0 < abs(x.v) < 1 else [])
         for sign, v in ways:
             v = float(f"{v:.12g}")
@@ -2177,6 +2222,7 @@ _DRAWN = W._phrases("drawn|repaid|drawn and repaid|flow|tire|rembourse|مسحو�
 _EITHER = frozenset(("ebitda", "ebit", "ebt", "gross_profit", "net_income", "nopat", "fcf", "net_debt", "net_cash", "cash", "ev", "equity_value"))     # below nought in earnest
 _CHANGE = W._phrases("change|variance|difference|growth|increase|decrease|movement|variation|ecart|check|per|التغير|الفرق")
 _SHARES = ("rate", "base_rate", "growth", "margin", "tax_rate", "discount", "probability", "vacancy", "haircut", "churn", "lgd", "recovery", "yield", "occupancy")
+_OF_A_WHOLE = frozenset(("churn", "vacancy", "probability", "haircut", "lgd"))        # more than all of it can't go
 _SHARED = frozenset(("revenue", "ebitda", "ebit", "ebt", "net_income", "gross_profit", "cost", "cash_flow", "fcf", "cfads", "capex", "debt", "asset", "value"))
 _SPAN = W.tokens("length duration number count durée nombre مدة عدد")
 _TIMES = frozenset(("growth", "irr", "moic", "multiple", "exit_multiple", "entry_multiple", "pe", "leverage", "dscr", "icr", "elasticity", "fx", "price", "cost_price", "volume", "shares", "yield"))
