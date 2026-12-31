@@ -370,6 +370,15 @@ def _place(prs, el, at: int):
     MG.resection(prs, moved=[el.get("id")])
 
 
+def _new_slide(prs, layout):
+    """A new last slide under a part name of its own. python-pptx names it by how many slides there are: after one
+    was deleted that is the name of another, and the file held two parts of one name."""
+    slide, pkg = prs.slides.add_slide(layout), prs.part.package
+    if [p.partname for p in pkg.iter_parts()].count(slide.part.partname) > 1:
+        slide.part.partname = pkg.next_partname("/ppt/slides/slide%d.xml")
+    return slide
+
+
 def _add_slide(prs, o, ctx):
     total = len(prs.slides)
     after = total if o.get("after") is None else int(o["after"])
@@ -381,7 +390,7 @@ def _add_slide(prs, o, ctx):
     else:
         near = prs.slides[max(after - 1, 0)].slide_layout if total else None
         layout = near if near is not None and both(near) else next((x for x in _layouts(prs) if both(x)), _layouts(prs)[0])
-    slide = prs.slides.add_slide(layout)
+    slide = _new_slide(prs, layout)
     filled = []
     for want, value, top, height in (("title", o.get("title"), 0.05, 0.18), ("body", o.get("body"), 0.27, 0.65)):
         if not value:
@@ -426,7 +435,7 @@ def _delete_slide(prs, o, ctx):
 
 def _duplicate_slide(prs, o, ctx):
     src, n = _slide(prs, o)
-    new = prs.slides.add_slide(src.slide_layout)
+    new = _new_slide(prs, src.slide_layout)
     part, pkg = new.part, prs.part.package
     for c in list(new._element):
         new._element.remove(c)

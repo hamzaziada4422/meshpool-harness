@@ -1,8 +1,11 @@
 """Faults the standing hunt found in edits of workbooks and decks, round 1: each test does what the person did."""
 from __future__ import annotations
 
+import zipfile
+
 import openpyxl
 import pytest
+from pptx import Presentation
 
 from meshpool_harness.agent import office_mcp_server as S
 
@@ -84,3 +87,29 @@ def test_formats_that_fit_are_still_taken_from_above(folder):
     wb.save(folder / "plan.xlsx")
     edit("plan.xlsx", {"op": "set_cell", "sheet": "Plan", "cell": "B3", "value": "0.2"})
     assert column_b(folder)[2] == (0.2, "0.0%")
+
+
+# ------------------------------------------------------------------------------------------------ slides
+
+def deck(folder, name="d.pptx", n=6):
+    prs = Presentation()
+    for i in range(1, n + 1):
+        prs.slides.add_slide(prs.slide_layouts[5]).shapes.title.text = f"Slide {i}"
+    prs.save(folder / name)
+
+
+def titles(path) -> list:
+    return [s.shapes.title.text for s in Presentation(path).slides]
+
+
+@pytest.mark.parametrize("steps, want", [
+    ([{"op": "delete_slide", "slide": 3}, {"op": "duplicate_slide", "slide": 4}], [1, 2, 4, 5, 5, 6]),
+    ([{"op": "delete_slide", "slide": 3}, {"op": "add_slide", "after": 1, "title": "Slide 9"}], [1, 9, 2, 4, 5, 6]),
+    ([{"op": "delete_slide", "slide": 6}, {"op": "delete_slide", "slide": 1}, {"op": "duplicate_slide", "slide": 4},
+      {"op": "add_slide", "title": "Slide 9"}, {"op": "duplicate_slide", "slide": 1}], [2, 2, 3, 4, 5, 5, 9])])
+def test_a_slide_made_after_one_was_deleted_is_the_right_one(folder, steps, want):
+    deck(folder)
+    edit("d.pptx", *steps)
+    assert titles(folder / "d.pptx") == [f"Slide {i}" for i in want]
+    names = zipfile.ZipFile(folder / "d.pptx").namelist()
+    assert len(names) == len(set(names))
