@@ -130,6 +130,8 @@ class Source:
     duplicate_of: str | None = None
     n_passages: int = 0
     note: str | None = None
+    path: str | None = None                 # the file it was read from
+    unread: list[str] = field(default_factory=list)      # parts of the file that were not read, each with the reason
 
     @property
     def label(self) -> str:
@@ -188,14 +190,14 @@ def split_passages(text: str) -> list[tuple[str, int | None, str | None]]:
         nonlocal buf
         t = re.sub(r"[ \t]+", " ", buf).strip()
         while len(t) > PASSAGE_CHARS[1]:
-            cut = t.rfind(". ", PASSAGE_CHARS[0], PASSAGE_CHARS[1])
-            if cut > 0:
+            lo, hi = PASSAGE_CHARS[0], PASSAGE_CHARS[1]
+            cut = t.rfind("\n|", lo, hi)            # between two rows of a table, never in one
+            if cut <= 0 and (cut := t.rfind(". ", lo, hi)) > 0:
                 cut += 1
-            else:                                   # no sentence end: cut on a line break or space, never mid-word
-                lo, hi = PASSAGE_CHARS[0], PASSAGE_CHARS[1]
+            if cut <= 0:                            # no sentence end: cut on a line break or space, never mid-word
                 cut = max(t.rfind("\n", lo, hi), t.rfind(" ", lo, hi))
-                if cut <= 0:
-                    cut = hi
+            if cut <= 0:
+                cut = hi
             out.append((t[:cut].strip(), page, sect))
             t = t[cut:].strip()
         if t:
@@ -212,10 +214,11 @@ def split_passages(text: str) -> list[tuple[str, int | None, str | None]]:
             flush()
             page = int(m.group(1))
             continue
-        if re.match(r"^#{1,6}\s", para) and len(para) < 160:
+        head, _, rest = para.partition("\n")        # the lines under a heading are text: a short slide was read as its own title
+        if re.match(r"^#{1,6}\s", head) and len(head) < 160:
             flush()
-            sect = para.lstrip("#").strip()
-            continue
+            sect = head.lstrip("#").strip()
+            para = f"{sect}\n{rest}".strip()
         buf = (buf + "\n" + para) if buf else para
         if len(buf) >= PASSAGE_CHARS[0]:
             flush()
@@ -239,6 +242,7 @@ NUM_RE = re.compile(
     r"(?:\s?(?P<scale>thousand|million|billion|trillion|mn|mm|bn|tn|[kmbt])\b)?"
     r"\s?(?P<unit>%|percent\b|per cent\b|bps\b|basis points\b|x\b|times\b|pp\b|percentage points\b)?",
     re.I)
+_PCT_FIRST = re.compile(r"(٪)([٠-٩۰-۹](?:[٠-٩۰-۹٬٫]*[٠-٩۰-۹])?)(?!\s?٪)")          # ٪٧٫٥ is ٧٫٥٪
 
 
 @dataclass
@@ -257,8 +261,10 @@ class Number:
 
 def parse_numbers(text: str, passage_id: str | None = None, keep_years: bool = False) -> list[Number]:
     """Numbers with currency, scale and unit. Plain years (1900-2100 without a unit) are skipped unless keep_years."""
-    out = []
-    for m in NUM_RE.finditer(text or ""):
+    out, text = [], text or ""
+    from meshpool_harness.numnorm import digits
+    plain = digits(_PCT_FIRST.sub(r"\2\1", text)).replace("٪", "%")        # one character for one: a place in it is the same place in the text
+    for m in NUM_RE.finditer(plain):
         num = m.group("num")
         cur = (m.group("cur") or "").strip().lower()
         sc = (m.group("scale") or "").lower()
@@ -285,7 +291,8 @@ def parse_numbers(text: str, passage_id: str | None = None, keep_years: bool = F
             u = "x"
         dec = len(num.split(".")[1]) if "." in num else 0
         s, e = max(0, m.start() - 70), min(len(text), m.end() + 70)
-        out.append(Number(v * mult, m.group(0).strip(), u, dec, mult, passage_id, text[s:e].replace("\n", " ")))
+        raw = text[m.start():m.end()].strip()
+        out.append(Number(v * mult, raw, u, dec, mult, passage_id, text[s:e].replace("\n", " ")))
     return out
 
 
@@ -393,8 +400,9 @@ class Corpus:
 
     def _add_text(self, title: str, text: str, url: str | None = None, publisher: str | None = None,
                   date: str | None = None, tier: int | None = None, kind: str | None = None,
-                  note: str | None = None) -> Source | None:
-        """Add a document's text. Returns the Source (an existing one if the same URL or identical text was added)."""
+                  note: str | None = None, path: str | None = None, unread: list | None = None, own: bool = False) -> Source | None:
+        """Add a document's text. Returns the Source (an existing one if the same URL or identical text was added; own=True: only when it is the
+        same file)."""
         text = (text or "").strip()
         if len(text) < 80:
             self.failures.append({"what": url or title, "why": "too little text"})
@@ -404,12 +412,12 @@ class Corpus:
             return None
         sha = hashlib.sha256(re.sub(r"\s+", " ", text).encode()).hexdigest()[:16]
         for s in self.sources.values():
-            if (url and s.url == url) or s.sha == sha:
+            if (url and s.url == url) or s.sha == sha and (not own or s.path == path):
                 return s
         t, k = classify(url, publisher)
         sid = self._next_id()
         src = Source(sid, (title or url or sid).strip()[:200], url, publisher, (date or None), self.now,
-                     tier if tier is not None else t, kind or k, sha, note=note)
+                     tier if tier is not None else t, kind or k, sha, note=note, path=path, unread=list(unread or []))
         sh = _shingles(text)
         for oid, osh in self._sh.items():                       # syndicated copies are not independent
             if sh and osh and len(sh & osh) / max(1, min(len(sh), len(osh))) > 0.6 \
@@ -438,18 +446,20 @@ class Corpus:
                              publisher or _publisher(page.get("url") or url), page.get("date"))
 
     def add_file(self, path: str, title: str | None = None, publisher: str | None = None,
-                 date: str | None = None) -> Source | None:
-        """A provided document (PDF, Word, Excel, PowerPoint, text). Pages are kept for PDF citations."""
-        from meshpool_harness.docread import extract
-        p = Path(path)
+                 date: str | None = None, whole: bool = False, own: bool = False) -> Source | None:
+        """A provided document (PDF, Word, Excel, PowerPoint, text). Pages are kept for PDF citations. whole=True reads it to its end, and
+        Source.unread names what could not be read. own=True: a source of its own, though another file has the same text."""
+        from meshpool_harness import docread
+        p, unread = Path(path), []
         try:
-            text = extract(str(p))
-            text = text if isinstance(text, str) else (text.get("text") if isinstance(text, dict) else str(text))
+            text = _whole(p, unread) if whole else docread.extract(str(p))
+            if isinstance(text, docread.Unread):                 # a sentence about the file, not its text
+                raise ValueError(str(text))
         except Exception as e:                                   # noqa: BLE001
             self.failures.append({"what": str(p), "why": str(e)[:700]})
             return None
         return self.add_text(title or p.name, text, None, publisher or "Provided document", date, tier=1,
-                             kind="provided document")
+                             kind="provided document", path=str(p.resolve()), unread=unread, own=own)
 
     def search(self, query: str, n: int = 8, recency: str = "", site: str = "") -> list[dict]:
         search = self._search or _web().search
@@ -917,6 +927,65 @@ def read_known(self, urls: list[str], max_new: int = 8) -> list:
 
 
 Corpus.read_known = read_known
+
+
+ALL = 10 ** 9                              # characters or rows: a whole file
+_CUT = re.compile(r"(?m)^\[(?:\.\.\. cut at|first \d+(?: of \d+)? rows|only the first|No text read from|OCR of) ?[^\n]*")      # what docread writes where it stops
+
+
+def _whole(p: Path, unread: list) -> str:
+    """The text of a file to its last page or row. What could not be read goes into `unread`, in words."""
+    from meshpool_harness import docread as DR
+    if p.suffix.lower() == ".pdf":
+        return _whole_pdf(p, unread)
+    text = DR.extract(str(p), ALL)
+    rows = {".xlsx": DR._xlsx, ".xlsm": DR._xlsx, ".xltx": DR._xlsx, ".xls": DR._xls, ".csv": DR._csv, ".tsv": DR._csv}.get(p.suffix.lower())
+    if rows and not isinstance(text, DR.Unread) and not text.startswith(DR._NOT_CACHED):
+        text = rows(p, rows=ALL)                                 # a workbook read in one go stops at 200 rows a sheet
+    if text.startswith(DR._NOT_CACHED):
+        raise ValueError(text)
+    unread += [m[0].strip("[]") for m in _CUT.finditer(text)]
+    return text
+
+
+def _whole_pdf(p: Path, unread: list) -> str:
+    from meshpool_harness import docread as DR, pdfium_lock as PL, pdfpages as PP
+    from engines.research.tables import in_reading_order
+    try:
+        with PL.reader(p) as r:
+            n = 0 if r.is_encrypted and not int(r.decrypt("")) else len(r.pages)
+    except Exception as e:                                       # noqa: BLE001
+        raise ValueError(f"it could not be opened as a PDF, so it may be damaged ({e})") from e
+    if not n:
+        raise ValueError(f"{p.name} is password-protected or has no pages.")
+    torn: list[tuple] = []                                       # (page, why)
+
+    def read(a: int, b: int) -> str:
+        try:
+            text = DR.extract(str(p), ALL, pages=f"{a}-{b}")
+            if "## Page " not in text:
+                raise ValueError(text)
+            return text
+        except Exception as e:                                   # noqa: BLE001 - one torn page costs itself, not the pages beside it
+            if a == b:
+                torn.append((a, str(e)))
+                return ""
+            m = (a + b) // 2
+            return read(a, m) + "\n\n" + read(m + 1, b)
+    text = in_reading_order(p, "\n\n".join(read(a, min(n, a + DR.PDF_PAGES - 1)) for a in range(1, n + 1, DR.PDF_PAGES)))
+    if n and len(torn) == n:
+        raise ValueError(torn[0][1])
+    bare = [int(m[1]) for m in re.finditer(r"(?m)^## Page (\d+)[^\n]*\n*(?=^## Page |^\[[^\n]*\Z|\Z)", text)]
+    if bare:                                                     # no text: an empty page, or a scan that nothing here can read
+        torn += [(i.index + 1, "a scan, and its text could not be read") for i in PP.classify(p, [b - 1 for b in bare]) if i.kind != "blank"]
+    spans: list[list] = []
+    for page, why in sorted(torn):
+        if spans and spans[-1][1] == page - 1 and spans[-1][2] == why:
+            spans[-1][1] = page
+        else:
+            spans.append([page, page, why])
+    unread += [f"page {a}: {why}" if a == b else f"pages {a} to {b}: {why}" for a, b, why in spans]
+    return text
 
 
 def _web():

@@ -206,7 +206,7 @@ def test_the_helpers_are_office_tools_offered_to_an_editing_agent(monkeypatch):
     assert set(names) <= set(edit) and "make_deck" not in edit
     size = sum(len(json.dumps({"name": n, "description": t.description, "parameters": t.schema["properties"]}))
                for n, t in edit.items())
-    assert size <= 9000                                    # the edit set with the helpers is no dearer than the full set
+    assert size <= 9900                                    # the edit set with the helpers is no dearer than the full set
     for _f, desc, _p, _r in O.HELPERS.values():
         assert len(desc) <= 400
     monkeypatch.delenv("MH_OFFICE_TOOLS")

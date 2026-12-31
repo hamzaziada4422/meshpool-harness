@@ -116,6 +116,18 @@ def test_mixed_units_stay_text(tmp_path):
     assert all(isinstance(c.value, str) for c in got) and "EGP" in got[0].value and "USD" in got[1].value and head.value.strip() == RENT
 
 
+@pytest.mark.parametrize("answer, value, unit", [("EGP 12,000", 12000, "EGP"), ("60 days", 60, "days"), ("7.5%", 0.075, "%"), ("٧٫٥٪", 0.075, "%"), ("USD 1.25 million", 1.25, "USD million"),
+                                                 ("١٢٬٥٠٠ جنيه", 12500, "جنيه"), ("-3.2%", -0.032, "%"), ("14.10", 14.10, "")])
+def test_what_is_a_figure(answer, value, unit):
+    got = G._figure(answer)
+    assert got and got[0] == pytest.approx(value) and got[2] == unit, got
+
+
+@pytest.mark.parametrize("answer", ["31 December 2027", "At least 60 days", "60 to 90 days", "12/2027", "0100123", "ISO-9001", "Yes", "60 days after the landlord's notice", "12,34,5", "Clause 14(b)", "3rd floor"])
+def test_what_is_no_figure_stays_text(answer):
+    assert G._figure(answer) is None
+
+
 def test_an_answer_that_starts_with_an_equals_sign_stays_text(tmp_path):
     c = R.Corpus(str(tmp_path), now="2026-12-31")
     D.word(tmp_path / "a.docx", LEASE.format(rent="EGP 9,000"))
@@ -146,3 +158,17 @@ def test_an_answer_leads_to_its_source_and_the_source_to_the_file(names, tmp_pat
         assert re.search(rf"(?<!\d){page}(?!\d)", said) and "EGP" in said, said
         behind = [D.file_behind(D.leads_to(c), path) for c in row]
         assert any(p and p.is_file() and p.name == name for p in behind), [D.leads_to(c) for c in row]
+
+
+def test_an_answer_from_a_workbook_leads_to_its_cell(tmp_path):
+    from openpyxl import Workbook
+    wb = Workbook()
+    wb.active.title = "Rent roll"
+    for row in [["Shop", "Rent"], ["Maadi", 12500], ["Giza", 9750.5]]:
+        wb.active.append(row)
+    wb.save(tmp_path / "rents.xlsx")
+    c = R.Corpus(str(tmp_path / ".store"), now="2026-12-31")
+    s = c.add_file(tmp_path / "rents.xlsx", whole=True, own=True)
+    g = G.grid(c, {"rents.xlsx": [s.id]}, ["Rent of Giza"], client=D.Reader({"Rent of Giza": ("9750.5", "9,750.5", "Giza | 9750.5")}), model="stand-in")
+    row = load_workbook(G.to_excel(g, c, str(tmp_path / "g.xlsx")))["Sources"][2]
+    assert row[2].value == "Rent roll!B3" and row[1].hyperlink.location == "'Rent roll'!B3" and row[1].hyperlink.target == "rents.xlsx"

@@ -1,0 +1,745 @@
+"""Every table of a set of files on clean sheets, and the words of a PDF page with their places.
+
+    from engines.research import tables as T
+    found = T.extract(["Annual report.pdf", "Leases.docx"])          # tables, what could not be read, questions
+    T.to_excel(found, "Tables.xlsx")                                 # a Contents sheet and a sheet for each table
+"""
+from __future__ import annotations
+
+import re
+import statistics
+import unicodedata
+from dataclasses import dataclass, field
+from pathlib import Path
+
+from meshpool_harness import numnorm as N
+
+_AR = re.compile("[\u0620-\u065f\u066e-\u06d3\u0750-\u077f\ufb50-\ufdff\ufe70-\ufeff]")           # letters, not digits
+_EAST = re.compile("[\u0660-\u0669\u06f0-\u06f9]")
+
+
+# ------------------------------------------------------------------------------------------- the words of a PDF page
+class Word:
+    """One word or number of a page as it is read, with its box (points, y down from the top of the page)."""
+    __slots__ = ("text", "x0", "x1", "y0", "y1")
+
+    def __init__(self, text, x0, y0, x1, y1):
+        self.text, self.x0, self.y0, self.x1, self.y1 = text, x0, y0, x1, y1
+
+    @property
+    def h(self) -> float:
+        return max(1.0, self.y1 - self.y0)
+
+    @property
+    def cy(self) -> float:
+        return (self.y0 + self.y1) / 2
+
+
+def page_lines(page) -> list[list[Word]]:
+    """The lines of a PDFium page, top to bottom, each a list of words from left to right. The order of the letters comes from where they stand: the
+    readers give Arabic words, or the digits inside them, back to front, each in its own way (31 December 2026)."""
+    chars = _chars(page)
+    if not chars:
+        return []
+    tall = statistics.quantiles([c[4] for c in chars], n=4)[2] if len(chars) > 1 else chars[0][4]
+    lines: list[list] = []
+    for ch in sorted(chars, key=lambda c: c[2]):
+        if lines and ch[2] - lines[-1][-1][2] <= 0.25 * tall and ch[2] - lines[-1][0][2] <= 0.5 * tall:
+            lines[-1].append(ch)
+        else:
+            lines.append([ch])
+    out = []
+    for ln in lines:
+        ln = _signs(sorted(ln))                                 # lam-alef is one shape for two letters: equal places sort alef first, and are read back
+        words, end, h = [[]], ln[0][1], max(c[4] for c in ln)
+        for ch in ln:
+            a = words[-1][-1] if words[-1] else ch               # Arabic says by the gap where a word ends, Latin by its spaces
+            by_gap = any(_AR.search(c[3]) or _EAST.search(c[3]) for c in (a, ch))
+            if words[-1] and (ch[0] - end > (0.14 if by_gap else 0.3) * h or a[5] and not by_gap and ch[0] - end > 0.05 * h):
+                words.append([])
+            words[-1].append(ch)
+            end = max(end, ch[1])
+        base = statistics.median(c[2] for c in ln)
+        out.append([Word(_read(w), min(c[0] for c in w), base - 0.8 * h, max(c[1] for c in w), base + 0.2 * h) for w in words])
+    return out
+
+
+def _chars(page) -> list[tuple]:
+    """(left, right, base line, letter, height, a space follows) of the letters of the page, y down from the top. A page printed on its side is turned; the few
+    letters that run another way than the rest (a stamp up the margin) are left out."""
+    import ctypes
+    import math
+
+    import pypdfium2.raw as raw
+    wide, high, tp, ways, last = page.get_width(), page.get_height(), page.get_textpage(), {}, None
+    ox, oy, m = ctypes.c_double(), ctypes.c_double(), raw.FS_MATRIX()
+    try:
+        for i in range(tp.count_chars()):
+            c = chr(raw.FPDFText_GetUnicode(tp.raw, i))
+            if c.isspace() and last:                            # a space ends the word before it
+                last[-1] = (*last[-1][:5], True)
+                last = None
+            if raw.FPDFText_IsGenerated(tp.raw, i) == 1 or not c.isprintable() or c.isspace() or c in "\u200e\u200f\ufffe\uffff":
+                continue
+            left, b, r, t = tp.get_charbox(i, loose=True)
+            raw.FPDFText_GetCharOrigin(tp.raw, i, ox, oy)
+            way = round(raw.FPDFText_GetCharAngle(tp.raw, i) / (math.pi / 2)) % 4
+            x0, x1, base, h = {0: (left, r, high - oy.value, t - b), 1: (high - t, high - b, wide - ox.value, r - left),
+                               2: (wide - r, wide - left, oy.value, t - b), 3: (b, t, ox.value, r - left)}[way]
+            if raw.FPDFText_GetMatrix(tp.raw, i, m):              # the size it is printed in: the boxes of some fonts are twice as high
+                h = 1.2 * raw.FPDFText_GetFontSize(tp.raw, i) * math.hypot(m.c, m.d) or h
+            last = ways.setdefault(way, [])
+            last += [(x0, x1, base, k, abs(h), False) for k in unicodedata.normalize("NFKC", c)]
+    finally:
+        tp.close()
+    return max(ways.values(), key=len, default=[])
+
+
+def _read(chars: list) -> str:
+    """The characters of one word, given from left to right, in the order they are read."""
+    if not any(_AR.search(c[3]) or _EAST.search(c[3]) for c in chars):
+        return _brackets("".join(c[3] for c in chars))
+    one = rf"(?:{_EAST.pattern}|[^\W_\u0600-\u06ff\u0750-\u077f\ufb50-\ufdff\ufe70-\ufeff])"                      # digits and Latin letters run from the left
+    s = re.sub(rf"{one}(?:{one}|[.,:/٬٫](?={one}))*", lambda m: m[0][::-1], "".join(c[3] for c in chars[::-1]))
+    s = re.sub(rf"([٪%])((?:{_EAST.pattern}|[0-9])(?:{_EAST.pattern}|[0-9٬٫.,])*)(?![٪%])", r"\2\1", s)
+    return _brackets(s)
+
+
+def _brackets(s: str) -> str:
+    """Brackets are mirrored where a line runs from the right: ")750(" is (750)."""
+    return s.translate({40: ")", 41: "("}) if 0 <= s.find(")") < s.find("(") else s
+
+
+def _signs(line: list) -> list:
+    """The letters of a line with their vowel signs on them, and a letter drawn twice in one place (heavy type) once."""
+    out: list = []
+    for c in line:
+        twin = next((o for o in out[-3:] if o[3] == c[3] and min(o[1], c[1]) - max(o[0], c[0]) > 0.6 * min(o[1] - o[0], c[1] - c[0])), None)
+        if not unicodedata.combining(c[3]) and twin is None:
+            out.append(c)
+    for m in line if out else ():
+        if unicodedata.combining(m[3]):
+            i = min(range(len(out)), key=lambda i: abs(out[i][0] + out[i][1] - m[0] - m[1]))
+            left, right, base, letter, h, ends = out[i]
+            if m[3] not in letter:
+                out[i] = (min(left, max(m[0], left - 0.1 * h)), max(right, min(m[1], right + 0.1 * h)), base, letter + m[3], h, ends)
+    return out or line
+
+
+def in_order(words: list[Word]) -> str:
+    """Words of one line, given from left to right, as the line is read: from the right when it is Arabic, with the Latin parts inside it from the left."""
+    ar = sum(bool(_AR.search(w.text)) for w in words)
+    if ar <= sum(bool(re.search("[A-Za-z]", w.text)) for w in words) and not (ar == 0 and any(_EAST.search(w.text) for w in words)):
+        return " ".join(w.text for w in words)
+    out, run = [], []
+    for t in [*(w.text for w in reversed(words)), None]:
+        if t is not None and re.search("[A-Za-z0-9]", t) and not _AR.search(t):
+            run.append(t)
+            continue
+        out += run[::-1] if any(re.search("[A-Za-z]", x) for x in run) else run
+        run = []
+        if t is not None:
+            out.append(t)
+    return " ".join(out)
+
+
+def page_text(page) -> str:
+    return "\n".join(in_order(ln) for ln in page_lines(page))
+
+
+_PAGE = re.compile(r"(?m)^(## Page (\d+))$\n")
+
+
+def in_reading_order(path, text: str) -> str:
+    """docread's text of a PDF, with every page of Arabic text or digits read again from where its letters stand. A page is changed only when both
+    readings hold the same digits. A scanned page (its heading says so) stays."""
+    from meshpool_harness import pdfium_lock as PL
+    bits = _PAGE.split(text)
+    todo = [k for k in range(1, len(bits), 3) if _AR.search(bits[k + 2]) or _EAST.search(bits[k + 2])]
+    if not todo:
+        return text
+    with PL.document(path) as doc:
+        for k in todo:
+            body, sep, rest = bits[k + 2].partition("\n\n[")                          # what was read in a picture of the page comes after the text
+            page = doc[int(bits[k + 1]) - 1]
+            try:
+                new = page_text(page)
+            finally:
+                page.close()
+            if sorted(re.findall(r"\d", new)) == sorted(re.findall(r"\d", body)) and len(re.sub(r"\W", "", new)) >= 0.9 * len(re.sub(r"\W", "", body)):
+                bits[k + 2] = new + ("" if sep else "\n") + sep + rest
+    return bits[0] + "".join(f"{bits[k]}\n{bits[k + 2]}" for k in range(1, len(bits), 3))
+
+
+# ----------------------------------------------------------------------------------------------------------- the tables
+@dataclass
+class Table:
+    """One table as it is printed: rows of text, the label first."""
+    file: Path
+    title: str
+    rows: list[list[str]]                       # the heading rows first
+    heads: int                                  # how many of them
+    page: int | None = None
+    last: int | None = None                     # the page it ends on
+    place: str = ""                             # where, when the file has no pages
+    unit: str = ""
+    said: str = ""                              # the lines above it: title, unit, dates
+    stray: list[str] = field(default_factory=list)          # figures printed in its area that belong to no column
+    unsure: list[str] = field(default_factory=list)         # cells a scan did not show clearly
+    edges: list[float] = field(default_factory=list)        # where its columns stand, to know it again on the next page
+    first: bool = False                         # nothing but a running head stands above it on its page
+    open: bool = False                          # nothing stands below it on its page
+
+    @property
+    def head(self) -> list[str]:
+        return [" ".join(x for x in col if x) for col in zip(*self.rows[:self.heads])] if self.heads else []
+
+    @property
+    def periods(self) -> list[str]:
+        return list(dict.fromkeys(h for h in self.head[1:] if N.year_of(h) or re.search(r"(?i)\b(?:[qh][1-4]|fy ?\d\d)\b", h)))
+
+
+@dataclass
+class Found:
+    tables: list[Table]
+    left: list[str]                             # files and pages that were not read, and why
+    asked: list[str] = field(default_factory=list)          # sums that do not add up
+
+
+_LEADER = re.compile(r"(?:\.\s?){4,}|\u2026\s?\u2026|\u00b7{4,}")                        # a contents list: ".......... 24"
+_SIGN = re.compile(r"[$\u20ac\u00a3\u00a5%()\u066a-]+")
+
+
+class _Bit(Word):
+    """Words that stand together: one cell of a line."""
+    __slots__ = ("words",)
+
+    def __init__(self, words: list[Word]):
+        self.words = words
+        super().__init__(in_order(words), min(w.x0 for w in words), min(w.y0 for w in words), max(w.x1 for w in words), max(w.y1 for w in words))
+
+
+def _is_figure(t: str) -> bool:
+    n = N.parse(t)
+    return bool(n and re.search(r"\d", t) and not (len(N.digits(t).strip()) == 4 and N.year_of(t)))
+
+
+def _bits(line: list[Word]) -> list[_Bit]:
+    """The cells of a line: words with a wide gap between them. A currency sign or a bracket goes with its figure."""
+    out = [[line[0]]]
+    for a, b in zip(line, line[1:]):
+        gap = b.x0 - a.x1
+        two = _is_figure(a.text) and _is_figure(b.text) and not (gap < 0.45 * a.h and re.fullmatch(r"[(-]?\d{1,3}", a.text) and re.match(r"\d{3}\b", b.text))      # 1 250 is one
+        if (two or gap > 0.7 * a.h) and not (_SIGN.fullmatch(a.text) and a.text not in "-)" and gap < 4 * a.h and re.search(r"\d", b.text) and len(out[-1]) == 1):
+            out.append([])
+        out[-1].append(b)
+    return [_Bit(w) for w in out]
+
+
+def _columns(rows: list[list[_Bit]]) -> list[list[float]]:
+    """[left, right] of each column, from left to right: figures first, for a long label may run on under them."""
+    def spans(bits):
+        got: list[list[float]] = []
+        for b in sorted(bits, key=lambda b: b.x0):
+            if got and b.x0 <= got[-1][1] + 1:
+                got[-1][1] = max(got[-1][1], b.x1)
+            else:
+                got.append([b.x0, b.x1])
+        return got
+    figures = spans([b for r in rows for b in r if _is_figure(b.text)])
+    rest = [b for r in rows if len(r) > 1 for b in r if not any(b.x0 < x1 and b.x1 > x0 for x0, x1 in figures)]
+    return sorted(figures + spans(rest))
+
+
+def _split(line: list[_Bit], cols: list[list[float]]) -> list[_Bit]:
+    """Headings printed close to each other, each over its own column ("QoQ YoY FY 24 FY 25"), are one cell each. A heading over several columns stays
+    whole: the gaps between its words are all alike."""
+    out = []
+    for b in line:
+        under = [min((i for i, (x0, x1) in enumerate(cols) if w.x0 < x1 and w.x1 > x0), default=None) for w in b.words]
+        parts = [[b.words[0]]]
+        for (a, u), (w, v) in zip(zip(b.words, under), zip(b.words[1:], under[1:])):
+            if u is not None and v is not None and u != v:
+                parts.append([])
+            parts[-1].append(w)
+        inner = [y.x0 - x.x1 for p in parts for x, y in zip(p, p[1:])]
+        outer = [q[0].x0 - p[-1].x1 for p, q in zip(parts, parts[1:])]
+        out += [_Bit(p) for p in parts] if len(parts) > 1 and None not in under and min(outer) > max(inner, default=0) + 0.5 else [b]
+    return out
+
+
+def _at(b: _Bit, cols: list[list[float]]) -> int:
+    """The column a cell belongs to: the one it covers most, else the nearest."""
+    over = [min(b.x1, x1) - max(b.x0, x0) for x0, x1 in cols]
+    return max(range(len(cols)), key=lambda i: over[i])
+
+
+def _blocks(lines: list[list[_Bit]]) -> list[tuple[int, int]]:
+    """(first, last + 1) of the runs of lines that stand in columns. A line of one cell stays in when rows go on under it."""
+    out, start, last, body, figures = [], None, 0, False, False
+
+    def close():
+        nonlocal start, body, figures
+        if start is not None and last > start:
+            out.append((start, last + 1))
+        start, body, figures = None, False, False
+    for i, ln in enumerate(lines):
+        if start is not None and ln[0].y0 - lines[i - 1][0].y0 > 3.2 * ln[0].h:
+            close()
+        if len(ln) < 2 or any(_LEADER.search(b.text) for b in ln):
+            if start is not None and (i - last > 2 or any(_LEADER.search(b.text) or len(b.text) > 90 for b in ln)):
+                close()
+            continue
+        has = any(_is_figure(b.text) for b in ln)
+        named = [b.text for b in ln[1:]]
+        if start is not None and figures and not has and all(re.search(r"[^\W\d_]", t) or N.year_of(t) for t in named) and len(set(named)) == len(named) and \
+                (i - last > 1 or sum(bool(re.search(r"\d", N.digits(t))) for t in named) > 1):
+            close()                                              # a new line of headings: the next table
+        if start is None:
+            start = i
+        last, figures = i, figures or has
+    close()
+    return out
+
+
+def _ruled(page, high: float) -> list[tuple]:
+    """(height, left, right) of the lines drawn across the page."""
+    import pypdfium2.raw as raw
+
+    from meshpool_harness import pdfium_lock as PL
+    out = set()
+    for obj in page.get_objects(filter=[raw.FPDF_PAGEOBJ_PATH], max_depth=3):
+        try:
+            x0, y0, x1, y1 = PL.obj_bounds(obj)
+        except Exception:                                        # noqa: BLE001 - a shape without a place rules nothing
+            continue
+        if x1 - x0 > 60:
+            out |= {(round(high - y), round(x0), round(x1)) for y in ((y0, y1) if y1 - y0 > 3 else ((y0 + y1) / 2,))}
+    return sorted(out)
+
+
+def _page_tables(path: Path, page, number: int, pages: int) -> list[Table]:
+    lines = [_bits(ln) for ln in page_lines(page)]
+    rules = _ruled(page, page.get_height()) if lines else []
+    out, floor = [], 0
+    for a, b in _blocks(lines):
+        for body in _side_by_side(lines[a:b]):
+            t = _one(path, body, rules, number, pages)
+            if t is None:
+                continue
+            _told(t, _above(lines, lines.index(next(ln for ln in lines if body[0][0] in ln)), floor, body))
+            t.first = not t.said and all(_running(ln, pages) for ln in lines[:a])
+            t.open = all(_running(ln, pages) for ln in lines[b:])
+            out.append(t)
+        floor = b
+    return out
+
+
+def _side_by_side(body: list[list[_Bit]]) -> list[list[list[_Bit]]]:
+    """Two tables (or a table and a text) next to each other: their lines stand at different heights, so few lines reach over the gap between them."""
+    cols = _columns(body)
+    for k in sorted(range(1, len(cols)), key=lambda k: cols[k - 1][1] - cols[k][0]):
+        cut = (cols[k - 1][1] + cols[k][0]) / 2
+        if cols[k][0] - cols[k - 1][1] < body[0][0].h or any(b.x0 < cut < b.x1 for r in body for b in r):
+            continue
+        halves = [[r for r in ([b for b in ln if (b.x1 < cut) == first] for ln in body) if r] for first in (True, False)]
+        told = [sum(any(_is_figure(b.text) for b in r) for r in half) for half in halves]
+        both = sum(all(any(_is_figure(b.text) for b in ln if (b.x1 < cut) == first) for first in (True, False)) for ln in body)
+        if min(map(len, halves)) > 1 and min(told) > 1 and both < 0.5 * min(told) or min(told) == 0 < max(told) and _prose(halves[told.index(0)]) and \
+                len(halves[0]) + len(halves[1]) - len(body) < 0.5 * min(map(len, halves)):
+            return [x for half in halves for x in _side_by_side(half)]
+    return [body]
+
+
+def _prose(lines: list[list[_Bit]]) -> bool:
+    return statistics.median(len(in_order([w for b in ln for w in b.words])) for ln in lines) > 50
+
+
+def _one(path: Path, body: list[list[_Bit]], rules: list, number: int, pages: int) -> Table | None:
+    stray, cols = [], _columns(body)
+    body = [_split(r, cols) for r in body]
+    for c in range(len(cols)):                                   # one figure alone in a column without a heading belongs to none
+        there = [(x, r) for r in body if len(r) > 1 for x in r if _at(x, cols) == c]
+        if len(there) == 1 and _is_figure(there[0][0].text) and len(body) > 3:
+            pitch = statistics.median(q[0].y0 - p[0].y0 for p, q in zip(body, body[1:]))
+            if there[0][1] is body[-1] and body[-1][0].y0 - body[-2][0].y0 > 1.5 * pitch:
+                body = body[:-1]                                 # the foot of the page with its number
+                while len(body[-1]) == 1:
+                    body = body[:-1]
+            else:
+                stray.append(there[0][0])
+    body = [r for r in ([x for x in r if x not in stray] for r in body) if r]
+    cols = _columns(body)
+    rows = [r for r in body if len(r) > 1]
+    if len(cols) < 2 or len(rows) < 2 or _is_contents(rows, cols, pages):
+        return None
+    left, right = cols[0][0], cols[-1][1]
+    inside = sorted({y for y, x0, x1 in rules if body[0][0].y0 - 12 <= y <= body[-1][0].y1 + 12 and min(x1, right) - max(x0, left) > 0.8 * (right - left)})
+    between = sum(any(p[0].cy < y < q[0].cy for y in inside) for p, q in zip(rows, rows[1:]))
+    if not _is_table(rows, cols, len(inside) >= 3 and between >= 0.5 * (len(rows) - 1)):
+        return None
+    rtl = sum(bool(_AR.search(x.text)) for r in rows for x in r) * 2 > sum(bool(re.search(r"[^\W\d_]", x.text)) for r in rows for x in r)
+    grid = (_merged(body, cols, inside) if len(inside) >= 3 else None) or [_cells(r, cols) for r in body]
+    if rtl:
+        grid = [r[::-1] for r in grid]
+    return Table(path, "", grid, _heads(grid), page=number, last=number, stray=[x.text for x in stray], edges=[x for c in cols for x in c])
+
+
+def _is_table(rows: list, cols: list, ruled: bool) -> bool:
+    """Lines in columns are a table when most of their cells are filled, and they hold a column of figures, or are ruled, or are short words in three
+    columns or more. Two columns of running text, a chart's labels or a justified paragraph are none."""
+    at = [{_at(x, cols): x for x in r} for r in rows]
+    long = [max(len(x.text) for x in r) for r in rows]
+    prose = statistics.median(long) > 70 or any(n > 90 and not any(_is_figure(x.text) for x in r) for n, r in zip(long, rows))
+    if sum(map(len, at)) < 0.5 * len(rows) * len(cols) or prose and not ruled:
+        return False
+    figures = max(sum(c in r and _is_figure(r[c].text) for r in at) for c in range(len(cols)))
+    full = sum(len(r) == len(cols) for r in at) >= 0.8 * len(rows) and statistics.median(len(x.text) for r in rows for x in r) <= 25
+    return figures >= 2 or ruled or len(cols) >= 3 and full and (len(rows) >= 3 or any(sum(_is_figure(x.text) for x in r) > 1 for r in rows))
+
+
+def _cells(line: list[_Bit], cols: list) -> list[str]:
+    row: list[list[_Bit]] = [[] for _ in cols]
+    for b in line:
+        row[_at(b, cols)].append(b)
+    return [in_order([w for b in cell for w in b.words]) if cell else "" for cell in row]
+
+
+def _merged(body: list, cols: list, rules: list[float]) -> list[list[str]] | None:
+    """The rows between the lines drawn: words on several lines of one cell are one cell. None when a cell would then hold two figures."""
+    out: dict[int, list[list[str]]] = {}
+    for ln in body:
+        out.setdefault(sum(y <= ln[0].cy for y in rules), []).append(_cells(ln, cols))
+    rows = []
+    for group in out.values():
+        cells = [[x for x in col if x] for col in zip(*group)]
+        if any(sum(map(_is_figure, c)) > 1 or len(c) > 1 and any(map(_is_figure, c)) for c in cells):
+            return None
+        rows.append([" ".join(c) for c in cells])
+    return rows if len(rows) > 1 else None
+
+
+def _is_contents(rows: list, cols: list, pages: int) -> bool:
+    """A list of titles and page numbers: whole numbers that never fall, none beyond the last page."""
+    last = [r[-1].text for r in rows] if len(cols) == 2 else []
+    if len(last) < 3 or not all(re.fullmatch(r"\d{1,4}", N.digits(t)) for t in last):
+        return False
+    nums = [int(N.digits(t)) for t in last]
+    return nums == sorted(nums) and nums[-1] <= pages and nums[-1] > nums[0]
+
+
+def _running(line: list, pages: int) -> bool:
+    """A page number, or a line that says it: "Page 2 of 40", "24"."""
+    t = N.digits(" ".join(b.text for b in line))
+    nums = re.findall(r"\d+", t)
+    return len(t) < 60 and 0 < len(nums) <= 2 and all(len(n) < 5 for n in nums) and len(re.sub(r"[\d\W]", "", t)) <= 12
+
+
+def _above(lines: list, a: int, floor: int, body: list) -> list[str]:
+    """The lines right above a table that name it: at most three, short, and close to each other."""
+    out: list[str] = []
+    left, right = min(b.x0 for r in body for b in r), max(b.x1 for r in body for b in r)
+    y = lines[a][0].y0
+    for ln in reversed(lines[floor:a]):
+        ln = [b for b in ln if b.x0 < right and b.x1 > left]
+        if not ln:
+            continue
+        t = in_order([w for b in ln for w in b.words])
+        if len(out) == 3 or y - ln[0].y0 > 3 * ln[0].h or len(t) > 110 or t.rstrip().endswith((".", ";", ",")) and len(t) > 50 or _running(ln, 0):
+            break
+        out.insert(0, t)
+        y = ln[0].y0
+    return out
+
+
+def _heads(rows: list[list[str]]) -> int:
+    """How many rows at the top are headings: the first when it holds no figure, and those under it that complete it (it leaves columns without a
+    heading, or the next row has no name of its own, or gives the periods)."""
+    first = next((i for i, r in enumerate(rows) if any(map(_is_figure, r))), len(rows))
+    if not first:
+        return 0
+    n = 1
+    while n < min(first, 4) and (not all(any(c) for c in list(zip(*rows[:n]))[1:]) and sum(map(bool, rows[n])) > 1 or not rows[n][0] or sum(bool(N.year_of(x)) for x in rows[n][1:]) > 1):
+        n += 1
+    return n
+
+
+_MONEY = re.compile(r"\b(?:egp|sar|aed|usd|eur|gbp|kwd|qar|omr|bhd|jod|chf|jpy|cny|inr|try|aud|cad|nzd|sgd|hkd|zar|sek|nok|dkk|pln|brl|mxn)\b|[$\u20ac\u00a3\u00a5]|\u062c\u0646\u064a\u0647|\u0631\u064a\u0627\u0644|\u062f\u0631\u0647\u0645|\u062f\u064a\u0646\u0627\u0631", re.I)
+
+
+def _told(t: Table, above: list[str]) -> Table:
+    """Title, and the unit in the words of the page: "EGP thousand"."""
+    from engines.sheets.statement_checks import detect_units
+    t.said = "\n".join(above)
+    t.title = re.sub(r"\s+", " ", above[0] if above else "").strip(" :")
+    for text in [*t.head[:1], *reversed(above), *t.head[1:]]:
+        said = [x for x in re.findall(r"\(([^()]*)\)", text) if len(x) <= 45 and (_MONEY.search(x) or detect_units(x)[1]) and not re.search(r"\d{2}(?!0?')", x)]
+        near = re.search(rf"(?i)(?:{_MONEY.pattern})(?!\s?\d)\s?(?:'?000s?|millions?|thousands?|billions?|mn|bn|m|k)?(?!\w)", text)
+        if said or near:
+            t.unit = (said or [near[0]])[0].strip()
+            return t
+    return t
+
+
+def _joined(tables: list[Table]) -> list[Table]:
+    """A table that goes on over the page is one: its headings repeat, or it has none and its columns stand in the same places."""
+    out: list[Table] = []
+    for t in tables:
+        a = out[-1] if out else None
+        if a and a.file == t.file and a.page and t.page == a.last + 1 and a.open and t.first and len(a.rows[0]) == len(t.rows[0]):
+            again = t.heads and a.rows[:a.heads] == t.rows[:t.heads]
+            level = not t.heads and all(abs(x - y) < 15 or abs(x2 - y2) < 15 for x, x2, y, y2 in zip(a.edges[::2], a.edges[1::2], t.edges[::2], t.edges[1::2]))
+            if again or level:
+                a.rows += t.rows[t.heads:]
+                a.last, a.open = t.last, t.open
+                a.stray += t.stray
+                continue
+        out.append(t)
+    return out
+
+
+def _pdf(path: Path, left: list[str]) -> list[Table]:
+    from meshpool_harness import pdfium_lock as PL
+    from meshpool_harness import pdfpages as PP
+    from meshpool_harness import scanread as SR
+    out: list[Table] = []
+    infos = PP.classify(path)
+    scans = [i.index for i in infos if i.needs_reading]
+    read = SR.read_pdf(path, pages=scans, explicit_pages=True) if scans else None
+    for info in infos:
+        n = info.index + 1
+        if info.needs_reading:
+            got = [p for p in read.all_pages() if p.index == info.index]
+            if not any(p.rows or p.text for p in got):
+                left.append(f"{path.name}, page {n}: a scan, and it could not be read here")
+            for p in got:
+                if p.rows and len(p.rows) > 1:
+                    t = Table(path, "", [["", *p.columns], *([r.label, *(c.pick for c in r.cells)] for r in p.rows)], 1, page=n, last=n)
+                    t.unsure = [f"{r.label or 'a row without a name'}: {c.pick or 'blank'}" for r in p.rows for c in r.cells if c.status in ("unsure", "single")]
+                    _told(t, [x for x in (p.title, p.units) if x])
+                    out.append(t)
+            continue
+        with PL.document(path) as doc:
+            page = doc[info.index]
+            try:
+                out += _page_tables(path, page, n, len(infos))
+            finally:
+                page.close()
+    if seen := [str(i.index + 1) for i in infos if i.has_pictures]:
+        left.append(f"{path.name}: pictures on page{'s' * (len(seen) > 1)} {', '.join(seen)} were not searched for tables")
+    return _joined(out)
+
+
+def _word(path: Path) -> list[Table]:
+    from docx import Document
+    from docx.oxml.ns import qn
+    d, out, above = Document(str(path)), [], []
+    for el in d.element.body.iter(qn("w:p"), qn("w:tbl")):
+        if el.tag == qn("w:p"):
+            if not any(a.tag == qn("w:tbl") for a in el.iterancestors()):
+                above = [*above, _word_text(el)][-3:]
+            continue
+        rows = [[" ".join(t for t in (_word_text(p) for p in tc.findall(qn("w:p"))) if t) for tc in tr.iterchildren(qn("w:tc")) for _ in range(_span(tc, qn))]
+                for tr in el.iterchildren(qn("w:tr"))]
+        if len(out) or rows:
+            near = []
+            for t in reversed(above):
+                if not t or len(t) > 110 or t.endswith(".") and len(t) > 50:
+                    if t or near:
+                        break
+                    continue
+                near.insert(0, t)
+            _add(out, path, rows, near[-2:], f"table {len(out) + 1}")
+            above = []
+    return out
+
+
+def _span(tc, qn) -> int:
+    s = tc.find(f"{qn('w:tcPr')}/{qn('w:gridSpan')}")
+    return int(s.get(qn("w:val"))) if s is not None else 1
+
+
+def _word_text(el) -> str:
+    from meshpool_harness.docread import _w_text
+    return re.sub(r"\s+", " ", _w_text(el)).strip()
+
+
+def _slides(path: Path) -> list[Table]:
+    from pptx import Presentation
+    out: list[Table] = []
+    for n, slide in enumerate(Presentation(str(path)).slides, start=1):
+        title = slide.shapes.title.text_frame.text if slide.shapes.title is not None else ""
+        for sh in slide.shapes:
+            if getattr(sh, "has_table", False):
+                _add(out, path, [[c.text for c in r.cells] for r in sh.table.rows], [title] if title else [], f"slide {n}")
+    return out
+
+
+def _add(out: list, path: Path, rows: list[list[str]], above: list[str], place: str) -> None:
+    """A table of a Word file or a slide, when it is one: two rows and two columns or more with something in them."""
+    wide = max(map(len, rows), default=0)
+    rows = [r + [""] * (wide - len(r)) for r in rows]
+    rows = [r for r in rows if any(r)]
+    if len(rows) > 1 and sum(any(c) for c in zip(*rows)) > 1:
+        out.append(_told(Table(path, "", rows, _heads(rows), place=place), above))
+
+
+def extract(files: list) -> Found:
+    """Every table of these files. A page or a file that could not be read is named."""
+    from meshpool_harness import scanread as SR
+    found = Found([], [])
+    for k, f in enumerate(map(Path, files), start=1):
+        SR.say(f"reading {f.name} ({k} of {len(files)})")
+        read = {".pdf": lambda p: _pdf(p, found.left), ".docx": _word, ".docm": _word, ".dotx": _word, ".pptx": _slides, ".pptm": _slides}.get(f.suffix.lower())
+        if read is None:
+            why = "a workbook has its tables on sheets already" if f.suffix.lower() in (".xlsx", ".xlsm", ".xls", ".csv", ".ods") else \
+                f"tables are read from PDF, Word and PowerPoint, not from {f.suffix or 'a file without an ending'}"
+            found.left.append(f"{f.name}: {why}")
+            continue
+        try:
+            found.tables += read(f)
+        except Exception as e:                                   # noqa: BLE001 - one damaged file does not stop the others
+            found.left.append(f"{f.name}: it could not be read ({e})")
+    for t in found.tables:
+        found.asked += _sums(t)
+    return found
+
+
+def _place(t: Table) -> str:
+    return f"pages {t.page} to {t.last}" if t.page and t.last != t.page else f"page {t.page}" if t.page else t.place
+
+
+def _sums(t: Table) -> list[str]:
+    """A question for each printed total that is not the sum of the lines above it, when the same line adds up in another column or there is only one:
+    that proves it is a sum. An average or a rate is none, so a difference of the size of the sum itself is not asked about."""
+    from engines.sheets import statement_checks as SC
+    body = t.rows[t.heads:]
+    cols = [c for c in range(1, len(t.rows[0])) if sum(_is_figure(r[c]) for r in body) > 1 and not any("%" in N.digits(r[c]).replace("\u066a", "%") for r in body)]
+    style = {c: N.column_style([r[c] for r in body]) for c in cols}
+    cell = {(i, c): n for c in cols for i, r in enumerate(body) if (n := N.parse(r[c], style[c])) and n.clean}
+    deep = max((len(str(n.value).split(".")[1]) for n in cell.values() if "." in str(n.value)), default=0)
+    rows = [SC.Row(r[0], [None] * len(cols), vals=[round(cell[(i, c)].value * 10 ** deep) if (i, c) in cell else None for c in cols]) for i, r in enumerate(body)]
+    out = []
+    for i, r in enumerate(rows):
+        if SC.row_kind(r) != "total":
+            continue
+        have = [k for k in range(len(cols)) if r.vals[k] is not None and sum(x.vals[k] is not None for x in rows[:i]) > 1]
+        by = {k: SC.foots(rows, i, k) for k in have}
+        good = [k for k in have if by[k][0]]
+        for k in have:
+            if by[k][0] or not good and len(have) > 1:
+                continue
+            members = SC.foot_members(rows, i, good[0]) if good else [j for j in by[k][1] if SC.row_kind(rows[j]) != "total"] or by[k][1]
+            total = sum(rows[j].vals[k] or 0 for j in members or ())
+            if total and abs(total - r.vals[k]) < 0.4 * abs(total):
+                name = t.head[cols[k]] if t.heads else f"column {cols[k] + 1}"
+                out.append(f"{t.file.name}, {_place(t)}, {r.label}, {name}: {body[i][cols[k]]} is printed, and the lines above it add up to {total / 10 ** deep:,.{deep}f}. Is a line missing, or is a figure wrong?")
+    return out
+
+
+def as_text(found: Found) -> str:
+    """What was found, for a chat: a line for each table, then what is open."""
+    lines = [f"{len(found.tables)} table{'s' * (len(found.tables) != 1)}:"]
+    for t in found.tables:
+        lines.append("- " + ", ".join(x for x in (t.title or "a table without a title", t.file.name, _place(t), t.unit, " to ".join(dict.fromkeys(N.digits(p) for p in (t.periods[:1] + t.periods[-1:]))),
+                                                  f"{len(t.rows) - t.heads} row{'s' * (len(t.rows) - t.heads != 1)}") if x))
+    points = [*found.asked, *(f"{t.file.name}, {_place(t)}: {f} is printed in the table and belongs to no column" for t in found.tables for f in t.stray),
+              *(f"{t.file.name}, {_place(t)}: {len(t.unsure)} figures are not clear on the scan" for t in found.tables if t.unsure), *found.left]
+    return "\n".join(lines + (["", "Say these to the person:", *(f"- {x}" for x in points)] if points else []))
+
+
+# --------------------------------------------------------------------------------------------------------- the workbook
+def to_excel(found: Found, path: str) -> str:
+    """Contents: a line for each table, with its file, page, unit, periods and a link to its sheet. Then a sheet for each table, and "Not on a sheet"
+    for what did not get there."""
+    from openpyxl.styles import Alignment, Font
+    from openpyxl.utils import get_column_letter
+    from openpyxl.worksheet.hyperlink import Hyperlink
+
+    from engines.research.grid import link_to
+    from engines.sheets import builder as B
+    from engines.sheets.look import fit_widths
+    wb = B.table_workbook("Contents")
+    wb.properties.category = "meshpool document tables"
+    C, link = wb.active, Font(name=B.FONT, color="0563C1", underline="single")
+    plain, wrap = Font(name=B.FONT), Alignment(wrap_text=True, vertical="top")
+    B.header(C, 1, ["Table", "File", "Page", "Unit", "Periods", "Rows", "To check"])
+    C.cell(1, 7).alignment = Alignment(horizontal="left", indent=1)
+    B.freeze(C, "A2")
+
+    def put(ws, r, c, v, font=plain):
+        x = ws.cell(r, c, v)
+        x.font = font
+        if isinstance(v, str) and v.startswith("="):
+            x.data_type, x.quotePrefix = "s", True                       # what a page prints is never a formula
+        return x
+    lost = []
+    for k, t in enumerate(found.tables, start=1):
+        name = re.sub(r"[\[\]:*?/\\']", " ", f"{k} {t.title or t.file.stem}")
+        ws = wb.create_sheet(re.sub(r"\s+", " ", name)[:31].strip())
+        put(ws, 1, 1, t.title or t.file.stem, B.TITLE_FONT)
+        src = put(ws, 2, 1, ", ".join(x for x in (t.file.name, _place(t), t.unit) if x), link)
+        src.hyperlink = Hyperlink(ref=src.coordinate, target=link_to(str(t.file), path))
+        put(ws, 3, 1, "Back to contents", link).hyperlink = Hyperlink(ref="A3", location="Contents!A1")
+        B.header(ws, 5, [_year(x) for x in t.head] if t.heads == 1 else t.rows[0] if t.heads else [f"Column {c + 1}" for c in range(len(t.rows[0]))])
+        for h in range(1, t.heads):
+            B.header(ws, 5 + h, [_year(x) for x in t.rows[h]])
+        top = 5 + max(1, t.heads)
+        for c in range(len(t.rows[0])):
+            style = N.column_style([r[c] for r in t.rows[t.heads:]])
+            for i, r in enumerate(t.rows[t.heads:]):
+                v, fmt = _value(r[c], style)
+                x = put(ws, top + i, c + 1, v)
+                if fmt:
+                    x.number_format = fmt
+                elif c and v:
+                    x.alignment = Alignment(horizontal="right") if re.search(r"\d", str(v)) and len(str(v)) < 20 else Alignment(wrap_text=True, vertical="top")
+        B.freeze(ws, f"B{top}")
+        for col, w in fit_widths(ws).items():
+            ws.column_dimensions[col].width = w if col != "A" else max(16, min(60, max(len(r[0]) for r in t.rows) + 2))
+        here = f"{t.file.name}, {_place(t)}, "
+        check = [q[len(here):] for q in _sums(t)]
+        check += [f"Not clear on the scan: {'; '.join(t.unsure[:10])}"] if t.unsure else []
+        check += [f"Belongs to no column: {', '.join(t.stray)}"] if t.stray else []
+        for c, v in enumerate([t.title or f"Table {k}", t.file.name, _place(t), t.unit or "not stated", ", ".join(map(N.digits, t.periods)), len(t.rows) - t.heads, "\n".join(check)], start=1):
+            put(C, k + 1, c, v).alignment = wrap if c < 7 else Alignment(wrap_text=True, vertical="top", indent=1)
+        C.cell(k + 1, 1).font = C.cell(k + 1, 2).font = link
+        C.cell(k + 1, 1).hyperlink = Hyperlink(ref=f"A{k + 1}", location=f"'{ws.title}'!A1")
+        C.cell(k + 1, 2).hyperlink = Hyperlink(ref=f"B{k + 1}", target=link_to(str(t.file), path))
+        lost += [(t.file.name, _place(t), f"{f} is printed in the table and belongs to no column") for f in t.stray]
+    lost += [("", "", x) for x in found.left]
+    if lost:
+        ws = wb.create_sheet("Not on a sheet")
+        B.header(ws, 1, ["File", "Page", "What"])
+        for r, line in enumerate(lost, start=2):
+            for c, v in enumerate(line, start=1):
+                put(ws, r, c, v).alignment = wrap
+        for col, w in zip("ABC", (34, 14, 90)):
+            ws.column_dimensions[col].width = w
+    from engines.sheets.look import LINE_H, _lines
+    for n, w in enumerate((44, 34, 16, 20, 24, 8, 60), start=1):
+        C.column_dimensions[get_column_letter(n)].width = w
+    for r in range(2, len(found.tables) + 2):
+        C.row_dimensions[r].height = LINE_H * max(_lines(str(C.cell(r, c).value or ""), w) for c, w in enumerate((44, 34, 16, 20, 24, 8, 60), start=1))
+    wb.save(path)
+    return path
+
+
+def _year(t: str):
+    s = N.digits(t).strip()
+    return int(s) if re.fullmatch(r"(?:19|20)\d\d", s) else t
+
+
+def _value(t: str, style: str) -> tuple:
+    """(the figure, its number format) of a printed cell, or (the text as printed, "")."""
+    s = N.digits(t).replace("\u066a", "%").strip()
+    n = N.parse(t, style) if re.search(r"\d", s) else None
+    if n is None or not n.clean or re.match(r"[(+-]?0\d", s) or len(re.sub(r"\D", "", s)) > 15:
+        return t, ""
+    point = "," if style == "eu" else "."
+    tail = re.search(re.escape(point) + r"(\d+)\D*$", s)
+    dec = "." + "0" * len(tail[1]) if tail and isinstance(n.value, float) or tail and len(tail[1]) != 3 else ""
+    if n.percent:
+        return n.value / 100, f"0{dec}%"
+    body = ("#,##0" if re.search(r"\d[,.\u00a0 ]\d{3}(?!\d)", s) or abs(n.value) >= 10000 and not re.fullmatch(r"\d+", s) else "0") + dec
+    return n.value, f"{body};({body})" if n.negative and "(" in s else body

@@ -44,10 +44,11 @@ JOBS = {
     "deck sent": ("edit_office_file", *LOOK),     # the person's own deck: changed in place, never redrawn
     "template": ("house_template", "deck_profile", "deck_idmap", "deck_structure", "deck_fill", "deck_check"),
     "workbook": ("edit_office_file", "recalc_and_read", "check_workbook", *LOOK),
-    "workbook edit": ("edit_office_file", "recalc_and_read", "check_workbook", *LOOK),
-    "study": ("excel_map", "excel_trace", "excel_whatif", "excel_diff", "excel_audit"),
+    "workbook edit": ("edit_office_file", "recalc_and_read", "check_workbook", "excel_template", *LOOK),
+    "study": ("excel_map", "excel_trace", "excel_whatif", "excel_diff", "excel_audit", "excel_cases"),
+    "grid": ("document_grid", "document_tables"),           # several documents beside a file job (_papers)
     "finance": ("office_task", "fetch_financials", "read_financials", "research_pack", "office_find", "edit_office_file",
-                "recalc_and_read", "check_workbook"),
+                "recalc_and_read", "check_workbook", "excel_template", "excel_cases"),
     "pdf": ("make_pdf",),
     "convert": ("convert_document",),
     "logo": ("company_logo",),
@@ -346,6 +347,23 @@ def _in_folder(root) -> str:
     return there.pop() if len(there) == 1 else "document" if there else ""
 
 
+_PAPER = re.compile(r"\.(?:pdf|docx?|odt|rtf|txt|eml|msg|tiff?)$", re.I)
+
+
+def _papers(root, asked: str) -> bool:
+    """Two documents or more to read together: sent with the message, or in the chat's folder or a folder in it."""
+    from itertools import chain, islice
+    sent = " ".join(m[0] for m in _ATTACHED.finditer(str(asked or "").split(SEP)[0]))
+    if len(re.findall(r"\.(?:pdf|docx?|odt|rtf|txt|eml|msg|tiff?)(?![a-z0-9])", sent, re.I)) > 1:
+        return True
+    try:
+        top = [p for p in islice(Path(root).iterdir(), 300) if not p.name.startswith((".", "~$"))]
+        inner = chain.from_iterable(islice(d.iterdir(), 300) for d in [p for p in top if p.is_dir() and not p.is_symlink()][:20])
+        return len(list(islice((p for p in chain(top, inner) if _PAPER.search(p.name)), 2))) > 1
+    except (OSError, TypeError):
+        return False
+
+
 def _on_the_web(messages) -> bool:
     """The browser was used in the turn before this message."""
     for m in reversed([x for x in messages or [] if isinstance(x, dict)]):
@@ -395,6 +413,8 @@ def start(agent, asked: str, deck: str = "", how: str = "engine") -> None:
     want |= {n for j in jobs for n in JOBS.get(j, ())}
     if kind and not waits:                         # nothing leaves the list of a chat with a file: a shorter list costs more
         want |= getattr(agent, "_tools_for", None) or set()
+    if (office or want) and _papers(getattr(agent, "root", None), asked):
+        want |= set(JOBS["grid"])
     if office or deck:                             # the note beside the pack: what else is wanted often stands in a file of theirs
         want.add("make_document")
     if deck and (follows or any(j.startswith("deck") for j in jobs)):
@@ -431,6 +451,8 @@ class Box(MA.LazyTools):
             ("convert export format save turn", "convert_document"), ("excel xlsx spreadsheet workbook calculate formula", "recalc_and_read check_workbook"),
             ("remind reminder later schedule daily weekly", "schedule_task"), ("forget", "memory_forget"), ("logo", "company_logo"),
             ("icon icons", "find_icon"), ("template", "house_template deck_profile"), ("audit errors", "excel_audit"), ("dcf valuation financials statements", "fetch_financials"),
+            ("many several documents contracts leases answers questions each folder compare grid matrix", "document_grid"), ("tables extract pull", "document_tables"),
+            ("low high case scenario", "excel_cases"), ("fill", "excel_template"), ("مستندات عقود ملفات مجلد اسئله", "document_grid"), ("جداول", "document_tables"),
             ("chart data analyse analyze csv", "analyze_data"), ("browser website click page", "browser_open"),
             ("خطاب رساله مذكره وثيقه مستند وورد سيره تقرير", "make_document"), ("عرض شرائح بوربوينت", "make_deck"), ("تعديل عدل غير تغيير", "edit_office_file"),
             ("تحويل حول صيغه", "convert_document"), ("اكسل جدول ميزانيه", "recalc_and_read check_workbook"), ("تذكير ذكرني جدوله", "schedule_task"))

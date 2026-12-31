@@ -7,24 +7,42 @@ questions, every cell is answered only from that row's passages, with passage-le
                ["FY2026 revenue", "Main risks to gross margin", "Capex guidance for next year"])
     G.to_excel(g, c, "grid.xlsx")                 # answers with [S1.p12] ids, links, and a Sources sheet of quotes
 
-A cell's answer is accepted only if every passage it cites was given to it and every number in it appears in those
-passages (scale-aware); otherwise the cell reads "Not found in the documents" and keeps the model's attempt in its
-note. One small model call per cell, run in parallel.
+A cell's answer is accepted only if every passage it cites was given to it, every number in it appears in those
+passages (scale-aware), and the words it quotes stand in one of them. "Not found in the documents" is said only when the
+whole of the row's documents was given and nothing of them is unread; a failed call or a refused answer says so.
+A short document goes whole, in one small call a cell; a long one gives its best passages first, then the rest in parts.
+
+A question can build on another column by its name in square brackets ("Is [Notice period] longer than 60 days?"; the
+words before a colon are a column's name), and a column that begins with "=" is worked out in the workbook
+("Yearly rent: =[Monthly rent]*12").
 """
 from __future__ import annotations
 
+import json
+import os
+import re
+import unicodedata
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
+from datetime import datetime
+from hashlib import sha1
+from pathlib import Path
 
 from .library import Corpus, parse_numbers, same_number
 from .verify import CITE_RE, citations_in
 from meshpool_harness.core import reply as RP
+from meshpool_harness import numnorm as N
+from meshpool_harness.numnorm import digits
 
 NOT_FOUND = "Not found in the documents"
+FAILED, UNREAD = "Not answered", "Not found in the part that could be read"
+REFUSED = f"{FAILED}: the answer given does not hold"
+PART = 48_000                              # characters of a document in one call: a short lease goes whole, a long report in parts
 ASK = ("Answer the question using ONLY the passages below, each tagged with its id. Reply with JSON: "
-       '{"answer": short answer (one or two sentences, or a number with its unit and period), "citations": '
-       '[passage ids you used]}. Copy numbers exactly as the passages state them. If the passages do not answer '
-       'the question, reply {"answer": "", "citations": []}.')
+       '{"answer": short answer (one or two sentences; for a figure only the number with its unit, written the same way as in the question if it names one), "citations": '
+       '[passage ids you used], "quote": the words of the passage that show it, copied letter for letter}. Copy numbers '
+       'exactly as the passages state them. The question and the passages can be in different languages: answer in the '
+       'language of the question. If the passages do not answer the question, reply {"answer": "", "citations": [], "quote": ""}.')
 
 
 @dataclass
@@ -33,6 +51,11 @@ class Cell:
     citations: list[str]
     ok: bool
     note: str = ""
+    state: str = ""                        # found, not_found, failed (no answer that holds: ask again), unread, open (not asked yet), formula
+    quote: str = ""                        # the words of the passage that show it
+
+    def __post_init__(self):
+        self.state = self.state or ("found" if self.ok else "not_found")
 
 
 @dataclass
@@ -45,7 +68,13 @@ class Grid:
         return self.cells[(i, j)]
 
 
-def check_cell(answer: str, cites: list[str], given: dict[str, str]) -> str | None:
+def _flat(s: str) -> str:
+    """Words as they are compared: one form of letter, digit, space and quotation mark."""
+    s = digits(unicodedata.normalize("NFKC", s)).translate(str.maketrans("\u2018\u2019\u201c\u201d\u2013\u2014", "''\"\"--"))
+    return re.sub(r"\s+", " ", re.sub("[\u200b-\u200f\u202a-\u202e\u2066-\u2069]", "", s)).strip(" .\"'").casefold()
+
+
+def check_cell(answer: str, cites: list[str], given: dict[str, str], quote: str = "") -> str | None:
     """Why an answer is rejected, or None when it is backed by the passages it was given."""
     if not answer.strip():
         return "no answer in the passages"
@@ -60,55 +89,393 @@ def check_cell(answer: str, cites: list[str], given: dict[str, str]) -> str | No
             continue
         if not any(same_number(n, s) for s in src):
             return f"{n.raw} is not in the cited passages"
+    if quote.strip() and not any(_flat(quote) in _flat(given[c]) for c in cites):
+        return f'the words quoted are not in the cited passages: "{quote.strip()[:120]}"'
     return None
 
 
 def _cell(client, model, question: str, passages: list) -> Cell:
+    """One call: the question and these passages."""
     if not passages:
-        return Cell(NOT_FOUND, [], False, "no relevant passage in this row's documents")
+        return Cell(NOT_FOUND, [], False, "no passage in this row's documents")
     given = {p.id: p.text for p in passages}
     body = "\n\n".join(f"[{p.id}] {p.text}" for p in passages)
-    try:
-        r = client.chat(model=model, messages=[{"role": "system", "content": ASK},
-                                               {"role": "user", "content": f"Question: {question}\n\nPassages:\n{body}"}],
-                        max_tokens=400, temperature=0.0, task_id="grid", role="worker",
-                        extra={"response_format": {"type": "json_object"}})
-        d = RP.read(r, {"answer": RP.TEXT, "citations": [RP.TEXT]})
-        if d is None:
-            return Cell(NOT_FOUND, [], False, "the model gave no usable answer")
-    except Exception as e:                                     # noqa: BLE001 - one failed cell does not stop the grid
-        return Cell(NOT_FOUND, [], False, f"model call failed: {type(e).__name__}")
-    answer = str(d.get("answer") or "").strip()
-    cites = [str(c).strip("[] ") for c in d.get("citations") or []] or citations_in(answer)
-    why = check_cell(answer, cites, given)
+    said = [{"role": "system", "content": ASK}, {"role": "user", "content": f"Question: {question}\n\nPassages:\n{body}"}]
+    first = None
+    for _ in range(2):                                         # a refused answer is asked once more, with what was wrong with it
+        try:
+            r = client.chat(model=model, messages=said, max_tokens=700, temperature=0.0, task_id="grid", role="worker",
+                            extra={"response_format": {"type": "json_object"}})
+            d = RP.read(r, {"answer": RP.TEXT, "citations": [RP.TEXT], "quote": RP.TEXT})
+            if d is None:
+                return Cell(FAILED, [], False, "the model gave no usable answer", "failed")
+        except Exception as e:                                 # noqa: BLE001 - one failed cell does not stop the grid
+            return Cell(FAILED, [], False, f"the model call failed: {type(e).__name__}: {str(e)[:200]}".rstrip(": "), "failed")
+        answer, quote = (str(d.get(k) or "").strip() for k in ("answer", "quote"))
+        cell = judged(answer, [str(c).strip("[] ") for c in d.get("citations") or []] or citations_in(answer), given, quote)
+        if cell.state != "failed":
+            cell.note = cell.note if cell.ok or first is None else first.note         # taken back: what it had said stays in the note
+            return cell
+        if first is not None:
+            return cell
+        first = cell
+        said = [*said, {"role": "assistant", "content": str(d)}, {"role": "user", "content": f"This was refused: {cell.note.split('; model wrote')[0]}. Answer again in the "
+                        "same form, with every number and the quote as the passages have them, or with an empty answer if they do not say."}]
+
+
+def judged(answer: str, cites: list[str], given: dict[str, str], quote: str = "") -> Cell:
+    """An answer as a cell: found when it holds, not found when there is none, else refused with the reason."""
+    if not answer.strip():
+        return Cell(NOT_FOUND, [], False, "no answer in the passages")
+    why = check_cell(answer, cites, given, quote)
     if why:
-        return Cell(NOT_FOUND, [], False, f"{why}; model wrote: {answer[:200]}" if answer else why)
-    return Cell(CITE_RE.sub("", answer).strip(), cites, True)
+        return Cell(REFUSED, [], False, f"{why}; model wrote: {answer[:200]}", "failed")
+    return Cell(CITE_RE.sub("", answer).strip(), cites, True, quote=quote.strip())
+
+
+def _parts(passages: list) -> list[list]:
+    out, size = [[]], 0
+    for p in passages:
+        if out[-1] and size + len(p.text) > PART:
+            out.append([])
+            size = 0
+        out[-1].append(p)
+        size += len(p.text)
+    return out
+
+
+def _answer(client, model, question: str, corpus: Corpus, allowed: set, k: int, first: list = ()) -> Cell:
+    """The answer from a row's documents. The first that holds counts; "not found" needs every passage read. first: passages to begin with."""
+    mine = [p for p in corpus.passages.values() if p.source_id in allowed]
+    parts = _parts(mine)
+    if len(parts) > 1:
+        best = [*first, *corpus.find(question, k=k, per_source=k, include_duplicates=True, source_ids=allowed)][:k + len(first)]
+        ids = {p.id for p in best}
+        heads = [h for p in best if p.text.startswith("|")         # a row of a long table says nothing without the table's headings
+                 for h in [next(q for q in mine if (q.source_id, q.section, q.page) == (p.source_id, p.section, p.page))] if h.id not in ids]
+        parts = [list({p.id: p for p in [*heads, *best]}.values())] * bool(best) + _parts([p for p in mine if p.id not in ids])
+    refused = None
+    for part in parts:
+        cell = _cell(client, model, question, part)
+        if cell.ok:
+            return cell
+        refused = refused or (cell if cell.state == "failed" else None)
+    if refused:
+        return refused
+    left = [f"{corpus.sources[s].title}, {u}" for s in allowed if s in corpus.sources for u in corpus.sources[s].unread]
+    return Cell(UNREAD, [], False, "not read: " + "; ".join(left), "unread") if left else cell
+
+
+# ------------------------------------------------------------------------------------------ columns that build on columns
+_FORMULA = re.compile(r"^(?:([^:=\[\]]+):)?\s*=(.+)$", re.S)
+
+
+def _names(q: str) -> list[str]:
+    return [_flat(x) for x in {q, q.split(":")[0]} if x.strip()]
+
+
+def _built_on(questions: list[str]) -> list[list[int]]:
+    """For each column the columns it names in square brackets. A circle, or a formula that names no column, is refused in a sentence."""
+    out = []
+    for j, q in enumerate(questions):
+        on = []
+        for ref in re.findall(r"\[([^\[\]]+)\]", q):
+            hit = next((i for i, other in enumerate(questions) if i != j and _flat(ref) in _names(other)), None)
+            if hit is not None and hit not in on:
+                on.append(hit)
+            elif hit is None and _FORMULA.match(q):
+                raise ValueError(f"There is no column named [{ref}] for \"{q}\". The columns: {'; '.join(x.split(':')[0] for i, x in enumerate(questions) if i != j)}.")
+        out.append(on)
+    done: list[int] = []
+    while len(done) < len(out):
+        ready = [j for j in range(len(out)) if j not in done and set(out[j]) <= set(done)]
+        if not ready:
+            ring = [questions[j].split(":")[0] for j in range(len(out)) if j not in done]
+            raise ValueError(f"These columns build on each other in a circle: {', '.join(ring)}. Take the square brackets out of one of them.")
+        done += ready
+    return out
 
 
 def grid(corpus: Corpus, rows: dict[str, list[str]] | list[str], questions: list[str], client=None, model=None,
-         k: int = 6, workers: int = 8) -> Grid:
-    """rows: {label: [source ids]} or a list of source ids (one row each). Retrieval runs per cell inside the row's
-    sources only, so an answer can never borrow another company's numbers."""
+         k: int = 6, workers: int = 8, kept: Kept | None = None, ask: bool = True) -> Grid:
+    """rows: {label: [source ids]} or a list of source ids (one row each). Each cell is answered from its row's
+    sources only, so an answer can never borrow another company's numbers. kept: answers from before, asked no more.
+    ask=False makes no call: a cell without an answer stays "open"."""
     if isinstance(rows, list):
         rows = {corpus.sources[s].label[:60] if s in corpus.sources else s: [s] for s in rows}
-    if client is None:
+    if client is None and ask:
         from meshpool_harness.core.client import LiveClient
         client = LiveClient("research_grid")
-    from meshpool_harness.providers import configured_model
-    model = configured_model(model)
-    labels = list(rows)
-    g = Grid(labels, list(questions))
+    if ask:
+        from meshpool_harness.providers import configured_model
+        model = configured_model(model)
+    labels, on = list(rows), _built_on(questions)
+    g, todo = Grid(labels, list(questions)), len(labels) * len(questions)
 
     def run(ij):
         i, j = ij
-        allowed = set(rows[labels[i]])
-        hits = corpus.find(questions[j], k=k, per_source=k, include_duplicates=True, source_ids=allowed)[:k]
-        return ij, _cell(client, model, questions[j], hits)
+        q, mine = questions[j], list(rows[labels[i]])
+        if _FORMULA.match(q):
+            return ij, Cell("", [], False, state="formula")
+        first: list = []
+        for b in on[j]:
+            base, name = g.cells[(i, b)], questions[b].split(":")[0]
+            if base.state != "found":
+                return ij, Cell("" if base.state == "open" else f'"{name}" has no answer here', [], False, "this column builds on it", base.state)
+            q += f"\n\n[{name}] was answered before from the same documents: {base.answer}"
+            first += [corpus.passage(c) for c in base.citations]
+        cell = kept.get(mine, q) if kept else None
+        if cell is None and not ask:
+            cell = Cell("", [], False, state="open")
+        elif cell is None:
+            cell = _answer(client, model, q, corpus, set(mine), k, first)
+            if kept:
+                kept.put(mine, q, cell)
+        return ij, cell
+    from meshpool_harness import scanread as SR
     with ThreadPoolExecutor(max(1, workers)) as ex:
-        for ij, cell in ex.map(run, [(i, j) for i in range(len(labels)) for j in range(len(questions))]):
-            g.cells[ij] = cell
+        while todo:
+            ready = [j for j in range(len(questions)) if (0, j) not in g.cells and all((0, b) in g.cells for b in on[j])] if labels else []
+            for ij, cell in ex.map(run, [(i, j) for i in range(len(labels)) for j in ready]):
+                g.cells[ij] = cell
+                todo -= 1
+                if ask:
+                    SR.say(f"{len(g.cells)} of {len(labels) * len(questions)} answers")
     return g
+
+
+class Kept:
+    """Answers from before, one small file each in `folder`, by the text of the documents and the question: the same table again asks only for what
+    is missing, failed, or in a file that changed."""
+
+    def __init__(self, folder, corpus: Corpus):
+        self.folder, self.corpus = Path(folder), corpus
+
+    def _at(self, sources: list[str], question: str) -> Path:
+        texts = [(self.corpus.sources[s].sha, self.corpus.sources[s].unread) for s in sources]
+        return self.folder / (sha1(repr((1, texts, question)).encode("utf-8")).hexdigest() + ".json")
+
+    def get(self, sources: list[str], question: str) -> Cell | None:
+        from meshpool_harness import fsio
+        try:
+            d = fsio.read_json(self._at(sources, question), None)
+            cell = Cell(**{**d, "citations": [f"{sources[k]}.{p}" for k, p in d["citations"]]})
+        except (fsio.CorruptFile, OSError, ValueError, TypeError, KeyError, IndexError):
+            return None
+        return cell if all(map(self.corpus.passage, cell.citations)) else None
+
+    def put(self, sources: list[str], question: str, cell: Cell) -> None:
+        from meshpool_harness import fsio
+        if cell.state in ("found", "not_found", "unread"):
+            self.folder.mkdir(parents=True, exist_ok=True)
+            cites = [[sources.index(c.split(".")[0]), c.split(".")[1]] for c in cell.citations]
+            fsio.atomic_write_json(self._at(sources, question), {**asdict(cell), "citations": cites})
+
+
+# --------------------------------------------------------------------------------------------------------- the workbook
+def place(p, path: str = "") -> str:
+    """Where a passage stands, in words: "page 12", "sheet Rents", "slide 3", else its heading."""
+    if p.page:
+        return f"page {p.page}"
+    s = p.section or ""
+    m = re.match(r"(?:Sheet: (.+?)(?: \(\d+ rows x .*)?|Slide (\d+):.*)$", s)
+    return (f"sheet {m[1]}" if m[1] else f"slide {m[2]}") if m and path.lower().endswith((".xlsx", ".xlsm", ".xls", ".xltx", ".pptx", ".pptm")) else "" if s == Path(path).name else s[:80]
+
+
+def _cell_in(path: str, section: str, words: str) -> str:
+    """'Rents'!B901 for words quoted from a workbook: the cell that shows them, or "" when it is not one row alone."""
+    from meshpool_harness import xl_open
+    name = re.sub(r"^Sheet: | \(\d+ rows x .*$", "", section or "")
+    want = [_flat(x) for x in re.split(r"\s*\|\s*", words) if x.strip()]
+    if not want or not path.lower().endswith((".xlsx", ".xlsm", ".xltx")):
+        return ""
+    try:
+        wb = xl_open.open_rows(path, data_only=True)
+        try:
+            hits = []
+            for row in wb[name].iter_rows():
+                said = {_flat(f"{c.value:.15g}" if isinstance(c.value, float) else str(c.value)): c for c in row if c.value is not None}
+                if all(w in said for w in want):
+                    hits.append(next((said[w] for w in want if isinstance(said[w].value, (int, float))), said[want[-1]]))
+        finally:
+            wb.close()
+        q = name.replace("'", "''")
+        return f"'{q}'!{hits[0].coordinate}" if len(hits) == 1 else ""
+    except Exception:                                          # noqa: BLE001 - the link then opens the file
+        return ""
+
+
+def link_to(target: str, workbook) -> str:
+    """The address of a file as a link in `workbook`: relative, so that both can move together."""
+    try:
+        rel = Path(os.path.relpath(target, Path(workbook).resolve().parent)).as_posix()
+    except ValueError:                                         # another drive (Windows)
+        return Path(target).as_uri()
+    return re.sub(r"[%#? ]", lambda m: f"%{ord(m[0]):02X}", rel)
+
+
+def _figure(answer: str):
+    """(value, number format, unit) of an answer that is one number and its unit, else None."""
+    t = digits(answer).replace("٪", "%").strip().rstrip(".")
+    nums = list(re.finditer(r"[-\u2212]?\d[\d,.]*", t))
+    if len(nums) != 1 or not (n := N.parse(nums[0][0].rstrip(".,"))) or not n.clean or re.match(r"0\d", nums[0][0]):
+        return None
+    m, text = nums[0], nums[0][0].rstrip(".,")
+    left, right = t[:m.start()].strip(), t[m.start() + len(text):].strip(" ,;:")
+    if left.endswith("(") and right.startswith(")") or re.match(r"[\w/:(-]", t[m.start() + len(text):m.start() + len(text) + 1]) or re.search(r"[\w/:-]$", t[:m.start()]):
+        return None
+    if len(left.split()) > 1 or len(right.split()) > 3:       # "at least 60 days", "60 days after the landlord's notice": more than a unit
+        return None
+    dec = "." + "0" * len(text.split(".")[1]) if "." in text else ""
+    if right.startswith("%"):
+        return n.value / 100, f"0{dec}%", f"% {right[1:].strip()}".strip()
+    return n.value, ("#,##0" if "," in text else "0") + dec, f"{left} {right}".strip()
+
+
+def _day(answer: str):
+    """The same for an answer that is one date, written so that day and month can not be taken for each other."""
+    for form in ("%d %B %Y", "%B %d, %Y", "%d %b %Y", "%Y-%m-%d"):
+        try:
+            return datetime.strptime(digits(answer).strip().rstrip("."), form), "d mmm yyyy", ""
+        except ValueError:
+            continue
+    return None
+
+
+def _figures(g: Grid, j: int) -> dict[int, tuple] | None:
+    """{row: figure} when every answer of the column is one number in one unit, or one date."""
+    for read in (_figure, _day):
+        got = {i: read(g.get(i, j).answer) for i in range(len(g.rows)) if g.get(i, j).state == "found"}
+        if got and all(got.values()) and len({_flat(f[2]) for f in got.values()}) == 1:
+            return got
+    return None
+
+
+def to_excel(g: Grid, corpus: Corpus, path: str, left: list[str] | tuple = ()) -> str:
+    """Grid: the answers. A column of figures in one unit is numbers, and its unit stands in the heading. A click on an answer leads to its line on
+    Sources (file, page, the words quoted, the day it was read), and a click there opens the file. Open points: what has no answer, and what was
+    not read (with `left`: files that were left out)."""
+    from openpyxl.comments import Comment
+    from openpyxl.styles import Alignment, Font, PatternFill
+    from openpyxl.utils import get_column_letter
+    from openpyxl.worksheet.hyperlink import Hyperlink
+
+    from engines.sheets import builder as B
+    from engines.sheets.look import is_arabic
+    ar = sum(map(is_arabic, g.questions)) * 2 > len(g.questions)           # the table speaks the language of its questions
+
+    def say(text: str) -> str:
+        return _ARABIC.get(text, text) if ar else text
+    wb = B.table_workbook("Grid")
+    wb.properties.category = OURS
+    ws, S = wb.active, wb.create_sheet("Sources")
+    wrap, link = Alignment(wrap_text=True, vertical="top"), Font(name=B.FONT, color="0563C1", underline="single")
+    plain, grey = Font(name=B.FONT), Font(name=B.FONT, italic=True, color="7F7F7F")
+    shaded = PatternFill("solid", fgColor="F2F2F2")
+    figures = [_figures(g, j) for j in range(len(g.questions))]
+    on = _built_on(g.questions) if any(c.state == "formula" for c in g.cells.values()) else []
+    heads = []
+    for j, q in enumerate(g.questions):
+        formula = _FORMULA.match(q) if on else None
+        said = figures[on[j][0]] if formula and re.fullmatch(r"\s*(?:\[[^\[\]]+\]\s*[*/]\s*[\d.]+|[\d.]+\s*\*\s*\[[^\[\]]+\])\s*", formula[2]) else figures[j]
+        unit = next(iter(said.values()))[2] if said else ""                       # a column times a number keeps its unit
+        q = (formula[1] or q).strip() if formula else q
+        heads.append(q + (f" ({unit})" if unit and _flat(unit) not in _flat(q) else ""))
+    B.header(ws, 1, [say("Document"), *heads])
+    B.header(S, 1, [say(x) for x in ("No.", "File or page", "Place", "Words quoted", "In the text", "Answers", "Read on")])
+    for ref in [*ws[1], *S[1]]:
+        ref.alignment = Alignment(wrap_text=True, vertical="top", horizontal=ref.alignment.horizontal)
+        _put(ref.parent, 1, ref.column, ref.value)
+    opens = []
+    for i, lab in enumerate(g.rows):
+        name = _put(ws, i + 2, 1, lab)
+        name.font, name.alignment = Font(name=B.FONT, bold=True), wrap
+        for j in range(len(g.questions)):
+            cell, fig = g.get(i, j), (figures[j] or {}).get(i)
+            x = _put(ws, i + 2, j + 2, fig[0] if fig else cell.answer)
+            x.alignment, x.font = wrap, plain
+            if cell.state == "formula":
+                x.alignment = Alignment(vertical="top")
+                lacks = [g.questions[b].split(":")[0] for b in on[j] if i not in (figures[b] or {}) and g.get(i, b).state != "formula"]
+                if lacks:
+                    x.value, x.font, x.fill = f"Not worked out: {', '.join(lacks)} is not a figure here", grey, shaded
+                    opens.append((lab, heads[j], x.value, "every answer of the column has to be one number in one unit"))
+                    continue
+                at = {n: f"{get_column_letter(b + 2)}{i + 2}" for b in on[j] for n in _names(g.questions[b])}
+                x.value = "=" + re.sub(r"\[([^\[\]]+)\]", lambda m: at[_flat(m[1])], _FORMULA.match(g.questions[j])[2].strip())
+                x.number_format = next((figures[b][i][1] for b in on[j] if figures[b]), "#,##0")
+                continue
+            if not cell.ok:
+                x.font, x.fill, x.alignment = grey, shaded, Alignment(wrap_text=True, vertical="top", indent=1)
+                x.value = say(cell.answer or "Open")
+                if cell.note:
+                    x.comment = Comment(cell.note[:500], "meshpool")
+                if cell.state != "not_found":
+                    opens.append((lab, heads[j], x.value, cell.note))
+                continue
+            if fig:
+                x.number_format = fig[1]
+                x.alignment = Alignment(vertical="top")
+            r = S.max_row + 1
+            for c in cell.citations:
+                p = corpus.passage(c)
+                src, k = corpus.sources[p.source_id], S.max_row + 1
+                whole = re.sub(r"\s+", " ", p.text)
+                at = whole.find(re.sub(r"\s+", " ", cell.quote)) if cell.quote else 0
+                around = whole[max(0, at - 200):max(0, at) + 400]
+                spot = _cell_in(src.path, p.section, cell.quote) if src.path else ""
+                for n, v in enumerate([f"S{k - 1}", src.title if src.path else src.label, spot.replace("'", "") or re.sub(r"^(page|sheet|slide)\b", lambda m: say(m[0]), place(p, src.path or "")), cell.quote or around[:300],
+                                       ("..." if at > 200 else "") + around + ("..." if len(whole) > max(0, at) + 400 else ""), f"{lab}: {g.questions[j]}", (src.retrieved or "")[:10]], start=1):
+                    y = _put(S, k, n, v)
+                    y.alignment, y.font = wrap, plain
+                if src.path or src.url:
+                    y = S.cell(k, 2)
+                    y.hyperlink = Hyperlink(ref=y.coordinate, target=link_to(src.path, path) if src.path else src.url, location=spot or None)
+                    y.font = link
+                S.row_dimensions[k].height = _high([(S.cell(k, n).value, w) for n, w in zip(range(1, 8), _WIDE)])
+            first = corpus.sources[corpus.passage(cell.citations[0]).source_id] if cell.citations else None
+            if first:
+                if first.path or not first.url:
+                    x.hyperlink = Hyperlink(ref=x.coordinate, location=f"Sources!A{r}")
+                else:
+                    x.hyperlink = first.url
+                x.font = link
+                x.comment = Comment((cell.quote or S.cell(r, 5).value)[:500], "meshpool")
+    for j in range(len(g.questions)):
+        words = max((len(g.get(i, j).answer) for i in range(len(g.rows)) if not (figures[j] or {}).get(i)), default=0)
+        ws.column_dimensions[get_column_letter(j + 2)].width = 16 if words <= 16 and len(heads[j]) <= 32 else 24 if words <= 60 else 42
+    ws.column_dimensions["A"].width = min(44, max([12, *(len(x) + 2 for x in g.rows)]))
+    for r in range(1, len(g.rows) + 2):
+        ws.row_dimensions[r].height = _high([(c.value, ws.column_dimensions[c.column_letter].width) for c in ws[r]])
+    for n, w in enumerate(_WIDE, start=1):
+        S.column_dimensions[get_column_letter(n)].width = w
+    ws.freeze_panes, S.freeze_panes = "B2", "A2"
+    opens += [("", "", say("Not read"), u) for u in [*left, *(f"{s.title}, {u}" for s in corpus.sources.values() for u in s.unread)]]
+    if opens:
+        O = wb.create_sheet("Open points")
+        B.header(O, 1, [say(x) for x in ("Document", "Question", "What is open", "Why")])
+        for r, line in enumerate(opens, start=2):
+            for n, v in enumerate(line, start=1):
+                y = _put(O, r, n, v)
+                y.alignment, y.font = wrap, plain
+            O.row_dimensions[r].height = _high(list(zip(line, (30, 40, 40, 70))))
+        for n, w in enumerate((30, 40, 40, 70), start=1):
+            O.column_dimensions[get_column_letter(n)].width = w
+        O.freeze_panes = "A2"
+    wb.save(path)
+    return path
+
+
+_ARABIC = {"Document": "المستند", "No.": "م", "File or page": "الملف أو الصفحة", "Place": "الموضع", "Words quoted": "النص المقتبس", "In the text": "في سياقه", "Answers": "الإجابة",
+           "Read on": "تاريخ القراءة", "Question": "السؤال", "What is open": "ما لم يحسم", "Why": "السبب", "Open": "مفتوح", "Not read": "لم يقرأ", NOT_FOUND: "غير موجود في المستندات",
+           UNREAD: "غير موجود في الجزء الذي أمكنت قراءته", REFUSED: "بلا إجابة: الإجابة المقدمة لا يسندها النص", FAILED: "بلا إجابة", "page": "صفحة", "sheet": "ورقة", "slide": "شريحة"}
+OURS = "meshpool document grid"            # in the properties of the workbooks made here: a folder's own table is no document of it
+_WIDE = (6, 34, 20, 44, 70, 40, 12)        # the columns of Sources
+
+
+def _high(cells: list) -> float:
+    from engines.sheets.look import LINE_H, _lines
+    return min(409, LINE_H * max(_lines(v, w) if isinstance(v, str) and not v.startswith("=") else 1 for v, w in cells))
 
 
 def _put(ws, row: int, column: int, value):
@@ -120,58 +487,160 @@ def _put(ws, row: int, column: int, value):
     return c
 
 
-def to_excel(g: Grid, corpus: Corpus, path: str) -> str:
-    """Grid sheet (answers with their passage ids; a link to the first cited source; the quoted passage in a
-    comment) and a Sources sheet listing every cited passage with its source, page and text."""
-    from openpyxl import Workbook
-    from openpyxl.comments import Comment
-    from openpyxl.styles import Alignment, Font, PatternFill
-    wb = Workbook()
-    ws = wb.active
-    ws.title = "Grid"
-    head = PatternFill("solid", fgColor="1B2333")
-    miss = PatternFill("solid", fgColor="F2F2F2")
-    _put(ws, 1, 1, "Document / question").font = Font(bold=True, color="FFFFFF")
-    ws.cell(row=1, column=1).fill = head
-    for j, q in enumerate(g.questions, start=2):
-        c = _put(ws, 1, j, q)
-        c.font, c.fill = Font(bold=True, color="FFFFFF"), head
-        c.alignment = Alignment(wrap_text=True, vertical="top")
-        ws.column_dimensions[c.column_letter].width = 42
-    ws.column_dimensions["A"].width = 34
-    cited = []
-    for i, lab in enumerate(g.rows, start=2):
-        _put(ws, i, 1, lab).font = Font(bold=True)
-        for j in range(2, len(g.questions) + 2):
-            cell = g.get(i - 2, j - 2)
-            txt = cell.answer + (" " + "".join(f"[{c}]" for c in cell.citations) if cell.citations else "")
-            x = _put(ws, i, j, txt)
-            x.alignment = Alignment(wrap_text=True, vertical="top")
-            if not cell.ok:
-                x.fill = miss
-                x.font = Font(italic=True, color="7F7F7F")
-                if cell.note:
-                    x.comment = Comment(cell.note[:500], "Meshpool grid")
-                continue
-            first = corpus.passage(cell.citations[0])
-            src = corpus.sources.get(first.source_id) if first else None
-            if src and src.url:
-                x.hyperlink = src.url
-            x.comment = Comment("\n\n".join(f"[{c}] {corpus.passage(c).text[:400]}" for c in cell.citations
-                                            if corpus.passage(c))[:1500], "Meshpool grid")
-            cited += [c for c in cell.citations if c not in cited]
-        ws.row_dimensions[i].height = 75
-    ws.freeze_panes = "B2"
-    S = wb.create_sheet("Sources")
-    for j, h in enumerate(["Passage", "Source", "Page", "URL", "Text"], start=1):
-        c = _put(S, 1, j, h)
-        c.font, c.fill = Font(bold=True, color="FFFFFF"), head
-    for r, pid in enumerate(cited, start=2):
-        p = corpus.passage(pid)
-        s = corpus.sources[p.source_id]
-        for j, v in enumerate([pid, s.citation(), p.page, s.url, p.text], start=1):
-            _put(S, r, j, v).alignment = Alignment(wrap_text=True, vertical="top")
-    for col, w in zip("ABCDE", (12, 60, 8, 50, 100)):
-        S.column_dimensions[col].width = w
-    wb.save(path)
-    return path
+# ------------------------------------------------------------------------------------------------- a folder of documents
+def files_in(given: list[Path], readable, root: Path) -> tuple[list[Path], list[str]]:
+    """(the documents in these files and folders, what was left out and why). A folder is read with its subfolders, without hidden ones; a link in it
+    is followed only to a place `readable` allows."""
+    from meshpool_harness.docread import DOC_EXT
+    out, left = {}, []
+
+    def shown(p: Path) -> str:
+        return p.relative_to(root).as_posix() if root in p.parents else p.name
+    for g in given:
+        if not g.is_dir():
+            out.setdefault(g.resolve(), g)
+            continue
+        for here, dirs, names in os.walk(g):
+            for d in [d for d in dirs if Path(here, d).is_symlink()]:
+                left.append(f"{shown(Path(here, d))}: a link to another folder" + ("" if readable(Path(here, d)) else " outside the project") + ", not followed")
+                dirs.remove(d)
+            dirs[:] = sorted(d for d in dirs if not d.startswith("."))
+            for p in (Path(here, n) for n in sorted(names) if not n.startswith((".", "~$"))):
+                if not readable(p):
+                    left.append(f"{shown(p)}: a link that leads outside the project, not read")
+                elif p.suffix.lower() not in DOC_EXT - {".zip"} | {".txt", ".md", ".tif", ".tiff", ".jpg", ".jpeg", ".png", ".heic", ".pages"}:
+                    left.append(f"{shown(p)}: not a document")
+                elif not _ours(p):
+                    out.setdefault(p.resolve(), p)
+    return list(out.values()), left
+
+
+def _ours(p: Path) -> bool:
+    """A table made here before."""
+    import zipfile
+    if p.suffix.lower() != ".xlsx":
+        return False
+    try:
+        with zipfile.ZipFile(p) as z:
+            return b"meshpool document " in z.read("docProps/core.xml")
+    except (OSError, KeyError, zipfile.BadZipFile):
+        return False
+
+
+@dataclass
+class Table:
+    """The grid of a set of files: what a chat gets back."""
+    grid: Grid
+    corpus: Corpus
+    sources: list[str]                      # the source of each row
+    left: list[str]                         # files and answers that were left out, and why
+
+
+def table(files: list[Path], questions: list[str], home: Path, root: Path, model=None, answers: list | None = None, left: list | None = None) -> Table:
+    """A row for each file, a column for each question. model=None: no call is made; `answers` are an agent's own ({"file", "question", "answer",
+    "quote", "page"}), judged as the model's are, and what is still open comes back open."""
+    from meshpool_harness import scanread as SR
+    _built_on(questions)
+    c, left, rows, at = Corpus(str(home / "none")), list(left or []), {}, {}
+    names = [f.name for f in files]
+    for n, f in enumerate(files, start=1):
+        SR.say(f"reading {f.name} ({n} of {len(files)})")
+        failed, s = len(c.failures), c.add_file(f, whole=True, own=True)
+        lab = f.name if names.count(f.name) == 1 else f.relative_to(root).as_posix() if root in f.parents else str(f)
+        if s is None:
+            why = "; ".join(x["why"] for x in c.failures[failed:]) or "it could not be read"
+            left.append(f"{lab}: {why if len(why) < 300 else why[:300] + '...'}")
+        else:
+            rows[lab], at[f.resolve()] = [s.id], (lab, s.id)
+    kept = Kept(home, c)
+    g = grid(c, rows, questions, model=model, kept=kept, ask=False)
+    for a in answers or []:
+        left += _taken(a, g, c, rows, at, kept, root)
+    g = grid(c, rows, questions, model=model, kept=kept, ask=bool(model) and any(x.state == "open" for x in g.cells.values()))
+    return Table(g, c, [r[0] for r in rows.values()], left)
+
+
+def _taken(a, g: Grid, c: Corpus, rows: dict, at: dict, kept: Kept, root: Path) -> list[str]:
+    """One answer of an agent, judged and kept. What is wrong with it, or nothing."""
+    a = a if isinstance(a, dict) else {}
+    file, q, answer, quote = (str(a.get(k) or "").strip() for k in ("file", "question", "answer", "quote"))
+    lab = next((lab for p, (lab, _) in at.items() if file and (p == (root / file).resolve() or file == lab or file == p.name and sum(x.name == file for x in at) == 1)), None)
+    j = next((j for j, x in enumerate(g.questions) if q and _flat(q) in _names(x)), None)
+    who = f'Answer "{answer[:80]}" for {file or "no file"}, {q or "no question"}'
+    if lab is None or j is None:
+        return [f"{who}: not taken, there is no such {'file' if lab is None else 'question'} in this table"]
+    i, sid = g.rows.index(lab), rows[lab][0]
+    asked = g.questions[j]
+    for b in _built_on(g.questions)[j]:
+        base = kept.get([sid], g.questions[b])
+        if base is None or not base.ok:
+            return [f"{who}: not taken, [{g.questions[b].split(':')[0]}] has to be answered first"]
+        asked += f"\n\n[{g.questions[b].split(':')[0]}] was answered before from the same documents: {base.answer}"
+    if not answer:
+        cell = Cell(NOT_FOUND, [], False, "the agent read the file and found no answer")
+    else:
+        mine = [p for p in c.passages.values() if p.source_id == sid]
+        pairs = [([p.id], p.text) for p in mine] + [([p.id, n.id], p.text + " " + n.text) for p, n in zip(mine, mine[1:])]
+        cites, text = next(((ids, t) for ids, t in pairs if quote and _flat(quote) in _flat(t)), ([], ""))
+        if not cites:
+            cell = Cell(FAILED, [], False, f'the words quoted are not in the file: "{quote[:120]}"' if quote else "no words of the file were quoted", "failed")
+        else:
+            cell = judged(answer, cites, dict.fromkeys(cites, text), quote)
+    if cell.state == "failed":
+        return [f"{who}: refused, {cell.note.split('; model wrote')[0]}"]
+    kept.put([sid], asked, cell)
+    g.cells[(i, j)] = cell
+    return []
+
+
+def as_text(t: Table, values: dict | None = None) -> str:
+    """The table in words for a chat, each answer with its place. values: {(row, column): the figure a formula gave}."""
+    g, c = t.grid, t.corpus
+    n = [x.state for x in g.cells.values()]
+    count = {"found": "answered", "not_found": "not found in the documents", "unread": "not found in the part that could be read", "failed": "not answered", "open": "open"}
+    lines = [f"{len(g.rows)} document{'s' * (len(g.rows) != 1)}, {len(g.questions)} question{'s' * (len(g.questions) != 1)}: " + ", ".join(f"{n.count(k)} {v}" for k, v in count.items() if k in n) + ".", "",
+             "| Document | " + " | ".join(q.replace("|", "/") for q in g.questions) + " |", "|---" * (len(g.questions) + 1) + "|"]
+    for i, lab in enumerate(g.rows):
+        said = []
+        for j in range(len(g.questions)):
+            x = g.get(i, j)
+            where = place(c.passage(x.citations[0]), c.sources[t.sources[i]].path or "") if x.ok and x.citations else ""
+            said.append(re.sub(r"\s+", " ", (x.answer[:160] + ("..." if len(x.answer) > 160 else "") + (f" ({where})" if where else "") if x.state != "formula" else
+                                              str((values or {}).get((i, j), "worked out in the workbook"))) or "open").replace("|", "/"))
+        lines.append(f"| {lab} | " + " | ".join(said) + " |")
+    why = [f"- {g.rows[i]}, {g.questions[j]}: {x.note}" for (i, j), x in sorted(g.cells.items()) if x.state in ("failed", "unread") and x.note]
+    lines += ["", "Say these to the person, nothing of it is in the table:", *why, *(f"- {x}" for x in t.left)] if why or t.left else []
+    return "\n".join(lines)
+
+
+def worked(g: Grid, path) -> dict[tuple[int, int], str]:
+    """{(row, column): what a formula column shows} from the saved workbook."""
+    from openpyxl import load_workbook
+    cells = [ij for ij, c in g.cells.items() if c.state == "formula"]
+    if not cells:
+        return {}
+    ws = load_workbook(path, data_only=True)["Grid"]
+    said = {(i, j): ws.cell(i + 2, j + 2).value for i, j in cells}
+    return {k: f"{v:,.10g}" if isinstance(v, (int, float)) else str(v) for k, v in said.items() if v is not None}
+
+
+def open_text(t: Table, room: int) -> str:
+    """What an agent needs to answer the open cells itself: each file's text, or of a long file the passages that fit its open questions best."""
+    g, c, out, more = t.grid, t.corpus, [], 0
+    for i, lab in enumerate(g.rows):
+        qs = [g.questions[j] for j in range(len(g.questions)) if g.get(i, j).state == "open"]
+        if not qs:
+            continue
+        mine = [p for p in c.passages.values() if p.source_id == t.sources[i]]
+        whole = sum(len(p.text) for p in mine) < room
+        if not whole:
+            each = max(1, room // 700 // len(qs))
+            mine = list({p.id: p for q in qs for p in c.find(q, k=each, per_source=each, include_duplicates=True, source_ids={t.sources[i]})}.values())
+        text = f"## {lab}\nOpen: {'; '.join(qs)}\n" + "\n".join(f"[{place(p, c.sources[p.source_id].path or '') or 'text'}] {p.text}" for p in mine) + \
+            ("" if whole else "\n(Only the passages nearest to the questions. The rest: read_document, with pages.)")
+        if out and len(text) > room:
+            more += 1
+            continue
+        out.append(text[:room + 400])
+        room -= len(text)
+    return "\n\n".join(out) + (f"\n\n{more} more document{'s' * (more != 1)} with open questions: they come when you call again with these answered." if more else "")

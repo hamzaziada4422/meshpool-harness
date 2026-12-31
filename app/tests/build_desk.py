@@ -169,8 +169,8 @@ def file_behind(link: str, workbook) -> Path | None:
     """The file a link opens from this workbook, as Excel finds it: beside the workbook, without the part after #."""
     if not link or re.match(r"[a-z]{2,}://", link) and not link.startswith("file:"):
         return None
-    p = Path(link.split("#")[0].removeprefix("file:///").removeprefix("file:"))
-    return p if p.is_absolute() else Path(workbook).parent / p
+    whole, cut = (Path(workbook).parent / x.removeprefix("file:///").removeprefix("file:") for x in (link, link.split("#")[0]))
+    return whole if whole.exists() else cut                 # a # that was %23 is part of the file's name
 
 
 def said(x) -> str:
