@@ -18,8 +18,12 @@ def ins(axis, at, sheet, count=1, op="insert"):
 
 
 def by_content(p):
-    """Each cell's XML with its result taken out, by sheet."""
-    return {t: {k: re.sub(r"<v>.*?</v>|<v/>| t=\"(?:str|b|e|n)\"", "", v) for k, v in cell_xml(p, t).items()} for t in openpyxl.load_workbook(p, read_only=True).sheetnames}
+    """Each cell's XML by sheet, without the results: those of formulas and of the cells an array or a data table fills. A typed figure stays in it."""
+    def of(t):
+        cells = cell_xml(p, t)
+        filled = {c.coordinate for v in cells.values() for r in re.findall(r'<f[^>]*\sref="([A-Z]+\d+:[A-Z]+\d+)"', v) if 't="shared"' not in v for row in openpyxl.Workbook().active[r] for c in row}
+        return {k: re.sub(r"<v>.*?</v>|<v/>| t=\"(?:str|b|e|n)\"", "", v) if "<f" in v or k in filled else v for k, v in cells.items()}
+    return {t: of(t) for t in openpyxl.load_workbook(p, read_only=True).sheetnames}
 
 
 def changed_parts(a: dict, b: dict) -> set:
@@ -29,7 +33,9 @@ def changed_parts(a: dict, b: dict) -> set:
 # ---------------------------------------------------------------- one figure typed
 @pytest.mark.parametrize("name", BOOKS)
 def test_one_figure_changes_its_cell_and_what_rests_on_it(tmp_path, name):
-    p = make(name, tmp_path)
+    folder = tmp_path / "files"                                        # LibreOffice's own folder stands in tmp_path (conftest.py)
+    folder.mkdir()
+    p = make(name, folder)
     was, cells, values, step = parts(p), by_content(p), worked_out(p), change(name, p)
     msg = edit(p, step)
     now = worked_out(p)
@@ -38,7 +44,7 @@ def test_one_figure_changes_its_cell_and_what_rests_on_it(tmp_path, name):
     assert changed_parts(was, parts(p)) <= allowed, msg
     after = by_content(p)
     assert {(t, c) for t in cells for c in cells[t].keys() | after[t].keys() if cells[t].get(c) != after[t].get(c)} == {(step["sheet"], step["cell"])}
-    assert sorted(x.name for x in tmp_path.iterdir()) == [p.name] and formulas(p)[step["sheet"], step["cell"]] == step["value"]
+    assert sorted(x.name for x in folder.iterdir()) == [p.name] and formulas(p)[step["sheet"], step["cell"]] == step["value"]
     for t in {s for s, _ in values}:                                    # what stands outside the cells of the sheet stays too
         a, b = was[sheet_part(p, t)].decode(), sheet_xml(p, t)
         assert a[:a.index("<sheetData")] == b[:b.index("<sheetData")] and a[a.index("</sheetData>"):] == b[b.index("</sheetData>"):]

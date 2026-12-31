@@ -2751,6 +2751,36 @@ def _xlsx_lost_parts(p: Path) -> list[str]:
     return found
 
 
+def _unreadable(p: Path) -> str:
+    """Why this workbook can't be opened, in one sentence; "" when it can."""
+    from meshpool_harness import xl_package
+    return xl_package.unreadable(p)
+
+
+def _part_of(out: Path) -> Path:
+    """The file an edit is written to first, next to `out`."""
+    return out.with_name(f".{out.stem}.{os.getpid()}.{threading.get_ident()}.part{out.suffix}")
+
+
+def _carry_into(original: bytes, wb, part, same_kind: bool = True, settled: bool = False):
+    """The changed workbook saved into the original's own parts (xl_carry); .ok is False when that can't be done, and then nothing was written."""
+    from meshpool_harness import xl_carry
+    if not same_kind:
+        return xl_carry.Carried(False, "the copy is another kind of file")
+    return xl_carry.save(original, wb, part, settled=settled)
+
+
+def _finish_results(out: Path, carried) -> None:
+    """After the results were worked out: those still missing are worked out when the file is opened."""
+    if carried is None or not carried.ok:
+        return
+    from meshpool_harness import xl_carry
+    try:
+        xl_carry.finish(out, carried)
+    except Exception as e:  # noqa: BLE001 - the edit itself stands
+        swallowed(e, "office.finish_results")
+
+
 def _open_in(p: Path) -> tuple[str, str]:
     """(app, lock file name) when another app has p open, else ("", ""). LibreOffice keeps ".~lock.<name>#" next to
     the file; Word, Excel and PowerPoint keep "~$<name>" (Word drops the first one or two letters of a long name)."""
@@ -3033,10 +3063,10 @@ def _edit_office_file(path: str, operations: list, output: str | None, in_place:
     if not operations:
         return f"Did not change {p.name}: nothing was done.\nNot done: " + "; ".join(misfits), True
     out = p if in_place else (_resolve(output, find=False) if output else _free(p.with_name(f"{p.stem} (edited){ext}")))
-    lost = _xlsx_lost_parts(p) if ext in (".xlsx", ".xlsm") else []
+    if ext in (".xlsx", ".xlsm") and (why := _unreadable(p)):
+        return f"Did not change anything: {why}", True
+    lost: list = []                                          # what the saved copy lacks, when it couldn't be saved into the file itself
     kept_original = False
-    if lost and out.resolve() == p.resolve():          # never rewrite the user's own file without those parts
-        out, kept_original = _free(p.with_name(f"{p.stem} (edited){ext}")), True
     busy, lock = _open_in(out) if out.exists() else ("", "")
     if busy:                                           # the app holding it open would overwrite (or lose) this edit
         busy_name = out.name
@@ -3044,10 +3074,11 @@ def _edit_office_file(path: str, operations: list, output: str | None, in_place:
                     else out.with_name(f"{out.stem} (copy){out.suffix}"))
     # Read from the source and write a part file next to `out`, moved into place only once it is whole: a failed
     # edit leaves no half-made copy behind, and a failed in-place save never truncates the user's file.
-    part = out.with_name(f".{out.stem}.{os.getpid()}.{threading.get_ident()}.part{ext}")
+    part = _part_of(out)
     done, errors, broken = [], list(misfits), []
     kept: list = []                                          # results LibreOffice cannot calculate (xl_keep)
-    was = p.read_bytes() if ext in (".xlsx", ".xlsm") else None
+    original = p.read_bytes() if ext in (".xlsx", ".xlsm") else None
+    carried = None                                           # what the saver changed (xl_carry)
     changes_ = []                                            # key assumptions set with their basis (assumption_log)
     words0 = _docx_words(p) if ext == ".docx" else None
     try:
@@ -3276,7 +3307,13 @@ def _edit_office_file(path: str, operations: list, output: str | None, in_place:
             if ext == ".xlsm" and out.suffix.lower() != ".xlsm":   # Excel does not open an .xlsx with macros in it
                 wb.vba_archive = None
                 done.append(f"{out.name} is a plain workbook, so it has no macros ({p.name} keeps them)")
-            wb.save(str(part))
+            carried = _carry_into(original, wb, part, out.suffix.lower() == ext)
+            if not carried.ok:
+                lost = _xlsx_lost_parts(p)
+                if lost and out.resolve() == p.resolve():    # never rewrite the user's own file without those parts
+                    out, kept_original = _free(p.with_name(f"{p.stem} (edited){ext}")), True
+                    part = _part_of(out)
+                wb.save(str(part))
         elif ext == ".pdf":
             from meshpool_harness.agent import pdf_form
             did, not_did = pdf_form.fill(p, part, operations)
@@ -3306,11 +3343,11 @@ def _edit_office_file(path: str, operations: list, output: str | None, in_place:
             from engines.sheets import assumption_log as _AL2
             for ref_, old_, new_, basis_ in changes_:
                 _AL2.log_change(out, ref_, old_, new_, basis_)
-    except Exception as e:  # noqa: BLE001
-        try:
+    except BaseException as e:  # noqa: BLE001 - Stop as well: no half-made file stays behind
+        with contextlib.suppress(OSError):
             part.unlink()
-        except OSError:
-            pass
+        if not isinstance(e, Exception):
+            raise
         return _err(e, "edit_office_file", f"Could not edit {p.name}: "), True
     scan = ""
     if ext in (".xlsx", ".xlsm") and done:
@@ -3318,9 +3355,10 @@ def _edit_office_file(path: str, operations: list, output: str | None, in_place:
         # DCF run, Dec 2026: the model read "Value per share [=dcf_per_share]" with no value and kept editing)
         try:
             from meshpool_harness import xl_values
-            xl_values.fill(out, before=was, notes=kept)
+            xl_values.fill(out, before=original, notes=kept)
         except Exception as _e:  # noqa: BLE001 - the turn's end fills them again; the edit itself stands
             swallowed(_e, "edit_office_file.fill")
+        _finish_results(out, carried)
         scan = _workbook_scan(out)                  # that was a recalculation: every error cell and broken formula
     what = ", ".join(lost)
     if busy:
@@ -4082,33 +4120,47 @@ def _edit_alone(path: str, exts: tuple, fn, create: bool):
         return f"This works on {' and '.join(exts)} files.", True
     if not p.exists() and not (create and _in_project(p)):
         return f"File not found: {p}", True
-    why, out = "", p
+    why, out, original, carried = "", p, None, None
     if p.exists():
-        lost = _xlsx_lost_parts(p) if p.suffix.lower() in (".xlsx", ".xlsm") else []
+        if p.suffix.lower() in (".xlsx", ".xlsm"):
+            if cannot := _unreadable(p):
+                return f"Did not change anything: {cannot}", True
+            original = p.read_bytes()
         busy = _open_in(p)[0]
         if not _in_project(p):
             why = "it is outside the project folder"
-        elif lost:
-            why = f"openpyxl would drop its {', '.join(lost)}"
         elif busy:
             why = f"it is open in {busy}"
         if why:
             out = _free(p.with_name(f"{p.stem} (edited){p.suffix}"))
-    part = out.with_name(f".{out.stem}.{os.getpid()}.{threading.get_ident()}.part{out.suffix}")
+    part = _part_of(out)
     try:
         out.parent.mkdir(parents=True, exist_ok=True)
         if p.exists():
             shutil.copyfile(p, part)
         res = fn(str(part))
+        if original is not None:                     # fn saved the whole workbook anew: only what it changed goes into the original
+            import openpyxl
+            wb = openpyxl.load_workbook(str(part), rich_text=True)
+            carried = _carry_into(original, wb, part, settled=True)
+            lost = [] if carried.ok else _xlsx_lost_parts(p)
+            if lost and out == p:
+                why, made = f"openpyxl would drop its {', '.join(lost)}", part
+                out = _free(p.with_name(f"{p.stem} (edited){p.suffix}"))
+                part = _part_of(out)
+                os.replace(made, part)
         if out == p and p.exists():
             shutil.copymode(p, part)                 # in place: the file keeps its permissions
         os.replace(part, out)
-    except (ValueError, KeyError, TypeError) as e:
+    except BaseException as e:  # noqa: BLE001 - Stop as well: no half-made file stays behind
         part.unlink(missing_ok=True)
-        return _err(e, "change_file", f"Did not change {p.name}: "), True
-    except Exception as e:  # noqa: BLE001
-        part.unlink(missing_ok=True)
-        return _err(e, "change_file", f"Could not change {p.name}: "), True
+        if not isinstance(e, Exception):
+            raise
+        return _err(e, "change_file", f"{'Did' if isinstance(e, (ValueError, KeyError, TypeError)) else 'Could'} not change {p.name}: "), True
+    if carried is not None and carried.ok and carried.blank:
+        from meshpool_harness import xl_values
+        xl_values.fill(out, before=original)
+        _finish_results(out, carried)
     head = (f"Did not change {p.name} in place: {why}. Saved a copy as {out}; the original is unchanged."
             if out != p else f"Changed {out}. Undo in meshpool takes this change back.")
     return head, res
