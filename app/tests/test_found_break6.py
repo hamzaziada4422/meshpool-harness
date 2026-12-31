@@ -123,6 +123,21 @@ def test_invoices_put_in_a_folder_are_not_work_left_unchecked(proj, away, tmp_pa
     assert "not looked at" not in line, line
 
 
+@pytest.mark.parametrize("cmd", ["mv 'lease signed.pdf' 'Lease 2026.pdf'", "mkdir Lease && mv 'lease signed.pdf' Lease/", "cp 'lease signed.pdf' keep.pdf && rm 'lease signed.pdf'"],
+                         ids=["renamed", "into a folder", "copied and removed"])
+def test_a_signed_lease_that_was_only_moved_is_not_judged_or_sent_back(proj, away, tmp_path, monkeypatch, cmd):  # noqa: F811
+    """"TBD" stands in the lease the parties signed. On main the agent is sent to correct it."""
+    pdf(proj / "lease signed.pdf")
+    names, back, line = turn(proj, tmp_path, monkeypatch, "Put the lease in order", cmd)
+    assert (names, back, line) == ([], [], "")
+
+
+def test_a_file_the_turn_moved_and_changed_is_looked_at(proj, away, tmp_path, monkeypatch):  # noqa: F811
+    word(proj / "Memo.docx")
+    names, _, line = turn(proj, tmp_path, monkeypatch, "Rename the memo and shorten it", f"mv Memo.docx 'Memo 2026.docx' && cp '{away}/_memo.docx' 'Memo 2026.docx'")
+    assert set(names) == {"Memo 2026.docx"} and "looked at Memo 2026.docx" in line
+
+
 def test_the_copy_kept_of_the_old_memo_is_not_work_left_unchecked(proj, away, tmp_path, monkeypatch):  # noqa: F811
     word(proj / "Memo.docx")
     drawn, _, line = turn(proj, tmp_path, monkeypatch, "Change the memo, keep a copy of the old one",

@@ -1309,9 +1309,10 @@ class Checkpoints:
             return left is now
         return _hashed(left) == _hashed(now) if _hashed(left) and _hashed(now) else None
 
-    def was_there(self, path) -> bool:
+    def was_there(self, path, unchanged: bool = False) -> bool:
         """What stands at this path was in the folder before the open turn: under this name (the turn may have changed it, a photo
-        turned upright, or never touched it), or with the same content under another (moved, renamed). False also when no record can tell."""
+        turned upright, or never touched it), or with the same content under another (moved, renamed). False also when no record can tell.
+        unchanged: only when it holds what a file held there before the turn wrote or moved it."""
         rel = _rel_in_root(self.root, path)
         with self._lk:
             t = self._open_turn()
@@ -1322,6 +1323,8 @@ class Checkpoints:
                 now = _hashed(self._value_of(rel, _ignore_rules(self.root), store=False))
             except (OSError, ValueError):
                 return False
+        if unchanged:
+            return bool(now) and now in {_hashed(v) for v in pre.values()}
         untouched = rel not in post and getattr(self, "_bg", None) is None        # a background program is booked when it ends
         return pre.get(rel) is not None or bool(now) and (untouched or now in {_hashed(v) for v in pre.values()})
 

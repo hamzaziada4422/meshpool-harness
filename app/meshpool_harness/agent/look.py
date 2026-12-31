@@ -378,6 +378,9 @@ def doc_target(agent, g: dict, changed: list[Path] | None = None) -> dict | None
     changed = _changed(agent, g) if changed is None else changed
     files = [p for p in changed if p.suffix.lower() in DOC_EXT | IMG_EXT and p.is_file()
              and not p.name.startswith("~$") and not _NOT_UI.search(p.name)]
+    was_there = getattr(getattr(agent, "checkpoint", None), "was_there", None)
+    if was_there:                            # only moved or renamed: the person's own, there is nothing of the turn's in it
+        files = [p for p in files if not was_there(p, unchanged=True)]
     if not files:
         return None
     steps = list(getattr(agent, "trace", []))[g.get("trace0", 0):]
