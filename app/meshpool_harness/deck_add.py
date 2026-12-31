@@ -20,6 +20,7 @@ from collections import Counter, defaultdict
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 
+from pptx.opc.constants import RELATIONSHIP_TYPE as RT
 from pptx.oxml.ns import qn
 
 K = 12700                                             # EMU in a point
@@ -1019,6 +1020,8 @@ def put(deck: Path, items: list, loose: bytes = b"", ground: str = SHAPES, sourc
                               'again with the words that the user wants to keep, or with "drop": true if all of that may go. To change only some words, use '
                               "edit_office_file with replace_text: it leaves everything else on the slide.")
             dropped[id(new_id)] = lost
+        if same is not None:
+            _keep_notes(prs.slides[same], slide)
         made.append((new_id, slide, it, _fill(slide, it, dress), same is not None, dress, how))
         model_of[id(new_id)] = model
         fresh[id(it)] = new_id
@@ -1726,6 +1729,18 @@ def _lost(was, now, it: Item, look: Look, at: int) -> list:
             out.append(f'"{x}"')
     more = _drawn_things(was) - int(_name(was)[1].partition(".")[2] or _drawn_things(was))
     return out + ([f"{more} picture{'s' if more > 1 else ''} or shape{'s' if more > 1 else ''} without words"] if more > 0 else [])
+
+
+def _keep_notes(was, now) -> None:
+    """The speaker notes of a slide that is made again go over to the new one as they are: they are the person's, and add_slides writes none."""
+    rels = now.part.rels
+    for r in [r for r in was.part.rels.values() if r.reltype == RT.NOTES_SLIDE]:
+        for old in [k for k, x in rels.items() if x.reltype == RT.NOTES_SLIDE]:
+            rels.pop(old)
+        now.part.relate_to(r.target_part, RT.NOTES_SLIDE)
+        for back in r.target_part.rels.values():      # the notes name their slide: the old one would stay in the file by it
+            if not back.is_external and back.target_part is was.part:
+                back._target = now.part
 
 
 def stamp(prs, only=None) -> None:

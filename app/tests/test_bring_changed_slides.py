@@ -160,3 +160,43 @@ def test_a_slide_nobody_changed_is_made_again_without_a_question(proj):
     for one in (A, CHART, table):
         said = _add({"title": one["title"] + " now", "body": ["Only one line"], "slide": at[one["title"]]})
         assert "Gone from" not in said, said
+
+
+NOTE = "Say this out loud: the waiver is not signed yet"
+
+
+def _notes(proj) -> list:
+    return [s.notes_slide.notes_text_frame.text if s.has_notes_slide and s.notes_slide.notes_text_frame is not None else "" for s in Presentation(str(proj / "deck.pptx")).slides]
+
+
+@pytest.mark.parametrize("box, more", [(False, {}), (True, {"body": ["48 to 50", "My own words"]}), (True, {"drop": True}), (False, {"notes": "From the new content"}),
+                                       (False, {"after": 1})])
+def test_speaker_notes_stay_when_the_slide_is_made_again(proj, box, more):
+    """They were lost, and the answer said that the slide has the new content and the others are as they were."""
+    _add({**A, "after": 2}, {**B, "after": 4}, name="deck.pdf")
+    prs = Presentation(str(proj / "deck.pptx"))
+    prs.slides[0].notes_slide.notes_text_frame.text = "Notes of page one"
+    frame = prs.slides[2].notes_slide.notes_text_frame
+    frame.text = NOTE + "\nSecond line"
+    frame.paragraphs[0].runs[0].font.bold = True
+    prs.save(str(proj / "deck.pptx"))
+    if box:
+        _box(proj, 3, "My own words")
+        assert "My own words" in _add({"slide": 3, **A, "title": "FX moved little"}, fails=True)
+        assert _notes(proj)[2].startswith(NOTE)
+    at = 2 if "after" in more else 3
+    for title in ("FX moved little", "FX hardly moved"):      # twice: the notes also stay the second time
+        _add({"slide": at if title != "FX moved little" else 3, **A, "title": title, **more})
+        got = _notes(proj)
+        assert got.pop(at - 1) == NOTE + "\nSecond line", got
+        assert got == ["Notes of page one", "", "", "", "", ""], got
+        slide = Presentation(str(proj / "deck.pptx")).slides[at - 1]
+        assert title in DA._texts(slide)
+        assert slide.notes_slide.notes_text_frame.paragraphs[0].runs[0].font.bold
+        assert [r.target_part for r in slide.notes_slide.part.rels.values() if r.reltype.endswith("/slide")] == [slide.part]
+
+
+def test_a_slide_without_notes_is_made_again_without_a_question_about_them(proj):
+    _add({**A, "after": 2}, name="deck.pdf")
+    said = _add({"slide": 3, **A, "title": "FX moved little"})
+    assert "speaker" not in said and "Rebuilt slide 3" in said and not any(_notes(proj))
