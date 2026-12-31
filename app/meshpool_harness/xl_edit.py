@@ -37,6 +37,13 @@ def reads_as_figure(text: str) -> bool:
     return any(c.isdigit() for c in t) and bool(_as_number(t, "", True) or _as_date(t, "", True))
 
 
+def _above_one(v) -> bool:
+    """Text that is a figure without a percent sign, and more than 1: as a rate it would be over 100%."""
+    t = v.strip().translate(_DIGITS) if isinstance(v, str) else ""
+    got = None if "%" in t else _as_number(t, "", True)
+    return got is not None and abs(got[0]) > 1
+
+
 def _year(v):
     """2025 for the text "2025", else None."""
     t = v.strip().translate(_DIGITS) if isinstance(v, str) else ""
@@ -194,8 +201,8 @@ def typed(value, cell, like=None, coming: dict | None = None):
     if fmt == "@" or (_is_code(old) and _is_code(t)):
         return value, None
     if old is None and like is not None and like.value is not None:
-        if fmt == "General" and not isinstance(like.value, str):
-            fmt = like.number_format or "General"
+        if fmt == "General" and not isinstance(like.value, str) and ("%" in t) == ("%" in str(like.number_format)):
+            fmt = like.number_format or "General"         # a price under a rate is not 125050%, a rate under a price not 0
         if _kept_as_text(like) or _code_like(t, cell, like):
             return value, None
         old = like.value
@@ -731,14 +738,15 @@ class Next:
         at, area = self.at, self.area
         area.last = at - 1
         src = _model_row(ws, area)
-        _look(ws, area, src, at)
-        left = _write(ws, area, at, trimmed(values), src, self.end)
+        taken = _look(ws, area, src, at)
+        left = _write(ws, area, at, trimmed(values), src, self.end, taken=taken)
         self.at, self.left, self.end = at + 1, self.left - 1, self.end + 1
         return "; ".join([f"row {at}{self.text}"] + left + show_latest(ws, self.latest, at)), at
 
 
-def _look(ws, area, src: int, at: int, ruled: bool = False) -> None:
-    """The new row looks like the line src."""
+def _look(ws, area, src: int, at: int, ruled: bool = False) -> set:
+    """The new row looks like the line src. Returns the columns whose number format came from there."""
+    taken = set()
     for c in range(area.c0, area.c1 + 1) if src else ():
         s = ws._cells.get((src, c))
         if s is None or not s.has_style:
@@ -748,8 +756,12 @@ def _look(ws, area, src: int, at: int, ruled: bool = False) -> None:
             R.copy_style(s, cell)
         elif cell.number_format == "General":
             cell.number_format = s.number_format
+        else:
+            continue
+        taken.add(c)
     if src and src in ws.row_dimensions and ws.row_dimensions[src].height and ws.row_dimensions[at].height is None:
         ws.row_dimensions[at].height = ws.row_dimensions[src].height
+    return taken
 
 
 def _alike(ws, area, at: int, end: int, first: list, rows: list) -> int:
@@ -829,8 +841,8 @@ def place_row(wb, ws, values: list, under: bool = False, moved=None, coming=()) 
         for r in range(at, at + 1 + more):
             _clear_row(ws, r)
         ruled = False
-    _look(ws, area, src, at, ruled)
-    said += _write(ws, area, at, values, None if below else src, old_end, moved if below else None)
+    taken = _look(ws, area, src, at, ruled)
+    said += _write(ws, area, at, values, None if below else src, old_end, moved if below else None, taken)
     if below:
         if own_total:
             embolden(ws, at, span)
@@ -992,8 +1004,9 @@ def _goes_down(ws, area, src: int, c: int) -> bool:
     return isinstance(before, str) and Translator(before, f"{_letter(c)}{src - 1}").translate_formula(cell.coordinate) == v
 
 
-def _write(ws, area, at: int, values: list, src, old_end: int, moved=None) -> list[str]:
-    """Write the values and fill the worked-out columns down. Returns what to say of one that was left empty."""
+def _write(ws, area, at: int, values: list, src, old_end: int, moved=None, taken=()) -> list[str]:
+    """Write the values and fill the worked-out columns down. Returns what to say of one that was left empty. taken:
+    the columns whose number format is only that of the line above."""
     from openpyxl.formula.translate import Translator
     said = []
     for j in range(max(len(values), area.c1 - area.c0 + 1)):
@@ -1024,6 +1037,8 @@ def _write(ws, area, at: int, values: list, src, old_end: int, moved=None) -> li
             continue
         if isinstance(v, str) and v.strip().endswith(("%", "٪")) and "%" not in cell.number_format and reads_as_figure(v):
             cell.number_format = "General"                # a rate among amounts is not $0.14
+        elif c in taken and "%" in cell.number_format and _above_one(v):
+            cell.number_format = "General"                # nor a price under a rate 125050%; 0.14 under rates stays one
         new, fmt = typed(v, cell, up)
         cell.value = new
         if fmt:

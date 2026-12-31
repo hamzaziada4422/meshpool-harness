@@ -1,0 +1,86 @@
+"""Faults the standing hunt found in edits of workbooks and decks, round 1: each test does what the person did."""
+from __future__ import annotations
+
+import openpyxl
+import pytest
+
+from meshpool_harness.agent import office_mcp_server as S
+
+
+@pytest.fixture
+def folder(tmp_path, monkeypatch):
+    monkeypatch.setenv("MESHPOOL_PROJECT", str(tmp_path))
+    monkeypatch.setattr(S._CALL, "project", str(tmp_path), raising=False)
+    monkeypatch.chdir(tmp_path)
+    return tmp_path
+
+
+def edit(name: str, *steps) -> str:
+    said, failed = S.edit_office_file(name, list(steps))[:2]
+    assert not failed, said
+    return said
+
+
+# ------------------------------------------------------------------------------------------------ figures under a rate
+
+def book(folder, *above):
+    """A workbook whose sheet Plan holds `above` in A1:B1, and B1's number format."""
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    ws.title = "Plan"
+    if above:
+        ws["A1"], ws["B1"], ws["B1"].number_format = above
+    wb.save(folder / "plan.xlsx")
+
+
+def column_b(folder) -> list:
+    ws = openpyxl.load_workbook(folder / "plan.xlsx")["Plan"]
+    return [(c.value, c.number_format) for c in ws["B"]]
+
+
+@pytest.mark.parametrize("price, units", [("1,250.5", "300"), ("١٬٢٥٠٫٥", "٣٠٠")])
+def test_a_figure_under_a_percentage_is_not_shown_as_one(folder, price, units):
+    book(folder)
+    edit("plan.xlsx", {"op": "set_range", "sheet": "Plan", "range": "A1:B3",
+                       "values": [["Growth", "10%"], ["Price", price], ["Units", units]]})
+    (rate, rate_fmt), (p, p_fmt), (u, u_fmt) = column_b(folder)
+    assert (rate, p, u) == (0.1, 1250.5, 300)
+    assert "%" in rate_fmt and "%" not in p_fmt and "%" not in u_fmt
+
+
+@pytest.mark.parametrize("step", [
+    {"op": "set_cell", "sheet": "Plan", "cell": "B2", "value": "(500)"},
+    {"op": "add_row", "sheet": "Plan", "values": ["Loss", "(500)"]},
+    {"op": "set_range", "sheet": "Plan", "range": "A2:B2", "values": [["Loss", "(500)"]]}])
+@pytest.mark.parametrize("fmt", ["0%", '0.0"%"'])
+def test_it_is_the_same_in_every_step_and_under_a_rate_that_was_there(folder, step, fmt):
+    book(folder, "Growth", 0.1, fmt)
+    edit("plan.xlsx", step)
+    value, shown = column_b(folder)[1]
+    assert value == -500 and "%" not in shown
+
+
+def test_a_rate_under_an_amount_is_shown_as_a_rate(folder):
+    book(folder)
+    edit("plan.xlsx", {"op": "set_range", "sheet": "Plan", "range": "A1:B2",
+                       "values": [["Price", "1,250"], ["Growth", "10%"]]})
+    assert column_b(folder) == [(1250, "#,##0"), (0.1, "0%")]
+
+
+def test_a_new_line_among_rates_keeps_their_format_when_it_can_be_a_rate(folder):
+    book(folder, "North", 0.12, "0.0%")
+    edit("plan.xlsx", {"op": "add_row", "sheet": "Plan", "values": ["South", "0.14"]},
+         {"op": "add_row", "sheet": "Plan", "values": ["East", "9%"]})
+    assert column_b(folder) == [(0.12, "0.0%"), (0.14, "0.0%"), (0.09, "0.0%")]
+
+
+def test_formats_that_fit_are_still_taken_from_above(folder):
+    for above, typed, want in ((0.1, "12.5%", (0.125, "0%")), (1250, "980", (980, '"€"#,##0'))):
+        book(folder, "First", above, want[1])
+        edit("plan.xlsx", {"op": "set_cell", "sheet": "Plan", "cell": "B2", "value": typed})
+        assert column_b(folder)[1] == want
+    wb = openpyxl.load_workbook(folder / "plan.xlsx")         # and a cell made for a rate keeps its own format
+    wb["Plan"]["B3"].number_format = "0.0%"
+    wb.save(folder / "plan.xlsx")
+    edit("plan.xlsx", {"op": "set_cell", "sheet": "Plan", "cell": "B3", "value": "0.2"})
+    assert column_b(folder)[2] == (0.2, "0.0%")
