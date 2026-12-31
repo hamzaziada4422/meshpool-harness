@@ -23,7 +23,7 @@ AXIS = re.compile(r" ?\((axis starts at|المحور يبدأ من) [\d.,]+\)$")
 VALUE = re.compile(r" \d+(\.\d+)?$")                                             # "Offer 76": a name of the script with its own figure
 
 SCRIPT = '''
-import inspect, json, sys
+import json, sys
 seen, went = [], []
 STARTS = ("subprocess.Popen", "os.system", "os.exec", "os.posix_spawn", "os.startfile", "socket.connect", "socket.getaddrinfo")
 def watch(what, args):
@@ -65,25 +65,20 @@ p.bridge(p.body, [("Budget", 10.5), ("Price", -2.0), ("Rent", 0.4), ("Actual", 8
 d.section("What follows")
 p = d.page("The new hall earns its rent in a year", source="June accounts")
 p.line(p.body, ["2023", "2024", "2025"], {"Hull": [2, 3, 4], "York": [3, 3, 4]}, title="Profit by site, EUR million")
-have = inspect.signature(Page.bars).parameters                                   # until both halves of the parts are joined
-if "split" in have:
-    p = d.page("The offer lies within every range", source="Valuation, June 2026")
-    p.bars(p.body, ["Peers", "Past deals"], {"Value": [(62, 84), (70, 95)], "Offer": [76, 76]}, title="Value, EUR million")
-    p = d.page("Rent takes a larger part each year", source="June accounts")
-    a, b = p.body.cols(2, 1)
-    p.bars(a, ["2024", "2025"], {"Rent": [3, 5], "Staff": [5, 5]}, title="Share of cost, %%", stacked="100%%", mark=[("2025", "Rent")])
-    p.panel(b, "The lease follows prices", "Staff stayed as it was", head="Behind it")
-    p = d.page("Only Leeds falls", source="June accounts")
-    p.line(p.body, ["2024", "2025"], {"Leeds": [4, 3], "Hull": [2, 3], "York": [3, 4]}, title="Profit, EUR million", split=True)
-if "weights" in inspect.signature(Page.compare).parameters:
-    p = d.page("Closing scores higher on both measures", source="June accounts")
-    p.compare(p.body, ["Close Leeds", "Keep Leeds"], [("Cost", 8, 4), ("Risk", 6, 5)], title="Marks out of ten", pick=0, weights=[60, 40])
-if hasattr(Page, "scatter"):
-    p = d.page("Two sites save much and are easy to move", source="Site visits")
-    p.scatter(p.body, {"Leeds": (3, 0.6), "Hull": (7, 4.1), "York": (8, 3.2), "Genk": (2, 3.0)}, title="Saving by ease", x="Ease, 0 to 10", y="Saving, EUR million", mark=["Hull"], corners=["Later", "Now", "Leave", "Refit"])
-if hasattr(Page, "plan"):
-    p = d.page("The lease is signed in March", source="Operations")
-    p.plan(p.body, {"Site": [("Sign the lease", "Jan", "Mar", "COO"), ("Fit out the hall", "Mar", "May", "COO")], "People": [("Offer places", "Feb", "Apr", "Staff")]}, gates=[("Mar", "Decision")])
+p = d.page("The offer lies within every range", source="Valuation, June 2026")
+p.bars(p.body, ["Peers", "Past deals"], {"Value": [(62, 84), (70, 95)], "Offer": [76, 76]}, title="Value, EUR million")
+p = d.page("Rent takes a larger part each year", source="June accounts")
+a, b = p.body.cols(2, 1)
+p.bars(a, ["2024", "2025"], {"Rent": [3, 5], "Staff": [5, 5]}, title="Share of cost, %%", stacked="100%%", mark=[("2025", "Rent")])
+p.panel(b, "The lease follows prices", "Staff stayed as it was", head="Behind it")
+p = d.page("Only Leeds falls", source="June accounts")
+p.line(p.body, ["2024", "2025"], {"Leeds": [4, 3], "Hull": [2, 3], "York": [3, 4]}, title="Profit, EUR million", split=True)
+p = d.page("Closing scores higher on both measures", source="June accounts")
+p.compare(p.body, ["Close Leeds", "Keep Leeds"], [("Cost", 8, 4), ("Risk", 6, 5)], title="Marks out of ten", pick=0, weights=[60, 40])
+p = d.page("Two sites save much and are easy to move", source="Site visits")
+p.scatter(p.body, {"Leeds": (3, 0.6), "Hull": (7, 4.1), "York": (8, 3.2), "Genk": (2, 3.0)}, title="Saving by ease", x="Ease, 0 to 10", y="Saving, EUR million", mark=["Hull"], corners=["Later", "Now", "Leave", "Refit"])
+p = d.page("The lease is signed in March", source="Operations")
+p.plan(p.body, {"Site": [("Sign the lease", "Jan", "Mar", "COO"), ("Fit out the hall", "Mar", "May", "COO")], "People": [("Offer places", "Feb", "Apr", "Staff")]}, gates=[("Mar", "Decision")])
 d.save(sys.argv[2])
 json.dump([seen, went], open(sys.argv[3], "w"))
 '''

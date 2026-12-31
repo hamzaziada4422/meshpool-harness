@@ -74,7 +74,6 @@ def test_the_parts_are_called_as_agreed(name):
 
 def _literal(tmp_path):
     """Each call as it stands in the guide, with nothing that the guide does not say."""
-    marked = {"mark": ["Leeds"]} if "mark" in inspect.signature(Page.bars).parameters else {}          # until both halves of the parts are joined
     d = Deck(colors={"main": "1F6F68", "dark": "183A37"}, font="Calibri", rtl=False)
     f = d.figures({"ebitda": "EUR 8.9m", "budget": "EUR 10.5m", "gap": ("15%", "(10.5 - 8.9) / 10.5"), "leeds loss": "EUR 0.6m", "rent": ("EUR 40k", "assumed")})
     d.options("Close Leeds", "Keep Leeds")
@@ -90,7 +89,7 @@ def _literal(tmp_path):
     p.panel(b, "Close Leeds by the end of June", "Offer every driver a place in Hull", "New rent in Hull is {rent}, an assumption until the letter comes", head="What the board decides")
     p = d.page("Leeds loses {leeds loss} a year", source="June accounts, finance team")
     a, b = p.body.cols(2, 1)
-    p.bars(a, ["Leeds", "Hull", "York", "Genk"], {"Result": [-0.6, 1.9, 2.4, 3.1]}, title="Result by site, EUR million", fmt="0.0", **marked)
+    p.bars(a, ["Leeds", "Hull", "York", "Genk"], {"Result": [-0.6, 1.9, 2.4, 3.1]}, title="Result by site, EUR million", fmt="0.0", mark=["Leeds"])
     p.panel(b, "**Leeds** pays rent for a hall that stands half empty", "**The others** run full, and each has two shifts", head="Why it differs")
     p = d.page("Price took EUR 1.6m from the EBITDA", source="June accounts, finance team")
     p.bridge(p.body, [("Budget", "budget"), ("Price", -1.6), ("EBITDA", "ebitda")], title="EBITDA, EUR million")
@@ -115,9 +114,6 @@ def test_a_script_written_from_the_guide_builds_a_deck(tmp_path):
 
 def test_the_calls_of_the_charts_as_the_guide_shows_them(tmp_path):
     """The other half of the parts, each call once."""
-    if not (hasattr(Page, "scatter") and hasattr(Page, "plan")):
-        assert set(PROOFS) >= {"scatter", "plan"}                                    # the guide speaks of them before they are joined
-        return
     d = Deck()
     p = d.page("Revenue held in the last four years", source="June accounts")
     a, b = p.body.cols(2, 1)
@@ -141,13 +137,6 @@ def test_the_calls_of_the_charts_as_the_guide_shows_them(tmp_path):
 
 
 # ------------------------------------------------------------------- a simple writer, who copies the calls of the guide and fills them in
-NEW = {"mark": "mark" in inspect.signature(Page.bars).parameters}                     # until both halves of the parts are joined
-
-
-def _marked(*names):
-    return {"mark": list(names)} if NEW["mark"] else {}
-
-
 def _ferry():
     """Eight pages for a board, from ten lines of notes."""
     d = Deck(colors={"main": "1F6F68", "dark": "183A37"}, font="Calibri", rtl=False)
@@ -170,7 +159,7 @@ def _ferry():
     p.panel(b, "Order the ferry by 31 March 2027", "Take the loan of {own}", "Do not buy the new engine for Alma, which costs {engine}", head="What the board decides")
     p = page("Alma stood still for 41 days in 2026")
     a, b = p.body.cols(2, 1)
-    p.bars(a, ["2023", "2024", "2025", "2026"], {"Days": [12, 19, 27, 41]}, title="Days out of service", stacked=False, across=False, **_marked("2026"))
+    p.bars(a, ["2023", "2024", "2025", "2026"], {"Days": [12, 19, 27, 41]}, title="Days out of service", stacked=False, across=False, mark=["2026"])
     p.panel(b, "The engine is from 1988 and parts are made to order", "Each lost day sends passengers to the bridge", "A new engine in 2027 would stop it for a few years only", head="Why it grows")
     p = page("A new ferry costs {saving} less to run each year")
     top, low = p.body.rows(3, 1)
@@ -207,7 +196,7 @@ def _arabic():
     p.panel(b, "الموافقة على العقد", "تعيين مدير الفرع", head="المطلوب من المجلس")
     p = d.page("المبيعات تنمو كل سنة منذ افتتاح الفرع الأول", source="تقرير الإدارة، نوفمبر 2026", notes="")
     a, b = p.body.cols(2, 1)
-    p.bars(a, ["2024", "2025", "2026"], {"المبيعات": [9.1, 10.8, 12.4]}, title="المبيعات، مليون جنيه", **_marked("2026"))
+    p.bars(a, ["2024", "2025", "2026"], {"المبيعات": [9.1, 10.8, 12.4]}, title="المبيعات، مليون جنيه", mark=["2026"])
     p.panel(b, "عميلان كبيران عادا بعد تحسين التوصيل", "الفرع الأول وصل إلى طاقته الكاملة", head="لماذا")
     p = d.page("ثلاث خطوات قبل الافتتاح في الربيع", source="تقرير الإدارة، نوفمبر 2026", notes="")
     top, low = p.body.rows(1, 1)
@@ -238,11 +227,6 @@ def test_each_line_of_the_guide_draws_a_page_as_it_stands(tmp_path, monkeypatch,
     monkeypatch.chdir(tmp_path)
     Image.new("RGB", (300, 200), "grey").save("x.png")
     line = GUIDE_PAGES[name].split("   #")[0]
-    if not hasattr(Page, name):
-        assert name in ("scatter", "plan")                                           # until both halves of the parts are joined
-        return
-    if not NEW["mark"]:
-        line = re.sub(r"(p\.(?:bars|line)\(.*?), mark=\[[^]]*\]", r"\1", line)
     for a, b in FILL:
         line = line.replace(a, b)
     line = re.sub(r", \.\.([)\]}])", r"\1", line)
