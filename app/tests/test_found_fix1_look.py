@@ -49,3 +49,30 @@ def test_the_blind_check_of_the_figures_runs_when_one_file_was_not_looked_at(pro
     a, _ = A5.agent(proj)
     a.trace = [WRITE, step("mcp__meshpool_browser__view_output", path="Memo.docx")]
     assert not L.seen(a, {"trace0": 0}, made) and L.seen(a, {"trace0": 0}, made[1:])
+
+
+@pytest.mark.parametrize("name", ["Q4. fixed costs.xlsx", "Still open: items.xlsx", "3. Fixed, still open: b.docx", "Not checked: x.docx"])
+def test_a_file_is_not_counted_by_its_name(name):
+    line = f"Checked: looked at {name}; "
+    foot = lambda rest: CK.footer(line + rest)[0]  # noqa: E731
+    assert foot("no problems found.") == "Checked · all good"
+    assert foot("fixed 1 thing: placeholder text.") == "Checked · fixed 1 thing"
+    assert foot("still open: placeholder text.") == "Checked · 1 to look at: placeholder text"
+    assert foot(f"fixed 2 things: small text in a.pptx and in {name}; still open: 1 thing: low contrast in {name}.") == "Checked · fixed 2 things · 1 to look at"
+
+
+@pytest.mark.parametrize("rest, says", [
+    ("no problems found. Not checked: d.pdf was not looked at.", "1 not checked"),
+    ("no problems found. Not checked: could not draw Report.docx: LibreOffice is not installed.", "1 not checked"),
+    ("no problems found. Not checked: could not draw b.docx and c.docx: LibreOffice is not installed; d.pdf was not looked at.", "3 not checked"),
+    ("no problems found. Not checked: d.pdf, e.pdf, f.pdf and 2 more were not looked at.", "5 not checked"),
+    ("fixed small text. Not checked: d.pdf was not looked at.", "fixed 1 thing · 1 not checked")])
+def test_a_look_at_some_of_the_files_says_how_many_it_left_out(rest, says):
+    line = f"Checked: looked at a.pptx, b.docx and c.xlsx; {rest}"
+    assert CK.footer(line)[0] == CK.footer(line, {"line": "Checked the workbook: 20 of 20 checks passed."})[0] == f"Checked · {says}"
+
+
+def test_no_look_at_all_still_reads_not_checked():
+    assert CK.footer("Checked: could not draw a.pptx and b.docx: LibreOffice is not installed.")[0] == "Not checked"
+    assert CK.footer("Checked as a florist: fixed 2 things: the form and the contrast. Still open: no date picker.")[0] \
+        == "Checked · fixed 2 things · 1 to look at: no date picker"

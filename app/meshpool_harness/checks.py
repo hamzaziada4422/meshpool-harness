@@ -623,6 +623,15 @@ def _plural(n: int, word: str) -> str:
 _LOOK_NOT_RUN = re.compile(r"^Checked(?: as [^:]+)?:\s*(?:could not|couldn't|cannot|did not|was not able to)\b"
                            r"|\bNot checked:", re.I)
 
+# The start of a line that names the files of a look which was made (agent/look.py _measured_line). A file may be called "1. Fixed
+# assets.xlsx" or "Still open: items.xlsx": what the look says of them comes after.
+_LOOKED_AT = re.compile(r"Checked: (?:measured only \([^)]*\); )?looked at .+?; (?=fixed |changed it |still open: |no problems found)", re.S)
+
+
+def _files_in(part: str) -> int:
+    """How many files "could not draw a.docx: the reason; b.pdf, c.pdf and 2 more were not looked at" names."""
+    more = re.search(r"\band (\d+) more were\b", part)
+    return max(1, len(re.findall(r"\.\w{2,5}(?=,|:| and | was | were )", part)) + (int(more.group(1)) if more else 0))
 
 def footer(look: str, checks: dict | None = None, reply="") -> tuple[str, str]:
     """(the short muted line for the turn's footer, the full sentence for its fold) from the look line and the
@@ -638,11 +647,14 @@ def footer(look: str, checks: dict | None = None, reply="") -> tuple[str, str]:
     full = (merge_line(look, cline, reply=reply) if look and cline else "") or " ".join(x for x in (look, cline) if x)
     fixed = still = 0
     named: list = []                                   # what is still open, by name (Maya, round 4: "1 to look at" said
-    low = look.lower()                                 # not what)
-    m = re.search(r"[:;.]\s+fixed\s+(.+?)(?:\.\s|$|;\s*still open)", look, re.I | re.S)   # not the one in "Fixed assets.xlsx"
+    at = _LOOKED_AT.match(look)                        # not what)
+    said, _, unseen = look[at.end():].partition(". Not checked: ") if at else (look, "", "")
+    low = said.lower()
+    m = re.match(r"fixed\s+(.+?)(?:\.?$|;\s*still open)", said, re.S) if at else \
+        re.search(r"[:;.]\s+fixed\s+(.+?)(?:\.\s|$|;\s*still open)", look, re.I | re.S)
     if m and not re.match(r"\s*nothing\b", m.group(1), re.I):
         fixed = _count(m.group(1).split(": ", 1)[0] if re.match(r"\s*\d+\s+things?\s*:", m.group(1)) else m.group(1))
-    m = re.search(r"\bstill open:\s*(.+?)(?:\.\s|\.$|$)", look, re.I | re.S)
+    m = re.search(r"(?:^|; )still open: (.+?)\.?$" if at else r"\bstill open:\s*(.+?)(?:\.\s|\.$|$)", said, re.I | re.S)
     if m:
         still += _count(m.group(1))
         named.append(m.group(1))
@@ -650,7 +662,7 @@ def footer(look: str, checks: dict | None = None, reply="") -> tuple[str, str]:
         still = max(still, 1)
     # the look itself could not be made (the pages could not be drawn, the browser did not start, the page froze):
     # nothing was checked, and the footer says so instead of "all good" (LibreOffice failing on a Mac, 0.0.23)
-    skipped = 1 if _LOOK_NOT_RUN.search(look) else 0
+    skipped = (_files_in(unseen) if unseen else 0) if at else 1 if _LOOK_NOT_RUN.search(look) else 0
     m = re.search(r"\b(?:One thing to look at|Things to look at):\s*(.+?)(?:\.\s|\.$|$)", cline, re.S)
     if m:
         still += len([x for x in m.group(1).split("; ") if x.strip()]) if m.group(0).startswith("Things") else 1
@@ -664,7 +676,7 @@ def footer(look: str, checks: dict | None = None, reply="") -> tuple[str, str]:
         point = _brief(named[0]) if still == 1 and len(named) == 1 else ""
         bits.append(f"{still} to look at" + (f": {point}" if point else ""))
     if skipped:
-        ran = bool(re.match(r"Checked\b", cline)) or bool(look and not _LOOK_NOT_RUN.search(look))
+        ran = bool(re.match(r"Checked\b", cline)) or bool(look and (at or not _LOOK_NOT_RUN.search(look)))
         if not ran and not bits:                       # nothing was checked at all: never "Checked ..."
             return "Not checked", full
         bits.append(f"{skipped} not checked")
