@@ -2318,7 +2318,15 @@ def _document_tables_now(_path: str, files, save_as=None):
 
 
 def fetch_financials(company: str = "", ticker: str = "", country: str = "", filename: str | None = None,
-                     path: str = "", pages: str | None = None):
+                     path: str = "", pages: str | None = None, into: str = "", map: dict | None = None):
+    if (into or "").strip():                      # the user's own line items, or a model that a new report brings up to date
+        q = _resolve(into)
+        if not q.is_file():
+            return f"File not found: {q}", True
+        if not _readable(q):
+            return f"{q} is outside the project. Ask the user to attach it and fill it from there.", True
+        return _slow("fetch_financials", _into_theirs_now, path or "", into=str(q), at=q.stat().st_mtime_ns, map=map, filename=filename, pages=pages, company=company or "",
+                     ticker=ticker or "", country=country or "")
     if (path or "").strip():                      # a report the user has (scanned, photographed or PDF, any language):
         return _slow("fetch_financials", _spread_from_scanned_now, path, filename=filename, pages=pages,   # read and
                      company=company or None)                                                            # spread it
@@ -2326,6 +2334,55 @@ def fetch_financials(company: str = "", ticker: str = "", country: str = "", fil
         return "Give the company's name, or the path of a report the user has.", True
     return _slow("fetch_financials", _fetch_financials_now, "", company=company, ticker=ticker or "",
                  country=country or "", filename=filename)
+
+
+def _into_theirs_now(path: str, into: str, at: int = 0, map: dict | None = None, filename: str | None = None, pages: str | None = None, company: str = "",
+                     ticker: str = "", country: str = ""):
+    """The statements of a report in the user's own workbook (engines.sheets.new_report.bring_in): a copy, never the file itself."""
+    from engines.sheets import new_report as NR, scanned
+    from meshpool_harness import offline as _OFF, xl_values
+    q = Path(into)
+    if path.strip():
+        path, why = _fetched(path)
+        if why:
+            return why, True
+        p = _resolve(path)
+        if not p.exists():
+            return f"File not found: {p}", True
+        if not _readable(p):
+            return f"{p} is outside the project. Ask the user to attach it and read it from there.", True
+        if why := _not_a_report(p):
+            return why, True
+        try:
+            fins = [scanned.read_financials(p, pages=pages)]
+        except Exception as e:  # noqa: BLE001
+            return _err(e, "read_financials", f"Could not read the statements in {p.name}: "), True
+    elif not company.strip():
+        return "Give the path of the report, or the company's name.", True
+    elif _OFF.blocked():
+        return "Fetching statements needs the internet and it is off for this chat. Ask the user for the reports.", True
+    else:
+        fin = _audited_statements(company, ticker, country or _market_of(company, ticker))[0] if _local_filings(country or _market_of(company, ticker), ticker) else None
+        if fin is None:
+            return (f"No printed report of {company} could be fetched, and only a printed one can be set against the user's lines page by page. Find the PDF of its annual report "
+                    "and call fetch_financials again with `path` and `into`."), True
+        fins = [fin, *(getattr(fin, "older_reports", None) or [])]
+    dest = _dest(filename, f"{q.stem} filled{q.suffix}", {".xltx": ".xlsx", ".xltm": ".xlsm"}.get(q.suffix.lower(), q.suffix), subject=company)
+    try:
+        got = NR.bring_in(fins, str(q), str(dest), map)
+    except ValueError as e:                             # a file that can't be filled: one sentence for the user
+        return str(e), True
+    except Exception as e:  # noqa: BLE001
+        return _err(e, "fetch_financials", f"Could not bring the report into {q.name}: "), True
+    said = "\n".join(f"- {n}" for n in got["notes"])
+    if not got["xlsx"]:
+        return f"Nothing was saved.\n{said}", False
+    for f in (got["xlsx"], got.get("beside")):
+        if f:
+            xl_values.fill(f, timeout=60)
+    return (f"Saved: {got['xlsx']}" + (f" and {got['beside']}" if got.get("beside") else "") + f". {q.name} itself is as it was.\n{said}\n"
+            "Lines without a partner: call again with the same path and into and with map = {their line: [printed lines]}. Tell the user in plain words every point above that "
+            "asks something or says that a figure differs, is missing or was hard to read."), False
 
 
 def _saved_reports(fin) -> str:
@@ -4569,11 +4626,10 @@ TOOLS = {
     "company_logo": (company_logo, "A company's logo saved as a file in the folder, found on its own (logo libraries, then "
                      "the company's website). Use when the user wants a logo; never ask them for the file first.",
                      {"company": S, "website": S}, ["company"]),
-    "fetch_financials": (fetch_financials, "A company's audited statements fetched and spread into an .xlsx: every printed "
-                         "line, years across, totals as formulas, balance checks (Egypt and the Gulf from the results "
-                         "page, US filers from the SEC). Run first for a DCF or model. A report the user has (scanned "
-                         "or PDF, English or Arabic): give its `path`; unclear numbers are flagged, never guessed.",
-                         {"company": S, "ticker": S, "country": S, "filename": S, "path": S, "pages": S}, []),
+    "fetch_financials": (fetch_financials, "A company's audited statements (Egypt, the Gulf, US filers) or the user's own report (`path`; scans, Arabic) spread into an .xlsx: every "
+                         "printed line, totals as formulas, balance checks; unclear numbers are flagged. Run first for a DCF or model. `into`: the user's own template or model to fill "
+                         "or bring up to date; `map`: {their line: [printed lines]}.",
+                         {"company": S, "ticker": S, "country": S, "filename": S, "path": S, "pages": S, "into": S, "map": {"type": "object"}}, []),
     "research_pack": (research_pack, "Run before a DCF or comps workbook: filings, guidance, broker targets, news, each with "
                       "source and date. Returns anchors and what was not found. Not before make_deck: it researches itself.",
                       {"company": S, "ticker": S, "country": S, "currency": S, "industry": S}, ["company"]),
