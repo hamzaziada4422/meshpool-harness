@@ -313,3 +313,103 @@ def test_inputs_of_one_name_in_two_blocks_carry_the_name_of_the_block(tmp_path):
     assert not bad and "South, Units" in text and "North, Units" in text and "Units, North" not in text, text
     text, bad, *_ = _run(tmp_path, shop())
     assert "- Price (Inputs!B2)" in text and "- Units (Inputs!B3)" in text, "a name that nothing else has stays as it is"
+
+
+# ------------------------------------------------------------------------------------ what an input can't do in the model is not said of it
+def _plant(more=(), rows=(), years=(2026, 2027, 2028, 2029), **inputs):
+    """A plant over four years with a sale at the end of one of them. Inputs by name, each on its row from B2."""
+    wb = Workbook()
+    i = wb.active
+    i.title = "Inputs"
+    i.append(["Input", "Value"])
+    have = {"Availability": (0.96, "0.0%"), "Output, MWh": (50000, "#,##0"), "Price per MWh": (60, "0.00"), "Sale date": (dt.date(2028, 12, 31), "d mmm yyyy"), "Sale price": (9000000, "#,##0"), **inputs}
+    for r, (k, (v, fmt)) in enumerate(have.items(), 2):
+        i.cell(r, 1, k)
+        i.cell(r, 2, v).number_format = fmt
+    m = wb.create_sheet("Model")
+    m.append(["Line", *years])
+    m.append(["Year end", *[dt.date(y, 12, 31) for y in years]])
+    m.append(["Sales", *["=Inputs!$B$2*Inputs!$B$3*Inputs!$B$4"] * 4])
+    m.append(["Sale", *[f"=IF({c}2=Inputs!$B$5,Inputs!$B$6,0)" for c in "BCDE"]])
+    m.append(["Cash flow", *[f"={c}3+{c}4" for c in "BCDE"]])
+    for r in rows:
+        m.append(r)
+    s = wb.create_sheet("Summary")
+    s["A1"], s["B1"] = "Cash of all years", "=SUM(Model!B5:E5)"
+    for at, v in more:
+        s[at] = v
+    return wb
+
+
+ONE = [{"input": "Inputs!B4", "low": 50, "high": 70, "reason": "offers"}]
+
+
+def _movers(tmp_path, wb, result="Summary!B1"):
+    """({cell: (now, moved to, moves by)} of the table of movers, the notes)."""
+    text, bad, out, name = _run(tmp_path, wb, cases=ONE, result=result)
+    assert not bad, text
+    rows = [list(r) for r in load_workbook(out)[name].iter_rows(values_only=True)]
+    top = next(k for k, r in enumerate(rows) if r[0] and str(r[0]).startswith("What it depends"))
+    got = {}
+    for r in rows[top + 2:]:
+        if not r[1]:
+            break
+        got[r[1]] = tuple(r[2:5])
+    return got, text
+
+
+@pytest.mark.parametrize("share", [0.96, 1.0, 1])
+def test_a_share_is_not_moved_past_the_whole(share, tmp_path):
+    got, text = _movers(tmp_path, _plant(Availability=(share, "0.0%")))
+    assert got["Inputs, B2"][1] == pytest.approx(share * 0.9) and got["Inputs, B2"][2] < 0, (got, text)
+    got, text = _movers(tmp_path, _plant(Availability=(0.5, "0.0%")))
+    assert got["Inputs, B2"][1] == pytest.approx(0.55), "a share that has room is moved up"
+
+
+def test_a_share_is_known_by_its_rest_and_a_price_under_one_is_none(tmp_path):
+    lost = ["Lost", *["=-(1-Inputs!$B$7)*1000"] * 4]
+    got, text = _movers(tmp_path, _plant([("B1", "=SUM(Model!B5:E6)")], [lost], Loading=(0.95, "General"), Rebate=(0.95, "General")))
+    assert got["Inputs, B7"][1] == pytest.approx(0.855), (got, text)
+    got, text = _movers(tmp_path, _plant(**{"Price per MWh": (0.96, "0.00")}))
+    assert got["Inputs, B4"][1] == pytest.approx(1.056), (got, text)
+
+
+def test_an_event_that_leaves_the_model_is_told_and_not_ranked(tmp_path):
+    got, text = _movers(tmp_path, _plant())
+    assert "Inputs, B5" not in got and "Inputs, B6" in got and re.search(r"falls in no period of the model: Sale date \(Inputs!B5\), 2028-12-31 to 2029-01-30", text), text
+    wb = _plant([("A2", "Sale found"), ("B2", "=INDEX(Model!B4:E4,MATCH(Inputs!B5,Model!B2:E2,0))+B1")])
+    got, text = _movers(tmp_path, wb, "Summary!B2")
+    assert "Inputs, B5" not in got and "no period of the model: Sale date" in text and "#N/A" not in str(got), text
+
+
+@pytest.mark.parametrize("ask", ["=IF({c}2>=Inputs!$B$5,Inputs!$B$6,0)", "=IF(YEAR({c}2)=YEAR(Inputs!$B$5+0),Inputs!$B$6,0)*{k}"])
+def test_a_date_that_stays_in_the_model_is_ranked(ask, tmp_path):
+    wb = _plant(**{"Sale date": (dt.date(2027, 12, 31), "d mmm yyyy")})
+    for k, c in enumerate("BCDE", 1):
+        wb["Model"][f"{c}4"] = ask.format(c=c, k=k)
+    got, text = _movers(tmp_path, wb)
+    assert "Inputs, B5" in got and "no period of the model" not in text, (got, text)
+
+
+def test_a_year_typed_as_a_number_moves_by_a_year(tmp_path):
+    wb = _plant(**{"First year of the levy": (2027, "0")}, rows=[["Levy", *[f"=IF({c}1>=Inputs!$B$7,-100000,0)" for c in "BCDE"]]], more=[("B1", "=SUM(Model!B5:E6)")])
+    got, text = _movers(tmp_path, wb)
+    assert got["Inputs, B7"][:2] == (2027, 2028) and next(iter(got)) != "Inputs, B7", (got, text)      # a year is a small step, and no thousandth
+    wb["Inputs"]["B7"] = 2029
+    got, text = _movers(tmp_path, wb)
+    assert "Inputs, B7" not in got and "First year of the levy (Inputs!B7), 2029 to 2030" in text.split("no period of the model")[1], text
+    got, text = _movers(tmp_path, _plant(**{"Output, MWh": (2000, "0")}))
+    assert got["Inputs, B3"][1] == 2200, "a count of 2,000 is no year"
+
+
+def test_what_the_model_only_divides_by_is_told_and_not_ranked(tmp_path):
+    more = [("A2", "Per share"), ("B2", "=B1/Inputs!B7/Inputs!B8")]
+    wb = _plant(more, **{"Ordinary shares, million": (140, "0"), "To million": (1000000, "#,##0")})
+    got, text = _movers(tmp_path, wb, "Summary!B2")
+    assert not {"Inputs, B7", "Inputs, B8"} & set(got) and re.search(r"only divides by it.*Ordinary shares, million \(Inputs!B7\), 140", text) and "To million (Inputs!B8)" in text, text
+    # the right ones: a thousand units with a price, and an output that also sells
+    got, text = _movers(tmp_path, _plant(**{"Output, MWh": (1000, "#,##0")}))
+    assert "Inputs, B3" in got and "only divides" not in text, text
+    wb = _plant([("A2", "Cash per MWh"), ("B2", "=(B1-Inputs!B7)/Inputs!B3")], **{"Fixed cost": (400000, "#,##0")})
+    got, text = _movers(tmp_path, wb, "Summary!B2")
+    assert "Inputs, B3" in got and "only divides" not in text, text

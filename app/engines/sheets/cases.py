@@ -154,6 +154,10 @@ def study(b: Book, m, given: list, result: str = "", limit: float = 0.0, full=No
         s.notes.append("Not moved, because they stand in a period before the first one that is worked out: " + ", ".join(f"{d.label} ({place(*d.cells[0].key)}), {figure(d.now, d.cells[0].fmt)}" for d in over) + ".")
     if D.choices:
         s.notes.append("Not moved, because a case is chosen there: " + ", ".join(f"{label} ({place(*c.key)}), now {figure(c.v)}" for c, label, _ in D.choices) + ".")
+    for kind, why in effect.WHY.items():
+        if ds := [d for k, d in D.aside if k == kind]:
+            s.notes.append(f"Not ranked, because {why}: " + "; ".join(f"{d.label} ({place(*d.cells[0].key)}), {figure(d.now, d.cells[0].fmt)}" + ("" if kind == "divisor" else f" to {figure(d.tried, d.cells[0].fmt)}")
+                                                                     + (f", gives {d.then if isinstance(d.then, str) else effect._text(d.then)}" if kind == "error" else "") for d in ds[:6]) + (f"; and {len(ds) - 6} more" if len(ds) > 6 else "") + ".")
     if D.unknown:
         s.notes.append("Not followed: " + "; ".join(f"{label} ({place(*c.key)}): {why}" for label, c, why in D.unknown[:6]) + ".")
     if D.left:
@@ -162,7 +166,7 @@ def study(b: Book, m, given: list, result: str = "", limit: float = 0.0, full=No
     asked, end = list(dict.fromkeys([c.x for c in cases if c.x.num] + alone[:ALONE])), time.monotonic() + SECONDS
     for k, y in enumerate(asked):
         m.end = time.monotonic() + max(0.0, end - time.monotonic()) / (len(asked) - k)      # one that never gets there leaves time for the others
-        value_, why = _turn(lambda v, y=y: f({y: v}), float(y.v), s.base, s.limit, "%" in str(y.fmt or ""), lambda v, y=y: figure(v, y.fmt))
+        value_, why = _turn(lambda v, y=y: f({y: v}), float(y.v), s.base, s.limit, "%" in str(y.fmt or "") or effect.is_share(b, m, y), lambda v, y=y: figure(v, y.fmt))
         s.turns.append(Turn(y, names.get(y.key) or effect._label(b, y), value_, why))
     _against(s, f)
     return s
@@ -311,7 +315,11 @@ def words(s: Study) -> str:
 
 
 def _step(d) -> str:
-    return "each figure a tenth more" if len(d.cells) > 1 else f"{figure(d.now, d.cells[0].fmt)} to {figure(d.tried, d.cells[0].fmt)}"
+    return f"each figure {_tenth(d)}" if len(d.cells) > 1 else f"{figure(d.now, d.cells[0].fmt)} to {figure(d.tried, d.cells[0].fmt)}"
+
+
+def _tenth(d) -> str:
+    return "a tenth less" if _num(d.now) and _num(d.tried) and abs(d.tried) < abs(d.now) else "a tenth more"
 
 
 # ------------------------------------------------------------------------------------------------ the sheet
@@ -452,7 +460,7 @@ def write(wb, s: Study, kept: list | None = None) -> str:
     if s.movers:
         step = max((K._whole(float(f"{d.then - s.base:.2g}"), out) for d in s.movers if _num(d.then)), key=len, default=out)
         rows(["Input", "Cell", "Now", "Moved to", "Moves the result by"],
-             [([f"{d.label}{f' ({len(d.cells)} figures, each a tenth more)' if len(d.cells) > 1 else ''}", d.cells[0], None if len(d.cells) > 1 else d.now, None if len(d.cells) > 1 else d.tried, d.then - s.base if _num(d.then) else str(d.then)],
+             [([f"{d.label}{f' ({len(d.cells)} figures, each {_tenth(d)})' if len(d.cells) > 1 else ''}", d.cells[0], None if len(d.cells) > 1 else d.now, None if len(d.cells) > 1 else d.tried, d.then - s.base if _num(d.then) else str(d.then)],
                {2: form(d.cells[0], d.now, d.tried), 3: form(d.cells[0], d.now, d.tried), 4: step}) for d in s.movers], t("What it depends on most, one input moved at a time"))
     if s.turns:
         body = [([y.label, y.x, y.x.v, y.value if y.value is not None else y.why.capitalize()], dict.fromkeys((2, 3), form(y.x, y.x.v, None if y.value is None else float(f"{y.value:.4g}")))) for y in s.turns]

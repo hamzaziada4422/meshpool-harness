@@ -590,6 +590,9 @@ def cmd_map(a):
         w("None: no typed figure moves a main result." if b.formulas else "None: the workbook has no formulas.")
     if D.still:
         w(f"\nMove none of the main results as things stand: {some((f'{_cells(d.cells)}' + (f' ({d.label[:40]})' if d.label != d.cells[0].where else '') for d in D.still), 8)}.")
+    for kind, why in effect.WHY.items():
+        if ds := [d for k, d in D.aside if k == kind]:
+            w(f"\nNot ranked, because {why}: {some((f'{_cells(d.cells)}' + (f' ({d.label[:40]})' if d.label != d.cells[0].where else '') for d in ds), 8)}.")
     if D.unknown:
         w(f"\nTheir effect is not known: {some((place(*x.key) for _, x, _ in D.unknown), 8)}, because {D.unknown[0][2]}.")
     if D.left:
@@ -666,6 +669,8 @@ def _step(d):
         return "30 days later"
     if a and isinstance(a, (int, float)) and math.isclose(z / a, 1.1, rel_tol=1e-6):
         return "a tenth more"
+    if a and isinstance(a, (int, float)) and math.isclose(z / a, 0.9, rel_tol=1e-6):
+        return "a tenth less"
     return f"{figure(z, d.cells[0].fmt)} instead" + (", the others alike," if len(d.cells) > 1 else "")
 
 

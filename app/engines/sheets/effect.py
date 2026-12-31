@@ -540,6 +540,9 @@ class Driver:
     weight: float = 0.0                           # the same for a move of a tenth: inputs are compared by it
 
 
+WHY = {"out": "once moved, it falls in no period of the model", "error": "the result is then no figure", "divisor": "the model only divides by it, as by a unit or a count"}
+
+
 @dataclass
 class Drivers:
     answer: Cell | None = None
@@ -548,6 +551,7 @@ class Drivers:
     choices: list = field(default_factory=list)   # [(Cell, label, [Driver for each other option])]
     still: list = field(default_factory=list)     # [Driver] that move none of the main results
     unknown: list = field(default_factory=list)   # [(label, Cell, why)]
+    aside: list = field(default_factory=list)     # [(why, Driver)]: what it does to a result is no measure of it, see WHY
     left: int = 0                                 # inputs the time ran out for
     why: str = ""                                 # why nothing was moved
 
@@ -575,10 +579,12 @@ def drivers(b: Book, m, seconds: float = SECONDS, answer: Cell | None = None) ->
         out.left = len(groups)
         for xs in groups:
             x = next((x for x in xs if x.v), xs[0])
-            now, then = x.v, _nudged(x)
-            d = _try(b, m, xs, now, then, main, wanted, out)
+            now, way = x.v, _way(b, m, xs)
+            d = _try(b, m, xs, now, _nudged(x, way), main, wanted, out, way)
             out.left -= 1
-            if d is not None:
+            if d is not None and (why := _no_measure(b, m, d)):
+                out.aside.append((why, d))
+            elif d is not None:
                 (out.inputs if d.result is not None else out.still).append(d)
     except TimeoutError:
         pass
@@ -590,7 +596,7 @@ def drivers(b: Book, m, seconds: float = SECONDS, answer: Cell | None = None) ->
 
 def name_them(b: Book, out: Drivers, more: tuple = ()) -> dict:
     """Gives every input of the list a name that no other one has, and those in `more` with them: {cell: its name}."""
-    ds = [*out.inputs, *out.still, *(d for _, _, tried in out.choices for d in tried)]
+    ds = [*out.inputs, *out.still, *(d for _, d in out.aside), *(d for _, _, tried in out.choices for d in tried)]
     names = apart(b, {**{x.key: _label(b, x) for x in (*(x for x, _, _ in out.choices), *(x for _, x, _ in out.unknown), *more)}, **{d.cells[0].key: _called(b, d.cells) for d in ds}})
     for d in ds:
         d.label = names[d.cells[0].key]
@@ -599,7 +605,8 @@ def name_them(b: Book, out: Drivers, more: tuple = ()) -> dict:
     return names
 
 
-def _nudged(x: Cell):
+def _nudged(x: Cell, way: float = 1.1):
+    """The value a tenth further (way 1.1) or a tenth less (0.9). Of a year typed as a number the next one (way 0)."""
     v = x.v
     if isinstance(v, _dt.time):
         return v
@@ -607,14 +614,100 @@ def _nudged(x: Cell):
         return v + _dt.timedelta(days=30)
     if v == 0:
         return 0.01 if "%" in str(x.fmt or "") else 1
+    if not way:
+        return v + 1
     if isinstance(v, int) and 1 < abs(v) <= 20 and "%" not in str(x.fmt or ""):
         return v + (1 if v > 0 else -1)
-    return float(f"{v * 1.1:.12g}")
+    return float(f"{v * way:.12g}")
 
 
-def _try(b: Book, m, xs: list, now, then, main: list, wanted: list, out: Drivers) -> Driver | None:
+def _way(b: Book, m, xs: list) -> float:
+    """How these inputs are moved: a tenth more, a tenth less where that would take a share over the whole, 0 for a year."""
+    return 0.0 if len(xs) == 1 and _a_year(b, m, xs[0]) else 0.9 if any(x.num and x.v * 1.1 > 1 and is_share(b, m, x) for x in xs) else 1.1
+
+
+def is_share(b: Book, m, x: Cell) -> bool:
+    """A part of a whole, which has its end at 100%: written as a percentage of at most that, or a figure whose rest up to 1 a formula works with."""
+    if not x.num or not 0 <= x.v <= 1:
+        return False
+    return "%" in str(x.fmt or "") or any(n[0] == "o" and n[1] == "-" and n[2][0] == "n" and n[2][1] == 1 and _is(n[3], x.key) for u in _direct(b, m, x) for n in walk(u.tree))
+
+
+def _direct(b: Book, m, x: Cell) -> list:
+    return [b.cells[u] for u in list(m.direct.get(x.key, ()))[:200] if b.cells[u].tree is not None]
+
+
+def _is(n: tuple, k: tuple) -> bool:
+    return n[0] == "r" and n[1:4] == k and n[2:4] == n[4:6]
+
+
+def _a_year(b: Book, m, x: Cell) -> bool:
+    """2028 typed as a number: a formula sets it against a year of the model's own headings, or against the year of a date."""
+    def year(v) -> bool:
+        return isinstance(v, (int, float)) and not isinstance(v, bool) and float(v).is_integer() and 1900 <= v <= 2100
+
+    def of_time(n) -> bool:
+        if n[0] == "f":
+            return n[1] == "YEAR"
+        z = b.cells.get(n[1:4]) if n[0] == "r" and n[2:4] == n[4:6] else None
+        return z is not None and year(z.v) and any((h := hs.get(i)) is not None and h.period for hs, i in ((b.head_rows[z.sheet].get(z.r, {}), z.c), (b.head_cols[z.sheet].get(z.c, {}), z.r)))
+    return year(x.v) and any(n[0] == "o" and n[1] in ("=", "<>", "<", ">", "<=", ">=", "-") and (_is(n[2], x.key) and of_time(n[3]) or _is(n[3], x.key) and of_time(n[2])) for u in _direct(b, m, x) for n in walk(u.tree))
+
+
+_UNITS = frozenset((12, 24, 52, 60, 100, 360, 365, 366, 1000, 3600, 8760, 1_000_000, 1_000_000_000))
+
+
+def _no_measure(b: Book, m, d: Driver) -> str:
+    """Why the move of an input says nothing of its weight (a key of WHY), or "". Each is proved from the workbook: the line that an event stands in
+    holds nothing any more, the result is an error, or every formula divides by the input, and it is a number of units in another or the whole
+    result is so much smaller."""
+    x = d.cells[0]
+    if d.result is None:
+        return "out" if (isinstance(x.v, _dt.date) or _a_year(b, m, x)) and _out_of_time(b, m, d) else ""
+    if (isinstance(x.v, _dt.date) or len(d.cells) == 1 and _a_year(b, m, x)) and _out_of_time(b, m, d):
+        return "out"
+    if _figure(d.then) is None:
+        return "error"
+    if len(d.cells) > 1 or not x.num or not x.v or not d.tried or not _divides(b, m, x.key):
+        return ""
+    whole = _figure(d.result.v) is not None and math.isclose(d.then * d.tried, d.result.v * d.now, rel_tol=1e-9)
+    return "divisor" if whole or x.v in _UNITS else ""
+
+
+def _out_of_time(b: Book, m, d: Driver) -> bool:
+    """Whether a line of formulas that asks for this date held something and holds nothing once it is moved: the event has left the periods."""
+    lines: dict = defaultdict(set)
+    todo, seen = [(u, 0) for u in m.direct.get(d.cells[0].key, ())], set()
+    while todo and len(seen) < 2000:
+        u, deep = todo.pop()
+        if u in seen:
+            continue
+        seen.add(u)
+        lines[u[0], "row", u[1]].add(u)
+        lines[u[0], "column", u[2]].add(u)
+        if deep < 3 and not any(q != u and (q[1] == u[1] or q[2] == u[2]) and q[0] == u[0] for q in m.direct.get(d.cells[0].key, ())):
+            todo += [(q, deep + 1) for q in m.users.get(u, ())]        # a cell by itself hands the date on: its year, the end of its month
+    lines = {at: ks for at, ks in lines.items() if len(ks) > 1}
+    then, lost = m.repair({x.key: Cell(*x.key, _nudged(x, 0.0 if x.num else 1.1), _nudged(x, 0.0 if x.num else 1.1), x.fmt) for x in d.cells}, list({k for ks in lines.values() for k in ks})) if lines else ({}, {})
+    nothing = lambda v: v in (None, "", 0, False) or isinstance(v, XlError)
+    return any(not any(k in lost for k in ks) and any(not nothing(m.v.get(k)) for k in ks) and all(nothing(then.get(k)) for k in ks) for ks in lines.values())
+
+
+def _divides(b: Book, m, k: tuple, deep: int = 0) -> bool:
+    """Whether every formula that reads this cell divides by it, a plain link to it included."""
+    def under(n, by: bool) -> bool:
+        if n[0] == "r":
+            return by if _is(n, k) else not (n[1] == k[0] and n[2] <= k[1] <= n[4] and n[3] <= k[2] <= n[5])
+        if n[0] == "o" and n[1] in ("*", "/"):
+            return under(n[2], by) and under(n[3], by if n[1] == "*" else not by)
+        return under(n[2], by) if n[0] == "u" else all(under(p, False) for p in (n[2:4] if n[0] == "o" else n[2] if n[0] == "f" else ()))
+    us = [b.cells[u] for u in (m.direct.get(k) or m.users.get(k, ()))]
+    return bool(us) and deep < 4 and all(_divides(b, m, u.key, deep + 1) if u.tree is not None and _is(u.tree, k) else u.tree is not None and under(u.tree, False) for u in us)
+
+
+def _try(b: Book, m, xs: list, now, then, main: list, wanted: list, out: Drivers, way: float = 1.1) -> Driver | None:
     """What the main results do when these inputs change; None, with a word in out.unknown, when that isn't known."""
-    values = [then] if len(xs) == 1 else [x.v if x.v == 0 and any(y.v for y in xs) else _nudged(x) for x in xs]      # a gap in a line stays a gap
+    values = [then] if len(xs) == 1 else [x.v if x.v == 0 and any(y.v for y in xs) else _nudged(x, way) for x in xs]      # a gap in a line stays a gap
     got, lost = m.repair({x.key: Cell(*x.key, v, v, x.fmt) for x, v in zip(xs, values)}, wanted)
     d = Driver(xs, _called(b, xs), now, then)
     for n, y in enumerate(main):
@@ -629,7 +722,7 @@ def _try(b: Book, m, xs: list, now, then, main: list, wanted: list, out: Drivers
             continue
         d.result, d.then = y, c
         d.share = (q - p) / abs(p) if p and q is not None else math.inf
-        step = abs(then / now - 1) if _figure(now) and _figure(then) is not None else 0.1
+        step = abs(then / now - 1) if way and _figure(now) and _figure(then) is not None else 0.1
         d.weight = min(abs(d.share), 1e12) * 0.1 / (step or 0.1)
         break
     return d
