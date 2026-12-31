@@ -250,7 +250,8 @@ class Book:
         for run, cols in at.items():
             if len(cols) > 1:
                 self.faults.append(f"{run[0]} stands in " + " and ".join(f"column {c} on {_list(list(dict.fromkeys(tabs)), 3)}" for c, tabs in sorted(cols.items()))
-                                   + ": one column for a period on every sheet. Set b.periods([...], units=True) once, keep one column before the periods, and name cells with [Name] and t.at(...)")
+                                   + (": one column for a period on every sheet. Keep one column before the periods, and name cells with [Name] and t.at(...)" if self.when else
+                                      ". Are they lines of one model? Then b.periods([...], units=True) gives each period one column on every sheet"))
         moved = [t for s in self.sheets for t in s.tables if t.moved]
         for sheet, where, text in _formulas(self.wb) if moved else ():
             for a in _areas(re.sub(r"\$[A-Z]{1,3}\$\d+", "0", text), sheet):         # t.at() writes $C$5, a hand mostly C5
