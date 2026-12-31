@@ -131,13 +131,21 @@ def _lines(text, size, width, bold=False):
     return count
 
 
+# What follows a figure in Arabic, French, German and Spanish, and the currency after it: "5 مليون ريال", "3,2 millions d'euros", "4 Mio. Euro".
+_CURRENCY = (r"(?:ريال(?:ات)?|درهم|دراهم|دينار|دنانير|جني[هة]|دولار|يورو|ليرة|EUR|USD|GBP|CHF|SAR|AED|EGP|QAR|KWD|[Ee]uros?|dollars?|d['’]euros|de dollars|de euros|de dólares|Dollar|Franken|francs?|€|\\$|£)"
+             r"(?!\w)")
+_UNIT_AFTER = re.compile(r"(?<=[\d٠-٩])[ \u00a0](?:((?:مليون[اً]*|ملايين|مليار(?:ات)?|[أا]لف[اً]*|آلاف|بالم[ائ]+ة|millions?|milliards?|mille|millones|mil|Millionen|Milliarden?|Tausend|Mio\.?|Mrd\.?|Tsd\.?|"
+                         r"mn|M€|Md€|k€)(?!\w))( " + _CURRENCY + r")?|" + _CURRENCY + r")")
+
+
 def _held(text, days=True):
     """A minus stays with its figure, a figure with its unit or currency and a day with its month, wherever the line breaks:
     "-4.3%", "EUR 16.2 m", "28 November", "November 28". Not the day in a cell of a table (days=False), whose column may be narrower than that."""
     text = re.sub(r"(?<![\w.,)\-\u2212])-(?=(?:[A-Z]{0,3}[$€£])?\d)", "\u2212", str(text))
     text = re.sub(r"\b([A-Z]{3}) (?=[\u2212(]?\d)", "\\1\u00a0", text)
     text = _DAY_FIRST.sub("\\1\u00a0", _DAY_LAST.sub("\\1\u00a0", text)) if days and " " in text else text
-    return re.sub(r"(?<=\d) (?=(?:m|bn|k|x|bps|million|billion)\b|%)|(?<=\d)(?<!\d{4}) (?=\d{3}(?!\d))", "\u00a0", text)
+    text = re.sub(r"(?<=\d) (?=(?:m|bn|k|x|bps|million|billion)\b|%)|(?<=\d)(?<!\d{4}) (?=\d{3}(?!\d))", "\u00a0", text)
+    return _UNIT_AFTER.sub(lambda m: m[0].replace(" ", "\u00a0") if days or not m[2] else f"\u00a0{m[1]}{m[2]}", text) if " " in text else text
 
 
 def _plain(text):
@@ -674,11 +682,11 @@ class Deck:
     @staticmethod
     def _story_title(page):
         sh = page.slide.shapes.title
-        return (sh.text_frame.text or "") if sh is not None and sh.has_text_frame else ""
+        return _unmarked(sh.text_frame.text or "") if sh is not None and sh.has_text_frame else ""
 
     @staticmethod
     def _story_key(text):
-        s = _plain(text).replace("\u00a0", " ").replace("\u202f", " ").replace("\u2212", "-")
+        s = _plain(_unmarked(text)).replace("\u00a0", " ").replace("\u202f", " ").replace("\u2212", "-")
         return re.sub(r"\s+", " ", s).strip().rstrip(".").lower()
 
     def _story_advice(self):
@@ -1249,7 +1257,7 @@ class Deck:
         self._track()                                        # after the checks: names on every page say nothing about any of them, and would be read on each
         self._paint_pages()
         about = self.prs.core_properties                  # File > Info said "Steve Canny, 2013", from the library's own blank file
-        about.title = _plain(self.pages[0].slide.shapes.title.text_frame.text)[:250] if self.pages and self.pages[0].slide.shapes.title else ""
+        about.title = _plain(_unmarked(self.pages[0].slide.shapes.title.text_frame.text))[:250] if self.pages and self.pages[0].slide.shapes.title else ""
         about.author = about.last_modified_by = about.comments = about.keywords = ""
         about.created = about.modified = dt.datetime.now(dt.timezone.utc).replace(tzinfo=None)
         for sl in self.prs.slides:
@@ -2111,7 +2119,9 @@ class Page:
         whole = {"timeline", "compare", "reasons", "case", "plan"} & {k for k, _, _ in self.made} or any(p.what.startswith("the steps") for p in self.parts) or _closes(self)      # three dates or one choice can be all there is to show
         if not self.source and (any(p.what.startswith(("the chart", "the table", "the headline")) for p in self.parts)
                                 or any(re.search(r"\d", c[0]) for kind, _, given in self.made if kind == "case" for c in given["results"])):
-            self.fault('the page has figures and no source: d.page("...", source="Management accounts, November 2026")')
+            judged = any(kind == "scatter" and given.get("judged") for kind, _, given in self.made)
+            self.fault('the page has figures and no source: d.page("...", source="' + ("Assessment by the project team, November 2026" if judged else "Management accounts, November 2026") + '")'
+                       + ", with who gave the marks and when" * judged)
         for i, p in enumerate(self.parts):
             for q in self.parts[i + 1:]:
                 a, b = p.drawn(), q.drawn()
@@ -4218,7 +4228,7 @@ class Page:
         for n, p in zip(names, places):
             if not all(isinstance(c, (int, float)) and math.isfinite(c) for c in p) or len(p) > 2 and p[2] <= 0:
                 raise ValueError(f'p.scatter(), "{_one_line(n)}": {"the size of a dot is a figure above 0" if len(p) > 2 else "a point is two figures"}: {example}')
-        self.made.append(("scatter", box, {"title": title, "names": names, "points": places, "mark": mark}))
+        self.made.append(("scatter", box, {"title": title, "names": names, "points": places, "mark": mark, "judged": all(_ENDS_SAID.search(str(t).translate(_DIGITS)) for t in (x, y))}))
         return self._point_chart(box, names, [tuple(map(float, p)) for p in places], title, (x, y), fmt, mark, corners)
 
     def _point_chart(self, box, names, at, title, axes, fmt, mark, corners):
@@ -4251,7 +4261,7 @@ class Page:
         ends, ticks = [], []                                 # of each axis: (low, high), and the figures written at it
         for k, (words, ax) in enumerate(zip(axes, (ch.category_axis, ch.value_axis))):
             vs = [p[k] for p in at]
-            own = fmt if k and fmt and "{" not in fmt else "0" if _all_years(vs) else _fits_all({"": vs})
+            own = fmt if k and fmt and "{" not in fmt else "0" if _years_on([_heading(words)] if words.strip() else [], vs) else _fits_all({"": vs})
             low, high, unit, out = _point_axis(words, vs, own, bool(corners))
             if out is not None:
                 self._remark(f'"{_one_line(words)}" says how far the axis runs, and {_one_line(names[out])} stands at {vs[out]:g}: correct the one or the other')
@@ -4274,6 +4284,7 @@ class Page:
             near = [_one_line(n) for n, p in zip(names, at) if any(abs(p[k] - middle[k]) < 0.02 * (ends[k][1] - ends[k][0]) for k in (0, 1))]
             if near:
                 self._remark(f'{_some(near)} {"stands" if len(near) == 1 else "stand"} on the line between two corners: say on the page which side is meant, or move the line with the ends of the axis, as in "Ease, 0 to 12"')
+        axes = [_ends_in_arabic(words) for words in axes]
         homes = [2 * (p[1] < middle[1]) + (p[0] >= middle[0]) for p in at]                        # the corner each point lies in
         full = [sum(homes[j] == q for j in marks) for q in range(4)]
         loud = next((homes[j] for j in marks if full[homes[j]] == max(full)), None) if corners else None
@@ -4336,7 +4347,8 @@ class Page:
                 if numbers:
                     tell([[low + v / room * (high - low) for v, (low, high), room in zip(p, ends, (wide, tall))] for p in rings])
             taken = [(_around(p, r), j) for j, (p, r) in enumerate(zip(spots, half))] + [(_around(p, ring / 2), None) for p in rings]
-            cuts = [(wide / 2 - 0.02, 0, wide / 2 + 0.02, tall), (0, tall / 2 - 0.02, wide, tall / 2 + 0.02)] if corners else []
+            walls = [(wide / 2, 0, wide / 2, tall), (0, tall / 2, wide, tall / 2)] if corners else []           # no name lies across these: it would stand in two corners
+            cuts = []
             if not corners and ends[1][0] < 0 < ends[1][1]:              # the line at zero
                 zero = -ends[1][0] / (ends[1][1] - ends[1][0]) * tall
                 cuts = [(0, zero - 0.02, wide, zero + 0.02)]
@@ -4344,7 +4356,7 @@ class Page:
             for size in dict.fromkeys((LABEL, LABEL - 1, SOURCE)):
                 asked = {j: _beside(spots[j], half[j], _wide(names[j], size, j in marks) + 0.02, _high(size), sized and j not in numbers) for j in speaks}
                 for there in self._corner_names(corners, loud, wide, tall, [box for box, _ in taken]):
-                    got, lost = _free_places(asked, taken + [(home[1], None) for home in there], cuts, (-0.05, -0.02, wide + edge, tall + over), marks)
+                    got, lost = _free_places(asked, taken + [(home[1], None) for home in there] + [(wall, None) for wall in walls], cuts, (-0.05, -0.02, wide + edge, tall + over), marks)
                     missed = len(lost) + sum(home[-1] for home in there)
                     if best is None or missed < best[0]:
                         best = missed, size, there, got, lost
@@ -5020,8 +5032,14 @@ def _spaced(ppr, title=False):
 
 
 def _signed(text):
-    """In a line that runs right to left a sign is drawn behind its figure, "35%\u2212", unless a mark says that the two run left to right."""
-    return re.sub(r"(?<![\w.,)\u200e])([\u2212+-])(?=(?:[A-Z]{3}\u00a0|[$€£])?[\d\u0660-\u0669])", "\u200e\\1", text) if _font["rtl"] else text
+    """In a line that runs right to left a sign is drawn behind its figure, "35%\u2212", unless a mark says that the two run left to right.
+    It stands before the currency too, which stays part of the figure for whoever reads the file: "USD \u22125.2m"."""
+    return re.sub(r"(?<![\w.,)\u200e])((?:[A-Z]{3}\u00a0|[$€£¥])?[\u2212+-](?:[A-Z]{3}\u00a0|[$€£¥])?)(?=[\d\u0660-\u0669])", "\u200e\\1", text) if _font["rtl"] else text
+
+
+def _unmarked(text):
+    """A text without the marks that say which way it runs: they are the kit's, and no reader sees them."""
+    return re.sub("[\u200e\u200f\u2060]", "", text)
 
 
 def _fill(par, text, size, color, bold):
@@ -5206,7 +5224,7 @@ def _axis_name(axis, lines, upright, x, y, rtl):
     for i, line in enumerate(lines):
         par = frame.paragraphs[0] if not i else frame.add_paragraph()
         run = par.add_run()
-        run.text = line
+        run.text = _signed(line)
         run.font.size, run.font.bold, run.font.color.theme_color = Pt(LABEL), False, INK
         if rtl:
             par._p.get_or_add_pPr().set("rtl", "1")
@@ -5313,8 +5331,31 @@ _SIZE_SAID = re.compile(r"(?i)\b(?:sizes?|sized|dots?|bubbles?|circles?|areas?|g
 
 
 def _all_years(vs):
-    """Whether these are the years in which something opened: 2019, and not 2,019."""
+    """Whether these can be the years in which something opened: 2019, and not 2,019."""
     return all(1900 <= v <= 2100 and v == int(v) for v in vs)
+
+
+# An axis of years says so: "Year", "Opened", "Year of opening", "Opening year". Any other whole numbers between 1900 and 2100 are counted, as
+# 1,950 may be people, a price, "Units a year" or "Stores opened".
+_YEARS_SAID = re.compile(r"""(?ix)\W*(?:
+    (?:when|since|date|depuis|seit|desde)(?:\s\D*)?
+    | years?(?:\s(?:of|in|built|opened|founded|bought|started|when)\b\D*)? | (?!(?:a|per|each|every|by|this|last|next|one|first)\s)[^\W\d]+\syear
+    | (?:opened|opening|opens|built|founded|established|started|launched|bought|acquired|completed|renewed|expiry|expires|vintage)(?:\s(?:in|on|date|year))?
+    | (?:date|ann[ée]e)(?:\s(?:de|d['’]|du|des)\D*)? | ouvert(?:ure)?(?:\sen)? | construit(?:\sen)?
+    | (?:[^\W\d]+)?jahr(?:\s(?:der|des)\D*)? | er[öo]ffnet | gebaut | gegr[üu]ndet | a[ñn]o(?:\sde\D*)?
+    | (?:سنة|سنوات|عام|تاريخ|منذ)(?:\s\D*)? | الافتتاح | التأسيس
+    )\W*""")
+
+
+def _years_on(headings, vs):
+    """Whether these figures of the points of a chart are years, by what the axis they are read from says. In doubt they are figures."""
+    return _all_years(vs) and (not headings or any(_YEARS_SAID.fullmatch(h.text) for h in headings) and not any(h.unit not in ("", "year") or h.cur or h.scale for h in headings))
+
+
+def _ends_in_arabic(words):
+    """"السهولة، 0 to 10" with its ends in the language of the axis: the "to" of another alphabet turned the line round, "10 السهولة، 0 to"."""
+    end = r"[-\u2212]?[\d٠-٩]+(?:[.,٫][\d٠-٩]+)?(?:\s?[%٪])?"
+    return re.sub(rf"(?<![\w.,])(?:from\s+|من\s+)?({end})\s?(?:to|bis|à|a|-|\u2013|\u2014)\s?({end})(?![\w])", r"من \1 إلى \2", str(words)) if _ARABIC.search(str(words)) else words
 
 
 def _point_axis(words, vs, fmt, halves):
@@ -7026,7 +7067,7 @@ def _same_year(title, head):
 
 def _more_than_the_only_loser(page):
     """The names with a loss, where the title says that one alone makes one and a chart or table of results shows two or more."""
-    title = page.slide.shapes.title.text_frame.text if page.slide.shapes.title else ""
+    title = _unmarked(page.slide.shapes.title.text_frame.text) if page.slide.shapes.title else ""
     if not (_ALONE.search(title) and _LOSES.search(title)):
         return []
     for kind, _, given in page.made:
@@ -8595,7 +8636,7 @@ def _words_of(frame):
     body = getattr(frame, "_txBody", None)
     body = frame._tc.txBody if body is None and hasattr(frame, "_tc") else body
     if body is None or not any(r.get("baseline", "0").lstrip("+") not in ("0", "0%") and not r.get("baseline").startswith("-") for r in body.iter(qn("a:rPr"))):
-        return _TYPED_MARK.sub("", frame.text)
+        return _TYPED_MARK.sub("", _unmarked(frame.text))
     out = []
     for par in body.iterchildren(qn("a:p")):
         said = ""
@@ -8604,7 +8645,7 @@ def _words_of(frame):
             up = x.find(qn("a:rPr"))
             said += _raised(text, said) if up is not None and re.match(r"\+?[1-9]", up.get("baseline") or "") else text
         out.append(said)
-    return _TYPED_MARK.sub("", "\n".join(out))
+    return _TYPED_MARK.sub("", _unmarked("\n".join(out)))
 
 
 _TYPED_MARK = re.compile(r"(?<=[\d%)])[¹²³⁰-⁹]+|(?<=\d[kmKM])[¹⁰⁴-⁹]+|(?<=\d(?:bn|mn))[¹²³⁰-⁹]+|(?<=[^\W\d_]{4})[¹²³⁰-⁹]+")          # typed as a small digit: "EUR 247.7m¹", "Revenue²"
@@ -9003,12 +9044,13 @@ def _chart_seen(space, title, comma):
         flat = len(vals) > 2 and len(set(vals.values())) == 1 and moves and not r["typed"]
         name = "" if _NO_NAME.fullmatch(r["name"]) else r["name"]
         ser = _heading(name)
-        unsaid = r["kind"] == "points" and not (across if r.get("across") else axes)
-        if (unsaid or r.get("across")) and vals and _all_years(vals.values()):
+        named = across if r.get("across") else axes
+        unsaid = r["kind"] == "points" and not named
+        if r["kind"] == "points" and vals and _years_on(named, vals.values()):
             continue                                             # years along an axis
         if r["kind"] == "points":                                # what a dot says is named by the axis it is read from
-            name = ", ".join(h.text for h in [ser, *(across if r.get("across") else axes)] if h.text)
-            ser, loose = _heading(name), [*(across if r.get("across") else axes), _heading(title)]
+            name = ", ".join(h.text for h in [ser, *named] if h.text)
+            ser, loose = _heading(name), [*named, _heading(title)]
         if flat:                                                 # "US average 26": the figure of the limit is in its name
             v = next(iter(vals.values()))
             level = _level(name)
