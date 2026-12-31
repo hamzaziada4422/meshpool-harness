@@ -3,7 +3,7 @@ up, an empty cell read as a figure, a yearly growth over the wrong number of yea
 from __future__ import annotations
 
 import re
-from collections import Counter
+from collections import Counter, defaultdict
 
 from openpyxl.formula.tokenizer import Token, Tokenizer, TokenizerError
 from openpyxl.formula.translate import Translator, TranslatorError
@@ -95,6 +95,148 @@ class Rows:
         z = left[0]
         return [{"x": x, "i": i, "of": "line", "said": f"{x.f[:70]} leaves out {self.b.called(z)} in {z.at}", "why": f"{y.at} is {y.f[:60]} and takes that line, so {self.show(z.v, z)} is missing here",
                  "should": f"Write {want[:80]}", "fix": want, "level": "fault" if sure else "question", "kind": "total that skips a line"}]
+
+    # ---------------------------------------------------------------------------------------------- like formulas next to each other
+    def lists(self) -> None:
+        """One line of a list, or one column of a table without periods, that is typed or worked out unlike the cells on both sides of it."""
+        b = self.b
+        for down in (True, False):
+            self._ways = {}
+            along = {c.key for t in b.tables if t.of == "period" and t.down == down for ln in t.lines if sum(c.tree is not None for c in ln.cells.values()) >= 3 for c in ln.cells.values()}
+            for sh in b.sheets:
+                lines: dict = defaultdict(list)
+                for r, row in b.by_sheet[sh].items():
+                    for c, x in row.items():
+                        if x.r == r and x.c == c and r not in b.head_rows[sh]:
+                            lines[c if down else r].append((r if down else c, x))
+                for at in sorted(lines):
+                    line = sorted(lines[at], key=lambda p: p[0])
+                    if sum(x.tree is not None for _, x in line) < 3 or all(x.key in along for _, x in line if x.tree is not None):
+                        continue
+                    line = [(i, x) for k, (i, x) in enumerate(line) if not self._of_its_own(x, down) or any(y.tree is not None and _far(y) == _far(x) for _, y in line[max(0, k - 1):k] + line[k + 1:k + 2])]
+                    for run in _touching(line, 2):
+                        for h in self._in_between(run, down, "line" if down else "column") + self._at_the_end(run, down):
+                            if h["x"].key not in along:
+                                self.say("typed" if h["of"] == "typed" else "odd_one", h["x"], h["said"], h["why"], h["should"], h["level"], h["fix"], h["kind"])
+        self._ways = {}
+
+    def _of_its_own(self, x: Cell, down: bool) -> bool:
+        """The formula is the one of its neighbours in the other direction: a subtotal that runs across a list."""
+        near = [self.b.cells.get((x.sheet, x.r, x.c + d) if down else (x.sheet, x.r + d, x.c)) for d in (-1, 1)] if x.tree is not None else []
+        return any(y is not None and y.tree is not None and _far(y) == _far(x) for y in near)
+
+    def _in_between(self, run: list, down: bool, what: str) -> list:
+        """The hits of a run of cells: one cell, or two next to each other, between formulas that are alike."""
+        out, k = [], 1
+        while k < len(run) - 1:
+            a, step = run[k - 1], 1
+            unlike = lambda x: not self._alike_cells(x, a, down) or self._further_back(x, a, down)  # noqa: E731 - asked of each cell beside this one
+            if a[1].tree is None or not unlike(run[k]):
+                k += 1
+                continue
+            for n in (1, 2):
+                odd, c = run[k:k + n], run[k + n] if k + n < len(run) else None
+                if c is None or not all(unlike(x) for x in odd):
+                    break
+                if not unlike(c):
+                    like = sum(not unlike(p) for p in run)
+                    back = all(self._further_back(x, a, down) for x in odd)
+                    if what == "line" and not (k >= 2 and not unlike(run[k - 2]) or k + n + 1 < len(run) and not unlike(run[k + n + 1])):
+                        break                                      # the lines of a statement: two sums with the tax between them
+                    if like >= (2 if back else 3) and like >= n:
+                        hit = self._between_hit(odd, a, c, like, down, what, back)
+                        out += [hit] if hit else []
+                    step = n
+                    break
+            k += step
+        return out
+
+    def _alike_cells(self, p: tuple, q: tuple, down: bool) -> bool:
+        return p[1].tree is not None and q[1].tree is not None and self._matches(p[1], p[0], q[1], q[0], down)
+
+    def _further_back(self, x: tuple, a: tuple, down: bool) -> bool:
+        """The formulas beside it build on the cell before them, and this one on the cell before that."""
+        def back(p):
+            i, y = p
+            return [(n[2] if down else n[3]) - i for n in walk(y.tree) if n[0] == "r" and not n[7] and n[1] == y.sheet and (n[3] == y.c if down else n[2] == y.r)] if y.tree is not None else []
+        p, q = back(x), back(a)
+        return bool(p) and q == [-1] * len(q) and len(p) == len(q) and all(v < -1 for v in p) and self._form_of(x[1]) == self._form_of(a[1])
+
+    def _between_hit(self, odd: list, a: tuple, c: tuple, like: int, down: bool, what: str, back: bool) -> dict | None:
+        i, x = odd[0]
+        others = [y for _, y in odd[1:]]
+        if any(y.tree is None and not (y.typed and y.v and not W.period(y.v)) for _, y in odd) or is_check(x) or W.total(self.b.name(x)) != W.total(self.b.name(a[1])):
+            return None
+        if any(isinstance(y.v, str) and y.v.startswith("#") for _, y in odd):
+            return None                                            # an error is told at the cell that causes it
+        if what != "period" and not self._same_grid(odd[0], a, down):
+            return None
+        fix, more = copied(x, a[1], c[1]), f", and so is {others[0].at}" if others else ""
+        if fix is None or self._drives(x, fix) and x.tree is None:
+            return None
+        sides = f"{a[1].at} and {c[1].at}"
+        if x.tree is None:
+            note = self._noted(x)
+            why = f"{a[1].at} is {a[1].f[:60]}, so this {what} no longer follows its own figures"
+            return {"x": x, "i": i, "of": "typed", "said": f"{self.show(x.v, x)} is typed between formulas that are alike, {sides}{more}", "fix": fix, "kind": None,
+                    "why": f"{'A note says' if note != _COLOUR else 'It has'} {note}. {why}" if note else why, "should": "Say whether it is meant to stay" if note else f"Put the formula back: {fix[:80]}",
+                    "level": "question" if note or others or like < 4 and what != "period" else "fault"}
+        flips = unsigned(x.tree) == unsigned(a[1].tree) and [s for s, _ in signed(x.tree)] != [s for s, _ in signed(a[1].tree)]
+        same = self._form_of(x) == self._form_of(a[1])
+        kind = "wrong sign" if flips else "wrong period" if back and what == "period" else None if same else "typed over a formula" if _plugged(x, a[1]) else "formula unlike the rest of its row"
+        sure = (back or flips or same) and like >= 3 * len(odd) and not self._noted(x)
+        return {"x": x, "i": i, "of": "formula", "said": f"{x.f[:70]} is not worked out like {sides} on both sides of it{more}", "why": f"{a[1].at} is {a[1].f[:60]}" + (", so the reference slipped" if same and not flips else ""),
+                "should": f"Write {fix[:80]}" + (f", and the same in {others[0].at}" if others else "") + ("" if sure else ", or say why it differs"), "fix": fix, "level": None if sure else "question", "kind": kind}
+
+    def _same_grid(self, x: tuple, a: tuple, down: bool) -> bool:
+        """Two lines of one list: their other columns are worked out alike, or both hold the figures that the formula takes from its own line.
+        The total under a list, or a rate beside two sums, is no line of it."""
+        def line(p):
+            i, y = p
+            rows = self.b.by_sheet[y.sheet]
+            cells = rows.get(i, {}).values() if down else [rows[r][i] for r in rows if i in rows[r]]
+            return {(z.c if down else z.r): z for z in cells if z.key != y.key and (z.r if down else z.c) == i}
+        one, two = line(x), line(a)
+        worked = [q for q, z in two.items() if z.tree is not None and not z.link and q in one and one[q].tree is not None]
+        if worked:
+            return any(self._alike_cells((x[0], one[q]), (a[0], two[q]), down) for q in worked)
+        reads = [q for n in walk(a[1].tree) if n[0] == "r" and n[1] == a[1].sheet for q in (range(n[3], n[5] + 1) if down else range(n[2], n[4] + 1)) if (n[2] if down else n[3]) == a[0] == (n[4] if down else n[5])]
+        if x[1].tree is not None and (x[1].link or self._form_of(x[1]) != self._form_of(a[1]) and not _plugged(x[1], a[1])):
+            return False                                           # another formula, and nothing else in the file says that the two are alike: a rate beside two sums
+        return bool(reads) and all(q in one and one[q].num for q in reads[:20])
+
+    def _at_the_end(self, run: list, down: bool) -> list:
+        """The first or the last line of a list, when its other columns are worked out like those of the lines beside it."""
+        out = []
+        for run_ in (run, run[::-1]):
+            if len(run_) < 4 or not all(self._alike_cells(run_[q], run_[1], down) for q in (2, 3)) or self._alike_cells(run_[0], run_[1], down):
+                continue
+            (i, x), a, c = run_[0], run_[1], run_[2]
+            step = a[0] - i
+            if x.tree is None and not (x.typed and x.v and not W.period(x.v)) or isinstance(x.v, str) and x.v.startswith("#") or is_check(x) or W.total(self.b.name(x)) or W._has(self.b.name(x), _STATISTIC) or self.b.kind(x) in _RESULTS or self._noted(x):
+                continue
+            fix = copied(x, a[1], c[1])
+            tree = self._parsed(fix, x)
+            if tree is None or any(n[0] == "r" and n[1] == x.sheet and not (n[6][0] if down else n[6][1]) and (n[2] if down else n[3]) != i for n in walk(tree)):
+                continue                                           # it builds on the line before, and the first one starts it
+            rows = self.b.by_sheet[x.sheet]
+            def beside(k):
+                return {z.c if down else z.r: z for z in (rows[k].values() if down else [rows[r][k] for r in rows if k in rows[r]]) if (z.r if down else z.c) == k and z.key != (x.sheet, k, x.c)[:3]}
+            one, two = beside(i), beside(a[0])
+            kept = [q for q, z in two.items() if q != (x.c if down else x.r) and z.tree is not None and q in one and self._alike_cells((i, one[q]), (a[0], z), down)]
+            fed = [z for n in walk(tree) if n[0] == "r" for z in self.b.inside(n)[:6]]
+            if any(n[0] == "r" and not self.b.inside(n) for n in walk(tree)):
+                continue                                           # nothing stands where it would read: the line starts here
+            if not kept or not fed or not all(z.num for z in fed) or x.tree is None and self._drives(x, fix):
+                continue
+            if x.tree is None:
+                out.append({"x": x, "i": i, "of": "typed", "said": f"{self.show(x.v, x)} is typed where the lines beside it have a formula", "why": f"{a[1].at} is {a[1].f[:60]}, and the rest of this line is worked out like that one",
+                            "should": f"Put the formula back: {fix[:80]}", "fix": fix, "level": "question" if len(run) < 5 else "fault", "kind": None})
+            elif abs(step) == 1:
+                same = self._form_of(x) == self._form_of(a[1])
+                out.append({"x": x, "i": i, "of": "formula", "said": f"{x.f[:70]} is not worked out like {a[1].at} beside it", "why": f"{a[1].at} is {a[1].f[:60]}, and the rest of this line is worked out like that one",
+                            "should": f"Write {fix[:80]}, or say why it differs", "fix": fix, "level": "question", "kind": None if same else "typed over a formula" if _plugged(x, a[1]) else "formula unlike the rest of its row"})
+        return out
 
     def _parsed(self, f: str | None, x: Cell):
         """The tree of a formula as it would stand in x."""
@@ -240,7 +382,7 @@ class Rows:
     def _noted(self, x: Cell) -> str:
         """What the file says about a figure that was typed on purpose: a comment, words beside it or in a note that names it, a colour of its own."""
         if not hasattr(self, "_said_of"):
-            self._said_of = {}
+            self._said_of, self._remarks = {}, {}
             self._notes = [(y, W.norm(y.v), set(re.findall(r"[A-Z]{1,3}[1-9]\d*", y.v))) for y in self.b.cells.values() if isinstance(y.v, str) and y.f is None and W._has(y.v, _ON_PURPOSE)]
         if x.key not in self._said_of:
             self._said_of[x.key] = self._note_of(x)
@@ -248,6 +390,9 @@ class Rows:
 
     def _note_of(self, x: Cell) -> str:
         cell = self.b.wb[x.sheet].cell(x.r, x.c)
+        beside = self._remark(x)
+        if beside:
+            return f"'{' '.join(beside.split())[:80]}'"
         if cell.comment is not None and str(cell.comment.text or "").strip():
             return f"'{' '.join(str(cell.comment.text).split())[:80]}'"
         name, head = W.tokens(self.b.name(x)), self.b.named(x)[2]
@@ -269,7 +414,41 @@ class Rows:
         return _COLOUR if near and own not in near and own[0].upper() not in ("", "FF000000", "00000000") + tuple(n[0].upper() for n in near) or near and own[1] and all(own[1] != n[1] for n in near) else ""
 
 
+    def _remark(self, x: Cell) -> str:
+        """What stands in the row under a heading like "Note", where most of the other rows have nothing."""
+        b = self.b
+        if x.sheet not in self._remarks:
+            found = []
+            for r in b.head_rows[x.sheet]:
+                for c, h in b.by_sheet[x.sheet].get(r, {}).items():
+                    if isinstance(h.v, str) and len(h.v.split()) <= 3 and W._has(h.v, _REMARKS):
+                        says = {q: row[c].v for q, row in b.by_sheet[x.sheet].items() if q > r and c in row and isinstance(row[c].v, str) and row[c].f is None}
+                        lines = sum(1 for q, row in b.by_sheet[x.sheet].items() if q > r and len(row) >= 3)
+                        found += [says] if 2 * len(says) <= max(lines, 2) else []
+            self._remarks[x.sheet] = found
+        return next((says[x.r] for says in self._remarks[x.sheet] if x.r in says), "")
+
+
+def _plugged(x: Cell, y: Cell) -> bool:
+    """A figure typed into the formula of x where the formula of y has none, and no more cells read for it."""
+    (n, r), (m, q) = ([sum(p[0] == k for p in walk(z.tree)) for k in "nr"] for z in (x, y))
+    return n > m and r <= q
+
+
+def _touching(line: list, gap: int = 1) -> list:
+    """The runs of cells without a gap between them, or with one of fewer than `gap` cells."""
+    out: list = []
+    for i, x in line:
+        if not out or i - out[-1][-1][0] > gap:
+            out.append([])
+        out[-1].append((i, x))
+    return [run for run in out if len(run) >= 3]
+
+
+_RESULTS = frozenset(("ebitda", "ebit", "ebt", "gross_profit", "net_income", "cash_flow", "fcf", "cfads", "ev", "equity_value", "npv"))
+_STATISTIC = W._phrases("average|mean|median|minimum|maximum|min|max|lowest|highest|high|low|quartile|std|count|moyenne|moyen|mediane|متوسط|الوسيط|الادنى|الاقصى")
 _COLOUR = "a colour of its own"
+_REMARKS = W._phrases("note|notes|comment|comments|remark|remarks|remarque|remarques|commentaire|commentaires|observation|observations|ملاحظة|ملاحظات|تعليق")
 _ON_PURPOSE = W._phrases("override|overridden|overwritten|manual|manually|actual|restated|restatement|contract|contracted|signed|agreed|guidance|one off|one time|confirmed|invoiced|as reported|hard coded|hardcoded|"
                          "reel|reelle|retraite|retraitee|contrat|signe|convenu|saisi|saisie|manuel|فعلي|فعلية|يدوي|يدويا|عقد|العقد|متفق عليه|معاد|مؤكد")
 
@@ -297,6 +476,8 @@ class Parts(Rows):
                     continue
                 p, q = next((p, q) for p, q in zip(a, c) if p != q)
                 one, two = (b.cells.get((n[1], n[2], n[3])) for n in _single(x, y, a.index(p) if a.count(p) == 1 else None))
+                if {x.where, y.where} & {f["where"] for f in self.out}:
+                    continue                                       # one of the two is told already, and nothing is copied from a cell that is wrong
                 if one is None or two is None or one.v == two.v or W.shock(t.heads[j].text) or W.shock(t.heads[i].text):
                     continue
                 self.say("odd_row", y, f"{y.f[:60]} reads {b.called(two)} ({two.where}), and {x.at} beside it reads {b.called(one)} ({one.where})",

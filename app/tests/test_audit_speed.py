@@ -124,7 +124,7 @@ def test_a_fault_in_a_long_list_is_found_at_its_cell(tmp_path):
     p = tmp_path / "m.xlsx"
     wb.save(p)
     vals = A.recalculated(p)
-    assert [(f["rule"], f["where"]) for f in logic.findings(wb, vals)] == [("odd_row", "Report!B1500")]
+    assert [(f["rule"], f["where"]) for f in logic.findings(wb, vals)] == [("odd_one", "Report!B1500")]
 
 
 def test_a_circle_is_found_however_much_the_other_formulas_read(tmp_path):

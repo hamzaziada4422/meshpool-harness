@@ -147,7 +147,7 @@ def machine():
     return A.book(Plan=[["", 2026, 2027, 2028], ["Revenue", "=Inputs!$B$4", "=B2*(1+Inputs!$B$1)", "=C2*(1+Inputs!$B$1)"], _rows("Receivables", "={c}2*30/365", "BCD"),
                         ["Change in receivables", "=-(B3-Inputs!$B$6)", "=-(C3-B3)", "=-(D3-C3)"], ["Depreciation", "=-Inputs!$B$7/5/2", "=-Inputs!$B$7/5", "=-Inputs!$B$7/5"],
                         _rows("EBITDA", "={c}2*Inputs!$B$2", "BCD"), _rows("Fees", "=Inputs!$B$5", "BCD"), _rows("Cash flow", "={c}4+{c}6-{c}7", "BCD")],
-                  Inputs=[*INPUTS[:4], ["Fees", 12], ["Opening receivables", 70], ["Machine", 500]])
+                  Inputs=[*[[f"{r[0]} (for information)" if r[0] == "Tax rate" else r[0], *r[1:]] for r in INPUTS[:4]], ["Fees", 12], ["Opening receivables", 70], ["Machine", 500]])
 
 
 def quarters():

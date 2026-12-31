@@ -351,7 +351,7 @@ ALIKE = {
     "hidden: a French note on another sheet": lambda: _hide(_with(_hotel(), ("Report", "A5", "Rooms : la ligne 3 est masquée et reste comprise dans le total")), "Rooms", 3),
     "hidden: nothing in it": lambda: _hide(_with(_warehouse(), *[("Costs", f"D{k}", 0) for k in range(2, 7)]), "Costs", "D"),
     "hidden: a whole sheet": lambda: _sheet_away(_hotel(), "Rooms"),
-    "input: a common figure is in a formula by chance": lambda: _with(_fund(), ("Terms", "A9", "Survey"), ("Terms", "B9", 12), ("Flows", "C9", "=C6/12")),
+    "input: a common figure is in a formula by chance": lambda: _with(_fund(), ("Terms", "A9", "Survey (for information)"), ("Terms", "B9", 12), ("Flows", "C9", "=C6/12")),
     "input: a check has a limit of its own": lambda: _with(_fund(), ("Terms", "A9", "Growth of the area (for information)"), ("Terms", "B9", 0.0575), ("Flows", "A9", "Check"), ("Flows", "B9", "=IF(B6>0.0575,0,1)")),
     "text: codes that are looked up": lambda: _with(A.lender_case(), ("Inputs", "A10", "Branch"), ("Inputs", "B10", "104"), ("Inputs", "A11", "Rate of the branch"), ("Inputs", "B11", '=IF(B10="104",0.01,0.02)'), ("Inputs", "A12", "Cost ratio of the branch"),
                                                    ("Inputs", "B12", "=B11*2")),

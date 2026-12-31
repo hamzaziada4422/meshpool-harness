@@ -456,7 +456,7 @@ class More:
         b, ys = self.b, W.years(label)
         of = next((f for f, words in _TAKEN if W._has(label, words)), "SUM" if W.total(label) else "")
         said = _name(label) - _TAKEN_WORDS if of else _name(label)
-        if not said or len(ys) > 1:
+        if not said or len(ys) > 1 or ys and W.year_named(label)[1] != "own":
             return None, "", None
         hits, sums, single = [], [], []
         lines, alone = self._by_name()

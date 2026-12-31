@@ -11,7 +11,7 @@ from collections import defaultdict
 from functools import lru_cache
 
 from engines.sheets import words as W
-from engines.sheets.graph import Cell, Line, Table, is_check, walk
+from engines.sheets.graph import Cell, Line, Table, is_check, terms, walk
 from engines.sheets.logic_parts import address, rebuilt
 
 
@@ -221,14 +221,14 @@ class Meaning:
         for y in ys:
             p = self.b_period(y)
             name = b.name(y)
-            owed = b.kind(y) in _OWED or bool(W._has(name, _BALANCE))
+            side = "opening" if W.opening(name) else "closing" if W.closing(name) else self._side(y) if b.kind(y) in _OWED or W._has(name, _BALANCE) else ""
             if W._has(name, _MEAN):
                 at.add("average")
             elif not p or p[0] != own[0]:
                 return ""
-            elif W.opening(name) and p == own or p[1] == own[1] - 1 and (W.closing(name) or not W.opening(name) and owed):
+            elif side == "opening" and p == own or side == "closing" and p[1] == own[1] - 1:
                 at.add("opening")
-            elif p == own and (W.closing(name) or owed):
+            elif side == "closing" and p == own:
                 at.add("closing")
             else:
                 return ""
@@ -236,6 +236,29 @@ class Meaning:
         if at == {"opening", "closing"}:
             return "average" if halves else ""
         return next(iter(at)) if len(at) == 1 and len(ys) == 1 else ""
+
+    def _side(self, y: Cell) -> str:
+        """"opening" or "closing" for a balance whose name doesn't say it: it opens when it takes over what stood there a period before, and closes when
+        it is that and what moved in the period. "" for a balance that is typed or worked out in another way."""
+        b, own = self.b, self.b_period(y)
+        spot = next(((t, ln, i) for t, ln, i in b.place.get(y.key, ()) if t.of == "period"), None)
+        if spot is None or not own:
+            return ""
+        t, ln, i = spot
+        order = [j for j in t.order() if j in ln.cells and t.heads[j].period]
+        if y.tree is None and len(order) > 1 and i == order[0]:    # the first one is typed: the next says what the line is
+            y, own = ln.cells[order[1]], t.heads[order[1]].period
+        if y.tree is None:
+            return ""
+        def before(z):
+            p = self.b_period(z)
+            return p is not None and p[0] == own[0] and p[1] == own[1] - 1
+        parts = [z for _, n in terms(y.tree) if n[0] == "r" for z in b.inside(n)[:12] if z.num]
+        if len(parts) == 1 and before(parts[0]):
+            return "opening"
+        if len(parts) >= 2 and any(before(z) or z.link is not None and z.link[1:4] in b.cells and before(b.cells[z.link[1:4]]) for z in parts):
+            return "closing"
+        return ""
 
     # ---------------------------------------------------------------------------------------------- dates
     def dates(self) -> None:
@@ -344,6 +367,10 @@ class Meaning:
         return (hits, "The list runs in the order of its dates, and this one stands out of it", "question") if len(hits) == 1 else None
 
     # ---------------------------------------------------------------------------------------------- a name and its function
+    def _full_name(self, x: Cell) -> str:
+        head = self.b.named(x)[2] or self.b.header(*x.key)
+        return f"{self.b.name(x)} | {head.text if head is not None and not head.period else ''}"
+
     def named_functions(self) -> None:
         """"Minimum DSCR" over the average of the row, "Peak debt" over its lowest figure."""
         b = self.b
@@ -355,12 +382,29 @@ class Meaning:
             text = f"{b.name(x)} | {head.text if head is not None and not head.period else ''}"
             says = {fn for fn, words in _TAKES.items() if W._has(text, words)}
             vs = [y.v for y in b.inside(f[2][0]) if y.num]
-            if len(says) != 1 or f[1] in says or len(vs) < 3 or min(vs) < 0 or min(vs) == max(vs) or {f[1], *says} == {"AVERAGE", "MEDIAN"}:
+            if len(says) != 1 or f[1] in says or len(vs) < 3 or min(vs) < 0 or min(vs) == max(vs) or f[1] == "MEDIAN" and says == {"AVERAGE"}:
                 continue
             want = says.pop()
             if {f[1], want} == {"MIN", "MAX"} and W._has(text, _LIMITS):
                 continue
-            self.say("label_says", x, f"{x.f[:60]} takes the {_TOOK[f[1]]} of the row", f"Its name says the {_TOOK[want]}", f"Take the {_TOOK[want]}, or correct the name", level="fault", fix=f"={want}({x.f.partition('(')[2]}")
+            sure = True
+            if {f[1], want} == {"MIN", "MAX"}:                     # the smallest team that covers every shift is the highest need of them
+                over = [y for y in b.inside(f[2][0]) if y.num][0]
+                sure = bool(W.tokens(b.name(x)) & W.tokens(b.name(over)) or b.kind(x) and b.kind(x) == b.kind(over)) and not W._has(text, _COVERS)
+                if not sure and W._has(text, _COVERS):
+                    continue
+            self.say("label_says", x, f"{x.f[:60]} takes the {_TOOK[f[1]]} of the {'column' if f[2][0][2] != f[2][0][4] else 'row'}", f"Its name says the {_TOOK[want]}", f"Take the {_TOOK[want]}, or correct the name",
+                     level="fault" if sure else "question", fix=f"={want}({x.f.partition('(')[2]}")
+        for x in b.formulas:                                       # "Median" that links the cell named "Mean"
+            y = b.cells.get((x.link[1], x.link[2], x.link[3])) if x.link else None
+            says, has = ({fn for fn, words in _TAKES.items() if W._has(self._full_name(z), words)} if z is not None else set() for z in (x, y))
+            if len(says) != 1 or len(has) != 1 or says == has or not {*says, *has} <= {"AVERAGE", "MEDIAN"} and not W.tokens(b.name(x)) & W.tokens(b.name(y)) - {w for fn in _TAKES for p in _TAKES[fn] for w in p.split()}:
+                continue
+            if says == {"AVERAGE"} and has == {"MEDIAN"}:
+                continue
+            near = [z for d in (1, -1, 2, -2, 3, -3) for z in (b.cells.get((y.sheet, y.r + d, y.c)), b.cells.get((y.sheet, y.r, y.c + d))) if z is not None and z.num and W._has(self._full_name(z), _TAKES[min(says)])]
+            self.say("label_says", x, f"{x.f[:60]} is {b.called(y)}", f"Its name says the {_TOOK[min(says)]}", f"Take it from {near[0].at}" if near else "Take the figure that the name says, or correct the name", level="fault",
+                     fix=f"={address(near[0], x.sheet)}" if near else None)
 
 
 # ------------------------------------------------------------------------------------------------ words
@@ -389,6 +433,8 @@ _NOT = W._phrases("not|no longer|instead of|rather than|unlike|changed from|ne p
 _TAKES = {"MIN": W._phrases("minimum|min|lowest|smallest|trough|minimal|minimale|plus bas|plus faible|الادنى|ادنى|الحد الادنى|اقل"),
           "MAX": W._phrases("maximum|max|highest|largest|peak|maximal|maximale|plus haut|plus eleve|الاقصى|اقصى|الحد الاقصى|اعلى|ذروة"),
           "AVERAGE": W._phrases("average|avg|mean|moyen|moyenne|متوسط|المتوسط"), "MEDIAN": W._phrases("median|mediane|الوسيط")}
+_COVERS = W._phrases("cover|covers|covering|enough|size|facility|team|crew|staff|staffing|headcount|stock|inventory|capacity|fleet|to hold|to order|to charge|needed|required|break even|breakeven|effectif|equipe|taille|couvre|couvrir|capacite|"
+                     "حجم|فريق|يغطي|تغطي|مخزون|طاقة")
 _TOOK = {"MIN": "lowest figure", "MAX": "highest figure", "AVERAGE": "average", "MEDIAN": "median"}
 
 

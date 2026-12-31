@@ -736,7 +736,7 @@ _ODD = [(re.compile(rx), said) for rx, *said in (
     (r"^roll_open", "what one period opens with is not what the one before it closed with", "رصيد أول المدة لا يساوي رصيد آخر المدة السابقة", "le solde d'ouverture n'est pas le solde de clôture de la période précédente"),
     (r"^roll_below_zero", "the balance goes below zero", "الرصيد يصبح سالبًا", "le solde devient négatif"),
     (r"^order$", "a worse case gives the better result", "الحالة الأسوأ تعطي نتيجة أفضل", "un cas moins favorable donne un meilleur résultat"),
-    (r"^terminal$|^discounting$", "the value is worked out the wrong way", "طريقة حساب القيمة غير صحيحة", "la valeur est mal calculée"),
+    (r"^terminal$|^discounting$|^not_discounted$", "the value is worked out the wrong way", "طريقة حساب القيمة غير صحيحة", "la valeur est mal calculée"),
     (r"^not_equal$", "two totals that should be equal are not", "مجموعان يجب أن يتساويا غير متساويين", "deux totaux qui devraient être égaux ne le sont pas"),
     (r"^solved$", "an input is set so that the answer comes out", "مدخل محدد بحيث تظهر النتيجة المطلوبة", "une donnée est réglée pour obtenir le résultat"),
     (r"^sum_period$", "the total takes in the wrong periods", "المجموع يشمل فترات غير صحيحة", "le total couvre les mauvaises périodes"),
