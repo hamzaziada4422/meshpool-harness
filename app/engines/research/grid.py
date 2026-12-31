@@ -27,8 +27,10 @@ from dataclasses import asdict, dataclass, field
 from datetime import datetime
 from hashlib import sha1
 from pathlib import Path
+from typing import NamedTuple
 
 from .library import Corpus, Number, parse_numbers, same_number
+from .tables import _AR
 from .verify import CITE_RE, citations_in
 from meshpool_harness.core import reply as RP
 from meshpool_harness import numnorm as N
@@ -63,6 +65,7 @@ class Grid:
     rows: list[str]
     questions: list[str]
     cells: dict[tuple[int, int], Cell] = field(default_factory=dict)
+    units: dict[tuple[int, int], str] = field(default_factory=dict)          # of the results of formula columns, set by to_excel
 
     def get(self, i: int, j: int) -> Cell:
         return self.cells[(i, j)]
@@ -451,6 +454,290 @@ def _figures(g: Grid, j: int) -> dict[int, tuple] | None:
     return None
 
 
+# ------------------------------------------------------------------------------------------ the units of a column that is worked out
+class _Unit(NamedTuple):
+    """What a figure is measured in. bases: ((money or thing, power), ...); scale: how many of them one stands for; kind says it for a figure without a
+    base: "%", "bare" (it came without a unit), "const" (typed in the formula), "date"; label: the unit as it was written, "" when none is known."""
+    bases: tuple = ()
+    scale: float = 1.0
+    kind: str = ""
+    label: str = ""
+    name: str = ""
+
+
+class _Apart(ValueError):
+    """Figures that can not be added or compared."""
+
+
+class _Scales(ValueError):
+    """The scales meet in a way that needs every figure in ones."""
+
+
+def _unit_of(unit: str, question: str, name: str, date: bool = False) -> _Unit:
+    from engines.sheets import words as W
+    if date:
+        return _Unit((), 1.0, "date", "", name)
+    if unit.startswith("%"):
+        return _Unit((), 1.0, "%", unit, name)
+    if _flat(unit) in ("bps", "basis points"):
+        return _Unit((), 1e-4, "%", unit, name)
+    if not unit or _flat(unit) in ("x", "times"):
+        cur, scale = W.money_unit(question) or ("", 1.0)          # "Rent in EGP" was answered with the number alone
+        return _Unit(((cur, 1),) if cur else (), scale, "" if cur else "bare", {v: k for k, v in W._CUR.items() if k == v.lower()}.get(cur, "").upper(), name)
+    bases, scale, power, word = {}, 1.0, 1, []
+    money = bool(W.money_unit(unit))
+    for w in [*unit.lower().replace("us$", "$").split(), None]:
+        size = w and next((W._SCALE[x] for x in (w, w.translate(_FOLD)) if x in W._SCALE and (len(x) > 2 or money)), None)
+        if size:
+            scale *= size
+        elif w is None or w in ("per", "a", "/"):
+            base = " ".join(word)
+            base = W._CUR.get(base) or (base[:-1] if len(base) > 3 and base.endswith("s") else base)
+            if base:
+                bases[base] = bases.get(base, 0) + power
+            power, word = -1, []
+        else:
+            word.append(w)
+    return _Unit(tuple(sorted((b, p) for b, p in bases.items() if p)), scale, "" if bases else "bare", unit, name)
+
+
+def _ones(unit: str) -> str:
+    """The unit without its scale: "EGP million" is "EGP"."""
+    from engines.sheets import words as W
+    return " ".join(w for w in unit.split() if not any(x in W._SCALE for x in (w.lower(), w.translate(_FOLD))))
+
+
+def _add(a: _Unit | None, b: _Unit | None, sign: str = "+") -> _Unit | None:
+    if a is None or b is None:
+        return a or b
+    if "date" in (a.kind, b.kind):
+        if a.kind == b.kind and sign != "+":
+            return _Unit((("day", 1),), 1.0, "", "days")
+        other = b if a.kind == "date" else a
+        if a.kind != b.kind and (other.kind in ("const", "bare") or other.bases == (("day", 1),)):
+            return a if a.kind == "date" else b
+    if "const" in (a.kind, b.kind) and "date" not in (a.kind, b.kind):
+        return b if a.kind == "const" else a
+    mixed = {x for x, p in a.bases} & {x for x, p in b.bases} and "" in (a.label, b.label)               # rent * months + deposit
+    if a.bases != b.bases and not mixed or not a.bases and not b.bases and a.kind != b.kind or "date" in (a.kind, b.kind):
+        said = [f"{x.name or 'one part'} {'is in ' + x.label if x.label else 'is a date' if x.kind == 'date' else 'has no unit' if x.kind == 'bare' else 'is in another unit'}" for x in (a, b)]
+        raise _Apart(" and ".join(said))
+    if abs(a.scale - b.scale) > 1e-9 * a.scale:
+        raise _Scales
+    return a if a.bases == b.bases else a._replace(bases=(*a.bases, *(x for x in b.bases if x not in a.bases)), label="")
+
+
+def _times(a: _Unit | None, b: _Unit | None, power: int = 1) -> _Unit | None:
+    if a is None or b is None or "date" in (a.kind, b.kind):
+        return None
+    total = dict(a.bases)
+    for x, p in b.bases:
+        total[x] = total.get(x, 0) + power * p
+    bases, scale = tuple(sorted((x, p) for x, p in total.items() if p)), a.scale * b.scale ** power
+    if bases:
+        whole = a if bases == a.bases else b if bases == b.bases and power == 1 else None
+        label = whole.label if whole and scale == whole.scale else f"{a.label} / {b.label}" if power == -1 and a.label and b.label and "/" not in a.label + b.label and a.bases else ""
+        return _Unit(bases, scale, "", label, whole.name if whole else "")
+    kinds = {a.kind, b.kind}
+    kind = "%" if a.bases or power == -1 and kinds == {"bare"} and a.label and a.label == b.label or kinds <= {"%", "const"} and "%" in kinds and a.kind != "const" or power == 1 and kinds == {"%", "const"} else "const" if kinds == {"const"} else "bare"
+    whole = a if a.kind == kind else b if b.kind == kind else None
+    return _Unit((), scale, kind, "%" if kind == "%" else whole.label if whole and scale == whole.scale else "", whole.name if whole else "")
+
+
+_TOKEN = re.compile(r'\s*(\[[^\[\]]+\]|\d+(?:\.\d+)?%?|"[^"]*"|[A-Za-z_][\w.]*|<=|>=|<>|[-+*/^&<>=(),;])')
+
+
+def _result_unit(formula: str, units: dict[str, _Unit]) -> _Unit | None:
+    """The unit of what a formula gives, from the units of the columns it names. None when it can not be told. _Apart: it adds up what does not go together."""
+    ts, at = [], 0
+    while at < len(formula.rstrip()):
+        m = _TOKEN.match(formula, at)
+        if not m:
+            return None
+        ts.append(m[1])
+        at = m.end()
+    ts.append("")
+
+    def take(*want):
+        return ts.pop(0) if ts[0] in want and ts[0] else ""
+
+    def compared():
+        a = joined()
+        while take("<", ">", "=", "<=", ">=", "<>"):
+            _add(a, joined(), "<")
+            a = _Unit(kind="const")
+        return a
+
+    def joined():
+        a = summed()
+        while take("&"):
+            summed()
+            a = None
+        return a
+
+    def summed():
+        a = product()
+        while op := take("+", "-"):
+            a = _add(a, product(), op)
+        return a
+
+    def product():
+        a = raised()
+        while op := take("*", "/"):
+            a = _times(a, raised(), 1 if op == "*" else -1)
+        return a
+
+    def raised():
+        while take("+", "-"):
+            pass
+        a = one()
+        while take("^"):
+            by = one()
+            a = a if a and not a.bases and by and by.kind == "const" else None
+        return a
+
+    def one():
+        t = ts.pop(0)
+        if t == "(":
+            a = compared()
+            if not take(")"):
+                raise SyntaxError
+            return a
+        if t.startswith("["):
+            return units[_flat(t[1:-1])]
+        if re.match(r"\d", t):
+            return _Unit(kind="%", label="%", name=t) if t.endswith("%") else _Unit(kind="const")
+        if not re.match(r"[A-Za-z_]", t) or not take("("):
+            return None
+        args = []
+        while not take(")"):
+            args.append(None if ts[0] in (",", ";") else compared())
+            if not take(",", ";") and ts[0] != ")":
+                raise SyntaxError
+        t = t.upper()
+        if t in ("ABS", "ROUND", "ROUNDUP", "ROUNDDOWN", "TRUNC", "INT", "CEILING", "FLOOR"):
+            return args[0] if args else None
+        if t in ("SUM", "MIN", "MAX", "AVERAGE", "MEDIAN", "IF", "IFERROR"):
+            out = None
+            for a in args[t == "IF":]:
+                out = _add(out, a, "<")
+            return out
+        return None
+    try:
+        out = compared()
+        return out if ts == [""] else None
+    except (SyntaxError, IndexError):
+        return None
+
+
+def _formula(text: str, cells: dict[str, tuple[str, _Unit]]) -> tuple[str, _Unit | None]:
+    """(the formula as it goes into the workbook, the unit of its result). cells: {column as _flat gives it: (its cell in this row, its unit)}. Figures in one
+    unit and two scales are brought to the scale of the first; where that does not do, all go in as ones."""
+    first, got = {}, None
+    for m in re.finditer(r"\[([^\[\]]+)\]", text):
+        u = cells[_flat(m[1])][1]
+        first.setdefault((u.bases, u.kind), u)
+    for ones in (False, True):
+        units = {n: u._replace(scale=1.0, label="%" if u.kind == "%" and u.scale != 1 else _ones(u.label) if u.scale != 1 else u.label) if ones else
+                 u._replace(scale=first[u.bases, u.kind].scale, label=first[u.bases, u.kind].label) for n, (_, u) in cells.items() if (u.bases, u.kind) in first}
+        try:
+            got = _result_unit(text, units)
+        except _Scales:
+            continue
+        except _Apart:
+            said = {n: u for n, (_, u) in cells.items()}         # said with the units as they are written
+            try:
+                _result_unit(text, said)
+            except _Scales:
+                pass
+            raise
+        if ones or got is None and all(u.scale == cells[n][1].scale for n, u in units.items()) or got is not None and (got.label or got.scale == 1):
+            break
+
+    def cell(m):
+        ref, u = cells[_flat(m[1])]
+        by = u.scale / units[_flat(m[1])].scale
+        return ref if by == 1 else f"({ref}*{by:.0f})" if by > 1 else f"({ref}/{1 / by:.0f})"
+    return "=" + re.sub(r"\[([^\[\]]+)\]", cell, text.strip()), got
+
+
+def _format(expr: str, unit: _Unit | None, used: list[tuple[str, _Unit]]) -> str:
+    """The number format of a result: a percentage only when it is one, with the decimals of the figures it is made of."""
+    def decimals(f: str) -> int:
+        return len(re.search(r"\.(0+)", f)[1]) if re.search(r"\.(0+)", f) else 0
+    if unit and unit.kind == "date":
+        return "d mmm yyyy"
+    if unit and unit.kind == "%":
+        n = max([decimals(f) for f, u in used if u.kind == "%"] or [1])
+        n = max(n, 2) if "/" in expr and any(u.kind == "%" for _, u in used) or sum(u.kind == "%" for _, u in used) > 1 and "*" in expr else n
+        return "0" + "." * bool(n) + "0" * n + "%"
+    n = max([decimals(f) for f, u in used if u.kind not in ("%", "date")] or [0])
+    if re.search(r"[*/]10{2,}\)", expr):                         # brought to another scale
+        return "#,##0.0##"
+    n = max(n, 2) if "/" in expr or any(u.kind == "%" for _, u in used) else n
+    return "#,##0" + "." * bool(n) + "0" * n
+
+
+def _sides(unit: str) -> tuple[str, str]:
+    """(what stands before a figure, what stands after it): EGP 5 million, 60 days."""
+    from engines.sheets import words as W
+    first, _, rest = unit.lstrip("% ").partition(" ")
+    return (first, rest) if first and not _AR.search(first) and first.lower().replace("us$", "$") in W._CUR else ("", f"{first} {rest}".strip())
+
+
+def _with_unit(fmt: str, unit: str) -> str:
+    """A number format that shows the unit beside the figure, for a column whose rows are in different ones."""
+    a, b = (x.replace('"', "") for x in _sides(unit))
+    return (f'"{a} "' if a else "") + fmt + (f'" {b}"' if b else "")
+
+
+@dataclass
+class _Row:
+    """One cell of a column that is worked out."""
+    formula: str = ""
+    why: str = ""                          # why there is none
+    fmt: str = ""
+    unit: _Unit | None = None
+
+
+def _worked_out(g: Grid, on: list[list[int]], figure) -> dict[tuple[int, int], _Row]:
+    """The formula columns, cell by cell, each after those it builds on. figure(i, j): (value, format, unit, is it a date) of an answer, or None."""
+    from openpyxl.utils import get_column_letter
+    out: dict[tuple[int, int], _Row] = {}
+    todo = [j for j, q in enumerate(g.questions) if _FORMULA.match(q)]
+    while todo:
+        j = next(j for j in todo if not set(on[j]) & set(todo))
+        todo.remove(j)
+        text = _FORMULA.match(g.questions[j])[2]
+        for i in range(len(g.rows)):
+            cells, used, lacks = {}, [], []
+            for b in on[j]:
+                name, before = g.questions[b].split(":")[0].strip(), out.get((i, b))
+                f = None if before else figure(i, b)
+                if before and before.why:
+                    lacks.append(before.why)
+                elif not before and not f:
+                    lacks.append(f"{name} is not a figure here")
+                else:
+                    u = (before.unit or _Unit(label="", name=name))._replace(name=name) if before else _unit_of(f[2], g.questions[b], name, f[3])
+                    used.append((before.fmt if before else f[1], u))
+                    cells |= dict.fromkeys(_names(g.questions[b]), (f"{get_column_letter(b + 2)}{i + 2}", u))
+            if lacks:
+                out[i, j] = _Row(why=", ".join(dict.fromkeys(lacks)))
+                continue
+            bare = {n: u for n, (_, u) in cells.items() if u.kind == "bare" and u.scale == 1}
+            for n, u in bare.items():                            # "Area in sqm" was answered with the number alone
+                same = next((v for _, v in cells.values() if v.bases and v.scale == 1 and _flat(v.label) in _flat(n).split()), None)
+                if same:
+                    cells[n] = (cells[n][0], same._replace(name=u.name))
+            try:
+                formula, unit = _formula(text, cells)
+                out[i, j] = _Row(formula, "", _format(formula, unit, used), unit)
+            except _Apart as e:
+                out[i, j] = _Row(why=f"{e}, which do not go together")
+    return out
+
+
 def to_excel(g: Grid, corpus: Corpus, path: str, left: list[str] | tuple = ()) -> str:
     """Grid: the answers. A column of figures in one unit is numbers, and its unit stands in the heading. A click on an answer leads to its line on
     Sources (file, page, the words quoted, the day it was read), and a click there opens the file. Open points: what has no answer, and what was
@@ -474,11 +761,20 @@ def to_excel(g: Grid, corpus: Corpus, path: str, left: list[str] | tuple = ()) -
     shaded = PatternFill("solid", fgColor="F2F2F2")
     figures = [_figures(g, j) for j in range(len(g.questions))]
     on = _built_on(g.questions) if any(c.state == "formula" for c in g.cells.values()) else []
-    heads = []
+    fed = {b for bs, q in zip(on, g.questions) if _FORMULA.match(q) for b in bs}         # columns a formula reads: each figure of them is a number
+
+    def figure(i: int, j: int):
+        x = g.get(i, j)
+        got = [(*f, read is _day) for read in (_figure, _day) if x.state == "found" and (f := read(x.answer))]
+        return got[0] if got else None
+    results = _worked_out(g, on, figure) if on else {}
+    g.units = {at: r.unit.label for at, r in results.items() if r.unit}
+    heads, own = [], {}                                          # own: columns whose rows show their unit themselves
     for j, q in enumerate(g.questions):
         formula = _FORMULA.match(q) if on else None
-        said = figures[on[j][0]] if formula and re.fullmatch(r"\s*(?:\[[^\[\]]+\]\s*[*/]\s*[\d.]+|[\d.]+\s*\*\s*\[[^\[\]]+\])\s*", formula[2]) else figures[j]
-        unit = next(iter(said.values()))[2] if said else ""                       # a column times a number keeps its unit
+        units = {g.units.get((i, j), "") for i in range(len(g.rows)) if not results[i, j].why} if formula else {f[2] for f in (figures[j] or {}).values()}
+        own[j] = len(units) > 1 or j in fed and not figures[j]
+        unit = next(iter(units), "") if len(units) == 1 else ""
         q = (formula[1] or q).strip() if formula else q
         heads.append(q + (f" ({unit})" if unit and _flat(unit) not in _flat(q) else ""))
     B.header(ws, 1, [say("Document"), *heads])
@@ -491,19 +787,16 @@ def to_excel(g: Grid, corpus: Corpus, path: str, left: list[str] | tuple = ()) -
         name = _put(ws, i + 2, 1, lab)
         name.font, name.alignment = Font(name=B.FONT, bold=True), wrap
         for j in range(len(g.questions)):
-            cell, fig = g.get(i, j), (figures[j] or {}).get(i)
+            cell, fig = g.get(i, j), (figures[j] or {}).get(i) or (figure(i, j) if j in fed else None)
             x = _put(ws, i + 2, j + 2, fig[0] if fig else cell.answer)
             x.alignment, x.font = wrap, plain
             if cell.state == "formula":
-                x.alignment = Alignment(vertical="top")
-                lacks = [g.questions[b].split(":")[0] for b in on[j] if i not in (figures[b] or {}) and g.get(i, b).state != "formula"]
-                if lacks:
-                    x.value, x.font, x.fill = f"Not worked out: {', '.join(lacks)} is not a figure here", grey, shaded
-                    opens.append((lab, heads[j], x.value, "every answer of the column has to be one number in one unit"))
+                x.alignment, r = Alignment(vertical="top"), results[i, j]
+                if r.why:
+                    x.value, x.font, x.fill, x.alignment = f"Not worked out: {r.why}", grey, shaded, wrap
+                    opens.append((lab, heads[j], x.value, "a formula needs one figure from each column it names, in units that go together"))
                     continue
-                at = {n: f"{get_column_letter(b + 2)}{i + 2}" for b in on[j] for n in _names(g.questions[b])}
-                x.value = "=" + re.sub(r"\[([^\[\]]+)\]", lambda m: at[_flat(m[1])], _FORMULA.match(g.questions[j])[2].strip())
-                x.number_format = next((figures[b][i][1] for b in on[j] if figures[b]), "#,##0")
+                x.value, x.number_format = r.formula, _with_unit(r.fmt, r.unit.label) if own[j] and r.unit else r.fmt
                 continue
             if not cell.ok:
                 x.font, x.fill, x.alignment = grey, shaded, Alignment(wrap_text=True, vertical="top", indent=1)
@@ -514,7 +807,7 @@ def to_excel(g: Grid, corpus: Corpus, path: str, left: list[str] | tuple = ()) -
                     opens.append((lab, heads[j], x.value, cell.note))
                 continue
             if fig:
-                x.number_format = fig[1]
+                x.number_format = _with_unit(fig[1], fig[2]) if own[j] else fig[1]
                 x.alignment = Alignment(vertical="top")
             r = S.max_row + 1
             for c in cell.citations:
@@ -728,8 +1021,17 @@ def worked(g: Grid, path) -> dict[tuple[int, int], str]:
     if not cells:
         return {}
     ws = load_workbook(path, data_only=True)["Grid"]
-    said = {(i, j): ws.cell(i + 2, j + 2).value for i, j in cells}
-    return {k: f"{v:,.10g}" if isinstance(v, (int, float)) else str(v) for k, v in said.items() if v is not None}
+    said = {}
+    for i, j in cells:
+        c, unit = ws.cell(i + 2, j + 2), g.units.get((i, j), "")
+        if isinstance(c.value, (int, float)) and "%" in c.number_format:
+            said[i, j] = f"{c.value * 100:,.10g}%"
+        elif isinstance(c.value, (int, float)):
+            a, b = _sides(unit)
+            said[i, j] = f"{a} {c.value:,.10g} {b}".strip()
+        elif c.value is not None:
+            said[i, j] = c.value.strftime("%d %B %Y").lstrip("0") if isinstance(c.value, datetime) else str(c.value)
+    return said
 
 
 def open_text(t: Table, room: int) -> str:
