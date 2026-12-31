@@ -6541,7 +6541,7 @@ def _detect_scale(text):
 
 
 def _is_skipped_shape(sh):
-    if sh.name in ("Source", "Tracker"):                     # the names of the sections stand on every page
+    if sh.name in ("Source", "Tracker", "Number"):           # the names of the sections stand on every page; a number beside a point or a reason counts nothing
         return True
     if sh.is_placeholder and "SLIDE_NUMBER" in str(sh.placeholder_format.type):
         return True
@@ -8299,6 +8299,16 @@ def _text_of(shape):
     return _words_of(shape.text_frame) if getattr(shape, "has_text_frame", False) and shape.has_text_frame else ""
 
 
+def _without_marks(rows):
+    """Takes the numbers of mark= out of a table as a slide has it: 1, 2, 3 in a first column without a heading, blank beside the other rows. Beside
+    rows that are named by years they were read as figures of their own."""
+    first = [row.get(0) for _, row in rows]
+    said = [c.text.strip() for c in first[1:] if c is not None and c.text.strip()]
+    if said and not (first[0] and first[0].text.strip()) and all(re.fullmatch("[1-9]", t) for t in said) and sorted(map(int, said)) == list(range(int(min(said)), int(min(said)) + len(said))):
+        for _, row in rows:
+            row.pop(0, None)
+
+
 def _joined_down(rows, joined):
     """rows as _grid() takes them, where a name in a cell that goes over several rows stands in each of them: "North" over Pumps and
     Valves. joined: {(row, column): row of the cell it belongs to}. A figure stays one figure."""
@@ -8450,6 +8460,7 @@ def _seen_on(slide, shapes, page_title, comma, foot):
             for r, row in enumerate(s.table.rows):
                 rows.append((r, {c: _cell_of(_words_of(x), comma) for c, x in enumerate(row.cells) if not x.is_spanned}))
                 joined.update({(r, c): joined.get((r - 1, c), r - 1) for c, x in enumerate(row.cells) if r and x._tc.vMerge and not x._tc.hMerge})
+            _without_marks(rows)
             for x in _grid(_joined_down(rows, joined), head, comma):
                 yield "table", no, f'table "{head}"' if head else "the table", x
             continue
