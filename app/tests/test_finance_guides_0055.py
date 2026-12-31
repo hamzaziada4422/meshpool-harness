@@ -145,6 +145,19 @@ def test_the_order_of_work_stands_once_and_before_any_page():
     assert not [n for n in GUIDES if n != "finance-work" and "Settle this first" in _body(n)]
 
 
+def test_the_page_about_slides_says_that_the_title_carries_the_message(tmp_path):
+    """The rule left finance-work on 31 Dec 2026, and the page that a chat reads before it makes slides did not have it."""
+    from meshpool_harness.core.tools import Workspace
+    out = str(Workspace(tmp_path, tmp_path / "run").bash('cat "$TMPDIR/slides.md"'))
+    assert "the title carries the message" in out.lower() and "No box across the bottom that says it again" in out
+
+
+def test_an_untouched_copy_of_the_slides_guide_of_every_release_is_updated():
+    """0.0.55, then 0.0.56 and 0.0.57, then the one that was on main before this text."""
+    assert {"73079d9b0608a93eafa88bf88389a178ef296ec32de9de1dad0a488157552ceb", "6ee37ee9dbc87f4d07802cee0ed7c07484d4e958c583f5d6ff8b2bbc30880a4a",
+            "0ad5db6fd0dffc13034f2b05e4cbbc3994e5a985ecc1a942f6190aa538a01eda"} <= SK.REFRESHED_DEFAULTS["slides"]
+
+
 @pytest.mark.parametrize("name", list(GUIDES))
 def test_a_guide_is_short_and_asks_the_person_nothing(name):
     text = _body(name)

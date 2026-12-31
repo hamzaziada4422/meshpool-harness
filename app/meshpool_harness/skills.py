@@ -319,7 +319,9 @@ for _name, _old in {
     "slides": {"7bd63c4f1610ec4a99979e1335f08fdb0d6b2e993fc593efbde3e168643f30b3", "01c090e8ae1d01504b8b45aa2d6af13fc4ec008d985d82e412adccee497f8c38", "21658923513e794be03d830a656fade2d5027efa59c38e8a04aac383e535cbd9",
                "553c46f972f98f0edf417c5fcf026312046e9a238cfc944420dc8cd331b99ab3",
                "a367c49aced87ae5defee6c21de703f5cfe2805f4b3e03d11c8d4284a4fb600a", "bbcb11109aca97af841d44b8e4abb6bbeaf5f5cf3298eaf3e0afb8a183258ccb",
-               "fe7415753134226765ec5e81fd17348a35ca7d736db8d896696cb3cca386de78"},
+               "fe7415753134226765ec5e81fd17348a35ca7d736db8d896696cb3cca386de78",
+               "73079d9b0608a93eafa88bf88389a178ef296ec32de9de1dad0a488157552ceb", "6ee37ee9dbc87f4d07802cee0ed7c07484d4e958c583f5d6ff8b2bbc30880a4a",      # 0.0.55, then 0.0.56 and 0.0.57
+               "0ad5db6fd0dffc13034f2b05e4cbbc3994e5a985ecc1a942f6190aa538a01eda"},
 }.items():
     REFRESHED_DEFAULTS.setdefault(_name, set()).update(_old)
 
