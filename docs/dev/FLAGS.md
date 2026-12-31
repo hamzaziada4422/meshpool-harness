@@ -112,7 +112,7 @@ Not shown in Settings. The description is the code's own comment where the setti
 | `MH_BASE_CHECK` | `1` | `agent/basecheck.py`, `agent/core.py` | 0 turns off running a repeated failing check on the base commit to see whether the change caused it. |
 | `MH_BASE_CHECK_MAX_S` | `300` | `agent/basecheck.py` | Seconds the base-commit check may run (default 300). |
 | `MH_BASH` |  | `agent/core.py`, `config.py`, `harnesses/pi_rpc.py` and 3 more | Git Bash on Windows, MH_BASH when set, else PATH's bash |
-| `MH_BIG_REQUEST` | `3000000` | `agent/core.py` | A screenshot bigger than the endpoint takes (a full-size Retina or 4K PNG) would fail every request and be dropped each step, leaving the model acting blind... |
+| `MH_BIG_REQUEST` | `3000000` | `agent/core.py`, `docfigures.py` | A screenshot bigger than the endpoint takes (a full-size Retina or 4K PNG) would fail every request and be dropped each step, leaving the model acting blind... |
 | `MH_BROWSER_CHANNEL` |  | `agent/browser_mcp_server.py` | e.g. "chrome": exactly that one |
 | `MH_BROWSER_DAEMON_IDLE_S` |  | `engines/browser/ctl.py` | Seconds with no request after which the browser control daemon (engines/browser/ctl.py) ends itself (default 1800); it also ends when its Chromium dies, and... |
 | `MH_BROWSER_EXE` |  | `browser_use.py` | Path of the browser program browser use launches. Wins over MH_BROWSER_APP. |
