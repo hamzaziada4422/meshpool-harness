@@ -64,7 +64,7 @@ class Tracer:
         if x.f is None and isinstance(x.v, str) and not any(c < x.c and isinstance(y.v, str) for c, y in self.b.by_sheet[x.sheet].get(x.r, {}).items()):
             return ""                                          # a label itself, not a cell that has one
         lab, _, head = self.b.named(x)
-        h = head.text if head is not None and head.cell is not x and W.kind(head.text) != "value" and head.text not in lab else ""
+        h = head.text if head is not None and head.cell is not x and W.kind(head.text) != "value" and head.text not in lab and not self.b.alone(x, head) else ""
         return " / ".join(_cut(t, 50) for t in (lab, h) if t)
 
     def line(self, x: Cell) -> str:

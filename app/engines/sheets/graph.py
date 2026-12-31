@@ -176,6 +176,9 @@ def _table_parts(inside: str) -> tuple:
     return what, [re.sub(r"'(.)", r"\1", c) for c in cols]
 
 
+_ANY_HEAD = frozenset(("value", "amount", "figure", "input", "valeur", "montant", "القيمة", "قيمة", "المبلغ"))      # headings that say nothing of what a figure is
+
+
 def _heading(v) -> str:
     return " ".join(str("" if v is None else v).replace("_x000a_", " ").split()).casefold()
 
@@ -722,7 +725,8 @@ class Book:
                     x.tree = None
                     self.unread += 1
                     x.refs = self._loose(x)[0]
-        self._labels, self._lines, self._titles = {}, {}, {}
+        self._keys: dict = {}
+        self._labels, self._lines, self._titles, self._keys = {}, {}, {}, {}
         self._notes = {s: self._note(s) for s in self.sheets}
         self._down, self._held, self._rows_of, self._room = {}, {}, {}, 3_000_000      # ranges looked at before; no more than so many cells of them are kept
         self._read_by()
@@ -1010,6 +1014,8 @@ class Book:
             for c in nums:
                 out[c].period = ("N", int(cells[c].v))
             return out
+        if len(runs) == 1 and k and order[k - 1] in got and order[k] - order[k - 1] == 1 and isinstance(cells[runs[0][0]].v, (_dt.date, _dt.datetime)) and runs[0][0] > min(cells):
+            return None                                            # "Opening date | 1 April 2025" right under the headings of a list of inputs
         texts = [c for c, x in cells.items() if isinstance(x.v, str) and (x.f is None or not ps[c])]
         if len(texts) < 2 or nums or len(texts) + len(runs) < len(cells):
             return None
@@ -1039,12 +1045,20 @@ class Book:
                 x = rows[r].get(c) if r is not None else None
                 p = W.period(x.v) if x is not None and x.c == c and x.r == r else None
                 if run and (p is None or p[0] != run[-1][1][0] or p[1] <= run[-1][1][1] or r - run[-1][0] > 2 or r in heads):
-                    if len(run) >= 3 and all(any(y.num for cc, y in rows[q].items() if cc > c) for q, _ in run[:3]):
+                    if len(run) >= 3 and all(any(y.num for cc, y in rows[q].items() if cc > c) for q, _ in run[:3]) and not self._names_before(rows, [q for q, _ in run], c):
                         out[run[0][0], c] = _in_years({q: self._head(q, rows[q][c]) for q, _ in run})
                     run = []
                 if p is not None and r not in heads:
                     run.append((r, p))
         return out
+
+    def _names_before(self, rows, at, c) -> bool:
+        """Whether every row of a list has a name of its own before a column: the year end of each company is no run of months."""
+        for k in range(c - 1, 0, -1):
+            names = [self._text(y) if (y := rows[r].get(k)) is not None else "" for r in at]
+            if all(t and not W.period(t) and not W.unit(t) for t in names) and len(set(names)) == len(names):
+                return True
+        return False
 
     def header(self, sh: str, r: int, c: int) -> Head | None:
         """The heading above a cell."""
@@ -1089,6 +1103,9 @@ class Book:
                 name = t
             else:
                 rest.append(t)
+        if rest and first < c and (own := self._row_key(sh, r, [c for c, t in words[:k] if not W.unit(t)])):
+            rest = [name] + [t for t in rest if t != own]
+            name = own
         for _, t in words[after:]:
             if not unit_ and W.unit(t):
                 unit_ = t
@@ -1096,6 +1113,23 @@ class Book:
                 name = t if not name else name
         self._labels[key] = (name, unit_, " ".join(rest))
         return self._labels[key]
+
+    def _row_key(self, sh, r, cols) -> str:
+        """The name of a row in a list of several columns of words under headings (Name | Ticker | Sector): the first column in which no two rows are alike."""
+        heads = next((q for q in sorted(self.head_rows.get(sh, {}), reverse=True) if q < r), None)
+        if heads is None or not all(self._text(h.cell) if (h := self.head_rows[sh][heads].get(c)) is not None else "" for c in cols):
+            return ""
+        for c in cols:
+            if (sh, heads, c) not in self._keys:
+                rows, seen, q = self.by_sheet[sh], [], heads + 1
+                while (y := rows.get(q, {}).get(c)) is not None and (t := self._text(y)):
+                    seen.append(t)
+                    q += 1
+                self._keys[sh, heads, c] = (q, len(seen) >= 3 and len(set(seen)) == len(seen))
+            end, own = self._keys[sh, heads, c]
+            if own and r < end:
+                return self._text(self.by_sheet[sh][r][c])
+        return ""
 
     def _line(self, sh, r) -> tuple:
         """([(column, words)] of a row from left to right, its first column that holds anything)."""
@@ -1229,12 +1263,16 @@ class Book:
         a single result that stands below a grid of years has no year of its own."""
         lab, _, head = self.named(x)
         if head is None or not (head.period or head.case):
-            return lab, ""
+            keyed = head is not None and head.text and lab and head.text not in lab and _heading(head.text) not in _ANY_HEAD and self._row_key(x.sheet, x.r, [c for c, t in self._line(x.sheet, x.r)[0] if c < x.c and not W.unit(t)]) == lab
+            return f"{lab}, {head.text}" if keyed else lab, ""
         if head.case and W.period(lab):
             what = self._words_over(x.sheet, x.r)
             return f"{what}, {head.text}" if what else head.text, lab
-        alone = head.period and any(not t.down and t.of == "period" and len(ln.cells) == 1 and len(t.heads) > 2 for t, ln, _ in self.place.get(x.key, ()))
-        return lab, "" if alone or head.text in lab else head.text
+        return lab, "" if self.alone(x, head) or head.text in lab else head.text
+
+    def alone(self, x: Cell, head) -> bool:
+        """A single result below a grid of years stands under the first of them by chance."""
+        return bool(head.period) and any(not t.down and t.of == "period" and len(ln.cells) == 1 and len(t.heads) > 2 for t, ln, _ in self.place.get(x.key, ()))
 
     def _words_over(self, sh, r) -> str:
         """The words over a block of cases: "EBITDA margin" above Base, Upside and Downside, on a row of its own or before the years."""
