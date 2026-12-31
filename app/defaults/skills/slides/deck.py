@@ -3072,16 +3072,13 @@ class Page:
             if stacked:
                 raise ValueError("p.bars(): split=True gives each series a chart of its own, and a stack holds them in one: give one of the two")
             return self._small_charts(box, "bars", names, series, title, fmt, mark, across=across)
-        for n in [n for n in series if stacked and len(series) > 2 and _TOTAL_NAME.fullmatch(_level(n))]:            # the sum of the others is no part of its own
-            rest = [sum(v or 0 for m, v in zip(series, c) if m != n) for c in zip(*series.values())]
-            if all(v is not None and abs(v - r) <= max(0.011 * abs(r), 1e-9) for v, r in zip(series[n], rest)):
-                series = {m: vs for m, vs in series.items() if m != n}
-                break
+        total, series = self._own_total(names, series) if stacked else (None, series)
+        given = {total[0]: total[1]} if total else {}        # the figures of the writer, never worked out again
         whole = str(stacked).strip() in ("100%", "100") and len(series) > 1
         if whole:
             series, fmt = self._as_shares(names, series, title, fmt)
-        T, fmt = XL_CHART_TYPE, fmt or _fits_all(series)
-        say = fmt.format if "{" in fmt else lambda v: _say(fmt, v)
+        T, fmt = XL_CHART_TYPE, fmt or _fits_all(series if whole else {**series, **given})
+        say = _writer(fmt) if "{" in fmt else lambda v: _say(fmt, v)
         limits = [] if whole else _limits(series)            # a part that never changes is still a part of the whole
         if stacked:                                          # and of a stack: a limit is called one, or stands higher than the stack
             stack = [sum(vs[j] or 0 for n, vs in series.items() if n not in limits) for j in range(len(names))]
@@ -3092,13 +3089,21 @@ class Page:
         series = {**{n: v for n, v in series.items() if n not in limits}, **{_limit(n, fmt, series[n][0]): series[n] for n in limits}}
         k = len(series) - len(limits)
         heights = [sum(v or 0 for v in c) for c in zip(*list(series.values())[:k])]
-        over = stacked and not across and not whole and k > 1 and len({round(h, 6) for h in heights}) > 1 and all((v or 0) >= 0 for vs in series.values() for v in vs)
+        over = stacked and not across and not whole and k > 1 and (bool(given) or len({round(h, 6) for h in heights}) > 1) and all((v or 0) >= 0 for vs in series.values() for v in vs)
         if over:                                         # the height of the whole stack, as a figure over it
-            series[next(n for n in ("Total", "Sum", "Grand total") if n not in series)] = heights
-        if across and mark and not old:
+            total = total or (next(n for n in ("Total", "Sum", "Grand total") if n not in series), heights)
+            series[total[0]] = total[1]
+        elif given and not (whole and len({round(v, 6) for v in total[1]}) == 1):                    # shares have 100 at the top, and nobody misses it
+            self._remark(f'"{_one_line(total[0])}" is left out, as ' + ("bars that lie down have" if across else "a chart of shares has" if whole else "a stack with a loss in it has")
+                         + " no place for it: say it in the text or in a table")
+        asked += [total[0]] if total else []                 # it stands on the page, or the writer thinks it does, so it can be marked: the whole column is
+        if across and (mark and not old or limits):          # what is laid over the bars needs to know where they begin
             names = _names_in_lines(names, 0.4 * box.w - 0.15)
         ch = self._chart(box, kind, names, dict(list(series.items())[:k]) if across else series, title, fmt)
-        marks = self._marked(mark, names, asked, [*list(series.values())[:len(asked) - len(limits)], *([] for _ in limits)], None if old else 5)
+        marks = self._marked(mark, names, asked, [*list(series.values())[:k], *([] for _ in limits), *([total[1]] if total else [])], None if old else 5)
+        last = {(None, len(asked) - 1): (max(j for j, v in enumerate(total[1]) if v is not None), None)} if total else {}               # the total as a whole: at its last figure
+        brought = [m for m in marks if m not in last]
+        marks, brought = ([(m[0], None) if total and m[1] == len(asked) - 1 and m[0] is not None else last.get(m, m) for m in ms] for ms in (marks, brought))
         plot, beside = ch.plots[0], ([], [])                 # the numbers of lying bars, and where each stands
         if across and limits:                                # no line of a chart stands upright: it is laid over the bars
             told = next(x for x in self._part_of(ch).shapes if x.name == "Chart")._element.nvGraphicFramePr.cNvPr
@@ -3122,7 +3127,7 @@ class Page:
         ch.value_axis.visible = False
         if across or self.deck.rtl and not all(TIME.search(str(n)) for n in names):       # read from the right; time keeps its way
             ch.category_axis.reverse_order = True
-        rows, points = {i for j, i in marks if j is None}, {(j, i) for j, i in marks if j is not None}
+        rows, points = {i for j, i in brought if j is None}, {(j, i) for j, i in brought if j is not None}
         pick = {j for j, _ in points} if k == 1 else set()
         order = [MAIN] if k == 1 else ([MAIN, MUTED, DARK, _PALE, TC.ACCENT_6, _LIGHT] if stacked else _speaks_last(k))
         order = [order[i % len(order)] for i in range(k)]
@@ -3130,7 +3135,7 @@ class Page:
         if k > 1 and named:                                  # these series are what matters, whole or in one column: they take the accents, the rest the greys
             loud, quiet = itertools.cycle([MAIN, DARK, _LIGHT]), itertools.cycle([MUTED, TC.ACCENT_6, _PALE])
             order = [next(loud if i in named else quiet) for i in range(k)]
-        inks, thin = [], {}                                  # for a figure that stands inside its bar; {part: where it is too thin for one}
+        inks, thin, bare = [], {}, set()                     # bare: columns without a figure over them; for a figure that stands inside its bar; {part: where it is too thin for one}
         for i, s in enumerate(plot.series):
             hue = self.deck._hue(s.name) if k > 1 else None  # a series that is an option keeps that colour in the whole deck
             color = MUTED if pick else order[i] if hue is None else hue
@@ -3159,6 +3164,13 @@ class Page:
                     _no_label(s, j)
                 else:
                     _finer_label(s, j, fmt, s.data_labels.position, inks[i][j] if stacked else INK)
+        if over:                                             # the only part of a column says its figure already
+            line = next(p for p in ch.plots if p._element.tag == qn("c:lineChart")).series[-1]
+            for j in range(len(names)):
+                full = [s for s in plot.series if s.values[j]]
+                if len(full) == 1 and str(names[j]) not in thin.get(str(full[0].name), ()) and (total[1][j] is None or _say(fmt, total[1][j]) == _say(fmt, full[0].values[j])):
+                    _no_label(line, j)
+                    bare.add(j)
         if thin:
             self._remark("the stack has no room for the figures of its thin parts (" + "; ".join(f"{_one_line(n)}: {', '.join(map(_one_line, at[:4]))}{' ..' if len(at) > 4 else ''}" for n, at in list(thin.items())[:4])
                          + "): give the chart more height, join small parts into one, or say the figures in the text")
@@ -3170,7 +3182,8 @@ class Page:
             self._names_beside(ch, names, list(series.values())[:k], rows | {i for _, i in points}, over)
         if marks and not old:
             bars = list(series.values())
-            ends = [self._bar_end(bars, k, stacked, j, i, say, over, across) for j, i in marks]
+            tops = [total[1][j] if over and j not in bare else None for j in range(len(names))]
+            ends = [self._bar_end(bars, k, stacked, j, i, say, tops, across, {x for x, _ in marks}) for j, i in marks]
 
             def show(numbers):
                 if across:
@@ -3185,6 +3198,27 @@ class Page:
                         put([n for n, p in zip(numbers, at_part) if p == pick], [e for e, p in zip(ends, at_part) if p == pick])
             self._mark([" ".join(str(x) for x in (*(names[j:j + 1] if j is not None else ()), *(asked[i:i + 1] if i is not None else ()))) for j, i in marks], show)
         return ch
+
+    def _own_total(self, names, series):
+        """((name, figures) of the total that the writer gives for a stack, or None; the parts). It is the total when it is the sum of the others
+        within 1% or what rounding does, or more than that, as when small parts are left out. Its figures stand as they are given: where they are not the sum, that is said and nothing is changed."""
+        for n in [n for n in series if len(series) > 2 and _TOTAL_NAME.fullmatch(_level(n))]:
+            parts = {m: vs for m, vs in series.items() if m != n}
+            _as_long(names, series)
+            both = [(str(names[j]), v, sum(vs[j] or 0 for vs in parts.values())) for j, v in enumerate(series[n]) if v is not None]
+            unit = 10.0 ** -max((_digits_after(v) for vs in series.values() for v in vs if v is not None), default=0)
+            near = 0.51 * unit * (len(parts) + 1)                # each of them may have been rounded
+            say = (lambda v: f"{v:,.6g}" if abs(v) < 1e5 else f"{v:,.0f}")
+            off = [f"{say(v)} for {_one_line(name)}, where the parts add up to {say(rest)}" for name, v, rest in both if abs(v - rest) > near]
+            if both and all(abs(v - rest) <= max(0.011 * abs(rest), near) or v > rest > 0 for _, v, rest in both):
+                if off:
+                    far = any(v - rest > max(0.011 * abs(rest), near) for _, v, rest in both)
+                    self._remark(f'"{_one_line(n)}" says {off[0]}' + (f" (and {len(off) - 1} more like it)" if len(off) > 1 else "")
+                                 + (": show what is missing as a part of its own, such as Other" if far else ": look at both, or say what is left out"))
+                return (n, list(series[n])), parts
+            if both and all(v >= max(abs(vs[j] or 0) for vs in parts.values()) for j, v in enumerate(series[n]) if v is not None):
+                self._remark(f'"{_one_line(n)}" says {off[0]}, so it is drawn as one more part on top of them: if it is their sum, correct it, and if it is a part, give it a fuller name')
+        return None, series
 
     def _ranges(self, box, names, series, title, fmt, mark):
         """Lying bars from one figure to another. Both ends are real series over each other, the low one on top in the colour of the page,
@@ -3213,10 +3247,10 @@ class Page:
                 self.fault(f'the range of "{" ".join(str(name).split())}" starts and ends at {v[0]:g}: give both of its ends')
         limits = {n: float(vs[0]) for n, vs in limits.items()}
         own_fmt, fmt = fmt, fmt or _fits_all({"": [v for v in [*lows, *highs, *limits.values()] if v is not None]})
-        for k, finer in enumerate(("#,##0.0", "#,##0.00")):  # 162.5 to 163.2 is no range from 163 to 163
-            if not own_fmt and any(v and v[0] != v[1] and len({math.floor(x * 10 ** k + 0.5) for x in v}) == 1 for v in pairs):
+        for k, finer in enumerate(("#,##0.0", "#,##0.00", "#,##0.000")):                                # 162.5 to 163.2 is no range from 163 to 163
+            if not own_fmt and _places(fmt) <= k and any(v and v[0] != v[1] and len({math.floor(x * 10 ** k + 0.5) for x in v}) == 1 for v in pairs):
                 fmt = finer
-        say = fmt.format if "{" in fmt else lambda v: _say(_finer(fmt, v), v)
+        say = _writer(fmt) if "{" in fmt else lambda v: _say(_finer(fmt, v), v)
         arab = bool(re.search(r"[\u0600-\u06ff]", str(what)))
         names = _names_in_lines(names, 0.4 * box.w - 0.15)
         said = [f"{what}{'، ' if arab else ', '}{x}" for x in (("الأعلى", "الأدنى") if arab else ("high", "low"))]
@@ -3254,7 +3288,7 @@ class Page:
                 group._element.getparent().remove(group._element)
             lines.clear()
             ring, gap = _ring() / 72, 0.1
-            words = {n: f"{n} {say(v)}" for n, v in limits.items()}
+            words = {n: _name_and_figure(n, say(v)) for n, v in limits.items()}
             more = {n: 1.15 * ring * sum(1 for _, j, i in dots if j is None and i == 1 + k) for k, n in enumerate(limits)}
             size = {n: _wide(w, LABEL, True) + 0.05 + more[n] for n, w in words.items()}
             over = max(_high(LABEL), ring if any(more.values()) else 0) + 0.06 if limits else 0.05
@@ -3731,18 +3765,20 @@ class Page:
             form.line.width = Pt(outline or 0.75)
             form.line.color.theme_color = INK
 
-    def _bar_end(self, bars, k, stacked, j, i, say, over, lying=False):
-        """(place among the names, place among the bars or None, where the bar or stack ends, the figure that stands there, its side: 1 or -1)."""
+    def _bar_end(self, bars, k, stacked, j, i, say, tops, lying=False, others=()):
+        """(place among the names, place among the bars or None, where the bar or stack ends, the figure that stands there, its side: 1 or -1,
+        and 0 for the line of a limit over standing bars). tops: the total over each stack. others: the columns that have a mark of their own."""
+        if i is not None and i >= k and lying:               # a limit across lying bars: beside its name
+            return len(bars[i]) - 1, i, bars[i][0], "", 1
+        if i is not None and i >= k:                         # a limit over standing ones: on its line, in the column whose end is farthest from it
+            highest = [sum(v for v in c if v and v > 0) if stacked else max(v or 0 for v in c) for c in zip(*bars[:k])]
+            return max(range(len(highest)), key=lambda x: (abs(highest[x] - bars[i][0]) * (0.5 if x in others else 1), x)), None, bars[i][0], "", 0
         if j is None:                                        # a whole series: at its last bar
             j = max(x for x, v in enumerate(bars[i]) if v is not None)
         here = [vs[j] or 0 for vs in bars[:k]]
-        if i is not None and i >= k and lying:               # a limit across lying bars: at its own line
-            return j, i, bars[i][j], "", 1
-        if i is not None and i >= k:                         # a limit
-            return j, None, max([bars[i][j], *here]), "", 1
         if stacked:
             up, down = sum(v for v in here if v > 0), sum(v for v in here if v < 0)
-            return (j, i, up, say(up) if over else "", 1) if up or not down else (j, i, down, "", -1)
+            return (j, i, up, "" if tops[j] is None else say(tops[j]), 1) if up or not down else (j, i, down, "", -1)
         v = here[i] if i is not None else max(here, key=abs)
         return j, i, v, say(v), -1 if v < 0 else 1
 
@@ -3889,7 +3925,12 @@ class Page:
         def place(b):
             _, tall = self._plot_size(ch, names, b)
             there, held = {}, [(v, label, 1) for v in tops] + [(v, label, -1) for v in feet if v < 0] + [(v, 0.1, 1 if v > 0 else -1) for v in limits]
-            for n, (j, _, end, figure, side) in zip(numbers, ends):
+            for n, (j, _, end, figure, side) in sorted(zip(numbers, ends), key=lambda x: not x[1][-1]):
+                if not side:                                         # over the line, or on it where a bar stands behind it
+                    clear = tops[j] < end
+                    there[n] = ((j, 1), end, (0.05 + 0.55 * ring) * clear)
+                    held.append((end, 1.15 * ring, 1))
+                    continue
                 top = max(end, tops[j]) if side > 0 else min(end, feet[j])                        # over the whole group: it stands in its middle
                 off = (label if figure else 0.05) + 0.55 * ring + 1.15 * ring * sum(1 for m, *_ in there.values() if m == (j, side))
                 there[n] = ((j, side), top, off)
@@ -4032,10 +4073,12 @@ class Page:
             low, high = _hold(held, wide)
             _pin(ch, left / b.w, (key + 0.05) / b.h, wide / b.w, tall / b.h)
             ch.value_axis.minimum_scale, ch.value_axis.maximum_scale = low, high
+            rings = []                                       # (how far from the left, how far down) of each circle
             for n, ((j, i, side), end, off) in there.items():
                 x = b.x + left + (end - low) / (high - low) * wide + side * off
                 inner = 0.5 if i is None else thick * (gap / 200 + 1.05 * i + 0.5)
                 y = b.y + key + 0.05 + tall * (j + inner) / rows
+                rings.append((x - b.x, y - b.y - key - 0.05))
                 _place(dots[n], Box(x - ring / 2, y - ring / 2, ring, ring))
                 _type(dots[n], round(11 * ring * 72 / 17))
             for group in lines:
@@ -4060,15 +4103,18 @@ class Page:
                     need, foot = _wide(say(v), LABEL), sum(vs[j] or 0 for vs in bars[:i] if (vs[j] or 0) * v > 0)
                     mid = at(foot + v / 2) if stacked else at(v) + (-1 if v < 0 else 1) * (need / 2 + 0.07)
                     if abs(c - mid) < need / 2 + 0.05:
-                        cuts.append(tall * (j + (0.5 if stacked else thick * (gap / 200 + 1.05 * i + 0.5))) / rows)
+                        cuts.append((tall * (j + (0.5 if stacked else thick * (gap / 200 + 1.05 * i + 0.5))) / rows, 0.6 * _high(LABEL)))
+                for dot_at, dot_y in rings:               # and for each circle
+                    if abs(c - dot_at) < ring / 2 + 0.03:
+                        cuts.append((dot_y, ring / 2 + 0.03))
                 group, foot = self.slide.shapes.add_group_shape(), 0.0
                 group.name = f"{n} line"
                 part.shapes.append(group)
                 lines.append(group)
-                for end, cut in [*((y - 0.6 * _high(LABEL), y) for y in sorted(cuts)), (tall, tall)]:
-                    if end - foot > 0.02:
-                        _hairline(group.shapes, b.x + c, b.y + key + 0.05 + foot, b.x + c, b.y + key + 0.05 + end, True)
-                    foot = cut + 0.6 * _high(LABEL)
+                for top, bottom in sorted((y - half, y + half) for y, half in [*cuts, (tall + 1, 1)]):
+                    if top - foot > 0.02:
+                        _hairline(group.shapes, b.x + c, b.y + key + 0.05 + foot, b.x + c, b.y + key + 0.05 + top, True)
+                    foot = max(foot, bottom)
                 named = size[n] - (1.15 * ring if of[n] is not None else 0)
                 self._tag(group.shapes, Box(b.x + to - size[n] / 2, b.y + tag, named, _high(LABEL)), n, True).name = "Limit"
                 group._element.recalculate_extents()
@@ -4089,7 +4135,7 @@ class Page:
         typed = max(len(f"{float(st[1]):.10g}".partition(".")[2]) for st in steps)
         off = max(1.6 * 10 ** -typed if typed < 2 else 0, 0.051 * max(1, 10 ** (len(str(int(max(abs(float(st[1])) for st in steps)))) - 3)))    # figures rounded before
         fmt = fmt or "{:,.%df}" % _places(_fits_all({"": [st[1] for st in steps]}))
-        say = fmt.format if "{" in fmt else lambda v: _say(fmt, v)              # "#,##0", as the other charts take it
+        say = _writer(fmt) if "{" in fmt else lambda v: _say(fmt, v)            # "#,##0", as the other charts take it
         spans, at, tiny = [], 0.0, len(steps) * math.ulp(sum(abs(float(st[1])) for st in steps))
         drawn = lambda x: x if abs(x) > tiny else 0.0                           # 0.3 - 0.1 - 0.2 leaves 0.00000000000000003, the computer's own rounding
         for i, st in enumerate(steps):
@@ -4152,7 +4198,8 @@ class Page:
         sets the ends of that axis. A third figure is the size of the dot: the title says what it stands for.
         mark: up to five names to bring out; with a panel on the page they get numbers, and the panel's points the same ones.
         corners: four names make a two-by-two, from the top left as the page is seen, the top row first, in a right-to-left deck too:
-        ["Later", "Now", "Leave", "Refit"]. The one with most of the marked points is tinted.
+        ["Later", "Now", "Leave", "Refit"]. The one with most of the marked points is tinted. The lines between them stand in the middle
+        of each axis: at 5 on "Ease, 0 to 10", and at 6 when it says "Ease, 0 to 12".
         Of more than 25 points only the marked and the outermost ones say their names."""
         example = 'p.scatter(box, {"Leeds": (3, 0.6), "Hull": (7, 4.1)}, x="Ease, 0 to 10", y="Saving, EUR m")'
         title, x, y, corners, mark = (self._said(v) for v in (title, x, y, corners, mark))
@@ -5058,10 +5105,19 @@ def _say(fmt, v):
     return before + f"{v:{',' if ',' in fmt else ''}.{n}f}".replace("-", "\u2212") + re.sub(r"^[#0,.]*", "", after)
 
 
+def _writer(fmt):
+    """What "{:,.0f}" makes of a figure, with a half rounded up as the labels of a chart round it: 834.5 is 835 there and here."""
+    m = re.search(r"\{[^{}]*?(?:\.(\d+))?([f%])\}", fmt)
+    if not m:
+        return fmt.format
+    places = decimal.Decimal(1).scaleb(-(int(m[1] or 6) + 2 * (m[2] == "%")))
+    return lambda v: fmt.format(float(decimal.Decimal(repr(float(v))).quantize(places, decimal.ROUND_HALF_UP)) if math.isfinite(v) else v)
+
+
 def _limit(name, fmt, v):
     """The name of a limit with its figure, unless the name says it: "Hurdle 20%" and not "Hurdle 20% 20.0"."""
     own = [float(x.replace(",", "")) for x in re.findall(r"\d[\d,]*(?:\.\d+)?", str(name))]
-    return str(name) if any(abs(x - y) < 1e-6 for x in own for y in (v, v * 100)) else f"{name} {_say(fmt, v)}"
+    return str(name) if any(abs(x - y) < 1e-6 for x in own for y in (v, v * 100)) else _name_and_figure(str(name), _say(fmt, v))
 
 
 def _axis(lo, hi, fmt, low=None):
@@ -8882,7 +8938,7 @@ def _limit_seen(text, title, comma, k):
     if not said:
         return
     a, over = said[-1], _heading(title)
-    name = _heading(" ".join(_blank(level, [(a.start, a.end)]).split()))
+    name = _heading(" ".join(_blank(level, [(a.start, a.end)]).split()).rstrip(" :"))
     value, step, unit, cur = _priced(a.raw, a.step, a.unit, a.cur, a.scale, [name], [over], name.text)
     yield _Seen(name.words, over.words - name.words, name.text or text, level[a.start:a.end].strip(), value, a.raw, step, unit, cur, name.period or over.period, 0, 1000 + k, name.text)
 
