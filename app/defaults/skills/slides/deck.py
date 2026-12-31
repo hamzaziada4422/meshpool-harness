@@ -24,6 +24,7 @@ import re
 import tempfile
 from dataclasses import dataclass, field, replace
 from fractions import Fraction
+from types import SimpleNamespace
 
 from lxml import etree
 from pptx import Presentation
@@ -3412,6 +3413,326 @@ class Page:
                 now = places
         return tell
 
+    # --------------------------------------------------------------------------------------------------- a plan
+    def plan(self, box, streams, gates=(), title=""):
+        """Who does what from when to when: {"Sites": [("Move the stock", "Jan", "Mar", "Ada"), ..], "People": [..]}, a task with its start, its
+        end and its owner, 14 tasks at most. Dates as people write them: "12 May", "March 2027", "Q3", "end of June", "2028", or counted from the
+        start: "Week 5". An end counts to its last day. Days are drawn in weeks; long plans in months, quarters or years.
+        gates: dates on which somebody decides, [("Apr", "Board decides on the hall")]. What starts after the last gate is grey: it is not
+        decided yet. A third item is the date the gate had before, ("Jul", "Hull runs alone", "May"): its old place is drawn hollow
+        and its name says when that was."""
+        if not isinstance(box, Box):
+            raise TypeError("the first thing to give is the box to draw in: p.body, or one from p.body.cols(3, 2) or p.body.rows(1, 2)")
+        example = 'p.plan(box, {"Sites": [("Move the stock", "Jan", "Mar", "Ada")]}, gates=[("Apr", "Board decides")])'
+        title, items = self._said(title), []
+        try:
+            given = list(dict(streams).items())
+        except (TypeError, ValueError):
+            given = []
+        if not given:
+            raise ValueError(f"p.plan() takes the tasks of each workstream by its name: {example}")
+        for stream, tasks in given:
+            if not isinstance(tasks, (tuple, list)) or not tasks or not all(isinstance(t, (tuple, list)) and 3 <= len(t) <= 4 and str(t[0] or "").strip() for t in tasks):
+                raise ValueError(f'p.plan(), "{_one_line(stream)}": a workstream is a list of tasks, each with its start, its end and its owner: {example}')
+            items += [["" if x is None else str(x).strip() for x in self._said([str(stream), *t, ""][:5])] for t in tasks]
+        gates = [gates] if gates and isinstance(gates, (tuple, list)) and isinstance(gates[0], str) else list(gates or ())
+        if not all(isinstance(g, (tuple, list)) and 2 <= len(g) <= 3 and str(g[1] or "").strip() for g in gates):
+            raise ValueError(f"p.plan(): a gate is a date and what happens then: {example}")
+        gates = [["" if x is None else str(x).strip() for x in self._said(list(g))] for g in gates]
+        self.made.append(("plan", box, {"title": title, "items": items, "gates": gates}))
+        what = f"the plan {_one_line(title or items[0][0])[:40]!r}"
+        times, stones, unit, years, wrong = _plan_dates([(t, a, b) for _, t, a, b, _ in items], [(g[1], g[0], g[2] if len(g) > 2 else "") for g in gates])
+        if wrong:
+            arabic = any(_ARABIC.search(x) for it in items for x in it[2:4])
+            wrong = "; ".join(wrong[:3]) + (f"; and {len(wrong) - 3} more" if len(wrong) > 3 else "") + ". Dates are written like " + (
+                '"12 مايو", "مارس 2027", "الربع الثالث" or "الأسبوع 5"' if arabic else '"12 May", "March 2027", "Q3" or "Week 5"')
+            if not any(times):
+                raise ValueError(f"p.plan(): {wrong}")
+            self.fault(f"{what}: {wrong}")
+        self._plan_remarks(what, items, times, stones, unit, years)
+        self._draw_plan(box, title, what, items, times, [(g[1], *s, g[-1]) for g, s in zip(gates, stones) if s], unit, years)
+
+    def _plan_remarks(self, what, items, times, stones, unit, years):
+        """What a reader of the plan would ask."""
+        if len(items) > 14:
+            self.fault(f"{what} has {len(items)} tasks, and a page holds 14: one line for each piece of work, or one page for each workstream")
+        if len(items) < 3:
+            self._remark(f'{what} has {"one task" if len(items) == 1 else "two tasks"}, which is little for a plan: p.steps(box, ("12 May", "Call the bank", "CFO"), ..) says it in less room')
+        alone = [_one_line(it[1]) for it in items if not it[4]]
+        if alone:
+            self._remark(f"{what} names no owner for {'any task' if len(alone) == len(items) else _some(alone)}: say who does it")
+        if not years and unit[:3] != "in ":                      # "Nov" and then "Jan", with no year, stand in the wrong order
+            taken = sorted([t for t in times if t] + [s[0] for s in stones if s])
+            end, holes = 0, []
+            for lo, hi in taken:
+                if end and lo - end > 120:
+                    holes.append(end)
+                end = max(end, hi)
+            if any(times[0] and times[0][0] >= h for h in holes):
+                self._remark(f"nothing happens for months in the middle of {what}, and its first task stands after that: if it runs over new year, "
+                             'give the dates their year, such as "Nov 2026" and "Jan 2027"')
+
+    def _draw_plan(self, box, title, what, items, times, stones, unit, years):
+        """A real table of the tasks and, over it, a group of bars and a group of gates. The rows are given the height that their words need and
+        no word is left to wrap by itself: shapes over a table stay behind when a row grows. From right to left the columns are turned here,
+        and the table is not told so, since programs differ in what they turn themselves."""
+        streams = [(k, len(list(g))) for k, g in itertools.groupby(it[0] for it in items)]
+        page_title = self.slide.shapes.title.text_frame.text if self.slide.shapes.title is not None else ""
+        tongue = _kit_tongue(self.deck, page_title or title, " ".join(x for it in items for x in it[:2]))
+        dates = [x for it in items for x in it[2:4]]
+        letters = {w for x in dates for w in re.findall(r"[^\W\d_]{3,}", x.casefold())} & set(_plan_months())
+        tongue = next((t for t in (tongue, *_PLAN_MONTHS) if all(any(m.startswith(w) for m in _PLAN_MONTHS[t].split()) for w in letters)), tongue)       # the months as the writer wrote them
+        heads, owned = _PLAN_HEADS[tongue], any(it[4] for it in items)
+        own_digits = any(re.search(r"[٠-٩]", x) for x in dates)
+        pad, rtl, n = 0.5 * GAP, box.rtl, len(items)
+        rows = [[it[1], *([it[4] or "\u2013"] if owned else [])] for it in items]
+        first = 1 + len(rows[0])                                 # the first column of the time
+
+        def widths(size):
+            """The columns of words at this size and the task or owner that is too long for one line, with the letters it has too many."""
+            each = [max(_wide(heads[c + 1], LABEL), *(_wide(_plain(r[c]), size) * 1.02 for r in rows)) + 0.04 for c in range(first - 1)]
+            whole = max(_wide(heads[0], LABEL), *(_wide(_plain(s), size, True) for s, _ in streams)) + 0.04
+            word = max(_wide(w, size, True) for s, _ in streams for w in _plain(s).split() or [""]) + 0.04
+            room = 0.55 * box.w - pad * first
+            free, most, long = room - sum(each), max(0.3 * box.w, 0.217 * size), None              # most: a longer task leaves no plan beside it
+            if free < word or each[0] > most:
+                c = 1 if owned and each[0] <= most and each[1] > max(0.1 * size, 0.6 * each[0]) else 0
+                each[c] = max(0.5, min(each[c] - max(0.0, word - free), math.inf if c else most))
+                text = max((_plain(r[c]) for r in rows), key=lambda t: _wide(t, size))
+                left = next((k for k in range(len(text), 0, -1) if _wide(text[:k], size) * 1.02 + 0.04 <= each[c]), 0)
+                long, free = (text, len(text) - left), max(word, room - sum(each))
+            stream, line = min(whole, max(word, 0.09 * size)), _high(size)
+            while stream < min(whole, free) and any(_lines(s, size, stream, True) * line + 0.3 * line > k * 1.3 * line for s, k in streams):
+                stream = min(whole, free, stream + 0.1)          # a name takes a second line only where its rows have the room
+            return [stream, *each], long
+
+        def layout(size):
+            cols, long = widths(size)
+            f = SimpleNamespace(size=size, cols=cols, long=long, line=_high(size), left=sum(cols) + pad * first)
+            f.low = max(1.3 * f.line, *((_lines(s, size, cols[0], True) + 0.3) * f.line / k for s, k in streams),
+                        *((_lines(x, size, w) + 0.3) * f.line for r in rows for x, w in zip(r, cols[1:])))
+            f.tall = max(f.low, 2.4 * f.line)
+            return f
+        ways = [layout(s) for s in (TABLE, TABLE_MID, TABLE_MIN)]
+        good = [f for f in ways if not f.long and f.low <= 2 * f.line]
+        ways = [next((g for g in good if g.size <= f.size), ways[-1]) for f in ways]
+        if ways[-1].long:
+            text, over = ways[-1].long
+            self.fault(f'{what}: "{_one_line(text)}" is {over} letters too long for its line at {TABLE_MIN} points, so shorten it by that much')
+        times_known = [t for t in times if t] + [t for _, new, old, _ in stones for t in (new, old) if t]
+        low, high = min(a for a, _ in times_known), max(b for _, b in times_known)
+        least = box.w - max(f.left for f in ways)
+
+        def heads_fit(names, wide):
+            """(size, lines) at which the names of the columns fit, all of them on one line or all on two, None when they don't."""
+            return next(((s, k) for s in (LABEL, SOURCE) for k in (1, 2)
+                         if all(_wide(w, s) <= wide - 0.04 for x in names for w in (x.split(" ") if k > 1 else [x]))), None)
+
+        def tried(u):
+            at = _plan_periods(u, low, high)
+            names, over = _plan_names(u, at, tongue, [y for y in years if len(years) > 1 or str(y) not in _level(title)])
+            return at, names, over, len(names) <= 16 and heads_fit(names, least / len(names))
+        way = [f"{k} {unit}" for k in (1, 2, 4, 13, 26, 52)] if unit[:3] == "in " else ["day", "week", "month", "quarter", *(["year", "2 year", "5 year", "10 year", "20 year"] if years else [])]          # nobody named a year: none is shown
+        at = 0 if unit[:3] == "in " else way.index({"day": "week", "half": "quarter"}.get(unit, unit))
+        fine = {i: tried(way[i]) for i in range(len(way)) if i >= at or (high - low) < 800}
+        pick = next((i for i in range(at, len(way)) if fine[i][3]), len(way) - 1)
+        if len(fine[pick][1]) < 4:                               # few long columns say less than some short ones
+            pick = next((i for i in range(pick - 1, -1, -1) if i in fine and len(fine[i][1]) >= 4 and fine[i][3]), pick)
+        edges, names, over, fit = fine[pick]
+        type_, deep = fit or (SOURCE, 1)
+        names = [x.replace(" ", "\n") for x in names] if deep > 1 else names
+        if not fit:
+            names = [""] * len(names) if len(names) > 40 else names
+            self.fault(f"{what} is too narrow for the names of its {len(names)} columns: give it the whole width")
+        if own_digits:
+            digits = str.maketrans("0123456789", "٠١٢٣٤٥٦٧٨٩")
+            names, over = [x.translate(digits) for x in names], [(x.translate(digits), i, k) for x, i, k in over]
+        count = len(names)
+
+        def place(t, f):
+            """How far a moment lies from the side the lines start from."""
+            i = max(0, min(count - 1, bisect.bisect_right(edges, t) - 1))
+            return f.left + (box.w - f.left) / count * (i + (t - edges[i]) / (edges[i + 1] - edges[i]))
+        # gates on one day share a diamond
+        gates = {}
+        for words, new, old, was in sorted(stones, key=lambda s: s[1][1]):
+            held, moved = gates.setdefault(new[1], [[], []]), old and old[1] != new[1]
+            held[0].append(f"{words} ({_PLAN_WAS[tongue]} {was})" if moved else words)
+            held[1] += [old[1]] if moved else []
+        gates = [((", " if tongue != "ar" else "، ").join(words), day, olds) for day, (words, olds) in gates.items()]
+        stone = 1.3 * LABEL / 72
+        for f in {id(f): f for f in ways}.values():
+            f.wide = (box.w - f.left) / count
+            f.heads = [_high(type_) + 0.06] * bool(over) + [max(_high(LABEL), deep * _high(type_)) + 0.06]
+            f.xs = [place(day, f) for _, day, _ in gates]
+            beside = title and gates and _lines(title, HEAD, f.left - pad, True) <= 2
+            f.names = _names_over(f.xs, [g[0] for g in gates], f.left if beside else 0.0, box.w, LABEL)
+            f.beside, f.crowded = beside, f.names is None
+            if f.crowded:
+                f.names = [(max(0.0, min(x - 0.6, box.w - 1.2)), 1.2, _lines(g[0], LABEL, 1.2, True), i % 3) for i, (x, g) in enumerate(zip(f.xs, gates))]
+            f.level = max((k for _, _, k, _ in f.names), default=0) * _high(LABEL) + 0.05
+            f.band = f.level * (1 + max(level for *_, level in f.names)) + stone + 0.05 if gates else 0.0
+            said = [(f.left + (i + 0.5) * f.wide, max(_wide(w, type_) for w in x.split("\n")) / 2) for i, x in enumerate(names)] + [(f.left + i * f.wide + 0.03 + w / 2, w / 2) for x, i, _ in over for w in [_wide(x, type_, True)]]
+            f.under = any(abs(x - mid) < half + 0.05 for x in f.xs for mid, half in said)          # a line through the name of a month: all begin under the names
+        if gates and ways[-1].crowded:
+            self.fault(f"{what}: there is no room for the names of its {len(gates)} gates: shorten them, or leave out the smaller ones")
+        two = 1 + bool(over)
+        last = max((day for _, day, _ in gates), default=None)
+        later = [last is not None and t is not None and t[0] >= last for t in times]
+        if all(z for z, t in zip(later, times) if t):            # grey tells one thing from another, and here there is only one
+            later = [False] * n
+
+        def x_of(a, w):
+            return box.x + (box.w - a - w if rtl else a)
+
+        def column(c):
+            return first + count - 1 - c if rtl else c
+        f = ways[0]
+        drawn, ground = [], None
+        if len(gates) > 1:
+            ground = self._plain_shape(MSO_SHAPE.RECTANGLE, Box(box.x, box.y, 1, 1), TINT, "Between the gates")          # behind the table
+            drawn.append(ground)
+        narrow = min((g.left - pad for g in ways if g.beside), default=box.w)
+        said, top, head_at = self._head(Box(x_of(0, narrow), box.y, narrow, box.h, rtl), title)
+        soft = self.deck._reads(TC.ACCENT_6)
+        gf = self.slide.shapes.add_table(two + n, first + count, Inches(box.x), Inches(box.y), Inches(box.w), Inches(1))
+        gf.name, t = "Plan", gf.table
+        gf._element.nvGraphicFramePr.cNvPr.set("descr", (f"{title or 'Plan'}. " + "; ".join(f"{_one_line(task)}: {a} \u2013 {b}{', ' * bool(who)}{who}" for _, task, a, b, who in items)
+                                                         + "".join(f"; {g[0]}: {g[1]}" for g in self.made[-1][2]["gates"]))[:900])
+        pr = t._tbl.tblPr
+        pr.set("firstRow", "1")
+        pr.set("bandRow", "0")
+        pr.find(qn("a:tableStyleId")).text = "{2D5ABB26-0587-4C30-8999-92F81FD0307C}"
+        starts = list(itertools.accumulate((k for _, k in streams), initial=0))
+        sized = []                                               # the words that follow the size of the page
+
+        def write(i, c, text, size, color=INK, bold=False, align=None, anchor=MSO_ANCHOR.MIDDLE):
+            cell = t.cell(i, column(c))
+            inner = (0, pad) if c < first else (0, 0)
+            cell.margin_left, cell.margin_right = map(Inches, inner[::-1] if rtl else inner)
+            cell.margin_top = cell.margin_bottom = Inches(0.02)
+            cell.vertical_anchor = anchor
+            par = cell.text_frame.paragraphs[0]
+            if text:
+                for k, line in enumerate(text.split("\n")):
+                    if k:
+                        par.add_line_break()
+                    _fill(par, line, size, color, bold)
+                self._side(par, align)
+            for end in par._p.findall(qn("a:endParaRPr")):       # an empty cell is as high as its size of type
+                par._p.remove(end)
+            etree.SubElement(par._p, qn("a:endParaRPr")).set("sz", str(int(min(size, LABEL) * 100)))
+            return cell
+        for i in range(two + n):
+            for c in range(first + count):
+                if i == two - 1:
+                    write(i, c, heads[c] if c < first else names[c - first], LABEL if c < first else type_, soft, align=None if c < first else PP_ALIGN.CENTER, anchor=MSO_ANCHOR.BOTTOM)
+                elif i < two:
+                    write(i, c, "", type_, anchor=MSO_ANCHOR.BOTTOM)
+                else:
+                    sized += [write(i, c, rows[i - two][c - 1], f.size, INK if c == 1 else soft)] if 0 < c < first else []
+                    if c >= first:
+                        write(i, c, "", type_)
+                if i == two - 1:
+                    _rule(t.cell(i, column(c)), "a:lnB", 12700, "tx1")
+                elif i >= two and i - two + 1 in starts:
+                    _rule(t.cell(i, column(c)), "a:lnB", 6350, "accent3")
+        if two > 1:
+            for x, i, k in over:
+                cell = write(0, first + i, x, type_, soft, True, anchor=MSO_ANCHOR.BOTTOM)
+                cell.margin_left, cell.margin_right = (0, Inches(0.03)) if rtl else (Inches(0.03), 0)
+                if k > 1:
+                    t.cell(0, column(first + i)).merge(t.cell(0, column(first + i + k - 1)))
+        firsts = []
+        for (name, k), i in zip(streams, starts):
+            firsts.append(write(two + i, 0, name, f.size, bold=True, anchor=MSO_ANCHOR.TOP))
+            for j in range(1, k):
+                write(two + i + j, 0, "", f.size)
+            if k > 1:
+                firsts[-1].merge(t.cell(two + i + k - 1, column(0)))
+                _rule(firsts[-1], "a:lnB", 6350, "accent3")      # LibreOffice takes the line of a joined cell from its first one
+
+        def group(name):
+            g = self.slide.shapes.add_group_shape()
+            g.name = name
+            drawn.append(g)
+            return g
+
+        def solid(shapes, kind, name, color):
+            sh = shapes.add_shape(kind, 0, 0, 1, 1)
+            sh._element.remove(sh._element.find(qn("p:style")))  # no shadow and no outline from the theme
+            sh.name = name
+            sh.line.fill.background()
+            self._paint(sh, color)
+            return sh
+        tasks = group("Bars") if any(times) else None
+        bars = [(i, solid(tasks.shapes, MSO_SHAPE.RECTANGLE, f"Bar, {_one_line(items[i][1])}"[:80], MUTED if later[i] else MAIN)) for i, span in enumerate(times) if span]
+        signs = []
+        if gates:
+            above = group("Gates")
+            for words, _, olds in gates:
+                moved = [(_hairline(above.shapes, 0, 0, 1, 0), solid(above.shapes, MSO_SHAPE.DIAMOND, "Gate before", PAPER)) for _ in olds]
+                for path, hollow in moved:
+                    path.line.color.theme_color = hollow.line.color.theme_color = DARK
+                    hollow.line.width = Pt(1.25)
+                hang, line = _hairline(above.shapes, 0, 0, 0, 1), _hairline(above.shapes, 0, 0, 0, 1, dashed=True)
+                line.line.width = Pt(1.25)
+                hang.line.color.theme_color = INK
+                signs.append((moved, hang, line, solid(above.shapes, MSO_SHAPE.DIAMOND, "Gate", DARK), self._tag(above.shapes, Box(0, 0, 1, 1), words, True)))
+
+        def over_table(f, step):
+            return max(top(step), f.band) if f.beside else top(step) + f.band
+
+        def high(step):
+            f = ways[step]
+            return over_table(f, step) + sum(f.heads) + n * f.low
+
+        def most(step):
+            f = ways[step]
+            return over_table(f, step) + sum(f.heads) + n * f.tall
+
+        def put(step, y, h):
+            f = ways[step]
+            start = y + over_table(f, step)
+            row = max(f.low, min(f.tall, (h - (start - y) - sum(f.heads)) / n))
+            foot, body = start + sum(f.heads) + n * row, start + sum(f.heads)
+            head_at(step, y)
+            for c in range(first + count):
+                t.columns[column(c)].width = Inches(f.cols[c] + pad if c < first else f.wide)
+            for i, tall in enumerate([*f.heads, *[row] * n]):
+                t.rows[i].height = Inches(tall)
+            for cell in [*sized, *firsts]:
+                for run in cell.text_frame.paragraphs[0].runs:
+                    run.font.size = Pt(f.size)
+            for cell, (name, k) in zip(firsts, streams):         # its first line stands level with its first task
+                cell.margin_top = Inches(max(0.02, min((row - f.line) / 2, k * row - _lines(name, f.size, f.cols[0], True) * f.line - 0.03)))
+            gf.left, gf.top, gf.width, gf.height = (Inches(v) for v in (box.x, start, box.w, foot - start))
+            thick = 0.46 * row
+            for i, bar in bars:
+                a, b = (place(v, f) for v in times[i])
+                a, b = (a + 0.01, b - 0.01) if b - a > 0.08 else (max(f.left, (a + b) / 2 - 0.04), min(box.w, (a + b) / 2 + 0.04))         # one that ends and one that begins don't touch
+                _place(bar, Box(x_of(a, b - a), body + (i + 0.5) * row - thick / 2, b - a, thick))
+            if ground is not None:
+                _place(ground, Box(x_of(f.xs[0], f.xs[-1] - f.xs[0]), body, f.xs[-1] - f.xs[0], foot - body))
+            mid = start - stone / 2 - 0.02
+            for (_, _, olds), (moved, hang, line, sign, tag), x, (left, wide, k, level) in zip(gates, signs, f.xs, f.names):
+                under = mid - stone / 2 - 0.02 - level * f.level
+                _place(sign, Box(x_of(x - stone / 2, stone), mid - stone / 2, stone, stone))
+                from_ = body if f.under else mid + stone / 2
+                _place(line, Box(x_of(x, 0), from_, 0, foot - from_))
+                _place(hang, Box(x_of(x, 0), under, 0, mid - stone / 2 - under if level else 0))
+                _place(tag, Box(x_of(left, wide), under - k * _high(LABEL), wide, k * _high(LABEL)))
+                for day, (path, hollow) in zip(olds, moved):
+                    was = place(day, f)
+                    _place(hollow, Box(x_of(was - stone / 2, stone), mid - stone / 2, stone, stone))
+                    cut = any(min(was, x) < other < max(was, x) for other in f.xs)              # it would seem to lead to the gate between
+                    _place(path, Box(x_of(min(was, x), 0 if cut else abs(was - x)), mid, 0 if cut else abs(was - x), 0))
+            for g in drawn:
+                if g is not ground:
+                    g._element.recalculate_extents()
+            return foot - y
+        self._add(what, box, [*said, gf, *drawn], high, put, most)
+
     def _said(self, words):
         """A text, or a list or tuple of them, with each {name} written as its figure. What is no text stays what it is."""
         if isinstance(words, (list, tuple)):
@@ -4050,6 +4371,293 @@ def _side_by_side(spots, low, high):
             out.append(at + size / 2)
             at += size
     return out
+
+
+# --------------------------------------------------------------------------------------------------- the dates of a plan
+_PLAN_MONTHS = {"en": "january february march april may june july august september october november december",
+              "fr": "janvier février mars avril mai juin juillet août septembre octobre novembre décembre",
+              "de": "januar februar märz april mai juni juli august september oktober november dezember",
+              "es": "enero febrero marzo abril mayo junio julio agosto septiembre octubre noviembre diciembre",
+              "ar": "يناير فبراير مارس أبريل مايو يونيو يوليو أغسطس سبتمبر أكتوبر نوفمبر ديسمبر"}
+_PLAN_FRENCH = "janv. févr. mars avr. mai juin juil. août sept. oct. nov. déc."
+_PLAN_HEADS = {"en": ("Workstream", "Task", "Owner"), "fr": ("Chantier", "Action", "Responsable"), "de": ("Bereich", "Aufgabe", "Zuständig"),
+               "es": ("Frente", "Tarea", "Responsable"), "ar": ("المسار", "العمل", "المسؤول")}
+_PLAN_WAS = {"en": "was", "fr": "avant :", "de": "vorher:", "es": "antes:", "ar": "سابقاً:"}          # the date of a gate that moved
+# A plan may count its time from its own start: "Week 5", "Month 3". The words for it, and what stands before the number over a column.
+_PLAN_COUNTS = {"day": (r"days?|d|jours?|j|tag|d[ií]a|يوم", {"en": "D", "fr": "J", "de": "T", "es": "D", "ar": "اليوم "}),
+                "week": (r"weeks?|wk|w|semaine|sem|s|kw|woche|semana|[أا]سبوع", {"en": "W", "fr": "S", "de": "W", "es": "S", "ar": "الأسبوع "}),
+                "month": (r"months?|m|mois|monat|mes|شهر", {"en": "M", "fr": "M", "de": "M", "es": "M", "ar": "الشهر "}),
+                "year": (r"years?|y|ann[ée]e|an|jahr|año|سنة|عام", {"en": "Y", "fr": "A", "de": "J", "es": "A", "ar": "السنة "})}
+_PLAN_ORDINALS = {w: i for i, ws in enumerate(("first premi[eè]re? erste[sr]? primer 1st 1er [أا]ول[ى]?", "second deuxi[eè]me zweite[sr]? segundo 2nd 2e ثاني[ة]?",
+                                          "third troisi[eè]me dritte[sr]? tercer 3rd 3e ثالث[ة]?", "fourth quatri[eè]me vierte[sr]? cuarto 4th 4e رابع[ة]?", "خامس[ة]?", "سادس[ة]?",
+                                          "سابع[ة]?", "ثامن[ة]?", "تاسع[ة]?", "عاشر[ة]?"), 1) for w in ws.split()}
+_PLAN_PARTS = [(r"(?:start|beginning|begin|d[eé]but|anfang|بداية|مطلع)", 0, 0), (r"(?:early|أوائل)", 0, 1 / 3), (r"(?:mid|middle|mi|mitte|منتصف|أواسط)", 1 / 3, 2 / 3),
+            (r"(?:late|أواخر)", 2 / 3, 1), (r"(?:end|fin|ende|نهاية)", 1, 1)]
+_PLAN_IDLE = re.compile(r"\b(?:by|until|till|on|from|the|in|of|le|la|du|de|d|des|am|bis|ab|im|del|في|من|حتى|قبل|سنة|عام|"
+                   r"mon|tues?|wed|thu(?:rs?)?|fri|sat|(?:mon|tues|wednes|thurs|fri|satur|sun)day|lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche|"
+                   r"(?:ال)?(?:[أا]حد|[إا]ثنين|ثلاثاء|[أا]ربعاء|خميس|جمعة|سبت))\b")
+_PLAN_UNITS = ("day", "week", "month", "quarter", "half", "year")
+
+
+def _plan_months():
+    """{the name of a month, whole or cut short, in the languages of the kit: its number}."""
+    out = {**_MONTH_NO, "janv": 1, "févr": 2, "fevr": 2, "juil": 7}
+    for names in _PLAN_MONTHS.values():
+        for i, name in enumerate(names.split(), 1):
+            out[name] = i
+            if not _ARABIC.search(name) and name[:3] != "jui":   # juin or juillet
+                out.setdefault(name[:3], i)
+    return out
+
+
+def _plan_span(year, month, count):
+    """(the first day, the day after the last) of so many months, as numbers of days."""
+    end = month - 1 + count
+    return dt.date(year, month, 1).toordinal(), dt.date(year + end // 12, end % 12 + 1, 1).toordinal()
+
+
+def _plan_date(text, day_last=False):
+    """(unit, year or None, span) of a date as people write it, where span(year) gives its first day and the day after its last one:
+    "12 May", "March 2027", "end of June", "Q3 2027", "2027-05-04", "الربع الأول". A unit "in week" is a place counted from the start of
+    the plan, "Week 5", and has no calendar. day_last: "May 27" is the day and not the year. ValueError says what is wrong with the text."""
+    told, months = f'"{_one_line(text)}"', _plan_months()
+    month = "|".join(sorted(map(re.escape, months), key=len, reverse=True))
+    s = " ".join(_level(text).replace("\u00a0", " ").casefold().split())
+
+    def day(y, m, d):
+        try:
+            first = dt.date(int(y), int(m), int(d)).toordinal()
+        except ValueError:
+            raise ValueError(f"{told} is a day that does not exist") from None
+        return first, first + 1
+    if re.search(r"(?<![^\W\d_])fy ?\d", s):                  # it can begin in any month
+        raise ValueError(f'{told} is a year of the accounts, and nothing says when it begins: write its months, such as "Apr 2027"')
+    if m := re.fullmatch(r"(\d{4})[-/.](\d\d?)(?:[-/.](\d\d?))?(?:[t ]\d\d:.*)?", s):
+        if not 1 <= int(m[2]) <= 12:
+            raise ValueError(f"{told} is a day that does not exist")
+        return ("day", int(m[1]), lambda y: day(y, m[2], m[3])) if m[3] else ("month", int(m[1]), lambda y: _plan_span(y, int(m[2]), 1))
+    if m := re.fullmatch(r"(\d\d?)([-/.])(\d\d?)\2(\d{4}|\d\d)", s):
+        a, b, y = int(m[1]), int(m[3]), int(_year4(m[4]))
+        if a <= 12 and b <= 12 and a != b and m[2] != ".":
+            raise ValueError(f"{told} can be the {a}th of the month or the {b}th, so write the month as a word")
+        return "day", y, lambda y: day(y, *((b, a) if b <= 12 else (a, b)))
+    if (m := re.fullmatch(r"(\d\d?)[-/.](\d{4})", s)) and 1 <= int(m[1]) <= 12:
+        return "month", int(m[2]), lambda y: _plan_span(y, int(m[1]), 1)
+    s = re.sub(r"(?<!\w)'(\d\d)(?!\d)", r"20\1", s)
+    s = re.sub(r"(?<=\d)(?:st|nd|rd|th|er|e)\b(?=\s+(?:of\s+|de\s+)?(?:" + month + r")\b)|(?<=\d)(?:st|nd|rd|th)$", "", s)
+    for word, n in _PLAN_ORDINALS.items():
+        s = re.sub(r"\b(?:ال)?" + word + r"\b", str(n), s)
+    s = " ".join(_PLAN_IDLE.sub(" ", re.sub(r"[-.,/'()]", " ", s)).split())
+    part = None
+    if (m := re.fullmatch(r"(?:w c|week commencing|week beginning|week) (?=.*(?:" + month + r"))(.*)", s)) or (m := re.fullmatch(r"(?:w c) (.*)", s)):
+        unit, year, span = _plan_date(m[1], day_last)
+        if unit == "day":
+            return "week", year, lambda y: (span(y)[0], span(y)[0] + 7)
+    for words, a, b in _PLAN_PARTS:
+        if m := re.fullmatch(words + r"\s+(.+)", s):
+            part, s = (a, b), m[1]
+            break
+    got, y4 = None, r"((?:19|20)\d\d)"
+    for unit, (words, _) in _PLAN_COUNTS.items():
+        if m := re.fullmatch(r"(?:ال)?(?:" + words + r")\s?(\d{1,3})", s):
+            n = int(m[1])
+            if n:
+                got = "in " + unit, None, lambda y: (n - 1, n)
+    s = re.sub(r"^شهر ", "", s)
+    if m := re.fullmatch(r"(?:(\d\d?) )?(" + month + r")(?: " + y4 + r"| (\d\d))?", s):
+        n, late = months[m[2]], m[4]
+        if late and not m[1] and int(late) < 32:                 # "May 27"
+            if int(late) > 23 and not day_last:
+                raise ValueError(f'{told} can be a day or a year: write "{late} {m[2].capitalize()}" or "{m[2].capitalize()} 20{late}"')
+            got = "day", None, lambda y: day(y, n, late)
+        else:
+            y = int(m[3]) if m[3] else 2000 + int(late) if late else None
+            got = ("day", y, lambda y: day(y, n, m[1])) if m[1] else ("month", y, lambda y: _plan_span(y, n, 1))
+    elif m := re.fullmatch(r"(" + month + r") (\d\d?) " + y4, s) or re.fullmatch(r"(" + month + r") (\d)", s):
+        got = "day", int(m[3]) if m.re.groups > 2 else None, lambda y: day(y, months[m[1]], m[2])
+    else:
+        for unit, words, count in (("quarter", r"q|t|quarter|trimestre|quartal|(?:ال)?ربع", 3), ("half", r"h|half|semestre|halbjahr|(?:ال)?نصف", 6)):
+            for form in (r"(?P<y>(?:20)?\d\d) (?:{0}) ?(?P<n>\d)", r"(?:{0}) ?(?P<n>\d)(?: (?P<y>(?:20)?\d\d))?", r"(?P<n>\d) ?(?:{0})(?: ?(?P<y>(?:20)?\d\d))?"):
+                if (m := re.fullmatch(form.format(words), s)) and 1 <= int(m["n"]) <= 12 // count and got is None:
+                    first = (int(m["n"]) - 1) * count + 1
+                    got = unit, int(_year4(m["y"])) if m["y"] else None, lambda y, count=count, first=first: _plan_span(y, first, count)
+        if got is None and (m := re.fullmatch(r"(?:cy ?)?" + y4, s)):
+            got = "year", int(_year4(m[1])), lambda y: _plan_span(y, 1, 12)
+    if got is None:
+        raise ValueError(f"{told} is no date that can be read" if s else "a date is missing")
+    if part is None:
+        return got
+    unit, year, whole = got
+    if unit[:3] == "in ":
+        return got                                               # "end of week 5" is in week 5
+
+    def piece(y):
+        lo, hi = whole(y)
+        a, b = (lo + math.floor(p * (hi - lo)) for p in part)
+        return (a, b) if a < b else (hi - 1, hi) if part[0] else (lo, lo + 1)
+    return unit, year, piece
+
+
+def _plan_dates(tasks, gates):
+    """The time of a plan. tasks: (name, start, end); gates: (name, when, where it was before or ""). Returns (one (first day, day after the
+    last) for each task, one (the same, that of the old place or None) for each gate, None where a date is wrong; the finest unit in use;
+    the years that were named; what is wrong). A date without a year takes it from the other end of its task or from the only year
+    that is named; where that leaves two ways, it is asked for."""
+    texts = [t for _, *two in [*tasks, *gates] for t in two if t]
+    days = any(re.fullmatch(r"(?i)[^\W\d]+\.? (?:0?[1-9]|1\d|2[0-3])(?:st|nd|rd|th)?", _level(t).strip()) for t in texts)
+    read, wrong = {}, []
+
+    def look(name, text):
+        try:
+            read.setdefault(text, _plan_date(text, days))
+            return read[text]
+        except ValueError as e:
+            wrong.append(f'"{_one_line(name)}": {e}')
+    rows = [(name, look(name, a), look(name, b)) for name, a, b in tasks]
+    stones = [(name, look(name, when), look(name, was) if was else None) for name, when, was in gates]
+    kinds = collections.Counter(d[0] if d[0][:3] == "in " else "date" for d in read.values())
+    main = kinds.most_common(1)[0][0] if kinds else "date"
+    years = sorted({d[1] for d in read.values() if d[1]})
+
+    def spans(d, near=()):
+        """The place of a date in each year that it can stand in."""
+        if d[0][:3] == "in ":
+            return [d[2](0)]
+        out, bad = [], None
+        for y in [d[1]] if d[1] else near or years or [2000]:    # no year at all: any one will do, and a leap year has all days
+            try:
+                out.append(d[2](y))
+            except ValueError as e:
+                bad = e
+        if not out:
+            raise bad
+        return out
+
+    def odd(name, *said):
+        """A plan counts its weeks or names its dates, not both."""
+        if any(d and (d[0] if d[0][:3] == "in " else "date") != main for d in said):
+            wrong.append(f'"{_one_line(name)}" is dated in another way than the rest: a whole plan counts, "Week 5", or names its dates, "12 May"')
+            return True
+        return any(d is None for d in said)
+    at = []
+    for name, a, b in rows:
+        at.append(None)
+        if odd(name, a, b):
+            continue
+        try:
+            firsts, lasts = spans(a, [b[1], b[1] - 1] if b[1] else ()), spans(b, [a[1], a[1] + 1] if a[1] else ())
+        except ValueError as e:
+            wrong.append(f'"{_one_line(name)}": {e}')
+            continue
+        ways = [(x[0], y[1]) for x in firsts for y in lasts if x[0] < y[1]]
+        if not (a[1] or b[1]) and len(ways) > 1:
+            ways = [w for w in ways if w[1] - w[0] < 366]
+        if a[1] or b[1]:
+            ways = sorted(ways, key=lambda w: w[1] - w[0])[:1]   # "Nov 2026" to "Jan": the next January
+        at[-1] = ways
+        if not ways:
+            wrong.append(f'"{_one_line(name)}" ends before it starts' + ("" if a[1] and b[1] or main != "date" else ': over new year, both dates need their year, such as "Nov 2026" and "Jan 2027"'))
+    sure = [w[0] for w in at if w and len(w) == 1]
+    low, high = min((a for a, _ in sure), default=-math.inf), max((b for _, b in sure), default=math.inf)
+
+    def settled(name, ways, first=None):
+        if len(ways) > 1:
+            ways = [w for w in ways if low <= w[0] and w[1] <= high] or ways
+        if len(ways) > 1:
+            wrong.append(f'"{_one_line(name)}": say the year, as the plan has more than one')
+        return ways[0] if len(ways) == 1 else None
+    at = [settled(rows[i][0], w) if w else None for i, w in enumerate(at)]
+    marks = []
+    for name, new, old in stones:
+        marks.append(None)
+        if new is None or odd(name, *([new, old] if old else [new])):
+            continue
+        try:
+            new, old = settled(name, spans(new)), old and settled(name, spans(old))
+        except ValueError as e:
+            wrong.append(f'"{_one_line(name)}": {e}')
+            continue
+        marks[-1] = new and (new, old)
+    units = [d[0] for d in read.values() if (d[0] if d[0][:3] == "in " else "date") == main]
+    return at, marks, min(units, key=lambda u: _PLAN_UNITS.index(u.removeprefix("in ")), default="month"), years, list(dict.fromkeys(wrong))
+
+
+def _plan_periods(unit, low, high):
+    """The edges of the columns that hold the time from low to high, one more than there are columns. unit: "week", "quarter", "2 years", or
+    "4 in week" for a plan that counts its weeks."""
+    count = int(unit.split()[0]) if unit[0].isdigit() else 1
+    name = unit.lstrip("0123456789 ")
+    if name[:3] == "in ":
+        at = [math.floor(low / count) * count]
+        while at[-1] < high - 1e-9:
+            at.append(at[-1] + count)
+        return at
+    if name in ("day", "week"):
+        step = 1 if name == "day" else 7
+        return [low + step * i for i in range(math.ceil((high - low) / step) + 1)]
+    months = {"month": 1, "quarter": 3}.get(name, 12 * count)
+    first = dt.date.fromordinal(low)
+    at = first.year * 12 + first.month - 1
+    at -= at % min(months, 12)
+    out = []
+    while not out or out[-1] < high:
+        out.append(dt.date(at // 12, at % 12 + 1, 1).toordinal())
+        at += months
+    return out
+
+
+def _plan_names(unit, at, tongue, years):
+    """([the name of each column], [(the year over a group of columns, its first column, how many)]). A bare number would be read as a figure, by
+    a person and by the check of the figures, so a week is "4 May" or "W5". years: those that the page has to name."""
+    count, name = int(unit.split()[0]) if unit[0].isdigit() else 1, unit.lstrip("0123456789 ")
+    if name[:3] == "in ":
+        letter = _PLAN_COUNTS[name[3:]][1][tongue]
+        return [letter + (str(int(a) + 1) if count == 1 else f"{int(a) + 1}\u2013{int(b)}") for a, b in zip(at, at[1:])], []
+    full, days = _PLAN_MONTHS[tongue].split(), [dt.date.fromordinal(a) for a in at[:-1]]
+    short = full if tongue == "ar" else _PLAN_FRENCH.split() if tongue == "fr" else [m[:3] if tongue == "es" else m[:3].capitalize() for m in full]
+    if name in ("day", "week"):
+        names = [f"{d.day} {short[d.month - 1]}" for d in days]
+    elif name == "month":
+        names = [short[d.month - 1] for d in days]
+    elif name == "quarter":
+        names = [("الربع الأول", "الربع الثاني", "الربع الثالث", "الربع الرابع")[d.month // 3] if tongue == "ar" else f"{'T' if tongue in ('fr', 'es') else 'Q'}{d.month // 3 + 1}" for d in days]
+    else:
+        return [str(d.year) if count == 1 else f"{d.year}\u2013{(d.year + count - 1) % 100:02d}" for d in days], []
+    over = [d.year for d in days]
+    return names, [(str(y), over.index(y), over.count(y)) for y in dict.fromkeys(over) if years]
+
+
+def _names_over(xs, texts, low, high, size):
+    """Where the names of points at xs stand over them, between low and high: [(left, width, lines, level)], level 0 right over the points. A
+    name on a higher level hangs on a line down to its point, which no other name may cut. None when there is no way."""
+    forms = []
+    for text in texts:
+        words, one = _plain(text).split(), _wide(_plain(text), size, True) + 0.04
+        two = min((max(_wide(" ".join(words[:i]), size, True), _wide(" ".join(words[i:]), size, True)) + 0.04 for i in range(1, len(words))), default=one)
+        forms.append([(one, 1)] if one < 0.09 * size or two > 0.95 * one else [(two, 2), (one, 1)])
+    ways, tried = [], 0
+    for x, form in zip(xs, forms):
+        ways.append([(left, w, n, level) for level in range(4) for w, n in form if w <= high - low
+                     for left in dict.fromkeys((max(low, min(x - w / 2, high - w)), x - 0.03, x + 0.03 - w)) if low - 0.001 <= left and left + w <= high + 0.001])
+
+    def free(i, a, j, b):
+        if a[3] == b[3]:
+            return a[0] + a[1] + 0.12 <= b[0] or b[0] + b[1] + 0.12 <= a[0]
+        (p, up), (_, down) = sorted(((i, a), (j, b)), key=lambda w: -w[1][3])
+        return not down[0] - 0.05 < xs[p] < down[0] + down[1] + 0.05
+
+    def put(done, top):
+        nonlocal tried
+        if len(done) == len(xs):
+            return done
+        for way in ways[len(done)]:
+            tried += 1
+            if tried > 20000:
+                return None
+            if way[3] <= top and all(free(len(done), way, j, b) for j, b in enumerate(done)) and (out := put([*done, way], top)):
+                return out
+        return None
+    return next(filter(None, (put([], top) for top in range(4))), None) if xs else []
 
 
 def _hairline(shapes, x, y, to_x, to_y, dashed=False):
