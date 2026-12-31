@@ -85,22 +85,35 @@ def _western(text: str) -> str:
     return re.sub(r"(?<=\d)[\u066c\u060c](?=\d{3}(?!\d))", ",", re.sub(r"(?<=\d)\u066b(?=\d)", ".", text))
 
 
+def _failed(agent, start: int) -> set:
+    """Which of _calls(agent, start) ended in an error and wrote nothing. A shell command may have written before it failed."""
+    from meshpool_harness.agent.check_guard import _SHELL
+    said = {m.get("tool_call_id"): str(m.get("content") or "") for m in agent.messages[start:] if m.get("role") == "tool"}
+    calls = [c for m in agent.messages[start:] if m.get("role") == "assistant" for c in m.get("tool_calls") or []]
+    return {k for k, c in enumerate(calls) if said.get(c.get("id"), "").startswith("ERROR")
+            and str((c.get("function") or {}).get("name") or "") not in _SHELL}
+
+
 def left_out(agent, g: dict) -> tuple[list, list]:
     """(quoted words, figures) of the message that no call of this turn holds and no result showed."""
     start = g.get("msg0", 0)
     calls = _calls(agent, start)
+    from meshpool_harness.agent import honesty
     from meshpool_harness.agent.core import PLAN_MCP, _changes_things
     changed = [n for n, a in calls if n.replace("-", "_") not in PLAN_MCP and _changes_things({"function": {"name": n, "arguments": a}})]
     if _off(agent) or not changed or not agent._turn_ask_is_own(g) or not _named(agent):
         return [], []
     ask = own(agent)
+    failed = _failed(agent, start)
     seen = []
-    for _, a in calls:
+    for k, (_, a) in enumerate(calls):
+        if k in failed:                                           # its words were asked for, not written
+            continue
         try:
             seen.append(json.dumps(json.loads(a), ensure_ascii=False).replace("\\n", " "))
         except ValueError:
             seen.append(a)
-    seen += [str(m.get("content") or "") for m in agent.messages[start:] if m.get("role") == "tool"]
+    seen += [str(m.get("content") or "") for m in agent.messages[start:] if m.get("role") == "tool" and not str(m.get("content") or "").startswith("ERROR")]
     text = _flat(" ".join(seen))
     words = [q.strip() for q in _QUOTED.findall(ask) if len(q.split()) > 1 and _flat(q) not in text]
     figures = []
@@ -109,7 +122,9 @@ def left_out(agent, g: dict) -> tuple[list, list]:
         for n in _named(agent):
             bare = re.sub(re.escape(n), " ", bare, flags=re.I)
         have = {x.rstrip(".,").replace(",", "") for x in re.findall(r"\d[\d.,]*", _western(text))}
-        bare = _QUOTED.sub(" ", bare)
+        values = {float(x) for x in have if x.count(".") < 2}
+        bare = _QUOTED.sub(" ", bare)                             # 26,90 and 1 234,50 stand in a cell as 26.9 and 1234.5:
+        written = [n.at for n in honesty._numbers(bare, keep_years=True) if honesty.fits(n, lambda x: {x.value, x.value / x.scale} & values)]
         for m in _FIGURE.finditer(_western(bare)):
             n = m.group().rstrip(".,")
             f = bare[m.start():m.start() + len(n)]                    # as the person wrote it
@@ -118,7 +133,8 @@ def left_out(agent, g: dict) -> tuple[list, list]:
                 share = f"{float(n) / 100:g}"
             except ValueError:
                 share = n
-            if n not in have and share not in have and f not in figures:
+            same = any(a <= m.start() < b for a, b in written)
+            if n not in have and share not in have and not same and f not in figures:
                 figures.append(f)
     return words, figures
 

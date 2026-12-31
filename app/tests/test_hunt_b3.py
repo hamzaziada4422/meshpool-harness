@@ -244,3 +244,47 @@ def test_a_name_that_fits_two_files_or_is_written_to_is_not_guessed(folder, tmp_
     outside = sheet(tmp_path / "private" / NFD("Gehälter.xlsx"), "secret")
     text, err = S.read_document(str(outside.parent / NFC("Gehälter.xlsx")))
     assert err and "secret" not in text
+
+
+# ----------------------------------------------------------------------- a folder without write rights, and a full disk
+
+@pytest.mark.parametrize("raw, plain", [
+    ("ERROR (tool call failed): Could not edit Preise.xlsx: PermissionError: [Errno 13] Permission denied: '/home/f/Nur lesen/.Preise.15769.1404.part.xlsx'",
+     "ERROR: meshpool can't write Preise.xlsx in the folder Nur lesen. Choose another folder, or change the permissions of this one, then try again."),
+    ("ERROR (tool call failed): PermissionError: [Errno 1] Operation not permitted: '/home/f/Nur lesen/.Preis.liste.docx.f50m1hkh.tmp'",
+     "ERROR: meshpool can't write Preis.liste.docx in the folder Nur lesen. Choose another folder, or change the permissions of this one, then try again."),
+    ("ERROR: PermissionError: [Errno 13] Permission denied: '/home/f/Nur lesen/.notes.md.12.34.tmp'",
+     "ERROR: meshpool can't write notes.md in the folder Nur lesen. Choose another folder, or change the permissions of this one, then try again."),
+    ("ERROR (tool call failed): Could not edit Preise.xlsx: OSError: [Errno 28] No space left on device",
+     "ERROR: The disk is full, so Preise.xlsx was not saved. Free some space, then try again."),
+    ("ERROR: OSError: [Errno 28] No space left on device", "ERROR: The disk is full. Free some space, then try again."),
+    ("ERROR (tool call failed): Could not edit Preise.xlsx: PermissionError: [Errno 13] Permission denied: '/home/f/Preise.xlsx'",
+     "ERROR: meshpool can't change Preise.xlsx. Check its permissions, or close the program that has it open, then try again."),
+    ("ERROR: PermissionError: [Errno 13] Permission denied: '/home/f/x.docx'",
+     "ERROR: meshpool is not allowed to open x.docx. Check its permissions, or close the program that has it open, then try again."),
+    ("ERROR (tool call failed): Could not edit a.xlsx: KeyError: 'Sheet9'", None), ("ERROR (tool call failed): no such tool", None),
+    ("KeyError: 'x'", None)])
+def test_a_file_that_could_not_be_written_is_named_in_plain_words(raw, plain):
+    from meshpool_harness.errors import tool_card
+    assert tool_card(raw + "\n[meshpool] More.") == (plain or raw) + "\n[meshpool] More."
+
+
+def left(tmp_path, ask: str, *steps: tuple[str, dict, str]) -> list:
+    sheet(tmp_path / "Preise.xlsx")
+    messages = [{"role": "user", "content": ask}]
+    for i, (tool, args, result) in enumerate(steps):
+        messages += [{"role": "assistant", "tool_calls": [{"id": f"c{i}", "function": {"name": tool, "arguments": json.dumps(args)}}]},
+                     {"role": "tool", "tool_call_id": f"c{i}", "content": result}]
+    agent = types.SimpleNamespace(root=str(tmp_path), messages=messages, plan=None, _user_said=[ask], _turn_ask_is_own=lambda g: True)
+    return WR.left_out(agent, {"msg0": 0})[1]
+
+
+@pytest.mark.parametrize("written, value", [("26,90", 26.9), ("26.90", 26.9), ("1.234,50", 1234.5), ("1 234,50", 1234.5)])
+def test_a_figure_of_a_call_that_failed_was_not_written(tmp_path, written, value):
+    ask = f"Setz in Preise.xlsx den Bergkäse auf {written}"
+    edit = ("mcp__meshpool-office__edit_office_file", {"path": "Preise.xlsx", "operations": [{"op": "set_cell", "cell": "B2", "value": value}]})
+    failed = (*edit, f"ERROR (tool call failed): Could not write {value}: OSError: [Errno 28] No space left on device")
+    assert left(tmp_path, ask, (*edit, "Changed Preise.xlsx.")) == []
+    assert "".join(left(tmp_path, ask, failed)).endswith(written[-5:])
+    assert left(tmp_path, ask, failed, (*edit, "Changed Preise.xlsx.")) == []
+    assert left(tmp_path, ask, ("bash", {"command": f"python set.py Preise.xlsx {value}"}, "ERROR: exit code 1")) == []
