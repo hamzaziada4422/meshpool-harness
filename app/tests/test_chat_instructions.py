@@ -207,6 +207,16 @@ def test_the_note_for_a_file_says_what_is_special_about_it():
     assert "ignore this note" in CHAT.file_note(["pdf"]) and CHAT.file_note([]) == ""
 
 
+def test_the_note_for_a_workbook_points_to_the_page_that_says_how_it_ends():
+    """One short pointer, for a result that rests on assumptions; every message that may ask for a workbook pays for it."""
+    note = CHAT.file_note(["spreadsheet"])
+    head = re.search(r'finance-work\.md[^.]*"([^"]+)"', note)[1]
+    assert f"\n## {head}\n" in CHAT.guides()["finance-work"].read_text(encoding="utf-8")
+    assert "rests on assumptions" in note and "excel_cases" not in note                      # a list is not sent there; the steps stand once
+    assert "read every column of their table" in note and "which rows were priced" in note
+    assert len(note) < 640, len(note)
+
+
 def test_a_chat_from_before_gets_the_new_instructions(talk):
     s = talk.start()
     s.agent.messages[0]["content"] = core._codex_prompt(lean=True)

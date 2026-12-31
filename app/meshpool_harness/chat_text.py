@@ -42,10 +42,11 @@ KIND = {
                      "a picture they want is made from it with convert_document."),
     "document": ("a Word document", ""),
     "spreadsheet": ("an Excel workbook",
-                    "Write it in one script with $TMPDIR/sheet.py, which gives tables their look; read its first 30 lines. "
-                    "Inputs in their own cells, every total a live formula, no number typed inside a formula. In a budget read every column of their table: what they own, give away or "
-                    "throw out is not bought, so it is not in the total; say which rows were priced. Then recalc_and_read when you have it. A checks sheet you made yourself does "
-                    "not replace meshpool's check."),
+                    "Write it in one script with $TMPDIR/sheet.py; read its first 30 lines. "
+                    "Inputs in their own cells, every total a live formula, no number typed inside a formula. In a budget read every column of their table: "
+                    "what they own, give away or throw out stays out of the total; say which rows were priced. Then recalc_and_read when you have it. "
+                    "A checks sheet of yours does not replace meshpool's check. Only a result that rests on assumptions also needs "
+                    "$TMPDIR/finance-work.md, \"How a workbook ends\"."),
     "pdf": ("a PDF", "Of a file that is there already (\"that as a PDF\"): convert_document on it, so it looks the same. "
                      "make_pdf is for a new text."),
 }
