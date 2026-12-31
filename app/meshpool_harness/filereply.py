@@ -686,6 +686,9 @@ _SAY = {
     "large": ("{f} is a large workbook, so after this change I looked for errors in its results and not at the logic of each formula. Ask me to audit it if you want that too.",
               "الملف «{f}» كبير، لذلك بحثت بعد هذا التعديل عن أخطاء في نتائجه ولم أراجع منطق كل معادلة. اطلب مني مراجعته كاملًا إن أردت ذلك أيضًا.",
               "{f} est un grand classeur : après cette modification, j'ai cherché des erreurs dans ses résultats, sans revoir la logique de chaque formule. Demandez-moi un audit si vous le souhaitez aussi."),
+    "late": ("{f} is a large workbook, and the time for looking through it ran out: I looked for errors in its results and at a part of its logic, not at the logic of each formula. Ask me to audit it if you want that too.",
+             "الملف «{f}» كبير، وانتهى الوقت المخصص لمراجعته: بحثت عن أخطاء في نتائجه وراجعت جزءًا من منطقه، لا منطق كل معادلة. اطلب مني مراجعته كاملًا إن أردت ذلك أيضًا.",
+             "{f} est un grand classeur, et le temps prévu pour le relire est écoulé : j'ai cherché des erreurs dans ses résultats et revu une partie de sa logique, pas celle de chaque formule. Demandez-moi un audit si vous le souhaitez aussi."),
     "seen": ("I could not look at how {f} turned out on this computer. Look through it before you send it.",
              "تعذّر عليّ رؤية شكل «{f}» على هذا الجهاز. ألقِ نظرة عليه قبل إرساله.",
              "Je n'ai pas pu voir le rendu de {f} sur cet ordinateur. Parcourez-le avant de l'envoyer."),
@@ -1067,7 +1070,7 @@ def problems(report: dict, lang: str = "en", said: str = "") -> str:
                 two = ("slides {} and {}", "الشريحتان {} و{}", "diapositives {} et {}") if m[2] else ("slide {}", "الشريحة {}", "diapositive {}")
                 where.setdefault(_BY_RULE[x["rule"]], []).append(two[i].format(*m.groups()))
         for u in f.get("unchecked") or []:                # a check of ours that broke (f["error"]) is in the log and the footer
-            kinds.append("large" if str(u).startswith("the logic of every formula") else "apart" if re.search(r"slides agree with each other|one value on every slide", str(u))
+            kinds.append(("late" if "time" in str(u) else "large") if str(u).startswith("the logic of every formula") else "apart" if re.search(r"slides agree with each other|one value on every slide", str(u))
                          else "calc" if re.search(r"(?i)recalcul|formula|values", str(u)) else "seen")
         if "opens" in kinds:                              # nothing else can be said of a file that does not open
             kinds = ["opens"]

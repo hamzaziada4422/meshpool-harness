@@ -147,8 +147,10 @@ class Logic(Parts, More, Meaning, Beside):
         down = {r for r in range(x.r - 4, x.r + 5) if W.case(b.row_name(x.sheet, r, x.c)[0])}
         return x.c in across and len(across) > 1 or x.r in down and len(down) > 1      # "Base pay" alone is no case
 
+    seconds: float | None = None                                   # what a caller who has somebody waiting gives it; else SECONDS
+
     def run(self) -> list:
-        began, self.left = time.monotonic(), 0
+        began, self.left, limit = time.monotonic(), 0, SECONDS if self.seconds is None else self.seconds
         for fn in (self.odd_one, self.lists, self.wrong_period, self.sums, self.stock_sums, self.rolls, self.interest, self.cases, self.weights, self.order,
                    self.sizes, self.scales, self.signs, self.ratios, self.valuation, self.short_periods,
                    self.links, self.groups, self.pairs, self.text_numbers, self.variances, self.solved, self.dead,
@@ -156,7 +158,7 @@ class Logic(Parts, More, Meaning, Beside):
                    self.balance_basis, self.dates, self.named_functions,
                    self.same_slip_in_a_run, self.one_year_adds_more, self.beside_unlike, self.shares_too_large, self.points_slipped, self.names_another_period,
                    self.hidden_sums, self.other_files, self.circles, self.stale, self.results):
-            if time.monotonic() - began > SECONDS:                 # said by examine(): what was not compared is named, never passed over
+            if time.monotonic() - began > limit:                 # said by examine(): what was not compared is named, never passed over
                 self.left += 1
                 continue
             n = len(self.out)

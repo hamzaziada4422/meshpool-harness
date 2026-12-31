@@ -1056,12 +1056,18 @@ class Seen:
 
 
 NOT_ASKED = "it was not asked for"
+SHORT = "the workbook is so large that the time for them ran out"
 
 
-def examine(path: str, recalc: bool = True) -> Seen:
+def examine(path: str, recalc: bool = True, seconds: float | None = None) -> Seen:
+    """`seconds`: what the whole look may take, for a caller who has somebody waiting. What was not looked at then is in the note (SHORT)."""
     from openpyxl import load_workbook
 
     from engines.sheets import effect, qa
+    end = None if seconds is None else time.monotonic() + seconds
+
+    def left(most: float) -> float:
+        return most if end is None else min(most, max(1.0, end - time.monotonic()))
     out = Seen(path)
     out.recalc = recalc
     out.wb = wb = load_workbook(path)
@@ -1092,8 +1098,9 @@ def examine(path: str, recalc: bool = True) -> Seen:
         return out
     out.book = b
     one = Logic(b)
+    one.seconds = None if end is None else end - time.monotonic()
     one.run()
-    two = Shake(b, one.out)
+    two = Shake(b, one.out, left(SECONDS))
     two.run()
     out.machine = two.m
     asked = one.asked + two.asked
@@ -1102,14 +1109,14 @@ def examine(path: str, recalc: bool = True) -> Seen:
         f["level"] = "question"
     for f in found:
         f.setdefault("level", "fault")
-    two.m.end = time.monotonic() + 10
+    two.m.end = time.monotonic() + left(10)
     out.found = found = effect._safe(lambda: effect.veto(b, found, two.m), lambda no: found)
-    effect.attach(b, found, two.m, f"the figures could not be recalculated: {why}" if why else "")
+    effect.attach(b, found, two.m, f"the figures could not be recalculated: {why}" if why else "", left(effect.SECONDS))
     for f in [f for f in found if f["rule"] == "circular" and f["fix"] and not why][:2]:
         effect.of_a_circle(b, f, two.m)
     late = sum(f["effect_why"] == effect.LATE for f in found)
     left = f"for {late} of {len(found)} findings the change in the main results was not worked out, because the time for it ran out" if late else ""
-    slow = f"{one.left} of the comparisons were not made, because the workbook is so large that the time for them ran out" if one.left else ""
+    slow = f"{one.left} of the comparisons were not made, because {SHORT}" if one.left else ""
     out.note = "; ".join(t for t in (two.note, slow, left) if t)
     return out
 

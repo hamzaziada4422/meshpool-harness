@@ -63,10 +63,10 @@ _OF_THE_GATE = frozenset(("error_value", "package", "balance", "limit_missed", "
 
 
 @once()
-def points(path, rules: list | None = None) -> tuple:
+def points(path, rules: list | None = None, seconds: float | None = None) -> tuple:
     """(findings, what could not be tested, what follows from them) for the finish gate (office_finish): the same list as report() gives, but for what the
-    rules of the gate say of a file themselves. `rules`: what validate_xlsx found in this very file, for a caller that has run it."""
-    seen = shake.examine(str(path))
+    rules of the gate say of a file themselves. `rules`: what validate_xlsx found in this very file, for a caller that has run it. `seconds`: what the look may take (shake.examine)."""
+    seen = shake.examine(str(path), seconds=seconds)
     if not seen.formulas or seen.wb is None:
         return seen.found, seen.note, []
     out: dict = {"file": Path(path).name, "not_checked": [], "follows": []}

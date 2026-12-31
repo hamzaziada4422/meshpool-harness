@@ -156,3 +156,24 @@ def test_after_an_edit_of_a_large_workbook_nobody_waits_for_its_logic_and_it_is_
     monkeypatch.setattr(qa, "check", lambda *a, **k: {"issues": [], "stats": {"formulas": 20}})
     g = OF.Gate(tmp_path, since, request="Add a line for the board", before={"Model.xlsx"}, was=lambda q: old)
     assert g.step("The line is in.") == "" and asked and "large" not in g.note
+
+
+# ---------- a large workbook made in this turn
+@office
+def test_the_look_at_a_new_workbook_ends_in_time_and_says_what_it_did_not_look_at(tmp_path, monkeypatch):
+    from engines.sheets.logic import Logic
+    p, since = tmp_path / "Model.xlsx", time.time() - 2
+    assets().save(p)
+    looks, real = [], Logic.run
+    monkeypatch.setattr(Logic, "run", lambda self: looks.append(1) or real(self))
+    monkeypatch.setattr(OF, "LOOK_SECONDS", 0.0)
+    g = OF.Gate(tmp_path, since, request="Build me a model of the assets in Excel", before=set())
+    assert "Model!D5" not in g.step("Here is the model.")
+    n = len(looks)
+    while g.step("Here is the model."):
+        assert g.rounds < 4
+    assert "the time for looking through it ran out" in g.note and "not at the logic of each formula" in g.note and "after this change" not in g.note
+    assert len(looks) == n                                     # nobody touched it since: it is not waited for again
+    monkeypatch.setattr(OF, "LOOK_SECONDS", 60.0)
+    g = OF.Gate(tmp_path, since, request="Build me a model of the assets in Excel", before=set())
+    assert "Model!D5" in g.step("Here is the model.") and "ran out" not in g.note

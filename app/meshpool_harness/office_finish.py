@@ -152,6 +152,9 @@ def _before(p: Path, sent=(), was=None, there: bool | None = None) -> bytes | No
 # 24,000 formulas, and 5 minutes in one of 142,000, while the person waited for a file that was finished (31 Dec 2026). It is said in the answer.
 EDIT_FORMULAS = 5_000
 LARGE = "the logic of every formula: the workbook is large"
+# A workbook made in this turn is looked at whole, for so long at most: then the answer goes out and says what was not looked at.
+LOOK_SECONDS = 60.0
+LATE = "the logic of every formula: the time for it ran out"
 
 
 def _light(p: Path, ext: str, out: dict) -> int:
@@ -286,14 +289,14 @@ def check_file(root, rel: str, render: bool | None = None, light: bool = False, 
         stage(f"Checking {p.name}")                         # the chat's working line: the file is there to open meanwhile
         with once():
             out = _check_file(p, rel, render, light, request, new, sent, was, there, read, words, looked)
-        if state is None or out["error"] or set(out["unchecked"]) - {LARGE}:   # what could not be checked is tried again
+        if state is None or out["error"] or set(out["unchecked"]) - {LARGE, LATE}:   # what could not be checked is tried again
             return out
         looked[rel] = state, out
     return copy.deepcopy(looked[rel][1])
 
 
 def _check_file(p: Path, rel: str, render, light: bool, request: str, new: bool, sent, was, there, read, words: str, looked: dict) -> dict:
-    ext = p.suffix.lower()
+    ext, end = p.suffix.lower(), time.monotonic() + LOOK_SECONDS
     out = {"file": rel, "tool": TOOL.get(ext, ""), "fails": [], "tell": [], "unchecked": [], "error": "", "light": light}
     if render is None:
         render = os.environ.get("MH_OFFICE_GATE_RENDER", "1") != "0"
@@ -307,7 +310,7 @@ def _check_file(p: Path, rel: str, render, light: bool, request: str, new: bool,
             elif ext in (".xlsx", ".xlsm") and not any(x["rule"] in ("opens", "zip", "xml_syntax") for x in out["fails"]):
                 from engines.forge.validate_xlsx import validate
                 old, broken = _before(p, sent, was, there), validate(str(p)).get("failures") or []
-                _logic(p, out, broken, sent, light=True, old=old, request=request, looked=looked)
+                _logic(p, out, broken, sent, light=True, old=old, request=request, looked=looked, end=end)
                 _cells_of_an_edit(p, out, broken, old, request, looked)
         elif ext == ".pptx":
             from engines.forge.own_layout import leave_out, not_engine_made
@@ -351,9 +354,10 @@ def _check_file(p: Path, rel: str, render, light: bool, request: str, new: bool,
                     where = f" ({i['cell']})" if i.get("cell") else ""
                     out["fails"].append(_fail(f"sheets:{i.get('check')}", f"{i.get('detail')}{where}"))
                 _dcf_substance(p, out)
-            _logic(p, out, broken, sent)
+            _logic(p, out, broken, sent, end=end)
             _cell_rules(p, out)
-            _expert(p, out, base_of(p, sent), words or request)
+            if LATE not in out["unchecked"]:
+                _expert(p, out, base_of(p, sent), words or request)
         elif ext == ".docx":
             from engines.forge.ooxml_check import check
             from engines.forge.tools import _problem_words
@@ -470,13 +474,16 @@ def _not_ours(p: Path, found: list, old: bytes | None, request: str, looked: dic
 _POINT = ("where", "said", "should", "why", "kind", "level", "fix", "effect", "effect_why", "weight", "keep", "unsure", "before", "asked", "also", "cells", "amount")
 
 
-def _logic(p: Path, out: dict, broken: list, sent=(), light: bool = False, old: bytes | None = None, request: str = "", looked: dict | None = None) -> None:
+def _logic(p: Path, out: dict, broken: list, sent=(), light: bool = False, old: bytes | None = None, request: str = "", looked: dict | None = None, end: float | None = None) -> None:
     """What the model means, whoever built it and whatever its tabs are called: its structure (engines/sheets/logic.py) and what happens when an
     input moves (shake.py). The same said about several cells of one row is one finding. At most three faults of a kind; the fourth and later are
     counted in the third. Questions, and what is wrong in the person's own cells, go to out["tell"]. The list is the one excel_audit gives
-    (engines/sheets/audit.py), so the answer and the audit never say two things of one file. broken: what the workbook rules found in it."""
-    from engines.sheets import audit
-    found, note, follows = audit.points(str(p), broken)
+    (engines/sheets/audit.py), so the answer and the audit never say two things of one file. broken: what the workbook rules found in it.
+    end: when the person has waited long enough."""
+    from engines.sheets import audit, shake
+    found, note, follows = audit.points(str(p), broken, seconds=None if end is None else end - time.monotonic())
+    if shake.SHORT in note:
+        out["unchecked"].append(LATE)
     found = [{**f, "level": f.get("level", "fault")} for f in found]
     _one_cause(found, follows, out)
     if note:                                          # our test stopped, the figures did not: "I could not recalculate the figures" was untrue
