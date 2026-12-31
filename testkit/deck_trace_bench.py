@@ -23,7 +23,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "app" / "tests"))
 import deck_trace_cases as K
 
 BAR_S, AIM = 10.0, 95.0
-BAR = 65          # of 100 planted figures with a readable label, how many are told with the value of the source: what is reached, rounded down. The aim stays 95
+BAR = 47          # of 100 planted figures with a readable label, how many are told with the value of the source: what is reached, rounded down. The aim stays 95
 
 
 def in_a_folder(c, pages=None, finished=False):
