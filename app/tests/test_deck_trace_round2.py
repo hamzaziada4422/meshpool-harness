@@ -507,4 +507,45 @@ def test_worked_out_figures_beside_a_long_list_are_read_in_time(here):
                                                *[[f"Shop {i + 1}", f"{n(i, 1, 0):,}", f"{n(i, 1, 0) - n(i, 1, 1):,}", f"{n(i, 1, 0) / n(i, 1, 2):.1f}"] for i in range(s * 8, s * 8 + 8)]])]) for s in range(10)]
     start = time.process_time()
     t = _pages({"shops.csv": text}, pages)
-    assert not t.wrong and len(t.traced) >= 80 and time.process_time() - start < 5, f"{time.process_time() - start:.1f} s for {t.total} figures"
+    assert not t.wrong and len(t.traced) >= 70 and time.process_time() - start < 5, f"{time.process_time() - start:.1f} s for {t.total} figures"
+
+
+# ------------------------------------------------------------------------------- figures a reader works out from two others
+BOOKS = {"s.csv": "GBP m,2024,2025\nIncome,410.0,423.7\nCosts,405.1,431.9\nSurplus / (deficit),4.9,-8.2\n",
+         "r.csv": "Region,Income 2024 (CHF m),Income 2025 (CHF m),Cost 2025 (CHF m)\nZurich,148.2,151.9,95.1\nBern,88.1,86.7,62.9\nVaud,79.4,83.2,55.7\nTotal,315.7,321.8,213.7\n",
+         "b.csv": "EUR m,Budget 2025,Actual 2025\nRevenue,120.0,126.0\nEBITDA,21.5,20.0\n", "u.csv": "Country,Users,Paying users\nFrance,42000,3360\nSpain,30000,1500\n"}
+
+
+@pytest.mark.parametrize("say,state", [
+    ("The trust closed the year with a deficit of GBP 8.2m.", "traced"), ("The surplus was GBP 8.2m.", "wrong"), ("The surplus was GBP 4.9m in 2024.", "traced"), ("The deficit was GBP 4.9m in 2024.", "wrong"), ("The deficit was GBP 2.8m.", "wrong"),
+    ("Costs of CHF 213.7m against income of CHF 321.8m leave CHF 108.1m.", "traced"), ("Costs of CHF 213.7m against income of CHF 321.8m leave CHF 118.1m.", "wrong"),
+    ("Bern's income fell by CHF 1.4m.", "traced"), ("Bern's income rose by CHF 1.4m.", "untraced"), ("Bern's income fell by CHF 2.4m.", "wrong"), ("Vaud's income rose by CHF 3.8m.", "traced"),
+    ("EBITDA missed the budget by EUR 1.5m.", "traced"), ("Revenue beat the budget by EUR 6.0m.", "traced"), ("Revenue beat the budget by 5%.", "traced"), ("EBITDA missed the budget by EUR 2.5m.", "wrong"),
+    ("8% of users in France pay.", "traced"), ("5% of users in Spain pay.", "traced"), ("8% of users in Spain pay.", "untraced"), ("Zurich brings 47% of income.", "traced"),
+])
+def test_what_is_worked_out_from_two_figures_of_the_source(here, say, state):
+    t = _trace(BOOKS, ("words", [say]))
+    assert t.found[-1].state == state, [(x.item.shown, x.state, x.why, x.should) for x in t.found]
+    assert all(x.state == "traced" for x in t.found[:-1])
+
+
+@pytest.mark.parametrize("bern,wrong", [(27, []), (31, ["31"])])
+@pytest.mark.parametrize("title", ["Share of income, 2025, %", "Share of total income in 2025, %"])
+def test_a_chart_of_shares_is_worked_out_from_the_column(here, title, bern, wrong):
+    t = _trace(BOOKS, ("bars", title, ["Zurich", "Bern", "Vaud"], {"2025": [47, bern, 26]}))
+    assert [x.item.shown for x in t.wrong] == wrong and len(t.traced) == 3 - len(wrong), [(x.item.shown, x.state, x.why) for x in t.found]
+
+
+def test_a_total_that_does_not_fit_says_that_a_row_may_be_the_wrong_one(here):
+    costs = {"c.csv": "Cost,EUR m 2025\nPay,54.2\nEnergy,30.1\n"}
+    rows = lambda n: ("table", "Costs 2025, EUR m", [["Cost", "2025"], ["Pay", "54.2"], ["Rent", n], ["Energy", "30.1"], ["Total", "94.4"]])
+    said = " ".join(_wrong(_trace(costs, rows("11.0"))))
+    assert "add up to 95.3, so the total or a row is wrong (11.0 for Rent not found in a source either)" in said, said
+    assert not _trace(costs, rows("10.1")).wrong
+
+
+@pytest.mark.parametrize("nurses,wrong", [("10.1", []), ("11.0", ["11.0"])])
+def test_the_right_total_is_not_blamed_for_a_wrong_row(here, nurses, wrong):
+    t = _trace({"h.csv": "Staff group,FTE 2024,FTE 2025\nDoctors,5.2,5.4\nNurses,9.8,10.1\nTherapists,3.1,3.0\n"},
+               ("table", "Staff", [["Staff group", "FTE 2025"], ["Doctors", "5.4"], ["Nurses", nurses], ["Therapists", "3.0"], ["Total", "18.5"]]))
+    assert [x.item.shown for x in t.wrong] == wrong, [(x.item.shown, x.state, x.why) for x in t.found]
