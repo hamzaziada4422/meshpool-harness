@@ -47,7 +47,8 @@ def test_a_share_that_only_multiplies_is_written_and_named(tmp_path):
     p = saved(rates(), tmp_path)
     msg = said(p, put("Inputs", "B3", 35))                              # nothing proves that 35 is a rate
     assert formulas(p)["Inputs", "B3"] == 35 and names_cell(msg, "Inputs", "B3") and '"35%"' in msg
-    assert "%" not in said(p, put("Inputs", "B4", 60)) and formulas(p)["Inputs", "B4"] == 60
+    msg = said(p, put("Inputs", "B4", 60))                              # the reply may tell by how many % a result moved
+    assert "was meant" not in msg and '"60%"' not in msg and formulas(p)["Inputs", "B4"] == 60
 
 
 @pytest.mark.parametrize(("old", "typed", "want"), [(.9, 1.2, 1.2), (.02, 1.5, .015), (.8, 1, 1), (.03, 1, .01), (2.5, 3, 3), (2.5, 250, 2.5), (.1, "1,5", .015), (.1, "250%", 2.5), (.1, 100, 1)])

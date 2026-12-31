@@ -176,3 +176,17 @@ def test_the_folder_of_the_cases_stays_as_it_is_and_one_file_can_serve_many_case
     got = X.run(tmp_path)
     assert got["right"] == 0 and not [w for c in got["cases"] for w in c["wrong"] if "could not make" in w]
     assert opened and not [x for x in opened if Path(x).parent == tmp_path] and sorted(x.name for x in tmp_path.iterdir()) == ["appendix.xlsx", "cases.json"]
+
+
+@pytest.mark.parametrize(("key", "want", "right", "wrong"), [
+    ("addresses in xl/drawings/commentsDrawing1.vml", [["Row", "1"], ["Column", ""], ["Row", "4"], ["Column", "2"]], [["Row", "4"], ["Column", "2"]], [["Row", "1"], ["Column", "1"], ["Row", "4"], ["Column", "2"]]),
+    ("addresses in xl/threadedComments/threadedComment1.xml", [["ref", ""], ["ref", "B2"]], [["ref", "B2"]], []),
+    ("addresses in xl/charts/chart1.xml", [["f", "M!#REF!"], ["f", "M!$A$1"]], [["f", "M!$A$1"]], [["f", "M!$A$2"]]),
+    ("extra of M, sparklineGroups", [["f", "M!#REF!"], ["sqref", ""], ["f", "M!B3:D3"], ["sqref", "E3"]], [["f", "M!B3:D3"], ["sqref", "E3"]], [["f", "M!B3:D3"], ["sqref", "E4"]])])
+def test_what_stood_on_a_deleted_line_may_go_with_it_and_nothing_else(key, want, right, wrong):
+    rest = "rest of " + key if key.startswith("extra") else "part " + key.removeprefix("addresses in ")
+
+    def told(want, part, got, now):
+        return X.compare({key: want, rest: part, "file is whole": []}, {key: got, rest: now, "file is whole": []}, True, set())
+    assert told(want, "aaa", right, "bbb") == [] and told(want, "aaa", wrong, "bbb")
+    assert told(right, "aaa", right, "bbb"), "nothing went out, so the rest has to be the same"
