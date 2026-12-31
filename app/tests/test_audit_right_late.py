@@ -373,10 +373,11 @@ def test_a_rate_that_the_copies_of_a_formula_lost_is_found(tmp_path):
 
 @pytest.mark.parametrize("wb", [
     interest(("Rate", .08, .08, .08, .08), ("Tax rate", .21, .21, .21, .21)), interest(("Rate", .08, 0, 0, 0), ("Tax rate", .21, .21, 0, 0)),
-    interest(("Discount given", .1), ("Tax rate", .21, .21, .21, .21), "Discount"), interest(("Rate", .08), ("Tax rate", .21, .21, .21, .21), debt=(100, 0, 0, 0))],
-    ids=["a rate in every year", "nought is typed", "a discount in one year", "a loan that is paid back"])
+    interest(("Discount given", .1), ("Tax rate", .21, .21, .21, .21), "Discount"), interest(("Rate", .08), ("Tax rate", .21, .21, .21, .21), debt=(100, 0, 0, 0)),
+    *[book(Plan=rows(1, ("USD", *YEARS), ("Gain on the sale", gain), ("Tax rate", .21, .21, .21, .21), ("Tax on the gain", *across("=#2*#3")), ("Left", *across("=300-#4")))) for gain in (100, .5)]],
+    ids=["a rate in every year", "nought is typed", "a discount in one year", "a loan that is paid back", "a gain taxed once", "a small gain taxed once"])
 def test_a_blank_that_means_none_is_no_fault(wb, tmp_path):
-    assert faults(told(tmp_path, wb)) == []
+    assert [f for f in told(tmp_path, wb) if f[0] == "empty_input"] == faults(told(tmp_path, wb)) == []
 
 
 @pytest.mark.parametrize("wb, asked", [

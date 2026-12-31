@@ -579,7 +579,7 @@ class Parts(Rows):
 
     def _lost_inputs(self) -> None:
         """Interest and tax that take their rate from under their own year, where only the first year has one: =B2*B5, =C2*C5 with C5 empty is nothing on a
-        balance. For any other line a blank can mean none, as for a discount given in one year, so that is asked."""
+        balance. For any other line a blank means none: a discount given in one year, the hours of somebody who left, a gain that is taxed once."""
         b = self.b
         for t in self._tables("period"):
             if t.down:
@@ -594,14 +594,15 @@ class Parts(Rows):
                     if z is None or not z.num or not z.v or z.tree is not None or any(c > z.c and y.v is not None for c, y in b.by_sheet[m[1]].get(m[2], {}).items()):
                         continue
                     base = [x.tree[other] for x in rest]
-                    if not all(n[0] == "r" and any(y.num and y.v for y in b.inside(n)) for n in base):
+                    if not all(n[0] == "r" and any(y.num and abs(y.v) >= 1 for y in b.inside(n)) for n in base) or abs(z.v) >= 1:
+                        continue                                   # the empty one is the share, and what it is taken of is an amount
+                    if b.kind(first) not in ("interest", "tax") and b.kind(z) not in ("rate", "base_rate", "tax_rate"):
                         continue
-                    sure = b.kind(first) in ("interest", "tax") or b.kind(z) in ("rate", "base_rate", "tax_rate")
                     for x in rest:
                         n = x.tree[5 - other]
                         fix = swapped(x, (*n[:6], (True,) * 4, n[7]), z.r, z.c, z.r, z.c)
                         self.say("empty_input", x, f"{_neat(x.f)} reads {_at(n) if n[1] == x.sheet else f'{n[1]}!{_at(n)}'}, which is empty", f"{first.at} reads {z.where} ({b.called(z)}), the only one of its row, and the formula was copied without a $",
-                                 f"Write {fix}" if sure and fix else "Say whether it is meant to be nothing in these periods", "fault" if sure else "question", fix if sure else None)
+                                 f"Write {fix}" if fix else f"Point it at {z.where}", fix=fix)
                     break
 
     def _outside(self, m: tuple, dr: int, dc: int) -> bool:
