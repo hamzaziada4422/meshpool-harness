@@ -1311,18 +1311,19 @@ class Checkpoints:
 
     def was_there(self, path) -> bool:
         """What stands at this path was in the folder before the open turn: under this name (the turn may have changed it, a photo
-        turned upright), or with the same content under another (moved, renamed). False also when no record can tell."""
+        turned upright, or never touched it), or with the same content under another (moved, renamed). False also when no record can tell."""
         rel = _rel_in_root(self.root, path)
         with self._lk:
             t = self._open_turn()
             if t is None or not rel:
                 return False
             try:
-                pre = self._pre_post(t, live=True)[0]
+                pre, post = self._pre_post(t, live=True)
                 now = _hashed(self._value_of(rel, _ignore_rules(self.root), store=False))
             except (OSError, ValueError):
                 return False
-        return pre.get(rel) is not None or bool(now) and now in {_hashed(v) for v in pre.values()}
+        untouched = rel not in post and getattr(self, "_bg", None) is None        # a background program is booked when it ends
+        return pre.get(rel) is not None or bool(now) and (untouched or now in {_hashed(v) for v in pre.values()})
 
     @contextlib.contextmanager
     def own_write(self, paths):

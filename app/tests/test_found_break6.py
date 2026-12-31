@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 
 from meshpool_harness import ocr
-from meshpool_harness.agent import look as L
+from meshpool_harness.agent import honesty as H, look as L
 from tests.test_found_a1 import accused, check, memo, photo
 from tests.test_found_a5 import Drawn, word
 from tests.test_found_break5 import away, pdf, turn  # noqa: F401
@@ -81,6 +81,24 @@ def test_a_table_or_a_mail_the_turn_moved_is_still_a_source(club, tmp_path, name
     (club / name).write_text(text, encoding="utf-8")
     line = in_a_turn(club, tmp_path, lambda d: put(d, name, to.format(name), keep))
     assert not line, line
+
+
+@pytest.mark.parametrize("cmd, right", [("mv IMG_0412.jpg slip.jpg", True), ("mkdir backup && cp IMG_0412.jpg backup/", True),
+                                        ("rm IMG_0412.jpg && cp '{away}/chart.jpg' chart.jpg", False)], ids=["renamed", "backed up", "a chart"])
+def test_in_a_whole_turn_the_chats_own_record_is_asked(proj, away, tmp_path, monkeypatch, cmd, right):  # noqa: F811
+    from tests.test_found_a1 import honest
+    monkeypatch.setattr(ocr, "available", lambda: False)
+    monkeypatch.setattr(H, "_chat", honest)
+    (proj / "notes.txt").write_text("Club notes. Budget £9,999.00 for next year.\n", encoding="utf-8")
+    photo(proj / "IMG_0412.jpg", SLIP)
+    photo(away / "chart.jpg", ["Costs by month"])
+    memo(away / "_accounts.docx", SLIP)
+    said = []
+    monkeypatch.setattr(H, "verify_turn", lambda *a, _was=H.verify_turn, **kw: said.append(_was(*a, **kw)) or said[-1])
+    turn(proj, tmp_path, monkeypatch, "Put the slip in order and write the club's accounts", cmd.format(away=away),
+         f"cp '{away}/_accounts.docx' 'Club accounts.docx'")
+    line = said[-1]["line"]
+    assert accused(line) is not right and ("could not compare" in line) is right, line
 
 
 def test_a_mail_the_turn_wrote_itself_is_no_source(club, tmp_path):
