@@ -221,3 +221,29 @@ def test_the_library_is_not_the_author_and_a_persons_name_stays(tmp_path):
         K.finish(wb)
         wb.save(tmp_path / "b.xlsx")
         assert load_workbook(tmp_path / "b.xlsx").properties.creator == shown
+
+
+def test_a_formula_over_several_cells_can_stand_on_a_sheet_by_hand(tmp_path):
+    """The guide tells to write ArrayFormula for a list that spills; save() stopped with an error at the first one (31 Dec 2026)."""
+    from openpyxl.worksheet.formula import ArrayFormula
+    b = K.Book()
+    b.sheet("Inputs", "Inputs").inputs([("Rent", 1200, "#,##0", "Lease"), ("Wages", 900, "#,##0", "Payroll")])
+    b.wb.create_sheet("Model")["A1"] = ArrayFormula("A1:A2", "=Inputs!B4:B5*2")
+    assert not b.save(tmp_path / "a.xlsx")
+
+
+def test_a_large_sheet_by_hand_does_not_cost_more_for_each_cell(tmp_path):
+    """100,000 formulas were still not saved after three minutes: every cell looked through all the others for the last row (31 Dec 2026)."""
+    import time
+
+    def cost(rows):
+        b = K.Book()
+        ws = b.wb.create_sheet("Model")
+        for r in range(1, rows + 1):
+            for c in range(1, 21):
+                ws.cell(r, c).value = f"={K.letter(c)}{r + 1}*2"
+        t = time.process_time()
+        b.save(tmp_path / "a.xlsx")
+        return (time.process_time() - t) / rows
+    a, b = min(cost(50) for _ in range(3)), cost(1000)
+    assert b < 3 * a, f"{1e6 * a:.0f} microseconds a row of the small sheet, {1e6 * b:.0f} of the large one"

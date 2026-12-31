@@ -12,9 +12,13 @@ Commands
            with each cell's row label, period, value and formula. It goes down to the typed inputs, or says where it
            stopped, and names what it can't follow.
   whatif   MODEL.xlsx --set "Inputs!C8=0.12" [--set ...] [--watch "Summary!B6,Summary!B9"] [-o OUT.xlsx]
-           Change inputs in a copy, recalculate both, and report what moved: the main results before and after,
+           Change inputs in a copy, recalculate it, and report what moved (the file itself is recalculated too unless the
+           figures it holds prove right): the main results before and after,
            counts per sheet, the largest moves with labels, watched cells, the checks, and any new errors. A value is
            written as a person would: 0.12, 12%, 1,200, 2026-07-01, TRUE, Base.
+  cases    MODEL.xlsx --cases '[{"input": "Inputs!B2", "low": 9, "high": 12, "reason": "..."}]' [--result "Summary!B1"] [--limit 0] -o OUT.xlsx
+           A copy with one sheet more: the result in a low and a high case with the reasons, the inputs that move it
+           most, and the value each input needs alone for the result to reach the limit.
   diff     OLD.xlsx NEW.xlsx [--values]
            What changed between two versions: sheets added or removed, formulas changed, formulas replaced by
            typed numbers (the commonest silent damage) or cleared, inputs changed, names and tables that point
@@ -29,7 +33,7 @@ Commands
 Values come from a LibreOffice recalculation: the app's own (engines.sheets.qa), or a recalc.py named with
 --recalc or the XLSX_RECALC environment variable.
 """
-import argparse, atexit, datetime as dt, json, math, os, re, shutil, subprocess, sys, tempfile, zipfile
+import argparse, atexit, datetime as dt, gc, json, math, os, pickle, re, shutil, subprocess, sys, tempfile, zipfile
 from collections import Counter, defaultdict
 from concurrent.futures import ThreadPoolExecutor
 import kitenv
@@ -38,7 +42,7 @@ kitenv.use_soffice()
 
 from openpyxl import load_workbook
 from openpyxl.utils.cell import coordinate_to_tuple
-from openpyxl.worksheet._reader import WorkSheetParser
+from openpyxl.worksheet._reader import FORMULA_TAG, WorkSheetParser
 from openpyxl.worksheet.formula import ArrayFormula, DataTableFormula
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -102,6 +106,48 @@ class _Cells(WorkSheetParser):
         return 0, [self.parse_cell(c) for c in row if c.get("r") in self.wanted]
 
 
+class _Formulas(WorkSheetParser):
+    """Reads what the formulas show and passes over the typed cells."""
+
+    def parse_row(self, row):
+        return 0, [self.parse_cell(c) for c in row if c.find(FORMULA_TAG) is not None]
+
+
+def figures(path):
+    """[(sheet, {(row, column): what the formula there shows})] of a workbook as it is saved. Array formulas over several cells are not covered."""
+    seen, got = load_workbook(path, read_only=True, data_only=True), []
+    try:
+        for ws in seen.worksheets:
+            held = {}
+            with ws._get_source() as f:
+                p = _Formulas(f, ws._shared_strings, data_only=True, epoch=seen.epoch, date_formats=seen._date_formats, timedelta_formats=seen._timedelta_formats)
+                for _, cells in p.parse():
+                    held.update(((c["row"], c["column"]), c["value"]) for c in cells if c["value"] is not None)
+            got.append((ws.title, held))
+    finally:
+        seen.close()
+    return got
+
+
+LARGE = 1_000_000                          # bytes of a file
+
+
+def apart(do, path, *more):
+    """What figures() or straight() gives. For a large workbook a process of its own works it out, beside the work of this one."""
+    if os.path.getsize(path) > LARGE:
+        out = os.path.join(_scratch("pa-"), "said")
+        p = subprocess.run([sys.executable, os.path.abspath(__file__), "part", do.__name__, path, json.dumps(more), "-o", out], capture_output=True, text=True)
+        if p.returncode == 0:
+            with open(out, "rb") as f:
+                return pickle.load(f)
+    return do(path, *more)
+
+
+def cmd_part(a):
+    with open(a.o, "wb") as f:
+        pickle.dump({"figures": figures, "straight": straight}[a.what](a.model, *json.loads(a.more)), f)
+
+
 class _Value:
     __slots__ = ("value",)
 
@@ -139,6 +185,18 @@ class Values:
                                 out._cells[c["row"], c["column"]] = _Value(c["value"])
         finally:
             seen.close()
+
+    @classmethod
+    def of(cls, read, wb):
+        """The same from figures()."""
+        out = cls.__new__(cls)
+        out.worksheets, by = [_Sheet(ws.title) for ws in wb.worksheets], dict(read)
+        out.sheetnames = [ws.title for ws in out.worksheets]
+        out.by = dict(zip(out.sheetnames, out.worksheets))
+        for k, sheet in enumerate(out.worksheets):                     # LibreOffice cuts long sheet names: by position then
+            held = by.get(sheet.title) if sheet.title in by else read[k][1] if k < len(read) else {}
+            sheet._cells = {at: _Value(v) for at, v in held.items()}
+        return out
 
     def __getitem__(self, title):
         return self.by[title]
@@ -185,13 +243,18 @@ class Book:
     """The workbook and its graph (engines.sheets.graph), the one reader of formulas in the app: what a table, a name, a whole column or an
     array formula reads is found there, for the map and the trace as for the audit."""
 
-    def __init__(self, path, script=None, values=True):
+    def __init__(self, path, script=None, values=True, wb=None, stored=None, copy=None):
+        """`wb`: the workbook, when it is open already; `stored`: its figures as the file has them, to be taken as they are; `copy`: a promise of
+        its recalculated copy, when that is on its way."""
         self.path, self.fresh, self.why = path, False, ""
         vals = None
-        if values:
+        if stored is not None:
+            self.wb = wb
+            vals = Values.of(stored, wb)
+        elif values:
             with ThreadPoolExecutor(1) as beside:                        # LibreOffice works while the formulas are read
-                copy = beside.submit(recalculated_copy, path, script)
-                self.wb = opened(path)
+                copy = copy or beside.submit(recalculated_copy, path, script)
+                self.wb = wb or opened(path)
                 made, self.why = copy.result()
             self.fresh = made is not None
             vals = Values(made, self.wb) if made else saved_values(path, self.wb)
@@ -658,6 +721,7 @@ def cmd_trace(a):
 
 # ---------------------------------------------------------------- comparing two workbooks
 CHANCE = re.compile(r"(?i)\b(RAND|RANDBETWEEN|RANDARRAY|NOW)\s*\(")
+CHANCE_IN = re.compile(CHANCE.pattern.encode())
 
 
 def alike(x, y):
@@ -799,23 +863,121 @@ def is_share(b, x):
     return x is not None and (b.is_ratio(x) or b.kind(x) in ("growth", "margin", "tax_rate", "rate", "share", "discount_rate", "inflation"))
 
 
+MANY_CELLS = re.compile(rb'<f\b[^>]*\bt="(?:array|dataTable)"')
+SHOWN = re.compile(rb"(</f>|<f\b[^>]*/>)\s*(?:<v>([^<]*)</v>|<v\s*/>)")
+FULL = b' fullCalcOnLoad="1"'
+
+
+def straight(path, sets, out):
+    """The changed copy by patch(): ({cell: its value}, what patch() says), or None when it takes more than new values: a formula written in or
+    typed over, a date, an empty cell."""
+    new = {}
+    try:
+        wb = load_workbook(path, read_only=True)
+        try:
+            for s in sets:
+                m = _SET.fullmatch(s)
+                got = key_of(m[1].strip(), wb.sheetnames) if m else None
+                if got is None:
+                    return None
+                r, c = coordinate_to_tuple(got[1])
+                now = next(wb[got[0]].iter_rows(min_row=r, max_row=r, min_col=c, max_col=c, values_only=True), (None,))[0]
+                v = typed_value(m[2], now) if now is not None and not (isinstance(now, str) and now.startswith("=")) else None
+                if not isinstance(v, (bool, int, float, str)) or isinstance(v, str) and v.startswith("=") or isinstance(now, (dt.date, dt.time, dt.timedelta)):
+                    return None
+                new[got[0], r, c] = v
+        finally:
+            wb.close()
+    except (KeyError, ValueError, OSError, zipfile.BadZipFile, SystemExit):      # SystemExit: a value that can't be read; the usual way says so
+        return None
+    sure = patch(path, new, out)
+    return None if sure is None else (new, sure)
+
+
+def patch(path, new, out):
+    """Writes a copy with these values ({cell: a number, a text, yes or no}) into the parts of the file, without opening the workbook: every formula
+    loses the figure it shows, and all else stays byte for byte. Whether the figures of the file can be believed when they prove right; None when
+    the file can't be written this way (an array formula, another kind of file), and then there is no copy."""
+    from xml.sax.saxutils import escape
+    from meshpool_harness.xl_values import _sheet_parts
+    sure = True
+    try:
+        with zipfile.ZipFile(path) as z, zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED, compresslevel=1) as to:
+            part = {name: sheet for sheet, name in _sheet_parts(z).items()}
+            if {k[0] for k in new} - set(part.values()) or any(n.startswith("xl/worksheets/") and n.endswith(".xml") and n not in part for n in z.namelist()):
+                return None                                            # written by a program that names its parts another way
+            for info in z.infolist():
+                data = z.read(info)
+                if info.filename in part:
+                    if MANY_CELLS.search(data) or b"<sheetData" not in data:
+                        return None
+                    all_ = data.count(b"</f>") + len(re.findall(rb"<f\b[^>]*/>", data))
+                    sure = sure and not CHANCE_IN.search(data) and sum(bool(m[2]) for m in SHOWN.finditer(data)) == all_
+                    data = SHOWN.sub(rb"\1", data)
+                    for (sheet, r, c), v in new.items():
+                        if sheet == part[info.filename]:
+                            said = (b' t="b"', b"<v>%d</v>" % v) if isinstance(v, bool) else (b"", b"<v>%s</v>" % repr(v).encode()) if number(v) else \
+                                   (b' t="inlineStr"', b'<is><t xml:space="preserve">' + escape(v).encode("utf-8") + b"</t></is>")
+                            data, n = re.subn(rb'<c\b([^>]*?\sr="%s"[^>]*?)(?:/>|>((?:(?!</c>).)*)</c>)' % f"{letters(c)}{r}".encode(),
+                                              lambda m: b"<c" + re.sub(rb'\st="[^"]*"', b"", m[1]) + said[0] + b">" + said[1] + b"</c>", data, count=1, flags=re.S)
+                            if not n:
+                                return None
+                elif info.filename == "xl/workbook.xml":               # Excel works it out when it opens the copy
+                    data = re.sub(rb'\sfullCalcOnLoad="[^"]*"', b"", data)
+                    data = re.sub(rb"<calcPr\b", b"<calcPr" + FULL, data) if b"<calcPr" in data else data
+                to.writestr(info, data, zipfile.ZIP_DEFLATED)
+    except (KeyError, ValueError, OSError, zipfile.BadZipFile):
+        return None
+    return sure
+
+
+def proved(b, m, touched, now):
+    """Whether the figures that the file holds are the right ones, so that nobody has to work them out again. What rests on the change comes out the
+    same in our own evaluator, and all else comes out of the changed copy as the file has it."""
+    return not m.why and all(x.key not in m.lost if x.key in touched else alike(x.v, now.get(x.key)) for x in b.formulas)
+
+
+_SET = re.compile(r"(?s)(.*?\$?[A-Za-z]{1,3}\$?\d+)\s*=(.*)")
+
+
 def cmd_whatif(a):
     from openpyxl.cell.cell import MergedCell
-    script = recalc_script(a.recalc)
-    B = Book(a.model, script)
-    b, wb = B.graph, opened(a.model, keep_vba=a.model.lower().endswith(".xlsm"))
+    script, macros = recalc_script(a.recalc), a.model.lower().endswith(".xlsm")
+    new = os.path.join(_scratch("wi-"), "changed_" + os.path.basename(a.model))
+    with ThreadPoolExecutor(4) as beside:
+        plan = beside.submit(apart, straight, a.model, a.set, new)
+
+        def worked():
+            made, why = recalculated_copy(new, script) if plan.result() else (None, "")
+            return made, why, apart(figures, made) if made else None
+        done = beside.submit(worked)
+        held = beside.submit(lambda: apart(figures, a.model) if (plan.result() or (0, 0))[1] else None)
+        copy = beside.submit(lambda: None if (plan.result() or (0, 0))[1] else recalculated_copy(a.model, script))
+        first = opened(a.model)
+        quick, held = plan.result(), held.result()
+        B = Book(a.model, wb=first, stored=held) if held else Book(a.model, wb=first, copy=copy)
+        made, why, read = done.result()
+        b, m = B.graph, Machine(B.graph, work=bool(held), seconds=60)
+        if read:
+            read = {(x.title, *at): v.value for x in Values.of(read, first).worksheets for at, v in x._cells.items()}
+        if held and read and proved(b, m, resting(m, quick[0]), read):
+            B.fresh = True
+        elif held:
+            B = Book(a.model, script, wb=first)
+            b, m = B.graph, Machine(B.graph, work=False)
     if not B.fresh:
         sys.exit(f"Nothing was changed: the workbook can't be recalculated here, so what the change does can't be known. {B.why}.")
+    wb = opened(a.model, keep_vba=True) if macros and not quick else B.wb
     name = Tracer(b).name
     called = lambda k: name(b.cells[k]) if k in b.cells else ""
-    keys = []
+    keys, given = [], {}
     for s in a.set:
-        m = re.fullmatch(r"(?s)(.*?\$?[A-Za-z]{1,3}\$?\d+)\s*=(.*)", s)
-        if not m:
+        m_ = _SET.fullmatch(s)
+        if not m_:
             sys.exit(f"{s}: write a change as Sheet!B2=0.12")
-        got = key_of(m[1].strip(), wb.sheetnames)
+        got = key_of(m_[1].strip(), wb.sheetnames)
         if got is None:
-            cell_key(m[1].strip(), wb)
+            cell_key(m_[1].strip(), wb)
         r, c = coordinate_to_tuple(got[1])
         key, cell = (got[0], r, c), wb[got[0]].cell(r, c)
         at = place(*key)
@@ -829,39 +991,52 @@ def cmd_whatif(a):
                   "Change the input it is built from instead (trace it).")
         if area is not None and area.many:
             sys.exit(f"{at} is filled by {'the data table' if area.tree else 'the array formula'} in {place(got[0], area.r1, area.c1)}, so it can't be typed over by itself. Change an input it is built from.")
-        v = typed_value(m[2], own.v if own is not None and own.f is not None else now)
+        v = typed_value(m_[2], own.v if own is not None and own.f is not None else now)
         shown = own.f if own is not None and own.f is not None else said(now, cell.number_format)
-        cell.value = v
+        cell.value = given[key] = v
         said_new = v if isinstance(v, str) and v.startswith("=") else said(v, cell.number_format)
         print(f"set {at}{f' ({called(key)})' if called(key) else ''}: {shown} -> {said_new}")
         if isinstance(v, str) and not v.startswith("=") and (now is None or isinstance(now, (int, float, dt.date))) and not isinstance(now, bool) and now is not None:
             print(f"WARNING {at} held {'a date' if isinstance(now, dt.date) else 'a number'} and now holds a text: formulas that count on it may fail. Write it as {'2026-07-01' if isinstance(now, dt.date) else '0.12 or 12%'}.")
-        elif number(v) and "%" not in m[2] and 1.5 <= abs(v) <= 100 and (not number(now) or abs(now) < 1.5) and ("%" in str(cell.number_format or "") or number(now) and 0 < abs(now) < 1 and is_share(b, own)):
-            print(f"  NOTE {m[2].strip()} means {v:.0%} in this cell{f', which held {now:.4g}' if number(now) else ''}. For {m[2].strip()}% write {m[2].strip()}% or {v / 100:g}.")
+        elif number(v) and "%" not in m_[2] and 1.5 <= abs(v) <= 100 and (not number(now) or abs(now) < 1.5) and ("%" in str(cell.number_format or "") or number(now) and 0 < abs(now) < 1 and is_share(b, own)):
+            print(f"  NOTE {m_[2].strip()} means {v:.0%} in this cell{f', which held {now:.4g}' if number(now) else ''}. For {m_[2].strip()}% write {m_[2].strip()}% or {v / 100:g}.")
         elif not isinstance(v, str) and alike(now, v):
             print(f"  {at} held that already.")
         keys.append(key)
-    new = os.path.join(_scratch("wi-"), "changed_" + os.path.basename(a.model))
-    wb.save(new)
-    made, why = recalculated_copy(new, script)
+    if quick is None or given != quick[0]:
+        quick = None
+        wb.save(new)
+        made, why = recalculated_copy(new, script)
     if made is None:
         sys.exit(f"The changed copy could not be recalculated, so what the change does is not known. {why}.")
-    now_ = Graph(wb, Values(made, wb), limit=10 ** 9)
-    m = Machine(b, work=False)
-    after = Machine(now_, work=False)
-    touched = resting(m, keys) | resting(after, keys)
-    luck = (by_chance(b, m) | by_chance(now_, after))
-    va = lambda k: now_.cells[k].v if k in now_.cells else None
+    main = [x for x in effect.outputs(b, m) if x.key not in keys]
+    fb, (bad0, n0) = checks_flag(b), failing(b)
+    if quick:                                                          # the same formulas: only the figures are others
+        now_, after = b, m
+        value = {**{x.key: read.get(x.key) for x in b.formulas}, **given}
+        was = {k: b.cells[k].v for k in value}
+        for k, v in value.items():
+            b.cells[k].v = v
+        ill, fa, (bad1, _) = blamed(b, m), checks_flag(b), failing(b)
+        for k, v in was.items():
+            b.cells[k].v = v
+        va = lambda k: value[k] if k in value else b.cells[k].v if k in b.cells else None
+    else:
+        now_ = Graph(wb, Values(made, wb), limit=10 ** 9)
+        after = Machine(now_, work=False)
+        ill, fa, (bad1, _) = blamed(now_, after), checks_flag(now_), failing(now_)
+        va = lambda k: now_.cells[k].v if k in now_.cells else None
+    touched = resting(m, keys) if quick else resting(m, keys) | resting(after, keys)
+    luck = by_chance(b, m) if quick else by_chance(b, m) | by_chance(now_, after)
     vb = lambda k: b.cells[k].v if k in b.cells else None
     formulas = [x.key for x in b.formulas if x.key not in keys]
     changed = [k for k in formulas if not alike(vb(k), va(k))]
     aside = [k for k in changed if k in luck and k not in touched]
     changed = [k for k in changed if k not in luck or k in touched]
     row = lambda k: (place(*k), called(k), said(vb(k), b.cells[k].fmt), said(va(k), b.cells[k].fmt), change(vb(k), va(k), b.cells[k].fmt))
-    main = [x for x in effect.outputs(b, m) if x.key not in keys]
     if main:
         print("\nMain results:")
-        same, dark = [x for x in main if alike(x.v, va(x.key))], {k for k, w in blamed(now_, after).items() if w}
+        same, dark = [x for x in main if alike(x.v, va(x.key))], {k for k, w in ill.items() if w}
         same = [x for x in same if x.key not in dark]
         show(table_of([row(x.key) for x in main if x not in same and x.key not in dark]) + ([f"  not moved: {some((f'{place(*x.key)} = {said(x.v, x.fmt)}' for x in same), 8)}"] if same else []))
     per = Counter(k[0] for k in changed)
@@ -874,7 +1049,7 @@ def cmd_whatif(a):
     gone = [k for k in changed if XC.is_error(vb(k)) and not XC.is_error(va(k))]
     if gone:
         print("No longer an error: " + some((place(*k) for k in gone), 20))
-    dim = {k: w for k, w in blamed(now_, after).items() if k in touched and w and k not in new_err}
+    dim = {k: w for k, w in ill.items() if k in touched and w and k not in new_err}
     if dim:
         print(f"Not known here: {not_known(now_, dim)}.")
     if changed:
@@ -895,10 +1070,8 @@ def cmd_whatif(a):
             x, y = vb(k), va(k)
             rows.append((place(*k), called(k), said(x, fmt), said(y, fmt), change(x, y, fmt) if not alike(x, y) else "not moved"))
         show(table_of(rows))
-    fb, fa = checks_flag(b), checks_flag(now_)
     if fb is not None or fa is not None:
         print(f"\nChecks flag: {fb} -> {fa}" + ("   CHECKS NOW FAIL" if fa == 0 and fb != 0 else ""))
-    (bad0, n0), (bad1, _) = failing(b), failing(now_)
     if bad1 - bad0:
         print("\nCHECKS THAT NOW FAIL: " + some((f"{place(*k)}{f' ({called(k)})' if called(k) else ''}" for k in sorted(bad1 - bad0)), 10))
     elif n0 and fb is None:
@@ -906,6 +1079,45 @@ def cmd_whatif(a):
     if a.o:
         shutil.copy(new, a.o)
         print(f"\nchanged workbook written: {a.o} (formulas only; recalculate before reading values)")
+
+
+# ---------------------------------------------------------------- cases
+def cmd_cases(a):
+    from engines.sheets import cases as CA
+    path, script, macros = a.model, recalc_script(a.recalc), a.model.lower().endswith(".xlsm")
+    wb = opened(path, keep_vba=macros)
+    if CA.clear(wb):                                                   # the sheet of an earlier run is no part of the model
+        path = os.path.join(_scratch("ca-"), "model_" + os.path.basename(a.model))
+        wb.save(path)
+    B = Book(path, script)
+    wb = wb if macros else B.wb
+    if not B.fresh:
+        sys.exit(f"Nothing was written: the workbook can't be recalculated here, so its cases can't be known. {B.why}.")
+
+    def full(changes, at):
+        """The result with these inputs in a copy that is recalculated whole."""
+        p = os.path.join(_scratch("ca-"), "case.xlsm" if macros else "case.xlsx")
+        if any(isinstance(v, dt.date) for v in changes.values()) or patch(path, {x.key: v for x, v in changes.items()}, p) is None:
+            was = {x: wb[x.sheet].cell(x.r, x.c).value for x in changes}
+            for x, v in changes.items():
+                wb[x.sheet].cell(x.r, x.c).value = v
+            wb.save(p)
+            for x, v in was.items():
+                wb[x.sheet].cell(x.r, x.c).value = v
+        made, _ = recalculated_copy(p, script)
+        seen = load_workbook(made, read_only=True, data_only=True) if made else None
+        try:
+            return seen and next(seen[at.sheet].iter_rows(min_row=at.r, max_row=at.r, min_col=at.c, max_col=at.c, values_only=True), (None,))[0]
+        finally:
+            if seen:
+                seen.close()
+    try:
+        S = CA.study(B.graph, Machine(B.graph, seconds=60), json.loads(a.cases), a.result or "", a.limit, full, typed_value)
+    except CA.Refused as e:
+        sys.exit(f"Nothing was written. {e}")
+    name = CA.write(wb, S)
+    wb.save(a.o)
+    print(CA.words(S) + f"\nAll of it stands on the sheet {name}, with the reasons.")
 
 
 def formulas_at(b, k):
@@ -1204,6 +1416,7 @@ def cmd_restyle(a):
 
 
 def main():
+    gc.disable()                                                       # one job and then the end: looking for garbage among a million cells took a third of it
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--recalc", help="path to the xlsx skill's recalc.py")
     sp = ap.add_subparsers(dest="cmd", required=True)
@@ -1212,6 +1425,9 @@ def main():
     p.add_argument("--depth", type=int, help="levels to show; without it down to the typed inputs, or as far as one reply holds"); p.add_argument("--width", type=int, default=12); p.set_defaults(f=cmd_trace)
     p = sp.add_parser("whatif"); p.add_argument("model"); p.add_argument("--set", action="append", required=True)
     p.add_argument("--watch"); p.add_argument("--top", type=int, default=20); p.add_argument("-o"); p.set_defaults(f=cmd_whatif)
+    p = sp.add_parser("cases"); p.add_argument("model"); p.add_argument("--cases", required=True); p.add_argument("--result"); p.add_argument("--limit", type=float, default=0.0)
+    p.add_argument("-o", required=True); p.set_defaults(f=cmd_cases)
+    p = sp.add_parser("part"); p.add_argument("what"); p.add_argument("model"); p.add_argument("more"); p.add_argument("-o", required=True); p.set_defaults(f=cmd_part)      # for this script itself
     p = sp.add_parser("diff"); p.add_argument("old"); p.add_argument("new"); p.add_argument("--values", action="store_true"); p.set_defaults(f=cmd_diff)
     p = sp.add_parser("style"); p.add_argument("template"); p.add_argument("-o", required=True); p.set_defaults(f=cmd_style)
     p = sp.add_parser("restyle"); p.add_argument("model"); p.add_argument("--style", required=True); p.add_argument("-o", required=True); p.set_defaults(f=cmd_restyle)
@@ -1224,3 +1440,7 @@ def main():
 
 if __name__ == "__main__":
     main()
+    sys.stdout.flush()
+    sys.stderr.flush()
+    atexit._run_exitfuncs()                                            # the scratch folders go
+    os._exit(0)                                                        # taking a million cells apart one by one is two seconds for nobody

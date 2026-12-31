@@ -97,3 +97,70 @@ def test_wrong_stored_figures_are_not_believed(tmp_path, count):
             z.writestr(k, b)
     text = _whatif(p, tmp_path, ["Inputs!B2=0.2"])
     assert "999" not in text and count() == 2, text
+
+
+# ------------------------------------------------------------------------------------------- the copy, written without opening the workbook
+def _parts(path) -> dict:
+    import zipfile
+    with zipfile.ZipFile(path) as z:
+        return {n: z.read(n) for n in z.namelist()}
+
+
+def test_the_changed_copy_keeps_what_openpyxl_would_lose(tmp_path):
+    """Only the sheet that holds the input, the sheets with formulas and the order to work them out differ from the person's file."""
+    import zipfile
+    p = _book(tmp_path, A.small)
+    with zipfile.ZipFile(p, "a") as z:
+        z.writestr("xl/drawings/drawing9.xml", '<xdr:wsDr xmlns:xdr="x"><xdr:sp><xdr:txBody/></xdr:sp></xdr:wsDr>')
+        z.writestr("customXml/item1.xml", "<theirs/>")
+    text = _whatif(p, tmp_path, ["Inputs!B2=0.2"])
+    was, now = _parts(p), _parts(tmp_path / "w.xlsx")
+    assert was.keys() == now.keys() and "has lost" not in text, text
+    assert {n for n in was if was[n] != now[n]} <= {n for n in was if n.startswith("xl/worksheets/sheet")} | {"xl/workbook.xml"}
+
+
+@pytest.mark.parametrize("given, held", [("0.2", 0.2), ("-3", -3), ("1e-7", 1e-7), ("12%", 0.12), ("TRUE", True), ("A & B <c> فرع", "A & B <c> فرع"), ("  spaced ", "  spaced ")])
+def test_a_value_arrives_in_the_copy_as_it_was_meant(given, held, tmp_path):
+    p = _book(tmp_path, A.small)
+    _whatif(p, tmp_path, [f"Inputs!B2={given}"])
+    was, now = load_workbook(p)["Inputs"]["B2"], load_workbook(tmp_path / "w.xlsx")["Inputs"]["B2"]
+    assert now.value == held and type(now.value) is type(held) and now.style_id == was.style_id
+
+
+def test_figures_that_only_the_changed_copy_can_disprove_are_not_believed(tmp_path, count):
+    """The wrong figure stands beside the change and not behind it: our evaluator is not asked about it, and the recalculated copy gives it away."""
+    import re
+    import zipfile
+
+    def make():
+        wb = A.small()
+        wb["Summary"]["A3"], wb["Summary"]["B3"], wb["Summary"]["A4"], wb["Summary"]["B4"] = "Shops", 12, "Shops twice", "=B3*2"
+        return wb
+    p = _book(tmp_path, make)
+    parts = _parts(p)
+    n = next(n for n, b in parts.items() if b"<f>B3*2</f>" in b)
+    parts[n], hits = re.subn(rb"(<f>B3\*2</f><v>)[^<]*", rb"\g<1>999", parts[n])
+    assert hits == 1
+    with zipfile.ZipFile(p, "w", zipfile.ZIP_DEFLATED) as z:
+        for k, b in parts.items():
+            z.writestr(k, b)
+    text = _whatif(p, tmp_path, ["Inputs!B2=0.2"])
+    assert "999" not in text and count() == 2, text
+
+
+def test_a_large_workbook_gives_the_same_answer_as_a_small_one(tmp_path, monkeypatch, capsys):
+    """Above a size the file is read by processes of their own: the words stay the same."""
+    import importlib.util
+    from argparse import Namespace
+    p = _book(tmp_path, lambda: A.big(4, 12, 12))
+    monkeypatch.syspath_prepend(str(KT.MODELMAP.parent))
+    spec = importlib.util.spec_from_file_location("modelmap_large", KT.MODELMAP)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+
+    def said(size) -> str:
+        monkeypatch.setattr(mod, "LARGE", size)
+        mod.cmd_whatif(Namespace(model=p, set=["Inputs!B2=0.2"], watch=None, top=20, o=None, recalc=None))
+        return capsys.readouterr().out
+    small = said(10 ** 9)
+    assert "Main results" in small and said(1) == small

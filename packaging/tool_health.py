@@ -570,6 +570,7 @@ def office_kits(h: Health):
     kit("excel_map", {"path": "Example_DCF.xlsx"})
     kit("excel_trace", {"path": "Example_DCF.xlsx", "cell": "A1"})
     kit("excel_whatif", {"path": "Example_DCF.xlsx", "sets": ["Inputs!C8=0.12"], "output": "kit_whatif.xlsx"})
+    kit("excel_cases", {"path": "Example_DCF.xlsx", "cases": [{"input": "Inputs!B19", "low": 0.18, "high": 0.22, "reason": "two points around the plan"}], "output": "kit_cases.xlsx"})
     kit("excel_diff", {"path": "Example_DCF.xlsx", "other": "Example_LBO.xlsx"})
     kit("excel_style", {"path": "Example_DCF.xlsx", "output": "kit_style.json"})
     kit("excel_restyle", {"path": "Example_LBO.xlsx", "style": "kit_style.json", "output": "kit_restyled.xlsx"})

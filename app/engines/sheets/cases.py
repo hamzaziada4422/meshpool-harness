@@ -1,0 +1,357 @@
+"""What a result depends on, a low and a high case with their reasons, and the value one input needs for the result to reach a limit.
+
+    study(book, machine, given, result, limit, full) -> Study      given: [{"input", "low", "high", "reason"}]; full(changes, cell): the result after a
+                                                                   recalculation of the whole workbook, which has the last word on the two cases
+    write(wb, study) -> str                                        one sheet more, with a line that says when the workbook has changed since
+    words(study) -> str                                            the same for the reply
+
+Figures come from the evaluator of shake.py. What it can't follow is named and never given a figure."""
+from __future__ import annotations
+
+import datetime as _dt
+import importlib.util
+import math
+import time
+from dataclasses import dataclass, field
+from functools import lru_cache
+from pathlib import Path
+
+from engines.sheets import effect
+from engines.sheets.graph import Book, Cell
+from engines.sheets.trace import figure, key_of, place
+
+SECONDS = 25                                      # for the drivers, and again for the turning points; what is left then is named
+MARK = "meshpool_cases"                           # the hidden name of the sheet, so that a second run takes the place of the first
+MOVERS, ALONE = 8, 5
+STEPS = (0.01, 0.02, 0.05, 0.1, 0.2, 0.3, 0.5, 0.75, 1.0, 1.5, 2.0, 4.0, 9.0)
+
+AR = {"Cases": "الحالات", "Low": "منخفض", "Now": "الآن", "High": "مرتفع", "Reason": "السبب", "Input": "المدخل", "Cell": "الخلية", "Moved to": "يتحرك إلى", "Moves the result by": "يحرك النتيجة بمقدار",
+      "Has to be": "يجب أن يكون", "Low and high case": "الحالة المنخفضة والحالة المرتفعة", "What it depends on most, one input moved at a time": "أكثر ما تعتمد عليه، مدخل واحد في كل مرة",
+      "These figures fit the workbook as it is now.": "هذه الأرقام توافق المصنف كما هو الآن.", "The workbook has changed since these figures were worked out: run again.": "تغيّر المصنف منذ حساب هذه الأرقام: أعد التشغيل (run again).",
+      "What it takes to reach {0}, one input alone": "ما يلزم للوصول إلى {0}، مدخل واحد وحده", "{0}: {1} today, {2} in the low case and {3} in the high case": "{0}: {1} اليوم، {2} في الحالة المنخفضة و{3} في الحالة المرتفعة",
+      "In the low case every input below has its low value, in the high case its high one. All else is as in the workbook.": "في الحالة المنخفضة يأخذ كل مدخل أدناه قيمته المنخفضة، وفي المرتفعة قيمته المرتفعة. وما عدا ذلك كما في المصنف.",
+      "Notes": "ملاحظات"}
+
+
+class Refused(Exception):
+    """One sentence for the person: nothing was written."""
+
+
+@dataclass
+class Case:
+    x: Cell
+    label: str
+    low: object
+    high: object
+    reason: str
+
+
+@dataclass
+class Turn:
+    x: Cell
+    label: str
+    value: float | None
+    why: str = ""                                 # said when there is no value
+
+
+@dataclass
+class Study:
+    x: Cell
+    label: str
+    limit: float
+    cases: list
+    base: float
+    low: float | None = None
+    high: float | None = None
+    movers: list = field(default_factory=list)    # [effect.Driver]
+    turns: list = field(default_factory=list)
+    notes: list = field(default_factory=list)
+
+
+def _num(v) -> bool:
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+
+def _at(b: Book, text: str) -> Cell | None:
+    got = key_of(str(text or ""), b.sheets)
+    key = effect._key(b, f"{got[0]}!{got[1]}") if got else None
+    return b.cells.get(key) if key else None
+
+
+def _given(b: Book, given: list, value) -> list:
+    """The cases as cells of the workbook. value(text, now): what a person means by a text such as "12%"."""
+    if not isinstance(given, list) or not given or not all(isinstance(g, dict) for g in given):
+        raise Refused('Give `cases` as a list: [{"input": "Inputs!B2", "low": 9, "high": 12, "reason": "why these two"}].')
+    out = []
+    for g in given:
+        at, x = str(g.get("input") or ""), _at(b, g.get("input"))
+        if x is None or x.f is not None or x.key in b.areas or not (x.num or isinstance(x.v, _dt.date)):
+            what = "is worked out by a formula" if x is not None and (x.f or x.key in b.areas) else "is not a cell of this workbook with a figure"
+            raise Refused(f"{at or 'A case without `input`'} {what}, so it is no input that can be moved. Name the cell where the figure is typed (excel_trace finds it).")
+        name = effect._label(b, x)
+        if any(c.x is x for c in out):
+            raise Refused(f"{at} ({name}) stands twice in the cases. Give it one low and one high value.")
+        if not str(g.get("reason") or "").strip():
+            raise Refused(f"{at} ({name}) has no reason for its low and high value. Say in `reason` where the two come from: a case without a reason is a guess.")
+        low, high = (value(v, x.v) if isinstance(v, str) else v for v in (g.get("low"), g.get("high")))
+        for word, v in (("low", low), ("high", high)):
+            if not (_num(v) if x.num else isinstance(v, _dt.date)):
+                raise Refused(f"{at} ({name}) needs a {word} value like the {figure(x.v, x.fmt)} it holds; it got {g.get(word)!r}.")
+        out.append(Case(x, name, low, high, str(g["reason"]).strip()))
+    return out
+
+
+def study(b: Book, m, given: list, result: str = "", limit: float = 0.0, full=None, value=lambda t, now: t) -> Study:
+    cases = _given(b, given, value)
+    x = _at(b, result) if result else next((x for x in effect.outputs(b, m) if _num(x.v)), None)
+    if x is None or x.tree is None or not _num(x.v):
+        raise Refused(f"{result} is not a formula with a figure, so it can't be the result. Name the cell of the main result (excel_map lists them)." if result else
+                      "No cell stands out as the main result. Name it in `result`, such as Summary!B1.")
+    s = Study(x, effect._label(b, x), float(limit or 0), cases, float(x.v))
+
+    def f(changes: dict) -> float:
+        """The result with these inputs changed. _Dark says why it isn't known."""
+        got, lost = m.repair({c.key: Cell(*c.key, v, v, c.fmt) for c, v in changes.items()}, [x.key])
+        if x.key in lost or not _num(got[x.key]):
+            raise _Dark(lost[x.key]) if x.key in lost else _Shown(effect._text(got[x.key]))
+        return float(got[x.key])
+
+    unsure, m.end = m.why, time.monotonic() + SECONDS
+    for side in ("low", "high"):
+        moved = {c.x: getattr(c, side) for c in cases}
+        try:
+            mine = f(moved) if not m.why else None
+        except _Shown as e:                                                    # an error or a word is what the model gives there, and that is known
+            mine = e.args[0]
+        except (_Dark, TimeoutError) as e:
+            mine, unsure = None, unsure or str(e) or "the time ran out"
+        whole = full(moved, x) if full else mine
+        if full and mine is not None and (_num(whole) != _num(mine) or _num(whole) and not math.isclose(whole, mine, rel_tol=1e-6, abs_tol=1e-6)):
+            unsure = f"moving the inputs gives {mine if isinstance(mine, str) else figure(mine)} here and {figure(whole)} in a full recalculation"
+        if not _num(whole):
+            s.notes.append(f"The {side} case has no figure: {'the result shows ' + str(whole) if whole is not None else unsure or 'the workbook could not be recalculated with it'}.")
+        setattr(s, side, float(whole) if _num(whole) else None)
+    if s.low == s.high == s.base:
+        s.notes.append(f"None of these inputs moves {s.label} ({place(*x.key)}). Is it the right result, or are they not linked to it?")
+    for c in cases:
+        if not min(c.low, c.high) <= c.x.v <= max(c.low, c.high):
+            s.notes.append(f"{c.label} is {figure(c.x.v, c.x.fmt)} today, which lies outside its {figure(c.low, c.x.fmt)} to {figure(c.high, c.x.fmt)}. Is that meant?")
+    if unsure:
+        s.notes.append(f"What each input does by itself is not known here, because the result can't be followed: {unsure}. That holds for {', '.join(f'{c.label} ({place(*c.x.key)})' for c in cases)} too.")
+        return s
+
+    D = effect.drivers(b, m, SECONDS, answer=x)
+    s.movers = D.inputs[:MOVERS]
+    if D.choices:
+        s.notes.append("Not moved, because a case is chosen there: " + ", ".join(f"{label} ({place(*c.key)}), now {figure(c.v)}" for c, label, _ in D.choices) + ".")
+    if D.unknown:
+        s.notes.append("Not followed: " + "; ".join(f"{label} ({place(*c.key)}): {why}" for label, c, why in D.unknown[:6]) + ".")
+    if D.left:
+        s.notes.append(f"The time ran out for {D.left} more inputs, so one of them may move the result as much.")
+    alone = [d.cells[0] for d in s.movers if len(d.cells) == 1 and d.cells[0].num]
+    asked, end = list(dict.fromkeys([c.x for c in cases if c.x.num] + alone[:ALONE])), time.monotonic() + SECONDS
+    for k, y in enumerate(asked):
+        m.end = time.monotonic() + max(0.0, end - time.monotonic()) / (len(asked) - k)      # one that never gets there leaves time for the others
+        value_, why = _turn(lambda v, y=y: f({y: v}), float(y.v), s.base, s.limit, "%" in str(y.fmt or ""), lambda v, y=y: figure(v, y.fmt))
+        s.turns.append(Turn(y, effect._label(b, y), value_, why))
+    _against(s, f)
+    return s
+
+
+class _Dark(Exception):
+    """The result can't be worked out with this change."""
+
+
+class _Shown(_Dark):
+    """It can, and it is no figure: an error or a word."""
+
+    def __str__(self) -> str:
+        return f"the result shows {self.args[0]}"
+
+
+def _against(s: Study, f) -> None:
+    """A low cost lifts the profit that a low price takes down: the low case is then not the weakest one."""
+    if s.low is None or s.high is None or len(s.cases) < 2 or s.low == s.high:
+        return
+    odd = []
+    for c in s.cases:
+        try:
+            d = f({c.x: c.high}) - f({c.x: c.low})
+        except (_Dark, TimeoutError):
+            continue
+        if d and (d > 0) != (s.high > s.low):
+            odd.append(c.label)
+    if odd:
+        s.notes.append(f"{', '.join(odd)}: the low value moves the result the other way than the rest of the low case, so this is not the widest range. Turn its low and high round for that.")
+
+
+def _turn(f, now: float, base: float, limit: float, share: bool, said) -> tuple:
+    """(the value nearest to today's at which the result reaches the limit, "") or (None, why there is none). The input keeps its sign."""
+    near = 1e-9 * max(1.0, abs(base), abs(limit))
+    if abs(base - limit) <= near:
+        return now, ""
+    size = abs(now) or (0.1 if share else 1.0)
+    ways = [[now + d * size * k for k in STEPS if d * size * k + now >= 0 or now <= 0] for d in (1, -1)] if now >= 0 else [[now - d * size * k for k in STEPS if now - d * size * k <= 0] for d in (1, -1)]
+    if share and 0 <= now <= 1:
+        ways = [sorted({min(v, 1.0) for v in ways[0]}), [v for v in ways[1] if v >= 0]]
+    ends, jumps, dark, gap = [now], [], "", ""
+    prev = [(now, base), (now, base)]
+    try:
+        a, fa, v = now, base - limit, now + 0.01 * size * (1 if now >= 0 else -1)
+        for _ in range(6):                                                     # most results move in a line with one input: along it first
+            fv = f(v) - limit
+            if abs(fv) <= near:
+                return v, ""
+            if fv == fa:
+                break
+            a, fa, v = v, fv, v - fv * (v - a) / (fv - fa)
+            if not min(0.0, 10 * now) <= v <= (1.0 if share and 0 <= now <= 1 else max(0.0, 10 * now) or 9 * size):
+                break
+    except _Dark:
+        pass                                                                   # step by step then, from today's value outwards
+    except TimeoutError:
+        return None, "the time ran out before a value was found"
+    try:
+        for k in range(max(map(len, ways))):
+            hits = []
+            for side in (0, 1):
+                if k >= len(ways[side]) or prev[side] is None:
+                    continue
+                v = ways[side][k]
+                try:
+                    got = f(v)
+                except _Shown as e:                                            # an error at this one value: the search goes on behind it
+                    prev[side], gap = (), gap or str(e)
+                    continue
+                except _Dark as e:
+                    prev[side], dark = None, dark or str(e)
+                    continue
+                a, fa = prev[side] or (v, got)
+                prev[side] = (v, got)
+                ends.append(v)
+                if a != v and (fa - limit) * (got - limit) <= 0:
+                    at, r = _close(f, a, fa - limit, v, got - limit, limit, near)
+                    (hits if abs(r) <= near else jumps).append(at)
+            if hits:
+                return min(hits, key=lambda v: abs(v - now)), ""
+    except _Dark as e:
+        dark = str(e)
+    except TimeoutError:
+        return None, "the time ran out before a value was found"
+    if jumps:
+        return None, f"no value gives exactly this: the result jumps past it at about {said(float(f'{jumps[0]:.4g}'))}"
+    return None, f"no value from {said(min(ends))} to {said(max(ends))} gets there" + (f"; beyond that it is not known: {dark}" if dark else f" (for some of them {gap})" if gap else "")
+
+
+def _close(f, a, fa, b, fb, limit, near) -> tuple:
+    """Where f crosses the limit between a and b: the line between the two ends, kept honest by halving."""
+    for k in range(80):
+        if abs(fb) <= near or abs(b - a) <= 1e-13 * max(abs(a), abs(b), 1e-9):
+            break
+        v = b - fb * (b - a) / (fb - fa) if k % 3 and fb != fa else (a + b) / 2
+        got = f(v) - limit
+        if got * fb <= 0:
+            a, fa = b, fb
+        b, fb = v, got
+        if abs(fa) < abs(fb):
+            a, fa, b, fb = b, fb, a, fa
+    return b, fb
+
+
+# ------------------------------------------------------------------------------------------------ in words
+def words(s: Study) -> str:
+    show = lambda v: "not known" if v is None else figure(v, s.x.fmt)
+    out = [f"{s.label} ({place(*s.x.key)}) is {show(s.base)} today, {show(s.low)} in the low case and {show(s.high)} in the high case."]
+    if s.movers:
+        out.append("It depends most on: " + "; ".join(f"{d.label} ({place(*d.cells[0].key)}), {_step(d)} gives {show(d.then) if _num(d.then) else d.then}" for d in s.movers[:4]) + ".")
+    if s.turns:
+        out.append(f"It reaches {show(s.limit)}, with one input changed alone:")
+        out += [f"- {t.label} ({place(*t.x.key)}), {figure(t.x.v, t.x.fmt)} today: {figure(float(f'{t.value:.6g}'), t.x.fmt) if t.value is not None else t.why}" for t in s.turns]
+    return "\n".join(out + s.notes)
+
+
+def _step(d) -> str:
+    return "each figure a tenth more" if len(d.cells) > 1 else f"{figure(d.now, d.cells[0].fmt)} to {figure(d.tried, d.cells[0].fmt)}"
+
+
+# ------------------------------------------------------------------------------------------------ the sheet
+@lru_cache(maxsize=1)
+def _kit():
+    """The parts every workbook of a chat is written with (sheet.py of the skill excel-model)."""
+    from meshpool_harness import config as C
+    spec = importlib.util.spec_from_file_location("meshpool_sheet_kit", Path(C.APP) / "defaults" / "skills" / "excel-model" / "sheet.py")
+    kit = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(kit)
+    return kit
+
+
+def clear(wb) -> bool:
+    """Takes the sheet of an earlier run away."""
+    name = wb.defined_names.get(MARK)
+    if name is None:
+        return False
+    del wb.defined_names[MARK]
+    sheet = str(name.attr_text).rpartition("!")[0].strip("'").replace("''", "'")
+    if sheet in wb.sheetnames and len(wb.sheetnames) > 1:
+        del wb[sheet]
+    return True
+
+
+def write(wb, s: Study) -> str:
+    """The sheet in this workbook, last. Its name."""
+    from openpyxl.workbook.defined_name import DefinedName
+    K, home = _kit(), wb[s.x.sheet]
+    rtl = bool(home.sheet_view.rightToLeft)
+    t = (lambda w: AR.get(w, w)) if rtl else (lambda w: w)
+    book = K.Book(font=home.cell(s.x.r, s.x.c).font.name or "Calibri", rtl=rtl)
+    book.wb = wb
+    show = lambda v: "-" if v is None else figure(v, s.x.fmt)
+    sh = book.sheet(t("Cases"), t("{0}: {1} today, {2} in the low case and {3} in the high case").format(s.label, *(show(v) for v in (s.base, s.low, s.high))),
+                    t("In the low case every input below has its low value, in the high case its high one. All else is as in the workbook."))
+    ws = sh.ws
+    sh.row -= 1
+    status = sh.row
+    sh.row += 2
+    form = lambda x, *vs: max((K._whole(float(f"{v:.6g}"), fmt) for v in vs if _num(v)), key=len, default=fmt) if (fmt := x.fmt if x.fmt and x.fmt != "General" else K._format([v for v in vs if _num(v)], "number") if x.num else "d mmm yyyy") else ""
+
+    def rows(head, body, title, mark=()):
+        """body: [(the row, {column: format})]"""
+        tb = sh.table([t(h) for h in head], [[r[0], f"{r[1].sheet}, {r[1].at}", *r[2:]] for r, _ in body], title=title, mark=mark)
+        for i, (r, fmts) in enumerate(body):
+            K._link(ws.cell(tb.first + i, 2), book, location=place(*r[1].key))                 # one click to the cell
+            for c, fmt in fmts.items():
+                if r[c] is not None and not isinstance(r[c], str):
+                    ws.cell(tb.first + i, c + 1).number_format = fmt
+                    sh.wide[c] = max(sh.wide[c], len(K._shown(r[c], fmt)) + 2.5)
+        return tb
+    out = s.x.fmt if s.x.fmt and s.x.fmt != "General" else K._format([v for v in (s.base, s.low, s.high) if v is not None], "number")
+    body = [([c.label, c.x, c.low, c.x.v, c.high, c.reason], dict.fromkeys((2, 3, 4), form(c.x, c.low, c.x.v, c.high))) for c in s.cases]
+    tb = rows(["Input", "Cell", "Low", "Now", "High", "Reason"], [*body, ([s.label, s.x, s.low, s.base, s.high, ""], dict.fromkeys((2, 3, 4), out))], t("Low and high case"), mark=[s.label])
+    # figures of a day, and the live cells that they have to fit
+    pairs = [(f"D{tb.first + i}", place(*x.key)) for i, x in enumerate([*(c.x for c in s.cases), s.x])]
+    fit = ",".join(f"ABS({a}-{live})<=0.000001*MAX(1,ABS({a}))" for a, live in pairs)
+    c = ws.cell(status, 1, f'=IF(IFERROR(AND({fit}),FALSE),"{t("These figures fit the workbook as it is now.")}","{t("The workbook has changed since these figures were worked out: run again.")}")')
+    c.font, c.alignment = sh._font(bold=True), sh._side()
+    if s.movers:
+        step = max((K._whole(float(f"{d.then - s.base:.2g}"), out) for d in s.movers if _num(d.then)), key=len, default=out)
+        rows(["Input", "Cell", "Now", "Moved to", "Moves the result by"],
+             [([f"{d.label}{f' ({len(d.cells)} figures, each a tenth more)' if len(d.cells) > 1 else ''}", d.cells[0], None if len(d.cells) > 1 else d.now, None if len(d.cells) > 1 else d.tried, d.then - s.base if _num(d.then) else str(d.then)],
+               {2: form(d.cells[0], d.now, d.tried), 3: form(d.cells[0], d.now, d.tried), 4: step}) for d in s.movers], t("What it depends on most, one input moved at a time"))
+    if s.turns:
+        body = [([y.label, y.x, y.x.v, y.value if y.value is not None else y.why.capitalize()], dict.fromkeys((2, 3), form(y.x, y.x.v, None if y.value is None else float(f"{y.value:.4g}")))) for y in s.turns]
+        tb = rows(["Input", "Cell", "Now", "Has to be"], body, t("What it takes to reach {0}, one input alone").format(show(s.limit)))
+        for r in range(tb.first - 1, tb.last + 1):
+            if isinstance(ws.cell(r, 4).value, str) and r >= tb.first:         # words where the others have a figure run over the empty cells beside them
+                ws.cell(r, 4).alignment = K.Alignment(horizontal="right" if rtl else "left", vertical="top", indent=1)
+            else:
+                ws.cell(r, 4).alignment = K.Alignment(horizontal="right", vertical="top" if r >= tb.first else "center")
+        sh.wide[3] = max(len(K._shown(r[3], f[3])) + 2.5 for r, f in body if not isinstance(r[3], str)) if any(not isinstance(r[3], str) for r, _ in body) else sh.wide[2]
+        sh.wide[3] = max(sh.wide[3], 13)
+    if s.notes:
+        sh.note(*s.notes, head=t("Notes"))
+    sh._finish()
+    wb.defined_names[MARK] = DefinedName(MARK, attr_text=K._ref(ws, "$A$1"), hidden=True)
+    return ws.title
+
+
+__all__ = ["Refused", "Study", "clear", "study", "words", "write"]

@@ -11,7 +11,7 @@ import re
 from bisect import bisect_left, bisect_right
 from collections import defaultdict
 from dataclasses import dataclass, field
-from functools import cached_property
+from functools import cached_property, lru_cache
 from urllib.parse import unquote
 
 from openpyxl.worksheet.formula import ArrayFormula, DataTableFormula
@@ -47,6 +47,7 @@ def letters(c: int) -> str:
 ROWS, COLUMNS = 1_048_576, 16_384          # of a sheet
 
 
+@lru_cache(maxsize=1 << 16)                 # the same corners stand in the formulas of every sheet
 def _corner(a: str) -> tuple:
     ac = a.startswith("$")
     a = a[1:] if ac else a
@@ -104,13 +105,14 @@ _OPERAND = frozenset(("ref", "ident", "table", "err"))
 
 
 def _tokens(s: str) -> list:
-    out, i, s = [], 0, s.rstrip()
-    while i < len(s):
-        m = _TOKEN.match(s, i)
+    out, i, s, match = [], 0, s.rstrip(), _TOKEN.match
+    end = len(s)
+    while i < end:
+        m = match(s, i)
         if not m or m.end() == i:
             raise Unsupported(s[i:i + 12])
-        i = m.end()
-        out.append((m.lastgroup, m[m.lastgroup]))
+        i, kind = m.end(), m.lastgroup
+        out.append((kind, m[kind]))
     return out
 
 
@@ -569,7 +571,9 @@ class Cell:
 
     @property
     def num(self) -> bool:
-        return isinstance(self.v, (int, float)) and not isinstance(self.v, bool) and math.isfinite(self.v)
+        v = self.v
+        kind = type(v)                     # asked millions of times in a large workbook, so the plain cases come first
+        return True if kind is int else math.isfinite(v) if kind is float else False if v is None or kind is str or kind is bool else isinstance(v, (int, float)) and math.isfinite(v)
 
     @property
     def typed(self) -> bool:
@@ -686,10 +690,11 @@ class Book:
         if self.too_big:
             self.tables, self.formulas = [], []
             return
+        shown: dict = {}                   # number of a format in the file -> its text
         for k, ws in enumerate(wb_f.worksheets):
             if not hasattr(ws, "_cells"):
                 continue
-            wv = None
+            wv, title = None, ws.title
             if wb_v is not None:           # LibreOffice cuts long sheet names: by position then
                 wv = wb_v[ws.title] if ws.title in wb_v.sheetnames else wb_v.worksheets[k] if k < len(wb_v.worksheets) else None
             vals = getattr(wv, "_cells", {}) if wv is not None else {}
@@ -705,7 +710,13 @@ class Book:
                     continue
                 f = isinstance(raw, str) and raw.startswith("=")
                 v = raw if not f else (vals[r, c].value if (r, c) in vals else None)
-                rows[r][c] = self.cells[ws.title, r, c] = Cell(ws.title, r, c, raw, v, x.number_format)
+                n = getattr(getattr(x, "_style", None), "numFmtId", None)
+                fmt = shown.get(n)
+                if fmt is None:
+                    fmt = x.number_format
+                    if n is not None:
+                        shown[n] = fmt
+                rows[r][c] = self.cells[title, r, c] = Cell(title, r, c, raw, v, fmt)
             for r, c, f in areas:
                 self._area(ws, rows, vals, r, c, f)
             for m in ws.merged_cells.ranges:                   # a heading over several columns names each of them
@@ -824,6 +835,19 @@ class Book:
                     self.one[n[1], n[2], n[3]].append(x)
                 else:
                     self.many[n[1]][n[2:6]].append(x)
+
+    @cached_property
+    def _by_size(self) -> tuple:
+        """(the typed figures from the smallest up, their cells)."""
+        xs = sorted((x for x in self.cells.values() if x.f is None and x.num), key=lambda x: x.v)
+        return [x.v for x in xs], xs
+
+    def is_aim(self, v, kind: str) -> bool:
+        """Whether this figure is typed somewhere as the same kind of measure: a cover of 1.3x that the debt was sized to. Only the cells of that
+        size are looked at, for naming every typed cell of a large workbook takes seconds."""
+        at, xs = self._by_size
+        near = abs(v) * 1.1e-9
+        return any(math.isclose(y.v, v, rel_tol=1e-9) and self.kind(y) == kind for y in xs[bisect_left(at, v - near):bisect_right(at, v + near)])
 
     @cached_property
     def _blocks(self) -> dict:

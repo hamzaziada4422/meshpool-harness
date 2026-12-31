@@ -51,10 +51,6 @@ def outputs(b: Book, m=None) -> list:
     for k, qs in m.behind.items():
         for q in qs:
             into[q].add(k)
-    aims: dict = defaultdict(set)
-    for x in b.cells.values():
-        if x.typed and x.num and (kind := b.kind(x)) in W.RATIOS:
-            aims[kind].add(x.v)
     lines: dict = defaultdict(list)
     some = [x for x in b.formulas if x.sheet not in checks and x.key not in heads and high.get(x.key) and (x.num or _failed(x))]
     last = _last(b)
@@ -72,7 +68,7 @@ def outputs(b: Book, m=None) -> list:
         whole = _whole(b, x)
         step = not (end or face or whole or main and not front)
         score = 2.5 * face + (2.5 if x.key not in read or not plain else 1.0) * end + 2.0 * high[x.key] / top + 0.5 * (x.key in named) + 2.0 * (kind in _HEADLINE) + (kind in _RESULTS) + W.total(words) + 3.0 * whole + 1.5 * (plain and x.key not in read)
-        score -= 3.0 * (kind in W.RATIOS and any(math.isclose(v, x.v, rel_tol=1e-9) for v in aims.get(kind, ())) if x.num else 0)      # debt sized to a DSCR of 1.3x gives 1.3x back
+        score -= 3.0 * (x.num and kind in W.RATIOS and b.is_aim(x.v, kind))      # debt sized to a DSCR of 1.3x gives 1.3x back
         score -= 2.0 * (kind in _HEADLINE and any(b.kind(b.cells[k]) in ("eps", "per_share") for k in into[x.key] if k[0] == x.sheet and k in b.cells))
         score -= 1.5 * (kind in _HELPS) + 2.0 * (not lab) + 3.0 * (b.wb[x.sheet].sheet_state != "visible")
         lines[spot].append(((step, not (head is not None and head.case == "base"), -high[x.key], not end, x.c), (step, -score, b.sheets.index(x.sheet), x.r, x.c), x))
@@ -254,7 +250,12 @@ def _label(b: Book, x: Cell) -> str:
         lab, head = b.label(x) or lab, None
     one = next((sum(y.num for y in ln.cells.values()) < 2 for _, ln, _ in b.place.get(x.key, ())), sum(bool(y.f) for y in b.by_sheet[x.sheet][x.r].values()) < 2)
     h = head.text if head is not None and not one and head.text not in lab and W.kind(head.text) != "value" and not W.unit(head.text) else ""
-    return (f"{lab[:60].rstrip()}, {h[:30].rstrip()}" if lab and h else lab[:60].rstrip()) or x.where
+    return (f"{lab[:60].rstrip()}, {h[:30].rstrip()}" if lab and h else lab[:60].rstrip()) or _word(b, x) or x.where
+
+
+def _word(b: Book, x: Cell) -> str:
+    """A row called "Units" or "Hours": the word is a unit elsewhere, and here it is the only name there is."""
+    return b.row_name(*x.key)[1]
 
 
 def _figure(v) -> float | None:
@@ -518,10 +519,10 @@ class Drivers:
     why: str = ""                                 # why nothing was moved
 
 
-def drivers(b: Book, m, seconds: float = SECONDS) -> Drivers:
+def drivers(b: Book, m, seconds: float = SECONDS, answer: Cell | None = None) -> Drivers:
     """Every typed input behind the main results moved by a tenth (a count by one, a date by a month, a rate of nothing by a point), and every
-    choice (the case that runs) set to its other options. The figures of one line over time, and the rows of a list, move together."""
-    out = Drivers(outputs=outputs(b, m))
+    choice (the case that runs) set to its other options. The figures of one line over time, and the rows of a list, move together. `answer`: the one result to look at."""
+    out = Drivers(outputs=[answer] if answer is not None else outputs(b, m))
     out.answer = next((x for x in out.outputs if _figure(x.v)), None) or next((x for x in out.outputs if x.num), None)
     if m.why or out.answer is None:
         out.why = f"the model could not be worked out here: {m.why}" if m.why else "the workbook has no result with a figure that could be told from its other figures"
@@ -621,7 +622,7 @@ def _bundles(b: Book, m, behind: set, no: set) -> list:
     for xs in groups.values():
         xs.sort(key=lambda x: (x.r, x.c))
         name = b.name(xs[0])
-        if _CHOSEN.search(name) or not name and len(xs) == 1 and xs[0].v in _CONSTANTS:
+        if _CHOSEN.search(name) or not name and not _word(b, xs[0]) and len(xs) == 1 and xs[0].v in _CONSTANTS:
             continue                                                   # 365 days, 1,000 to a thousand: nobody's assumption
         out.append(xs)
     return sorted(out, key=lambda xs: -sum(len(m.direct[x.key]) for x in xs))

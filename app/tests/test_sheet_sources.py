@@ -129,3 +129,63 @@ def test_an_install_with_the_old_guide_gets_the_new_one(name):
     from meshpool_harness import skills as SK
     now = hashlib.sha256((SKILLS / name / "SKILL.md").read_bytes()).hexdigest()
     assert now == SHIPPED[name] or SHIPPED[name] in SK.REFRESHED_DEFAULTS[name]
+
+
+# ------------------------------------------------------------------------------------ what a script does beside the plain way
+def test_the_figure_that_is_used_is_read_from_its_input(tmp_path):
+    """Beside the figure of the other source stands the input itself, so a changed input is not shown with its old figure."""
+    _, wb = _made(tmp_path, lambda b: [("Churn", 0.31, "0.0%", b.source("Billing", other=(0.285, "Investor deck", "billing counts who pays")))])
+    row = next(r for r in wb["Sources"].iter_rows() if r[0].value == "Churn")
+    assert [c.value for c in row[1:4]] == ["='Inputs'!$B$4", "Billing", 0.285] and row[1].number_format == row[3].number_format == "0.0%"
+
+
+def test_the_input_that_only_a_second_source_speaks_of_is_still_named_as_unread(tmp_path):
+    said, _ = _made(tmp_path, lambda b: [("Rent", 1200, "#,##0", "Lease"), ("Shops", 210, "0", b.source("Annual report", other=(198, "Website", "it is audited")))], use=["Rent"])
+    assert "no formula reads Shops" in said, said
+
+
+def test_a_source_stands_in_any_table_and_on_a_sheet_written_by_hand(tmp_path):
+    b = K.Book()
+    src = b.source("Annual report 2025", page=41, quote="Revenue 11,500")
+    b.sheet("History", "Sales").table(["Line", "2025", "Source"], [["Sales", 11500, src]])
+    ws = b.wb.create_sheet("Notes")
+    ws["A1"], ws["B1"] = "Debt", 410
+    b.cite(ws["C1"], src)
+    b.save(tmp_path / "a.xlsx")
+    wb = load_workbook(tmp_path / "a.xlsx")
+    assert D.leads_to(wb["History"]["C4"]) == D.leads_to(wb["Notes"]["C1"]) == "Sources!A4" and wb["Notes"]["C1"].value == "Annual report 2025, page 41"
+    assert sum("Annual report" in str(c.value) for c in wb["Sources"]["A"]) == 1                        # one row, however often it is named
+
+
+def test_a_copy_saved_elsewhere_leads_to_the_same_file(tmp_path):
+    (tmp_path / "أوراق 1").mkdir()
+    (tmp_path / "out").mkdir()
+    (tmp_path / "أوراق 1" / "عقد #2.txt").write_text("x")
+    b = K.Book()
+    b.sheet("Inputs", "Inputs").inputs([("Rent", 1200, "#,##0", b.source("Lease", file=tmp_path / "أوراق 1" / "عقد #2.txt"))])
+    for p in (tmp_path / "a.xlsx", tmp_path / "out" / "b.xlsx"):
+        b.save(p)
+        wb = load_workbook(p)
+        cell = next(c for r in wb["Sources"].iter_rows() for c in r if D.leads_to(c))
+        assert (p.parent / D.leads_to(cell)).is_file() and "%23" in cell.hyperlink.target and "أوراق" in cell.hyperlink.target
+        assert wb.sheetnames == ["Inputs", "Sources"] and wb["Sources"].max_row == 5
+
+
+@pytest.mark.parametrize("use, said", [("=SUM('In & out'!4:4)", ""), ("='IN & OUT'!b4*2", ""), ("=Rent_*2", ""), ('=INDIRECT("\'In & out\'!B"&4)', "used?"), ("=B4", "no formula reads"), ("='In & out'!B40", "no formula reads"),
+                                       ('="\'In & out\'!B4"', "no formula reads")])
+def test_what_reads_an_input_is_found_however_it_is_written(use, said, tmp_path):
+    from openpyxl.workbook.defined_name import DefinedName
+    b = K.Book()
+    b.sheet("In & out", "Inputs").inputs([("Rent", 1200, "#,##0", "Lease")])
+    b.wb.defined_names.add(DefinedName("Rent_", attr_text="'In & out'!$B$4"))
+    b.wb.create_sheet("Plan")["A1"] = use
+    got = "\n".join(b.save(tmp_path / "a.xlsx"))
+    assert said in got if said else got == "", got
+
+
+def test_an_arabic_book_has_its_sources_in_arabic(tmp_path):
+    b = K.Book(rtl=True)
+    b.sheet("المدخلات", "المدخلات").inputs([("الإيجار", 1200, "#,##0", b.source("عقد الإيجار", page=7)), ("النمو", 0.05, "0.0%", b.assumption("متوسط سنتين"))])
+    b.save(tmp_path / "a.xlsx")
+    wb = load_workbook(tmp_path / "a.xlsx")
+    assert wb.sheetnames[1] == "المصادر" and wb["المدخلات"]["C4"].value == "عقد الإيجار, صفحة 7" and wb["المدخلات"]["C5"].value == "افتراض: متوسط سنتين"
