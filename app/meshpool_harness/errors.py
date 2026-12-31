@@ -237,8 +237,9 @@ def tool_card(out: str) -> str:
     if e:
         code, path = int(e.group(1)), e.group(3) or file or ""
         name, folder = _name(path) or "the file", _name(os.path.dirname(path.replace("\\", "/")))
-        writing = bool(_WRITING.search(name))
-        name = file or (_WRITING.sub("", name).removeprefix(".") if writing else name)
+        meant = _WRITING.sub("", name).removeprefix(".")
+        writing = name.startswith(".") and bool(meant) and meant != name[1:]          # ".cache.tmp" is a name of its own
+        name = file or (meant if writing else name)
         if "WinError" in msg and _windows_reason(code, name, path):
             text = _windows_reason(code, name, path)
         elif code == 5 and "WinError" in msg and typ == "PermissionError":

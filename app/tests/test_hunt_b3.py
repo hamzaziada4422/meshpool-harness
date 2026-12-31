@@ -317,6 +317,10 @@ def test_a_name_that_fits_two_files_or_is_written_to_is_not_guessed(folder, tmp_
      "ERROR: meshpool can't change Preise.xlsx. Check its permissions, or close the program that has it open, then try again."),
     ("ERROR: PermissionError: [Errno 13] Permission denied: '/home/f/x.docx'",
      "ERROR: meshpool is not allowed to open x.docx. Check its permissions, or close the program that has it open, then try again."),
+    ("ERROR: PermissionError: [Errno 13] Permission denied: '/home/f/.cache.tmp'",
+     "ERROR: meshpool is not allowed to open .cache.tmp. Check its permissions, or close the program that has it open, then try again."),
+    ("ERROR: FileNotFoundError: [Errno 2] No such file or directory: '/home/f/.env.tmp'", "ERROR: No file or folder named .env.tmp was found."),
+    ("ERROR: FileNotFoundError: [Errno 2] No such file or directory: '/home/f/notes.v2.tmp'", "ERROR: No file or folder named notes.v2.tmp was found."),
     ("ERROR (tool call failed): Could not edit a.xlsx: KeyError: 'Sheet9'", None), ("ERROR (tool call failed): no such tool", None),
     ("KeyError: 'x'", None)])
 def test_a_file_that_could_not_be_written_is_named_in_plain_words(raw, plain):
