@@ -583,3 +583,166 @@ def test_a_figure_that_is_asked_about_names_its_old_page_too(tmp_path):
     rows, said, _ = _brought(tmp_path, [new, old], _model(tmp_path / "m.xlsx"))
     assert "hard to read" in rows["Net sales", "FY2024"][7] and "AR 2024.pdf, page 21" in rows["Net sales", "FY2024"][7], rows
     assert "AR 2024.pdf, page 21" in said.partition("Left as they are")[2], said
+
+
+# ------------------------------------------------------------------------------- a figure stands only under the report that prints it
+def _printed_rows(path) -> list:
+    """[(file, page, line, {year: figure}, goes into, row)] of the sheet As printed."""
+    ws = load_workbook(path)["As printed"]
+    years = {c.column: int(c.value[2:]) for c in ws[3] if str(c.value).startswith("FY")}
+    return [(r[1].value, r[2].value, r[3].value, {years[c.column]: c.value for c in r if c.column in years and c.value is not None}, r[max(years)].value, r[0].row)
+            for r in ws.iter_rows(min_row=4) if r[1].value]
+
+
+def _only_what_they_print(path, **reports):
+    """Every figure on As printed is one that the file named in its row prints for that line and year."""
+    for file, page, line, vals, *_ in _printed_rows(path):
+        fin = next(f for f in reports.values() if f.path == file)
+        p = fin.pages[0]
+        row = next(r for r in p.rows if r.label == line)
+        for y, v in vals.items():
+            assert page == f"page {p.index + 1}" and P.shown(v) == row.cells[[int(c) for c in p.columns].index(y)].pick, (file, page, line, y, v)
+
+
+def _worked(path, sheet="Results", col="C"):
+    ws = D.worked(path)[sheet]
+    return [ws[f"{col}{r}"].value for r in (4, 5, 6)]
+
+
+@needs_office
+def test_a_restated_figure_gets_a_row_of_its_own_on_the_sheet_as_printed(tmp_path):
+    from engines.sheets import new_report as N
+    new, old = _two()
+    N.bring_in([old], _unfilled(tmp_path / "m.xlsx"), str(tmp_path / "first.xlsx"))
+    before = _printed_rows(tmp_path / "first.xlsx")
+    got = N.bring_in([new], str(tmp_path / "first.xlsx"), str(tmp_path / "second.xlsx"))
+    after = _printed_rows(tmp_path / "second.xlsx")
+    assert after[:len(before)] == before                                                         # the old print stands as it was
+    assert [x[:5] for x in after[len(before):]] == [("AR 2025.pdf", "page 14", "Net sales", {2024: 11500}, "Net sales"), ("AR 2025.pdf", "page 14", "Cost of sales", {2024: -7100}, "Cost of sales")]
+    _only_what_they_print(tmp_path / "second.xlsx", a=new, b=old)
+    wb = load_workbook(tmp_path / "second.xlsx")
+    assert wb["Results"]["C4"].value == f"='As printed'!F{after[-2][5]}" and wb["Results"]["B4"].value == "='As printed'!E5"
+    assert _worked(tmp_path / "second.xlsx") == [11500, -7100, 4400] and _worked(tmp_path / "second.xlsx", col="B") == [10100, -6100, 4000]
+    row = [c.value for c in D.worked(tmp_path / "second.xlsx")["Changes"][5]]
+    assert row[2:5] == [11300, 11500, 200] and row[5] == f"F{after[-2][5]} on As printed", row
+    assert "below" in D.said(got["notes"]) and wb["As printed"].cell(after[-2][5], 6).number_format == wb["As printed"]["F5"].number_format
+
+
+@needs_office
+def test_a_restated_total_is_set_against_the_new_print(tmp_path):
+    from engines.sheets import new_report as N
+    new, old = _two()
+    new = P.report("AR 2025.pdf", (2025, 2024), P.change(NEW, **{"Net sales": (12900, 11700), "Gross profit": (5000, 4600)}), None)
+    N.bring_in([old], _unfilled(tmp_path / "m.xlsx"), str(tmp_path / "first.xlsx"))
+    N.bring_in([new], str(tmp_path / "first.xlsx"), str(tmp_path / "second.xlsx"))
+    rows = [[c.value for c in r] for r in D.worked(tmp_path / "second.xlsx")["Against the print"].iter_rows(min_row=4)]
+    assert [r[1:5] + r[6:8] for r in rows if r[0]] == [["FY2023", 4000, 4000, 0, "OK", "AR 2024.pdf, page 21"], ["FY2024", 4600, 4600, 0, "OK", "AR 2025.pdf, page 14"]], rows
+    _only_what_they_print(tmp_path / "second.xlsx", a=new, b=old)
+
+
+@needs_office
+def test_a_second_and_a_third_update_start_from_the_newest_figure(tmp_path):
+    from engines.sheets import new_report as N
+    new, old = _two()
+    N.bring_in([old], _unfilled(tmp_path / "m.xlsx"), str(tmp_path / "1.xlsx"))
+    N.bring_in([new], str(tmp_path / "1.xlsx"), str(tmp_path / "2.xlsx"))
+    same = P.report("AR 2026.pdf", (2026, 2024), NEW, None, first=30)
+    got = N.bring_in([same], str(tmp_path / "2.xlsx"), str(tmp_path / "same.xlsx"))
+    assert not got["changes"] and "restated" not in D.said(got["notes"]), got["notes"]
+    third = P.report("AR 2026.pdf", (2026, 2024), P.change(NEW, **{"Net sales": (14000, 11700)}), None, first=30)
+    got = N.bring_in([third], str(tmp_path / "2.xlsx"), str(tmp_path / "3.xlsx"))
+    assert [(x["line"], x["before"], x["now"]) for x in got["changes"]] == [("Net sales", 11500, 11700)] and "AR 2025.pdf, page 14" in got["changes"][0]["before_from"], got["changes"]
+    _only_what_they_print(tmp_path / "3.xlsx", a=new, b=old, c=third)
+    wb = D.worked(tmp_path / "3.xlsx")
+    assert _worked(tmp_path / "3.xlsx") == [11700, -7100, 4600]
+    first = next(r for r in wb["Changes"].iter_rows(values_only=True) if r[0] == "Net sales")
+    assert first[2:4] == (11300, 11500)                                                         # the list of the update before still says what that one brought
+
+
+@needs_office
+def test_a_workbook_filled_from_two_reports_is_brought_up_to_date_once_for_each_line(tmp_path):
+    from engines.sheets import new_report as N
+    new, old = _two()
+    N.bring_in([old, new], _unfilled(tmp_path / "m.xlsx"), str(tmp_path / "1.xlsx"))
+    third = P.report("AR 2026.pdf", (2026, 2025, 2024), [(lab, a + 1000, a + 10 * (lab == "Net sales"), b) for lab, a, b in NEW], None, first=30)
+    got = N.bring_in([third], str(tmp_path / "1.xlsx"), str(tmp_path / "2.xlsx"))
+    assert [(x["line"], x["year"], x["before"], x["now"]) for x in got["changes"]] == [("Net sales", 2025, 12900, 12910)] and not got["fill"], (got["changes"], got["fill"])
+    _only_what_they_print(tmp_path / "2.xlsx", a=new, b=old, c=third)
+
+
+@needs_office
+def test_a_report_in_another_unit_stands_as_printed_and_is_turned_over_in_the_formula(tmp_path):
+    from engines.sheets import new_report as N
+    _, old = _two()
+    new = P.report("AR 2025.pdf", (2025, 2024), [(lab, a * 1000, b * 1000) for lab, a, b in NEW], None, units="(EGP)")
+    for unit, k in (("EGP thousand", 1), ("EGP million", 1000)):
+        src = _unfilled(tmp_path / "m.xlsx")
+        wb = load_workbook(src)
+        wb["Results"]["A2"] = unit
+        wb.save(src)
+        N.bring_in([old], src, str(tmp_path / "1.xlsx"))
+        N.bring_in([new], str(tmp_path / "1.xlsx"), str(tmp_path / "2.xlsx"))
+        _only_what_they_print(tmp_path / "2.xlsx", a=new, b=old)
+        assert _worked(tmp_path / "2.xlsx") == pytest.approx([11500 / k, -7100 / k, 4400 / k])
+        assert [c.value for c in D.worked(tmp_path / "2.xlsx")["Changes"][5]][2:5] == pytest.approx([11300, 11500, 200])
+        again = N.bring_in([P.report("AR 2026.pdf", (2026, 2024), NEW, None, first=30)], str(tmp_path / "2.xlsx"), str(tmp_path / "3.xlsx"))
+        assert not again["changes"] and not again["ask"], again["notes"]
+
+
+@needs_office
+def test_a_cost_printed_without_brackets_keeps_its_sign_in_the_statement(tmp_path):
+    from engines.sheets import new_report as N
+    _, old = _two()
+    new = P.report("AR 2025.pdf", (2025, 2024), [(lab, abs(a), abs(b)) for lab, a, b in NEW], None)
+    N.bring_in([old], _unfilled(tmp_path / "m.xlsx"), str(tmp_path / "1.xlsx"))
+    N.bring_in([new], str(tmp_path / "1.xlsx"), str(tmp_path / "2.xlsx"))
+    _only_what_they_print(tmp_path / "2.xlsx", a=new, b=old)
+    assert _worked(tmp_path / "2.xlsx") == [11500, -7100, 4400] and [c.value for c in D.worked(tmp_path / "2.xlsx")["Changes"][6]][2:5] == [-6900, -7100, -200]
+
+
+@needs_office
+def test_a_file_with_a_chart_keeps_the_old_print_too(tmp_path):
+    import zipfile
+    from openpyxl.chart import BarChart, Reference
+    from engines.sheets import new_report as N
+    new, old = _two()
+    N.bring_in([old], _unfilled(tmp_path / "m.xlsx"), str(tmp_path / "1.xlsx"))
+    wb = load_workbook(tmp_path / "1.xlsx")
+    c = BarChart()
+    c.add_data(Reference(wb["Results"], min_col=2, max_col=4, min_row=6), from_rows=True)
+    wb["Results"].add_chart(c, "F3")
+    wb.save(tmp_path / "1.xlsx")
+    before = _printed_rows(tmp_path / "1.xlsx")
+    N.bring_in([new], str(tmp_path / "1.xlsx"), str(tmp_path / "2.xlsx"))
+    after = _printed_rows(tmp_path / "2.xlsx")
+    assert after[:len(before)] == before and len(after) == len(before) + 2
+    _only_what_they_print(tmp_path / "2.xlsx", a=new, b=old)
+    assert _worked(tmp_path / "2.xlsx") == [11500, -7100, 4400] and any(n.startswith("xl/charts/") for n in zipfile.ZipFile(tmp_path / "2.xlsx").namelist())
+
+
+@needs_office
+def test_the_source_beside_a_typed_figure_follows_it(tmp_path):
+    from engines.sheets import new_report as N
+    new, _ = _two()
+    src = _model(tmp_path / "m.xlsx")
+    wb = load_workbook(src)
+    ws = wb["Results"]
+    ws["E3"], ws["E4"], ws["E5"], ws["B5"] = "Source", "AR 2024.pdf, page 21", "AR 2024.pdf, page 21", None
+    wb.save(src)
+    N.bring_in([new], src, str(tmp_path / "2.xlsx"))
+    ws = load_workbook(tmp_path / "2.xlsx")["Results"]
+    assert ws["E4"].value.startswith("AR 2024.pdf, page 21; C4: AR 2025.pdf, page 14"), ws["E4"].value          # 2023 is still of the first report
+    assert "AR 2024.pdf" not in ws["E5"].value and "AR 2025.pdf, page 14" in ws["E5"].value, ws["E5"].value
+
+
+@needs_office
+def test_the_trace_of_a_restated_figure_leads_to_the_new_page_and_the_audit_finds_nothing_wrong(tmp_path):
+    from engines.office_kits import tools as KT
+    from engines.sheets import new_report as N
+    new, old = _two()
+    N.bring_in([old], _unfilled(tmp_path / "m.xlsx"), str(tmp_path / "1.xlsx"))
+    N.bring_in([new], str(tmp_path / "1.xlsx"), str(tmp_path / "2.xlsx"))
+    said = KT.excel_trace(str(tmp_path / "2.xlsx"), "Results!C4")[0]
+    assert "AR 2025.pdf" in said and "page 14" in said and "AR 2024.pdf" not in said, said
+    text, bad = KT.excel_audit(str(tmp_path / "2.xlsx"))
+    assert not bad and "Nothing wrong found" in text, text
