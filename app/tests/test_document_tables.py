@@ -148,3 +148,79 @@ def test_a_file_outside_the_project_is_refused(tmp_path):
     D.word(out / "a.docx", "Rent (EGP)", RENTS)
     text, bad = D.office("document_tables", home, model=None, files=[str(out / "a.docx")], save_as="T.xlsx")
     assert bad and "outside" in text and not (home / "T.xlsx").exists()
+
+
+# ------------------------------------------------------------------------------------------------ pages as they are printed
+def _found(path):
+    from engines.research import tables as T
+    return T.extract([path])
+
+
+def test_headings_printed_close_together_stand_over_their_own_columns():
+    """Page 2 of a results release of Oriental Weavers (public): nine columns, their headings a word apart, and two more tables under it."""
+    from pathlib import Path
+    got = [t for t in _found(Path(__file__).parent / "fixtures" / "egx" / "orwe_4q2025_release_p3_p5.pdf").tables if t.page == 2]
+    assert [t.title for t in got] == ["Income Statement Summary", "Balance Sheet Summary", "Cash Flow Summary"]
+    assert got[0].rows[0] == ["EGP m", "4Q 24", "3Q 25", "4Q 25", "QoQ", "YoY", "FY 24", "FY 25", "YoY"]
+    assert got[0].rows[1] == ["Revenue", "7,087", "6,897", "7,161", "4%", "1.5%", "24,289", "26,623", "9.6%"]
+    assert {t.unit for t in got} == {"EGP m"} and _found(got[0].file).asked == []
+
+
+def test_two_tables_side_by_side_are_two(tmp_path):
+    from reportlab.pdfgen import canvas
+    c = canvas.Canvas(str(tmp_path / "a.pdf"))
+    for x, y0, rows in ((50, 700, [("Measure", "Value"), ("Price", "237.82"), ("Target", "307.69"), ("Model", "100.65"), ("Low", "90.10")]),
+                        (330, 692, [("Input", "Needs"), ("Growth", "45.6%"), ("Margin", "58.8%"), ("WACC", "5.7%")])):
+        for k, (a, b) in enumerate(rows):
+            c.drawString(x, y0 - 22 * k, a)
+            c.drawRightString(x + 160, y0 - 22 * k, b)
+    c.save()
+    assert [[r[0] for r in t.rows] for t in _found(tmp_path / "a.pdf").tables] == [["Measure", "Price", "Target", "Model", "Low"], ["Input", "Growth", "Margin", "WACC"]]
+
+
+@pytest.mark.parametrize("angle", [90, 180, 270])
+def test_a_table_printed_on_its_side_is_read(angle, tmp_path):
+    from reportlab.pdfgen import canvas
+    c = canvas.Canvas(str(tmp_path / "a.pdf"), pagesize=(600, 800))
+    c.translate(300, 400)
+    c.rotate(angle)
+    for k, row in enumerate(RENTS):
+        c.drawString(-200, 100 - 16 * k, row[0])
+        c.drawRightString(0, 100 - 16 * k, row[1])
+        c.drawRightString(90, 100 - 16 * k, row[2])
+    c.save()
+    assert [t.rows for t in _found(tmp_path / "a.pdf").tables] == [RENTS]
+
+
+def test_running_text_in_two_columns_is_no_table(tmp_path):
+    from reportlab.pdfgen import canvas
+    c = canvas.Canvas(str(tmp_path / "a.pdf"))
+    for k in range(20):
+        c.drawString(50, 780 - 14 * k, f"In {2005 + k} the group sold {k + 11} shops and kept the rest,")
+        c.drawString(320, 780 - 14 * k, f"while its {k + 30} partners asked for a new plan in")
+    c.save()
+    assert _found(tmp_path / "a.pdf").tables == []
+
+
+@pytest.mark.parametrize("rows", [[["Maadi", "1,250", "31.0"], ["Giza", "900", "32.5"], ["Tanta", "850", "31.0"], ["Total", "3,000", "31.5"]],
+                                  [["Maadi", "1,250", "30.0"], ["Giza", "900", "34.0"], ["Total", "2,150", "32.0"]]], ids=["three shops", "two shops"])
+def test_an_average_in_the_total_line_is_not_asked_about(rows, tmp_path):
+    D.word(tmp_path / "a.docx", "Shops (EGP)", [["Shop", "Rent", "Price for a metre"], *rows])
+    assert _found(tmp_path / "a.docx").asked == []
+
+
+def test_a_scanned_page_is_read_by_the_reader_of_scans_and_what_is_unclear_is_said(tmp_path, monkeypatch):
+    """The reading itself is a stand-in: no reader of scans is installed here."""
+    from PIL import Image
+
+    from meshpool_harness import scanread as SR
+    from report_pages import page
+    Image.new("RGB", (1240, 1754), "white").save(tmp_path / "scan.pdf")
+    assert "scan.pdf, page 1: a scan" in _found(tmp_path / "scan.pdf").left[0]            # not read: said, not dropped
+    p = page(0, "pl", [("Net sales", 11500, 11300), ("Cost", -7200, -6900)], (2025, 2024), "(EGP thousand)", "Income statement")
+    p.rows[1].cells[0].status = "unsure"
+    monkeypatch.setattr(SR, "read_pdf", lambda path, **k: SR.DocRead(str(path), k["infos"] if "infos" in k else [], pages={0: p}))
+    got = _found(tmp_path / "scan.pdf")
+    t = got.tables[0]
+    assert t.rows == [["", "2025", "2024"], ["Net sales", "11,500", "11,300"], ["Cost", "(7,200)", "(6,900)"]] and t.unit == "EGP thousand" and t.page == 1
+    assert t.unsure == ["Cost: (7,200)"] and got.left == []

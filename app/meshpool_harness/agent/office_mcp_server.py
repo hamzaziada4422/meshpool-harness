@@ -2294,6 +2294,29 @@ def _document_grid_now(_path: str, files, questions, answers=None, save_as=None)
     return _capped(text, found[0], "document grid") + note, False
 
 
+def document_tables(files: list, save_as: str | None = None):
+    if not files:
+        return "Give the files, or their folder.", True
+    return _slow("document_tables", _document_tables_now, "", files=files, save_as=save_as)
+
+
+def _document_tables_now(_path: str, files, save_as=None):
+    from engines.research import tables as T
+    try:
+        found, left = _files_given(files)
+    except ValueError as e:
+        return str(e), True
+    if not found:
+        return "There is no document to read there." + "".join(f"\n- {x}" for x in left), True
+    got = T.extract(found)
+    got.left = left + got.left
+    if not got.tables:
+        return f"There is no table in {'this file' if len(found) == 1 else f'these {len(found)} files'}, so no workbook was made." + "".join(f"\n- {x}" for x in got.left), False
+    path = _dest(save_as, "Tables from documents.xlsx", ".xlsx")
+    T.to_excel(got, str(path))
+    return _capped(T.as_text(got), found[0], "tables") + f"\n\nSaved as: {path}. The sheet Contents leads to each table, and from there to its file.", False
+
+
 def fetch_financials(company: str = "", ticker: str = "", country: str = "", filename: str | None = None,
                      path: str = "", pages: str | None = None):
     if (path or "").strip():                      # a report the user has (scanned, photographed or PDF, any language):
@@ -4535,6 +4558,8 @@ TOOLS = {
                       "`save_as`: an .xlsx with links to the sources.",
                       {"files": {"type": "array", "items": S, "description": "Files or folders"}, "questions": {"type": "array", "items": S}, "answers": {"type": "array", "items": {"type": "object"}, "description": "Only when the result asks for them"},
                        "save_as": S}, ["files", "questions"]),
+    "document_tables": (document_tables, "Every table printed in PDF, Word and PowerPoint files (scans too) on clean sheets of an .xlsx: figures as numbers, with file, page, unit and periods, and the sums checked.",
+                        {"files": {"type": "array", "items": S, "description": "Files or folders"}, "save_as": S}, ["files"]),
     "recalc_and_read": (recalc_and_read, "Recalculate an .xlsx in LibreOffice (file unchanged) and return computed "
                         "values of `cells` (\"'Sheet'!B4\", ranges, names), a `sheet`, or the key outputs; lists every "
                         "error cell and broken formula. save=true stores the values.",
