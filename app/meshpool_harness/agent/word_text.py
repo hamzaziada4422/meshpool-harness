@@ -31,13 +31,20 @@ def even(text: str, fold: bool = False) -> tuple[str, list[int]]:
 _LEAD = re.compile(r"^\s*(?:#{1,6}\s+)?(?:(?:[-*+>]|\(?(?:\d+|[a-zA-Z]|[ivx]{2,5})[.)]|\d+(?:\.\d+)+\.?(?=\s+[^\W\da-z]))\s+)?")
 
 
-def without_lead(find: str, new: str, texts: list[str]) -> tuple[str, str]:
-    """A step quoted from read_document, "4.2 Fees" to "4.2 Charges" where Word draws the 4.2 itself: both without it."""
-    lead = _LEAD.match(find).group(0)
-    bare = find[len(lead):]
+def without_lead(find: str, new: str, texts: list[str]) -> tuple[str, str, str, str]:
+    """A step quoted from read_document, "4.2 Fees" to "4.2 Charges" where Word draws the 4.2 itself: both without it, and
+    the number each of them had ("4.2", "4.2"). A bullet or a "#" is no number."""
+    def split(t: str) -> tuple[str, str, str]:
+        lead = _LEAD.match(t).group(0)
+        number = lead.strip().lstrip("#").strip()
+        return lead, "" if number in ("-", "*", "+", ">") else number, t[len(lead):]
+    lead, had, bare = split(find)
     if not lead.strip() or not bare.strip() or Finder(find, texts, exact=True) or not Finder(bare, texts):
-        return find, new
-    return bare, new[_LEAD.match(new).end():]
+        return find, new, "", ""
+    lead, wants, rest = split(new)
+    if wants and not had:                                  # "- Smith" to "J. Smith"
+        return bare, new[len(lead) - len(lead.lstrip(" #")):], "", ""
+    return bare, rest, had, wants
 
 
 class Finder:

@@ -341,12 +341,42 @@ class Editor:
                 self.DS.rtl_paragraph(Paragraph(el, self.doc._body))
 
     # ---- the steps: text ---------------------------------------------------------------------------------------
+    def _marks(self, ps: list) -> list[str]:
+        """The number Word draws before each of these paragraphs, as read_document shows it."""
+        from meshpool_harness.word_numbers import Numbers
+        numbers = Numbers(self.doc)
+        return [(numbers.of(p._p) or ("",))[0] if p.part is self.doc.part and WT.text_of(p._p).strip()
+                and next(p._p.iterancestors(_tag("tc")), None) is None else "" for p in ps]
+
+    def _numbered(self, find: str, new: str, tracked: bool = False) -> tuple[str, str, list]:
+        """(find, new, the paragraphs to look in) of a step quoted with a number Word draws itself. The number is left out
+        when it stays as it was. A new one is typed where no other number changes by it, else the step says it can't."""
+        ps = self.paragraphs()
+        bare, rest, had, wants = WT.without_lead(find, new, [WT.text_of(p._p) for p in ps])
+        if not had:
+            return bare, rest, ps
+        marks = self._marks(ps)
+        here = [p for p, m in zip(ps, marks) if m == had and WT.Finder(bare, [WT.text_of(p._p)])]
+        if had == wants:
+            return bare, rest, here or ps
+        nums = [(self._list(p) or (0,))[0] for p in ps]
+        if len(here) == 1 and not tracked and nums.count(self._list(here[0])[0]) == 1:
+            p = here[0]
+            old = copy.deepcopy(p._p.pPr)
+            p._p.get_or_add_pPr().get_or_add_numPr().get_or_add_numId().val = 0      # "31. Dezember 2026" alone: no list
+            if all(a == b or q is p for q, a, b in zip(ps, marks, self._marks(ps))):
+                if re.match("List ", p.style.name or "") and (like := self._body_like(p)) is not None:
+                    p.style = like.style                   # a line of text like the others
+                return bare, f"{wants} {rest}" if wants else rest, here
+            p._p.replace(p._p.pPr, old)
+        raise NotDone(f"nothing was changed: Word counts the number {had!r} itself, so {wants or 'no number'!r} can't be put in "
+                      "its place. To change only the words, give find and replace without the number")
+
     def _op_replace_text(self, o: dict) -> str:
         find, new = str(o.get("find") or ""), str(o.get("replace", o.get("text", "")) or "")
-        ps = self.paragraphs()
+        find, new, ps = self._numbered(find, new)
         cut = None if o.get("whole_word") in FALSE else []
         texts = [WT.text_of(p._p) for p in ps]
-        find, new = WT.without_lead(find, new, texts)
         hunt = WT.Finder(find, texts)
         if not hunt:
             raise NotDone(self._missing(find) if find else "it needs `find`")
@@ -369,9 +399,7 @@ class Editor:
     def _tracked(self, o: dict, op: str) -> str:
         find, author = self._find(o), o.get("author") or "meshpool"
         new = str(o.get("replace", o.get("text", "")) or "")
-        ps = self.paragraphs()
-        if op == "tracked_replace":
-            find, new = WT.without_lead(find, new, [WT.text_of(p._p) for p in ps])
+        find, new, ps = self._numbered(find, new, tracked=True) if op == "tracked_replace" else (find, new, self.paragraphs())
         head, *rest = new.split("\n") if op == "tracked_insert_after" else [new]
         rest = "\n".join(rest).strip("\n")
         at = None
