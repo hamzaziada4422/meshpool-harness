@@ -3518,7 +3518,7 @@ class Page:
         ways = [next((g for g in good if g.size <= f.size), ways[-1]) for f in ways]
         if ways[-1].long:
             text, over = ways[-1].long
-            self.fault(f'{what}: "{_one_line(text)}" is {over} letters too long for its line at {TABLE_MIN} points, so shorten it by that much')
+            self.fault(f'{what}: "{_one_line(text)}" is {over} letter{"s" * (over != 1)} too long for its line at {TABLE_MIN} points, so shorten it by that much')
         times_known = [t for t in times if t] + [t for _, new, old, _ in stones for t in (new, old) if t]
         low, high = min(a for a, _ in times_known), max(b for _, b in times_known)
         least = box.w - max(f.left for f in ways)
@@ -3575,7 +3575,7 @@ class Page:
             said = [(f.left + (i + 0.5) * f.wide, max(_wide(w, type_) for w in x.split("\n")) / 2) for i, x in enumerate(names)] + [(f.left + i * f.wide + 0.03 + w / 2, w / 2) for x, i, _ in over for w in [_wide(x, type_, True)]]
             f.under = any(abs(x - mid) < half + 0.05 for x in f.xs for mid, half in said)          # a line through the name of a month: all begin under the names
         if gates and ways[-1].crowded:
-            self.fault(f"{what}: there is no room for the names of its {len(gates)} gates: shorten them, or leave out the smaller ones")
+            self.fault(f"{what}: there is no room for " + ("the name of its gate: shorten it" if len(gates) == 1 else f"the names of its {len(gates)} gates: shorten them, or leave out the smaller ones"))
         two = 1 + bool(over)
         last = max((day for _, day, _ in gates), default=None)
         later = [last is not None and t is not None and t[0] >= last for t in times]
