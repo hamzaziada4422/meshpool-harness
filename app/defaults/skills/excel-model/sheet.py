@@ -22,7 +22,7 @@ number formats, printing). The workbook is ordinary openpyxl: s.ws is the sheet,
 - Where a figure comes from, in inputs() or any cell of a table: b.source("Lease", file="lease.pdf", page=7, quote="...", date=...), cell="Costs!B4" in a workbook, for the web url= and read= (the day), and other=(210, "Website", "why the first is used") when a second one disagrees. A figure you
   chose: b.assumption("why"). save() compares each figure with the cell of the file that you named, and a row of figures with a range of as many cells. inputs(..., info=["Shops"]): there to be read, no formula needs it.
 - A model by period: b.periods([2026, 2027, 2028], units=True) gives each its column on every sheet, after one for the unit. s.lines([("Units", [10, 11, 12]), ("Price", [5, "=[Price -1]*1.02"]), ("Sales", "=[Units]*[Price]", "#,##0", "EGP k")]): [Units -1] is the period before, [Debt!Loan, closing]
-  another sheet. s.roll("Loan", "=" + x["Loan"], [("Repaid", [-3, -3, -3]), ("Interest", "=[Opening]*" + x["Rate"])]): opening, moves, closing and its own check.
+  another sheet, also in the column 2027 of a table. s.roll("Loan", "=" + x["Loan"], [("Repaid", [-3, -3, -3]), ("Interest", "=[Opening]*" + x["Rate"])]): opening, moves, closing and its own check.
 - Outcomes over two inputs: s.grid("Value", "=" + cash + "/([Rate]-[Growth])", down=("Rate", x["Rate"], 0.01), across=("Growth", x["Growth"], 0.005), result=cell).
 - A layout of its own: ws = b.wb.create_sheet("Model") and plain openpyxl; b.cite(ws["H5"], source) writes a source into an empty cell, or beside the figure that stands there; b.column(2027) is a period's column. Without Book: from sheet import finish, and finish(wb) just before wb.save("Model.xlsx"); finish(ws) for one new sheet in a file the person gave.
 - save() prints what a reader would trip over. Fix that in the script and run it again.
@@ -130,7 +130,7 @@ class Book:
         them. file: the person's own workbook. The new sheets go before theirs, which stay as they are and are read by formula ("=Sales!C4")."""
         self.when, self.units, self.cites, self.typed, self.later, self.rolls, self.tests, self.files = [], False, [], [], [], [], [], []
         self.reds, self.grids, self.home, self.rolled = set(), [], None, None
-        self.beside, self.figured, self.added, self.empty = [], [], [], []
+        self.beside, self.figured, self.added, self.empty, self.open = [], [], [], [], []
         self.small, self.file, self.theirs = small, file and Path(file), []
         self.wb, self.rtl, self.font, self.sheets, self.faults, self.sizes = Workbook() if not file else load_workbook(file, rich_text=True, keep_vba=self.file.suffix.lower() == ".xlsm"), rtl, font, [], [], {}
         if file:
@@ -451,6 +451,7 @@ class Book:
         for cell, text in self.later:                                          # lines of tabs that were not there yet
             cell.value = re.sub(r"\[([^\[\]]+)\]", lambda m: self._line(m[1], cell.column) or _raise(KeyError(f"{cell.parent.title}!{cell.coordinate}: there is no line {m[1]!r}")), text)
         self.later = []
+        self._opened()
         path = Path(path)
         if self.file and self.file.suffix.lower() == ".xlsm":                  # with their macros it opens under no other ending
             path = path.with_suffix(".xlsm")
@@ -499,6 +500,30 @@ class Book:
             print(f"What was typed fits its column and each sheet prints one page wide{', but for ' + _list(broad) + ', by period over several' if broad else ''}. What the formulas give is not measured: recalculate it and look at the pages for ### and cut words.")
         return self.faults
 
+
+    def _opened(self):
+        """[Sales] and [Model!Sales] in a table: lines over the periods, of this sheet or another one, in the period that the column is headed with.
+        What names no line is said; a column of an Excel table and another workbook in brackets are left as they are."""
+        for s, cell, head in self.open:
+            if not _live(cell.value):
+                continue
+            col = column_index_from_string(self.column(head)) if head in self.when else 0
+
+            def one(m):
+                name = m[1]
+                if not name or re.search(r"^\d+$|\.xl\w+$|^[@#]", name):
+                    return m[0]
+                tab, _, line = name.rpartition("!")
+                on = next((o for o in self.sheets if o.ws.title.casefold() == tab.strip("'").casefold()), None) if tab else s
+                there = on and (line in on.named or re.sub(r"\s+-1$", "", line) in on.named)
+                if there and col and not (why := "the first period has none before it" if line not in on.named and col < 3 + self.units else ""):
+                    return on._cell(line, col, True)
+                why = f'"{head}" is no period, so name the cell: [..] stands for a column of this table, and for a line only under a period' if there and not col else why if there else (
+                    f"there is no line {line!r} on {on.ws.title}" if on else f"there is no sheet {tab!r}")
+                self.faults.append(f"{cell.parent.title}!{cell.coordinate}: {m[0]} is not found, {why}")
+                return m[0]
+            cell.value = re.sub(r"\"(?:[^\"]|\"\")*\"|'(?:[^']|'')*'(?=!)|[\w.]+\[(?:[^\[\]]|\[[^\[\]]*\])*\]|\[([^\[\]]*)\]", one, cell.value)
+        self.open = []
 
     def _line(self, name, col):
         """The cell of [Debt!Loan, closing] or [Debt!Loan, closing -1] in this column, or None when no such line is there yet."""
@@ -800,6 +825,8 @@ class Sheet:
                     _words(x, v)
                 else:
                     x.value = v
+                if _live(v) and "[" in v:
+                    self.book.open.append((self, x, header[c]))
                 if getattr(v, "on", None):
                     self.book.cites.append((x, v, None))
                 blue = typed and c and type(v) in (int, float)
