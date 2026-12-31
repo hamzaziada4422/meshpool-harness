@@ -812,7 +812,56 @@ def _asks(t: Table, ar: bool = False) -> list[str]:
         ways = x.replace(".", ""), x.rstrip("0")
         said.append(f"قد يعني {both[0]} {ways[0]} أو {ways[1]}، ولا شيء في الملف يوضح معنى النقطة. عدد الأرقام التي بقيت كما طبعت لهذا السبب: {len(both)}" if ar else
                     f"{both[0]} can be {ways[0]} or {ways[1]}, and nothing in the file shows what the point means. Figures left as printed for this: {len(both)}")
+    for c in _note_columns(t)[1]:
+        held = [r[c] for r in t.rows[t.heads:] if r[c].strip()]
+        said.append(f"العمود {c + 1}: قد تكون {held[0]} إلى {held[-1]} أرقام إيضاحات أو مبالغ سالبة، ولا شيء في الجدول يحسم ذلك. بقيت كما طبعت. أيهما المقصود؟" if ar else
+                    f"Column {c + 1}: {held[0]} to {held[-1]} can be note numbers or negative figures, and nothing in the table settles it. They were left as printed. Which are they?")
     return said + _sums(t, ar)
+
+
+_REFS = re.compile(r"\(\d{1,2}[a-z]?\)(?:[\s,;&\u060c]*\(\d{1,2}[a-z]?\))*", re.I)          # "(4)", "(4), (12a)"
+
+
+def _made_of(rows: list, i: int, k: int) -> list:
+    """The lines above that give this figure: two or more, to the rounding of each."""
+    from engines.sheets import statement_checks as SC
+    js = [j for j in SC.foot_members(rows, i, k) or () if rows[j].vals[k]] if rows[i].vals[k] else []
+    return js if len(js) > 1 and abs(sum(rows[j].vals[k] for j in js) - rows[i].vals[k]) <= (len(js) + 1) / 2 else []
+
+
+def _note_columns(t: Table) -> tuple[list[int], list[int]]:
+    """(the columns that hold note numbers in brackets, those of which it can't be told): (4), (5), (8) beside the lines. What such a column holds
+    says it: whole numbers of one or two digits, all in brackets, that never go down, under no heading of a period. The proof is a line that adds up
+    in the other columns and is empty in this one: a column of losses has its total there. Without it, three numbers that rise from line to line
+    with figures beside them are a question, and so are numbers in no order that leave the total empty."""
+    body, style = t.rows[t.heads:], _styles(t)
+    head = t.head or [""] * len(t.rows[0])
+    sure, open_ = [], []
+    for c in range(1, len(t.rows[0])):
+        at = [i for i, r in enumerate(body) if r[c].strip()]
+        said = [N.digits(body[i][c]).strip() for i in at]
+        if len(at) < 2 or head[c] in t.periods or not all(_REFS.fullmatch(x) for x in said):
+            continue
+        nums = [int(re.search(r"\d+", x)[0]) for x in said]
+        others = [k for k in range(1, len(t.rows[0])) if k != c and sum(_is_figure(r[k]) for r in body) > 1]
+        if not others or 0 in nums or nums[-1] == sum(nums[:-1]):
+            continue
+        rising = nums == sorted(nums)
+        rows, _ = _lines_of(body, others, style)
+        adds = [i for i in range(len(body)) if any(_made_of(rows, i, k) for k in range(len(others)))]
+        if any(i not in at for i in adds) and not any(i in at for i in adds):
+            (sure if rising else open_).append(c)
+        elif rising and len(nums) > 2 and len(set(nums)) == len(nums) and max(others) > c and c == 1:
+            open_.append(c)
+    return sure, open_
+
+
+def _lines_of(body: list, cols: list, style: list) -> tuple:
+    """(the lines with the figures of these columns as whole numbers, the figures as they were read)."""
+    from engines.sheets import statement_checks as SC
+    cell = {(i, c): n for c in cols for i, r in enumerate(body) if (n := N.parse(r[c], style[c] or "us")) and n.clean}
+    deep = max((len(str(n.value).split(".")[1]) for n in cell.values() if "." in str(n.value)), default=0)
+    return [SC.Row(re.sub(_MARKS, "", r[0]), [None] * len(cols), vals=[round(cell[(i, c)].value * 10 ** deep) if (i, c) in cell else None for c in cols]) for i, r in enumerate(body)], deep
 
 
 def _sums(t: Table, ar: bool = False) -> list[str]:
@@ -821,26 +870,20 @@ def _sums(t: Table, ar: bool = False) -> list[str]:
     the lines below it add up with ("Profit for the year" in a statement of changes in equity)."""
     from engines.sheets import statement_checks as SC
     body, style = t.rows[t.heads:], _styles(t)
-    cols = [c for c in range(1, len(t.rows[0])) if sum(_is_figure(r[c]) for r in body) > 1 and not any("%" in N.digits(r[c]).replace("\u066a", "%") or not style[c] and either(r[c]) for r in body)]
-    cell = {(i, c): n for c in cols for i, r in enumerate(body) if (n := N.parse(r[c], style[c] or "us")) and n.clean}
-    deep = max((len(str(n.value).split(".")[1]) for n in cell.values() if "." in str(n.value)), default=0)
-    rows = [SC.Row(re.sub(_MARKS, "", r[0]), [None] * len(cols), vals=[round(cell[(i, c)].value * 10 ** deep) if (i, c) in cell else None for c in cols]) for i, r in enumerate(body)]
-
-    def made_of(i: int, k: int) -> list:
-        """The lines above that give this figure: two or more, to the rounding of each."""
-        js = [j for j in SC.foot_members(rows, i, k) or () if rows[j].vals[k]] if rows[i].vals[k] else []
-        return js if len(js) > 1 and abs(sum(rows[j].vals[k] for j in js) - rows[i].vals[k]) <= (len(js) + 1) / 2 else []
+    refs = sum(_note_columns(t), [])
+    cols = [c for c in range(1, len(t.rows[0])) if c not in refs and sum(_is_figure(r[c]) for r in body) > 1 and not any("%" in N.digits(r[c]).replace("\u066a", "%") or not style[c] and either(r[c]) for r in body)]
+    rows, deep = _lines_of(body, cols, style)
     out = []
     for i, r in enumerate(rows):
         if SC.row_kind(r) != "total":
             continue
         have = [k for k in range(len(cols)) if r.vals[k] is not None and sum(x.vals[k] is not None for x in rows[:i]) > 1]
         by = {k: SC.foots(rows, i, k) for k in have}
-        good = [k for k in have if by[k][0] and made_of(i, k)]
+        good = [k for k in have if by[k][0] and _made_of(rows, i, k)]
         for k in have:
-            if by[k][0] or not good and len(have) > 1 or any(i in made_of(j, k) for j in range(i + 1, min(len(rows), i + 61))):
+            if by[k][0] or not good and len(have) > 1 or any(i in _made_of(rows, j, k) for j in range(i + 1, min(len(rows), i + 61))):
                 continue
-            members = made_of(i, good[0]) if good else [j for j in by[k][1] if SC.row_kind(rows[j]) != "total"] or by[k][1]
+            members = _made_of(rows, i, good[0]) if good else [j for j in by[k][1] if SC.row_kind(rows[j]) != "total"] or by[k][1]
             total = sum(rows[j].vals[k] or 0 for j in members or ())
             if total and abs(total - r.vals[k]) < 0.4 * abs(total):
                 name, add = t.head[cols[k]] if t.heads else f"{'العمود' if ar else 'column'} {cols[k] + 1}", f"{total / 10 ** deep:,.{deep}f}"
@@ -904,11 +947,11 @@ def to_excel(found: Found, path: str) -> str:
         for h in range(1, t.heads):
             B.header(ws, 5 + h, [_year(x) for x in t.rows[h]])
         top = 5 + max(1, t.heads)
-        styles = _styles(t)
+        styles, refs = _styles(t), sum(_note_columns(t), [])
         for c in range(len(t.rows[0])):
             style = styles[c]
             for i, r in enumerate(t.rows[t.heads:]):
-                v, fmt = _value(r[c], style)
+                v, fmt = _value(r[c], style) if c not in refs else (r[c], "")
                 x = put(ws, top + i, c + 1, v)
                 if note := t.notes.get((t.heads + i, c)):
                     x.comment = Comment(f"Printed with the note mark {note}", "meshpool")
