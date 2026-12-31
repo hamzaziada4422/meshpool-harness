@@ -17,13 +17,14 @@ from pathlib import Path
 from urllib.parse import quote
 
 from openpyxl import Workbook, load_workbook
+from openpyxl.cell.cell import ILLEGAL_CHARACTERS_RE
 from openpyxl.styles import Alignment, PatternFill
 from openpyxl.worksheet.hyperlink import Hyperlink
 from openpyxl.worksheet.properties import PageSetupProperties
 
 from engines.sheets import builder as B, fill_in as F, scanned as SN, statement_checks as SC, words as W
 from engines.sheets.graph import is_check, letters, terms
-from meshpool_harness import fsio, scanread as SR
+from meshpool_harness import fsio, numnorm as N, scanread as SR
 
 PRINTED, AGAINST = "As printed", "Against the print"
 KIND = {"pl": "income statement", "bs": "balance sheet", "cf": "cash flow statement"}
@@ -74,15 +75,53 @@ class Report:
                 st = pages[x.line.page]
                 m = next((m for c in range(len(st.rows[x.line.row].vals)) if (m := SC.foot_members(st.rows, x.line.row, c))), ())
                 x.members = [by_page[x.line.page, j] for j in m if (x.line.page, j) in by_page]
+        self._period()
 
-    def find(self, label: str) -> list:
-        """The lines with this label, or with it but for what stands in brackets."""
-        for text in (lambda t: SC.fold(t), lambda t: SC.fold(W._bare(t, 0))):
+    def _period(self) -> None:
+        """close: the month its years end in, None when it isn't said. split: whether it prints 2024/25. part: the words that say that its figures are
+        of a part of a year, or a balance sheet at two different days of the year: a half-year report beside the last year end."""
+        ends, self.split, self.part = {}, False, ""
+        for p in self.fin.pages:
+            if p.kind not in KIND or not p.rows:
+                continue
+            heads = [str(p.columns[c]) for c, y in SN.year_columns(p.columns).items() if y]
+            for h in heads:
+                self.split = self.split or bool(_SPLIT.fullmatch(N.digits(h).strip()))
+                if m := month_of(h) or month_of(p.title):
+                    ends.setdefault(p.kind == "bs", {}).setdefault(m, h if month_of(h) else p.title)
+                if p.kind != "bs" and not self.part and (short(h) or not _whole(h) and short(p.title)):
+                    self.part = h if short(h) else p.title
+        days = sorted(ends.get(True, ()))
+        if not self.part and len(days) > 1 and 1 < days[-1] - days[0] < 11:         # 3 January beside 28 December is a year of 53 weeks
+            self.part = " and ".join(ends[True][m] for m in (days[0], days[-1]))
+        months = {m for ms in ends.values() for m in ms}
+        self.close = months.pop() if len(months) == 1 else None
+
+    def find(self, label: str, text=None) -> list:
+        """The lines with this label. The number of a note and the unit in brackets make no other line, all else that stands in them does."""
+        for text in (text,) if text else (SC.fold, same_name):
             want = text(label)
             got = [x for x in self.lines if want and want in (text(x.name), text(x.line.label))]
             if got:
                 return got
         return []
+
+    def near(self, label: str) -> list:
+        """The lines that have this label but for what stands in brackets: "Trade payables (related parties)" may be a part of the trade payables."""
+        return self.find(label, _bare)
+
+
+_IN_BRACKETS = re.compile(r"\(([^()]*)\)")
+_NOTE = re.compile(r"(?:notes?|ايضاح|ايضاحات)?[\s\d]+[a-z]?(?:(?:and|و)?[\s\d]+[a-z]?)*")
+
+
+def same_name(label: str) -> str:
+    """A label without the brackets that hold the number of a note or a unit of money."""
+    return SC.fold(_IN_BRACKETS.sub(lambda m: " " if W.unit(m[1]) == "money" or _NOTE.fullmatch(SC.fold(N.digits(m[1]))) else m[0], str(label)))
+
+
+def _bare(label: str) -> str:
+    return SC.fold(W._bare(str(label), 0))
 
 
 # ------------------------------------------------------------------------------------------------- their own lines
@@ -92,7 +131,9 @@ class Own:
     cells: dict                           # {year: (sheet, row, column)}
     total: bool                           # worked out by their own formula
     unit: str = ""
+    money: tuple | None = None            # (currency, scale) that their file states for it
     made_of: list = field(default_factory=list)          # names of printed lines
+    near: list = field(default_factory=list)             # the same but for what stands in brackets: to be proved
 
 
 _BACK = re.compile(r"([^\W\d_]{1,4})(?:\s?[-\u2212]\s?(\d))?")          # FY, FY-1, N-2
@@ -108,34 +149,104 @@ def _headings(b, sh: str) -> dict:
     return dict(sorted(out.items()))
 
 
-def _years(heads: dict, last: int) -> dict:
-    """{column: year} of a heading row: years and year ends, or "FY" and "FY-1" counted back from the last year of the report."""
-    out = {}
+_SPLIT = re.compile(r"(?:19|20)\d\d\s*/\s*(?:\d\d){1,2}")
+_DATE = re.compile(r"(?<!\d)(?:(\d{4})[./-](\d{1,2})[./-]\d{1,2}|(\d{1,2})[./-](\d{1,2})[./-](?:\d\d){1,2})(?!\d)")
+_STEPS = {**{w: k for w, k in W._STEP.items() if k in "MQW"}, "اشهر": "M", "شهور": "M", "اسابيع": "W", "half": "H", "semester": "H", "semestre": "H", "نصف": "H"}
+_ALL = {"M": ("12", "twelve", "douze", "عشر"), "Q": ("4", "four"), "W": ("52", "53")}
+_PLANNED = frozenset(W.norm("e f b p bud budget budgeted fc forecast fcst plan planned proj projected projection estimate est estimated prevu prevision متوقع موازنه ميزانيه تقدير توقعات").split())
+
+
+def month_of(text) -> int | None:
+    """The month of the day or the year that a heading or a title names: 12 for "31 December 2025" and "31.12.2025"."""
+    ws = W.norm(text).split()
+    for k, w in enumerate(ws):
+        if w in W._MONTHS and any(v[:1].isdigit() for v in ws[max(0, k - 1):k] + ws[k + 1:k + 2]):
+            return W._MONTHS[w]
+    if m := _DATE.search(N.digits(str(text or ""))):
+        a, b = (int(m[2]), 0) if m[1] else (int(m[4]), int(m[3]))
+        return a if 1 <= a <= 12 else b if 1 <= b <= 12 else None
+    return None
+
+
+def short(text) -> bool:
+    """Whether a heading speaks of a part of a year: "Six months ended 30 June 2025", "H1 2025", "Q2 2025"."""
+    ws, p = W.norm(text).split(), W.period(str(text or ""))
+    months = [int(n) for a, n, z in map(W._cut, ws) if n and not a and z == "m"]        # 9M 2025
+    if p and p[0] == "Q" or any(n < 12 for n in months) or W.part_named(str(text or "")) in W._PARTS or p and p[0] == "M" and month_of(text) is None:
+        return True
+    return any(k == "H" or i and ws[i - 1] not in _ALL[k] for i, w in enumerate(ws) if (k := _STEPS.get(w)))
+
+
+def _whole(text) -> bool:
+    """Whether a heading says that its figures are of a whole year."""
+    return not short(text) and any(W._STEP.get(w) in ("Y", "M", "W") for w in W.norm(text).split())
+
+
+def _planned(h) -> bool:
+    """A year headed as a plan or an estimate, 2025E: an annual report prints no figure of it."""
+    ws = W.norm(h.text).split()
+    return bool(h.case) or not W.actual(h.text) and any(w in _PLANNED or W._cut(w)[1] and W._cut(w)[2] in _PLANNED for w in ws)
+
+
+def _years(heads: dict, rep: Report) -> tuple:
+    """({column: year} of a heading row for the columns that stand for the years of a report: years, year ends in the month in which its year closes, or
+    "FY" and "FY-1" counted back from its last year; {column: (year, why)} for those that stand for something else)."""
+    out, other, dated = {}, {}, {}
     for c, h in heads.items():
-        if h.period and h.period[0] == "Y":
-            out[c] = h.period[1]
-        elif h.period and h.period[0] == "M":
-            out[c] = (h.period[1] - 1) // 12
-        elif h.period and h.period[0] == "D":
-            out[c] = dt.date.fromordinal(h.period[1]).year
-    if not out:
+        kind, n = h.cell is not None and W.period(h.cell.v) or h.period or ("", 0)       # the book calls Jun 2024 beside Jun 2025 a year
+        if kind == "Y":
+            split = bool(_SPLIT.fullmatch(h.text.strip()))
+            y, why = n + (split and not rep.split), "another year end" if split and not rep.split and rep.close == 12 else ""
+        elif kind == "D" and h.cell is not None and re.fullmatch(r"[yY]+", str(h.cell.fmt).split(";")[0]):
+            y, why = dt.date.fromordinal(n).year, ""
+        elif kind in ("M", "D"):
+            y, m = ((n - 1) // 12, (n - 1) % 12 + 1) if kind == "M" else (dt.date.fromordinal(n).year, dt.date.fromordinal(n).month)
+            y -= rep.split
+            why = "a part of a year" if short(h.text) else "" if m == (rep.close or 12) else "another year end" if rep.close else "a month that the report doesn't name as its year end"
+            dated.setdefault(y, []).append(c)
+        elif kind == "Q" and n >= 4:
+            y, why = (n - 1) // 4, "a part of a year"
+        else:
+            continue
+        why = why or ("a plan or an estimate" if _planned(h) else "")
+        if why:
+            other[c] = y, why
+        else:
+            out[c] = y
+    if any(len(cs) > 1 for cs in dated.values()):              # twelve months or two half years of one year hold no annual figure
+        for y, cs in dated.items():
+            for c in cs:
+                out.pop(c, None)
+                other[c] = y, "a part of a year"
+    if not out and not other:
         back = {c: m for c, h in heads.items() if (m := _BACK.fullmatch(h.text.strip()))}
         if len(back) >= 2 and len({m[1] for m in back.values()}) == 1 and len({m[2] for m in back.values()}) == len(back):
-            out = {c: last - int(m[2] or 0) for c, m in back.items()}
+            out = {c: max(rep.fin.years) - int(m[2] or 0) for c, m in back.items()}
     twice = [y for y in out.values() if list(out.values()).count(y) > 1]
-    return {c: y for c, y in out.items() if y not in twice}      # twelve months of one year hold no annual figure
+    return {c: y for c, y in out.items() if y not in twice}, {**other, **{c: (y, "a year that stands there twice") for c, y in out.items() if y in twice}}
 
 
-def own(t: F.Template, last: int) -> tuple:
-    """(their lines, the years of their columns, the cells that hold a figure already)."""
-    b, lines, years, held = t.b, {}, set(), []
+def left_columns(b, sh: str, heads: dict, rows, ycol: dict, other: dict, rep: Report) -> list:
+    """The question about columns over lines of the report that hold none of its years, where no other column holds the year."""
+    name, other = rep.name, {c: x for c, x in other.items() if x[0] not in ycol.values()}
+    if not any(y in rep.fin.years for y, _ in other.values()) or not any(rep.find(b.row_name(sh, r, min(other))[0]) for r in rows):
+        return []
+    why = " and ".join(dict.fromkeys(w for _, w in other.values()))
+    return [f"{sh}, {', '.join(heads[c].text for c in list(other)[:4])}{' and more' if len(other) > 4 else ''}: {why}, so nothing of {name} was set against {'it' if len(other) == 1 else 'them'}. Which figures belong there?"]
+
+
+def own(t: F.Template, rep: Report) -> tuple:
+    """(their lines, the years of their columns, the cells that hold a figure already, questions about columns of another period)."""
+    b, lines, years, held, asked = t.b, {}, set(), [], []
     for sh in b.sheets:
         rows = _headings(b, sh)
         for r0, heads in rows.items():
-            ycol = _years(heads, last)
+            ycol, other = _years(heads, rep)
             years |= set(ycol.values())
             end = min((r for r in rows if r > r0), default=10 ** 9)
-            for r in range(r0 + 1, min(end, max(b.by_sheet[sh], default=0) + 1)):
+            down = range(r0 + 1, min(end, max(b.by_sheet[sh], default=0) + 1))
+            asked += left_columns(b, sh, heads, down, ycol, other, rep)
+            for r in down:
                 for c, y in ycol.items():
                     k = sh, r, c
                     x, place = b.cells.get(k), t.places.get(k)
@@ -148,7 +259,7 @@ def own(t: F.Template, last: int) -> tuple:
                         continue
                     ln = lines.setdefault((sh, r), Own(label, {}, x is not None, (place or t._what(x))["unit"]))
                     ln.cells[y] = k
-    return list(lines.values()), years, held
+    return list(lines.values()), years, held, asked
 
 
 def unit_of(text: str) -> tuple:
@@ -159,13 +270,27 @@ def unit_of(text: str) -> tuple:
     return cur or SN._currency(text), scale if cur or scale > 1 else None
 
 
-def stated(t: F.Template, units: list, reports: list) -> tuple:
-    """((currency, scale) that their file states, or None; the question when a report is in another currency). units: [(a unit, its sheet)]."""
-    said = next((u for text, _ in units if (u := unit_of(text))[1]), None) or next((u for _, sh in units if (u := unit_of(t.b._notes[sh]))[1]), None)
-    for r in reports:
-        if said and said[0] and r.fin.currency and said[0] != r.fin.currency.upper():
-            return said, f"Nothing was written: {r.name} is in {r.fin.currency} and {Path(t.path).name} in {said[0]}. At which rate should it be turned over?"
-    return said, ""
+def stated(t: F.Template, items: list) -> list:
+    """The (currency, scale) that their file states for each of the items [(label, a unit, its sheet)]: in the brackets of the label, in a unit cell or a
+    heading, on the sheet, else what it states first anywhere; None when it states none."""
+    out = []
+    for label, text, sh in items:
+        own = [m for m in _IN_BRACKETS.findall(str(label)) if W.unit(m) == "money"]
+        out.append(next((u for w in (*own, text, t.b._notes[sh]) if (u := unit_of(w))[1]), None))
+    first = next((u for u in out if u), None)
+    return [u or first for u in out]
+
+
+def called(cur: str, scale: float) -> str:
+    return f"{cur} {({1e3: 'thousand', 1e6: 'million', 1e9: 'billion'}).get(scale, '' if scale == 1 else f'{scale:,.10g}')}".strip() or "single units"
+
+
+def other_money(t: F.Template, units: list, r: Report) -> str:
+    """The question when a report is in another currency than all that the file states."""
+    curs = {u[0] for u in units if u and u[0]}
+    if not r.fin.currency or not curs or r.fin.currency.upper() in curs or any(not u or not u[0] for u in units):
+        return ""
+    return f"Nothing was written: {r.name} is in {r.fin.currency} and {Path(t.path).name} in {' and '.join(sorted(curs))}. At which rate should it be turned over?"
 
 
 def _sign(t: F.Template, k: tuple, x: Printed, totals: dict) -> int:
@@ -200,21 +325,33 @@ def spread(fins, into, out, map: dict | None = None) -> dict:
     if not reports:
         raise ValueError("No statement with years was read, so there is nothing to spread.")
     t = F.Template(into)
-    lines, years, held = own(t, max(reports[0].fin.years))
+    lines, years, held, columns = own(t, reports[0])
     if not lines:
-        raise ValueError(f"{Path(into).name} has no empty cells between line items and years to fill" + (f"; {len(held)} already hold a figure." if held else "."))
-    said, ask = stated(t, [(ln.unit, next(iter(ln.cells.values()))[0]) for ln in lines], reports)
+        raise ValueError(f"{Path(into).name} has no empty cells between line items and years to fill" + (f"; {len(held)} already hold a figure." if held else ".") + "".join(f" {x}" for x in columns))
+    sheet = lambda ln: next(iter(ln.cells.values()))[0]
+    for ln, u in zip(lines, stated(t, [(ln.label, ln.unit, sheet(ln)) for ln in lines])):
+        ln.money = u
+    said = next((ln.money for ln in lines if ln.money), None)
+    ask = next((q for r in reports if (q := other_money(t, [ln.money for ln in lines], r))), "")
+    curs = {r.fin.currency.upper(): r for r in reports if r.fin.currency}
+    if not ask and len(curs) > 1:
+        ask = "Nothing was written: " + " and ".join(f"{r.name} is in {c}" for c, r in curs.items()) + ". In which currency should the figures stand, and at which rate?"
     if ask:
         return {"xlsx": "", "made": [], "ask": {}, "totals": [], "left_out": [], "twice": [], "notes": [ask]}
-    notes = []
-    factor = {id(r): r.scale / said[1] if said else 1.0 for r in reports}
+    notes = columns + [f"{r.name} covers a part of a year ({r.part}), and its figures stand under {', '.join(str(y) for y in sorted(years & set(r.fin.years)))}. Is that meant?" for r in reports if r.part and years & set(r.fin.years)]
+    foreign = [ln for ln in lines if ln.money and ln.money[0] and any(c != ln.money[0] for c in curs)]
+    if foreign:
+        lines = [ln for ln in lines if ln not in foreign]
+        notes.append(f"{_list(sheet(ln) for ln in foreign)} is in {_list(ln.money[0] for ln in foreign)} and the report in {next(iter(curs))}, so nothing was filled there. At which rate should it be turned over?")
     if not said:
         notes.append(f"{Path(into).name} names no unit; the figures stand in {reports[0].fin.currency} {reports[0].fin.unit_words or 'units'}, as printed.".replace("in  ", "in "))
     unknown = _match(lines, reports, map or {})
     if unknown:
         notes.append("Not found, so not used: " + "; ".join(unknown) + ". Is it written otherwise?")
 
-    book = _Sheets(reports, factor, years)
+    book = _Sheets(reports, {ln.money[1] if ln.money else reports[0].scale for ln in lines}, years)
+    unit = {k: ln.money[1] if ln.money else reports[0].scale for ln in lines for k in ln.cells.values()}
+    _prove(t, lines, reports, book, unit)
     totals = {next(iter(ln.cells.values()))[:2]: [x for r in reports for n in ln.made_of for x in r.find(n)] for ln in lines if ln.total and ln.made_of}
     put, sources, made, short, none = {}, {}, {}, {}, {}
     for ln in lines:
@@ -235,13 +372,14 @@ def spread(fins, into, out, map: dict | None = None) -> dict:
                 book.used.setdefault(id(x), {})[ln.label] = None
     checks = [(ln, y, k, *_of_year(reports, ln.made_of, y)) for ln in lines if ln.total and ln.made_of for y, k in ln.cells.items()]
     checks = [(ln.label, y, k, [(r, x, _sign(t, k, x, totals)) for x in xs]) for ln, y, k, r, xs in checks if r is not None]
-    res = _write(t, into, out, put, sources, checks, book)
+    res = _write(t, into, out, put, sources, checks, book, unit)
     notes = res.pop("notes") + notes
     left, twice = _unused(lines, reports, years)
     empty = [ln for ln in lines if not ln.total and not ln.made_of]
     asked = [ln.label for ln in empty]
     without = {(x.sheet, x.r) for x in t.b.after([k for ln in empty for k in ln.cells.values()])} - {k[:2] for (label, y, k, _), x in zip(checks, res["totals"]) if x["ok"]}
     without = [ln.label for ln in lines if ln.total and not W.names_check(ln.label) and next(iter(ln.cells.values()))[:2] in without]
+    notes += brackets(lines)
     if asked and left:
         notes.append(f"No printed line has the name of: {_list(asked)}. Printed and not used yet: {_list(left)}. Which belong together?")
     elif asked:
@@ -281,25 +419,98 @@ def _list(names) -> str:
 
 def _match(lines: list, reports: list, given: dict) -> list:
     """Sets what each of their lines is made of: what the map says, else the printed line of the same name. Returns the names nobody has."""
-    unknown, fold = [], lambda s: SC.fold(W._bare(s, 0)) or SC.fold(s)
-    names = {fold(k): v for k, v in given.items()}
-    unknown += [k for k in given if fold(k) not in {fold(ln.label) for ln in lines}]
+    unknown, names = [], {}
+    for k, v in given.items():
+        for text in (SC.fold, same_name, _bare):
+            hit = {same_name(ln.label) for ln in lines if text(ln.label) == text(k)}
+            if hit:
+                break
+        if len(hit) == 1:
+            names[hit.pop()] = v
+        else:
+            unknown.append(k)
     for ln in lines:
-        parts = names.get(fold(ln.label))
+        parts = names.get(same_name(ln.label))
         if parts is not None:
             parts = [parts] if isinstance(parts, str) else parts
             ln.made_of = [p for p in parts if any(r.find(p) for r in reports)]
             unknown += [p for p in parts if p not in ln.made_of]
             continue
-        hits = [x for r in reports for x in r.find(ln.label)]
-        first = {x.name for x in hits}
-        if len(first) > 1:                                     # the cash of the balance sheet and of the cash flow: one figure, or a question
-            a = hits[0].line.values
-            if any(abs(x.line.values[y] - a[y]) > 1e-9 for x in hits for y in a if y in x.line.values):
-                continue
-        if hits:
-            ln.made_of = [hits[0].name]
+        ln.made_of = _one([x for r in reports for x in r.find(ln.label)])
+        ln.near = [] if any(r.find(ln.label) for r in reports) else list(dict.fromkeys(x.name for r in reports for x in r.near(ln.label)))
     return list(dict.fromkeys(unknown))
+
+
+def _one(hits: list) -> list:
+    """The name of the printed line that these are; none when they are lines with different figures: the cash of the balance sheet and of the cash
+    flow is one figure, or a question."""
+    if len({x.name for x in hits}) > 1:
+        a = hits[0].line.values
+        if any(abs(x.line.values[y] - a[y]) > 1e-9 for x in hits for y in a if y in x.line.values):
+            return []
+    return [hits[0].name] if hits else []
+
+
+def leaves(b, k: tuple, held: dict, seen: tuple = ()) -> list | None:
+    """[(sign, cell, figure)] of the figures that their cell adds up, those in `held` for cells that are still empty. None when it is no sum."""
+    if k in held:
+        return [(1, k, held[k])]
+    x = b.cells.get(k)
+    if x is None or x.f is None:
+        return [(1, k, x.v)] if x is not None and x.num else []
+    if k in seen or x.tree is None:
+        return None
+    out = []
+    for sign, n in terms(x.tree):
+        if n[0] == "n":
+            out.append((sign, None, n[1]))
+            continue
+        if n[0] != "r" or n[1] not in b.by_sheet or (n[4] - n[2] + 1) * (n[5] - n[3] + 1) > F.WIDE:
+            return None
+        for r in range(n[2], n[4] + 1):
+            for c in range(n[3], n[5] + 1):
+                got = leaves(b, (n[1], r, c), held, (*seen, k))
+                if got is None:
+                    return None
+                out += [(sign * s, at, v) for s, at, v in got]
+    return out
+
+
+def _prove(t: F.Template, lines: list, reports: list, book: _Sheets, unit: dict) -> None:
+    """A line that has a printed one's name but for its brackets is that line when a total of theirs comes to the printed total with its figure in it, and
+    not without it. Without such a total it is asked about."""
+    open_ = [ln for ln in lines if len(ln.near) == 1 and not ln.total]
+    if not open_:
+        return
+    for ln in open_:
+        ln.made_of = ln.near
+    totals = {next(iter(ln.cells.values()))[:2]: [x for r in reports for n in ln.made_of for x in r.find(n)] for ln in lines if ln.total and ln.made_of}
+    held, whose = {}, {}
+    for ln in lines:
+        for y, k in ln.cells.items() if not ln.total else ():
+            r, xs = _of_year(reports, ln.made_of, y)
+            if r is not None:
+                held[k], whose[k] = book.value([(r, x, _sign(t, k, x, totals)) for x in xs], y, unit[k]), ln
+    proved = set()
+    for ln in lines:
+        for y, k in ln.cells.items() if ln.total and ln.made_of else ():
+            r, xs = _of_year(reports, ln.made_of, y)
+            got = leaves(t.b, k, held) if r is not None else None
+            if not got:
+                continue
+            printed, here = book.value([(r, x, 1) for x in xs], y, unit[k]), sum(s * v for s, _, v in got)
+            room = max(1.0, len(got) / 2) * r.step * book.factor(r, unit[k])
+            if abs(abs(here) - abs(printed)) <= room:
+                proved |= {id(whose[at]) for _, at, v in got if at in whose and abs(v) > room}
+    for ln in open_:
+        if id(ln) not in proved:
+            ln.made_of = []
+
+
+def brackets(lines: list) -> list:
+    """The question about lines that only their brackets tell from a printed one."""
+    said = {ln.label: ln.near for ln in lines if ln.near and not ln.made_of}
+    return [f"The same words but for what stands in brackets, so not taken as one line: {'; '.join(f'{a}, printed: {_list(b)}' for a, b in list(said.items())[:12])}. Which are the same? A map says it."] if said else []
 
 
 def _of_year(reports: list, names: list, y: int) -> tuple:
@@ -336,13 +547,28 @@ def _unused(lines: list, reports: list, years: set) -> tuple:
 
 
 # --------------------------------------------------------------------------------------------------- the two sheets
+def as_words(text) -> str:
+    """Words of a page without the characters that a workbook can't hold: a page break in a label."""
+    return ILLEGAL_CHARACTERS_RE.sub(" ", str(text))
+
+
+def words_in(ws, row: int, column: int, text):
+    """A cell with words of a document or a file: they are never worked out as a formula."""
+    from engines.research.grid import _put
+    return _put(ws, row, column, as_words(text))
+
+
 class _Sheets:
     """As printed and Against the print, on any workbook."""
 
-    def __init__(self, reports: list, factor: dict, years: set):
-        self.reports, self.factor, self.used = reports, factor, {}
+    def __init__(self, reports: list, scales: set, years: set):
+        self.reports, self.scales, self.used = reports, sorted(scales), {}
         self.years = sorted({y for r in reports for y in r.fin.years} | years & {y for r in reports for y in r.fin.years})
         self.unit_at: dict = {}
+
+    def factor(self, r: Report, scale: float) -> float:
+        """What a figure of a report is multiplied by to stand in a unit of the template: 1,000 for thousands is its scale."""
+        return r.scale / scale
 
     def printed(self, ws, folder: Path) -> None:
         self.ws = ws
@@ -353,25 +579,26 @@ class _Sheets:
         B.freeze(ws, "E4")
         at = 4
         for r in self.reports:
-            B.section(ws, at, f"{r.name}, {r.fin.currency} {r.fin.unit_words or 'units'}".replace(",  ", ", "), n + 5)
-            f = self.factor[id(r)]
-            if f != 1:
-                at += 1
-                ws.cell(at, 4, "One unit of this report in the unit of the template")
-                B.input_cell(ws, f"E{at}", f, "General")
-                self.unit_at[id(r)] = f"$E${at}"
+            B.section(ws, at, "", n + 5)
+            words_in(ws, at, 1, f"{r.name}, {r.fin.currency} {r.fin.unit_words or 'units'}".replace(",  ", ", "))
+            for scale in self.scales:
+                if (f := self.factor(r, scale)) != 1:
+                    at += 1
+                    ws.cell(at, 4, "One unit of this report in " + (called(r.fin.currency, scale) if len(self.scales) > 1 else "the unit of the template"))
+                    B.input_cell(ws, f"E{at}", f, "General")
+                    self.unit_at[id(r), scale] = f"$E${at}"
             for x in r.lines:
                 at += 1
                 x.at = at
                 for c, v in enumerate((KIND[x.line.kind].capitalize(), r.name, f"page {x.line.page}", x.name), 1):
-                    ws.cell(at, c, v)
+                    words_in(ws, at, c, v)
                 if os.path.exists(r.fin.path):
                     ws.cell(at, 2).hyperlink = _relative(r.fin.path, folder)
                     ws.cell(at, 2).font = B.LINK_FONT
                 for y, v in x.line.values.items():
                     c = B.input_cell(ws, f"{self.column(y)}{at}", v, "int" if float(v).is_integer() else "#,##0.00;(#,##0.00)")
                     c.fill = YELLOW if y in x.line.unsure else PatternFill()
-                ws.cell(at, 5 + n, ", ".join(self.used.get(id(x), ()))).alignment = Alignment(horizontal="left", indent=1)
+                words_in(ws, at, 5 + n, ", ".join(self.used.get(id(x), ()))).alignment = Alignment(horizontal="left", indent=1)
             at += 2
         for c, w in zip("ABCD", (24, 28, 10, 48)):
             ws.column_dimensions[c].width = w
@@ -386,16 +613,16 @@ class _Sheets:
     def column(self, y: int) -> str:
         return letters(5 + self.years.index(y))
 
-    def formula(self, parts: list, y: int) -> str:
+    def formula(self, parts: list, y: int, scale: float) -> str:
         """='As printed'!F12-'As printed'!F13, brought into the unit of the template."""
         sh = B._q(self.ws.title)
         out = "".join(("-" if s < 0 else "+" if k else "") + f"{sh}!{self.column(y)}{x.at}" for k, (_, x, s) in enumerate(parts))
-        f = self.unit_at.get(id(parts[0][0]))
+        f = self.unit_at.get((id(parts[0][0]), scale))
         whole = any(x.key in ("eps", "shares") for _, x, _ in parts)
         return f"={out}" if f is None or whole else f"=({out})*{sh}!{f}" if len(parts) > 1 else f"={out}*{sh}!{f}"
 
-    def value(self, parts: list, y: int) -> float:
-        f = 1.0 if any(x.key in ("eps", "shares") for _, x, _ in parts) else self.factor[id(parts[0][0])]
+    def value(self, parts: list, y: int, scale: float) -> float:
+        f = 1.0 if any(x.key in ("eps", "shares") for _, x, _ in parts) else self.factor(parts[0][0], scale)
         return round(sum(s * x.line.values.get(y, 0) for _, x, s in parts) * f, 9)
 
     def against(self, ws, rows: list) -> None:
@@ -405,7 +632,7 @@ class _Sheets:
         B.header(ws, 3, ["Total", "Year", "Here", "Printed", "Difference", "Rounding allowed", "Result", "Printed in"])
         B.freeze(ws, "A4")
         for at, (label, y, here, printed, room, where) in enumerate(rows, 4):
-            ws.cell(at, 1, label)
+            words_in(ws, at, 1, label)
             ws.cell(at, 2, f"FY{y}")
             fmt = "int" if room >= .5 else "#,##0.000;(#,##0.000)"
             (B._f if isinstance(here, str) else B.input_cell)(ws, f"C{at}", here, fmt).fill = PatternFill()
@@ -413,7 +640,7 @@ class _Sheets:
             B._f(ws, f"E{at}", f"=C{at}-D{at}", fmt)
             B.input_cell(ws, f"F{at}", room, "General").fill = PatternFill()
             B._f(ws, f"G{at}", f'=IF(ABS(E{at})<=F{at},"OK","Differs")').alignment = Alignment(horizontal="center")
-            ws.cell(at, 8, where)
+            words_in(ws, at, 8, where)
         for c, w in zip("ABCDEFGH", (40, 10, 16, 16, 14, 18, 12, 44)):
             ws.column_dimensions[c].width = w
 
@@ -458,21 +685,27 @@ def free(names, name: str) -> str:
     return out
 
 
-def _write(t: F.Template, into, out, put: dict, sources: dict, checks: list, book: _Sheets) -> dict:
+def beside(out: Path, what: str) -> Path:
+    """The second file of a result, "plan, changes.xlsx": never one that stands there already."""
+    names = {p.stem for p in out.parent.glob("*.xlsx")} if out.parent.is_dir() else ()
+    return out.with_name(f"{free(names, f'{out.stem}, {what}')}.xlsx")
+
+
+def _write(t: F.Template, into, out, put: dict, sources: dict, checks: list, book: _Sheets, unit: dict) -> dict:
     """Writes the workbook, looks at what it works out to, and sets the totals beside the print."""
     from engines.sheets.qa import values_or_why
-    out, clean, notes, beside = Path(out), rebuilds(into), [], ""
+    out, clean, notes, second = Path(out), rebuilds(into), [], ""
     if clean:
         wb = load_workbook(into, keep_vba=str(into).lower().endswith("m"))
-        wb.template = False
+        wb.template = "template" in F.KINDS.get(out.suffix.lower(), "")
         ws, home = wb.create_sheet(free(wb.sheetnames, PRINTED)), out
     else:
-        got = F.write(into, {f"{k[0]}!{letters(k[2])}{k[1]}": book.value(ps, y) for k, (y, ps) in put.items()}, out,
+        got = F.write(into, {f"{k[0]}!{letters(k[2])}{k[1]}": book.value(ps, y, unit[k]) for k, (y, ps) in put.items()}, out,
                       sources={f"{k[0]}!{letters(k[2])}{k[1]}": v for k, v in sources.items()})
         notes += [f"{x['cell']} was not filled: {x['why']}." for x in got["not_placed"]]
-        wb, home = Workbook(), out.with_name(f"{out.stem}, as printed.xlsx")
+        wb, home = Workbook(), beside(out, "as printed")
         ws, ws.title = wb.active, PRINTED
-        beside = str(home)
+        second = str(home)
         notes.append(f"{Path(into).name} holds charts or other parts that would be damaged if formulas and sheets were added, so it got the figures as values, and the pages stand in {home.name}.")
     book.printed(ws, home.parent)
     if any(t.b.wb[k[0]].sheet_view.rightToLeft for k in put):
@@ -484,9 +717,9 @@ def _write(t: F.Template, into, out, put: dict, sources: dict, checks: list, boo
                 c._style = wb[k[0]][look]._style
             elif not c.has_style:
                 c.number_format = "#,##0"
-            c.value = book.formula(ps, y)
+            c.value = book.formula(ps, y, unit[k])
             if at := F._source_cell(t.b, k):
-                wb[at[0]].cell(at[1], at[2], sources[k])
+                words_in(wb[at[0]], at[1], at[2], sources[k])
         wb.calculation.fullCalcOnLoad = True
         fsio.save_office(wb, out)
     now, why = values_or_why(str(out))
@@ -497,12 +730,12 @@ def _write(t: F.Template, into, out, put: dict, sources: dict, checks: list, boo
         errors = [f"{x.where} {v}" for x in t.b.formulas if isinstance(v := now[x.sheet].cell(x.r, x.c).value, str) and v in F.XV._ERRORS]
     for label, y, k, ps in checks:
         r = ps[0][0]
-        room = max(1.0, len({p for _, x, _ in ps for p in x.parts() if not p.line.total}) / 2) * r.step * book.factor[id(r)]
-        theirs, printed = now[k[0]].cell(k[1], k[2]).value if now is not None else None, book.value(ps, y)
+        room = max(1.0, len({p for _, x, _ in ps for p in x.parts() if not p.line.total}) / 2) * r.step * book.factor(r, unit[k])
+        theirs, printed = now[k[0]].cell(k[1], k[2]).value if now is not None else None, book.value(ps, y, unit[k])
         if isinstance(theirs, (int, float)) and abs(theirs + printed) <= room < abs(theirs - printed):
             ps, printed = [(r_, x, -s) for r_, x, s in ps], -printed          # shown without brackets in one of the two
         where = f"{r.name}, page {ps[0][1].line.page}"
-        rows.append((label, y, f"={B._q(k[0])}!{letters(k[2])}{k[1]}" if clean else theirs, book.formula(ps, y), round(room, 9), where))
+        rows.append((label, y, f"={B._q(k[0])}!{letters(k[2])}{k[1]}" if clean else theirs, book.formula(ps, y, unit[k]), round(room, 9), where))
         if isinstance(theirs, (int, float)):
             totals.append({"line": label, "year": y, "theirs": theirs, "printed": printed, "difference": round(theirs - printed, 9), "ok": abs(theirs - printed) <= room, "where": where})
     if rows:
@@ -514,4 +747,4 @@ def _write(t: F.Template, into, out, put: dict, sources: dict, checks: list, boo
         fsio.save_office(wb, home)
     if errors:
         notes.append(f"After recalculation {len(errors)} formula{'s' * (len(errors) != 1)} of the template end{'s' * (len(errors) == 1)} in an error: {_list(errors[:8])}.")
-    return {"xlsx": str(out), "beside": beside, "totals": totals, "errors": errors, "notes": notes}
+    return {"xlsx": str(out), "beside": second, "totals": totals, "errors": errors, "notes": notes}

@@ -144,6 +144,9 @@ def _sum(text: str) -> float | None:
     """A typed value as a number: "12%" is 0.12, "1,250" is 1250, and a worked sum the plan gives ("2400 * 1.06",
     "(26 + 14.5) / 2") is computed here, so the model never does the arithmetic itself. None for anything else."""
     import ast
+    from engines.sheets.fill_in import two_ways
+    if two_ways(str(text)) or any("," in w and two_ways(w) for w in re.findall(r"[\d.,]+", str(text))):
+        return None                                     # "1.250,50": 1250.5 or 1.2505
     t = str(text).strip().replace(",", "").replace("×", "*")
     pct = t.endswith("%")
     t = t.rstrip("%").strip()

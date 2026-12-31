@@ -158,3 +158,29 @@ def test_a_source_under_the_block_counts_for_each_figure_of_it(tmp_path):
     wb = A.book(Hist=[["EGP m", 2023, 2024], ["Revenue", 10, 11], ["Costs", -4, -5], ["Profit", "=B2+B3", "=C2+C3"], [], ["Source: annual reports 2023 and 2024, note 5"]])
     text = _trace(tmp_path, wb, "Hist!C4")
     assert text.count("source: annual reports 2023 and 2024, note 5") == 2 and "no source" not in text.lower(), text
+
+
+@pytest.mark.parametrize("between", [[[]], [], [[], ["Rents"], []], [["Flats", "Low", "High"]]])
+def test_the_source_line_of_the_next_table_is_not_the_source_of_this_one(between, tmp_path):
+    """31 Dec 2026: the lease named under the rents was given, one empty row further up, as the source of the sales."""
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "Inputs"
+    for r in [["Sales", "2024", "2025"], ["Egypt", 100, 120], ["Gulf", 40, 50], *between, ["Rents", "2024", "2025"], ["Maadi", 50, 60], ["Source: lease of Maadi, page 7"]]:
+        ws.append(r)
+    end = ws.max_row
+    ws["E2"], ws["E3"] = "=SUM(B2:C3)", f"=B{end - 1}+C{end - 1}"
+    text = _trace(tmp_path, wb, "Inputs!E2")
+    assert "lease of Maadi" not in text, text
+    assert "lease of Maadi, page 7" in _trace(tmp_path, wb, "Inputs!E3")
+
+
+@pytest.mark.parametrize("rows", [[["Gulf", 40, 50], []], [["Gulf", 40, 50], [], ["Total", "=B2+B3", "=C2+C3"]], [["Exports"], ["Gulf", 40, 50]], [[], ["Gulf", 40, 50], []]])
+def test_a_source_line_under_its_own_table_still_counts(rows, tmp_path):
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "Inputs"
+    for r in [["Sales", "2024", "2025"], ["Egypt", 100, 120], *rows, ["Source: annual report 2025, page 30"]]:
+        ws.append(r)
+    ws["E2"] = "=B2+C2"
+    assert "annual report 2025, page 30" in _under(_trace(tmp_path, wb, "Inputs!E2"), "Inputs!B2")

@@ -201,3 +201,108 @@ def test_a_year_that_holds_only_a_part_of_the_line_is_told(tmp_path):
     notes = O.spread([P.report(bs=None), old], src, str(tmp_path / "out.xlsx"), MAP)["notes"]
     line = next(n for n in notes if "holds only" in n)
     assert "Overheads 2023" in line and "Selling expenses" in line and "Administrative expenses" in line and "AR 2024.pdf" in line and "2024 holds" not in line, notes
+
+
+@pytest.mark.parametrize("words", ['=HYPERLINK("http://evil.example","Net sales")', "=1+1", "Net\x0c sales, other"])
+def test_what_a_page_prints_is_never_a_formula(words, tmp_path):
+    """31 Dec 2026: a printed label that begins with "=" stood on As printed as a live formula, and one with a page break in it stopped the work."""
+    from engines.sheets import new_report as N
+    pl = [(words, 11500, 11300), *P.PL[1:]]
+    said, out = _spread(tmp_path, P.report(pl=pl, bs=None), LINES, {**MAP, "Net sales": [words]})
+    wb = load_workbook(out)
+    hit = [c for ws in wb for row in ws.iter_rows() for c in row if str(c.value).startswith(words[:3]) and c.coordinate[0] == "D" and ws.title == "As printed"]
+    assert hit and hit[0].data_type == "s" and _row(D.worked(out), "Gross profit") == [4400, 4300]
+    src = theirs(tmp_path / "held.xlsx", LINES, years=(2023, 2024, 2025)[:2])
+    wb = load_workbook(src)
+    for r, v in ((4, 11000), (5, -6900)):
+        wb["Our view"].cell(r, 3, v)
+    wb.save(src)
+    N.update(src, P.report(pl=pl, bs=None), str(tmp_path / "new.xlsx"), {**MAP, "Net sales": [words]})
+    row = next(row for row in load_workbook(tmp_path / "new.xlsx")["Changes"].iter_rows() if row[0].value == "Net sales" and row[2].value == 11000)
+    assert row[6].data_type == "s" and "page 14" in row[6].value
+
+
+def test_the_name_of_a_file_is_never_a_formula(tmp_path):
+    _, out = _spread(tmp_path, P.report("=1+1.pdf", bs=None))
+    assert not [c.coordinate for ws in load_workbook(out) for row in ws.iter_rows() for c in row if c.data_type == "f" and "pdf" in str(c.value)]
+
+
+# ------------------------------------------------------------------------------------------------- what stands in brackets
+DEBT = [("Trade receivables", 1800, 1700), ("Borrowings (non-current)", 1600, 1700), ("Trade payables", 900, 800)]
+
+
+@pytest.mark.parametrize("label", ["Borrowings (current)", "Trade payables (related parties)", "Trade receivables (Egypt)", "Trade payables (Level 3)", "Borrowings"])
+def test_a_line_whose_brackets_say_something_else_is_asked_about(label, tmp_path):
+    """31 Dec 2026: "Borrowings (current)" got the non-current ones, and "Trade payables (related parties)" all payables, without a word."""
+    printed = [x for x in DEBT if x[0].split(" (")[0] == label.split(" (")[0]]
+    said, out = _spread(tmp_path, P.report(pl=None, bs=DEBT), [("Cash", None), (label, None), ("Sum", "={c}4+{c}5")], None)
+    assert _row(load_workbook(out), label) == [None, None] and label in said and printed[0][0] in said and "?" in said, said
+
+
+@pytest.mark.parametrize("theirs_, printed", [("Trade payables (note 12)", "Trade payables"), ("Trade payables", "Trade payables (12)"), ("Trade payables (EGP thousand)", "Trade payables"),
+                                              ("Trade payables (Notes 3, 12)", "Trade payables (note 14)"), ("الموردون (إيضاح 12)", "الموردون"), ("Trade payables (related parties)", "Trade payables (related parties)")])
+def test_a_note_or_a_unit_in_brackets_is_the_same_line(theirs_, printed, tmp_path):
+    said, out = _spread(tmp_path, P.report(pl=None, bs=[(printed, 900, 800)]), [(theirs_, None)], None)
+    assert _row(D.worked(out), theirs_) == [800, 900] and "?" not in said, said
+
+
+def test_brackets_that_a_printed_total_proves_are_the_same_line(tmp_path):
+    """Their total comes to the printed one only with this figure in it, so "Trade payables (suppliers)" is what the print calls trade payables."""
+    bs = [("Trade payables", 900, 800), ("Accrued expenses", 300, 250), ("Total current liabilities", 1200, 1050)]
+    lines = [("Trade payables (suppliers)", None), ("Accrued expenses", None), ("Total current liabilities", "={c}4+{c}5")]
+    said, out = _spread(tmp_path, P.report(pl=None, bs=bs), lines, None)
+    assert _row(D.worked(out), "Trade payables (suppliers)") == [800, 900] and "?" not in said, said
+
+
+def test_a_map_names_one_of_two_lines_that_differ_in_brackets(tmp_path):
+    lines = [("Borrowings (current)", None), ("Borrowings (non-current)", None)]
+    _, out = _spread(tmp_path, P.report(pl=None, bs=[("Trade receivables", 5, 4), ("Loans due in a year", 400, 300), ("Loans due later", 1600, 1700)]), lines, {"Borrowings (current)": ["Loans due in a year"]})
+    wb = load_workbook(out)
+    assert _row(D.worked(out), "Borrowings (current)") == [300, 400] and _row(wb, "Borrowings (non-current)") == [None, None]
+
+
+# ----------------------------------------------------------------------------------------------- unit, currency and period
+def _two_sheets(path, unit2):
+    wb = load_workbook(theirs(path, LINES[:3]))
+    ws = wb.create_sheet("Balance")
+    for row in (["Balance sheet"], [unit2], ["Line", 2024, 2025], ["Trade receivables", None, None], ["Inventories", None, None], ["Sum", "=B4+B5", "=C4+C5"]):
+        ws.append(row)
+    wb.save(path)
+    return str(path)
+
+
+def test_each_sheet_of_the_template_gets_its_own_unit(tmp_path):
+    """31 Dec 2026: the unit of the first sheet was used for all, so a sheet in millions got thousands."""
+    from engines.sheets import own_lines as O
+    got = O.spread(P.report(), _two_sheets(tmp_path / "t.xlsx", "EGP million"), str(tmp_path / "o.xlsx"))
+    wb = D.worked(tmp_path / "o.xlsx")
+    assert _row(wb, "Net sales") == [11300, 11500] and [wb["Balance"][c].value for c in ("B4", "C4", "C6")] == pytest.approx([1.7, 1.8, 3.3]), got["notes"]
+
+
+def test_a_sheet_in_another_currency_stays_empty_and_is_asked_about(tmp_path):
+    from engines.sheets import own_lines as O
+    got = O.spread(P.report(), _two_sheets(tmp_path / "t.xlsx", "USD thousand"), str(tmp_path / "o.xlsx"))
+    wb = load_workbook(tmp_path / "o.xlsx")
+    assert wb["Balance"]["B4"].value is None and _row(wb, "Net sales")[0] and any("Balance is in USD" in n and "?" in n for n in got["notes"]), got["notes"]
+
+
+def test_two_reports_in_two_units_stand_in_one(tmp_path):
+    """No unit in the template: the older report, in full pounds, comes into the thousands of the newer one."""
+    from engines.sheets import own_lines as O
+    old = P.report("AR 2023.pdf", (2023, 2022), [("Net sales", 10100000, 9000000), ("Cost of sales", -6100000, -5500000)], None, units="(EGP)")
+    src = theirs(tmp_path / "t.xlsx", LINES[:3], unit=None, years=(2023, 2024))
+    O.spread([P.report(bs=None), old], src, str(tmp_path / "o.xlsx"))
+    assert _row(D.worked(tmp_path / "o.xlsx"), "Net sales") == [10100, 11300]
+    old.currency = "USD"
+    got = O.spread([P.report(bs=None), old], src, str(tmp_path / "p.xlsx"))
+    assert not got["xlsx"] and not (tmp_path / "p.xlsx").exists() and "USD" in got["notes"][0] and "?" in got["notes"][0]
+
+
+def test_half_years_in_a_template_or_a_report_are_asked_about(tmp_path):
+    from engines.sheets import own_lines as O
+    with pytest.raises(ValueError, match="H1 2024, H1 2025.*part of a year.*\\?"):
+        O.spread(P.report(bs=None), theirs(tmp_path / "t.xlsx", LINES[:3], years=("H1 2024", "H1 2025")), str(tmp_path / "o.xlsx"))
+    fin = P.report("H1.pdf", bs=None)
+    fin.pages[0].title = "Statement of profit or loss for the six months ended 30 June 2025"
+    said, _ = _spread(tmp_path, fin, LINES[:3], None)
+    assert "covers a part of a year" in said and "Is that meant?" in said, said
