@@ -2104,6 +2104,9 @@ class Page:
         T, fmt = XL_CHART_TYPE, fmt or _fits_all(series)
         say = fmt.format if "{" in fmt else lambda v: _say(fmt, v)
         limits = [] if across or whole else _limits(series)            # a part that never changes is still a part of the whole
+        if stacked:                                          # and of a stack: a limit is called one, or stands higher than the stack
+            stack = [sum(vs[j] or 0 for n, vs in series.items() if n not in limits) for j in range(len(names))]
+            limits = [n for n in limits if _LIMIT_SAID.search(n) or _TOP_OR_FOOT.search(n) or series[n][0] > max(stack)]
         stacked = stacked and len(series) - len(limits) > 1           # one part is no stack: its figure stands over the bar
         kind = (T.BAR_STACKED if stacked else T.BAR_CLUSTERED) if across else (T.COLUMN_STACKED if stacked else T.COLUMN_CLUSTERED)
         asked = [n for n in series if n not in limits] + limits
@@ -2772,6 +2775,7 @@ def _fill(par, text, size, color, bold):
                 run.font.color.theme_color = color
 
 
+_TOP_OR_FOOT = re.compile(r"(?i)\b(?:most|least|max|min|up to|capacity|highest|lowest|kapazität)\b|حد|سقف|هدف|ميزانية|موازنة|طاقة")
 _SHARE_SAID = re.compile(r"(?i)\b(?:shares?|per ?cent|percentage|proportions?|part|parts|anteile?|quote|quotas?|mix|split)\b|حصة|حصص|نسبة|نسب|توزيع|مئة|مائة")
 
 
