@@ -61,7 +61,7 @@ _CACHE_MAX = 300                         # files kept in the cache folder
 _NOT_CACHED = ("Could not read", "meshpool cannot read", "[meshpool] ", "[Meshpool] ")
 # Bumped whenever a reader changes what it returns: the cache outlives upgrades, and a file read by an older reader
 # kept its old text until the file itself changed (review, 0.0.18: tracked changes, footnotes, RTF, CSV encodings).
-READER_VERSION = 28
+READER_VERSION = 29
 
 
 def _cache_dir() -> Path:
@@ -1187,7 +1187,7 @@ def _xlsx_text(p: Path, vals, forms, sheet: str | None, rows: int) -> str:
         unvalued += marks.unvalued
         if not state and (marks.rows or SN.hidden_line(marks, grid)):
             parts.append(name)
-        out += _sheet_lines(grid, book) if said else []
+        out += _sheet_lines(grid, book) + SN.empty_line(table) if said else []
         out.append(_md_table(table, {r - 1: SN.row_end(marks, r) for r in marks.rows if r <= len(table)}) if table else "(empty)")
         if more:
             total = f" of {ws.max_row}" if ws.max_row else ""
@@ -1395,7 +1395,7 @@ def _xls(p: Path, sheet: str | None = None, rows: int = 200) -> str:
                 v = _xls_value(sh, r, c, wb.datemode)
                 grid.put(r + 1, c + 1, v, None, _xls_format(wb, sh, r, c))
                 table[-1].append(str(v))
-        out += _sheet_lines(grid, book)
+        out += _sheet_lines(grid, book) + SN.empty_line(table)
         out.append(_md_table(table, {r - 1: SN.row_end(marks, r) for r in marks.rows}) or "(empty)")
         if sh.nrows > rows:
             out.append(f"[first {rows} of {sh.nrows} rows; ask for a sheet or use analyze_data for the rest]")
@@ -1519,7 +1519,7 @@ def _table_lines(data: list) -> list[str]:
 
 
 def _csv(p: Path, rows: int = 300) -> str:
-    from meshpool_harness import csv_shape
+    from meshpool_harness import csv_shape, sheet_notes
     size = p.stat().st_size
     with open(p, "rb") as fh:                      # only the start of a big file, never all of it
         raw = decode_text(fh.read(5_000_000), cut=size > 5_000_000)
@@ -1529,7 +1529,7 @@ def _csv(p: Path, rows: int = 300) -> str:
     csv.field_size_limit(min(sys.maxsize, 2**31 - 1))     # a huge cell must not fail the whole file
     data, said = csv_shape.table(csv_shape.without_sep_line(raw), delim)
     cut = p.stat().st_size > 5_000_000
-    said += _table_lines(data)
+    said += _table_lines(data) + sheet_notes.empty_line(data[:rows])
     out = (f"# {p.name}\n{'at least ' if cut else ''}{len(data)} rows x {max((len(r) for r in data), default=0)} columns\n"
            + "".join(x + "\n" for x in said) + "\n" + _md_table(data[:rows]))
     if len(data) > rows:
@@ -1744,7 +1744,7 @@ def _ods(p: Path, sheet: str | None = None, rows: int = 200) -> str:
         marks = book._marks[g.name]
         out.append(f"\n## Sheet: {g.name} ({g.n} rows x {g.width} columns)" + (" [hidden sheet: not shown in Excel]" if g.name in said else ""))
         g.whole = g.n <= rows
-        out += _sheet_lines(g, book)
+        out += _sheet_lines(g, book) + SN.empty_line(g.table)
         out.append(_md_table(g.table, {r - 1: SN.row_end(marks, r) for r in marks.rows}) or "(empty)")
         if g.n > rows:
             out.append(f"[first {rows} of {g.n} rows; ask for a sheet or use analyze_data for the rest]")

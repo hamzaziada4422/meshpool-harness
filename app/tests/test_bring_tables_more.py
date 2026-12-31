@@ -419,3 +419,42 @@ def test_no_value_is_stated_for_a_figure_with_two_readings(tmp_path, rows, open_
 def test_what_nobody_would_ask_is_not_called_open_and_gets_no_value(tmp_path, rows):
     text = " ".join(_notes(_read(lambda p: BF._save(p, {"S": rows}), tmp_path)))
     assert "can be read as" not in text and "=" not in text, text
+
+
+# ------------------------------------------------------------------------------------------------ empty rows
+GAP = "[Note: rows 2, 5 and 6 are empty and not shown]"
+GAPS = [["Input", "Value"], [], ["Capacity, MW", 50], ["Load factor", 0.31], [], [], ["Price, USD/MWh", 62]]
+
+
+def test_empty_rows_that_are_left_out_are_named_in_every_kind_of_table(tmp_path):
+    """The price stands in row 7. Shown under three others without a word, a model said row 4 and wrote formulas to B4."""
+    import subprocess
+    new, text = tmp_path / "gap.xlsx", tmp_path / "gap.csv"
+    BF._save(new, {"Inputs": GAPS, "Plain": [["Item", "Value"], ["Rent", 5]]})
+    for to in ("xls", "ods"):
+        subprocess.run(["soffice", f"-env:UserInstallation=file://{tmp_path}/prof", "--headless", "--convert-to", to, "--outdir", str(tmp_path),
+                        str(new)], capture_output=True, timeout=120, check=True)
+    text.write_text("\n".join(";".join(map(str, row)) for row in GAPS) + "\n\n\n")
+    for p in (new, tmp_path / "gap.xls", tmp_path / "gap.ods", text):
+        said = docread.extract(p)
+        assert _notes(said) == [GAP] and said.index(GAP) < said.index("| Capacity"), (p.name, said)
+
+
+@pytest.mark.parametrize("empty, says", [
+    ([3], "row 3 is empty"), ([3, 4], "rows 3 and 4 are empty"), (range(3, 90), "rows 3 to 89 are empty"),
+    (range(2, 190, 2), "rows 2, 4, 6, 8, 10, 12, 14, 16, 18, 20, 22, 24 and 82 more are empty"),
+    ([1, 2, 5], "rows 1, 2 and 5 are empty"), ([], ""), ([195, 196, 197], "")])
+def test_long_runs_and_many_gaps_stay_one_short_line(tmp_path, empty, says):
+    """Only what is left out before the last filled row counts."""
+    empty = set(empty)
+    last = 190 if 195 in empty else 197
+    body = "\n".join("" if n in empty else f"Item {n};{n}" for n in range(1, last + 1))
+    p = tmp_path / "list.csv"
+    p.write_text(body + "\n")
+    assert _notes(docread.extract(p)) == ([f"[Note: {says} and not shown]"] if says else [])
+
+
+def test_only_the_rows_that_are_shown_are_looked_at_for_gaps(tmp_path):
+    p = tmp_path / "long.xlsx"
+    BF._save(p, {"S": [[] if n in (4, 260) else [f"Item {n}", n] for n in range(1, 400)]})
+    assert _notes(docread.extract(p)) == ["[Note: row 4 is empty and not shown]"]

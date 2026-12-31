@@ -914,6 +914,16 @@ def row_end(m: Marks, r: int) -> str:
     return f" [hidden row{_WHY[m.rows[r]]}]" if r in m.rows else ""
 
 
+def empty_line(table: list[list]) -> list[str]:
+    """The empty rows of a table, which are not shown: without a word every row under one seemed to stand higher up than it does. Nothing when
+    all empty ones come before or after the filled rows."""
+    filled = [r for r, row in enumerate(table, start=1) if any(str(v).strip() for v in row)]
+    if not filled or filled[-1] - filled[0] + 1 == len(filled):
+        return []
+    gone = set(range(1, filled[-1])).difference(filled)
+    return [f"{NOTE}{_named(gone)} {'are' if len(gone) > 1 else 'is'} empty and not shown]"]
+
+
 def lines(g: Grid, book: Book, within: tuple | None = None) -> list[str]:
     """The notes of one sheet. within: (first column, first row, last column, last row) of the part that was asked for."""
     m = book.marks(g.name)
