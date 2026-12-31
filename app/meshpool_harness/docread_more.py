@@ -1097,6 +1097,10 @@ def old_trouble(p: Path, ext: str) -> Unread | None:
     return with_password(p) if locked else None if office_runtime.find_soffice() else docread.old_office(p, ext)
 
 
+# the parts of a workbook without which it isn't read; a damaged picture or chart leaves its cells as they are
+_NEEDED = re.compile(r"\[Content_Types\]|content\.xml|docProps/c|xl/(?:_rels/|workbook|styles|sharedStrings|theme/|worksheets/|externalLinks/)")
+
+
 def _trouble(p: Path, ext: str) -> Unread | None:
     """The sentence for a document that can't be opened or has nothing in it, from its outline alone."""
     if ext == ".pdf":
@@ -1116,8 +1120,12 @@ def _trouble(p: Path, ext: str) -> Unread | None:
             main = {".docx": "word/", ".pptx": "ppt/", ".xlsx": "xl/", ".odt": "content.xml", ".ods": "content.xml", ".odp": "content.xml"}.get(_same(ext))
             if main and not any(n.startswith(main) for n in parts):
                 return damaged(p)
+            if _same(ext) in (".docx", ".pptx", ".xlsx", ".ods") and sum(parts.values()) < 30_000_000:
+                for n in parts:                                  # bytes changed on the way: reading the part fails
+                    if _same(ext) in (".docx", ".pptx") or _NEEDED.match(n):
+                        z.read(n)
             return no_text(p) if _same(ext) in (".docx", ".pptx", ".xlsx") and _no_words(z, parts) else None
-    except (zipfile.BadZipFile, ElementTree.ParseError):
+    except (zipfile.BadZipFile, zlib.error, ElementTree.ParseError):
         return _part(p) if ext == ".zip" and _last_part(p) else damaged(p)
 
 
@@ -1143,7 +1151,7 @@ def _no_words(z: zipfile.ZipFile, parts: dict) -> bool:
 def odf_locked(z: zipfile.ZipFile) -> bool:
     try:
         return b"encryption-data" in z.read("META-INF/manifest.xml")
-    except KeyError:
+    except (KeyError, zipfile.BadZipFile, zlib.error):
         return False
 
 

@@ -143,3 +143,21 @@ def test_a_pdf_without_a_form_and_an_empty_form_say_nothing_new(tmp_path):
     BF.contract(tmp_path / "c.pdf", 2)
     form(tmp_path / "e.pdf", "Application for a lease of a shop in the Nile Mall, to be filled in by the tenant", tenant="")
     assert "Filled in" not in docread.extract(tmp_path / "c.pdf") + docread.extract(tmp_path / "e.pdf")
+
+
+def test_damaged_bytes_in_an_ods_are_said_to_the_person_and_the_model(tmp_path):
+    from meshpool_harness import docread_more as MORE
+    p = tmp_path / "Costs.ods"
+    with zipfile.ZipFile(p, "w", zipfile.ZIP_DEFLATED) as z:
+        for part in ("content.xml", "META-INF/manifest.xml"):
+            z.writestr(part, f"<office:document-content{NS}><office:body><office:spreadsheet>"
+                       + table("S", *[row(word(f"Line {n}"), num(n * 37)) for n in range(60)])
+                       + "</office:spreadsheet></office:body></office:document-content>")
+    good = p.read_bytes()
+    second = good.index(b"PK\x03\x04", 10)
+    p.write_bytes(good[:200] + bytes([good[200] ^ 255, good[201] ^ 255]) + good[202:])
+    said, read = MORE.for_person(p), docread.extract(p)
+    assert len(said) == 1 and said[0].startswith("Could not read Costs.ods: it is damaged") and read == said[0], (said, read[:200])
+    k = second + 200                                                       # its list of parts says only whether it has a password
+    p.write_bytes(good[:k] + bytes([good[k] ^ 255, good[k + 1] ^ 255]) + good[k + 2:])
+    assert MORE.for_person(p) == [] and "| Line 59 | 2183 |" in docread.extract(p)

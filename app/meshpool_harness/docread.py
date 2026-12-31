@@ -14,6 +14,7 @@ import os
 import sys
 import threading
 import zipfile
+import zlib
 from pathlib import Path
 
 from meshpool_harness import docread_more as MORE
@@ -378,7 +379,7 @@ def _opens(p: Path) -> bool:
         with zipfile.ZipFile(p) as z:
             names = set(z.namelist())
             return z.testzip() is None and bool(names & {"word/document.xml", "ppt/presentation.xml", "xl/workbook.xml"})
-    except (OSError, zipfile.BadZipFile, RuntimeError, ValueError):
+    except (OSError, zipfile.BadZipFile, zlib.error, RuntimeError, ValueError):
         return False
 
 
@@ -1252,7 +1253,11 @@ def xlsx_range(p: Path, ref: str, sheet: str | None = None) -> str:
     exported CSV files through LibreOffice to see it."""
     import openpyxl
     from meshpool_harness import xl_cells as XC
-    forms = openpyxl.load_workbook(str(p), data_only=False)
+    try:
+        forms = openpyxl.load_workbook(str(p), data_only=False)
+    except (zipfile.BadZipFile, zlib.error, SyntaxError) as e:            # SyntaxError: every XML parser's own
+        swallowed(e, "docread.xlsx_range")
+        return MORE.damaged(p)
     if not forms.sheetnames:
         from meshpool_harness import odd_sheets
         with odd_sheets.through_libreoffice(p) as made:

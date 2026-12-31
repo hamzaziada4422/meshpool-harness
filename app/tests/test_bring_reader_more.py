@@ -263,3 +263,38 @@ def test_real_text_is_trusted(case):
 def test_a_damaged_layer_is_still_seen(text):
     from meshpool_harness import pdfpages
     assert pdfpages.layer_problem(text)
+
+
+# ---------------------------------------------------------------- damaged bytes in a workbook that still opens as a zip
+def _turned(data: bytes, part: str, at: float) -> bytes:
+    """Two bytes of one part of a zip turned round, `at` of the way through it."""
+    import zipfile
+    i = zipfile.ZipFile(io.BytesIO(data)).getinfo(part)
+    k = i.header_offset + 30 + len(part) + int(i.compress_size * at)
+    return data[:k] + bytes([data[k] ^ 255, data[k + 1] ^ 255]) + data[k + 2:]
+
+
+@pytest.mark.parametrize("rows", [30, 3000])                                # more than the 200 that are read first
+@pytest.mark.parametrize("part", ["xl/worksheets/sheet1.xml", "xl/styles.xml", "xl/theme/theme1.xml", "xl/workbook.xml", "docProps/core.xml"])
+def test_damaged_bytes_in_a_workbook_are_said_to_the_person_and_the_model(tmp_path, part, rows):
+    """The model got "Error -3 while decompressing data", and the person nothing."""
+    p = tmp_path / "Budget.xlsx"
+    BF._save(p, {"S": [["Item", "EGP"]] + [[f"Line {n}", n * 37] for n in range(rows)]})
+    good = p.read_bytes()
+    assert MORE.for_person(p) == []
+    want = f"Could not read {p.name}: it is damaged or only a part of it is here"
+    for at in (0.1, 0.35, 0.6, 0.9):
+        p.write_bytes(_turned(good, part, at))
+        said, read = MORE.for_person(p), docread.extract(p)
+        assert len(said) == 1 and said[0].startswith(want) and read == said[0], (at, said, read[:200])
+        assert docread.xlsx_range(p, "S!A1:B2") == said[0]                 # a range of it was asked for
+
+
+def test_a_workbook_whose_picture_is_damaged_is_read_and_not_called_damaged(tmp_path):
+    from openpyxl.drawing.image import Image
+    from PIL import Image as PI
+    PI.effect_noise((60, 60), 50).save(tmp_path / "logo.png")
+    p = tmp_path / "Budget.xlsx"
+    BF._save(p, {"S": [["Item", "EGP"], ["Rent", 5400]]}, lambda wb: wb["S"].add_image(Image(str(tmp_path / "logo.png")), "D2"))
+    p.write_bytes(_turned(p.read_bytes(), "xl/media/image1.png", 0.5))
+    assert MORE.for_person(p) == [] and "| Rent | 5400 |" in docread.extract(p)
