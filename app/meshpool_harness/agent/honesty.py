@@ -77,7 +77,26 @@ def _photos(path: Path) -> bool:
         return any("/media/" in i.filename and i.file_size >= 30_000 for i in z.infolist())
 
 
+_BRACKET = re.compile(r"[\[\]]")
+_WHERE = re.compile(r'"(?:coordinates|bbox|arcs)"\s*:\s*(?=\[)')
 _PLACE = re.compile(r"\[\s*-?\d+(?:\.\d+)?(?:[eE]-?\d+)?(?:\s*,\s*-?\d+(?:\.\d+)?(?:[eE]-?\d+)?){1,2}\s*\]")
+
+
+def _without_places(text: str, a_map: bool) -> str:
+    """A JSON text without the lists that say where a place lies: those are nobody's figures, a list of two sales beside them is."""
+    out, at = [], 0
+    for m in _WHERE.finditer(text):
+        if m.end() < at:
+            continue
+        depth, end = 0, len(text)
+        for b in _BRACKET.finditer(text, m.end()):
+            depth += 1 if b.group() == "[" else -1
+            if not depth:
+                end = b.end()
+                break
+        out += [text[at:m.end()], "[]"]
+        at = end
+    return "".join(out) + text[at:] if out else _PLACE.sub("[]", text) if a_map else text
 
 
 def read_source(path: Path, cap: int = 60000) -> tuple[str, bool]:
@@ -87,8 +106,8 @@ def read_source(path: Path, cap: int = 60000) -> tuple[str, bool]:
         if not path.is_file() and not path.is_dir():         # a pipe or a device: reading one may never end
             return "", False
         text, whole = _read(path, path.suffix.lower(), cap)
-        if path.suffix.lower() in (".geojson", ".topojson") or path.suffix.lower() == ".json" and '"coordinates"' in text:
-            text = _PLACE.sub("[]", text)                    # where a place lies on a map is nobody's figure; what is said of the place may be
+        if path.suffix.lower() in (".geojson", ".topojson", ".json"):
+            text = _without_places(text, path.suffix.lower() != ".json")
         return text, whole
     except Exception:  # noqa: BLE001 - an unreadable file is simply not a source
         return "", False
@@ -178,9 +197,10 @@ def figures(paths: list[Path], limit: int = MAX_FIGURES) -> list[dict]:
     """Lines of the deliverables that hold a material figure: {id, file, where, line, nums}."""
     out: list[dict] = []
     for p in paths:
-        where = ""
+        where, text = "", read_text(p)
+        comma = TABLES.writes_comma(text)
         is_book = p.suffix.lower() in (".xlsx", ".xlsm")
-        for raw in read_text(p).splitlines():
+        for raw in text.splitlines():
             line = raw.strip()
             if not line:
                 continue
@@ -193,9 +213,9 @@ def figures(paths: list[Path], limit: int = MAX_FIGURES) -> list[dict]:
                 continue                 # the reader's own note ("[238 formulas shown ...]", "[... cut at 60000 ...]")
             if is_book and "|" in line and _ROW_SOURCED.search(line):
                 continue                 # an input row that names its source or says it is a judgement: sourced in the file
-            nums = [n for n in _numbers(_typed_cells(line)) if _material(n)]
+            nums, *other = ([n for n in _numbers(x) if _material(n)] for x in TABLES.readings(_typed_cells(line), comma))
             if nums:
-                out.append({"id": len(out) + 1, "file": p.name, "where": where, "line": line[:220], "nums": nums})
+                out.append({"id": len(out) + 1, "file": p.name, "where": where, "line": line[:220], "nums": nums, "other": other})
             if len(out) >= limit:
                 return out
     return out
@@ -411,7 +431,7 @@ def _look_again(sources: list, missed: list, again: list) -> tuple[list[tuple[st
             full.add(p[0])
             continue
         p = p if inside else p[1]
-        got = _rows_of(p, cap, until, 100_000) or _in_time(read_source, until - time.monotonic(), p, cap)     # docread shows 200 rows of a sheet
+        got = _rows_of(p, cap, until, 0) or _in_time(read_source, until - time.monotonic(), p, cap)     # docread shows 200 rows of a sheet
         text, whole = got or ("", False)
         late |= set() if got else {p.name}
         at = next((i for i, (n, t) in enumerate(sources) if n == p.name and len(t) >= 40000 and text.startswith(t[:200])), None)
@@ -465,7 +485,7 @@ def untraced(figs: list[dict], sources: list[tuple[str, str]], more=()) -> list[
     thousands of numbers, and in `more`, only the same number counts: something near it is always there. A total of a table is
     found too: no model adds up a long one."""
     pool, same = [], set()
-    for i, (_, t) in enumerate([*sources, *more]):
+    for i, t in ((i, x) for i, (_, t) in enumerate([*sources, *more]) for x in TABLES.meant(t)):
         if i >= len(sources) and t.count(" | ") > t.count("\n"):       # a long table: its cells hold no "million"
             same |= {round(float(x.replace(",", "")), 6) for x in re.findall(r"\d+(?:,\d{3})*(?:\.\d+)?", t)}
             continue
@@ -474,16 +494,20 @@ def untraced(figs: list[dict], sources: list[tuple[str, str]], more=()) -> list[
             same |= {round(abs(x.value), 6) for x in nums}
         else:
             pool += nums
+    sums: list = []
 
     def found(n) -> bool:
-        return round(abs(n.value), 6) in same or _held(n, pool)
-    left = [f for f in figs if not all(found(n) for n in f["nums"])]
+        return round(abs(n.value), 6) in same or _held(n, pool) or any(TABLES.found(n, x) for x in sums)
+
+    def open_(f) -> bool:                                    # "1.234" is over a thousand in German: any reading will do
+        return not any(x and all(found(n) for n in x) for x in (f["nums"], *f.get("other", ())))
+    left = [f for f in figs if open_(f)]
     until = time.monotonic() + LOOK_S / 2
-    for _, t in [*sources, *more]:
+    for got in TABLES.every([*sources, *more], until) if left else ():
+        sums.append(got)
+        left = [f for f in left if open_(f)]
         if not left:
             break
-        sums = TABLES.totals(t, until)
-        left = [f for f in left if not all(found(n) or TABLES.found(n, sums) for n in f["nums"])]
     return left
 
 
@@ -492,6 +516,7 @@ def _worked_out(fig: dict, sources: list[tuple[str, str]]) -> bool:
     to each other in a line, or in the same place of two rows (actual over plan)? "Q3 beat plan by $0.3 million" beside 5.3
     and 5.0 was called untraceable. Small whole numbers
     are left to the model: two numbers three apart are everywhere."""
+    sources = [(name, TABLES.plain(t, TABLES.writes_comma(t))) for name, t in sources]
     pool = [n for _, t in sources for n in _numbers(t, keep_years=True)]
     left = [n for n in fig["nums"] if not _held(n, pool)]
 
