@@ -481,11 +481,12 @@ def _logic(p: Path, out: dict, broken: list, sent=(), light: bool = False, old: 
     (engines/sheets/audit.py), so the answer and the audit never say two things of one file. broken: what the workbook rules found in it.
     end: when the person has waited long enough."""
     from engines.sheets import audit, shake
-    found, note, follows = audit.points(str(p), broken, seconds=None if end is None else end - time.monotonic())
+    errors: dict = {}
+    found, note, follows = audit.points(str(p), broken, seconds=None if end is None else end - time.monotonic(), errors=errors)
     if shake.SHORT in note:
         out["unchecked"].append(LATE)
     found = [{**f, "level": f.get("level", "fault")} for f in found]
-    _one_cause(found, follows, out)
+    found += _one_cause(found, follows, out, broken, errors)
     if note:                                          # our test stopped, the figures did not: "I could not recalculate the figures" was untrue
         out["fails"].append(_fail("logic:not_moved", note, "opinion"))
     if light:
@@ -552,20 +553,24 @@ def audited(root, changed_files) -> list[dict]:
     return out
 
 
-def _one_cause(found: list, follows: list, out: dict) -> None:
+def _one_cause(found: list, follows: list, out: dict, broken: list = (), errors: dict | None = None) -> list:
     """A slip is one point: an error value or a balance that is off because of it, by the rules of the workbook, is not a second one. follows: what is
-    gone once the known repairs are made (audit.follow); a circle shows its errors itself."""
-    rules, gone = {f["rule"] for f in found if f["level"] == "fault"}, " ".join(follows)
+    gone once the known repairs are made (audit.follow). The rules tell every cell that shows an error. Where a circle or a repair
+    accounts for some of them, the audit's own list takes their place (errors, returned), and it holds all the others."""
+    rules, gone, errors, told = {f["rule"] for f in found if f["level"] == "fault"}, " ".join(follows), errors or {}, []
     if "balance that" in gone or "totals that have to be equal" in gone or "not_equal" in rules:
         out["fails"] = [x for x in out["fails"] if x["rule"] != "X3"]
-    if "error value" in gone or rules & {"circular", "circle"} and not any(x.get("check") == "undefined_name" for x in out["fails"]):
-        errors = {x["message"].partition(":")[0].partition("!")[0] for x in out["fails"] if x["rule"] == "X5"}
-        if errors and not any(f["rule"] == "error_value" for f in found):
-            out["fails"] = [x for x in out["fails"] if x["rule"] != "X5" and x["rule"] != "sheets:formula_error"]
+    if "told" in errors and ("error value" in gone or rules & {"circular", "circle"}) and any(x["rule"] == "X5" for x in out["fails"]):
+        at = [(f.get("check"), {(f.get("sheet"), c) for c in f.get("cells") or [f.get("cell")]}, " ".join(str(f.get("message")).split())[:300]) for f in broken if f.get("rule") == "X5"]
+        shows = {c for check, cells, _ in at if check == "error_value" for c in cells}
+        said = {text for _, cells, text in at if cells <= shows}
+        out["fails"] = [x for x in out["fails"] if not (x["rule"] == "X5" and x["message"] in said) and x["rule"] != "sheets:formula_error"]
+        told = [{**f, "level": "fault"} for f in errors["told"]]
     if any(f["rule"] == "check_fails" for f in found) or "check that fails" in gone:
         out["fails"] = [x for x in out["fails"] if not (x["rule"] == "X12" and x.get("check") == "checks_failing") and x["rule"] != "sheets:check_not_tying"]
     hollow = {c for f in found if f["rule"].startswith("check_") for c in f.get("cells") or [f["where"]]}
     out["fails"] = [x for x in out["fails"] if not (x["rule"].startswith("sheets:") and (m := re.search(r"\(([^()]*![A-Z]+\d+)\)$", x["message"])) and m[1] in hollow)]
+    return told
 
 
 def _percents(p: Path, points: list) -> None:
