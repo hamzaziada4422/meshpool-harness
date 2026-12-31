@@ -565,7 +565,8 @@ def validate(path: str, rules: dict | None = None, recompute: dict | None = None
                         row_formats[c.row][c.number_format] += 1
                     col = _color(c)
                     styled_input = col in in_colors or _blue(col)
-                    if role in ("calc", "output", "checks") and not styled_input and (ws.title, c.row, c.column) not in belongs:
+                    year = isinstance(val, int) and 1950 <= val <= 2100 and all(ws.cell(q, c.column).value is None for q in range(1, c.row)) and ws.cell(c.row + 1, c.column).value is not None
+                    if role in ("calc", "output", "checks") and not styled_input and not year and (ws.title, c.row, c.column) not in belongs:      # `year`: the heading of its column
                         const_cells.append(c.coordinate)
                     if role == "input" and not styled_input:
                         style_issues.append((c.coordinate, "input_not_styled"))

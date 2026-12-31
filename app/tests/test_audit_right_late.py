@@ -377,3 +377,21 @@ def test_a_rate_that_the_copies_of_a_formula_lost_is_found(tmp_path):
     ids=["a rate in every year", "nought is typed", "a discount in one year", "a loan that is paid back"])
 def test_a_blank_that_means_none_is_no_fault(wb, tmp_path):
     assert faults(told(tmp_path, wb)) == []
+
+
+@pytest.mark.parametrize("wb, asked", [
+    (book(Value=rows(1, ("USD m", "Amount"), ("Firm value", 1000), ("Net debt", "=-(300+50-40)"), ("Equity value", "=B2+B3"), ("Shares", 100), ("Per share", "=B4/B5"))), []),
+    (book(Value=rows(1, ("USD m", "Amount"), ("Firm value", 1000), ("Net debt", "=300+50-40"), ("Equity value", "=B2+B3"), ("Shares", 100), ("Per share", "=B4/B5"))), ["Value!B4"]),
+    (book(Inputs=rows(1, ("Item", "Value"), ("Sales", 500), ("Growth", .03), ("Costs share", .6)),
+          Summary=rows(1, ("USD k", 2027), ("Sales", "=Inputs!B2*(1+Inputs!B3)"), ("Costs", "=B2*Inputs!B4"), ("Profit", "=B2-B3"), ("Margin", "=B4/B2"))), []),
+    (book(Inputs=rows(1, ("Item", "Value"), ("Sales", 500), ("Growth", .03), ("Costs share", .6)),
+          Summary=rows(1, ("USD k", 2027), ("Sales", "=Inputs!B2*(1+Inputs!B3)"), ("Costs", "=B2*Inputs!B4"), ("Profit", "=B2-B3"), ("Margin", "=B4/B2"), ("Best year", 2027))), ["Summary!B6"])],
+    ids=["a net debt worked out as a deduction", "a net debt that is added", "a year over one column", "a year that is a result"])
+def test_what_is_asked_about_a_net_debt_and_a_single_year(wb, asked, tmp_path):
+    assert [w for r, w, _, _ in told(tmp_path, wb) if r in ("sign", "output_typed")] == asked
+
+
+def test_a_formula_that_could_not_be_worked_out_is_named(tmp_path):
+    book(Plan=rows(1, ("Case", 1), ("Growth", "=OFFSET(B2,$B$1,0)", "=OFFSET(C2,$B$1,0)"), ("Base", .03, .04), ("Low", .01, .02), ("Sales", "=100*(1+B2)", "=B5*(1+C2)"))).save(tmp_path / "b.xlsx")
+    left = [x["why"] for x in audit.report(str(tmp_path / "b.xlsx"))["not_checked"] if x["what"] == "part of the logic"]
+    assert len(left) == 1 and "2 of 4 formulas could not be worked out" in left[0] and left[0].endswith("Plan!B2:C2"), left

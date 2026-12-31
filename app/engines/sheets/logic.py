@@ -1511,6 +1511,8 @@ class Logic(Parts, More, Meaning, Beside):
                 t, turn = t[2], -turn
             to = self.b.cells.get(t[1:4]) if t[0] == "r" and not t[7] else None
             if to is None or not to.num:
+                if not any(n[0] == "r" for n in walk(t)):          # =-(300+50-40) is one as well
+                    s *= turn
                 break
             s, z = s * turn, to
         if z.tree is None and z.v < 0 and w < 0:
