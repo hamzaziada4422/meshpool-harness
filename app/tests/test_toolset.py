@@ -431,3 +431,16 @@ def test_the_slides_engine_is_offered_only_for_a_company_look(tmp_path, monkeypa
     say(b, "Build an LBO model from this")
     assert "slides" in b._tools_rest["office_task"]["function"]["parameters"]["properties"]["engine"]["enum"]
     assert "slides.md" not in b._lazy.search([], "powerpoint")
+
+
+def test_a_deck_sent_before_and_a_message_about_a_slide_get_both_slide_tools(tmp_path):
+    """The model says whether a slide is new or an old one is changed; no list of words does (review round 3)."""
+    sent = "\n\nAttached files (in meshpool's attachments for this chat): /home/ann/runs/_uploads/chat-1/Results deck.pptx"
+    for i, text in enumerate(["we are missing a pricing slide" + sent, "pricing slide after slide 4 please" + sent, "add a chart to the slide on pricing" + sent]):
+        (tmp_path / str(i)).mkdir()
+        assert {"add_slides", "edit_office_file"} <= set(job(say(chat(tmp_path / str(i)), text)[0])), text
+    (tmp_path / "later").mkdir()
+    a = chat(tmp_path / "later")
+    assert "add_slides" not in job(say(a, "what does slide 3 say?" + sent)[0])
+    assert not a.office_engines, "a question about a deck starts no engine"
+    assert {"add_slides", "edit_office_file"} <= set(job(say(a, "how about a slide on pricing")[0]))
