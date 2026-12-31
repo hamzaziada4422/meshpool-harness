@@ -6,6 +6,7 @@ import json
 import os
 import re
 import shutil
+import sys
 import time
 import zipfile
 from pathlib import Path
@@ -216,11 +217,20 @@ def _fails(folder: Path, src: str = "deck.pdf", **how) -> pdf_deck.DeckError:
 
 @needs_office
 def test_a_stop_ends_it_at_every_step(folder):
+    """At the first check of each place in the code that asks: how often a waiting place asks depends on the machine's speed."""
+    def place():
+        f, out = sys._getframe(2), []
+        while f:
+            if f.f_code.co_filename == pdf_deck.__file__:
+                out.append((f.f_code.co_name, f.f_lineno))
+            f = f.f_back
+        return tuple(out)
     asked = []
-    pdf_deck.make(folder / "deck.pdf", folder.parent / "all.pptx", stopped=lambda: asked.append(1))
-    for at in (1, 2, len(asked) // 2, len(asked) - 1, len(asked)):
-        n = []
-        said = _fails(folder, stopped=lambda: n.append(1) or len(n) >= at)
+    pdf_deck.make(folder / "deck.pdf", folder.parent / "all.pptx", stopped=lambda: asked.append(place()))
+    places = list(dict.fromkeys(asked))
+    assert len(places) >= 4, places
+    for at in places:
+        said = _fails(folder, stopped=lambda: place() == at)
         assert said.said_key == "convert.stopped", (at, said)
 
 
