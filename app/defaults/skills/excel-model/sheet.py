@@ -417,8 +417,11 @@ class Sheet:
         rows = [["All checks", None, None, None, None]] + [[it[0], it[1], it[2] if len(it) > 2 else 0, "=[Found]-[Should be]", None] for it in items]
         t = self.table(["Check", "Found", "Should be", "Difference", "Result"], rows, title=title, mark=["All checks"],
                        formats=dict.fromkeys(("Found", "Should be", "Difference"), '#,##0.00;-#,##0.00;"-"'))
-        for r in range(t.first + 1, t.last + 1):
-            self.ws.cell(r, 5).value = f'=IF(ISNUMBER(D{r}),IF(ABS(D{r})<0.01,"ok","check"),"check")'
+        for r, it in zip(range(t.first + 1, t.last + 1), items):
+            room, fmt = _room(self.book.wb, it[1], it[2] if len(it) > 2 else 0)
+            self.ws.cell(r, 5).value = f'=IF(ISNUMBER(D{r}),IF(ABS(D{r})<{room},"ok","check"),"check")'
+            for c in (2, 3, 4) if fmt else ():
+                self.ws.cell(r, c).number_format = fmt
         self.ws.cell(t.first, 5).value = f'=IF(COUNTIF(E{t.first + 1}:E{t.last},"ok")=ROWS(E{t.first + 1}:E{t.last}),"ok","check")'
         for word, color in (("ok", "2E7D4F"), ("check", "B3261E")):
             self.ws.conditional_formatting.add(f"E{t.first}:E{t.last}", CellIsRule(operator="equal", formula=[f'"{word}"'], font=Font(color=color, bold=True)))
@@ -859,6 +862,23 @@ def _size(wb, sheet, x, known, steps=200):
     elif isinstance(v, (int, float)) and not isinstance(v, bool):
         known[key] = abs(v)
     return known[key]
+
+
+def _room(wb, a, b):
+    """(how far the two sides of a check may lie apart, the format that shows it or ""): a cent for amounts, a twentieth of a point for rates, five of
+    the last place for figures with three places or more. It goes by the side that is known less exactly; a side of which nothing is known has no say."""
+    typed = [len(f"{v:.6f}".rstrip("0").split(".")[1]) for v in (a, b) if type(v) is float]
+    seen = []
+    for v in (a, b):
+        if _live(v) and set(re.findall(r"\d+", _CELLS.sub("", v))) <= {"0", "1"}:              # times 1,000 it is something else than what it reads
+            fmts = {x.number_format for sh, r1, c1, r2, c2 in _areas(v, "") if sh in wb.sheetnames and (r2 - r1 + 1) * (c2 - c1 + 1) <= 2000
+                    for r in range(r1, r2 + 1) for c in range(c1, c2 + 1) if (x := wb[sh]._cells.get((r, c))) is not None and x.value is not None} - {"General"}
+            if fmts:
+                seen.append((all("%" in f for f in fmts), min(max((len(m) for m in re.findall(r"0\.(0+)", f)), default=0) + 2 * ("%" in f) for f in fmts)))
+    if any(rate for rate, _ in seen) and all(rate or n >= 3 for rate, n in seen):
+        return "0.0005", "0.00%"
+    n = min([n for _, n in seen] + typed, default=0)
+    return ("0.01", "") if n < 3 else (f"{5 / 10 ** min(n, 6):.6f}".rstrip("0"), f"#,##0.{'0' * min(n, 6)}")
 
 
 def _bold(font):

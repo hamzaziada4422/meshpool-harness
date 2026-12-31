@@ -12,6 +12,40 @@ from test_sheet_sources import K
 needs_office = pytest.mark.skipif(not find_soffice(), reason="LibreOffice not installed")
 
 
+def _checks(tmp_path, a, b, fmt, other=None):
+    """The words of a check that compares two worked-out cells of these formats."""
+    book = K.Book()
+    s = book.sheet("Plan", "Plan")
+    x = s.inputs([("One", a, fmt, "Report"), ("Two", b, other or fmt, "Report")])
+    book.sheet("Checks", "Checks").checks([("They agree", "=" + x["One"], "=" + x["Two"])])
+    book.save(tmp_path / "c.xlsx")
+    ws = D.worked(tmp_path / "c.xlsx")["Checks"]
+    row = D.find(ws, "They agree", exact=True).row
+    return ws.cell(row, 5).value, ws.cell(row, 2).number_format
+
+
+@needs_office
+@pytest.mark.parametrize("a, b, fmt, says", [
+    (0.105, 0.114, "0.0%", "check"), (0.105, 0.109, "0.0%", "check"), (0.105, 0.105, "0.0%", "ok"), (0.105, 0.10496, "0.0%", "ok"), (0.105, 0.10512, "0.00%", "ok"),
+    (1200, 1200.004, "#,##0", "ok"), (0.4, 0.404, "#,##0.0", "ok"), (1200, 1200.02, "#,##0.00", "check"), (0.0312, 0.0361, "0.0000", "check"), (0.0312, 0.03121, "0.0000", "ok"),
+    (12.345, 12.347, "#,##0.000", "ok")])
+def test_a_check_leaves_a_rate_no_more_room_than_a_rate_needs(a, b, fmt, says, tmp_path):
+    got, shown = _checks(tmp_path, a, b, fmt)
+    assert got == says and ("%" in shown) == ("%" in fmt), (got, shown)
+
+
+@needs_office
+def test_checks_of_amounts_keep_their_cent(tmp_path):
+    """A share of an amount is an amount, and nothing is known of a side that is typed as 0."""
+    book = K.Book()
+    x = book.sheet("Plan", "Plan").inputs([("Sales", 1000.004, "#,##0", "Report"), ("Tax", 0.2, "0%", "Law"), ("Paid", 200, "#,##0", "Bank")])
+    book.sheet("Checks", "Checks").checks([("Tax is paid", f"={x['Sales']}*{x['Tax']}", "=" + x["Paid"]), ("Nothing is left", f"={x['Sales']}*{x['Tax']}-{x['Paid']}", 0),
+                                           ("A thousandth of a rate", f"={x['Tax']}*1000", 200.004)])
+    book.save(tmp_path / "c.xlsx")
+    ws = D.worked(tmp_path / "c.xlsx")["Checks"]
+    assert [ws.cell(r, 5).value for r in range(D.find(ws, "All checks", exact=True).row, ws.max_row + 1) if ws.cell(r, 1).value] == ["ok"] * 4
+
+
 ROWS = [[dt.date(2027, 1, 5), 100, '=IF([Amount]>150,"open","shut")', "=[Start]+30", "=[Due]-[Start]", "=[State]", '=IF([Amount]>150,[Amount],"")', '="No. "&[Amount]'],
         [dt.date(2027, 2, 5), 200, '=IF([Amount]>150,"open","shut")', "=[Start]+30", "=[Due]-[Start]", "=[State]", '=IF([Amount]>150,[Amount],"")', '="No. "&[Amount]']]
 
@@ -25,6 +59,16 @@ def test_a_total_adds_only_what_can_be_added(tmp_path):
     head, last = D.find(ws, "Name", exact=True).row, D.find(ws, "Total", exact=True).row
     got = {ws.cell(head, c).value: ws.cell(last, c).value for c in range(2, 10)}
     assert got == {"Start": None, "Amount": 300, "State": None, "Due": None, "Days": 60, "Again": None, "Large": 200, "Label": None}
+
+
+@needs_office
+def test_a_rate_against_a_typed_one(tmp_path):
+    book = K.Book()
+    x = book.sheet("Plan", "Plan").inputs([("Return", 0.109, "0.0%", "Report"), ("Rest", 0.891, "0.0%", "Report")])
+    book.sheet("Checks", "Checks").checks([("As agreed", "=" + x["Return"], 0.1), ("Shares add up", f"={x['Return']}+{x['Rest']}", 1)])
+    book.save(tmp_path / "c.xlsx")
+    ws = D.worked(tmp_path / "c.xlsx")["Checks"]
+    assert [ws.cell(D.find(ws, n, exact=True).row, 5).value for n in ("As agreed", "Shares add up")] == ["check", "ok"]
 
 
 def test_a_long_schedule_is_measured_in_a_moment(tmp_path):
