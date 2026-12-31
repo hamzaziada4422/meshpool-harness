@@ -513,8 +513,8 @@ class ReviewLoopMixin:
         and a real problem left in a file is said in their words and language (filereply.py). Never raises."""
         try:
             code, files = getattr(self, "profile", "") == "code", self._turn_office(g)
-            if getattr(self, "_is_grader", False) or (code and not files):
-                return final
+            if getattr(self, "_is_grader", False) or (code and not files and not getattr(g.get("office_gate"), "note", "")):
+                return final                                    # an audit of a workbook leaves a note though no file changed
             from meshpool_harness import filereply as FR
             said, apart = self._own_words(final)
             now = FR.file_facts(self.root, files) if g.get("drafts") else set()

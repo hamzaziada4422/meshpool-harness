@@ -39,7 +39,13 @@ FOUND = {"right": [_finding("Model!D2")], "elsewhere": [_finding("Model!B7")], "
 @pytest.fixture
 def run(monkeypatch, tmp_path):
     def go(found=None):
-        monkeypatch.setattr(shake, "check", lambda path, *a, **k: ([dict(f) for f in {**FOUND, **(found or {})}[Path(path).stem]], ""))
+        look = shake.examine
+
+        def examine(path, *a, **k):                               # the gate and excel_audit both start from here
+            seen = look(path, *a, **k)
+            seen.found = [dict(f) for f in {**FOUND, **(found or {})}[Path(path).stem]]
+            return seen
+        monkeypatch.setattr(shake, "examine", examine)
         return A.kit("audit_exam").run(_folder(tmp_path))
     return go
 
