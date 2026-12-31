@@ -7324,7 +7324,8 @@ def _told_otherwise(x, f, known, page):
     moved = x.words & _MOVES or _words_in(_level(x.said)) & _MOVES
     if f.col < 0 and len(moved) == 1 and len(theirs_move := _words_in(theirs) & _MOVES) == 1 and moved != theirs_move:
         return "it says that it went the other way"
-    if (f.end == "was" or f.col < 0 and _was_before(f.quote, f.shown)) and not (x.end == "was" or _was_before(x.said, x.shown) or x.period and x.period == f.period):
+    if (f.end == "was" or f.col < 0 and _was_before(f.quote, f.shown)) and not (x.end == "was" or _was_before(x.said, x.shown) or x.period and x.period == f.period
+            and not any(g.period == f.period and g.unit == f.unit and g.end != "was" and not _was_before(g.quote, g.shown) for g, *_ in known.in_quote(f))):          # under "Report for 2025" the value of a year earlier has that year too
         return "as the value before"
     if f.col < 0:                                                # "approved EUR 4.0m for Lyon and rejected EUR 6.5m for Metz": what is said there of another figure
         own, mine = _as_written(f.label, f.shown), _as_written(x.label, x.shown)

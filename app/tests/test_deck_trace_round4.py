@@ -150,6 +150,17 @@ def test_the_value_of_the_year_before_is_not_told_as_that_of_today(here, say):
     _none(t, "traced", "EUR 11.2m")
 
 
+@pytest.mark.parametrize("say,state", [("The portfolio is valued at GBP 612m in 2025", "traced"), ("The portfolio was valued at GBP 641m in 2025", "untraced"), ("The portfolio is valued at GBP 641m", "untraced")])
+def test_a_year_in_the_heading_is_not_that_of_the_value_before(here, say, state):
+    said = "# Report for 2025\n\nThe portfolio is valued at GBP 612m, down from GBP 641m a year earlier.\n"
+    assert [x.state for x in _trace({"l.md": said}, ("words", [say])).found] == [state]
+
+
+def test_the_value_before_is_traced_for_the_year_that_its_sentence_names(here):
+    said = "# Report for 2025\n\nThe portfolio is valued at GBP 612m, down from GBP 641m in 2024.\n"
+    assert [x.state for x in _trace({"l.md": said}, ("words", ["The portfolio was valued at GBP 641m in 2024"])).found] == ["traced"]
+
+
 # ------------------------------------------------------------------------------- 7, 17: a statement turned round
 @pytest.mark.parametrize("source,say", [
     ("Revenue rose 7.2% in 2025.", "Revenue fell 7.2% in 2025"), ("Capital spending fell 19% in 2025.", "Capital spending rose 19% in 2025"), ("Churn fell from 9.1% in 2024 to 7.4% in 2025.", "Churn rose from 7.4% to 9.1%"),
