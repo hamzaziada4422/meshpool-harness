@@ -304,7 +304,7 @@ for _name, _old in {
     "pivot-table": {"0d8fcb3680f9cd3bc4291bb214a9a2eb7f4d0877a40096b4bc9d74b22cfd611c"},
     "prioritise-roadmap": {"f3fda6bff5efabece7acdd326474a090f9143e0d53b318b446be89674206408c"},
     "project-plan": {"8d90b89edf6a9e7813ade6a8031c02f801bea81b70412d1e762ce0bbb0d3ce2d"},
-    "statements-to-excel": {"482c2eaec51e5d27eff1a7303bd104cffbf9087ddec5b938e2d0d51a0fa2ae6a", "d60653e5fa93c4788a08dec8137a5ee91dc1d620111f3fee26264f4e19f00f22"},
+    "statements-to-excel": {"482c2eaec51e5d27eff1a7303bd104cffbf9087ddec5b938e2d0d51a0fa2ae6a", "d60653e5fa93c4788a08dec8137a5ee91dc1d620111f3fee26264f4e19f00f22", "746cbc7172686a7c4c4844fef9f818fe17bb5ab785b3eeca89a65c5d5f37ff24"},
     "survey-analysis": {"f7b348f4fea53487a9544c5f9d73eb0841a06061c8dbaf7266ecd29c0c2d3466"},
     "translate-document": {"1fb7cbc2060c9a901e40d10911e0f7fe8b1f1f2c22ac8ae00bcb1a4252332bc6"},
     # 0.0.55: one short guide for each finance job, merged with those of Anthropic's financial-services repository
