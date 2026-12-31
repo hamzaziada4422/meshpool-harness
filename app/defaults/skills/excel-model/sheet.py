@@ -27,7 +27,9 @@ number formats, printing). The workbook is ordinary openpyxl: s.ws is the sheet,
   Book: from sheet import finish, and finish(wb) just before wb.save("Model.xlsx"); finish(ws) for one new sheet in a file the person gave.
 - save() prints what a reader would trip over. Fix that in the script and run it again.
 """
+import csv
 import datetime as dt
+import io
 import math
 import os
 import re
@@ -36,7 +38,7 @@ from copy import copy
 from pathlib import Path
 from urllib.parse import quote as escaped
 
-from openpyxl import Workbook
+from openpyxl import Workbook, load_workbook
 from openpyxl.formatting.rule import CellIsRule
 from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 from openpyxl.styles.numbers import is_date_format
@@ -176,6 +178,32 @@ class Book:
         for cell, file, place in self.files:                                   # from where this copy of the workbook stands
             _link(cell, self, target=_beside(file, folder), location=place)
 
+    def _match(self):
+        """Figures that the cell or line named in their source does not hold. In a table only a row with one typed figure can be told, and only
+        when that figure stands near the cell that was named: a rank beside a name is not what the source is for."""
+        asked = [(c, f'{c.parent.title}: "{n}"', c.value, s, True) for c, n, s, _ in self.typed if getattr(s, "on", None)]
+        for cell, s, _ in self.cites:
+            if not any(cell.parent is c.parent and cell.row == c.row for c, *_ in asked):
+                row = [x for x in cell.parent[cell.row] if type(x.value) in (int, float)]
+                if len(row) == 1:
+                    label = next((x.value for x in cell.parent[cell.row] if isinstance(x.value, str) and x is not cell), row[0].coordinate)
+                    asked.append((row[0], f'{cell.parent.title}: "{label}"', row[0].value, s, False))
+        files = {}
+        for _, name, v, s, sure in asked:
+            if s.on["File"] and s.on["File"].suffix.lower() in (".xlsx", ".xlsm", ".csv") and s.on["File"].is_file() and s.on["Cell"] not in (None, "") \
+                    and (type(v) in (int, float) or isinstance(v, dt.date)):
+                files.setdefault(s.on["File"], []).append((name, v, s.on["Cell"], s.on["Page"], sure))
+        for file, items in files.items():
+            theirs = None
+            try:
+                theirs = _Theirs(file)
+                self.faults += theirs.compare(items)
+            except Exception:                                                  # a file that can't be read here can't be compared
+                continue
+            finally:
+                if theirs and not theirs.csv:
+                    theirs.wb.close()                                          # Windows lets nobody save a file that is still open here
+
     def _ask(self):
         """Inputs with neither a source nor a reason, and those that nothing in the workbook reads."""
         for ws in dict.fromkeys(c.parent for c, *_ in self.typed):
@@ -224,6 +252,7 @@ class Book:
             if old:
                 m = page.ws.cell(old.first, 5)
                 m.value = f'=IF(AND(COUNTIF(E{old.first + 1}:E{old.last},"ok")=ROWS(E{old.first + 1}:E{old.last}),{more.split("!")[-1]}="ok"),"ok","check")'
+        self._match()
         self._ask()
         self._sources(Path(path).resolve().parent)
         for s in self.sheets:
@@ -698,6 +727,212 @@ def _free(path):
     if p != path:
         print(f"{path.name} is there already and not from this script, so it stays as it is. This workbook is {p.name}.")
     return p
+
+
+class _Theirs:
+    """A file of the person, read to compare typed figures with the cells that their sources name. Rows count as in the file, empty ones too."""
+
+    def __init__(self, file):
+        self.file, self.csv = file, file.suffix.lower() == ".csv"
+        if self.csv:
+            raw = file.read_bytes()
+            text = raw.decode("utf-16") if raw[:2] in (b"\xff\xfe", b"\xfe\xff") else next(t for c in ("utf-8-sig", "latin-1") if (t := _decoded(raw, c)) is not None)
+            head = text.lstrip().split("\n", 1)[0]
+            read, last, self.lines, self.own = csv.reader(io.StringIO(text, newline=""), delimiter=max(",;\t|", key=head.count)), 0, {}, {}
+            for r, row in enumerate(read, 1):                                  # by row as Excel counts, and by line as an editor does
+                self.lines[r] = row
+                self.own.update(dict.fromkeys(range(last + 1, read.line_num + 1), row))
+                last = read.line_num
+            self.names = [""]
+        else:
+            self.wb = load_workbook(file, read_only=True, data_only=True)
+            self.names = [ws.title for ws in self.wb.worksheets]
+
+    def rows(self, sheet, wb=None, last=None):
+        if self.csv:
+            yield from self.lines.items()
+            return
+        ws = (wb or self.wb)[sheet]
+        ws.reset_dimensions()
+        yield from enumerate(ws.iter_rows(min_row=1, max_row=last, values_only=True), 1)
+
+    def place(self, cell, page):
+        """([sheets], row, column, last row, last column); no columns for a line; a word for a sheet that isn't there; None for a place in words."""
+        sheet, _, at = str(cell).strip().rpartition("!")
+        sheet = re.sub(r"^\[.*\]", "", sheet.strip().strip("'").replace("''", "'")) or (str(page) if isinstance(page, str) and not str(page).strip().isdigit() else "")
+        named = [n for n in self.names if n.casefold().strip() == sheet.casefold().strip()]
+        if sheet and not named and "!" in str(cell) and not self.csv:
+            return sheet if re.fullmatch(r"\$?[A-Z]{1,3}\$?\d+(:.*)?", at.strip(), re.I) else None
+        if m := re.fullmatch(r"\$?([A-Z]{1,3})\$?(\d+)(?::\$?([A-Z]{1,3})\$?(\d+))?", at.strip(), re.I):
+            r, c = sorted((int(m[2]), int(m[4] or m[2]))), sorted(column_index_from_string(x.upper()) for x in (m[1], m[3] or m[1]))
+            return named or self.names, r[0], c[0], r[1], c[1]
+        if m := re.fullmatch(r"(?:(?:rows?|lines?|صف|الصف|سطر|السطر)\s*)?(\d+)", at.strip(), re.I):
+            return named or self.names, int(m[1]), 0, int(m[1]), 0
+        return None
+
+    def compare(self, items):
+        """What to say of each (name, figure, cell, page, whether the source is surely for this figure) that its cell doesn't hold."""
+        out, asked, need = {}, [], {}
+        for k, (name, v, cell, page, sure) in enumerate(items):
+            at = self.place(cell, page)
+            if isinstance(at, str):
+                out[k] = f"{name} names {cell} in {self.file.name}, which has no sheet {at!r}: its sheets are {_list(self.names)}"
+            elif at:
+                asked.append((k, at))
+                for n in at[0]:
+                    need.setdefault(n, set()).update(range(at[1], min(at[3], at[1] + 5000) + 1))
+        seen = {(n, r): row for n, rs in need.items() for r, row in self.rows(n, last=max(rs)) if r in rs}
+        self.bare(need, seen)
+        lost = {}
+        for k, (tabs, r1, c1, r2, c2) in asked:
+            v = items[k][1]
+            got = []
+            for n in tabs:
+                if not c1:                                                     # a whole line
+                    row = [*seen.get((n, r1), ()), *(self.own.get(r1, ()) if self.csv else ())]
+                    got += [(_holds(v, x), "") for x in row] and [(True if any(_holds(v, x) for x in row) else None if any(x is _LATER for x in row) else False, f"has {_told(v)} nowhere")]
+                    continue
+                cells = [row[c - 1] if c <= len(row) else None for r in range(r1, r2 + 1) for row in [seen.get((n, r), ())] for c in range(c1, c2 + 1)]
+                if len(cells) > 1:                                             # one of them, their sum, or worked out of them
+                    nums = [x for x in cells if type(x) in (int, float)]
+                    got.append((True if any(_holds(v, x) for x in cells) or nums and _holds(v, sum(nums)) else None, ""))
+                else:
+                    x = cells[0] if cells else None
+                    got.append((_holds(v, x), "is empty" if x is None else f"holds {_told(x)}"))
+            if not got or any(g[0] for g in got) or all(g[0] is None for g in got) or any(g[0] is None for g in got) and len(got) > 1:
+                continue
+            lost[k] = (tabs, r1, c1, got[0][0] == 0 and got[0][0] is not False, got[0][1])
+        homes = self.homes({k: items[k][1] for k in lost}, {n for t in lost.values() for n in t[0]})
+        for k, (tabs, r1, c1, words, holds) in lost.items():
+            name, v, cell, page, sure = items[k]
+            home = homes[k][0] if len(homes[k]) == 1 else None
+            near = home and (home[1] == r1 or abs(home[1] - r1) == 1 and (home[2] == c1 or not c1))
+            if words and not near or not sure and not (home and (home[1] == r1 or home[2] == c1)):
+                continue
+            there = home and (f"{home[0]}!" if home[0] else "") + f"{letter(home[2])}{home[1]}"
+            out[k] = (f"{name} is {_told(v)}, but {cell} in {self.file.name} {holds}" + (f"; {_told(v)} stands in {there}" if there else
+                      ": take the cell by its own row number in the file, or, when the figure was worked out of that cell, type it as a formula such as =1250*12"))
+        return [out[k] for k in sorted(out)]
+
+    def bare(self, need, seen):
+        """Empty cells that are not: one joined with its neighbours shows what the first of them holds, and a formula may never have been calculated."""
+        if self.csv:
+            return
+        plain, own = load_workbook(self.file, read_only=True), {}
+        for n, rs in need.items():
+            with self.wb._archive.open(self.wb[n]._worksheet_path) as f:
+                own[n] = [tuple(map(int, _box(a.decode()))) for a in re.findall(rb'<(?:\w+:)?mergeCell [^>]*ref="([^"]+)"', f.read())]
+            first = {r1 for r1, c1, r2, c2 in own[n] if any(r1 <= r <= r2 for r in rs)}
+            tops = {r: row for r, row in self.rows(n, last=max(first)) if r in first} if first else {}
+            for r, row in self.rows(n, plain, max(rs)):                        # what stands in the cells themselves
+                if r not in rs:
+                    continue
+                row_, wide = list(seen.get((n, r), ())), len(row)
+                row_ += [None] * (wide - len(row_))
+                row_ = [_LATER if x is None and y is not None else x for x, y in zip(row_, row)]
+                for r1, c1, r2, c2 in own[n]:
+                    if r1 <= r <= r2 and (r1, c1) != (r2, c2):
+                        v = tops[r1][c1 - 1] if r1 in tops and c1 <= len(tops[r1]) else None
+                        row_ += [None] * (c2 - len(row_))
+                        row_[c1 - 1:c2] = [v] * (c2 - c1 + 1)
+                seen[n, r] = row_
+        plain.close()
+
+    def homes(self, lost, tabs):
+        """{number: [the cells that hold its figure]}: as it was typed, or else in another scale."""
+        same, scaled, out = {}, {}, {}
+        for k, v in lost.items():
+            out[k] = ([], [])
+            for s in SCALES if type(v) in (int, float) and v else (1,):
+                (same if s == 1 else scaled).setdefault(_key(v, s), []).append(k)
+        for n in tabs if lost else ():
+            for r, row in self.rows(n):
+                for c, x in enumerate(row, 1):
+                    for y in {_key(z, 1) for z in _amounts(x)} if x is not None and x is not _LATER else ():
+                        for k in same.get(y, ()):
+                            out[k][0].append((n, r, c))
+                        for k in scaled.get(y, ()):
+                            out[k][1].append((n, r, c))
+        return {k: list(dict.fromkeys(a or b)) for k, (a, b) in out.items()}
+
+
+SCALES = (1, 100, 0.01, 1e3, 1e-3, 1e6, 1e-6, 1e9, 1e-9)       # thousands, millions, a percentage: the same amount
+_LATER = object()                                             # a formula whose result the file doesn't hold
+
+
+def _decoded(raw, code):
+    try:
+        return raw.decode(code)
+    except UnicodeDecodeError:
+        return None
+
+
+def _box(area):
+    a, _, z = area.partition(":")
+    (c1, r1), (c2, r2) = (re.fullmatch(r"\$?([A-Z]+)\$?(\d+)", x).groups() for x in (a, z or a))
+    return r1, column_index_from_string(c1), r2, column_index_from_string(c2)
+
+
+def _key(v, scale):
+    return v.isoformat()[:10] if isinstance(v, dt.date) else f"{abs(v) * scale:.9g}"
+
+
+def _amounts(x):
+    """The figures a cell holds, when it holds nothing else: a number, a day, or a number written as text with a point or a comma."""
+    if isinstance(x, bool) or x is None:
+        return []
+    if not isinstance(x, str):
+        return [x] if isinstance(x, (int, float, dt.date)) else []
+    return _inside(x) if re.fullmatch(r"[-+(\u2212\s]*\d[\d.,\s\u00a0\u202f'\u066b\u066c]*[%)\s]*", x) else []
+
+
+def _inside(text):
+    """Every figure in a text, read with a point and with a comma for the decimals."""
+    out = []
+    for m in re.findall(r"\d(?:[\d.,'\u00a0\u202f\u066b\u066c ]*\d)?", text):
+        m = re.sub(r"['\s\u00a0\u202f\u066c]", "", m).replace("\u066b", ".")
+        for a, b in ((",", "."), (".", ",")):
+            try:
+                out.append(float(m.replace(a, "").replace(b, ".")))
+            except ValueError:
+                continue
+    return out
+
+
+def _same(v, x):
+    """Whether two figures are one amount: rounded as v was typed, in thousands or millions, as a percentage, with the other sign."""
+    if isinstance(v, dt.date) or isinstance(x, dt.date):
+        return v.isoformat()[:10] == x.isoformat()[:10] if isinstance(v, dt.date) and isinstance(x, dt.date) else None
+    v, x = abs(v), abs(x)
+    places = len(f"{v:.9f}".rstrip("0").split(".")[1])
+    first = len(f"{v:.9f}".replace(".", "").strip("0"))                       # its figures without the zeros around them
+    for s in SCALES if v and x else (1,):
+        if math.isclose(x * s, v, rel_tol=1e-9) or abs(x * s - v) <= 0.5 / 10 ** places * (1 + 1e-9) or first > 1 and not places and float(f"{x * s:.{first}g}") == v:
+            return True
+    return False
+
+
+def _holds(v, x):
+    """True or False for a cell with a figure or with nothing, 0 for one with words that name no such figure, None when it can't be told."""
+    if x is _LATER or isinstance(x, bool):
+        return None
+    if x is None or x == "":
+        return v == 0
+    if isinstance(x, str):
+        if isinstance(v, dt.date):
+            return None
+        if any(_same(v, y) for y in _inside(x)):
+            return True
+        return False if _amounts(x) else 0
+    if isinstance(x, dt.date) and not isinstance(v, dt.date):
+        return True if v in (x.year, x.month, x.day) else None
+    return _same(v, x)
+
+
+def _told(v):
+    if isinstance(v, dt.date):
+        return f"{v.day} {v:%b %Y}"
+    return f"{v:,.6f}".rstrip("0").rstrip(".") if isinstance(v, (int, float)) else f'"{v if len(str(v)) <= 40 else str(v)[:39] + "…"}"'
 
 
 def _raise(e):
