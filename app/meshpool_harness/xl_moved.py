@@ -350,7 +350,7 @@ class _Edit:
         f, v = side.get(k, (False, None))
         if not f:
             return "empty" if v is None else _exact(_dated(v, fmt, self.epoch), fmt)
-        return _cut(texts.get(k, "a formula"), 240) + ("" if v is None else f"{gave}{figure(_dated(v, fmt, self.epoch), fmt)}")
+        return _cut(texts.get(k, "a formula"), 240) + ("" if v is None or _not_worked_out(texts.get(k), v) else f"{gave}{figure(_dated(v, fmt, self.epoch), fmt)}")
 
     epoch = None
 
@@ -365,6 +365,11 @@ def _back(maps: list, r: int, c: int):
                 return None
             at[m.axis] = i - m.n
     return at["row"], at["col"]
+
+
+def _not_worked_out(f, v) -> bool:
+    """An error of LibreOffice, which doesn't know a function of the formula: it says nothing about the workbook, and the reply names such cells already."""
+    return bool(f and XC.is_error(v) and XC._not_known_here(f, v))
 
 
 def _cut(s: str, n: int) -> str:
@@ -470,6 +475,8 @@ def _results(e: _Edit, b: Book) -> list[str]:
     luck = {x.key for x in b.formulas if CHANCE.search(re.sub(r'"[^"]*"', '""', x.f))}
     grids = {(t, ref): {(t, r, c) for r in range(r0, r1 + 1) for c in range(c0, c1 + 1)} for t, ref, r0, c0, r1, c1 in e.new.grids()}
     luck |= {k for ks in grids.values() for k in ks}                # LibreOffice gives every cell of a what-if table the same figure when it only opens the file
+    luck |= (strange := {x.key for x in b.formulas if _not_worked_out(x.f, now(x.key))})
+    unsure = strange | {x.key for x in b.after(strange)}
     luck |= {x.key for x in b.after(luck)}
     _never_calculated(e, b, was, rest)
     known = lambda k: k in was and (was[k] is not None or not e.was[k][0])
@@ -490,8 +497,10 @@ def _results(e: _Edit, b: Book) -> list[str]:
         out.append(f"Not compared: the what-if table {', '.join(about[:3])}, which Excel works out")
     out += _still(e, b, m, [x for x in main if known(x.key) and x.key not in moved and was[x.key] is not None], moved, was, now)
     out += _nothing_reads(e, b, m, was, now)
-    out += _fails_now(e, b, was, known)
-    errors = [x for x in b.formulas if XC.is_error(now(x.key)) and not (x.key in was and (XC.is_error(was[x.key]) or not known(x.key)))]
+    out += _fails_now(e, b, was, lambda k: known(k) and k not in unsure)
+    same = {now(k) for k in strange}
+    strange |= {k for k in unsure if now(k) in same}
+    errors = [x for x in b.formulas if XC.is_error(now(x.key)) and x.key not in strange and not (x.key in was and (XC.is_error(was[x.key]) or not known(x.key)))]
     if errors:
         bad = {x.key for x in errors}
         first = [x for x in errors if not any(y.key in bad and y.key != x.key for y in b.reads(x))] or errors
@@ -731,7 +740,7 @@ def _large(e: _Edit, size: str, closure) -> str:
         out.append(f"Figures that moved with it: {len(moved):,} of the {len(both):,} that could rest on it ({', '.join(f'{s} {n:,}' for s, n in Counter(sorted(k[0] for k in moved)).most_common(5))})")
     say = lambda ks: ", ".join(f"{place(*k)} {figure(e.now[k][1])}" for k in sorted(ks, key=e._order)[:NAMED]) + (f" and {len(ks) - NAMED:,} more" if len(ks) > NAMED else "")
     turned = [k for k in moved if isinstance(e.now[k][1], str) and verdict(e.was[k][1]) is True and verdict(e.now[k][1]) is False]
-    errors = [k for k in e.changed | rest if XC.is_error(e.now.get(k, (0, None))[1]) and not (k in e.was and (XC.is_error(e.was[k][1]) or e.was[k] == (True, None)))]
+    errors = [k for k in e.changed | rest if XC.is_error(v := e.now.get(k, (0, None))[1]) and not _not_worked_out(e.f_now.get(k), v) and not (k in e.was and (XC.is_error(e.was[k][1]) or e.was[k] == (True, None)))]
     out += [f"Answers that turned: {say(turned)}"] if turned else []
     out += [f"New errors: {say(errors)}"] if errors else []
     if e.changed or moved:

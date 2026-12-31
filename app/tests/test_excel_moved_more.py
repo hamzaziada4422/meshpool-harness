@@ -266,3 +266,12 @@ def test_a_what_if_table_is_not_compared(tmp_path):
     """LibreOffice gives each of its cells the same figure when it converts a file: 60, 60, 60 for 5, 10 and 15% of 600."""
     msg = edit(make("arrays", tmp_path), put("S", "B2", 600))
     assert "what-if table S!B9:B11" in msg and "60" not in msg.split("stood there:")[1].split("\n", 2)[2] and not STILL.search(msg), msg
+
+
+def test_a_function_only_excel_knows_is_no_new_error(tmp_path):
+    """LibreOffice shows #NAME? for an add-in's function. Excel works it out, so the reply doesn't call it an error, nor what reads it."""
+    p = make("quarterly", tmp_path)
+    msg = edit(p, {"op": "set_cell", "sheet": "Inputs", "cell": "D2", "value": "=MyRate(1)"}, {"op": "set_cell", "sheet": "Inputs", "cell": "D3", "value": "=D2*2"},
+               {"op": "set_cell", "sheet": "Inputs", "cell": "D4", "value": "=1/0"})
+    assert "MYRATE" in msg and "#NAME?" not in msg.split("stood there:")[1].split("D3")[0], msg
+    assert re.search(r"New errors: Inputs!D4 #DIV/0!$", msg, re.M), msg

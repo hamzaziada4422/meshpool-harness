@@ -311,7 +311,7 @@ def test_a_fault_in_the_saver_is_caught_and_the_old_way_is_taken(tmp_path, monke
         monkeypatch.setattr(C, "_put", lambda xml, name, new, order: PK.append(xml, new))
     else:
         monkeypatch.setattr(C._Edit, "_cols", lambda self, xml, *a: xml)
-    step = {"another value": {"op": "set_cell", "sheet": "Inputs", "cell": "B2", "value": 1234}, "another cell lost": {"op": "set_cell", "sheet": "Inputs", "cell": "B2", "value": 1234},
+    step = {"another value": {"op": "set_cell", "sheet": "Inputs", "cell": "B2", "value": .12}, "another cell lost": {"op": "set_cell", "sheet": "Inputs", "cell": "B2", "value": .12},
             "a look lost": {"op": "set_format", "sheet": "Inputs", "range": "B2", "bold": True}, "a width lost": {"op": "set_column_width", "sheet": "Inputs", "column": "A", "width": 41}, "in the wrong place": {"op": "set_column_width", "sheet": "Inputs", "column": "A", "width": 41}}[fault]
     was, b3 = p.read_bytes(), openpyxl.load_workbook(p)["Inputs"]["B3"].value
     wb, _ = XE.open_book(p)
@@ -321,12 +321,12 @@ def test_a_fault_in_the_saver_is_caught_and_the_old_way_is_taken(tmp_path, monke
     elif fault in ("a width lost", "in the wrong place"):
         ws.column_dimensions["A"].width = 41
     else:
-        ws["B2"] = 1234
+        ws["B2"] = .12
     got = C.save(was, wb, tmp_path / "none.xlsx")
     assert not got.ok and got.why.startswith("read back") and not (tmp_path / "none.xlsx").exists()
     assert "Changed" in edit(p, step)
     ws = openpyxl.load_workbook(p)["Inputs"]
-    assert ws["B3"].value == b3 and (ws["B2"].value == 1234 or ws["B2"].font.b or ws.column_dimensions["A"].width == 41)
+    assert ws["B3"].value == b3 and (ws["B2"].value == .12 or ws["B2"].font.b or ws.column_dimensions["A"].width == 41)
 
 
 def test_a_file_saved_by_libreoffice(tmp_path):
@@ -336,10 +336,10 @@ def test_a_file_saved_by_libreoffice(tmp_path):
     from meshpool_harness import lo_session, office_runtime
     made = lo_session.convert(office_runtime.find_soffice(), str(p), "xlsx", str(tmp_path / "lo"), 60)
     was = parts(made)
-    msg = edit(made, {"op": "set_cell", "sheet": "Inputs", "cell": "B2", "value": 1234})
+    msg = edit(made, {"op": "set_cell", "sheet": "Inputs", "cell": "B2", "value": .12})
     now = parts(made)
     assert "Changed" in msg and {n for n in was.keys() | now.keys() if was.get(n) != now.get(n)} <= {n for n in was if n.startswith("xl/worksheets/sheet")}
-    assert openpyxl.load_workbook(made)["Inputs"]["B2"].value == 1234
+    assert openpyxl.load_workbook(made)["Inputs"]["B2"].value == .12
 
 
 # ---------------------------------------------------------------- results
