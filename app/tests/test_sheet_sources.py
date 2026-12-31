@@ -120,7 +120,8 @@ def test_a_figure_worked_out_among_the_inputs_needs_no_source(tmp_path):
     assert said == ""
 
 
-SHIPPED = {"excel-model": "db6e7b01e0e9a87942f015edbac80a186a24e9496b838ed2692a5b12404207bc", "statements-to-excel": "746cbc7172686a7c4c4844fef9f818fe17bb5ab785b3eeca89a65c5d5f37ff24"}
+SHIPPED = {"excel-model": "db6e7b01e0e9a87942f015edbac80a186a24e9496b838ed2692a5b12404207bc", "statements-to-excel": "746cbc7172686a7c4c4844fef9f818fe17bb5ab785b3eeca89a65c5d5f37ff24",
+           "finance-work": "2719ceb1cb3a0a92af3f0c18a9b990ac433880913e9c95d596983ada750e1e3c"}
 
 
 @pytest.mark.parametrize("name", SHIPPED)
