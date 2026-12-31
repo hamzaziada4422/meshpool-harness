@@ -979,8 +979,9 @@ class Deck:
         pages = [p for p in self.pages if not p.cover]
         for p in pages:
             p._number_marks()
+        for x in [x for p in self.pages for x in p.tracker]:                         # of an earlier save
+            x._element.getparent().remove(x._element)
         self._point()
-        self._track()
         room = self._room(max((p.lines for p in pages), default=1))
         pages = [(p, p._slots()) for p in pages]
         read = {p for p in self.pages if p.read or W > H and any(kind in ("reasons", "case", "plan") for kind, _, _ in p.made)}      # pages to read, not to show
@@ -990,6 +991,7 @@ class Deck:
         self.notes = [n for n in self.notes if "d.figures()" not in n[1]]            # said at an earlier save: a page may be hidden since
         with _books_open():
             self._checked()
+        self._track()                                        # after the checks: names on every page say nothing about any of them, and would be read on each
         about = self.prs.core_properties                  # File > Info said "Steve Canny, 2013", from the library's own blank file
         about.title = _plain(self.pages[0].slide.shapes.title.text_frame.text)[:250] if self.pages and self.pages[0].slide.shapes.title else ""
         about.author = about.last_modified_by = about.comments = about.keywords = ""
@@ -1059,8 +1061,6 @@ class Deck:
         One line: names too long for it end at their first comma or colon, and when that is not enough only this section is named, "3 of 8, Pricing"."""
         at = {sl.slide_id: n for n, sl in enumerate(self.prs.slides, 1)}
         for p in self.pages:
-            for x in p.tracker:
-                x._element.getparent().remove(x._element)
             p.tracker = []
         pages = sorted((p for p in self.pages if p.slide.slide_id in at and p.slide._element.get("show") not in ("0", "false")), key=lambda p: at[p.slide.slide_id])
         parts = [p for p in pages if p.part]

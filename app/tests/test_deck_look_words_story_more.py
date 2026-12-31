@@ -337,7 +337,7 @@ def test_a_range_of_results_is_a_loss_when_all_of_it_is(tmp_path):
 
 # ------------------------------------------------------------------------------------------------------------------ whole decks
 def _strategy(**look):
-    """Twelve pages in four parts that advise a choice, as a strategy team would hand them over."""
+    """Eleven pages in four parts that advise a choice, as a strategy team would hand them over."""
     ar = look.get("rtl")
 
     def w(en, arabic):
