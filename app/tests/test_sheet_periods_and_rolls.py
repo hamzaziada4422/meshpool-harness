@@ -146,3 +146,63 @@ def test_the_audit_finds_nothing_in_a_book_made_this_way(make, tmp_path):
     assert [c.value for c in _row(wb.worksheets[1], "Closing")] == pytest.approx(want)
     got = audit.report(str(tmp_path / "a.xlsx"))
     assert got["opened"] and not [f for f in got["findings"] if f.get("where")], got["findings"]
+
+
+# ------------------------------------------------------------------------------------------------ the other ways to write a line
+def _plan():
+    """Three tabs that read each other, one of them before it is written; a unit beside each line."""
+    b = K.Book()
+    b.periods(YEARS, units=True)
+    x = b.sheet("Inputs", "Inputs").inputs([("Loan", 1000, "#,##0", "Agreement"), ("Rate", 0.1, "0.0%", "Agreement"), ("Growth", 0.05, "0.0%", "Plan")])
+    b.sheet("Results", "Profit", "EGP thousand").lines([("Sales", [500, "=[Sales -1]*(1+" + x["Growth"] + ")"], "#,##0"), ("Interest", "=-[Debt!Loan, opening]*" + x["Rate"], "#,##0"), ("Margin", "=1+[Interest]/[Sales]", "0.0%", "%")])
+    b.sheet("Debt", "The loan", "EGP thousand").roll("Loan", "=" + x["Loan"], [("Repaid", "=-MIN([Opening],200)")])
+    return b
+
+
+@needs_office
+def test_lines_read_the_period_before_and_a_tab_that_comes_later(tmp_path):
+    assert not _plan().save(tmp_path / "a.xlsx")
+    ws = D.worked(tmp_path / "a.xlsx")["Results"]
+    assert [c.value for c in _row(ws, "Sales")] == pytest.approx([500, 525, 551.25, 578.8125, 607.753125]) and [c.value for c in _row(ws, "Interest")] == [-100, -80, -60, -40, -20]
+    assert ws["B4"].value == "Unit" and ws["B7"].value == "%" and ws["C7"].number_format == "0.0%"
+    wb = load_workbook(tmp_path / "a.xlsx")
+    assert wb["Debt"]["B4"].value in (None, "") and wb["Debt"]["C4"].value == "2026"                    # no unit given: no heading for one, the same columns
+
+
+@pytest.mark.parametrize("line, why", [("=[Prize]*2", "Prize"), ("=[Units -1]*2", "none before"), ("=[Nowhere!Units]", "Nowhere")])
+def test_a_name_that_leads_nowhere_is_refused(line, why, tmp_path):
+    b = K.Book()
+    b.periods(YEARS)
+    with pytest.raises((KeyError, ValueError), match=why):
+        b.sheet("Sales", "Sales").lines([("Units", [1, 2, 3, 4, 5]), ("Twice", line)])
+        b.save(tmp_path / "a.xlsx")
+
+
+def test_the_first_line_of_the_checks_speaks_for_balances_written_after_it(tmp_path):
+    b = K.Book()
+    b.periods(YEARS)
+    s = b.sheet("Debt", "Loans")
+    s.roll("Loan", 100, [("Repaid", [-20] * 5)])
+    b.sheet("Checks", "Checks").checks([("Loan is paid", "=" + s.tables[0].at("2030", "Loan, closing"))])
+    b.sheet("Cash", "Cash").roll("Cash", 50, [("Paid", [-10] * 5)])
+    b.save(tmp_path / "a.xlsx")
+    ws = load_workbook(tmp_path / "a.xlsx")["Checks"]
+    assert ws["E4"].value == '=IF(AND(COUNTIF(E5:E6,"ok")=ROWS(E5:E6),$E$9="ok"),"ok","check")' and ws["A10"].value.startswith("Cash")
+
+
+def test_many_weeks_are_no_fault_and_print_with_the_names_of_the_lines(tmp_path):
+    b = K.Book()
+    b.periods([f"Week {n}" for n in range(1, 53)])
+    b.sheet("Cash", "Cash by week").roll("Cash", 900, [("Paid", [-1] * 52)])
+    assert not b.save(tmp_path / "a.xlsx")
+    ws = load_workbook(tmp_path / "a.xlsx")["Cash"]
+    assert ws.page_setup.fitToWidth > 1 and ws.print_title_cols and ws.freeze_panes == "B4"
+
+
+def test_a_check_through_a_link_to_the_same_cell_is_named(tmp_path):
+    b = K.Book()
+    t = b.sheet("Costs", "Costs").table(["Line", "2027"], [["Rent", 1200], ["Wages", 900]], total="Total")
+    u = b.sheet("Summary", "Summary").table(["Line", "2027"], [["Costs", "=" + t.at("2027", "Total")]])
+    b.sheet("Checks", "Checks").checks([("Summary ties", "=" + u.at("2027", "Costs"), "=" + t.at("2027", "Total")), ("Read today", "=TODAY()", 46000)])
+    said = "\n".join(b.save(tmp_path / "a.xlsx"))
+    assert "Summary ties" in said and "Read today" not in said, said
