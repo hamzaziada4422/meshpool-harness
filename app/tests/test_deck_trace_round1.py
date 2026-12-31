@@ -101,9 +101,9 @@ case("another figure", "rows counted", {"calls.csv": "Call,Agent,Minutes\n1,Alde
 # ---- lists with a day, and names with a number
 case("another row", "a list with two names", {"tx.csv": "Date,Region,Product,Units\n2025-10-10,Centre,Pump,43\n2025-10-09,West,Valve,59\n2025-10-08,East,Tap,71\n"},
      T("Units sold, 2025", [["Region", "Units"], ["Centre", "43"], ["West", "71"], ["East", "59"]]), traced=["43"], open_=["71", "59"])
-case("another row", "line 2 is not line 4", {"l.csv": "Output (t),Line 1,Line 2,Line 4\nMar 2025,204,457,920\n"}, W("Line 2 made 920 t in March 2025"), wrong=["920 t"])
+case("another row", "line 2 is not line 4", {"l.csv": "Output (t),Line 1,Line 2,Line 4\nMar 2025,204,457,920\n"}, W("Line 2 made 920 t in March 2025"), open_=["920 t"])
 case("another row", "line 2 is line 2", {"l.csv": "Output (t),Line 1,Line 2,Line 4\nMar 2025,204,457,920\n"}, W("Line 2 made 457 t in March 2025"), traced=["457 t"])
-case("another row", "phase 1", {"l.md": "Phase 1 costs EUR 310k. Phase 2 costs EUR 450k.\n"}, W("Phase 1 costs EUR 450k"), wrong=["EUR 450k"])
+case("another row", "phase 1", {"l.md": "Phase 1 costs EUR 310k. Phase 2 costs EUR 450k.\n"}, W("Phase 1 costs EUR 450k"), open_=["EUR 450k"])
 case("another row", "two languages", {"b.csv": "EUR m,2024,2025\nTicket income,31.5,34.2\nCatering income,8.9,9.8\n"},
      T("الإيرادات، مليون يورو", [["مليون يورو", "2024", "2025"], ["التذاكر", "٣١٫٥", "٩٫٨"], ["المطاعم", "٨٫٩", "٣٤٫٢"]]), traced=["٣١٫٥", "٨٫٩"], open_=["٩٫٨", "٣٤٫٢"])
 case("another row", "two languages, right", {"b.csv": "EUR m,2024,2025\nTicket income,31.5,34.2\nCatering income,8.9,9.8\n"},
@@ -148,7 +148,7 @@ case("rounded to ten", "customers in a table", KPI, T("Customers of Northwind", 
 case("rounded to ten", "every one of them", KPI, T("Customers", [["", *FYS], ["Customers", "410", "490", "540", "570"]]), right=True)
 case("rounded to ten", "about", KPI, W("The company serves about 570 customers in FY26A"), traced=["570"])
 case("rounded to ten", "hundreds in a sentence", {"s.md": "The site employs 1,187 people.\n"}, W("The site employs 1,200 people"), traced=["1,200"])
-case("rounded to ten", "a rate in words", KPI, W("Net revenue retention holds at 110% in FY26A", title="Northwind keeps its customers"), wrong=["110%"])
+case("rounded to ten", "a rate in words", KPI, W("Net revenue retention holds at 110% in FY26A", title="Northwind keeps its customers"), open_=["110%"])
 case("rounded to ten", "a rate in a cohort", KPI, T("Net retention by segment", [["Segment", "NRR"], ["Enterprise", "110%"], ["Mid-market", "100%"], ["SMB", "88%"]], title="Cohorts"), open_=["110%", "100%"], traced=["88%"])
 
 # ---- a subject that no source has
@@ -193,7 +193,7 @@ case("on the page", "growth and a share in the title", {"b.csv": "EUR k,FY24A,FY
 
 # ---- why a figure is not traced, and exact cells
 case("exact cells", "the figure stands further right", KPI, W("Gross margin rose 240 bps in three years, from 76.2% to 78.6%"), traced=["240 bps", "76.2%", "78.6%"])
-case("exact cells", "a typed 12 is not 12.2", {"l.xlsx": K.Book({"L": [["Lever", "Savings (EUR m)"], ["Suppliers", (6.9, "0.0")], ["Network", (5.1, "0.0")], ["Total", (12.0, "0.0")]]})}, T("Savings, EUR m", [["Lever", "Savings"], ["Suppliers", "6.9"], ["Network", "5.1"], ["Total", "12.2"]]), wrong=["12.2"])
+case("exact cells", "a typed 12 is not 12.2", {"l.xlsx": K.Book({"L": [["Lever", "Savings (EUR m)"], ["Suppliers", (6.9, "0.0")], ["Network", (5.1, "0.0")], ["Total", (12.0, "0.0")]]})}, T("Savings, EUR m", [["Lever", "Savings"], ["Suppliers", "6.9"], ["Network", "5.1"], ["Total", "12.2"]]), open_=["12.2"])
 
 # ---- the whole beside its part
 SITES = {"staff.csv": "Site,Staff,Sick days\nLyon,131,410\nTurin,79,260\nPorto,60,95\n"}
@@ -251,14 +251,14 @@ BUDGET = {"notes.md": "The budget is EUR 52.6 million, including EUR 21.3 millio
 case("parts in a sentence", "a table", BUDGET, T("What it is spent on", [["Part", "Budget, EUR m"], ["Glass", "21.3"], ["Heating", "7.8"]]), traced=["21.3", "7.8"])
 case("parts in a sentence", "bars", BUDGET, C("bars", "Budget, EUR m", ["Glass", "Heating"], {"Budget": [21.3, 7.8]}), traced=["21.3", "7.8"])
 case("parts in a sentence", "of which", {"n.md": "The order is worth USD 9.4m, of which glass USD 3.1m and frames USD 2.2m.\n"}, T("The order", [["Part", "Order, USD m"], ["Glass", "3.1"], ["Frames", "2.2"]]), traced=["3.1", "2.2"])
-case("parts in a sentence", "the total is wrong", BUDGET, W("The budget is EUR 56.2 million"), wrong=["EUR 56.2 million"])
+case("parts in a sentence", "the total is wrong", BUDGET, W("The budget is EUR 56.2 million"), open_=["EUR 56.2 million"])
 
 # ---- a share of the total, and one of its own
 RESORT = {"r.csv": "Region,Visits,Sales EUR,Cost EUR,Margin\nAlps,41000,5200000,3224000,0.38\nCoast,30000,4100000,2870000,0.30\nLakes,17000,2230000,1650200,0.26\nTotal,88000,11530000,7744200,0.33\n"}
 for say in ("Alps keeps 38.0% of sales as profit", "Alps keeps 38.0% of its sales", "The Coast earns 30% of sales", "Lakes: 26% of its sales are left as margin"):
     case("a share", say, RESORT, W(say), right=True)
 case("a share", "of the total, right", RESORT, W("Alps brings 45% of total sales"), traced=["45%"])
-case("a share", "of the total, wrong", RESORT, W("Alps brings 54% of total sales"), wrong=["54%"])
+case("a share", "of the total, wrong", RESORT, W("Alps brings 54% of total sales"), open_=["54%"])
 
 # ---- a year that has two columns
 TWICE = {"g.csv": "EUR k,2023,2024 first published,2024 restated,2025\nRevenue,54100,58300,57200,61400\nOperating profit,7030,7900,7050,8600\n"}
@@ -284,19 +284,19 @@ case("held back", "a town in a German title", DE, T("Zahlen Hamburg, Mio. EUR", 
 # ---- a decimal that is a percentage
 RATES = {"o.csv": "Metric,2024,2025\nOccupancy,0.744,0.768\nFill rate,0.744,0.768\nCollection,0.981,1.104\nRooms,120,124\n"}
 case("decimals", "right", RATES, T("How full we are", [["", "2024", "2025"], ["Occupancy", "74.4%", "76.8%"], ["Fill rate", "74.4%", "76.8%"], ["Collection", "98.1%", "110.4%"]]), traced=["74.4%", "76.8%", "74.4%", "76.8%", "98.1%", "110.4%"])
-case("decimals", "wrong", RATES, T("How full we are", [["", "2024", "2025"], ["Occupancy", "47.4%", "76.8%"], ["Fill rate", "47.4%", "76.8%"]]), wrong=["47.4%", "47.4%"], traced=["76.8%", "76.8%"])
+case("decimals", "wrong", RATES, T("How full we are", [["", "2024", "2025"], ["Occupancy", "47.4%", "76.8%"], ["Fill rate", "47.4%", "76.8%"]]), open_=["47.4%", "47.4%"], traced=["76.8%", "76.8%"])
 
 # ---- names in sentences
 OURS = {"k.csv": '"Metric","2023","2024","2025","LTM Jun-26"\nNet revenue retention,112%,110%,108%,107%\nEBITDA margin,11.2%,13.1%,14.8%,15.8%\nGross margin,76.2%,77.1%,78.3%,78.6%\n'}
 case("no such subject", "of somebody else", OURS, W("The net revenue retention of peers is 112%", "The gross margin of Kvist was 78.3%", title="They do better"), open_=["112%", "78.3%"])
 case("no such subject", "a year to come", OURS, T("Forecast", [["", "2027", "2028"], ["Net revenue retention", "107%", "108%"], ["EBITDA margin", "15.8%", "18%"]]), open_=["107%", "108%", "15.8%", "18%"])
 case("no such subject", "the same twelve months", OURS, T("KPIs", [["", "2025", "LTM Jun-26"], ["Net revenue retention", "108%", "107%"], ["EBITDA margin", "14.8%", "15.8%"]]), traced=["107%", "15.8%"])
-case("rounded to ten", "a ratio over one", {"k.csv": "Metric,2024,2025\nNet revenue retention rate,1.12,1.08\n"}, T("KPIs", [["", "2024", "2025"], ["Net revenue retention rate", "112%", "118%"]]), wrong=["118%"])
+case("rounded to ten", "a ratio over one", {"k.csv": "Metric,2024,2025\nNet revenue retention rate,1.12,1.08\n"}, T("KPIs", [["", "2024", "2025"], ["Net revenue retention rate", "112%", "118%"]]), open_=["118%"])
 PLANT = {"p.csv": "Metric,2024,2025\nBottles filled,7512000,7864000\nEmployees,802,874\n", "m.csv": "EUR m,2024,2025\nTicket income,310.2,341.8\nCatering income,41.0,44.6\n"}
 case("names in sentences", "a verb for the noun", PLANT, W("The plant filled 7.86 million bottles in 2025", "The site employs 874 people in 2025"), traced=["7.86 million", "874"])
-case("names in sentences", "swapped digits", PLANT, W("The plant filled 7.68 million bottles in 2025"), wrong=["7.68 million"])
-case("names in sentences", "employs", PLANT, W("The site employs 847 people in 2025"), wrong=["847"])
-case("names in sentences", "only the unit differs", PLANT, W("Tickets brought in EUR 341.8bn in 2025"), wrong=["EUR 341.8bn"])
+case("names in sentences", "swapped digits", PLANT, W("The plant filled 7.68 million bottles in 2025"), open_=["7.68 million"])
+case("names in sentences", "employs", PLANT, W("The site employs 847 people in 2025"), open_=["847"])
+case("names in sentences", "only the unit differs", PLANT, W("Tickets brought in EUR 341.8bn in 2025"), open_=["EUR 341.8bn"])
 case("names in sentences", "another subject with the digits", PLANT, W("The market is worth EUR 341.8bn in 2025"), right=True)
 
 # ---- a figure without a year
