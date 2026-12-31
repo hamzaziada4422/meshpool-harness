@@ -109,6 +109,29 @@ def test_a_call_that_failed_is_not_an_answer(tmp_path):
     assert (cell.answer + cell.note).strip() != "Not answered"           # with the reason
 
 
+def test_not_there_not_read_and_failed_read_differently_to_the_person(tmp_path, monkeypatch):
+    """In the grid and in the workbook: three rows with no answer, for three reasons, are three different sentences."""
+    from openpyxl import load_workbook
+    from meshpool_harness import docread
+    whole, torn, cut = D.long_pdf(tmp_path / "whole.pdf", 3, {}), D.long_pdf(tmp_path / "torn.pdf", 90, {}), D.word(tmp_path / "cut.docx", TERMINATION)
+    real = docread.extract
+
+    def extract(path, *a, pages=None, **k):
+        if "torn" in str(path) and pages and any(int(n) > 80 for n in docread.re.findall(r"\d+", str(pages))):
+            raise OSError("the page tree is damaged")
+        return real(path, *a, pages=pages, **k)
+
+    def boom(said):
+        if "ninety days" in said:
+            raise ConnectionError("the line was cut")
+    monkeypatch.setattr(docread, "extract", extract)
+    c = R.Corpus(str(tmp_path / "store"), now="2026-12-31")
+    g = G.grid(c, {n: [D.whole(c, p).id] for n, p in (("whole", whole), ("torn", torn), ("cut", cut))}, ["What does each clause say about damage?"], client=D.Reader({}, boom), model="stand-in")
+    ws = load_workbook(G.to_excel(g, c, str(tmp_path / "g.xlsx"))).worksheets[0]
+    for texts in ([g.get(i, 0).answer for i in range(3)], [ws.cell(i, 2).value for i in (2, 3, 4)]):
+        assert texts[0] == G.NOT_FOUND and len(set(texts)) == 3, texts
+
+
 @pytest.mark.parametrize("quote, good", [("giving ninety days of written warning", True), ("giving  ninety days\nof written warning", True),
                                          ("giving sixty days of written warning", False), ("the tenant may leave whenever it likes", False)])
 def test_the_words_quoted_stand_in_the_passage(quote, good, tmp_path):
