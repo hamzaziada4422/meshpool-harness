@@ -95,3 +95,79 @@ def test_a_single_numbered_line_is_text(text):
     ("10. Ten\n9. Nine\n8. Eight", [10, 9, 8]), ("1. Only one", [1]), ("4. Rent, wrapped at\nthe margin\n5. Notice", [4, 5])])
 def test_lists_clauses_and_countdowns_stay_lists(text, numbers):
     assert [it.number for b in MB.read(text)[0] if b.kind == "list" for it in b.items] == numbers
+
+
+# ------------------------------------------------------------------------------- the figures of an answer, as it writes them
+
+PRICES = {"Bergkäse": 48210.4, "Wein": 27643.1, "Brot": 3120.55, "Öl": 580.69, "Honig": 1234}
+
+
+def way(v: float, thousands: str, point: str, places: int = 2) -> str:
+    return f"{v:,.{places}f}".replace(",", "\0").replace(".", point).replace("\0", thousands)
+
+
+def asked(tmp_path, monkeypatch, answer: str, rows=tuple(PRICES.items())) -> list:
+    """What the check of the answer asks about, in a folder with one workbook."""
+    book = openpyxl.Workbook()
+    for r in rows:
+        book.active.append(r)
+    book.save(tmp_path / "Umsatz.xlsx")
+    agent = types.SimpleNamespace(root=str(tmp_path), messages=[{"role": "user", "content": "Umsatz.xlsx?"}],
+                                  ws=types.SimpleNamespace(turn_files=None), _turn_ask_is_own=lambda g: True)
+    monkeypatch.setattr(WR, "_off", lambda a: False)
+    monkeypatch.setattr(WR, "_calls", lambda a, start: [1])
+    monkeypatch.setattr(WR, "_named", lambda a: ["Umsatz.xlsx"])
+    return WR.not_there(agent, {"start": 0}, answer)
+
+
+ARABIC = str.maketrans("0123456789,.", "٠١٢٣٤٥٦٧٨٩٬٫")
+WAYS = {"en": (",", ".", "Cheese made EUR {} and wine EUR {}, together EUR {}."),
+        "de": (".", ",", "Käse brachte {} €, Wein {} €, zusammen {} €. Stand 31.12.2026, fällig am 15.01."),
+        "fr": (" ", ",", "Le fromage a fait {} €, le vin {} €, ensemble {} €."),
+        "fr, set": ("\u202f", ",", "| Fromage | Vin | Total |\n|---|---|---|\n| {}\u00a0€ | {}\u00a0€ | {}\u00a0€ |"),
+        "ch": ("’", ".", "Käse brachte CHF {}, Wein CHF {}, zusammen CHF {}."),
+        "ar": (",", ".", "بلغت مبيعات الجبن {} يورو والنبيذ {} يورو والمجموع {} يورو.")}
+
+
+@pytest.mark.parametrize("lang", WAYS)
+def test_a_right_answer_is_not_doubted_and_a_wrong_figure_is_named(tmp_path, monkeypatch, lang):
+    thousands, point, text = WAYS[lang]
+
+    def say(*values, places=2):
+        put = [way(v, thousands, point, places) for v in values]
+        return text.format(*[p.translate(ARABIC) if lang == "ar" else p for p in put])
+    for a, b in ((48210.4, 27643.1), (3120.55, 580.69), (1234, 48210.4)):
+        for places in (2, 1, 0):
+            assert asked(tmp_path, monkeypatch, say(a, b, a + b, places=places)) == [], say(a, b, a + b, places=places)
+    wrong = way(84210.4, thousands, point)
+    got = asked(tmp_path, monkeypatch, say(84210.4, 27643.1, 75853.5))
+    assert len(got) == 1 and (wrong.translate(ARABIC) if lang == "ar" else wrong) in got[0], got
+
+
+def test_wrong_prices_in_a_german_answer_are_named(tmp_path, monkeypatch):
+    rows = (("Bergkäse", 24.9), ("Grüner Veltliner", 11.5), ("Brot", 4.2))
+    assert asked(tmp_path, monkeypatch, "Bergkäse 24,90 €, Grüner Veltliner 11,50 €, Brot 4,20 €. Zusammen 40,60 €.", rows) == []
+    assert asked(tmp_path, monkeypatch, "Bergkäse 24,90 €, Grüner Veltliner 17,50 €, Brot 4,20 €. Zusammen 57,90 €.", rows) == ["17,50", "57,90"]
+    assert asked(tmp_path, monkeypatch, "Le fromage a fait 84 210 €.", (("Fromage", 48210.4), ("Vin", 27643.1))) == ["84 210"]
+
+
+@pytest.mark.parametrize("answer", ["Honig: 1.234 €", "Honey: 1,234", "Öl 580,690", "Oil 580.690", "Honig 1 234 Euro", "Honey is 1234.",
+                                    "See slides 3,4 and 5: honey EUR 1,234.", "Brot 3.120,55 €, Honig 1.234 €, Öl 581 €",
+                                    "| 48 210 | 27 643 |", "Käse 48,2 Tsd. €", "Honig: 1.234 €, gelesen am 31.12.2026 um 14:30."])
+def test_a_figure_that_can_be_read_two_ways_is_not_doubted_when_one_fits(tmp_path, monkeypatch, answer):
+    assert asked(tmp_path, monkeypatch, answer) == []
+
+
+def test_a_source_written_the_german_or_french_way_holds_the_same_figures(tmp_path, monkeypatch):
+    rows = (("Käse", "48.210,40 €"), ("Wein", "27 643,10 €"), ("Miete", "₹1,50,000"))
+    assert asked(tmp_path, monkeypatch, "Cheese EUR 48,210.40, wine EUR 27,643.10, rent 150,000.", rows) == []
+    figs = [{"id": 1, "nums": HO._numbers("Cheese EUR 48,210.40, wine EUR 27,643.10")}]
+    assert HO.untraced(figs, [("a", "Käse 48.210,40 €\nWein 27 643,10 €")]) == []
+    assert HO.untraced(figs, [("a", "Käse 84.210,40 €\nWein 27 643,10 €")]) == figs
+
+
+def test_an_english_text_is_read_as_before():
+    from engines.research.library import parse_numbers
+    text = "Q3 2025: revenue $1,234.5 million, up 12.5%, 3 of 5 sites, 7.5x, slides 3,4, 14 May 2026, -4.2 and 5 000 (12,345)."
+    old, new = parse_numbers(text), HO._numbers(text)
+    assert [(n.value, n.raw, n.unit, n.decimals, n.scale) for n in old] == [(n.value, n.raw, n.unit, n.decimals, n.scale) for n in new]

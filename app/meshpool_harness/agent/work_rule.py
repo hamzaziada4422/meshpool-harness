@@ -214,23 +214,29 @@ def not_there(agent, g: dict, final: str) -> list:
     if not all(whole for _, whole in read):                                                # a photo, a scan, a long file: the figure may well stand there
         return []
     texts += [text for text, _ in read]
-    tables = []
+    tables, size = [], 0
     for text in texts:
-        tables.append([])
-        for line_ in text.splitlines():
-            found = honesty._numbers(line_, keep_years=True)
-            if found:                                         # as written, and in full: "4.2 million" is 4.2 and 4,200,000
-                tables[-1].append([abs(x.value / (x.scale or 1.0)) for x in found])
-                if any(x.scale != 1.0 for x in found):
-                    tables[-1].append([abs(x.value) for x in found])
-    if not any(tables) or sum(len(row) for t in tables for row in t) > 8000:               # nothing to hold it against, or too much to hold it against while someone waits
+        lines = [honesty.pool(line_) for line_ in text.splitlines()]
+        size += sum(len(ways[0]) for ways in lines)
+        for k in range(max(map(len, lines), default=1)):      # a table of its own for each way to read "1.234" and "580,690"
+            tables.append([])
+            for ways in lines:
+                found = ways[min(k, len(ways) - 1)]
+                if found:                                     # as written, and in full: "4.2 million" is 4.2 and 4,200,000
+                    tables[-1].append([abs(x.value / (x.scale or 1.0)) for x in found])
+                    if any(x.scale != 1.0 for x in found):
+                        tables[-1].append([abs(x.value) for x in found])
+    if not any(tables) or size > 8000:                        # nothing to hold it against, or too much to hold it against while someone waits
         return []
     known = Figures(tables)
-    good = [abs(n.value / (n.scale or 1.0)) for n in honesty._numbers(final) if known.holds(n, [])]
+
+    def bare(way: list) -> list:
+        return [abs(x.value / (x.scale or 1.0)) for x in way]
+    good = [v for n in honesty._numbers(final) for v in bare(honesty.fits(n, lambda x: known.holds(x, [])))]
     out = []
     for n in said:
-        if known.holds(n, good):
-            good.append(abs(n.value / (n.scale or 1.0)))      # what follows from a figure that follows is fine too
+        if way := honesty.fits(n, lambda x: known.holds(x, good)):
+            good += bare(way)                                 # what follows from a figure that follows is fine too
         elif n.raw not in out:
             out.append(n.raw)
     return out
