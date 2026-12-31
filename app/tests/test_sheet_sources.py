@@ -236,3 +236,46 @@ def test_formulas_the_script_writes_stay_formulas(tmp_path):
     wb = load_workbook(tmp_path / "p.xlsx")
     assert sum(c.data_type == "f" for c in D.cells(wb)) == 4
 
+
+# ------------------------------------------------------------------------------------------------- a file that is there
+def _book(rent=1200):
+    b = K.Book()
+    x = b.sheet("Inputs", "Inputs").inputs([("Rent", rent, "#,##0", "Lease")])
+    b.sheet("Plan", "Plan").table(["Line", "2027"], [["Rent", "=" + x["Rent"] + "*12"]])
+    return b
+
+
+def _rent(path):
+    return D.find(load_workbook(path)["Inputs"], "Rent", exact=True).offset(0, 1).value
+
+
+def test_saving_never_replaces_a_workbook_of_the_person(tmp_path, capsys):
+    from openpyxl import Workbook
+    theirs = Workbook()
+    theirs.active["A1"] = "my own work"
+    theirs.save(tmp_path / "Plan.xlsx")
+    was = (tmp_path / "Plan.xlsx").read_bytes()
+    for rent in (1200, 1300):                                                  # the script is mended and run again
+        b = _book(rent)
+        assert not b.save(tmp_path / "Plan.xlsx")
+        assert "Plan (2).xlsx" in capsys.readouterr().out
+    assert (tmp_path / "Plan.xlsx").read_bytes() == was and _rent(tmp_path / "Plan (2).xlsx") == 1300
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["Plan (2).xlsx", "Plan.xlsx"]
+
+
+def test_running_the_script_again_writes_the_same_file(tmp_path):
+    for rent in (1200, 1300):
+        _book(rent).save(str(tmp_path / "Plan.xlsx"))
+        wb = load_workbook(tmp_path / "Plan.xlsx")                             # a script goes over it once more, as the app's own tools do
+        wb["Plan"]["A1"] = "Rent by year"
+        wb.save(tmp_path / "Plan.xlsx")
+    assert _rent(tmp_path / "Plan.xlsx") == 1300 and len(list(tmp_path.iterdir())) == 1
+
+
+def test_a_workbook_made_here_that_someone_worked_on_since_is_theirs(tmp_path):
+    _book().save(tmp_path / "Plan.xlsx")
+    wb = load_workbook(tmp_path / "Plan.xlsx")
+    wb["Plan"]["D9"], wb.properties.lastModifiedBy = "agreed with Mona", "Karim"                  # what Excel writes when a person saves
+    wb.save(tmp_path / "Plan.xlsx")
+    _book(1300).save(tmp_path / "Plan.xlsx")
+    assert _rent(tmp_path / "Plan.xlsx") == 1200 and _rent(tmp_path / "Plan (2).xlsx") == 1300

@@ -31,6 +31,7 @@ import datetime as dt
 import math
 import os
 import re
+import zipfile
 from copy import copy
 from pathlib import Path
 from urllib.parse import quote as escaped
@@ -211,6 +212,7 @@ class Book:
         for cell, text in self.later:                                          # lines of tabs that were not there yet
             cell.value = re.sub(r"\[([^\[\]]+)\]", lambda m: self._line(m[1], cell.column) or _raise(KeyError(f"{cell.parent.title}!{cell.coordinate}: there is no line {m[1]!r}")), text)
         self.later = []
+        path = _free(Path(path))
         if self.rolls:                                                         # balances that no checks() has taken up
             old = self.tests[0] if self.tests else None
             page = old.sheet if old else self.sheet(self._t("Checks"), self._t("Checks"))
@@ -226,6 +228,7 @@ class Book:
             if ws not in [s.ws for s in self.sheets]:
                 _by_hand(ws, self.rtl)
         _unsigned(self.wb)
+        self.wb.properties.identifier = MADE
         self.wb.save(str(path))
         print(f"{path}: {len(self.wb.worksheets)} sheets")
         for f in dict.fromkeys(self.faults):
@@ -650,6 +653,26 @@ def _by_hand(ws, rtl=False):
 
 
 # ------------------------------------------------------------------------------------------------------- small parts
+MADE = "meshpool sheet.py"      # in the properties of a workbook that save() wrote
+
+
+def _free(path):
+    """The path, or "name (2).xlsx" when a workbook stands there that save() did not write or that a person has saved since: Excel then puts a name in."""
+    p, n = path, 2
+    while p.exists():
+        try:
+            with zipfile.ZipFile(p) as z:
+                about = z.read("docProps/core.xml").decode("utf-8", "replace")
+        except (OSError, KeyError, zipfile.BadZipFile):
+            about = ""
+        if MADE in about and not re.search(r"lastModifiedBy>\s*[^<\s]", about):
+            break
+        p, n = path.with_name(f"{path.stem} ({n}){path.suffix}"), n + 1
+    if p != path:
+        print(f"{path.name} is there already and not from this script, so it stays as it is. This workbook is {p.name}.")
+    return p
+
+
 def _raise(e):
     raise e
 
