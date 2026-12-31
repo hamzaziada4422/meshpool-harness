@@ -144,3 +144,23 @@ def test_a_limit_full_of_spaces_is_read_at_once():
     start = time.perf_counter()
     assert deck._limit_number("(" + " " * 40000) is None
     assert time.perf_counter() - start < 0.5
+
+
+@pytest.mark.parametrize("text", ["2026-11-30", "30/11/2026", "11/30/26", "2026-11", "11/2026", "12-15", "1940-1610", "2026-11-30 + 14", "11/15/26 + 7",
+                                  "2026-11 + 2", "11/2026 + 2", "2 * 12-15", "=2026-11-30", "2026\u201311\u201330", "25/4"])
+def test_signs_tight_between_digits_are_no_sum_for_a_limit(text):
+    """They may be a date, a range or a sum. What is not sure is asked about."""
+    assert deck._limit_number(text) is None
+
+
+@pytest.mark.parametrize("kept, bound", [("2026-11-30", "2026-12-31"), ("30/11/2026", "31/12/2026"), ("11/15/26 + 7", "11/30/26 + 7")])
+def test_a_date_as_a_limit_is_asked_about_and_never_called_broken(tmp_path, kept, bound):
+    faults, notes = _limit(tmp_path, "at most", bound, kept, bound)
+    assert faults == []
+    assert any("Cannot work out the limit" in n for n in notes) and any('the value for "Nord"' in n for n in notes)
+
+
+@pytest.mark.parametrize("text, value", [("2.1 - 0.4", 1.7), ("81 / 3", 27), ("1.05 ** (1 / 12)", 1.05 ** (1 / 12)), ("= 30 - 12", 18), ("-1250", -1250),
+                                         ("25+15", 40), ("3*-2", -6), ("1e-3", 0.001), ("100 * 45 / 2000", 2.25), ("2000 - 12 - 30", 1958)])
+def test_a_sum_as_a_limit_is_still_worked_out(text, value):
+    assert deck._limit_number(text) == pytest.approx(value)
