@@ -2238,11 +2238,12 @@ class _Like(_Terms):
         from openpyxl.comments import Comment
 
         from meshpool_harness import xl_edit as XE
+        from meshpool_harness import xl_habits as XH
         to = {id(src): dst for p in [0] for i, src in self.new_cells.items() for dst in [self.first[i]]}
         self.given = []
         for src, v, source in figures:
             dst = to[id(src)]
-            XE.put(dst.parent, dst, v)
+            self.told += XH.sentences(XE.put(dst.parent, dst, v))
             if source:
                 dst.comment = Comment(f"Source: {source}", "meshpool")
             self.given.append(dst)

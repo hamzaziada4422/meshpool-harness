@@ -12,6 +12,7 @@ import re
 from meshpool_harness import xl_edit as XE
 from meshpool_harness import xl_refs as R
 from meshpool_harness.xl_below import Below
+from meshpool_harness.xl_habits import sentences
 from meshpool_harness.xl_places import Places
 
 # words that stand where an amount is not known yet: a line of the list, not the heading of a new one
@@ -149,12 +150,12 @@ class Rows:
         last = max(filled, default=0)
         at = last + 1 + gap
         c0 = 1 if _blank(values[0]) else min((c for row in filled.values() for c in row), default=1)
-        total = XE.is_total_line(ws, values)
+        total, notes = XE.is_total_line(ws, values), []
         for j, v in enumerate(values):
             if v is None:
                 continue
             cell, _ = XE.one_cell(ws, ws.cell(at, c0 + j).coordinate)
-            XE.put(ws, cell, moved(v, at) if moved and R._is_formula(v) else v)
+            notes += XE.put(ws, cell, moved(v, at) if moved and R._is_formula(v) else v)
             up = XE.above(ws, cell)
             if up is not None and cell.number_format == "General" and _shown_alike(up, cell, total):
                 cell.number_format = up.number_format
@@ -167,7 +168,7 @@ class Rows:
             if XE._is_total(ws, last, above) and not XE._under_total(ws, at, dict(enumerate(values, c0))):
                 text += (f" below the total in row {last}, which does not count it (if it belongs in the list, add it "
                          "before the total)")
-        return text, at
+        return "; ".join([text, *sentences(notes)]), at
 
 
 def _shown_alike(up, cell, total: bool) -> bool:
