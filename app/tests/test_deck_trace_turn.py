@@ -452,6 +452,34 @@ def test_stop_is_felt_while_a_large_workbook_is_read(home):
         time.sleep(0.02)
 
 
+def test_files_that_merely_lie_there_do_not_hold_up_the_end_of_a_turn(home, monkeypatch):
+    """Four large workbooks that nobody named took over a minute. The time for them is short, the small file beside them is still read, what was
+    left out is said, and the second look does not begin with them again."""
+    import shutil
+    work = home / "work"
+    _big(work)
+    for n in range(3):
+        shutil.copy2(work / "books.xlsx", work / f"books{n}.xlsx")
+    _old(_csv(work))
+    report, since = {"files": [{"file": "Year.pptx", "fails": []}]}, time.time() - 60
+    monkeypatch.setattr(DT, "LYING_S", 0.4)
+    for look in range(2):
+        began = time.monotonic()
+        DT.look(report, work, since, sent=[])
+        took = time.monotonic() - began
+        got = report["files"][0]["figures"]
+        assert took < 3 and got["traced"] == got["total"] == 8, (look, took, got["lines"])
+        slow = [n for n, why in got["why_unread"] if "takes too long" in why]
+        assert len(slow) >= 3 and all(n.startswith("books") for n in slow) and got["unread"] == []
+    (work / "accounts.csv").unlink()
+    DT._DONE.clear()
+    DT.look(report, work, since, sent=[])
+    got = report["files"][0]["figures"]
+    assert got["traced"] == 0 and len(got["unread"]) == 4                       # nothing else to hold it against: the person reads which were not read
+    DT.look(report, work, since, sent=[str(work / "books.xlsx")])
+    assert report["files"][0]["figures"]["traced"] == 8                         # a file that somebody named is read to its end
+
+
 def test_stop_in_the_trace_of_an_outside_agents_turn(home):
     work = home / "work"
     _big(work)

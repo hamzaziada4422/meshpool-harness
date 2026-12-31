@@ -36,6 +36,8 @@ NOTES = (".md", ".markdown", ".txt", ".text", ".docx", ".docm", ".pptx", ".pptm"
 LYING = (*BOOKS, ".csv", ".tsv", ".docx", ".md", ".txt", ".pdf", ".html", ".htm", ".eml", ".msg", ".xls", ".ods", ".odt", ".rtf")
 EXACT = (".eml", ".msg", ".odt", ".rtf")                       # read in full by docread; an old workbook is cut after some rows
 MAX_LYING, MAX_LYING_MB, MAX_ALL_MB, MAX_DIRS = 20, 20, 60, 400
+LYING_S = 5.0                                                  # seconds of one look for the files that merely lie in the folder: a turn has two, as a rule
+_TOO_SLOW = "was left out: it takes too long to be read at the end of a turn"
 MAX_SCAN = 12                                                  # pages of a scan read here: the end of a turn must end
 QUALIFIES = 3                                                  # figures found by name before a file that merely lies there may accuse
 _OLD_KIND = "is of a kind that can't be read here"             # deck.py's words for a file it has no reader for
@@ -49,6 +51,7 @@ _LOCK = threading.Lock()
 _LIB: types.ModuleType | None = None
 _MEMO = threading.local()                                      # the files read in this look, so that a second pass reads none again
 _DONE: OrderedDict = OrderedDict()                             # what was found for a deck and its sources as they are: a turn looks up to four times
+_LAY_THERE: OrderedDict = OrderedDict()                         # (folder, turn) -> {(path, time, size): whether that file of the folder was read}
 _FOUND_THEN: OrderedDict = OrderedDict()                        # (session, deck, turn) -> the record before that turn
 
 
@@ -83,10 +86,16 @@ class _Halt(BaseException):
     """Stop, inside the look. No reader's "except Exception" may take it for a damaged file."""
 
 
+class _TooLong(BaseException):
+    """The time for the files that merely lie in the folder is over, in the middle of one. No reader's "except Exception" may take it for damage."""
+
+
 def _go_on() -> None:
-    halt = getattr(_MEMO, "halt", None)
+    halt, until = getattr(_MEMO, "halt", None), getattr(_MEMO, "until", None)
     if halt is not None and halt.is_set():
         raise _Halt()
+    if until is not None and time.monotonic() > until:
+        raise _TooLong()
 
 
 def _unless_stopped(work, stopped):
@@ -129,13 +138,16 @@ def a_moment(seconds: float = 2.0):
 
 
 def _keep_what_was_read(mod) -> None:
-    read, let_go = mod._facts, getattr(mod, "_let_go", None)
+    read = mod._facts
 
-    def each_row(el):
-        _go_on()
-        return let_go(el)
-    if let_go is not None:
-        mod._let_go = each_row
+    def asked_first(fn):
+        def then(*a, **k):
+            _go_on()
+            return fn(*a, **k)
+        return then
+    for name in ("_let_go", "_fact", "_level"):                  # a row of a workbook, a figure, a line: what a reader does again and again
+        if getattr(mod, name, None) is not None:
+            setattr(mod, name, asked_first(getattr(mod, name)))
 
     def facts(source, need=None):
         _go_on()
@@ -144,10 +156,40 @@ def _keep_what_was_read(mod) -> None:
             return read(source, need)
         key = (source.name, source.path, source.text, source.kind)
         if key not in kept:
-            kept[key] = read(replace(source, accuse=True), need)
+            one = replace(source, accuse=True)
+            kept[key] = _in_time(source.path, lambda: read(one, need)) or ([], _TOO_SLOW, False) if source.kind == "folder" else read(one, need)
         got, why, may = kept[key]
         return got, why, may and source.accuse
     mod._facts = facts
+
+
+def _in_time(path, work):
+    """work()'s result for a file that nobody named, or None when the time for such files is over. What was too slow is not tried again in this turn,
+    and what was read may take longer the next time, so that a figure found once is found again."""
+    there, st = getattr(_MEMO, "there", None), None
+    try:
+        st = os.stat(path)
+    except OSError:
+        there = None
+    if there is None:
+        return work()
+    key = (str(path), st.st_mtime_ns, st.st_size)
+    room = LYING_S * (1 + there.get(key, False)) - _MEMO.spent
+    if there.get(key) is False or room <= 0:
+        there[key] = False
+        return None
+    began = time.monotonic()
+    _MEMO.until = began + room
+    try:
+        got = work()
+        there[key] = True
+        return got
+    except _TooLong:
+        there[key] = False
+        return None
+    finally:
+        _MEMO.until = None
+        _MEMO.spent += time.monotonic() - began
 
 
 # ---------- the sources ----------------------------------------------------------------------------------------------------
@@ -443,7 +485,7 @@ def _trace_deck(mod, prs, got: _Found):
         tr = _run(mod, prs, srcs, got.claims)
         unread = [*got.unread]
         if tr.total > len(tr.traced):
-            srcs = [*srcs, *got.lying]
+            srcs = [*srcs, *sorted(got.lying, key=_is_large)]     # the small ones first: a large one may take all the time there is
             if got.lying:
                 tr = _run(mod, prs, srcs, got.claims)
             more, gone = [], set()
@@ -453,7 +495,7 @@ def _trace_deck(mod, prs, got: _Found):
                     continue
                 _go_on()
                 try:
-                    made, why_not = _read_elsewhere(s, why)
+                    made, why_not = (_in_time(s.path, lambda s=s, why=why: _read_elsewhere(s, why)) or ([], _TOO_SLOW)) if s.how == "folder" else _read_elsewhere(s, why)
                 except Exception as e:  # noqa: BLE001 - it stays among the files that could not be read
                     _stop(e)
                     swallowed(e, "deck_trace.read_elsewhere")
@@ -472,6 +514,13 @@ def _trace_deck(mod, prs, got: _Found):
         return tr, srcs, unread
     finally:
         _MEMO.read = None
+
+
+def _is_large(s: _Src) -> bool:
+    try:
+        return s.path.stat().st_size > 1_000_000
+    except OSError:
+        return False
 
 
 def _stop(e: BaseException) -> None:
@@ -715,6 +764,10 @@ def _look(decks: list, root: Path, since: float, sent, words: str, heard, scope:
         swallowed(e, "deck_trace.look")
         return [{"error": type(e).__name__} for _ in decks]
     before, out = {str(x).replace("\\", "/") for x in there or ()}, []
+    with _LOCK:
+        _MEMO.there, _MEMO.spent = _LAY_THERE.setdefault((str(root), since), {}), 0.0
+        while len(_LAY_THERE) > 8:
+            _LAY_THERE.popitem(last=False)
     for f in decks:
         deck = root / f["file"]
         _go_on()
@@ -728,7 +781,8 @@ def _look(decks: list, root: Path, since: float, sent, words: str, heard, scope:
             if res is None:
                 res = _figures(mod, deck, f["file"], got, since, then)
                 res["sha"] = _sha256(deck)
-                if not res["unread"]:                          # what could not be read may be readable at the next look
+                late = {n for n, why in res["why_unread"] if why == _TOO_SLOW}
+                if not set(res["unread"]) - late:              # what could not be read may be readable at the next look
                     with _LOCK:
                         _DONE[sign] = res
                         while len(_DONE) > 8:
