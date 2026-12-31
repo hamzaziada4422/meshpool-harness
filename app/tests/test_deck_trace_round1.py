@@ -213,7 +213,7 @@ case("the whole", "the part is wrong", SITES, W("Lyon has 113 of 270 staff"), wr
 SOLD = {"b.csv": "Item,EUR m,Units\nBikes,24,12000\nScooters,9,18000\nHelmets,1.5,60000\n"}
 for say in ("A bike brings EUR 2,000, a scooter EUR 500", "A scooter costs EUR 500", "Helmets go for EUR 25", "Scooters are EUR 500", "Bikes sell for EUR 2,000 each"):
     case("a price", say, SOLD, W(say), right=True)
-case("a price", "a wrong total", SOLD, T("Sales, EUR m", [["Item", "EUR m"], ["Bikes", "24"], ["Scooters", "19"], ["Helmets", "1.5"]]), wrong=["19"])
+case("a price", "a wrong total", SOLD, T("Sales, EUR m", [["Item", "EUR m"], ["Bikes", "24"], ["Scooters", "19"], ["Helmets", "1.5"]]), open_=["19"])          # nor that these are sales
 
 # ---- units at the end of a heading
 for head in ("EV/EBITDA", "EV/EBITDA multiple", "P/E", "EV/Sales"):
@@ -270,7 +270,7 @@ THEATRE = {"t.csv": "EUR m,2024,2025\nTicket income,310.2,341.8\nCatering,41.0,4
 TABLE = [["EUR m", "2024", "2025"], ["Ticket income", "310.2", "314.8"], ["Catering", "41.0", "44.6"]]
 case("held back", "before tax in the title", THEATRE, T("Income, EUR m", TABLE, title="Surplus before tax is EUR 71.9m"), traced=["EUR 71.9m"], wrong=["314.8"])
 case("held back", "after tax in the title", THEATRE, T("Income, EUR m", TABLE, title="The result after income tax held up"), wrong=["314.8"])
-case("held back", "before the move", THEATRE, T("Before the move, EUR m", TABLE), wrong=["314.8"])          # the other rows are the source's own: both values are told, and whether the move is the reason nobody here knows
+case("held back", "before the move", THEATRE, T("Before the move, EUR m", TABLE), open_=["314.8"])          # terms the source does not know prove nothing
 for sheet in ("Budget", "Plan", "Spending"):
     case("held back", f"a sheet called {sheet}", {"b.xlsx": K.Book({sheet: [["EUR m", "2024/25", "2025/26"], ["Parks", 218.4, 231.9], ["Roads", 402.7, 410.3], ["Schools", 512.1, 520.6]]})},
          T("Key figures, EUR m", [["EUR m", "2024/25", "2025/26"], ["Parks", "218.4", "239.1"], ["Roads", "402.7", "410.3"], ["Schools", "512.1", "520.6"]]), wrong=["239.1"])

@@ -498,8 +498,7 @@ def test_the_rest_of_a_column_says_its_year(here, head, cells, wrong):
 def test_a_title_that_names_the_goal_makes_no_goal_of_the_other_series(here, title):
     chart = lambda vaud: ("bars", title, ["Zurich", "Bern", "Vaud", "Ticino"], {"2025": [62.6, 72.5, vaud, 95.0], "Goal": [60, 60, 60, 60]})
     t = _trace(BANK, chart(69.6))                                # 0.669 without a percent sign: the bars beside it show how the table is written
-    named = [x.item.shown for x in t.wrong]
-    assert named == ([] if "goal" in title or "target" in title else ["69.6"]) and "69.6" not in [x.item.shown for x in t.traced]          # beside a goal it is open which is meant
+    assert not t.wrong and "69.6" not in [x.item.shown for x in t.traced]          # "ratio" is no word of the source: asked about, not told as differing
     t = _trace(BANK, chart(66.9))
     assert len(t.traced) == t.total == 5, [(x.item.shown, x.state, x.why) for x in t.found]
 
@@ -511,10 +510,11 @@ TIDY = {"s.csv": "Shop,Region,Year,Sales EUR k,Staff\nLeeds,North,2024,5100,14\n
 def test_neighbours_count_whatever_stands_over_the_table(here, title, lead):
     rows = lambda *v: ("table", title, [["Shop", "Sales 2024, EUR k", "Sales 2025, EUR k", "Staff 2025"], ["Leeds", "5,100", v[0], "17"], ["Dover", "4,100", v[1], "35"], ["Truro", "2,920", v[2], "22"]])
     text = [("words", [lead])] if lead else []
-    t = _pages(TIDY, [("Shops", [*text, rows("5,759", "4,347", "3,087")])])          # a whole year that differs: told, each with its own value
-    assert [x.item.shown for x in t.differs] == ["5,759", "4,347", "3,087"], [(x.item.shown, x.state, x.why) for x in t.found]
+    t = _pages(TIDY, [("Shops", [*text, rows("5,759", "4,347", "3,087")])])          # a whole year that differs: told with each value, unless the title speaks of something the source does not know
+    plain = title in ("Sales by shop", "")
+    assert [x.item.shown for x in (t.differs if plain else t.untraced)] == ["5,759", "4,347", "3,087"], [(x.item.shown, x.state, x.why) for x in t.found]
     t = _pages(TIDY, [("Shops", [*text, rows("5,759", "4,310", "3,050")])])
-    assert [x.item.shown for x in t.wrong] == ["5,759"], [(x.item.shown, x.state, x.why) for x in t.found]
+    assert [x.item.shown for x in (t.wrong if plain else t.untraced)] == ["5,759"], [(x.item.shown, x.state, x.why) for x in t.found]
     t = _pages(TIDY, [("Shops", [*text, rows("5,722", "4,310", "3,050")])])
     assert len(t.traced) == t.total == 9, [(x.item.shown, x.state, x.why) for x in t.found]
 
@@ -646,9 +646,9 @@ def test_savings_so_far_are_a_running_total(here):
     ("EUR m", "What was paid in cash", {"Materials": [39.8, 42.7], "Wages": [28.7, 30.2], "Transport": [9.1, 9.0]}),
 ])
 def test_a_chart_of_something_else_with_a_few_equal_bars(here, title, page, rows):
-    """A plan is no actual figure. "Paid in cash" over the names and years of the source is told with both values: that is a fair question."""
+    """What was planned, or paid in cash, is no figure of the costs, though a few bars are equal."""
     t = _trace(COSTS, ("bars", title, ["2024", "2025"], rows), title=page)
-    assert [x.item.shown for x in t.wrong] == ([] if "planned" in page else ["39.8", "42.7", "9.1", "9"]), [(x.item.shown, x.state, x.why) for x in t.found]
+    assert not t.wrong, [(x.item.shown, x.state, x.why) for x in t.wrong]
 
 
 def test_a_wrong_bar_beside_right_ones_is_still_named(here):

@@ -69,21 +69,14 @@ def test_a_table_about_a_rival_or_a_budget_is_neither_traced_nor_wrong(here, tit
     _none(t, "differs")
 
 
-@pytest.mark.parametrize("over", ["To budget, EUR m", "Against budget, EUR m", "Gegen Budget, Mio. EUR", "After the sale of the mill, EUR m"])
+@pytest.mark.parametrize("over", ["To budget, EUR m", "Against budget, EUR m", "Gegen Budget, Mio. EUR", "With the new tariff, EUR m", "At constant exchange rates, EUR m", "Like for like, EUR m", "After the sale of the mill, EUR m",
+                                  "New tariff, EUR m", "The merged group, EUR m", "Nordic segment, EUR m", "Stress test, EUR m", "Chiffres retraités, Mio. EUR"])
 @pytest.mark.parametrize("ebitda", ["46.4", "51.0"])
-def test_a_table_against_a_budget_or_after_a_sale_is_not_the_actual_one(here, over, ebitda):
+def test_a_table_under_a_title_that_is_not_understood_is_not_told_as_differing(here, over, ebitda):
+    """46.4 is 44.6 with two digits in each other's place, and under "With the new tariff" 46.4 may still be right."""
     t = _trace(ACCOUNTS, ("table", over, [["", "2024", "2025"], ["Revenue", "231.0", "247.7"], ["EBITDA", "41.2", ebitda]]))
     _none(t, "differs")
     assert t.found[-1].state == "untraced" and "accounts.csv, line 4" in t.found[-1].why, _said(t)          # and the writer still sees the line of the source
-
-
-@pytest.mark.parametrize("over", ["With the new tariff, EUR m", "At constant exchange rates, EUR m", "Like for like, EUR m", "New tariff, EUR m", "The merged group, EUR m",
-                                  "Nordic segment, EUR m", "Stress test, EUR m", "Chiffres retraités, Mio. EUR"])
-@pytest.mark.parametrize("ebitda", ["46.4", "51.0"])
-def test_a_table_under_a_title_that_is_not_understood_is_told_with_both_values(here, over, ebitda):
-    """The three figures beside it are the source's own. Whether the fourth differs on purpose nobody here knows: the sentence says what each has."""
-    t = _trace(ACCOUNTS, ("table", over, [["", "2024", "2025"], ["Revenue", "231.0", "247.7"], ["EBITDA", "41.2", ebitda]]))
-    assert [x.item.shown for x in t.differs] == [ebitda] and "44.6" in _wrong(t)[0] and "accounts.csv" in _wrong(t)[0], _said(t)
 
 
 def test_the_same_table_under_a_plain_title_is_traced_and_its_wrong_figure_is_named(here):
