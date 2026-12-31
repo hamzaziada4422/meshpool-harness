@@ -102,12 +102,12 @@ def _lines(text, size, width, bold=False):
     return count
 
 
-def _held(text):
+def _held(text, days=True):
     """A minus stays with its figure, a figure with its unit or currency and a day with its month, wherever the line breaks:
-    "-4.3%", "EUR 16.2 m", "28 November", "November 28"."""
+    "-4.3%", "EUR 16.2 m", "28 November", "November 28". Not the day in a cell of a table (days=False), whose column may be narrower than that."""
     text = re.sub(r"(?<![\w.,)\-\u2212])-(?=(?:[A-Z]{0,3}[$€£])?\d)", "\u2212", str(text))
     text = re.sub(r"\b([A-Z]{3}) (?=[\u2212(]?\d)", "\\1\u00a0", text)
-    text = _DAY_FIRST.sub("\\1\u00a0", _DAY_LAST.sub("\\1\u00a0", text)) if " " in text else text
+    text = _DAY_FIRST.sub("\\1\u00a0", _DAY_LAST.sub("\\1\u00a0", text)) if days and " " in text else text
     return re.sub(r"(?<=\d) (?=(?:m|bn|k|x|bps|million|billion)\b|%)|(?<=\d)(?<!\d{4}) (?=\d{3}(?!\d))", "\u00a0", text)
 
 
@@ -2504,7 +2504,8 @@ def _spaced(ppr, title=False):
 def _fill(par, text, size, color, bold):
     if _font["high"][0] > 1.2:
         _spaced(par._p.get_or_add_pPr())
-    for i, bit in enumerate(re.split(r"\*\*(.+?)\*\*", _held(text))):
+    cell = par._p.getparent().getparent().tag == qn("a:tc")
+    for i, bit in enumerate(re.split(r"\*\*(.+?)\*\*", _held(text, not cell))):
         if bit or not i:
             run = par.add_run()
             run.text = bit

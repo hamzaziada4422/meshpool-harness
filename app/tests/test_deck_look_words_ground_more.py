@@ -209,3 +209,12 @@ def test_a_caption_written_by_hand_under_a_text_leaves_a_remark(tmp_path):
     _said(p, p.body.x, p.body.y + 0.32, 3.2, 0.3, "Signed on Friday")
     faults, remarks = save(d, tmp_path / "e.pptx")
     assert faults == [] and any("of the page is empty" in r for r in remarks)
+
+
+def test_a_date_in_a_narrow_column_of_a_table_may_take_two_lines():
+    d = Deck()
+    p = d.page("Two letters go out in May", source="Plan")
+    p.table(p.body, [["What", "When"], ["Letter to the bank", "by 28 November"]])
+    p.text(p.body, "The letter goes out by 28 November")
+    table = next(s.shape.table for s in shapes(p.slide) if s.name == "Table")
+    assert table.cell(1, 1).text == "by 28 November" and "28\u00a0November" in named(p.slide, "Text")[0].shape.text_frame.text
