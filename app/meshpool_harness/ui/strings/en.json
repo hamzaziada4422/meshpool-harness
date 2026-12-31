@@ -621,6 +621,8 @@
  "ap.x_actuals_of_and": "put in the actual figures of {name}; {may}",
  "ap.x_actuals_of": "put in the actual figures of {name}",
  "ap.x_actuals": "put in actual figures",
+ "ap.x_like_figures": "add {new} like {old} everywhere it belongs, with the figures {what}",
+ "ap.x_like": "add {new} like {old} everywhere it belongs",
  "ap.x_rename_sheet": "rename the sheet {old} to {new}",
  "ap.x_format": "change how {cells} is shown",
  "ap.x_clear": "clear {cells}",

@@ -82,7 +82,9 @@ def test_office_titles_and_lines_have_an_arabic_sentence(tmp_path):
              ("edit_office_file", {"path": "B.xlsx", "operations": [{"op": "set_format", "range": "B2:B9", "format": "pct"}]}),
              ("edit_office_file", {"path": "B.xlsx", "operations": [{"op": "roll_forward"}]}),
              ("edit_office_file", {"path": "B.xlsx", "operations": [{"op": "roll_forward", "periods": 3, "sheet": "S1"}]}),
-             ("edit_office_file", {"path": "B.xlsx", "operations": [{"op": "roll_forward", "to": "Q3 2026", "actual": "2026"}, {"op": "freeze_panes"}]})]
+             ("edit_office_file", {"path": "B.xlsx", "operations": [{"op": "roll_forward", "to": "Q3 2026", "actual": "2026"}, {"op": "freeze_panes"}]}),
+             ("edit_office_file", {"path": "B.xlsx", "operations": [{"op": "add_like", "like": "قطاع ب", "name": "قطاع ج"}, {"op": "freeze_panes"}]}),
+             ("edit_office_file", {"path": "B.xlsx", "operations": [{"op": "add_like", "like": "قطاع ب", "name": "قطاع ج", "inputs": [{"cell": "B3", "value": 0.2}, {"cell": "B4", "value": 30}]}]})]
     titles, lines = [], []
     for tool, args in calls:
         t, ls = K.office_card("mcp__meshpool_office__" + tool, args, tmp_path)
