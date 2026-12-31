@@ -1230,10 +1230,34 @@ def _by_hand(ws, rtl=False):
                     c.alignment = a
     pages = _print(ws, room if notes else total, ws.max_row + 1)
     if not ws.page_setup.fitToHeight and not ws.print_title_rows:              # the header stands on every printed page
-        full = {row[0].row: sum(c.value not in (None, "") for c in row) for row in rows}
-        head = next(r for r, n in full.items() if n >= max(full.values()) - 1)
+        head = _head(rows, words, figure)
         ws.print_title_rows = f"{head}:{head}"
     return pages
+
+
+def _head(rows, words, figure):
+    """The row to print on top of every page after it. A sheet has one such row, so with several tables under each other it is the heading from which on
+    all tables have the same: never the heading of one table over the figures of another."""
+    full = {row[0].row: [c for c in row if c.value not in (None, "")] for row in rows}
+    year = lambda c: isinstance(c.value, dt.date) or type(c.value) is int and 1900 <= c.value <= 2100 and "," not in (c.number_format or "")
+    heads = []
+    for r, cells in full.items():
+        over, bold = full.get(r - 1, ()), all(c.font.b for c in cells)
+        years = [c.value for c in cells[1:] if type(c.value) is int]
+        if len(cells) < 2 or not all(words(c) or year(c) for c in cells) or not bold and any(b != a + 1 for a, b in zip(years, years[1:])) or not bold and len(years) == 1:
+            continue
+        if len(over) > 1 and not (bold and not all(c.font.b for c in over)):   # in the middle of a table
+            continue
+        below = {c.column for k in (r + 1, r + 2, r + 3) for c in full.get(k, ()) if figure(c)}
+        if below <= {c.column for c in cells} and (bold or below - {cells[0].column}):       # "Costs, EGP million" over four columns is the title of a part
+            heads.append((r, [(c.column, str(c.value).strip().casefold()) for c in cells]))
+    if len(heads) < 2:
+        most = max(map(len, full.values()))
+        return next(r for r, cells in full.items() if len(cells) >= most - 1)
+    k = len(heads) - 1
+    while k and heads[k - 1][1] == heads[k][1]:
+        k -= 1
+    return heads[k][0]
 
 
 # ------------------------------------------------------------------------------------------------ functions newer than the file format
