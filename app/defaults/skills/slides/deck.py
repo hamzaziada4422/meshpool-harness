@@ -2492,15 +2492,21 @@ class Page:
             self._remark(_MIRRORED)
 
     def _step_rows(self, box, rows):
-        """Steps as a real table. Its headings are ours and only say what is sure: the old order ("By 12 May", "Board", "Decide") has no owner at the end."""
+        """Steps as a real table. Its headings are ours and only say what is sure: "Date" stands over dates and not over "Phase 1", and the old
+        order ("By 12 May", "Board", "Decide") has no owner at the end."""
         sizes, gap = [TABLE, TABLE_MID, TABLE_MIN], [0.0, GAP, GAP]
-        when, what, who = _STEP_HEADS.get(_page_tongue(self.slide.shapes.title.text_frame.text, " ".join(t for r in rows for t in r)), ("", "", ""))
+        title, words = self.deck._story_title(self), " ".join(t for r in rows for t in r)
+        tongue, arabic = _kit_tongue(self.deck, title, words), bool(_ARABIC.search(words))
+        if self.deck.rtl and arabic and not re.search(r"[پچژگکیےٹڈڑ]", words):
+            tongue = "ar"
+        dated = all(_A_DATE.search(r[0]) for r in rows) and (tongue == "ar" if self.deck.rtl else not arabic or bool(_page_tongue(title, "")))
+        when, what, who = _STEP_HEADS[tongue] if dated else ("", "", "")
         third = [_plain(r[2]) for r in rows]
         owned = (sum(map(len, third)) <= 0.8 * sum(len(_plain(r[1])) for r in rows)
-                 and not any(len(t.split()) > 4 or t.endswith(".") or re.search(r"\d", t) for t in third))
-        head = [when if all(re.search(r"\d|\b(?:" + _MONTH + r")\b", r[0]) for r in rows) else "", *((what, who) if owned else ("", ""))]
+                 and not any(len(t.split()) > 4 or t.endswith(".") or re.search(r"(?i)\d|\b(?:an?|the|eine?n?|une?|una?)\b", t) for t in third))
+        head = [when, *((what, who) if owned else ("", ""))]
         first = rows[0][0]
-        led = any(head)                                                             # also read by the check of the figures: it takes a first row for headings
+        led = any(head)
         rows = [head, *rows] if led else rows
 
         def shares(size):
@@ -2514,7 +2520,7 @@ class Page:
             return [max(_lines(t, sizes[step], cols[step][c] - gap[c], not c or led and not i) for c, t in enumerate(r)) * _high(sizes[step])
                     + sizes[step] * (0.005 if led and not i else 0.011) for i, r in enumerate(rows)]
         gf = self.slide.shapes.add_table(len(rows), 3, Inches(box.x), Inches(box.y), Inches(box.w), Inches(sum(heights(0))))
-        gf.name, t = "Table", gf.table
+        gf.name, t = "Table" if led else "Steps", gf.table                          # by that name the check of the figures knows that its first row is no heading
         pr = t._tbl.tblPr
         pr.set("firstRow", str(int(led)))
         pr.set("bandRow", "0")
@@ -8560,6 +8566,8 @@ def _seen_on(slide, shapes, page_title, comma, foot):
                 rows.append((r, {c: _cell_of(_words_of(x), comma) for c, x in enumerate(row.cells) if not x.is_spanned}))
                 joined.update({(r, c): joined.get((r - 1, c), r - 1) for c, x in enumerate(row.cells) if r and x._tc.vMerge and not x._tc.hMerge})
             _without_marks(rows)
+            if s.name == "Steps" and len(s.table.columns) == 3 and s.table._tbl.tblPr.get("firstRow") == "0":           # steps of the kit without headings
+                rows.insert(0, (-1, {c: _cell_of(t, comma) for c, t in enumerate(_STEP_HEADS["en"])}))
             for x in _grid(_joined_down(rows, joined), head, comma):
                 yield "table", no, f'table "{head}"' if head else "the table", x
             continue

@@ -305,7 +305,7 @@ def test_when_steps_are_a_table_and_that_nothing_is_lost(tmp_path, steps, table)
     ("يُغلق المتجر في يوليو وتُعاد المفاتيح", [("12 مايو", "الاتصال بالبنك وطلب الشروط", "المدير المالي"), ("يونيو", "إعادة المفاتيح إلى المالك", "المدير")], ["الموعد", "الخطوة", "المسؤول"]),
     ("The board decides and the mill closes", [("14 January", "Board", "Decide on the mill."), ("June", "Operations", "Close the mill.")], ["Date", "", ""]),       # who comes before what
     ("The board decides and the mill closes", [("By 12 May", "Board", "Decide"), ("By June", "Ops", "Close")], ["Date", "", ""]),
-    ("The board decides and the mill closes", [("As soon as we can", "Call the bank", "CFO"), ("Then", "Sign the lease", "COO")], ["", "Step", "Owner"]),
+    ("The board decides and the mill closes", [("As soon as we can", "Call the bank", "CFO"), ("Then", "Sign the lease", "COO")], None),                          # a row of headings that begins with an empty cell
     ("The lease costs less and the bank agrees to it", [("Buy", "Dear", "Ours"), ("Lease", "Cheap", "Theirs")], None),
     ("The lease ends and the stock moves to the port", [("12 May", "الاتصال بالبنك وطلب الشروط", "المدير المالي"), ("June", "إعادة المفاتيح إلى المالك", "المدير")], ["Date", "Step", "Owner"]),
     ("يُغلق المتجر في Leeds وتُعاد المفاتيح إلى المالك", [("12 May", "Call the bank and ask for the terms", "CFO"), ("June", "Hand the keys to the owner of the hall", "COO")], ["الموعد", "الخطوة", "المسؤول"]),

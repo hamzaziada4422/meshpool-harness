@@ -119,6 +119,18 @@ def test_the_pieces_of_an_arabic_heading_are_one_text_and_two_texts_are_two(tmp_
     assert over("b.pptx")
 
 
+# ------------------------------------------------------------------------------------------------------------- steps
+@pytest.mark.parametrize("look", [{}, {"rtl": True}])
+def test_steps_without_headings_keep_the_figure_of_the_first_one(tmp_path, look):
+    d = Deck(**look)
+    p = d.page("The work is shared out and ends in July", source="Plan of 5 May")
+    p.steps(p.body, ("Phase 1", "Pay EUR 3m to the bank", "CFO"), ("Phase 2", "Sell 1,200 pallets", "Head of stores"))
+    save(d, tmp_path / "f.pptx")
+    prs = opened(tmp_path / "f.pptx")
+    assert [c.text for c in tables(prs.slides[0])[0].rows[0].cells][0] == "Phase 1"
+    assert sorted(f for _, f in items(prs)) == ["1,200", "EUR 3m"]
+
+
 # ------------------------------------------------------------------------------------------------------------- pages
 def test_the_last_page_of_next_steps_is_not_called_empty_and_an_early_one_is(tmp_path):
     def told(last):
