@@ -9,9 +9,11 @@ import ast
 import bisect
 import copy
 import datetime as dt
+import decimal
 import math
 import re
 from dataclasses import dataclass
+from fractions import Fraction
 
 from lxml import etree
 from pptx import Presentation
@@ -294,6 +296,26 @@ class Deck:
         """Two to four choices the deck weighs up, the recommended one first. Each keeps one colour in the whole deck."""
         self.hues = {str(n): c for n, c in zip(names, (MAIN, DARK, MARK, MUTED))}
 
+    def limits(self, entries):
+        """Limits on the choices in d.options(). Use numbers or sums, and give any reason to break a limit as the fifth item.
+        An empty list means there are no limits. Calling again replaces the list."""
+        example = 'd.limits([("work hours", "at most", 80, {"Rush": "7 * 12", "Steady": 72}, "a spare crew covers the extra work")])'
+        if not isinstance(entries, list):
+            raise ValueError(f"Give a list of limits. For example, {example}.")
+        parsed = []
+        for entry in entries:
+            if not isinstance(entry, (list, tuple)) or len(entry) not in (4, 5):
+                raise ValueError(f"Each limit needs a name, direction, bound, values by choice and optional reason. For example, {example}.")
+            what, direction, bound, values = entry[:4]
+            reason = entry[4] if len(entry) == 5 else None
+            if (not isinstance(what, str) or not what.strip() or not isinstance(direction, str) or direction not in ("at most", "at least")
+                    or not isinstance(values, dict)):
+                raise ValueError(f'Give a name, "at most" or "at least", a bound and a dict of values by choice. For example, {example}.')
+            if reason is not None and not isinstance(reason, str):
+                raise ValueError(f"Write the optional reason as text after the dict. For example, {example}.")
+            parsed.append((what.strip(), direction, bound, dict(values), (reason or "").strip()))
+        self._limits = parsed
+
     def _reader_advice(self):
         """What a reader of a screen deck would stumble on. Silent on a sheet, a hidden slide, and when in doubt."""
         if W < H:
@@ -331,6 +353,9 @@ class Deck:
         late = _answer_comes_late(self, pages)
         if late:
             say(late[0], "answer", f"the choice is open until slide {late[1]}: say the answer on the cover or on the first page after it")
+        against = _advice_against_own_page(self, pages)
+        if against:
+            say(against[0], "own page", against[1])
         left = _measures_left_out(self, pages)
         if left:
             say(left[0], "measures", f"the material holds more figures for {', '.join(left[1][:3])} than the deck shows: if they asked how these compare, put them side by side in a table")
@@ -540,6 +565,10 @@ class Deck:
             self._check_material()
         except Exception as e:
             print(f"The material was not checked ({type(e).__name__}: {str(e)[:120]}). Compare the figures yourself.")
+        try:
+            self._check_limits()
+        except Exception as e:
+            print(f"The limits were not checked ({type(e).__name__}: {str(e)[:120]}). Compare the choices yourself.")
 
     def _check_figures(self):
         """Every amount in slide text (cover and section pages too, not source, slide number or notes) must stand in
@@ -565,18 +594,26 @@ class Deck:
 
     def _check_material(self):
         """A figure comes from the material, has a sum, or is called an assumption. Notes only: a missed point is better than a wrong remark."""
-        keep = ("its sum gives", "not found in", "so no figure is called unknown")
+        bad_sum = "could not work out the sum for"
+        keep = ("its sum gives", "not found in", "so no figure is called unknown", bad_sum)
         self.notes = [n for n in self.notes if not any(k in n[1] for k in keep)]
-        at, hows, last = max(1, len(self.pages)), self.__dict__.get("_fig_how") or {}, {}
+        at, hows, last, unreadable = max(1, len(self.pages)), self.__dict__.get("_fig_how") or {}, {}, {}
         for key, text in self._given:
             last[key] = text
         for key, text in last.items():
             how = hows.get(key)
             if how and _looks_sum(how):
                 got = _safe_sum(how)
-                if got is not None and not _sum_fits(text, got):
-                    note = (at, f'the figure "{key}" says {text}, its sum gives {_sum_said(text, got)}')
+                if got is None:
+                    unreadable[key] = how
+                elif _sum_differs(text, got):
+                    number, _, percent = _plain_figure(text)
+                    value = min((got, got * 100.0), key=lambda v: abs(abs(v) - number)) if percent else got
+                    note = (at, f'the figure "{key}" says {text}, its sum gives {value:,.{4 if percent else 10}g}{"%" * percent} ({how})')
                     self.notes += [note] * (note not in self.notes)
+        if unreadable:
+            names = ", ".join(f'"{key}" ("{how}")' for key, how in list(unreadable.items())[:5])
+            self.notes.append((at, f'{bad_sum} {names}. Write the sum like "25 + 15".'))
         if not self.__dict__.get("_given_called"):
             return
         blob, bad = _read_given(self.material, self.__dict__.get("_given_text") or "")
@@ -584,14 +621,91 @@ class Deck:
         if bad:
             self.notes += [(at, line) for line in bad]
             return
-        ask = [(k, t) for k, t in last.items() if not hows.get(k) and _looked_up(t)]
+        ask = [(k, t) for k, t in last.items() if (not hows.get(k) or k in unreadable) and _looked_up(t)]
         nums = _blob_nums(blob) if ask else []                  # once: a sheet can hold a hundred thousand figures
         lost = [(k, t) for k, t in ask if not _found_in(t, nums)]
         if lost:
             names = ", ".join(f'"{k}" ({t})' for k, t in lost[:5])
-            where = ", ".join(self.material) or "the files"
+            where = ", ".join(self.material) or "the text you gave"
             eg = lost[0][1]
             self.notes.append((at, f'not found in {where}: {names}. Take it from there, give its sum as ("{eg}", "25 + 15"), or write ("{eg}", "assumed") and say so on the page. When the person wrote it in the chat, quote the line: d.given(.., text=".."). A figure nobody gave is written "not given", never made up.'))
+
+    def _check_limits(self):
+        """A known breach without a reason is a fault. Missing figures and reasons to put on a page are remarks."""
+        for current, previous in zip((self.notes, self.faults), self.__dict__.get("_limit_messages", ((), ()))):
+            current[:] = [item for item in current if item not in previous]
+        notes, faults = [], []
+        self._limit_messages = notes, faults
+        at = max(1, len(self.pages))
+
+        def say(what, fault=False):
+            current, tracked = (self.faults, faults) if fault else (self.notes, notes)
+            item = (at, what.encode("utf-8", "backslashreplace").decode("utf-8"))
+            if item not in current:
+                current.append(item)
+                tracked.append(item)
+
+        choices = {}
+        for name in self.hues:
+            name = name.strip()
+            choices.setdefault(name.casefold(), name)
+        entries = self.__dict__.get("_limits")
+        if entries is None:
+            if len(choices) >= 2:
+                say("Use d.limits() to give the limits the material sets. Use d.limits([]) if nothing limits the choice.")
+            return
+        if not entries:
+            return
+        if not choices:
+            say("Name the choices in d.options() so d.limits() can check them. Put the advised choice first.")
+            return
+
+        advised = next(iter(choices))
+        breaches, broken, unknown = [], set(), set()
+        for what, direction, raw_bound, raw_values, reason in entries:
+            bound = _limit_number(raw_bound)
+            if bound is None:
+                say(f'Cannot work out the limit for "{what}" in d.limits().')
+                unknown.update(choices)
+            values = {}
+            for choice, raw_value in raw_values.items():
+                key = choice.strip().casefold() if isinstance(choice, str) else None
+                if key in choices:
+                    value = _limit_number(raw_value)
+                    values[key] = value if values.get(key, value) == value else None
+            for key, name in choices.items():
+                value = values.get(key)
+                if value is None:
+                    said, how = ("Cannot work out the value", " Write plain numbers, such as -1250 or 1.25.") if key in values else ("Give a value", "")
+                    say(f'{said} for "{name}" under "{what}" in d.limits().{how}')
+                    unknown.add(key)
+                elif bound is not None and _breaks_limit(value, direction, bound):
+                    broken.add(key)
+                    if key == advised:
+                        breaches.append((what, direction, bound, value, reason))
+
+        keepers = [f'"{name}"' for key, name in choices.items() if key not in broken and key not in unknown]
+        if keepers:
+            keeps = "keeps" if len(keepers) == 1 else "keep"
+            advise = "it" if len(keepers) == 1 else "one of them"
+            next_step = f'{", ".join(keepers)} {keeps} every limit. Advise {advise}, or give the reason'
+        elif unknown - broken:
+            next_step = "More figures are needed to tell which choices keep every limit. Give the reason"
+        else:
+            next_step = "None of the choices keeps every limit. Give the reason"
+        page_words = None
+        for what, direction, bound, value, reason in breaches:
+            breach = f'the advised choice "{choices[advised]}" breaks a limit. {what} is {_limit_said(value)}, {direction} {_limit_said(bound)}.'
+            if not _limit_words(reason or ""):
+                say(f"{breach} {next_step} as a fifth entry and say it on a page.", fault=True)
+                continue
+            if page_words is None:
+                page_words = [_limit_page_words(p) for p in self.pages if p.slide._element.get("show") not in ("0", "false")]
+            words = _limit_words(reason)
+            longer = {word for word in words if len(word) >= 4}
+            told = any(len(longer & page) * 2 > len(longer) if longer else words <= page for page in page_words)
+            if words and not told:
+                say(f'{breach} Put the reason "{reason}" on a page.')
 
 
 _SUM_HOW = re.compile(r"^=?\s*[0-9\s+\-*/().]+$")
@@ -600,8 +714,13 @@ _FILE_CAP, _FILE_MAX = 20, 5_000_000
 
 
 def _looks_sum(how):
+    """A sum is written with room around its signs, with a *, or after an =. A date, a telephone or 1940-1610 is none for sure."""
     s = str(how).strip()
-    return bool(s) and len(s) <= 200 and bool(_SUM_HOW.fullmatch(s)) and bool(re.search(r"\d", s))
+    return len(s) <= 200 and bool(_SUM_HOW.fullmatch(s) and re.search(r"\d", s) and re.search(r"^=|\*|\s[-+/]{1,2}(?:\s|$)", s))
+
+
+_ROOTS = decimal.Context(prec=60, Emax=400, Emin=-400,                                # 40 digits stay: a root taken and undone leaves nothing over
+                         traps=[decimal.InvalidOperation, decimal.DivisionByZero, decimal.Overflow])
 
 
 def _safe_sum(how):
@@ -610,74 +729,92 @@ def _safe_sum(how):
     s = s[1:].strip() if s.startswith("=") else s
     if not s or len(s) > 200:
         return None
-    try:
-        tree = ast.parse(s, mode="eval")
-    except SyntaxError:
-        return None
 
     def walk(n):
         if isinstance(n, ast.Expression):
             return walk(n.body)
         if isinstance(n, ast.Constant) and isinstance(n.value, (int, float)) and not isinstance(n.value, bool):
-            return float(n.value)
+            return Fraction(repr(n.value)) if math.isfinite(n.value) else None          # exact: 20000000.01 - 20000000 is 0.01
         if isinstance(n, ast.UnaryOp) and isinstance(n.op, (ast.UAdd, ast.USub)):
             v = walk(n.operand)
             return None if v is None else (v if isinstance(n.op, ast.UAdd) else -v)
-        if isinstance(n, ast.BinOp) and isinstance(n.op, (ast.Add, ast.Sub, ast.Mult, ast.Div)):
+        if isinstance(n, ast.BinOp) and isinstance(n.op, (ast.Add, ast.Sub, ast.Mult, ast.Div, ast.Pow)):
             a, b = walk(n.left), walk(n.right)
+            if isinstance(n.op, ast.Pow) and a is not None and b is not None:
+                if b.denominator == 1 and abs(b) <= 100 and max(a.numerator.bit_length(), a.denominator.bit_length()) <= 200:
+                    return a ** int(b)
+                with decimal.localcontext(_ROOTS):               # too large raises, and so does the root of a negative number
+                    fine = (decimal.Decimal(a.numerator) / a.denominator) ** (decimal.Decimal(b.numerator) / b.denominator)
+                    return Fraction(fine.quantize(decimal.Decimal(1).scaleb(fine.adjusted() - 40)))
             if a is None or b is None or (isinstance(n.op, ast.Div) and b == 0):
                 return None
-            return a + b if isinstance(n.op, ast.Add) else a - b if isinstance(n.op, ast.Sub) else a * b if isinstance(n.op, ast.Mult) else a / b
+            if isinstance(n.op, (ast.Add, ast.Sub)):
+                total = a + b if isinstance(n.op, ast.Add) else a - b
+                return total if abs(total) * 10 ** 20 > max(abs(a), abs(b)) else Fraction(0)     # what a root leaves over is nothing
+            return a * b if isinstance(n.op, ast.Mult) else a / b
         return None
     try:
-        return walk(tree)
-    except (TypeError, ValueError, OverflowError):
+        value = walk(ast.parse(s, mode="eval"))
+        return None if value is None or not math.isfinite(float(value)) else float(value)
+    except (SyntaxError, TypeError, ValueError, ArithmeticError, RecursionError):
         return None
 
 
-def _shown(text):
-    """(signed mantissa, decimals, scale, is_pct) of the first amount in the text, or None."""
-    refs = next((r for t in _readings(text) for r in [_extract_refs(t)] if r), [])
-    if not refs:
+_ONE_POINT_THREE = re.compile(r"(?<![\d.,])[1-9]\d{0,2}\.\d{3}(?![\d.,])")         # 1.250 is 1250 to one reader and 1.25 to another
+
+
+_ALL_IN_BRACKETS = re.compile(r"\s*\([\d.,\s]+\)\s*")                                 # (1250) is a loss in accounts and 1250 in a sum
+
+
+def _limit_number(value):
+    try:
+        if isinstance(value, str):
+            value = None if _ONE_POINT_THREE.search(value) or _ALL_IN_BRACKETS.fullmatch(value) else _safe_sum(value)
+        if isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value):
+            return value
+    except (OverflowError, ValueError):
+        pass
+    return None
+
+
+def _breaks_limit(value, direction, bound):
+    """A hair over the limit may be what a script loses in a sum: a breach is more than a billionth."""
+    outside = value > bound if direction == "at most" else value < bound
+    return outside and abs(value - bound) > 1e-6 + 1e-9 * max(abs(value), abs(bound))
+
+
+def _limit_said(value):
+    return f"{float(f'{value:.12g}') if isinstance(value, float) and not value.is_integer() else value:,}".removesuffix(".0")
+
+
+def _limit_words(text):
+    return set(re.findall(r"[^\W\d_]+", text.casefold()))
+
+
+def _limit_page_words(page):
+    texts = _slide_texts(page)
+    texts += [cell.text for shape in page.slide.shapes if shape.has_table for cell in shape.table.iter_cells() if not cell.is_spanned]
+    return _limit_words(" ".join(texts))
+
+
+def _plain_figure(text):
+    """(number, what one step of its last digit is worth, is_pct) of a figure in a form that reads one way only: EUR 8.9m, 1,250, 12.5% or 9.4x.
+    None for any other: a remark about a figure that was misread costs more than a wrong figure that is missed."""
+    m = _PLAIN.fullmatch(str(text).strip())
+    if not m:
         return None
-    _, mant, mult, is_pct, _, _ = refs[0]
-    cleaned = _clean_scan(_joined(text) if not re.search(r"\d", str(text)) else text)
-    m = re.search(r"\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+\.\d+|\d+", _clean_scan(text)) or re.search(r"\d+(?:\.\d+)?", cleaned.replace(",", ""))
-    dec = len((m.group() if m else str(mant)).replace(",", "").partition(".")[2])
-    aa = _amounts_of(text)
-    signed = -mant if isinstance(aa, list) and aa and aa[0][0] < 0 else mant
-    return signed, dec, mult, is_pct
+    whole, _, behind = m["num"].replace(",", "").partition(".")
+    step = 10.0 ** -len(behind) if behind else 10.0 ** (len(whole) - len(whole.rstrip("0") or "0"))          # 1,200 may be 1,180 rounded
+    return float(m["num"].replace(",", "")), step, m["unit"] == "%"
 
 
-def _sum_fits(text, got):
-    shown = _shown(text)
+def _sum_differs(text, got):
+    """True when a plain figure cannot be its sum: not in thousands, millions, cents or percent either, and not rounded up or down."""
+    shown = _plain_figure(text)
     if not shown:
-        return True
-    signed, dec, mult, is_pct = shown
-    cands = [got, got * 100.0, got / 100.0]
-    for p in (1e3, 1e6, 1e9):
-        cands += [got * p, got / p, got * p * 100.0, got / p * 100.0]
-    if mult and mult != 1:
-        cands += [got / mult, got * mult]
-    return any(round(c, dec) == round(signed, dec) for c in cands)
-
-
-def _sum_said(text, got):
-    """The sum written as the figure is written: same decimals, same percent or scale."""
-    shown = _shown(text)
-    if not shown:
-        return f"{got:g}"
-    signed, dec, mult, is_pct = shown
-    cands = [got, got * 100.0, got / 100.0]
-    for p in (1e3, 1e6, 1e9):
-        cands += [got * p, got / p]
-    if mult and mult != 1:
-        cands += [got / mult, got * mult]
-    best = min(cands, key=lambda c: abs(c - signed))
-    body = f"{best:.{dec}f}"
-    if is_pct or "%" in str(text):
-        return body + "%"
-    return re.sub(r"[-−]?\d[\d.,]*", body, str(text), count=1)
+        return False
+    number, step, _ = shown
+    return not any(abs(abs(got) * 1000.0 ** k * h - number) <= step * (1 + 1e-9) for k in range(-4, 5) for h in (1.0, 100.0, 0.01))
 
 
 def _looked_up(text):
@@ -702,11 +839,11 @@ def _blob_nums(blob):
 
 def _found_in(text, nums):
     """Same digits at the precision shown, whatever the unit, sign, thousands or percent. nums: from _blob_nums()."""
-    shown = _shown(text)
+    shown = _plain_figure(text)
     if not shown:
         return True
-    signed, dec, _, is_pct = shown
-    half = 0.5000001 * 10 ** -dec
+    signed, step, is_pct = shown
+    half = 0.5000001 * min(step, 1.0)
     for by in (k * h for k in (1.0, 1e3, 1e6, 1e9, 1e-3, 1e-6, 1e-9) for h in ((1.0, 100.0, 0.01) if is_pct else (1.0,))):
         i = bisect.bisect_left(nums, (abs(signed) - half) / by)
         if i < len(nums) and nums[i] <= (abs(signed) + half) / by:
@@ -715,36 +852,75 @@ def _found_in(text, nums):
 
 
 def _read_one(path):
-    """The text of one material file, or None when it is missing or cannot be read."""
+    """(text or None, reason the file cannot be checked in full)."""
     from pathlib import Path
-    p = Path(path)
-    p = p if p.is_absolute() else Path.cwd() / p
     try:
-        if not p.is_file() or p.stat().st_size > _FILE_MAX:
-            return None
+        p = Path(path)
+        if not p.is_file():
+            return None, ""
+        if p.stat().st_size > _FILE_MAX:
+            return None, "large"
         suf = p.suffix.lower()
         if suf in _TEXT_FILE or suf == "":
-            return p.read_text(encoding="utf-8", errors="replace")
-        if suf == ".xlsx":
+            with p.open(encoding="utf-8", errors="replace") as f:
+                text = f.read(_FILE_MAX + 1)
+        elif suf == ".xlsx":
+            from contextlib import closing
             import openpyxl
-            wb = openpyxl.load_workbook(p, data_only=True, read_only=True)
-            try:
-                lines, size = [], 0
-                for row in (r for ws in wb.worksheets for r in ws.iter_rows(values_only=True)):
-                    lines.append(" ".join("" if c is None else str(c) for c in row))
-                    size += len(lines[-1]) + 1
-                    if size > _FILE_MAX + 1:                    # a cell in the last corner of a sheet makes it endless
-                        break
-                return "\n".join(lines)
-            finally:
-                wb.close()
-        if suf == ".docx":
+
+            def rows(data_only):
+                wb = openpyxl.load_workbook(p, data_only=data_only, read_only=True)
+                try:
+                    left = 1_500_000
+                    for ws in wb.worksheets:
+                        ws.reset_dimensions()                   # count the area reached by actual rows
+                        width, cells = 1, 0
+                        for n, row in enumerate(ws.iter_rows(), 1):
+                            width = max(width, len(row))
+                            cells = n * width
+                            if cells > left:
+                                yield None
+                                return
+                            yield row
+                        left -= cells
+                finally:
+                    wb.close()
+
+            lines, size, blanks = [], 0, bytearray()
+            with closing(rows(True)) as stream:
+                for row in stream:
+                    if row is None:
+                        return None, "large"
+                    size += bool(lines) + max(0, len(row) - 1)
+                    if size > _FILE_MAX:
+                        return None, "large"
+                    cells = []
+                    for c in row:
+                        blanks.append(c.value is None and c.data_type == "n")       # an empty text is a stored result
+                        s = "" if c.value is None else str(c.value)
+                        size += len(s)
+                        if size > _FILE_MAX:
+                            return None, "large"
+                        cells.append(s)
+                    lines.append(" ".join(cells))
+            text = "\n".join(lines)
+            if 1 in blanks:
+                at = 0
+                with closing(rows(False)) as stream:
+                    for row in stream:
+                        if row is None:
+                            return None, "large"
+                        end = at + len(row)
+                        if any(was_blank and c.data_type == "f" for c, was_blank in zip(row, blanks[at:end])):
+                            return text, "formulas"
+                        at = end
+        elif suf == ".docx":
             from docx import Document
             doc = Document(str(p))
             bits = [para.text for para in doc.paragraphs]
             bits += [c.text for t in doc.tables for row in t.rows for c in row.cells]
-            return "\n".join(bits)
-        if suf == ".pptx":
+            text = "\n".join(bits)
+        elif suf == ".pptx":
             from pptx import Presentation
             bits = []
             for sl in Presentation(str(p)).slides:
@@ -753,37 +929,50 @@ def _read_one(path):
                         bits.append(sh.text_frame.text or "")
                     if getattr(sh, "has_table", False) and sh.has_table:
                         bits += [c.text for row in sh.table.rows for c in row.cells]
-            return "\n".join(bits)
-        if suf == ".pdf":
+            text = "\n".join(bits)
+        elif suf == ".pdf":
             import pypdfium2 as pdfium
             doc = pdfium.PdfDocument(str(p))
             try:
-                return "\n".join((pg.get_textpage().get_text_range() or "") for pg in doc)
+                text = "\n".join((pg.get_textpage().get_text_range() or "") for pg in doc)
             finally:
                 doc.close()
+        else:
+            return None, ""
+        return (None, "large") if len(text) > _FILE_MAX else (text, "")
     except Exception:
-        return None
-    return None
+        return None, ""
 
 
 def _read_given(files, extra=""):
     """(all the material as one text, lines about files that could not be read)."""
-    bits, bad = [], []
+    bits, bad, size, over = [], [], 0, ""
     bad += [f"only the first {_FILE_CAP} files are read, so no figure is called unknown"] * (len(files) > _FILE_CAP)
     for name in list(files)[:_FILE_CAP]:
-        got = _read_one(name)
-        if len(got or "") <= _FILE_MAX and not (got or "").strip():      # a scan without text holds figures nobody can look up either
+        if size == _FILE_MAX:
+            over = "the files hold"
+            break
+        got, reason = _read_one(name)
+        new_size = size + len(got or "") + bool(bits)
+        if reason == "large" or new_size > _FILE_MAX:
+            over = "the files hold"
+            break
+        if reason == "formulas":
+            bad.append(f"{name} holds formulas without stored results, so no figure is called unknown")
+        elif not (got or "").strip():                           # a scan without text can hold figures too
             bad.append(f"{name} is missing or cannot be read, so no figure is called unknown")
-        else:
+            continue
+        if got:
             bits.append(got)
-            if sum(map(len, bits)) > _FILE_MAX:                 # more than is looked through: the rest need not be read
-                break
+            size = new_size
     if extra:
-        bits.append(extra)
-    text = "\n".join(bits)
-    if len(text) > _FILE_MAX:                                   # files that are fine alone can take minutes together
-        bad.append("the files hold more than can be looked through, so no figure is called unknown")
-    return text, bad
+        if size + len(extra) + bool(bits) > _FILE_MAX:
+            over = over or ("the material holds" if bits else "the text you gave holds")
+        else:
+            bits.append(extra)
+    if over:
+        bad.append(f"{over} more than can be looked through, so no figure is called unknown")
+    return "\n".join(bits), bad
 
 
 _AMOUNT = re.compile(r"\d\s?%|[$€£¥]\s?\d|\b(?:EUR|USD|GBP|EGP|AED|SAR|OMR|KWD|QAR|CHF)\s?\d")      # IPv6 and ISO 27001 are names
@@ -801,6 +990,10 @@ class Part:
     def __init__(self, what, slot, shapes, high, put, most=None, flex=False):
         self.what, self.slot, self.shapes, self.high, self.put, self.most, self.flex = what, slot, shapes, high, put, most or high, flex
         self.y, self.h = slot.y, slot.h if flex else high(0)
+        self.table = False
+
+    def table_args(self, table_step):
+        return (table_step,) if self.table and table_step is not None else ()
 
     def stay(self, step, slots):
         """Drawn where the script put it, with no air between its lines, and a chart no further than to what stands below."""
@@ -864,16 +1057,26 @@ class Tree:
     def _reach(self):
         return max(p.slot.y + p.drawn().h for p in self.parts) - min(p.slot.y for p in self.parts)
 
-    def high(self, step):
-        return self._reach() if self.way == "clash" else self.parts[0].high(step) if self.way == "one" else self._sum([k.high(step) for k in self.kids])
+    def high(self, step, table_step=None):
+        if self.way == "clash":
+            return self._reach() if table_step is None else math.inf       # overlapping parts stay where the script put them
+        if self.way == "one":
+            p = self.parts[0]
+            return p.high(step, *p.table_args(table_step))
+        return self._sum([k.high(step, table_step) for k in self.kids])
 
-    def most(self, step):
-        return self._reach() if self.way == "clash" else max(self.high(step), self.parts[0].most(step)) if self.way == "one" else self._sum([k.most(step) for k in self.kids])
+    def most(self, step, table_step=None):
+        if self.way == "clash":
+            return self._reach()
+        if self.way == "one":
+            p = self.parts[0]
+            return max(self.high(step, table_step), p.most(step, *p.table_args(table_step)))
+        return self._sum([k.most(step, table_step) for k in self.kids])
 
     def flex(self):
         return any(p.flex for p in self.parts)
 
-    def put(self, step, y, h):
+    def put(self, step, y, h, table_step=None):
         """Lays the parts out in this height. Returns the height they cover."""
         if self.way == "clash":
             for p in self.parts:
@@ -881,11 +1084,11 @@ class Tree:
             return max(p.y + p.h for p in self.parts) - y
         if self.way == "one":
             p = self.parts[0]
-            p.y, p.h = y, p.put(step, y, h)
+            p.y, p.h = y, p.put(step, y, h, *p.table_args(table_step))
             return p.h
         if self.way == "side":
-            return max(k.put(step, y, h) for k in self.kids)
-        each, most = [k.high(step) for k in self.kids], [k.most(step) for k in self.kids]
+            return max(k.put(step, y, h, table_step) for k in self.kids)
+        each, most = [k.high(step, table_step) for k in self.kids], [k.most(step, table_step) for k in self.kids]
         for takes in ([k.flex() for k in self.kids], [True] * len(self.kids)):          # charts first, then rows and lines get air
             for _ in range(4):
                 left = h - self._sum(each)
@@ -897,7 +1100,7 @@ class Tree:
         gap = GAP + max(0.0, min(GAP, (h - self._sum(each)) / max(1, len(each) - 1)))
         at = y
         for k, e in zip(self.kids, each):
-            at += k.put(step, at, e) + gap
+            at += k.put(step, at, e, table_step) + gap
         return at - gap - y
 
     def sides(self):
@@ -977,20 +1180,27 @@ class Page:
             longest = max(self.parts, key=lambda p: 0 if p.flex else p.high(step))
             self.fault(f"the page holds {over:.1f} inches more than fits: shorten {longest.what} by about {math.ceil(over / (MIN * 1.2 / 72))} lines, "
                        "or move a part to a page of its own")
-        self.air = {}
-        used = tree.put(step, room.y, min(room.h, tree.most(step)))
-        for body, size, _ in self.air.values():                                     # points stand equally far apart on the whole page
-            _type(body, size, min(space for *_, space in self.air.values()))
+        table_step = None
+        if step and over <= 0 and any(p.table for p in self.parts):
+            table_step = next((s for s in range(step) if tree.high(step, s) <= room.h), None)
+        for grown in dict.fromkeys((table_step, None)):                              # a larger table must not leave the words beside it short
+            self.air = {}
+            used = tree.put(step, room.y, min(room.h, tree.most(step, grown)), grown)
+            for body, size, _ in self.air.values():                                 # points stand equally far apart on the whole page
+                _type(body, size, min(space for *_, space in self.air.values()))
+            short = []
+            for side in tree.sides():
+                ends = [max(p.y + p.h for p in k.parts) - min(p.y for p in k.parts) for k in side.kids]
+                short += [(k, e / max(ends)) for k, e in zip(side.kids, ends) if max(ends) > 2.6 and e < 0.3 * max(ends)]          # three short points beside a chart are a good page
+            if not short:
+                break
         self.empty = 1 - used / room.h
         whole = {"timeline", "compare"} & {k for k, _, _ in self.made}                 # three dates or one choice can be all there is to show
         if not whole and used < (0.5 if W > H else 0.72) * room.h:
             self.fault("the lower part of the page is empty: add the chart or table that proves the title, or join this page with another; more words are no cure")
-        for side in tree.sides():
-            ends = [max(p.y + p.h for p in k.parts) - min(p.y for p in k.parts) for k in side.kids]
-            for k, e in zip(side.kids, ends):
-                if max(ends) > 2.6 and e < 0.3 * max(ends):             # three short points beside a chart are a good page
-                    self.fault(f"{k.parts[0].what} fills only {e / max(ends):.0%} of the height beside it: say what caused the figures and what follows, "
-                               "or give the chart the whole width")
+        for k, part in short:
+            self.fault(f"{k.parts[0].what} fills only {part:.0%} of the height beside it: say what caused the figures and what follows, "
+                       "or give the chart the whole width")
 
     # ---------------------------------------------------------------------------------------------------- words
     def _text(self, box, paras, size, color=INK, bold=False, bullet=False, align=None, anchor=MSO_ANCHOR.TOP, name="Text", space=8):
@@ -1316,30 +1526,36 @@ class Page:
                 _rule(cell, "a:lnB", 12700 if not i else 6350, "tx1" if not i else "accent3") if not last else None
                 _rule(cell, "a:lnT", 12700, "tx1") if last else None
 
-        def high(step):
-            return top(step) + sum(heights(step))
+        def high(step, table_step=None):
+            return top(step) + sum(heights(step if table_step is None else table_step))
 
-        def put(step, y, h):
-            hs = heights(step)
+        def put(step, y, h, table_step=None):
+            table_step = step if table_step is None else table_step
+            hs = heights(table_step)
             more = max(1.0, min(TALL, (h - top(step) - hs[0]) / max(0.1, sum(hs[1:]))))
             hs = [x * (more if i else 1) for i, x in enumerate(hs)]
             for c in range(nc):
-                t.columns[c].width = Inches(cols[step][c])
+                t.columns[c].width = Inches(cols[table_step][c])
             for i, x in enumerate(hs):
                 t.rows[i].height = Inches(x)
                 for c in range(nc):
                     par = t.cell(i, c).text_frame.paragraphs[0]
                     for run in par.runs:
-                        run.font.size = Pt(sizes[step])
+                        run.font.size = Pt(sizes[table_step])
                         if not run.text:
                             par._p.remove(run._r)                               # LibreOffice gives a run without words 18 points
                     for end in par._p.findall(qn("a:endParaRPr")):              # an empty cell is as high as its size of type
                         par._p.remove(end)
-                    etree.SubElement(par._p, qn("a:endParaRPr")).set("sz", str(sizes[step] * 100))
+                    etree.SubElement(par._p, qn("a:endParaRPr")).set("sz", str(sizes[table_step] * 100))
             head_at(step, y)
             _down([gf], y + top(step), sum(hs))
             return top(step) + sum(hs)
-        self._add("the table" + f" {(title or rows[0][0])[:40]!r}" * bool(title or rows[0][0]), box, [*heads, gf], high, put, lambda step: top(step) + TALL * sum(heights(step)) - (TALL - 1) * heights(step)[0])
+
+        def most(step, table_step=None):
+            hs = heights(step if table_step is None else table_step)
+            return top(step) + TALL * sum(hs) - (TALL - 1) * hs[0]
+        self._add("the table" + f" {(title or rows[0][0])[:40]!r}" * bool(title or rows[0][0]), box, [*heads, gf], high, put, most)
+        self.parts[-1].table = True
 
     # --------------------------------------------------------------------------------------------------- charts
     def bars(self, box, names, series, title="", fmt="", highlight=None, stacked=False, across=False):
@@ -1808,6 +2024,9 @@ def _rule(cell, tag, width, color):
 
 # --------------------------------------------------------------------------------------------------- figure checks
 _CUR_CODES = r"EUR|USD|GBP|EGP|SEK|NOK|DKK|CHF|AUD|CAD|JPY|CNY|RMB|SAR|AED|INR|ZAR|PLN|BRL|MXN|SGD|HKD|NZD|KRW|TRY|QAR|KWD|BHD|OMR|MAD"
+_PLAIN = re.compile(r"[-\u2212]?(?:(?:[$€£¥]|(?:" + _CUR_CODES + r")\s?)-?)?(?P<num>[0-9]{1,3}(?:,[0-9]{3})+(?:\.[0-9]{1,2})?|[0-9]{1,12}(?:\.[0-9]{1,6})?)"
+                    r"(?P<unit>%|x|\s?(?:k|m|mn|bn|thousand|million|billion))?(?:\s(?:" + _CUR_CODES + r"))?")
+
 _CUR_PRE = r"(?:(?:US|AU|CA|NZ|HK|SG|A|C)\$|[$€£¥]|(?:" + _CUR_CODES + r")(?=[^\S\n\v]*[-+]?\d))"
 _CUR_POST = r"(?:[^\S\n\v]+(?:" + _CUR_CODES + r")\b(?![^\S\n\v]*[-+]?\d))"          # not the one in front of the next amount
 _SCALE_PAT = r"(?i:thousand|million|billion|crore|lakh|mn|mm|bn|k|m)\b"
@@ -1934,7 +2153,7 @@ def _clean_scan(text):
     return re.sub(r"(?<![\d,.])(\d{1,3}),(\d{1,2})(?![\d,])", r"\1.\2", s)      # 8,9 with a decimal comma
 
 
-_THOUSANDS = [re.compile(r"(?<![\w.,'’])\d{1,3}(?:" + sep + r"\d{3})+(?!\d|[.,]\d{3})") for sep in (" ", r"\.", "['’]")]
+_THOUSANDS = [re.compile(r"(?<![\w.,'’])(?!0)\d{1,3}(?:" + sep + r"\d{3})+(?!\d|[.,]\d{3})") for sep in (" ", r"\.", "['’]")]
 _THOUSANDS.append(re.compile(r"(?<![\w.,])\d{1,2}(?:,\d\d)+,\d{3}(?![\d,])"))          # lakh and crore
 _SCALE_WORDS = [(re.compile(r"(?i)(?<=\d)\s*(?:" + words + r")(?!\w)\.?"), " " + scale) for scale, words in (
     ("million", "millions|millionen|mio|mln|مليون|ملايين"), ("billion", "billions|milliarden|milliards?|mrd|مليار|مليارات"), ("thousand", "tausend|tsd|mille|ألف|الف|آلاف"),
@@ -2156,22 +2375,49 @@ def _matches_any(amt, refs):
 _CAVEAT = re.compile(r"\b(?:not included|does not include|excluding|excludes|excluded|assumes|assumed|assumption|"
                      r"estimate|estimated|unaudited|provisional|before tax)\b", re.I)
 _FILE_SOURCE = re.compile(r"[\w.-]+\.(?:md|xlsx|xls|csv|pdf|docx?|pptx?|txt|json)", re.I)
-_OTHER_UNIT = re.compile(r"(?i)\b(?:tonnes?|tons?|users?|units?|kwh|km|people|staff|shops?|persons?|kg|mw|gw)\b")
-_CUR_ANY = re.compile(r"(?:[$€£¥]|\b(?:" + _CUR_CODES + r")\b)", re.I)
+_MONEY = r"(?:costs?|spend(?:ing)?|rents?|revenues?|turnover|sales|profits?|ebitda|budgets?|loans?|debts?|cash|prices?|fees?|wages|salaries)"
+_MONEY_WORD = re.compile(r"\b" + _MONEY + r"\b", re.I)
+_AFTER_MONEY = re.compile(r"\s*(?:$|[.,;:)]|(?:in|a|per|by|from|to|for|and|or|than|on|this|last|below|under|over|above|less|more|net|gross|operating|total|staff|" + _MONEY + r")\b)", re.I)
+_CUR_WORDS = "TRY|MAD|ALL|TOP"                                 # codes that are words in capitals too: only beside an amount
+_CUR_NAMED = re.compile(r"[$€£¥]|\b(?!(?:" + _CUR_WORDS + r")\b)(?:" + _CUR_CODES + r")\b|"
+                        r"\b(?i:euros?|dollars?|pounds?|francs?|dirhams?|riyals?|dinars?|liras?|yen|yuan|rupees?)\b|"
+                        r"\b(?:" + _CUR_WORDS + r")(?=[ \t]*\(?[ \t]*[-+]?[ \t]*\d)|"
+                        r"(?<![\w.,])\d[\d.,]*(?:[ \t]*" + _SCALE_PAT + r")?\)?[ \t]*(?:" + _CUR_WORDS + r")\b")
 
 
 def _chart_says_nothing_new(page):
     """A bars chart of one or two bars, or whose every value already stands in a table or the headline figures."""
-    shown = _table_and_headline_refs(page)
-    wide = any(kind == "table" and sorted((len(given["rows"]), max(map(len, given["rows"])))) >= [4, 5] for kind, _, given in page.made)
-    for kind, _, given in page.made:
-        if kind != "bars":
-            continue
+    charts = [given for kind, _, given in page.made if kind == "bars"]
+    if not charts:
+        return False
+    rank = re.compile(r"(?:#|rank(?:ing)?|position|place)\.?", re.I)
+    rank_series = {name for chart in charts for name in chart.get("series") or {} if rank.fullmatch(_plain(name).strip())}
+    tabled = copy.copy(page)
+    tabled.made, original, wide = [], [], False
+    for kind, box, given in page.made:
+        if kind == "numbers":
+            tabled.made.append((kind, box, given))
+            original.append((kind, box, given))
+        elif kind == "table":
+            rows = given.get("rows")
+            if not isinstance(rows, (list, tuple)) or not rows or not all(isinstance(row, (list, tuple, range)) for row in rows):
+                continue
+            wide |= sorted((len(rows), max(map(len, rows)))) >= [4, 5]
+            rank_cols = {i for i, cell in enumerate(rows[0]) if rank.fullmatch(_plain(cell).strip())}
+            kept = [[cell for i, cell in enumerate(row) if i not in rank_cols] for j, row in enumerate(rows)
+                    if not (j and row and rank.fullmatch(_plain(row[0]).strip()))]
+            tabled.made.append((kind, box, {**given, "rows": kept}))
+            original.append((kind, box, given))
+    shown = _table_and_headline_refs(tabled)
+    tabled.made = original
+    ranks_shown = _table_and_headline_refs(tabled) if rank_series else []
+    for given in charts:
         series, names = given.get("series") or {}, given.get("names") or []
         if len(series) == 1 and len(names) <= 2:
             return True
-        vals = [v for vs in series.values() for v in vs if v is not None]
-        if vals and shown and not (wide and len(series) == 1 and len(names) >= 4) and all(_chart_amount_shown(v, given.get("title") or "", shown) for v in vals):
+        vals = [(name, v) for name, vs in series.items() for v in vs if v is not None]
+        if vals and (shown or ranks_shown) and not (wide and len(series) == 1 and len(names) >= 4) and all(
+                _chart_amount_shown(v, given.get("title") or "", ranks_shown if name in rank_series else shown) for name, v in vals):
             return True
     return False
 
@@ -2258,20 +2504,54 @@ def _page_words(page):
 
 def _figure_told_thrice(page):
     """The first figure that the words of the page tell three times. Years, dates and counts below 10 stay out."""
+    following = re.compile(r"[ \t]+([^\W\d_]{2,})\b")
     bits = [page.slide.shapes.title.text_frame.text or ""] if page.slide.shapes.title else []
-    bits += _told(page, "text", "bullets", "callout", "numbers", "steps", "timeline")
+    bits += _told(page, "text", "bullets", "callout", "steps", "timeline")
+    for kind, _, given in page.made:
+        if kind == "numbers":
+            for item in given.get("items") or []:
+                bits += [" ".join(item[:2]), *item[2:]] if len(item) > 1 and following.match(" " + item[1]) else item
+    linking = set(("above about after also and are around as at before below between by during for from had has have in into is less more "
+                   "near of on only onto or over per than that the then to under was were will with without").split())
     seen = {}
     for bit in bits:
-        ways = [_extract_amounts(t) for t in _readings(bit)]
-        for raw, val, mant, mult, dec, is_pct, has_cur, has_scale, cur in max(ways, key=len, default=[]):
-            if not is_pct and not has_scale and not has_cur and abs(mant) < 10:
-                continue
-            if 1900 <= abs(val) <= 2100 and not has_cur and not has_scale and not is_pct:
-                continue
-            key = (round(val, 6), is_pct)
-            seen.setdefault(key, [raw, 0])
-            seen[key][1] += 1
-    hits = [(n, raw) for raw, n in seen.values() if n >= 3]
+        ways = []
+        for reading in reversed(_readings(_plain(bit))):
+            text, found = _mask_non_amounts(reading), []
+            for m in _AMT_RE.finditer(text):
+                if m["multx"]:
+                    continue
+                num, scale, is_pct = m["num"], (m["scale"] or "").lower(), bool(m["pct"])
+                val = float(num.replace(",", "")) * _SCALE_MULT.get(scale, 1.0)
+                if not math.isfinite(val):
+                    continue
+                raw, noun, after = m[0].strip().lstrip("+"), "", set()
+                if not (scale or is_pct or _cur_of(m)):
+                    if val < 10 or 1900 <= val <= 2100:
+                        continue
+                    words, at = [], m.end()
+                    while len(words) < 3 and (word := following.match(text, at)) and word[1].casefold() not in linking:
+                        words.append(word[1])
+                        at = word.end()
+                    if "," in num or val >= 1000 and words:      # long enough to be the same figure, unless the nouns differ
+                        after = {w.casefold() for w in words}
+                    elif words:
+                        noun = words[0].casefold()
+                        raw += " " + words[0]
+                        if m["sign3"] == "-":
+                            val = -val
+                    else:
+                        continue
+                found.append(((round(val, 6), is_pct, noun), raw, after))
+            ways.append(found)
+        for key, raw, after in max(ways, key=len, default=[]):
+            seen.setdefault(key, []).append((raw, after))
+    hits = []
+    for told in seen.values():
+        nouns = [w for _, after in told for w in after]
+        n = sum(not after for _, after in told) + max(map(nouns.count, nouns), default=0)
+        if n >= 3:
+            hits.append((n, told[0][0]))
     return max(hits)[1] if hits else ""
 
 
@@ -2339,7 +2619,7 @@ def _answer_comes_late(deck, pages):
     return (early[0].n, late) if late else None
 
 
-_WHEN = re.compile(r"\d|^(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)", re.I)
+_WHEN = re.compile(r"\d|\b" + _MONTHS + r"\b", re.I)
 
 
 def _measures_left_out(deck, pages):
@@ -2371,12 +2651,12 @@ def _measures_left_out(deck, pages):
 
 def _money_without_currency(pages):
     """The first slide with a money unit, when the deck never writes a currency and at least five such amounts stand."""
-    money, first, other, currency = 0, None, False, False
+    money, first = 0, None
     for p in pages:
         if p.slide._element.get("show") in ("0", "false"):
             continue
         bits = [p.slide.shapes.title.text_frame.text] if p.slide.shapes.title else []
-        bits += _told(p, "text", "bullets", "callout", "numbers", "steps", "timeline")
+        bits += _told(p, "text", "bullets", "callout", "steps", "timeline")
         for kind, _, given in p.made:
             if kind in ("bars", "line", "bridge"):
                 bits.append(given.get("title") or "")
@@ -2385,15 +2665,92 @@ def _money_without_currency(pages):
                 bits += [given.get("title") or "", *([str(c) for c in rows[0]] if rows else [])]
             elif kind == "compare":
                 bits += [given.get("title") or "", *(str(c) for row in given.get("rows") or [] for c in row)]
+            elif kind == "numbers":
+                for item in given.get("items") or []:
+                    bits += [" ".join(item[:2]), *item[2:]]
         for bit in bits:
-            text = str(bit)
-            if _CUR_ANY.search(text):
-                currency = True
-            refs = _extract_refs(_readings(text)[-1])
-            units = [r for r in refs if r[2] in (1e3, 1e6, 1e9)]
-            if units and _OTHER_UNIT.search(text):
-                other = True
-            elif units:
-                money += len(units)
-                first = first or p.n
-    return None if currency or other or money < 5 else first
+            text = _clean_scan(_readings(_plain(bit))[-1])
+            if _CUR_NAMED.search(text):
+                return None
+            text = _RANGE.sub(r"\1\3 to \2\3", text)
+            if not _MONEY_WORD.search(text):                     # 140k active users: only what the words call money is money
+                continue
+            for m in _AMT_RE.finditer(text):
+                if _SCALE_MULT.get((m["scale"] or "").lower()) in (1e3, 1e6, 1e9) and _AFTER_MONEY.match(text, m.end()):
+                    money += 1
+                    first = first or p.n
+    return first if money >= 5 else None
+
+
+def _advice_against_own_page(deck, pages):
+    """The first page that says an option other than the advice is the only one that works."""
+    from fractions import Fraction
+    from unicodedata import name as letter_name
+
+    names = list(deck.hues)
+    if len(names) < 2 or any(not isinstance(n, str) or not any(c.isalnum() for c in n)
+                             or any(c.isalpha() and not letter_name(c, "").startswith("LATIN ") for c in n) for n in names):
+        return None
+    labels = [_norm_fig_text(_plain(n)) for n in names]
+    keys = [n.casefold() for n in labels]
+    leading = {}
+    for i, key in enumerate(keys):
+        words = key.split()
+        for end in range(1, len(words) + 1):
+            leading.setdefault(" ".join(words[:end]), []).append(i)
+
+    figures = re.compile(_AMT_RE.pattern, re.I)
+    joined = re.compile(r"[-/\u2013\u2014]|\s+[-/\u2013\u2014]\s*\d|[.,]\d")
+
+    def amount(m):
+        if not m or m["multx"] or len(m["num"]) > 18 or joined.match(m.string, m.end()):
+            return None
+        sign = -1 if "-" in (m["sign1"], m["sign2"], m["sign3"]) else 1
+        scale = int(_SCALE_MULT.get((m["scale"] or "").lower(), 1))
+        return Fraction(m["num"].replace(",", "")) * sign * scale, bool(m["pct"]), _cur_of(m)
+
+    def same(a, b):
+        return a is not None and b is not None and a[:2] == b[:2] and bool(a[2]) == bool(b[2]) and _curs_agree(a[2], b[2])
+
+    amounts = [amount(found[0]) if len(found) == 1 else None for found in (list(figures.finditer(n)) for n in labels)]
+    advised = "|".join(re.escape(k) for k, owners in leading.items() if k == keys[0] or owners == [0])
+    mentions = re.compile(r"(?<![\w-])(?:" + advised + r")(?![\w-]|[.,]\d)")
+    concession = re.compile(r"\b(?:but|still|yet|because|although|even so)\b", re.I)
+    doubt = re.compile(r"[?\uff1f]|\b(?:if|unless|whether|assuming|provided|as long as|no|not|never|none|nothing|"
+                       r"previously|formerly|yesterday|or so|last (?:day|week|month|quarter|year|season|time)|"
+                       r"(?:days?|weeks?|months?|quarters?|years?) ago)\b|n['’]t\b", re.I)
+    subject = re.compile(r"(?:(?P<scope>(?:across|among|at|by|during|for|from|in|on|under|with|within) (?:[^,?!;:]|(?<=\d),(?=\d))+), )?"
+                         r"(?:only (?P<first>.+)|(?P<own>.+) (?:alone|is the only (?:one|option|price) that))", re.I)
+    # "Fit" by itself can also be past tense.
+    predicate = re.compile(r"(?<= )(?:fits|works?|pass(?:es)?|holds?|stays? within|keeps? to|meets?|is (?:within|possible|allowed|affordable))\b(?![-'’])", re.I)
+    whole = re.compile(r"^(?:across|among|for|in) (?:all|every)\b", re.I)
+    part = re.compile(r"^[A-Z]|(?i:\b(?:across|among|at|by|during|for|from|in|on|over|through|until|with)\b)")
+
+    for p in pages:
+        bits = [deck._story_title(p)] + _told(p, "text", "bullets", "callout", "numbers", "steps", "timeline")
+        sentences = [_norm_fig_text(s) for bit in bits for s in re.split(r"(?<=[.!?])\s+|[\n\v]+", _plain(bit)) if s.strip()]
+        explained = {i for i, s in enumerate(sentences) if concession.search(s) and
+                     (mentions.search(s.casefold()) or any(same(amount(m), amounts[0]) for m in figures.finditer(s)))}
+        for i, s in enumerate(sentences):
+            if doubt.search(s):
+                continue
+            for verb in reversed(list(predicate.finditer(s))):
+                m = subject.fullmatch(s[:verb.start()].rstrip())
+                if not m:
+                    continue
+                label = (m["first"] or m["own"]).strip()
+                key = label.casefold()
+                hits = [j for j, name in enumerate(keys) if key == name]
+                if not hits:
+                    value = amount(figures.fullmatch(label))
+                    owners = leading.get(key, ())
+                    hits = [j for j, a in enumerate(amounts) if j in owners or same(a, value)]
+                if not hits:
+                    continue
+                scope = m["scope"]
+                scoped = (scope and not whole.match(scope)) or part.search(s[verb.end():].lstrip())
+                if len(hits) == 1 and hits[0] != 0 and not (scoped and explained - {i}):
+                    return p.n, (f'this page says only "{names[hits[0]]}" qualifies, and the advice is "{names[0]}": '
+                                 "change the advice or say on the same page why the advice stands")
+                break
+    return None
