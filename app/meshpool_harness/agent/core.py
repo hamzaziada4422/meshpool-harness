@@ -7335,7 +7335,8 @@ class Agent(GuardsMixin, ReviewLoopMixin, FinishFaultsMixin):
         lk = getattr(self, "last_look", None)              # the page or file was looked at (agent/look.py)
         if lk and lk.get("turn") == getattr(self, "_turn_no", 0):
             seen = lk["line"].split(":", 1)[-1].strip().rstrip(".")
-            check = seen if not after else check + "; " + seen
+            said = check.startswith(("nothing was run", "meshpool's own check passed"))      # nothing else gives way: a fault stays
+            check = seen if said and not after else check + "; " + seen
         rv = getattr(self, "last_review", None)
         if rv and rv.get("turn") == getattr(self, "_turn_no", 0):
             from meshpool_harness.agent import grader as GR
