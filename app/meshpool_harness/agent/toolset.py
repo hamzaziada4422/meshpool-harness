@@ -341,15 +341,21 @@ def _asked_back(messages) -> bool:
 _STEER = "[Added by the user while you were working]"       # Agent.send puts it on what is added in a running turn
 
 
+def _files_of(message) -> list[list[str]]:
+    """The files of one message of the person, a list for each line that names them and one for each name in the words, the last first."""
+    from meshpool_harness import office_intent as OI
+    own = _own_words(message)
+    return [*MF.lists(own), *([n] for n in OI._FILE.findall(MF.without_note(own)))][::-1]
+
+
 def deck_sent(messages) -> str:
     """The deck in the person's earlier messages, PowerPoint or slides in PDF, the newest first; "" for none. A PDF that is
     there and is a contract or a report is not one."""
     from meshpool_harness import office_intent as OI
     for m in reversed([x for x in messages or [] if isinstance(x, dict) and x.get("role") == "user"]):
-        own = _own_words(m)
-        for line in reversed([x.split(": ", 1)[1] for x in _ATTACHED.findall(own)] + OI._FILE.findall(_ATTACHED.sub("", own))):
-            if OI._SENT_DECK.search(line) and not OI._report(line, ""):
-                return line
+        for names in _files_of(m):
+            if (deck := OI.sent_deck(names)) and not OI._report(names, ""):
+                return deck
     return ""
 
 
@@ -357,11 +363,10 @@ def pdf_sent(messages) -> str:
     """The PDF in the person's earlier messages, when it is the newest file they sent; "" for none."""
     from meshpool_harness import office_intent as OI
     for m in reversed([x for x in messages or [] if isinstance(x, dict) and x.get("role") == "user"]):
-        own = _own_words(m)
-        for line in reversed([x.split(": ", 1)[1] for x in _ATTACHED.findall(own)] + OI._FILE.findall(_ATTACHED.sub("", own))):
-            if re.search(r"\.pdf(?!\w)", line, re.I):
-                return line
-            if OI._OTHER_FILE.search(line):
+        for names in _files_of(m):
+            if pdf := next((n for n in names if n.lower().endswith(".pdf")), ""):
+                return pdf
+            if any(OI._OTHER_FILE.search(n[-6:]) for n in names):
                 return ""
     return ""
 

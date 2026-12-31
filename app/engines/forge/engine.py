@@ -314,8 +314,9 @@ def brand_from(task: str, files: list[str] | None = None) -> tuple[dict, dict | 
 
 def _own_words(task: str) -> str:
     from engines.forge import units as UN
+    from meshpool_harness.ui import message_files as MF
     words = UN.split_user_words(task)[1] or UN.user_words()
-    return re.sub(r"(?m)^Attached files.*$", " ", words)       # a file called "navy.pptx" is not a colour
+    return MF.without_note(words)       # a file called "navy.pptx" is not a colour
 
 
 def _said(asked: dict, own: str) -> dict | None:
@@ -2209,7 +2210,8 @@ def solve(task: str, *, workdir: str, task_id: str, client=None, files: list[str
     # an open brief (audience, density, length, look) gets the recommended answers (engines/forge/brief.py)
     n = (options or {}).get("slides")                           # an explicit slides field wins over the wording
     if not n and words:                                         # ...and so does a count in the user's latest message
-        n = slide_count(re.sub(r"(?m)^Attached files \(in .+$", " ", _UN.latest_of(words)))   # ("one slide", "3 slides"), over the agent's wording
+        from meshpool_harness.ui import message_files as MF
+        n = slide_count(MF.without_note(_UN.latest_of(words)))   # ("one slide", "3 slides"), over the agent's wording
         if not n:                                               # ...then the brief they attached: "2-page presentation"
             from engines.forge.brief import of_brief
             from engines.review.asks import beside

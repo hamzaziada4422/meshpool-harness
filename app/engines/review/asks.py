@@ -16,6 +16,8 @@ import re
 from dataclasses import dataclass
 from pathlib import Path
 
+from meshpool_harness.ui import message_files as MF
+
 SEP = "\u200b"
 _ONES = "one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty".split()
 _WORD = {w: i for i, w in enumerate(_ONES, 1)}
@@ -129,22 +131,19 @@ def _sections(text: str) -> dict[str, list[str]]:
     return out
 
 
-_ATTACHED = re.compile(r"(?m)^Attached files \(in [^)\n]*\): (.+)$")
 _TEXT = {".docx", ".pdf", ".md", ".txt", ".pptx"}
 _KEPT: dict = {}
 
 
 def attached(words: str, root=None) -> list[Path]:
     out: list[Path] = []
-    for line in _ATTACHED.findall(str(words or "")):
-        for name in re.findall(r"(?:^|, )(.+?\.\w{2,5})(?=, |$)", line.strip()):
-            p = Path(name)
-            p = p if p.is_absolute() else Path(root or ".") / p
-            try:
-                if p.suffix.lower() in _TEXT and p.is_file() and p not in out:
-                    out.append(p)
-            except OSError:
-                pass
+    for name in MF.paths(words, root):
+        p = Path(root or ".") / name
+        try:
+            if p.suffix.lower() in _TEXT and p.is_file() and p not in out:
+                out.append(p)
+        except (OSError, ValueError):
+            pass
     return out
 
 
@@ -171,7 +170,7 @@ def _messages(words: str) -> list[str]:
     """The person's messages, the latest first, without the lines that name their files and without meshpool's hidden notes."""
     w = str(words or "")
     parts = w[len("Latest message:\n"):].split("\n\nEarlier messages:\n", 1) if w.startswith("Latest message:\n") else [w]
-    return [_ATTACHED.sub(" ", x.split("\n\n" + SEP)[0]).strip() for x in parts]
+    return [MF.without_note(x.split("\n\n" + SEP)[0]).strip() for x in parts]
 
 
 def briefs(words: str, root=None, files=None) -> list[tuple[str, str]]:

@@ -14,6 +14,8 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
+from meshpool_harness.ui import message_files as MF
+
 SEP = "\n\n​"                  # notes only the model sees follow this (pace.SEP)
 
 # A file named in the message: "report.docx" is a file, not a request for a report.
@@ -493,7 +495,6 @@ _ALMOST = {"slide": ("slide", "slides"), "page": ("page", "pages"), "add": ("add
 _REAL = {"side", "sides", "slice", "slices", "slicer", "slime", "glide", "glides", "slider", "sliders", "sliced", "bride", "pride", "guide", "slit", "slip", "sled", "solid", "ideas",
          "asides", "aside", "inset", "insets", "invert", "inserts", "inserted", "dad", "and", "dada", "other", "others", "mother", "bother", "idle", "sidle", "elide", "deals", "leads", "ideal",
          "paige", "pager", "pagers", "paged", "gape", "gapes", "pare", "pace", "paces"}
-_LINES = re.compile(r"(?m)^(?:Attached files \(in [^)\n]*\): |The user's own files? (?:is|are) at: ).*$")
 _SENT_DECK = re.compile(r"\.(?:pptx?|pptm|potx|pdf)(?![\w])", re.I)
 _THIS_DECK = re.compile(r"\b(?:the|this|that|my|our|same) (?:[\w-]+ )?(?:deck|presentation|slides|slideshow|power ?point)\b|\b(?:la|cette|ma|notre) pr[eé]sentation\b|"
                         r"(?<!\w)(?:هذا |هذه |هاد |نفس )?(?:ال|لل|بال|عال)(?:عرض|بريزنتيشن|برزنتيشن|بوربوينت|شرائح|شرايح|ديك)(?!\w)", re.I)
@@ -527,7 +528,7 @@ def new_slides(text: str) -> bool:
     """The words ask for slides that are not there yet, whatever deck they are for: "can you add one more slide on
     pricing", "new slide: pricing", "أضف شريحة عن التسعير", "ajoute une diapositive". Not a change to a slide that is
     there ("make the pricing slide shorter", "add a chart to slide 3"), a question, or "don't add a slide"."""
-    t = _spelled(_FILE.sub(" ", _letters(_LINES.sub("", str(text or "").split(SEP)[0])[:6000])))
+    t = _spelled(_FILE.sub(" ", _letters(MF.without_note(str(text or "").split(SEP)[0])[:6000])))
     if not re.search(r"slide|diapo|planche|transparent|شريح|شراي?ئ?ح|سلايد", t):
         return False
     t = _ADD_NOT.sub(" ", t)
@@ -537,10 +538,14 @@ def new_slides(text: str) -> bool:
     return False
 
 
-def _report(line: str, asked: str) -> bool:
-    """All the files on this line are PDFs that are there, and none of them is slides: a contract, a report."""
+def sent_deck(names: list) -> str:
+    """The first of these files that can be a deck: PowerPoint, or a PDF; "" for none."""
+    return next((n for n in names if _SENT_DECK.search(n[-6:])), "")
+
+
+def _report(names: list, asked: str) -> bool:
+    """The decks among these files are PDFs that are there, and none of them is slides: a contract, a report."""
     from meshpool_harness import pdf_kind
-    names = [n.strip() for n in re.split(r", (?=/|~|[A-Za-z]:\\|[^,]*\.\w{2,5}(?:,|$))", line)]
     decks = [n for n in names if _SENT_DECK.search(n[-6:])]
     if not decks or any(not n.lower().endswith(".pdf") for n in decks):
         return False
@@ -554,13 +559,12 @@ def adds_slides(text: str, deck="") -> bool:
     15 Dec 2026: "update this add a slide showing how meshpool is better than github copilot" with meshpool-deck.pptx
     attached got no deck tools, and the agent spent 13 minutes and three rebuilds finding a way to run the engine by hand."""
     full = str(text or "").split(SEP)[0]
-    own = _LINES.sub("", full)
+    own = MF.without_note(full)
     if not new_slides(own) or code_first(own):
         return False
     if deck or _THIS_DECK.search(_letters(own)):
         return True
-    sent = [m.group(0).split(": ", 1)[1] for m in _LINES.finditer(full)]
-    return bool(_SENT_DECK.search(own)) or any(_SENT_DECK.search(x) and not _report(x, own) for x in sent)
+    return bool(_SENT_DECK.search(own)) or any(sent_deck(names) and not _report(names, own) for names in MF.lists(full))
 
 
 # A page for a PDF that is there: the same ways to ask, with a page (or what fills one: an appendix, a clause) for the slide. "Add
@@ -593,7 +597,7 @@ _OTHER_FILE = re.compile(r"\.(?:docx?|xls[xmb]?|csv|pptx?|pptm|odt|rtf|md|txt|ht
 def new_pages(text: str) -> bool:
     """The words ask for a page that is not there yet, whatever file it is for: "add a page about pricing", "insert an appendix after
     page 4", "أضف صفحة عن الأسعار", "ajoute une page". Not a question, page numbers, a change to a page, or "don't add a page"."""
-    t = _spelled(_FILE.sub(" ", _letters(_LINES.sub("", str(text or "").split(SEP)[0])[:6000])))
+    t = _spelled(_FILE.sub(" ", _letters(MF.without_note(str(text or "").split(SEP)[0])[:6000])))
     t = _BESIDE_PAGE.sub(" , ", _NOT_A_PAGE.sub(" . ", _NO_PAGES.sub(" ", t)))
     return any(not _ADD_ASKS.match(part) and any(rx.search(part) for rx in _PAGES) for part in re.split(r"(?<=[.!?؟\n])\s+|\n", t))
 
@@ -602,7 +606,7 @@ def adds_page(text: str, pdf="") -> bool:
     """A new page for a PDF the person has: attached or named here, or sent before (pdf). make_pdf(insert_into) puts it in. A slide
     asked for in a PDF that is a contract or a report is one too."""
     full = str(text or "").split(SEP)[0]
-    own = _LINES.sub("", full)
+    own = MF.without_note(full)
     if code_first(own) or not (new_pages(own) or new_slides(own)):
         return False
     if re.search(r"\.pdf(?!\w)", full, re.I):
@@ -614,8 +618,8 @@ def pdf_slides(text: str) -> bool:
     """A PDF sent with this message is slides: its new page is a slide, and add_slides makes it."""
     from meshpool_harness import pdf_kind
     full = str(text or "").split(SEP)[0]
-    there = [Path(n.strip()) for m in _LINES.finditer(full) for n in re.split(r", (?=/|~|[A-Za-z]:\\)", m.group(0).split(": ", 1)[1]) if n.strip().lower().endswith(".pdf")]
-    return any(p.is_absolute() and p.is_file() and pdf_kind.kind(p, _LINES.sub("", full)).kind == "deck" for p in there[:6])
+    there = [Path(n) for n in MF.paths(full) if n.lower().endswith(".pdf")]
+    return any(p.is_absolute() and p.is_file() and pdf_kind.kind(p, MF.without_note(full)).kind == "deck" for p in there[:6])
 
 
 _QUESTION_ONLY = re.compile(r"^\W*(?:what|why|how|where|when|who|which|is|are|does|do|can you explain)\b[^.!]*\?\s*$",

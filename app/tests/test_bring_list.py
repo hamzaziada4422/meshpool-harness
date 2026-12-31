@@ -6,6 +6,7 @@ from __future__ import annotations
 import ast
 import base64
 import json
+import re
 import shutil
 import subprocess
 import sys
@@ -147,14 +148,14 @@ def test_the_page_reads_what_the_app_writes_and_knows_the_same_endings():
 def test_no_other_code_reads_or_writes_the_list_by_itself():
     """Every private copy of the pattern is one more that can drift from the writer."""
     found = []
-    for f in (APP / "meshpool_harness").rglob("*.py"):
+    for f in [f for part in ("meshpool_harness", "engines") for f in (APP / part).rglob("*.py")]:
         if f.name == "message_files.py":
             continue
         tree = ast.parse(f.read_text(encoding="utf-8"))
         docs = {id(n.body[0].value) for n in ast.walk(tree) if isinstance(n, (ast.Module, ast.FunctionDef, ast.ClassDef, ast.AsyncFunctionDef))
                 and n.body and isinstance(n.body[0], ast.Expr)}
         found += [f"{f.name}:{n.lineno}" for n in ast.walk(tree) if isinstance(n, ast.Constant) and isinstance(n.value, str)
-                  and id(n) not in docs and n.value.lstrip("^(?:m)\\sb*").startswith("Attached files ")]
+                  and id(n) not in docs and re.match(r"[\s\^(?:ms)\\bn*]*Attached files(?!:)", n.value)]
     assert not found, found
 
 
@@ -174,3 +175,33 @@ def test_a_follow_up_finds_the_file_of_an_earlier_message(tmp_path, label, name)
     old = [{"role": "user", "content": f"Read this\n\nAttached files (in {label}): {tmp_path / name}"},
            {"role": "assistant", "content": "Done."}]
     assert [p.name for p in DF.docs_in_chat(tmp_path, old, "and the chart?")] == [name]
+
+
+# ---------------------------------------------------------------- the readers that came with new slides and report pages, and the engines
+@pytest.mark.parametrize("label", ["this chat's folder", "the project folder", KEPT])
+@pytest.mark.parametrize("name", ["Board deck.pdf", "Board, final v1.2.pdf", "\u0639\u0631\u0636 \u0627\u0644\u0645\u062c\u0644\u0633.pdf"])
+def test_a_deck_or_contract_of_an_earlier_message_is_found_whatever_the_label(tmp_path, label, name):
+    from meshpool_harness import office_intent as OI
+    from meshpool_harness.agent import toolset as TS
+    BF.deck(tmp_path / name, 6)
+    BF.contract(tmp_path / f"c {name}", 3)
+    def said(*files):
+        return [{"role": "user", "content": "Here it is\n\n" + f"Attached files (in {label}): " + ", ".join(str(tmp_path / f) for f in files)}]
+    assert TS.deck_sent(said(name)) == TS.pdf_sent(said(name)) == str(tmp_path / name)
+    assert not TS.deck_sent(said(f"c {name}")) and TS.pdf_sent(said(f"c {name}")) == str(tmp_path / f"c {name}")
+    assert not TS.pdf_sent(said("costs, 2025.xlsx")) and not TS.deck_sent(said("costs, 2025.xlsx"))
+    ask = "add a slide about pricing"
+    assert OI.adds_slides(said(name)[0]["content"].replace("Here it is", ask)) and OI.pdf_slides(said(name)[0]["content"])
+    assert not OI.adds_slides(said(f"c {name}")[0]["content"].replace("Here it is", ask)) and not OI.pdf_slides(said(f"c {name}")[0]["content"])
+
+
+@pytest.mark.parametrize("name", ["plan v2.final, brief.docx", "brief.docx", "brief (3) [new].docx"])
+def test_the_engines_find_a_brief_and_leave_its_name_out_of_the_words(tmp_path, name):
+    from docx import Document
+    from engines.forge import engine as FE, units as UN
+    from engines.review import asks
+    Document().save(tmp_path / name)
+    text = "Complete it" + MF.note_lines([name], [], "the project folder", str(tmp_path))
+    assert asks.attached(text, tmp_path) == [tmp_path / name] and asks._messages(text) == ["Complete it"]
+    assert FE._own_words("Make a deck" + UN.USER_MARK + text + UN.USER_END).strip() == "Complete it"
+    assert "Arabic" in UN.language_rule("\u0627\u0639\u0645\u0644 \u0639\u0631\u0636\u0627 \u0639\u0646 \u0646\u062a\u0627\u0626\u062c \u0627\u0644\u0631\u0628\u0639 \u0627\u0644\u0623\u0648\u0644" + MF.note_lines([], [f"/w/{name}"], ""))
