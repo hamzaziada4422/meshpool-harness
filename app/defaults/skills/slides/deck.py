@@ -2501,7 +2501,7 @@ class Page:
         tongue, arabic = _kit_tongue(self.deck, title, words), bool(_ARABIC.search(words))
         if self.deck.rtl and arabic and not re.search(r"[پچژگکیےٹڈڑ]", words):
             tongue = "ar"
-        dated = all(_A_DATE.search(r[0]) for r in rows) and (tongue == "ar" if self.deck.rtl else not arabic or bool(_page_tongue(title, "")))
+        dated = all(_A_DATE.search(r[0]) for r in rows) and (tongue == "ar" if self.deck.rtl else not arabic or bool(_page_tongue(title, words)))
         when, what, who = _STEP_HEADS[tongue] if dated else ("", "", "")
         third = [_plain(r[2]) for r in rows]
         owned = (sum(map(len, third)) <= 0.8 * sum(len(_plain(r[1])) for r in rows)
