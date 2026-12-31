@@ -673,28 +673,28 @@ TOOLS = {
                                        "`rehue` (hex), with `logo`.",
                        {"slides": S, "output": S, "rehue": S, "logo": S, "logo_part": S, "palette": S, "source": S},
                        ["slides", "output"]),
-    "excel_map": (excel_map, "Understand any workbook before changing or checking it. First in a few lines: what it is, where the answer is and what moves it "
-                  "most; then problems, outputs, inputs ranked by how far a tenth more moves the answer, switches, sheets and the flows between them.", {"path": S}, ["path"]),
-    "excel_trace": (excel_trace, "Trace a cell down to the typed inputs it is built from (or, with down, to what it feeds): label, period, "
-                    "value and formula at each step, and what could not be followed. `depth` stops it earlier.",
+    "excel_map": (excel_map, "Understand a workbook before changing or checking it: what it is, where the answer is, the inputs ranked by how far a "
+                             "tenth more moves it, problems, outputs, switches, sheets and the flows between them.", {"path": S}, ["path"]),
+    "excel_trace": (excel_trace, "Trace a cell to the typed inputs it is built from (with `down`: to what it feeds): label, period, value and formula "
+                                 "at each step, and what could not be followed.",
                     {"path": S, "cell": S, "down": B, "depth": I}, ["path", "cell"]),
-    "excel_whatif": (excel_whatif, "Change inputs (\"Inputs!C8=0.12\", \"Inputs!B3=8%\", \"Inputs!B4=2026-07-01\") in a copy, recalculate, and report "
-                     "what moved: the main results before and after, new errors, checks that now fail. `watch` names cells to follow.", {"path": S, "sets": {"type": "array", "items": S}, "watch": S,
+    "excel_whatif": (excel_whatif, "Change inputs (Inputs!B3=8%, Inputs!B4=2026-07-01) in a copy, recalculate, and report the main results before and "
+                                   "after, new errors, checks that now fail. `watch` names cells to follow.", {"path": S, "sets": {"type": "array", "items": S}, "watch": S,
                                                      "output": S}, ["path", "sets"]),
-    "excel_cases": (excel_cases, "A result in a low and a high case, what moves it most, and what each input must be for it to reach `limit`, on a sheet of a copy. "
-                    "`cases`: [{\"input\": \"Inputs!B2\", \"low\": 9, \"high\": 12, \"reason\": \"why\"}].",
+    "excel_cases": (excel_cases, "A result in a low and a high case, what moves it most, and what each input must be for it to reach `limit`, on a "
+                                 "sheet of a copy. `cases`: [{input: \"Inputs!B2\", low: 9, high: 12, reason}].",
                     {"path": S, "cases": {"type": "array", "items": {"type": "object"}}, "result": S, "limit": N, "output": S}, ["path", "cases"]),
     "excel_template": (excel_template, "Fill the user's own template and change nothing else. Without `values` it lists the cells to fill; with {\"Plan!C4\": 1250} it saves a filled copy.",
                        {"path": S, "values": {"type": "object"}, "sources": {"type": "object"}, "output": S}, ["path"]),
-    "excel_diff": (excel_diff, "What changed between two versions of a workbook: formulas, formulas typed over or cleared, inputs, names, "
-                   "and results that moved. After an inserted row every row below it is listed too.", {"path": S, "other": S, "values": B}, ["path", "other"]),
+    "excel_diff": (excel_diff, "What changed between two versions of a workbook: formulas, also those typed over or cleared, inputs, names, results "
+                               "that moved. After an inserted row every row below it is listed too.", {"path": S, "other": S, "values": B}, ["path", "other"]),
     "excel_style": (excel_style, "Read a company workbook's look (fonts, header and input colours, number formats) "
                     "into a style JSON.", {"path": S, "output": S}, ["path"]),
     "excel_restyle": (excel_restyle, "Apply a style JSON to a model by cell role without touching formulas or values; "
                       "makes a copy.", {"path": S, "style": S, "output": S}, ["path", "style"]),
-    "excel_audit": (excel_audit, "What is wrong with a workbook, whoever made it: slips in the logic, error values, circles, balances and checks, the one that "
-                    "changes the results most first, each with its cell, effect and repair; then questions, what was checked and what was not. "
-                    "Looks come last and are nothing to repair. Pass `style` to judge looks by a company's colours.",
+    "excel_audit": (excel_audit, "What is wrong with a workbook: slips in the logic, error values, circles, balances and checks, the largest effect "
+                                 "first, each with its cell, effect and repair; then questions, what was checked and what was not. Looks come last and "
+                                 "are nothing to repair. `style`: judge looks by a company's colours.",
                     {"path": S, "style": S, "strict": B}, ["path"]),
 }
 
