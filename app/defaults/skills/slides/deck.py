@@ -86,7 +86,7 @@ _WIDER = {"arial": (1.12, 1.09), "helvetica": (1.12, 1.09), "segoe ui": (1.1, 1.
           "trebuchet ms": (1.08, 1.07), "verdana": (1.29, 1.14), "century gothic": (1.2, 1.05), "cambria": (1.02, 1.07), "times new roman": (1.02, 1.06)}
 # Fonts whose own lines are higher than those of others (1.2): in a company's file such lines are set closer, so that a page holds what was measured.
 _HIGHER = {"segoe ui": 1.33, "open sans": 1.36, "noto sans": 1.36, "poppins": 1.5, "nunito": 1.36, "avenir next": 1.37, "ibm plex sans": 1.3, "dm sans": 1.3, "source sans": 1.26}
-_font = {"wider": (1.0, 1.03), "high": (1.2, 1.2), "own": 1.2}      # of the deck that is being made. high: a line of words and a line of a title, in sizes of type; own: that of the font
+_font = {"wider": (1.0, 1.03), "high": (1.2, 1.2), "own": 1.2, "rtl": False}      # of the deck that is being made. high: a line of words and a line of a title, in sizes of type; own: that of the font
 _ARABIC = re.compile(r"[\u0590-\u08ff\ufb1d-\ufefc]")
 # marks over and under a letter, and the signs that only say which way a line runs: a title with all its vowel marks was counted twice as long
 _NO_WIDTH = re.compile(r"[\u0300-\u036f\u0591-\u05bd\u05bf\u05c1\u05c2\u05c4\u05c5\u05c7\u0610-\u061a\u061c\u064b-\u065f\u0670\u06d6-\u06dc\u06df-\u06e4\u06e7\u06e8\u06ea-\u06ed\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufe00-\ufe0f]")
@@ -96,6 +96,8 @@ def _wide(text, size, bold=False):
     """The width of one line in inches."""
     n = sum(_WIDTH.get(c) or (0 if _NO_WIDTH.match(c) else 1000 if ord(c) > 0x2e7f and not _ARABIC.match(c) else 600 if c.isupper() else 510) for c in text)
     wider, thick = _font["wider"]
+    if _font["rtl"]:                                         # figures in a line that runs right to left have the typeface of the Arabic, Arial's width: "14,057" broke
+        n += max(0.0, 556 / wider - 500) * sum(map(text.count, "0123456789"))
     return n * size * wider * (thick if bold else 1) * 1.03 / 72000
 
 
@@ -492,7 +494,7 @@ class Deck:
         self.colors = {**COLORS, **{k: str(v).lstrip("#").upper() for k, v in (colors or {}).items() if k in COLORS}}
         self._paper, self._swap = "FFFFFF", {}                    # the page; colours that the theme of a company does not have
         self._stand, self._frames = [], {}                        # what stands on each page of a company, and the places of the title and the line under it on its layouts
-        _font.update(wider=_WIDER.get(font.lower(), (1.0, 1.03)), high=(1.3, 1.45) if rtl else (1.2, 1.2), own=1.2)
+        _font.update(wider=_WIDER.get(font.lower(), (1.0, 1.03)), high=(1.3, 1.45) if rtl else (1.2, 1.2), own=1.2, rtl=bool(rtl))
         if template:
             self._their_look(used, colors or {})
             return
@@ -2479,6 +2481,12 @@ class Page:
         self._panels(box, box.cols(*[1] * len(items), gap=0.6 * GAP) if len(items) > 1 else [box],
                      [(it[0], it[1:]) for it in items], f"the panels {items[0][0][:40]!r}")
 
+    def _mirrored(self, pr):
+        """The first column of a table stands on the right. That a picture may show it otherwise is said once for the deck."""
+        pr.set("rtl", "1")
+        if not any(_MIRRORED in p.remarks for p in self.deck.pages):
+            self._remark(_MIRRORED)
+
     def _step_rows(self, box, rows):
         """Steps as a real table. Its headings are ours and only say what is sure: the old order ("By 12 May", "Board", "Decide") has no owner at the end."""
         sizes, gap = [TABLE, TABLE_MID, TABLE_MIN], [0.0, GAP, GAP]
@@ -2507,7 +2515,7 @@ class Page:
         pr.set("firstRow", str(int(led)))
         pr.set("bandRow", "0")
         if self.deck.rtl:
-            pr.set("rtl", "1")
+            self._mirrored(pr)
         pr.find(qn("a:tableStyleId")).text = "{2D5ABB26-0587-4C30-8999-92F81FD0307C}"
         for i, r in enumerate(rows):
             top = led and not i
@@ -2590,7 +2598,7 @@ class Page:
         for j, name in enumerate(opts):
             c = j + 1
             hue = self.deck._hue(name)
-            color = hue if hue is not None else MAIN if j == picked else INK
+            color = hue if hue is not None else self.deck._reads(MAIN, TINT) if j == picked else INK
             for i in range(len(rows) + 1):
                 cell = t.cell(i, c)
                 pad = Emu((cell.margin_left + cell.margin_right) // 2)     # even padding inside a tinted or coloured column
@@ -2940,16 +2948,14 @@ class Page:
 
         def heights(step):
             s, cw = sizes[step], cols[step]
-            return [max(_lines(r[c], s, cw[c] - gap[c] - end * (c == nc - 1), i in strong) for c in range(nc)) * s * 1.2 / 72 + s * (0.011 if i else 0.005) for i, r in enumerate(rows)]
+            return [max(_lines(r[c], s, cw[c] - gap[c] - end * (c == nc - 1), i in strong) for c in range(nc)) * _high(s) + s * (0.011 if i else 0.005) for i, r in enumerate(rows)]
         gf = self.slide.shapes.add_table(len(rows), nc, Inches(box.x), Inches(box.y + top(0)), Inches(box.w), Inches(sum(heights(0))))
         gf.name, t = "Table", gf.table
         pr = t._tbl.tblPr
         pr.set("firstRow", "1")
         pr.set("bandRow", "0")
         if self.deck.rtl:
-            pr.set("rtl", "1")
-            if not any(_MIRRORED in p.remarks for p in self.deck.pages):
-                self._remark(_MIRRORED)
+            self._mirrored(pr)
         pr.find(qn("a:tableStyleId")).text = "{2D5ABB26-0587-4C30-8999-92F81FD0307C}"
         for c in range(nc):
             t.columns[c].width = Inches(cols[0][c])
@@ -3648,7 +3654,10 @@ class Page:
         to = form.fore_color if hasattr(form, "fore_color") else form.color
         to.theme_color = color
         if share < 1:
-            to.brightness = (1 - share) * (1 if _lum(self.deck._paper) > 0.18 else -1)
+            to.brightness = 1 - share
+            if _lum(self.deck._paper) <= 0.18:               # paler means nearer to the page: on a dark one not white, and not black either
+                light = colorsys.rgb_to_hls(*(int(self.deck._paper[i:i + 2], 16) / 255 for i in (0, 2, 4)))[1]
+                to._color._xClr.find(qn("a:lumOff")).set("val", str(round(100000 * (1 - share) * light)))
 
     def _paint(self, form, color, outline=0):
         """Fills a bar or a part of one. outline: points of ink around what is marked; a bar that the page swallows gets a thin one."""
@@ -4124,6 +4133,8 @@ class Page:
                 half = [ring / 2 if j in numbers else r for j, r in enumerate(half)]
                 for s, r in zip(dots, half):
                     s.marker.size = round(144 * r)
+                for j, spot in zip(numbers, rings):          # LibreOffice draws the dot over the circle of its number: one colour where they are one
+                    _solid(dots[j].marker.format.fill, DARK if math.dist(spot, spots[j][:2]) < 0.01 else hues[j])
                 if numbers:
                     tell([[low + v / room * (high - low) for v, (low, high), room in zip(p, ends, (wide, tall))] for p in rings])
             taken = [(_around(p, r), j) for j, (p, r) in enumerate(zip(spots, half))] + [(_around(p, ring / 2), None) for p in rings]
@@ -4619,7 +4630,7 @@ class Page:
         series = series if isinstance(series, dict) else dict(series)
         _as_long(names, series)
         heads, top, head_at = self._head(box, title, "Chart title")
-        if not title:
+        if not title and not make:                           # the axes of a scatter say what its points measure
             self.fault('nobody can tell what the chart shows: give it title="EBITDA by site, € million"')
         room = Box(box.x, box.y + top(0), box.w, max(1, box.h - top(0)))
         gf = make(room) if make else self._new_chart(room, kind, names, series, title)
