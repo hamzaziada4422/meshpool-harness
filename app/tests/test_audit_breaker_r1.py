@@ -116,7 +116,10 @@ def test_a_share_typed_as_a_whole_number_is_told_whatever_its_name(tmp_path, nam
     assert A.at(A.check(tmp_path, plan(name, 55)), "Inputs", "B3")
 
 
-@pytest.mark.parametrize("total", ["=SUM(B2:B3)", "=SUM(B3:B4)"])
+@pytest.mark.parametrize("total", ["=SUM(B2:B6)", "=SUM(B3:B7)", "=B2+B3+B4+B6+B7"])
 def test_a_total_in_a_list_without_years_that_skips_a_line_is_told(tmp_path, total):
-    wb = book(Costs=[["Uses", "USD m"], ["Price", 540], ["Refinanced debt", 50], ["Fees", 11], ["Total", total]], Summary=[["Total uses", "=Costs!B5"]])
-    assert A.at(A.check(tmp_path, wb), "Costs", "B5")
+    names = ["Price", "Refinanced debt", "Fees", "Stamp duty", "Cash left in", "Advisers"]          # 15 formulas: under 6 nothing is tested, and that is said
+    wb = book(Inputs=[["Input", "Value"], *[[x, 10 + 3 * k] for k, x in enumerate(names)], [None], ["Scale", 1.5]],
+              Costs=[["Uses", "USD m"], *[[x, f"=Inputs!B{k}*Inputs!$B$9"] for k, x in enumerate(names, 2)], ["Total", total]],
+              Summary=[["Total uses", "=Costs!B8"], ["Uses a share", "=Costs!B8/100"], *[[f"{x}, share of the total", f"=Costs!B{k}/Costs!$B$8"] for k, x in enumerate(names, 2)]])
+    assert A.at(A.check(tmp_path, wb), "Costs", "B8")
