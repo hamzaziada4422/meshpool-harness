@@ -4,7 +4,9 @@ looking at a slide never changes it."""
 from __future__ import annotations
 
 import copy
+import io
 import re
+import zipfile
 
 from lxml import etree
 from pptx.chart.data import BubbleChartData, CategoryChartData, XyChartData
@@ -558,6 +560,72 @@ def _direction(p, rtl: bool, locale: str):
         rpr.set("lang", locale)
 
 
+def _chart_words(chart) -> list:
+    """The c:v elements of a chart's categories, series names and labels: words, never figures."""
+    figures = tuple(qn(f"c:{k}") for k in ("numCache", "numLit", "numRef"))
+    return [v for v in chart._element.iter(qn("c:v")) if (v.text or "").strip()
+            and not any(a.tag in figures for a in v.iterancestors())]
+
+
+def _translate_chart(chart, want: dict) -> int:
+    """The words of `want` changed in one chart and in the workbook behind it, where PowerPoint reads them again when
+    the data is opened. Returns how many. Figures and formats stay; a word the workbook keeps (a link to a file
+    elsewhere, a formula) is not changed in the chart either."""
+    hits = [v for v in _chart_words(chart) if v.text.strip() in want]
+    if hits and chart._element.find(qn("c:externalData")) is not None:
+        found: set = set()
+        try:
+            book = chart.chart_workbook.xlsx_part
+            book.blob, found = _translate_book(book.blob, want)
+        except (KeyError, ValueError, AttributeError, zipfile.BadZipFile, etree.XMLSyntaxError):
+            pass
+        hits = [v for v in hits if v.text.strip() in found or v.getparent().tag != qn("c:pt")]
+    for v in hits:
+        v.text = want[v.text.strip()]
+    return len(hits)
+
+
+def _translate_book(blob: bytes, want: dict) -> tuple[bytes, set]:
+    """(the .xlsx with the texts of `want` changed where a whole cell holds one, and the heads of its tables with them;
+    the texts that were there)."""
+    found: set = set()
+    ns, out = "{http://schemas.openxmlformats.org/spreadsheetml/2006/main}", io.BytesIO()
+    with zipfile.ZipFile(io.BytesIO(blob)) as old, zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as new:
+        for info in old.infolist():
+            data = old.read(info)
+            if re.fullmatch(r"xl/(?:sharedStrings|worksheets/[^/]+|tables/[^/]+)\.xml", info.filename):
+                root, changed = etree.fromstring(data), False
+                for cell in root.iter(f"{ns}si", f"{ns}is"):
+                    parts = [t for t in cell.iter(f"{ns}t") if t.getparent().tag != f"{ns}rPh"]
+                    text = "".join(t.text or "" for t in parts).strip()
+                    if text in want:
+                        for i, t in enumerate(parts):
+                            t.text = "" if i else want[text]
+                        changed = True
+                        found.add(text)
+                for col in root.iter(f"{ns}tableColumn"):
+                    if col.get("name", "").strip() in want:
+                        col.set("name", want[col.get("name").strip()])
+                        changed = True
+                if changed:
+                    data = etree.tostring(root, xml_declaration=True, encoding="UTF-8", standalone=True)
+            new.writestr(info, data)
+    return out.getvalue(), found
+
+
+def _fixed_words(slide) -> list:
+    """The words of SmartArt and of the newer chart kinds (waterfall, funnel), which no step here can change."""
+    out = []
+    for rel in slide.part.rels.values():
+        if not rel.is_external and rel.reltype.rsplit("/", 1)[-1] in ("diagramData", "chartEx"):
+            root = etree.fromstring(rel.target_part.blob)
+            out += [_plain(p) for p in root.iter(qn("a:p"))]
+            out += [(e.text or "").strip() for e in root.iter() if isinstance(e.tag, str)
+                    and e.tag.endswith(("/chartex}pt", "/chartex}v")) and not e.getparent().tag.endswith("}numDim")
+                    and not any(a.tag.endswith("}numDim") for a in e.iterancestors())]
+    return [x for x in out if x]
+
+
 def _translate(prs, o, ctx):
     texts = o.get("texts")
     lang = str(o.get("language") or "").strip().lower()
@@ -569,16 +637,20 @@ def _translate(prs, o, ctx):
         if s.has_notes_slide and s.notes_slide.notes_text_frame is not None:
             roots.append(s.notes_slide.notes_text_frame._txBody)
         found += [p for root in roots for p in root.iter(qn("a:p")) if _plain(p)]
+    charts = [c for _n, s in scope for c in _charts(s)]
+    in_charts = lambda: [v.text.strip() for c in charts for v in _chart_words(c)]           # noqa: E731
     if not isinstance(texts, dict) or not texts:
         raise NotDone("translate needs `texts` {words as they are: words in the new language}. The deck says: "
-                      + " | ".join(dict.fromkeys(_plain(p) for p in found))[:3000])
+                      + " | ".join(dict.fromkeys([_plain(p) for p in found] + in_charts()))[:3000])
     want = {str(k).strip(): str(v) for k, v in texts.items()}
     rtl, locale = lang.split("-")[0] in _RTL, _LOCALE.get(lang, lang or "en-US")
     done, left = 0, []
+    # a figure is left without a word, but not one in Arabic digits in a deck that now reads from the left
+    names = lambda x: any(ch.isalpha() or (not rtl and ch.isdecimal() and not ch.isascii()) for ch in x)   # noqa: E731
     for p in found:
         old = _plain(p)
         if old not in want:
-            if any(ch.isalpha() for ch in old):
+            if names(old):
                 left.append(old)
             continue
         _para_text(p, want[old])
@@ -587,12 +659,18 @@ def _translate(prs, o, ctx):
         if tbl is not None and tbl.tblPr is not None:
             tbl.tblPr.set("rtl", "1" if rtl else "0")
         done += 1
-    if not done:
+    in_chart = sum(_translate_chart(c, want) for c in charts)
+    left += [x for x in in_charts() if names(x) and x not in want.values()]
+    fixed = [x for _n, s in scope for x in _fixed_words(s) if names(x)]
+    stuck = list(dict.fromkeys([x for x in left if x in want] + fixed))
+    left = [x for x in left if x not in want]
+    if not done and not in_chart:
         raise NotDone("translate: none of the words given are on those slides")
     left = list(dict.fromkeys(left))
-    return (f"translated {done} paragraph(s)" + (f"; no translation was given for, so left as they were: "
-            f"{' | '.join(x[:60] for x in left[:15])}" + (f" and {len(left) - 15} more" if len(left) > 15 else "")
-            if left else ""))
+    some = lambda xs: " | ".join(x[:60] for x in xs[:15]) + (f" and {len(xs) - 15} more" if len(xs) > 15 else "")   # noqa: E731
+    return (f"translated {done} paragraph(s)" + (f" and {in_chart} word(s) in charts" if in_chart else "")
+            + (f"; no translation was given for, so left as they were: {some(left)}" if left else "")
+            + (f"; in a diagram or chart whose words can't be changed here, so left as they were: {some(stuck)}" if stuck else ""))
 
 
 _OPS = {"replace_text": _replace_text, "set_notes": _set_notes, "set_title": _set_title,

@@ -1,13 +1,22 @@
 """Faults the standing hunt found in edits of workbooks and decks, round 1: each test does what the person did."""
 from __future__ import annotations
 
+import io
 import sys
 import zipfile
 from pathlib import Path
 
 import openpyxl
 import pytest
+from openpyxl.worksheet.table import Table
 from pptx import Presentation
+from pptx.chart.data import CategoryChartData
+from pptx.enum.chart import XL_CHART_TYPE
+from pptx.opc.constants import RELATIONSHIP_TYPE as RT
+from pptx.opc.package import Part
+from pptx.opc.packuri import PackURI
+from pptx.oxml.ns import qn
+from pptx.util import Inches
 
 from engines.forge import edits
 from meshpool_harness.agent import office_mcp_server as S
@@ -188,3 +197,93 @@ def test_new_figures_are_not_cut_off_by_the_axis_of_the_old_ones(folder):
     assert give("line.pptx", {"Debt": [31, 26]}) == (None, None)
     assert give("d.pptx", {"A": [30, 20], "B": [10, 10]}) == (0, None)
     assert give("d.pptx", {"A": [3, 2], "B": [1, -1]}) == (None, None)
+
+
+# ------------------------------------------------------------------------------------------------ translate
+
+COSTS = {"Rent": "Loyer", "Wages": "Salaires", "Transport": "Transport", "Costs, EUR": "Coûts, EUR"}
+
+
+def costs(folder):
+    prs = Presentation()
+    s = prs.slides.add_slide(prs.slide_layouts[5])
+    s.shapes.title.text = "Rent is the largest cost"
+    data = CategoryChartData(number_format="#,##0")
+    data.categories = ["Rent", "Wages", "Transport"]
+    data.add_series("Costs, EUR", (40, 35, 12))
+    s.shapes.add_chart(XL_CHART_TYPE.BAR_CLUSTERED, 0, 0, Inches(7), Inches(4), data)
+    prs.save(folder / "costs.pptx")
+
+
+def sheet(chart) -> list:
+    ws = openpyxl.load_workbook(io.BytesIO(chart.part.chart_workbook.xlsx_part.blob)).active
+    return [[(c.value, c.number_format) for c in row] for row in ws.iter_rows()]
+
+
+def test_the_words_of_a_chart_are_translated_with_its_workbook(folder):
+    costs(folder)
+    was = sheet(chart_of(folder / "costs.pptx"))
+    said = edit("costs.pptx", {"op": "translate", "language": "fr",
+                               "texts": {"Rent is the largest cost": "Le loyer est le premier poste", **COSTS}})
+    chart = chart_of(folder / "costs.pptx")
+    assert list(chart.plots[0].categories) == ["Loyer", "Salaires", "Transport"]
+    assert [(s.name, s.values) for s in chart.plots[0].series] == [("Coûts, EUR", (40, 35, 12))]
+    assert sheet(chart) == [[(COSTS.get(v, v), f) for v, f in row] for row in was]
+    assert "left as they were" not in said and "4 word(s) in charts" in said
+
+
+def test_words_of_a_chart_without_a_translation_are_named(folder):
+    costs(folder)
+    said = edit("costs.pptx", {"op": "translate", "language": "fr", "texts": {"Rent": "Loyer"}})
+    left = said.partition("left as they were: ")[2]
+    assert sorted(left.split(" | ")) == ["Costs, EUR", "Rent is the largest cost", "Transport", "Wages"]
+    said, failed = S.edit_office_file("costs.pptx", [{"op": "translate", "language": "fr"}])[:2]
+    assert failed and "Wages" in said                         # and the list of what there is to translate has them
+
+
+def test_figures_in_arabic_digits_left_in_an_english_deck_are_named(folder):
+    deck(folder, n=1)
+    edit("d.pptx", {"op": "add_slide", "title": "النمو", "body": "٢٢٪\n22%"})
+    said = edit("d.pptx", {"op": "translate", "language": "en", "texts": {"النمو": "Growth"}})
+    assert "٢٢٪" in said and "22%" not in said
+    deck(folder, n=1)
+    edit("d.pptx", {"op": "add_slide", "title": "Growth", "body": "٢٢٪"})
+    assert "٢٢٪" not in edit("d.pptx", {"op": "translate", "language": "ar", "texts": {"Growth": "النمو"}})
+
+
+def test_a_table_head_in_the_charts_workbook_keeps_the_name_of_its_column(folder):
+    """Excel asks to repair a workbook whose table and head cell say two things; PowerPoint's own charts have such a table."""
+    costs(folder)
+    prs = Presentation(folder / "costs.pptx")
+    part = next(s.chart for s in prs.slides[0].shapes if s.has_chart).part.chart_workbook.xlsx_part
+    wb = openpyxl.load_workbook(io.BytesIO(part.blob))
+    wb.active["A1"] = "Kind"
+    wb.active.add_table(Table(displayName="Table1", ref="A1:B4"))
+    out = io.BytesIO()
+    wb.save(out)
+    part.blob = out.getvalue()
+    prs.save(folder / "costs.pptx")
+    edit("costs.pptx", {"op": "translate", "language": "fr", "texts": COSTS})
+    ws = openpyxl.load_workbook(io.BytesIO(chart_of(folder / "costs.pptx").part.chart_workbook.xlsx_part.blob)).active
+    assert [c.name for c in ws.tables["Table1"].tableColumns] == [ws["A1"].value, ws["B1"].value] == ["Kind", "Coûts, EUR"]
+
+
+def test_a_chart_that_reads_a_file_elsewhere_and_a_diagram_are_named_not_half_changed(folder):
+    costs(folder)
+    prs = Presentation(folder / "costs.pptx")
+    slide = prs.slides[0]
+    part = next(s.chart for s in slide.shapes if s.has_chart).part
+    data = part._element.find(qn("c:externalData"))
+    part.rels.pop(data.get(qn("r:id")))
+    data.set(qn("r:id"), part.relate_to("file:///budget.xlsx", RT.OLE_OBJECT, is_external=True))
+    smart = (b'<dgm:dataModel xmlns:dgm="http://schemas.openxmlformats.org/drawingml/2006/diagram" '
+             b'xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><dgm:t><a:p><a:r><a:t>Sign the lease</a:t></a:r>'
+             b'</a:p></dgm:t></dgm:dataModel>')
+    slide.part.relate_to(Part(PackURI("/ppt/diagrams/data1.xml"), "application/vnd.openxmlformats-officedocument."
+                              "drawingml.diagramData+xml", prs.part.package, smart), RT.DIAGRAM_DATA)
+    prs.save(folder / "costs.pptx")
+    said = edit("costs.pptx", {"op": "translate", "language": "fr", "texts": {
+        "Rent is the largest cost": "Le loyer est le premier poste", "Sign the lease": "Signer le bail", **COSTS}})
+    assert list(chart_of(folder / "costs.pptx").plots[0].categories) == ["Rent", "Wages", "Transport"]
+    stuck = said.partition("can't be changed here, so left as they were: ")[2]
+    assert all(x in stuck for x in ("Rent", "Wages", "Costs, EUR", "Sign the lease")) and "no translation" not in said
