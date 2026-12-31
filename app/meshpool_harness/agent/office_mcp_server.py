@@ -3471,7 +3471,7 @@ def _edit_office_file(path: str, operations: list, output: str | None, in_place:
         if light is not None:
             raise _OpenWhole("a step") from e
         return _err(e, "edit_office_file", f"Could not edit {p.name}: "), True
-    scan = ""
+    scan = moved = ""
     if ext in (".xlsx", ".xlsm") and done:
         # openpyxl saves formulas without their results: read back mid-turn, every formula looked blank (live Apple
         # DCF run, Dec 2026: the model read "Value per share [=dcf_per_share]" with no value and kept editing)
@@ -3482,6 +3482,7 @@ def _edit_office_file(path: str, operations: list, output: str | None, in_place:
         # that was a recalculation: every error cell and broken formula. A large workbook isn't opened twice more for it
         scan = xl_light.scan(out, wb)
         scan = _workbook_scan(out) if scan is None else scan
+        moved = _what_moved(original, out, carried, wb, operations)
     what = ", ".join(lost)
     if busy:
         msg = (f"Did not change {busy_name}: it is open in {busy} (its lock file {lock} is next to it). Saved a copy "
@@ -3511,9 +3512,24 @@ def _edit_office_file(path: str, operations: list, output: str | None, in_place:
         msg += f"\nThe copy doesn't have the original's {what}. Tell the user before the copy replaces the original."
     for x in kept:
         msg += f"\n{x} Tell the user that in one sentence; there is nothing to fix."
-    if scan:
-        msg += "\n" + scan
+    for x in (scan, moved):
+        msg += f"\n{x}" if x else ""
     return msg + (("\nNot done: " + "; ".join(errors)) if errors else ""), bool(errors) and not done
+
+
+def _what_moved(original: bytes, out: Path, carried, wb, operations: list) -> str:
+    """The end of the reply to an edit of a workbook (xl_moved): the cells changed with what stood there, the main results before and after, what broke."""
+    from meshpool_harness import xl_moved
+    from meshpool_harness import xl_refs as XR
+    try:
+        if carried.ok and not carried.changed and not carried.blank:
+            return ""                                            # a look, a width, a comment, an empty row
+        steps = xl_moved.asked(operations, wb.sheetnames, wb.active.title)
+        return xl_moved.report(original, out, carried.steps if carried.ok and carried.steps is not None else XR.moves(wb),
+                               carried.changed if carried.ok else None, steps, carried.blank if carried.ok else None)
+    except Exception as e:  # noqa: BLE001 - the edit stands; only what it did isn't told
+        swallowed(e, "edit_office_file.moved")
+        return ""
 
 
 def _workbook_scan(path) -> str:
