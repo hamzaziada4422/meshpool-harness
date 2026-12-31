@@ -142,6 +142,38 @@ def test_a_number_with_spaces_in_it_is_not_turned_round(tmp_path, font):
         assert line in said, said
 
 
+RANGES = ["مدة السداد 30-45 يوم عمل", "السعر المتوقع 100-200 جنيه للوحدة", "السنة المالية 2025-2026 منتهية", "تاريخ التوقيع 2026-03-14 في القاهرة", "مدة السداد 30–45 يوم عمل",
+          "الهامش 12.5%-14% هذا العام", "المادة 4-2 من العقد", "المادة (4-2) من العقد", "من ٣٠-٤٥ يوم", "بين 1,250-3,400 طن", "البنود 1-3-7 و 2-8",
+          "صافي الدين -250 مليون", "النسبة 1:3 بين الطرفين", "بتاريخ 12/03/2026 في طنطا", "الهامش 12.5% هذا العام", "المنتج AB-12-7 متاح", "مرض COVID-19 انتهى", "عدد 31-ب من الجدول"]
+
+
+@pytest.mark.parametrize("line", RANGES)
+def test_a_range_in_an_arabic_line_is_read_from_the_right(line):
+    """A browser prints 30-45 in an Arabic line as 45-30, as the Unicode rules say, and it was read "45-30". A point, comma, colon or slash keeps
+    figures together, so a date with slashes is printed from the left."""
+    shown, runs = [], re.findall(r"[A-Za-z][A-Za-z0-9-]*|[0-9٠-٩]+(?:[.,:/][0-9٠-٩]+)*|.", line)
+    for run in reversed(runs):
+        shown.append({"(": ")", ")": "("}.get(run, run))
+    glyphs = list("".join(shown))
+    gaps = []
+    out = []
+    for g in glyphs:
+        if g == " ":
+            gaps[-1] = " "
+        else:
+            out.append(g)
+            gaps.append("")
+    assert A._logical(out, gaps[:-1], True) == line
+
+
+def test_a_range_in_an_english_line_stays(tmp_path):
+    for line in ("Pay within 30-45 days", "FY 2025-2026", "12.5%-14% margin"):
+        glyphs = line.split(" ")
+        flat = [g for w in glyphs for g in w]
+        gaps = [" " if k == len(w) - 1 else "" for w in glyphs for k in range(len(w))][:-1]
+        assert A._logical(flat, gaps, False) == line
+
+
 def test_a_real_balance_sheet_is_read_as_it_is_printed():
     """Letters that overlap ("إستثما ارت"), numbers with spaces, and a line that is in the file twice."""
     real = Path(__file__).resolve().parents[2] / "testkit/ocr/real/oriental_weavers/orwe_consol_FY2011_ar.pdf"

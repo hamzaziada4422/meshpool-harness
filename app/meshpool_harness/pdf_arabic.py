@@ -228,14 +228,36 @@ def _line(row: list, spaces: list, arabic: bool) -> str:
     return _logical(glyphs, gaps, _from_the_right(glyphs, arabic))
 
 
-def _parts(glyphs: list) -> list:
+_DASH = "-‐‑‒–—−"
+
+
+def _ranges(glyphs: list, kind: list) -> set:
+    """The signs between two figures joined by a dash in Arabic text. "30-45 يوم" is printed with the 30 on the right, as every other word:
+    only a point, a comma, a colon and a slash keep two figures together. A percent sign stays with its own figure, on whichever side it is."""
+    out: set = set()
+    if "L" in kind:
+        return out                                    # COVID-19, AB-12-7
+    last = None
+    for i, k in enumerate(kind):
+        if k == "R":
+            last = None
+        elif k == "N":
+            if last is not None and any(glyphs[j] in _DASH for j in range(last + 1, i)):
+                behind = glyphs[-1] in "%٪"           # 12.5%-14%, and not %14-%12.5
+                out |= {j for j in range(last + 1, i) if not (behind and j == last + 1 and glyphs[j] in "%٪")}
+            last = i
+    return out
+
+
+def _parts(glyphs: list, rtl: bool = False) -> list:
     """One word from left to right, cut where the direction changes: [["N", ["1", "2"]], ["", ["،"]]]. "L" has Latin letters, "N" digits
     only, "R" and "" (signs) are read from the right."""
     n = len(glyphs)
     kind = ["R" if _LETTER.search(g) else "N" if any(c.isdigit() for c in g) else "L" if any(c.isalpha() for c in g) else "" for g in glyphs]
     way = kind[:]
+    apart = _ranges(glyphs, kind) if rtl else set()
     for i in range(n):
-        if kind[i]:
+        if kind[i] or i in apart:
             continue
         before = next((x for x in reversed(kind[:i]) if x), "")
         after = next((x for x in kind[i:] if x), "")
@@ -263,7 +285,7 @@ def _logical(glyphs: list, gaps: list, rtl: bool) -> str:
         word.append(g)
         if i == len(glyphs) - 1 or gaps[i]:
             at = i - len(word)
-            for k, (w, x) in enumerate(_parts(word)):
+            for k, (w, x) in enumerate(_parts(word, rtl)):
                 parts.append([w, x, "" if k or at < 0 else gaps[at]])
             word = []
     i = 0
