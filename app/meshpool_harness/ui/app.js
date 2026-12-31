@@ -918,8 +918,8 @@ function attachNote(list) {
 async function stopNow() {
   if (!S.cur || S.stopping) return;
   S.stopping = true; renderBar();
-  const cur = S.cur, t0 = Date.now();
-  try { await post(`/api/agent/${cur.id}/stop`); } catch (e) { toast(e.message); }
+  const cur = S.cur, t0 = Date.now(); if (cur.busy) { cur.stopAt = t0; safe(() => workTick(cur)); }
+  try { await post(`/api/agent/${cur.id}/stop`); } catch (e) { cur.stopAt = 0; toast(e.message); }
   if (S.cur !== cur) { S.stopping = false; renderBar(); return; }
   $$(".dacts").forEach(a => a.hidden = true);   // a stopped turn has nothing to retry: no live "Retry now" / "Stop" left on the outage line
   $$(".dn").forEach(d => { d.textContent = String(d.textContent || "").replace(/\s*Trying again in \d+ s\.?/, "").replace(/\s*Checking now\.?/, ""); });
@@ -2088,6 +2088,7 @@ function workTick(cur) {
   const waiting = cur.view?.state === "waiting";   // the server says what it waits on; a stale card in the column must not hide Working
   const pd = cur.working ? planData() : null;
   if (job) { /* said there */ }
+  else if (cur.stopAt && (cur.working || waiting)) setWorking(T("stop.stopping"));      // at once: Stop was heard (stopNow)
   else if (cur.working && !waiting && cur.deckBuilding && !cur.down) setWorking(cur.jobStage ? statusWords(cur) : "Drafting slides");   // the deck card keeps its own time
   else if (cur.working && !waiting) setWorking((cur.fails || 0) > 1 ? "Reconnecting" : cur.down ? "Waiting for the AI service" : cur.view?.rate_wait ? T("busy.footer") : cur.jobStage && !cur.live ? statusWords(cur) : pd ? planLine(pd) : cur.live ? "Writing the answer" : statusWords(cur), Math.round((Date.now() - (cur.since || Date.now())) / 1000));
   else if (cur.view?.state !== "starting" && Date.now() > (S.sendHold || 0)) setWorking(null);
@@ -2706,7 +2707,16 @@ function lastAnswer(cur, any) {                     // this turn's last answer i
 }
 // What a stopped build had finished. It goes into the folder only when the person presses the button.
 function evStoppedPart(ev, cur, add) {
-  if (ev.kept) { $$("[data-keep]", $("#col")).forEach(b => { if (b.dataset.keep === ev.job) b.hidden = true; }); return; }
+  if (ev.kept) {                                         // the line says where it is now, and the draft stands under it as a card
+    const files = ev.files || [], said = files.length ? T("stop.kept", {name: files.map(f => ltr(f.name)).join(", ")}) : "", old = $$("[data-keep]", colEl()).find(b => b.dataset.keep === ev.job)?.closest(".note");
+    if (old && !said) { $("[data-keep]", old).hidden = true; return; }
+    if (!said) return;
+    const n = old || add("", "note"), foot = document.createElement("div"), mine = files.map(f => f.path);
+    n.textContent = said; foot.hidden = true; n.after(foot);
+    cur.tpaths = (cur.tpaths || []).filter(p => !mine.includes(p));        // one card, here and not under the reply too
+    Object.assign(foot, {_ct: -1, _tp: mine, _nm: new Set(mine)}); safe(() => pvTurnCards(cur, foot, -1));
+    return;
+  }
   const said = ev.unchanged ? T("stop.unchanged", {name: ltr(ev.unchanged)}) : ev.n ? T("stop.part", {n: ev.n, of: ev.of}) : T(ev.copy ? "checkin.copy" : "stop.part_file", {name: ltr(ev.what)});
   const n = add(esc(said) + (ev.job ? ` <button class="linkbtn" type="button" data-keep="${esc(ev.job)}">${esc(T("stop.keep"))}</button>` : ""), "note");
   $("[data-keep]", n)?.addEventListener("click", async e => {

@@ -9,6 +9,7 @@ office-jobs folder), and only its deliverable is copied into the user's folder, 
 from __future__ import annotations
 
 import atexit
+import contextlib
 import json
 import logging
 import os
@@ -18,6 +19,7 @@ import sys
 import threading
 import time
 import uuid
+import zipfile
 from pathlib import Path
 
 
@@ -892,6 +894,38 @@ def _described(j: dict, f: Path, home: Path) -> Path:
     return path
 
 
+# "12-slide", "20 page", "de 12 diapositives", "من 12 شريحة": how many there should be is no part of what a deck is about
+_COUNTED = re.compile(r"(?:\b(?:of|de|with|avec|en)\s+|من\s+)?\b\d{1,3}[\s-]*(?:slides?|pages?|sheets?|diapos(?:itives)?|شرائح|شريحة|صفحات|صفحة)\b[\s-]*", re.I)
+_ABOUT = re.compile(r"^.{0,60}?\b(?:deck|presentation|slides|report|document|memo|workbook|model|présentation|rapport|عرض|تقرير)\b.{0,20}?\s(?:on|about|sur|عن|حول)\s+(?=\S)", re.I)
+
+
+def _draft_path(j: dict, f: Path, home: Path) -> Path:
+    """The name of a part the person kept: what it is about, and how much of it there is. "12-slide board deck on Q3" with
+    three slides in it says something that isn't so."""
+    if str(APP) not in sys.path:
+        sys.path.insert(0, str(APP))
+    from engines.forge import draft
+    from engines.forge.units import latest_of
+    from meshpool_harness import outname
+    stem = f.stem
+    if _generic_name(f.name):
+        said = latest_of(str(j.get("asked") or "")).strip()
+        text = " ".join(_COUNTED.sub(" ", said if outname.subject_of(said) else str(j.get("request") or "")).split())
+        stem = outname.subject_of(_ABOUT.sub("", text)) or outname.descriptive("", f.suffix)
+        stem = stem[:1].upper() + stem[1:]
+    n = of = 0
+    if f.suffix.lower() == ".pptx":
+        with contextlib.suppress(OSError, ValueError, zipfile.BadZipFile):
+            with zipfile.ZipFile(f) as z:
+                n = sum(1 for x in z.namelist() if re.fullmatch(r"ppt/slides/slide\d+\.xml", x))
+            of = draft.finished(j["out"])[1]
+    if re.search("[\u0600-\u06ff]", stem):
+        what = f"مسودة، {n} من {of} شريحة" if 0 < n < of else "مسودة"
+    else:
+        what = f"draft, {n} of {of} slides" if 0 < n < of else "draft"
+    return home / f"{stem} ({what}){f.suffix}"
+
+
 def deliver(jid: str) -> list[Path]:
     """Copy a finished job's deliverables from its working folder (meshpool's own data) into the user's folder, under
     their own names, once. A name already taken by the user's file gets a free "name (2).ext"; a file this chat's
@@ -915,7 +949,9 @@ def deliver(jid: str) -> list[Path]:
                 shas[str(f.resolve())] = _sha_of(f)
                 continue
             dest = _home_for(j, f, root) / f.name
-            if _generic_name(f.name):                   # deck.pptx, model.xlsx: never what the user is shown
+            if j.get("as_is"):
+                dest = _draft_path(j, f, dest.parent)
+            elif _generic_name(f.name):                 # deck.pptx, model.xlsx: never what the user is shown
                 dest = _described(j, f, dest.parent)
             if dest.exists() and not _own_earlier(dest, j.get("scope", "")):
                 dest = _free(dest)

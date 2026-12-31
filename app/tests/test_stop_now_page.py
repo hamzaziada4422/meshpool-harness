@@ -7,6 +7,7 @@ import json
 import time
 
 import pytest
+from openpyxl import Workbook
 
 from f1_support import App, new_page, shot, sync_api
 from test_arabic_main_path_0052 import _left, _port
@@ -62,7 +63,10 @@ def test_a_step_that_never_answers_is_ended_from_the_chat(running):
         assert pg.evaluate("() => S.cur.view.state") == "working"
         pg.evaluate("() => { stopNow(); }")
         t0 = time.time()
+        pg.wait_for_function("said => document.querySelector('#working .wt')?.textContent === said", arg=said["stop.stopping"], timeout=1500)
+        assert said["composer.esc_stops"] not in pg.inner_text("#app"), "Esc stops, and it was pressed already"
         pg.wait_for_timeout(6000)
+        assert pg.inner_text("#working .wt") == said["stop.stopping"]
         assert not pg.query_selector(HARD), "offered at once"
         assert pg.evaluate("() => S.cur.view.state") == "working"
         pg.wait_for_selector(HARD, timeout=12000)
@@ -97,5 +101,16 @@ def test_a_step_that_never_answers_is_ended_from_the_chat(running):
         shot(pg, f"stop-now-{lang}-4-refused")
         pg.evaluate("() => { applyEv({type: 'stopped_part', job: 'j1', kept: true}); }")
         assert pg.evaluate("() => $$('[data-keep]').map(x => x.hidden)") == [True, False]
+        # kept: the line says where it is now, with the file as a card, and says the same when the chat is drawn again
+        name = "Plan (draft).xlsx"
+        Workbook().save(proj / name)
+        for again in (False, True):
+            if again:
+                pg.evaluate("() => applyEv({type: 'stopped_part', job: 'j3', what: 'Plan.xlsx'})")
+            pg.evaluate("([j, n]) => { applyEv({type: 'stopped_part', job: j, kept: true, files: [{path: n, name: n}]}); }", ["j3" if again else "j2", name])
+            lines = [x.replace("\u2066", "").replace("\u2069", "") for x in pg.evaluate("() => $$('#col .note').filter(n => n.offsetParent).map(n => n.textContent.trim())")]
+            assert lines.count(said["stop.kept"].replace("{name}", name)) == 1 + again, lines
+        assert pg.evaluate("() => $$('[data-keep]').filter(x => x.offsetParent).length") == 0
+        assert pg.locator(f'#col .pvcards .pvcard[data-pv="{name}"]').count() == 2      # one for each of the two
         assert not pg.errors
         b.close()

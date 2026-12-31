@@ -52,6 +52,26 @@ def test_the_draft_is_saved_once_and_only_when_asked(chat, hung, build, A, monke
     assert "kept its finished part as a draft" in json.dumps(s.srv.asked[-1])
 
 
+@pytest.mark.parametrize("asked, name", [
+    ("Make a 12-slide board deck on Q3 results of Falcon Foods", "Q3 results of Falcon Foods (draft, 2 of 12 slides).pptx"),
+    ("A deck on the water cycle", "The water cycle (draft, 2 of 12 slides).pptx"),
+    ("اعمل عرض من 12 شريحة عن نتائج الربع الثالث", "نتائج الربع الثالث (مسودة، 2 من 12 شريحة).pptx")])
+def test_a_draft_is_named_after_what_it_is_not_what_was_asked_for(chat, hung, build, A, asked, name):  # noqa: F811
+    """It was called "12-slide board deck on Q3 results of Falcon.pptx" and had two slides."""
+    s = chat(("read_file", {"path": "network/ledger.csv"}))
+    A.LIVE[s.id] = s
+    jid, _ = build(s.id, SLIDES, request=asked)
+    s.send("Read the ledger")
+    assert hung.inside.wait(20)
+    s.stop()
+    s.stop(now=True)
+    idle(s, READY)
+    wait_for(lambda: _said(s, "stopped_part"), 15, "the offer")
+    A.session_action(s.id, "stop", {"keep": jid})
+    assert [p.name for p in _decks(A)] == [name]
+    assert _said(s, "stopped_part")[-1]["files"][0]["name"] == name
+
+
 def test_the_offer_still_works_after_a_restart(chat, hung, build, A):  # noqa: F811
     s = chat(("read_file", {"path": "network/ledger.csv"}))
     jid, = _offered(s, build, hung)

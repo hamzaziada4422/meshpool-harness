@@ -293,7 +293,7 @@ function renderBar() {
     ${window.cbar010 ? cbar010() : ""}
     <span class="sp"></span>
     ${window.micHTML ? micHTML() : ""}
-    ${c.busy ? `<button class="send stop ${S.stopping ? "stopping" : ""}" id="stopBtn" data-tip="${T('composer.stop')}" data-kbd="Esc" aria-label="${T('composer.stop')}">${S.stopping ? `<span class="spbody"></span>` : ICON.stop}</button><button class="intr" id="intrBtn" data-tip="${T('composer.stop_what_it_is_doing')}" data-kbd="${MOD}Enter" ${S.stopping || !$("#input")?.value.trim() ? "disabled" : ""}>${T('composer.send_now')}</button>` : ""}
+    ${c.busy ? `<button class="send stop ${S.stopping ? "stopping" : ""}" id="stopBtn" data-tip="${T('composer.stop')}" data-kbd="Esc" aria-label="${T('composer.stop')}">${S.stopping ? `<span class="spin" aria-hidden="true"></span>` : ICON.stop}</button><button class="intr" id="intrBtn" data-tip="${T('composer.stop_what_it_is_doing')}" data-kbd="${MOD}Enter" ${S.stopping || !$("#input")?.value.trim() ? "disabled" : ""}>${T('composer.send_now')}</button>` : ""}
     <button class="send ${c.busy ? "add" : ""}" id="sendBtn" data-tip="${c.busy ? T('composer.add_to_the_task') : T('composer.send')}" data-kbd="Enter" aria-label="${c.busy ? T('composer.add_to_the_task') : T('composer.send')}">${ICON.send}</button>`;
   if (setHTML($("#cbar"), barHTML, true)) {       // rebuilt only when something in it changed; focus and hover survive a run
     $("#attBtn").onclick = e => plusMenu(e.currentTarget);
@@ -308,7 +308,7 @@ function renderBar() {
   renderSel();
   const goal = S.cur?.view?.goal;
   const touch = matchMedia("(pointer: coarse)").matches;
-  const spent = S.mode === "code" ? spendLine() : "", keys = c.busy && !touch ? T("composer.enter_adds") + (store("escstop") === "off" ? "" : " · " + T("composer.esc_stops")) : "";
+  const spent = S.mode === "code" ? spendLine() : "", keys = c.busy && !touch ? T("composer.enter_adds") + (store("escstop") === "off" || S.stopping || S.cur?.stopAt ? "" : " · " + T("composer.esc_stops")) : "";
   const hintHTML = (goal ? `<span class="goalh" title="${esc(goal)}">${T('composer.goal')}<b>${esc(clip(goal, 70))}</b> <button class="linkbtn" id="goalClr">${T('composer.clear')}</button></span>${keys || spent ? " · " : ""}` : "")
     + (keys || spent);           // while a task runs the keys, then the cost again: one short line, never cut off (F16)
   if (setHTML($("#hintTxt"), hintHTML)) { const g = $("#goalClr"); if (g) g.onclick = () => setGoal(""); }
