@@ -359,3 +359,21 @@ def test_a_workbook_with_times_of_day_can_be_read(form, value, tmp_path):
         wb[ws][cell].number_format = form
     assert faults(told(tmp_path, wb)) == []
     assert audit.report(str(tmp_path / "b.xlsx"))["opened"]
+
+
+def interest(rate=("Rate", .08), tax=("Tax rate", .21), line="Interest", debt=(100, 90, 80, 70)):
+    return book(Plan=rows(1, ("USD", *YEARS), ("Debt", *debt), (line, *across("=#2*#5")), ("After interest", 50, 52, 54, 56), rate, tax, ("Tax", *across("=#4*#6"))))
+
+
+def test_a_rate_that_the_copies_of_a_formula_lost_is_found(tmp_path):
+    got = told(tmp_path, interest())
+    assert faults(got) == [("empty_input", f"Plan!{c}{r}") for r in (3, 7) for c in "CDE"] or sorted(faults(got)) == sorted(("empty_input", f"Plan!{c}{r}") for r in (3, 7) for c in "CDE"), got
+    assert ("empty_input", "Plan!C3", "fault", {"cell": "Plan!C3", "formula": "=C2*$B$5"}) in got and ("empty_input", "Plan!D7", "fault", {"cell": "Plan!D7", "formula": "=D4*$B$6"}) in got
+
+
+@pytest.mark.parametrize("wb", [
+    interest(("Rate", .08, .08, .08, .08), ("Tax rate", .21, .21, .21, .21)), interest(("Rate", .08, 0, 0, 0), ("Tax rate", .21, .21, 0, 0)),
+    interest(("Discount given", .1), ("Tax rate", .21, .21, .21, .21), "Discount"), interest(("Rate", .08), ("Tax rate", .21, .21, .21, .21), debt=(100, 0, 0, 0))],
+    ids=["a rate in every year", "nought is typed", "a discount in one year", "a loan that is paid back"])
+def test_a_blank_that_means_none_is_no_fault(wb, tmp_path):
+    assert faults(told(tmp_path, wb)) == []

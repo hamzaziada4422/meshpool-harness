@@ -559,6 +559,7 @@ class Parts(Rows):
         """A copied formula that walked off its input: it multiplies by a cell of a line that holds nothing at all, while its neighbour reads the figure
         before it. A blank inside a list means none: a day off, an item that wasn't ordered."""
         b = self.b
+        self._lost_inputs()
         for x in b.formulas:
             if x.tree is None or is_check(x) or any(n == ("s", "") or n[0] == "f" and n[1] in ("ISBLANK", "ISNUMBER", "N", "COUNT", "COUNTA") for n in walk(x.tree)):
                 continue                                           # the formula expects an empty cell
@@ -575,6 +576,33 @@ class Parts(Rows):
                             self.say("empty_input", x, f"{_neat(x.f)} reads {m[1]}!{_at(m)}, which is empty", f"{y.at} reads {z.where} ({b.called(z)}), so the reference moved when the formula was copied",
                                      "Fix the reference with $ signs", fix=swapped(x, m, z.r, z.c, z.r, z.c))
                             return
+
+    def _lost_inputs(self) -> None:
+        """Interest and tax that take their rate from under their own year, where only the first year has one: =B2*B5, =C2*C5 with C5 empty is nothing on a
+        balance. For any other line a blank can mean none, as for a discount given in one year, so that is asked."""
+        b = self.b
+        for t in self._tables("period"):
+            if t.down:
+                continue
+            for ln in t.lines:
+                xs = [x for _, x in sorted(ln.cells.items()) if x.tree is not None]
+                if len(xs) < 3 or len({_far(x) for x in xs}) != 1 or xs[0].tree[0] != "o" or xs[0].tree[1] != "*" or any(q.c != xs[0].c + k for k, q in enumerate(xs)):
+                    continue
+                first, rest = xs[0], xs[1:]
+                for m, other in ((first.tree[2], 3), (first.tree[3], 2)):
+                    z = b.cells.get(m[1:4]) if m[0] == "r" and not m[7] and not m[6][1] else None
+                    if z is None or not z.num or not z.v or z.tree is not None or any(c > z.c and y.v is not None for c, y in b.by_sheet[m[1]].get(m[2], {}).items()):
+                        continue
+                    base = [x.tree[other] for x in rest]
+                    if not all(n[0] == "r" and any(y.num and y.v for y in b.inside(n)) for n in base):
+                        continue
+                    sure = b.kind(first) in ("interest", "tax") or b.kind(z) in ("rate", "base_rate", "tax_rate")
+                    for x in rest:
+                        n = x.tree[5 - other]
+                        fix = swapped(x, (*n[:6], (True,) * 4, n[7]), z.r, z.c, z.r, z.c)
+                        self.say("empty_input", x, f"{_neat(x.f)} reads {_at(n) if n[1] == x.sheet else f'{n[1]}!{_at(n)}'}, which is empty", f"{first.at} reads {z.where} ({b.called(z)}), the only one of its row, and the formula was copied without a $",
+                                 f"Write {fix}" if sure and fix else "Say whether it is meant to be nothing in these periods", "fault" if sure else "question", fix if sure else None)
+                    break
 
     def _outside(self, m: tuple, dr: int, dc: int) -> bool:
         """The empty cell stands beyond the inputs: nothing names its line, nothing else stands in it, and no figure follows after it."""
