@@ -729,6 +729,12 @@ const pvAskText = (s, there = []) => {
 // Attached, read, changed before or by this turn, or in the folder and named (`there`, workbench.own_changes). Not what this turn made.
 const pvThere = (cur, t) => [...pvAttached(cur), ...(cur.read || []), ...(t?.there || []),
   ...(cur.view?.turns || []).flatMap(x => (x.changed || []).filter(c => x !== t || c.status !== "added").map(c => c.path))];
+// What the chat had before this turn: sent with an earlier message, or made or changed by an earlier turn and not deleted since.
+const pvHad = (cur, t) => {
+  const now = splitAtt(cur.ask).files, had = new Set([...pvAttached(cur)].filter(p => !now.includes(p)));
+  for (const x of [...(cur.view?.turns || [])].sort((a, z) => a.n - z.n)) if (t && x.n < t.n) for (const c of x.changed || []) had[c.status === "deleted" ? "delete" : "add"](c.path);
+  return [...had];
+};
 // `paths` are the row's cards. A deck with its own result card and a file saved outside the chat's folder have their card
 // elsewhere, and count as made. A reply that named such a file and has none (cur.lost) says so without a checkpoint, and
 // then a deck the turn only read (cur.read) is not the one that was made.
@@ -740,7 +746,10 @@ function pvExpectNote(cur, foot, turn, paths) {
   const asked = pvAskText(cur.ask, pvThere(cur, t));
   const want = PV_EXPECT.find(x => x.ask.test(asked) && (t || lost(x)));       // only once the turn's files are known (its checkpoint)
   const made = [...paths.filter(p => !(want && lost(want) && (cur.read || []).includes(p))), ...(cur.xmade || []), ...(typeof deckResults010 === "function" ? deckResults010(foot) : [])];
-  const missing = want && !made.some(p => want.have.test(p)) && (lost(want) || (cur.view?.state || "") !== "working");
+  // "bring the slides in line with the model": the chat has its workbook, and the turn did change files. Only a chat without one, or a turn
+  // that changed nothing, is told. A second workbook that was wished for and not made isn't noticed here: no fact tells the two apart.
+  const has = want && !lost(want) && ((t?.changed || []).length || (cur.xmade || []).length) && pvHad(cur, t).some(p => want.have.test(p));
+  const missing = want && !has && !made.some(p => want.have.test(p)) && (lost(want) || (cur.view?.state || "") !== "working");
   if (!missing || (t?.changed || []).some(c => c.status === "deleted")) { n?.remove(); return; }       // a reply that deleted files was not asked for a new one
   if (!n) { n = document.createElement("div"); n.className = "pvmiss note"; n.setAttribute("role", "status"); foot.after(n); }
   n.dataset.k = want.key; n.textContent = T(want.key);

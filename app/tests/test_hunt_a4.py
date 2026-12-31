@@ -1,6 +1,7 @@
 """Found in use, 31 December 2026, fourth round: what the app adds to a message and to a reply by itself. A scripted model, invented
 companies, no network."""
 import json
+import sys
 import time
 from pathlib import Path
 
@@ -8,6 +9,10 @@ import pytest
 
 from meshpool_harness.agent import core, honesty as H
 from tests.test_claims_honesty import Model, _env, agent, call  # noqa: F401
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import test_delivered_deck_0052 as CARDS  # noqa: E402
+from test_wf_ui018 import app, page  # noqa: E402,F401
 
 # ---------- a figure the person states against their own files ---------------------------------------------------------------------------
 DECK = """# Board deck.pptx
@@ -201,3 +206,46 @@ def test_the_example_is_a_name_and_a_figure_not_a_row_with_bars():
     bad = [{"file": "Board deck.pptx", "line": "| Net debt | 9.2 | 6.3 | 3.5 |"}]
     assert 'for example "Net debt, 9.2".' in H.compare_reply({"unsupported": bad}, "Done.")
     assert "«Net debt, 9.2»" in H.compare_reply({"unsupported": bad}, "Done.", lang="ar")
+
+
+# ---------- a kind of file the chat has already is not missing ---------------------------------------------------------------------------
+def _row(name):
+    return {"path": name, "name": name, "size": 9, "inside": True, "abs": "/x/" + name}
+
+
+BEFORE = {"n": 1, "changed": [{"path": p, "status": "added"} for p in ("Model.xlsx", "Board deck.pptx", "Board memo.docx")]}
+SLIDES, MEMO_, PDFS = ["Board deck.pptx"], ["Board memo.docx"], ["Board deck.pdf", "Board memo.pdf"]
+EXCEL, SLIDE = "No Excel file was made", "No slide file was made"
+
+
+@pytest.mark.parametrize("ask, before, changed, want", [
+    ("ok board agreed to that. i changed materials to 48% in excel myself. now bring the slides and the memo in line with the model", [BEFORE], SLIDES + MEMO_, ""),
+    ("change slide 3 so it matches the excel", [BEFORE], SLIDES, ""), ("leave the excel alone, only change the memo", [BEFORE], MEMO_, ""),
+    ("i need the slides and the memo as pdf for the board portal", [BEFORE], PDFS, ""),
+    ("build me an excel with the forecast", [], MEMO_, EXCEL), ("make five slides on the plan", [], MEMO_, SLIDE),
+    ("build me an excel with the forecast", [BEFORE, {"n": 2, "changed": [{"path": "Model.xlsx", "status": "deleted"}]}], MEMO_, EXCEL)],
+    ids=["the model", "the excel", "leave it alone", "as pdf", "a chat without one", "no slides yet", "deleted since"])
+def test_a_kind_of_file_the_chat_has_is_not_called_missing(page, monkeypatch, ask, before, changed, want):  # noqa: F811
+    monkeypatch.setattr(CARDS, "ASK", ask)
+    turns = [{"n": 3, "changed": [{"path": p, "status": "modified" if before else "added"} for p in changed]}, *reversed(before)]     # newest first
+    monkeypatch.setattr(CARDS, "PLAY", CARDS.PLAY.replace("S.cur.view.turns = [];", "S.cur.view.turns = turns; S.cur.turn = 2;"))
+    got = CARDS._play(page, f"t-a4-{len(ask)}-{len(before)}-{len(changed)}", {"files": [_row(p) for p in changed], "broken": [], "missing": []}, turns=turns)
+    assert (want in got["miss"]) if want else got["miss"] == "", got
+
+
+@pytest.mark.parametrize("again, want", [(False, ""), (True, EXCEL)], ids=["sent earlier", "sent with this message"])
+def test_a_workbook_sent_with_an_earlier_message_counts_too(page, monkeypatch, again, want):  # noqa: F811
+    sent = "\n\nAttached files (in this chat's folder): Model.xlsx"
+    monkeypatch.setattr(CARDS, "ASK", "make me a new excel and the memo" + sent if again else "the excel was wrong, only change the memo")
+    monkeypatch.setattr(CARDS, "PLAY", CARDS.PLAY.replace("let i = 0;", f"let i = 0; S.cur.turn = 2; S.cur.log = [{{type: 'user', text: {json.dumps('Look at this' + sent)}}}];"))
+    got = CARDS._play(page, f"t-a4-sent-{again}", {"files": [_row("Board memo.docx")], "broken": [], "missing": []},
+                      turns=[{"n": 3, "changed": [{"path": "Board memo.docx", "status": "modified"}]}])
+    assert (want in got["miss"]) if want else got["miss"] == "", got
+
+
+def test_a_deck_the_reply_names_and_that_is_not_there_is_told_all_the_same(page, monkeypatch):  # noqa: F811
+    monkeypatch.setattr(CARDS, "ASK", "make a deck of the plan")
+    monkeypatch.setattr(CARDS, "PLAY", CARDS.PLAY.replace("S.cur.view.turns = [];", "S.cur.view.turns = turns; S.cur.turn = 2;"))
+    got = CARDS._play(page, "t-a4-lost", {"files": [], "broken": [], "missing": ["deck.pptx"]},
+                      turns=[{"n": 3, "changed": [{"path": "Board memo.docx", "status": "modified"}]}, BEFORE])
+    assert SLIDE in got["miss"], got
