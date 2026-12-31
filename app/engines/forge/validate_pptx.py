@@ -680,7 +680,7 @@ def _where_powerpoint_puts(own: dict, at: tuple) -> tuple:
 def _stands_free(own: dict, at: tuple, shapes: list, width: float) -> bool:
     """A line of a box without word wrap, which has no fill or edge that shows, may be longer than the box: that is no fault while the
     line is on the slide and meets no other shape. What lies behind the whole line is its ground."""
-    if own.get("wrap") != "none" or own["filled"] or own["edged"] or at[0] < 0 or at[2] > width:
+    if own["filled"] or own["edged"] or at[0] < 0 or at[2] > width:
         return False
     for g in shapes:
         if g is own or g["x"] is None or g["kind"] == "grpSp" or (g["ph_type"] is not None and not g["text"] and g["kind"] == "sp"):
@@ -821,8 +821,8 @@ def _render_check(path: str, m: dict, R: dict, failures: list, stats: dict):
                                        bx1 > own["x"] + own["w"] + tol):
                     label = f"{text[:30]} ({own['name']})"
                     at = (bx0, by0, bx1, by1)
-                    places = [at, _where_powerpoint_puts(own, at)]
-                    if by0 >= own["y"] - tol and by1 <= own["y"] + own["h"] + tol and all(_stands_free(own, p, s["shapes"], W) for p in places):
+                    places = [at, _where_powerpoint_puts(own, at)] if own.get("wrap") == "none" else []         # a table has no such word
+                    if places and by0 >= own["y"] - tol and by1 <= own["y"] + own["h"] + tol and all(_stands_free(own, p, s["shapes"], W) for p in places):
                         loose.append((label, places))
                     else:
                         outside.append(label)
